@@ -1,0 +1,23 @@
+import { z } from 'zod';
+
+const Env = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().default(8080),
+  HOST: z.string().default('0.0.0.0'),
+  PUBLIC_ORIGIN: z.string().url(),
+  DATABASE_URL: z.string().url(),
+  REDIS_URL: z.string().url(),
+  JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
+  SMTP_URL: z.string().url(),
+  MAIL_FROM: z.string().default('Hollowmere <no-reply@hollowmere.local>'),
+  ACCESS_TOKEN_TTL_S: z.coerce.number().int().default(900),
+  REFRESH_TOKEN_TTL_S: z.coerce.number().int().default(60 * 60 * 24 * 30),
+  LOGIN_RATE_LIMIT: z.coerce.number().int().default(10),
+});
+export type Config = z.infer<typeof Env>;
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const r = Env.safeParse(env);
+  if (!r.success) throw new Error('Invalid configuration:\n' + r.error.issues.map((i) => `  ${i.path.join('.')}: ${i.message}`).join('\n'));
+  return r.data;
+}

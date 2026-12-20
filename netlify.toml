@@ -1,2 +1,5 @@
+# The static legacy client is served from apps/legacy (no build step, no install).
 [build]
+  base = "apps/legacy"
   publish = "."
+  command = ""

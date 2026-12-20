@@ -1,0 +1,72 @@
+import { z } from 'zod';
+import { MAX_LEVEL } from '@hollowmere/shared';
+
+export const SkillId = z.enum(['attack', 'strength', 'defence', 'hitpoints', 'woodcutting', 'mining', 'fishing', 'cooking', 'firemaking', 'smithing']);
+export type SkillId = z.infer<typeof SkillId>;
+const level = z.number().int().min(1).max(MAX_LEVEL);
+const itemKey = z.string().regex(/^[a-z][a-z0-9_]*$/);
+
+export const Skill = z.object({ id: SkillId, name: z.string(), colour: z.string().regex(/^#[0-9a-f]{6}$/i), combat: z.boolean() });
+export const Item = z.object({
+  key: itemKey,
+  name: z.string().min(1),
+  value: z.number().int().nonnegative(),
+  stackable: z.boolean().default(false),
+  tradeable: z.boolean().default(true),
+  heal: z.number().int().positive().optional(),
+  tool: z.object({ kind: z.enum(['hatchet', 'pickaxe', 'net', 'rod', 'tinderbox', 'hammer']), tier: z.number().int().min(0).max(5) }).optional(),
+  equip: z
+    .object({
+      slot: z.enum(['weapon', 'head', 'body', 'shield']),
+      requires: z.object({ skill: SkillId, level }),
+      accuracy: z.number().int().default(0),
+      strength: z.number().int().default(0),
+      defence: z.number().int().default(0),
+      speedTicks: z.number().int().min(2).max(8).optional(),
+      weaponType: z.enum(['sword', 'dagger', 'battleaxe', 'mace', 'spear']).optional(),
+      twoHanded: z.boolean().default(false),
+    })
+    .optional(),
+});
+export type Item = z.infer<typeof Item>;
+
+export const DropEntry = z.object({ item: itemKey, chance: z.number().gt(0).lte(1), min: z.number().int().positive(), max: z.number().int().positive() });
+export const Npc = z.object({
+  key: itemKey,
+  name: z.string(),
+  combatLevel: z.number().int().positive(),
+  hitpoints: z.number().int().positive(),
+  attack: z.number().int().nonnegative(),
+  defence: z.number().int().nonnegative(),
+  maxHit: z.number().int().nonnegative(),
+  attackSpeedTicks: z.number().int().min(2).max(10),
+  aggressive: z.boolean(),
+  respawnTicks: z.number().int().positive(),
+  drops: z.array(DropEntry),
+});
+export type Npc = z.infer<typeof Npc>;
+
+export const ResourceNode = z.object({
+  key: itemKey,
+  name: z.string(),
+  skill: z.enum(['woodcutting', 'mining', 'fishing']),
+  level,
+  xp: z.number().positive(),
+  product: itemKey,
+  tool: z.enum(['hatchet', 'pickaxe', 'net', 'rod']),
+  depleteChance: z.number().min(0).max(1),
+  respawnTicks: z.number().int().nonnegative(),
+});
+export const Recipe = z.object({
+  key: itemKey,
+  skill: z.enum(['smithing', 'cooking', 'firemaking']),
+  station: z.enum(['furnace', 'anvil', 'range_or_fire', 'ground']),
+  level,
+  xp: z.number().positive(),
+  inputs: z.array(z.object({ item: itemKey, qty: z.number().int().positive() })).min(1),
+  output: z.object({ item: itemKey, qty: z.number().int().positive() }).nullable(),
+  tool: z.enum(['hammer', 'tinderbox']).optional(),
+  failItem: itemKey.optional(),
+  stopFailLevel: level.optional(),
+});
+export const Shop = z.object({ key: itemKey, name: z.string(), stock: z.array(z.object({ item: itemKey, price: z.number().int().positive() })), buyRate: z.number().min(0).max(1) });

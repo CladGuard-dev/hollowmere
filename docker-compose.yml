@@ -1,0 +1,28 @@
+# Local development stack: game server, PostgreSQL, Redis and Mailpit (catches outgoing email at http://localhost:8025).
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: hollowmere, POSTGRES_PASSWORD: hollowmere, POSTGRES_DB: hollowmere }
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U hollowmere"], interval: 5s, retries: 10 }
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, retries: 10 }
+  mailpit:
+    image: axllent/mailpit:v1.21
+    ports: ["1025:1025", "8025:8025"]
+  server:
+    build: { context: ., dockerfile: apps/server/Dockerfile }
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://hollowmere:hollowmere@postgres:5432/hollowmere
+      REDIS_URL: redis://redis:6379
+      SMTP_URL: smtp://mailpit:1025
+    ports: ["8080:8080"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+volumes:
+  pgdata: {}

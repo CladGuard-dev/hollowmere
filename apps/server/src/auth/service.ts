@@ -1,0 +1,148 @@
+import { and, eq, isNull, sql } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
+import { xpForLevel } from '@hollowmere/shared';
+import type { Db } from '../db/client.js';
+import { accounts, characters, characterSkills, emailTokens, itemSlots, refreshTokens } from '../db/schema.js';
+import { burnPasswordTime, hashPassword, newToken, sha256, verifyPassword } from '../lib/crypto.js';
+import type { Mailer } from '../lib/mailer.js';
+import { audit } from '../lib/audit.js';
+import type { TokenService } from './tokens.js';
+
+export class AuthError extends Error {
+  constructor(public status: number, public code: string, message: string) {
+    super(message);
+  }
+}
+
+const SKILLS = ['attack', 'strength', 'defence', 'hitpoints', 'woodcutting', 'mining', 'fishing', 'cooking', 'firemaking', 'smithing'];
+const MAX_FAILED = 8;
+const LOCK_MINUTES = 15;
+const VERIFY_TTL_MS = 24 * 3600_000;
+const RESET_TTL_MS = 3600_000;
+
+export interface AuthDeps { db: Db; mailer: Mailer; tokens: TokenService; publicOrigin: string; refreshTtlS: number; spawn: { x: number; y: number } }
+export interface Issued { accessToken: string; refreshToken: string; refreshExpiresAt: Date }
+interface Meta { ip?: string | undefined; userAgent?: string | undefined }
+
+export function createAuthService(d: AuthDeps) {
+  async function issue(accountId: number, familyId: string, meta: Meta, tx: Pick<Db, 'insert'> = d.db): Promise<{ token: string; id: string; expiresAt: Date }> {
+    const token = newToken();
+    const expiresAt = new Date(Date.now() + d.refreshTtlS * 1000);
+    const [row] = await tx.insert(refreshTokens).values({ accountId, familyId, tokenHash: sha256(token), expiresAt, ip: meta.ip ?? null, userAgent: meta.userAgent?.slice(0, 300) ?? null }).returning({ id: refreshTokens.id });
+    return { token, id: row!.id, expiresAt };
+  }
+  async function access(accountId: number) {
+    const a = await d.db.query.accounts.findFirst({ where: eq(accounts.id, accountId) });
+    if (!a) throw new AuthError(401, 'invalid_session', 'Session is no longer valid.');
+    return d.tokens.signAccess({ sub: String(a.id), name: a.displayName, role: a.role, verified: !!a.emailVerifiedAt });
+  }
+  async function sendEmailToken(accountId: number, email: string, purpose: 'verify' | 'reset') {
+    const token = newToken();
+    await d.db.insert(emailTokens).values({ accountId, purpose, tokenHash: sha256(token), expiresAt: new Date(Date.now() + (purpose === 'verify' ? VERIFY_TTL_MS : RESET_TTL_MS)) });
+    const link = `${d.publicOrigin}/${purpose === 'verify' ? 'verify' : 'reset'}?token=${token}`;
+    const text = purpose === 'verify'
+      ? `Welcome to Hollowmere!\n\nConfirm your email to start playing:\n${link}\n\nThis link expires in 24 hours. If you didn't sign up, ignore this email.`
+      : `Someone asked to reset your Hollowmere password.\n\nSet a new one here:\n${link}\n\nThis link expires in 1 hour. If it wasn't you, ignore this email; your password hasn't changed.`;
+    await d.mailer.send(email, purpose === 'verify' ? 'Confirm your Hollowmere account' : 'Reset your Hollowmere password', text);
+  }
+  async function consumeEmailToken(token: string, purpose: 'verify' | 'reset') {
+    const [row] = await d.db.update(emailTokens).set({ usedAt: new Date() })
+      .where(and(eq(emailTokens.tokenHash, sha256(token)), eq(emailTokens.purpose, purpose), isNull(emailTokens.usedAt), sql`${emailTokens.expiresAt} > now()`))
+      .returning({ accountId: emailTokens.accountId });
+    if (!row) throw new AuthError(400, 'invalid_token', 'This link is invalid or has expired.');
+    return row.accountId;
+  }
+
+  return {
+    async register(input: { email: string; password: string; displayName: string }, meta: Meta) {
+      const passwordHash = await hashPassword(input.password);
+      const id = await d.db.transaction(async (tx) => {
+        const clash = await tx.select({ email: accounts.email, name: accounts.displayName }).from(accounts)
+          .where(sql`lower(${accounts.email}) = lower(${input.email}) OR lower(${accounts.displayName}) = lower(${input.displayName})`);
+        if (clash.some((c) => c.email.toLowerCase() === input.email.toLowerCase())) throw new AuthError(409, 'email_taken', 'That email is already registered.');
+        if (clash.length) throw new AuthError(409, 'name_taken', 'That name is taken.');
+        const [acc] = await tx.insert(accounts).values({ email: input.email, passwordHash, displayName: input.displayName }).returning({ id: accounts.id });
+        const [ch] = await tx.insert(characters).values({ accountId: acc!.id, name: input.displayName, x: d.spawn.x, y: d.spawn.y }).returning({ id: characters.id });
+        await tx.insert(characterSkills).values(SKILLS.map((skill) => ({ characterId: ch!.id, skill, xp: skill === 'hitpoints' ? xpForLevel(10) : 0 })));
+        await tx.insert(itemSlots).values({ characterId: ch!.id, container: 'inventory', slot: 0, itemKey: 'coins', qty: 25 });
+        await audit(tx, 'account.register', { actor: acc!.id, data: { ip: meta.ip } });
+        return acc!.id;
+      });
+      await sendEmailToken(id, input.email, 'verify');
+      return { accountId: id };
+    },
+
+    async verifyEmail(token: string) {
+      const accountId = await consumeEmailToken(token, 'verify');
+      await d.db.update(accounts).set({ emailVerifiedAt: new Date(), updatedAt: new Date() }).where(eq(accounts.id, accountId));
+      return { accountId };
+    },
+
+    async resendVerification(email: string) {
+      const a = await d.db.query.accounts.findFirst({ where: sql`lower(${accounts.email}) = lower(${email})` });
+      if (a && !a.emailVerifiedAt) await sendEmailToken(a.id, a.email, 'verify');
+    },
+
+    async login(input: { email: string; password: string }, meta: Meta): Promise<Issued> {
+      const a = await d.db.query.accounts.findFirst({ where: sql`lower(${accounts.email}) = lower(${input.email})` });
+      if (!a) {
+        await burnPasswordTime(input.password);
+        throw new AuthError(401, 'bad_credentials', 'Email or password is wrong.');
+      }
+      if (a.lockedUntil && a.lockedUntil > new Date()) throw new AuthError(429, 'locked', 'Too many failed attempts. Try again in a few minutes.');
+      if (a.bannedUntil && a.bannedUntil > new Date()) throw new AuthError(403, 'banned', 'This account is banned.');
+      if (!(await verifyPassword(a.passwordHash, input.password))) {
+        const failed = a.failedLogins + 1;
+        await d.db.update(accounts).set({ failedLogins: failed >= MAX_FAILED ? 0 : failed, lockedUntil: failed >= MAX_FAILED ? new Date(Date.now() + LOCK_MINUTES * 60_000) : null }).where(eq(accounts.id, a.id));
+        if (failed >= MAX_FAILED) await audit(d.db, 'account.locked', { target: String(a.id), data: { ip: meta.ip } });
+        throw new AuthError(401, 'bad_credentials', 'Email or password is wrong.');
+      }
+      if (!a.emailVerifiedAt) throw new AuthError(403, 'email_not_verified', 'Confirm your email before logging in. We can send the link again.');
+      if (a.failedLogins) await d.db.update(accounts).set({ failedLogins: 0, lockedUntil: null }).where(eq(accounts.id, a.id));
+      const r = await issue(a.id, randomUUID(), meta);
+      return { accessToken: await access(a.id), refreshToken: r.token, refreshExpiresAt: r.expiresAt };
+    },
+
+    /** Rotates a refresh token. Reusing an already-rotated token revokes its whole family (stolen-token defence). */
+    async refresh(token: string, meta: Meta): Promise<Issued> {
+      const now = new Date();
+      const out = await d.db.transaction(async (tx) => {
+        const rows = await tx.select().from(refreshTokens).where(eq(refreshTokens.tokenHash, sha256(token))).for('update');
+        const row = rows[0];
+        if (!row) throw new AuthError(401, 'invalid_session', 'Session is no longer valid.');
+        if (row.revokedAt) {
+          await tx.update(refreshTokens).set({ revokedAt: now }).where(and(eq(refreshTokens.familyId, row.familyId), isNull(refreshTokens.revokedAt)));
+          await audit(tx, 'auth.refresh_reuse', { target: String(row.accountId), data: { family: row.familyId, ip: meta.ip } });
+          return { reuse: true as const };
+        }
+        if (row.expiresAt <= now) throw new AuthError(401, 'invalid_session', 'Session expired.');
+        const next = await issue(row.accountId, row.familyId, meta, tx);
+        await tx.update(refreshTokens).set({ revokedAt: now, replacedBy: next.id }).where(eq(refreshTokens.id, row.id));
+        return { reuse: false as const, accountId: row.accountId, next };
+      });
+      if (out.reuse) throw new AuthError(401, 'invalid_session', 'Session is no longer valid.');
+      return { accessToken: await access(out.accountId), refreshToken: out.next.token, refreshExpiresAt: out.next.expiresAt };
+    },
+
+    async logout(token: string) {
+      const row = await d.db.query.refreshTokens.findFirst({ where: eq(refreshTokens.tokenHash, sha256(token)) });
+      if (row) await d.db.update(refreshTokens).set({ revokedAt: new Date() }).where(and(eq(refreshTokens.familyId, row.familyId), isNull(refreshTokens.revokedAt)));
+    },
+
+    async requestReset(email: string) {
+      const a = await d.db.query.accounts.findFirst({ where: sql`lower(${accounts.email}) = lower(${email})` });
+      if (a) await sendEmailToken(a.id, a.email, 'reset');
+    },
+
+    async resetPassword(token: string, password: string) {
+      const accountId = await consumeEmailToken(token, 'reset');
+      const passwordHash = await hashPassword(password);
+      await d.db.transaction(async (tx) => {
+        await tx.update(accounts).set({ passwordHash, failedLogins: 0, lockedUntil: null, updatedAt: new Date() }).where(eq(accounts.id, accountId));
+        await tx.update(refreshTokens).set({ revokedAt: new Date() }).where(and(eq(refreshTokens.accountId, accountId), isNull(refreshTokens.revokedAt)));
+        await audit(tx, 'account.password_reset', { target: String(accountId) });
+      });
+    },
+  };
+}
+export type AuthService = ReturnType<typeof createAuthService>;

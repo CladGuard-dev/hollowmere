@@ -1,0 +1,93 @@
+# Hollowmere architecture
+
+Hollowmere is an original old-school fantasy RPG. This document covers the move from the single-file browser game (`apps/legacy`) to a server-authoritative multiplayer game, delivered in six phases with a sign-off after each one.
+
+**Content stays Hollowmere's own.** The engineering follows the brief. The game content keeps Hollowmere's own world of Vael, its own skill roster, its own experience curve and its own names for every system. Where the brief describes a feature from another game (a fixed skill list, an XP table, capes, a trading exchange, account modes, a PvP zone), Hollowmere builds its own version with its own rules.
+
+## Directory layout
+
+```
+apps/
+  legacy/          current single-file game and landing page (served by Netlify)
+  server/          Fastify + ws game server, 600 ms tick engine (Phase 2+)
+    src/auth/      register, verify, login, refresh rotation, reset
+    src/db/        Drizzle schema, client, migration runner
+    src/ws/        WebSocket gateway: auth handshake, packet validation, rate limits
+    drizzle/       SQL migrations (generated + custom)
+    test/          integration tests against real Postgres, Redis and SMTP
+  client/          Vite + React HUD + Three.js renderer (Phase 2)
+  admin/           staff moderation and economy panel (Phase 6)
+packages/
+  shared/          constants, XP curve, Zod packet and auth schemas
+  game-data/       Zod-validated registries: skills, items, NPCs, drops, nodes, recipes, shops
+docs/              this document
+.github/workflows/ CI: install, build, typecheck, test with Postgres + Redis services
+docker-compose.yml local Postgres, Redis, Mailpit and server
+```
+
+## Database (Phase 1 tables)
+
+| Table | Key columns | Notes |
+|---|---|---|
+| `accounts` | id, email, password_hash (Argon2id), display_name, role, failed_logins, locked_until, banned_until, email_verified_at | unique on `lower(email)` and `lower(display_name)` |
+| `refresh_tokens` | id (uuid), account_id, family_id, token_hash, expires_at, revoked_at, replaced_by | only SHA-256 of the token stored; rotation per use, whole family revoked on reuse |
+| `email_tokens` | account_id, purpose (verify/reset), token_hash, expires_at, used_at | single use, consumed with one conditional UPDATE |
+| `characters` | id, account_id (unique), name, x, y, plane, hitpoints, run_energy, version | one character per account |
+| `character_skills` | (character_id, skill) PK, xp | CHECK 0 ≤ xp ≤ 50,000,000 |
+| `item_slots` | (character_id, container, slot) PK, item_key, qty | one table for inventory, bank and equipment; CHECK qty > 0 |
+| `audit_log` | id, at, actor_account_id, action, target, data | append-only: triggers block UPDATE, DELETE and TRUNCATE |
+| `idempotency_keys` | key PK, account_id, response | makes economic requests safe to retry |
+
+Later phases add ground items, exchange orders, friends, chat reports, polls and quest progress as new migrations.
+
+### Concurrency and anti-duplication
+
+- Every change to a character's items happens inside one transaction that first takes `SELECT … FROM characters WHERE id = $1 FOR UPDATE`. That serialises all item changes for a character.
+- Anything touching two characters (trades) locks both rows in ascending id order, so two trades can never deadlock each other.
+- The primary key `(character_id, container, slot)` makes it impossible for two stacks to share a slot. The CHECK constraints stop negative or overflowing quantities at the database level.
+- Client-initiated economic actions carry an idempotency key. The first request stores its result; a retry returns the stored result instead of acting twice.
+- Refresh-token rotation uses `FOR UPDATE` on the token row, so two simultaneous refreshes cannot both succeed.
+
+## WebSocket protocol
+
+JSON messages with a short type tag `t`, validated with Zod on arrival (`packages/shared/src/packets.ts`). Protocol version 1.
+
+Client → server (intents only): `hello` (version + access token), `ping`, `move` (target tile, run flag), `interact` (object id, option), `attack` (NPC id), `equip` and `item` (slot, option), `chat` (channel, text).
+
+Server → client: `welcome` (player id, tick length), `pong` (server tick), `tick` (tick number plus movement deltas for entities in view), `error`, `kick`.
+
+Rules enforced by the gateway now:
+- First packet must be `hello` within 5 s, with a valid, email-verified access token.
+- Messages over 2 KB, binary frames, bad JSON or schema failures are rejected; three strikes disconnect.
+- A token bucket (20 burst, 10/s) per socket; exceeding it disconnects.
+- A second login for the same account closes the older socket.
+
+## Key trade-offs
+
+- **JSON first, binary later.** JSON keeps the protocol debuggable while the engine takes shape. The Zod schemas are the single contract, so a compact binary encoding can replace JSON later without touching game logic.
+- **`ws` instead of uWebSockets.js.** `ws` installs from npm everywhere and is fast enough for hundreds of players per process. The gateway is isolated, so swapping later is contained.
+- **Procedural low-poly art, no glTF pipeline yet.** The current game builds every model from code (Three.js primitives merged and instanced). That keeps downloads tiny and lets the server and client share map generation. A glTF pipeline can be added for hero models later.
+- **The world map stays procedural with a fixed seed.** Server and client can generate the identical map from shared code, so the map never needs to be shipped or kept in sync by hand.
+- **One character per account** keeps economy auditing simple.
+
+## Phases
+
+1. **Foundation (this phase):** monorepo, schema and migrations, Redis, packet contracts, Argon2id auth with email verification and refresh rotation, Docker stack, CI.
+2. **Core engine and 3D world:** 600 ms tick loop, tile collision and pathfinding on the server, region-based interest management, port of the current Three.js renderer into `apps/client` with interpolation and the existing mobile controls.
+3. **Items and skills:** server-side inventory, bank, equipment and ground items backed by `item_slots`; Hollowmere's skills driven by `game-data`.
+4. **Combat and the Sunken Warden:** tick-based combat with weapon types, NPC AI, the Warden encounter, death rules, and Hollowmere's own account challenge modes and danger zone.
+5. **Economy, social and quests:** trade window, Hollowmere's own market, chat, friends, hiscores, the story engine, sound.
+6. **Hardening and launch:** admin panel, dupe tests, load test, metrics, backups, legal pages, deployment guide.
+
+## Running locally
+
+```
+cp .env.example .env
+docker compose up -d postgres redis mailpit
+pnpm install
+pnpm build
+pnpm db:migrate
+pnpm dev:server
+```
+
+Tests need Postgres and Redis on localhost (`docker compose up -d postgres redis`), then `pnpm test`.

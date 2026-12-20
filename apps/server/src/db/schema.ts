@@ -1,0 +1,94 @@
+import { sql } from 'drizzle-orm';
+import { bigint, bigserial, check, index, integer, jsonb, pgEnum, pgTable, primaryKey, serial, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+
+export const roleEnum = pgEnum('account_role', ['player', 'moderator', 'admin']);
+export const emailPurposeEnum = pgEnum('email_token_purpose', ['verify', 'reset']);
+export const containerEnum = pgEnum('item_container', ['inventory', 'bank', 'equipment']);
+
+export const accounts = pgTable('accounts', {
+  id: serial('id').primaryKey(),
+  email: text('email').notNull(),
+  emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
+  passwordHash: text('password_hash').notNull(),
+  displayName: text('display_name').notNull(),
+  role: roleEnum('role').notNull().default('player'),
+  failedLogins: integer('failed_logins').notNull().default(0),
+  lockedUntil: timestamp('locked_until', { withTimezone: true }),
+  bannedUntil: timestamp('banned_until', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex('accounts_email_uq').on(sql`lower(${t.email})`),
+  uniqueIndex('accounts_display_name_uq').on(sql`lower(${t.displayName})`),
+]);
+
+export const refreshTokens = pgTable('refresh_tokens', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  accountId: integer('account_id').notNull().references(() => accounts.id, { onDelete: 'cascade' }),
+  familyId: uuid('family_id').notNull(),
+  tokenHash: text('token_hash').notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  replacedBy: uuid('replaced_by'),
+  userAgent: text('user_agent'),
+  ip: text('ip'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex('refresh_tokens_hash_uq').on(t.tokenHash), index('refresh_tokens_family_idx').on(t.familyId), index('refresh_tokens_account_idx').on(t.accountId)]);
+
+export const emailTokens = pgTable('email_tokens', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  accountId: integer('account_id').notNull().references(() => accounts.id, { onDelete: 'cascade' }),
+  purpose: emailPurposeEnum('purpose').notNull(),
+  tokenHash: text('token_hash').notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex('email_tokens_hash_uq').on(t.tokenHash), index('email_tokens_account_idx').on(t.accountId, t.purpose)]);
+
+/** One character per account. `version` is bumped on every save for optimistic checks. */
+export const characters = pgTable('characters', {
+  id: serial('id').primaryKey(),
+  accountId: integer('account_id').notNull().references(() => accounts.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  x: integer('x').notNull(),
+  y: integer('y').notNull(),
+  plane: integer('plane').notNull().default(0),
+  hitpoints: integer('hitpoints').notNull().default(10),
+  runEnergy: integer('run_energy').notNull().default(10_000),
+  version: integer('version').notNull().default(0),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex('characters_account_uq').on(t.accountId), uniqueIndex('characters_name_uq').on(sql`lower(${t.name})`)]);
+
+export const characterSkills = pgTable('character_skills', {
+  characterId: integer('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  skill: text('skill').notNull(),
+  xp: bigint('xp', { mode: 'number' }).notNull().default(0),
+}, (t) => [primaryKey({ columns: [t.characterId, t.skill] }), check('character_skills_xp_ck', sql`${t.xp} >= 0 AND ${t.xp} <= 50000000`)]);
+
+/** Every stack of items a character owns, in one table. A slot holds at most one stack. */
+export const itemSlots = pgTable('item_slots', {
+  characterId: integer('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  container: containerEnum('container').notNull(),
+  slot: integer('slot').notNull(),
+  itemKey: text('item_key').notNull(),
+  qty: bigint('qty', { mode: 'number' }).notNull(),
+}, (t) => [primaryKey({ columns: [t.characterId, t.container, t.slot] }), check('item_slots_qty_ck', sql`${t.qty} > 0 AND ${t.qty} <= 2147483647`), check('item_slots_slot_ck', sql`${t.slot} >= 0 AND ${t.slot} < 800`)]);
+
+/** Append-only record of staff actions and large wealth movements. Updates and deletes are blocked by a trigger. */
+export const auditLog = pgTable('audit_log', {
+  id: bigserial('id', { mode: 'number' }).primaryKey(),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+  actorAccountId: integer('actor_account_id'),
+  action: text('action').notNull(),
+  target: text('target'),
+  data: jsonb('data'),
+}, (t) => [index('audit_log_at_idx').on(t.at), index('audit_log_action_idx').on(t.action)]);
+
+/** Client-supplied keys that make economic requests safe to retry. */
+export const idempotencyKeys = pgTable('idempotency_keys', {
+  key: text('key').primaryKey(),
+  accountId: integer('account_id').notNull().references(() => accounts.id, { onDelete: 'cascade' }),
+  response: jsonb('response'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
