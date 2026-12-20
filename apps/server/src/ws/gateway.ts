@@ -2,14 +2,16 @@ import type { FastifyInstance } from 'fastify';
 import type { WebSocket } from 'ws';
 import { MAX_CLIENT_PACKET_BYTES, PROTOCOL_VERSION, TICK_MS, parseClientPacket, type ServerPacket } from '@hollowmere/shared';
 import type { TokenService } from '../auth/tokens.js';
+import type { GameEngine } from '../engine/engine.js';
+import type { createPersistence } from '../engine/persistence.js';
 
 const HELLO_TIMEOUT_MS = 5_000;
 const MAX_STRIKES = 3;
 const BUCKET_SIZE = 20;
 const REFILL_PER_S = 10;
 
-/** Phase 1 gateway: authenticates sockets, validates every packet and enforces rate limits. Game handling arrives in Phase 2. */
-export function registerGateway(app: FastifyInstance, tokens: TokenService, getTick: () => number) {
+/** Authenticates sockets, validates every packet, enforces rate limits and hands intents to the tick engine. */
+export function registerGateway(app: FastifyInstance, tokens: TokenService, engine: GameEngine, store: ReturnType<typeof createPersistence>, worldSeed: number) {
   const online = new Map<number, WebSocket>();
 
   app.get('/ws', { websocket: true }, (socket) => {
@@ -41,18 +43,44 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, getT
         if (!claims || !claims.verified) return kick('auth_failed');
         clearTimeout(helloTimer);
         const id = Number(claims.sub);
-        online.get(id)?.close(4001, 'logged_in_elsewhere');
+        const ch = await store.load(id);
+        if (!ch) return kick('no_character');
+        const old = online.get(id);
+        if (old) {
+          old.close(4001, 'logged_in_elsewhere');
+          await engine.leave(id);
+        }
         online.set(id, socket);
         playerId = id;
-        return send({ t: 'welcome', v: PROTOCOL_VERSION, tickMs: TICK_MS, playerId: id, name: claims.name });
+        const p = engine.join(id, ch.name, ch.x, ch.y, ch.energy, send);
+        return send({ t: 'welcome', v: PROTOCOL_VERSION, tickMs: TICK_MS, playerId: id, name: ch.name, x: p.x, y: p.y, energy: p.energy, worldSeed });
       }
-      if (packet.t === 'ping') return send({ t: 'pong', seq: packet.seq, serverTick: getTick() });
-      // Movement, combat and the rest are processed by the tick engine from Phase 2.
-      send({ t: 'error', code: 'not_ready', message: `${packet.t} is not handled yet.` });
+      switch (packet.t) {
+        case 'ping':
+          return send({ t: 'pong', seq: packet.seq, serverTick: engine.tick });
+        case 'move':
+          if (!engine.queueMove(playerId, packet.to.x, packet.to.y, packet.run)) send({ t: 'error', code: 'cannot_move', message: "You can't reach that." });
+          return;
+        case 'chat': {
+          const me = engine.players.get(playerId);
+          if (!me) return;
+          const text = packet.text.replace(/[\u0000-\u001f]/g, '').trim();
+          if (!text) return;
+          const targets = packet.channel === 'global' ? engine.players.values() : [me, ...[...me.visible].map((o) => engine.players.get(o)!).filter(Boolean)];
+          for (const o of targets) o.send({ t: 'chat', from: me.name, channel: packet.channel, text });
+          return;
+        }
+        default:
+          // Interactions, combat and items arrive with Phases 3 and 4.
+          return send({ t: 'error', code: 'not_ready', message: `${packet.t} is not available yet.` });
+      }
     });
     socket.on('close', () => {
       clearTimeout(helloTimer);
-      if (playerId !== null && online.get(playerId) === socket) online.delete(playerId);
+      if (playerId !== null && online.get(playerId) === socket) {
+        online.delete(playerId);
+        engine.leave(playerId).catch((err) => app.log.error({ err }, 'save on disconnect failed'));
+      }
     });
   });
 

@@ -1,0 +1,77 @@
+import { PROTOCOL_VERSION, ServerPacket, type ClientPacket } from '@hollowmere/shared';
+
+type Tick = Extract<ServerPacket, { t: 'tick' }>;
+type Welcome = Extract<ServerPacket, { t: 'welcome' }>;
+export interface NetHandlers {
+  welcome(w: Welcome): void;
+  tick(t: Tick): void;
+  chat(from: string, channel: string, text: string): void;
+  error(code: string, message: string): void;
+  closed(reason: string): void;
+}
+
+const base = (import.meta.env.VITE_SERVER_URL as string | undefined) ?? '';
+let access: string | null = null;
+let ws: WebSocket | null = null;
+let seq = 0;
+let handlers: NetHandlers | null = null;
+let retry = 0;
+let wantOnline = false;
+
+async function api<T>(path: string, body?: unknown): Promise<T> {
+  const r = await fetch(base + path, { method: 'POST', credentials: 'include', headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : null });
+  const data = (await r.json().catch(() => ({}))) as T & { message?: string; error?: string };
+  if (!r.ok) throw Object.assign(new Error(data.message ?? 'Request failed'), { code: data.error ?? 'error', status: r.status });
+  return data;
+}
+
+function send(p: ClientPacket) {
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(p));
+}
+
+function open() {
+  if (!access || !handlers) return;
+  const url = (base || location.origin).replace(/^http/, 'ws') + '/ws';
+  const sock = new WebSocket(url);
+  ws = sock;
+  sock.onopen = () => sock.send(JSON.stringify({ t: 'hello', v: PROTOCOL_VERSION, token: access }));
+  sock.onmessage = (ev) => {
+    let json: unknown;
+    try { json = JSON.parse(String(ev.data)); } catch { return; }
+    const r = ServerPacket.safeParse(json);
+    if (!r.success || !handlers) return;
+    const p = r.data;
+    if (p.t === 'welcome') { retry = 0; NET.online = true; handlers.welcome(p); }
+    else if (p.t === 'tick') handlers.tick(p);
+    else if (p.t === 'chat') handlers.chat(p.from, p.channel, p.text);
+    else if (p.t === 'error') handlers.error(p.code, p.message);
+    else if (p.t === 'kick') { wantOnline = p.reason !== 'logged_in_elsewhere'; handlers.closed(p.reason); }
+  };
+  sock.onclose = async (ev) => {
+    if (ws !== sock) return;
+    NET.online = false;
+    if (!wantOnline || ev.code === 4001) return handlers?.closed(ev.code === 4001 ? 'logged_in_elsewhere' : 'closed');
+    // Reconnect with a fresh access token, backing off up to 10 s.
+    handlers?.closed('reconnecting');
+    await new Promise((r) => setTimeout(r, Math.min(10_000, 500 * 2 ** retry++)));
+    try { access = (await api<{ accessToken: string }>('/auth/refresh')).accessToken; open(); } catch { wantOnline = false; handlers?.closed('session_expired'); }
+  };
+}
+
+export const NET = {
+  online: false,
+  async register(email: string, password: string, displayName: string) { return api<{ message: string }>('/auth/register', { email, password, displayName }); },
+  async verify(token: string) { return api('/auth/verify-email', { token }); },
+  async requestReset(email: string) { return api<{ message: string }>('/auth/request-reset', { email }); },
+  async resetPassword(token: string, password: string) { return api('/auth/reset-password', { token, password }); },
+  async resend(email: string) { return api('/auth/resend-verification', { email }); },
+  async login(email: string, password: string) { access = (await api<{ accessToken: string }>('/auth/login', { email, password })).accessToken; },
+  /** Resumes a session from the refresh cookie, if there is one. */
+  async resume() { try { access = (await api<{ accessToken: string }>('/auth/refresh')).accessToken; return true; } catch { return false; } },
+  async logout() { wantOnline = false; ws?.close(); NET.online = false; await api('/auth/logout').catch(() => {}); access = null; },
+  connect(h: NetHandlers) { handlers = h; wantOnline = true; open(); },
+  move(x: number, y: number, run: boolean) { send({ t: 'move', seq: ++seq, to: { x, y }, run }); },
+  chat(text: string, channel: 'local' | 'global' = 'local') { if (text.trim()) send({ t: 'chat', seq: ++seq, channel, text: text.slice(0, 120) }); },
+  ping() { send({ t: 'ping', seq: ++seq }); },
+};
+(globalThis as unknown as { HOLLOWMERE_NET: typeof NET }).HOLLOWMERE_NET = NET;

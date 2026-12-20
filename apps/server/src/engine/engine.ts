@@ -1,0 +1,179 @@
+import { RUN_ENERGY_MAX, RUN_TILES_PER_TICK, TICK_MS, TICK_WARN_MS, VIEW_DISTANCE, REGION_SIZE, WALK_TILES_PER_TICK, type ServerPacket } from '@hollowmere/shared';
+import type { World } from '@hollowmere/world';
+
+/** Hundredths of a percent of run energy spent per tile run, and regained per tick while not running. */
+export const RUN_COST_PER_TILE = 64;
+export const RUN_REGEN_PER_TICK = 45;
+/** Farthest a single move request may search, in tiles from the player. */
+export const MAX_MOVE_DISTANCE = 64;
+const SAVE_EVERY_TICKS = 50;
+
+export interface PlayerState {
+  id: number;
+  name: string;
+  x: number;
+  y: number;
+  energy: number;
+  run: boolean;
+  path: number[];
+  visible: Set<number>;
+  region: number;
+  dirty: boolean;
+  send: (p: ServerPacket) => void;
+}
+export interface Persistence {
+  save(p: Pick<PlayerState, 'id' | 'x' | 'y' | 'energy'>): Promise<void>;
+}
+export interface TickStats { last: number; p50: number; p95: number; p99: number; max: number; ticks: number; slow: number }
+
+export class GameEngine {
+  readonly players = new Map<number, PlayerState>();
+  private readonly regions = new Map<number, Set<number>>();
+  private readonly durations: number[] = [];
+  private timer: NodeJS.Timeout | null = null;
+  private nextAt = 0;
+  tick = 0;
+  slowTicks = 0;
+
+  constructor(readonly world: World, private readonly store: Persistence, private readonly log: { warn: (o: object, m: string) => void; error: (o: object, m: string) => void } = console) {}
+
+  private regionOf(x: number, y: number) {
+    return Math.floor(y / REGION_SIZE) * 4096 + Math.floor(x / REGION_SIZE);
+  }
+  private place(p: PlayerState) {
+    const r = this.regionOf(p.x, p.y);
+    if (r === p.region && this.regions.get(r)?.has(p.id)) return;
+    this.regions.get(p.region)?.delete(p.id);
+    p.region = r;
+    let set = this.regions.get(r);
+    if (!set) this.regions.set(r, (set = new Set()));
+    set.add(p.id);
+  }
+
+  join(id: number, name: string, x: number, y: number, energy: number, send: PlayerState['send']) {
+    this.players.get(id)?.send({ t: 'kick', reason: 'logged_in_elsewhere' });
+    const spot = this.world.passable(x, y) ? { x, y } : this.world.spawn;
+    const p: PlayerState = { id, name, x: spot.x, y: spot.y, energy: Math.max(0, Math.min(RUN_ENERGY_MAX, energy)), run: false, path: [], visible: new Set(), region: -1, dirty: false, send };
+    this.players.set(id, p);
+    this.place(p);
+    return p;
+  }
+
+  async leave(id: number) {
+    const p = this.players.get(id);
+    if (!p) return;
+    this.players.delete(id);
+    this.regions.get(p.region)?.delete(id);
+    for (const o of this.players.values()) o.visible.delete(id);
+    await this.store.save(p);
+  }
+
+  /** Validates and queues a move intent. Returns false if it was rejected. */
+  queueMove(id: number, tx: number, ty: number, run: boolean) {
+    const p = this.players.get(id);
+    if (!p || !this.world.inBounds(tx, ty)) return false;
+    if (Math.max(Math.abs(tx - p.x), Math.abs(ty - p.y)) > MAX_MOVE_DISTANCE) return false;
+    const path = this.world.pathTo(p.x, p.y, tx, ty, (MAX_MOVE_DISTANCE * 2 + 1) ** 2);
+    if (!path) return false;
+    p.path = path;
+    p.run = run && p.energy > 0;
+    return true;
+  }
+
+  /** Runs one tick synchronously. Exposed so tests and load tools can drive the engine directly. */
+  step() {
+    const t0 = performance.now();
+    this.tick++;
+    const W = this.world.W;
+    for (const p of this.players.values()) {
+      const running = p.run && p.energy > 0 && p.path.length > 1;
+      const steps = running ? RUN_TILES_PER_TICK : WALK_TILES_PER_TICK;
+      for (let i = 0; i < steps && p.path.length; i++) {
+        const next = p.path[0]!;
+        const nx = next % W;
+        const ny = (next - nx) / W;
+        if (!this.world.canStep(p.x, p.y, nx - p.x, ny - p.y)) {
+          p.path = [];
+          break;
+        }
+        p.path.shift();
+        p.x = nx;
+        p.y = ny;
+        p.dirty = true;
+        if (running) p.energy = Math.max(0, p.energy - RUN_COST_PER_TILE);
+      }
+      if (!running && p.energy < RUN_ENERGY_MAX) p.energy = Math.min(RUN_ENERGY_MAX, p.energy + RUN_REGEN_PER_TICK);
+      if (p.energy === 0) p.run = false;
+      this.place(p);
+    }
+    this.broadcast();
+    if (this.tick % SAVE_EVERY_TICKS === 0) for (const p of this.players.values()) if (p.dirty) {
+      p.dirty = false;
+      this.store.save(p).catch((err) => this.log.error({ err, player: p.id }, 'autosave failed'));
+    }
+    const took = performance.now() - t0;
+    this.durations.push(took);
+    if (this.durations.length > 500) this.durations.shift();
+    if (took > TICK_WARN_MS) {
+      this.slowTicks++;
+      this.log.warn({ tick: this.tick, ms: Math.round(took), players: this.players.size }, 'slow tick');
+    }
+    return took;
+  }
+
+  private broadcast() {
+    const R = Math.ceil(VIEW_DISTANCE / REGION_SIZE);
+    for (const p of this.players.values()) {
+      const rx = Math.floor(p.x / REGION_SIZE);
+      const ry = Math.floor(p.y / REGION_SIZE);
+      const now = new Set<number>();
+      for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+        const set = this.regions.get((ry + dy) * 4096 + rx + dx);
+        if (!set) continue;
+        for (const oid of set) {
+          if (oid === p.id) continue;
+          const o = this.players.get(oid)!;
+          if (Math.max(Math.abs(o.x - p.x), Math.abs(o.y - p.y)) <= VIEW_DISTANCE) now.add(oid);
+        }
+      }
+      const add: [number, string, number, number][] = [];
+      const ents: [number, number, number][] = [];
+      const gone: number[] = [];
+      for (const oid of now) {
+        const o = this.players.get(oid)!;
+        if (p.visible.has(oid)) ents.push([oid, o.x, o.y]);
+        else add.push([oid, o.name, o.x, o.y]);
+      }
+      for (const oid of p.visible) if (!now.has(oid)) gone.push(oid);
+      p.visible = now;
+      p.send({ t: 'tick', n: this.tick, you: [p.x, p.y, p.energy, p.run], add, ents, gone });
+    }
+  }
+
+  start() {
+    this.nextAt = performance.now() + TICK_MS;
+    const loop = () => {
+      try {
+        this.step();
+      } catch (err) {
+        this.log.error({ err }, 'tick failed');
+      }
+      this.nextAt += TICK_MS;
+      const wait = Math.max(0, this.nextAt - performance.now());
+      this.timer = setTimeout(loop, wait);
+    };
+    this.timer = setTimeout(loop, TICK_MS);
+  }
+
+  async stop() {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    await Promise.all([...this.players.keys()].map((id) => this.leave(id)));
+  }
+
+  stats(): TickStats {
+    const s = [...this.durations].sort((a, b) => a - b);
+    const q = (f: number) => (s.length ? s[Math.min(s.length - 1, Math.floor(s.length * f))]! : 0);
+    return { last: this.durations.at(-1) ?? 0, p50: q(0.5), p95: q(0.95), p99: q(0.99), max: s.at(-1) ?? 0, ticks: this.tick, slow: this.slowTicks };
+  }
+}

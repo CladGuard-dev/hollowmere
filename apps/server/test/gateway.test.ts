@@ -46,7 +46,7 @@ describe('websocket gateway', () => {
     const c = connect();
     await c.open;
     c.ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL_VERSION, token: await accessToken() }));
-    expect(await c.next('welcome')).toMatchObject({ tickMs: 600 });
+    expect(await c.next('welcome')).toMatchObject({ tickMs: 600, worldSeed: expect.any(Number) });
     c.ws.send(JSON.stringify({ t: 'ping', seq: 7 }));
     expect(await c.next('pong')).toMatchObject({ seq: 7 });
     c.ws.close();

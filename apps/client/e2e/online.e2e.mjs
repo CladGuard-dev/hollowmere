@@ -1,0 +1,63 @@
+// End-to-end check: real server + built client + two Chrome windows.
+// Needs PostgreSQL and Redis running (DATABASE_URL, REDIS_URL) and Chrome (CHROME_PATH).
+import { spawn } from 'node:child_process';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { SMTPServer } from 'smtp-server';
+import { chromium } from 'playwright-core';
+
+const SERVER_PORT = 8091, WEB_PORT = 4191;
+const inbox = [];
+const smtp = new SMTPServer({ authOptional: true, disabledCommands: ['STARTTLS'], onData(stream, session, cb) { let b = ''; stream.on('data', (c) => (b += c)); stream.on('end', () => { inbox.push({ to: session.envelope.rcptTo[0].address, body: b }); cb(); }); } });
+await new Promise((r) => smtp.listen(2526, '127.0.0.1', r));
+const env = { ...process.env, NODE_ENV: 'development', PORT: String(SERVER_PORT), HOST: '127.0.0.1', PUBLIC_ORIGIN: `http://localhost:${WEB_PORT}`, JWT_SECRET: 'e2e-secret-that-is-definitely-long-enough-0123', SMTP_URL: 'smtp://127.0.0.1:2526' };
+const server = spawn('node', ['../server/dist/main.js'], { env, stdio: ['ignore', 'pipe', 'inherit'] });
+const web = spawn('pnpm', ['exec', 'vite', 'preview', '--port', String(WEB_PORT), '--strictPort'], { env: { ...process.env, HOLLOWMERE_SERVER: `http://127.0.0.1:${SERVER_PORT}` }, stdio: 'ignore' });
+const cleanup = () => { server.kill(); web.kill(); smtp.close(); };
+const api = async (path, body) => (await fetch(`http://127.0.0.1:${SERVER_PORT}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
+const token = (to) => { const b = inbox.filter((m) => m.to === to).at(-1).body.replace(/=\r?\n/g, '').replace(/=([0-9A-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))); return b.match(/token=([A-Za-z0-9_-]{20,})/)[1]; };
+
+let failed = false;
+const allPages = [];
+try {
+  for (let i = 0; i < 50; i++) { try { if ((await fetch(`http://127.0.0.1:${SERVER_PORT}/healthz`)).ok) break; } catch {} await sleep(200); }
+  const id = Date.now().toString(36).slice(-5);
+  const users = ['Ash', 'Bree'].map((n) => ({ name: `${n}${id}`, email: `${n.toLowerCase()}${id}@example.com`, password: 'correct horse battery' }));
+  for (const u of users) { await api('/auth/register', { email: u.email, password: u.password, displayName: u.name }); await api('/auth/verify-email', { token: token(u.email) }); }
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
+  const pages = [];
+  for (const u of users) {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
+    allPages.push(page);
+    page.on('console', (m) => { if (m.type() === 'error') console.error('console:', m.text()); });
+    page.on('pageerror', (e) => { console.error('page error:', e.message, (e.stack||'').split('\n').slice(0,4).join(' | ')); failed = true; });
+    await page.goto(`http://localhost:${WEB_PORT}/`);
+    await page.click('#go-login', { timeout: 60_000 });
+    await page.fill('#le', u.email);
+    await page.fill('#lp', u.password);
+    await page.click('#do-login');
+    await page.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG?.online(), null, { timeout: 60_000 });
+    pages.push(page);
+  }
+  const [a, b] = pages;
+  await a.waitForFunction((n) => globalThis.HOLLOWMERE_DEBUG.remotes().some((r) => r.name === n), users[1].name, { timeout: 15_000 });
+  console.log('✓ player A sees player B');
+  const [bx, by] = await b.evaluate(() => globalThis.HOLLOWMERE_DEBUG.pos());
+  await b.evaluate(([x, y]) => globalThis.HOLLOWMERE_NET.move(x, y, false), [bx + 2, by]);
+  await a.waitForFunction(([n, x]) => globalThis.HOLLOWMERE_DEBUG.remotes().some((r) => r.name === n && r.x !== x), [users[1].name, bx], { timeout: 15_000 });
+  console.log('✓ player A sees player B move');
+  await b.fill('#chatin', 'Evening, Hollowmere');
+  await b.press('#chatin', 'Enter');
+  await a.waitForFunction(() => document.getElementById('chatlog').textContent.includes('Evening, Hollowmere'), null, { timeout: 10_000 });
+  console.log('✓ local chat reaches player A');
+  await sleep(1500);
+  await a.screenshot({ path: process.env.E2E_SHOT ?? 'e2e-online.png' });
+  await browser.close();
+} catch (e) {
+  failed = true;
+  console.error('✗', e.message.split('\n')[0]);
+  for (const [i, pg] of allPages.entries()) { try { await pg.screenshot({ path: `/tmp/t/fail${i}.png` }); console.error('state', i, await pg.evaluate(() => ({ online: globalThis.HOLLOWMERE_DEBUG?.online?.(), note: document.querySelector('#login .note')?.textContent, net: document.getElementById('netst')?.textContent, log: document.getElementById('chatlog')?.textContent.slice(-200) }))); } catch (err) { console.error('shot failed', err.message); } }
+} finally {
+  cleanup();
+}
+if (failed) process.exit(1);
+console.log('e2e passed');

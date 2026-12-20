@@ -5,3 +5,5 @@ coverage/
 .env
 *.log
 dump.rdb
+e2e-online.png
+apps/client/dist/

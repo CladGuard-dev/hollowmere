@@ -2,7 +2,7 @@ import { loadConfig } from './config.js';
 import { buildApp } from './app.js';
 
 const cfg = loadConfig();
-const { app } = await buildApp(cfg);
+const { app, engine } = await buildApp(cfg);
 let closing = false;
 for (const sig of ['SIGTERM', 'SIGINT'] as const) {
   process.on(sig, async () => {
@@ -14,3 +14,4 @@ for (const sig of ['SIGTERM', 'SIGINT'] as const) {
   });
 }
 await app.listen({ port: cfg.PORT, host: cfg.HOST });
+engine.start();

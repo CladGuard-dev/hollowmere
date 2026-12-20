@@ -79,6 +79,15 @@ Rules enforced by the gateway now:
 5. **Economy, social and quests:** trade window, Hollowmere's own market, chat, friends, hiscores, the story engine, sound.
 6. **Hardening and launch:** admin panel, dupe tests, load test, metrics, backups, legal pages, deployment guide.
 
+## Phase 2 notes
+
+- `packages/world` holds the world generator. The server and the client both call `generateWorld()`, so the continent is identical on both sides without shipping a map file. Tests check it is deterministic, has 3 cities, 5 towns and 10 villages, and that every settlement, the quarry and Warden's Hollow can be reached on foot from the spawn.
+- The server owns movement. `GameEngine` runs a fixed 600 ms tick with drift correction, paths with breadth-first search (8 directions, no corner cutting, 64-tile limit per request), moves 1 tile walking or 2 running, drains and regains run energy, autosaves every 50 ticks and on logout, and logs any tick over 400 ms. `/healthz` reports p50/p95/p99 tick times.
+- Interest management uses 16×16 regions. Each tick a player receives their own state plus `add`, `ents` and `gone` lists for other players within 24 tiles.
+- `apps/client` is the existing game, moved into Vite as an ES module with the shared world generator and a typed network layer (`src/net.ts`). When logged in, movement intents go to the server and positions come back each tick, with the renderer interpolating between ticks. Skills, items and story still run in the browser until Phase 3 moves them to the server. Playing offline still works.
+- **Trade-off:** the brief asks for a React HUD. The current interface is kept as-is in this phase so nothing the player already has is lost; the HUD panels move to React in Phase 3, when inventory, bank and equipment become server-backed and need rebuilding anyway.
+- `pnpm --filter @hollowmere/client test:e2e` runs a full browser test: real server, built client, two Chrome windows logging in, seeing each other, watching each other move and chatting.
+
 ## Running locally
 
 ```
@@ -88,6 +97,7 @@ pnpm install
 pnpm build
 pnpm db:migrate
 pnpm dev:server
+pnpm --filter @hollowmere/client dev   # http://localhost:5173, proxies /auth and /ws to the server
 ```
 
 Tests need Postgres and Redis on localhost (`docker compose up -d postgres redis`), then `pnpm test`.

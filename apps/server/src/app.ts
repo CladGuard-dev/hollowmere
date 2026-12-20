@@ -14,18 +14,22 @@ import { createTokenService } from './auth/tokens.js';
 import { createAuthService } from './auth/service.js';
 import { registerAuthRoutes } from './auth/routes.js';
 import { registerGateway } from './ws/gateway.js';
+import { World } from '@hollowmere/world';
+import { GameEngine } from './engine/engine.js';
+import { createPersistence } from './engine/persistence.js';
 
-export const SPAWN = { x: 129, y: 96 };
+export const WORLD_SEED = 20261220;
 
 export async function buildApp(cfg: Config) {
   const gameData = loadGameData();
+  const world = new World();
   const app = Fastify({ logger: cfg.NODE_ENV === 'test' ? false : { level: 'info' }, trustProxy: true, bodyLimit: 16 * 1024 });
   const { db, close: closeDb } = createDb(cfg.DATABASE_URL);
   const redis = new Redis(cfg.REDIS_URL, { maxRetriesPerRequest: 2, enableOfflineQueue: false, lazyConnect: true });
   await redis.connect();
   const mailer = createMailer(cfg.SMTP_URL, cfg.MAIL_FROM);
   const tokens = createTokenService(cfg.JWT_SECRET, cfg.ACCESS_TOKEN_TTL_S);
-  const auth = createAuthService({ db, mailer, tokens, publicOrigin: cfg.PUBLIC_ORIGIN, refreshTtlS: cfg.REFRESH_TOKEN_TTL_S, spawn: SPAWN });
+  const auth = createAuthService({ db, mailer, tokens, publicOrigin: cfg.PUBLIC_ORIGIN, refreshTtlS: cfg.REFRESH_TOKEN_TTL_S, spawn: world.spawn });
 
   await app.register(helmet, { contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } } });
   await app.register(cors, { origin: [cfg.PUBLIC_ORIGIN], credentials: true, methods: ['GET', 'POST'] });
@@ -33,24 +37,26 @@ export async function buildApp(cfg: Config) {
   await app.register(rateLimit, { global: true, max: 120, timeWindow: '1 minute', redis, nameSpace: 'hm:rl:' });
   await app.register(websocket, { options: { maxPayload: 4096 } });
 
-  let tick = 0;
+  const store = createPersistence(db);
+  const engine = new GameEngine(world, store, app.log);
   registerAuthRoutes(app, auth, { secureCookies: cfg.NODE_ENV === 'production', loginLimit: cfg.LOGIN_RATE_LIMIT });
-  const gateway = registerGateway(app, tokens, () => tick);
+  const gateway = registerGateway(app, tokens, engine, store, WORLD_SEED);
 
   app.get('/healthz', async (_req, reply) => {
     const checks = { db: false, redis: false };
     try { await db.execute(sql`select 1`); checks.db = true; } catch {}
     try { checks.redis = (await redis.ping()) === 'PONG'; } catch {}
     const ok = checks.db && checks.redis;
-    return reply.status(ok ? 200 : 503).send({ ok, ...checks, items: gameData.items.length, online: gateway.online.size });
+    return reply.status(ok ? 200 : 503).send({ ok, ...checks, items: gameData.items.length, online: gateway.online.size, tick: engine.stats() });
   });
 
   app.addHook('onClose', async () => {
     for (const s of gateway.online.values()) s.close(1001, 'server_shutdown');
+    await engine.stop();
     mailer.close();
     redis.disconnect();
     await closeDb();
   });
 
-  return { app, db, redis, setTick: (n: number) => { tick = n; } };
+  return { app, db, redis, engine, world };
 }

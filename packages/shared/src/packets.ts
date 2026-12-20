@@ -21,11 +21,24 @@ export const ClientPacket = z.discriminatedUnion('t', [
 ]);
 export type ClientPacket = z.infer<typeof ClientPacket>;
 
+const coord = z.number().int();
 export const ServerPacket = z.discriminatedUnion('t', [
-  z.object({ t: z.literal('welcome'), v: z.number().int(), tickMs: z.number().int(), playerId: id, name: z.string() }),
+  z.object({ t: z.literal('welcome'), v: z.number().int(), tickMs: z.number().int(), playerId: id, name: z.string(), x: coord, y: coord, energy: z.number().int(), worldSeed: z.number().int() }),
   z.object({ t: z.literal('pong'), seq, serverTick: z.number().int() }),
   z.object({ t: z.literal('error'), code: z.string(), message: z.string() }),
-  z.object({ t: z.literal('tick'), n: z.number().int(), moves: z.array(z.tuple([id, z.number().int(), z.number().int()])) }),
+  /**
+   * Sent every tick to every player. `you` is the player's own authoritative state.
+   * `add` lists players entering view ([id, name, x, y]), `ents` moves of visible players ([id, x, y]), `gone` players leaving view.
+   */
+  z.object({
+    t: z.literal('tick'),
+    n: z.number().int(),
+    you: z.tuple([coord, coord, z.number().int(), z.boolean()]),
+    add: z.array(z.tuple([id, z.string(), coord, coord])),
+    ents: z.array(z.tuple([id, coord, coord])),
+    gone: z.array(id),
+  }),
+  z.object({ t: z.literal('chat'), from: z.string(), channel: z.enum(['local', 'global', 'system']), text: z.string() }),
   z.object({ t: z.literal('kick'), reason: z.string() }),
 ]);
 export type ServerPacket = z.infer<typeof ServerPacket>;
