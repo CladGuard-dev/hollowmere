@@ -17,6 +17,8 @@ import { registerGateway } from './ws/gateway.js';
 import { World } from '@hollowmere/world';
 import { GameEngine } from './engine/engine.js';
 import { createPersistence } from './engine/persistence.js';
+import { Gameplay } from './engine/gameplay.js';
+import { createItemService } from './items/service.js';
 
 export const WORLD_SEED = 20261220;
 
@@ -39,8 +41,11 @@ export async function buildApp(cfg: Config) {
 
   const store = createPersistence(db);
   const engine = new GameEngine(world, store, app.log);
+  const items = createItemService(db, gameData);
+  const gameplay = new Gameplay(engine, items, gameData);
+  engine.hooks = gameplay;
   registerAuthRoutes(app, auth, { secureCookies: cfg.NODE_ENV === 'production', loginLimit: cfg.LOGIN_RATE_LIMIT });
-  const gateway = registerGateway(app, tokens, engine, store, WORLD_SEED);
+  const gateway = registerGateway(app, tokens, engine, store, WORLD_SEED, gameplay);
 
   app.get('/healthz', async (_req, reply) => {
     const checks = { db: false, redis: false };
@@ -58,5 +63,5 @@ export async function buildApp(cfg: Config) {
     await closeDb();
   });
 
-  return { app, db, redis, engine, world };
+  return { app, db, redis, engine, world, gameplay, items, gameData };
 }

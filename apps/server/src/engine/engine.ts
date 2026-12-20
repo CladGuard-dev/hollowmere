@@ -21,8 +21,15 @@ export interface PlayerState {
   dirty: boolean;
   send: (p: ServerPacket) => void;
 }
+/** Gameplay layer the engine calls into each tick (skills, items, ground items). */
+export interface EngineHooks {
+  tick(): void;
+  onMove(id: number): void;
+  leave(id: number): Promise<unknown>;
+  hpOf(id: number): number | undefined;
+}
 export interface Persistence {
-  save(p: Pick<PlayerState, 'id' | 'x' | 'y' | 'energy'>): Promise<void>;
+  save(p: Pick<PlayerState, 'id' | 'x' | 'y' | 'energy'> & { hp?: number | undefined }): Promise<void>;
 }
 export interface TickStats { last: number; p50: number; p95: number; p99: number; max: number; ticks: number; slow: number }
 
@@ -34,6 +41,7 @@ export class GameEngine {
   private nextAt = 0;
   tick = 0;
   slowTicks = 0;
+  hooks: EngineHooks | null = null;
 
   constructor(readonly world: World, private readonly store: Persistence, private readonly log: { warn: (o: object, m: string) => void; error: (o: object, m: string) => void } = console) {}
 
@@ -62,10 +70,12 @@ export class GameEngine {
   async leave(id: number) {
     const p = this.players.get(id);
     if (!p) return;
+    const hp = this.hooks?.hpOf(id);
+    await this.hooks?.leave(id);
     this.players.delete(id);
     this.regions.get(p.region)?.delete(id);
     for (const o of this.players.values()) o.visible.delete(id);
-    await this.store.save(p);
+    await this.store.save({ id: p.id, x: p.x, y: p.y, energy: p.energy, hp });
   }
 
   /** Validates and queues a move intent. Returns false if it was rejected. */
@@ -77,6 +87,7 @@ export class GameEngine {
     if (!path) return false;
     p.path = path;
     p.run = run && p.energy > 0;
+    this.hooks?.onMove(id);
     return true;
   }
 
@@ -106,10 +117,11 @@ export class GameEngine {
       if (p.energy === 0) p.run = false;
       this.place(p);
     }
+    this.hooks?.tick();
     this.broadcast();
     if (this.tick % SAVE_EVERY_TICKS === 0) for (const p of this.players.values()) if (p.dirty) {
       p.dirty = false;
-      this.store.save(p).catch((err) => this.log.error({ err, player: p.id }, 'autosave failed'));
+      this.store.save({ id: p.id, x: p.x, y: p.y, energy: p.energy, hp: this.hooks?.hpOf(p.id) }).catch((err) => this.log.error({ err, player: p.id }, 'autosave failed'));
     }
     const took = performance.now() - t0;
     this.durations.push(took);

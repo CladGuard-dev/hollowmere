@@ -4,6 +4,7 @@ import { MAX_CLIENT_PACKET_BYTES, PROTOCOL_VERSION, TICK_MS, parseClientPacket, 
 import type { TokenService } from '../auth/tokens.js';
 import type { GameEngine } from '../engine/engine.js';
 import type { createPersistence } from '../engine/persistence.js';
+import type { Gameplay } from '../engine/gameplay.js';
 
 const HELLO_TIMEOUT_MS = 5_000;
 const MAX_STRIKES = 3;
@@ -11,7 +12,7 @@ const BUCKET_SIZE = 20;
 const REFILL_PER_S = 10;
 
 /** Authenticates sockets, validates every packet, enforces rate limits and hands intents to the tick engine. */
-export function registerGateway(app: FastifyInstance, tokens: TokenService, engine: GameEngine, store: ReturnType<typeof createPersistence>, worldSeed: number) {
+export function registerGateway(app: FastifyInstance, tokens: TokenService, engine: GameEngine, store: ReturnType<typeof createPersistence>, worldSeed: number, gameplay: Gameplay) {
   const online = new Map<number, WebSocket>();
 
   app.get('/ws', { websocket: true }, (socket) => {
@@ -53,7 +54,8 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
         online.set(id, socket);
         playerId = id;
         const p = engine.join(id, ch.name, ch.x, ch.y, ch.energy, send);
-        return send({ t: 'welcome', v: PROTOCOL_VERSION, tickMs: TICK_MS, playerId: id, name: ch.name, x: p.x, y: p.y, energy: p.energy, worldSeed });
+        send({ t: 'welcome', v: PROTOCOL_VERSION, tickMs: TICK_MS, playerId: id, name: ch.name, x: p.x, y: p.y, energy: p.energy, worldSeed });
+        return gameplay.join(p, ch.characterId, ch.hp);
       }
       switch (packet.t) {
         case 'ping':
@@ -70,9 +72,12 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
           for (const o of targets) o.send({ t: 'chat', from: me.name, channel: packet.channel, text });
           return;
         }
-        default:
-          // Interactions, combat and items arrive with Phases 3 and 4.
-          return send({ t: 'error', code: 'not_ready', message: `${packet.t} is not available yet.` });
+        case 'attack':
+          return send({ t: 'error', code: 'not_ready', message: 'Combat arrives in Phase 4.' });
+        default: {
+          const me = engine.players.get(playerId);
+          if (me) gameplay.handle(me, packet);
+        }
       }
     });
     socket.on('close', () => {
