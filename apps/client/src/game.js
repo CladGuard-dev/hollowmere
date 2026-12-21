@@ -753,7 +753,7 @@ const pl=figure({tunic:0x3d5a80,hair:0x3a2416,legs:0x3b3328,skin:0xd09a78});scen
 const hand=pl.arms[1].el;
 const remotes=new Map();
 const RLOOK=[0x6a3a3a,0x3a5a42,0x4a3a5a,0x5a4a3a,0x2f4f4f,0x7a5a2a];
-function remoteAdd(id,name,x,y){if(remotes.has(id))return;const f=figure({tunic:RLOOK[id%RLOOK.length],hair:[0x3a2416,0x1a1410,0xb08a50,0x6a4a2a][id%4],legs:0x3b3328,skin:[0xe0b090,0xc98d6c,0x9a6a48,0xf0c8a8][id%4]});scene.add(f.g);remotes.set(id,{id,name,x,y,px:x,py:y,f,rot:0})}
+function remoteAdd(id,name,x,y){if(remotes.has(id))return;const f=figure({tunic:RLOOK[id%RLOOK.length],hair:[0x3a2416,0x1a1410,0xb08a50,0x6a4a2a][id%4],legs:0x3b3328,skin:[0xe0b090,0xc98d6c,0x9a6a48,0xf0c8a8][id%4]});scene.add(f.g);const r={id,name,x,y,px:x,py:y,f,rot:0};f.g.userData.rp=r;remotes.set(id,r)}
 function remoteGone(id){const r=remotes.get(id);if(r){scene.remove(r.f.g);remotes.delete(id)}}
 function remoteTick(t){for(const r of remotes.values()){r.px=r.x;r.py=r.y}for(const[i,n,x,y]of t.add)remoteAdd(i,n,x,y);for(const[i,x,y]of t.ents){const r=remotes.get(i);if(r){r.x=x;r.y=y}}for(const i of t.gone)remoteGone(i)}
 let petMesh=null,petKey='';const petP=new THREE.Vector3();
@@ -908,13 +908,14 @@ function setHint(t){hint.textContent=t;clearTimeout(hintT);hintT=setTimeout(()=>
 function label(o){if(o.t==='tree')return`Chop ${TREE[o.k].n}`;if(o.t==='rock')return`Mine ${ROCK[o.k].n}`;if(o.t==='spot')return`Fish ${SPOT[o.k].n}`;if(o.t==='npc')return`Talk to ${npcName(o)}`;return({fire:'Cook on fire',range:'Cook on range',furnace:'Smelt at furnace',anvil:'Use anvil',chest:'Open bank chest',hearth:'The village hearth',well:'A village well',fountain:'A city fountain',stump:'Tree stump',rockx:'Empty rock'})[o.t]}
 const ray=new THREE.Raycaster(),NDC=new THREE.Vector2();
 function doMon(m){const d=MD[m.k];setHint(`Attack ${d.n} (level ${d.lvl})`);if(NET.online&&m.srv){P.act=null;P.path=[];NET.attack(m.srv);marks.push({x:m.x,y:m.y,t:performance.now(),c:'#ff5c5c'});return}fight(m)}
-function tap(cx,cy,menu){if(sheet.classList.contains('open'))sheet.classList.remove('open');closeCtx();const go=t=>!menu&&NET.online&&!t.m&&groundAt(t.tx,t.ty)!==null?(setHint('Take '+I[grounds.get(groundAt(t.tx,t.ty)).k].n.toLowerCase()),cheb(P.x,P.y,t.tx,t.ty)<=1?NET.pickup(groundAt(t.tx,t.ty)):(walkTo(t.tx,t.ty),pendingPick={x:t.tx,y:t.ty})):menu?openCtx(t,cx,cy):t.m?doMon(t.m):t.o?(setHint(label(t.o)),interact(t.tx,t.ty,t.o)):(setHint('Walk here'),walkTo(t.tx,t.ty));const r=cv.getBoundingClientRect();NDC.set((cx-r.left)/r.width*2-1,-((cy-r.top)/r.height)*2+1);ray.setFromCamera(NDC,camera);
+function tap(cx,cy,menu){if(sheet.classList.contains('open'))sheet.classList.remove('open');closeCtx();const go=t=>t.rp&&!menu?duel(t.rp):!menu&&NET.online&&!t.m&&groundAt(t.tx,t.ty)!==null?(setHint('Take '+I[grounds.get(groundAt(t.tx,t.ty)).k].n.toLowerCase()),cheb(P.x,P.y,t.tx,t.ty)<=1?NET.pickup(groundAt(t.tx,t.ty)):(walkTo(t.tx,t.ty),pendingPick={x:t.tx,y:t.ty})):menu?openCtx(t,cx,cy):t.m?doMon(t.m):t.o?(setHint(label(t.o)),interact(t.tx,t.ty,t.o)):(setHint('Walk here'),walkTo(t.tx,t.ty));const r=cv.getBoundingClientRect();NDC.set((cx-r.left)/r.width*2-1,-((cy-r.top)/r.height)*2+1);ray.setFromCamera(NDC,camera);
   const near=(o,r=40)=>Math.abs(o.position.x-P.x)+Math.abs(o.position.z-P.y)<r*2;
-  const hits=ray.intersectObjects([...chunks.filter(c=>c.g.visible&&Math.hypot(c.sph.center.x-camT.x,c.sph.center.z-camT.z)<60).map(c=>c.terrain),...objMesh.filter(o=>o&&o.parent.visible&&near(o)),...mons.filter(m=>!m.dead&&m.near!==false).map(m=>m.r.g)],true);
+  const hits=ray.intersectObjects([...chunks.filter(c=>c.g.visible&&Math.hypot(c.sph.center.x-camT.x,c.sph.center.z-camT.z)<60).map(c=>c.terrain),...objMesh.filter(o=>o&&o.parent.visible&&near(o)),...mons.filter(m=>!m.dead&&m.near!==false).map(m=>m.r.g),...[...remotes.values()].map(r=>r.f.g)],true);
   const o3=ray.ray.origin,d3=ray.ray.direction;let pk=null,pd=hits.length?hits[0].distance:1e9;
   for(let y=Math.max(0,P.y-30);y<Math.min(H,P.y+30);y++)for(let x=Math.max(0,P.x-30);x<Math.min(W,P.x+30);x++){const k=instKey(obj[id(x,y)]);if(!k)continue;const tall=k==='pine'||k==='ash',rad=tall?.55:.5,ht=tall?3.6:.8,cx=x+.5,cz=y+.5;
     const dd=d3.x*d3.x+d3.z*d3.z,t=((cx-o3.x)*d3.x+(cz-o3.z)*d3.z)/dd;if(t<=0||t>=pd)continue;const qx=o3.x+d3.x*t-cx,qz=o3.z+d3.z*t-cz,qy=o3.y+d3.y*t-gh(x,y);if(qx*qx+qz*qz<rad*rad&&qy>-.2&&qy<ht){pd=t;pk=id(x,y)}}
   if(!hits.length&&pk==null)return;
+  const rpOf=o=>{while(o){if(o.userData.rp)return o.userData.rp;o=o.parent}return null};const rh=hits.find(h=>rpOf(h.object)&&h.distance<=pd+2);if(rh){const rp=rpOf(rh.object);return go({rp,tx:rp.x,ty:rp.y})}
   const mh=hits.find(h=>h.object.userData.m&&h.distance<=pd+2);if(mh)return go({m:mh.object.userData.m,tx:mh.object.userData.m.x,ty:mh.object.userData.m.y});
   const h=pk!=null?null:hits[0];let i=pk!=null?pk:h.object.userData.i;
   let tx,ty;if(i!=null){tx=i%W;ty=(i/W)|0}else{tx=Math.floor(h.point.x);ty=Math.floor(h.point.z)}if(!inb(tx,ty))return;
@@ -924,7 +925,8 @@ const ctxEl=$('ctx');function closeCtx(){ctxEl.classList.remove('open')}
 const MEX={mudling:'A wobbling heap of living swamp mud.',thornwolf:'A lean wolf with thorny growths along its spine.',duskbear:'A huge bear whose fur glints with duskiron.',grub:'A pale, slimy grub the size of a dog.',warden:'An ancient stone guardian with a burning core.'};
 const OEX={hearth:'The great hearth of Hollowmere.',tree:'A sturdy tree. Good for logs.',rock:'A rock with ore veins running through it.',spot:'Fish are moving under the surface.',stump:'A tree stump. It will grow back.',rockx:'This rock has been mined out for now.',furnace:'A hot furnace for smelting ore.',anvil:'Used to forge metal bars into gear.',range:'A cooking range. Burns less food than a fire.',chest:'A bank chest.',fire:'A crackling fire.',well:'A stone well.',fountain:'A grand city fountain.'};
 function openCtx(t,cx,cy){const r=$('view').getBoundingClientRect(),o=[];
-  if(t.m){const d=MD[t.m.k];o.push([`Attack <span class="mo">${esc(d.n)}</span> (level ${d.lvl})`,()=>doMon(t.m)],[`Examine <span class="mo">${esc(d.n)}</span>`,()=>msg(MEX[t.m.k])])}
+  if(t.rp){o.push([`Attack <span class="np">${esc(t.rp.name)}</span>`,()=>duel(t.rp)])}
+  else if(t.m){const d=MD[t.m.k];o.push([`Attack <span class="mo">${esc(d.n)}</span> (level ${d.lvl})`,()=>doMon(t.m)],[`Examine <span class="mo">${esc(d.n)}</span>`,()=>msg(MEX[t.m.k])])}
   else if(t.o){const nm=t.o.t==='npc'?`<span class="np">${esc(npcName(t.o))}</span>`:`<span class="ob">${esc(label(t.o))}</span>`;o.push([t.o.t==='npc'?`Talk to ${nm}`:nm,()=>{setHint(label(t.o));interact(t.tx,t.ty,t.o)}],[`Examine`,()=>msg(t.o.t==='npc'?`${npcName(t.o)}, a resident of ${t.o.home||'Hollowmere'}.`:OEX[t.o.t]||'Nothing interesting.')])}
   o.push(['Walk here',()=>walkTo(t.tx,t.ty)],['Cancel',()=>{}]);
   ctxEl.innerHTML='<div class="h">Choose option</div>'+o.map((x,i)=>`<button data-c="${i}">${x[0]}</button>`).join('');ctxEl.classList.add('open');
@@ -979,7 +981,11 @@ function srvMonGone(sid){const m=srvMons.get(sid);if(!m)return;srvMons.delete(si
 function groundAdd(gid,k,q,x,y){if(grounds.has(gid))return;const c=toC(k),m=new THREE.Mesh(Sp(.14,10,8),std(new THREE.Color(I[c].c||'#9a8a70').getHex(),.7));m.scale.set(1.2,.7,1);m.position.set(x,hW(x,y)+.08,y);scene.add(m);grounds.set(gid,{k:c,q,x,y,m})}
 function groundGone(gid){const g=grounds.get(gid);if(g){scene.remove(g.m);grounds.delete(gid)}}
 function groundAt(x,y){for(const[gid,g]of grounds)if(g.x===x&&g.y===y)return gid;return null}
+const MODEN={wayfarer:'Wayfarer',lone_hearth:'Lone Hearth',emberbound:'Emberbound'};
+function duel(rp){if(!S.danger){setHint(rp.name);msg(`You can only fight other players in the Deepwild.`);return walkTo(rp.x,rp.y)}setHint(`Attack ${rp.name}`);P.act=null;P.path=[];NET.attack(rp.id);marks.push({x:rp.x,y:rp.y,t:performance.now(),c:'#ff5c5c'})}
 function onGame(p){
+  if(p.t==='zone'){S.danger=p.danger;document.body.classList.toggle('deepwild',p.danger);if(p.danger)banner('The Deepwild','Danger',true);render();return}
+  if(p.t==='mode'){S.mode=p.mode;render();return}
   if(p.t==='npcs'){for(const[sid,k,x,y,hp]of p.add)srvMonAdd(sid,k,x,y,hp);for(const[sid,x,y]of p.move){const m=srvMons.get(sid);if(m){m.px=m.x;m.py=m.y;m.x=x;m.y=y;movedNow.add(m)}}for(const sid of p.gone)srvMonGone(sid);return}
   if(p.t==='hits'){const now=performance.now();for(const[kind,hid,dmg,left]of p.list){if(kind===0){const m=srvMons.get(hid);if(!m)continue;splat(m.x,m.y,dmg);m.hp=left;m.ag=1;m.hitT=now;if(left<=0){m.dead=1;m.deadAt=now}}else if(hid===myId){splat(P.x,P.y,dmg,1);P.hitT=now;S.hp=left;dirty=true}else{const r=remotes.get(hid);if(r)splat(r.x,r.y,dmg,1)}}return}
   if(p.t==='hp'){S.hp=p.hp;render();return}
@@ -992,7 +998,7 @@ function onGame(p){
   else if(p.t==='objects'){for(const[i,st]of p.changes)objState(i,st);syncObjs()}
   else if(p.t==='ground'){for(const[gid,k,q,x,y]of p.add)groundAdd(gid,k,q,x,y);for(const gid of p.gone)groundGone(gid)}}
 const handlers={game:onGame,
-  welcome(w){myId=w.playerId;goOnlineMons();NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';msg(`Connected to the Hollowmere server as ${w.name}.`,'lv');closeLogin()},
+  welcome(w){myId=w.playerId;S.mode=w.mode||'wayfarer';S.danger=false;goOnlineMons();if(S.mode!=='wayfarer')msg(`You play as ${S.mode==='lone_hearth'?'a':'an'} ${MODEN[S.mode]}.`,'lv');NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';msg(`Connected to the Hollowmere server as ${w.name}.`,'lv');closeLogin()},
   tick(t){const ox=P.x,oy=P.y;P.x=t.you[0];P.y=t.you[1];S.energy=t.you[2]/100;
     if(P.path.length){const here=id(P.x,P.y),k=P.path.indexOf(here);if(k>=0)P.path=P.path.slice(k+1);else if(P.x!==ox||P.y!==oy){}}
     if(P.x!==ox||P.y!==oy)face(P.x,P.y);
@@ -1001,21 +1007,21 @@ const handlers={game:onGame,
     tick();P.px=ox;P.py=oy;remoteTick(t);lastTick=performance.now();syncObjs()},
   chat(from,ch,text){msg(`${ch==='global'?'[World] ':''}${from}: ${text}`,'chat')},
   error(code,m){if(code==='cannot_move'){P.path=[];P.act=null}msg(m,'bad')},
-  closed(r){$('netst').textContent=r==='reconnecting'?'Reconnecting…':'Offline';$('netst').className=r==='reconnecting'?'wait':'';if(r!=='reconnecting'){$('chatin').hidden=true;for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();goOfflineMons();syncObjs();try{load(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){}render();msg(r==='logged_in_elsewhere'?'You logged in somewhere else.':'Disconnected from the server. You can keep playing offline.','bad')}}};
+  closed(r){$('netst').textContent=r==='reconnecting'?'Reconnecting…':'Offline';$('netst').className=r==='reconnecting'?'wait':'';if(r!=='reconnecting'){$('chatin').hidden=true;for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();goOfflineMons();S.danger=false;document.body.classList.remove('deepwild');syncObjs();try{load(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){}render();msg(r==='logged_in_elsewhere'?'You logged in somewhere else.':'Disconnected from the server. You can keep playing offline.','bad')}}};
 $('chatin').addEventListener('keydown',e=>{if(e.key!=='Enter')return;const v=e.target.value.trim();if(!v)return;const g=v.startsWith('/g ');NET.chat(g?v.slice(3):v,g?'global':'local');e.target.value=''});
 function closeLogin(){$('login').classList.remove('open')}
 function loginView(view,note){const L=$('login');L.classList.add('open');const f=(id,label,type='text',ac='')=>`<label>${label}<input id="${id}" type="${type}" autocomplete="${ac}" required></label>`;
   const v={
     start:`<h2>Hollowmere</h2><p>Play online with others, or keep playing on this device.</p><div class="lrow"><button id="go-login" class="sel">Log in</button><button id="go-reg">Create account</button></div><button id="go-off" class="lnk">Play offline</button>`,
     login:`<h2>Log in</h2>${f('le','Email','email','email')}${f('lp','Password','password','current-password')}<div class="lrow"><button id="do-login" class="sel">Log in</button><button id="go-start">Back</button></div><button id="go-forgot" class="lnk">Forgot password?</button>`,
-    reg:`<h2>Create account</h2>${f('rn','Character name','text','username')}${f('re','Email','email','email')}${f('rp','Password (10+ characters)','password','new-password')}<div class="lrow"><button id="do-reg" class="sel">Create</button><button id="go-start">Back</button></div>`,
+    reg:`<h2>Create account</h2>${f('rn','Character name','text','username')}${f('re','Email','email','email')}${f('rp','Password (10+ characters)','password','new-password')}<label>How you play<select id="rm"><option value="wayfarer">Wayfarer: the standard way</option><option value="lone_hearth">Lone Hearth: only use what you gather and earn yourself</option><option value="emberbound">Emberbound: one life, then you carry on as a Wayfarer</option></select></label><div class="lrow"><button id="do-reg" class="sel">Create</button><button id="go-start">Back</button></div>`,
     forgot:`<h2>Reset password</h2>${f('fe','Email','email','email')}<div class="lrow"><button id="do-forgot" class="sel">Send link</button><button id="go-login">Back</button></div>`,
     reset:`<h2>Choose a new password</h2>${f('np','New password (10+ characters)','password','new-password')}<div class="lrow"><button id="do-reset" class="sel">Save</button></div>`}[view];
   L.querySelector('.lb').innerHTML=v+`<p class="note">${esc(note||'')}</p>`;
   const on=(id,fn)=>{const b=$(id);if(b)b.onclick=async()=>{const n=L.querySelector('.note');n.textContent='…';try{await fn()}catch(e){n.textContent=e.message}}};
   on('go-login',()=>loginView('login'));on('go-reg',()=>loginView('reg'));on('go-start',()=>loginView('start'));on('go-forgot',()=>loginView('forgot'));on('go-off',async()=>closeLogin());
   on('do-login',async()=>{await NET.login($('le').value,$('lp').value);NET.connect(handlers)});
-  on('do-reg',async()=>{const r=await NET.register($('re').value,$('rp').value,$('rn').value);loginView('login',r.message)});
+  on('do-reg',async()=>{const r=await NET.register($('re').value,$('rp').value,$('rn').value,$('rm').value);loginView('login',r.message)});
   on('do-forgot',async()=>{const r=await NET.requestReset($('fe').value);loginView('login',r.message)});
   on('do-reset',async()=>{await NET.resetPassword(new URLSearchParams(location.search).get('token')||'',$('np').value);history.replaceState(null,'',location.pathname.replace(/reset$/,''));loginView('login','Password changed. Log in with your new password.')})}
 $('netst').onclick=()=>{if(!NET.online)loginView('start');else if(confirmLogout())0};

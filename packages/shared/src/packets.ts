@@ -14,6 +14,7 @@ export const ClientPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('ping'), seq }),
   z.object({ t: z.literal('move'), seq, to: tile, run: z.boolean() }),
   z.object({ t: z.literal('interact'), seq, objectId: id, option: z.number().int().min(0).max(9) }),
+  /** Attack a monster, or (in the Deepwild) another player, by id. */
   z.object({ t: z.literal('attack'), seq, npcId: id }),
   /** Which skill melee hits train: attack (accuracy), strength (damage) or defence. */
   z.object({ t: z.literal('style'), seq, style: z.enum(['attack', 'strength', 'defence']) }),
@@ -29,7 +30,7 @@ export type ClientPacket = z.infer<typeof ClientPacket>;
 
 const coord = z.number().int();
 export const ServerPacket = z.discriminatedUnion('t', [
-  z.object({ t: z.literal('welcome'), v: z.number().int(), tickMs: z.number().int(), playerId: id, name: z.string(), x: coord, y: coord, energy: z.number().int(), worldSeed: z.number().int() }),
+  z.object({ t: z.literal('welcome'), v: z.number().int(), tickMs: z.number().int(), playerId: id, name: z.string(), x: coord, y: coord, energy: z.number().int(), worldSeed: z.number().int(), mode: z.enum(['wayfarer', 'lone_hearth', 'emberbound']).default('wayfarer') }),
   z.object({ t: z.literal('pong'), seq, serverTick: z.number().int() }),
   z.object({ t: z.literal('error'), code: z.string(), message: z.string() }),
   /**
@@ -63,6 +64,10 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('hp'), hp: z.number().int(), max: z.number().int() }),
   /** The player died and woke at (x, y). */
   z.object({ t: z.literal('died'), x: coord, y: coord, dropped: z.number().int() }),
+  /** Sent when the player enters or leaves the Deepwild. */
+  z.object({ t: z.literal('zone'), danger: z.boolean(), name: z.string() }),
+  /** The player's account mode changed (an emberbound ember went out). */
+  z.object({ t: z.literal('mode'), mode: z.enum(['wayfarer', 'lone_hearth', 'emberbound']) }),
   z.object({ t: z.literal('kick'), reason: z.string() }),
 ]);
 export type ServerPacket = z.infer<typeof ServerPacket>;

@@ -124,3 +124,14 @@ Tests need Postgres and Redis on localhost (`docker compose up -d postgres redis
   - Hitpoints come back at 1 per minute.
 - **Death in Hollowmere:** you wake at the village well with full health. Half your coins fall where you died; they're yours alone for a minute, then anyone's for a minute.
 - **Client:** online, monsters, damage splats and your hitpoints all come from the server. Going offline puts the device's own monsters back.
+
+## Phase 4 (part 2): account modes and the Deepwild
+
+- **Account modes** are chosen at sign-up and stored on the character (`characters.mode`, migration 0002):
+  - *Wayfarer*: the standard way to play.
+  - *Lone Hearth*: self-reliant. They never see or pick up items other players dropped or earned, only their own.
+  - *Emberbound*: one life. The first death puts the ember out for good: the character carries on as a Wayfarer, `ember_out_at` is recorded, and the world is told.
+- **The Deepwild** (`inDeepwild()` in `packages/world`) is everything 100+ tiles from Hollowmere outside settlement walls, including the Stone Warden's lair. Players are told when they enter and leave.
+  - Players can fight each other there if their combat levels are within 10. Fights stop if either leaves.
+  - Dying there drops your whole pack (keepsakes aside); what you wear stays with you. If a player killed you, your pack is theirs first.
+- Monster ids now start at 1,000,000,000 so `attack` can target either a monster or a player by id.

@@ -57,6 +57,19 @@ describe('registration', () => {
   });
 });
 
+describe('account modes', () => {
+  it('can be chosen at sign-up and default to wayfarer', async () => {
+    const id = uniq();
+    const r = await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email: `m${id}@example.com`, password: 'correct horse battery', displayName: `M${id}`, mode: 'lone_hearth' } });
+    expect(r.statusCode).toBe(201);
+    const [a] = await ctx.db.select().from(accounts).where(eq(accounts.email, `m${id}@example.com`));
+    const [c] = await ctx.db.select().from(characters).where(eq(characters.accountId, a!.id));
+    expect(c!.mode).toBe('lone_hearth');
+    const bad = await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email: `n${id}@example.com`, password: 'correct horse battery', displayName: `N${id}`, mode: 'god' } });
+    expect(bad.statusCode).toBe(400);
+  });
+});
+
 describe('login and sessions', () => {
   it('blocks login until the email is confirmed', async () => {
     const email = `u${uniq()}@example.com`;

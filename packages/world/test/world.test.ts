@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { World, generateWorld, spawnMonsters, TILE } from '../src/index.js';
+import { World, generateWorld, inDeepwild, spawnMonsters, TILE } from '../src/index.js';
 
 describe('world generation', () => {
   const w = new World();
@@ -64,5 +64,17 @@ describe('monster spawns', () => {
     expect(a.every((m) => w.passable(m.x, m.y))).toBe(true);
     expect(a.filter((m) => m.kind === 'stone_warden')).toHaveLength(1);
     expect(a.filter((m) => m.kind === 'mudling').length).toBeGreaterThanOrEqual(7);
+  });
+});
+
+describe('the Deepwild', () => {
+  it('lies far from Hollowmere, outside settlements, and holds the Stone Warden', () => {
+    const w = new World();
+    expect(inDeepwild(w, w.spawn.x, w.spawn.y)).toBe(false);
+    expect(inDeepwild(w, w.data.warden![0], w.data.warden![1])).toBe(true);
+    for (const s of w.data.settlements) expect(inDeepwild(w, s.x, s.y)).toBe(false);
+    let n = 0;
+    for (let y = 0; y < w.H; y++) for (let x = 0; x < w.W; x++) if (w.passable(x, y) && inDeepwild(w, x, y)) n++;
+    expect(n).toBeGreaterThan(1000);
   });
 });

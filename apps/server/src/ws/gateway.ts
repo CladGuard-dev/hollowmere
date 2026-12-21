@@ -54,8 +54,8 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
         online.set(id, socket);
         playerId = id;
         const p = engine.join(id, ch.name, ch.x, ch.y, ch.energy, send);
-        send({ t: 'welcome', v: PROTOCOL_VERSION, tickMs: TICK_MS, playerId: id, name: ch.name, x: p.x, y: p.y, energy: p.energy, worldSeed });
-        return gameplay.join(p, ch.characterId, ch.hp);
+        send({ t: 'welcome', v: PROTOCOL_VERSION, tickMs: TICK_MS, playerId: id, name: ch.name, x: p.x, y: p.y, energy: p.energy, worldSeed, mode: ch.mode });
+        return gameplay.join(p, ch.characterId, ch.hp, ch.mode);
       }
       switch (packet.t) {
         case 'ping':

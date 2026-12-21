@@ -42,7 +42,7 @@ export async function buildApp(cfg: Config) {
   const store = createPersistence(db);
   const engine = new GameEngine(world, store, app.log);
   const items = createItemService(db, gameData);
-  const gameplay = new Gameplay(engine, items, gameData);
+  const gameplay = new Gameplay(engine, items, gameData, Math.random, store);
   engine.hooks = gameplay;
   registerAuthRoutes(app, auth, { secureCookies: cfg.NODE_ENV === 'production', loginLimit: cfg.LOGIN_RATE_LIMIT });
   const gateway = registerGateway(app, tokens, engine, store, WORLD_SEED, gameplay);

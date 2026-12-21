@@ -142,3 +142,16 @@ export function spawnMonsters(world: World, seed = 777, count = 190): MonsterSpa
   if (warden) add('stone_warden', warden[0], warden[1]);
   return out;
 }
+
+/** How far from Hollowmere the Deepwild begins. */
+export const DEEPWILD_DISTANCE = 100;
+export const DEEPWILD_NAME = 'the Deepwild';
+/**
+ * The Deepwild: the far reaches of Vael, beyond any settlement's walls.
+ * Players may fight each other there, and whoever falls there drops their whole pack.
+ */
+export function inDeepwild(world: World, x: number, y: number) {
+  const { start, settlements } = world.data;
+  if (Math.hypot(x - start.x, y - start.y) < DEEPWILD_DISTANCE) return false;
+  return !settlements.some((s) => Math.hypot(s.x - x, s.y - y) < s.r + 4);
+}

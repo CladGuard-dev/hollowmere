@@ -3,6 +3,7 @@ import { bigint, bigserial, check, index, integer, jsonb, pgEnum, pgTable, prima
 
 export const roleEnum = pgEnum('account_role', ['player', 'moderator', 'admin']);
 export const emailPurposeEnum = pgEnum('email_token_purpose', ['verify', 'reset']);
+export const modeEnum = pgEnum('character_mode', ['wayfarer', 'lone_hearth', 'emberbound']);
 export const containerEnum = pgEnum('item_container', ['inventory', 'bank', 'equipment']);
 
 export const accounts = pgTable('accounts', {
@@ -55,6 +56,9 @@ export const characters = pgTable('characters', {
   plane: integer('plane').notNull().default(0),
   hitpoints: integer('hitpoints').notNull().default(10),
   runEnergy: integer('run_energy').notNull().default(10_000),
+  mode: modeEnum('mode').notNull().default('wayfarer'),
+  /** When an emberbound character's ember went out, if it has. */
+  emberOutAt: timestamp('ember_out_at', { withTimezone: true }),
   version: integer('version').notNull().default(0),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),

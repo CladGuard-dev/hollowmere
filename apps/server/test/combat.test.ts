@@ -1,7 +1,8 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '@hollowmere/game-data';
 import { RUN_ENERGY_MAX, xpForLevel, type ServerPacket } from '@hollowmere/shared';
-import { World } from '@hollowmere/world';
+import { World, inDeepwild } from '@hollowmere/world';
+import { eq } from 'drizzle-orm';
 import { createDb } from '../src/db/client.js';
 import { accounts, characters, characterSkills, itemSlots } from '../src/db/schema.js';
 import { type Monster } from '../src/engine/combat.js';
@@ -21,25 +22,25 @@ let gp: Gameplay;
 beforeEach(() => {
   roll = 0.01;
   engine = new GameEngine(world, store, { warn: () => {}, error: () => {} });
-  gp = new Gameplay(engine, items, data, () => roll);
+  gp = new Gameplay(engine, items, data, () => roll, store);
   engine.hooks = gp;
 });
 afterAll(() => close());
 
 let n = 0;
 const SKILLS = ['attack', 'strength', 'defence', 'hitpoints', 'woodcutting', 'mining', 'fishing', 'cooking', 'firemaking', 'smithing'];
-async function spawnPlayer(at: { x: number; y: number }, inv: [string, number][] = [], hp = 10, levels: Record<string, number> = {}) {
+async function spawnPlayer(at: { x: number; y: number }, inv: [string, number][] = [], hp = 10, levels: Record<string, number> = {}, mode: 'wayfarer' | 'lone_hearth' | 'emberbound' = 'wayfarer') {
   const tag = `c${Date.now().toString(36).slice(-6)}${n++}`;
   const [a] = await db.insert(accounts).values({ email: `${tag}@example.com`, passwordHash: 'x', displayName: tag }).returning();
-  const [c] = await db.insert(characters).values({ accountId: a!.id, name: tag, x: at.x, y: at.y, hitpoints: hp }).returning();
+  const [c] = await db.insert(characters).values({ accountId: a!.id, name: tag, x: at.x, y: at.y, hitpoints: hp, mode }).returning();
   await db.insert(characterSkills).values(SKILLS.map((skill) => ({ characterId: c!.id, skill, xp: xpForLevel(levels[skill] ?? (skill === 'hitpoints' ? 10 : 1)) })));
   for (const [i, [item, qty]] of inv.entries()) await db.insert(itemSlots).values({ characterId: c!.id, container: 'inventory', slot: i, itemKey: item, qty });
   const got: ServerPacket[] = [];
   const p = engine.join(a!.id, tag, at.x, at.y, RUN_ENERGY_MAX, (pk) => void got.push(pk));
-  await gp.join(p, c!.id, hp);
+  await gp.join(p, c!.id, hp, mode);
   const all = <T extends ServerPacket['t']>(t: T) => got.filter((x) => x.t === t) as Extract<ServerPacket, { t: T }>[];
   const xpIn = (skill: string) => all('xp').filter((x) => x.skill === skill).reduce((s, x) => s + x.gained, 0);
-  return { p, got, all, xpIn, data: () => gp.data.get(p.id)! };
+  return { p, got, all, xpIn, data: () => gp.data.get(p.id)!, characterId: c!.id };
 }
 async function run(ticks: number) {
   for (let i = 0; i < ticks; i++) {
@@ -49,10 +50,10 @@ async function run(ticks: number) {
 }
 const cheb = (ax: number, ay: number, bx: number, by: number) => Math.max(Math.abs(ax - bx), Math.abs(ay - by));
 /** A monster of this kind with no other monster within `clear` tiles, and a free tile next to it. */
-function lonely(kind: string, clear = 6) {
+function lonely(kind: string, clear = 6, where: (x: number, y: number) => boolean = () => true) {
   const all = [...gp.combat.monsters.values()];
   for (const m of all) {
-    if (m.def.key !== kind || all.some((o) => o !== m && cheb(o.x, o.y, m.x, m.y) <= clear)) continue;
+    if (m.def.key !== kind || !where(m.x, m.y) || all.some((o) => o !== m && cheb(o.x, o.y, m.x, m.y) <= clear)) continue;
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]] as const) if (world.passable(m.x + dx, m.y + dy)) return { m, stand: { x: m.x + dx, y: m.y + dy } };
   }
   throw new Error('no lonely ' + kind);
@@ -165,7 +166,7 @@ describe('monsters', () => {
 
 describe('death', () => {
   it('wakes you in Hollowmere with full health, and half your coins wait where you fell', async () => {
-    const { m, stand } = lonely('duskbear');
+    const { m, stand } = lonely('thornwolf', 6, (x, y) => !inDeepwild(world, x, y));
     freeze(m);
     const pl = await spawnPlayer(stand, [['coins', 101]], 1, { hitpoints: 10 });
     await run(6);
@@ -192,5 +193,92 @@ describe('recovery and visibility', () => {
     const seen = pl.all('npcs').flatMap((x) => x.add);
     expect(seen.length).toBeGreaterThan(0);
     expect(seen.every(([, , x, y]) => cheb(x, y, pl.p.x, pl.p.y) <= 24)).toBe(true);
+  });
+});
+
+/** A walkable Deepwild tile with a free neighbour, away from monsters. */
+function deepSpot() {
+  const mons = [...gp.combat.monsters.values()];
+  for (let y = 2; y < world.H - 2; y++) for (let x = 2; x < world.W - 2; x++) {
+    if (!world.passable(x, y) || !world.passable(x + 1, y) || !inDeepwild(world, x, y) || !inDeepwild(world, x + 1, y)) continue;
+    if (mons.some((m) => cheb(m.x, m.y, x, y) <= 8)) continue;
+    return { a: { x, y }, b: { x: x + 1, y } };
+  }
+  throw new Error('no quiet deepwild spot');
+}
+
+describe('the Deepwild', () => {
+  it('tells players when they enter it', async () => {
+    const { a } = deepSpot();
+    const pl = await spawnPlayer(a);
+    await run(1);
+    expect(pl.all('zone').at(-1)).toEqual({ t: 'zone', danger: true, name: 'the Deepwild' });
+  });
+  it('lets players fight each other there, and the winner gets the pack', async () => {
+    const { a, b } = deepSpot();
+    const hunter = await spawnPlayer(a, [], 30, { attack: 10, strength: 10, hitpoints: 20 });
+    const prey = await spawnPlayer(b, [['coins', 40], ['pike', 2], ['worn_hatchet', 1]], 1, { hitpoints: 25 });
+    await run(1);
+    gp.handle(hunter.p, { t: 'attack', seq: 1, npcId: prey.p.id });
+    await run(6);
+    expect(prey.all('died')).toHaveLength(1);
+    expect([prey.p.x, prey.p.y]).toEqual([world.spawn.x, world.spawn.y]);
+    const fallen = [...gp.ground.values()].filter((g) => g.x === b.x && g.y === b.y);
+    expect(fallen.map((g) => g.item).sort()).toEqual(['coins', 'pike', 'worn_hatchet']);
+    expect(fallen.every((g) => g.owner === hunter.p.id)).toBe(true);
+    expect(prey.all('items').at(-1)!.inv).toEqual([]);
+    expect(hunter.xpIn('attack')).toBeGreaterThan(0);
+  });
+  it('blocks fights outside it, and between far-apart levels', async () => {
+    const safe = await spawnPlayer(world.spawn);
+    const other = await spawnPlayer(world.spawn);
+    gp.handle(safe.p, { t: 'attack', seq: 1, npcId: other.p.id });
+    expect(safe.got.some((x) => x.t === 'msg' && /only fight other players in the Deepwild/.test(x.text))).toBe(true);
+    const { a, b } = deepSpot();
+    const big = await spawnPlayer(a, [], 99, { attack: 70, strength: 70, defence: 70, hitpoints: 70 });
+    const small = await spawnPlayer(b);
+    gp.handle(big.p, { t: 'attack', seq: 2, npcId: small.p.id });
+    expect(big.got.some((x) => x.t === 'msg' && /too far from your combat level/.test(x.text))).toBe(true);
+    expect(gp.combat.fighters.get(big.p.id)!.target).toBeNull();
+  });
+});
+
+describe('dying in the Deepwild', () => {
+  it('drops the whole pack where you fell, still yours for a minute', async () => {
+    const { m, stand } = lonely('duskbear', 6, (x, y) => inDeepwild(world, x, y));
+    freeze(m);
+    const pl = await spawnPlayer(stand, [['coins', 10], ['rust_ore', 1]], 1);
+    await run(6);
+    expect(pl.all('died')).toHaveLength(1);
+    const fallen = [...gp.ground.values()].filter((g) => g.x === stand.x && g.y === stand.y);
+    expect(fallen.map((g) => [g.item, g.qty, g.owner])).toEqual(expect.arrayContaining([['coins', 10, pl.p.id], ['rust_ore', 1, pl.p.id]]));
+  });
+});
+
+describe('account modes', () => {
+  it('a Lone Hearth cannot see or take items other players dropped', async () => {
+    const spot = world.spawn;
+    const giver = await spawnPlayer(spot, [['pike', 1]]);
+    const lone = await spawnPlayer(spot, [], 10, {}, 'lone_hearth');
+    gp.handle(giver.p, { t: 'item', seq: 1, slot: 0, action: 'drop' });
+    await run(102);
+    const pile = [...gp.ground.values()].find((g) => g.item === 'pike')!;
+    expect(lone.all('ground').some((x) => x.add.some((g) => g[0] === pile.id))).toBe(false);
+    gp.handle(lone.p, { t: 'pickup', seq: 1, groundId: pile.id });
+    expect(lone.got.some((x) => x.t === 'msg' && /Lone Hearth/.test(x.text))).toBe(true);
+    expect(gp.ground.has(pile.id)).toBe(true);
+  });
+  it('an emberbound ember goes out on the first death, for good', async () => {
+    const { m, stand } = lonely('duskbear');
+    freeze(m);
+    const pl = await spawnPlayer(stand, [], 1, {}, 'emberbound');
+    const watcher = await spawnPlayer(world.spawn);
+    await run(6);
+    expect(pl.all('mode')).toEqual([{ t: 'mode', mode: 'wayfarer' }]);
+    expect(watcher.got.some((x) => x.t === 'chat' && x.channel === 'system' && x.text.includes('ember has gone out'))).toBe(true);
+    await new Promise((r) => setTimeout(r, 50));
+    const [row] = await db.select().from(characters).where(eq(characters.id, pl.characterId));
+    expect(row!.mode).toBe('wayfarer');
+    expect(row!.emberOutAt).toBeInstanceOf(Date);
   });
 });

@@ -21,8 +21,8 @@ const allPages = [];
 try {
   for (let i = 0; i < 50; i++) { try { if ((await fetch(`http://127.0.0.1:${SERVER_PORT}/healthz`)).ok) break; } catch {} await sleep(200); }
   const id = Date.now().toString(36).slice(-5);
-  const users = ['Ash', 'Bree'].map((n) => ({ name: `${n}${id}`, email: `${n.toLowerCase()}${id}@example.com`, password: 'correct horse battery' }));
-  for (const u of users) { await api('/auth/register', { email: u.email, password: u.password, displayName: u.name }); await api('/auth/verify-email', { token: token(u.email) }); }
+  const users = ['Ash', 'Bree'].map((n) => ({ name: `${n}${id}`, email: `${n.toLowerCase()}${id}@example.com`, password: 'correct horse battery', mode: n === 'Bree' ? 'lone_hearth' : 'wayfarer' }));
+  for (const u of users) { await api('/auth/register', { email: u.email, password: u.password, displayName: u.name, mode: u.mode }); await api('/auth/verify-email', { token: token(u.email) }); }
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
   const pages = [];
   for (const u of users) {
@@ -39,6 +39,8 @@ try {
     pages.push(page);
   }
   const [a, b] = pages;
+  await b.waitForFunction(() => document.getElementById('chatlog').textContent.includes('You play as a Lone Hearth'), null, { timeout: 10_000 });
+  console.log('✓ the account mode chosen at sign-up reaches the game');
   await a.waitForFunction((n) => globalThis.HOLLOWMERE_DEBUG.remotes().some((r) => r.name === n), users[1].name, { timeout: 15_000 });
   console.log('✓ player A sees player B');
   const [bx, by] = await b.evaluate(() => globalThis.HOLLOWMERE_DEBUG.pos());

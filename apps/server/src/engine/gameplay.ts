@@ -1,6 +1,7 @@
 import { VIEW_DISTANCE, levelForXp, type ClientPacket, type ServerPacket } from '@hollowmere/shared';
 import type { GameData } from '@hollowmere/game-data';
-import type { World, WorldObject } from '@hollowmere/world';
+import type { AccountMode } from '@hollowmere/shared';
+import { DEEPWILD_NAME, inDeepwild, type World, type WorldObject } from '@hollowmere/world';
 import type { ItemService } from '../items/service.js';
 import * as L from '../items/logic.js';
 import type { GameEngine, PlayerState } from './engine.js';
@@ -18,6 +19,8 @@ type Action =
   | { kind: 'light'; slot: number; started: number };
 export interface PlayerData {
   characterId: number;
+  mode: AccountMode;
+  danger: boolean;
   inv: L.Containers;
   xp: Record<string, number>;
   hp: number;
@@ -45,7 +48,7 @@ export class Gameplay {
   readonly combat: Combat;
   private pending = new Set<Promise<unknown>>();
 
-  constructor(private readonly engine: GameEngine, private readonly items: ItemService, private readonly game: GameData, private readonly rand: () => number = Math.random) {
+  constructor(private readonly engine: GameEngine, private readonly items: ItemService, private readonly game: GameData, private readonly rand: () => number = Math.random, readonly modes: { emberOut(characterId: number): Promise<void> } = { emberOut: async () => {} }) {
     this.combat = new Combat(engine, this, game, rand);
   }
 
@@ -98,9 +101,9 @@ export class Gameplay {
     while (this.pending.size) await Promise.allSettled([...this.pending]);
   }
 
-  async join(p: PlayerState, characterId: number, hp: number) {
+  async join(p: PlayerState, characterId: number, hp: number, mode: AccountMode = 'wayfarer') {
     const [inv, xp] = await Promise.all([this.items.load(characterId), this.items.xp(characterId)]);
-    const d: PlayerData = { characterId, inv, xp, hp: Math.max(1, Math.min(hp, levelForXp(xp.hitpoints ?? 0))), action: null, bankTile: null, bankPending: false, groundSeen: new Set(), chain: Promise.resolve() };
+    const d: PlayerData = { characterId, mode, danger: false, inv, xp, hp: Math.max(1, Math.min(hp, levelForXp(xp.hitpoints ?? 0))), action: null, bankTile: null, bankPending: false, groundSeen: new Set(), chain: Promise.resolve() };
     this.data.set(p.id, d);
     this.combat.join(p);
     this.sendItems(p, d);
@@ -246,6 +249,7 @@ export class Gameplay {
   private pickup(p: PlayerState, d: PlayerData, id: number) {
     const g = this.ground.get(id);
     if (!g || (g.owner !== p.id && this.engine.tick < g.publicAt)) return this.say(p, 'That is gone.', 'bad');
+    if (g.owner !== p.id && d.mode === 'lone_hearth') return this.say(p, 'A Lone Hearth only takes what they earned themselves.', 'bad');
     if (Math.max(Math.abs(p.x - g.x), Math.abs(p.y - g.y)) > 1) {
       const path = this.world.findPath(p.x, p.y, (x, y) => Math.max(Math.abs(x - g.x), Math.abs(y - g.y)) <= 1, 20_000);
       if (!path) return this.say(p, "You can't reach that.", 'bad');
@@ -307,6 +311,21 @@ export class Gameplay {
     return id;
   }
   /** Takes coins from the pack and drops them where the player fell. */
+  /** Empties the whole pack onto the ground where the player fell (the Deepwild rule). */
+  dropPack(p: PlayerState, d: PlayerData, x: number, y: number, owner: number) {
+    return this.mutate(p, d, (c) => {
+      // Untradeable keepsakes stay with you; everything else falls.
+      const out: { item: string; qty: number }[] = [];
+      c.inventory = c.inventory.map((s) => {
+        if (!s || this.game.itemMap.get(s.item)?.tradeable === false) return s;
+        out.push({ item: s.item, qty: s.qty });
+        return null;
+      });
+      return out;
+    }, (stacks) => {
+      for (const s of stacks) this.spawnGround(s.item, s.qty, x, y, owner);
+    });
+  }
   loseCoins(p: PlayerState, d: PlayerData, qty: number, x: number, y: number) {
     return this.mutate(p, d, (c) => L.removeFromInventory(c, 'coins', qty), () => this.spawnGround('coins', qty, x, y, p.id));
   }
@@ -327,6 +346,12 @@ export class Gameplay {
     for (const p of this.engine.players.values()) {
       const d = this.data.get(p.id);
       if (!d) continue;
+      const danger = inDeepwild(this.world, p.x, p.y);
+      if (danger !== d.danger) {
+        d.danger = danger;
+        p.send({ t: 'zone', danger, name: danger ? DEEPWILD_NAME : '' });
+        this.say(p, danger ? 'You enter the Deepwild. Other players can attack you here, and if you fall you drop your whole pack.' : 'You leave the Deepwild.', danger ? 'bad' : 'good');
+      }
       if (d.action && !p.path.length) this.runAction(p, d, d.action);
       if (d.bankPending && !p.path.length && d.bankTile !== null) {
         d.bankPending = false;
@@ -342,7 +367,7 @@ export class Gameplay {
     const seen = new Set<number>();
     for (const g of this.ground.values()) {
       if (Math.max(Math.abs(g.x - p.x), Math.abs(g.y - p.y)) > VIEW_DISTANCE) continue;
-      if (g.owner !== p.id && now < g.publicAt) continue;
+      if (g.owner !== p.id && (now < g.publicAt || d.mode === 'lone_hearth')) continue;
       seen.add(g.id);
       if (!d.groundSeen.has(g.id)) add.push([g.id, g.item, g.qty, g.x, g.y]);
     }

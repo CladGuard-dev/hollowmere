@@ -1,11 +1,13 @@
 import { VIEW_DISTANCE, levelForXp, type ServerPacket } from '@hollowmere/shared';
 import type { GameData, Npc } from '@hollowmere/game-data';
-import { DIRS, spawnMonsters, type World } from '@hollowmere/world';
+import { DIRS, inDeepwild, spawnMonsters, type World } from '@hollowmere/world';
 import type { GameEngine, PlayerState } from './engine.js';
 import type { Gameplay } from './gameplay.js';
 
-/** Monster ids start here so they never clash with player ids in packets. */
-export const NPC_ID_BASE = 1_000_000;
+/** Monster ids start here so they never clash with player (account) ids in packets. */
+export const NPC_ID_BASE = 1_000_000_000;
+/** In the Deepwild, players can only fight others within this many combat levels. */
+export const PVP_LEVEL_RANGE = 10;
 const UNARMED_SPEED = 4;
 const AGGRO_RANGE = 3;
 const LEASH_FROM_SPAWN = 9;
@@ -84,11 +86,31 @@ export class Combat {
     if (f) f.style = style;
   }
   attack(p: PlayerState, npcId: number) {
+    if (npcId < NPC_ID_BASE) return this.attackPlayer(p, npcId);
     const f = this.fighters.get(p.id);
     const m = this.monsters.get(npcId);
     if (!f || !m || m.dead) return this.gp.say(p, 'There is nothing to attack there.', 'bad');
     if (this.cheb(p.x, p.y, m.x, m.y) > VIEW_DISTANCE) return this.gp.say(p, "That's too far away.", 'bad');
     f.target = npcId;
+    this.gp.cancelAction(p.id);
+  }
+
+  /** Why `p` may not fight `o` right now, or null if they may. */
+  pvpBlocked(p: PlayerState, o: PlayerState) {
+    const a = this.gp.data.get(p.id), b = this.gp.data.get(o.id);
+    if (!a || !b) return 'There is nobody there.';
+    if (!inDeepwild(this.world, p.x, p.y)) return 'You can only fight other players in the Deepwild.';
+    if (!inDeepwild(this.world, o.x, o.y)) return `${o.name} is safe outside the Deepwild.`;
+    if (Math.abs(this.combatLevel(a.xp) - this.combatLevel(b.xp)) > PVP_LEVEL_RANGE) return `${o.name} is too far from your combat level to fight.`;
+    return null;
+  }
+  private attackPlayer(p: PlayerState, targetId: number) {
+    const f = this.fighters.get(p.id);
+    const o = this.engine.players.get(targetId);
+    if (!f || !o || o.id === p.id) return this.gp.say(p, 'There is nobody there.', 'bad');
+    const why = this.pvpBlocked(p, o);
+    if (why) return this.gp.say(p, why, 'bad');
+    f.target = o.id;
     this.gp.cancelAction(p.id);
   }
 
@@ -202,19 +224,27 @@ export class Combat {
     const def = levelForXp(d.xp.defence ?? 0) + this.armour(p.id);
     let dmg = 0;
     if (this.rand() < hitChance(m.def.attack, def)) dmg = Math.min(d.hp, this.roll(1, m.def.maxHit));
+    this.damagePlayer(p, dmg, m.id, null);
+  }
+
+  /** Applies damage to a player, makes an idle player fight back, and handles death. */
+  private damagePlayer(p: PlayerState, dmg: number, attackerId: number, killer: PlayerState | null) {
+    const d = this.gp.data.get(p.id);
+    if (!d) return;
     d.hp -= dmg;
     this.hits.push([1, p.id, dmg, d.hp, p.x, p.y]);
     p.send({ t: 'hp', hp: d.hp, max: levelForXp(d.xp.hitpoints ?? 0) });
     // Fight back automatically if the player is idle.
     const f = this.fighters.get(p.id);
     if (f && f.target === null && !p.path.length) {
-      f.target = m.id;
+      f.target = attackerId;
       this.gp.cancelAction(p.id);
     }
-    if (d.hp <= 0) this.die(p);
+    if (d.hp <= 0) this.die(p, killer);
   }
 
   private playerTick(p: PlayerState, f: Fighter) {
+    if (f.target! < NPC_ID_BASE) return this.duelTick(p, f);
     const m = this.monsters.get(f.target!);
     if (!m || m.dead) return void (f.target = null);
     const dist = this.cheb(p.x, p.y, m.x, m.y);
@@ -264,6 +294,49 @@ export class Combat {
     if (m.hp <= 0) this.kill(m);
   }
 
+  /** One tick of a player fighting another player in the Deepwild. */
+  private duelTick(p: PlayerState, f: Fighter) {
+    const o = this.engine.players.get(f.target!);
+    if (!o || !this.gp.data.get(o.id)) return void (f.target = null);
+    const why = this.pvpBlocked(p, o);
+    if (why) {
+      f.target = null;
+      return this.gp.say(p, why, 'bad');
+    }
+    const dist = this.cheb(p.x, p.y, o.x, o.y);
+    if (dist !== 1 || (p.x === o.x && p.y === o.y)) {
+      if (!p.path.length || this.engine.tick % 2 === 0) {
+        const path = this.world.findPath(p.x, p.y, (x, y) => this.cheb(x, y, o.x, o.y) === 1, 3000);
+        if (!path) {
+          f.target = null;
+          return this.gp.say(p, "You can't reach them.", 'bad');
+        }
+        p.path = path;
+      }
+      return;
+    }
+    p.path = [];
+    if (f.timer > 0) return;
+    const w = this.weapon(p.id);
+    f.timer = w?.speedTicks ?? UNARMED_SPEED;
+    const d = this.gp.data.get(p.id)!;
+    const od = this.gp.data.get(o.id)!;
+    const lv = (k: string) => levelForXp(d.xp[k] ?? 0);
+    const type = w?.weaponType ?? '';
+    const def = (levelForXp(od.xp.defence ?? 0) + this.armour(o.id)) * (1 - (PIERCE[type] ?? 0));
+    let dmg = 0;
+    if (this.rand() < hitChance(lv('attack') + (w?.accuracy ?? 0), def)) {
+      dmg = this.roll(1, 1 + Math.floor((lv('strength') + (w?.strength ?? 0)) / 4));
+      if (CRIT[type] && this.rand() < CRIT[type]!) dmg *= 2;
+      dmg = Math.min(od.hp, dmg);
+    }
+    if (dmg > 0) {
+      void this.gp.awardXp(p, d, f.style, dmg * 4);
+      void this.gp.awardXp(p, d, 'hitpoints', Math.ceil(dmg * 1.4));
+    }
+    this.damagePlayer(o, dmg, p.id, p);
+  }
+
   private kill(m: Monster) {
     let best = -1, bestDmg = -1;
     for (const [id, dmg] of m.damage) if (dmg > bestDmg && this.engine.players.has(id)) (best = id), (bestDmg = dmg);
@@ -280,15 +353,20 @@ export class Combat {
   }
 
   /**
-   * Death in Hollowmere: you wake by the village well with full health.
-   * Half your coins fall where you died. They stay yours for a minute, then anyone can take them for another minute.
+   * Death in Hollowmere: you wake by the village well with full health, keeping what you wear.
+   * - Anywhere else: half your coins fall where you died.
+   * - In the Deepwild: your whole pack falls (keepsakes aside). If another player killed you, it is theirs first.
+   * Fallen items are private for a minute, then anyone's for a minute.
+   * An emberbound character's ember goes out on their first death and they carry on as a wayfarer.
    */
-  private die(p: PlayerState) {
+  private die(p: PlayerState, killer: PlayerState | null) {
     const d = this.gp.data.get(p.id)!;
     const f = this.fighters.get(p.id);
     if (f) f.target = null;
     for (const m of this.monsters.values()) if (m.target === p.id) this.reset(m);
+    for (const of of this.fighters.values()) if (of.target === p.id) of.target = null;
     const at = { x: p.x, y: p.y };
+    const deep = inDeepwild(this.world, at.x, at.y);
     const coins = d.inv.inventory.reduce((n, s) => n + (s?.item === 'coins' ? s.qty : 0), 0);
     const lost = Math.floor(coins / 2);
     d.hp = levelForXp(d.xp.hitpoints ?? 0);
@@ -296,9 +374,23 @@ export class Combat {
     this.engine.teleport(p.id, spawn.x, spawn.y);
     this.gp.cancelAction(p.id);
     p.send({ t: 'hp', hp: d.hp, max: d.hp });
-    p.send({ t: 'died', x: spawn.x, y: spawn.y, dropped: lost });
-    this.gp.say(p, lost ? `Oh dear, you are dead! ${lost} coins fell where you died. Hurry back for them.` : 'Oh dear, you are dead! You wake in Hollowmere.', 'bad');
-    if (lost) this.gp.loseCoins(p, d, lost, at.x, at.y);
+    p.send({ t: 'died', x: spawn.x, y: spawn.y, dropped: deep ? coins : lost });
+    if (deep) {
+      this.gp.say(p, killer ? `${killer.name} struck you down in the Deepwild. Your pack fell where you died.` : 'You fell in the Deepwild. Your pack lies where you died.', 'bad');
+      if (killer) this.gp.say(killer, `You defeat ${p.name}. Their pack is yours for a minute.`, 'good');
+      void this.gp.dropPack(p, d, at.x, at.y, killer?.id ?? p.id);
+    } else {
+      this.gp.say(p, lost ? `Oh dear, you are dead! ${lost} coins fell where you died. Hurry back for them.` : 'Oh dear, you are dead! You wake in Hollowmere.', 'bad');
+      if (lost) void this.gp.loseCoins(p, d, lost, at.x, at.y);
+    }
+    if (d.mode === 'emberbound') {
+      d.mode = 'wayfarer';
+      p.send({ t: 'mode', mode: 'wayfarer' });
+      this.gp.say(p, 'Your ember has gone out. You carry on as a wayfarer.', 'level');
+      const lvl = this.combatLevel(d.xp);
+      for (const o of this.engine.players.values()) o.send({ t: 'chat', from: 'Vael', channel: 'system', text: `${p.name}'s ember has gone out at combat level ${lvl}.` });
+      this.gp.modes.emberOut(d.characterId).catch(() => {});
+    }
   }
 
   /** Sends each player the monsters in view and the damage it can see. */
