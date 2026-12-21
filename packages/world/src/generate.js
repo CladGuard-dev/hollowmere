@@ -129,5 +129,44 @@ for(let y=2;y<H-2;y++)for(let x=2;x<W-2;x++){const t=tl(x,y);if(obj[id(x,y)])con
 
 
 
-return { W, H, tiles, obj, land, settlements: SETT, start: START, houses: HOUSES, quarry: QUARRY, warden: WARDEN, dirName };
+/* ---------- material tiers: every wood, ore and fishing tier gets a home ----------
+   Tiers rise with distance from Hollowmere, so the far Deepwild holds the rarest materials. */
+const TREES=['ash','oak','yew','ironwood','silverbark','ghostwood','starwood','celestial'];
+const clampT=t=>Math.max(1,Math.min(8,t));
+const TREE_BANDS=[0,30,46,62,80,98,118,138];
+/* higher woods are rarer: past its band a tree may still grow as the wood below it */
+const treeTier=(x,y)=>{const d=dS(x,y);let t=1;TREE_BANDS.forEach((b,i)=>{if(d>=b)t=i+1});
+  for(let k=t;k>1;k--){const keep=k<=3?.85:k<=5?.55:.4;if(hash(x,y,61+k)<keep)break;t--}return clampT(t)};
+const ROCKS=[[0,'tin'],[0,'copper'],[45,'iron'],[58,'coal'],[80,'cobalt'],[100,'gold'],[116,'gloomstone'],[134,'void']];
+const rockKind=(x,y)=>{const d=dS(x,y),h=hash(x,y,62);if(d<45)return h<.5?'tin':'copper';
+  const ok=ROCKS.filter(([m])=>d>=m);const top=ok.slice(-3);return top[Math.min(top.length-1,Math.floor(h*top.length))][1]};
+const spotKind=(x,y)=>{const d=dS(x,y),h=hash(x,y,63);if(d>110&&h>.5)return 'voideel';if(d>60&&h>.55)return 'tunny';if(d>=45&&h>.3)return 'pike';return 'minnow'};
+for(let i=0;i<W*H;i++){const o=obj[i];if(!o)continue;const x=i%W,y=(i/W)|0;
+  if(o.t==='tree')o.k=TREES[treeTier(x,y)-1];
+  else if(o.t==='rock')o.k=QUARRY&&Math.hypot(x-QUARRY[0],y-QUARRY[1])<5?(hash(x,y,64)<.5?'tin':'copper'):rockKind(x,y);
+  else if(o.t==='spot'&&dS(x,y)>18)o.k=spotKind(x,y)}
+/* make sure every tier exists somewhere sensible, in its distance band */
+const freeLand=(x,y)=>inb(x,y)&&[0,6,8,3].includes(tl(x,y))&&!obj[id(x,y)]&&!near(x,y,2)&&!wayNear(x,y);
+const ensure=(test,count,minD,maxD,make,seed)=>{let have=0;for(let i=0;i<W*H;i++)if(obj[i]&&test(obj[i]))have++;
+  for(let tr=0;have<count&&tr<20000;tr++){const a=hash(tr,seed,65)*6.283,d=minD+hash(tr,seed,66)*(maxD-minD),x=Math.round(START.x+Math.cos(a)*d),y=Math.round(START.y+Math.sin(a)*d);
+    if(freeLand(x,y)){make(x,y);have++}}};
+TREES.forEach((k,i)=>ensure(o=>o.t==='tree'&&o.k===k,12,Math.max(8,i*17+14),i*17+40,(x,y)=>put(x,y,{t:'tree',k}),100+i));
+ROCKS.forEach(([m,k],i)=>ensure(o=>o.t==='rock'&&o.k===k,8,Math.max(12,m+4),m+30,(x,y)=>{setT(x,y,6);put(x,y,{t:'rock',k})},200+i));
+/* fishing: deep-water tiers on the coast further out */
+for(const[k,minD,maxD]of[['tunny',62,105],['voideel',112,160]]){let have=0;for(let i=0;i<W*H;i++)if(obj[i]?.t==='spot'&&obj[i].k===k)have++;
+  for(let i=0;i<W*H&&have<6;i++){const x=i%W,y=(i/W)|0;if(tl(x,y)!==1||obj[i]||dS(x,y)<minD||dS(x,y)>maxD||hash(x,y,67)<.97)continue;
+    if([[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>[0,3,6,8].includes(tl(x+dx,y+dy)))){put(x,y,{t:'spot',k});have++}}}
+/* crafting: flax patches by villages, looms in towns and cities, arcane altars in cities and Hollowmere */
+const nearCentre=(s,pad,make)=>{for(let r=2;r<s.r+pad;r++)for(let a=0;a<24;a++){const x=Math.round(s.x+Math.cos(a/24*6.283)*r),y=Math.round(s.y+Math.sin(a/24*6.283)*r);
+  if(inb(x,y)&&[0,2,10,11,3].includes(tl(x,y))&&!obj[id(x,y)]&&[[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>!obj[id(x+dx,y+dy)]&&![1,5,9,12].includes(tl(x+dx,y+dy)))){make(x,y);return true}}return false};
+for(const s of SETT){
+  if(s.type!=='village'||s===START)nearCentre(s,0,(x,y)=>put(x,y,{t:'loom'}));
+  if(s.type==='city'||s===START)nearCentre(s,0,(x,y)=>put(x,y,{t:'altar'}));
+  let flax=0;for(let tr=0;tr<400&&flax<(s===START?6:4);tr++){const a=hash(tr,s.x,68)*6.283,d=s.r+2+hash(tr,s.y,69)*6,x=Math.round(s.x+Math.cos(a)*d),y=Math.round(s.y+Math.sin(a)*d);
+    if(inb(x,y)&&tl(x,y)===0&&!obj[id(x,y)]&&!wayNear(x,y)){put(x,y,{t:'flax'});flax++}}}
+/* four elemental shrines out in the wild, one per direction, to charge blank orbs */
+const SHRINES=[];[['air',-Math.PI/2],['fire',0],['earth',Math.PI/2],['water',Math.PI]].forEach(([k,ang],i)=>{
+  for(let tr=0;tr<4000;tr++){const a=ang+(hash(tr,i,70)-.5)*1.2,d=48+hash(tr,i,71)*30,x=Math.round(START.x+Math.cos(a)*d),y=Math.round(START.y+Math.sin(a)*d);
+    if(freeLand(x,y)&&freeLand(x+1,y)&&freeLand(x,y+1)){put(x,y,{t:'shrine',k});SHRINES.push([x,y,k]);break}}});
+return { W, H, tiles, obj, land, settlements: SETT, start: START, houses: HOUSES, quarry: QUARRY, warden: WARDEN, shrines: SHRINES, dirName };
 }

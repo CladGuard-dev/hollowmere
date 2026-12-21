@@ -11,7 +11,7 @@ export const EquipSlot = z.enum(['weapon', 'head', 'body', 'legs', 'hands', 'fee
 export type EquipSlot = z.infer<typeof EquipSlot>;
 export const CombatStyle = z.enum(['melee', 'ranged', 'magic']);
 export const WeaponType = z.enum(['dagger', 'shortsword', 'longsword', 'mace', 'battleaxe', 'twohander', 'shortbow', 'longbow', 'crossbow', 'staff']);
-export const ToolKind = z.enum(['axe', 'pickaxe', 'harpoon', 'net', 'rod', 'tinderbox', 'hammer', 'knife', 'needle']);
+export const ToolKind = z.enum(['axe', 'pickaxe', 'harpoon', 'net', 'rod', 'tinderbox', 'hammer', 'knife', 'needle', 'chisel']);
 /** Elements a staff can be socketed with. New ones (void, astral, blood) are added here and nothing else changes. */
 export const Element = z.enum(['fire', 'water', 'air', 'earth']);
 /** What a piece is made of, so the client can draw it: material family, tier (1-8) and look (light/heavy). */
@@ -74,11 +74,12 @@ export type Npc = z.infer<typeof Npc>;
 export const ResourceNode = z.object({
   key: itemKey,
   name: z.string(),
-  skill: z.enum(['woodcutting', 'mining', 'fishing']),
+  skill: z.enum(['woodcutting', 'mining', 'fishing', 'crafting']),
   level,
   xp: z.number().positive(),
   product: itemKey,
-  tool: z.enum(['axe', 'pickaxe', 'harpoon', 'net', 'rod']),
+  /** 'hands' needs no tool (picking flax). */
+  tool: z.enum(['axe', 'pickaxe', 'harpoon', 'net', 'rod', 'hands']),
   depleteChance: z.number().min(0).max(1),
   respawnTicks: z.number().int().nonnegative(),
 });
@@ -86,12 +87,14 @@ export const Recipe = z.object({
   key: itemKey,
   skill: z.enum(['smithing', 'cooking', 'firemaking', 'fletching', 'crafting', 'magic']),
   /** Where it is made: 'pack' needs no station, only the tool. 'altar' is an arcane altar for socketing orbs. */
-  station: z.enum(['furnace', 'anvil', 'range_or_fire', 'ground', 'pack', 'altar']),
+  station: z.enum(['furnace', 'anvil', 'range_or_fire', 'ground', 'pack', 'altar', 'loom', 'shrine']),
+  /** For shrine recipes: which elemental shrine charges it. */
+  shrine: Element.optional(),
   level,
   xp: z.number().positive(),
   inputs: z.array(z.object({ item: itemKey, qty: z.number().int().positive() })).min(1),
   output: z.object({ item: itemKey, qty: z.number().int().positive() }).nullable(),
-  tool: z.enum(['hammer', 'tinderbox', 'knife', 'needle']).optional(),
+  tool: z.enum(['hammer', 'tinderbox', 'knife', 'needle', 'chisel']).optional(),
   failItem: itemKey.optional(),
   stopFailLevel: level.optional(),
 });

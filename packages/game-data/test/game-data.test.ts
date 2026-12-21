@@ -51,12 +51,27 @@ describe('game data', () => {
     for (const i of d.items.filter((i) => i.equip?.slot === 'weapon')) expect(i.equip!.speedTicks && i.equip!.weaponType).toBeTruthy();
     for (const r of d.recipes.filter((r) => r.station === 'anvil')) expect(r.tool).toBe('hammer');
     for (const r of d.recipes.filter((r) => r.skill === 'fletching')) expect(r.tool).toBe('knife');
-    for (const r of d.recipes.filter((r) => r.skill === 'crafting')) expect(r.tool).toBe('needle');
+    for (const r of d.recipes.filter((r) => r.skill === 'crafting' && r.station === 'pack' && r.output!.item !== 'blank_orb')) expect(r.tool).toBe('needle');
   });
   it('tiers gathering tools on the same metals and levels', () => {
     METALS.forEach((m, i) => {
       expect(it_(`${m.k}_axe`).tool).toEqual({ kind: 'axe', tier: i + 1, level: TIER_LEVELS[i] });
       expect(it_(`${m.k}_harpoon`).tool!.kind).toBe('harpoon');
     });
+  });
+
+  it('gives every material a source in the game', () => {
+    const made = new Set(d.recipes.filter((r) => r.output).map((r) => r.output!.item));
+    const gathered = new Set(d.nodes.map((n) => n.product));
+    const dropped = new Set(d.npcs.flatMap((n) => n.drops.map((x) => x.item)));
+    const source = (k: string) => made.has(k) || gathered.has(k) || dropped.has(k);
+    for (const w of WOODS) expect(source(`${w.k}_logs`), `${w.k}_logs`).toBe(true);
+    for (const m of METALS) expect(source(`${m.k}_bar`), `${m.k}_bar`).toBe(true);
+    for (const h of HIDES) expect(source(`${h.k}_hide`), `${h.k}_hide`).toBe(true);
+    for (const f of FABRICS) { expect(source(`${f.k}_thread`), `${f.k}_thread`).toBe(true); expect(source(`${f.k}_cloth`)).toBe(true); }
+    for (const el of ['fire', 'water', 'air', 'earth']) expect(source(`${el}_orb`)).toBe(true);
+    for (const o of ['tin_ore', 'copper_ore', 'iron_ore', 'coal', 'cobalt_ore', 'gold_ore', 'gloomstone_ore', 'void_shard', 'rough_gem']) expect(source(o) || o === 'rough_gem', o).toBe(true);
+    // and every ore and wood has a node to gather from
+    for (const k of [...WOODS.map((w) => `${w.k}_logs`), 'tin_ore', 'copper_ore', 'iron_ore', 'coal', 'cobalt_ore', 'gold_ore', 'gloomstone_ore', 'void_shard', 'linen_thread']) expect(gathered.has(k), k).toBe(true);
   });
 });

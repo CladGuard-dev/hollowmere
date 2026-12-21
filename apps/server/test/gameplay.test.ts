@@ -68,7 +68,7 @@ function emptyGround() {
 
 describe('gathering', () => {
   it('chops pine logs with a hatchet and earns woodcutting xp', async () => {
-    const t = besideObject((a, b) => a === 'tree' && b === 'pine');
+    const t = besideObject((a, b) => a === 'tree' && b === 'ash');
     const pl = await spawnPlayer(t.stand, [['tin_axe', 1]]);
     gp.handle(pl.p, { t: 'interact', seq: 1, objectId: t.tile, option: 0 });
     await run(9);
@@ -77,7 +77,7 @@ describe('gathering', () => {
     expect(pl.got.some((x) => x.t === 'xp' && x.skill === 'woodcutting' && x.gained === 25)).toBe(true);
   });
   it('refuses without the right tool', async () => {
-    const t = besideObject((a, b) => a === 'rock' && b === 'rust');
+    const t = besideObject((a, b) => a === 'rock' && b === 'tin');
     const pl = await spawnPlayer(t.stand, []);
     gp.handle(pl.p, { t: 'interact', seq: 1, objectId: t.tile, option: 0 });
     await run(2);
@@ -86,13 +86,13 @@ describe('gathering', () => {
   });
   it('depletes a rock, tells nearby players and brings it back later', async () => {
     roll = 0.1;
-    const t = besideObject((a, b) => a === 'rock' && b === 'rust');
+    const t = besideObject((a, b) => a === 'rock' && b === 'tin');
     const pl = await spawnPlayer(t.stand, [['tin_pickaxe', 1]]);
     gp.handle(pl.p, { t: 'interact', seq: 1, objectId: t.tile, option: 0 });
     await run(5);
-    expect(pl.has('tin_ore') + pl.has('copper_ore')).toBe(1);
+    expect(pl.has('tin_ore')).toBe(1);
     expect(pl.got.some((x) => x.t === 'objects' && x.changes.some(([i, s]) => i === t.tile && s === 'depleted'))).toBe(true);
-    await run(data.nodes.find((x) => x.key === 'copper_rock')!.respawnTicks + 1);
+    await run(data.nodes.find((x) => x.key === 'tin_rock')!.respawnTicks + 1);
     expect(pl.got.some((x) => x.t === 'objects' && x.changes.some(([i, s]) => i === t.tile && s === 'ready'))).toBe(true);
   });
   it('fishes minnows with a net', async () => {
@@ -144,7 +144,7 @@ describe('processing', () => {
 
 describe('gear progression', () => {
   it('tools only work at their level', async () => {
-    const t = besideObject((a, b) => a === 'tree' && b === 'pine');
+    const t = besideObject((a, b) => a === 'tree' && b === 'ash');
     const pl = await spawnPlayer(t.stand, [['bronze_axe', 1]]);
     gp.handle(pl.p, { t: 'interact', seq: 1, objectId: t.tile, option: 0 });
     await run(2);
@@ -176,6 +176,53 @@ describe('gear progression', () => {
     gp.handle(pl.p, { t: 'item', seq: 1, slot: 0, action: 'equip' });
     await gp.idle();
     expect(pl.said(/Attack 10 and Strength 10 and Defence 10/)).toBe(true);
+  });
+});
+
+describe('material sources', () => {
+  it('picks flax by hand', async () => {
+    const t = besideObject((a) => a === 'flax');
+    const pl = await spawnPlayer(t.stand, []);
+    gp.handle(pl.p, { t: 'interact', seq: 1, objectId: t.tile, option: 0 });
+    await run(9);
+    expect(pl.has('linen_thread')).toBeGreaterThanOrEqual(1);
+  });
+  it('weaves thread into cloth at a loom', async () => {
+    const t = besideObject((a) => a === 'loom');
+    const pl = await spawnPlayer(t.stand, [['linen_thread', 1], ['linen_thread', 1]]);
+    gp.handle(pl.p, { t: 'make', seq: 1, recipe: 'weave_linen_cloth' });
+    await gp.idle();
+    expect(pl.has('linen_cloth')).toBe(1);
+  });
+  it('cuts a blank orb, charges it at its shrine, and sockets it into a staff at an altar', async () => {
+    const shrine = besideObject((a, b) => a === 'shrine' && b === 'fire');
+    const pl = await spawnPlayer(shrine.stand, [['rough_gem', 1], ['chisel', 1], ['ash_staff', 1]]);
+    gp.handle(pl.p, { t: 'make', seq: 1, recipe: 'craft_blank_orb' });
+    await gp.idle();
+    expect(pl.said(/Crafting level 5/)).toBe(true);
+    await items.addXp(gp.data.get(pl.p.id)!.characterId, 'crafting', 500);
+    gp.data.get(pl.p.id)!.xp.crafting = 500;
+    gp.handle(pl.p, { t: 'make', seq: 2, recipe: 'craft_blank_orb' });
+    await gp.idle();
+    gp.handle(pl.p, { t: 'make', seq: 3, recipe: 'charge_water_orb' });
+    expect(pl.said(/water shrine/)).toBe(true);
+    gp.handle(pl.p, { t: 'make', seq: 4, recipe: 'charge_fire_orb' });
+    await gp.idle();
+    expect(pl.has('fire_orb')).toBe(1);
+    const altar = besideObject((a) => a === 'altar');
+    pl.p.x = altar.stand.x;
+    pl.p.y = altar.stand.y;
+    gp.handle(pl.p, { t: 'make', seq: 5, recipe: 'socket_ash_staff_fire' });
+    await gp.idle();
+    expect(pl.has('ash_staff_fire')).toBe(1);
+    expect(pl.has('ash_staff') + pl.has('fire_orb')).toBe(0);
+  });
+  it('finds every tier of tree, rock and fishing spot in the world', () => {
+    const kinds = new Set(world.data.obj.filter(Boolean).map((o) => `${o!.t}:${o!.k ?? ''}`));
+    for (const n of data.nodes) {
+      const want = n.key === 'flax_patch' ? 'flax:' : n.skill === 'fishing' ? `spot:${{ minnow_shoal: 'minnow', pike_pool: 'pike', tunny_run: 'tunny', void_eel_rift: 'voideel' }[n.key]}` : `${n.skill === 'mining' ? 'rock' : 'tree'}:${n.key.replace(/_(tree|rock)$/, '')}`;
+      expect(kinds.has(want), want).toBe(true);
+    }
   });
 });
 

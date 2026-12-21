@@ -32,15 +32,12 @@ export interface PlayerData {
 }
 interface GroundItem { id: number; item: string; qty: number; x: number; y: number; owner: number; publicAt: number; goneAt: number }
 
-/**
- * Which resource node each world object is. The world still uses its first-generation kinds,
- * so they map onto the low tiers here until the world is regenerated with every tier placed.
- */
-const NODE_OF: Record<string, Record<string, string | ((tile: number) => string)>> = {
-  tree: { pine: 'ash_tree', ash: 'oak_tree' },
-  rock: { rust: (tile) => (tile % 2 ? 'copper_rock' : 'tin_rock'), grey: 'iron_rock', dusk: 'coal_rock' },
-  spot: { minnow: 'minnow_shoal', pike: 'pike_pool' },
-};
+/** Which resource node each world object is: the world places every tier, named by its kind. */
+const SPOT_NODE: Record<string, string> = { minnow: 'minnow_shoal', pike: 'pike_pool', tunny: 'tunny_run', voideel: 'void_eel_rift' };
+const nodeOf = (o: WorldObject): string | null =>
+  o.t === 'tree' ? `${o.k}_tree` : o.t === 'rock' ? `${o.k}_rock` : o.t === 'spot' ? SPOT_NODE[o.k ?? ''] ?? null : o.t === 'flax' ? 'flax_patch' : null;
+/** Mining sometimes turns up a rough gem as well, the start of every orb. */
+const GEM_CHANCE = 1 / 60;
 const TOOL_NAME: Record<string, string> = { axe: 'an axe', pickaxe: 'a pickaxe', harpoon: 'a harpoon', net: 'a small net', rod: 'a fishing rod', hammer: 'a hammer', knife: 'a fletching knife', needle: 'a needle and thread', tinderbox: 'a tinderbox' };
 const SKILL_OF_TOOL: Record<string, string> = { axe: 'woodcutting', pickaxe: 'mining', harpoon: 'fishing' };
 
@@ -210,11 +207,11 @@ export class Gameplay {
       if (this.adjacent(p, tile, BANK_REACH) && !p.path.length) this.openBank(p, d);
       else d.bankPending = true;
     }
-    else if (o && NODE_OF[o.t]?.[o.k ?? '']) {
-      const n = NODE_OF[o.t]![o.k!]!;
-      d.action = { kind: 'gather', tile, node: typeof n === 'function' ? n(tile) : n, started: now };
-    } else if (o?.t === 'anvil') this.say(p, 'Choose something to forge.');
-    else if (o?.t === 'altar') this.say(p, 'Choose a staff and orb to socket.');
+    else if (o && nodeOf(o) && this.game.nodes.some((n) => n.key === nodeOf(o))) d.action = { kind: 'gather', tile, node: nodeOf(o)!, started: now };
+    else if (o?.t === 'anvil') this.say(p, 'Choose something to forge.');
+    else if (o?.t === 'altar') this.say(p, 'Choose a staff and an orb to socket together.');
+    else if (o?.t === 'loom') this.say(p, 'Choose a thread to weave into cloth.');
+    else if (o?.t === 'shrine') this.say(p, `The ${o.k} shrine hums. Bring a blank orb to charge it.`);
     else this.say(p, 'Nothing interesting happens.');
   }
 
@@ -293,10 +290,15 @@ export class Gameplay {
    * from the pack, or socketing an orb into a staff at an arcane altar.
    */
   private make(p: PlayerState, d: PlayerData, key: string) {
-    const r = this.game.recipes.find((x) => x.key === key && (x.station === 'anvil' || x.station === 'pack' || x.station === 'altar'));
+    const r = this.game.recipes.find((x) => x.key === key && ['anvil', 'pack', 'altar', 'loom', 'shrine'].includes(x.station));
     if (!r || !r.output) return this.say(p, "You can't make that.", 'bad');
     if (r.station === 'anvil' && this.nearbyObject(p, 'anvil') === null) return this.say(p, 'You need to be next to an anvil.', 'bad');
     if (r.station === 'altar' && this.nearbyObject(p, 'altar') === null) return this.say(p, 'You need to be at an arcane altar.', 'bad');
+    if (r.station === 'loom' && this.nearbyObject(p, 'loom') === null) return this.say(p, 'You need to be at a loom.', 'bad');
+    if (r.station === 'shrine') {
+      const at = this.nearbyObject(p, 'shrine');
+      if (at === null || this.objectAt(at)?.k !== r.shrine) return this.say(p, `You need to be at the ${r.shrine} shrine.`, 'bad');
+    }
     if (r.tool && this.hasTool(d, r.tool) < 0) return this.say(p, `You need ${TOOL_NAME[r.tool]}.`, 'bad');
     if (this.level(d, r.skill) < r.level) return this.say(p, `You need ${r.skill[0]!.toUpperCase()}${r.skill.slice(1)} level ${r.level}.`, 'bad');
     const missing = r.inputs.find((i) => L.countOf(d.inv, i.item) < i.qty);
@@ -306,7 +308,7 @@ export class Gameplay {
       for (const i of r.inputs) L.removeFromInventory(c, i.item, i.qty);
       L.addToInventory(this.game, c, r.output!.item, r.output!.qty);
     }, () => {
-      const verb = r.station === 'anvil' ? 'forge' : r.station === 'altar' ? 'socket the orb and make' : r.skill === 'fletching' ? 'carve' : 'stitch';
+      const verb = r.station === 'anvil' ? 'forge' : r.station === 'altar' ? 'socket the orb and make' : r.station === 'shrine' ? 'charge' : r.station === 'loom' ? 'weave' : r.skill === 'fletching' ? 'carve' : r.output!.item === 'blank_orb' ? 'cut' : 'stitch';
       this.say(p, `You ${verb} ${/^[aeiou]/i.test(out.name) ? 'an' : 'a'} ${out.name}.`, 'good');
       return this.grantXp(p, d, r.skill, r.xp);
     });
@@ -431,7 +433,7 @@ export class Gameplay {
     if (a.kind === 'gather') {
       const node = this.game.nodes.find((n) => n.key === a.node)!;
       if (this.depleted.has(a.tile)) return (d.action = null), this.say(p, 'There is nothing left here for now.');
-      const tier = this.hasTool(d, node.tool);
+      const tier = node.tool === 'hands' ? 1 : this.hasTool(d, node.tool);
       if (tier < 0) {
         d.action = null;
         const hard = this.toolTooHard(d, node.tool);
@@ -439,11 +441,16 @@ export class Gameplay {
       }
       const lv = this.level(d, node.skill);
       if (lv < node.level) return (d.action = null), this.say(p, `You need ${node.skill} level ${node.level}.`, 'bad');
-      if (!a.announced) (a.announced = true), this.say(p, node.skill === 'fishing' ? 'You start fishing.' : node.skill === 'mining' ? 'You swing your pickaxe at the rock.' : 'You swing your axe at the tree.');
+      if (!a.announced) (a.announced = true), this.say(p, node.skill === 'fishing' ? 'You start fishing.' : node.skill === 'mining' ? 'You swing your pickaxe at the rock.' : node.skill === 'crafting' ? 'You start picking flax.' : 'You swing your axe at the tree.');
       const every = node.skill === 'fishing' ? 5 : 4;
       if (age === 0 || age % every || this.rand() > this.chance(lv, node.level, tier)) return;
       const deplete = this.rand() < node.depleteChance;
-      this.mutate(p, d, (c) => L.addToInventory(this.game, c, node.product, 1), () => {
+      const gem = node.skill === 'mining' && this.rand() < GEM_CHANCE;
+      this.mutate(p, d, (c) => {
+        L.addToInventory(this.game, c, node.product, 1);
+        if (gem) L.addToInventory(this.game, c, 'rough_gem', 1);
+      }, () => {
+        if (gem) this.say(p, 'You find a rough gem in the rock!', 'good');
         this.say(p, `You get some ${this.game.itemMap.get(node.product)?.name.toLowerCase()}.`);
         if (deplete && node.respawnTicks) {
           this.depleted.set(a.tile, this.engine.tick + node.respawnTicks);

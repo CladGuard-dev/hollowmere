@@ -242,6 +242,19 @@ for (const set of sets) set.list.forEach((mat, i) => {
     recipes.push({ key: `craft_${key}`, skill: 'crafting', station: 'pack', level: makeLevel(lv, PIECE_OFFSET[slot][heavy ? 1 : 0]), xp: xpFor(cost, lv), inputs: [{ item: material, qty: cost }], output: { item: key, qty: 1 }, tool: 'needle' });
   }
 });
+// Fabric threads: woven two-to-one into cloth at a loom. Linen comes from flax, woolweave from sheep's wool,
+// and the arcane threads from creatures further out (see npcs in data.ts).
+const THREAD_NAME = ['Flax', 'Wool', 'Arcane silk thread', 'Runed velvet fibre', 'Aether thread', 'Wraithsilk thread', 'Gloomweave thread', 'Voidweave thread'];
+FABRICS.forEach((f, i) => {
+  const n = i + 1, lv = TIER_LEVELS[i]!;
+  items.push({ key: `${f.k}_thread`, name: THREAD_NAME[i]!, value: r(4, n) * n, look: { family: 'fabric', material: f.k, tier: n, piece: 'thread' } });
+  recipes.push({ key: `weave_${f.k}_cloth`, skill: 'crafting', station: 'loom', level: lv, xp: xpFor(2, lv), inputs: [{ item: `${f.k}_thread`, qty: 2 }], output: { item: `${f.k}_cloth`, qty: 1 } });
+});
+// Orbs: cut a blank orb from a rough gem with a chisel, then charge it at the matching elemental shrine.
+items.push({ key: 'blank_orb', name: 'Blank orb', value: 60, look: { family: 'orb', material: 'blank', tier: 1, piece: 'orb' } });
+recipes.push({ key: 'craft_blank_orb', skill: 'crafting', station: 'pack', level: 5, xp: 30, inputs: [{ item: 'rough_gem', qty: 1 }], output: { item: 'blank_orb', qty: 1 }, tool: 'chisel' });
+ELEMENTS.forEach((el, i) => recipes.push({ key: `charge_${el.k}_orb`, skill: 'magic', station: 'shrine', shrine: el.k, level: 1 + i * 4, xp: 25 + i * 5, inputs: [{ item: 'blank_orb', qty: 1 }], output: { item: `${el.k}_orb`, qty: 1 } }));
+
 // Studded leather is leather riveted with tin.
 recipes.push({ key: 'craft_studded_hide', skill: 'crafting', station: 'pack', level: 10, xp: 18, inputs: [{ item: 'leather_hide', qty: 1 }, { item: 'tin_bar', qty: 1 }], output: { item: 'studded_hide', qty: 1 }, tool: 'needle' });
 

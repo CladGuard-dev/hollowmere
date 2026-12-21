@@ -16,6 +16,8 @@ export interface GeneratedWorld {
   houses: House[];
   quarry: [number, number] | null;
   warden: [number, number] | null;
+  /** The four elemental shrines: [x, y, element]. */
+  shrines: [number, number, 'air' | 'fire' | 'earth' | 'water'][];
   dirName(x: number, y: number): string;
 }
 export function generateWorld(W?: number, H?: number): GeneratedWorld;

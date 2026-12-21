@@ -91,14 +91,16 @@ export class World {
   }
 }
 
-export type MonsterKind = 'mudling' | 'thornwolf' | 'cave_grub' | 'duskbear' | 'stone_warden';
+export type MonsterKind =
+  | 'mudling' | 'sheep' | 'boar' | 'thornwolf' | 'cave_grub' | 'duskbear' | 'weavespider' | 'basilisk' | 'rune_moth'
+  | 'wyvern' | 'aether_wisp' | 'shadow_stalker' | 'wraith' | 'gloomdrake' | 'void_beast' | 'stone_warden';
 export interface MonsterSpawn { kind: MonsterKind; x: number; y: number }
 
 /**
  * Where monsters live. Deterministic for a given world and seed, so the server and an offline client agree.
  * Gentle mudlings ring the starting village; tougher creatures live further out; the Stone Warden guards its lair.
  */
-export function spawnMonsters(world: World, seed = 777, count = 190): MonsterSpawn[] {
+export function spawnMonsters(world: World, seed = 777, count = 260): MonsterSpawn[] {
   let s = seed;
   const rng = () => {
     s = (s + 0x6d2b79f5) | 0;
@@ -131,13 +133,34 @@ export function spawnMonsters(world: World, seed = 777, count = 190): MonsterSpa
     if (isWay(t)) continue;
     const d = Math.hypot(x - start.x, y - start.y);
     if (d < 24) continue;
-    const kind: MonsterKind = t === TILE.MUD ? (d < 90 || rng() < 0.5 ? 'mudling' : 'thornwolf')
-      : t === TILE.ROCKY ? (d < 40 ? 'mudling' : 'cave_grub')
-      : d < 42 ? 'mudling'
-      : d < 80 ? (rng() < 0.7 ? 'thornwolf' : 'mudling')
-      : d < 105 ? (rng() < 0.55 ? 'thornwolf' : 'cave_grub')
-      : rng() < 0.4 ? 'duskbear' : rng() < 0.6 ? 'thornwolf' : 'cave_grub';
+    // Each band of distance has its own creatures; tougher ones, and the rarer hides and threads they carry, live further out.
+    const pick = (...ks: MonsterKind[]) => ks[Math.floor(rng() * ks.length)]!;
+    const kind: MonsterKind = t === TILE.ROCKY && d >= 40 && d < 100 ? pick('cave_grub', 'cave_grub', 'basilisk')
+      : t === TILE.MUD && d < 90 ? pick('mudling', 'mudling', 'boar')
+      : d < 42 ? pick('mudling', 'sheep', 'boar', 'sheep')
+      : d < 62 ? pick('thornwolf', 'boar', 'mudling', 'sheep')
+      : d < 80 ? pick('thornwolf', 'thornwolf', 'weavespider', 'boar')
+      : d < 98 ? pick('weavespider', 'basilisk', 'thornwolf', 'duskbear')
+      : d < 112 ? pick('rune_moth', 'wyvern', 'duskbear', 'basilisk')
+      : d < 126 ? pick('aether_wisp', 'shadow_stalker', 'wyvern', 'rune_moth')
+      : d < 140 ? pick('wraith', 'shadow_stalker', 'gloomdrake', 'aether_wisp')
+      : pick('gloomdrake', 'void_beast', 'wraith');
     add(kind, x, y);
+  }
+  // Guarantee every creature (and so every hide and thread) can be found, in its own band.
+  const BANDS: [MonsterKind, number, number, number][] = [
+    ['sheep', 18, 45, 8], ['boar', 20, 60, 8], ['weavespider', 62, 98, 8], ['basilisk', 80, 112, 8], ['rune_moth', 98, 126, 8],
+    ['wyvern', 98, 126, 8], ['aether_wisp', 112, 140, 8], ['shadow_stalker', 112, 140, 8], ['wraith', 126, 160, 8], ['gloomdrake', 126, 170, 8], ['void_beast', 138, 190, 6],
+  ];
+  for (const [kind, minD, maxD, want] of BANDS) {
+    let have = out.filter((m) => m.kind === kind).length;
+    for (let tr = 0; have < want && tr < 80_000; tr++) {
+      const x = RI(2, world.W - 3), y = RI(2, world.H - 3);
+      const d = Math.hypot(x - start.x, y - start.y);
+      if (d < minD || d > maxD || !world.passable(x, y) || near(x, y, 4) || taken.has(y * world.W + x) || isWay(world.tile(x, y))) continue;
+      add(kind, x, y);
+      have++;
+    }
   }
   if (warden) add('stone_warden', warden[0], warden[1]);
   return out;
