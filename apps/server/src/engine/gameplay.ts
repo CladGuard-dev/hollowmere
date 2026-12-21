@@ -116,8 +116,15 @@ export class Gameplay {
     d.xp[skill] = total;
     p.send({ t: 'xp', skill, gained, total });
     const after = this.level(d, skill);
-    if (after > before) this.say(p, `Your ${skill} level is now ${after}.`, 'level');
+    if (after > before) { this.say(p, `Your ${skill} level is now ${after}.`, 'level'); if (['attack', 'strength', 'defence', 'hitpoints'].includes(skill)) this.refreshClevel(p, d); }
     await this.evaluate(p, d);
+  }
+  /** Combat level follows the four melee skills; keep the state and everyone else's nameplate current. */
+  refreshClevel(p: PlayerState, d: PlayerData) {
+    const lvl = this.combat.combatLevel(d.xp);
+    if (p.clevel === lvl) return;
+    p.clevel = lvl;
+    for (const o of this.engine.players.values()) o.send({ t: 'clevel', id: p.id, lvl });
   }
   /** Resolves when every queued item change has finished. */
   async idle() {
@@ -138,6 +145,7 @@ export class Gameplay {
     if (!storyRow) await this.quests.saveStory(characterId, story);
     const d: PlayerData = { characterId, mode, role, danger: false, inv, xp, hp: Math.max(1, Math.min(hp, levelForXp(xp.hitpoints ?? 0))), action: null, bankTile: null, bankPending: false, shopTile: null, shopKey: null, shopPending: false, patchTile: null, patchPending: false, story, tasks: taskRows, inEval: false, counters, ach, atSett: this.world.data.settlements.find((s) => Math.hypot(s.x - p.x, s.y - p.y) <= s.r)?.name ?? null, groundSeen: new Set(), chain: Promise.resolve() };
     this.data.set(p.id, d);
+    p.clevel = this.combat.combatLevel(d.xp);
     this.combat.join(p);
     this.sendItems(p, d);
     this.sendAchievements(p, d);
@@ -608,6 +616,7 @@ export class Gameplay {
       const delta = xpForLevel(level) - (td.xp[skill] ?? 0);
       void this.grantXp(t, td, skill, delta).then(() => {
         if (skill === 'hitpoints' && td.hp > level) td.hp = level;
+        this.refreshClevel(t, td);
         this.say(t, `Staff set your ${skill} level to ${level}.`, 'good');
         this.say(p, `Set ${t.name}'s ${skill} level to ${level}.`, 'good');
       });

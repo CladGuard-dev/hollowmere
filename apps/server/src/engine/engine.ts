@@ -21,6 +21,8 @@ export interface PlayerState {
   dirty: boolean;
   /** The character's chosen appearance, or null for the default look. */
   look?: Look | null;
+  /** Combat level, shown above the player's head. Defaults to 3. */
+  clevel?: number;
   send: (p: ServerPacket) => void;
 }
 /** Gameplay layer the engine calls into each tick (skills, items, ground items). */
@@ -164,13 +166,13 @@ export class GameEngine {
           if (Math.max(Math.abs(o.x - p.x), Math.abs(o.y - p.y)) <= VIEW_DISTANCE) now.add(oid);
         }
       }
-      const add: [number, string, number, number, Look | null][] = [];
+      const add: [number, string, number, number, Look | null, number][] = [];
       const ents: [number, number, number][] = [];
       const gone: number[] = [];
       for (const oid of now) {
         const o = this.players.get(oid)!;
         if (p.visible.has(oid)) ents.push([oid, o.x, o.y]);
-        else add.push([oid, o.name, o.x, o.y, o.look ?? null]);
+        else add.push([oid, o.name, o.x, o.y, o.look ?? null, o.clevel ?? 3]);
       }
       for (const oid of p.visible) if (!now.has(oid)) gone.push(oid);
       p.visible = now;

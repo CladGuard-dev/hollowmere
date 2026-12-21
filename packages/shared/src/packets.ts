@@ -54,12 +54,13 @@ export const ServerPacket = z.discriminatedUnion('t', [
     t: z.literal('tick'),
     n: z.number().int(),
     you: z.tuple([coord, coord, z.number().int(), z.boolean()]),
-    add: z.array(z.tuple([id, z.string(), coord, coord, lookSchema.nullable()])),
+    add: z.array(z.tuple([id, z.string(), coord, coord, lookSchema.nullable(), z.number().int().min(3).max(999)])),
     ents: z.array(z.tuple([id, coord, coord])),
     gone: z.array(id),
   }),
   /** A player changed their appearance; rebuild their figure with this look. */
   z.object({ t: z.literal('look'), id, look: lookSchema }),
+  z.object({ t: z.literal('clevel'), id, lvl: z.number().int().min(3).max(999) }),
   z.object({ t: z.literal('chat'), from: z.string(), channel: z.enum(['local', 'global', 'system']), text: z.string() }),
   /** Full snapshot of the pack and worn items, sent after every change. */
   z.object({ t: z.literal('items'), inv: z.array(z.tuple([z.number().int(), z.string(), z.number().int()])), equip: z.array(z.tuple([z.number().int(), z.string()])) }),
