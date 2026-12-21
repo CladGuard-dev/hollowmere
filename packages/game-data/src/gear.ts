@@ -127,6 +127,8 @@ const BOWS = {
 
 const items: In<typeof Item>[] = [];
 const recipes: In<typeof Recipe>[] = [];
+/** Making level for a piece: the tier level plus its offset, so Tier 1 basics start at level 1. */
+const makeLevel = (tierLevel: number, off: number) => Math.min(99, Math.max(1, tierLevel + off - 1));
 const xpFor = (qty: number, tierLevel: number) => Math.round(qty * (10 + tierLevel * 0.8));
 
 /** Ores and how each metal is smelted. */
@@ -165,7 +167,7 @@ METALS.forEach((m, i) => {
       look: { family: 'metal', material: m.k, tier: n, piece: wk },
       equip: { slot: 'weapon', style: 'melee', requires: [{ skill: 'attack', level: lv }, { skill: 'strength', level: lv }], accuracy: r(BASELINE.shortsword.accuracy * w.acc, n), strength: r(BASELINE.shortsword.strength * w.str, n), speedTicks: w.speed, weaponType: wk as never, twoHanded: w.two },
     });
-    recipes.push({ key: `forge_${key}`, skill: 'smithing', station: 'anvil', level: Math.min(99, lv + w.off), xp: xpFor(w.bars, lv), inputs: [{ item: bar, qty: w.bars }], output: { item: key, qty: 1 }, tool: 'hammer' });
+    recipes.push({ key: `forge_${key}`, skill: 'smithing', station: 'anvil', level: makeLevel(lv, w.off), xp: xpFor(w.bars, lv), inputs: [{ item: bar, qty: w.bars }], output: { item: key, qty: 1 }, tool: 'hammer' });
   }
   for (const slot of Object.keys(SLOT_WEIGHT) as ArmourSlot[]) for (const heavy of [false, true]) {
     const name = MELEE_PIECES[slot][heavy ? 1 : 0];
@@ -177,12 +179,12 @@ METALS.forEach((m, i) => {
       look: { family: 'metal', material: m.k, tier: n, piece: slot, heavy },
       equip: { slot, style: 'melee', requires: [{ skill: 'attack', level: lv }, { skill: 'strength', level: lv }, { skill: 'defence', level: lv }], ...Object.fromEntries(Object.entries(prof).map(([s, f]) => [s, r(w * f, n)])) },
     });
-    recipes.push({ key: `forge_${key}`, skill: 'smithing', station: 'anvil', level: Math.min(99, lv + PIECE_OFFSET[slot][heavy ? 1 : 0]), xp: xpFor(PIECE_COST[slot][heavy ? 1 : 0], lv), inputs: [{ item: bar, qty: PIECE_COST[slot][heavy ? 1 : 0] }], output: { item: key, qty: 1 }, tool: 'hammer' });
+    recipes.push({ key: `forge_${key}`, skill: 'smithing', station: 'anvil', level: makeLevel(lv, PIECE_OFFSET[slot][heavy ? 1 : 0]), xp: xpFor(PIECE_COST[slot][heavy ? 1 : 0], lv), inputs: [{ item: bar, qty: PIECE_COST[slot][heavy ? 1 : 0] }], output: { item: key, qty: 1 }, tool: 'hammer' });
   }
   for (const [tk, tname, skill, off] of [['axe', 'Axe', 'woodcutting', 2], ['pickaxe', 'Pickaxe', 'mining', 3], ['harpoon', 'Harpoon', 'fishing', 4]] as const) {
     const key = `${m.k}_${tk}`;
     items.push({ key, name: `${m.name} ${tname}`, value: r(25, n) * n, tool: { kind: tk, tier: n, level: lv }, look: { family: 'metal', material: m.k, tier: n, piece: tk } });
-    recipes.push({ key: `forge_${key}`, skill: 'smithing', station: 'anvil', level: Math.min(99, lv + off), xp: xpFor(2, lv), inputs: [{ item: bar, qty: 2 }], output: { item: key, qty: 1 }, tool: 'hammer' });
+    recipes.push({ key: `forge_${key}`, skill: 'smithing', station: 'anvil', level: makeLevel(lv, off), xp: xpFor(2, lv), inputs: [{ item: bar, qty: 2 }], output: { item: key, qty: 1 }, tool: 'hammer' });
     void skill;
   }
 });
@@ -199,12 +201,12 @@ WOODS.forEach((wd, i) => {
       equip: { slot: 'weapon', style: 'ranged', requires: [{ skill: 'ranged', level: lv }], rangedAccuracy: r(BASELINE.shortbow.rangedAccuracy * b.acc, n), rangedStrength: r(BASELINE.shortbow.rangedStrength * b.str, n), range: Math.min(10, r(b.range, n)), speedTicks: b.speed, weaponType: bk as never, twoHanded: true },
     });
     const inputs = [{ item: logs, qty: b.logs }, ...(b.bars ? [{ item: `${METALS[i]!.k}_bar`, qty: b.bars }] : [])];
-    recipes.push({ key: `fletch_${key}`, skill: 'fletching', station: 'pack', level: Math.min(99, lv + b.off), xp: xpFor(b.logs + b.bars, lv), inputs, output: { item: key, qty: 1 }, tool: 'knife' });
+    recipes.push({ key: `fletch_${key}`, skill: 'fletching', station: 'pack', level: makeLevel(lv, b.off), xp: xpFor(b.logs + b.bars, lv), inputs, output: { item: key, qty: 1 }, tool: 'knife' });
   }
   const staff = `${wd.k}_staff`;
   const staffStats = { magicAccuracy: r(BASELINE.staff.magicAccuracy, n), magicDamage: r(BASELINE.staff.magicDamage, n), range: Math.min(10, r(BASELINE.staff.range, n)), speedTicks: BASELINE.staff.speedTicks };
   items.push({ key: staff, name: `Basic ${wd.name} Staff`, value: r(20, n) * n, look: { family: 'wood', material: wd.k, tier: n, piece: 'staff' }, equip: { slot: 'weapon', style: 'magic', requires: [{ skill: 'magic', level: lv }], ...staffStats, weaponType: 'staff' } });
-  recipes.push({ key: `fletch_${staff}`, skill: 'fletching', station: 'pack', level: Math.min(99, lv + 1), xp: xpFor(2, lv), inputs: [{ item: logs, qty: 2 }], output: { item: staff, qty: 1 }, tool: 'knife' });
+  recipes.push({ key: `fletch_${staff}`, skill: 'fletching', station: 'pack', level: makeLevel(lv, 1), xp: xpFor(2, lv), inputs: [{ item: logs, qty: 2 }], output: { item: staff, qty: 1 }, tool: 'knife' });
   // Elemental staves: a basic staff plus an orb, socketed at an arcane altar. Same Magic level as the base staff.
   for (const el of ELEMENTS) {
     const key = `${staff}_${el.k}`;
@@ -237,7 +239,7 @@ for (const set of sets) set.list.forEach((mat, i) => {
       look: { family: set.family, material: mat.k, tier: n, piece: slot, heavy },
       equip: { slot, style: set.style, requires: [{ skill: set.stat, level: lv }, { skill: 'defence', level: lv }], ...Object.fromEntries(Object.entries(prof).map(([s, f]) => [s, r(w * f, n)])) },
     });
-    recipes.push({ key: `craft_${key}`, skill: 'crafting', station: 'pack', level: Math.min(99, lv + PIECE_OFFSET[slot][heavy ? 1 : 0]), xp: xpFor(cost, lv), inputs: [{ item: material, qty: cost }], output: { item: key, qty: 1 }, tool: 'needle' });
+    recipes.push({ key: `craft_${key}`, skill: 'crafting', station: 'pack', level: makeLevel(lv, PIECE_OFFSET[slot][heavy ? 1 : 0]), xp: xpFor(cost, lv), inputs: [{ item: material, qty: cost }], output: { item: key, qty: 1 }, tool: 'needle' });
   }
 });
 // Studded leather is leather riveted with tin.

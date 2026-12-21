@@ -135,3 +135,34 @@ Tests need Postgres and Redis on localhost (`docker compose up -d postgres redis
   - Players can fight each other there if their combat levels are within 10. Fights stop if either leaves.
   - Dying there drops your whole pack (keepsakes aside); what you wear stays with you. If a player killed you, your pack is theirs first.
 - Monster ids now start at 1,000,000,000 so `attack` can target either a monster or a player by id.
+
+## Gear progression (in progress, branch `gear-progression`)
+
+Built from the "Combat Gear & Material Progression System" spec plus its art sheets. Everything is generated in `packages/game-data/src/gear.ts`:
+- **Tiers:** 8, on the level curve 1, 10, 20, 30, 40, 50, 60, 75. Every stat is `S0 × 1.10^(tier − 1)`.
+- **Level 1 constants** (the spec left these open) live in `BASELINE`. Change them there and every tier follows.
+- **Melee:**
+  - Metals: Tin, Bronze, Iron, Black Steel, Cobalt, Gold-Plate, Gloomstone, Voidalloy.
+  - Six weapons: dagger, shortsword, longsword, mace, battleaxe, two-hander.
+  - Light and heavy 7-piece armour sets.
+  - Tiered axes, pickaxes and harpoons.
+  - Smelted at a furnace from ores (coal from Black Steel up), then forged at an anvil.
+- **Ranged:**
+  - Woods: Ash, Oak, Yew, Ironwood, Silverbark, Ghostwood, Starwood, Celestial Bough.
+  - Shortbow, longbow and crossbow, fletched with a knife.
+  - Hides: Leather, Studded, Wolfpelt, Basilisk, Wyvern, Shadowpelt, Gloomscale, Voidhide. Light and heavy sets, stitched with a needle.
+- **Magic:**
+  - A basic staff per wood. An orb (fire, water, air, earth) socketed at an arcane altar makes an elemental staff, at the same Magic level as the base staff.
+  - The element is data on the staff, so new elements are one line in `ELEMENTS`.
+  - Fabrics: Linen, Woolweave, Arcane Silk, Runed Velvet, Aethercloth, Wraithsilk, Gloomweave, Voidweave. Caster (light) and Battlemage (heavy) sets.
+- **Requirements:**
+  - Melee weapons: Attack & Strength.
+  - Melee armour: Attack, Strength & Defence.
+  - Bows: Ranged.
+  - Ranged armour: Ranged & Defence.
+  - Staves: Magic.
+  - Mage armour: Magic & Defence.
+  - Tools need their own skill at the tier level.
+- **Equipment** has 8 slots: weapon, head, body, legs, hands, feet, offhand, back. Migration 0003 moves the old shield slot to offhand.
+- **New skills:** Ranged, Magic, Fletching, Crafting. XP writes upsert, so older characters pick them up.
+- Each item has a `look` (material family, material, tier, piece, light or heavy) so the client can draw it.

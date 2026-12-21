@@ -9,7 +9,7 @@ import { audit } from '../lib/audit.js';
 import type { TokenService } from './tokens.js';
 
 /** What every new character starts with: enough to try each gathering skill. */
-export const STARTER_KIT: [string, number][] = [['coins', 25], ['worn_hatchet', 1], ['worn_pickaxe', 1], ['small_net', 1], ['tinderbox', 1]];
+export const STARTER_KIT: [string, number][] = [['coins', 25], ['tin_axe', 1], ['tin_pickaxe', 1], ['small_net', 1], ['tinderbox', 1], ['tin_shortsword', 1]];
 
 export class AuthError extends Error {
   constructor(public status: number, public code: string, message: string) {
@@ -17,7 +17,7 @@ export class AuthError extends Error {
   }
 }
 
-const SKILLS = ['attack', 'strength', 'defence', 'hitpoints', 'woodcutting', 'mining', 'fishing', 'cooking', 'firemaking', 'smithing'];
+const SKILLS = ['attack', 'strength', 'defence', 'hitpoints', 'ranged', 'magic', 'woodcutting', 'mining', 'fishing', 'cooking', 'firemaking', 'smithing', 'fletching', 'crafting'];
 const MAX_FAILED = 8;
 const LOCK_MINUTES = 15;
 const VERIFY_TTL_MS = 24 * 3600_000;

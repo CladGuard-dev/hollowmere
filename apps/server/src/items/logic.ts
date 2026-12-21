@@ -3,8 +3,11 @@ import type { GameData, Item } from '@hollowmere/game-data';
 
 /** Pure item rules. Every function works on a copy and throws ItemError instead of half-applying. */
 export interface Stack { item: string; qty: number }
-export type EquipSlot = 'weapon' | 'head' | 'body' | 'shield';
-export const EQUIP_SLOTS: readonly EquipSlot[] = ['weapon', 'head', 'body', 'shield'];
+export type EquipSlot = 'weapon' | 'head' | 'body' | 'legs' | 'hands' | 'feet' | 'offhand' | 'back';
+/** Equipment container order. Index 0 is the weapon, 6 the offhand. */
+export const EQUIP_SLOTS: readonly EquipSlot[] = ['weapon', 'head', 'body', 'legs', 'hands', 'feet', 'offhand', 'back'];
+const WEAPON = 0;
+const OFFHAND = 6;
 export const MAX_STACK = 2_147_483_647;
 export interface Containers { inventory: (Stack | null)[]; bank: (Stack | null)[]; equipment: (Stack | null)[] }
 export class ItemError extends Error {
@@ -83,22 +86,22 @@ export function equip(data: GameData, c: Containers, slot: number, xp: Record<st
   if (!s) throw new ItemError('empty_slot', 'There is nothing there.');
   const d = def(data, s.item);
   if (!d.equip) throw new ItemError('not_equipable', "You can't wear that.");
-  const need = d.equip.requires;
-  if (levelForXp(xp[need.skill] ?? 0) < need.level) throw new ItemError('level_too_low', `You need ${need.skill} level ${need.level} to use that.`);
+  const short = d.equip.requires.filter((r) => levelForXp(xp[r.skill] ?? 0) < r.level);
+  if (short.length) throw new ItemError('level_too_low', `You need ${short.map((r) => `${r.skill[0]!.toUpperCase()}${r.skill.slice(1)} ${r.level}`).join(' and ')} to use that.`);
   const at = EQUIP_SLOTS.indexOf(d.equip.slot);
   const out: Stack[] = [];
   if (c.equipment[at]) out.push(c.equipment[at]!);
-  const weapon = c.equipment[0] ? def(data, c.equipment[0].item) : null;
-  if (d.equip.slot === 'weapon' && d.equip.twoHanded && c.equipment[3]) out.push(c.equipment[3]!);
-  if (d.equip.slot === 'shield' && weapon?.equip?.twoHanded) out.push(c.equipment[0]!);
+  const weapon = c.equipment[WEAPON] ? def(data, c.equipment[WEAPON].item) : null;
+  if (d.equip.slot === 'weapon' && d.equip.twoHanded && c.equipment[OFFHAND]) out.push(c.equipment[OFFHAND]!);
+  if (d.equip.slot === 'offhand' && weapon?.equip?.twoHanded) out.push(c.equipment[WEAPON]!);
   c.inventory[slot] = null;
   if (out.length > freeSlots(c) + 0) {
     c.inventory[slot] = s;
     throw new ItemError('inventory_full', 'Make room in your pack first.');
   }
   c.equipment[at] = { item: s.item, qty: 1 };
-  if (d.equip.slot === 'weapon' && d.equip.twoHanded) c.equipment[3] = null;
-  if (d.equip.slot === 'shield' && weapon?.equip?.twoHanded) c.equipment[0] = null;
+  if (d.equip.slot === 'weapon' && d.equip.twoHanded) c.equipment[OFFHAND] = null;
+  if (d.equip.slot === 'offhand' && weapon?.equip?.twoHanded) c.equipment[WEAPON] = null;
   const [first, ...rest] = out;
   if (first) c.inventory[slot] = first;
   for (const o of rest) c.inventory[c.inventory.indexOf(null)] = o;

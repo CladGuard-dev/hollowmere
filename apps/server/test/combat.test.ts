@@ -106,7 +106,7 @@ describe('melee combat', () => {
     engine.teleport(bare.p.id, 3, 3);
     gp.combat.stop(bare.p.id);
     m.hp = m.def.hitpoints;
-    const stab = await spawnPlayer(stand, [['rust_dagger', 1]], 99, { hitpoints: 99, defence: 99 });
+    const stab = await spawnPlayer(stand, [['tin_dagger', 1]], 99, { hitpoints: 99, defence: 99 });
     gp.handle(stab.p, { t: 'item', seq: 1, slot: 0, action: 'equip' });
     await gp.idle();
     gp.handle(stab.p, { t: 'attack', seq: 2, npcId: m.id });
@@ -217,14 +217,14 @@ describe('the Deepwild', () => {
   it('lets players fight each other there, and the winner gets the pack', async () => {
     const { a, b } = deepSpot();
     const hunter = await spawnPlayer(a, [], 30, { attack: 10, strength: 10, hitpoints: 20 });
-    const prey = await spawnPlayer(b, [['coins', 40], ['pike', 2], ['worn_hatchet', 1]], 1, { hitpoints: 25 });
+    const prey = await spawnPlayer(b, [['coins', 40], ['pike', 2], ['tin_axe', 1]], 1, { hitpoints: 25 });
     await run(1);
     gp.handle(hunter.p, { t: 'attack', seq: 1, npcId: prey.p.id });
     await run(6);
     expect(prey.all('died')).toHaveLength(1);
     expect([prey.p.x, prey.p.y]).toEqual([world.spawn.x, world.spawn.y]);
     const fallen = [...gp.ground.values()].filter((g) => g.x === b.x && g.y === b.y);
-    expect(fallen.map((g) => g.item).sort()).toEqual(['coins', 'pike', 'worn_hatchet']);
+    expect(fallen.map((g) => g.item).sort()).toEqual(['coins', 'pike', 'tin_axe']);
     expect(fallen.every((g) => g.owner === hunter.p.id)).toBe(true);
     expect(prey.all('items').at(-1)!.inv).toEqual([]);
     expect(hunter.xpIn('attack')).toBeGreaterThan(0);
@@ -247,11 +247,11 @@ describe('dying in the Deepwild', () => {
   it('drops the whole pack where you fell, still yours for a minute', async () => {
     const { m, stand } = lonely('duskbear', 6, (x, y) => inDeepwild(world, x, y));
     freeze(m);
-    const pl = await spawnPlayer(stand, [['coins', 10], ['rust_ore', 1]], 1);
+    const pl = await spawnPlayer(stand, [['coins', 10], ['tin_ore', 1]], 1);
     await run(6);
     expect(pl.all('died')).toHaveLength(1);
     const fallen = [...gp.ground.values()].filter((g) => g.x === stand.x && g.y === stand.y);
-    expect(fallen.map((g) => [g.item, g.qty, g.owner])).toEqual(expect.arrayContaining([['coins', 10, pl.p.id], ['rust_ore', 1, pl.p.id]]));
+    expect(fallen.map((g) => [g.item, g.qty, g.owner])).toEqual(expect.arrayContaining([['coins', 10, pl.p.id], ['tin_ore', 1, pl.p.id]]));
   });
 });
 

@@ -29,22 +29,22 @@ describe('item rules', () => {
     L.addToInventory(data, c, 'coins', 5);
     L.addToInventory(data, c, 'coins', 7);
     expect(c.inventory.filter(Boolean)).toEqual([{ item: 'coins', qty: 12 }]);
-    L.addToInventory(data, c, 'pine_logs', 27);
+    L.addToInventory(data, c, 'ash_logs', 27);
     expect(L.freeSlots(c)).toBe(0);
-    expect(() => L.addToInventory(data, c, 'pine_logs', 1)).toThrow(L.ItemError);
+    expect(() => L.addToInventory(data, c, 'ash_logs', 1)).toThrow(L.ItemError);
   });
   it('enforces level requirements and the two-handed rule', () => {
     const c = L.emptyContainers();
-    L.addToInventory(data, c, 'grey_sword', 1);
-    expect(() => L.equip(data, c, 0, { attack: 0 })).toThrow(/level/);
-    L.addToInventory(data, c, 'rust_shield', 1);
-    L.addToInventory(data, c, 'rust_battleaxe', 1);
+    L.addToInventory(data, c, 'iron_shortsword', 1);
+    expect(() => L.equip(data, c, 0, { attack: 0 })).toThrow(/Attack 20 and Strength 20/);
+    L.addToInventory(data, c, 'tin_kite_shield', 1);
+    L.addToInventory(data, c, 'tin_battleaxe', 1);
     L.equip(data, c, 1, { defence: 0 });
-    expect(c.equipment[3]?.item).toBe('rust_shield');
+    expect(c.equipment[6]?.item).toBe('tin_kite_shield');
     L.equip(data, c, 2, { attack: xpForLevel(10) });
-    expect(c.equipment[0]?.item).toBe('rust_battleaxe');
-    expect(c.equipment[3]).toBeNull();
-    expect(c.inventory.some((s) => s?.item === 'rust_shield')).toBe(true);
+    expect(c.equipment[0]?.item).toBe('tin_battleaxe');
+    expect(c.equipment[6]).toBeNull();
+    expect(c.inventory.some((s) => s?.item === 'tin_kite_shield')).toBe(true);
   });
   it('rejects zero, negative and fractional quantities', () => {
     const c = L.emptyContainers();
@@ -87,10 +87,10 @@ describe('item service (database)', () => {
 
   it('stores equipment and keeps the database slot rules', async () => {
     const id = await newCharacter(0);
-    await items.mutate(id, (c) => L.addToInventory(data, c, 'rust_sword', 1));
+    await items.mutate(id, (c) => L.addToInventory(data, c, 'tin_shortsword', 1));
     await items.mutate(id, (c, xp) => L.equip(data, c, 0, xp));
     const rows = await db.select().from(itemSlots).where(eq(itemSlots.characterId, id));
-    expect(rows).toEqual([expect.objectContaining({ container: 'equipment', slot: 0, itemKey: 'rust_sword', qty: 1 })]);
+    expect(rows).toEqual([expect.objectContaining({ container: 'equipment', slot: 0, itemKey: 'tin_shortsword', qty: 1 })]);
     await expect(db.insert(itemSlots).values({ characterId: id, container: 'inventory', slot: 3, itemKey: 'coins', qty: -5 })).rejects.toThrow();
   });
 });

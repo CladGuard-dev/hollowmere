@@ -69,12 +69,12 @@ function emptyGround() {
 describe('gathering', () => {
   it('chops pine logs with a hatchet and earns woodcutting xp', async () => {
     const t = besideObject((a, b) => a === 'tree' && b === 'pine');
-    const pl = await spawnPlayer(t.stand, [['worn_hatchet', 1]]);
+    const pl = await spawnPlayer(t.stand, [['tin_axe', 1]]);
     gp.handle(pl.p, { t: 'interact', seq: 1, objectId: t.tile, option: 0 });
     await run(9);
-    expect(pl.has('pine_logs')).toBeGreaterThanOrEqual(1);
-    expect(pl.said(/swing your hatchet/)).toBe(true);
-    expect(pl.got.some((x) => x.t === 'xp' && x.skill === 'woodcutting' && x.gained === 15)).toBe(true);
+    expect(pl.has('ash_logs')).toBeGreaterThanOrEqual(1);
+    expect(pl.said(/swing your axe/)).toBe(true);
+    expect(pl.got.some((x) => x.t === 'xp' && x.skill === 'woodcutting' && x.gained === 25)).toBe(true);
   });
   it('refuses without the right tool', async () => {
     const t = besideObject((a, b) => a === 'rock' && b === 'rust');
@@ -82,17 +82,17 @@ describe('gathering', () => {
     gp.handle(pl.p, { t: 'interact', seq: 1, objectId: t.tile, option: 0 });
     await run(2);
     expect(pl.said(/need a pickaxe/)).toBe(true);
-    expect(pl.has('rust_ore')).toBe(0);
+    expect(pl.has('tin_ore')).toBe(0);
   });
   it('depletes a rock, tells nearby players and brings it back later', async () => {
     roll = 0.1;
     const t = besideObject((a, b) => a === 'rock' && b === 'rust');
-    const pl = await spawnPlayer(t.stand, [['worn_pickaxe', 1]]);
+    const pl = await spawnPlayer(t.stand, [['tin_pickaxe', 1]]);
     gp.handle(pl.p, { t: 'interact', seq: 1, objectId: t.tile, option: 0 });
     await run(5);
-    expect(pl.has('rust_ore')).toBe(1);
+    expect(pl.has('tin_ore') + pl.has('copper_ore')).toBe(1);
     expect(pl.got.some((x) => x.t === 'objects' && x.changes.some(([i, s]) => i === t.tile && s === 'depleted'))).toBe(true);
-    await run(data.nodes.find((x) => x.key === 'rust_rock')!.respawnTicks + 1);
+    await run(data.nodes.find((x) => x.key === 'copper_rock')!.respawnTicks + 1);
     expect(pl.got.some((x) => x.t === 'objects' && x.changes.some(([i, s]) => i === t.tile && s === 'ready'))).toBe(true);
   });
   it('fishes minnows with a net', async () => {
@@ -108,12 +108,12 @@ describe('processing', () => {
   it('lights a fire with a tinderbox and cooks on it', async () => {
     roll = 0.01;
     const spot = emptyGround();
-    const pl = await spawnPlayer(spot, [['tinderbox', 1], ['pine_logs', 1], ['raw_minnow', 1]]);
+    const pl = await spawnPlayer(spot, [['tinderbox', 1], ['ash_logs', 1], ['raw_minnow', 1]]);
     gp.handle(pl.p, { t: 'item', seq: 1, slot: 1, action: 'light' });
     await run(4);
     const fireTile = spot.y * world.W + spot.x;
     expect(gp.fires.has(fireTile)).toBe(true);
-    expect(pl.has('pine_logs')).toBe(0);
+    expect(pl.has('ash_logs')).toBe(0);
     pl.p.x += world.passable(spot.x + 1, spot.y) ? 1 : -1;
     gp.handle(pl.p, { t: 'interact', seq: 2, objectId: fireTile, option: 0 });
     await run(5);
@@ -121,24 +121,61 @@ describe('processing', () => {
   });
   it('smelts ore at a furnace and forges a dagger at the anvil with a hammer', async () => {
     const f = besideObject((a) => a === 'furnace');
-    const pl = await spawnPlayer(f.stand, [['rust_ore', 1], ['hammer', 1]]);
+    const pl = await spawnPlayer(f.stand, [['tin_ore', 1], ['hammer', 1]]);
     gp.handle(pl.p, { t: 'interact', seq: 1, objectId: f.tile, option: 0 });
     await run(5);
-    expect(pl.has('rust_bar')).toBe(1);
+    expect(pl.has('tin_bar')).toBe(1);
     const a = besideObject((t) => t === 'anvil');
     pl.p.x = a.stand.x;
     pl.p.y = a.stand.y;
-    gp.handle(pl.p, { t: 'make', seq: 2, recipe: 'forge_rust_dagger' });
+    gp.handle(pl.p, { t: 'make', seq: 2, recipe: 'forge_tin_dagger' });
     await gp.idle();
-    expect(pl.has('rust_dagger')).toBe(1);
-    expect(pl.has('rust_bar')).toBe(0);
+    expect(pl.has('tin_dagger')).toBe(1);
+    expect(pl.has('tin_bar')).toBe(0);
   });
   it('refuses to forge away from an anvil', async () => {
-    const pl = await spawnPlayer(emptyGround(), [['rust_bar', 1], ['hammer', 1]]);
-    gp.handle(pl.p, { t: 'make', seq: 1, recipe: 'forge_rust_dagger' });
+    const pl = await spawnPlayer(emptyGround(), [['tin_bar', 1], ['hammer', 1]]);
+    gp.handle(pl.p, { t: 'make', seq: 1, recipe: 'forge_tin_dagger' });
     await gp.idle();
     expect(pl.said(/next to an anvil/)).toBe(true);
-    expect(pl.has('rust_bar')).toBe(1);
+    expect(pl.has('tin_bar')).toBe(1);
+  });
+});
+
+describe('gear progression', () => {
+  it('tools only work at their level', async () => {
+    const t = besideObject((a, b) => a === 'tree' && b === 'pine');
+    const pl = await spawnPlayer(t.stand, [['bronze_axe', 1]]);
+    gp.handle(pl.p, { t: 'interact', seq: 1, objectId: t.tile, option: 0 });
+    await run(2);
+    expect(pl.said(/need Woodcutting 10 to use your bronze axe/)).toBe(true);
+  });
+  it('fletches a bow from logs with a knife, anywhere', async () => {
+    const pl = await spawnPlayer(emptyGround(), [['ash_logs', 1], ['fletching_knife', 1]]);
+    gp.handle(pl.p, { t: 'make', seq: 1, recipe: 'fletch_ash_shortbow' });
+    await gp.idle();
+    expect(pl.has('ash_shortbow')).toBe(1);
+    expect(pl.got.some((x) => x.t === 'xp' && x.skill === 'fletching')).toBe(true);
+  });
+  it('stitches hide armour with a needle', async () => {
+    const pl = await spawnPlayer(emptyGround(), [['leather_hide', 1], ['needle', 1]]);
+    gp.handle(pl.p, { t: 'make', seq: 1, recipe: 'craft_leather_coif' });
+    await gp.idle();
+    expect(pl.has('leather_coif')).toBe(1);
+    expect(pl.got.some((x) => x.t === 'xp' && x.skill === 'crafting')).toBe(true);
+  });
+  it('says what is missing, and needs an altar to socket an orb', async () => {
+    const pl = await spawnPlayer(emptyGround(), [['needle', 1]]);
+    gp.handle(pl.p, { t: 'make', seq: 1, recipe: 'craft_leather_coif' });
+    expect(pl.said(/need 1 × leather/)).toBe(true);
+    gp.handle(pl.p, { t: 'make', seq: 2, recipe: 'socket_ash_staff_fire' });
+    expect(pl.said(/arcane altar/)).toBe(true);
+  });
+  it('armour checks every skill it needs', async () => {
+    const pl = await spawnPlayer(emptyGround(), [['bronze_platebody', 1]]);
+    gp.handle(pl.p, { t: 'item', seq: 1, slot: 0, action: 'equip' });
+    await gp.idle();
+    expect(pl.said(/Attack 10 and Strength 10 and Defence 10/)).toBe(true);
   });
 });
 
@@ -154,14 +191,14 @@ describe('items in play', () => {
     expect(pl.said(/not hungry/)).toBe(true);
   });
   it('equips and unequips, and swaps pack slots', async () => {
-    const pl = await spawnPlayer(emptyGround(), [['rust_sword', 1], ['coins', 5]]);
+    const pl = await spawnPlayer(emptyGround(), [['tin_shortsword', 1], ['coins', 5]]);
     gp.handle(pl.p, { t: 'item', seq: 1, slot: 0, action: 'equip' });
     await gp.idle();
-    expect(pl.last('items')!.equip).toEqual([[0, 'rust_sword']]);
+    expect(pl.last('items')!.equip).toEqual([[0, 'tin_shortsword']]);
     gp.handle(pl.p, { t: 'swap', seq: 2, from: 1, to: 20 });
     gp.handle(pl.p, { t: 'unequip', seq: 3, slot: 0 });
     await gp.idle();
-    expect(pl.last('items')!.inv).toEqual(expect.arrayContaining([[20, 'coins', 5], [0, 'rust_sword', 1]]));
+    expect(pl.last('items')!.inv).toEqual(expect.arrayContaining([[20, 'coins', 5], [0, 'tin_shortsword', 1]]));
   });
   it('banks only beside a bank, without creating coins', async () => {
     const b = besideObject((a) => a === 'chest');
@@ -193,12 +230,12 @@ describe('walking to a bank', () => {
 describe('ground items', () => {
   it('stay private to the dropper, then go public, then vanish', async () => {
     const spot = emptyGround();
-    const a = await spawnPlayer(spot, [['pine_logs', 1]]);
+    const a = await spawnPlayer(spot, [['ash_logs', 1]]);
     const b = await spawnPlayer(spot, []);
     gp.handle(a.p, { t: 'item', seq: 1, slot: 0, action: 'drop' });
     await run(2);
     const added = a.got.find((x) => x.t === 'ground' && x.add.length) as Extract<ServerPacket, { t: 'ground' }>;
-    expect(added.add[0]).toEqual([expect.any(Number), 'pine_logs', 1, spot.x, spot.y]);
+    expect(added.add[0]).toEqual([expect.any(Number), 'ash_logs', 1, spot.x, spot.y]);
     expect(b.got.some((x) => x.t === 'ground' && x.add.length)).toBe(false);
     const gid = added.add[0]![0];
     gp.handle(b.p, { t: 'pickup', seq: 1, groundId: gid });
@@ -208,7 +245,7 @@ describe('ground items', () => {
     gp.handle(b.p, { t: 'pickup', seq: 2, groundId: gid });
     gp.handle(a.p, { t: 'pickup', seq: 2, groundId: gid });
     await run(1);
-    expect(b.has('pine_logs') + a.has('pine_logs')).toBe(1);
+    expect(b.has('ash_logs') + a.has('ash_logs')).toBe(1);
     expect(gp.ground.size).toBe(0);
   });
   it('despawn after the public window', async () => {
