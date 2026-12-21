@@ -41,6 +41,7 @@ function placeSites(type,n,sp){
     if(SETT.every(s=>Math.hypot(s.x-x,s.y-y)>=Math.max(sp*f,(s.rr||RAD[s.type])+RAD[type]+6))){SETT.push({x,y,type});placed++}}}
 placeSites('city',3,70);placeSites('town',5,40);placeSites('village',9,28);
 {const ct={city:0,town:0,village:0};SETT.forEach(s=>{s.name=NAMES[s.type][ct[s.type]++]||('Outpost '+ct[s.type]);s.r=s.rr||RAD[s.type]})}
+{let cap=null,bd=1e9;for(const s of SETT){if(s.type!=='city')continue;const d=Math.hypot(s.x-W/2,s.y-H/2);if(d<bd){bd=d;cap=s}}if(cap)cap.capital=true}
 const START=SETT[0];
 const HOUSES=[];
 const ROOFC={village:[0x8a7650,0x7a6a48,0x6e6040],town:[0x8a4f3a,0x9a5a40,0x7a4634],city:[0x4a5262,0x3f4656,0x55505a]};
@@ -68,26 +69,45 @@ function buildSettlement(s){const{x:cx,y:cy,r,type}=s,big=type!=='village',st=bi
   for(let j=-r-3;j<=r+3;j++)for(let i=-r-3;i<=r+3;i++)if(tl(cx+i,cy+j)!==1||(Math.abs(i)<=r+2&&Math.abs(j)<=r+2))setT(cx+i,cy+j,0);
   for(let i=-r;i<=r;i++)for(const w of big?[0,1]:[0]){setT(cx+i,cy+w,st);setT(cx+w,cy+i,st)}
   const pr=type==='city'?3:type==='town'?2:s===START?2:1;rect(cx-pr,cy-pr,cx+pr+(big?1:0),cy+pr+(big?1:0),pv);
+  if(s.capital)for(let j=-10;j<=10;j++)for(let i=-10;i<=10;i++){if(i*i+j*j>100)continue;const t=tl(cx+i,cy+j);if(t===0||t===st||t===pv)setT(cx+i,cy+j,pv)}
   if(type==='city'){const R=r+2;for(let i=-R;i<=R+1;i++)for(const[a,b]of[[i,-R],[i,R+1],[-R,i],[R+1,i]]){const gx=Math.abs(a)<=2||a===3,gy=Math.abs(b)<=2||b===3;if((a===-R||a===R+1)&&gy)continue;if((b===-R||b===R+1)&&gx)continue;setT(cx+a,cy+b,12)}}
   if(s===START)for(const[a,b,c,d,k]of START_LAYOUT)stampHouse(s,cx+a,cy+b,cx+c,cy+d,k,true);
   else{const kinds=type==='city'?['bank','shop','smithy','inn']:type==='town'?['bank','shop','smithy','inn']:(rng()<.6?['shop','inn']:['inn']);
     const want=type==='city'?20:type==='town'?11:6;let made=0;
     for(let tr=0;tr<2500&&made<want;tr++){const w=RI(5,7),h=RI(5,6),x0=cx+RI(-r,r-w+1),y0=cy+RI(-r,r-h+1),x1=x0+w-1,y1=y0+h-1;
       if(Math.max(Math.abs(x0-cx),Math.abs(x1-cx),Math.abs(y0-cy),Math.abs(y1-cy))>r+1)continue;if(stampHouse(s,x0,y0,x1,y1,kinds[made]||'house'))made++}}
-  if(type==='city')put(cx+2,cy+2,{t:'fountain'});else if(s===START){put(cx+2,cy+2,{t:'well'});put(cx-1,cy-1,{t:'hearth',lit:false})}else put(cx+(big?2:1),cy+(big?2:1),{t:'well'});
+  if(type==='city'){if(!s.capital)put(cx+2,cy+2,{t:'fountain'})}else if(s===START){put(cx+2,cy+2,{t:'well'});put(cx-1,cy-1,{t:'hearth',lit:false})}else put(cx+(big?2:1),cy+(big?2:1),{t:'well'});
+  if(s.capital){ /* the Exchange's fixed furniture goes down before any NPC or dressing, so nothing lands on its tiles */
+    const free0=(x,y)=>(tl(x,y)===st||tl(x,y)===pv)&&!obj[id(x,y)];
+    for(const[a,b]of[[5,0],[-5,0],[0,5],[0,-5]]){const x=cx+a,y=cy+b;if(free0(x,y))put(x,y,{t:'booth',home:s.name,face:Math.atan2(a,b)})}
+    for(const[gx,gy,fc]of[[9,1,0],[-9,1,0],[1,9,Math.PI/2],[1,-9,Math.PI/2]]){const x=cx+gx,y=cy+gy;if(free0(x,y))put(x,y,{t:'arch',home:s.name,face:fc})}
+    for(const[gx,gy]of[[9,-1],[-9,-1],[-1,9],[-1,-9]]){const x=cx+gx,y=cy+gy;if(free0(x,y))put(x,y,{t:'archpost',home:s.name})}
+    const BRK=['Ada Vane','Tom Ashworth','Nell Barrow','Jack Merrit'];
+    [[4,0],[-4,0],[0,4],[0,-4]].forEach(([a,b],bi)=>{const x=cx+a,y=cy+b;if(free0(x,y))put(x,y,{t:'npc',k:'broker',name:BRK[bi],home:s.name,face:Math.atan2(a,b)})});
+  }
   if(type==='town')put(cx-2,cy-2,{t:'npc',k:'reeve',name:'Reeve '+fname(),home:s.name,face:.8});
   if(type==='city')put(cx-3,cy-2,{t:'npc',k:'captain',name:'Captain '+fname(),home:s.name,face:.8});
-  for(let k=0;k<(type==='city'?5:type==='town'?3:s===START?3:1);k++){for(let tr=0;tr<80;tr++){const x=cx+RI(-r,r),y=cy+RI(-r,r),t=tl(x,y);if((t===st||t===pv)&&!obj[id(x,y)]&&Math.abs(x-cx)+Math.abs(y-cy)>2){put(x,y,{t:'npc',k:'villager',name:fname(),look:LOOKS[Math.floor(rng()*LOOKS.length)],home:s.name,face:rng()*6.28});break}}}
+  for(let k=0;k<(s.capital?9:type==='city'?5:type==='town'?3:s===START?3:1);k++){for(let tr=0;tr<80;tr++){const x=cx+RI(-r,r),y=cy+RI(-r,r),t=tl(x,y);if((t===st||t===pv)&&!obj[id(x,y)]&&Math.abs(x-cx)+Math.abs(y-cy)>2){put(x,y,{t:'npc',k:'villager',name:fname(),look:LOOKS[Math.floor(rng()*LOOKS.length)],home:s.name,face:rng()*6.28});break}}}
   /* Market stalls and street dressing, placed last so the houses never move. Stalls ring the
      plaza off the cross streets; props scatter on streets and plaza, never beside a doorway. */
   const clear=(x,y)=>{const t=tl(x,y);if(t!==st&&t!==pv)return false;if(obj[id(x,y)])return false;
     for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]]){const q=tl(x+a,y+b);if(q===4||q===5)return false}return true};
   const dress=(mk,n,band,cross)=>{let done=0;for(let tr=0;tr<160&&done<n;tr++){const x=cx+RI(-r,r),y=cy+RI(-r,r);if(!clear(x,y))continue;const md=Math.abs(x-cx)+Math.abs(y-cy);if(md<band)continue;if(!cross&&(x===cx||y===cy))continue;put(x,y,mk(x,y));done++}};
-  dress((x,y)=>({t:'stall',home:s.name,face:Math.atan2(cx-x,cy-y)}),type==='city'?4:type==='town'?3:(rng()<.6?1:0),3,false);
+  dress((x,y)=>({t:'stall',home:s.name,face:Math.atan2(cx-x,cy-y)}),s.capital?0:type==='city'?4:type==='town'?3:(rng()<.6?1:0),3,false);
   dress(()=>({t:'signpost',home:s.name}),1,3,true);
   dress(()=>({t:'bench'}),type==='city'?3:type==='town'?2:1,2,true);
   dress(()=>({t:'crates'}),type==='city'?3:2,2,true);
   dress(()=>({t:'barrels'}),2,2,true);
+  if(s.capital){ /* the Grand Trade Exchange: pavilion at the heart, ringed by stalls, braziers and lamps */
+    put(cx,cy,{t:'pavilion',core:1,home:s.name});
+    for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]])put(cx+a,cy+b,{t:'pavilion',home:s.name});
+    const free=(x,y)=>(tl(x,y)===st||tl(x,y)===pv)&&!obj[id(x,y)];
+    for(const[a,b]of[[7,0],[-7,0],[0,7],[0,-7],[5,5],[5,-5],[-5,5],[-5,-5]]){const x=cx+a,y=cy+b;if(free(x,y))put(x,y,{t:'stall',home:s.name,face:Math.atan2(cx-x,cy-y),ex:1})}
+    for(const[a,b]of[[4,4],[4,-4],[-4,4],[-4,-4]]){const x=cx+a,y=cy+b;if(free(x,y))put(x,y,{t:'brazier',home:s.name})}
+    for(const[a,b]of[[9,0],[-9,0],[0,9],[0,-9]]){const x=cx+a,y=cy+b;if(free(x,y))put(x,y,{t:'lamp',home:s.name})}
+    {const x=cx+3,y=cy+9;if(free(x,y))put(x,y,{t:'board',home:s.name,face:Math.atan2(cx-x,cy-y)})}
+    for(const[a,b]of[[7,7],[-7,-7]]){const x=cx+a,y=cy+b;if(free(x,y))put(x,y,{t:'fountain'})}
+  }
 }
 SETT.forEach(buildSettlement);
 put(START.x+1,START.y-2,{t:'npc',k:'wren',face:Math.PI,home:START.name});

@@ -119,6 +119,7 @@ const TOOLN={hatchet:['Worn hatchet','Rustite hatchet','Greystone hatchet','Dusk
 /* ---------- world: shared generator, the same code the server runs ---------- */
 const WG=generateWorld(W,H);
 const tiles=WG.tiles,obj=WG.obj,land=WG.land,SETT=WG.settlements,START=WG.start,HOUSES=WG.houses,QUARRY=WG.quarry,WARDEN=WG.warden,dirName=WG.dirName;
+const CAPITAL=SETT.find(s=>s.capital)||null;
 const id=(x,y)=>y*W+x,inb=(x,y)=>x>=0&&y>=0&&x<W&&y<H;
 const setT=(x,y,t)=>{if(inb(x,y))tiles[id(x,y)]=t};
 const tl=(x,y)=>inb(x,y)?tiles[id(x,y)]:1;
@@ -233,13 +234,20 @@ loom(){stop();if(NET.online)openStation('loom');else msg('The loom is available 
 altar(){stop();if(NET.online)openStation('altar');else msg('The arcane altar is available when playing online.','bad')},
 shrine(o){stop();if(NET.online)openStation('shrine',o.k);else msg('The elemental shrine is available when playing online.','bad')},
 chest(){stop();openBank()},
-npc(o){stop();if(NET.online&&srvTalk(o))return;if(storyTalk(o))return;if(o.k==='inn')return openInn(o);if(o.k==='smith'||o.k==='reeve'||o.k==='captain')return openGeneric(o);if(o.k==='banker')openBank();else if(o.k==='trader')openShop();else if(o.k==='elder')openElder();else if(o.k==='villager')openVillager(o);else openWren()},
+npc(o){stop();if(NET.online&&srvTalk(o))return;if(storyTalk(o))return;if(o.k==='inn')return openInn(o);if(o.k==='smith'||o.k==='reeve'||o.k==='captain')return openGeneric(o);if(o.k==='banker')openBank();else if(o.k==='broker'){msg('"The Exchange floor trades while you are online — but your bank is right here."');openBank()}else if(o.k==='trader')openShop();else if(o.k==='elder')openElder();else if(o.k==='villager')openVillager(o);else openWren()},
 hearth(o){stop();msg(o.lit?'The village hearth burns warm and bright. Hollowmere is safe again.':`The village hearth is cold. The Stone Warden took its ember.`)},
 stall(o){stop();msg('The stall is piled high with goods from nearby farms and workshops. The trader in the shop handles the coin.')},
 bench(o){stop();msg('You rest a moment on the bench and watch the square go by.')},
 crates(o){stop();msg('Crates of goods, waiting for a cart.')},
 barrels(o){stop();msg('Barrels of ale, salt fish and pickles, by the smell of them.')},
 signpost(o){stop();msg('The signpost points along the roads out of '+(o.home||'the settlement')+'.')},
+pavilion(o){stop();openBank()},
+brazier(o){stop();msg('A brazier keeps the Exchange square warm.')},
+board(o){stop();msg('The Exchange price board. Prices from across the realm are pinned here.')},
+lamp(o){stop();msg('A lamppost. Its lantern is lit at dusk.')},
+booth(o){stop();msg('A broker booth of the Grand Trade Exchange. The brokers trade here when you play online.')},
+arch(o){stop();msg('A stone archway into the Grand Trade Exchange.')},
+archpost(o){stop();msg('A stone archway into the Grand Trade Exchange.')},
 well(){stop();msg('Cool, clear water. You feel refreshed.');if(S.hp<maxHp()){S.hp=Math.min(maxHp(),S.hp+2);dirty=true}},fountain(){stop();msg('Coins glint at the bottom of the fountain. Someone made a wish here.')},
 stump(){stop();msg('Only a stump is left. It will grow back soon.')},rockx(){stop();msg('This rock is empty for now.')}
 };
@@ -386,7 +394,9 @@ const SIGILKEYS=Object.keys(GLYPHS),SIGILCOLS=[['#a02c22','#e8b04a'],['#2456a0',
 function sigilOf(name){if(SIGILS[name])return SIGILS[name];let h=0;for(let i=0;i<name.length;i++)h=(h*31+name.charCodeAt(i))|0;const c=SIGILCOLS[Math.abs(h)%SIGILCOLS.length];return{g:SIGILKEYS[Math.abs(h>>3)%SIGILKEYS.length],bg:c[0],fg:c[1]}}
 function sigilSVG(name,size=22){const s=sigilOf(name),gl=GLYPHS[s.g];return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" style="vertical-align:-6px;margin-right:3px" aria-hidden="true"><path d="M12 1.8 20 4.3v6.9c0 5-3.3 8.4-8 10.8C7.3 19.6 4 16.2 4 11.2V4.3Z" fill="${s.bg}" stroke="${s.fg}" stroke-width="1.1"/><g transform="translate(12 12.3) scale(.56) translate(-12 -12)"><path d="${gl.p}" fill="${s.fg}"/>${gl.c?`<path d="${gl.c}" fill="${s.bg}"/>`:''}</g></svg>`}
 const flags=[];
-function flagTexture(s){const cv=document.createElement('canvas');cv.width=160;cv.height=112;const x=cv.getContext('2d'),gl=GLYPHS[s.g];
+/* Townsfolk of the capital drift around the Exchange court (a visual ambience — their
+   true positions stay where the world put them, so other players see them at home). */
+const millers=[];function flagTexture(s){const cv=document.createElement('canvas');cv.width=160;cv.height=112;const x=cv.getContext('2d'),gl=GLYPHS[s.g];
   x.fillStyle=s.bg;x.fillRect(0,0,160,112);x.strokeStyle=s.fg;x.lineWidth=6;x.strokeRect(6,6,148,100);
   x.save();x.translate(80,56);x.scale(3.1,3.1);x.translate(-12,-12);x.fillStyle=s.fg;x.fill(new Path2D(gl.p));if(gl.c){x.fillStyle=s.bg;x.fill(new Path2D(gl.c))}x.restore();
   const t=new THREE.CanvasTexture(cv);t.anisotropy=4;return t}
@@ -1190,14 +1200,30 @@ function figure(c){const g=new THREE.Group(),cloth=clothMat(c.tunic),pants=cloth
   if(c.fork){const p=hold(arms[1],0,-.29,.01,-.12);M(CY(.011,.013,1.05,8),std(0x6a4a2a,.8),0,.45,0,p);M(new THREE.BoxGeometry(.07,.014,.014),metal(0x8a8f96),0,.99,0,p);for(const px of[-.026,0,.026])M(CY(.0035,.0035,.15,5),metal(0x8a8f96),px,1.06,0,p)}
   return{g:shade(g),legs,arms,cloth,pants,boot,torso,pads,base:c.tunic,head:hd}}
 const npcList=[];
-const NPCLOOK={reeve:{tunic:0x5a2a2a,hair:0x3a2a1a,beard:0x3a2a1a,robe:1,skin:0xd8a888},captain:{tunic:0x707880,hair:0x6a6a6a,legs:0x3a3f45,skin:0xe0b090,mail:1,helm:1,sword:1,shield:1},inn:{tunic:0x8a7a5a,hair:0x3a2414,skin:0xe8b898,apron:0xe6dfd2,tankard:1},smith:{tunic:0x4a4238,hair:0x1a1410,skin:0xb07a55,bald:1,moustache:1,apron:0x6a4a2e},banker:{tunic:0x2f3f5c,hair:0xc9b07a,legs:0x26262c,skin:0xe0b090,robe:1,flatcap:1,book:1},trader:{tunic:0x7a5a32,hair:0x3a2414,beard:0x3a2414,skin:0xae7a55,legs:0x4a3c2c,flatcap:1,pack:1},elder:{tunic:0x5a4030,hair:0xcfcfcf,beard:0xe4e4e4,skin:0xd8a888,robe:1,rosary:1},wren:{tunic:0x3c5a3a,hair:0x8a3a1a,skin:0xe8b898,hood:0x34502f,female:1}};
+const NPCLOOK={broker:{tunic:0x274435,hair:0x2a1a0c,skin:0xe0b090,flatcap:1,book:1},reeve:{tunic:0x5a2a2a,hair:0x3a2a1a,beard:0x3a2a1a,robe:1,skin:0xd8a888},captain:{tunic:0x707880,hair:0x6a6a6a,legs:0x3a3f45,skin:0xe0b090,mail:1,helm:1,sword:1,shield:1},inn:{tunic:0x8a7a5a,hair:0x3a2414,skin:0xe8b898,apron:0xe6dfd2,tankard:1},smith:{tunic:0x4a4238,hair:0x1a1410,skin:0xb07a55,bald:1,moustache:1,apron:0x6a4a2e},banker:{tunic:0x2f3f5c,hair:0xc9b07a,legs:0x26262c,skin:0xe0b090,robe:1,flatcap:1,book:1},trader:{tunic:0x7a5a32,hair:0x3a2414,beard:0x3a2414,skin:0xae7a55,legs:0x4a3c2c,flatcap:1,pack:1},elder:{tunic:0x5a4030,hair:0xcfcfcf,beard:0xe4e4e4,skin:0xd8a888,robe:1,rosary:1},wren:{tunic:0x3c5a3a,hair:0x8a3a1a,skin:0xe8b898,hood:0x34502f,female:1}};
 
 /* interactive objects */
 /* Market stall awnings are striped in the home settlement's sigil colours. */
 const stallTexCache={};
+const bannerTexCache={};
+function bannerTexture(sg){const key=sg.bg+sg.g;if(bannerTexCache[key])return bannerTexCache[key];const cv=document.createElement('canvas');cv.width=96;cv.height=144;const x=cv.getContext('2d'),gl=GLYPHS[sg.g];
+  x.fillStyle=sg.bg;x.fillRect(0,0,96,144);x.strokeStyle=sg.fg;x.lineWidth=5;x.strokeRect(4,4,88,136);
+  x.save();x.translate(48,50);x.scale(2.7,2.7);x.translate(-12,-12);x.fillStyle=sg.fg;x.fill(new Path2D(gl.p));if(gl.c){x.fillStyle=sg.bg;x.fill(new Path2D(gl.c))}x.restore();
+  x.globalCompositeOperation='destination-out';x.beginPath();x.moveTo(28,144);x.lineTo(48,116);x.lineTo(68,144);x.closePath();x.fill();x.globalCompositeOperation='source-over';
+  const t=new THREE.CanvasTexture(cv);t.encoding=THREE.sRGBEncoding;bannerTexCache[key]=t;return t}
+const boardTexCache={};
+function boardTexture(name){if(boardTexCache[name])return boardTexCache[name];const cv=document.createElement('canvas');cv.width=256;cv.height=168;const x=cv.getContext('2d');
+  x.fillStyle='#e8d6aa';x.fillRect(0,0,256,168);x.strokeStyle='#7a5c30';x.lineWidth=8;x.strokeRect(4,4,248,160);
+  x.fillStyle='#3a2812';x.font='bold 20px Georgia,serif';x.textAlign='center';x.fillText('GRAND TRADE EXCHANGE',128,34);
+  x.font='13px Georgia,serif';x.fillStyle='#5a4020';x.fillText('— '+name+' —',128,54);
+  const picks=['tin_bar','bronze_bar','iron_bar','ash_logs','oak_logs','coal','minnow','pike'].map(k=>itemDef(k)).filter(d=>d&&d.value>0).slice(0,8);
+  picks.forEach((d,i)=>{const nx=18+(i%2)*118,ny=68+((i/2)|0)*24;x.fillStyle=i%2?'#efe0ba':'#e2d0a0';x.fillRect(nx,ny,104,19);x.fillStyle='#3a2812';x.font='11px Georgia,serif';x.textAlign='left';x.fillText(d.name.slice(0,13),nx+6,ny+13);x.textAlign='right';x.fillText(d.value+'c',nx+98,ny+13);x.textAlign='center'});
+  for(let r=picks.length;r<4;r++)for(let c=0;c<2;c++){const nx=18+c*118,ny=68+r*24;x.fillStyle=r%2?'#efe0ba':'#e2d0a0';x.fillRect(nx,ny,104,19);x.fillStyle='rgba(90,64,32,.55)';for(let l=0;l<2;l++)x.fillRect(nx+6,ny+6+l*7,60+((r*7+c*13+l*29)%30),2)}
+  const t=new THREE.CanvasTexture(cv);t.encoding=THREE.sRGBEncoding;boardTexCache[name]=t;return t}
 const hexRgb=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
-function stallTexture(name){if(stallTexCache[name])return stallTexCache[name];const c1=hexRgb(sigilOf(name).bg),c2=[238,230,210];
-  const t=canvasTex(128,(i,j)=>{const s=Math.floor(i/16)%2===0?c1:c2,sh=.92+hash(i,j,3)*.12;return[s[0]*sh,s[1]*sh,s[2]*sh]},true);stallTexCache[name]=t;return t}
+function stallTexture(name,ex,par){const key=ex?('ex'+par):name;if(stallTexCache[key])return stallTexCache[key];
+  const[c1,c2]=ex?(par?[[44,84,168],[240,204,84]]:[[196,44,36],[238,230,210]]):[hexRgb(sigilOf(name).bg),[238,230,210]];
+  const t=canvasTex(128,(i,j)=>{const s=Math.floor(i/16)%2===0?c1:c2,sh=.92+hash(i,j,3)*.12;return[s[0]*sh,s[1]*sh,s[2]*sh]},true);stallTexCache[key]=t;return t}
 function makeObj(o,i){const x=i%W,y=(i/W)|0,g=new THREE.Group();g.position.set(x+.5,o.t==='spot'?-.12:gh(x,y),y+.5);const u=g.userData;
   if(o.t==='spot'){u.rings=[0,1,2].map(()=>{const r=addM(g,new THREE.RingGeometry(.18,.22,24).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.5,depthWrite:false}),0,0,0);return r});
     u.fish=addM(g,Sp(.05,8,6),o.k==='voideel'?glow(0x3fe0e0,2.4):std(o.k==='tunny'?0x6a9ab8:o.k==='pike'?0x8a9a70:0x9aaab0,.3,.4),0,0,0);u.fish.scale.set(.6,.5,1.6);u.anim=1}
@@ -1227,6 +1253,41 @@ function makeObj(o,i){const x=i%W,y=(i/W)|0,g=new THREE.Group();g.position.set(x
   else if(o.t==='barrels'){g.add(new THREE.Mesh(mk([[Cy(.26,.3,.68,10),0x7a5a36,-.28,.34,-.04,1,1,1,0,0,0,.05],[Cy(.26,.3,.68,10),0x6e4e30,.3,.34,.1,1,1,1,0,0,0,.05],[Cy(.24,.28,.6,10),0x7a5a36,.02,.98,-.02,1,1,1,0,0,0,.05]]),woodMat));
     const bm=std(0x2e2a28,.5,.6);for(const[bx,bz]of[[-.28,-.04],[.3,.1]]){addM(g,Cy(.315,.315,.07,10),bm,bx,.18,bz);addM(g,Cy(.315,.315,.07,10),bm,bx,.5,bz)}}
   else if(o.t==='signpost'){g.add(new THREE.Mesh(mk([[Cy(.05,.065,1.9,7),0x4a3424,0,.95,0,1,1,1,0,0,0,.06],[Bx(.88,.16,.04),0x6a4a2c,0,1.58,0,1,1,1,0,.5,0],[Bx(.8,.15,.04),0x5f4126,0,1.32,0,1,1,1,0,-.7,0],[Bx(.3,.1,.3),0x3a2818,0,1.97,0]]),woodMat))}
+  else if(o.t==='pavilion'){const sg=sigilOf(o.home||'Varnholt');
+    if(!o.core)g.add(new THREE.Mesh(mk([[Bx(1.04,.2,1.04),0x9a9288,0,.1,0,1,1,1,0,0,0,.06]]),stoneMat));
+    else{
+      g.add(new THREE.Mesh(mk([[Cy(1.95,2.05,.2,8),0x9a9288,0,.1,0,1,1,1,0,Math.PI/8,0,.04],[Cy(1.78,1.9,.2,8),0x8f887e,0,.3,0,1,1,1,0,Math.PI/8,0,.04],[Cy(1.62,1.7,.18,8),0x9a9288,0,.49,0,1,1,1,0,Math.PI/8,0,.04]]),stoneMat));
+      g.add(new THREE.Mesh(mk([[Cy(1.5,1.58,.72,8),0x6a4a2c,0,.94,0,1,1,1,0,Math.PI/8,0,.03],[Cy(1.66,1.66,.08,8),0x7a5a36,0,1.34,0,1,1,1,0,Math.PI/8,0]]),woodMat));
+      const grille=[];for(let k=0;k<8;k++){const a=k/8*Math.PI*2+Math.PI/8,ca=Math.cos(a),sa=Math.sin(a);
+        for(const off of[-.26,0,.26])grille.push([Bx(.05,.48,.05),0xb89a50,ca*1.58-sa*off,1.62,sa*1.58+ca*off]);
+        grille.push([Bx(.6,.06,.05),0xb89a50,ca*1.58,1.89,sa*1.58,1,1,1,0,Math.PI/2-a,0])}
+      g.add(new THREE.Mesh(mk(grille),stdVC));
+      const pil=[];for(let k=0;k<8;k++){const a=k/8*Math.PI*2,ca=Math.cos(a),sa=Math.sin(a);pil.push([Cy(.13,.16,2.5,8),0x9a9288,ca*1.72,1.83,sa*1.72,1,1,1,0,0,0,.04]);pil.push([Cy(.18,.18,.09,8),0xb89a50,ca*1.72,.95,sa*1.72]);pil.push([Cy(.18,.18,.09,8),0xb89a50,ca*1.72,2.72,sa*1.72])}
+      g.add(new THREE.Mesh(mk(pil),stdVC));
+      g.add(new THREE.Mesh(mk([[Co(2.95,1.1,8),0xa06a3a,0,3.6,0,1,1,1,0,Math.PI/8,0,.05],[Cy(1.65,1.75,.45,8),0x8a8279,0,4.35,0,1,1,1,0,Math.PI/8,0,.04],[Co(1.85,.9,8),0x8a5a34,0,5.0,0,1,1,1,0,Math.PI/8,0,.05]]),roofMat));
+      addM(g,Sp(.11,10,8),metal(0xe8b04a),0,5.55,0);addM(g,Cy(.015,.04,.35,6),metal(0xe8b04a),0,5.78,0);
+      const bt=bannerTexture(sg);for(let k=0;k<4;k++){const a=Math.PI/4+k*Math.PI/2,ca=Math.cos(a),sa=Math.sin(a);
+        const bp=new THREE.Mesh(new THREE.PlaneGeometry(.55,1.15),new THREE.MeshStandardMaterial({map:bt,transparent:true,side:THREE.DoubleSide,roughness:.9}));bp.geometry.translate(0,-.575,0);bp.position.set(ca*2.55,3.25,sa*2.55);bp.rotation.y=Math.PI/2-a;g.add(bp);flags.push({m:bp,ph:k*1.7})}
+      for(let k=0;k<4;k++){const a=k*Math.PI/2,ca=Math.cos(a),sa=Math.sin(a);addM(g,Bx(.13,.17,.13),winMat,ca*2.5,2.92,sa*2.5)}
+    }}
+  else if(o.t==='brazier'){g.add(new THREE.Mesh(mk([[Cy(.3,.2,.35,8),0x55504a,0,.5,0,1,1,1,0,0,0,.08],[Cy(.42,.36,.18,8),0x6a655c,0,.75,0,1,1,1,0,0,0,.06],[Bx(.07,.4,.07),0x3a3630,-.2,.2,-.2],[Bx(.07,.4,.07),0x3a3630,.2,.2,-.2],[Bx(.07,.4,.07),0x3a3630,0,.2,.24]]),stoneMat));
+    u.fl=[[0xff3a0a,.3,.8,6],[0xff8a1a,.21,.62,7],[0xffd060,.11,.42,9]].map(([c,r,h,k])=>addM(g,Co(r,h,8),new THREE.MeshBasicMaterial({color:lin(c).multiplyScalar(k),transparent:true,opacity:.85,blending:THREE.AdditiveBlending,depthWrite:false}),0,.85+h/2,0));u.anim=1;u.fire=1;
+    emitters.push([x+.5,1.6,y+.5,.35])}
+  else if(o.t==='board'){g.rotation.y=o.face||0;
+    g.add(new THREE.Mesh(mk([[Bx(.11,2.3,.11),0x4a3424,-.85,1.15,0],[Bx(.11,2.3,.11),0x4a3424,.85,1.15,0],[Bx(2.0,.09,.09),0x4a3424,0,2.32,0],[Bx(2.1,.05,.34),0x6e4a30,0,2.44,.02]]),woodMat));
+    const bd=new THREE.Mesh(new THREE.BoxGeometry(1.9,1.25,.07),new THREE.MeshStandardMaterial({map:boardTexture(o.home||'Varnholt'),roughness:.85}));bd.position.set(0,1.62,.05);g.add(bd)}
+  else if(o.t==='lamp'){g.add(new THREE.Mesh(mk([[Cy(.05,.07,2.6,7),0x2e2a28,0,1.3,0],[Bx(.5,.06,.06),0x2e2a28,0,2.55,.2],[Bx(.03,.12,.03),0x2e2a28,0,2.47,.42],[Bx(.16,.05,.16),0x2e2a28,0,2.28,.42]]),stdVC));
+    addM(g,Bx(.13,.17,.13),winMat,0,2.36,.42)}
+  else if(o.t==='booth'){g.rotation.y=o.face||0;const sg=sigilOf(o.home||'Varnholt');
+    g.add(new THREE.Mesh(mk([[Bx(.95,.85,.6),0x6a4a2c,0,.55,-.05],[Bx(1.05,.07,.7),0x7a5a36,0,1.0,-.05],[Bx(.07,1.7,.07),0x4a3424,-.5,1.35,-.3],[Bx(.07,1.7,.07),0x4a3424,.5,1.35,-.3],[Bx(.07,1.5,.07),0x4a3424,-.5,1.25,.35],[Bx(.07,1.5,.07),0x4a3424,.5,1.25,.35]]),woodMat));
+    const gr=[];for(const off of[-.3,-.15,0,.15,.3])gr.push([Bx(.045,.5,.04),0xb89a50,off,1.28,.27]);gr.push([Bx(.72,.05,.04),0xb89a50,0,1.55,.27]);gr.push([Bx(.72,.05,.04),0xb89a50,0,1.02,.27]);
+    g.add(new THREE.Mesh(mk(gr),stdVC));
+    g.add(new THREE.Mesh(mk([[Bx(1.25,.06,.95),parseInt(sg.bg.slice(1),16),0,2.24,-.02,1,1,1,.28,0,0]]),stdVC));
+    addM(g,Bx(.11,.15,.11),winMat,.42,1.85,.3)}
+  else if(o.t==='arch'){g.rotation.y=o.face||0;const sg=sigilOf(o.home||'Varnholt');
+    g.add(new THREE.Mesh(mk([[Bx(.55,2.6,.55),0x9a9288,0,1.3,0,1,1,1,0,0,0,.07],[Bx(.7,.3,.7),0x8f887e,0,2.72,0],[Bx(.62,.34,2.5),0x9a9288,0,2.62,-1.0,1,1,1,0,0,0,.06],[Bx(.66,.14,2.54),0x7d766c,0,2.42,-1.0]]),stoneMat));
+    const bp=new THREE.Mesh(new THREE.PlaneGeometry(.48,.62),new THREE.MeshStandardMaterial({map:bannerTexture(sg),transparent:true,side:THREE.DoubleSide,roughness:.9}));bp.geometry.translate(0,-.31,0);bp.position.set(0,2.55,-1.0);g.add(bp);flags.push({m:bp,ph:x*.7+y*.3})}
+  else if(o.t==='archpost'){g.add(new THREE.Mesh(mk([[Bx(.55,2.6,.55),0x9a9288,0,1.3,0,1,1,1,0,0,0,.07],[Bx(.7,.3,.7),0x8f887e,0,2.72,0]]),stoneMat))}
   else if(o.t==='flax'||o.t==='flaxx'){const sparse=o.t==='flaxx',stem=std(0x5a7a3a,.9),head=std(0x8aa8d8,.7),seed=std(0xc8a860,.8);
     for(let k=0;k<(sparse?5:16);k++){const a=hash(i,k,71)*6.28,r=hash(k,i,72)*.34,x=Math.cos(a)*r,z=Math.sin(a)*r,h=.55+hash(i,k,73)*.35;
       const st=addM(g,Cy(.008,.014,h,4),stem,x,h/2,z);st.rotation.z=(hash(k,i,74)-.5)*.25;st.rotation.x=(hash(i,k,75)-.5)*.25;
@@ -1267,7 +1328,7 @@ function openPlant(objectId){ctx='plant';const lv=L('farming');
 function syncObjs(){const dirty=new Set();
   for(let i=0;i<W*H;i++){const o=obj[i],old=objRef[i];if(old===o)continue;objRef[i]=o;const ch=chunkOf(i%W,(i/W)|0);if(instKey(o)||instKey(old))dirty.add(ch);
     if(objMesh[i]){objMesh[i].parent&&objMesh[i].parent.remove(objMesh[i]);animObjs.delete(objMesh[i]);objMesh[i]=null}
-    if(o&&!instKey(o)){const m=makeObj(o,i);objMesh[i]=m;ch.g.add(m);if(m.userData.anim)animObjs.add(m);if(o.t==='npc'&&!npcList.some(n=>n.i===i))npcList.push({i,k:o.k,name:npcName(o)})}}
+    if(o&&!instKey(o)){const m=makeObj(o,i);objMesh[i]=m;ch.g.add(m);if(m.userData.anim)animObjs.add(m);if(o.t==='npc'&&!npcList.some(n=>n.i===i))npcList.push({i,k:o.k,name:npcName(o)});if(o.t==='npc'&&o.k==='villager'&&CAPITAL&&o.home===CAPITAL.name&&!millers.some(mm=>mm.i===i))millers.push({i,g:m,hx:i%W,hy:(i/W)|0,tx:i%W,ty:(i/W)|0,next:performance.now()+1500+Math.random()*4000})}}
   dirty.forEach(rebuildChunkInst)}
 
 /* player and gear */
@@ -1764,6 +1825,10 @@ function frame(now){
   const pdx=ex-pEx,pdy=ey-pEy,pDist=Math.hypot(pdx,pdy);pEx=ex;pEy=ey;
   for(const g of grounds.values())if(g.y0!==undefined)g.m.position.y=g.y0+Math.sin(now/500+g.x*2+g.y)*0.045;
   for(const fl of flags){fl.m.rotation.y=Math.sin(now/340+fl.ph)*.16;fl.m.rotation.z=Math.sin(now/520+fl.ph*1.7)*.045}
+  for(let mi=millers.length-1;mi>=0;mi--){const mm=millers[mi];if(objMesh[mm.i]!==mm.g){millers.splice(mi,1);continue}
+    const gx=mm.g.position.x-.5,gz=mm.g.position.z-.5,dx=mm.tx-gx,dz=mm.ty-gz,dd=Math.hypot(dx,dz);
+    if(dd>.06){const step=Math.min(dd,dt*1.15);mm.g.position.x+=dx/dd*step;mm.g.position.z+=dz/dd*step;mm.g.position.y=hW(mm.g.position.x,mm.g.position.z);mm.g.rotation.y=Math.atan2(dx,dz)}
+    else if(now>mm.next){let placed=false;for(let tr=0;tr<12&&!placed;tr++){const nx=mm.hx+RI(-3,3),ny=mm.hy+RI(-3,3);if((nx!==mm.hx||ny!==mm.hy)&&passable(nx,ny)&&CAPITAL&&Math.hypot(nx-CAPITAL.x,ny-CAPITAL.y)<=9.5){mm.tx=nx;mm.ty=ny;placed=true}}mm.next=now+(placed?400:2600+Math.random()*4200)}}
   for(const d of doors){const ddx=d.x-P.x,ddy=d.y-P.y;if(ddx*ddx+ddy*ddy>220)continue;
     let nr=Math.hypot(ddx,ddy)<(d.tgt?2.1:1.6);
     if(!nr)for(const r of remotes.values()){if(Math.hypot(r.x-d.x,r.y-d.y)<1.6){nr=true;break}}
@@ -1874,7 +1939,7 @@ const hint=$('hint');let hintT=0;
 function setHint(t){hint.textContent=t;clearTimeout(hintT);hintT=setTimeout(()=>hint.textContent='',1800)}
 function label(o){if(o.t==='tree')return`Chop ${TREE_N[o.k]||o.k}`;if(o.t==='rock')return`Mine ${ROCK_N[o.k]||o.k}`;if(o.t==='spot')return`Fish ${SPOT_N[o.k]||o.k}`;if(o.t==='npc')return`Talk to ${npcName(o)}`;
   if(o.t==='shrine')return`Use ${o.k} shrine`;
-  return({fire:'Cook on fire',range:'Cook on range',furnace:'Smelt at furnace',anvil:'Use anvil',loom:'Weave at loom',altar:'Use arcane altar',flax:'Pick flax',flaxx:'Picked flax',chest:'Open bank chest',hearth:'The village hearth',well:'A village well',fountain:'A city fountain',stall:'A market stall',bench:'A bench',crates:'Crates',barrels:'Barrels',signpost:'A signpost',stump:'Tree stump',rockx:'Empty rock',patch:'Farming patch'})[o.t]||'Examine'}
+  return({fire:'Cook on fire',range:'Cook on range',furnace:'Smelt at furnace',anvil:'Use anvil',loom:'Weave at loom',altar:'Use arcane altar',flax:'Pick flax',flaxx:'Picked flax',chest:'Open bank chest',hearth:'The village hearth',well:'A village well',fountain:'A city fountain',stall:'A market stall',bench:'A bench',crates:'Crates',barrels:'Barrels',signpost:'A signpost',pavilion:'Grand Trade Exchange',brazier:'A brazier',board:'Exchange price board',lamp:'A lamppost',booth:'Broker booth',arch:'Exchange archway',archpost:'Exchange archway',stump:'Tree stump',rockx:'Empty rock',patch:'Farming patch'})[o.t]||'Examine'}
 const ray=new THREE.Raycaster(),NDC=new THREE.Vector2();
 function doMon(m){const d=MD[m.k];setHint(`Attack ${d.n} (level ${d.lvl})`);if(NET.online&&m.srv){P.act=null;P.path=[];NET.attack(m.srv);marks.push({x:m.x,y:m.y,t:performance.now(),c:'#ff5c5c'});return}fight(m)}
 function tap(cx,cy,menu){if(sheet.classList.contains('open'))sheet.classList.remove('open');closeCtx();
@@ -1901,7 +1966,7 @@ const ctxEl=$('ctx');function closeCtx(){ctxEl.classList.remove('open')}
 const MEX={mudling:'A wobbling heap of living swamp mud.',thornwolf:'A lean wolf with thorny growths along its spine.',duskbear:'A huge bear whose fur glints with duskiron.',grub:'A pale, slimy grub the size of a dog.',warden:'An ancient stone guardian with a burning core.',
 sheep:'A placid sheep with a thick woolly coat.',boar:'A sturdy woodland boar with sharp tusks.',weavespider:'A great spider that spins arcane silk.',basilisk:'A scaled basilisk. Its hide makes fine ranged armour.',rune_moth:'A huge moth with runes glowing on its wings.',wyvern:'A winged wyvern that spits from afar.',aether_wisp:'A drifting knot of aether and light.',shadow_stalker:'A lean predator that seems made of shadow.',wraith:'A cold, drifting wraith trailing pale silk.',gloomdrake:'A heavy drake with gloom-dark scales.',void_beast:'Something from the void, wearing a beast like a coat.'};
 const OEX={hearth:'The great hearth of Hollowmere.',tree:'A sturdy tree. Good for logs.',rock:'A rock with ore veins running through it.',spot:'Fish are moving under the surface.',stump:'A tree stump. It will grow back.',rockx:'This rock has been mined out for now.',furnace:'A hot furnace for smelting ore.',anvil:'Used to forge metal bars into gear.',range:'A cooking range. Burns less food than a fire.',chest:'A bank chest.',fire:'A crackling fire.',well:'A stone well.',fountain:'A grand city fountain.',
-flax:'Tall flax stems, ready to pick for linen thread.',flaxx:'The flax here has been picked clean for now.',loom:'A loom for weaving thread into cloth.',altar:'An arcane altar. Socket an elemental orb into a basic staff here.',shrine:'An elemental shrine. Charge a blank orb here.',patch:'A tilled farming patch. Plant seeds here and harvest the crop when it is ready. Your patches grow only for you.',stall:'A market stall, its awning striped in the settlement colours.',bench:'A bench facing the square.',crates:'Crates of goods waiting for a cart.',barrels:'Barrels of ale, salt fish and pickles.',signpost:'A signpost pointing along the roads.'};
+flax:'Tall flax stems, ready to pick for linen thread.',flaxx:'The flax here has been picked clean for now.',loom:'A loom for weaving thread into cloth.',altar:'An arcane altar. Socket an elemental orb into a basic staff here.',shrine:'An elemental shrine. Charge a blank orb here.',patch:'A tilled farming patch. Plant seeds here and harvest the crop when it is ready. Your patches grow only for you.',stall:'A market stall, its awning striped in the settlement colours.',bench:'A bench facing the square.',crates:'Crates of goods waiting for a cart.',barrels:'Barrels of ale, salt fish and pickles.',signpost:'A signpost pointing along the roads.',pavilion:'The Grand Trade Exchange — the trading heart of the capital.',brazier:'A stone brazier, burning day and night.',board:'Pinned prices and notices from traders across the realm.',lamp:'An iron lamppost with a hanging lantern.',booth:'A broker booth of the Grand Trade Exchange, with a brass grille.',arch:'A stone archway into the Exchange court, hung with the capital\u2019s banner.',archpost:'A stone archway into the Exchange court.'};
 function openCtx(t,cx,cy){const r=$('view').getBoundingClientRect(),o=[];
   const gid=groundAt(t.tx,t.ty);if(gid!==null){const g=grounds.get(gid);o.push([`Take <span class="ob">${esc(I[g.k].n)}</span>${g.q>1?' ×'+g.q:''}`,()=>{if(cheb(P.x,P.y,t.tx,t.ty)<=1)takeGround(gid);else{walkTo(t.tx,t.ty);pendingPick={x:t.tx,y:t.ty}}}],[`Examine <span class="ob">${esc(I[g.k].n)}</span>`,()=>msg(examine({id:g.k,n:g.q}))])}
   if(t.rp){o.push([`Attack <span class="np">${esc(t.rp.name)}</span>`,()=>duel(t.rp)]);if(NET.online)o.push([`Trade with <span class="np">${esc(t.rp.name)}</span>`,()=>{NET.trade('request',{target:t.rp.id})}])}
@@ -1955,7 +2020,7 @@ addEventListener('pointerdown',()=>SFX.unlock(),{once:true});addEventListener('k
 {const b=document.createElement('button');b.id='sfxbtn';b.title='Sound on or off';b.textContent=SFX.muted?'🔇':'🔊';b.onclick=()=>{b.textContent=SFX.toggle()?'🔇':'🔊'};const anchor=$('netst');if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(b,anchor.nextSibling)}
 {const b=document.createElement('button');b.id='adminbtn';b.title='Admin panel';b.textContent='Admin';b.style.display='none';b.onclick=()=>openAdmin();const anchor=$('netst');if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(b,anchor.nextSibling)}
 /* online: the server owns items, skills, banks and world objects */
-const ON_SRV=o=>['tree','rock','spot','flax','furnace','range','fire','chest','patch'].includes(o.t)||(o.t==='npc'&&(o.k==='banker'||o.k==='trader'));
+const ON_SRV=o=>['tree','rock','spot','flax','furnace','range','fire','chest','patch','pavilion','booth'].includes(o.t)||(o.t==='npc'&&(o.k==='banker'||o.k==='trader'||o.k==='broker'));
 const srvObj=new Map();let pendingPick=null;
 function objState(i,st){const o=obj[i];
   if(st==='depleted'){if(!srvObj.has(i))srvObj.set(i,o);const b=srvObj.get(i);obj[i]=b&&b.t==='tree'?{t:'stump'}:b&&b.t==='rock'?{t:'rockx'}:null}

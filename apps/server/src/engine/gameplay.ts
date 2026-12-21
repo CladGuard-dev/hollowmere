@@ -285,7 +285,7 @@ export class Gameplay {
     const now = this.engine.tick;
     if (fire || o?.t === 'range') d.action = { kind: 'cook', tile, started: now };
     else if (o?.t === 'furnace') d.action = { kind: 'smelt', tile, started: now };
-    else if (o?.t === 'chest' || (o?.t === 'npc' && o.k === 'banker')) {
+    else if (o?.t === 'chest' || o?.t === 'pavilion' || (o?.t === 'npc' && o.k === 'banker')) {
       d.bankTile = tile;
       d.action = null;
       if (this.adjacent(p, tile, BANK_REACH) && !p.path.length) this.openBank(p, d);
@@ -294,6 +294,13 @@ export class Gameplay {
     else if (o?.t === 'npc' && o.k === 'trader') {
       d.shopTile = tile;
       d.shopKey = 'general_store';
+      d.action = null;
+      if (this.adjacent(p, tile, BANK_REACH) && !p.path.length) this.openShop(p, d);
+      else d.shopPending = true;
+    }
+    else if ((o?.t === 'npc' && o.k === 'broker') || o?.t === 'booth') {
+      d.shopTile = tile;
+      d.shopKey = 'exchange';
       d.action = null;
       if (this.adjacent(p, tile, BANK_REACH) && !p.path.length) this.openShop(p, d);
       else d.shopPending = true;
@@ -316,10 +323,87 @@ export class Gameplay {
     this.sendBank(p, d);
   }
 
+  /* The Grand Trade Exchange: a living market kept by the brokers of Varnholt. Stock is
+     finite, prices drift with trade (a glut pushes them down, a shortage up) and drift
+     eases back toward par over time. State is in-memory — a restart re-seeds the floor. */
+  private market = new Map<string, { stock: number; drift: number }>();
+  private marketSeen = Date.now();
+
+  private seedMarket() {
+    if (this.market.size) return;
+    const seed: [string, number][] = [['tin_bar', 40], ['bronze_bar', 30], ['iron_bar', 25], ['coal', 60], ['ash_logs', 80], ['oak_logs', 60], ['yew_logs', 30], ['minnow', 50], ['pike', 30], ['iron_ore', 45], ['tin_shortsword', 5], ['tin_chainbody', 3]];
+    for (const [item, stock] of seed) if (this.game.itemMap.has(item)) this.market.set(item, { stock, drift: 1 });
+  }
+
+  private marketEntry(item: string) {
+    let e = this.market.get(item);
+    if (!e) { e = { stock: 0, drift: 1 }; this.market.set(item, e); }
+    return e;
+  }
+
+  private marketDecay() {
+    const now = Date.now(), mins = (now - this.marketSeen) / 60000;
+    if (mins < 1) return;
+    this.marketSeen = now;
+    const f = Math.min(0.6, mins * 0.03);
+    for (const e of this.market.values()) e.drift += (1 - e.drift) * f;
+  }
+
+  private exchangeBuyPrice(item: string, drift: number) {
+    const v = this.game.itemMap.get(item)?.value ?? 0;
+    return Math.max(1, Math.ceil(v * drift * 1.1));
+  }
+
   private openShop(p: PlayerState, d: PlayerData) {
+    if (d.shopKey === 'exchange') {
+      this.seedMarket();
+      this.marketDecay();
+      const stock = [...this.market.entries()].filter(([, e]) => e.stock > 0).sort((a, b) => b[1].stock - a[1].stock).slice(0, 24).map(([item, e]) => [item, this.exchangeBuyPrice(item, e.drift)] as [string, number]);
+      p.send({ t: 'shop', shop: 'exchange', name: 'Grand Trade Exchange', stock, buyRate: 0.9 });
+      return;
+    }
     const shop = this.game.shops.find((s) => s.key === d.shopKey);
     if (!shop) return;
     p.send({ t: 'shop', shop: shop.key, name: shop.name, stock: shop.stock.map((e) => [e.item, e.price] as [string, number]), buyRate: shop.buyRate });
+  }
+
+  /** Buying and selling at the Exchange, priced off the live market (see seedMarket). */
+  private exchangeShop(p: PlayerState, d: PlayerData, pk: Extract<ClientPacket, { t: 'shop' }>) {
+    if (d.shopTile === null || !this.adjacent(p, d.shopTile, BANK_REACH)) return this.say(p, 'You need to be at the Exchange.', 'bad');
+    this.seedMarket();
+    this.marketDecay();
+    if (pk.action === 'buy') {
+      if (!pk.item) return;
+      const item = pk.item;
+      const qty = pk.qty ?? 1;
+      const e = this.marketEntry(item);
+      if (e.stock < qty) return this.say(p, 'The Exchange is out of stock of that.', 'bad');
+      const def: L.ShopDef = { key: 'exchange', name: 'Grand Trade Exchange', stock: [{ item, price: this.exchangeBuyPrice(item, e.drift) }], buyRate: 0.9 };
+      return void this.mutate(p, d, (c) => L.buyFromShop(this.game, c, def, item, qty), () => {
+        e.stock -= qty;
+        e.drift = Math.min(2, e.drift * (1 + 0.004 * qty));
+        const name = this.game.itemMap.get(item)?.name.toLowerCase();
+        this.say(p, qty > 1 ? `You buy ${qty} × ${name}.` : `You buy a ${name}.`, 'good');
+        this.openShop(p, d);
+      });
+    }
+    if (pk.action === 'sell') {
+      if (pk.slot === undefined) return;
+      const slot = pk.slot;
+      const held = d.inv.inventory[slot];
+      if (!held) return this.say(p, 'There is nothing there.', 'bad');
+      const qty = Math.min(pk.qty ?? 1, held.qty);
+      const e = this.marketEntry(held.item);
+      const def: L.ShopDef = { key: 'exchange', name: 'Grand Trade Exchange', stock: [], buyRate: 0.9 * e.drift };
+      void this.mutate(p, d, (c) => L.sellToShop(this.game, c, def, slot, pk.qty ?? 1), (gain) => {
+        e.stock += qty;
+        e.drift = Math.max(0.5, e.drift * (1 - 0.004 * qty));
+        const name = this.game.itemMap.get(held.item)?.name.toLowerCase();
+        this.say(p, `You sell ${qty > 1 ? `${qty} × ` : ''}${name} for ${gain} coins.`, 'good');
+        this.openShop(p, d);
+      });
+      return void this.poke(p, d); // a sale can push the player over a coin achievement
+    }
   }
 
   /**
@@ -327,6 +411,7 @@ export class Gameplay {
    * Buying and selling re-check that the player is still beside the shop's anchor tile.
    */
   private shop(p: PlayerState, d: PlayerData, pk: Extract<ClientPacket, { t: 'shop' }>) {
+    if (d.shopKey === 'exchange') return this.exchangeShop(p, d, pk);
     if (pk.action === 'open') {
       if (pk.shop !== 'arcane_emporium') return this.say(p, 'There is no shop here.', 'bad');
       const at = this.nearbyObject(p, 'altar');
