@@ -8,6 +8,9 @@ import type { Mailer } from '../lib/mailer.js';
 import { audit } from '../lib/audit.js';
 import type { TokenService } from './tokens.js';
 
+/** What every new character starts with: enough to try each gathering skill. */
+export const STARTER_KIT: [string, number][] = [['coins', 25], ['worn_hatchet', 1], ['worn_pickaxe', 1], ['small_net', 1], ['tinderbox', 1]];
+
 export class AuthError extends Error {
   constructor(public status: number, public code: string, message: string) {
     super(message);
@@ -64,7 +67,7 @@ export function createAuthService(d: AuthDeps) {
         const [acc] = await tx.insert(accounts).values({ email: input.email, passwordHash, displayName: input.displayName }).returning({ id: accounts.id });
         const [ch] = await tx.insert(characters).values({ accountId: acc!.id, name: input.displayName, x: d.spawn.x, y: d.spawn.y }).returning({ id: characters.id });
         await tx.insert(characterSkills).values(SKILLS.map((skill) => ({ characterId: ch!.id, skill, xp: skill === 'hitpoints' ? xpForLevel(10) : 0 })));
-        await tx.insert(itemSlots).values({ characterId: ch!.id, container: 'inventory', slot: 0, itemKey: 'coins', qty: 25 });
+        await tx.insert(itemSlots).values(STARTER_KIT.map(([itemKey, qty], slot) => ({ characterId: ch!.id, container: 'inventory' as const, slot, itemKey, qty })));
         await audit(tx, 'account.register', { actor: acc!.id, data: { ip: meta.ip } });
         return acc!.id;
       });

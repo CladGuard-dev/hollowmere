@@ -176,6 +176,18 @@ describe('items in play', () => {
   });
 });
 
+describe('walking to a bank', () => {
+  it('opens the bank once the player arrives', async () => {
+    const b = besideObject((a) => a === 'chest');
+    const start = world.findPath(b.stand.x, b.stand.y, (x, y) => Math.max(Math.abs(x - b.stand.x), Math.abs(y - b.stand.y)) >= 4, 5000)!.at(-1)!;
+    const pl = await spawnPlayer({ x: start % world.W, y: Math.floor(start / world.W) }, [['coins', 1]]);
+    gp.handle(pl.p, { t: 'interact', seq: 1, objectId: b.tile, option: 0 });
+    expect(pl.last('bank')).toBeUndefined();
+    await run(12);
+    expect(pl.last('bank')).toBeDefined();
+  });
+});
+
 describe('ground items', () => {
   it('stay private to the dropper, then go public, then vanish', async () => {
     const spot = emptyGround();

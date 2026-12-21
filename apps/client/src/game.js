@@ -144,7 +144,7 @@ const ab=()=>['a','h','s'].reduce((n,k)=>n+(S.eq[k]?I[S.eq[k]].def||0:0),0);
 /* ---------- actions ---------- */
 function stop(){P.act=null}
 function walkTo(x,y){P.act=null;let p=bfs(P.x,P.y,(a,b)=>a===x&&b===y);if(!p)p=bfs(P.x,P.y,(a,b)=>cheb(a,b,x,y)<=1);P.path=p||[];if(NET.online)NET.move(x,y,S.run);marks.push({x,y,t:performance.now(),c:'#ffe066'})}
-function interact(x,y,o){const p=bfs(P.x,P.y,(a,b)=>cheb(a,b,x,y)===1&&!(o.t==='spot'&&a!==x&&b!==y));if(!p){msg("You can't reach that.",'bad');return}P.path=p;if(NET.online&&p.length){const k=p[p.length-1];NET.move(k%W,(k/W)|0,S.run)}P.act={type:'obj',x,y,o,t:0};marks.push({x,y,t:performance.now(),c:'#ff5c5c'})}
+function interact(x,y,o){const p=bfs(P.x,P.y,(a,b)=>cheb(a,b,x,y)===1&&!(o.t==='spot'&&a!==x&&b!==y));if(!p){msg("You can't reach that.",'bad');return}P.path=p;if(NET.online&&ON_SRV(o)){NET.interact(id(x,y));P.act=null;marks.push({x,y,t:performance.now(),c:'#ff5c5c'});return}if(NET.online&&p.length){const k=p[p.length-1];NET.move(k%W,(k/W)|0,S.run)}P.act={type:'obj',x,y,o,t:0};marks.push({x,y,t:performance.now(),c:'#ff5c5c'})}
 function netFollow(p){if(NET.online&&p.length){const k=p[p.length-1];NET.move(k%W,(k/W)|0,S.run)}return p}
 function fight(m){P.act={type:'fight',m};P.path=[];marks.push({x:m.x,y:m.y,t:performance.now(),c:'#ff5c5c'})}
 function deplete(x,y,o,to,r){obj[id(x,y)]={t:to,k:o.k};res.push({i:id(x,y),o,r:tickN+r})}
@@ -280,7 +280,7 @@ $('cbo').onclick=()=>{tab='combat';document.querySelectorAll('#tabs button').for
 const qty=n=>n>=1e7?Math.floor(n/1e6)+'M':n>=1e5?Math.floor(n/1e3)+'K':n;
 const slotHtml=(s,i,pre='p')=>s?`<button class="slot" data-${pre}="${i}" aria-label="${esc(I[s.id].n)}"><img src="${icon(s.id)}" alt="">${s.n>1||I[s.id].st?`<b>${qty(s.n)}</b>`:''}</button>`:`<div class="slot"></div>`;
 function render(){hud();$('ptn').textContent=TABN[tab];
-  if(tab==='pack'){panel.innerHTML=`<div class="inv">${S.inv.map((s,i)=>slotHtml(s,i)).join('')}</div><p class="muted">Tap or right-click an item for options. Belt: ${toolName('hatchet')}, ${toolName('pick').toLowerCase()}.</p>`;
+  if(tab==='pack'){panel.innerHTML=`<div class="inv">${S.inv.map((s,i)=>slotHtml(s,i)).join('')}</div><p class="muted">Tap or right-click an item for options. ${NET.online?'Tools in your pack are used automatically.':`Belt: ${toolName('hatchet')}, ${toolName('pick').toLowerCase()}.`}</p>`;
     panel.querySelectorAll('[data-p]').forEach(b=>{b.onclick=()=>itemMenu(+b.dataset.p);b.oncontextmenu=e=>{e.preventDefault();itemMenu(+b.dataset.p)}})}
   else if(tab==='skills'){panel.innerHTML=`<div class="skl">${SK.map(([k,n,c])=>{const l=L(k),a=xpFor(l),b=xpFor(l+1),p=l>=MAXL?100:(S.sk[k]-a)/(b-a)*100;return`<button class="sk" data-g="${k}"><div><span>${n}</span><b style="color:${c}">${l}</b></div><div class="muted"><span>${Math.floor(S.sk[k]).toLocaleString()} xp</span><span>${l>=MAXL?'max':(b-Math.floor(S.sk[k])).toLocaleString()+' to go'}</span></div><div class="pb"><i style="width:${p}%;background:${c}"></i></div></button>`}).join('')}</div><p class="muted">Tap a skill for its level guide. Max level ${MAXL}.</p>`;
     panel.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>openGuide(b.dataset.g))}
@@ -294,7 +294,7 @@ function render(){hud();$('ptn').textContent=TABN[tab];
   else if(tab==='gear'){const cell=(sl,lab)=>{const k=S.eq[sl];return k?`<button class="slot" data-u="${sl}" aria-label="Remove ${esc(I[k].n)}"><img src="${icon(k)}" alt=""></button>`:`<div class="slot"><i>${lab}</i></div>`},blank='<div></div>';
     panel.innerHTML=`<div class="doll">${blank}${cell('h','Head')}${blank}${cell('w','Weapon')}${cell('a','Body')}${cell('s','Shield')}${blank}<div class="slot"><i>${esc(toolName('hatchet'))}</i></div>${blank}</div>
       <div class="list">${[['Accuracy','+'+wb().acc],['Strength','+'+wb().str],['Defence','+'+ab()],['Pickaxe',toolName('pick')]].map(([a,b])=>`<div class="li"><span>${a}</span><b>${b}</b></div>`).join('')}</div><p class="muted">Tap a worn item to take it off.</p>`;
-    panel.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{const sl=b.dataset.u;if(!free())return msg('Your pack is full.','bad');add(S.eq[sl]);msg(`You take off the ${I[S.eq[sl]].n.toLowerCase()}.`);S.eq[sl]=null;render()})}
+    panel.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{const sl=b.dataset.u;if(NET.online)return NET.unequip(EQS.indexOf(sl));if(!free())return msg('Your pack is full.','bad');add(S.eq[sl]);msg(`You take off the ${I[S.eq[sl]].n.toLowerCase()}.`);S.eq[sl]=null;render()})}
   else if(tab==='quests')journal();
   else if(tab==='questsOLD'){const st=(v,d)=>v>=d?'<span class="tag done">Complete</span>':v>0?'<span class="tag go">In progress</span>':'<span class="tag">Not started</span>';
     panel.innerHTML=`<div class="q"><h3>Mabry's Supper ${st(S.q.supper,2)}</h3><p class="muted">${S.q.supper===0?'Speak to Elder Mabry in his house in Hollowmere.':S.q.supper===1?`Bring Mabry 3 cooked pike (${count('pike')}/3) and 5 pine logs (${count('pine')}/5).`:'Mabry ate well. Reward collected.'}</p></div>
@@ -307,9 +307,11 @@ function render(){hud();$('ptn').textContent=TABN[tab];
 const sheet=$('sheet');
 function itemMenu(i){const s=S.inv[i];if(!s)return;const d=I[s.id];
   if(ctx==='bank'){deposit(i);return}if(ctx==='shop'){sell(i);return}
+  if(NET.online){const o=[];if(d.heal)o.push(['Eat',()=>NET.item(i,'eat')]);if(d.slot)o.push([d.slot==='w'?'Wield':'Wear',()=>NET.item(i,'equip')]);if(FIRE[s.id])o.push(['Light',()=>NET.item(i,'light')]);o.push(['Examine',()=>msg(examine(s))]);if(s.id!=='ember'&&s.id!=='letter')o.push(['Drop',()=>NET.item(i,'drop')]);o.push(['Cancel',()=>{}]);return showSheet(d,o)}
   const o=[];if(d.heal)o.push(['Eat',()=>eat(i)]);if(d.tool)o.push(['Add to belt',()=>{if(S.tools[d.tool]>=d.tier)return msg(`Your belt already holds a ${toolName(d.tool).toLowerCase()}.`);S.tools[d.tool]=d.tier;S.inv[i]=null;dirty=true;msg(`You hang the ${d.n.toLowerCase()} on your belt. You'll work faster now.`,'good')}]);if(d.slot)o.push([d.slot==='w'?'Wield':'Wear',()=>equip(i)]);if(FIRE[s.id])o.push(['Light',()=>lightFire(i)]);if(s.id==='hearthstone')o.push(['Snap: return home',()=>useHearthstone(i)]);
   o.push(['Examine',()=>msg(examine(s))]);if(s.id!=='ember'&&s.id!=='letter')o.push(['Drop',()=>{S.inv[i]=null;dirty=true;msg(`You drop the ${d.n.toLowerCase()}.`)}]);o.push(['Cancel',()=>{}]);
-  sheet.innerHTML=`<div class="t">${esc(d.n)}</div>`+o.map((x,j)=>`<button data-o="${j}">${x[0]}</button>`).join('');sheet.classList.add('open');
+  showSheet(d,o)}
+function showSheet(d,o){sheet.innerHTML=`<div class="t">${esc(d.n)}</div>`+o.map((x,j)=>`<button data-o="${j}">${x[0]}</button>`).join('');sheet.classList.add('open');
   sheet.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{sheet.classList.remove('open');o[+b.dataset.o][1]();render()})}
 function examine(s){const d=I[s.id];if(d.heal)return`${d.n}: heals ${d.heal} hitpoints.`;if(d.slot)return`${d.n}: needs ${SKN[d.req[0]]} ${d.req[1]}. ${d.slot==='w'?`Accuracy +${d.acc}, strength +${d.str}, ${d.spd}-tick attacks. ${WT[d.wt]?WT[d.wt].info:''}`:`Defence +${d.def}.`}`;if(s.id==='coins')return`${s.n.toLocaleString()} coins.`;return`${d.n}. Worth about ${d.v} coins.`}
 function eat(i){const d=I[S.inv[i].id];if(S.hp>=maxHp())return msg("You're not hungry.");S.hp=Math.min(maxHp(),S.hp+d.heal);S.inv[i]=null;P.atk=Math.max(P.atk,2);msg(`You eat the ${d.n.toLowerCase()}. It heals some health.`,'good');dirty=true}
@@ -335,15 +337,15 @@ function openBank(){ctx='bank';const shown=S.bank.map((b,i)=>[b,i]).filter(([b])
   box.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>withdraw(+b.dataset.b));box.querySelectorAll('[data-bt]').forEach(b=>b.onclick=()=>{bankTab=b.dataset.bt;openBank()});
   box.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{bankQ=b.dataset.q==='All'?'All':+b.dataset.q;openBank()});
   const se=$('bsearch');se.oninput=()=>{bankFind=se.value.toLowerCase();const p=se.selectionStart;openBank();const n=$('bsearch');n.focus();n.setSelectionRange(p,p)};
-  $('da').onclick=()=>{S.inv.forEach((s,i)=>s&&deposit(i,1));openBank()};$('dw').onclick=()=>{for(const k in S.eq)if(S.eq[k]){bankAdd(S.eq[k],1);S.eq[k]=null}dirty=true;openBank()}},true)}
+  $('da').onclick=()=>{if(NET.online)return NET.bank('deposit_all');S.inv.forEach((s,i)=>s&&deposit(i,1));openBank()};$('dw').onclick=()=>{if(NET.online){EQS.forEach((k,j)=>S.eq[k]&&NET.unequip(j));return NET.bank('deposit_all')}for(const k in S.eq)if(S.eq[k]){bankAdd(S.eq[k],1);S.eq[k]=null}dirty=true;openBank()}},true)}
 function bankAdd(k,n){const b=S.bank.find(b=>b.id===k);if(b)b.n+=n;else S.bank.push({id:k,n})}
-function deposit(i,quiet){const s=S.inv[i];if(!s)return;const n=quiet||bankQ==='All'||I[s.id].st?count(s.id):Math.min(bankQ,count(s.id));bankAdd(s.id,n);if(I[s.id].st)S.inv[i]=null;else if(quiet)S.inv[i]=null;else remove(s.id,n);dirty=true;if(!quiet)openBank()}
-function withdraw(i){const b=S.bank[i];let n=bankQ==='All'?b.n:Math.min(bankQ,b.n);if(!I[b.id].st)n=Math.min(n,free());if(!n||!canAdd(b.id))return msg('Your pack is full.','bad');add(b.id,n);b.n-=n;if(b.n<=0)S.bank.splice(i,1);openBank()}
-function openShop(){ctx='shop';const LIST=zone&&zone.type==='city'?SHOP.concat(SHOP_CITY):SHOP;dialog(`<h2>${esc(zone?zone.name:'Hollowmere')} trading post</h2><p class="muted">The trader buys anything at about 60% of its worth. Tap your items to sell one.</p><div class="bcols"><div class="list">${LIST.map(([k,p],i)=>`<div class="li"><img src="${icon(k)}" alt=""><span>${esc(I[k].n)}</span><button data-buy="${i}">${p} coins</button></div>`).join('')}</div><div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">Your pack</b><span class="muted">${count('coins')} coins</span></div>${packGrid()}</div></div>`,()=>{bindPack();
+function deposit(i,quiet){const s=S.inv[i];if(!s)return;if(NET.online)return NET.bank('deposit',i,bankQ==='All'||I[s.id].st?'all':bankQ);const n=quiet||bankQ==='All'||I[s.id].st?count(s.id):Math.min(bankQ,count(s.id));bankAdd(s.id,n);if(I[s.id].st)S.inv[i]=null;else if(quiet)S.inv[i]=null;else remove(s.id,n);dirty=true;if(!quiet)openBank()}
+function withdraw(i){const b=S.bank[i];if(NET.online)return NET.bank('withdraw',b.slot,bankQ==='All'?'all':bankQ);let n=bankQ==='All'?b.n:Math.min(bankQ,b.n);if(!I[b.id].st)n=Math.min(n,free());if(!n||!canAdd(b.id))return msg('Your pack is full.','bad');add(b.id,n);b.n-=n;if(b.n<=0)S.bank.splice(i,1);openBank()}
+function openShop(){if(NET.online)return msg('Trading posts open to online players in a later update.','bad');ctx='shop';const LIST=zone&&zone.type==='city'?SHOP.concat(SHOP_CITY):SHOP;dialog(`<h2>${esc(zone?zone.name:'Hollowmere')} trading post</h2><p class="muted">The trader buys anything at about 60% of its worth. Tap your items to sell one.</p><div class="bcols"><div class="list">${LIST.map(([k,p],i)=>`<div class="li"><img src="${icon(k)}" alt=""><span>${esc(I[k].n)}</span><button data-buy="${i}">${p} coins</button></div>`).join('')}</div><div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">Your pack</b><span class="muted">${count('coins')} coins</span></div>${packGrid()}</div></div>`,()=>{bindPack();
   box.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>{const[k,p]=LIST[+b.dataset.buy];if(count('coins')<p)return msg("You can't afford that.",'bad');if(!free()&&count('coins')!==p)return msg('Your pack is full.','bad');remove('coins',p);add(k);msg(`You buy a ${I[k].n.toLowerCase()}.`);openShop()})},true)}
 function sell(i){const s=S.inv[i];if(s.id==='coins'||s.id==='ember'||s.id==='letter')return;const p=Math.floor(I[s.id].v*.6);S.inv[i]=null;if(p)add('coins',p);msg(`You sell the ${I[s.id].n.toLowerCase()} for ${p} coins.`);openShop()}
 function openAnvil(){dialog(`<h2>Anvil</h2><p class="muted">Smithing ${L('smithing')}. Bars: ${count('rust_bar')} rustite, ${count('grey_bar')} greystone.</p><div class="list">${SMITH.map(([k,bar,n,req],i)=>`<div class="li"><img src="${icon(k)}" alt=""><span>${esc(I[k].n)}<br><small class="muted">${n} ${I[bar].n.toLowerCase()}s · level ${req}</small></span><button data-sm="${i}">Forge</button></div>`).join('')}</div>`,()=>{
-  box.querySelectorAll('[data-sm]').forEach(b=>b.onclick=()=>{const[k,bar,n,req,x]=SMITH[+b.dataset.sm];if(L('smithing')<req)return msg(`You need Smithing ${req}.`,'bad');if(count(bar)<n)return msg(`You need ${n} ${I[bar].n.toLowerCase()}s.`,'bad');remove(bar,n);add(k);xp('smithing',x);E('forge_'+k);msg(`You hammer out a ${I[k].n.toLowerCase()}.`,'good');openAnvil()})})}
+  box.querySelectorAll('[data-sm]').forEach(b=>b.onclick=()=>{const[k,bar,n,req,x]=SMITH[+b.dataset.sm];if(NET.online)return NET.make('forge_'+toK(k));if(L('smithing')<req)return msg(`You need Smithing ${req}.`,'bad');if(count(bar)<n)return msg(`You need ${n} ${I[bar].n.toLowerCase()}s.`,'bad');remove(bar,n);add(k);xp('smithing',x);E('forge_'+k);msg(`You hammer out a ${I[k].n.toLowerCase()}.`,'good');openAnvil()})})}
 function openElder(){const q=S.q;let t='',btn='';
   if(q.supper===0)t="Ah, a new face. Wren will show you the ropes first; come back when she sends you.";
   else if(q.supper===1){if(count('pike')>=3&&count('pine')>=5){t='Is that pike I smell? Wonderful!';btn='<button id="qa" class="sel">Hand them over</button>'}else t=`Pike live in the deeper rivers and lakes away from the village. You need Fishing 12, Cooking 12 and a fishing rod. So far you carry ${count('pike')}/3 pike and ${count('pine')}/5 pine logs.`}
@@ -480,7 +482,7 @@ function intro(){const el=$('intro'),cards=['The realm of Vael was kept safe by 
 /* ---------- save ---------- */
 const KEY='hollowmere-v1';let wiped=false;
 const snap=()=>({v:3,story:S.story,stats:S.stats,ach:S.ach,clog:S.clog,pets:S.pets,pet:S.pet,renown:S.renown,seenS:S.seenS,tasks:S.tasks,tasksDone:S.tasksDone,tools:S.tools,sk:S.sk,inv:S.inv,bank:S.bank,eq:S.eq,q:S.q,style:S.style,x:P.x,y:P.y,hp:S.hp,energy:S.energy});
-function save(){if(wiped)return;try{localStorage.setItem(KEY,JSON.stringify(snap()))}catch(e){}}
+function save(){if(wiped||NET.online)return;try{localStorage.setItem(KEY,JSON.stringify(snap()))}catch(e){}}
 function load(d){if(!d||!d.sk)return;Object.assign(S.sk,d.sk);if(Array.isArray(d.inv)){S.inv=d.inv.map(s=>s&&I[s.id]?s:null).slice(0,28);while(S.inv.length<28)S.inv.push(null)}if(Array.isArray(d.bank))S.bank=d.bank.filter(b=>I[b.id]);if(d.eq)S.eq={w:I[d.eq.w]?d.eq.w:null,a:I[d.eq.a]?d.eq.a:null};if(d.q)Object.assign(S.q,d.q);if(d.style)S.style=d.style;S.hp=d.hp||maxHp();S.energy=d.energy??100;
   if(d.tools)Object.assign(S.tools,d.tools);for(const k of['story','stats','ach','clog','pets','pet','renown','seenS','tasks','tasksDone'])if(d[k]!==undefined)S[k]=d[k];
   if(!d.v||d.v<3){for(const k of['tinderbox','net','hammer'])bankAdd(k,1);msg('The world has been rebuilt. Your skills and items are safe, and a tinderbox, net and hammer wait in your bank.','lv')}
@@ -906,7 +908,7 @@ function setHint(t){hint.textContent=t;clearTimeout(hintT);hintT=setTimeout(()=>
 function label(o){if(o.t==='tree')return`Chop ${TREE[o.k].n}`;if(o.t==='rock')return`Mine ${ROCK[o.k].n}`;if(o.t==='spot')return`Fish ${SPOT[o.k].n}`;if(o.t==='npc')return`Talk to ${npcName(o)}`;return({fire:'Cook on fire',range:'Cook on range',furnace:'Smelt at furnace',anvil:'Use anvil',chest:'Open bank chest',hearth:'The village hearth',well:'A village well',fountain:'A city fountain',stump:'Tree stump',rockx:'Empty rock'})[o.t]}
 const ray=new THREE.Raycaster(),NDC=new THREE.Vector2();
 function doMon(m){const d=MD[m.k];setHint(`Attack ${d.n} (level ${d.lvl})`);fight(m)}
-function tap(cx,cy,menu){if(sheet.classList.contains('open'))sheet.classList.remove('open');closeCtx();const go=t=>menu?openCtx(t,cx,cy):t.m?doMon(t.m):t.o?(setHint(label(t.o)),interact(t.tx,t.ty,t.o)):(setHint('Walk here'),walkTo(t.tx,t.ty));const r=cv.getBoundingClientRect();NDC.set((cx-r.left)/r.width*2-1,-((cy-r.top)/r.height)*2+1);ray.setFromCamera(NDC,camera);
+function tap(cx,cy,menu){if(sheet.classList.contains('open'))sheet.classList.remove('open');closeCtx();const go=t=>!menu&&NET.online&&!t.m&&groundAt(t.tx,t.ty)!==null?(setHint('Take '+I[grounds.get(groundAt(t.tx,t.ty)).k].n.toLowerCase()),cheb(P.x,P.y,t.tx,t.ty)<=1?NET.pickup(groundAt(t.tx,t.ty)):(walkTo(t.tx,t.ty),pendingPick={x:t.tx,y:t.ty})):menu?openCtx(t,cx,cy):t.m?doMon(t.m):t.o?(setHint(label(t.o)),interact(t.tx,t.ty,t.o)):(setHint('Walk here'),walkTo(t.tx,t.ty));const r=cv.getBoundingClientRect();NDC.set((cx-r.left)/r.width*2-1,-((cy-r.top)/r.height)*2+1);ray.setFromCamera(NDC,camera);
   const near=(o,r=40)=>Math.abs(o.position.x-P.x)+Math.abs(o.position.z-P.y)<r*2;
   const hits=ray.intersectObjects([...chunks.filter(c=>c.g.visible&&Math.hypot(c.sph.center.x-camT.x,c.sph.center.z-camT.z)<60).map(c=>c.terrain),...objMesh.filter(o=>o&&o.parent.visible&&near(o)),...mons.filter(m=>!m.dead&&m.near!==false).map(m=>m.r.g)],true);
   const o3=ray.ray.origin,d3=ray.ray.direction;let pk=null,pd=hits.length?hits[0].distance:1e9;
@@ -950,16 +952,45 @@ function start(d){let s=d&&d.sk?d:null;if(!s){try{s=JSON.parse(localStorage.getI
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
 
 /* ---------- online play ---------- */
-globalThis.HOLLOWMERE_DEBUG={remotes:()=>[...remotes.values()].map(r=>({name:r.name,x:r.x,y:r.y})),pos:()=>[P.x,P.y],online:()=>NET.online};
-const handlers={
+globalThis.HOLLOWMERE_DEBUG={remotes:()=>[...remotes.values()].map(r=>({name:r.name,x:r.x,y:r.y})),pos:()=>[P.x,P.y],online:()=>NET.online,inv:()=>S.inv.filter(Boolean).map(x=>x.id+'x'+x.n),xp:k=>S.sk[k],
+  nearest:t=>{let best=-1,bd=1e9;for(let i=0;i<W*H;i++){const o=obj[i];if(o&&o.t===t&&(!o.k||o.k==='pine'||t!=='tree')){const d=Math.abs(i%W-P.x)+Math.abs(((i/W)|0)-P.y);if(d<bd){bd=d;best=i}}}return best},
+  use:i=>interact(i%W,(i/W)|0,obj[i])};
+/* online: the server owns items, skills, banks and world objects */
+const EQS=['w','h','a','s'];
+const ON_SRV=o=>['tree','rock','spot','furnace','range','fire','chest'].includes(o.t)||(o.t==='npc'&&o.k==='banker');
+const K2C={pine_logs:'pine',ash_logs:'ash',burnt_fish:'burnt',rough_gem:'gem',thornwolf_pelt:'pelt',worn_pickaxe:'worn_pick',small_net:'net',fishing_rod:'rod',wardenfire_blade:'ember_blade',wardenfire_shield:'ember_shield'};
+const C2K=Object.fromEntries(Object.entries(K2C).map(([a,b])=>[b,a]));
+const TSUF={sword:'blade',pickaxe:'pick',platebody:'plate'},TSUB=Object.fromEntries(Object.entries(TSUF).map(([a,b])=>[b,a]));
+function toC(k){if(K2C[k])return K2C[k];const m=k.match(/^(rust|grey|dusk)_(sword|pickaxe|platebody)$/);const c=m?m[1]+'_'+TSUF[m[2]]:k;if(!I[c])I[c]={n:k.replace(/_/g,' ').replace(/^./,x=>x.toUpperCase()),v:1,ic:'gem',c:'#9a8a70'};return c}
+function toK(c){if(C2K[c])return C2K[c];const m=c.match(/^(rust|grey|dusk)_(blade|pick|plate)$/);return m?m[1]+'_'+TSUB[m[2]]:c}
+const srvObj=new Map();let pendingPick=null;
+function objState(i,st){const o=obj[i];
+  if(st==='depleted'){if(!srvObj.has(i))srvObj.set(i,o);const b=srvObj.get(i);obj[i]=b&&b.t==='tree'?{t:'stump'}:b&&b.t==='rock'?{t:'rockx'}:null}
+  else if(st==='ready'){if(srvObj.has(i)){obj[i]=srvObj.get(i);srvObj.delete(i)}}
+  else if(st==='fire'){if(!srvObj.has(i))srvObj.set(i,o);obj[i]={t:'fire'}}
+  else if(st==='none'&&o&&o.t==='fire'){obj[i]=srvObj.has(i)?srvObj.get(i):null;srvObj.delete(i)}}
+const grounds=new Map();
+function groundAdd(gid,k,q,x,y){if(grounds.has(gid))return;const c=toC(k),m=new THREE.Mesh(Sp(.14,10,8),std(new THREE.Color(I[c].c||'#9a8a70').getHex(),.7));m.scale.set(1.2,.7,1);m.position.set(x,hW(x,y)+.08,y);scene.add(m);grounds.set(gid,{k:c,q,x,y,m})}
+function groundGone(gid){const g=grounds.get(gid);if(g){scene.remove(g.m);grounds.delete(gid)}}
+function groundAt(x,y){for(const[gid,g]of grounds)if(g.x===x&&g.y===y)return gid;return null}
+function onGame(p){
+  if(p.t==='items'){S.inv=Array(28).fill(null);for(const[sl,k,q]of p.inv)S.inv[sl]={id:toC(k),n:q};S.eq={w:null,h:null,a:null,s:null};for(const[sl,k]of p.equip)S.eq[EQS[sl]]=toC(k);S.tools={hatchet:-1,pick:-1};render();if(ctx==='bank')openBank()}
+  else if(p.t==='bank'){S.bank=p.slots.map(([sl,k,q])=>({id:toC(k),n:q,slot:sl}));openBank()}
+  else if(p.t==='skills'){for(const k in p.xp)S.sk[k]=p.xp[k];S.hp=p.hp;render()}
+  else if(p.t==='xp'){S.sk[p.skill]=p.total;const d=document.createElement('div');d.textContent=`+${p.gained} ${SKN[p.skill]||p.skill}`;$('xpd').appendChild(d);setTimeout(()=>d.remove(),1600);render()}
+  else if(p.t==='msg')msg(p.text,p.kind==='level'?'lv':p.kind==='game'?'':p.kind);
+  else if(p.t==='objects'){for(const[i,st]of p.changes)objState(i,st);syncObjs()}
+  else if(p.t==='ground'){for(const[gid,k,q,x,y]of p.add)groundAdd(gid,k,q,x,y);for(const gid of p.gone)groundGone(gid)}}
+const handlers={game:onGame,
   welcome(w){P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';msg(`Connected to the Hollowmere server as ${w.name}.`,'lv');closeLogin()},
   tick(t){const ox=P.x,oy=P.y;P.x=t.you[0];P.y=t.you[1];S.energy=t.you[2]/100;
     if(P.path.length){const here=id(P.x,P.y),k=P.path.indexOf(here);if(k>=0)P.path=P.path.slice(k+1);else if(P.x!==ox||P.y!==oy){}}
     if(P.x!==ox||P.y!==oy)face(P.x,P.y);
+    if(pendingPick&&cheb(P.x,P.y,pendingPick.x,pendingPick.y)<=1){const g=groundAt(pendingPick.x,pendingPick.y);pendingPick=null;if(g!==null)NET.pickup(g)}
     tick();P.px=ox;P.py=oy;remoteTick(t);lastTick=performance.now();syncObjs()},
   chat(from,ch,text){msg(`${ch==='global'?'[World] ':''}${from}: ${text}`,'chat')},
   error(code,m){if(code==='cannot_move'){P.path=[];P.act=null}msg(m,'bad')},
-  closed(r){$('netst').textContent=r==='reconnecting'?'Reconnecting…':'Offline';$('netst').className=r==='reconnecting'?'wait':'';if(r!=='reconnecting'){$('chatin').hidden=true;for(const i of[...remotes.keys()])remoteGone(i);msg(r==='logged_in_elsewhere'?'You logged in somewhere else.':'Disconnected from the server. You can keep playing offline.','bad')}}};
+  closed(r){$('netst').textContent=r==='reconnecting'?'Reconnecting…':'Offline';$('netst').className=r==='reconnecting'?'wait':'';if(r!=='reconnecting'){$('chatin').hidden=true;for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();syncObjs();try{load(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){}render();msg(r==='logged_in_elsewhere'?'You logged in somewhere else.':'Disconnected from the server. You can keep playing offline.','bad')}}};
 $('chatin').addEventListener('keydown',e=>{if(e.key!=='Enter')return;const v=e.target.value.trim();if(!v)return;const g=v.startsWith('/g ');NET.chat(g?v.slice(3):v,g?'global':'local');e.target.value=''});
 function closeLogin(){$('login').classList.remove('open')}
 function loginView(view,note){const L=$('login');L.classList.add('open');const f=(id,label,type='text',ac='')=>`<label>${label}<input id="${id}" type="${type}" autocomplete="${ac}" required></label>`;

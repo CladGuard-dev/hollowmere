@@ -8,6 +8,8 @@ export interface NetHandlers {
   chat(from: string, channel: string, text: string): void;
   error(code: string, message: string): void;
   closed(reason: string): void;
+  /** Item, skill, bank, ground and object updates. */
+  game?(p: ServerPacket): void;
 }
 
 const base = (import.meta.env.VITE_SERVER_URL as string | undefined) ?? '';
@@ -45,7 +47,8 @@ function open() {
     else if (p.t === 'tick') handlers.tick(p);
     else if (p.t === 'chat') handlers.chat(p.from, p.channel, p.text);
     else if (p.t === 'error') handlers.error(p.code, p.message);
-    else if (p.t === 'kick') { wantOnline = p.reason !== 'logged_in_elsewhere'; handlers.closed(p.reason); }
+    else if (handlers.game && p.t !== 'pong') handlers.game(p);
+    if (p.t === 'kick') { wantOnline = p.reason !== 'logged_in_elsewhere'; handlers.closed(p.reason); }
   };
   sock.onclose = async (ev) => {
     if (ws !== sock) return;
@@ -73,5 +76,11 @@ export const NET = {
   move(x: number, y: number, run: boolean) { send({ t: 'move', seq: ++seq, to: { x, y }, run }); },
   chat(text: string, channel: 'local' | 'global' = 'local') { if (text.trim()) send({ t: 'chat', seq: ++seq, channel, text: text.slice(0, 120) }); },
   ping() { send({ t: 'ping', seq: ++seq }); },
+  interact(objectId: number) { send({ t: 'interact', seq: ++seq, objectId, option: 0 }); },
+  item(slot: number, action: 'eat' | 'equip' | 'drop' | 'light') { send({ t: 'item', seq: ++seq, slot, action }); },
+  unequip(slot: number) { send({ t: 'unequip', seq: ++seq, slot }); },
+  bank(action: 'open' | 'deposit' | 'withdraw' | 'deposit_all', slot?: number, qty?: number | 'all') { send({ t: 'bank', seq: ++seq, action, ...(slot === undefined ? {} : { slot }), ...(qty === undefined ? {} : { qty }) }); },
+  pickup(groundId: number) { send({ t: 'pickup', seq: ++seq, groundId }); },
+  make(recipe: string) { send({ t: 'make', seq: ++seq, recipe }); },
 };
 (globalThis as unknown as { HOLLOWMERE_NET: typeof NET }).HOLLOWMERE_NET = NET;

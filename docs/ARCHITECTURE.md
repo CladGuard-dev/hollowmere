@@ -101,3 +101,13 @@ pnpm --filter @hollowmere/client dev   # http://localhost:5173, proxies /auth an
 ```
 
 Tests need Postgres and Redis on localhost (`docker compose up -d postgres redis`), then `pnpm test`.
+
+## Phase 3: items, banking and skills on the server
+
+- **Item rules** live in `apps/server/src/items/logic.ts` as pure functions. `items/service.ts` applies them inside one transaction with the character row locked (`SELECT … FOR UPDATE`), writes only the slots that changed, bumps the character version and audits large changes. Concurrent bank operations cannot duplicate or lose items (tested with 40 at once).
+- **Gameplay** (`apps/server/src/engine/gameplay.ts`) hooks into the 600ms tick. Woodcutting, mining, fishing, cooking, smelting, firemaking and forging run on the server. A tool must be in the pack (or wielded). Rocks and trees deplete and grow back for everyone. Fires are shared world objects.
+- **Banking** only works beside a bank chest or banker; tapping one from afar walks there and opens it on arrival.
+- **Ground items** are private to the dropper for 60 seconds, public for 60 seconds, then gone. Pickup is first come, first served.
+- **New characters** start with 25 coins, a worn hatchet, a worn pickaxe, a small net and a tinderbox.
+- **Client**: when online, the pack, bank, gear and skills panels show only what the server sends. Item actions, banking and forging are sent to the server; nothing is saved in the browser. Offline play is unchanged and still saves on the device.
+- **Not yet on the server** (later phases): combat and monsters (Phase 4); shops, quests, achievements and discovery rewards (Phase 5). Online, those still run on the device, and any coins or items they hand out are replaced by the server's copy on the next update.

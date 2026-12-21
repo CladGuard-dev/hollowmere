@@ -49,6 +49,13 @@ try {
   await b.press('#chatin', 'Enter');
   await a.waitForFunction(() => document.getElementById('chatlog').textContent.includes('Evening, Hollowmere'), null, { timeout: 10_000 });
   console.log('✓ local chat reaches player A');
+  await a.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.inv().includes('worn_hatchetx1'), null, { timeout: 10_000 });
+  console.log('✓ the pack shows the starter kit from the server');
+  const tree = await a.evaluate(() => globalThis.HOLLOWMERE_DEBUG.nearest('tree'));
+  await a.evaluate((i) => globalThis.HOLLOWMERE_DEBUG.use(i), tree);
+  await a.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.inv().some((s) => s.startsWith('pine') || s.startsWith('ash')), null, { timeout: 90_000 });
+  await a.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.xp('woodcutting') > 0, null, { timeout: 10_000 });
+  console.log('✓ chopping a tree on the server puts logs in the pack and gives xp');
   await sleep(1500);
   await a.screenshot({ path: process.env.E2E_SHOT ?? 'e2e-online.png' });
   await browser.close();

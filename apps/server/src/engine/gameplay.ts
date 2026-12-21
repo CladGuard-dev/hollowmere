@@ -22,6 +22,7 @@ interface PlayerData {
   hp: number;
   action: Action | null;
   bankTile: number | null;
+  bankPending: boolean;
   groundSeen: Set<number>;
   chain: Promise<unknown>;
 }
@@ -95,7 +96,7 @@ export class Gameplay {
 
   async join(p: PlayerState, characterId: number, hp: number) {
     const [inv, xp] = await Promise.all([this.items.load(characterId), this.items.xp(characterId)]);
-    const d: PlayerData = { characterId, inv, xp, hp: Math.max(1, Math.min(hp, levelForXp(xp.hitpoints ?? 0))), action: null, bankTile: null, groundSeen: new Set(), chain: Promise.resolve() };
+    const d: PlayerData = { characterId, inv, xp, hp: Math.max(1, Math.min(hp, levelForXp(xp.hitpoints ?? 0))), action: null, bankTile: null, bankPending: false, groundSeen: new Set(), chain: Promise.resolve() };
     this.data.set(p.id, d);
     this.sendItems(p, d);
     p.send({ t: 'skills', xp: Object.fromEntries(Object.entries(xp).map(([k, v]) => [k, Math.floor(v)])), hp: d.hp });
@@ -116,6 +117,7 @@ export class Gameplay {
     if (d) {
       d.action = null;
       d.bankTile = null;
+      d.bankPending = false;
     }
   }
 
@@ -174,7 +176,12 @@ export class Gameplay {
     const now = this.engine.tick;
     if (fire || o?.t === 'range') d.action = { kind: 'cook', tile, started: now };
     else if (o?.t === 'furnace') d.action = { kind: 'smelt', tile, started: now };
-    else if (o?.t === 'chest' || (o?.t === 'npc' && o.k === 'banker')) d.bankTile = tile, (d.action = null), this.adjacent(p, tile, BANK_REACH) && this.openBank(p, d);
+    else if (o?.t === 'chest' || (o?.t === 'npc' && o.k === 'banker')) {
+      d.bankTile = tile;
+      d.action = null;
+      if (this.adjacent(p, tile, BANK_REACH) && !p.path.length) this.openBank(p, d);
+      else d.bankPending = true;
+    }
     else if (o && NODE_OF[o.t]?.[o.k ?? '']) d.action = { kind: 'gather', tile, node: NODE_OF[o.t]![o.k!]!, started: now };
     else if (o?.t === 'anvil') this.say(p, 'Choose something to forge.');
     else this.say(p, 'Nothing interesting happens.');
@@ -289,6 +296,10 @@ export class Gameplay {
       const d = this.data.get(p.id);
       if (!d) continue;
       if (d.action && !p.path.length) this.runAction(p, d, d.action);
+      if (d.bankPending && !p.path.length && d.bankTile !== null) {
+        d.bankPending = false;
+        if (this.adjacent(p, d.bankTile, BANK_REACH)) this.openBank(p, d);
+      }
       this.syncGround(p, d);
     }
   }

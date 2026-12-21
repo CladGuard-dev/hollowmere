@@ -29,14 +29,14 @@ async function registerVerified() {
 }
 
 describe('registration', () => {
-  it('creates an account, a character with skills and starting coins, and an audit entry', async () => {
+  it('creates an account, a character with skills and the starter kit, and an audit entry', async () => {
     const u = await registerVerified();
     const [a] = await ctx.db.select().from(accounts).where(sql`lower(${accounts.email}) = ${u.email}`);
     expect(a!.passwordHash.startsWith('$argon2id$')).toBe(true);
     expect(a!.emailVerifiedAt).not.toBeNull();
     const [c] = await ctx.db.select().from(characters).where(eq(characters.accountId, a!.id));
     expect(await ctx.db.select().from(characterSkills).where(eq(characterSkills.characterId, c!.id))).toHaveLength(10);
-    expect(await ctx.db.select().from(itemSlots).where(eq(itemSlots.characterId, c!.id))).toEqual([expect.objectContaining({ itemKey: 'coins', qty: 25 })]);
+    expect(await ctx.db.select().from(itemSlots).where(eq(itemSlots.characterId, c!.id))).toEqual(expect.arrayContaining([expect.objectContaining({ itemKey: 'coins', qty: 25 }), expect.objectContaining({ itemKey: 'worn_hatchet', qty: 1 }), expect.objectContaining({ itemKey: 'tinderbox', qty: 1 })]));
     expect((await ctx.db.select().from(auditLog).where(eq(auditLog.actorAccountId, a!.id))).map((r) => r.action)).toContain('account.register');
   });
   it('rejects duplicate emails and names regardless of case', async () => {
