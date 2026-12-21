@@ -346,7 +346,7 @@ const slotHtml=(s,i,pre='p')=>s?`<button class="slot" data-${pre}="${i}" aria-la
 function render(){hud();$('ptn').textContent=TABN[tab];
   if(tab==='pack'){panel.innerHTML=`<div class="inv">${S.inv.map((s,i)=>slotHtml(s,i)).join('')}</div><p class="muted">Tap or right-click an item for options. ${NET.online?'Tools in your pack are used automatically.':`Belt: ${toolName('hatchet')}, ${toolName('pick').toLowerCase()}.`}</p>`;
     panel.querySelectorAll('[data-p]').forEach(b=>{b.onclick=()=>itemMenu(+b.dataset.p);b.oncontextmenu=e=>{e.preventDefault();itemMenu(+b.dataset.p)}})}
-  else if(tab==='skills'){panel.innerHTML=`<div class="skl">${SK.map(([k,n,c])=>{const l=L(k),a=xpFor(l),b=xpFor(l+1),p=l>=MAXL?100:(S.sk[k]-a)/(b-a)*100;return`<button class="sk" data-g="${k}"><div><span>${n}</span><b style="color:${c}">${l}</b></div><div class="muted"><span>${Math.floor(S.sk[k]).toLocaleString()} xp</span><span>${l>=MAXL?'max':(b-Math.floor(S.sk[k])).toLocaleString()+' to go'}</span></div><div class="pb"><i style="width:${p}%;background:${c}"></i></div></button>`}).join('')}</div><p class="muted">Tap a skill for its level guide. Max level ${MAXL}.</p>`;
+  else if(tab==='skills'){panel.innerHTML=`<div class="skl">${SK.map(([k,n,c])=>{const l=L(k),a=xpFor(l),b=xpFor(l+1),p=l>=MAXL?100:(S.sk[k]-a)/(b-a)*100;return`<button class="sk" data-g="${k}"><div><span>${n}</span><b>${l}</b></div><div class="muted"><span>${Math.floor(S.sk[k]).toLocaleString()} xp</span><span>${l>=MAXL?'max':(b-Math.floor(S.sk[k])).toLocaleString()+' to go'}</span></div><div class="pb"><i style="width:${p}%"></i></div></button>`}).join('')}</div><p class="muted">Tap a skill for its level guide. Max level ${MAXL}.</p>`;
     panel.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>openGuide(b.dataset.g))}
   else if(tab==='combat'){const w=wb(),wn=S.eq.w?I[S.eq.w].n:'Bare fists',tot=w.tot||gearTotals();
     const styleName=w.style==='ranged'?'Ranged':w.style==='magic'?'Magic':'Melee';
@@ -370,10 +370,11 @@ function render(){hud();$('ptn').textContent=TABN[tab];
   else if(tab==='questsOLD'){const st=(v,d)=>v>=d?'<span class="tag done">Complete</span>':v>0?'<span class="tag go">In progress</span>':'<span class="tag">Not started</span>';
     panel.innerHTML=`<div class="q"><h3>Mabry's Supper ${st(S.q.supper,2)}</h3><p class="muted">${S.q.supper===0?'Speak to Elder Mabry in his house in Hollowmere.':S.q.supper===1?`Bring Mabry 3 cooked pike (${count('pike')}/3) and 5 pine logs (${count('pine')}/5).`:'Mabry ate well. Reward collected.'}</p></div>
     <div class="q"><h3>Ember of the Warden ${st(S.q.ember,2)}</h3><p class="muted">${S.q.supper<2?"Finish Mabry's Supper first.":S.q.ember===0?'Elder Mabry has another request.':S.q.ember===1?(count('ember')?'Bring the ember back to Mabry.':`Defeat the Stone Warden in Warden's Hollow, far to the ${WARDEN?dirName(...WARDEN):'wilds'} of Hollowmere, and take its ember. It is marked on your Map.`):'The Wardenfire blade is yours.'}</p></div>`}
-  else if(tab==='menu'){panel.innerHTML=`<h3 style="color:var(--ink2)">How to play</h3><p class="muted">Tap the ground to walk. Tap trees, rocks, water, monsters and people to use them; you keep working until you stop. Long-press or right-click anything for more options. Drag to turn the camera, pinch or scroll to zoom, and tap the minimap to face north.</p>
-    <div class="row"><button id="sv">Save now</button><button id="rs">Start over</button></div><p class="muted" id="svm">Progress saves in this browser every 15 seconds.</p>`;
-    $('sv').onclick=()=>{save();$('svm').textContent='Saved.'};
-    $('rs').onclick=()=>dialog('<h2>Start over?</h2><p>This wipes your skills, pack and bank.</p><div class="row"><button id="yes" style="background:var(--red)">Wipe and restart</button><button data-close>Keep playing</button></div>',()=>{$('yes').onclick=()=>{try{localStorage.removeItem(KEY)}catch(e){}wiped=true;location.reload()}})}
+  else if(tab==='menu'){panel.innerHTML=`<h3 style="color:var(--ink2)">How to play</h3><p class="muted">Tap the ground to walk. Tap trees, rocks, water, monsters and people to use them; you keep working until you stop. Long-press or right-click anything for more options. Drag to turn the camera, pinch or scroll to zoom, and tap the minimap to walk to that spot.</p>
+    ${NET.online?`<p class="muted">You are playing online. Your progress saves to your account automatically — there is no save button to press. To log out, tap the green Online button above the chat box.</p>`
+    :`<div class="row"><button id="sv">Save now</button><button id="rs">Start over</button></div><p class="muted" id="svm">Progress saves in this browser every 15 seconds.</p>`}`;
+    if(!NET.online){$('sv').onclick=()=>{save();$('svm').textContent='Saved.'};
+    $('rs').onclick=()=>dialog('<h2>Start over?</h2><p>This wipes your skills, pack and bank.</p><div class="row"><button id="yes" style="background:var(--red)">Wipe and restart</button><button data-close>Keep playing</button></div>',()=>{$('yes').onclick=()=>{try{localStorage.removeItem(KEY)}catch(e){}wiped=true;location.reload()}})}}
 }
 const sheet=$('sheet');
 function itemMenu(i){const s=S.inv[i];if(!s)return;const d=I[s.id];
@@ -444,6 +445,40 @@ function withdraw(i){const b=S.bank[i];if(NET.online)return NET.bank('withdraw',
 function openShop(){if(NET.online)return msg('Tap a trader to trade.','bad');ctx='shop';const LIST=zone&&zone.type==='city'?SHOP.concat(SHOP_CITY):SHOP;dialog(`<h2>${esc(zone?zone.name:'Hollowmere')} trading post</h2><p class="muted">The trader buys anything at about 60% of its worth. Tap your items to sell one.</p><div class="bcols"><div class="list">${LIST.map(([k,p],i)=>`<div class="li"><img src="${icon(k)}" alt=""><span>${esc(I[k].n)}</span><button data-buy="${i}">${p} coins</button></div>`).join('')}</div><div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">Your pack</b><span class="muted">${count('coins')} coins</span></div>${packGrid()}</div></div>`,()=>{bindPack();
   box.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>{const[k,p]=LIST[+b.dataset.buy];if(count('coins')<p)return msg("You can't afford that.",'bad');if(!free()&&count('coins')!==p)return msg('Your pack is full.','bad');remove('coins',p);add(k);msg(`You buy a ${I[k].n.toLowerCase()}.`);openShop()})},true)}
 function sell(i){const s=S.inv[i];if(s.id==='coins'||s.id==='ember'||s.id==='letter')return;const p=Math.floor(I[s.id].v*.6);S.inv[i]=null;if(p)add('coins',p);msg(`You sell the ${I[s.id].n.toLowerCase()} for ${p} coins.`);openShop()}
+/* Staff panel and /give popup. The server enforces the staff role on every
+   command; the client only shows these to accounts the welcome packet
+   flagged as moderator or admin. */
+function admCatalogue(){const q=admFind.trim().toLowerCase();return Object.keys(I).filter(k=>!q||I[k].n.toLowerCase().includes(q)||k.includes(q)).sort((a,b)=>I[a].n.localeCompare(I[b].n))}
+function renderAdminList(){const list=$('adm-list');if(!list)return;const keys=admCatalogue(),cap=200;
+  list.innerHTML=(keys.length?keys.slice(0,cap).map(k=>`<div class="li"><img src="${icon(k)}" alt=""><span>${esc(I[k].n)}</span><button data-add="${k}">Add</button></div>`).join(''):'<p class="muted">No items match.</p>')+(keys.length>cap?`<p class="muted">${keys.length-cap} more — keep typing to narrow it down.</p>`:'');
+  list.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{const k=b.dataset.add;if(!admSel.some(s=>s.k===k))admSel.push({k,qty:1});renderAdminSel()});
+  const c=$('adm-count');if(c)c.textContent=Object.keys(I).length+' items in the game'}
+function renderAdminSel(){const el=$('adm-sel');if(!el)return;
+  el.innerHTML=admSel.length?admSel.map(s=>`<div class="li"><img src="${icon(s.k)}" alt=""><span>${esc(I[s.k].n)}</span><input type="number" min="1" max="1000000" value="${s.qty}" data-qty="${s.k}" style="width:76px" aria-label="Amount"><button data-del="${s.k}">Remove</button></div>`).join(''):'<p class="muted">Nothing selected yet — tap Add on items below.</p>';
+  el.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{admSel=admSel.filter(s=>s.k!==b.dataset.del);renderAdminSel()});
+  el.querySelectorAll('[data-qty]').forEach(inp=>inp.onchange=()=>{const s=admSel.find(x=>x.k===inp.dataset.qty);if(s)s.qty=Math.max(1,Math.min(1000000,Math.floor(+inp.value)||1))})}
+function openAdmin(focus){if(!NET.online)return;ctx='admin';
+  const near=[...new Set([myName,...[...remotes.values()].map(r=>r.name)])].filter(Boolean);
+  dialog(`<h2>${focus==='give'?'Give items':'Admin panel'}</h2>
+  <div class="row" style="margin:4px 0"><span class="muted" style="min-width:52px">Player</span><input id="adm-name" placeholder="Player name (must be online)" value="${esc(admTarget)}" aria-label="Player name"></div>
+  ${near.length?`<div class="row" style="margin:2px 0">${near.map(n=>`<button data-near="${esc(n)}" style="min-height:30px">${esc(n)}</button>`).join('')}</div>`:''}
+  <div class="row" style="margin:8px 0 2px"><b style="color:var(--ink2)">Items to give</b><span class="muted" id="adm-count"></span></div>
+  <div id="adm-sel"></div>
+  <div class="row" style="margin:6px 0"><input id="adm-find" placeholder="Search every item in the game" value="${esc(admFind)}" aria-label="Search items"></div>
+  <div class="list" id="adm-list" style="max-height:260px;overflow-y:auto"></div>
+  <div class="row" style="margin-top:8px"><button id="adm-give" class="sel">Give selected items</button></div>
+  ${focus==='give'?'':`<div class="row" style="margin-top:12px"><input id="adm-ann" placeholder="Announcement to every player" aria-label="Announcement"><button id="adm-annb">Announce</button></div>
+  <div class="row" style="margin-top:6px"><button id="adm-kick">Kick the named player</button></div>`}`,()=>{
+  box.querySelectorAll('[data-near]').forEach(b=>b.onclick=()=>{$('adm-name').value=b.dataset.near;admTarget=b.dataset.near});
+  $('adm-name').oninput=e=>admTarget=e.target.value;
+  const se=$('adm-find');se.oninput=()=>{admFind=se.value;renderAdminList()};
+  renderAdminList();renderAdminSel();
+  $('adm-give').onclick=()=>{const name=$('adm-name').value.trim();if(!name)return msg('Type the player name first.','bad');if(!admSel.length)return msg('Add at least one item first.','bad');
+    for(const s of admSel)NET.chat(`/give ${name} ${s.k} ${s.qty}`,'local');
+    admSel=[];closeDlg()};
+  const ab=$('adm-annb');if(ab)ab.onclick=()=>{const v=$('adm-ann').value.trim();if(!v)return;NET.chat('/announce '+v,'local');$('adm-ann').value=''};
+  const kb=$('adm-kick');if(kb)kb.onclick=()=>{const name=$('adm-name').value.trim();if(!name)return msg('Type the player name first.','bad');NET.chat('/kick '+name,'local');closeDlg()};
+  },true)}
 /* Online trading: the server holds offers in escrow; both sides must confirm. */
 let tradeState=null;
 function openTradeRequest(p){dialog(`<h2>Trade</h2><p>${esc(p.partner)} wants to trade with you.</p><div class="row"><button data-tacc="1" class="sel">Accept</button><button data-tdec="1">Decline</button></div>`,()=>{box.querySelectorAll('[data-tacc]').forEach(b=>b.onclick=()=>NET.trade('accept'));box.querySelectorAll('[data-tdec]').forEach(b=>b.onclick=()=>{NET.trade('decline');closeDlg()})})}
@@ -971,6 +1006,7 @@ const remotes=new Map();
 const RLOOK=[0x6a3a3a,0x3a5a42,0x4a3a5a,0x5a4a3a,0x2f4f4f,0x7a5a2a];
 function remoteAdd(id,name,x,y){if(remotes.has(id))return;const f=figure({tunic:RLOOK[id%RLOOK.length],hair:[0x3a2416,0x1a1410,0xb08a50,0x6a4a2a][id%4],legs:0x3b3328,skin:[0xe0b090,0xc98d6c,0x9a6a48,0xf0c8a8][id%4]});scene.add(f.g);const r={id,name,x,y,px:x,py:y,f,rot:0};f.g.userData.rp=r;remotes.set(id,r)}
 function remoteGone(id){const r=remotes.get(id);if(r){scene.remove(r.f.g);remotes.delete(id)}}
+function setBubble(from,text){const until=performance.now()+Math.min(7000,2400+text.length*55);if(myName&&from===myName){myBubble={text,until};return}for(const r of remotes.values())if(r.name===from){r.bubble={text,until};return}}
 function remoteTick(t){for(const r of remotes.values()){r.px=r.x;r.py=r.y}for(const[i,n,x,y]of t.add)remoteAdd(i,n,x,y);for(const[i,x,y]of t.ents){const r=remotes.get(i);if(r){r.x=x;r.y=y}}for(const i of t.gone)remoteGone(i)}
 let petMesh=null,petKey='';const petP=new THREE.Vector3();
 function updatePet(now,ex,ey){const k=S.pet||'';if(k!==petKey){petKey=k;if(petMesh){scene.remove(petMesh);petMesh=null}if(k){const d=PETS[k],m=std(d.c,.6);petMesh=new THREE.Group();
@@ -1323,16 +1359,25 @@ function updateProjectiles(now){
 /* camera and main loop */
 let yaw=.55,pitch=.6,dist=10.5,camT=new THREE.Vector3(P.x+.5,0,P.y+.5),lastNow=performance.now();
 const lerpAng=(a,b,t)=>{const d=((b-a+Math.PI)%(Math.PI*2)+Math.PI*2)%(Math.PI*2)-Math.PI;return a+d*t};
-let pRot=0,frameN=0;const V=new THREE.Vector3();
+let pRot=0,frameN=0,walkPhase=0,walkAmt=0,pEx=P.x,pEy=P.y;const V=new THREE.Vector3();
 function proj(x,y,z){V.set(x,y,z).project(camera);return V.z<1&&V.z>-1?[(V.x+1)/2*cw,(1-V.y)/2*ch]:null}
 function poseWalk(f,ph,amt){f.legs.forEach((l,i)=>{const p=ph+(i?Math.PI:0);l.hip.rotation.x=Math.sin(p)*.55*amt;l.knee.rotation.x=(.05+Math.max(0,Math.cos(p))*.75)*amt});f.arms.forEach((a,i)=>{a.sh.rotation.x=-Math.sin(ph+(i?Math.PI:0))*.42*amt;a.el.rotation.x=-.25-amt*.15;a.sh.rotation.z=i?.07:-.07})}
 function frame(now){
   if(!NET.online&&now-lastTick>=TICK){if(now-lastTick>TICK*5)lastTick=now;else lastTick+=TICK;tick();syncObjs()}
   const dt=Math.min(.05,(now-lastNow)/1000);lastNow=now;U.uTime.value=now/1000;frameN++;
   const t=Math.min(1,(now-lastTick)/TICK),ex=P.px+(P.x-P.px)*t,ey=P.py+(P.y-P.py)*t,py=gh(ex,ey);
-  updateGear();updatePet(now,ex,ey);  for(const r of remotes.values()){const rx=r.px+(r.x-r.px)*t,ry=r.py+(r.y-r.py)*t;r.f.g.position.set(rx+.5,gh(rx,ry),ry+.5);const mv=r.x!==r.px||r.y!==r.py;if(mv)r.rot=lerpAng(r.rot,Math.atan2(r.x-r.px,r.y-r.py),.25);r.f.g.rotation.y=r.rot;poseWalk(r.f,now/140+r.id,mv?1:0)}
-pl.g.position.set(ex+.5,py,ey+.5);pRot=lerpAng(pRot,P.dir,.2);pl.g.rotation.y=pRot;
-  const moving=P.x!==P.px||P.y!==P.py;poseWalk(pl,now/(S.run?95:140),moving?1:0);pl.torso.scale.y=1+Math.sin(now/600)*.012;
+  updateGear();updatePet(now,ex,ey);
+  for(const r of remotes.values()){const rx=r.px+(r.x-r.px)*t,ry=r.py+(r.y-r.py)*t;
+    const rd=r.rx===undefined?0:Math.min(.2,Math.hypot(rx-r.rx,ry-r.ry));r.rx=rx;r.ry=ry;
+    r.phase=(r.phase||0)+rd*Math.PI;r.amt=(r.amt||0)+(((r.x!==r.px||r.y!==r.py)?1:0)-(r.amt||0))*Math.min(1,dt*10);
+    r.f.g.position.set(rx+.5,gh(rx,ry)+Math.abs(Math.sin(r.phase))*.05*r.amt,ry+.5);
+    const mv=r.x!==r.px||r.y!==r.py;if(mv)r.rot=lerpAng(r.rot,Math.atan2(r.x-r.px,r.y-r.py),.25);r.f.g.rotation.y=r.rot;poseWalk(r.f,r.phase,r.amt)}
+  const pdx=ex-pEx,pdy=ey-pEy,pDist=Math.hypot(pdx,pdy);pEx=ex;pEy=ey;
+  walkPhase+=Math.min(pDist,.2)*Math.PI;
+  walkAmt+=((pDist>.001?1:0)-walkAmt)*Math.min(1,dt*10);
+  if(pDist>.004)P.dir=Math.atan2(pdx,pdy);
+  pl.g.position.set(ex+.5,py+Math.abs(Math.sin(walkPhase))*.05*walkAmt,ey+.5);pRot=lerpAng(pRot,P.dir,Math.min(1,dt*14));pl.g.rotation.y=pRot;
+  poseWalk(pl,walkPhase,walkAmt);pl.torso.scale.y=1+Math.sin(now/600)*.012;
   const a=P.act,R_=pl.arms[1];let tool=null;
   const Lf=pl.arms[0];
   if(a&&!P.path.length){if(a.type==='fight'){const w=wb(),k=P.swing?(now-P.swing)/P.swDur:2;
@@ -1387,6 +1432,14 @@ pl.g.position.set(ex+.5,py,ey+.5);pRot=lerpAng(pRot,P.dir,.2);pl.g.rotation.y=pR
   if(composer){grade.uniforms.uHurt.value=hurt;composer.render()}else renderer.render(scene,camera);
   updateProjectiles(now);overlay(now,t,ex,ey,py);drawMini();requestAnimationFrame(frame)}
 
+function drawBubble(p,text){og.font='600 12px Manrope,system-ui';const words=text.split(/\s+/),lines=[];let line='';
+  for(const w of words){const cand=line?line+' '+w:w;if(line&&og.measureText(cand).width>148){lines.push(line);line=w}else line=cand}
+  if(line)lines.push(line);
+  const shown=lines.slice(0,3);if(lines.length>3)shown[2]=shown[2].slice(0,Math.max(1,shown[2].length-1))+'…';
+  const w=Math.max(...shown.map(l=>og.measureText(l).width))+16,h=shown.length*15+9,x=p[0],y=p[1]-16-h/2;
+  og.fillStyle='rgba(8,10,16,.8)';og.beginPath();og.roundRect(x-w/2,y-h/2,w,h,8);og.fill();
+  og.beginPath();og.moveTo(x-5,y+h/2-1);og.lineTo(x+5,y+h/2-1);og.lineTo(x,y+h/2+6);og.closePath();og.fill();
+  og.fillStyle='#fff';shown.forEach((l,i)=>og.fillText(l,x,y-h/2+11+i*15))}
 function overlay(now,t,ex,ey,py){og.setTransform(dpr,0,0,dpr,0,0);og.clearRect(0,0,cw,ch);og.textAlign='center';og.textBaseline='middle';
   if(storyTgt&&!$('intro').classList.contains('open')){const[tx,ty]=storyTgt,dd=Math.hypot(tx-P.x,ty-P.y);V.set(tx+.5,gh(tx,ty)+2.4+Math.sin(now/250)*.15,ty+.5).project(camera);let sx=(V.x+1)/2*cw,sy=(1-V.y)/2*ch;const behind=V.z>1,on=!behind&&sx>20&&sx<cw-20&&sy>20&&sy<ch-20;
     og.fillStyle='#ffd24a';og.strokeStyle='#3a2408';og.lineWidth=2.5;
@@ -1396,7 +1449,8 @@ function overlay(now,t,ex,ey,py){og.setTransform(dpr,0,0,dpr,0,0);og.clearRect(0
   for(const m of marks){const a=1-(now-m.t)/600;if(a<=0)continue;const p=proj(m.x+.5,gh(m.x,m.y)+.05,m.y+.5);if(!p)continue;og.globalAlpha=a;og.strokeStyle=m.c;og.lineWidth=2.5;og.beginPath();og.ellipse(p[0],p[1],14*(1.4-a*.4),7*(1.4-a*.4),0,0,7);og.stroke();og.globalAlpha=1}
   while(marks.length&&now-marks[0].t>600)marks.shift();
   og.font='700 12px Manrope,system-ui';
-  for(const r of remotes.values()){const rx=r.px+(r.x-r.px)*t,ry=r.py+(r.y-r.py)*t;if(Math.abs(rx-ex)+Math.abs(ry-ey)>40)continue;const p=proj(rx+.5,gh(rx,ry)+2.1,ry+.5);if(!p)continue;og.lineWidth=3;og.strokeStyle='#000c';og.strokeText(r.name,p[0],p[1]);og.fillStyle='#bfe8ff';og.fillText(r.name,p[0],p[1])}
+  for(const r of remotes.values()){const rx=r.px+(r.x-r.px)*t,ry=r.py+(r.y-r.py)*t;if(Math.abs(rx-ex)+Math.abs(ry-ey)>40)continue;const p=proj(rx+.5,gh(rx,ry)+2.1,ry+.5);if(!p)continue;og.lineWidth=3;og.strokeStyle='#000c';og.strokeText(r.name,p[0],p[1]);og.fillStyle='#bfe8ff';og.fillText(r.name,p[0],p[1]);if(r.bubble){if(now<r.bubble.until)drawBubble(p,r.bubble.text);else r.bubble=null}}
+  if(myBubble){if(now<myBubble.until){const p=proj(ex+.5,py+2.35,ey+.5);if(p)drawBubble(p,myBubble.text)}else myBubble=null}
   og.font='600 12px Manrope,system-ui';
   for(const n of npcList){const x=n.i%W,y=(n.i/W)|0;if(cheb(x,y,P.x,P.y)>9)continue;const r=roofs.find(r=>x>=r.x0&&x<=r.x1&&y>=r.y0&&y<=r.y1);if(r&&r.m.visible)continue;const p=proj(x+.5,gh(x,y)+2,y+.5);if(!p)continue;
     const w=og.measureText(n.name).width+14;og.fillStyle='rgba(10,12,18,.62)';og.beginPath();og.roundRect(p[0]-w/2,p[1]-10,w,20,10);og.fill();og.fillStyle='#f3e7c8';og.fillText(n.name,p[0],p[1]+1)}
@@ -1458,7 +1512,11 @@ cv.addEventListener('wheel',e=>{e.preventDefault();dist=clamp(dist*(1+e.deltaY*.
 addEventListener('keydown',e=>{if(e.key==='Escape'){if(dlg.classList.contains('open'))closeDlg();sheet.classList.remove('open')}if(dlg.classList.contains('open'))return;
   if(e.key==='ArrowLeft')yaw+=.12;if(e.key==='ArrowRight')yaw-=.12;if(e.key==='ArrowUp')pitch=clamp(pitch+.06,.22,1.35);if(e.key==='ArrowDown')pitch=clamp(pitch-.06,.22,1.35)});
 syncObjs();
-$('mini').onclick=()=>{yaw=0;msg('You face north.')};
+$('mini').onclick=e=>{const r=mini.getBoundingClientRect(),mx=(e.clientX-r.left)*80/r.width-40,my=(e.clientY-r.top)*80/r.height-40;
+  const c=Math.cos(yaw),s=Math.sin(yaw),vx=(mx*c+my*s)/2,vy=(-mx*s+my*c)/2;
+  const tx=Math.floor(P.x+.5+vx),ty=Math.floor(P.y+.5+vy);
+  if(!inb(tx,ty)||(tx===P.x&&ty===P.y))return;
+  setHint('Walk here');walkTo(tx,ty);marks.push({x:tx,y:ty,t:performance.now(),c:'#ffd84a'})};
 $('load')?.remove();
 
 /* ---------- boot ---------- */
@@ -1484,6 +1542,7 @@ const SFX=(()=>{let ac=null,muted=false;try{muted=localStorage.getItem('hm_mute'
     ach(){[784,988,1175,1568].forEach((f,i)=>tone(f,.18,'triangle',.08,0,i*.06))},die(){[392,330,262,196].forEach((f,i)=>tone(f,.22,'sawtooth',.06,0,i*.11))}}})();
 addEventListener('pointerdown',()=>SFX.unlock(),{once:true});addEventListener('keydown',()=>SFX.unlock(),{once:true});
 {const b=document.createElement('button');b.id='sfxbtn';b.title='Sound on or off';b.textContent=SFX.muted?'🔇':'🔊';b.onclick=()=>{b.textContent=SFX.toggle()?'🔇':'🔊'};const anchor=$('netst');if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(b,anchor.nextSibling)}
+{const b=document.createElement('button');b.id='adminbtn';b.title='Admin panel';b.textContent='Admin';b.style.display='none';b.onclick=()=>openAdmin();const anchor=$('netst');if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(b,anchor.nextSibling)}
 /* online: the server owns items, skills, banks and world objects */
 const ON_SRV=o=>['tree','rock','spot','flax','furnace','range','fire','chest','patch'].includes(o.t)||(o.t==='npc'&&(o.k==='banker'||o.k==='trader'));
 const srvObj=new Map();let pendingPick=null;
@@ -1494,7 +1553,7 @@ function objState(i,st){const o=obj[i];
   else if(st==='none'&&o&&o.t==='fire'){obj[i]=srvObj.has(i)?srvObj.get(i):null;srvObj.delete(i)}}
 const grounds=new Map();
 /* monsters online come from the server; the offline set is kept aside and put back on disconnect */
-const SRVK={cave_grub:'grub',stone_warden:'warden'};let offlineMons=null,myId=0;const movedNow=new Set(),srvMons=new Map();
+const SRVK={cave_grub:'grub',stone_warden:'warden'};let offlineMons=null,myId=0,myName='',myBubble=null,myRole='player',admFind='',admTarget='',admSel=[];const movedNow=new Set(),srvMons=new Map();
 function goOnlineMons(){if(offlineMons)return;offlineMons=mons.splice(0);for(const m of offlineMons)m.r.g.parent&&scene.remove(m.r.g)}
 function goOfflineMons(){if(!offlineMons)return;for(const m of mons)scene.remove(m.r.g);mons.length=0;srvMons.clear();for(const m of offlineMons){mons.push(m);if(!m.r.g.parent)scene.add(m.r.g)}offlineMons=null}
 function srvMonAdd(sid,kind,x,y,hp){if(srvMons.has(sid))return;const k=SRVK[kind]||kind;if(!MD[k])return;const m={k,x,y,px:x,py:y,sx:x,sy:y,hp,dead:0,resp:0,t:0,ag:0,hitT:0,srv:sid,rot:0};m.r=monModel(m);mons.push(m);srvMons.set(sid,m)}
@@ -1533,21 +1592,23 @@ function onGame(p){
   else if(p.t==='objects'){for(const[i,st]of p.changes)objState(i,st);syncObjs()}
   else if(p.t==='ground'){for(const[gid,k,q,x,y]of p.add)groundAdd(gid,k,q,x,y);for(const gid of p.gone)groundGone(gid)}}
 const handlers={game:onGame,
-  welcome(w){myId=w.playerId;S.mode=w.mode||'wayfarer';S.danger=false;goOnlineMons();if(S.mode!=='wayfarer')msg(`You play as ${S.mode==='lone_hearth'?'a':'an'} ${MODEN[S.mode]}.`,'lv');NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';msg(`Connected to the Hollowmere server as ${w.name}.`,'lv');closeLogin()},
+  welcome(w){myId=w.playerId;myName=w.name;myRole=w.role||'player';const ab=$('adminbtn');if(ab)ab.style.display=(myRole==='admin'||myRole==='moderator')?'':'none';S.mode=w.mode||'wayfarer';S.danger=false;goOnlineMons();if(S.mode!=='wayfarer')msg(`You play as ${S.mode==='lone_hearth'?'a':'an'} ${MODEN[S.mode]}.`,'lv');NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';const ls=$('lsrv');if(ls){ls.classList.add('on');ls.querySelector('b').textContent='Online'}msg(`Connected to the Hollowmere server as ${w.name}.`,'lv');closeLogin()},
   tick(t){const ox=P.x,oy=P.y;P.x=t.you[0];P.y=t.you[1];S.energy=t.you[2]/100;
     if(P.path.length){const here=id(P.x,P.y),k=P.path.indexOf(here);if(k>=0)P.path=P.path.slice(k+1);else if(P.x!==ox||P.y!==oy){}}
     if(P.x!==ox||P.y!==oy)face(P.x,P.y);
     if(pendingPick&&cheb(P.x,P.y,pendingPick.x,pendingPick.y)<=1){const g=groundAt(pendingPick.x,pendingPick.y);pendingPick=null;if(g!==null)NET.pickup(g)}
     for(const m of mons)if(!movedNow.has(m)){m.px=m.x;m.py=m.y}movedNow.clear();
     tick();P.px=ox;P.py=oy;remoteTick(t);lastTick=performance.now();syncObjs()},
-  chat(from,ch,text){msg(`${ch==='global'?'[World] ':''}${from}: ${text}`,'chat')},
+  chat(from,ch,text){msg(`${ch==='global'?'[World] ':''}${from}: ${text}`,'chat');if(ch!=='system')setBubble(from,text)},
   error(code,m){if(code==='cannot_move'){P.path=[];P.act=null}msg(m,'bad')},
-  closed(r){$('netst').textContent=r==='reconnecting'?'Reconnecting…':'Offline';$('netst').className=r==='reconnecting'?'wait':'';if(r!=='reconnecting'){$('chatin').hidden=true;for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();goOfflineMons();S.danger=false;document.body.classList.remove('deepwild');syncObjs();try{load(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){}render();msg(r==='logged_in_elsewhere'?'You logged in somewhere else.':'Disconnected from the server. You can keep playing offline.','bad')}}};
-$('chatin').addEventListener('keydown',e=>{if(e.key!=='Enter')return;const v=e.target.value.trim();if(!v)return;const g=v.startsWith('/g ');NET.chat(g?v.slice(3):v,g?'global':'local');e.target.value=''});
+  closed(r){$('netst').textContent=r==='reconnecting'?'Reconnecting…':'Offline';$('netst').className=r==='reconnecting'?'wait':'';const ab=$('adminbtn');if(ab)ab.style.display='none';myBubble=null;const ls=$('lsrv');if(ls){ls.classList.remove('on');ls.querySelector('b').textContent=r==='reconnecting'?'Reconnecting':'Offline'}if(r!=='reconnecting'){$('chatin').hidden=true;for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();goOfflineMons();S.danger=false;document.body.classList.remove('deepwild');syncObjs();try{load(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){}render();msg(r==='logged_in_elsewhere'?'You logged in somewhere else.':'Disconnected from the server. You can keep playing offline.','bad')}}};
+$('chatin').addEventListener('keydown',e=>{if(e.key!=='Enter')return;const v=e.target.value.trim();if(!v)return;if(v==='/give'&&NET.online&&(myRole==='admin'||myRole==='moderator')){e.target.value='';openAdmin('give');return}const g=v.startsWith('/g ');NET.chat(g?v.slice(3):v,g?'global':'local');e.target.value=''});
 function closeLogin(){$('login').classList.remove('open')}
+function openNews(){dialog(`<h2>Hollowmere News</h2><p><b style="color:var(--gold)">Hollowmere is live.</b> The realm is open: create an account, confirm your email, and your character saves on the server — log in on any device and carry on where you left off.</p><p class="muted">Latest changes: you now face the way you walk and strides match the ground, chat appears above characters' heads, staff have an admin panel with an item catalogue, and the login screen and panels have this new wood-and-gold look.</p>`,null)}
+const lnb=$('lnews');if(lnb)lnb.onclick=()=>openNews();
 function loginView(view,note){const L=$('login');L.classList.add('open');const f=(id,label,type='text',ac='')=>`<label>${label}<input id="${id}" type="${type}" autocomplete="${ac}" required></label>`;
   const v={
-    start:`<h2>Hollowmere</h2><p>Play online with others, or keep playing on this device.</p><div class="lrow"><button id="go-login" class="sel">Log in</button><button id="go-reg">Create account</button></div><button id="go-off" class="lnk">Play offline</button>`,
+    start:`<h2 class="logo">Hollowmere</h2><p>Play online with others, or keep playing on this device.</p><div class="lrow"><button id="go-login" class="sel">Log in</button><button id="go-reg">Create account</button></div><button id="go-off" class="steel">Play offline</button>`,
     login:`<h2>Log in</h2>${f('le','Email','email','email')}${f('lp','Password','password','current-password')}<div class="lrow"><button id="do-login" class="sel">Log in</button><button id="go-start">Back</button></div><button id="go-forgot" class="lnk">Forgot password?</button>`,
     reg:`<h2>Create account</h2>${f('rn','Character name','text','username')}${f('re','Email','email','email')}${f('rp','Password (10+ characters)','password','new-password')}<label>How you play<select id="rm"><option value="wayfarer">Wayfarer: the standard way</option><option value="lone_hearth">Lone Hearth: only use what you gather and earn yourself</option><option value="emberbound">Emberbound: one life, then you carry on as a Wayfarer</option></select></label><div class="lrow"><button id="do-reg" class="sel">Create</button><button id="go-start">Back</button></div>`,
     forgot:`<h2>Reset password</h2>${f('fe','Email','email','email')}<div class="lrow"><button id="do-forgot" class="sel">Send link</button><button id="go-login">Back</button></div>`,

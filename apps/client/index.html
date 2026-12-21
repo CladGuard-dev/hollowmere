@@ -58,27 +58,42 @@ h1,h2,h3{font-family:Cinzel,system-ui,sans-serif;margin:0;line-height:1.05}
 #chatin{width:100%;border:0;border-top:1px solid var(--brass2);background:#0d0906;color:#fff;font:15px Manrope;padding:7px 10px;outline:none}
 #netst{min-height:26px;padding:1px 10px;font:700 12px Manrope;border-radius:6px;background:#3a1a14;border:1px solid #7a3a2a;color:#ffb0a0}
 #netst.on{background:#14321c;border-color:#2f7a44;color:#a8f0b8}#netst.wait{background:#3a3214;color:#f0d890}
-#login{position:absolute;inset:0;z-index:7;display:none;place-items:center;background:#000a;padding:16px}
+#login{position:absolute;inset:0;z-index:7;display:none;place-items:center;background:radial-gradient(ellipse at center,#0006,#000c);padding:16px}
 #login.open{display:grid}
-#login .lb{width:min(380px,100%);border-radius:14px;padding:20px}
-#login h2{font:700 24px Cinzel;color:var(--brass);margin:0 0 8px}
-#login p{color:var(--ink2);margin:6px 0 12px}
-#login label{display:block;color:#d8c8a8;font:600 13px Manrope;margin:10px 0}
-#login input,#login select{display:block;width:100%;margin-top:4px;font:16px Manrope;padding:10px;border-radius:8px;border:1px solid var(--brass2);background:#120c08;color:#fff}
+#login .lb{position:relative;width:min(430px,100%);border-radius:10px;padding:26px 24px 18px;border:2px solid var(--brass);box-shadow:0 0 0 4px #241708,0 0 0 5px var(--brass2),0 18px 50px #000d,inset 0 0 34px #000a}
+#login .lb::before{content:'◆';position:absolute;top:-13px;left:50%;transform:translateX(-50%) rotate(0deg);width:24px;height:24px;display:grid;place-items:center;font-size:13px;color:#ffe9a8;background:linear-gradient(#8a6a2e,#5e451a);border:1px solid var(--brass);border-radius:5px;box-shadow:0 0 12px #e8b04a66}
+#login .lb::after{content:'';position:absolute;inset:6px;border:1px solid #c49a4544;border-radius:6px;pointer-events:none}
+#login h2{font:700 30px Cinzel;letter-spacing:.06em;margin:0 0 8px;text-align:center;background:linear-gradient(#ffe9a8,#e8b04a 55%,#a87f30);-webkit-background-clip:text;background-clip:text;color:transparent}
+#login .lb>h2.logo{font-size:40px;letter-spacing:.12em}
+#login p{color:var(--ink2);margin:6px 0 12px;text-align:center}
+#login label{display:block;color:#d8c8a8;font:600 13px Manrope;margin:10px 0;text-align:left}
+#login input,#login select{display:block;width:100%;margin-top:4px;font:16px Manrope;padding:11px 12px;border-radius:8px;border:1px solid var(--brass2);background:#0f0a06;color:#fff;box-shadow:inset 0 2px 8px #000c}
+#login input:focus,#login select:focus{outline:none;border-color:var(--brass);box-shadow:inset 0 2px 8px #000c,0 0 0 2px #e8b04a55,0 0 14px #e8b04a33}
+#lutils{position:absolute;top:12px;right:14px;display:flex;gap:14px;align-items:center;font:700 12.5px Manrope;color:#d8c8a8}
+#lutils .srv b{color:#ff9a8a}#lutils .srv.on b{color:#8ae89a}
+#lnews{position:absolute;left:14px;bottom:12px;min-height:34px;font:700 12.5px Manrope;background:#120c08d9;border:1px solid var(--brass2);color:#e8dcc0;border-radius:8px}
 body.deepwild #view::after{content:'';position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 90px rgba(170,20,10,.55);z-index:3}
 body.deepwild #netst::after{content:' · Deepwild';color:#ff8a70}
-#login button{background:linear-gradient(#3a2818,#2a1c10);border:1px solid var(--brass2);color:var(--ink2);min-height:44px;flex:1}
+#login button{background:linear-gradient(#3a2818,#2a1c10);border:1px solid var(--brass2);color:var(--ink2);min-height:46px;flex:1;font:700 15px Cinzel;letter-spacing:.04em;border-radius:9px}
+#login button.sel{background:linear-gradient(#f0cd78,#c99b3f 60%,#a87f30);color:#2a1a06;border-color:#ffe9a8;box-shadow:0 0 16px #e8b04a44,inset 0 1px 0 #fff8}
 #login .lrow{display:flex;gap:8px;margin-top:14px}
-#login .lnk{background:none;border:0;color:#d8b870;text-decoration:underline;margin-top:10px;width:100%}
+#login .lnk{background:none;border:0;color:#d8b870;text-decoration:underline;margin-top:10px;width:100%;min-height:34px;font:600 13.5px Manrope;letter-spacing:0;box-shadow:none}
+#login .steel{display:block;width:100%;margin-top:10px;background:linear-gradient(#5a6068,#3c4148);border:1px solid #9aa2ac;color:#e8ecf0;box-shadow:inset 0 1px 0 #fff3}
 #login .note{min-height:1.2em;color:#ffd890;font-size:14px}
-#load{position:absolute;inset:0;display:grid;place-items:center;background:#0c0e13;color:var(--brass);font:700 20px Cinzel,serif}
+#login .note a{color:#d8b870}
+#load{position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 35%,#1c1410,#0c0e13 75%);color:var(--brass);z-index:8}
+#load .ldin{text-align:center;animation:fi 1s ease-out}
+#load h1{font:700 44px Cinzel,serif;letter-spacing:.14em;margin:10px 0 6px;background:linear-gradient(#ffe9a8,#e8b04a 55%,#9a742a);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:0 2px 18px #e8b04a22}
+#load p{font:600 15px Manrope;color:#b7a27a;margin:0}
+#load .ldgem{color:#ffca66;font-size:20px;animation:ldp 1.6s ease-in-out infinite}
+@keyframes ldp{0%,100%{opacity:.35;transform:scale(.85)}50%{opacity:1;transform:scale(1.15)}}
 #side{display:flex;min-height:0}
 #tabs{display:flex;flex-direction:column;gap:6px;padding:10px 6px;width:58px;flex:none}
-#tabs button{width:44px;height:44px;min-height:0;padding:0;display:grid;place-items:center;border-radius:10px;background:#1d140d;border:1px solid var(--brass2);color:#d9c79e}
+#tabs button{width:44px;height:44px;min-height:0;padding:0;display:grid;place-items:center;border-radius:10px;background:linear-gradient(#2c1e11,#1d140d);border:1px solid var(--brass2);color:#d9c79e;box-shadow:inset 0 1px 0 #c49a4522,0 2px 5px #0008}
 #tabs button svg{width:24px;height:24px}
 #tabs button.on{background:linear-gradient(#e2b85a,#b68a35);color:#24170a;border-color:#f3d48a}
 #pwrap{flex:1;display:flex;flex-direction:column;min-height:0;margin:10px 10px 10px 0;border-radius:10px;background:var(--leather);border:2px solid var(--brass2);box-shadow:inset 0 0 24px #000c}
-#ptitle{padding:8px 12px;font:700 16px Cinzel;color:var(--brass);border-bottom:1px solid #3a2a18;display:flex;justify-content:space-between;align-items:center}
+#ptitle{padding:9px 12px;font:700 17px Cinzel;letter-spacing:.08em;color:var(--gold);border-bottom:2px solid #3a2a18;box-shadow:0 1px 0 #c49a4533;display:flex;justify-content:space-between;align-items:center}
 #ptitle small{font:600 12px Manrope;color:#b7a27a}
 #panel{flex:1;overflow:auto;padding:10px}
 @media(max-width:820px){#app{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) 42dvh}#side{flex-direction:column}#tabs{flex-direction:row;width:auto;padding:6px 8px 0;overflow-x:auto;justify-content:space-between}#tabs button{width:42px;height:40px}#pwrap{margin:6px 8px 8px}
@@ -88,7 +103,7 @@ body.deepwild #netst::after{content:' · Deepwild';color:#ff8a70}
   <div id="view">
     <canvas id="cv"></canvas>
     <canvas id="ov"></canvas>
-    <canvas id="mini" width="80" height="80" title="Tap to face north"></canvas>
+    <canvas id="mini" width="80" height="80" title="Tap to walk there"></canvas>
     <div id="orbs">
       <button class="orb" id="hpo" style="--c:#c8382e;--p:100" aria-label="Hitpoints">10</button>
       <button class="orb" id="runb" style="--c:#d6a52a;--p:100" aria-label="Toggle run">100</button>
@@ -100,9 +115,9 @@ body.deepwild #netst::after{content:' · Deepwild';color:#ff8a70}
     <div id="intro"></div>
     <div id="xpd"></div>
     <div id="chat" class="wood"><div class="bar2"><button id="netst" title="Connection">Offline</button><button data-f="all" class="on">All</button><button data-f="game">Game</button><button data-f="loot">Loot</button><button data-f="min" style="margin-left:auto" aria-label="Resize chat">▾</button></div><div id="chatlog"></div><input id="chatin" hidden maxlength="120" placeholder="Say something (start with /g for world chat)" aria-label="Chat message"></div>
-    <div id="load">Building the world…</div>
+    <div id="load"><div class="ldin"><div class="ldgem">◆</div><h1>Hollowmere</h1><p>Building the world…</p></div></div>
     <div id="ctx"></div>
-    <div id="login"><div class="lb wood"></div></div>
+    <div id="login"><div id="lutils"><span class="srv" id="lsrv">Server Status: <b>Offline</b></span></div><button id="lnews">📰 Hollowmere News · Patch Notes</button><div class="lb wood"></div></div>
   </div>
   <aside id="side" class="wood">
     <nav id="tabs">
@@ -125,14 +140,14 @@ body.deepwild #netst::after{content:' · Deepwild';color:#ff8a70}
 button.slot:hover{border-color:var(--brass)}
 .slot img{width:80%;height:80%;pointer-events:none;filter:drop-shadow(0 2px 2px #000a)}
 .slot b{position:absolute;left:4px;top:1px;font:800 11px Manrope;color:#ffd84a;text-shadow:0 1px 1px #000,0 0 2px #000}
-.skl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
-.sk{background:#24180f;border:1px solid #3e2c18;border-radius:8px;padding:6px 8px;text-align:left;min-height:0;width:100%;color:var(--ink2)}
-.sk div{display:flex;justify-content:space-between;font-size:13px}
-.sk b{font:700 17px Cinzel}
-.pb{height:5px;background:#000;border-radius:3px;margin-top:4px;overflow:hidden}.pb i{display:block;height:100%}
+.skl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.sk{background:linear-gradient(#2c1e11,#20150b);border:1px solid var(--brass2);border-radius:9px;padding:8px 10px;text-align:left;min-height:0;width:100%;color:var(--ink2);box-shadow:inset 0 1px 0 #c49a4522,0 2px 6px #0007}
+.sk div{display:flex;justify-content:space-between;align-items:baseline;font-size:13.5px}
+.sk b{font:700 21px Cinzel;color:var(--gold)}
+.pb{height:6px;background:#0a0603;border:1px solid #3e2c18;border-radius:3px;margin-top:5px;overflow:hidden}.pb i{display:block;height:100%;background:linear-gradient(90deg,#a87f30,#e8b04a,#ffd98a)}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
 .muted{color:#b7a27a;font-size:13px}
-.q{background:#24180f;border:1px solid #3e2c18;border-radius:8px;padding:8px 10px;margin-bottom:8px}
+.q{background:linear-gradient(#2c1e11,#20150b);border:1px solid var(--brass2);border-radius:9px;padding:8px 10px;margin-bottom:8px;box-shadow:inset 0 1px 0 #c49a4522}
 .q h3{font-size:16px;margin-bottom:4px;color:var(--ink2)}
 .tag{font-size:12px;padding:1px 8px;border-radius:10px;background:#3a2a18}
 .tag.done{background:#2f6b3a}.tag.go{background:#7a5a14}
@@ -146,7 +161,7 @@ button.slot:hover{border-color:var(--brass)}
 #box h2{font-size:22px;color:var(--brass);margin-bottom:6px}
 #box p{margin:6px 0;color:var(--ink2)}
 .list{display:grid;gap:6px}
-.li{display:flex;align-items:center;gap:8px;background:#24180f;border:1px solid #3e2c18;border-radius:8px;padding:6px 8px;color:var(--ink2)}
+.li{display:flex;align-items:center;gap:8px;background:linear-gradient(#2c1e11,#20150b);border:1px solid var(--brass2);border-radius:8px;padding:6px 8px;color:var(--ink2)}
 .li img{width:34px;height:34px}
 .li span{flex:1}
 .li button{min-height:36px}

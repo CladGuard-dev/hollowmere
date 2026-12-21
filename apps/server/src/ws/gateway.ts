@@ -66,7 +66,7 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
           }
         };
         const p = engine.join(id, ch.name, ch.x, ch.y, ch.energy, send);
-        send({ t: 'welcome', v: PROTOCOL_VERSION, tickMs: TICK_MS, playerId: id, name: ch.name, x: p.x, y: p.y, energy: p.energy, worldSeed, mode: ch.mode });
+        send({ t: 'welcome', v: PROTOCOL_VERSION, tickMs: TICK_MS, playerId: id, name: ch.name, x: p.x, y: p.y, energy: p.energy, worldSeed, mode: ch.mode, role: claims.role });
         return gameplay.join(p, ch.characterId, ch.hp, ch.mode, claims.role);
       }
       switch (packet.t) {
