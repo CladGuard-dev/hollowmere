@@ -73,6 +73,25 @@ export const characterSkills = pgTable('character_skills', {
   xp: bigint('xp', { mode: 'number' }).notNull().default(0),
 }, (t) => [primaryKey({ columns: [t.characterId, t.skill] }), check('character_skills_xp_ck', sql`${t.xp} >= 0 AND ${t.xp} <= 50000000`)]);
 
+/** Forum threads and posts. The author name is the poster's character name, snapshotted at post time. */
+export const forumThreads = pgTable('forum_threads', {
+  id: serial('id').primaryKey(),
+  board: text('board').notNull(),
+  authorId: integer('author_id').notNull().references(() => accounts.id, { onDelete: 'cascade' }),
+  authorName: text('author_name').notNull(),
+  title: text('title').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('forum_threads_board_idx').on(t.board)]);
+
+export const forumPosts = pgTable('forum_posts', {
+  id: serial('id').primaryKey(),
+  threadId: integer('thread_id').notNull().references(() => forumThreads.id, { onDelete: 'cascade' }),
+  authorId: integer('author_id').notNull().references(() => accounts.id, { onDelete: 'cascade' }),
+  authorName: text('author_name').notNull(),
+  body: text('body').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('forum_posts_thread_idx').on(t.threadId)]);
+
 /** Every stack of items a character owns, in one table. A slot holds at most one stack. */
 export const itemSlots = pgTable('item_slots', {
   characterId: integer('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),

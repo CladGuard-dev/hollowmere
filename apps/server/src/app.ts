@@ -23,6 +23,7 @@ import { createFarmingService } from './engine/farming.js';
 import { createQuestService } from './engine/quests.js';
 import { createAdminService } from './admin/service.js';
 import { registerAdminRoutes } from './admin/routes.js';
+import { registerForumRoutes } from './forum/routes.js';
 import { createItemService } from './items/service.js';
 
 export const WORLD_SEED = 20261220;
@@ -59,6 +60,7 @@ export async function buildApp(cfg: Config) {
     }
   });
 
+  registerForumRoutes(app, db, tokens, gameData.skills);
   app.get('/healthz', async (_req, reply) => {
     const checks = { db: false, redis: false };
     try { await db.execute(sql`select 1`); checks.db = true; } catch {}

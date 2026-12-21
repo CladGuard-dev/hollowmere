@@ -1,5 +1,6 @@
 // Hollowmere game client. Ported from the single-file game; networking hooks call into net.ts.
 import { generateWorld } from '@hollowmere/world';
+import { teleportTable } from '@hollowmere/shared';
 import { NET } from './net.ts';
 import { GD, itemDef, drawGearIcon, matOf, hex } from './gear-art.js';
 {
@@ -336,10 +337,10 @@ function icon(k){if(icc[k])return icc[k];const d=ensureItem(k),c=document.create
 
 /* ---------- UI ---------- */
 let tab='pack',ctx=null,bankTab='all',bankQ=1,bankFind='';
-const panel=$('panel'),TABN={combat:'Combat',skills:'Skills',quests:'Journal',pack:'Pack',gear:'Equipment',map:'World map',menu:'Settings'};
+const panel=$('panel'),TABN={combat:'Combat',spells:'Spells',skills:'Skills',quests:'Journal',pack:'Pack',gear:'Equipment',map:'World map',menu:'Settings'};
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));render()});
 function hud(){const m=maxHp();if(S.hp>m)S.hp=m;const h=$('hpo');h.textContent=S.hp;h.style.setProperty('--p',S.hp/m*100);const r=$('runb');r.textContent=Math.floor(S.energy);r.style.setProperty('--p',S.energy);r.style.setProperty('--c',S.run?'#e8c03a':'#6a5a2a');
-  const c=$('cbo');c.textContent=cmb();$('pts').textContent=tab==='pack'?`${count('coins').toLocaleString()} coins · ${free()} free`:tab==='skills'?`Total ${SK.reduce((a,s)=>a+L(s[0]),0)}`:tab==='combat'?`Level ${cmb()}`:''}
+  const c=$('cbo');c.textContent=cmb();$('pts').textContent=tab==='pack'?`${count('coins').toLocaleString()} coins · ${free()} free`:tab==='skills'?`Total ${SK.reduce((a,s)=>a+L(s[0]),0)}`:tab==='combat'?`Level ${cmb()}`:tab==='spells'?`Magic ${L('magic')}`:''}
 $('runb').onclick=()=>{S.run=!S.run&&S.energy>5;hud()};
 $('hpo').onclick=()=>msg(`Hitpoints ${S.hp}/${maxHp()}. Eat food from your pack to heal.`);
 $('cbo').onclick=()=>{tab='combat';document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.t==='combat'));render()};
@@ -348,6 +349,8 @@ const slotHtml=(s,i,pre='p')=>s?`<button class="slot" data-${pre}="${i}" aria-la
 function render(){hud();$('ptn').textContent=TABN[tab];
   if(tab==='pack'){panel.innerHTML=`<div class="inv">${S.inv.map((s,i)=>slotHtml(s,i)).join('')}</div><p class="muted">Tap armour, weapons and tools to equip them. Right-click an item for more options. ${NET.online?'Tools in your pack are used automatically.':`Belt: ${toolName('hatchet')}, ${toolName('pick').toLowerCase()}.`}</p>`;
     panel.querySelectorAll('[data-p]').forEach(b=>{b.onclick=()=>tapItem(+b.dataset.p);b.oncontextmenu=e=>{e.preventDefault();itemMenu(+b.dataset.p)}})}
+  else if(tab==='spells'){const ml=L('magic'),tt=teleportTable(SETT);panel.innerHTML=`<div class="skl">${tt.map((s,i)=>`<button class="sk" data-tp="${i}" ${ml>=s.level?'':'disabled'}><div><span>${esc(s.name)} teleport</span><b>${s.level}</b></div><div class="muted"><span>${s.type[0].toUpperCase()+s.type.slice(1)}</span><span>${ml>=s.level?'Tap to cast':'Magic '+s.level+' needed'}</span></div></button>`).join('')}</div><p class="muted">One teleport for every city, town and village, each with its own Magic level, in the book's own order. Casting teaches a little Magic. Teleports fail in the Deepwild.</p>`;
+    panel.querySelectorAll('[data-tp]').forEach(b=>b.onclick=()=>castTeleport(tt[+b.dataset.tp]))}
   else if(tab==='skills'){panel.innerHTML=`<div class="skl">${SK.map(([k,n,c])=>{const l=L(k),a=xpFor(l),b=xpFor(l+1),p=l>=MAXL?100:(S.sk[k]-a)/(b-a)*100;return`<button class="sk" data-g="${k}"><div><span>${n}</span><b>${l}</b></div><div class="muted"><span>${Math.floor(S.sk[k]).toLocaleString()} xp</span><span>${l>=MAXL?'max':(b-Math.floor(S.sk[k])).toLocaleString()+' to go'}</span></div><div class="pb"><i style="width:${p}%"></i></div></button>`}).join('')}</div><p class="muted">Tap a skill for its level guide. Max level ${MAXL}.</p>`;
     panel.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>openGuide(b.dataset.g))}
   else if(tab==='combat'){const w=wb(),wn=S.eq.w?I[S.eq.w].n:'Bare fists',tot=w.tot||gearTotals();
@@ -373,10 +376,13 @@ function render(){hud();$('ptn').textContent=TABN[tab];
     panel.innerHTML=`<div class="q"><h3>Mabry's Supper ${st(S.q.supper,2)}</h3><p class="muted">${S.q.supper===0?'Speak to Elder Mabry in his house in Hollowmere.':S.q.supper===1?`Bring Mabry 3 cooked pike (${count('pike')}/3) and 5 pine logs (${count('pine')}/5).`:'Mabry ate well. Reward collected.'}</p></div>
     <div class="q"><h3>Ember of the Warden ${st(S.q.ember,2)}</h3><p class="muted">${S.q.supper<2?"Finish Mabry's Supper first.":S.q.ember===0?'Elder Mabry has another request.':S.q.ember===1?(count('ember')?'Bring the ember back to Mabry.':`Defeat the Stone Warden in Warden's Hollow, far to the ${WARDEN?dirName(...WARDEN):'wilds'} of Hollowmere, and take its ember. It is marked on your Map.`):'The Wardenfire blade is yours.'}</p></div>`}
   else if(tab==='menu'){panel.innerHTML=`<h3 style="color:var(--ink2)">How to play</h3><p class="muted">Tap the ground to walk. Tap trees, rocks, water, monsters and people to use them; you keep working until you stop. Long-press or right-click anything for more options. Drag to turn the camera, pinch or scroll to zoom, and tap the minimap to walk to that spot.</p>
-    <div class="row" style="margin:8px 0"><button id="lk">Change look</button>${NET.online?`<button id="lo2" class="sel">Log out</button>`:''}</div>
+    <div class="row" style="margin:8px 0"><button id="lk">Change look</button><button id="fbtn">Forum</button>${NET.online?`<button id="lo2" class="sel">Log out</button>`:''}</div>
+    <div class="row" style="margin:8px 0"><label style="flex:1">Graphics quality <select id="qsel"><option value="auto">Auto (recommended)</option><option value="high">High — RS3 look</option><option value="medium">Medium</option><option value="low">Low — fastest</option></select></label></div>
     ${NET.online?`<p class="muted">You are playing online. Your progress saves to your account automatically — there is no save button to press. Log out takes you back to the start screen.</p>`
     :`<div class="row"><button id="sv">Save now</button><button id="rs">Start over</button></div><p class="muted" id="svm">Progress saves in this browser every 15 seconds.</p>`}`;
     $('lk').onclick=()=>openCreate();
+    $('fbtn').onclick=()=>openForum();
+    {const qs=$('qsel');qs.value=QMODE;qs.onchange=()=>{QMODE=qs.value;try{localStorage.setItem('hm_quality',QMODE)}catch(e){}applyQuality();msg(`Graphics quality: ${qs.options[qs.selectedIndex].text}.`,'good')}}
     if(NET.online)$('lo2').onclick=()=>confirmLogout();
     if(!NET.online){$('sv').onclick=()=>{save();$('svm').textContent='Saved.'};
     $('rs').onclick=()=>dialog('<h2>Start over?</h2><p>This wipes your skills, pack and bank.</p><div class="row"><button id="yes" style="background:var(--red)">Wipe and restart</button><button data-close>Keep playing</button></div>',()=>{$('yes').onclick=()=>{try{localStorage.removeItem(KEY)}catch(e){}wiped=true;location.reload()}})}}
@@ -691,6 +697,11 @@ function openInn(o){const R2=[['Rest by the fire (full health)',15,null,()=>{S.h
     box.querySelectorAll('[data-inn]').forEach(b=>b.onclick=()=>{const[n,c,r,f]=R2[+b.dataset.inn];if(r&&S.renown<r)return msg('You need more renown.','bad');if(c&&count('coins')<c)return msg("You can't afford that.",'bad');if(!r&&c&&n.startsWith('Buy')&&!free())return msg('Your pack is full.','bad');if(r)S.renown-=r;if(c)remove('coins',c);f();dirty=true;openInn(o)})})}
 function openGeneric(o){const L2={smith:['Brannoc: Rustite takes one ore per bar. Greystone needs a rustite ore as flux. Duskiron needs two of its own.','Brannoc: Better tools on your belt mean faster work. Forge a hatchet and pickaxe as soon as you can.'],reeve:['"Keep to the roads, traveller. The cobbles are safer than the woods."'],captain:['"The guard holds the walls. The wilds are your business."']}[o.k]||['They nod at you.'];
   dialog(`<h2>${esc(npcName(o))}</h2><p>${esc(L2[tickN%L2.length])}</p>`)}
+function castTeleport(def){const s=SETT.find(x=>x.name===def.name);if(!s)return;if(L('magic')<def.level)return msg(`You need Magic level ${def.level} to cast the ${def.name} teleport.`,'bad');
+  if(NET.online){NET.teleport(def.name);return}
+  if(document.body.classList.contains('deepwild'))return msg("The Deepwild's grip tears the spell apart. Get out of the Deepwild first.",'bad');
+  let tx=s.x,ty=s.y;if(!passable(tx,ty)){let f=null;for(let r=1;r<=4&&!f;r++)for(let dx=-r;dx<=r&&!f;dx++)for(let dy=-r;dy<=r;dy++)if(passable(s.x+dx,s.y+dy)){f=[s.x+dx,s.y+dy];break}if(!f)return msg('The spell fizzles — there is nowhere to land.','bad');tx=f[0];ty=f[1]}
+  P.path=[];P.act=null;P.x=P.px=tx;P.y=P.py=ty;xp('magic',12+def.level);msg(`You cast the ${def.name} teleport.`,'good');dirty=true;render()}
 function useHearthstone(i){if(P.act&&P.act.type==='fight')return msg("You can't use that in combat.",'bad');S.inv[i]=null;P.path=[];P.act=null;P.x=P.px=SPAWN[0];P.y=P.py=SPAWN[1];msg('The hearthstone flares and you find yourself back in Hollowmere.','lv');dirty=true}
 function intro(){const el=$('intro'),cards=['The realm of Vael was kept safe by its Ember Hearths: great fires that held the wild things of the dark at bay.',`One by one, the hearths have gone cold. Far to the ${wd()} of Hollowmere, a Stone Warden has woken with a stolen ember burning in its chest.`,'You arrive in Hollowmere, a quiet village at the heart of Vael, with a worn hatchet, a worn pickaxe and a few coins. Wren, the village guide, is waiting by the well.'];let i=0;
   const show=()=>{el.innerHTML=`<div class="ic"><small>${i===0?'Hollowmere':'Chapter 0'}</small><p>${esc(cards[i])}</p><div class="row" style="justify-content:center"><button id="iskip">Skip</button><button id="inext" class="sel">${i<cards.length-1?'Continue':'Begin your story'}</button></div></div>`;el.classList.add('open');
@@ -770,7 +781,22 @@ if(THREE.EffectComposer&&THREE.UnrealBloomPass&&THREE.ShaderPass){try{
         c=mix(c,vec3(.55,0.,0.),uHurt*(1.-v)*.8);gl_FragColor=vec4(c,1.);}`});
   composer.addPass(grade)}catch(e){composer=null}}
 if(!composer){renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.95;renderer.outputEncoding=THREE.sRGBEncoding}
-function resize(){const r=cv.getBoundingClientRect();dpr=Math.min(1.75,devicePixelRatio||1);cw=Math.max(1,r.width);ch=Math.max(1,r.height);renderer.setPixelRatio(dpr);renderer.setSize(cw,ch,false);
+
+/* ---------- quality tiers: RS3-leaning visuals, scaled to the device ---------- */
+let QMODE='auto';try{QMODE=localStorage.getItem('hm_quality')||'auto'}catch(e){}
+const QT={high:{dpr:2,bloom:true,shadow:4096,fog:135,pad:132,grass:72,motes:260},medium:{dpr:1.75,bloom:true,shadow:2048,fog:100,pad:100,grass:52,motes:140},low:{dpr:1.25,bloom:false,shadow:1024,fog:72,pad:78,grass:34,motes:0}};
+let QPAD=100,QGRASS=52,QMOTES=140;const useComposer=()=>!!(composer&&Q.bloom);
+let Q=QT.medium;
+function qTier(){if(QMODE!=='auto')return QMODE;const s=Math.min(innerWidth,innerHeight);return s>=760||innerWidth>=1150?'high':s>=420?'medium':'low'}
+function applyQuality(){Q=QT[qTier()]||QT.medium;QPAD=Q.pad;QGRASS=Q.grass;QMOTES=Q.motes;
+  scene.fog.far=Q.fog;sun.shadow.mapSize.set(Q.shadow,Q.shadow);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}
+  [groundTex,stoneTex,roofTex,woodTex].forEach(t=>t.anisotropy=Q.shadow>=4096?8:4);
+  renderer.toneMapping=useComposer()?THREE.NoToneMapping:THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.95;
+  renderer.outputEncoding=useComposer()?THREE.LinearEncoding:THREE.sRGBEncoding;
+  scene.traverse(o=>{if(o.material)o.material.needsUpdate=true});
+  if(typeof resize==='function')resize()}
+applyQuality();
+function resize(){const r=cv.getBoundingClientRect();dpr=Math.min(Q.dpr,devicePixelRatio||1);cw=Math.max(1,r.width);ch=Math.max(1,r.height);renderer.setPixelRatio(dpr);renderer.setSize(cw,ch,false);
   if(composer){composer.setPixelRatio(Math.min(dpr,1.5));composer.setSize(cw,ch)}camera.aspect=cw/ch;camera.updateProjectionMatrix();ov.width=cw*dpr;ov.height=ch*dpr}
 const ro=new ResizeObserver(resize);ro.observe(cv);
 
@@ -879,7 +905,7 @@ for(const[x0,y0,x1,y1]of HOUSES){const parts=[];for(const[x,y]of[[x0,y0],[x1+1,y
 const seabed=new THREE.Mesh(new THREE.PlaneGeometry(1400,1400).rotateX(-Math.PI/2),std(0x1c3436,1));seabed.position.set(W/2,-1.4,H/2);scene.add(seabed);
 waterN.repeat.set(90,90);
 const water=new THREE.Mesh(new THREE.PlaneGeometry(W+500,H+500,1,1).rotateX(-Math.PI/2),new THREE.MeshStandardMaterial({color:lin(0x1f4c5c),roughness:.06,metalness:.1,transparent:true,opacity:.86,normalMap:waterN,normalScale:new THREE.Vector2(.55,.55)}));
-water.position.set(W/2,-.14,H/2);water.receiveShadow=true;scene.add(water);
+water.position.set(W/2,-.14,H/2);water.receiveShadow=true;water.material.envMapIntensity=1.35;scene.add(water);
 
 /* hip roofs, hidden while you stand inside */
 function hipRoof(x0,y0,x1,y1,tint){const ex=.35,w=x1-x0+1+ex*2,d=y1-y0+1+ex*2,cx=(x0+x1+1)/2,cz=(y0+y1+1)/2,hr=1.35,b=1.9,sw=w<d,L=sw?d:w,S=sw?w:d,r=(L-S)/2;
@@ -1519,7 +1545,7 @@ function frame(now){
     if(r.segs)r.segs.forEach((s,i)=>{s.position.x=Math.sin(now/260-i*.9)*.05;s.scale.y=1+Math.sin(now/200-i)*.05});
     if(r.arms)r.arms.forEach((ar,i)=>ar.rotation.x=lg?-lg*1.8:Math.sin(now/700+i*3)*.08);
     if(r.core)r.core.scale.setScalar(1+Math.sin(now/170)*.15)}
-  if(frameN%12===0){for(const ch of chunks){const d=Math.hypot(ch.sph.center.x-camT.x,ch.sph.center.z-camT.z);ch.g.visible=d<dist+88;if(ch.grass)ch.grass.visible=d<52}
+  if(frameN%12===0){for(const ch of chunks){const d=Math.hypot(ch.sph.center.x-camT.x,ch.sph.center.z-camT.z);ch.g.visible=d<dist+QPAD;if(ch.grass)ch.grass.visible=d<QGRASS}
     for(const m of mons)m.near=Math.abs(m.x-ex)+Math.abs(m.y-ey)<70}
   let best=null,bd=10;
   for(const g of animObjs){const u=g.userData;if(!g.parent.visible||Math.abs(g.position.x-ex)+Math.abs(g.position.z-ey)>50)continue;if(u.jet)u.jet.scale.y=1+Math.sin(now/120)*.08;if(u.orb){u.orb.position.y=1.14+Math.sin(now/450+g.position.x)*.06;u.orb.rotation.y=now/900}if(u.ring){u.ring.position.y=u.orb?u.orb.position.y:1.12;u.ring.rotation.z=now/1200}
@@ -1531,7 +1557,7 @@ function frame(now){
   if(best){fireLight.position.set(best.position.x,best.position.y+.9,best.position.z+.3);fireLight.intensity=3.2+Math.sin(now/90)*.6+Math.random()*.4}else fireLight.intensity=0;
   for(const[x,y,z,r]of emitters)if(Math.hypot(x-ex,z-ey)<20&&Math.random()<dt*r*3)puff(x,y,z,1);
   for(const p of puffs){if(!p.s.visible)continue;p.age+=dt;if(p.age>p.life){p.s.visible=false;continue}const k=p.age/p.life;p.s.position.y+=dt*(p.big?.7:.45);p.s.position.x+=dt*.25;p.s.scale.setScalar((p.big?.5:.3)+k*(p.big?1.8:1.1));p.s.material.opacity=(k<.15?k/.15:1-k)*(p.big?.55:.4)}
-  {const pa=motes.geometry.attributes.position.array;for(let i=0;i<pa.length;i+=3){pa[i]+=Math.sin(now/1700+i)*dt*.15;pa[i+1]+=Math.sin(now/1300+i*.7)*dt*.08;pa[i+2]+=Math.cos(now/1900+i)*dt*.15;
+  motes.visible=QMOTES>0;motes.geometry.setDrawRange(0,Math.min(QMOTES,240));if(QMOTES>0){const pa=motes.geometry.attributes.position.array;for(let i=0;i<pa.length;i+=3){pa[i]+=Math.sin(now/1700+i)*dt*.15;pa[i+1]+=Math.sin(now/1300+i*.7)*dt*.08;pa[i+2]+=Math.cos(now/1900+i)*dt*.15;
     for(let ax=0;ax<3;ax+=2){const c=ax?camT.z:camT.x;if(pa[i+ax]<c-12)pa[i+ax]+=24;else if(pa[i+ax]>c+12)pa[i+ax]-=24}if(pa[i+1]<camT.y+.2)pa[i+1]+=3;else if(pa[i+1]>camT.y+3.5)pa[i+1]-=3}motes.geometry.attributes.position.needsUpdate=true}
   for(const r of roofs)r.m.visible=!(P.x>=r.x0&&P.x<=r.x1&&P.y>=r.y0&&P.y<=r.y1);
   waterN.offset.set(now/60000,now/90000);
@@ -1542,7 +1568,7 @@ function frame(now){
   _v.copy(SUN).multiplyScalar(45);sun.position.copy(camT).add(_v);sun.target.position.copy(camT);
   if(sky)sky.position.set(camT.x,0,camT.z);
   const hurt=S.hp<maxHp()*.3&&S.hp>0?.5+Math.sin(now/250)*.25:Math.max(0,1-(now-P.hitT)/350)*.6;
-  if(composer){grade.uniforms.uHurt.value=hurt;composer.render()}else renderer.render(scene,camera);
+  if(useComposer()){grade.uniforms.uHurt.value=hurt;composer.render()}else renderer.render(scene,camera);
   updateProjectiles(now);overlay(now,t,ex,ey,py);drawMini();requestAnimationFrame(frame)}
 
 function drawBubble(p,text){og.font='600 12px Manrope,system-ui';const words=text.split(/\s+/),lines=[];let line='';
@@ -1733,9 +1759,41 @@ $('chatin').addEventListener('keydown',e=>{if(e.key!=='Enter')return;const v=e.t
 function closeLogin(){$('login').classList.remove('open')}
 function openNews(){dialog(`<h2>Hollowmere News</h2><p><b style="color:var(--gold)">Hollowmere is live.</b> The realm is open: create an account, confirm your email, and your character saves on the server — log in on any device and carry on where you left off.</p><p class="muted">Latest changes: characters have been rebuilt with shaped bodies, woven cloth and proper faces, and the townsfolk now dress their roles — the captain wears mail with sword and shield, the smith has his apron, the trader carries a pack, and farmers have straw hats and pitchforks. You now face the way you walk and strides match the ground, chat appears above characters' heads, staff have an admin panel with an item catalogue, and the login screen and panels have this new wood-and-gold look.</p>`,null)}
 const lnb=$('lnews');if(lnb)lnb.onclick=()=>openNews();
+/* ---------- landing extras: install prompt, forum, highscores ---------- */
+let installEvt=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;const b=$('go-install');if(b)b.hidden=false});
+const fwhen=ts=>{const d=new Date(ts);return d.toLocaleDateString([],{day:'numeric',month:'short'})+', '+d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})};
+function openForum(){$('forum').classList.add('open');forumBoards()}
+function closeForum(){$('forum').classList.remove('open')}
+$('fclose').onclick=closeForum;$('fback').onclick=()=>forumBoards();
+const fPostBox=(label)=>NET.hasSession()?`<textarea id="ftext" maxlength="2000" placeholder="Write as ${esc(myName||'your character')}…"></textarea><div class="row"><button id="fpost" class="sel">${label}</button><span class="fnote" id="fnote"></span></div>`:`<p class="fnote">You are reading as a guest. <button id="flogin" class="lnk">Log in with your game account</button> to post — the forum uses the same login as the game.</p>`;
+function fBindLogin(){const b=$('flogin');if(b)b.onclick=()=>{closeForum();loginView('login')}}
+async function forumBoards(){$('ftitle').textContent='Forum';$('fback').hidden=true;const b=$('fbody');b.innerHTML='<p class="fnote">Loading…</p>';
+  try{const d=await NET.forumGet('/boards');b.innerHTML=d.boards.map(x=>`<button class="frow" data-b="${x.id}"><span class="ft">${esc(x.name)}</span><span>${esc(x.desc)}</span><span class="fm">${x.threads} thread${x.threads===1?'':'s'}${x.latest?` · latest “${esc(x.latest.title)}” by ${esc(x.latest.authorName)}`:''}</span></button>`).join('');
+    b.querySelectorAll('[data-b]').forEach(el=>el.onclick=()=>forumThreads(el.dataset.b,d.boards.find(x=>x.id===el.dataset.b)))}catch(e){b.innerHTML=`<p class="fnote bad">${esc(e.message)}</p>`}}
+async function forumThreads(boardId,board){$('ftitle').textContent=board?board.name:'Board';$('fback').hidden=false;$('fback').onclick=()=>forumBoards();const b=$('fbody');b.innerHTML='<p class="fnote">Loading…</p>';
+  try{const d=await NET.forumGet('/threads?board='+encodeURIComponent(boardId));
+    const canStart=!board?.staffPost||(myRole==='admin'||myRole==='moderator');
+    b.innerHTML=(NET.hasSession()&&canStart?`<input id="ftitle2" class="ftext" maxlength="80" placeholder="New thread title…">${fPostBox('Start thread')}`:board?.staffPost?'<p class="fnote">Announcements are posted by the Hollowmere team. You can still reply to them.</p>':fPostBox('Start thread'))+'<div id="flist">'+(d.threads.length?d.threads.map(t=>`<button class="frow" data-t="${t.id}"><span class="ft">${esc(t.title)}</span><span class="fm">by ${esc(t.author)} · ${t.posts} post${t.posts===1?'':'s'} · last ${fwhen(t.lastAt)}</span></button>`).join(''):'<p class="fnote">No threads yet. Start the first one.</p>')+'</div>';
+    if(!NET.hasSession())fBindLogin();
+    b.querySelectorAll('[data-t]').forEach(el=>el.onclick=()=>forumThread(+el.dataset.t,boardId,board));
+    const pb=$('fpost');if(pb)pb.onclick=async()=>{const note=$('fnote');try{const r=await NET.forumPost('/threads',{board:boardId,title:$('ftitle2').value,body:$('ftext').value});forumThread(r.id,boardId,board)}catch(e){note.textContent=e.message;note.classList.add('bad')}}}
+  catch(e){b.innerHTML=`<p class="fnote bad">${esc(e.message)}</p>`}}
+async function forumThread(id,boardId,board){$('fback').hidden=false;const b=$('fbody');b.innerHTML='<p class="fnote">Loading…</p>';
+  try{const d=await NET.forumGet('/threads/'+id);$('ftitle').textContent=d.thread.title;
+    b.innerHTML=d.posts.map(p=>`<div class="fpost"><div class="fh"><b>${esc(p.author)}</b><span>${fwhen(p.at)}</span></div><p>${esc(p.body)}</p></div>`).join('')+fPostBox('Reply');
+    if(!NET.hasSession())fBindLogin();
+    const pb=$('fpost');if(pb)pb.onclick=async()=>{const note=$('fnote');try{await NET.forumPost(`/threads/${id}/posts`,{body:$('ftext').value});forumThread(id,boardId,board)}catch(e){note.textContent=e.message;note.classList.add('bad')}};
+    $('fback').onclick=()=>forumThreads(boardId,board)}
+  catch(e){b.innerHTML=`<p class="fnote bad">${esc(e.message)}</p>`}}
+async function fillScores(){const el=$('hs');if(!el)return;try{const d=await NET.highscores();
+    const card=(name,rows)=>`<div class="hscard"><h3>${esc(name)}</h3>${rows.length?rows.map((r,i)=>`<div><span>${i+1}. ${esc(r.name)}</span><b>${r.level}</b></div>`).join(''):'<div><span class="muted">No scores yet</span></div>'}</div>`;
+    el.innerHTML=`<div class="hsgrid">${card('Overall',d.overall)}${d.skills.map(s=>card(s.name,s.top)).join('')}</div>`}
+  catch(e){el.innerHTML=`<p class="note">${esc(e.message)}</p>`}}
+
 function loginView(view,note){const L=$('login');L.classList.add('open');const f=(id,label,type='text',ac='')=>`<label>${label}<input id="${id}" type="${type}" autocomplete="${ac}" required></label>`;
   const v={
-    start:`<h2 class="logo">Hollowmere</h2><p>Play online with others, or keep playing on this device.</p><div class="lrow"><button id="go-login" class="sel">Log in</button><button id="go-reg">Create account</button></div><button id="go-off" class="steel">Play offline</button>`,
+    start:`<h2 class="logo">Hollowmere</h2><p>A browser MMORPG of hearths, ember and old roads. Train 15 skills, fight monsters, finish quests and make your name — free, right in your browser.</p><div class="lrow"><button id="go-login" class="sel">Log in</button><button id="go-reg">Create account</button></div><div class="lrow"><button id="go-scores">Highscores</button><button id="go-forum">Forum</button></div><button id="go-off" class="steel">Play offline</button><button id="go-install" class="steel" hidden>Install the app</button>`,
+    scores:`<h2>Highscores</h2><p>The top five names in every skill, straight from the server.</p><div id="hs"><p class="note">Loading…</p></div><div class="lrow"><button id="go-start">Back</button></div>`,
     login:`<h2>Log in</h2>${f('le','Email','email','email')}${f('lp','Password','password','current-password')}<div class="lrow"><button id="do-login" class="sel">Log in</button><button id="go-start">Back</button></div><button id="go-forgot" class="lnk">Forgot password?</button>`,
     reg:`<h2>Create account</h2>${f('rn','Character name','text','username')}${f('re','Email','email','email')}${f('rp','Password (10+ characters)','password','new-password')}<label>How you play<select id="rm"><option value="wayfarer">Wayfarer: the standard way</option><option value="lone_hearth">Lone Hearth: only use what you gather and earn yourself</option><option value="emberbound">Emberbound: one life, then you carry on as a Wayfarer</option></select></label><div class="lrow"><button id="do-reg" class="sel">Create</button><button id="go-start">Back</button></div>`,
     forgot:`<h2>Reset password</h2>${f('fe','Email','email','email')}<div class="lrow"><button id="do-forgot" class="sel">Send link</button><button id="go-login">Back</button></div>`,
@@ -1743,6 +1801,9 @@ function loginView(view,note){const L=$('login');L.classList.add('open');const f
   L.querySelector('.lb').innerHTML=v+`<p class="note">${esc(note||'')}</p><p class="note"><a href="/terms.html" target="_blank" rel="noopener">Terms of Use</a> · <a href="/privacy.html" target="_blank" rel="noopener">Privacy Policy</a></p>`;
   const on=(id,fn)=>{const b=$(id);if(b)b.onclick=async()=>{const n=L.querySelector('.note');n.textContent='…';try{await fn()}catch(e){n.textContent=e.message}}};
   on('go-login',()=>loginView('login'));on('go-reg',()=>loginView('reg'));on('go-start',()=>loginView('start'));on('go-forgot',()=>loginView('forgot'));on('go-off',async()=>closeLogin());
+  on('go-scores',()=>{loginView('scores');fillScores()});on('go-forum',()=>openForum());
+  on('go-install',async()=>{if(installEvt){installEvt.prompt();installEvt=null}});
+  if(view==='start'&&installEvt){const b=$('go-install');if(b)b.hidden=false}
   on('do-login',async()=>{await NET.login($('le').value,$('lp').value);NET.connect(handlers)});
   on('do-reg',async()=>{const r=await NET.register($('re').value,$('rp').value,$('rn').value,$('rm').value);loginView('login',r.message)});
   on('do-forgot',async()=>{const r=await NET.requestReset($('fe').value);loginView('login',r.message)});

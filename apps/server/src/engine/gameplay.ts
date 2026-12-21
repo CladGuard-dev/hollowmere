@@ -1,4 +1,4 @@
-import { VIEW_DISTANCE, levelForXp, xpForLevel, type ClientPacket, type Look, type ServerPacket } from '@hollowmere/shared';
+import { VIEW_DISTANCE, levelForXp, xpForLevel, teleportTable, type ClientPacket, type Look, type ServerPacket } from '@hollowmere/shared';
 import type { GameData } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
 import { DEEPWILD_NAME, inDeepwild, type World, type WorldObject } from '@hollowmere/world';
@@ -238,6 +238,7 @@ export class Gameplay {
     switch (pk.t) {
       case 'interact': return this.interact(p, d, pk.objectId);
       case 'item': return this.itemAction(p, d, pk.slot, pk.action);
+      case 'teleport': return this.teleportTo(p, d, pk.to);
       case 'unequip': return void this.mutate(p, d, (c) => L.unequip(c, pk.slot));
       case 'swap': return void this.mutate(p, d, (c) => L.moveSlot(c, pk.from, pk.to));
       case 'bank': return this.bank(p, d, pk.action, pk.slot, pk.qty);
@@ -252,6 +253,27 @@ export class Gameplay {
       case 'style': return this.combat.setStyle(p.id, pk.style as Style);
       default:
     }
+  }
+
+  /** Teleport spells: one per settlement, each gated on its own Magic level. The Deepwild blocks them. */
+  private teleportTo(p: PlayerState, d: PlayerData, to: string) {
+    const s = this.world.data.settlements.find((x) => x.name === to);
+    if (!s) return;
+    const req = teleportTable(this.world.data.settlements).find((x) => x.name === to)?.level ?? 1;
+    if (this.level(d, 'magic') < req) return this.say(p, `You need Magic level ${req} to cast the ${s.name} teleport.`, 'bad');
+    if (d.danger) return this.say(p, "The Deepwild's grip tears the spell apart. Get out of the Deepwild first.", 'bad');
+    let tx = s.x, ty = s.y;
+    if (!this.world.passable(tx, ty)) {
+      let found = false;
+      for (let r = 1; r <= 4 && !found; r++) for (let dx = -r; dx <= r && !found; dx++) for (let dy = -r; dy <= r; dy++)
+        if (this.world.passable(s.x + dx, s.y + dy)) { tx = s.x + dx; ty = s.y + dy; found = true; break; }
+      if (!found) return this.say(p, 'The spell fizzles — there is nowhere to land.', 'bad');
+    }
+    this.combat.stop(p.id);
+    d.action = null;
+    this.engine.teleport(p.id, tx, ty);
+    this.say(p, `You cast the ${s.name} teleport.`, 'good');
+    void this.grantXp(p, d, 'magic', 12 + req);
   }
 
   private interact(p: PlayerState, d: PlayerData, tile: number) {

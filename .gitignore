@@ -7,3 +7,4 @@ coverage/
 dump.rdb
 e2e-online.png
 apps/client/dist/
+apps/client/public/icons/

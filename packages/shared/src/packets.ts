@@ -23,6 +23,7 @@ export const ClientPacket = z.discriminatedUnion('t', [
   /** Which skill melee hits train: attack (accuracy), strength (damage) or defence. */
   z.object({ t: z.literal('style'), seq, style: z.enum(['attack', 'strength', 'defence']) }),
   z.object({ t: z.literal('item'), seq, slot: z.number().int().min(0).max(27), action: z.enum(['eat', 'equip', 'drop', 'light']) }),
+  z.object({ t: z.literal('teleport'), seq, to: z.string().min(1).max(40) }),
   z.object({ t: z.literal('unequip'), seq, slot: z.number().int().min(0).max(7) }),
   z.object({ t: z.literal('swap'), seq, from: z.number().int().min(0).max(27), to: z.number().int().min(0).max(27) }),
   z.object({ t: z.literal('bank'), seq, action: z.enum(['open', 'deposit', 'withdraw', 'deposit_all']), slot: z.number().int().min(0).max(799).optional(), qty: z.union([z.number().int().min(1).max(2_147_483_647), z.literal('all')]).optional() }),

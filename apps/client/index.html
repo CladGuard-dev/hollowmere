@@ -2,6 +2,15 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Hollowmere</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#17100b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Hollowmere">
 <meta name="claude:search" content="Hollowmere is an original browser RPG in the classic point-and-click skilling style. Tap to walk a tile world, chop trees, mine ore, fish, cook, light fires, smith gear, bank items, trade and fight monsters to finish quests. A large realistic 3D fantasy continent with villages, towns and walled cities linked by roads, dynamic sky, soft shadows, wind-blown grass and water, viewed with an orbiting camera. Similar to old-school fantasy MMORPG skillers.">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -118,10 +127,35 @@ body.deepwild #netst::after{content:' · Deepwild';color:#ff8a70}
     <div id="load"><div class="ldin"><div class="ldgem">◆</div><h1>Hollowmere</h1><p>Building the world…</p></div></div>
     <div id="ctx"></div>
     <div id="login"><div id="lutils"><span class="srv" id="lsrv">Server Status: <b>Offline</b></span></div><button id="lnews">📰 Hollowmere News · Patch Notes</button><div class="lb wood"></div></div>
+    <style>
+    #login .lb{max-height:calc(100dvh - 30px);overflow-y:auto}
+    #forum{position:fixed;inset:0;z-index:40;display:none;background:#060505c9;padding:10px}
+    #forum.open{display:grid;place-items:center}
+    .fbox{width:min(680px,96vw);height:min(86dvh,760px);display:flex;flex-direction:column;border-radius:12px;padding:12px}
+    .fhead{display:flex;align-items:center;gap:8px;margin-bottom:8px}.fhead h2{flex:1;color:var(--ink2);font-size:22px}
+    #fbody{overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding-right:2px}
+    .frow{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:10px 12px;min-height:0}
+    .frow .ft{font:700 15px Cinzel,serif;color:var(--gold)}
+    .frow .fm{font-size:12px;color:var(--dim)}
+    .fpost{background:#00000030;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+    .fpost .fh{display:flex;justify-content:space-between;font-size:12px;color:var(--dim);margin-bottom:4px}
+    .fpost .fh b{color:var(--teal);font-size:13px}
+    .fpost p{margin:0;white-space:pre-wrap;word-break:break-word}
+    .fbox textarea,.fbox input.ftext{width:100%;background:var(--pan);border:1px solid var(--line);border-radius:8px;color:var(--ink);padding:8px;font:inherit}
+    .fbox textarea{min-height:74px;resize:vertical}
+    .fnote{font-size:13px;color:var(--dim)}.fnote.bad{color:var(--red)}
+    .hsgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:8px}
+    .hscard{background:#00000030;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+    .hscard h3{color:var(--gold);font-size:14px;margin-bottom:4px}
+    .hscard div{display:flex;justify-content:space-between;font-size:13px;padding:1px 0}
+    .hscard div b{color:var(--ink2)}
+    </style>
+    <div id="forum"><div class="fbox wood"><div class="fhead"><h2 id="ftitle">Forum</h2><button id="fback" hidden>← Boards</button><button id="fclose" aria-label="Close forum">✕</button></div><div id="fbody"></div></div></div>
   </div>
   <aside id="side" class="wood">
     <nav id="tabs">
       <button data-t="combat" aria-label="Combat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4l11 11M20 4L9 15M13 17l4 4M11 17l-4 4M15 15l2-2M9 15l-2-2"/></svg></button>
+      <button data-t="spells" aria-label="Spells"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19L16 8"/><path d="M15.5 3.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/><path d="M19 12.5l.5 1.3 1.3.5-1.3.5L19 16l-.5-1.2-1.2-.5 1.2-.5z"/></svg></button>
       <button data-t="skills" aria-label="Skills"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 20v-6M10 20V9M15 20v-8M20 20V4M3 20h19"/></svg></button>
       <button data-t="quests" aria-label="Quests"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 4h11a2 2 0 012 2v12a2 2 0 01-2 2H8a3 3 0 01-3-3V5"/><path d="M9 9h6M9 13h6"/><circle cx="5" cy="5" r="1.5"/></svg></button>
       <button data-t="pack" class="on" aria-label="Pack"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M7 8V6a5 5 0 0110 0v2"/><rect x="4" y="8" width="16" height="13" rx="3"/><path d="M4 13h16M11 13v3h2v-3"/></svg></button>
