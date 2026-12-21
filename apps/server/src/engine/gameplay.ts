@@ -4,6 +4,7 @@ import type { World, WorldObject } from '@hollowmere/world';
 import type { ItemService } from '../items/service.js';
 import * as L from '../items/logic.js';
 import type { GameEngine, PlayerState } from './engine.js';
+import { Combat, type Style } from './combat.js';
 
 /** Ground items stay private to whoever dropped them for 60 s, then everyone can see them for 60 s, then they vanish. */
 export const GROUND_PRIVATE_TICKS = 100;
@@ -15,7 +16,7 @@ type Action =
   | { kind: 'cook'; tile: number; started: number }
   | { kind: 'smelt'; tile: number; started: number }
   | { kind: 'light'; slot: number; started: number };
-interface PlayerData {
+export interface PlayerData {
   characterId: number;
   inv: L.Containers;
   xp: Record<string, number>;
@@ -41,14 +42,17 @@ export class Gameplay {
   readonly depleted = new Map<number, number>();
   readonly fires = new Map<number, number>();
   private groundSeq = 1;
+  readonly combat: Combat;
   private pending = new Set<Promise<unknown>>();
 
-  constructor(private readonly engine: GameEngine, private readonly items: ItemService, private readonly game: GameData, private readonly rand: () => number = Math.random) {}
+  constructor(private readonly engine: GameEngine, private readonly items: ItemService, private readonly game: GameData, private readonly rand: () => number = Math.random) {
+    this.combat = new Combat(engine, this, game, rand);
+  }
 
   private get world(): World {
     return this.engine.world;
   }
-  private say(p: PlayerState, text: string, kind: 'game' | 'good' | 'bad' | 'level' = 'game') {
+  say(p: PlayerState, text: string, kind: 'game' | 'good' | 'bad' | 'level' = 'game') {
     p.send({ t: 'msg', text, kind });
   }
   private level(d: PlayerData, skill: string) {
@@ -81,7 +85,7 @@ export class Gameplay {
       return result;
     });
   }
-  private async grantXp(p: PlayerState, d: PlayerData, skill: string, gained: number) {
+  async grantXp(p: PlayerState, d: PlayerData, skill: string, gained: number) {
     const before = this.level(d, skill);
     const total = await this.items.addXp(d.characterId, skill, gained);
     d.xp[skill] = total;
@@ -98,6 +102,7 @@ export class Gameplay {
     const [inv, xp] = await Promise.all([this.items.load(characterId), this.items.xp(characterId)]);
     const d: PlayerData = { characterId, inv, xp, hp: Math.max(1, Math.min(hp, levelForXp(xp.hitpoints ?? 0))), action: null, bankTile: null, bankPending: false, groundSeen: new Set(), chain: Promise.resolve() };
     this.data.set(p.id, d);
+    this.combat.join(p);
     this.sendItems(p, d);
     p.send({ t: 'skills', xp: Object.fromEntries(Object.entries(xp).map(([k, v]) => [k, Math.floor(v)])), hp: d.hp });
     const changes: [number, 'depleted' | 'fire'][] = [...[...this.depleted.keys()].map((k) => [k, 'depleted'] as [number, 'depleted']), ...[...this.fires.keys()].map((k) => [k, 'fire'] as [number, 'fire'])];
@@ -106,6 +111,7 @@ export class Gameplay {
   async leave(id: number) {
     const d = this.data.get(id);
     await d?.chain;
+    this.combat.leave(id);
     this.data.delete(id);
     return d;
   }
@@ -113,6 +119,7 @@ export class Gameplay {
     return this.data.get(id)?.hp;
   }
   onMove(id: number) {
+    this.combat.stop(id);
     const d = this.data.get(id);
     if (d) {
       d.action = null;
@@ -163,6 +170,8 @@ export class Gameplay {
       case 'bank': return this.bank(p, d, pk.action, pk.slot, pk.qty);
       case 'pickup': return this.pickup(p, d, pk.groundId);
       case 'make': return this.make(p, d, pk.recipe);
+      case 'attack': return this.combat.attack(p, pk.npcId);
+      case 'style': return this.combat.setStyle(p.id, pk.style as Style);
       default:
     }
   }
@@ -199,7 +208,7 @@ export class Gameplay {
       if (d.hp >= max) return this.say(p, "You're not hungry.");
       return void this.mutate(p, d, (c) => L.eat(this.game, c, slot), (heal) => {
         d.hp = Math.min(max, d.hp + heal);
-        p.send({ t: 'skills', xp: d.xp, hp: d.hp });
+        p.send({ t: 'hp', hp: d.hp, max });
         this.say(p, `You eat the ${this.game.itemMap.get(s.item)?.name.toLowerCase()}.`, 'good');
       });
     }
@@ -209,8 +218,7 @@ export class Gameplay {
       if (def && !def.tradeable) return this.say(p, 'You should keep that.', 'bad');
       const at = { x: p.x, y: p.y };
       return void this.mutate(p, d, (c) => L.takeSlot(c, slot), (stack) => {
-        const id = this.groundSeq++;
-        this.ground.set(id, { id, item: stack.item, qty: stack.qty, ...at, owner: p.id, publicAt: this.engine.tick + GROUND_PRIVATE_TICKS, goneAt: this.engine.tick + GROUND_PRIVATE_TICKS + GROUND_PUBLIC_TICKS });
+        this.spawnGround(stack.item, stack.qty, at.x, at.y, p.id);
       });
     }
     if (action === 'light') {
@@ -280,9 +288,33 @@ export class Gameplay {
     return null;
   }
 
+  /** Grants XP in order with the player's other item work. */
+  awardXp(p: PlayerState, d: PlayerData, skill: string, amount: number) {
+    return this.queue(p, d, () => this.grantXp(p, d, skill, amount));
+  }
+  /** Stops whatever skilling the player was doing. */
+  cancelAction(id: number) {
+    const d = this.data.get(id);
+    if (d) {
+      d.action = null;
+      d.bankPending = false;
+    }
+  }
+  /** Puts an item on the ground, private to `owner` at first. */
+  spawnGround(item: string, qty: number, x: number, y: number, owner: number) {
+    const id = this.groundSeq++;
+    this.ground.set(id, { id, item, qty, x, y, owner, publicAt: this.engine.tick + GROUND_PRIVATE_TICKS, goneAt: this.engine.tick + GROUND_PRIVATE_TICKS + GROUND_PUBLIC_TICKS });
+    return id;
+  }
+  /** Takes coins from the pack and drops them where the player fell. */
+  loseCoins(p: PlayerState, d: PlayerData, qty: number, x: number, y: number) {
+    return this.mutate(p, d, (c) => L.removeFromInventory(c, 'coins', qty), () => this.spawnGround('coins', qty, x, y, p.id));
+  }
+
   /** Called once per tick by the engine after movement. */
   tick() {
     const now = this.engine.tick;
+    this.combat.tick();
     for (const [tile, at] of this.depleted) if (now >= at) {
       this.depleted.delete(tile);
       this.broadcastObject(tile, 'ready');

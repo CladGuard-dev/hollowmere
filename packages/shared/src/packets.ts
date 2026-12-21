@@ -15,6 +15,8 @@ export const ClientPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('move'), seq, to: tile, run: z.boolean() }),
   z.object({ t: z.literal('interact'), seq, objectId: id, option: z.number().int().min(0).max(9) }),
   z.object({ t: z.literal('attack'), seq, npcId: id }),
+  /** Which skill melee hits train: attack (accuracy), strength (damage) or defence. */
+  z.object({ t: z.literal('style'), seq, style: z.enum(['attack', 'strength', 'defence']) }),
   z.object({ t: z.literal('item'), seq, slot: z.number().int().min(0).max(27), action: z.enum(['eat', 'equip', 'drop', 'light']) }),
   z.object({ t: z.literal('unequip'), seq, slot: z.number().int().min(0).max(3) }),
   z.object({ t: z.literal('swap'), seq, from: z.number().int().min(0).max(27), to: z.number().int().min(0).max(27) }),
@@ -53,6 +55,14 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('ground'), add: z.array(z.tuple([id, z.string(), z.number().int(), coord, coord])), gone: z.array(id) }),
   /** World objects that changed: [tile index, state] where state is 'depleted', 'ready', 'fire' or 'none'. */
   z.object({ t: z.literal('objects'), changes: z.array(z.tuple([z.number().int(), z.enum(['depleted', 'ready', 'fire', 'none'])])) }),
+  /** Monsters entering view ([id, kind, x, y, hp, maxHp]), moving ([id, x, y]) and leaving view or dying. */
+  z.object({ t: z.literal('npcs'), add: z.array(z.tuple([id, z.string(), coord, coord, z.number().int(), z.number().int()])), move: z.array(z.tuple([id, coord, coord])), gone: z.array(id) }),
+  /** Damage seen this tick: [0 = monster | 1 = player, id, damage (0 = miss), hp left]. */
+  z.object({ t: z.literal('hits'), list: z.array(z.tuple([z.union([z.literal(0), z.literal(1)]), id, z.number().int(), z.number().int()])) }),
+  /** The player's own hitpoints after any change. */
+  z.object({ t: z.literal('hp'), hp: z.number().int(), max: z.number().int() }),
+  /** The player died and woke at (x, y). */
+  z.object({ t: z.literal('died'), x: coord, y: coord, dropped: z.number().int() }),
   z.object({ t: z.literal('kick'), reason: z.string() }),
 ]);
 export type ServerPacket = z.infer<typeof ServerPacket>;

@@ -58,6 +58,18 @@ export class GameEngine {
     set.add(p.id);
   }
 
+  /** Moves a player instantly (death, teleports). */
+  teleport(id: number, x: number, y: number) {
+    const p = this.players.get(id);
+    if (!p) return;
+    const spot = this.world.passable(x, y) ? { x, y } : this.world.spawn;
+    p.x = spot.x;
+    p.y = spot.y;
+    p.path = [];
+    p.dirty = true;
+    this.place(p);
+  }
+
   join(id: number, name: string, x: number, y: number, energy: number, send: PlayerState['send']) {
     this.players.get(id)?.send({ t: 'kick', reason: 'logged_in_elsewhere' });
     const spot = this.world.passable(x, y) ? { x, y } : this.world.spawn;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { World, generateWorld, TILE } from '../src/index.js';
+import { World, generateWorld, spawnMonsters, TILE } from '../src/index.js';
 
 describe('world generation', () => {
   const w = new World();
@@ -52,5 +52,17 @@ describe('collision', () => {
       expect(w.canStep(px, py, nx - px, ny - py)).toBe(true);
       px = nx; py = ny;
     }
+  });
+});
+
+describe('monster spawns', () => {
+  it('are deterministic, walkable, and include the Stone Warden', () => {
+    const w = new World();
+    const a = spawnMonsters(w), b = spawnMonsters(w);
+    expect(a).toEqual(b);
+    expect(a.length).toBeGreaterThan(150);
+    expect(a.every((m) => w.passable(m.x, m.y))).toBe(true);
+    expect(a.filter((m) => m.kind === 'stone_warden')).toHaveLength(1);
+    expect(a.filter((m) => m.kind === 'mudling').length).toBeGreaterThanOrEqual(7);
   });
 });

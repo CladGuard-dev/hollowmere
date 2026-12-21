@@ -90,3 +90,55 @@ export class World {
     return this.findPath(sx, sy, (x, y) => x === tx && y === ty, limit) ?? (this.passable(tx, ty) ? null : this.findPath(sx, sy, (x, y) => Math.max(Math.abs(x - tx), Math.abs(y - ty)) <= 1, limit));
   }
 }
+
+export type MonsterKind = 'mudling' | 'thornwolf' | 'cave_grub' | 'duskbear' | 'stone_warden';
+export interface MonsterSpawn { kind: MonsterKind; x: number; y: number }
+
+/**
+ * Where monsters live. Deterministic for a given world and seed, so the server and an offline client agree.
+ * Gentle mudlings ring the starting village; tougher creatures live further out; the Stone Warden guards its lair.
+ */
+export function spawnMonsters(world: World, seed = 777, count = 190): MonsterSpawn[] {
+  let s = seed;
+  const rng = () => {
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const RI = (a: number, b: number) => a + Math.floor(rng() * (b - a + 1));
+  const { start, settlements, warden } = world.data;
+  const near = (x: number, y: number, pad: number) => settlements.some((st) => Math.hypot(st.x - x, st.y - y) < st.r + pad);
+  const isWay = (t: number) => t === TILE.PATH || t === TILE.BRIDGE || t === TILE.ROAD || t === TILE.PAVING;
+  const taken = new Set<number>();
+  const out: MonsterSpawn[] = [];
+  const add = (kind: MonsterKind, x: number, y: number) => {
+    taken.add(y * world.W + x);
+    out.push({ kind, x, y });
+  };
+  for (let n = 0, tr = 0; n < 7 && tr < 3000; tr++) {
+    const a = rng() * 6.28, d = 11 + rng() * 12;
+    const x = Math.round(start.x + Math.cos(a) * d), y = Math.round(start.y + Math.sin(a) * d);
+    if (world.passable(x, y) && !near(x, y, 3) && !isWay(world.tile(x, y)) && !taken.has(y * world.W + x)) {
+      add('mudling', x, y);
+      n++;
+    }
+  }
+  for (let tr = 0; out.length < count && tr < 60_000; tr++) {
+    const x = RI(3, world.W - 4), y = RI(3, world.H - 4);
+    if (!world.passable(x, y) || near(x, y, 6) || taken.has(y * world.W + x)) continue;
+    const t = world.tile(x, y);
+    if (isWay(t)) continue;
+    const d = Math.hypot(x - start.x, y - start.y);
+    if (d < 24) continue;
+    const kind: MonsterKind = t === TILE.MUD ? (d < 90 || rng() < 0.5 ? 'mudling' : 'thornwolf')
+      : t === TILE.ROCKY ? (d < 40 ? 'mudling' : 'cave_grub')
+      : d < 42 ? 'mudling'
+      : d < 80 ? (rng() < 0.7 ? 'thornwolf' : 'mudling')
+      : d < 105 ? (rng() < 0.55 ? 'thornwolf' : 'cave_grub')
+      : rng() < 0.4 ? 'duskbear' : rng() < 0.6 ? 'thornwolf' : 'cave_grub';
+    add(kind, x, y);
+  }
+  if (warden) add('stone_warden', warden[0], warden[1]);
+  return out;
+}

@@ -72,8 +72,6 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
           for (const o of targets) o.send({ t: 'chat', from: me.name, channel: packet.channel, text });
           return;
         }
-        case 'attack':
-          return send({ t: 'error', code: 'not_ready', message: 'Combat arrives in Phase 4.' });
         default: {
           const me = engine.players.get(playerId);
           if (me) gameplay.handle(me, packet);

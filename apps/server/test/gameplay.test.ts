@@ -49,7 +49,9 @@ async function run(ticks: number) {
 }
 /** A world object of the given kind with a walkable tile beside it. */
 function besideObject(match: (t: string, k?: string) => boolean) {
-  for (let i = 0; i < world.data.obj.length; i++) {
+  // Nearest to the starting village first, where no aggressive monsters live.
+  const order = [...world.data.obj.keys()].sort((a, b) => Math.hypot(a % world.W - world.spawn.x, Math.floor(a / world.W) - world.spawn.y) - Math.hypot(b % world.W - world.spawn.x, Math.floor(b / world.W) - world.spawn.y));
+  for (const i of order) {
     const o = world.data.obj[i];
     if (!o || !match(o.t, o.k)) continue;
     const x = i % world.W, y = Math.floor(i / world.W);
@@ -72,7 +74,7 @@ describe('gathering', () => {
     await run(9);
     expect(pl.has('pine_logs')).toBeGreaterThanOrEqual(1);
     expect(pl.said(/swing your hatchet/)).toBe(true);
-    expect(pl.last('xp')).toMatchObject({ skill: 'woodcutting', gained: 15 });
+    expect(pl.got.some((x) => x.t === 'xp' && x.skill === 'woodcutting' && x.gained === 15)).toBe(true);
   });
   it('refuses without the right tool', async () => {
     const t = besideObject((a, b) => a === 'rock' && b === 'rust');
@@ -145,7 +147,7 @@ describe('items in play', () => {
     const pl = await spawnPlayer(emptyGround(), [['pike', 2]], 4);
     gp.handle(pl.p, { t: 'item', seq: 1, slot: 0, action: 'eat' });
     await gp.idle();
-    expect(pl.last('skills')!.hp).toBe(10);
+    expect(pl.last('hp')!.hp).toBe(10);
     expect(pl.has('pike')).toBe(1);
     gp.handle(pl.p, { t: 'item', seq: 2, slot: 0, action: 'eat' });
     await gp.idle();
