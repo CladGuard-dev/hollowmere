@@ -13,6 +13,9 @@ const Env = z.object({
   ACCESS_TOKEN_TTL_S: z.coerce.number().int().default(900),
   REFRESH_TOKEN_TTL_S: z.coerce.number().int().default(60 * 60 * 24 * 30),
   LOGIN_RATE_LIMIT: z.coerce.number().int().default(10),
+  /** The refresh cookie's SameSite mode. 'strict' works when the client and server share a site
+   *  (same domain or subdomains of it). Split hosting on unrelated domains needs 'none' (+ HTTPS). */
+  COOKIE_SAMESITE: z.enum(['strict', 'none']).default('strict'),
 });
 export type Config = z.infer<typeof Env>;
 

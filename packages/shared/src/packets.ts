@@ -24,6 +24,13 @@ export const ClientPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('bank'), seq, action: z.enum(['open', 'deposit', 'withdraw', 'deposit_all']), slot: z.number().int().min(0).max(799).optional(), qty: z.union([z.number().int().min(1).max(2_147_483_647), z.literal('all')]).optional() }),
   z.object({ t: z.literal('pickup'), seq, groundId: id }),
   z.object({ t: z.literal('make'), seq, recipe: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40) }),
+  /** Player-to-player trading: request/accept/decline, offer a pack slot, remove an offered stack, confirm or cancel. */
+  z.object({ t: z.literal('trade'), seq, action: z.enum(['request', 'accept', 'decline', 'offer', 'remove', 'confirm', 'cancel']), target: id.optional(), slot: z.number().int().min(0).max(27).optional(), qty: z.number().int().min(1).max(2_147_483_647).optional(), index: z.number().int().min(0).max(27).optional() }),
+  /** Open a shop (at its anchor), or buy stock / sell a pack slot while one is open. */
+  z.object({ t: z.literal('shop'), seq, action: z.enum(['open', 'buy', 'sell']), shop: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40).optional(), item: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40).optional(), slot: z.number().int().min(0).max(27).optional(), qty: z.number().int().min(1).max(10_000).optional() }),
+  z.object({ t: z.literal('plant'), seq, objectId: id, seed: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40) }),
+  z.object({ t: z.literal('talk'), seq, npc: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40), home: z.string().max(60).optional() }),
+  z.object({ t: z.literal('taskswap'), seq, slot: z.number().int().min(0).max(2) }),
   z.object({ t: z.literal('chat'), seq, channel: z.enum(['local', 'global']), text: z.string().min(1).max(120) }),
 ]);
 export type ClientPacket = z.infer<typeof ClientPacket>;
@@ -49,6 +56,8 @@ export const ServerPacket = z.discriminatedUnion('t', [
   /** Full snapshot of the pack and worn items, sent after every change. */
   z.object({ t: z.literal('items'), inv: z.array(z.tuple([z.number().int(), z.string(), z.number().int()])), equip: z.array(z.tuple([z.number().int(), z.string()])) }),
   z.object({ t: z.literal('bank'), slots: z.array(z.tuple([z.number().int(), z.string(), z.number().int()])) }),
+  /** A shop the player has opened: its stock as [item, price] pairs and the rate it buys pack items at. */
+  z.object({ t: z.literal('shop'), shop: z.string(), name: z.string(), stock: z.array(z.tuple([z.string(), z.number().int()])), buyRate: z.number() }),
   z.object({ t: z.literal('skills'), xp: z.record(z.number().int()), hp: z.number().int() }),
   z.object({ t: z.literal('xp'), skill: z.string(), gained: z.number(), total: z.number().int() }),
   z.object({ t: z.literal('msg'), text: z.string(), kind: z.enum(['game', 'good', 'bad', 'level']) }),
@@ -65,6 +74,13 @@ export const ServerPacket = z.discriminatedUnion('t', [
    * where kind is 0 = monster, 1 = player, and look is arrow, bolt, magic, fire, water, air or earth.
    */
   z.object({ t: z.literal('shots'), list: z.array(z.tuple([z.union([z.literal(0), z.literal(1)]), id, z.union([z.literal(0), z.literal(1)]), id, z.enum(['arrow', 'bolt', 'magic', 'fire', 'water', 'air', 'earth'])])) }),
+  /** A trade with another player: both offers as [item, qty] lists and who has confirmed. */
+  z.object({ t: z.literal('trade'), state: z.enum(['requested', 'open', 'done', 'cancelled', 'declined']), partner: z.string(), partnerId: id, you: z.array(z.tuple([z.string(), z.number().int()])), them: z.array(z.tuple([z.string(), z.number().int()])), youOk: z.boolean(), themOk: z.boolean() }),
+  /** Server-judged achievements: every unlocked key and the player's renown. Sent on join and on each unlock. */
+  z.object({ t: z.literal('achievements'), unlocked: z.array(z.string()), renown: z.number().int() }),
+  z.object({ t: z.literal('patch'), objectId: id }),
+  z.object({ t: z.literal('patches'), list: z.array(z.tuple([id, z.string(), z.number(), z.number()])) }),
+  z.object({ t: z.literal('quests'), story: z.object({ name: z.string(), chapter: z.string(), text: z.string(), c: z.number().int(), n: z.number().int(), done: z.boolean(), talk: z.string().nullable(), lines: z.array(z.string()), past: z.array(z.string()) }).nullable(), tasks: z.array(z.object({ text: z.string(), c: z.number().int(), n: z.number().int(), coins: z.number().int(), xp: z.number().int(), skill: z.string(), renown: z.number().int() })), tasksDone: z.number().int(), renown: z.number().int() }),
   /** The player's own hitpoints after any change. */
   z.object({ t: z.literal('hp'), hp: z.number().int(), max: z.number().int() }),
   /** The player died and woke at (x, y). */

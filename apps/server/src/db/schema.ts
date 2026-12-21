@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { bigint, bigserial, check, index, integer, jsonb, pgEnum, pgTable, primaryKey, serial, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { bigint, bigserial, boolean, check, index, integer, jsonb, pgEnum, pgTable, primaryKey, serial, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 export const roleEnum = pgEnum('account_role', ['player', 'moderator', 'admin']);
 export const emailPurposeEnum = pgEnum('email_token_purpose', ['verify', 'reset']);
@@ -78,6 +78,52 @@ export const itemSlots = pgTable('item_slots', {
   itemKey: text('item_key').notNull(),
   qty: bigint('qty', { mode: 'number' }).notNull(),
 }, (t) => [primaryKey({ columns: [t.characterId, t.container, t.slot] }), check('item_slots_qty_ck', sql`${t.qty} > 0 AND ${t.qty} <= 2147483647`), check('item_slots_slot_ck', sql`${t.slot} >= 0 AND ${t.slot} < 800`)]);
+
+/** Lifetime counters the server keeps per character (kills, logs chopped, fires lit, renown, settlements seen…). */
+export const characterCounters = pgTable('character_counters', {
+  characterId: integer('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  key: text('key').notNull(),
+  value: bigint('value', { mode: 'number' }).notNull().default(0),
+}, (t) => [primaryKey({ columns: [t.characterId, t.key] }), check('character_counters_value_ck', sql`${t.value} >= 0 AND ${t.value} <= 2000000000`)]);
+
+/** Achievements the server has judged and unlocked for a character. */
+export const characterAchievements = pgTable('character_achievements', {
+  characterId: integer('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  key: text('key').notNull(),
+  unlockedAt: timestamp('unlocked_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.characterId, t.key] })]);
+
+/** Story quest position: current step, and the counter baseline the step started from. */
+export const characterQuests = pgTable('character_quests', {
+  characterId: integer('character_id').primaryKey().references(() => characters.id, { onDelete: 'cascade' }),
+  quest: text('quest').notNull(),
+  step: integer('step').notNull().default(0),
+  base: bigint('base', { mode: 'number' }).notNull().default(0),
+  done: boolean('done').notNull().default(false),
+});
+
+/** One task-board slot: a rolled target against a lifetime counter, with its baseline and rewards. */
+export const characterTasks = pgTable('character_tasks', {
+  characterId: integer('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  slot: integer('slot').notNull(),
+  stat: text('stat').notNull(),
+  n: integer('n').notNull(),
+  base: bigint('base', { mode: 'number' }).notNull().default(0),
+  text: text('text').notNull(),
+  coins: integer('coins').notNull(),
+  xp: integer('xp').notNull(),
+  skill: text('skill').notNull(),
+  renown: integer('renown').notNull(),
+}, (t) => [primaryKey({ columns: [t.characterId, t.slot] })]);
+
+/** What a character has growing in each farming patch (patch = world tile index). Patches are per-player. */
+export const characterPatches = pgTable('character_patches', {
+  characterId: integer('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  patch: integer('patch').notNull(),
+  crop: text('crop').notNull(),
+  plantedAt: timestamp('planted_at', { withTimezone: true }).notNull(),
+  readyAt: timestamp('ready_at', { withTimezone: true }).notNull(),
+}, (t) => [primaryKey({ columns: [t.characterId, t.patch] })]);
 
 /** Append-only record of staff actions and large wealth movements. Updates and deletes are blocked by a trigger. */
 export const auditLog = pgTable('audit_log', {

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { MAX_LEVEL } from '@hollowmere/shared';
 
-export const SkillId = z.enum(['attack', 'strength', 'defence', 'hitpoints', 'ranged', 'magic', 'woodcutting', 'mining', 'fishing', 'cooking', 'firemaking', 'smithing', 'fletching', 'crafting']);
+export const SkillId = z.enum(['attack', 'strength', 'defence', 'hitpoints', 'ranged', 'magic', 'woodcutting', 'mining', 'fishing', 'cooking', 'firemaking', 'smithing', 'fletching', 'crafting', 'farming']);
 export type SkillId = z.infer<typeof SkillId>;
 const level = z.number().int().min(1).max(MAX_LEVEL);
 const itemKey = z.string().regex(/^[a-z][a-z0-9_]*$/);
@@ -52,6 +52,8 @@ export const Item = z.object({
       baseStaff: itemKey.optional(),
     })
     .optional(),
+  /** Ammunition: bows shoot arrows, crossbows shoot bolts. Its ranged strength feeds the shot; using it needs the Ranged level. */
+  ammo: z.object({ kind: z.enum(['arrow', 'bolt']), rangedStrength: z.number().int().nonnegative(), level }).optional(),
 });
 export type Item = z.infer<typeof Item>;
 
@@ -105,3 +107,29 @@ export const Recipe = z.object({
   stopFailLevel: level.optional(),
 });
 export const Shop = z.object({ key: itemKey, name: z.string(), stock: z.array(z.object({ item: itemKey, price: z.number().int().positive() })), buyRate: z.number().min(0).max(1) });
+
+/** An achievement the server can judge from authoritative state: a lifetime counter, a skill level, or the coins held. */
+export const AchievementCheck = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('stat'), stat: z.string().min(1), gte: z.number().int().positive() }),
+  z.object({ kind: z.literal('skill'), gte: z.number().int().positive() }),
+  z.object({ kind: z.literal('totalLevel'), gte: z.number().int().positive() }),
+  z.object({ kind: z.literal('combatLevel'), gte: z.number().int().positive() }),
+  z.object({ kind: z.literal('coins'), gte: z.number().int().positive() }),
+]);
+export const Achievement = z.object({ key: itemKey, name: z.string(), desc: z.string(), coins: z.number().int().nonnegative(), check: AchievementCheck });
+/** A plantable crop: sow the seed in a farming patch, wait growMs, harvest the produce. */
+export const Crop = z.object({ key: itemKey, name: z.string(), seed: itemKey, produce: itemKey, level, growMs: z.number().int().positive(), xp: z.number().int().positive(), minYield: z.number().int().positive(), maxYield: z.number().int().positive() });
+
+/** How a quest step completes: a lifetime counter reaching a mark, holding items, talking to someone, or handing items over. */
+export const QuestCheck = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('stat'), stat: z.string(), gte: z.number().int().positive() }),
+  z.object({ kind: z.literal('have'), item: itemKey, qty: z.number().int().positive() }),
+  z.object({ kind: z.literal('talk'), npc: z.string(), home: z.string().optional() }),
+  z.object({ kind: z.literal('deliver'), npc: z.string(), home: z.string().optional(), items: z.array(z.object({ item: itemKey, qty: z.number().int().positive() })).min(1) }),
+]);
+export const QuestReward = z.object({ coins: z.number().int().nonnegative().default(0), xp: z.number().int().nonnegative().default(0), skill: SkillId.optional(), renown: z.number().int().nonnegative().default(0), items: z.array(z.tuple([itemKey, z.number().int().positive()])).default([]) });
+export const QuestStep = z.object({ text: z.string(), chapter: z.string().optional(), check: QuestCheck, lines: z.array(z.string()).default([]), reward: QuestReward.optional() });
+export const Quest = z.object({ key: itemKey, name: z.string(), steps: z.array(QuestStep).min(1) });
+/** A task-board template: the server rolls a target count and watches the same lifetime counters. */
+export const TaskTemplate = z.object({ key: itemKey, stat: z.string(), text: z.string(), min: z.number().int().positive(), max: z.number().int().positive(), skill: SkillId, coinsPer: z.number().int().nonnegative(), xpPer: z.number().int().nonnegative(), renown: z.number().int().nonnegative() });
+export type Achievement = z.infer<typeof Achievement>;

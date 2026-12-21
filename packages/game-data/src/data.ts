@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import type { Item, Npc, ResourceNode, Recipe, Shop, Skill } from './schema.js';
+import type { Achievement, Crop, Item, Npc, Quest, ResourceNode, Recipe, Shop, Skill, TaskTemplate } from './schema.js';
 import { gearItems, gearRecipes, TIER_LEVELS, WOODS } from './gear.js';
 
 type In<T extends z.ZodTypeAny> = z.input<T>;
@@ -19,6 +19,7 @@ export const skills: In<typeof Skill>[] = [
   { id: 'smithing', name: 'Smithing', colour: '#c9a25a', combat: false },
   { id: 'fletching', name: 'Fletching', colour: '#3a9a8a', combat: false },
   { id: 'crafting', name: 'Crafting', colour: '#b07a5a', combat: false },
+  { id: 'farming', name: 'Farming', colour: '#7ac74f', combat: false },
 ];
 
 const base: In<typeof Item>[] = [
@@ -33,6 +34,16 @@ const base: In<typeof Item>[] = [
   { key: 'void_eel', name: 'Void eel', value: 160, heal: 20 },
   { key: 'burnt_fish', name: 'Burnt fish', value: 0 },
   { key: 'rough_gem', name: 'Rough gem', value: 75 },
+  { key: 'potato_seed', name: 'Potato seed', value: 8, stackable: true, look: { family: 'misc', material: 'potato', tier: 1, piece: 'seed' } },
+  { key: 'potato', name: 'Potato', value: 10, heal: 4, look: { family: 'misc', material: 'potato', tier: 1, piece: 'produce' } },
+  { key: 'cabbage_seed', name: 'Cabbage seed', value: 14, stackable: true, look: { family: 'misc', material: 'cabbage', tier: 1, piece: 'seed' } },
+  { key: 'cabbage', name: 'Cabbage', value: 18, heal: 6, look: { family: 'misc', material: 'cabbage', tier: 1, piece: 'produce' } },
+  { key: 'sweetcorn_seed', name: 'Sweetcorn seed', value: 24, stackable: true, look: { family: 'misc', material: 'sweetcorn', tier: 1, piece: 'seed' } },
+  { key: 'sweetcorn', name: 'Sweetcorn', value: 32, heal: 9, look: { family: 'misc', material: 'sweetcorn', tier: 1, piece: 'produce' } },
+  { key: 'pumpkin_seed', name: 'Pumpkin seed', value: 45, stackable: true, look: { family: 'misc', material: 'pumpkin', tier: 1, piece: 'seed' } },
+  { key: 'pumpkin', name: 'Pumpkin', value: 60, heal: 14, look: { family: 'misc', material: 'pumpkin', tier: 1, piece: 'produce' } },
+  { key: 'moonberry_seed', name: 'Moonberry seed', value: 90, stackable: true, look: { family: 'misc', material: 'moonberry', tier: 1, piece: 'seed' } },
+  { key: 'moonberry', name: 'Moonberries', value: 120, heal: 22, look: { family: 'misc', material: 'moonberry', tier: 1, piece: 'produce' } },
   { key: 'small_net', name: 'Small net', value: 5, tool: { kind: 'net', tier: 0 } },
   { key: 'fishing_rod', name: 'Fishing rod', value: 25, tool: { kind: 'rod', tier: 0 } },
   { key: 'tinderbox', name: 'Tinderbox', value: 3, tool: { kind: 'tinderbox', tier: 0 } },
@@ -100,15 +111,100 @@ export const recipes: In<typeof Recipe>[] = [
   ...gearRecipes,
 ];
 
+/** Crops for the Farming skill: sow the seed in a patch, wait, harvest. Times are real minutes — farming is the slow skill. */
+export const crops: In<typeof Crop>[] = [
+  { key: 'potato', name: 'Potato', seed: 'potato_seed', produce: 'potato', level: 1, growMs: 10 * 60_000, xp: 18, minYield: 3, maxYield: 6 },
+  { key: 'cabbage', name: 'Cabbage', seed: 'cabbage_seed', produce: 'cabbage', level: 10, growMs: 20 * 60_000, xp: 32, minYield: 3, maxYield: 6 },
+  { key: 'sweetcorn', name: 'Sweetcorn', seed: 'sweetcorn_seed', produce: 'sweetcorn', level: 20, growMs: 35 * 60_000, xp: 55, minYield: 4, maxYield: 7 },
+  { key: 'pumpkin', name: 'Pumpkin', seed: 'pumpkin_seed', produce: 'pumpkin', level: 35, growMs: 60 * 60_000, xp: 95, minYield: 2, maxYield: 4 },
+  { key: 'moonberry', name: 'Moonberry', seed: 'moonberry_seed', produce: 'moonberry', level: 50, growMs: 90 * 60_000, xp: 150, minYield: 3, maxYield: 5 },
+];
+
+/**
+ * The story quest, judged by the server. Written against the real game: ash logs, tin,
+ * minnows and pike, thornwolf pelts, and the Stone Warden who holds Hollowmere's ember.
+ */
+export const quests: In<typeof Quest>[] = [
+  { key: 'hollowmere_story', name: 'The Cold Hearth', steps: [
+    { chapter: 'Prologue: A Cold Welcome', text: 'Talk to Wren the Guide', check: { kind: 'talk', npc: 'wren' }, lines: ['Wren: There you are! The carter said a traveller was coming. Welcome to Hollowmere.', 'Wren: The Ember Hearths are failing across Vael. Ours went cold a month ago, and the wild things grow bolder every night.', 'Wren: If you mean to help, first learn to look after yourself. Take the worn hatchet and pickaxe from your pack and chop some ash logs from the trees round the village.'] },
+    { text: 'Chop 3 ash logs', check: { kind: 'stat', stat: 'gather_ash_tree', gte: 3 } },
+    { text: 'Light a fire', check: { kind: 'stat', stat: 'fires', gte: 1 } },
+    { text: 'Catch 2 minnows', check: { kind: 'stat', stat: 'gather_minnow_shoal', gte: 2 } },
+    { text: 'Cook a minnow', check: { kind: 'stat', stat: 'cook_minnow', gte: 1 } },
+    { text: 'Ask Brannoc the Smith about mining', check: { kind: 'talk', npc: 'smith' }, lines: ['Brannoc: Wren sent you? Good. A smith needs a miner, and a miner needs ore.', 'Brannoc: Take this hammer for the anvil. Mine tin at the rocks, smelt it in my furnace, and forge yourself a dagger.'], reward: { items: [['hammer', 1]] } },
+    { text: 'Mine 2 tin ore', check: { kind: 'stat', stat: 'gather_tin_rock', gte: 2 } },
+    { text: 'Smelt a tin bar', check: { kind: 'stat', stat: 'smelt_tin_bar', gte: 1 } },
+    { text: 'Forge a tin dagger', check: { kind: 'stat', stat: 'make_forge_tin_dagger', gte: 1 } },
+    { text: 'Report back to Wren', check: { kind: 'talk', npc: 'wren' }, lines: ['Wren: Look at you! You can feed yourself, arm yourself and hold your own out there.', 'Wren: Check the task board in your Journal for work that pays. And Elder Mabry has asked to see you — his house is in the south-east of the village.'], reward: { coins: 100, renown: 1 } },
+    { chapter: "Chapter 1: Mabry's Supper", text: 'Speak to Elder Mabry', check: { kind: 'talk', npc: 'elder' }, lines: ["Mabry: So you're the traveller Wren keeps talking about. Sit, sit.", "Mabry: Since the hearth went cold nobody has the heart to cook properly. Bring an old man 3 cooked pike, and we'll talk about the real trouble.", 'Mabry: Pike live in the deeper pools. You will need Fishing and Cooking 12 and a rod from the trader. Practise on minnows first.'] },
+    { text: 'Bring Elder Mabry 3 cooked pike', check: { kind: 'deliver', npc: 'elder', items: [{ item: 'pike', qty: 3 }] }, lines: ['Mabry: Pike! And cooked properly, too. You have a friend for life, traveller.'], reward: { coins: 150, xp: 200, skill: 'cooking' } },
+    { chapter: 'Chapter 2: The Cold Hearth', text: 'Ask Elder Mabry about the hearth', check: { kind: 'talk', npc: 'elder' }, lines: ['Mabry: Now, the real trouble.', "Mabry: Our hearth went dark the night the Stone Warden woke in Warden's Hollow. It tore the ember from our hearth and carries it in its chest.", 'Mabry: The Reeve in the nearest town is mustering help, and the Captain in the city hunts the Warden. Earn the Reeve\'s trust first: thornwolves stalk the roads, and their pelts prove you can handle yourself.'] },
+    { text: 'Collect 4 thornwolf pelts', check: { kind: 'have', item: 'wolfpelt_hide', qty: 4 } },
+    { text: 'Bring the pelts to a Reeve', check: { kind: 'deliver', npc: 'reeve', items: [{ item: 'wolfpelt_hide', qty: 4 }] }, lines: ['The Reeve turns a pelt over in his hands. "Four thornwolves. You will do."', '"The Captain commands the guard in the city. She has been hunting the Warden for weeks. Tell her I sent you — and take this for the road."'], reward: { coins: 250, renown: 2 } },
+    { chapter: 'Chapter 3: The Sunken Warden', text: 'Meet a Captain in the city', check: { kind: 'talk', npc: 'captain' }, lines: ['"The Reeve sent you? Good. I need fighters, not farmers."', '"The Stone Warden squats in Warden\'s Hollow with Hollowmere\'s ember burning in its chest."', '"It hits hard. Train up, carry cooked food, wear the best armour you can make. Then take that ember back."'] },
+    { text: 'Defeat the Stone Warden', check: { kind: 'stat', stat: 'kill_stone_warden', gte: 1 } },
+    { text: 'Return to Elder Mabry', check: { kind: 'talk', npc: 'elder' }, lines: ['Mabry: The ember! You brought it home.', 'Mabry: The hearth burns again tonight, and Hollowmere is warm because of you. Whatever Vael asks of you next, this village is behind you.'], reward: { coins: 1000, renown: 5 } },
+  ] },
+];
+
+/** Task-board templates: the server rolls a count and watches the matching lifetime counter. */
+export const taskTemplates: In<typeof TaskTemplate>[] = [
+  { key: 't_mudlings', stat: 'kill_mudling', text: 'Defeat {n} mudlings', min: 5, max: 12, skill: 'attack', coinsPer: 6, xpPer: 4, renown: 1 },
+  { key: 't_thornwolves', stat: 'kill_thornwolf', text: 'Defeat {n} thornwolves', min: 4, max: 10, skill: 'attack', coinsPer: 12, xpPer: 6, renown: 1 },
+  { key: 't_grubs', stat: 'kill_cave_grub', text: 'Defeat {n} cave grubs', min: 4, max: 8, skill: 'attack', coinsPer: 16, xpPer: 8, renown: 1 },
+  { key: 't_ash', stat: 'gather_ash_tree', text: 'Chop {n} ash logs', min: 8, max: 20, skill: 'woodcutting', coinsPer: 3, xpPer: 3, renown: 1 },
+  { key: 't_oak', stat: 'gather_oak_tree', text: 'Chop {n} oak logs', min: 8, max: 18, skill: 'woodcutting', coinsPer: 4, xpPer: 4, renown: 1 },
+  { key: 't_tin', stat: 'gather_tin_rock', text: 'Mine {n} tin ore', min: 8, max: 18, skill: 'mining', coinsPer: 3, xpPer: 3, renown: 1 },
+  { key: 't_iron', stat: 'gather_iron_rock', text: 'Mine {n} iron ore', min: 6, max: 14, skill: 'mining', coinsPer: 6, xpPer: 5, renown: 1 },
+  { key: 't_minnows', stat: 'gather_minnow_shoal', text: 'Catch {n} minnows', min: 8, max: 18, skill: 'fishing', coinsPer: 3, xpPer: 3, renown: 1 },
+  { key: 't_pike', stat: 'gather_pike_pool', text: 'Catch {n} pike', min: 6, max: 12, skill: 'fishing', coinsPer: 6, xpPer: 5, renown: 1 },
+  { key: 't_cookpike', stat: 'cook_pike', text: 'Cook {n} pike', min: 4, max: 10, skill: 'cooking', coinsPer: 8, xpPer: 6, renown: 1 },
+  { key: 't_smelt_tin', stat: 'smelt_tin_bar', text: 'Smelt {n} tin bars', min: 5, max: 12, skill: 'smithing', coinsPer: 5, xpPer: 5, renown: 1 },
+  { key: 't_smelt_bronze', stat: 'smelt_bronze_bar', text: 'Smelt {n} bronze bars', min: 5, max: 12, skill: 'smithing', coinsPer: 6, xpPer: 6, renown: 1 },
+  { key: 't_fires', stat: 'fires', text: 'Light {n} fires', min: 3, max: 8, skill: 'firemaking', coinsPer: 5, xpPer: 5, renown: 1 },
+];
+
 export const shops: In<typeof Shop>[] = [
   { key: 'general_store', name: 'General store', buyRate: 0.6, stock: [
     { item: 'tinderbox', price: 5 }, { item: 'small_net', price: 10 }, { item: 'fishing_rod', price: 40 }, { item: 'hammer', price: 15 },
     { item: 'fletching_knife', price: 15 }, { item: 'needle', price: 12 }, { item: 'tin_axe', price: 30 }, { item: 'tin_pickaxe', price: 30 }, { item: 'tin_harpoon', price: 40 },
     { item: 'chisel', price: 12 }, { item: 'minnow', price: 8 }, { item: 'pike', price: 28 },
     { item: 'tin_shortsword', price: 60 }, { item: 'tin_dagger', price: 40 }, { item: 'ash_shortbow', price: 60 }, { item: 'ash_staff', price: 60 },
+    { item: 'tin_arrows', price: 3 }, { item: 'tin_bolts', price: 4 },
+    { item: 'potato_seed', price: 10 }, { item: 'cabbage_seed', price: 18 }, { item: 'sweetcorn_seed', price: 30 }, { item: 'pumpkin_seed', price: 55 }, { item: 'moonberry_seed', price: 110 },
     { item: 'tin_open_helm', price: 40 }, { item: 'tin_buckler', price: 50 }, { item: 'tin_chainbody', price: 90 },
   ] },
   { key: 'arcane_emporium', name: 'Arcane emporium', buyRate: 0.5, stock: [
     { item: 'blank_orb', price: 220 }, { item: 'fire_orb', price: 900 }, { item: 'water_orb', price: 900 }, { item: 'air_orb', price: 900 }, { item: 'earth_orb', price: 900 },
   ] },
+];
+
+/**
+ * Achievements the server judges and rewards. Stats are lifetime counters the server keeps
+ * (kills, logs, fires, gems, visits, cities, cook_pike, kill_stone_warden); every unlock also pays 2 renown.
+ * Client-only feats (pets, the collection log, the task board, the story) stay local for now.
+ */
+export const achievements: In<typeof Achievement>[] = [
+  { key: 'first_log', name: "A woodsman's start", desc: 'Chop your first log', coins: 20, check: { kind: 'stat', stat: 'logs', gte: 1 } },
+  { key: 'first_kill', name: 'First blood', desc: 'Defeat a monster', coins: 25, check: { kind: 'stat', stat: 'kills', gte: 1 } },
+  { key: 'fire10', name: 'Kindling', desc: 'Light 10 fires', coins: 60, check: { kind: 'stat', stat: 'fires', gte: 10 } },
+  { key: 'fire100', name: 'Bonfire keeper', desc: 'Light 100 fires', coins: 400, check: { kind: 'stat', stat: 'fires', gte: 100 } },
+  { key: 'lv10', name: 'Apprentice', desc: 'Reach level 10 in any skill', coins: 100, check: { kind: 'skill', gte: 10 } },
+  { key: 'lv20', name: 'Journeyman', desc: 'Reach level 20 in any skill', coins: 300, check: { kind: 'skill', gte: 20 } },
+  { key: 'lv30', name: 'Expert', desc: 'Reach level 30 in any skill', coins: 800, check: { kind: 'skill', gte: 30 } },
+  { key: 'lv50', name: 'Grandmaster', desc: 'Reach level 50 in any skill', coins: 3000, check: { kind: 'skill', gte: 50 } },
+  { key: 'tot100', name: 'Well rounded', desc: 'Reach total level 100', coins: 400, check: { kind: 'totalLevel', gte: 100 } },
+  { key: 'tot250', name: 'Pillar of the realm', desc: 'Reach total level 250', coins: 1500, check: { kind: 'totalLevel', gte: 250 } },
+  { key: 'tot500', name: 'Master of Vael', desc: 'Reach total level 500', coins: 10000, check: { kind: 'totalLevel', gte: 500 } },
+  { key: 'cmb20', name: 'Brawler', desc: 'Reach combat level 20', coins: 200, check: { kind: 'combatLevel', gte: 20 } },
+  { key: 'cmb35', name: 'Champion', desc: 'Reach combat level 35', coins: 800, check: { kind: 'combatLevel', gte: 35 } },
+  { key: 'kill100', name: 'Monster hunter', desc: 'Defeat 100 monsters', coins: 500, check: { kind: 'stat', stat: 'kills', gte: 100 } },
+  { key: 'kill1000', name: 'Scourge of the wilds', desc: 'Defeat 1,000 monsters', coins: 4000, check: { kind: 'stat', stat: 'kills', gte: 1000 } },
+  { key: 'visit5', name: 'Wayfarer', desc: 'Discover 5 settlements', coins: 200, check: { kind: 'stat', stat: 'visits', gte: 5 } },
+  { key: 'visit18', name: 'Cartographer', desc: 'Discover all 18 settlements', coins: 2000, check: { kind: 'stat', stat: 'visits', gte: 18 } },
+  { key: 'cities', name: 'City lights', desc: 'Visit all 3 cities', coins: 600, check: { kind: 'stat', stat: 'cities', gte: 3 } },
+  { key: 'rich', name: 'Well off', desc: 'Own 10,000 coins', coins: 0, check: { kind: 'coins', gte: 10000 } },
+  { key: 'gem10', name: 'Glimmer', desc: 'Find 10 rough gems', coins: 300, check: { kind: 'stat', stat: 'gems', gte: 10 } },
+  { key: 'pike50', name: 'Pike master', desc: 'Cook 50 pike', coins: 500, check: { kind: 'stat', stat: 'cook_pike', gte: 50 } },
+  { key: 'warden', name: 'Ember bearer', desc: 'Defeat the Stone Warden', coins: 1000, check: { kind: 'stat', stat: 'kill_stone_warden', gte: 1 } },
 ];

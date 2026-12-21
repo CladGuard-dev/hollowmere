@@ -15,13 +15,18 @@ const REFILL_PER_S = 10;
 export function registerGateway(app: FastifyInstance, tokens: TokenService, engine: GameEngine, store: ReturnType<typeof createPersistence>, worldSeed: number, gameplay: Gameplay) {
   const online = new Map<number, WebSocket>();
 
-  app.get('/ws', { websocket: true }, (socket) => {
+  // The websocket route opts out of the global HTTP rate limit: the limit is per IP, so it would cap
+  // joins from shared addresses (and any load test) at 120/min. The socket has its own defences instead:
+  // hello auth timeout, a packet token bucket and malformed-packet strikes.
+  app.get('/ws', { websocket: true, config: { rateLimit: false } }, (socket) => {
     const send = (p: ServerPacket) => socket.readyState === socket.OPEN && socket.send(JSON.stringify(p));
     const kick = (reason: string) => {
       send({ t: 'kick', reason });
       socket.close(4000, reason);
     };
     let playerId: number | null = null;
+    let lastChatAt = 0;
+    let lastGlobalAt = 0;
     let strikes = 0;
     let tokensLeft = BUCKET_SIZE;
     let last = Date.now();
@@ -53,9 +58,16 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
         }
         online.set(id, socket);
         playerId = id;
+        engine.disconnect = (pid) => {
+          const s = online.get(pid);
+          if (s) {
+            try { s.send(JSON.stringify({ t: 'kick', reason: 'kicked_by_staff' })); } catch { /* already closing */ }
+            s.close(4002, 'kicked_by_staff');
+          }
+        };
         const p = engine.join(id, ch.name, ch.x, ch.y, ch.energy, send);
         send({ t: 'welcome', v: PROTOCOL_VERSION, tickMs: TICK_MS, playerId: id, name: ch.name, x: p.x, y: p.y, energy: p.energy, worldSeed, mode: ch.mode });
-        return gameplay.join(p, ch.characterId, ch.hp, ch.mode);
+        return gameplay.join(p, ch.characterId, ch.hp, ch.mode, claims.role);
       }
       switch (packet.t) {
         case 'ping':
@@ -68,6 +80,11 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
           if (!me) return;
           const text = packet.text.replace(/[\u0000-\u001f]/g, '').trim();
           if (!text) return;
+          if (text.startsWith('/') && gameplay.chatCommand(me, text)) return;
+          const chatNow = Date.now();
+          if (chatNow - lastChatAt < 700 || (packet.channel === 'global' && chatNow - lastGlobalAt < 2_500)) return send({ t: 'error', code: 'chat_too_fast', message: 'You are chatting too fast.' });
+          lastChatAt = chatNow;
+          if (packet.channel === 'global') lastGlobalAt = chatNow;
           const targets = packet.channel === 'global' ? engine.players.values() : [me, ...[...me.visible].map((o) => engine.players.get(o)!).filter(Boolean)];
           for (const o of targets) o.send({ t: 'chat', from: me.name, channel: packet.channel, text });
           return;

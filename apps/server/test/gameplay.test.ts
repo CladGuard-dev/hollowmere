@@ -27,7 +27,7 @@ afterAll(() => close());
 
 let n = 0;
 const SKILLS = ['attack', 'strength', 'defence', 'hitpoints', 'woodcutting', 'mining', 'fishing', 'cooking', 'firemaking', 'smithing'];
-async function spawnPlayer(at: { x: number; y: number }, inv: [string, number][] = [], hp = 10) {
+async function spawnPlayer(at: { x: number; y: number }, inv: [string, number][] = [], hp = 10, mode: 'wayfarer' | 'lone_hearth' | 'emberbound' = 'wayfarer') {
   const tag = `g${Date.now().toString(36).slice(-6)}${n++}`;
   const [a] = await db.insert(accounts).values({ email: `${tag}@example.com`, passwordHash: 'x', displayName: tag }).returning();
   const [c] = await db.insert(characters).values({ accountId: a!.id, name: tag, x: at.x, y: at.y, hitpoints: hp }).returning();
@@ -35,7 +35,7 @@ async function spawnPlayer(at: { x: number; y: number }, inv: [string, number][]
   for (const [i, [item, qty]] of inv.entries()) await db.insert(itemSlots).values({ characterId: c!.id, container: 'inventory', slot: i, itemKey: item, qty });
   const got: ServerPacket[] = [];
   const p = engine.join(a!.id, tag, at.x, at.y, RUN_ENERGY_MAX, (pk) => void got.push(pk));
-  await gp.join(p, c!.id, hp);
+  await gp.join(p, c!.id, hp, mode);
   const last = <T extends ServerPacket['t']>(t: T) => got.filter((x) => x.t === t).at(-1) as Extract<ServerPacket, { t: T }> | undefined;
   const has = (item: string) => (last('items')?.inv ?? []).filter((s) => s[1] === item).reduce((a, s) => a + s[2], 0);
   const said = (re: RegExp) => got.some((x) => x.t === 'msg' && re.test(x.text));
@@ -259,6 +259,245 @@ describe('items in play', () => {
     await gp.idle();
     expect(pl.has('coins')).toBe(100);
     expect(pl.last('bank')!.slots).toEqual([]);
+  });
+});
+
+describe('shops', () => {
+  it('opens the general store at a trader, buys and sells without creating coins', async () => {
+    const t = besideObject((a, k) => a === 'npc' && k === 'trader');
+    const pl = await spawnPlayer(t.stand, [['coins', 500], ['ash_logs', 4]]);
+    gp.handle(pl.p, { t: 'interact', seq: 1, objectId: t.tile, option: 0 });
+    await gp.idle();
+    const opened = pl.last('shop');
+    expect(opened?.shop).toBe('general_store');
+    expect(opened?.stock).toContainEqual(['hammer', 15]);
+    gp.handle(pl.p, { t: 'shop', seq: 2, action: 'buy', item: 'hammer', qty: 2 });
+    await gp.idle();
+    expect(pl.has('hammer')).toBe(2);
+    expect(pl.has('coins')).toBe(470);
+    gp.handle(pl.p, { t: 'shop', seq: 3, action: 'sell', slot: 1, qty: 4 });
+    await gp.idle();
+    const gain = Math.max(1, Math.floor(data.itemMap.get('ash_logs')!.value * opened!.buyRate)) * 4;
+    expect(pl.has('ash_logs')).toBe(0);
+    // The sale re-judges achievements: hitpoints 10 unlocks Apprentice (+100 coins) exactly once.
+    expect(pl.has('coins')).toBe(470 + gain + 100);
+    expect(pl.last('achievements')?.unlocked).toContain('lv10');
+  });
+  it('refuses to trade away from a shop', async () => {
+    const pl = await spawnPlayer(emptyGround(), [['coins', 500]]);
+    gp.handle(pl.p, { t: 'shop', seq: 1, action: 'buy', item: 'hammer', qty: 1 });
+    await gp.idle();
+    expect(pl.said(/at the shop/)).toBe(true);
+    expect(pl.has('hammer')).toBe(0);
+    expect(pl.has('coins')).toBe(500);
+  });
+  it('opens the arcane emporium at an altar and sells orbs', async () => {
+    const a = besideObject((x) => x === 'altar');
+    const pl = await spawnPlayer(a.stand, [['coins', 1000]]);
+    gp.handle(pl.p, { t: 'shop', seq: 1, action: 'open', shop: 'arcane_emporium' });
+    await gp.idle();
+    expect(pl.last('shop')?.shop).toBe('arcane_emporium');
+    gp.handle(pl.p, { t: 'shop', seq: 2, action: 'buy', item: 'blank_orb', qty: 1 });
+    await gp.idle();
+    expect(pl.has('blank_orb')).toBe(1);
+    expect(pl.has('coins')).toBe(780);
+  });
+});
+
+describe('achievements and discovery', () => {
+  it('pays the first-log achievement from the server, once', async () => {
+    const t = besideObject((a, b) => a === 'tree' && b === 'ash');
+    const pl = await spawnPlayer(t.stand, [['tin_axe', 1], ['coins', 50]]);
+    gp.handle(pl.p, { t: 'interact', seq: 1, objectId: t.tile, option: 0 });
+    await run(9);
+    expect(pl.has('ash_logs')).toBeGreaterThanOrEqual(1);
+    expect(pl.said(/Achievement unlocked: A woodsman's start/)).toBe(true);
+    const ach = pl.last('achievements');
+    expect(ach?.unlocked).toContain('first_log');
+    // 50 start + 20 for the achievement; hitpoints 10 also earns Apprentice (+100, +2 renown) on the same XP gain.
+    expect(pl.has('coins')).toBe(170);
+    expect(ach?.renown).toBe(4);
+  });
+  it('unlocks Well off when a sale takes the player past 10,000 coins', async () => {
+    const t = besideObject((a, k) => a === 'npc' && k === 'trader');
+    const pl = await spawnPlayer(t.stand, [['coins', 9_999], ['ash_logs', 4]]);
+    gp.handle(pl.p, { t: 'interact', seq: 1, objectId: t.tile, option: 0 });
+    await gp.idle();
+    gp.handle(pl.p, { t: 'shop', seq: 2, action: 'sell', slot: 1, qty: 4 });
+    await gp.idle();
+    expect(pl.last('achievements')?.unlocked).toContain('rich');
+  });
+  it('pays discovery coins when walking into a new settlement, not at spawn', async () => {
+    const s = world.spawn;
+    const pl = await spawnPlayer({ x: s.x, y: s.y }, []);
+    await run(3);
+    expect(pl.said(/Discovered/)).toBe(false);
+    expect(pl.has('coins')).toBe(0);
+    const other = world.data.settlements.find((x) => Math.hypot(x.x - s.x, x.y - s.y) > x.r + 5);
+    expect(other).toBeDefined();
+    engine.teleport(pl.p.id, other!.x, other!.y);
+    await run(2);
+    expect(pl.said(new RegExp(`Discovered ${other!.name}`))).toBe(true);
+    // The discovery bonus, plus Apprentice (+100) which hitpoints 10 earns in the same judging pass.
+    expect(pl.has('coins')).toBe((other!.type === 'city' ? 700 : other!.type === 'town' ? 300 : 120) + 100);
+    expect(pl.last('achievements')?.renown).toBe(3);
+  });
+});
+
+describe('trading', () => {
+  it('swaps escrowed offers once both sides confirm', async () => {
+    const a = await spawnPlayer(world.spawn, [['coins', 100], ['ash_logs', 2]]);
+    const b = await spawnPlayer(world.spawn, [['tin_dagger', 1]]);
+    gp.handle(a.p, { t: 'trade', seq: 1, action: 'request', target: b.p.id });
+    expect(b.last('trade')?.state).toBe('requested');
+    gp.handle(b.p, { t: 'trade', seq: 1, action: 'accept' });
+    await gp.idle();
+    expect(a.last('trade')?.state).toBe('open');
+    gp.handle(a.p, { t: 'trade', seq: 2, action: 'offer', slot: 1, qty: 2 });
+    gp.handle(b.p, { t: 'trade', seq: 2, action: 'offer', slot: 0, qty: 1 });
+    await gp.idle();
+    expect(a.has('ash_logs')).toBe(0); // in escrow, out of the pack
+    expect(b.last('trade')?.them).toEqual([['ash_logs', 2]]);
+    gp.handle(a.p, { t: 'trade', seq: 3, action: 'confirm' });
+    await gp.idle();
+    expect(a.has('tin_dagger')).toBe(0); // nothing is delivered until both confirm
+    gp.handle(b.p, { t: 'trade', seq: 3, action: 'confirm' });
+    await gp.idle();
+    expect(a.has('tin_dagger')).toBe(1);
+    expect(a.has('ash_logs')).toBe(0);
+    expect(b.has('ash_logs')).toBe(2);
+    expect(b.has('tin_dagger')).toBe(0);
+    expect(a.last('trade')?.state).toBe('done');
+  });
+  it('returns offers when a trade is cancelled', async () => {
+    const a = await spawnPlayer(world.spawn, [['ash_logs', 3]]);
+    const b = await spawnPlayer(world.spawn, []);
+    gp.handle(a.p, { t: 'trade', seq: 1, action: 'request', target: b.p.id });
+    gp.handle(b.p, { t: 'trade', seq: 1, action: 'accept' });
+    gp.handle(a.p, { t: 'trade', seq: 2, action: 'offer', slot: 0, qty: 3 });
+    await gp.idle();
+    expect(a.has('ash_logs')).toBe(0);
+    gp.handle(b.p, { t: 'trade', seq: 2, action: 'cancel' });
+    await gp.idle();
+    expect(a.has('ash_logs')).toBe(3);
+    expect(a.last('trade')?.state).toBe('cancelled');
+  });
+  it('blocks Lone Hearth accounts from trading', async () => {
+    const a = await spawnPlayer(world.spawn, [], 10, 'lone_hearth');
+    const b = await spawnPlayer(world.spawn, []);
+    gp.handle(a.p, { t: 'trade', seq: 1, action: 'request', target: b.p.id });
+    await gp.idle();
+    expect(a.said(/Lone Hearth does not trade/)).toBe(true);
+    expect(b.last('trade')).toBeUndefined();
+  });
+});
+
+describe('staff chat commands', () => {
+  it('lets staff announce and give, and ignores commands from players', async () => {
+    const staff = await spawnPlayer(world.spawn, []);
+    const other = await spawnPlayer(world.spawn, []);
+    expect(gp.chatCommand(staff.p, '/announce hello')).toBe(false); // not staff yet
+    gp.data.get(staff.p.id)!.role = 'admin';
+    expect(gp.chatCommand(staff.p, '/announce Server restart in 5 minutes.')).toBe(true);
+    expect(other.got.some((x) => x.t === 'chat' && x.channel === 'system' && x.text.includes('Server restart'))).toBe(true);
+    expect(gp.chatCommand(staff.p, `/give ${other.p.name} coins 250`)).toBe(true);
+    await gp.idle();
+    expect(other.has('coins')).toBe(250);
+    let kicked = 0;
+    (gp as unknown as { engine: { disconnect: (() => void) | null } }).engine.disconnect = () => { kicked++; };
+    expect(gp.chatCommand(staff.p, `/kick ${other.p.name}`)).toBe(true);
+    expect(kicked).toBe(1);
+  });
+});
+
+describe('farming', () => {
+  it('plants a seed, reports it growing, and harvests it when ready', async () => {
+    const { tile, stand } = besideObject((t) => t === 'patch');
+    const pl = await spawnPlayer(stand, [['potato_seed', 2]]);
+    const flush = () => new Promise((r) => setTimeout(r, 15));
+    gp.handle(pl.p, { t: 'interact', seq: 1, objectId: tile, option: 0 });
+    await flush();
+    expect(pl.last('patch')?.objectId).toBe(tile); // an empty patch opens the planting menu
+    gp.handle(pl.p, { t: 'plant', seq: 2, objectId: tile, seed: 'potato_seed' });
+    await gp.idle();
+    await flush();
+    expect(pl.has('potato_seed')).toBe(1);
+    expect(pl.last('patches')?.list.map(([p, c]) => [p, c])).toEqual([[tile, 'potato']]);
+    gp.handle(pl.p, { t: 'interact', seq: 3, objectId: tile, option: 0 });
+    await flush();
+    expect(pl.said(/still growing/)).toBe(true);
+    expect(pl.has('potato')).toBe(0);
+    // Time passes: the crop is ready.
+    const farm = (gp as unknown as { farming: { plant(c: number, p: number, crop: string, a: number, b: number): Promise<void> } }).farming;
+    await farm.plant(gp.data.get(pl.p.id)!.characterId, tile, 'potato', Date.now() - 60_000, Date.now() - 1);
+    gp.handle(pl.p, { t: 'interact', seq: 4, objectId: tile, option: 0 });
+    await flush();
+    await gp.idle();
+    await flush();
+    expect(pl.has('potato')).toBeGreaterThanOrEqual(3);
+    expect(pl.got.some((x) => x.t === 'xp' && x.skill === 'farming' && x.gained > 0)).toBe(true);
+    expect(pl.last('patches')?.list).toEqual([]);
+  });
+});
+
+describe('story quests and the task board', () => {
+  it('talking to Wren starts the story, counters advance it, and tasks complete and swap', async () => {
+    const { stand } = besideObject((t, k) => t === 'npc' && k === 'wren');
+    const pl = await spawnPlayer(stand, []);
+    const d = () => gp.data.get(pl.p.id)!;
+    const flush = () => new Promise((r) => setTimeout(r, 10));
+    expect(pl.last('quests')?.story?.text).toBe('Talk to Wren the Guide');
+    expect(pl.last('quests')?.tasks).toHaveLength(3);
+    gp.handle(pl.p, { t: 'talk', seq: 1, npc: 'wren' });
+    await gp.idle();
+    await flush();
+    expect(pl.last('quests')?.story?.text).toBe('Chop 3 ash logs');
+    expect(pl.last('quests')?.story?.past).toEqual(['Talk to Wren the Guide']);
+    // Talking again does nothing: the step wants logs now.
+    gp.handle(pl.p, { t: 'talk', seq: 2, npc: 'wren' });
+    await gp.idle();
+    await flush();
+    expect(pl.last('quests')?.story?.text).toBe('Chop 3 ash logs');
+    await gp.bump(pl.p, d(), 'gather_ash_tree', 2);
+    expect(pl.last('quests')?.story?.c).toBe(2);
+    await gp.bump(pl.p, d(), 'gather_ash_tree', 1);
+    expect(pl.last('quests')?.story?.text).toBe('Light a fire');
+    // Finish the rolled ash-logs task (its target counts from the same counter).
+    const ashTask = pl.last('quests')!.tasks[0]!;
+    await gp.bump(pl.p, d(), 'gather_ash_tree', ashTask.n);
+    expect(pl.last('quests')?.tasksDone).toBe(1);
+    expect(pl.has('coins')).toBeGreaterThan(0);
+    expect(pl.last('quests')?.tasks[0]?.c).toBe(0); // a fresh task took its place
+    // Swapping costs 1 renown (the player has some: the task paid 1, and the level-10
+    // Hitpoints these test characters start with unlocks an achievement worth 2 more).
+    const renownBefore = pl.last('quests')!.renown;
+    expect(renownBefore).toBeGreaterThanOrEqual(1);
+    gp.handle(pl.p, { t: 'taskswap', seq: 3, slot: 0 });
+    await gp.idle();
+    await flush();
+    expect(pl.last('quests')?.renown).toBe(renownBefore - 1);
+    d().counters.set('renown', 0);
+    gp.handle(pl.p, { t: 'taskswap', seq: 4, slot: 0 });
+    await gp.idle();
+    await flush();
+    expect(pl.said(/need 1 renown/)).toBe(true);
+    expect(pl.last('quests')?.tasks).toHaveLength(3);
+  });
+  it('a delivery step takes the items when you talk to the NPC', async () => {
+    const { stand } = besideObject((t, k) => t === 'npc' && k === 'elder');
+    const pl = await spawnPlayer(stand, [['pike', 3]]);
+    const d = gp.data.get(pl.p.id)!;
+    const qs = (gp as unknown as { quests: { saveStory(c: number, s: { quest: string; step: number; base: number; done: boolean }): Promise<void> } }).quests;
+    d.story = { quest: 'hollowmere_story', step: 11, base: 0, done: false };
+    await qs.saveStory(d.characterId, d.story);
+    gp.handle(pl.p, { t: 'talk', seq: 1, npc: 'elder' });
+    await gp.idle();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(pl.has('pike')).toBe(0);
+    expect(pl.last('quests')?.story?.text).toBe('Ask Elder Mabry about the hearth');
+    // 150 for the step, plus 100 from the level-10 achievement (these test characters
+    // start with level-10 Hitpoints, and the reward XP triggers the first evaluation).
+    expect(pl.has('coins')).toBe(250);
   });
 });
 

@@ -23,6 +23,36 @@ const total = (c: L.Containers, key: string) => [...c.inventory, ...c.bank, ...c
 beforeAll(() => {});
 afterAll(() => close());
 
+describe('shops', () => {
+  const shop = data.shops.find((s) => s.key === 'general_store')!;
+  it('buys stock with coins and refuses what it does not stock or you cannot afford', () => {
+    const c = L.emptyContainers();
+    L.addToInventory(data, c, 'coins', 100);
+    expect(L.buyFromShop(data, c, shop, 'hammer', 2)).toBe(30);
+    expect(total(c, 'hammer')).toBe(2);
+    expect(total(c, 'coins')).toBe(70);
+    expect(() => L.buyFromShop(data, c, shop, 'voidalloy_longsword', 1)).toThrow(/doesn't sell/);
+    expect(() => L.buyFromShop(data, c, shop, 'tin_chainbody', 1)).toThrow(/afford/);
+    expect(total(c, 'coins')).toBe(70);
+    expect(total(c, 'tin_chainbody')).toBe(0);
+  });
+  it('sells pack items at the buy rate and refuses coins and keepsakes', () => {
+    const c = L.emptyContainers();
+    L.addToInventory(data, c, 'coins', 10);
+    L.addToInventory(data, c, 'ash_logs', 3);
+    const slot = c.inventory.findIndex((s) => s?.item === 'ash_logs');
+    const price = L.sellPrice(data, shop, 'ash_logs');
+    // Logs are not stackable, so the slot holds one: asking for 2 sells the 1 that is there.
+    expect(L.sellToShop(data, c, shop, slot, 2)).toBe(price);
+    expect(total(c, 'ash_logs')).toBe(2);
+    expect(total(c, 'coins')).toBe(10 + price);
+    expect(() => L.sellToShop(data, c, shop, 0, 1)).toThrow(/coins/);
+    L.addToInventory(data, c, 'wardenfire_blade', 1);
+    const w = c.inventory.findIndex((s) => s?.item === 'wardenfire_blade');
+    expect(() => L.sellToShop(data, c, shop, w, 1)).toThrow(/won't buy/);
+  });
+});
+
 describe('item rules', () => {
   it('stacks coins but gives tools a slot each, and refuses to overfill', () => {
     const c = L.emptyContainers();

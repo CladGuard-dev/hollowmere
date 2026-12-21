@@ -42,6 +42,8 @@ export class GameEngine {
   tick = 0;
   slowTicks = 0;
   hooks: EngineHooks | null = null;
+  /** Set by the gateway: drops a player's connection (staff kicks). The socket close then runs the normal leave path. */
+  disconnect: ((id: number) => void) | null = null;
 
   constructor(readonly world: World, private readonly store: Persistence, private readonly log: { warn: (o: object, m: string) => void; error: (o: object, m: string) => void } = console) {}
 

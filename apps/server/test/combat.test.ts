@@ -175,7 +175,9 @@ describe('death', () => {
     expect(pl.data().hp).toBe(10);
     const pile = [...gp.ground.values()].find((g) => g.item === 'coins');
     expect(pile).toMatchObject({ qty: 50, x: stand.x, y: stand.y, owner: pl.p.id });
-    const inv = pl.all('items').at(-1)!.inv;
+    // The pack at the moment of death (later snapshots add discovery and achievement rewards at respawn).
+    const diedAt = pl.got.findIndex((x) => x.t === 'died');
+    const inv = (pl.got.slice(diedAt).find((x) => x.t === 'items') as Extract<ServerPacket, { t: 'items' }>).inv;
     expect(inv).toEqual([[0, 'coins', 51]]);
     expect(m.target).toBeNull();
   });
@@ -226,7 +228,9 @@ describe('the Deepwild', () => {
     const fallen = [...gp.ground.values()].filter((g) => g.x === b.x && g.y === b.y);
     expect(fallen.map((g) => g.item).sort()).toEqual(['coins', 'pike', 'tin_axe']);
     expect(fallen.every((g) => g.owner === hunter.p.id)).toBe(true);
-    expect(prey.all('items').at(-1)!.inv).toEqual([]);
+    // The prey's pack was empty at death (later snapshots add discovery and achievement rewards at respawn).
+    const preyDiedAt = prey.got.findIndex((x) => x.t === 'died');
+    expect((prey.got.slice(preyDiedAt).find((x) => x.t === 'items') as Extract<ServerPacket, { t: 'items' }>).inv).toEqual([]);
     expect(hunter.xpIn('attack')).toBeGreaterThan(0);
   });
   it('blocks fights outside it, and between far-apart levels', async () => {
@@ -296,13 +300,14 @@ describe('bows and staves', () => {
     const { m } = lonely('mudling', 8);
     freeze(m);
     const spot = shotSpot(m, 4)!;
-    const pl = await spawnPlayer(spot, [['ash_shortbow', 1]], 10, { ranged: 5 });
+    const pl = await spawnPlayer(spot, [['ash_shortbow', 1], ['tin_arrows', 50]], 10, { ranged: 5 });
     gp.handle(pl.p, { t: 'item', seq: 1, slot: 0, action: 'equip' });
     await gp.idle();
     gp.handle(pl.p, { t: 'attack', seq: 2, npcId: m.id });
     await run(3);
     expect([pl.p.x, pl.p.y]).toEqual([spot.x, spot.y]);
     expect(pl.xpIn('ranged')).toBeGreaterThan(0);
+    expect(pl.data().inv.inventory.find((s) => s?.item === 'tin_arrows')!.qty).toBeLessThan(50); // shots consumed arrows
     expect(pl.xpIn('attack')).toBe(0);
     expect(pl.all('shots').flatMap((x) => x.list)).toContainEqual([1, pl.p.id, 0, m.id, 'arrow']);
   });
@@ -310,13 +315,40 @@ describe('bows and staves', () => {
     const { m } = lonely('mudling', 8);
     freeze(m);
     const far = shotSpot(m, 12) ?? shotSpot(m, 10)!;
-    const pl = await spawnPlayer(far, [['ash_shortbow', 1]]);
+    const pl = await spawnPlayer(far, [['ash_shortbow', 1], ['tin_arrows', 50]]);
     gp.handle(pl.p, { t: 'item', seq: 1, slot: 0, action: 'equip' });
     await gp.idle();
     gp.handle(pl.p, { t: 'attack', seq: 2, npcId: m.id });
     await run(10);
     expect(Math.max(Math.abs(pl.p.x - m.x), Math.abs(pl.p.y - m.y))).toBeLessThanOrEqual(7);
     expect(pl.all('shots').length).toBeGreaterThan(0);
+  });
+  it('a bow with no arrows cannot shoot, and a crossbow needs bolts not arrows', async () => {
+    const { m } = lonely('mudling', 8);
+    freeze(m);
+    const spot = shotSpot(m, 4)!;
+    const pl = await spawnPlayer(spot, [['ash_shortbow', 1]], 10, { ranged: 5 });
+    gp.handle(pl.p, { t: 'item', seq: 1, slot: 0, action: 'equip' });
+    await gp.idle();
+    gp.handle(pl.p, { t: 'attack', seq: 2, npcId: m.id });
+    await run(4);
+    expect(pl.all('shots').length).toBe(0);
+    expect(pl.xpIn('ranged')).toBe(0);
+    expect(pl.all('msg').some((x) => /no arrows/.test(x.text))).toBe(true);
+
+    const cb = await spawnPlayer(spot, [['ash_crossbow', 1], ['tin_arrows', 50]], 10, { ranged: 5 });
+    gp.handle(cb.p, { t: 'item', seq: 1, slot: 0, action: 'equip' });
+    await gp.idle();
+    gp.handle(cb.p, { t: 'attack', seq: 2, npcId: m.id });
+    await run(4);
+    expect(cb.all('shots').length).toBe(0); // arrows do not fit a crossbow
+    const cb2 = await spawnPlayer(spot, [['ash_crossbow', 1], ['tin_bolts', 50]], 10, { ranged: 5 });
+    gp.handle(cb2.p, { t: 'item', seq: 1, slot: 0, action: 'equip' });
+    await gp.idle();
+    gp.handle(cb2.p, { t: 'attack', seq: 2, npcId: m.id });
+    await run(4);
+    expect(cb2.all('shots').flatMap((x) => x.list)).toContainEqual([1, cb2.p.id, 0, m.id, 'bolt']);
+    expect(cb2.data().inv.inventory.find((s) => s?.item === 'tin_bolts')!.qty).toBeLessThan(50);
   });
   it('trees and walls block a shot', () => {
     const W = world.W;

@@ -1,0 +1,59 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { AuthError } from '../auth/service.js';
+import type { TokenService } from '../auth/tokens.js';
+import type { AdminService, Role } from './service.js';
+
+const RANK: Record<string, number> = { player: 0, moderator: 1, admin: 2 };
+
+/**
+ * Staff HTTP API. Guarded by a normal access token whose account role is
+ * moderator or admin (the role rides in the token, so a role change takes
+ * effect at the next login or token refresh, within the access token TTL).
+ * Banning also kicks the player out of the world straight away.
+ */
+export function registerAdminRoutes(app: FastifyInstance, tokens: TokenService, admin: AdminService, kick: (accountId: number) => void) {
+  const guard = async (req: { headers: Record<string, unknown> }, min: Role): Promise<number> => {
+    const h = req.headers.authorization;
+    const claims = typeof h === 'string' && h.startsWith('Bearer ') ? await tokens.verifyAccess(h.slice(7)) : null;
+    if (!claims) throw new AuthError(401, 'invalid_session', 'Staff sign-in required.');
+    if ((RANK[claims.role] ?? 0) < (RANK[min] ?? 0)) throw new AuthError(403, 'forbidden', 'Your role cannot do that.');
+    return Number(claims.sub);
+  };
+  const body = <T extends z.ZodTypeAny>(schema: T, b: unknown): z.infer<T> => {
+    const r = schema.safeParse(b);
+    if (!r.success) throw new AuthError(400, 'invalid_input', r.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '));
+    return r.data;
+  };
+
+  app.get('/admin/accounts', async (req) => {
+    await guard(req, 'moderator');
+    const q = (req.query as { q?: string })?.q ?? '';
+    return { accounts: await admin.search(String(q).slice(0, 80)) };
+  });
+  app.post('/admin/ban', async (req) => {
+    const actor = await guard(req, 'moderator');
+    const b = body(z.object({ accountId: z.number().int().positive(), hours: z.number().int().min(1).max(24 * 365 * 10), reason: z.string().max(200).optional() }), req.body);
+    const until = await admin.ban(actor, b.accountId, b.hours, b.reason);
+    kick(b.accountId);
+    return { ok: true, bannedUntil: until };
+  });
+  app.post('/admin/unban', async (req) => {
+    const actor = await guard(req, 'moderator');
+    const b = body(z.object({ accountId: z.number().int().positive() }), req.body);
+    await admin.unban(actor, b.accountId);
+    return { ok: true };
+  });
+  app.post('/admin/role', async (req) => {
+    const actor = await guard(req, 'admin');
+    const b = body(z.object({ accountId: z.number().int().positive(), role: z.enum(['player', 'moderator', 'admin']) }), req.body);
+    await admin.setRole(actor, b.accountId, b.role);
+    return { ok: true };
+  });
+  app.post('/admin/grant', async (req) => {
+    const actor = await guard(req, 'admin');
+    const b = body(z.object({ characterId: z.number().int().positive(), item: z.string().min(1).max(80), qty: z.number().int().min(1).max(1_000_000) }), req.body);
+    await admin.grant(actor, b.characterId, b.item, b.qty);
+    return { ok: true };
+  });
+}

@@ -158,6 +158,13 @@ METALS.forEach((m, i) => {
   const n = i + 1, lv = TIER_LEVELS[i]!;
   const bar = `${m.k}_bar`;
   items.push({ key: bar, name: `${m.name} bar`, value: r(12, n) * n, look: { family: 'metal', material: m.k, tier: n, piece: 'bar' } });
+  // Ammunition: arrowheads and bolts are smithed; arrows are fletched from same-tier shafts + arrowheads.
+  items.push({ key: `${m.k}_arrowheads`, name: `${m.name} arrowheads`, value: 2, stackable: true, look: { family: 'metal', material: m.k, tier: n, piece: 'arrowheads' } });
+  recipes.push({ key: `forge_${m.k}_arrowheads`, skill: 'smithing', station: 'anvil', level: makeLevel(lv, 0), xp: xpFor(1, lv), inputs: [{ item: bar, qty: 1 }], output: { item: `${m.k}_arrowheads`, qty: 15 }, tool: 'hammer' });
+  items.push({ key: `${m.k}_bolts`, name: `${m.name} bolts`, value: r(7, n), stackable: true, look: { family: 'metal', material: m.k, tier: n, piece: 'bolts' }, ammo: { kind: 'bolt', rangedStrength: r(7, n), level: lv } });
+  recipes.push({ key: `forge_${m.k}_bolts`, skill: 'smithing', station: 'anvil', level: makeLevel(lv, 1), xp: xpFor(1, lv), inputs: [{ item: bar, qty: 1 }], output: { item: `${m.k}_bolts`, qty: 15 }, tool: 'hammer' });
+  items.push({ key: `${m.k}_arrows`, name: `${m.name} arrows`, value: r(6, n), stackable: true, look: { family: 'metal', material: m.k, tier: n, piece: 'arrows' }, ammo: { kind: 'arrow', rangedStrength: r(5, n), level: lv } });
+  recipes.push({ key: `fletch_${m.k}_arrows`, skill: 'fletching', station: 'pack', level: makeLevel(lv, 1), xp: xpFor(2, lv), inputs: [{ item: `${WOODS[i]!.k}_shafts`, qty: 15 }, { item: `${m.k}_arrowheads`, qty: 15 }], output: { item: `${m.k}_arrows`, qty: 15 }, tool: 'knife' });
   recipes.push({ key: `smelt_${bar}`, skill: 'smithing', station: 'furnace', level: lv, xp: xpFor(1, lv), inputs: SMELT[i]!.map(([item, qty]) => ({ item, qty })), output: { item: bar, qty: 1 } });
 
   for (const [wk, w] of Object.entries(MELEE_WEAPONS)) {
@@ -193,6 +200,8 @@ WOODS.forEach((wd, i) => {
   const n = i + 1, lv = TIER_LEVELS[i]!;
   const logs = `${wd.k}_logs`;
   items.push({ key: logs, name: `${wd.name} logs`, value: r(4, n) * n, look: { family: 'wood', material: wd.k, tier: n, piece: 'logs' } });
+  items.push({ key: `${wd.k}_shafts`, name: `${wd.name} arrow shafts`, value: 2, stackable: true, look: { family: 'wood', material: wd.k, tier: n, piece: 'shafts' } });
+  recipes.push({ key: `fletch_${wd.k}_shafts`, skill: 'fletching', station: 'pack', level: makeLevel(lv, 0), xp: xpFor(1, lv), inputs: [{ item: logs, qty: 1 }], output: { item: `${wd.k}_shafts`, qty: 15 }, tool: 'knife' });
   for (const [bk, b] of Object.entries(BOWS)) {
     const key = `${wd.k}_${bk}`;
     items.push({

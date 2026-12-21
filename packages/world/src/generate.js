@@ -162,6 +162,7 @@ const nearCentre=(s,pad,make)=>{for(let r=2;r<s.r+pad;r++)for(let a=0;a<24;a++){
 for(const s of SETT){
   if(s.type!=='village'||s===START)nearCentre(s,0,(x,y)=>put(x,y,{t:'loom'}));
   if(s.type==='city'||s===START)nearCentre(s,0,(x,y)=>put(x,y,{t:'altar'}));
+  for(let i=0;i<4;i++)nearCentre(s,2,(x,y)=>put(x,y,{t:'patch'}));
   let flax=0;for(let tr=0;tr<400&&flax<(s===START?6:4);tr++){const a=hash(tr,s.x,68)*6.283,d=s.r+2+hash(tr,s.y,69)*6,x=Math.round(s.x+Math.cos(a)*d),y=Math.round(s.y+Math.sin(a)*d);
     if(inb(x,y)&&tl(x,y)===0&&!obj[id(x,y)]&&!wayNear(x,y)){put(x,y,{t:'flax'});flax++}}}
 /* four elemental shrines out in the wild, one per direction, to charge blank orbs */

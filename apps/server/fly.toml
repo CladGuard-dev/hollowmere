@@ -1,0 +1,25 @@
+# Hollowmere game server on Fly.io. Deploy from the REPO ROOT:
+#   fly deploy -c apps/server/fly.toml --dockerfile apps/server/Dockerfile
+# See deploy/DEPLOY.md for the full runbook (database, Redis, secrets).
+app = "hollowmere-server"
+primary_region = "lhr"
+
+[build]
+  dockerfile = "apps/server/Dockerfile"
+
+# No release command: the image runs database migrations itself at container start.
+
+[env]
+  PORT = "8080"
+  HOST = "0.0.0.0"
+  NODE_ENV = "production"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = false
+  min_machines_running = 1
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

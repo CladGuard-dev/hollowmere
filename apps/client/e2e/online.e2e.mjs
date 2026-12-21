@@ -1,11 +1,13 @@
 // End-to-end check: real server + built client + two Chrome windows.
 // Needs PostgreSQL and Redis running (DATABASE_URL, REDIS_URL) and Chrome (CHROME_PATH).
 import { spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { SMTPServer } from 'smtp-server';
 import { chromium } from 'playwright-core';
 
 const SERVER_PORT = 8091, WEB_PORT = 4191;
+mkdirSync('/tmp/t', { recursive: true });
 const inbox = [];
 const smtp = new SMTPServer({ authOptional: true, disabledCommands: ['STARTTLS'], onData(stream, session, cb) { let b = ''; stream.on('data', (c) => (b += c)); stream.on('end', () => { inbox.push({ to: session.envelope.rcptTo[0].address, body: b }); cb(); }); } });
 await new Promise((r) => smtp.listen(2526, '127.0.0.1', r));
@@ -27,15 +29,17 @@ try {
   const pages = [];
   for (const u of users) {
     const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
+    page.setDefaultTimeout(300_000); // slow machines (software rendering) need far longer than the 30s default
+    page.setDefaultNavigationTimeout(600_000);
     allPages.push(page);
     page.on('console', (m) => { if (m.type() === 'error') console.error('console:', m.text()); });
     page.on('pageerror', (e) => { console.error('page error:', e.message, (e.stack||'').split('\n').slice(0,4).join(' | ')); failed = true; });
-    await page.goto(`http://localhost:${WEB_PORT}/`);
-    await page.click('#go-login', { timeout: 60_000 });
+    await page.goto(`http://localhost:${WEB_PORT}/`, { waitUntil: 'domcontentloaded' }); // 'load' can stall for minutes under software rendering once the first page is rendering; DCL is enough — the steps below wait for the game itself
+    await page.click('#go-login', { timeout: 300_000 });
     await page.fill('#le', u.email);
     await page.fill('#lp', u.password);
     await page.click('#do-login');
-    await page.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG?.online(), null, { timeout: 60_000 });
+    await page.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG?.online(), null, { timeout: 300_000 });
     pages.push(page);
   }
   const [a, b] = pages;
@@ -51,11 +55,15 @@ try {
   await b.press('#chatin', 'Enter');
   await a.waitForFunction(() => document.getElementById('chatlog').textContent.includes('Evening, Hollowmere'), null, { timeout: 10_000 });
   console.log('✓ local chat reaches player A');
-  await a.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.inv().includes('worn_hatchetx1'), null, { timeout: 10_000 });
+  await a.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.inv().includes('tin_axex1'), null, { timeout: 10_000 });
   console.log('✓ the pack shows the starter kit from the server');
+  await a.waitForFunction(() => [...document.querySelectorAll('#panel .slot img')].some((img) => img.src.startsWith('data:image/png') && img.complete && img.naturalWidth > 0), null, { timeout: 10_000 });
+  const tierIcon = await a.evaluate(() => globalThis.HOLLOWMERE_DEBUG.icon('voidalloy_longsword'));
+  if (!tierIcon.startsWith('data:image/png') || tierIcon.length < 500) throw new Error('tier item pack icon did not render');
+  console.log('✓ pack icons render for tier gear');
   const tree = await a.evaluate(() => globalThis.HOLLOWMERE_DEBUG.nearest('tree'));
   await a.evaluate((i) => globalThis.HOLLOWMERE_DEBUG.use(i), tree);
-  await a.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.inv().some((s) => s.startsWith('pine') || s.startsWith('ash')), null, { timeout: 90_000 });
+  await a.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.inv().some((s) => s.startsWith('ash_logs') || s.startsWith('oak_logs')), null, { timeout: 90_000 });
   await a.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.xp('woodcutting') > 0, null, { timeout: 10_000 });
   console.log('✓ chopping a tree on the server puts logs in the pack and gives xp');
   await b.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.mons().some((m) => m.srv && m.k === 'mudling'), null, { timeout: 15_000 });

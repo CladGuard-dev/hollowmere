@@ -18,6 +18,11 @@ import { World } from '@hollowmere/world';
 import { GameEngine } from './engine/engine.js';
 import { createPersistence } from './engine/persistence.js';
 import { Gameplay } from './engine/gameplay.js';
+import { createProgressService } from './engine/progress.js';
+import { createFarmingService } from './engine/farming.js';
+import { createQuestService } from './engine/quests.js';
+import { createAdminService } from './admin/service.js';
+import { registerAdminRoutes } from './admin/routes.js';
 import { createItemService } from './items/service.js';
 
 export const WORLD_SEED = 20261220;
@@ -42,10 +47,17 @@ export async function buildApp(cfg: Config) {
   const store = createPersistence(db);
   const engine = new GameEngine(world, store, app.log);
   const items = createItemService(db, gameData);
-  const gameplay = new Gameplay(engine, items, gameData, Math.random, store);
+  const gameplay = new Gameplay(engine, items, gameData, Math.random, store, createProgressService(db), createFarmingService(db), createQuestService(db));
   engine.hooks = gameplay;
-  registerAuthRoutes(app, auth, { secureCookies: cfg.NODE_ENV === 'production', loginLimit: cfg.LOGIN_RATE_LIMIT });
+  registerAuthRoutes(app, auth, { secureCookies: cfg.NODE_ENV === 'production', loginLimit: cfg.LOGIN_RATE_LIMIT, sameSite: cfg.COOKIE_SAMESITE });
   const gateway = registerGateway(app, tokens, engine, store, WORLD_SEED, gameplay);
+  registerAdminRoutes(app, tokens, createAdminService(db, items, gameData), (accountId) => {
+    const s = gateway.online.get(accountId);
+    if (s) {
+      try { s.send(JSON.stringify({ t: 'kick', reason: 'banned' })); } catch { /* socket already going away */ }
+      s.close(4003, 'banned');
+    }
+  });
 
   app.get('/healthz', async (_req, reply) => {
     const checks = { db: false, redis: false };

@@ -82,6 +82,11 @@ export const NET = {
   bank(action: 'open' | 'deposit' | 'withdraw' | 'deposit_all', slot?: number, qty?: number | 'all') { send({ t: 'bank', seq: ++seq, action, ...(slot === undefined ? {} : { slot }), ...(qty === undefined ? {} : { qty }) }); },
   pickup(groundId: number) { send({ t: 'pickup', seq: ++seq, groundId }); },
   make(recipe: string) { send({ t: 'make', seq: ++seq, recipe }); },
+  shop(action: 'open' | 'buy' | 'sell', opts: { shop?: string; item?: string; slot?: number; qty?: number } = {}) { send({ t: 'shop', seq: ++seq, action, ...(opts.shop === undefined ? {} : { shop: opts.shop }), ...(opts.item === undefined ? {} : { item: opts.item }), ...(opts.slot === undefined ? {} : { slot: opts.slot }), ...(opts.qty === undefined ? {} : { qty: opts.qty }) }); },
+  trade(action: 'request' | 'accept' | 'decline' | 'offer' | 'remove' | 'confirm' | 'cancel', opts: { target?: number; slot?: number; qty?: number; index?: number } = {}) { send({ t: 'trade', seq: ++seq, action, ...(opts.target === undefined ? {} : { target: opts.target }), ...(opts.slot === undefined ? {} : { slot: opts.slot }), ...(opts.qty === undefined ? {} : { qty: opts.qty }), ...(opts.index === undefined ? {} : { index: opts.index }) }); },
+  plant(objectId: number, seed: string) { send({ t: 'plant', seq: ++seq, objectId, seed }); },
+  talk(npc: string, home?: string) { send({ t: 'talk', seq: ++seq, npc, ...(home ? { home } : {}) }); },
+  taskswap(slot: number) { send({ t: 'taskswap', seq: ++seq, slot }); },
   attack(npcId: number) { send({ t: 'attack', seq: ++seq, npcId }); },
   style(style: 'attack' | 'strength' | 'defence') { send({ t: 'style', seq: ++seq, style }); },
 };

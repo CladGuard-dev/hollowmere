@@ -12,7 +12,8 @@
   },
   "dependencies": {
     "@hollowmere/shared": "workspace:*",
-    "@hollowmere/world": "workspace:*"
+    "@hollowmere/world": "workspace:*",
+    "@hollowmere/game-data": "workspace:*"
   },
   "devDependencies": {
     "playwright-core": "1.49.1",

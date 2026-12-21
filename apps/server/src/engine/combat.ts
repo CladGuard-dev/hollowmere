@@ -37,6 +37,9 @@ export interface AttackProfile {
   pierce: number;
   element?: Element;
   shot?: ShotLook;
+  /** Player bows and crossbows need ammunition: which kind, and the stack this shot will use. */
+  needsAmmo?: 'arrow' | 'bolt';
+  ammoItem?: string;
 }
 
 export type Style = 'attack' | 'strength' | 'defence';
@@ -161,7 +164,16 @@ export class Combat {
     const kind = w?.style ?? 'melee';
     const type = w?.weaponType ?? '';
     const base = { speed: w?.speedTicks ?? UNARMED_SPEED, crit: CRIT[type] ?? 0, pierce: PIERCE[type] ?? 0 };
-    if (kind === 'ranged') return { ...base, style: 'ranged', range: w!.range, skill: 'ranged', accuracy: lv('ranged') + this.bonus(p.id, 'rangedAccuracy'), maxHit: 1 + Math.floor((lv('ranged') + this.bonus(p.id, 'rangedStrength')) / 4), shot: type === 'crossbow' ? 'bolt' : 'arrow' };
+    if (kind === 'ranged') {
+      const need = type === 'crossbow' ? 'bolt' : 'arrow';
+      let ammoItem: string | undefined;
+      let ammoStr = -1;
+      for (const s of d.inv.inventory) {
+        const a = s ? this.game.itemMap.get(s.item)?.ammo : undefined;
+        if (a && a.kind === need && a.level <= lv('ranged') && a.rangedStrength >= ammoStr) { ammoItem = s!.item; ammoStr = a.rangedStrength; }
+      }
+      return { ...base, style: 'ranged', range: w!.range, skill: 'ranged', accuracy: lv('ranged') + this.bonus(p.id, 'rangedAccuracy'), maxHit: 1 + Math.floor((lv('ranged') + this.bonus(p.id, 'rangedStrength') + Math.max(0, ammoStr)) / 4), shot: need, needsAmmo: need, ...(ammoItem ? { ammoItem } : {}) };
+    }
     if (kind === 'magic') return { ...base, style: 'magic', range: w!.range, skill: 'magic', accuracy: lv('magic') + this.bonus(p.id, 'magicAccuracy'), maxHit: 1 + Math.floor((lv('magic') + this.bonus(p.id, 'magicDamage')) / 4), element: w!.element, shot: w!.element ?? 'magic' };
     return { ...base, style: 'melee', range: 1, skill: style, accuracy: lv('attack') + this.bonus(p.id, 'accuracy'), maxHit: 1 + Math.floor((lv('strength') + this.bonus(p.id, 'strength')) / 4) };
   }
@@ -353,6 +365,10 @@ export class Combat {
       m.timer = Math.max(m.timer, 2);
     }
     const d = this.gp.data.get(p.id)!;
+    if (a.needsAmmo) {
+      if (!a.ammoItem) { f.target = null; return this.gp.say(p, `You have no ${a.needsAmmo === 'bolt' ? 'bolts' : 'arrows'} for your weapon.`, 'bad'); }
+      this.gp.consumeAmmo(p, d, a.ammoItem);
+    }
     if (a.shot) this.shots.push({ from: [1, p.id], to: [0, m.id], look: a.shot, x: p.x, y: p.y });
     const dmg = this.roll1(a, this.monsterDefence(m, a.style), m.hp, m.def.weakness, m.def.resist);
     if (dmg && a.crit && dmg > a.maxHit) this.gp.say(p, 'Critical hit!', 'good');
@@ -389,6 +405,10 @@ export class Combat {
     f.timer = a.speed;
     const d = this.gp.data.get(p.id)!;
     const od = this.gp.data.get(o.id)!;
+    if (a.needsAmmo) {
+      if (!a.ammoItem) { f.target = null; return this.gp.say(p, `You have no ${a.needsAmmo === 'bolt' ? 'bolts' : 'arrows'} for your weapon.`, 'bad'); }
+      this.gp.consumeAmmo(p, d, a.ammoItem);
+    }
     if (a.shot) this.shots.push({ from: [1, p.id], to: [1, o.id], look: a.shot, x: p.x, y: p.y });
     const dmg = this.roll1(a, this.playerDefence(o.id, a.style), od.hp);
     if (dmg > 0) {
@@ -410,6 +430,7 @@ export class Combat {
     const winner = this.engine.players.get(best);
     if (!winner) return;
     this.gp.say(winner, `You defeat the ${m.def.name.toLowerCase()}.`, 'good');
+    this.gp.onKill(winner, m.def.key);
     for (const drop of m.def.drops) if (this.rand() < drop.chance) this.gp.spawnGround(drop.item, this.roll(drop.min, drop.max), m.x, m.y, winner.id);
   }
 

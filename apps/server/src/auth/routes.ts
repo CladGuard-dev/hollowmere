@@ -5,7 +5,7 @@ import { AuthError, type AuthService, type Issued } from './service.js';
 
 const COOKIE = 'hm_refresh';
 
-export function registerAuthRoutes(app: FastifyInstance, auth: AuthService, opts: { secureCookies: boolean; loginLimit: number }) {
+export function registerAuthRoutes(app: FastifyInstance, auth: AuthService, opts: { secureCookies: boolean; loginLimit: number; sameSite?: 'strict' | 'none' }) {
   const parse = <T extends z.ZodTypeAny>(schema: T, body: unknown): z.infer<T> => {
     const r = schema.safeParse(body);
     if (!r.success) throw new AuthError(400, 'invalid_input', r.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '));
@@ -13,7 +13,7 @@ export function registerAuthRoutes(app: FastifyInstance, auth: AuthService, opts
   };
   const meta = (req: { ip: string; headers: Record<string, unknown> }) => ({ ip: req.ip, userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : undefined });
   const setSession = (reply: FastifyReply, s: Issued) => {
-    reply.setCookie(COOKIE, s.refreshToken, { httpOnly: true, secure: opts.secureCookies, sameSite: 'strict', path: '/auth', expires: s.refreshExpiresAt });
+    reply.setCookie(COOKIE, s.refreshToken, { httpOnly: true, secure: opts.secureCookies || opts.sameSite === 'none', sameSite: opts.sameSite ?? 'strict', path: '/auth', expires: s.refreshExpiresAt });
     return { accessToken: s.accessToken };
   };
   const strict = { config: { rateLimit: { max: opts.loginLimit, timeWindow: '15 minutes' } } };
@@ -30,7 +30,7 @@ export function registerAuthRoutes(app: FastifyInstance, auth: AuthService, opts
     await auth.register(body, meta(req));
     return reply.status(201).send({ ok: true, message: 'Check your email to confirm your account.' });
   });
-  app.post('/auth/verify-email', async (req) => {
+  app.post('/auth/verify-email', strict, async (req) => {
     await auth.verifyEmail(parse(VerifyEmailBody, req.body).token);
     return { ok: true };
   });

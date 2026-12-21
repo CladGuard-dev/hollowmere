@@ -69,6 +69,17 @@ export function removeFromInventory(c: Containers, key: string, qty: number) {
   }
 }
 
+/** Takes up to `qty` from a pack slot (the whole stack if it holds less). Returns what was taken. */
+export function takeQty(c: Containers, slot: number, qty: number): Stack {
+  const s = c.inventory[slot];
+  if (!s) throw new ItemError('empty_slot', 'There is nothing there.');
+  const n = Math.min(qty, s.qty);
+  checkQty(n);
+  s.qty -= n;
+  if (s.qty === 0) c.inventory[slot] = null;
+  return { item: s.item, qty: n };
+}
+
 export function takeSlot(c: Containers, slot: number): Stack {
   const s = c.inventory[slot];
   if (!s) throw new ItemError('empty_slot', 'There is nothing there.');
@@ -148,6 +159,45 @@ export function withdraw(data: GameData, c: Containers, bankSlot: number, qty: n
   addToInventory(data, c, b.item, n);
   b.qty -= n;
   if (b.qty === 0) c.bank[bankSlot] = null;
+}
+
+/** A shop definition from game-data: fixed stock at fixed prices, and a rate it buys at. */
+export type ShopDef = GameData['shops'][number];
+
+/** What a shop pays for one of an item: its value times the shop's buy rate, at least a coin. */
+export function sellPrice(data: GameData, shop: ShopDef, key: string) {
+  return Math.max(1, Math.floor(def(data, key).value * shop.buyRate));
+}
+
+/** Buys `qty` of a stocked item with coins from the pack. Returns the coins spent. */
+export function buyFromShop(data: GameData, c: Containers, shop: ShopDef, key: string, qty: number) {
+  checkQty(qty);
+  const entry = shop.stock.find((e) => e.item === key);
+  if (!entry) throw new ItemError('not_stocked', "This shop doesn't sell that.");
+  const cost = entry.price * qty;
+  if (cost > MAX_STACK) throw new ItemError('bad_quantity', 'That is too many at once.');
+  if (countOf(c, 'coins') < cost) throw new ItemError('not_enough_coins', "You can't afford that.");
+  addToInventory(data, c, key, qty); // throws before anything moves if the pack can't hold it
+  removeFromInventory(c, 'coins', cost);
+  return cost;
+}
+
+/** Sells up to `qty` of the item in a pack slot to the shop. Returns the coins gained. */
+export function sellToShop(data: GameData, c: Containers, shop: ShopDef, slot: number, qty: number) {
+  const s = c.inventory[slot];
+  if (!s) throw new ItemError('empty_slot', 'There is nothing there.');
+  const d = def(data, s.item);
+  if (s.item === 'coins') throw new ItemError('not_sellable', "You can't sell coins.");
+  if (d.tradeable === false) throw new ItemError('not_sellable', "The shop won't buy that.");
+  const n = Math.min(qty, s.qty);
+  checkQty(n);
+  const gain = sellPrice(data, shop, s.item) * n;
+  const coinStack = c.inventory.find((x) => x?.item === 'coins');
+  if (coinStack && coinStack.qty + gain > MAX_STACK) throw new ItemError('stack_full', 'Your coin stack is full.');
+  if (!coinStack && freeSlots(c) === 0 && n < s.qty) throw new ItemError('inventory_full', 'Make room in your pack for the coins first.');
+  removeFromInventory(c, s.item, n);
+  addToInventory(data, c, 'coins', gain);
+  return gain;
 }
 
 export function eat(data: GameData, c: Containers, slot: number) {

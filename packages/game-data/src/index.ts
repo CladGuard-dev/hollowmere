@@ -1,8 +1,9 @@
 import { z } from 'zod';
-import { Item, Npc, ResourceNode, Recipe, Shop, Skill } from './schema.js';
+import { Achievement, Crop, Item, Npc, Quest, ResourceNode, Recipe, Shop, Skill, TaskTemplate } from './schema.js';
 import * as raw from './data.js';
 
 export * from './schema.js';
+export { BASELINE, ELEMENTS, FABRICS, HIDES, METALS, TIER_LEVELS, WOODS, scale } from './gear.js';
 
 export class GameDataError extends Error {}
 
@@ -14,6 +15,10 @@ export function loadGameData() {
   const nodes = z.array(ResourceNode).parse(raw.nodes);
   const recipes = z.array(Recipe).parse(raw.recipes);
   const shops = z.array(Shop).parse(raw.shops);
+  const achievements = z.array(Achievement).parse(raw.achievements);
+  const crops = z.array(Crop).parse(raw.crops);
+  const quests = z.array(Quest).parse(raw.quests);
+  const taskTemplates = z.array(TaskTemplate).parse(raw.taskTemplates);
 
   const itemMap = new Map(items.map((i) => [i.key, i]));
   const problems: string[] = [];
@@ -29,6 +34,10 @@ export function loadGameData() {
   dupes(nodes, 'node');
   dupes(recipes, 'recipe');
   dupes(shops, 'shop');
+  dupes(achievements, 'achievement');
+  dupes(crops, 'crop');
+  dupes(quests, 'quest');
+  dupes(taskTemplates, 'task template');
   const need = (key: string, where: string) => {
     if (!itemMap.has(key)) problems.push(`${where} references unknown item ${key}`);
   };
@@ -43,8 +52,21 @@ export function loadGameData() {
     if (r.failItem) need(r.failItem, `recipe ${r.key}`);
   }
   for (const s of shops) for (const e of s.stock) need(e.item, `shop ${s.key}`);
+  const cropMap = new Map(crops.map((c) => [c.key, c]));
+  for (const c of crops) {
+    need(c.seed, `crop ${c.key}`);
+    need(c.produce, `crop ${c.key}`);
+    if (c.minYield > c.maxYield) problems.push(`crop ${c.key} has minYield > maxYield`);
+  }
+  const questMap = new Map(quests.map((q) => [q.key, q]));
+  for (const q of quests) for (const s of q.steps) {
+    if (s.check.kind === 'have') need(s.check.item, `quest ${q.key}`);
+    if (s.check.kind === 'deliver') for (const i of s.check.items) need(i.item, `quest ${q.key}`);
+    for (const [item] of s.reward?.items ?? []) need(item, `quest ${q.key} reward`);
+  }
+  for (const t of taskTemplates) if (t.min > t.max) problems.push(`task template ${t.key} has min > max`);
   if (problems.length) throw new GameDataError(problems.join('\n'));
 
-  return { skills, items, itemMap, npcs, nodes, recipes, shops } as const;
+  return { skills, items, itemMap, npcs, nodes, recipes, shops, achievements, crops, cropMap, quests, questMap, taskTemplates } as const;
 }
 export type GameData = ReturnType<typeof loadGameData>;
