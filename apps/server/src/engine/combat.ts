@@ -72,6 +72,7 @@ export class Combat {
   readonly fighters = new Map<number, Fighter>();
   private readonly occupied = new Set<number>();
   private hits: [0 | 1, number, number, number, number, number][] = [];
+  private swings: [0 | 1, number, 0 | 1, number, number, number][] = [];
   private shots: { from: [0 | 1, number]; to: [0 | 1, number]; look: ShotLook; x: number; y: number }[] = [];
 
   constructor(private readonly engine: GameEngine, private readonly gp: Gameplay, private readonly game: GameData, private readonly rand: () => number = Math.random) {
@@ -322,6 +323,7 @@ export class Combat {
     if (!d) return;
     const a = this.monsterProfile(m);
     if (a.shot) this.shots.push({ from: [0, m.id], to: [1, p.id], look: a.shot, x: m.x, y: m.y });
+    this.swings.push([0, m.id, 1, p.id, m.x, m.y]);
     this.damagePlayer(p, this.roll1(a, this.playerDefence(p.id, a.style), d.hp), m.id, null);
   }
 
@@ -370,6 +372,7 @@ export class Combat {
       this.gp.consumeAmmo(p, d, a.ammoItem);
     }
     if (a.shot) this.shots.push({ from: [1, p.id], to: [0, m.id], look: a.shot, x: p.x, y: p.y });
+    this.swings.push([1, p.id, 0, m.id, p.x, p.y]);
     const dmg = this.roll1(a, this.monsterDefence(m, a.style), m.hp, m.def.weakness, m.def.resist);
     if (dmg && a.crit && dmg > a.maxHit) this.gp.say(p, 'Critical hit!', 'good');
     if (dmg && a.element && a.element === m.def.weakness) this.gp.say(p, `The ${m.def.name.toLowerCase()} reels from the ${a.element}!`, 'good');
@@ -410,6 +413,7 @@ export class Combat {
       this.gp.consumeAmmo(p, d, a.ammoItem);
     }
     if (a.shot) this.shots.push({ from: [1, p.id], to: [1, o.id], look: a.shot, x: p.x, y: p.y });
+    this.swings.push([1, p.id, 1, o.id, p.x, p.y]);
     const dmg = this.roll1(a, this.playerDefence(o.id, a.style), od.hp);
     if (dmg > 0) {
       void this.gp.awardXp(p, d, a.skill, dmg * 4);
@@ -479,6 +483,8 @@ export class Combat {
   private broadcast() {
     const hits = this.hits;
     this.hits = [];
+    const swings = this.swings;
+    this.swings = [];
     const shots = this.shots;
     this.shots = [];
     for (const p of this.engine.players.values()) {
@@ -501,6 +507,8 @@ export class Combat {
         f.seen.delete(id);
       }
       if (add.length || move.length || gone.length) p.send({ t: 'npcs', add, move, gone });
+      const seenSwings = swings.filter((x) => this.cheb(x[4], x[5], p.x, p.y) <= VIEW_DISTANCE).map((x) => [x[0], x[1], x[2], x[3]] as [0 | 1, number, 0 | 1, number]);
+      if (seenSwings.length) p.send({ t: 'swings', list: seenSwings } satisfies ServerPacket);
       const mine = hits.filter((h) => this.cheb(h[4], h[5], p.x, p.y) <= VIEW_DISTANCE).map((h) => [h[0], h[1], h[2], h[3]] as [0 | 1, number, number, number]);
       if (mine.length) p.send({ t: 'hits', list: mine } satisfies ServerPacket);
       const seenShots = shots.filter((x) => this.cheb(x.x, x.y, p.x, p.y) <= VIEW_DISTANCE).map((x) => [x.from[0], x.from[1], x.to[0], x.to[1], x.look] as [0 | 1, number, 0 | 1, number, ShotLook]);

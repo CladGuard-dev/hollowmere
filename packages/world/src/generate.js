@@ -50,7 +50,7 @@ const START_LAYOUT=[[-9,-8,-3,-3,'bank'],[3,-8,9,-3,'shop'],[-9,3,-3,8,'smithy']
 function stampHouse(s,x0,y0,x1,y1,kind,force){const{x:cx,y:cy,type}=s,big=type!=='village',pv=big?11:2,r=s.r;
   if(!force){for(let y=y0-1;y<=y1+1;y++)for(let x=x0-1;x<=x1+1;x++)if(tl(x,y)!==0)return false}
   else for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)if(tl(x,y)===1||!inb(x,y))return false;
-  rect(x0,y0,x1,y1,5);rect(x0+1,y0+1,x1-1,y1-1,4);
+  if(kind==='smithy')rect(x0,y0,x1,y1,4);else{rect(x0,y0,x1,y1,5);rect(x0+1,y0+1,x1-1,y1-1,4)}
   const hx=(x0+x1)/2,hy=(y0+y1)/2,ddx=cx-hx,ddy=cy-hy;let dx,dy,sx,sy;
   if(Math.abs(ddx)>Math.abs(ddy)){sx=ddx>0?1:-1;sy=0;dx=ddx>0?x1:x0;dy=Math.round(hy)}else{sx=0;sy=ddy>0?1:-1;dy=ddy>0?y1:y0;dx=Math.round(hx)}
   setT(dx,dy,4);for(let k=1;k<=r+4;k++){const px=dx+sx*k,py=dy+sy*k,t=tl(px,py);if(t!==0&&t!==3&&t!==8&&t!==6)break;setT(px,py,pv)}
@@ -77,7 +77,18 @@ function buildSettlement(s){const{x:cx,y:cy,r,type}=s,big=type!=='village',st=bi
   if(type==='city')put(cx+2,cy+2,{t:'fountain'});else if(s===START){put(cx+2,cy+2,{t:'well'});put(cx-1,cy-1,{t:'hearth',lit:false})}else put(cx+(big?2:1),cy+(big?2:1),{t:'well'});
   if(type==='town')put(cx-2,cy-2,{t:'npc',k:'reeve',name:'Reeve '+fname(),home:s.name,face:.8});
   if(type==='city')put(cx-3,cy-2,{t:'npc',k:'captain',name:'Captain '+fname(),home:s.name,face:.8});
-  for(let k=0;k<(type==='city'?5:type==='town'?3:s===START?3:1);k++){for(let tr=0;tr<80;tr++){const x=cx+RI(-r,r),y=cy+RI(-r,r),t=tl(x,y);if((t===st||t===pv)&&!obj[id(x,y)]&&Math.abs(x-cx)+Math.abs(y-cy)>2){put(x,y,{t:'npc',k:'villager',name:fname(),look:LOOKS[Math.floor(rng()*LOOKS.length)],home:s.name,face:rng()*6.28});break}}}}
+  for(let k=0;k<(type==='city'?5:type==='town'?3:s===START?3:1);k++){for(let tr=0;tr<80;tr++){const x=cx+RI(-r,r),y=cy+RI(-r,r),t=tl(x,y);if((t===st||t===pv)&&!obj[id(x,y)]&&Math.abs(x-cx)+Math.abs(y-cy)>2){put(x,y,{t:'npc',k:'villager',name:fname(),look:LOOKS[Math.floor(rng()*LOOKS.length)],home:s.name,face:rng()*6.28});break}}}
+  /* Market stalls and street dressing, placed last so the houses never move. Stalls ring the
+     plaza off the cross streets; props scatter on streets and plaza, never beside a doorway. */
+  const clear=(x,y)=>{const t=tl(x,y);if(t!==st&&t!==pv)return false;if(obj[id(x,y)])return false;
+    for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]]){const q=tl(x+a,y+b);if(q===4||q===5)return false}return true};
+  const dress=(mk,n,band,cross)=>{let done=0;for(let tr=0;tr<160&&done<n;tr++){const x=cx+RI(-r,r),y=cy+RI(-r,r);if(!clear(x,y))continue;const md=Math.abs(x-cx)+Math.abs(y-cy);if(md<band)continue;if(!cross&&(x===cx||y===cy))continue;put(x,y,mk(x,y));done++}};
+  dress((x,y)=>({t:'stall',home:s.name,face:Math.atan2(cx-x,cy-y)}),type==='city'?4:type==='town'?3:(rng()<.6?1:0),3,false);
+  dress(()=>({t:'signpost',home:s.name}),1,3,true);
+  dress(()=>({t:'bench'}),type==='city'?3:type==='town'?2:1,2,true);
+  dress(()=>({t:'crates'}),type==='city'?3:2,2,true);
+  dress(()=>({t:'barrels'}),2,2,true);
+}
 SETT.forEach(buildSettlement);
 put(START.x+1,START.y-2,{t:'npc',k:'wren',face:Math.PI,home:START.name});
 
