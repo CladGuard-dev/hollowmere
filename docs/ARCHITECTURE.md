@@ -166,3 +166,43 @@ Built from the "Combat Gear & Material Progression System" spec plus its art she
 - **Equipment** has 8 slots: weapon, head, body, legs, hands, feet, offhand, back. Migration 0003 moves the old shield slot to offhand.
 - **New skills:** Ranged, Magic, Fletching, Crafting. XP writes upsert, so older characters pick them up.
 - Each item has a `look` (material family, material, tier, piece, light or heavy) so the client can draw it.
+
+### Material sources (every tier can be found)
+- **The world** (`generate.js`) places every tier by distance from Hollowmere. The higher tiers are rarer and sit further out, with the top ones in the Deepwild.
+  - Trees: all 8 woods.
+  - Rocks: tin, copper, iron, coal, cobalt, gold, gloomstone, void.
+  - Fishing: minnow (net), pike (rod), tunny and void eel (harpoon).
+  - Minimums are guaranteed in each band: Celestial Bough is the rarest at 12 trees.
+- **Hides and threads** drop from 11 new creatures, each in its own band:
+  - sheep: wool
+  - woodland boar: leather
+  - thornwolf: wolfpelt
+  - weavespider: arcane silk
+  - basilisk: basilisk scale
+  - rune moth: runed velvet
+  - wyvern: wyvern hide
+  - aether wisp: aether thread
+  - shadow stalker: shadowpelt
+  - wraith: wraithsilk
+  - gloomdrake: gloomscale and gloomweave
+  - void beast: voidhide, voidweave and void shards
+- **Linen** comes from flax patches by every settlement, picked by hand.
+- **Cloth** is woven two threads to one at looms in towns and cities.
+- **Studded leather** is leather plus a tin bar.
+- **Orbs:** rough gems come from mining (1 in 60) and from creatures. Cut a gem into a blank orb with a chisel (Crafting 5), then charge it at the matching shrine. There are four shrines out in the wild, one per direction: fire Magic 1, water 5, air 9, earth 13.
+- **Arcane altars** in each city and in Hollowmere socket orbs into staves.
+
+## Ranged and magic combat (part 2)
+- **One attack path** in `combat.ts` covers melee, bows and staves, for players, creatures and Deepwild fights.
+- **Attack profile** comes from the weapon's style plus the sum of every worn item's bonuses:
+  - Melee: Attack and Strength. XP goes to the chosen style.
+  - Ranged: Ranged plus ranged accuracy and strength. XP goes to Ranged.
+  - Magic: Magic plus magic accuracy and damage. XP goes to Magic.
+  - Max hit is `1 + floor((level + bonus) / 4)`.
+- **Reach:** melee needs to be adjacent. Bows and staves fire from their range in tiles (7–10) and need a clear line. Walls, boulders and trees block a shot; water doesn't. Out of reach or out of sight, the attacker walks to the nearest spot it can shoot from.
+- **Defence:** against magic, players defend with 30% Defence, 70% Magic and magical armour. Creatures defend 20% worse against magic.
+- **Elements:** an elemental staff does ×1.3 against a creature's weakness and ×0.7 against its resistance (minimum 1). Every creature has a weakness, and many have a resistance.
+- **Weapon traits:** daggers crit, maces pierce 35%, crossbows pierce 20%.
+- **Creatures that attack from range:** rune moths, aether wisps, wraiths, void beasts and the Stone Warden cast magic; wyverns and gloomdrakes attack from range.
+- **New `shots` packet** tells clients which projectile to draw (arrow, bolt, magic, or an element).
+- **No ammo yet:** bows don't use arrows. Arrows and bolts can be added later as fletching products.

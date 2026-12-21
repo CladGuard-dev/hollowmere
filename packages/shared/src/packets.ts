@@ -60,6 +60,11 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('npcs'), add: z.array(z.tuple([id, z.string(), coord, coord, z.number().int(), z.number().int()])), move: z.array(z.tuple([id, coord, coord])), gone: z.array(id) }),
   /** Damage seen this tick: [0 = monster | 1 = player, id, damage (0 = miss), hp left]. */
   z.object({ t: z.literal('hits'), list: z.array(z.tuple([z.union([z.literal(0), z.literal(1)]), id, z.number().int(), z.number().int()])) }),
+  /**
+   * Projectiles fired this tick, for the client to draw: [from kind, from id, to kind, to id, look],
+   * where kind is 0 = monster, 1 = player, and look is arrow, bolt, magic, fire, water, air or earth.
+   */
+  z.object({ t: z.literal('shots'), list: z.array(z.tuple([z.union([z.literal(0), z.literal(1)]), id, z.union([z.literal(0), z.literal(1)]), id, z.enum(['arrow', 'bolt', 'magic', 'fire', 'water', 'air', 'earth'])])) }),
   /** The player's own hitpoints after any change. */
   z.object({ t: z.literal('hp'), hp: z.number().int(), max: z.number().int() }),
   /** The player died and woke at (x, y). */

@@ -282,3 +282,99 @@ describe('account modes', () => {
     expect(row!.emberOutAt).toBeInstanceOf(Date);
   });
 });
+
+describe('bows and staves', () => {
+  /** A free tile `dist` tiles from the monster with a clear line of sight to it. */
+  function shotSpot(m: Monster, dist: number) {
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]] as const) {
+      const x = m.x + dx * dist, y = m.y + dy * dist;
+      if (world.passable(x, y) && gp.combat.lineOfSight(x, y, m.x, m.y)) return { x, y };
+    }
+    return null;
+  }
+  it('a bow shoots from range without walking up, trains Ranged, and shows the arrow', async () => {
+    const { m } = lonely('mudling', 8);
+    freeze(m);
+    const spot = shotSpot(m, 4)!;
+    const pl = await spawnPlayer(spot, [['ash_shortbow', 1]], 10, { ranged: 5 });
+    gp.handle(pl.p, { t: 'item', seq: 1, slot: 0, action: 'equip' });
+    await gp.idle();
+    gp.handle(pl.p, { t: 'attack', seq: 2, npcId: m.id });
+    await run(3);
+    expect([pl.p.x, pl.p.y]).toEqual([spot.x, spot.y]);
+    expect(pl.xpIn('ranged')).toBeGreaterThan(0);
+    expect(pl.xpIn('attack')).toBe(0);
+    expect(pl.all('shots').flatMap((x) => x.list)).toContainEqual([1, pl.p.id, 0, m.id, 'arrow']);
+  });
+  it('walks into range when the target is too far', async () => {
+    const { m } = lonely('mudling', 8);
+    freeze(m);
+    const far = shotSpot(m, 12) ?? shotSpot(m, 10)!;
+    const pl = await spawnPlayer(far, [['ash_shortbow', 1]]);
+    gp.handle(pl.p, { t: 'item', seq: 1, slot: 0, action: 'equip' });
+    await gp.idle();
+    gp.handle(pl.p, { t: 'attack', seq: 2, npcId: m.id });
+    await run(10);
+    expect(Math.max(Math.abs(pl.p.x - m.x), Math.abs(pl.p.y - m.y))).toBeLessThanOrEqual(7);
+    expect(pl.all('shots').length).toBeGreaterThan(0);
+  });
+  it('trees and walls block a shot', () => {
+    const W = world.W;
+    for (let i = 0; i < world.data.obj.length; i++) {
+      if (world.data.obj[i]?.t !== 'tree') continue;
+      const x = i % W, y = Math.floor(i / W);
+      if (world.passable(x - 2, y) && world.passable(x + 2, y) && world.passable(x - 1, y) && world.passable(x + 1, y)) {
+        expect(gp.combat.lineOfSight(x - 2, y, x + 2, y)).toBe(false);
+        expect(gp.combat.inReach(x - 2, y, x + 2, y, 7)).toBe(false);
+        return;
+      }
+    }
+    throw new Error('no tree to test with');
+  });
+  it('a staff casts magic, and an elemental staff hits a weakness harder', async () => {
+    roll = 0.5;
+    const hitWith = async (staff: string) => {
+      const { m } = lonely('thornwolf', 8, (x, y) => !inDeepwild(world, x, y));
+      freeze(m);
+      m.hp = m.def.hitpoints;
+      const spot = shotSpot(m, 3)!;
+      const pl = await spawnPlayer(spot, [[staff, 1]], 99, { magic: 99, hitpoints: 99, defence: 99 });
+      gp.handle(pl.p, { t: 'item', seq: 1, slot: 0, action: 'equip' });
+      await gp.idle();
+      gp.handle(pl.p, { t: 'attack', seq: 2, npcId: m.id });
+      await run(2);
+      const hit = pl.all('hits').flatMap((h) => h.list).find(([k, id]) => k === 0 && id === m.id)!;
+      engine.teleport(pl.p.id, 3, 3);
+      gp.combat.stop(pl.p.id);
+      return { dmg: hit[2], pl };
+    };
+    const plain = await hitWith('ash_staff');
+    const fire = await hitWith('ash_staff_fire');
+    expect(plain.pl.xpIn('magic')).toBeGreaterThan(0);
+    expect(fire.dmg).toBe(Math.round(plain.dmg * 1.3));
+    expect(fire.pl.all('shots').flatMap((x) => x.list).some((s) => s[4] === 'fire')).toBe(true);
+    expect(fire.pl.got.some((x) => x.t === 'msg' && /reels from the fire/.test(x.text))).toBe(true);
+  });
+  it('magic creatures strike from a distance', async () => {
+    const { m } = lonely('aether_wisp', 5);
+    freeze(m);
+    const spot = shotSpot(m, 3)!;
+    const pl = await spawnPlayer(spot, [], 40, { hitpoints: 40 });
+    let gapAtFirstHit = -1;
+    for (let i = 0; i < 8 && gapAtFirstHit < 0; i++) {
+      await run(1);
+      if (pl.all('hits').flatMap((h) => h.list).some(([k, id]) => k === 1 && id === pl.p.id)) gapAtFirstHit = Math.max(Math.abs(m.x - pl.p.x), Math.abs(m.y - pl.p.y));
+    }
+    expect(m.target).toBe(pl.p.id);
+    expect(gapAtFirstHit).toBeGreaterThan(1);
+    expect(pl.all('shots').flatMap((x) => x.list)).toContainEqual([0, m.id, 1, pl.p.id, 'magic']);
+  });
+  it('wearing a full set adds up its bonuses', async () => {
+    const pl = await spawnPlayer(world.spawn, [['tin_chainbody', 1], ['tin_open_helm', 1], ['tin_shortsword', 1]]);
+    for (const slot of [0, 1, 2]) gp.handle(pl.p, { t: 'item', seq: slot, slot, action: 'equip' });
+    await gp.idle();
+    const sum = ['tin_chainbody', 'tin_open_helm', 'tin_shortsword'].reduce((n, k) => n + data.itemMap.get(k)!.equip!.accuracy, 0);
+    expect(gp.combat.bonus(pl.p.id, 'accuracy')).toBe(sum);
+    expect(gp.combat.profile(pl.p).accuracy).toBe(1 + sum);
+  });
+});

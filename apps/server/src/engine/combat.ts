@@ -1,6 +1,6 @@
 import { VIEW_DISTANCE, levelForXp, type ServerPacket } from '@hollowmere/shared';
 import type { GameData, Npc } from '@hollowmere/game-data';
-import { DIRS, inDeepwild, spawnMonsters, type World } from '@hollowmere/world';
+import { DIRS, TILE, inDeepwild, spawnMonsters, type World } from '@hollowmere/world';
 import type { GameEngine, PlayerState } from './engine.js';
 import type { Gameplay } from './gameplay.js';
 
@@ -16,7 +16,28 @@ const WANDER_RANGE = 4;
 const HP_REGEN_TICKS = 100;
 /** Weapon traits that make each weapon type play differently. */
 const CRIT = { dagger: 0.15 } as Record<string, number>;
-const PIERCE = { mace: 0.35 } as Record<string, number>;
+const PIERCE = { mace: 0.35, crossbow: 0.2 } as Record<string, number>;
+/** Elemental staves against a creature's weakness or resistance. */
+export const ELEMENT_WEAK = 1.3;
+export const ELEMENT_RESIST = 0.7;
+/** Tiles a projectile cannot pass. Water and low objects don't block a shot; walls, boulders and trees do. */
+const BLOCKS_SHOT = new Set<number>([TILE.WALL, TILE.CITY_WALL, TILE.BOULDER]);
+type ShotLook = 'arrow' | 'bolt' | 'magic' | 'fire' | 'water' | 'air' | 'earth';
+type Element = 'fire' | 'water' | 'air' | 'earth';
+/** Everything needed to resolve one attack. */
+export interface AttackProfile {
+  style: 'melee' | 'ranged' | 'magic';
+  range: number;
+  speed: number;
+  accuracy: number;
+  maxHit: number;
+  /** Skill that earns XP for the hit. */
+  skill: string;
+  crit: number;
+  pierce: number;
+  element?: Element;
+  shot?: ShotLook;
+}
 
 export type Style = 'attack' | 'strength' | 'defence';
 export interface Monster {
@@ -48,6 +69,7 @@ export class Combat {
   readonly fighters = new Map<number, Fighter>();
   private readonly occupied = new Set<number>();
   private hits: [0 | 1, number, number, number, number, number][] = [];
+  private shots: { from: [0 | 1, number]; to: [0 | 1, number]; look: ShotLook; x: number; y: number }[] = [];
 
   constructor(private readonly engine: GameEngine, private readonly gp: Gameplay, private readonly game: GameData, private readonly rand: () => number = Math.random) {
     const byKey = new Map(game.npcs.map((n) => [n.key, n]));
@@ -124,11 +146,76 @@ export class Combat {
     const w = d?.inv.equipment[0];
     return w ? this.game.itemMap.get(w.item)?.equip : undefined;
   }
-  private armour(id: number) {
+  /** Sum of a stat across everything the player wears, weapon included. */
+  bonus(id: number, stat: 'accuracy' | 'strength' | 'rangedAccuracy' | 'rangedStrength' | 'magicAccuracy' | 'magicDamage' | 'defence' | 'magicDefence') {
     const d = this.gp.data.get(id);
     let n = 0;
-    for (const s of d?.inv.equipment.slice(1) ?? []) if (s) n += this.game.itemMap.get(s.item)?.equip?.defence ?? 0;
+    for (const s of d?.inv.equipment ?? []) if (s) n += this.game.itemMap.get(s.item)?.equip?.[stat] ?? 0;
     return n;
+  }
+  /** How this player attacks right now, from their weapon, worn bonuses and levels. */
+  profile(p: PlayerState, style: Style = 'attack'): AttackProfile {
+    const d = this.gp.data.get(p.id)!;
+    const lv = (k: string) => levelForXp(d.xp[k] ?? 0);
+    const w = this.weapon(p.id);
+    const kind = w?.style ?? 'melee';
+    const type = w?.weaponType ?? '';
+    const base = { speed: w?.speedTicks ?? UNARMED_SPEED, crit: CRIT[type] ?? 0, pierce: PIERCE[type] ?? 0 };
+    if (kind === 'ranged') return { ...base, style: 'ranged', range: w!.range, skill: 'ranged', accuracy: lv('ranged') + this.bonus(p.id, 'rangedAccuracy'), maxHit: 1 + Math.floor((lv('ranged') + this.bonus(p.id, 'rangedStrength')) / 4), shot: type === 'crossbow' ? 'bolt' : 'arrow' };
+    if (kind === 'magic') return { ...base, style: 'magic', range: w!.range, skill: 'magic', accuracy: lv('magic') + this.bonus(p.id, 'magicAccuracy'), maxHit: 1 + Math.floor((lv('magic') + this.bonus(p.id, 'magicDamage')) / 4), element: w!.element, shot: w!.element ?? 'magic' };
+    return { ...base, style: 'melee', range: 1, skill: style, accuracy: lv('attack') + this.bonus(p.id, 'accuracy'), maxHit: 1 + Math.floor((lv('strength') + this.bonus(p.id, 'strength')) / 4) };
+  }
+  private monsterProfile(m: Monster): AttackProfile {
+    const style = m.def.attackStyle;
+    return { style, range: m.def.range, speed: m.def.attackSpeedTicks, skill: '', accuracy: m.def.attack, maxHit: m.def.maxHit, crit: 0, pierce: 0, shot: style === 'ranged' ? 'arrow' : style === 'magic' ? 'magic' : undefined };
+  }
+  /** A player's defence against an attack style: magic leans on Magic and magical armour. */
+  private playerDefence(id: number, style: AttackProfile['style']) {
+    const d = this.gp.data.get(id)!;
+    const lv = (k: string) => levelForXp(d.xp[k] ?? 0);
+    return style === 'magic' ? Math.floor(lv('defence') * 0.3 + lv('magic') * 0.7) + this.bonus(id, 'magicDefence') : lv('defence') + this.bonus(id, 'defence');
+  }
+  /** Creatures defend less well against magic. */
+  private monsterDefence(m: Monster, style: AttackProfile['style']) {
+    return style === 'magic' ? m.def.defence * 0.8 : m.def.defence;
+  }
+  /** Whether a straight shot from a to b is clear. */
+  lineOfSight(ax: number, ay: number, bx: number, by: number) {
+    let x = ax, y = ay;
+    const dx = Math.abs(bx - ax), dy = -Math.abs(by - ay), sx = ax < bx ? 1 : -1, sy = ay < by ? 1 : -1;
+    let err = dx + dy;
+    while (!(x === bx && y === by)) {
+      const e2 = 2 * err;
+      if (e2 >= dy) (err += dy), (x += sx);
+      if (e2 <= dx) (err += dx), (y += sy);
+      if (x === bx && y === by) break;
+      if (BLOCKS_SHOT.has(this.world.tile(x, y)) || this.world.object(x, y)?.t === 'tree') return false;
+    }
+    return true;
+  }
+  /** Can an attacker at (ax, ay) with this range hit a target at (bx, by)? Melee needs to be adjacent; shots need a clear line. */
+  inReach(ax: number, ay: number, bx: number, by: number, range: number) {
+    const d = this.cheb(ax, ay, bx, by);
+    if (d === 0) return false;
+    if (range <= 1) return d === 1;
+    return d <= range && this.lineOfSight(ax, ay, bx, by);
+  }
+  /** Rolls one attack; returns the damage (0 for a miss). */
+  private roll1(a: AttackProfile, defence: number, hpLeft: number, weakness?: string, resist?: string) {
+    if (this.rand() >= hitChance(a.accuracy, defence * (1 - a.pierce))) return 0;
+    let dmg = this.roll(1, a.maxHit);
+    if (a.crit && this.rand() < a.crit) dmg *= 2;
+    if (a.element && a.element === weakness) dmg = Math.round(dmg * ELEMENT_WEAK);
+    else if (a.element && a.element === resist) dmg = Math.max(1, Math.round(dmg * ELEMENT_RESIST));
+    return Math.min(hpLeft, dmg);
+  }
+  /** Moves `p` toward a spot it can attack the target from; false if there is none. */
+  private approach(p: PlayerState, tx: number, ty: number, range: number) {
+    if (p.path.length && this.engine.tick % 2) return true;
+    const path = this.world.findPath(p.x, p.y, (x, y) => this.inReach(x, y, tx, ty, range), 3000);
+    if (!path) return false;
+    p.path = path;
+    return true;
   }
 
   tick() {
@@ -206,14 +293,14 @@ export class Combat {
       return this.reset(m);
     }
     if (m.timer > 0) m.timer--;
-    if (dist === 1) {
+    if (this.inReach(m.x, m.y, target.x, target.y, m.def.range)) {
       if (m.timer === 0) {
         m.timer = m.def.attackSpeedTicks;
         this.monsterHits(m, target);
       }
       return;
     }
-    const path = this.world.findPath(m.x, m.y, (x, y) => this.cheb(x, y, target.x, target.y) === 1 && !(x === target.x && y === target.y), 900);
+    const path = this.world.findPath(m.x, m.y, (x, y) => this.inReach(x, y, target.x, target.y, m.def.range), 900);
     const next = path?.[0];
     if (next !== undefined && !this.occupied.has(next) && !this.playerAt(next % this.world.W, Math.floor(next / this.world.W))) this.moveTo(m, next % this.world.W, Math.floor(next / this.world.W));
   }
@@ -221,10 +308,9 @@ export class Combat {
   private monsterHits(m: Monster, p: PlayerState) {
     const d = this.gp.data.get(p.id);
     if (!d) return;
-    const def = levelForXp(d.xp.defence ?? 0) + this.armour(p.id);
-    let dmg = 0;
-    if (this.rand() < hitChance(m.def.attack, def)) dmg = Math.min(d.hp, this.roll(1, m.def.maxHit));
-    this.damagePlayer(p, dmg, m.id, null);
+    const a = this.monsterProfile(m);
+    if (a.shot) this.shots.push({ from: [0, m.id], to: [1, p.id], look: a.shot, x: m.x, y: m.y });
+    this.damagePlayer(p, this.roll1(a, this.playerDefence(p.id, a.style), d.hp), m.id, null);
   }
 
   /** Applies damage to a player, makes an idle player fight back, and handles death. */
@@ -247,54 +333,41 @@ export class Combat {
     if (f.target! < NPC_ID_BASE) return this.duelTick(p, f);
     const m = this.monsters.get(f.target!);
     if (!m || m.dead) return void (f.target = null);
-    const dist = this.cheb(p.x, p.y, m.x, m.y);
-    if (dist !== 1 || (p.x === m.x && p.y === m.y)) {
-      if (dist > VIEW_DISTANCE + 4) {
+    const a = this.profile(p, f.style);
+    if (!this.inReach(p.x, p.y, m.x, m.y, a.range)) {
+      if (this.cheb(p.x, p.y, m.x, m.y) > VIEW_DISTANCE + 4) {
         f.target = null;
         return this.gp.say(p, 'It got away.', 'bad');
       }
-      if (!p.path.length || this.engine.tick % 2 === 0) {
-        const path = this.world.findPath(p.x, p.y, (x, y) => this.cheb(x, y, m.x, m.y) === 1, 3000);
-        if (!path) {
-          f.target = null;
-          return this.gp.say(p, "You can't reach that.", 'bad');
-        }
-        p.path = path;
+      if (!this.approach(p, m.x, m.y, a.range)) {
+        f.target = null;
+        return this.gp.say(p, "You can't reach that.", 'bad');
       }
       return;
     }
     p.path = [];
     if (f.timer > 0) return;
-    const w = this.weapon(p.id);
-    f.timer = w?.speedTicks ?? UNARMED_SPEED;
+    f.timer = a.speed;
     if (m.target === null) {
       m.target = p.id;
       m.timer = Math.max(m.timer, 2);
     }
     const d = this.gp.data.get(p.id)!;
-    const lv = (k: string) => levelForXp(d.xp[k] ?? 0);
-    const type = w?.weaponType ?? '';
-    const pierce = PIERCE[type] ?? 0;
-    let dmg = 0;
-    if (this.rand() < hitChance(lv('attack') + (w?.accuracy ?? 0), m.def.defence * (1 - pierce))) {
-      dmg = this.roll(1, 1 + Math.floor((lv('strength') + (w?.strength ?? 0)) / 4));
-      if (CRIT[type] && this.rand() < CRIT[type]!) {
-        dmg *= 2;
-        this.gp.say(p, 'Critical hit!', 'good');
-      }
-      dmg = Math.min(m.hp, dmg);
-    }
+    if (a.shot) this.shots.push({ from: [1, p.id], to: [0, m.id], look: a.shot, x: p.x, y: p.y });
+    const dmg = this.roll1(a, this.monsterDefence(m, a.style), m.hp, m.def.weakness, m.def.resist);
+    if (dmg && a.crit && dmg > a.maxHit) this.gp.say(p, 'Critical hit!', 'good');
+    if (dmg && a.element && a.element === m.def.weakness) this.gp.say(p, `The ${m.def.name.toLowerCase()} reels from the ${a.element}!`, 'good');
     m.hp -= dmg;
     m.damage.set(p.id, (m.damage.get(p.id) ?? 0) + dmg);
     this.hits.push([0, m.id, dmg, m.hp, m.x, m.y]);
     if (dmg > 0) {
-      void this.gp.awardXp(p, d, f.style, dmg * 4);
+      void this.gp.awardXp(p, d, a.skill, dmg * 4);
       void this.gp.awardXp(p, d, 'hitpoints', Math.ceil(dmg * 1.4));
     }
     if (m.hp <= 0) this.kill(m);
   }
 
-  /** One tick of a player fighting another player in the Deepwild. */
+  /** One tick of a player fighting another player in the Deepwild, with any weapon. */
   private duelTick(p: PlayerState, f: Fighter) {
     const o = this.engine.players.get(f.target!);
     if (!o || !this.gp.data.get(o.id)) return void (f.target = null);
@@ -303,35 +376,23 @@ export class Combat {
       f.target = null;
       return this.gp.say(p, why, 'bad');
     }
-    const dist = this.cheb(p.x, p.y, o.x, o.y);
-    if (dist !== 1 || (p.x === o.x && p.y === o.y)) {
-      if (!p.path.length || this.engine.tick % 2 === 0) {
-        const path = this.world.findPath(p.x, p.y, (x, y) => this.cheb(x, y, o.x, o.y) === 1, 3000);
-        if (!path) {
-          f.target = null;
-          return this.gp.say(p, "You can't reach them.", 'bad');
-        }
-        p.path = path;
+    const a = this.profile(p, f.style);
+    if (!this.inReach(p.x, p.y, o.x, o.y, a.range)) {
+      if (!this.approach(p, o.x, o.y, a.range)) {
+        f.target = null;
+        return this.gp.say(p, "You can't reach them.", 'bad');
       }
       return;
     }
     p.path = [];
     if (f.timer > 0) return;
-    const w = this.weapon(p.id);
-    f.timer = w?.speedTicks ?? UNARMED_SPEED;
+    f.timer = a.speed;
     const d = this.gp.data.get(p.id)!;
     const od = this.gp.data.get(o.id)!;
-    const lv = (k: string) => levelForXp(d.xp[k] ?? 0);
-    const type = w?.weaponType ?? '';
-    const def = (levelForXp(od.xp.defence ?? 0) + this.armour(o.id)) * (1 - (PIERCE[type] ?? 0));
-    let dmg = 0;
-    if (this.rand() < hitChance(lv('attack') + (w?.accuracy ?? 0), def)) {
-      dmg = this.roll(1, 1 + Math.floor((lv('strength') + (w?.strength ?? 0)) / 4));
-      if (CRIT[type] && this.rand() < CRIT[type]!) dmg *= 2;
-      dmg = Math.min(od.hp, dmg);
-    }
+    if (a.shot) this.shots.push({ from: [1, p.id], to: [1, o.id], look: a.shot, x: p.x, y: p.y });
+    const dmg = this.roll1(a, this.playerDefence(o.id, a.style), od.hp);
     if (dmg > 0) {
-      void this.gp.awardXp(p, d, f.style, dmg * 4);
+      void this.gp.awardXp(p, d, a.skill, dmg * 4);
       void this.gp.awardXp(p, d, 'hitpoints', Math.ceil(dmg * 1.4));
     }
     this.damagePlayer(o, dmg, p.id, p);
@@ -397,6 +458,8 @@ export class Combat {
   private broadcast() {
     const hits = this.hits;
     this.hits = [];
+    const shots = this.shots;
+    this.shots = [];
     for (const p of this.engine.players.values()) {
       const f = this.fighters.get(p.id);
       if (!f) continue;
@@ -419,6 +482,8 @@ export class Combat {
       if (add.length || move.length || gone.length) p.send({ t: 'npcs', add, move, gone });
       const mine = hits.filter((h) => this.cheb(h[4], h[5], p.x, p.y) <= VIEW_DISTANCE).map((h) => [h[0], h[1], h[2], h[3]] as [0 | 1, number, number, number]);
       if (mine.length) p.send({ t: 'hits', list: mine } satisfies ServerPacket);
+      const seenShots = shots.filter((x) => this.cheb(x.x, x.y, p.x, p.y) <= VIEW_DISTANCE).map((x) => [x.from[0], x.from[1], x.to[0], x.to[1], x.look] as [0 | 1, number, 0 | 1, number, ShotLook]);
+      if (seenShots.length) p.send({ t: 'shots', list: seenShots });
     }
   }
 }

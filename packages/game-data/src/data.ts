@@ -47,30 +47,30 @@ const base: In<typeof Item>[] = [
 export const items: In<typeof Item>[] = [...base, ...gearItems];
 
 /** A creature from its level: hitpoints, attack and defence grow with level. */
-const beast = (key: string, name: string, lvl: number, aggressive: boolean, drops: In<typeof Npc>['drops'], speed = 5): In<typeof Npc> => ({
+const beast = (key: string, name: string, lvl: number, aggressive: boolean, drops: In<typeof Npc>['drops'], speed = 5, extra: Partial<In<typeof Npc>> = {}): In<typeof Npc> => ({
   key, name, combatLevel: lvl, hitpoints: Math.round(6 + lvl * 1.6), attack: Math.round(lvl * 0.95), defence: Math.round(lvl * 0.85),
-  maxHit: 1 + Math.floor(lvl / 8), attackSpeedTicks: speed, aggressive, respawnTicks: 20 + Math.round(lvl / 2), drops,
+  maxHit: 1 + Math.floor(lvl / 8), attackSpeedTicks: speed, aggressive, respawnTicks: 20 + Math.round(lvl / 2), drops, ...extra,
 });
 const coins = (lvl: number) => ({ item: 'coins', chance: 1, min: Math.ceil(lvl * 1.5), max: Math.ceil(lvl * 3.5) });
 const gem = (chance: number) => ({ item: 'rough_gem', chance, min: 1, max: 1 });
 
 export const npcs: In<typeof Npc>[] = [
-  { key: 'mudling', name: 'Mudling', combatLevel: 3, hitpoints: 6, attack: 2, defence: 1, maxHit: 1, attackSpeedTicks: 5, aggressive: false, respawnTicks: 18, drops: [{ item: 'coins', chance: 1, min: 3, max: 9 }, { item: 'raw_minnow', chance: 0.15, min: 1, max: 1 }, { item: 'rough_gem', chance: 1 / 70, min: 1, max: 1 }] },
-  { key: 'thornwolf', name: 'Thornwolf', combatLevel: 12, hitpoints: 16, attack: 12, defence: 9, maxHit: 3, attackSpeedTicks: 4, aggressive: true, respawnTicks: 28, drops: [{ item: 'coins', chance: 1, min: 8, max: 25 }, { item: 'wolfpelt_hide', chance: 0.4, min: 1, max: 1 }, { item: 'leather_hide', chance: 0.3, min: 1, max: 1 }, { item: 'copper_ore', chance: 0.15, min: 1, max: 1 }, { item: 'bronze_dagger', chance: 1 / 80, min: 1, max: 1 }] },
-  { key: 'cave_grub', name: 'Cave grub', combatLevel: 21, hitpoints: 28, attack: 20, defence: 18, maxHit: 5, attackSpeedTicks: 5, aggressive: true, respawnTicks: 28, drops: [{ item: 'coins', chance: 1, min: 15, max: 40 }, { item: 'iron_ore', chance: 0.2, min: 1, max: 1 }, { item: 'coal', chance: 0.15, min: 1, max: 1 }, { item: 'iron_longsword', chance: 1 / 50, min: 1, max: 1 }] },
-  { key: 'duskbear', name: 'Duskbear', combatLevel: 32, hitpoints: 48, attack: 30, defence: 27, maxHit: 7, attackSpeedTicks: 5, aggressive: true, respawnTicks: 40, drops: [{ item: 'coins', chance: 1, min: 40, max: 95 }, { item: 'coal', chance: 0.3, min: 1, max: 2 }, { item: 'leather_hide', chance: 0.5, min: 1, max: 2 }, { item: 'wolfpelt_hide', chance: 0.3, min: 1, max: 1 }, { item: 'blacksteel_battleaxe', chance: 1 / 60, min: 1, max: 1 }] },
-  { key: 'stone_warden', name: 'Stone Warden', combatLevel: 38, hitpoints: 90, attack: 34, defence: 32, maxHit: 9, attackSpeedTicks: 5, aggressive: true, respawnTicks: 120, drops: [{ item: 'coins', chance: 1, min: 150, max: 300 }, { item: 'wardenfire_shield', chance: 1 / 20, min: 1, max: 1 }, { item: 'fire_orb', chance: 0.25, min: 1, max: 1 }, { item: 'earth_orb', chance: 0.25, min: 1, max: 1 }, { item: 'blank_orb', chance: 0.5, min: 1, max: 2 }] },
+  { key: 'mudling', name: 'Mudling', combatLevel: 3, hitpoints: 6, attack: 2, defence: 1, maxHit: 1, attackSpeedTicks: 5, aggressive: false, respawnTicks: 18, drops: [{ item: 'coins', chance: 1, min: 3, max: 9 }, { item: 'raw_minnow', chance: 0.15, min: 1, max: 1 }, { item: 'rough_gem', chance: 1 / 70, min: 1, max: 1 }], weakness: 'fire' },
+  { key: 'thornwolf', name: 'Thornwolf', combatLevel: 12, hitpoints: 16, attack: 12, defence: 9, maxHit: 3, attackSpeedTicks: 4, aggressive: true, respawnTicks: 28, drops: [{ item: 'coins', chance: 1, min: 8, max: 25 }, { item: 'wolfpelt_hide', chance: 0.4, min: 1, max: 1 }, { item: 'leather_hide', chance: 0.3, min: 1, max: 1 }, { item: 'copper_ore', chance: 0.15, min: 1, max: 1 }, { item: 'bronze_dagger', chance: 1 / 80, min: 1, max: 1 }], weakness: 'fire' },
+  { key: 'cave_grub', name: 'Cave grub', combatLevel: 21, hitpoints: 28, attack: 20, defence: 18, maxHit: 5, attackSpeedTicks: 5, aggressive: true, respawnTicks: 28, drops: [{ item: 'coins', chance: 1, min: 15, max: 40 }, { item: 'iron_ore', chance: 0.2, min: 1, max: 1 }, { item: 'coal', chance: 0.15, min: 1, max: 1 }, { item: 'iron_longsword', chance: 1 / 50, min: 1, max: 1 }], weakness: 'fire', resist: 'earth' },
+  { key: 'duskbear', name: 'Duskbear', combatLevel: 32, hitpoints: 48, attack: 30, defence: 27, maxHit: 7, attackSpeedTicks: 5, aggressive: true, respawnTicks: 40, drops: [{ item: 'coins', chance: 1, min: 40, max: 95 }, { item: 'coal', chance: 0.3, min: 1, max: 2 }, { item: 'leather_hide', chance: 0.5, min: 1, max: 2 }, { item: 'wolfpelt_hide', chance: 0.3, min: 1, max: 1 }, { item: 'blacksteel_battleaxe', chance: 1 / 60, min: 1, max: 1 }], weakness: 'water' },
+  { key: 'stone_warden', name: 'Stone Warden', combatLevel: 38, hitpoints: 90, attack: 34, defence: 32, maxHit: 9, attackSpeedTicks: 5, aggressive: true, respawnTicks: 120, drops: [{ item: 'coins', chance: 1, min: 150, max: 300 }, { item: 'wardenfire_shield', chance: 1 / 20, min: 1, max: 1 }, { item: 'fire_orb', chance: 0.25, min: 1, max: 1 }, { item: 'earth_orb', chance: 0.25, min: 1, max: 1 }, { item: 'blank_orb', chance: 0.5, min: 1, max: 2 }], weakness: 'water', resist: 'fire', attackStyle: 'magic', range: 5 },
   beast('sheep', 'Sheep', 2, false, [{ item: 'woolweave_thread', chance: 1, min: 1, max: 2 }]),
-  beast('boar', 'Woodland boar', 6, false, [coins(6), { item: 'leather_hide', chance: 0.8, min: 1, max: 1 }, gem(1 / 60)]),
-  beast('weavespider', 'Weavespider', 26, true, [coins(26), { item: 'arcanesilk_thread', chance: 0.7, min: 1, max: 2 }, gem(1 / 40)], 4),
-  beast('basilisk', 'Basilisk', 33, true, [coins(33), { item: 'basilisk_hide', chance: 0.6, min: 1, max: 1 }, { item: 'iron_ore', chance: 0.2, min: 1, max: 2 }, gem(1 / 40)]),
-  beast('rune_moth', 'Rune moth', 38, true, [coins(38), { item: 'runedvelvet_thread', chance: 0.7, min: 1, max: 2 }, gem(1 / 30)], 4),
-  beast('wyvern', 'Wyvern', 45, true, [coins(45), { item: 'wyvern_hide', chance: 0.6, min: 1, max: 1 }, { item: 'coal', chance: 0.3, min: 1, max: 3 }]),
-  beast('aether_wisp', 'Aether wisp', 48, true, [coins(48), { item: 'aethercloth_thread', chance: 0.7, min: 1, max: 2 }, gem(1 / 20)], 4),
-  beast('shadow_stalker', 'Shadow stalker', 53, true, [coins(53), { item: 'shadowpelt_hide', chance: 0.6, min: 1, max: 1 }, { item: 'gold_ore', chance: 0.15, min: 1, max: 1 }], 4),
-  beast('wraith', 'Wraith', 57, true, [coins(57), { item: 'wraithsilk_thread', chance: 0.7, min: 1, max: 2 }, gem(1 / 20)]),
-  beast('gloomdrake', 'Gloomdrake', 65, true, [coins(65), { item: 'gloomscale_hide', chance: 0.6, min: 1, max: 1 }, { item: 'gloomweave_thread', chance: 0.5, min: 1, max: 2 }, { item: 'gloomstone_ore', chance: 0.2, min: 1, max: 1 }]),
-  beast('void_beast', 'Void beast', 80, true, [coins(80), { item: 'voidhide_hide', chance: 0.6, min: 1, max: 1 }, { item: 'voidweave_thread', chance: 0.5, min: 1, max: 2 }, { item: 'void_shard', chance: 0.25, min: 1, max: 1 }]),
+  beast('boar', 'Woodland boar', 6, false, [coins(6), { item: 'leather_hide', chance: 0.8, min: 1, max: 1 }, gem(1 / 60)], 5, { weakness: 'fire' }),
+  beast('weavespider', 'Weavespider', 26, true, [coins(26), { item: 'arcanesilk_thread', chance: 0.7, min: 1, max: 2 }, gem(1 / 40)], 4, { weakness: 'fire', resist: 'earth' }),
+  beast('basilisk', 'Basilisk', 33, true, [coins(33), { item: 'basilisk_hide', chance: 0.6, min: 1, max: 1 }, { item: 'iron_ore', chance: 0.2, min: 1, max: 2 }, gem(1 / 40)], 5, { weakness: 'air', resist: 'earth' }),
+  beast('rune_moth', 'Rune moth', 38, true, [coins(38), { item: 'runedvelvet_thread', chance: 0.7, min: 1, max: 2 }, gem(1 / 30)], 4, { weakness: 'air', attackStyle: 'magic', range: 5 }),
+  beast('wyvern', 'Wyvern', 45, true, [coins(45), { item: 'wyvern_hide', chance: 0.6, min: 1, max: 1 }, { item: 'coal', chance: 0.3, min: 1, max: 3 }], 5, { weakness: 'water', resist: 'fire', attackStyle: 'ranged', range: 5 }),
+  beast('aether_wisp', 'Aether wisp', 48, true, [coins(48), { item: 'aethercloth_thread', chance: 0.7, min: 1, max: 2 }, gem(1 / 20)], 4, { weakness: 'earth', resist: 'air', attackStyle: 'magic', range: 6 }),
+  beast('shadow_stalker', 'Shadow stalker', 53, true, [coins(53), { item: 'shadowpelt_hide', chance: 0.6, min: 1, max: 1 }, { item: 'gold_ore', chance: 0.15, min: 1, max: 1 }], 4, { weakness: 'fire' }),
+  beast('wraith', 'Wraith', 57, true, [coins(57), { item: 'wraithsilk_thread', chance: 0.7, min: 1, max: 2 }, gem(1 / 20)], 5, { weakness: 'fire', resist: 'water', attackStyle: 'magic', range: 5 }),
+  beast('gloomdrake', 'Gloomdrake', 65, true, [coins(65), { item: 'gloomscale_hide', chance: 0.6, min: 1, max: 1 }, { item: 'gloomweave_thread', chance: 0.5, min: 1, max: 2 }, { item: 'gloomstone_ore', chance: 0.2, min: 1, max: 1 }], 5, { weakness: 'air', resist: 'fire', attackStyle: 'ranged', range: 5 }),
+  beast('void_beast', 'Void beast', 80, true, [coins(80), { item: 'voidhide_hide', chance: 0.6, min: 1, max: 1 }, { item: 'voidweave_thread', chance: 0.5, min: 1, max: 2 }, { item: 'void_shard', chance: 0.25, min: 1, max: 1 }], 5, { weakness: 'earth', resist: 'water', attackStyle: 'magic', range: 4 }),
 ];
 
 const TREE_XP = [25, 38, 60, 85, 115, 150, 190, 250];

@@ -68,6 +68,12 @@ export const Npc = z.object({
   aggressive: z.boolean(),
   respawnTicks: z.number().int().positive(),
   drops: z.array(DropEntry),
+  /** How it attacks. Ranged and magic creatures strike from `range` tiles away. */
+  attackStyle: z.enum(['melee', 'ranged', 'magic']).default('melee'),
+  range: z.number().int().min(1).max(10).default(1),
+  /** Elemental staves hit harder against a weakness and softer against a resistance. */
+  weakness: Element.optional(),
+  resist: Element.optional(),
 });
 export type Npc = z.infer<typeof Npc>;
 
