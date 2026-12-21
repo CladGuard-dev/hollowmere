@@ -928,6 +928,7 @@ function windify(mat,amp,start){mat.onBeforeCompile=s=>{s.uniforms.uTime=U.uTime
   transformed.x+=(sin(uTime*1.5+wq.x*.55+wq.z*.35)+.35*sin(uTime*3.7+wq.x*1.7))*${amp.toFixed(4)}*hg*hg;
   transformed.z+=cos(uTime*1.2+wq.x*.3+wq.z*.6)*${(amp*.6).toFixed(4)}*hg*hg;`)}}
 const shade=(o,cast=true)=>{o.traverse(c=>{if(c.isMesh){c.castShadow=cast;c.receiveShadow=true}});return o};
+const addM=(g,geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);g.add(m);return m};
 const vegMat=VC({roughness:.8});windify(vegMat,.035,1.1);
 const rockMat=VC({roughness:.72,flatShading:true});
 const stdVC=VC({roughness:.85});
@@ -1192,7 +1193,6 @@ const npcList=[];
 const NPCLOOK={reeve:{tunic:0x5a2a2a,hair:0x3a2a1a,beard:0x3a2a1a,robe:1,skin:0xd8a888},captain:{tunic:0x707880,hair:0x6a6a6a,legs:0x3a3f45,skin:0xe0b090,mail:1,helm:1,sword:1,shield:1},inn:{tunic:0x8a7a5a,hair:0x3a2414,skin:0xe8b898,apron:0xe6dfd2,tankard:1},smith:{tunic:0x4a4238,hair:0x1a1410,skin:0xb07a55,bald:1,moustache:1,apron:0x6a4a2e},banker:{tunic:0x2f3f5c,hair:0xc9b07a,legs:0x26262c,skin:0xe0b090,robe:1,flatcap:1,book:1},trader:{tunic:0x7a5a32,hair:0x3a2414,beard:0x3a2414,skin:0xae7a55,legs:0x4a3c2c,flatcap:1,pack:1},elder:{tunic:0x5a4030,hair:0xcfcfcf,beard:0xe4e4e4,skin:0xd8a888,robe:1,rosary:1},wren:{tunic:0x3c5a3a,hair:0x8a3a1a,skin:0xe8b898,hood:0x34502f,female:1}};
 
 /* interactive objects */
-const addM=(g,geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);g.add(m);return m};
 /* Market stall awnings are striped in the home settlement's sigil colours. */
 const stallTexCache={};
 const hexRgb=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
