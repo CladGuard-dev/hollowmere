@@ -1019,7 +1019,7 @@ function makeObj(o,i){const x=i%W,y=(i/W)|0,g=new THREE.Group();g.position.set(x
   else if(o.t==='anvil'){g.add(new THREE.Mesh(mk([[Cy(.22,.26,.5,10),0x4a3628,0,.25,0]]),woodMat));const a=metal(0x3c3e44);addM(g,Bx(.22,.14,.18),a,0,.57,0);addM(g,Bx(.62,.12,.24),a,0,.69,0);addM(g,Co(.07,.26,6),a,.43,.69,0).rotation.z=-Math.PI/2}
   else if(o.t==='range'){addM(g,Bx(.9,.72,.8),std(0x26262a,.45,.8),0,.36,0);addM(g,Bx(.92,.04,.82),std(0x111114,.4,.8),0,.74,0);addM(g,Cy(.08,.08,1.4,8),std(0x26262a,.45,.8),-.28,1.45,-.25);u.glow=addM(g,Bx(.56,.18,.04),glow(0xff5a10,4),0,.28,.41);u.anim=1;u.fire=1}
   else if(o.t==='chest'){g.add(new THREE.Mesh(mk([[Bx(.72,.42,.46),0x6a4024,0,.21,0],[Bx(.74,.16,.48),0x7a4a28,0,.5,0]]),woodMat));const m=metal(0x2e2e32);for(const sx of[-.25,.25])addM(g,Bx(.05,.6,.5),m,sx,.3,0);addM(g,Bx(.1,.12,.04),metal(0xd8a840),0,.38,.25)}
-  else if(o.t==='npc'){const lk=o.k==='villager'?{tunic:o.look,hair:[0x3a2416,0x6a4a2a,0x1a1410,0xb08a50,0x8a8a8a][i%5],legs:0x3b3328,skin:[0xe0b090,0xc98d6c,0x9a6a48,0xf0c8a8][(i>>3)%4],robe:i%7===0,hood:i%5===0?o.look:0,female:i%2===0,strawhat:i%3===0,fork:i%5===0,apron:i%4===1?0x74563a:0}:NPCLOOK[o.k];const f=figure(lk);g.add(f.g);g.rotation.y=o.face||0;u.fig=f;u.anim=1}
+  else if(o.t==='npc'){const lk=o.k==='villager'?{tunic:o.look,hair:[0x3a2416,0x6a4a2a,0x1a1410,0xb08a50,0x8a8a8a][i%5],legs:0x3b3328,skin:[0xe0b090,0xc98d6c,0x9a6a48,0xf0c8a8][(i>>3)%4],robe:i%7===0,hood:i%5===0?o.look:0,female:i%2===0,strawhat:i%3===0,fork:i%5===0,apron:i%4===1?0x74563a:0}:NPCLOOK[o.k];u.npcKind=o.k;u.npcFemale=!!lk.female;const mf=npcModel(u);if(mf){g.add(mf.g);u.mfig=mf}else{const f=figure(lk);g.add(f.g);u.fig=f}g.rotation.y=o.face||0;u.anim=1}
   else if(o.t==='hearth'){const sm=std(0x8a8279,.92),ir=std(0x2a2624,.5,.6);addM(g,Bx(1.1,.35,1.1),sm,0,.17,0);addM(g,Bx(.85,.18,.85),sm,0,.43,0);addM(g,Bx(.7,.12,.7),ir,0,.58,0);
     if(o.lit){u.fl=[[0xff3a0a,.42,1.1,6],[0xff8a1a,.3,.85,7],[0xffd060,.16,.6,9]].map(([c,r,h,k])=>addM(g,Co(r,h,8),new THREE.MeshBasicMaterial({color:lin(c).multiplyScalar(k),transparent:true,opacity:.85,blending:THREE.AdditiveBlending,depthWrite:false}),0,.6+h/2,0));u.anim=1;u.fire=1}
     else for(let k=0;k<5;k++)addM(g,Bx(.12,.08,.12),std(0x1a1614,.9),Math.cos(k*1.3)*.18,.67,Math.sin(k*1.3)*.18)}
@@ -1107,19 +1107,20 @@ function stripRootXZ(clip){for(const t of clip.tracks)if(t.name==='mixamorig:Hip
 async function loadModels(){if(modelsOff||!THREE.GLTFLoader||!THREE.SkeletonUtils)return;const L=new THREE.GLTFLoader();
   const get=async n=>{const r=await fetch('models/'+n+'.b64');if(!r.ok)throw new Error(n);const t=(await r.text()).replace(/\s/g,'');const bin=atob(t);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new Promise((res,rej)=>L.parse(u.buffer,'',res,rej))};
   try{
-    for(const k of['peasant-man','peasant-girl'])MODELS.chars[k]=await get(k);
+    for(const k of['peasant-man','peasant-girl','paladin'])MODELS.chars[k]=await get(k);
     for(const k of['idle','walk','run','attack-down','attack-side','hit','death','pickup','cast']){const g=await get('anim-'+k);const c=g.animations&&g.animations[0];if(c){stripRootXZ(c);c.name=k;MODELS.clips[k]=c}}
     if(!MODELS.chars['peasant-man']||!MODELS.clips.idle)return;
     MODELS.ready=true;
     setMyFigure(lookToFig(myLook||S.look||DEFLOOK));
     for(const r of remotes.values())refreshRemote(r);
+    swapNpcModels();
   }catch(e){/* models unavailable — code figures carry on */}
 }
 function modelFigure(kind){const src=MODELS.chars[kind];if(!src)return null;
   const inner=THREE.SkeletonUtils.clone(src.scene);const g=new THREE.Group();g.add(inner);
   const box=new THREE.Box3().setFromObject(inner),h=(box.max.y-box.min.y)||1;g.scale.setScalar(1.88/h);inner.position.y=-box.min.y;
-  const f={g,model:true,mixer:new THREE.AnimationMixer(inner),acts:{},cur:'',once:false,chop:false,handR:null,handL:null,torso:{scale:{y:1}},legs:[]};
-  inner.traverse(o=>{if(o.isBone){if(o.name==='mixamorigRightHand')f.handR=o;if(o.name==='mixamorigLeftHand')f.handL=o}if(o.isMesh)o.frustumCulled=false});
+  const f={g,model:true,mixer:new THREE.AnimationMixer(inner),acts:{},cur:'',once:false,chop:false,handR:null,handL:null,headB:null,torso:{scale:{y:1}},legs:[]};
+  inner.traverse(o=>{if(o.isBone){if(o.name==='mixamorigRightHand')f.handR=o;if(o.name==='mixamorigLeftHand')f.handL=o;if(o.name==='mixamorigHead')f.headB=o}if(o.isMesh)o.frustumCulled=false});
   f.arms=[{sh:{rotation:{x:0,z:0}},el:f.handL||g},{sh:{rotation:{x:0,z:0}},el:f.handR||g}];
   for(const k in MODELS.clips){const a=f.mixer.clipAction(MODELS.clips[k]);a.enabled=false;f.acts[k]=a}
   f.play=(name,once)=>{const a=f.acts[name];if(!a)return;if(!once&&f.cur===name&&a.isRunning())return;
@@ -1138,6 +1139,9 @@ function modelPosePlayer(now,dt){const f=pl;let tool=null;const a=P.act;
   modelDrive(f,dt,walkAmt>.25,S.run);return tool}
 function swingFx(){if(!pl.model)return;const w=wb();pl.play(w.style==='magic'?'cast':((pl.alt=!pl.alt)?'attack-down':'attack-side'),true)}
 function refreshRemote(r){if(!MODELS.ready)return;const nf=modelFigure(r.look?(r.look.female?'peasant-girl':'peasant-man'):(r.id%2===0?'peasant-girl':'peasant-man'));if(!nf)return;nf.g.position.copy(r.f.g.position);nf.g.rotation.copy(r.f.g.rotation);scene.remove(r.f.g);r.f=nf;nf.g.userData.rp=r;scene.add(nf.g)}
+/* Townsfolk get the proper models too: the captain wears the Paladin, everyone else a peasant. */
+function npcModel(u){if(!MODELS.ready)return null;return modelFigure(u.npcKind==='captain'?'paladin':u.npcFemale?'peasant-girl':'peasant-man')}
+function swapNpcModels(){for(const g of animObjs){const u=g.userData;if(!u.fig||!u.npcKind)continue;const mf=npcModel(u);if(!mf)continue;g.remove(u.fig.g);u.fig=null;u.mfig=mf;g.add(mf.g)}}
 function remoteAdd(id,name,x,y,lk,cl){if(remotes.has(id))return;const f=(MODELS.ready&&modelFigure(lk?(lk.female?'peasant-girl':'peasant-man'):(id%2===0?'peasant-girl':'peasant-man')))||figure(lk?lookToFig(lk):{tunic:RLOOK[id%RLOOK.length],hair:[0x3a2416,0x1a1410,0xb08a50,0x6a4a2a][id%4],legs:0x3b3328,skin:[0xe0b090,0xc98d6c,0x9a6a48,0xf0c8a8][id%4]});scene.add(f.g);const r={id,name,x,y,px:x,py:y,f,rot:0,look:lk||null,clvl:cl||3};f.g.userData.rp=r;remotes.set(id,r)}
 function remoteGone(id){const r=remotes.get(id);if(r){scene.remove(r.f.g);remotes.delete(id)}}
 function setBubble(from,text){const until=performance.now()+Math.min(7000,2400+text.length*55);if(myName&&from===myName){myBubble={text,until};return}for(const r of remotes.values())if(r.name===from){r.bubble={text,until};return}}
@@ -1286,7 +1290,9 @@ function updateGear(){
   for(const m of gearMeshes)m.parent&&m.parent.remove(m);gearMeshes=[];wMesh=null;
   const put=(mesh,parent)=>{parent.add(mesh);gearMeshes.push(mesh);return mesh};
   if(S.eq8[0]){wMesh=weaponModel(S.eq8[0]);wMesh.visible=true;gearMeshes.push(wMesh)}
-  if(pl.model){if(S.eq8[6])put(offhandModel(S.eq8[6]),pl.arms[0].el);return}
+  if(pl.model){if(S.eq8[6])put(offhandModel(S.eq8[6]),pl.arms[0].el);
+    if(S.eq8[1]&&pl.headB){const hm=headModel(S.eq8[1]);hm.position.set(0,-1.58,0);const wrap=new THREE.Group();wrap.add(hm);wrap.position.set(0,.05,0);put(wrap,pl.headB)}
+    return}
   if(S.eq8[1])put(headModel(S.eq8[1]),pl.g);
   if(S.eq8[6])put(offhandModel(S.eq8[6]),pl.arms[0].el);
   if(S.eq8[7])put(backModel(S.eq8[7]),pl.g);
@@ -1552,6 +1558,7 @@ function frame(now){
     if(u.rings){u.rings.forEach((rg,k)=>{const p=(now/1400+k/3)%1;rg.scale.setScalar(.5+p*2.2);rg.material.opacity=.45*(1-p)});const j=(now/1600+g.position.x)%1;u.fish.position.set(Math.sin(g.position.z)*.2,j<.25?Math.sin(j*4*Math.PI)*.25:-.2,0);u.fish.rotation.x=j*6}
     if(u.fl)u.fl.forEach((f,k)=>f.scale.set(1+Math.sin(now/70+k)*.1,.8+Math.sin(now/90+k*2)*.25+Math.random()*.08,1+Math.cos(now/80+k)*.1));
     if(u.glow)u.glow.material.color.copy(lin(0xff6a1a)).multiplyScalar(4+Math.sin(now/160)*.8+Math.random()*.4);
+    if(u.mfig)modelDrive(u.mfig,dt,false,false);
     if(u.fig){const f=u.fig,s=Math.sin(now/900+g.position.x);f.head.rotation.y=Math.sin(now/2300+g.position.z)*.35;f.arms[0].sh.rotation.x=s*.05;f.arms[1].sh.rotation.x=-s*.05;f.torso.scale.y=1+Math.sin(now/650+g.position.z)*.012}
     if(u.fire){const d=Math.hypot(g.position.x-ex-.5,g.position.z-ey-.5);if(d<bd){bd=d;best=g}if(u.fl&&d<16&&Math.random()<dt*3)puff(g.position.x,g.position.y+.7,g.position.z)}}
   if(best){fireLight.position.set(best.position.x,best.position.y+.9,best.position.z+.3);fireLight.intensity=3.2+Math.sin(now/90)*.6+Math.random()*.4}else fireLight.intensity=0;
@@ -1759,8 +1766,7 @@ $('chatin').addEventListener('keydown',e=>{if(e.key!=='Enter')return;const v=e.t
 function closeLogin(){$('login').classList.remove('open')}
 function openNews(){dialog(`<h2>Hollowmere News</h2><p><b style="color:var(--gold)">Hollowmere is live.</b> The realm is open: create an account, confirm your email, and your character saves on the server — log in on any device and carry on where you left off.</p><p class="muted">Latest changes: characters have been rebuilt with shaped bodies, woven cloth and proper faces, and the townsfolk now dress their roles — the captain wears mail with sword and shield, the smith has his apron, the trader carries a pack, and farmers have straw hats and pitchforks. You now face the way you walk and strides match the ground, chat appears above characters' heads, staff have an admin panel with an item catalogue, and the login screen and panels have this new wood-and-gold look.</p>`,null)}
 const lnb=$('lnews');if(lnb)lnb.onclick=()=>openNews();
-/* ---------- landing extras: install prompt, forum, highscores ---------- */
-let installEvt=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;const b=$('go-install');if(b)b.hidden=false});
+/* ---------- forum (in-game overlay; the website has its own) ---------- */
 const fwhen=ts=>{const d=new Date(ts);return d.toLocaleDateString([],{day:'numeric',month:'short'})+', '+d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})};
 function openForum(){$('forum').classList.add('open');forumBoards()}
 function closeForum(){$('forum').classList.remove('open')}
@@ -1785,15 +1791,9 @@ async function forumThread(id,boardId,board){$('fback').hidden=false;const b=$('
     const pb=$('fpost');if(pb)pb.onclick=async()=>{const note=$('fnote');try{await NET.forumPost(`/threads/${id}/posts`,{body:$('ftext').value});forumThread(id,boardId,board)}catch(e){note.textContent=e.message;note.classList.add('bad')}};
     $('fback').onclick=()=>forumThreads(boardId,board)}
   catch(e){b.innerHTML=`<p class="fnote bad">${esc(e.message)}</p>`}}
-async function fillScores(){const el=$('hs');if(!el)return;try{const d=await NET.highscores();
-    const card=(name,rows)=>`<div class="hscard"><h3>${esc(name)}</h3>${rows.length?rows.map((r,i)=>`<div><span>${i+1}. ${esc(r.name)}</span><b>${r.level}</b></div>`).join(''):'<div><span class="muted">No scores yet</span></div>'}</div>`;
-    el.innerHTML=`<div class="hsgrid">${card('Overall',d.overall)}${d.skills.map(s=>card(s.name,s.top)).join('')}</div>`}
-  catch(e){el.innerHTML=`<p class="note">${esc(e.message)}</p>`}}
-
 function loginView(view,note){const L=$('login');L.classList.add('open');const f=(id,label,type='text',ac='')=>`<label>${label}<input id="${id}" type="${type}" autocomplete="${ac}" required></label>`;
   const v={
-    start:`<h2 class="logo">Hollowmere</h2><p>A browser MMORPG of hearths, ember and old roads. Train 15 skills, fight monsters, finish quests and make your name — free, right in your browser.</p><div class="lrow"><button id="go-login" class="sel">Log in</button><button id="go-reg">Create account</button></div><div class="lrow"><button id="go-scores">Highscores</button><button id="go-forum">Forum</button></div><button id="go-off" class="steel">Play offline</button><button id="go-install" class="steel" hidden>Install the app</button>`,
-    scores:`<h2>Highscores</h2><p>The top five names in every skill, straight from the server.</p><div id="hs"><p class="note">Loading…</p></div><div class="lrow"><button id="go-start">Back</button></div>`,
+    start:`<h2 class="logo">Hollowmere</h2><p>Play online with others, or keep playing on this device.</p><div class="lrow"><button id="go-login" class="sel">Log in</button><button id="go-reg">Create account</button></div><button id="go-off" class="steel">Play offline</button><p class="note"><a href="/">← Back to the Hollowmere site</a> — forum, highscores and news live there.</p>`,
     login:`<h2>Log in</h2>${f('le','Email','email','email')}${f('lp','Password','password','current-password')}<div class="lrow"><button id="do-login" class="sel">Log in</button><button id="go-start">Back</button></div><button id="go-forgot" class="lnk">Forgot password?</button>`,
     reg:`<h2>Create account</h2>${f('rn','Character name','text','username')}${f('re','Email','email','email')}${f('rp','Password (10+ characters)','password','new-password')}<label>How you play<select id="rm"><option value="wayfarer">Wayfarer: the standard way</option><option value="lone_hearth">Lone Hearth: only use what you gather and earn yourself</option><option value="emberbound">Emberbound: one life, then you carry on as a Wayfarer</option></select></label><div class="lrow"><button id="do-reg" class="sel">Create</button><button id="go-start">Back</button></div>`,
     forgot:`<h2>Reset password</h2>${f('fe','Email','email','email')}<div class="lrow"><button id="do-forgot" class="sel">Send link</button><button id="go-login">Back</button></div>`,
@@ -1801,9 +1801,6 @@ function loginView(view,note){const L=$('login');L.classList.add('open');const f
   L.querySelector('.lb').innerHTML=v+`<p class="note">${esc(note||'')}</p><p class="note"><a href="/terms.html" target="_blank" rel="noopener">Terms of Use</a> · <a href="/privacy.html" target="_blank" rel="noopener">Privacy Policy</a></p>`;
   const on=(id,fn)=>{const b=$(id);if(b)b.onclick=async()=>{const n=L.querySelector('.note');n.textContent='…';try{await fn()}catch(e){n.textContent=e.message}}};
   on('go-login',()=>loginView('login'));on('go-reg',()=>loginView('reg'));on('go-start',()=>loginView('start'));on('go-forgot',()=>loginView('forgot'));on('go-off',async()=>closeLogin());
-  on('go-scores',()=>{loginView('scores');fillScores()});on('go-forum',()=>openForum());
-  on('go-install',async()=>{if(installEvt){installEvt.prompt();installEvt=null}});
-  if(view==='start'&&installEvt){const b=$('go-install');if(b)b.hidden=false}
   on('do-login',async()=>{await NET.login($('le').value,$('lp').value);NET.connect(handlers)});
   on('do-reg',async()=>{const r=await NET.register($('re').value,$('rp').value,$('rn').value,$('rm').value);loginView('login',r.message)});
   on('do-forgot',async()=>{const r=await NET.requestReset($('fe').value);loginView('login',r.message)});
