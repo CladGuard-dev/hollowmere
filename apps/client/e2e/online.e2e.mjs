@@ -56,6 +56,14 @@ try {
   await a.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.inv().some((s) => s.startsWith('pine') || s.startsWith('ash')), null, { timeout: 90_000 });
   await a.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.xp('woodcutting') > 0, null, { timeout: 10_000 });
   console.log('✓ chopping a tree on the server puts logs in the pack and gives xp');
+  await b.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.mons().some((m) => m.srv && m.k === 'mudling'), null, { timeout: 15_000 });
+  console.log('✓ monsters come from the server');
+  const target = await b.evaluate(() => globalThis.HOLLOWMERE_DEBUG.attackNearest('mudling'));
+  await b.waitForFunction((id) => { const m = globalThis.HOLLOWMERE_DEBUG.mons().find((x) => x.srv === id); return !m || m.dead || m.hp < 6; }, target, { timeout: 60_000 });
+  await b.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.xp('attack') > 0 || globalThis.HOLLOWMERE_DEBUG.xp('hitpoints') > 2522, null, { timeout: 60_000 });
+  console.log('✓ fighting a mudling on the server damages it and gives xp');
+  await sleep(600);
+  await b.screenshot({ path: '/tmp/t/fight.png' });
   await sleep(1500);
   await a.screenshot({ path: process.env.E2E_SHOT ?? 'e2e-online.png' });
   await browser.close();

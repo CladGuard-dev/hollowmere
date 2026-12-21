@@ -227,7 +227,7 @@ function tick(){tickN++;P.px=P.x;P.py=P.y;
   if(!NET.online){if(running){S.energy=Math.max(0,S.energy-1.2);if(S.energy<=1)S.run=false}else S.energy=Math.min(100,S.energy+.45)}
   if(P.atk>0)P.atk--;
   if(P.act&&!P.path.length){if(P.act.type==='fight'){const m=P.act.m;if(!m.dead&&cheb(P.x,P.y,m.x,m.y)===1){face(m.x,m.y);if(P.atk<=0){const sp=wb().spd;playerAttack(m);P.atk=sp;P.swing=performance.now();P.swDur=Math.min(sp*TICK*.8,1500)}}}else act()}
-  for(const m of mons)if(m.dead||Math.abs(m.x-P.x)+Math.abs(m.y-P.y)<60)monTick(m);
+  if(!NET.online)for(const m of mons)if(m.dead||Math.abs(m.x-P.x)+Math.abs(m.y-P.y)<60)monTick(m);
   if(tickN%2===0){const z=SETT.find(s=>Math.hypot(s.x-P.x,s.y-P.y)<s.r+3)||null;if(z!==zone){zone=z;if(z){banner(z.name,KINDN[z.type]);discover(z)}}}
   storyTick();if(tickN%2===0)track();
   for(let i=res.length-1;i>=0;i--)if(tickN>=res[i].r){if(!(P.x===res[i].i%W&&P.y===((res[i].i/W)|0)))obj[res[i].i]=res[i].o;res.splice(i,1)}
@@ -289,7 +289,7 @@ function render(){hud();$('ptn').textContent=TABN[tab];
       <h3 style="margin:12px 0 4px;color:var(--ink2)">Training style</h3><div class="row">${[['attack','Accurate','Attack XP'],['strength','Aggressive','Strength XP'],['defence','Defensive','Defence XP']].map(([s,n,d])=>`<button data-s="${s}" class="${S.style===s?'sel':''}" style="flex:1;min-width:90px"><b>${n}</b><br><small>${d}</small></button>`).join('')}</div>
       <div class="list" style="margin-top:8px">${[['Max hit',1+Math.floor((L('strength')+w.str)/4)],['Accuracy bonus','+'+w.acc],['Strength bonus','+'+w.str],['Defence bonus','+'+ab()],['Attack speed',`${w.spd} ticks (${(w.spd*.6).toFixed(1)}s)`],['Special',w.crit?'15% critical hits':w.pierce?'Ignores 35% defence':w.two?'Two-handed':'None']].map(([a,b])=>`<div class="li"><span>${a}</span><b>${b}</b></div>`).join('')}</div>
       <p class="muted">Hitpoints always gain a share of combat XP. Combat level ${cmb()}.</p>`;
-    panel.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{S.style=b.dataset.s;render()})}
+    panel.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{S.style=b.dataset.s;if(NET.online)NET.style(S.style);render()})}
   else if(tab==='map'){panel.innerHTML=`<canvas id="wmap" style="width:100%;border-radius:10px;display:block"></canvas><p class="muted">Large gold markers are cities, medium are towns, small are villages. Pale lines are roads and paths. The flame marks Warden's Hollow.</p>`;drawWorldMap()}
   else if(tab==='gear'){const cell=(sl,lab)=>{const k=S.eq[sl];return k?`<button class="slot" data-u="${sl}" aria-label="Remove ${esc(I[k].n)}"><img src="${icon(k)}" alt=""></button>`:`<div class="slot"><i>${lab}</i></div>`},blank='<div></div>';
     panel.innerHTML=`<div class="doll">${blank}${cell('h','Head')}${blank}${cell('w','Weapon')}${cell('a','Body')}${cell('s','Shield')}${blank}<div class="slot"><i>${esc(toolName('hatchet'))}</i></div>${blank}</div>
@@ -907,7 +907,7 @@ const hint=$('hint');let hintT=0;
 function setHint(t){hint.textContent=t;clearTimeout(hintT);hintT=setTimeout(()=>hint.textContent='',1800)}
 function label(o){if(o.t==='tree')return`Chop ${TREE[o.k].n}`;if(o.t==='rock')return`Mine ${ROCK[o.k].n}`;if(o.t==='spot')return`Fish ${SPOT[o.k].n}`;if(o.t==='npc')return`Talk to ${npcName(o)}`;return({fire:'Cook on fire',range:'Cook on range',furnace:'Smelt at furnace',anvil:'Use anvil',chest:'Open bank chest',hearth:'The village hearth',well:'A village well',fountain:'A city fountain',stump:'Tree stump',rockx:'Empty rock'})[o.t]}
 const ray=new THREE.Raycaster(),NDC=new THREE.Vector2();
-function doMon(m){const d=MD[m.k];setHint(`Attack ${d.n} (level ${d.lvl})`);fight(m)}
+function doMon(m){const d=MD[m.k];setHint(`Attack ${d.n} (level ${d.lvl})`);if(NET.online&&m.srv){P.act=null;P.path=[];NET.attack(m.srv);marks.push({x:m.x,y:m.y,t:performance.now(),c:'#ff5c5c'});return}fight(m)}
 function tap(cx,cy,menu){if(sheet.classList.contains('open'))sheet.classList.remove('open');closeCtx();const go=t=>!menu&&NET.online&&!t.m&&groundAt(t.tx,t.ty)!==null?(setHint('Take '+I[grounds.get(groundAt(t.tx,t.ty)).k].n.toLowerCase()),cheb(P.x,P.y,t.tx,t.ty)<=1?NET.pickup(groundAt(t.tx,t.ty)):(walkTo(t.tx,t.ty),pendingPick={x:t.tx,y:t.ty})):menu?openCtx(t,cx,cy):t.m?doMon(t.m):t.o?(setHint(label(t.o)),interact(t.tx,t.ty,t.o)):(setHint('Walk here'),walkTo(t.tx,t.ty));const r=cv.getBoundingClientRect();NDC.set((cx-r.left)/r.width*2-1,-((cy-r.top)/r.height)*2+1);ray.setFromCamera(NDC,camera);
   const near=(o,r=40)=>Math.abs(o.position.x-P.x)+Math.abs(o.position.z-P.y)<r*2;
   const hits=ray.intersectObjects([...chunks.filter(c=>c.g.visible&&Math.hypot(c.sph.center.x-camT.x,c.sph.center.z-camT.z)<60).map(c=>c.terrain),...objMesh.filter(o=>o&&o.parent.visible&&near(o)),...mons.filter(m=>!m.dead&&m.near!==false).map(m=>m.r.g)],true);
@@ -952,7 +952,7 @@ function start(d){let s=d&&d.sk?d:null;if(!s){try{s=JSON.parse(localStorage.getI
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
 
 /* ---------- online play ---------- */
-globalThis.HOLLOWMERE_DEBUG={remotes:()=>[...remotes.values()].map(r=>({name:r.name,x:r.x,y:r.y})),pos:()=>[P.x,P.y],online:()=>NET.online,inv:()=>S.inv.filter(Boolean).map(x=>x.id+'x'+x.n),xp:k=>S.sk[k],
+globalThis.HOLLOWMERE_DEBUG={remotes:()=>[...remotes.values()].map(r=>({name:r.name,x:r.x,y:r.y})),pos:()=>[P.x,P.y],online:()=>NET.online,hp:()=>S.hp,mons:()=>mons.map(m=>({k:m.k,x:m.x,y:m.y,hp:m.hp,srv:m.srv||0,dead:m.dead})),attackNearest:k=>{let b=null,bd=1e9;for(const m of mons)if(m.k===k&&m.srv&&!m.dead){const d=Math.max(Math.abs(m.x-P.x),Math.abs(m.y-P.y));if(d<bd){bd=d;b=m}}if(b)doMon(b);return b?b.srv:0},inv:()=>S.inv.filter(Boolean).map(x=>x.id+'x'+x.n),xp:k=>S.sk[k],
   nearest:t=>{let best=-1,bd=1e9;for(let i=0;i<W*H;i++){const o=obj[i];if(o&&o.t===t&&(!o.k||o.k==='pine'||t!=='tree')){const d=Math.abs(i%W-P.x)+Math.abs(((i/W)|0)-P.y);if(d<bd){bd=d;best=i}}}return best},
   use:i=>interact(i%W,(i/W)|0,obj[i])};
 /* online: the server owns items, skills, banks and world objects */
@@ -970,10 +970,20 @@ function objState(i,st){const o=obj[i];
   else if(st==='fire'){if(!srvObj.has(i))srvObj.set(i,o);obj[i]={t:'fire'}}
   else if(st==='none'&&o&&o.t==='fire'){obj[i]=srvObj.has(i)?srvObj.get(i):null;srvObj.delete(i)}}
 const grounds=new Map();
+/* monsters online come from the server; the offline set is kept aside and put back on disconnect */
+const SRVK={cave_grub:'grub',stone_warden:'warden'};let offlineMons=null,myId=0;const movedNow=new Set(),srvMons=new Map();
+function goOnlineMons(){if(offlineMons)return;offlineMons=mons.splice(0);for(const m of offlineMons)m.r.g.parent&&scene.remove(m.r.g)}
+function goOfflineMons(){if(!offlineMons)return;for(const m of mons)scene.remove(m.r.g);mons.length=0;srvMons.clear();for(const m of offlineMons){mons.push(m);if(!m.r.g.parent)scene.add(m.r.g)}offlineMons=null}
+function srvMonAdd(sid,kind,x,y,hp){if(srvMons.has(sid))return;const k=SRVK[kind]||kind;if(!MD[k])return;const m={k,x,y,px:x,py:y,sx:x,sy:y,hp,dead:0,resp:0,t:0,ag:0,hitT:0,srv:sid,rot:0};m.r=monModel(m);mons.push(m);srvMons.set(sid,m)}
+function srvMonGone(sid){const m=srvMons.get(sid);if(!m)return;srvMons.delete(sid);const rm=()=>{scene.remove(m.r.g);const i=mons.indexOf(m);if(i>=0)mons.splice(i,1)};if(m.dead)setTimeout(rm,950);else rm()}
 function groundAdd(gid,k,q,x,y){if(grounds.has(gid))return;const c=toC(k),m=new THREE.Mesh(Sp(.14,10,8),std(new THREE.Color(I[c].c||'#9a8a70').getHex(),.7));m.scale.set(1.2,.7,1);m.position.set(x,hW(x,y)+.08,y);scene.add(m);grounds.set(gid,{k:c,q,x,y,m})}
 function groundGone(gid){const g=grounds.get(gid);if(g){scene.remove(g.m);grounds.delete(gid)}}
 function groundAt(x,y){for(const[gid,g]of grounds)if(g.x===x&&g.y===y)return gid;return null}
 function onGame(p){
+  if(p.t==='npcs'){for(const[sid,k,x,y,hp]of p.add)srvMonAdd(sid,k,x,y,hp);for(const[sid,x,y]of p.move){const m=srvMons.get(sid);if(m){m.px=m.x;m.py=m.y;m.x=x;m.y=y;movedNow.add(m)}}for(const sid of p.gone)srvMonGone(sid);return}
+  if(p.t==='hits'){const now=performance.now();for(const[kind,hid,dmg,left]of p.list){if(kind===0){const m=srvMons.get(hid);if(!m)continue;splat(m.x,m.y,dmg);m.hp=left;m.ag=1;m.hitT=now;if(left<=0){m.dead=1;m.deadAt=now}}else if(hid===myId){splat(P.x,P.y,dmg,1);P.hitT=now;S.hp=left;dirty=true}else{const r=remotes.get(hid);if(r)splat(r.x,r.y,dmg,1)}}return}
+  if(p.t==='hp'){S.hp=p.hp;render();return}
+  if(p.t==='died'){P.path=[];P.act=null;P.x=P.px=p.x;P.y=P.py=p.y;return}
   if(p.t==='items'){S.inv=Array(28).fill(null);for(const[sl,k,q]of p.inv)S.inv[sl]={id:toC(k),n:q};S.eq={w:null,h:null,a:null,s:null};for(const[sl,k]of p.equip)S.eq[EQS[sl]]=toC(k);S.tools={hatchet:-1,pick:-1};render();if(ctx==='bank')openBank()}
   else if(p.t==='bank'){S.bank=p.slots.map(([sl,k,q])=>({id:toC(k),n:q,slot:sl}));openBank()}
   else if(p.t==='skills'){for(const k in p.xp)S.sk[k]=p.xp[k];S.hp=p.hp;render()}
@@ -982,15 +992,16 @@ function onGame(p){
   else if(p.t==='objects'){for(const[i,st]of p.changes)objState(i,st);syncObjs()}
   else if(p.t==='ground'){for(const[gid,k,q,x,y]of p.add)groundAdd(gid,k,q,x,y);for(const gid of p.gone)groundGone(gid)}}
 const handlers={game:onGame,
-  welcome(w){P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';msg(`Connected to the Hollowmere server as ${w.name}.`,'lv');closeLogin()},
+  welcome(w){myId=w.playerId;goOnlineMons();NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';msg(`Connected to the Hollowmere server as ${w.name}.`,'lv');closeLogin()},
   tick(t){const ox=P.x,oy=P.y;P.x=t.you[0];P.y=t.you[1];S.energy=t.you[2]/100;
     if(P.path.length){const here=id(P.x,P.y),k=P.path.indexOf(here);if(k>=0)P.path=P.path.slice(k+1);else if(P.x!==ox||P.y!==oy){}}
     if(P.x!==ox||P.y!==oy)face(P.x,P.y);
     if(pendingPick&&cheb(P.x,P.y,pendingPick.x,pendingPick.y)<=1){const g=groundAt(pendingPick.x,pendingPick.y);pendingPick=null;if(g!==null)NET.pickup(g)}
+    for(const m of mons)if(!movedNow.has(m)){m.px=m.x;m.py=m.y}movedNow.clear();
     tick();P.px=ox;P.py=oy;remoteTick(t);lastTick=performance.now();syncObjs()},
   chat(from,ch,text){msg(`${ch==='global'?'[World] ':''}${from}: ${text}`,'chat')},
   error(code,m){if(code==='cannot_move'){P.path=[];P.act=null}msg(m,'bad')},
-  closed(r){$('netst').textContent=r==='reconnecting'?'Reconnecting…':'Offline';$('netst').className=r==='reconnecting'?'wait':'';if(r!=='reconnecting'){$('chatin').hidden=true;for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();syncObjs();try{load(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){}render();msg(r==='logged_in_elsewhere'?'You logged in somewhere else.':'Disconnected from the server. You can keep playing offline.','bad')}}};
+  closed(r){$('netst').textContent=r==='reconnecting'?'Reconnecting…':'Offline';$('netst').className=r==='reconnecting'?'wait':'';if(r!=='reconnecting'){$('chatin').hidden=true;for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();goOfflineMons();syncObjs();try{load(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){}render();msg(r==='logged_in_elsewhere'?'You logged in somewhere else.':'Disconnected from the server. You can keep playing offline.','bad')}}};
 $('chatin').addEventListener('keydown',e=>{if(e.key!=='Enter')return;const v=e.target.value.trim();if(!v)return;const g=v.startsWith('/g ');NET.chat(g?v.slice(3):v,g?'global':'local');e.target.value=''});
 function closeLogin(){$('login').classList.remove('open')}
 function loginView(view,note){const L=$('login');L.classList.add('open');const f=(id,label,type='text',ac='')=>`<label>${label}<input id="${id}" type="${type}" autocomplete="${ac}" required></label>`;

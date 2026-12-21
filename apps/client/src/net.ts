@@ -82,5 +82,7 @@ export const NET = {
   bank(action: 'open' | 'deposit' | 'withdraw' | 'deposit_all', slot?: number, qty?: number | 'all') { send({ t: 'bank', seq: ++seq, action, ...(slot === undefined ? {} : { slot }), ...(qty === undefined ? {} : { qty }) }); },
   pickup(groundId: number) { send({ t: 'pickup', seq: ++seq, groundId }); },
   make(recipe: string) { send({ t: 'make', seq: ++seq, recipe }); },
+  attack(npcId: number) { send({ t: 'attack', seq: ++seq, npcId }); },
+  style(style: 'attack' | 'strength' | 'defence') { send({ t: 'style', seq: ++seq, style }); },
 };
 (globalThis as unknown as { HOLLOWMERE_NET: typeof NET }).HOLLOWMERE_NET = NET;

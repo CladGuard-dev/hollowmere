@@ -219,7 +219,10 @@ export class Combat {
     if (!m || m.dead) return void (f.target = null);
     const dist = this.cheb(p.x, p.y, m.x, m.y);
     if (dist !== 1 || (p.x === m.x && p.y === m.y)) {
-      if (dist > LEASH_FROM_TARGET + 4) return void (f.target = null);
+      if (dist > VIEW_DISTANCE + 4) {
+        f.target = null;
+        return this.gp.say(p, 'It got away.', 'bad');
+      }
       if (!p.path.length || this.engine.tick % 2 === 0) {
         const path = this.world.findPath(p.x, p.y, (x, y) => this.cheb(x, y, m.x, m.y) === 1, 3000);
         if (!path) {

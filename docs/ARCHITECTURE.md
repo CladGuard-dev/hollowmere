@@ -111,3 +111,16 @@ Tests need Postgres and Redis on localhost (`docker compose up -d postgres redis
 - **New characters** start with 25 coins, a worn hatchet, a worn pickaxe, a small net and a tinderbox.
 - **Client**: when online, the pack, bank, gear and skills panels show only what the server sends. Item actions, banking and forging are sent to the server; nothing is saved in the browser. Offline play is unchanged and still saves on the device.
 - **Not yet on the server** (later phases): combat and monsters (Phase 4); shops, quests, achievements and discovery rewards (Phase 5). Online, those still run on the device, and any coins or items they hand out are replaced by the server's copy on the next update.
+
+## Phase 4 (part 1): combat on the server
+
+- **Monsters** are placed by `spawnMonsters()` in `packages/world`, so the server and offline play put them in the same places. 190 monsters plus the Stone Warden at its lair. Their stats and drops come from `packages/game-data`.
+- **Combat** (`apps/server/src/engine/combat.ts`) runs on the 600ms tick:
+  - Hit chance is `(accuracy + 10) / (accuracy + defence + 20)`. Max hit is `1 + floor((Strength + weapon strength) / 4)`.
+  - Weapon speed comes from the weapon (bare fists: 4 ticks). Daggers have a 15% double-damage critical; maces ignore 35% of defence.
+  - Hits train the chosen style (Attack, Strength or Defence) at 4 XP per damage, plus Hitpoints.
+  - Aggressive monsters attack players within 3 tiles whose combat level is under twice theirs. They give up beyond 9 tiles from home or 12 from you, and heal when they do. Players fight back automatically when idle.
+  - Loot drops on the ground for whoever did the most damage, using the Phase 3 ground-item rules.
+  - Hitpoints come back at 1 per minute.
+- **Death in Hollowmere:** you wake at the village well with full health. Half your coins fall where you died; they're yours alone for a minute, then anyone's for a minute.
+- **Client:** online, monsters, damage splats and your hitpoints all come from the server. Going offline puts the device's own monsters back.

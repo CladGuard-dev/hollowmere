@@ -76,6 +76,15 @@ describe('melee combat', () => {
     expect([...gp.ground.values()].some((g) => g.item === 'coins' && g.owner === pl.p.id)).toBe(true);
     expect(pl.all('hits').flatMap((h) => h.list).some(([k, id]) => k === 0 && id === m.id)).toBe(true);
   });
+  it('walks over to a monster up to the edge of view', async () => {
+    const { m } = lonely('mudling');
+    freeze(m);
+    const from = world.findPath(m.x, m.y, (x, y) => cheb(x, y, m.x, m.y) >= 20, 20000)!.at(-1)!;
+    const pl = await spawnPlayer({ x: from % world.W, y: Math.floor(from / world.W) });
+    gp.handle(pl.p, { t: 'attack', seq: 1, npcId: m.id });
+    await run(45);
+    expect(pl.all('hits').flatMap((h) => h.list).some(([k, id, dmg]) => k === 0 && id === m.id && dmg > 0)).toBe(true);
+  });
   it('trains the chosen style', async () => {
     const { m, stand } = lonely('mudling');
     freeze(m);
