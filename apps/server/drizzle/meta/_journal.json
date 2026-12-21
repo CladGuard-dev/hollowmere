@@ -50,6 +50,13 @@
       "when": 1797837600000,
       "tag": "0006_quests",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797841200000,
+      "tag": "0007_appearance",
+      "breakpoints": true
     }
   ]
 }

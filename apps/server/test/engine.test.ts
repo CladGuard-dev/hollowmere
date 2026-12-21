@@ -65,7 +65,7 @@ describe('tick engine', () => {
     e.join(1, 'Ada', world.spawn.x, world.spawn.y, RUN_ENERGY_MAX, a.send);
     const pb = e.join(2, 'Bo', world.spawn.x, world.spawn.y, RUN_ENERGY_MAX, b.send);
     e.step();
-    expect(a.last().add).toEqual([[2, 'Bo', pb.x, pb.y]]);
+    expect(a.last().add).toEqual([[2, 'Bo', pb.x, pb.y, null]]);
     e.step();
     expect(a.last().ents).toEqual([[2, pb.x, pb.y]]);
     pb.x = world.spawn.x + VIEW_DISTANCE + 10;

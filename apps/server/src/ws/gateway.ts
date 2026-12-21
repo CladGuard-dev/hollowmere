@@ -25,6 +25,7 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
       socket.close(4000, reason);
     };
     let playerId: number | null = null;
+    let characterId: number | null = null;
     let lastChatAt = 0;
     let lastGlobalAt = 0;
     let strikes = 0;
@@ -58,6 +59,7 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
         }
         online.set(id, socket);
         playerId = id;
+        characterId = ch.characterId;
         engine.disconnect = (pid) => {
           const s = online.get(pid);
           if (s) {
@@ -66,10 +68,16 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
           }
         };
         const p = engine.join(id, ch.name, ch.x, ch.y, ch.energy, send);
-        send({ t: 'welcome', v: PROTOCOL_VERSION, tickMs: TICK_MS, playerId: id, name: ch.name, x: p.x, y: p.y, energy: p.energy, worldSeed, mode: ch.mode, role: claims.role });
-        return gameplay.join(p, ch.characterId, ch.hp, ch.mode, claims.role);
+        send({ t: 'welcome', v: PROTOCOL_VERSION, tickMs: TICK_MS, playerId: id, name: ch.name, x: p.x, y: p.y, energy: p.energy, worldSeed, mode: ch.mode, role: claims.role, look: ch.appearance ?? null });
+        return gameplay.join(p, ch.characterId, ch.hp, ch.mode, claims.role, ch.appearance ?? null);
       }
       switch (packet.t) {
+        case 'appearance': {
+          if (characterId === null) return;
+          await store.saveAppearance(characterId, packet.look);
+          gameplay.lookChanged(playerId, packet.look);
+          return;
+        }
         case 'ping':
           return send({ t: 'pong', seq: packet.seq, serverTick: engine.tick });
         case 'move':

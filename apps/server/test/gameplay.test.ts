@@ -403,6 +403,14 @@ describe('staff chat commands', () => {
     expect(gp.chatCommand(staff.p, `/give ${other.p.name} coins 250`)).toBe(true);
     await gp.idle();
     expect(other.has('coins')).toBe(250);
+    expect(gp.chatCommand(staff.p, `/setlevel ${other.p.name} attack 40`)).toBe(true);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(other.last('xp')).toMatchObject({ skill: 'attack', total: xpForLevel(40) });
+    expect(gp.chatCommand(staff.p, `/setlevel ${other.p.name} cooking 0`)).toBe(true);
+    expect(gp.chatCommand(staff.p, `/setlevel ${other.p.name} nosuchskill 5`)).toBe(true);
+    gp.lookChanged(other.p.id, { female: false, skin: 0xe0b090, hair: 0x3a2416, tunic: 0x3d5a80, hairStyle: 1, beard: true });
+    expect((gp as unknown as { engine: { players: Map<number, { look?: unknown }> } }).engine.players.get(other.p.id)!.look).toMatchObject({ hairStyle: 1 });
+    expect(staff.got.some((x) => x.t === 'look' && x.id === other.p.id)).toBe(true);
     let kicked = 0;
     (gp as unknown as { engine: { disconnect: (() => void) | null } }).engine.disconnect = () => { kicked++; };
     expect(gp.chatCommand(staff.p, `/kick ${other.p.name}`)).toBe(true);

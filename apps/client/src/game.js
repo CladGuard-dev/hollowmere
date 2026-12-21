@@ -143,7 +143,7 @@ function findSpot(x0,y0,x1,y1,ok){for(let i=0;i<400;i++){const x=R(x0,x1),y=R(y0
 {const p=bfs(START.x,START.y,(x,y)=>passable(x,y)&&!(x===START.x&&y===START.y),400);if(p&&p.length){const k=p[p.length-1];SPAWN=[k%W,(k/W)|0]}}
 
 /* ---------- state ---------- */
-const S={sk:{},inv:Array(28).fill(null),bank:[],eq:{w:null,a:null,h:null,s:null},eq8:Array(8).fill(null),tools:{hatchet:-1,pick:-1},q:{supper:0,ember:0},style:'attack',x:0,y:0,hp:10,run:false,energy:100};
+const S={sk:{},inv:Array(28).fill(null),bank:[],eq:{w:null,a:null,h:null,s:null},eq8:Array(8).fill(null),tools:{hatchet:-1,pick:-1},q:{supper:0,ember:0},style:'attack',x:0,y:0,hp:10,run:false,energy:100,look:null};
 SK.forEach(s=>S.sk[s[0]]=0);S.sk.hitpoints=xpFor(10);
 S.inv[0]={id:'coins',n:25};
 const L=k=>lvlOf(S.sk[k]);
@@ -285,6 +285,8 @@ function tick(){tickN++;P.px=P.x;P.py=P.y;
   const running=!NET.online&&S.run&&S.energy>1&&P.path.length>1;
   if(!NET.online)for(let i=0;i<(running?2:1)&&P.path.length;i++){const n=P.path.shift(),nx=n%W,ny=(n/W)|0;if(!passable(nx,ny)){P.path=[];break}face(nx,ny);P.x=nx;P.y=ny}
   if(!NET.online){if(running){S.energy=Math.max(0,S.energy-1.2);if(S.energy<=1)S.run=false}else S.energy=Math.min(100,S.energy+.45)}
+  if(pendingPick&&cheb(P.x,P.y,pendingPick.x,pendingPick.y)<=1){const g=groundAt(pendingPick.x,pendingPick.y);pendingPick=null;if(g!==null)takeGround(g)}
+  for(const[gid,g]of[...grounds])if(g.goneAt&&performance.now()>g.goneAt)groundGone(gid);
   if(P.atk>0)P.atk--;
   if(P.act&&!P.path.length){if(P.act.type==='fight'){const m=P.act.m;if(!m.dead&&cheb(P.x,P.y,m.x,m.y)===1){face(m.x,m.y);if(P.atk<=0){const sp=wb().spd;playerAttack(m);P.atk=sp;P.swing=performance.now();P.swDur=Math.min(sp*TICK*.8,1500)}}}else act()}
   if(!NET.online)for(const m of mons)if(m.dead||Math.abs(m.x-P.x)+Math.abs(m.y-P.y)<60)monTick(m);
@@ -371,8 +373,10 @@ function render(){hud();$('ptn').textContent=TABN[tab];
     panel.innerHTML=`<div class="q"><h3>Mabry's Supper ${st(S.q.supper,2)}</h3><p class="muted">${S.q.supper===0?'Speak to Elder Mabry in his house in Hollowmere.':S.q.supper===1?`Bring Mabry 3 cooked pike (${count('pike')}/3) and 5 pine logs (${count('pine')}/5).`:'Mabry ate well. Reward collected.'}</p></div>
     <div class="q"><h3>Ember of the Warden ${st(S.q.ember,2)}</h3><p class="muted">${S.q.supper<2?"Finish Mabry's Supper first.":S.q.ember===0?'Elder Mabry has another request.':S.q.ember===1?(count('ember')?'Bring the ember back to Mabry.':`Defeat the Stone Warden in Warden's Hollow, far to the ${WARDEN?dirName(...WARDEN):'wilds'} of Hollowmere, and take its ember. It is marked on your Map.`):'The Wardenfire blade is yours.'}</p></div>`}
   else if(tab==='menu'){panel.innerHTML=`<h3 style="color:var(--ink2)">How to play</h3><p class="muted">Tap the ground to walk. Tap trees, rocks, water, monsters and people to use them; you keep working until you stop. Long-press or right-click anything for more options. Drag to turn the camera, pinch or scroll to zoom, and tap the minimap to walk to that spot.</p>
+    <div class="row" style="margin:8px 0"><button id="lk">Change look</button></div>
     ${NET.online?`<p class="muted">You are playing online. Your progress saves to your account automatically — there is no save button to press. To log out, tap the green Online button above the chat box.</p>`
     :`<div class="row"><button id="sv">Save now</button><button id="rs">Start over</button></div><p class="muted" id="svm">Progress saves in this browser every 15 seconds.</p>`}`;
+    $('lk').onclick=()=>openCreate();
     if(!NET.online){$('sv').onclick=()=>{save();$('svm').textContent='Saved.'};
     $('rs').onclick=()=>dialog('<h2>Start over?</h2><p>This wipes your skills, pack and bank.</p><div class="row"><button id="yes" style="background:var(--red)">Wipe and restart</button><button data-close>Keep playing</button></div>',()=>{$('yes').onclick=()=>{try{localStorage.removeItem(KEY)}catch(e){}wiped=true;location.reload()}})}}
 }
@@ -386,7 +390,7 @@ function itemMenu(i){const s=S.inv[i];if(!s)return;const d=I[s.id];
     if(pack.length){const skills=new Set(pack.map(r=>r.skill));o.push([skills.has('fletching')&&skills.has('crafting')?'Craft / Fletch…':skills.has('fletching')?'Fletch…':'Craft…',()=>openPackCraft(s.id)])}
     o.push(['Examine',()=>msg(examine(s))]);o.push(['Drop',()=>NET.item(i,'drop')]);o.push(['Cancel',()=>{}]);return showSheet(d,o)}
   const o=[];if(d.heal)o.push(['Eat',()=>{SFX.eat();eat(i)}]);if(d.tool)o.push(['Add to belt',()=>{if(S.tools[d.tool]>=d.tier)return msg(`Your belt already holds a ${toolName(d.tool).toLowerCase()}.`);S.tools[d.tool]=d.tier;S.inv[i]=null;dirty=true;msg(`You hang the ${d.n.toLowerCase()} on your belt. You'll work faster now.`,'good')}]);if(d.gd?.equip||d.slot)o.push([(d.gd?.equip?.slot==='weapon'||d.slot==='w')?'Wield':'Wear',()=>equip(i)]);if(FIRE[s.id])o.push(['Light',()=>lightFire(i)]);if(s.id==='hearthstone')o.push(['Snap: return home',()=>useHearthstone(i)]);
-  o.push(['Examine',()=>msg(examine(s))]);if(s.id!=='ember'&&s.id!=='letter')o.push(['Drop',()=>{S.inv[i]=null;dirty=true;msg(`You drop the ${d.n.toLowerCase()}.`)}]);o.push(['Cancel',()=>{}]);
+  o.push(['Examine',()=>msg(examine(s))]);if(s.id!=='ember'&&s.id!=='letter')o.push(['Drop',()=>dropOffline(i)]);o.push(['Cancel',()=>{}]);
   showSheet(d,o)}
 function showSheet(d,o){sheet.innerHTML=`<div class="t">${esc(d.n)}</div>`+o.map((x,j)=>`<button data-o="${j}">${x[0]}</button>`).join('');sheet.classList.add('open');
   sheet.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{sheet.classList.remove('open');o[+b.dataset.o][1]();render()})}
@@ -459,16 +463,21 @@ function renderAdminSel(){const el=$('adm-sel');if(!el)return;
   el.querySelectorAll('[data-qty]').forEach(inp=>inp.onchange=()=>{const s=admSel.find(x=>x.k===inp.dataset.qty);if(s)s.qty=Math.max(1,Math.min(1000000,Math.floor(+inp.value)||1))})}
 function openAdmin(focus){if(!NET.online)return;ctx='admin';
   const near=[...new Set([myName,...[...remotes.values()].map(r=>r.name)])].filter(Boolean);
-  dialog(`<h2>${focus==='give'?'Give items':'Admin panel'}</h2>
-  <div class="row" style="margin:4px 0"><span class="muted" style="min-width:52px">Player</span><input id="adm-name" placeholder="Player name (must be online)" value="${esc(admTarget)}" aria-label="Player name"></div>
+  dialog(`<div class="row" style="justify-content:space-between;margin:0 0 2px"><h2 style="margin:0">${focus==='give'?'Give items':'Admin panel'}</h2><button data-close class="xbtn" aria-label="Close">✕</button></div>
+  <h3 class="admsec">Player</h3>
+  <div class="row" style="margin:4px 0"><input id="adm-name" placeholder="Player name (must be online)" value="${esc(admTarget)}" aria-label="Player name" style="flex:1"></div>
   ${near.length?`<div class="row" style="margin:2px 0">${near.map(n=>`<button data-near="${esc(n)}" style="min-height:30px">${esc(n)}</button>`).join('')}</div>`:''}
-  <div class="row" style="margin:8px 0 2px"><b style="color:var(--ink2)">Items to give</b><span class="muted" id="adm-count"></span></div>
+  <h3 class="admsec">Give items <span class="muted" id="adm-count" style="font-family:Manrope;font-size:12px;letter-spacing:0"></span></h3>
   <div id="adm-sel"></div>
-  <div class="row" style="margin:6px 0"><input id="adm-find" placeholder="Search every item in the game" value="${esc(admFind)}" aria-label="Search items"></div>
-  <div class="list" id="adm-list" style="max-height:260px;overflow-y:auto"></div>
+  <div class="row" style="margin:6px 0"><input id="adm-find" placeholder="Search every item in the game" value="${esc(admFind)}" aria-label="Search items" style="flex:1"></div>
+  <div class="list" id="adm-list" style="max-height:190px;overflow-y:auto"></div>
   <div class="row" style="margin-top:8px"><button id="adm-give" class="sel">Give selected items</button></div>
-  ${focus==='give'?'':`<div class="row" style="margin-top:12px"><input id="adm-ann" placeholder="Announcement to every player" aria-label="Announcement"><button id="adm-annb">Announce</button></div>
-  <div class="row" style="margin-top:6px"><button id="adm-kick">Kick the named player</button></div>`}`,()=>{
+  ${focus==='give'?'':`<h3 class="admsec">Set a level</h3>
+  <div class="row" style="margin:4px 0"><select id="adm-skill" aria-label="Skill" style="flex:1">${SK.map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select><input id="adm-lvl" type="number" min="1" max="99" value="99" aria-label="Level" style="width:76px"><button id="adm-setlvl" class="sel">Set level</button></div>
+  <h3 class="admsec">Announce</h3>
+  <div class="row" style="margin:4px 0"><input id="adm-ann" placeholder="Message to every player" aria-label="Announcement" style="flex:1"><button id="adm-annb">Announce</button></div>
+  <h3 class="admsec">Kick</h3>
+  <div class="row" style="margin:4px 0"><button id="adm-kick">Kick the named player</button></div>`}`,()=>{
   box.querySelectorAll('[data-near]').forEach(b=>b.onclick=()=>{$('adm-name').value=b.dataset.near;admTarget=b.dataset.near});
   $('adm-name').oninput=e=>admTarget=e.target.value;
   const se=$('adm-find');se.oninput=()=>{admFind=se.value;renderAdminList()};
@@ -476,6 +485,7 @@ function openAdmin(focus){if(!NET.online)return;ctx='admin';
   $('adm-give').onclick=()=>{const name=$('adm-name').value.trim();if(!name)return msg('Type the player name first.','bad');if(!admSel.length)return msg('Add at least one item first.','bad');
     for(const s of admSel)NET.chat(`/give ${name} ${s.k} ${s.qty}`,'local');
     admSel=[];closeDlg()};
+  const sl=$('adm-setlvl');if(sl)sl.onclick=()=>{const name=$('adm-name').value.trim();if(!name)return msg('Type the player name first.','bad');const lvl=Math.max(1,Math.min(99,Math.floor(+$('adm-lvl').value)||1));NET.chat(`/setlevel ${name} ${$('adm-skill').value} ${lvl}`,'local')};
   const ab=$('adm-annb');if(ab)ab.onclick=()=>{const v=$('adm-ann').value.trim();if(!v)return;NET.chat('/announce '+v,'local');$('adm-ann').value=''};
   const kb=$('adm-kick');if(kb)kb.onclick=()=>{const name=$('adm-name').value.trim();if(!name)return msg('Type the player name first.','bad');NET.chat('/kick '+name,'local');closeDlg()};
   },true)}
@@ -680,12 +690,12 @@ function intro(){const el=$('intro'),cards=['The realm of Vael was kept safe by 
 
 /* ---------- save ---------- */
 const KEY='hollowmere-v1';let wiped=false;
-const snap=()=>({v:3,story:S.story,stats:S.stats,ach:S.ach,clog:S.clog,pets:S.pets,pet:S.pet,renown:S.renown,seenS:S.seenS,tasks:S.tasks,tasksDone:S.tasksDone,tools:S.tools,sk:S.sk,inv:S.inv,bank:S.bank,eq:S.eq,eq8:S.eq8,q:S.q,style:S.style,x:P.x,y:P.y,hp:S.hp,energy:S.energy});
+const snap=()=>({v:3,story:S.story,stats:S.stats,ach:S.ach,clog:S.clog,pets:S.pets,pet:S.pet,renown:S.renown,seenS:S.seenS,tasks:S.tasks,tasksDone:S.tasksDone,tools:S.tools,sk:S.sk,inv:S.inv,bank:S.bank,eq:S.eq,eq8:S.eq8,q:S.q,style:S.style,x:P.x,y:P.y,hp:S.hp,energy:S.energy,look:S.look});
 function save(){if(wiped||NET.online)return;try{localStorage.setItem(KEY,JSON.stringify(snap()))}catch(e){}}
 function load(d){if(!d||!d.sk)return;Object.assign(S.sk,d.sk);if(Array.isArray(d.inv)){S.inv=d.inv.map(s=>s&&I[s.id]?s:null).slice(0,28);while(S.inv.length<28)S.inv.push(null)}if(Array.isArray(d.bank))S.bank=d.bank.filter(b=>I[b.id]);S.eq8=Array(8).fill(null);if(Array.isArray(d.eq8))d.eq8.slice(0,8).forEach((k,i)=>{if(k&&I[k])S.eq8[i]=k});else if(d.eq){if(I[d.eq.w])S.eq8[0]=d.eq.w;if(I[d.eq.h])S.eq8[1]=d.eq.h;if(I[d.eq.a])S.eq8[2]=d.eq.a;if(I[d.eq.s])S.eq8[6]=d.eq.s}syncEqMirror();if(d.q)Object.assign(S.q,d.q);if(d.style)S.style=d.style;S.hp=d.hp||maxHp();S.energy=d.energy??100;
   if(d.tools)Object.assign(S.tools,d.tools);for(const k of['story','stats','ach','clog','pets','pet','renown','seenS','tasks','tasksDone'])if(d[k]!==undefined)S[k]=d[k];
   if(!d.v||d.v<3){for(const k of['tinderbox','net','hammer'])bankAdd(k,1);msg('The world has been rebuilt. Your skills and items are safe, and a tinderbox, net and hammer wait in your bank.','lv')}
-  if(d.v===3&&inb(d.x,d.y)&&passable(d.x,d.y)){P.x=P.px=d.x;P.y=P.py=d.y}if(S.q.ember>=2)lightHearth();if(S.story.i>11)fillTasks()}
+  if(d.v===3&&inb(d.x,d.y)&&passable(d.x,d.y)){P.x=P.px=d.x;P.y=P.py=d.y}if(S.q.ember>=2)lightHearth();if(S.story.i>11)fillTasks();if(d.look){S.look=d.look;setMyFigure(lookToFig(d.look))}}
 addEventListener('pagehide',save);
 
 /* ---------- 3D world: realistic renderer ---------- */
@@ -909,33 +919,52 @@ function rebuildChunkInst(ch){const x0=ch.cx*CH,z0=ch.cz*CH,x1=Math.min(W,x0+CH)
 
 /* people */
 const metal=c=>std(c,.32,.85);
-function figure(c){const g=new THREE.Group(),cloth=std(c.tunic,.86),pants=std(c.legs||0x3b3328,.9),skin=std(c.skin||0xc98d6c,.48),hairM=std(c.hair,.62),boot=std(0x2a1f17,.5),sole=std(0x141010,.8),leather=std(0x4a3222,.5),dark=std(0x120d0a,.25),white=std(0xf2ede4,.3),lip=std(0x8a4a3e,.55),gold=metal(0xb89a50);
+const weaveTex=canvasTex(64,(i,j)=>{const v=218+((i+j)%2?13:-13)+(hash(i,j,3)-.5)*22;return[v,v,v]},false,3);
+const clothMat=(c,r=.88)=>{const m=std(c,r);m.bumpMap=weaveTex;m.bumpScale=.25;return m};
+function figure(c){const g=new THREE.Group(),cloth=clothMat(c.tunic),pants=clothMat(c.legs||0x3b3328,.92),skin=std(c.skin||0xc98d6c,.48),hairM=std(c.hair,.62),boot=std(0x2a1f17,.5),sole=std(0x141010,.8),leather=std(0x4a3222,.5),dark=std(0x120d0a,.25),white=std(0xf2ede4,.3),lip=std(0x8a4a3e,.55),gold=metal(0xb89a50);
+  if(c.mail){cloth.metalness=.55;cloth.roughness=.48}
   const M=(geo,mat,x,y,z,par=g,sx=1,sy=1,sz=1)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);par.add(m);return m};
   const Pv=(x,y,z,par=g)=>{const p=new THREE.Group();p.position.set(x,y,z);par.add(p);return p};
   const V2=a=>a.map(p=>new THREE.Vector2(p[0],p[1])),SP=(r,w=18,h=14)=>new THREE.SphereGeometry(r,w,h),CY=(a,b,h,s=14)=>new THREE.CylinderGeometry(a,b,h,s);
   const legs=[-1,1].map(s=>{const hip=Pv(s*.098,.92,0);M(SP(.086),pants,0,0,0,hip);M(CY(.088,.064,.44),pants,0,-.22,0,hip);const knee=Pv(0,-.44,0,hip);M(SP(.064),pants,0,0,0,knee);M(CY(.06,.046,.4),pants,0,-.2,0,knee);
     M(CY(.063,.069,.21),boot,0,-.32,0,knee);M(CY(.072,.072,.03),boot,0,-.22,0,knee);const foot=Pv(0,-.43,0,knee);M(SP(.06,16,10),boot,0,0,.05,foot,.95,.62,1.8);M(new THREE.BoxGeometry(.1,.022,.22),sole,0,-.034,.05,foot);return{hip,knee}});
-  const torso=M(new THREE.LatheGeometry(V2([[0,0],[.158,0],[.17,.06],[.156,.2],[.166,.32],[.2,.44],[.212,.52],[.19,.58],[.13,.63],[.06,.665],[0,.67]]),28),cloth,0,.86,0);torso.scale.z=.64;
+  const torso=M(new THREE.LatheGeometry(V2(c.female?[[0,0],[.152,0],[.172,.05],[.14,.18],[.128,.28],[.15,.38],[.185,.47],[.2,.54],[.185,.6],[.125,.645],[.06,.665],[0,.67]]:[[0,0],[.15,0],[.168,.05],[.152,.16],[.148,.26],[.168,.36],[.2,.46],[.214,.54],[.196,.6],[.14,.645],[.07,.665],[0,.67]]),28),cloth,0,.86,0);torso.scale.z=.64;
   M(new THREE.LatheGeometry(V2([[.158,.14],[.182,.02],[.19,-.05]]),28),cloth,0,.86,0).scale.z=.7;
   if(c.robe)M(new THREE.LatheGeometry(V2([[.001,0],[.235,0],[.215,.18],[.185,.42],[.16,.62]]),28),cloth,0,.24,0).scale.z=.82;
+  if(c.female&&!c.robe)M(new THREE.LatheGeometry(V2([[.001,0],[.215,0],[.2,.12],[.175,.26],[.16,.4]]),28),cloth,0,.4,0).scale.z=.82;
   M(CY(.163,.163,.055,28),leather,0,.905,0,g,1,1,.68);M(new THREE.BoxGeometry(.05,.042,.016),gold,0,.905,.112);
+  if(c.apron){const ap=M(new THREE.BoxGeometry(.27,.52,.018),std(c.apron,.92),0,1.13,.148);ap.rotation.x=.05;M(new THREE.BoxGeometry(.27,.05,.02),std(c.apron,.92),0,1.4,.138)}
+  if(c.pack){M(new THREE.BoxGeometry(.3,.4,.15),leather,0,1.2,-.22);const roll=M(CY(.05,.05,.3,10),std(0x7a4a3a,.9),0,1.45,-.22);roll.rotation.z=Math.PI/2;for(const s of[-1,1])M(new THREE.BoxGeometry(.09,.12,.05),leather,s*.15,.93,-.12)}
+  if(c.rosary){const rs=M(new THREE.TorusGeometry(.075,.008,6,20),std(0x2a1c10,.6),0,1.36,.145);rs.rotation.x=.35;M(new THREE.BoxGeometry(.012,.05,.008),gold,0,1.24,.165);M(new THREE.BoxGeometry(.032,.012,.008),gold,0,1.245,.165)}
   const col=M(new THREE.TorusGeometry(.062,.02,8,18),cloth,0,1.52,0);col.rotation.x=Math.PI/2;
   M(CY(.044,.052,.13),skin,0,1.55,0);
   const hd=Pv(0,1.6,0);M(SP(.1,24,20),skin,0,.075,.004,hd,.9,1.1,1);M(SP(.084,20,14),skin,0,.028,.018,hd,.86,.82,.94);
   for(const s of[-1,1]){M(SP(.024,10,8),skin,s*.09,.07,-.004,hd,.45,1,.8);M(SP(.015,12,10),white,s*.034,.085,.08,hd,1,.75,.55);M(SP(.0085,10,8),dark,s*.034,.085,.088,hd);
     M(new THREE.BoxGeometry(.034,.007,.01),hairM,s*.035,.104,.086,hd).rotation.z=-s*.14}
   M(SP(.016,12,10),skin,0,.06,.094,hd,.8,1.25,1);M(SP(.012,10,8),skin,0,.047,.098,hd,1.4,.7,.8);M(new THREE.BoxGeometry(.03,.006,.008),lip,0,.026,.086,hd);
-  const st=(c.hairStyle!=null?c.hairStyle:Math.floor(hash(c.tunic,c.hair,7)*3));
-  const cap=M(new THREE.SphereGeometry(.108,24,12,0,Math.PI*2,0,Math.PI*.52),hairM,0,.085,-.006,hd);cap.rotation.x=-.22;M(SP(.098,18,12),hairM,0,.06,-.042,hd,1.03,1.05,.72);
+  const st=c.bald?3:(c.hairStyle!=null?c.hairStyle:Math.floor(hash(c.tunic,c.hair,7)*3));
+  const cap=M(new THREE.SphereGeometry(.108,24,12,0,Math.PI*2,0,Math.PI*.52),hairM,0,.085,-.006,hd);cap.rotation.x=-.22;const capBack=M(SP(.098,18,12),hairM,0,.06,-.042,hd,1.03,1.05,.72);
   if(st===1)M(SP(.09,16,12),hairM,0,-.03,-.06,hd,1.05,1.45,.55);if(st===2)M(SP(.045,12,10),hairM,0,.14,-.07,hd);
+  if(c.female){M(SP(.1,16,12),hairM,0,-.06,-.055,hd,1.02,1.75,.6);for(const s of[-1,1])M(SP(.028,10,8),hairM,s*.088,-.02,.03,hd,.6,2.1,.6)}
   if(c.beard)M(new THREE.SphereGeometry(.082,18,10,0,Math.PI*2,Math.PI*.45,Math.PI*.55),std(c.beard,.7),0,.07,.024,hd,1,1.28,1);
+  if(c.moustache)for(const s of[-1,1]){const ms=M(new THREE.BoxGeometry(.036,.009,.012),hairM,s*.019,.042,.092,hd);ms.rotation.z=s*.25;ms.rotation.y=s*.2}
   if(c.hood){const h=M(new THREE.SphereGeometry(.13,20,12,0,Math.PI*2,0,Math.PI*.62),std(c.hood,.9),0,.08,-.02,hd);h.rotation.x=-.4}
+  if(c.helm){const hm=metal(0x9aa2ac),dome=M(new THREE.SphereGeometry(.112,20,12,0,Math.PI*2,0,Math.PI*.55),hm,0,.088,-.004,hd);dome.rotation.x=-.18;const brim=M(new THREE.TorusGeometry(.108,.009,8,22),hm,0,.093,.002,hd);brim.rotation.x=Math.PI/2-.18;M(new THREE.BoxGeometry(.016,.05,.008),hm,0,.045,.1,hd);cap.visible=false;capBack.visible=false}
+  if(c.flatcap){M(SP(.104,18,10),cloth,0,.098,-.002,hd,1.02,.5,1.02);const br=M(CY(.075,.085,.012,14),cloth,0,.082,.085,hd);br.rotation.x=.25;cap.visible=false;capBack.visible=false}
+  if(c.strawhat){const sm=std(0xc9a55e,.95);M(CY(.215,.215,.014,20),sm,0,.1,-.002,hd);M(new THREE.SphereGeometry(.095,16,8,0,Math.PI*2,0,Math.PI*.5),sm,0,.1,-.002,hd);cap.visible=false;capBack.visible=false}
+  if(c.bald){cap.visible=false;capBack.visible=false}
   const arms=[-1,1].map(s=>{const sh=Pv(s*.212,1.44,0);M(SP(.07),cloth,0,0,0,sh);M(CY(.059,.048,.3),cloth,0,-.15,0,sh);const el=Pv(0,-.3,0,sh);M(SP(.049),cloth,0,0,0,el);M(CY(.051,.051,.035),cloth,0,-.03,0,el);
     M(CY(.045,.035,.24),skin,0,-.13,0,el);M(SP(.041,16,12),skin,0,-.285,.008,el,.78,1.2,.58);M(SP(.016,10,8),skin,-s*.032,-.262,.026,el,1,1.7,1);sh.rotation.z=s*.07;el.rotation.x=-.25;return{sh,el}});
   const pads=[-1,1].map(s=>{const p=M(new THREE.SphereGeometry(.098,16,10,0,Math.PI*2,0,Math.PI*.55),metal(0x888888),s*.215,1.465,0);p.visible=false;return p});
+  const hold=(arm,x,y,z,rx=0)=>{const p=Pv(x,y,z,arm.el);p.rotation.x=rx;return p};
+  if(c.sword){const p=hold(arms[1],0,-.29,.01,-1.15);M(CY(.013,.015,.09,8),std(0x2a1a10,.7),0,.02,0,p);M(new THREE.BoxGeometry(.075,.018,.03),gold,0,.075,0,p);M(new THREE.BoxGeometry(.011,.5,.042),metal(0xb9c1c9),0,.33,0,p);M(SP(.014,8,6),gold,0,-.03,0,p)}
+  if(c.shield){const p=hold(arms[0],-.08,-.16,.02);p.rotation.z=Math.PI/2;M(CY(.2,.2,.03,20),std(0x6a4a2c,.7),0,0,0,p);const rim=M(new THREE.TorusGeometry(.2,.012,8,24),metal(0x8a8f96),0,0,0,p);rim.rotation.x=Math.PI/2;M(SP(.045,12,10),metal(0x9aa2ac),0,.028,0,p)}
+  if(c.book){const p=hold(arms[0],0,-.3,.05,-.5);M(new THREE.BoxGeometry(.17,.21,.04),std(0x5a1f1f,.6),0,0,0,p);M(new THREE.BoxGeometry(.15,.19,.008),std(0xe8dfc8,.9),0,0,.024,p)}
+  if(c.tankard){const p=hold(arms[1],0,-.31,.01);M(CY(.04,.034,.1,12),std(0x9aa0a6,.35,.7),0,-.03,0,p);M(new THREE.TorusGeometry(.028,.006,6,14),std(0x9aa0a6,.35,.7),.048,-.03,0,p);M(CY(.037,.037,.012,12),std(0xf3e3b0,.6),0,.025,0,p)}
+  if(c.fork){const p=hold(arms[1],0,-.29,.01,-.12);M(CY(.011,.013,1.05,8),std(0x6a4a2a,.8),0,.45,0,p);M(new THREE.BoxGeometry(.07,.014,.014),metal(0x8a8f96),0,.99,0,p);for(const px of[-.026,0,.026])M(CY(.0035,.0035,.15,5),metal(0x8a8f96),px,1.06,0,p)}
   return{g:shade(g),legs,arms,cloth,pants,boot,torso,pads,base:c.tunic,head:hd}}
 const npcList=[];
-const NPCLOOK={reeve:{tunic:0x5a2a2a,hair:0x3a2a1a,beard:0x3a2a1a,robe:1,skin:0xd8a888},captain:{tunic:0x2a3a5a,hair:0x8a4a2a,legs:0x2a2a30,skin:0xe0b090},inn:{tunic:0x7a5a3a,hair:0x6a3a1a,skin:0xe8b898},smith:{tunic:0x3a3430,hair:0x1a1410,beard:0x1a1410,skin:0xb07a55},banker:{tunic:0x2f3f5c,hair:0xc9b07a,legs:0x26262c,skin:0xe0b090},trader:{tunic:0x7a5a32,hair:0x3a2414,beard:0x3a2414,skin:0xae7a55,legs:0x4a3c2c},elder:{tunic:0x4a3a5a,hair:0xcfcfcf,beard:0xe4e4e4,skin:0xd8a888,robe:1},wren:{tunic:0x3c5a3a,hair:0x8a3a1a,skin:0xe8b898,hood:0x34502f}};
+const NPCLOOK={reeve:{tunic:0x5a2a2a,hair:0x3a2a1a,beard:0x3a2a1a,robe:1,skin:0xd8a888},captain:{tunic:0x707880,hair:0x6a6a6a,legs:0x3a3f45,skin:0xe0b090,mail:1,helm:1,sword:1,shield:1},inn:{tunic:0x8a7a5a,hair:0x3a2414,skin:0xe8b898,apron:0xe6dfd2,tankard:1},smith:{tunic:0x4a4238,hair:0x1a1410,skin:0xb07a55,bald:1,moustache:1,apron:0x6a4a2e},banker:{tunic:0x2f3f5c,hair:0xc9b07a,legs:0x26262c,skin:0xe0b090,robe:1,flatcap:1,book:1},trader:{tunic:0x7a5a32,hair:0x3a2414,beard:0x3a2414,skin:0xae7a55,legs:0x4a3c2c,flatcap:1,pack:1},elder:{tunic:0x5a4030,hair:0xcfcfcf,beard:0xe4e4e4,skin:0xd8a888,robe:1,rosary:1},wren:{tunic:0x3c5a3a,hair:0x8a3a1a,skin:0xe8b898,hood:0x34502f,female:1}};
 
 /* interactive objects */
 const addM=(g,geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);g.add(m);return m};
@@ -948,7 +977,7 @@ function makeObj(o,i){const x=i%W,y=(i/W)|0,g=new THREE.Group();g.position.set(x
   else if(o.t==='anvil'){g.add(new THREE.Mesh(mk([[Cy(.22,.26,.5,10),0x4a3628,0,.25,0]]),woodMat));const a=metal(0x3c3e44);addM(g,Bx(.22,.14,.18),a,0,.57,0);addM(g,Bx(.62,.12,.24),a,0,.69,0);addM(g,Co(.07,.26,6),a,.43,.69,0).rotation.z=-Math.PI/2}
   else if(o.t==='range'){addM(g,Bx(.9,.72,.8),std(0x26262a,.45,.8),0,.36,0);addM(g,Bx(.92,.04,.82),std(0x111114,.4,.8),0,.74,0);addM(g,Cy(.08,.08,1.4,8),std(0x26262a,.45,.8),-.28,1.45,-.25);u.glow=addM(g,Bx(.56,.18,.04),glow(0xff5a10,4),0,.28,.41);u.anim=1;u.fire=1}
   else if(o.t==='chest'){g.add(new THREE.Mesh(mk([[Bx(.72,.42,.46),0x6a4024,0,.21,0],[Bx(.74,.16,.48),0x7a4a28,0,.5,0]]),woodMat));const m=metal(0x2e2e32);for(const sx of[-.25,.25])addM(g,Bx(.05,.6,.5),m,sx,.3,0);addM(g,Bx(.1,.12,.04),metal(0xd8a840),0,.38,.25)}
-  else if(o.t==='npc'){const lk=o.k==='villager'?{tunic:o.look,hair:[0x3a2416,0x6a4a2a,0x1a1410,0xb08a50,0x8a8a8a][i%5],legs:0x3b3328,skin:[0xe0b090,0xc98d6c,0x9a6a48,0xf0c8a8][(i>>3)%4],robe:i%7===0,hood:i%5===0?o.look:0}:NPCLOOK[o.k];const f=figure(lk);g.add(f.g);g.rotation.y=o.face||0;u.fig=f;u.anim=1}
+  else if(o.t==='npc'){const lk=o.k==='villager'?{tunic:o.look,hair:[0x3a2416,0x6a4a2a,0x1a1410,0xb08a50,0x8a8a8a][i%5],legs:0x3b3328,skin:[0xe0b090,0xc98d6c,0x9a6a48,0xf0c8a8][(i>>3)%4],robe:i%7===0,hood:i%5===0?o.look:0,female:i%2===0,strawhat:i%3===0,fork:i%5===0,apron:i%4===1?0x74563a:0}:NPCLOOK[o.k];const f=figure(lk);g.add(f.g);g.rotation.y=o.face||0;u.fig=f;u.anim=1}
   else if(o.t==='hearth'){const sm=std(0x8a8279,.92),ir=std(0x2a2624,.5,.6);addM(g,Bx(1.1,.35,1.1),sm,0,.17,0);addM(g,Bx(.85,.18,.85),sm,0,.43,0);addM(g,Bx(.7,.12,.7),ir,0,.58,0);
     if(o.lit){u.fl=[[0xff3a0a,.42,1.1,6],[0xff8a1a,.3,.85,7],[0xffd060,.16,.6,9]].map(([c,r,h,k])=>addM(g,Co(r,h,8),new THREE.MeshBasicMaterial({color:lin(c).multiplyScalar(k),transparent:true,opacity:.85,blending:THREE.AdditiveBlending,depthWrite:false}),0,.6+h/2,0));u.anim=1;u.fire=1}
     else for(let k=0;k<5;k++)addM(g,Bx(.12,.08,.12),std(0x1a1614,.9),Math.cos(k*1.3)*.18,.67,Math.sin(k*1.3)*.18)}
@@ -1000,14 +1029,38 @@ function syncObjs(){const dirty=new Set();
   dirty.forEach(rebuildChunkInst)}
 
 /* player and gear */
-const pl=figure({tunic:0x3d5a80,hair:0x3a2416,legs:0x3b3328,skin:0xd09a78});scene.add(pl.g);
-const hand=pl.arms[1].el;
+let pl=figure({tunic:0x3d5a80,hair:0x3a2416,legs:0x3b3328,skin:0xd09a78});scene.add(pl.g);
+let hand=pl.arms[1].el;
 const remotes=new Map();
 const RLOOK=[0x6a3a3a,0x3a5a42,0x4a3a5a,0x5a4a3a,0x2f4f4f,0x7a5a2a];
-function remoteAdd(id,name,x,y){if(remotes.has(id))return;const f=figure({tunic:RLOOK[id%RLOOK.length],hair:[0x3a2416,0x1a1410,0xb08a50,0x6a4a2a][id%4],legs:0x3b3328,skin:[0xe0b090,0xc98d6c,0x9a6a48,0xf0c8a8][id%4]});scene.add(f.g);const r={id,name,x,y,px:x,py:y,f,rot:0};f.g.userData.rp=r;remotes.set(id,r)}
+/* Character creation: a Look ({female, skin, hair, tunic, hairStyle, beard}) becomes a figure. */
+const SKINS=[0xf3d3b3,0xeec39f,0xe0b090,0xd09a78,0xbc7f56,0x9a6a48,0x7c4f30,0x5d3a22],HAIRCOLS=[0x1a1410,0x3a2416,0x6a4a2a,0x8a5a2a,0xb08a50,0xd8c898,0x8a8a8a,0xb03a2a],TUNICS=[0x3d5a80,0x4a7a3c,0x8a2f2f,0x7a5a32,0x2a2a30,0xd8d3c3,0x5a3a7a,0xc9a227,0x2a6a6a,0x74563a],HAIRSTYLES=['Short','Long','Topknot','Bald'];
+const DEFLOOK={female:false,skin:0xd09a78,hair:0x3a2416,tunic:0x3d5a80,hairStyle:0,beard:false};
+let myLook=null,lookAsked=false;
+function lookToFig(l){return{tunic:l.tunic,hair:l.hair,legs:0x3b3328,skin:l.skin,female:!!l.female,hairStyle:l.hairStyle,bald:l.hairStyle===3,beard:l.beard?l.hair:0}}
+function setMyFigure(fp){const nf=figure(fp);nf.g.position.copy(pl.g.position);nf.g.rotation.copy(pl.g.rotation);scene.remove(pl.g);pl=nf;scene.add(pl.g);hand=pl.arms[1].el;for(const k in handTools)hand.add(handTools[k]);gearKey='';updateGear()}
+function openCreate(){const d={...(myLook||(NET.online?DEFLOOK:(S.look||DEFLOOK)))};
+  const sw=(arr,key)=>`<div class="row" style="flex-wrap:wrap;gap:6px">${arr.map(c=>`<button data-sw="${key}:${c}" style="width:36px;height:36px;min-height:36px;border-radius:9px;background:#${c.toString(16).padStart(6,'0')};border:3px solid ${d[key]===c?'#ffd84a':'#00000066'};padding:0" aria-label="Colour"></button>`).join('')}</div>`;
+  const seg=(key,opts)=>`<div class="row" style="flex-wrap:wrap;gap:6px">${opts.map(([v,t])=>`<button data-sg="${key}:${v}" class="${String(d[key])===String(v)?'sel':''}" style="min-height:36px">${t}</button>`).join('')}</div>`;
+  dialog(`<div class="row" style="justify-content:space-between;margin:0 0 2px"><h2 style="margin:0">Create your character</h2><button data-close class="xbtn" aria-label="Close">✕</button></div>
+  <h3 class="admsec">Body</h3>${seg('female',[[false,'Male'],[true,'Female']])}
+  <h3 class="admsec">Skin</h3>${sw(SKINS,'skin')}
+  <h3 class="admsec">Hair colour</h3>${sw(HAIRCOLS,'hair')}
+  <h3 class="admsec">Hairstyle</h3>${seg('hairStyle',HAIRSTYLES.map((t,i)=>[i,t]))}
+  ${d.female?'':`<h3 class="admsec">Beard</h3>${seg('beard',[[false,'No beard'],[true,'Beard']])}`}
+  <h3 class="admsec">Tunic</h3>${sw(TUNICS,'tunic')}
+  <div class="row" style="margin-top:14px"><button id="cc-done" class="sel">Done — this is me</button></div>
+  <p class="muted">Your character changes behind this panel as you pick. You can change your look any time from the menu tab.</p>`,()=>{
+  const re=()=>{setMyFigure(lookToFig(d));openCreate2(d)};
+  box.querySelectorAll('[data-sw]').forEach(b=>b.onclick=()=>{const[k,v]=b.dataset.sw.split(':');d[k]=+v;re()});
+  box.querySelectorAll('[data-sg]').forEach(b=>b.onclick=()=>{const[k,v]=b.dataset.sg.split(':');d[k]=v==='true'?true:v==='false'?false:+v;if(k==='female'&&d.female)d.beard=false;re()});
+  $('cc-done').onclick=()=>{myLook={...d};if(NET.online)NET.appearance(myLook);else{S.look=myLook;save()}closeDlg();msg('Looking good.','good')};
+  },true)}
+function openCreate2(d){const keep=myLook;myLook=d;openCreate();myLook=keep}
+function remoteAdd(id,name,x,y,lk){if(remotes.has(id))return;const f=figure(lk?lookToFig(lk):{tunic:RLOOK[id%RLOOK.length],hair:[0x3a2416,0x1a1410,0xb08a50,0x6a4a2a][id%4],legs:0x3b3328,skin:[0xe0b090,0xc98d6c,0x9a6a48,0xf0c8a8][id%4]});scene.add(f.g);const r={id,name,x,y,px:x,py:y,f,rot:0};f.g.userData.rp=r;remotes.set(id,r)}
 function remoteGone(id){const r=remotes.get(id);if(r){scene.remove(r.f.g);remotes.delete(id)}}
 function setBubble(from,text){const until=performance.now()+Math.min(7000,2400+text.length*55);if(myName&&from===myName){myBubble={text,until};return}for(const r of remotes.values())if(r.name===from){r.bubble={text,until};return}}
-function remoteTick(t){for(const r of remotes.values()){r.px=r.x;r.py=r.y}for(const[i,n,x,y]of t.add)remoteAdd(i,n,x,y);for(const[i,x,y]of t.ents){const r=remotes.get(i);if(r){r.x=x;r.y=y}}for(const i of t.gone)remoteGone(i)}
+function remoteTick(t){for(const r of remotes.values()){r.px=r.x;r.py=r.y}for(const[i,n,x,y,lk]of t.add)remoteAdd(i,n,x,y,lk);for(const[i,x,y]of t.ents){const r=remotes.get(i);if(r){r.x=x;r.y=y}}for(const i of t.gone)remoteGone(i)}
 let petMesh=null,petKey='';const petP=new THREE.Vector3();
 function updatePet(now,ex,ey){const k=S.pet||'';if(k!==petKey){petKey=k;if(petMesh){scene.remove(petMesh);petMesh=null}if(k){const d=PETS[k],m=std(d.c,.6);petMesh=new THREE.Group();
     const b=new THREE.Mesh(Sp(.16,14,10),m);b.position.y=.18;b.scale.set(1,.85,1.25);petMesh.add(b);const h=new THREE.Mesh(Sp(.11,12,8),m);h.position.set(0,.31,.17);petMesh.add(h);
@@ -1475,7 +1528,7 @@ function label(o){if(o.t==='tree')return`Chop ${TREE_N[o.k]||o.k}`;if(o.t==='roc
   return({fire:'Cook on fire',range:'Cook on range',furnace:'Smelt at furnace',anvil:'Use anvil',loom:'Weave at loom',altar:'Use arcane altar',flax:'Pick flax',flaxx:'Picked flax',chest:'Open bank chest',hearth:'The village hearth',well:'A village well',fountain:'A city fountain',stump:'Tree stump',rockx:'Empty rock',patch:'Farming patch'})[o.t]||'Examine'}
 const ray=new THREE.Raycaster(),NDC=new THREE.Vector2();
 function doMon(m){const d=MD[m.k];setHint(`Attack ${d.n} (level ${d.lvl})`);if(NET.online&&m.srv){P.act=null;P.path=[];NET.attack(m.srv);marks.push({x:m.x,y:m.y,t:performance.now(),c:'#ff5c5c'});return}fight(m)}
-function tap(cx,cy,menu){if(sheet.classList.contains('open'))sheet.classList.remove('open');closeCtx();const go=t=>t.rp&&!menu?duel(t.rp):!menu&&NET.online&&!t.m&&groundAt(t.tx,t.ty)!==null?(setHint('Take '+I[grounds.get(groundAt(t.tx,t.ty)).k].n.toLowerCase()),cheb(P.x,P.y,t.tx,t.ty)<=1?NET.pickup(groundAt(t.tx,t.ty)):(walkTo(t.tx,t.ty),pendingPick={x:t.tx,y:t.ty})):menu?openCtx(t,cx,cy):t.m?doMon(t.m):t.o?(setHint(label(t.o)),interact(t.tx,t.ty,t.o)):(setHint('Walk here'),walkTo(t.tx,t.ty));const r=cv.getBoundingClientRect();NDC.set((cx-r.left)/r.width*2-1,-((cy-r.top)/r.height)*2+1);ray.setFromCamera(NDC,camera);
+function tap(cx,cy,menu){if(sheet.classList.contains('open'))sheet.classList.remove('open');closeCtx();const go=t=>t.rp&&!menu?duel(t.rp):!menu&&!t.m&&groundAt(t.tx,t.ty)!==null?(setHint('Take '+I[grounds.get(groundAt(t.tx,t.ty)).k].n.toLowerCase()),cheb(P.x,P.y,t.tx,t.ty)<=1?takeGround(groundAt(t.tx,t.ty)):(walkTo(t.tx,t.ty),pendingPick={x:t.tx,y:t.ty})):menu?openCtx(t,cx,cy):t.m?doMon(t.m):t.o?(setHint(label(t.o)),interact(t.tx,t.ty,t.o)):(setHint('Walk here'),walkTo(t.tx,t.ty));const r=cv.getBoundingClientRect();NDC.set((cx-r.left)/r.width*2-1,-((cy-r.top)/r.height)*2+1);ray.setFromCamera(NDC,camera);
   const near=(o,r=40)=>Math.abs(o.position.x-P.x)+Math.abs(o.position.z-P.y)<r*2;
   const hits=ray.intersectObjects([...chunks.filter(c=>c.g.visible&&Math.hypot(c.sph.center.x-camT.x,c.sph.center.z-camT.z)<60).map(c=>c.terrain),...objMesh.filter(o=>o&&o.parent.visible&&near(o)),...mons.filter(m=>!m.dead&&m.near!==false).map(m=>m.r.g),...[...remotes.values()].map(r=>r.f.g)],true);
   const o3=ray.ray.origin,d3=ray.ray.direction;let pk=null,pd=hits.length?hits[0].distance:1e9;
@@ -1494,6 +1547,7 @@ sheep:'A placid sheep with a thick woolly coat.',boar:'A sturdy woodland boar wi
 const OEX={hearth:'The great hearth of Hollowmere.',tree:'A sturdy tree. Good for logs.',rock:'A rock with ore veins running through it.',spot:'Fish are moving under the surface.',stump:'A tree stump. It will grow back.',rockx:'This rock has been mined out for now.',furnace:'A hot furnace for smelting ore.',anvil:'Used to forge metal bars into gear.',range:'A cooking range. Burns less food than a fire.',chest:'A bank chest.',fire:'A crackling fire.',well:'A stone well.',fountain:'A grand city fountain.',
 flax:'Tall flax stems, ready to pick for linen thread.',flaxx:'The flax here has been picked clean for now.',loom:'A loom for weaving thread into cloth.',altar:'An arcane altar. Socket an elemental orb into a basic staff here.',shrine:'An elemental shrine. Charge a blank orb here.',patch:'A tilled farming patch. Plant seeds here and harvest the crop when it is ready. Your patches grow only for you.'};
 function openCtx(t,cx,cy){const r=$('view').getBoundingClientRect(),o=[];
+  const gid=groundAt(t.tx,t.ty);if(gid!==null){const g=grounds.get(gid);o.push([`Take <span class="ob">${esc(I[g.k].n)}</span>${g.q>1?' ×'+g.q:''}`,()=>{if(cheb(P.x,P.y,t.tx,t.ty)<=1)takeGround(gid);else{walkTo(t.tx,t.ty);pendingPick={x:t.tx,y:t.ty}}}],[`Examine <span class="ob">${esc(I[g.k].n)}</span>`,()=>msg(examine({id:g.k,n:g.q}))])}
   if(t.rp){o.push([`Attack <span class="np">${esc(t.rp.name)}</span>`,()=>duel(t.rp)]);if(NET.online)o.push([`Trade with <span class="np">${esc(t.rp.name)}</span>`,()=>{NET.trade('request',{target:t.rp.id})}])}
   else if(t.m){const d=MD[t.m.k];o.push([`Attack <span class="mo">${esc(d.n)}</span> (level ${d.lvl})`,()=>doMon(t.m)],[`Examine <span class="mo">${esc(d.n)}</span>`,()=>msg(MEX[t.m.k])])}
   else if(t.o){const nm=t.o.t==='npc'?`<span class="np">${esc(npcName(t.o))}</span>`:`<span class="ob">${esc(label(t.o))}</span>`;o.push([t.o.t==='npc'?`Talk to ${nm}`:nm,()=>{setHint(label(t.o));interact(t.tx,t.ty,t.o)}],[`Examine`,()=>msg(t.o.t==='npc'?`${npcName(t.o)}, a resident of ${t.o.home||'Hollowmere'}.`:OEX[t.o.t]||'Nothing interesting.')])}
@@ -1561,6 +1615,9 @@ function srvMonGone(sid){const m=srvMons.get(sid);if(!m)return;srvMons.delete(si
 function groundAdd(gid,k,q,x,y){if(grounds.has(gid))return;ensureItem(k);const m=new THREE.Mesh(Sp(.14,10,8),std(hex(I[k].c||'#9a8a70'),.7));m.scale.set(1.2,.7,1);m.position.set(x,hW(x,y)+.08,y);scene.add(m);grounds.set(gid,{k,q,x,y,m})}
 function groundGone(gid){const g=grounds.get(gid);if(g){scene.remove(g.m);grounds.delete(gid)}}
 function groundAt(x,y){for(const[gid,g]of grounds)if(g.x===x&&g.y===y)return gid;return null}
+function takeGround(gid){if(NET.online)return NET.pickup(gid);const g=grounds.get(gid);if(!g)return;if(add(g.k,g.q)){groundGone(gid);msg(`You pick up the ${I[g.k].n.toLowerCase()}.`)}else msg('Your pack is full.','bad')}
+let offGid=-1;
+function dropOffline(i){const s=S.inv[i];if(!s)return;S.inv[i]=null;dirty=true;const gid=offGid--;groundAdd(gid,s.id,s.n,P.x,P.y);const g=grounds.get(gid);if(g)g.goneAt=performance.now()+90000;msg(`You drop the ${I[s.id].n.toLowerCase()}.`)}
 const MODEN={wayfarer:'Wayfarer',lone_hearth:'Lone Hearth',emberbound:'Emberbound'};
 function duel(rp){if(!S.danger){setHint(rp.name);msg(`You can only fight other players in the Deepwild.`);return walkTo(rp.x,rp.y)}setHint(`Attack ${rp.name}`);P.act=null;P.path=[];NET.attack(rp.id);marks.push({x:rp.x,y:rp.y,t:performance.now(),c:'#ff5c5c'})}
 function onGame(p){
@@ -1590,9 +1647,10 @@ function onGame(p){
   else if(p.t==='xp'){S.sk[p.skill]=p.total;const d=document.createElement('div');d.textContent=`+${p.gained} ${SKN[p.skill]||p.skill}`;$('xpd').appendChild(d);setTimeout(()=>d.remove(),1600);render()}
   else if(p.t==='msg'){if(p.text.startsWith('Achievement unlocked'))SFX.ach();else if(/^Your \w+ level is now/.test(p.text))SFX.level();else if(p.text.startsWith('You buy')||p.text.startsWith('You sell'))SFX.coin();else if(p.text.startsWith('Discovered '))SFX.level();msg(p.text,p.kind==='level'?'lv':p.kind==='game'?'':p.kind)}
   else if(p.t==='objects'){for(const[i,st]of p.changes)objState(i,st);syncObjs()}
+  else if(p.t==='look'){const r=remotes.get(p.id);if(r&&p.id!==myId){const nf=figure(lookToFig(p.look));nf.g.position.copy(r.f.g.position);nf.g.rotation.copy(r.f.g.rotation);scene.remove(r.f.g);r.f=nf;nf.g.userData.rp=r;scene.add(nf.g)}}
   else if(p.t==='ground'){for(const[gid,k,q,x,y]of p.add)groundAdd(gid,k,q,x,y);for(const gid of p.gone)groundGone(gid)}}
 const handlers={game:onGame,
-  welcome(w){myId=w.playerId;myName=w.name;myRole=w.role||'player';const ab=$('adminbtn');if(ab)ab.style.display=(myRole==='admin'||myRole==='moderator')?'':'none';S.mode=w.mode||'wayfarer';S.danger=false;goOnlineMons();if(S.mode!=='wayfarer')msg(`You play as ${S.mode==='lone_hearth'?'a':'an'} ${MODEN[S.mode]}.`,'lv');NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';const ls=$('lsrv');if(ls){ls.classList.add('on');ls.querySelector('b').textContent='Online'}msg(`Connected to the Hollowmere server as ${w.name}.`,'lv');closeLogin()},
+  welcome(w){myId=w.playerId;myName=w.name;myRole=w.role||'player';const ab=$('adminbtn');if(ab)ab.style.display=(myRole==='admin'||myRole==='moderator')?'':'none';S.mode=w.mode||'wayfarer';S.danger=false;goOnlineMons();if(S.mode!=='wayfarer')msg(`You play as ${S.mode==='lone_hearth'?'a':'an'} ${MODEN[S.mode]}.`,'lv');NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';const ls=$('lsrv');if(ls){ls.classList.add('on');ls.querySelector('b').textContent='Online'}msg(`Connected to the Hollowmere server as ${w.name}.`,'lv');if(w.look){myLook=w.look;setMyFigure(lookToFig(myLook))}else if(!lookAsked){lookAsked=true;setTimeout(()=>{if(NET.online)openCreate()},700)}closeLogin()},
   tick(t){const ox=P.x,oy=P.y;P.x=t.you[0];P.y=t.you[1];S.energy=t.you[2]/100;
     if(P.path.length){const here=id(P.x,P.y),k=P.path.indexOf(here);if(k>=0)P.path=P.path.slice(k+1);else if(P.x!==ox||P.y!==oy){}}
     if(P.x!==ox||P.y!==oy)face(P.x,P.y);
@@ -1604,7 +1662,7 @@ const handlers={game:onGame,
   closed(r){$('netst').textContent=r==='reconnecting'?'Reconnecting…':'Offline';$('netst').className=r==='reconnecting'?'wait':'';const ab=$('adminbtn');if(ab)ab.style.display='none';myBubble=null;const ls=$('lsrv');if(ls){ls.classList.remove('on');ls.querySelector('b').textContent=r==='reconnecting'?'Reconnecting':'Offline'}if(r!=='reconnecting'){$('chatin').hidden=true;for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();goOfflineMons();S.danger=false;document.body.classList.remove('deepwild');syncObjs();try{load(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){}render();msg(r==='logged_in_elsewhere'?'You logged in somewhere else.':'Disconnected from the server. You can keep playing offline.','bad')}}};
 $('chatin').addEventListener('keydown',e=>{if(e.key!=='Enter')return;const v=e.target.value.trim();if(!v)return;if(v==='/give'&&NET.online&&(myRole==='admin'||myRole==='moderator')){e.target.value='';openAdmin('give');return}const g=v.startsWith('/g ');NET.chat(g?v.slice(3):v,g?'global':'local');e.target.value=''});
 function closeLogin(){$('login').classList.remove('open')}
-function openNews(){dialog(`<h2>Hollowmere News</h2><p><b style="color:var(--gold)">Hollowmere is live.</b> The realm is open: create an account, confirm your email, and your character saves on the server — log in on any device and carry on where you left off.</p><p class="muted">Latest changes: you now face the way you walk and strides match the ground, chat appears above characters' heads, staff have an admin panel with an item catalogue, and the login screen and panels have this new wood-and-gold look.</p>`,null)}
+function openNews(){dialog(`<h2>Hollowmere News</h2><p><b style="color:var(--gold)">Hollowmere is live.</b> The realm is open: create an account, confirm your email, and your character saves on the server — log in on any device and carry on where you left off.</p><p class="muted">Latest changes: characters have been rebuilt with shaped bodies, woven cloth and proper faces, and the townsfolk now dress their roles — the captain wears mail with sword and shield, the smith has his apron, the trader carries a pack, and farmers have straw hats and pitchforks. You now face the way you walk and strides match the ground, chat appears above characters' heads, staff have an admin panel with an item catalogue, and the login screen and panels have this new wood-and-gold look.</p>`,null)}
 const lnb=$('lnews');if(lnb)lnb.onclick=()=>openNews();
 function loginView(view,note){const L=$('login');L.classList.add('open');const f=(id,label,type='text',ac='')=>`<label>${label}<input id="${id}" type="${type}" autocomplete="${ac}" required></label>`;
   const v={

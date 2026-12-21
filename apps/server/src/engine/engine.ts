@@ -1,4 +1,4 @@
-import { RUN_ENERGY_MAX, RUN_TILES_PER_TICK, TICK_MS, TICK_WARN_MS, VIEW_DISTANCE, REGION_SIZE, WALK_TILES_PER_TICK, type ServerPacket } from '@hollowmere/shared';
+import { RUN_ENERGY_MAX, RUN_TILES_PER_TICK, TICK_MS, TICK_WARN_MS, VIEW_DISTANCE, REGION_SIZE, WALK_TILES_PER_TICK, type Look, type ServerPacket } from '@hollowmere/shared';
 import type { World } from '@hollowmere/world';
 
 /** Hundredths of a percent of run energy spent per tile run, and regained per tick while not running. */
@@ -19,6 +19,8 @@ export interface PlayerState {
   visible: Set<number>;
   region: number;
   dirty: boolean;
+  /** The character's chosen appearance, or null for the default look. */
+  look?: Look | null;
   send: (p: ServerPacket) => void;
 }
 /** Gameplay layer the engine calls into each tick (skills, items, ground items). */
@@ -162,13 +164,13 @@ export class GameEngine {
           if (Math.max(Math.abs(o.x - p.x), Math.abs(o.y - p.y)) <= VIEW_DISTANCE) now.add(oid);
         }
       }
-      const add: [number, string, number, number][] = [];
+      const add: [number, string, number, number, Look | null][] = [];
       const ents: [number, number, number][] = [];
       const gone: number[] = [];
       for (const oid of now) {
         const o = this.players.get(oid)!;
         if (p.visible.has(oid)) ents.push([oid, o.x, o.y]);
-        else add.push([oid, o.name, o.x, o.y]);
+        else add.push([oid, o.name, o.x, o.y, o.look ?? null]);
       }
       for (const oid of p.visible) if (!now.has(oid)) gone.push(oid);
       p.visible = now;

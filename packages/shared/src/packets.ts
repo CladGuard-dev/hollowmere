@@ -8,6 +8,10 @@ import { PROTOCOL_VERSION } from './constants.js';
 const tile = z.object({ x: z.number().int().min(0).max(4095), y: z.number().int().min(0).max(4095) });
 const id = z.number().int().nonnegative().max(2 ** 31 - 1);
 const seq = z.number().int().nonnegative().max(2 ** 31 - 1);
+const colour = z.number().int().min(0).max(0xff_ff_ff);
+/** A character's chosen appearance: body, skin, hair and tunic, from the creation screen. */
+export const lookSchema = z.object({ female: z.boolean(), skin: colour, hair: colour, tunic: colour, hairStyle: z.number().int().min(0).max(3), beard: z.boolean() });
+export type Look = z.infer<typeof lookSchema>;
 
 export const ClientPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('hello'), v: z.literal(PROTOCOL_VERSION), token: z.string().min(20).max(2048) }),
@@ -32,12 +36,14 @@ export const ClientPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('talk'), seq, npc: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40), home: z.string().max(60).optional() }),
   z.object({ t: z.literal('taskswap'), seq, slot: z.number().int().min(0).max(2) }),
   z.object({ t: z.literal('chat'), seq, channel: z.enum(['local', 'global']), text: z.string().min(1).max(120) }),
+  /** Set the character's appearance (creation screen, or changing it later). Saved on the account. */
+  z.object({ t: z.literal('appearance'), seq, look: lookSchema }),
 ]);
 export type ClientPacket = z.infer<typeof ClientPacket>;
 
 const coord = z.number().int();
 export const ServerPacket = z.discriminatedUnion('t', [
-  z.object({ t: z.literal('welcome'), v: z.number().int(), tickMs: z.number().int(), playerId: id, name: z.string(), x: coord, y: coord, energy: z.number().int(), worldSeed: z.number().int(), mode: z.enum(['wayfarer', 'lone_hearth', 'emberbound']).default('wayfarer'), role: z.enum(['player', 'moderator', 'admin']).default('player') }),
+  z.object({ t: z.literal('welcome'), v: z.number().int(), tickMs: z.number().int(), playerId: id, name: z.string(), x: coord, y: coord, energy: z.number().int(), worldSeed: z.number().int(), mode: z.enum(['wayfarer', 'lone_hearth', 'emberbound']).default('wayfarer'), role: z.enum(['player', 'moderator', 'admin']).default('player'), look: lookSchema.nullable().default(null) }),
   z.object({ t: z.literal('pong'), seq, serverTick: z.number().int() }),
   z.object({ t: z.literal('error'), code: z.string(), message: z.string() }),
   /**
@@ -48,10 +54,12 @@ export const ServerPacket = z.discriminatedUnion('t', [
     t: z.literal('tick'),
     n: z.number().int(),
     you: z.tuple([coord, coord, z.number().int(), z.boolean()]),
-    add: z.array(z.tuple([id, z.string(), coord, coord])),
+    add: z.array(z.tuple([id, z.string(), coord, coord, lookSchema.nullable()])),
     ents: z.array(z.tuple([id, coord, coord])),
     gone: z.array(id),
   }),
+  /** A player changed their appearance; rebuild their figure with this look. */
+  z.object({ t: z.literal('look'), id, look: lookSchema }),
   z.object({ t: z.literal('chat'), from: z.string(), channel: z.enum(['local', 'global', 'system']), text: z.string() }),
   /** Full snapshot of the pack and worn items, sent after every change. */
   z.object({ t: z.literal('items'), inv: z.array(z.tuple([z.number().int(), z.string(), z.number().int()])), equip: z.array(z.tuple([z.number().int(), z.string()])) }),

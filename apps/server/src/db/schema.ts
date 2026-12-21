@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import type { Look } from '@hollowmere/shared';
 import { bigint, bigserial, boolean, check, index, integer, jsonb, pgEnum, pgTable, primaryKey, serial, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 export const roleEnum = pgEnum('account_role', ['player', 'moderator', 'admin']);
@@ -57,6 +58,8 @@ export const characters = pgTable('characters', {
   hitpoints: integer('hitpoints').notNull().default(10),
   runEnergy: integer('run_energy').notNull().default(10_000),
   mode: modeEnum('mode').notNull().default('wayfarer'),
+  /** The character's chosen appearance (creation screen), or null for the default look. */
+  appearance: jsonb('appearance').$type<Look>(),
   /** When an emberbound character's ember went out, if it has. */
   emberOutAt: timestamp('ember_out_at', { withTimezone: true }),
   version: integer('version').notNull().default(0),

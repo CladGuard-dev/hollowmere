@@ -58,7 +58,7 @@ h1,h2,h3{font-family:Cinzel,system-ui,sans-serif;margin:0;line-height:1.05}
 #chatin{width:100%;border:0;border-top:1px solid var(--brass2);background:#0d0906;color:#fff;font:15px Manrope;padding:7px 10px;outline:none}
 #netst{min-height:26px;padding:1px 10px;font:700 12px Manrope;border-radius:6px;background:#3a1a14;border:1px solid #7a3a2a;color:#ffb0a0}
 #netst.on{background:#14321c;border-color:#2f7a44;color:#a8f0b8}#netst.wait{background:#3a3214;color:#f0d890}
-#login{position:absolute;inset:0;z-index:7;display:none;place-items:center;background:radial-gradient(ellipse at center,#0006,#000c);padding:16px}
+#login{position:fixed;inset:0;z-index:9;display:none;place-items:center;background:#07090d;padding:16px}
 #login.open{display:grid}
 #login .lb{position:relative;width:min(430px,100%);border-radius:10px;padding:26px 24px 18px;border:2px solid var(--brass);box-shadow:0 0 0 4px #241708,0 0 0 5px var(--brass2),0 18px 50px #000d,inset 0 0 34px #000a}
 #login .lb::before{content:'◆';position:absolute;top:-13px;left:50%;transform:translateX(-50%) rotate(0deg);width:24px;height:24px;display:grid;place-items:center;font-size:13px;color:#ffe9a8;background:linear-gradient(#8a6a2e,#5e451a);border:1px solid var(--brass);border-radius:5px;box-shadow:0 0 12px #e8b04a66}
@@ -81,7 +81,7 @@ body.deepwild #netst::after{content:' · Deepwild';color:#ff8a70}
 #login .steel{display:block;width:100%;margin-top:10px;background:linear-gradient(#5a6068,#3c4148);border:1px solid #9aa2ac;color:#e8ecf0;box-shadow:inset 0 1px 0 #fff3}
 #login .note{min-height:1.2em;color:#ffd890;font-size:14px}
 #login .note a{color:#d8b870}
-#load{position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 35%,#1c1410,#0c0e13 75%);color:var(--brass);z-index:8}
+#load{position:fixed;inset:0;display:grid;place-items:center;background:#0c0e13;color:var(--brass);z-index:10}
 #load .ldin{text-align:center;animation:fi 1s ease-out}
 #load h1{font:700 44px Cinzel,serif;letter-spacing:.14em;margin:10px 0 6px;background:linear-gradient(#ffe9a8,#e8b04a 55%,#9a742a);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:0 2px 18px #e8b04a22}
 #load p{font:600 15px Manrope;color:#b7a27a;margin:0}
@@ -184,7 +184,14 @@ button.slot:hover{border-color:var(--brass)}
 .bcols{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:12px}
 @media(max-width:700px){.bcols{grid-template-columns:1fr}}
 #bsearch{font:16px Manrope;padding:6px 10px;border-radius:8px;border:1px solid var(--brass2);background:#120c08;color:var(--ink2);min-width:0;flex:1}
+.admsec{font:700 13px Cinzel;color:var(--gold);letter-spacing:.07em;margin:13px 0 3px;padding-top:9px;border-top:1px solid #3a2a18}
+.admsec:first-of-type{margin-top:6px}
+#box .xbtn{min-height:0;width:34px;height:34px;padding:0;display:grid;place-items:center;font-size:15px;border-radius:8px;flex:none}
+#adm-name,#adm-find,#adm-ann{font:15px Manrope;padding:7px 10px;border-radius:8px;border:1px solid var(--brass2);background:#120c08;color:#fff;min-width:0}
+#adm-skill{font:15px Manrope;padding:7px 10px;border-radius:8px;border:1px solid var(--brass2);background:#120c08;color:#fff;min-width:0}
+#adm-lvl{font:15px Manrope;padding:7px 8px;border-radius:8px;border:1px solid var(--brass2);background:#120c08;color:#fff}
 </style>
+<link rel="stylesheet" href="/login-bg.css">
 <div id="dlg"><div id="box" class="wood"></div></div>
 <div id="sheet" class="wood"></div>
 

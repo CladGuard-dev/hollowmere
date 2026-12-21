@@ -1,4 +1,4 @@
-import { VIEW_DISTANCE, levelForXp, type ClientPacket, type ServerPacket } from '@hollowmere/shared';
+import { VIEW_DISTANCE, levelForXp, xpForLevel, type ClientPacket, type Look, type ServerPacket } from '@hollowmere/shared';
 import type { GameData } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
 import { DEEPWILD_NAME, inDeepwild, type World, type WorldObject } from '@hollowmere/world';
@@ -11,8 +11,8 @@ import type { GameEngine, PlayerState } from './engine.js';
 import { Combat, type Style } from './combat.js';
 
 /** Ground items stay private to whoever dropped them for 60 s, then everyone can see them for 60 s, then they vanish. */
-export const GROUND_PRIVATE_TICKS = 100;
-export const GROUND_PUBLIC_TICKS = 100;
+export const GROUND_PRIVATE_TICKS = 50; // 30 seconds at the 600ms tick: only the dropper can pick it up
+export const GROUND_PUBLIC_TICKS = 100; // then 60 seconds where anyone can, then it vanishes
 const BANK_REACH = 2;
 
 type Action =
@@ -124,7 +124,15 @@ export class Gameplay {
     while (this.pending.size) await Promise.allSettled([...this.pending]);
   }
 
-  async join(p: PlayerState, characterId: number, hp: number, mode: AccountMode = 'wayfarer', role = 'player') {
+  /** A player saved a new appearance: remember it on their state and tell everyone online. */
+  lookChanged(id: number, look: Look) {
+    const p = this.engine.players.get(id);
+    if (p) p.look = look;
+    for (const o of this.engine.players.values()) o.send({ t: 'look', id, look });
+  }
+
+  async join(p: PlayerState, characterId: number, hp: number, mode: AccountMode = 'wayfarer', role = 'player', look: Look | null = null) {
+    p.look = look;
     const [inv, xp, counters, ach, storyRow, taskRows] = await Promise.all([this.items.load(characterId), this.items.xp(characterId), this.progress.loadCounters(characterId), this.progress.loadAchievements(characterId), this.quests.loadStory(characterId), this.quests.loadTasks(characterId)]);
     const story: StoryState = storyRow ?? { quest: 'hollowmere_story', step: 0, base: 0, done: false };
     if (!storyRow) await this.quests.saveStory(characterId, story);
@@ -588,7 +596,24 @@ export class Gameplay {
       });
       return true;
     }
-    this.say(p, 'Staff commands: /kick <name>, /announce <text>, /give <name> <item> [qty].', 'bad');
+    if (cmd === 'setlevel') {
+      const t = byName(parts[1]);
+      const td = t && this.data.get(t.id);
+      const skill = (parts[2] ?? '').toLowerCase();
+      const lvl = Math.floor(Number(parts[3] ?? 0));
+      if (!t || !td) { this.say(p, 'Set a level for who? They must be online.', 'bad'); return true; }
+      if (!this.game.skills.some((s) => s.id === skill)) { this.say(p, `No skill called ${skill}.`, 'bad'); return true; }
+      if (!Number.isFinite(lvl) || lvl < 1 || lvl > 99) { this.say(p, 'Level must be between 1 and 99.', 'bad'); return true; }
+      const level = skill === 'hitpoints' ? Math.max(10, lvl) : lvl;
+      const delta = xpForLevel(level) - (td.xp[skill] ?? 0);
+      void this.grantXp(t, td, skill, delta).then(() => {
+        if (skill === 'hitpoints' && td.hp > level) td.hp = level;
+        this.say(t, `Staff set your ${skill} level to ${level}.`, 'good');
+        this.say(p, `Set ${t.name}'s ${skill} level to ${level}.`, 'good');
+      });
+      return true;
+    }
+    this.say(p, 'Staff commands: /kick <name>, /announce <text>, /give <name> <item> [qty], /setlevel <name> <skill> <level>.', 'bad');
     return true;
   }
 

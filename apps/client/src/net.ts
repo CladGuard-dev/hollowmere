@@ -1,4 +1,4 @@
-import { PROTOCOL_VERSION, ServerPacket, type ClientPacket } from '@hollowmere/shared';
+import { PROTOCOL_VERSION, ServerPacket, type ClientPacket, type Look } from '@hollowmere/shared';
 
 type Tick = Extract<ServerPacket, { t: 'tick' }>;
 type Welcome = Extract<ServerPacket, { t: 'welcome' }>;
@@ -75,6 +75,7 @@ export const NET = {
   connect(h: NetHandlers) { handlers = h; wantOnline = true; open(); },
   move(x: number, y: number, run: boolean) { send({ t: 'move', seq: ++seq, to: { x, y }, run }); },
   chat(text: string, channel: 'local' | 'global' = 'local') { if (text.trim()) send({ t: 'chat', seq: ++seq, channel, text: text.slice(0, 120) }); },
+  appearance(look: Look) { send({ t: 'appearance', seq: ++seq, look }); },
   ping() { send({ t: 'ping', seq: ++seq }); },
   interact(objectId: number) { send({ t: 'interact', seq: ++seq, objectId, option: 0 }); },
   item(slot: number, action: 'eat' | 'equip' | 'drop' | 'light') { send({ t: 'item', seq: ++seq, slot, action }); },

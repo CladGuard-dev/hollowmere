@@ -39,6 +39,15 @@ describe('registration', () => {
     expect(await ctx.db.select().from(itemSlots).where(eq(itemSlots.characterId, c!.id))).toEqual(expect.arrayContaining([expect.objectContaining({ itemKey: 'coins', qty: 25 }), expect.objectContaining({ itemKey: 'tin_axe', qty: 1 }), expect.objectContaining({ itemKey: 'tinderbox', qty: 1 })]));
     expect((await ctx.db.select().from(auditLog).where(eq(auditLog.actorAccountId, a!.id))).map((r) => r.action)).toContain('account.register');
   });
+  it('stores the appearance chosen at registration on the character', async () => {
+    const id = uniq();
+    const look = { female: true, skin: 0xe0b090, hair: 0x3a2416, tunic: 0x3d5a80, hairStyle: 2, beard: false };
+    const r = await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email: `p${id}@example.com`, password: 'correct horse battery', displayName: `P${id}`, appearance: look } });
+    expect(r.statusCode).toBe(201);
+    const [a] = await ctx.db.select().from(accounts).where(sql`lower(${accounts.email}) = ${`p${id}@example.com`}`);
+    const [c] = await ctx.db.select().from(characters).where(eq(characters.accountId, a!.id));
+    expect(c!.appearance).toEqual(look);
+  });
   it('rejects duplicate emails and names regardless of case', async () => {
     const u = await registerVerified();
     const dupEmail = await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email: u.email.toUpperCase(), password: 'another long pass', displayName: `Q${uniq()}` } });

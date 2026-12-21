@@ -31,4 +31,10 @@ describe('client packets', () => {
     expect(parseClientPacket(JSON.stringify({ t: 'teleport', x: 1 }))).toBeNull();
     expect(parseClientPacket(JSON.stringify({ t: 'chat', seq: 1, channel: 'global', text: 'x'.repeat(500) }))).toBeNull();
   });
+  it('accepts an appearance packet with a valid look and rejects a bad one', () => {
+    const look = { female: true, skin: 0xe0b090, hair: 0x3a2416, tunic: 0x3d5a80, hairStyle: 2, beard: false };
+    expect(parseClientPacket(JSON.stringify({ t: 'appearance', seq: 1, look }))).toMatchObject({ t: 'appearance', look });
+    expect(parseClientPacket(JSON.stringify({ t: 'appearance', seq: 1, look: { ...look, skin: 0x1_000_000 } }))).toBeNull();
+    expect(parseClientPacket(JSON.stringify({ t: 'appearance', seq: 1, look: { ...look, hairStyle: 9 } }))).toBeNull();
+  });
 });

@@ -1,6 +1,6 @@
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
-import { xpForLevel, type AccountMode } from '@hollowmere/shared';
+import { xpForLevel, type AccountMode, type Look } from '@hollowmere/shared';
 import type { Db } from '../db/client.js';
 import { accounts, characters, characterSkills, emailTokens, itemSlots, refreshTokens } from '../db/schema.js';
 import { burnPasswordTime, hashPassword, newToken, sha256, verifyPassword } from '../lib/crypto.js';
@@ -57,7 +57,7 @@ export function createAuthService(d: AuthDeps) {
   }
 
   return {
-    async register(input: { email: string; password: string; displayName: string; mode?: AccountMode }, meta: Meta) {
+    async register(input: { email: string; password: string; displayName: string; mode?: AccountMode; appearance?: Look }, meta: Meta) {
       const passwordHash = await hashPassword(input.password);
       const id = await d.db.transaction(async (tx) => {
         const clash = await tx.select({ email: accounts.email, name: accounts.displayName }).from(accounts)
@@ -65,7 +65,7 @@ export function createAuthService(d: AuthDeps) {
         if (clash.some((c) => c.email.toLowerCase() === input.email.toLowerCase())) throw new AuthError(409, 'email_taken', 'That email is already registered.');
         if (clash.length) throw new AuthError(409, 'name_taken', 'That name is taken.');
         const [acc] = await tx.insert(accounts).values({ email: input.email, passwordHash, displayName: input.displayName }).returning({ id: accounts.id });
-        const [ch] = await tx.insert(characters).values({ accountId: acc!.id, name: input.displayName, x: d.spawn.x, y: d.spawn.y, mode: input.mode ?? 'wayfarer' }).returning({ id: characters.id });
+        const [ch] = await tx.insert(characters).values({ accountId: acc!.id, name: input.displayName, x: d.spawn.x, y: d.spawn.y, mode: input.mode ?? 'wayfarer', appearance: input.appearance ?? null }).returning({ id: characters.id });
         await tx.insert(characterSkills).values(SKILLS.map((skill) => ({ characterId: ch!.id, skill, xp: skill === 'hitpoints' ? xpForLevel(10) : 0 })));
         await tx.insert(itemSlots).values(STARTER_KIT.map(([itemKey, qty], slot) => ({ characterId: ch!.id, container: 'inventory' as const, slot, itemKey, qty })));
         await audit(tx, 'account.register', { actor: acc!.id, data: { ip: meta.ip } });
