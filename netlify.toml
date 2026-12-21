@@ -7,7 +7,7 @@
 
 [build]
   publish = "apps/client/dist"
-  command = "pnpm install --frozen-lockfile && pnpm --filter @hollowmere/client build"
+  command = "pnpm install --frozen-lockfile && pnpm --filter @hollowmere/client... build"
 
 [build.environment]
   NODE_VERSION = "24"
