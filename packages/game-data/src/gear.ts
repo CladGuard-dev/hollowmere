@@ -1,0 +1,247 @@
+/**
+ * Combat Gear & Material Progression (from the design spec).
+ *
+ * 8 tiers on the finalised level curve 1, 10, 20, 30, 40, 50, 60, 75.
+ * Every combat stat scales from a Level 1 baseline: S(n) = S0 × 1.10^(n − 1).
+ * - Melee: smelted metals. Weapons need Attack & Strength; armour needs Attack, Strength & Defence.
+ * - Ranged: wood bows, hide armour. Bows need Ranged; armour needs Ranged & Defence.
+ * - Magic: wood staves (+ elemental orbs), fabric armour. Staves need Magic; armour needs Magic & Defence.
+ * - Tools: tiered axes, pickaxes and harpoons in the same 8 metals, gated by their own skill.
+ * Each armour discipline has a Light (offensive) and a Heavy (defensive) 7-piece set per tier.
+ */
+import type { z } from 'zod';
+import type { Item, Recipe } from './schema.js';
+
+type In<T extends z.ZodTypeAny> = z.input<T>;
+
+export const TIER_LEVELS = [1, 10, 20, 30, 40, 50, 60, 75] as const;
+/** The spec's compound +10% per tier. */
+export const scale = (base: number, tier: number) => base * Math.pow(1.1, tier - 1);
+const r = (base: number, tier: number) => Math.round(scale(base, tier));
+
+/**
+ * Level 1 balance constants. The spec leaves these to be set before seeding: these are the chosen values.
+ * Change them here and every tier, set and recipe follows.
+ */
+export const BASELINE = {
+  /** Tin Shortsword: the anchor for all melee offence. */
+  shortsword: { accuracy: 10, strength: 8, speedTicks: 4 },
+  /** Ash Shortbow: the anchor for ranged offence. */
+  shortbow: { rangedAccuracy: 10, rangedStrength: 7, speedTicks: 4, range: 7 },
+  /** Basic Ash Staff: the anchor for magic offence. */
+  staff: { magicAccuracy: 10, magicDamage: 6, speedTicks: 5, range: 8 },
+  /** Defence of a Tier 1 heavy body piece; other pieces are fractions of it. */
+  armourDefence: 10,
+  /** An elemental orb adds this much magic damage on top of the base staff. */
+  orbBonus: 0.2,
+} as const;
+
+export interface Material { k: string; name: string; colour: string; trim?: string; glow?: string }
+export const METALS: Material[] = [
+  { k: 'tin', name: 'Tin', colour: '#b9bdc1' },
+  { k: 'bronze', name: 'Bronze', colour: '#b07a45' },
+  { k: 'iron', name: 'Iron', colour: '#868b90' },
+  { k: 'blacksteel', name: 'Black Steel', colour: '#3b3d42' },
+  { k: 'cobalt', name: 'Cobalt', colour: '#3f6db0', trim: '#c9a85a' },
+  { k: 'goldplate', name: 'Gold-Plate', colour: '#d4a52a', trim: '#7a7a7a' },
+  { k: 'gloomstone', name: 'Gloomstone', colour: '#5e4a86', trim: '#9a7ad0' },
+  { k: 'voidalloy', name: 'Voidalloy', colour: '#2c2f3a', trim: '#3fe0e0', glow: '#3fe0e0' },
+];
+export const WOODS: Material[] = [
+  { k: 'ash', name: 'Ash', colour: '#d9c7a0' },
+  { k: 'oak', name: 'Oak', colour: '#9a6b3c' },
+  { k: 'yew', name: 'Yew', colour: '#a0482a' },
+  { k: 'ironwood', name: 'Ironwood', colour: '#5a4636' },
+  { k: 'silverbark', name: 'Silverbark', colour: '#d8dde0' },
+  { k: 'ghostwood', name: 'Ghostwood', colour: '#c9e6ee', glow: '#9fe8ff' },
+  { k: 'starwood', name: 'Starwood', colour: '#1e2a5a', trim: '#f0d878', glow: '#f0e6a0' },
+  { k: 'celestial', name: 'Celestial Bough', colour: '#4a2a20', trim: '#7ab0ff', glow: '#7ab0ff' },
+];
+export const HIDES: Material[] = [
+  { k: 'leather', name: 'Leather', colour: '#a8743e' },
+  { k: 'studded', name: 'Studded', colour: '#8a5a32', trim: '#9aa0a6' },
+  { k: 'wolfpelt', name: 'Wolfpelt', colour: '#8a8c8e', trim: '#d8d8d0' },
+  { k: 'basilisk', name: 'Basilisk', colour: '#2f6e68', trim: '#c8c0a0' },
+  { k: 'wyvern', name: 'Wyvern', colour: '#8e2e2e', trim: '#d8b890' },
+  { k: 'shadowpelt', name: 'Shadowpelt', colour: '#3a3550', trim: '#8a8aa0' },
+  { k: 'gloomscale', name: 'Gloomscale', colour: '#4e3a78', trim: '#9a8ab0' },
+  { k: 'voidhide', name: 'Voidhide', colour: '#22283a', trim: '#3fe0e0', glow: '#3fe0e0' },
+];
+/** Hide material items, as named in the spec. */
+const HIDE_ITEM = ['Leather', 'Studded leather', 'Wolfpelt', 'Basilisk scale', 'Wyvern hide', 'Shadowpelt', 'Gloomscale', 'Voidhide'];
+export const FABRICS: Material[] = [
+  { k: 'linen', name: 'Linen', colour: '#e8e0cc', trim: '#b8a878' },
+  { k: 'woolweave', name: 'Woolweave', colour: '#9c8466', trim: '#7a9a7a' },
+  { k: 'arcanesilk', name: 'Arcane Silk', colour: '#3a62a8', trim: '#c8d0dc' },
+  { k: 'runedvelvet', name: 'Runed Velvet', colour: '#1f6a6e', trim: '#d8c07a' },
+  { k: 'aethercloth', name: 'Aethercloth', colour: '#9e2a2a', trim: '#e0b850' },
+  { k: 'wraithsilk', name: 'Wraithsilk', colour: '#4a4668', trim: '#c0c8d8' },
+  { k: 'gloomweave', name: 'Gloomweave', colour: '#3d2e5c', trim: '#a08ad0' },
+  { k: 'voidweave', name: 'Voidweave', colour: '#2a2c40', trim: '#3fe0e0', glow: '#3fe0e0' },
+];
+export const ELEMENTS = [
+  { k: 'fire', name: 'Fire', colour: '#ff6a20' },
+  { k: 'water', name: 'Water', colour: '#3aa0e0' },
+  { k: 'air', name: 'Air', colour: '#e8f2f8' },
+  { k: 'earth', name: 'Earth', colour: '#5a8a3a' },
+] as const;
+
+/** How much of a full heavy-body's stats each slot carries. */
+const SLOT_WEIGHT = { head: 0.5, body: 1, legs: 0.75, hands: 0.25, feet: 0.25, offhand: 0.6, back: 0.2 } as const;
+type ArmourSlot = keyof typeof SLOT_WEIGHT;
+/** Materials needed per piece: [light, heavy]. */
+const PIECE_COST: Record<ArmourSlot, [number, number]> = { head: [1, 2], body: [3, 5], legs: [2, 3], hands: [1, 1], feet: [1, 1], offhand: [1, 3], back: [1, 2] };
+/** Crafting/smithing level offset above the tier level, per piece: [light, heavy]. */
+const PIECE_OFFSET: Record<ArmourSlot, [number, number]> = { head: [1, 2], body: [5, 8], legs: [4, 6], hands: [1, 2], feet: [1, 2], offhand: [2, 5], back: [1, 3] };
+
+/** Piece names per discipline (spec section 8), keyed by slot: [light, heavy]. */
+const MELEE_PIECES: Record<ArmourSlot, [string, string]> = { head: ['Open Helm', 'Full Helm'], body: ['Chainbody', 'Platebody'], legs: ['Greaves', 'Platelegs'], hands: ['Gauntlets', 'Heavy Gauntlets'], feet: ['Boots', 'Sabatons'], offhand: ['Buckler', 'Kite Shield'], back: ['Cape', 'Heavy Cloak'] };
+const RANGED_PIECES: Record<ArmourSlot, [string, string]> = { head: ['Coif', 'Heavy Coif'], body: ['Ranger Body', 'Reinforced Body'], legs: ['Chaps', 'Heavy Chaps'], hands: ['Vambraces', 'Heavy Vambraces'], feet: ['Boots', 'Heavy Boots'], offhand: ['Buckler', 'Hide Shield'], back: ['Quiver', 'Heavy Cloak'] };
+const MAGE_PIECES: Record<ArmourSlot, [string, string]> = { head: ['Wizard Hat', 'Battlemage Helm'], body: ['Robe Top', 'Battlemage Robe'], legs: ['Robe Bottoms', 'Heavy Robe Bottoms'], hands: ['Wizard Gloves', 'Runed Gauntlets'], feet: ['Wizard Boots', 'Heavy Wizard Boots'], offhand: ['Spellbook', 'Arcane Sigil'], back: ['Mage Cape', 'Heavy Cloak'] };
+
+/**
+ * Stats per armour discipline and weight, as fractions of BASELINE.armourDefence.
+ * Light sets trade defence for offence; heavy sets maximise defence.
+ */
+const ARMOUR_PROFILE = {
+  melee: { light: { defence: 0.6, accuracy: 0.15, strength: 0.1 }, heavy: { defence: 1 } },
+  ranged: { light: { defence: 0.5, rangedAccuracy: 0.2, rangedStrength: 0.05 }, heavy: { defence: 0.85, rangedAccuracy: 0.05 } },
+  magic: { light: { defence: 0.3, magicDefence: 0.4, magicAccuracy: 0.2, magicDamage: 0.1 }, heavy: { defence: 0.7, magicDefence: 0.6, magicAccuracy: 0.1 } },
+} as const;
+
+/** Melee weapons from the art sheets. acc/str are multipliers of the Tin Shortsword. */
+const MELEE_WEAPONS = {
+  dagger: { name: 'Dagger', acc: 1.05, str: 0.6, speed: 3, bars: 1, off: 0, two: false },
+  shortsword: { name: 'Shortsword', acc: 1, str: 1, speed: 4, bars: 1, off: 1, two: false },
+  longsword: { name: 'Longsword', acc: 1.1, str: 1.25, speed: 5, bars: 2, off: 3, two: false },
+  mace: { name: 'Mace', acc: 0.95, str: 1.3, speed: 5, bars: 2, off: 2, two: false },
+  battleaxe: { name: 'Battleaxe', acc: 0.85, str: 1.6, speed: 6, bars: 3, off: 5, two: true },
+  twohander: { name: 'Two-Hander', acc: 1, str: 1.9, speed: 6, bars: 3, off: 6, two: true },
+} as const;
+/** Bows from the art sheets. Multipliers of the Ash Shortbow. */
+const BOWS = {
+  shortbow: { name: 'Shortbow', acc: 1, str: 1, speed: 4, range: 7, logs: 1, bars: 0, off: 0 },
+  longbow: { name: 'Longbow', acc: 1.1, str: 1.2, speed: 5, range: 9, logs: 2, bars: 0, off: 3 },
+  crossbow: { name: 'Crossbow', acc: 1.2, str: 1.45, speed: 5, range: 7, logs: 2, bars: 1, off: 5 },
+} as const;
+
+const items: In<typeof Item>[] = [];
+const recipes: In<typeof Recipe>[] = [];
+const xpFor = (qty: number, tierLevel: number) => Math.round(qty * (10 + tierLevel * 0.8));
+
+/** Ores and how each metal is smelted. */
+const ORES = [
+  { k: 'tin_ore', name: 'Tin ore', level: 1, value: 4 },
+  { k: 'copper_ore', name: 'Copper ore', level: 1, value: 4 },
+  { k: 'iron_ore', name: 'Iron ore', level: 20, value: 18 },
+  { k: 'coal', name: 'Coal', level: 30, value: 25 },
+  { k: 'cobalt_ore', name: 'Cobalt ore', level: 40, value: 60 },
+  { k: 'gold_ore', name: 'Gold ore', level: 50, value: 110 },
+  { k: 'gloomstone_ore', name: 'Gloomstone ore', level: 60, value: 220 },
+  { k: 'void_shard', name: 'Void shard', level: 75, value: 450 },
+];
+const SMELT: [string, number][][] = [
+  [['tin_ore', 1]],
+  [['tin_ore', 1], ['copper_ore', 1]],
+  [['iron_ore', 1]],
+  [['iron_ore', 1], ['coal', 2]],
+  [['cobalt_ore', 1], ['coal', 2]],
+  [['gold_ore', 1], ['iron_ore', 1], ['coal', 2]],
+  [['gloomstone_ore', 1], ['coal', 3]],
+  [['void_shard', 1], ['gloomstone_ore', 1], ['coal', 4]],
+];
+for (const o of ORES) items.push({ key: o.k, name: o.name, value: o.value, look: { family: 'misc', material: o.k, tier: 1, piece: 'ore' } });
+
+METALS.forEach((m, i) => {
+  const n = i + 1, lv = TIER_LEVELS[i]!;
+  const bar = `${m.k}_bar`;
+  items.push({ key: bar, name: `${m.name} bar`, value: r(12, n) * n, look: { family: 'metal', material: m.k, tier: n, piece: 'bar' } });
+  recipes.push({ key: `smelt_${bar}`, skill: 'smithing', station: 'furnace', level: lv, xp: xpFor(1, lv), inputs: SMELT[i]!.map(([item, qty]) => ({ item, qty })), output: { item: bar, qty: 1 } });
+
+  for (const [wk, w] of Object.entries(MELEE_WEAPONS)) {
+    const key = `${m.k}_${wk}`;
+    items.push({
+      key, name: `${m.name} ${w.name}`, value: r(20, n) * w.bars * n,
+      look: { family: 'metal', material: m.k, tier: n, piece: wk },
+      equip: { slot: 'weapon', style: 'melee', requires: [{ skill: 'attack', level: lv }, { skill: 'strength', level: lv }], accuracy: r(BASELINE.shortsword.accuracy * w.acc, n), strength: r(BASELINE.shortsword.strength * w.str, n), speedTicks: w.speed, weaponType: wk as never, twoHanded: w.two },
+    });
+    recipes.push({ key: `forge_${key}`, skill: 'smithing', station: 'anvil', level: Math.min(99, lv + w.off), xp: xpFor(w.bars, lv), inputs: [{ item: bar, qty: w.bars }], output: { item: key, qty: 1 }, tool: 'hammer' });
+  }
+  for (const slot of Object.keys(SLOT_WEIGHT) as ArmourSlot[]) for (const heavy of [false, true]) {
+    const name = MELEE_PIECES[slot][heavy ? 1 : 0];
+    const key = `${m.k}_${name.toLowerCase().replace(/ /g, '_')}`;
+    const prof = ARMOUR_PROFILE.melee[heavy ? 'heavy' : 'light'] as Record<string, number>;
+    const w = SLOT_WEIGHT[slot] * BASELINE.armourDefence;
+    items.push({
+      key, name: `${m.name} ${name}`, value: r(15, n) * PIECE_COST[slot][heavy ? 1 : 0] * n,
+      look: { family: 'metal', material: m.k, tier: n, piece: slot, heavy },
+      equip: { slot, style: 'melee', requires: [{ skill: 'attack', level: lv }, { skill: 'strength', level: lv }, { skill: 'defence', level: lv }], ...Object.fromEntries(Object.entries(prof).map(([s, f]) => [s, r(w * f, n)])) },
+    });
+    recipes.push({ key: `forge_${key}`, skill: 'smithing', station: 'anvil', level: Math.min(99, lv + PIECE_OFFSET[slot][heavy ? 1 : 0]), xp: xpFor(PIECE_COST[slot][heavy ? 1 : 0], lv), inputs: [{ item: bar, qty: PIECE_COST[slot][heavy ? 1 : 0] }], output: { item: key, qty: 1 }, tool: 'hammer' });
+  }
+  for (const [tk, tname, skill, off] of [['axe', 'Axe', 'woodcutting', 2], ['pickaxe', 'Pickaxe', 'mining', 3], ['harpoon', 'Harpoon', 'fishing', 4]] as const) {
+    const key = `${m.k}_${tk}`;
+    items.push({ key, name: `${m.name} ${tname}`, value: r(25, n) * n, tool: { kind: tk, tier: n, level: lv }, look: { family: 'metal', material: m.k, tier: n, piece: tk } });
+    recipes.push({ key: `forge_${key}`, skill: 'smithing', station: 'anvil', level: Math.min(99, lv + off), xp: xpFor(2, lv), inputs: [{ item: bar, qty: 2 }], output: { item: key, qty: 1 }, tool: 'hammer' });
+    void skill;
+  }
+});
+
+WOODS.forEach((wd, i) => {
+  const n = i + 1, lv = TIER_LEVELS[i]!;
+  const logs = `${wd.k}_logs`;
+  items.push({ key: logs, name: `${wd.name} logs`, value: r(4, n) * n, look: { family: 'wood', material: wd.k, tier: n, piece: 'logs' } });
+  for (const [bk, b] of Object.entries(BOWS)) {
+    const key = `${wd.k}_${bk}`;
+    items.push({
+      key, name: `${wd.name} ${b.name}`, value: r(18, n) * b.logs * n,
+      look: { family: 'wood', material: wd.k, tier: n, piece: bk },
+      equip: { slot: 'weapon', style: 'ranged', requires: [{ skill: 'ranged', level: lv }], rangedAccuracy: r(BASELINE.shortbow.rangedAccuracy * b.acc, n), rangedStrength: r(BASELINE.shortbow.rangedStrength * b.str, n), range: Math.min(10, r(b.range, n)), speedTicks: b.speed, weaponType: bk as never, twoHanded: true },
+    });
+    const inputs = [{ item: logs, qty: b.logs }, ...(b.bars ? [{ item: `${METALS[i]!.k}_bar`, qty: b.bars }] : [])];
+    recipes.push({ key: `fletch_${key}`, skill: 'fletching', station: 'pack', level: Math.min(99, lv + b.off), xp: xpFor(b.logs + b.bars, lv), inputs, output: { item: key, qty: 1 }, tool: 'knife' });
+  }
+  const staff = `${wd.k}_staff`;
+  const staffStats = { magicAccuracy: r(BASELINE.staff.magicAccuracy, n), magicDamage: r(BASELINE.staff.magicDamage, n), range: Math.min(10, r(BASELINE.staff.range, n)), speedTicks: BASELINE.staff.speedTicks };
+  items.push({ key: staff, name: `Basic ${wd.name} Staff`, value: r(20, n) * n, look: { family: 'wood', material: wd.k, tier: n, piece: 'staff' }, equip: { slot: 'weapon', style: 'magic', requires: [{ skill: 'magic', level: lv }], ...staffStats, weaponType: 'staff' } });
+  recipes.push({ key: `fletch_${staff}`, skill: 'fletching', station: 'pack', level: Math.min(99, lv + 1), xp: xpFor(2, lv), inputs: [{ item: logs, qty: 2 }], output: { item: staff, qty: 1 }, tool: 'knife' });
+  // Elemental staves: a basic staff plus an orb, socketed at an arcane altar. Same Magic level as the base staff.
+  for (const el of ELEMENTS) {
+    const key = `${staff}_${el.k}`;
+    items.push({
+      key, name: `${wd.name} ${el.name} Staff`, value: r(20, n) * n + 150,
+      look: { family: 'wood', material: wd.k, tier: n, piece: `staff_${el.k}` },
+      equip: { slot: 'weapon', style: 'magic', requires: [{ skill: 'magic', level: lv }], ...staffStats, magicDamage: Math.round(staffStats.magicDamage * (1 + BASELINE.orbBonus)), weaponType: 'staff', element: el.k, baseStaff: staff },
+    });
+    recipes.push({ key: `socket_${key}`, skill: 'magic', station: 'altar', level: lv, xp: xpFor(3, lv), inputs: [{ item: staff, qty: 1 }, { item: `${el.k}_orb`, qty: 1 }], output: { item: key, qty: 1 } });
+  }
+});
+for (const el of ELEMENTS) items.push({ key: `${el.k}_orb`, name: `${el.name} Orb`, value: 150, look: { family: 'orb', material: el.k, tier: 1, piece: 'orb' } });
+
+const sets = [
+  { list: HIDES, style: 'ranged' as const, pieces: RANGED_PIECES, stat: 'ranged' as const, material: (i: number) => `${HIDES[i]!.k}_hide`, matName: (i: number) => HIDE_ITEM[i]!, family: 'hide' as const },
+  { list: FABRICS, style: 'magic' as const, pieces: MAGE_PIECES, stat: 'magic' as const, material: (i: number) => `${FABRICS[i]!.k}_cloth`, matName: (i: number) => `${FABRICS[i]!.name} cloth`, family: 'fabric' as const },
+];
+for (const set of sets) set.list.forEach((mat, i) => {
+  const n = i + 1, lv = TIER_LEVELS[i]!;
+  const material = set.material(i);
+  items.push({ key: material, name: set.matName(i), value: r(10, n) * n, look: { family: set.family, material: mat.k, tier: n, piece: 'material' } });
+  for (const slot of Object.keys(SLOT_WEIGHT) as ArmourSlot[]) for (const heavy of [false, true]) {
+    const name = set.pieces[slot][heavy ? 1 : 0];
+    const key = `${mat.k}_${name.toLowerCase().replace(/ /g, '_')}`;
+    const prof = ARMOUR_PROFILE[set.style][heavy ? 'heavy' : 'light'] as Record<string, number>;
+    const w = SLOT_WEIGHT[slot] * BASELINE.armourDefence;
+    const cost = PIECE_COST[slot][heavy ? 1 : 0];
+    items.push({
+      key, name: `${mat.name} ${name}`, value: r(15, n) * cost * n,
+      look: { family: set.family, material: mat.k, tier: n, piece: slot, heavy },
+      equip: { slot, style: set.style, requires: [{ skill: set.stat, level: lv }, { skill: 'defence', level: lv }], ...Object.fromEntries(Object.entries(prof).map(([s, f]) => [s, r(w * f, n)])) },
+    });
+    recipes.push({ key: `craft_${key}`, skill: 'crafting', station: 'pack', level: Math.min(99, lv + PIECE_OFFSET[slot][heavy ? 1 : 0]), xp: xpFor(cost, lv), inputs: [{ item: material, qty: cost }], output: { item: key, qty: 1 }, tool: 'needle' });
+  }
+});
+// Studded leather is leather riveted with tin.
+recipes.push({ key: 'craft_studded_hide', skill: 'crafting', station: 'pack', level: 10, xp: 18, inputs: [{ item: 'leather_hide', qty: 1 }, { item: 'tin_bar', qty: 1 }], output: { item: 'studded_hide', qty: 1 }, tool: 'needle' });
+
+export const gearItems = items;
+export const gearRecipes = recipes;

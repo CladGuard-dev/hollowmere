@@ -1,10 +1,21 @@
 import { z } from 'zod';
 import { MAX_LEVEL } from '@hollowmere/shared';
 
-export const SkillId = z.enum(['attack', 'strength', 'defence', 'hitpoints', 'woodcutting', 'mining', 'fishing', 'cooking', 'firemaking', 'smithing']);
+export const SkillId = z.enum(['attack', 'strength', 'defence', 'hitpoints', 'ranged', 'magic', 'woodcutting', 'mining', 'fishing', 'cooking', 'firemaking', 'smithing', 'fletching', 'crafting']);
 export type SkillId = z.infer<typeof SkillId>;
 const level = z.number().int().min(1).max(MAX_LEVEL);
 const itemKey = z.string().regex(/^[a-z][a-z0-9_]*$/);
+
+/** The eight places gear is worn: a weapon plus the seven armour pieces of a set. */
+export const EquipSlot = z.enum(['weapon', 'head', 'body', 'legs', 'hands', 'feet', 'offhand', 'back']);
+export type EquipSlot = z.infer<typeof EquipSlot>;
+export const CombatStyle = z.enum(['melee', 'ranged', 'magic']);
+export const WeaponType = z.enum(['dagger', 'shortsword', 'longsword', 'mace', 'battleaxe', 'twohander', 'shortbow', 'longbow', 'crossbow', 'staff']);
+export const ToolKind = z.enum(['axe', 'pickaxe', 'harpoon', 'net', 'rod', 'tinderbox', 'hammer', 'knife', 'needle']);
+/** Elements a staff can be socketed with. New ones (void, astral, blood) are added here and nothing else changes. */
+export const Element = z.enum(['fire', 'water', 'air', 'earth']);
+/** What a piece is made of, so the client can draw it: material family, tier (1-8) and look (light/heavy). */
+export const Look = z.object({ family: z.enum(['metal', 'wood', 'hide', 'fabric', 'orb', 'misc']), material: z.string(), tier: z.number().int().min(1).max(8), piece: z.string(), heavy: z.boolean().default(false) });
 
 export const Skill = z.object({ id: SkillId, name: z.string(), colour: z.string().regex(/^#[0-9a-f]{6}$/i), combat: z.boolean() });
 export const Item = z.object({
@@ -14,17 +25,31 @@ export const Item = z.object({
   stackable: z.boolean().default(false),
   tradeable: z.boolean().default(true),
   heal: z.number().int().positive().optional(),
-  tool: z.object({ kind: z.enum(['hatchet', 'pickaxe', 'net', 'rod', 'tinderbox', 'hammer']), tier: z.number().int().min(0).max(5) }).optional(),
+  /** Gathering and crafting tools. `level` is the skill level needed to use it. */
+  tool: z.object({ kind: ToolKind, tier: z.number().int().min(0).max(8), level: level.default(1) }).optional(),
+  look: Look.optional(),
   equip: z
     .object({
-      slot: z.enum(['weapon', 'head', 'body', 'shield']),
-      requires: z.object({ skill: SkillId, level }),
+      slot: EquipSlot,
+      /** Every listed skill must be at or above its level. */
+      requires: z.array(z.object({ skill: SkillId, level })).min(1),
+      style: CombatStyle.default('melee'),
       accuracy: z.number().int().default(0),
       strength: z.number().int().default(0),
+      rangedAccuracy: z.number().int().default(0),
+      rangedStrength: z.number().int().default(0),
+      magicAccuracy: z.number().int().default(0),
+      magicDamage: z.number().int().default(0),
       defence: z.number().int().default(0),
+      magicDefence: z.number().int().default(0),
+      /** Attack range in tiles for bows and staves; melee is 1. */
+      range: z.number().int().min(1).max(10).default(1),
       speedTicks: z.number().int().min(2).max(8).optional(),
-      weaponType: z.enum(['sword', 'dagger', 'battleaxe', 'mace', 'spear']).optional(),
+      weaponType: WeaponType.optional(),
       twoHanded: z.boolean().default(false),
+      /** Set on socketed staves: the orb's element, and the basic staff it was made from. */
+      element: Element.optional(),
+      baseStaff: itemKey.optional(),
     })
     .optional(),
 });
@@ -53,19 +78,20 @@ export const ResourceNode = z.object({
   level,
   xp: z.number().positive(),
   product: itemKey,
-  tool: z.enum(['hatchet', 'pickaxe', 'net', 'rod']),
+  tool: z.enum(['axe', 'pickaxe', 'harpoon', 'net', 'rod']),
   depleteChance: z.number().min(0).max(1),
   respawnTicks: z.number().int().nonnegative(),
 });
 export const Recipe = z.object({
   key: itemKey,
-  skill: z.enum(['smithing', 'cooking', 'firemaking']),
-  station: z.enum(['furnace', 'anvil', 'range_or_fire', 'ground']),
+  skill: z.enum(['smithing', 'cooking', 'firemaking', 'fletching', 'crafting', 'magic']),
+  /** Where it is made: 'pack' needs no station, only the tool. 'altar' is an arcane altar for socketing orbs. */
+  station: z.enum(['furnace', 'anvil', 'range_or_fire', 'ground', 'pack', 'altar']),
   level,
   xp: z.number().positive(),
   inputs: z.array(z.object({ item: itemKey, qty: z.number().int().positive() })).min(1),
   output: z.object({ item: itemKey, qty: z.number().int().positive() }).nullable(),
-  tool: z.enum(['hammer', 'tinderbox']).optional(),
+  tool: z.enum(['hammer', 'tinderbox', 'knife', 'needle']).optional(),
   failItem: itemKey.optional(),
   stopFailLevel: level.optional(),
 });
