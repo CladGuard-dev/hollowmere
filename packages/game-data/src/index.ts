@@ -3,6 +3,7 @@ import { Item, Npc, ResourceNode, Recipe, Shop, Skill } from './schema.js';
 import * as raw from './data.js';
 
 export * from './schema.js';
+export { BASELINE, ELEMENTS, FABRICS, HIDES, METALS, TIER_LEVELS, WOODS, scale } from './gear.js';
 
 export class GameDataError extends Error {}
 

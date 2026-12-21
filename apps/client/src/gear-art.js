@@ -1,0 +1,240 @@
+// Gear art for the 8-tier progression: the item registry from @hollowmere/game-data and the pack icons.
+// Shapes and colours follow the design sheets (Tin through Voidalloy, Ash through Celestial Bough,
+// Leather through Voidhide, Linen through Voidweave), drawn in Hollowmere's own style.
+import { loadGameData, METALS, WOODS, HIDES, FABRICS, ELEMENTS } from '@hollowmere/game-data';
+
+export const GD = loadGameData();
+const FAM = { metal: METALS, wood: WOODS, hide: HIDES, fabric: FABRICS };
+const ORE_COL = { tin_ore: '#c8ccd0', copper_ore: '#c8743a', iron_ore: '#8a6a5a', coal: '#2a2a2e', cobalt_ore: '#3f6db0', gold_ore: '#e0b030', gloomstone_ore: '#7a5aa8', void_shard: '#3fe0e0' };
+const EL = Object.fromEntries(ELEMENTS.map((e) => [e.k, e.colour]));
+
+/** Colours for a look: { colour, trim, glow }. */
+export function matOf(look) {
+  if (!look) return { colour: '#9a8a70' };
+  if (look.family === 'orb') return { colour: look.material === 'blank' ? '#cfe6ee' : EL[look.material], glow: look.material === 'blank' ? null : EL[look.material] };
+  if (look.family === 'misc') return { colour: ORE_COL[look.material] ?? '#8a8a8a', glow: look.material === 'void_shard' ? '#3fe0e0' : null };
+  const m = FAM[look.family]?.find((x) => x.k === look.material);
+  return m ? { colour: m.colour, trim: m.trim, glow: m.glow } : { colour: '#9a8a70' };
+}
+export const hex = (s) => parseInt(String(s).slice(1), 16);
+
+/** A legacy-shaped item definition (what the original game's UI expects), built from game data. */
+export function itemDef(key) {
+  const it = GD.itemMap.get(key);
+  if (!it) return null;
+  const m = matOf(it.look);
+  const slot = it.equip ? { weapon: 'w', head: 'h', body: 'a', offhand: 's' }[it.equip.slot] ?? it.equip.slot : undefined;
+  return { n: it.name, v: it.value, st: it.stackable ? 1 : 0, heal: it.heal, c: m.colour, ic: it.look ? 'gear' : it.tool ? 'tool' : it.heal ? 'fish' : 'gem', gd: it, look: it.look, slot };
+}
+
+/* ---------- icons ---------- */
+const OL = '#1a1218';
+function shade(c, k) {
+  const n = hex(c), r = Math.min(255, Math.max(0, ((n >> 16) & 255) * k)), g = Math.min(255, Math.max(0, ((n >> 8) & 255) * k)), b = Math.min(255, Math.max(0, (n & 255) * k));
+  return `rgb(${r | 0},${g | 0},${b | 0})`;
+}
+function glowRing(g, colour, x, y, r) {
+  const gr = g.createRadialGradient(x, y, 1, x, y, r);
+  gr.addColorStop(0, colour + 'cc');
+  gr.addColorStop(1, colour + '00');
+  g.fillStyle = gr;
+  g.fillRect(x - r, y - r, r * 2, r * 2);
+}
+const P = (g, pts, fill, stroke = OL) => {
+  g.beginPath();
+  pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+  g.closePath();
+  g.fillStyle = fill;
+  g.fill();
+  g.strokeStyle = stroke;
+  g.stroke();
+};
+/** Draws the icon for a gear item into a 32×32 context. */
+export function drawGearIcon(g, it) {
+  const look = it.look, m = matOf(look), C = m.colour, T = m.trim ?? shade(C, 1.35), D = shade(C, 0.7);
+  g.lineJoin = 'round';
+  g.lineWidth = 1.6;
+  const piece = look.piece, heavy = look.heavy;
+  if (m.glow) glowRing(g, m.glow, 16, 16, 15);
+  const blade = (len, w, guard, grip, pommel) => {
+    g.save();
+    g.translate(16, 17);
+    g.rotate(-Math.PI / 4);
+    P(g, [[-w, 4], [-w, -len + 3], [0, -len], [w, -len + 3], [w, 4]], C);
+    g.fillStyle = '#fff5';
+    g.fillRect(-0.6, -len + 4, 1.2, len - 6);
+    P(g, [[-guard, 4], [guard, 4], [guard, 7], [-guard, 7]], m.trim ?? '#6a4a2a');
+    P(g, [[-1.8, 7], [1.8, 7], [1.8, 7 + grip], [-1.8, 7 + grip]], '#4a3020');
+    g.fillStyle = m.trim ?? D;
+    g.beginPath();
+    g.arc(0, 8 + grip, pommel, 0, 7);
+    g.fill();
+    g.stroke();
+    g.restore();
+  };
+  const hafted = (len, draw) => {
+    g.save();
+    g.translate(16, 16);
+    g.rotate(-0.7);
+    P(g, [[-1.6, -len / 2], [1.6, -len / 2], [1.6, len / 2], [-1.6, len / 2]], look.family === 'metal' && look.tier >= 7 ? D : '#6a4a2c');
+    draw();
+    g.restore();
+  };
+  switch (piece) {
+    case 'dagger': return blade(11, 2.2, 5, 5, 1.6);
+    case 'shortsword': return blade(15, 2.6, 6, 5, 1.8);
+    case 'longsword': return blade(18, 2.8, 7, 6, 2);
+    case 'twohander': return blade(19, 3.6, 8, 7, 2.4);
+    case 'mace': return hafted(24, () => {
+      g.fillStyle = C;
+      for (let k = 0; k < 8; k++) {
+        g.save();
+        g.translate(0, -11);
+        g.rotate((k * Math.PI) / 4);
+        P(g, [[-1.8, -4], [0, -8.5], [1.8, -4]], C);
+        g.restore();
+      }
+      g.beginPath();
+      g.arc(0, -11, 5, 0, 7);
+      g.fill();
+      g.stroke();
+      if (m.glow) (g.fillStyle = m.glow), g.fillRect(-1.2, -12.2, 2.4, 2.4);
+    });
+    case 'battleaxe': return hafted(27, () => {
+      P(g, [[1, -12], [12, -16], [14, -6], [12, 2], [1, -3]], C);
+      P(g, [[-1, -12], [-12, -16], [-14, -6], [-12, 2], [-1, -3]], C);
+      if (m.glow) (g.strokeStyle = m.glow), g.beginPath(), g.moveTo(5, -10), g.lineTo(10, -5), g.moveTo(-5, -10), g.lineTo(-10, -5), g.stroke();
+    });
+    case 'axe': return hafted(26, () => P(g, [[1, -13], [9, -15], [12, -7], [9, -2], [1, -5]], C));
+    case 'pickaxe': return hafted(26, () => P(g, [[-13, -9], [-6, -14], [0, -13], [6, -14], [13, -9], [0, -11]], C));
+    case 'harpoon': {
+      g.save();
+      g.translate(16, 16);
+      g.rotate(-Math.PI / 4);
+      P(g, [[-1.2, -8], [1.2, -8], [1.2, 15], [-1.2, 15]], '#6a4a2c');
+      P(g, [[-3.5, -8], [0, -16], [3.5, -8], [1.5, -9], [0, -6], [-1.5, -9]], C);
+      g.restore();
+      return;
+    }
+    case 'shortbow': case 'longbow': {
+      const r = piece === 'longbow' ? 14 : 11;
+      g.strokeStyle = OL;
+      g.lineWidth = 4.2;
+      g.beginPath();
+      g.arc(10, 22, r, -1.45, 0.15);
+      g.stroke();
+      g.strokeStyle = C;
+      g.lineWidth = 2.6;
+      g.stroke();
+      g.strokeStyle = '#e8e2d0';
+      g.lineWidth = 1;
+      g.beginPath();
+      g.moveTo(10 + r * Math.cos(-1.45), 22 + r * Math.sin(-1.45));
+      g.lineTo(10 + r * Math.cos(0.15), 22 + r * Math.sin(0.15));
+      g.stroke();
+      if (m.trim) (g.fillStyle = m.trim), g.fillRect(19, 13, 3, 3);
+      return;
+    }
+    case 'crossbow': {
+      g.save();
+      g.translate(16, 16);
+      g.rotate(-0.6);
+      P(g, [[-2, -4], [2, -4], [2, 14], [-2, 14]], C);
+      g.strokeStyle = OL;
+      g.lineWidth = 3.5;
+      g.beginPath();
+      g.arc(0, 2, 12, -2.7, -0.44);
+      g.stroke();
+      g.strokeStyle = shade(METALS[look.tier - 1].colour, 1);
+      g.lineWidth = 2;
+      g.stroke();
+      g.strokeStyle = '#e8e2d0';
+      g.lineWidth = 0.8;
+      g.beginPath();
+      g.moveTo(-10.8, -3);
+      g.lineTo(0, 5);
+      g.lineTo(10.8, -3);
+      g.stroke();
+      g.restore();
+      return;
+    }
+  }
+  if (piece.startsWith('staff')) {
+    const el = piece.split('_')[1];
+    g.save();
+    g.translate(16, 16);
+    g.rotate(-Math.PI / 4);
+    P(g, [[-1.8, -11], [1.8, -11], [2.2, 15], [-2.2, 15]], C);
+    P(g, [[-1.8, -11], [-5, -14], [-3, -11], [0, -15], [3, -11], [5, -14], [1.8, -11]], C);
+    if (el) {
+      glowRing(g, EL[el], 0, -14, 7);
+      g.fillStyle = EL[el];
+      g.beginPath();
+      g.arc(0, -14, 3.4, 0, 7);
+      g.fill();
+      g.stroke();
+    }
+    if (m.trim) (g.fillStyle = m.trim), g.fillRect(-2.2, 0, 4.4, 2);
+    g.restore();
+    return;
+  }
+  switch (piece) {
+    case 'bar': P(g, [[4, 22], [9, 11], [28, 11], [26, 22]], C); g.fillStyle = '#fff6'; g.fillRect(10, 13, 15, 2); return;
+    case 'logs':
+      g.save(); g.translate(16, 16); g.rotate(-0.5);
+      for (const o of [-5, 5]) { g.fillStyle = C; g.strokeStyle = OL; g.beginPath(); g.roundRect(-12, o - 4, 24, 8, 4); g.fill(); g.stroke(); g.fillStyle = shade(C, 1.4); g.beginPath(); g.ellipse(11, o, 2.5, 3.6, 0, 0, 7); g.fill(); g.stroke(); }
+      g.restore(); return;
+    case 'ore': P(g, [[6, 20], [10, 9], [20, 6], [27, 13], [26, 24], [14, 27]], '#55505a'); g.fillStyle = C; for (const [x, y] of [[12, 13], [19, 11], [16, 20], [22, 18], [10, 21]]) g.fillRect(x, y, 3, 3); return;
+    case 'orb': g.fillStyle = C; g.strokeStyle = OL; g.beginPath(); g.arc(16, 16, 9, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#ffffff88'; g.beginPath(); g.arc(13, 12, 3, 0, 7); g.fill(); return;
+    case 'thread': g.fillStyle = '#8a6a44'; g.fillRect(9, 6, 14, 3); g.fillRect(9, 23, 14, 3); g.fillStyle = C; g.fillRect(10, 9, 12, 14); g.strokeRect(10, 9, 12, 14); g.strokeStyle = shade(C, 0.7); for (let k = 0; k < 4; k++) { g.beginPath(); g.moveTo(10, 11 + k * 3.5); g.lineTo(22, 12 + k * 3.5); g.stroke(); } return;
+    case 'material':
+      if (look.family === 'fabric') { P(g, [[5, 9], [24, 6], [27, 22], [8, 26]], C); g.strokeStyle = T; g.beginPath(); g.moveTo(7, 12); g.lineTo(25, 9); g.stroke(); return; }
+      P(g, [[8, 6], [16, 3], [24, 6], [27, 14], [24, 26], [16, 29], [8, 26], [5, 14]], C);
+      g.strokeStyle = shade(C, 0.65); for (let k = 0; k < 4; k++) { g.beginPath(); g.moveTo(10 + k * 4, 9); g.lineTo(9 + k * 4, 23); g.stroke(); }
+      if (look.material === 'studded') { g.fillStyle = '#c8ccd0'; for (const [x, y] of [[11, 10], [21, 10], [11, 21], [21, 21], [16, 15]]) g.fillRect(x - 1, y - 1, 2.4, 2.4); }
+      return;
+  }
+  // Armour pieces: silhouettes per slot, varied for light/heavy and family.
+  const fam = look.family;
+  switch (piece) {
+    case 'head':
+      if (fam === 'fabric' && !heavy) { P(g, [[4, 24], [28, 24], [20, 20], [18, 4], [15, 9], [12, 20]], C); g.fillStyle = T; g.fillRect(9, 19, 14, 2.5); return; }
+      if (fam === 'hide' && !heavy) { P(g, [[7, 26], [6, 13], [11, 6], [21, 6], [26, 13], [25, 26], [21, 26], [21, 16], [11, 16], [11, 26]], C); return; }
+      P(g, [[6, 23], [6, 12], [10, 6], [22, 6], [26, 12], [26, 23]], C);
+      if (heavy) { g.fillStyle = '#0a0808'; g.fillRect(9, 13, 14, 2.4); for (const x of [12, 16, 20]) g.fillRect(x - 0.7, 17, 1.4, 1.4); }
+      else { g.fillStyle = '#e0b090'; g.fillRect(10, 13, 12, 10); g.fillStyle = C; g.fillRect(15, 10, 2, 9); }
+      if (m.trim) { g.fillStyle = m.trim; g.fillRect(15.2, 5, 1.6, 6); }
+      return;
+    case 'body':
+      P(g, [[8, 7], [13, 5], [16, 8], [19, 5], [24, 7], [28, 13], [24, 15], [23, 27], [9, 27], [8, 15], [4, 13]], C);
+      if (fam === 'metal' && !heavy) { g.fillStyle = shade(C, 0.75); for (let y = 10; y < 26; y += 3) for (let x = 10; x < 23; x += 3) g.fillRect(x + ((y / 3) % 2), y, 1.5, 1.5); }
+      else if (heavy && fam === 'metal') { g.strokeStyle = '#0004'; g.beginPath(); g.moveTo(16, 10); g.lineTo(16, 26); g.moveTo(9, 17); g.lineTo(23, 17); g.stroke(); }
+      if (fam === 'fabric') { g.fillStyle = T; g.fillRect(15, 8, 2, 19); }
+      if (m.trim && fam !== 'fabric') { g.fillStyle = m.trim; g.fillRect(9, 25, 14, 2); }
+      if (m.glow) { g.fillStyle = m.glow; g.fillRect(14.5, 14, 3, 3); }
+      return;
+    case 'legs':
+      if (fam === 'fabric' && !heavy) { P(g, [[10, 5], [22, 5], [26, 27], [6, 27]], C); g.fillStyle = T; g.fillRect(6.5, 24, 19, 2.5); return; }
+      P(g, [[9, 5], [23, 5], [24, 27], [18, 27], [16, 13], [14, 27], [8, 27]], C);
+      if (heavy) { g.fillStyle = m.trim ?? shade(C, 1.3); g.fillRect(9, 16, 4, 3); g.fillRect(19, 16, 4, 3); }
+      return;
+    case 'hands':
+      for (const [x, s] of [[10, 1], [22, -1]]) { P(g, [[x - 5, 26], [x - 5, 14], [x - 3, 8], [x + 3, 8], [x + 5, 14], [x + 5, 26]], C); g.fillStyle = m.trim ?? D; g.fillRect(x - 5, 22, 10, 3); void s; }
+      return;
+    case 'feet':
+      for (const x of [7, 18]) { P(g, [[x, 6], [x + 7, 6], [x + 7, 22], [x + 10, 25], [x + 10, 28], [x, 28]], C); g.fillStyle = m.trim ?? D; g.fillRect(x, 8, 7, 3); }
+      return;
+    case 'offhand':
+      if (fam === 'fabric') {
+        if (!heavy) { P(g, [[7, 6], [25, 6], [25, 27], [7, 27]], C); g.fillStyle = '#e8e0c8'; g.fillRect(9, 7, 2, 19); g.fillStyle = T; g.beginPath(); g.arc(17, 16, 3.5, 0, 7); g.fill(); return; }
+        g.fillStyle = C; g.strokeStyle = OL; g.beginPath(); g.arc(16, 16, 11, 0, 7); g.fill(); g.stroke(); g.strokeStyle = T; g.lineWidth = 2; g.beginPath(); g.moveTo(16, 8); g.lineTo(22, 16); g.lineTo(16, 24); g.lineTo(10, 16); g.closePath(); g.stroke(); return;
+      }
+      if (!heavy) { g.fillStyle = C; g.strokeStyle = OL; g.beginPath(); g.arc(16, 16, 11, 0, 7); g.fill(); g.stroke(); g.fillStyle = m.trim ?? shade(C, 1.4); g.beginPath(); g.arc(16, 16, 3.5, 0, 7); g.fill(); g.stroke(); return; }
+      P(g, [[16, 3], [27, 7], [26, 17], [16, 29], [6, 17], [5, 7]], C); g.strokeStyle = m.trim ?? shade(C, 1.4); g.lineWidth = 2; g.beginPath(); g.moveTo(16, 6); g.lineTo(16, 25); g.moveTo(8, 12); g.lineTo(24, 12); g.stroke();
+      return;
+    case 'back':
+      if (fam === 'hide' && !heavy) { g.save(); g.translate(16, 16); g.rotate(0.5); P(g, [[-4, -10], [4, -10], [4, 13], [-4, 13]], C); g.strokeStyle = '#e8e2d0'; for (const x of [-2, 0, 2]) { g.beginPath(); g.moveTo(x, -10); g.lineTo(x, -15); g.stroke(); } g.restore(); return; }
+      P(g, [[10, 4], [22, 4], heavy ? [27, 28] : [25, 26], [16, heavy ? 25 : 23], heavy ? [5, 28] : [7, 26]], C); if (m.trim) { g.fillStyle = m.trim; g.fillRect(10, 4, 12, 2.5); }
+      return;
+  }
+}
