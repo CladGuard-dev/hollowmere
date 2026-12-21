@@ -21,6 +21,7 @@ import { Gameplay } from './engine/gameplay.js';
 import { createProgressService } from './engine/progress.js';
 import { createFarmingService } from './engine/farming.js';
 import { createQuestService } from './engine/quests.js';
+import { createListingsService } from './engine/listings.js';
 import { createAdminService } from './admin/service.js';
 import { registerAdminRoutes } from './admin/routes.js';
 import { registerForumRoutes } from './forum/routes.js';
@@ -48,7 +49,7 @@ export async function buildApp(cfg: Config) {
   const store = createPersistence(db);
   const engine = new GameEngine(world, store, app.log);
   const items = createItemService(db, gameData);
-  const gameplay = new Gameplay(engine, items, gameData, Math.random, store, createProgressService(db), createFarmingService(db), createQuestService(db));
+  const gameplay = new Gameplay(engine, items, gameData, Math.random, store, createProgressService(db), createFarmingService(db), createQuestService(db), createListingsService(db));
   engine.hooks = gameplay;
   registerAuthRoutes(app, auth, { secureCookies: cfg.NODE_ENV === 'production', loginLimit: cfg.LOGIN_RATE_LIMIT, sameSite: cfg.COOKIE_SAMESITE });
   const gateway = registerGateway(app, tokens, engine, store, WORLD_SEED, gameplay);

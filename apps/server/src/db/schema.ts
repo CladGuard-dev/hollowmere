@@ -92,6 +92,24 @@ export const forumPosts = pgTable('forum_posts', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index('forum_posts_thread_idx').on(t.threadId)]);
 
+/** Player-to-player listings on the Grand Trade Exchange board: items held in escrow
+ *  until they sell or the seller takes the listing down. */
+export const exchangeListings = pgTable('exchange_listings', {
+  id: serial('id').primaryKey(),
+  sellerId: integer('seller_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  sellerName: text('seller_name').notNull(),
+  item: text('item').notNull(),
+  qty: integer('qty').notNull(),
+  price: integer('price').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('exchange_listings_seller_idx').on(t.sellerId), check('exchange_listings_qty_ck', sql`${t.qty} > 0`), check('exchange_listings_price_ck', sql`${t.price} > 0`)]);
+
+/** Coins a seller has earned from the Exchange, waiting to be collected at the board. */
+export const exchangeAccounts = pgTable('exchange_accounts', {
+  characterId: integer('character_id').primaryKey().references(() => characters.id, { onDelete: 'cascade' }),
+  pending: integer('pending').notNull().default(0),
+}, (t) => [check('exchange_accounts_pending_ck', sql`${t.pending} >= 0`)]);
+
 /** Every stack of items a character owns, in one table. A slot holds at most one stack. */
 export const itemSlots = pgTable('item_slots', {
   characterId: integer('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),

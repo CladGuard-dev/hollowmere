@@ -621,6 +621,16 @@ function openTrade(){const st=tradeState;if(!st)return;ctx='trade';
   box.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{NET.trade('cancel');closeDlg()})},true)}
 /* Online shop: the server owns the stock, prices and coins. Stock is fixed; the pack list re-renders on every items packet. */
 let shopState=null;
+let listingsState=null;
+function openListings(){if(!listingsState)return;ctx='listings';const st=listingsState;const mineIds=new Set(st.mine.map(r=>r[0]));
+  const buyRows=st.listings.filter(r=>!mineIds.has(r[0])).map(([id,k,q,price,seller])=>{ensureItem(k);return`<div class="li"><img src="${icon(k)}" alt=""><span>${esc(I[k].n)}${q>1?' ×'+q:''}<br><small class="muted">${price} coins each · sold by ${esc(seller)}</small></span><button data-lbuy="${id}" data-q="1">Buy 1</button>${q>1?`<button data-lbuy="${id}" data-q="${q}">Buy all</button>`:''}</div>`}).join('');
+  const mineRows=st.mine.map(([id,k,q,price])=>{ensureItem(k);return`<div class="li"><img src="${icon(k)}" alt=""><span>${esc(I[k].n)}${q>1?' ×'+q:''}<br><small class="muted">${price} coins each</small></span><button data-lcancel="${id}">Take down</button></div>`}).join('');
+  const sellRows=S.inv.map((s,sl)=>{if(!s||s.id==='coins')return'';ensureItem(s.id);const d=I[s.id];if(d.gd&&d.gd.tradeable===false)return'';return`<div class="li"><img src="${icon(s.id)}" alt=""><span>${esc(d.n)}${s.n>1?' ×'+s.n:''}<br><small class="muted">worth ${d.v||0} coins</small></span><input type="number" min="1" max="${s.n}" value="${s.n}" id="lq${sl}" style="width:56px" title="How many"><input type="number" min="1" value="${Math.max(1,d.v||1)}" id="lp${sl}" style="width:76px" title="Coins each"><button data-llist="${sl}">List</button></div>`}).join('');
+  dialog(`<h2>Grand Trade Exchange — the board</h2><p class="muted">Players sell to players here. Listed items are held by the Exchange until they sell or you take them down; sale coins wait here for you to collect. You carry ${count('coins')} coins.</p>${st.pending>0?`<div class="row" style="margin-top:0"><b style="color:var(--ink2)">${st.pending} coins from your sales are waiting.</b><button data-lcollect="1" class="sel">Collect</button></div>`:''}<div class="bcols"><div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">For sale</b></div><div class="list">${buyRows||'<p class="muted">Nothing is listed right now.</p>'}</div><div class="row"><b style="color:var(--ink2)">Your listings</b></div><div class="list">${mineRows||'<p class="muted">You have nothing listed.</p>'}</div></div><div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">Sell from your pack</b></div><div class="list">${sellRows||'<p class="muted">Nothing to sell.</p>'}</div></div></div>`,()=>{
+  box.querySelectorAll('[data-lbuy]').forEach(b=>b.onclick=()=>NET.market('buy',{id:+b.dataset.lbuy,qty:+b.dataset.q}));
+  box.querySelectorAll('[data-lcancel]').forEach(b=>b.onclick=()=>NET.market('cancel',{id:+b.dataset.lcancel}));
+  box.querySelectorAll('[data-lcollect]').forEach(b=>b.onclick=()=>NET.market('collect'));
+  box.querySelectorAll('[data-llist]').forEach(b=>b.onclick=()=>{const sl=+b.dataset.llist;const s=S.inv[sl];if(!s)return;const q=Math.max(1,Math.min(s.n,Math.floor(+box.querySelector('#lq'+sl).value)||1));const pr=Math.max(1,Math.floor(+box.querySelector('#lp'+sl).value)||1);NET.market('list',{slot:sl,qty:q,price:pr})})},true)}
 /* Server-judged achievements and renown while online (the server pays the rewards). */
 let srvAch=null,srvRenown=0;
 function openShopOnline(){if(!shopState)return;ctx='shopon';const st=shopState;
@@ -2020,7 +2030,7 @@ addEventListener('pointerdown',()=>SFX.unlock(),{once:true});addEventListener('k
 {const b=document.createElement('button');b.id='sfxbtn';b.title='Sound on or off';b.textContent=SFX.muted?'🔇':'🔊';b.onclick=()=>{b.textContent=SFX.toggle()?'🔇':'🔊'};const anchor=$('netst');if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(b,anchor.nextSibling)}
 {const b=document.createElement('button');b.id='adminbtn';b.title='Admin panel';b.textContent='Admin';b.style.display='none';b.onclick=()=>openAdmin();const anchor=$('netst');if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(b,anchor.nextSibling)}
 /* online: the server owns items, skills, banks and world objects */
-const ON_SRV=o=>['tree','rock','spot','flax','furnace','range','fire','chest','patch','pavilion','booth'].includes(o.t)||(o.t==='npc'&&(o.k==='banker'||o.k==='trader'||o.k==='broker'));
+const ON_SRV=o=>['tree','rock','spot','flax','furnace','range','fire','chest','patch','pavilion','booth','board'].includes(o.t)||(o.t==='npc'&&(o.k==='banker'||o.k==='trader'||o.k==='broker'));
 const srvObj=new Map();let pendingPick=null;
 function objState(i,st){const o=obj[i];
   if(st==='depleted'){if(!srvObj.has(i))srvObj.set(i,o);const b=srvObj.get(i);obj[i]=b&&b.t==='tree'?{t:'stump'}:b&&b.t==='rock'?{t:'rockx'}:null}
@@ -2056,11 +2066,13 @@ function onGame(p){
     S.tools={hatchet:-1,pick:-1};render();
     if(ctx==='bank')openBank();
     else if(ctx==='shopon')openShopOnline();
+    else if(ctx==='listings')openListings();
     else if(ctx==='trade')openTrade();
     else if(ctx&&ctx.startsWith('station:')){const[,kind,shrine]=ctx.split(':');openStation(kind,shrine)}
     else if(ctx&&ctx.startsWith('packcraft:'))openPackCraft(ctx.slice(10))}
   else if(p.t==='bank'){S.bank=p.slots.map(([sl,k,q])=>{ensureItem(k);return{id:k,n:q,slot:sl}});openBank()}
   else if(p.t==='shop'){shopState={key:p.shop,name:p.name,stock:p.stock,buyRate:p.buyRate};openShopOnline()}
+  else if(p.t==='listings'){listingsState=p;openListings()}
   else if(p.t==='achievements'){const prev=srvAch;srvAch=new Set(p.unlocked);srvRenown=p.renown;if(prev)for(const k of p.unlocked)if(!prev.has(k)){const a=(GD.achievements||[]).find(x=>x.key===k);if(a)banner(a.name,'Achievement unlocked',1)}render()}
   else if(p.t==='trade'){tradeState=p;if(p.state==='requested')openTradeRequest(p);else if(p.state==='open')openTrade();else{closeDlg();tradeState=null;if(p.state==='declined')msg(p.partner+' does not want to trade.','bad');else if(p.state==='cancelled')msg('The trade was cancelled.','bad')}}
   else if(p.t==='quests'){srvQuests=p;track()}

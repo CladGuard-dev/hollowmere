@@ -33,6 +33,8 @@ export const ClientPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('trade'), seq, action: z.enum(['request', 'accept', 'decline', 'offer', 'remove', 'confirm', 'cancel']), target: id.optional(), slot: z.number().int().min(0).max(27).optional(), qty: z.number().int().min(1).max(2_147_483_647).optional(), index: z.number().int().min(0).max(27).optional() }),
   /** Open a shop (at its anchor), or buy stock / sell a pack slot while one is open. */
   z.object({ t: z.literal('shop'), seq, action: z.enum(['open', 'buy', 'sell']), shop: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40).optional(), item: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40).optional(), slot: z.number().int().min(0).max(27).optional(), qty: z.number().int().min(1).max(10_000).optional() }),
+  /** Player listings on the Exchange board: list a pack slot for sale, buy a listing, take a listing down, or collect sale coins. */
+  z.object({ t: z.literal('market'), seq, action: z.enum(['list', 'buy', 'cancel', 'collect']), id: z.number().int().min(1).optional(), slot: z.number().int().min(0).max(27).optional(), qty: z.number().int().min(1).max(10_000).optional(), price: z.number().int().min(1).max(10_000_000).optional() }),
   z.object({ t: z.literal('plant'), seq, objectId: id, seed: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40) }),
   z.object({ t: z.literal('talk'), seq, npc: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40), home: z.string().max(60).optional() }),
   z.object({ t: z.literal('taskswap'), seq, slot: z.number().int().min(0).max(2) }),
@@ -68,6 +70,8 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('bank'), slots: z.array(z.tuple([z.number().int(), z.string(), z.number().int()])) }),
   /** A shop the player has opened: its stock as [item, price] pairs and the rate it buys pack items at. */
   z.object({ t: z.literal('shop'), shop: z.string(), name: z.string(), stock: z.array(z.tuple([z.string(), z.number().int()])), buyRate: z.number() }),
+  /** The Exchange board: every open player listing and the viewer's own, as [id, item, qty, priceEach, sellerName], plus coins waiting to collect. */
+  z.object({ t: z.literal('listings'), listings: z.array(z.tuple([z.number().int(), z.string(), z.number().int(), z.number().int(), z.string()])), mine: z.array(z.tuple([z.number().int(), z.string(), z.number().int(), z.number().int(), z.string()])), pending: z.number().int() }),
   z.object({ t: z.literal('skills'), xp: z.record(z.number().int()), hp: z.number().int() }),
   z.object({ t: z.literal('xp'), skill: z.string(), gained: z.number(), total: z.number().int() }),
   z.object({ t: z.literal('msg'), text: z.string(), kind: z.enum(['game', 'good', 'bad', 'level']) }),
