@@ -23,7 +23,7 @@ const LOCK_MINUTES = 15;
 const VERIFY_TTL_MS = 24 * 3600_000;
 const RESET_TTL_MS = 3600_000;
 
-export interface AuthDeps { db: Db; mailer: Mailer; tokens: TokenService; publicOrigin: string; refreshTtlS: number; spawn: { x: number; y: number } }
+export interface AuthDeps { db: Db; mailer: Mailer; tokens: TokenService; publicOrigin: string; refreshTtlS: number; spawn: { x: number; y: number }; onMailError?: (err: unknown, accountId: number) => void }
 export interface Issued { accessToken: string; refreshToken: string; refreshExpiresAt: Date }
 interface Meta { ip?: string | undefined; userAgent?: string | undefined }
 
@@ -48,6 +48,19 @@ export function createAuthService(d: AuthDeps) {
       : `Someone asked to reset your Hollowmere password.\n\nSet a new one here:\n${link}\n\nThis link expires in 1 hour. If it wasn't you, ignore this email; your password hasn't changed.`;
     await d.mailer.send(email, purpose === 'verify' ? 'Confirm your Hollowmere account' : 'Reset your Hollowmere password', text);
   }
+  /**
+   * A mail server having a bad moment must not turn into a 500: the account exists, and on the
+   * resend and reset forms an error would also reveal which addresses are registered.
+   */
+  async function trySendEmailToken(accountId: number, email: string, purpose: 'verify' | 'reset') {
+    try {
+      await sendEmailToken(accountId, email, purpose);
+      return true;
+    } catch (err) {
+      d.onMailError?.(err, accountId);
+      return false;
+    }
+  }
   async function consumeEmailToken(token: string, purpose: 'verify' | 'reset') {
     const [row] = await d.db.update(emailTokens).set({ usedAt: new Date() })
       .where(and(eq(emailTokens.tokenHash, sha256(token)), eq(emailTokens.purpose, purpose), isNull(emailTokens.usedAt), sql`${emailTokens.expiresAt} > now()`))
@@ -71,8 +84,7 @@ export function createAuthService(d: AuthDeps) {
         await audit(tx, 'account.register', { actor: acc!.id, data: { ip: meta.ip } });
         return acc!.id;
       });
-      await sendEmailToken(id, input.email, 'verify');
-      return { accountId: id };
+      return { accountId: id, mailed: await trySendEmailToken(id, input.email, 'verify') };
     },
 
     async verifyEmail(token: string) {
@@ -83,7 +95,7 @@ export function createAuthService(d: AuthDeps) {
 
     async resendVerification(email: string) {
       const a = await d.db.query.accounts.findFirst({ where: sql`lower(${accounts.email}) = lower(${email})` });
-      if (a && !a.emailVerifiedAt) await sendEmailToken(a.id, a.email, 'verify');
+      if (a && !a.emailVerifiedAt) await trySendEmailToken(a.id, a.email, 'verify');
     },
 
     async login(input: { email: string; password: string }, meta: Meta): Promise<Issued> {
@@ -134,7 +146,7 @@ export function createAuthService(d: AuthDeps) {
 
     async requestReset(email: string) {
       const a = await d.db.query.accounts.findFirst({ where: sql`lower(${accounts.email}) = lower(${email})` });
-      if (a) await sendEmailToken(a.id, a.email, 'reset');
+      if (a) await trySendEmailToken(a.id, a.email, 'reset');
     },
 
     async resetPassword(token: string, password: string) {

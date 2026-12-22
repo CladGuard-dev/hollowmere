@@ -1,17 +1,17 @@
-import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { LoginBody, RegisterBody, RequestResetBody, ResetPasswordBody, VerifyEmailBody, Email } from '@hollowmere/shared';
 import { AuthError, type AuthService, type Issued } from './service.js';
 
 const COOKIE = 'hm_refresh';
 
-export function registerAuthRoutes(app: FastifyInstance, auth: AuthService, opts: { secureCookies: boolean; loginLimit: number; sameSite?: 'strict' | 'none' }) {
+export function registerAuthRoutes(app: FastifyInstance, auth: AuthService, opts: { secureCookies: boolean; loginLimit: number; sameSite?: 'strict' | 'none'; clientIp: (req: FastifyRequest) => string }) {
   const parse = <T extends z.ZodTypeAny>(schema: T, body: unknown): z.infer<T> => {
     const r = schema.safeParse(body);
     if (!r.success) throw new AuthError(400, 'invalid_input', r.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '));
     return r.data;
   };
-  const meta = (req: { ip: string; headers: Record<string, unknown> }) => ({ ip: req.ip, userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : undefined });
+  const meta = (req: FastifyRequest) => ({ ip: opts.clientIp(req), userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : undefined });
   const setSession = (reply: FastifyReply, s: Issued) => {
     reply.setCookie(COOKIE, s.refreshToken, { httpOnly: true, secure: opts.secureCookies || opts.sameSite === 'none', sameSite: opts.sameSite ?? 'strict', path: '/auth', expires: s.refreshExpiresAt });
     return { accessToken: s.accessToken };
@@ -27,8 +27,8 @@ export function registerAuthRoutes(app: FastifyInstance, auth: AuthService, opts
 
   app.post('/auth/register', strict, async (req, reply) => {
     const body = parse(RegisterBody, req.body);
-    await auth.register(body, meta(req));
-    return reply.status(201).send({ ok: true, message: 'Check your email to confirm your account.' });
+    const { mailed } = await auth.register(body, meta(req));
+    return reply.status(201).send({ ok: true, message: mailed ? 'Check your email to confirm your account.' : 'Your account is made, but we could not send the confirmation email. Use "resend" in a few minutes.' });
   });
   app.post('/auth/verify-email', strict, async (req) => {
     await auth.verifyEmail(parse(VerifyEmailBody, req.body).token);

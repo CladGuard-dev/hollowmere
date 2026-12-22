@@ -51,8 +51,12 @@ export class GameEngine {
   hooks: EngineHooks | null = null;
   /** Set by the gateway: drops a player's connection (staff kicks). The socket close then runs the normal leave path. */
   disconnect: ((id: number) => void) | null = null;
+  private readonly leaving = new Map<number, Promise<void>>();
+  private readonly saving = new Map<number, Promise<void>>();
+  /** When a tick last ran to the end, for the liveness check. */
+  private advancedAt = performance.now();
 
-  constructor(readonly world: World, private readonly store: Persistence, private readonly log: { warn: (o: object, m: string) => void; error: (o: object, m: string) => void } = console) {}
+  constructor(readonly world: World, private readonly store: Persistence, readonly log: { warn: (o: object, m: string) => void; error: (o: object, m: string) => void } = console) {}
 
   private regionOf(x: number, y: number) {
     return Math.floor(y / REGION_SIZE) * 4096 + Math.floor(x / REGION_SIZE);
@@ -101,15 +105,39 @@ export class GameEngine {
     return p;
   }
 
-  async leave(id: number) {
-    const p = this.players.get(id);
-    if (!p) return;
-    const hp = this.hooks?.hpOf(id);
-    await this.hooks?.leave(id);
+  /**
+   * Takes a player out of the world and saves them. Calling it again while that is still
+   * going on returns the same promise, so a new session can wait for the old one's save.
+   */
+  leave(id: number): Promise<void> {
+    const going = this.leaving.get(id);
+    if (going) return going;
+    if (!this.players.has(id)) return this.saving.get(id) ?? Promise.resolve();
+    const run = this.remove(id).finally(() => this.leaving.delete(id));
+    this.leaving.set(id, run);
+    return run;
+  }
+
+  private async remove(id: number) {
+    const p = this.players.get(id)!;
+    p.path = [];
+    let hp = this.hooks?.hpOf(id);
+    // The hooks may still be finishing work (and the player may still be hit) while we wait,
+    // so health and position are read afterwards.
+    const last = (await this.hooks?.leave(id)) as { hp?: number } | undefined;
+    hp = last?.hp ?? hp;
     this.players.delete(id);
     this.regions.get(p.region)?.delete(id);
     for (const o of this.players.values()) o.visible.delete(id);
-    await this.store.save({ id: p.id, x: p.x, y: p.y, energy: p.energy, hp });
+    await this.save({ id: p.id, x: p.x, y: p.y, energy: p.energy, hp });
+  }
+
+  /** Saves for one player run in the order they were asked for, so an old autosave never lands on top of a newer one. */
+  private save(snapshot: Parameters<Persistence['save']>[0]) {
+    const run = (this.saving.get(snapshot.id) ?? Promise.resolve()).catch(() => {}).then(() => this.store.save(snapshot));
+    this.saving.set(snapshot.id, run);
+    run.finally(() => this.saving.get(snapshot.id) === run && this.saving.delete(snapshot.id)).catch(() => {});
+    return run;
   }
 
   /** Validates and queues a move intent. Returns false if it was rejected. */
@@ -123,6 +151,11 @@ export class GameEngine {
     p.run = run && p.energy > 0;
     this.hooks?.onMove(id);
     return true;
+  }
+
+  /** True while ticks keep completing. Says nothing about the database or Redis. */
+  alive(withinMs = 5_000) {
+    return performance.now() - this.advancedAt < withinMs;
   }
 
   /** Runs one tick synchronously. Exposed so tests and load tools can drive the engine directly. */
@@ -155,7 +188,7 @@ export class GameEngine {
     this.broadcast();
     if (this.tick % SAVE_EVERY_TICKS === 0) for (const p of this.players.values()) if (p.dirty) {
       p.dirty = false;
-      this.store.save({ id: p.id, x: p.x, y: p.y, energy: p.energy, hp: this.hooks?.hpOf(p.id) }).catch((err) => this.log.error({ err, player: p.id }, 'autosave failed'));
+      this.save({ id: p.id, x: p.x, y: p.y, energy: p.energy, hp: this.hooks?.hpOf(p.id) }).catch((err) => this.log.error({ err, player: p.id }, 'autosave failed'));
     }
     const took = performance.now() - t0;
     this.durations.push(took);
@@ -164,6 +197,7 @@ export class GameEngine {
       this.slowTicks++;
       this.log.warn({ tick: this.tick, ms: Math.round(took), players: this.players.size }, 'slow tick');
     }
+    this.advancedAt = performance.now();
     return took;
   }
 
@@ -211,10 +245,18 @@ export class GameEngine {
     this.timer = setTimeout(loop, TICK_MS);
   }
 
-  async stop() {
+  /** Stops the clock without removing anyone. */
+  halt() {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
-    await Promise.all([...this.players.keys()].map((id) => this.leave(id)));
+  }
+
+  /** Saves everyone. One failed save is logged and does not cut the others short. */
+  async stop() {
+    this.halt();
+    const ids = [...new Set([...this.players.keys(), ...this.leaving.keys()])];
+    const done = await Promise.allSettled([...ids.map((id) => this.leave(id)), ...this.saving.values()]);
+    for (const r of done) if (r.status === 'rejected') this.log.error({ err: r.reason }, 'save on shutdown failed');
   }
 
   stats(): TickStats {

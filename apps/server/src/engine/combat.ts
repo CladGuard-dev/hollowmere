@@ -376,6 +376,7 @@ export class Combat {
     d.hp -= dmg;
     this.hits.push([1, p.id, dmg, d.hp, p.x, p.y]);
     p.send({ t: 'hp', hp: d.hp, max: levelForXp(d.xp.hitpoints ?? 0) });
+    if (!p.path.length) this.gp.stopSkilling(p.id);
     // Fight back automatically if the player is idle.
     const f = this.fighters.get(p.id);
     if (f && f.target === null && !p.path.length) {

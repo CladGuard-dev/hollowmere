@@ -69,7 +69,10 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('items'), inv: z.array(z.tuple([z.number().int(), z.string(), z.number().int()])), equip: z.array(z.tuple([z.number().int(), z.string()])) }),
   z.object({ t: z.literal('bank'), slots: z.array(z.tuple([z.number().int(), z.string(), z.number().int()])) }),
   /** A shop the player has opened: its stock as [item, price] pairs and the rate it buys pack items at. */
-  z.object({ t: z.literal('shop'), shop: z.string(), name: z.string(), stock: z.array(z.tuple([z.string(), z.number().int()])), buyRate: z.number() }),
+  z.object({ t: z.literal('shop'), shop: z.string(), name: z.string(), stock: z.array(z.tuple([z.string(), z.number().int()])), buyRate: z.number(),
+    /** Exchange only, where prices move with each unit: the cost of ten of each stocked item, and what each pack
+     *  stack (keyed `item:qty`) would fetch for [one, the whole stack]. */
+    quote: z.object({ buy10: z.record(z.number().int()), sell: z.record(z.tuple([z.number().int(), z.number().int()])) }).optional() }),
   /** The Exchange board: every open player listing and the viewer's own, as [id, item, qty, priceEach, sellerName], plus coins waiting to collect. */
   z.object({ t: z.literal('listings'), listings: z.array(z.tuple([z.number().int(), z.string(), z.number().int(), z.number().int(), z.string()])), mine: z.array(z.tuple([z.number().int(), z.string(), z.number().int(), z.number().int(), z.string()])), pending: z.number().int() }),
   z.object({ t: z.literal('skills'), xp: z.record(z.number().int()), hp: z.number().int() }),

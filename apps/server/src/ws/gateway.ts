@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import type { WebSocket } from 'ws';
-import { MAX_CLIENT_PACKET_BYTES, PROTOCOL_VERSION, TICK_MS, parseClientPacket, type ServerPacket } from '@hollowmere/shared';
+import { MAX_CLIENT_PACKET_BYTES, PROTOCOL_VERSION, TICK_MS, parseClientPacket, type ClientPacket, type ServerPacket } from '@hollowmere/shared';
 import type { TokenService } from '../auth/tokens.js';
+import type { AccessCheck } from '../auth/access.js';
 import type { GameEngine } from '../engine/engine.js';
 import type { createPersistence } from '../engine/persistence.js';
 import type { Gameplay } from '../engine/gameplay.js';
@@ -12,8 +13,28 @@ const BUCKET_SIZE = 20;
 const REFILL_PER_S = 10;
 
 /** Authenticates sockets, validates every packet, enforces rate limits and hands intents to the tick engine. */
-export function registerGateway(app: FastifyInstance, tokens: TokenService, engine: GameEngine, store: ReturnType<typeof createPersistence>, worldSeed: number, gameplay: Gameplay) {
+export function registerGateway(app: FastifyInstance, tokens: TokenService, engine: GameEngine, store: ReturnType<typeof createPersistence>, worldSeed: number, gameplay: Gameplay, access: AccessCheck) {
+  /** The socket that currently owns each account, from the moment its hello is accepted. */
   const online = new Map<number, WebSocket>();
+  let closing = false;
+
+  // Joining and leaving run one at a time per account. Without this a second tab loads the
+  // character before the first has saved it (undoing damage and movement), and a socket that
+  // closes half way through joining leaves a ghost in the world.
+  const turns = new Map<number, Promise<unknown>>();
+  const inTurn = <T>(accountId: number, work: () => Promise<T>): Promise<T> => {
+    const run = (turns.get(accountId) ?? Promise.resolve()).then(work);
+    const settled: Promise<unknown> = run.catch(() => {}).then(() => turns.get(accountId) === settled && turns.delete(accountId));
+    turns.set(accountId, settled);
+    return run;
+  };
+
+  engine.disconnect = (pid) => {
+    const s = online.get(pid);
+    if (!s) return;
+    try { s.send(JSON.stringify({ t: 'kick', reason: 'kicked_by_staff' })); } catch { /* already closing */ }
+    s.close(4002, 'kicked_by_staff');
+  };
 
   // The websocket route opts out of the global HTTP rate limit: the limit is per IP, so it would cap
   // joins from shared addresses (and any load test) at 120/min. The socket has its own defences instead:
@@ -24,16 +45,68 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
       send({ t: 'kick', reason });
       socket.close(4000, reason);
     };
+    const open = () => socket.readyState === socket.OPEN;
+    let accountId: number | null = null;
     let playerId: number | null = null;
     let characterId: number | null = null;
+    let greeted = false;
     let lastChatAt = 0;
     let lastGlobalAt = 0;
     let strikes = 0;
     let tokensLeft = BUCKET_SIZE;
     let last = Date.now();
-    const helloTimer = setTimeout(() => playerId === null && kick('auth_timeout'), HELLO_TIMEOUT_MS);
+    const helloTimer = setTimeout(() => accountId === null && kick('auth_timeout'), HELLO_TIMEOUT_MS);
 
-    socket.on('message', async (data, isBinary) => {
+    // Code 1012 (service restart), with no kick packet, so the client keeps trying to reconnect.
+    const restarting = () => socket.close(1012, 'server_restarting');
+    async function hello(packet: Extract<ClientPacket, { t: 'hello' }>) {
+      const claims = await tokens.verifyAccess(packet.token);
+      if (!claims || !claims.verified) return kick('auth_failed');
+      if (!open()) return;
+      clearTimeout(helloTimer);
+      const id = Number(claims.sub);
+      accountId = id;
+      await inTurn(id, async () => {
+        if (!open()) return;
+        if (closing) return restarting();
+        // Claim the account first: from here a ban or kick finds this socket.
+        const old = online.get(id);
+        online.set(id, socket);
+        if (old && old !== socket) {
+          try { old.send(JSON.stringify({ t: 'kick', reason: 'logged_in_elsewhere' })); } catch { /* already closing */ }
+          old.close(4001, 'logged_in_elsewhere');
+        }
+        await engine.leave(id); // the old session is saved before the character is read again
+        const now = await access(id);
+        if (!now) return kick('auth_failed');
+        if (now.banned) return kick('banned');
+        const ch = await store.load(id);
+        if (!ch) return kick('no_character');
+        if (!open()) return;
+        if (closing) return restarting();
+        const p = engine.join(id, ch.name, ch.x, ch.y, ch.energy, send);
+        playerId = id;
+        characterId = ch.characterId;
+        send({ t: 'welcome', v: PROTOCOL_VERSION, tickMs: TICK_MS, playerId: id, name: ch.name, x: p.x, y: p.y, energy: p.energy, worldSeed, mode: ch.mode, role: now.role, look: ch.appearance ?? null });
+        try {
+          await gameplay.join(p, ch.characterId, ch.hp, ch.mode, now.role, ch.appearance ?? null);
+        } catch (err) {
+          await engine.leave(id);
+          throw err;
+        }
+      });
+    }
+
+    /** One place for anything that fails while handling a packet: log it, tell the player, keep running. */
+    const failed = (err: unknown) => {
+      app.log.error({ err, player: accountId }, 'packet handling failed');
+      if (playerId === null) return kick('server_error');
+      send({ t: 'msg', text: 'Something went wrong. Try that again in a moment.', kind: 'bad' });
+    };
+
+    async function onMessage(data: { toString(): string }, isBinary: boolean) {
+      // A replaced or kicked socket may still deliver what was already on the wire.
+      if (!open() || closing) return;
       const now = Date.now();
       tokensLeft = Math.min(BUCKET_SIZE, tokensLeft + ((now - last) / 1000) * REFILL_PER_S);
       last = now;
@@ -44,33 +117,13 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
         if (++strikes >= MAX_STRIKES) return kick('malformed_packets');
         return send({ t: 'error', code: 'malformed', message: 'Packet rejected.' });
       }
-      if (playerId === null) {
+      if (!greeted) {
         if (packet.t !== 'hello') return kick('auth_required');
-        const claims = await tokens.verifyAccess(packet.token);
-        if (!claims || !claims.verified) return kick('auth_failed');
-        clearTimeout(helloTimer);
-        const id = Number(claims.sub);
-        const ch = await store.load(id);
-        if (!ch) return kick('no_character');
-        const old = online.get(id);
-        if (old) {
-          old.close(4001, 'logged_in_elsewhere');
-          await engine.leave(id);
-        }
-        online.set(id, socket);
-        playerId = id;
-        characterId = ch.characterId;
-        engine.disconnect = (pid) => {
-          const s = online.get(pid);
-          if (s) {
-            try { s.send(JSON.stringify({ t: 'kick', reason: 'kicked_by_staff' })); } catch { /* already closing */ }
-            s.close(4002, 'kicked_by_staff');
-          }
-        };
-        const p = engine.join(id, ch.name, ch.x, ch.y, ch.energy, send);
-        send({ t: 'welcome', v: PROTOCOL_VERSION, tickMs: TICK_MS, playerId: id, name: ch.name, x: p.x, y: p.y, energy: p.energy, worldSeed, mode: ch.mode, role: claims.role, look: ch.appearance ?? null });
-        return gameplay.join(p, ch.characterId, ch.hp, ch.mode, claims.role, ch.appearance ?? null);
+        greeted = true;
+        return hello(packet);
       }
+      // Until the join finishes there is nobody to act for. A second hello is ignored too.
+      if (playerId === null || packet.t === 'hello') return;
       switch (packet.t) {
         case 'appearance': {
           if (characterId === null) return;
@@ -102,15 +155,36 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
           if (me) gameplay.handle(me, packet);
         }
       }
-    });
+    }
+
+    socket.on('message', (data, isBinary) => void onMessage(data, isBinary).catch(failed));
+    // An 'error' with no listener is thrown, which would end the process.
+    socket.on('error', (err) => app.log.warn({ err, player: accountId }, 'socket error'));
     socket.on('close', () => {
       clearTimeout(helloTimer);
-      if (playerId !== null && online.get(playerId) === socket) {
-        online.delete(playerId);
-        engine.leave(playerId).catch((err) => app.log.error({ err }, 'save on disconnect failed'));
-      }
+      const id = accountId;
+      if (id === null) return;
+      // In turn, so it runs after any join still in progress on this socket.
+      inTurn(id, async () => {
+        if (online.get(id) !== socket) return;
+        online.delete(id);
+        await engine.leave(id);
+      }).catch((err) => app.log.error({ err }, 'save on disconnect failed'));
     });
   });
 
-  return { online };
+  /**
+   * A deploy or restart. Tells everyone, then saves the whole world while the sockets are
+   * still open, so a dead connection that is slow to close cannot hold up the saving.
+   */
+  async function shutdown() {
+    closing = true;
+    engine.halt();
+    for (const p of engine.players.values()) p.send({ t: 'chat', from: 'Hollowmere', channel: 'system', text: 'The server is restarting. Your progress is being saved; you can rejoin in a minute.' });
+    await Promise.allSettled([...turns.values()]);
+    await engine.stop();
+    await gameplay.idle();
+  }
+
+  return { online, shutdown };
 }

@@ -15,4 +15,5 @@ WORKDIR /app
 COPY --from=build /out ./
 USER node
 EXPOSE 8080
-CMD ["sh", "-c", "node dist/db/migrate.js && node dist/main.js"]
+# exec, so that node itself receives the stop signal and can save before it exits.
+CMD ["sh", "-c", "node dist/db/migrate.js && exec node dist/main.js"]

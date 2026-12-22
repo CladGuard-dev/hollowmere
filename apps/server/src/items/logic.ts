@@ -174,7 +174,12 @@ export function buyFromShop(data: GameData, c: Containers, shop: ShopDef, key: s
   checkQty(qty);
   const entry = shop.stock.find((e) => e.item === key);
   if (!entry) throw new ItemError('not_stocked', "This shop doesn't sell that.");
-  const cost = entry.price * qty;
+  return buyFor(data, c, key, qty, entry.price * qty);
+}
+
+/** Pays `cost` coins for `qty` of an item. The caller has already worked out the price. */
+export function buyFor(data: GameData, c: Containers, key: string, qty: number, cost: number) {
+  checkQty(qty);
   if (cost > MAX_STACK) throw new ItemError('bad_quantity', 'That is too many at once.');
   if (countOf(c, 'coins') < cost) throw new ItemError('not_enough_coins', "You can't afford that.");
   addToInventory(data, c, key, qty); // throws before anything moves if the pack can't hold it
@@ -191,7 +196,14 @@ export function sellToShop(data: GameData, c: Containers, shop: ShopDef, slot: n
   if (d.tradeable === false) throw new ItemError('not_sellable', "The shop won't buy that.");
   const n = Math.min(qty, s.qty);
   checkQty(n);
-  const gain = sellPrice(data, shop, s.item) * n;
+  return sellFor(data, c, slot, n, sellPrice(data, shop, s.item) * n);
+}
+
+/** Hands over `n` of the stack in a slot for `gain` coins. The caller has already checked they may be sold. */
+export function sellFor(data: GameData, c: Containers, slot: number, n: number, gain: number) {
+  const s = c.inventory[slot];
+  if (!s) throw new ItemError('empty_slot', 'There is nothing there.');
+  checkQty(n);
   const coinStack = c.inventory.find((x) => x?.item === 'coins');
   if (coinStack && coinStack.qty + gain > MAX_STACK) throw new ItemError('stack_full', 'Your coin stack is full.');
   if (!coinStack && freeSlots(c) === 0 && n < s.qty) throw new ItemError('inventory_full', 'Make room in your pack for the coins first.');

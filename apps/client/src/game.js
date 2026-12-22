@@ -583,26 +583,27 @@ function renderAdminSel(){const el=$('adm-sel');if(!el)return;
   el.querySelectorAll('[data-qty]').forEach(inp=>inp.onchange=()=>{const s=admSel.find(x=>x.k===inp.dataset.qty);if(s)s.qty=Math.max(1,Math.min(1000000,Math.floor(+inp.value)||1))})}
 function openAdmin(focus){if(!NET.online)return;ctx='admin';
   const near=[...new Set([myName,...[...remotes.values()].map(r=>r.name)])].filter(Boolean);
-  dialog(`<div class="row" style="justify-content:space-between;margin:0 0 2px"><h2 style="margin:0">${focus==='give'?'Give items':'Admin panel'}</h2><button data-close class="xbtn" aria-label="Close">✕</button></div>
+  const full=myRole==='admin';/* giving items and setting levels are admin only */
+  dialog(`<div class="row" style="justify-content:space-between;margin:0 0 2px"><h2 style="margin:0">${focus==='give'?'Give items':full?'Admin panel':'Staff panel'}</h2><button data-close class="xbtn" aria-label="Close">✕</button></div>
   <h3 class="admsec">Player</h3>
   <div class="row" style="margin:4px 0"><input id="adm-name" placeholder="Player name (must be online)" value="${esc(admTarget)}" aria-label="Player name" style="flex:1"></div>
   ${near.length?`<div class="row" style="margin:2px 0">${near.map(n=>`<button data-near="${esc(n)}" style="min-height:30px">${esc(n)}</button>`).join('')}</div>`:''}
-  <h3 class="admsec">Give items <span class="muted" id="adm-count" style="font-family:Manrope;font-size:12px;letter-spacing:0"></span></h3>
+  ${full?`<h3 class="admsec">Give items <span class="muted" id="adm-count" style="font-family:Manrope;font-size:12px;letter-spacing:0"></span></h3>
   <div id="adm-sel"></div>
   <div class="row" style="margin:6px 0"><input id="adm-find" placeholder="Search every item in the game" value="${esc(admFind)}" aria-label="Search items" style="flex:1"></div>
   <div class="list" id="adm-list" style="max-height:190px;overflow-y:auto"></div>
-  <div class="row" style="margin-top:8px"><button id="adm-give" class="sel">Give selected items</button></div>
-  ${focus==='give'?'':`<h3 class="admsec">Set a level</h3>
-  <div class="row" style="margin:4px 0"><select id="adm-skill" aria-label="Skill" style="flex:1">${SK.map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select><input id="adm-lvl" type="number" min="1" max="99" value="99" aria-label="Level" style="width:76px"><button id="adm-setlvl" class="sel">Set level</button></div>
+  <div class="row" style="margin-top:8px"><button id="adm-give" class="sel">Give selected items</button></div>`:''}
+  ${focus==='give'?'':`${full?`<h3 class="admsec">Set a level</h3>
+  <div class="row" style="margin:4px 0"><select id="adm-skill" aria-label="Skill" style="flex:1">${SK.map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select><input id="adm-lvl" type="number" min="1" max="99" value="99" aria-label="Level" style="width:76px"><button id="adm-setlvl" class="sel">Set level</button></div>`:''}
   <h3 class="admsec">Announce</h3>
   <div class="row" style="margin:4px 0"><input id="adm-ann" placeholder="Message to every player" aria-label="Announcement" style="flex:1"><button id="adm-annb">Announce</button></div>
   <h3 class="admsec">Kick</h3>
   <div class="row" style="margin:4px 0"><button id="adm-kick">Kick the named player</button></div>`}`,()=>{
   box.querySelectorAll('[data-near]').forEach(b=>b.onclick=()=>{$('adm-name').value=b.dataset.near;admTarget=b.dataset.near});
   $('adm-name').oninput=e=>admTarget=e.target.value;
-  const se=$('adm-find');se.oninput=()=>{admFind=se.value;renderAdminList()};
+  const se=$('adm-find');if(se)se.oninput=()=>{admFind=se.value;renderAdminList()};
   renderAdminList();renderAdminSel();
-  $('adm-give').onclick=()=>{const name=$('adm-name').value.trim();if(!name)return msg('Type the player name first.','bad');if(!admSel.length)return msg('Add at least one item first.','bad');
+  const gv=$('adm-give');if(gv)gv.onclick=()=>{const name=$('adm-name').value.trim();if(!name)return msg('Type the player name first.','bad');if(!admSel.length)return msg('Add at least one item first.','bad');
     for(const s of admSel)NET.chat(`/give ${name} ${s.k} ${s.qty}`,'local');
     admSel=[];closeDlg()};
   const sl=$('adm-setlvl');if(sl)sl.onclick=()=>{const name=$('adm-name').value.trim();if(!name)return msg('Type the player name first.','bad');const lvl=Math.max(1,Math.min(99,Math.floor(+$('adm-lvl').value)||1));NET.chat(`/setlevel ${name} ${$('adm-skill').value} ${lvl}`,'local')};
@@ -638,12 +639,12 @@ function openListings(){if(!listingsState)return;ctx='listings';const st=listing
 /* Server-judged achievements and renown while online (the server pays the rewards). */
 let srvAch=null,srvRenown=0;
 function openShopOnline(){if(!shopState)return;ctx='shopon';const st=shopState;
-  const sellRows=S.inv.map((s,sl)=>{if(!s||s.id==='coins')return'';ensureItem(s.id);const d=I[s.id];if(d.gd&&d.gd.tradeable===false)return'';const price=Math.max(1,Math.floor((d.v||0)*st.buyRate));return`<div class="li"><img src="${icon(s.id)}" alt=""><span>${esc(d.n)}${s.n>1?' ×'+s.n:''}<br><small class="muted">sells for ${price} coins</small></span><button data-sell="${sl}">Sell 1</button>${s.n>1?`<button data-sellall="${sl}">Sell all</button>`:''}</div>`}).join('');
-  dialog(`<h2>${esc(st.name)}</h2><p class="muted">You carry ${count('coins')} coins. The shop buys at ${Math.round(st.buyRate*100)}% of an item's worth.</p><div class="bcols"><div class="list">${st.stock.map(([k,price])=>{ensureItem(k);return`<div class="li"><img src="${icon(k)}" alt=""><span>${esc(I[k].n)}<br><small class="muted">${price} coins</small></span><button data-buy="${k}" data-price="${price}">Buy 1</button><button data-buy10="${k}" data-price="${price}">Buy 10</button></div>`}).join('')}</div><div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">Your pack</b></div><div class="list">${sellRows||'<p class="muted">Nothing to sell.</p>'}</div></div></div>`,()=>{
+  const sellRows=S.inv.map((s,sl)=>{if(!s||s.id==='coins')return'';ensureItem(s.id);const d=I[s.id];if(d.gd&&d.gd.tradeable===false)return'';const q=st.quote&&st.quote.sell[s.id+':'+s.n];if(st.quote&&!q)return'';const price=q?q[0]:Math.max(1,Math.floor((d.v||0)*st.buyRate));return`<div class="li"><img src="${icon(s.id)}" alt=""><span>${esc(d.n)}${s.n>1?' ×'+s.n:''}<br><small class="muted">sells for ${price} coins${q&&s.n>1?(s.n>10000?', 10000 for ':', all for ')+q[1]:''}</small></span><button data-sell="${sl}">Sell 1</button>${s.n>1?`<button data-sellall="${sl}">Sell all</button>`:''}</div>`}).join('');
+  dialog(`<h2>${esc(st.name)}</h2><p class="muted">You carry ${count('coins')} coins. ${st.quote?'Prices move with every unit traded.':`The shop buys at ${Math.round(st.buyRate*100)}% of an item's worth.`}</p><div class="bcols"><div class="list">${st.stock.map(([k,price])=>{ensureItem(k);return`<div class="li"><img src="${icon(k)}" alt=""><span>${esc(I[k].n)}<br><small class="muted">${price} coins${st.quote&&st.quote.buy10[k]?', ten for '+st.quote.buy10[k]:''}</small></span><button data-buy="${k}" data-price="${price}">Buy 1</button><button data-buy10="${k}" data-price="${price}">Buy 10</button></div>`}).join('')}</div><div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">Your pack</b></div><div class="list">${sellRows||'<p class="muted">Nothing to sell.</p>'}</div></div></div>`,()=>{
   box.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>NET.shop('buy',{item:b.dataset.buy,qty:1}));
   box.querySelectorAll('[data-buy10]').forEach(b=>b.onclick=()=>NET.shop('buy',{item:b.dataset.buy10,qty:10}));
   box.querySelectorAll('[data-sell]').forEach(b=>b.onclick=()=>NET.shop('sell',{slot:+b.dataset.sell,qty:1}));
-  box.querySelectorAll('[data-sellall]').forEach(b=>b.onclick=()=>{const s=S.inv[+b.dataset.sellall];if(s)NET.shop('sell',{slot:+b.dataset.sellall,qty:s.n})})},true)}
+  box.querySelectorAll('[data-sellall]').forEach(b=>b.onclick=()=>{const s=S.inv[+b.dataset.sellall];if(s)NET.shop('sell',{slot:+b.dataset.sellall,qty:Math.min(s.n,10000)})})},true)}
 function openAnvil(){if(NET.online)return openStation('anvil');dialog(`<h2>Anvil</h2><p class="muted">Smithing ${L('smithing')}. Bars: ${count('rust_bar')} rustite, ${count('grey_bar')} greystone.</p><div class="list">${SMITH.map(([k,bar,n,req],i)=>`<div class="li"><img src="${icon(k)}" alt=""><span>${esc(I[k].n)}<br><small class="muted">${n} ${I[bar].n.toLowerCase()}s · level ${req}</small></span><button data-sm="${i}">Forge</button></div>`).join('')}</div>`,()=>{
   box.querySelectorAll('[data-sm]').forEach(b=>b.onclick=()=>{const[k,bar,n,req,x]=SMITH[+b.dataset.sm];if(L('smithing')<req)return msg(`You need Smithing ${req}.`,'bad');if(count(bar)<n)return msg(`You need ${n} ${I[bar].n.toLowerCase()}s.`,'bad');remove(bar,n);add(k);xp('smithing',x);E('forge_'+k);msg(`You hammer out a ${I[k].n.toLowerCase()}.`,'good');openAnvil()})})}
 /* Online crafting dialogs. The server still checks the station, tool, level and materials. */
@@ -2364,7 +2365,7 @@ function onGame(p){
     else if(ctx&&ctx.startsWith('station:')){const[,kind,shrine]=ctx.split(':');openStation(kind,shrine)}
     else if(ctx&&ctx.startsWith('packcraft:'))openPackCraft(ctx.slice(10))}
   else if(p.t==='bank'){S.bank=p.slots.map(([sl,k,q])=>{ensureItem(k);return{id:k,n:q,slot:sl}});openBank()}
-  else if(p.t==='shop'){shopState={key:p.shop,name:p.name,stock:p.stock,buyRate:p.buyRate};openShopOnline()}
+  else if(p.t==='shop'){shopState={key:p.shop,name:p.name,stock:p.stock,buyRate:p.buyRate,quote:p.quote};openShopOnline()}
   else if(p.t==='listings'){if(typeof lastPending==='number'&&p.pending>lastPending)SFX.sold();lastPending=p.pending;listingsState=p;openListings()}
   else if(p.t==='achievements'){const prev=srvAch;srvAch=new Set(p.unlocked);srvRenown=p.renown;if(prev)for(const k of p.unlocked)if(!prev.has(k)){const a=(GD.achievements||[]).find(x=>x.key===k);if(a)banner(a.name,'Achievement unlocked',1)}render()}
   else if(p.t==='trade'){tradeState=p;if(p.state==='requested')openTradeRequest(p);else if(p.state==='open')openTrade();else{closeDlg();tradeState=null;if(p.state==='declined')msg(p.partner+' does not want to trade.','bad');else if(p.state==='cancelled')msg('The trade was cancelled.','bad')}}
@@ -2389,7 +2390,7 @@ const handlers={game:onGame,
   chat(from,ch,text){msg(`${ch==='global'?'[World] ':''}${from}: ${text}`,'chat');if(ch!=='system')setBubble(from,text)},
   error(code,m){if(code==='cannot_move'){P.path=[];P.act=null}msg(m,'bad')},
   closed(r){closeForum();$('netst').textContent=r==='reconnecting'?'Reconnecting…':'Offline';$('netst').className=r==='reconnecting'?'wait':'';const ab=$('adminbtn');if(ab)ab.style.display='none';myBubble=null;const ls=$('lsrv');if(ls){ls.classList.remove('on');ls.querySelector('b').textContent=r==='reconnecting'?'Reconnecting':'Offline'}if(r!=='reconnecting'){$('chatin').hidden=true;for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();goOfflineMons();S.danger=false;document.body.classList.remove('deepwild');syncObjs();try{load(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){}render();msg(r==='logged_in_elsewhere'?'You logged in somewhere else.':'Disconnected from the server. You can keep playing offline.','bad')}}};
-$('chatin').addEventListener('keydown',e=>{if(e.key!=='Enter')return;const v=e.target.value.trim();if(!v)return;if(v==='/give'&&NET.online&&(myRole==='admin'||myRole==='moderator')){e.target.value='';openAdmin('give');return}const g=v.startsWith('/g ');NET.chat(g?v.slice(3):v,g?'global':'local');e.target.value=''});
+$('chatin').addEventListener('keydown',e=>{if(e.key!=='Enter')return;const v=e.target.value.trim();if(!v)return;if(v==='/give'&&NET.online&&myRole==='admin'){e.target.value='';openAdmin('give');return}const g=v.startsWith('/g ');NET.chat(g?v.slice(3):v,g?'global':'local');e.target.value=''});
 function closeLogin(){$('login').classList.remove('open')}
 function openNews(){dialog(`<h2>Hollowmere News</h2><p><b style="color:var(--gold)">Hollowmere is live.</b> The realm is open: create an account, confirm your email, and your character saves on the server — log in on any device and carry on where you left off.</p><p class="muted">Latest changes: characters have been rebuilt with shaped bodies, woven cloth and proper faces, and the townsfolk now dress their roles — the captain wears mail with sword and shield, the smith has his apron, the trader carries a pack, and farmers have straw hats and pitchforks. You now face the way you walk and strides match the ground, chat appears above characters' heads, staff have an admin panel with an item catalogue, and the login screen and panels have this new wood-and-gold look.</p>`,null)}
 const lnb=$('lnews');if(lnb)lnb.onclick=()=>openNews();

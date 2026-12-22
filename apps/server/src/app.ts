@@ -1,4 +1,4 @@
-import Fastify from 'fastify';
+import Fastify, { type FastifyRequest } from 'fastify';
 import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
@@ -26,52 +26,85 @@ import { createAdminService } from './admin/service.js';
 import { registerAdminRoutes } from './admin/routes.js';
 import { registerForumRoutes } from './forum/routes.js';
 import { createItemService } from './items/service.js';
+import { createAccessCheck } from './auth/access.js';
+import { createReportsService } from './forum/reports.js';
+import { audit } from './lib/audit.js';
+import { clientIp } from './lib/client-ip.js';
 
 export const WORLD_SEED = 20261220;
 
 export async function buildApp(cfg: Config) {
   const gameData = loadGameData();
   const world = new World();
-  const app = Fastify({ logger: cfg.NODE_ENV === 'test' ? false : { level: 'info' }, trustProxy: true, bodyLimit: 16 * 1024 });
+  const app = Fastify({ logger: cfg.NODE_ENV === 'test' ? false : { level: 'info' }, trustProxy: false, bodyLimit: 16 * 1024 });
   const { db, close: closeDb } = createDb(cfg.DATABASE_URL);
-  const redis = new Redis(cfg.REDIS_URL, { maxRetriesPerRequest: 2, enableOfflineQueue: false, lazyConnect: true });
-  await redis.connect();
+  // Redis only holds rate-limit counters, so losing it must never take the game down. Commands fail
+  // fast (and the limiter then lets requests through) while ioredis keeps reconnecting.
+  const redis = new Redis(cfg.REDIS_URL, { maxRetriesPerRequest: 2, enableOfflineQueue: false, lazyConnect: true, commandTimeout: 1_000, connectTimeout: 5_000 });
+  let redisLoggedAt = 0;
+  redis.on('error', (err) => {
+    if (Date.now() - redisLoggedAt < 30_000) return; // one line per outage burst, not one per retry
+    redisLoggedAt = Date.now();
+    app.log.error({ err }, 'redis error');
+  });
+  await redis.connect().catch((err) => app.log.error({ err }, 'redis unreachable at start'));
   const mailer = createMailer(cfg.SMTP_URL, cfg.MAIL_FROM);
   const tokens = createTokenService(cfg.JWT_SECRET, cfg.ACCESS_TOKEN_TTL_S);
-  const auth = createAuthService({ db, mailer, tokens, publicOrigin: cfg.PUBLIC_ORIGIN, refreshTtlS: cfg.REFRESH_TOKEN_TTL_S, spawn: world.spawn });
+  const auth = createAuthService({ db, mailer, tokens, publicOrigin: cfg.PUBLIC_ORIGIN, refreshTtlS: cfg.REFRESH_TOKEN_TTL_S, spawn: world.spawn, onMailError: (err, accountId) => app.log.error({ err, accountId }, 'could not send mail') });
 
   await app.register(helmet, { contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } } });
   await app.register(cors, { origin: [cfg.PUBLIC_ORIGIN], credentials: true, methods: ['GET', 'POST'] });
   await app.register(cookie);
-  await app.register(rateLimit, { global: true, max: 120, timeWindow: '1 minute', redis, nameSpace: 'hm:rl:' });
+  // Added before the websocket plugin, so it runs before the plugin closes the sockets.
+  let gateway: ReturnType<typeof registerGateway> | undefined;
+  app.addHook('preClose', async () => {
+    await gateway?.shutdown();
+    // Sockets that never answer the close must not keep the process waiting.
+    setTimeout(() => app.websocketServer.clients.forEach((s) => s.terminate()), 2_000).unref();
+  });
+  const ipOf = (req: FastifyRequest) => clientIp(req, cfg.NODE_ENV === 'production');
+  await app.register(rateLimit, { keyGenerator: ipOf, skipOnError: true, global: true, max: 120, timeWindow: '1 minute', redis, nameSpace: 'hm:rl:' });
   await app.register(websocket, { options: { maxPayload: 4096 } });
 
   const store = createPersistence(db, { spawn: world.spawn, crops: gameData.cropMap });
   const engine = new GameEngine(world, store, app.log);
   const items = createItemService(db, gameData);
-  const gameplay = new Gameplay(engine, items, gameData, Math.random, store, createProgressService(db), createFarmingService(db), createQuestService(db), createListingsService(db));
+  const reports = createReportsService(db);
+  const access = createAccessCheck(db);
+  const gameplay = new Gameplay(engine, items, gameData, Math.random, store, createProgressService(db), createFarmingService(db), createQuestService(db), createListingsService(db), reports, (action, actor, target, data) => audit(db, action, { actor, data, ...(target === undefined ? {} : { target }) }));
   engine.hooks = gameplay;
-  registerAuthRoutes(app, auth, { secureCookies: cfg.NODE_ENV === 'production', loginLimit: cfg.LOGIN_RATE_LIMIT, sameSite: cfg.COOKIE_SAMESITE });
-  const gateway = registerGateway(app, tokens, engine, store, WORLD_SEED, gameplay);
-  registerAdminRoutes(app, tokens, createAdminService(db, items, gameData), (accountId) => {
-    const s = gateway.online.get(accountId);
+  registerAuthRoutes(app, auth, { secureCookies: cfg.NODE_ENV === 'production', loginLimit: cfg.LOGIN_RATE_LIMIT, sameSite: cfg.COOKIE_SAMESITE, clientIp: ipOf });
+  gateway = registerGateway(app, tokens, engine, store, WORLD_SEED, gameplay, access);
+  const { online } = gateway;
+  registerAdminRoutes(app, tokens, access, createAdminService(db, items, gameData), reports, (accountId, role) => {
+    // A role change reaches a player who is already in the world.
+    const d = gameplay.data.get(accountId);
+    if (d) d.role = role;
+  }, (accountId) => {
+    const s = online.get(accountId);
     if (s) {
       try { s.send(JSON.stringify({ t: 'kick', reason: 'banned' })); } catch { /* socket already going away */ }
       s.close(4003, 'banned');
     }
   });
 
-  registerForumRoutes(app, db, tokens, gameData.skills);
-  app.get('/healthz', async (_req, reply) => {
+  registerForumRoutes(app, db, tokens, gameData.skills, access, reports);
+  // Liveness, for the platform's routing check: the process answers and the world is still ticking.
+  // It deliberately ignores Postgres and Redis, because a brief blip in either must not take the
+  // only machine out of rotation. Neither check is rate limited.
+  app.get('/livez', { config: { rateLimit: false } }, async (_req, reply) => {
+    const ok = engine.alive();
+    return reply.status(ok ? 200 : 503).send({ ok });
+  });
+  app.get('/healthz', { config: { rateLimit: false } }, async (_req, reply) => {
     const checks = { db: false, redis: false };
     try { await db.execute(sql`select 1`); checks.db = true; } catch {}
     try { checks.redis = (await redis.ping()) === 'PONG'; } catch {}
     const ok = checks.db && checks.redis;
-    return reply.status(ok ? 200 : 503).send({ ok, ...checks, items: gameData.items.length, online: gateway.online.size, tick: engine.stats() });
+    return reply.status(ok ? 200 : 503).send({ ok, ...checks, items: gameData.items.length, online: online.size, tick: engine.stats() });
   });
 
   app.addHook('onClose', async () => {
-    for (const s of gateway.online.values()) s.close(1001, 'server_shutdown');
     await engine.stop();
     mailer.close();
     redis.disconnect();

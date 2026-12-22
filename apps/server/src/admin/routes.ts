@@ -2,22 +2,25 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { AuthError } from '../auth/service.js';
 import type { TokenService } from '../auth/tokens.js';
+import type { AccessCheck } from '../auth/access.js';
+import type { createReportsService } from '../forum/reports.js';
 import type { AdminService, Role } from './service.js';
 
 const RANK: Record<string, number> = { player: 0, moderator: 1, admin: 2 };
 
 /**
- * Staff HTTP API. Guarded by a normal access token whose account role is
- * moderator or admin (the role rides in the token, so a role change takes
- * effect at the next login or token refresh, within the access token TTL).
+ * Staff HTTP API. Guarded by a normal access token; the role is read from the
+ * database on every call, so a demotion or a ban takes effect at once.
  * Banning also kicks the player out of the world straight away.
  */
-export function registerAdminRoutes(app: FastifyInstance, tokens: TokenService, admin: AdminService, kick: (accountId: number) => void) {
+export function registerAdminRoutes(app: FastifyInstance, tokens: TokenService, access: AccessCheck, admin: AdminService, reports: ReturnType<typeof createReportsService>, onRole: (accountId: number, role: Role) => void, kick: (accountId: number) => void) {
   const guard = async (req: { headers: Record<string, unknown> }, min: Role): Promise<number> => {
     const h = req.headers.authorization;
     const claims = typeof h === 'string' && h.startsWith('Bearer ') ? await tokens.verifyAccess(h.slice(7)) : null;
     if (!claims) throw new AuthError(401, 'invalid_session', 'Staff sign-in required.');
-    if ((RANK[claims.role] ?? 0) < (RANK[min] ?? 0)) throw new AuthError(403, 'forbidden', 'Your role cannot do that.');
+    const now = await access(Number(claims.sub));
+    if (!now || now.banned) throw new AuthError(401, 'invalid_session', 'Staff sign-in required.');
+    if ((RANK[now.role] ?? 0) < (RANK[min] ?? 0)) throw new AuthError(403, 'forbidden', 'Your role cannot do that.');
     return Number(claims.sub);
   };
   const body = <T extends z.ZodTypeAny>(schema: T, b: unknown): z.infer<T> => {
@@ -48,7 +51,28 @@ export function registerAdminRoutes(app: FastifyInstance, tokens: TokenService, 
     const actor = await guard(req, 'admin');
     const b = body(z.object({ accountId: z.number().int().positive(), role: z.enum(['player', 'moderator', 'admin']) }), req.body);
     await admin.setRole(actor, b.accountId, b.role);
+    onRole(b.accountId, b.role);
     return { ok: true };
+  });
+  const idParam = (req: { params: unknown }) => {
+    const id = Number((req.params as { id: string }).id);
+    if (!Number.isInteger(id) || id < 1 || id > 2_147_483_647) throw new AuthError(400, 'invalid_input', 'Bad id.');
+    return id;
+  };
+  app.post('/admin/forum/posts/:id/delete', async (req) => {
+    const actor = await guard(req, 'moderator');
+    await admin.deletePost(actor, idParam(req));
+    return { ok: true };
+  });
+  app.post('/admin/forum/threads/:id/delete', async (req) => {
+    const actor = await guard(req, 'moderator');
+    await admin.deleteThread(actor, idParam(req));
+    return { ok: true };
+  });
+  app.get('/admin/reports', async (req) => {
+    await guard(req, 'moderator');
+    const before = Number((req.query as { before?: string }).before);
+    return reports.list(Number.isInteger(before) && before > 0 && before <= 2_147_483_647 ? before : undefined);
   });
   app.post('/admin/grant', async (req) => {
     const actor = await guard(req, 'admin');

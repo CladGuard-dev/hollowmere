@@ -5,6 +5,9 @@
 # See deploy/DEPLOY.md for the full runbook (database, Redis, secrets).
 app = "hollowmere-server"
 primary_region = "lhr"
+# On deploy the server tells players, saves everyone and exits. It gives itself 25s, so allow 30.
+kill_signal = "SIGTERM"
+kill_timeout = "30s"
 
 [build]
   dockerfile = "apps/server/Dockerfile"
@@ -22,11 +25,13 @@ primary_region = "lhr"
   auto_stop_machines = false
   min_machines_running = 1
 
-  # /healthz also pings Postgres and Redis. The grace period covers the database
+  # This check decides routing, so it asks only whether the process and its tick loop are alive:
+  # a brief Postgres or Redis blip must not take the one machine out of rotation. /healthz
+  # reports those, for people and monitoring. The grace period covers the database
   # migrations the container runs before the server starts listening.
   [[http_service.checks]]
     method = "GET"
-    path = "/healthz"
+    path = "/livez"
     interval = "30s"
     timeout = "5s"
     grace_period = "60s"

@@ -96,7 +96,8 @@ describe('tick engine', () => {
     const e = new GameEngine(world, store, quiet);
     e.join(42, 'Cy', world.spawn.x, world.spawn.y, 5000, () => {});
     await e.leave(42);
-    expect(saved.at(-1)).toEqual({ id: 42, x: world.spawn.x, y: world.spawn.y, energy: 5000 });
+    // by id: autosaves queued by earlier tests may still be landing
+    expect(saved.filter((x) => x.id === 42).at(-1)).toEqual({ id: 42, x: world.spawn.x, y: world.spawn.y, energy: 5000 });
   });
 
   it('keeps ticks fast with 250 moving players', () => {
