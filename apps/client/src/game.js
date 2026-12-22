@@ -1395,7 +1395,7 @@ const SKINS=[0xf3d3b3,0xeec39f,0xe0b090,0xd09a78,0xbc7f56,0x9a6a48,0x7c4f30,0x5d
 const DEFLOOK={female:false,skin:0xd09a78,hair:0x3a2416,tunic:0x3d5a80,hairStyle:0,beard:false};
 let myLook=null,lookAsked=false;
 function lookToFig(l){return{tunic:l.tunic,hair:l.hair,legs:0x3b3328,skin:l.skin,female:!!l.female,hairStyle:l.hairStyle,bald:l.hairStyle===3,beard:l.beard?l.hair:0}}
-function setMyFigure(fp){const nf=(MODELS.ready&&modelFigure(fp.female?'peasant-girl':'peasant-man'))||figure(fp);nf.g.position.copy(pl.g.position);nf.g.rotation.copy(pl.g.rotation);scene.remove(pl.g);pl=nf;scene.add(pl.g);handGripY=pl.model?-.04:-.3;hand=pl.model?pl.wrap('handR'):pl.arms[1].el;for(const k in handTools){hand.add(handTools[k]);handTools[k].position.set(0,handGripY,.01)}gearKey='';updateGear()}
+function setMyFigure(fp){const nf=(PLAYER_MODELS&&MODELS.ready&&modelFigure(fp.female?'peasant-girl':'peasant-man'))||figure(fp);nf.g.position.copy(pl.g.position);nf.g.rotation.copy(pl.g.rotation);scene.remove(pl.g);pl=nf;scene.add(pl.g);handGripY=pl.model?-.04:-.3;hand=pl.model?pl.wrap('handR'):pl.arms[1].el;for(const k in handTools){hand.add(handTools[k]);handTools[k].position.set(0,handGripY,.01)}gearKey='';updateGear()}
 function openCreate(){const d={...(myLook||(NET.online?DEFLOOK:(S.look||DEFLOOK)))};
   const sw=(arr,key)=>`<div class="row" style="flex-wrap:wrap;gap:6px">${arr.map(c=>`<button data-sw="${key}:${c}" style="width:36px;height:36px;min-height:36px;border-radius:9px;background:#${c.toString(16).padStart(6,'0')};border:3px solid ${d[key]===c?'#ffd84a':'#00000066'};padding:0" aria-label="Colour"></button>`).join('')}</div>`;
   const seg=(key,opts)=>`<div class="row" style="flex-wrap:wrap;gap:6px">${opts.map(([v,t])=>`<button data-sg="${key}:${v}" class="${String(d[key])===String(v)?'sel':''}" style="min-height:36px">${t}</button>`).join('')}</div>`;
@@ -1417,9 +1417,15 @@ function openCreate2(d){const keep=myLook;myLook=d;openCreate();myLook=keep}
 /* Proper models (Mixamo characters converted to glTF): players and other players use these once
    loaded; the code-built figures remain the fallback if anything fails to load. */
 const MODELS={ready:false,chars:{},clips:{}};
+/* Player characters (yours and other players') use the traditional code-built
+   figures, not the Mixamo models — John's call, 2026-12-22. Townsfolk too, at
+   his follow-up the same day, so the model assets are not even downloaded.
+   Flip these constants to bring the models back. */
+const PLAYER_MODELS=false;
+const NPC_MODELS=false;
 let modelsOff=false;try{modelsOff=localStorage.getItem('hm_models')==='off'}catch(e){}
 function stripRootXZ(clip){for(const t of clip.tracks)if(t.name==='mixamorig:Hips.position'){const v=t.values;for(let i=0;i<v.length;i+=3){v[i]=0;v[i+2]=0}}}
-async function loadModels(){if(modelsOff||!THREE.GLTFLoader||!THREE.SkeletonUtils)return;const L=new THREE.GLTFLoader();
+async function loadModels(){if(modelsOff||(!PLAYER_MODELS&&!NPC_MODELS)||!THREE.GLTFLoader||!THREE.SkeletonUtils)return;const L=new THREE.GLTFLoader();
   const get=async n=>{const r=await fetch('models/'+n+'.b64');if(!r.ok)throw new Error(n);const t=(await r.text()).replace(/\s/g,'');const bin=atob(t);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new Promise((res,rej)=>L.parse(u.buffer,'',res,rej))};
   try{
     for(const k of['peasant-man','peasant-girl','paladin'])MODELS.chars[k]=await get(k);
@@ -1467,11 +1473,11 @@ function modelPosePlayer(now,dt,pDist){const f=pl;let tool=null;const a=P.act;
   if(P.swing&&f.swSeen!==P.swing){f.swSeen=P.swing;const w=wb(),it=S.eq.w&&ensureItem(S.eq.w);playSwingAnim(f,it?.look?.piece||it?.wt||'sword',w.style,w.spd)}
   else if(a&&!P.path.length&&a.type==='obj'&&a.o&&a.o.t==='spot'){tool='rod';if(f.actSeen!==a){f.actSeen=a;f.play('cast',true)}}
   const spd=dt>0?pDist/dt:0;modelDrive(f,dt,spd>.3,S.run&&spd>2.1,spd);return tool}
-function refreshRemote(r){if(!MODELS.ready)return;const nf=modelFigure(r.look?(r.look.female?'peasant-girl':'peasant-man'):(r.id%2===0?'peasant-girl':'peasant-man'));if(!nf)return;nf.g.position.copy(r.f.g.position);nf.g.rotation.copy(r.f.g.rotation);scene.remove(r.f.g);r.f=nf;nf.g.userData.rp=r;scene.add(nf.g)}
+function refreshRemote(r){if(!PLAYER_MODELS||!MODELS.ready)return;const nf=modelFigure(r.look?(r.look.female?'peasant-girl':'peasant-man'):(r.id%2===0?'peasant-girl':'peasant-man'));if(!nf)return;nf.g.position.copy(r.f.g.position);nf.g.rotation.copy(r.f.g.rotation);scene.remove(r.f.g);r.f=nf;nf.g.userData.rp=r;scene.add(nf.g)}
 /* Townsfolk get the proper models too: the captain wears the Paladin, everyone else a peasant. */
-function npcModel(u){if(!MODELS.ready)return null;return modelFigure(u.npcKind==='captain'?'paladin':u.npcFemale?'peasant-girl':'peasant-man')}
+function npcModel(u){if(!NPC_MODELS||!MODELS.ready)return null;return modelFigure(u.npcKind==='captain'?'paladin':u.npcFemale?'peasant-girl':'peasant-man')}
 function swapNpcModels(){for(const g of animObjs){const u=g.userData;if(!u.fig||!u.npcKind)continue;const mf=npcModel(u);if(!mf)continue;g.remove(u.fig.g);u.fig=null;u.mfig=mf;g.add(mf.g)}}
-function remoteAdd(id,name,x,y,lk,cl){if(remotes.has(id))return;const f=(MODELS.ready&&modelFigure(lk?(lk.female?'peasant-girl':'peasant-man'):(id%2===0?'peasant-girl':'peasant-man')))||figure(lk?lookToFig(lk):{tunic:RLOOK[id%RLOOK.length],hair:[0x3a2416,0x1a1410,0xb08a50,0x6a4a2a][id%4],legs:0x3b3328,skin:[0xe0b090,0xc98d6c,0x9a6a48,0xf0c8a8][id%4]});scene.add(f.g);const r={id,name,x,y,px:x,py:y,f,rot:0,look:lk||null,clvl:cl||3};f.g.userData.rp=r;remotes.set(id,r)}
+function remoteAdd(id,name,x,y,lk,cl){if(remotes.has(id))return;const f=(PLAYER_MODELS&&MODELS.ready&&modelFigure(lk?(lk.female?'peasant-girl':'peasant-man'):(id%2===0?'peasant-girl':'peasant-man')))||figure(lk?lookToFig(lk):{tunic:RLOOK[id%RLOOK.length],hair:[0x3a2416,0x1a1410,0xb08a50,0x6a4a2a][id%4],legs:0x3b3328,skin:[0xe0b090,0xc98d6c,0x9a6a48,0xf0c8a8][id%4]});scene.add(f.g);const r={id,name,x,y,px:x,py:y,f,rot:0,look:lk||null,clvl:cl||3};f.g.userData.rp=r;remotes.set(id,r)}
 function remoteGone(id){const r=remotes.get(id);if(r){scene.remove(r.f.g);remotes.delete(id)}}
 function setBubble(from,text){const until=performance.now()+Math.min(7000,2400+text.length*55);if(myName&&from===myName){myBubble={text,until};return}for(const r of remotes.values())if(r.name===from){r.bubble={text,until};return}}
 function remoteTick(t){for(const r of remotes.values()){r.px=r.x;r.py=r.y}for(const[i,n,x,y,lk,cl]of t.add)remoteAdd(i,n,x,y,lk,cl);for(const[i,x,y]of t.ents){const r=remotes.get(i);if(r){r.x=x;r.y=y}}for(const i of t.gone)remoteGone(i)}
