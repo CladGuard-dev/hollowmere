@@ -930,6 +930,12 @@ function normalTex(n,hf,str,rep=1){const h=new Float32Array(n*n);for(let j=0;j<n
   return canvasTex(n,(i,j)=>{const dx=(g(i-1,j)-g(i+1,j))*str,dy=(g(i,j-1)-g(i,j+1))*str,l=Math.hypot(dx,dy,1);return[(dx/l*.5+.5)*255,(dy/l*.5+.5)*255,(1/l*.5+.5)*255]},false,rep)}
 const N=256;
 const groundTex=canvasTex(N,(i,j)=>{const v=205+(fbm(i/N*16,j/N*16,16,5,3)-.5)*105+(hash(i,j,8)-.5)*26+(hash(i,j,9)>.975?-34:0);return[v,v,v]},true);
+/* leaves in clumps, painted once and laid over broadleaf crowns so their faces still read close to */
+const leafTex=canvasTex(128,(i,j)=>{const C=8;let best=1e9,second=1e9,tone=0;
+  for(let b=-1;b<=1;b++)for(let a=-1;a<=1;a++){const cx=(i/C|0)+a,cy=(j/C|0)+b,u=(cx+16)%16,w=(cy+16)%16,dx=i-(cx+hash(u,w,31))*C,dy=(j-(cy+hash(u,w,32))*C)*1.35,d=dx*dx+dy*dy;
+    if(d<best){second=best;best=d;tone=hash(u,w,33)}else if(d<second)second=d}
+  const edge=Math.min(1,(Math.sqrt(second)-Math.sqrt(best))/2.2),clump=vnoise(i/21.34,j/21.34,6,34);
+  const v=128*(.5+.5*edge)*(.62+tone*.8)*(.72+clump*.62);return[v,v,v]},false);
 const stoneH=(i,j)=>{const row=Math.floor(j/(N/4)),off=row%2?N/4:0,col=Math.floor((i+off)/(N/2)),bx=(i+off)%(N/2),by=j%(N/4);const edge=Math.min(bx,N/2-bx,by,N/4-by);return Math.min(1,edge/6)*.7+fbm(i/N*6,j/N*6,6,row*7+col,3)*.3};
 const stoneTex=canvasTex(N,(i,j)=>{const row=Math.floor(j/(N/4)),off=row%2?N/4:0,col=Math.floor((i+off)/(N/2)),e=stoneH(i,j),t=.75+hash(row,col,5)*.4,v=(e<.25?70:150+fbm(i/N*10,j/N*10,10,2,3)*90)*t;return[v,v*.97,v*.93]},true);
 const stoneN=normalTex(N,stoneH,5);
@@ -1112,10 +1118,10 @@ function cutaway(mat,key=''){const prev=mat.onBeforeCompile;mat.customProgramCac
     s.vertexShader='attribute float aFade;varying float vFade;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n vFade=aFade;if(aFade>.99)gl_Position=vec4(2.,2.,2.,1.);');
     s.fragmentShader='uniform vec3 uCutP,uCutUp;varying float vFade;\nfloat bay2(vec2 a){a=floor(a);return fract(a.x*.5+a.y*a.y*.75);}\n'+s.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
     float dz=vViewPosition.z,pz=-uCutP.z;
-    vec2 q=(-vViewPosition.xy*(pz/max(dz,.1))-uCutP.xy-uCutUp.xy*.95)/vec2(1.45,1.8);
+    vec2 q=(-vViewPosition.xy*(pz/max(dz,.1))-uCutP.xy-uCutUp.xy*.95)/${key?'vec2(2.2,2.6)':'vec2(1.45,1.8)'};
     float cut=(1.-smoothstep(.75,1.,length(q)))*step(dz,pz-.55)*smoothstep(.3,.6,dot(-vViewPosition-uCutP,uCutUp));
     cut=max(cut*.9,max(vFade,1.-smoothstep(1.,2.2,dz)));
-    ${key==='veg'?'cut=smoothstep(.45,.6,max(cut/.9,vFade));':''}
+    ${key?'cut=smoothstep(.49,.51,max(max(cut/.9,vFade),(1.-smoothstep(pz*.5,pz*.62,dz))*smoothstep(.3,.6,dot(-vViewPosition-uCutP,uCutUp))));':''}
     if(cut>0.){vec2 fc=mod(gl_FragCoord.xy,16.);if(cut>bay2(.5*fc)*.25+bay2(fc)+.03)discard;}`)};
   return mat}
 const vegMat=VC({roughness:1,envMapIntensity:.45}); /* a glossier crown took the sky's grey and lost its green */windify(vegMat,.035,1.1);
@@ -1155,6 +1161,15 @@ const ground=makeGround(THREE,{burn,W,H,tl,objAt:objOn,regionAt:(x,y)=>WG.region
 const natMat=VC({roughness:.95,flatShading:true,side:THREE.DoubleSide});cutaway(natMat);
 const winMat=new THREE.MeshStandardMaterial({color:lin(0x20160c),emissive:lin(0xffa24a),emissiveIntensity:.9,roughness:.2,metalness:.3});
 cutaway(vegMat,'veg');
+/* broadleaf trees: the same stuff with the leaf grain on whatever is green, never on bark */
+const leafMat=VC({roughness:1,envMapIntensity:.45});windify(leafMat,.035,1.1);
+{const wind=leafMat.onBeforeCompile;leafMat.onBeforeCompile=(s,r)=>{wind.call(leafMat,s,r);s.uniforms.uLeaf={value:leafTex};
+  s.vertexShader='varying vec3 vLeafP,vLeafN;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vLeafP=position;vLeafN=normal;');
+  s.fragmentShader='uniform sampler2D uLeaf;varying vec3 vLeafP,vLeafN;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+  if(vColor.g>vColor.r*1.02){float side=texture2D(uLeaf,vec2(vLeafP.x+vLeafP.z,vLeafP.y*1.3)*.62).r,top=texture2D(uLeaf,vLeafP.xz*.8).r;
+    diffuseColor.rgb*=mix(side,top,smoothstep(.55,.85,abs(vLeafN.y)))*2.;}`)}}
+cutaway(leafMat,'leaf');
+const LEAFY=new Set(['ash','oak']);
 thatchMat.color.setRGB(1.5,1.45,1.35);[rockMat,stdVC,woodMat,stoneMat,roofMat,thatchMat,timberMat,winMat].forEach(m=>cutaway(m));
 /* warm pools on the ground under windows, lamps and fires: they multiply what is there (so they
    read as light, not paint) and cost one draw per chunk instead of one light per lamp */
@@ -1436,7 +1451,7 @@ function rebuildChunkInst(ch){const x0=ch.ox,z0=ch.oz,x1=Math.min(W,x0+CH),z1=Ma
   for(const k in ch.inst)if(!list[k]){dropInst(ch.inst[k]);delete ch.inst[k]}
   for(const k in list){const ids=list[k],base=k.split('~')[0];let im=ch.inst[k];
     if(!im||im.userData.cap<ids.length){if(im)dropInst(im);const cap=Math.ceil(ids.length/8)*8;
-      im=new THREE.InstancedMesh(view(GEO[k]),PROPK[base]||(isTreeK(base)?vegMat:rockMat),cap);im.userData.cap=cap;if(NEARN[k]){const[n,f]=NEARN[k];im.userData.far=[n,f];if(ch.far)im.geometry.setDrawRange(n,f);else im.geometry.setDrawRange(0,n)}im.castShadow=true;im.receiveShadow=!GROVE.has(base);ch.inst[k]=im;place(ch,im)}
+      im=new THREE.InstancedMesh(view(GEO[k]),PROPK[base]||(LEAFY.has(base)?leafMat:isTreeK(base)?vegMat:rockMat),cap);im.userData.cap=cap;if(NEARN[k]){const[n,f]=NEARN[k];im.userData.far=[n,f];if(ch.far)im.geometry.setDrawRange(n,f);else im.geometry.setDrawRange(0,n)}im.castShadow=true;im.receiveShadow=!GROVE.has(base);ch.inst[k]=im;place(ch,im)}
     im.count=ids.length;
     ids.forEach((i,n)=>{const x=i%W,y=(i/W)|0,h=hash(x,y,4),prop=PROPK[base]&&base!=='deadtree',big=!prop&&isTreeK(base)&&base!=='stump';let yaw=h*6.28,sc=big?.8+h*.45:.9+h*.3,tall=big?.85+hash(x,y,3)*.4:1;
       /* broken walls run the way their neighbours do, and the warning posts face the safe side */
@@ -2210,7 +2225,7 @@ globalThis.HOLLOWMERE_DEBUG={remotes:()=>[...remotes.values()].map(r=>({name:r.n
 if(import.meta.env.DEV){
 /* builds one model for the screenshot studio below */
 function studioModel(it){
-  if(it.geo){const g=view(GEO[it.geo]),base=it.geo.split('~')[0],n=NEARN[it.geo];if(n)g.setDrawRange(0,n[0]);const m=new THREE.InstancedMesh(g,PROPK[base]||(isTreeK(base)?vegMat:rockMat),1);m.setMatrixAt(0,new THREE.Matrix4());return m}
+  if(it.geo){const g=view(GEO[it.geo]),base=it.geo.split('~')[0],n=NEARN[it.geo];if(n)g.setDrawRange(0,n[0]);const m=new THREE.InstancedMesh(g,PROPK[base]||(LEAFY.has(base)?leafMat:isTreeK(base)?vegMat:rockMat),1);m.setMatrixAt(0,new THREE.Matrix4());return m}
   if(it.mon){const r=monModel({k:it.mon,sx:1});scene.remove(r.g);if(it.walk!==undefined&&r.legs)r.legs.forEach((l,i)=>l.rotation.x=Math.sin(it.walk+(i===0||i===3?0:Math.PI))*.55);r.g.userData.lift=r.float?r.float*1:0;return r.g}
   let f;
   if(it.npc)f=figure(typeof it.npc==='string'?NPCLOOK[it.npc]:it.npc);

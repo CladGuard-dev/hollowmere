@@ -19,6 +19,7 @@ function limb(b, hex, from, a, len, rise, r, sides = 3) {
   b.tube([from, mid, end], [r, r * 0.6, r * 0.2], sides, hex);
   return end;
 }
+const lift = (hex, k) => (Math.min(255, ((hex >> 16) & 255) * k) << 16) | (Math.min(255, ((hex >> 8) & 255) * k) << 8) | Math.min(255, (hex & 255) * k);
 /** Runs `fn` with foliage shading: normals tipped to the sky and little scatter between faces. */
 function leafy(b, fn) {
   const { soft, grain } = b;
@@ -56,6 +57,27 @@ function mass(b, x, y, z, rx, up, hex, seed, n = 7) {
     mass(b, x + Math.cos(a) * r, y + up * (0.08 + rnd(seed, k, 8) * 0.42), z + Math.sin(a) * r, rx * 0.36, up * 0.42, hex, seed * 3 + k, 5);
   }
 }
+/**
+ * A broadleaf crown seen close: a dim heart under many small closed clumps, each tipped with a few
+ * leaf points, so the edge is scalloped and the light falls on it in patches.
+ */
+function crown(b, x, y, z, rx, up, hex, seed) {
+  mass(b, x, y + up * 0.08, z, rx * 0.7, up * 0.74, lift(hex, 0.8), seed, 6);
+  const count = Math.round(5 + rx * 10);
+  for (let k = 0; k < count; k++) {
+    const h = 1 - ((k + 0.5) / count) * 1.2, q = Math.sqrt(1 - h * h), a = k * 2.4 + seed;
+    const px = x + Math.cos(a) * q * rx * 0.8, py = y + up * (0.16 + h * 0.62), pz = z + Math.sin(a) * q * rx * 0.8;
+    const r = rx * (0.31 + rnd(seed, k, 11) * 0.11);
+    const tone = lift(hex, 0.86 + Math.max(0, h) * 0.16 + (rnd(seed, k, 12) - 0.5) * 0.2);
+    mass(b, px, py, pz, r, r * 0.9, tone, seed * 7 + k, 5);
+    leafy(b, () => {
+      for (let j = 0; j < 3; j++) {
+        const c = a + (j - 1) * 1.25, y0 = py + (rnd(seed, k, j) - 0.4) * r * 0.5;
+        b.spike(px + Math.cos(c) * r * 0.7, y0, pz + Math.sin(c) * r * 0.7, px + Math.cos(c) * r * 1.45, y0 - r * 0.12, pz + Math.sin(c) * r * 1.45, r * 0.26, 3, tone, c);
+      }
+    });
+  }
+}
 /** One tier of a conifer: a closed, drooping skirt running up to a point. */
 function skirt(b, x, y, z, r, h, hex, seed, n = 9, droop = 0.16) {
   const rim = [], tip = [x, y + h, z], under = [x, y + h * 0.2, z], heart = [x, y + h * 0.35, z];
@@ -89,42 +111,42 @@ const WOOD = {
   },
   // ash: tall, forked, upswept limbs and an airy crown you can see sky through.
   ash(b, f, v, s) {
-    const bark = 0x5a5446, leaf = [0x324121, 0x3a4a26, 0x41522c];
+    const bark = 0x5a5446, leaf = [0x2e3a22, 0x354226, 0x3c4829];
     const fork = [0.05, 0.03, -0.04][v];
-    b.tube([[0, -0.1, 0], [fork, 1.0, 0], [0, 1.8, 0.02]], [0.19, 0.12, 0.1], 5, bark, 0.4);
+    b.tube([[0, -0.1, 0], [fork, 1.2, 0], [0, 2.2, 0.02]], [0.19, 0.12, 0.1], 5, bark, 0.4);
     roots(b, bark, 4, 0.16, 0.48, s);
     // two or three upright lobes on their own limbs, with sky between them
-    const lobes = [[[0, 2.85, 0, 0.66, 1.25], [0.62, 2.3, 0.2, 0.54, 0.85], [-0.58, 2.5, -0.22, 0.5, 0.82]],
-      [[-0.3, 2.7, 0, 0.68, 1.3], [0.52, 2.35, 0.1, 0.6, 1.0]],
-      [[0.12, 2.95, 0, 0.62, 1.15], [-0.6, 2.25, 0.22, 0.56, 0.82], [0.58, 2.45, -0.3, 0.5, 0.8]]][v];
+    const lobes = [[[0, 3.3, 0, 0.58, 1.15], [0.62, 2.8, 0.2, 0.46, 0.8], [-0.58, 2.95, -0.22, 0.44, 0.78]],
+      [[-0.3, 3.15, 0, 0.58, 1.2], [0.52, 2.85, 0.1, 0.52, 0.92]],
+      [[0.12, 3.4, 0, 0.54, 1.05], [-0.58, 2.75, 0.22, 0.48, 0.78], [0.56, 2.95, -0.3, 0.44, 0.76]]][v];
     const c = Math.cos(s), n = Math.sin(s);
     lobes.forEach(([x, y, z, r, up], i) => {
       const px = x * c - z * n, pz = x * n + z * c;
-      b.tube([[0, 1.65, 0], [px * 0.55, (y + 1.65) / 2, pz * 0.55], [px, y + 0.15, pz]], [0.085, 0.055, 0.03], 4, bark);
-      mass(b, px, y, pz, r, up, leaf[i % 3], s * 31 + i);
+      b.tube([[0, 2.0, 0], [px * 0.55, (y + 2.0) / 2, pz * 0.55], [px, y + 0.15, pz]], [0.085, 0.055, 0.03], 4, bark);
+      crown(b, px, y, pz, r, up, leaf[i % 3], s * 31 + i);
       mass(f, px, y, pz, r * 1.04, up, leaf[i % 3], s * 31 + i, 5);
     });
-    f.tube([[0, 0, 0], [0, 2.3, 0]], [0.16, 0.07], 3, bark);
+    f.tube([[0, 0, 0], [0, 2.8, 0]], [0.16, 0.07], 3, bark);
   },
   // oak: a short, enormous bole, limbs thrown out sideways, a broad low crown in separate masses.
   oak(b, f, v, s) {
-    const bark = 0x4e3c2c, leaf = [0x263b1a, 0x2c431e, 0x334a22];
-    b.tube([[0, -0.1, 0], [0.02, 0.7, 0], [-0.03, 1.5, 0.03]], [0.38, 0.23, 0.22], 7, bark, 0.3);
+    const bark = 0x4e3c2c, leaf = [0x27331a, 0x2e3b1e, 0x354222];
+    b.tube([[0, -0.1, 0], [0.02, 0.85, 0], [-0.03, 1.9, 0.03]], [0.38, 0.23, 0.22], 7, bark, 0.3);
     roots(b, bark, 5, 0.3, 0.8, s);
     const n = [4, 3, 3][v];
     for (let k = 0; k < n; k++) {
       const a = (k / n) * TAU + s + rnd(s, k) * 0.5, len = 0.82 + rnd(s, k, 1) * 0.2;
-      const y = 1.9 + rnd(s, k, 3) * 0.3;
-      limb(b, bark, [-0.02, 1.35, 0], a, len, y - 1.2, 0.13, 4);
-      mass(b, Math.cos(a) * len, y, Math.sin(a) * len, 0.68 + rnd(s, k, 4) * 0.1, 0.6, leaf[k % 2], s * 41 + k);
+      const y = 2.35 + rnd(s, k, 3) * 0.3;
+      limb(b, bark, [-0.02, 1.75, 0], a, len, y - 1.6, 0.13, 4);
+      crown(b, Math.cos(a) * len, y, Math.sin(a) * len, 0.66 + rnd(s, k, 4) * 0.1, 0.6, leaf[k % 2], s * 41 + k);
     }
-    mass(b, v === 1 ? 0.18 : 0, 2.35, 0, 1.0, 0.95, leaf[2], s * 47, 9);
+    crown(b, v === 1 ? 0.18 : 0, 2.75, 0, 0.92, 0.95, leaf[2], s * 47);
     if (v === 2) { // a stag-headed bough, stripped bare
-      const e = limb(b, 0x7a6e5e, [0, 2.2, 0], s + 1.2, 0.8, 1.35, 0.09, 4);
+      const e = limb(b, 0x7a6e5e, [0, 2.6, 0], s + 1.2, 0.8, 1.35, 0.09, 4);
       limb(b, 0x7a6e5e, e, s + 0.2, 0.4, 0.34, 0.03);
     }
-    f.tube([[0, 0, 0], [0, 1.6, 0]], [0.3, 0.18], 3, bark);
-    mass(f, 0, 2.0, 0, 1.38, 1.25, leaf[1], s, 6);
+    f.tube([[0, 0, 0], [0, 2.0, 0]], [0.3, 0.18], 3, bark);
+    mass(f, 0, 2.4, 0, 1.36, 1.25, leaf[1], s, 6);
   },
   // yew: fluted red bole of many stems, and a black-green mass that hangs nearly to the ground.
   yew(b, f, v, s) {
@@ -216,7 +238,7 @@ const WOOD = {
   },
   // starwood: a black corkscrew trunk under a sharp, night-blue crown with a few cold lights in it.
   starwood(b, f, v, s) {
-    const bark = 0x241f30, leaf = [0x1b204d, 0x242a5d, 0x2d346c], star = [0xc9b778, 0x8fb4c8];
+    const bark = 0x241f30, leaf = [0x2a2a35, 0x33323f, 0x3c3a48], star = [0xc9b778, 0x8fb4c8];
     const turn = v === 1 ? -1 : 1, pts = [];
     for (let i = 0; i <= 4; i++) pts.push(out(i * 1.5 * turn + s, i && i < 4 ? 0.17 : 0, i * 0.62 - 0.1));
     b.tube(pts, [0.27, 0.17, 0.13, 0.09, 0.05], 5, bark, 0.7 * turn);
