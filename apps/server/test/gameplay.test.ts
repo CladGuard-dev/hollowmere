@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '@hollowmere/game-data';
-import { RUN_ENERGY_MAX, xpForLevel, type ServerPacket } from '@hollowmere/shared';
+import { RUN_ENERGY_MAX, VIEW_DISTANCE, xpForLevel, type ServerPacket } from '@hollowmere/shared';
 import { World } from '@hollowmere/world';
 import { createDb } from '../src/db/client.js';
 import { accounts, characters, characterSkills, itemSlots } from '../src/db/schema.js';
@@ -546,5 +546,67 @@ describe('ground items', () => {
     gp.handle(pl.p, { t: 'item', seq: 1, slot: 0, action: 'drop' });
     await run(GROUND_PRIVATE_TICKS + GROUND_PUBLIC_TICKS + 2);
     expect(gp.ground.size).toBe(0);
+  });
+});
+
+describe('what other players wear', () => {
+  const gearOf = (pl: { got: ServerPacket[] }, id: number) => pl.got.flatMap((x) => (x.t === 'gear' && x.id === id ? [x.eq] : []));
+  const seenGone = (pl: { got: ServerPacket[] }, id: number) => pl.got.some((x) => x.t === 'tick' && x.gone.includes(id));
+  const SWORD = ['tin_shortsword', null, null, null, null, null, null, null];
+  const equip = async (pl: Awaited<ReturnType<typeof spawnPlayer>>) => {
+    gp.handle(pl.p, { t: 'item', seq: 1, slot: 0, action: 'equip' });
+    await gp.idle();
+  };
+  const far = () => {
+    const s = world.spawn;
+    const path = world.findPath(s.x, s.y, (x, y) => world.passable(x, y) && Math.max(Math.abs(x - s.x), Math.abs(y - s.y)) > VIEW_DISTANCE + 4, 200_000)!;
+    return { x: path.at(-1)! % world.W, y: Math.floor(path.at(-1)! / world.W) };
+  };
+
+  it('is sent to those who can see them, on each change, and not to anyone else', async () => {
+    const a = await spawnPlayer(world.spawn);
+    const b = await spawnPlayer(world.spawn, [['tin_shortsword', 1]]);
+    const away = await spawnPlayer(far());
+    await run(1);
+    // Wearing nothing, there is nothing to say.
+    expect(gearOf(a, b.p.id)).toEqual([]);
+    await equip(b);
+    expect(gearOf(a, b.p.id)).toEqual([SWORD]);
+    await run(3);
+    expect(gearOf(a, b.p.id)).toHaveLength(1);
+    gp.handle(b.p, { t: 'unequip', seq: 2, slot: 0 });
+    await gp.idle();
+    expect(gearOf(a, b.p.id).at(-1)).toEqual(Array(8).fill(null));
+    expect(gearOf(away, b.p.id)).toEqual([]);
+    expect(gearOf(b, b.p.id)).toEqual([]);
+  });
+
+  it('is sent when a geared player comes into view, after the figure it belongs to', async () => {
+    const b = await spawnPlayer(far(), [['tin_shortsword', 1]]);
+    await equip(b);
+    const a = await spawnPlayer(world.spawn);
+    await run(1);
+    expect(gearOf(a, b.p.id)).toEqual([]);
+    engine.teleport(b.p.id, world.spawn.x, world.spawn.y);
+    await run(1);
+    expect(gearOf(a, b.p.id)).toEqual([SWORD]);
+    const added = a.got.findIndex((x) => x.t === 'tick' && x.add.some((e) => e[0] === b.p.id));
+    expect(a.got.findIndex((x) => x.t === 'gear')).toBeGreaterThan(added);
+    // Out of sight and back again: told again, as the client has forgotten.
+    engine.teleport(b.p.id, far().x, far().y);
+    await run(1);
+    expect(seenGone(a, b.p.id)).toBe(true);
+    engine.teleport(b.p.id, world.spawn.x, world.spawn.y);
+    await run(1);
+    expect(gearOf(a, b.p.id)).toHaveLength(2);
+  });
+
+  it('a player who leaves the world is reported gone to those who saw them', async () => {
+    const a = await spawnPlayer(world.spawn);
+    const b = await spawnPlayer(world.spawn);
+    await run(1);
+    await engine.leave(b.p.id);
+    await run(1);
+    expect(seenGone(a, b.p.id)).toBe(true);
   });
 });

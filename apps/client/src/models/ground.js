@@ -20,7 +20,7 @@ const WAY = { 2: [0x66503a, 0x705840, 0x5c4834], 10: [0x5f584d, 0x686054, 0x5550
 const BUILT = { 4: 0x4a3626, 5: 0x56524c, 7: 0x403022, 12: 0x56524c };
 const PEAT = [0x17160f, 0x1f1d14];
 
-export function makeGround(THREE, { W, H, tl, objAt, regionAt, deepwildY, hFine, vn }) {
+export function makeGround(THREE, { W, H, tl, objAt, regionAt, deepwildY, hFine, vn, burn = () => 0 }) {
   const hash = (x, y, s) => rnd(x, y, s);
 
   /** The country at a point, its edges ragged so two soils never meet along a ruled line. */
@@ -77,6 +77,9 @@ export function makeGround(THREE, { W, H, tl, objAt, regionAt, deepwildY, hFine,
       hex = drain(hex, 0.3 + 0.5 * Math.min(1, deep * 1.6));
       k *= (t === 3 || t === 6 ? 0.72 : 0.9) - 0.22 * deep;
     }
+    // the Deepwild line is a burnt, dead strip, fainter where it crosses a way
+    const burnt = t === 1 ? 0 : burn(x, z);
+    if (burnt) hex = mix(hex, grain > 0.6 ? 0x51463c : 0x100b09, burnt * (isWay(t) ? 0.68 : 0.94));
     // soft shade pooled under standing timber
     if (t === 0 || t === 8) {
       for (let q = 0; q < 4; q++) {
@@ -90,6 +93,10 @@ export function makeGround(THREE, { W, H, tl, objAt, regionAt, deepwildY, hFine,
   const drain = (hex, a) => {
     const r = (hex >> 16) & 255, g = (hex >> 8) & 255, b = hex & 255, y = r * 0.3 + g * 0.55 + b * 0.15;
     return (Math.round(r + (y - r) * a) << 16) | (Math.round(g + (y - g) * a) << 8) | Math.round(b + (y - b) * a);
+  };
+  const mix = (p, q, a) => {
+    const at = (n) => Math.round(((p >> n) & 255) * (1 - a) + ((q >> n) & 255) * a) << n;
+    return at(16) | at(8) | at(0);
   };
   const isWay = (t) => t === 2 || t === 10 || t === 11 || t === 7;
   function wayNear(x, z, r) {
@@ -146,7 +153,7 @@ export function makeGround(THREE, { W, H, tl, objAt, regionAt, deepwildY, hFine,
     return g;
   }
 
-  return { mesh, country };
+  return { mesh, country, burn };
 }
 
 /* ---------- grass ---------- */
@@ -190,7 +197,9 @@ export function tufts({ tl, objAt, vn }, ground, x0, z0, x1, z1, deepwildY) {
     const dead = y < deepwildY ? 1 - (0.3 * (deepwildY - y)) / deepwildY : 1;
     for (let k = 0; k < n; k++) {
       const s = 0.75 + rnd(x, y, 280 + k) * 0.6, c = (0.8 + rnd(x, y, 290 + k) * 0.4) * dead;
-      out.push([x + 0.15 + rnd(x, y, 300 + k) * 0.7, y + 0.15 + rnd(x, y, 310 + k) * 0.7, s, s * tall, rnd(x, y, 320 + k) * 6.28, q[0] * c, q[1] * c, q[2] * c]);
+      const px = x + 0.15 + rnd(x, y, 300 + k) * 0.7, pz = y + 0.15 + rnd(x, y, 310 + k) * 0.7;
+      if (ground.burn?.(px, pz) > 0.2) continue; // nothing grows on the burnt line
+      out.push([px, pz, s, s * tall, rnd(x, y, 320 + k) * 6.28, q[0] * c, q[1] * c, q[2] * c]);
     }
   }
   return out;

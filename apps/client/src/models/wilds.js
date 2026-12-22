@@ -289,7 +289,7 @@ const COUNTRY = [
 /* the one centrepiece a cluster is built round */
 const CENTRE = { thorns: 'thorn', grave: 'skull', carcass: 'cage', banner: 'banner', sink: 'sink', deadfall: 'log', rot: 'log', black: 'shards', mire: 'puddle' };
 
-export function makeWilds({ tl, objAt, hW, vn, country, deepwildY, homely }) {
+export function makeWilds({ tl, objAt, hW, vn, country, deepwildY, homely, burn = () => 0 }) {
   const out = makeOutcrops();
   const pick = (list, x, y, s) => list[(rnd(x, y, s) * list.length) | 0];
   const put = (b, name, x, z, seed, sc = 1, lift = 0, turn = rnd((x * 97) | 0, (z * 89) | 0, seed) * TAU) => b.stamp(pick(P[name], (x * 31) | 0, (z * 31) | 0, seed), x, hW(x, z) + lift, z, turn, sc);
@@ -398,6 +398,7 @@ export function makeWilds({ tl, objAt, hW, vn, country, deepwildY, homely }) {
     if (t === 2 || t === 10) return road(low, x, y, t);
     if (!open(t) && t !== 3) return;
     const reg = country(x + 0.5, y + 0.5), b = deepness(y), cx = x + 0.5, cz = y + 0.5;
+    if (burn(cx, cz) > 0.3) return; // the border dresses its own strip (border.js)
     if (t === 3) {
       if (rnd(x, y, 481) > 0.7) put(low, rnd(x, y, 482) > 0.6 ? 'stones' : 'scree', cx, cz, 483, 0.7);
       return;
