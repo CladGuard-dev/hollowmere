@@ -64,6 +64,12 @@ export const ServerPacket = z.discriminatedUnion('t', [
   /** A player changed their appearance; rebuild their figure with this look. */
   z.object({ t: z.literal('look'), id, look: lookSchema }),
   z.object({ t: z.literal('clevel'), id, lvl: z.number().int().min(3).max(999) }),
+  /**
+   * What a player in view is wearing: item keys by equipment slot. Sent when they come into view (if they
+   * wear anything) and whenever it changes. A packet of its own, so that a client tab from before it
+   * existed simply ignores it; widening the `add` tuple would have broken such a tab's tick.
+   */
+  z.object({ t: z.literal('gear'), id, eq: z.array(z.string().max(64).nullable()).length(8) }),
   z.object({ t: z.literal('chat'), from: z.string(), channel: z.enum(['local', 'global', 'system']), text: z.string() }),
   /** Full snapshot of the pack and worn items, sent after every change. */
   z.object({ t: z.literal('items'), inv: z.array(z.tuple([z.number().int(), z.string(), z.number().int()])), equip: z.array(z.tuple([z.number().int(), z.string()])) }),
