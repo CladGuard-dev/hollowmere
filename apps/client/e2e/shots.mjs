@@ -1,5 +1,6 @@
 // Screenshot rig: loads the real client offline in Chrome (software GL is fine), freezes the
 // render loop, and renders only the frames asked for.
+//   node e2e/shots.mjs <outDir> journey        walk the realm and print memory, stall and streaming figures
 //   node e2e/shots.mjs <outDir> [sceneName ...]      PORT=5199  QUALITY=low|medium|high  SIZE=phone|desktop  UI=1 (keep the interface on screen)
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -11,9 +12,14 @@ const viewport = process.env.SIZE === 'desktop' ? { width: 1280, height: 720 } :
 mkdirSync(out, { recursive: true });
 // `at` runs in the page with HM_SHOT as its argument and returns {x, y}.
 const S = (name) => `(h)=>{const s=h.settlements.find(q=>q.name===${JSON.stringify(name)});return{x:s.x,y:s.y+4}}`;
-const nearObj = (t, k) => `(h)=>{const s=h.start;let b=null,d=1e9;for(let i=0;i<h.obj.length;i++){const o=h.obj[i];if(!o||o.t!==${JSON.stringify(t)}||(${JSON.stringify(k ?? null)}&&o.k!==${JSON.stringify(k ?? null)}))continue;const x=i%h.W,y=(i/h.W)|0,q=Math.hypot(x-s.x,y-s.y);if(q<d){d=q;b={x,y:y+3}}}return b||s}`;
+const nearObj = (t, k) => `(h)=>{const s=h.start;for(let r=0;r<400;r++){let b=null,d=1e9;for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i+=Math.abs(j)===r?1:2*r||1){const x=s.x+i,y=s.y+j,o=h.obj[y*h.W+x];if(!o||o.t!==${JSON.stringify(t)}||(${JSON.stringify(k ?? null)}&&o.k!==${JSON.stringify(k ?? null)}))continue;const q=Math.hypot(i,j);if(q<d){d=q;b={x,y:y+3}}}if(b)return b}return s}`;
 // an open patch of grass, away from houses and trees, for judging models
 const OPEN = `(h)=>{const s=h.start;for(let r=14;r<200;r++)for(let a=0;a<40;a++){const x=Math.round(s.x+Math.cos(a/40*6.283)*r),y=Math.round(s.y+Math.sin(a/40*6.283)*r);let ok=1;for(let j=-5;j<=4&&ok;j++)for(let i=-5;i<=5;i++){const k=(y+j)*h.W+x+i,t=h.tiles[k];if(h.obj[k]||(t!==0&&t!==8&&t!==2)){ok=0;break}}if(ok)return{x,y}}return s}`;
+// the spot nearest Hollowmere that is well inside one region (see REGION in the world generator)
+const COUNTRY = (k, way = false, north = false) => `(h)=>{const s=h.start;let b=s,d=1e9;const is=(x,y)=>x>0&&y>0&&x<h.W&&y<h.H&&h.region(x,y)===${k};
+  for(let y=20;y<h.H-20;y+=3)for(let x=20;x<h.W-20;x+=3){if(${north}&&y>h.deepwildY-60)continue;if(!${north}&&y<h.deepwildY+40)continue;const t=h.tiles[y*h.W+x];if(${way}?!(t===2||t===10):(t===1||t===4||t===5))continue;
+    const q=Math.hypot(x-s.x,y-s.y);if(q<d&&is(x,y)&&is(x-24,y)&&is(x+24,y)&&is(x,y-24)&&is(x,y+24)){d=q;b={x,y}}}return b}`;
+const BORDER = `(h)=>{const s=h.start,y=h.deepwildY;for(let r=0;r<h.W;r++)for(const x of[s.x+r,s.x-r])if(h.obj[y*h.W+x]?.t==='wildsign')return{x,y:y+4};return{x:s.x,y:y+4}}`;
 const MONS1 = ['mudling', 'sheep', 'boar', 'thornwolf', 'duskbear', 'weavespider'], MONS2 = ['basilisk', 'rune_moth', 'wyvern', 'wraith', 'gloomdrake', 'void_beast'];
 export const SCENES = {
   village: { at: S('Hollowmere'), hour: 11, yaw: 0.55, pitch: 0.6, dist: 14 },
@@ -26,6 +32,13 @@ export const SCENES = {
   water: { at: nearObj('spot'), hour: 16, yaw: 1.8, pitch: 0.45, dist: 13 },
   shore: { at: nearObj('spot'), hour: 11, yaw: 0.2, pitch: 0.75, dist: 10 },
   rocks: { at: nearObj('rock', 'iron'), hour: 14, yaw: 0.4, pitch: 0.5, dist: 9 },
+  people: { at: nearObj('npc', 'villager'), hour: 13, yaw: 0.15, pitch: 0.25, dist: 5 },
+  border: { at: BORDER, hour: 13, yaw: 0.25, pitch: 0.42, dist: 11 },
+  deep: { at: COUNTRY(6, false, true), hour: 14, yaw: 0.6, pitch: 0.45, dist: 14 },
+  marsh: { at: COUNTRY(2), hour: 10, yaw: 0.8, pitch: 0.5, dist: 14 },
+  highlands: { at: COUNTRY(3), hour: 15, yaw: 2.2, pitch: 0.42, dist: 15 },
+  lakes: { at: COUNTRY(4), hour: 17, yaw: 0.4, pitch: 0.5, dist: 16 },
+  forestroad: { at: COUNTRY(1, true), hour: 12, yaw: 0.3, pitch: 0.45, dist: 13 },
   monsters1: { at: OPEN, hour: 12, yaw: 0, pitch: 0.35, dist: 8, lineup: MONS1 },
   monsters2: { at: OPEN, hour: 12, yaw: 0, pitch: 0.35, dist: 8, lineup: MONS2 },
 };
@@ -37,6 +50,42 @@ for (let i = 0; i < 8; i++) SCENES[`behind${i}`] = { at: HOUSE('behind'), hour: 
 for (let i = 0; i < 8; i++) SCENES[`tall${i}`] = { at: HOUSE('behind', true), hour: 12, yaw: i * Math.PI / 4, pitch: 0.35, dist: 9 };
 SCENES.inside = { at: HOUSE('in'), hour: 14, yaw: 0.5, pitch: 0.7, dist: 9 };
 SCENES.insidenight = { at: HOUSE('in', true), hour: 23, yaw: 0.5, pitch: 0.6, dist: 9 };
+/* Hollowmere to Varnholt, Kestrelgate, deep into the north and home again, a third of a tile a frame
+   (six times running pace at 60 frames a second), drawing now and then so the GPU really holds what is built. */
+async function journey(page) {
+  const cdp = await page.context().newCDPSession(page);
+  const memory = async () => {
+    await cdp.send('HeapProfiler.collectGarbage');
+    const u = await cdp.send('Runtime.getHeapUsage');
+    return { heapMB: +(u.usedSize / 1048576).toFixed(1), buffersMB: +((u.backingStorageSize ?? 0) / 1048576).toFixed(1) };
+  };
+  const look = () => page.evaluate(() => { const h = globalThis.HM_SHOT; h.frame(performance.now()); return { ...h.info(), ...h.stream() }; });
+  const legs = await page.evaluate(() => {
+    const h = globalThis.HM_SHOT, at = (n) => { const s = h.settlements.find((q) => q.name === n); return [s.x, s.y + 4]; };
+    const home = at('Hollowmere');
+    return [['start', home], ['Varnholt', at('Varnholt')], ['Kestrelgate', at('Kestrelgate')], ['north Deepwild', [home[0], Math.round(h.deepwildY / 4)]], ['Hollowmere', home]];
+  });
+  await page.evaluate(([x, y]) => globalThis.HM_SHOT.pose({ x, y, yaw: 0.55, pitch: 0.6, dist: 12 }), legs[0][1]);
+  await look();
+  console.log('journey start', JSON.stringify({ ...(await memory()), ...(await look()) }));
+  await page.evaluate(() => globalThis.HM_SHOT.resetStats());
+  for (let n = 1; n < legs.length; n++) {
+    const [[, a], [name, b]] = [legs[n - 1], legs[n]];
+    const r = await page.evaluate(async ([a, b]) => {
+      const h = globalThis.HM_SHOT, len = Math.hypot(b[0] - a[0], b[1] - a[1]), steps = Math.ceil(len * 3), times = [];
+      let late = 0;
+      for (let i = 1; i <= steps; i++) {
+        const x = a[0] + (b[0] - a[0]) * i / steps, y = a[1] + (b[1] - a[1]) * i / steps;
+        times.push(h.step(x, y));
+        if (i % 6 === 0 && h.stream().missing < 24) late++;
+        if (i % 90 === 0) { h.walk(Math.round(x), Math.round(y)); h.frame(performance.now()); await new Promise((f) => setTimeout(f, 0)); }
+      }
+      times.sort((p, q) => p - q);
+      return { tiles: Math.round(len), maxWorkMs: +times.at(-1).toFixed(1), p99WorkMs: +times[Math.floor(times.length * 0.99)].toFixed(1), lateChecks: late };
+    }, [a, b]);
+    console.log(`journey to ${name}`, JSON.stringify({ ...r, ...(await look()), ...(await memory()) }));
+  }
+}
 const web = spawn('pnpm', ['exec', 'vite', '--port', String(PORT), '--strictPort'], { stdio: 'ignore', detached: true });
 const stop = () => { try { process.kill(-web.pid); } catch {} };
 let failed = false;
@@ -53,10 +102,11 @@ try {
   }, QUALITY);
   const t0 = Date.now();
   await page.goto(`http://localhost:${PORT}/play.html`, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => globalThis.HM_SHOT && document.getElementById('login'));
+  await page.waitForFunction(() => globalThis.HM_SHOT && document.getElementById('login') && !document.getElementById('load'), null, { polling: 100 });
   console.log(`client ready in ${Date.now() - t0} ms`);
   await page.waitForTimeout(1500);
   await page.addStyleTag({ content: '#login,#intro,#load,#dlg{display:none!important}' + (process.env.UI ? '' : '#cv{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;z-index:99999!important}') });
+  if (only.includes('journey')) await journey(page);
   for (const [name, sc] of Object.entries(SCENES)) {
     if (only.length && !only.includes(name)) continue;
     const t = Date.now();
