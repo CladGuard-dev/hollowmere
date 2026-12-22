@@ -31,17 +31,16 @@ Starts when the Deepwild, buildings and landscape tasks are merged. The first pa
 3. **Mage**: staves, the four elemental orbs, spellbooks and sigils; caster (light) and battlemage (heavy) robes; all 8 fabrics.
 4. **Finish**: pack icons that match the new models, attack poses, projectiles and hit effects, gear seen on other players, phone-size check.
 
-## Status, 22 Dec 2026, 20:00
+## Status, 22 Dec 2026, evening
 Live on `main`: exploit, ban, crash and moderation fixes (`ecc669f`), one server only (`646abdd`).
 
-Merged here in `upgrade/big-map`, reviewed, NOT live: cleanup, 2560 x 1920 world, lighting and roofs, server fixes, people/gear/creatures, world streaming.
+Merged here in `upgrade/big-map`, reviewed, NOT live: cleanup, 2560 x 1920 world, lighting and roofs, server fixes, people/gear/creatures, world streaming, the Deepwild on screen with other players' gear, buildings and interiors. Build, types, all tests and the two-player browser test pass.
 
 In progress, one branch and one Sonnet agent each; review before merging:
-- `upgrade/deepwild-hud`: entry warning, level badge, border line, other players' gear. Nearly done.
-- `upgrade/buildings`: interiors, city/town/village styles, landmarks, props.
-- `upgrade/landscape`: ground, trees, rocks, Deepwild scenery, horizon.
+- `upgrade/landscape`: first version reviewed; Deepwild, ores and roads accepted, sent back for woods (torn-looking, too black), bare grassland, marsh specks, cart ruts, Deepwild night brightness and peak memory.
+- `upgrade/gear-melee`: weapons and armour phase 1.
 
-Then: the four weapons and armour phases above, a full play-test, and John's "merge".
+Then: phases 2 to 4, a full play-test, and John's "merge".
 
 How John wants it run: tasks split between Sonnet agents, work checked and sent back until it is good enough, and done by the reviewer directly if an agent can't get it there.
 
