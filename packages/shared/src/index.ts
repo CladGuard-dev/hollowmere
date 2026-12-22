@@ -3,3 +3,4 @@ export * from './xp.js';
 export * from './packets.js';
 export * from './auth.js';
 export * from './teleports.js';
+export * from './deepwild.js';
