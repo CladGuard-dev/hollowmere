@@ -1,6 +1,6 @@
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
-import { xpForLevel, type AccountMode, type Look } from '@hollowmere/shared';
+import { isReservedName, xpForLevel, type AccountMode, type Look } from '@hollowmere/shared';
 import type { Db } from '../db/client.js';
 import { accounts, characters, characterSkills, emailTokens, itemSlots, refreshTokens } from '../db/schema.js';
 import { burnPasswordTime, hashPassword, newToken, sha256, verifyPassword } from '../lib/crypto.js';
@@ -44,9 +44,9 @@ export function createAuthService(d: AuthDeps) {
     await d.db.insert(emailTokens).values({ accountId, purpose, tokenHash: sha256(token), expiresAt: new Date(Date.now() + (purpose === 'verify' ? VERIFY_TTL_MS : RESET_TTL_MS)) });
     const link = `${d.publicOrigin}/${purpose === 'verify' ? 'verify' : 'reset'}?token=${token}`;
     const text = purpose === 'verify'
-      ? `Welcome to Hollowmere!\n\nConfirm your email to start playing:\n${link}\n\nThis link expires in 24 hours. If you didn't sign up, ignore this email.`
-      : `Someone asked to reset your Hollowmere password.\n\nSet a new one here:\n${link}\n\nThis link expires in 1 hour. If it wasn't you, ignore this email; your password hasn't changed.`;
-    await d.mailer.send(email, purpose === 'verify' ? 'Confirm your Hollowmere account' : 'Reset your Hollowmere password', text);
+      ? `Welcome to Wyrdmere!\n\nConfirm your email to start playing:\n${link}\n\nThis link expires in 24 hours. If you didn't sign up, ignore this email.`
+      : `Someone asked to reset your Wyrdmere password.\n\nSet a new one here:\n${link}\n\nThis link expires in 1 hour. If it wasn't you, ignore this email; your password hasn't changed.`;
+    await d.mailer.send(email, purpose === 'verify' ? 'Confirm your Wyrdmere account' : 'Reset your Wyrdmere password', text);
   }
   /**
    * A mail server having a bad moment must not turn into a 500: the account exists, and on the
@@ -71,6 +71,7 @@ export function createAuthService(d: AuthDeps) {
 
   return {
     async register(input: { email: string; password: string; displayName: string; mode?: AccountMode; appearance?: Look }, meta: Meta) {
+      if (isReservedName(input.displayName)) throw new AuthError(409, 'name_taken', 'That name is not available.');
       const passwordHash = await hashPassword(input.password);
       const id = await d.db.transaction(async (tx) => {
         const clash = await tx.select({ email: accounts.email, name: accounts.displayName }).from(accounts)

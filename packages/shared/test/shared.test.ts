@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { xpForLevel, levelForXp, addXp, MAX_LEVEL, XP_CAP, parseClientPacket, PROTOCOL_VERSION, ServerPacket, deepwildCanFight, deepwildRange, MAX_COMBAT_LEVEL, MIN_COMBAT_LEVEL } from '../src/index.js';
+import { isReservedName, xpForLevel, levelForXp, addXp, MAX_LEVEL, XP_CAP, parseClientPacket, PROTOCOL_VERSION, ServerPacket, deepwildCanFight, deepwildRange, MAX_COMBAT_LEVEL, MIN_COMBAT_LEVEL } from '../src/index.js';
 
 describe('xp curve', () => {
   it('starts at zero and is strictly increasing', () => {
@@ -70,5 +70,11 @@ describe('the gear packet', () => {
   it('is its own packet: a client that does not know a type drops it without failing, and the tick is unchanged', () => {
     expect(ServerPacket.safeParse({ t: 'something_newer', id: 7 }).success).toBe(false);
     expect(ServerPacket.safeParse({ t: 'tick', n: 1, you: [1, 1, 0, false], add: [[2, 'Bree', 1, 1, null, 3]], ents: [], gone: [] }).success).toBe(true);
+  });
+});
+
+describe('reserved names', () => {
+  it('leaves ordinary names alone', () => {
+    for (const n of ['Wyrd', 'Modwyn', 'Adminton', 'Serverus', 'Bree 77']) expect(isReservedName(n), n).toBe(false);
   });
 });

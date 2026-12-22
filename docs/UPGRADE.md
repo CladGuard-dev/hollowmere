@@ -31,6 +31,9 @@ Starts when the Deepwild, buildings and landscape tasks are merged. The first pa
 3. **Mage**: staves, the four elemental orbs, spellbooks and sigils; caster (light) and battlemage (heavy) robes; all 8 fabrics.
 4. **Finish**: pack icons that match the new models, attack poses, projectiles and hit effects, gear seen on other players, phone-size check.
 
+## Name
+On 22 December John renamed the game from Hollowmere to **Wyrdmere**. Players see Wyrdmere everywhere the game itself is meant. The starting village keeps the name Hollowmere (John's decision). Technical names stay as they are on purpose, because changing them would break something for no gain: the `@hollowmere/*` packages, the Fly app and Netlify address, the database, the token issuer (would log everyone out), the offline save key (would lose offline saves) and the `hollowmere_story` quest id.
+
 ## Status, 22 Dec 2026, evening
 Live on `main`: exploit, ban, crash and moderation fixes (`ecc669f`), one server only (`646abdd`).
 
@@ -38,14 +41,13 @@ Merged here in `upgrade/big-map`, reviewed, NOT live: cleanup, 2560 x 1920 world
 
 Landscape (ground, woods, ores, Deepwild scenery, horizon) is merged too, after three rounds.
 
-In progress, one branch and one Sonnet agent each; review before merging, melee first because the other two branch from it:
-- `upgrade/gear-melee`: metal armour and melee weapons. Designs approved; also two-handers held in both hands and shown in both slots.
-- `upgrade/gear-ranged`: hide armour, bows, crossbows, draw and reload poses.
-- `upgrade/gear-mage`: cloth armour, staves, casting, spell effects. Staves stay one-handed unless John says otherwise.
+Weapons and armour phases 1 to 3 (melee, ranged, mage; light and heavy; two-handed fighting) are merged too. All tests and the two-player test pass.
 
-Small things to tidy in the finish phase: crates and barrels in the middle of the starting village road; a hard-edged ochre patch by the forest road.
+In progress, one branch and one Sonnet agent each; review before merging:
+- `upgrade/icons`: item icons that match the new gear.
+- `upgrade/polish`: capes, spell impacts, live combat between two players, night legibility, crates in the village road, ochre patch by the forest road, unused gear code.
 
-Then: the finish phase (icons, phone check), a full play-test, and John's "merge".
+Then: a full play-test, and John's "merge".
 
 How John wants it run: tasks split between Sonnet agents, work checked and sent back until it is good enough, and done by the reviewer directly if an agent can't get it there.
 

@@ -1,4 +1,4 @@
-// Hollowmere landing page: server status, live highscores and the forum.
+// Wyrdmere landing page: server status, live highscores and the forum.
 // The forum uses the game account — the same /auth login and access token
 // as the game client — so players post under their character name.
 const base = (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_SERVER_URL ?? '';
@@ -136,7 +136,7 @@ async function forumThreads(board: Board) {
     const d = await fget(url) as { threads: Thread[]; more?: boolean };
     const canStart = !board.staffPost || myRole === 'admin' || myRole === 'moderator';
     b.innerHTML = `<div class="fhead"><h3>${esc(board.name)}</h3><button id="fback">← All boards</button></div>`
-      + (access && canStart ? `<input class="ftext" id="ftitle2" aria-label="New thread title" maxlength="80" placeholder="New thread title…" style="width:100%">${postBox('Start thread')}` : board.staffPost ? '<p class="fnote">Announcements are posted by the Hollowmere team. You can still reply to them.</p>' : postBox('Start thread'))
+      + (access && canStart ? `<input class="ftext" id="ftitle2" aria-label="New thread title" maxlength="80" placeholder="New thread title…" style="width:100%">${postBox('Start thread')}` : board.staffPost ? '<p class="fnote">Announcements are posted by the Wyrdmere team. You can still reply to them.</p>' : postBox('Start thread'))
       + (d.threads.length ? `<div id="flist" style="${stack}"></div>` : '<p class="fnote">No threads yet. Start the first one.</p>');
     $('fback').onclick = () => forumBoards();
     if (d.threads.length) {

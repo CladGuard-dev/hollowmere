@@ -1000,7 +1000,7 @@ export class Gameplay {
     if (cmd === 'announce') {
       const msgText = parts.slice(1).join(' ');
       if (!msgText) { this.say(p, 'Announce what?', 'bad'); return true; }
-      for (const o of this.engine.players.values()) o.send({ t: 'chat', from: 'Hollowmere', channel: 'system', text: msgText });
+      for (const o of this.engine.players.values()) o.send({ t: 'chat', from: 'Wyrdmere', channel: 'system', text: msgText });
       this.record(p, 'staff.announce', undefined, { text: msgText });
       return true;
     }
@@ -1060,7 +1060,7 @@ export class Gameplay {
     const reason = parts.slice(used + 1).join(' ').slice(0, 200);
     if (target.accountId === p.id) return this.say(p, 'You cannot report yourself.', 'bad');
     await this.reports.add({ kind: 'player', reporterId: p.id, targetId: target.accountId, targetName: target.name, reason });
-    this.say(p, `Your report about ${target.name} has been passed to the Hollowmere team.`, 'good');
+    this.say(p, `Your report about ${target.name} has been passed to the Wyrdmere team.`, 'good');
   }
 
   /* ----- Player trading. Offers sit in escrow, out of both packs, until both sides confirm. ----- */

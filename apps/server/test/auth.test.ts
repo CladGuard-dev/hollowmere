@@ -55,6 +55,12 @@ describe('registration', () => {
     const dupName = await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email: `x${uniq()}@example.com`, password: 'another long pass', displayName: u.name.toLowerCase() } });
     expect(dupName.json()).toMatchObject({ error: 'name_taken' });
   });
+  it('refuses names that would pass for the game or its staff', async () => {
+    for (const displayName of ['Wyrdmere', 'wyrd-m3re', 'WyrdmereTeam', 'Hollowmere', 'Adm1n', 'System']) {
+      const r = await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email: `x${uniq()}@example.com`, password: 'another long pass', displayName } });
+      expect(r.json(), displayName).toMatchObject({ error: 'name_taken' });
+    }
+  });
   it('validates input', async () => {
     const r = await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email: 'nope', password: 'short', displayName: '!' } });
     expect(r.statusCode).toBe(400);
