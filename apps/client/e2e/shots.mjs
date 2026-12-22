@@ -74,6 +74,10 @@ export const SCENES = {
   ...Object.fromEntries([['melee_world', 13], ['melee_world_night', 23]].map(([k, hour]) => [k, { at: OPEN, hour, yaw: 0, pitch: 0.62, dist: 11, run: `(h)=>{h.others(Array.from({length:16},(_,i)=>{const m=['tin','bronze','iron','blacksteel','cobalt','goldplate','gloomstone','voidalloy'][i%8],r=Math.floor(i/4),heavy=(i+r+Math.floor(i/8))%2===0;
       return{name:' ',dx:(i%4)*1.35-2.2+(r%2)*0.55,dy:r*2.1-4.6,level:30,eq:[m+'_longsword',...(heavy?['full_helm','platebody','platelegs','heavy_gauntlets','sabatons','kite_shield']:['open_helm','chainbody','greaves','gauntlets','boots','buckler']).map(p=>m+'_'+p),null]}}))}` }])),
   ...DEEPWILD,
+  // the worn gear screen and another player's inspect panel with a two-handed weapon (run with SIZE=phone UI=1)
+  gear_two: { at: OPEN, hour: 13, yaw: 0, pitch: 0.5, dist: 8, run: `(h)=>{h.wear(['iron_battleaxe','iron_full_helm','iron_platebody',null,null,null,null,null]);document.querySelector('#tabs [data-t=gear]').click()}` },
+  gear_bow: { at: OPEN, hour: 13, yaw: 0, pitch: 0.5, dist: 8, run: `(h)=>{h.wear(['yew_longbow',null,null,null,null,null,null,null]);document.querySelector('#tabs [data-t=gear]').click()}` },
+  inspect_two: { at: OPEN, hour: 13, yaw: 0, pitch: 0.5, dist: 8, run: `(h)=>{h.others([{name:'Morrec',dx:1,dy:-2,level:40,eq:['iron_twohander','iron_full_helm','iron_platebody',null,null,null,'iron_kite_shield',null]}]);h.inspect(0)}`, then: "()=>document.head.insertAdjacentHTML('beforeend','<style>#dlg.open{display:flex!important}</style>')" },
 };
 // stand just north of a house and swing the camera right round it: the character must show at every yaw
 const HOUSE = (where, two) => `(h)=>{const s=h.start,d=q=>Math.hypot((q[0]+q[2])/2-s.x,(q[1]+q[3])/2-s.y);const all=h.houses.filter(q=>q[5]!=='smithy'&&q[5]!=='bank').sort((a,b)=>d(a)-d(b));

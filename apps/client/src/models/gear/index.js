@@ -5,6 +5,9 @@
 //                feet(S, w, side, x, k), shield(P, w, armX, x), cape(P, w, x)
 //     where P/U/F/T/S are the bone geometries being written and x is figure.js's figure context.
 //   WEAPONS[fam](piece, tier): the held geometry, or null to leave it to the game's own weapon table.
+// Posing: grip.js sets a hand on any point (solveArm) and lays a held thing along a direction (holdAlong); a
+// weapon's origin is HAND in the leading forearm. twohand.js carries and swings the two-handed melee weapons on
+// top of it. Bows and crossbows should get their own pose file the same way; they already take the shield off.
 import { pack, modelMat } from '../kit.js';
 import * as metal from './metal.js';
 import { meleeGeo } from './melee.js';

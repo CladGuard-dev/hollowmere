@@ -3,6 +3,14 @@
 class Vector3 {
   constructor(x = 0, y = 0, z = 0) { this.set(x, y, z); }
   set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }
+  copy(v) { return this.set(v.x, v.y, v.z); }
+  add(v) { return this.set(this.x + v.x, this.y + v.y, this.z + v.z); }
+  sub(v) { return this.set(this.x - v.x, this.y - v.y, this.z - v.z); }
+  addScaledVector(v, k) { return this.set(this.x + v.x * k, this.y + v.y * k, this.z + v.z * k); }
+  dot(v) { return this.x * v.x + this.y * v.y + this.z * v.z; }
+  length() { return Math.hypot(this.x, this.y, this.z); }
+  normalize() { const l = this.length() || 1; return this.set(this.x / l, this.y / l, this.z / l); }
+  crossVectors(a, b) { return this.set(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x); }
   applyQuaternion(q) {
     const { x, y, z } = this, ix = q.w * x + q.y * z - q.z * y, iy = q.w * y + q.z * x - q.x * z, iz = q.w * z + q.x * y - q.y * x, iw = -q.x * x - q.y * y - q.z * z;
     return this.set(ix * q.w - iw * q.x - iy * q.z + iz * q.y, iy * q.w - iw * q.y - iz * q.x + ix * q.z, iz * q.w - iw * q.z - ix * q.y + iy * q.x);
@@ -10,6 +18,20 @@ class Vector3 {
 }
 class Euler { constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; } }
 class Quaternion {
+  x = 0; y = 0; z = 0; w = 1;
+  set(x, y, z, w) { this.x = x; this.y = y; this.z = z; this.w = w; return this; }
+  copy(q) { return this.set(q.x, q.y, q.z, q.w); }
+  invert() { return this.set(-this.x, -this.y, -this.z, this.w); }
+  normalize() { const l = Math.hypot(this.x, this.y, this.z, this.w) || 1; return this.set(this.x / l, this.y / l, this.z / l, this.w / l); }
+  multiplyQuaternions(a, b) { return this.set(a.x * b.w + a.w * b.x + a.y * b.z - a.z * b.y, a.y * b.w + a.w * b.y + a.z * b.x - a.x * b.z, a.z * b.w + a.w * b.z + a.x * b.y - a.y * b.x, a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z); }
+  multiply(q) { return this.multiplyQuaternions(this, q); }
+  premultiply(q) { return this.multiplyQuaternions(q, this); }
+  setFromAxisAngle(a, angle) { const s = Math.sin(angle / 2); return this.set(a.x * s, a.y * s, a.z * s, Math.cos(angle / 2)); }
+  setFromUnitVectors(a, b) {
+    let r = a.x * b.x + a.y * b.y + a.z * b.z + 1;
+    if (r < 1e-6) { return (Math.abs(a.x) > Math.abs(a.z) ? this.set(-a.y, a.x, 0, 0) : this.set(0, -a.z, a.y, 0)).normalize(); }
+    return this.set(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x, r).normalize();
+  }
   setFromEuler({ x, y, z }) { // XYZ order, as three's default
     const c1 = Math.cos(x / 2), c2 = Math.cos(y / 2), c3 = Math.cos(z / 2), s1 = Math.sin(x / 2), s2 = Math.sin(y / 2), s3 = Math.sin(z / 2);
     this.x = s1 * c2 * c3 + c1 * s2 * s3; this.y = c1 * s2 * c3 - s1 * c2 * s3; this.z = c1 * c2 * s3 + s1 * s2 * c3; this.w = c1 * c2 * c3 - s1 * s2 * s3;

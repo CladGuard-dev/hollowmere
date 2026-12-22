@@ -63,7 +63,8 @@ function metalScenes() {
     shields_back: wall([true, false].flatMap((h) => all.map((i) => ({ shield: ['metal', i + 1, h], yaw: -1.9 }))), { cols: 8, dx: 0.56, dz: 0.8 }),
     metal_night: { items: [true, false].flatMap((h) => all.map((i) => ({ eq: kit(i, h) }))), cols: 8, dx: 1.05, dz: 2.6, turn: 0.42, pitch: 0.16, hour: 23, ground: 0x565044 },
     // mid-swing, weapons levelled, to check the grips
-    metal_fight: four([['tin', 'dagger', true], ['bronze', 'mace', false], ['cobalt', 'battleaxe', true], ['voidalloy', 'twohander', true]].map(([m, w, h]) => ({ eq: kit(METAL.indexOf(m), h, { weapon: w, shield: false }), aim: true, pose: { 'arms.1.sh': -1.5, 'arms.1.el': -0.35 } })), { turn: 1.15, dx: 1.5 }),
+    // mid-swing, to check the grips
+    metal_fight: four([['tin', 'dagger', true], ['bronze', 'mace', false], ['cobalt', 'battleaxe', true], ['voidalloy', 'twohander', true]].map(([m, w, h]) => ({ eq: kit(METAL.indexOf(m), h, { weapon: w, shield: false }), ...(w === 'dagger' || w === 'mace' ? { aim: true, pose: { 'arms.1.sh': -1.5, 'arms.1.el': -0.35 } } : { swing: 0.55 }) })), { turn: 1.15, dx: 1.5 }),
     metal_female: four([1, 3, 5, 7].map((i) => ({ eq: kit(i, true, { weapon: null, shield: false }), look: FEM }))),
     metal_female_light: four([1, 3, 5, 7].map((i) => ({ eq: kit(i, false, { weapon: null, shield: false }), look: FEM }))),
     metal_mixed: four([
@@ -73,6 +74,15 @@ function metalScenes() {
       { eq: ['bronze_mace', 'aethercloth_wizard_hat', 'blacksteel_chainbody', 'wolfpelt_chaps', 'gloomstone_heavy_gauntlets', 'voidalloy_sabatons', 'cobalt_kite_shield', 'wolfpelt_heavy_cloak'], look: FEM },
     ]),
   };
+  // two-handed: every one wears a shield as well, to show it is not drawn; a bow among them for the same reason
+  const two = (m, w, female, extra = {}) => ({ eq: kit(METAL.indexOf(m), true, { weapon: w, cape: true }), ...(female ? { look: FEM } : {}), ...extra });
+  const pair = [['cobalt', 'twohander'], ['iron', 'battleaxe']];
+  for (const [suffix, yaw] of [['', 0.15], ['_side', 1.5708]]) {
+    s[`twohand_idle${suffix}`] = wall(pair.flatMap(([m, w]) => [two(m, w, false), two(m, w, true), { eq: [`${m}_${w}`, null, null, null, null, null, `${m}_kite_shield`] }]).map((it) => ({ ...it, yaw })), { cols: 3, dx: 1.5, dz: 2.35, sun: DAYLIGHT });
+    s[`twohand_walk${suffix}`] = wall(pair.flatMap(([m, w]) => [0, 1.57, 3.14, 4.71].map((walk, i) => two(m, w, i % 2 === 1, { walk, yaw }))), { cols: 4, dx: 1.5, dz: 2.35, sun: DAYLIGHT });
+    s[`twohand_swing${suffix}`] = wall(pair.flatMap(([m, w]) => [0, 0.38, 0.53, 0.63, 0.77].map((swing) => two(m, w, false, { swing, yaw }))), { cols: 5, dx: 1.55, dz: 2.6, pad: 1.01, sun: DAYLIGHT });
+  }
+  s.twohand_bow = four([{ eq: ['yew_longbow', null, null, null, null, null, 'iron_kite_shield'] }, { eq: ['yew_crossbow', null, null, null, null, null, 'iron_kite_shield'] }, { eq: ['yew_staff', null, null, null, null, null, 'iron_kite_shield'] }, { eq: ['iron_longsword', null, null, null, null, null, 'iron_kite_shield'] }]);
   for (const [suffix, list] of [['', low], ['_b', high]]) {
     s[`metal_heavy${suffix}`] = four(list.map((i) => ({ eq: kit(i, true, { weapon: ['longsword', 'mace', 'battleaxe', 'twohander'][i % 4], shield: i % 4 < 2 }) })));
     s[`metal_light${suffix}`] = four(list.map((i) => ({ eq: kit(i, false, { weapon: ['shortsword', 'dagger', 'longsword', 'mace'][i % 4] }) })));

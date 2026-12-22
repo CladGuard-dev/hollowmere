@@ -463,7 +463,7 @@ export function figureParts(c, wear = {}) {
   arm(P.shL, P.elL, c, -1, cloth, W, ctx); arm(P.shR, P.elR, c, 1, cloth, W, ctx);
   leg(P.hipL, P.knL, c, -1, cloth, W, ctx); leg(P.hipR, P.knR, c, 1, cloth, W, ctx);
   props(P.elL, P.elR, c, ctx);
-  if (W.offhand && !W.ranged) shield(P.elL, W.offhand, -X, ctx);
+  if (W.offhand) shield(P.elL, W.offhand, -X, ctx);
   const out = {};
   for (const k in P) out[k] = P[k].build();
   out.head.scale(HEAD_SCALE, HEAD_SCALE, HEAD_SCALE); // a touch over life size, so faces read on a phone

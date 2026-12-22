@@ -76,6 +76,26 @@ describe('item rules', () => {
     expect(c.equipment[6]).toBeNull();
     expect(c.inventory.some((s) => s?.item === 'tin_kite_shield')).toBe(true);
   });
+  it('puts the two-hander away for a shield, and with a full pack changes nothing', () => {
+    const c = L.emptyContainers();
+    const skills = { attack: xpForLevel(10), defence: 0 };
+    L.addToInventory(data, c, 'tin_battleaxe', 1);
+    L.equip(data, c, 0, skills);
+    L.addToInventory(data, c, 'tin_kite_shield', 1);
+    L.equip(data, c, 0, skills);
+    expect(c.equipment[6]?.item).toBe('tin_kite_shield');
+    expect(c.equipment[0]).toBeNull();
+    expect(c.inventory[0]?.item).toBe('tin_battleaxe');
+    // a one-hander and a shield worn, no room for both: the two-hander stays where it is
+    c.inventory[0] = null;
+    L.addToInventory(data, c, 'tin_shortsword', 1);
+    L.equip(data, c, 0, skills);
+    L.addToInventory(data, c, 'tin_battleaxe', 1);
+    L.addToInventory(data, c, 'ash_logs', 27);
+    const before = JSON.stringify(c);
+    expect(() => L.equip(data, c, 0, skills)).toThrow(/Make room/);
+    expect(JSON.stringify(c)).toBe(before);
+  });
   it('rejects zero, negative and fractional quantities', () => {
     const c = L.emptyContainers();
     for (const q of [0, -1, 1.5]) expect(() => L.addToInventory(data, c, 'coins', q)).toThrow(L.ItemError);
