@@ -27,8 +27,8 @@ export interface ListingsService {
   remove(id: number, sellerId: number): Promise<ListingRow | null>;
   addProceeds(characterId: number, coins: number): Promise<void>;
   pendingOf(characterId: number): Promise<number>;
-  /** Atomically read and zero a seller's pending coins (collecting at the board). */
-  takeProceeds(characterId: number): Promise<number>;
+  /** Atomically take up to `max` of a seller's pending coins (collecting at the board). Returns how many. */
+  takeProceeds(characterId: number, max?: number): Promise<number>;
 }
 
 export function createListingsService(db: Db): ListingsService {
@@ -80,13 +80,15 @@ export function createListingsService(db: Db): ListingsService {
       const [r] = await db.select().from(exchangeAccounts).where(eq(exchangeAccounts.characterId, characterId));
       return r?.pending ?? 0;
     },
-    async takeProceeds(characterId) {
+    async takeProceeds(characterId, max = Infinity) {
       const [r] = await db.select().from(exchangeAccounts).where(eq(exchangeAccounts.characterId, characterId));
       if (!r || r.pending <= 0) return 0;
-      // Zero it only if it still holds exactly what we read; a sale landing in between retries.
-      const upd = await db.update(exchangeAccounts).set({ pending: 0 }).where(and(eq(exchangeAccounts.characterId, characterId), eq(exchangeAccounts.pending, r.pending))).returning();
-      if (!upd.length) return this.takeProceeds(characterId);
-      return r.pending;
+      const n = Math.min(r.pending, max);
+      if (n <= 0) return 0;
+      // Write only if it still holds exactly what we read; a sale landing in between retries.
+      const upd = await db.update(exchangeAccounts).set({ pending: r.pending - n }).where(and(eq(exchangeAccounts.characterId, characterId), eq(exchangeAccounts.pending, r.pending))).returning();
+      if (!upd.length) return this.takeProceeds(characterId, max);
+      return n;
     },
   };
 }
@@ -124,9 +126,10 @@ export function createMemoryListings(): ListingsService {
     },
     async addProceeds(characterId, coins) { pending.set(characterId, (pending.get(characterId) ?? 0) + coins); },
     async pendingOf(characterId) { return pending.get(characterId) ?? 0; },
-    async takeProceeds(characterId) {
-      const n = pending.get(characterId) ?? 0;
-      pending.set(characterId, 0);
+    async takeProceeds(characterId, max = Infinity) {
+      const have = pending.get(characterId) ?? 0;
+      const n = Math.max(0, Math.min(have, max));
+      pending.set(characterId, have - n);
       return n;
     },
   };

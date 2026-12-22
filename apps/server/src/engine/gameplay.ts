@@ -21,10 +21,11 @@ const REPORT_COOLDOWN_MS = 30_000;
 /** The largest quantity a shop packet can carry (see the protocol schema). */
 const MAX_SHOP_QTY = 10_000;
 
+/** Skilling repeats until something stops it. `busy` means an attempt is still being written. */
 type Action =
-  | { kind: 'gather'; tile: number; node: string; started: number; announced?: boolean }
-  | { kind: 'cook'; tile: number; started: number }
-  | { kind: 'smelt'; tile: number; started: number }
+  | { kind: 'gather'; tile: number; node: string; started: number; announced?: boolean; busy?: boolean }
+  | { kind: 'cook'; tile: number; started: number; busy?: boolean }
+  | { kind: 'smelt'; tile: number; started: number; busy?: boolean }
   | { kind: 'light'; slot: number; started: number };
 export interface PlayerData {
   characterId: number;
@@ -85,7 +86,7 @@ export class Gameplay {
   private pending = new Set<Promise<unknown>>();
   private readonly lastReport = new Map<number, number>();
 
-  constructor(private readonly engine: GameEngine, private readonly items: ItemService, private readonly game: GameData, private readonly rand: () => number = Math.random, readonly modes: { emberOut(characterId: number): Promise<void> } = { emberOut: async () => {} }, private readonly progress: ProgressService = createMemoryProgress(), private readonly farming: FarmingService = createMemoryFarming(), private readonly quests: QuestService = createMemoryQuests(), private readonly listings: ListingsService = createMemoryListings(), private readonly reports: ReportsService = createMemoryReports()) {
+  constructor(private readonly engine: GameEngine, private readonly items: ItemService, private readonly game: GameData, private readonly rand: () => number = Math.random, readonly modes: { emberOut(characterId: number): Promise<void> } = { emberOut: async () => {} }, private readonly progress: ProgressService = createMemoryProgress(), private readonly farming: FarmingService = createMemoryFarming(), private readonly quests: QuestService = createMemoryQuests(), private readonly listings: ListingsService = createMemoryListings(), private readonly reports: ReportsService = createMemoryReports(), private readonly audit: (action: string, actor: number, target: string | undefined, data: object) => Promise<void> = async () => {}) {
     this.combat = new Combat(engine, this, game, rand);
     this.market = new Market(game);
   }
@@ -627,7 +628,12 @@ export class Gameplay {
       return this.openListings(p, d);
     }
     if (pk.action === 'collect') {
-      const n = await this.listings.takeProceeds(d.characterId);
+      // A coin stack has a limit, so take only what fits and leave the rest waiting.
+      const stack = d.inv.inventory.find((s) => s?.item === 'coins');
+      const room = stack ? L.MAX_STACK - stack.qty : L.freeSlots(d.inv) ? L.MAX_STACK : 0;
+      if (!(await this.listings.pendingOf(d.characterId))) return this.say(p, 'No coins are waiting for you at the board.', 'bad');
+      if (room <= 0) return this.say(p, stack ? 'You cannot carry any more coins. Bank some first.' : 'Make room in your pack for the coins first.', 'bad');
+      const n = await this.listings.takeProceeds(d.characterId, room);
       if (!n) return this.say(p, 'No coins are waiting for you at the board.', 'bad');
       let got: boolean | null;
       try {
@@ -641,7 +647,8 @@ export class Gameplay {
         await this.listings.addProceeds(d.characterId, n);
         return this.openListings(p, d);
       }
-      this.say(p, `You collect ${n} coins from your Exchange sales.`, 'good');
+      const left = await this.listings.pendingOf(d.characterId);
+      this.say(p, `You collect ${n} coins from your Exchange sales.${left ? ` ${left} more are still waiting.` : ''}`, 'good');
       return this.openListings(p, d);
     }
   }
@@ -954,7 +961,10 @@ export class Gameplay {
       this.bg(p, this.report(p, parts.slice(1)));
       return true;
     }
-    if (d.role !== 'moderator' && d.role !== 'admin') return false;
+    const admin = d.role === 'admin';
+    if (!admin && d.role !== 'moderator') return false;
+    const help = `Staff commands: /kick <name>, /announce <text>, ${admin ? '/give <name> <item> [qty], /setlevel <name> <skill> <level>, ' : ''}/report <name> <reason>.`;
+    if (!admin && (cmd === 'give' || cmd === 'setlevel')) { this.say(p, `Only an admin can do that. ${help}`, 'bad'); return true; }
     const byName = (name?: string) => [...this.engine.players.values()].find((o) => o.name.toLowerCase() === (name ?? '').toLowerCase());
     if (cmd === 'kick') {
       const t = byName(parts[1]);
@@ -962,6 +972,7 @@ export class Gameplay {
       if (rankOf(this.data.get(t.id)?.role) >= rankOf(d.role)) { this.say(p, 'You cannot kick someone of your own rank or higher.', 'bad'); return true; }
       this.say(t, 'You have been removed by a member of staff.', 'bad');
       this.engine.disconnect?.(t.id);
+      this.record(p, 'staff.kick', t.id, { name: t.name });
       this.say(p, `Kicked ${t.name}.`, 'good');
       return true;
     }
@@ -969,6 +980,7 @@ export class Gameplay {
       const msgText = parts.slice(1).join(' ');
       if (!msgText) { this.say(p, 'Announce what?', 'bad'); return true; }
       for (const o of this.engine.players.values()) o.send({ t: 'chat', from: 'Hollowmere', channel: 'system', text: msgText });
+      this.record(p, 'staff.announce', undefined, { text: msgText });
       return true;
     }
     if (cmd === 'give') {
@@ -979,6 +991,7 @@ export class Gameplay {
       if (!t || !td) { this.say(p, 'Give to who? They must be online.', 'bad'); return true; }
       if (!this.game.itemMap.get(item)) { this.say(p, `No item called ${item}.`, 'bad'); return true; }
       this.bg(p, this.mutate(t, td, (c) => L.addToInventory(this.game, c, item, qty), () => {
+        this.record(p, 'staff.give', t.id, { name: t.name, item, qty });
         this.say(t, `Staff gave you ${qty} × ${item}.`, 'good');
         this.say(p, `Gave ${qty} × ${item} to ${t.name}.`, 'good');
       }));
@@ -997,13 +1010,19 @@ export class Gameplay {
       this.bg(p, this.queue(t, td, () => this.grantXp(t, td, skill, delta)).then(() => {
         if (skill === 'hitpoints' && td.hp > level) td.hp = level;
         this.refreshClevel(t, td);
+        this.record(p, 'staff.setlevel', t.id, { name: t.name, skill, level });
         this.say(t, `Staff set your ${skill} level to ${level}.`, 'good');
         this.say(p, `Set ${t.name}'s ${skill} level to ${level}.`, 'good');
       }));
       return true;
     }
-    this.say(p, 'Staff commands: /kick <name>, /announce <text>, /give <name> <item> [qty], /setlevel <name> <skill> <level>.', 'bad');
+    this.say(p, help, 'bad');
     return true;
+  }
+
+  /** Writes a staff action to the audit log, with the account that did it and the account it was done to. */
+  private record(p: PlayerState, action: string, target: number | undefined, data: object) {
+    this.bg(p, this.audit(action, p.id, target === undefined ? undefined : String(target), data));
   }
 
   /** `/report <name> <reason>`: open to everyone, read by staff. */
@@ -1334,6 +1353,11 @@ export class Gameplay {
       await this.evaluate(p, d);
     }));
   }
+  /** An attack interrupts skilling, but leaves a walk to a bank or shop alone. */
+  stopSkilling(id: number) {
+    const d = this.data.get(id);
+    if (d) d.action = null;
+  }
   /** Stops whatever skilling the player was doing. */
   cancelAction(id: number) {
     const d = this.data.get(id);
@@ -1471,13 +1495,16 @@ export class Gameplay {
       if (lv < node.level) return (d.action = null), this.say(p, `You need ${node.skill} level ${node.level}.`, 'bad');
       if (!a.announced) (a.announced = true), this.say(p, node.skill === 'fishing' ? 'You start fishing.' : node.skill === 'mining' ? 'You swing your pickaxe at the rock.' : node.skill === 'crafting' ? 'You start picking flax.' : 'You swing your axe at the tree.');
       const every = node.skill === 'fishing' ? 5 : 4;
-      if (age === 0 || age % every || this.rand() > this.chance(lv, node.level, tier)) return;
+      if (a.busy || age === 0 || age % every || this.rand() > this.chance(lv, node.level, tier)) return;
       const deplete = this.rand() < node.depleteChance;
       const gem = node.skill === 'mining' && this.rand() < GEM_CHANCE;
-      this.bg(p, this.mutate(p, d, (c) => {
+      this.repeat(p, d, a, (c) => {
         L.addToInventory(this.game, c, node.product, 1);
-        if (gem) L.addToInventory(this.game, c, 'rough_gem', 1);
-      }, () => {
+        // A gem is a bonus: with no room for it, the find is missed, not the whole swing.
+        const found = gem && L.freeSlots(c) > 0;
+        if (found) L.addToInventory(this.game, c, 'rough_gem', 1);
+        return { gem: found };
+      }, ({ gem }) => {
         if (gem) this.say(p, 'You find a rough gem in the rock!', 'good');
         if (node.product.endsWith('_logs')) this.bg(p, this.bump(p, d, 'logs'));
         if (gem) this.bg(p, this.bump(p, d, 'gems'));
@@ -1489,26 +1516,42 @@ export class Gameplay {
           for (const [, od] of this.data) if (od.action && 'tile' in od.action && od.action.tile === a.tile) od.action = null;
         }
         return this.grantXp(p, d, node.skill, node.xp);
-      }).then((r) => r === undefined && (d.action = null)));
+      });
       return;
     }
     if (a.kind === 'cook' || a.kind === 'smelt') {
-      if (age === 0 || age % 4) return;
+      if (a.busy || age === 0 || age % 4) return;
+      if (a.kind === 'cook' && this.objectAt(a.tile)?.t !== 'range' && !this.fires.has(a.tile)) return (d.action = null), this.say(p, 'The fire has gone out.');
       const lv = (s: string) => this.level(d, s);
       const candidates = this.game.recipes.filter((r) => (a.kind === 'cook' ? r.station === 'range_or_fire' : r.station === 'furnace') && lv(r.skill) >= r.level && r.inputs.every((i) => L.countOf(d.inv, i.item) >= i.qty));
       const r = a.kind === 'smelt' ? candidates.sort((x, y) => y.level - x.level)[0] : candidates[0];
       if (!r) return (d.action = null), this.say(p, a.kind === 'cook' ? 'You have nothing you can cook.' : 'You have no ore you can smelt.', 'bad');
       const burnt = !!r.failItem && !!r.stopFailLevel && lv(r.skill) < r.stopFailLevel && this.rand() < ((r.stopFailLevel - lv(r.skill)) / (r.stopFailLevel - r.level + 1)) * (this.fires.has(a.tile) ? 0.55 : 0.45);
-      this.bg(p, this.mutate(p, d, (c) => {
+      this.repeat(p, d, a, (c) => {
         for (const i of r.inputs) L.removeFromInventory(c, i.item, i.qty);
         if (burnt) L.addToInventory(this.game, c, r.failItem!, 1);
         else if (r.output) L.addToInventory(this.game, c, r.output.item, r.output.qty);
+        return true;
       }, () => {
         if (burnt) return this.say(p, 'You burn it.', 'bad');
         this.say(p, `You make ${this.game.itemMap.get(r.output!.item)?.name.toLowerCase()}.`);
         if (r.output) this.bg(p, this.bump(p, d, `${a.kind === 'cook' ? 'cook' : 'smelt'}_${r.output.item}`));
         return this.grantXp(p, d, r.skill, r.xp);
-      }));
+      });
     }
+  }
+
+  /**
+   * One attempt of a repeating action. It carries on unless the change is refused (a full
+   * pack, say, which says so once) or fails. Only this action is stopped, never one the
+   * player has started since.
+   */
+  private repeat<T extends object | boolean>(p: PlayerState, d: PlayerData, a: Extract<Action, { busy?: boolean }>, change: (c: L.Containers) => T, after: (r: T) => unknown) {
+    a.busy = true;
+    const stop = () => { if (d.action === a) d.action = null; };
+    this.bg(p, this.mutate(p, d, change, after).then(
+      (r) => { if (r === undefined) stop(); },
+      (err: unknown) => { stop(); throw err; },
+    ).finally(() => { a.busy = false; }));
   }
 }
