@@ -37,17 +37,18 @@ export function band(P, y, h, rx, rz, col, { z = 0, x = 0, sides = OCT, surf = E
 export function bevel(P, pts, at, th, { face, edge = face, inset = 0.15, rim = th * 0.3, surf = STEEL, edgeSurf = EDGE, centre, dome = 0, one = false } = {}) {
   const c = centre || pts.reduce((m, [u, v]) => [m[0] + u / pts.length, m[1] + v / pts.length], [0, 0]);
   const inner = pts.map(([u, v]) => [u + (c[0] - u) * inset, v + (c[1] - v) * inset]), mid = at(c[0], c[1], 0), n = pts.length;
+  const lip = typeof edge === 'function' ? edge : () => edge;
   for (const s of one ? [1] : [1, -1]) {
     const o = pts.map(([u, v]) => at(u, v, s * rim)), i = inner.map(([u, v]) => at(u, v, s * th)), top = at(c[0], c[1], s * (th + dome));
     for (let k = 0; k < n; k++) {
       const j = (k + 1) % n;
-      P.quad(o[k], o[j], i[j], i[k], edge, edgeSurf, mid);
+      P.quad(o[k], o[j], i[j], i[k], lip(k), edgeSurf, mid);
       P.tri(i[k], i[j], top, face, surf, mid);
     }
   }
   if (rim) for (let k = 0; k < n; k++) {
     const [u, v] = pts[k], [x, y] = pts[(k + 1) % n];
-    P.quad(at(u, v, rim), at(x, y, rim), at(x, y, one ? 0 : -rim), at(u, v, one ? 0 : -rim), edge, edgeSurf, mid);
+    P.quad(at(u, v, rim), at(x, y, rim), at(x, y, one ? 0 : -rim), at(u, v, one ? 0 : -rim), lip(k), edgeSurf, mid);
   }
 }
 

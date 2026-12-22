@@ -1,10 +1,10 @@
 // How a bow or crossbow is carried, drawn, shot and reloaded. Like twohand.js, each moment says where the weapon
 // is and which way it faces, and grip.js then sets both hands on it, so they cannot come off. All points are in
 // the figure's own space (+z ahead, +y up, its left arm, arms[1], on +x), with scratch objects only.
-import { shoulderX } from '../figure.js';
+import { shoulderX, ELBOW } from '../figure.js';
 import { solveArm, holdAlong } from './grip.js';
 import { twist } from './twohand.js';
-import { RANGED_PIECES, rangedFrame, nockZ, stringZ, BOW_DRAWS, CROSS_STATES, REST_Y } from './ranged.js';
+import { RANGED_PIECES, rangedFrame, nockZ, stringZ, BOW_DRAWS, REST_Y } from './ranged.js';
 
 const LEFT = 1, RIGHT = 0;
 
@@ -13,8 +13,8 @@ export const STANCE = { bow: { body: 0.45, waist: -0.65 }, crossbow: { body: 0.1
 /* where things happen, for a shot along the line `body` radians round from the figure's +z */
 const CHEEK = [-0.025, 1.6, 0.125];
 const along = (from, angle, d, up = 0) => [from[0] + Math.sin(angle) * d, from[1] + up, from[2] + Math.cos(angle) * d];
-const BOW_UP = along(CHEEK, STANCE.bow.body, 0.55), BOW_LOW = [0.3, 1.42, 0.42], FLICK = along(CHEEK, STANCE.bow.body, -0.09);
-const SHOULDERED = [-0.1, 1.47, 0.37], SPANNING = [-0.12, 1.18, 0.18];
+const BOW_UP = along(CHEEK, STANCE.bow.body, 0.55), BOW_LOW = [0.28, 1.42, 0.39], FLICK = along(CHEEK, STANCE.bow.body, -0.09);
+const SHOULDERED = [-0.1, 1.47, 0.37], SPANNING = [-0.28, 1.14, 0.4];
 /* mouths of the quiver and bolt case, on the torso before it turns */
 const BACK_QUIVER = [-0.13, 1.57, -0.17], HIP_QUIVER = [-0.24, 1.05, -0.11], BOLT_CASE = [-0.23, 1.02, -0.07];
 
@@ -48,6 +48,16 @@ function lay(s, f, i) {
   holdAlong(f.arms[i], f.weapon, s.up, s.edge.crossVectors(s.up, s.fwd));
 }
 
+/**
+ * Seats a crossbow at G, facing s.q, whatever the trigger arm that carries it is doing: that hand has to leave
+ * the grip to span the string and load, while the other holds the weapon still.
+ */
+function seat(s, f) {
+  const arm = f.arms[RIGHT], inv = s.q2.setFromAxisAngle(s.X, arm.el.rotation.x).premultiply(arm.sh.quaternion).invert();
+  s.up.set(0, -ELBOW, 0).applyQuaternion(arm.sh.quaternion).add(arm.sh.position);
+  f.weapon.position.set(s.G.x - s.up.x, s.G.y - s.up.y, s.G.z - s.up.z).applyQuaternion(inv);
+  f.weapon.quaternion.copy(inv).multiply(s.q);
+}
 /** The string hand's place on a bow at G at this draw. */
 const onString = (s, o, piece, tier, draw) => onWeapon(s, o, 0, REST_Y - 0.012, nockZ(piece, tier, draw));
 
@@ -76,16 +86,17 @@ function shootCross(s, f, k) {
   let frame = 2, lower = 0, kick = 0;
   if (k < 0.15) { frame = 0; kick = Math.sin(Math.PI * k / 0.15); }
   else if (k < 0.3) { frame = 0; lower = smooth((k - 0.15) / 0.15); }
-  else if (k < 0.75) { lower = 1; frame = k < 0.39 ? 0 : k < 0.49 ? 3 : k < 0.71 ? 1 : 2; }
+  else if (k < 0.75) { lower = 1; frame = k < 0.42 ? 0 : k < 0.5 ? 3 : k < 0.71 ? 1 : 2; }
   else if (k < 0.9) lower = 1 - smooth((k - 0.75) / 0.15);
   mix(s.G, SHOULDERED, SPANNING, lower);
   s.G.y += kick * 0.025; s.G.z -= kick * 0.05;
-  turn(s, body + lower * 0.35, lower * 0.35 - kick * 0.2);
+  // lowered, it is swung across the body, string up, where the hand can haul it
+  turn(s, body + (1.55 - body) * lower, lower * 0.2 - kick * 0.2);
   // the trigger hand leaves the grip to draw the string back and lay a bolt in the groove
   const string = (o, c) => onWeapon(s, o, 0, 0.045, stringZ(tier, c)), groove = (o) => onWeapon(s, o, 0, 0.065, 0.2);
   const caseAt = (o) => onTorso(s, o, BOLT_CASE, waist);
   if (k >= 0.3 && k < 0.39) mix(s.T, s.G, string(s.A, 0), smooth((k - 0.3) / 0.09));
-  else if (k >= 0.39 && k < 0.56) string(s.T, CROSS_STATES[frame][0]);
+  else if (k >= 0.39 && k < 0.56) string(s.T, smooth((k - 0.4) / 0.14)); // the hand hauls the string back to the catch
   else if (k >= 0.56 && k < 0.65) mix(s.T, string(s.A, 1), caseAt(s.B), smooth((k - 0.56) / 0.09));
   else if (k >= 0.65 && k < 0.73) mix(s.T, caseAt(s.B), groove(s.A), smooth((k - 0.65) / 0.08));
   else if (k >= 0.73 && k < 0.8) mix(s.T, groove(s.A), s.G, smooth((k - 0.73) / 0.07));
@@ -93,7 +104,7 @@ function shootCross(s, f, k) {
   if (k >= 0.56 && k < 0.73) reach(s, f, RIGHT, s.T, -1, -0.1, -0.35);
   else reach(s, f, RIGHT, s.T, -0.7, -0.7, -0.2);
   reach(s, f, LEFT, onWeapon(s, s.A, 0, -0.035, 0.17), 0.55, -0.85, -0.1);
-  lay(s, f, RIGHT);
+  seat(s, f);
   f.weapon.geometry = rangedFrame('crossbow', tier, frame);
 }
 
@@ -119,11 +130,11 @@ export function rangedEquip(f, look, wear) {
 export function carryRanged(f, ph = 0, amt = 0) {
   const s = S(), { piece, tier } = f.bow;
   if (piece === 'crossbow') {
-    s.G.set(-0.14, 1.11 + Math.cos(ph * 2) * 0.012 * amt, 0.21);
-    turn(s, 0.78, 0.42);
+    s.G.set(0.04, 1.05 + Math.cos(ph * 2) * 0.012 * amt, 0.31);
+    turn(s, 1.05, 0.4);
     reach(s, f, RIGHT, s.G, -0.7, -0.7, -0.2);
     reach(s, f, LEFT, onWeapon(s, s.A, 0, -0.035, 0.17), 0.55, -0.85, -0.1);
-    lay(s, f, RIGHT);
+    seat(s, f);
   } else {
     const swing = -Math.sin(ph + Math.PI) * 0.09 * amt;
     s.G.set(shoulderX(f.female) + 0.09, 0.87, 0.07 + swing);

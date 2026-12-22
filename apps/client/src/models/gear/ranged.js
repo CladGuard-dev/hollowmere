@@ -12,17 +12,17 @@ export const RANGED_PIECES = ['shortbow', 'longbow', 'crossbow'];
 /* Lifted well above the material swatches so the dark woods keep their shape on a phone at night. */
 export const WOOD_LOOK = [
   null,
-  { wood: 0x857049, belly: 0x5c4b34, tip: 0x443726, wrap: 0x3a281a, flight: 0x6e685a },
-  { wood: 0x6a4728, belly: 0x49301d, tip: 0x84745a, wrap: 0x2b1f17, flight: 0x5e4a36 },
-  { wood: 0x763822, belly: 0x93754e, tip: 0x978a70, wrap: 0x2a1a14, flight: 0x6a3a2a },
-  { wood: 0x50443a, belly: 0x372e27, tip: 0x6c6e72, wrap: 0x492a20, flight: 0x44444a },
-  { wood: 0x7c8387, belly: 0x55524b, tip: 0x928b78, wrap: 0x2e3037, flight: 0x767c84 },
-  { wood: 0x5f7c86, belly: 0x3d5058, tip: 0x95a39e, wrap: 0x23282d, flight: 0x6c868c, glow: 0x6ab0c8 },
-  { wood: 0x2e3a66, belly: 0x20264a, tip: 0x8e7a46, wrap: 0x3a1c20, flight: 0x7a6a40, glow: 0xc4b470 },
-  { wood: 0x503226, belly: 0x32221b, tip: 0x566f94, wrap: 0x1d2331, flight: 0x44608a, glow: 0x5d8cc4 },
+  { wood: 0x766143, belly: 0x50412d, tip: 0x3d3122, wrap: 0x342418, flight: 0x625d50 },
+  { wood: 0x5c3d22, belly: 0x3f2918, tip: 0x766750, wrap: 0x261b14, flight: 0x503d2e },
+  { wood: 0x653020, belly: 0x826744, tip: 0x877a63, wrap: 0x241712, flight: 0x5c3226 },
+  { wood: 0x463c33, belly: 0x302822, tip: 0x5e6064, wrap: 0x40241c, flight: 0x3c3c42 },
+  { wood: 0x5e6260, belly: 0x41403b, tip: 0x857d6a, wrap: 0x272930, flight: 0x62676c },
+  { wood: 0x445a62, belly: 0x2e3d44, tip: 0x808d88, wrap: 0x1e2227, flight: 0x546a70, glow: 0x6ab0c8 },
+  { wood: 0x222638, belly: 0x171a28, tip: 0x776638, wrap: 0x2e171b, flight: 0x5c5034, glow: 0xb4a460 },
+  { wood: 0x44291f, belly: 0x2a1b15, tip: 0x45597c, wrap: 0x181e2a, flight: 0x3a5074, glow: 0x5d8cc4 },
 ];
 const woodOf = (tier) => WOOD_LOOK[Math.max(1, Math.min(8, tier || 1))];
-const GRAINED = [0.74, 0, 0.09, 2], RUBBED = [0.6, 0, 0.14, 1], STRING = 0xc2b9a0, SHAFT = 0x8a6c44;
+const GRAINED = [0.74, 0, 0.09, 2], RUBBED = [0.6, 0, 0.14, 1], STRING = 0x857e6b, SHAFT = 0x8a6c44;
 const SIDES = [-1, 1];
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -90,10 +90,10 @@ const LIMB = [null,
   [[0, 0], [0.3, -0.004], [0.55, -0.038], [0.8, -0.1], [1, -0.17]], // oak: thick and flat
   [[0, 0], [0.25, -0.03], [0.55, -0.11], [0.78, -0.155], [0.9, -0.14], [1, -0.085]], // yew: tips flicked forward
   [[0, 0], [0.16, 0.022], [0.36, -0.018], [0.6, -0.092], [0.66, -0.135], [0.86, -0.14], [1, -0.19]], // ironwood: stepped
-  [[0, 0], [0.22, -0.065], [0.45, -0.15], [0.66, -0.18], [0.82, -0.13], [0.93, -0.06], [1, -0.1]], // silverbark: deep double curve
-  [[0, 0], [0.13, -0.05], [0.3, -0.012], [0.5, -0.1], [0.66, -0.066], [0.83, -0.175], [1, -0.135]], // ghostwood: knuckled
-  [[0, 0], [0.22, 0.035], [0.55, -0.13], [0.78, -0.2], [1, -0.085]], // starwood: sharp angles
-  [[0, 0], [0.18, -0.06], [0.42, -0.14], [0.66, -0.095], [0.84, -0.175], [1, -0.135]], // celestial: a living bough
+  [[0, 0], [0.2, -0.022], [0.4, -0.07], [0.6, -0.128], [0.8, -0.174], [1, -0.195]], // silverbark: one deep even sweep, curled horns
+  [[0, 0], [0.16, 0.03], [0.32, 0.032], [0.5, -0.008], [0.68, -0.075], [0.84, -0.135], [1, -0.185]], // ghostwood: a long reflex S, swollen at the knots
+  [[0, 0], [0.22, 0.006], [0.42, -0.022], [0.6, -0.085], [0.78, -0.165], [1, -0.24]], // starwood: broad shoulders, long swept ends
+  [[0, 0], [0.18, -0.052], [0.36, -0.096], [0.55, -0.122], [0.74, -0.146], [1, -0.195]], // celestial: a heavy living curve
 ];
 const BOW = { shortbow: { half: 0.48, bend: 1.12, w: 0.03, t: 0.022 }, longbow: { half: 0.72, bend: 0.92, w: 0.027, t: 0.022 } };
 /** How far behind the grip the string is held at full draw. */
@@ -132,12 +132,12 @@ const TIP = [null,
 
 function bowFrame(piece, tier, draw, nocked) {
   const b = BOW[piece], w = woodOf(tier), m = metalOf(tier), P = pack([0, 0, 0], 0.07);
-  const heavy = tier === 2 || tier === 4 ? 1.3 : tier === 6 ? 0.85 : 1 + tier * 0.012;
+  const heavy = [1, 1, 1.3, 1.03, 1.32, 1.42, 1.36, 1.52, 1.62][tier];
   const flex = (u) => [b.half * u * (1 - draw * 0.085 * u), sample(LIMB[tier], u) * b.bend - draw * 0.13 * u * u];
   const us = [0, 0.1, ...LIMB[tier].slice(1, -1).map(([u]) => u), 0.92, 1].filter((u, i, a) => a.indexOf(u) === i).sort((p, q) => p - q);
   for (const s of SIDES) {
     const path = us.map((u) => { const [y, z] = flex(u); return [0, s * (0.05 + y * (1 - 0.05 / b.half)), z]; });
-    const fat = us.map((u) => (tier === 6 ? 1 + (u === 0.3 || u === 0.66 ? 0.6 : 0) : 1) * (1 - u * 0.42) * heavy);
+    const fat = us.map((u) => (tier === 6 && (u === 0.32 || u === 0.68) ? 1.35 : 1) * (1 - u * 0.4) * heavy);
     sweep(P, path, [s, 0, 0], fat.map((k) => b.w * k), fat.map((k) => b.t * k), s > 0 ? w.wood : w.belly, s > 0 ? w.belly : w.wood);
     const end = path[path.length - 1], d = unit(sub(end, path[path.length - 2]));
     TIP[tier](P, w, end, d, s);
@@ -148,7 +148,7 @@ function bowFrame(piece, tier, draw, nocked) {
     if (tier === 3) band(0.72, w.tip);
     if (tier === 4) { band(0.64, m.plate, 1.5, 0.05); rivet(P, [0, at(0.66)[1], at(0.66)[2] + b.t * 1.8], 0.014, m.edge); }
     if (tier === 5) { band(0.45, w.tip); band(0.5, w.wrap); }
-    if (tier === 6) for (const u of [0.3, 0.66]) { const p = at(u); P.lump(p, b.w * 1.25, 0.035, b.t * 1.7, w.tip, GRAINED, 0.3, u * 10 | 0); line(P, [0, p[1] - 0.02, p[2] + b.t * 1.75], [0, p[1] + 0.02, p[2] + b.t * 1.75], 0.005, w.glow, GLOW(0.8)); }
+    if (tier === 6) for (const u of [0.32, 0.68]) { const p = at(u); P.lump(p, b.w * 1.25, 0.035, b.t * 1.7, w.tip, GRAINED, 0.3, u * 10 | 0); line(P, [0, p[1] - 0.02, p[2] + b.t * 1.75], [0, p[1] + 0.02, p[2] + b.t * 1.75], 0.005, w.glow, GLOW(0.8)); }
     if (tier === 7) { // star spurs standing off the back of each limb
       const p = at(0.55);
       P.spike(p, [0, p[1] + s * 0.035, p[2] + 0.11], 0.026, w.tip, EDGE, 4);
@@ -201,9 +201,13 @@ export const stringZ = (tier, cock) => { const slack = NOSE + PROD[tier].pts.at(
 
 function crossbowFrame(tier, cock, loaded) {
   const w = woodOf(tier), m = metalOf(tier), pr = PROD[tier], st = STOCK[tier], P = pack([0, 0, 0], 0.07);
-  P.tube(st.map(([z, a, b, y]) => [0, y - 0.01, z, a * 1.3, b * 1.3]), 4, w.wood, GRAINED);
+  const stock = tone(w.wood, 0.68), grain = tone(w.wood, 0.4);
+  P.tube(st.map(([z, a, b, y]) => [0, y - 0.01, z, a * 1.3, b * 1.3]), 4, stock, GRAINED);
+  // grain: dark streaks along both cheeks and the top of the butt
+  for (const s of SIDES) P.tube(st.map(([z, a, b, y], i) => [s * a * 0.94, y - 0.01 + b * (i % 2 ? 0.25 : -0.2), z, 0.004]), 3, grain, GRAINED, { capA: false, capB: false });
+  line(P, [0.004, st[0][3] - 0.012 + st[0][2] * 0.93, st[0][0]], [-0.006, st[1][3] - 0.012 + st[1][2] * 0.93, st[1][0]], 0.005, grain, GRAINED);
   // the bolt groove's two metal rails and a butt plate
-  for (const s of SIDES) P.box(0.011, 0.012, 0.42, [s * 0.022, 0.028, 0.22], m.edge, EDGE);
+  for (const s of SIDES) P.box(0.009, 0.012, 0.42, [s * 0.022, 0.028, 0.22], m.plate, DEEP);
   P.box(st[0][1] * 2.3, st[0][2] * 2.1, 0.03, [0, st[0][3] - 0.01, st[0][0] - 0.008], m.plate, DEEP);
   P.tube([[0, -0.035, 0.005, 0.026, 0.03], [0, -0.12, -0.035, 0.025, 0.028]], 4, w.belly, GRAINED); // wrist
   for (const y of [-0.055, -0.085]) P.tube([[0, y, -0.006 + (y + 0.035) * 0.45, 0.034, 0.036], [0, y - 0.014, -0.012 + (y + 0.035) * 0.45, 0.034, 0.036]], 4, w.wrap, WRAP);
@@ -213,10 +217,10 @@ function crossbowFrame(tier, cock, loaded) {
   // prod: two limbs flexed back as the string is spanned
   const flex = (u) => [u * pr.half * (1 - cock * 0.07 * u), NOSE + sample(pr.pts, u) - cock * 0.075 * u * u];
   const us = [0, ...pr.pts.slice(1, -1).map(([u]) => u), 0.9, 1].filter((u, i, a) => a.indexOf(u) === i).sort((p, q) => p - q);
-  const limbCol = tier >= 4 ? m.plate : w.belly, limbBack = tier >= 4 ? m.patch : w.tip;
+  const limbCol = tier >= 4 ? m.plate : w.belly, limbBack = tier >= 4 ? m.patch : tone(w.wood, 0.85);
   for (const s of SIDES) {
     const path = us.map((u) => { const [x, z] = flex(u); return [s * x, -0.005, z]; });
-    sweep(P, path, [0, s, 0], us.map((u) => pr.h * (1 - u * 0.4)), us.map((u) => pr.t * (1 - u * 0.35)), limbCol, limbBack, [0.62, 0.3, 0.1, 2], [0.58, 0.32, 0.2, 1]);
+    sweep(P, path, [0, s, 0], us.map((u) => pr.h * 1.3 * (1 - u * 0.4)), us.map((u) => pr.t * 1.5 * (1 - u * 0.35)), limbCol, limbBack, [0.62, 0.3, 0.1, 2], [0.58, 0.32, 0.2, 1]);
     const [tx, tz] = flex(1), end = [s * tx, -0.005, tz];
     const horn = (dx, dz, r, col = m.edge) => P.spike(end, [s * (tx + dx), -0.005, tz + dz], r, col, EDGE, 4);
     if (tier === 1 || tier === 2) P.box(0.03, pr.h * 1.6, 0.03, end, w.tip, GRAINED);

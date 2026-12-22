@@ -9,25 +9,33 @@ import { GLOW, tone } from '../kit.js';
 /* Base tones are lifted well above the material swatch, so hide, straps and horn separate even for the dark ones. */
 export const HIDE_LOOK = [
   null,
-  { hide: 0x7a5635, alt: 0x614027, edge: 0x9a7952, deep: 0x392718, strap: 0x2c1d12, cloth: 0x534a39, trim: 0x8d744e },
-  { hide: 0x5a3b27, alt: 0x48301f, edge: 0x7d5c40, deep: 0x2b1d14, strap: 0x1f160f, cloth: 0x45433a, trim: 0x8b8f93 },
-  { hide: 0x56544f, alt: 0x45413b, edge: 0x7b776d, deep: 0x2c2a27, strap: 0x2b1f16, cloth: 0x3f3a33, trim: 0xaca28a, fur: 0x75736d, fur2: 0x4d4b48 },
-  { hide: 0x475c41, alt: 0x364a35, edge: 0x7b875c, deep: 0x202b20, strap: 0x2a2418, cloth: 0x424030, trim: 0x968c6c },
-  { hide: 0x6a322a, alt: 0x4b241f, edge: 0x915241, deep: 0x2b1614, strap: 0x241712, cloth: 0x3d2c25, trim: 0xa89772 },
-  { hide: 0x3a374d, alt: 0x2b293a, edge: 0x605d78, deep: 0x1b1a23, strap: 0x17151c, cloth: 0x46414f, trim: 0x7a788c },
-  { hide: 0x463763, alt: 0x352951, edge: 0x6f5c92, deep: 0x1f1931, strap: 0x1d1925, cloth: 0x302939, trim: 0x8b7ba6 },
-  { hide: 0x2e3441, alt: 0x222732, edge: 0x536073, deep: 0x15171e, strap: 0x191b22, cloth: 0x222731, trim: 0x5d6b7c, glow: 0x2fbdbd },
+  { hide: 0x533a28, alt: 0x412d1f, edge: 0x745b42, deep: 0x251a10, strap: 0x1f160e, cloth: 0x413b2e, trim: 0x77664a },
+  { hide: 0x3f2c21, alt: 0x33241b, edge: 0x62503f, deep: 0x1d150f, strap: 0x17110c, cloth: 0x34352f, trim: 0x74787c },
+  { hide: 0x42413d, alt: 0x35332e, edge: 0x625f57, deep: 0x21201d, strap: 0x211811, cloth: 0x332f2a, trim: 0x8b846e, fur: 0x57554f, fur2: 0x3a3936 },
+  { hide: 0x3b4336, alt: 0x2f372c, edge: 0x666a53, deep: 0x231d16, strap: 0x1f1b13, cloth: 0x343126, trim: 0x857c62 },
+  { hide: 0x43201e, alt: 0x311817, edge: 0x66392f, deep: 0x180f0f, strap: 0x1a100e, cloth: 0x2d211e, trim: 0x8c7f67 },
+  { hide: 0x2a2834, alt: 0x201e29, edge: 0x464356, deep: 0x15141a, strap: 0x121015, cloth: 0x2e2b35, trim: 0x5a5866 },
+  { hide: 0x2f2640, alt: 0x241d32, edge: 0x4d4262, deep: 0x161321, strap: 0x131119, cloth: 0x24202c, trim: 0x625876 },
+  { hide: 0x2b303b, alt: 0x20242e, edge: 0x4e596a, deep: 0x15171d, strap: 0x181a20, cloth: 0x22262f, trim: 0x576473, glow: 0x2fbdbd },
 ];
 export const hideOf = (tier) => HIDE_LOOK[Math.max(1, Math.min(8, tier || 1))];
 
 /* surfaces: [roughness, metalness, floor of light, wear] (see forge.js) */
-const TAN = [0.8, 0, 0.11, 2], LIP = [0.68, 0.04, 0.15, 1], HARD = [0.55, 0.02, 0.13, 1], IRONS = [0.55, 0.4, 0.14, 1], RAGS = [0.95, 0, 0.05], PELT = [0.96, 0, 0.07], SLIT = 0x0d0a09;
+const TAN = [0.8, 0, 0.19, 2], LIP = [0.68, 0.04, 0.2, 1], HARD = [0.55, 0.02, 0.13, 1], IRONS = [0.55, 0.4, 0.14, 1], RAGS = [0.95, 0, 0.13], PELT = [0.96, 0, 0.13], SLIT = 0x0d0a09;
 const SIDES = [-1, 1];
 
 /** A piece of shaped hide (or horn): an outline with a thickness and a worn, lighter lip. */
-const piece = (P, pts, at, th, face, edge, o = {}) => bevel(P, pts, at, th, { face, edge, surf: TAN, edgeSurf: LIP, inset: 0.18, ...o });
+const piece = (P, pts, at, th, face, edge, o = {}) => {
+  // a worn lip, not an outline: caught along the top and on a scattered share of the other sides
+  const mid = pts.reduce((m, [, v]) => m + v / pts.length, 0), dull = tone(face, 0.66), part = tone(face, 1.08);
+  const lip = o.surf === PELT || o.surf === RAGS ? edge : (k) => {
+    const [u, v] = pts[k], [, y] = pts[(k + 1) % pts.length], p = at(u, v, 0), n = Math.abs(Math.sin(p[0] * 191 + p[1] * 317 + p[2] * 127 + k * 2.3));
+    return (v + y) / 2 > mid + 0.004 ? (n < 0.7 ? edge : part) : n < 0.22 ? edge : n < 0.5 ? part : dull;
+  };
+  return bevel(P, pts, at, th, { face, edge: lip, surf: TAN, edgeSurf: LIP, inset: 0.18, ...o });
+};
 const strapTube = (P, pts, col, w = 0.02, t = 0.009) => P.tube(pts.map(([a, b, c]) => [a, b, c, w, t]), 4, col, [0.9, 0, 0.06]);
-const seam = (P, pts, col, r = 0.006) => P.tube(pts.map(([a, b, c]) => [a, b, c, r]), 3, col, GLOW(1.8), { capA: false, capB: false });
+const seam = (P, pts, col, r = 0.006) => P.tube(pts.map(([a, b, c]) => [a, b, c, r * 0.8]), 3, col, GLOW(1.1), { capA: false, capB: false });
 const horn = (P, pts, col, sides = 5) => P.tube(pts, sides, col, HARD);
 /** A scale: square at the top, pointed at the foot. */
 const scale = (w, h) => [[-w, h], [w, h], [w * 0.85, -h * 0.15], [0, -h], [-w * 0.85, -h * 0.15]];
@@ -60,7 +68,7 @@ const tongue = (P, at, w0, w1, len, col, edge, th = 0.007) => piece(P, [[-w0, 0]
 
 export function under(w, part) {
   const m = hideOf(w.tier);
-  if (part === 'leg') return { col: tone(m.cloth, 0.9), surf: RAGS };
+  if (part === 'leg') return { col: tone(m.cloth, 1.12), surf: [0.95, 0, 0.24] };
   return { col: w.heavy ? m.alt : m.cloth, surf: RAGS };
 }
 export const handTone = (g) => tone(hideOf(g.tier).strap, 1.25);
@@ -74,8 +82,12 @@ function wrapFace(P, x, col, edge, y = 0.118) {
   x.shell(P, x.edge(0.02, 0.03, 0.05), 0.022, col, RAGS, { top: y, a0: -1.75, a1: 1.75, n: 8 });
   x.shell(P, x.edge(y - 0.016, y - 0.02, y - 0.02), 0.026, edge, RAGS, { top: y, a0: -1.6, a1: 1.6, n: 8 });
 }
-const ears = (P, H, m, big) => {
+const ears = (P, H, m, big, back = false) => {
   for (const s of SIDES) {
+    if (back) { // flattened along the skull, a bite out of each
+      piece(P, [[0.035, 0], [-0.04, -0.012], [-0.135, 0.018], [-0.088, 0.024], [-0.115, 0.052], [-0.05, 0.044], [0.005, 0.038]], (u, v, t) => [s * (0.096 + v * 0.35 + t), H + 0.262 + v - u * 0.12, -0.01 + u], 0.012, m.fur2, m.fur, { surf: PELT, edgeSurf: PELT });
+      continue;
+    }
     piece(P, [[-0.045, 0], [0.042, 0], [0.012, 0.075 * big], [-0.016, 0.1 * big]], (u, v, t) => [s * (0.085 + v * 0.32 - u * 0.4), H + 0.272 + v, -0.01 + u * 0.55 + t], 0.016, m.fur2, m.fur, { surf: PELT, edgeSurf: PELT });
   }
 };
@@ -100,8 +112,14 @@ const LIGHT_HEAD = [null,
       const a = i * 0.34, y = H + 0.238 - Math.max(0, Math.abs(i) - 1) * 0.05;
       P.lump([Math.sin(a) * 0.12, y, Math.cos(a) * 0.115], 0.032, 0.03, 0.03, i % 2 ? m.fur : m.hide, PELT, 0.45, i + 9);
     }
-    ears(P, H, m, 1);
-    P.lump([0, H + 0.29, 0.07], 0.06, 0.032, 0.07, m.fur, PELT, 0.2, 2);
+    ears(P, H, m, 1, true);
+    // the upper jaw of the pelt resting over the brow
+    P.tube([[0, H + 0.295, 0.02, 0.078, 0.042], [0, H + 0.288, 0.105, 0.052, 0.032], [0, H + 0.254, 0.172, 0.028, 0.02]], 6, m.fur, PELT);
+    P.lump([0, H + 0.252, 0.182], 0.02, 0.017, 0.016, m.deep, HARD, 0.1, 1);
+    for (const s of SIDES) {
+      P.spike([s * 0.032, H + 0.256, 0.15], [s * 0.034, H + 0.214, 0.16], 0.01, m.trim);
+      P.box(0.022, 0.012, 0.012, [s * 0.044, H + 0.296, 0.11], m.deep, HARD, [0.3, s * 0.4, s * 0.3]);
+    }
     P.tube([[0, H + 0.14, -0.13, 0.07, 0.04], [0, H - 0.02, -0.17, 0.045, 0.025], [0, H - 0.14, -0.175, 0.004]], 5, m.fur2, PELT);
   },
   (P, m, H, x) => { // basilisk: a coif of small scales with a low ridge of spines
@@ -283,7 +301,7 @@ const LIGHT_BODY = [null,
   },
   (P, m, w, x) => { // basilisk: overlapping scutes over the chest and back, a low spine
     coat(P, x, m.deep, 0.01);
-    scales(P, x, m, 4, 1.41, 0.084, 9, 0.042, 0.056, 0.018);
+    scales(P, x, m, 5, 1.44, 0.074, 11, 0.056, 0.062, 0.018);
     spine(P, x, m.trim, 5, 1.43, 0.08, 0.055, 0.026);
     collar(P, m.alt, 0.04, 0.08);
     baldric(P, x, m.strap, 0.042, -1);
@@ -370,8 +388,8 @@ const HEAVY_BODY = [null,
   },
   (P, m, w, x) => { // basilisk: armoured all round in great scutes, a ridge of spines behind
     cuirass(P, x, m.deep);
-    for (const s of [1, -1]) for (let row = 0; row < 3; row++) for (const u of row % 2 ? [-0.14, -0.047, 0.047, 0.14] : [-0.1, 0, 0.1]) {
-      piece(P, scale(0.056, 0.072), (a, v, t) => chest(x, s)(a + u, v + 1.40 - row * 0.108, t + 0.012 - (v - 0.0) * 0.12), 0.012, (row + (u > 0 ? 1 : 0)) % 2 ? m.alt : m.hide, m.edge, { surf: HARD });
+    for (const s of [1, -1]) for (let row = 0; row < 4; row++) for (const u of row % 2 ? [-0.15, -0.05, 0.05, 0.15] : [-0.1, 0, 0.1]) {
+      piece(P, scale(0.064, 0.074), (a, v, t) => chest(x, s)(a + u, v + 1.42 - row * 0.092, t + 0.016 - row * 0.002 - v * 0.12), 0.012, (row + (u > 0 ? 1 : 0)) % 2 ? m.alt : m.hide, m.edge, { surf: HARD });
     }
     spine(P, x, m.trim, 5, 1.45, 0.085, 0.11, 0.058);
     collar(P, m.alt, 0.07, 0.1);
@@ -548,9 +566,9 @@ export function hands(F, g, s, ax, x) {
 /* ---------- legs and feet ---------- */
 export function legs(T, S, w, s, x, k) {
   const m = hideOf(w.tier), t = w.tier, cx = s * 0.095, Y = x.HIP_Y, K = x.HIP_Y - x.KNEE, g = w.heavy ? 0.012 : 0;
-  const hideCol = t === 3 ? m.hide : w.heavy ? m.hide : m.alt;
+  const hideCol = t === 3 ? m.hide : w.heavy ? m.hide : m.alt, legSurf = w.heavy ? TAN : [0.82, 0, 0.26, 2];
   // chaps: the outer thigh and the front, bound above and below
-  T.tube([[cx, Y - 0.05, 0.004, 0.087 * k + g], [cx, Y - 0.22, 0.005, 0.082 * k + g], [cx, K + 0.04, 0.003, 0.064 * k + g]], 8, hideCol, TAN);
+  T.tube([[cx, Y - 0.05, 0.004, 0.087 * k + g], [cx, Y - 0.22, 0.005, 0.082 * k + g], [cx, K + 0.04, 0.003, 0.064 * k + g]], 8, hideCol, legSurf);
   for (const [y, r] of [[Y - 0.13, 0.089], [K + 0.07, 0.07]]) loft(T, [[y - 0.012, r * k + g, r * k + g, 0.005, cx], [y + 0.012, r * k + g + 0.002, r * k + g + 0.002, 0.005, cx]], m.strap, [0.9, 0, 0.06], 8);
   const side = faceX(cx + s * (0.086 * k + g), 0, 0, s);
   if (t === 1) strapTube(T, [[cx + s * (0.092 * k + g), Y - 0.08, 0], [cx + s * (0.083 * k + g), Y - 0.25, 0.004], [cx + s * (0.068 * k + g), K + 0.04, 0.004]], m.edge, 0.012, 0.008);

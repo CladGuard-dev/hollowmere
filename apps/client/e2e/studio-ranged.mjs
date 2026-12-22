@@ -26,7 +26,7 @@ export function rangedScenes() {
     // one shot from release to full draw, seen from the archer's right; the second row on the female body
     bow_draw: { items: [false, true].flatMap((f) => [0.05, 0.3, 0.52, 0.7, 1].map((draw) => ({ eq: kit(f ? 4 : 2, f, { weapon: 'longbow' }), draw, look: f ? FEM : {} }))), cols: 5, dx: 1.5, dz: 2.6, turn: 1.57, pitch: 0.12, sun: DAYLIGHT, ground: 0x565044 },
     bow_draw_front: { items: [false, true].flatMap((f) => [0.05, 0.3, 0.52, 0.7, 1].map((draw) => ({ eq: kit(f ? 6 : 1, !f, { weapon: 'shortbow' }), draw, look: f ? FEM : {} }))), cols: 5, dx: 1.35, dz: 2.6, turn: 0.45, pitch: 0.12, sun: DAYLIGHT, ground: 0x565044 },
-    crossbow_fire: { items: [false, true].flatMap((f) => [0.07, 0.3, 0.45, 0.68, 1].map((draw) => ({ eq: kit(f ? 3 : 5, f, { weapon: 'crossbow' }), draw, look: f ? FEM : {} }))), cols: 5, dx: 1.4, dz: 2.6, turn: 1.25, pitch: 0.16, sun: DAYLIGHT, ground: 0x565044 },
+    crossbow_fire: { items: [false, true].flatMap((f) => [0.07, 0.4, 0.49, 0.68, 1].map((draw) => ({ eq: kit(f ? 3 : 5, f, { weapon: 'crossbow' }), draw, look: f ? FEM : {} }))), cols: 5, dx: 1.3, dz: 2.4, turn: 0.2, pitch: 0.22, sun: DAYLIGHT, ground: 0x565044 },
   };
   for (const [suffix, list] of [['', [0, 1, 2, 3]], ['_b', [4, 5, 6, 7]]]) {
     for (const [name, heavy] of [['light', false], ['heavy', true]]) {
