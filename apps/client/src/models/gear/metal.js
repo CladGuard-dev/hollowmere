@@ -14,7 +14,7 @@ const SIDES = [-1, 1];
 export function under(w, part) {
   const m = metalOf(w.tier), mail = w.tier === 3 || w.tier === 5 || w.tier === 6;
   if (w.heavy) return { col: tone(m.deep, part === 'body' ? 0.9 : 1.05), surf: MAIL };
-  if (part === 'leg') return { col: tone(m.under, 0.75), surf: CLOTH };
+  if (part === 'leg') return { col: tone(m.under, 0.92), surf: CLOTH };
   return mail ? { col: m.under, surf: MAIL, grain: 0.3 } : { col: m.under, surf: w.tier === 1 || w.tier === 7 ? CLOTH : HIDE };
 }
 export const handTone = (g) => (g.heavy ? metalOf(g.tier).plate : tone(metalOf(g.tier).strap, 1.1));
@@ -394,7 +394,26 @@ const LIGHT_BODY = [null,
   },
 ];
 
-export function body(P, w, x) { (w.heavy ? HEAVY_BODY : LIGHT_BODY)[w.tier](P, metalOf(w.tier), w, x); }
+/** The backplates: what another player mostly sees. */
+function back(P, m, w, x) {
+  const t = w.tier, at = (y, g) => x.girth(x.tbl, y)[2] - x.girth(x.tbl, y)[1] - g;
+  const plate = (pts, y, g, col, th = 0.012, o = {}) => bevel(P, pts, (u, v, q) => [u, y + v, at(y + v, g) + Math.abs(u) * 0.2 - q], th, { face: col, edge: m.edge, one: true, ...o });
+  const spine = (col, r, g) => P.tube([1.07, 1.2, 1.33, 1.45].map((y) => [0, y, at(y, g), r, r]), 4, col, EDGE);
+  if (t === 1) { plate([[-0.11, -0.07], [0.04, -0.09], [0.07, 0.06], [-0.08, 0.09]], 1.33, 0.048, m.patch); plate([[-0.03, -0.05], [0.1, -0.04], [0.09, 0.05], [-0.01, 0.045]], 1.16, 0.05, m.deep); for (const [u, v] of [[-0.09, 1.27], [0.02, 1.4], [0.08, 1.13], [0.0, 1.2]]) rivet(P, [u, v, at(v, 0.066)], 0.012, m.edge, [0, 0, -1]); }
+  else if (t === 2) { plate(ngon(10, 0.075), 1.33, 0.05, m.plate, 0.014, { dome: 0.014 }); rivet(P, [0, 1.33, at(1.33, 0.082)], 0.022, m.accent, [0, 0, -1]); }
+  else if (t === 3) { spine(m.edge, 0.011, 0.048); plate([[-0.15, -0.02], [0.15, -0.02], [0.15, 0.02], [-0.15, 0.02]], 1.23, 0.046, m.strap, 0.008); }
+  else if (t === 4) { plate([[-0.17, 0.11], [0, 0.04], [0.17, 0.11], [0.11, -0.09], [0, -0.17], [-0.11, -0.09]], 1.35, 0.052, m.patch, 0.014, { centre: [0, -0.02] }); for (const u of [-0.11, -0.04, 0.04, 0.11]) rivet(P, [u, 1.37, at(1.37, 0.07) + Math.abs(u) * 0.2], 0.018, m.accent, [0, 0, -1]); panel(P, -1, 1.02, 0.7, 0.075, 0.066, 0.14, m.cloth, m.strap); }
+  else if (t === 5) { for (const u of [-0.09, -0.045, 0, 0.045, 0.09]) P.tube([[u * 0.4, 1.12], [u * 0.8, 1.26], [u * 1.15, 1.42]].map(([a, y]) => [a, y, at(y, 0.046) + Math.abs(a) * 0.2, 0.009, 0.01]), 3, m.edge, EDGE); plate([[-0.1, -0.012], [0.1, -0.012], [0.1, 0.012], [-0.1, 0.012]], 1.11, 0.04, m.accent, 0.008); }
+  else if (t === 6) { plate([[0, 0.12], [0.035, 0.035], [0.12, 0], [0.035, -0.035], [0, -0.12], [-0.035, -0.035], [-0.12, 0], [-0.035, 0.035]], 1.31, 0.05, m.plate, 0.014, { centre: [0, 0] }); rivet(P, [0, 1.31, at(1.31, 0.074)], 0.024, m.accent, [0, 0, -1]); }
+  else if (t === 7) { plate([[-0.2, 0.1], [-0.02, 0.13], [0.01, -0.03], [-0.13, -0.09]], 1.34, 0.05, m.plate, 0.022, { rim: 0.006 }); plate([[0.03, 0.12], [0.17, 0.07], [0.12, -0.06], [0.04, -0.01]], 1.33, 0.046, m.patch, 0.02, { rim: 0.006 }); plate([[-0.09, 0.05], [0.09, 0.02], [0.05, -0.09], [-0.07, -0.06]], 1.16, 0.044, m.plate, 0.02, { rim: 0.006 }); }
+  else { for (const s of SIDES) plate([[s * 0.018, 0.16], [s * 0.19, 0.11], [s * 0.09, -0.03], [s * 0.018, -0.17]], 1.3, 0.05, m.plate, 0.014, { centre: [s * 0.07, 0.04] }); P.tube([1.14, 1.25, 1.36, 1.46].map((y, i) => [i % 2 ? 0.006 : -0.006, y, at(y, 0.056), 0.006]), 3, m.glow, GLOW(2.2), { capA: false, capB: false }); }
+}
+
+export function body(P, w, x) {
+  const m = metalOf(w.tier);
+  (w.heavy ? HEAVY_BODY : LIGHT_BODY)[w.tier](P, m, w, x);
+  if (w.heavy) back(P, m, w, x);
+}
 
 /* Heavy plate skirts ride the thigh bones, so they part with the stride instead of being walked through.
    `s` is the leg's side, `cx` the thigh's centre line, at(u, y, w) places a point on the front. */
@@ -430,7 +449,7 @@ export function hips(T, w, s, x) {
 
 /* ---------- shoulders and arms ---------- */
 export function arm(U, F, w, s, ax, x, gloved) {
-  const m = metalOf(w.tier), Y = x.SHOULDER_Y, E = Y - x.ELBOW, t = w.tier, k = x.female ? 0.9 : 1;
+  const m = metalOf(w.tier), Y = x.SHOULDER_Y, E = Y - x.ELBOW, t = w.tier, k = (x.female ? 0.9 : 1) * (w.heavy ? 1.17 : 1); // heavy shoulders carry the outline
   /* a rounded cap over the shoulder: centre pushed out by dx, radius r */
   const cap = (dx, dy, r, col, sides = OCT, rim = m.edge) => {
     U.tube([[ax - s * 0.015, Y + dy + 0.07 * k, 0, r * 0.4, r * 0.5], [ax + s * dx, Y + dy + 0.038, 0, r * 0.92, r], [ax + s * (dx + 0.014), Y + dy - 0.04, 0, r, r * 1.08]], sides, col, STEEL, { capB: false });
