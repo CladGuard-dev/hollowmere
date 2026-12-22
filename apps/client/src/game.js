@@ -12,7 +12,8 @@ import { makeGate, WARN_DISTANCE } from './deepwild-gate.js';
 import { makeDeepwildUI } from './deepwild-ui.js';
 import { borderGeo, scorch } from './border.js';
 import { NET } from './net.ts';
-import { GD, itemDef, drawGearIcon, matOf, hex } from './gear-art.js';
+import { GD, itemDef, drawGearIcon, matOf, hex, wornColours } from './gear-art.js';
+import { makeIconArt } from './icons.js';
 import { modelMat, ghostMat, dye, bake, bladeGeo } from './models/kit.js';
 import { creature } from './models/creatures.js';
 import { architecture, LANDMARK } from './models/buildings.js';
@@ -385,8 +386,11 @@ function tick(){tickN++;P.px=P.x;P.py=P.y;
 }
 
 /* ---------- icons ---------- */
+/* the pictures are icons.js's; the flat drawing below stands in until one is ready, or if it cannot be made */
+let iconArt=null;
+function icon(k){const flat=flatIcon(k);return iconArt?iconArt.url(k,ensureItem(k),flat):flat}
 const icc={};
-function icon(k){if(icc[k])return icc[k];const d=ensureItem(k),c=document.createElement('canvas');c.width=c.height=32;const g=c.getContext('2d');g.lineJoin='round';
+function flatIcon(k){if(icc[k])return icc[k];const d=ensureItem(k),c=document.createElement('canvas');c.width=c.height=32;const g=c.getContext('2d');g.lineJoin='round';
   if(d.look){drawGearIcon(g,d);return icc[k]=c.toDataURL()}
   const C=d.c,ol='#1a1218';g.strokeStyle=ol;g.lineWidth=2;
   if(d.ic==='log'){g.save();g.translate(16,16);g.rotate(-.5);for(const o of[-5,5]){g.fillStyle=C;g.beginPath();g.roundRect(-12,o-4,24,8,4);g.fill();g.stroke();g.fillStyle='#e9d3a6';g.beginPath();g.ellipse(11,o,2.5,3.6,0,0,7);g.fill();g.stroke()}g.restore()}
@@ -923,6 +927,7 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),clampi=clamp;
 const lin=h=>new THREE.Color(h).convertSRGBToLinear();
 const renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,powerPreference:'high-performance'});
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+iconArt=makeIconArt(renderer);
 const scene=new THREE.Scene();
 const camera=new THREE.PerspectiveCamera(45,1,.1,900);
 const U={uTime:{value:0}};
@@ -1780,10 +1785,8 @@ function weaponModel(k,to){
 const WEARSLOT=[null,'head','body','legs','hands','feet','offhand','back'];
 /* The dyed colours a worn item is modelled in (see figureParts). */
 function wornLook(k,slot){
-  const d=ensureItem(k),look=d.look||{family:'metal',tier:2,heavy:slot==='body'||slot==='head'},m=d.look?matOf(look):{colour:d.c||'#8a8a8a'};
-  const c=hex(m.colour),t=hex(m.trim||m.colour),metal_=look.family==='metal';
-  return{fam:look.family,heavy:!!look.heavy,tier:look.tier||1,quiver:slot==='back'&&look.family==='hide'&&!look.heavy,
-    c:dye(c,metal_?.74:.76,metal_?.66:.72),t:m.trim?dye(t,.8,.7):dye(c,metal_?1.08:1.15,.5),glow:m.glow?hex(m.glow):0};
+  const d=ensureItem(k);
+  return wornColours(d.look||{family:'metal',tier:2,heavy:slot==='body'||slot==='head'},slot,d.look?null:d.c||'#8a8a8a');
 }
 /* Dresses any figure, yours or another player's, in eight item keys. The armour's geometry is shared and
    counted (see figure), the weapon's is shared for good, so nothing here needs freeing when they leave. */
@@ -2192,6 +2195,9 @@ globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,house
   /* other players standing about: {name,dx,dy,level,eq,look} relative to you */
   others(list){for(const i of[...remotes.keys()])remoteGone(i);list.forEach((o,n)=>{const i=9000+n;remoteAdd(i,o.name,P.x+o.dx,P.y+o.dy,o.look||null,o.level);const r=remotes.get(i);(o.eq||[]).forEach(k=>{if(k)ensureItem(k)});r.eq=o.eq||null;if(r.eq)equipFigure(r.f,r.eq)})},
   inspect(n){inspect([...remotes.values()][n])},
+  /* a full pack and bank, and the screens that show them, for the icon pictures */
+  stock(inv,bank){S.inv=Array.from({length:28},(_,i)=>inv[i]?{id:ensureItem(inv[i]).gd?.key??inv[i],n:1}:null);S.bank=bank.map((id,i)=>(ensureItem(id),{id,n:i%3?1:25}));render()},
+  icon:k=>icon(k),iconsBusy:()=>!!iconArt?.busy(),iconStats:()=>iconArt?.stats(),openBank(){openBank()},openShop(){openShop()},tab(t){document.querySelector(`#tabs [data-t=${t}]`).click()},itemKeys:()=>Object.keys(I),
   wear(list){S.eq8=Array(8).fill(null);list.forEach((k,i)=>{if(k){ensureItem(k);S.eq8[i]=k}});syncEqMirror();updateGear();render()},
   /* meshes in one other player's figure: its draw calls before shadows */
   note(){dwui.notice(S.deepLevel||0)},

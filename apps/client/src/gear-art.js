@@ -2,6 +2,7 @@
 // Shapes and colours follow the design sheets (Tin through Voidalloy, Ash through Celestial Bough,
 // Leather through Voidhide, Linen through Voidweave), drawn in Hollowmere's own style.
 import { loadGameData, METALS, WOODS, HIDES, FABRICS, ELEMENTS } from '@hollowmere/game-data';
+import { dye } from './models/kit.js';
 
 export const GD = loadGameData();
 const FAM = { metal: METALS, wood: WOODS, hide: HIDES, fabric: FABRICS };
@@ -17,6 +18,12 @@ export function matOf(look) {
   return m ? { colour: m.colour, trim: m.trim, glow: m.glow } : { colour: '#9a8a70' };
 }
 export const hex = (s) => parseInt(String(s).slice(1), 16);
+/** The dyed colours a worn item is modelled in (see figureParts): on the body and in its pack icon. */
+export function wornColours(look, slot, fallback) {
+  const m = fallback ? { colour: fallback } : matOf(look), c = hex(m.colour), t = hex(m.trim || m.colour), metal = look.family === 'metal';
+  return { fam: look.family, heavy: !!look.heavy, tier: look.tier || 1, quiver: slot === 'back' && look.family === 'hide' && !look.heavy,
+    c: dye(c, metal ? 0.74 : 0.76, metal ? 0.66 : 0.72), t: m.trim ? dye(t, 0.8, 0.7) : dye(c, metal ? 1.08 : 1.15, 0.5), glow: m.glow ? hex(m.glow) : 0 };
+}
 
 /** A legacy-shaped item definition (what the original game's UI expects), built from game data. */
 export function itemDef(key) {

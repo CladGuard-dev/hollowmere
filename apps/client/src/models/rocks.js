@@ -2,7 +2,7 @@
 // phone: lumps, slabs, blocks, stacked seams, prisms, nuggets, spires and floating shards.
 import { builder, lodGeometry, proto, rnd } from './natkit.js';
 
-const ORE = {
+export const ORE = {
   // worked out: a low dark socket with the broken rim of the rock round it, and no colour anywhere
   rockx(b) {
     b.blob(0, 0, 0, 0.56, 0.055, 0.52, 0x2a241e, 3, 0.2);
