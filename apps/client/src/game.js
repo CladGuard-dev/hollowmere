@@ -2223,7 +2223,7 @@ if(import.meta.env.DEV){
 /* builds one model for the screenshot studio below */
 function studioModel(it){
   if(it.mon){const r=monModel({k:it.mon,sx:1});scene.remove(r.g);if(it.walk!==undefined&&r.legs)r.legs.forEach((l,i)=>l.rotation.x=Math.sin(it.walk+(i===0||i===3?0:Math.PI))*.55);r.g.userData.lift=r.float?r.float*1:0;return r.g}
-  if(it.weapon){const m=weaponModel(it.weapon,scene);scene.remove(m);m.visible=true;m.position.set(0,0,0);m.rotation.set(0,0,0);return m}
+  if(it.weapon){const m=weaponModel(it.weapon,scene);scene.remove(m);m.visible=true;m.position.set(0,0,0);m.rotation.set(it.tilt||0,0,0);return m}
   if(it.shield)return shieldPreview(...it.shield);
   let f;
   if(it.npc)f=figure(typeof it.npc==='string'?NPCLOOK[it.npc]:it.npc);
