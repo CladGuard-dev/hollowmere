@@ -1617,16 +1617,16 @@ function backModel(k){
 }
 /* Gear overlays for the proper models, built in wrap space (model axes) from measured bone sizes. */
 function modelChest(k){const d=ensureItem(k),look=d.look,g=new THREE.Group(),m=gearMat(look),tm=gearMat(look,true);
-  const a=addM(g,Cy(.178,.203,.44,14),m,0,.10,0);a.scale.z=.78;const b=addM(g,Cy(.205,.215,.07,14),tm,0,-.10,0);b.scale.z=.8;
-  if(look.heavy&&look.family==='fabric'){const r=addM(g,Cy(.215,.29,.52,14),m,0,-.38,0);r.scale.z=.82}
+  const a=addM(g,Cy(.325,.345,.46,14),m,0,.08,0);a.scale.z=.88;const b=addM(g,Cy(.35,.36,.07,14),tm,0,-.11,0);b.scale.z=.88;
+  if(look.heavy&&look.family==='fabric'){const r=addM(g,Cy(.35,.42,.54,14),m,0,-.40,0);r.scale.z=.85}
   shade(g);return g}
-function modelSkirt(look){const g=new THREE.Group(),s=addM(g,Cy(.20,.228,.20,14),gearMat(look),0,-.03,0);s.scale.z=.78;shade(g);return g}
-function modelThigh(look){const g=new THREE.Group(),s=addM(g,Cy(.096,.080,.30,10),gearMat(look),0,-.16,0);s.scale.z=.85;shade(g);return g}
-function modelShin(look){const g=new THREE.Group(),s=addM(g,Cy(.076,.062,.27,10),gearMat(look),0,-.145,0);s.scale.z=.85;const t=addM(g,Cy(.080,.080,.035,10),gearMat(look,true),0,-.02,0);t.scale.z=.85;shade(g);return g}
-function modelGlove(look){const g=new THREE.Group();addM(g,Bx(.092,.115,.098),gearMat(look),0,-.035,0);addM(g,Bx(.098,.032,.104),gearMat(look,true),0,.032,0);shade(g);return g}
-function modelBoot(look){const g=new THREE.Group();addM(g,Bx(.098,.08,.27),gearMat(look),0,-.115,.05);addM(g,Bx(.104,.035,.12),gearMat(look,true),0,-.072,-.05);shade(g);return g}
+function modelSkirt(look){const g=new THREE.Group(),s=addM(g,Cy(.325,.345,.22,14),gearMat(look),0,-.04,0);s.scale.z=.84;shade(g);return g}
+function modelThigh(look){const g=new THREE.Group(),s=addM(g,Cy(.15,.138,.32,10),gearMat(look),0,-.17,0);s.scale.z=.95;shade(g);return g}
+function modelShin(look){const g=new THREE.Group(),s=addM(g,Cy(.128,.112,.30,10),gearMat(look),0,-.16,0);s.scale.z=.95;const t=addM(g,Cy(.132,.132,.035,10),gearMat(look,true),0,-.02,0);t.scale.z=.95;shade(g);return g}
+function modelGlove(look){const g=new THREE.Group();addM(g,Bx(.10,.19,.055),gearMat(look),0,-.055,0);addM(g,Bx(.105,.035,.065),gearMat(look,true),0,.045,0);shade(g);return g}
+function modelBoot(look){const g=new THREE.Group();addM(g,Bx(.11,.22,.42),gearMat(look),0,-.06,.09);addM(g,Bx(.115,.05,.14),gearMat(look,true),0,.005,-.045);shade(g);return g}
 function modelCape(k){const d=ensureItem(k),look=d.look,g=new THREE.Group(),m=look?gearMat(look):std(d.c,.85);
-  addM(g,Bx(.37,.74,.025),m,0,-.20,-.16);addM(g,Bx(.37,.05,.035),look?gearMat(look,true):metal(0xb89a50),0,.145,-.15);shade(g);return g}
+  addM(g,Bx(.44,.74,.025),m,0,-.20,-.265);addM(g,Bx(.44,.05,.035),look?gearMat(look,true):metal(0xb89a50),0,.145,-.25);shade(g);return g}
 function modelHelm(k){const g=new THREE.Group(),hm=headModel(k);hm.position.set(0,-1.645,0);g.add(hm);g.scale.setScalar(1.25);return g}
 
 function updateGear(){
