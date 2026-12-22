@@ -26,8 +26,10 @@ h1,h2,h3,.brand{font-family:Cinzel,Georgia,serif}
 .top nav a{color:var(--ink);text-decoration:none}
 .top nav a:hover{color:var(--gold)}
 .playbtn{background:linear-gradient(180deg,#8a6a30,#5f451c);border:1px solid var(--gold);color:#ffe9a8!important;padding:8px 18px;border-radius:9px;font-weight:700}
+/* phones: the links get their own row, or "Play now" runs off the edge */
+@media(max-width:560px){.top{flex-wrap:wrap;row-gap:6px}.top nav{width:100%;justify-content:space-between}}
 .hero{background:linear-gradient(180deg,rgba(10,7,4,.25),rgba(16,11,7,.88) 78%),url('/art/landing.jpg') center 30%/cover no-repeat;padding:64px 16px 46px;text-align:center}
-.hero h1{font-size:clamp(44px,9vw,84px);margin:0;color:var(--gold);letter-spacing:.06em;text-shadow:0 3px 18px #000}
+.hero h1{font-size:clamp(34px,10.5vw,84px);margin:0;color:var(--gold);letter-spacing:.06em;text-shadow:0 3px 18px #000}
 .hero .tag{font-size:clamp(18px,3.4vw,24px);color:var(--ink2);margin:6px 0}
 .hero p{max-width:640px;margin:10px auto}
 .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:18px 0 6px}
