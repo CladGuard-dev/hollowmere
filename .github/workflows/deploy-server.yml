@@ -29,8 +29,10 @@ jobs:
         run: |
           cp apps/server/fly.toml fly.hollowmere.toml
           # The world lives in the server's memory, so there must only ever be ONE machine.
-          # --ha=false stops Fly creating a spare on a fresh deploy; it does not remove one
-          # that already exists (check with: fly scale show).
+          # --ha=false stops Fly creating a spare on a fresh deploy, and the scale line removes
+          # one that already exists: two machines would be two separate worlds.
           flyctl deploy -c fly.hollowmere.toml --ha=false
+          flyctl scale count 1 --app hollowmere-server --yes
+          flyctl scale show --app hollowmere-server
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
