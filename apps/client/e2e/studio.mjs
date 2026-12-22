@@ -94,6 +94,41 @@ function metalScenes() {
   return s;
 }
 
+/* Mage gear: staves, orbs, the eight fabrics in both builds, the cast and the spells. */
+const ELEMENT = ['fire', 'water', 'air', 'earth'];
+const CLOTH_PIECES = [['wizard_hat', 'robe_top', 'robe_bottoms', 'wizard_gloves', 'wizard_boots', 'spellbook', 'mage_cape'], ['battlemage_helm', 'battlemage_robe', 'heavy_robe_bottoms', 'runed_gauntlets', 'heavy_wizard_boots', 'arcane_sigil', 'heavy_cloak']];
+function robes(i, heavy, { staff = true, el = null, offhand = true, cape = false } = {}) {
+  const p = CLOTH_PIECES[heavy ? 1 : 0].map((n) => `${FABRIC[i]}_${n}`);
+  return [staff ? `${WOOD[i]}_staff${el ? `_${el}` : ''}` : null, ...p.slice(0, 5), offhand ? p[5] : null, cape ? p[6] : null];
+}
+function mageScenes() {
+  const low = [0, 1, 2, 3], high = [4, 5, 6, 7], all = [...low, ...high];
+  const staves = (rows) => wall(rows.flatMap((el) => WOOD.map((w) => ({ weapon: `${w}_staff${el ? `_${el}` : ''}`, yaw: 0 }))), { dx: 0.52, dz: 2.05 });
+  const cast = [2, 0.16, 0.27, 0.5, 0.8].map((k) => ({ eq: robes(4, false, { el: 'fire' }), cast: k }));
+  const s = {
+    staves: staves([null]),
+    staves_orbs: staves(['fire', 'water']),
+    staves_orbs_b: staves(['air', 'earth']),
+    cloth_night: { items: [false, true].flatMap((h) => all.map((i) => ({ eq: robes(i, h, { el: ELEMENT[i % 4] }) }))), cols: 8, dx: 1.05, dz: 2.6, turn: 0.42, pitch: 0.16, hour: 23, ground: 0x565044 },
+    cloth_walk: four([false, true].flatMap((h) => [0, 1.57, 3.14, 4.71].map((walk) => ({ walk, eq: robes(h ? 4 : 3, h, { el: 'water' }) }))), { turn: 1.25, dx: 1.25, dz: 2.4 }),
+    cast: { ...four(cast, { turn: 1.2, dx: 1.5 }), cols: 5 },
+    cast_front: { ...four(cast.map((c, n) => ({ ...c, eq: robes(2, n % 2 === 1, { el: 'air' }) })), { turn: 0.5, dx: 1.5 }), cols: 5 },
+    spells: { items: ['magic', ...ELEMENT].map((e) => ({ spell: e })).concat(['magic', ...ELEMENT].map((e) => ({ spell: e, impact: 0.15 }))), wall: true, cols: 5, dx: 1.05, dz: 0.95, pitch: 0, pad: 1.05, ground: 0x2a2824 },
+    spells_day: { items: ['magic', ...ELEMENT].map((e) => ({ spell: e })).concat(['magic', ...ELEMENT].map((e) => ({ spell: e, impact: 0.4 }))), wall: true, cols: 5, dx: 1.05, dz: 0.95, pitch: 0, pad: 1.05, ground: 0x6a6252 },
+  };
+  for (const [suffix, list] of [['', low], ['_b', high]]) {
+    s[`cloth_light${suffix}`] = four(list.map((i) => ({ eq: robes(i, false, { el: ELEMENT[i % 4] }) })), { turn: 0.3 });
+    s[`cloth_heavy${suffix}`] = four(list.map((i) => ({ eq: robes(i, true, { el: i % 2 ? ELEMENT[i % 4] : null }) })), { turn: 0.3 });
+    s[`cloth_plain_light${suffix}`] = four(list.map((i) => ({ eq: robes(i, false, { staff: false, offhand: false }) })), { turn: 0 });
+    s[`cloth_plain_heavy${suffix}`] = four(list.map((i) => ({ eq: robes(i, true, { staff: false, offhand: false }) })), { turn: 0 });
+    s[`cloth_back${suffix}`] = four(list.map((i, n) => ({ eq: robes(i, n % 2 === 0, { staff: false, offhand: false }) })), { turn: 2.75, sun: [5, 7, 8] });
+    s[`cloth_cloaks${suffix}`] = four(list.map((i, n) => ({ eq: robes(i, n % 2 === 0, { cape: true }) })), { turn: 2.75, sun: [5, 7, 8] });
+    s[`cloth_female${suffix}`] = four(list.map((i) => ({ eq: robes(i, false, { el: ELEMENT[i % 4] }), look: FEM })), { turn: 0.3 });
+    s[`cloth_female_heavy${suffix}`] = four(list.map((i) => ({ eq: robes(i, true), look: FEM })), { turn: 0.3 });
+  }
+  return s;
+}
+
 export function studioScenes() {
   const s = {
     people: { items: people, cols: 5, dx: 1.15, dz: 2.4, turn: 0.45, pitch: 0.2 },
@@ -113,7 +148,7 @@ export function studioScenes() {
     mon_side: { items: KINDS.map((mon) => ({ mon })), cols: 4, dx: 3, dz: 3, turn: 1.57, pitch: 0.2 },
     mon_scale: { items: [{ npc: 'trader' }, ...['sheep', 'thornwolf', 'duskbear', 'wyvern', 'void_beast', 'warden'].map((mon) => ({ mon }))], dx: 2.2, turn: 0.6, pitch: 0.2 },
   };
-  Object.assign(s, metalScenes());
+  Object.assign(s, metalScenes(), mageScenes());
   for (const mon of KINDS) s[`m_${mon}`] = { items: [{ mon }], turn: 0.7, pitch: 0.3, pad: 1.15 };
   for (const mon of KINDS) s[`s_${mon}`] = { items: [{ mon }], turn: 1.57, pitch: 0.12, pad: 1.15 };
   return s;

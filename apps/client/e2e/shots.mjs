@@ -99,6 +99,9 @@ export const SCENES = {
   // the eight metals standing about at the normal play camera: heavy behind, light in front
   ...Object.fromEntries([['melee_world', 13], ['melee_world_night', 23]].map(([k, hour]) => [k, { at: OPEN, hour, yaw: 0, pitch: 0.62, dist: 11, run: `(h)=>{h.others(Array.from({length:16},(_,i)=>{const m=['tin','bronze','iron','blacksteel','cobalt','goldplate','gloomstone','voidalloy'][i%8],r=Math.floor(i/4),heavy=(i+r+Math.floor(i/8))%2===0;
       return{name:' ',dx:(i%4)*1.35-2.2+(r%2)*0.55,dy:r*2.1-4.6,level:30,eq:[m+'_longsword',...(heavy?['full_helm','platebody','platelegs','heavy_gauntlets','sabatons','kite_shield']:['open_helm','chainbody','greaves','gauntlets','boots','buckler']).map(p=>m+'_'+p),null]}}))}` }])),
+  // mages at the normal play camera, casting and carrying
+  ...Object.fromEntries([['mage_world', 13], ['mage_world_night', 23]].map(([k, hour]) => [k, { at: OPEN, hour, yaw: 0, pitch: 0.62, dist: 11, run: `(h)=>{h.others(Array.from({length:16},(_,i)=>{const f=['linen','woolweave','arcanesilk','runedvelvet','aethercloth','wraithsilk','gloomweave','voidweave'][i%8],w=['ash','oak','yew','ironwood','silverbark','ghostwood','starwood','celestial'][i%8],r=Math.floor(i/4),heavy=(i+r+Math.floor(i/8))%2===0;
+      return{name:' ',dx:(i%4)*1.35-2.2+(r%2)*0.55,dy:r*2.1-4.6,level:30,eq:[w+'_staff_'+['fire','water','air','earth'][(i+r)%4],...(heavy?['battlemage_helm','battlemage_robe','heavy_robe_bottoms','runed_gauntlets','heavy_wizard_boots','arcane_sigil']:['wizard_hat','robe_top','robe_bottoms','wizard_gloves','wizard_boots','spellbook']).map(p=>f+'_'+p),null]}}))}` }])),
   ...DEEPWILD,
   // the worn gear screen and another player's inspect panel with a two-handed weapon (run with SIZE=phone UI=1)
   gear_two: { at: OPEN, hour: 13, yaw: 0, pitch: 0.5, dist: 8, run: `(h)=>{h.wear(['iron_battleaxe','iron_full_helm','iron_platebody',null,null,null,null,null]);document.querySelector('#tabs [data-t=gear]').click()}` },

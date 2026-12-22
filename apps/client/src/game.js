@@ -20,6 +20,9 @@ import { interiors } from './models/interiors.js';
 import { townProps } from './models/townprops.js';
 import { paints, painter, mute } from './models/paint.js';
 import { weaponGeo, shieldPreview } from './models/gear/index.js';
+import { fitStaff } from './models/gear/staves.js';
+import { poseStaff, RELEASE } from './models/gear/castpose.js';
+import { makeSpells, spellPreview } from './models/spells.js';
 import { poseCarry, poseSwing, twist, letGo } from './models/gear/twohand.js';
 import { figureParts, shoulderX, HEAD_Y, HIP_Y, KNEE, ELBOW, SHOULDER_Y, CAPE_Y } from './models/figure.js';
 import { builder, PACK } from './models/natkit.js';
@@ -1725,7 +1728,7 @@ const weaponCache=new Map();
 const restAngle=p=>p.startsWith('staff')||p==='spear'?.3:/bow/.test(p)?1.85:2.15;
 const aimAngle=p=>/bow/.test(p)?3.1:Math.PI/2;
 function weaponModel(k,to){
-  const hit=weaponCache.get(k);if(hit){const g=heldMesh(hit.geo,hit.sc,to);g.userData.rest=hit.rest;g.userData.aim=hit.aim;g.rotation.x=hit.rest;return g}
+  const hit=weaponCache.get(k);if(hit){const g=heldMesh(hit.geo,hit.sc,to);g.userData.rest=hit.rest;g.userData.aim=hit.aim;g.rotation.x=hit.rest;return fitStaff(g,hit.look,modelMat())}
   const d=ensureItem(k),look=d.look,piece=look?.piece||d.wt||'sword';
   const em=k==='ember_blade';
   const bm=em?new THREE.MeshStandardMaterial({color:lin(0x3a1a10),emissive:lin(0xff6a1a),emissiveIntensity:2.2,metalness:.6,roughness:.4}):look?gearMat(look):metal(d.c);
@@ -1770,7 +1773,7 @@ function weaponModel(k,to){
       }else g=mesh([[Bx(.045,.78,.012),bm,0,.47,0],[Co(.023,.1,4),bm,0,.91,0],[Bx(.2,.035,.05),hd,0,.06,0],[Cy(.018,.018,.15,6),gr,0,-.03,0],[Sp(.028,8,6),gold,0,-.12,0]]);
     }
   }
-  const rest=restAngle(piece),aim=aimAngle(piece);g.scale.setScalar(sc);g.rotation.x=g.userData.rest=rest;g.userData.aim=aim;weaponCache.set(k,{geo:g.geometry,sc,rest,aim});return g;
+  const rest=restAngle(piece),aim=aimAngle(piece);g.scale.setScalar(sc);g.rotation.x=g.userData.rest=rest;g.userData.aim=aim;weaponCache.set(k,{geo:g.geometry,sc,rest,aim,look});return fitStaff(g,look,modelMat());
 }
 const WEARSLOT=[null,'head','body','legs','hands','feet','offhand','back'];
 /* The dyed colours a worn item is modelled in (see figureParts). */
@@ -1840,7 +1843,7 @@ const motes=new THREE.Points(new THREE.BufferGeometry(),new THREE.PointsMaterial
 
 
 /* Projectiles from the server's shots packet. */
-const projectiles=[];
+const projectiles=[],spells=makeSpells(scene);
 function shotPos(kind,id){
   if(kind===1){
     if(id===myId)return{x:P.x,y:P.y,h:1.25};
@@ -1853,19 +1856,20 @@ function spawnShot(fromKind,fromId,toKind,toId,look){
   const g=new THREE.Group();
   const from=new THREE.Vector3(a.x+.5,gh(a.x,a.y)+a.h,a.y+.5);
   const to=new THREE.Vector3(b.x+.5,gh(b.x,b.y)+b.h,b.y+.5);
+  if(look!=='arrow'&&look!=='bolt'){ /* a spell leaves the head of the caster's staff as the thrust lands */
+    const r=fromKind===1&&fromId!==myId?remotes.get(fromId):null,f=fromKind===1?(fromId===myId?pl:r?.f):null,staff=f?.weapon?.userData.staff?f.weapon:null;
+    const swing=staff?Math.min(weaponKind(fromId===myId?S.eq8[0]:r.eq?.[0]).spd*TICK*.8,1500):0;
+    spells.cast(look,from,to,performance.now(),swing*RELEASE,staff);return}
   if(look==='arrow'||look==='bolt'){
     const shaft=addM(g,Cy(.012,.012,look==='bolt'?.42:.58,5),std(0x8a6a44,.8),0,0,0);shaft.rotation.x=Math.PI/2;
     const head=addM(g,Co(.035,.11,5),metal(0xb8bcc0),0,0,look==='bolt'?.26:.34);head.rotation.x=Math.PI/2;
     for(const sx of[-1,1]){const f=addM(g,Bx(.07,.045,.012),std(0xe8e2d0,.9),sx*.035,0,-(look==='bolt'?.18:.26));f.rotation.y=sx*.5}
-  }else{
-    const c=look==='magic'?0xb48aff:EL_COL[look]||0xffffff;
-    addM(g,Sp(.11,14,10),glow(c,4.6),0,0,0);
-    addM(g,Sp(.2,14,10),new THREE.MeshBasicMaterial({color:lin(c),transparent:true,opacity:.28,blending:THREE.AdditiveBlending,depthWrite:false}),0,0,0);
   }
   g.position.copy(from);g.lookAt(to);scene.add(g);
   projectiles.push({g,from,to,t0:performance.now(),dur:450,look});
 }
 function updateProjectiles(now){
+  spells.update(now);
   for(let i=projectiles.length-1;i>=0;i--){const p=projectiles[i],k=(now-p.t0)/p.dur;
     if(k>=1){scene.remove(p.g);projectiles.splice(i,1);continue}
     p.g.position.lerpVectors(p.from,p.to,k);
@@ -1938,7 +1942,8 @@ function frame(now){
     if(mv)r.rot=lerpAng(r.rot,Math.atan2(r.x-r.px,r.y-r.py),.25);else if(k<1.6&&r.foe)r.rot=lerpAng(r.rot,Math.atan2(r.foe.x-r.x,r.foe.y-r.y),.3);
     r.f.g.rotation.y=r.rot;r.f.arms[1].sh.rotation.z=.07;poseWalk(r.f,r.phase,r.amt);
     if(!mv&&k<1.6)poseFight(r.f,weaponKind(r.eq?.[0]),k,r.rot,r.eq?.[6]);
-    if(r.f.weapon&&!r.f.gripped)r.f.weapon.rotation.set(!mv&&k<1.6?r.f.weapon.userData.aim:r.f.weapon.userData.rest,0,0)}
+    if(r.f.weapon&&!r.f.gripped){r.f.weapon.rotation.set(!mv&&k<1.6?r.f.weapon.userData.aim:r.f.weapon.userData.rest,0,0)
+      if(r.f.weapon.userData.staff)poseStaff(r.f,r.amt,r.phase,!mv&&k<1.6?k:null)}}
   /* dress a few newcomers a frame, so a crowd arriving at once never stalls one */
   {let n=0;for(const r of remotes.values())if(r.redress){r.redress=false;equipFigure(r.f,r.eq);if(++n>=3)break}}
   const pdx=ex-pEx,pdy=ey-pEy,pDist=Math.hypot(pdx,pdy);pEx=ex;pEy=ey;
@@ -1969,6 +1974,7 @@ function frame(now){
       else if(ty==='spot'){tool='rod';R_.sh.rotation.x=-1.05+Math.sin(now/600)*.06;R_.el.rotation.x=-.5}else if(ty==='fire'||ty==='range'||ty==='furnace'){R_.sh.rotation.x=pl.arms[0].sh.rotation.x=-1;R_.el.rotation.x=pl.arms[0].el.rotation.x=-.4}}}
   }
   for(const k in handTools)handTools[k].visible=k===tool;if(wMesh){wMesh.visible=!tool;if(!pl.gripped)wMesh.rotation.set((P.act&&P.act.type==='fight'||striking)&&!P.path.length?wMesh.userData.aim:wMesh.userData.rest,0,0)}
+  if(wMesh?.userData.staff&&!tool)poseStaff(pl,walkAmt,walkPhase,(P.act&&P.act.type==='fight'||striking)&&!P.path.length?(P.swing?(now-P.swing)/P.swDur:2):null);
   for(const m of mons){const g=m.r.g,dying=m.dead&&m.deadAt&&now-m.deadAt<900;g.visible=(!m.dead||dying)&&m.near!==false;if(!g.visible)continue;if(dying){const k=(now-m.deadAt)/900;g.rotation.z=k*1.4;g.position.y=gh(m.x,m.y)-k*.6;continue}g.rotation.z=0;const mx=m.px+(m.x-m.px)*t,my=m.py+(m.y-m.py)*t;const lung=m.lungeT&&now-m.lungeT<280?Math.sin((now-m.lungeT)/280*Math.PI)*.16:0;g.position.set(mx+.5+Math.sin(m.rot||0)*lung,gh(mx,my),my+.5+Math.cos(m.rot||0)*lung);const mv=m.x!==m.px||m.y!==m.py;
     const tr=m.ag?Math.atan2(P.x-m.x,P.y-m.y):mv?Math.atan2(m.x-m.px,m.y-m.py):m.rot;m.rot=lerpAng(m.rot,tr,.15);g.rotation.y=m.rot;
     const lg=m.hitAt&&now-m.hitAt<300?Math.sin((now-m.hitAt)/300*Math.PI):0;g.position.x+=Math.sin(m.rot)*lg*.28;g.position.z+=Math.cos(m.rot)*lg*.28;const r=m.r,ph=now/110+m.sx;
@@ -2152,6 +2158,7 @@ function studioModel(it){
   if(it.mon){const r=monModel({k:it.mon,sx:1});scene.remove(r.g);if(it.walk!==undefined&&r.legs)r.legs.forEach((l,i)=>l.rotation.x=Math.sin(it.walk+(i===0||i===3?0:Math.PI))*.55);r.g.userData.lift=r.float?r.float*1:0;return r.g}
   if(it.weapon){const m=weaponModel(it.weapon,scene);scene.remove(m);m.visible=true;m.position.set(0,0,0);m.rotation.set(0,0,0);return m}
   if(it.shield)return shieldPreview(...it.shield);
+  if(it.spell)return spellPreview(it.spell,it.impact??null);
   let f;
   if(it.npc)f=figure(typeof it.npc==='string'?NPCLOOK[it.npc]:it.npc);
   else{const l={...DEFLOOK,...(it.look||{})};S.look=l;S.eq8=Array(8).fill(null);(it.eq||[]).forEach((k,i)=>{if(k){ensureItem(k);S.eq8[i]=k}});setMyFigure(lookToFig(l));f=pl}
@@ -2159,6 +2166,7 @@ function studioModel(it){
   if(it.aim&&wMesh&&!f.two)wMesh.rotation.x=wMesh.userData.aim;
   if(it.swing!==undefined)poseFight(f,weaponKind(it.eq[0]),it.swing,0);
   if(it.pose)for(const[n,v]of Object.entries(it.pose)){const [a,i,p]=n.split('.');f[a][+i][p].rotation.x=v}
+  if(f.weapon?.userData.staff)poseStaff(f,it.walk!==undefined?1:0,it.walk||0,it.cast??null);
   return it.npc?f.g:(()=>{const g=f.g.clone(true);g.position.set(0,0,0);g.rotation.set(0,0,0);return g})()}
 globalThis.__dbg={stream,scene,camera,renderer};
 globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,houses:HOUSES,
