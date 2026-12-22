@@ -3,15 +3,19 @@
 //   heavy: the battlemage's robe split open over quilted and plated legs, helm, armoured mantle and arms, a sigil.
 // Same interface as metal.js. Colours live here, not in the item dye, so every tier stays readable.
 // Robe skirts are written into the thigh and shin bones, one half each, so they open with the stride.
-import { loft, band, bevel, faceZ, faceX, faceY, ngon, rivet, OCT } from './forge.js';
+import { loft, band, bevel as solid, faceZ, faceX, faceY, ngon, rivet, OCT } from './forge.js';
 import { GLOW, tone, hash3 } from '../kit.js';
 
 /* [roughness, metalness, emissive floor, wear]: the floor keeps dark cloth from crushing to black at night. */
-const CL = [0.95, 0, 0.07, 2], TRIM = [0.82, 0.04, 0.12, 2], PL = [0.62, 0.26, 0.11, 2], ED = [0.58, 0.3, 0.2, 2], HID = [0.85, 0, 0.06, 2], VOID = [0.95, 0, 0.1, 2];
+// Trim and edges wear by direction (wear 1): bright only where the sky catches them, broken along their length.
+const CL = [0.95, 0, 0.085, 2], TRIM = [0.86, 0.03, 0.07, 1], PL = [0.64, 0.24, 0.1, 2], ED = [0.62, 0.28, 0.13, 1], HID = [0.85, 0, 0.09, 2], VOID = [0.95, 0, 0.11, 2];
+/** Legs sit in their own shadow: a higher floor keeps dark cloth from going black at night. */
+const LEG = [0.95, 0, 0.15, 2];
+const bevel = (P, pts, at, th, o) => solid(P, pts, at, th, { edgeSurf: ED, ...o });
 const SIDES = [-1, 1], SHADOW = 0x120e0c;
 
 /* cloth / its fold shade / trim / under-layer / leather / a second colour / the battlemage's plates and their edge */
-const LOOK = [
+const DYES = [
   null,
   { cloth: 0x6e6048, fold: 0x554934, trim: 0x3e3324, under: 0x4a4032, leather: 0x35261a, accent: 0x7d6e50, plate: 0x4c3423, edge: 0x7a6448 },
   { cloth: 0x514a30, fold: 0x3c3825, trim: 0x8a7d60, under: 0x3a3a2a, leather: 0x3a281a, accent: 0x47533a, plate: 0x6a5c44, edge: 0x9a8a68 },
@@ -22,11 +26,18 @@ const LOOK = [
   { cloth: 0x3a2c52, fold: 0x291f3c, trim: 0x74609a, under: 0x231e2c, leather: 0x211a22, accent: 0x4a2c4c, plate: 0x454056, edge: 0x78709a },
   { cloth: 0x282b3a, fold: 0x1c1f2c, trim: 0x555c74, under: 0x3a3f52, leather: 0x1e1d26, accent: 0x30354a, plate: 0x383d4e, edge: 0x666f8a, glow: 0x25a6a6 },
 ];
+/** Every dye is dulled toward old grime and dimmed, the pale ones most: nothing here is new cloth. */
+function worn(hex) {
+  const c = [hex >> 16 & 255, hex >> 8 & 255, hex & 255], l = c[0] * 0.3 + c[1] * 0.55 + c[2] * 0.15, k = l > 100 ? 0.74 : l > 60 ? 0.82 : 0.92;
+  const [r, g, b] = c.map((v, i) => Math.round((v + (l * [1.06, 0.98, 0.86][i] - v) * 0.24) * k));
+  return r << 16 | g << 8 | b;
+}
+const LOOK = DYES.map((d) => d && Object.fromEntries(Object.entries(d).map(([key, hex]) => [key, key === 'glow' ? hex : worn(hex)])));
 export const fabricOf = (tier) => LOOK[Math.max(1, Math.min(8, tier || 1))];
 
 export function under(w, part) {
   const m = fabricOf(w.tier);
-  return { col: w.heavy && part === 'leg' ? m.under : part === 'leg' ? tone(m.under, 0.9) : w.heavy ? m.under : m.cloth, surf: CL };
+  return { col: part === 'leg' ? tone(m.under, 1.12) : w.heavy ? m.under : m.cloth, surf: part === 'leg' ? LEG : CL };
 }
 export const handTone = (g) => { const m = fabricOf(g.tier); return g.heavy ? m.plate : tone(m.leather, 1.35); };
 
@@ -100,10 +111,10 @@ const LIGHT_HEAD = [null,
     bevel(P, [[-0.035, -0.022], [0.032, -0.03], [0.038, 0.028], [-0.028, 0.034]], faceZ(0.045, H + 0.3, 0.078, 0.2), 0.006, { face: m.accent, edge: m.trim, surf: CL, edgeSurf: CL });
   },
   (P, m, H, x) => { // woolweave: a deep knitted cowl with a thick rolled edge and a bobbed point
-    hoodShell(P, H, x, m.cloth, 0.036, 0.236, -0.03, -0.06, 0.315);
-    x.shell(P, x.edge(0.236, -0.03, -0.06), 0.05, m.trim, TRIM, { top: 0.262, a0: -2.2, a1: 2.2, n: 10 });
-    x.shell(P, x.edge(0.248, -0.02, -0.05), 0.054, m.cloth, CL, { top: 0.318, n: 12 });
-    P.tube([[0, H + 0.27, -0.08, 0.085], [0, H + 0.2, -0.17, 0.055], [0, H + 0.08, -0.19, 0.024]], 7, m.fold, CL);
+    hoodShell(P, H, x, m.accent, 0.036, 0.236, -0.03, -0.06, 0.315);
+    x.shell(P, x.edge(0.236, -0.03, -0.06), 0.05, m.under, CL, { top: 0.262, a0: -2.2, a1: 2.2, n: 10 });
+    x.shell(P, x.edge(0.248, -0.02, -0.05), 0.054, m.accent, CL, { top: 0.318, n: 12 });
+    P.tube([[0, H + 0.27, -0.08, 0.085], [0, H + 0.2, -0.17, 0.055], [0, H + 0.08, -0.19, 0.024]], 7, tone(m.accent, 0.75), CL);
     P.lump([0, H + 0.06, -0.19], 0.034, 0.04, 0.034, m.trim, TRIM, 0.3, 3);
   },
   (P, m, H, x) => { // arcane silk: a tall flat scholar's cap, silver banded, with a hanging tassel
@@ -117,7 +128,7 @@ const LIGHT_HEAD = [null,
   },
   (P, m, H, x) => { // runed velvet: a heavy hood with a stitched face band and a long tail down the back
     hoodShell(P, H, x, m.cloth, 0.034, 0.24, -0.05, -0.09, 0.32);
-    x.shell(P, x.edge(0.228, -0.04, -0.08), 0.041, m.trim, TRIM, { top: 0.262, a0: -1.9, a1: 1.9, n: 12 });
+    x.shell(P, x.edge(0.228, -0.04, -0.08), 0.041, m.accent, CL, { top: 0.262, a0: -1.9, a1: 1.9, n: 12 });
     x.shell(P, x.edge(0.246, -0.03, -0.07), 0.046, m.cloth, CL, { top: 0.322, n: 12 });
     P.tube([[0, H + 0.3, -0.07, 0.07, 0.05], [0, H + 0.26, -0.19, 0.05, 0.035], [0, H + 0.08, -0.24, 0.034, 0.02], [0.02, H - 0.16, -0.21, 0.022, 0.012], [0.035, H - 0.34, -0.2, 0.012, 0.008]], 6, m.fold, CL);
     P.lump([0.036, H - 0.365, -0.2], 0.024, 0.03, 0.024, m.trim, TRIM, 0.2, 2);
@@ -569,7 +580,7 @@ export function legs(T, S, w, s, x, k) {
   if (!w.heavy) { LIGHT_LEGS[t](T, S, m, s, K, k); return; }
   const [knee, shin, hem, flare] = GREAVE[t];
   // quilted thighs inside the open front, then a skirt split wide and short of the ankle
-  for (const y of [-0.1, -0.2, -0.3]) loft(T, [[x.HIP_Y + y - 0.008, 0.085 * k, 0.085 * k, 0.003, cx], [x.HIP_Y + y + 0.008, 0.087 * k, 0.087 * k, 0.003, cx]], m.trim, CL);
+  for (const y of [-0.13, -0.29]) loft(T, [[x.HIP_Y + y - 0.012, 0.085 * k, 0.085 * k, 0.003, cx], [x.HIP_Y + y + 0.012, 0.087 * k, 0.087 * k, 0.003, cx]], m.leather, HID);
   greave(S, m, cx, K, k, knee, shin, t === 1 ? m.plate : undefined);
   for (const y of [-0.1, -0.24]) loft(S, [[K + y - 0.01, 0.064 * k, 0.066 * k, -0.002, cx], [K + y + 0.01, 0.066 * k, 0.068 * k, -0.002, cx]], m.leather, HID);
   const jag = t === 6 ? (i) => (i % 2 ? 0.1 : -0.06) : t === 1 ? (i) => (hash3(i, s, 3) - 0.5) * 0.06 : t === 7 ? (i) => [0.1, -0.02, 0.07, -0.06, 0.02, -0.04, 0][i] ?? 0 : t === 5 ? (i) => (i === 0 ? -0.07 : 0) : () => 0;
@@ -887,18 +898,27 @@ const CUT = [null,
   [0.11, 0.0, -0.04, 0.0, 0.11, 0.0, -0.04, 0.0, 0.11], [0.14, -0.12, 0.08, -0.04, 0.17, -0.1, 0.05, -0.14, 0.12], [-0.02, -0.06, -0.1, -0.02, 0.08, 0.14, 0.04, -0.04, -0.08], [0.13, 0.09, 0.02, -0.1, -0.3, -0.1, 0.02, 0.09, 0.13],
 ];
 export function cape(P, w, x) {
-  const m = fabricOf(w.tier), hv = w.heavy, t = w.tier, len = hv ? 1.08 : 0.86, cols = 8, rows = 5, Y = x.CAPE_Y;
-  const cut = (i) => { const a = CUT[t][Math.floor(i)]; return a + (CUT[t][Math.ceil(i)] - a) * (i % 1); };
+  const m = fabricOf(w.tier), hv = w.heavy, t = w.tier, len = hv ? 1.08 : 0.86, cols = 8, rows = 5, Y = x.CAPE_Y, TH = 0.02;
+  const lerp = (f, i) => { const a = f(Math.floor(i)); return a + (f(Math.ceil(i)) - a) * (i % 1); };
+  const cut = (i) => lerp((n) => CUT[t][n], i);
+  // deep standing folds, alternate columns pushed back, closing up toward the shoulders
+  const fold = (i) => lerp((n) => (n % 2 ? 0.055 : -0.018) * (0.75 + hash3(n, t, 3) * 0.5), i);
   const at = (i, j, lift = 0) => {
     const u = i / cols - 0.5, v = j / rows, width = (hv ? 0.4 : 0.3) + v * (hv ? 0.3 : 0.22);
-    return [u * width, Y + 0.015 - v * (len + cut(i)), -0.17 - v * 0.1 - (i % 2 ? 0.026 : -0.008) * v + u * u * 0.16 - lift];
+    return [u * width, Y + 0.015 - v * (len + cut(i)), -0.17 - v * 0.1 - fold(i) * (0.25 + v * 0.9) + u * u * 0.16 - lift];
   };
+  const lining = (i, j) => { const p = at(i, j); return [p[0], p[1], p[2] + TH]; };
   P.mud = 0.62;
-  const base = t === 4 || t === 5 ? m.cloth : t === 6 ? m.accent : m.cloth;
+  const base = t === 6 ? m.accent : m.cloth, inner = tone(m.fold, 0.82), gap = (i, j) => t === 8 && j >= 2 && (i === 3 || i === 4);
+  const sheet = (a, b, c, d, col, front) => { const q = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2 + front]; P.tri(a, b, c, col, CL, q); P.tri(a, c, d, col, CL, q); };
   for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-    if (t === 8 && j >= 2 && (i === 3 || i === 4)) continue; // split to the middle of the back
-    const hem = j === rows - 1 && t >= 2 && t !== 6;
-    P.quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), hem ? (t === 4 ? m.accent : m.trim) : i % 2 ? tone(base, 0.76) : tone(base, 1.06), CL);
+    if (gap(i, j)) continue; // split to the middle of the back
+    const hem = j === rows - 1 && t >= 2 && t !== 6, col = hem ? (t === 4 ? m.accent : tone(m.trim, 0.72)) : i % 2 ? tone(base, 1.12) : tone(base, 0.74);
+    sheet(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), col, 0.2);
+    sheet(lining(i, j), lining(i + 1, j), lining(i + 1, j + 1), lining(i, j + 1), inner, -0.2);
+    // the cloth's thickness, shown wherever it ends: the hem and both sides of any opening
+    if (j === rows - 1 || gap(i, j + 1)) P.quad(at(i, j + 1), at(i + 1, j + 1), lining(i + 1, j + 1), lining(i, j + 1), m.fold, CL);
+    for (const [e, out] of [[i, i - 1], [i + 1, i + 1]]) if (out < 0 || out >= cols || gap(out, j)) P.quad(at(e, j), at(e, j + 1), lining(e, j + 1), lining(e, j), m.trim, TRIM);
   }
   if (t === 1) for (const [i, j, col] of [[1.6, 1.6, m.accent], [4.8, 3.2, m.fold], [3.2, 2.4, m.under]]) P.quad(at(i, j, 0.012), at(i + 1.3, j - 0.1, 0.012), at(i + 1.2, j + 0.8, 0.012), at(i + 0.1, j + 0.9, 0.012), col, CL);
   if (t === 4) for (let i = 1; i < 8; i += 2) mark(P, (u, v) => { const p = at(i, rows - 0.5, 0.012); return [p[0] + u, p[1] + v, p[2]]; }, i >> 1, m.trim, 1.1);

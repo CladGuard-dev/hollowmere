@@ -80,8 +80,13 @@ const BURST = {
     for (let i = 0; i < 11; i++) { const a = i * 0.571, r = 0.26 + (i % 2) * 0.12; tube(P, [[Math.cos(a) * r * 0.45, -0.02, Math.sin(a) * r * 0.45, 0.012], [Math.cos(a) * r, 0.11 + (i % 3) * 0.05, Math.sin(a) * r, 0.038], [Math.cos(a) * r * 1.1, 0.13 + (i % 3) * 0.06, Math.sin(a) * r * 1.1, 0.004]], 5, i % 2 ? 0x2e6c92 : 0x5c94ae); }
     bit(P, [0, 0.03, 0], 0.09, 0x245c80, 1, 9);
   },
-  air(P) {
-    for (const [r, y, col] of [[0.36, 0, 0x9cb0b0], [0.26, 0.14, 0xc0ceca], [0.2, -0.14, 0x84989c]]) { const pts = ngon(16, r); for (let i = 0; i < 16; i++) if (i % 4 !== 3) tube(P, [[pts[i][0], y, pts[i][1], 0.014], [pts[(i + 1) % 16][0], y + 0.025, pts[(i + 1) % 16][1], 0.004]], 3, col); }
+  air(P) { // three broken hoops flung open at different tilts, and grit caught in them
+    for (const [r, tx, tz, col] of [[0.36, 0.35, 0.1, 0x9cb0b0], [0.27, -0.6, 0.5, 0xc0ceca], [0.19, 0.9, -0.7, 0x84989c]]) {
+      const p = ([u, v]) => [u * Math.cos(tz), u * Math.sin(tz) * Math.cos(tx) - v * Math.sin(tx), u * Math.sin(tz) * Math.sin(tx) + v * Math.cos(tx)];
+      const pts = ngon(16, r).map(p);
+      for (let i = 0; i < 16; i++) if (i % 8 !== 7) tube(P, [[...pts[i], 0.012], [...pts[(i + 1) % 16], i % 8 === 6 ? 0.002 : 0.012]], 3, col);
+    }
+    for (let i = 0; i < 5; i++) bit(P, [Math.cos(i * 2.2) * 0.2, Math.sin(i * 1.3) * 0.16, Math.sin(i * 2.2) * 0.2], 0.018, 0x8c9ca0, 1, i + 1);
   },
   earth(P) {
     for (let i = 0; i < 9; i++) { const a = i * 0.7, r = 0.2 + (i % 3) * 0.08, y = -0.08 + (i % 4) * 0.09; P.lump([Math.cos(a) * r, y, Math.sin(a) * r], 0.05 - (i % 3) * 0.01, 0.045, 0.045, i % 3 ? 0x54442c : 0x688236, GLOW(1), 0.5, i + 1); }

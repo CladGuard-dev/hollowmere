@@ -64,24 +64,24 @@ const STAFF = [null,
     return 1.01;
   },
   (P, foot) => { // silverbark: two pale stems twisted together, opening into a crescent
-    const c = 0x8e948e, dark = 0x565c58;
+    const c = 0x6c706c, dark = 0x363a38;
     for (const [ph, col] of [[0, c], [Math.PI, dark]]) {
       const pts = [];
       for (let i = 0; i <= 14; i++) { const y = foot + i / 14 * (0.82 - foot), a = ph + i * 0.95; pts.push([Math.cos(a) * 0.016, y, Math.sin(a) * 0.016, i ? 0.017 : 0.01]); }
       limb(P, pts, col, WOOD, 5);
     }
-    ring(P, 0.82, 0.042, 0.05, 0x9aa2a8);
+    ring(P, 0.82, 0.042, 0.05, 0x80888e);
     for (const s of [-1, 1]) {
       limb(P, [[0, 0.83, 0, 0.03], [s * 0.11, 0.89, 0, 0.036], [s * 0.16, 1.02, 0, 0.028], [s * 0.145, 1.16, 0, 0.018], [s * 0.075, 1.27, 0, 0.003]], s < 0 ? c : tone(c, 0.85));
       P.spike([s * 0.15, 0.98, 0], [s * 0.225, 0.95, 0], 0.018, dark, WOOD);
     }
     for (const y of [-0.4, 0.38, 0.6]) P.box(0.02, 0.008, 0.02, [0.03, y, 0.012], 0x2e322e, WOOD, [0, 0.7, 0.2]);
     wraps(P, 0x3a3a36, -0.07, 5, 0.03, 0.037);
-    ring(P, foot + 0.04, 0.025, 0.07, 0x9aa2a8);
+    ring(P, foot + 0.04, 0.025, 0.07, 0x80888e);
     return 1.02;
   },
   (P, foot) => { // ghostwood: a bleached gnarled stave crowned with two branching antlers
-    const c = 0x8ea2a4, deep = 0x55696e;
+    const c = 0x98a290, deep = 0x50604e;
     limb(P, [[0, foot, 0, 0.012], [0.026, -0.45, 0, 0.022], [-0.02, -0.1, 0.01, 0.022], [0.022, 0.28, -0.012, 0.028], [-0.028, 0.56, 0.008, 0.025], [0, 0.82, 0, 0.034]], c);
     for (const s of [-1, 1]) {
       limb(P, [[0, 0.8, 0, 0.032], [s * 0.1, 0.9, 0, 0.024], [s * 0.17, 1.04, 0, 0.018], [s * 0.19, 1.22, 0, 0.012], [s * 0.16, 1.36, 0, 0.002]], c, WOOD, 5);
@@ -170,6 +170,15 @@ export function stirOrb(o, t) {
 }
 function animate() { stirOrb(this, performance.now() / 1000); }
 
+/** Handled, rained-on wood: every colour is dimmed and pulled toward grey, once, as the staff is built. */
+function weather(g) {
+  const c = g.attributes.color.array;
+  for (let i = 0; i < c.length; i += 3) {
+    if (g.attributes.surf && g.attributes.surf.array[i] >= 1) continue; // inlaid light keeps its colour
+    const l = c[i] * 0.3 + c[i + 1] * 0.55 + c[i + 2] * 0.15;
+    for (let k = 0; k < 3; k++) c[i + k] = (c[i + k] + (l - c[i + k]) * 0.18) * 0.74;
+  }
+}
 export const staffScale = (tier) => 1 + (tier - 1) * 0.018;
 const staffGeos = new Map();
 /** The geometry of a staff (piece `staff` or `staff_<element>`), or null if the piece is not one. */
@@ -182,6 +191,7 @@ export function staffGeo(piece, tier) {
     const head = STAFF[t](P, -FOOT / staffScale(t)); // the game scales higher tiers up: the foot stays on the floor
     staffGeos.set(t, g = P.build());
     g.userData = { head };
+    weather(g);
   }
   return g;
 }
