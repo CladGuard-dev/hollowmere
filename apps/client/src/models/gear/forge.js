@@ -1,9 +1,10 @@
 // Shared smithing for worn gear and weapons: surfaces, and the few solid shapes everything is made from.
 // Nothing here has a flat card in it: plates have a thickness and a bevel, so their edges catch the light.
 
-/* [roughness, metalness, emissive]. The small emissive is a floor, not a glow: it keeps dark metals from
-   crushing to a silhouette on a phone at night. */
-export const STEEL = [0.52, 0.38, 0.045], EDGE = [0.42, 0.45, 0.08], DEEP = [0.72, 0.25, 0.02], WRAP = [0.85, 0, 0.03], RAG = [0.95, 0, 0.02];
+/* [roughness, metalness, emissive, wear]. The small emissive is a floor, not a glow: it keeps dark metals from
+   crushing to a silhouette on a phone at night. Matte enough that no plate blows out to white and blooms.
+   wear: 1 = an edge (see kit.js), 2 = a blotched plate. */
+export const STEEL = [0.68, 0.3, 0.13, 2], EDGE = [0.62, 0.34, 0.3, 1], DEEP = [0.8, 0.22, 0.04, 2], WRAP = [0.85, 0, 0.03], RAG = [0.95, 0, 0.02];
 export const OCT = 8;
 
 const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
@@ -24,7 +25,7 @@ export function loft(P, rows, col, surf = STEEL, sides = OCT, opt = { capA: fals
 
 /** A thin raised band round a loft: the lip of a plate. */
 export function band(P, y, h, rx, rz, col, { z = 0, x = 0, sides = OCT, surf = EDGE, flare = 0 } = {}) {
-  loft(P, [[y, rx + flare, rz + flare, z, x], [y + h, rx, rz, z, x]], col, surf, sides);
+  loft(P, [[y, rx + flare, rz + flare, z, x], [y + h * 0.75, rx, rz, z, x]], col, surf, sides);
 }
 
 /**
@@ -33,7 +34,7 @@ export function band(P, y, h, rx, rz, col, { z = 0, x = 0, sides = OCT, surf = E
  * bevel drawn in `edge`. `rim` is the half thickness left at the outline (0 = a sharp blade).
  * `centre` overrides where the face is fanned from, for outlines that are not round about their middle.
  */
-export function bevel(P, pts, at, th, { face, edge = face, inset = 0.22, rim = th * 0.3, surf = STEEL, edgeSurf = EDGE, centre, dome = 0, one = false } = {}) {
+export function bevel(P, pts, at, th, { face, edge = face, inset = 0.15, rim = th * 0.3, surf = STEEL, edgeSurf = EDGE, centre, dome = 0, one = false } = {}) {
   const c = centre || pts.reduce((m, [u, v]) => [m[0] + u / pts.length, m[1] + v / pts.length], [0, 0]);
   const inner = pts.map(([u, v]) => [u + (c[0] - u) * inset, v + (c[1] - v) * inset]), mid = at(c[0], c[1], 0), n = pts.length;
   for (const s of one ? [1] : [1, -1]) {

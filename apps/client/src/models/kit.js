@@ -45,10 +45,23 @@ export function pack(o = [0, 0, 0], grain = 0.09) {
   const colour = (h) => cache.get(h) || (cache.set(h, lin(h)), cache.get(h));
   const api = {
     grain,
+    mud: 0, // height below which what is written is dirtied
     /** One triangle, wound so that it faces away from `inside` when that is given. */
     tri(a, b, c, h, s = CLOTH, inside) {
       if (inside && dot(cross(sub(b, a), sub(c, a)), sub(mid([a, b, c]), inside)) < 0) { const t = b; b = c; c = t; }
-      const m = mid([a, b, c]), k = s[2] > 0.5 ? 1 : 1 + (hash3(m[0] * 9, m[1] * 9, m[2] * 9) - 0.5) * api.grain * 2, q = colour(h);
+      const m = mid([a, b, c]);
+      let k = s[2] > 0.5 ? 1 : 1 + (hash3(m[0] * 9, m[1] * 9, m[2] * 9) - 0.5) * api.grain * 2, q = colour(h);
+      if (s[3]) { // forged surfaces (see gear/forge.js) wear unevenly
+        const n = hash3(m[0] * 31, m[1] * 37, m[2] * 41);
+        if (s[3] === 1) { // an edge: bright where it faces the sky and gets knocked, nearly gone underneath, broken along its length
+          const up = norm(cross(sub(b, a), sub(c, a)))[1];
+          k *= (up > 0.3 ? 1 : up > -0.25 ? 0.66 : 0.36) * (n < 0.3 ? 0.55 : 0.8 + n * 0.28);
+        } else k *= n < 0.22 ? 0.74 : 0.9 + n * 0.14; // a plate: blotched and tarnished
+      }
+      if (m[1] < api.mud) { // road dirt, thickest at the ground
+        const t = Math.min(1, (api.mud - m[1]) / api.mud * 1.7) * (0.45 + hash3(m[0] * 23, m[1] * 19, m[2] * 29) * 0.5), dirt = colour(0x2e2418);
+        q = { r: q.r + (dirt.r - q.r) * t, g: q.g + (dirt.g - q.g) * t, b: q.b + (dirt.b - q.b) * t };
+      }
       for (const p of [a, b, c]) { pos.push(p[0] - o[0], p[1] - o[1], p[2] - o[2]); col.push(q.r * k, q.g * k, q.b * k); srf.push(s[0], s[1], s[2]); }
     },
     quad(a, b, c, d, h, s, inside) { api.tri(a, b, c, h, s, inside); api.tri(a, c, d, h, s, inside); },

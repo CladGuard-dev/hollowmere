@@ -71,7 +71,8 @@ export const SCENES = {
   monsters2: { at: OPEN, hour: 12, yaw: 0, pitch: 0.35, dist: 8, lineup: MONS2 },
   ...STUDIO,
   // the eight metals standing about at the normal play camera: heavy behind, light in front
-  ...Object.fromEntries([['melee_world', 13], ['melee_world_night', 23]].map(([k, hour]) => [k, { at: OPEN, hour, yaw: 0, pitch: 0.62, dist: 11, run: `(h)=>{h.others([true,false].flatMap((heavy,r)=>['tin','bronze','iron','blacksteel','cobalt','goldplate','gloomstone','voidalloy'].map((m,i)=>({name:' ',dx:(i%4)*1.25-1.9,dy:r*2.6+Math.floor(i/4)*1.3-3.4,level:30,eq:[m+'_longsword',...(heavy?['full_helm','platebody','platelegs','heavy_gauntlets','sabatons','kite_shield']:['open_helm','chainbody','greaves','gauntlets','boots','buckler']).map(p=>m+'_'+p),null]}))))}` }])),
+  ...Object.fromEntries([['melee_world', 13], ['melee_world_night', 23]].map(([k, hour]) => [k, { at: OPEN, hour, yaw: 0, pitch: 0.62, dist: 11, run: `(h)=>{h.others(Array.from({length:16},(_,i)=>{const m=['tin','bronze','iron','blacksteel','cobalt','goldplate','gloomstone','voidalloy'][i%8],r=Math.floor(i/4),heavy=(i+r+Math.floor(i/8))%2===0;
+      return{name:' ',dx:(i%4)*1.35-2.2+(r%2)*0.55,dy:r*2.1-4.6,level:30,eq:[m+'_longsword',...(heavy?['full_helm','platebody','platelegs','heavy_gauntlets','sabatons','kite_shield']:['open_helm','chainbody','greaves','gauntlets','boots','buckler']).map(p=>m+'_'+p),null]}}))}` }])),
   ...DEEPWILD,
 };
 // stand just north of a house and swing the camera right round it: the character must show at every yaw

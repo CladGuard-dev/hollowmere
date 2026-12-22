@@ -97,7 +97,7 @@ const HEAVY_HEAD = [null,
   (P, m, H) => { // voidalloy: a narrow helm split down the face, two swept fins
     loft(P, [[H + 0.025, 0.088, 0.1, 0.012], [H + 0.15, 0.13, 0.142], [H + 0.265, 0.116, 0.126], [H + 0.318, 0.055, 0.07, -0.02], [H + 0.33, 0.006, 0.006, -0.03]], m.plate, STEEL, 6);
     for (const s of SIDES) {
-      bevel(P, [[0.075, 0.19], [0.0, 0.27], [-0.09, 0.36], [-0.2, 0.47], [-0.15, 0.33], [-0.1, 0.22], [-0.02, 0.17]], (u, v, t) => [s * (0.112 + (v - 0.17) * 0.32) + t, H + v, u], 0.018, { face: m.plate, edge: m.edge, centre: [-0.055, 0.25] });
+      bevel(P, [[0.085, 0.205], [0.0, 0.265], [-0.14, 0.285], [-0.31, 0.292], [-0.2, 0.232], [-0.11, 0.18], [-0.02, 0.17]], (u, v, t) => [s * (0.118 - u * 0.06) + t, H + v, u], 0.024, { face: m.plate, edge: m.edge, centre: [-0.07, 0.245] });
       P.box(0.066, 0.011, 0.012, [s * 0.047, H + 0.163, 0.13], m.glow, GLOW(2.6), [0, s * 0.5, s * 0.24]);
       bevel(P, [[s * 0.018, 0.14], [s * 0.1, 0.165], [s * 0.085, 0.07], [s * 0.02, 0.015]], (u, v, t) => [u, H + v, 0.142 - Math.abs(u) * 0.55 + t], 0.008, { face: m.patch, edge: m.edge });
     }
@@ -167,7 +167,7 @@ const LIGHT_HEAD = [null,
     x.shell(P, x.edge(0.232, 0.19, 0.1), 0.014, m.deep, DEEP, { top: 0.3 });
     band(P, H + 0.205, 0.038, 0.114, 0.124, m.plate, { surf: STEEL, sides: 6 });
     band(P, H + 0.238, 0.012, 0.118, 0.128, m.edge, { sides: 6 });
-    for (const s of SIDES) bevel(P, [[0.06, 0.2], [-0.05, 0.27], [-0.2, 0.37], [-0.11, 0.24], [-0.02, 0.19]], (u, v, t) => [s * (0.122 + (v - 0.19) * 0.25) + t, H + v, u], 0.012, { face: m.plate, edge: m.edge, centre: [-0.045, 0.245] });
+    for (const s of SIDES) bevel(P, [[0.06, 0.212], [-0.05, 0.248], [-0.25, 0.255], [-0.11, 0.2], [-0.02, 0.188]], (u, v, t) => [s * (0.124 - u * 0.06) + t, H + v, u], 0.016, { face: m.plate, edge: m.edge, centre: [-0.055, 0.232] });
     bevel(P, [[-0.03, 0], [0, 0.06], [0.03, 0], [0, -0.025]], faceZ(0, H + 0.225, 0.128, 0.1), 0.01, { face: m.patch, edge: m.edge });
     P.box(0.02, 0.02, 0.012, [0, H + 0.232, 0.142], m.glow, GLOW(2.6), [0, 0, 0.78]);
   },
@@ -412,7 +412,13 @@ function back(P, m, w, x) {
 export function body(P, w, x) {
   const m = metalOf(w.tier);
   (w.heavy ? HEAVY_BODY : LIGHT_BODY)[w.tier](P, m, w, x);
-  if (w.heavy) back(P, m, w, x);
+  if (w.heavy) return back(P, m, w, x);
+  // the light builds' backs: the rest of whatever is strapped on in front
+  const at = (y, g) => x.girth(x.tbl, y)[2] - x.girth(x.tbl, y)[1] - g;
+  if (w.tier === 1 || w.tier === 3 || w.tier === 7) baldric(P, x, m.strap, 0.024, w.tier === 7 ? -1 : 1, -1);
+  if (w.tier === 1) bevel(P, ngon(5, 0.065), faceZ(0.05, 1.3, at(1.3, 0.03)), 0.009, { face: m.patch, edge: m.edge });
+  if (w.tier === 4) for (let row = 0; row < 4; row++) for (const u of [-0.075, 0, 0.075]) rivet(P, [u, 1.12 + row * 0.095, at(1.12 + row * 0.095, 0.02) + Math.abs(u) * 0.18], 0.016, m.accent, [0, 0, -1]);
+  if (w.tier === 8) bevel(P, [[-0.14, 0.1], [0.06, 0.13], [0.13, -0.11], [0.0, -0.03]], (u, v, q) => [u, 1.33 + v, at(1.33 + v, 0.03) + Math.abs(u) * 0.2 - q], 0.012, { face: m.plate, edge: m.edge, one: true });
 }
 
 /* Heavy plate skirts ride the thigh bones, so they part with the stride instead of being walked through.
@@ -557,6 +563,7 @@ const P3 = (F, x, y, z, s, m) => bevel(F, [[-0.014, 0.075], [0.014, 0.075], [0.0
 
 /* ---------- legs ---------- */
 export function legs(T, S, w, s, x, k) {
+  S.mud = 0.42; // the shins pick up the road
   const m = metalOf(w.tier), Y = x.HIP_Y, K = Y - x.KNEE, t = w.tier, cx = s * 0.095;
   if (w.heavy) {
     const sides = t === 4 || t === 7 || t === 8 ? 6 : t === 5 ? 12 : OCT, f = t === 8 ? 0.93 : 1;
@@ -590,6 +597,7 @@ export function legs(T, S, w, s, x, k) {
 
 /* ---------- feet ---------- */
 export function feet(S, w, s, x, k) {
+  S.mud = 0.42;
   const m = metalOf(w.tier), K = x.HIP_Y - x.KNEE, t = w.tier, cx = s * 0.095, floor = K - 0.48;
   if (!w.heavy) { // a leather boot with a metal toe and ankle band
     const lea = t === 6 ? m.cloth : tone(m.strap, t === 7 || t === 8 ? 1.1 : 0.95);
@@ -634,7 +642,7 @@ export function feet(S, w, s, x, k) {
  * A dished, rimmed board: `out` is its outline [[z, y]] about the grip. The front is a rim in `rim` round a
  * face that rises to the middle; the back is planked, with two straps and a grip.
  */
-function board(P, m, cx, cy, out, { face, rim, back, th = 0.014, dish = 0.026, inner = 0.82, centre = [0, 0] } = {}) {
+function board(P, m, cx, cy, out, { face, rim, back = 0x4a3320, th = 0.014, dish = 0.026, inner = 0.82, centre = [0, 0] } = {}) {
   const n = out.length, [cz, cv] = centre, at = (z, y, d) => [cx - d, cy + y, 0.03 + z];
   const inn = out.map(([z, y]) => [cz + (z - cz) * inner, cv + (y - cv) * inner]), mid = at(cz, cv, 0);
   for (let i = 0; i < n; i++) {
@@ -644,7 +652,13 @@ function board(P, m, cx, cy, out, { face, rim, back, th = 0.014, dish = 0.026, i
     P.quad(at(...a, th), at(...b, th), at(...b, -th), at(...a, -th), rim, EDGE, mid);
     P.tri(at(...a, -th), at(...b, -th), at(cz, cv, -th), back, WRAP, at(cz, cv, th));
   }
-  for (const y of [-0.055, 0.065]) P.box(0.014, 0.028, 0.15, [cx + th + 0.008, cy + y, 0.03], m.strap, WRAP);
+  // the arm side: plank seams, two buckled straps and a padded grip
+  const tall = Math.max(...out.map((p) => p[1] - cv)), wide = Math.max(...out.map((p) => Math.abs(p[0] - cz)));
+  for (const u of [-0.34, 0.34]) P.box(0.006, tall * 1.3, 0.009, [cx + th + 0.002, cy + cv, 0.03 + cz + u * wide], 0x17100b, WRAP);
+  for (const [y, col] of [[-0.06, m.strap], [0.065, 0x6e4c2c]]) {
+    P.box(0.016, 0.034, Math.min(0.19, wide * 1.5), [cx + th + 0.01, cy + y, 0.03 + cz], col, WRAP);
+    for (const u of [-0.42, 0.42]) rivet(P, [cx + th + 0.018, cy + y, 0.03 + cz + u * Math.min(0.19, wide * 1.5)], 0.011, m.edge, [1, 0, 0]);
+  }
 }
 const stud = (P, cx, cy, z, y, r, col, th = 0.032) => rivet(P, [cx - th, cy + y, 0.03 + z], r, col, [-1, 0, 0]);
 /** A device raised off the face of a shield: outline [[z, y]]. */
@@ -654,7 +668,7 @@ const mirror = (half) => half.concat(half.slice().reverse().filter(([z]) => z !=
 
 const KITE = [null,
   (P, m, cx, cy) => { // tin: a crooked door of planks faced with sheet
-    board(P, m, cx, cy, [[-0.19, 0.25], [0.16, 0.28], [0.2, 0.02], [0.16, -0.3], [-0.14, -0.27], [-0.2, -0.04]], { face: m.plate, rim: m.patch, back: m.cloth, inner: 0.88, dish: 0.018 });
+    board(P, m, cx, cy, [[-0.19, 0.25], [0.16, 0.28], [0.2, 0.02], [0.16, -0.3], [-0.14, -0.27], [-0.2, -0.04]], { face: m.plate, rim: m.patch, inner: 0.88, dish: 0.018 });
     device(P, cx, cy, [[-0.13, 0.17], [0.02, 0.21], [0.06, 0.05], [-0.11, 0.03]], m.patch, m.edge, 0.03);
     device(P, cx, cy, [[0.01, -0.08], [0.13, -0.05], [0.11, -0.22], [-0.02, -0.2]], m.deep, m.edge, 0.03);
     P.box(0.012, 0.05, 0.4, [cx - 0.045, cy - 0.03, 0.03], m.strap, WRAP, [-0.24, 0, 0]);
@@ -662,25 +676,25 @@ const KITE = [null,
     boss(P, cx, cy, 0.05, m.edge, 0.04);
   },
   (P, m, cx, cy) => { // bronze: a great round dish, stepped rim, a three-pointed knot
-    board(P, m, cx, cy, ngon(16, 0.245), { face: m.plate, rim: m.plate, back: m.strap, inner: 0.78, dish: 0.045 });
-    board(P, m, cx - 0.006, cy, ngon(16, 0.175), { face: m.patch, rim: m.edge, back: m.strap, inner: 0.9, dish: 0.05, th: 0.014 });
+    board(P, m, cx, cy, ngon(16, 0.245), { face: m.plate, rim: m.plate, inner: 0.78, dish: 0.045 });
+    board(P, m, cx - 0.006, cy, ngon(16, 0.175), { face: m.patch, rim: m.edge, inner: 0.9, dish: 0.05, th: 0.014 });
     for (let i = 0; i < 3; i++) { const a = i * 2.094; device(P, cx, cy, [[0, 0.135], [0.045, 0.035], [0, 0.0], [-0.045, 0.035]].map(([z, y]) => [z * Math.cos(a) - y * Math.sin(a), z * Math.sin(a) + y * Math.cos(a)]), m.accent, m.edge, 0.066); }
     for (let i = 0; i < 8; i++) stud(P, cx, cy, Math.sin(i * 0.785) * 0.213, Math.cos(i * 0.785) * 0.213, 0.014, m.edge, 0.03);
     boss(P, cx, cy, 0.038, m.edge, 0.035, 0.07);
   },
   (P, m, cx, cy) => { // iron: a plain heater with two chevrons
-    board(P, m, cx, cy, mirror([[0, 0.23], [0.18, 0.23], [0.185, 0.06], [0.125, -0.16], [0, -0.3]]), { face: m.plate, rim: m.edge, back: m.cloth, inner: 0.86 });
+    board(P, m, cx, cy, mirror([[0, 0.23], [0.18, 0.23], [0.185, 0.06], [0.125, -0.16], [0, -0.3]]), { face: m.plate, rim: m.edge, inner: 0.86 });
     for (const y of [0.06, -0.06]) device(P, cx, cy, [[-0.135, y - 0.02], [0, y + 0.075], [0.135, y - 0.02], [0.115, y - 0.065], [0, y + 0.02], [-0.115, y - 0.065]], m.cloth, m.edge, 0.046, [0, y + 0.045]);
     for (const [z, y] of [[-0.15, 0.2], [0.15, 0.2], [-0.15, 0.02], [0.15, 0.02], [0, -0.24]]) stud(P, cx, cy, z, y, 0.015, m.edge, 0.028);
   },
   (P, m, cx, cy) => { // black steel: a hexagon drawn to a long point, one great nail for a device
-    board(P, m, cx, cy, mirror([[0, 0.25], [0.12, 0.3], [0.2, 0.16], [0.16, -0.14], [0, -0.38]]), { face: m.plate, rim: m.edge, back: m.cloth, inner: 0.82, dish: 0.03 });
+    board(P, m, cx, cy, mirror([[0, 0.25], [0.12, 0.3], [0.2, 0.16], [0.16, -0.14], [0, -0.38]]), { face: m.plate, rim: m.edge, inner: 0.82, dish: 0.03 });
     device(P, cx, cy, [[-0.12, 0.17], [0, 0.21], [0.12, 0.17], [0.032, 0.09], [0.022, -0.16], [0, -0.28], [-0.022, -0.16], [-0.032, 0.09]], m.cloth, m.accent, 0.048, [0, 0.07]);
     for (const [z, y] of [[-0.155, 0.17], [0.155, 0.17], [-0.125, -0.1], [0.125, -0.1], [0, -0.32], [-0.085, 0.245], [0.085, 0.245]]) stud(P, cx, cy, z, y, 0.024, m.accent, 0.028);
     boss(P, cx, cy + 0.07, 0.045, m.accent, 0.07, 0.04);
   },
   (P, m, cx, cy) => { // cobalt: a tall round-headed kite, fluted, a brass half sun
-    board(P, m, cx, cy, mirror([[0, 0.3], [0.11, 0.275], [0.185, 0.18], [0.175, 0.02], [0.1, -0.2], [0, -0.36]]), { face: m.plate, rim: m.accent, back: m.cloth, inner: 0.86 });
+    board(P, m, cx, cy, mirror([[0, 0.3], [0.11, 0.275], [0.185, 0.18], [0.175, 0.02], [0.1, -0.2], [0, -0.36]]), { face: m.plate, rim: m.accent, inner: 0.86 });
     for (const z of [-0.09, -0.045, 0, 0.045, 0.09]) P.tube([[cx - 0.052 + Math.abs(z) * 0.1, cy + 0.005, 0.03 + z * 0.45, 0.007], [cx - 0.036, cy - 0.22 + Math.abs(z), 0.03 + z, 0.004]], 3, m.edge, EDGE);
     const sun = [[-0.12, 0.03]]; for (let i = 0; i <= 8; i++) { const a = -Math.PI / 2 + i * Math.PI / 8, r = i % 2 ? 0.16 : 0.105; sun.push([Math.sin(a) * r, 0.05 + Math.cos(a) * r]); } sun.push([0.12, 0.03]);
     device(P, cx, cy, sun, m.accent, m.edge, 0.048, [0, 0.06]);
@@ -688,34 +702,34 @@ const KITE = [null,
   },
   (P, m, cx, cy) => { // gold-plate: a tall ceremonial oval, scalloped, with a lidded eye
     const oval = Array.from({ length: 24 }, (_, i) => { const a = i / 24 * Math.PI * 2, k = i % 2 ? 0.92 : 1; return [Math.sin(a) * 0.19 * k, Math.cos(a) * 0.33 * k]; });
-    board(P, m, cx, cy, oval, { face: m.patch, rim: m.plate, back: m.cloth, inner: 0.84, dish: 0.035 });
+    board(P, m, cx, cy, oval, { face: m.patch, rim: m.plate, inner: 0.84, dish: 0.035 });
     device(P, cx, cy, [[-0.135, 0.02], [-0.06, 0.085], [0.06, 0.085], [0.135, 0.02], [0.06, -0.045], [-0.06, -0.045]], m.plate, m.edge, 0.05);
     boss(P, cx, cy + 0.02, 0.042, m.accent, 0.035, 0.058);
     for (const [z, y, a] of [[0, 0.17, 0], [-0.075, 0.15, 0.55], [0.075, 0.15, -0.55], [0, -0.15, Math.PI]]) device(P, cx, cy, [[-0.016, -0.035], [0.016, -0.035], [0, 0.07]].map(([p, q]) => [z + p * Math.cos(a) - q * Math.sin(a), y + p * Math.sin(a) + q * Math.cos(a)]), m.accent, m.edge, 0.044);
   },
   (P, m, cx, cy) => { // gloomstone: a broken slab, one shoulder far higher than the other
-    board(P, m, cx, cy, [[-0.2, 0.35], [-0.05, 0.22], [0.14, 0.19], [0.21, 0.07], [0.14, -0.13], [0.07, -0.33], [-0.09, -0.25], [-0.22, -0.02]], { face: m.plate, rim: m.edge, back: m.cloth, th: 0.022, inner: 0.84 });
+    board(P, m, cx, cy, [[-0.2, 0.35], [-0.05, 0.22], [0.14, 0.19], [0.21, 0.07], [0.14, -0.13], [0.07, -0.33], [-0.09, -0.25], [-0.22, -0.02]], { face: m.plate, rim: m.edge, th: 0.022, inner: 0.84 });
     device(P, cx, cy, [[-0.155, 0.23], [-0.035, 0.1], [-0.1, -0.02], [-0.165, 0.04]], m.patch, m.edge, 0.052);
     device(P, cx, cy, [[0.0, 0.11], [0.15, 0.07], [0.09, -0.09], [-0.03, -0.03]], m.patch, m.edge, 0.048);
     device(P, cx, cy, [[-0.08, -0.08], [0.06, -0.14], [0.02, -0.25], [-0.07, -0.2]], m.accent, m.edge, 0.044);
     P.lump([cx - 0.03, cy + 0.27, 0.03 - 0.16], 0.04, 0.065, 0.05, m.patch, STEEL, 0.4, 7);
   },
   (P, m, cx, cy) => { // voidalloy: two blades of a shield, apart, with light down the cleft
-    for (const s of SIDES) board(P, m, cx, cy, [[s * 0.016, 0.24], [s * 0.12, 0.33], [s * 0.2, 0.34], [s * 0.19, 0.08], [s * 0.12, -0.18], [s * 0.016, -0.37], [s * 0.042, -0.06]], { face: m.plate, rim: m.edge, back: m.cloth, inner: 0.78, centre: [s * 0.11, 0.06] });
+    for (const s of SIDES) board(P, m, cx, cy, [[s * 0.016, 0.24], [s * 0.12, 0.33], [s * 0.2, 0.34], [s * 0.19, 0.08], [s * 0.12, -0.18], [s * 0.016, -0.37], [s * 0.042, -0.06]], { face: m.plate, rim: m.edge, inner: 0.78, centre: [s * 0.11, 0.06] });
     for (const y of [-0.1, 0.12]) P.box(0.02, 0.035, 0.1, [cx - 0.01, cy + y, 0.03], m.deep, DEEP);
     seam(P, [[cx - 0.02, cy + 0.2, 0.03], [cx - 0.024, cy + 0.04, 0.044], [cx - 0.022, cy - 0.12, 0.022], [cx - 0.015, cy - 0.29, 0.03]], m.glow, 0.008);
   },
 ];
 
 const BUCKLER = [null,
-  (P, m, cx, cy) => { board(P, m, cx, cy, ngon(9, 0.155, 0.145, 0.25), { face: m.plate, rim: m.patch, back: m.cloth, inner: 0.84 }); device(P, cx, cy, [[-0.09, 0.02], [-0.02, 0.1], [0.04, 0.05], [-0.04, -0.02]], m.patch, m.edge, 0.036); boss(P, cx, cy, 0.04, m.edge); for (let i = 0; i < 6; i++) stud(P, cx, cy, Math.sin(i * 1.05) * 0.127, Math.cos(i * 1.05) * 0.12, 0.014, m.edge, 0.026); },
-  (P, m, cx, cy) => { board(P, m, cx, cy, ngon(14, 0.16), { face: m.plate, rim: m.edge, back: m.strap, inner: 0.82, dish: 0.035 }); boss(P, cx, cy, 0.048, m.edge, 0.04); for (let i = 0; i < 3; i++) { const a = i * 2.094; P.lump([cx - 0.04, cy + Math.cos(a) * 0.092, 0.03 + Math.sin(a) * 0.092], 0.022, 0.028, 0.028, m.accent, EDGE, 0, 1); } },
-  (P, m, cx, cy) => { board(P, m, cx, cy, ngon(12, 0.155), { face: m.plate, rim: m.edge, back: m.cloth, inner: 0.82 }); P.box(0.012, 0.035, 0.24, [cx - 0.042, cy, 0.03], m.cloth, RAG); boss(P, cx, cy, 0.058, m.edge, 0.038, 0.038); for (let i = 0; i < 4; i++) stud(P, cx, cy, Math.sin(i * 1.571 + 0.785) * 0.11, Math.cos(i * 1.571 + 0.785) * 0.11, 0.015, m.edge, 0.03); },
-  (P, m, cx, cy) => { board(P, m, cx, cy, ngon(8, 0.165, 0.175, 0.39), { face: m.plate, rim: m.edge, back: m.cloth, inner: 0.76 }); for (let i = 0; i < 4; i++) stud(P, cx, cy, Math.sin(i * 1.571) * 0.1, Math.cos(i * 1.571) * 0.108, 0.026, m.accent, 0.028); boss(P, cx, cy, 0.044, m.accent, 0.11, 0.04); },
-  (P, m, cx, cy) => { board(P, m, cx, cy, ngon(16, 0.165), { face: m.plate, rim: m.accent, back: m.cloth, inner: 0.85 }); for (let i = 0; i < 8; i++) { const a = i * 0.785; P.tube([[cx - 0.05, cy + Math.cos(a) * 0.04, 0.03 + Math.sin(a) * 0.04, 0.008], [cx - 0.033, cy + Math.cos(a) * 0.135, 0.03 + Math.sin(a) * 0.135, 0.005]], 3, m.edge, EDGE); } boss(P, cx, cy, 0.045, m.accent, 0.038, 0.042); },
-  (P, m, cx, cy) => { board(P, m, cx, cy, Array.from({ length: 20 }, (_, i) => { const a = i / 20 * Math.PI * 2, r = i % 2 ? 0.148 : 0.175; return [Math.sin(a) * r, Math.cos(a) * r]; }), { face: m.patch, rim: m.plate, back: m.cloth, inner: 0.8 }); device(P, cx, cy, ngon(8, 0.085), m.plate, m.edge, 0.04); boss(P, cx, cy, 0.04, m.accent, 0.035, 0.05); },
-  (P, m, cx, cy) => { board(P, m, cx, cy, [[-0.17, 0.19], [0.06, 0.15], [0.18, 0.02], [0.08, -0.17], [-0.13, -0.11]], { face: m.plate, rim: m.edge, back: m.cloth, th: 0.022, inner: 0.8 }); device(P, cx, cy, [[-0.11, 0.12], [0.02, 0.07], [-0.03, -0.04], [-0.09, 0.0]], m.patch, m.edge, 0.048); device(P, cx, cy, [[0.03, 0.02], [0.12, -0.0], [0.06, -0.11]], m.accent, m.edge, 0.044); },
-  (P, m, cx, cy) => { for (const s of SIDES) board(P, m, cx, cy, [[s * 0.014, 0.1], [s * 0.09, 0.21], [s * 0.165, 0.09], [s * 0.14, -0.09], [s * 0.06, -0.19], [s * 0.014, -0.1]], { face: m.plate, rim: m.edge, back: m.cloth, inner: 0.76, centre: [s * 0.08, 0] }); P.box(0.02, 0.03, 0.08, [cx - 0.008, cy, 0.03], m.deep, DEEP); seam(P, [[cx - 0.02, cy + 0.085, 0.03], [cx - 0.024, cy, 0.038], [cx - 0.02, cy - 0.085, 0.03]], m.glow, 0.007); },
+  (P, m, cx, cy) => { board(P, m, cx, cy, ngon(9, 0.155, 0.145, 0.25), { face: m.plate, rim: m.patch, inner: 0.84 }); device(P, cx, cy, [[-0.09, 0.02], [-0.02, 0.1], [0.04, 0.05], [-0.04, -0.02]], m.patch, m.edge, 0.036); boss(P, cx, cy, 0.04, m.edge); for (let i = 0; i < 6; i++) stud(P, cx, cy, Math.sin(i * 1.05) * 0.127, Math.cos(i * 1.05) * 0.12, 0.014, m.edge, 0.026); },
+  (P, m, cx, cy) => { board(P, m, cx, cy, ngon(14, 0.16), { face: m.plate, rim: m.edge, inner: 0.82, dish: 0.035 }); boss(P, cx, cy, 0.048, m.edge, 0.04); for (let i = 0; i < 3; i++) { const a = i * 2.094; P.lump([cx - 0.04, cy + Math.cos(a) * 0.092, 0.03 + Math.sin(a) * 0.092], 0.022, 0.028, 0.028, m.accent, EDGE, 0, 1); } },
+  (P, m, cx, cy) => { board(P, m, cx, cy, ngon(12, 0.155), { face: m.plate, rim: m.edge, inner: 0.82 }); P.box(0.012, 0.035, 0.24, [cx - 0.042, cy, 0.03], m.cloth, RAG); boss(P, cx, cy, 0.058, m.edge, 0.038, 0.038); for (let i = 0; i < 4; i++) stud(P, cx, cy, Math.sin(i * 1.571 + 0.785) * 0.11, Math.cos(i * 1.571 + 0.785) * 0.11, 0.015, m.edge, 0.03); },
+  (P, m, cx, cy) => { board(P, m, cx, cy, ngon(8, 0.165, 0.175, 0.39), { face: m.plate, rim: m.edge, inner: 0.76 }); for (let i = 0; i < 4; i++) stud(P, cx, cy, Math.sin(i * 1.571) * 0.1, Math.cos(i * 1.571) * 0.108, 0.026, m.accent, 0.028); boss(P, cx, cy, 0.044, m.accent, 0.11, 0.04); },
+  (P, m, cx, cy) => { board(P, m, cx, cy, ngon(16, 0.165), { face: m.plate, rim: m.accent, inner: 0.85 }); for (let i = 0; i < 8; i++) { const a = i * 0.785; P.tube([[cx - 0.05, cy + Math.cos(a) * 0.04, 0.03 + Math.sin(a) * 0.04, 0.008], [cx - 0.033, cy + Math.cos(a) * 0.135, 0.03 + Math.sin(a) * 0.135, 0.005]], 3, m.edge, EDGE); } boss(P, cx, cy, 0.045, m.accent, 0.038, 0.042); },
+  (P, m, cx, cy) => { board(P, m, cx, cy, Array.from({ length: 20 }, (_, i) => { const a = i / 20 * Math.PI * 2, r = i % 2 ? 0.148 : 0.175; return [Math.sin(a) * r, Math.cos(a) * r]; }), { face: m.patch, rim: m.plate, inner: 0.8 }); device(P, cx, cy, ngon(8, 0.085), m.plate, m.edge, 0.04); boss(P, cx, cy, 0.04, m.accent, 0.035, 0.05); },
+  (P, m, cx, cy) => { board(P, m, cx, cy, [[-0.17, 0.19], [0.06, 0.15], [0.18, 0.02], [0.08, -0.17], [-0.13, -0.11]], { face: m.plate, rim: m.edge, th: 0.022, inner: 0.8 }); device(P, cx, cy, [[-0.11, 0.12], [0.02, 0.07], [-0.03, -0.04], [-0.09, 0.0]], m.patch, m.edge, 0.048); device(P, cx, cy, [[0.03, 0.02], [0.12, -0.0], [0.06, -0.11]], m.accent, m.edge, 0.044); },
+  (P, m, cx, cy) => { for (const s of SIDES) board(P, m, cx, cy, [[s * 0.014, 0.1], [s * 0.09, 0.21], [s * 0.165, 0.09], [s * 0.14, -0.09], [s * 0.06, -0.19], [s * 0.014, -0.1]], { face: m.plate, rim: m.edge, inner: 0.76, centre: [s * 0.08, 0] }); P.box(0.02, 0.03, 0.08, [cx - 0.008, cy, 0.03], m.deep, DEEP); seam(P, [[cx - 0.02, cy + 0.085, 0.03], [cx - 0.024, cy, 0.038], [cx - 0.02, cy - 0.085, 0.03]], m.glow, 0.007); },
 ];
 
 /** `ax` is the forearm's centre line (the left arm's x). */

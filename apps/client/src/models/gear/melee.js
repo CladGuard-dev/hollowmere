@@ -16,8 +16,8 @@ function blade(P, m, stations, { y0 = 0.09, len, w, th = 0.016, fuller = 0.45, f
   const groove = fuller < 1 ? m.deep : m.edge;
   const ring = ([f, l, r, o = 0], i) => {
     const y = y0 + f * len, c = o * w, t = th * (i === stations.length - 1 ? 0.2 : 1 - f * 0.3);
-    return [[c - l * w, y, 0], [c - l * w * 0.62, y, t], [c - l * w * 0.24, y, t], [c, y, t * fuller], [c + r * w * 0.24, y, t], [c + r * w * 0.62, y, t], [c + r * w, y, 0],
-      [c + r * w * 0.62, y, -t], [c + r * w * 0.24, y, -t], [c, y, -t * fuller], [c - l * w * 0.24, y, -t], [c - l * w * 0.62, y, -t]];
+    return [[c - l * w, y, 0], [c - l * w * 0.74, y, t], [c - l * w * 0.24, y, t], [c, y, t * fuller], [c + r * w * 0.24, y, t], [c + r * w * 0.74, y, t], [c + r * w, y, 0],
+      [c + r * w * 0.74, y, -t], [c + r * w * 0.24, y, -t], [c, y, -t * fuller], [c - l * w * 0.24, y, -t], [c - l * w * 0.74, y, -t]];
   };
   const R = stations.map(ring);
   const look = [[edge, EDGE], [face, STEEL], [groove, DEEP], [groove, DEEP], [face, STEEL], [edge, EDGE], [edge, EDGE], [face, STEEL], [groove, DEEP], [groove, DEEP], [face, STEEL], [edge, EDGE]];
