@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { RUN_ENERGY_MAX, VIEW_DISTANCE, type ServerPacket } from '@hollowmere/shared';
+import { RUN_ENERGY_MAX, TICK_MS, VIEW_DISTANCE, type ServerPacket } from '@hollowmere/shared';
 import { World, TILE } from '@hollowmere/world';
-import { GameEngine, MAX_MOVE_DISTANCE, RUN_COST_PER_TILE } from '../src/engine/engine.js';
+import { GameEngine, MAX_MOVE_DISTANCE, RUN_COST_PER_TILE, RUN_REGEN_PER_TICK } from '../src/engine/engine.js';
 
 const world = new World();
 const saved: { id: number; x: number; y: number; energy: number }[] = [];
@@ -48,6 +48,24 @@ describe('tick engine', () => {
     const low = p.energy;
     e.step();
     expect(p.energy).toBeGreaterThan(low);
+  });
+
+  it('crosses the width of the map in about a quarter of an hour, running whenever there is breath to', () => {
+    // A bare strip as wide as the world: only the energy arithmetic is under test.
+    const W = 2600;
+    const flat = { W, spawn: { x: 0, y: 0 }, passable: () => true, canStep: () => true } as unknown as World;
+    const e = new GameEngine(flat, store, quiet);
+    const p = e.join(1, 'Ada', 0, 0, RUN_ENERGY_MAX, () => {});
+    p.path = Array.from({ length: 2560 }, (_, i) => i + 1);
+    let ticks = 0;
+    for (; p.path.length; ticks++) {
+      p.run = p.energy >= 2 * RUN_COST_PER_TILE;
+      e.step();
+    }
+    const minutes = (ticks * TICK_MS) / 60_000;
+    expect(RUN_REGEN_PER_TICK).toBeGreaterThan(2 * RUN_COST_PER_TILE);
+    expect(minutes).toBeGreaterThan(13.5);
+    expect(minutes).toBeLessThan(16);
   });
 
   it('rejects moves into the sea, out of bounds or too far away', () => {

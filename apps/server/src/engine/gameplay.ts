@@ -1,7 +1,7 @@
 import { VIEW_DISTANCE, levelForXp, xpForLevel, teleportTable, type ClientPacket, type Look, type ServerPacket } from '@hollowmere/shared';
 import type { GameData } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
-import { DEEPWILD_NAME, inDeepwild, type World, type WorldObject } from '@hollowmere/world';
+import { DEEPWILD_NAME, deepwildLevel, type World, type WorldObject } from '@hollowmere/world';
 import type { ItemService } from '../items/service.js';
 import * as L from '../items/logic.js';
 import { createMemoryProgress, type ProgressService } from './progress.js';
@@ -15,6 +15,10 @@ import { Combat, type Style } from './combat.js';
 export const GROUND_PRIVATE_TICKS = 50; // 30 seconds at the 600ms tick: only the dropper can pick it up
 export const GROUND_PUBLIC_TICKS = 100; // then 60 seconds where anyone can, then it vanishes
 const BANK_REACH = 2;
+/** Deeper than this Deepwild level, teleport spells fail. */
+export const TELEPORT_MAX_LEVEL = 20;
+/** How long after another player attacks you before you can teleport away (about 10 seconds). */
+export const TELEPORT_COMBAT_TICKS = 17;
 
 type Action =
   | { kind: 'gather'; tile: number; node: string; started: number; announced?: boolean }
@@ -26,6 +30,10 @@ export interface PlayerData {
   mode: AccountMode;
   role: string;
   danger: boolean;
+  /** The Deepwild level last told to the client (0 outside). */
+  zoneLevel: number;
+  /** The tick another player last attacked this one. */
+  pvpAt: number;
   inv: L.Containers;
   xp: Record<string, number>;
   hp: number;
@@ -75,7 +83,7 @@ export class Gameplay {
   readonly combat: Combat;
   private pending = new Set<Promise<unknown>>();
 
-  constructor(private readonly engine: GameEngine, private readonly items: ItemService, private readonly game: GameData, private readonly rand: () => number = Math.random, readonly modes: { emberOut(characterId: number): Promise<void> } = { emberOut: async () => {} }, private readonly progress: ProgressService = createMemoryProgress(), private readonly farming: FarmingService = createMemoryFarming(), private readonly quests: QuestService = createMemoryQuests(), private readonly listings: ListingsService = createMemoryListings()) {
+  constructor(private readonly engine: GameEngine, private readonly items: ItemService, private readonly game: GameData, private readonly rand: () => number = Math.random, readonly modes: { emberOut(characterId: number): Promise<void>; takeLandShift?(characterId: number): boolean } = { emberOut: async () => {} }, private readonly progress: ProgressService = createMemoryProgress(), private readonly farming: FarmingService = createMemoryFarming(), private readonly quests: QuestService = createMemoryQuests(), private readonly listings: ListingsService = createMemoryListings()) {
     this.combat = new Combat(engine, this, game, rand);
   }
 
@@ -170,10 +178,11 @@ export class Gameplay {
     const [inv, xp, counters, ach, storyRow, taskRows] = await Promise.all([this.items.load(characterId), this.items.xp(characterId), this.progress.loadCounters(characterId), this.progress.loadAchievements(characterId), this.quests.loadStory(characterId), this.quests.loadTasks(characterId)]);
     const story: StoryState = storyRow ?? { quest: 'hollowmere_story', step: 0, base: 0, done: false };
     if (!storyRow) await this.quests.saveStory(characterId, story);
-    const d: PlayerData = { characterId, mode, role, danger: false, inv, xp, hp: Math.max(1, Math.min(hp, levelForXp(xp.hitpoints ?? 0))), action: null, bankTile: null, bankPending: false, shopTile: null, shopKey: null, shopPending: false, listTile: null, listPending: false, lastTpXp: 0, patchTile: null, patchPending: false, story, tasks: taskRows, inEval: false, counters, ach, atSett: this.world.data.settlements.find((s) => Math.hypot(s.x - p.x, s.y - p.y) <= s.r)?.name ?? null, groundSeen: new Set(), chain: Promise.resolve() };
+    const d: PlayerData = { characterId, mode, role, danger: false, zoneLevel: 0, pvpAt: -TELEPORT_COMBAT_TICKS, inv, xp, hp: Math.max(1, Math.min(hp, levelForXp(xp.hitpoints ?? 0))), action: null, bankTile: null, bankPending: false, shopTile: null, shopKey: null, shopPending: false, listTile: null, listPending: false, lastTpXp: 0, patchTile: null, patchPending: false, story, tasks: taskRows, inEval: false, counters, ach, atSett: this.world.settlementAt(p.x, p.y)?.name ?? null, groundSeen: new Set(), chain: Promise.resolve() };
     this.data.set(p.id, d);
     p.clevel = this.combat.combatLevel(d.xp);
     this.combat.join(p);
+    if (this.modes.takeLandShift?.(characterId)) this.say(p, 'The land has shifted beneath your feet. You wake in Hollowmere, and any crops you had growing are back in your bank as seed.', 'level');
     this.sendItems(p, d);
     this.sendAchievements(p, d);
     void this.sendPatches(p, d);
@@ -285,13 +294,15 @@ export class Gameplay {
     }
   }
 
-  /** Teleport spells: one per settlement, each gated on its own Magic level. The Deepwild blocks them. */
+  /** Teleport spells: one per settlement, each gated on its own Magic level. The deep Deepwild blocks them, as does a fight. */
   private teleportTo(p: PlayerState, d: PlayerData, to: string) {
     const s = this.world.data.settlements.find((x) => x.name === to);
     if (!s) return;
     const req = teleportTable(this.world.data.settlements).find((x) => x.name === to)?.level ?? 1;
     if (this.level(d, 'magic') < req) return this.say(p, `You need Magic level ${req} to cast the ${s.name} teleport.`, 'bad');
-    if (d.danger) return this.say(p, "The Deepwild's grip tears the spell apart. Get out of the Deepwild first.", 'bad');
+    const depth = deepwildLevel(this.world, p.x, p.y);
+    if (depth > TELEPORT_MAX_LEVEL) return this.say(p, `The Deepwild's grip tears the spell apart at level ${depth}. Head south to level ${TELEPORT_MAX_LEVEL} or lower to teleport.`, 'bad');
+    if (this.engine.tick - d.pvpAt < TELEPORT_COMBAT_TICKS) return this.say(p, "You can't teleport while someone is attacking you. Get clear for a few seconds first.", 'bad');
     let tx = s.x, ty = s.y;
     if (!this.world.passable(tx, ty)) {
       let found = false;
@@ -752,10 +763,11 @@ export class Gameplay {
     const c = step.check;
     if (c.npc !== npc) return;
     if (c.home && home && c.home !== home) return;
+    // The one spoken to must be close by: look only at the tiles around the player.
     let near = false;
-    for (let i = 0; i < this.world.data.obj.length; i++) {
-      const o = this.world.data.obj[i];
-      if (o?.t === 'npc' && o.k === npc && Math.max(Math.abs((i % this.world.W) - p.x), Math.abs(Math.floor(i / this.world.W) - p.y)) <= 4) { near = true; break; }
+    for (let y = p.y - 4; y <= p.y + 4 && !near; y++) for (let x = p.x - 4; x <= p.x + 4; x++) {
+      const o = this.world.object(x, y);
+      if (o?.t === 'npc' && o.k === npc) { near = true; break; }
     }
     if (!near) return;
     if (c.kind === 'deliver') {
@@ -1252,13 +1264,17 @@ export class Gameplay {
     for (const p of this.engine.players.values()) {
       const d = this.data.get(p.id);
       if (!d) continue;
-      const danger = inDeepwild(this.world, p.x, p.y);
-      if (danger !== d.danger) {
-        d.danger = danger;
-        p.send({ t: 'zone', danger, name: danger ? DEEPWILD_NAME : '' });
-        this.say(p, danger ? 'You enter the Deepwild. Other players can attack you here, and if you fall you drop your whole pack.' : 'You leave the Deepwild.', danger ? 'bad' : 'good');
+      const level = deepwildLevel(this.world, p.x, p.y);
+      if (level !== d.zoneLevel) {
+        d.zoneLevel = level;
+        const danger = level > 0;
+        p.send({ t: 'zone', danger, name: danger ? DEEPWILD_NAME : '', level });
+        if (danger !== d.danger) {
+          d.danger = danger;
+          this.say(p, danger ? 'You enter the Deepwild. Players whose combat level is within the Deepwild level of yours can attack you, the range widening the further north you go, and if you fall you drop your whole pack.' : 'You leave the Deepwild.', danger ? 'bad' : 'good');
+        }
       }
-      const here = this.world.data.settlements.find((s) => Math.hypot(s.x - p.x, s.y - p.y) <= s.r);
+      const here = this.world.settlementAt(p.x, p.y);
       if ((here?.name ?? null) !== d.atSett) {
         if (here) this.discover(p, d, here);
         d.atSett = here?.name ?? null;

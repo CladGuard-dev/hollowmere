@@ -1,9 +1,12 @@
 import { RUN_ENERGY_MAX, RUN_TILES_PER_TICK, TICK_MS, TICK_WARN_MS, VIEW_DISTANCE, REGION_SIZE, WALK_TILES_PER_TICK, type Look, type ServerPacket } from '@hollowmere/shared';
 import type { World } from '@hollowmere/world';
 
-/** Hundredths of a percent of run energy spent per tile run, and regained per tick while not running. */
-export const RUN_COST_PER_TILE = 64;
-export const RUN_REGEN_PER_TICK = 45;
+/**
+ * Hundredths of a percent of run energy spent per tile run, and regained per tick while not running.
+ * Tuned so that running whenever possible crosses the width of the map in about a quarter of an hour.
+ */
+export const RUN_COST_PER_TILE = 25;
+export const RUN_REGEN_PER_TICK = 120;
 /** Farthest a single move request may search, in tiles from the player. */
 export const MAX_MOVE_DISTANCE = 64;
 const SAVE_EVERY_TICKS = 50;
@@ -62,6 +65,19 @@ export class GameEngine {
     let set = this.regions.get(r);
     if (!set) this.regions.set(r, (set = new Set()));
     set.add(p.id);
+  }
+
+  /** Players standing within `range` tiles of a spot, found through the region index rather than a full scan. */
+  playersWithin(x: number, y: number, range: number): PlayerState[] {
+    const out: PlayerState[] = [];
+    for (let ry = Math.floor((y - range) / REGION_SIZE); ry <= Math.floor((y + range) / REGION_SIZE); ry++)
+      for (let rx = Math.floor((x - range) / REGION_SIZE); rx <= Math.floor((x + range) / REGION_SIZE); rx++) {
+        for (const id of this.regions.get(ry * 4096 + rx) ?? []) {
+          const p = this.players.get(id)!;
+          if (Math.max(Math.abs(p.x - x), Math.abs(p.y - y)) <= range) out.push(p);
+        }
+      }
+    return out;
   }
 
   /** Moves a player instantly (death, teleports). */

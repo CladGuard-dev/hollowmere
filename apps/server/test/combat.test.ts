@@ -1,13 +1,13 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '@hollowmere/game-data';
 import { RUN_ENERGY_MAX, xpForLevel, type ServerPacket } from '@hollowmere/shared';
-import { World, inDeepwild } from '@hollowmere/world';
+import { DEEPWILD_BAND, World, deepwildLevel, inDeepwild } from '@hollowmere/world';
 import { eq } from 'drizzle-orm';
 import { createDb } from '../src/db/client.js';
 import { accounts, characters, characterSkills, itemSlots } from '../src/db/schema.js';
 import { type Monster } from '../src/engine/combat.js';
 import { GameEngine } from '../src/engine/engine.js';
-import { Gameplay } from '../src/engine/gameplay.js';
+import { Gameplay, TELEPORT_COMBAT_TICKS } from '../src/engine/gameplay.js';
 import { createPersistence } from '../src/engine/persistence.js';
 import { createItemService } from '../src/items/service.js';
 
@@ -49,14 +49,23 @@ async function run(ticks: number) {
   }
 }
 const cheb = (ax: number, ay: number, bx: number, by: number) => Math.max(Math.abs(ax - bx), Math.abs(ay - by));
-/** A monster of this kind with no other monster within `clear` tiles, and a free tile next to it. */
+/**
+ * A monster of this kind with a free tile next to it, alone: monsters live in groups, so any others within
+ * `clear` tiles are taken out of the world for the length of the test.
+ */
 function lonely(kind: string, clear = 6, where: (x: number, y: number) => boolean = () => true) {
   const all = [...gp.combat.monsters.values()];
   for (const m of all) {
-    if (m.def.key !== kind || !where(m.x, m.y) || all.some((o) => o !== m && cheb(o.x, o.y, m.x, m.y) <= clear)) continue;
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]] as const) if (world.passable(m.x + dx, m.y + dy)) return { m, stand: { x: m.x + dx, y: m.y + dy } };
+    if (m.def.key !== kind || !where(m.x, m.y)) continue;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]] as const) if (world.passable(m.x + dx, m.y + dy)) {
+      for (const o of all) if (o !== m && cheb(o.x, o.y, m.x, m.y) <= clear) {
+        (gp.combat as unknown as { unfile(x: Monster): void }).unfile(o);
+        o.dead = true;
+      }
+      return { m, stand: { x: m.x + dx, y: m.y + dy } };
+    }
   }
-  throw new Error('no lonely ' + kind);
+  throw new Error('no ' + kind);
 }
 const freeze = (m: Monster) => {
   // Keep test monsters from wandering off between setup and the first swing.
@@ -198,12 +207,13 @@ describe('recovery and visibility', () => {
   });
 });
 
-/** A walkable Deepwild tile with a free neighbour, away from monsters. */
-function deepSpot() {
+/** A walkable pair of tiles at this Deepwild level, away from monsters. */
+function deepSpot(level = 30) {
   const mons = [...gp.combat.monsters.values()];
-  for (let y = 2; y < world.H - 2; y++) for (let x = 2; x < world.W - 2; x++) {
-    if (!world.passable(x, y) || !world.passable(x + 1, y) || !inDeepwild(world, x, y) || !inDeepwild(world, x + 1, y)) continue;
-    if (mons.some((m) => cheb(m.x, m.y, x, y) <= 8)) continue;
+  const y = world.data.deepwildY - 1 - (level - 1) * DEEPWILD_BAND - 4;
+  for (let x = 200; x < world.W - 2; x++) {
+    if (!world.passable(x, y) || !world.passable(x + 1, y)) continue;
+    if (mons.some((m) => cheb(m.x, m.y, x, y) <= 10)) continue;
     return { a: { x, y }, b: { x: x + 1, y } };
   }
   throw new Error('no quiet deepwild spot');
@@ -214,7 +224,7 @@ describe('the Deepwild', () => {
     const { a } = deepSpot();
     const pl = await spawnPlayer(a);
     await run(1);
-    expect(pl.all('zone').at(-1)).toEqual({ t: 'zone', danger: true, name: 'the Deepwild' });
+    expect(pl.all('zone').at(-1)).toEqual({ t: 'zone', danger: true, name: 'the Deepwild', level: 30 });
   });
   it('lets players fight each other there, and the winner gets the pack', async () => {
     const { a, b } = deepSpot();
@@ -242,8 +252,84 @@ describe('the Deepwild', () => {
     const big = await spawnPlayer(a, [], 99, { attack: 70, strength: 70, defence: 70, hitpoints: 70 });
     const small = await spawnPlayer(b);
     gp.handle(big.p, { t: 'attack', seq: 2, npcId: small.p.id });
-    expect(big.got.some((x) => x.t === 'msg' && /too far from your combat level/.test(x.text))).toBe(true);
+    expect(big.got.some((x) => x.t === 'msg' && /combat levels from you.*move deeper/.test(x.text))).toBe(true);
     expect(gp.combat.fighters.get(big.p.id)!.target).toBeNull();
+  });
+});
+
+describe('Deepwild levels', () => {
+  const fighter = { attack: 20, strength: 20, defence: 20, hitpoints: 20 };
+  it('lets the gap in combat levels grow with the shallower of the two depths', async () => {
+    const shallow = deepSpot(3);
+    const strong = await spawnPlayer(shallow.a, [], 20, fighter);
+    const weak = await spawnPlayer(shallow.b);
+    const gap = gp.combat.combatLevel(strong.data().xp) - gp.combat.combatLevel(weak.data().xp);
+    expect(gap).toBeGreaterThan(3);
+    expect(gp.combat.pvpBlocked(strong.p, weak.p)).toMatch(/only 3 apart/);
+    const at = (level: number) => {
+      const s = deepSpot(level);
+      engine.teleport(strong.p.id, s.a.x, s.a.y);
+      engine.teleport(weak.p.id, s.b.x, s.b.y);
+      return gp.combat.pvpBlocked(strong.p, weak.p);
+    };
+    expect(at(gap - 1)).not.toBeNull();
+    expect(at(gap)).toBeNull();
+    // Stepping back to the shallows protects again: the lower level of the two counts.
+    engine.teleport(weak.p.id, shallow.b.x, shallow.b.y);
+    expect(gp.combat.pvpBlocked(strong.p, weak.p)).not.toBeNull();
+  });
+  it('tells the player each new level, and the way out', async () => {
+    const one = deepSpot(1);
+    const pl = await spawnPlayer({ x: one.a.x, y: world.data.deepwildY });
+    const go = async (at: { x: number; y: number }) => {
+      engine.teleport(pl.p.id, at.x, at.y);
+      await run(1);
+    };
+    await go(one.a);
+    await go(deepSpot(2).a);
+    await go(deepSpot(2).b);
+    await go(world.spawn);
+    expect(pl.all('zone').map((z) => [z.danger, z.level])).toEqual([[true, 1], [true, 2], [false, 0]]);
+  });
+  it('allows teleports down to level 20, but not deeper or in a fight', async () => {
+    const cast = async (level: number, attacked = false) => {
+      const s = deepSpot(level);
+      const pl = await spawnPlayer(s.a, [], 40, { hitpoints: 40 });
+      gp.data.get(pl.p.id)!.xp.magic = xpForLevel(99);
+      if (attacked) pl.data().pvpAt = engine.tick;
+      expect(deepwildLevel(world, pl.p.x, pl.p.y)).toBe(level);
+      gp.handle(pl.p, { t: 'teleport', seq: 1, to: 'Hollowmere' });
+      return { left: !inDeepwild(world, pl.p.x, pl.p.y), pl };
+    };
+    expect((await cast(20)).left).toBe(true);
+    const deep = await cast(21);
+    expect(deep.left).toBe(false);
+    expect(deep.pl.got.some((x) => x.t === 'msg' && /level 21.*level 20 or lower/.test(x.text))).toBe(true);
+    const fighting = await cast(5, true);
+    expect(fighting.left).toBe(false);
+    expect(fighting.pl.got.some((x) => x.t === 'msg' && /someone is attacking you/.test(x.text))).toBe(true);
+    await run(TELEPORT_COMBAT_TICKS);
+    gp.handle(fighting.pl.p, { t: 'teleport', seq: 2, to: 'Hollowmere' });
+    expect(inDeepwild(world, fighting.pl.p.x, fighting.pl.p.y)).toBe(false);
+  });
+});
+
+describe('sleeping monsters', () => {
+  it('stand still with nobody near, but still come back from the dead', async () => {
+    const all = [...gp.combat.monsters.values()];
+    const before = all.map((m) => m.x * world.H + m.y);
+    await run(5);
+    expect(all.map((m) => m.x * world.H + m.y)).toEqual(before);
+    const { m, stand } = lonely('mudling');
+    freeze(m);
+    const pl = await spawnPlayer(stand);
+    m.hp = 1;
+    gp.handle(pl.p, { t: 'attack', seq: 1, npcId: m.id });
+    await run(5);
+    expect(m.dead).toBe(true);
+    engine.teleport(pl.p.id, world.spawn.x + 0, world.data.deepwildY + 30);
+    await run(m.def.respawnTicks + 1);
+    expect(m.dead).toBe(false);
   });
 });
 
