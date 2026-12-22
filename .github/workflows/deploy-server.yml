@@ -9,15 +9,28 @@ on:
       - 'packages/**'
       - '.github/workflows/deploy-server.yml'
 
+# One deploy at a time, and never cancel one half way through.
+concurrency:
+  group: deploy-server
+  cancel-in-progress: false
+
 jobs:
+  # Production only gets code that passed the full CI job, on manual runs too.
+  test:
+    uses: ./.github/workflows/ci.yml
+
   deploy:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - uses: superfly/flyctl-actions/setup-flyctl@bbcd1a56a152a17ba6a0f72011ea586b7364cbaa # master as of 2026-12-22
       - name: Deploy to Fly.io
         run: |
           cp apps/server/fly.toml fly.hollowmere.toml
-          flyctl deploy -c fly.hollowmere.toml
+          # The world lives in the server's memory, so there must only ever be ONE machine.
+          # --ha=false stops Fly creating a spare on a fresh deploy; it does not remove one
+          # that already exists (check with: fly scale show).
+          flyctl deploy -c fly.hollowmere.toml --ha=false
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
