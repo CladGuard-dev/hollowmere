@@ -1012,7 +1012,10 @@ function updateSkyCycle(){
   put(SKYSUN,se,sAz);
   if(se>-1.5){put(SUN,Math.max(se,14),sAz);sun.intensity=L(9)}
   else{put(SUN,Math.max(me,34),mAz);sun.color.copy(MOONC);sun.intensity=NIGHTKEY[8]}
-  if(deep){sun.intensity*=1-.3*deep*lit;hemi.intensity*=1-.12*deep*lit}
+  if(deep){sun.intensity*=1-.3*deep*lit;hemi.intensity*=1-.12*deep*lit;
+    /* a phone screen loses a night this dark: more moon and sky fill the further north */
+    const lift=night*Math.min(1,deep*2);sun.intensity*=1+.34*lift;hemi.intensity*=1+.34*lift;
+    renderer.toneMappingExposure*=1+.16*lift;if(grade)grade.uniforms.uExp.value=exp*(1+.16*lift)}
   if(grade)grade.uniforms.uDeep.value=deep;
   winMat.emissiveIntensity=.2+night*1.9;glowMat.color.setRGB(1,.56,.24).multiplyScalar(night*(useComposer()?3.4:1.8));
   starMat.opacity=night*.9;moonMat.opacity=night;moonHalo.material.opacity=night*.14;
@@ -1115,7 +1118,7 @@ function cutaway(mat,key=''){const prev=mat.onBeforeCompile;mat.customProgramCac
     ${key==='veg'?'cut=smoothstep(.45,.6,max(cut/.9,vFade));':''}
     if(cut>0.){vec2 fc=mod(gl_FragCoord.xy,16.);if(cut>bay2(.5*fc)*.25+bay2(fc)+.03)discard;}`)};
   return mat}
-const vegMat=VC({roughness:.8});windify(vegMat,.035,1.1);
+const vegMat=VC({roughness:1,envMapIntensity:.45}); /* a glossier crown took the sky's grey and lost its green */windify(vegMat,.035,1.1);
 const rockMat=VC({roughness:.72,flatShading:true});
 const stdVC=VC({roughness:.85});
 const woodMat=VC({map:woodTex,roughness:.8});
@@ -2063,7 +2066,7 @@ function frame(now){
   fadeRoofs(dt,ex+.5,py,ey+.5);
   if(cullNow||frameN%10===0){cull();cullNow=false}
   placeSun();
-  const inside=roofAt(P.x,P.y)?1:0;lantern.position.set(ex+.5+Math.sin(yaw)*.9,py+2.5,ey+.5+Math.cos(yaw)*.9);lantern.intensity=Math.max(NIGHT*1.35,inside*.7);
+  const inside=roofAt(P.x,P.y)?1:0;lantern.position.set(ex+.5+Math.sin(yaw)*.9,py+2.5,ey+.5+Math.cos(yaw)*.9);lantern.intensity=Math.max(NIGHT*1.35*(1+.5*gloom),inside*.7);
   sky.position.set(camT.x,0,camT.z);skyDome.position.set(camT.x,0,camT.z);
   horizon.update(camT.x,camT.z,scene.fog.far);ambient.update(camT.x,camT.z,py,now,NIGHT);
   const hurt=S.hp<maxHp()*.3&&S.hp>0?.5+Math.sin(now/250)*.25:Math.max(0,1-(now-P.hitT)/350)*.6;

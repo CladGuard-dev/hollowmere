@@ -89,7 +89,7 @@ const WOOD = {
   },
   // ash: tall, forked, upswept limbs and an airy crown you can see sky through.
   ash(b, f, v, s) {
-    const bark = 0x5a5446, leaf = [0x3a4829, 0x435230, 0x4c5b37];
+    const bark = 0x5a5446, leaf = [0x324121, 0x3a4a26, 0x41522c];
     const fork = [0.05, 0.03, -0.04][v];
     b.tube([[0, -0.1, 0], [fork, 1.0, 0], [0, 1.8, 0.02]], [0.19, 0.12, 0.1], 5, bark, 0.4);
     roots(b, bark, 4, 0.16, 0.48, s);
@@ -108,7 +108,7 @@ const WOOD = {
   },
   // oak: a short, enormous bole, limbs thrown out sideways, a broad low crown in separate masses.
   oak(b, f, v, s) {
-    const bark = 0x4e3c2c, leaf = [0x2c4221, 0x334a26, 0x3b522b];
+    const bark = 0x4e3c2c, leaf = [0x263b1a, 0x2c431e, 0x334a22];
     b.tube([[0, -0.1, 0], [0.02, 0.7, 0], [-0.03, 1.5, 0.03]], [0.38, 0.23, 0.22], 7, bark, 0.3);
     roots(b, bark, 5, 0.3, 0.8, s);
     const n = [4, 3, 3][v];
@@ -128,7 +128,7 @@ const WOOD = {
   },
   // yew: fluted red bole of many stems, and a black-green mass that hangs nearly to the ground.
   yew(b, f, v, s) {
-    const bark = [0x4c3025, 0x40281f, 0x553528], leaf = [0x1c3328, 0x213a2e, 0x254033, 0x2b4638];
+    const bark = [0x4c3025, 0x40281f, 0x553528], leaf = [0x182e20, 0x1c3425, 0x203a29, 0x253f2d];
     for (let k = 0; k < 3; k++) {
       const a = (k / 3) * TAU + s;
       b.tube([out(a, 0.2, -0.1), out(a + 0.7, 0.1, 0.8), out(a + 1.4, 0.12, 1.6)], [0.18, 0.12, 0.09], 4, bark[k], 0.5);

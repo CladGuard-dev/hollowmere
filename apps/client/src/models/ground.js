@@ -180,7 +180,7 @@ export function makeGround(THREE, { W, H, tl, objAt, regionAt, deepwildY, hFine,
 
 /* ---------- grass ---------- */
 /* how much grows (share of tiles), how tall, and its colour, by country */
-const SWARD = [[0.62, 0.85, 0x5a6030], [0.25, 0.95, 0x3a4a26], [0.6, 1.45, 0x615d30], [0.55, 0.7, 0x665632], [0.65, 1, 0x505f34], [0.3, 0.85, 0x645230], [0.09, 0.7, 0x625a4e], [0.07, 0.8, 0x524c4a]];
+const SWARD = [[0.62, 0.85, 0x4e572c], [0.25, 0.95, 0x354424], [0.6, 1.45, 0x57542c], [0.55, 0.7, 0x5c4f2e], [0.65, 1, 0x49572f], [0.3, 0.85, 0x645230], [0.09, 0.7, 0x625a4e], [0.07, 0.8, 0x524c4a]];
 
 /** One tuft: a few narrow blades splaying from a point, dark at the root. */
 export function tuftGeometry(THREE) {
@@ -211,7 +211,7 @@ export function tufts({ tl, objAt, vn }, ground, x0, z0, x1, z1, deepwildY) {
     const reg = ground.country(x + 0.5, y + 0.5), [share, tall, hex] = SWARD[reg];
     // grass grows in drifts with bare ground between
     const drift = Math.max(0, Math.min(1, (vn(x * 0.17, y * 0.17, 271) - 0.36) * 3.6));
-    let p = share * (0.3 + drift * 2.6);
+    let p = share * (0.55 + drift * 3);
     if (t === 8) p *= reg === 2 ? 0.6 : 0.25;
     if (t === 6) p *= 0.3;
     // a fringe along the edge of mud and water, so the turf does not stop on a line
