@@ -443,6 +443,11 @@ function cape(P, w) {
   if (w.glow) for (let i = 1; i < cols; i += 2) { const a = at(i, rowsN - 1); P.box(0.022, 0.05, 0.012, [a[0], a[1] - 0.02, a[2] - 0.012], w.glow, GLOW(2)); }
 }
 
+/** What the gear modules need to know about the body they are fitting. */
+export const gearContext = (wear, female = false) => ({ wear, H: HEAD_Y, HIP_Y, KNEE, ELBOW, SHOULDER_Y, CAPE_Y, female, tbl: female ? FEMALE : MALE, girth, front, shell, edge });
+/** The trunk's cross-sections from the waist to the foot of the neck, for showing body armour with nobody in it. */
+export const trunkRings = () => rings(MALE, 0, 0.88, 1.5);
+
 /**
  * Builds the geometry of one figure. `c` is the appearance (see NPCLOOK and lookToFig), `wear` the worn
  * looks by slot: { fam, heavy, tier, c, t, glow } as dyed colours.
@@ -453,8 +458,7 @@ export function figureParts(c, wear = {}) {
   const P = {};
   for (const k in at) P[k] = pack(at[k]);
   const W = wear;
-  // what the gear modules need to know about the body they are fitting
-  const ctx = { wear: W, H: HEAD_Y, HIP_Y, KNEE, ELBOW, SHOULDER_Y, CAPE_Y, female, tbl, girth, front, shell, edge };
+  const ctx = gearContext(W, female);
   trunk(P.torso, c, tbl, cloth, W, ctx);
   head(P.head, c);
   const hatted = W.head || c.hood || c.helm || c.flatcap || c.strawhat || c.broadhat || c.tallhat;

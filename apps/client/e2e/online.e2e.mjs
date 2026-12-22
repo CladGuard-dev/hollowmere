@@ -83,9 +83,9 @@ try {
   console.log('✓ the Deepwild badge and notices follow the zone');
   await a.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.inv().includes('tin_axex1'), null, { timeout: 10_000 });
   console.log('✓ the pack shows the starter kit from the server');
-  await a.waitForFunction(() => [...document.querySelectorAll('#panel .slot img')].some((img) => img.src.startsWith('data:image/png') && img.complete && img.naturalWidth > 0), null, { timeout: 10_000 });
-  const tierIcon = await a.evaluate(() => globalThis.HOLLOWMERE_DEBUG.icon('voidalloy_longsword'));
-  if (!tierIcon.startsWith('data:image/png') || tierIcon.length < 500) throw new Error('tier item pack icon did not render');
+  // An icon starts as a flat drawing and is swapped for a picture of the real model (a blob address) once that is made.
+  await a.waitForFunction(() => { const all = [...document.querySelectorAll('#panel .slot img')]; return all.length > 0 && all.every((img) => img.src.startsWith('blob:') && img.complete && img.naturalWidth > 0); }, null, { timeout: 60_000 });
+  await a.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.icon('voidalloy_longsword').startsWith('blob:'), null, { timeout: 60_000, polling: 250 });
   console.log('✓ pack icons render for tier gear');
   const tree = await a.evaluate(() => globalThis.HOLLOWMERE_DEBUG.nearest('tree'));
   await a.evaluate((i) => globalThis.HOLLOWMERE_DEBUG.use(i), tree);

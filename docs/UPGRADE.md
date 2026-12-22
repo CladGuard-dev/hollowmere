@@ -43,8 +43,7 @@ Landscape (ground, woods, ores, Deepwild scenery, horizon) is merged too, after 
 
 Weapons and armour phases 1 to 3 (melee, ranged, mage; light and heavy; two-handed fighting) are merged too. All tests and the two-player test pass.
 
-In progress, one branch and one Sonnet agent each; review before merging:
-- `upgrade/icons`: item icons that match the new gear.
+Item icons are merged. In progress; review before merging:
 - `upgrade/polish`: capes, spell impacts, live combat between two players, night legibility, crates in the village road, ochre patch by the forest road, unused gear code.
 
 Then: a full play-test, and John's "merge".
