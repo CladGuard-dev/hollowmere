@@ -5,6 +5,7 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
+import { studioScenes } from './studio.mjs';
 
 const [out = '/tmp/shots', ...only] = process.argv.slice(2);
 const PORT = Number(process.env.PORT ?? 5199), QUALITY = process.env.QUALITY ?? 'medium';
@@ -15,7 +16,6 @@ const S = (name) => `(h)=>{const s=h.settlements.find(q=>q.name===${JSON.stringi
 const nearObj = (t, k) => `(h)=>{const s=h.start;for(let r=0;r<400;r++){let b=null,d=1e9;for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i+=Math.abs(j)===r?1:2*r||1){const x=s.x+i,y=s.y+j,o=h.obj[y*h.W+x];if(!o||o.t!==${JSON.stringify(t)}||(${JSON.stringify(k ?? null)}&&o.k!==${JSON.stringify(k ?? null)}))continue;const q=Math.hypot(i,j);if(q<d){d=q;b={x,y:y+3}}}if(b)return b}return s}`;
 // an open patch of grass, away from houses and trees, for judging models
 const OPEN = `(h)=>{const s=h.start;for(let r=14;r<200;r++)for(let a=0;a<40;a++){const x=Math.round(s.x+Math.cos(a/40*6.283)*r),y=Math.round(s.y+Math.sin(a/40*6.283)*r);let ok=1;for(let j=-5;j<=4&&ok;j++)for(let i=-5;i<=5;i++){const k=(y+j)*h.W+x+i,t=h.tiles[k];if(h.obj[k]||(t!==0&&t!==8&&t!==2)){ok=0;break}}if(ok)return{x,y}}return s}`;
-import { studioScenes } from './studio.mjs';
 // the spot nearest Hollowmere that is well inside one region (see REGION in the world generator)
 const COUNTRY = (k, way = false, north = false) => `(h)=>{const s=h.start;let b=s,d=1e9;const is=(x,y)=>x>0&&y>0&&x<h.W&&y<h.H&&h.region(x,y)===${k};
   for(let y=20;y<h.H-20;y+=3)for(let x=20;x<h.W-20;x+=3){if(${north}&&y>h.deepwildY-60)continue;if(!${north}&&y<h.deepwildY+40)continue;const t=h.tiles[y*h.W+x];if(${way}?!(t===2||t===10):(t===1||t===4||t===5))continue;

@@ -1660,7 +1660,7 @@ function mergeMeshes(meshes,ox,oz,inv,tints,mapped=true){let nv=0,ni=0;const ran
   return{geo,ranges}}
 /* plain materials that differ only in colour become one vertex-coloured material. Anything with its
    own shader hook, glow or see-through keeps the material it has. */
-const bakeCache=new Map(),metalVC=VC({roughness:.34,metalness:.82}),figMat=VC({roughness:.7});cutaway(metalVC);
+const bakeCache=new Map(),metalVC=VC({roughness:.34,metalness:.82});cutaway(metalVC);
 function bakeMat(m){if(!m.isMeshStandardMaterial||m.transparent||m===winMat||m.emissive.getHex()||Object.prototype.hasOwnProperty.call(m,'customProgramCacheKey'))return[m,null];
   if(!m.map&&!m.normalMap&&m.side===THREE.FrontSide&&!m.flatShading)return[m.metalness>.4?metalVC:stdVC,m.color];
   const key=[m.roughness,m.metalness,m.side,m.flatShading?1:0,m.map&&m.map.uuid,m.normalMap&&m.normalMap.uuid,m.bumpMap&&m.bumpMap.uuid,m.bumpScale].join();
@@ -1678,19 +1678,13 @@ function compact(group,deep=true,skip){const list=[];
   else for(const c of group.children)if(c.isMesh&&c.visible&&!c.children.length&&!(skip&&skip.has(c)))list.push(c);
   if(list.length<2)return;group.updateWorldMatrix(true,true);const inv=group.matrixWorld.clone().invert();
   for(const e of byLook(list)){const{geo}=mergeMeshes(e.meshes,0,0,inv,e.tints,hasMap(e.mat)),m=lookMesh(e,geo);m.userData.i=group.userData.i;for(const old of e.meshes)old.parent.remove(old);group.add(m)}}
-/* a townsperson only turns their head, swings their arms and breathes, so the rest is one piece */
-function compactFigure(f){const anchors=[f.g,f.head,...f.arms.map(a=>a.sh)],own=new Set(anchors);f.g.updateWorldMatrix(true,true);
-  for(const a of anchors){const list=[],walk=o=>{for(const c of o.children){if(own.has(c))continue;if(c.isMesh&&c.visible&&!c.children.length&&c!==f.torso&&!f.pads.includes(c))list.push(c);else walk(c)}};walk(a);if(!list.length)continue;
-    const inv=a.matrixWorld.clone().invert(),metals=list.filter(m=>m.material.metalness>.4),rest=list.filter(m=>m.material.metalness<=.4);
-    for(const[set,mat]of[[rest,figMat],[metals,metalVC]]){if(!set.length)continue;const{geo}=mergeMeshes(set,0,0,inv,set.map(m=>m.material.color)),m=new THREE.Mesh(geo,mat);m.castShadow=m.receiveShadow=true;m.userData.i=f.g.parent.userData.i;for(const old of set)old.parent.remove(old);a.add(m)}}}
-
 /* ---------- chunks: built as they come into range, a slice a frame, and let go behind you ---------- */
 /* these can change while you watch, so each keeps a group of its own */
 const OWNT=new Set(['spot','fire','patch','flax','flaxx','hearth','npc']);
 function addObject(ch,i,o,live){BUILD=ch;const m=makeObj(o,i);BUILD=null;const u=m.userData;
   for(const k of['fl','glow','jet','orb','ring','fish','rings'])if(u[k])for(const c of[].concat(u[k]))c.userData.dyn=true;
   for(const f of ch.flags)f.m.userData.dyn=true;
-  if(u.fig){m.userData.i=i;compactFigure(u.fig)}
+  if(u.fig)m.userData.i=i;
   else if(o.t==='patch')compact(m,false);
   else if(o.t!=='spot'){
     if(live||OWNT.has(o.t))compact(m);
@@ -1730,7 +1724,8 @@ function addLive(ch,i){const o=obj[i],m=ch.objs.get(i);if(!o)return;
 const without=(list,items)=>{for(const it of items){const n=list.indexOf(it);if(n>=0)list.splice(n,1)}};
 function dropLive(ch,i){const m=ch.objs.get(i);if(m){if(objMesh.get(i)===m)objMesh.delete(i);animObjs.delete(m)}
   const n=ch.npcs.filter(n=>n.i===i),mm=ch.millers.filter(n=>n.i===i);without(npcList,n);without(millers,mm);without(ch.npcs,n);without(ch.millers,mm);ch.patches.delete(i)}
-function freeTree(root){const inst=[];root.traverse(c=>{if(c.isInstancedMesh)inst.push(c);else if(c.isMesh&&!c.geometry.userData.src)c.geometry.dispose()});inst.forEach(dropInst)}
+/* a figure's geometry is shared and counted, so it is handed back rather than freed */
+function freeTree(root){const inst=[],walk=c=>{if(c.userData.fig){c.userData.fig.release();return}if(c.isInstancedMesh)inst.push(c);else if(c.isMesh&&!c.geometry.userData.src)c.geometry.dispose();c.children.forEach(walk)};walk(root);inst.forEach(dropInst)}
 function chunkReady(ch){ch.up=true;scene.add(ch.g);
   flags.push(...ch.flags);doors.push(...ch.doors);emitters.push(...ch.emitters);roofs.push(...ch.roofs);
   for(const r of ch.roofs)for(let x=r.x0;x<=r.x1;x++)for(let y=r.y0;y<=r.y1;y++)roofMap.set(id(x,y),r);
@@ -1905,7 +1900,7 @@ function monModel(m){const r=creature(m.k,modelMat(),ghostMat());r.g.traverse(c=
 /* Offline, only the creatures near you are alive: models are lent from a pool by kind, and made a
    few at a time so that arriving somewhere new never stalls a frame. */
 const monPool=new Map();
-function retire(m){scene.remove(m.r.g);let p=monPool.get(m.k);if(!p)monPool.set(m.k,p=[]);if(p.length<3)p.push(m.r);m.r=null;m.live=0}
+function retire(m){scene.remove(m.r.g);let p=monPool.get(m.k);if(!p)monPool.set(m.k,p=[]);if(p.length<3)p.push(m.r);/* geometry is shared by the whole kind, so there is nothing to free */m.r=null;m.live=0}
 function monWake(all){if(NET.online)return;let made=0;
   for(const m of monGrid.near(P.x,P.y,48)){if(m.live)continue;
     const p=monPool.get(m.k);if(p&&p.length){m.r=p.pop();m.r.g.traverse(c=>c.userData.m=m);m.r.g.rotation.set(0,0,0);scene.add(m.r.g)}
