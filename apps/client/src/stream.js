@@ -11,7 +11,7 @@ const MARGIN = 5; // a corner's height depends on flat ground up to 5 steps away
  * Computed one 16x16 block at a time from the tiles around it, so any two neighbouring blocks agree
  * along their seam and the order they are built in makes no difference.
  */
-export function makeHeights({ tileAt, W, H, hash, noise, cap = 320 }) {
+export function makeHeights({ tileAt, W, H, hash, noise, relief = () => 1, cap = 320 }) {
   const cache = new Map();
   const G = HB + 2 * MARGIN;
   const dist = new Uint8Array(G * G);
@@ -48,7 +48,7 @@ export function makeHeights({ tileAt, W, H, hash, noise, cap = 320 }) {
       if (m & 1) h = m & 2 ? 0.12 : -0.6;
       if (d > 0) {
         const s = Math.min(1, d / 5);
-        h += (noise(x / 9, y / 9, 61) * 0.65 + noise(x / 4, y / 4, 62) * 0.35) * 1.9 * s * s;
+        h += (noise(x / 9, y / 9, 61) * 0.65 + noise(x / 4, y / 4, 62) * 0.35) * 1.9 * relief(x, y) * s * s;
       }
       out[j * HB + i] = h;
     }
