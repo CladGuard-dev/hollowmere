@@ -92,6 +92,21 @@ export const forumPosts = pgTable('forum_posts', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index('forum_posts_thread_idx').on(t.threadId)]);
 
+/** Player reports waiting for staff: a forum post, or a player named with /report. The post and
+ *  thread ids are deliberately not foreign keys, so deleting the post keeps the report. */
+export const reports = pgTable('reports', {
+  id: serial('id').primaryKey(),
+  kind: text('kind').$type<'post' | 'player'>().notNull(),
+  reporterId: integer('reporter_id').notNull().references(() => accounts.id, { onDelete: 'cascade' }),
+  targetId: integer('target_id').notNull().references(() => accounts.id, { onDelete: 'cascade' }),
+  targetName: text('target_name').notNull(),
+  postId: integer('post_id'),
+  threadId: integer('thread_id'),
+  excerpt: text('excerpt'),
+  reason: text('reason').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('reports_reporter_post_idx').on(t.reporterId, t.postId)]);
+
 /** Player-to-player listings on the Grand Trade Exchange board: items held in escrow
  *  until they sell or the seller takes the listing down. */
 export const exchangeListings = pgTable('exchange_listings', {

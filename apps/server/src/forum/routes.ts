@@ -1,9 +1,11 @@
-import { desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, lt, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { levelForXp } from '@hollowmere/shared';
 import type { Db } from '../db/client.js';
 import { characters, characterSkills, forumPosts, forumThreads } from '../db/schema.js';
 import type { TokenService, AccessClaims } from '../auth/tokens.js';
+import type { AccessCheck } from '../auth/access.js';
+import type { createReportsService } from './reports.js';
 
 /** The forum boards. Announcements are read-only for players: staff start threads there. */
 export const BOARDS: readonly { id: string; name: string; desc: string; staffPost?: boolean }[] = [
@@ -16,17 +18,25 @@ export const BOARDS: readonly { id: string; name: string; desc: string; staffPos
 const boardOf = (id: string) => BOARDS.find((b) => b.id === id);
 const POST_COOLDOWN_MS = 5_000;
 
-export function registerForumRoutes(app: FastifyInstance, db: Db, tokens: TokenService, skills: readonly { id: string; name: string }[]) {
+export function registerForumRoutes(app: FastifyInstance, db: Db, tokens: TokenService, skills: readonly { id: string; name: string }[], access: AccessCheck, reports: ReturnType<typeof createReportsService>) {
   const lastPost = new Map<string, number>();
 
-  const who = async (req: FastifyRequest): Promise<AccessClaims | null> => {
+  /** The signed-in poster, with their role and ban read from the database rather than the token. */
+  const who = async (req: FastifyRequest): Promise<(AccessClaims & { banned: boolean }) | null> => {
     const h = req.headers.authorization;
     if (!h?.startsWith('Bearer ')) return null;
-    return tokens.verifyAccess(h.slice(7));
+    const claims = await tokens.verifyAccess(h.slice(7));
+    const now = claims && (await access(Number(claims.sub)));
+    return claims && now ? { ...claims, role: now.role, banned: now.banned } : null;
+  };
+  /** A query number within int4, or the fallback. */
+  const num = (v: unknown, fallback: number, max = 2_147_483_647) => {
+    const n = Number(v);
+    return Number.isInteger(n) && n > 0 ? Math.min(n, max) : fallback;
   };
   const fail = (reply: { status: (n: number) => { send: (b: unknown) => unknown } }, status: number, message: string) =>
     reply.status(status).send({ error: 'forum', message });
-  const cooldown = (claims: AccessClaims, kind: 'thread' | 'post') => {
+  const cooldown = (claims: AccessClaims, kind: 'thread' | 'post' | 'report') => {
     const key = `${claims.sub}:${kind}`;
     const now = Date.now();
     if (now - (lastPost.get(key) ?? 0) < POST_COOLDOWN_MS) return true;
@@ -75,14 +85,20 @@ export function registerForumRoutes(app: FastifyInstance, db: Db, tokens: TokenS
   app.get('/forum/threads', async (req, reply) => {
     const board = (req.query as { board?: string }).board ?? '';
     if (!boardOf(board)) return fail(reply, 400, 'No such board.');
-    const threads = await db.select().from(forumThreads).where(eq(forumThreads.board, board)).orderBy(desc(forumThreads.id)).limit(50);
-    if (!threads.length) return reply.send({ threads: [] });
+    const query = req.query as { before?: string; limit?: string };
+    const before = num(query.before, 0);
+    const limit = num(query.limit, 20, 50);
+    const rows = await db.select().from(forumThreads).where(and(eq(forumThreads.board, board), before ? lt(forumThreads.id, before) : undefined)).orderBy(desc(forumThreads.id)).limit(limit + 1);
+    const threads = rows.slice(0, limit);
+    const more = rows.length > limit;
+    if (!threads.length) return reply.send({ threads: [], more });
     const ids = threads.map((t) => t.id);
     const counts = await db.select({ threadId: forumPosts.threadId, n: sql<number>`count(*)::int`, last: sql<string>`max(${forumPosts.createdAt})` })
       .from(forumPosts).where(inArray(forumPosts.threadId, ids)).groupBy(forumPosts.threadId);
     const byId = new Map(counts.map((c) => [c.threadId, c]));
     return reply.send({
       threads: threads.map((t) => ({ id: t.id, title: t.title, author: t.authorName, at: t.createdAt, posts: byId.get(t.id)?.n ?? 0, lastAt: byId.get(t.id)?.last ?? t.createdAt })),
+      more,
     });
   });
 
@@ -91,10 +107,15 @@ export function registerForumRoutes(app: FastifyInstance, db: Db, tokens: TokenS
     if (!Number.isInteger(id) || id < 1) return fail(reply, 400, 'No such thread.');
     const [thread] = await db.select().from(forumThreads).where(eq(forumThreads.id, id)).limit(1);
     if (!thread) return fail(reply, 404, 'No such thread.');
-    const posts = await db.select().from(forumPosts).where(eq(forumPosts.threadId, id)).orderBy(forumPosts.id).limit(200);
+    const query = req.query as { after?: string; limit?: string };
+    const after = num(query.after, 0);
+    const limit = num(query.limit, 50, 200);
+    const rows = await db.select().from(forumPosts).where(and(eq(forumPosts.threadId, id), gt(forumPosts.id, after))).orderBy(forumPosts.id).limit(limit + 1);
+    const posts = rows.slice(0, limit);
     return reply.send({
       thread: { id: thread.id, board: thread.board, title: thread.title, author: thread.authorName, at: thread.createdAt },
       posts: posts.map((p) => ({ id: p.id, author: p.authorName, body: p.body, at: p.createdAt })),
+      more: rows.length > limit,
     });
   });
 
@@ -102,6 +123,7 @@ export function registerForumRoutes(app: FastifyInstance, db: Db, tokens: TokenS
     const claims = await who(req);
     if (!claims) return fail(reply, 401, 'Log in to post.');
     if (!claims.verified) return fail(reply, 403, 'Verify your email before posting.');
+    if (claims.banned) return fail(reply, 403, 'This account is banned.');
     const body = (req.body ?? {}) as { board?: string; title?: string; body?: string };
     const board = boardOf(String(body.board ?? ''));
     if (!board) return fail(reply, 400, 'No such board.');
@@ -121,6 +143,7 @@ export function registerForumRoutes(app: FastifyInstance, db: Db, tokens: TokenS
     const claims = await who(req);
     if (!claims) return fail(reply, 401, 'Log in to post.');
     if (!claims.verified) return fail(reply, 403, 'Verify your email before posting.');
+    if (claims.banned) return fail(reply, 403, 'This account is banned.');
     const id = Number((req.params as { id: string }).id);
     if (!Number.isInteger(id) || id < 1) return fail(reply, 400, 'No such thread.');
     const [thread] = await db.select({ id: forumThreads.id }).from(forumThreads).where(eq(forumThreads.id, id)).limit(1);
@@ -131,5 +154,22 @@ export function registerForumRoutes(app: FastifyInstance, db: Db, tokens: TokenS
     const accountId = Number(claims.sub);
     const post = (await db.insert(forumPosts).values({ threadId: id, authorId: accountId, authorName: claims.name, body: text }).returning())[0]!;
     return reply.send({ id: post.id });
+  });
+
+  app.post('/forum/posts/:id/report', async (req, reply) => {
+    const claims = await who(req);
+    if (!claims) return fail(reply, 401, 'Log in to report a post.');
+    if (!claims.verified) return fail(reply, 403, 'Verify your email first.');
+    if (claims.banned) return fail(reply, 403, 'This account is banned.');
+    const id = num((req.params as { id: string }).id, 0);
+    const reason = String(((req.body ?? {}) as { reason?: string }).reason ?? '').trim();
+    if (reason.length < 3 || reason.length > 200) return fail(reply, 400, 'Say what is wrong in 3 to 200 characters.');
+    const [post] = await db.select().from(forumPosts).where(eq(forumPosts.id, id)).limit(1);
+    if (!post) return fail(reply, 404, 'No such post.');
+    const reporterId = Number(claims.sub);
+    if (await reports.hasPost(reporterId, id)) return reply.send({ ok: true });
+    if (cooldown(claims, 'report')) return fail(reply, 429, 'One report at a time — wait a few seconds.');
+    await reports.add({ kind: 'post', reporterId, targetId: post.authorId, targetName: post.authorName, reason, postId: post.id, threadId: post.threadId, excerpt: post.body });
+    return reply.send({ ok: true });
   });
 }
