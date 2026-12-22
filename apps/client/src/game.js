@@ -424,8 +424,9 @@ function buildDoors(){
   HOUSES.forEach(([x0,y0,x1,y1,c,kind],hi)=>{const inf=houseInfo[hi];let door=null;
     for(let x=x0;x<=x1&&!door;x++)for(let y=y0;y<=y1;y++)if((x===x0||x===x1||y===y0||y===y1)&&tl(x,y)===4&&(tl(x-1,y)===5||tl(x+1,y)===5||tl(x,y-1)===5||tl(x,y+1)===5)){door=[x,y];break}
     if(!door)return;const[dx,dy]=door;let nx=0,ny=0;for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]])if(!inHouse(dx+a,dy+b)){nx=a;ny=b;break}
-    if(!nx&&!ny)return;const lh=inf.wallH-.08;
+    if(!nx&&!ny)return;const lh=Math.min(1.95,inf.wallH-.08);
     const g=new THREE.Group();g.position.set(dx+.5,gh(dx,dy),dy+.5);g.rotation.y=Math.atan2(nx,ny);
+    if(inf.wallH-lh>.06)addM(g,Bx(1,inf.wallH-lh,.1),std(0x4a3424,.85),0,lh+(inf.wallH-lh)/2,0);
     const hinge=new THREE.Group();hinge.position.set(-.48,0,0);g.add(hinge);
     hinge.add(new THREE.Mesh(mk([[Bx(.94,lh,.07),0x6a4a2c,.47,lh/2,0,1,1,1,0,0,0,.05],[Bx(.94,.09,.09),0x2e2a28,.47,lh*.72,.005],[Bx(.94,.09,.09),0x2e2a28,.47,lh*.28,.005]]),woodMat));
     addM(hinge,Sp(.045,8,7),metal(0x8a8a92),.84,lh*.52,.07);
@@ -442,9 +443,9 @@ function buildDoors(){
       let nx=mx-cx,ny=my-cy;const al=Math.abs(nx)>Math.abs(ny);nx=al?Math.sign(nx):0;ny=al?0:Math.sign(ny);const wdt=run.length;
       const g=new THREE.Group();g.position.set(mx+.5,gh(gx,gy),my+.5);g.rotation.y=Math.atan2(nx,ny);
       const mkLeaf=side=>{const hinge=new THREE.Group();hinge.position.set(side*wdt/2,0,0);g.add(hinge);const lw=wdt/2-.04;
-        hinge.add(new THREE.Mesh(mk([[Bx(lw,2.5,.09),0x5f4126,-side*lw/2,1.25,0,1,1,1,0,0,0,.05],[Bx(lw,.11,.11),0x2e2a28,-side*lw/2,1.9,.01],[Bx(lw,.11,.11),0x2e2a28,-side*lw/2,.7,.01],[Bx(lw,.5,.1),0x4a3424,-side*lw/2,2.28,0]]),woodMat));return hinge};
+        hinge.add(new THREE.Mesh(mk([[Bx(lw,1.95,.09),0x5f4126,-side*lw/2,.975,0,1,1,1,0,0,0,.05],[Bx(lw,.11,.11),0x2e2a28,-side*lw/2,1.55,.01],[Bx(lw,.11,.11),0x2e2a28,-side*lw/2,.55,.01],[Bx(lw,.34,.1),0x4a3424,-side*lw/2,1.78,0]]),woodMat));return hinge};
       const h1=mkLeaf(-1),h2=mkLeaf(1);
-      g.add(new THREE.Mesh(mk([[Bx(.24,3,.24),0x3a2818,-wdt/2-.05,1.5,0],[Bx(.24,3,.24),0x3a2818,wdt/2+.05,1.5,0],[Bx(wdt+.5,.22,.26),0x3a2818,0,3.05,0]]),woodMat));
+      g.add(new THREE.Mesh(mk([[Bx(.24,2.14,.24),0x3a2818,-wdt/2-.05,1.07,0],[Bx(.24,2.14,.24),0x3a2818,wdt/2+.05,1.07,0],[Bx(wdt+.5,.22,.26),0x3a2818,0,2.06,0]]),woodMat));
       shade(g);scene.add(g);
       const rec={x:gx,y:gy,nx,ny,hinge:h1,hinge2:h2,open:0,tgt:0,gate:true};doors.push(rec);
       for(const c of run)doorAt.set(id(c[0],c[1]),rec)}}
@@ -1130,7 +1131,8 @@ HOUSES.forEach(([x0,y0,x1,y1,c,kind],hi)=>{if(kind!=='smithy')return;const inf=h
   wood.push([Bx(px2?1.7:.06,.95,pz2?1.7:.06),0x5f4126,bx,gy+1.75,bz]);
   for(const k of[-.5,0,.5])wood.push([Bx(.07,.6,.05),0x2e2a28,bx+px2*k+fx*.06,gy+1.6,bz+pz2*k+fz*.06]);
   const g=new THREE.Group();g.add(new THREE.Mesh(mk(wood),woodMat));g.add(new THREE.Mesh(mk(stone),stoneMat));shade(g);chunkOf(x0,y0).g.add(g)});
-/* Hanging signs for the buildings that serve you, painted with the settlement's sigil colours. */
+/* Building signs, flat on the wall by the door — above it where the wall is
+   tall enough, beside it in villages — painted with the settlement's sigil colours. */
 const KINDGLYPH={bank:'tower',shop:'sparkle',smithy:'flame',inn:'house',elder:'moon'};
 const signTexCache={};function signTexture(kind,sg){const key=kind+'|'+sg.bg+'|'+sg.fg;if(signTexCache[key])return signTexCache[key];const cv=document.createElement('canvas');cv.width=96;cv.height=112;const x=cv.getContext('2d'),gl=GLYPHS[KINDGLYPH[kind]];
   x.fillStyle='#2c1e11';x.fillRect(0,0,96,112);x.fillStyle=sg.bg;x.fillRect(0,0,96,16);x.strokeStyle='#c49a45';x.lineWidth=4;x.strokeRect(3,3,90,106);
@@ -1143,10 +1145,13 @@ HOUSES.forEach(([x0,y0,x1,y1,c,kind],hi)=>{if(!KINDGLYPH[kind])return;const inf=
   else if(kind==='smithy'){const st2=SETT.find(s=>s.name===inf.settle),ccx=(x0+x1)/2,ccy=(y0+y1)/2;let fx=st2.x-ccx,fy=st2.y-ccy;const ax2=Math.abs(fx)>Math.abs(fy);fx=ax2?Math.sign(fx):0;fy=ax2?0:Math.sign(fy);
     door=[fx>0?x1:fx<0?x0:Math.round(ccx),fy>0?y1:fy<0?y0:Math.round(ccy)];nx=fx;ny=fy}
   if(!door||(!nx&&!ny))return;const[dx,dy]=door;
-  const g=new THREE.Group();g.position.set(dx+.5+nx*.68,gh(dx,dy),dy+.5+ny*.68);g.rotation.y=Math.atan2(nx,ny);
-  addM(g,Cy(.05,.06,2.2,7),std(0x4a3424,.85),0,1.1,0);addM(g,Bx(.07,.07,.85),std(0x4a3424,.85),0,2.08,.28);
-  const brace=addM(g,Bx(.05,.05,.62),std(0x4a3424,.85),0,1.88,.18);brace.rotation.x=.55;
-  const board=new THREE.Mesh(new THREE.PlaneGeometry(.58,.68),new THREE.MeshStandardMaterial({map:signTexture(kind,sigilOf(inf.settle)),side:THREE.DoubleSide,roughness:.85}));board.position.set(0,1.6,.62);g.add(board);
+  const lh2=Math.min(1.95,inf.wallH-.08),gy2=gh(dx,dy),wx=ny,wz=nx,above=inf.wallH>=2.2;
+  const g=new THREE.Group();
+  if(above)g.position.set(dx+.5+nx*.56,gy2+lh2+.36,dy+.5+ny*.56);
+  else g.position.set(dx+.5+nx*.56+wx*.68,gy2+1.12,dy+.5+ny*.56+wz*.68);
+  g.rotation.y=Math.atan2(nx,ny);
+  addM(g,Bx(.64,.74,.045),std(0x3a2818,.85),0,0,-.012);
+  const board=new THREE.Mesh(new THREE.PlaneGeometry(.58,.68),new THREE.MeshStandardMaterial({map:signTexture(kind,sigilOf(inf.settle)),side:THREE.DoubleSide,roughness:.85}));board.position.set(0,0,.012);g.add(board);
   shade(g);chunkOf(dx,dy).g.add(g)});
 /* Banks: a stone arch over the door, and inside, a vault counter along the back wall — a counter
    run with a barred vault recess in the middle. All of it sits on the wall faces, so the chests
@@ -1494,12 +1499,40 @@ const haft=std(0x6a4a2c,.7),steel=metal(0x9aa0a8);
 const handTools={hatchet:toolMesh([[Cy(.016,.02,.62,6),haft,0,.22,0],[Bx(.025,.16,.2),steel,0,.47,.08]]),pick:toolMesh([[Cy(.016,.02,.62,6),haft,0,.22,0],[Co(.03,.26,6),steel,0,.5,.12,Math.PI/2],[Co(.03,.26,6),steel,0,.5,-.12,-Math.PI/2]]),rod:toolMesh([[Cy(.008,.018,1.5,6),haft,0,.6,0]])};
 let wMesh=null,gearKey='',gearMeshes=[];
 const EL_COL={fire:0xff6a20,water:0x3aa0e0,air:0xe8f2f8,earth:0x5a8a3a};
+/* Armour surfaces: every armour family gets a woven-in surface — ring mail,
+   plate, scales, quilt, grain — as a tintable colour map plus a normal map, so
+   armour catches the light with real relief instead of reading as flat colour. */
+const ARM_TEX={};
+function armTex(kind){
+  if(ARM_TEX[kind])return ARM_TEX[kind];
+  const S=256;let hf,cf;
+  if(kind==='mail'){hf=(i,j)=>{const c=32,r=Math.floor(j/c)*c,ox=(Math.floor(j/c)%2)?c/2:0,u=((i+ox)%c)/c-.5,v=((j-r)/c)-.5,d=Math.hypot(u,v)*2;return Math.exp(-Math.pow((d-.6)*3.4,2))};
+    cf=(i,j)=>{const v=168+hf(i,j)*72;return[v,v,v+6]}}
+  else if(kind==='scale'){hf=(i,j)=>{const c=32,r=Math.floor(j/24),ox=(r%2)?c/2:0,u=((i+ox)%c)/c-.5,v=((j%24)/24)-.5;return Math.max(0,1-(u*u*3.4+v*v*1.7))};
+    cf=(i,j)=>{const v=172+hf(i,j)*66;return[v,v,v+4]}}
+  else if(kind==='quilt'){hf=(i,j)=>{const a=Math.abs(Math.sin((i+j)/S*Math.PI*8)),b=Math.abs(Math.sin((i-j)/S*Math.PI*8));return Math.pow(a*b,.6)};
+    cf=(i,j)=>{const v=188+hf(i,j)*52;return[v,v,v]}}
+  else if(kind==='plate'){hf=(i,j)=>{const sx=Math.min(i%128,128-(i%128)),sy=Math.min(j%128,128-(j%128)),seam=Math.min(sx,sy);return .35+fbm(i/S*6,j/S*6,6,11,3)*.3+(seam<3?.0:.3)};
+    cf=(i,j)=>{const v=196+fbm(i/S*6,j/S*6,6,11,3)*34;return[v,v,v+5]}}
+  else{hf=(i,j)=>fbm(i/S*9,j/S*9,9,13,3);cf=(i,j)=>{const v=182+fbm(i/S*9,j/S*9,9,13,3)*48;return[v,v,v]}}
+  const t={map:canvasTex(S,cf,true,2),nrm:normalTex(S,hf,2.2,2)};
+  ARM_TEX[kind]=t;return t;
+}
+function armTexFor(look){
+  if(!look)return null;
+  if(look.family==='metal')return armTex(look.heavy?'mail':'plate');
+  if(look.family==='hide')return armTex(look.heavy?'scale':'grain');
+  if(look.family==='fabric')return armTex('quilt');
+  if(look.family==='wood')return armTex('grain');
+  return null;
+}
 function gearMat(look,trim=false){
   const m=matOf(look),c=hex(trim&&m.trim?m.trim:m.colour);
   const metalness=look?.family==='metal'?.85:look?.family==='wood'?.12:.05;
   const roughness=look?.family==='metal'?.34:look?.family==='fabric'?.92:.68;
   const o={};
   if(m.glow&&!trim){o.emissive=lin(hex(m.glow));o.emissiveIntensity=look.tier>=8?.85:.55}
+  if(!trim){const t=armTexFor(look);if(t){o.map=t.map;o.normalMap=t.nrm;o.normalScale=new THREE.Vector2(.8,.8);if(look.family==='metal')o.envMapIntensity=1.3}}
   return std(c,roughness,metalness,o);
 }
 function weaponModel(k){
@@ -1671,7 +1704,27 @@ function updateGear(){
   pl.cloth.roughness=body?.look?.family==='metal'?.4:body?.look?.family==='fabric'?.94:.86;
   pl.cloth.emissive.copy(lin(0x000000));pl.cloth.emissiveIntensity=0;
   if(body?.look){const mm=matOf(body.look);if(mm.glow){pl.cloth.emissive.copy(lin(hex(mm.glow)));pl.cloth.emissiveIntensity=.28}}
-  pl.pads.forEach(p=>{p.visible=!!body?.look?.heavy;if(body){p.material.color.copy(lin(hex(body.c)));p.material.metalness=body.look?.family==='metal'?.8:.1;p.material.roughness=body.look?.family==='fabric'?.9:.45}});
+  const ct=armTexFor(body?.look);pl.cloth.map=ct?ct.map:null;pl.cloth.normalMap=ct?ct.nrm:null;pl.cloth.normalScale=new THREE.Vector2(.8,.8);pl.cloth.needsUpdate=true;
+  pl.pads.forEach(p=>{p.visible=!!body?.look?.heavy;if(body){p.material.color.copy(lin(hex(body.c)));p.material.metalness=body.look?.family==='metal'?.8:.1;p.material.roughness=body.look?.family==='fabric'?.9:.45;p.material.map=ct?ct.map:null;p.material.normalMap=ct?ct.nrm:null;p.material.needsUpdate=true}});
+  const gm=(geo,mat,x,y,z,par)=>{const ms=new THREE.Mesh(geo,mat);ms.position.set(x,y,z);shade(ms);put(ms,par);return ms};
+  if(body&&(body.look?.heavy||body.look?.family==='metal')){
+    const prof=(S.look?.female?[[.152,0],[.172,.05],[.14,.18],[.128,.28],[.15,.38],[.185,.47],[.2,.54],[.185,.6],[.125,.645],[.07,.665]]:[[.15,0],[.168,.05],[.152,.16],[.148,.26],[.168,.36],[.2,.46],[.214,.54],[.196,.6],[.14,.645],[.07,.665]]).map(p=>new THREE.Vector2(p[0]+.014,p[1]));
+    const shell=new THREE.Mesh(new THREE.LatheGeometry(prof,28),gearMat(body.look));shell.position.y=.855;shell.scale.z=.64;shade(shell);put(shell,pl.g);
+    const gor=gm(new THREE.TorusGeometry(.08,.016,8,22),gearMat(body.look,true),0,1.508,0,pl.g);gor.rotation.x=Math.PI/2;gor.scale.z=.72;
+    const wb=gm(Cy(.178,.186,.05,28),gearMat(body.look,true),0,.935,0,pl.g);wb.scale.z=.66;
+    if(body.look.heavy)for(let k2=0;k2<3;k2++){const fd=gm(new THREE.LatheGeometry([[.19+k2*.007,0],[.207+k2*.007,-.072]].map(p=>new THREE.Vector2(p[0],p[1])),28),gearMat(body.look),0,.9-k2*.06,0,pl.g);fd.scale.z=.68}
+    if(body.look.tier>=5){const em=gm(Cy(.046,.046,.014,20),gearMat(body.look,true),0,1.33,.128,pl.g);em.rotation.x=Math.PI/2}
+    if(body.look.tier>=7)gm(Ic(.021,0),glow(0x7fd8ff,2.4),0,1.33,.146,pl.g);
+  }
+  if(legs&&(legs.look?.heavy||legs.look?.family==='metal'))for(const L of pl.legs){
+    gm(Cy(.102,.078,.44,14),gearMat(legs.look),0,-.22,0,L.hip);
+    gm(Sp(.074,14,10),gearMat(legs.look,true),0,0,0,L.knee);
+    gm(Cy(.073,.059,.4,14),gearMat(legs.look),0,-.2,0,L.knee);
+  }
+  if(feet&&(feet.look?.heavy||feet.look?.family==='metal'))for(const L of pl.legs){
+    gm(Cy(.077,.084,.21,14),gearMat(feet.look),0,-.32,0,L.knee);
+    const toe=gm(Sp(.068,14,10),gearMat(feet.look),0,-.43,.05,L.knee);toe.scale.set(.95,.62,1.8);
+  }
   if((body?.look?.family==='fabric'&&!body.look.heavy)||(legs?.look?.family==='fabric'&&!legs.look.heavy)){
     const src=legs?.look?.family==='fabric'?legs:body,m=gearMat(src.look);
     const skirt=new THREE.Mesh(new THREE.LatheGeometry([[.001,0],[.24,0],[.22,.18],[.19,.42],[.165,.62]].map(p=>new THREE.Vector2(p[0],p[1])),28),m);
@@ -1679,8 +1732,10 @@ function updateGear(){
   }
   pl.pants.color.copy(lin(legs?hex(legs.c):0x3b3328));
   pl.pants.metalness=legs?.look?.family==='metal'?.65:0;pl.pants.roughness=legs?.look?.family==='metal'?.45:.9;
+  const pt=armTexFor(legs?.look);pl.pants.map=pt?pt.map:null;pl.pants.normalMap=pt?pt.nrm:null;pl.pants.normalScale=new THREE.Vector2(.8,.8);pl.pants.needsUpdate=true;
   pl.boot.color.copy(lin(feet?hex(feet.c):0x2a1f17));
   pl.boot.metalness=feet?.look?.family==='metal'?.7:.05;pl.boot.roughness=feet?.look?.family==='metal'?.4:.55;
+  const ft=armTexFor(feet?.look);pl.boot.map=ft?ft.map:null;pl.boot.normalMap=ft?ft.nrm:null;pl.boot.normalScale=new THREE.Vector2(.8,.8);pl.boot.needsUpdate=true;
 }
 
 /* monsters */
