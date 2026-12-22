@@ -23,6 +23,9 @@ const ICO = [[-1, PHI, 0], [1, PHI, 0], [-1, -PHI, 0], [1, -PHI, 0], [0, -1, PHI
   .map((v) => v.map((n) => n / Math.hypot(1, PHI)));
 const ICOF = [0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8, 3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1];
 
+/** Half-width of the space a packed geometry's coordinates can reach. */
+export const PACK = 32;
+
 export function builder() {
   const pos = [], nor = [], col = [];
   let n = 0;
@@ -159,6 +162,26 @@ export function builder() {
         nor.push(qx * cs + qz * sn, p.nor[i + 1], -qx * sn + qz * cs);
         col.push(p.col[i] * k, p.col[i + 1] * k, p.col[i + 2] * k);
       }
+    },
+    /**
+     * The same, packed to 15 bytes a vertex for the many meshes a chunk bakes: draw it at scale
+     * PACK. A chunk that is built but not yet seen keeps these arrays until it is drawn.
+     */
+    packed(THREE, ox, oz) {
+      const g = new THREE.BufferGeometry(), at = new Int16Array(pos.length), up = new Int8Array(pos.length), tint = new Uint16Array(pos.length), k = 32767 / PACK;
+      for (let i = 0; i < pos.length; i += 3) {
+        at[i] = Math.round((pos[i] - ox) * k);
+        at[i + 1] = Math.round(pos[i + 1] * k);
+        at[i + 2] = Math.round((pos[i + 2] - oz) * k);
+      }
+      for (let i = 0; i < pos.length; i++) {
+        up[i] = Math.round(nor[i] * 127);
+        tint[i] = Math.min(65535, Math.round(col[i] * 65535));
+      }
+      g.setAttribute('position', new THREE.BufferAttribute(at, 3, true));
+      g.setAttribute('normal', new THREE.BufferAttribute(up, 3, true));
+      g.setAttribute('color', new THREE.BufferAttribute(tint, 3, true));
+      return g;
     },
     /** As a three.js geometry, measured from (ox, oz). */
     geometry(THREE, ox = 0, oz = 0) {

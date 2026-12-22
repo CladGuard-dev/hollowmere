@@ -141,7 +141,7 @@ export function makeGround(THREE, { W, H, tl, objAt, regionAt, deepwildY, hFine,
       V[k + 1] = hFine(wx, wz);
       V[k + 2] = wz - z0;
     }
-    const n = (nx - 1) * (nz - 1) * 6, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+    const n = (nx - 1) * (nz - 1) * 6, pos = new Float32Array(n * 3), nor = new Int8Array(n * 3), col = new Uint16Array(n * 3), uv = new Float32Array(n * 2);
     let p = 0;
     const face = (a, b, c, id) => {
       const ax = V[a], ay = V[a + 1], az = V[a + 2], ux = V[b] - ax, uy = V[b + 1] - ay, uz = V[b + 2] - az, vx = V[c] - ax, vy = V[c + 1] - ay, vz = V[c + 2] - az;
@@ -152,10 +152,10 @@ export function makeGround(THREE, { W, H, tl, objAt, regionAt, deepwildY, hFine,
       for (const q of [a, b, c]) {
         pos[p] = V[q]; pos[p + 1] = V[q + 1]; pos[p + 2] = V[q + 2];
         // tipped towards the sky, so neighbouring faces do not flash light and dark
-        nor[p] = mx * 0.55; nor[p + 1] = my * 0.55 + 0.45; nor[p + 2] = mz * 0.55;
+        nor[p] = Math.round(mx * 70); nor[p + 1] = Math.round(my * 70 + 57); nor[p + 2] = Math.round(mz * 70);
         // four tiles to a repeat, which divides a chunk, so the grain has no seam
         uv[(p / 3) * 2] = V[q] / 4; uv[(p / 3) * 2 + 1] = V[q + 2] / 4;
-        col[p] = c0[0] * k; col[p + 1] = c0[1] * k; col[p + 2] = c0[2] * k;
+        for (let n = 0; n < 3; n++) col[p + n] = Math.min(65535, Math.round(c0[n] * k * 65535));
         p += 3;
       }
     };
@@ -168,8 +168,8 @@ export function makeGround(THREE, { W, H, tl, objAt, regionAt, deepwildY, hFine,
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3, true));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3, true));
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     g.computeBoundingSphere();
     return g;

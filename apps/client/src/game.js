@@ -16,7 +16,7 @@ import { GD, itemDef, drawGearIcon, matOf, hex } from './gear-art.js';
 import { modelMat, ghostMat, dye, bake, bladeGeo } from './models/kit.js';
 import { creature } from './models/creatures.js';
 import { figureParts, shoulderX, HEAD_Y, HIP_Y, KNEE, ELBOW, SHOULDER_Y, CAPE_Y } from './models/figure.js';
-import { builder } from './models/natkit.js';
+import { builder, PACK } from './models/natkit.js';
 import { makeGround, tuftGeometry, tufts } from './models/ground.js';
 import { makeTrees, shapeKey } from './models/trees.js';
 import { makeOres } from './models/rocks.js';
@@ -1175,7 +1175,10 @@ const grassMat=VC({side:THREE.DoubleSide,roughness:1});windify(grassMat,1.1,0);
    of all grass as black spikes */
 {const wind=grassMat.onBeforeCompile;grassMat.customProgramCacheKey=()=>'grass';grassMat.onBeforeCompile=(s,r)=>{wind.call(grassMat,s,r);s.fragmentShader=s.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n normal=normalize(vNormal);geometryNormal=normal;')}}
 function*buildTerrain(ch){
-  ch.terrain=new THREE.Mesh(yield*ground.mesh(ch.cx*CH,ch.cz*CH,CH),terrainMat);ch.terrain.receiveShadow=true;place(ch,ch.terrain)}
+  const geo=yield*ground.mesh(ch.cx*CH,ch.cz*CH,CH);
+  /* paint and normals live on the GPU once drawn; positions stay for taps to hit (a lost context rebuilds every chunk) */
+  for(const k of['normal','color'])geo.attributes[k].onUpload(function(){this.array=null});
+  ch.terrain=new THREE.Mesh(geo,terrainMat);ch.terrain.receiveShadow=true;place(ch,ch.terrain)}
 const tuft=tuftGeometry(THREE);
 function buildGrass(ch){const x0=ch.ox,z0=ch.oz,list=tufts({tl,objAt:objOn,vn},ground,x0,z0,Math.min(W,x0+CH),Math.min(H,z0+CH),WG.deepwildY),c=new THREE.Color();
   if(!list.length)return;const im=new THREE.InstancedMesh(view(tuft),grassMat,list.length);
@@ -1184,9 +1187,10 @@ function buildGrass(ch){const x0=ch.ox,z0=ch.oz,list=tufts({tl,objAt:objOn,vn},g
 const homely=(x,y)=>SETT.some(s=>Math.abs(s.x-x)<s.r+22&&Math.abs(s.y-y)<s.r+22);
 const wilds=makeWilds({burn,tl,objAt:objOn,hW,vn,country:ground.country,deepwildY:WG.deepwildY,homely});
 /* a chunk's clutter is written once and never read again, so only the GPU keeps it */
-function natMesh(ch,b,cast){const g=b.geometry(THREE,ch.ox,ch.oz);for(const k in g.attributes)g.attributes[k].onUpload(function(){this.array=null});
-  g.boundingSphere=LSPH; /* a chunk's own bounds do, and cost nothing to work out */
-  const m=new THREE.Mesh(g,natMat);m.castShadow=cast;m.receiveShadow=true;place(ch,m);return m}
+const PSPH=new THREE.Sphere(LSPH.center.clone().divideScalar(PACK),LSPH.radius/PACK);
+function natMesh(ch,b,cast){const g=b.packed(THREE,ch.ox,ch.oz);for(const k in g.attributes)g.attributes[k].onUpload(function(){this.array=null});
+  g.boundingSphere=PSPH; /* a chunk's own bounds do, and cost nothing to work out */
+  const m=new THREE.Mesh(g,natMat);m.scale.setScalar(PACK);m.castShadow=cast;m.receiveShadow=true;place(ch,m);return m}
 /* stakes, thorn stones and bones along the Deepwild line, where it runs through this chunk */
 function buildBorder(ch){const y=WG.deepwildY;if(y<ch.oz||y>=ch.oz+CH)return;
   const geo=borderGeo(ch.ox,Math.min(W,ch.ox+CH),ch.ox,ch.oz,{lineZ:y,height:hW,hash,
