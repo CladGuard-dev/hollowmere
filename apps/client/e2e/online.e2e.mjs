@@ -34,7 +34,7 @@ try {
     allPages.push(page);
     page.on('console', (m) => { if (m.type() === 'error') console.error('console:', m.text()); });
     page.on('pageerror', (e) => { console.error('page error:', e.message, (e.stack||'').split('\n').slice(0,4).join(' | ')); failed = true; });
-    await page.goto(`http://localhost:${WEB_PORT}/`, { waitUntil: 'domcontentloaded' }); // 'load' can stall for minutes under software rendering once the first page is rendering; DCL is enough — the steps below wait for the game itself
+    await page.goto(`http://localhost:${WEB_PORT}/play.html`, { waitUntil: 'domcontentloaded' }); // 'load' can stall for minutes under software rendering once the first page is rendering; DCL is enough — the steps below wait for the game itself
     await page.click('#go-login', { timeout: 300_000 });
     await page.fill('#le', u.email);
     await page.fill('#lp', u.password);

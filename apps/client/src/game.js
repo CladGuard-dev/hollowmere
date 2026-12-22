@@ -2233,6 +2233,13 @@ window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.ho
 globalThis.HOLLOWMERE_DEBUG={remotes:()=>[...remotes.values()].map(r=>({name:r.name,x:r.x,y:r.y})),pos:()=>[P.x,P.y],online:()=>NET.online,hp:()=>S.hp,mons:()=>mons.map(m=>({k:m.k,x:m.x,y:m.y,hp:m.hp,srv:m.srv||0,dead:m.dead})),attackNearest:k=>{let b=null,bd=1e9;for(const m of mons)if(m.k===k&&m.srv&&!m.dead){const d=Math.max(Math.abs(m.x-P.x),Math.abs(m.y-P.y));if(d<bd){bd=d;b=m}}if(b)doMon(b);return b?b.srv:0},inv:()=>S.inv.filter(Boolean).map(x=>x.id+'x'+x.n),xp:k=>S.sk[k],icon:k=>icon(k),eq8:()=>[...S.eq8],skills:()=>SK.map(s=>s[0]),
   nearest:t=>{let best=-1,bd=1e9;for(let i=0;i<W*H;i++){const o=obj[i];if(o&&o.t===t&&(!o.k||o.k==='ash'||o.k==='oak'||t!=='tree')){const d=Math.abs(i%W-P.x)+Math.abs(((i/W)|0)-P.y);if(d<bd){bd=d;best=i}}}return best},
   use:i=>interact(i%W,(i/W)|0,obj[i])};
+/* Dev-only camera rig for e2e/shots.mjs. Vite strips this whole block from the production build. */
+if(import.meta.env.DEV)globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,
+  pose(o){if(o.x!==undefined){P.x=P.px=o.x;P.y=P.py=o.y;P.path=[];rEx=null;camT.set(o.x+.5,gh(o.x+.5,o.y+.5),o.y+.5)}if(o.yaw!==undefined)yaw=o.yaw;if(o.pitch!==undefined)pitch=o.pitch;if(o.dist!==undefined)dist=o.dist},
+  frame:t=>{renderer.info.autoReset=false;renderer.info.reset();frame(t)}, /* so info() counts every pass of the last frame */
+  /* stand one of each named creature in a row in front of the player */
+  lineup(kinds,gap=2){kinds.forEach((k,i)=>{const r=monModel({k}),x=P.x+(i-(kinds.length-1)/2)*gap,z=P.y-2;r.g.position.set(x+.5,gh(x+.5,z+.5),z+.5);scene.add(r.g)})},
+  info:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles,geoms:renderer.info.memory.geometries,textures:renderer.info.memory.textures})};
 /* Sound effects, synthesised with WebAudio (no audio files to host). Starts on the first tap or keypress, as browsers require. */
 const SFX=(()=>{let ac=null,muted=false;try{muted=localStorage.getItem('hm_mute')==='1'}catch(e){}
   const ctx=()=>{if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(ac&&ac.state==='suspended')ac.resume();if(ac)try{startAudio()}catch(e){}return ac};
