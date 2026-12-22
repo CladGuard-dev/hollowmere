@@ -149,11 +149,11 @@ const LIGHT_HEAD = [null,
     for (let i = 0; i < 4; i++) { const z = 0.085 - i * 0.062, y = 0.232 - i * 0.012 - (i === 3 ? 0.04 : 0); loft(P, [[H + y, 0.128 - Math.abs(i - 1) * 0.006, 0.03, z], [H + y + 0.062, 0.1 - Math.abs(i - 1) * 0.008, 0.026, z - 0.012], [H + y + 0.092 - i * 0.008, 0.02, 0.014, z - 0.022]], i % 2 ? m.alt : m.hide, HARD, 8); band(P, H + y - 0.004, 0.014, 0.129 - Math.abs(i - 1) * 0.006, 0.032, m.edge, { z, surf: LIP }); }
     for (const s of SIDES) piece(P, [[0.05, 0.19], [-0.035, 0.18], [-0.025, 0.09], [0.075, 0.025], [0.04, 0.1]], faceX(s * 0.115, H, 0.01, s), 0.014, m.hide, m.edge, { surf: HARD });
   },
-  (P, m, H, x) => { // voidhide: an angular split hood, a half mask, one thread of light over the crown
+  (P, m, H, x) => { // voidhide: an angular hood torn into one ridge swept back over the crown, a half mask
     cowl(P, x, m.hide, 0.028, 0.228, -0.03, -0.05, { n: 8, flare: 0.05 });
-    for (const s of SIDES) piece(P, [[0.1, 0.23], [0.02, 0.3], [-0.13, 0.385], [-0.11, 0.27], [-0.14, 0.19], [-0.02, 0.21]], (u, v, t) => [s * (0.072 + Math.max(0, 0.26 - v) * 0.5) + t, H + v, u], 0.016, m.alt, m.edge, { centre: [-0.04, 0.255], surf: HARD });
+    piece(P, [[0.11, 0.29], [0.03, 0.352], [-0.02, 0.322], [-0.11, 0.362], [-0.12, 0.318], [-0.235, 0.33], [-0.165, 0.27], [-0.2, 0.19], [-0.12, 0.22], [-0.03, 0.28]], (u, v, t) => [t, H + v, u], 0.016, m.alt, m.edge, { centre: [-0.07, 0.3], surf: HARD });
     wrapFace(P, x, m.deep, m.edge, 0.108);
-    seam(P, [[0, H + 0.245, 0.125], [0, H + 0.308, 0.04], [0, H + 0.3, -0.07], [0, H + 0.2, -0.13]], m.glow, 0.0045);
+    for (const s of SIDES) seam(P, [[s * 0.012, H + 0.245, 0.126], [s * 0.05, H + 0.298, 0.05], [s * 0.07, H + 0.29, -0.06]], m.glow, 0.0035);
     for (const s of SIDES) seam(P, [[s * 0.01, H + 0.04, 0.114], [s * 0.075, H + 0.1, 0.085]], m.glow, 0.0035);
   },
 ];
@@ -238,7 +238,7 @@ const HEAVY_HEAD = [null,
     loft(P, [[H + 0.02, 0.09, 0.1, 0.012], [H + 0.14, 0.132, 0.144], [H + 0.27, 0.12, 0.128], [H + 0.325, 0.055, 0.07, -0.02], [H + 0.33, 0.006, 0.006, -0.02]], m.deep, HARD, 6);
     for (const s of SIDES) {
       piece(P, [[0.008, 0.19], [0.12, 0.215], [0.135, 0.13], [0.05, 0.03], [0.012, 0.015]], (u, v, t) => [s * u, H + v, 0.15 - u * 0.55 + t], 0.012, m.hide, m.edge, { surf: HARD });
-      piece(P, [[0.11, 0.21], [0.02, 0.31], [-0.1, 0.35], [-0.21, 0.47], [-0.15, 0.27], [-0.17, 0.13], [-0.04, 0.18]], (u, v, t) => [s * (0.128 - u * 0.05 + Math.max(0, v - 0.3) * 0.25) + t, H + v, u], 0.02, m.alt, m.edge, { centre: [-0.06, 0.27], surf: HARD });
+      piece(P, [[0.11, 0.21], [0.02, 0.295], [-0.13, 0.32], [-0.33, 0.37], [-0.19, 0.268], [-0.24, 0.19], [-0.17, 0.13], [-0.04, 0.18]], (u, v, t) => [s * (0.128 - u * 0.05 + Math.max(0, v - 0.3) * 0.25) + t, H + v, u], 0.02, m.alt, m.edge, { centre: [-0.08, 0.25], surf: HARD });
       P.box(0.064, 0.012, 0.012, [s * 0.048, H + 0.17, 0.135], m.glow, GLOW(2.4), [0, s * 0.5, s * 0.28]);
     }
     seam(P, [[0, H + 0.03, 0.12], [0.006, H + 0.1, 0.148], [-0.004, H + 0.19, 0.16], [0.005, H + 0.27, 0.138], [0, H + 0.33, 0.04]], m.glow, 0.0045);
@@ -327,8 +327,8 @@ const LIGHT_BODY = [null,
     coat(P, x, m.deep, 0.01);
     for (let i = 0; i < 6; i++) {
       const y = 1.43 - i * 0.068, a = over(x, y - 0.052, 0.028 - i * 0.0015), b = over(x, y + 0.02, 0.014);
-      loft(P, [[a[0], a[1], a[2], a[3]], [b[0], b[1], b[2], b[3]]], i % 2 ? m.alt : m.hide, HARD, 10);
-      piece(P, [[-0.07, 0.03], [0.07, 0.03], [0, -0.062]], (u, v, t) => [u, y - 0.012 + v, x.front(x.tbl, y - 0.012, 0.036) - Math.abs(u) * 0.3 + t], 0.008, m.hide, m.edge, { one: true, surf: HARD });
+      loft(P, [[a[0], a[1], a[2], a[3]], [b[0], b[1], b[2], b[3]]], i % 2 ? m.alt : tone(m.hide, 0.86), TAN, 10);
+      piece(P, [[-0.07, 0.03], [0.07, 0.03], [0, -0.062]], (u, v, t) => [u, y - 0.012 + v, x.front(x.tbl, y - 0.012, 0.036) - Math.abs(u) * 0.3 + t], 0.008, tone(m.hide, 0.86), m.edge, { one: true });
     }
     for (const s of SIDES) horn(P, [[s * 0.07, 1.49, 0.085, 0.024], [s * 0.135, 1.55, 0.06, 0.003]], m.trim, 4);
     collar(P, m.alt, 0.035, 0.08);
