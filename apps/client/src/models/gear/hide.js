@@ -224,7 +224,7 @@ const HEAVY_HEAD = [null,
     tongue(P, faceX(-0.125, H + 0.1, -0.01, -1), 0.035, 0.03, 0.17, m.cloth, m.edge);
   },
   (P, m, H, x) => { // gloomscale: a domed carapace, ridged along the middle, mandible blades at the jaw
-    loft(P, [[H + 0.1, 0.13, 0.142], [H + 0.21, 0.152, 0.162], [H + 0.29, 0.134, 0.146, -0.008], [H + 0.345, 0.07, 0.09, -0.02], [H + 0.355, 0.006, 0.006, -0.02]], m.hide, HARD, 12);
+    loft(P, [[H + 0.1, 0.13, 0.142], [H + 0.21, 0.152, 0.162], [H + 0.29, 0.134, 0.146, -0.008], [H + 0.345, 0.07, 0.09, -0.02], [H + 0.355, 0.006, 0.006, -0.02]], tone(m.hide, 0.86), TAN, 12);
     band(P, H + 0.175, 0.026, 0.156, 0.168, m.edge, { sides: 12, surf: LIP });
     loft(P, [[H + 0.02, 0.098, 0.11, 0.008], [H + 0.11, 0.126, 0.138]], m.alt, TAN, 8);
     slitEyes(P, H, m, 0.15);
