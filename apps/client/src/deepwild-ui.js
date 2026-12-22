@@ -25,7 +25,7 @@ const CSS = `
 #dwbadge.d3 svg{filter:drop-shadow(0 0 3px #ff3a20)}
 #dwbadge.pulse{animation:dwp .7s ease-out}
 @keyframes dwp{0%{transform:scale(1)}30%{transform:scale(1.16);filter:brightness(1.7)}100%{transform:scale(1)}}
-#dwnote{position:absolute;left:0;right:0;top:31%;padding:10px 12px 11px;text-align:center;pointer-events:none;opacity:0;z-index:3;
+#dwnote{position:absolute;left:0;right:0;top:46%;padding:10px 12px 11px;text-align:center;pointer-events:none;opacity:0;z-index:3;
   background:linear-gradient(90deg,#0000,#140504f0 14%,#140504f0 86%,#0000);border-block:1px solid #8a2a1c;
   font:700 clamp(19px,5.6vw,30px)/1.15 Cinzel,serif;letter-spacing:.07em;color:#f2e4cc;text-shadow:0 2px 3px #000}
 #dwnote small{display:block;margin-top:3px;font:800 13px Manrope,system-ui,sans-serif;letter-spacing:.12em;color:#ff8468}
@@ -46,6 +46,8 @@ const CSS = `
 #dw-back{background:linear-gradient(#3b4438,#262d24);border:1px solid #6f7d66;color:#e6eadc}
 #dw-enter{background:linear-gradient(#7a2416,#4a130c);border:1px solid #c0503a;color:#ffe7dc}
 @media(max-width:820px){#dwbadge{top:158px}}
+@media(max-height:520px){#dwwarn .card{width:min(520px,100%);padding:8px 14px 10px;font-size:13px}#dwwarn svg{display:none}#dwwarn h2{font-size:16px;margin-bottom:6px}
+#dwwarn ul{margin-bottom:4px}#dwwarn li{margin:2px 0}#dwwarn label{min-height:32px}#dwwarn button{min-height:40px}}
 `;
 
 export function makeDeepwildUI(view) {
@@ -88,6 +90,8 @@ export function makeDeepwildUI(view) {
     },
     /** Takes the warning down unanswered (a fight has started: nothing may stand in the way). */
     dismiss() { answer = null; warn.classList.remove('open'); },
+    /** Takes down the panel and the notice at once. */
+    clear() { this.dismiss(); note.classList.remove('show'); },
     /** The full-width notice as the line is crossed. */
     notice(level) {
       note.classList.toggle('safe', !level);
