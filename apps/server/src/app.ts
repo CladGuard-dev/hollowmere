@@ -46,7 +46,7 @@ export async function buildApp(cfg: Config) {
   await app.register(rateLimit, { global: true, max: 120, timeWindow: '1 minute', redis, nameSpace: 'hm:rl:' });
   await app.register(websocket, { options: { maxPayload: 4096 } });
 
-  const store = createPersistence(db);
+  const store = createPersistence(db, { spawn: world.spawn, crops: gameData.cropMap });
   const engine = new GameEngine(world, store, app.log);
   const items = createItemService(db, gameData);
   const gameplay = new Gameplay(engine, items, gameData, Math.random, store, createProgressService(db), createFarmingService(db), createQuestService(db), createListingsService(db));

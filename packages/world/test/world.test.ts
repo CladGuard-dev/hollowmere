@@ -1,41 +1,210 @@
-import { describe, expect, it } from 'vitest';
-import { World, generateWorld, inDeepwild, spawnMonsters, TILE } from '../src/index.js';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { beforeAll, describe, expect, it } from 'vitest';
+import {
+  World, decodeWorld, encodeWorld, generateWorld, inDeepwild, deepwildLevel, spawnMonsters, GENTLE_RADIUS, TILE, WORLD_W, WORLD_H,
+  type GeneratedWorld, type MonsterKind, type MonsterSpawn,
+} from '../src/index.js';
+import { loadWorld, readWorldFile } from '../dist/node.js';
 
-describe('world generation', () => {
-  const w = new World();
-  it('is deterministic', () => {
-    const again = generateWorld();
-    expect(Buffer.from(again.tiles).equals(Buffer.from(w.data.tiles))).toBe(true);
-    expect(again.obj.map((o) => o?.t ?? '').join()).toBe(w.data.obj.map((o) => o?.t ?? '').join());
+const TREES = ['ash', 'oak', 'yew', 'ironwood', 'silverbark', 'ghostwood', 'starwood', 'celestial'];
+const ROCKS = ['tin', 'copper', 'iron', 'coal', 'cobalt', 'gold', 'gloomstone', 'void'];
+const isWay = (t: number) => t === TILE.PATH || t === TILE.ROAD || t === TILE.BRIDGE || t === TILE.PAVING;
+
+let fresh: GeneratedWorld;
+let seconds = 0;
+let w: World;
+let d: GeneratedWorld;
+beforeAll(() => {
+  const t0 = performance.now();
+  fresh = generateWorld();
+  seconds = (performance.now() - t0) / 1000;
+  // The package's tests run against the source, so hand the built file's bytes to the source decoder.
+  d = decodeWorld(readWorldFile());
+  w = new World(d);
+}, 180_000);
+
+/** Walkable ground beside a tile can be reached from Hollowmere. */
+const reachable = (x: number, y: number, r = 1) => {
+  for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (d.reach[(y + j) * d.W + x + i]) return true;
+  return false;
+};
+/** How many objects of a kind stand within `r` tiles of a spot and can be walked up to. */
+const countNear = (cx: number, cy: number, r: number, t: string, k: string) => {
+  let n = 0;
+  for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) {
+    const o = d.obj[y * d.W + x];
+    if (o?.t === t && o.k === k && (x - cx) ** 2 + (y - cy) ** 2 <= r * r && reachable(x, y)) n++;
+  }
+  return n;
+};
+
+describe('the built world file', () => {
+  it('is exactly what the generator makes', () => {
+    const bytes = encodeWorld(fresh);
+    const meta = JSON.parse(readFileSync(new URL('../dist/world.json', import.meta.url), 'utf8')) as { hash: string; packed: number };
+    expect(createHash('sha256').update(bytes).digest('hex')).toBe(meta.hash);
+    expect(createHash('sha256').update(readWorldFile()).digest('hex')).toBe(meta.hash);
+    expect(meta.packed).toBeLessThan(2 * 1024 * 1024);
   });
-  it('places 3 cities, 5 towns and 10 villages', () => {
-    const count = (t: string) => w.data.settlements.filter((s) => s.type === t).length;
-    expect([count('city'), count('town'), count('village')]).toEqual([3, 5, 10]);
-    expect(w.data.start.name).toBe('Hollowmere');
+  it('decodes quickly to the same world, sharing one frozen instance per plain kind', () => {
+    const t0 = performance.now();
+    const back = decodeWorld(readWorldFile());
+    expect(performance.now() - t0).toBeLessThan(2000); // about 130 ms on a developer machine
+    expect(Buffer.from(back.tiles).equals(Buffer.from(fresh.tiles))).toBe(true);
+    for (let i = 0; i < fresh.obj.length; i++) {
+      const a = fresh.obj[i], b = back.obj[i];
+      if (a ? !b || a.t !== b.t || a.k !== b.k || a.name !== b.name : b) throw new Error(`object ${i} differs`);
+    }
+    expect(back.settlements).toEqual(fresh.settlements);
+    const ashes = back.obj.filter((o) => o?.t === 'tree' && o.k === 'ash');
+    expect(new Set(ashes).size).toBe(1);
+    expect(Object.isFrozen(ashes[0])).toBe(true);
+    expect(loadWorld()).toBe(loadWorld());
+  });
+  it('is generated well inside the build budget', () => {
+    expect(seconds).toBeLessThan(90);
+  });
+});
+
+describe('the map', () => {
+  it('is 2560 by 1920 with the same 18 settlements', () => {
+    expect([d.W, d.H]).toEqual([WORLD_W, WORLD_H]);
+    expect([WORLD_W, WORLD_H]).toEqual([2560, 1920]);
+    const named = (t: string) => d.settlements.filter((s) => s.type === t).map((s) => s.name).sort();
+    expect(named('city')).toEqual(['Aldermere', 'Kestrelgate', 'Varnholt']);
+    expect(named('town')).toEqual(['Brackenford', 'Duskwater', 'Embervale', 'Stonereach', 'Thistlecombe']);
+    expect(named('village')).toEqual(['Cinderlea', 'Fernwick', 'Gorsefield', 'Hollowmere', 'Larkhollow', 'Mossbank', 'Owlbrook', 'Pebblecross', 'Reedholm', 'Wyndle']);
+    expect(d.start.name).toBe('Hollowmere');
+  });
+  it('spreads them far apart', () => {
+    const gap = { city: 600, town: 350, village: 230 };
+    for (const a of d.settlements) for (const b of d.settlements) if (a !== b) {
+      expect(Math.hypot(a.x - b.x, a.y - b.y), `${a.name} to ${b.name}`).toBeGreaterThanOrEqual(Math.min(gap[a.type], gap[b.type]));
+    }
+  });
+  it('keeps every settlement south of the line, which sits about 29% down', () => {
+    expect(d.deepwildY / d.H).toBeGreaterThan(0.27);
+    expect(d.deepwildY / d.H).toBeLessThan(0.31);
+    for (const s of d.settlements) expect(s.y - s.r).toBeGreaterThan(d.deepwildY + 20);
   });
   it('spawns the player on a walkable tile in Hollowmere', () => {
     expect(w.passable(w.spawn.x, w.spawn.y)).toBe(true);
-    expect(Math.hypot(w.spawn.x - w.data.start.x, w.spawn.y - w.data.start.y)).toBeLessThan(5);
+    expect(Math.hypot(w.spawn.x - d.start.x, w.spawn.y - d.start.y)).toBeLessThan(5);
   });
-  it('connects every settlement to the spawn on foot', () => {
-    for (const s of w.data.settlements) {
-      const path = w.findPath(w.spawn.x, w.spawn.y, (x, y) => Math.hypot(x - s.x, y - s.y) <= 3, w.W * w.H);
-      expect(path, `no route to ${s.name}`).not.toBeNull();
+  it('can be walked from the spawn to every settlement, the quarry, the Warden and the shrines', () => {
+    for (const s of d.settlements) expect(reachable(s.x, s.y, 3), s.name).toBe(true);
+    for (const p of [d.quarry!, d.warden!]) expect(reachable(p[0], p[1]), String(p)).toBe(true);
+    expect(d.shrines).toHaveLength(4);
+    for (const [x, y] of d.shrines) expect(reachable(x, y)).toBe(true);
+  });
+  it('has something to find in every stretch of country', () => {
+    const empty: string[] = [];
+    let windows = 0;
+    for (let y0 = 0; y0 + 60 <= d.H; y0 += 60) for (let x0 = 0; x0 + 60 <= d.W; x0 += 60) {
+      let land = 0, things = 0;
+      for (let y = y0; y < y0 + 60; y++) for (let x = x0; x < x0 + 60; x++) {
+        if (d.tiles[y * d.W + x] !== TILE.WATER) land++;
+        if (d.obj[y * d.W + x]) things++;
+      }
+      if (land < 60 * 60 * 0.8) continue;
+      windows++;
+      if (things < 5) empty.push(`${x0},${y0}`);
+    }
+    expect(windows).toBeGreaterThan(600);
+    expect(empty).toEqual([]);
+  });
+  it('keeps the people the story needs', () => {
+    const who = new Set(d.obj.flatMap((o) => (o?.t === 'npc' ? [o.k] : [])));
+    for (const k of ['wren', 'smith', 'elder', 'reeve', 'captain']) expect(who, k).toContain(k);
+  });
+});
+
+describe('materials', () => {
+  it('exist in numbers for every tier, and can be walked to', () => {
+    const have = new Map<string, number>();
+    for (let i = 0; i < d.obj.length; i++) {
+      const o = d.obj[i];
+      if (o?.k && reachable(i % d.W, Math.floor(i / d.W))) have.set(`${o.t}:${o.k}`, (have.get(`${o.t}:${o.k}`) ?? 0) + 1);
+    }
+    for (const k of TREES) expect(have.get(`tree:${k}`) ?? 0, k).toBeGreaterThanOrEqual(250);
+    for (const k of ROCKS) expect(have.get(`rock:${k}`) ?? 0, k).toBeGreaterThanOrEqual(180);
+    for (const [k, n] of [['minnow', 120], ['pike', 120], ['tunny', 80], ['voideel', 60]] as const) expect(have.get(`spot:${k}`) ?? 0, k).toBeGreaterThanOrEqual(n);
+  });
+  it('gives a new player the first tier within 60 tiles and the next two within 200', () => {
+    const { x, y } = d.start;
+    for (const [t, k, r, n] of [['tree', 'ash', 60, 8], ['rock', 'tin', 60, 4], ['rock', 'copper', 60, 4], ['spot', 'minnow', 60, 3], ['tree', 'oak', 200, 10], ['tree', 'yew', 200, 6], ['rock', 'iron', 200, 6], ['rock', 'coal', 200, 6], ['spot', 'pike', 200, 1]] as const) {
+      expect(countNear(x, y, r, t, k), `${k} within ${r}`).toBeGreaterThanOrEqual(n);
     }
   });
-  it('has the quarry and the Warden reachable', () => {
-    for (const p of [w.data.quarry, w.data.warden]) {
-      expect(p).not.toBeNull();
-      expect(w.pathTo(w.spawn.x, w.spawn.y, p![0], p![1], w.W * w.H)).not.toBeNull();
+  it('gives every settlement wood, ore and water of its own tier close by', () => {
+    for (const s of d.settlements) {
+      if (s.name === 'Hollowmere') continue;
+      const rock = ['tin', 'iron', 'coal', 'cobalt', 'cobalt'][s.tier - 1]!;
+      const fish = s.tier === 1 ? 'minnow' : s.tier < 4 ? 'pike' : 'tunny';
+      expect(countNear(s.x, s.y, s.r + 80, 'tree', TREES[s.tier - 1]!), `${s.name} wood`).toBeGreaterThanOrEqual(8);
+      expect(countNear(s.x, s.y, s.r + 80, 'rock', rock), `${s.name} ore`).toBeGreaterThanOrEqual(5);
+      expect(countNear(s.x, s.y, s.r + 80, 'spot', fish), `${s.name} fish`).toBeGreaterThanOrEqual(1);
+    }
+  });
+  it('keeps the three rarest tiers in the Deepwild, apart from the Warden', () => {
+    const rare = new Set(['ghostwood', 'starwood', 'celestial', 'gold', 'gloomstone', 'void', 'voideel']);
+    for (let i = d.deepwildY * d.W; i < d.obj.length; i++) {
+      const o = d.obj[i];
+      if (o?.k && rare.has(o.k)) throw new Error(`${o.k} in the safe land at ${i % d.W},${Math.floor(i / d.W)}`);
     }
   });
 });
 
-describe('collision', () => {
-  const w = new World();
+describe('the Deepwild', () => {
+  it('starts at level 1 on the line and climbs steadily north to about 50', () => {
+    const x = d.start.x;
+    expect(deepwildLevel(w, x, d.deepwildY)).toBe(0);
+    expect(inDeepwild(w, x, d.deepwildY)).toBe(false);
+    expect(deepwildLevel(w, x, d.deepwildY - 1)).toBe(1);
+    let last = 1;
+    for (let y = d.deepwildY - 1; y >= 0; y--) {
+      const l = deepwildLevel(w, x, y);
+      expect(l === last || l === last + 1).toBe(true);
+      last = l;
+    }
+    expect(last).toBeGreaterThanOrEqual(50);
+    expect(last).toBeLessThanOrEqual(57);
+    const lair = deepwildLevel(w, ...d.warden!);
+    expect(lair).toBeGreaterThanOrEqual(12);
+    expect(lair).toBeLessThanOrEqual(18);
+  });
+  it('is crossed by road in at least three places', () => {
+    let crossings = 0;
+    for (let x = 1; x < d.W; x++) {
+      const at = (i: number) => isWay(w.tile(i, d.deepwildY)) && isWay(w.tile(i, d.deepwildY - 3)) !== undefined;
+      if (at(x) && !at(x - 1)) crossings++;
+    }
+    expect(crossings).toBeGreaterThanOrEqual(3);
+  });
+  it('is signed all along the line and beside every road over it, without blocking any', () => {
+    const y = d.deepwildY;
+    const posts = d.wildSigns.map(([x]) => x);
+    for (const [x, sy] of d.wildSigns) {
+      expect(sy).toBe(y);
+      expect(w.object(x, sy)?.t).toBe('wildsign');
+      expect(isWay(w.tile(x, sy))).toBe(false);
+    }
+    for (let x = 0; x < d.W; x++) if (d.reach[y * d.W + x]) expect(Math.min(...posts.map((p) => Math.abs(p - x))), `no sign near column ${x}`).toBeLessThanOrEqual(45);
+    for (let x = 1; x < d.W; x++) if (isWay(w.tile(x, y)) && !isWay(w.tile(x - 1, y))) {
+      let end = x;
+      while (isWay(w.tile(end, y))) end++;
+      // Brooks are bridged too; a road is what carries on across the line.
+      if (!isWay(w.tile(x, y - 6)) && !isWay(w.tile(x, y + 6))) continue;
+      expect(posts.some((p) => p < x && x - p <= 6), `west of ${x}`).toBe(true);
+      expect(posts.some((p) => p >= end && p - end <= 6), `east of ${x}`).toBe(true);
+    }
+  });
+});
+
+describe('collision and paths', () => {
   it('blocks water, walls and objects, and forbids cutting corners', () => {
-    let water = -1;
-    for (let i = 0; i < w.data.tiles.length; i++) if (w.data.tiles[i] === TILE.WATER) { water = i; break; }
+    const water = d.tiles.indexOf(TILE.WATER);
     expect(w.passable(water % w.W, Math.floor(water / w.W))).toBe(false);
     expect(w.passable(-1, 0)).toBe(false);
     const { x, y } = w.spawn;
@@ -43,38 +212,62 @@ describe('collision', () => {
       if (!w.passable(x + dx, y) || !w.passable(x, y + dy)) expect(w.canStep(x, y, dx, dy)).toBe(false);
     }
   });
-  it('finds a shortest path where every step is legal', () => {
-    const t = w.data.settlements[1]!;
-    const path = w.pathTo(w.spawn.x, w.spawn.y, t.x, t.y, w.W * w.H)!;
-    let px = w.spawn.x, py = w.spawn.y;
-    for (const k of path) {
-      const nx = k % w.W, ny = Math.floor(k / w.W);
-      expect(w.canStep(px, py, nx - px, ny - py)).toBe(true);
-      px = nx; py = ny;
+  it('finds paths where every step is legal, both within the window and across the whole map', () => {
+    for (const [goal, limit] of [[(x: number, y: number) => Math.max(Math.abs(x - w.spawn.x), Math.abs(y - w.spawn.y)) === 60, 20_000], [(x: number, y: number) => Math.hypot(x - d.settlements[1]!.x, y - d.settlements[1]!.y) <= 3, w.W * w.H]] as const) {
+      const path = w.findPath(w.spawn.x, w.spawn.y, goal, limit)!;
+      expect(path).not.toBeNull();
+      let px = w.spawn.x, py = w.spawn.y;
+      for (const k of path) {
+        const nx = k % w.W, ny = Math.floor(k / w.W);
+        expect(w.canStep(px, py, nx - px, ny - py)).toBe(true);
+        px = nx; py = ny;
+      }
     }
+  });
+  it('knows which settlement a tile is in', () => {
+    for (const s of d.settlements) expect(w.settlementAt(s.x, s.y)).toBe(s);
+    expect(w.settlementAt(d.start.x + 100, d.start.y)).toBeUndefined();
   });
 });
 
 describe('monster spawns', () => {
-  it('are deterministic, walkable, and include the Stone Warden', () => {
-    const w = new World();
-    const a = spawnMonsters(w), b = spawnMonsters(w);
-    expect(a).toEqual(b);
-    expect(a.length).toBeGreaterThan(150);
-    expect(a.every((m) => w.passable(m.x, m.y))).toBe(true);
-    expect(a.filter((m) => m.kind === 'stone_warden')).toHaveLength(1);
-    expect(a.filter((m) => m.kind === 'mudling').length).toBeGreaterThanOrEqual(7);
+  let m: MonsterSpawn[];
+  const AGGRESSIVE = (k: MonsterKind) => !['mudling', 'sheep', 'boar'].includes(k);
+  beforeAll(() => {
+    m = spawnMonsters(w);
   });
-});
-
-describe('the Deepwild', () => {
-  it('lies far from Hollowmere, outside settlements, and holds the Stone Warden', () => {
-    const w = new World();
-    expect(inDeepwild(w, w.spawn.x, w.spawn.y)).toBe(false);
-    expect(inDeepwild(w, w.data.warden![0], w.data.warden![1])).toBe(true);
-    for (const s of w.data.settlements) expect(inDeepwild(w, s.x, s.y)).toBe(false);
-    let n = 0;
-    for (let y = 0; y < w.H; y++) for (let x = 0; x < w.W; x++) if (w.passable(x, y) && inDeepwild(w, x, y)) n++;
-    expect(n).toBeGreaterThan(1000);
+  it('are deterministic, walkable, reachable and about five and a half thousand strong', () => {
+    expect(spawnMonsters(w)).toEqual(m);
+    expect(m.length).toBeGreaterThanOrEqual(5000);
+    expect(m.length).toBeLessThanOrEqual(6000);
+    expect(m.every((s) => w.passable(s.x, s.y) && d.reach[s.y * d.W + s.x])).toBe(true);
+    expect(new Set(m.map((s) => s.y * d.W + s.x)).size).toBe(m.length);
+    expect(m.filter((s) => s.kind === 'stone_warden')).toHaveLength(1);
+  });
+  it('include every creature in useful numbers', () => {
+    const n = new Map<string, number>();
+    for (const s of m) n.set(s.kind, (n.get(s.kind) ?? 0) + 1);
+    for (const k of ['mudling', 'sheep', 'boar', 'thornwolf', 'cave_grub', 'duskbear', 'weavespider', 'basilisk', 'rune_moth', 'wyvern', 'aether_wisp', 'shadow_stalker', 'wraith', 'gloomdrake', 'void_beast']) {
+      expect(n.get(k) ?? 0, k).toBeGreaterThanOrEqual(80);
+    }
+  });
+  it('leave the first steps gentle and the roads safe', () => {
+    const near = m.filter((s) => Math.hypot(s.x - d.start.x, s.y - d.start.y) <= GENTLE_RADIUS);
+    expect(near.filter((s) => s.kind === 'mudling').length).toBeGreaterThanOrEqual(8);
+    expect(near.some((s) => s.kind === 'sheep')).toBe(true);
+    expect(near.filter((s) => AGGRESSIVE(s.kind))).toEqual([]);
+    for (const s of m) if (AGGRESSIVE(s.kind) && s.kind !== 'stone_warden') {
+      for (let y = s.y - 8; y <= s.y + 8; y++) for (let x = s.x - 8; x <= s.x + 8; x++) if (isWay(w.tile(x, y))) throw new Error(`${s.kind} at ${s.x},${s.y} is beside a road`);
+      expect(d.settlements.every((t) => Math.hypot(t.x - s.x, t.y - s.y) >= t.r + 14)).toBe(true);
+    }
+  });
+  it('grow deadlier with depth', () => {
+    const level = (k: MonsterKind) => {
+      const of = m.filter((s) => s.kind === k && s.y < d.deepwildY);
+      return of.reduce((a, s) => a + deepwildLevel(w, s.x, s.y), 0) / of.length;
+    };
+    const order: MonsterKind[] = ['duskbear', 'aether_wisp', 'shadow_stalker', 'wraith', 'gloomdrake', 'void_beast'];
+    for (let i = 1; i < order.length; i++) expect(level(order[i]!), order[i]).toBeGreaterThan(level(order[i - 1]!));
+    expect(m.filter((s) => s.kind === 'void_beast').every((s) => s.y < d.deepwildY)).toBe(true);
   });
 });

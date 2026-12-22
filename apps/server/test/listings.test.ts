@@ -39,7 +39,7 @@ async function spawnPlayer(at: { x: number; y: number }, inv: [string, number][]
   const said = (re: RegExp) => got.some((x) => x.t === 'msg' && re.test(x.text));
   return { p, got, last, has, said };
 }
-const settle = async () => { await gp.idle(); await new Promise((r) => setTimeout(r, 15)); await gp.idle(); };
+const settle = async () => { await gp.idle(); await new Promise((r) => setTimeout(r, 120)); await gp.idle(); };
 
 function besideBoard() {
   for (const i of world.data.obj.keys()) {

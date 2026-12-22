@@ -100,8 +100,8 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('hp'), hp: z.number().int(), max: z.number().int() }),
   /** The player died and woke at (x, y). */
   z.object({ t: z.literal('died'), x: coord, y: coord, dropped: z.number().int() }),
-  /** Sent when the player enters or leaves the Deepwild. */
-  z.object({ t: z.literal('zone'), danger: z.boolean(), name: z.string() }),
+  /** Sent when the player enters or leaves the Deepwild, and whenever their Deepwild level changes (0 outside). */
+  z.object({ t: z.literal('zone'), danger: z.boolean(), name: z.string(), level: z.number().int().min(0).max(999) }),
   /** The player's account mode changed (an emberbound ember went out). */
   z.object({ t: z.literal('mode'), mode: z.enum(['wayfarer', 'lone_hearth', 'emberbound']) }),
   z.object({ t: z.literal('kick'), reason: z.string() }),

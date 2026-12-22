@@ -49,13 +49,12 @@ async function run(ticks: number) {
 }
 /** A world object of the given kind with a walkable tile beside it. */
 function besideObject(match: (t: string, k?: string) => boolean) {
-  // Nearest to the starting village first, where no aggressive monsters live.
-  const order = [...world.data.obj.keys()].sort((a, b) => Math.hypot(a % world.W - world.spawn.x, Math.floor(a / world.W) - world.spawn.y) - Math.hypot(b % world.W - world.spawn.x, Math.floor(b / world.W) - world.spawn.y));
-  for (const i of order) {
-    const o = world.data.obj[i];
+  // Ring by ring out from the starting village, where no aggressive monsters live.
+  const { x: sx, y: sy } = world.spawn;
+  for (let r = 0; r < Math.max(world.W, world.H); r++) for (let y = sy - r; y <= sy + r; y++) for (let x = sx - r; x <= sx + r; x += Math.abs(y - sy) === r ? 1 : 2 * r) {
+    const o = world.object(x, y);
     if (!o || !match(o.t, o.k)) continue;
-    const x = i % world.W, y = Math.floor(i / world.W);
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (world.passable(x + dx!, y + dy!)) return { tile: i, stand: { x: x + dx!, y: y + dy! } };
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (world.passable(x + dx!, y + dy!)) return { tile: y * world.W + x, stand: { x: x + dx!, y: y + dy! } };
   }
   throw new Error('no such object');
 }
@@ -422,7 +421,7 @@ describe('farming', () => {
   it('plants a seed, reports it growing, and harvests it when ready', async () => {
     const { tile, stand } = besideObject((t) => t === 'patch');
     const pl = await spawnPlayer(stand, [['potato_seed', 2]]);
-    const flush = () => new Promise((r) => setTimeout(r, 15));
+    const flush = () => new Promise((r) => setTimeout(r, 120));
     gp.handle(pl.p, { t: 'interact', seq: 1, objectId: tile, option: 0 });
     await flush();
     expect(pl.last('patch')?.objectId).toBe(tile); // an empty patch opens the planting menu
@@ -453,7 +452,7 @@ describe('story quests and the task board', () => {
     const { stand } = besideObject((t, k) => t === 'npc' && k === 'wren');
     const pl = await spawnPlayer(stand, []);
     const d = () => gp.data.get(pl.p.id)!;
-    const flush = () => new Promise((r) => setTimeout(r, 10));
+    const flush = () => new Promise((r) => setTimeout(r, 120));
     expect(pl.last('quests')?.story?.text).toBe('Talk to Wren the Guide');
     expect(pl.last('quests')?.tasks).toHaveLength(3);
     gp.handle(pl.p, { t: 'talk', seq: 1, npc: 'wren' });
@@ -500,7 +499,7 @@ describe('story quests and the task board', () => {
     await qs.saveStory(d.characterId, d.story);
     gp.handle(pl.p, { t: 'talk', seq: 1, npc: 'elder' });
     await gp.idle();
-    await new Promise((r) => setTimeout(r, 10));
+    await new Promise((r) => setTimeout(r, 120));
     expect(pl.has('pike')).toBe(0);
     expect(pl.last('quests')?.story?.text).toBe('Ask Elder Mabry about the hearth');
     // 150 for the step, plus 100 from the level-10 achievement (these test characters

@@ -1,9 +1,96 @@
-// Deterministic world generator for Hollowmere, shared by the server and the client.
-// Ported from the original single-file game. The typed contract is in generate.d.ts.
-export function generateWorld(W = 256, H = 192) {
+// Deterministic world generator for Hollowmere. The build runs it once and packs the result into
+// world.bin (see codec.ts), which the server and the client both load; generate.d.ts is the contract.
+// Everything here sticks to exactly-specified arithmetic (and our own sine) so that any machine
+// that runs it builds the identical world.
+export const WORLD_W = 2560, WORLD_H = 1920;
+/** Land-cover regions, as stored in the world's `region` array. */
+export const REGION = { PLAINS: 0, FOREST: 1, MARSH: 2, HIGHLANDS: 3, LAKES: 4, DEADWOOD: 5, ASHLANDS: 6, CRAGS: 7 };
+/** Tiles to a cell of the coarse height grid carried by the world. */
+export const LAND_STEP = 8;
+
+const TAU=6.283185307179586;
+/** Sine from a polynomial: Math.sin may differ in its last bit between engines, this cannot. */
+export function dsin(a){a=a-TAU*Math.floor(a/TAU+.5);if(a>TAU/4)a=TAU/2-a;else if(a<-TAU/4)a=-TAU/2-a;const q=a*a;return a*(1-q/6*(1-q/20*(1-q/42*(1-q/72))))}
+export const dcos=a=>dsin(a+TAU/4);
+export const dirNameFrom=(sx,sy)=>(x,y)=>{const a=Math.atan2(y-sy,x-sx),i=((Math.round(a/(Math.PI/4))%8)+8)%8;return['east','south-east','south','south-west','west','north-west','north','north-east'][i]};
+const dist=(ax,ay,bx,by)=>Math.sqrt((ax-bx)*(ax-bx)+(ay-by)*(ay-by));
 const hash=(x,y,s=0)=>{let h=(x*374761393+y*668265263+s*2246822519)|0;h=Math.imul(h^(h>>>13),1274126177);return((h^(h>>>16))>>>0)/4294967295};
-/* ---------- world: procedural continent with 18 settlements ---------- */
-const tiles=new Uint8Array(W*H),obj=new Array(W*H).fill(null);
+/* value noise off a small precomputed lattice: the map is five million tiles, so lookups must be cheap */
+const LAT=new Float32Array(65536);for(let j=0;j<256;j++)for(let i=0;i<256;i++)LAT[j<<8|i]=hash(i,j,9001);
+const wv=(x,y,s)=>{const i=Math.floor(x),j=Math.floor(y),fx=x-i,fy=y-j,u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy),i0=(i+s*71)&255,j0=(j+s*113)&255,i1=(i0+1)&255,j1=(j0+1)&255,a=LAT[j0<<8|i0],b=LAT[j0<<8|i1],c=LAT[j1<<8|i0],d=LAT[j1<<8|i1];return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v};
+const wf=(x,y,s)=>wv(x,y,s)*.55+wv(x*2.1,y*2.1,s+1)*.3+wv(x*4.3,y*4.3,s+2)*.15;
+
+const DIRS8=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+/* Tile cost for road building; negative is impassable. */
+const COST=[1,7,.3,1.2,-1,-1,1.4,.3,2,-1,.25,.25,-1];
+
+/** A* over a W by H grid. `step(from, to, dx, dy)` prices a move (negative forbids it). Buffers are reused. */
+function makeAstar(){
+  let size=0,g,from,seen,done,gen=0,hf=new Float32Array(1<<16),hk=new Int32Array(1<<16),n=0;
+  const push=(f,k)=>{if(n===hf.length){const a=new Float32Array(n*2),b=new Int32Array(n*2);a.set(hf);b.set(hk);hf=a;hk=b}
+    let i=n++;while(i>0){const p=(i-1)>>1;if(hf[p]<=f)break;hf[i]=hf[p];hk[i]=hk[p];i=p}hf[i]=f;hk[i]=k};
+  const pop=()=>{const top=hk[0],f=hf[--n],k=hk[n];let i=0;for(;;){let m=i*2+1;if(m>=n)break;if(m+1<n&&hf[m+1]<hf[m])m++;if(hf[m]>=f)break;hf[i]=hf[m];hk[i]=hk[m];i=m}hf[i]=f;hk[i]=k;return top};
+  return(W,H,sx,sy,tx,ty,step,weight)=>{
+    if(W*H>size){size=W*H;g=new Float32Array(size);from=new Int32Array(size);seen=new Uint32Array(size);done=new Uint32Array(size)}
+    const s=sy*W+sx,t=ty*W+tx;gen++;n=0;g[s]=0;seen[s]=gen;from[s]=s;push(0,s);
+    while(n){const c=pop();if(done[c]===gen)continue;done[c]=gen;if(c===t){const p=[];for(let k=c;k!==s;k=from[k])p.push(k);p.push(s);return p.reverse()}
+      const cx=c%W,cy=(c/W)|0;
+      for(let d=0;d<8;d++){const dx=DIRS8[d][0],dy=DIRS8[d][1],nx=cx+dx,ny=cy+dy;if(nx<0||ny<0||nx>=W||ny>=H)continue;const m=ny*W+nx;if(done[m]===gen)continue;
+        const cost=step(c,m,dx,dy);if(cost<0)continue;const ng=g[c]+cost;
+        if(seen[m]!==gen||ng<g[m]){seen[m]=gen;g[m]=ng;from[m]=c;const ax=nx>tx?nx-tx:tx-nx,ay=ny>ty?ny-ty:ty-ny;push(ng+((ax>ay?ax:ay)+.41*(ax<ay?ax:ay))*weight,m)}}}
+    return null};
+}
+
+/** Every tile that can be walked to from (sx,sy) without cutting corners. */
+function flood(W,H,tiles,obj,sx,sy){
+  const N=W*H,reach=new Uint8Array(N),q=new Int32Array(N),open=new Uint8Array(N);
+  for(let i=0;i<N;i++){const t=tiles[i];open[i]=t!==1&&t!==5&&t!==9&&t!==12&&!obj[i]?1:0}
+  let head=0,tail=0;const s=sy*W+sx;q[tail++]=s;reach[s]=1;
+  const visit=m=>{if(!reach[m]&&open[m]){reach[m]=1;q[tail++]=m}};
+  while(head<tail){const c=q[head++];/* four directions cover everything: a diagonal step needs both corners open */
+    if(c%W<W-1)visit(c+1);if(c%W>0)visit(c-1);if(c+W<N)visit(c+W);if(c>=W)visit(c-W)}
+  return reach}
+
+/* ---------- the plan of Vael, in tiles of the full-size map ---------- */
+const KINDN={city:'City',town:'Town',village:'Village'},RAD={village:9,town:13,city:17};
+/* name, kind, place, and the material tier its own countryside yields */
+const PLAN=[
+  ['Hollowmere','village',1280,1190,1],
+  ['Aldermere','city',2200,1400,5],['Kestrelgate','city',2180,740,5],['Varnholt','city',1560,1740,3],
+  ['Brackenford','town',1560,780,2],['Duskwater','town',650,1200,3],['Embervale','town',800,790,4],['Stonereach','town',2060,1765,4],['Thistlecombe','town',1750,1310,3],
+  ['Fernwick','village',420,1640,3],['Mossbank','village',310,850,3],['Reedholm','village',1080,1520,2],['Cinderlea','village',780,1720,4],['Owlbrook','village',1790,985,3],
+  ['Larkhollow','village',1885,635,3],['Gorsefield','village',270,1340,4],['Pebblecross','village',1040,655,2],['Wyndle','village',1330,705,2]];
+/* forests, marsh, highlands and lakes big enough to read on a map: [kind, x, y, rx, ry, name] */
+const AREAS=[
+  [1,520,985,300,235,'Thornwood'],[1,1530,650,330,125,'Kingswood'],[1,2225,1610,290,235,'Eastwood'],[1,1470,1500,185,135,'Bramble Holt'],[1,850,1360,160,120,'Hazel Deeps'],
+  [2,650,1630,420,215,'The Sedgemire'],[3,2150,1055,330,300,'The Stonebacks'],[3,330,1150,190,170,'Cold Fells'],[4,1040,930,310,215,'The Meres'],
+  [5,520,300,600,300,'Gallows Wood'],[6,1330,270,430,300,'The Ashen Flats'],[7,2090,285,560,310,'The Black Crags']];
+const LABELS=[[0,1500,1150,'Greenmarch'],[0,1080,1270,'The Lowmead'],[0,1800,1640,'Southdowns']];
+/* rivers, source to mouth: every one ends in the sea */
+const RIVERS=[
+  [[1180,120],[1095,330],[1150,520],[1090,760],[1070,930],[1000,1100],[950,1330],[1000,1600],[945,1919]],
+  [[2200,230],[2050,400],[2085,620],[2030,860],[2070,1000],[2320,1180],[2559,1210]],
+  [[1470,900],[1420,1060],[1450,1210],[1360,1400],[1345,1640],[1290,1919]],
+  [[1070,930],[840,1020],[600,1085],[420,1120],[180,1065],[0,1030]],
+  [[800,160],[610,300],[420,340],[230,420],[0,400]],
+  [[1980,1200],[1900,1450],[1830,1620],[1840,1919]]];
+/* [x, y, rx, ry] */
+const LAKES=[[1060,925,105,62],[905,1015,55,42],[1205,860,60,38],[990,1060,30,24],[1900,360,55,32],[720,420,62,36],[2330,420,42,34],[1640,470,44,28],[640,1560,48,30],[560,1700,36,26]];
+/* bites out of the coast: [x, y, radius] */
+const BAYS=[[20,700,260],[2559,940,230],[1150,1919,190],[2420,1919,230],[0,1780,250],[1620,0,150],[0,120,210],[2559,180,200],[520,1919,130],[40,1520,120]];
+/* the roads north, and how far up each gets before it is lost: [from, x, y] */
+const NORTH=[['Mossbank',420,320],['Pebblecross',900,300],['Wyndle',1350,200],['Larkhollow',1900,330],['Kestrelgate',2350,300]];
+const WARDEN_AT=[1420,412];
+const TREES=['ash','oak','yew','ironwood','silverbark','ghostwood','starwood','celestial'];
+const ROCKS=['tin','copper','iron','coal','cobalt','gold','gloomstone','void'];
+/* the rock of each tier (1 is tin or copper; cobalt covers 4 and 5) */
+const TIER_ROCK=['tin','iron','coal','cobalt','cobalt'];
+
+export function generateWorld(W = WORLD_W, H = WORLD_H) {
+const N=W*H,kx=W/WORLD_W,ky=H/WORLD_H,X=v=>Math.round(v*kx),Y=v=>Math.round(v*ky);
+const deepwildY=Y(556);
+const level=y=>y<deepwildY?1+Math.floor((deepwildY-1-y)/10):0;
+const tiles=new Uint8Array(N),obj=new Array(N).fill(null);
 const id=(x,y)=>y*W+x,inb=(x,y)=>x>=0&&y>=0&&x<W&&y<H;
 const setT=(x,y,t)=>{if(inb(x,y))tiles[id(x,y)]=t};
 const tl=(x,y)=>inb(x,y)?tiles[id(x,y)]:1;
@@ -12,36 +99,66 @@ const put=(x,y,o)=>{if(inb(x,y))obj[id(x,y)]=o};
 // 0 grass 1 water 2 path 3 sand 4 floor 5 wall 6 rocky 7 bridge 8 mud 9 boulder 10 road 11 paving 12 city wall
 let rs=20261220;const rng=()=>{rs=rs+0x6D2B79F5|0;let t=Math.imul(rs^rs>>>15,1|rs);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
 const RI=(a,b)=>a+Math.floor(rng()*(b-a+1));
-const wv=(x,y,s)=>{const i=Math.floor(x),j=Math.floor(y),fx=x-i,fy=y-j,u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy),a=hash(i,j,s),b=hash(i+1,j,s),c=hash(i,j+1,s),d=hash(i+1,j+1,s);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v};
-const wf=(x,y,s)=>wv(x,y,s)*.55+wv(x*2.1,y*2.1,s+1)*.3+wv(x*4.3,y*4.3,s+2)*.15;
-const land=new Float32Array(W*H);
-for(let y=0;y<H;y++)for(let x=0;x<W;x++){const dx=(x-W/2)/(W/2),dy=(y-H/2)/(H/2),d=Math.sqrt(dx*dx+dy*dy)*.55+Math.max(Math.abs(dx),Math.abs(dy))*.45;
-  const v=1-d*.88+(wf(x/34,y/34,3)-.5)*.6;land[id(x,y)]=v;let t=0;
-  if(v<.12||x<3||y<3||x>W-4||y>H-4)t=1;
-  else if(wf(x/16+40,y/16,9)>.7&&v>.32)t=1;
-  else{const rk=wf(x/22+90,y/22,13),sw=wf(x/18+160,y/18,17);if(rk>.63)t=6;else if(sw>.67)t=hash(x,y,5)<.1?1:8}
-  tiles[id(x,y)]=t}
-for(let r=0;r<4;r++){let x=W/2+(rng()-.5)*W*.45,y=H/2+(rng()-.5)*H*.45,a=rng()*6.28;
-  for(let s=0;s<500;s++){const out=Math.atan2(y-H/2,x-W/2),dx=Math.cos(a)*.86+Math.cos(out)*.14,dy=Math.sin(a)*.86+Math.sin(out)*.14;a=Math.atan2(dy,dx)+(wv(s*.06,r*9,21)-.5)*.5;
-    x+=Math.cos(a);y+=Math.sin(a);const ix=Math.round(x),iy=Math.round(y);if(!inb(ix,iy))break;
-    if(s>12&&land[id(ix,iy)]<.12)break;for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++)setT(ix+i,iy+j,1)}}
-for(let y=0;y<H;y++)for(let x=0;x<W;x++){if(tl(x,y)===1)continue;let sea=false;for(let j=-2;j<=2&&!sea;j++)for(let i=-2;i<=2;i++)if(inb(x+i,y+j)&&land[id(x+i,y+j)]<.12){sea=true;break}if(sea)setT(x,y,3)}
 
-/* settlements */
-const KINDN={city:'City',town:'Town',village:'Village'},RAD={village:9,town:13,city:17};
-const NAMES={city:['Aldermere','Kestrelgate','Varnholt'],town:['Brackenford','Duskwater','Embervale','Stonereach','Thistlecombe'],village:['Hollowmere','Fernwick','Mossbank','Reedholm','Cinderlea','Owlbrook','Larkhollow','Gorsefield','Pebblecross','Wyndle']};
+/* ---------- the continent: sea, regions, hills, rivers and lakes ---------- */
+const land=new Float32Array(N),region=new Uint8Array(N);
+const areas=AREAS.map(([k,x,y,rx,ry,name])=>({k,x:X(x),y:Y(y),rx:rx*kx,ry:ry*ky,name}));
+for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+  const u=(x-W/2)/(W/2)+(wf(x/330,y/330,1)-.5)*.17,w=(y-H/2)/(H/2)+(wf(x/330,y/330,5)-.5)*.17;
+  land[y*W+x]=1-Math.sqrt(Math.sqrt(u*u*u*u+w*w*w*w))*.985+(wf(x/190,y/190,3)-.5)*.36+(wf(x/34,y/34,6)-.5)*.1}
+/* raise or sink a disc of the height field: f(falloff, old) */
+const disc=(cx,cy,r,f)=>{for(let y=Math.max(0,cy-r);y<=Math.min(H-1,cy+r);y++)for(let x=Math.max(0,cx-r);x<=Math.min(W-1,cx+r);x++){const d=dist(x,y,cx,cy)+(wf(x/38,y/38,8)-.5)*r*.6;if(d<r)land[y*W+x]=f(1-d/r,land[y*W+x])}};
+for(const[x,y,r]of BAYS)disc(X(x),Y(y),r,(k,v)=>v-Math.min(1,k*2)*.75);
+for(const[,,px,py]of PLAN)disc(X(px),Y(py),110,(k,v)=>Math.max(v,.08+Math.min(.34,k*.6)));
+for(let y=0;y<H;y++){const deep=y<deepwildY,b=deep?(deepwildY-y)/deepwildY:0;
+for(let x=0;x<W;x++){const i=y*W+x,v=land[i];
+  if(v<.12||x<3||y<3||x>W-4||y>H-4){tiles[i]=1;continue}
+  const wx=x+(wf(x/120,y/120,11)-.5)*230,wy=y+(wf(x/120,y/120,23)-.5)*230;
+  let k=deep?5:0,bd=deep?9:1;for(let a=0;a<areas.length;a++){const q=areas[a];if((q.k>4)!==deep)continue;const dx=(wx-q.x)/q.rx,dy=(wy-q.y)/q.ry,d=dx*dx+dy*dy;if(d<bd){bd=d;k=q.k}}
+  region[i]=k;let t=0;
+  if(k===2){if(wv(x/9,y/9,31)>.68&&wv(x/47,y/47,33)>.34)t=1;else if(wf(x/19,y/19,32)>.43)t=8}
+  else if(k===3||k===7){const r=wf(x/62,y/62,13)-.5;
+    if(r<.014&&r>-.014&&wv(x/21,y/21,14)<.55)t=9;else if(wf(x/28,y/28,15)>(k===7?.5-b*.12:.47))t=6;else if(k===7&&wv(x/17,y/17,16)>.73-b*.15)t=8}
+  else if(k===6){/* bare ash pans cut with stony reefs */
+    const q=wf(x/44,y/44,47);if(q>.43-b*.1)t=8;else if(q<.36)t=6;if(wv(x/6,y/6,45)>.91-b*.05)t=9}
+  else if(deep){/* dead ground and bare stone take over the further north you go */
+    if(wf(x/37,y/37,41)>.68-b*.22)t=8;else if(wf(x/21,y/21,43)>.71-b*.18)t=6;else if(wv(x/6,y/6,45)>.89-b*.06)t=9}
+  else if(k===1){if(wf(x/24,y/24,9)>.66)t=8}
+  else{if(k===4&&wf(x/34,y/34,51)>.69)t=1;else if(wf(x/33,y/33,13)>.71)t=6;else if(wf(x/27,y/27,17)>.74)t=8;else if(hash(x,y,52)<.0008)t=9}
+  tiles[i]=t}}
+for(const[cx,cy,rx,ry]of LAKES){const lx=X(cx),ly=Y(cy);for(let y=ly-ry*2;y<=ly+ry*2;y++)for(let x=lx-rx*2;x<=lx+rx*2;x++){if(!inb(x,y)||land[id(x,y)]<.12)continue;
+  const dx=(x-lx)/rx,dy=(y-ly)/ry,d=dx*dx+dy*dy+(wf(x/31,y/31,61)-.5)*2.6+(wf(x/11,y/11,63)-.5)*.8;if(d<1)setT(x,y,1);else if(d<1.18&&tl(x,y)!==1)setT(x,y,hash(x,y,62)<.6?3:8)}}
+/* a band of water along a wandering line, with a plank crossing every so often to keep the wilds walkable */
+function stream(P,wind,r0,r1,every,seed){const line=[];let len=0,run=0;
+  for(let i=1;i<P.length;i++)len+=dist(P[i-1][0],P[i-1][1],P[i][0],P[i][1]);
+  /* the wander is added to x and y separately, so the water stays unbroken round every bend */
+  const sway=(d,axis)=>(wv(d/85,seed*7.3+axis*19,21)-.5)*wind+(wv(d/24,seed*3.1+axis*29,24)-.5)*wind*.3;
+  for(let i=1;i<P.length;i++){const[ax,ay]=P[i-1],[bx,by]=P[i],l=dist(ax,ay,bx,by);if(!l)continue;
+    for(let s=0;s<l;s+=.6){const q=s/l,d=run+s,fade=Math.min(1,Math.min(d,len-d)/70);
+      line.push([ax+(bx-ax)*q+sway(d,0)*fade,ay+(by-ay)*q+sway(d,1)*fade,d/len])}run+=l}
+  for(const[px,py,f]of line){const rad=r0+f*(r1-r0),ri=Math.ceil(rad)+1;for(let j=-ri;j<=ri;j++)for(let i=-ri;i<=ri;i++){const x=Math.round(px)+i,y=Math.round(py)+j;if(!inb(x,y))continue;const d=dist(x,y,px,py);
+    if(d<=rad)tiles[y*W+x]=1;else if(d<=rad+1.3&&tiles[y*W+x]!==1&&hash(x,y,22)<.3)tiles[y*W+x]=hash(x,y,23)<.5?3:8}}
+  for(let k=every>>1;k<line.length-10;k+=every){const[px,py]=line[k],[qx,qy]=line[k+6],across=Math.abs(qx-px)>Math.abs(qy-py),x=Math.round(px),y=Math.round(py);
+    let a=0,z=0;const at=d=>across?tl(x,y+d):tl(x+d,y);while(a<18&&at(-a)===1)a++;while(z<18&&at(z)===1)z++;if(a<18&&z<18&&at(0)===1)for(let d=-a;d<=z;d++)if(across)setT(x,y+d,7);else setT(x+d,y,7)}}
+RIVERS.forEach((pts,r)=>stream(pts.map(([x,y])=>[X(x),Y(y)]),90,1.6,4.2,170,r+1));
+/* brooks: short streams wandering downhill to the sea from all over the lowlands */
+for(let n=0,tr=0;n<70&&tr<1500;tr++){let x=60+hash(tr,1,30)*(W-120),y=60+hash(tr,2,30)*(H-120);if(land[id(x|0,y|0)]<.3||PLAN.some(p=>dist(x,y,X(p[2]),Y(p[3]))<75))continue;
+  let a=Math.floor(hash(tr,3,30)*8)*TAU/8;const pts=[[x,y]];
+  for(let s=0;s<14;s++){a+=(hash(tr,s,31)-.5)*1.3;const nx=x+dcos(a)*22,ny=y+dsin(a)*22;if(!inb(nx|0,ny|0)||PLAN.some(p=>dist(nx,ny,X(p[2]),Y(p[3]))<60))break;x=nx;y=ny;pts.push([x,y]);if(tl(x|0,y|0)===1)break}
+  if(pts.length<5)continue;n++;stream(pts,16,.6,1.3,46,100+n)}
+/* beaches: a chamfer pass measures every tile's distance from the sea */
+{const d=new Uint8Array(N).fill(9);for(let i=0;i<N;i++)if(land[i]<.12)d[i]=0;
+  for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x,m=Math.min(d[i-1],d[i-W],d[i-W-1],d[i-W+1])+1;if(m<d[i])d[i]=m}
+  for(let y=H-2;y>0;y--)for(let x=W-2;x>0;x--){const i=y*W+x,m=Math.min(d[i+1],d[i+W],d[i+W+1],d[i+W-1])+1;if(m<d[i])d[i]=m}
+  for(let i=0;i<N;i++)if(tiles[i]!==1&&d[i]<=(region[i]===3||region[i]===7?2:4))tiles[i]=3}
+
+/* ---------- settlements ---------- */
 const FIRST=['Aldric','Bryn','Cora','Dellan','Edda','Fenna','Garrick','Hesper','Ivo','Jessa','Kael','Liora','Maddox','Nell','Orrin','Pella','Quill','Rowan','Sable','Tamsin','Ulric','Vesna','Wynn','Yara','Zeb','Marek','Elsbeth','Torven'];
-const SETT=[];
-function clearOk(x,y,c){if(x-c<4||y-c<4||x+c>W-5||y+c>H-5)return false;if(land[id(x,y)]<.3)return false;let w=0;for(let j=-c;j<=c;j++)for(let i=-c;i<=c;i++)if(tl(x+i,y+j)===1){if(land[id(x+i,y+j)]<.14)return false;w++}return w<=(2*c+1)**2*.04}
-{let best=null,bd=1e9;for(let y=20;y<H-20;y++)for(let x=20;x<W-20;x++){const d=Math.hypot(x-W/2,y-H/2);if(d<bd&&clearOk(x,y,15)){bd=d;best=[x,y]}}if(!best)for(let y=20;y<H-20;y++)for(let x=20;x<W-20;x++){const d=Math.hypot(x-W/2,y-H/2);if(d<bd&&clearOk(x,y,11)){bd=d;best=[x,y]}}if(!best)best=[W>>1,H>>1];SETT.push({x:best[0],y:best[1],type:'village',rr:18})}
-function placeSites(type,n,sp){
-  const c=RAD[type]+2,cand=[];for(let y=18;y<H-18;y+=3)for(let x=18;x<W-18;x+=3)if(clearOk(x,y,c))cand.push([x,y,rng()]);
-  cand.sort((a,b)=>a[2]-b[2]);let placed=0;
-  for(let f=1;f>=.4&&placed<n;f-=.1)for(const[x,y]of cand){if(placed>=n)break;
-    if(SETT.every(s=>Math.hypot(s.x-x,s.y-y)>=Math.max(sp*f,(s.rr||RAD[s.type])+RAD[type]+6))){SETT.push({x,y,type});placed++}}}
-placeSites('city',3,70);placeSites('town',5,40);placeSites('village',9,28);
-{const ct={city:0,town:0,village:0};SETT.forEach(s=>{s.name=NAMES[s.type][ct[s.type]++]||('Outpost '+ct[s.type]);s.r=s.rr||RAD[s.type]})}
-{let cap=null,bd=1e9;for(const s of SETT){if(s.type!=='city')continue;const d=Math.hypot(s.x-W/2,s.y-H/2);if(d<bd){bd=d;cap=s}}if(cap)cap.capital=true}
+function clearOk(x,y,c){if(x-c<4||y-c<4||x+c>W-5||y+c>H-5)return false;if(land[id(x,y)]<.3)return false;let w=0;for(let j=-c;j<=c;j++)for(let i=-c;i<=c;i++)if(tl(x+i,y+j)===1){if(land[id(x+i,y+j)]<.14)return false;w++}return w<=(2*c+1)**2*.03}
+/* each settlement takes the clear ground nearest its place on the plan */
+const SETT=PLAN.map(([name,type,px,py,tier])=>{const tx=X(px),ty=Y(py),c=RAD[type]+2;let at=null;
+  for(let r=0;r<=60&&!at;r+=3)for(let j=-r;j<=r&&!at;j+=3)for(let i=-r;i<=r;i+=3)if(Math.max(Math.abs(i),Math.abs(j))===r&&clearOk(tx+i,ty+j,c)){at=[tx+i,ty+j];break}
+  if(!at)at=[tx,ty];const s={x:at[0],y:at[1],type,name,r:name==='Hollowmere'?18:RAD[type],tier};if(name==='Hollowmere')s.rr=18;if(name==='Varnholt')s.capital=true;return s});
 const START=SETT[0];
 const HOUSES=[];
 const ROOFC={village:[0x8a7650,0x7a6a48,0x6e6040],town:[0x8a4f3a,0x9a5a40,0x7a4634],city:[0x4a5262,0x3f4656,0x55505a]};
@@ -112,93 +229,217 @@ function buildSettlement(s){const{x:cx,y:cy,r,type}=s,big=type!=='village',st=bi
 SETT.forEach(buildSettlement);
 put(START.x+1,START.y-2,{t:'npc',k:'wren',face:Math.PI,home:START.name});
 
-/* roads: minimum spanning tree plus extra links, carved with A* (bridges over water) */
-const COST=[1,7,.3,1.2,-1,-1,1.4,.3,2,-1,.25,.25,-1];
-function astar(sx,sy,tx,ty){const N=W*H,g=new Float32Array(N).fill(1e9),from=new Int32Array(N).fill(-1),cl=new Uint8Array(N),hp=[];
-  const push=(f,k)=>{hp.push([f,k]);let i=hp.length-1;while(i>0){const p=(i-1)>>1;if(hp[p][0]<=hp[i][0])break;[hp[p],hp[i]]=[hp[i],hp[p]];i=p}};
-  const pop=()=>{const top=hp[0],last=hp.pop();if(hp.length){hp[0]=last;let i=0;for(;;){const l=i*2+1,r=l+1;let m=i;if(l<hp.length&&hp[l][0]<hp[m][0])m=l;if(r<hp.length&&hp[r][0]<hp[m][0])m=r;if(m===i)break;[hp[m],hp[i]]=[hp[i],hp[m]];i=m}}return top};
-  const s=id(sx,sy),t=id(tx,ty);g[s]=0;push(0,s);
-  while(hp.length){const c=pop()[1];if(cl[c])continue;cl[c]=1;if(c===t)break;const cx=c%W,cy=(c/W)|0;
-    for(const[dx,dy]of DIRS8){const nx=cx+dx,ny=cy+dy;if(nx<3||ny<3||nx>W-4||ny>H-4)continue;const n=id(nx,ny);if(cl[n])continue;let cost=COST[tiles[n]];if(cost<0)continue;
-      if(tiles[n]===1&&land[n]<.12)cost=80;if(dx&&dy){if(COST[tiles[id(cx+dx,cy)]]<0||COST[tiles[id(cx,cy+dy)]]<0)continue;cost*=1.42}
-      const ng=g[c]+cost+wv(nx/7,ny/7,71)*.5;if(ng<g[n]){g[n]=ng;from[n]=c;push(ng+Math.hypot(tx-nx,ty-ny)*.3,n)}}}
-  const p=[];let k=t;if(from[k]<0)return p;while(k!==s){p.push(k);k=from[k]}p.push(s);return p.reverse()}
-const DIRS8=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+/* ---------- roads: a coarse route over 8-tile cells first, then each stretch refined tile by tile ---------- */
+const astar=makeAstar();
+const C=8,CW=Math.ceil(W/C),CH=Math.ceil(H/C),ground=new Float32Array(CW*CH),paved=new Uint8Array(CW*CH);
+for(let cy=0;cy<CH;cy++)for(let cx=0;cx<CW;cx++){let water=0,rock=0,sea=0;for(let j=1;j<C;j+=2)for(let i=1;i<C;i+=2){const x=cx*C+i,y=cy*C+j,t=tl(x,y);if(t===1){water++;if(!inb(x,y)||land[id(x,y)]<.12)sea++}else if(t===9)rock++}
+  ground[cy*CW+cx]=sea>6?400:1+water*.9+rock*.5+wv(cx/3.5,cy/3.5,71)*1.6}
+/* the tile to route through in a cell: an existing road if there is one, else open ground near its middle */
+function waypoint(c){let x0=(c%CW)*C,y0=((c/CW)|0)*C;let best=null,bs=1e9;
+  /* off a fresh route, wander: a road that bends reads as a road, a ruled line does not */
+  if(!paved[c]){x0+=Math.round((wv(x0/61,y0/61,74)-.5)*34);y0+=Math.round((wv(x0/61,y0/61,75)-.5)*34)}
+  for(let j=0;j<C;j++)for(let i=0;i<C;i++){const x=x0+i,y=y0+j,t=tl(x,y);if(x<4||y<4||x>W-5||y>H-5||COST[t]<0)continue;const q=(t===10?0:t===2?1:t===1?60:t===7?50:6)+Math.abs(i-4)*.3+Math.abs(j-4)*.3;if(q<bs){bs=q;best=[x,y]}}
+  return best}
+function fine(ax,ay,bx,by){
+  for(const M of[14,48,200]){const x0=Math.max(3,Math.min(ax,bx)-M),y0=Math.max(3,Math.min(ay,by)-M),w=Math.min(W-4,Math.max(ax,bx)+M)-x0+1,h=Math.min(H-4,Math.max(ay,by)+M)-y0+1;
+    const step=(c,m,dx,dy)=>{const x=x0+m%w,y=y0+((m/w)|0),g=y*W+x,t=tiles[g];let cost=COST[t];if(cost<0)return -1;if(t===1&&land[g]<.12)cost=80;
+      if(dx&&dy){if(COST[tiles[g-dx]]<0||COST[tiles[g-dy*W]]<0)return -1;cost*=1.42}return cost+wv(x/11,y/11,73)*(cost<.5?.05:1.2)};
+    const p=astar(w,h,ax-x0,ay-y0,bx-x0,by-y0,step,.7);
+    if(p)return p.map(k=>(y0+((k/w)|0))*W+x0+k%w)}
+  return []}
+function route(a,b){
+  const ac=((a.y/C)|0)*CW+((a.x/C)|0),bc=((b.y/C)|0)*CW+((b.x/C)|0);
+  const coarse=astar(CW,CH,ac%CW,(ac/CW)|0,bc%CW,(bc/CW)|0,(c,m,dx,dy)=>(paved[m]?.8:ground[m])*(dx&&dy?1.42:1),.6)||[ac,bc];
+  const pts=[[a.x,a.y]];for(let i=4;i<coarse.length-2;i+=4){const p=waypoint(coarse[i]);if(p)pts.push(p)}pts.push([b.x,b.y]);
+  const path=[],seen=new Map();
+  for(let i=1;i<pts.length;i++)for(const k of fine(pts[i-1][0],pts[i-1][1],pts[i][0],pts[i][1])){
+    const at=seen.get(k);if(at!==undefined){while(path.length>at+1)seen.delete(path.pop())}else{seen.set(k,path.length);path.push(k)}}
+  return path}
 function paint(x,y,t){const c=tl(x,y);if(c===4||c===5||c===12||c===11||c===10||!inb(x,y))return;if(c===1){setT(x,y,7);return}if(c===7)return;setT(x,y,t)}
-function carve(a,b,main){const p=astar(a.x,a.y,b.x,b.y),t=main?10:2;let px=-1,py=-1;
-  for(const k of p){const x=k%W,y=(k/W)|0;paint(x,y,t);if(main){paint(x+1,y,t);paint(x,y+1,t)}if(px>=0&&x!==px&&y!==py){paint(px,y,t);if(main)paint(px+1,y,t)}px=x;py=y}}
-{const n=SETT.length,inT=[0],edges=new Set(),key=(a,b)=>a<b?a+'-'+b:b+'-'+a,D=(a,b)=>Math.hypot(SETT[a].x-SETT[b].x,SETT[a].y-SETT[b].y);
+/* `style(x, y)` picks the surface for each stretch: [tile, two tiles wide], or null to leave a gap */
+const joins=[];
+function carve(a,b,style){const p=route(a,b);let px=-1,py=-1,on=true;
+  for(const k of p){const x=k%W,y=(k/W)|0,st=style(x,y),was=tiles[k]===10||tiles[k]===2;
+    if(was!==on){joins.push([x,y]);on=was}
+    if(st){const[t,wide]=st;paint(x,y,t);if(wide){paint(x+1,y,t);paint(x,y+1,t)}if(px>=0&&x!==px&&y!==py){paint(px,y,t);if(wide)paint(px+1,y,t)}paved[((y/C)|0)*CW+((x/C)|0)]=1}
+    else{/* the track is lost, but the way through stays open */
+      if(tl(x,y)===1)setT(x,y,7);else if(tl(x,y)===9)setT(x,y,8);if(px>=0&&x!==px&&y!==py){if(tl(px,y)===1)setT(px,y,7);else if(tl(px,y)===9)setT(px,y,8)}}
+    px=x;py=y}
+  return p}
+const MAIN=()=>[10,true],LANE=()=>[2,false];
+const byName=n=>SETT.find(s=>s.name===n);
+{const n=SETT.length,inT=[0],edges=new Set(),key=(a,b)=>a<b?a+'-'+b:b+'-'+a,D=(a,b)=>dist(SETT[a].x,SETT[a].y,SETT[b].x,SETT[b].y);
   while(inT.length<n){let best=null;for(const a of inT)for(let b=0;b<n;b++)if(!inT.includes(b)&&(!best||D(a,b)<best[2]))best=[a,b,D(a,b)];inT.push(best[1]);edges.add(key(best[0],best[1]))}
   SETT.forEach((s,a)=>{if(s.type==='village')return;const o=SETT.map((_,b)=>b).filter(b=>b!==a&&SETT[b].type!=='village').sort((p,q)=>D(a,p)-D(a,q));o.slice(0,s.type==='city'?2:1).forEach(b=>edges.add(key(a,b)))});
+  /* more ways out than a bare tree of roads would give, above all from the first village */
+  for(const[p,q]of[['Hollowmere','Brackenford'],['Hollowmere','Thistlecombe'],['Hollowmere','Duskwater'],['Stonereach','Varnholt'],['Embervale','Mossbank'],['Fernwick','Cinderlea']])edges.add(key(SETT.indexOf(byName(p)),SETT.indexOf(byName(q))));
   const big=i=>SETT[i].type!=='village';
-  [...edges].map(e=>e.split('-').map(Number)).sort((p,q)=>(big(q[0])&&big(q[1]))-(big(p[0])&&big(p[1]))).forEach(([a,b])=>carve(SETT[a],SETT[b],big(a)&&big(b)))}
+  [...edges].map(e=>e.split('-').map(Number)).sort((p,q)=>(big(q[0])&&big(q[1]))-(big(p[0])&&big(p[1]))).forEach(([a,b])=>carve(SETT[a],SETT[b],(big(a)&&big(b))||!a||!b?MAIN:LANE))}
+/* the north roads: paved to the line, a track beyond it, then lost in the dead ground */
+const north=(x,y)=>{const d=deepwildY-y;if(d<30)return[10,true];if(d<150)return[2,false];return hash(x>>3,y>>3,90)>(d-150)/160?[2,false]:null};
+for(const[n,x,y]of NORTH){const e={x:X(x),y:Y(y)};disc(e.x,e.y,8,(k,v)=>Math.max(v,.3));
+  for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++)setT(e.x+i,e.y+j,8);carve(byName(n),e,north)}
 
-/* resources */
-const near=(x,y,pad)=>SETT.some(s=>Math.hypot(s.x-x,s.y-y)<s.r+pad);
-const dS=(x,y)=>Math.hypot(x-START.x,y-START.y);
+const sdf=new Float32Array(N).fill(1e9); /* distance beyond the nearest settlement's radius, near settlements only */
+for(const s of SETT){const R=s.r+100;for(let y=Math.max(0,s.y-R);y<=Math.min(H-1,s.y+R);y++)for(let x=Math.max(0,s.x-R);x<=Math.min(W-1,s.x+R);x++){const d=dist(x,y,s.x,s.y)-s.r,i=id(x,y);if(d<sdf[i])sdf[i]=d}}
+const near=(x,y,pad)=>inb(x,y)&&sdf[id(x,y)]<pad;
+const dS=(x,y)=>dist(x,y,START.x,START.y);
 const isWay=t=>t===2||t===7||t===10||t===11;
 const wayNear=(x,y)=>{for(const[dx,dy]of DIRS8)if(isWay(tl(x+dx,y+dy)))return true;return false};
-function dirName(x,y){const a=Math.atan2(y-START.y,x-START.x),i=((Math.round(a/(Math.PI/4))%8)+8)%8;return['east','south-east','south','south-west','west','north-west','north','north-east'][i]}
 let QUARRY=null,WARDEN=null;
-{let best=null;for(let tr=0;tr<8000;tr++){const a=rng()*6.28,d=13+rng()*(7+tr/400),x=Math.round(START.x+Math.cos(a)*d),y=Math.round(START.y+Math.sin(a)*d);let ok=!near(x,y,4);for(let j=-4;j<=4&&ok;j++)for(let i=-4;i<=4;i++){const t=tl(x+i,y+j);if(t!==0&&t!==6&&t!==8){ok=false;break}}if(ok){best=[x,y];break}}
-  if(best){QUARRY=best;const[x,y]=best;for(let j=-3;j<=3;j++)for(let i=-3;i<=3;i++)if(i*i+j*j<=10)setT(x+i,y+j,6);for(const[i,j]of[[-2,-1],[1,-2],[2,1],[-1,2],[0,0],[-2,1]])put(x+i,y+j,{t:'rock',k:'rust'})}}
-{let best=null,bd=0;for(let tr=0;tr<4000;tr++){const x=RI(12,W-13),y=RI(12,H-13),d=dS(x,y);if(d<=bd||near(x,y,14))continue;let ok=true;for(let j=-8;j<=8&&ok;j++)for(let i=-8;i<=8;i++){const t=tl(x+i,y+j);if(t===1||t===4||t===5||t===12||isWay(t)){ok=false;break}}if(ok){bd=d;best=[x,y]}}
-  if(best){WARDEN=best;const[x,y]=best;for(let j=-8;j<=8;j++)for(let i=-8;i<=8;i++){const d=Math.hypot(i,j);if(d<=7.6)setT(x+i,y+j,6);if(d>=6.4&&d<=7.6){const a=Math.atan2(START.y-y,START.x-x),b=Math.atan2(j,i);let df=Math.abs(a-b);if(df>Math.PI)df=Math.PI*2-df;if(df>.35)setT(x+i,y+j,9)}}
-    for(const[i,j]of[[-3,-3],[3,-3],[-4,2],[4,1],[0,-4]])put(x+i,y+j,{t:'rock',k:'grey'});
-    let tgt=null,td=1e9;SETT.forEach(s=>{const d=Math.hypot(s.x-x,s.y-y);if(d<td){td=d;tgt=s}});const a=Math.atan2(tgt.y-y,tgt.x-x);carve({x:Math.round(x+Math.cos(a)*7),y:Math.round(y+Math.sin(a)*7)},tgt,false)}}
-for(let y=2;y<H-2;y++)for(let x=2;x<W-2;x++){const t=tl(x,y);if(obj[id(x,y)])continue;
-  if(t===0&&!near(x,y,3)&&!wayNear(x,y)){const f=wf(x/20+300,y/20,31),n=hash(x,y,3);if((f>.55&&n>.4)||n>.975)put(x,y,{t:'tree',k:wf(x/26+500,y/26,41)>.58&&dS(x,y)>26?'ash':'pine'})}
-  else if(t===6&&!near(x,y,2)&&!wayNear(x,y)&&!(WARDEN&&Math.hypot(x-WARDEN[0],y-WARDEN[1])<8)){const n=hash(x,y,5);if(n>.88)put(x,y,{t:'rock',k:dS(x,y)>95&&hash(x,y,6)>.55?'dusk':dS(x,y)>55&&hash(x,y,6)>.4?'grey':'rust'});else if(n<.035)setT(x,y,9)}
-  else if(t===1){let lnd=0;for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const q=tl(x+dx,y+dy);if(q!==1&&q!==7&&q!==9)lnd++}if(lnd&&land[id(x,y)]>.12&&hash(x,y,7)>.9&&!near(x,y,1))put(x,y,{t:'spot',k:dS(x,y)<45?'minnow':hash(x,y,8)>.45?'pike':'minnow'})}}
-{const spots=[];for(let y=START.y-26;y<=START.y+26;y++)for(let x=START.x-26;x<=START.x+26;x++){if(tl(x,y)!==1)continue;const o=obj[id(x,y)];if(o)continue;let lnd=0;for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const q=tl(x+dx,y+dy);if(q!==1&&q!==7)lnd++}if(lnd)spots.push([x,y,dS(x,y)])}
-  spots.sort((a,b)=>a[2]-b[2]);let made=0;
-  if(spots.length<2){let px=null;for(let tr=0;tr<500&&!px;tr++){const a=rng()*6.28,x=Math.round(START.x+Math.cos(a)*15),y=Math.round(START.y+Math.sin(a)*15);let ok=!near(x,y,3);for(let j=-3;j<=3&&ok;j++)for(let i=-3;i<=3;i++)if(isWay(tl(x+i,y+j))||obj[id(x+i,y+j)]){ok=false;break}if(ok)px=[x,y]}
-    if(px){for(let j=-3;j<=3;j++)for(let i=-3;i<=3;i++){const d=Math.hypot(i,j);if(d<=2.4){setT(px[0]+i,px[1]+j,1);obj[id(px[0]+i,px[1]+j)]=null}else if(d<=3.3&&tl(px[0]+i,px[1]+j)===0)setT(px[0]+i,px[1]+j,3)}put(px[0]+2,px[1],{t:'spot',k:'minnow'});put(px[0]-2,px[1],{t:'spot',k:'minnow'});made=2}}
-  for(const[x,y]of spots){if(made>=3)break;if(spots.length>=2&&!obj[id(x,y)]){put(x,y,{t:'spot',k:'minnow'});made++}}
+{let best=null;for(let tr=0;tr<8000;tr++){const a=rng()*6.28,d=13+rng()*(7+tr/400),x=Math.round(START.x+dcos(a)*d),y=Math.round(START.y+dsin(a)*d);let ok=!near(x,y,4);for(let j=-4;j<=4&&ok;j++)for(let i=-4;i<=4;i++){const t=tl(x+i,y+j);if(t!==0&&t!==6&&t!==8){ok=false;break}}if(ok){best=[x,y];break}}
+  if(!best)best=[START.x,START.y-22];
+  {QUARRY=best;const[x,y]=best;for(let j=-3;j<=3;j++)for(let i=-3;i<=3;i++)if(i*i+j*j<=10)setT(x+i,y+j,6);for(const[i,j]of[[-2,-1],[1,-2],[2,1],[-1,2],[0,0],[-2,1]])put(x+i,y+j,{t:'rock',k:'rust'})}}
+/* Warden's Hollow lies in the middle depths of the Deepwild, with its own trail in from the north road */
+{const x=X(WARDEN_AT[0]),y=Y(WARDEN_AT[1]);WARDEN=[x,y];
+  for(let j=-12;j<=12;j++)for(let i=-12;i<=12;i++)if(i*i+j*j<=144){const k=id(x+i,y+j);if(tiles[k]!==7)tiles[k]=8;land[k]=Math.max(land[k],.3)}
+  const gx=-.45,gy=.893;
+  for(let j=-8;j<=8;j++)for(let i=-8;i<=8;i++){const d=Math.sqrt(i*i+j*j);if(d<=7.6)setT(x+i,y+j,6);if(d>=6.4&&d<=7.6&&(i*gx+j*gy)/d<.92)setT(x+i,y+j,9)}
+  for(const[i,j]of[[-3,-3],[3,-3],[-4,2],[4,1],[0,-4]])put(x+i,y+j,{t:'rock',k:'grey'});
+  carve({x:Math.round(x+gx*10),y:Math.round(y+gy*10)},byName('Wyndle'),LANE);
+  for(let d=5;d<=10;d++){const px=Math.round(x+gx*d),py=Math.round(y+gy*d);paint(px,py,2);paint(px+1,py,2);paint(px,py+1,2)}}
+
+/* ---------- the country between: something to find every few dozen paces ---------- */
+const kept=new Uint8Array(N); /* tiles a feature has claimed, so nothing else grows over it */
+const features=[];
+function fits(x,y,r){if(x-r<5||y-r<5||x+r>W-6||y+r>H-6)return false;
+  for(let j=-r-1;j<=r+1;j++)for(let i=-r-1;i<=r+1;i++){const k=(y+j)*W+x+i,t=tiles[k];if(t===1||t===4||t===5||t===12||isWay(t)||obj[k]||kept[k]||sdf[k]<10)return false}return true}
+/* a ragged disc: f(x, y, distance 0..1, noise) for each tile */
+const patch=(cx,cy,r,seed,f)=>{for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i++){const d=Math.sqrt(i*i+j*j)/r+(hash(cx+i,cy+j,seed)-.5)*.35;if(d<=1){kept[id(cx+i,cy+j)]=1;f(cx+i,cy+j,d,hash(cx+i,cy+j,seed+1))}}};
+const tree=(x,y)=>put(x,y,{t:'tree',k:'pine'}),dead=(x,y)=>put(x,y,{t:'deadtree'});
+const FEATURE={
+  pond:(x,y,r,deep)=>{/* two uneven lobes, so no two ponds are the same round dot */
+    const lobe=(cx,cy,q)=>patch(cx,cy,q,111,(a,b,d,n)=>{const k=id(a,b);if(d<.64){tiles[k]=1;obj[k]=null}else if(tiles[k]!==1){tiles[k]=n<.35?3:n<.6?8:0;if(deep&&n>.9)dead(a,b);else if(!deep&&n>.84)tree(a,b)}});
+    const a=hash(x,y,112)*TAU;lobe(x,y,r);lobe(Math.round(x+dcos(a)*r*.8),Math.round(y+dsin(a)*r*.6),2+(r>>1))},
+  copse:(x,y,r)=>patch(x,y,r,113,(a,b,d,n)=>{setT(a,b,0);if(d>.25&&n<.42)tree(a,b)}),
+  deadwood:(x,y,r)=>patch(x,y,r,115,(a,b,d,n)=>{setT(a,b,8);if(n<.3)dead(a,b)}),
+  outcrop:(x,y,r)=>patch(x,y,r,117,(a,b,d,n)=>{setT(a,b,6);if(n<.09)put(a,b,{t:'rock',k:'rust'});else if(n>.9&&d<.6)setT(a,b,9)}),
+  camp:(x,y,r,deep)=>{patch(x,y,r,119,(a,b,d,n)=>setT(a,b,d<.5?8:deep?8:0));put(x,y,{t:'campfire'});put(x+2,y-1,{t:'crates'});put(x-2,y+1,{t:'barrels'});if(deep)put(x+1,y+2,{t:'ruin'})},
+  stones:(x,y,r,deep)=>{patch(x,y,r,121,(a,b)=>setT(a,b,deep?8:0));const q=r-1;for(const[i,j]of[[q,0],[-q,0],[0,q],[0,-q],[2,2],[-2,2],[2,-2],[-2,-2]])if(hash(x+i,y+j,122)<.85)put(x+i,y+j,{t:'standingstone'})},
+  cairn:(x,y,r,deep)=>{patch(x,y,r,123,(a,b,d,n)=>{setT(a,b,deep?6:d<.4?3:0);if(!deep&&n<.07&&d>.5)put(a,b,{t:'flax'})});put(x,y,{t:'cairn'})},
+  ruin:(x,y,r)=>{const w=r+2+Math.floor(hash(x,y,95)*3),h=r+1,x0=x-(w>>1),y0=y-(h>>1);patch(x,y,r,125,(a,b,d,n)=>{if(n<.3)setT(a,b,8)});
+    for(let j=0;j<h;j++)for(let i=0;i<w;i++){const k=id(x0+i,y0+j),edge=!i||!j||i===w-1||j===h-1,q=hash(x0+i,y0+j,96);kept[k]=1;if(edge){if(q<.56)put(x0+i,y0+j,{t:'ruin'})}else tiles[k]=q<.55?4:8}},
+};
+const COUNTRY={0:['pond','copse','copse','copse','outcrop','outcrop','camp','stones','cairn','ruin'],1:['pond','outcrop','camp','cairn','ruin','stones','cairn'],2:['pond','deadwood','cairn','ruin','copse'],
+  3:['outcrop','pond','cairn','stones','outcrop','ruin','camp'],4:['pond','copse','camp','cairn','pond','stones'],5:['deadwood','ruin','pond','stones','outcrop','camp'],
+  6:['ruin','deadwood','stones','outcrop','camp','pond'],7:['outcrop','outcrop','ruin','stones','pond','deadwood']};
+const CELL=30;
+for(let gy=0;gy<H;gy+=CELL)for(let gx=0;gx<W;gx+=CELL){
+  for(let tr=0;tr<7;tr++){const x=gx+3+Math.floor(hash(gx,gy,130+tr)*(CELL-6)),y=gy+3+Math.floor(hash(gx,gy,140+tr)*(CELL-6));if(!inb(x,y))continue;
+    const k=region[id(x,y)],deep=y<deepwildY,list=COUNTRY[k],kind=list[Math.floor(hash(gx,gy,150)*list.length)],r=3+Math.floor(hash(gx,gy,151)*(tr<4?4:2));
+    if(Math.abs(y-deepwildY)<r+3||dist(x,y,WARDEN[0],WARDEN[1])<26||(QUARRY&&dist(x,y,QUARRY[0],QUARRY[1])<14)||dS(x,y)<34||!fits(x,y,kind==='pond'?r+5:r+1))continue;
+    FEATURE[kind](x,y,r,deep);features.push([x,y,kind]);break}}
+/* short lanes lead off the roads to some of them */
+{let lanes=0;for(let f=0;f<features.length&&lanes<170;f++){const[x,y,kind]=features[f];if(y<deepwildY||(kind!=='ruin'&&kind!=='camp'&&kind!=='cairn'&&kind!=='stones')||hash(x,y,97)>.6)continue;
+  let best=null,bd=60;for(let j=-56;j<=56;j+=2)for(let i=-56;i<=56;i+=2){const t=tl(x+i,y+j);if((t===10||t===2)&&Math.sqrt(i*i+j*j)<bd){bd=Math.sqrt(i*i+j*j);best=[x+i,y+j]}}
+  if(!best||bd<10)continue;lanes++;
+  for(const k of fine(best[0],best[1],x,y)){const a=k%W,b=(k/W)|0;if(dist(a,b,x,y)<3.5)break;if(!obj[k]){paint(a,b,2)}}}}
+
+/* ---------- the line: warning posts on the safe side, either side of every road ---------- */
+const SIGNS=[];
+{const y=deepwildY,free=x=>{const t=tl(x,y);return(t===0||t===3||t===6||t===8)&&!obj[id(x,y)]};
+  const post=x=>{put(x,y,{t:'wildsign'});SIGNS.push([x,y])};
+  for(let x=4;x<W-4;x++)if(isWay(tl(x,y))&&!isWay(tl(x-1,y))){let a=x-1;while(a>x-5&&!free(a))a--;if(free(a))post(a);let b=x;while(isWay(tl(b,y)))b++;let c=b;while(c<b+4&&!free(c))c++;if(free(c))post(c)}
+  const road=SIGNS.map(s=>s[0]);let last=-99;
+  for(let x=5;x<W-5;x++){if(obj[id(x,y)]?.t==='wildsign'){last=x;continue}
+    if(!free(x)||wayNear(x,y))continue;if(x-last>=28+Math.floor(hash(x,7,91)*5)&&!road.some(r=>r>x&&r-x<14)){post(x);last=x}}}
+/* fingerposts where roads meet */
+{const posts=[];for(const[x,y]of joins){if(y<deepwildY+4||near(x,y,8)||posts.some(p=>dist(x,y,p[0],p[1])<60))continue;
+  let done=false;for(let r=1;r<=4&&!done;r++)for(const[dx,dy]of DIRS8){const a=x+dx*r,b=y+dy*r;if([0,3,6,8].includes(tl(a,b))&&!obj[id(a,b)]&&wayNear(a,b)){let t=SETT[0];for(const s of SETT)if(dist(a,b,s.x,s.y)<dist(a,b,t.x,t.y))t=s;put(a,b,{t:'signpost',home:t.name});posts.push([a,b]);done=true;break}}}}
+
+/* ---------- what grows and lies on the ground ---------- */
+for(let y=3;y<H-3;y++){const deep=y<deepwildY,b=deep?(deepwildY-y)/deepwildY:0,line=y>=deepwildY-1&&y<=deepwildY+1;
+for(let x=3;x<W-3;x++){const i=y*W+x,t=tiles[i],k=region[i];if(obj[i]||kept[i])continue;
+  if(t===0||(t===8&&(deep||k===2))){
+    if(line||sdf[i]<4||wayNear(x,y))continue;const n=hash(x,y,3);let live=0,gone=0;
+    if(k===1)live=wf(x/21,y/21,31)>.36?.36:.04;
+    else if(k===2){live=.014;gone=.018}
+    else if(k===3)live=wf(x/30,y/30,33)>.62?.11:.006;
+    else if(k===5){live=.01*(1-b);gone=wf(x/21,y/21,35)>.4?.3:.03}
+    else if(k===6){live=.002*(1-b);gone=wf(x/24,y/24,36)>.7?.045:.003}
+    else if(k===7){live=.008;gone=.012}
+    else live=wf(x/28,y/28,31)>.67?.22:.003;
+    if(sdf[i]<8){live*=.35;gone*=.35}
+    if(n<live)tree(x,y);else if(n<live+gone)dead(x,y)}
+  else if(t===6){if(sdf[i]<2||wayNear(x,y)||dist(x,y,WARDEN[0],WARDEN[1])<10)continue;const n=hash(x,y,5);if(n>.972)put(x,y,{t:'rock',k:'rust'});else if(n<.012)tiles[i]=9}
+  else if(t===1&&land[i]>.12&&hash(x,y,7)>.982&&sdf[i]>=1){const q=c=>c!==1&&c!==7&&c!==9;if(q(tiles[i+1])||q(tiles[i-1])||q(tiles[i+W])||q(tiles[i-W]))put(x,y,{t:'spot',k:'minnow'})}}}
+/* the start of the game: minnows and trees a few steps from Hollowmere */
+{let minnows=0;for(let y=START.y-26;y<=START.y+26;y++)for(let x=START.x-26;x<=START.x+26;x++)if(obj[id(x,y)]?.t==='spot')minnows++;
+  if(minnows<3){let px=null;for(let tr=0;tr<900&&!px;tr++){const a=rng()*6.28,d=22+rng()*(6+tr/60),x=Math.round(START.x+dcos(a)*d),y=Math.round(START.y+dsin(a)*d);let ok=!near(x,y,3);for(let j=-4;j<=4&&ok;j++)for(let i=-4;i<=4;i++)if(isWay(tl(x+i,y+j))||(QUARRY&&dist(x+i,y+j,QUARRY[0],QUARRY[1])<6)){ok=false;break}if(ok)px=[x,y]}
+    if(px){for(let j=-4;j<=4;j++)for(let i=-4;i<=4;i++){const d=Math.sqrt(i*i+j*j),k=id(px[0]+i,px[1]+j);if(d<=2.6){tiles[k]=1;obj[k]=null}else if(d<=3.7){tiles[k]=3;obj[k]=null}}for(const[i,j]of[[2,0],[-2,0],[0,2],[0,-2]])put(px[0]+i,px[1]+j,{t:'spot',k:'minnow'})}}
   let trees=0;for(let y=START.y-18;y<=START.y+18;y++)for(let x=START.x-18;x<=START.x+18;x++)if(obj[id(x,y)]?.t==='tree')trees++;
-  if(trees<10)for(let tr=0;tr<400&&trees<16;tr++){const a=rng()*6.28,d=10+rng()*8,x=Math.round(START.x+Math.cos(a)*d),y=Math.round(START.y+Math.sin(a)*d);if(tl(x,y)===0&&!obj[id(x,y)]&&!wayNear(x,y)&&!near(x,y,2)){put(x,y,{t:'tree',k:'pine'});trees++}}}
-
-
+  if(trees<16)for(let tr=0;tr<600&&trees<22;tr++){const a=rng()*6.28,d=10+rng()*14,x=Math.round(START.x+dcos(a)*d),y=Math.round(START.y+dsin(a)*d);if(tl(x,y)===0&&!obj[id(x,y)]&&!wayNear(x,y)&&!near(x,y,2)){put(x,y,{t:'tree',k:'pine'});trees++}}}
 
 /* ---------- material tiers: every wood, ore and fishing tier gets a home ----------
-   Tiers rise with distance from Hollowmere, so the far Deepwild holds the rarest materials. */
-const TREES=['ash','oak','yew','ironwood','silverbark','ghostwood','starwood','celestial'];
-const clampT=t=>Math.max(1,Math.min(8,t));
-const TREE_BANDS=[0,30,46,62,80,98,118,138];
-/* higher woods are rarer: past its band a tree may still grow as the wood below it */
-const treeTier=(x,y)=>{const d=dS(x,y);let t=1;TREE_BANDS.forEach((b,i)=>{if(d>=b)t=i+1});
-  for(let k=t;k>1;k--){const keep=k<=3?.85:k<=5?.55:.4;if(hash(x,y,61+k)<keep)break;t--}return clampT(t)};
-const ROCKS=[[0,'tin'],[0,'copper'],[45,'iron'],[58,'coal'],[80,'cobalt'],[100,'gold'],[116,'gloomstone'],[134,'void']];
-const rockKind=(x,y)=>{const d=dS(x,y),h=hash(x,y,62);if(d<45)return h<.5?'tin':'copper';
-  const ok=ROCKS.filter(([m])=>d>=m);const top=ok.slice(-3);return top[Math.min(top.length-1,Math.floor(h*top.length))][1]};
-const spotKind=(x,y)=>{const d=dS(x,y),h=hash(x,y,63);if(d>110&&h>.5)return 'voideel';if(d>60&&h>.55)return 'tunny';if(d>=45&&h>.3)return 'pike';return 'minnow'};
-for(let i=0;i<W*H;i++){const o=obj[i];if(!o)continue;const x=i%W,y=(i/W)|0;
+   In safe lands each settlement's countryside has a tier of its own (1 to 5); the rarest (6 to 8)
+   need the Deepwild, and the deeper you go the better it pays. */
+const home=new Uint8Array(1+(W>>4)*(1+(H>>4))+W); /* nearest settlement, per 16-tile cell */
+const HW=(W>>4)+1;for(let cy=0;cy<=H>>4;cy++)for(let cx=0;cx<=W>>4;cx++){let b=0;SETT.forEach((s,n)=>{if(dist(cx*16+8,cy*16+8,s.x,s.y)<dist(cx*16+8,cy*16+8,SETT[b].x,SETT[b].y))b=n});home[cy*HW+cx]=b}
+const localTier=(x,y)=>{const d=dS(x,y);if(d<62)return 1;const wx=x+(wv(x/70,y/70,81)-.5)*90,wy=y+(wv(x/70,y/70,82)-.5)*90;
+  const s=SETT[home[Math.max(0,Math.min(H>>4,wy>>4))*HW+Math.max(0,Math.min(W>>4,wx>>4))]];return d<210?Math.min(3,Math.max(s.tier,d<130?2:3)):s.tier};
+/* which three tiers a Deepwild level offers, then mostly the lowest of them */
+const deepTier=(L,h)=>4+(L<14?0:L<28?1:2)+(h<.5?0:h<.82?1:2);
+/* higher materials are rarer: much of a district still yields the tiers below its own */
+const mixed=(x,y,s)=>{let t=localTier(x,y);const h=hash(x,y,s);if(t>1&&h<.45)t--;if(t>1&&h<.18)t--;return t};
+const treeTier=(x,y)=>{const L=level(y);return L?deepTier(L,hash(x,y,61)):mixed(x,y,63)};
+const rockKind=(x,y)=>{const L=level(y),h=hash(x,y,62);if(L)return ROCKS[deepTier(L,h)-1];const t=mixed(x,y,64);return t===1?(h<.5?'tin':'copper'):TIER_ROCK[t-1]};
+const spotKind=(x,y)=>{const L=level(y),h=hash(x,y,66);if(L)return L>=16&&h>.35?'voideel':h>.5?'tunny':'pike';
+  const t=localTier(x,y);if(t>=4&&h>.45)return 'tunny';if(t>=2&&h>.35)return 'pike';return 'minnow'};
+for(let i=0;i<N;i++){const o=obj[i];if(!o||(o.t!=='tree'&&o.t!=='rock'&&o.t!=='spot'))continue;const x=i%W,y=(i/W)|0;
   if(o.t==='tree')o.k=TREES[treeTier(x,y)-1];
-  else if(o.t==='rock')o.k=QUARRY&&Math.hypot(x-QUARRY[0],y-QUARRY[1])<5?(hash(x,y,64)<.5?'tin':'copper'):rockKind(x,y);
-  else if(o.t==='spot'&&dS(x,y)>18)o.k=spotKind(x,y)}
-/* make sure every tier exists somewhere sensible, in its distance band */
-const freeLand=(x,y)=>inb(x,y)&&[0,6,8,3].includes(tl(x,y))&&!obj[id(x,y)]&&!near(x,y,2)&&!wayNear(x,y);
-const ensure=(test,count,minD,maxD,make,seed)=>{let have=0;for(let i=0;i<W*H;i++)if(obj[i]&&test(obj[i]))have++;
-  for(let tr=0;have<count&&tr<20000;tr++){const a=hash(tr,seed,65)*6.283,d=minD+hash(tr,seed,66)*(maxD-minD),x=Math.round(START.x+Math.cos(a)*d),y=Math.round(START.y+Math.sin(a)*d);
-    if(freeLand(x,y)){make(x,y);have++}}};
-TREES.forEach((k,i)=>ensure(o=>o.t==='tree'&&o.k===k,12,Math.max(8,i*17+14),i*17+40,(x,y)=>put(x,y,{t:'tree',k}),100+i));
-ROCKS.forEach(([m,k],i)=>ensure(o=>o.t==='rock'&&o.k===k,8,Math.max(12,m+4),m+30,(x,y)=>{setT(x,y,6);put(x,y,{t:'rock',k})},200+i));
-/* fishing: deep-water tiers on the coast further out */
-for(const[k,minD,maxD]of[['tunny',62,105],['voideel',112,160]]){let have=0;for(let i=0;i<W*H;i++)if(obj[i]?.t==='spot'&&obj[i].k===k)have++;
-  for(let i=0;i<W*H&&have<6;i++){const x=i%W,y=(i/W)|0;if(tl(x,y)!==1||obj[i]||dS(x,y)<minD||dS(x,y)>maxD||hash(x,y,67)<.97)continue;
-    if([[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>[0,3,6,8].includes(tl(x+dx,y+dy)))){put(x,y,{t:'spot',k});have++}}}
+  else if(o.t==='rock')o.k=dist(x,y,QUARRY[0],QUARRY[1])<5?(hash(x,y,64)<.5?'tin':'copper'):dist(x,y,WARDEN[0],WARDEN[1])<9?'gloomstone':rockKind(x,y);
+  else if(dS(x,y)>40)o.k=spotKind(x,y)}
+/* guaranteed stands: every tier in fair numbers, and each settlement's own close by */
+let reach=flood(W,H,tiles,obj,START.x,START.y+2);
+const freeLand=(x,y)=>{if(!inb(x,y))return false;const i=id(x,y),t=tiles[i];return(t===0||t===6||t===8||t===3)&&!obj[i]&&reach[i]===1&&!(sdf[i]<2)&&!wayNear(x,y)&&y!==deepwildY};
+/* a stand of `n` around a spot `pick` chooses; returns how many were planted */
+function stand(t,k,n,pick,seed){let made=0;
+  for(let tr=0;made<n&&tr<600;tr++){const at=pick(tr,seed);if(!at||!freeLand(at[0],at[1]))continue;
+    for(let j=0;j<40&&made<n;j++){const x=at[0]+Math.floor(hash(j,tr,seed+1)*9)-4,y=at[1]+Math.floor(hash(j,tr,seed+2)*9)-4;
+      if(freeLand(x,y)&&level(y)>0===level(at[1])>0){if(t==='rock')tiles[id(x,y)]=6;put(x,y,{t,k});made++}}}
+  return made}
+const around=(cx,cy,min,max)=>(tr,seed)=>{const a=hash(tr,seed,65)*TAU,d=min+hash(tr,seed,66)*(max-min);return[Math.round(cx+dcos(a)*d),Math.round(cy+dsin(a)*d)]};
+/* Hollowmere's next steps, a short walk out */
+[['tree','ash',14,26,48],['rock','copper',6,24,50],['rock','tin',6,24,50],['tree','oak',18,80,130],['rock','iron',10,80,140],['tree','yew',12,140,190],['rock','coal',10,140,190]].forEach(([t,k,n,min,max],j)=>
+  stand(t,k,n,around(START.x,START.y,min,max),300+j*3));
+SETT.forEach((s,i)=>{if(s===START)return;const t=s.tier,at=around(s.x,s.y,s.r+10,s.r+50),seed=400+i*20;
+  stand('tree',TREES[t-1],16,at,seed);stand('tree',TREES[Math.max(0,t-2)],10,at,seed+3);
+  stand('rock',TIER_ROCK[t-1],10,at,seed+6);stand('rock',TIER_ROCK[Math.max(0,t-2)],6,at,seed+9);stand('rock','tin',4,at,seed+12)});
+/* fishing: every settlement has water with its own catch within a short walk, or a pond is dug */
+const fishKind=t=>t===1?'minnow':t<4?'pike':'tunny';
+SETT.forEach((s,i)=>{const R=s.r+60,shore=[];
+  for(let y=Math.max(4,s.y-R);y<=Math.min(H-5,s.y+R);y++)for(let x=Math.max(4,s.x-R);x<=Math.min(W-5,s.x+R);x++){const k=id(x,y);if(tiles[k]===1&&land[k]>.12&&(!obj[k]||obj[k].t==='spot')&&(reach[k+1]||reach[k-1]||reach[k+W]||reach[k-W])&&sdf[k]>1&&dist(x,y,s.x,s.y)<=R)shore.push(k)}
+  if(shore.length<6){for(let tr=0;tr<400;tr++){const at=around(s.x,s.y,s.r+22,s.r+45)(tr,500+i);if(!fits(at[0],at[1],6))continue;let open=true;for(let j=-7;j<=7&&open;j++)for(let a=-7;a<=7;a++)if(obj[id(at[0]+a,at[1]+j)]){open=false;break}if(!open)continue;
+      patch(at[0],at[1],5,131,(a,b,d)=>setT(a,b,d<.6?1:3));for(const[dx,dy]of[[2,0],[-2,0],[0,2],[0,-2],[1,2],[-1,-2]]){const k=id(at[0]+dx,at[1]+dy);if(tiles[k]===1){obj[k]={t:'spot',k:fishKind(s.tier)};reach[k]=0}}break}}
+  else{const kind=s===START?'minnow':fishKind(s.tier);for(let n=0;n<7&&n<shore.length;n++){const k=shore[Math.floor(hash(n,i,69)*shore.length)];obj[k]={t:'spot',k:kind}}}
+  if(s===START&&!shore.length)return});
+/* and the whole world holds every tier in numbers */
+{const have=new Map(),shore=[];for(let i=0;i<N;i++){const o=obj[i];if(o){if(o.k&&(reach[i+1]||reach[i-1]||reach[i+W]||reach[i-W])){const key=o.t+o.k;have.set(key,(have.get(key)||0)+1)}}
+    else if(tiles[i]===1&&land[i]>.12&&(reach[i+1]||reach[i-1]||reach[i+W]||reach[i-W]))shore.push(i)}
+  const anywhere=ok=>(tr,seed)=>{const x=8+Math.floor(hash(tr,seed,65)*(W-16)),y=8+Math.floor(hash(tr,seed,66)*(H-16));return ok(x,y)?[x,y]:null};
+  const fill=(t,k,count,ok,seed)=>{for(let c=0;(have.get(t+k)||0)<count&&c<200;c++){const made=stand(t,k,8,anywhere(ok),seed+c*3);have.set(t+k,(have.get(t+k)||0)+made);if(!made)break}};
+  const safe=t=>(x,y)=>y>deepwildY&&localTier(x,y)>=t,wild=(lo,hi)=>(x,y)=>level(y)>=lo&&level(y)<=hi;
+  const DEEP=[[1,20],[18,38],[30,56]];
+  TREES.forEach((k,i)=>fill('tree',k,300,i<5?safe(i+1):wild(...DEEP[i-5]),1000+i*700));
+  ROCKS.forEach((k,i)=>fill('rock',k,200,i<5?safe(i<2?1:Math.min(i,4)):wild(...DEEP[i-5]),8000+i*700));
+  [['minnow',150,(x,y)=>y>deepwildY],['pike',140,(x,y)=>y>deepwildY&&localTier(x,y)>=2],['tunny',100,(x,y)=>y>deepwildY?localTier(x,y)>=4:level(y)<20],['voideel',90,(x,y)=>level(y)>=16]].forEach(([k,count,ok],j)=>{
+    let n=have.get('spot'+k)||0;for(let tr=0;n<count&&tr<20000&&shore.length;tr++){const i=shore[Math.floor(hash(tr,j,68)*shore.length)];if(!obj[i]&&ok(i%W,(i/W)|0)){obj[i]={t:'spot',k};n++}}})}
 /* crafting: flax patches by villages, looms in towns and cities, arcane altars in cities and Hollowmere */
-const nearCentre=(s,pad,make)=>{for(let r=2;r<s.r+pad;r++)for(let a=0;a<24;a++){const x=Math.round(s.x+Math.cos(a/24*6.283)*r),y=Math.round(s.y+Math.sin(a/24*6.283)*r);
+const nearCentre=(s,pad,make)=>{for(let r=2;r<s.r+pad;r++)for(let a=0;a<24;a++){const x=Math.round(s.x+dcos(a/24*TAU)*r),y=Math.round(s.y+dsin(a/24*TAU)*r);
   if(inb(x,y)&&[0,2,10,11,3].includes(tl(x,y))&&!obj[id(x,y)]&&[[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>!obj[id(x+dx,y+dy)]&&![1,5,9,12].includes(tl(x+dx,y+dy)))){make(x,y);return true}}return false};
 for(const s of SETT){
   if(s.type!=='village'||s===START)nearCentre(s,0,(x,y)=>put(x,y,{t:'loom'}));
   if(s.type==='city'||s===START)nearCentre(s,0,(x,y)=>put(x,y,{t:'altar'}));
   for(let i=0;i<4;i++)nearCentre(s,2,(x,y)=>put(x,y,{t:'patch'}));
-  let flax=0;for(let tr=0;tr<400&&flax<(s===START?6:4);tr++){const a=hash(tr,s.x,68)*6.283,d=s.r+2+hash(tr,s.y,69)*6,x=Math.round(s.x+Math.cos(a)*d),y=Math.round(s.y+Math.sin(a)*d);
+  let flax=0;for(let tr=0;tr<400&&flax<(s===START?6:4);tr++){const a=hash(tr,s.x,68)*TAU,d=s.r+2+hash(tr,s.y,69)*6,x=Math.round(s.x+dcos(a)*d),y=Math.round(s.y+dsin(a)*d);
     if(inb(x,y)&&tl(x,y)===0&&!obj[id(x,y)]&&!wayNear(x,y)){put(x,y,{t:'flax'});flax++}}}
-/* four elemental shrines out in the wild, one per direction, to charge blank orbs */
-const SHRINES=[];[['air',-Math.PI/2],['fire',0],['earth',Math.PI/2],['water',Math.PI]].forEach(([k,ang],i)=>{
-  for(let tr=0;tr<4000;tr++){const a=ang+(hash(tr,i,70)-.5)*1.2,d=48+hash(tr,i,71)*30,x=Math.round(START.x+Math.cos(a)*d),y=Math.round(START.y+Math.sin(a)*d);
-    if(freeLand(x,y)&&freeLand(x+1,y)&&freeLand(x,y+1)){put(x,y,{t:'shrine',k});SHRINES.push([x,y,k]);break}}});
-return { W, H, tiles, obj, land, settlements: SETT, start: START, houses: HOUSES, quarry: QUARRY, warden: WARDEN, shrines: SHRINES, dirName };
+/* four elemental shrines out in the safe wilds, one per direction, to charge blank orbs */
+const SHRINES=[];[['air',-TAU/4],['fire',0],['earth',TAU/4],['water',TAU/2]].forEach(([k,ang],i)=>{
+  for(let tr=0;tr<6000;tr++){const a=ang+(hash(tr,i,70)-.5)*1.1,d=330+hash(tr,i,71)*220,x=Math.round(START.x+dcos(a)*d),y=Math.round(START.y+dsin(a)*d);
+    if(y>deepwildY+8&&freeLand(x,y)&&freeLand(x+1,y)&&freeLand(x,y+1)){put(x,y,{t:'shrine',k});SHRINES.push([x,y,k]);break}}});
+reach=flood(W,H,tiles,obj,START.x,START.y+2);
+const regions=[...areas.map(a=>({kind:a.k,name:a.name,x:a.x,y:a.y})),...LABELS.map(([kind,x,y,name])=>({kind,name,x:X(x),y:Y(y)}))];
+const lw=Math.ceil(W/LAND_STEP),lh=Math.ceil(H/LAND_STEP),coarse=new Float32Array(lw*lh);
+for(let y=0;y<lh;y++)for(let x=0;x<lw;x++)coarse[y*lw+x]=Math.round(Math.max(0,Math.min(1,land[id(Math.min(W-1,x*LAND_STEP),Math.min(H-1,y*LAND_STEP))]))*255)/255;
+return { W, H, tiles, obj, land: coarse, landStep: LAND_STEP, region, regions, reach, deepwildY, wildSigns: SIGNS, settlements: SETT, start: START, houses: HOUSES, quarry: QUARRY, warden: WARDEN, shrines: SHRINES, dirName: dirNameFrom(START.x, START.y) };
 }

@@ -1,6 +1,17 @@
-import { generateWorld, type GeneratedWorld } from './generate.js';
+import { dcos, dsin, REGION, type GeneratedWorld, type Settlement } from './generate.js';
 
 export * from './generate.js';
+export * from './codec.js';
+
+/** Where `new World()` gets its map from. Node registers the built file (see node.ts); browsers pass theirs in. */
+let source: (() => GeneratedWorld) | null = null;
+export function setWorldSource(load: () => GeneratedWorld) {
+  source = load;
+}
+function defaultWorld() {
+  if (!source) throw new Error('No world file loaded: pass decoded data to new World().');
+  return source();
+}
 
 export const TILE = { GRASS: 0, WATER: 1, PATH: 2, SAND: 3, FLOOR: 4, WALL: 5, ROCKY: 6, BRIDGE: 7, MUD: 8, BOULDER: 9, ROAD: 10, PAVING: 11, CITY_WALL: 12 } as const;
 const BLOCKING = new Set<number>([TILE.WATER, TILE.WALL, TILE.BOULDER, TILE.CITY_WALL]);
@@ -8,29 +19,51 @@ const BLOCKING = new Set<number>([TILE.WATER, TILE.WALL, TILE.BOULDER, TILE.CITY
 /** Eight directions; diagonal moves may not cut past a blocked corner. */
 export const DIRS: readonly (readonly [number, number])[] = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
+/** Bumped whenever the map changes so much that saved positions no longer mean anything. */
+export const WORLD_VERSION = 2;
+/**
+ * Side of the square around the start that path searches cover: moves are capped at 64 tiles, and this
+ * leaves ample room for detours. Only a search asking for more expansions than the square holds
+ * (tests and tools) pays for whole-map buffers.
+ */
+const WINDOW = 384;
+const SETT_CELL = 64;
+
+interface Scratch { seen: Uint32Array; prev: Int32Array; queue: Int32Array; gen: number }
+const scratch = (size: number): Scratch => ({ seen: new Uint32Array(size), prev: new Int32Array(size), queue: new Int32Array(size), gen: 0 });
+
 export class World {
   readonly W: number;
   readonly H: number;
   readonly data: GeneratedWorld;
   readonly spawn: { x: number; y: number };
-  private readonly seen: Uint32Array;
-  private readonly prev: Int32Array;
-  private readonly queue: Int32Array;
-  private gen = 0;
+  private readonly window: Scratch;
+  private readonly settCells = new Map<number, Settlement[]>();
 
-  constructor(data: GeneratedWorld = generateWorld()) {
+  constructor(data: GeneratedWorld = defaultWorld()) {
     this.data = data;
     this.W = data.W;
     this.H = data.H;
-    this.seen = new Uint32Array(this.W * this.H);
-    this.prev = new Int32Array(this.W * this.H);
-    this.queue = new Int32Array(this.W * this.H);
+    this.window = scratch(Math.min(WINDOW, this.W) * Math.min(WINDOW, this.H));
+    // Which settlements reach into each cell, so per-tick lookups never scan the whole list.
+    for (const t of data.settlements) {
+      for (let cy = Math.floor((t.y - t.r) / SETT_CELL); cy <= Math.floor((t.y + t.r) / SETT_CELL); cy++)
+        for (let cx = Math.floor((t.x - t.r) / SETT_CELL); cx <= Math.floor((t.x + t.r) / SETT_CELL); cx++) {
+          const key = cy * 4096 + cx;
+          this.settCells.set(key, [...(this.settCells.get(key) ?? []), t]);
+        }
+    }
     const s = data.start;
     const found = this.findPath(s.x, s.y, (x, y) => this.passable(x, y) && !(x === s.x && y === s.y), 400, true);
     const last = found?.at(-1);
     this.spawn = last ? { x: last % this.W, y: Math.floor(last / this.W) } : { x: s.x, y: s.y };
   }
 
+  /** The settlement this tile lies within, if any. */
+  settlementAt(x: number, y: number): Settlement | undefined {
+    const near = this.settCells.get(Math.floor(y / SETT_CELL) * 4096 + Math.floor(x / SETT_CELL));
+    return near?.find((s) => (s.x - x) ** 2 + (s.y - y) ** 2 <= s.r * s.r);
+  }
   inBounds(x: number, y: number) {
     return x >= 0 && y >= 0 && x < this.W && y < this.H;
   }
@@ -57,29 +90,36 @@ export class World {
   findPath(sx: number, sy: number, goal: (x: number, y: number) => boolean, limit = 20_000, startMayBeBlocked = false): number[] | null {
     if (!this.inBounds(sx, sy) || (!startMayBeBlocked && !this.passable(sx, sy) && !this.object(sx, sy))) return null;
     const W = this.W;
-    const g = ++this.gen;
-    const start = sy * W + sx;
+    const whole = limit > this.window.queue.length;
+    const ww = whole ? W : Math.min(WINDOW, W), wh = whole ? this.H : Math.min(WINDOW, this.H);
+    const x0 = Math.max(0, Math.min(W - ww, sx - (ww >> 1))), y0 = Math.max(0, Math.min(this.H - wh, sy - (wh >> 1)));
+    const s = whole ? scratch(ww * wh) : this.window;
+    const { seen, prev, queue } = s;
+    const g = ++s.gen;
+    const start = (sy - y0) * ww + sx - x0;
     let head = 0;
     let tail = 0;
-    this.queue[tail++] = start;
-    this.seen[start] = g;
-    this.prev[start] = start;
+    queue[tail++] = start;
+    seen[start] = g;
+    prev[start] = start;
     while (head < tail && head < limit) {
-      const c = this.queue[head++]!;
-      const cx = c % W;
-      const cy = (c - cx) / W;
+      const c = queue[head++]!;
+      const lx = c % ww;
+      const cx = x0 + lx;
+      const cy = y0 + (c - lx) / ww;
       if (goal(cx, cy)) {
         const path: number[] = [];
-        for (let k = c; k !== start; k = this.prev[k]!) path.push(k);
+        for (let k = c; k !== start; k = prev[k]!) path.push((y0 + Math.floor(k / ww)) * W + x0 + (k % ww));
         return path.reverse();
       }
       for (const [dx, dy] of DIRS) {
-        if (!this.canStep(cx, cy, dx, dy)) continue;
-        const n = (cy + dy) * W + cx + dx;
-        if (this.seen[n] === g) continue;
-        this.seen[n] = g;
-        this.prev[n] = c;
-        this.queue[tail++] = n;
+        const nx = cx + dx, ny = cy + dy;
+        if (nx < x0 || ny < y0 || nx >= x0 + ww || ny >= y0 + wh || !this.canStep(cx, cy, dx, dy)) continue;
+        const n = (ny - y0) * ww + nx - x0;
+        if (seen[n] === g) continue;
+        seen[n] = g;
+        prev[n] = c;
+        queue[tail++] = n;
       }
     }
     return null;
@@ -96,11 +136,41 @@ export type MonsterKind =
   | 'wyvern' | 'aether_wisp' | 'shadow_stalker' | 'wraith' | 'gloomdrake' | 'void_beast' | 'stone_warden';
 export interface MonsterSpawn { kind: MonsterKind; x: number; y: number }
 
+type Pos = { x: number; y: number };
+/** Creatures that attack only when hit first. Mirrors the game data. */
+const PASSIVE = new Set<MonsterKind>(['mudling', 'sheep', 'boar']);
+/** Aggressive creatures keep this far from roads, so travelling is safe and leaving the road is the risk. */
+const ROAD_BERTH = 8;
+/** How far from a settlement's edge aggressive creatures must stay. */
+const TOWN_BERTH = 14;
+/** Within this of Hollowmere only the gentle creatures live. */
+export const GENTLE_RADIUS = 90;
+/** The creatures of each settlement's countryside, by its tier. */
+const TIER_MONSTERS: MonsterKind[][] = [
+  ['mudling', 'sheep', 'boar'],
+  ['boar', 'thornwolf', 'sheep', 'mudling'],
+  ['thornwolf', 'cave_grub', 'weavespider', 'boar'],
+  ['weavespider', 'basilisk', 'duskbear', 'cave_grub'],
+  ['basilisk', 'rune_moth', 'wyvern', 'duskbear'],
+];
+/** Deepwild creatures by the highest level each group reaches. */
+const DEPTHS: [number, MonsterKind[]][] = [
+  [8, ['thornwolf', 'thornwolf', 'duskbear']],
+  [16, ['duskbear', 'aether_wisp']],
+  [26, ['aether_wisp', 'shadow_stalker']],
+  [34, ['shadow_stalker', 'wraith']],
+  [43, ['wraith', 'gloomdrake']],
+  [Infinity, ['gloomdrake', 'void_beast']],
+];
+const depthKinds = (level: number) => DEPTHS.find(([max]) => level <= max)![1];
+
 /**
  * Where monsters live. Deterministic for a given world and seed, so the server and an offline client agree.
- * Gentle mudlings ring the starting village; tougher creatures live further out; the Stone Warden guards its lair.
+ * Each settlement has hunting grounds suited to its countryside, the land beside the roads and the wild
+ * between them holds more, the Deepwild grows deadlier the further north you go, and the Stone Warden
+ * guards its lair. About a third live in the Deepwild.
  */
-export function spawnMonsters(world: World, seed = 777, count = 260): MonsterSpawn[] {
+export function spawnMonsters(world: World, seed = 777, count = 5500): MonsterSpawn[] {
   let s = seed;
   const rng = () => {
     s = (s + 0x6d2b79f5) | 0;
@@ -109,72 +179,137 @@ export function spawnMonsters(world: World, seed = 777, count = 260): MonsterSpa
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
   const RI = (a: number, b: number) => a + Math.floor(rng() * (b - a + 1));
-  const { start, settlements, warden } = world.data;
-  const near = (x: number, y: number, pad: number) => settlements.some((st) => Math.hypot(st.x - x, st.y - y) < st.r + pad);
+  const pick = <T>(list: readonly T[]) => list[Math.floor(rng() * list.length)]!;
+  const { start, warden, reach, tiles, settlements, deepwildY } = world.data;
+  const W = world.W, H = world.H;
   const isWay = (t: number) => t === TILE.PATH || t === TILE.BRIDGE || t === TILE.ROAD || t === TILE.PAVING;
+
+  // Mark everything too close to a road once, rather than searching round each candidate.
+  const nearWay = new Uint8Array(W * H);
+  const roads: number[] = [];
+  for (let i = 0; i < tiles.length; i++) {
+    if (!isWay(tiles[i]!)) continue;
+    const x = i % W, y = (i - x) / W;
+    if (tiles[i] !== TILE.PAVING) roads.push(i);
+    for (let j = Math.max(0, y - ROAD_BERTH); j <= Math.min(H - 1, y + ROAD_BERTH); j++)
+      nearWay.fill(1, j * W + Math.max(0, x - ROAD_BERTH), j * W + Math.min(W - 1, x + ROAD_BERTH) + 1);
+  }
+  const d2 = (x: number, y: number, a: Pos) => (x - a.x) ** 2 + (y - a.y) ** 2;
+  const nearTown = (x: number, y: number, pad: number) => settlements.some((t) => d2(x, y, t) < (t.r + pad) ** 2);
+  const gentle = (x: number, y: number) => y >= deepwildY && d2(x, y, start) <= GENTLE_RADIUS ** 2;
+
   const taken = new Set<number>();
   const out: MonsterSpawn[] = [];
+  const open = (x: number, y: number) =>
+    world.passable(x, y) && reach[y * W + x] === 1 && !taken.has(y * W + x) && !isWay(world.tile(x, y)) &&
+    !(warden && Math.max(Math.abs(x - warden[0]), Math.abs(y - warden[1])) <= 16);
+  const safeFor = (kind: MonsterKind, x: number, y: number) =>
+    PASSIVE.has(kind)
+      ? !nearTown(x, y, 3) && (y >= deepwildY || kind !== 'sheep')
+      : !nearWay[y * W + x] && !nearTown(x, y, TOWN_BERTH) && !gentle(x, y);
   const add = (kind: MonsterKind, x: number, y: number) => {
-    taken.add(y * world.W + x);
+    taken.add(y * W + x);
     out.push({ kind, x, y });
   };
-  for (let n = 0, tr = 0; n < 7 && tr < 3000; tr++) {
-    const a = rng() * 6.28, d = 11 + rng() * 12;
-    const x = Math.round(start.x + Math.cos(a) * d), y = Math.round(start.y + Math.sin(a) * d);
-    if (world.passable(x, y) && !near(x, y, 3) && !isWay(world.tile(x, y)) && !taken.has(y * world.W + x)) {
-      add('mudling', x, y);
-      n++;
+  /** A group of one kind scattered round a spot, never across the line. */
+  const group = (kind: MonsterKind, x: number, y: number, size: number, spread = 5) => {
+    let n = 0;
+    for (let tr = 0; tr < size * 5 && n < size; tr++) {
+      const a = tr ? x + RI(-spread, spread) : x, b = tr ? y + RI(-spread, spread) : y;
+      if (b >= deepwildY === y >= deepwildY && open(a, b) && safeFor(kind, a, b)) add(kind, a, b), n++;
+    }
+    return n;
+  };
+  /** The creatures that belong at a tile. */
+  const kindsAt = (x: number, y: number): MonsterKind[] => {
+    if (y < deepwildY) return depthKinds(deepwildLevel(world, x, y));
+    if (gentle(x, y)) return TIER_MONSTERS[0]!;
+    let near = settlements[0]!;
+    for (const t of settlements) if (d2(x, y, t) < d2(x, y, near)) near = t;
+    // Hollowmere's further fields step up gently.
+    const tier = near === start ? (d2(x, y, start) < 200 ** 2 ? 2 : 3) : near.tier;
+    return TIER_MONSTERS[tier - 1]!;
+  };
+
+  // The first creatures a new player meets.
+  for (const [kind, minD, maxD, want] of [['mudling', 11, 23, 10], ['sheep', 20, 50, 12], ['boar', 30, 70, 12], ['mudling', 40, 80, 12]] as const) {
+    for (let n = 0, tr = 0; n < want && tr < 4000; tr++) {
+      const a = rng() * 6.28, d = minD + rng() * (maxD - minD);
+      const x = Math.round(start.x + dcos(a) * d), y = Math.round(start.y + dsin(a) * d);
+      if (open(x, y) && !nearTown(x, y, 3)) add(kind, x, y), n++;
     }
   }
-  for (let tr = 0; out.length < count && tr < 60_000; tr++) {
-    const x = RI(3, world.W - 4), y = RI(3, world.H - 4);
-    if (!world.passable(x, y) || near(x, y, 6) || taken.has(y * world.W + x)) continue;
-    const t = world.tile(x, y);
-    if (isWay(t)) continue;
-    const d = Math.hypot(x - start.x, y - start.y);
-    if (d < 24) continue;
-    // Each band of distance has its own creatures; tougher ones, and the rarer hides and threads they carry, live further out.
-    const pick = (...ks: MonsterKind[]) => ks[Math.floor(rng() * ks.length)]!;
-    const kind: MonsterKind = t === TILE.ROCKY && d >= 40 && d < 100 ? pick('cave_grub', 'cave_grub', 'basilisk')
-      : t === TILE.MUD && d < 90 ? pick('mudling', 'mudling', 'boar')
-      : d < 42 ? pick('mudling', 'sheep', 'boar', 'sheep')
-      : d < 62 ? pick('thornwolf', 'boar', 'mudling', 'sheep')
-      : d < 80 ? pick('thornwolf', 'thornwolf', 'weavespider', 'boar')
-      : d < 98 ? pick('weavespider', 'basilisk', 'thornwolf', 'duskbear')
-      : d < 112 ? pick('rune_moth', 'wyvern', 'duskbear', 'basilisk')
-      : d < 126 ? pick('aether_wisp', 'shadow_stalker', 'wyvern', 'rune_moth')
-      : d < 140 ? pick('wraith', 'shadow_stalker', 'gloomdrake', 'aether_wisp')
-      : pick('gloomdrake', 'void_beast', 'wraith');
-    add(kind, x, y);
+  // Each settlement's own hunting grounds: a few camps a short walk out.
+  for (const t of settlements) {
+    const kinds = t === start ? (['boar', 'sheep', 'mudling', 'boar', 'thornwolf', 'thornwolf'] as MonsterKind[]) : TIER_MONSTERS[t.tier - 1]!;
+    for (let camp = 0; camp < 6; camp++) {
+      const kind = kinds[camp % kinds.length]!;
+      const far = t === start && kind === 'thornwolf';
+      for (let tr = 0, placed = 0; tr < 60 && !placed; tr++) {
+        const a = rng() * 6.28, d = far ? 110 + rng() * 60 : t.r + 22 + rng() * 60;
+        placed = group(kind, Math.round(t.x + dcos(a) * d), Math.round(t.y + dsin(a) * d), RI(6, 9), 7);
+      }
+    }
   }
-  // Guarantee every creature (and so every hide and thread) can be found, in its own band.
-  const BANDS: [MonsterKind, number, number, number][] = [
-    ['sheep', 18, 45, 8], ['boar', 20, 60, 8], ['weavespider', 62, 98, 8], ['basilisk', 80, 112, 8], ['rune_moth', 98, 126, 8],
-    ['wyvern', 98, 126, 8], ['aether_wisp', 112, 140, 8], ['shadow_stalker', 112, 140, 8], ['wraith', 126, 160, 8], ['gloomdrake', 126, 170, 8], ['void_beast', 138, 190, 6],
-  ];
-  for (const [kind, minD, maxD, want] of BANDS) {
+  // Along the country the roads cross.
+  let target = out.length + Math.round(count * 0.2);
+  for (let tr = 0; out.length < target && tr < 20_000; tr++) {
+    const i = pick(roads);
+    const x = (i % W) + RI(-34, 34), y = Math.floor(i / W) + RI(-34, 34);
+    if (y < deepwildY || !open(x, y)) continue;
+    let kind = pick(kindsAt(x, y));
+    if (!safeFor(kind, x, y)) kind = pick(['sheep', 'boar', 'mudling'] as const);
+    group(kind, x, y, RI(2, 4));
+  }
+  // The wild between: one group to a patch of country, patches visited in a shuffled order.
+  const CELL = 34;
+  const cells: Pos[] = [];
+  for (let y = 0; y < H; y += CELL) for (let x = 0; x < W; x += CELL) cells.push({ x, y });
+  for (let i = cells.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [cells[i], cells[j]] = [cells[j]!, cells[i]!];
+  }
+  const deepShare = Math.round(count * 0.34);
+  for (const deep of [true, false]) {
+    let left = deep ? deepShare - out.filter((m) => m.y < deepwildY).length : count - out.length;
+    for (let pass = 0; pass < 3 && left > 0; pass++) for (const c of cells) {
+      if (left <= 0) break;
+      for (let tr = 0; tr < 6; tr++) {
+        const x = c.x + RI(0, CELL - 1), y = c.y + RI(0, CELL - 1);
+        if (!world.inBounds(x, y) || y < deepwildY !== deep || !open(x, y)) continue;
+        let kind = pick(kindsAt(x, y));
+        if (!safeFor(kind, x, y)) {
+          if (deep) continue;
+          kind = pick(['sheep', 'boar', 'mudling'] as const);
+        }
+        left -= group(kind, x, y, Math.min(left, RI(2, 4)));
+        break;
+      }
+    }
+  }
+  // Every creature, and so every hide and thread, can be found in numbers: the far top of the map is narrow.
+  for (const kind of new Set([...TIER_MONSTERS.flat(), ...DEPTHS.flatMap(([, ks]) => ks)])) {
     let have = out.filter((m) => m.kind === kind).length;
-    for (let tr = 0; have < want && tr < 80_000; tr++) {
-      const x = RI(2, world.W - 3), y = RI(2, world.H - 3);
-      const d = Math.hypot(x - start.x, y - start.y);
-      if (d < minD || d > maxD || !world.passable(x, y) || near(x, y, 4) || taken.has(y * world.W + x) || isWay(world.tile(x, y))) continue;
-      add(kind, x, y);
-      have++;
+    for (let tr = 0; have < 100 && tr < 60_000; tr++) {
+      const x = RI(4, W - 5), y = RI(4, H - 5);
+      if (open(x, y) && kindsAt(x, y).includes(kind)) have += group(kind, x, y, 3);
     }
   }
-  if (warden) add('stone_warden', warden[0], warden[1]);
+  if (warden) out.push({ kind: 'stone_warden', x: warden[0], y: warden[1] });
   return out;
 }
 
-/** How far from Hollowmere the Deepwild begins. */
-export const DEEPWILD_DISTANCE = 100;
 export const DEEPWILD_NAME = 'the Deepwild';
+/** Rows of tiles to each Deepwild level. */
+export const DEEPWILD_BAND = 10;
 /**
- * The Deepwild: the far reaches of Vael, beyond any settlement's walls.
- * Players may fight each other there, and whoever falls there drops their whole pack.
+ * The Deepwild: everything north of the line. Players may fight each other there, and whoever falls
+ * there drops their whole pack.
  */
 export function inDeepwild(world: World, x: number, y: number) {
-  const { start, settlements } = world.data;
-  if (Math.hypot(x - start.x, y - start.y) < DEEPWILD_DISTANCE) return false;
-  return !settlements.some((s) => Math.hypot(s.x - x, s.y - y) < s.r + 4);
+  return world.inBounds(x, y) && y < world.data.deepwildY;
+}
+/** 0 south of the line; 1 in the first band north of it, rising by one for every band further north. */
+export function deepwildLevel(world: World, x: number, y: number) {
+  return inDeepwild(world, x, y) ? 1 + Math.floor((world.data.deepwildY - 1 - y) / DEEPWILD_BAND) : 0;
 }

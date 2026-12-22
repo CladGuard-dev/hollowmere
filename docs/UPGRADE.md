@@ -9,7 +9,7 @@ Integration branch: `upgrade/big-map`. Every task below is its own branch off it
 - Fix what is wrong, remove what is not needed, add what is missing.
 
 ## Fixed decisions
-- "10x larger" = 10x the area: 810 x 608 tiles (was 256 x 192).
+- "10x larger" = 10x in each direction: 2560 x 1920 tiles (was 256 x 192), about 15 minutes to run from one side to the other.
 - The zone keeps Hollowmere's own name, **the Deepwild**. No RuneScape/OSRS names, art or UI anywhere, including comments and commit messages.
 - Deepwild rule: a straight east-west border at one tile row (`world.data.deepwildY`). Everything north of it is Deepwild. `deepwildLevel(world, x, y)` is 0 south of the line, 1 in the first band north of it, +1 per fixed band of rows. Two players may fight only if their combat levels differ by no more than the LOWER of the two Deepwild levels they stand in. PvP still pays no combat XP. No settlement lies in it.
 - The server is authoritative. Client and server generate the identical world from `packages/world`.

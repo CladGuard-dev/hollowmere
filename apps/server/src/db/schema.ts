@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import type { Look } from '@hollowmere/shared';
+import { WORLD_VERSION } from '@hollowmere/world';
 import { bigint, bigserial, boolean, check, index, integer, jsonb, pgEnum, pgTable, primaryKey, serial, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 export const roleEnum = pgEnum('account_role', ['player', 'moderator', 'admin']);
@@ -60,6 +61,8 @@ export const characters = pgTable('characters', {
   mode: modeEnum('mode').notNull().default('wayfarer'),
   /** The character's chosen appearance (creation screen), or null for the default look. */
   appearance: jsonb('appearance').$type<Look>(),
+  /** Which map the saved position belongs to; new characters are always on the current one. */
+  worldVersion: integer('world_version').notNull().default(1).$defaultFn(() => WORLD_VERSION),
   /** When an emberbound character's ember went out, if it has. */
   emberOutAt: timestamp('ember_out_at', { withTimezone: true }),
   version: integer('version').notNull().default(0),

@@ -1,11 +1,12 @@
 // Hollowmere game client. Ported from the single-file game; networking hooks call into net.ts.
-import { generateWorld } from '@hollowmere/world';
+import { fetchWorld, WORLD_W, WORLD_H } from '@hollowmere/world';
+import worldUrl from '@hollowmere/world/world.bin?url';
 import { teleportTable } from '@hollowmere/shared';
 import { NET } from './net.ts';
 import { GD, itemDef, drawGearIcon, matOf, hex } from './gear-art.js';
 {
 if(!window.THREE){const l=document.getElementById('load');if(l)l.innerHTML='<div style="padding:44px 22px;text-align:center;font-size:17px;line-height:1.5">The 3D engine could not load.<br>Check your connection and reload.</div>';const h=document.getElementById('hint');if(h)h.textContent='The 3D engine could not load. Check your connection and reload.';throw new Error('three.js failed to load')}
-const TICK=600,W=256,H=192,MAXL=99;
+const TICK=600,W=WORLD_W,H=WORLD_H,MAXL=99;
 const $=i=>document.getElementById(i);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hash=(x,y,s=0)=>{let h=(x*374761393+y*668265263+s*2246822519)|0;h=Math.imul(h^(h>>>13),1274126177);return((h^(h>>>16))>>>0)/4294967295};
@@ -116,9 +117,9 @@ const SHOP_CITY=[['grey_blade',260],['grey_spear',280],['grey_mace',290],['grey_
 const toolName=k=>S.tools[k]<0?(k==='pick'?'No pickaxe':'No hatchet'):TOOLN[k][S.tools[k]];
 const TOOLN={hatchet:['Worn hatchet','Rustite hatchet','Greystone hatchet','Duskiron hatchet'],pick:['Worn pickaxe','Rustite pickaxe','Greystone pickaxe','Duskiron pickaxe']};
 
-/* ---------- world: shared generator, the same code the server runs ---------- */
-const WG=generateWorld(W,H);
-const tiles=WG.tiles,obj=WG.obj,land=WG.land,SETT=WG.settlements,START=WG.start,HOUSES=WG.houses,QUARRY=WG.quarry,WARDEN=WG.warden,dirName=WG.dirName;
+/* ---------- world: built from the shared generator, the same file the server loads ---------- */
+const WG=await fetchWorld(worldUrl).catch(e=>{const l=document.getElementById('load');if(l)l.innerHTML='<div style="padding:44px 22px;text-align:center;font-size:17px;line-height:1.5">The world could not load.<br>Check your connection and reload the page.</div>';throw e});
+const tiles=WG.tiles,obj=WG.obj,SETT=WG.settlements,START=WG.start,HOUSES=WG.houses,QUARRY=WG.quarry,WARDEN=WG.warden,dirName=WG.dirName;
 const CAPITAL=SETT.find(s=>s.capital)||null;
 const id=(x,y)=>y*W+x,inb=(x,y)=>x>=0&&y>=0&&x<W&&y<H;
 const setT=(x,y,t)=>{if(inb(x,y))tiles[id(x,y)]=t};
@@ -297,9 +298,9 @@ function monTick(m){m.px=m.x;m.py=m.y;const d=MD[m.k];
 function tick(){tickN++;P.px=P.x;P.py=P.y;
   const a=P.act;
   if(a&&a.type==='fight'){const m=a.m;if(m.dead)P.act=null;else if(cheb(P.x,P.y,m.x,m.y)!==1||(P.x===m.x&&P.y===m.y)){if(!P.path.length||tickN%2===0)P.path=netFollow(bfs(P.x,P.y,(x,y)=>cheb(x,y,m.x,m.y)===1,3000)||[])}else P.path=[]}
-  const running=!NET.online&&S.run&&S.energy>1&&P.path.length>1;
+  const running=!NET.online&&S.run&&S.energy>.25&&P.path.length>1;
   if(!NET.online)for(let i=0;i<(running?2:1)&&P.path.length;i++){const n=P.path.shift(),nx=n%W,ny=(n/W)|0;if(!passable(nx,ny)){P.path=[];break}face(nx,ny);P.x=nx;P.y=ny}
-  if(!NET.online){if(running){S.energy=Math.max(0,S.energy-1.2);if(S.energy<=1)S.run=false}else S.energy=Math.min(100,S.energy+.45)}
+  if(!NET.online){if(running){S.energy=Math.max(0,S.energy-.25);if(S.energy<=.25)S.run=false}else S.energy=Math.min(100,S.energy+1.2)}
   if(pendingPick&&cheb(P.x,P.y,pendingPick.x,pendingPick.y)<=1){const g=groundAt(pendingPick.x,pendingPick.y);pendingPick=null;if(g!==null)takeGround(g)}
   for(const[gid,g]of[...grounds])if(g.goneAt&&performance.now()>g.goneAt)groundGone(gid);
   if(P.atk>0)P.atk--;
@@ -815,7 +816,7 @@ function openGeneric(o){const L2={smith:['Brannoc: Rustite takes one ore per bar
   dialog(`<h2>${esc(npcName(o))}</h2><p>${esc(L2[tickN%L2.length])}</p>`)}
 function castTeleport(def){const s=SETT.find(x=>x.name===def.name);if(!s)return;if(L('magic')<def.level)return msg(`You need Magic level ${def.level} to cast the ${def.name} teleport.`,'bad');
   if(NET.online){SFX.teleport();NET.teleport(def.name);return}
-  if(document.body.classList.contains('deepwild'))return msg("The Deepwild's grip tears the spell apart. Get out of the Deepwild first.",'bad');
+  if((S.deepLevel||0)>20)return msg("The Deepwild's grip tears the spell apart. Head back south first.",'bad');
   let tx=s.x,ty=s.y;if(!passable(tx,ty)){let f=null;for(let r=1;r<=4&&!f;r++)for(let dx=-r;dx<=r&&!f;dx++)for(let dy=-r;dy<=r;dy++)if(passable(s.x+dx,s.y+dy)){f=[s.x+dx,s.y+dy];break}if(!f)return msg('The spell fizzles — there is nowhere to land.','bad');tx=f[0];ty=f[1]}
   P.path=[];P.act=null;P.x=P.px=tx;P.y=P.py=ty;SFX.teleport();xp('magic',12+def.level);msg(`You cast the ${def.name} teleport.`,'good');dirty=true;render()}
 function useHearthstone(i){if(P.act&&P.act.type==='fight')return msg("You can't use that in combat.",'bad');S.inv[i]=null;P.path=[];P.act=null;P.x=P.px=SPAWN[0];P.y=P.py=SPAWN[1];msg('The hearthstone flares and you find yourself back in Hollowmere.','lv');dirty=true}
@@ -2303,7 +2304,7 @@ function dropOffline(i){const s=S.inv[i];if(!s)return;S.inv[i]=null;dirty=true;c
 const MODEN={wayfarer:'Wayfarer',lone_hearth:'Lone Hearth',emberbound:'Emberbound'};
 function duel(rp){if(!S.danger){setHint(rp.name);msg(`You can only fight other players in the Deepwild.`);return walkTo(rp.x,rp.y)}setHint(`Attack ${rp.name}`);P.act=null;P.path=[];NET.attack(rp.id);marks.push({x:rp.x,y:rp.y,t:performance.now(),c:'#ff5c5c'})}
 function onGame(p){
-  if(p.t==='zone'){S.danger=p.danger;document.body.classList.toggle('deepwild',p.danger);if(p.danger)banner('The Deepwild','Danger',true);render();return}
+  if(p.t==='zone'){const entered=p.danger&&!S.danger;S.danger=p.danger;S.deepLevel=p.level;document.body.classList.toggle('deepwild',p.danger);if(entered)banner('The Deepwild','Danger',true);render();return}
   if(p.t==='mode'){S.mode=p.mode;render();return}
   if(p.t==='npcs'){for(const[sid,k,x,y,hp]of p.add)srvMonAdd(sid,k,x,y,hp);for(const[sid,x,y]of p.move){const m=srvMons.get(sid);if(m){m.px=m.x;m.py=m.y;m.x=x;m.y=y;movedNow.add(m)}}for(const sid of p.gone)srvMonGone(sid);return}
   if(p.t==='swings'){for(const[ak,aid]of p.list){if(ak===1){if(aid===myId)mySwing();else{const r=remotes.get(aid);if(r)playSwingAnim(r.f,'sword',null,4)}}else{const m=srvMons.get(aid);if(m)m.lungeT=performance.now()}}return}

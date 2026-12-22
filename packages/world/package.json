@@ -3,11 +3,21 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "main": "dist/index.js",
+  "main": "dist/node.js",
   "types": "dist/index.d.ts",
-  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "exports": {
+    ".": {
+      "node": {
+        "types": "./dist/node.d.ts",
+        "default": "./dist/node.js"
+      },
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./world.bin": "./dist/world.bin"
+  },
   "scripts": {
-    "build": "tsc -p tsconfig.json && node -e \"for(const f of ['generate.js','generate.d.ts'])require('fs').copyFileSync('src/'+f,'dist/'+f)\"",
+    "build": "tsc -p tsconfig.json && node -e \"for(const f of ['generate.js','generate.d.ts'])require('fs').copyFileSync('src/'+f,'dist/'+f)\" && node scripts/build-asset.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   }

@@ -1,18 +1,20 @@
 import { VIEW_DISTANCE, levelForXp, type ServerPacket } from '@hollowmere/shared';
 import type { GameData, Npc } from '@hollowmere/game-data';
-import { DIRS, TILE, inDeepwild, spawnMonsters, type World } from '@hollowmere/world';
+import { DIRS, TILE, deepwildLevel, inDeepwild, spawnMonsters, type World } from '@hollowmere/world';
 import type { GameEngine, PlayerState } from './engine.js';
 import type { Gameplay } from './gameplay.js';
 
 /** Monster ids start here so they never clash with player (account) ids in packets. */
 export const NPC_ID_BASE = 1_000_000_000;
-/** In the Deepwild, players can only fight others within this many combat levels. */
-export const PVP_LEVEL_RANGE = 10;
 const UNARMED_SPEED = 4;
 const AGGRO_RANGE = 3;
 const LEASH_FROM_SPAWN = 9;
 const LEASH_FROM_TARGET = 12;
 const WANDER_RANGE = 4;
+/** Monsters are filed by squares of this many tiles. */
+const CELL = 32;
+/** Monsters with no player this close stand still; they cost nothing until somebody comes by. */
+const ACTIVE_RANGE = 40;
 const HP_REGEN_TICKS = 100;
 /** Weapon traits that make each weapon type play differently. */
 const CRIT = { dagger: 0.15 } as Record<string, number>;
@@ -71,6 +73,10 @@ export class Combat {
   readonly monsters = new Map<number, Monster>();
   readonly fighters = new Map<number, Fighter>();
   private readonly occupied = new Set<number>();
+  /** Living monsters by the square they stand in, the fallen awaiting respawn, and those with a target. */
+  private readonly cells = new Map<number, Set<Monster>>();
+  private readonly dead = new Set<Monster>();
+  private readonly engaged = new Set<Monster>();
   private hits: [0 | 1, number, number, number, number, number][] = [];
   private swings: [0 | 1, number, 0 | 1, number, number, number][] = [];
   private shots: { from: [0 | 1, number]; to: [0 | 1, number]; look: ShotLook; x: number; y: number }[] = [];
@@ -81,12 +87,32 @@ export class Combat {
       const def = byKey.get(s.kind);
       if (!def) return;
       const id = NPC_ID_BASE + i;
-      this.monsters.set(id, { id, def, x: s.x, y: s.y, sx: s.x, sy: s.y, hp: def.hitpoints, dead: false, respawnAt: 0, target: null, timer: 0, damage: new Map() });
+      const m: Monster = { id, def, x: s.x, y: s.y, sx: s.x, sy: s.y, hp: def.hitpoints, dead: false, respawnAt: 0, target: null, timer: 0, damage: new Map() };
+      this.monsters.set(id, m);
       this.occupied.add(s.y * this.world.W + s.x);
+      this.file(m);
     });
   }
   private get world(): World {
     return this.engine.world;
+  }
+  private cellOf(x: number, y: number) {
+    return Math.floor(y / CELL) * 4096 + Math.floor(x / CELL);
+  }
+  private file(m: Monster) {
+    const key = this.cellOf(m.x, m.y);
+    let set = this.cells.get(key);
+    if (!set) this.cells.set(key, (set = new Set()));
+    set.add(m);
+  }
+  private unfile(m: Monster) {
+    this.cells.get(this.cellOf(m.x, m.y))?.delete(m);
+  }
+  /** The keys of the squares that come within `range` of a spot. */
+  private cellsAround(x: number, y: number, range: number, into: Set<number>) {
+    for (let cy = Math.floor((y - range) / CELL); cy <= Math.floor((y + range) / CELL); cy++)
+      for (let cx = Math.floor((x - range) / CELL); cx <= Math.floor((x + range) / CELL); cx++) into.add(cy * 4096 + cx);
+    return into;
   }
   private cheb(ax: number, ay: number, bx: number, by: number) {
     return Math.max(Math.abs(ax - bx), Math.abs(ay - by));
@@ -100,7 +126,7 @@ export class Combat {
   }
   leave(id: number) {
     this.fighters.delete(id);
-    for (const m of this.monsters.values()) if (m.target === id) this.reset(m);
+    for (const m of this.engaged) if (m.target === id) this.reset(m);
   }
   /** Walking somewhere else stops the player attacking. */
   stop(id: number) {
@@ -127,7 +153,10 @@ export class Combat {
     if (!a || !b) return 'There is nobody there.';
     if (!inDeepwild(this.world, p.x, p.y)) return 'You can only fight other players in the Deepwild.';
     if (!inDeepwild(this.world, o.x, o.y)) return `${o.name} is safe outside the Deepwild.`;
-    if (Math.abs(this.combatLevel(a.xp) - this.combatLevel(b.xp)) > PVP_LEVEL_RANGE) return `${o.name} is too far from your combat level to fight.`;
+    // The deeper you both stand, the wider the gap in combat levels that may fight; the shallower of the two decides.
+    const reach = Math.min(deepwildLevel(this.world, p.x, p.y), deepwildLevel(this.world, o.x, o.y));
+    const gap = Math.abs(this.combatLevel(a.xp) - this.combatLevel(b.xp));
+    if (gap > reach) return `${o.name} is ${gap} combat levels from you, and this far in only ${reach} apart may fight. You must both move deeper into the Deepwild.`;
     return null;
   }
   private attackPlayer(p: PlayerState, targetId: number) {
@@ -233,17 +262,23 @@ export class Combat {
 
   tick() {
     const now = this.engine.tick;
-    for (const m of this.monsters.values()) {
-      if (m.dead) {
-        if (now >= m.respawnAt && !this.occupied.has(m.sy * this.world.W + m.sx)) {
-          m.dead = false;
-          m.hp = m.def.hitpoints;
-          this.moveTo(m, m.sx, m.sy);
-        }
-        continue;
+    for (const m of this.dead) {
+      if (now >= m.respawnAt && !this.occupied.has(m.sy * this.world.W + m.sx)) {
+        this.dead.delete(m);
+        m.dead = false;
+        m.hp = m.def.hitpoints;
+        m.x = m.sx;
+        m.y = m.sy;
+        this.occupied.add(m.y * this.world.W + m.x);
+        this.file(m);
       }
-      this.monsterTick(m);
     }
+    // Only monsters near a player act. They are gathered first, so one that wanders into the next square is not ticked twice.
+    const near = new Set<number>();
+    for (const p of this.engine.players.values()) this.cellsAround(p.x, p.y, ACTIVE_RANGE, near);
+    const awake = new Set<Monster>(this.engaged);
+    for (const key of near) for (const m of this.cells.get(key) ?? []) awake.add(m);
+    for (const m of awake) if (!m.dead) this.monsterTick(m);
     for (const p of this.engine.players.values()) {
       const f = this.fighters.get(p.id);
       const d = this.gp.data.get(p.id);
@@ -264,15 +299,22 @@ export class Combat {
 
   private moveTo(m: Monster, x: number, y: number) {
     this.occupied.delete(m.y * this.world.W + m.x);
+    const moved = this.cellOf(x, y) !== this.cellOf(m.x, m.y);
+    if (moved) this.unfile(m);
     m.x = x;
     m.y = y;
+    if (moved) this.file(m);
     this.occupied.add(y * this.world.W + x);
   }
   private playerAt(x: number, y: number) {
-    for (const p of this.engine.players.values()) if (p.x === x && p.y === y) return true;
-    return false;
+    return this.engine.playersWithin(x, y, 0).length > 0;
+  }
+  private engage(m: Monster, id: number) {
+    m.target = id;
+    this.engaged.add(m);
   }
   private reset(m: Monster) {
+    this.engaged.delete(m);
     m.target = null;
     m.hp = m.def.hitpoints;
     m.damage.clear();
@@ -283,10 +325,10 @@ export class Combat {
     if (m.target !== null && !target) this.reset(m);
     if (!target) {
       if (m.def.aggressive) {
-        for (const p of this.engine.players.values()) {
+        for (const p of this.engine.playersWithin(m.x, m.y, AGGRO_RANGE)) {
           const d = this.gp.data.get(p.id);
-          if (d && this.cheb(m.x, m.y, p.x, p.y) <= AGGRO_RANGE && this.combatLevel(d.xp) < m.def.combatLevel * 2) {
-            m.target = p.id;
+          if (d && this.combatLevel(d.xp) < m.def.combatLevel * 2) {
+            this.engage(m, p.id);
             m.timer = 1;
             return;
           }
@@ -363,7 +405,7 @@ export class Combat {
     if (f.timer > 0) return;
     f.timer = a.speed;
     if (m.target === null) {
-      m.target = p.id;
+      this.engage(m, p.id);
       m.timer = Math.max(m.timer, 2);
     }
     const d = this.gp.data.get(p.id)!;
@@ -412,6 +454,7 @@ export class Combat {
       if (!a.ammoItem) { f.target = null; return this.gp.say(p, `You have no ${a.needsAmmo === 'bolt' ? 'bolts' : 'arrows'} for your weapon.`, 'bad'); }
       this.gp.consumeAmmo(p, d, a.ammoItem);
     }
+    od.pvpAt = this.engine.tick;
     if (a.shot) this.shots.push({ from: [1, p.id], to: [1, o.id], look: a.shot, x: p.x, y: p.y });
     this.swings.push([1, p.id, 1, o.id, p.x, p.y]);
     const dmg = this.roll1(a, this.playerDefence(o.id, a.style), od.hp);
@@ -426,6 +469,9 @@ export class Combat {
     m.dead = true;
     m.respawnAt = this.engine.tick + m.def.respawnTicks;
     this.occupied.delete(m.y * this.world.W + m.x);
+    this.unfile(m);
+    this.dead.add(m);
+    this.engaged.delete(m);
     for (const f of this.fighters.values()) if (f.target === m.id) f.target = null;
     m.target = null;
     m.damage.clear();
@@ -447,7 +493,7 @@ export class Combat {
     const d = this.gp.data.get(p.id)!;
     const f = this.fighters.get(p.id);
     if (f) f.target = null;
-    for (const m of this.monsters.values()) if (m.target === p.id) this.reset(m);
+    for (const m of this.engaged) if (m.target === p.id) this.reset(m);
     for (const of of this.fighters.values()) if (of.target === p.id) of.target = null;
     const at = { x: p.x, y: p.y };
     const deep = inDeepwild(this.world, at.x, at.y);
@@ -492,8 +538,8 @@ export class Combat {
       const move: [number, number, number][] = [];
       const gone: number[] = [];
       const now = new Set<number>();
-      for (const m of this.monsters.values()) {
-        if (m.dead || this.cheb(m.x, m.y, p.x, p.y) > VIEW_DISTANCE) continue;
+      for (const key of this.cellsAround(p.x, p.y, VIEW_DISTANCE, new Set())) for (const m of this.cells.get(key) ?? []) {
+        if (this.cheb(m.x, m.y, p.x, p.y) > VIEW_DISTANCE) continue;
         now.add(m.id);
         const was = f.seen.get(m.id);
         if (!was) add.push([m.id, m.def.key, m.x, m.y, m.hp, m.def.hitpoints]);
