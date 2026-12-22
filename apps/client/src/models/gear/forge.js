@@ -3,7 +3,7 @@
 
 /* [roughness, metalness, emissive]. The small emissive is a floor, not a glow: it keeps dark metals from
    crushing to a silhouette on a phone at night. */
-export const STEEL = [0.46, 0.4, 0.05], EDGE = [0.34, 0.5, 0.1], DEEP = [0.7, 0.25, 0.02], WRAP = [0.85, 0, 0.03], RAG = [0.95, 0, 0.02];
+export const STEEL = [0.52, 0.38, 0.045], EDGE = [0.42, 0.45, 0.08], DEEP = [0.72, 0.25, 0.02], WRAP = [0.85, 0, 0.03], RAG = [0.95, 0, 0.02];
 export const OCT = 8;
 
 const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];

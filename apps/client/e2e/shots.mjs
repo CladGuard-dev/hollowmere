@@ -47,7 +47,7 @@ const DEEPWILD = {
 };
 const MONS1 = ['mudling', 'sheep', 'boar', 'thornwolf', 'duskbear', 'weavespider'], MONS2 = ['basilisk', 'rune_moth', 'wyvern', 'wraith', 'gloomdrake', 'void_beast'];
 // The studio: models alone on a bare floor, for judging shape, gear and draw calls.
-const st = (studio) => ({ at: OPEN, hour: 12, yaw: 0, pitch: 0.35, dist: 8, studio });
+const st = (studio) => ({ at: OPEN, hour: studio.hour ?? 12, yaw: 0, pitch: 0.35, dist: 8, studio });
 const STUDIO = Object.fromEntries(Object.entries(studioScenes()).map(([k, v]) => [k, st(v)]));
 export const SCENES = {
   village: { at: S('Hollowmere'), hour: 11, yaw: 0.55, pitch: 0.6, dist: 14 },

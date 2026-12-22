@@ -2246,7 +2246,7 @@ globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,house
   studio(sp){const root=new THREE.Group(),hidden=[],gy=gh(P.x,P.y),cx=P.x+.5,cz=P.y+.5,box=new THREE.Box3(),tmp=new THREE.Box3();
     const models=sp.items.map(studioModel); /* first: dressing the player puts it back in the scene */
     for(const o of scene.children)if(o.visible&&!o.isLight&&o!==sun.target){o.visible=false;hidden.push(o)}
-    const floor=new THREE.Mesh(new THREE.PlaneGeometry(80,80).rotateX(-Math.PI/2),std(sp.ground||0x4a4636,1));floor.position.set(cx,gy,cz);floor.receiveShadow=true;
+    const floor=new THREE.Mesh(new THREE.PlaneGeometry(80,80).rotateX(-Math.PI/2),std(sp.ground||0x4a4636,1));floor.position.set(cx,gy,cz);floor.receiveShadow=!sp.wall;
     if(sp.wall){floor.rotation.x=Math.PI/2;floor.position.z=cz-.6} /* a backdrop for things hung in rows */root.add(floor);
     const cols=sp.cols||sp.items.length,rows=Math.ceil(sp.items.length/cols),dx=sp.dx||1.3,dz=sp.dz||1.8;
     sp.items.forEach((it,n)=>{const w=new THREE.Group(),o=models[n];o.position.set(0,o.userData.lift||0,0);w.add(o);w.rotation.y=it.yaw??sp.turn??0;

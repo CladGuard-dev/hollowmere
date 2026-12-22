@@ -4,21 +4,21 @@
 
 export const METAL_LOOK = [
   null,
-  // 1 tin: dull, dented, patched scrap
-  { plate: 0x858a86, edge: 0xc2c4ba, deep: 0x55564e, patch: 0x7a6450, under: 0x54462f, cloth: 0x5a4a32, strap: 0x46301e, accent: 0x8a5236 },
+  // 1 tin: dull, dented, rust-patched scrap
+  { plate: 0x66695f, edge: 0x93958a, deep: 0x44443c, patch: 0x70503a, under: 0x473a28, cloth: 0x463a28, strap: 0x362418, accent: 0x704028 },
   // 2 bronze: antique lamellar, verdigris in the recesses, oxblood lacing
-  { plate: 0x9c6c38, edge: 0xdcae68, deep: 0x4d5e48, patch: 0x7c5530, under: 0x4a3026, cloth: 0x62261c, strap: 0x5a2a1c, accent: 0x5f8272 },
+  { plate: 0x70492a, edge: 0xac7e46, deep: 0x34443a, patch: 0x57391f, under: 0x34221c, cloth: 0x441a14, strap: 0x3c1c12, accent: 0x476456 },
   // 3 iron: plain soldier's kit
-  { plate: 0x6c7074, edge: 0xb4b8b8, deep: 0x44474a, patch: 0x5a5c5e, under: 0x4a4c50, cloth: 0x4a4636, strap: 0x46301e, accent: 0x8c8e8a },
-  // 4 black steel: blackened and angular, bright worn edges, heavy pale rivets
-  { plate: 0x45474e, edge: 0x9a9ca6, deep: 0x26272c, patch: 0x56585f, under: 0x4c1e1e, cloth: 0x561c1e, strap: 0x2c201a, accent: 0xb4b2ac },
+  { plate: 0x4c5056, edge: 0x868a8e, deep: 0x303236, patch: 0x404246, under: 0x36383c, cloth: 0x343226, strap: 0x362418, accent: 0x66686a },
+  // 4 black steel: blackened and angular, worn edges, heavy pale rivets
+  { plate: 0x303138, edge: 0x6e707c, deep: 0x1c1d22, patch: 0x3c3e46, under: 0x321416, cloth: 0x3a1214, strap: 0x201612, accent: 0x8c8a84 },
   // 5 cobalt: knightly, fluted, brass-bound
-  { plate: 0x44689a, edge: 0x9cbade, deep: 0x243650, patch: 0x355480, under: 0x525a68, cloth: 0x1e2c4c, strap: 0x3a281a, accent: 0xb89650 },
+  { plate: 0x2a466e, edge: 0x6286b0, deep: 0x182844, patch: 0x203a5c, under: 0x3a404a, cloth: 0x141e36, strap: 0x2a1c12, accent: 0x8a6e38 },
   // 6 gold-plate: ceremonial and tarnished, dark iron beneath
-  { plate: 0xaa8a38, edge: 0xecd47e, deep: 0x5e5430, patch: 0x66645a, under: 0x55524a, cloth: 0x52182a, strap: 0x3a241c, accent: 0xd8b858 },
+  { plate: 0x7a5e22, edge: 0xb8923e, deep: 0x3e3820, patch: 0x45443c, under: 0x3a3832, cloth: 0x3a0e1c, strap: 0x2a1812, accent: 0x9c7e34 },
   // 7 gloomstone: cut stone, faceted and lopsided
-  { plate: 0x6c5c86, edge: 0xb29ed0, deep: 0x3c3252, patch: 0x57486e, under: 0x2e2838, cloth: 0x2a2036, strap: 0x2a2028, accent: 0x8a76ac },
+  { plate: 0x3c3a56, edge: 0x6a6a94, deep: 0x222234, patch: 0x302e48, under: 0x1e1c28, cloth: 0x181828, strap: 0x1c1a22, accent: 0x4c4a78 },
   // 8 voidalloy: split plates with a thin seam of light between them
-  { plate: 0x474d5e, edge: 0x939cb6, deep: 0x23252f, patch: 0x383c4a, under: 0x262a36, cloth: 0x1c1e2a, strap: 0x23222a, accent: 0x6c7690, glow: 0x2fbdbd },
+  { plate: 0x30343f, edge: 0x646c84, deep: 0x181a22, patch: 0x262a36, under: 0x1a1e28, cloth: 0x12141e, strap: 0x18171e, accent: 0x464e64, glow: 0x25a6a6 },
 ];
 export const metalOf = (tier) => METAL_LOOK[Math.max(1, Math.min(8, tier || 1))];

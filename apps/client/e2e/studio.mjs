@@ -52,7 +52,7 @@ function kit(i, heavy, { weapon = 'longsword', shield = true, cape = false } = {
 }
 const FEM = { female: true, hairStyle: 1, hair: 0x6a3a22 };
 const four = (items, extra = {}) => ({ items, cols: 4, dx: 1.02, turn: 0.42, pitch: 0.07, pad: 1.02, sun: DAYLIGHT, ground: 0x565044, ...extra });
-const wall = (items, extra = {}) => ({ items, wall: true, cols: 8, pitch: 0, pad: 1.03, sun: [-4, 5, 7], ground: 0x4e483e, ...extra });
+const wall = (items, extra = {}) => ({ items, wall: true, cols: 8, pitch: 0, pad: 1.03, sun: [-9, 8, 4], ground: 0x4e483e, ...extra });
 const hung = (types, turn = 0.35) => types.flatMap((t) => METAL.map((m) => ({ weapon: `${m}_${t}`, yaw: turn })));
 function metalScenes() {
   const low = [0, 1, 2, 3], high = [4, 5, 6, 7], all = [...low, ...high];
@@ -61,7 +61,7 @@ function metalScenes() {
     melee_great: wall(hung(['longsword', 'battleaxe', 'twohander']), { dx: 0.58, dz: 1.55 }),
     shields: wall([true, false].flatMap((h) => all.map((i) => ({ shield: ['metal', i + 1, h], yaw: h ? 1.35 : 1.35 }))), { cols: 4, dx: 0.56, dz: 0.76 }),
     shields_back: wall([true, false].flatMap((h) => all.map((i) => ({ shield: ['metal', i + 1, h], yaw: -1.9 }))), { cols: 8, dx: 0.56, dz: 0.8 }),
-    metal_night: { items: [true, false].flatMap((h) => all.map((i) => ({ eq: kit(i, h) }))), cols: 8, dx: 1.05, dz: 2.6, turn: 0.42, pitch: 0.16 },
+    metal_night: { items: [true, false].flatMap((h) => all.map((i) => ({ eq: kit(i, h) }))), cols: 8, dx: 1.05, dz: 2.6, turn: 0.42, pitch: 0.16, hour: 23, ground: 0x565044 },
     metal_female: four([1, 3, 5, 7].map((i) => ({ eq: kit(i, true, { weapon: null, shield: false }), look: FEM }))),
     metal_female_light: four([1, 3, 5, 7].map((i) => ({ eq: kit(i, false, { weapon: null, shield: false }), look: FEM }))),
     metal_mixed: four([
