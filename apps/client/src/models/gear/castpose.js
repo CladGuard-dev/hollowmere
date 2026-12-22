@@ -13,7 +13,7 @@ const CAST = [
   [1, ...READY],
 ];
 /** When the thrust lands, as a fraction of the swing: the spell leaves the staff then. */
-export const RELEASE = 0.22;
+export const RELEASE = 0.27;
 const at = new Array(10).fill(0);
 function sample(k) {
   let i = 0;

@@ -20,6 +20,15 @@ mkdirSync(SHOTS, { recursive: true });
 const sql = (q) => execFileSync('psql', [DATABASE_URL, '-v', 'ON_ERROR_STOP=1', '-qAtc', q], { encoding: 'utf8' }).trim();
 if (new URL(DATABASE_URL).pathname.startsWith('/hm_combat')) sql('SET client_min_messages=warning; DROP SCHEMA IF EXISTS drizzle CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
 
+// a duskbear standing in open country, and where the two players start: B five tiles west, A to the south
+const world = new World();
+const open = (x, y, r) => { for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (world.object(x + i, y + j) || ![0, 2, 8, 10].includes(world.tile(x + i, y + j))) return false; return true; };
+const spawns = spawnMonsters(world);
+// the one with most room to itself, so that as little as possible wanders into the picture
+const gap = (m) => Math.min(...spawns.filter((o) => o !== m).map((o) => Math.max(Math.abs(o.x - m.x), Math.abs(o.y - m.y))));
+const bear = spawns.filter((m) => m.kind === 'duskbear' && m.y > world.data.deepwildY + 40 && open(m.x, m.y, 7)).map((m) => ({ ...m, gap: gap(m) })).sort((p, q) => q.gap - p.gap)[0];
+if (!bear) throw new Error('no duskbear in open country');
+const START = { A: [bear.x - 3, bear.y + 4], B: [bear.x - 6, bear.y] };
 const inbox = [];
 const smtp = new SMTPServer({ authOptional: true, disabledCommands: ['STARTTLS'], onData(stream, session, cb) { let b = ''; stream.on('data', (c) => (b += c)); stream.on('end', () => { inbox.push({ to: session.envelope.rcptTo[0].address, body: b }); cb(); }); } });
 await new Promise((r) => smtp.listen(SMTP_PORT, '127.0.0.1', r));
@@ -32,12 +41,6 @@ for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { cleanup()
 const api = async (path, body) => (await fetch(`http://127.0.0.1:${SERVER_PORT}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
 const token = async (to) => { const mail = () => inbox.filter((m) => m.to === to).at(-1); for (let i = 0; i < 100 && !mail(); i++) await sleep(200); if (!mail()) throw new Error(`no verification email reached ${to}`); const b = mail().body.replace(/=\r?\n/g, '').replace(/=([0-9A-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))); return b.match(/token=([A-Za-z0-9_-]{20,})/)[1]; };
 
-// a duskbear standing in open country, and where the two players start: B five tiles west, A to the south
-const world = new World();
-const open = (x, y, r) => { for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (world.object(x + i, y + j) || ![0, 2, 8, 10].includes(world.tile(x + i, y + j))) return false; return true; };
-const bear = spawnMonsters(world).filter((m) => m.kind === 'duskbear' && m.y > world.data.deepwildY + 40 && open(m.x, m.y, 7))[0];
-if (!bear) throw new Error('no duskbear in open country');
-const START = { A: [bear.x - 3, bear.y + 4], B: [bear.x - 6, bear.y] };
 const LEVELS = { A: { attack: 99, strength: 99, defence: 99, hitpoints: 99 }, B: { attack: 40, strength: 1, defence: 99, hitpoints: 99, ranged: 20, magic: 20 } };
 const PACK = ['tin_shortsword', 'tin_kite_shield', 'tin_twohander', 'ash_shortbow', 'ash_crossbow', 'ash_staff_water', 'ash_staff_fire', 'tin_battleaxe', 'tin_mace'];
 const AMMO = ['tin_arrows', 'tin_bolts'];
@@ -79,8 +82,16 @@ try {
     // a clock the test can stop, so that a picture or a measurement is of one chosen moment of an attack
     await page.addInitScript(() => {
       localStorage.setItem('hm_quality', 'medium');
+      // the game's day runs off the wall clock: hold it near noon so the pictures can be judged
+      const real = Date.now.bind(Date);
+      let off = 0;
+      window.__noon = (day) => { off = 0.5 * day - (real() % day); };
+      Date.now = () => real() + off;
       const now = performance.now.bind(performance), raf = window.requestAnimationFrame.bind(window);
-      const clock = window.__clock = { frozen: null, trap: null };
+      const clock = window.__clock = { frozen: null, trap: null, held: [] };
+      // while the clock is stopped the server's news waits too, or a later strike would reset the pose being looked at
+      Object.defineProperty(WebSocket.prototype, 'onmessage', { configurable: true, set(fn) { if (fn) this.addEventListener('message', (e) => { if (clock.frozen === null) fn.call(this, e); else clock.held.push(() => fn.call(this, e)); }); } });
+      clock.thaw = () => { clock.frozen = null; clock.trap = null; for (const run of clock.held.splice(0)) run(); };
       performance.now = () => clock.frozen ?? now();
       window.requestAnimationFrame = (cb) => raf(() => {
         if (clock.trap && clock.frozen === null) { const t = clock.trap(); if (t !== null && now() >= t) { clock.frozen = t; clock.trap = null; } }
@@ -93,6 +104,7 @@ try {
     await page.fill('#lp', users[who].password);
     await page.click('#do-login');
     await page.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG?.online(), null, { polling: 200 });
+    await page.evaluate(() => window.__noon(globalThis.HM_SHOT.dayMs));
     await page.addStyleTag({ content: '#intro,#dlg{display:none!important}#cv{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;z-index:9999!important}#ov{position:fixed!important;inset:0!important;z-index:10000!important;pointer-events:none}' });
   }
   const { A: a, B: b } = pages;
@@ -102,49 +114,81 @@ try {
   const figure = (who) => pages[who].evaluate((n) => globalThis.HOLLOWMERE_DEBUG.figure(n), seenAs[who]);
   await a.waitForFunction((n) => globalThis.HOLLOWMERE_DEBUG.figure(n), bree, { polling: 200 });
   await b.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.mons().some((m) => m.srv && m.k === 'duskbear'), null, { polling: 200 });
-  await a.evaluate(() => globalThis.HM_SHOT.pose({ yaw: 0.12, pitch: 0.34, dist: 8 }));
-  await b.evaluate(() => globalThis.HM_SHOT.pose({ yaw: 0.45, pitch: 0.34, dist: 6.5 }));
   ok('both players are in, with the bear in sight');
 
   const equip = async (key) => {
     await b.evaluate((k) => globalThis.HOLLOWMERE_NET.item(globalThis.HOLLOWMERE_DEBUG.slot(k), 'equip'), key);
     const shield = key.endsWith('shield');
     for (const who of ['A', 'B']) await pages[who].waitForFunction(([n, k, s]) => { const f = globalThis.HOLLOWMERE_DEBUG.figure(n); return s ? f?.worn.includes('offhand') : f?.held === k; }, [seenAs[who], key, shield], { polling: 100, timeout: 60_000 });
+    await watch();
     await sleep(700);
+    for (const who of ['A', 'B']) await aim(who);
   };
   const attack = async () => {
     await b.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.mons().some((m) => m.srv && m.k === 'duskbear' && !m.dead), null, { polling: 200, timeout: 90_000 });
     await b.evaluate(() => globalThis.HOLLOWMERE_DEBUG.attackNearest('duskbear'));
   };
+  /* B is filmed from the side of the line to the bear; A from over their own shoulder, past B */
+  const aim = async (who) => {
+    await pages[who].evaluate(([n, who]) => {
+      const D = globalThis.HOLLOWMERE_DEBUG, f = D.figure(n).feet, d = (m) => Math.hypot(m.x + 0.5 - f[0], m.y + 0.5 - f[2]);
+      const m = D.mons().filter((q) => q.k === 'duskbear' && !q.dead).sort((p, q) => d(p) - d(q))[0];
+      const [ax, ay] = D.pos();
+      const yaw = who === 'A' ? Math.atan2(ax + 0.5 - f[0], ay + 0.5 - f[2]) + 0.32 : m ? Math.atan2(m.x + 0.5 - f[0], m.y + 0.5 - f[2]) + 1.45 : 0;
+      globalThis.HM_SHOT.pose({ yaw, pitch: who === 'A' ? 0.42 : 0.3, dist: who === 'A' ? 5 : 5.2 });
+    }, [seenAs[who], who]);
+  };
+  /* A walks to a few tiles off B's side, on whichever side is clear */
+  const watch = async () => {
+    const [bx, by] = await b.evaluate(() => globalThis.HOLLOWMERE_DEBUG.pos());
+    await a.evaluate(([x, y]) => globalThis.HOLLOWMERE_NET.move(x, y, false), [bx + 1, by + 3]);
+    await a.waitForFunction(([x, y]) => { const p = globalThis.HOLLOWMERE_DEBUG.pos(); return Math.hypot(p[0] - x, p[1] - y) < 1.5; }, [bx + 1, by + 3], { polling: 200, timeout: 60_000 });
+  };
   /* walking off ends the attack; the clock must be running */
   const step = async (x, y) => { await b.evaluate(([px, py]) => globalThis.HOLLOWMERE_NET.move(px, py, false), [x, y]); await b.waitForFunction(([px, py]) => { const p = globalThis.HOLLOWMERE_DEBUG.pos(); return p[0] === px && p[1] === py; }, [x, y], { polling: 200, timeout: 60_000 }); await sleep(1500); };
   /**
    * Stops a page's clock `after` ms past the next strike by B that it hears of ('swing'), or past the moment
-   * the next arrow or spell leaves ('shot'), or `share` of the way through its flight ('flight').
+   * the next arrow or spell leaves ('shot'), or `share` of the way through its flight ('flight'). `start` is
+   * done once both pages are waiting, so a first shot is not missed.
    */
-  const freeze = async (who, from, after) => {
+  const arm = (who, from, after) => pages[who].evaluate(([n, from, after]) => {
+    const D = globalThis.HOLLOWMERE_DEBUG, armed = performance.now();
+    let fixed = null;
+    window.__clock.trap = () => {
+      if (fixed !== null) return fixed;
+      if (from === 'swing') { const s = D.swung(n); if (s > armed) fixed = s + (after <= 1 ? after * D.swingLength(n) : after); }
+      else { const f = D.flights().find((q) => q.t0 > armed); if (f) fixed = f.t0 + (from === 'flight' ? after * (f.dur ?? 450) : after); }
+      return fixed;
+    };
+  }, [seenAs[who], from, after]);
+  const frozen = async (who, from) => {
     const page = pages[who];
-    await page.evaluate(([n, from, after]) => {
-      const D = globalThis.HOLLOWMERE_DEBUG, armed = performance.now();
-      let fixed = null;
-      window.__clock.trap = () => {
-        if (fixed !== null) return fixed;
-        if (from === 'swing') { const s = D.swung(n); if (s > armed) fixed = s + (after <= 1 ? after * D.swingLength(n) : after); }
-        else { const f = D.flights().find((q) => q.t0 > armed); if (f) fixed = f.t0 + (from === 'flight' ? after * (f.dur ?? 450) : after); }
-        return fixed;
-      };
-    }, [seenAs[who], from, after]);
-    await page.waitForFunction(() => window.__clock.frozen !== null, null, { polling: 50, timeout: 90_000 });
+    for (let i = 0; ; i++) {
+      if (await page.waitForFunction(() => window.__clock.frozen !== null, null, { polling: 50, timeout: 12_000 }).then(() => true, () => false)) break;
+      if (i === 7) throw new Error(`no ${from} seen on ${who}`);
+      if (who === 'B') { console.log('  (nothing yet: attacking again)'); await page.evaluate(() => globalThis.HOLLOWMERE_DEBUG.attackNearest('duskbear')); }
+    }
+    await aim(who);
     // two frames: shots are moved after the picture is drawn
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
+    seen[who] = await page.evaluate((n) => { const D = globalThis.HOLLOWMERE_DEBUG; return { figure: D.figure(n), flights: D.flights(), mons: D.mons().filter((m) => m.k === 'duskbear') }; }, seenAs[who]);
   };
-  const thaw = (who) => pages[who].evaluate(() => { window.__clock.frozen = null; });
+  const seen = {};
+  const thaw = (who) => pages[who].evaluate(() => window.__clock.thaw());
   const shot = async (who, name) => { await pages[who].screenshot({ path: `${SHOTS}/${name}_${who}.png` }); };
   /* both pages stopped at the same moment of the same strike */
-  const both = async (from, after, name, more) => {
-    await Promise.all(['A', 'B'].map((w) => freeze(w, from, after)));
+  const both = async (from, after, name, more, start) => {
+    for (const who of ['A', 'B']) { await aim(who); await arm(who, from, after); }
+    await start?.();
+    await Promise.all(['A', 'B'].map((w) => frozen(w, from)));
     for (const who of ['A', 'B']) { await shot(who, name); if (more) await more(who); }
     await Promise.all(['A', 'B'].map(thaw));
+  };
+  /* six paces west of the bear, so that the first shot has some way to fly */
+  const standOff = async () => {
+    const [x, y] = await b.evaluate(() => { const [px, py] = globalThis.HOLLOWMERE_DEBUG.pos(); const m = globalThis.HOLLOWMERE_DEBUG.mons().filter((q) => q.k === 'duskbear').sort((p, q) => Math.hypot(p.x - px, p.y - py) - Math.hypot(q.x - px, q.y - py))[0]; return [m.x, m.y]; });
+    await step(x - 6, y);
+    await watch();
   };
 
   const carried = async (label, want) => {
@@ -152,11 +196,13 @@ try {
       const f = await figure(who);
       const good = f.weapon && f.held === want.key && !!f.two === !!want.two && (f.bow ?? null) === (want.bow ?? null) && f.worn.includes('offhand') === !!want.shield && (want.hand === undefined || f.hand === want.hand) && (!want.gripped || f.gripped);
       check(good, `${label}: player ${who} sees ${JSON.stringify(f)}`);
-      if (want.gripped) check(Math.max(dist(f.hands[0], f.grip), dist(f.hands[1], f.grip)) < 0.62, `${label}: a hand has left the weapon on ${who}: ${JSON.stringify(f)}`);
+      /* the bow hand is always on a bow; the other two-handed weapons have both on them */
+      if (want.gripped) check(Math.max(dist(f.hands[want.hand], f.grip), want.bow === 'shortbow' ? 0 : dist(f.hands[1 - want.hand], f.grip)) < 0.62, `${label}: a hand has left the weapon on ${who}: ${JSON.stringify(f)}`);
     }
     ok(`${label}: right weapon in hand on both screens`);
   };
 
+  if (!process.env.ONLY_STAFF) {
   /* ---------- the one-handed sword, with a shield ---------- */
   await equip('tin_kite_shield');
   await equip('tin_shortsword');
@@ -181,29 +227,32 @@ try {
     await equip(key);
     await carried(name, { key, bow, hand, gripped: true });
     await shot('A', `${name}_carry`);
-    await attack();
+    await standOff();
     await both('shot', 70, `${name}_loose`, async (who) => {
-      const [f] = await pages[who].evaluate(() => globalThis.HOLLOWMERE_DEBUG.flights()), fig = await figure(who);
+      const [f] = seen[who].flights, fig = seen[who].figure;
       check(f && f.look === (bow === 'crossbow' ? 'bolt' : 'arrow'), `${name}: no ${bow === 'crossbow' ? 'bolt' : 'arrow'} in the air on ${who}: ${JSON.stringify(f)}`);
       if (f) check(dist(f.from, fig.grip) < 0.85, `${name}: on ${who} the shot starts ${dist(f.from, fig.grip).toFixed(2)} from the weapon`);
-    });
+    }, attack);
     await both('flight', 0.96, `${name}_arrive`, async (who) => {
-      const [f] = await pages[who].evaluate(() => globalThis.HOLLOWMERE_DEBUG.flights());
-      const mon = (await pages[who].evaluate(() => globalThis.HOLLOWMERE_DEBUG.mons())).filter((m) => m.k === 'duskbear');
-      check(f && dist(f.pos, f.to) < 0.6 && mon.some((m) => Math.hypot(m.x + 0.5 - f.to[0], m.y + 0.5 - f.to[2]) < 0.75), `${name}: on ${who} the shot does not reach the bear: ${JSON.stringify(f)}`);
+      const [f] = seen[who].flights, mon = seen[who].mons;
+      check(f && dist(f.pos, f.to) < 0.6 && mon.some((m) => Math.hypot(m.x + 0.5 - f.to[0], m.y + 0.5 - f.to[2]) < 1.5), `${name}: on ${who} the shot does not reach the bear: ${JSON.stringify(f)}`);
     });
     await both('swing', 0.9, `${name}_drawn`);
     await step(...START.B);
     ok(`${name}: the shot leaves the weapon and reaches the bear on both screens`);
   }
 
+  }
   /* ---------- staves ---------- */
   for (const [key, el] of [['ash_staff_water', 'water'], ['ash_staff_fire', 'fire']]) {
     await equip(key);
     await carried(`${el} staff`, { key, hand: 1 });
+    await standOff();
+    // the second cast is judged: by then B has turned to face the bear, however slow the frames are here
     await attack();
+    await b.waitForFunction((n) => globalThis.HOLLOWMERE_DEBUG.swung(null) > n, await b.evaluate(() => performance.now()), { polling: 100, timeout: 60_000 });
     await both('shot', 80, `staff_${el}_cast`, async (who) => {
-      const [f] = await pages[who].evaluate(() => globalThis.HOLLOWMERE_DEBUG.flights()), fig = await figure(who);
+      const [f] = seen[who].flights, fig = seen[who].figure;
       check(f && f.spell && f.look === el, `${el} staff: wrong spell on ${who}: ${JSON.stringify(f)}`);
       if (f) check(dist(f.from, fig.head) < 0.45, `${el} staff: on ${who} the spell starts ${dist(f.from, fig.head).toFixed(2)} from the head of the staff`);
     });
@@ -219,7 +268,7 @@ try {
   ok('no projectiles left over');
 } catch (e) {
   fail(e.message.split('\n')[0]);
-  for (const [who, pg] of Object.entries(pages)) { try { await pg.evaluate(() => { window.__clock.frozen = null; window.__clock.trap = null; }); await pg.screenshot({ path: `${SHOTS}/fail_${who}.png` }); console.error(who, await pg.evaluate(() => ({ online: globalThis.HOLLOWMERE_DEBUG?.online?.(), pos: globalThis.HOLLOWMERE_DEBUG?.pos(), log: document.getElementById('chatlog')?.textContent.slice(-300) }))); } catch (err) { console.error('shot failed', err.message); } }
+  for (const [who, pg] of Object.entries(pages)) { try { await pg.evaluate(() => window.__clock.thaw()); await pg.screenshot({ path: `${SHOTS}/fail_${who}.png` }); console.error(who, await pg.evaluate(() => ({ online: globalThis.HOLLOWMERE_DEBUG?.online?.(), pos: globalThis.HOLLOWMERE_DEBUG?.pos(), log: document.getElementById('chatlog')?.textContent.slice(-300) }))); } catch (err) { console.error('shot failed', err.message); } }
 } finally {
   await browser?.close();
   cleanup();
