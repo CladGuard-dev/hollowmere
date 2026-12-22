@@ -34,3 +34,12 @@ test('designs that differ on the body differ in the pack', () => {
   }
   assert.deepEqual(same, []);
 });
+
+// the offline game keeps its older kit in the client; a stand-in definition is all these need
+test('the offline items have icon models too', () => {
+  const tool = ['worn_hatchet', 'worn_pick', 'dusk_hatchet', 'dusk_pick'];
+  const keys = ['coins', 'pine', 'ash', 'rust_ore', 'grey_ore', 'dusk_ore', 'rust_bar', 'grey_bar', 'dusk_bar', 'burnt', 'pelt', 'letter', 'hearthstone', 'ember', 'gem', 'ember_shield', 'ember_blade', 'tinderbox', 'net', 'rod', 'hammer', ...tool,
+    ...['rust', 'grey', 'dusk'].flatMap((t) => ['sword', 'blade', 'dagger', 'axe', 'mace', 'spear', 'helm', 'plate', 'shield'].map((w) => `${t}_${w}`))];
+  const def = (key) => ({ c: '#8a6a4a', tool: tool.includes(key), pk: key.endsWith('_pick') });
+  assert.deepEqual(keys.filter((k) => !(iconModel(k, def(k))?.tris > 0)), []);
+});

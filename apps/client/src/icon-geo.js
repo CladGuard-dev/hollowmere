@@ -35,12 +35,13 @@ function soup() {
       return api;
     },
     /** A part written with the kit, then moved as one. */
-    part(draw, f, grain) {
-      const P = pack([0, 0, 0], grain);
+    part(draw, f, light = 1) {
+      const P = pack([0, 0, 0]);
       draw(P);
       if (P.empty) return api;
       const g = P.build();
       api.add(g, f);
+      if (light !== 1) for (let i = api.c.length - g.attributes.color.array.length; i < api.c.length; i++) api.c[i] *= light;
       g.dispose();
       return api;
     },
@@ -58,7 +59,7 @@ const chain = (...steps) => (x, y, z) => steps.reduce((v, f) => f(v), [x, y, z])
  * Turns the soup to the camera (yaw, then tip towards the viewer, then roll on screen, in degrees) and
  * measures it. `inner` dims the insides of hollow things, so an empty helm reads as empty.
  */
-function frame(Q, [yaw = 0, pitch = 0, roll = 0] = [], inner = 1) {
+function frame(Q, [yaw = 0, pitch = 0, roll = 0] = [], inner = 1, fill = 1) {
   const f = chain(turnY(yaw * RAD), turnX(pitch * RAD), turnZ(roll * RAD)), p = Q.p, min = [1e9, 1e9, 1e9], max = [-1e9, -1e9, -1e9];
   for (let i = 0; i < p.length; i += 3) {
     const v = f(p[i], p[i + 1], p[i + 2]);
@@ -69,7 +70,7 @@ function frame(Q, [yaw = 0, pitch = 0, roll = 0] = [], inner = 1) {
   geo.setAttribute('color', new THREE.Float32BufferAttribute(Q.c, 3));
   geo.setAttribute('surf', new THREE.Float32BufferAttribute(Q.s, 3));
   geo.computeVertexNormals();
-  return { geo, min, max, inner, tris: p.length / 9 };
+  return { geo, min, max, inner, fill, tris: p.length / 9 };
 }
 
 /* ---------- worn gear, with nobody in it ---------- */
@@ -108,7 +109,7 @@ function armour(look, slot, tint) {
       }
       P.tube([[0, 0.93, 0, 0.146, 0.104], [0, 0.995, 0, 0.15, 0.11]], 10, tone(u.col, 0.7), HIDE, { capA: false, capB: false });
       G.legs(P, P, w, s, x, 1);
-    }, chain(([a, b, c]) => [a + s * 0.022, Y + (b - Y) * 0.8, c]));
+    }, chain(([a, b, c]) => [(a + s * 0.008) * 1.3, Y + (b - Y) * 0.74, c * 1.2]));
     view = [-22, 8]; inner = 0.4;
   } else if (slot === 'hands') {
     for (const s of SIDES) Q.part((P) => {
@@ -119,11 +120,15 @@ function armour(look, slot, tint) {
         P.box(0.022 * hk, 0.052 * hk, 0.024 * hk, [ax - s * 0.02, E - 0.272, 0.042], hc, HIDE, [0.35, 0, -s * 0.2]);
       }
       G.hands(P, w, s, ax, x);
-    }, chain(shift(-s * shoulderX(false), -(E - 0.22), 0), turnY(-s * 62 * RAD), turnZ(s * 24 * RAD), shift(s * 0.078, s * 0.012, s * 0.02)));
+    }, chain(shift(-s * shoulderX(false), 0, 0),
+      // the hand itself is small beside its cuff, so it is drawn larger than life
+      ([a, b, c]) => (b < E - 0.235 ? [a * 1.55, E - 0.235 + (b - E + 0.235) * 1.5, c * 1.55] : [a, b, c]),
+      // backs of both hands to the front, side by side on the slant
+      shift(0, -(E - 0.22), 0), turnY(-s * 84 * RAD), turnZ(Math.PI + 30 * RAD), shift(s * 0.07, s * 0.043, s * 0.02)));
     view = [0, 12]; inner = 0.45;
   } else if (slot === 'feet') {
-    for (const s of SIDES) Q.part((P) => G.feet(P, w, s, x, 1), chain(shift(-s * 0.095, 0, 0), turnY(-58 * RAD), shift(s * 0.07, s * -0.012, s * 0.07)));
-    view = [0, 20]; inner = 0.45;
+    for (const s of SIDES) Q.part((P) => G.feet(P, w, s, x, 1), chain(shift(-s * 0.095, 0, 0), turnY((w.heavy ? -46 : -34) * RAD), shift(s * 0.078, s * -0.012, s * 0.07)), 1.2);
+    view = [0, 22]; inner = 0.45;
   } else if (slot === 'offhand') {
     Q.part((P) => G.shield(P, w, -shoulderX(false), x));
     view = [look.family === 'fabric' && !look.heavy ? 62 : 68, 6, look.family === 'fabric' && !look.heavy ? -8 : 0];
@@ -132,12 +137,14 @@ function armour(look, slot, tint) {
       Q.part((P) => quiver(P, { back: w }, x, { straps: false }), (a, b, c) => [a * 1.5, b, c * 1.5]);
       view = [158, 6, -22];
     } else {
-      Q.part((P) => G.cape(P, w, x));
-      view = [152, 8];
+      Q.part((P) => G.cape(P, w, x), (a, b, c) => [a * 1.35, b, c * 1.35]);
+      view = [150, 8];
     }
   }
   if (tint) dyeSoup(Q, tint);
-  return frame(Q, view, inner);
+  // the two weights of one slot are sometimes cut alike: the light one is then also drawn smaller
+  const small = !look.heavy && ['legs', 'hands', 'feet', 'offhand', 'back'].includes(slot) && !w.quiver;
+  return frame(Q, view, inner, small ? (slot === 'hands' ? 0.93 : 0.86) : 1);
 }
 /** Repaints a design in one colour, keeping its light and shade: the old offline kit has no tier of its own. */
 function dyeSoup(Q, colour) {
@@ -149,14 +156,23 @@ function dyeSoup(Q, colour) {
 }
 
 /* ---------- weapons ---------- */
-// thin things are given a little more width than in the hand, or a blade is a hair at pack size
-const GIRTH = { dagger: 1.05, shortsword: 1.2, longsword: 1.4, twohander: 1.25, mace: 1.15, battleaxe: 1 };
+// Thin things are given more width than in the hand, or a blade is a hair at pack size. The swords share their
+// outlines, so their length in the frame says which is which: [width, share of the frame].
+const BLADE = { dagger: [1.3, 0.74], shortsword: [1.35, 0.87], longsword: [1.15, 1], twohander: [1.75, 1] };
 function melee(piece, tier, tint) {
-  const Q = soup(), g = meleeGeo(piece, tier), k = GIRTH[piece];
-  Q.add(g, (x, y, z) => [x * k, y, z * k]);
+  const Q = soup(), g = meleeGeo(piece, tier), P = g.attributes.position.array;
+  if (BLADE[piece]) {
+    const [k] = BLADE[piece];
+    Q.add(g, (x, y, z) => [x * k, y, z * k]);
+  } else { // hafted: the haft is drawn short and stout, so that the head that names it has room
+    let top = 0;
+    for (let i = 1; i < P.length; i += 3) top = Math.max(top, P[i]);
+    const cut = top * 0.62;
+    Q.add(g, (x, y, z) => (y > cut ? [x * 1.15, cut + (y - cut) * 1.15, z * 1.15] : [x * 1.35, cut + (y - cut) * 0.6, z * 1.35]));
+  }
   g.dispose();
   if (tint) dyeSoup(Q, tint);
-  return frame(Q, [piece === 'battleaxe' || piece === 'mace' ? 24 : 16, 8, -45]);
+  return frame(Q, [piece === 'battleaxe' || piece === 'mace' ? 24 : 16, 8, -45], 1, BLADE[piece]?.[1]);
 }
 function ranged(piece, tier) {
   const Q = soup();
@@ -164,15 +180,16 @@ function ranged(piece, tier) {
     Q.add(rangedGeo(piece, tier)); // cached by the game: not ours to dispose
     return frame(Q, [0, 68, 136]);
   }
-  Q.add(rangedGeo(piece, tier), (x, y, z) => [x * 1.9, y, z * 1.3]);
-  return frame(Q, [64, 4, -45]);
+  const stout = piece === 'shortbow';
+  Q.add(rangedGeo(piece, tier), (x, y, z) => [x * (stout ? 3 : 2.9), y, z * (stout ? 1.75 : 1.4)]);
+  return frame(Q, [64, 4, -45], 1, stout ? 0.83 : 1);
 }
 function staff(piece, tier) {
   const Q = soup(), g = staffGeo(piece, tier), head = g.userData.head, orb = orbGeo(piece.split('_')[1]);
-  // the head is what names a staff: the shaft below it is drawn short so the head has room
-  const short = (y) => (y < 0.6 ? 0.6 + (y - 0.6) * 0.42 : y);
-  Q.add(g, (x, y, z) => [x * 1.12, short(y), z * 1.12]);
-  if (orb) Q.add(orb, (x, y, z) => [x * 1.25, head + y * 1.25, z * 1.25], 1.5);
+  // the head is what names a staff: the shaft below it is drawn short and stout so the head has room
+  const cut = head - 0.3, place = (x, y, z) => (y < cut ? [x * 1.6, cut + (y - cut) * 0.2, z * 1.6] : [x * 1.3, y, z * 1.3]);
+  Q.add(g, place);
+  if (orb) Q.add(orb, (x, y, z) => [x * 1.7, head + y * 1.7, z * 1.7], 1.5);
   return frame(Q, [18, 8, -45]);
 }
 
@@ -183,9 +200,13 @@ function ammo(piece, tier) {
     [[-0.075, -0.03, -14], [0, 0.035, 0], [0.075, -0.03, 14], [-0.038, -0.11, -36], [0.04, -0.115, 30]].forEach(([dx, dy, a], i) => Q.part((P) => shaft(P, tier, -0.1, 0, { vanes: 0 }), chain(([x, y, z]) => [x * 1.7, z + 0.05, y * 1.7], turnZ(a * RAD), shift(dx, dy, i * 0.01))));
     return frame(Q, [0, 10, 0]);
   }
-  const long = bolt ? 0.22 : 0.3, wide = bolt ? 1.9 : 2.3;
-  [-1, 0, 1].forEach((i) => Q.part((P) => shaft(P, tier, -long, long + (i ? 0 : 0.03), { bolt, vanes: bolt ? 2 : 3 }),
-    chain(([x, y, z]) => [x * wide, z, y * wide], turnY(25 * RAD), turnZ(i * (bolt ? 13 : 9) * RAD), shift(i * (bolt ? 0.085 : 0.075), 0, i * 0.02))));
+  if (bolt) { // short, thick and laid side by side, where arrows are long and fanned
+    [-1.5, -0.5, 0.5, 1.5].forEach((i) => Q.part((P) => shaft(P, tier, -0.2, 0.2, { bolt, vanes: 2 }),
+      chain(([x, y, z]) => [x * 2.2, z, y * 2.2], turnY(20 * RAD), shift(i * 0.084, (i % 2 ? 1 : -1) * 0.025, Math.abs(i) * 0.01))));
+    return frame(Q, [0, 8, -45], 1, 0.9);
+  }
+  [-1, 0, 1].forEach((i) => Q.part((P) => shaft(P, tier, -0.3, 0.3 + (i ? 0 : 0.03), { vanes: 3 }),
+    chain(([x, y, z]) => [x * 2.3, z, y * 2.3], turnY(25 * RAD), turnZ(i * 9 * RAD), shift(i * 0.075, 0, i * 0.02))));
   return frame(Q, [0, 8, -45]);
 }
 /** A tool head of the metal it is made from, on a haft. `colour` overrides for the old offline tools. */
@@ -346,16 +367,16 @@ function material(piece, look) {
   if (piece === 'material') {
     Q.part((P) => {
       const cloth = tone(f.cloth, 1.25);
-      // a bolt rolled on a board, its end loosed
-      P.tube([[-0.32, 0.08, 0, 0.17], [0.3, 0.08, 0, 0.17]], 10, cloth, CLOTH, { capA: false, capB: false });
-      for (const s of SIDES) { const x = s > 0 ? 0.3 : -0.32; [[0.17, cloth], [0.125, tone(cloth, 0.62)], [0.085, tone(cloth, 1.05)], [0.045, DARKWOOD]].forEach(([r, col], n) => P.tube([[x + s * n * 0.004, 0.08, 0, r], [x + s * (n * 0.004 + 0.004), 0.08, 0, 0.001]], 10, col, CLOTH, { capB: false })); }
-      P.box(0.62, 0.3, 0.025, [-0.01, -0.13, 0.175], cloth, CLOTH, [-0.12, 0, 0]);
-      P.box(0.62, 0.045, 0.03, [-0.01, -0.235, 0.194], f.trim, CLOTH, [-0.12, 0, 0]);
-      for (const x of [-0.2, 0.17]) P.tube([[x, 0.08, 0, 0.176], [x + 0.05, 0.08, 0, 0.176]], 10, f.trim, CLOTH, { capA: false, capB: false });
-      if (t >= 3) bevel(P, ngon(t === 4 || t === 7 ? 4 : t === 5 ? 8 : t === 8 ? 3 : 6, 0.065), faceZ(-0.02, -0.09, 0.2, 0.12), 0.012, { face: f.glow || f.edge, edge: f.trim, one: true });
-      if (t === 6) for (const x of [-0.24, -0.08, 0.1, 0.24]) P.spike([x, -0.26, 0.2], [x + 0.02, -0.38, 0.21], 0.035, f.trim, RAG);
+      // a bolt on the slant, its end loosed and falling in folds
+      P.tube([[-0.34, 0.1, 0, 0.14], [0.34, 0.1, 0, 0.14]], 11, cloth, CLOTH, { capA: false, capB: false });
+      for (const s of SIDES) [[0.14, tone(cloth, 1.2)], [0.105, tone(cloth, 0.55)], [0.07, tone(cloth, 1.15)], [0.035, DARKWOOD]].forEach(([r, col], n) => P.tube([[s * (0.34 + n * 0.004), 0.1, 0, r], [s * (0.344 + n * 0.004), 0.1, 0, 0.001]], 11, col, CLOTH, { capB: false }));
+      const at = (i, j) => [-0.29 + i * 0.092 + j * 0.025, [0.06, -0.14, -0.3][j] - (j === 2 && i % 2 ? 0.05 : 0), 0.14 + j * 0.02 + (i % 2 ? 0.045 : -0.02) * (j ? 1 : 0.2)];
+      for (let j = 0; j < 2; j++) for (let i = 0; i < 6; i++) P.quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), tone(cloth, i % 2 ? 0.8 : 1.1), CLOTH);
+      for (let i = 0; i < 6; i++) P.tube([[...at(i, 2), 0.016], [...at(i + 1, 2), 0.016]], 4, f.trim, CLOTH);
+      for (const x of [-0.22, 0.18]) P.tube([[x, 0.1, 0, 0.147], [x + 0.05, 0.1, 0, 0.147]], 11, f.trim, CLOTH, { capA: false, capB: false });
+      if (t >= 3) bevel(P, ngon(t === 4 || t === 7 ? 4 : t === 5 ? 8 : t === 8 ? 3 : 6, 0.075), faceZ(-0.02, -0.12, 0.215), 0.012, { face: f.glow || f.edge, edge: f.trim, one: true });
     });
-    return frame(Q, [-28, 16, 10]);
+    return frame(Q, [-24, 14, 24]);
   }
   Q.part((P) => { // thread on a spool
     const th = tone(f.cloth, 1.4);
@@ -373,7 +394,7 @@ function ore(name) {
   const b = builder();
   ORE[name](b);
   const Q = soup();
-  for (let i = 0; i < b.pos.length; i += 3) { Q.p.push(b.pos[i], b.pos[i + 1], b.pos[i + 2]); Q.c.push(b.col[i] * 1.25, b.col[i + 1] * 1.25, b.col[i + 2] * 1.25); Q.s.push(0.8, 0.05, name === 'void' || name === 'cobalt' ? 0.14 : 0.06); }
+  for (let i = 0; i < b.pos.length; i += 3) { Q.p.push(b.pos[i], b.pos[i + 1], b.pos[i + 2]); Q.c.push(b.col[i] * 0.78, b.col[i + 1] * 0.78, b.col[i + 2] * 0.78); Q.s.push(0.8, 0.05, name === 'void' || name === 'cobalt' ? 0.14 : 0.06); }
   return frame(Q, [28, 24]);
 }
 function orb(el) {
@@ -415,8 +436,8 @@ const FISH = {
   pike: { len: 0.82, deep: 0.11, thick: 0.07, back: 0x6e3c1c, belly: 0xb0793c, fin: 0x5a3018, bars: 0x2e180c },
   raw_tunny: { len: 0.7, deep: 0.19, thick: 0.095, back: 0x2e4458, belly: 0x93a2a8, fin: 0x8a7a40, tail: 1.15 },
   tunny: { len: 0.7, deep: 0.19, thick: 0.095, back: 0x5e2e22, belly: 0xa45e46, fin: 0x4a2a1a, bars: 0x2a140e, tail: 1.15 },
-  raw_void_eel: { len: 0.95, deep: 0.07, thick: 0.055, back: 0x222c40, belly: 0x46586a, fin: 0x2a6a6a, bend: 0.14, tail: 0.6, spots: 0x58c8c0 },
-  void_eel: { len: 0.95, deep: 0.07, thick: 0.055, back: 0x3a2430, belly: 0x8a5a4a, fin: 0x2a4a4a, bend: 0.14, tail: 0.6, bars: 0x1a0e10 },
+  raw_void_eel: { len: 0.9, deep: 0.095, thick: 0.07, back: 0x222c40, belly: 0x46586a, fin: 0x2a6a6a, bend: 0.14, tail: 0.6, spots: 0x58c8c0 },
+  void_eel: { len: 0.9, deep: 0.095, thick: 0.07, back: 0x3a2430, belly: 0x8a5a4a, fin: 0x2a4a4a, bend: 0.14, tail: 0.6, bars: 0x1a0e10 },
   burnt_fish: { len: 0.74, deep: 0.12, thick: 0.07, back: 0x1e1a18, belly: 0x39332e, fin: 0x26201c, bars: 0x6e665c, eye: false },
 };
 function fish(key) {
@@ -445,19 +466,19 @@ const PRODUCE = {
     for (const [a, h] of [[-1.5, 0.2], [1.5, 0.12], [-0.5, -0.06], [0.7, -0.1], [3.1, 0.24]]) P.tube([[0, -0.3, 0, 0.05, 0.02], [Math.sin(a) * 0.15, -0.14, Math.cos(a) * 0.15, 0.085, 0.022], [Math.sin(a) * 0.19, h, Math.cos(a) * 0.14, 0.004]], 5, a < 0 ? 0x6a7436 : 0x7c7c42, CLOTH);
   },
   pumpkin(P) {
-    for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, x = Math.sin(a) * 0.13, z = Math.cos(a) * 0.13; P.tube([[x * 0.45, -0.17, z * 0.45, 0.04], [x * 1.25, -0.08, z * 1.25, 0.1], [x * 1.3, 0.07, z * 1.3, 0.1], [x * 0.5, 0.17, z * 0.5, 0.045]], 7, i % 2 ? 0xa4561c : 0xb86822, HIDE); }
+    for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, x = Math.sin(a) * 0.13, z = Math.cos(a) * 0.13; P.tube([[x * 0.45, -0.17, z * 0.45, 0.04], [x * 1.25, -0.08, z * 1.25, 0.1], [x * 1.3, 0.07, z * 1.3, 0.1], [x * 0.5, 0.17, z * 0.5, 0.045]], 7, i % 2 ? 0x8a481a : 0x99561f, HIDE); }
     P.tube([[0, 0.14, 0, 0.05], [0.02, 0.24, 0, 0.032], [0.09, 0.29, 0, 0.026]], 5, 0x5a5a30, HIDE);
   },
   moonberry(P) {
     for (const [x, y, z, r] of [[-0.11, -0.02, 0.02, 0.1], [0.09, -0.05, 0.05, 0.11], [0, 0.11, 0, 0.095], [-0.01, -0.17, 0.04, 0.09], [0.14, 0.11, -0.04, 0.075], [-0.14, 0.14, -0.05, 0.07]]) {
-      P.lump([x, y, z], r, r, r, 0x55468e, [0.35, 0.1, 0.18], 0.03, x * 30 + 5, 1);
+      P.lump([x, y, z], r, r, r, 0x41366a, [0.35, 0.1, 0.18], 0.03, x * 30 + 5, 1);
       P.lump([x - r * 0.3, y + r * 0.4, z + r * 0.82], r * 0.2, r * 0.18, r * 0.1, 0xc8c4e0, GLOW(0.3), 0, 1);
     }
     P.tube([[0, 0.14, 0, 0.016], [0.02, 0.3, 0, 0.012]], 4, 0x4a3a26, HIDE);
     for (const s of SIDES) bevel(P, [[0, 0], [s * 0.1, 0.07], [s * 0.22, 0.04], [s * 0.12, -0.02]], faceZ(0.015, 0.23, 0), 0.012, { face: LEAF, edge: 0x7a8a50, surf: CLOTH, edgeSurf: CLOTH });
   },
 };
-const SEED = { potato: [0xa08458, 0.05], cabbage: [0x6a8a46, 0.036], sweetcorn: [0xc49a2c, 0.046], pumpkin: [0xcabf94, 0.052], moonberry: [0x6a58b0, 0.038] };
+const SEED = { potato: [0x7a5030, 0.058], cabbage: [0x6a8a46, 0.036], sweetcorn: [0xc49a2c, 0.046], pumpkin: [0xd2c8a0, 0.06], moonberry: [0x6a58b0, 0.038] };
 function produce(piece, name) {
   const Q = soup();
   if (piece === 'produce') { Q.part(PRODUCE[name]); return frame(Q, [-18, 18]); }
@@ -467,7 +488,11 @@ function produce(piece, name) {
     P.tube([[0, 0.135, 0, 0.152, 0.126], [0, 0.205, 0, 0.19, 0.16]], 9, 0x9c845c, CLOTH, { capA: false, capB: false });
     P.tube([[0, 0.16, 0, 0.14, 0.115], [0, 0.161, 0, 0.001]], 9, 0x3a2e1e, CLOTH);
     P.tube([[0, 0.09, 0, 0.182, 0.15], [0, 0.125, 0, 0.17, 0.14]], 9, col, CLOTH, { capA: false, capB: false });
-    const grain = (x, y, z, i) => P.lump([x, y, z], r, r * 0.8, r * 0.85, i % 3 ? col : tone(col, 0.78), [0.6, 0, 0.14], 0.12, i);
+    const grain = (x, y, z, i) => {
+      if (name === 'pumpkin') { P.lump([x, y, z], r * 0.75, r * 1.3, r * 0.45, i % 3 ? col : tone(col, 0.8), [0.6, 0, 0.14], 0.06, i, 1); return; }
+      P.lump([x, y, z], r, r * 0.8, r * 0.85, i % 3 ? col : tone(col, 0.78), [0.6, 0, 0.14], 0.12, i);
+      if (name === 'potato') P.spike([x, y + r * 0.6, z], [x + (i % 2 ? 0.025 : -0.02), y + r + 0.07, z + 0.01], 0.014, 0x788a48, CLOTH); // chitted
+    };
     for (let i = 0; i < 11; i++) grain(((i * 5) % 7 - 3) * 0.033, 0.18 + (i % 3) * 0.022, ((i * 3) % 5 - 2) * 0.035, i);
     for (let i = 0; i < 4; i++) grain(0.17 + (i % 2) * 0.1, -0.24 + (i > 1 ? 0.012 : 0), 0.14 + (i % 3) * 0.045, i + 20);
   });
@@ -485,7 +510,7 @@ const MISC = {
   },
   gem(P) {
     P.lump([0, -0.14, 0], 0.22, 0.09, 0.18, 0x4a4640, HIDE, 0.4, 7);
-    for (const [x, z, lx, h, r, col] of [[0, 0, 0.02, 0.3, 0.1, 0x2f8e7c], [-0.13, 0.04, -0.12, 0.14, 0.07, 0x3fa892], [0.13, 0.03, 0.11, 0.18, 0.065, 0x267466]])
+    for (const [x, z, lx, h, r, col] of [[0, 0, 0.02, 0.3, 0.1, 0x2a6e62], [-0.13, 0.04, -0.12, 0.14, 0.07, 0x367e70], [0.13, 0.03, 0.11, 0.18, 0.065, 0x1f5850]])
       P.tube([[x, -0.14, z, r * 0.7], [x + lx * 0.6, h * 0.55, z, r], [x + lx, h, z, 0.004]], 5, col, [0.25, 0.25, 0.28]);
   },
   letter(P) {

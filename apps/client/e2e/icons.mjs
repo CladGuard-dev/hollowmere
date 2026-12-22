@@ -27,6 +27,8 @@ const listed = new Set(Object.values(SHEETS).flatMap((rows) => rows.flatMap((r) 
 const rest = items.map((i) => i.key).filter((k) => !listed.has(k));
 const chunk = (a, n) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
 SHEETS.other = chunk(rest, 8).map((r) => ['', r]);
+// the offline game's older kit is defined in the client, not in the game data
+SHEETS.offline = [['', ['pine', 'ash', 'rust_ore', 'grey_ore', 'dusk_ore', 'rust_bar', 'grey_bar', 'dusk_bar']], ['', ['burnt_fish', 'burnt', 'pelt', 'letter', 'hearthstone', 'ember', 'gem', 'ember_shield']], ['', ['worn_hatchet', 'worn_pick', 'dusk_hatchet', 'dusk_pick', 'tinderbox', 'net', 'rod', 'hammer']], ['', ['ember_blade', 'rust_sword', 'grey_dagger', 'dusk_axe', 'rust_mace', 'grey_spear', 'dusk_helm', 'rust_plate']], ['', ['grey_shield', 'dusk_shield', 'coins', null, null, null, null, null]]];
 
 const web = spawn('pnpm', ['exec', 'vite', '--port', String(PORT), '--strictPort'], { stdio: 'ignore', detached: true });
 const stop = () => { try { process.kill(-web.pid); } catch {} };
@@ -89,6 +91,26 @@ try {
     await shot('phone_shop');
     await page.close();
   }
+  if (only.includes('lost')) { // a lost WebGL context must leave the flat icons, and pictures must come back
+    const page = await open({ width: 412, height: 780 }, 1);
+    const r = await page.evaluate(async () => {
+      const h = globalThis.HM_SHOT, wait = (ms) => new Promise((f) => setTimeout(f, ms));
+      const ext = (document.getElementById('cv').getContext('webgl2') ?? document.getElementById('cv').getContext('webgl')).getExtension('WEBGL_lose_context');
+      const show = (k) => { const i = document.createElement('img'); i.src = h.icon(k); document.body.appendChild(i); return i; };
+      const before = show('coins');
+      while (h.iconsBusy()) await wait(50);
+      ext.loseContext();
+      await wait(200);
+      const during = show('hammer');
+      await wait(800);
+      const out = { before: before.src.slice(0, 5), during: during.getAttribute('src').slice(0, 10) };
+      ext.restoreContext();
+      for (let i = 0; i < 100 && h.iconsBusy(); i++) await wait(50);
+      return { ...out, after: during.src.slice(0, 5), made: h.iconStats().made, failed: h.iconStats().failed };
+    });
+    console.log('LOST', JSON.stringify(r));
+    await page.close();
+  }
   if (want('perf')) {
     const page = await open({ width: 412, height: 780 }, 3);
     const r = await page.evaluate(async (all) => {
@@ -103,9 +125,15 @@ try {
       const t0 = performance.now();
       h.openBank();
       const open = performance.now() - t0;
-      do await new Promise((f) => setTimeout(f, 50)); while (h.iconsBusy?.());
+      // the gap that ends here is the bank itself being laid out; what follows is pictures arriving
+      await new Promise((f) => setTimeout(f, 400));
+      const first = worst;
+      worst = 0;
+      while (h.iconsBusy?.()) await new Promise((f) => setTimeout(f, 50));
       run = false;
-      return { items: all.length, quietGapMs: +quiet.toFixed(1), openCallMs: +open.toFixed(1), longestGapMs: +worst.toFixed(1), allReadyMs: Math.round(performance.now() - t0), ...h.iconStats?.() };
+      const whileDrawingMs = +worst.toFixed(1);
+      worst = Math.max(first, worst);
+      return { whileDrawingMs, items: all.length, quietGapMs: +quiet.toFixed(1), openCallMs: +open.toFixed(1), longestGapMs: +worst.toFixed(1), allReadyMs: Math.round(performance.now() - t0), ...h.iconStats?.() };
     }, items.map((i) => i.key));
     console.log('PERF', JSON.stringify(r));
     await page.close();

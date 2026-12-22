@@ -43,7 +43,7 @@ export function makeIconArt(renderer) {
   /** Draws a model into the target and leaves the pixels in studio.pix. */
   function shoot(m) {
     const s = studio, mesh = new THREE.Mesh(m.geo, s.mat), cam = s.cam;
-    const half = Math.max(m.max[0] - m.min[0], m.max[1] - m.min[1]) / 2 * SIZE / (SIZE - PAD * 2) || 1;
+    const half = Math.max(m.max[0] - m.min[0], m.max[1] - m.min[1]) / 2 * SIZE / (SIZE - PAD * 2) / (m.fill || 1) || 1;
     cam.left = cam.bottom = -half;
     cam.right = cam.top = half;
     cam.position.set((m.min[0] + m.max[0]) / 2, (m.min[1] + m.max[1]) / 2, m.max[2] + 10);
@@ -156,7 +156,7 @@ function finish(src, out) {
     const q = y * n + x;
     a[q] = al / (SS * SS);
     const c = [r, g, b].map((v) => 0.05 + 0.95 * (v / al / 255) ** 0.84), l = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
-    for (let k = 0; k < 3; k++) rgb[q * 3 + k] = l + (c[k] - l) * 1.12;
+    for (let k = 0; k < 3; k++) rgb[q * 3 + k] = l + (c[k] - l) * 1.04;
   }
   if (!any) return null;
   const at = (x, y) => (x < 0 || y < 0 || x >= n || y >= n ? 0 : a[y * n + x]);
