@@ -90,10 +90,10 @@ const SPECIES = {
 
   sheep(R) {
     const wool = 0x7d7666, woolD = 0x5c5547, skin = 0x221c19, T = R.part('torso', [0, 0.55, 0], undefined, false, 0.05);
-    T.tube([[0, 0.55, -0.4, 0.14], [0, 0.57, -0.28, 0.27, 0.25], [0, 0.55, 0.08, 0.29, 0.26], [0, 0.58, 0.28, 0.23, 0.23], [0, 0.6, 0.37, 0.11]], 9, woolD, FUR);
-    for (let i = 0; i < 96; i++) { // fleece: clotted tufts over the back and flanks
-      const u = (i % 12) / 11, a = -0.8 + (i * 0.618 % 1) * (Math.PI + 1.6), r = 0.265 * (u < 0.15 || u > 0.85 ? 0.75 : 1);
-      T.lump([Math.cos(a) * r, 0.57 + Math.sin(a) * r * 0.95, -0.36 + u * 0.69 + (i % 2) * 0.03], 0.062, 0.054, 0.066, i % 5 ? wool : tone(wool, 0.86), FUR, 0.22, i);
+    T.tube([[0, 0.55, -0.4, 0.14], [0, 0.57, -0.28, 0.27, 0.25], [0, 0.55, 0.08, 0.29, 0.26], [0, 0.58, 0.28, 0.23, 0.23], [0, 0.6, 0.37, 0.11]], 9, tone(wool, 0.9), FUR);
+    for (let i = 0; i < 54; i++) { // fleece: clotted tufts over the back and flanks
+      const u = (i % 9) / 8, a = -0.8 + (i * 0.618 % 1) * (Math.PI + 1.6), r = 0.242 * (u < 0.15 || u > 0.85 ? 0.75 : 1);
+      T.lump([Math.cos(a) * r, 0.57 + Math.sin(a) * r * 0.95, -0.36 + u * 0.69 + (i % 2) * 0.03], 0.092, 0.072, 0.1, i % 5 ? wool : tone(wool, 0.86), FUR, 0.22, i);
     }
     T.spike([0, 0.63, -0.42], [0, 0.45, -0.52], 0.07, woolD, FUR, 5);
     const DY = -0.05, down = (P) => ({ tube: (p, ...r) => P.tube(p.map(([x, y, z, ...w]) => [x, y + DY, z, ...w]), ...r), lump: (c, ...r) => P.lump([c[0], c[1] + DY, c[2]], ...r), box: (w, h, d, c, ...r) => P.box(w, h, d, [c[0], c[1] + DY, c[2]], ...r) });
