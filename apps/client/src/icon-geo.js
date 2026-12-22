@@ -28,7 +28,7 @@ function soup() {
     add(g, f, lift = 1) {
       const P = g.attributes.position.array, C = g.attributes.color.array, S = g.attributes.surf.array;
       for (let i = 0; i < P.length; i += 3) {
-        p.push(...(f ? f(P[i], P[i + 1], P[i + 2]) : [P[i], P[i + 1], P[i + 2]]));
+        p.push(...(f ? f(P[i], P[i + 1], P[i + 2], S[i + 1] > 0.15) : [P[i], P[i + 1], P[i + 2]]));
         c.push(C[i], C[i + 1], C[i + 2]);
         s.push(S[i], S[i + 1], S[i + 2] * lift);
       }
@@ -77,6 +77,11 @@ function frame(Q, [yaw = 0, pitch = 0, roll = 0] = [], inner = 1, fill = 1) {
 function armour(look, slot, tint) {
   const w = wornColours(look, slot), G = ARMOUR[look.family], x = gearContext({ [slot]: w }), Q = soup(), E = x.SHOULDER_Y - x.ELBOW;
   let view, inner = 1;
+  // Light metal limbs are leather and cloth with small guards, the same in every tier but for those guards. So the
+  // guards are turned to the front, drawn larger than life and given more of their metal's colour.
+  const guards = look.family === 'metal' && !w.heavy && ['legs', 'hands', 'feet'].includes(slot) && !tint;
+  const lit = guards && w.tier === 8; // voidalloy's seam, which its heavy pieces wear, tells it from black steel
+  const seam = (P, pts) => P.tube(pts.map((v) => [...v, 0.009]), 4, metalOf(8).glow, GLOW(2.4));
   if (slot === 'head') {
     Q.part((P) => G.head(P, w, x));
     view = [-28, 12]; inner = 0.3;
@@ -109,9 +114,25 @@ function armour(look, slot, tint) {
       }
       P.tube([[0, 0.93, 0, 0.146, 0.104], [0, 0.995, 0, 0.15, 0.11]], 10, tone(u.col, 0.7), HIDE, { capA: false, capB: false });
       G.legs(P, P, w, s, x, 1);
-    }, chain(([a, b, c]) => [(a + s * 0.008) * 1.3, Y + (b - Y) * 0.74, c * 1.2]));
-    view = [-22, 8]; inner = 0.4;
+      if (lit) seam(P, [[cx, x.KNEE - 0.08, 0.098], [cx, x.KNEE - 0.28, 0.092]]);
+    }, (a, b, c, metal) => {
+      const cx = s * 0.095, knee = x.KNEE + 0.12;
+      // the bare thigh is shortened so the knee and shin fill the picture
+      if (guards && b > knee) b = knee + (b - knee) * 0.35;
+      else if (guards && metal) { a = cx + (a - cx) * 1.45; c *= 1.3; }
+      return [(a + s * 0.008) * 1.3, Y + (b - Y) * 0.74, c * 1.2];
+    });
+    view = [guards ? -8 : -22, 8]; inner = 0.4;
   } else if (slot === 'hands') {
+    const moveHand = (s) => {
+      const place = chain(shift(-s * shoulderX(false), 0, 0),
+        // the hand itself is small beside its cuff, so it is drawn larger than life
+        ([a, b, c]) => (b < E - 0.235 ? [a * 1.55, E - 0.235 + (b - E + 0.235) * 1.5, c * 1.55] : [a, b, c]),
+        // backs of both hands to the front, side by side on the slant
+        shift(0, -(E - 0.22), 0), turnY(-s * 84 * RAD), turnZ(Math.PI + 30 * RAD), shift(s * 0.07, s * 0.043, s * 0.02));
+      const ax = s * shoulderX(false);
+      return (a, b, c, metal) => (guards && metal ? place(ax + (a - ax) * 1.22, b, c * 1.4) : place(a, b, c));
+    };
     for (const s of SIDES) Q.part((P) => {
       const ax = s * shoulderX(false), hc = G.handTone(w), hk = w.heavy ? 1.22 : 1.1;
       if (!w.heavy) { // the glove itself, as figure.js writes a hand
@@ -120,15 +141,18 @@ function armour(look, slot, tint) {
         P.box(0.022 * hk, 0.052 * hk, 0.024 * hk, [ax - s * 0.02, E - 0.272, 0.042], hc, HIDE, [0.35, 0, -s * 0.2]);
       }
       G.hands(P, w, s, ax, x);
-    }, chain(shift(-s * shoulderX(false), 0, 0),
-      // the hand itself is small beside its cuff, so it is drawn larger than life
-      ([a, b, c]) => (b < E - 0.235 ? [a * 1.55, E - 0.235 + (b - E + 0.235) * 1.5, c * 1.55] : [a, b, c]),
-      // backs of both hands to the front, side by side on the slant
-      shift(0, -(E - 0.22), 0), turnY(-s * 84 * RAD), turnZ(Math.PI + 30 * RAD), shift(s * 0.07, s * 0.043, s * 0.02)));
+      if (lit) seam(P, [[ax + s * 0.082, E - 0.21, 0.003], [ax + s * 0.082, E - 0.09, 0.003]]);
+    }, moveHand(s));
     view = [0, 12]; inner = 0.45;
   } else if (slot === 'feet') {
-    for (const s of SIDES) Q.part((P) => G.feet(P, w, s, x, 1), chain(shift(-s * 0.095, 0, 0), turnY((w.heavy ? -46 : -34) * RAD), shift(s * 0.078, s * -0.012, s * 0.07)), 1.2);
-    view = [0, 22]; inner = 0.45;
+    for (const s of SIDES) {
+      const cx = s * 0.095, K = x.KNEE, place = chain(shift(-cx, 0, 0), turnY((w.heavy ? -46 : guards ? -20 : -34) * RAD), shift(s * 0.078, s * -0.012, s * 0.07));
+      Q.part((P) => {
+        G.feet(P, w, s, x, 1);
+        if (lit) { seam(P, [[cx, K - 0.3, 0.084], [cx, K - 0.39, 0.078]]); seam(P, [[cx, K - 0.393, 0.075], [cx, K - 0.393, 0.2]]); }
+      }, (a, b, c, metal) => (guards && metal ? place(cx + (a - cx) * 1.3, b, c * 1.18) : place(a, b, c)), 1.2);
+    }
+    view = [0, guards ? 32 : 22]; inner = 0.45;
   } else if (slot === 'offhand') {
     Q.part((P) => G.shield(P, w, -shoulderX(false), x));
     view = [look.family === 'fabric' && !look.heavy ? 62 : 68, 6, look.family === 'fabric' && !look.heavy ? -8 : 0];
@@ -142,9 +166,33 @@ function armour(look, slot, tint) {
     }
   }
   if (tint) dyeSoup(Q, tint);
+  if (guards) liftMetal(Q, w.tier);
+  // fabric boots and gloves are the same brown leather in every tier: they take a wash of their cloth's colour
+  if (look.family === 'fabric' && (slot === 'feet' || (slot === 'hands' && !w.heavy))) wash(Q, fabricOf(w.tier).cloth, 0.55);
   // the two weights of one slot are sometimes cut alike: the light one is then also drawn smaller
-  const small = !look.heavy && ['legs', 'hands', 'feet', 'offhand', 'back'].includes(slot) && !w.quiver;
+  const small = !look.heavy && ['legs', 'hands', 'feet', 'offhand', 'back'].includes(slot) && !w.quiver && !guards; // guards are framed close
   return frame(Q, view, inner, small ? (slot === 'hands' ? 0.93 : 0.86) : 1);
+}
+const linear = (colour) => [16, 8, 0].map((k) => (((colour >> k) & 255) / 255) ** 2.2);
+const luma = (c, i) => c[i] * 0.3 + c[i + 1] * 0.59 + c[i + 2] * 0.11;
+// per tier, [colour, light]: enough to tell bronze from gold and black steel from gloomstone, without going bright
+const LIFT = [null, [1.3, 1.3], [1.15, 0.95], [0.9, 1.35], [1, 0.75], [1.5, 1.2], [1.25, 1.3], [2.3, 1.2], [1.3, 0.95]];
+/** More of the tier's colour in the metal, and less light on everything that is not metal. */
+function liftMetal({ c, s }, tier) {
+  const [sat, light] = LIFT[tier];
+  for (let i = 0; i < c.length; i += 3) {
+    if (s[i + 2] > 1) continue; // lit seams stay as they are
+    const metal = s[i + 1] > 0.15, l = luma(c, i);
+    for (let k = 0; k < 3; k++) c[i + k] = metal ? Math.max(0, l + (c[i + k] - l) * sat) * light : c[i + k] * 0.7;
+  }
+}
+/** Takes each colour part of the way to `colour`, keeping how light it was. */
+function wash({ c }, colour, much) {
+  const to = linear(colour), at = luma(to, 0) || 1;
+  for (let i = 0; i < c.length; i += 3) {
+    const l = luma(c, i);
+    for (let k = 0; k < 3; k++) c[i + k] += (to[k] / at * l - c[i + k]) * much;
+  }
 }
 /** Repaints a design in one colour, keeping its light and shade: the old offline kit has no tier of its own. */
 function dyeSoup(Q, colour) {
@@ -282,7 +330,7 @@ const handTool = (kind) => frame(soup().part(HAND_TOOL[kind]), kind === 'tinderb
 /* ---------- raw materials ---------- */
 const BARK = [null, 'plain', 'ridged', 'heart', 'banded', 'flecked', 'ghost', 'starry', 'seamed'];
 function log(P, tier, from, to, r, seed) {
-  const w = WOOD_LOOK[tier], bark = tier === 1 ? 0x8a7a5a : tier === 5 ? 0x8d9290 : tier === 6 ? 0x6f8c94 : w.wood, end = [null, 0xb8a272, 0x9a7040, 0xa8582e, 0x74543a, 0xa89a7c, 0x9ab4b8, 0x3e4a78, 0x6a3e2a][tier];
+  const w = WOOD_LOOK[tier], bark = tier === 1 ? 0x8a7a5a : tier === 5 ? 0x6e7371 : tier === 6 ? 0x516c74 : w.wood, end = [null, 0xb8a272, 0x9a7040, 0xa8582e, 0x74543a, 0x877a5e, 0x728e93, 0x3e4a78, 0x6a3e2a][tier];
   const along = (f, out = 0) => from.map((v, i) => v + (to[i] - v) * f + (i === 1 ? out : 0));
   const sides = tier === 4 ? 5 : tier === 2 ? 9 : 8;
   P.tube([[...along(0), r], [...along(1), r * 0.92]], sides, bark, HIDE, { capA: false, capB: false });
