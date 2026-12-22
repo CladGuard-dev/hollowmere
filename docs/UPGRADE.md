@@ -23,3 +23,10 @@ Integration branch: `upgrade/big-map`. Every task below is its own branch off it
 6. three.js r128 global build only. No new downloads, textures from the web, or runtime dependencies.
 7. Match the surrounding code style. Small focused diffs; no drive-by rewrites. Comments explain why.
 8. Never push, never merge, never touch another task's files beyond what the task needs. Commit on your own branch with a plain-English message.
+
+## Next: weapons and armour, a dedicated pass (asked for by John, 22 Dec)
+Starts when the Deepwild, buildings and landscape tasks are merged. The first pass (branch `upgrade/creatures`) gave each family its own shapes; this one gives every tier its own design. One agent per phase, each reviewed before it is accepted:
+1. **Melee**: dagger, shortsword, longsword, mace, battleaxe, two-hander, shields; light and heavy metal armour; all 8 metals.
+2. **Ranged**: shortbow, longbow, crossbow, arrows, bolts, quivers; light and heavy hide armour; all 8 hides and woods.
+3. **Mage**: staves, the four elemental orbs, spellbooks and sigils; caster (light) and battlemage (heavy) robes; all 8 fabrics.
+4. **Finish**: pack icons that match the new models, attack poses, projectiles and hit effects, gear seen on other players, phone-size check.
