@@ -4,7 +4,7 @@
 import { paints, shadeHex } from './paint.js';
 import { CUT } from './buildings.js';
 
-const BEAM = 0x34261a, WOOD = 0x6e4c2e, WOOD2 = 0x87623c, DARKWOOD = 0x4a3322, IRON = 0x34343a, STONE = 0x7d766b, LINEN = 0xa89c80, GOLD = 0xc09a44;
+const BEAM = 0x34261a, WOOD = 0x5c402a, WOOD2 = 0x6e5034, DARKWOOD = 0x4a3322, IRON = 0x34343a, STONE = 0x7d766b, LINEN = 0xa89c80, GOLD = 0xc09a44;
 const WALLS = [[0, -1], [0, 1], [-1, 0], [1, 0]];
 
 export function interiors(env) {
@@ -175,31 +175,35 @@ export function interiors(env) {
   function floor(P, x, y, sort, y0) {
     if (sort === 'flags' || sort === 'soot') {
       /* irregular stones in two rows over dark mortar; the forge's are black with cinders */
-      const base = sort === 'soot' ? 0x34302c : 0x514d48;
-      P.box(x + 0.5, y0 - 0.035, y + 0.5, 1, 0.05, 1, shadeHex(base, 0.5), { jit: 0 });
+      const base = sort === 'soot' ? 0x2c2926 : 0x423f3b;
+      P.flat(x + 0.5, y0 - 0.01, y + 0.5, 1, 1, shadeHex(base, 0.5), 0);
       for (let j = 0; j < 2; j++) {
         const cut = 0.3 + hash(x * 2 + j, y, 980) * 0.4;
-        for (const [u, w, i] of [[x, cut, 0], [x + cut, 1 - cut, 1]]) P.box(u + w / 2, y0 - 0.02, y + 0.25 + j * 0.5, w - 0.025, 0.06, 0.475, shadeHex(base, 0.82 + hash(x * 2 + i, y * 2 + j, 981) * 0.32), { jit: 0.04 });
+        for (const [u, w, i] of [[x, cut, 0], [x + cut, 1 - cut, 1]]) P.flat(u + w / 2, y0 + 0.01, y + 0.25 + j * 0.5, w - 0.025, 0.475, shadeHex(base, 0.82 + hash(x * 2 + i, y * 2 + j, 981) * 0.32), 0.04);
       }
-      if (sort === 'soot') for (let k = 0; k < 5; k++) P.box(x + hash(x * 13 + k, y, 987), y0 + 0.016, y + hash(x, y * 13 + k, 988), 0.05, 0.02, 0.04, k % 2 ? 0x1c1a19 : 0x2c2622, { ry: k });
+      if (sort === 'soot') for (let k = 0; k < 5; k++) P.flat(x + hash(x * 13 + k, y, 987), y0 + 0.016, y + hash(x, y * 13 + k, 988), 0.05, 0.04, k % 2 ? 0x141312 : 0x201c19, 0.02, k);
     } else if (sort === 'planks') for (let k = 0; k < 4; k++) {
+      if (!k) P.flat(x + 0.5, y0 - 0.01, y + 0.5, 1, 1, 0x1c140e, 0);
       /* boards run east to west, their ends staggered */
-      const q = hash(x + k * 31, y * 4 + k, 982), cut = 0.25 + hash(k, y, 983) * 0.5, c = shadeHex(0x5e452d, 0.82 + q * 0.3);
-      P.box(x + cut / 2, y0 - 0.02, y + 0.125 + k * 0.25, cut - 0.012, 0.06, 0.232, c, { jit: 0.03 });
-      P.box(x + cut + (1 - cut) / 2, y0 - 0.02, y + 0.125 + k * 0.25, 1 - cut - 0.012, 0.06, 0.232, shadeHex(c, 0.9), { jit: 0.03 });
+      const q = hash(x + k * 31, y * 4 + k, 982), cut = 0.25 + hash(k, y, 983) * 0.5, c = shadeHex(0x47341f, 0.82 + q * 0.3);
+      P.flat(x + cut / 2, y0 + 0.01, y + 0.125 + k * 0.25, cut - 0.012, 0.232, c, 0.03);
+      P.flat(x + cut + (1 - cut) / 2, y0 + 0.01, y + 0.125 + k * 0.25, 1 - cut - 0.012, 0.232, shadeHex(c, 0.9), 0.03);
     } else {
       /* beaten earth strewn with rushes */
-      P.box(x + 0.5, y0 - 0.025, y + 0.5, 1, 0.06, 1, 0x54462f, { jit: 0.04 });
-      for (let k = 0; k < 14; k++) P.box(x + hash(x * 17 + k, y, 984), y0 + 0.01 + (k % 3) * 0.003, y + hash(x, y * 17 + k, 985), 0.025, 0.008, 0.2 + hash(k, x, y) * 0.16, k % 3 ? 0x857544 : 0x5f5d36, { ry: hash(y, k, x) * 3.1 });
+      P.flat(x + 0.5, y0 + 0.005, y + 0.5, 1, 1, 0x392f22, 0.04);
+      for (let k = 0; k < 9; k++) P.flat(x + 0.1 + hash(x * 17 + k, y, 984) * 0.8, y0 + 0.012 + (k % 3) * 0.003, y + 0.1 + hash(x, y * 17 + k, 985) * 0.8, 0.028, 0.18 + hash(k, x, y) * 0.14, k % 3 ? 0x5e5232 : 0x45452a, 0.06, hash(y, k, x) * 3.1);
     }
   }
   /* a woven cloth: dark border, worn field, a few bands across and a fringe at the ends */
   const rug = (P, x, z, w, d, y, hex, along = false) => {
     if (along) { P.at(x, 0, z, Math.PI / 2, () => rug(P, 0, 0, w, d, y, hex)); return; }
-    P.box(x, y, z, w, 0.012, d, shadeHex(hex, 0.55), { jit: 0.02 }); P.box(x, y + 0.005, z, w - 0.14, 0.012, d - 0.14, shadeHex(hex, 0.92), { jit: 0.02 });
-    for (const q of [-0.36, -0.27, 0.27, 0.36]) P.box(x + q * w, y + 0.009, z, 0.04, 0.012, d - 0.16, Math.abs(q) > 0.3 ? 0x8a7a58 : shadeHex(hex, 0.5), { jit: 0.02 });
-    P.box(x, y + 0.01, z, Math.min(w, d) * 0.4, 0.012, Math.min(w, d) * 0.4, shadeHex(hex, 1.18), { ry: Math.PI / 4, jit: 0.02 });
-    for (let k = 0; k < d / 0.09 - 1; k++) for (const s of [-1, 1]) P.box(x + s * (w / 2 + 0.035), y, z - d / 2 + 0.06 + k * 0.09, 0.07, 0.008, 0.022, 0x857660);
+    P.flat(x, y + 0.006, z, w, d, shadeHex(hex, 0.5), 0.02); P.flat(x, y + 0.01, z, w - 0.14, d - 0.14, shadeHex(hex, 0.8), 0.02);
+    for (const q of [-0.36, -0.27, 0.27, 0.36]) P.flat(x + q * w, y + 0.013, z, 0.04, d - 0.16, Math.abs(q) > 0.3 ? 0x5c503a : shadeHex(hex, 0.5), 0.02);
+    const m = Math.min(w, d) * 0.4;
+    P.flat(x, y + 0.015, z, m, m, shadeHex(hex, 1.02), 0.02, Math.PI / 4); P.flat(x, y + 0.017, z, m * 0.5, m * 0.5, shadeHex(hex, 0.6), 0.02, Math.PI / 4);
+    /* trodden bare in places */
+    for (let k = 0; k < 4; k++) P.flat(x + (hash(k, x * 4 | 0, 989) - 0.5) * (w - 0.35), y + 0.019 + k * 0.001, z + (hash(z * 4 | 0, k, 990) - 0.5) * (d - 0.3), 0.16 + k * 0.04, 0.1, shadeHex(hex, k % 2 ? 0.62 : 0.92), 0.1, k * 1.9);
+    for (let k = 0; k < d / 0.09 - 1; k++) for (const s of [-1, 1]) P.flat(x + s * (w / 2 + 0.035), y + 0.006, z - d / 2 + 0.06 + k * 0.09, 0.07, 0.022, 0x645844);
   };
 
   /**
@@ -216,13 +220,14 @@ export function interiors(env) {
     if (door) floor(P, door.x, door.y, 'flags', y0 - 0.004);
     /* linings on the inner faces, up to where the wall is cut */
     if (walled) {
-      const hex = style === 'village' ? 0x8c7a5c : style === 'town' ? 0x6a4c32 : 0x6f6a62;
+      const hex = style === 'village' ? 0x6e604a : style === 'town' ? 0x54402e : 0x5a5650;
       for (let y = az; y <= bz; y++) for (let x = ax; x <= bx; x++) for (const [dx, dy] of WALLS) {
         if (tl(x + dx, y + dy) !== 5) continue;
         P.at(x + 0.5 + dx * 0.5, 0, y + 0.5 + dy * 0.5, Math.atan2(-dx, -dy), () => {
-          P.box(0, CUT / 2, 0.006, 1, CUT - 0.05, 0.012, hex, { grime: 0.3, jit: 0.04 });
+          P.plate(0, CUT / 2, 0.012, 1, CUT - 0.05, hex, 0.04);
+          P.plate(0, 0.3, 0.014, 1, 0.3, shadeHex(hex, 0.78), 0.06);
           P.box(0, 0.09, 0.02, 1, 0.12, 0.028, BEAM);
-          if (style === 'town') for (let k = -2; k <= 2; k++) P.box(k * 0.2, CUT / 2, 0.018, 0.018, CUT - 0.1, 0.012, shadeHex(hex, 0.6));
+          if (style === 'town') for (let k = -2; k <= 2; k++) P.plate(k * 0.2, CUT / 2, 0.018, 0.018, CUT - 0.1, shadeHex(hex, 0.6));
           if (style === 'village') for (const k of [-0.5, 0.5]) P.box(k, CUT / 2, 0.025, 0.09, CUT - 0.05, 0.04, BEAM);
         });
       }

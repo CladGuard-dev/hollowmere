@@ -51,7 +51,8 @@ export function painter(ox = 0, oz = 0) {
     },
     /**
      * A box centred on (x, y, z). o: ry/rx/rz turns, top (taper of the upper face), grime (how much darker
-     * the foot is), bottom (also draw the underside), jit, noTop.
+     * the foot is), bottom (also draw the underside), jit, noTop, noX / noZ (leave out the two faces
+     * across that axis, where a neighbour of the same size covers them).
      */
     box(x, y, z, w, h, d, hex, o) {
       if (o && (o.ry || o.rx || o.rz)) { api.at(x, y, z, o.ry || 0, () => api.box(0, 0, 0, w, h, d, hex, { ...o, ry: 0, rx: 0, rz: 0 }), o.rx, o.rz); return; }
@@ -59,9 +60,17 @@ export function painter(ox = 0, oz = 0) {
       const A = [x - a, y - b, z - c], B = [x + a, y - b, z - c], C = [x + a, y - b, z + c], D = [x - a, y - b, z + c];
       const E = [x - a * t, y + b, z - c * t], F = [x + a * t, y + b, z - c * t], G = [x + a * t, y + b, z + c * t], H = [x - a * t, y + b, z + c * t];
       const k = [g, g, 1, 1];
-      face([D, C, G, H], hex, j, k); face([B, A, E, F], hex, j, k); face([C, B, F, G], hex, j, k); face([A, D, H, E], hex, j, k);
+      if (!o?.noZ) { face([D, C, G, H], hex, j, k); face([B, A, E, F], hex, j, k); }
+      if (!o?.noX) { face([C, B, F, G], hex, j, k); face([A, D, H, E], hex, j, k); }
       if (!o?.noTop) face([H, G, F, E], hex, j);
       if (o?.bottom) face([A, B, C, D], hex, j);
+    },
+    /** One face only, looking +z: for anything lying flat against a wall, where the rest of a box is never seen. */
+    plate(x, y, z, w, h, hex, jit) { const a = w / 2, b = h / 2; face([[x - a, y - b, z], [x + a, y - b, z], [x + a, y + b, z], [x - a, y + b, z]], hex, jit); },
+    /** One face only, looking up, turned by `ry`: boards, rugs and litter on a floor. */
+    flat(x, y, z, w, d, hex, jit, ry = 0) {
+      const c = Math.cos(ry), s = Math.sin(ry), p = (i, k) => [x + i * w / 2 * c + k * d / 2 * s, y, z - i * w / 2 * s + k * d / 2 * c];
+      face([p(-1, 1), p(1, 1), p(1, -1), p(-1, -1)], hex, jit);
     },
     /** An upright faceted frustum from y0 to y1 about (x, z); r0 at the foot, r1 at the head. */
     cyl(x, y0, z, r0, r1, y1, sides, hex, o) {

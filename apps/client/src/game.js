@@ -1305,6 +1305,8 @@ function buildHouse(ch,hi){const rect=HOUSES[hi],inf=houseInfo[hi],[x0,y0,x1,y1]
   ch.bake.push(b.still);
   const glows=[],room=rooms.room(ch.ox,ch.oz,rect,inf.kind,inf.style,door,inf.settle,.11,glows);
   ch.hearths.push(...glows);
+  /* the tops of the cut walls are only seen with the house open, so they come and go with its room */
+  if(b.cap.children.length)room.add(...b.cap.children);
   /* the forge stands open, so its furniture is always in view; other rooms are drawn only once opened up */
   if(inf.kind==='smithy')ch.bake.push(room);else{room.visible=false;ch.g.add(room)}
   ch.roofGroups.push({grp:b.roof,upper:b.upper,room:inf.kind==='smithy'?null:room,x0,y0,x1,y1})}

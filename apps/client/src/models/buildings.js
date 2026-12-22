@@ -11,7 +11,7 @@ const GIRTH = 1.16, TALL = 1.38; // how much the landmarks are drawn up
 const BEAM = 0x34261a, BEAM2 = 0x45321f, IRON = 0x2b2a2c, GILT = 0xb08a3c, DARK = 0x17120e;
 const DAUB = [0x938262, 0x877a62, 0x998466, 0x7e7058], PLASTER = [0xa69a7e, 0x9c8a6c, 0x918c7a, 0xa08872];
 const FIELD = [0x827a6c, 0x726c62, 0x8c8272], ASHLAR = [0x938f89, 0x85827e, 0x9a9184];
-const THATCH = [0x9a8556, 0x8b7a52, 0xa28a58, 0x7f7050], SHINGLE = [0x7e4c39, 0x6b5442, 0x74493a, 0x5d5348], SLATE = [0x565d6a, 0x4b505c, 0x5f5a62];
+const THATCH = [0x7f6e49, 0x716446, 0x86724a, 0x685d44], SHINGLE = [0x7e4c39, 0x6b5442, 0x74493a, 0x5d5348], SLATE = [0x565d6a, 0x4b505c, 0x5f5a62];
 const SHUTTER = [0x54302a, 0x35473a, 0x2f3d4c, 0x5c4a30], MOSS = 0x4f5c2c;
 
 /* what stands out above each place, and the kind of house it rises from */
@@ -59,22 +59,22 @@ export function architecture(env) {
   /* ---------- windows ---------- */
   function window_(L, u, y, w, h, z, o, ch, s) {
     const P = L.plain;
-    P.box(u, y, z + 0.015, w + 0.12, h + 0.12, 0.05, BEAM);
-    L.win.box(u, y, z + 0.045, w, h, 0.02, 0xffffff);
-    P.box(u, y, z + 0.062, 0.035, h, 0.02, BEAM); P.box(u, y + h * 0.1, z + 0.062, w, 0.035, 0.02, BEAM);
+    P.plate(u, y, z + 0.04, w + 0.12, h + 0.12, BEAM);
+    L.win.plate(u, y, z + 0.055, w, h, 0xffffff);
+    P.plate(u, y, z + 0.072, 0.035, h, BEAM); P.plate(u, y + h * 0.1, z + 0.072, w, 0.035, BEAM);
     L.stone.box(u, y - h / 2 - 0.08, z + 0.07, w + 0.22, 0.07, 0.14, 0x8d857a);
     if (o.arch) for (const d of [-1, 1]) L.stone.box(u + d * w * 0.27, y + h / 2 + 0.12, z + 0.04, w * 0.66, 0.11, 0.1, 0x77736c, { rz: -d * 0.42 });
     if (o.shutter) for (const d of [-1, 1]) {
       const sw = w * 0.52, x = u + d * (w / 2 + 0.07 + sw / 2), lean = o.crooked && d > 0 ? 0.1 : 0;
       P.box(x, y, z + 0.045, sw, h + 0.04, 0.045, o.shutter, { rz: lean });
-      for (const k of [-0.3, 0.3]) P.box(x, y + k * h, z + 0.075, sw, 0.04, 0.02, shadeHex(o.shutter, 0.6), { rz: lean });
+      for (const k of [-0.3, 0.3]) P.plate(x - Math.sin(lean) * k * h, y + k * h, z + 0.073, sw, 0.04, shadeHex(o.shutter, 0.6));
     }
     if (o.bars) for (let k = -1; k <= 1; k++) P.box(u + k * w * 0.28, y, z + 0.1, 0.028, h + 0.08, 0.028, IRON);
     ch.windows.push(s.at(u, z - 0.02));
   }
 
   /* ---------- walls ---------- */
-  function walls(hi, inf, rect, sd, L, U, ch) {
+  function walls(hi, inf, rect, sd, L, U, C, ch) {
     const { style, wallH, r, kind } = inf, bank = kind === 'bank';
     const village = style === 'village', town = style === 'town', city = style === 'city';
     const rough = village && (r(2) < 0.4 || bank), daub = pick(DAUB, r(3)), plaster = pick(PLASTER, r(3));
@@ -82,7 +82,7 @@ export function architecture(env) {
     const shutter = r(5) < 0.62 && !bank ? pick(SHUTTER, r(6)) : null, jet = town ? 0.14 : 0;
     const lh = Math.min(1.95, wallH - 0.08);
     /* lower and upper are painted side by side, so both layers take the wall's frame */
-    const both = (s, fn) => L.frame(s, () => U.frame(s, fn));
+    const both = (s, fn) => L.frame(s, () => U.frame(s, () => C.frame(s, fn)));
     sd.forEach((s, n) => both(s, () => {
       /* below the cut: always standing */
       for (const [a, b] of runs(s)) {
@@ -98,12 +98,13 @@ export function architecture(env) {
           const h1 = hash(hi, n * 31 + k, 911), h2 = hash(k, hi + n, 912), y = 0.1 + h2 * (rough ? 0.85 : 0.28);
           L.stone.box(a + 0.18 + h1 * (b - a - 0.36), y, 0.015, 0.16 + h1 * 0.18, 0.1 + hash(k, n, 913) * 0.09, 0.08, shadeHex(stone, 0.82 + h2 * 0.36), { rz: (h1 - 0.5) * 0.25 });
         }
-        /* the neat top of a cut wall: two courses of coping stones either side of a dark core */
-        slab(L.plain, a, b, CUT - 0.03, CUT + 0.012, -0.985, -0.015, 0x231d18, { jit: 0 });
+        /* the neat top of a cut wall: two courses of coping stones either side of a dark core. Painted apart,
+           because the upper walls hide it until the house is opened up. */
+        slab(C.plain, a, b, CUT - 0.03, CUT + 0.012, -0.985, -0.015, 0x231d18, { jit: 0 });
         for (const [z0, z1, row] of [[-0.3, -0.03, 0], [-0.98, -0.74, 1]]) {
           for (let u = a, k = 0; u < b - 0.02; k++) {
             const v = Math.min(b, u + 0.34 + hash(hi + k, n * 3 + row, 909) * 0.3);
-            slab(L.plain, u + 0.012, v - 0.012, CUT, CUT + 0.055, z0, z1, shadeHex(city ? 0x4e4b49 : 0x4a4238, (row ? 1.08 : 0.82) + hash(k, hi + n + row, 910) * 0.26), { jit: 0.02 });
+            slab(C.plain, u + 0.012, v - 0.012, CUT, CUT + 0.055, z0, z1, shadeHex(city ? 0x413f3d : 0x3d362e, (row ? 1.08 : 0.82) + hash(k, hi + n + row, 910) * 0.26), { jit: 0.02 });
             u = v;
           }
         }
@@ -178,7 +179,7 @@ export function architecture(env) {
       /* damp and creeper up the foot of old walls */
       if (hash(hi, n, 921) > (village ? 0.35 : 0.65)) {
         const u0 = (hash(n, hi, 922) - 0.5) * s.half;
-        if (s.du === null || Math.abs(u0 - s.du) > 1.1) for (let k = 0; k < 7; k++) {
+        if (s.du === null || Math.abs(u0 - s.du) > 1.1) for (let k = 0; k < 5; k++) {
           const y = 0.08 + hash(k, hi, 923) * (kind === 'elder' ? 1 : 0.5);
           L.plain.lump(u0 + (hash(k, n, 924) - 0.5) * (1.1 - y * 0.6), y, 0.03, 0.14, 0.12, 0.07, k % 3 ? MOSS : 0x3d4a22, k + n);
         }
@@ -222,7 +223,7 @@ export function architecture(env) {
           P.tri(l, tip, rr, shadeHex(col, 0.75)); P.tri(l, rr, tip, shadeHex(col, 0.75));
         }
         /* loose straws lying down the slope, which is what tells thatch from boards */
-        if (ragged) for (let t = 0; t < 3; t++) {
+        if (ragged) for (let t = 0; t < 2; t++) {
           const h1 = hash(i * 3 + t, c * 5 + seed + s, 934), h2 = hash(c * 7 + t, i + seed * 3 + s, 935);
           const u = a + (b - a) * (0.1 + h1 * 0.7), uw = 0.03 / len, top = v0 + (v1 - v0) * h2 * 0.35, foot = v1 + (v1 - v0) * (h1 * 0.22 - 0.08);
           const on = (u, v) => p(u, v, lift * Math.min(1, (v - v0) / (v1 - v0)) + 0.022), tone = shadeHex(col, h2 > 0.5 ? 1.2 : 0.72);
@@ -243,7 +244,7 @@ export function architecture(env) {
     const ridge = wallH + rise;
     U.at(cx, gy, cz, alongX ? 0 : Math.PI / 2, () => {
       const R = thatch ? U.thatch : U.shingle, out = len + (thatch ? 0.5 : 0.4), k = rise / half;
-      const y = pitched(R, out, half, wallH, rise, { colour, seed, lift: thatch ? 0.085 : 0.035, sag, courses: thatch ? 4 : 6, over, ragged: thatch, moss: thatch ? 0.1 : 0.07 });
+      const y = pitched(R, out, half, wallH, rise, { colour, seed, lift: thatch ? 0.085 : 0.035, sag, courses: thatch ? 4 : 5, over, ragged: thatch, moss: thatch ? 0.1 : 0.07 });
       /* verges */
       for (const e of [-1, 1]) for (const s of [-1, 1]) {
         const a = [e * out / 2, ridge - 0.02, 0], b = [e * out / 2, wallH - over * k, s * (half + over)];
@@ -454,12 +455,16 @@ export function architecture(env) {
       Sh.cyl(x, 6.6, z, 0.76, 0.02, 7.35, 6, 0x3d3a40);
       smoke(0, 6.9, 0, 0.7);
     } else if (type === 'kilns') {
-      for (const [dx, dz, h, r] of [[0, 0, 6.6, 0.6], [0.34, 0.62, 4.9, 0.36]]) {
-        St.cyl(x + dx, 0, z + dz, r, r * 0.68, h, 8, 0x8a5340, { grime: 0.3 });
-        for (const y of [h * 0.45, h * 0.75, h - 0.14]) P.cyl(x + dx, y, z + dz, r * (1.03 - y / h * 0.32), r * (1.02 - y / h * 0.32), y + 0.08, 8, IRON, { open: true });
-        St.cyl(x + dx, h, z + dz, r * 0.8, r * 0.8, h + 0.14, 8, 0x3a2a24, { cap: 0x120c0a });
-        S.ember.cyl(x + dx, h + 0.15, z + dz, r * 0.45, r * 0.3, h + 0.19, 7, 0xd8561a);
-        smoke(dx, h + 0.4, dz, 0.9);
+      /* two bottle kilns: a fat belly, a shoulder and a long neck, one far taller than the other */
+      for (const [dx, dz, k] of [[0, 0, 1], [0.3, 0.6, 0.62]]) {
+        const ring = (y0, r0, y1, r1, hex, o) => St.cyl(x + dx, y0 * k, z + dz, r0 * k, r1 * k, y1 * k, 9, hex, o);
+        const band = (y, r) => P.cyl(x + dx, y * k, z + dz, r * k, r * k, y * k + 0.09, 9, IRON, { open: true });
+        ring(0, 0.8, 3.4, 0.9, 0x7a4a3a, { grime: 0.35, open: true }); ring(3.4, 0.9, 4.9, 0.34, 0x8a5441, { open: true });
+        ring(4.9, 0.34, 6.3, 0.27, 0x6a3e32, { open: true }); ring(6.3, 0.4, 6.55, 0.4, 0x3a2a24, { cap: 0x120c0a });
+        band(1.6, 0.88); band(3.4, 0.93); band(4.9, 0.37);
+        P.box(x + dx, 0.55 * k, z + dz + 0.82 * k, 0.34 * k, 0.7 * k, 0.08, DARK); S.ember.box(x + dx, 0.4 * k, z + dz + 0.87 * k, 0.22 * k, 0.2 * k, 0.02, 0xd8561a);
+        S.ember.cyl(x + dx, 6.56 * k, z + dz, 0.22 * k, 0.14 * k, 6.62 * k, 7, 0xd8561a);
+        smoke(dx, 6.9 * k, dz, 0.9);
       }
     } else if (type === 'keep') {
       square(0, 5.6, 1.16, 0x8d8a84, { grime: 0.3, top: 0.94 });
@@ -552,11 +557,11 @@ export function architecture(env) {
     return set;
   }
   function house(ch, hi, inf, rect, door, gy, marked) {
-    const L = layer(ch.ox, ch.oz, gy), U = layer(ch.ox, ch.oz, gy), R = layer(ch.ox, ch.oz, gy);
+    const L = layer(ch.ox, ch.oz, gy), U = layer(ch.ox, ch.oz, gy), R = layer(ch.ox, ch.oz, gy), C = layer(ch.ox, ch.oz, gy);
     if (inf.kind === 'smithy') smithy(hi, inf, rect, L, R, ch, gy);
     else {
       const sd = sides(rect, door);
-      const wi = walls(hi, inf, rect, sd, L, U, ch);
+      const wi = walls(hi, inf, rect, sd, L, U, C, ch);
       roof(hi, inf, rect, R, ch, wi, gy);
       frontage(hi, inf, sd, L, ch);
       const front = sd.find((s) => s.du !== null);
@@ -576,16 +581,13 @@ export function architecture(env) {
         L.at(x + 0.5, gy, y + 0.5, 0, () => landmark(LANDMARK[inf.settle][0], L, ch, inf.settle, (dx, h, dz) => [x + 0.5 + dx * GIRTH, gy + h * TALL, y + 0.5 + dz * GIRTH]), GIRTH, TALL);
       }
     }
-    return { still: L.group(), upper: U.group(), roof: R.group() };
+    return { still: L.group(), upper: U.group(), roof: R.group(), cap: C.group() };
   }
 
   /* ---------- city walls ---------- */
   function cityWall(x, y, by, P) {
     const { stone, plain, shingle } = P, hz = tl(x - 1, y) === 12 || tl(x + 1, y) === 12, vt = tl(x, y - 1) === 12 || tl(x, y + 1) === 12;
     const h = hash(x, y, 13), hex = h > 0.66 ? 0x847d72 : h > 0.33 ? 0x7a746b : 0x8b8377, cx = x + 0.5, cz = y + 0.5;
-    stone.box(cx, by + 0.3, cz, 1.0, 0.6, 1.0, shadeHex(hex, 0.7), { grime: 0.3, noTop: true });
-    stone.box(cx, by + 1.65, cz, 0.94, 2.3, 0.94, hex, { jit: 0.1 });
-    stone.box(cx, by + 2.86, cz, 1.06, 0.16, 1.06, 0x625d55);
     if (hz && vt) {
       stone.cyl(cx, by, cz, 1.08, 0.94, by + 4.3, 10, 0x80796f, { grime: 0.3, open: true });
       stone.cyl(cx, by + 4.3, cz, 0.94, 1.16, by + 4.62, 10, 0x5f5a53, { open: true });
@@ -594,11 +596,16 @@ export function architecture(env) {
       for (const [a, b] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) plain.box(cx + a * 0.99, by + 3.4, cz + b * 0.99, a ? 0.06 : 0.12, 0.6, a ? 0.12 : 0.06, DARK);
       return;
     }
-    /* parapet on both faces */
+    /* faces shared with the next tile of wall are never seen, so are never built (a corner is all tower) */
     const along = hz ? [1, 0] : [0, 1];
+    const joined = tl(x - along[0], y - along[1]) === 12 && tl(x + along[0], y + along[1]) === 12, cut = joined ? (hz ? { noX: true } : { noZ: true }) : {};
+    stone.box(cx, by + 0.3, cz, 1.0, 0.6, 1.0, shadeHex(hex, 0.7), { grime: 0.3, noTop: true, ...cut });
+    stone.box(cx, by + 1.65, cz, 0.94, 2.3, 0.94, hex, { jit: 0.1, noTop: true, ...cut });
+    stone.box(cx, by + 2.86, cz, 1.06, 0.16, 1.06, 0x625d55, cut);
+    /* parapet on both faces */
     for (const s of [-0.42, 0.42]) {
       const ex = cx + along[1] * s, ez = cz + along[0] * s;
-      stone.box(ex, by + 3.08, ez, along[0] ? 1.0 : 0.18, 0.3, along[1] ? 1.0 : 0.18, hex);
+      stone.box(ex, by + 3.08, ez, along[0] ? 1.0 : 0.18, 0.3, along[1] ? 1.0 : 0.18, hex, cut);
       stone.box(ex, by + 3.38, ez, along[0] ? 0.52 : 0.2, 0.32, along[1] ? 0.52 : 0.2, shadeHex(hex, 1.08));
     }
     if ((along[0] ? x : y) % 5 === 0) for (const s of [-0.52, 0.52]) stone.box(cx + along[1] * s, by + 1.3, cz + along[0] * s, along[0] ? 0.46 : 0.2, 2.6, along[1] ? 0.46 : 0.2, 0x6c665d, { grime: 0.3 });

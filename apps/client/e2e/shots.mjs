@@ -88,9 +88,9 @@ for (const [name, town, kind] of [['room_inn', 'Hollowmere', 'inn'], ['room_bank
   SCENES[name] = { at: ROOM(town, kind), hour: 14, yaw: 0.35, pitch: 0.95, dist: 7.5 };
 for (const [name, town] of [['aldermere', 'Aldermere'], ['kestrelgate', 'Kestrelgate'], ['brackenford', 'Brackenford'], ['embervale', 'Embervale'], ['stonereach', 'Stonereach'], ['thistlecombe', 'Thistlecombe']])
   SCENES[name] = { at: S(town), hour: 13, yaw: 0.7, pitch: 0.5, dist: 22 };
-// each place's landmark, seen from far enough back to take in its height
-for (const [name, town] of [['lm_aldermere', 'Aldermere'], ['lm_kestrelgate', 'Kestrelgate'], ['lm_brackenford', 'Brackenford'], ['lm_duskwater', 'Duskwater'], ['lm_embervale', 'Embervale'], ['lm_stonereach', 'Stonereach'], ['lm_thistlecombe', 'Thistlecombe']])
-  SCENES[name] = { at: S(town), hour: 15, yaw: 0.35, pitch: 0.22, dist: 34 };
+// each place's landmark, looking at the building that carries it, far enough back to take in its height
+for (const [name, town, kind] of [['lm_aldermere', 'Aldermere', 'bank'], ['lm_kestrelgate', 'Kestrelgate', 'bank'], ['lm_brackenford', 'Brackenford', 'bank'], ['lm_duskwater', 'Duskwater', 'inn'], ['lm_embervale', 'Embervale', 'shop'], ['lm_stonereach', 'Stonereach', 'bank'], ['lm_thistlecombe', 'Thistlecombe', 'inn']])
+  SCENES[name] = { at: `(h)=>{const s=h.settlements.find(q=>q.name===${JSON.stringify(town)}),d=q=>Math.hypot((q[0]+q[2])/2-s.x,(q[1]+q[3])/2-s.y);const q=h.houses.filter(q=>q[5]===${JSON.stringify(kind)}).sort((a,b)=>d(a)-d(b))[0];return{x:Math.round((q[0]+q[2])/2),y:q[3]+5}}`, hour: 15, yaw: 0.5, pitch: 0.3, dist: 20 };
 SCENES.street = { at: AT('Hollowmere', 0, 1), hour: 10, yaw: 1.5708, pitch: 0.2, dist: 7 };
 SCENES.townstreet = { at: AT('Duskwater', -5, 0), hour: 11, yaw: 1.5708, pitch: 0.2, dist: 8 };
 SCENES.towndusk = { at: S('Duskwater'), hour: 18.7, yaw: 2.4, pitch: 0.4, dist: 14 };
