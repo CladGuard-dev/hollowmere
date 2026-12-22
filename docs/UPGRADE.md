@@ -36,11 +36,16 @@ Live on `main`: exploit, ban, crash and moderation fixes (`ecc669f`), one server
 
 Merged here in `upgrade/big-map`, reviewed, NOT live: cleanup, 2560 x 1920 world, lighting and roofs, server fixes, people/gear/creatures, world streaming, the Deepwild on screen with other players' gear, buildings and interiors. Build, types, all tests and the two-player browser test pass.
 
-In progress, one branch and one Sonnet agent each; review before merging:
-- `upgrade/landscape`: first version reviewed; Deepwild, ores and roads accepted, sent back for woods (torn-looking, too black), bare grassland, marsh specks, cart ruts, Deepwild night brightness and peak memory.
-- `upgrade/gear-melee`: weapons and armour phase 1.
+Landscape (ground, woods, ores, Deepwild scenery, horizon) is merged too, after three rounds.
 
-Then: phases 2 to 4, a full play-test, and John's "merge".
+In progress, one branch and one Sonnet agent each; review before merging, melee first because the other two branch from it:
+- `upgrade/gear-melee`: metal armour and melee weapons. Designs approved; also two-handers held in both hands and shown in both slots.
+- `upgrade/gear-ranged`: hide armour, bows, crossbows, draw and reload poses.
+- `upgrade/gear-mage`: cloth armour, staves, casting, spell effects. Staves stay one-handed unless John says otherwise.
+
+Small things to tidy in the finish phase: crates and barrels in the middle of the starting village road; a hard-edged ochre patch by the forest road.
+
+Then: the finish phase (icons, phone check), a full play-test, and John's "merge".
 
 How John wants it run: tasks split between Sonnet agents, work checked and sent back until it is good enough, and done by the reviewer directly if an agent can't get it there.
 
