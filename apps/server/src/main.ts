@@ -12,6 +12,11 @@ for (const sig of ['SIGTERM', 'SIGINT'] as const) {
     if (closing) return;
     closing = true;
     app.log.info({ sig }, 'shutting down');
+    // Give up before Fly's kill_timeout (30s) would cut us off without a word in the log.
+    setTimeout(() => {
+      app.log.error('shutdown took too long');
+      process.exit(1);
+    }, 25_000).unref();
     await app.close();
     process.exit(0);
   });

@@ -16,6 +16,7 @@ const REFILL_PER_S = 10;
 export function registerGateway(app: FastifyInstance, tokens: TokenService, engine: GameEngine, store: ReturnType<typeof createPersistence>, worldSeed: number, gameplay: Gameplay, access: AccessCheck) {
   /** The socket that currently owns each account, from the moment its hello is accepted. */
   const online = new Map<number, WebSocket>();
+  let closing = false;
 
   // Joining and leaving run one at a time per account. Without this a second tab loads the
   // character before the first has saved it (undoing damage and movement), and a socket that
@@ -56,6 +57,8 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
     let last = Date.now();
     const helloTimer = setTimeout(() => accountId === null && kick('auth_timeout'), HELLO_TIMEOUT_MS);
 
+    // Code 1012 (service restart), with no kick packet, so the client keeps trying to reconnect.
+    const restarting = () => socket.close(1012, 'server_restarting');
     async function hello(packet: Extract<ClientPacket, { t: 'hello' }>) {
       const claims = await tokens.verifyAccess(packet.token);
       if (!claims || !claims.verified) return kick('auth_failed');
@@ -65,6 +68,7 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
       accountId = id;
       await inTurn(id, async () => {
         if (!open()) return;
+        if (closing) return restarting();
         // Claim the account first: from here a ban or kick finds this socket.
         const old = online.get(id);
         online.set(id, socket);
@@ -79,6 +83,7 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
         const ch = await store.load(id);
         if (!ch) return kick('no_character');
         if (!open()) return;
+        if (closing) return restarting();
         const p = engine.join(id, ch.name, ch.x, ch.y, ch.energy, send);
         playerId = id;
         characterId = ch.characterId;
@@ -101,7 +106,7 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
 
     async function onMessage(data: { toString(): string }, isBinary: boolean) {
       // A replaced or kicked socket may still deliver what was already on the wire.
-      if (!open()) return;
+      if (!open() || closing) return;
       const now = Date.now();
       tokensLeft = Math.min(BUCKET_SIZE, tokensLeft + ((now - last) / 1000) * REFILL_PER_S);
       last = now;
@@ -168,5 +173,18 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
     });
   });
 
-  return { online };
+  /**
+   * A deploy or restart. Tells everyone, then saves the whole world while the sockets are
+   * still open, so a dead connection that is slow to close cannot hold up the saving.
+   */
+  async function shutdown() {
+    closing = true;
+    engine.halt();
+    for (const p of engine.players.values()) p.send({ t: 'chat', from: 'Hollowmere', channel: 'system', text: 'The server is restarting. Your progress is being saved; you can rejoin in a minute.' });
+    await Promise.allSettled([...turns.values()]);
+    await engine.stop();
+    await gameplay.idle();
+  }
+
+  return { online, shutdown };
 }

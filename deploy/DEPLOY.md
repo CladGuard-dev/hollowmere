@@ -34,7 +34,9 @@ fly status -a hollowmere-server
 fly logs -a hollowmere-server
 ```
 
-Fly checks `/healthz` too. It fails if Postgres or Redis is unreachable, and Fly then stops sending traffic to the machine until it passes again.
+Fly's own routing check is `/livez`: the process answers and a game tick has completed in the last 5 seconds. It does not look at Postgres or Redis, so a brief blip in either leaves the machine in rotation; watch `/healthz` for those. If Redis is down, rate limiting is off until it returns.
+
+On a deploy the server tells players it is restarting, saves everyone and exits, within Fly's 30 second `kill_timeout`.
 
 ## Settings
 
@@ -101,7 +103,7 @@ Register in the game, confirm the email, then run against the database:
 update accounts set role = 'admin' where email = '<your email>';
 ```
 
-Log in again (the role is carried in the access token). Staff powers: the `/admin` HTTP API and the in-game `/kick`, `/announce` and `/give` commands (`apps/server/src/admin/`).
+Log in again (the role is carried in the access token). Staff powers: the `/admin` HTTP API and the in-game commands. Moderators have `/kick` and `/announce` and can review reports; `/give`, `/setlevel` and item grants are admin only. Staff actions are written to the audit log.
 
 ## Still worth doing
 

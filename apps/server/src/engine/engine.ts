@@ -50,6 +50,8 @@ export class GameEngine {
   disconnect: ((id: number) => void) | null = null;
   private readonly leaving = new Map<number, Promise<void>>();
   private readonly saving = new Map<number, Promise<void>>();
+  /** When a tick last ran to the end, for the liveness check. */
+  private advancedAt = performance.now();
 
   constructor(readonly world: World, private readonly store: Persistence, readonly log: { warn: (o: object, m: string) => void; error: (o: object, m: string) => void } = console) {}
 
@@ -135,6 +137,11 @@ export class GameEngine {
     return true;
   }
 
+  /** True while ticks keep completing. Says nothing about the database or Redis. */
+  alive(withinMs = 5_000) {
+    return performance.now() - this.advancedAt < withinMs;
+  }
+
   /** Runs one tick synchronously. Exposed so tests and load tools can drive the engine directly. */
   step() {
     const t0 = performance.now();
@@ -174,6 +181,7 @@ export class GameEngine {
       this.slowTicks++;
       this.log.warn({ tick: this.tick, ms: Math.round(took), players: this.players.size }, 'slow tick');
     }
+    this.advancedAt = performance.now();
     return took;
   }
 
@@ -221,10 +229,18 @@ export class GameEngine {
     this.timer = setTimeout(loop, TICK_MS);
   }
 
-  async stop() {
+  /** Stops the clock without removing anyone. */
+  halt() {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
-    await Promise.all([...new Set([...this.players.keys(), ...this.leaving.keys()])].map((id) => this.leave(id)));
+  }
+
+  /** Saves everyone. One failed save is logged and does not cut the others short. */
+  async stop() {
+    this.halt();
+    const ids = [...new Set([...this.players.keys(), ...this.leaving.keys()])];
+    const done = await Promise.allSettled([...ids.map((id) => this.leave(id)), ...this.saving.values()]);
+    for (const r of done) if (r.status === 'rejected') this.log.error({ err: r.reason }, 'save on shutdown failed');
   }
 
   stats(): TickStats {
