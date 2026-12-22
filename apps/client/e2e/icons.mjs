@@ -65,7 +65,7 @@ try {
         }, [rows]);
         await page.waitForTimeout(200);
         await page.locator('#sheet_t').screenshot({ path: `${out}/${name}_${dpr}x.png` });
-        console.log(name, `${dpr}x`);
+        console.log(name, `${dpr}x`, JSON.stringify(await page.evaluate(() => globalThis.HM_SHOT.iconStats?.())));
       }
       await page.close();
     }

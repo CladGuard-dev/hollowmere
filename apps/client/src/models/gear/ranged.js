@@ -267,8 +267,9 @@ const plain = (tier) => ({ c: 0x4a3524, t: woodOf(tier).tip, tier: 1 });
 /** Arrows ride on the back unless a cloak is in the way; a bolt case always hangs at the hip. */
 export const atHip = (wear) => wear.ranged?.piece === 'crossbow' || !!(wear.back && !wear.back.quiver);
 
-/** Writes the quiver (or bolt case) into the torso. `wear.ranged` is the weapon carried, if it is a ranged one. */
-export function quiver(P, wear, x) {
+/** Writes the quiver (or bolt case) into the torso. `wear.ranged` is the weapon carried, if it is a ranged one.
+    `straps: false` leaves off what holds it to a body, for the pack icon. */
+export function quiver(P, wear, x, { straps = true } = {}) {
   const tier = wear.ranged?.tier ?? wear.back?.tier ?? 1, q = wear.back?.quiver ? wear.back : plain(tier), t = q.tier;
   const hide = tone(q.c, 1.08), dark = tone(q.c, 0.62), m = metalOf(t), bolt = wear.ranged?.piece === 'crossbow', hip = atHip(wear), fem = x.female;
   // mouth and foot of the case, and which way it leans
@@ -296,6 +297,7 @@ export function quiver(P, wear, x) {
     if (bolt) P.box(0.02, 0.022, 0.02, end, m.plate, DEEP);
   }
   // what holds it on: a strap over the draw shoulder, or a hanger from the belt
+  if (!straps) return;
   if (!hip) {
     for (const s of [1, -1]) P.tube([[-0.15, 1.45], [-0.05, 1.31], [0.04, 1.17], [0.12, 1.04]].map(([a, y]) => { const [, rz, z] = x.girth(x.tbl, y); return [a, y, z + s * (rz + 0.032), 0.022, 0.009]; }), 4, dark, WRAP);
   } else {
