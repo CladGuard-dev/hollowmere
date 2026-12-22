@@ -929,6 +929,7 @@ function canvasTex(n,fn,srgb,rep=1){const c=document.createElement('canvas');c.w
 function normalTex(n,hf,str,rep=1){const h=new Float32Array(n*n);for(let j=0;j<n;j++)for(let i=0;i<n;i++)h[j*n+i]=hf(i,j);const g=(i,j)=>h[((j+n)%n)*n+((i+n)%n)];
   return canvasTex(n,(i,j)=>{const dx=(g(i-1,j)-g(i+1,j))*str,dy=(g(i,j-1)-g(i,j+1))*str,l=Math.hypot(dx,dy,1);return[(dx/l*.5+.5)*255,(dy/l*.5+.5)*255,(1/l*.5+.5)*255]},false,rep)}
 const N=256;
+const groundTex=canvasTex(N,(i,j)=>{const v=205+(fbm(i/N*16,j/N*16,16,5,3)-.5)*105+(hash(i,j,8)-.5)*26+(hash(i,j,9)>.975?-34:0);return[v,v,v]},true);
 const stoneH=(i,j)=>{const row=Math.floor(j/(N/4)),off=row%2?N/4:0,col=Math.floor((i+off)/(N/2)),bx=(i+off)%(N/2),by=j%(N/4);const edge=Math.min(bx,N/2-bx,by,N/4-by);return Math.min(1,edge/6)*.7+fbm(i/N*6,j/N*6,6,row*7+col,3)*.3};
 const stoneTex=canvasTex(N,(i,j)=>{const row=Math.floor(j/(N/4)),off=row%2?N/4:0,col=Math.floor((i+off)/(N/2)),e=stoneH(i,j),t=.75+hash(row,col,5)*.4,v=(e<.25?70:150+fbm(i/N*10,j/N*10,10,2,3)*90)*t;return[v,v*.97,v*.93]},true);
 const stoneN=normalTex(N,stoneH,5);
@@ -1050,7 +1051,7 @@ let Q=QT.medium;
 function qTier(){if(QMODE!=='auto')return QMODE;const s=Math.min(innerWidth,innerHeight);return s>=760||innerWidth>=1150?'high':s>=420?'medium':'low'}
 function applyQuality(){Q=QT[qTier()]||QT.medium;QMOTES=Q.motes;cullNow=true;
   const sc=sun.shadow.camera;sc.left=sc.bottom=-Q.box;sc.right=sc.top=Q.box;sc.updateProjectionMatrix();renderer.shadowMap.needsUpdate=true;sun.shadow.mapSize.set(Q.shadow,Q.shadow);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}
-  [stoneTex,roofTex,woodTex].forEach(t=>t.anisotropy=Q.shadow>=4096?8:4);
+  [groundTex,stoneTex,roofTex,woodTex].forEach(t=>t.anisotropy=Q.shadow>=4096?8:4);
   renderer.toneMapping=useComposer()?THREE.NoToneMapping:THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.95;
   renderer.outputEncoding=useComposer()?THREE.LinearEncoding:THREE.sRGBEncoding;
   scene.traverse(o=>{if(o.material)o.material.needsUpdate=true});
@@ -1111,6 +1112,7 @@ function cutaway(mat,key=''){const prev=mat.onBeforeCompile;mat.customProgramCac
     vec2 q=(-vViewPosition.xy*(pz/max(dz,.1))-uCutP.xy-uCutUp.xy*.95)/vec2(1.45,1.8);
     float cut=(1.-smoothstep(.75,1.,length(q)))*step(dz,pz-.55)*smoothstep(.3,.6,dot(-vViewPosition-uCutP,uCutUp));
     cut=max(cut*.9,max(vFade,1.-smoothstep(1.,2.2,dz)));
+    ${key==='veg'?'cut=smoothstep(.45,.6,max(cut/.9,vFade));':''}
     if(cut>0.){vec2 fc=mod(gl_FragCoord.xy,16.);if(cut>bay2(.5*fc)*.25+bay2(fc)+.03)discard;}`)};
   return mat}
 const vegMat=VC({roughness:.8});windify(vegMat,.035,1.1);
@@ -1140,8 +1142,9 @@ function dropInst(im){im.parent&&im.parent.remove(im);im.dispose&&im.dispose();v
 /* a mesh whose vertices are measured from the chunk's corner */
 const place=(ch,m)=>{m.position.set(ch.ox,0,ch.oz);ch.g.add(m);return m};
 const hFine=(wx,wz)=>hW(wx,wz)+(vn(wx*1.7,wz*1.7,77)-.5)*.06;
-/* the ground is painted a face at a time (models/ground.js), so it needs no textures */
-const terrainMat=VC({roughness:.97,flatShading:true});
+/* the ground is painted a face at a time (models/ground.js); a soft grain lies over the paint */
+const terrainMat=VC({roughness:.97,map:groundTex});
+terrainMat.color.setScalar(1.6); /* the grain averages a shade under white */
 const objOn=(x,y)=>inb(x,y)?obj[id(x,y)]:null;
 const burn=(x,z)=>scorch(x,z,WG.deepwildY,vn);
 const ground=makeGround(THREE,{burn,W,H,tl,objAt:objOn,regionAt:(x,y)=>WG.region[clampi(Math.floor(y),0,H-1)*W+clampi(Math.floor(x),0,W-1)],deepwildY:WG.deepwildY,hFine,vn});
@@ -1391,6 +1394,8 @@ function houseBank(ch,hi){const[x0,y0,x1,y1,c,kind]=HOUSES[hi];if(kind!=='bank')
 /* trees and rocks: instanced per chunk */
 /* trees and rocks: instanced per chunk (shapes in models/trees.js and models/rocks.js) */
 const WOODS=makeTrees(THREE),ORES=makeOres(THREE);
+/* living crowns take no shadow: shading one another, they went black */
+const GROVE=new Set(['pine',...TREE_KINDS]);
 const GEO={
   ...WOODS.geo,...ORES.geo,
   stump:mk([[Cy(.2,.28,.4,10),0x4a3628,0,.2,0,1,1,1,0,0,0,.2],[Cy(.19,.19,.02,10),0xb39468,0,.41,0],[Cy(.1,.12,1.5,8),0x4a3628,.95,.12,.18,1,1,1,0,0,Math.PI/2,.2],[Cy(.105,.105,.03,9),0xb39468,.19,.12,.18,1,1,1,0,0,Math.PI/2,0],[Cy(.03,.05,.34,6),0x4a3628,1.15,.3,.18,1,1,1,0,0,.5,.2],[Cy(.11,.13,.32,9),0x503a2a,.45,.13,.62,1,1,1,0,Math.PI/2,0,.2],[Cy(.115,.115,.03,9),0xb39468,.45,.13,.79,1,1,1,0,Math.PI/2,0,0]]),
@@ -1424,7 +1429,7 @@ function rebuildChunkInst(ch){const x0=ch.ox,z0=ch.oz,x1=Math.min(W,x0+CH),z1=Ma
   for(const k in ch.inst)if(!list[k]){dropInst(ch.inst[k]);delete ch.inst[k]}
   for(const k in list){const ids=list[k],base=k.split('~')[0];let im=ch.inst[k];
     if(!im||im.userData.cap<ids.length){if(im)dropInst(im);const cap=Math.ceil(ids.length/8)*8;
-      im=new THREE.InstancedMesh(view(GEO[k]),PROPK[base]||(isTreeK(base)?vegMat:rockMat),cap);im.userData.cap=cap;if(NEARN[k]){const[n,f]=NEARN[k];im.userData.far=[n,f];if(ch.far)im.geometry.setDrawRange(n,f);else im.geometry.setDrawRange(0,n)}im.castShadow=im.receiveShadow=true;ch.inst[k]=im;place(ch,im)}
+      im=new THREE.InstancedMesh(view(GEO[k]),PROPK[base]||(isTreeK(base)?vegMat:rockMat),cap);im.userData.cap=cap;if(NEARN[k]){const[n,f]=NEARN[k];im.userData.far=[n,f];if(ch.far)im.geometry.setDrawRange(n,f);else im.geometry.setDrawRange(0,n)}im.castShadow=true;im.receiveShadow=!GROVE.has(base);ch.inst[k]=im;place(ch,im)}
     im.count=ids.length;
     ids.forEach((i,n)=>{const x=i%W,y=(i/W)|0,h=hash(x,y,4),prop=PROPK[base]&&base!=='deadtree',big=!prop&&isTreeK(base)&&base!=='stump';let yaw=h*6.28,sc=big?.8+h*.45:.9+h*.3,tall=big?.85+hash(x,y,3)*.4:1;
       /* broken walls run the way their neighbours do, and the warning posts face the safe side */

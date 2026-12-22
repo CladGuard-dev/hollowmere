@@ -206,6 +206,28 @@ const P = {
       b.disc(x, 0.02 + rnd(s, k, 3) * 0.012, z, 0.15, 5, [0x6e675c, 0x5d574e, 0x7a7266, 0x514c44][(k + s) % 4], s * 13 + k);
     }
   }),
+  seeds: many(4, (b, s) => {
+    for (let k = 0; k < 7; k++) {
+      const a = k * 2.4 + s, r = rnd(s, k) * 0.24, x = Math.cos(a) * r, z = Math.sin(a) * r, h = 0.24 + rnd(s, k, 1) * 0.2;
+      const tx = x + Math.cos(a) * 0.08, tz = z + Math.sin(a) * 0.08;
+      b.spike(x, 0, z, tx, h, tz, 0.012, 3, 0x6e6434);
+      b.spike(tx, h - 0.02, tz, tx + Math.cos(a) * 0.02, h + 0.09, tz, 0.028, 3, [0x8a7a46, 0x74663a][k % 2]);
+    }
+  }),
+  weed: many(4, (b, s) => {
+    // a low rosette of broad leaves
+    for (let k = 0; k < 7; k++) {
+      const a = k * 0.9 + s, len = 0.13 + rnd(s, k) * 0.12, c = Math.cos(a), n = Math.sin(a);
+      b.tri([0, 0.015, 0], [c * len * 0.6 - n * 0.05, 0.07, n * len * 0.6 + c * 0.05], [c * len, 0.035, n * len], [0x3c4a22, 0x47552a, 0x33401f][k % 3], [0, -1, 0]);
+      b.tri([0, 0.015, 0], [c * len, 0.035, n * len], [c * len * 0.6 + n * 0.05, 0.07, n * len * 0.6 - c * 0.05], [0x3c4a22, 0x47552a, 0x33401f][k % 3], [0, -1, 0], 0.9);
+    }
+  }),
+  pebbles: many(4, (b, s) => {
+    for (let k = 0; k < 4; k++) {
+      const x = (rnd(s, k) - 0.5) * 0.7, z = (rnd(s, k, 1) - 0.5) * 0.7, r = 0.035 + rnd(s, k, 2) * 0.05;
+      b.spike(x, -0.005, z, x + 0.01, r * 0.8, z, r, 4, [0x6a655a, 0x57534a, 0x746e62][k % 3], k + s);
+    }
+  }),
   milestone: many(1, (b) => {
     b.box(0, 0.17, 0, 0.24, 0.36, 0.15, 0x76716a, 0, 0.02, 0, 0.82);
     b.blob(0.01, 0.34, 0, 0.11, 0.07, 0.07, 0x76716a, 1, 0.1);
@@ -320,23 +342,6 @@ export function makeWilds({ tl, objAt, hW, vn, country, deepwildY, homely, burn 
       const q = (rnd(x, y, 421) * 4) | 0;
       if (rnd(x, y, 422) < 0.85) low.stamp(P.cobbles[q], x + 0.5, hW(x + 0.5, y + 0.5) + 0.02, y + 0.5, ((rnd(x, y, 423) * 4) | 0) * 1.5708, 1);
     } else if (rnd(x, y, 424) < 0.25) put(low, 'scree', x + 0.5, y + 0.5, 425, 0.6);
-    // wheel ruts run along the middle of a way that goes squarely east or north
-    const run = (dx, dy) => { let n = 0; while (n < 6 && way(tl(x + dx * (n + 1), y + dy * (n + 1)))) n++; return n; };
-    const w = run(-1, 0), e = run(1, 0), n = run(0, -1), s = run(0, 1);
-    const alongX = w + e >= 5 && n + s <= 3, alongY = n + s >= 5 && w + e <= 3;
-    if (!alongX && !alongY) return;
-    const mid = alongX ? y - n + (n + s + 1) / 2 : x - w + (w + e + 1) / 2, at = alongX ? y : x;
-    for (const off of [-0.42, 0.42]) {
-      const c = mid + off + (vn((alongX ? x : y) * 0.23, mid * 0.23, 431) - 0.5) * 0.45;
-      // ruts come and go; an unbroken pair reads as a railway
-      if (c < at || c >= at + 1 || vn((alongX ? x : y) * 0.31, off * 9 + mid, 432) < 0.52) continue;
-      for (let k = 0; k < 2; k++) {
-        const a0 = (alongX ? x : y) + k / 2, a1 = a0 + 0.5;
-        const P3 = (a, q) => (alongX ? [a, hW(a, q) + 0.045, q] : [q, hW(q, a) + 0.045, a]);
-        const under = alongX ? [a0, -9, c] : [c, -9, a0];
-        low.quad(P3(a0, c - 0.07), P3(a1, c - 0.07), P3(a1, c + 0.07), P3(a0, c + 0.07), 0x40352a, under);
-      }
-    }
   }
 
   /* what people have left and built beside the roads */
@@ -433,6 +438,13 @@ export function makeWilds({ tl, objAt, hW, vn, country, deepwildY, homely, burn 
     if (t === 8 && (reg === 1 || reg === 5) && rnd(x, y, 526) < 0.35) put(low, 'litter', cx, cz, 527, 1);
     // standing water lies all over the peat
     if (t === 8 && reg === 2 && vn(x * 0.27, y * 0.27, 528) > 0.66 && rnd(x, y, 529) < 0.55) return put(low, 'puddle', cx, cz, 530, 0.55 + rnd(x, y, 532) * 0.9);
+    // the small stuff of open turf, in drifts: seed heads, low weeds, stones
+    if (t === 0 && b < 0) {
+      const thick = vn(x * 0.17, y * 0.17, 271), q = rnd(x, y, 601);
+      if (thick > 0.42 && q < (thick - 0.42) * 1.6) put(low, q < 0.1 ? 'weed' : 'seeds', x + 0.2 + rnd(x, y, 602) * 0.6, y + 0.2 + rnd(x, y, 603) * 0.6, 604, 0.85 + rnd(x, y, 605) * 0.4);
+      else if (q < 0.09) put(low, 'weed', x + 0.2 + rnd(x, y, 606) * 0.6, y + 0.2 + rnd(x, y, 607) * 0.6, 608, 0.9);
+      else if (q > 0.86) put(low, 'pebbles', x + 0.5, y + 0.5, 609, 1);
+    }
     const c = clusterAt(x, y);
     if (c) {
       const heart = 1 - c.d * 0.75;

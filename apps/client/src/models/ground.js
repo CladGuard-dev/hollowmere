@@ -19,6 +19,8 @@ const LAND = [
 const WAY = { 2: [0x66503a, 0x705840, 0x5c4834], 10: [0x5f584d, 0x686054, 0x555047], 3: [0x5d5139, 0x544933, 0x685a3f], 11: [0x6f6a61, 0x77716a, 0x66625a] };
 const BUILT = { 4: 0x4a3626, 5: 0x56524c, 7: 0x403022, 12: 0x56524c };
 const PEAT = [0x17160f, 0x1f1d14];
+/* open ground, whose colours run into one another: grass, rock, mud and the foot of a boulder */
+const NATURAL = new Set([0, 6, 8, 9]);
 
 export function makeGround(THREE, { W, H, tl, objAt, regionAt, deepwildY, hFine, vn, burn = () => 0 }) {
   const hash = (x, y, s) => rnd(x, y, s);
@@ -29,42 +31,32 @@ export function makeGround(THREE, { W, H, tl, objAt, regionAt, deepwildY, hFine,
   /** Colour and brightness of the face centred on (x, z). `slope` is 0 on the flat. */
   function paint(x, z, slope, face) {
     const tx = Math.floor(x), tz = Math.floor(z);
-    let t = tl(tx, tz), sx = tx, sz = tz;
-    if (t !== 4 && t !== 5 && t !== 7 && t !== 11 && t !== 12) {
-      // organic edges: read the tile a little way off, never far enough to move a path
-      sx = Math.floor(x + (vn(x * 1.3, z * 1.3, 201) - 0.5) * 0.7);
-      sz = Math.floor(z + (vn(x * 1.3, z * 1.3, 207) - 0.5) * 0.7);
-      const q = tl(sx, sz);
-      if (q !== 4 && q !== 5 && q !== 7 && q !== 11 && q !== 12) t = q;
-    }
+    let t = tl(tx, tz);
     if (BUILT[t] !== undefined) return [BUILT[t], 1];
     const reg = country(x, z), land = LAND[reg], deep = z < deepwildY ? (deepwildY - z) / deepwildY : -1;
     const big = vn(x * 0.11, z * 0.11, 231), small = vn(x * 0.45, z * 0.45, 233), grain = hash(face, tx * 31 + tz, 3);
-    let hex, k = 0.95 + grain * 0.1 + (vn(x * 0.035, z * 0.035, 237) - 0.5) * 0.24;
-    if (t === 0 || t === 9) {
-      const i = Math.max(0, Math.min(3, Math.floor((big * 0.75 + small * 0.55 - 0.4) * 5.4)));
-      hex = land.turf[i];
+    let hex, k = 0.98 + grain * 0.04 + (vn(x * 0.035, z * 0.035, 237) - 0.5) * 0.18;
+    /** 0..1 patch of something lying on the ground, several faces across with a ragged edge. */
+    const patch = (scale, at, seed) => Math.max(0, Math.min(1, (vn(x * scale, z * scale, seed) + (vn(x * 1.7, z * 1.7, seed + 1) - 0.5) * 0.25 - at) * 7));
+    if (NATURAL.has(t)) {
+      hex = blend(x, z, t, land, reg, big, small);
       // trodden verge beside a way, so the line of it reads from far off
-      const near = wayNear(x, z, 0.5);
-      if (near) { hex = near === 10 ? 0x403a2a : 0x4a3d29; k *= 0.95; }
-      // fallen leaves and bare earth, a face here and there
-      if (reg === 1 && grain > 0.9) hex = grain > 0.96 ? 0x66451f : 0x4e3a1e;
-      else if ((reg === 0 || reg === 4) && small > 0.82) hex = land.mud;
-    } else if (t === 8) {
-      hex = reg === 2 ? PEAT[small > 0.5 ? 1 : 0] : land.mud;
-      if (reg === 6 && small > 0.6) hex = 0x3b3835; // bone-pale dust
-      if (reg === 2 && grain > 0.93) hex = 0x313a24; // sphagnum
-    } else if (t === 6) {
-      hex = grain > 0.72 ? shade(land.rock, 1.07) : grain < 0.2 ? shade(land.rock, 0.8) : shade(land.rock, 0.92);
-      if (small > 0.66) hex = land.turf[2];
+      const near = (t === 0 || t === 9) && wayNear(x, z, 0.5);
+      if (near) { hex = mix(hex, near === 10 ? 0x403a2a : 0x4a3d29, 0.75); k *= 0.96; }
+      if (t !== 6) {
+        if (reg === 1 || reg === 5) hex = mix(hex, 0x58401f, patch(0.62, 0.66, 251) * 0.8); // drifts of fallen leaves
+        else if (reg === 0 || reg === 4) hex = mix(hex, land.mud, patch(0.5, 0.68, 253) * 0.75); // bare earth
+        else if (reg === 2) hex = mix(hex, 0x33392a, patch(0.55, 0.68, 255) * 0.7); // sphagnum
+        else if (reg === 6) hex = mix(hex, 0x3b3835, patch(0.55, 0.62, 257) * 0.8); // bone-pale dust
+      }
     } else if (t === 1) {
       hex = wayNear(x, z, 0.5) ? 0x26221a : 0x1f2620;
     } else {
       const c = WAY[t] || WAY[2];
       hex = c[grain < 0.3 ? 1 : grain > 0.82 ? 2 : 0];
       // the crown of a way is worn pale, its edges muddy
-      if (t !== 3 && edgeOfWay(x, z)) k *= 0.8;
-      if (t === 3 && (reg === 4 || reg === 2)) hex = grain > 0.6 ? 0x6f6c64 : grain > 0.3 ? 0x57534a : 0x7b735e; // shingle
+      if (t !== 3 && edgeOfWay(x, z)) k *= 0.84;
+      if (t === 3 && (reg === 4 || reg === 2)) hex = mix(0x57534a, grain > 0.5 ? 0x6f6c64 : 0x7b735e, 0.55); // shingle
     }
     // banks show their earth, and only the steepest faces of the high country their stone
     if (t !== 4 && t !== 5 && t !== 7 && t !== 10 && t !== 11) {
@@ -98,6 +90,32 @@ export function makeGround(THREE, { W, H, tl, objAt, regionAt, deepwildY, hFine,
     const at = (n) => Math.round(((p >> n) & 255) * (1 - a) + ((q >> n) & 255) * a) << n;
     return at(16) | at(8) | at(0);
   };
+  /** The colour of one kind of open ground. */
+  function soil(t, land, reg, big, small) {
+    if (t === 8) return reg === 2 ? mix(PEAT[0], PEAT[1], Math.max(0, Math.min(1, (small - 0.35) * 3))) : land.mud;
+    if (t === 6) return mix(shade(land.rock, 0.92), land.turf[2], Math.max(0, Math.min(1, (small - 0.55) * 4)));
+    // the shades of turf run into one another, so no face stands out from its neighbours
+    const f = Math.max(0, Math.min(2.999, (big * 0.75 + small * 0.55 - 0.4) * 4.2)), i = Math.floor(f);
+    return mix(land.turf[i], land.turf[i + 1], f - i);
+  }
+  /**
+   * Open ground is mixed from the four tiles round the point, read a little askew, so grass runs
+   * into mud along a ragged band of several faces and never as a lone triangle of the other.
+   */
+  function blend(x, z, own, land, reg, big, small) {
+    const wx = x + (vn(x * 0.8, z * 0.8, 201) - 0.5) * 0.9 - 0.5, wz = z + (vn(x * 0.8, z * 0.8, 207) - 0.5) * 0.9 - 0.5;
+    const ix = Math.floor(wx), iz = Math.floor(wz), fx = wx - ix, fz = wz - iz;
+    let r = 0, g = 0, b = 0;
+    for (let q = 0; q < 4; q++) {
+      let t = tl(ix + (q & 1), iz + (q >> 1));
+      if (!NATURAL.has(t)) t = own;
+      const c = soil(t, land, reg, big, small), w = (q & 1 ? fx : 1 - fx) * (q >> 1 ? fz : 1 - fz);
+      r += ((c >> 16) & 255) * w;
+      g += ((c >> 8) & 255) * w;
+      b += (c & 255) * w;
+    }
+    return (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(b);
+  }
   const isWay = (t) => t === 2 || t === 10 || t === 11 || t === 7;
   function wayNear(x, z, r) {
     for (const [dx, dz] of [[r, 0], [-r, 0], [0, r], [0, -r]]) {
@@ -123,7 +141,7 @@ export function makeGround(THREE, { W, H, tl, objAt, regionAt, deepwildY, hFine,
       V[k + 1] = hFine(wx, wz);
       V[k + 2] = wz - z0;
     }
-    const n = (nx - 1) * (nz - 1) * 6, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3);
+    const n = (nx - 1) * (nz - 1) * 6, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), uv = new Float32Array(n * 2);
     let p = 0;
     const face = (a, b, c, id) => {
       const ax = V[a], ay = V[a + 1], az = V[a + 2], ux = V[b] - ax, uy = V[b + 1] - ay, uz = V[b + 2] - az, vx = V[c] - ax, vy = V[c + 1] - ay, vz = V[c + 2] - az;
@@ -133,7 +151,10 @@ export function makeGround(THREE, { W, H, tl, objAt, regionAt, deepwildY, hFine,
       const [hex, k] = paint(x0 + ax + (ux + vx) / 3, z0 + az + (uz + vz) / 3, Math.hypot(mx, mz) / Math.max(0.05, my), id), c0 = rgb(hex);
       for (const q of [a, b, c]) {
         pos[p] = V[q]; pos[p + 1] = V[q + 1]; pos[p + 2] = V[q + 2];
-        nor[p] = mx; nor[p + 1] = my; nor[p + 2] = mz;
+        // tipped towards the sky, so neighbouring faces do not flash light and dark
+        nor[p] = mx * 0.55; nor[p + 1] = my * 0.55 + 0.45; nor[p + 2] = mz * 0.55;
+        // four tiles to a repeat, which divides a chunk, so the grain has no seam
+        uv[(p / 3) * 2] = V[q] / 4; uv[(p / 3) * 2 + 1] = V[q + 2] / 4;
         col[p] = c0[0] * k; col[p + 1] = c0[1] * k; col[p + 2] = c0[2] * k;
         p += 3;
       }
@@ -149,6 +170,7 @@ export function makeGround(THREE, { W, H, tl, objAt, regionAt, deepwildY, hFine,
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     g.computeBoundingSphere();
     return g;
   }
@@ -163,7 +185,7 @@ const SWARD = [[0.62, 0.85, 0x5a6030], [0.25, 0.95, 0x3a4a26], [0.6, 1.45, 0x615
 /** One tuft: a few narrow blades splaying from a point, dark at the root. */
 export function tuftGeometry(THREE) {
   const pos = [], nor = [], col = [];
-  for (let k = 0; k < 5; k++) {
+  for (let k = 0; k < 7; k++) {
     const a = k * 2.5, r = 0.03 + (k % 3) * 0.045, x = Math.cos(a) * r, z = Math.sin(a) * r;
     const h = 0.22 + ((k * 7) % 5) * 0.05, lean = 0.07 + (k % 2) * 0.06, w = 0.042, sx = -Math.sin(a) * w, sz = Math.cos(a) * w;
     pos.push(x - sx, 0, z - sz, x + sx, 0, z + sz, x + Math.cos(a) * lean, h, z + Math.sin(a) * lean);
@@ -175,7 +197,7 @@ export function tuftGeometry(THREE) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setIndex([...Array(15).keys()]);
+  g.setIndex([...Array(21).keys()]);
   return g;
 }
 
@@ -188,12 +210,15 @@ export function tufts({ tl, objAt, vn }, ground, x0, z0, x1, z1, deepwildY) {
     if (objAt(x, y)) continue;
     const reg = ground.country(x + 0.5, y + 0.5), [share, tall, hex] = SWARD[reg];
     // grass grows in drifts with bare ground between
-    const drift = Math.max(0, Math.min(1, (vn(x * 0.17, y * 0.17, 271) - 0.34) * 3.4));
-    let p = share * drift * 1.7;
-    if (t === 8) p *= reg === 2 ? 0.7 : 0.25;
+    const drift = Math.max(0, Math.min(1, (vn(x * 0.17, y * 0.17, 271) - 0.36) * 3.6));
+    let p = share * (0.3 + drift * 2.6);
+    if (t === 8) p *= reg === 2 ? 0.6 : 0.25;
     if (t === 6) p *= 0.3;
+    // a fringe along the edge of mud and water, so the turf does not stop on a line
+    const fringe = (t === 0 || t === 8) && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => { const o = tl(x + dx, y + dy); return o === 1 || (o === 8 && t === 0) || (o === 0 && t === 8); });
+    if (fringe) p = Math.max(p, share * 1.4);
     if (rnd(x, y, 273) >= p) continue;
-    const q = rgb(hex), n = 1 + (rnd(x, y, 275) < drift * 0.8 ? 1 : 0) + (rnd(x, y, 277) < drift * 0.35 ? 1 : 0);
+    const q = rgb(hex), n = 1 + (drift > 0.1 || fringe ? 1 : 0) + (rnd(x, y, 275) < drift ? 1 : 0) + (rnd(x, y, 277) < drift * 0.7 ? 1 : 0);
     const dead = y < deepwildY ? 1 - (0.3 * (deepwildY - y)) / deepwildY : 1;
     for (let k = 0; k < n; k++) {
       const s = 0.75 + rnd(x, y, 280 + k) * 0.6, c = (0.8 + rnd(x, y, 290 + k) * 0.4) * dead;

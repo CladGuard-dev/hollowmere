@@ -28,6 +28,10 @@ export function builder() {
   let n = 0;
   const api = {
     pos, nor, col,
+    /** How far normals are tipped towards the sky (0..1), so a leaf mass is never black on its shaded side. */
+    soft: 0,
+    /** Face-to-face brightness scatter. */
+    grain: 0.18,
     tris: () => pos.length / 9,
     /** One triangle, turned to face away from `inside` when that is given. */
     tri(a, b, c, hex, inside, k = 1) {
@@ -36,7 +40,12 @@ export function builder() {
       if (inside && nx * ((a[0] + b[0] + c[0]) / 3 - inside[0]) + ny * ((a[1] + b[1] + c[1]) / 3 - inside[1]) + nz * ((a[2] + b[2] + c[2]) / 3 - inside[2]) < 0) {
         const t = b; b = c; c = t; nx = -nx; ny = -ny; nz = -nz;
       }
-      const l = Math.hypot(nx, ny, nz) || 1, q = rgb(hex), j = k * (0.91 + rnd(++n, hex) * 0.18);
+      let l = Math.hypot(nx, ny, nz) || 1;
+      if (api.soft) {
+        nx *= 1 - api.soft; nz *= 1 - api.soft; ny = ny * (1 - api.soft) + api.soft * l;
+        l = Math.hypot(nx, ny, nz) || 1;
+      }
+      const q = rgb(hex), j = k * (1 - api.grain / 2 + rnd(++n, hex) * api.grain);
       for (const p of [a, b, c]) {
         pos.push(p[0], p[1], p[2]);
         nor.push(nx / l, ny / l, nz / l);
