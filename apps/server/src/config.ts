@@ -9,7 +9,7 @@ const Env = z.object({
   REDIS_URL: z.string().url(),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
   SMTP_URL: z.string().url(),
-  MAIL_FROM: z.string().default('Hollowmere <no-reply@hollowmere.local>'),
+  MAIL_FROM: z.string().default('Wyrdmere <no-reply@hollowmere.local>'),
   ACCESS_TOKEN_TTL_S: z.coerce.number().int().default(900),
   REFRESH_TOKEN_TTL_S: z.coerce.number().int().default(60 * 60 * 24 * 30),
   LOGIN_RATE_LIMIT: z.coerce.number().int().default(10),

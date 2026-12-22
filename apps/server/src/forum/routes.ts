@@ -9,8 +9,8 @@ import type { createReportsService } from './reports.js';
 
 /** The forum boards. Announcements are read-only for players: staff start threads there. */
 export const BOARDS: readonly { id: string; name: string; desc: string; staffPost?: boolean }[] = [
-  { id: 'announcements', name: 'Announcements', desc: 'News and patch notes from the Hollowmere team.', staffPost: true },
-  { id: 'general', name: 'General', desc: 'Talk about anything in Hollowmere.' },
+  { id: 'announcements', name: 'Announcements', desc: 'News and patch notes from the Wyrdmere team.', staffPost: true },
+  { id: 'general', name: 'General', desc: 'Talk about anything in Wyrdmere.' },
   { id: 'help', name: 'Help & Guides', desc: 'Stuck? Ask here — or share what you have learned.' },
   { id: 'bugs', name: 'Bugs & Suggestions', desc: 'Report problems and pitch ideas.' },
 ];
@@ -127,7 +127,7 @@ export function registerForumRoutes(app: FastifyInstance, db: Db, tokens: TokenS
     const body = (req.body ?? {}) as { board?: string; title?: string; body?: string };
     const board = boardOf(String(body.board ?? ''));
     if (!board) return fail(reply, 400, 'No such board.');
-    if (board.staffPost && claims.role === 'player') return fail(reply, 403, 'Only the Hollowmere team can post announcements.');
+    if (board.staffPost && claims.role === 'player') return fail(reply, 403, 'Only the Wyrdmere team can post announcements.');
     const title = String(body.title ?? '').trim();
     const text = String(body.body ?? '').trim();
     if (title.length < 3 || title.length > 80) return fail(reply, 400, 'Give the thread a title of 3 to 80 characters.');

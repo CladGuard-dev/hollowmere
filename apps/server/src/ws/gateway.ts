@@ -181,7 +181,7 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
   async function shutdown() {
     closing = true;
     engine.halt();
-    for (const p of engine.players.values()) p.send({ t: 'chat', from: 'Hollowmere', channel: 'system', text: 'The server is restarting. Your progress is being saved; you can rejoin in a minute.' });
+    for (const p of engine.players.values()) p.send({ t: 'chat', from: 'Wyrdmere', channel: 'system', text: 'The server is restarting. Your progress is being saved; you can rejoin in a minute.' });
     await Promise.allSettled([...turns.values()]);
     await engine.stop();
     await gameplay.idle();

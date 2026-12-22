@@ -31,6 +31,9 @@ Starts when the Deepwild, buildings and landscape tasks are merged. The first pa
 3. **Mage**: staves, the four elemental orbs, spellbooks and sigils; caster (light) and battlemage (heavy) robes; all 8 fabrics.
 4. **Finish**: pack icons that match the new models, attack poses, projectiles and hit effects, gear seen on other players, phone-size check.
 
+## Name
+On 22 December John renamed the game from Hollowmere to **Wyrdmere**. Players see Wyrdmere everywhere the game itself is meant. The starting village is still called Hollowmere until John says otherwise. Technical names stay as they are on purpose, because changing them would break something for no gain: the `@hollowmere/*` packages, the Fly app and Netlify address, the database, the token issuer (would log everyone out), the offline save key (would lose offline saves) and the `hollowmere_story` quest id.
+
 ## Status, 22 Dec 2026, evening
 Live on `main`: exploit, ban, crash and moderation fixes (`ecc669f`), one server only (`646abdd`).
 
