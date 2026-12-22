@@ -19,6 +19,8 @@ import { architecture, LANDMARK } from './models/buildings.js';
 import { interiors } from './models/interiors.js';
 import { townProps } from './models/townprops.js';
 import { paints, painter, mute } from './models/paint.js';
+import { weaponGeo, shieldPreview } from './models/gear/index.js';
+import { poseCarry, poseSwing, twist, letGo } from './models/gear/twohand.js';
 import { figureParts, shoulderX, HEAD_Y, HIP_Y, KNEE, ELBOW, SHOULDER_Y, CAPE_Y } from './models/figure.js';
 import { builder, PACK } from './models/natkit.js';
 import { makeGround, tuftGeometry, tufts } from './models/ground.js';
@@ -545,10 +547,10 @@ function render(){hud();$('ptn').textContent=TABN[tab];
     else{const mb='position:absolute;right:6px;width:40px;height:40px;padding:0;font-size:18px';
       panel.innerHTML=`<div style="position:relative"><canvas id="wmap" style="width:100%;height:clamp(180px,25vh,320px);border-radius:10px;display:block;border:1px solid var(--brass2)" aria-label="World map"></canvas><button id="mzi" aria-label="Zoom in" style="${mb};top:6px">+</button><button id="mzo" aria-label="Zoom out" style="${mb};top:50px">−</button><button id="mme" aria-label="Find me" style="${mb};top:94px">◎</button></div><p class="muted">Drag to move, pinch to zoom. Gold dots are cities and towns, pale ones villages. The red line is the edge of the Deepwild.</p>`;
       worldMap.mount($('wmap'),{in:$('mzi'),out:$('mzo'),me:$('mme')})}}
-  else if(tab==='gear'){const cell=i=>{const k=S.eq8[i];return k?`<button class="slot" data-u="${i}" aria-label="Remove ${esc(I[k].n)}" title="${esc(I[k].n)}"><img src="${icon(k)}" alt=""></button>`:`<div class="slot"><i>${EQ8N[EQ8[i]]}</i></div>`};
+  else if(tab==='gear'){const held=heldBy(S.eq8),cell=i=>{const k=S.eq8[i];if(i===6&&held)return`<button class="slot held" data-u="0" aria-label="${esc(held.label)}" title="${esc(held.label)}"><img src="${icon(S.eq8[0])}" alt=""></button>`;return k?`<button class="slot" data-u="${i}" aria-label="Remove ${esc(I[k].n)}" title="${esc(I[k].n)}"><img src="${icon(k)}" alt=""></button>`:`<div class="slot"><i>${EQ8N[EQ8[i]]}</i></div>`};
     const tot=gearTotals();
     panel.innerHTML=`<div class="doll"><div></div>${cell(1)}${cell(7)}${cell(0)}${cell(2)}${cell(6)}${cell(4)}${cell(3)}${cell(5)}</div>
-      <div class="list">${EQ8.map((sl,i)=>`<div class="li"><span>${EQ8N[sl]}</span><b>${S.eq8[i]?esc(I[S.eq8[i]].n):'—'}</b></div>`).join('')}
+      <div class="list">${EQ8.map((sl,i)=>`<div class="li"><span>${EQ8N[sl]}</span>${i===6&&held?`<b class="muted">${esc(held.short)}</b>`:`<b>${S.eq8[i]?esc(I[S.eq8[i]].n):'—'}</b>`}</div>`).join('')}
       ${[['Accuracy','+'+tot.accuracy],['Strength','+'+tot.strength],['Ranged','+'+tot.rangedAccuracy+' / +'+tot.rangedStrength],['Magic','+'+tot.magicAccuracy+' / +'+tot.magicDamage],['Defence','+'+tot.defence],['Magic defence','+'+tot.magicDefence],['Hatchet',toolName('hatchet')],['Pickaxe',toolName('pick')]].map(([a,b])=>`<div class="li"><span>${a}</span><b>${b}</b></div>`).join('')}</div><p class="muted">Tap a worn item to take it off.${NET.online?' Tools in your pack are used automatically.':''}</p>`;
     panel.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{const i=+b.dataset.u;if(NET.online)return NET.unequip(i);if(!free())return msg('Your pack is full.','bad');add(S.eq8[i]);msg(`You take off the ${I[S.eq8[i]].n.toLowerCase()}.`);S.eq8[i]=null;syncEqMirror();dirty=true;render()})}
   else if(tab==='quests')journal();
@@ -568,6 +570,8 @@ function render(){hud();$('ptn').textContent=TABN[tab];
     $('rs').onclick=()=>dialog('<h2>Start over?</h2><p>This wipes your skills, pack and bank.</p><div class="row"><button id="yes" style="background:var(--red)">Wipe and restart</button><button data-close>Keep playing</button></div>',()=>{$('yes').onclick=()=>{try{localStorage.removeItem(KEY)}catch(e){}wiped=true;location.reload()}})}}
 }
 const sheet=$('sheet');
+/* what the offhand slot says while a two-handed weapon has it */
+function heldBy(eq){if(!twoHanded(eq[0]))return null;const short=`held by ${ensureItem(eq[0]).n} (two-handed)`;return{short,label:`${EQ8N.offhand}: ${short}`}}
 function tapItem(i){const s=S.inv[i];if(!s)return itemMenu(i);const d=ensureItem(s.id);
   if(d.gd?.equip||d.slot){ // armour, weapons and wearable tools: a tap tries to equip straight away
     if(d.gd?.equip){const bad=d.gd.equip.requires.find(r=>L(r.skill)<r.level);if(bad)return msg(`You need ${SKN[bad.skill]} ${bad.level} to equip that.`,'bad')}
@@ -1404,7 +1408,7 @@ function figure(c){const g=new THREE.Group(),X=shoulderX(c.female);
   const legs=[-1,1].map(s=>{const hip=Pv(s*.095,HIP_Y),knee=Pv(0,-KNEE,hip);skin.push([M(hip),s<0?'hipL':'hipR'],[M(knee),s<0?'knL':'knR']);return{hip,knee}});
   const arms=[-1,1].map(s=>{const sh=Pv(s*X,SHOULDER_Y),el=Pv(0,-ELBOW,sh);skin.push([M(sh),s<0?'shL':'shR'],[M(el),s<0?'elL':'elR']);sh.rotation.z=s*.07;el.rotation.x=-.25;return{sh,el}});
   skin.push([torso,'torso'],[head,'head']);
-  const f={g,legs,arms,torso,head,cape:null,held:null,
+  const f={g,legs,arms,torso,head,female:!!c.female,cape:null,held:null,two:null,gripped:false,twisted:0,
     dress(wear){const e=figGeo(c,wear);f.release();f.held=e;for(const[m,k]of skin)m.geometry=e.geo[k];
       if(e.geo.cape){if(!f.cape){f.cape=M(g,CAPE_Y);f.cape.position.z=-.14}f.cape.geometry=e.geo.cape}else if(f.cape){g.remove(f.cape);f.cape=null}},
     release(){if(f.held){figDrop(f.held);f.held=null}}};
@@ -1733,7 +1737,8 @@ function weaponModel(k,to){
     ...(tier>=3?[-1,1].map(x=>[Co(.022,.08+tier*.006,4),tm,x*guard/2,.11,0]):[]),[Cy(.018,.02,grip,6),gr,0,.055-grip/2,0],[Ic(pom,0),tm,0,.045-grip-pom*.5,0],...(tier>=5?[[Ic(pom*.62,0),bm,0,.072,.024]]:[])];
   const axeHead=(sz,side,y)=>{const sh=new THREE.Shape();sh.moveTo(0,-.05);sh.lineTo(sz*.75,-sz*.8);sh.quadraticCurveTo(sz*1.25,0,sz*.75,sz*.8);sh.lineTo(0,.05);
     const geo=new THREE.ExtrudeGeometry(sh,{depth:.022,bevelEnabled:false});geo.translate(.02,0,-.011);geo.rotateY(side>0?-Math.PI/2:Math.PI/2);return[geo,bm,0,y,0]};
-  switch(piece){
+  const forged=weaponGeo(look); /* families with their own smithing (models/gear) */
+  if(forged)g=heldMesh(forged,1,to);else switch(piece){
     case'dagger':g=mesh(sword(.05,.34,.13,.12,.024));break;
     case'shortsword':g=mesh(sword(.064,.62,.18,.14,.028));break;
     case'longsword':g=mesh(sword(.068,.88,.23,.19,.032));break;
@@ -1780,14 +1785,18 @@ function wornLook(k,slot){
 function equipFigure(f,eq){
   if(f.weapon){f.weapon.parent.remove(f.weapon);f.weapon=null}
   if(eq[0]){f.weapon=weaponModel(eq[0],f.arms[1].el);f.weapon.visible=true}
-  const wear={};WEARSLOT.forEach((slot,i)=>{if(slot&&eq[i])wear[slot]=wornLook(eq[i],slot)});
+  const both=twoHanded(eq[0]),wear={};WEARSLOT.forEach((slot,i)=>{if(slot&&eq[i]&&!(both&&slot==='offhand'))wear[slot]=wornLook(eq[i],slot)}); /* no hand is left for a shield */
   f.dress(wear);
+  const kind=both?weaponKind(eq[0]):null;f.two=kind&&kind.style==='melee'?(/axe/.test(kind.wt)?'chop':'sweep'):null;
+  if(f.gripped)letGo(f);if(f.two)poseCarry(f);
   if(f!==pl){for(const a of f.arms)for(const o of[...a.sh.children,...a.el.children])o.castShadow=false;for(const l of f.legs)for(const o of l.knee.children)o.castShadow=false;if(f.cape)f.cape.castShadow=false}
 }
 function updateGear(){
   const key=S.eq8.map(k=>k||'').join('|');if(key===gearKey)return;gearKey=key;
   equipFigure(pl,S.eq8);wMesh=pl.weapon||null;
 }
+/* takes both hands: the weapon and offhand slots together */
+function twoHanded(k){if(!k)return false;const d=ensureItem(k);return d.gd?.equip?!!d.gd.equip.twoHanded:!!(d.slot==='w'&&WT[d.wt]?.two)}
 /* how a weapon is swung */
 function weaponKind(k){
   if(!k)return{style:'melee',wt:'fist',two:false,spd:4};
@@ -1795,6 +1804,7 @@ function weaponKind(k){
   return{style:e?.style||'melee',wt:e?.weaponType||d.look?.piece||d.wt||'sword',two:!!e?.twoHanded,spd:e?.speedTicks||4}}
 /* one strike, k from 0 to 1 (2 or more: just standing ready) */
 function poseFight(f,w,k,rot,shield){
+  if(f.two&&f.weapon)return poseSwing(f,f.two,k);
   const Lf=f.arms[0],R_=f.arms[1];
   R_.sh.rotation.x=-.75;R_.el.rotation.x=-.9;Lf.sh.rotation.x=shield?-.7:-.5;Lf.el.rotation.x=-.9;
   if(k>=1)return;
@@ -1898,8 +1908,10 @@ let renderMs=0,pRot=0,frameN=0,walkPhase=0,walkAmt=0,pEx=P.x,pEy=P.y,rEx=null,rE
 function proj(x,y,z){V.set(x,y,z).project(camera);return V.z<1&&V.z>-1?[(V.x+1)/2*cw,(1-V.y)/2*ch]:null}
 /* 0..1 height of a chopping swing: raised slowly, held a beat, brought down hard. */
 function swingUp(now){const k=now/900%1;if(k<.6){const u=k/.6;return u*u*(3-2*u)}if(k<.7)return 1;const d=Math.min(1,(k-.7)/.14);return 1-d*d}
-function poseWalk(f,ph,amt){f.legs.forEach((l,i)=>{const p=ph+(i?Math.PI:0);l.hip.rotation.x=Math.sin(p)*.55*amt;l.knee.rotation.x=(.05+Math.max(0,Math.cos(p))*.75)*amt});f.arms.forEach((a,i)=>{a.sh.rotation.x=-Math.sin(ph+(i?Math.PI:0))*.42*amt;a.el.rotation.x=-.25-amt*(.2+Math.max(0,-Math.sin(ph+(i?Math.PI:0)))*.35);a.sh.rotation.z=i?.07:-.07});
-  f.torso.rotation.y=Math.sin(ph)*.08*amt;if(f.cape)f.cape.rotation.x=.04+amt*(.24+Math.sin(ph*2)*.07)}
+function poseWalk(f,ph,amt,busy){f.legs.forEach((l,i)=>{const p=ph+(i?Math.PI:0);l.hip.rotation.x=Math.sin(p)*.55*amt;l.knee.rotation.x=(.05+Math.max(0,Math.cos(p))*.75)*amt});f.arms.forEach((a,i)=>{a.sh.rotation.x=-Math.sin(ph+(i?Math.PI:0))*.42*amt;a.el.rotation.x=-.25-amt*(.2+Math.max(0,-Math.sin(ph+(i?Math.PI:0)))*.35);a.sh.rotation.y=0;a.sh.rotation.z=i?.07:-.07});
+  if(f.twisted)twist(f,0);f.gripped=false;
+  f.torso.rotation.y=Math.sin(ph)*.08*amt;if(f.cape)f.cape.rotation.x=.04+amt*(.24+Math.sin(ph*2)*.07);
+  if(f.two&&f.weapon&&!busy)poseCarry(f,ph,amt)} /* both hands on it, unless they are needed for work */
 function frame(now){
   if(!NET.online&&now-lastTick>=TICK){if(now-lastTick>TICK*5)lastTick=now;else lastTick+=TICK;tick();syncObjs()}
   const dt=Math.min(.05,(now-lastNow)/1000);lastNow=now;U.uTime.value=now/1000;frameN++;
@@ -1926,7 +1938,7 @@ function frame(now){
     if(mv)r.rot=lerpAng(r.rot,Math.atan2(r.x-r.px,r.y-r.py),.25);else if(k<1.6&&r.foe)r.rot=lerpAng(r.rot,Math.atan2(r.foe.x-r.x,r.foe.y-r.y),.3);
     r.f.g.rotation.y=r.rot;r.f.arms[1].sh.rotation.z=.07;poseWalk(r.f,r.phase,r.amt);
     if(!mv&&k<1.6)poseFight(r.f,weaponKind(r.eq?.[0]),k,r.rot,r.eq?.[6]);
-    if(r.f.weapon)r.f.weapon.rotation.x=!mv&&k<1.6?r.f.weapon.userData.aim:r.f.weapon.userData.rest}
+    if(r.f.weapon&&!r.f.gripped)r.f.weapon.rotation.set(!mv&&k<1.6?r.f.weapon.userData.aim:r.f.weapon.userData.rest,0,0)}
   /* dress a few newcomers a frame, so a crowd arriving at once never stalls one */
   {let n=0;for(const r of remotes.values())if(r.redress){r.redress=false;equipFigure(r.f,r.eq);if(++n>=3)break}}
   const pdx=ex-pEx,pdy=ey-pEy,pDist=Math.hypot(pdx,pdy);pEx=ex;pEy=ey;
@@ -1948,7 +1960,7 @@ function frame(now){
   let tool=null;
   const striking=recently(P.netSwing,P.swDur||0); /* online the server says when you strike */
   {
-  poseWalk(pl,walkPhase,walkAmt);pl.torso.scale.y=1+Math.sin(now/600)*.012;
+  poseWalk(pl,walkPhase,walkAmt,P.act&&P.act.type==='obj'&&!P.path.length);pl.torso.scale.y=1+Math.sin(now/600)*.012;
   const a=P.act,R_=pl.arms[1];
   const Lf=pl.arms[0];
   if(striking&&!P.path.length)poseFight(pl,weaponKind(S.eq8[0]),(now-P.swing)/P.swDur,pRot,S.eq8[6]);
@@ -1956,7 +1968,7 @@ function frame(now){
     else if(a.type==='obj'&&a.o){const ty=a.o.t;if(ty==='tree'||ty==='rock'){tool=ty==='tree'?'hatchet':'pick';const s=swingUp(now);R_.sh.rotation.x=-.45-2*s;R_.el.rotation.x=-.25-.6*s;Lf.sh.rotation.x=-.55-1.45*s;Lf.el.rotation.x=-.5-.3*s;Lf.sh.rotation.z=-.3;pl.torso.rotation.y=.22*s-.08}
       else if(ty==='spot'){tool='rod';R_.sh.rotation.x=-1.05+Math.sin(now/600)*.06;R_.el.rotation.x=-.5}else if(ty==='fire'||ty==='range'||ty==='furnace'){R_.sh.rotation.x=pl.arms[0].sh.rotation.x=-1;R_.el.rotation.x=pl.arms[0].el.rotation.x=-.4}}}
   }
-  for(const k in handTools)handTools[k].visible=k===tool;if(wMesh){wMesh.visible=!tool;wMesh.rotation.x=(P.act&&P.act.type==='fight'||striking)&&!P.path.length?wMesh.userData.aim:wMesh.userData.rest}
+  for(const k in handTools)handTools[k].visible=k===tool;if(wMesh){wMesh.visible=!tool;if(!pl.gripped)wMesh.rotation.set((P.act&&P.act.type==='fight'||striking)&&!P.path.length?wMesh.userData.aim:wMesh.userData.rest,0,0)}
   for(const m of mons){const g=m.r.g,dying=m.dead&&m.deadAt&&now-m.deadAt<900;g.visible=(!m.dead||dying)&&m.near!==false;if(!g.visible)continue;if(dying){const k=(now-m.deadAt)/900;g.rotation.z=k*1.4;g.position.y=gh(m.x,m.y)-k*.6;continue}g.rotation.z=0;const mx=m.px+(m.x-m.px)*t,my=m.py+(m.y-m.py)*t;const lung=m.lungeT&&now-m.lungeT<280?Math.sin((now-m.lungeT)/280*Math.PI)*.16:0;g.position.set(mx+.5+Math.sin(m.rot||0)*lung,gh(mx,my),my+.5+Math.cos(m.rot||0)*lung);const mv=m.x!==m.px||m.y!==m.py;
     const tr=m.ag?Math.atan2(P.x-m.x,P.y-m.y):mv?Math.atan2(m.x-m.px,m.y-m.py):m.rot;m.rot=lerpAng(m.rot,tr,.15);g.rotation.y=m.rot;
     const lg=m.hitAt&&now-m.hitAt<300?Math.sin((now-m.hitAt)/300*Math.PI):0;g.position.x+=Math.sin(m.rot)*lg*.28;g.position.z+=Math.cos(m.rot)*lg*.28;const r=m.r,ph=now/110+m.sx;
@@ -2138,11 +2150,14 @@ if(import.meta.env.DEV){
 function studioModel(it){
   if(it.geo){const g=view(GEO[it.geo]),base=it.geo.split('~')[0],n=NEARN[it.geo];if(n)g.setDrawRange(0,n[0]);const m=new THREE.InstancedMesh(g,PROPK[base]||(LEAFY.has(base)?leafMat:isTreeK(base)?vegMat:rockMat),1);m.setMatrixAt(0,new THREE.Matrix4());return m}
   if(it.mon){const r=monModel({k:it.mon,sx:1});scene.remove(r.g);if(it.walk!==undefined&&r.legs)r.legs.forEach((l,i)=>l.rotation.x=Math.sin(it.walk+(i===0||i===3?0:Math.PI))*.55);r.g.userData.lift=r.float?r.float*1:0;return r.g}
+  if(it.weapon){const m=weaponModel(it.weapon,scene);scene.remove(m);m.visible=true;m.position.set(0,0,0);m.rotation.set(0,0,0);return m}
+  if(it.shield)return shieldPreview(...it.shield);
   let f;
   if(it.npc)f=figure(typeof it.npc==='string'?NPCLOOK[it.npc]:it.npc);
   else{const l={...DEFLOOK,...(it.look||{})};S.look=l;S.eq8=Array(8).fill(null);(it.eq||[]).forEach((k,i)=>{if(k){ensureItem(k);S.eq8[i]=k}});setMyFigure(lookToFig(l));f=pl}
   if(it.walk!==undefined)poseWalk(f,it.walk,1);
-  if(it.aim&&wMesh)wMesh.rotation.x=wMesh.userData.aim;
+  if(it.aim&&wMesh&&!f.two)wMesh.rotation.x=wMesh.userData.aim;
+  if(it.swing!==undefined)poseFight(f,weaponKind(it.eq[0]),it.swing,0);
   if(it.pose)for(const[n,v]of Object.entries(it.pose)){const [a,i,p]=n.split('.');f[a][+i][p].rotation.x=v}
   return it.npc?f.g:(()=>{const g=f.g.clone(true);g.position.set(0,0,0);g.rotation.set(0,0,0);return g})()}
 globalThis.__dbg={stream,scene,camera,renderer};
@@ -2161,6 +2176,7 @@ globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,house
   /* other players standing about: {name,dx,dy,level,eq,look} relative to you */
   others(list){for(const i of[...remotes.keys()])remoteGone(i);list.forEach((o,n)=>{const i=9000+n;remoteAdd(i,o.name,P.x+o.dx,P.y+o.dy,o.look||null,o.level);const r=remotes.get(i);(o.eq||[]).forEach(k=>{if(k)ensureItem(k)});r.eq=o.eq||null;if(r.eq)equipFigure(r.f,r.eq)})},
   inspect(n){inspect([...remotes.values()][n])},
+  wear(list){S.eq8=Array(8).fill(null);list.forEach((k,i)=>{if(k){ensureItem(k);S.eq8[i]=k}});syncEqMirror();updateGear();render()},
   /* meshes in one other player's figure: its draw calls before shadows */
   note(){dwui.notice(S.deepLevel||0)},
   drawsOf(n){let c=0;[...remotes.values()][n].f.g.traverse(o=>{if(o.isMesh&&o.visible)c++});return c},
@@ -2179,15 +2195,22 @@ globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,house
   studio(sp){const root=new THREE.Group(),hidden=[],gy=gh(P.x,P.y),cx=P.x+.5,cz=P.y+.5,box=new THREE.Box3(),tmp=new THREE.Box3();
     const models=sp.items.map(studioModel); /* first: dressing the player puts it back in the scene */
     for(const o of scene.children)if(o.visible&&!o.isLight&&o!==sun.target){o.visible=false;hidden.push(o)}
-    const floor=new THREE.Mesh(new THREE.PlaneGeometry(80,80).rotateX(-Math.PI/2),std(sp.ground||0x4a4636,1));floor.position.set(cx,gy,cz);floor.receiveShadow=true;root.add(floor);
+    const floor=new THREE.Mesh(new THREE.PlaneGeometry(80,80).rotateX(-Math.PI/2),std(sp.ground||0x4a4636,1));floor.position.set(cx,gy,cz);floor.receiveShadow=!sp.wall;
+    if(sp.wall){floor.rotation.x=Math.PI/2;floor.position.z=cz-.6} /* a backdrop for things hung in rows */root.add(floor);
     const cols=sp.cols||sp.items.length,rows=Math.ceil(sp.items.length/cols),dx=sp.dx||1.3,dz=sp.dz||1.8;
     sp.items.forEach((it,n)=>{const w=new THREE.Group(),o=models[n];o.position.set(0,o.userData.lift||0,0);w.add(o);w.rotation.y=it.yaw??sp.turn??0;
-      w.position.set(cx+(n%cols-(cols-1)/2)*dx,gy,cz+(((n/cols)|0)-(rows-1)/2)*dz);root.add(w);w.updateMatrixWorld(true);
+      const row=(n/cols)|0,x=cx+(n%cols-(cols-1)/2)*dx;
+      if(sp.wall)w.position.set(x,gy+.6+(rows-1-row)*dz,cz);else w.position.set(x,gy,cz+(row-(rows-1)/2)*dz);root.add(w);w.updateMatrixWorld(true);
       w.traverse(c=>{if(c.isMesh&&c.visible){if(!c.geometry.boundingBox)c.geometry.computeBoundingBox();tmp.copy(c.geometry.boundingBox).applyMatrix4(c.matrixWorld);box.union(tmp)}})});
     if(sp.fromY)box.min.y=gy+sp.fromY;scene.add(root);const c=box.getCenter(new THREE.Vector3()),sz=box.getSize(new THREE.Vector3()),pitch=sp.pitch??.22,fov=24,old=[camera.fov,scene.fog.near,scene.fog.far,camera.position.clone(),camera.quaternion.clone()];
     const t=Math.tan(fov*Math.PI/360),need=Math.max(sz.x/2/(t*camera.aspect),(sz.y*Math.cos(pitch)+sz.z*Math.sin(pitch))/2/t),d=need*(sp.pad||1.08)+sz.z/2;
     camera.fov=fov;camera.updateProjectionMatrix();camera.position.set(c.x,c.y+Math.sin(pitch)*d,c.z+Math.cos(pitch)*d);camera.lookAt(c);scene.fog.near=200;scene.fog.far=300;
+    /* sp.sun puts the light where the camera can see what it lights; the shadow map is redrawn for the bare stage either way */
+    const was=[sun.position.clone(),sun.target.position.clone()];
+    if(sp.sun){sun.target.position.copy(c);sun.position.copy(c).add(new THREE.Vector3(...sp.sun));sun.target.updateMatrixWorld()}
+    renderer.shadowMap.needsUpdate=true;
     renderer.info.reset();if(useComposer())composer.render();else renderer.render(scene,camera);
+    sun.position.copy(was[0]);sun.target.position.copy(was[1]);sun.target.updateMatrixWorld();renderer.shadowMap.needsUpdate=true;
     const calls=renderer.info.render.calls;scene.remove(root);for(const o of hidden)o.visible=true;camera.fov=old[0];scene.fog.near=old[1];scene.fog.far=old[2];camera.position.copy(old[3]);camera.quaternion.copy(old[4]);camera.updateProjectionMatrix();return calls},
   /* how many meshes (= draw calls, before shadows) one model is made of */
   meshes(it){const o=studioModel(it);let n=0;o.traverse(c=>{if(c.isMesh&&c.visible&&c.geometry.attributes.position)n++});return n},
@@ -2266,7 +2289,7 @@ const MODEN={wayfarer:'Wayfarer',lone_hearth:'Lone Hearth',emberbound:'Emberboun
 /* may they and you fight, standing where you both are? (the server decides; this mirrors its rule) */
 function attackable(r){return deepwildCanFight(cmb(),S.danger?S.deepLevel:0,r.clvl??3,deepwildLevel(world,r.x,r.y))}
 function inspect(r){
-  const rows=EQ8.map((sl,i)=>{const k=r.eq?.[i];return k?`<div class="li"><img src="${icon(k)}" alt=""><span>${EQ8N[sl]}</span><b>${esc(ensureItem(k).n)}</b></div>`:''}).join('');
+  const held=heldBy(r.eq||[]),rows=EQ8.map((sl,i)=>{const k=r.eq?.[i];if(i===6&&held)return`<div class="li held"><img src="${icon(r.eq[0])}" alt=""><span>${EQ8N[sl]}</span><b class="muted">${esc(held.short)}</b></div>`;return k?`<div class="li"><img src="${icon(k)}" alt=""><span>${EQ8N[sl]}</span><b>${esc(ensureItem(k).n)}</b></div>`:''}).join('');
   const risk=attackable(r)?'<p style="color:#ff8a72"><b>Can attack you, and you them.</b></p>':S.danger&&deepwildLevel(world,r.x,r.y)?'<p class="muted">Too far from your combat level to fight here.</p>':'';
   dialog(`<h2>${esc(r.name)}</h2>
     <p>Combat level <b>${r.clvl??3}</b></p>${risk}<h3 class="admsec">Wearing</h3><div class="list">${rows||'<p class="muted">Nothing worth naming.</p>'}</div>`,()=>{})}

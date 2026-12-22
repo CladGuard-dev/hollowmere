@@ -9,7 +9,7 @@ import { studioScenes } from './studio.mjs';
 
 const [out = '/tmp/shots', ...only] = process.argv.slice(2);
 const PORT = Number(process.env.PORT ?? 5199), QUALITY = process.env.QUALITY ?? 'medium';
-const viewport = process.env.SIZE === 'desktop' ? { width: 1280, height: 720 } : process.env.SIZE === 'phone' ? { width: 412, height: 780 } : process.env.SIZE === 'narrow' ? { width: 360, height: 740 } : process.env.SIZE === 'landscape' ? { width: 780, height: 360 } : process.env.SIZE === 'wide' ? { width: 915, height: 412 } : { width: 640, height: 640 };
+const viewport = process.env.SIZE === 'big' ? { width: 1400, height: 1000 } : process.env.SIZE === 'desktop' ? { width: 1280, height: 720 } : process.env.SIZE === 'phone' ? { width: 412, height: 780 } : process.env.SIZE === 'narrow' ? { width: 360, height: 740 } : process.env.SIZE === 'landscape' ? { width: 780, height: 360 } : process.env.SIZE === 'wide' ? { width: 915, height: 412 } : { width: 640, height: 640 };
 mkdirSync(out, { recursive: true });
 // `at` runs in the page with HM_SHOT as its argument and returns {x, y}.
 const S = (name) => `(h)=>{const s=h.settlements.find(q=>q.name===${JSON.stringify(name)});return{x:s.x,y:s.y+4}}`;
@@ -56,7 +56,7 @@ const HIGHWAY = `(h)=>{const s=h.start;for(let r=40;r<200;r++)for(let a=0;a<72;a
 const WOODS8 = ['ash', 'oak', 'yew', 'ironwood', 'silverbark', 'ghostwood', 'starwood', 'celestial'], ORES8 = ['tin', 'copper', 'iron', 'coal', 'cobalt', 'gold', 'gloomstone', 'void'];
 const geos = (keys, cols, dx, dz, pitch) => st({ items: keys.map((geo) => ({ geo })), cols, dx, dz, pitch, ground: 0x3c4228 });
 // The studio: models alone on a bare floor, for judging shape, gear and draw calls.
-const st = (studio) => ({ at: OPEN, hour: 12, yaw: 0, pitch: 0.35, dist: 8, studio });
+const st = (studio) => ({ at: OPEN, hour: studio.hour ?? 12, yaw: 0, pitch: 0.35, dist: 8, studio });
 const STUDIO = Object.fromEntries(Object.entries(studioScenes()).map(([k, v]) => [k, st(v)]));
 const MODELS = {
   woods8: geos(WOODS8, 8, 2.9, 3, 0.1),
@@ -96,7 +96,14 @@ export const SCENES = {
   dawnforest: { at: COUNTRY(1, true), hour: 6.3, yaw: 0.9, pitch: 0.34, dist: 11 },
   nightforest: { at: COUNTRY(1, true), hour: 23.5, yaw: 0.3, pitch: 0.45, dist: 11 },
   ...STUDIO,
+  // the eight metals standing about at the normal play camera: heavy behind, light in front
+  ...Object.fromEntries([['melee_world', 13], ['melee_world_night', 23]].map(([k, hour]) => [k, { at: OPEN, hour, yaw: 0, pitch: 0.62, dist: 11, run: `(h)=>{h.others(Array.from({length:16},(_,i)=>{const m=['tin','bronze','iron','blacksteel','cobalt','goldplate','gloomstone','voidalloy'][i%8],r=Math.floor(i/4),heavy=(i+r+Math.floor(i/8))%2===0;
+      return{name:' ',dx:(i%4)*1.35-2.2+(r%2)*0.55,dy:r*2.1-4.6,level:30,eq:[m+'_longsword',...(heavy?['full_helm','platebody','platelegs','heavy_gauntlets','sabatons','kite_shield']:['open_helm','chainbody','greaves','gauntlets','boots','buckler']).map(p=>m+'_'+p),null]}}))}` }])),
   ...DEEPWILD,
+  // the worn gear screen and another player's inspect panel with a two-handed weapon (run with SIZE=phone UI=1)
+  gear_two: { at: OPEN, hour: 13, yaw: 0, pitch: 0.5, dist: 8, run: `(h)=>{h.wear(['iron_battleaxe','iron_full_helm','iron_platebody',null,null,null,null,null]);document.querySelector('#tabs [data-t=gear]').click()}` },
+  gear_bow: { at: OPEN, hour: 13, yaw: 0, pitch: 0.5, dist: 8, run: `(h)=>{h.wear(['yew_longbow',null,null,null,null,null,null,null]);document.querySelector('#tabs [data-t=gear]').click()}` },
+  inspect_two: { at: OPEN, hour: 13, yaw: 0, pitch: 0.5, dist: 8, run: `(h)=>{h.others([{name:'Morrec',dx:1,dy:-2,level:40,eq:['iron_twohander','iron_full_helm','iron_platebody',null,null,null,'iron_kite_shield',null]}]);h.inspect(0)}`, then: "()=>document.head.insertAdjacentHTML('beforeend','<style>#dlg.open{display:flex!important}</style>')" },
 };
 // stand just north of a house and swing the camera right round it: the character must show at every yaw
 const HOUSE = (where, two) => `(h)=>{const s=h.start,d=q=>Math.hypot((q[0]+q[2])/2-s.x,(q[1]+q[3])/2-s.y);const all=h.houses.filter(q=>q[5]!=='smithy'&&q[5]!=='bank').sort((a,b)=>d(a)-d(b));
