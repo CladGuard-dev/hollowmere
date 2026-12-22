@@ -261,7 +261,7 @@ function lightFire(slot){const s=S.inv[slot];const d=FIRE[s.id];if(!count('tinde
 
 function act(){const a=P.act;a.t=(a.t||0)+1;
   if(a.type==='obj'){const o=obj[id(a.x,a.y)];if(!o){stop();return}if(o!==a.o){if(o.t==='stump'||o.t==='rockx'){H_[o.t]();return}stop();return}
-    if(cheb(P.x,P.y,a.x,a.y)>1){stop();return}face(a.x,a.y);const h=H_[o.t];if(h)h(o,a);else stop()}
+    if(cheb(P.x,P.y,a.x,a.y)>1){stop();return}face(a.x,a.y);if(o.t==='spot')SFX.splash();const h=H_[o.t];if(h)h(o,a);else stop()}
   else if(a.type==='light'){if(!count(a.k)){stop();return}const d=FIRE[a.k];
     if(a.t%3===0&&Math.random()<Math.min(.95,.45+(L('firemaking')-d.req)*.04)){remove(a.k);put(P.x,P.y,{t:'fire'});E('fire');fires.push({i:id(P.x,P.y),r:tickN+60+L('firemaking')*2+(a.k==='ash'?40:0)});xp('firemaking',d.xp);msg('The fire catches and the logs begin to burn.');
       stop();for(const[dx,dy]of[[-1,0],[1,0],[0,1],[0,-1]])if(passable(P.x+dx,P.y+dy)){P.path=[id(P.x+dx,P.y+dy)];break}}}
@@ -622,7 +622,7 @@ function openTrade(){const st=tradeState;if(!st)return;ctx='trade';
   box.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{NET.trade('cancel');closeDlg()})},true)}
 /* Online shop: the server owns the stock, prices and coins. Stock is fixed; the pack list re-renders on every items packet. */
 let shopState=null;
-let listingsState=null;
+let listingsState=null,lastPending=null;
 function openListings(){if(!listingsState)return;ctx='listings';const st=listingsState;const mineIds=new Set(st.mine.map(r=>r[0]));
   const typed={};box.querySelectorAll('input[id^="lq"],input[id^="lp"]').forEach(inp=>{typed[inp.id]=inp.value});
   const buyRows=st.listings.filter(r=>!mineIds.has(r[0])).map(([id,k,q,price,seller])=>{ensureItem(k);return`<div class="li"><img src="${icon(k)}" alt=""><span>${esc(I[k].n)}${q>1?' ×'+q:''}<br><small class="muted">${price} coins each · sold by ${esc(seller)}</small></span><button data-lbuy="${id}" data-q="1">Buy 1</button>${q>1?`<button data-lbuy="${id}" data-q="${q}">Buy all</button>`:''}</div>`}).join('');
@@ -813,10 +813,10 @@ function openInn(o){const R2=[['Rest by the fire (full health)',15,null,()=>{S.h
 function openGeneric(o){const L2={smith:['Brannoc: Rustite takes one ore per bar. Greystone needs a rustite ore as flux. Duskiron needs two of its own.','Brannoc: Better tools on your belt mean faster work. Forge a hatchet and pickaxe as soon as you can.'],reeve:['"Keep to the roads, traveller. The cobbles are safer than the woods."'],captain:['"The guard holds the walls. The wilds are your business."']}[o.k]||['They nod at you.'];
   dialog(`<h2>${esc(npcName(o))}</h2><p>${esc(L2[tickN%L2.length])}</p>`)}
 function castTeleport(def){const s=SETT.find(x=>x.name===def.name);if(!s)return;if(L('magic')<def.level)return msg(`You need Magic level ${def.level} to cast the ${def.name} teleport.`,'bad');
-  if(NET.online){NET.teleport(def.name);return}
+  if(NET.online){SFX.teleport();NET.teleport(def.name);return}
   if(document.body.classList.contains('deepwild'))return msg("The Deepwild's grip tears the spell apart. Get out of the Deepwild first.",'bad');
   let tx=s.x,ty=s.y;if(!passable(tx,ty)){let f=null;for(let r=1;r<=4&&!f;r++)for(let dx=-r;dx<=r&&!f;dx++)for(let dy=-r;dy<=r;dy++)if(passable(s.x+dx,s.y+dy)){f=[s.x+dx,s.y+dy];break}if(!f)return msg('The spell fizzles — there is nowhere to land.','bad');tx=f[0];ty=f[1]}
-  P.path=[];P.act=null;P.x=P.px=tx;P.y=P.py=ty;xp('magic',12+def.level);msg(`You cast the ${def.name} teleport.`,'good');dirty=true;render()}
+  P.path=[];P.act=null;P.x=P.px=tx;P.y=P.py=ty;SFX.teleport();xp('magic',12+def.level);msg(`You cast the ${def.name} teleport.`,'good');dirty=true;render()}
 function useHearthstone(i){if(P.act&&P.act.type==='fight')return msg("You can't use that in combat.",'bad');S.inv[i]=null;P.path=[];P.act=null;P.x=P.px=SPAWN[0];P.y=P.py=SPAWN[1];msg('The hearthstone flares and you find yourself back in Hollowmere.','lv');dirty=true}
 function intro(){const el=$('intro'),cards=['The realm of Vael was kept safe by its Ember Hearths: great fires that held the wild things of the dark at bay.',`One by one, the hearths have gone cold. Far to the ${wd()} of Hollowmere, a Stone Warden has woken with a stolen ember burning in its chest.`,'You arrive in Hollowmere, a quiet village at the heart of Vael, with a worn hatchet, a worn pickaxe and a few coins. Wren, the village guide, is waiting by the well.'];let i=0;
   const show=()=>{el.innerHTML=`<div class="ic"><small>${i===0?'Hollowmere':'Chapter 0'}</small><p>${esc(cards[i])}</p><div class="row" style="justify-content:center"><button id="iskip">Skip</button><button id="inext" class="sel">${i<cards.length-1?'Continue':'Begin your story'}</button></div></div>`;el.classList.add('open');
@@ -2063,16 +2063,42 @@ globalThis.HOLLOWMERE_DEBUG={remotes:()=>[...remotes.values()].map(r=>({name:r.n
   use:i=>interact(i%W,(i/W)|0,obj[i])};
 /* Sound effects, synthesised with WebAudio (no audio files to host). Starts on the first tap or keypress, as browsers require. */
 const SFX=(()=>{let ac=null,muted=false;try{muted=localStorage.getItem('hm_mute')==='1'}catch(e){}
-  const ctx=()=>{if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(ac&&ac.state==='suspended')ac.resume();return ac};
+  const ctx=()=>{if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(ac&&ac.state==='suspended')ac.resume();if(ac)try{startAudio()}catch(e){}return ac};
   const tone=(f,d,type='sine',v=.14,slide=0,delay=0)=>{if(muted)return;const c=ctx();if(!c)return;const t0=c.currentTime+delay,o=c.createOscillator(),g=c.createGain();o.type=type;o.frequency.setValueAtTime(f,t0);if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(30,f+slide),t0+d);g.gain.setValueAtTime(v,t0);g.gain.exponentialRampToValueAtTime(.001,t0+d);o.connect(g);g.connect(c.destination);o.start(t0);o.stop(t0+d+.02)};
   const noise=(d=.08,v=.1,delay=0)=>{if(muted)return;const c=ctx();if(!c)return;const t0=c.currentTime+delay,len=Math.max(1,(c.sampleRate*d)|0),buf=c.createBuffer(1,len,c.sampleRate),ch=buf.getChannelData(0);for(let i=0;i<len;i++)ch[i]=(Math.random()*2-1)*(1-i/len);const src=c.createBufferSource();src.buffer=buf;const f=c.createBiquadFilter();f.type='lowpass';f.frequency.value=800;const g=c.createGain();g.gain.value=v;src.connect(f);f.connect(g);g.connect(c.destination);src.start(t0)};
-  return{get muted(){return muted},toggle(){muted=!muted;try{localStorage.setItem('hm_mute',muted?'1':'0')}catch(e){}if(!muted)this.click();return muted},
+  /* ---- quality pass 4: generative music + living ambience, all procedural (no audio files) ---- */
+  let musicOn=true;try{musicOn=localStorage.getItem('hm_music')!=='0'}catch(e){}
+  let mGain=null,wGain=null,echoIn=null,aStarted=false,nextChord=0,nextNote=0,chordIdx=0,birdAt=0,cricketAt=0;
+  const mf=m=>440*Math.pow(2,(m-69)/12);
+  const DAYCH=[[50,57,60,64],[55,59,62,65],[53,57,60,65],[48,55,59,64]];
+  const NIGHTCH=[[50,57,60,65],[46,53,57,62],[45,52,57,64],[50,57,60,65]];
+  const PENTA=[62,64,65,69,72,74];
+  const nightF=()=>{const h=((Date.now()%DAYMS)+DAYMS)%DAYMS/DAYMS*24;return h<5.5||h>19?.9:h>17.5?.4:0};
+  function padNote(c,f,at,dur,v){const o=c.createOscillator(),o2=c.createOscillator(),g=c.createGain(),fl=c.createBiquadFilter();o.type='triangle';o2.type='sine';o.frequency.value=f;o2.frequency.value=f*1.003;fl.type='lowpass';fl.frequency.value=900;g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(v,at+dur*.3);g.gain.setValueAtTime(v,at+dur*.7);g.gain.linearRampToValueAtTime(0,at+dur);o.connect(fl);o2.connect(fl);fl.connect(g);g.connect(mGain);o.start(at);o2.start(at);o.stop(at+dur+.05);o2.stop(at+dur+.05)}
+  function pluck(c,f,at,v){const o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(v,at);g.gain.exponentialRampToValueAtTime(.001,at+.9);o.connect(g);g.connect(mGain);if(echoIn)g.connect(echoIn);o.start(at);o.stop(at+1)}
+  function startAudio(){if(aStarted)return;aStarted=true;const c=ac;if(!c)return;try{
+    mGain=c.createGain();mGain.gain.value=muted||!musicOn?0:.9;mGain.connect(c.destination);
+    const echo=c.createDelay(1);echo.delayTime.value=.29;const fb=c.createGain();fb.gain.value=.26;const wet=c.createGain();wet.gain.value=.2;echoIn=c.createGain();echoIn.connect(echo);echo.connect(fb);fb.connect(echo);echo.connect(wet);wet.connect(mGain);
+    const len=2*c.sampleRate,buf=c.createBuffer(1,len,c.sampleRate),ch=buf.getChannelData(0);let last=0;for(let i=0;i<len;i++){const w=Math.random()*2-1;last=(last+.02*w)/1.02;ch[i]=last*3}
+    const src=c.createBufferSource();src.buffer=buf;src.loop=true;const wf=c.createBiquadFilter();wf.type='lowpass';wf.frequency.value=420;wGain=c.createGain();wGain.gain.value=muted?0:.05;const lfo=c.createOscillator();lfo.frequency.value=.07;const lg=c.createGain();lg.gain.value=.02;lfo.connect(lg);lg.connect(wGain.gain);src.connect(wf);wf.connect(wGain);wGain.connect(c.destination);src.start();lfo.start();
+    nextChord=c.currentTime+.1;nextNote=c.currentTime+.5;
+    setInterval(()=>{if(muted)return;const cc=ac;if(!cc)return;const nf=nightF(),night=nf>.5,nowS=cc.currentTime;
+      if(musicOn){while(nextChord<nowS+1.2){const chords=night?NIGHTCH:DAYCH,dur=night?11:8,ch=chords[chordIdx%chords.length];chordIdx++;for(const m of ch)padNote(cc,mf(m),nextChord,dur,m===ch[0]?.05:.032);nextChord+=dur}
+        while(nextNote<nowS+1.2){if(Math.random()>.42)pluck(cc,mf(PENTA[(Math.random()*PENTA.length)|0]),nextNote,night?.028:.04);nextNote+=night?2.4:1.6}}
+      if(nf<.5&&nowS>birdAt){birdAt=nowS+4+Math.random()*8;const n=2+((Math.random()*3)|0),base=2500+Math.random()*900;for(let i=0;i<n;i++)tone(base+Math.random()*300,.07,'sine',.014,-700,i*.13)}
+      if(nf>.5&&nowS>cricketAt){cricketAt=nowS+2.5+Math.random()*3;for(let i=0;i<6;i++)tone(4300,.03,'sine',.007,0,i*.075)}
+    },450)}catch(e){}}
+  return{get muted(){return muted},toggle(){muted=!muted;try{localStorage.setItem('hm_mute',muted?'1':'0')}catch(e){}if(mGain)mGain.gain.value=muted||!musicOn?0:.9;if(wGain)wGain.gain.value=muted?0:.05;if(!muted)this.click();return muted},
+    get musicOn(){return musicOn},toggleMusic(){musicOn=!musicOn;try{localStorage.setItem('hm_music',musicOn?'1':'0')}catch(e){}if(mGain)mGain.gain.value=muted||!musicOn?0:.9;if(musicOn)this.click();return musicOn},
     unlock(){ctx()},click(){tone(660,.05,'triangle',.05)},door(){noise(.14,.06);tone(95,.16,'triangle',.05,-30)},hit(){noise(.07,.16);tone(120,.08,'square',.07,-60)},miss(){noise(.12,.04)},hurt(){tone(90,.15,'sawtooth',.1,-40)},
+    teleport(){noise(.35,.05);tone(280,.4,'sine',.07,640);tone(560,.35,'triangle',.04,420,.05)},sold(){tone(1320,.06,'square',.04);tone(1760,.1,'square',.04,0,.05);tone(1568,.14,'triangle',.05,0,.11)},
+    splash(){noise(.18,.05)},quest(){tone(392,.14,'triangle',.07);tone(587,.2,'triangle',.07,0,.12)},error(){tone(140,.09,'square',.028,-30)},
     eat(){tone(300,.07,'sine',.09,-120);tone(240,.07,'sine',.08,-80,.08)},coin(){tone(1320,.06,'square',.04);tone(1760,.1,'square',.04,0,.05)},
     craft(){tone(880,.05,'triangle',.07);noise(.04,.05,0,.02)},level(){[523,659,784,1047].forEach((f,i)=>tone(f,.16,'triangle',.08,0,i*.07))},
     ach(){[784,988,1175,1568].forEach((f,i)=>tone(f,.18,'triangle',.08,0,i*.06))},die(){[392,330,262,196].forEach((f,i)=>tone(f,.22,'sawtooth',.06,0,i*.11))}}})();
 addEventListener('pointerdown',()=>SFX.unlock(),{once:true});addEventListener('keydown',()=>SFX.unlock(),{once:true});
 {const b=document.createElement('button');b.id='sfxbtn';b.title='Sound on or off';b.textContent=SFX.muted?'🔇':'🔊';b.onclick=()=>{b.textContent=SFX.toggle()?'🔇':'🔊'};const anchor=$('netst');if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(b,anchor.nextSibling)}
+{const b=document.createElement('button');b.id='musicbtn';b.title='Music on or off';b.textContent='🎵';b.style.opacity=SFX.musicOn?'1':'.35';b.onclick=()=>{b.style.opacity=SFX.toggleMusic()?'1':'.35'};const anchor=$('sfxbtn');if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(b,anchor.nextSibling)}
 {const b=document.createElement('button');b.id='adminbtn';b.title='Admin panel';b.textContent='Admin';b.style.display='none';b.onclick=()=>openAdmin();const anchor=$('netst');if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(b,anchor.nextSibling)}
 /* online: the server owns items, skills, banks and world objects */
 const ON_SRV=o=>['tree','rock','spot','flax','furnace','range','fire','chest','patch','pavilion','booth','board'].includes(o.t)||(o.t==='npc'&&(o.k==='banker'||o.k==='trader'||o.k==='broker'));
@@ -2117,7 +2143,7 @@ function onGame(p){
     else if(ctx&&ctx.startsWith('packcraft:'))openPackCraft(ctx.slice(10))}
   else if(p.t==='bank'){S.bank=p.slots.map(([sl,k,q])=>{ensureItem(k);return{id:k,n:q,slot:sl}});openBank()}
   else if(p.t==='shop'){shopState={key:p.shop,name:p.name,stock:p.stock,buyRate:p.buyRate};openShopOnline()}
-  else if(p.t==='listings'){listingsState=p;openListings()}
+  else if(p.t==='listings'){if(typeof lastPending==='number'&&p.pending>lastPending)SFX.sold();lastPending=p.pending;listingsState=p;openListings()}
   else if(p.t==='achievements'){const prev=srvAch;srvAch=new Set(p.unlocked);srvRenown=p.renown;if(prev)for(const k of p.unlocked)if(!prev.has(k)){const a=(GD.achievements||[]).find(x=>x.key===k);if(a)banner(a.name,'Achievement unlocked',1)}render()}
   else if(p.t==='trade'){tradeState=p;if(p.state==='requested')openTradeRequest(p);else if(p.state==='open')openTrade();else{closeDlg();tradeState=null;if(p.state==='declined')msg(p.partner+' does not want to trade.','bad');else if(p.state==='cancelled')msg('The trade was cancelled.','bad')}}
   else if(p.t==='quests'){srvQuests=p;track()}
@@ -2125,7 +2151,7 @@ function onGame(p){
   else if(p.t==='patches'){patchState=new Map(p.list.map(([i,c,pa,ra])=>[i,{crop:c,plantedAt:pa,readyAt:ra}]));for(let i=0;i<W*H;i++)if(obj[i]&&obj[i].t==='patch')paintPatch(i)}
   else if(p.t==='skills'){for(const k in p.xp)S.sk[k]=p.xp[k];S.hp=p.hp;render()}
   else if(p.t==='xp'){S.sk[p.skill]=p.total;const d=document.createElement('div');d.textContent=`+${p.gained} ${SKN[p.skill]||p.skill}`;$('xpd').appendChild(d);setTimeout(()=>d.remove(),1600);render()}
-  else if(p.t==='msg'){if(p.text.startsWith('Achievement unlocked'))SFX.ach();else if(/^Your \w+ level is now/.test(p.text))SFX.level();else if(p.text.startsWith('You buy')||p.text.startsWith('You sell'))SFX.coin();else if(p.text.startsWith('Discovered '))SFX.level();msg(p.text,p.kind==='level'?'lv':p.kind==='game'?'':p.kind)}
+  else if(p.t==='msg'){if(p.kind==='bad')SFX.error();if(p.text.startsWith('Achievement unlocked'))SFX.ach();else if(/^Your \w+ level is now/.test(p.text))SFX.level();else if(p.text.startsWith('You buy')||p.text.startsWith('You sell'))SFX.coin();else if(p.text.startsWith('Discovered '))SFX.level();msg(p.text,p.kind==='level'?'lv':p.kind==='game'?'':p.kind)}
   else if(p.t==='objects'){for(const[i,st]of p.changes)objState(i,st);syncObjs()}
   else if(p.t==='clevel'){const r=remotes.get(p.id);if(r)r.clvl=p.lvl}
   else if(p.t==='look'){const r=remotes.get(p.id);if(r&&p.id!==myId){r.look=p.look;if(MODELS.ready)refreshRemote(r);else{const nf=figure(lookToFig(p.look));nf.g.position.copy(r.f.g.position);nf.g.rotation.copy(r.f.g.rotation);scene.remove(r.f.g);r.f=nf;nf.g.userData.rp=r;scene.add(nf.g)}}}
