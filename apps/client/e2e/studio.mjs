@@ -1,6 +1,7 @@
 // Line-ups for the screenshot studio (see HM_SHOT.studio in game.js): creatures, townsfolk and every kind of worn gear.
 export const KINDS = ['mudling', 'sheep', 'boar', 'thornwolf', 'grub', 'duskbear', 'weavespider', 'basilisk', 'rune_moth', 'wyvern', 'aether_wisp', 'shadow_stalker', 'wraith', 'gloomdrake', 'void_beast', 'warden'];
 export const NPCS = ['wren', 'smith', 'elder', 'trader', 'banker', 'broker', 'captain', 'reeve', 'inn'];
+import { rangedScenes } from './studio-ranged.mjs';
 const TIERS = [0, 2, 4, 7];
 const METAL = ['tin', 'bronze', 'iron', 'blacksteel', 'cobalt', 'goldplate', 'gloomstone', 'voidalloy'];
 const HIDE = ['leather', 'studded', 'wolfpelt', 'basilisk', 'wyvern', 'shadowpelt', 'gloomscale', 'voidhide'];
@@ -148,7 +149,7 @@ export function studioScenes() {
     mon_side: { items: KINDS.map((mon) => ({ mon })), cols: 4, dx: 3, dz: 3, turn: 1.57, pitch: 0.2 },
     mon_scale: { items: [{ npc: 'trader' }, ...['sheep', 'thornwolf', 'duskbear', 'wyvern', 'void_beast', 'warden'].map((mon) => ({ mon }))], dx: 2.2, turn: 0.6, pitch: 0.2 },
   };
-  Object.assign(s, metalScenes(), mageScenes());
+  Object.assign(s, metalScenes(), mageScenes(), rangedScenes());
   for (const mon of KINDS) s[`m_${mon}`] = { items: [{ mon }], turn: 0.7, pitch: 0.3, pad: 1.15 };
   for (const mon of KINDS) s[`s_${mon}`] = { items: [{ mon }], turn: 1.57, pitch: 0.12, pad: 1.15 };
   return s;

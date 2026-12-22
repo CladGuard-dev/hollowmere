@@ -7,15 +7,18 @@
 //   WEAPONS[fam](piece, tier): the held geometry, or null to leave it to the game's own weapon table.
 // Posing: grip.js sets a hand on any point (solveArm) and lays a held thing along a direction (holdAlong); a
 // weapon's origin is HAND in the leading forearm. twohand.js carries and swings the two-handed melee weapons on
-// top of it. Bows and crossbows should get their own pose file the same way; they already take the shield off.
+// top of it. Bows and crossbows are posed by bowpose.js, staves by castpose.js.
 import { pack, modelMat } from '../kit.js';
 import * as metal from './metal.js';
 import { meleeGeo } from './melee.js';
+import * as hide from './hide.js';
 import * as fabric from './fabric.js';
+import { rangedGeo } from './ranged.js';
 import { staffGeo } from './staves.js';
 
-export const ARMOUR = { metal, fabric };
-export const WEAPONS = { metal: meleeGeo, wood: staffGeo };
+export const ARMOUR = { metal, hide, fabric };
+/* wood makes staves, bows and crossbows: each module answers only for its own pieces */
+export const WEAPONS = { metal: meleeGeo, wood: (piece, tier) => staffGeo(piece, tier) || rangedGeo(piece, tier) };
 export const weaponGeo = (look) => (look && WEAPONS[look.family]?.(look.piece, look.tier)) || null;
 
 /** A shield on its own, centred on its grip and facing -x: for the screenshot studio. */

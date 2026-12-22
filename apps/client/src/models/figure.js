@@ -2,6 +2,7 @@
 // worn armour are written into the bone that carries them, so dressing up costs no extra draw calls.
 // All coordinates are model space (feet at y = 0, facing +z); pack() moves them to the bone's pivot.
 import { ARMOUR } from './gear/index.js';
+import { quiver } from './gear/ranged.js';
 import { pack, dye, tone, CLOTH, SKIN, HIDE, FUR, PLATE, MAIL, HORN, GLOW } from './kit.js';
 
 export const HEAD_SCALE = 1.1, HEAD_Y = 1.545, HIP_Y = 0.92, KNEE = 0.44, ELBOW = 0.3, SHOULDER_Y = 1.42, CAPE_Y = 1.47;
@@ -244,8 +245,9 @@ function trunk(P, c, tbl, cloth, W, x) {
     P.tube([[0.19, 1.2, -0.22, 0.05], [0.19, 1.04, -0.22, 0.045]], 7, IRON, PLATE);
     for (const s of [-1, 1]) P.box(0.03, 0.34, 0.016, [s * 0.11, 1.34, front(tbl, 1.34) + 0.004], LEATHER, HIDE, [-0.12, 0, 0]);
   }
-  if (c.quiver || W.back?.quiver) {
-    const q = W.back?.quiver ? W.back : { c: LEATHER, t: 0x6a5030, tier: 1 };
+  if (W.ranged || W.back?.quiver) quiver(P, W, x);
+  else if (c.quiver) {
+    const q = { c: LEATHER, t: 0x6a5030, tier: 1 };
     P.tube([[0.1, 1.04, -0.19, 0.052], [-0.06, 1.46, -0.2, 0.066]], 7, q.c, HIDE);
     P.tube([[-0.052, 1.44, -0.2, 0.071], [-0.066, 1.475, -0.2, 0.071]], 7, q.t, HIDE);
     for (let i = 0; i < 4; i++) { const x = -0.1 + i * 0.028, z = -0.215 + (i % 2) * 0.035; P.box(0.01, 0.19, 0.01, [x - 0.008 * i * 0.3, 1.55, z], WOOD, CLOTH, [0, 0, 0.36]); P.box(0.036, 0.07, 0.008, [x - 0.04, 1.645 - i * 0.004, z], q.glow || 0x8d8878, q.glow ? GLOW(1.6) : CLOTH, [0, i * 0.6, 0.36]); }

@@ -20,6 +20,8 @@ import { interiors } from './models/interiors.js';
 import { townProps } from './models/townprops.js';
 import { paints, painter, mute } from './models/paint.js';
 import { weaponGeo, shieldPreview } from './models/gear/index.js';
+import { shotGeo } from './models/gear/ranged.js';
+import { rangedEquip, carryRanged, poseShot, muzzle } from './models/gear/bowpose.js';
 import { fitStaff } from './models/gear/staves.js';
 import { poseStaff, RELEASE } from './models/gear/castpose.js';
 import { makeSpells, spellPreview } from './models/spells.js';
@@ -1411,7 +1413,7 @@ function figure(c){const g=new THREE.Group(),X=shoulderX(c.female);
   const legs=[-1,1].map(s=>{const hip=Pv(s*.095,HIP_Y),knee=Pv(0,-KNEE,hip);skin.push([M(hip),s<0?'hipL':'hipR'],[M(knee),s<0?'knL':'knR']);return{hip,knee}});
   const arms=[-1,1].map(s=>{const sh=Pv(s*X,SHOULDER_Y),el=Pv(0,-ELBOW,sh);skin.push([M(sh),s<0?'shL':'shR'],[M(el),s<0?'elL':'elR']);sh.rotation.z=s*.07;el.rotation.x=-.25;return{sh,el}});
   skin.push([torso,'torso'],[head,'head']);
-  const f={g,legs,arms,torso,head,female:!!c.female,cape:null,held:null,two:null,gripped:false,twisted:0,
+  const f={g,legs,arms,torso,head,female:!!c.female,cape:null,held:null,two:null,bow:null,gripped:false,twisted:0,
     dress(wear){const e=figGeo(c,wear);f.release();f.held=e;for(const[m,k]of skin)m.geometry=e.geo[k];
       if(e.geo.cape){if(!f.cape){f.cape=M(g,CAPE_Y);f.cape.position.z=-.14}f.cape.geometry=e.geo.cape}else if(f.cape){g.remove(f.cape);f.cape=null}},
     release(){if(f.held){figDrop(f.held);f.held=null}}};
@@ -1789,9 +1791,11 @@ function equipFigure(f,eq){
   if(f.weapon){f.weapon.parent.remove(f.weapon);f.weapon=null}
   if(eq[0]){f.weapon=weaponModel(eq[0],f.arms[1].el);f.weapon.visible=true}
   const both=twoHanded(eq[0]),wear={};WEARSLOT.forEach((slot,i)=>{if(slot&&eq[i]&&!(both&&slot==='offhand'))wear[slot]=wornLook(eq[i],slot)}); /* no hand is left for a shield */
+  /* a bow or crossbow is refitted to the hand that holds it, and brings a quiver */
+  const rw=rangedEquip(f,eq[0]&&ensureItem(eq[0]).look,wear);if(rw)wear.ranged=rw;
   f.dress(wear);
   const kind=both?weaponKind(eq[0]):null;f.two=kind&&kind.style==='melee'?(/axe/.test(kind.wt)?'chop':'sweep'):null;
-  if(f.gripped)letGo(f);if(f.two)poseCarry(f);
+  f.head.rotation.y=0;if(f.gripped)letGo(f);if(f.two)poseCarry(f);else if(f.bow)carryRanged(f);
   if(f!==pl){for(const a of f.arms)for(const o of[...a.sh.children,...a.el.children])o.castShadow=false;for(const l of f.legs)for(const o of l.knee.children)o.castShadow=false;if(f.cape)f.cape.castShadow=false}
 }
 function updateGear(){
@@ -1808,6 +1812,7 @@ function weaponKind(k){
 /* one strike, k from 0 to 1 (2 or more: just standing ready) */
 function poseFight(f,w,k,rot,shield){
   if(f.two&&f.weapon)return poseSwing(f,f.two,k);
+  if(f.bow&&f.weapon)return poseShot(f,k,rot);
   const Lf=f.arms[0],R_=f.arms[1];
   R_.sh.rotation.x=-.75;R_.el.rotation.x=-.9;Lf.sh.rotation.x=shield?-.7:-.5;Lf.el.rotation.x=-.9;
   if(k>=1)return;
@@ -1855,16 +1860,16 @@ function spawnShot(fromKind,fromId,toKind,toId,look){
   const a=shotPos(fromKind,fromId),b=shotPos(toKind,toId);if(!a||!b)return;
   const g=new THREE.Group();
   const from=new THREE.Vector3(a.x+.5,gh(a.x,a.y)+a.h,a.y+.5);
+  /* an archer's shot leaves from the bow itself and wears its tier */
+  const missile=look==='arrow'||look==='bolt';let tier=1;
+  if(missile&&fromKind===1){const eq=fromId===myId?S.eq8:remotes.get(fromId)?.eq,held=eq?.[0]&&ensureItem(eq[0]).look;
+    if(held?.family==='wood'){tier=held.tier||1;const m=muzzle([0,0,0],held.piece,Math.atan2(b.x-a.x,b.y-a.y));from.set(a.x+.5+m[0],gh(a.x,a.y)+m[1],a.y+.5+m[2])}}
   const to=new THREE.Vector3(b.x+.5,gh(b.x,b.y)+b.h,b.y+.5);
   if(look!=='arrow'&&look!=='bolt'){ /* a spell leaves the head of the caster's staff as the thrust lands */
     const r=fromKind===1&&fromId!==myId?remotes.get(fromId):null,f=fromKind===1?(fromId===myId?pl:r?.f):null,staff=f?.weapon?.userData.staff?f.weapon:null;
     const swing=staff?Math.min(weaponKind(fromId===myId?S.eq8[0]:r.eq?.[0]).spd*TICK*.8,1500):0;
     spells.cast(look,from,to,performance.now(),swing*RELEASE,staff);return}
-  if(look==='arrow'||look==='bolt'){
-    const shaft=addM(g,Cy(.012,.012,look==='bolt'?.42:.58,5),std(0x8a6a44,.8),0,0,0);shaft.rotation.x=Math.PI/2;
-    const head=addM(g,Co(.035,.11,5),metal(0xb8bcc0),0,0,look==='bolt'?.26:.34);head.rotation.x=Math.PI/2;
-    for(const sx of[-1,1]){const f=addM(g,Bx(.07,.045,.012),std(0xe8e2d0,.9),sx*.035,0,-(look==='bolt'?.18:.26));f.rotation.y=sx*.5}
-  }
+  g.add(new THREE.Mesh(shotGeo(look,tier),modelMat())); /* shared geometry: never disposed */
   g.position.copy(from);g.lookAt(to);scene.add(g);
   projectiles.push({g,from,to,t0:performance.now(),dur:450,look});
 }
@@ -1913,9 +1918,9 @@ function proj(x,y,z){V.set(x,y,z).project(camera);return V.z<1&&V.z>-1?[(V.x+1)/
 /* 0..1 height of a chopping swing: raised slowly, held a beat, brought down hard. */
 function swingUp(now){const k=now/900%1;if(k<.6){const u=k/.6;return u*u*(3-2*u)}if(k<.7)return 1;const d=Math.min(1,(k-.7)/.14);return 1-d*d}
 function poseWalk(f,ph,amt,busy){f.legs.forEach((l,i)=>{const p=ph+(i?Math.PI:0);l.hip.rotation.x=Math.sin(p)*.55*amt;l.knee.rotation.x=(.05+Math.max(0,Math.cos(p))*.75)*amt});f.arms.forEach((a,i)=>{a.sh.rotation.x=-Math.sin(ph+(i?Math.PI:0))*.42*amt;a.el.rotation.x=-.25-amt*(.2+Math.max(0,-Math.sin(ph+(i?Math.PI:0)))*.35);a.sh.rotation.y=0;a.sh.rotation.z=i?.07:-.07});
-  if(f.twisted)twist(f,0);f.gripped=false;
+  if(f.twisted)twist(f,0);f.gripped=false;if(f.bow)f.head.rotation.y=0;
   f.torso.rotation.y=Math.sin(ph)*.08*amt;if(f.cape)f.cape.rotation.x=.04+amt*(.24+Math.sin(ph*2)*.07);
-  if(f.two&&f.weapon&&!busy)poseCarry(f,ph,amt)} /* both hands on it, unless they are needed for work */
+  if(f.two&&f.weapon&&!busy)poseCarry(f,ph,amt);else if(f.bow&&f.weapon&&!busy)carryRanged(f,ph,amt)} /* both hands on it, unless they are needed for work */
 function frame(now){
   if(!NET.online&&now-lastTick>=TICK){if(now-lastTick>TICK*5)lastTick=now;else lastTick+=TICK;tick();syncObjs()}
   const dt=Math.min(.05,(now-lastNow)/1000);lastNow=now;U.uTime.value=now/1000;frameN++;
@@ -1941,7 +1946,7 @@ function frame(now){
     const mv=r.x!==r.px||r.y!==r.py,k=r.swingT?(now-r.swingT)/r.swingDur:2;
     if(mv)r.rot=lerpAng(r.rot,Math.atan2(r.x-r.px,r.y-r.py),.25);else if(k<1.6&&r.foe)r.rot=lerpAng(r.rot,Math.atan2(r.foe.x-r.x,r.foe.y-r.y),.3);
     r.f.g.rotation.y=r.rot;r.f.arms[1].sh.rotation.z=.07;poseWalk(r.f,r.phase,r.amt);
-    if(!mv&&k<1.6)poseFight(r.f,weaponKind(r.eq?.[0]),k,r.rot,r.eq?.[6]);
+    if(!mv&&k<(r.f.bow?1.75:1.6))poseFight(r.f,weaponKind(r.eq?.[0]),k,r.rot,r.eq?.[6]);
     if(r.f.weapon&&!r.f.gripped){r.f.weapon.rotation.set(!mv&&k<1.6?r.f.weapon.userData.aim:r.f.weapon.userData.rest,0,0)
       if(r.f.weapon.userData.staff)poseStaff(r.f,r.amt,r.phase,!mv&&k<1.6?k:null)}}
   /* dress a few newcomers a frame, so a crowd arriving at once never stalls one */
@@ -1974,6 +1979,8 @@ function frame(now){
       else if(ty==='spot'){tool='rod';R_.sh.rotation.x=-1.05+Math.sin(now/600)*.06;R_.el.rotation.x=-.5}else if(ty==='fire'||ty==='range'||ty==='furnace'){R_.sh.rotation.x=pl.arms[0].sh.rotation.x=-1;R_.el.rotation.x=pl.arms[0].el.rotation.x=-.4}}}
   }
   for(const k in handTools)handTools[k].visible=k===tool;if(wMesh){wMesh.visible=!tool;if(!pl.gripped)wMesh.rotation.set((P.act&&P.act.type==='fight'||striking)&&!P.path.length?wMesh.userData.aim:wMesh.userData.rest,0,0)}
+  /* an archer's aim is held between shots, so the bow does not drop and rise again every time */
+  if(pl.bow&&!tool&&!striking&&!P.path.length&&P.act?.type!=='fight'&&recently(P.netSwing,(P.swDur||0)*2))poseFight(pl,weaponKind(S.eq8[0]),2,pRot);
   if(wMesh?.userData.staff&&!tool)poseStaff(pl,walkAmt,walkPhase,(P.act&&P.act.type==='fight'||striking)&&!P.path.length?(P.swing?(now-P.swing)/P.swDur:2):null);
   for(const m of mons){const g=m.r.g,dying=m.dead&&m.deadAt&&now-m.deadAt<900;g.visible=(!m.dead||dying)&&m.near!==false;if(!g.visible)continue;if(dying){const k=(now-m.deadAt)/900;g.rotation.z=k*1.4;g.position.y=gh(m.x,m.y)-k*.6;continue}g.rotation.z=0;const mx=m.px+(m.x-m.px)*t,my=m.py+(m.y-m.py)*t;const lung=m.lungeT&&now-m.lungeT<280?Math.sin((now-m.lungeT)/280*Math.PI)*.16:0;g.position.set(mx+.5+Math.sin(m.rot||0)*lung,gh(mx,my),my+.5+Math.cos(m.rot||0)*lung);const mv=m.x!==m.px||m.y!==m.py;
     const tr=m.ag?Math.atan2(P.x-m.x,P.y-m.y):mv?Math.atan2(m.x-m.px,m.y-m.py):m.rot;m.rot=lerpAng(m.rot,tr,.15);g.rotation.y=m.rot;
@@ -2156,7 +2163,7 @@ if(import.meta.env.DEV){
 function studioModel(it){
   if(it.geo){const g=view(GEO[it.geo]),base=it.geo.split('~')[0],n=NEARN[it.geo];if(n)g.setDrawRange(0,n[0]);const m=new THREE.InstancedMesh(g,PROPK[base]||(LEAFY.has(base)?leafMat:isTreeK(base)?vegMat:rockMat),1);m.setMatrixAt(0,new THREE.Matrix4());return m}
   if(it.mon){const r=monModel({k:it.mon,sx:1});scene.remove(r.g);if(it.walk!==undefined&&r.legs)r.legs.forEach((l,i)=>l.rotation.x=Math.sin(it.walk+(i===0||i===3?0:Math.PI))*.55);r.g.userData.lift=r.float?r.float*1:0;return r.g}
-  if(it.weapon){const m=weaponModel(it.weapon,scene);scene.remove(m);m.visible=true;m.position.set(0,0,0);m.rotation.set(0,0,0);return m}
+  if(it.weapon){const m=weaponModel(it.weapon,scene);scene.remove(m);m.visible=true;m.position.set(0,0,0);m.rotation.set(it.tilt||0,0,0);return m}
   if(it.shield)return shieldPreview(...it.shield);
   if(it.spell)return spellPreview(it.spell,it.impact??null);
   let f;
@@ -2165,9 +2172,10 @@ function studioModel(it){
   if(it.walk!==undefined)poseWalk(f,it.walk,1);
   if(it.aim&&wMesh&&!f.two)wMesh.rotation.x=wMesh.userData.aim;
   if(it.swing!==undefined)poseFight(f,weaponKind(it.eq[0]),it.swing,0);
+  if(it.aim||it.draw!==undefined)poseFight(f,weaponKind(it.eq[0]),it.draw??2,0);
   if(it.pose)for(const[n,v]of Object.entries(it.pose)){const [a,i,p]=n.split('.');f[a][+i][p].rotation.x=v}
   if(f.weapon?.userData.staff)poseStaff(f,it.walk!==undefined?1:0,it.walk||0,it.cast??null);
-  return it.npc?f.g:(()=>{const g=f.g.clone(true);g.position.set(0,0,0);g.rotation.set(0,0,0);return g})()}
+  return it.npc?f.g:(()=>{const g=f.g.clone(true);g.position.set(0,0,0);g.rotation.set(0,f.bow&&(it.aim||it.draw!==undefined)?f.g.rotation.y:0,0);return g})()}
 globalThis.__dbg={stream,scene,camera,renderer};
 globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,houses:HOUSES,
   pose(o){cullNow=true;if(o.x!==undefined){P.x=P.px=o.x;P.y=P.py=o.y;P.path=[];rEx=null;camT.set(o.x+.5,gh(o.x+.5,o.y+.5),o.y+.5)}if(o.yaw!==undefined)yaw=o.yaw;if(o.pitch!==undefined)pitch=o.pitch;if(o.dist!==undefined)dist=o.dist;
