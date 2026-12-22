@@ -38,52 +38,52 @@ export const BASELINE = {
 
 export interface Material { k: string; name: string; colour: string; trim?: string; glow?: string }
 export const METALS: Material[] = [
-  { k: 'tin', name: 'Tin', colour: '#b9bdc1' },
-  { k: 'bronze', name: 'Bronze', colour: '#b07a45' },
-  { k: 'iron', name: 'Iron', colour: '#868b90' },
-  { k: 'blacksteel', name: 'Black Steel', colour: '#3b3d42' },
-  { k: 'cobalt', name: 'Cobalt', colour: '#3f6db0', trim: '#c9a85a' },
-  { k: 'goldplate', name: 'Gold-Plate', colour: '#d4a52a', trim: '#7a7a7a' },
-  { k: 'gloomstone', name: 'Gloomstone', colour: '#5e4a86', trim: '#9a7ad0' },
-  { k: 'voidalloy', name: 'Voidalloy', colour: '#2c2f3a', trim: '#3fe0e0', glow: '#3fe0e0' },
+  { k: 'tin', name: 'Tin', colour: '#7e858c' },
+  { k: 'bronze', name: 'Bronze', colour: '#8a5a30' },
+  { k: 'iron', name: 'Iron', colour: '#5f6468' },
+  { k: 'blacksteel', name: 'Black Steel', colour: '#2e3034' },
+  { k: 'cobalt', name: 'Cobalt', colour: '#2c4d7d', trim: '#a8894a' },
+  { k: 'goldplate', name: 'Gold-Plate', colour: '#9c7a24', trim: '#55524c' },
+  { k: 'gloomstone', name: 'Gloomstone', colour: '#46355f', trim: '#77619e' },
+  { k: 'voidalloy', name: 'Voidalloy', colour: '#23252e', trim: '#2fbdbd', glow: '#2fbdbd' },
 ];
 export const WOODS: Material[] = [
-  { k: 'ash', name: 'Ash', colour: '#d9c7a0' },
-  { k: 'oak', name: 'Oak', colour: '#9a6b3c' },
-  { k: 'yew', name: 'Yew', colour: '#a0482a' },
-  { k: 'ironwood', name: 'Ironwood', colour: '#5a4636' },
-  { k: 'silverbark', name: 'Silverbark', colour: '#d8dde0' },
-  { k: 'ghostwood', name: 'Ghostwood', colour: '#c9e6ee', glow: '#9fe8ff' },
-  { k: 'starwood', name: 'Starwood', colour: '#1e2a5a', trim: '#f0d878', glow: '#f0e6a0' },
-  { k: 'celestial', name: 'Celestial Bough', colour: '#4a2a20', trim: '#7ab0ff', glow: '#7ab0ff' },
+  { k: 'ash', name: 'Ash', colour: '#b39d72' },
+  { k: 'oak', name: 'Oak', colour: '#7a5228' },
+  { k: 'yew', name: 'Yew', colour: '#7e3a22' },
+  { k: 'ironwood', name: 'Ironwood', colour: '#463628' },
+  { k: 'silverbark', name: 'Silverbark', colour: '#9aa4a8' },
+  { k: 'ghostwood', name: 'Ghostwood', colour: '#93b8c2', glow: '#7cc4dc' },
+  { k: 'starwood', name: 'Starwood', colour: '#1a244c', trim: '#cbb26a', glow: '#d8cc90' },
+  { k: 'celestial', name: 'Celestial Bough', colour: '#3a231c', trim: '#5d8cc4', glow: '#5d8cc4' },
 ];
 export const HIDES: Material[] = [
-  { k: 'leather', name: 'Leather', colour: '#a8743e' },
-  { k: 'studded', name: 'Studded', colour: '#8a5a32', trim: '#9aa0a6' },
-  { k: 'wolfpelt', name: 'Wolfpelt', colour: '#8a8c8e', trim: '#d8d8d0' },
-  { k: 'basilisk', name: 'Basilisk', colour: '#2f6e68', trim: '#c8c0a0' },
-  { k: 'wyvern', name: 'Wyvern', colour: '#8e2e2e', trim: '#d8b890' },
-  { k: 'shadowpelt', name: 'Shadowpelt', colour: '#3a3550', trim: '#8a8aa0' },
-  { k: 'gloomscale', name: 'Gloomscale', colour: '#4e3a78', trim: '#9a8ab0' },
-  { k: 'voidhide', name: 'Voidhide', colour: '#22283a', trim: '#3fe0e0', glow: '#3fe0e0' },
+  { k: 'leather', name: 'Leather', colour: '#7d5228' },
+  { k: 'studded', name: 'Studded', colour: '#684324', trim: '#7d838a' },
+  { k: 'wolfpelt', name: 'Wolfpelt', colour: '#5f6163', trim: '#a9a9a0' },
+  { k: 'basilisk', name: 'Basilisk', colour: '#22524c', trim: '#9d9478' },
+  { k: 'wyvern', name: 'Wyvern', colour: '#6d2222', trim: '#ab8f66' },
+  { k: 'shadowpelt', name: 'Shadowpelt', colour: '#2e2a40', trim: '#6d6d80' },
+  { k: 'gloomscale', name: 'Gloomscale', colour: '#3c2d5c', trim: '#776a90' },
+  { k: 'voidhide', name: 'Voidhide', colour: '#1d2230', trim: '#2fbdbd', glow: '#2fbdbd' },
 ];
 /** Hide material items, as named in the spec. */
 const HIDE_ITEM = ['Leather', 'Studded leather', 'Wolfpelt', 'Basilisk scale', 'Wyvern hide', 'Shadowpelt', 'Gloomscale', 'Voidhide'];
 export const FABRICS: Material[] = [
-  { k: 'linen', name: 'Linen', colour: '#e8e0cc', trim: '#b8a878' },
-  { k: 'woolweave', name: 'Woolweave', colour: '#9c8466', trim: '#7a9a7a' },
-  { k: 'arcanesilk', name: 'Arcane Silk', colour: '#3a62a8', trim: '#c8d0dc' },
-  { k: 'runedvelvet', name: 'Runed Velvet', colour: '#1f6a6e', trim: '#d8c07a' },
-  { k: 'aethercloth', name: 'Aethercloth', colour: '#9e2a2a', trim: '#e0b850' },
-  { k: 'wraithsilk', name: 'Wraithsilk', colour: '#4a4668', trim: '#c0c8d8' },
-  { k: 'gloomweave', name: 'Gloomweave', colour: '#3d2e5c', trim: '#a08ad0' },
-  { k: 'voidweave', name: 'Voidweave', colour: '#2a2c40', trim: '#3fe0e0', glow: '#3fe0e0' },
+  { k: 'linen', name: 'Linen', colour: '#a2937a', trim: '#8a7a56' },
+  { k: 'woolweave', name: 'Woolweave', colour: '#6f5c40', trim: '#5c735c' },
+  { k: 'arcanesilk', name: 'Arcane Silk', colour: '#2b4a7d', trim: '#98a2b0' },
+  { k: 'runedvelvet', name: 'Runed Velvet', colour: '#175154', trim: '#ab975e' },
+  { k: 'aethercloth', name: 'Aethercloth', colour: '#782020', trim: '#b08d3c' },
+  { k: 'wraithsilk', name: 'Wraithsilk', colour: '#37334e', trim: '#929aab' },
+  { k: 'gloomweave', name: 'Gloomweave', colour: '#2f2347', trim: '#7d68a3' },
+  { k: 'voidweave', name: 'Voidweave', colour: '#232434', trim: '#2fbdbd', glow: '#2fbdbd' },
 ];
 export const ELEMENTS = [
-  { k: 'fire', name: 'Fire', colour: '#ff6a20' },
-  { k: 'water', name: 'Water', colour: '#3aa0e0' },
-  { k: 'air', name: 'Air', colour: '#e8f2f8' },
-  { k: 'earth', name: 'Earth', colour: '#5a8a3a' },
+  { k: 'fire', name: 'Fire', colour: '#e05a18' },
+  { k: 'water', name: 'Water', colour: '#2e7fb4' },
+  { k: 'air', name: 'Air', colour: '#b9c9d4' },
+  { k: 'earth', name: 'Earth', colour: '#486e2e' },
 ] as const;
 
 /** How much of a full heavy-body's stats each slot carries. */

@@ -1585,7 +1585,7 @@ function gearMat(look,trim=false,tone=0){
   const o={flatShading:true};
   if(m.glow&&!trim){o.emissive=lin(hex(m.glow));o.emissiveIntensity=look.tier>=8?.7:.45}
   const mt=std(c,roughness,metalness,o);
-  if(tone)mt.color.multiplyScalar(tone<0?.6:1.25);
+  if(tone)mt.color.multiplyScalar(tone<0?.48:1.15);
   return mt;
 }
 function weaponModel(k){
@@ -1647,7 +1647,8 @@ function headModel(k){
     const rim=add(new THREE.TorusGeometry(.124,.013,6,22),tm,0,heavy?1.66:1.7,0);rim.rotation.x=Math.PI/2;
     add(Bx(.028,heavy?.16:.1,.022),tm,0,heavy?1.6:1.63,.122);
     if(heavy){
-      add(Bx(.15,.025,.018),dark,0,1.665,.122);
+      add(Bx(.16,.032,.02),dark,0,1.665,.124);
+      add(Bx(.09,.018,.018),dark,0,1.6,.126);
       for(const sx of[-1,1])add(Bx(.045,.17,.09),m,sx*.105,1.58,.035);
       add(Bx(.035,.09,.16),tm,0,1.82,-.01);
     }else if(look?.family==='hide'){
@@ -1692,6 +1693,7 @@ function offhandModel(k){
     add(geo,m,0,0,0);
     add(Bx(.025,.58,.035),tm,-.045,0,0);add(Bx(.025,.035,.42),tm,-.045,.16,0);
     const boss=add(Ic(.07,0),tm,-.055,.02,0);boss.scale.x=.55;
+    for(const[ry,rz]of[[.22,.13],[.22,-.13],[-.18,.09],[-.18,-.09]])add(Ic(.015,0),gearMat(look,false,-1),-.06,ry,rz);
   }
   g.position.set(-.08,-.18,.03);shade(g);return g;
 }
@@ -1772,22 +1774,28 @@ function updateGear(){
     const L=body.look;
     const prof=(S.look?.female?[[.152,0],[.172,.05],[.14,.18],[.128,.28],[.15,.38],[.185,.47],[.2,.54],[.185,.6],[.125,.645],[.07,.665]]:[[.15,0],[.168,.05],[.152,.16],[.148,.26],[.168,.36],[.2,.46],[.214,.54],[.196,.6],[.14,.645],[.07,.665]]).map(p=>new THREE.Vector2(p[0]+.014,p[1]));
     const shell=new THREE.Mesh(new THREE.LatheGeometry(prof,L.heavy?8:12),gearMat(L, false, L.family==='metal'&&!L.heavy?-1:0));shell.position.y=.855;shell.scale.z=.64;shade(shell);put(shell,pl.g);
-    if(L.family==='metal'){const fp=gm(Bx(.35,.3,.05),gearMat(L,false,1),0,1.36,.112,pl.g);fp.rotation.x=-.05}
+    if(L.family==='metal'){const fp=gm(Bx(.35,.3,.05),gearMat(L,false,1),0,1.36,.112,pl.g);fp.rotation.x=-.05;
+      const rm=gearMat(L,false,-1);for(const[rx,ry]of[[-.13,.11],[.13,.11],[-.13,-.11],[.13,-.11]])gm(Bx(.02,.02,.016),rm,rx,1.36+ry,.14,pl.g)}
     const gor=gm(Cy(.082,.088,.045,8),gearMat(L,true),0,1.5,0,pl.g);gor.scale.z=.72;
     const wb=gm(Cy(.18,.188,.05,12),gearMat(L,true),0,.935,0,pl.g);wb.scale.z=.66;
     if(L.heavy){const tm2=gearMat(L,false,-1);
       const tf=gm(Bx(.17,.17,.04),tm2,0,.845,.148,pl.g);tf.rotation.x=.16;
       for(const sd of[-1,1]){const ts=gm(Bx(.04,.17,.2),tm2,sd*.163,.845,.02,pl.g);ts.rotation.x=.1;ts.rotation.z=sd*.1}
       if(L.family==='metal'){for(const sd of[-1,1]){gm(Bx(.19,.09,.23),gearMat(L,false,-1),sd*.252,1.445,0,pl.g).rotation.z=sd*.14;
-        gm(Bx(.215,.1,.255),gearMat(L,false,1),sd*.248,1.515,0,pl.g).rotation.z=sd*.2}}
+        gm(Bx(.215,.1,.255),gearMat(L,false,1),sd*.248,1.515,0,pl.g).rotation.z=sd*.2;
+        for(const dz of[-.06,.06])gm(Bx(.022,.022,.022),gearMat(L,false,-1),sd*.248,1.572,dz,pl.g)}}
     }
     if(L.tier>=5){const em=gm(Bx(.085,.085,.03),gearMat(L,true),0,1.335,.138,pl.g);em.rotation.z=Math.PI/4;em.rotation.x=-.05}
     if(L.tier>=7)gm(Ic(.02,0),gearMat(L,true),0,1.335,.152,pl.g);
+    if(L.family==='hide'){gm(Bx(.31,.05,.03),gearMat(L,false,-1),0,1.31,.147,pl.g);
+      gm(Bx(.07,.07,.04),gearMat(L,true),0,1.31,.15,pl.g)}
+    if(L.family==='fabric'){const sh=gm(Bx(.35,.07,.03),gearMat(L,false,-1),0,1.02,.145,pl.g);sh.rotation.z=.06}
   }
   if(legs&&(legs.look?.heavy||legs.look?.family==='metal'))for(const L of pl.legs){
     gm(Bx(.175,.42,.2),gearMat(legs.look),0,-.22,0,L.hip);
     gm(Bx(.15,.38,.17),gearMat(legs.look,false,-1),0,-.2,.005,L.knee);
     const kc=gm(Cy(.095,.095,.055,8),gearMat(legs.look,true),0,0,.055,L.knee);kc.rotation.x=Math.PI/2;
+    if(legs.look.family==='metal')for(const sy of[-.1,-.3])gm(Bx(.158,.032,.178),gearMat(legs.look,false,-1),0,sy,.005,L.knee);
     if(legs.look.heavy){gm(Bx(.3,.15,.04),gearMat(legs.look,false,-1),0,-.04,.135,L.hip).rotation.x=.14;
       for(const sd of[-1,1])gm(Bx(.04,.15,.24),gearMat(legs.look,false,-1),sd*.145,-.04,0,L.hip).rotation.z=sd*.1}
   }
