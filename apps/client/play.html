@@ -67,6 +67,7 @@ h1,h2,h3{font-family:Cinzel,system-ui,sans-serif;margin:0;line-height:1.05}
 #chatin{width:100%;border:0;border-top:1px solid var(--brass2);background:#0d0906;color:#fff;font:15px Manrope;padding:7px 10px;outline:none}
 #netst{min-height:26px;padding:1px 10px;font:700 12px Manrope;border-radius:6px;background:#3a1a14;border:1px solid #7a3a2a;color:#ffb0a0}
 #netst.on{background:#14321c;border-color:#2f7a44;color:#a8f0b8}#netst.wait{background:#3a3214;color:#f0d890}
+#wclock{font:700 12px Manrope;color:var(--ink2);padding:2px 2px;min-width:36px;text-align:center}
 #login{position:fixed;inset:0;z-index:9;display:none;place-items:center;background:#07090d;padding:16px}
 #login.open{display:grid}
 #login .lb{position:relative;width:min(430px,100%);border-radius:10px;padding:26px 24px 18px;border:2px solid var(--brass);box-shadow:0 0 0 4px #241708,0 0 0 5px var(--brass2),0 18px 50px #000d,inset 0 0 34px #000a}
@@ -123,7 +124,7 @@ body.deepwild #netst::after{content:' · Deepwild';color:#ff8a70}
     <div id="track"></div>
     <div id="intro"></div>
     <div id="xpd"></div>
-    <div id="chat" class="wood"><div class="bar2"><button id="netst" title="Connection">Offline</button><button data-f="all" class="on">All</button><button data-f="game">Game</button><button data-f="loot">Loot</button><button data-f="min" style="margin-left:auto" aria-label="Resize chat">▾</button></div><div id="chatlog"></div><input id="chatin" hidden maxlength="120" placeholder="Say something (start with /g for world chat)" aria-label="Chat message"></div>
+    <div id="chat" class="wood"><div class="bar2"><button id="netst" title="Connection">Offline</button><span id="wclock" title="World time">--:--</span><button data-f="all" class="on">All</button><button data-f="game">Game</button><button data-f="loot">Loot</button><button data-f="min" style="margin-left:auto" aria-label="Resize chat">▾</button></div><div id="chatlog"></div><input id="chatin" hidden maxlength="120" placeholder="Say something (start with /g for world chat)" aria-label="Chat message"></div>
     <div id="load"><div class="ldin"><div class="ldgem">◆</div><h1>Hollowmere</h1><p>Building the world…</p></div></div>
     <div id="ctx"></div>
     <div id="login"><div id="lutils"><span class="srv" id="lsrv">Server Status: <b>Offline</b></span></div><button id="lnews">📰 Hollowmere News · Patch Notes</button><div class="lb wood"></div></div>

@@ -870,15 +870,55 @@ const woodTex=canvasTex(128,(i,j)=>{const v=150+Math.sin(i*.25+fbm(i/128*4,j/128
 
 /* sky, light, fog */
 const SUN=new THREE.Vector3().setFromSphericalCoords(1,Math.PI/2-THREE.MathUtils.degToRad(24),THREE.MathUtils.degToRad(200));
-const FOGC=lin(0xb7c8d3);scene.fog=new THREE.Fog(FOGC,30,80);scene.background=FOGC.clone();
+const SKYSUN=SUN.clone();
+const FOGC=lin(0xb7c8d3);scene.fog=new THREE.Fog(FOGC,30,80);scene.background=scene.fog.color;
 let sky=null;
-function mkSky(){const s=new THREE.Sky();s.scale.setScalar(800);const u=s.material.uniforms;u.turbidity.value=6;u.rayleigh.value=1.6;u.mieCoefficient.value=.005;u.mieDirectionalG.value=.82;u.sunPosition.value.copy(SUN);return s}
+function mkSky(){const s=new THREE.Sky();s.scale.setScalar(800);const u=s.material.uniforms;u.turbidity.value=6;u.rayleigh.value=1.6;u.mieCoefficient.value=.005;u.mieDirectionalG.value=.82;u.sunPosition.value.copy(SKYSUN);return s}
 if(THREE.Sky){sky=mkSky();sky.position.set(W/2,0,H/2);scene.add(sky);
   try{const pm=new THREE.PMREMGenerator(renderer),es=new THREE.Scene();es.add(mkSky());scene.environment=pm.fromScene(es).texture;pm.dispose()}catch(e){}}
 const hemi=new THREE.HemisphereLight(lin(0xbcd3ea),lin(0x4a4632),.55);scene.add(hemi);
 const sun=new THREE.DirectionalLight(lin(0xffe0b0),2.6);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
 Object.assign(sun.shadow.camera,{left:-18,right:18,top:18,bottom:-18,near:1,far:90});sun.shadow.camera.updateProjectionMatrix();sun.shadow.bias=-.0004;sun.shadow.normalBias=.03;scene.add(sun,sun.target);
 const fireLight=new THREE.PointLight(lin(0xff8a3a),0,7,2);scene.add(fireLight);
+
+/* ---------- quality pass 3: a living sky — day cycle, stars, moon, sky-lit water ---------- */
+const DAYMS=24*60*1000; // one full day and night = 24 real minutes, shared by every player (wall-clock phase)
+/* [hour, fog, hemi, exposure, rayleigh, turbidity, mie, night 0..1, sun colour, sun strength] */
+const DAYKEYS=[
+ [0,0x0c1420,.14,.78,.5,2,.002,1,0xa8c0e8,.3],[4.5,0x0c1420,.14,.78,.5,2,.002,1,0xa8c0e8,.3],
+ [6,0x39415a,.20,.82,1.2,4,.004,.8,0xffb070,.5],[7,0xc9a684,.34,.90,2.6,7,.009,.25,0xff9a3c,1.4],
+ [9,0xb7c8d3,.52,.95,1.7,6,.005,0,0xffd9a0,2.5],[13,0xbcd2e0,.60,.97,1.5,6,.005,0,0xfff2d8,2.8],
+ [16.5,0xb7c8d3,.52,.95,1.7,6,.005,0,0xffe3b0,2.4],[18.5,0xc99a72,.36,.90,2.8,8,.010,.3,0xff8a40,1.5],
+ [19.75,0x4a4a68,.20,.82,1,3,.003,.85,0xb0a0c8,.35],[21,0x0c1420,.14,.78,.5,2,.002,1,0xa8c0e8,.3],
+ [24,0x0c1420,.14,.78,.5,2,.002,1,0xa8c0e8,.3]];
+const DAYFOG=DAYKEYS.map(k=>lin(k[1])),DAYLIGHTC=DAYKEYS.map(k=>lin(k[8])),WDAY=lin(0x1f4c5c),WNIGHT=lin(0x0c1f30),MOONC=lin(0xa8c0e8);
+const skyDome=new THREE.Group();scene.add(skyDome);
+const starMat=new THREE.PointsMaterial({color:0xcdd8ee,size:1.7,sizeAttenuation:false,transparent:true,opacity:0,fog:false,depthWrite:false});
+{const n=700,pos=new Float32Array(n*3);for(let i=0;i<n;i++){const th=Math.random()*Math.PI*2,ph=Math.acos(Math.random()*.96),r=740;pos[i*3]=r*Math.sin(ph)*Math.cos(th);pos[i*3+1]=r*Math.cos(ph)+2;pos[i*3+2]=r*Math.sin(ph)*Math.sin(th)}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));skyDome.add(new THREE.Points(g,starMat))}
+const moonMat=new THREE.MeshBasicMaterial({color:0xdfe8f5,transparent:true,opacity:0,fog:false});
+const moon=new THREE.Mesh(new THREE.CircleGeometry(24,24),moonMat);skyDome.add(moon);
+const moonHalo=new THREE.Mesh(new THREE.CircleGeometry(42,24),new THREE.MeshBasicMaterial({color:0x8fa8cc,transparent:true,opacity:0,fog:false,depthWrite:false}));skyDome.add(moonHalo);
+let pmremAt=0,lastClockMin=-1;
+function updateSkyCycle(){
+  const nowMs=Date.now(),h=((nowMs%DAYMS)+DAYMS)%DAYMS/DAYMS*24;
+  let ki=DAYKEYS.length-2;for(let i=0;i<DAYKEYS.length-1;i++)if(h>=DAYKEYS[i][0]&&h<=DAYKEYS[i+1][0]){ki=i;break}
+  const a=DAYKEYS[ki],b=DAYKEYS[ki+1],f=(h-a[0])/Math.max(.0001,b[0]-a[0]),L=i=>a[i]+(b[i]-a[i])*f,night=L(7);
+  scene.fog.color.copy(DAYFOG[ki]).lerp(DAYFOG[ki+1],f);
+  hemi.intensity=L(2);renderer.toneMappingExposure=L(3);if(grade)grade.uniforms.uExp.value=L(3);
+  const se=Math.sin((h-6)/12*Math.PI)*56,sAz=140+(h-6)*140/12,me=Math.sin((h-18)/12*Math.PI)*48,mAz=sAz+180;
+  SKYSUN.setFromSphericalCoords(1,Math.PI/2-THREE.MathUtils.degToRad(se),THREE.MathUtils.degToRad(sAz));
+  if(sky){const u=sky.material.uniforms;u.rayleigh.value=L(4);u.turbidity.value=L(5);u.mieCoefficient.value=L(6);u.sunPosition.value.copy(SKYSUN)}
+  if(se>-1.5){SUN.setFromSphericalCoords(1,Math.PI/2-THREE.MathUtils.degToRad(Math.max(se,-1.5)),THREE.MathUtils.degToRad(sAz));sun.color.copy(DAYLIGHTC[ki]).lerp(DAYLIGHTC[ki+1],f);sun.intensity=L(9)}
+  else{SUN.setFromSphericalCoords(1,Math.PI/2-THREE.MathUtils.degToRad(me),THREE.MathUtils.degToRad(mAz));sun.color.copy(MOONC);sun.intensity=.3}
+  winMat.emissiveIntensity=.25+night*1.7;
+  starMat.opacity=night*.9;moonMat.opacity=night;moonHalo.material.opacity=night*.16;
+  moon.position.setFromSphericalCoords(700,Math.PI/2-THREE.MathUtils.degToRad(me),THREE.MathUtils.degToRad(mAz));moonHalo.position.copy(moon.position);
+  moon.lookAt(skyDome.position);moonHalo.lookAt(skyDome.position);
+  water.material.envMapIntensity=.45+(1-night)*1.05;water.material.color.copy(WDAY).lerp(WNIGHT,night);
+  const envEvery=Q===QT.high?12000:Q===QT.medium?30000:0;
+  if(envEvery&&nowMs-pmremAt>envEvery&&THREE.Sky){pmremAt=nowMs;try{const pm=new THREE.PMREMGenerator(renderer),es=new THREE.Scene();es.add(mkSky());const tx=pm.fromScene(es).texture,old=scene.environment;scene.environment=tx;if(old)old.dispose();pm.dispose()}catch(e){}}
+  const mins=Math.floor(h*60);if(mins!==lastClockMin){lastClockMin=mins;const el=$('wclock');if(el)el.textContent=String(Math.floor(h)).padStart(2,'0')+':'+String(mins%60).padStart(2,'0')}
+}
 
 /* post-processing: bloom + filmic grade (falls back to plain ACES) */
 let composer=null,grade=null;
@@ -1901,12 +1941,13 @@ function frame(now){
     for(let ax=0;ax<3;ax+=2){const c=ax?camT.z:camT.x;if(pa[i+ax]<c-12)pa[i+ax]+=24;else if(pa[i+ax]>c+12)pa[i+ax]-=24}if(pa[i+1]<camT.y+.2)pa[i+1]+=3;else if(pa[i+1]>camT.y+3.5)pa[i+1]-=3}motes.geometry.attributes.position.needsUpdate=true}
   for(const r of roofs)r.m.visible=!(P.x>=r.x0&&P.x<=r.x1&&P.y>=r.y0&&P.y<=r.y1);
   waterN.offset.set(now/60000,now/90000);
+  updateSkyCycle();
   camT.lerp(V.set(ex+.5,py,ey+.5),1-Math.exp(-dt*7.5));
   const cp=Math.cos(pitch);camera.position.set(camT.x+Math.sin(yaw)*cp*dist,camT.y+Math.sin(pitch)*dist+.6,camT.z+Math.cos(yaw)*cp*dist);
   const ground=hW(camera.position.x,camera.position.z)+.6;if(camera.position.y<ground)camera.position.y=ground;camera.lookAt(camT.x,camT.y+1.1,camT.z);
   scene.fog.near=dist+14;scene.fog.far=dist+70;
   _v.copy(SUN).multiplyScalar(45);sun.position.copy(camT).add(_v);sun.target.position.copy(camT);
-  if(sky)sky.position.set(camT.x,0,camT.z);
+  if(sky)sky.position.set(camT.x,0,camT.z);skyDome.position.set(camT.x,0,camT.z);
   const hurt=S.hp<maxHp()*.3&&S.hp>0?.5+Math.sin(now/250)*.25:Math.max(0,1-(now-P.hitT)/350)*.6;
   if(useComposer()){grade.uniforms.uHurt.value=hurt;composer.render()}else renderer.render(scene,camera);
   updateProjectiles(now);overlay(now,t,ex,ey,py);drawMini();requestAnimationFrame(frame)}
