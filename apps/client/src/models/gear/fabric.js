@@ -21,7 +21,7 @@ const DYES = [
   { cloth: 0x514a30, fold: 0x3c3825, trim: 0x8a7d60, under: 0x3a3a2a, leather: 0x3a281a, accent: 0x47533a, plate: 0x6a5c44, edge: 0x9a8a68 },
   { cloth: 0x2b3f63, fold: 0x1f2f4c, trim: 0x838a96, under: 0x3a3440, leather: 0x2a2024, accent: 0x6a2f2c, plate: 0x59626f, edge: 0x929baa },
   { cloth: 0x1d4b4a, fold: 0x143737, trim: 0x93793f, under: 0x3a2a2a, leather: 0x2e2018, accent: 0x54222a, plate: 0x6a5730, edge: 0xa58c4c },
-  { cloth: 0x682724, fold: 0x4c1a1a, trim: 0x9a7b36, under: 0x2c2428, leather: 0x2a1a14, accent: 0x2a2226, plate: 0x7a6130, edge: 0xb0924a },
+  { cloth: 0x521f1d, fold: 0x3b1515, trim: 0x9a7b36, under: 0x2c2428, leather: 0x2a1a14, accent: 0x2a2226, plate: 0x7a6130, edge: 0xb0924a },
   { cloth: 0x514d60, fold: 0x393646, trim: 0x8a8fa0, under: 0x2c2a34, leather: 0x262228, accent: 0x6c6c7e, plate: 0x6e6a66, edge: 0xa49e90 },
   { cloth: 0x3a2c52, fold: 0x291f3c, trim: 0x74609a, under: 0x231e2c, leather: 0x211a22, accent: 0x4a2c4c, plate: 0x454056, edge: 0x78709a },
   { cloth: 0x282b3a, fold: 0x1c1f2c, trim: 0x555c74, under: 0x3a3f52, leather: 0x1e1d26, accent: 0x30354a, plate: 0x383d4e, edge: 0x666f8a, glow: 0x25a6a6 },
@@ -46,7 +46,14 @@ export const handTone = (g) => { const m = fabricOf(g.tier); return g.heavy ? m.
 const over = (x, y, gx, gz = gx) => { const [rx, rz, z] = x.girth(x.tbl, y); return [y, rx + gx, rz + gz, z]; };
 const onChest = (x, y, g, u = 0) => [u, y, x.front(x.tbl, y, g) - Math.abs(u) * 0.22];
 const onBack = (x, y, g, u = 0) => { const [, rz, z] = x.girth(x.tbl, y); return [u, y, z - rz - g + Math.abs(u) * 0.2]; };
-const glowLine = (P, pts, col, r = 0.0065) => P.tube(pts.map(([a, b, c]) => [a, b, c, r]), 3, col, GLOW(1.5), { capA: false, capB: false });
+/** A lit seam: a thin, broken thread that shows only in stretches, never a piped outline. */
+const glowLine = (P, pts, col, r = 0.0065) => {
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const at = (t) => [...pts[i].map((v, k) => v + (pts[i + 1][k] - v) * t), r * 0.5];
+    const [a, b] = [[0.06, 0.42], [0.5, 0.68], [0.3, 0.55]][(i + (pts[i][0] < 0 ? 1 : 0)) % 3];
+    P.tube([at(a), at(b)], 3, col, GLOW(0.85), { capA: false, capB: false });
+  }
+};
 /** A closed cloth body over the trunk. */
 const shirt = (P, x, col, g, y0 = 1.0, sides = 10) => loft(P, [y0, 1.12, 1.25, 1.38, 1.47].map((y) => over(x, y, g)).concat([[1.53, 0.076, 0.072, -0.004]]), col, CL, sides);
 function belt(P, x, col, g, h = 0.05, y = 0.99) {
@@ -117,14 +124,12 @@ const LIGHT_HEAD = [null,
     P.tube([[0, H + 0.27, -0.08, 0.085], [0, H + 0.2, -0.17, 0.055], [0, H + 0.08, -0.19, 0.024]], 7, tone(m.accent, 0.75), CL);
     P.lump([0, H + 0.06, -0.19], 0.034, 0.04, 0.034, m.trim, TRIM, 0.3, 3);
   },
-  (P, m, H, x) => { // arcane silk: a tall flat scholar's cap, silver banded, with a hanging tassel
+  (P, m, H, x) => { // arcane silk: a soft worn scholar's cap, its slack crown fallen to one side
     x.shell(P, x.edge(0.232, 0.19, 0.15), 0.014, m.fold, CL, { top: 0.3 });
-    loft(P, [[H + 0.228, 0.11, 0.118, -0.006], [H + 0.385, 0.128, 0.136, -0.016]], m.cloth, CL, 6, { capA: false, capB: true });
-    band(P, H + 0.228, 0.036, 0.115, 0.123, m.trim, { z: -0.006, sides: 6, surf: TRIM });
-    band(P, H + 0.372, 0.018, 0.13, 0.138, m.trim, { z: -0.015, sides: 6, surf: TRIM });
-    ribbon(P, [[0, H + 0.39, -0.016, 0.008], [0.12, H + 0.375, -0.03, 0.008], [0.15, H + 0.26, -0.04, 0.008]], m.accent);
-    P.tube([[0.15, H + 0.265, -0.04, 0.012], [0.155, H + 0.17, -0.04, 0.032]], 6, m.accent, CL);
-    bevel(P, ngon(4, 0.026, 0.034), faceZ(0, H + 0.3, 0.117), 0.009, { face: m.accent, edge: m.trim, edgeSurf: TRIM });
+    P.tube([[0, H + 0.232, -0.008, 0.116, 0.125], [-0.012, H + 0.285, -0.014, 0.148, 0.14], [0.035, H + 0.325, -0.035, 0.128, 0.12], [0.11, H + 0.318, -0.055, 0.078, 0.082], [0.168, H + 0.272, -0.065, 0.03, 0.04]], 7, m.cloth, CL);
+    band(P, H + 0.226, 0.028, 0.118, 0.127, m.leather, { z: -0.008, sides: 10, surf: HID });
+    ribbon(P, [[0.11, H + 0.235, -0.07, 0.018], [0.13, H + 0.12, -0.13, 0.016], [0.12, H + 0.02, -0.15, 0.004]], m.accent);
+    rivet(P, [0.05, H + 0.244, 0.11], 0.012, m.trim, [0.4, 0, 1], TRIM);
   },
   (P, m, H, x) => { // runed velvet: a heavy hood with a stitched face band and a long tail down the back
     hoodShell(P, H, x, m.cloth, 0.034, 0.24, -0.05, -0.09, 0.32);
@@ -160,15 +165,14 @@ const LIGHT_HEAD = [null,
     P.tube([[0, H + 0.33, -0.07, 0.09, 0.05], [0, H + 0.31, -0.2, 0.035, 0.02], [0, H + 0.2, -0.31, 0.004]], 4, m.fold, CL);
     for (const s of SIDES) P.box(0.024, 0.008, 0.006, [s * 0.035, H + 0.152, 0.108], 0x8a78c0, [1, 0, 0.7]);
   },
-  (P, m, H, x) => { // voidweave: split black wings of hood standing open round a thin lit band
-    x.shell(P, x.edge(0.234, 0.13, 0.04), 0.016, m.fold, VOID, { top: 0.305 });
+  (P, m, H, x) => { // voidweave: a low cowl split over the crown, its two halves swept back into a flat crest
+    hoodShell(P, H, x, m.cloth, 0.022, 0.234, -0.02, -0.06, 0.305);
     for (const s of SIDES) {
-      bevel(P, [[0.075, 0.27], [0.0, 0.37], [-0.14, 0.44], [-0.15, 0.2], [-0.11, 0.0], [-0.02, 0.06], [0.04, 0.17]], (u, v, t) => [s * (0.125 + Math.max(0, -u) * 0.25 + Math.max(0, v - 0.27) * 0.2) + t, H + v, u], 0.012, { face: m.cloth, edge: m.trim, surf: VOID, edgeSurf: TRIM, centre: [-0.06, 0.24] });
-      glowLine(P, [[s * 0.141, H + 0.27, 0.062], [s * 0.158, H + 0.365, 0], [s * 0.18, H + 0.425, -0.11]], m.glow, 0.005);
+      bevel(P, [[0.1, 0.27], [0.03, 0.345], [-0.09, 0.355], [-0.23, 0.29], [-0.12, 0.27], [-0.02, 0.265]], (u, v, t) => [s * (0.03 + Math.max(0, -u) * 0.16) + t, H + v, u], 0.012, { face: m.fold, edge: m.trim, surf: VOID, edgeSurf: TRIM, centre: [-0.05, 0.305] });
+      ribbon(P, [[s * 0.11, H + 0.17, -0.06, 0.03], [s * 0.13, H + 0.02, -0.11, 0.028], [s * 0.15, H - 0.14, -0.17, 0.004]], m.cloth, VOID);
     }
-    band(P, H + 0.213, 0.026, 0.11, 0.12, m.plate, { surf: PL });
-    bevel(P, [[-0.022, 0], [0, 0.05], [0.022, 0], [0, -0.028]], faceZ(0, H + 0.226, 0.123, 0.1), 0.008, { face: m.plate, edge: m.edge });
-    P.box(0.018, 0.018, 0.01, [0, H + 0.23, 0.136], m.glow, GLOW(1.7), [0, 0, 0.78]);
+    glowLine(P, [[0, H + 0.318, 0.09], [0, H + 0.335, 0.01], [0, H + 0.31, -0.11]], m.glow, 0.006);
+    P.box(0.012, 0.012, 0.008, [0, H + 0.236, 0.132], m.glow, GLOW(0.9), [0, 0, 0.78]);
   },
 ];
 
@@ -882,7 +886,8 @@ const SIGIL = [null,
     for (const s of SIDES) {
       bevel(P, [[s * 0.03, 0.2], [s * 0.15, 0.12], [s * 0.17, -0.04], [s * 0.035, -0.2], [s * 0.095, -0.03], [s * 0.085, 0.08]], (u, v, t) => [cx + t, cy + v, 0.04 + u], 0.015, { face: m.plate, edge: m.edge, surf: PL, centre: [s * 0.11, 0.03] });
     }
-    bevel(P, [[0, 0.12], [0.022, 0], [0, -0.12], [-0.022, 0]], (u, v, t) => [cx + t, cy + v, 0.04 + u], 0.012, { face: m.glow, edge: m.glow, surf: GLOW(1.5), edgeSurf: GLOW(1.2) });
+    for (const [a, b] of [[[0.085, 0.03], [0.012, -0.005]], [[0.012, -0.005], [-0.008, 0.06]], [[0.012, -0.005], [-0.03, -0.075]], [[-0.095, -0.01], [-0.045, 0.02]]])
+      for (const side of [-0.011, 0.091]) P.tube([[cx + side - 0.04, cy + a[1], 0.04 + a[0], 0.0035], [cx + side - 0.04, cy + b[1], 0.04 + b[0], 0.0015]], 3, m.glow, GLOW(0.8));
   },
 ];
 export function shield(P, w, ax, x) {

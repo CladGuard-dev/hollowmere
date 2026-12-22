@@ -34,13 +34,16 @@ export function poseStaff(f, walk, phase, k = null) {
   if (k === null) { // carried upright, the foot just clear of the ground; raised a little on the move
     R.sh.rotation.x = Math.sin(phase) * 0.07 * walk;
     R.el.rotation.x = -0.25 - walk * 0.45;
-    R.sh.rotation.z = 0.1;
+    R.sh.rotation.z = 0.27;
     f.head.rotation.y = 0;
+    staff.rotation.z = -0.27 - 0.13; // the head leans out, clear of the face
     staff.rotation.x = 0.06 + walk * (0.05 + Math.sin(phase * 2) * 0.02) - R.sh.rotation.x - R.el.rotation.x;
     return;
   }
   const v = sample(Math.min(1, Math.max(0, k)));
-  R.sh.rotation.x = v[1]; R.el.rotation.x = v[2]; R.sh.rotation.z = 0.13;
+  R.sh.rotation.x = v[1]; R.el.rotation.x = v[2]; R.sh.rotation.z = 0.27;
+  // at rest the head leans out; as the staff levels it crosses inward, so the butt passes outside the hip
+  staff.rotation.z = -0.13 + 0.4 * Math.max(0, Math.min(1, v[3])) - R.sh.rotation.z;
   staff.rotation.x = v[3] - v[1] - v[2];
   L.sh.rotation.x = v[4]; L.el.rotation.x = v[5]; L.sh.rotation.z = -0.07 - v[6];
   f.torso.rotation.y = v[7];
