@@ -75,11 +75,11 @@ export function makeGround(THREE, { W, H, tl, objAt, regionAt, deepwildY, hFine,
     if (deep > 0) {
       // sand, stone and soil alike go grey and dim
       hex = drain(hex, 0.3 + 0.5 * Math.min(1, deep * 1.6));
-      k *= (t === 3 || t === 6 ? 0.72 : 0.9) - 0.22 * deep;
+      k *= (t === 3 || t === 6 ? 0.78 : 0.96) - 0.14 * deep;
     }
     // the Deepwild line is a burnt, dead strip, fainter where it crosses a way
     const burnt = t === 1 ? 0 : burn(x, z);
-    if (burnt) hex = mix(hex, grain > 0.6 ? 0x51463c : 0x100b09, burnt * (isWay(t) ? 0.68 : 0.94));
+    if (burnt) hex = mix(hex, grain > 0.75 ? 0x2e2722 : grain > 0.35 ? 0x1d1815 : 0x171310, burnt * (isWay(t) ? 0.68 : 0.94));
     // soft shade pooled under standing timber
     if (t === 0 || t === 8) {
       for (let q = 0; q < 4; q++) {
