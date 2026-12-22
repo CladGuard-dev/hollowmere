@@ -1,6 +1,6 @@
 // End-to-end check: real server + built client + two Chrome windows.
 // Needs PostgreSQL and Redis running (DATABASE_URL, REDIS_URL) and Chrome (CHROME_PATH).
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { SMTPServer } from 'smtp-server';
@@ -13,21 +13,23 @@ const inbox = [];
 const smtp = new SMTPServer({ authOptional: true, disabledCommands: ['STARTTLS'], onData(stream, session, cb) { let b = ''; stream.on('data', (c) => (b += c)); stream.on('end', () => { inbox.push({ to: session.envelope.rcptTo[0].address, body: b }); cb(); }); } });
 await new Promise((r) => smtp.listen(SMTP_PORT, '127.0.0.1', r));
 const env = { ...process.env, NODE_ENV: 'development', PORT: String(SERVER_PORT), HOST: '127.0.0.1', PUBLIC_ORIGIN: `http://localhost:${WEB_PORT}`, JWT_SECRET: 'e2e-secret-that-is-definitely-long-enough-0123', SMTP_URL: `smtp://127.0.0.1:${SMTP_PORT}` };
+execFileSync('node', ['../server/dist/db/migrate.js'], { env, stdio: 'inherit' }); // a fresh database has no tables yet
 const server = spawn('node', ['../server/dist/main.js'], { env, stdio: ['ignore', 'pipe', 'inherit'] });
 const web = spawn('pnpm', ['exec', 'vite', 'preview', '--port', String(WEB_PORT), '--strictPort'], { env: { ...process.env, HOLLOWMERE_SERVER: `http://127.0.0.1:${SERVER_PORT}` }, stdio: 'ignore', detached: true });
 // pnpm starts vite as a grandchild, which outlives web.kill() and would keep serving an old build: end the whole group.
 const cleanup = () => { server.kill(); try { process.kill(-web.pid); } catch {} smtp.close(); };
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { cleanup(); process.exit(1); });
 const api = async (path, body) => (await fetch(`http://127.0.0.1:${SERVER_PORT}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
-const token = (to) => { const b = inbox.filter((m) => m.to === to).at(-1).body.replace(/=\r?\n/g, '').replace(/=([0-9A-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))); return b.match(/token=([A-Za-z0-9_-]{20,})/)[1]; };
+// The server answers a sign-up before the email has gone out, so wait for it.
+const token = async (to) => { const mail = () => inbox.filter((m) => m.to === to).at(-1); for (let i = 0; i < 100 && !mail(); i++) await sleep(200); if (!mail()) throw new Error(`no verification email reached ${to}`); const b = mail().body.replace(/=\r?\n/g, '').replace(/=([0-9A-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))); return b.match(/token=([A-Za-z0-9_-]{20,})/)[1]; };
 
 let failed = false;
 const allPages = [];
 try {
-  for (let i = 0; i < 50; i++) { try { if ((await fetch(`http://127.0.0.1:${SERVER_PORT}/healthz`)).ok) break; } catch {} await sleep(200); }
+  for (let i = 0; i < 300; i++) { try { if ((await fetch(`http://127.0.0.1:${SERVER_PORT}/healthz`)).ok) break; } catch {} await sleep(200); }
   const id = Date.now().toString(36).slice(-5);
   const users = ['Ash', 'Bree'].map((n) => ({ name: `${n}${id}`, email: `${n.toLowerCase()}${id}@example.com`, password: 'correct horse battery', mode: n === 'Bree' ? 'lone_hearth' : 'wayfarer' }));
-  for (const u of users) { await api('/auth/register', { email: u.email, password: u.password, displayName: u.name, mode: u.mode }); await api('/auth/verify-email', { token: token(u.email) }); }
+  for (const u of users) { const r = await api('/auth/register', { email: u.email, password: u.password, displayName: u.name, mode: u.mode }); if (r.error) throw new Error(`sign-up failed: ${JSON.stringify(r)}`); await api('/auth/verify-email', { token: await token(u.email) }); }
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
   const pages = [];
   for (const u of users) {
@@ -96,7 +98,15 @@ try {
   await b.waitForFunction((id) => { const m = globalThis.HOLLOWMERE_DEBUG.mons().find((x) => x.srv === id); return !m || m.dead || m.hp < 6; }, target, { timeout: 60_000 });
   await b.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.xp('attack') > 0 || globalThis.HOLLOWMERE_DEBUG.xp('hitpoints') > 2522, null, { timeout: 60_000 });
   console.log('✓ fighting a mudling on the server damages it and gives xp');
-  await a.waitForFunction((n) => globalThis.HOLLOWMERE_DEBUG.remotes().some((r) => r.name === n && r.struck), bree, { timeout: 60_000 });
+  // The nearest monster can lead B out of A's sight, so A walks after B, who keeps fighting until a blow is seen.
+  let seen = false;
+  for (let i = 0; i < 24 && !seen; i++) {
+    const at = await b.evaluate(() => globalThis.HOLLOWMERE_DEBUG.pos());
+    const from = await a.evaluate(([x, y]) => { const p = globalThis.HOLLOWMERE_DEBUG.pos(); if (Math.hypot(p[0] - x, p[1] - y) > 4) globalThis.HOLLOWMERE_NET.move(x, y, true); return p; }, at);
+    if (i % 4 === 0) { console.log(`  A at ${from}, B at ${at}`); await b.evaluate(() => globalThis.HOLLOWMERE_DEBUG.attackNearest('mudling')); }
+    seen = await a.waitForFunction((n) => globalThis.HOLLOWMERE_DEBUG.remotes().some((r) => r.name === n && r.struck), bree, { timeout: 5_000 }).then(() => true, () => false);
+  }
+  if (!seen) throw new Error("player A never saw player B strike");
   console.log('✓ player A sees player B strike');
   await sleep(600);
   await b.screenshot({ path: '/tmp/t/fight.png' });
