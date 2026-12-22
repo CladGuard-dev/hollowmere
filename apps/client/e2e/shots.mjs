@@ -50,7 +50,7 @@ const MONS1 = ['mudling', 'sheep', 'boar', 'thornwolf', 'duskbear', 'weavespider
 const regionScene = (k, north, hour = 12) => ({ at: COUNTRY(k, false, north), hour, yaw: 0.5, pitch: 0.3, dist: 9 });
 const LAND = { grassland: [0, false], forest: [1, false], marshland: [2, false], fells: [3, false], lakeland: [4, false], gallows: [5, true], ashen: [6, true], crags: [7, true] };
 // a place well inside the Deepwild at a share of the way north
-const NORTH = (f) => `(h)=>{const s=h.start,y0=Math.round(h.deepwildY*(1-${f}));for(let r=0;r<600;r+=3)for(const x of[s.x+r,s.x-r]){const t=h.tiles[y0*h.W+x];if(t!==1&&t!==9&&t!==5&&!h.obj[y0*h.W+x])return{x,y:y0}}return{x:s.x,y:y0}}`;
+const NORTH = (f) => `(h)=>{const s=h.start,y0=Math.round(h.deepwildY*(1-${f}));const dry=(x)=>{for(let j=-20;j<=8;j+=4)for(let i=-12;i<=12;i+=4)if(h.tiles[(y0+j)*h.W+x+i]===1)return false;return true};for(let r=0;r<900;r+=3)for(const x of[s.x+r,s.x-r]){const t=h.tiles[y0*h.W+x];if(t!==1&&t!==9&&t!==5&&!h.obj[y0*h.W+x]&&dry(x))return{x,y:y0}}return{x:s.x,y:y0}}`;
 // the highway a little way out of Hollowmere
 const HIGHWAY = `(h)=>{const s=h.start;for(let r=40;r<200;r++)for(let a=0;a<72;a++){const x=Math.round(s.x+Math.cos(a/72*6.283)*r),y=Math.round(s.y+Math.sin(a/72*6.283)*r);const T=(i,j)=>h.tiles[(y+j)*h.W+x+i];let ok=T(0,0)===10;for(let i=-8;i<=8&&ok;i++)ok=T(i,0)===10;if(ok&&h.region(x,y)===0)return{x,y}}return s}`;
 const WOODS8 = ['ash', 'oak', 'yew', 'ironwood', 'silverbark', 'ghostwood', 'starwood', 'celestial'], ORES8 = ['tin', 'copper', 'iron', 'coal', 'cobalt', 'gold', 'gloomstone', 'void'];

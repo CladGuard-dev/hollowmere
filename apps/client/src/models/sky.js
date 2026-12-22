@@ -118,19 +118,27 @@ export function makeHorizon(THREE, { regionAt, seaAt, vn, colour }) {
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('tone', new THREE.BufferAttribute(tone, 1));
   g.setIndex(idx);
+  // Drawn after the world but tested as if it stood where the haze is solid: whatever is nearer hides
+  // it, and it hides what is fully fogged, which would otherwise cut pale holes in the ranges. Below
+  // eye level it is exactly the haze colour, so the ground runs into it without an edge.
+  const uFar = { value: 60 };
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    side: THREE.DoubleSide, depthWrite: false, uniforms: { uHor: colour },
-    vertexShader: 'attribute float tone;varying float vT;void main(){vT=tone;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `uniform vec3 uHor;varying float vT;void main(){gl_FragColor=vec4(uHor*vT,1.);
+    side: THREE.DoubleSide, depthWrite: false, uniforms: { uHor: colour, uFar },
+    vertexShader: `attribute float tone;uniform float uFar;varying float vT,vY;
+      void main(){vT=tone;vec4 w=modelMatrix*vec4(position,1.);vY=w.y-cameraPosition.y;
+        gl_Position=projectionMatrix*viewMatrix*w;
+        vec4 q=projectionMatrix*vec4(0.,0.,-uFar,1.);gl_Position.z=q.z/q.w*gl_Position.w;}`,
+    fragmentShader: `uniform vec3 uHor;varying float vT,vY;void main(){gl_FragColor=vec4(uHor*mix(1.,vT,smoothstep(-1.5,4.,vY)),1.);
       #include <tonemapping_fragment>
       #include <encodings_fragment>
     }`,
   }));
-  mesh.renderOrder = -0.5;
+  mesh.renderOrder = 1;
   mesh.frustumCulled = false;
 
   let atX = -1e9, atZ = -1e9;
-  function update(x, z) {
+  function update(x, z, far) {
+    uFar.value = far;
     mesh.position.set(x, 0, z);
     if (Math.hypot(x - atX, z - atZ) < 12) return;
     atX = x; atZ = z;

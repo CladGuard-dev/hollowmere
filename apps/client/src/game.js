@@ -1394,7 +1394,6 @@ const WOODS=makeTrees(THREE),ORES=makeOres(THREE);
 const GEO={
   ...WOODS.geo,...ORES.geo,
   stump:mk([[Cy(.2,.28,.4,10),0x4a3628,0,.2,0,1,1,1,0,0,0,.2],[Cy(.19,.19,.02,10),0xb39468,0,.41,0],[Cy(.1,.12,1.5,8),0x4a3628,.95,.12,.18,1,1,1,0,0,Math.PI/2,.2],[Cy(.105,.105,.03,9),0xb39468,.19,.12,.18,1,1,1,0,0,Math.PI/2,0],[Cy(.03,.05,.34,6),0x4a3628,1.15,.3,.18,1,1,1,0,0,.5,.2],[Cy(.11,.13,.32,9),0x503a2a,.45,.13,.62,1,1,1,0,Math.PI/2,0,.2],[Cy(.115,.115,.03,9),0xb39468,.45,.13,.79,1,1,1,0,Math.PI/2,0,0]]),
-  rockx:mk([[disp(Ic(.42,1),2.4,.25,3),0x57534d,0,.15,0,1,.48,1,0,0,0,.2],[disp(Ic(.24,1),2.4,.25,4),0x4c4844,.34,.08,.12,1,.5,1,1,0,0,.2],[disp(Ic(.19,1),2.4,.25,5),0x615d57,-.3,.07,-.14,1,.5,1,2,0,0,.2]]),
   ruin0:ruinGeo(0),ruin1:ruinGeo(1),ruin2:ruinGeo(2),standingstone:stoneGeo(),cairn:cairnGeo(),wildsign:wildsignGeo()};
 /* which of them are plain props: no far shape of their own, and not scaled like growing things */
 const PROPK={ruin0:rockMat,ruin1:rockMat,ruin2:rockMat,standingstone:rockMat,cairn:rockMat,wildsign:stdVC,deadtree:stdVC};
@@ -2061,7 +2060,7 @@ function frame(now){
   placeSun();
   const inside=roofAt(P.x,P.y)?1:0;lantern.position.set(ex+.5+Math.sin(yaw)*.9,py+2.5,ey+.5+Math.cos(yaw)*.9);lantern.intensity=Math.max(NIGHT*1.35,inside*.7);
   sky.position.set(camT.x,0,camT.z);skyDome.position.set(camT.x,0,camT.z);
-  horizon.update(camT.x,camT.z);ambient.update(camT.x,camT.z,py,now,NIGHT);
+  horizon.update(camT.x,camT.z,scene.fog.far);ambient.update(camT.x,camT.z,py,now,NIGHT);
   const hurt=S.hp<maxHp()*.3&&S.hp>0?.5+Math.sin(now/250)*.25:Math.max(0,1-(now-P.hitT)/350)*.6;
   const drawT=performance.now();
   if(useComposer()){grade.uniforms.uHurt.value=hurt;composer.render()}else renderer.render(scene,camera);

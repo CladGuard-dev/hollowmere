@@ -3,6 +3,16 @@
 import { builder, lodGeometry, proto, rnd } from './natkit.js';
 
 const ORE = {
+  // worked out: a low dark socket with the broken rim of the rock round it, and no colour anywhere
+  rockx(b) {
+    b.blob(0, 0, 0, 0.56, 0.055, 0.52, 0x2a241e, 3, 0.2);
+    b.blob(0.02, 0.04, 0, 0.3, 0.035, 0.27, 0x0e0c0b, 5, 0.2, 0);
+    for (let k = 0; k < 7; k++) {
+      const a = k * 0.9, h = 0.1 + rnd(k, 8) * 0.14;
+      b.spike(Math.cos(a) * 0.4, 0, Math.sin(a) * 0.4, Math.cos(a) * 0.47, h, Math.sin(a) * 0.47, 0.13, 4, k % 2 ? 0x3d3934 : 0x35312d, k);
+    }
+    for (let k = 0; k < 5; k++) b.blob(Math.cos(k * 2.1) * (0.18 + k * 0.08), 0.06, Math.sin(k * 2.1) * (0.18 + k * 0.08), 0.07, 0.045, 0.06, 0x47423c, 50 + k, 0.35);
+  },
   tin(b) { // low pale dome studded with silver plates
     b.blob(0, 0.26, 0, 0.55, 0.4, 0.5, 0x5f5e59, 2, 0.2);
     b.blob(0.42, 0.14, 0.22, 0.28, 0.22, 0.26, 0x56554f, 3);
@@ -95,7 +105,7 @@ ORE.tin.base = (b, rock, ore, s) => {
 const FAR = {
   tin: [0x5f5e59, 0xc3c9c6, 0.6], copper: [0x5a4436, 0xc06a30, 0.75], iron: [0x6a3526, 0x7c3f2a, 0.7], coal: [0x17181d, 0x2a2d38, 0.65],
   cobalt: [0x55595f, 0x3f7ad6, 1.0], gold: [0x34302e, 0xe0ac2a, 0.75], gloomstone: [0x2b2533, 0x6f4aa0, 1.25], void: [0x14161d, 0x3fb8c0, 1.3],
-  rust: [0x5f5a54, 0x9a5028, 0.65], grey: [0x4c4b4a, 0x9cb4c6, 0.65], dusk: [0x2f2e38, 0x5668b8, 0.65],
+  rockx: [0x3d3934, 0x35312d, 0.22], rust: [0x5f5a54, 0x9a5028, 0.65], grey: [0x4c4b4a, 0x9cb4c6, 0.65], dusk: [0x2f2e38, 0x5668b8, 0.65],
 };
 
 export function makeOres(THREE) {
