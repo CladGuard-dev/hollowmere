@@ -77,6 +77,8 @@ export const NET = {
   async forumGet(path: string) { const r = await fetch(base + '/forum' + path); const d = (await r.json().catch(() => ({}))) as { message?: string }; if (!r.ok) throw new Error(d.message ?? 'Forum request failed'); return d as never; },
   async forumPost(path: string, body: unknown) { const r = await fetch(base + '/forum' + path, { method: 'POST', headers: { 'content-type': 'application/json', ...(access ? { authorization: `Bearer ${access}` } : {}) }, body: JSON.stringify(body) }); const d = (await r.json().catch(() => ({}))) as { message?: string }; if (!r.ok) throw new Error(d.message ?? 'Forum request failed'); return d as never; },
   connect(h: NetHandlers) { handlers = h; wantOnline = true; open(); },
+  /** Drops the socket and hears nothing more from it, without logging out; connect() starts again. */
+  pause() { wantOnline = false; const sock = ws; ws = null; NET.online = false; if (sock) { sock.onmessage = null; sock.close(); } },
   move(x: number, y: number, run: boolean) { send({ t: 'move', seq: ++seq, to: { x, y }, run }); },
   chat(text: string, channel: 'local' | 'global' = 'local') { if (text.trim()) send({ t: 'chat', seq: ++seq, channel, text: text.slice(0, 120) }); },
   appearance(look: Look) { send({ t: 'appearance', seq: ++seq, look }); },

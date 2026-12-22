@@ -14,7 +14,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
-    "./world.bin": "./dist/world.bin"
+    "./world.bin": "./dist/world.bin",
+    "./world.json": "./dist/world.json",
+    "./spawns.json": "./dist/spawns.json",
+    "./map.png": "./dist/map.png"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json && node -e \"for(const f of ['generate.js','generate.d.ts'])require('fs').copyFileSync('src/'+f,'dist/'+f)\" && node scripts/build-asset.mjs",

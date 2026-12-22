@@ -1,6 +1,12 @@
 // Hollowmere game client. Ported from the single-file game; networking hooks call into net.ts.
-import { fetchWorld, WORLD_W, WORLD_H } from '@hollowmere/world';
+import { World, deepwildLevel, WORLD_W, WORLD_H, WORLD_VERSION } from '@hollowmere/world';
 import worldUrl from '@hollowmere/world/world.bin?url';
+import spawnsUrl from '@hollowmere/world/spawns.json?url';
+import mapUrl from '@hollowmere/world/map.png?url';
+import worldMeta from '@hollowmere/world/world.json';
+import { loadWorldFile } from './load.js';
+import { makeHeights, shoreWindow, chunkDist, makeStreamer, makeGrid, versionVerdict, retryDelay } from './stream.js';
+import { makeWorldMap } from './worldmap.js';
 import { teleportTable } from '@hollowmere/shared';
 import { NET } from './net.ts';
 import { GD, itemDef, drawGearIcon, matOf, hex } from './gear-art.js';
@@ -121,32 +127,33 @@ const toolName=k=>S.tools[k]<0?(k==='pick'?'No pickaxe':'No hatchet'):TOOLN[k][S
 const TOOLN={hatchet:['Worn hatchet','Rustite hatchet','Greystone hatchet','Duskiron hatchet'],pick:['Worn pickaxe','Rustite pickaxe','Greystone pickaxe','Duskiron pickaxe']};
 
 /* ---------- world: built from the shared generator, the same file the server loads ---------- */
-const WG=await fetchWorld(worldUrl).catch(e=>{const l=document.getElementById('load');if(l)l.innerHTML='<div style="padding:44px 22px;text-align:center;font-size:17px;line-height:1.5">The world could not load.<br>Check your connection and reload the page.</div>';throw e});
+const loadSay=(text,f)=>{const l=$('load');if(!l)return;const p=l.querySelector('p');if(p)p.textContent=text;
+  let bar=l.querySelector('.ldbar');if(!bar&&p){bar=document.createElement('div');bar.className='ldbar';bar.style.cssText='width:220px;height:6px;margin:12px auto 0;border:1px solid #7a5a24;border-radius:4px;overflow:hidden';bar.innerHTML='<i style="display:block;height:100%;width:0;background:#e8b04a"></i>';p.after(bar)}
+  if(bar&&f!==null)bar.firstChild.style.width=Math.round(f*100)+'%'};
+/* where the monsters live comes ready-made with the world: working it out means reading every tile */
+const spawnsP=fetch(spawnsUrl).then(r=>r.json()).catch(()=>({kinds:[],at:[]}));
+const WG=await loadWorldFile(worldUrl,worldMeta,loadSay).catch(e=>{const l=$('load');if(l){l.innerHTML='<div style="padding:44px 22px;text-align:center;font-size:17px;line-height:1.5">The world could not load.<br>Check your connection.<br><br><button id="ldretry">Try again</button></div>';$('ldretry').onclick=()=>location.reload()}throw e});
+const SPAWNS=await spawnsP;
 const tiles=WG.tiles,obj=WG.obj,SETT=WG.settlements,START=WG.start,HOUSES=WG.houses,QUARRY=WG.quarry,WARDEN=WG.warden,dirName=WG.dirName;
 const CAPITAL=SETT.find(s=>s.capital)||null;
 const id=(x,y)=>y*W+x,inb=(x,y)=>x>=0&&y>=0&&x<W&&y<H;
-const setT=(x,y,t)=>{if(inb(x,y))tiles[id(x,y)]=t};
 const tl=(x,y)=>inb(x,y)?tiles[id(x,y)]:1;
-const put=(x,y,o)=>{if(inb(x,y))obj[id(x,y)]=o};
+/* Every change to an object goes through here, so only the chunk it stands in is redrawn. */
+const objDirty=new Set();
+const setObj=(i,o)=>{if(obj[i]===o)return;obj[i]=o;objDirty.add(i)};
+const put=(x,y,o)=>{if(inb(x,y))setObj(id(x,y),o)};
 let rs=777;const rng=()=>{rs=rs+0x6D2B79F5|0;let t=Math.imul(rs^rs>>>15,1|rs);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
 const RI=(a,b)=>a+Math.floor(rng()*(b-a+1));
 const KINDN={city:'City',town:'Town',village:'Village'};
 const DIRS8=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
-const near=(x,y,pad)=>SETT.some(s=>Math.hypot(s.x-x,s.y-y)<s.r+pad);
-const dS=(x,y)=>Math.hypot(x-START.x,y-START.y);
-const isWay=t=>t===2||t===7||t===10||t===11;
-let SPAWN=[START.x+1,START.y+1];
-
+let SPAWN;
 const passable=(x,y)=>{const t=tl(x,y);if(t===1||t===5||t===9||t===12)return false;return !obj[id(x,y)]};
 const DIRS=DIRS8;
-const bPrev=new Int32Array(W*H),bSeen=new Uint32Array(W*H),bQ=new Int32Array(W*H);let bGen=0;
-function bfs(sx,sy,goal,limit=20000){bGen++;const s=id(sx,sy);let qh=0,qt=0;bQ[qt++]=s;bSeen[s]=bGen;bPrev[s]=s;
-  while(qh<qt&&qh<limit){const c=bQ[qh++],cx=c%W,cy=(c/W)|0;
-    if(goal(cx,cy)){const p=[];let k=c;while(k!==s){p.push(k);k=bPrev[k]}return p.reverse()}
-    for(const[dx,dy]of DIRS){const nx=cx+dx,ny=cy+dy;if(!passable(nx,ny))continue;if(dx&&dy&&(!passable(cx+dx,cy)||!passable(cx,cy+dy)))continue;const n=id(nx,ny);if(bSeen[n]===bGen)continue;bSeen[n]=bGen;bPrev[n]=c;bQ[qt++]=n}}
-  return null}
+/* paths are searched in a window round the walker (the same code the server runs) */
+const world=new World(WG);
+const bfs=(sx,sy,goal,limit=20000)=>world.findPath(sx,sy,goal,limit,true);
 function findSpot(x0,y0,x1,y1,ok){for(let i=0;i<400;i++){const x=R(x0,x1),y=R(y0,y1);if(passable(x,y)&&(!ok||ok(x,y)))return[x,y]}return[x0,y0]}
-{const p=bfs(START.x,START.y,(x,y)=>passable(x,y)&&!(x===START.x&&y===START.y),400);if(p&&p.length){const k=p[p.length-1];SPAWN=[k%W,(k/W)|0]}}
+SPAWN=[world.spawn.x,world.spawn.y];
 
 /* ---------- state ---------- */
 const S={sk:{},inv:Array(28).fill(null),bank:[],eq:{w:null,a:null,h:null,s:null},eq8:Array(8).fill(null),tools:{hatchet:-1,pick:-1},q:{supper:0,ember:0},style:'attack',x:0,y:0,hp:10,run:false,energy:100,look:null};
@@ -155,11 +162,12 @@ S.inv[0]={id:'coins',n:25};
 const L=k=>lvlOf(S.sk[k]);
 const P={x:SPAWN[0],y:SPAWN[1],px:SPAWN[0],py:SPAWN[1],path:[],act:null,atk:0,dir:0,eat:0,hitT:0};
 const mons=[];
-function addMon(k,x,y){mons.push({k,x,y,px:x,py:y,sx:x,sy:y,hp:MD[k].hp,dead:0,resp:0,t:0,ag:0,hitT:0})}
-for(let n=0,tr=0;n<7&&tr<3000;tr++){const a=rng()*6.28,d=11+rng()*12,x=Math.round(START.x+Math.cos(a)*d),y=Math.round(START.y+Math.sin(a)*d);if(passable(x,y)&&!near(x,y,3)&&!isWay(tl(x,y))){addMon('mudling',x,y);n++}}
-for(let tr=0;mons.length<190&&tr<60000;tr++){const x=RI(3,W-4),y=RI(3,H-4);if(!passable(x,y)||near(x,y,6))continue;const t=tl(x,y);if(isWay(t))continue;const d=dS(x,y);if(d<24)continue;
-  const k=t===8?(d<90||rng()<.5?'mudling':'thornwolf'):t===6?(d<40?'mudling':'grub'):d<42?'mudling':d<80?(rng()<.7?'thornwolf':'mudling'):d<105?(rng()<.55?'thornwolf':'grub'):(rng()<.4?'duskbear':rng()<.6?'thornwolf':'grub');addMon(k,x,y)}
-if(WARDEN)addMon('warden',WARDEN[0],WARDEN[1]);
+/* monster kinds as the server names them, where ours differ */
+const SRVK={cave_grub:'grub',stone_warden:'warden'};
+const spawned=[];
+for(let n=0;n<SPAWNS.at.length;n+=3){const k=SPAWNS.kinds[SPAWNS.at[n]],x=SPAWNS.at[n+1],y=SPAWNS.at[n+2],kk=SRVK[k]||k;
+  if(MD[kk])spawned.push({k:kk,x,y,px:x,py:y,sx:x,sy:y,hp:MD[kk].hp,dead:0,resp:0,t:0,ag:0,hitT:0,rot:0})}
+const monGrid=makeGrid(spawned,32);
 let zone=null;function banner(n,k,quiet){const b=$('zone');b.innerHTML=`<small>${esc(k)}</small>${esc(n)}`;b.classList.remove('show');void b.offsetWidth;b.classList.add('show');if(!quiet)msg(`You enter ${n}.`,'lv')}
 let tickN=0,lastTick=performance.now(),dirty=true;
 const res=[],fires=[],splats=[],marks=[];
@@ -196,7 +204,7 @@ function walkTo(x,y){P.act=null;let p=bfs(P.x,P.y,(a,b)=>a===x&&b===y);if(!p)p=b
 function interact(x,y,o){const p=bfs(P.x,P.y,(a,b)=>cheb(a,b,x,y)===1&&!(o.t==='spot'&&a!==x&&b!==y));if(!p){msg("You can't reach that.",'bad');return}P.path=p;if(NET.online&&ON_SRV(o)){NET.interact(id(x,y));P.act=null;marks.push({x,y,t:performance.now(),c:'#ff5c5c'});return}if(NET.online&&p.length){const k=p[p.length-1];NET.move(k%W,(k/W)|0,S.run)}P.act={type:'obj',x,y,o,t:0};marks.push({x,y,t:performance.now(),c:'#ff5c5c'})}
 function netFollow(p){if(NET.online&&p.length){const k=p[p.length-1];NET.move(k%W,(k/W)|0,S.run)}return p}
 function fight(m){P.act={type:'fight',m};P.path=[];marks.push({x:m.x,y:m.y,t:performance.now(),c:'#ff5c5c'})}
-function deplete(x,y,o,to,r){obj[id(x,y)]={t:to,k:o.k};res.push({i:id(x,y),o,r:tickN+r})}
+function deplete(x,y,o,to,r){setObj(id(x,y),{t:to,k:o.k});res.push({i:id(x,y),o,r:tickN+r})}
 
 /* Offline play keeps the old local skill tables; new world kinds fold onto them. */
 const TREE_KINDS=['ash','oak','yew','ironwood','silverbark','ghostwood','starwood','celestial'];
@@ -223,7 +231,7 @@ spot(o,a){const lk=legacySpotKind(o.k),d=SPOT[lk],need=lk==='pike'?'rod':'net';i
   if(a.t%5===0&&Math.random()<Math.min(.9,.35+(L('fishing')-d.req)*.03)){add(d.fish);xp('fishing',d.xp);E('fish_'+d.fish);rollRare('fish');msg(`You catch a ${I[d.fish].n.toLowerCase()}.`);
     if(L('fishing')>=d.req+15&&Math.random()<.15&&canAdd(d.fish)){add(d.fish);xp('fishing',d.xp/2);msg('Two in one cast!','good')}
     if(Math.random()<.05){const c=[];for(let j=-6;j<=6;j++)for(let i=-6;i<=6;i++){const x=a.x+i,y=a.y+j;if(tl(x,y)!==1||obj[id(x,y)])continue;if([[1,0],[-1,0],[0,1],[0,-1]].some(([p,q])=>{const t=tl(x+p,y+q);return t!==1&&t!==7&&t!==9}))c.push([x,y])}
-      if(c.length){const[nx,ny]=c[R(0,c.length-1)];obj[id(a.x,a.y)]=null;put(nx,ny,o);msg('The shoal darts away to a new spot nearby.');stop()}}}},
+      if(c.length){const[nx,ny]=c[R(0,c.length-1)];setObj(id(a.x,a.y),null);put(nx,ny,o);msg('The shoal darts away to a new spot nearby.');stop()}}}},
 range(o,a){cook(a,0)},fire(o,a){cook(a,1)},
 furnace(o,a){const sm=L('smithing'),opts=[['dusk_bar',30,[['dusk_ore',2]],30],['grey_bar',15,[['grey_ore',1],['rust_ore',1]],14],['rust_bar',1,[['rust_ore',1]],6]];
   const pick=opts.find(([,lv,need])=>sm>=lv&&need.every(([k,n])=>count(k)>=n));
@@ -254,7 +262,10 @@ patch(o){stop();msg('Farming patches are tended in the online world.')},
 arch(o){stop();msg('A stone archway into the Grand Trade Exchange.')},
 archpost(o){stop();msg('A stone archway into the Grand Trade Exchange.')},
 well(){stop();msg('Cool, clear water. You feel refreshed.');if(S.hp<maxHp()){S.hp=Math.min(maxHp(),S.hp+2);dirty=true}},fountain(){stop();msg('Coins glint at the bottom of the fountain. Someone made a wish here.')},
-stump(){stop();msg('Only a stump is left. It will grow back soon.')},rockx(){stop();msg('This rock is empty for now.')}
+stump(){stop();msg('Only a stump is left. It will grow back soon.')},
+ruin(){stop();msg('A broken wall, cold to the touch. Whoever built here is long gone.')},deadtree(){stop();msg('The wood is grey and hollow. Nothing worth the axe.')},
+wildsign(){stop();msg('DANGER. North of this line is the Deepwild: other travellers may attack you there, and you drop your pack if you fall.','bad')},
+standingstone(){stop();msg('An old standing stone, its marks worn almost smooth.')},campfire(){stop();msg('Someone keeps this fire going. There is nobody to be seen.')},cairn(){stop();msg('A cairn of stacked stones, left to mark the way.')},rockx(){stop();msg('This rock is empty for now.')}
 };
 function cook(a,fire){const k=Object.keys(COOK).find(k=>count(k));if(!k)return msg('You have nothing to cook.','bad'),stop();const d=COOK[k];
   if(L('cooking')<d.req)return msg(`You need Cooking ${d.req} to cook that.`,'bad'),stop();
@@ -298,6 +309,8 @@ function monTick(m){m.px=m.x;m.py=m.y;const d=MD[m.k];
   if(Math.random()<.12){const[dx,dy]=DIRS[R(0,7)],nx=m.x+dx,ny=m.y+dy;if(passable(nx,ny)&&cheb(nx,ny,m.sx,m.sy)<=4&&!(nx===P.x&&ny===P.y))(m.x=nx,m.y=ny)}}
 
 /* ---------- tick ---------- */
+/* online the server says when you cross into the Deepwild; on your own, the line does */
+function offlineZone(){const lv=deepwildLevel(world,P.x,P.y);S.deepLevel=lv;if(!!lv===!!S.danger)return;S.danger=!!lv;document.body.classList.toggle('deepwild',!!lv);if(lv)banner('The Deepwild','Danger',true);else msg('You leave the Deepwild.')}
 function tick(){tickN++;P.px=P.x;P.py=P.y;
   const a=P.act;
   if(a&&a.type==='fight'){const m=a.m;if(m.dead)P.act=null;else if(cheb(P.x,P.y,m.x,m.y)!==1||(P.x===m.x&&P.y===m.y)){if(!P.path.length||tickN%2===0)P.path=netFollow(bfs(P.x,P.y,(x,y)=>cheb(x,y,m.x,m.y)===1,3000)||[])}else P.path=[]}
@@ -309,12 +322,13 @@ function tick(){tickN++;P.px=P.x;P.py=P.y;
   if(P.atk>0)P.atk--;
   if(P.act&&!P.path.length){if(P.act.type==='fight'){const m=P.act.m;if(!m.dead&&cheb(P.x,P.y,m.x,m.y)===1){face(m.x,m.y);if(P.atk<=0){const sp=wb().spd;playerAttack(m);P.atk=sp;P.swing=performance.now();P.swDur=Math.min(sp*TICK*.8,1500)}}}else act()}
   if(!NET.online)for(const m of mons)if(m.dead||Math.abs(m.x-P.x)+Math.abs(m.y-P.y)<60)monTick(m);
+  if(!NET.online&&tickN%2===0)offlineZone();
   if(tickN%2===0){const z=SETT.find(s=>Math.hypot(s.x-P.x,s.y-P.y)<s.r+3)||null;if(z!==zone){zone=z;if(z){banner(z.name,KINDN[z.type]);discover(z)}}}
   storyTick();if(tickN%2===0)track();
-  for(let i=res.length-1;i>=0;i--)if(tickN>=res[i].r){if(!(P.x===res[i].i%W&&P.y===((res[i].i/W)|0)))obj[res[i].i]=res[i].o;res.splice(i,1)}
-  for(let i=fires.length-1;i>=0;i--)if(tickN>=fires[i].r){if(obj[fires[i].i]&&obj[fires[i].i].t==='fire')obj[fires[i].i]=null;fires.splice(i,1)}
+  for(let i=res.length-1;i>=0;i--)if(tickN>=res[i].r){if(!(P.x===res[i].i%W&&P.y===((res[i].i/W)|0)))setObj(res[i].i,res[i].o);res.splice(i,1)}
+  for(let i=fires.length-1;i>=0;i--)if(tickN>=fires[i].r){if(obj[fires[i].i]&&obj[fires[i].i].t==='fire')setObj(fires[i].i,null);fires.splice(i,1)}
   if(tickN%Math.max(4,12-Math.floor(L('hitpoints')/7))===0&&S.hp<maxHp()){S.hp++;dirty=true}
-  if(tab==='map'&&tickN%4===0)drawWorldMap();
+  if(tab==='map'&&tickN%4===0)worldMap.draw();
   S.x=P.x;S.y=P.y;
   if(tickN%2===0)hud();
   if(dirty){dirty=false;render()}
@@ -399,61 +413,73 @@ const SIGILKEYS=Object.keys(GLYPHS),SIGILCOLS=[['#a02c22','#e8b04a'],['#2456a0',
 function sigilOf(name){if(SIGILS[name])return SIGILS[name];let h=0;for(let i=0;i<name.length;i++)h=(h*31+name.charCodeAt(i))|0;const c=SIGILCOLS[Math.abs(h)%SIGILCOLS.length];return{g:SIGILKEYS[Math.abs(h>>3)%SIGILKEYS.length],bg:c[0],fg:c[1]}}
 function sigilSVG(name,size=22){const s=sigilOf(name),gl=GLYPHS[s.g];return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" style="vertical-align:-6px;margin-right:3px" aria-hidden="true"><path d="M12 1.8 20 4.3v6.9c0 5-3.3 8.4-8 10.8C7.3 19.6 4 16.2 4 11.2V4.3Z" fill="${s.bg}" stroke="${s.fg}" stroke-width="1.1"/><g transform="translate(12 12.3) scale(.56) translate(-12 -12)"><path d="${gl.p}" fill="${s.fg}"/>${gl.c?`<path d="${gl.c}" fill="${s.bg}"/>`:''}</g></svg>`}
 const flags=[];
+/* chunks are CH tiles to a side; things made at boot are filed under the chunk they stand in */
+const CH=16,NCX=Math.ceil(W/CH),NCZ=Math.ceil(H/CH);
+const chunkKey=(x,y)=>Math.floor(y/CH)*NCX+Math.floor(x/CH);
+const fileIn=(map,k,v)=>{let l=map.get(k);if(!l)map.set(k,l=[]);l.push(v)};
+let BUILD=null; /* the chunk being built, which owns whatever is made now */
 /* Townsfolk of the capital drift around the Exchange court (a visual ambience — their
    true positions stay where the world put them, so other players see them at home). */
 const millers=[];const flagTexCache={};function flagTexture(s){const key=s.g+'|'+s.bg+'|'+s.fg;if(flagTexCache[key])return flagTexCache[key];const cv=document.createElement('canvas');cv.width=160;cv.height=112;const x=cv.getContext('2d'),gl=GLYPHS[s.g];
   x.fillStyle=s.bg;x.fillRect(0,0,160,112);x.strokeStyle=s.fg;x.lineWidth=6;x.strokeRect(6,6,148,100);
   x.save();x.translate(80,56);x.scale(3.1,3.1);x.translate(-12,-12);x.fillStyle=s.fg;x.fill(new Path2D(gl.p));if(gl.c){x.fillStyle=s.bg;x.fill(new Path2D(gl.c))}x.restore();
   const t=new THREE.CanvasTexture(cv);t.anisotropy=4;return flagTexCache[key]=t}
-function buildFlags(){for(const st of SETT){const s=sigilOf(st.name);let bx=st.x,by=st.y;
-    outer:for(let r=1;r<7;r++)for(let dx=-r;dx<=r;dx++)for(let dy=-r;dy<=r;dy++){if(passable(st.x+dx,st.y+dy)){bx=st.x+dx;by=st.y+dy;break outer}}
-    const g=new THREE.Group();g.position.set(bx+.5,gh(bx,by),by+.5);
-    addM(g,Cy(.035,.05,3.6,8),std(0x5a4028,.8),0,1.8,0);addM(g,Sp(.07,10,8),metal(0xe8b04a),0,3.66,0);
-    const fm=new THREE.Mesh(new THREE.PlaneGeometry(1.18,.8),new THREE.MeshStandardMaterial({map:flagTexture(s),side:THREE.DoubleSide,roughness:.85}));
-    fm.geometry.translate(.59,0,0);fm.position.set(.04,3.16,0);g.add(fm);
-    let h=0;for(let i=0;i<st.name.length;i++)h=(h*31+st.name.charCodeAt(i))|0;g.rotation.y=(Math.abs(h)%628)/100;
-    scene.add(g);flags.push({m:fm,ph:(Math.abs(h)%60)/10})}
-  /* City wall towers fly their city's sigil too. */
-  for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){if(tl(x,y)!==12)continue;const hz=tl(x-1,y)===12||tl(x+1,y)===12,vt=tl(x,y-1)===12||tl(x,y+1)===12;if(!hz||!vt)continue;
-    let best=null,bd=1e9;for(const s of SETT){const d=Math.hypot(s.x-x,s.y-y);if(d<bd){bd=d;best=s}}if(!best||bd>40)continue;const s=sigilOf(best.name);
-    const g=new THREE.Group();g.position.set(x+.5,hW(x+.5,y+.5),y+.5);addM(g,Cy(.03,.04,1.9,7),std(0x4a3424,.85),0,5.3,0);
-    const fm=new THREE.Mesh(new THREE.PlaneGeometry(.85,.55),new THREE.MeshStandardMaterial({map:flagTexture(s),side:THREE.DoubleSide,roughness:.85}));fm.geometry.translate(.43,0,0);fm.position.set(.03,5.95,0);g.add(fm);
-    g.rotation.y=((x*7+y*13)%628)/100;scene.add(g);flags.push({m:fm,ph:((x+y)%60)/10})}}
+const settFlags=new Map();
+for(const st of SETT){let bx=st.x,by=st.y;
+  outer:for(let r=1;r<7;r++)for(let dx=-r;dx<=r;dx++)for(let dy=-r;dy<=r;dy++){if(passable(st.x+dx,st.y+dy)){bx=st.x+dx;by=st.y+dy;break outer}}
+  fileIn(settFlags,chunkKey(bx,by),{st,bx,by})}
+function poleFlag(sg,w,h,x,y){const fm=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshStandardMaterial({map:flagTexture(sg),side:THREE.DoubleSide,roughness:.85}));fm.geometry.translate(x,0,0);fm.position.set(.03,y,0);return fm}
+function flagHolder(ch,g,fm){const h=new THREE.Group();h.position.copy(g.position);h.rotation.copy(g.rotation);h.add(fm);shade(h);ch.g.add(h)}
+function settFlag(ch,{st,bx,by}){const s=sigilOf(st.name),g=new THREE.Group();g.position.set(bx+.5,gh(bx,by),by+.5);
+  addM(g,Cy(.035,.05,3.6,8),std(0x5a4028,.8),0,1.8,0);addM(g,Sp(.07,10,8),metal(0xe8b04a),0,3.66,0);
+  const fm=poleFlag(s,1.18,.8,.59,3.16);
+  let h=0;for(let i=0;i<st.name.length;i++)h=(h*31+st.name.charCodeAt(i))|0;g.rotation.y=(Math.abs(h)%628)/100;
+  ch.flags.push({m:fm,ph:(Math.abs(h)%60)/10});shade(g);ch.bake.push(g);flagHolder(ch,g,fm)}
+/* City wall towers fly their city's sigil too. */
+function towerFlag(ch,x,y){let best=null,bd=1e9;for(const s of SETT){const d=Math.hypot(s.x-x,s.y-y);if(d<bd){bd=d;best=s}}if(!best||bd>40)return;const s=sigilOf(best.name);
+  const g=new THREE.Group();g.position.set(x+.5,hW(x+.5,y+.5),y+.5);addM(g,Cy(.03,.04,1.9,7),std(0x4a3424,.85),0,5.3,0);
+  const fm=poleFlag(s,.85,.55,.43,5.95);
+  g.rotation.y=((x*7+y*13)%628)/100;ch.flags.push({m:fm,ph:((x+y)%60)/10});shade(g);ch.bake.push(g);flagHolder(ch,g,fm)}
 /* Working doors and city gates. The doorway tiles stay walkable — the leaf is a visual that
    swings open as anyone approaches and clicks shut behind them. Clicking a door (or the ground
    through it) walks you to the other side. */
 const doors=[],doorAt=new Map();
 function doorWalk(d){const side=(P.x-d.x)*d.nx+(P.y-d.y)*d.ny;setHint(d.gate?'Through the gate':'Through the door');walkTo(d.x+(side>0?-d.nx:d.nx),d.y+(side>0?-d.ny:d.ny))}
-function buildDoors(){
-  HOUSES.forEach(([x0,y0,x1,y1,c,kind],hi)=>{const inf=houseInfo[hi];let door=null;
-    for(let x=x0;x<=x1&&!door;x++)for(let y=y0;y<=y1;y++)if((x===x0||x===x1||y===y0||y===y1)&&tl(x,y)===4&&(tl(x-1,y)===5||tl(x+1,y)===5||tl(x,y-1)===5||tl(x,y+1)===5)){door=[x,y];break}
-    if(!door)return;const[dx,dy]=door;let nx=0,ny=0;for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]])if(!inHouse(dx+a,dy+b)){nx=a;ny=b;break}
-    if(!nx&&!ny)return;const lh=Math.min(1.95,inf.wallH-.08);
-    const g=new THREE.Group();g.position.set(dx+.5,gh(dx,dy),dy+.5);g.rotation.y=Math.atan2(nx,ny);
-    if(inf.wallH-lh>.06)addM(g,Bx(1,inf.wallH-lh,.1),std(0x4a3424,.85),0,lh+(inf.wallH-lh)/2,0);
-    const hinge=new THREE.Group();hinge.position.set(-.48,0,0);g.add(hinge);
-    hinge.add(new THREE.Mesh(mk([[Bx(.94,lh,.07),0x6a4a2c,.47,lh/2,0,1,1,1,0,0,0,.05],[Bx(.94,.09,.09),0x2e2a28,.47,lh*.72,.005],[Bx(.94,.09,.09),0x2e2a28,.47,lh*.28,.005]]),woodMat));
-    addM(hinge,Sp(.045,8,7),metal(0x8a8a92),.84,lh*.52,.07);
-    shade(g);scene.add(g);
-    const rec={x:dx,y:dy,nx,ny,hinge,open:0,tgt:0,gate:false};doors.push(rec);doorAt.set(id(dx,dy),rec)});
-  for(const s of SETT){if(s.type!=='city')continue;const R=s.r+2,cx=s.x,cy=s.y,runs=[];
-    const scan=cells=>{let run=[];for(const c of cells){if(tl(c[0],c[1])!==12)run.push(c);else{if(run.length>=2)runs.push(run);run=[]}}if(run.length>=2)runs.push(run)};
-    const top=[],bot=[],lft=[],rgt=[];
-    for(let a=-R;a<=R+1;a++){top.push([cx+a,cy-R]);bot.push([cx+a,cy+R+1])}
-    for(let b=-R;b<=R+1;b++){lft.push([cx-R,cy+b]);rgt.push([cx+R+1,cy+b])}
-    scan(top);scan(bot);scan(lft);scan(rgt);
-    for(const run of runs){const mx=run.reduce((a,c)=>a+c[0],0)/run.length,my=run.reduce((a,c)=>a+c[1],0)/run.length,gx=Math.round(mx),gy=Math.round(my);
-      if(doorAt.has(id(gx,gy)))continue;
-      let nx=mx-cx,ny=my-cy;const al=Math.abs(nx)>Math.abs(ny);nx=al?Math.sign(nx):0;ny=al?0:Math.sign(ny);const wdt=run.length;
-      const g=new THREE.Group();g.position.set(mx+.5,gh(gx,gy),my+.5);g.rotation.y=Math.atan2(nx,ny);
-      const mkLeaf=side=>{const hinge=new THREE.Group();hinge.position.set(side*wdt/2,0,0);g.add(hinge);const lw=wdt/2-.04;
-        hinge.add(new THREE.Mesh(mk([[Bx(lw,1.95,.09),0x5f4126,-side*lw/2,.975,0,1,1,1,0,0,0,.05],[Bx(lw,.11,.11),0x2e2a28,-side*lw/2,1.55,.01],[Bx(lw,.11,.11),0x2e2a28,-side*lw/2,.55,.01],[Bx(lw,.34,.1),0x4a3424,-side*lw/2,1.78,0]]),woodMat));return hinge};
-      const h1=mkLeaf(-1),h2=mkLeaf(1);
-      g.add(new THREE.Mesh(mk([[Bx(.24,2.14,.24),0x3a2818,-wdt/2-.05,1.07,0],[Bx(.24,2.14,.24),0x3a2818,wdt/2+.05,1.07,0],[Bx(wdt+.5,.22,.26),0x3a2818,0,2.06,0]]),woodMat));
-      shade(g);scene.add(g);
-      const rec={x:gx,y:gy,nx,ny,hinge:h1,hinge2:h2,open:0,tgt:0,gate:true};doors.push(rec);
-      for(const c of run)doorAt.set(id(c[0],c[1]),rec)}}
-}
+/* each house's doorway, and which way it faces */
+const inHouse=(x,y)=>{const t=tl(x,y);return t===4||t===5};
+const houseDoors=HOUSES.map(([x0,y0,x1,y1])=>{let door=null;
+  for(let x=x0;x<=x1&&!door;x++)for(let y=y0;y<=y1;y++)if((x===x0||x===x1||y===y0||y===y1)&&tl(x,y)===4&&(tl(x-1,y)===5||tl(x+1,y)===5||tl(x,y-1)===5||tl(x,y+1)===5)){door=[x,y];break}
+  if(!door)return null;const[dx,dy]=door;let nx=0,ny=0;for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]])if(!inHouse(dx+a,dy+b)){nx=a;ny=b;break}
+  return nx||ny?{x:dx,y:dy,nx,ny,gate:false}:null});
+for(const d of houseDoors)if(d)doorAt.set(id(d.x,d.y),d);
+const gateBins=new Map();
+for(const s of SETT){if(s.type!=='city')continue;const R=s.r+2,cx=s.x,cy=s.y,runs=[];
+  const scan=cells=>{let run=[];for(const c of cells){if(tl(c[0],c[1])!==12)run.push(c);else{if(run.length>=2)runs.push(run);run=[]}}if(run.length>=2)runs.push(run)};
+  const top=[],bot=[],lft=[],rgt=[];
+  for(let a=-R;a<=R+1;a++){top.push([cx+a,cy-R]);bot.push([cx+a,cy+R+1])}
+  for(let b=-R;b<=R+1;b++){lft.push([cx-R,cy+b]);rgt.push([cx+R+1,cy+b])}
+  scan(top);scan(bot);scan(lft);scan(rgt);
+  for(const run of runs){const mx=run.reduce((a,c)=>a+c[0],0)/run.length,my=run.reduce((a,c)=>a+c[1],0)/run.length,gx=Math.round(mx),gy=Math.round(my);
+    if(doorAt.has(id(gx,gy)))continue;
+    let nx=mx-cx,ny=my-cy;const al=Math.abs(nx)>Math.abs(ny);nx=al?Math.sign(nx):0;ny=al?0:Math.sign(ny);
+    const rec={x:gx,y:gy,nx,ny,gate:true,mx,my,wdt:run.length};fileIn(gateBins,chunkKey(gx,gy),rec);
+    for(const c of run)doorAt.set(id(c[0],c[1]),rec)}}
+/* the moving leaves stay their own meshes; frames and posts are merged into the chunk */
+function hinged(ch,g,rec,hinge,hinge2){for(const h of[hinge,hinge2])if(h){compact(h);h.traverse(c=>c.userData.dyn=true)}shade(g);ch.g.add(g);ch.doors.push(Object.assign({},rec,{hinge,hinge2,open:0,tgt:0}))}
+function houseDoor(ch,hi){const d=houseDoors[hi];if(!d)return;const inf=houseInfo[hi],{x:dx,y:dy,nx,ny}=d,lh=Math.min(1.95,inf.wallH-.08);
+  const g=new THREE.Group();g.position.set(dx+.5,gh(dx,dy),dy+.5);g.rotation.y=Math.atan2(nx,ny);
+  if(inf.wallH-lh>.06)addM(g,Bx(1,inf.wallH-lh,.1),std(0x4a3424,.85),0,lh+(inf.wallH-lh)/2,0);
+  const hinge=new THREE.Group();hinge.position.set(-.48,0,0);g.add(hinge);
+  hinge.add(new THREE.Mesh(mk([[Bx(.94,lh,.07),0x6a4a2c,.47,lh/2,0,1,1,1,0,0,0,.05],[Bx(.94,.09,.09),0x2e2a28,.47,lh*.72,.005],[Bx(.94,.09,.09),0x2e2a28,.47,lh*.28,.005]]),woodMat));
+  addM(hinge,Sp(.045,8,7),metal(0x8a8a92),.84,lh*.52,.07);
+  hinged(ch,g,d,hinge);ch.bake.push(g)}
+function cityGate(ch,d){const{x:gx,y:gy,nx,ny,mx,my,wdt}=d;
+  const g=new THREE.Group();g.position.set(mx+.5,gh(gx,gy),my+.5);g.rotation.y=Math.atan2(nx,ny);
+  const mkLeaf=side=>{const hinge=new THREE.Group();hinge.position.set(side*wdt/2,0,0);g.add(hinge);const lw=wdt/2-.04;
+    hinge.add(new THREE.Mesh(mk([[Bx(lw,1.95,.09),0x5f4126,-side*lw/2,.975,0,1,1,1,0,0,0,.05],[Bx(lw,.11,.11),0x2e2a28,-side*lw/2,1.55,.01],[Bx(lw,.11,.11),0x2e2a28,-side*lw/2,.55,.01],[Bx(lw,.34,.1),0x4a3424,-side*lw/2,1.78,0]]),woodMat));return hinge};
+  const h1=mkLeaf(-1),h2=mkLeaf(1);
+  g.add(new THREE.Mesh(mk([[Bx(.24,2.14,.24),0x3a2818,-wdt/2-.05,1.07,0],[Bx(.24,2.14,.24),0x3a2818,wdt/2+.05,1.07,0],[Bx(wdt+.5,.22,.26),0x3a2818,0,2.06,0]]),woodMat));
+  hinged(ch,g,d,h1,h2);ch.bake.push(g)}
 
 function render(){hud();$('ptn').textContent=TABN[tab];
   if(tab==='pack'){panel.innerHTML=`<div class="inv">${S.inv.map((s,i)=>slotHtml(s,i)).join('')}</div><p class="muted">Tap armour, weapons and tools to equip them. Right-click an item for more options. ${NET.online?'Tools in your pack are used automatically.':`Belt: ${toolName('hatchet')}, ${toolName('pick').toLowerCase()}.`}</p>`;
@@ -473,7 +499,11 @@ function render(){hud();$('ptn').textContent=TABN[tab];
       <div class="list" style="margin-top:8px">${rows.map(([a,b])=>`<div class="li"><span>${a}</span><b>${b}</b></div>`).join('')}</div>
       <p class="muted">Hitpoints always gain a share of combat XP. Combat level ${cmb()}.</p>`;
     panel.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{S.style=b.dataset.s;if(NET.online)NET.style(S.style);render()})}
-  else if(tab==='map'){panel.innerHTML=`<canvas id="wmap" style="width:100%;border-radius:10px;display:block"></canvas><p class="muted">Large gold markers are cities, medium are towns, small are villages. Pale lines are roads and paths. The flame marks Warden's Hollow.</p>`;drawWorldMap()}
+  else if(tab==='map'){ /* kept as it is while open, so a redraw never interrupts a drag */
+    if($('wmap'))worldMap.draw();
+    else{const mb='position:absolute;right:6px;width:40px;height:40px;padding:0;font-size:18px';
+      panel.innerHTML=`<div style="position:relative"><canvas id="wmap" style="width:100%;height:clamp(180px,25vh,320px);border-radius:10px;display:block;border:1px solid var(--brass2)" aria-label="World map"></canvas><button id="mzi" aria-label="Zoom in" style="${mb};top:6px">+</button><button id="mzo" aria-label="Zoom out" style="${mb};top:50px">−</button><button id="mme" aria-label="Find me" style="${mb};top:94px">◎</button></div><p class="muted">Drag to move, pinch to zoom. Gold dots are cities and towns, pale ones villages. The red line is the edge of the Deepwild.</p>`;
+      worldMap.mount($('wmap'),{in:$('mzi'),out:$('mzo'),me:$('mme')})}}
   else if(tab==='gear'){const cell=i=>{const k=S.eq8[i];return k?`<button class="slot" data-u="${i}" aria-label="Remove ${esc(I[k].n)}" title="${esc(I[k].n)}"><img src="${icon(k)}" alt=""></button>`:`<div class="slot"><i>${EQ8N[EQ8[i]]}</i></div>`};
     const tot=gearTotals();
     panel.innerHTML=`<div class="doll"><div></div>${cell(1)}${cell(7)}${cell(0)}${cell(2)}${cell(6)}${cell(4)}${cell(3)}${cell(5)}</div>
@@ -712,11 +742,7 @@ function openGuide(k){const rows=[];const T=(l,t)=>rows.push([l,t]);
   if(k==='farming'){GD.crops.forEach(c=>T(c.level,`Plant ${c.name.toLowerCase()} (ready in ${Math.round(c.growMs/60000)} min, ${c.xp} xp)`));T(1,'Every settlement has farming patches. Seeds are sold at the general store. Crops grow in real time, even while you are away.')}
   rows.sort((a,b)=>a[0]-b[0]);const lv=L(k);
   dialog(`<h2>${SKN[k]} guide</h2><p class="muted">Level ${lv}. Unlocked items are bright.</p><div class="list">${rows.map(([l,t])=>`<div class="li" style="opacity:${lv>=l?1:.45}"><b style="width:34px;text-align:center">${l}</b><span>${esc(t)}</span></div>`).join('')}</div>`)}
-function drawWorldMap(){const c=$('wmap');if(!c)return;const w=c.clientWidth||300,h=w*H/W,dp=Math.min(2,devicePixelRatio||1);c.width=w*dp;c.height=h*dp;c.style.height=h+'px';const x=c.getContext('2d');x.setTransform(dp,0,0,dp,0,0);x.imageSmoothingEnabled=false;x.drawImage(base,0,0,w,h);const k=w/W;
-  x.textAlign='center';x.font='700 11px Manrope,system-ui';
-  for(const s of SETT){const r=s.type==='city'?5:s.type==='town'?3.5:2.5,sg=sigilOf(s.name);x.fillStyle=sg.bg;x.strokeStyle=sg.fg;x.lineWidth=1.5;x.beginPath();x.arc(s.x*k,s.y*k,r,0,7);x.fill();x.stroke();x.lineWidth=3;x.strokeStyle='rgba(0,0,0,.75)';x.strokeText(s.name,s.x*k,s.y*k-r-4);x.fillStyle='#fff';x.fillText(s.name,s.x*k,s.y*k-r-4)}
-  if(WARDEN){x.fillStyle='#ff6a1a';x.beginPath();x.arc(WARDEN[0]*k,WARDEN[1]*k,4,0,7);x.fill()}
-  x.fillStyle='#fff';x.strokeStyle='#000';x.lineWidth=2;x.beginPath();x.arc(P.x*k,P.y*k,4,0,7);x.fill();x.stroke()}
+const worldMap=makeWorldMap({url:mapUrl,world:WG,where:()=>[P.x+.5,P.y+.5],target:()=>storyTgt});
 function openWren(){dialog(`<h2>Wren the Guide</h2><p>${TIPS[tip++%TIPS.length]}</p><div class="row"><button id="mt">Another tip</button></div>`,()=>{$('mt').onclick=openWren})}
 
 /* ---------- progression: story, tasks, achievements, rares, discovery ---------- */
@@ -756,11 +782,13 @@ function taskEv(ev,n){if(NET.online)return;for(const t of S.tasks)if(t.ev===ev&&
 const nearSett=type=>SETT.filter(s=>s.type===type).sort((a,b)=>Math.hypot(a.x-START.x,a.y-START.y)-Math.hypot(b.x-START.x,b.y-START.y))[0];
 const S_TOWN=nearSett('town')||START,S_CITY=nearSett('city')||START;
 function nearObj(pred,cx,cy,rad){let best=null,bd=1e9;for(let y=Math.max(0,cy-rad);y<Math.min(H,cy+rad);y++)for(let x=Math.max(0,cx-rad);x<Math.min(W,cx+rad);x++){const o=obj[id(x,y)];if(o&&pred(o)){const d=(x-cx)**2+(y-cy)**2;if(d<bd){bd=d;best=[x,y]}}}return best}
-const NPCP={};function npcPos(k,home){const key=k+'|'+(home||'');if(!(key in NPCP)){NPCP[key]=null;for(let i=0;i<W*H;i++){const o=obj[i];if(o&&o.t==='npc'&&o.k===k&&(!home||o.home===home)){NPCP[key]=[i%W,(i/W)|0,o];break}}}return NPCP[key]}
+/* people live in settlements, so only their ground is searched */
+const NPCP={};function npcPos(k,home){const key=k+'|'+(home||'');if(!(key in NPCP)){NPCP[key]=null;
+  for(const s of SETT){if(home&&s.name!==home)continue;const m=nearObj(o=>o.t==='npc'&&o.k===k&&(!home||o.home===home),s.x,s.y,s.r+4);if(m){NPCP[key]=[m[0],m[1],obj[id(m[0],m[1])]];break}}}return NPCP[key]}
 const nameOf=(k,home)=>{const p=npcPos(k,home);return p?npcName(p[2]):'the '+k};
 const SMITHY={furnace:nearObj(o=>o.t==='furnace',START.x,START.y,24),anvil:nearObj(o=>o.t==='anvil',START.x,START.y,24),range:nearObj(o=>o.t==='range',START.x,START.y,24)};
 const nearP=(pred,r=50)=>nearObj(pred,P.x,P.y,r);
-const nearMon=k=>{let b=null,bd=1e9;for(const m of mons)if(!m.dead&&m.k===k){const d=(m.x-P.x)**2+(m.y-P.y)**2;if(d<bd){bd=d;b=[m.x,m.y]}}return b};
+const nearMon=k=>{let b=null,bd=1e9;for(const m of NET.online?mons:spawned)if(!m.dead&&m.k===k){const d=(m.x-P.x)**2+(m.y-P.y)**2;if(d<bd){bd=d;b=[m.x,m.y]}}return b};
 const elderAt=()=>npcPos('elder'),wd=()=>WARDEN?dirName(...WARDEN):'wilds';
 const STORY=[
  {ch:'Prologue: A Cold Welcome',t:'Talk to Wren the Guide by the well',talk:'wren',say:()=>['Wren: There you are! The carter said a traveller was coming. Welcome to Hollowmere.','Wren: You will have heard the Ember Hearths are failing across Vael. Ours went cold a month ago, and the wild things grow bolder every night.',"Wren: If you mean to help, first learn to look after yourself. Here: a worn hatchet for your belt, a tinderbox and a small net. Every skill needs its tool.",'Wren: Chop some pine from the trees round the village. Follow the gold marker.'],act:()=>{S.tools.hatchet=Math.max(S.tools.hatchet,0);for(const k of['tinderbox','net'])if(!count(k))add(k)||bankAdd(k,1)}},
@@ -793,7 +821,7 @@ function storyTick(){const s=ST();if(!s||s.end){storyTgt=null;return}if((s.have&
   storyTgt=s.to?s.to():s.talk?npcPos(s.talk,s.home):null}
 function storyTalk(o){const s=ST();if(!s||!s.talk||s.talk!==o.k||(s.home&&o.home!==s.home))return false;const lines=s.say();let i=0;
   const show=()=>dialog(`<h2>${esc(npcName(o))}</h2><p>${esc(lines[i])}</p><div class="row"><button id="nx" class="sel">${i<lines.length-1?'Continue':'Done'}</button></div>`,()=>{$('nx').onclick=()=>{if(++i<lines.length)show();else{closeDlg();s.act&&s.act();advance()}}});show();return true}
-function lightHearth(){for(let i=0;i<W*H;i++)if(obj[i]&&obj[i].t==='hearth'&&!obj[i].lit){obj[i]={t:'hearth',lit:true};break}}
+function lightHearth(){const h=nearObj(o=>o.t==='hearth'&&!o.lit,START.x,START.y,8);if(h)put(h[0],h[1],{t:'hearth',lit:true})}
 function discover(z){if(S.seenS.includes(z.name))return;S.seenS.push(z.name);if(NET.online){E('visit');return}const b={village:120,town:300,city:700}[z.type];S.renown+=1;add('coins',b)||bankAdd('coins',b);msg(`Discovered ${z.name}! +${b} coins, +1 renown.`,'lv');E('visit')}
 let srvQuests=null;
 function srvTalk(o){const s=srvQuests&&srvQuests.story;if(!s||s.done||!s.talk||s.talk!==o.k)return false;NET.talk(o.k,o.home);if(s.lines&&s.lines.length)dialog(`<h2>${esc(npcName(o))}</h2>${s.lines.map(l=>`<p>${esc(l)}</p>`).join('')}`);return true}
@@ -830,12 +858,13 @@ function intro(){const el=$('intro'),cards=['The realm of Vael was kept safe by 
 
 /* ---------- save ---------- */
 const KEY='hollowmere-v1';let wiped=false;
-const snap=()=>({v:3,story:S.story,stats:S.stats,ach:S.ach,clog:S.clog,pets:S.pets,pet:S.pet,renown:S.renown,seenS:S.seenS,tasks:S.tasks,tasksDone:S.tasksDone,tools:S.tools,sk:S.sk,inv:S.inv,bank:S.bank,eq:S.eq,eq8:S.eq8,q:S.q,style:S.style,x:P.x,y:P.y,hp:S.hp,energy:S.energy,look:S.look});
+const snap=()=>({v:4,story:S.story,stats:S.stats,ach:S.ach,clog:S.clog,pets:S.pets,pet:S.pet,renown:S.renown,seenS:S.seenS,tasks:S.tasks,tasksDone:S.tasksDone,tools:S.tools,sk:S.sk,inv:S.inv,bank:S.bank,eq:S.eq,eq8:S.eq8,q:S.q,style:S.style,x:P.x,y:P.y,hp:S.hp,energy:S.energy,look:S.look});
 function save(){if(wiped||NET.online)return;try{localStorage.setItem(KEY,JSON.stringify(snap()))}catch(e){}}
 function load(d){if(!d||!d.sk)return;Object.assign(S.sk,d.sk);if(Array.isArray(d.inv)){S.inv=d.inv.map(s=>s&&I[s.id]?s:null).slice(0,28);while(S.inv.length<28)S.inv.push(null)}if(Array.isArray(d.bank))S.bank=d.bank.filter(b=>I[b.id]);S.eq8=Array(8).fill(null);if(Array.isArray(d.eq8))d.eq8.slice(0,8).forEach((k,i)=>{if(k&&I[k])S.eq8[i]=k});else if(d.eq){if(I[d.eq.w])S.eq8[0]=d.eq.w;if(I[d.eq.h])S.eq8[1]=d.eq.h;if(I[d.eq.a])S.eq8[2]=d.eq.a;if(I[d.eq.s])S.eq8[6]=d.eq.s}syncEqMirror();if(d.q)Object.assign(S.q,d.q);if(d.style)S.style=d.style;S.hp=d.hp||maxHp();S.energy=d.energy??100;
   if(d.tools)Object.assign(S.tools,d.tools);for(const k of['story','stats','ach','clog','pets','pet','renown','seenS','tasks','tasksDone'])if(d[k]!==undefined)S[k]=d[k];
   if(!d.v||d.v<3){for(const k of['tinderbox','net','hammer'])bankAdd(k,1);msg('The world has been rebuilt. Your skills and items are safe, and a tinderbox, net and hammer wait in your bank.','lv')}
-  if(d.v===3&&inb(d.x,d.y)&&passable(d.x,d.y)){P.x=P.px=d.x;P.y=P.py=d.y}if(S.q.ember>=2)lightHearth();if(S.story.i>11)fillTasks();if(d.look){S.look=d.look;setMyFigure(lookToFig(d.look))}}
+  if(d.v===3)msg('The realm has grown far wider. You find yourself back in Hollowmere.','lv');
+  if(d.v===4&&inb(d.x,d.y)&&passable(d.x,d.y)){P.x=P.px=d.x;P.y=P.py=d.y}if(S.q.ember>=2)lightHearth();if(S.story.i>11)fillTasks();if(d.look){S.look=d.look;setMyFigure(lookToFig(d.look))}}
 addEventListener('pagehide',save);
 
 /* ---------- 3D world: realistic renderer ---------- */
@@ -987,15 +1016,10 @@ function resize(){const r=cv.getBoundingClientRect();dpr=Math.min(Q.dpr,devicePi
   if(composer){composer.setPixelRatio(Math.min(dpr,1.5));composer.setSize(cw,ch)}camera.aspect=cw/ch;camera.updateProjectionMatrix();ov.width=cw*dpr;ov.height=ch*dpr}
 const ro=new ResizeObserver(resize);ro.observe(cv);
 
-/* heights: flat village and paths, rolling hills in the wilds */
-const HW=W+1,HH=H+1,hv=new Float32Array(HW*HH),dfl=new Int16Array(HW*HH).fill(99),qd=[];
-for(let y=0;y<HH;y++)for(let x=0;x<HW;x++){let w=0,br=0,fl=0;
-  for(const[a,b]of[[x-1,y-1],[x,y-1],[x-1,y],[x,y]]){if(!inb(a,b)){w++;continue}const t=tl(a,b);if(t===1)w++;else if(t===7)br++;else if(t!==0&&t!==6)fl++}
-  const k=y*HW+x;let h=.06+(hash(x,y,11)-.5)*.1;if(fl||br||w){dfl[k]=0;qd.push(k);h=.06+(h-.06)*.4}if(w)h=br?.12:-.6;hv[k]=h}
-for(let q=0;q<qd.length;q++){const k=qd[q],x=k%HW,y=(k/HW)|0;for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=HW||ny>=HH)continue;const n=ny*HW+nx;if(dfl[n]>dfl[k]+1){dfl[n]=dfl[k]+1;qd.push(n)}}}
-for(let y=0;y<HH;y++)for(let x=0;x<HW;x++){const k=y*HW+x;if(dfl[k]>0){const m=Math.min(1,dfl[k]/5);hv[k]+=(vn(x/9,y/9,61)*.65+vn(x/4,y/4,62)*.35)*1.9*m*m}}
-function hW(wx,wz){wx=clamp(wx,0,W-.001);wz=clamp(wz,0,H-.001);const ix=Math.floor(wx),iz=Math.floor(wz);let u=wx-ix,v=wz-iz;u=u*u*(3-2*u);v=v*v*(3-2*v);
-  return(hv[iz*HW+ix]*(1-u)+hv[iz*HW+ix+1]*u)*(1-v)+(hv[(iz+1)*HW+ix]*(1-u)+hv[(iz+1)*HW+ix+1]*u)*v}
+/* heights: flat village and paths, rolling hills in the wilds. Worked out a block at a time round
+   wherever it is asked for (see stream.js). */
+const heights=makeHeights({tileAt:tl,W,H,hash,noise:vn});
+const hW=heights.hW;
 const gh=(fx,fy)=>hW(fx+.5,fy+.5);
 
 /* geometry helpers */
@@ -1003,11 +1027,13 @@ const Bx=(w,h,d)=>new THREE.BoxGeometry(w,h,d),Cy=(a,b,h,s=8)=>new THREE.Cylinde
 const _m=new THREE.Matrix4(),_q=new THREE.Quaternion(),_e=new THREE.Euler(),_v=new THREE.Vector3(),_s=new THREE.Vector3();
 function disp(g,f,a,s=0){const p=g.attributes.position;for(let i=0;i<p.count;i++){_v.fromBufferAttribute(p,i);const d=1+n3(_v.x*f+s,_v.y*f+s*.7,_v.z*f-s)*a;p.setXYZ(i,_v.x*d,_v.y*d,_v.z*d)}return g}
 // parts: [geom,color,x,y,z,sx,sy,sz,ry,rx,rz,colourVariance]
-function mk(parts){const pos=[],nor=[],col=[],uv=[],idx=[];let off=0;
-  for(const p of parts){const g=p[0];_e.set(p[9]||0,p[8]||0,p[10]||0);_q.setFromEuler(_e);_m.compose(_v.set(p[2]||0,p[3]||0,p[4]||0),_q,_s.set(p[5]??1,p[6]??1,p[7]??1));g.applyMatrix4(_m);g.computeVertexNormals();
+/* (ox,oz) is the corner of the chunk the mesh will sit in: its vertices stay small numbers, which
+   phones' floats hold exactly, while colour noise still follows the place in the world */
+function mk(parts,ox=0,oz=0){const pos=[],nor=[],col=[],uv=[],idx=[];let off=0;
+  for(const p of parts){const g=p[0];_e.set(p[9]||0,p[8]||0,p[10]||0);_q.setFromEuler(_e);_m.compose(_v.set((p[2]||0)-ox,p[3]||0,(p[4]||0)-oz),_q,_s.set(p[5]??1,p[6]??1,p[7]??1));g.applyMatrix4(_m);g.computeVertexNormals();
     const a=g.attributes.position.array,n=g.attributes.normal.array,u=g.attributes.uv?g.attributes.uv.array:null,cnt=a.length/3,b=lin(p[1]),cv=p[11]||0;
     for(let i=0;i<a.length;i++){pos.push(a[i]);nor.push(n[i])}
-    for(let i=0;i<cnt;i++){const f=cv?1+(n3(a[i*3]*3,a[i*3+1]*3,a[i*3+2]*3))*cv:1;col.push(b.r*f,b.g*f,b.b*f);uv.push(u?u[i*2]:0,u?u[i*2+1]:0)}
+    for(let i=0;i<cnt;i++){const f=cv?1+(n3((a[i*3]+ox)*3,a[i*3+1]*3,(a[i*3+2]+oz)*3))*cv:1;col.push(b.r*f,b.g*f,b.b*f);uv.push(u?u[i*2]:0,u?u[i*2+1]:0)}
     if(g.index){const ix=g.index.array;for(let i=0;i<ix.length;i++)idx.push(ix[i]+off)}else for(let i=0;i<cnt;i++)idx.push(i+off);off+=cnt;g.dispose()}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeBoundingSphere();return g}
 const std=(c,r=.85,m=0,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:lin(c),roughness:r,metalness:m},o));
@@ -1057,10 +1083,15 @@ const thatchMat=VC({map:thatchTex,normalMap:roofN,roughness:.95,side:THREE.Doubl
 
 /* ---------- chunked world: terrain, grass, scenery and trees stream by distance ---------- */
 const TCOLS=[0x485c30,0x4a5440,0x7a6449,0xae9870,0x5e4430,0x6a6460,0x6a6258,0x5a4028,0x4a4430,0x5a554e,0x6e6a62,0x8a8478,0x6a6460].map(lin);
-const CH=16,NCX=Math.ceil(W/CH),NCZ=Math.ceil(H/CH),chunks=[];
-for(let cz=0;cz<NCZ;cz++)for(let cx=0;cx<NCX;cx++){const g=new THREE.Group();scene.add(g);chunks.push({cx,cz,g,sph:new THREE.Sphere(new THREE.Vector3(cx*CH+CH/2,1.5,cz*CH+CH/2),CH*.75+4),inst:{},ids:{},grass:null,terrain:null})}
-const chunkOf=(x,y)=>chunks[clampi(Math.floor(y/CH),0,NCZ-1)*NCX+clampi(Math.floor(x/CH),0,NCX-1)];
-const view=(src,sph)=>{const g=new THREE.BufferGeometry();for(const k in src.attributes)g.setAttribute(k,src.attributes[k]);g.setIndex(src.index);g.boundingSphere=sph;return g};
+/* Instanced shapes share their vertex buffers, and disposing one view would free them for all, so
+   views are never disposed: a chunk that goes hands them back for the next one. */
+const LSPH=new THREE.Sphere(new THREE.Vector3(CH/2,1.5,CH/2),CH*.75+4),viewPool=new Map();
+function view(src){let free=viewPool.get(src);if(!free)viewPool.set(src,free=[]);let g=free.pop();
+  if(!g){g=new THREE.BufferGeometry();for(const k in src.attributes)g.setAttribute(k,src.attributes[k]);g.setIndex(src.index);g.boundingSphere=LSPH;g.userData.src=src}
+  g.setDrawRange(0,Infinity);return g}
+function dropInst(im){im.parent&&im.parent.remove(im);im.dispose&&im.dispose();viewPool.get(im.geometry.userData.src).push(im.geometry)}
+/* a mesh whose vertices are measured from the chunk's corner */
+const place=(ch,m)=>{m.position.set(ch.ox,0,ch.oz);ch.g.add(m);return m};
 const hFine=(wx,wz)=>hW(wx,wz)+(vn(wx*1.7,wz*1.7,77)-.5)*.06;
 const terrainMat=VC({map:groundTex,normalMap:groundN,normalScale:new THREE.Vector2(.8,.8),roughness:.96});
 const winMat=new THREE.MeshStandardMaterial({color:lin(0x20160c),emissive:lin(0xffa24a),emissiveIntensity:.9,roughness:.2,metalness:.3});
@@ -1071,45 +1102,53 @@ thatchMat.color.setRGB(1.5,1.45,1.35);[rockMat,stdVC,woodMat,stoneMat,roofMat,th
 const glowTex=canvasTex(64,(i,j)=>{const d=Math.hypot(i-31.5,j-31.5)/31.5,v=255*Math.pow(Math.max(0,1-d),1.6);return[v,v,v]},false);
 const glowMat=new THREE.MeshBasicMaterial({map:glowTex,transparent:true,depthWrite:false,fog:false,blending:THREE.CustomBlending,blendSrc:THREE.DstColorFactor,blendDst:THREE.OneFactor,polygonOffset:true,polygonOffsetFactor:-2});
 const glowGeo=new THREE.PlaneGeometry(2,2).rotateX(-Math.PI/2);
-const GLOWR={lamp:3,brazier:3.6,furnace:2.6,range:2,booth:2,hearth:3.6,fire:2.8};
+const GLOWR={campfire:2.8,lamp:3,brazier:3.6,furnace:2.6,range:2,booth:2,hearth:3.6,fire:2.8};
 function buildGlow(ch){const at=[];
-  for(const c of ch.g.children)if(c.material===winMat){const p=c.geometry.attributes.position;for(let i=0;i+23<p.count;i+=24){let x=0,z=0;for(let k=0;k<24;k++){x+=p.getX(i+k)/24;z+=p.getZ(i+k)/24}
+  for(const[x,z]of ch.windows)
     /* push the pool out of the wall, to whichever side is not indoors */
-    for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]])if(!inHouse(Math.floor(x+a*.3),Math.floor(z+b*.3))){at.push([x+a*.7,z+b*.7,1.7]);break}}}
-  for(const m of ch.g.children){const i=m.userData.i;if(i===undefined)continue;const o=obj[i],r=o&&(o.t!=='hearth'||o.lit)&&GLOWR[o.t];if(r)at.push([i%W+.5,((i/W)|0)+.5,r])}
-  const geo=ch.glowGeo=ch.glowGeo||view(glowGeo,ch.sph);if(ch.glow){ch.g.remove(ch.glow);ch.glow.dispose&&ch.glow.dispose();ch.glow=null}
-  if(!at.length)return;const im=new THREE.InstancedMesh(geo,glowMat,at.length);
-  at.forEach(([x,z,r],n)=>{_m.compose(_v.set(x,hW(x,z)+.11,z),_q.identity(),_s.set(r,1,r));im.setMatrixAt(n,_m)});ch.glow=im;ch.g.add(im)}
+    for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]])if(!inHouse(Math.floor(x+a*.3),Math.floor(z+b*.3))){at.push([x+a*.7,z+b*.7,1.7]);break}
+  for(let y=ch.oz;y<Math.min(H,ch.oz+CH);y++)for(let x=ch.ox;x<Math.min(W,ch.ox+CH);x++){const o=obj[id(x,y)],r=o&&(o.t!=='hearth'||o.lit)&&GLOWR[o.t];if(r)at.push([x+.5,y+.5,r])}
+  if(ch.glow){dropInst(ch.glow);ch.glow=null}
+  if(!at.length)return;const im=new THREE.InstancedMesh(view(glowGeo),glowMat,at.length);
+  at.forEach(([x,z,r],n)=>{_m.compose(_v.set(x-ch.ox,hW(x,z)+.11,z-ch.oz),_q.identity(),_s.set(r,1,r));im.setMatrixAt(n,_m)});ch.glow=im;place(ch,im)}
 const grassMat=VC({side:THREE.DoubleSide,roughness:1});windify(grassMat,1.1,0);
 /* a blade has one upward normal for both faces; three flips it on the back face, which drew half
    of all grass as black spikes */
 {const wind=grassMat.onBeforeCompile;grassMat.customProgramCacheKey=()=>'grass';grassMat.onBeforeCompile=(s,r)=>{wind.call(grassMat,s,r);s.fragmentShader=s.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n normal=normalize(vNormal);geometryNormal=normal;')}}
 const blade=(()=>{const bl=new THREE.BufferGeometry(),w=.035,h=.42;bl.setAttribute('position',new THREE.Float32BufferAttribute([-w,0,0,w,0,0,-w*.7,h*.55,0,w*.7,h*.55,0,0,h,0],3));bl.setAttribute('normal',new THREE.Float32BufferAttribute([0,1,0,0,1,0,0,1,0,0,1,0,0,1,0],3));
   const cb=lin(0x2e3a1f),cm=lin(0x475a2e),ct=lin(0x6e7246);bl.setAttribute('color',new THREE.Float32BufferAttribute([cb.r,cb.g,cb.b,cb.r,cb.g,cb.b,cm.r,cm.g,cm.b,cm.r,cm.g,cm.b,ct.r,ct.g,ct.b],3));bl.setIndex([0,1,3,0,3,2,2,3,4]);return bl})();
-const inHouse=(x,y)=>{const t=tl(x,y);return t===4||t===5};
-function buildChunk(ch){const x0=ch.cx*CH,z0=ch.cz*CH,x1=Math.min(W,x0+CH),z1=Math.min(H,z0+CH),RES=2,nx=(x1-x0)*RES+1,nz=(z1-z0)*RES+1;
+/* country that is not the green heartland colours the ground it covers (by REGION number) */
+const RTINT=[null,[0x26331f,.25],[0x2b3326,.55],[0x6e6658,.4],null,[0x55524a,.65],[0x3c3836,.75],[0x5c5a58,.5]].map(t=>t&&[lin(t[0]),t[1]]);
+const DEEPTINT=lin(0x3a2e2a);
+function buildTerrain(ch){const x0=ch.cx*CH,z0=ch.cz*CH,x1=Math.min(W,x0+CH),z1=Math.min(H,z0+CH),RES=2,nx=(x1-x0)*RES+1,nz=(z1-z0)*RES+1;
   const pos=new Float32Array(nx*nz*3),nor=new Float32Array(nx*nz*3),col=new Float32Array(nx*nz*3),uvs=new Float32Array(nx*nz*2),c=new THREE.Color(),dry=lin(0x7a7246),rkc=lin(0x6c604c),moss=lin(0x3e5a24),e=.25;
-  for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const wx=x0+i/RES,wz=z0+j/RES,k=j*nx+i,h=hFine(wx,wz);pos[k*3]=wx;pos[k*3+1]=h;pos[k*3+2]=wz;uvs[k*2]=wx/2.5;uvs[k*2+1]=wz/2.5;
+  for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const wx=x0+i/RES,wz=z0+j/RES,k=j*nx+i,h=hFine(wx,wz);pos[k*3]=wx-x0;pos[k*3+1]=h;pos[k*3+2]=wz-z0;uvs[k*2]=wx/2.5;uvs[k*2+1]=wz/2.5;
     const gx=(hFine(wx+e,wz)-hFine(wx-e,wz))/(2*e),gz=(hFine(wx,wz+e)-hFine(wx,wz-e))/(2*e),nl=Math.hypot(gx,1,gz);nor[k*3]=-gx/nl;nor[k*3+1]=1/nl;nor[k*3+2]=-gz/nl;
     const sx=wx-.5,sz=wz-.5,ti=Math.floor(sx),tj=Math.floor(sz),fx=sx-ti,fz=sz-tj;c.setRGB(0,0,0);
     for(const[a,b,w]of[[ti,tj,(1-fx)*(1-fz)],[ti+1,tj,fx*(1-fz)],[ti,tj+1,(1-fx)*fz],[ti+1,tj+1,fx*fz]]){const q=TCOLS[tl(a,b)];c.r+=q.r*w;c.g+=q.g*w;c.b+=q.b*w}
     const tx=clampi(Math.floor(wx),0,W-1),tz=clampi(Math.floor(wz),0,H-1),t=tl(tx,tz),n1=vn(wx*.18,wz*.18,31),n2=vn(wx*.9,wz*.9,41);
     if(t===0)c.lerp(dry,THREE.MathUtils.smoothstep(n1,.45,.8)*.6).lerp(moss,THREE.MathUtils.smoothstep(n2,.6,.9)*.4);
+    if(t===0||t===3||t===6||t===8){const rt=RTINT[WG.region[id(tx,tz)]];if(rt)c.lerp(rt[0],rt[1]*(.6+n1*.6));if(wz<WG.deepwildY)c.lerp(DEEPTINT,.25+.2*n1)}
     const sl=Math.abs(gx)+Math.abs(gz);if(sl>.7)c.lerp(rkc,Math.min(1,(sl-.7)*.8));
-    let f=.86+n2*.28;if(obj[id(tx,tz)]?.t==='tree')f*=.68;col[k*3]=c.r*f;col[k*3+1]=c.g*f;col[k*3+2]=c.b*f}
+    let f=.86+n2*.28;const on=obj[id(tx,tz)]?.t;if(on==='tree'||on==='stump')f*=.68;col[k*3]=c.r*f;col[k*3+1]=c.g*f;col[k*3+2]=c.b*f}
   const idx=new Uint32Array((nx-1)*(nz-1)*6);let p=0;for(let j=0;j<nz-1;j++)for(let i=0;i<nx-1;i++){const a=j*nx+i,b=a+1,cc=a+nx,d=cc+1;idx[p++]=a;idx[p++]=cc;idx[p++]=b;idx[p++]=b;idx[p++]=cc;idx[p++]=d}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('normal',new THREE.BufferAttribute(nor,3));g.setAttribute('color',new THREE.BufferAttribute(col,3));g.setAttribute('uv',new THREE.BufferAttribute(uvs,2));g.setIndex(new THREE.BufferAttribute(idx,1));g.computeBoundingSphere();
-  ch.terrain=new THREE.Mesh(g,terrainMat);ch.terrain.receiveShadow=true;ch.g.add(ch.terrain);
-  // grass
+  ch.terrain=new THREE.Mesh(g,terrainMat);ch.terrain.receiveShadow=true;place(ch,ch.terrain)}
+/* deadwood, ashlands and crags: nothing lush grows there */
+const waste_=(x,y)=>inb(x,y)&&WG.region[id(x,y)]>=5;
+function buildGrass(ch){const x0=ch.ox,z0=ch.oz,x1=Math.min(W,x0+CH),z1=Math.min(H,z0+CH),c=new THREE.Color();
   const spots=[];for(let y=z0;y<z1;y++)for(let x=x0;x<x1;x++){const t=tl(x,y);if(t===0||(t===8&&hash(x,y,17)>.5))spots.push([x,y,t])}
-  if(spots.length){const per=7,im=new THREE.InstancedMesh(view(blade,ch.sph),grassMat,spots.length*per),dryG=lin(0xb09c68);let n=0;
+  const deep=z0+CH/2<WG.deepwildY,waste=waste_(x0+8,z0+8),ash=lin(0x5c5448);
+  if(spots.length){const per=waste?4:7,im=new THREE.InstancedMesh(view(blade),grassMat,spots.length*per),dryG=lin(0xb09c68);let n=0;
     for(const[x,y,t]of spots)for(let k=0;k<per;k++){const px=x+hash(x*7+k,y,1),pz=y+hash(x,y*7+k,2),s=.6+hash(x,y,k+30)*.9;
-      _e.set((hash(k,x,y)-.5)*.5,hash(x+k,y,4)*6.28,0);_q.setFromEuler(_e);_m.compose(_v.set(px,hW(px,pz)-.02,pz),_q,_s.set(1,s*(t===8?1.6:1),1));im.setMatrixAt(n,_m);
-      c.setRGB(1,1,1).lerp(dryG,THREE.MathUtils.smoothstep(vn(px*.18,pz*.18,31),.45,.8)*.5);c.multiplyScalar(.8+hash(px*9,pz*9,5)*.4);im.setColorAt(n,c);n++}
-    im.receiveShadow=true;ch.grass=im;ch.g.add(im)}
-  // static scenery
+      _e.set((hash(k,x,y)-.5)*.5,hash(x+k,y,4)*6.28,0);_q.setFromEuler(_e);_m.compose(_v.set(px-x0,hW(px,pz)-.02,pz-z0),_q,_s.set(1,s*(t===8?1.6:1),1));im.setMatrixAt(n,_m);
+      c.setRGB(1,1,1).lerp(dryG,THREE.MathUtils.smoothstep(vn(px*.18,pz*.18,31),.45,.8)*.5);if(waste||deep)c.lerp(ash,waste?.7:.35);c.multiplyScalar(.8+hash(px*9,pz*9,5)*.4);im.setColorAt(n,c);n++}
+    im.receiveShadow=true;ch.grass=im;place(ch,im)}}
+const homely=(x,y)=>SETT.some(s=>Math.abs(s.x-x)<s.r+22&&Math.abs(s.y-y)<s.r+22);
+/* walls, fences, rocks and small plants, four rows of tiles to a slice */
+function*buildScenery(ch){const x0=ch.ox,z0=ch.oz,x1=Math.min(W,x0+CH),z1=Math.min(H,z0+CH);
   const st=[],wd=[],rk=[],vg=[],wn=[],tm=[];
-  for(let y=z0;y<z1;y++)for(let x=x0;x<x1;x++){const t=tl(x,y),h=hash(x,y,13),gy=hW(x+.5,y+.5);
+  for(let y=z0;y<z1;y++){if(y>z0&&!((y-z0)&3))yield;for(let x=x0;x<x1;x++){const t=tl(x,y),h=hash(x,y,13),gy=hW(x+.5,y+.5);
     if(t===5){const hi2=houseAt.get(id(x,y)),wh=hi2!==undefined?houseInfo[hi2].wallH:1.78,isBank=hi2!==undefined&&houseInfo[hi2].kind==='bank';
       st.push([Bx(1,.98,1),h>.5?0xa39c92:0x948d84,x+.5,.49,y+.5,1,1,1,0,0,0,.1]);
       if(isBank)st.push([Bx(.99,wh-.9,.99),h>.5?0xa39c92:0x948d84,x+.5,.92+(wh-.9)/2,y+.5,1,1,1,0,0,0,.06]);
@@ -1130,10 +1169,10 @@ function buildChunk(ch){const x0=ch.cx*CH,z0=ch.cz*CH,x1=Math.min(W,x0+CH),z1=Ma
     else if(t===8&&h>.72){for(let k=0;k<5;k++)vg.push([Cy(.012,.02,.9+hash(k,x,y)*.5,4),0x6a7038,x+.2+hash(x,y,k+3)*.6,gy+.45,y+.2+hash(y,x,k+3)*.6,1,1,1,0,(hash(k,y)-.5)*.3])}
     else if(t===8&&h>.6){for(let k=0;k<2;k++){const mx=x+.25+hash(x,y,k+71)*.5,mz=y+.25+hash(y,x,k+71)*.5;vg.push([Cy(.012,.02,.07,5),0xe8e0cc,mx,gy+.1,mz]);vg.push([Sp(.05,7,5),0x3fd8d8,mx,gy+.15,mz,1,.55,1,0,0,0,.1])}}
     else if((t===2||t===3||t===10)&&h>.88)rk.push([disp(Ic(.1,0),2,.3,h),0x8a8478,x+hash(x,y,3),gy+.03,y+hash(y,x,3),1,.5,1,h*5]);
-    else if(t===0&&!obj[id(x,y)]){const meadow=vn(x*.055,y*.055,77)>.52;
+    else if(t===0&&!obj[id(x,y)]){const bare=waste_(x,y),meadow=!bare&&y>=WG.deepwildY&&vn(x*.055,y*.055,77)>.52;
       if(h>.9965){const ry=hash(x,y,81)*3.1;wd.push([Cy(.09,.11,1.15,7),0x5a4230,x+.5,gy+.1,y+.5,1,1,1,Math.PI/2,0,ry,.15]);wd.push([Cy(.085,.085,.03,9),0xb39468,x+.5+Math.sin(ry)*.58,gy+.1,y+.5+Math.cos(ry)*.58,1,1,1,Math.PI/2,0,ry,0])}
-      if(h>.968){const bn=4+Math.floor(hash(x,y,83)*3);for(let k=0;k<bn;k++)vg.push([disp(Ic(.17+hash(x,k,y+7)*.14,0),1.8,.16,k+x),[0x39512a,0x446231,0x2f4623,0x4d7038][k%4],x+.3+hash(x,y,k+101)*.4,gy+.17+hash(k,x,y)*.13,y+.3+hash(y,x,k+101)*.4,1,.78,1,hash(k,y)*3,0,0,.12]);
-        if(hash(x,y,99)>.5)for(let k=0;k<6;k++)vg.push([Sp(.028,5,4),hash(k,x,y)>.5?0xb03040:0x6e3a8a,x+.25+hash(x,y,k+111)*.5,gy+.32+hash(k,y,x)*.18,y+.25+hash(y,x,k+111)*.5])}
+      if(h>.968){const bn=4+Math.floor(hash(x,y,83)*3);for(let k=0;k<bn;k++)vg.push([disp(Ic(.17+hash(x,k,y+7)*.14,0),1.8,.16,k+x),(bare?[0x3a332a,0x453a2c,0x2e2a24,0x4a4132]:[0x39512a,0x446231,0x2f4623,0x4d7038])[k%4],x+.3+hash(x,y,k+101)*.4,gy+.17+hash(k,x,y)*.13,y+.3+hash(y,x,k+101)*.4,1,.78,1,hash(k,y)*3,0,0,.12]);
+        if(!bare&&hash(x,y,99)>.5)for(let k=0;k<6;k++)vg.push([Sp(.028,5,4),hash(k,x,y)>.5?0xb03040:0x6e3a8a,x+.25+hash(x,y,k+111)*.5,gy+.32+hash(k,y,x)*.18,y+.25+hash(y,x,k+111)*.5])}
       else if(meadow&&h>.88){const fcols=[0xd84a3a,0xf2e06b,0xe8e4f0,0xe88ab0,0xb48ad0,0x7ab0e8];
         for(let k=0;k<10;k++){const fx=x+.15+hash(x,y,k+201)*.7,fz=y+.15+hash(y,x,k+201)*.7,fh=.2+hash(k,x,y+5)*.14;
           vg.push([Cy(.006,.011,fh,4),0x4a6a30,fx,gy+fh/2,fz]);
@@ -1150,7 +1189,7 @@ function buildChunk(ch){const x0=ch.cx*CH,z0=ch.cz*CH,x1=Math.min(W,x0+CH),z1=Ma
       if(hash(x,y,29)>.9)for(let k=0;k<3;k++){const cx2=x+.25+hash(x,y,k+261)*.5,cz2=y+.25+hash(y,x,k+261)*.5;
         vg.push([Cy(.15,.17,.035,9),k%2?0x3c6028:0x356324,cx2,gy+.03,cz2,1,1,1,0,0,0,.1]);
         vg.push([Sp(.022,5,4),0x9fc46a,cx2+(hash(k,x,y)-.5)*.16,gy+.06,cz2+(hash(k,y,x)-.5)*.16])}
-      if(hash(x,y,31)>.93){const la=hash(x,y,311)*3.1;
+      if(hash(x,y,31)>(homely(x,y)?.93:.992)){const la=hash(x,y,311)*3.1;
         for(const[ox,oz,ly]of[[0,0,.1],[.06,.3,.1],[.03,.15,.3]])wd.push([Cy(.09,.1,1.05,8),0x503a2a,x+.5+ox,gy+ly,y+.5+oz,1,1,1,la,0,Math.PI/2,.15]);
         for(const sd2 of[-1,1])wd.push([Cy(.095,.095,.03,9),0xb39468,x+.5-Math.cos(la)*.53*sd2,gy+.1,y+.5+Math.sin(la)*.53*sd2,1,1,1,la,0,Math.PI/2,0])}}
       if((t===2||t===3||t===10)&&hash(x,y,43)>.5)for(let k=0;k<3;k++)vg.push([disp(Ic(.08+hash(k,x,y)*.05,0),1.8,.3,k),k%2?0x6a5136:0x59422c,x+.2+hash(x,y,k+401)*.6,gy+.03,y+.2+hash(y,x,k+401)*.6,1,.5,1,hash(k,y)*5,0,0,.2]);
@@ -1158,8 +1197,11 @@ function buildChunk(ch){const x0=ch.cx*CH,z0=ch.cz*CH,x1=Math.min(W,x0+CH),z1=Ma
       if(t===0&&!obj[id(x,y)]&&[[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>tl(x+dx,y+dy)===9)&&hash(x,y,53)>.4){const nb3=2+Math.floor(hash(x,y,541)*3);
         for(let k=0;k<nb3;k++)rk.push([disp(Ic(.2+hash(x,k,y+3)*.26,1),2,.24,k+x),[0x6b675f,0x5b5750,0x77726a][k%3],x+.3+hash(x,y,k+551)*.45,gy+.08,y+.3+hash(y,x,k+551)*.45,1,.75,1,hash(k,y,x)*6,0,0,.16])}
       else if(t===0&&!obj[id(x,y)]&&hash(x,y,41)>.965)for(let k=0;k<3;k++)rk.push([disp(Ic(.22+hash(x,k,y+5)*.2,1),2,.24,k+y),[0x6b675f,0x5b5750][k%2],x+.3+hash(x,y,k+561)*.4,gy+.08,y+.3+hash(y,x,k+561)*.4,1,.78,1,hash(k,x,y)*6,0,0,.16])}
+  }
+  yield;
+  const around=housesNear(ch.cx,ch.cz);
   // garden hedges: a clipped segment either side of the path in front of house doors
-  for(const[hx0,hy0,hx1,hy1]of HOUSES){if(hx1<x0-3||hx0>x1+3||hy1<z0-3||hy0>z1+3)continue;
+  for(const hi of around){const[hx0,hy0,hx1,hy1]=HOUSES[hi];if(hx1<x0-3||hx0>x1+3||hy1<z0-3||hy0>z1+3)continue;
     let door=null;for(let hx=hx0;hx<=hx1&&!door;hx++)for(let hy=hy0;hy<=hy1;hy++)if((hx===hx0||hx===hx1||hy===hy0||hy===hy1)&&tl(hx,hy)===4&&(tl(hx-1,hy)===5||tl(hx+1,hy)===5||tl(hx,hy-1)===5||tl(hx,hy+1)===5)){door=[hx,hy];break}
     if(!door)continue;let nx=0,ny=0;for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]])if(!inHouse(door[0]+a,door[1]+b)){nx=a;ny=b;break}
     if(!nx&&!ny)continue;const wx=ny,wz=nx;
@@ -1171,7 +1213,7 @@ function buildChunk(ch){const x0=ch.cx*CH,z0=ch.cz*CH,x1=Math.min(W,x0+CH),z1=Ma
       vg.push([disp(Ic(.23,0),1.8,.15,hy+9),0x446231,hx+.5+wx*.17,gy2+.5,hy+.5+wz*.17,1,.5,1,hash(hy,hx,3)*3,0,0,.12]);
       if(hash(hx,hy,137)>.6)for(let k=0;k<4;k++)vg.push([Sp(.026,5,4),0xb03040,hx+.5+(hash(hx,hy,k+141)-.5)*.7,gy2+.55+hash(k,hy,hx)*.12,hy+.5+(hash(hy,hx,k+141)-.5)*.3])}}
   // log piles and rope-bound timber stacks beside houses, smithies first
-  for(let hi2=0;hi2<HOUSES.length;hi2++){const[hx0,hy0,hx1,hy1]=HOUSES[hi2];
+  for(const hi2 of around){const[hx0,hy0,hx1,hy1]=HOUSES[hi2];
     if(hx1<x0-3||hx0>x1+3||hy1<z0-3||hy0>z1+3)continue;
     let door=null;for(let hx=hx0;hx<=hx1&&!door;hx++)for(let hy=hy0;hy<=hy1;hy++)if((hx===hx0||hx===hx1||hy===hy0||hy===hy1)&&tl(hx,hy)===4&&(tl(hx-1,hy)===5||tl(hx+1,hy)===5||tl(hx,hy-1)===5||tl(hx,hy+1)===5)){door=[hx,hy];break}
     if(!door)continue;let nx=0,ny=0;for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]])if(!inHouse(door[0]+a,door[1]+b)){nx=a;ny=b;break}
@@ -1184,36 +1226,45 @@ function buildChunk(ch){const x0=ch.cx*CH,z0=ch.cz*CH,x1=Math.min(W,x0+CH),z1=Ma
       wd.push([Bx(.98,.36,.06),0x3a2c1c,tx2+.5,gy3+.18,ty2+.5,1,1,1,ry2,0,0,.03]);
       wd.push([Bx(.06,.36,.36),0x3a2c1c,tx2+.5,gy3+.18,ty2+.5,1,1,1,ry2,0,0,.03]);
     }else for(const[ox,oz,ly]of[[0,0,.1],[.05,.24,.1],[.02,.12,.29]])wd.push([Cy(.085,.095,1,8),0x503a2a,tx2+.5+ox,gy3+ly,ty2+.5+oz,1,1,1,wx?0:Math.PI/2,0,Math.PI/2,.12])}
-  for(const[a,m]of[[st,stoneMat],[wd,woodMat],[rk,rockMat],[vg,vegMat],[tm,timberMat]])if(a.length)ch.g.add(shade(new THREE.Mesh(mk(a),m)));
-  if(wn.length)ch.g.add(new THREE.Mesh(mk(wn),winMat))}
+  for(const[a,m]of[[st,stoneMat],[wd,woodMat],[rk,rockMat],[vg,vegMat],[tm,timberMat]])if(a.length){yield;const g=shade(new THREE.Mesh(mk(a,x0,z0),m));g.position.set(x0,0,z0);ch.bake.push(g)}
+  if(wn.length){for(const p of wn)ch.windows.push([p[2],p[4]]);const g=new THREE.Mesh(mk(wn,x0,z0),winMat);g.position.set(x0,0,z0);ch.bake.push(g)}}
 /* Per-building facts the renderer needs: wall height and roof kind by settlement type
    (villages stay low and thatched; towns and cities stand two storeys under slate). */
 const houseInfo=HOUSES.map(([x0,y0,x1,y1,c,kind])=>{const cx=(x0+x1)/2,cy=(y0+y1)/2;const s=SETT.reduce((a,b)=>Math.hypot(b.x-cx,b.y-cy)<Math.hypot(a.x-cx,a.y-cy)?b:a,SETT[0]);const village=s.type==='village';return{wallH:village?1.78:2.62,thatch:village,kind,settle:s.name}});
 const houseAt=new Map();HOUSES.forEach(([x0,y0,x1,y1],hi)=>{for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)houseAt.set(id(x,y),hi)});
-chunks.forEach(buildChunk);
-for(const[x0,y0,x1,y1]of HOUSES){const parts=[];for(const[x,y]of[[x0,y0],[x1+1,y0],[x0,y1+1],[x1+1,y1+1]])parts.push([Bx(.22,1.95,.22),0x3a2818,x,1,y]);chunkOf(x0,y0).g.add(shade(new THREE.Mesh(mk(parts),woodMat)))}
+/* each house is built by the chunk its first corner stands in */
+const houseBins=new Map();HOUSES.forEach(([x0,y0],hi)=>fileIn(houseBins,chunkKey(x0,y0),hi));
+const housesNear=(cx,cz)=>{const out=[];for(let j=cz-1;j<=cz+1;j++)for(let i=cx-1;i<=cx+1;i++)if(i>=0&&i<NCX)out.push(...houseBins.get(j*NCX+i)||[]);return out};
+function houseCorners(ch,hi){const[x0,y0,x1,y1]=HOUSES[hi],parts=[];for(const[x,y]of[[x0,y0],[x1+1,y0],[x0,y1+1],[x1+1,y1+1]])parts.push([Bx(.22,1.95,.22),0x3a2818,x,1,y]);ch.bake.push(shade(new THREE.Mesh(mk(parts),woodMat)))}
 
-/* sea, rivers and seabed */
-const seabed=new THREE.Mesh(new THREE.PlaneGeometry(1400,1400).rotateX(-Math.PI/2),std(0x1c3436,1));seabed.position.set(W/2,-1.4,H/2);scene.add(seabed);
-waterN.repeat.set((W+500)/8,(H+500)/8);
-const water=new THREE.Mesh(new THREE.PlaneGeometry(W+500,H+500,1,1).rotateX(-Math.PI/2),new THREE.MeshStandardMaterial({color:lin(0x14333c),roughness:.35,metalness:.1,transparent:true,normalMap:waterN,normalScale:new THREE.Vector2(.55,.55)}));
-water.position.set(W/2,-.14,H/2);water.receiveShadow=true;scene.add(water);
-/* a distance-to-shore map (one byte a tile) gives murky shallows and a moving foam line */
-{const d=new Uint8Array(W*H),q=[];for(let y=0;y<H;y++)for(let x=0;x<W;x++){const t=tl(x,y),k=id(x,y);if(t===1||t===7)d[k]=4;else q.push(k)}
-  for(let h=0;h<q.length;h++){const k=q[h],x=k%W,y=(k/W)|0;for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]]){if(!inb(x+a,y+b))continue;const n=id(x+a,y+b);if(d[n]>d[k]+1){d[n]=d[k]+1;q.push(n)}}}
-  const px=new Uint8Array(W*H*4);for(let k=0;k<W*H;k++){px[k*4]=d[k]*63;px[k*4+3]=255}
-  const tex=new THREE.DataTexture(px,W,H,THREE.RGBAFormat);tex.magFilter=tex.minFilter=THREE.LinearFilter;tex.needsUpdate=true;
-  water.material.onBeforeCompile=s=>{s.uniforms.uShore={value:tex};s.uniforms.uTime=U.uTime;
-    s.vertexShader='varying vec2 vW;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
-      vW=(modelMatrix*vec4(position,1.)).xz;`);
-    s.fragmentShader='uniform sampler2D uShore;uniform float uTime;varying vec2 vW;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-      float sd=texture2D(uShore,vW*vec2(${(1/W).toFixed(8)},${(1/H).toFixed(8)})).r;
-      float wob=sin(uTime*1.3+vW.x*2.1+vW.y*.7)*sin(uTime*.9-vW.y*2.6);
-      float deep=smoothstep(.08,.75,sd);
-      diffuseColor.rgb=mix(diffuseColor.rgb*.95+vec3(.004,.008,.003),diffuseColor.rgb*.55,deep);
-      diffuseColor.a=mix(.8,.96,deep);
-      float foam=(1.-smoothstep(.0,.05,abs(sd-.17-wob*.045)))*.6+(1.-smoothstep(.0,.03,abs(sd-.36+wob*.07)))*.2;
-      diffuseColor.rgb+=foam*diffuseColor.rgb*1.8;`).replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n reflectedLight.directSpecular*=.1; /* a glint, not a white sheet, when you look into a low sun */')}}
+/* sea, rivers and seabed. The water and its bed are one patch that moves with the player, in steps
+   of one ripple so the pattern never jumps. */
+const WSIZE=512,SHORE=256;
+const seabed=new THREE.Mesh(new THREE.PlaneGeometry(WSIZE+180,WSIZE+180).rotateX(-Math.PI/2),std(0x1c3436,1));seabed.position.y=-1.4;scene.add(seabed);
+waterN.repeat.set(WSIZE/8,WSIZE/8);
+const water=new THREE.Mesh(new THREE.PlaneGeometry(WSIZE,WSIZE,1,1).rotateX(-Math.PI/2),new THREE.MeshStandardMaterial({color:lin(0x14333c),roughness:.35,metalness:.1,transparent:true,normalMap:waterN,normalScale:new THREE.Vector2(.55,.55)}));
+water.position.y=-.14;water.receiveShadow=true;scene.add(water);
+/* a distance-to-shore map (one byte a tile) of the country round the player gives murky shallows and
+   a moving foam line */
+const shoreD=new Uint8Array(SHORE*SHORE),shorePx=new Uint8Array(SHORE*SHORE*4),shoreTex=new THREE.DataTexture(shorePx,SHORE,SHORE,THREE.RGBAFormat);
+shoreTex.magFilter=shoreTex.minFilter=THREE.LinearFilter;
+const shoreU={uShore:{value:shoreTex},uShoreAt:{value:new THREE.Vector2()},uPhase:{value:new THREE.Vector2()}};
+let shoreX=-1e9,shoreY=-1e9;
+function moveWater(x,y){const wx=Math.round(x/8)*8,wz=Math.round(y/8)*8;water.position.x=seabed.position.x=wx;water.position.z=seabed.position.z=wz;
+  if(Math.abs(x-shoreX)<24&&Math.abs(y-shoreY)<24)return;shoreX=Math.floor(x);shoreY=Math.floor(y);const ox=shoreX-SHORE/2,oy=shoreY-SHORE/2;
+  shoreWindow(tl,ox,oy,SHORE,shoreD,shorePx);shoreTex.needsUpdate=true;
+  const turn=Math.PI*2;shoreU.uShoreAt.value.set(ox,oy);shoreU.uPhase.value.set((ox*2.1+oy*.7)%turn,(-oy*2.6)%turn)}
+water.material.onBeforeCompile=s=>{Object.assign(s.uniforms,shoreU);s.uniforms.uTime=U.uTime;
+  s.vertexShader='uniform vec2 uShoreAt;varying vec2 vW;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+    vW=(modelMatrix*vec4(position,1.)).xz-uShoreAt;`);
+  s.fragmentShader='uniform sampler2D uShore;uniform float uTime;uniform vec2 uPhase;varying vec2 vW;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+    float sd=texture2D(uShore,vW*${(1/SHORE).toFixed(8)}).r;
+    float wob=sin(uTime*1.3+vW.x*2.1+vW.y*.7+uPhase.x)*sin(uTime*.9-vW.y*2.6+uPhase.y);
+    float deep=smoothstep(.08,.75,sd);
+    diffuseColor.rgb=mix(diffuseColor.rgb*.95+vec3(.004,.008,.003),diffuseColor.rgb*.55,deep);
+    diffuseColor.a=mix(.8,.96,deep);
+    float foam=(1.-smoothstep(.0,.05,abs(sd-.17-wob*.045)))*.6+(1.-smoothstep(.0,.03,abs(sd-.36+wob*.07)))*.2;
+    diffuseColor.rgb+=foam*diffuseColor.rgb*1.8;`).replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n reflectedLight.directSpecular*=.1; /* a glint, not a white sheet, when you look into a low sun */')};
 
 /* Gable roofs in the model-sheet style: two slopes (slate in towns and cities, thatch in the
    villages) with timber-framed gable ends, hidden while you stand inside. */
@@ -1228,28 +1279,35 @@ function gableRoof(x0,y0,x1,y1,tint,baseH){const ex=.38,w=x1-x0+1+ex*2,d=y1-y0+1
   for(const s of[-1,1]){const g1=P(s*L/2,-S/2,baseH),g2=P(s*L/2,S/2,baseH),g3=P(s*L/2,0,baseH+hr);for(const p of[g1,g2,g3]){gp.push(...p);const across=alongX?p[2]-cz:p[0]-cx;guv.push((across+S/2)/S*1.4,(p[1]-baseH)/hr*1.4);gcol.push(cream.r,cream.g,cream.b)}}
   const gg=new THREE.BufferGeometry();gg.setAttribute('position',new THREE.Float32BufferAttribute(gp,3));gg.setAttribute('uv',new THREE.Float32BufferAttribute(guv,2));gg.setAttribute('color',new THREE.Float32BufferAttribute(gcol,3));gg.computeVertexNormals();
   return{slopes:sg,gables:gg,hr}}
-const emitters=[];
-const roofs=HOUSES.map(([x0,y0,x1,y1,c,kind],hi)=>{const inf=houseInfo[hi],grp=new THREE.Group(),cx=(x0+x1+1)/2,cz=(y0+y1+1)/2;
+const emitters=[],roofs=[];
+function houseRoof(ch,hi){const[x0,y0,x1,y1,c,kind]=HOUSES[hi],inf=houseInfo[hi],grp=new THREE.Group(),cx=(x0+x1+1)/2,cz=(y0+y1+1)/2;
   if(kind==='smithy'){ /* the forge is an open shed: one sloped roof on posts, high side at the back */
     const st2=SETT.find(s=>s.name===inf.settle);let fx=st2.x+.5-cx,fz=st2.y+.5-cz;const ax=Math.abs(fx)>Math.abs(fz);fx=ax?Math.sign(fx):0;fz=ax?0:Math.sign(fz);
     const slab=new THREE.Mesh(mk([[Bx(x1-x0+1.8,.09,y1-y0+1.8),c,0,0,0]]),roofMat);slab.position.set(cx,2.62,cz);
     if(fz)slab.rotation.x=fz>0?.1:-.1;else slab.rotation.z=fx>0?-.1:.1;
     grp.add(slab);grp.add(new THREE.Mesh(mk([[Bx(fz?x1-x0+1.8:.14,.14,fz?.14:y1-y0+1.8),0x3a3230,cx+(fz?0:-fx*((x1-x0+1)/2+.55)),2.95,cz+(fz?-fz*((y1-y0+1)/2+.55):0)]]),stdVC));
-    shade(grp);chunkOf(x0,y0).g.add(grp);return{m:grp,x0,y0,x1,y1}}
+    shade(grp);ch.roofGroups.push({grp,x0,y0,x1,y1});return}
   const gr=gableRoof(x0,y0,x1,y1,c,inf.wallH);
   grp.add(new THREE.Mesh(gr.slopes,inf.thatch?thatchMat:roofMat));grp.add(new THREE.Mesh(gr.gables,timberMat));
   const wide=x1-x0>=y1-y0,ridgeY=inf.wallH+gr.hr,span=(wide?(x1-x0+1):(y1-y0+1)),alongOff=span*.26;
   grp.add(new THREE.Mesh(mk([[Bx(wide?span-.6:.16,.13,wide?.16:span-.6),0x3a3230,cx,ridgeY+.04,cz]]),stdVC));
   const px=wide?cx-alongOff:cx,pz=wide?cz:cz-alongOff,big=kind==='smithy'?1.3:1;
   grp.add(new THREE.Mesh(mk([[Bx(.55*big,1.5,.55*big),0x8a8279,px,ridgeY+.3,pz,1,1,1,0,0,0,.08],[Bx(.68*big,.13,.68*big),0x5a5550,px,ridgeY+1.08,pz]]),stoneMat));
-  if(kind==='smithy')emitters.push([px,ridgeY+1.3,pz,.8]);else if(kind==='inn')emitters.push([px,ridgeY+1.3,pz,.3]);
-  shade(grp);chunkOf(x0,y0).g.add(grp);return{m:grp,x0,y0,x1,y1}});
+  if(kind==='smithy')ch.emitters.push([px,ridgeY+1.3,pz,.8]);else if(kind==='inn')ch.emitters.push([px,ridgeY+1.3,pz,.3]);
+  shade(grp);ch.roofGroups.push({grp,x0,y0,x1,y1})}
 /* each roof carries its own fade, as a vertex value, so all roofs still share their materials.
    Its shadow thins out with it (to a trace), so nothing snaps and a lifted roof leaves a lit room. */
 const roofDepth=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking});
 roofDepth.onBeforeCompile=s=>{s.vertexShader='attribute float aFade;varying float vFade;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vFade=aFade;');
   s.fragmentShader='varying float vFade;\nfloat bay2(vec2 a){a=floor(a);return fract(a.x*.5+a.y*a.y*.75);}\n'+s.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\n if(vFade*.85>0.){vec2 fc=mod(gl_FragCoord.xy,16.);if(vFade*.85>bay2(.5*fc)*.25+bay2(fc)+.03)discard;}')};
-for(const r of roofs){r.fade=0;r.shown=0;r.attrs=[];r.top=0;r.m.traverse(c=>{if(!c.isMesh)return;c.customDepthMaterial=roofDepth;const g=c.geometry,a=new THREE.BufferAttribute(new Float32Array(g.attributes.position.count),1);g.setAttribute('aFade',a);r.attrs.push(a);g.computeBoundingBox();r.top=Math.max(r.top,g.boundingBox.max.y+c.position.y)})}
+/* a chunk's roofs are merged by material; each keeps the stretch of vertices that is its own */
+function bakeRoofs(ch){if(!ch.roofGroups.length)return;const by=new Map(),box=new THREE.Box3();
+  for(const rg of ch.roofGroups){const r={x0:rg.x0,y0:rg.y0,x1:rg.x1,y1:rg.y1,fade:0,shown:0,parts:[],top:0};ch.roofs.push(r);rg.grp.updateMatrixWorld(true);r.top=box.setFromObject(rg.grp).max.y;
+    rg.grp.traverse(c=>{if(c.isMesh)fileIn(by,c.material,{mesh:c,roof:r})})}
+  for(const[mat,list]of by){const{geo,ranges}=mergeMeshes(list.map(e=>e.mesh),ch.ox,ch.oz,null,null,hasMap(mat)),a=new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count),1);geo.setAttribute('aFade',a);
+    list.forEach((e,n)=>e.roof.parts.push({a,start:ranges[n][0],end:ranges[n][0]+ranges[n][1]}));
+    const m=shade(new THREE.Mesh(uploadOnly(geo),mat));m.customDepthMaterial=roofDepth;place(ch,m)}
+  ch.roofGroups=[]}
 /* does the line from the eye to (x,y,z) pass through this building? */
 function blocks(r,o,x,y,z){let t0=0,t1=1;
   for(const[a,b,lo,hi]of[[o.x,x,r.x0-.45,r.x1+1.45],[o.y,y,.3,Math.min(r.top,4.2)],[o.z,z,r.y0-.45,r.y1+1.45]]){const d=b-a;if(Math.abs(d)<1e-6){if(a<lo||a>hi)return false;continue}
@@ -1261,10 +1319,10 @@ function fadeRoofs(dt,x,y,z){const o=camera.position,rx=Math.cos(yaw)*.8,rz=-Mat
     const want=(x>r.x0-.7&&x<r.x1+1.7&&z>r.y0-.7&&z<r.y1+1.7)||blocks(r,o,x,y+1.3,z)||blocks(r,o,x,y+.3,z)||blocks(r,o,x+rx,y+1,z+rz)||blocks(r,o,x-rx,y+1,z-rz)?1:0;
     if(r.fade===want&&r.shown===want)continue;
     r.fade=cullNow?want:want>r.fade?Math.min(1,r.fade+dt*5):Math.max(0,r.fade-dt*3);r.shown=r.fade;
-    for(const a of r.attrs){a.array.fill(r.fade);a.needsUpdate=true}renderer.shadowMap.needsUpdate=true;}}
+    for(const p of r.parts){p.a.array.fill(r.fade,p.start,p.end);p.a.needsUpdate=true}renderer.shadowMap.needsUpdate=true;}}
 /* Forge shed structure: posts, a stone chimney breast over the forge, a work bench and a tool
    rack. Always visible, unlike the roof slab, which lifts away when you step inside. */
-HOUSES.forEach(([x0,y0,x1,y1,c,kind],hi)=>{if(kind!=='smithy')return;const inf=houseInfo[hi],st2=SETT.find(s=>s.name===inf.settle),cx=(x0+x1+1)/2,cz=(y0+y1+1)/2,gy=gh(x0,y0);
+function houseForge(ch,hi){const[x0,y0,x1,y1,c,kind]=HOUSES[hi];if(kind!=='smithy')return;const inf=houseInfo[hi],st2=SETT.find(s=>s.name===inf.settle),cx=(x0+x1+1)/2,cz=(y0+y1+1)/2,gy=gh(x0,y0);
   let fx=st2.x+.5-cx,fz=st2.y+.5-cz;const ax=Math.abs(fx)>Math.abs(fz);fx=ax?Math.sign(fx):0;fz=ax?0:Math.sign(fz);
   const bx=cx-fx*((x1-x0+1)/2-.45),bz=cz-fz*((y1-y0+1)/2-.45),px2=fz,pz2=fx;
   const wood=[],stone=[];
@@ -1273,11 +1331,11 @@ HOUSES.forEach(([x0,y0,x1,y1,c,kind],hi)=>{if(kind!=='smithy')return;const inf=h
   else{wood.push([Bx(.15,2.5,.15),0x4a3424,x0+.18,gy+1.25,cz]);wood.push([Bx(.15,2.5,.15),0x4a3424,x1+.82,gy+1.25,cz])}
   const chx=bx-px2*1.6,chz=bz-pz2*1.6;
   stone.push([Bx(.85,3.3,.85),0x8a8279,chx,gy+1.65,chz,1,1,1,0,0,0,.07],[Bx(.98,.14,.98),0x5a5550,chx,gy+3.36,chz]);
-  emitters.push([chx,gy+3.5,chz,.8]);
+  ch.emitters.push([chx,gy+3.5,chz,.8]);
   wood.push([Bx(px2?2.2:.5,.09,pz2?2.2:.5),0x7a5a36,bx,gy+.82,bz],[Bx(.12,.8,.12),0x4a3424,bx-px2*.9,gy+.4,bz-pz2*.9],[Bx(.12,.8,.12),0x4a3424,bx+px2*.9,gy+.4,bz+pz2*.9]);
   wood.push([Bx(px2?1.7:.06,.95,pz2?1.7:.06),0x5f4126,bx,gy+1.75,bz]);
   for(const k of[-.5,0,.5])wood.push([Bx(.07,.6,.05),0x2e2a28,bx+px2*k+fx*.06,gy+1.6,bz+pz2*k+fz*.06]);
-  const g=new THREE.Group();g.add(new THREE.Mesh(mk(wood),woodMat));g.add(new THREE.Mesh(mk(stone),stoneMat));shade(g);chunkOf(x0,y0).g.add(g)});
+  const g=new THREE.Group();g.add(new THREE.Mesh(mk(wood),woodMat));g.add(new THREE.Mesh(mk(stone),stoneMat));shade(g);ch.bake.push(g)}
 /* Building signs, flat on the wall by the door — above it where the wall is
    tall enough, beside it in villages — painted with the settlement's sigil colours. */
 const KINDGLYPH={bank:'tower',shop:'sparkle',smithy:'flame',inn:'house',elder:'moon'};
@@ -1285,7 +1343,7 @@ const signTexCache={};function signTexture(kind,sg){const key=kind+'|'+sg.bg+'|'
   x.fillStyle='#2c1e11';x.fillRect(0,0,96,112);x.fillStyle=sg.bg;x.fillRect(0,0,96,16);x.strokeStyle='#c49a45';x.lineWidth=4;x.strokeRect(3,3,90,106);
   x.save();x.translate(48,66);x.scale(2.6,2.6);x.translate(-12,-12);x.fillStyle='#e8b04a';x.fill(new Path2D(gl.p));if(gl.c){x.fillStyle='#2c1e11';x.fill(new Path2D(gl.c))}x.restore();
   const t=new THREE.CanvasTexture(cv);t.encoding=THREE.sRGBEncoding;return signTexCache[key]=t}
-HOUSES.forEach(([x0,y0,x1,y1,c,kind],hi)=>{if(!KINDGLYPH[kind])return;const inf=houseInfo[hi];let door=null;
+function houseSign(ch,hi){const[x0,y0,x1,y1,c,kind]=HOUSES[hi];if(!KINDGLYPH[kind])return;const inf=houseInfo[hi];let door=null;
   for(let x=x0;x<=x1&&!door;x++)for(let y=y0;y<=y1;y++)if((x===x0||x===x1||y===y0||y===y1)&&tl(x,y)===4&&(tl(x-1,y)===5||tl(x+1,y)===5||tl(x,y-1)===5||tl(x,y+1)===5)){door=[x,y];break}
   let nx=0,ny=0;
   if(door){for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]])if(!inHouse(door[0]+a,door[1]+b)){nx=a;ny=b;break}}
@@ -1299,11 +1357,11 @@ HOUSES.forEach(([x0,y0,x1,y1,c,kind],hi)=>{if(!KINDGLYPH[kind])return;const inf=
   g.rotation.y=Math.atan2(nx,ny);
   addM(g,Bx(.64,.74,.045),std(0x3a2818,.85),0,0,-.012);
   const board=new THREE.Mesh(new THREE.PlaneGeometry(.58,.68),new THREE.MeshStandardMaterial({map:signTexture(kind,sigilOf(inf.settle)),side:THREE.DoubleSide,roughness:.85}));board.position.set(0,0,.012);g.add(board);
-  shade(g);chunkOf(dx,dy).g.add(g)});
+  shade(g);ch.bake.push(g)}
 /* Banks: a stone arch over the door, and inside, a vault counter along the back wall — a counter
    run with a barred vault recess in the middle. All of it sits on the wall faces, so the chests
    and the banker work exactly as before. */
-HOUSES.forEach(([x0,y0,x1,y1,c,kind],hi)=>{if(kind!=='bank')return;const inf=houseInfo[hi];let door=null;
+function houseBank(ch,hi){const[x0,y0,x1,y1,c,kind]=HOUSES[hi];if(kind!=='bank')return;const inf=houseInfo[hi];let door=null;
   for(let x=x0;x<=x1&&!door;x++)for(let y=y0;y<=y1;y++)if((x===x0||x===x1||y===y0||y===y1)&&tl(x,y)===4&&(tl(x-1,y)===5||tl(x+1,y)===5||tl(x,y-1)===5||tl(x,y+1)===5)){door=[x,y];break}
   if(!door)return;const[dx,dy]=door;let nx=0,ny=0;for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]])if(!inHouse(dx+a,dy+b)){nx=a;ny=b;break}
   if(!nx&&!ny)return;const gy=gh(dx,dy),g=new THREE.Group(),px2=ny,pz2=nx,ox=dx+.5+nx*.05,oz=dy+.5+ny*.05;
@@ -1316,7 +1374,7 @@ HOUSES.forEach(([x0,y0,x1,y1,c,kind],hi)=>{if(kind!=='bank')return;const inf=hou
   dark.push([Bx(alongX?1.8:.1,1.9,alongX?.1:1.8),0x14100c,rx,gy+1.15,rz]);
   for(const k of[-2,-1,0,1,2])dark.push([Bx(.05,1.9,.05),0x3a3a40,alongX?mid+k*.36:backT+.5+nx*.62,gy+1.15,alongX?backT+.5+ny*.62:mid+k*.36]);
   for(const ry of[.45,1.85])dark.push([Bx(alongX?1.8:.05,.06,alongX?.05:1.8),0x3a3a40,alongX?mid:backT+.5+nx*.62,gy+ry,alongX?backT+.5+ny*.62:mid]);
-  g.add(new THREE.Mesh(mk(wood),woodMat));g.add(new THREE.Mesh(mk(dark),stdVC));shade(g);chunkOf(x0,y0).g.add(g)});
+  g.add(new THREE.Mesh(mk(wood),woodMat));g.add(new THREE.Mesh(mk(dark),stdVC));shade(g);ch.bake.push(g)}
 
 /* trees and rocks: instanced per chunk */
 const shC=(c,f)=>{const rr=Math.min(255,((c>>16)&255)*f)|0,gg=Math.min(255,((c>>8)&255)*f)|0,bb=Math.min(255,(c&255)*f)|0;return(rr<<16)|(gg<<8)|bb};
@@ -1371,10 +1429,32 @@ const GEO={
   tin:rockGeo(0x6b6760,0xc8ccd0,11,'chunk'),copper:rockGeo(0x66584e,0xc8743a,12,'band'),iron:rockGeo(0x5a534c,0x9a7a66,13,'chunk'),coal:rockGeo(0x4a4642,0x17171a,14,'band'),
   cobalt:rockGeo(0x4c5058,0x3f6db0,15,'crystal'),gold:rockGeo(0x6a6050,0xe0b030,16,'chunk'),gloomstone:rockGeo(0x443c52,0x8a64c8,17,'crystal'),void:rockGeo(0x242832,0x3fe0e0,18,'crack'),
   rust:rockGeo(0x6b6760,0xa8542a,1,'chunk'),grey:rockGeo(0x55524f,0xa8c4d8,2,'chunk'),dusk:rockGeo(0x3e3c44,0x6a78c8,3,'crystal'),
-  rockx:mk([[disp(Ic(.42,1),2.4,.25,3),0x57534d,0,.15,0,1,.48,1,0,0,0,.2],[disp(Ic(.24,1),2.4,.25,4),0x4c4844,.34,.08,.12,1,.5,1,1,0,0,.2],[disp(Ic(.19,1),2.4,.25,5),0x615d57,-.3,.07,-.14,1,.5,1,2,0,0,.2]])};
+  rockx:mk([[disp(Ic(.42,1),2.4,.25,3),0x57534d,0,.15,0,1,.48,1,0,0,0,.2],[disp(Ic(.24,1),2.4,.25,4),0x4c4844,.34,.08,.12,1,.5,1,1,0,0,.2],[disp(Ic(.19,1),2.4,.25,5),0x615d57,-.3,.07,-.14,1,.5,1,2,0,0,.2]]),
+  deadtree:deadtreeGeo(),ruin0:ruinGeo(0),ruin1:ruinGeo(1),ruin2:ruinGeo(2),standingstone:stoneGeo(),cairn:cairnGeo(),wildsign:wildsignGeo()};
+/* which of them are plain props: no far shape of their own, and not scaled like growing things */
+const PROPK={ruin0:rockMat,ruin1:rockMat,ruin2:rockMat,standingstone:rockMat,cairn:rockMat,wildsign:stdVC,deadtree:stdVC};
+/* the old things scattered through the country */
+function ruinGeo(v){const p=[],hs=[[1.35,.9,.55],[.5,.75,1.6],[1.1,.35,.8]][v];
+  for(let k=0;k<3;k++){const x=-.33+k*.33,h=hs[k];p.push([Bx(.34,h,.42),[0x6e6a62,0x625e57,0x77736a][(k+v)%3],x,h/2-.04,0,1,1,1,0,0,0,.16]);p.push([Bx(.2+hash(k,v,3)*.1,.16,.34),0x55514a,x+.04,h+.02,0,1,1,1,hash(k,v)*.6,0,(hash(v,k)-.5)*.3,.1])}
+  for(let k=0;k<4;k++)p.push([disp(Ic(.12+hash(k,v,5)*.08,0),2,.3,k+v),0x5c5850,-.4+hash(k,v,6)*.8,.06,(k%2?1:-1)*(.3+hash(v,k,7)*.15),1,.7,1,k,0,0,.14]);
+  p.push([disp(Ic(.14,0),2,.3,v),0x3f4a2a,-.3+v*.3,.04,.24,1.4,.4,1,v,0,0,.2]);return mk(p)}
+function deadtreeGeo(){const p=[[Cy(.07,.19,1.5,7),0x4a423a,0,.75,0,1,1,1,0,0,.04,.22],[Cy(.04,.07,1.2,6),0x564d44,-.04,2,.02,1,1,1,0,.05,-.1,.22],[Cy(.015,.04,.7,5),0x5e544a,.04,2.82,.06,1,1,1,0,.15,.18,.2]];treeRoots(p,0x3c342d,3,4);
+  for(const[y,a,len,t]of[[1.35,.4,.95,.9],[1.75,2.5,.8,1.05],[2.2,4.4,.7,.75],[2.5,1.4,.55,1.1]]){const r=Math.sin(t)*len/2,up=Math.cos(t)*len/2;
+    p.push([Cy(.018,.05,len,5),0x514840,Math.cos(a)*r,y+up,Math.sin(a)*r,1,1,1,-a,0,-t,.2]);
+    p.push([Cy(.008,.018,len*.45,4),0x5e544a,Math.cos(a)*r*2,y+up*2+len*.14,Math.sin(a)*r*2,1,1,1,-a,0,-t*.3,.2])}
+  return mk(p)}
+function stoneGeo(){return mk([[disp(Cy(.2,.36,1.75,6),2,.09,4),0x66625c,0,.84,0,1,1,.62,0,0,.05,.16],[disp(Ic(.21,0),2,.2,5),0x716d66,.01,1.72,0,1,.6,.65,0,0,0,.14],
+  [Bx(.05,.55,.02),0x35322e,0,1.12,.19],[Bx(.24,.05,.02),0x35322e,0,1.22,.19],[disp(Ic(.2,0),2,.3,6),0x3f4a2a,-.14,.12,.18,1.3,.5,1,0,0,0,.2],[disp(Ic(.13,0),2,.3,7),0x4a4e34,.2,.5,.12,1,1,.5,0,0,0,.2]])}
+function cairnGeo(){const p=[];[[.42,.12,0],[.33,.36,1],[.25,.56,2],[.19,.73,3],[.12,.87,4]].forEach(([r,y,k])=>p.push([disp(Ic(r,1),2.2,.16,k+9),k%2?0x6b675f:0x58544e,(hash(k,9)-.5)*.1,y,(hash(9,k)-.5)*.1,1,.52,1,k*1.3,0,0,.18]));
+  for(let k=0;k<4;k++)p.push([disp(Ic(.11,0),2,.3,k),0x5c5850,Math.cos(k*1.7)*.48,.04,Math.sin(k*1.7)*.48,1,.6,1,k,0,0,.14]);return mk(p)}
+/* the warning post on the edge of the Deepwild: a blood-dark board with a bone-pale skull */
+function wildsignGeo(){return mk([[Cy(.055,.08,1.75,7),0x2e2218,0,.87,0,1,1,1,0,0,.03,.2],[Bx(.86,.62,.07),0x4e1712,0,1.42,.07,1,1,1,0,0,-.04,.1],[Bx(.94,.07,.1),0x241a12,0,1.75,.07,1,1,1,0,0,-.04],[Bx(.94,.07,.1),0x241a12,0,1.09,.07,1,1,1,0,0,-.04],
+  [Sp(.155,9,7),0xc9bfa6,0,1.5,.11,1,.95,.45],[Bx(.15,.11,.05),0xb8ae96,0,1.33,.12],[Bx(.07,.065,.03),0x17100c,-.065,1.5,.18],[Bx(.07,.065,.03),0x17100c,.065,1.5,.18],[Bx(.025,.05,.03),0x17100c,0,1.41,.18],
+  [Bx(.62,.055,.04),0xb8ae96,0,1.22,.12,1,1,1,0,0,.24],[Bx(.62,.055,.04),0xb8ae96,0,1.22,.12,1,1,1,0,0,-.24],[Cy(.02,.02,.2,5),0x241a12,-.3,1.82,.07],[Cy(.02,.02,.2,5),0x241a12,.3,1.84,.07],
+  [disp(Ic(.14,0),2,.3,1),0x5c5850,.1,.05,.06,1,.6,1],[disp(Ic(.1,0),2,.3,2),0x514d46,-.14,.04,-.05,1,.6,1],[Bx(.13,.42,.02),0x7a1c14,.36,.88,.09,1,1,1,0,0,.1,.15]])}
 /* far shapes live at the end of each geometry's own index, so switching is just a draw range */
 const NEARN={};
-for(const k in GEO){if(k==='stump'||k==='rockx')continue;const g=GEO[k],bb=(g.computeBoundingBox(),g.boundingBox),col=g.attributes.color,pos=g.attributes.position,h=bb.max.y;
+for(const k in GEO){if(k==='stump'||k==='rockx'||PROPK[k])continue;const g=GEO[k],bb=(g.computeBoundingBox(),g.boundingBox),col=g.attributes.color,pos=g.attributes.position,h=bb.max.y;
   const tree=TREE_KINDS.includes(k)||k==='pine',pick=(lo,hi)=>{let r=0,gr=0,b=0,n=0;for(let i=0;i<pos.count;i++){const y=pos.getY(i)/h;if(y<lo||y>hi)continue;r+=col.getX(i);gr+=col.getY(i);b+=col.getZ(i);n++}n=n||1;return new THREE.Color(r/n,gr/n,b/n).convertLinearToSRGB().getHex()};
   const p=[];
   if(!tree){const c=pick(0,1);p.push([Ic(.56,0),c,0,.27,0,1,.72,1],[Ic(.32,0),c,.38,.16,.14,1,.72,1,1])}
@@ -1387,16 +1467,20 @@ for(const k in GEO){if(k==='stump'||k==='rockx')continue;const g=GEO[k],bb=(g.co
   NEARN[k]=[ia.length,ib.length];GEO[k]=out;g.dispose();lo.dispose()}
 {const draw=renderer.renderBufferDirect;renderer.renderBufferDirect=function(c,s,g,m,o,gr){const far=o.userData.far;
   if(far&&m.isMeshDepthMaterial){const{start,count}=g.drawRange;g.setDrawRange(far[0],far[1]);draw.call(this,c,s,g,m,o,gr);g.setDrawRange(start,count)}else draw.call(this,c,s,g,m,o,gr)}}
-const instKey=o=>!o?null:o.t==='tree'?o.k:o.t==='rock'?o.k:o.t==='stump'||o.t==='rockx'?o.t:null;
-const isTreeK=k=>TREE_KINDS.includes(k)||k==='pine'||k==='stump';
-function rebuildChunkInst(ch){const x0=ch.cx*CH,z0=ch.cz*CH,x1=Math.min(W,x0+CH),z1=Math.min(H,z0+CH),list={};
-  for(let y=z0;y<z1;y++)for(let x=x0;x<x1;x++){const k=instKey(obj[id(x,y)]);if(k)(list[k]=list[k]||[]).push(id(x,y))}
-  for(const k in GEO){const ids=list[k]||[];let im=ch.inst[k];
-    if(!im||im.userData.cap<ids.length){if(im)ch.g.remove(im);if(!ids.length){ch.inst[k]=null;continue}
-      im=new THREE.InstancedMesh(view(GEO[k],ch.sph),isTreeK(k)?vegMat:rockMat,Math.max(ids.length,8));im.userData.cap=Math.max(ids.length,8);if(NEARN[k]){const[n,f]=NEARN[k];im.userData.far=[n,f];if(ch.far)im.geometry.setDrawRange(n,f);else im.geometry.setDrawRange(0,n)}im.castShadow=im.receiveShadow=true;ch.inst[k]=im;ch.g.add(im)}
-    im.count=ids.length;ch.ids[k]=ids;
-    ids.forEach((i,n)=>{const x=i%W,y=(i/W)|0,h=hash(x,y,4),big=isTreeK(k)&&k!=='stump';_e.set(big?(hash(x,y,5)-.5)*.08:0,h*6.28,0);_q.setFromEuler(_e);const sc=big?.8+h*.45:.9+h*.3;
-      _m.compose(_v.set(x+.5+(big?(hash(x,y,8)-.5)*.25:0),gh(x,y)-.04,y+.5+(big?(hash(x,y,6)-.5)*.25:0)),_q,_s.set(sc,sc*(big?.85+hash(x,y,3)*.4:1),sc));im.setMatrixAt(n,_m)});
+const instKey=(o,i)=>!o?null:o.t==='tree'?o.k:o.t==='rock'?o.k:o.t==='ruin'?'ruin'+(i*7+((i/W)|0))%3:o.t==='stump'||o.t==='rockx'||PROPK[o.t]?o.t:null;
+const isTreeK=k=>TREE_KINDS.includes(k)||k==='pine'||k==='stump'||k==='deadtree';
+function rebuildChunkInst(ch){const x0=ch.ox,z0=ch.oz,x1=Math.min(W,x0+CH),z1=Math.min(H,z0+CH),list={};
+  for(let y=z0;y<z1;y++)for(let x=x0;x<x1;x++){const i=id(x,y),k=instKey(obj[i],i);if(k)(list[k]=list[k]||[]).push(i)}
+  for(const k in ch.inst)if(!list[k]){dropInst(ch.inst[k]);delete ch.inst[k]}
+  for(const k in list){const ids=list[k];let im=ch.inst[k];
+    if(!im||im.userData.cap<ids.length){if(im)dropInst(im);const cap=Math.ceil(ids.length/8)*8;
+      im=new THREE.InstancedMesh(view(GEO[k]),PROPK[k]||(isTreeK(k)?vegMat:rockMat),cap);im.userData.cap=cap;if(NEARN[k]){const[n,f]=NEARN[k];im.userData.far=[n,f];if(ch.far)im.geometry.setDrawRange(n,f);else im.geometry.setDrawRange(0,n)}im.castShadow=im.receiveShadow=true;ch.inst[k]=im;place(ch,im)}
+    im.count=ids.length;
+    ids.forEach((i,n)=>{const x=i%W,y=(i/W)|0,h=hash(x,y,4),prop=PROPK[k]&&k!=='deadtree',big=!prop&&isTreeK(k)&&k!=='stump';let yaw=h*6.28,sc=big?.8+h*.45:.9+h*.3,tall=big?.85+hash(x,y,3)*.4:1;
+      /* broken walls run the way their neighbours do, and the warning posts face the safe side */
+      if(prop){sc=1;tall=1;if(k==='wildsign')yaw=(h-.5)*.3;else if(k.startsWith('ruin'))yaw=obj[id(x-1,y)]?.t==='ruin'||obj[id(x+1,y)]?.t==='ruin'?0:Math.PI/2;else{sc=.85+h*.35;tall=1}}
+      _e.set(big?(hash(x,y,5)-.5)*.08:0,yaw,0);_q.setFromEuler(_e);
+      _m.compose(_v.set(x-x0+.5+(big?(hash(x,y,8)-.5)*.25:0),gh(x,y)-.04,y-z0+.5+(big?(hash(x,y,6)-.5)*.25:0)),_q,_s.set(sc,sc*tall,sc));im.setMatrixAt(n,_m)});
     im.instanceMatrix.needsUpdate=true}}
 
 /* people: the geometry is built in ./models/figure.js. Figures that look alike share it, counted so that a
@@ -1455,6 +1539,9 @@ function makeObj(o,i){const x=i%W,y=(i/W)|0,g=new THREE.Group();g.position.set(x
     u.fish=addM(g,Sp(.05,8,6),o.k==='voideel'?glow(0x3fe0e0,2.4):std(o.k==='tunny'?0x6a9ab8:o.k==='pike'?0x8a9a70:0x9aaab0,.3,.4),0,0,0);u.fish.scale.set(.6,.5,1.6);u.anim=1}
   else if(o.t==='fire'){g.add(new THREE.Mesh(mk([[Cy(.06,.07,.65,7),0x3e2a1c,0,.07,0,1,1,1,0,0,Math.PI/2,.3],[Cy(.06,.07,.65,7),0x2e1e14,0,.13,0,1,1,1,Math.PI/2,0,Math.PI/2,.3],...Array.from({length:8},(_,k)=>[disp(Ic(.08,0),3,.3,k),0x6a6660,Math.cos(k*.785)*.38,.04,Math.sin(k*.785)*.38,1,.7,1,k])]),VC({roughness:.9})));
     u.fl=[[0xff3a0a,.22,.6,5],[0xff8a1a,.15,.48,6],[0xffd060,.08,.32,8]].map(([c,r,h,k])=>{const m=addM(g,Co(r,h,8),new THREE.MeshBasicMaterial({color:lin(c).multiplyScalar(k),transparent:true,opacity:.85,blending:THREE.AdditiveBlending,depthWrite:false}),0,.14+h/2,0);return m});u.anim=1;u.fire=1}
+  else if(o.t==='campfire'){g.add(new THREE.Mesh(mk([...[0,1,2].map(k=>[Cy(.05,.065,.7,6),k%2?0x3e2a1c:0x2e1e14,Math.cos(k*2.1)*.13,.11,Math.sin(k*2.1)*.13,1,1,1,-k*2.1,0,1.25,.2]),...Array.from({length:9},(_,k)=>[disp(Ic(.11,0),3,.3,k),k%2?0x66625c:0x57534d,Math.cos(k*.7)*.48,.05,Math.sin(k*.7)*.48,1,.7,1,k,0,0,.12]),
+      [Bx(.9,.2,.24),0x4a3424,0,.12,-1.0,1,1,1,0,0,0,.14],[Bx(.24,.2,.8),0x3e2c1e,1.0,.12,.1,1,1,1,0,0,0,.14]]),stdVC));
+    u.fl=[[0xff3a0a,.19,.62,5],[0xff8a1a,.13,.46,6],[0xffd060,.07,.3,8]].map(([c,r,h,k])=>addM(g,Co(r,h,7),new THREE.MeshBasicMaterial({color:lin(c).multiplyScalar(k),transparent:true,opacity:.85,blending:THREE.AdditiveBlending,depthWrite:false}),0,.1+h/2,0));u.anim=1;u.fire=1}
   else if(o.t==='furnace'){g.add(new THREE.Mesh(mk([[Bx(1,1.15,.95),0x8a8279,0,.58,0,1,1,1,0,0,0,.08],[Bx(1.06,.12,1),0x5a5550,0,1.18,0],[Bx(.4,.9,.4),0x7a7269,.22,1.6,-.18,1,1,1,0,0,0,.08]]),stoneMat));u.glow=addM(g,Bx(.5,.36,.04),glow(0xff6a1a,5),0,.36,.47);addM(g,Bx(.62,.08,.1),std(0x2a2a2a,.5,.6),0,.57,.47);u.anim=1;u.fire=1}
   else if(o.t==='anvil'){g.add(new THREE.Mesh(mk([[Cy(.22,.26,.5,10),0x4a3628,0,.25,0]]),woodMat));const a=metal(0x3c3e44);addM(g,Bx(.22,.14,.18),a,0,.57,0);addM(g,Bx(.62,.12,.24),a,0,.69,0);addM(g,Co(.07,.26,6),a,.43,.69,0).rotation.z=-Math.PI/2}
   else if(o.t==='range'){addM(g,Bx(.9,.72,.8),std(0x26262a,.45,.8),0,.36,0);addM(g,Bx(.92,.04,.82),std(0x111114,.4,.8),0,.74,0);addM(g,Cy(.08,.08,1.4,8),std(0x26262a,.45,.8),-.28,1.45,-.25);u.glow=addM(g,Bx(.56,.18,.04),glow(0xff5a10,4),0,.28,.41);u.anim=1;u.fire=1}
@@ -1493,12 +1580,12 @@ function makeObj(o,i){const x=i%W,y=(i/W)|0,g=new THREE.Group();g.position.set(x
       g.add(new THREE.Mesh(mk([[Co(2.95,1.1,8),0xa06a3a,0,3.6,0,1,1,1,0,Math.PI/8,0,.05],[Cy(1.65,1.75,.45,8),0x8a8279,0,4.35,0,1,1,1,0,Math.PI/8,0,.04],[Co(1.85,.9,8),0x8a5a34,0,5.0,0,1,1,1,0,Math.PI/8,0,.05]]),roofMat));
       addM(g,Sp(.11,10,8),metal(0xe8b04a),0,5.55,0);addM(g,Cy(.015,.04,.35,6),metal(0xe8b04a),0,5.78,0);
       const bt=bannerTexture(sg);for(let k=0;k<4;k++){const a=Math.PI/4+k*Math.PI/2,ca=Math.cos(a),sa=Math.sin(a);
-        const bp=new THREE.Mesh(new THREE.PlaneGeometry(.55,1.15),new THREE.MeshStandardMaterial({map:bt,transparent:true,side:THREE.DoubleSide,roughness:.9}));bp.geometry.translate(0,-.575,0);bp.position.set(ca*2.55,3.25,sa*2.55);bp.rotation.y=Math.PI/2-a;g.add(bp);flags.push({m:bp,ph:k*1.7})}
+        const bp=new THREE.Mesh(new THREE.PlaneGeometry(.55,1.15),new THREE.MeshStandardMaterial({map:bt,transparent:true,side:THREE.DoubleSide,roughness:.9}));bp.geometry.translate(0,-.575,0);bp.position.set(ca*2.55,3.25,sa*2.55);bp.rotation.y=Math.PI/2-a;g.add(bp);BUILD.flags.push({m:bp,ph:k*1.7})}
       for(let k=0;k<4;k++){const a=k*Math.PI/2,ca=Math.cos(a),sa=Math.sin(a);addM(g,Bx(.13,.17,.13),winMat,ca*2.5,2.92,sa*2.5)}
     }}
   else if(o.t==='brazier'){g.add(new THREE.Mesh(mk([[Cy(.3,.2,.35,8),0x55504a,0,.5,0,1,1,1,0,0,0,.08],[Cy(.42,.36,.18,8),0x6a655c,0,.75,0,1,1,1,0,0,0,.06],[Bx(.07,.4,.07),0x3a3630,-.2,.2,-.2],[Bx(.07,.4,.07),0x3a3630,.2,.2,-.2],[Bx(.07,.4,.07),0x3a3630,0,.2,.24]]),stoneMat));
     u.fl=[[0xff3a0a,.3,.8,6],[0xff8a1a,.21,.62,7],[0xffd060,.11,.42,9]].map(([c,r,h,k])=>addM(g,Co(r,h,8),new THREE.MeshBasicMaterial({color:lin(c).multiplyScalar(k),transparent:true,opacity:.85,blending:THREE.AdditiveBlending,depthWrite:false}),0,.85+h/2,0));u.anim=1;u.fire=1;
-    if(!emitters.some(e=>e[0]===x+.5&&e[2]===y+.5))emitters.push([x+.5,1.6,y+.5,.35])}
+    BUILD.emitters.push([x+.5,1.6,y+.5,.35])}
   else if(o.t==='board'){g.rotation.y=o.face||0;
     g.add(new THREE.Mesh(mk([[Bx(.11,2.3,.11),0x4a3424,-.85,1.15,0],[Bx(.11,2.3,.11),0x4a3424,.85,1.15,0],[Bx(2.0,.09,.09),0x4a3424,0,2.32,0],[Bx(2.1,.05,.34),0x6e4a30,0,2.44,.02]]),woodMat));
     const bd=new THREE.Mesh(new THREE.BoxGeometry(1.9,1.25,.07),new THREE.MeshStandardMaterial({map:boardTexture(o.home||'Varnholt'),roughness:.85}));bd.position.set(0,1.62,.05);g.add(bd)}
@@ -1512,7 +1599,7 @@ function makeObj(o,i){const x=i%W,y=(i/W)|0,g=new THREE.Group();g.position.set(x
     addM(g,Bx(.11,.15,.11),winMat,.42,1.85,.3)}
   else if(o.t==='arch'){g.rotation.y=o.face||0;const sg=sigilOf(o.home||'Varnholt');
     g.add(new THREE.Mesh(mk([[Bx(.55,2.6,.55),0x9a9288,0,1.3,0,1,1,1,0,0,0,.07],[Bx(.7,.3,.7),0x8f887e,0,2.72,0],[Bx(.62,.34,2.5),0x9a9288,0,2.62,-1.0,1,1,1,0,0,0,.06],[Bx(.66,.14,2.54),0x7d766c,0,2.42,-1.0]]),stoneMat));
-    const bp=new THREE.Mesh(new THREE.PlaneGeometry(.48,.62),new THREE.MeshStandardMaterial({map:bannerTexture(sg),transparent:true,side:THREE.DoubleSide,roughness:.9}));bp.geometry.translate(0,-.31,0);bp.position.set(0,2.55,-1.0);g.add(bp);flags.push({m:bp,ph:x*.7+y*.3})}
+    const bp=new THREE.Mesh(new THREE.PlaneGeometry(.48,.62),new THREE.MeshStandardMaterial({map:bannerTexture(sg),transparent:true,side:THREE.DoubleSide,roughness:.9}));bp.geometry.translate(0,-.31,0);bp.position.set(0,2.55,-1.0);g.add(bp);BUILD.flags.push({m:bp,ph:x*.7+y*.3})}
   else if(o.t==='archpost'){g.add(new THREE.Mesh(mk([[Bx(.55,2.6,.55),0x9a9288,0,1.3,0,1,1,1,0,0,0,.07],[Bx(.7,.3,.7),0x8f887e,0,2.72,0]]),stoneMat))}
   else if(o.t==='flax'||o.t==='flaxx'){const sparse=o.t==='flaxx',stem=std(0x5a7a3a,.9),head=std(0x8aa8d8,.7),seed=std(0xc8a860,.8);
     for(let k=0;k<(sparse?5:16);k++){const a=hash(i,k,71)*6.28,r=hash(k,i,72)*.34,x=Math.cos(a)*r,z=Math.sin(a)*r,h=.55+hash(i,k,73)*.35;
@@ -1537,28 +1624,157 @@ function makeObj(o,i){const x=i%W,y=(i/W)|0,g=new THREE.Group();g.position.set(x
     for(let k=0;k<4;k++){const a=k*Math.PI/2+.4,p=addM(g,Bx(.16,1.05,.16),stone,Math.cos(a)*.42,.72,Math.sin(a)*.42);p.rotation.z=Math.cos(a)*.12;p.rotation.x=-Math.sin(a)*.12}
     u.orb=addM(g,Ic(.24,1),glow(c,4.2),0,1.12,0);u.ring=addM(g,new THREE.TorusGeometry(.42,.02,6,32),glow(c,2.4),0,1.12,0);u.ring.rotation.x=Math.PI/2;u.anim=1;u.fire=1}
   shade(g,o.t!=='spot');g.traverse(c=>c.userData.i=i);return g}
-const objMesh=new Array(W*H).fill(null),objRef=new Array(W*H).fill(undefined),animObjs=new Set();
+const objMesh=new Map(),animObjs=new Set(); /* tile index -> its group, for the chunks that are showing */
 const npcName=o=>o.name||NPC[o.k].n;
 /* Farming patches: the server sends your own crops; growth is drawn from the clock. */
 const CROPCOL={potato:0xb08954,cabbage:0x7ac74f,sweetcorn:0xf2c230,pumpkin:0xe07b28,moonberry:0x8a6fe0};
 let patchState=new Map();
 const CROPSTEM_MAT=std(0x4a7a34,.9),CROPFRUIT_MATS={};
-function paintPatch(i){const m=objMesh[i];if(!m||!m.userData.crop)return;const st=patchState.get(i),now=Date.now(),ready=st&&now>=st.readyAt,pr=st?Math.max(.12,Math.min(1,(now-st.plantedAt)/Math.max(1,st.readyAt-st.plantedAt))):0,bucket=!st?0:ready?9:1+Math.floor(pr*7);
+function paintPatch(i){const m=objMesh.get(i);if(!m||!m.userData.crop)return;const st=patchState.get(i),now=Date.now(),ready=st&&now>=st.readyAt,pr=st?Math.max(.12,Math.min(1,(now-st.plantedAt)/Math.max(1,st.readyAt-st.plantedAt))):0,bucket=!st?0:ready?9:1+Math.floor(pr*7);
   if(m.userData.pb===bucket)return;m.userData.pb=bucket;const cg=m.userData.crop;while(cg.children.length){const ch=cg.children[0];cg.remove(ch);if(ch.geometry)ch.geometry.dispose()}if(!st)return;
   const stem=CROPSTEM_MAT,fruit=CROPFRUIT_MATS[st.crop]||(CROPFRUIT_MATS[st.crop]=std(CROPCOL[st.crop]||0x7ac74f,.75));
   for(let k=0;k<9;k++){const x=-.3+(k%3)*.3,z=-.3+((k/3)|0)*.3,h=(.16+.5*pr)*(.85+hash(i,k,81)*.3);
     const s=addM(cg,Cy(.012,.02,h,4),stem,x,.14+h/2,z);s.rotation.z=(hash(k,i,82)-.5)*.2;
     if(ready)addM(cg,Sp(.075,7,6),fruit,x,.2+h,z)}}
-setInterval(()=>{if(!NET.online)return;for(let i=0;i<W*H;i++)if(obj[i]&&obj[i].t==='patch')paintPatch(i)},4000);
+const paintPatches=()=>{for(const ch of stream.live.values())for(const i of ch.patches)paintPatch(i)};
+setInterval(()=>{if(NET.online)paintPatches()},4000);
 function openPlant(objectId){ctx='plant';const lv=L('farming');
   dialog(`<h2>Farming patch</h2><p class="muted">Plant a seed and it grows in real time — come back when it is ready. Your Farming level is ${lv}.</p><div class="list">${GD.crops.map(c=>{const held=S.inv.some(s=>s&&s.id===c.seed);return`<div class="li"><img src="${icon(c.seed)}" alt=""><span>${esc(c.name)} — level ${c.level}, ready in ${Math.round(c.growMs/60000)} min${held?'':' · no seeds in pack'}</span><button data-plant="${c.seed}" ${held&&lv>=c.level?'':'disabled'}>Plant</button></div>`}).join('')}</div>`,()=>{box.querySelectorAll('[data-plant]').forEach(b=>b.onclick=()=>{NET.plant(objectId,b.dataset.plant);closeDlg()})})}
-function syncObjs(){const dirty=new Set();
-  for(let i=0;i<W*H;i++){const o=obj[i],old=objRef[i];if(old===o)continue;objRef[i]=o;const ch=chunkOf(i%W,(i/W)|0);if(instKey(o)||instKey(old))dirty.add(ch);if(GLOWR[o?.t]||GLOWR[old?.t])ch.glowDue=true; /* a new fire or a relit hearth gets its pool of light */
-    if(objMesh[i]){objMesh[i].parent&&objMesh[i].parent.remove(objMesh[i]);animObjs.delete(objMesh[i]);objMesh[i]=null;const ni=npcList.findIndex(n=>n.i===i);if(ni>=0)npcList.splice(ni,1)}
-    if(o&&!instKey(o)){const m=makeObj(o,i);objMesh[i]=m;ch.g.add(m);if(m.userData.anim)animObjs.add(m);if(o.t==='npc'&&!npcList.some(n=>n.i===i))npcList.push({i,k:o.k,name:npcName(o)});if(o.t==='npc'&&o.k==='villager'&&CAPITAL&&o.home===CAPITAL.name&&!millers.some(mm=>mm.i===i))millers.push({i,g:m,hx:i%W,hy:(i/W)|0,tx:i%W,ty:(i/W)|0,next:performance.now()+1500+Math.random()*4000})}}
-  dirty.forEach(rebuildChunkInst)}
+/* ---------- merging ----------
+   Props that never move are merged into one mesh per look for the whole chunk: the same picture for
+   a small fraction of the draw calls. */
+const _bm=new THREE.Matrix4(),_nm=new THREE.Matrix3(),_bv=new THREE.Vector3(),WHITE=new THREE.Color(1,1,1);
+function mergeMeshes(meshes,ox,oz,inv,tints,mapped=true){let nv=0,ni=0;const ranges=[];
+  for(const m of meshes){const g=m.geometry,c=g.attributes.position.count;ranges.push([nv,c]);nv+=c;ni+=g.index?g.index.count:c}
+  /* packed small: one byte a side for normals, two for colour, and no UVs where nothing reads them */
+  const pos=new Float32Array(nv*3),nor=new Int8Array(nv*3),col=new Uint16Array(nv*3),uv=mapped?new Float32Array(nv*2):null,u16=v=>v<=0?0:v>=1?65535:v*65535+.5|0,idx=nv>65535?new Uint32Array(ni):new Uint16Array(ni);let ip=0;
+  meshes.forEach((m,n)=>{const g=m.geometry,[at,c]=ranges[n],P_=g.attributes.position,N=g.attributes.normal,U_=g.attributes.uv,C=g.attributes.color,mat=m.material,tint=tints?tints[n]:null,useC=C&&(!tint||mat.vertexColors),tc=tint||WHITE,bare=!tint&&mat.vertexColors?.1:1;
+    if(inv){m.updateWorldMatrix(true,false);_bm.multiplyMatrices(inv,m.matrixWorld)}else{m.updateWorldMatrix(true,false);_bm.copy(m.matrixWorld);_bm.elements[12]-=ox;_bm.elements[14]-=oz}
+    _nm.getNormalMatrix(_bm);
+    for(let i=0;i<c;i++){const a=at+i;_bv.fromBufferAttribute(P_,i).applyMatrix4(_bm);pos[a*3]=_bv.x;pos[a*3+1]=_bv.y;pos[a*3+2]=_bv.z;
+      _bv.fromBufferAttribute(N,i).applyMatrix3(_nm).normalize();nor[a*3]=Math.round(_bv.x*127);nor[a*3+1]=Math.round(_bv.y*127);nor[a*3+2]=Math.round(_bv.z*127);
+      col[a*3]=u16((useC?C.getX(i):bare)*tc.r);col[a*3+1]=u16((useC?C.getY(i):bare)*tc.g);col[a*3+2]=u16((useC?C.getZ(i):bare)*tc.b);
+      if(U_&&uv){uv[a*2]=U_.getX(i);uv[a*2+1]=U_.getY(i)}}
+    const ix=g.index;if(ix)for(let i=0;i<ix.count;i++)idx[ip++]=ix.getX(i)+at;else for(let i=0;i<c;i++)idx[ip++]=at+i;g.dispose()});
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(pos,3));geo.setAttribute('normal',new THREE.BufferAttribute(nor,3,true));geo.setAttribute('color',new THREE.BufferAttribute(col,3,true));if(uv)geo.setAttribute('uv',new THREE.BufferAttribute(uv,2));geo.setIndex(new THREE.BufferAttribute(idx,1));geo.computeBoundingSphere();
+  return{geo,ranges}}
+/* plain materials that differ only in colour become one vertex-coloured material. Anything with its
+   own shader hook, glow or see-through keeps the material it has. */
+const bakeCache=new Map(),metalVC=VC({roughness:.34,metalness:.82}),figMat=VC({roughness:.7});cutaway(metalVC);
+function bakeMat(m){if(!m.isMeshStandardMaterial||m.transparent||m===winMat||m.emissive.getHex()||Object.prototype.hasOwnProperty.call(m,'customProgramCacheKey'))return[m,null];
+  if(!m.map&&!m.normalMap&&m.side===THREE.FrontSide&&!m.flatShading)return[m.metalness>.4?metalVC:stdVC,m.color];
+  const key=[m.roughness,m.metalness,m.side,m.flatShading?1:0,m.map&&m.map.uuid,m.normalMap&&m.normalMap.uuid,m.bumpMap&&m.bumpMap.uuid,m.bumpScale].join();
+  let s=bakeCache.get(key);if(!s)bakeCache.set(key,s=VC({roughness:m.roughness,metalness:m.metalness,side:m.side,flatShading:m.flatShading,map:m.map,normalMap:m.normalMap,bumpMap:m.bumpMap,bumpScale:m.bumpScale}));
+  return[s,m.color]}
+const byLook=meshes=>{const out=new Map();for(const mesh of meshes){const[mat,tint]=bakeMat(mesh.material),key=mat.uuid+(mesh.castShadow?'c':'')+(mesh.receiveShadow?'r':'');let e=out.get(key);if(!e)out.set(key,e={mat,cast:mesh.castShadow,recv:mesh.receiveShadow,meshes:[],tints:[]});e.meshes.push(mesh);e.tints.push(tint)}return out.values()};
+const hasMap=m=>!!(m.map||m.normalMap||m.bumpMap);
+/* a chunk's merged meshes are never read again once the GPU has them (taps use the boxes), so the
+   copy in ordinary memory is let go */
+const uploadOnly=geo=>{const gone=function(){this.array=null};for(const k in geo.attributes)if(k!=='aFade')geo.attributes[k].onUpload(gone);geo.index.onUpload(gone);return geo};
+const lookMesh=(e,geo)=>{const m=new THREE.Mesh(geo,e.mat);m.castShadow=e.cast;m.receiveShadow=e.recv;return m};
+/* merge the still meshes that hang straight off one group (or anywhere under it), in its own space */
+function compact(group,deep=true,skip){const list=[];
+  if(deep)group.traverse(c=>{if(c.isMesh&&!c.userData.dyn&&c.visible&&!c.children.length)list.push(c)});
+  else for(const c of group.children)if(c.isMesh&&c.visible&&!c.children.length&&!(skip&&skip.has(c)))list.push(c);
+  if(list.length<2)return;group.updateWorldMatrix(true,true);const inv=group.matrixWorld.clone().invert();
+  for(const e of byLook(list)){const{geo}=mergeMeshes(e.meshes,0,0,inv,e.tints,hasMap(e.mat)),m=lookMesh(e,geo);m.userData.i=group.userData.i;for(const old of e.meshes)old.parent.remove(old);group.add(m)}}
+/* a townsperson only turns their head, swings their arms and breathes, so the rest is one piece */
+function compactFigure(f){const anchors=[f.g,f.head,...f.arms.map(a=>a.sh)],own=new Set(anchors);f.g.updateWorldMatrix(true,true);
+  for(const a of anchors){const list=[],walk=o=>{for(const c of o.children){if(own.has(c))continue;if(c.isMesh&&c.visible&&!c.children.length&&c!==f.torso&&!f.pads.includes(c))list.push(c);else walk(c)}};walk(a);if(!list.length)continue;
+    const inv=a.matrixWorld.clone().invert(),metals=list.filter(m=>m.material.metalness>.4),rest=list.filter(m=>m.material.metalness<=.4);
+    for(const[set,mat]of[[rest,figMat],[metals,metalVC]]){if(!set.length)continue;const{geo}=mergeMeshes(set,0,0,inv,set.map(m=>m.material.color)),m=new THREE.Mesh(geo,mat);m.castShadow=m.receiveShadow=true;m.userData.i=f.g.parent.userData.i;for(const old of set)old.parent.remove(old);a.add(m)}}}
 
-let roofMap=null;function roofAt(x,y){if(!roofMap){roofMap=new Map();for(const r of roofs)for(let rx=r.x0;rx<=r.x1;rx++)for(let ry=r.y0;ry<=r.y1;ry++)roofMap.set(ry*W+rx,r)}return roofMap.get(y*W+x)}
+/* ---------- chunks: built as they come into range, a slice a frame, and let go behind you ---------- */
+/* these can change while you watch, so each keeps a group of its own */
+const OWNT=new Set(['spot','fire','patch','flax','flaxx','hearth','npc']);
+function addObject(ch,i,o,live){BUILD=ch;const m=makeObj(o,i);BUILD=null;const u=m.userData;
+  for(const k of['fl','glow','jet','orb','ring','fish','rings'])if(u[k])for(const c of[].concat(u[k]))c.userData.dyn=true;
+  for(const f of ch.flags)f.m.userData.dyn=true;
+  if(u.fig){m.userData.i=i;compactFigure(u.fig)}
+  else if(o.t==='patch')compact(m,false);
+  else if(o.t!=='spot'){
+    if(live||OWNT.has(o.t))compact(m);
+    else{ /* its still parts go into the chunk's merged meshes; a box remembers where to tap it */
+      m.updateMatrixWorld(true);ch.picks.push({i,box:new THREE.Box3().setFromObject(m)});ch.baked.add(i);ch.bake.push(m);
+      let moving=false;m.traverse(c=>{if(c.isMesh&&c.userData.dyn)moving=true});if(!moving)return}}
+  ch.objs.set(i,m);ch.g.add(m)}
+function*chunkSteps(ch){
+  buildTerrain(ch);yield;
+  buildGrass(ch);yield;
+  yield*buildScenery(ch);yield;
+  for(const hi of houseBins.get(ch.key)||[]){houseCorners(ch,hi);houseRoof(ch,hi);houseForge(ch,hi);houseSign(ch,hi);houseBank(ch,hi);houseDoor(ch,hi);yield}
+  for(const d of gateBins.get(ch.key)||[]){cityGate(ch,d);yield}
+  for(const f of settFlags.get(ch.key)||[])settFlag(ch,f);
+  const x1=Math.min(W,ch.ox+CH),z1=Math.min(H,ch.oz+CH);
+  for(let y=ch.oz;y<z1;y++)for(let x=ch.ox;x<x1;x++){if(tl(x,y)!==12)continue;const hz=tl(x-1,y)===12||tl(x+1,y)===12,vt=tl(x,y-1)===12||tl(x,y+1)===12;if(hz&&vt){towerFlag(ch,x,y);yield}}
+  let n=0;
+  for(let y=ch.oz;y<z1;y++)for(let x=ch.ox;x<x1;x++){const i=id(x,y),o=obj[i];if(!o||instKey(o,i))continue;addObject(ch,i,o);if(o.t==='npc'||o.t==='pavilion'||!(++n%4))yield}
+  rebuildChunkInst(ch);yield;
+  for(const f of ch.flags)f.m.userData.dyn=true;
+  const still=[];
+  for(const root of ch.bake){root.traverse(c=>{if(c.isMesh&&!c.userData.dyn)still.push(c)});root.updateMatrixWorld(true)}
+  const looks=[...byLook(still)];
+  for(const e of looks){const{geo}=mergeMeshes(e.meshes,ch.ox,ch.oz,null,e.tints,hasMap(e.mat));for(const m of e.meshes)m.parent&&m.parent.remove(m);place(ch,lookMesh(e,uploadOnly(geo)));yield}
+  ch.bake=[];
+  bakeRoofs(ch)}
+const roofMap=new Map();const roofAt=(x,y)=>roofMap.get(y*W+x);
+function makeChunk(cx,cz){const ch={cx,cz,key:cz*NCX+cx,ox:cx*CH,oz:cz*CH,g:new THREE.Group(),sph:new THREE.Sphere(new THREE.Vector3(cx*CH+CH/2,1.5,cz*CH+CH/2),CH*.75+4),
+    inst:{},grass:null,terrain:null,glow:null,glowDue:true,far:false,up:false,windows:[],objs:new Map(),baked:new Set(),picks:[],bake:[],flags:[],doors:[],emitters:[],roofGroups:[],roofs:[],npcs:[],millers:[],patches:new Set()};
+  return{chunk:ch,steps:chunkSteps(ch)}}
+/* what a showing chunk adds to the lists the frame loop walks */
+function addLive(ch,i){const o=obj[i],m=ch.objs.get(i);if(!o)return;
+  if(m){objMesh.set(i,m);if(m.userData.anim)animObjs.add(m)}
+  if(o.t==='npc'){const n={i,k:o.k,name:npcName(o)};ch.npcs.push(n);npcList.push(n);
+    if(m&&o.k==='villager'&&CAPITAL&&o.home===CAPITAL.name){const mm={i,g:m,hx:i%W,hy:(i/W)|0,tx:i%W,ty:(i/W)|0,next:performance.now()+1500+Math.random()*4000};ch.millers.push(mm);millers.push(mm)}}
+  if(o.t==='patch'){ch.patches.add(i);paintPatch(i)}}
+const without=(list,items)=>{for(const it of items){const n=list.indexOf(it);if(n>=0)list.splice(n,1)}};
+function dropLive(ch,i){const m=ch.objs.get(i);if(m){if(objMesh.get(i)===m)objMesh.delete(i);animObjs.delete(m)}
+  const n=ch.npcs.filter(n=>n.i===i),mm=ch.millers.filter(n=>n.i===i);without(npcList,n);without(millers,mm);without(ch.npcs,n);without(ch.millers,mm);ch.patches.delete(i)}
+function freeTree(root){const inst=[];root.traverse(c=>{if(c.isInstancedMesh)inst.push(c);else if(c.isMesh&&!c.geometry.userData.src)c.geometry.dispose()});inst.forEach(dropInst)}
+function chunkReady(ch){ch.up=true;scene.add(ch.g);
+  flags.push(...ch.flags);doors.push(...ch.doors);emitters.push(...ch.emitters);roofs.push(...ch.roofs);
+  for(const r of ch.roofs)for(let x=r.x0;x<=r.x1;x++)for(let y=r.y0;y<=r.y1;y++)roofMap.set(id(x,y),r);
+  const x1=Math.min(W,ch.ox+CH),z1=Math.min(H,ch.oz+CH);
+  for(let y=ch.oz;y<z1;y++)for(let x=ch.ox;x<x1;x++){const i=id(x,y),o=obj[i];if(o&&!instKey(o,i))addLive(ch,i)}
+  cullNow=true;renderer.shadowMap.needsUpdate=true}
+function chunkDrop(ch){
+  if(ch.up){scene.remove(ch.g);ch.up=false;without(flags,ch.flags);without(doors,ch.doors);without(emitters,ch.emitters);without(roofs,ch.roofs);
+    for(const r of ch.roofs)for(let x=r.x0;x<=r.x1;x++)for(let y=r.y0;y<=r.y1;y++)roofMap.delete(id(x,y));
+    for(const i of[...ch.objs.keys(),...ch.patches,...ch.npcs.map(n=>n.i)])dropLive(ch,i)}
+  freeTree(ch.g);for(const root of ch.bake)freeTree(root);for(const r of ch.roofGroups)freeTree(r.grp);
+  heights.drop(ch.cx,ch.cz)}
+const stream=makeStreamer({size:CH,ncx:NCX,ncz:NCZ,hysteresis:16,make:makeChunk,ready:chunkReady,drop:chunkDrop,now:()=>performance.now()});
+cv.addEventListener('webglcontextrestored',()=>{stream.clear();planX=-1e9;veil(true)});
+/* apply what has changed since the last call: only the chunks concerned do any work */
+function syncObjs(){if(!objDirty.size)return;const redo=new Set();
+  for(const i of objDirty){const k=chunkKey(i%W,(i/W)|0),o=obj[i];
+    if(stream.building(k))stream.rebuild(k);
+    const ch=stream.live.get(k);if(!ch)continue;
+    ch.glowDue=true; /* a new fire or a relit hearth gets its pool of light */
+    if(ch.baked.has(i)){stream.rebuild(k);continue}
+    const old=ch.objs.get(i);dropLive(ch,i);if(old){ch.g.remove(old);ch.objs.delete(i);freeTree(old)}
+    if(o&&!instKey(o,i)){addObject(ch,i,o,true);addLive(ch,i)}
+    redo.add(ch)}
+  redo.forEach(rebuildChunkInst);objDirty.clear();cullNow=true}
+
+/* The ring round the player: a little past where the haze closes, so nothing is seen arriving. */
+const ringR=()=>Q.fog+14,NEARR=36;
+let planX=-1e9,planY=-1e9,planYaw=0,veiled=false,veilEl=null,wakeN=0;
+function veil(on){if(on===veiled)return;veiled=on;
+  if(!veilEl){veilEl=document.createElement('div');veilEl.style.cssText='position:absolute;inset:0;background:#0a0d12;pointer-events:none;opacity:0';cv.after(veilEl)}
+  veilEl.style.transition=on?'none':'opacity .45s';veilEl.style.opacity=on?'1':'0'}
+function planStream(x,y){planX=x;planY=y;planYaw=yaw;stream.plan(x+.5,y+.5,ringR(),-Math.sin(yaw),-Math.cos(yaw))}
+function streamFrame(x,y){
+  if(Math.hypot(x-planX,y-planY)>4||Math.abs(yaw-planYaw)>.7||frameN%45===0)planStream(x,y);
+  moveWater(x,y);
+  const miss=stream.nearestMissing();stream.work(veiled?24:miss<NEARR?12:4);
+  if(veiled&&stream.nearestMissing()>NEARR)veil(false);
+  if(!NET.online&&++wakeN%6===0)monWake()}
+/* build everything within `r` now, behind the loading screen (and for the camera rig) */
+async function buildAround(r,say){planStream(P.x,P.y);
+  const total=stream.pending();
+  while(stream.nearestMissing()<r){stream.work(40);if(say){say(1-stream.pending()/Math.max(1,total));await new Promise(f=>setTimeout(f,0))}}}
+
 /* player and gear */
 let pl=figure({tunic:0x3d5a80,hair:0x3a2416,legs:0x3b3328,skin:0xd09a78});scene.add(pl.g);
 let hand=pl.arms[1].el;
@@ -1686,7 +1902,16 @@ function updateGear(){
 /* monsters */
 /* creatures are built in ./models/creatures.js; every one of a kind shares its geometry */
 function monModel(m){const r=creature(m.k,modelMat(),ghostMat());r.g.traverse(c=>c.userData.m=m);scene.add(r.g);return r}
-mons.forEach(m=>{m.r=monModel(m);m.rot=0});
+/* Offline, only the creatures near you are alive: models are lent from a pool by kind, and made a
+   few at a time so that arriving somewhere new never stalls a frame. */
+const monPool=new Map();
+function retire(m){scene.remove(m.r.g);let p=monPool.get(m.k);if(!p)monPool.set(m.k,p=[]);if(p.length<3)p.push(m.r);m.r=null;m.live=0}
+function monWake(all){if(NET.online)return;let made=0;
+  for(const m of monGrid.near(P.x,P.y,48)){if(m.live)continue;
+    const p=monPool.get(m.k);if(p&&p.length){m.r=p.pop();m.r.g.traverse(c=>c.userData.m=m);m.r.g.rotation.set(0,0,0);scene.add(m.r.g)}
+    else{if(made>=3&&!all)continue;made++;m.r=monModel(m)}
+    m.live=1;m.near=true;m.px=m.x;m.py=m.y;m.dead=0;m.hp=MD[m.k].hp;mons.push(m)}
+  for(let i=mons.length-1;i>=0;i--){const m=mons[i];if(!m.ag&&Math.max(Math.abs(m.x-P.x),Math.abs(m.y-P.y))>64){retire(m);mons.splice(i,1)}}}
 
 /* smoke and floating motes */
 const smokeTex=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),r=x.createRadialGradient(32,32,2,32,32,30);r.addColorStop(0,'rgba(235,235,235,.6)');r.addColorStop(1,'rgba(235,235,235,0)');x.fillStyle=r;x.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)})();
@@ -1739,7 +1964,7 @@ function trim(root,d){root.updateMatrixWorld(true);root.traverse(c=>{if(!c.isMes
   if(u.rad===undefined){const g=c.geometry;if(!g.boundingSphere)g.computeBoundingSphere();u.rad=g.boundingSphere.radius*c.matrixWorld.getMaxScaleOnAxis();u.cast=c.castShadow}
   c.layers.set(u.rad>d*.0032?0:1);c.castShadow=u.cast&&u.rad>.1})}
 function cull(){camera.getWorldDirection(_fwd);const far=scene.fog.far;
-  for(const ch of chunks){const c=ch.sph.center,dx=c.x-camT.x,dz=c.z-camT.z,d=Math.hypot(dx,dz);
+  for(const ch of stream.live.values()){const c=ch.sph.center,dx=c.x-camT.x,dz=c.z-camT.z,d=Math.hypot(dx,dz);
     /* fog is measured along the view, so that is what decides whether a chunk can be seen at all */
     ch.g.visible=(c.x-camera.position.x)*_fwd.x+(c.y-camera.position.y)*_fwd.y+(c.z-camera.position.z)*_fwd.z<far+12&&d<far+24;
     if(!ch.g.visible)continue;if(ch.grass)ch.grass.visible=d<Q.grass;
@@ -1757,7 +1982,7 @@ function placeSun(){_sr.crossVectors(UP,SUN).normalize();_su.crossVectors(SUN,_s
   if(moved||frameN%2===0)renderer.shadowMap.needsUpdate=true}
 let yaw=.55,pitch=.6,dist=10.5,camT=new THREE.Vector3(P.x+.5,0,P.y+.5),lastNow=performance.now();
 const lerpAng=(a,b,t)=>{const d=((b-a+Math.PI)%(Math.PI*2)+Math.PI*2)%(Math.PI*2)-Math.PI;return a+d*t};
-let pRot=0,frameN=0,walkPhase=0,walkAmt=0,pEx=P.x,pEy=P.y,rEx=null,rEy=null;const V=new THREE.Vector3();
+let renderMs=0,pRot=0,frameN=0,walkPhase=0,walkAmt=0,pEx=P.x,pEy=P.y,rEx=null,rEy=null;const V=new THREE.Vector3();
 function proj(x,y,z){V.set(x,y,z).project(camera);return V.z<1&&V.z>-1?[(V.x+1)/2*cw,(1-V.y)/2*ch]:null}
 /* 0..1 height of a chopping swing: raised slowly, held a beat, brought down hard. */
 function swingUp(now){const k=now/900%1;if(k<.6){const u=k/.6;return u*u*(3-2*u)}if(k<.7)return 1;const d=Math.min(1,(k-.7)/.14);return 1-d*d}
@@ -1773,6 +1998,9 @@ function frame(now){
   if(rEx===null||Math.hypot(ex-rEx,ey-rEy)>2.5){rEx=ex;rEy=ey}
   const fk=1-Math.exp(-dt*20);rEx+=(ex-rEx)*fk;rEy+=(ey-rEy)*fk;ex=rEx;ey=rEy;
   const py=gh(ex,ey);
+  /* a teleport: jump the camera and draw a veil over the country until it is built */
+  if(Math.hypot(camT.x-ex-.5,camT.z-ey-.5)>24){camT.set(ex+.5,py,ey+.5);veil(true);planX=-1e9}
+  streamFrame(ex,ey);
   updateGear();updatePet(now,ex,ey);
   for(const r of remotes.values()){let rt=Math.min(1,t0);if(t0>1&&(r.x!==r.px||r.y!==r.py))rt=Math.min(t0,1.3);
     let rx=r.px+(r.x-r.px)*rt,ry=r.py+(r.y-r.py)*rt;
@@ -1785,7 +2013,7 @@ function frame(now){
   const pdx=ex-pEx,pdy=ey-pEy,pDist=Math.hypot(pdx,pdy);pEx=ex;pEy=ey;
   for(const g of grounds.values())if(g.y0!==undefined)g.m.position.y=g.y0+Math.sin(now/500+g.x*2+g.y)*0.045;
   for(const fl of flags){fl.m.rotation.y=Math.sin(now/340+fl.ph)*.16;fl.m.rotation.z=Math.sin(now/520+fl.ph*1.7)*.045}
-  for(let mi=millers.length-1;mi>=0;mi--){const mm=millers[mi];if(objMesh[mm.i]!==mm.g){millers.splice(mi,1);continue}
+  for(let mi=millers.length-1;mi>=0;mi--){const mm=millers[mi];if(objMesh.get(mm.i)!==mm.g){millers.splice(mi,1);continue}
     const gx=mm.g.position.x-.5,gz=mm.g.position.z-.5,dx=mm.tx-gx,dz=mm.ty-gz,dd=Math.hypot(dx,dz);
     if(dd>.06){const step=Math.min(dd,dt*1.15);mm.g.position.x+=dx/dd*step;mm.g.position.z+=dz/dd*step;mm.g.position.y=hW(mm.g.position.x,mm.g.position.z);mm.g.rotation.y=Math.atan2(dx,dz)}
     else if(now>mm.next){let placed=false;for(let tr=0;tr<12&&!placed;tr++){const nx=mm.hx+RI(-3,3),ny=mm.hy+RI(-3,3);if((nx!==mm.hx||ny!==mm.hy)&&passable(nx,ny)&&CAPITAL&&Math.hypot(nx-CAPITAL.x,ny-CAPITAL.y)<=9.5){mm.tx=nx;mm.ty=ny;placed=true}}mm.next=now+(placed?400:2600+Math.random()*4200)}}
@@ -1858,7 +2086,9 @@ function frame(now){
   const inside=roofAt(P.x,P.y)?1:0;lantern.position.set(ex+.5+Math.sin(yaw)*.9,py+2.5,ey+.5+Math.cos(yaw)*.9);lantern.intensity=Math.max(NIGHT*1.35,inside*.7);
   sky.position.set(camT.x,0,camT.z);skyDome.position.set(camT.x,0,camT.z);
   const hurt=S.hp<maxHp()*.3&&S.hp>0?.5+Math.sin(now/250)*.25:Math.max(0,1-(now-P.hitT)/350)*.6;
+  const drawT=performance.now();
   if(useComposer()){grade.uniforms.uHurt.value=hurt;composer.render()}else renderer.render(scene,camera);
+  renderMs=performance.now()-drawT;
   updateProjectiles(now);overlay(now,t,ex,ey,py);drawMini();requestAnimationFrame(frame)}
 
 function drawBubble(p,text){og.font='600 12px Manrope,system-ui';const words=text.split(/\s+/),lines=[];let line='';
@@ -1893,8 +2123,16 @@ function overlay(now,t,ex,ey,py){og.setTransform(dpr,0,0,dpr,0,0);og.clearRect(0
     og.strokeText(tx,x,p[1]);og.fillStyle=s.d?(s.me?'#ff6a5a':'#ffffff'):'#8ab8ff';og.fillText(tx,x,p[1]);og.globalAlpha=1}}
 
 const mini=$('mini'),mg=mini.getContext('2d'),MC=['#4e6a2c','#2a5a6e','#9a8460','#b8a278','#6a4c34','#8a847c','#6a645a','#6a4a2c','#4a4430','#3e3a36','#b0a898','#c8c0b0','#8a847c'];
-const base=document.createElement('canvas');base.width=W;base.height=H;{const bg=base.getContext('2d');for(let y=0;y<H;y++)for(let x=0;x<W;x++){const o=obj[id(x,y)];bg.fillStyle=o&&o.t==='tree'?'#26381e':MC[tl(x,y)];bg.fillRect(x,y,1,1)}}
-function drawMini(){mg.clearRect(0,0,80,80);mg.save();mg.beginPath();mg.arc(40,40,40,0,7);mg.clip();mg.translate(40,40);mg.rotate(yaw);mg.scale(2,2);mg.translate(-P.x-.5,-P.y-.5);mg.imageSmoothingEnabled=false;mg.drawImage(base,0,0);
+/* only the country round you is painted, and again once you near its edge */
+const MW=128,base=document.createElement('canvas');base.width=base.height=MW;
+const bg=base.getContext('2d'),miniImg=bg.createImageData(MW,MW),rgb=h=>[1,3,5].map(k=>parseInt(h.slice(k,k+2),16)),MCR=MC.map(rgb),TREEC=rgb('#26381e'),OUTC=rgb('#2a5a6e');
+let miniX=-1e9,miniY=-1e9;
+function paintMini(){miniX=P.x-MW/2;miniY=P.y-MW/2;const d=miniImg.data;
+  for(let j=0;j<MW;j++)for(let i=0;i<MW;i++){const x=miniX+i,y=miniY+j,o=inb(x,y)?obj[id(x,y)]:null,c=!inb(x,y)?OUTC:o&&(o.t==='tree'||o.t==='deadtree')?TREEC:MCR[tl(x,y)],k=(j*MW+i)*4;d[k]=c[0];d[k+1]=c[1];d[k+2]=c[2];d[k+3]=255}
+  bg.putImageData(miniImg,0,0)}
+function drawMini(){mg.clearRect(0,0,80,80);mg.save();mg.beginPath();mg.arc(40,40,40,0,7);mg.clip();mg.translate(40,40);mg.rotate(yaw);mg.scale(2,2);mg.translate(-P.x-.5,-P.y-.5);mg.imageSmoothingEnabled=false;
+  if(Math.abs(P.x-miniX-MW/2)>32||Math.abs(P.y-miniY-MW/2)>32)paintMini();mg.drawImage(base,miniX,miniY);
+  if(P.y<WG.deepwildY+40){mg.strokeStyle='#c2452e';mg.lineWidth=.7;mg.beginPath();mg.moveTo(P.x-40,WG.deepwildY);mg.lineTo(P.x+40,WG.deepwildY);mg.stroke()}
   mg.fillStyle='#ff5a4a';for(const m of mons)if(!m.dead&&m.ag)mg.fillRect(m.x,m.y,1,1);mg.fillStyle='#ffd866';for(const n of npcList)mg.fillRect(n.i%W,(n.i/W)|0,1,1);if(storyTgt){mg.fillStyle='#ffb020';mg.beginPath();mg.arc(storyTgt[0]+.5,storyTgt[1]+.5,1.6,0,7);mg.fill()}mg.restore();
   mg.fillStyle='#fff';mg.beginPath();mg.arc(40,40,2.5,0,7);mg.fill()}
 
@@ -1914,9 +2152,11 @@ function tap(cx,cy,menu){if(sheet.classList.contains('open'))sheet.classList.rem
   }
   const go=t=>t.rp&&!menu?duel(t.rp):!menu&&!t.m&&groundAt(t.tx,t.ty)!==null?(setHint('Take '+I[grounds.get(groundAt(t.tx,t.ty)).k].n.toLowerCase()),cheb(P.x,P.y,t.tx,t.ty)<=1?takeGround(groundAt(t.tx,t.ty)):(walkTo(t.tx,t.ty),pendingPick={x:t.tx,y:t.ty})):menu?openCtx(t,cx,cy):t.m?doMon(t.m):t.o?(setHint(label(t.o)),interact(t.tx,t.ty,t.o)):(setHint('Walk here'),walkTo(t.tx,t.ty));const r=cv.getBoundingClientRect();NDC.set((cx-r.left)/r.width*2-1,-((cy-r.top)/r.height)*2+1);ray.setFromCamera(NDC,camera);
   const near=(o,r=40)=>Math.abs(o.position.x-P.x)+Math.abs(o.position.z-P.y)<r*2;
-  const hits=ray.intersectObjects([...chunks.filter(c=>c.g.visible&&Math.hypot(c.sph.center.x-camT.x,c.sph.center.z-camT.z)<60).map(c=>c.terrain),...objMesh.filter(o=>o&&o.parent.visible&&near(o)),...mons.filter(m=>!m.dead&&m.near!==false).map(m=>m.r.g),...[...remotes.values()].map(r=>r.f.g)],true);
+  const close=[...stream.live.values()].filter(c=>c.g.visible&&Math.hypot(c.sph.center.x-camT.x,c.sph.center.z-camT.z)<60);
+  const hits=ray.intersectObjects([...close.map(c=>c.terrain),...[...objMesh.values()].filter(o=>o.parent&&o.parent.visible&&near(o)),...mons.filter(m=>!m.dead&&m.near!==false).map(m=>m.r.g),...[...remotes.values()].map(r=>r.f.g)],true);
   const o3=ray.ray.origin,d3=ray.ray.direction;let pk=null,pd=hits.length?hits[0].distance:1e9;
-  for(let y=Math.max(0,P.y-30);y<Math.min(H,P.y+30);y++)for(let x=Math.max(0,P.x-30);x<Math.min(W,P.x+30);x++){const k=instKey(obj[id(x,y)]);if(!k)continue;const tall=isTreeK(k)&&k!=='stump',rad=tall?.55:.5,ht=tall?3.6:.8,cx=x+.5,cz=y+.5;
+  const boxAt=new THREE.Vector3();for(const c of close)for(const p of c.picks){if(ray.ray.intersectBox(p.box,boxAt)){const d=boxAt.distanceTo(o3);if(d<pd){pd=d;pk=p.i}}}
+  for(let y=Math.max(0,P.y-30);y<Math.min(H,P.y+30);y++)for(let x=Math.max(0,P.x-30);x<Math.min(W,P.x+30);x++){const k=instKey(obj[id(x,y)],id(x,y));if(!k)continue;const tall=isTreeK(k)&&k!=='stump',rad=tall?.55:.5,ht=tall?3.6:.8,cx=x+.5,cz=y+.5;
     const dd=d3.x*d3.x+d3.z*d3.z,t=((cx-o3.x)*d3.x+(cz-o3.z)*d3.z)/dd;if(t<=0||t>=pd)continue;const qx=o3.x+d3.x*t-cx,qz=o3.z+d3.z*t-cz,qy=o3.y+d3.y*t-gh(x,y);if(qx*qx+qz*qz<rad*rad&&qy>-.2&&qy<ht){pd=t;pk=id(x,y)}}
   if(!hits.length&&pk==null)return;
   const rpOf=o=>{while(o){if(o.userData.rp)return o.userData.rp;o=o.parent}return null};const rh=hits.find(h=>rpOf(h.object)&&h.distance<=pd+2);if(rh){const rp=rpOf(rh.object);return go({rp,tx:rp.x,ty:rp.y})}
@@ -1957,18 +2197,22 @@ $('mini').onclick=e=>{const r=mini.getBoundingClientRect(),mx=(e.clientX-r.left)
   const tx=Math.floor(P.x+.5+vx),ty=Math.floor(P.y+.5+vy);
   if(!inb(tx,ty)||(tx===P.x&&ty===P.y))return;
   setHint('Walk here');walkTo(tx,ty);marks.push({x:tx,y:ty,t:performance.now(),c:'#ffd84a'})};
-$('load')?.remove();
 
 /* ---------- boot ---------- */
-function start(d){let s=d&&d.sk?d:null;if(!s){try{s=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}}load(s);
+async function start(d){let s=d&&d.sk?d:null;if(!s){try{s=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}}load(s);
   window.claude?.hot?.snapshot?.(snap);
+  camT.set(P.x+.5,gh(P.x,P.y),P.y+.5);moveWater(P.x,P.y);
+  await buildAround(NEARR,f=>loadSay(`Raising ${SETT.find(s=>Math.hypot(s.x-P.x,s.y-P.y)<s.r+12)?.name||'the land'}…`,f));
+  if(!NET.online)monWake(true);
+  $('load')?.remove();
   resize();render();msg(s?'Welcome back to Hollowmere.':'Welcome to Hollowmere! Drag to turn the camera, pinch to zoom. Tap Wren, the hooded guide, for tips, and open the Map tab to see the world.','lv');
-  setInterval(save,15000);requestAnimationFrame(frame);track();buildFlags();buildDoors();if(!S.story.seen)setTimeout(intro,300)}
+  setInterval(save,15000);requestAnimationFrame(frame);track();if(!S.story.seen)setTimeout(intro,300)}
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
 
 /* ---------- online play ---------- */
 globalThis.HOLLOWMERE_DEBUG={remotes:()=>[...remotes.values()].map(r=>({name:r.name,x:r.x,y:r.y})),pos:()=>[P.x,P.y],online:()=>NET.online,hp:()=>S.hp,mons:()=>mons.map(m=>({k:m.k,x:m.x,y:m.y,hp:m.hp,srv:m.srv||0,dead:m.dead})),attackNearest:k=>{let b=null,bd=1e9;for(const m of mons)if(m.k===k&&m.srv&&!m.dead){const d=Math.max(Math.abs(m.x-P.x),Math.abs(m.y-P.y));if(d<bd){bd=d;b=m}}if(b)doMon(b);return b?b.srv:0},inv:()=>S.inv.filter(Boolean).map(x=>x.id+'x'+x.n),xp:k=>S.sk[k],icon:k=>icon(k),eq8:()=>[...S.eq8],skills:()=>SK.map(s=>s[0]),
-  nearest:t=>{let best=-1,bd=1e9;for(let i=0;i<W*H;i++){const o=obj[i];if(o&&o.t===t&&(!o.k||o.k==='ash'||o.k==='oak'||t!=='tree')){const d=Math.abs(i%W-P.x)+Math.abs(((i/W)|0)-P.y);if(d<bd){bd=d;best=i}}}return best},
+  /* rings outward, a few hundred paces at most */
+  nearest:t=>{let best=-1,bd=1e9;for(let r=0;r<=Math.min(bd,400);r++)for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i+=Math.abs(j)===r?1:2*r||1){const x=P.x+i,y=P.y+j;if(!inb(x,y))continue;const o=obj[id(x,y)];if(o&&o.t===t&&(!o.k||o.k==='ash'||o.k==='oak'||t!=='tree')){const d=Math.abs(i)+Math.abs(j);if(d<bd){bd=d;best=id(x,y)}}}return best},
   use:i=>interact(i%W,(i/W)|0,obj[i])};
 /* Dev-only camera rig for e2e/shots.mjs. Vite strips this whole block from the production build. */
 if(import.meta.env.DEV){
@@ -1983,8 +2227,18 @@ function studioModel(it){
   if(it.pose)for(const[n,v]of Object.entries(it.pose)){const [a,i,p]=n.split('.');f[a][+i][p].rotation.x=v}
   return it.npc?f.g:(()=>{const g=f.g.clone(true);g.position.set(0,0,0);g.rotation.set(0,0,0);return g})()}
 globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,houses:HOUSES,
-  pose(o){cullNow=true;if(o.x!==undefined){P.x=P.px=o.x;P.y=P.py=o.y;P.path=[];rEx=null;camT.set(o.x+.5,gh(o.x+.5,o.y+.5),o.y+.5)}if(o.yaw!==undefined)yaw=o.yaw;if(o.pitch!==undefined)pitch=o.pitch;if(o.dist!==undefined)dist=o.dist},
-  frame:t=>{renderer.info.autoReset=false;renderer.info.reset();frameN&=~1;frameN++;frame(t)}, /* odd→even: count the dearer frame, with its shadow pass */ /* so info() counts every pass of the last frame */
+  pose(o){cullNow=true;if(o.x!==undefined){P.x=P.px=o.x;P.y=P.py=o.y;P.path=[];rEx=null;camT.set(o.x+.5,gh(o.x+.5,o.y+.5),o.y+.5)}if(o.yaw!==undefined)yaw=o.yaw;if(o.pitch!==undefined)pitch=o.pitch;if(o.dist!==undefined)dist=o.dist;
+    planStream(P.x,P.y);while(stream.pending())stream.work(1e9);moveWater(P.x,P.y);monWake(true);veil(false);miniX=-1e9},
+  /* one step of a walk: no forced building, so the streamer works to its normal budget */
+  /* change an object as the server would */
+  set(i,o){setObj(i,o);syncObjs()},
+  walk(x,y){P.x=P.px=x;P.y=P.py=y;P.path=[];rEx=null},
+  /* one frame's streaming work without drawing, timed: what a phone's main thread pays on top of the picture */
+  step(x,y){const t0=performance.now();P.x=P.px=Math.round(x);P.y=P.py=Math.round(y);frameN++;camT.set(x+.5,0,y+.5);streamFrame(x,y);syncObjs();return performance.now()-t0},
+  deepwildY:WG.deepwildY,region:(x,y)=>WG.region[id(x,y)],
+  stream:()=>({...stream.stats,live:stream.live.size,pending:stream.pending(),missing:stream.nearestMissing(),heights:heights.size(),mons:mons.length,veiled}),
+  resetStats(){Object.assign(stream.stats,{built:0,dropped:0,maxStepMs:0,totalMs:0,maxChunkMs:0})},
+  frame:t=>{renderer.info.autoReset=false;renderer.info.reset();frameN&=~1;frameN++;const t0=performance.now();frame(t);return performance.now()-t0-renderMs}, /* odd→even: count the dearer frame, with its shadow pass */ /* so info() counts every pass of the last frame */
   /* stand one of each named creature in a row in front of the player */
   lineup(kinds,gap=2){kinds.forEach((k,i)=>{const r=monModel({k}),x=P.x+(i-(kinds.length-1)/2)*gap,z=P.y-2;r.g.position.set(x+.5,gh(x+.5,z+.5),z+.5);scene.add(r.g)})},
   /* A bare stage for judging models: everything but the lights is hidden, the items are stood in a grid on flat
@@ -2057,15 +2311,15 @@ addEventListener('pointerdown',()=>SFX.unlock(),{once:true});addEventListener('k
 const ON_SRV=o=>['tree','rock','spot','flax','furnace','range','fire','chest','patch','pavilion','booth','board'].includes(o.t)||(o.t==='npc'&&(o.k==='banker'||o.k==='trader'||o.k==='broker'));
 const srvObj=new Map();let pendingPick=null;
 function objState(i,st){const o=obj[i];
-  if(st==='depleted'){if(!srvObj.has(i))srvObj.set(i,o);const b=srvObj.get(i);obj[i]=b&&b.t==='tree'?{t:'stump'}:b&&b.t==='rock'?{t:'rockx'}:null}
-  else if(st==='ready'){if(srvObj.has(i)){obj[i]=srvObj.get(i);srvObj.delete(i)}}
-  else if(st==='fire'){if(!srvObj.has(i))srvObj.set(i,o);obj[i]={t:'fire'}}
-  else if(st==='none'&&o&&o.t==='fire'){obj[i]=srvObj.has(i)?srvObj.get(i):null;srvObj.delete(i)}}
+  if(st==='depleted'){if(!srvObj.has(i))srvObj.set(i,o);const b=srvObj.get(i);setObj(i,b&&b.t==='tree'?{t:'stump'}:b&&b.t==='rock'?{t:'rockx'}:null)}
+  else if(st==='ready'){if(srvObj.has(i)){setObj(i,srvObj.get(i));srvObj.delete(i)}}
+  else if(st==='fire'){if(!srvObj.has(i))srvObj.set(i,o);setObj(i,{t:'fire'})}
+  else if(st==='none'&&o&&o.t==='fire'){setObj(i,srvObj.has(i)?srvObj.get(i):null);srvObj.delete(i)}}
 const grounds=new Map();
-/* monsters online come from the server; the offline set is kept aside and put back on disconnect */
-const SRVK={cave_grub:'grub',stone_warden:'warden'};let offlineMons=null,myId=0,myName='',myBubble=null,myRole='player',admFind='',admTarget='',admSel=[];const movedNow=new Set(),srvMons=new Map();
-function goOnlineMons(){if(offlineMons)return;offlineMons=mons.splice(0);for(const m of offlineMons)m.r.g.parent&&scene.remove(m.r.g)}
-function goOfflineMons(){if(!offlineMons)return;for(const m of mons)scene.remove(m.r.g);mons.length=0;srvMons.clear();for(const m of offlineMons){mons.push(m);if(!m.r.g.parent)scene.add(m.r.g)}offlineMons=null}
+/* monsters online come from the server; the offline ones are put away and woken again on disconnect */
+let offlineMons=false,myId=0,myName='',myBubble=null,myRole='player',admFind='',admTarget='',admSel=[];const movedNow=new Set(),srvMons=new Map();
+function goOnlineMons(){if(offlineMons)return;offlineMons=true;mons.forEach(retire);mons.length=0}
+function goOfflineMons(){if(!offlineMons)return;offlineMons=false;for(const m of mons)scene.remove(m.r.g);mons.length=0;srvMons.clear()}
 function srvMonAdd(sid,kind,x,y,hp){if(srvMons.has(sid))return;const k=SRVK[kind]||kind;if(!MD[k])return;const m={k,x,y,px:x,py:y,sx:x,sy:y,hp,dead:0,resp:0,t:0,ag:0,hitT:0,srv:sid,rot:0};m.r=monModel(m);mons.push(m);srvMons.set(sid,m)}
 function srvMonGone(sid){const m=srvMons.get(sid);if(!m)return;srvMons.delete(sid);const rm=()=>{scene.remove(m.r.g);const i=mons.indexOf(m);if(i>=0)mons.splice(i,1)};if(m.dead)setTimeout(rm,950);else rm()}
 function groundAdd(gid,k,q,x,y){if(grounds.has(gid))return;ensureItem(k);const m=new THREE.Group();const s=new THREE.Mesh(Sp(.17,10,8),std(hex(I[k].c||'#9a8a70'),.7));s.scale.set(1.3,.75,1.3);s.position.y=.1;m.add(s);const ring=new THREE.Mesh(new THREE.RingGeometry(.2,.3,20).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0xffd24a,transparent:true,opacity:.55,depthWrite:false}));ring.position.y=.03;m.add(ring);const y0=hW(x+.5,y+.5)+.04;m.position.set(x+.5,y0,y+.5);scene.add(m);grounds.set(gid,{k,q,x,y,m,y0})}
@@ -2101,7 +2355,7 @@ function onGame(p){
   else if(p.t==='trade'){tradeState=p;if(p.state==='requested')openTradeRequest(p);else if(p.state==='open')openTrade();else{closeDlg();tradeState=null;if(p.state==='declined')msg(p.partner+' does not want to trade.','bad');else if(p.state==='cancelled')msg('The trade was cancelled.','bad')}}
   else if(p.t==='quests'){srvQuests=p;track()}
   else if(p.t==='patch')openPlant(p.objectId);
-  else if(p.t==='patches'){patchState=new Map(p.list.map(([i,c,pa,ra])=>[i,{crop:c,plantedAt:pa,readyAt:ra}]));for(let i=0;i<W*H;i++)if(obj[i]&&obj[i].t==='patch')paintPatch(i)}
+  else if(p.t==='patches'){patchState=new Map(p.list.map(([i,c,pa,ra])=>[i,{crop:c,plantedAt:pa,readyAt:ra}]));paintPatches()}
   else if(p.t==='skills'){for(const k in p.xp)S.sk[k]=p.xp[k];S.hp=p.hp;render()}
   else if(p.t==='xp'){S.sk[p.skill]=p.total;const d=document.createElement('div');d.textContent=`+${p.gained} ${SKN[p.skill]||p.skill}`;$('xpd').appendChild(d);setTimeout(()=>d.remove(),1600);render()}
   else if(p.t==='msg'){if(p.kind==='bad')SFX.error();if(p.text.startsWith('Achievement unlocked'))SFX.ach();else if(/^Your \w+ level is now/.test(p.text))SFX.level();else if(p.text.startsWith('You buy')||p.text.startsWith('You sell'))SFX.coin();else if(p.text.startsWith('Discovered '))SFX.level();msg(p.text,p.kind==='level'?'lv':p.kind==='game'?'':p.kind)}
@@ -2109,8 +2363,23 @@ function onGame(p){
   else if(p.t==='clevel'){const r=remotes.get(p.id);if(r)r.clvl=p.lvl}
   else if(p.t==='look'){const r=remotes.get(p.id);if(r&&p.id!==myId){r.look=p.look;const nf=figure(lookToFig(p.look));nf.g.position.copy(r.f.g.position);nf.g.rotation.copy(r.f.g.rotation);scene.remove(r.f.g);r.f.release();r.f=nf;nf.g.userData.rp=r;scene.add(nf.g)}}
   else if(p.t==='ground'){for(const[gid,k,q,x,y]of p.add)groundAdd(gid,k,q,x,y);for(const gid of p.gone)groundGone(gid)}}
+/* The server's map and ours must be the same one. The site is published a few minutes before the
+   server, so either side can be the older: reload once if it may be us, otherwise wait it out. */
+let worldTries=0,worldNote=null;
+function worldMessage(text){if(!worldNote){worldNote=document.createElement('div');worldNote.id='worldnote';worldNote.setAttribute('role','alert');worldNote.style.cssText='position:fixed;left:12px;right:12px;top:30%;z-index:100000;padding:16px;text-align:center;line-height:1.5;background:#171310;color:#f3e7c8;border:1px solid #7a5a24;border-radius:12px';document.body.appendChild(worldNote)}
+  worldNote.textContent=text;worldNote.hidden=!text}
+function worldOk(w){let done=null;try{done=sessionStorage.getItem('hm_reload')}catch(e){}
+  let v=versionVerdict({hash:worldMeta.hash,version:WORLD_VERSION},w,done);
+  if(v==='ok'){worldTries=0;if(worldNote)worldMessage('');try{sessionStorage.removeItem('hm_reload')}catch(e){}return true}
+  NET.pause();closeLogin();$('netst').textContent='Offline';$('netst').className='wait';
+  /* without somewhere to remember the reload, reloading could go round for ever */
+  if(v==='reload')try{sessionStorage.setItem('hm_reload',w.worldHash)}catch(e){v='wait'}
+  if(v==='reload'){worldMessage('The world has been updated - reloading');setTimeout(()=>location.reload(),1500);return false}
+  const wait=retryDelay(worldTries++);
+  worldMessage(done&&done===w.worldHash?'Your map and the server\'s still do not match. Close this page and open it again in a few minutes.':`The world is being updated. Trying the server again in ${wait} seconds.`);
+  setTimeout(async()=>{await NET.resume();NET.connect(handlers)},wait*1000);return false}
 const handlers={game:onGame,
-  welcome(w){myId=w.playerId;myName=w.name;myRole=w.role||'player';const ab=$('adminbtn');if(ab)ab.style.display=(myRole==='admin'||myRole==='moderator')?'':'none';S.mode=w.mode||'wayfarer';S.danger=false;goOnlineMons();if(S.mode!=='wayfarer')msg(`You play as ${S.mode==='lone_hearth'?'a':'an'} ${MODEN[S.mode]}.`,'lv');NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';const ls=$('lsrv');if(ls){ls.classList.add('on');ls.querySelector('b').textContent='Online'}msg(`Connected to the Hollowmere server as ${w.name}.`,'lv');if(w.look){myLook=w.look;setMyFigure(lookToFig(myLook))}else if(!lookAsked){lookAsked=true;setTimeout(()=>{if(NET.online)openCreate()},700)}closeLogin()},
+  welcome(w){if(!worldOk(w))return;myId=w.playerId;myName=w.name;myRole=w.role||'player';const ab=$('adminbtn');if(ab)ab.style.display=(myRole==='admin'||myRole==='moderator')?'':'none';S.mode=w.mode||'wayfarer';S.danger=false;goOnlineMons();if(S.mode!=='wayfarer')msg(`You play as ${S.mode==='lone_hearth'?'a':'an'} ${MODEN[S.mode]}.`,'lv');NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';const ls=$('lsrv');if(ls){ls.classList.add('on');ls.querySelector('b').textContent='Online'}msg(`Connected to the Hollowmere server as ${w.name}.`,'lv');if(w.look){myLook=w.look;setMyFigure(lookToFig(myLook))}else if(!lookAsked){lookAsked=true;setTimeout(()=>{if(NET.online)openCreate()},700)}closeLogin()},
   tick(t){const ox=P.x,oy=P.y;P.x=t.you[0];P.y=t.you[1];S.energy=t.you[2]/100;
     if(P.path.length){const here=id(P.x,P.y),k=P.path.indexOf(here);if(k>=0)P.path=P.path.slice(k+1);else if(P.x!==ox||P.y!==oy){}}
     if(P.x!==ox||P.y!==oy)face(P.x,P.y);

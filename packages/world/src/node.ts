@@ -8,6 +8,11 @@ import type { GeneratedWorld } from './generate.js';
 export * from './index.js';
 
 let cached: GeneratedWorld | null = null;
+let hash: string | null = null;
+/** The built world file's hash: the server sends it so a client holding another map finds out. */
+export function worldHash(): string {
+  return (hash ??= (JSON.parse(readFileSync(new URL('./world.json', import.meta.url), 'utf8')) as { hash: string }).hash);
+}
 export function readWorldFile(): Uint8Array {
   return gunzipSync(readFileSync(new URL('./world.bin', import.meta.url)));
 }
