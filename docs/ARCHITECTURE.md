@@ -1,6 +1,6 @@
 # Hollowmere architecture
 
-Hollowmere is an original old-school fantasy RPG. This document covers the move from the single-file browser game (`apps/legacy`) to a server-authoritative multiplayer game, delivered in six phases with a sign-off after each one.
+Hollowmere is an original old-school fantasy RPG. It began as a single-file browser game and became a server-authoritative multiplayer game in six phases. The phase notes below are kept as a record of the design; current operations are in `deploy/DEPLOY.md` and `docs/HANDOFF.md`.
 
 **Content stays Hollowmere's own.** The engineering follows the brief. The game content keeps Hollowmere's own world of Vael, its own skill roster, its own experience curve and its own names for every system. Where the brief describes a feature from another game (a fixed skill list, an XP table, capes, a trading exchange, account modes, a PvP zone), Hollowmere builds its own version with its own rules.
 
@@ -8,20 +8,23 @@ Hollowmere is an original old-school fantasy RPG. This document covers the move 
 
 ```
 apps/
-  legacy/          current single-file game and landing page (served by Netlify)
-  server/          Fastify + ws game server, 600 ms tick engine (Phase 2+)
+  server/          Fastify + ws game server, 600 ms tick engine
+    src/engine/    tick loop, gameplay, combat, progress, quests, farming, listings
     src/auth/      register, verify, login, refresh rotation, reset
+    src/admin/     staff HTTP API and moderation
+    src/forum/     forum and highscores
     src/db/        Drizzle schema, client, migration runner
     src/ws/        WebSocket gateway: auth handshake, packet validation, rate limits
     drizzle/       SQL migrations (generated + custom)
     test/          integration tests against real Postgres, Redis and SMTP
-  client/          Vite + React HUD + Three.js renderer (Phase 2)
-  admin/           staff moderation and economy panel (Phase 6)
+  client/          Vite: landing page, and the game (plain JavaScript, three.js r128 from a CDN)
 packages/
   shared/          constants, XP curve, Zod packet and auth schemas
   game-data/       Zod-validated registries: skills, items, NPCs, drops, nodes, recipes, shops
-docs/              this document
-.github/workflows/ CI: install, build, typecheck, test with Postgres + Redis services
+  world/           the world generator run by both server and client
+docs/              this document and the handoff
+deploy/            operations runbook
+.github/workflows/ CI, and the server deploy that depends on it
 docker-compose.yml local Postgres, Redis, Mailpit and server
 ```
 
@@ -36,7 +39,7 @@ docker-compose.yml local Postgres, Redis, Mailpit and server
 | `character_skills` | (character_id, skill) PK, xp | CHECK 0 ≤ xp ≤ 50,000,000 |
 | `item_slots` | (character_id, container, slot) PK, item_key, qty | one table for inventory, bank and equipment; CHECK qty > 0 |
 | `audit_log` | id, at, actor_account_id, action, target, data | append-only: triggers block UPDATE, DELETE and TRUNCATE |
-| `idempotency_keys` | key PK, account_id, response | makes economic requests safe to retry |
+| `idempotency_keys` | key PK, account_id, response | created for retry-safe requests; nothing uses it yet |
 
 Later phases add ground items, exchange orders, friends, chat reports, polls and quest progress as new migrations.
 
@@ -45,16 +48,15 @@ Later phases add ground items, exchange orders, friends, chat reports, polls and
 - Every change to a character's items happens inside one transaction that first takes `SELECT … FROM characters WHERE id = $1 FOR UPDATE`. That serialises all item changes for a character.
 - Anything touching two characters (trades) locks both rows in ascending id order, so two trades can never deadlock each other.
 - The primary key `(character_id, container, slot)` makes it impossible for two stacks to share a slot. The CHECK constraints stop negative or overflowing quantities at the database level.
-- Client-initiated economic actions carry an idempotency key. The first request stores its result; a retry returns the stored result instead of acting twice.
 - Refresh-token rotation uses `FOR UPDATE` on the token row, so two simultaneous refreshes cannot both succeed.
 
 ## WebSocket protocol
 
 JSON messages with a short type tag `t`, validated with Zod on arrival (`packages/shared/src/packets.ts`). Protocol version 1.
 
-Client → server (intents only): `hello` (version + access token), `ping`, `move` (target tile, run flag), `interact` (object id, option), `attack` (NPC id), `equip` and `item` (slot, option), `chat` (channel, text).
+Client → server (intents only), starting with `hello` (version + access token), then `ping`, `move`, `interact`, `attack`, `item`, `bank`, `trade`, `shop`, `market`, `chat` and others.
 
-Server → client: `welcome` (player id, tick length), `pong` (server tick), `tick` (tick number plus movement deltas for entities in view), `error`, `kick`.
+Server → client: `welcome`, `tick` (movement deltas for entities in view), updates for items, skills, monsters, hits, quests and so on, `error` and `kick`. `packets.ts` is the full list.
 
 Rules enforced by the gateway now:
 - First packet must be `hello` within 5 s, with a valid, email-verified access token.
@@ -77,15 +79,15 @@ Rules enforced by the gateway now:
 3. **Items and skills:** server-side inventory, bank, equipment and ground items backed by `item_slots`; Hollowmere's skills driven by `game-data`.
 4. **Combat and the Sunken Warden:** tick-based combat with weapon types, NPC AI, the Warden encounter, death rules, and Hollowmere's own account challenge modes and danger zone.
 5. **Economy, social and quests:** trade window, Hollowmere's own market, chat, friends, hiscores, the story engine, sound.
-6. **Hardening and launch:** admin panel, dupe tests, load test, metrics, backups, legal pages, deployment guide.
+6. **Hardening and launch:** staff tools, dupe tests, load test, legal pages, deployment guide. (No admin web panel or metrics were built; backups are an open item in `deploy/DEPLOY.md`.)
 
 ## Phase 2 notes
 
 - `packages/world` holds the world generator. The server and the client both call `generateWorld()`, so the continent is identical on both sides without shipping a map file. Tests check it is deterministic, has 3 cities, 5 towns and 10 villages, and that every settlement, the quarry and Warden's Hollow can be reached on foot from the spawn.
 - The server owns movement. `GameEngine` runs a fixed 600 ms tick with drift correction, paths with breadth-first search (8 directions, no corner cutting, 64-tile limit per request), moves 1 tile walking or 2 running, drains and regains run energy, autosaves every 50 ticks and on logout, and logs any tick over 400 ms. `/healthz` reports p50/p95/p99 tick times.
 - Interest management uses 16×16 regions. Each tick a player receives their own state plus `add`, `ents` and `gone` lists for other players within 24 tiles.
-- `apps/client` is the existing game, moved into Vite as an ES module with the shared world generator and a typed network layer (`src/net.ts`). When logged in, movement intents go to the server and positions come back each tick, with the renderer interpolating between ticks. Skills, items and story still run in the browser until Phase 3 moves them to the server. Playing offline still works.
-- **Trade-off:** the brief asks for a React HUD. The current interface is kept as-is in this phase so nothing the player already has is lost; the HUD panels move to React in Phase 3, when inventory, bank and equipment become server-backed and need rebuilding anyway.
+- `apps/client` is the existing game, moved into Vite as an ES module with the shared world generator and a typed network layer (`src/net.ts`). When logged in, movement intents go to the server and positions come back each tick, with the renderer interpolating between ticks. Playing offline still works, on the browser's own copy of the game.
+- **Trade-off:** the brief asked for a React HUD. It was not built: the game's own interface was kept and wired to the server.
 - `pnpm --filter @hollowmere/client test:e2e` runs a full browser test: real server, built client, two Chrome windows logging in, seeing each other, watching each other move and chatting.
 
 ## Running locally
@@ -95,6 +97,7 @@ cp .env.example .env
 docker compose up -d postgres redis mailpit
 pnpm install
 pnpm build
+set -a; . ./.env; set +a   # the server does not read .env by itself
 pnpm db:migrate
 pnpm dev:server
 pnpm --filter @hollowmere/client dev   # http://localhost:5173, proxies /auth and /ws to the server
@@ -108,7 +111,7 @@ Tests need Postgres and Redis on localhost (`docker compose up -d postgres redis
 - **Gameplay** (`apps/server/src/engine/gameplay.ts`) hooks into the 600ms tick. Woodcutting, mining, fishing, cooking, smelting, firemaking and forging run on the server. A tool must be in the pack (or wielded). Rocks and trees deplete and grow back for everyone. Fires are shared world objects.
 - **Banking** only works beside a bank chest or banker; tapping one from afar walks there and opens it on arrival.
 - **Ground items** are private to the dropper for 60 seconds, public for 60 seconds, then gone. Pickup is first come, first served.
-- **New characters** start with 25 coins, a worn hatchet, a worn pickaxe, a small net and a tinderbox.
+- **New characters** start with 25 coins, a tin axe, tin pickaxe, tin shortsword, small net and tinderbox.
 - **Client**: when online, the pack, bank, gear and skills panels show only what the server sends. Item actions, banking and forging are sent to the server; nothing is saved in the browser. Offline play is unchanged and still saves on the device.
 - **Not yet on the server** at Phase 3 (done in later phases): combat and monsters (Phase 4); shops, achievements and discovery rewards (Phase 5).
 
@@ -136,7 +139,7 @@ Tests need Postgres and Redis on localhost (`docker compose up -d postgres redis
   - Dying there drops your whole pack (keepsakes aside); what you wear stays with you. If a player killed you, your pack is theirs first.
 - Monster ids now start at 1,000,000,000 so `attack` can target either a monster or a player by id.
 
-## Gear progression (in progress, branch `gear-progression`)
+## Gear progression
 
 Built from the "Combat Gear & Material Progression System" spec plus its art sheets. Everything is generated in `packages/game-data/src/gear.ts`:
 - **Tiers:** 8, on the level curve 1, 10, 20, 30, 40, 50, 60, 75. Every stat is `S0 × 1.10^(tier − 1)`.
@@ -207,30 +210,30 @@ Built from the "Combat Gear & Material Progression System" spec plus its art she
 - **New `shots` packet** tells clients which projectile to draw (arrow, bolt, magic, or an element).
 - **Ammo (added later):** bows shoot arrows and crossbows shoot bolts, made by players — shafts fletched from logs, arrowheads smithed from bars, arrows assembled from both, bolts smithed straight from bars (15 per batch, tiered like the weapons). Each shot consumes one piece of the best usable ammo in the pack (its tier needs the matching Ranged level) and the ammo's ranged strength feeds the shot. Running out stops the fight with a message. Creatures never need ammo; offline play is unchanged.
 
-## Phase 5: shops, achievements, trading and audio (branch `phase-5`)
+## Phase 5: shops, achievements, trading and audio
 
 - **Shops** are server-run from the `shops` registry in game-data (fixed stock, fixed prices, a buy rate per shop). The general store opens at a trader NPC (walk-to, like the bank); the arcane emporium opens from the altar dialog and sells blank and elemental orbs. Buying and selling are pure item rules (`buyFromShop`/`sellToShop` in `items/logic.ts`) applied transactionally; every trade action re-checks the player is still beside the shop's anchor. Untradeable keepsakes and coins cannot be sold.
 - **Progress** lives in two Phase 5 tables: `character_counters` (lifetime counters: kills per kind, logs, gems, fires, cooked pike, settlements seen, renown) and `character_achievements` (unlocks, recorded once so rewards pay once). `apps/server/src/engine/progress.ts` is the service; an in-memory version serves tests.
-- **Achievements** are defined in game-data (`achievements`: a check — stat counter, any-skill level, total level, combat level or coins held — plus a coin reward). The server judges them when XP is gained, a counter bumps, items are picked up, a shop sale lands or a settlement is discovered, and pays coins through the item service (+2 renown each). Settlement discovery itself is server-paid on entering a new settlement (120/300/700 coins by village/town/city, +1 renown), never at spawn. Client-only feats (pets, collection log, task board, story) still unlock locally online but pay nothing there; offline play is unchanged. The story quest line and task board remain client-run — moving them is future work.
+- **Achievements** are defined in game-data (`achievements`: a check — stat counter, any-skill level, total level, combat level or coins held — plus a coin reward). The server judges them when XP is gained, a counter bumps, items are picked up, a shop sale lands or a settlement is discovered, and pays coins through the item service (+2 renown each). Settlement discovery itself is server-paid on entering a new settlement (120/300/700 coins by village/town/city, +1 renown), never at spawn. Client-only feats (pets, collection log) still unlock locally online but pay nothing there; offline play is unchanged. The story and task board moved to the server later (see below).
 - **Trading** is escrow-based: offered items leave the pack into the session (`takeQty`), changing an offer clears both confirmations, and both-confirm delivers each escrow to the other player. Cancelling, moving, walking out of range or logging off returns all escrow (to the ground if a pack is full). Lone Hearth accounts cannot trade on either side.
 - **Audio** is synthesised WebAudio sound effects in the client (hits, misses, eating, coins, crafting, level-ups, achievements, death) with a mute toggle in the chat bar; there are no audio files and no music.
 
-## Phase 6: hardening, admin tools, load test, legal pages, deploy prep (branch `phase-6`)
+## Phase 6: hardening, admin tools, load test, legal pages, deploy prep
 
 - **Hardening.** The auth stack was already strong (Argon2id with OWASP parameters, hashed single-use email tokens, refresh rotation with family revocation on reuse, login lockout, timing equalisation, pinned HS256 JWT, helmet, locked CORS). Added: the strict rate limit now also covers `/auth/verify-email`, and the gateway has a chat cooldown (700ms between messages, 2.5s for world chat) on top of its packet token bucket.
 - **Admin tools** (`apps/server/src/admin/`). A staff HTTP API guarded by the access token's role claim: account search, ban/unban (a ban revokes all sessions and kicks the player from the world immediately; login refuses banned accounts), role changes (admin only) and item grants (admin only) — everything audit-logged. In game, moderators and admins get `/kick <name>`, `/announce <text>` and `/give <name> <item> [qty]`; kicks go through a new engine disconnect hook wired to the socket by the gateway. Promote the first admin by setting `accounts.role` in the database (see `deploy/DEPLOY.md`).
 - **Load test** (`apps/server/loadtest/loadtest.mjs`). Seeds throwaway accounts, logs them in, connects them over websockets and wanders/pings/chats, then reports. It found a real issue: the global HTTP rate limit (120/min per IP) also counted websocket upgrades, capping joins from one IP — the `/ws` route now opts out of the HTTP limiter and relies on its own socket defences. After the fix, on a 1.5-vCPU sandbox: 150/150 bots welcomed (p95 9ms), tick p95 12ms against the 600ms budget, no slow ticks.
 - **Legal pages.** Plain-English Terms of Use and Privacy Policy as static client pages (`/terms.html`, `/privacy.html`), linked from the login screens and written to match what the server actually stores. Drafts — they want a solicitor's review before a public launch.
-- **Deploy prep** (not switched on). The server Dockerfile predates this phase and is kept (migrations run at container start); `apps/server/fly.toml` targets Fly.io in `lhr`. `deploy/DEPLOY.md` is the runbook: host the server, set secrets, then swap the root `netlify.toml` for the prepared `deploy/netlify-vite.toml` and build the client with `VITE_SERVER_URL` pointing at the server. One trap it documents: on unrelated domains the refresh cookie needs `COOKIE_SAMESITE=none` (new config, default `strict`), or sessions end at the access token's 15 minutes.
+- **Deployment** (live since 21 December 2026). The server runs from its Dockerfile on Fly.io in `lhr` (migrations run at container start); Netlify builds the client with `VITE_SERVER_URL` pointing at the server. `deploy/DEPLOY.md` is the runbook. One trap it documents: on unrelated domains the refresh cookie needs `COOKIE_SAMESITE=none` (new config, default `strict`), or sessions end at the access token's 15 minutes.
 
-## Farming (leftovers, branch `leftovers`)
+## Farming
 
 - **Farming is the 15th skill.** Existing characters pick it up automatically — the XP store upserts, so the first farming XP creates their row. New accounts start with it like every other skill.
 - **Crops** live in game-data (`crops`): potato (1), cabbage (10), sweetcorn (20), pumpkin (35) and moonberry (50), each with a seed and produce item, a real-time grow duration (10–90 minutes), harvest XP and a yield range. Seeds are sold at the general store; produce is food.
 - **Patches** are world objects (four by every settlement) but their contents are **per-player**: `character_patches` (migration `0005_farming`) holds what each character has growing where. The server sends each player only their own crops (`patches` packet); the client draws growth from the clock, so crops keep growing while you're logged out.
 - **Flow:** tap a patch → walk there → empty patches open the planting menu (`patch` packet), planting consumes a seed from the pack (`plant` packet, level-checked), growing patches report the time left, and tapping a ready patch harvests it (produce to the pack, or the ground if full, plus Farming XP).
 
-## Story quests and the task board (leftovers, branch `leftovers`)
+## Story quests and the task board
 
 Both are server-judged now, closing the Phase 5 caveat. The old client story was written for the legacy game's items (pine, rustite) and could never complete against the real game data, so the server story — "The Cold Hearth", 18 steps in four chapters — is written against what actually exists: ash logs, tin, minnows and pike, thornwolf pelts, and the Stone Warden.
 
