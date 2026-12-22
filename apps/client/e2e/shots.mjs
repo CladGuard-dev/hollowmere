@@ -9,7 +9,7 @@ import { studioScenes } from './studio.mjs';
 
 const [out = '/tmp/shots', ...only] = process.argv.slice(2);
 const PORT = Number(process.env.PORT ?? 5199), QUALITY = process.env.QUALITY ?? 'medium';
-const viewport = process.env.SIZE === 'desktop' ? { width: 1280, height: 720 } : process.env.SIZE === 'phone' ? { width: 412, height: 780 } : process.env.SIZE === 'narrow' ? { width: 360, height: 740 } : process.env.SIZE === 'landscape' ? { width: 780, height: 360 } : process.env.SIZE === 'wide' ? { width: 915, height: 412 } : { width: 640, height: 640 };
+const viewport = process.env.SIZE === 'big' ? { width: 1400, height: 1000 } : process.env.SIZE === 'desktop' ? { width: 1280, height: 720 } : process.env.SIZE === 'phone' ? { width: 412, height: 780 } : process.env.SIZE === 'narrow' ? { width: 360, height: 740 } : process.env.SIZE === 'landscape' ? { width: 780, height: 360 } : process.env.SIZE === 'wide' ? { width: 915, height: 412 } : { width: 640, height: 640 };
 mkdirSync(out, { recursive: true });
 // `at` runs in the page with HM_SHOT as its argument and returns {x, y}.
 const S = (name) => `(h)=>{const s=h.settlements.find(q=>q.name===${JSON.stringify(name)});return{x:s.x,y:s.y+4}}`;
@@ -70,6 +70,8 @@ export const SCENES = {
   monsters1: { at: OPEN, hour: 12, yaw: 0, pitch: 0.35, dist: 8, lineup: MONS1 },
   monsters2: { at: OPEN, hour: 12, yaw: 0, pitch: 0.35, dist: 8, lineup: MONS2 },
   ...STUDIO,
+  // the eight metals standing about at the normal play camera: heavy behind, light in front
+  ...Object.fromEntries([['melee_world', 13], ['melee_world_night', 23]].map(([k, hour]) => [k, { at: OPEN, hour, yaw: 0, pitch: 0.62, dist: 11, run: `(h)=>{h.others([true,false].flatMap((heavy,r)=>['tin','bronze','iron','blacksteel','cobalt','goldplate','gloomstone','voidalloy'].map((m,i)=>({name:' ',dx:(i%4)*1.25-1.9,dy:r*2.6+Math.floor(i/4)*1.3-3.4,level:30,eq:[m+'_longsword',...(heavy?['full_helm','platebody','platelegs','heavy_gauntlets','sabatons','kite_shield']:['open_helm','chainbody','greaves','gauntlets','boots','buckler']).map(p=>m+'_'+p),null]}))))}` }])),
   ...DEEPWILD,
 };
 // stand just north of a house and swing the camera right round it: the character must show at every yaw

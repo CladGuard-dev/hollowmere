@@ -1,0 +1,21 @@
+// Which module smiths each family of gear. A family listed here replaces figure.js's generic shapes; the others
+// keep them. To add one, write gear/<family>.js with the same exports and add a line to the tables below.
+//   ARMOUR[fam]: under(w, part), handTone(g), head(P, w, x), body(P, w, x), hips(T, w, side, x),
+//                arm(U, F, w, side, armX, x, gloved), hands(F, g, side, armX, x), legs(T, S, w, side, x, k),
+//                feet(S, w, side, x, k), shield(P, w, armX, x), cape(P, w, x)
+//     where P/U/F/T/S are the bone geometries being written and x is figure.js's figure context.
+//   WEAPONS[fam](piece, tier): the held geometry, or null to leave it to the game's own weapon table.
+import { pack, modelMat } from '../kit.js';
+import * as metal from './metal.js';
+import { meleeGeo } from './melee.js';
+
+export const ARMOUR = { metal };
+export const WEAPONS = { metal: meleeGeo };
+export const weaponGeo = (look) => (look && WEAPONS[look.family]?.(look.piece, look.tier)) || null;
+
+/** A shield on its own, centred on its grip and facing -x: for the screenshot studio. */
+export function shieldPreview(fam, tier, heavy) {
+  const x = { SHOULDER_Y: 0, ELBOW: 0 }, P = pack([-0.095, -0.14, 0.03]);
+  ARMOUR[fam].shield(P, { tier, heavy }, 0, x);
+  return new THREE.Mesh(P.build(), modelMat());
+}

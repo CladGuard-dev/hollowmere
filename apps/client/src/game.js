@@ -19,6 +19,7 @@ import { architecture, LANDMARK } from './models/buildings.js';
 import { interiors } from './models/interiors.js';
 import { townProps } from './models/townprops.js';
 import { paints, painter, mute } from './models/paint.js';
+import { weaponGeo, shieldPreview } from './models/gear/index.js';
 import { figureParts, shoulderX, HEAD_Y, HIP_Y, KNEE, ELBOW, SHOULDER_Y, CAPE_Y } from './models/figure.js';
 {
 if(!window.THREE){const l=document.getElementById('load');if(l)l.innerHTML='<div style="padding:44px 22px;text-align:center;font-size:17px;line-height:1.5">The 3D engine could not load.<br>Check your connection and reload.</div>';const h=document.getElementById('hint');if(h)h.textContent='The 3D engine could not load. Check your connection and reload.';throw new Error('three.js failed to load')}
@@ -1803,7 +1804,8 @@ function weaponModel(k,to){
     ...(tier>=3?[-1,1].map(x=>[Co(.022,.08+tier*.006,4),tm,x*guard/2,.11,0]):[]),[Cy(.018,.02,grip,6),gr,0,.055-grip/2,0],[Ic(pom,0),tm,0,.045-grip-pom*.5,0],...(tier>=5?[[Ic(pom*.62,0),bm,0,.072,.024]]:[])];
   const axeHead=(sz,side,y)=>{const sh=new THREE.Shape();sh.moveTo(0,-.05);sh.lineTo(sz*.75,-sz*.8);sh.quadraticCurveTo(sz*1.25,0,sz*.75,sz*.8);sh.lineTo(0,.05);
     const geo=new THREE.ExtrudeGeometry(sh,{depth:.022,bevelEnabled:false});geo.translate(.02,0,-.011);geo.rotateY(side>0?-Math.PI/2:Math.PI/2);return[geo,bm,0,y,0]};
-  switch(piece){
+  const forged=weaponGeo(look); /* families with their own smithing (models/gear) */
+  if(forged)g=heldMesh(forged,1,to);else switch(piece){
     case'dagger':g=mesh(sword(.05,.34,.13,.12,.024));break;
     case'shortsword':g=mesh(sword(.064,.62,.18,.14,.028));break;
     case'longsword':g=mesh(sword(.068,.88,.23,.19,.032));break;
@@ -2202,6 +2204,8 @@ if(import.meta.env.DEV){
 /* builds one model for the screenshot studio below */
 function studioModel(it){
   if(it.mon){const r=monModel({k:it.mon,sx:1});scene.remove(r.g);if(it.walk!==undefined&&r.legs)r.legs.forEach((l,i)=>l.rotation.x=Math.sin(it.walk+(i===0||i===3?0:Math.PI))*.55);r.g.userData.lift=r.float?r.float*1:0;return r.g}
+  if(it.weapon){const m=weaponModel(it.weapon,scene);scene.remove(m);m.visible=true;m.position.set(0,0,0);m.rotation.set(0,0,0);return m}
+  if(it.shield)return shieldPreview(...it.shield);
   let f;
   if(it.npc)f=figure(typeof it.npc==='string'?NPCLOOK[it.npc]:it.npc);
   else{const l={...DEFLOOK,...(it.look||{})};S.look=l;S.eq8=Array(8).fill(null);(it.eq||[]).forEach((k,i)=>{if(k){ensureItem(k);S.eq8[i]=k}});setMyFigure(lookToFig(l));f=pl}
@@ -2242,15 +2246,22 @@ globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,house
   studio(sp){const root=new THREE.Group(),hidden=[],gy=gh(P.x,P.y),cx=P.x+.5,cz=P.y+.5,box=new THREE.Box3(),tmp=new THREE.Box3();
     const models=sp.items.map(studioModel); /* first: dressing the player puts it back in the scene */
     for(const o of scene.children)if(o.visible&&!o.isLight&&o!==sun.target){o.visible=false;hidden.push(o)}
-    const floor=new THREE.Mesh(new THREE.PlaneGeometry(80,80).rotateX(-Math.PI/2),std(sp.ground||0x4a4636,1));floor.position.set(cx,gy,cz);floor.receiveShadow=true;root.add(floor);
+    const floor=new THREE.Mesh(new THREE.PlaneGeometry(80,80).rotateX(-Math.PI/2),std(sp.ground||0x4a4636,1));floor.position.set(cx,gy,cz);floor.receiveShadow=true;
+    if(sp.wall){floor.rotation.x=Math.PI/2;floor.position.z=cz-.6} /* a backdrop for things hung in rows */root.add(floor);
     const cols=sp.cols||sp.items.length,rows=Math.ceil(sp.items.length/cols),dx=sp.dx||1.3,dz=sp.dz||1.8;
     sp.items.forEach((it,n)=>{const w=new THREE.Group(),o=models[n];o.position.set(0,o.userData.lift||0,0);w.add(o);w.rotation.y=it.yaw??sp.turn??0;
-      w.position.set(cx+(n%cols-(cols-1)/2)*dx,gy,cz+(((n/cols)|0)-(rows-1)/2)*dz);root.add(w);w.updateMatrixWorld(true);
+      const row=(n/cols)|0,x=cx+(n%cols-(cols-1)/2)*dx;
+      if(sp.wall)w.position.set(x,gy+.6+(rows-1-row)*dz,cz);else w.position.set(x,gy,cz+(row-(rows-1)/2)*dz);root.add(w);w.updateMatrixWorld(true);
       w.traverse(c=>{if(c.isMesh&&c.visible){if(!c.geometry.boundingBox)c.geometry.computeBoundingBox();tmp.copy(c.geometry.boundingBox).applyMatrix4(c.matrixWorld);box.union(tmp)}})});
     if(sp.fromY)box.min.y=gy+sp.fromY;scene.add(root);const c=box.getCenter(new THREE.Vector3()),sz=box.getSize(new THREE.Vector3()),pitch=sp.pitch??.22,fov=24,old=[camera.fov,scene.fog.near,scene.fog.far,camera.position.clone(),camera.quaternion.clone()];
     const t=Math.tan(fov*Math.PI/360),need=Math.max(sz.x/2/(t*camera.aspect),(sz.y*Math.cos(pitch)+sz.z*Math.sin(pitch))/2/t),d=need*(sp.pad||1.08)+sz.z/2;
     camera.fov=fov;camera.updateProjectionMatrix();camera.position.set(c.x,c.y+Math.sin(pitch)*d,c.z+Math.cos(pitch)*d);camera.lookAt(c);scene.fog.near=200;scene.fog.far=300;
+    /* sp.sun puts the light where the camera can see what it lights; the shadow map is redrawn for the bare stage either way */
+    const was=[sun.position.clone(),sun.target.position.clone()];
+    if(sp.sun){sun.target.position.copy(c);sun.position.copy(c).add(new THREE.Vector3(...sp.sun));sun.target.updateMatrixWorld()}
+    renderer.shadowMap.needsUpdate=true;
     renderer.info.reset();if(useComposer())composer.render();else renderer.render(scene,camera);
+    sun.position.copy(was[0]);sun.target.position.copy(was[1]);sun.target.updateMatrixWorld();renderer.shadowMap.needsUpdate=true;
     const calls=renderer.info.render.calls;scene.remove(root);for(const o of hidden)o.visible=true;camera.fov=old[0];scene.fog.near=old[1];scene.fog.far=old[2];camera.position.copy(old[3]);camera.quaternion.copy(old[4]);camera.updateProjectionMatrix();return calls},
   /* how many meshes (= draw calls, before shadows) one model is made of */
   meshes(it){const o=studioModel(it);let n=0;o.traverse(c=>{if(c.isMesh&&c.visible&&c.geometry.attributes.position)n++});return n},

@@ -42,6 +42,46 @@ const heavy = SETS.metal(4, true), light = SETS.hide(2, false);
 const walking = [0, 1.57, 3.14, 4.71].flatMap((walk) => [{ walk, eq: heavy }]).concat([0, 1.57, 3.14, 4.71].map((walk) => ({ walk, eq: light })));
 const swing = [-0.4, -1.4, -2.3, -3].map((v) => ({ eq: heavy, pose: { 'arms.1.sh': v, 'arms.1.el': -0.3 } }));
 
+/* Close, front-lit pictures for judging the metal gear: SIZE=big. */
+const DAYLIGHT = [-5, 7, 8];
+const METAL_PIECES = [['full_helm', 'platebody', 'platelegs', 'heavy_gauntlets', 'sabatons', 'kite_shield', 'heavy_cloak'], ['open_helm', 'chainbody', 'greaves', 'gauntlets', 'boots', 'buckler', 'cape']];
+/** weapon, head, body, legs, hands, feet, offhand, back */
+function kit(i, heavy, { weapon = 'longsword', shield = true, cape = false } = {}) {
+  const p = METAL_PIECES[heavy ? 0 : 1].map((n) => `${METAL[i]}_${n}`);
+  return [weapon && `${METAL[i]}_${weapon}`, ...p.slice(0, 5), shield ? p[5] : null, cape ? p[6] : null];
+}
+const FEM = { female: true, hairStyle: 1, hair: 0x6a3a22 };
+const four = (items, extra = {}) => ({ items, cols: 4, dx: 1.02, turn: 0.42, pitch: 0.07, pad: 1.02, sun: DAYLIGHT, ground: 0x565044, ...extra });
+const wall = (items, extra = {}) => ({ items, wall: true, cols: 8, pitch: 0, pad: 1.03, sun: [-4, 5, 7], ground: 0x4e483e, ...extra });
+const hung = (types, turn = 0.35) => types.flatMap((t) => METAL.map((m) => ({ weapon: `${m}_${t}`, yaw: turn })));
+function metalScenes() {
+  const low = [0, 1, 2, 3], high = [4, 5, 6, 7], all = [...low, ...high];
+  const s = {
+    melee_weapons: wall(hung(['dagger', 'shortsword', 'mace']), { dx: 0.4, dz: 1.02 }),
+    melee_great: wall(hung(['longsword', 'battleaxe', 'twohander']), { dx: 0.58, dz: 1.55 }),
+    shields: wall([true, false].flatMap((h) => all.map((i) => ({ shield: ['metal', i + 1, h], yaw: h ? 1.35 : 1.35 }))), { cols: 4, dx: 0.56, dz: 0.76 }),
+    shields_back: wall([true, false].flatMap((h) => all.map((i) => ({ shield: ['metal', i + 1, h], yaw: -1.9 }))), { cols: 8, dx: 0.56, dz: 0.8 }),
+    metal_night: { items: [true, false].flatMap((h) => all.map((i) => ({ eq: kit(i, h) }))), cols: 8, dx: 1.05, dz: 2.6, turn: 0.42, pitch: 0.16 },
+    metal_female: four([1, 3, 5, 7].map((i) => ({ eq: kit(i, true, { weapon: null, shield: false }), look: FEM }))),
+    metal_female_light: four([1, 3, 5, 7].map((i) => ({ eq: kit(i, false, { weapon: null, shield: false }), look: FEM }))),
+    metal_mixed: four([
+      { eq: ['voidalloy_dagger', 'tin_full_helm', 'basilisk_ranger_body', 'iron_platelegs', 'wyvern_vambraces', 'cobalt_sabatons', 'bronze_buckler', 'voidweave_mage_cape'] },
+      { eq: ['yew_staff', 'gloomstone_open_helm', 'aethercloth_robe_top', 'goldplate_platelegs', 'blacksteel_heavy_gauntlets', 'linen_wizard_boots', 'gloomstone_kite_shield', 'iron_heavy_cloak'], look: FEM },
+      { eq: ['cobalt_battleaxe', 'leather_coif', 'voidalloy_platebody', 'arcanesilk_robe_bottoms', 'tin_gauntlets', 'goldplate_boots', null, 'leather_quiver'] },
+      { eq: ['bronze_mace', 'aethercloth_wizard_hat', 'blacksteel_chainbody', 'wolfpelt_chaps', 'gloomstone_heavy_gauntlets', 'voidalloy_sabatons', 'cobalt_kite_shield', 'wolfpelt_heavy_cloak'], look: FEM },
+    ]),
+  };
+  for (const [suffix, list] of [['', low], ['_b', high]]) {
+    s[`metal_heavy${suffix}`] = four(list.map((i) => ({ eq: kit(i, true, { weapon: ['longsword', 'mace', 'battleaxe', 'twohander'][i % 4], shield: i % 4 < 2 }) })));
+    s[`metal_light${suffix}`] = four(list.map((i) => ({ eq: kit(i, false, { weapon: ['shortsword', 'dagger', 'longsword', 'mace'][i % 4] }) })));
+    s[`metal_plain_heavy${suffix}`] = four(list.map((i) => ({ eq: kit(i, true, { weapon: null, shield: false }) })), { turn: 0 });
+    s[`metal_plain_light${suffix}`] = four(list.map((i) => ({ eq: kit(i, false, { weapon: null, shield: false }) })), { turn: 0 });
+    s[`metal_back${suffix}`] = four(list.map((i, n) => ({ eq: kit(i, n % 2 === 0, { weapon: null, shield: false }) })), { turn: 2.75, sun: [5, 7, 8] });
+    s[`metal_cloaks${suffix}`] = four(list.map((i, n) => ({ eq: kit(i, n % 2 === 0, { weapon: null, shield: false, cape: true }) })), { turn: 2.75, sun: [5, 7, 8] });
+  }
+  return s;
+}
+
 export function studioScenes() {
   const s = {
     people: { items: people, cols: 5, dx: 1.15, dz: 2.4, turn: 0.45, pitch: 0.2 },
@@ -61,6 +101,7 @@ export function studioScenes() {
     mon_side: { items: KINDS.map((mon) => ({ mon })), cols: 4, dx: 3, dz: 3, turn: 1.57, pitch: 0.2 },
     mon_scale: { items: [{ npc: 'trader' }, ...['sheep', 'thornwolf', 'duskbear', 'wyvern', 'void_beast', 'warden'].map((mon) => ({ mon }))], dx: 2.2, turn: 0.6, pitch: 0.2 },
   };
+  Object.assign(s, metalScenes());
   for (const mon of KINDS) s[`m_${mon}`] = { items: [{ mon }], turn: 0.7, pitch: 0.3, pad: 1.15 };
   for (const mon of KINDS) s[`s_${mon}`] = { items: [{ mon }], turn: 1.57, pitch: 0.12, pad: 1.15 };
   return s;

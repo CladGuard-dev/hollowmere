@@ -48,7 +48,7 @@ export function pack(o = [0, 0, 0], grain = 0.09) {
     /** One triangle, wound so that it faces away from `inside` when that is given. */
     tri(a, b, c, h, s = CLOTH, inside) {
       if (inside && dot(cross(sub(b, a), sub(c, a)), sub(mid([a, b, c]), inside)) < 0) { const t = b; b = c; c = t; }
-      const m = mid([a, b, c]), k = s[2] ? 1 : 1 + (hash3(m[0] * 9, m[1] * 9, m[2] * 9) - 0.5) * api.grain * 2, q = colour(h);
+      const m = mid([a, b, c]), k = s[2] > 0.5 ? 1 : 1 + (hash3(m[0] * 9, m[1] * 9, m[2] * 9) - 0.5) * api.grain * 2, q = colour(h);
       for (const p of [a, b, c]) { pos.push(p[0] - o[0], p[1] - o[1], p[2] - o[2]); col.push(q.r * k, q.g * k, q.b * k); srf.push(s[0], s[1], s[2]); }
     },
     quad(a, b, c, d, h, s, inside) { api.tri(a, b, c, h, s, inside); api.tri(a, c, d, h, s, inside); },
