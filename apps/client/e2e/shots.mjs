@@ -63,7 +63,7 @@ const MODELS = {
   woodsnear: geos(WOODS8, 4, 2.9, 4, 0.22),
   woodshapes: geos(WOODS8.flatMap((k) => [`${k}~1`]).concat(WOODS8.map((k) => `${k}~2`)), 8, 2.9, 5, 0.3),
   deadwoods: geos(['pine', 'pine~1', 'pine~2', 'deadtree', 'deadtree~lean', 'deadtree~split', 'deadtree~gibbet', 'deadtree~gibbet2'], 8, 2.7, 3, 0.1),
-  ores8: geos(ORES8, 4, 1.7, 1.9, 0.5),
+  ores8: geos([...ORES8, 'rockx'], 5, 1.7, 1.9, 0.5),
 };
 export const SCENES = {
   ...MODELS,

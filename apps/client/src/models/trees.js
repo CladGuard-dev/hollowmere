@@ -331,22 +331,20 @@ export function makeTrees(THREE) {
   return { geo, counts };
 }
 
-/**
- * Which shape stands on a tile. A chunk only ever uses two of the three shapes of a wood, so the
- * variety costs at most one extra instanced mesh per wood.
- */
+/** Which shape stands on a tile. `twin`: this chunk holds so few kinds that it may mix two shapes. */
 export function shapeKey(k, x, y, region, deep, twin) {
-  const r = rnd(x, y, 17);
+  const r = rnd(x, y, 17), cx = x >> 4, cy = y >> 4;
+  // each shape is another instanced mesh, drawn again for its shadow, so a chunk takes one shape of
+  // each kind; only a stand of a single kind can afford a pair
   if (k === 'deadtree') {
-    if (deep && region === 5) return r < 0.14 ? (r < 0.07 ? 'deadtree~gibbet' : 'deadtree~gibbet2') : r < 0.55 ? 'deadtree~lean' : 'deadtree';
-    if (deep && region === 6) return r < 0.5 ? 'deadtree~bone' : 'deadtree~split';
-    if (deep && region === 7) return r < 0.6 ? 'deadtree~char' : 'deadtree~char2';
-    return r < 0.45 ? 'deadtree' : r < 0.85 ? 'deadtree~lean' : 'deadtree~split';
+    const two = rnd(cx, cy, 23) < 0.5;
+    if (deep && region === 5) return r < 0.1 ? (two ? 'deadtree~gibbet' : 'deadtree~gibbet2') : two && !twin ? 'deadtree' : 'deadtree~lean';
+    const set = !deep ? ['deadtree', 'deadtree~lean', 'deadtree~split'] : region === 6 ? ['deadtree~bone', 'deadtree~split'] : region === 7 ? ['deadtree~char', 'deadtree~char2'] : ['deadtree', 'deadtree~lean', 'deadtree~split'];
+    const first = (rnd(cx, cy, 29) * set.length) | 0;
+    return set[(first + (twin && r < 0.4 ? 1 : 0)) % set.length];
   }
   if (!WOOD[k]) return k;
-  // each shape is another instanced mesh: a mixed stand takes one shape of each wood to a chunk,
-  // a stand of only one or two woods can afford a pair
-  const first = (rnd(x >> 4, y >> 4, 19 + k.length + k.charCodeAt(0)) * 3) | 0;
+  const first = (rnd(cx, cy, 19 + k.length + k.charCodeAt(0)) * 3) | 0;
   const v = (first + (twin && r < 0.45 ? 1 : 0)) % 3;
   return v ? `${k}~${v}` : k;
 }

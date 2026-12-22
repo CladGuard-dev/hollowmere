@@ -1421,7 +1421,7 @@ const instKey=(o,i)=>!o?null:o.t==='tree'?o.k:o.t==='rock'?o.k:o.t==='ruin'?'rui
 const isTreeK=k=>TREE_KINDS.includes(k)||k==='pine'||k==='stump'||k==='deadtree';
 function rebuildChunkInst(ch){const x0=ch.ox,z0=ch.oz,x1=Math.min(W,x0+CH),z1=Math.min(H,z0+CH),list={};
   const here=[],woods=new Set();for(let y=z0;y<z1;y++)for(let x=x0;x<x1;x++){const i=id(x,y),kind=instKey(obj[i],i);if(!kind)continue;here.push([i,x,y,kind]);if(TREE_KINDS.includes(kind))woods.add(kind)}
-  for(const[i,x,y,kind]of here){const k=shapeKey(kind,x,y,regionOf(i),y<WG.deepwildY,woods.size<3);(list[k]=list[k]||[]).push(i)}
+  for(const[i,x,y,kind]of here){const k=shapeKey(kind,x,y,regionOf(i),y<WG.deepwildY,woods.size<(kind==='deadtree'?1:2));(list[k]=list[k]||[]).push(i)}
   for(const k in ch.inst)if(!list[k]){dropInst(ch.inst[k]);delete ch.inst[k]}
   for(const k in list){const ids=list[k],base=k.split('~')[0];let im=ch.inst[k];
     if(!im||im.userData.cap<ids.length){if(im)dropInst(im);const cap=Math.ceil(ids.length/8)*8;
