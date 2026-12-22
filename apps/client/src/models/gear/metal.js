@@ -527,6 +527,16 @@ export function hands(F, g, s, ax, x) {
     bevel(F, t === 4 || t === 8 ? [[-0.034, 0], [0.034, 0], [0.022, 0.11], [0, 0.15], [-0.022, 0.11]] : [[-0.032, 0], [0.032, 0], [0.04, 0.11], [-0.04, 0.11]], faceX(ax + s * 0.058, E - 0.225, 0.003, s), 0.008, { face: t === 1 ? m.patch : m.plate, edge: m.edge });
     loft(F, [[top, 0.062, 0.064, 0.002, ax], [top + 0.022, 0.061, 0.063, 0.002, ax]], m.edge, EDGE);
     F.box(0.026, 0.05, 0.068, [ax + s * 0.024, E - 0.268, 0.008], m.plate, STEEL);
+    // and each metal's own fitting on the cuff
+    const out = ax + s * 0.06, mid = E - 0.17;
+    if (t === 1) rivet(F, [out, mid, 0.02], 0.016, m.edge, [s, 0, 0]);
+    else if (t === 2) for (const y of [-0.025, 0.025]) F.box(0.014, 0.014, 0.075, [out, mid + y, 0.003], m.edge, EDGE);
+    else if (t === 3) F.box(0.012, 0.1, 0.022, [out, mid, 0.003], m.edge, EDGE);
+    else if (t === 4) for (const y of [-0.028, 0.028]) rivet(F, [out, mid + y, 0.003], 0.018, m.accent, [s, 0, 0]);
+    else if (t === 5) bevel(F, ngon(8, 0.032), faceX(out, mid, 0.003, s), 0.009, { face: m.plate, edge: m.accent, dome: 0.012 });
+    else if (t === 6) bevel(F, ngon(4, 0.028, 0.048), faceX(out, mid, 0.003, s), 0.009, { face: m.accent, edge: m.edge, dome: 0.012 });
+    else if (t === 7) F.lump([out - s * 0.008, mid, -0.008], 0.028, 0.045, 0.036, m.patch, STEEL, 0.4, 4);
+    else bevel(F, [[-0.02, -0.02], [0.02, -0.01], [-0.055, 0.085]], faceX(out, mid + 0.02, 0.003, s), 0.009, { face: m.plate, edge: m.edge, centre: [-0.012, 0.01] });
     return;
   }
   const sides = t === 4 || t === 7 || t === 8 ? 6 : t === 5 || t === 6 ? 10 : OCT, wide = [0, 0.074, 0.076, 0.072, 0.082, 0.092, 0.088, 0.086, 0.082][t], top = E - (t >= 5 ? 0.075 : 0.095);
@@ -589,7 +599,17 @@ export function feet(S, w, s, x, k) {
     S.box(0.112 * k, 0.02, 0.212, [cx, floor + 0.01, 0.038], tone(lea, 0.55), HIDE);
     const toe = t === 4 || t === 8 ? [[-0.052, 0.05], [0.052, 0.05], [0, 0.2]] : t === 2 ? [[-0.052, 0.07], [0.052, 0.07], [0.048, 0.125], [-0.048, 0.125]] : [[-0.054, 0.07], [0.054, 0.07], [0.04, 0.14], [0, 0.155], [-0.04, 0.14]];
     bevel(S, toe, faceY(cx, K - 0.412, 0.001), 0.009, { face: t === 1 ? m.patch : m.plate, edge: m.edge, dome: 0.008 });
-    bevel(S, [[-0.022, -0.02], [0.022, -0.02], [0.018, 0.06], [-0.018, 0.06]], faceZ(cx, K - 0.34, 0.056 * k, 0), 0.009, { face: m.plate, edge: m.edge });
+    const tongue = [null,
+      [[-0.028, -0.02], [0.02, -0.025], [0.024, 0.045], [-0.016, 0.055]], // tin: a crooked patch
+      [[-0.03, -0.02], [0.03, -0.02], [0.022, 0.04], [0, 0.06], [-0.022, 0.04]], // bronze
+      [[-0.022, -0.02], [0.022, -0.02], [0.018, 0.06], [-0.018, 0.06]], // iron: plain
+      [[-0.026, -0.01], [0, -0.035], [0.026, -0.01], [0, 0.085]], // black steel
+      [[-0.016, -0.025], [0.016, -0.025], [0.032, 0.055], [0, 0.04], [-0.032, 0.055]], // cobalt
+      [[-0.02, -0.025], [0.02, -0.025], [0.036, 0.015], [0.014, 0.065], [-0.014, 0.065], [-0.036, 0.015]], // gold-plate
+      [[-0.032, -0.02], [0.018, -0.03], [0.026, 0.02], [-0.006, 0.075]], // gloomstone
+      [[-0.014, -0.03], [0.014, -0.03], [0.038, 0.08], [0, 0.03], [-0.038, 0.08]], // voidalloy
+    ][t];
+    bevel(S, tongue.map(([u, v]) => [u * s, v]), faceZ(cx, K - 0.34, 0.056 * k, 0), 0.009, { face: m.plate, edge: m.edge });
     return;
   }
   // sabatons: a wide foot under an ankle cuff, each metal with its own toe
@@ -700,7 +720,7 @@ const BUCKLER = [null,
 
 /** `ax` is the forearm's centre line (the left arm's x). */
 export function shield(P, w, ax, x) {
-  const E = x.SHOULDER_Y - x.ELBOW, cx = ax - 0.095, cy = E - 0.14, m = metalOf(w.tier);
+  const E = x.SHOULDER_Y - x.ELBOW, cx = ax - (w.heavy ? 0.112 : 0.095), cy = E - 0.14, m = metalOf(w.tier); // heavy boards sit clear of the cuffs
   (w.heavy ? KITE : BUCKLER)[w.tier](P, m, cx, cy);
 }
 

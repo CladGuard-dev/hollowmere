@@ -62,6 +62,8 @@ function metalScenes() {
     shields: wall([true, false].flatMap((h) => all.map((i) => ({ shield: ['metal', i + 1, h], yaw: h ? 1.35 : 1.35 }))), { cols: 4, dx: 0.56, dz: 0.76 }),
     shields_back: wall([true, false].flatMap((h) => all.map((i) => ({ shield: ['metal', i + 1, h], yaw: -1.9 }))), { cols: 8, dx: 0.56, dz: 0.8 }),
     metal_night: { items: [true, false].flatMap((h) => all.map((i) => ({ eq: kit(i, h) }))), cols: 8, dx: 1.05, dz: 2.6, turn: 0.42, pitch: 0.16, hour: 23, ground: 0x565044 },
+    // mid-swing, weapons levelled, to check the grips
+    metal_fight: four([['tin', 'dagger', true], ['bronze', 'mace', false], ['cobalt', 'battleaxe', true], ['voidalloy', 'twohander', true]].map(([m, w, h]) => ({ eq: kit(METAL.indexOf(m), h, { weapon: w, shield: false }), aim: true, pose: { 'arms.1.sh': -1.5, 'arms.1.el': -0.35 } })), { turn: 1.15, dx: 1.5 }),
     metal_female: four([1, 3, 5, 7].map((i) => ({ eq: kit(i, true, { weapon: null, shield: false }), look: FEM }))),
     metal_female_light: four([1, 3, 5, 7].map((i) => ({ eq: kit(i, false, { weapon: null, shield: false }), look: FEM }))),
     metal_mixed: four([
