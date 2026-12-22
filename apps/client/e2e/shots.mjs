@@ -80,6 +80,22 @@ for (let i = 0; i < 8; i++) SCENES[`behind${i}`] = { at: HOUSE('behind'), hour: 
 for (let i = 0; i < 8; i++) SCENES[`tall${i}`] = { at: HOUSE('behind', true), hour: 12, yaw: i * Math.PI / 4, pitch: 0.35, dist: 9 };
 SCENES.inside = { at: HOUSE('in'), hour: 14, yaw: 0.5, pitch: 0.7, dist: 9 };
 SCENES.insidenight = { at: HOUSE('in', true), hour: 23, yaw: 0.5, pitch: 0.6, dist: 9 };
+// town and building scenes: every interior, each city, three towns, a street at eye height and the city gates
+const ROOM = (town, kind) => `(h)=>{const s=h.settlements.find(q=>q.name===${JSON.stringify(town)}),d=q=>Math.hypot((q[0]+q[2])/2-s.x,(q[1]+q[3])/2-s.y);const q=h.houses.filter(q=>q[5]===${JSON.stringify(kind)}).sort((a,b)=>d(a)-d(b))[0];
+  const cx=(q[0]+q[2])/2,cy=(q[1]+q[3])/2;let b=null,bd=1e9;for(let y=q[1]+1;y<q[3];y++)for(let x=q[0]+1;x<q[2];x++){const k=Math.hypot(x-cx,y-cy);if(!h.obj[y*h.W+x]&&k<bd){bd=k;b={x,y}}}return b}`;
+const AT = (name, dx, dy) => `(h)=>{const s=h.settlements.find(q=>q.name===${JSON.stringify(name)});return{x:s.x+${dx},y:s.y+${dy}}}`;
+for (const [name, town, kind] of [['room_inn', 'Hollowmere', 'inn'], ['room_bank', 'Hollowmere', 'bank'], ['room_shop', 'Hollowmere', 'shop'], ['room_smithy', 'Hollowmere', 'smithy'], ['room_elder', 'Hollowmere', 'elder'], ['room_house', 'Hollowmere', 'house'], ['room_towninn', 'Duskwater', 'inn'], ['room_cityshop', 'Aldermere', 'shop']])
+  SCENES[name] = { at: ROOM(town, kind), hour: 14, yaw: 0.35, pitch: 0.95, dist: 7.5 };
+for (const [name, town] of [['aldermere', 'Aldermere'], ['kestrelgate', 'Kestrelgate'], ['brackenford', 'Brackenford'], ['embervale', 'Embervale'], ['stonereach', 'Stonereach'], ['thistlecombe', 'Thistlecombe']])
+  SCENES[name] = { at: S(town), hour: 13, yaw: 0.7, pitch: 0.5, dist: 22 };
+// each place's landmark, looking at the building that carries it, far enough back to take in its height
+for (const [name, town, kind] of [['lm_aldermere', 'Aldermere', 'bank'], ['lm_kestrelgate', 'Kestrelgate', 'bank'], ['lm_brackenford', 'Brackenford', 'bank'], ['lm_duskwater', 'Duskwater', 'inn'], ['lm_embervale', 'Embervale', 'shop'], ['lm_stonereach', 'Stonereach', 'bank'], ['lm_thistlecombe', 'Thistlecombe', 'inn']])
+  SCENES[name] = { at: `(h)=>{const s=h.settlements.find(q=>q.name===${JSON.stringify(town)}),d=q=>Math.hypot((q[0]+q[2])/2-s.x,(q[1]+q[3])/2-s.y);const q=h.houses.filter(q=>q[5]===${JSON.stringify(kind)}).sort((a,b)=>d(a)-d(b))[0];return{x:Math.round((q[0]+q[2])/2),y:q[3]+5}}`, hour: 15, yaw: 0.5, pitch: 0.3, dist: 20 };
+SCENES.street = { at: AT('Hollowmere', 0, 1), hour: 10, yaw: 1.5708, pitch: 0.2, dist: 7 };
+SCENES.townstreet = { at: AT('Duskwater', -5, 0), hour: 11, yaw: 1.5708, pitch: 0.2, dist: 8 };
+SCENES.towndusk = { at: S('Duskwater'), hour: 18.7, yaw: 2.4, pitch: 0.4, dist: 14 };
+SCENES.gate = { at: AT('Varnholt', 0, 22), hour: 15, yaw: 0.25, pitch: 0.55, dist: 18 };
+SCENES.exchange = { at: AT('Varnholt', 0, 7), hour: 16, yaw: 0.3, pitch: 0.42, dist: 14 };
 /* Hollowmere to Varnholt, Kestrelgate, deep into the north and home again, a third of a tile a frame
    (six times running pace at 60 frames a second), drawing now and then so the GPU really holds what is built. */
 async function journey(page) {
