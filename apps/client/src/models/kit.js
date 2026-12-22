@@ -1,0 +1,155 @@
+// The model kit shared by figures, worn gear and creatures.
+// Every part of a bone is written into one geometry with its colour and surface baked per vertex, so a model
+// costs one draw call per moving part whatever it is made of. THREE is the global r128 build.
+
+export const lin = (h) => new THREE.Color(h).convertSRGBToLinear();
+
+/** Darken/desaturate a colour (k scales, s scales saturation): dyes and metals are never shop-bright. */
+export function dye(hex, k = 0.82, s = 0.7) {
+  const r = (hex >> 16) & 255, g = (hex >> 8) & 255, b = hex & 255, y = 0.3 * r + 0.59 * g + 0.11 * b;
+  const f = (v) => Math.max(0, Math.min(255, (y + (v - y) * s) * k)) | 0;
+  return (f(r) << 16) | (f(g) << 8) | f(b);
+}
+export const tone = (hex, k) => dye(hex, k, 1);
+
+/* Surfaces: [roughness, metalness, emissive]. */
+export const CLOTH = [0.95, 0, 0], SKIN = [0.7, 0, 0], HIDE = [0.82, 0, 0], FUR = [0.96, 0, 0], PLATE = [0.5, 0.42, 0], MAIL = [0.65, 0.32, 0], HORN = [0.55, 0, 0], WET = [0.62, 0, 0];
+export const GLOW = (k) => [1, 0, k];
+
+function patch(m) {
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = 'attribute vec3 surf;\nvarying vec3 vSurf;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSurf=surf;');
+    s.fragmentShader = 'varying vec3 vSurf;\n' + s.fragmentShader
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vSurf.x;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vSurf.y;')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*vSurf.z;');
+  };
+  return m;
+}
+let solid = null, ghost = null;
+/** The one material every solid model shares. */
+export const modelMat = () => solid || (solid = patch(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide })));
+/** See-through parts (wraith rags, wisp shell). */
+export const ghostMat = () => ghost || (ghost = patch(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide, transparent: true, opacity: 0.62 })));
+
+export const hash3 = (x, y, z) => { const n = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return n - Math.floor(n); };
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const mid = (pts) => { const c = [0, 0, 0]; for (const p of pts) { c[0] += p[0] / pts.length; c[1] += p[1] / pts.length; c[2] += p[2] / pts.length; } return c; };
+
+/** A geometry being written. `o` shifts everything added, so parts can be authored in model space. */
+export function pack(o = [0, 0, 0], grain = 0.09) {
+  const pos = [], col = [], srf = [], cache = new Map();
+  const colour = (h) => cache.get(h) || (cache.set(h, lin(h)), cache.get(h));
+  const api = {
+    grain,
+    /** One triangle, wound so that it faces away from `inside` when that is given. */
+    tri(a, b, c, h, s = CLOTH, inside) {
+      if (inside && dot(cross(sub(b, a), sub(c, a)), sub(mid([a, b, c]), inside)) < 0) { const t = b; b = c; c = t; }
+      const m = mid([a, b, c]), k = s[2] ? 1 : 1 + (hash3(m[0] * 9, m[1] * 9, m[2] * 9) - 0.5) * api.grain * 2, q = colour(h);
+      for (const p of [a, b, c]) { pos.push(p[0] - o[0], p[1] - o[1], p[2] - o[2]); col.push(q.r * k, q.g * k, q.b * k); srf.push(s[0], s[1], s[2]); }
+    },
+    quad(a, b, c, d, h, s, inside) { api.tri(a, b, c, h, s, inside); api.tri(a, c, d, h, s, inside); },
+    /** A skin over rings of equal length; `h` may be a function of (segment, side). */
+    skin(rings, h, s, { capA = true, capB = true, loop = true } = {}) {
+      const n = rings[0].length, f = typeof h === 'function' ? h : () => h;
+      for (let i = 0; i < rings.length - 1; i++) {
+        const A = rings[i], B = rings[i + 1], inside = mid([mid(A), mid(B)]);
+        for (let k = 0; k < (loop ? n : n - 1); k++) { const j = (k + 1) % n; api.quad(A[k], A[j], B[j], B[k], f(i, k), s, inside); }
+      }
+      const last = rings.length - 1;
+      for (const [on, i, other] of [[capA, 0, 1], [capB, last, last - 1]]) {
+        if (!on) continue;
+        const R = rings[i], c = mid(R), inside = mid(rings[other]);
+        for (let k = 0; k < n; k++) api.tri(c, R[k], R[(k + 1) % n], f(i ? last - 1 : 0, k), s, inside);
+      }
+    },
+    /** A faceted tube through [x,y,z,rx,ry] points: limbs, bodies, necks, tails, horns. */
+    tube(pts, sides, h, s, opt) {
+      const rings = pts.map((p, i) => {
+        const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], d = norm(sub(b, a));
+        let side = cross([0, 1, 0], d);
+        side = Math.hypot(...side) < 0.25 ? norm(cross(d, [0, 0, 1])) : norm(side);
+        if (side[0] < 0) side = [-side[0], -side[1], -side[2]];
+        let up = norm(cross(d, side));
+        if (Math.abs(d[1]) < 0.9 ? up[1] < 0 : up[2] < 0) up = [-up[0], -up[1], -up[2]];
+        const rx = p[3], ry = p[4] ?? p[3];
+        return Array.from({ length: sides }, (_, k) => {
+          const t = (k + 0.5) / sides * Math.PI * 2, cs = Math.cos(t) * rx, sn = Math.sin(t) * ry;
+          return [p[0] + side[0] * cs + up[0] * sn, p[1] + side[1] * cs + up[1] * sn, p[2] + side[2] * cs + up[2] * sn];
+        });
+      });
+      api.skin(rings, h, s, opt);
+    },
+    /** A box centred on c, `top` scaling its upper face; rotated about its centre by r = [rx,ry,rz]. */
+    box(w, hh, d, c, h, s, r, top = 1, topD = top) {
+      const q = r && new THREE.Quaternion().setFromEuler(new THREE.Euler(r[0] || 0, r[1] || 0, r[2] || 0)), v = new THREE.Vector3();
+      const ring = (y, kx, kz) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => {
+        v.set(i * w / 2 * kx, y, j * d / 2 * kz); if (q) v.applyQuaternion(q); return [c[0] + v.x, c[1] + v.y, c[2] + v.z];
+      });
+      api.skin([ring(-hh / 2, 1, 1), ring(hh / 2, top, topD)], h, s);
+    },
+    /** A spike/horn/claw from a to b. */
+    spike(a, b, r, h, s = HORN, sides = 4) { api.tube([[...a, r], [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, r * 0.6], [...b, r * 0.04]], sides, h, s, { capB: false }); },
+    /** A lumpy faceted rock/clod/tuft: an icosahedron, each corner pushed in or out by `rough`. */
+    lump(c, rx, ry, rz, h, s, rough = 0.2, seed = 1, detail = 0) {
+      const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position.array;
+      for (let i = 0; i < p.length; i += 9) {
+        const t = [0, 3, 6].map((j) => {
+          const x = p[i + j], y = p[i + j + 1], z = p[i + j + 2], k = 1 + (hash3(x * 3 + seed, y * 3, z * 3) - 0.5) * 2 * rough;
+          return [c[0] + x * rx * k, c[1] + y * ry * k, c[2] + z * rz * k];
+        });
+        api.tri(t[0], t[1], t[2], h, s, c);
+      }
+      g.dispose();
+    },
+    /** Any three.js geometry under a matrix. */
+    geom(g, m, h, s) {
+      const src = g.index ? g.toNonIndexed() : g.clone(), p = src.attributes.position, v = new THREE.Vector3(), pts = [];
+      for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m); pts.push([v.x, v.y, v.z]); }
+      for (let i = 0; i + 2 < pts.length; i += 3) api.tri(pts[i], pts[i + 1], pts[i + 2], h, s);
+      src.dispose();
+    },
+    get empty() { return !pos.length; },
+    build() {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      g.setAttribute('surf', new THREE.Float32BufferAttribute(srf, 3));
+      g.computeVertexNormals();
+      g.computeBoundingSphere();
+      return g;
+    },
+  };
+  return api;
+}
+
+/** Merges [geometry, material, x, y, z, rx] parts (the weapon and tool tables) into one model geometry. */
+export function bake(parts) {
+  const P = pack([0, 0, 0], 0.05), m = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), at = new THREE.Vector3(), v = new THREE.Vector3();
+  for (const [geo, mat, x, y, z, rx] of parts) {
+    q.setFromEuler(new THREE.Euler(rx || 0, 0, 0));
+    m.compose(at.set(x || 0, y || 0, z || 0), q, one);
+    const src = geo.index ? geo.toNonIndexed() : geo.clone(), p = src.attributes.position, pts = [];
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m); pts.push([v.x, v.y, v.z]); }
+    // the material's colour is already linear; go back to a hex so it passes through the same path as everything else
+    const lit = !mat.isMeshBasicMaterial, c = mat.color.clone(), em = lit ? (mat.emissive && mat.emissiveIntensity && mat.emissive.getHex() ? mat.emissiveIntensity * 0.6 : 0) : Math.max(c.r, c.g, c.b);
+    if (!lit && em > 1) c.multiplyScalar(1 / em);
+    const hex = c.convertLinearToSRGB().getHex(), surf = lit ? [mat.roughness, mat.metalness, em] : [1, 0, Math.max(1, em)];
+    for (let i = 0; i + 2 < pts.length; i += 3) P.tri(pts[i], pts[i + 1], pts[i + 2], hex, surf);
+    src.dispose();
+  }
+  return P.build();
+}
+
+/** A tapered, diamond-section blade standing on y = y0. */
+export function bladeGeo(w, len, th, y0) {
+  const P = [[-w / 2, 0, 0], [0, 0, th / 2], [w / 2, 0, 0], [0, 0, -th / 2]].map((p) => [p[0], y0, p[2]]);
+  const Q = P.map((p) => [p[0] * 0.82, y0 + len * 0.82, p[2] * 0.8]), tip = [0, y0 + len, 0], v = [];
+  for (let k = 0; k < 4; k++) { const j = (k + 1) % 4; v.push(...P[k], ...P[j], ...Q[j], ...P[k], ...Q[j], ...Q[k], ...Q[k], ...Q[j], ...tip); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+  return g;
+}
