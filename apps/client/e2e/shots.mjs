@@ -46,10 +46,27 @@ const DEEPWILD = {
     h.others(Array.from({length:30},(_,i)=>({name:'P'+i,dx:(i%6)*1.4-3.5,dy:Math.floor(i/6)*1.4-3,level:30+i,eq:sets[i%5]})));console.log('draws per geared figure',Math.max(...Array.from({length:30},(_,i)=>h.drawsOf(i))))}` },
 };
 const MONS1 = ['mudling', 'sheep', 'boar', 'thornwolf', 'duskbear', 'weavespider'], MONS2 = ['basilisk', 'rune_moth', 'wyvern', 'wraith', 'gloomdrake', 'void_beast'];
+// every region at the player's height and from higher up
+const regionScene = (k, north, hour = 12) => ({ at: COUNTRY(k, false, north), hour, yaw: 0.5, pitch: 0.3, dist: 9 });
+const LAND = { grassland: [0, false], forest: [1, false], marshland: [2, false], fells: [3, false], lakeland: [4, false], gallows: [5, true], ashen: [6, true], crags: [7, true] };
+// a place well inside the Deepwild at a share of the way north
+const NORTH = (f) => `(h)=>{const s=h.start,y0=Math.round(h.deepwildY*(1-${f}));const dry=(x)=>{for(let j=-20;j<=8;j+=4)for(let i=-12;i<=12;i+=4)if(h.tiles[(y0+j)*h.W+x+i]===1)return false;return true};for(let r=0;r<900;r+=3)for(const x of[s.x+r,s.x-r]){const t=h.tiles[y0*h.W+x];if(t!==1&&t!==9&&t!==5&&!h.obj[y0*h.W+x]&&dry(x))return{x,y:y0}}return{x:s.x,y:y0}}`;
+// the highway a little way out of Hollowmere
+const HIGHWAY = `(h)=>{const s=h.start;for(let r=40;r<200;r++)for(let a=0;a<72;a++){const x=Math.round(s.x+Math.cos(a/72*6.283)*r),y=Math.round(s.y+Math.sin(a/72*6.283)*r);const T=(i,j)=>h.tiles[(y+j)*h.W+x+i];let ok=T(0,0)===10;for(let i=-8;i<=8&&ok;i++)ok=T(i,0)===10;if(ok&&h.region(x,y)===0)return{x,y}}return s}`;
+const WOODS8 = ['ash', 'oak', 'yew', 'ironwood', 'silverbark', 'ghostwood', 'starwood', 'celestial'], ORES8 = ['tin', 'copper', 'iron', 'coal', 'cobalt', 'gold', 'gloomstone', 'void'];
+const geos = (keys, cols, dx, dz, pitch) => st({ items: keys.map((geo) => ({ geo })), cols, dx, dz, pitch, ground: 0x3c4228 });
 // The studio: models alone on a bare floor, for judging shape, gear and draw calls.
 const st = (studio) => ({ at: OPEN, hour: studio.hour ?? 12, yaw: 0, pitch: 0.35, dist: 8, studio });
 const STUDIO = Object.fromEntries(Object.entries(studioScenes()).map(([k, v]) => [k, st(v)]));
+const MODELS = {
+  woods8: geos(WOODS8, 8, 2.9, 3, 0.1),
+  woodsnear: geos(WOODS8, 4, 2.9, 4, 0.22),
+  woodshapes: geos(WOODS8.flatMap((k) => [`${k}~1`]).concat(WOODS8.map((k) => `${k}~2`)), 8, 2.9, 5, 0.3),
+  deadwoods: geos(['pine', 'pine~1', 'pine~2', 'deadtree', 'deadtree~lean', 'deadtree~split', 'deadtree~gibbet', 'deadtree~gibbet2'], 8, 2.7, 3, 0.1),
+  ores8: geos([...ORES8, 'rockx'], 5, 1.7, 1.9, 0.5),
+};
 export const SCENES = {
+  ...MODELS,
   village: { at: S('Hollowmere'), hour: 11, yaw: 0.55, pitch: 0.6, dist: 14 },
   close: { at: S('Hollowmere'), hour: 15, yaw: 0.2, pitch: 0.35, dist: 5 },
   dusk: { at: S('Hollowmere'), hour: 18.5, yaw: 2.4, pitch: 0.4, dist: 12 },
@@ -69,10 +86,22 @@ export const SCENES = {
   forestroad: { at: COUNTRY(1, true), hour: 12, yaw: 0.3, pitch: 0.45, dist: 13 },
   monsters1: { at: OPEN, hour: 12, yaw: 0, pitch: 0.35, dist: 8, lineup: MONS1 },
   monsters2: { at: OPEN, hour: 12, yaw: 0, pitch: 0.35, dist: 8, lineup: MONS2 },
+  ...Object.fromEntries(Object.entries(LAND).map(([n, [k, north]]) => [n, regionScene(k, north)])),
+  ...Object.fromEntries(Object.entries(LAND).map(([n, [k, north]]) => [`${n}high`, { at: COUNTRY(k, false, north), hour: 13, yaw: 2.3, pitch: 0.75, dist: 18 }])),
+  deep1: { at: NORTH(0.06), hour: 13, yaw: 0, pitch: 0.34, dist: 10 },
+  deep2: { at: NORTH(0.4), hour: 13, yaw: 0, pitch: 0.34, dist: 10 },
+  deep3: { at: NORTH(0.85), hour: 13, yaw: 0, pitch: 0.34, dist: 10 },
+  deepnight: { at: NORTH(0.5), hour: 23, yaw: 0.4, pitch: 0.45, dist: 11 },
+  highway: { at: HIGHWAY, hour: 11, yaw: 1.2, pitch: 0.42, dist: 11 },
+  dawnforest: { at: COUNTRY(1, true), hour: 6.3, yaw: 0.9, pitch: 0.34, dist: 11 },
+  nightforest: { at: COUNTRY(1, true), hour: 23.5, yaw: 0.3, pitch: 0.45, dist: 11 },
   ...STUDIO,
   // the eight metals standing about at the normal play camera: heavy behind, light in front
   ...Object.fromEntries([['melee_world', 13], ['melee_world_night', 23]].map(([k, hour]) => [k, { at: OPEN, hour, yaw: 0, pitch: 0.62, dist: 11, run: `(h)=>{h.others(Array.from({length:16},(_,i)=>{const m=['tin','bronze','iron','blacksteel','cobalt','goldplate','gloomstone','voidalloy'][i%8],r=Math.floor(i/4),heavy=(i+r+Math.floor(i/8))%2===0;
       return{name:' ',dx:(i%4)*1.35-2.2+(r%2)*0.55,dy:r*2.1-4.6,level:30,eq:[m+'_longsword',...(heavy?['full_helm','platebody','platelegs','heavy_gauntlets','sabatons','kite_shield']:['open_helm','chainbody','greaves','gauntlets','boots','buckler']).map(p=>m+'_'+p),null]}}))}` }])),
+  // mages at the normal play camera, casting and carrying
+  ...Object.fromEntries([['mage_world', 13], ['mage_world_night', 23]].map(([k, hour]) => [k, { at: OPEN, hour, yaw: 0, pitch: 0.62, dist: 11, run: `(h)=>{h.others(Array.from({length:16},(_,i)=>{const f=['linen','woolweave','arcanesilk','runedvelvet','aethercloth','wraithsilk','gloomweave','voidweave'][i%8],w=['ash','oak','yew','ironwood','silverbark','ghostwood','starwood','celestial'][i%8],r=Math.floor(i/4),heavy=(i+r+Math.floor(i/8))%2===0;
+      return{name:' ',dx:(i%4)*1.35-2.2+(r%2)*0.55,dy:r*2.1-4.6,level:30,eq:[w+'_staff_'+['fire','water','air','earth'][(i+r)%4],...(heavy?['battlemage_helm','battlemage_robe','heavy_robe_bottoms','runed_gauntlets','heavy_wizard_boots','arcane_sigil']:['wizard_hat','robe_top','robe_bottoms','wizard_gloves','wizard_boots','spellbook']).map(p=>f+'_'+p),null]}}))}` }])),
   ...DEEPWILD,
   // the eight hides at the normal play camera: the reinforced behind with crossbows, scouts in front with bows
   ...Object.fromEntries([['hide_world', 13], ['hide_world_night', 23]].map(([k, hour]) => [k, { at: OPEN, hour, yaw: 0, pitch: 0.62, dist: 11, run: `(h)=>{h.others(Array.from({length:16},(_,i)=>{const n=i%8,m=['leather','studded','wolfpelt','basilisk','wyvern','shadowpelt','gloomscale','voidhide'][n],w=['ash','oak','yew','ironwood','silverbark','ghostwood','starwood','celestial'][n],r=Math.floor(i/4),heavy=i<8;
@@ -172,12 +201,19 @@ try {
       if (DAY) { window.__off = 0; const now = Date.now() % DAY; window.__off = (sc.hour / 24) * DAY - now; }
       h.calm?.();
       h.pose({ ...p, yaw: sc.yaw, pitch: sc.pitch, dist: sc.dist });
+      // the sky and light north of the line follow the level the server would report there
+      h.zone?.(p.y < h.deepwildY ? Math.floor((h.deepwildY - 1 - p.y) / 10) + 1 : 0);
       if (sc.lineup) h.lineup(sc.lineup);
       if (sc.run) (0, eval)(sc.run)(h);
       const n = performance.now(); for (let i = 0; i < (sc.studio ? 2 : 14); i++) h.frame(n + i * 50); // a few frames so chunks, sky and camera settle
       if (sc.studio) return { ...h.info(), studioCalls: h.studio(sc.studio) };
       return h.info();
     }, [sc]);
+    if (process.env.PROBE) console.log(await page.evaluate(() => { const d=globalThis.__dbg,h=globalThis.HM_SHOT;const run=()=>{h.frame(performance.now());return [h.info().calls,h.info().tris]};
+      const base=run();const res={base};const chs=[...d.stream.live.values()];
+      const off=(label,pick)=>{const hid=[];for(const c of chs)for(const o of pick(c))if(o&&o.visible){o.layers.set(5);o.traverse(q=>q.layers.set(5));hid.push(o)}const r=run();res[label]=[base[0]-r[0],base[1]-r[1]];for(const o of hid)o.traverse(q=>q.layers.set(0))};
+      off('inst',c=>Object.values(c.inst));off('grass',c=>[c.grass]);off('low',c=>[c.low]);off('terrain',c=>[c.terrain]);off('all',c=>[c.g]);
+      const kinds={};for(const c of chs)if(c.g.visible)for(const k in c.inst)kinds[k]=(kinds[k]||0)+1;res.kinds=kinds;res.chunks=chs.filter(c=>c.g.visible).length;return JSON.stringify(res)}));
     if (sc.then) { await page.evaluate((js) => (0, eval)(js)(globalThis.HM_SHOT), sc.then); await page.waitForTimeout(700); }
     await page.screenshot({ path: `${out}/${name}.png` });
     console.log(name, `${Date.now() - t} ms`, JSON.stringify(info));

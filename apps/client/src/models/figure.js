@@ -353,7 +353,7 @@ function boot(S, F, s, x, K, k) {
 }
 /** Robes, or the leg armour, over the leg. */
 function lower(T, S, c, s, cloth, L, LG, female, x, Y, K, k, ctx) {
-  const robe = L?.fam === 'fabric' ? { col: L.c, trim: L.t, to: L.heavy ? 0.16 : 0.24 } : c.robe && !L ? { col: cloth, trim: tone(cloth, 0.68), to: 0.2 } : female && !L && !c.pants ? { col: cloth, trim: tone(cloth, 0.68), to: 0.46 } : null;
+  const robe = L?.fam === 'fabric' && !LG ? { col: L.c, trim: L.t, to: L.heavy ? 0.16 : 0.24 } : c.robe && !L ? { col: cloth, trim: tone(cloth, 0.68), to: 0.2 } : female && !L && !c.pants ? { col: cloth, trim: tone(cloth, 0.68), to: 0.46 } : null;
   if (robe) {
     // each leg carries half of the robe, so it opens with the stride instead of being cut through by it
     const half = (P, y0, rx0, rz0, y1, rx1, rz1, col2) => {
@@ -454,7 +454,7 @@ export function figureParts(c, wear = {}) {
   for (const k in at) P[k] = pack(at[k]);
   const W = wear;
   // what the gear modules need to know about the body they are fitting
-  const ctx = { H: HEAD_Y, HIP_Y, KNEE, ELBOW, SHOULDER_Y, CAPE_Y, female, tbl, girth, front, shell, edge };
+  const ctx = { wear: W, H: HEAD_Y, HIP_Y, KNEE, ELBOW, SHOULDER_Y, CAPE_Y, female, tbl, girth, front, shell, edge };
   trunk(P.torso, c, tbl, cloth, W, ctx);
   head(P.head, c);
   const hatted = W.head || c.hood || c.helm || c.flatcap || c.strawhat || c.broadhat || c.tallhat;
