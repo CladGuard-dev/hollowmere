@@ -151,7 +151,7 @@ function dyeSoup(Q, colour) {
   const to = [16, 8, 0].map((k) => (((hex(colour) >> k) & 255) / 255) ** 2.2), c = Q.c;
   for (let i = 0; i < c.length; i += 3) {
     const l = Math.min(2.2, (c[i] * 0.3 + c[i + 1] * 0.55 + c[i + 2] * 0.15) / 0.09);
-    for (let k = 0; k < 3; k++) c[i + k] = to[k] * l * 0.6;
+    for (let k = 0; k < 3; k++) c[i + k] = to[k] * l * 0.42;
   }
 }
 
