@@ -231,7 +231,7 @@ describe('the Deepwild', () => {
     // The prey's pack was empty at death (later snapshots add discovery and achievement rewards at respawn).
     const preyDiedAt = prey.got.findIndex((x) => x.t === 'died');
     expect((prey.got.slice(preyDiedAt).find((x) => x.t === 'items') as Extract<ServerPacket, { t: 'items' }>).inv).toEqual([]);
-    expect(hunter.xpIn('attack')).toBeGreaterThan(0);
+    expect(hunter.xpIn('attack')).toBe(0); // player targets pay no combat XP
   });
   it('blocks fights outside it, and between far-apart levels', async () => {
     const safe = await spawnPlayer(world.spawn);

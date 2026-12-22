@@ -71,6 +71,13 @@
       "when": 1797848400000,
       "tag": "0009_exchange",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797852000000,
+      "tag": "0010_exchange_pending_bigint",
+      "breakpoints": true
     }
   ]
 }

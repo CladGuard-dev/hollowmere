@@ -107,7 +107,7 @@ export const exchangeListings = pgTable('exchange_listings', {
 /** Coins a seller has earned from the Exchange, waiting to be collected at the board. */
 export const exchangeAccounts = pgTable('exchange_accounts', {
   characterId: integer('character_id').primaryKey().references(() => characters.id, { onDelete: 'cascade' }),
-  pending: integer('pending').notNull().default(0),
+  pending: bigint('pending', { mode: 'number' }).notNull().default(0),
 }, (t) => [check('exchange_accounts_pending_ck', sql`${t.pending} >= 0`)]);
 
 /** Every stack of items a character owns, in one table. A slot holds at most one stack. */

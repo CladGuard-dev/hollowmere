@@ -415,10 +415,8 @@ export class Combat {
     if (a.shot) this.shots.push({ from: [1, p.id], to: [1, o.id], look: a.shot, x: p.x, y: p.y });
     this.swings.push([1, p.id, 1, o.id, p.x, p.y]);
     const dmg = this.roll1(a, this.playerDefence(o.id, a.style), od.hp);
-    if (dmg > 0) {
-      void this.gp.awardXp(p, d, a.skill, dmg * 4);
-      void this.gp.awardXp(p, d, 'hitpoints', Math.ceil(dmg * 1.4));
-    }
+    // Player targets pay no combat XP (John's call, 2026-12-22): two accounts must not
+    // be able to train off each other risk-free. The fight itself is unchanged.
     this.damagePlayer(o, dmg, p.id, p);
   }
 

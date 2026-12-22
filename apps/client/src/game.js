@@ -4,7 +4,7 @@ import { teleportTable } from '@hollowmere/shared';
 import { NET } from './net.ts';
 import { GD, itemDef, drawGearIcon, matOf, hex } from './gear-art.js';
 {
-if(!window.THREE)document.getElementById('hint').textContent='The 3D engine could not load. Check your connection and reload.';
+if(!window.THREE){const l=document.getElementById('load');if(l)l.innerHTML='<div style="padding:44px 22px;text-align:center;font-size:17px;line-height:1.5">The 3D engine could not load.<br>Check your connection and reload.</div>';const h=document.getElementById('hint');if(h)h.textContent='The 3D engine could not load. Check your connection and reload.';throw new Error('three.js failed to load')}
 const TICK=600,W=256,H=192,MAXL=99;
 const $=i=>document.getElementById(i);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -246,6 +246,7 @@ brazier(o){stop();msg('A brazier keeps the Exchange square warm.')},
 board(o){stop();msg('The Exchange price board. Prices from across the realm are pinned here.')},
 lamp(o){stop();msg('A lamppost. Its lantern is lit at dusk.')},
 booth(o){stop();msg('A broker booth of the Grand Trade Exchange. The brokers trade here when you play online.')},
+patch(o){stop();msg('Farming patches are tended in the online world.')},
 arch(o){stop();msg('A stone archway into the Grand Trade Exchange.')},
 archpost(o){stop();msg('A stone archway into the Grand Trade Exchange.')},
 well(){stop();msg('Cool, clear water. You feel refreshed.');if(S.hp<maxHp()){S.hp=Math.min(maxHp(),S.hp+2);dirty=true}},fountain(){stop();msg('Coins glint at the bottom of the fountain. Someone made a wish here.')},
@@ -260,7 +261,7 @@ function lightFire(slot){const s=S.inv[slot];const d=FIRE[s.id];if(!count('tinde
 
 function act(){const a=P.act;a.t=(a.t||0)+1;
   if(a.type==='obj'){const o=obj[id(a.x,a.y)];if(!o){stop();return}if(o!==a.o){if(o.t==='stump'||o.t==='rockx'){H_[o.t]();return}stop();return}
-    if(cheb(P.x,P.y,a.x,a.y)>1){stop();return}face(a.x,a.y);H_[o.t](o,a)}
+    if(cheb(P.x,P.y,a.x,a.y)>1){stop();return}face(a.x,a.y);const h=H_[o.t];if(h)h(o,a);else stop()}
   else if(a.type==='light'){if(!count(a.k)){stop();return}const d=FIRE[a.k];
     if(a.t%3===0&&Math.random()<Math.min(.95,.45+(L('firemaking')-d.req)*.04)){remove(a.k);put(P.x,P.y,{t:'fire'});E('fire');fires.push({i:id(P.x,P.y),r:tickN+60+L('firemaking')*2+(a.k==='ash'?40:0)});xp('firemaking',d.xp);msg('The fire catches and the logs begin to burn.');
       stop();for(const[dx,dy]of[[-1,0],[1,0],[0,1],[0,-1]])if(passable(P.x+dx,P.y+dy)){P.path=[id(P.x+dx,P.y+dy)];break}}}
@@ -396,10 +397,10 @@ function sigilSVG(name,size=22){const s=sigilOf(name),gl=GLYPHS[s.g];return `<sv
 const flags=[];
 /* Townsfolk of the capital drift around the Exchange court (a visual ambience — their
    true positions stay where the world put them, so other players see them at home). */
-const millers=[];function flagTexture(s){const cv=document.createElement('canvas');cv.width=160;cv.height=112;const x=cv.getContext('2d'),gl=GLYPHS[s.g];
+const millers=[];const flagTexCache={};function flagTexture(s){const key=s.g+'|'+s.bg+'|'+s.fg;if(flagTexCache[key])return flagTexCache[key];const cv=document.createElement('canvas');cv.width=160;cv.height=112;const x=cv.getContext('2d'),gl=GLYPHS[s.g];
   x.fillStyle=s.bg;x.fillRect(0,0,160,112);x.strokeStyle=s.fg;x.lineWidth=6;x.strokeRect(6,6,148,100);
   x.save();x.translate(80,56);x.scale(3.1,3.1);x.translate(-12,-12);x.fillStyle=s.fg;x.fill(new Path2D(gl.p));if(gl.c){x.fillStyle=s.bg;x.fill(new Path2D(gl.c))}x.restore();
-  const t=new THREE.CanvasTexture(cv);t.anisotropy=4;return t}
+  const t=new THREE.CanvasTexture(cv);t.anisotropy=4;return flagTexCache[key]=t}
 function buildFlags(){for(const st of SETT){const s=sigilOf(st.name);let bx=st.x,by=st.y;
     outer:for(let r=1;r<7;r++)for(let dx=-r;dx<=r;dx++)for(let dy=-r;dy<=r;dy++){if(passable(st.x+dx,st.y+dy)){bx=st.x+dx;by=st.y+dy;break outer}}
     const g=new THREE.Group();g.position.set(bx+.5,gh(bx,by),by+.5);
@@ -543,7 +544,7 @@ function equip(i){const k=S.inv[i].id,d=ensureItem(k);
 
 const dlg=$('dlg'),box=$('box');
 function dialog(html,bind,wide,side){box.classList.toggle('wide',!!wide);dlg.classList.toggle('side',!!side);box.innerHTML='<div class="in">'+html+'<div class="row" style="justify-content:flex-end"><button data-close>Close</button></div></div>';dlg.classList.add('open');box.querySelectorAll('[data-close]').forEach(b=>b.onclick=closeDlg);bind&&bind()}
-function closeDlg(){dlg.classList.remove('open');dlg.classList.remove('side');ctx=null;render()}
+function closeDlg(){if(typeof tradeState!=='undefined'&&tradeState&&tradeState.state==='open'&&NET.online)NET.trade('cancel');dlg.classList.remove('open');dlg.classList.remove('side');ctx=null;render()}
 dlg.onclick=e=>{if(e.target===dlg)closeDlg()};
 const packGrid=()=>`<div class="inv" style="margin-top:6px">${S.inv.map((s,i)=>slotHtml(s,i)).join('')}</div>`;
 function bindPack(){box.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>itemMenu(+b.dataset.p))}
@@ -623,9 +624,10 @@ function openTrade(){const st=tradeState;if(!st)return;ctx='trade';
 let shopState=null;
 let listingsState=null;
 function openListings(){if(!listingsState)return;ctx='listings';const st=listingsState;const mineIds=new Set(st.mine.map(r=>r[0]));
+  const typed={};box.querySelectorAll('input[id^="lq"],input[id^="lp"]').forEach(inp=>{typed[inp.id]=inp.value});
   const buyRows=st.listings.filter(r=>!mineIds.has(r[0])).map(([id,k,q,price,seller])=>{ensureItem(k);return`<div class="li"><img src="${icon(k)}" alt=""><span>${esc(I[k].n)}${q>1?' ×'+q:''}<br><small class="muted">${price} coins each · sold by ${esc(seller)}</small></span><button data-lbuy="${id}" data-q="1">Buy 1</button>${q>1?`<button data-lbuy="${id}" data-q="${q}">Buy all</button>`:''}</div>`}).join('');
   const mineRows=st.mine.map(([id,k,q,price])=>{ensureItem(k);return`<div class="li"><img src="${icon(k)}" alt=""><span>${esc(I[k].n)}${q>1?' ×'+q:''}<br><small class="muted">${price} coins each</small></span><button data-lcancel="${id}">Take down</button></div>`}).join('');
-  const sellRows=S.inv.map((s,sl)=>{if(!s||s.id==='coins')return'';ensureItem(s.id);const d=I[s.id];if(d.gd&&d.gd.tradeable===false)return'';return`<div class="li"><img src="${icon(s.id)}" alt=""><span>${esc(d.n)}${s.n>1?' ×'+s.n:''}<br><small class="muted">worth ${d.v||0} coins</small></span><input type="number" min="1" max="${s.n}" value="${s.n}" id="lq${sl}" style="width:56px" title="How many"><input type="number" min="1" value="${Math.max(1,d.v||1)}" id="lp${sl}" style="width:76px" title="Coins each"><button data-llist="${sl}">List</button></div>`}).join('');
+  const sellRows=S.inv.map((s,sl)=>{if(!s||s.id==='coins')return'';ensureItem(s.id);const d=I[s.id];if(d.gd&&d.gd.tradeable===false)return'';return`<div class="li" style="flex-wrap:wrap"><img src="${icon(s.id)}" alt=""><span>${esc(d.n)}${s.n>1?' ×'+s.n:''}<br><small class="muted">worth ${d.v||0} coins</small></span><span style="flex:1 1 100%;display:flex;gap:6px;align-items:center;justify-content:flex-end"><small class="muted">Qty</small><input type="number" min="1" max="${s.n}" value="${typed['lq'+sl]??s.n}" id="lq${sl}" style="width:56px" aria-label="How many to list"><small class="muted">Coins each</small><input type="number" min="1" value="${typed['lp'+sl]??Math.max(1,d.v||1)}" id="lp${sl}" style="width:76px" aria-label="Price per item in coins"><button data-llist="${sl}">List</button></span></div>`}).join('');
   dialog(`<h2>Grand Trade Exchange — the board</h2><p class="muted">Players sell to players here. Listed items are held by the Exchange until they sell or you take them down; sale coins wait here for you to collect. You carry ${count('coins')} coins.</p>${st.pending>0?`<div class="row" style="margin-top:0"><b style="color:var(--ink2)">${st.pending} coins from your sales are waiting.</b><button data-lcollect="1" class="sel">Collect</button></div>`:''}<div class="bcols"><div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">For sale</b></div><div class="list">${buyRows||'<p class="muted">Nothing is listed right now.</p>'}</div><div class="row"><b style="color:var(--ink2)">Your listings</b></div><div class="list">${mineRows||'<p class="muted">You have nothing listed.</p>'}</div></div><div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">Sell from your pack</b></div><div class="list">${sellRows||'<p class="muted">Nothing to sell.</p>'}</div></div></div>`,()=>{
   box.querySelectorAll('[data-lbuy]').forEach(b=>b.onclick=()=>NET.market('buy',{id:+b.dataset.lbuy,qty:+b.dataset.q}));
   box.querySelectorAll('[data-lcancel]').forEach(b=>b.onclick=()=>NET.market('cancel',{id:+b.dataset.lcancel}));
@@ -1090,10 +1092,10 @@ HOUSES.forEach(([x0,y0,x1,y1,c,kind],hi)=>{if(kind!=='smithy')return;const inf=h
   const g=new THREE.Group();g.add(new THREE.Mesh(mk(wood),woodMat));g.add(new THREE.Mesh(mk(stone),stoneMat));shade(g);chunkOf(x0,y0).g.add(g)});
 /* Hanging signs for the buildings that serve you, painted with the settlement's sigil colours. */
 const KINDGLYPH={bank:'tower',shop:'sparkle',smithy:'flame',inn:'house',elder:'moon'};
-function signTexture(kind,sg){const cv=document.createElement('canvas');cv.width=96;cv.height=112;const x=cv.getContext('2d'),gl=GLYPHS[KINDGLYPH[kind]];
+const signTexCache={};function signTexture(kind,sg){const key=kind+'|'+sg.bg+'|'+sg.fg;if(signTexCache[key])return signTexCache[key];const cv=document.createElement('canvas');cv.width=96;cv.height=112;const x=cv.getContext('2d'),gl=GLYPHS[KINDGLYPH[kind]];
   x.fillStyle='#2c1e11';x.fillRect(0,0,96,112);x.fillStyle=sg.bg;x.fillRect(0,0,96,16);x.strokeStyle='#c49a45';x.lineWidth=4;x.strokeRect(3,3,90,106);
   x.save();x.translate(48,66);x.scale(2.6,2.6);x.translate(-12,-12);x.fillStyle='#e8b04a';x.fill(new Path2D(gl.p));if(gl.c){x.fillStyle='#2c1e11';x.fill(new Path2D(gl.c))}x.restore();
-  const t=new THREE.CanvasTexture(cv);t.encoding=THREE.sRGBEncoding;return t}
+  const t=new THREE.CanvasTexture(cv);t.encoding=THREE.sRGBEncoding;return signTexCache[key]=t}
 HOUSES.forEach(([x0,y0,x1,y1,c,kind],hi)=>{if(!KINDGLYPH[kind])return;const inf=houseInfo[hi];let door=null;
   for(let x=x0;x<=x1&&!door;x++)for(let y=y0;y<=y1;y++)if((x===x0||x===x1||y===y0||y===y1)&&tl(x,y)===4&&(tl(x-1,y)===5||tl(x+1,y)===5||tl(x,y-1)===5||tl(x,y+1)===5)){door=[x,y];break}
   let nx=0,ny=0;
@@ -1282,7 +1284,7 @@ function makeObj(o,i){const x=i%W,y=(i/W)|0,g=new THREE.Group();g.position.set(x
     }}
   else if(o.t==='brazier'){g.add(new THREE.Mesh(mk([[Cy(.3,.2,.35,8),0x55504a,0,.5,0,1,1,1,0,0,0,.08],[Cy(.42,.36,.18,8),0x6a655c,0,.75,0,1,1,1,0,0,0,.06],[Bx(.07,.4,.07),0x3a3630,-.2,.2,-.2],[Bx(.07,.4,.07),0x3a3630,.2,.2,-.2],[Bx(.07,.4,.07),0x3a3630,0,.2,.24]]),stoneMat));
     u.fl=[[0xff3a0a,.3,.8,6],[0xff8a1a,.21,.62,7],[0xffd060,.11,.42,9]].map(([c,r,h,k])=>addM(g,Co(r,h,8),new THREE.MeshBasicMaterial({color:lin(c).multiplyScalar(k),transparent:true,opacity:.85,blending:THREE.AdditiveBlending,depthWrite:false}),0,.85+h/2,0));u.anim=1;u.fire=1;
-    emitters.push([x+.5,1.6,y+.5,.35])}
+    if(!emitters.some(e=>e[0]===x+.5&&e[2]===y+.5))emitters.push([x+.5,1.6,y+.5,.35])}
   else if(o.t==='board'){g.rotation.y=o.face||0;
     g.add(new THREE.Mesh(mk([[Bx(.11,2.3,.11),0x4a3424,-.85,1.15,0],[Bx(.11,2.3,.11),0x4a3424,.85,1.15,0],[Bx(2.0,.09,.09),0x4a3424,0,2.32,0],[Bx(2.1,.05,.34),0x6e4a30,0,2.44,.02]]),woodMat));
     const bd=new THREE.Mesh(new THREE.BoxGeometry(1.9,1.25,.07),new THREE.MeshStandardMaterial({map:boardTexture(o.home||'Varnholt'),roughness:.85}));bd.position.set(0,1.62,.05);g.add(bd)}
@@ -1326,9 +1328,10 @@ const npcName=o=>o.name||NPC[o.k].n;
 /* Farming patches: the server sends your own crops; growth is drawn from the clock. */
 const CROPCOL={potato:0xb08954,cabbage:0x7ac74f,sweetcorn:0xf2c230,pumpkin:0xe07b28,moonberry:0x8a6fe0};
 let patchState=new Map();
+const CROPSTEM_MAT=std(0x4a7a34,.9),CROPFRUIT_MATS={};
 function paintPatch(i){const m=objMesh[i];if(!m||!m.userData.crop)return;const st=patchState.get(i),now=Date.now(),ready=st&&now>=st.readyAt,pr=st?Math.max(.12,Math.min(1,(now-st.plantedAt)/Math.max(1,st.readyAt-st.plantedAt))):0,bucket=!st?0:ready?9:1+Math.floor(pr*7);
-  if(m.userData.pb===bucket)return;m.userData.pb=bucket;const cg=m.userData.crop;while(cg.children.length)cg.remove(cg.children[0]);if(!st)return;
-  const stem=std(0x4a7a34,.9),fruit=std(CROPCOL[st.crop]||0x7ac74f,.75);
+  if(m.userData.pb===bucket)return;m.userData.pb=bucket;const cg=m.userData.crop;while(cg.children.length){const ch=cg.children[0];cg.remove(ch);if(ch.geometry)ch.geometry.dispose()}if(!st)return;
+  const stem=CROPSTEM_MAT,fruit=CROPFRUIT_MATS[st.crop]||(CROPFRUIT_MATS[st.crop]=std(CROPCOL[st.crop]||0x7ac74f,.75));
   for(let k=0;k<9;k++){const x=-.3+(k%3)*.3,z=-.3+((k/3)|0)*.3,h=(.16+.5*pr)*(.85+hash(i,k,81)*.3);
     const s=addM(cg,Cy(.012,.02,h,4),stem,x,.14+h/2,z);s.rotation.z=(hash(k,i,82)-.5)*.2;
     if(ready)addM(cg,Sp(.075,7,6),fruit,x,.2+h,z)}}
@@ -1337,10 +1340,11 @@ function openPlant(objectId){ctx='plant';const lv=L('farming');
   dialog(`<h2>Farming patch</h2><p class="muted">Plant a seed and it grows in real time — come back when it is ready. Your Farming level is ${lv}.</p><div class="list">${GD.crops.map(c=>{const held=S.inv.some(s=>s&&s.id===c.seed);return`<div class="li"><img src="${icon(c.seed)}" alt=""><span>${esc(c.name)} — level ${c.level}, ready in ${Math.round(c.growMs/60000)} min${held?'':' · no seeds in pack'}</span><button data-plant="${c.seed}" ${held&&lv>=c.level?'':'disabled'}>Plant</button></div>`}).join('')}</div>`,()=>{box.querySelectorAll('[data-plant]').forEach(b=>b.onclick=()=>{NET.plant(objectId,b.dataset.plant);closeDlg()})})}
 function syncObjs(){const dirty=new Set();
   for(let i=0;i<W*H;i++){const o=obj[i],old=objRef[i];if(old===o)continue;objRef[i]=o;const ch=chunkOf(i%W,(i/W)|0);if(instKey(o)||instKey(old))dirty.add(ch);
-    if(objMesh[i]){objMesh[i].parent&&objMesh[i].parent.remove(objMesh[i]);animObjs.delete(objMesh[i]);objMesh[i]=null}
+    if(objMesh[i]){objMesh[i].parent&&objMesh[i].parent.remove(objMesh[i]);animObjs.delete(objMesh[i]);objMesh[i]=null;const ni=npcList.findIndex(n=>n.i===i);if(ni>=0)npcList.splice(ni,1)}
     if(o&&!instKey(o)){const m=makeObj(o,i);objMesh[i]=m;ch.g.add(m);if(m.userData.anim)animObjs.add(m);if(o.t==='npc'&&!npcList.some(n=>n.i===i))npcList.push({i,k:o.k,name:npcName(o)});if(o.t==='npc'&&o.k==='villager'&&CAPITAL&&o.home===CAPITAL.name&&!millers.some(mm=>mm.i===i))millers.push({i,g:m,hx:i%W,hy:(i/W)|0,tx:i%W,ty:(i/W)|0,next:performance.now()+1500+Math.random()*4000})}}
   dirty.forEach(rebuildChunkInst)}
 
+let roofMap=null;function roofAt(x,y){if(!roofMap){roofMap=new Map();for(const r of roofs)for(let rx=r.x0;rx<=r.x1;rx++)for(let ry=r.y0;ry<=r.y1;ry++)roofMap.set(ry*W+rx,r)}return roofMap.get(y*W+x)}
 /* player and gear */
 let pl=figure({tunic:0x3d5a80,hair:0x3a2416,legs:0x3b3328,skin:0xd09a78});scene.add(pl.g);
 let hand=pl.arms[1].el;
@@ -1929,10 +1933,10 @@ function overlay(now,t,ex,ey,py){og.setTransform(dpr,0,0,dpr,0,0);og.clearRect(0
   if(myName){const p=proj(ex+.5,py+2.15,ey+.5);if(p)plate(p,myName,cmb())}
   if(myBubble){if(now<myBubble.until){const p=proj(ex+.5,py+2.35,ey+.5);if(p)drawBubble(p,myBubble.text)}else myBubble=null}
   og.font='600 12px Manrope,system-ui';
-  for(const n of npcList){const x=n.i%W,y=(n.i/W)|0;if(cheb(x,y,P.x,P.y)>9)continue;const r=roofs.find(r=>x>=r.x0&&x<=r.x1&&y>=r.y0&&y<=r.y1);if(r&&r.m.visible)continue;const p=proj(x+.5,gh(x,y)+2,y+.5);if(!p)continue;
+  for(const n of npcList){const mm=millers.find(m=>m.i===n.i);const x=n.i%W,y=(n.i/W)|0;const px=mm?mm.g.position.x-.5:x,py=mm?mm.g.position.z-.5:y;if(cheb(px,py,P.x,P.y)>9)continue;const r=roofAt(x,y);if(r&&r.m.visible)continue;const p=mm?proj(mm.g.position.x,mm.g.position.y+2,mm.g.position.z):proj(x+.5,gh(x,y)+2,y+.5);if(!p)continue;
     const w=og.measureText(n.name).width+14;og.fillStyle='rgba(10,12,18,.62)';og.beginPath();og.roundRect(p[0]-w/2,p[1]-10,w,20,10);og.fill();og.fillStyle='#f3e7c8';og.fillText(n.name,p[0],p[1]+1)}
   const bar=(x,y,f)=>{const w=46;og.fillStyle='rgba(8,8,12,.7)';og.beginPath();og.roundRect(x-w/2-1,y-1,w+2,7,3.5);og.fill();og.fillStyle=f>.5?'#4ed06a':f>.25?'#e8c04a':'#e0524a';og.beginPath();og.roundRect(x-w/2,y,Math.max(2,w*f),5,2.5);og.fill()};
-  for(const m of mons){if(m.dead)continue;const d=MD[m.k];if(!(m.ag||m.hp<d.hp))continue;const mx=m.px+(m.x-m.px)*t,my=m.py+(m.y-m.py)*t,hh={mudling:.85,thornwolf:1.3,duskbear:1.9,grub:.75,warden:2.9}[m.k];const p=proj(mx+.5,gh(mx,my)+hh,my+.5);if(p)bar(p[0],p[1],m.hp/d.hp)}
+  for(const m of mons){if(m.dead)continue;const d=MD[m.k];if(!(m.ag||m.hp<d.hp))continue;const mx=m.px+(m.x-m.px)*t,my=m.py+(m.y-m.py)*t,hh={mudling:.85,thornwolf:1.3,duskbear:1.9,grub:.75,warden:2.9,sheep:.85,boar:.95,weavespider:1,basilisk:1.15,rune_moth:1.7,wyvern:2.3,aether_wisp:1.8,shadow_stalker:2,wraith:2.1,gloomdrake:2.7,void_beast:2.9}[m.k]??1.4;const p=proj(mx+.5,gh(mx,my)+hh,my+.5);if(p)bar(p[0],p[1],m.hp/d.hp)}
   if(now-P.hitT<4000){const p=proj(ex+.5,py+2.05,ey+.5);if(p)bar(p[0],p[1],S.hp/maxHp())}
   for(let i=splats.length-1;i>=0;i--){const s=splats[i],a=(now-s.t)/1000;if(a>1){splats.splice(i,1);continue}if(a<0)continue;const p=proj(s.x+.5,gh(s.x,s.y)+(s.me?1.5:1)+a*.5,s.y+.5);if(!p)continue;
     const sc=a<.12?1+(1-a/.12)*.6:1;og.globalAlpha=a>.7?(1-a)/.3:1;og.font=`800 ${Math.round(20*sc)}px Manrope,system-ui`;og.lineWidth=4;og.strokeStyle='rgba(0,0,0,.75)';const tx=s.d?String(s.d):'miss',x=p[0]+(s.me?-10:10);
@@ -2066,7 +2070,7 @@ function onGame(p){
     S.tools={hatchet:-1,pick:-1};render();
     if(ctx==='bank')openBank();
     else if(ctx==='shopon')openShopOnline();
-    else if(ctx==='listings')openListings();
+    else if(ctx==='listings'){if(!box.querySelector('input:focus'))openListings()}
     else if(ctx==='trade')openTrade();
     else if(ctx&&ctx.startsWith('station:')){const[,kind,shrine]=ctx.split(':');openStation(kind,shrine)}
     else if(ctx&&ctx.startsWith('packcraft:'))openPackCraft(ctx.slice(10))}
@@ -2095,7 +2099,7 @@ const handlers={game:onGame,
     tick();P.px=ox;P.py=oy;remoteTick(t);lastTick=performance.now();syncObjs()},
   chat(from,ch,text){msg(`${ch==='global'?'[World] ':''}${from}: ${text}`,'chat');if(ch!=='system')setBubble(from,text)},
   error(code,m){if(code==='cannot_move'){P.path=[];P.act=null}msg(m,'bad')},
-  closed(r){$('netst').textContent=r==='reconnecting'?'Reconnecting…':'Offline';$('netst').className=r==='reconnecting'?'wait':'';const ab=$('adminbtn');if(ab)ab.style.display='none';myBubble=null;const ls=$('lsrv');if(ls){ls.classList.remove('on');ls.querySelector('b').textContent=r==='reconnecting'?'Reconnecting':'Offline'}if(r!=='reconnecting'){$('chatin').hidden=true;for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();goOfflineMons();S.danger=false;document.body.classList.remove('deepwild');syncObjs();try{load(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){}render();msg(r==='logged_in_elsewhere'?'You logged in somewhere else.':'Disconnected from the server. You can keep playing offline.','bad')}}};
+  closed(r){closeForum();$('netst').textContent=r==='reconnecting'?'Reconnecting…':'Offline';$('netst').className=r==='reconnecting'?'wait':'';const ab=$('adminbtn');if(ab)ab.style.display='none';myBubble=null;const ls=$('lsrv');if(ls){ls.classList.remove('on');ls.querySelector('b').textContent=r==='reconnecting'?'Reconnecting':'Offline'}if(r!=='reconnecting'){$('chatin').hidden=true;for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();goOfflineMons();S.danger=false;document.body.classList.remove('deepwild');syncObjs();try{load(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){}render();msg(r==='logged_in_elsewhere'?'You logged in somewhere else.':'Disconnected from the server. You can keep playing offline.','bad')}}};
 $('chatin').addEventListener('keydown',e=>{if(e.key!=='Enter')return;const v=e.target.value.trim();if(!v)return;if(v==='/give'&&NET.online&&(myRole==='admin'||myRole==='moderator')){e.target.value='';openAdmin('give');return}const g=v.startsWith('/g ');NET.chat(g?v.slice(3):v,g?'global':'local');e.target.value=''});
 function closeLogin(){$('login').classList.remove('open')}
 function openNews(){dialog(`<h2>Hollowmere News</h2><p><b style="color:var(--gold)">Hollowmere is live.</b> The realm is open: create an account, confirm your email, and your character saves on the server — log in on any device and carry on where you left off.</p><p class="muted">Latest changes: characters have been rebuilt with shaped bodies, woven cloth and proper faces, and the townsfolk now dress their roles — the captain wears mail with sword and shield, the smith has his apron, the trader carries a pack, and farmers have straw hats and pitchforks. You now face the way you walk and strides match the ground, chat appears above characters' heads, staff have an admin panel with an item catalogue, and the login screen and panels have this new wood-and-gold look.</p>`,null)}

@@ -37,6 +37,8 @@ export interface PlayerData {
   shopPending: boolean;
   listTile: number | null;
   listPending: boolean;
+  /** When teleport XP last paid out (casts are free; the XP is throttled to once a minute). */
+  lastTpXp: number;
   patchTile: number | null;
   patchPending: boolean;
   story: StoryState;
@@ -113,6 +115,28 @@ export class Gameplay {
       return result;
     });
   }
+  /**
+   * Like mutate, but reports failure: resolves to the change's result, or null when the
+   * change was refused (the refusal message is sent here). For flows that must know
+   * whether the pack actually changed before they commit something outside the pack —
+   * escrow, reservations, proceeds — where mutate's fire-and-forget shape would lose
+   * or duplicate things.
+   */
+  private async tryMutate<T>(p: PlayerState, d: PlayerData, change: (c: L.Containers, xp: Record<string, number>) => T): Promise<T | null> {
+    const r = await this.queue(p, d, async () => {
+      try {
+        const { result, state } = await this.items.mutate(d.characterId, change);
+        d.inv = state;
+        this.sendItems(p, d);
+        if (d.bankTile !== null) this.sendBank(p, d);
+        return result;
+      } catch (err) {
+        if (err instanceof L.ItemError) { this.say(p, err.message, 'bad'); return null; }
+        throw err;
+      }
+    });
+    return (r ?? null) as T | null;
+  }
   async grantXp(p: PlayerState, d: PlayerData, skill: string, gained: number) {
     const before = this.level(d, skill);
     const total = await this.items.addXp(d.characterId, skill, gained);
@@ -146,7 +170,7 @@ export class Gameplay {
     const [inv, xp, counters, ach, storyRow, taskRows] = await Promise.all([this.items.load(characterId), this.items.xp(characterId), this.progress.loadCounters(characterId), this.progress.loadAchievements(characterId), this.quests.loadStory(characterId), this.quests.loadTasks(characterId)]);
     const story: StoryState = storyRow ?? { quest: 'hollowmere_story', step: 0, base: 0, done: false };
     if (!storyRow) await this.quests.saveStory(characterId, story);
-    const d: PlayerData = { characterId, mode, role, danger: false, inv, xp, hp: Math.max(1, Math.min(hp, levelForXp(xp.hitpoints ?? 0))), action: null, bankTile: null, bankPending: false, shopTile: null, shopKey: null, shopPending: false, listTile: null, listPending: false, patchTile: null, patchPending: false, story, tasks: taskRows, inEval: false, counters, ach, atSett: this.world.data.settlements.find((s) => Math.hypot(s.x - p.x, s.y - p.y) <= s.r)?.name ?? null, groundSeen: new Set(), chain: Promise.resolve() };
+    const d: PlayerData = { characterId, mode, role, danger: false, inv, xp, hp: Math.max(1, Math.min(hp, levelForXp(xp.hitpoints ?? 0))), action: null, bankTile: null, bankPending: false, shopTile: null, shopKey: null, shopPending: false, listTile: null, listPending: false, lastTpXp: 0, patchTile: null, patchPending: false, story, tasks: taskRows, inEval: false, counters, ach, atSett: this.world.data.settlements.find((s) => Math.hypot(s.x - p.x, s.y - p.y) <= s.r)?.name ?? null, groundSeen: new Set(), chain: Promise.resolve() };
     this.data.set(p.id, d);
     p.clevel = this.combat.combatLevel(d.xp);
     this.combat.join(p);
@@ -279,7 +303,12 @@ export class Gameplay {
     d.action = null;
     this.engine.teleport(p.id, tx, ty);
     this.say(p, `You cast the ${s.name} teleport.`, 'good');
-    void this.grantXp(p, d, 'magic', 12 + req);
+    // Teleports stay free to cast, but the Magic XP pays at most once a minute —
+    // otherwise two-way teleport spam is the fastest training method in the game.
+    if (Date.now() - d.lastTpXp >= 60_000) {
+      d.lastTpXp = Date.now();
+      void this.grantXp(p, d, 'magic', 12 + req);
+    }
   }
 
   private interact(p: PlayerState, d: PlayerData, tile: number) {
@@ -380,7 +409,7 @@ export class Gameplay {
   }
 
   /** Buying and selling at the Exchange, priced off the live market (see seedMarket). */
-  private exchangeShop(p: PlayerState, d: PlayerData, pk: Extract<ClientPacket, { t: 'shop' }>) {
+  private async exchangeShop(p: PlayerState, d: PlayerData, pk: Extract<ClientPacket, { t: 'shop' }>) {
     if (d.shopTile === null || !this.adjacent(p, d.shopTile, BANK_REACH)) return this.say(p, 'You need to be at the Exchange.', 'bad');
     this.seedMarket();
     this.marketDecay();
@@ -391,30 +420,41 @@ export class Gameplay {
       const e = this.marketEntry(item);
       if (e.stock < qty) return this.say(p, 'The Exchange is out of stock of that.', 'bad');
       const def: L.ShopDef = { key: 'exchange', name: 'Grand Trade Exchange', stock: [{ item, price: this.exchangeBuyPrice(item, e.drift) }], buyRate: 0.9 };
-      return void this.mutate(p, d, (c) => L.buyFromShop(this.game, c, def, item, qty), () => {
-        e.stock -= qty;
-        e.drift = Math.min(2, e.drift * (1 + 0.004 * qty));
-        const name = this.game.itemMap.get(item)?.name.toLowerCase();
-        this.say(p, qty > 1 ? `You buy ${qty} × ${name}.` : `You buy a ${name}.`, 'good');
-        this.openShop(p, d);
-      });
+      // Reserve the stock synchronously, before the payment is queued: two buyers can
+      // never both be sold the same last items. A failed payment refunds the reserve.
+      e.stock -= qty;
+      const paid = await this.tryMutate(p, d, (c) => L.buyFromShop(this.game, c, def, item, qty));
+      if (paid === null) { e.stock += qty; return; }
+      e.drift = Math.min(2, e.drift * (1 + 0.004 * qty));
+      const name = this.game.itemMap.get(item)?.name.toLowerCase();
+      this.say(p, qty > 1 ? `You buy ${qty} × ${name}.` : `You buy a ${name}.`, 'good');
+      this.openShop(p, d);
+      return;
     }
     if (pk.action === 'sell') {
       if (pk.slot === undefined) return;
       const slot = pk.slot;
-      const held = d.inv.inventory[slot];
-      if (!held) return this.say(p, 'There is nothing there.', 'bad');
-      const qty = Math.min(pk.qty ?? 1, held.qty);
-      const e = this.marketEntry(held.item);
-      const def: L.ShopDef = { key: 'exchange', name: 'Grand Trade Exchange', stock: [], buyRate: 0.9 * e.drift };
-      void this.mutate(p, d, (c) => L.sellToShop(this.game, c, def, slot, pk.qty ?? 1), (gain) => {
-        e.stock += qty;
-        e.drift = Math.max(0.5, e.drift * (1 - 0.004 * qty));
-        const name = this.game.itemMap.get(held.item)?.name.toLowerCase();
-        this.say(p, `You sell ${qty > 1 ? `${qty} × ` : ''}${name} for ${gain} coins.`, 'good');
-        this.openShop(p, d);
+      if (!d.inv.inventory[slot]) return this.say(p, 'There is nothing there.', 'bad');
+      const wantQty = pk.qty ?? 1;
+      // Price and stock are driven by what the sale actually moves at execution time,
+      // read inside the mutation — never by a stale look at the pack beforehand.
+      const sold = await this.tryMutate(p, d, (c) => {
+        const st = c.inventory[slot];
+        if (!st) throw new L.ItemError('empty_slot', 'There is nothing there.');
+        const entry = this.marketEntry(st.item);
+        const def: L.ShopDef = { key: 'exchange', name: 'Grand Trade Exchange', stock: [], buyRate: 0.9 * entry.drift };
+        const have = st.qty;
+        const gain = L.sellToShop(this.game, c, def, slot, wantQty);
+        return { item: st.item, qty: Math.min(wantQty, have), gain, entry };
       });
-      return void this.poke(p, d); // a sale can push the player over a coin achievement
+      if (sold) {
+        sold.entry.stock += sold.qty;
+        sold.entry.drift = Math.max(0.5, sold.entry.drift * (1 - 0.004 * sold.qty));
+        const name = this.game.itemMap.get(sold.item)?.name.toLowerCase();
+        this.say(p, `You sell ${sold.qty > 1 ? `${sold.qty} × ` : ''}${name} for ${sold.gain} coins.`, 'good');
+        this.openShop(p, d);
+      }
+      return void this.poke(p, d);
     }
   }
 
@@ -444,11 +484,19 @@ export class Gameplay {
       if (pk.qty > held.qty) return this.say(p, `You only have ${held.qty} of those.`, 'bad');
       const mine = await this.listings.mine(d.characterId);
       if (mine.length >= 10) return this.say(p, 'You already have 10 listings on the board. Take one down first.', 'bad');
-      const row = await this.listings.create(d.characterId, p.name, held.item, pk.qty, pk.price);
-      return void this.mutate(p, d, (c) => L.takeQty(c, pk.slot!, pk.qty!), () => {
-        this.say(p, `You list ${pk.qty! > 1 ? `${pk.qty} × ` : ''}${def.name.toLowerCase()} at ${pk.price} coins each.`, 'good');
-        void this.openListings(p, d);
-      });
+      // Escrow first: the items leave the pack, and only then does the listing exist —
+      // a listing must never be live before its items are actually held.
+      const slot = pk.slot;
+      const taken = await this.tryMutate(p, d, (c) => L.takeQty(c, slot, pk.qty!));
+      if (!taken) return;
+      try {
+        await this.listings.create(d.characterId, p.name, taken.item, taken.qty, pk.price);
+      } catch {
+        void this.deliverStacks(p.id, [taken], 'listing_failed');
+        return this.say(p, 'The board could not take that listing. Your items are on their way back.', 'bad');
+      }
+      this.say(p, `You list ${taken.qty > 1 ? `${taken.qty} × ` : ''}${def.name.toLowerCase()} at ${pk.price} coins each.`, 'good');
+      return void this.openListings(p, d);
     }
     if (pk.action === 'buy') {
       if (pk.id === undefined) return;
@@ -471,11 +519,15 @@ export class Gameplay {
         await this.listings.restore(row, taken);
         return this.say(p, 'Your pack cannot hold that.', 'bad');
       }
-      return void this.mutate(p, d, (c) => { L.removeFromInventory(c, 'coins', cost); L.addToInventory(this.game, c, row.item, taken); }, async () => {
-        await this.listings.addProceeds(row.sellerId, cost);
-        this.say(p, `You buy ${taken > 1 ? `${taken} × ` : ''}${name} for ${cost} coins.`, 'good');
-        void this.openListings(p, d);
-      });
+      const paid = await this.tryMutate(p, d, (c) => { L.removeFromInventory(c, 'coins', cost); L.addToInventory(this.game, c, row.item, taken); return cost; });
+      if (paid === null) {
+        // The sale did not happen: the reserved items go straight back onto the board.
+        await this.listings.restore(row, taken);
+        return void this.openListings(p, d);
+      }
+      await this.listings.addProceeds(row.sellerId, cost);
+      this.say(p, `You buy ${taken > 1 ? `${taken} × ` : ''}${name} for ${cost} coins.`, 'good');
+      return void this.openListings(p, d);
     }
     if (pk.action === 'cancel') {
       if (pk.id === undefined) return;
@@ -488,21 +540,26 @@ export class Gameplay {
         await this.listings.restore(row, row.qty);
         return this.say(p, 'Your pack is too full to take that back. Make room first.', 'bad');
       }
-      return void this.mutate(p, d, (c) => L.addToInventory(this.game, c, row.item, row.qty), () => {
-        const name = this.game.itemMap.get(row.item)?.name.toLowerCase() ?? 'item';
-        this.say(p, `You take down your listing and recover ${row.qty > 1 ? `${row.qty} × ` : ''}${name}.`, 'good');
-        void this.openListings(p, d);
-      });
+      const back = await this.tryMutate(p, d, (c) => { L.addToInventory(this.game, c, row.item, row.qty); return true; });
+      if (back === null) {
+        await this.listings.restore(row, row.qty);
+        return void this.openListings(p, d);
+      }
+      const name = this.game.itemMap.get(row.item)?.name.toLowerCase() ?? 'item';
+      this.say(p, `You take down your listing and recover ${row.qty > 1 ? `${row.qty} × ` : ''}${name}.`, 'good');
+      return void this.openListings(p, d);
     }
     if (pk.action === 'collect') {
       const n = await this.listings.takeProceeds(d.characterId);
       if (!n) return this.say(p, 'No coins are waiting for you at the board.', 'bad');
-      // Coins join the player's coin stack, which is effectively unbounded — the add cannot
-      // realistically fail once the proceeds have been claimed.
-      return void this.mutate(p, d, (c) => L.addToInventory(this.game, c, 'coins', n), () => {
-        this.say(p, `You collect ${n} coins from your Exchange sales.`, 'good');
-        void this.openListings(p, d);
-      });
+      const got = await this.tryMutate(p, d, (c) => { L.addToInventory(this.game, c, 'coins', n); return true; });
+      if (got === null) {
+        // The coins could not be carried (a completely full pack): put them back on the board.
+        await this.listings.addProceeds(d.characterId, n);
+        return void this.openListings(p, d);
+      }
+      this.say(p, `You collect ${n} coins from your Exchange sales.`, 'good');
+      return void this.openListings(p, d);
     }
   }
 
@@ -708,14 +765,18 @@ export class Gameplay {
     return void this.completeStep(p, d);
   }
 
-  private async swapTask(p: PlayerState, d: PlayerData, slot: number) {
-    if (!d.tasks.some((x) => x.slot === slot)) return;
-    if ((d.counters.get('renown') ?? 0) < 1) return this.say(p, 'You need 1 renown to swap a task.', 'bad');
-    d.counters.set('renown', await this.progress.addCounter(d.characterId, 'renown', -1));
-    const fresh = this.rollTask(d, slot);
-    d.tasks = d.tasks.map((x) => (x.slot === slot ? fresh : x));
-    await this.quests.saveTask(d.characterId, fresh);
-    this.sendQuests(p, d);
+  private swapTask(p: PlayerState, d: PlayerData, slot: number) {
+    // On the player's chain, so two swaps in flight cannot both pass the renown check
+    // and deduct twice.
+    return this.queue(p, d, async () => {
+      if (!d.tasks.some((x) => x.slot === slot)) return;
+      if ((d.counters.get('renown') ?? 0) < 1) return this.say(p, 'You need 1 renown to swap a task.', 'bad');
+      d.counters.set('renown', Math.max(0, await this.progress.addCounter(d.characterId, 'renown', -1)));
+      const fresh = this.rollTask(d, slot);
+      d.tasks = d.tasks.map((x) => (x.slot === slot ? fresh : x));
+      await this.quests.saveTask(d.characterId, fresh);
+      this.sendQuests(p, d);
+    });
   }
 
   /* ----- Farming: patches are per-player. Planting takes a seed; the crop grows in real time. ----- */
@@ -737,8 +798,9 @@ export class Gameplay {
       const mins = Math.max(1, Math.ceil((row.readyAt - Date.now()) / 60_000));
       return this.say(p, `Your ${crop.name.toLowerCase()} is still growing. Ready in about ${mins} minute${mins === 1 ? '' : 's'}.`);
     }
-    // Ready: harvest it.
-    await this.farming.clear(d.characterId, tile);
+    // Ready: claim the crop atomically — if two opens race, only one gets the row.
+    const claimed = await this.farming.claim(d.characterId, tile);
+    if (!claimed) return;
     const qty = crop.minYield + Math.floor(this.rand() * (crop.maxYield - crop.minYield + 1));
     await this.queue(p, d, async () => {
       try {
@@ -764,7 +826,13 @@ export class Gameplay {
     return void (async () => {
       const rows = await this.farming.all(d.characterId);
       if (rows.some((r) => r.patch === objectId)) return this.say(p, 'Something is already growing there.', 'bad');
-      this.mutate(p, d, (c) => L.takeQty(c, slot, 1), () => {
+      this.mutate(p, d, (c) => L.takeQty(c, slot, 1), (taken) => {
+        if (taken.item !== seedKey) {
+          // The pack shifted under the planting (a swap landed first): give the taken
+          // stack back and plant nothing, rather than eating the wrong item.
+          void this.deliverStacks(p.id, [taken], 'plant_return');
+          return this.say(p, 'Your pack shifted — nothing was planted.', 'bad');
+        }
         const now = Date.now();
         void (async () => {
           await this.farming.plant(d.characterId, objectId, crop.key, now, now + crop.growMs);
@@ -933,6 +1001,18 @@ export class Gameplay {
       if (this.game.itemMap.get(held.item)?.tradeable === false) return this.say(p, "You can't trade that.", 'bad');
       const mine = p.id === s.a ? s.offerA : s.offerB;
       return void this.mutate(p, d, (c) => L.takeQty(c, slot, pk.qty ?? 1), (taken) => {
+        if (this.trades.get(p.id) !== s) {
+          // The trade ended while this offer was in flight: hand the stack straight back
+          // rather than pushing it into a dead session, where it would be lost.
+          void this.deliverStacks(p.id, [taken], 'trade_return');
+          return;
+        }
+        if (this.game.itemMap.get(taken.item)?.tradeable === false) {
+          // The slot's contents changed after the check (a swap landed first): the taken
+          // stack is not the tradeable item that was checked, so it goes back too.
+          void this.deliverStacks(p.id, [taken], 'trade_return');
+          return this.say(p, "You can't trade that.", 'bad');
+        }
         const ex = mine.find((x) => x.item === taken.item);
         if (ex) ex.qty += taken.qty;
         else mine.push(taken);
