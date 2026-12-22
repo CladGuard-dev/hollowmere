@@ -2192,6 +2192,9 @@ globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,house
   /* other players standing about: {name,dx,dy,level,eq,look} relative to you */
   others(list){for(const i of[...remotes.keys()])remoteGone(i);list.forEach((o,n)=>{const i=9000+n;remoteAdd(i,o.name,P.x+o.dx,P.y+o.dy,o.look||null,o.level);const r=remotes.get(i);(o.eq||[]).forEach(k=>{if(k)ensureItem(k)});r.eq=o.eq||null;if(r.eq)equipFigure(r.f,r.eq)})},
   inspect(n){inspect([...remotes.values()][n])},
+  /* a full pack and bank, and the screens that show them, for the icon pictures */
+  stock(inv,bank){S.inv=Array.from({length:28},(_,i)=>inv[i]?{id:ensureItem(inv[i]).gd?.key??inv[i],n:1}:null);S.bank=bank.map((id,i)=>(ensureItem(id),{id,n:i%3?1:25}));render()},
+  icon:k=>icon(k),openBank(){openBank()},openShop(){openShop()},tab(t){document.querySelector(`#tabs [data-t=${t}]`).click()},itemKeys:()=>Object.keys(I),
   wear(list){S.eq8=Array(8).fill(null);list.forEach((k,i)=>{if(k){ensureItem(k);S.eq8[i]=k}});syncEqMirror();updateGear();render()},
   /* meshes in one other player's figure: its draw calls before shadows */
   note(){dwui.notice(S.deepLevel||0)},
