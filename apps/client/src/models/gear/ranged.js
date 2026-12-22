@@ -281,7 +281,8 @@ export function quiver(P, wear, x) {
   for (const f of [0.06, 0.62, 0.96]) P.tube([[...at(f), r * 1.14, r * 0.98], [...at(f + 0.07), r * 1.2, r * 1.02]], sides, f > 0.9 ? q.t : dark, WRAP);
   if (t === 2) for (const f of [0.22, 0.38, 0.54]) rivet(P, at(f, r), 0.015, 0x72767c, [0, 0, -1]);
   if (t === 3) for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2, p = at(0.9); P.lump([p[0] + Math.sin(a) * r, p[1], p[2] + Math.cos(a) * r], 0.028, 0.045, 0.028, q.t, [0.95, 0, 0.03], 0.45, i + 2); }
-  if (t === 4 || t === 7) for (const f of [0.2, 0.34, 0.48]) { const p = at(f, r * 0.9); P.tri([p[0] - 0.045, p[1] + 0.035, p[2]], [p[0] + 0.045, p[1] + 0.035, p[2]], [p[0], p[1] - 0.045, p[2] - 0.022], t === 4 ? q.t : tone(q.t, 0.85), [0.6, 0, 0.06, 1], at(f)); }
+  if (t === 7) for (const f of [0.16, 0.34, 0.52]) P.tube([[...at(f), r * 1.2, r * 1.04], [...at(f + 0.12), r * 0.98, r * 0.88]], sides, q.t, [0.55, 0.02, 0.1, 2], { capA: false, capB: false }); // chitin sleeves
+  if (t === 4) for (const f of [0.2, 0.34, 0.48]) { const p = at(f, r * 0.9); P.tri([p[0] - 0.045, p[1] + 0.035, p[2]], [p[0] + 0.045, p[1] + 0.035, p[2]], [p[0], p[1] - 0.045, p[2] - 0.022], q.t, [0.6, 0, 0.06, 1], at(f)); }
   if (t === 5) for (const f of [0.34, 0.5]) P.spike(at(f, r), [at(f)[0] - 0.02, at(f)[1] - 0.08, at(f)[2] - r - 0.05], 0.018, q.t);
   if (t === 6) for (const f of [0.02, 0.2]) P.quad(at(f, r), at(f + 0.3, r), [at(f)[0] + 0.07, at(f)[1] + 0.02, at(f)[2] - r - 0.03], [at(f)[0] + 0.05, at(f)[1] - 0.1, at(f)[2] - r - 0.02], dark, [0.95, 0, 0.03]);
   if (t === 8) line(P, at(0.14, r), at(0.58, r * 1.05), 0.006, q.glow || m.glow, GLOW(1.7));

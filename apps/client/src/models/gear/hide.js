@@ -573,8 +573,17 @@ export function legs(T, S, w, s, x, k) {
   const side = faceX(cx + s * (0.086 * k + g), 0, 0, s);
   if (t === 1) strapTube(T, [[cx + s * (0.092 * k + g), Y - 0.08, 0], [cx + s * (0.083 * k + g), Y - 0.25, 0.004], [cx + s * (0.068 * k + g), K + 0.04, 0.004]], m.edge, 0.012, 0.008);
   if (t === 2) for (const [dy, r] of [[0.08, 0.095], [0.19, 0.09], [0.3, 0.08]]) rivet(T, [cx + s * (r * k + g), Y - dy, 0.004], 0.017, m.trim, [s, 0, 0], IRONS);
-  if (t === 3 || t === 6) for (let i = 0; i < 3; i++) piece(T, [[-0.035, 0.03], [0.035, 0.03], [-0.005, -0.075]], (u, v, q) => side(u - 0.015, Y - 0.14 - i * 0.1 + v, q - i * 0.007 + 0.006), 0.009, t === 3 ? m.fur2 : m.cloth, t === 3 ? m.fur : m.edge, { surf: t === 3 ? PELT : RAGS });
-  if (t === 4 || t === 7) for (let i = 0; i < 3; i++) piece(T, scale(0.045, 0.052), (u, v, q) => side(u, Y - 0.13 - i * 0.095 + v, q - i * 0.008), 0.01, i % 2 ? m.alt : m.hide, m.edge, { one: true, surf: HARD });
+  if (t === 3) for (let i = 0; i < 3; i++) piece(T, [[-0.035, 0.03], [0.035, 0.03], [-0.005, -0.075]], (u, v, q) => side(u - 0.015, Y - 0.14 - i * 0.1 + v, q - i * 0.007 + 0.006), 0.009, m.fur2, m.fur, { surf: PELT });
+  if (t === 4) for (let i = 0; i < 3; i++) piece(T, scale(0.045, 0.052), (u, v, q) => side(u, Y - 0.13 - i * 0.095 + v, q - i * 0.008), 0.01, i % 2 ? m.alt : m.hide, m.edge, { one: true, surf: HARD });
+  if (t === 6) { // crossed wrappings with two long torn ends
+    for (const [y, d] of [[0.17, 1], [0.24, -1], [0.31, 1]]) loft(T, [[Y - y - 0.016 * d, 0.084 * k + g, 0.086 * k + g, 0.005, cx - 0.004 * d], [Y - y + 0.016 * d, 0.086 * k + g, 0.088 * k + g, 0.005, cx + 0.004 * d]], m.cloth, RAGS, 8);
+    for (const [u, len] of [[-0.035, 0.24], [0.03, 0.17]]) tongue(T, faceX(cx + s * (0.094 * k + g), Y - 0.17, u, s), 0.022, 0.012, len, m.cloth, m.edge);
+  }
+  if (t === 7) for (let i = 0; i < 3; i++) { // curved chitin bands stacked down the thigh
+    const y = Y - 0.12 - i * 0.085, r = (0.092 - i * 0.006) * k + g;
+    T.tube([[cx, y, 0.005, r, r], [cx, y - 0.072, 0.005, r * 1.1, r * 1.1]], 7, i % 2 ? m.alt : m.hide, HARD, { capA: false, capB: false });
+    loft(T, [[y - 0.082, r * 1.11, r * 1.11, 0.005, cx], [y - 0.07, r * 1.11, r * 1.11, 0.005, cx]], m.edge, LIP, 7);
+  }
   if (t === 5) for (let i = 0; i < 2; i++) T.spike([cx + s * (0.085 * k + g), Y - 0.17 - i * 0.14, 0], [cx + s * (0.125 + g), Y - 0.13 - i * 0.14, -0.035], 0.018, m.trim);
   if (t === 8) seam(T, [[cx + s * (0.092 * k + g), Y - 0.1, 0.01], [cx + s * (0.082 * k + g), Y - 0.24, -0.008], [cx + s * (0.068 * k + g), K + 0.05, 0.012]], m.glow, 0.004);
   if (!w.heavy) return;
@@ -600,7 +609,8 @@ export function feet(S, w, s, x, k) {
   loft(S, [[K - 0.375, 0.056 * k + g, 0.059 * k + g, 0, cx], [K - 0.348, 0.058 * k + g, 0.062 * k + g, 0, cx]], m.strap, [0.9, 0, 0.06], 8);
   if (t === 1) S.box(0.026, 0.13, 0.018, [cx, K - 0.28, 0.062 + g], m.edge, LIP, [0.1, 0, 0]);
   if (t === 2) for (const y of [K - high - 0.01, K - 0.362]) rivet(S, [cx, y, (y < K - 0.3 ? 0.06 : 0.082) + g], 0.015, m.trim, [0, 0, 1], IRONS);
-  if (t === 4 || t === 7) for (let i = 0; i < 3; i++) piece(S, scale(0.038, 0.04), faceZ(cx, K - 0.24 - i * 0.055, 0.068 + g - i * 0.006, 0.1), 0.01, i % 2 ? m.alt : m.hide, m.edge, { one: true, surf: HARD });
+  if (t === 7) for (let i = 0; i < 3; i++) loft(S, [[K - 0.25 - i * 0.05, (0.072 - i * 0.005) * k + g, (0.078 - i * 0.005) * k + g, 0, cx], [K - 0.2 - i * 0.05, (0.062 - i * 0.004) * k + g, (0.066 - i * 0.004) * k + g, 0, cx]], i % 2 ? m.alt : m.hide, HARD, 7);
+  if (t === 4) for (let i = 0; i < 3; i++) piece(S, scale(0.038, 0.04), faceZ(cx, K - 0.24 - i * 0.055, 0.068 + g - i * 0.006, 0.1), 0.01, i % 2 ? m.alt : m.hide, m.edge, { one: true, surf: HARD });
   if (t === 5) for (const d of SIDES) S.spike([cx + d * 0.026, K - 0.45, 0.13], [cx + d * 0.034, K - 0.475, 0.205], 0.018, m.trim);
   if (t === 6) for (const [y, d] of [[K - 0.25, 1], [K - 0.29, -1]]) loft(S, [[y - 0.018 * d, 0.062 * k + g, 0.066 * k + g, 0, cx], [y + 0.018 * d, 0.064 * k + g, 0.068 * k + g, 0, cx]], m.cloth, RAGS, 8);
   if (t === 8) seam(S, [[cx, K - high - 0.02, 0.085 + g], [cx - s * 0.01, K - 0.29, 0.068 + g], [cx, K - 0.37, 0.068 + g]], m.glow, 0.004);
