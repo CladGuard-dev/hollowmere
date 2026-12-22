@@ -6,15 +6,18 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { SMTPServer } from 'smtp-server';
 import { chromium } from 'playwright-core';
 
-const SERVER_PORT = 8091, WEB_PORT = 4191;
+// Each port can be moved, so that two copies of the repository can run this side by side.
+const SERVER_PORT = Number(process.env.E2E_SERVER_PORT ?? 8091), WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 4191), SMTP_PORT = Number(process.env.E2E_SMTP_PORT ?? 2526);
 mkdirSync('/tmp/t', { recursive: true });
 const inbox = [];
 const smtp = new SMTPServer({ authOptional: true, disabledCommands: ['STARTTLS'], onData(stream, session, cb) { let b = ''; stream.on('data', (c) => (b += c)); stream.on('end', () => { inbox.push({ to: session.envelope.rcptTo[0].address, body: b }); cb(); }); } });
-await new Promise((r) => smtp.listen(2526, '127.0.0.1', r));
-const env = { ...process.env, NODE_ENV: 'development', PORT: String(SERVER_PORT), HOST: '127.0.0.1', PUBLIC_ORIGIN: `http://localhost:${WEB_PORT}`, JWT_SECRET: 'e2e-secret-that-is-definitely-long-enough-0123', SMTP_URL: 'smtp://127.0.0.1:2526' };
+await new Promise((r) => smtp.listen(SMTP_PORT, '127.0.0.1', r));
+const env = { ...process.env, NODE_ENV: 'development', PORT: String(SERVER_PORT), HOST: '127.0.0.1', PUBLIC_ORIGIN: `http://localhost:${WEB_PORT}`, JWT_SECRET: 'e2e-secret-that-is-definitely-long-enough-0123', SMTP_URL: `smtp://127.0.0.1:${SMTP_PORT}` };
 const server = spawn('node', ['../server/dist/main.js'], { env, stdio: ['ignore', 'pipe', 'inherit'] });
-const web = spawn('pnpm', ['exec', 'vite', 'preview', '--port', String(WEB_PORT), '--strictPort'], { env: { ...process.env, HOLLOWMERE_SERVER: `http://127.0.0.1:${SERVER_PORT}` }, stdio: 'ignore' });
-const cleanup = () => { server.kill(); web.kill(); smtp.close(); };
+const web = spawn('pnpm', ['exec', 'vite', 'preview', '--port', String(WEB_PORT), '--strictPort'], { env: { ...process.env, HOLLOWMERE_SERVER: `http://127.0.0.1:${SERVER_PORT}` }, stdio: 'ignore', detached: true });
+// pnpm starts vite as a grandchild, which outlives web.kill() and would keep serving an old build: end the whole group.
+const cleanup = () => { server.kill(); try { process.kill(-web.pid); } catch {} smtp.close(); };
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { cleanup(); process.exit(1); });
 const api = async (path, body) => (await fetch(`http://127.0.0.1:${SERVER_PORT}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
 const token = (to) => { const b = inbox.filter((m) => m.to === to).at(-1).body.replace(/=\r?\n/g, '').replace(/=([0-9A-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))); return b.match(/token=([A-Za-z0-9_-]{20,})/)[1]; };
 
@@ -55,6 +58,27 @@ try {
   await b.press('#chatin', 'Enter');
   await a.waitForFunction(() => document.getElementById('chatlog').textContent.includes('Evening, Hollowmere'), null, { timeout: 10_000 });
   console.log('✓ local chat reaches player A');
+  const bree = users[1].name;
+  const worn = (want) => a.waitForFunction(([n, k]) => globalThis.HOLLOWMERE_DEBUG.remotes().some((r) => r.name === n && (r.eq?.[0] ?? null) === k && r.holding === !!k), [bree, want], { timeout: 60_000 });
+  const slot = await b.evaluate(() => globalThis.HOLLOWMERE_DEBUG.inv().findIndex((s) => s.startsWith('tin_shortsword')));
+  await b.evaluate((s) => globalThis.HOLLOWMERE_NET.item(s, 'equip'), slot);
+  await worn('tin_shortsword');
+  console.log('✓ player A sees the sword player B takes up');
+  await b.evaluate(() => globalThis.HOLLOWMERE_NET.unequip(0));
+  await worn(null);
+  await b.evaluate(() => globalThis.HOLLOWMERE_NET.item(globalThis.HOLLOWMERE_DEBUG.inv().findIndex((s) => s.startsWith('tin_shortsword')), 'equip'));
+  await worn('tin_shortsword');
+  console.log('✓ and sees it put away and drawn again');
+  await a.evaluate((n) => globalThis.HOLLOWMERE_DEBUG.inspect(n), bree);
+  await a.waitForFunction(() => document.getElementById('box').textContent.includes('Tin Shortsword'), null, { timeout: 10_000 });
+  await a.evaluate(() => document.querySelector('#box [data-close]').click());
+  console.log('✓ inspecting a player lists what they wear');
+  // the badge and notices, driven as a zone packet would drive them (the line is a long walk north)
+  await a.evaluate(() => globalThis.HOLLOWMERE_DEBUG.setZone(12));
+  await a.waitForFunction(() => { const el = document.getElementById('dwbadge'); return el.classList.contains('on') && el.textContent.includes('Deepwild 12') && /Lv 3-1\d/.test(el.textContent) && document.getElementById('dwnote').textContent.includes('THE DEEPWILD'); }, null, { timeout: 30_000 });
+  await a.evaluate(() => globalThis.HOLLOWMERE_DEBUG.setZone(0));
+  await a.waitForFunction(() => !document.getElementById('dwbadge').classList.contains('on') && document.getElementById('dwnote').textContent === 'You are safe again', null, { timeout: 30_000 });
+  console.log('✓ the Deepwild badge and notices follow the zone');
   await a.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.inv().includes('tin_axex1'), null, { timeout: 10_000 });
   console.log('✓ the pack shows the starter kit from the server');
   await a.waitForFunction(() => [...document.querySelectorAll('#panel .slot img')].some((img) => img.src.startsWith('data:image/png') && img.complete && img.naturalWidth > 0), null, { timeout: 10_000 });
@@ -72,10 +96,15 @@ try {
   await b.waitForFunction((id) => { const m = globalThis.HOLLOWMERE_DEBUG.mons().find((x) => x.srv === id); return !m || m.dead || m.hp < 6; }, target, { timeout: 60_000 });
   await b.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.xp('attack') > 0 || globalThis.HOLLOWMERE_DEBUG.xp('hitpoints') > 2522, null, { timeout: 60_000 });
   console.log('✓ fighting a mudling on the server damages it and gives xp');
+  await a.waitForFunction((n) => globalThis.HOLLOWMERE_DEBUG.remotes().some((r) => r.name === n && r.struck), bree, { timeout: 60_000 });
+  console.log('✓ player A sees player B strike');
   await sleep(600);
   await b.screenshot({ path: '/tmp/t/fight.png' });
   await sleep(1500);
   await a.screenshot({ path: process.env.E2E_SHOT ?? 'e2e-online.png' });
+  await b.close();
+  await a.waitForFunction((n) => !globalThis.HOLLOWMERE_DEBUG.remotes().some((r) => r.name === n), bree, { timeout: 30_000 });
+  console.log('✓ a player who leaves is gone from the others\' screens');
   await browser.close();
 } catch (e) {
   failed = true;
@@ -84,5 +113,5 @@ try {
 } finally {
   cleanup();
 }
-if (failed) process.exit(1);
-console.log('e2e passed');
+if (!failed) console.log('e2e passed');
+process.exit(failed ? 1 : 0);

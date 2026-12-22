@@ -1,4 +1,4 @@
-import { VIEW_DISTANCE, levelForXp, xpForLevel, teleportTable, type ClientPacket, type Look, type ServerPacket } from '@hollowmere/shared';
+import { VIEW_DISTANCE, levelForXp, xpForLevel, teleportTable, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
 import type { GameData } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
 import { DEEPWILD_NAME, deepwildLevel, type World, type WorldObject } from '@hollowmere/world';
@@ -18,7 +18,7 @@ export const GROUND_PRIVATE_TICKS = 50; // 30 seconds at the 600ms tick: only th
 export const GROUND_PUBLIC_TICKS = 100; // then 60 seconds where anyone can, then it vanishes
 const BANK_REACH = 2;
 /** Deeper than this Deepwild level, teleport spells fail. */
-export const TELEPORT_MAX_LEVEL = 20;
+export const TELEPORT_MAX_LEVEL = DEEPWILD_TELEPORT_MAX_LEVEL;
 /** How long after another player attacks you before you can teleport away (about 10 seconds). */
 export const TELEPORT_COMBAT_TICKS = 17;
 const REPORT_COOLDOWN_MS = 30_000;
@@ -110,6 +110,15 @@ export class Gameplay {
   }
   private sendItems(p: PlayerState, d: PlayerData) {
     p.send({ t: 'items', inv: d.inv.inventory.flatMap((s, i) => (s ? [[i, s.item, s.qty] as [number, string, number]] : [])), equip: d.inv.equipment.flatMap((s, i) => (s ? [[i, s.item] as [number, string]] : [])) });
+    this.showGear(p, d);
+  }
+  /** Every change to what is worn goes through sendItems, so this is where others learn of it. */
+  private showGear(p: PlayerState, d: PlayerData) {
+    const eq = d.inv.equipment.map((s) => s?.item ?? null);
+    const next = eq.some(Boolean) ? eq : null;
+    if (String(next) === String(p.gear ?? null)) return;
+    p.gear = next;
+    for (const o of this.engine.players.values()) if (o.visible.has(p.id)) o.send({ t: 'gear', id: p.id, eq });
   }
   private sendBank(p: PlayerState, d: PlayerData) {
     p.send({ t: 'bank', slots: d.inv.bank.flatMap((s, i) => (s ? [[i, s.item, s.qty] as [number, string, number]] : [])) });

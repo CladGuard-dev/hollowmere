@@ -26,6 +26,10 @@ export interface PlayerState {
   look?: Look | null;
   /** Combat level, shown above the player's head. Defaults to 3. */
   clevel?: number;
+  /** Worn item keys by equipment slot, or null when wearing nothing; shown to whoever has this player in view. */
+  gear?: (string | null)[] | null;
+  /** Players in view who have left the world, to be reported as gone on the next tick. */
+  departed?: number[];
   send: (p: ServerPacket) => void;
 }
 /** Gameplay layer the engine calls into each tick (skills, items, ground items). */
@@ -128,7 +132,8 @@ export class GameEngine {
     hp = last?.hp ?? hp;
     this.players.delete(id);
     this.regions.get(p.region)?.delete(id);
-    for (const o of this.players.values()) o.visible.delete(id);
+    // Whoever could see them must still be told to drop the figure.
+    for (const o of this.players.values()) if (o.visible.delete(id)) (o.departed ??= []).push(id);
     await this.save({ id: p.id, x: p.x, y: p.y, energy: p.energy, hp });
   }
 
@@ -225,8 +230,17 @@ export class GameEngine {
         else add.push([oid, o.name, o.x, o.y, o.look ?? null, o.clevel ?? 3]);
       }
       for (const oid of p.visible) if (!now.has(oid)) gone.push(oid);
+      // Someone who logged out and straight back in is still here: their figure is kept, not dropped.
+      const back = new Set<number>();
+      for (const oid of p.departed ?? []) if (now.has(oid)) back.add(oid); else gone.push(oid);
+      p.departed = [];
       p.visible = now;
       p.send({ t: 'tick', n: this.tick, you: [p.x, p.y, p.energy, p.run], add, ents, gone });
+      // After the tick, so that the client has the figure to dress.
+      for (const [oid] of add) {
+        const gear = this.players.get(oid)!.gear;
+        if (gear || back.has(oid)) p.send({ t: 'gear', id: oid, eq: gear ?? Array<null>(8).fill(null) });
+      }
     }
   }
 

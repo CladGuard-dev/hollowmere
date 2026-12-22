@@ -7,7 +7,10 @@ import worldMeta from '@hollowmere/world/world.json';
 import { loadWorldFile } from './load.js';
 import { makeHeights, shoreWindow, chunkDist, makeStreamer, makeGrid, versionVerdict, retryDelay } from './stream.js';
 import { makeWorldMap } from './worldmap.js';
-import { teleportTable } from '@hollowmere/shared';
+import { teleportTable, deepwildCanFight, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
+import { makeGate, WARN_DISTANCE } from './deepwild-gate.js';
+import { makeDeepwildUI } from './deepwild-ui.js';
+import { borderGeo, scorch } from './border.js';
 import { NET } from './net.ts';
 import { GD, itemDef, drawGearIcon, matOf, hex } from './gear-art.js';
 import { modelMat, ghostMat, dye, bake, bladeGeo } from './models/kit.js';
@@ -204,8 +207,37 @@ const ab=()=>S.eq8.some(Boolean)?gearTotals().defence:['a','h','s'].reduce((n,k)
 
 /* ---------- actions ---------- */
 function stop(){P.act=null}
-function walkTo(x,y){P.act=null;let p=bfs(P.x,P.y,(a,b)=>a===x&&b===y);if(!p)p=bfs(P.x,P.y,(a,b)=>cheb(a,b,x,y)<=1);P.path=p||[];if(NET.online)NET.move(x,y,S.run);marks.push({x,y,t:performance.now(),c:'#ffe066'})}
-function interact(x,y,o){const p=bfs(P.x,P.y,(a,b)=>cheb(a,b,x,y)===1&&!(o.t==='spot'&&a!==x&&b!==y));if(!p){msg("You can't reach that.",'bad');return}P.path=p;if(NET.online&&ON_SRV(o)){NET.interact(id(x,y));P.act=null;marks.push({x,y,t:performance.now(),c:'#ff5c5c'});return}if(NET.online&&p.length){const k=p[p.length-1];NET.move(k%W,(k/W)|0,S.run)}P.act={type:'obj',x,y,o,t:0};marks.push({x,y,t:performance.now(),c:'#ff5c5c'})}
+/* ---------- the Deepwild line: asked about before a tap takes you over it, never in the way of a fight ---------- */
+const NOWARN='hm_deepwild_nowarn';
+const gate=makeGate({deepwildY:WG.deepwildY,store:{get:()=>{try{return localStorage.getItem(NOWARN)==='1'}catch(e){return false}},set:()=>{try{localStorage.setItem(NOWARN,'1')}catch(e){}}}});
+const dwui=makeDeepwildUI(document.getElementById('view'));
+let crossing=null,lineY0=null; /* what to carry on with on Enter; the row last looked at */
+const recently=(t,ms)=>t!==undefined&&performance.now()-t<ms;
+const threatened=()=>recently(P.threatT,8000)||recently(P.hitT||undefined,8000)||(P.act?.type==='fight'&&!P.act.m.dead)||mons.some(m=>m.ag&&!m.dead&&!m.srv);
+function halt(){P.act=null;P.path=[];pendingPick=null;if(NET.online)NET.move(P.x,P.y,false)}
+function askToEnter(){if(dwui.open)return;gate.asked();dwui.ask((enter,never)=>{gate.answer(enter,never);const go=crossing;crossing=null;if(enter)go?.();else halt()})}
+/* Given the path a tap would take: true if it has been stopped short of the line to ask first. */
+function holdAtLine(path,resume){
+  crossing=null;
+  const cut=gate.clip(path,W,P.y,threatened());
+  if(!cut)return false;
+  crossing=resume;P.act=null;P.path=path.slice(0,cut.keep);
+  if(NET.online){const k=P.path.length?P.path[P.path.length-1]:id(P.x,P.y);NET.move(k%W,(k/W)|0,S.run)}
+  if(P.y-WG.deepwildY<WARN_DISTANCE)askToEnter();
+  return true}
+function watchLine(){
+  if(dwui.open&&threatened()){crossing=null;dwui.dismiss()}
+  if(P.y===lineY0)return;
+  const was=lineY0??P.y;lineY0=P.y;
+  if(gate.near(was,P.y,threatened())||(crossing&&P.y>=WG.deepwildY&&P.y-WG.deepwildY<WARN_DISTANCE&&gate.armed()&&!threatened()))askToEnter()}
+/* every change of Deepwild level, from the server or (offline) from where you stand */
+function setZone(danger,level){
+  const was=S.danger;S.danger=danger;S.deepLevel=level;document.body.classList.toggle('deepwild',danger);
+  document.body.style.setProperty('--dw',(.16+Math.min(level,45)/45*.42).toFixed(2));
+  if(!!was===!!danger)return;
+  dwui.notice(danger?level:0);if(danger)SFX.wildIn();else SFX.wildOut()}
+function walkTo(x,y){P.act=null;let p=bfs(P.x,P.y,(a,b)=>a===x&&b===y);if(!p)p=bfs(P.x,P.y,(a,b)=>cheb(a,b,x,y)<=1);if(p&&holdAtLine(p,()=>walkTo(x,y))){marks.push({x,y,t:performance.now(),c:'#ffe066'});return}P.path=p||[];if(NET.online)NET.move(x,y,S.run);marks.push({x,y,t:performance.now(),c:'#ffe066'})}
+function interact(x,y,o){const p=bfs(P.x,P.y,(a,b)=>cheb(a,b,x,y)===1&&!(o.t==='spot'&&a!==x&&b!==y));if(!p){msg("You can't reach that.",'bad');return}if(holdAtLine(p,()=>interact(x,y,o)))return;P.path=p;if(NET.online&&ON_SRV(o)){NET.interact(id(x,y));P.act=null;marks.push({x,y,t:performance.now(),c:'#ff5c5c'});return}if(NET.online&&p.length){const k=p[p.length-1];NET.move(k%W,(k/W)|0,S.run)}P.act={type:'obj',x,y,o,t:0};marks.push({x,y,t:performance.now(),c:'#ff5c5c'})}
 function netFollow(p){if(NET.online&&p.length){const k=p[p.length-1];NET.move(k%W,(k/W)|0,S.run)}return p}
 function fight(m){P.act={type:'fight',m};P.path=[];marks.push({x:m.x,y:m.y,t:performance.now(),c:'#ff5c5c'})}
 function deplete(x,y,o,to,r){setObj(id(x,y),{t:to,k:o.k});res.push({i:id(x,y),o,r:tickN+r})}
@@ -268,7 +300,7 @@ archpost(o){stop();msg('A stone archway into the Grand Trade Exchange.')},
 well(){stop();msg('Cool, clear water. You feel refreshed.');if(S.hp<maxHp()){S.hp=Math.min(maxHp(),S.hp+2);dirty=true}},fountain(){stop();msg('Coins glint at the bottom of the fountain. Someone made a wish here.')},
 stump(){stop();msg('Only a stump is left. It will grow back soon.')},
 ruin(){stop();msg('A broken wall, cold to the touch. Whoever built here is long gone.')},deadtree(){stop();msg('The wood is grey and hollow. Nothing worth the axe.')},
-wildsign(){stop();msg('DANGER. North of this line is the Deepwild: other travellers may attack you there, and you drop your pack if you fall.','bad')},
+wildsign(){stop();msg(`DANGER: THE DEEPWILD. North of this line other players may attack you, more of them the further you go. Fall there and you drop your whole pack. Teleports fail beyond level ${DEEPWILD_TELEPORT_MAX_LEVEL}.`,'bad')},
 standingstone(){stop();msg('An old standing stone, its marks worn almost smooth.')},campfire(){stop();msg('Someone keeps this fire going. There is nobody to be seen.')},cairn(){stop();msg('A cairn of stacked stones, left to mark the way.')},rockx(){stop();msg('This rock is empty for now.')}
 };
 function cook(a,fire){const k=Object.keys(COOK).find(k=>count(k));if(!k)return msg('You have nothing to cook.','bad'),stop();const d=COOK[k];
@@ -314,7 +346,7 @@ function monTick(m){m.px=m.x;m.py=m.y;const d=MD[m.k];
 
 /* ---------- tick ---------- */
 /* online the server says when you cross into the Deepwild; on your own, the line does */
-function offlineZone(){const lv=deepwildLevel(world,P.x,P.y);S.deepLevel=lv;if(!!lv===!!S.danger)return;S.danger=!!lv;document.body.classList.toggle('deepwild',!!lv);if(lv)banner('The Deepwild','Danger',true);else msg('You leave the Deepwild.')}
+function offlineZone(){const lv=deepwildLevel(world,P.x,P.y);if(lv===(S.deepLevel||0))return;const was=S.danger;setZone(!!lv,lv);if(was&&!lv)msg('You leave the Deepwild.')}
 function tick(){tickN++;P.px=P.x;P.py=P.y;
   const a=P.act;
   if(a&&a.type==='fight'){const m=a.m;if(m.dead)P.act=null;else if(cheb(P.x,P.y,m.x,m.y)!==1||(P.x===m.x&&P.y===m.y)){if(!P.path.length||tickN%2===0)P.path=netFollow(bfs(P.x,P.y,(x,y)=>cheb(x,y,m.x,m.y)===1,3000)||[])}else P.path=[]}
@@ -956,12 +988,19 @@ const moonHalo=new THREE.Mesh(new THREE.CircleGeometry(21,24),new THREE.MeshBasi
 let envAt=0,envNight=-1,lastClockMin=-1,NIGHT=0;
 /* without the composer three fogs AFTER tone mapping, so hand it the finished screen colour */
 const onScreen=(c,e)=>{for(const k of['r','g','b']){const x=c[k]*e;c[k]=Math.pow(clamp(x*(2.51*x+.03)/(x*(2.43*x+.59)+.14),0,1),1/2.2)}return c};
+/* how far into the Deepwild the light believes you are (0 outside, 1 deep), eased so it never snaps */
+let gloom=0,gloomAt=0;const COLD=lin(0x8c9cb8),_gl=new THREE.Color();
+function easeGloom(){const now=performance.now(),dt=Math.min(.1,(now-gloomAt)/1000);gloomAt=now;const to=S.danger?Math.min(1,.3+.7*(S.deepLevel||1)/45):0;gloom+=(to-gloom)*Math.min(1,dt*1.5);if(Math.abs(to-gloom)<.004)gloom=to;return gloom}
+/* drains a sky colour towards a cold grey of the same brightness, then darkens it */
+const chill=(c,k,dim)=>{const l=c.r*.3+c.g*.59+c.b*.11;return c.lerp(_gl.setRGB(l*.86,l*.9,l*1.12),k).multiplyScalar(1-dim)};
 function updateSkyCycle(){
   const nowMs=Date.now(),h=((nowMs%DAYMS)+DAYMS)%DAYMS/DAYMS*24;
   let ki=DAYKEYS.length-2;for(let i=0;i<DAYKEYS.length-1;i++)if(h>=DAYKEYS[i][0]&&h<=DAYKEYS[i+1][0]){ki=i;break}
   const a=DAYKEYS[ki],b=DAYKEYS[ki+1],f=(h-a[0])/Math.max(.0001,b[0]-a[0]),L=i=>a[i]+(b[i]-a[i])*f,night=NIGHT=L(7),exp=L(6);
   const mix=(c,j)=>c.copy(KC[ki][j]).lerp(KC[ki+1][j],f);
   mix(FOGRAW,0);mix(skyU.uTop.value,1);mix(hemi.color,2);mix(hemi.groundColor,3);mix(sun.color,4);skyU.uSunC.value.copy(sun.color).multiplyScalar(1-night);
+  const deep=easeGloom(),lit=1-night*.75; /* night is dark enough: the drop fades out with it */
+  if(deep){chill(FOGRAW,deep,.34*deep*lit);chill(skyU.uTop.value,deep,.4*deep*lit);sun.color.lerp(COLD,.6*deep);hemi.color.lerp(COLD,.5*deep)}
   skyU.uHor.value.copy(FOGRAW);scene.fog.color.copy(FOGRAW);if(!useComposer())onScreen(scene.fog.color,exp*1.1);
   /* no bloom or grade on the low tier, and phones live there: give it more light and exposure */
   hemi.intensity=L(5)*(useComposer()?1:1.2+night*.15);renderer.toneMappingExposure=useComposer()?exp:exp*.88;if(grade)grade.uniforms.uExp.value=exp;
@@ -971,6 +1010,8 @@ function updateSkyCycle(){
   put(SKYSUN,se,sAz);
   if(se>-1.5){put(SUN,Math.max(se,14),sAz);sun.intensity=L(9)}
   else{put(SUN,Math.max(me,34),mAz);sun.color.copy(MOONC);sun.intensity=NIGHTKEY[8]}
+  if(deep){sun.intensity*=1-.3*deep*lit;hemi.intensity*=1-.12*deep*lit}
+  if(grade)grade.uniforms.uDeep.value=deep;
   winMat.emissiveIntensity=.2+night*1.9;glowMat.color.setRGB(1,.56,.24).multiplyScalar(night*(useComposer()?3.4:1.8));
   starMat.opacity=night*.9;moonMat.opacity=night;moonHalo.material.opacity=night*.14;
   moon.position.setFromSphericalCoords(385,Math.PI/2-THREE.MathUtils.degToRad(me),THREE.MathUtils.degToRad(mAz));moonHalo.position.copy(moon.position);
@@ -986,12 +1027,12 @@ if(THREE.EffectComposer&&THREE.UnrealBloomPass&&THREE.ShaderPass){try{
   const rt=new THREE.WebGLRenderTarget(4,4,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,format:THREE.RGBAFormat,type:THREE.HalfFloatType});
   composer=new THREE.EffectComposer(renderer,rt);composer.addPass(new THREE.RenderPass(scene,camera));
   composer.addPass(new THREE.UnrealBloomPass(new THREE.Vector2(256,256),.34,.4,1.05)); /* only real light sources bloom, never sunlit walls */
-  grade=new THREE.ShaderPass({uniforms:{tDiffuse:{value:null},uExp:{value:1},uHurt:{value:0}},
+  grade=new THREE.ShaderPass({uniforms:{tDiffuse:{value:null},uExp:{value:1},uHurt:{value:0},uDeep:{value:0}},
     vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader:`uniform sampler2D tDiffuse;uniform float uExp,uHurt;varying vec2 vUv;
+    fragmentShader:`uniform sampler2D tDiffuse;uniform float uExp,uHurt,uDeep;varying vec2 vUv;
       vec3 aces(vec3 x){return clamp(x*(2.51*x+.03)/(x*(2.43*x+.59)+.14),0.,1.);}
       void main(){vec3 c=texture2D(tDiffuse,vUv).rgb*uExp;c=aces(c);c=pow(c,vec3(1./2.2));
-        float l=dot(c,vec3(.299,.587,.114));c=mix(vec3(l),c,.9);c=mix(c,c*c*(3.-2.*c),.22);
+        float l=dot(c,vec3(.299,.587,.114));c=mix(vec3(l),c,.9-.34*uDeep);c=mix(c,c*c*(3.-2.*c),.22);c*=mix(vec3(1.),vec3(.93,.96,1.04),uDeep);
         c*=mix(vec3(.93,.98,1.08),vec3(1.03,1.,.95),smoothstep(.1,.7,l)); /* cool shadows, warm lights */
         vec2 d=vUv-.5;float v=smoothstep(.95,.3,length(d*vec2(1.,.8)));c*=mix(.66,1.,v);
         c=mix(c,vec3(.55,0.,0.),uHurt*(1.-v)*.8);gl_FragColor=vec4(c,1.);}`});
@@ -1117,7 +1158,7 @@ const blade=(()=>{const bl=new THREE.BufferGeometry(),w=.035,h=.42;bl.setAttribu
   const cb=lin(0x2e3a1f),cm=lin(0x475a2e),ct=lin(0x6e7246);bl.setAttribute('color',new THREE.Float32BufferAttribute([cb.r,cb.g,cb.b,cb.r,cb.g,cb.b,cm.r,cm.g,cm.b,cm.r,cm.g,cm.b,ct.r,ct.g,ct.b],3));bl.setIndex([0,1,3,0,3,2,2,3,4]);return bl})();
 /* country that is not the green heartland colours the ground it covers (by REGION number) */
 const RTINT=[null,[0x26331f,.25],[0x2b3326,.55],[0x6e6658,.4],null,[0x55524a,.65],[0x3c3836,.75],[0x5c5a58,.5]].map(t=>t&&[lin(t[0]),t[1]]);
-const DEEPTINT=lin(0x3a2e2a);
+const DEEPTINT=lin(0x3a2e2a),BURNT=lin(0x100b09),ASH=lin(0x51463c);
 function buildTerrain(ch){const x0=ch.cx*CH,z0=ch.cz*CH,x1=Math.min(W,x0+CH),z1=Math.min(H,z0+CH),RES=2,nx=(x1-x0)*RES+1,nz=(z1-z0)*RES+1;
   const pos=new Float32Array(nx*nz*3),nor=new Float32Array(nx*nz*3),col=new Float32Array(nx*nz*3),uvs=new Float32Array(nx*nz*2),c=new THREE.Color(),dry=lin(0x7a7246),rkc=lin(0x6c604c),moss=lin(0x3e5a24),e=.25;
   for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const wx=x0+i/RES,wz=z0+j/RES,k=j*nx+i,h=hFine(wx,wz);pos[k*3]=wx-x0;pos[k*3+1]=h;pos[k*3+2]=wz-z0;uvs[k*2]=wx/2.5;uvs[k*2+1]=wz/2.5;
@@ -1128,6 +1169,7 @@ function buildTerrain(ch){const x0=ch.cx*CH,z0=ch.cz*CH,x1=Math.min(W,x0+CH),z1=
     if(t===0)c.lerp(dry,THREE.MathUtils.smoothstep(n1,.45,.8)*.6).lerp(moss,THREE.MathUtils.smoothstep(n2,.6,.9)*.4);
     if(t===0||t===3||t===6||t===8){const rt=RTINT[WG.region[id(tx,tz)]];if(rt)c.lerp(rt[0],rt[1]*(.6+n1*.6));if(wz<WG.deepwildY)c.lerp(DEEPTINT,.25+.2*n1)}
     const sl=Math.abs(gx)+Math.abs(gz);if(sl>.7)c.lerp(rkc,Math.min(1,(sl-.7)*.8));
+    const burnt=(t===1?0:scorch(wx,wz,WG.deepwildY,vn));if(burnt)c.lerp(n2>.6?ASH:BURNT,burnt*(t===2||t===10?.68:.94));
     let f=.86+n2*.28;const on=obj[id(tx,tz)]?.t;if(on==='tree'||on==='stump')f*=.68;col[k*3]=c.r*f;col[k*3+1]=c.g*f;col[k*3+2]=c.b*f}
   const idx=new Uint32Array((nx-1)*(nz-1)*6);let p=0;for(let j=0;j<nz-1;j++)for(let i=0;i<nx-1;i++){const a=j*nx+i,b=a+1,cc=a+nx,d=cc+1;idx[p++]=a;idx[p++]=cc;idx[p++]=b;idx[p++]=b;idx[p++]=cc;idx[p++]=d}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('normal',new THREE.BufferAttribute(nor,3));g.setAttribute('color',new THREE.BufferAttribute(col,3));g.setAttribute('uv',new THREE.BufferAttribute(uvs,2));g.setIndex(new THREE.BufferAttribute(idx,1));g.computeBoundingSphere();
@@ -1138,11 +1180,16 @@ function buildGrass(ch){const x0=ch.ox,z0=ch.oz,x1=Math.min(W,x0+CH),z1=Math.min
   const spots=[];for(let y=z0;y<z1;y++)for(let x=x0;x<x1;x++){const t=tl(x,y);if(t===0||(t===8&&hash(x,y,17)>.5))spots.push([x,y,t])}
   const deep=z0+CH/2<WG.deepwildY,waste=waste_(x0+8,z0+8),ash=lin(0x5c5448);
   if(spots.length){const per=waste?4:7,im=new THREE.InstancedMesh(view(blade),grassMat,spots.length*per),dryG=lin(0xb09c68);let n=0;
-    for(const[x,y,t]of spots)for(let k=0;k<per;k++){const px=x+hash(x*7+k,y,1),pz=y+hash(x,y*7+k,2),s=.6+hash(x,y,k+30)*.9;
-      _e.set((hash(k,x,y)-.5)*.5,hash(x+k,y,4)*6.28,0);_q.setFromEuler(_e);_m.compose(_v.set(px-x0,hW(px,pz)-.02,pz-z0),_q,_s.set(1,s*(t===8?1.6:1),1));im.setMatrixAt(n,_m);
+    for(const[x,y,t]of spots)for(let k=0;k<per;k++){const px=x+hash(x*7+k,y,1),pz=y+hash(x,y*7+k,2),dead=scorch(px,pz,WG.deepwildY,vn)>.2,s=.6+hash(x,y,k+30)*.9;
+      _e.set((hash(k,x,y)-.5)*.5,hash(x+k,y,4)*6.28,0);_q.setFromEuler(_e);_m.compose(_v.set(px-x0,hW(px,pz)-.02,pz-z0),_q,dead?_s.set(0,0,0):_s.set(1,s*(t===8?1.6:1),1));im.setMatrixAt(n,_m);
       c.setRGB(1,1,1).lerp(dryG,THREE.MathUtils.smoothstep(vn(px*.18,pz*.18,31),.45,.8)*.5);if(waste||deep)c.lerp(ash,waste?.7:.35);c.multiplyScalar(.8+hash(px*9,pz*9,5)*.4);im.setColorAt(n,c);n++}
     im.receiveShadow=true;ch.grass=im;place(ch,im)}}
 const homely=(x,y)=>SETT.some(s=>Math.abs(s.x-x)<s.r+22&&Math.abs(s.y-y)<s.r+22);
+/* stakes, thorn stones and bones along the Deepwild line, where it runs through this chunk */
+function buildBorder(ch){const y=WG.deepwildY;if(y<ch.oz||y>=ch.oz+CH)return;
+  const geo=borderGeo(ch.ox,Math.min(W,ch.ox+CH),ch.ox,ch.oz,{lineZ:y,height:hW,hash,
+    open:(x,z)=>{if(!inb(x,z)||obj[id(x,z)])return false;const t=tl(x,z);return t===0||t===3||t===6||t===8}});
+  if(!geo)return;const m=new THREE.Mesh(geo,modelMat());m.castShadow=m.receiveShadow=true;place(ch,m)}
 /* walls, fences, rocks and small plants, four rows of tiles to a slice */
 function*buildScenery(ch){const x0=ch.ox,z0=ch.oz,x1=Math.min(W,x0+CH),z1=Math.min(H,z0+CH);
   const st=[],wd=[],rk=[],vg=[],cw=paints({stone:stoneMat,plain:stdVC,shingle:roofMat},x0,z0),pv=painter(x0,z0);
@@ -1604,6 +1651,7 @@ function addObject(ch,i,o,live){BUILD=ch;const m=makeObj(o,i);BUILD=null;const u
 function*chunkSteps(ch){
   buildTerrain(ch);yield;
   buildGrass(ch);yield;
+  buildBorder(ch);
   yield*buildScenery(ch);yield;
   for(const hi of houseBins.get(ch.key)||[]){buildHouse(ch,hi);houseDoor(ch,hi);yield}
   for(const d of gateBins.get(ch.key)||[]){cityGate(ch,d);yield}
@@ -1708,7 +1756,7 @@ function openCreate(){const d={...(myLook||(NET.online?DEFLOOK:(S.look||DEFLOOK)
   $('cc-done').onclick=()=>{myLook={...d};if(NET.online)NET.appearance(myLook);else{S.look=myLook;save()}closeDlg();msg('Looking good.','good')};
   },false,true)}
 function openCreate2(d){const keep=myLook;myLook=d;openCreate();myLook=keep}
-function remoteAdd(id,name,x,y,lk,cl){if(remotes.has(id))return;const f=figure(lk?lookToFig(lk):{tunic:RLOOK[id%RLOOK.length],hair:[0x3a2416,0x1a1410,0xb08a50,0x6a4a2a][id%4],legs:0x3b3328,skin:[0xe0b090,0xc98d6c,0x9a6a48,0xf0c8a8][id%4]});scene.add(f.g);const r={id,name,x,y,px:x,py:y,f,rot:0,look:lk||null,clvl:cl||3};f.g.userData.rp=r;remotes.set(id,r)}
+function remoteAdd(id,name,x,y,lk,cl){if(remotes.has(id))return;const f=figure(lk?lookToFig(lk):{tunic:RLOOK[id%RLOOK.length],hair:[0x3a2416,0x1a1410,0xb08a50,0x6a4a2a][id%4],legs:0x3b3328,skin:[0xe0b090,0xc98d6c,0x9a6a48,0xf0c8a8][id%4]});scene.add(f.g);const r={id,name,x,y,px:x,py:y,f,rot:0,look:lk||null,clvl:cl||3,eq:null};f.g.userData.rp=r;remotes.set(id,r)}
 function remoteGone(id){const r=remotes.get(id);if(r){scene.remove(r.f.g);r.f.release();remotes.delete(id)}}
 function setBubble(from,text){const until=performance.now()+Math.min(7000,2400+text.length*55);if(myName&&from===myName){myBubble={text,until};return}for(const r of remotes.values())if(r.name===from){r.bubble={text,until};return}}
 function remoteTick(t){for(const r of remotes.values()){r.px=r.x;r.py=r.y}for(const[i,n,x,y,lk,cl]of t.add)remoteAdd(i,n,x,y,lk,cl);for(const[i,x,y]of t.ents){const r=remotes.get(i);if(r){r.x=x;r.y=y}}for(const i of t.gone)remoteGone(i)}
@@ -1720,8 +1768,8 @@ function updatePet(now,ex,ey){const k=S.pet||'';if(k!==petKey){petKey=k;if(petMe
   if(petMesh){const tx=ex+.5-Math.sin(pRot)*.95,tz=ey+.5-Math.cos(pRot)*.95,dx=tx-petP.x,dz=tz-petP.z;petP.x+=dx*.07;petP.z+=dz*.07;const mv=Math.hypot(dx,dz)>.1;
     petMesh.position.set(petP.x,hW(petP.x,petP.z)+(mv?Math.abs(Math.sin(now/120))*.07:0),petP.z);petMesh.rotation.y=Math.atan2(ex+.5-petP.x,ey+.5-petP.z)}}
 const handGripY=-.3;
-function heldMesh(geo,scale=1){const o=new THREE.Mesh(geo,modelMat());o.position.set(0,handGripY,.01);o.rotation.x=Math.PI/2;o.scale.setScalar(scale);o.visible=false;o.castShadow=o.receiveShadow=true;hand.add(o);return o}
-function toolMesh(parts){return heldMesh(bake(parts))}
+function heldMesh(geo,scale=1,to=hand){const o=new THREE.Mesh(geo,modelMat());o.position.set(0,handGripY,.01);o.rotation.x=Math.PI/2;o.scale.setScalar(scale);o.visible=false;o.castShadow=o.receiveShadow=true;to.add(o);return o}
+function toolMesh(parts,to){return heldMesh(bake(parts),1,to)}
 const haft=std(0x6a4a2c,.7),steel=metal(0x9aa0a8);
 const handTools={hatchet:toolMesh([[Cy(.016,.02,.62,6),haft,0,.22,0],[Bx(.025,.16,.2),steel,0,.47,.08]]),pick:toolMesh([[Cy(.016,.02,.62,6),haft,0,.22,0],[Co(.03,.26,6),steel,0,.5,.12,Math.PI/2],[Co(.03,.26,6),steel,0,.5,-.12,-Math.PI/2]]),rod:toolMesh([[Cy(.008,.018,1.5,6),haft,0,.6,0]])};
 let wMesh=null,gearKey='';
@@ -1740,39 +1788,39 @@ const weaponCache=new Map();
    While fighting every weapon is levelled along the hand again (see the frame loop). */
 const restAngle=p=>p.startsWith('staff')||p==='spear'?.3:/bow/.test(p)?1.85:2.15;
 const aimAngle=p=>/bow/.test(p)?3.1:Math.PI/2;
-function weaponModel(k){
-  const hit=weaponCache.get(k);if(hit){const g=heldMesh(hit.geo,hit.sc);g.userData.rest=hit.rest;g.userData.aim=hit.aim;g.rotation.x=hit.rest;return g}
+function weaponModel(k,to){
+  const hit=weaponCache.get(k);if(hit){const g=heldMesh(hit.geo,hit.sc,to);g.userData.rest=hit.rest;g.userData.aim=hit.aim;g.rotation.x=hit.rest;return g}
   const d=ensureItem(k),look=d.look,piece=look?.piece||d.wt||'sword';
   const em=k==='ember_blade';
   const bm=em?new THREE.MeshStandardMaterial({color:lin(0x3a1a10),emissive:lin(0xff6a1a),emissiveIntensity:2.2,metalness:.6,roughness:.4}):look?gearMat(look):metal(d.c);
   const tm=look?gearMat(look,true):metal(0xb89a50),hd=std(0x3a2a1a,.6,.2),gr=std(0x2a1a10,.7),gold=metal(0xb89a50);
   const tier=look?.tier||1,sc=1+(tier-1)*.018;
-  let g;
+  let g;const mesh=parts=>toolMesh(parts,to);
   /* guards flare and pommels gain a stone as the tier climbs */
   const sword=(w,len,guard,grip,pom)=>[[bladeGeo(w,len,.018,.09),bm,0,0,0],[Bx(.008,len*.62,.022),gr,0,.09+len*.34,0],[Bx(guard,.034,.045),tm,0,.072,0],
     ...(tier>=3?[-1,1].map(x=>[Co(.022,.08+tier*.006,4),tm,x*guard/2,.11,0]):[]),[Cy(.018,.02,grip,6),gr,0,.055-grip/2,0],[Ic(pom,0),tm,0,.045-grip-pom*.5,0],...(tier>=5?[[Ic(pom*.62,0),bm,0,.072,.024]]:[])];
   const axeHead=(sz,side,y)=>{const sh=new THREE.Shape();sh.moveTo(0,-.05);sh.lineTo(sz*.75,-sz*.8);sh.quadraticCurveTo(sz*1.25,0,sz*.75,sz*.8);sh.lineTo(0,.05);
     const geo=new THREE.ExtrudeGeometry(sh,{depth:.022,bevelEnabled:false});geo.translate(.02,0,-.011);geo.rotateY(side>0?-Math.PI/2:Math.PI/2);return[geo,bm,0,y,0]};
   switch(piece){
-    case'dagger':g=toolMesh(sword(.05,.34,.13,.12,.024));break;
-    case'shortsword':g=toolMesh(sword(.064,.62,.18,.14,.028));break;
-    case'longsword':g=toolMesh(sword(.068,.88,.23,.19,.032));break;
-    case'twohander':g=toolMesh(sword(.098,1.1,.33,.32,.042));break;
-    case'battleaxe':case'axe':g=toolMesh([[Cy(.022,.028,1.05,6),haft,0,.32,0],axeHead(.2,1,.76),axeHead(.17,-1,.76),[Cy(.038,.038,.16,6),tm,0,.76,0],[Co(.03,.12+tier*.01,4),tm,0,.91,0],[Cy(.031,.031,.08,6),tm,0,-.18,0],[Cy(.027,.027,.2,6),gr,0,.02,0]]);break;
-    case'mace':g=toolMesh([[Cy(.02,.025,.64,6),haft,0,.23,0],[Cy(.03,.03,.05,6),tm,0,.5,0],[Ic(.07,0),bm,0,.62,0],...Array.from({length:6},(_,i)=>{const a=i*Math.PI/3,fl=new THREE.BoxGeometry(.075,.17,.018);fl.rotateY(-a);return[fl,i%2?tm:bm,Math.cos(a)*.07,.62,Math.sin(a)*.07]}),[Co(.025,.09+tier*.008,4),tm,0,.75,0],[Cy(.026,.026,.16,6),gr,0,0,0],[Ic(.03,0),tm,0,-.12,0]]);break;
-    case'spear':g=toolMesh([[Cy(.016,.02,1.75,6),haft,0,.55,0],[Co(.04,.26,4),bm,0,1.55,0],[Cy(.026,.026,.05,6),gold,0,1.4,0]]);break;
+    case'dagger':g=mesh(sword(.05,.34,.13,.12,.024));break;
+    case'shortsword':g=mesh(sword(.064,.62,.18,.14,.028));break;
+    case'longsword':g=mesh(sword(.068,.88,.23,.19,.032));break;
+    case'twohander':g=mesh(sword(.098,1.1,.33,.32,.042));break;
+    case'battleaxe':case'axe':g=mesh([[Cy(.022,.028,1.05,6),haft,0,.32,0],axeHead(.2,1,.76),axeHead(.17,-1,.76),[Cy(.038,.038,.16,6),tm,0,.76,0],[Co(.03,.12+tier*.01,4),tm,0,.91,0],[Cy(.031,.031,.08,6),tm,0,-.18,0],[Cy(.027,.027,.2,6),gr,0,.02,0]]);break;
+    case'mace':g=mesh([[Cy(.02,.025,.64,6),haft,0,.23,0],[Cy(.03,.03,.05,6),tm,0,.5,0],[Ic(.07,0),bm,0,.62,0],...Array.from({length:6},(_,i)=>{const a=i*Math.PI/3,fl=new THREE.BoxGeometry(.075,.17,.018);fl.rotateY(-a);return[fl,i%2?tm:bm,Math.cos(a)*.07,.62,Math.sin(a)*.07]}),[Co(.025,.09+tier*.008,4),tm,0,.75,0],[Cy(.026,.026,.16,6),gr,0,0,0],[Ic(.03,0),tm,0,-.12,0]]);break;
+    case'spear':g=mesh([[Cy(.016,.02,1.75,6),haft,0,.55,0],[Co(.04,.26,4),bm,0,1.55,0],[Cy(.026,.026,.05,6),gold,0,1.4,0]]);break;
     case'shortbow':case'longbow':{
       /* gripped at the middle: limbs stand along z, the back of the bow faces the way the hand points */
       const r=piece==='longbow'?.62:.48,arc=2.25,drop=r*(Math.cos(arc/2)-1),half=r*Math.sin(arc/2);
       const bow=new THREE.TorusGeometry(r,.022,6,16,arc);bow.rotateZ(Math.PI/2-arc/2);bow.translate(0,-r,0);bow.rotateY(Math.PI/2);
       const string=new THREE.CylinderGeometry(.004,.004,half*2,4);string.rotateX(Math.PI/2);
-      g=toolMesh([[bow,bm,0,0,0],[string,std(0xbdb6a4,.8),0,drop,0],[Cy(.03,.03,.14,6).rotateX(Math.PI/2),gr,0,0,0],
+      g=mesh([[bow,bm,0,0,0],[string,std(0xbdb6a4,.8),0,drop,0],[Cy(.03,.03,.14,6).rotateX(Math.PI/2),gr,0,0,0],
         ...(tier>=4?[-1,1].map(x=>[Ic(.035,0),tm,0,drop,x*half]):[])]);
       break}
     case'crossbow':{
       const arc=2.0,bow=new THREE.TorusGeometry(.42,.02,7,24,arc);bow.rotateZ(Math.PI/2-arc/2);
       const string=new THREE.CylinderGeometry(.004,.004,.7,4);string.rotateZ(Math.PI/2);
-      g=toolMesh([[Bx(.07,.56,.06),bm,0,.16,0],[bow,tm,0,.02,0],[string,std(0xbdb6a4,.8),0,.02+.42*Math.cos(arc/2),0],
+      g=mesh([[Bx(.07,.56,.06),bm,0,.16,0],[bow,tm,0,.02,0],[string,std(0xbdb6a4,.8),0,.02+.42*Math.cos(arc/2),0],
         [Cy(.008,.008,.4,5),std(0x8a6a44,.8),0,.3,.045],[Co(.025,.07,4),tm,0,.52,.045],[Bx(.09,.09,.1),gr,0,-.1,.02]]);
       break}
     default:{
@@ -1781,8 +1829,8 @@ function weaponModel(k){
         for(const sx of[-1,1]){const pr=Co(.028,.24,5);pr.rotateZ(sx*.42);parts.push([pr,bm,sx*.07,1.12,0])}
         parts.push([Co(.032,.28,5),bm,0,1.18,0]);
         if(el)parts.push([Sp(.085,14,10),glow(EL_COL[el],3.6),0,1.16,0]);
-        g=toolMesh(parts);
-      }else g=toolMesh([[Bx(.045,.78,.012),bm,0,.47,0],[Co(.023,.1,4),bm,0,.91,0],[Bx(.2,.035,.05),hd,0,.06,0],[Cy(.018,.018,.15,6),gr,0,-.03,0],[Sp(.028,8,6),gold,0,-.12,0]]);
+        g=mesh(parts);
+      }else g=mesh([[Bx(.045,.78,.012),bm,0,.47,0],[Co(.023,.1,4),bm,0,.91,0],[Bx(.2,.035,.05),hd,0,.06,0],[Cy(.018,.018,.15,6),gr,0,-.03,0],[Sp(.028,8,6),gold,0,-.12,0]]);
     }
   }
   const rest=restAngle(piece),aim=aimAngle(piece);g.scale.setScalar(sc);g.rotation.x=g.userData.rest=rest;g.userData.aim=aim;weaponCache.set(k,{geo:g.geometry,sc,rest,aim});return g;
@@ -1795,12 +1843,36 @@ function wornLook(k,slot){
   return{fam:look.family,heavy:!!look.heavy,tier:look.tier||1,quiver:slot==='back'&&look.family==='hide'&&!look.heavy,
     c:dye(c,metal_?.74:.76,metal_?.66:.72),t:m.trim?dye(t,.8,.7):dye(c,metal_?1.08:1.15,.5),glow:m.glow?hex(m.glow):0};
 }
+/* Dresses any figure, yours or another player's, in eight item keys. The armour's geometry is shared and
+   counted (see figure), the weapon's is shared for good, so nothing here needs freeing when they leave. */
+function equipFigure(f,eq){
+  if(f.weapon){f.weapon.parent.remove(f.weapon);f.weapon=null}
+  if(eq[0]){f.weapon=weaponModel(eq[0],f.arms[1].el);f.weapon.visible=true}
+  const wear={};WEARSLOT.forEach((slot,i)=>{if(slot&&eq[i])wear[slot]=wornLook(eq[i],slot)});
+  f.dress(wear);
+  if(f!==pl){for(const a of f.arms)for(const o of[...a.sh.children,...a.el.children])o.castShadow=false;for(const l of f.legs)for(const o of l.knee.children)o.castShadow=false;if(f.cape)f.cape.castShadow=false}
+}
 function updateGear(){
   const key=S.eq8.map(k=>k||'').join('|');if(key===gearKey)return;gearKey=key;
-  if(wMesh){wMesh.parent&&wMesh.parent.remove(wMesh);wMesh=null}
-  if(S.eq8[0]){wMesh=weaponModel(S.eq8[0]);wMesh.visible=true}
-  const wear={};WEARSLOT.forEach((slot,i)=>{if(slot&&S.eq8[i])wear[slot]=wornLook(S.eq8[i],slot)});
-  pl.dress(wear);
+  equipFigure(pl,S.eq8);wMesh=pl.weapon||null;
+}
+/* how a weapon is swung */
+function weaponKind(k){
+  if(!k)return{style:'melee',wt:'fist',two:false,spd:4};
+  const d=ensureItem(k),e=d.gd?.equip;
+  return{style:e?.style||'melee',wt:e?.weaponType||d.look?.piece||d.wt||'sword',two:!!e?.twoHanded,spd:e?.speedTicks||4}}
+/* one strike, k from 0 to 1 (2 or more: just standing ready) */
+function poseFight(f,w,k,rot,shield){
+  const Lf=f.arms[0],R_=f.arms[1];
+  R_.sh.rotation.x=-.75;R_.el.rotation.x=-.9;Lf.sh.rotation.x=shield?-.7:-.5;Lf.el.rotation.x=-.9;
+  if(k>=1)return;
+  const e=Math.sin(k*Math.PI);
+  if(w.style==='ranged'){R_.sh.rotation.x=-1.35;R_.el.rotation.x=-.25;Lf.sh.rotation.x=-1.35;Lf.el.rotation.x=-.25-.75*e;f.g.rotation.y=rot+.25}
+  else if(w.style==='magic'){R_.sh.rotation.x=-2.3+1.1*k;R_.el.rotation.x=-.35;Lf.sh.rotation.x=-.8;Lf.el.rotation.x=-.8}
+  else if(w.wt==='sword'||w.wt==='shortsword'||w.wt==='longsword'||w.wt==='twohander'){R_.sh.rotation.x=-2.5+2.3*k;R_.sh.rotation.z=.9-1.3*k;R_.el.rotation.x=-.3;f.g.rotation.y=rot+.4-.8*k}
+  else if(w.wt==='axe'||w.wt==='battleaxe'||w.wt==='mace'){const up=k<.45?k/.45:1-(k-.45)/.55;R_.sh.rotation.x=-3+(1-up)*2.4;R_.el.rotation.x=-.25;if(w.two){Lf.sh.rotation.x=R_.sh.rotation.x;Lf.el.rotation.x=-.25;Lf.sh.rotation.z=-.35}}
+  else if(w.wt==='spear'){R_.sh.rotation.x=-1.35;R_.el.rotation.x=-1.3+1.25*e;Lf.sh.rotation.x=-1.2;Lf.el.rotation.x=-.6;f.g.position.x+=Math.sin(rot)*.22*e;f.g.position.z+=Math.cos(rot)*.22*e}
+  else{const st=Math.abs(Math.sin(k*Math.PI*2));R_.sh.rotation.x=-.6-1*st;R_.el.rotation.x=-1.3+1.2*st}
 }
 
 /* monsters */
@@ -1905,6 +1977,7 @@ function frame(now){
   /* a teleport: jump the camera and draw a veil over the country until it is built */
   if(Math.hypot(camT.x-ex-.5,camT.z-ey-.5)>24){camT.set(ex+.5,py,ey+.5);veil(true);planX=-1e9}
   streamFrame(ex,ey);
+  watchLine();dwui.badge(S.danger?S.deepLevel:0,cmb());
   updateGear();updatePet(now,ex,ey);
   for(const r of remotes.values()){let rt=Math.min(1,t0);if(t0>1&&(r.x!==r.px||r.y!==r.py))rt=Math.min(t0,1.3);
     let rx=r.px+(r.x-r.px)*rt,ry=r.py+(r.y-r.py)*rt;
@@ -1913,7 +1986,13 @@ function frame(now){
     const rd=r.rx===undefined?0:Math.min(.2,Math.hypot(rx-r.rx,ry-r.ry));r.rx=rx;r.ry=ry;
     r.phase=(r.phase||0)+rd*Math.PI;r.amt=(r.amt||0)+(((r.x!==r.px||r.y!==r.py)?1:0)-(r.amt||0))*Math.min(1,dt*10);
     r.f.g.position.set(rx+.5,gh(rx,ry)+Math.abs(Math.sin(r.phase))*.05*r.amt,ry+.5);
-    const mv=r.x!==r.px||r.y!==r.py;if(mv)r.rot=lerpAng(r.rot,Math.atan2(r.x-r.px,r.y-r.py),.25);r.f.g.rotation.y=r.rot;poseWalk(r.f,r.phase,r.amt)}
+    const mv=r.x!==r.px||r.y!==r.py,k=r.swingT?(now-r.swingT)/r.swingDur:2;
+    if(mv)r.rot=lerpAng(r.rot,Math.atan2(r.x-r.px,r.y-r.py),.25);else if(k<1.6&&r.foe)r.rot=lerpAng(r.rot,Math.atan2(r.foe.x-r.x,r.foe.y-r.y),.3);
+    r.f.g.rotation.y=r.rot;r.f.arms[1].sh.rotation.z=.07;poseWalk(r.f,r.phase,r.amt);
+    if(!mv&&k<1.6)poseFight(r.f,weaponKind(r.eq?.[0]),k,r.rot,r.eq?.[6]);
+    if(r.f.weapon)r.f.weapon.rotation.x=!mv&&k<1.6?r.f.weapon.userData.aim:r.f.weapon.userData.rest}
+  /* dress a few newcomers a frame, so a crowd arriving at once never stalls one */
+  {let n=0;for(const r of remotes.values())if(r.redress){r.redress=false;equipFigure(r.f,r.eq);if(++n>=3)break}}
   const pdx=ex-pEx,pdy=ey-pEy,pDist=Math.hypot(pdx,pdy);pEx=ex;pEy=ey;
   for(const g of grounds.values())if(g.y0!==undefined)g.m.position.y=g.y0+Math.sin(now/500+g.x*2+g.y)*0.045;
   for(const fl of flags){fl.m.rotation.y=Math.sin(now/340+fl.ph)*.16;fl.m.rotation.z=Math.sin(now/520+fl.ph*1.7)*.045}
@@ -1931,23 +2010,17 @@ function frame(now){
   if(pDist>.004)P.dir=Math.atan2(pdx,pdy);
   pl.g.position.set(ex+.5,py+Math.abs(Math.sin(walkPhase))*.05*walkAmt,ey+.5);pRot=lerpAng(pRot,P.dir,Math.min(1,dt*14));pl.g.rotation.y=pRot;
   let tool=null;
+  const striking=recently(P.netSwing,P.swDur||0); /* online the server says when you strike */
   {
   poseWalk(pl,walkPhase,walkAmt);pl.torso.scale.y=1+Math.sin(now/600)*.012;
   const a=P.act,R_=pl.arms[1];
   const Lf=pl.arms[0];
-  if(a&&!P.path.length){if(a.type==='fight'){const w=wb(),k=P.swing?(now-P.swing)/P.swDur:2;
-      R_.sh.rotation.x=-.75;R_.el.rotation.x=-.9;Lf.sh.rotation.x=S.eq.s?-.7:-.5;Lf.el.rotation.x=-.9;
-      if(k<1){const e=Math.sin(k*Math.PI);
-        if(w.style==='ranged'){R_.sh.rotation.x=-1.35;R_.el.rotation.x=-.25;Lf.sh.rotation.x=-1.35;Lf.el.rotation.x=-.25-.75*e;pl.g.rotation.y=pRot+.25}
-        else if(w.style==='magic'){R_.sh.rotation.x=-2.3+1.1*k;R_.el.rotation.x=-.35;Lf.sh.rotation.x=-.8;Lf.el.rotation.x=-.8}
-        else if(w.wt==='sword'||w.wt==='shortsword'||w.wt==='longsword'||w.wt==='twohander'){R_.sh.rotation.x=-2.5+2.3*k;R_.sh.rotation.z=.9-1.3*k;R_.el.rotation.x=-.3;pl.g.rotation.y=pRot+.4-.8*k}
-        else if(w.wt==='axe'||w.wt==='battleaxe'||w.wt==='mace'){const up=k<.45?k/.45:1-(k-.45)/.55;R_.sh.rotation.x=-3+(1-up)*2.4;R_.el.rotation.x=-.25;if(w.two){Lf.sh.rotation.x=R_.sh.rotation.x;Lf.el.rotation.x=-.25;Lf.sh.rotation.z=-.35}}
-        else if(w.wt==='spear'){R_.sh.rotation.x=-1.35;R_.el.rotation.x=-1.3+1.25*e;Lf.sh.rotation.x=-1.2;Lf.el.rotation.x=-.6;pl.g.position.x+=Math.sin(pRot)*.22*e;pl.g.position.z+=Math.cos(pRot)*.22*e}
-        else{const st=Math.abs(Math.sin(k*Math.PI*2));R_.sh.rotation.x=-.6-1*st;R_.el.rotation.x=-1.3+1.2*st}}}
+  if(striking&&!P.path.length)poseFight(pl,weaponKind(S.eq8[0]),(now-P.swing)/P.swDur,pRot,S.eq8[6]);
+  if(a&&!P.path.length){if(a.type==='fight'){poseFight(pl,wb(),P.swing?(now-P.swing)/P.swDur:2,pRot,S.eq8[6])}
     else if(a.type==='obj'&&a.o){const ty=a.o.t;if(ty==='tree'||ty==='rock'){tool=ty==='tree'?'hatchet':'pick';const s=swingUp(now);R_.sh.rotation.x=-.45-2*s;R_.el.rotation.x=-.25-.6*s;Lf.sh.rotation.x=-.55-1.45*s;Lf.el.rotation.x=-.5-.3*s;Lf.sh.rotation.z=-.3;pl.torso.rotation.y=.22*s-.08}
       else if(ty==='spot'){tool='rod';R_.sh.rotation.x=-1.05+Math.sin(now/600)*.06;R_.el.rotation.x=-.5}else if(ty==='fire'||ty==='range'||ty==='furnace'){R_.sh.rotation.x=pl.arms[0].sh.rotation.x=-1;R_.el.rotation.x=pl.arms[0].el.rotation.x=-.4}}}
   }
-  for(const k in handTools)handTools[k].visible=k===tool;if(wMesh){wMesh.visible=!tool;wMesh.rotation.x=P.act&&P.act.type==='fight'&&!P.path.length?wMesh.userData.aim:wMesh.userData.rest}
+  for(const k in handTools)handTools[k].visible=k===tool;if(wMesh){wMesh.visible=!tool;wMesh.rotation.x=(P.act&&P.act.type==='fight'||striking)&&!P.path.length?wMesh.userData.aim:wMesh.userData.rest}
   for(const m of mons){const g=m.r.g,dying=m.dead&&m.deadAt&&now-m.deadAt<900;g.visible=(!m.dead||dying)&&m.near!==false;if(!g.visible)continue;if(dying){const k=(now-m.deadAt)/900;g.rotation.z=k*1.4;g.position.y=gh(m.x,m.y)-k*.6;continue}g.rotation.z=0;const mx=m.px+(m.x-m.px)*t,my=m.py+(m.y-m.py)*t;const lung=m.lungeT&&now-m.lungeT<280?Math.sin((now-m.lungeT)/280*Math.PI)*.16:0;g.position.set(mx+.5+Math.sin(m.rot||0)*lung,gh(mx,my),my+.5+Math.cos(m.rot||0)*lung);const mv=m.x!==m.px||m.y!==m.py;
     const tr=m.ag?Math.atan2(P.x-m.x,P.y-m.y):mv?Math.atan2(m.x-m.px,m.y-m.py):m.rot;m.rot=lerpAng(m.rot,tr,.15);g.rotation.y=m.rot;
     const lg=m.hitAt&&now-m.hitAt<300?Math.sin((now-m.hitAt)/300*Math.PI):0;g.position.x+=Math.sin(m.rot)*lg*.28;g.position.z+=Math.cos(m.rot)*lg*.28;const r=m.r,ph=now/110+m.sx;
@@ -2012,8 +2085,10 @@ function overlay(now,t,ex,ey,py){og.setTransform(dpr,0,0,dpr,0,0);og.clearRect(0
   for(const m of marks){const a=1-(now-m.t)/600;if(a<=0)continue;const p=proj(m.x+.5,gh(m.x,m.y)+.05,m.y+.5);if(!p)continue;og.globalAlpha=a;og.strokeStyle=m.c;og.lineWidth=2.5;og.beginPath();og.ellipse(p[0],p[1],14*(1.4-a*.4),7*(1.4-a*.4),0,0,7);og.stroke();og.globalAlpha=1}
   while(marks.length&&now-marks[0].t>600)marks.shift();
   og.font='700 12px Manrope,system-ui';
-  const plate=(p,name,lvl)=>{og.lineWidth=3;og.strokeStyle='#000c';og.strokeText(name,p[0],p[1]);og.fillStyle='#eaf6ff';og.fillText(name,p[0],p[1]);og.font='700 10px Manrope,system-ui';const lt=`Level ${lvl}`;og.strokeText(lt,p[0],p[1]+12);og.fillStyle='#ffd24a';og.fillText(lt,p[0],p[1]+12);og.font='700 12px Manrope,system-ui'};
-  for(const r of remotes.values()){const rx=r.rx??r.x,ry=r.ry??r.y;if(Math.abs(rx-ex)+Math.abs(ry-ey)>40)continue;const p=proj(rx+.5,gh(rx,ry)+2.15,ry+.5);if(!p)continue;plate(p,r.name,r.clvl??3);if(r.bubble){if(now<r.bubble.until)drawBubble([p[0],p[1]-14],r.bubble.text);else r.bubble=null}}
+  /* someone who may attack you where you both stand gets a red plate */
+  const plate=(p,name,lvl,foe)=>{if(foe){const w=Math.max(og.measureText(name).width,54)+12;og.fillStyle='rgba(96,8,4,.86)';og.strokeStyle='#ff5a44';og.lineWidth=1.5;og.beginPath();og.roundRect(p[0]-w/2,p[1]-9,w,28,6);og.fill();og.stroke()}
+    og.lineWidth=3;og.strokeStyle='#000c';og.strokeText(name,p[0],p[1]);og.fillStyle=foe?'#ffd2c8':'#eaf6ff';og.fillText(name,p[0],p[1]);og.font='700 10px Manrope,system-ui';const lt=`Level ${lvl}`;og.strokeText(lt,p[0],p[1]+12);og.fillStyle=foe?'#ff8a72':'#ffd24a';og.fillText(lt,p[0],p[1]+12);og.font='700 12px Manrope,system-ui'};
+  for(const r of remotes.values()){const rx=r.rx??r.x,ry=r.ry??r.y;if(Math.abs(rx-ex)+Math.abs(ry-ey)>40)continue;const p=proj(rx+.5,gh(rx,ry)+2.15,ry+.5);if(!p)continue;plate(p,r.name,r.clvl??3,attackable(r));if(r.bubble){if(now<r.bubble.until)drawBubble([p[0],p[1]-14],r.bubble.text);else r.bubble=null}}
   if(myName){const p=proj(ex+.5,py+2.15,ey+.5);if(p)plate(p,myName,cmb())}
   if(myBubble){if(now<myBubble.until){const p=proj(ex+.5,py+2.35,ey+.5);if(p)drawBubble(p,myBubble.text)}else myBubble=null}
   og.font='600 12px Manrope,system-ui';
@@ -2047,14 +2122,14 @@ function label(o){if(o.t==='tree')return`Chop ${TREE_N[o.k]||o.k}`;if(o.t==='roc
   if(o.t==='shrine')return`Use ${o.k} shrine`;
   return({fire:'Cook on fire',range:'Cook on range',furnace:'Smelt at furnace',anvil:'Use anvil',loom:'Weave at loom',altar:'Use arcane altar',flax:'Pick flax',flaxx:'Picked flax',chest:'Open bank chest',hearth:'The village hearth',well:'A village well',fountain:'A city fountain',stall:'A market stall',bench:'A bench',crates:'Crates',barrels:'Barrels',signpost:'A signpost',pavilion:'Grand Trade Exchange',brazier:'A brazier',board:'Exchange price board',lamp:'A lamppost',booth:'Broker booth',arch:'Exchange archway',archpost:'Exchange archway',stump:'Tree stump',rockx:'Empty rock',patch:'Farming patch'})[o.t]||'Examine'}
 const ray=new THREE.Raycaster(),NDC=new THREE.Vector2();
-function doMon(m){const d=MD[m.k];setHint(`Attack ${d.n} (level ${d.lvl})`);if(NET.online&&m.srv){P.act=null;P.path=[];NET.attack(m.srv);marks.push({x:m.x,y:m.y,t:performance.now(),c:'#ff5c5c'});return}fight(m)}
+function doMon(m){const d=MD[m.k];setHint(`Attack ${d.n} (level ${d.lvl})`);{const p=bfs(P.x,P.y,(a,b)=>cheb(a,b,m.x,m.y)<=1);if(p&&holdAtLine(p,()=>doMon(m)))return}if(NET.online&&m.srv){P.act=null;P.path=[];NET.attack(m.srv);marks.push({x:m.x,y:m.y,t:performance.now(),c:'#ff5c5c'});return}fight(m)}
 function tap(cx,cy,menu){if(sheet.classList.contains('open'))sheet.classList.remove('open');closeCtx();
   { // ground items are small: forgive aim — a tap near one on screen counts as a tap on it
     const rr=cv.getBoundingClientRect(),lx=cx-rr.left,ly=cy-rr.top;
     let bestG=null,bd=54;for(const[gid,g]of grounds){if(Math.abs(g.x-P.x)+Math.abs(g.y-P.y)>12)continue;const p=proj(g.x+.5,(g.y0??0)+.25,g.y+.5);if(!p)continue;const d=Math.hypot(p[0]-lx,p[1]-ly);if(d<bd){bd=d;bestG=gid}}
     if(bestG!==null){const g=grounds.get(bestG);if(menu)return openCtx({tx:g.x,ty:g.y},cx,cy);setHint('Take '+I[g.k].n.toLowerCase());if(cheb(P.x,P.y,g.x,g.y)<=1)takeGround(bestG);else{walkTo(g.x,g.y);pendingPick={x:g.x,y:g.y}}return}
   }
-  const go=t=>t.rp&&!menu?duel(t.rp):!menu&&!t.m&&groundAt(t.tx,t.ty)!==null?(setHint('Take '+I[grounds.get(groundAt(t.tx,t.ty)).k].n.toLowerCase()),cheb(P.x,P.y,t.tx,t.ty)<=1?takeGround(groundAt(t.tx,t.ty)):(walkTo(t.tx,t.ty),pendingPick={x:t.tx,y:t.ty})):menu?openCtx(t,cx,cy):t.m?doMon(t.m):t.o?(setHint(label(t.o)),interact(t.tx,t.ty,t.o)):(setHint('Walk here'),walkTo(t.tx,t.ty));const r=cv.getBoundingClientRect();NDC.set((cx-r.left)/r.width*2-1,-((cy-r.top)/r.height)*2+1);ray.setFromCamera(NDC,camera);
+  const go=t=>t.rp&&!menu?(attackable(t.rp)?duel(t.rp):inspect(t.rp)):!menu&&!t.m&&groundAt(t.tx,t.ty)!==null?(setHint('Take '+I[grounds.get(groundAt(t.tx,t.ty)).k].n.toLowerCase()),cheb(P.x,P.y,t.tx,t.ty)<=1?takeGround(groundAt(t.tx,t.ty)):(walkTo(t.tx,t.ty),pendingPick={x:t.tx,y:t.ty})):menu?openCtx(t,cx,cy):t.m?doMon(t.m):t.o?(setHint(label(t.o)),interact(t.tx,t.ty,t.o)):(setHint('Walk here'),walkTo(t.tx,t.ty));const r=cv.getBoundingClientRect();NDC.set((cx-r.left)/r.width*2-1,-((cy-r.top)/r.height)*2+1);ray.setFromCamera(NDC,camera);
   const near=(o,r=40)=>Math.abs(o.position.x-P.x)+Math.abs(o.position.z-P.y)<r*2;
   const close=[...stream.live.values()].filter(c=>c.g.visible&&Math.hypot(c.sph.center.x-camT.x,c.sph.center.z-camT.z)<60);
   const hits=ray.intersectObjects([...close.map(c=>c.terrain),...[...objMesh.values()].filter(o=>o.parent&&o.parent.visible&&near(o)),...mons.filter(m=>!m.dead&&m.near!==false).map(m=>m.r.g),...[...remotes.values()].map(r=>r.f.g)],true);
@@ -2077,7 +2152,7 @@ const OEX={hearth:'The great hearth of Hollowmere.',tree:'A sturdy tree. Good fo
 flax:'Tall flax stems, ready to pick for linen thread.',flaxx:'The flax here has been picked clean for now.',loom:'A loom for weaving thread into cloth.',altar:'An arcane altar. Socket an elemental orb into a basic staff here.',shrine:'An elemental shrine. Charge a blank orb here.',patch:'A tilled farming patch. Plant seeds here and harvest the crop when it is ready. Your patches grow only for you.',stall:'A market stall, its awning striped in the settlement colours.',bench:'A bench facing the square.',crates:'Crates of goods waiting for a cart.',barrels:'Barrels of ale, salt fish and pickles.',signpost:'A signpost pointing along the roads.',pavilion:'The Grand Trade Exchange — the trading heart of the capital.',brazier:'A stone brazier, burning day and night.',board:'Pinned prices and notices from traders across the realm.',lamp:'An iron lamppost with a hanging lantern.',booth:'A broker booth of the Grand Trade Exchange, with a brass grille.',arch:'A stone archway into the Exchange court, hung with the capital\u2019s banner.',archpost:'A stone archway into the Exchange court.'};
 function openCtx(t,cx,cy){const r=$('view').getBoundingClientRect(),o=[];
   const gid=groundAt(t.tx,t.ty);if(gid!==null){const g=grounds.get(gid);o.push([`Take <span class="ob">${esc(I[g.k].n)}</span>${g.q>1?' ×'+g.q:''}`,()=>{if(cheb(P.x,P.y,t.tx,t.ty)<=1)takeGround(gid);else{walkTo(t.tx,t.ty);pendingPick={x:t.tx,y:t.ty}}}],[`Examine <span class="ob">${esc(I[g.k].n)}</span>`,()=>msg(examine({id:g.k,n:g.q}))])}
-  if(t.rp){o.push([`Attack <span class="np">${esc(t.rp.name)}</span>`,()=>duel(t.rp)]);if(NET.online)o.push([`Trade with <span class="np">${esc(t.rp.name)}</span>`,()=>{NET.trade('request',{target:t.rp.id})}])}
+  if(t.rp){const at=[`Attack <span class="np">${esc(t.rp.name)}</span>`,()=>duel(t.rp)],look=[`Inspect <span class="np">${esc(t.rp.name)}</span>`,()=>inspect(t.rp)];o.push(...(attackable(t.rp)?[at,look]:[look,at]));if(NET.online)o.push([`Trade with <span class="np">${esc(t.rp.name)}</span>`,()=>{NET.trade('request',{target:t.rp.id})}])}
   else if(t.m){const d=MD[t.m.k];o.push([`Attack <span class="mo">${esc(d.n)}</span> (level ${d.lvl})`,()=>doMon(t.m)],[`Examine <span class="mo">${esc(d.n)}</span>`,()=>msg(MEX[t.m.k])])}
   else if(t.o){const nm=t.o.t==='npc'?`<span class="np">${esc(npcName(t.o))}</span>`:`<span class="ob">${esc(label(t.o))}</span>`;o.push([t.o.t==='npc'?`Talk to ${nm}`:nm,()=>{setHint(label(t.o));interact(t.tx,t.ty,t.o)}],[`Examine`,()=>msg(t.o.t==='npc'?`${npcName(t.o)}, a resident of ${t.o.home||'Hollowmere'}.`:OEX[t.o.t]||'Nothing interesting.')])}
   if(doorAt.has(id(t.tx,t.ty)))o.push([`Open the ${doorAt.get(id(t.tx,t.ty)).gate?'gate':'door'}`,()=>doorWalk(doorAt.get(id(t.tx,t.ty)))]);
@@ -2114,7 +2189,9 @@ async function start(d){let s=d&&d.sk?d:null;if(!s){try{s=JSON.parse(localStorag
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
 
 /* ---------- online play ---------- */
-globalThis.HOLLOWMERE_DEBUG={remotes:()=>[...remotes.values()].map(r=>({name:r.name,x:r.x,y:r.y})),pos:()=>[P.x,P.y],online:()=>NET.online,hp:()=>S.hp,mons:()=>mons.map(m=>({k:m.k,x:m.x,y:m.y,hp:m.hp,srv:m.srv||0,dead:m.dead})),attackNearest:k=>{let b=null,bd=1e9;for(const m of mons)if(m.k===k&&m.srv&&!m.dead){const d=Math.max(Math.abs(m.x-P.x),Math.abs(m.y-P.y));if(d<bd){bd=d;b=m}}if(b)doMon(b);return b?b.srv:0},inv:()=>S.inv.filter(Boolean).map(x=>x.id+'x'+x.n),xp:k=>S.sk[k],icon:k=>icon(k),eq8:()=>[...S.eq8],skills:()=>SK.map(s=>s[0]),
+globalThis.HOLLOWMERE_DEBUG={remotes:()=>[...remotes.values()].map(r=>({name:r.name,x:r.x,y:r.y,id:r.id,level:r.clvl,eq:r.eq,holding:!!r.f.weapon&&r.f.weapon.visible,struck:!!r.swingT,foe:attackable(r)})),zone:()=>({danger:!!S.danger,level:S.deepLevel||0}),
+  /* what a zone packet does, so tests need not walk to the far north */
+  setZone:level=>setZone(level>0,level),inspect:name=>{const r=[...remotes.values()].find(r=>r.name===name);if(r)inspect(r)},walkTo:(x,y)=>walkTo(x,y),deepwildY:()=>WG.deepwildY,pos:()=>[P.x,P.y],online:()=>NET.online,hp:()=>S.hp,mons:()=>mons.map(m=>({k:m.k,x:m.x,y:m.y,hp:m.hp,srv:m.srv||0,dead:m.dead})),attackNearest:k=>{let b=null,bd=1e9;for(const m of mons)if(m.k===k&&m.srv&&!m.dead){const d=Math.max(Math.abs(m.x-P.x),Math.abs(m.y-P.y));if(d<bd){bd=d;b=m}}if(b)doMon(b);return b?b.srv:0},inv:()=>S.inv.filter(Boolean).map(x=>x.id+'x'+x.n),xp:k=>S.sk[k],icon:k=>icon(k),eq8:()=>[...S.eq8],skills:()=>SK.map(s=>s[0]),
   /* rings outward, a few hundred paces at most */
   nearest:t=>{let best=-1,bd=1e9;for(let r=0;r<=Math.min(bd,400);r++)for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i+=Math.abs(j)===r?1:2*r||1){const x=P.x+i,y=P.y+j;if(!inb(x,y))continue;const o=obj[id(x,y)];if(o&&o.t===t&&(!o.k||o.k==='ash'||o.k==='oak'||t!=='tree')){const d=Math.abs(i)+Math.abs(j);if(d<bd){bd=d;best=id(x,y)}}}return best},
   use:i=>interact(i%W,(i/W)|0,obj[i])};
@@ -2136,6 +2213,19 @@ globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,house
   /* one step of a walk: no forced building, so the streamer works to its normal budget */
   /* change an object as the server would */
   set(i,o){setObj(i,o);syncObjs()},
+  /* stand in the Deepwild at a level, as the server would say, with the light already settled */
+  /* a fresh scene: no panel, notice or depth left over from the last */
+  calm(){closeDlg();setZone(false,0);lineY0=null;crossing=null;dwui.clear();gloom=0;for(const i of[...remotes.keys()])remoteGone(i)},
+  combat(n){for(const k of['attack','strength','defence','hitpoints'])S.sk[k]=xpFor(n);S.hp=maxHp();render()},
+  zone(level){setZone(level>0,level);gloom=level?Math.min(1,.3+.7*level/45):0},
+  warn(){askToEnter()},
+  /* other players standing about: {name,dx,dy,level,eq,look} relative to you */
+  others(list){for(const i of[...remotes.keys()])remoteGone(i);list.forEach((o,n)=>{const i=9000+n;remoteAdd(i,o.name,P.x+o.dx,P.y+o.dy,o.look||null,o.level);const r=remotes.get(i);(o.eq||[]).forEach(k=>{if(k)ensureItem(k)});r.eq=o.eq||null;if(r.eq)equipFigure(r.f,r.eq)})},
+  inspect(n){inspect([...remotes.values()][n])},
+  /* meshes in one other player's figure: its draw calls before shadows */
+  note(){dwui.notice(S.deepLevel||0)},
+  drawsOf(n){let c=0;[...remotes.values()][n].f.g.traverse(o=>{if(o.isMesh&&o.visible)c++});return c},
+
   walk(x,y){P.x=P.px=x;P.y=P.py=y;P.path=[];rEx=null},
   /* one frame's streaming work without drawing, timed: what a phone's main thread pays on top of the picture */
   step(x,y){const t0=performance.now();P.x=P.px=Math.round(x);P.y=P.py=Math.round(y);frameN++;camT.set(x+.5,0,y+.5);streamFrame(x,y);syncObjs();return performance.now()-t0},
@@ -2202,6 +2292,7 @@ const SFX=(()=>{let ac=null,muted=false;try{muted=localStorage.getItem('hm_mute'
   return{get muted(){return muted},toggle(){muted=!muted;try{localStorage.setItem('hm_mute',muted?'1':'0')}catch(e){}if(mGain)mGain.gain.value=muted||!musicOn?0:.9;if(wGain)wGain.gain.value=muted?0:.05;if(!muted)this.click();return muted},
     get musicOn(){return musicOn},toggleMusic(){musicOn=!musicOn;try{localStorage.setItem('hm_music',musicOn?'1':'0')}catch(e){}if(mGain)mGain.gain.value=muted||!musicOn?0:.9;if(musicOn)this.click();return musicOn},
     unlock(){ctx()},click(){tone(660,.05,'triangle',.05)},door(){noise(.14,.06);tone(95,.16,'triangle',.05,-30)},hit(){noise(.07,.16);tone(120,.08,'square',.07,-60)},miss(){noise(.12,.04)},hurt(){tone(90,.15,'sawtooth',.1,-40)},
+    wildIn(){tone(73,1.1,'sawtooth',.06,-18);tone(110,.9,'triangle',.05,-30,.08);noise(.6,.025);tone(52,1.2,'sine',.12,-10,.02)},wildOut(){tone(392,.3,'sine',.04);tone(523,.45,'sine',.035,0,.14)},
     teleport(){noise(.35,.05);tone(280,.4,'sine',.07,640);tone(560,.35,'triangle',.04,420,.05)},sold(){tone(1320,.06,'square',.04);tone(1760,.1,'square',.04,0,.05);tone(1568,.14,'triangle',.05,0,.11)},
     splash(){noise(.18,.05)},quest(){tone(392,.14,'triangle',.07);tone(587,.2,'triangle',.07,0,.12)},error(){tone(140,.09,'square',.028,-30)},
     eat(){tone(300,.07,'sine',.09,-120);tone(240,.07,'sine',.08,-80,.08)},coin(){tone(1320,.06,'square',.04);tone(1760,.1,'square',.04,0,.05)},
@@ -2233,12 +2324,24 @@ function takeGround(gid){if(NET.online)return NET.pickup(gid);const g=grounds.ge
 let offGid=-1;
 function dropOffline(i){const s=S.inv[i];if(!s)return;S.inv[i]=null;dirty=true;const gid=offGid--;groundAdd(gid,s.id,s.n,P.x,P.y);const g=grounds.get(gid);if(g)g.goneAt=performance.now()+90000;msg(`You drop the ${I[s.id].n.toLowerCase()}.`)}
 const MODEN={wayfarer:'Wayfarer',lone_hearth:'Lone Hearth',emberbound:'Emberbound'};
+/* may they and you fight, standing where you both are? (the server decides; this mirrors its rule) */
+function attackable(r){return deepwildCanFight(cmb(),S.danger?S.deepLevel:0,r.clvl??3,deepwildLevel(world,r.x,r.y))}
+function inspect(r){
+  const rows=EQ8.map((sl,i)=>{const k=r.eq?.[i];return k?`<div class="li"><img src="${icon(k)}" alt=""><span>${EQ8N[sl]}</span><b>${esc(ensureItem(k).n)}</b></div>`:''}).join('');
+  const risk=attackable(r)?'<p style="color:#ff8a72"><b>Can attack you, and you them.</b></p>':S.danger&&deepwildLevel(world,r.x,r.y)?'<p class="muted">Too far from your combat level to fight here.</p>':'';
+  dialog(`<h2>${esc(r.name)}</h2>
+    <p>Combat level <b>${r.clvl??3}</b></p>${risk}<h3 class="admsec">Wearing</h3><div class="list">${rows||'<p class="muted">Nothing worth naming.</p>'}</div>`,()=>{})}
 function duel(rp){if(!S.danger){setHint(rp.name);msg(`You can only fight other players in the Deepwild.`);return walkTo(rp.x,rp.y)}setHint(`Attack ${rp.name}`);P.act=null;P.path=[];NET.attack(rp.id);marks.push({x:rp.x,y:rp.y,t:performance.now(),c:'#ff5c5c'})}
 function onGame(p){
-  if(p.t==='zone'){const entered=p.danger&&!S.danger;S.danger=p.danger;S.deepLevel=p.level;document.body.classList.toggle('deepwild',p.danger);if(entered)banner('The Deepwild','Danger',true);render();return}
+  if(p.t==='zone'){setZone(p.danger,p.level);render();return}
   if(p.t==='mode'){S.mode=p.mode;render();return}
   if(p.t==='npcs'){for(const[sid,k,x,y,hp]of p.add)srvMonAdd(sid,k,x,y,hp);for(const[sid,x,y]of p.move){const m=srvMons.get(sid);if(m){m.px=m.x;m.py=m.y;m.x=x;m.y=y;movedNow.add(m)}}for(const sid of p.gone)srvMonGone(sid);return}
-  if(p.t==='swings'){for(const[ak,aid]of p.list){if(ak!==1){const m=srvMons.get(aid);if(m)m.lungeT=performance.now()}}return}
+  if(p.t==='swings'){const now=performance.now();for(const[ak,aid,tk,tid]of p.list){
+    if(tk===1&&tid===myId)P.threatT=now;
+    if(ak!==1){const m=srvMons.get(aid);if(m)m.lungeT=now;continue}
+    const foe=tk===1?(tid===myId?P:remotes.get(tid)):srvMons.get(tid);
+    if(aid===myId){const sp=wb().spd;P.swing=now;P.swDur=Math.min(sp*TICK*.8,1500);P.netSwing=now;P.threatT=now;if(foe)face(foe.x,foe.y)}
+    else{const r=remotes.get(aid);if(r){r.swingT=now;r.swingDur=Math.min(weaponKind(r.eq?.[0]).spd*TICK*.8,1500);r.foe=foe}}}return}
   if(p.t==='hits'){const now=performance.now();for(const[kind,hid,dmg,left]of p.list){if(kind===0){const m=srvMons.get(hid);if(!m)continue;splat(m.x,m.y,dmg,0,now+190);m.hp=left;m.ag=1;m.hitT=now;if(left<=0){m.dead=1;m.deadAt=now}}else if(hid===myId){splat(P.x,P.y,dmg,1,now+190);P.hitT=now;S.hp=left;dirty=true}else{const r=remotes.get(hid);if(r)splat(r.x,r.y,dmg,1,now+190)}}return}
   if(p.t==='shots'){for(const[fromKind,fromId,toKind,toId,look]of p.list)spawnShot(fromKind,fromId,toKind,toId,look);return}
   if(p.t==='hp'){S.hp=p.hp;render();return}
@@ -2265,7 +2368,8 @@ function onGame(p){
   else if(p.t==='msg'){if(p.kind==='bad')SFX.error();if(p.text.startsWith('Achievement unlocked'))SFX.ach();else if(/^Your \w+ level is now/.test(p.text))SFX.level();else if(p.text.startsWith('You buy')||p.text.startsWith('You sell'))SFX.coin();else if(p.text.startsWith('Discovered '))SFX.level();msg(p.text,p.kind==='level'?'lv':p.kind==='game'?'':p.kind)}
   else if(p.t==='objects'){for(const[i,st]of p.changes)objState(i,st);syncObjs()}
   else if(p.t==='clevel'){const r=remotes.get(p.id);if(r)r.clvl=p.lvl}
-  else if(p.t==='look'){const r=remotes.get(p.id);if(r&&p.id!==myId){r.look=p.look;const nf=figure(lookToFig(p.look));nf.g.position.copy(r.f.g.position);nf.g.rotation.copy(r.f.g.rotation);scene.remove(r.f.g);r.f.release();r.f=nf;nf.g.userData.rp=r;scene.add(nf.g)}}
+  else if(p.t==='look'){const r=remotes.get(p.id);if(r&&p.id!==myId){r.look=p.look;const nf=figure(lookToFig(p.look));nf.g.position.copy(r.f.g.position);nf.g.rotation.copy(r.f.g.rotation);scene.remove(r.f.g);r.f.release();r.f=nf;nf.g.userData.rp=r;scene.add(nf.g);r.redress=!!r.eq}}
+  else if(p.t==='gear'){const r=remotes.get(p.id);if(r){p.eq.forEach(k=>{if(k)ensureItem(k)});r.eq=p.eq;r.redress=true}}
   else if(p.t==='ground'){for(const[gid,k,q,x,y]of p.add)groundAdd(gid,k,q,x,y);for(const gid of p.gone)groundGone(gid)}}
 /* The server's map and ours must be the same one. The site is published a few minutes before the
    server, so either side can be the older: reload once if it may be us, otherwise wait it out. */
@@ -2283,7 +2387,7 @@ function worldOk(w){let done=null;try{done=sessionStorage.getItem('hm_reload')}c
   worldMessage(done&&done===w.worldHash?'Your map and the server\'s still do not match. Close this page and open it again in a few minutes.':`The world is being updated. Trying the server again in ${wait} seconds.`);
   setTimeout(async()=>{await NET.resume();NET.connect(handlers)},wait*1000);return false}
 const handlers={game:onGame,
-  welcome(w){if(!worldOk(w))return;myId=w.playerId;myName=w.name;myRole=w.role||'player';const ab=$('adminbtn');if(ab)ab.style.display=(myRole==='admin'||myRole==='moderator')?'':'none';S.mode=w.mode||'wayfarer';S.danger=false;goOnlineMons();if(S.mode!=='wayfarer')msg(`You play as ${S.mode==='lone_hearth'?'a':'an'} ${MODEN[S.mode]}.`,'lv');NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';const ls=$('lsrv');if(ls){ls.classList.add('on');ls.querySelector('b').textContent='Online'}msg(`Connected to the Hollowmere server as ${w.name}.`,'lv');if(w.look){myLook=w.look;setMyFigure(lookToFig(myLook))}else if(!lookAsked){lookAsked=true;setTimeout(()=>{if(NET.online)openCreate()},700)}closeLogin()},
+  welcome(w){if(!worldOk(w))return;myId=w.playerId;myName=w.name;myRole=w.role||'player';const ab=$('adminbtn');if(ab)ab.style.display=(myRole==='admin'||myRole==='moderator')?'':'none';S.mode=w.mode||'wayfarer';S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');goOnlineMons();if(w.y<WG.deepwildY)gate.crossed();lineY0=null;if(S.mode!=='wayfarer')msg(`You play as ${S.mode==='lone_hearth'?'a':'an'} ${MODEN[S.mode]}.`,'lv');NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';const ls=$('lsrv');if(ls){ls.classList.add('on');ls.querySelector('b').textContent='Online'}msg(`Connected to the Hollowmere server as ${w.name}.`,'lv');if(w.look){myLook=w.look;setMyFigure(lookToFig(myLook))}else if(!lookAsked){lookAsked=true;setTimeout(()=>{if(NET.online)openCreate()},700)}closeLogin()},
   tick(t){const ox=P.x,oy=P.y;P.x=t.you[0];P.y=t.you[1];S.energy=t.you[2]/100;
     if(P.path.length){const here=id(P.x,P.y),k=P.path.indexOf(here);if(k>=0)P.path=P.path.slice(k+1);else if(P.x!==ox||P.y!==oy){}}
     if(P.x!==ox||P.y!==oy)face(P.x,P.y);
@@ -2292,7 +2396,7 @@ const handlers={game:onGame,
     tick();P.px=ox;P.py=oy;remoteTick(t);lastTick=performance.now();syncObjs()},
   chat(from,ch,text){msg(`${ch==='global'?'[World] ':''}${from}: ${text}`,'chat');if(ch!=='system')setBubble(from,text)},
   error(code,m){if(code==='cannot_move'){P.path=[];P.act=null}msg(m,'bad')},
-  closed(r){closeForum();$('netst').textContent=r==='reconnecting'?'Reconnecting…':'Offline';$('netst').className=r==='reconnecting'?'wait':'';const ab=$('adminbtn');if(ab)ab.style.display='none';myBubble=null;const ls=$('lsrv');if(ls){ls.classList.remove('on');ls.querySelector('b').textContent=r==='reconnecting'?'Reconnecting':'Offline'}if(r!=='reconnecting'){$('chatin').hidden=true;for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();goOfflineMons();S.danger=false;document.body.classList.remove('deepwild');syncObjs();try{load(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){}render();msg(r==='logged_in_elsewhere'?'You logged in somewhere else.':'Disconnected from the server. You can keep playing offline.','bad')}}};
+  closed(r){closeForum();$('netst').textContent=r==='reconnecting'?'Reconnecting…':'Offline';$('netst').className=r==='reconnecting'?'wait':'';const ab=$('adminbtn');if(ab)ab.style.display='none';myBubble=null;const ls=$('lsrv');if(ls){ls.classList.remove('on');ls.querySelector('b').textContent=r==='reconnecting'?'Reconnecting':'Offline'}if(r!=='reconnecting'){$('chatin').hidden=true;for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();goOfflineMons();S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');syncObjs();try{load(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){}render();msg(r==='logged_in_elsewhere'?'You logged in somewhere else.':'Disconnected from the server. You can keep playing offline.','bad')}}};
 $('chatin').addEventListener('keydown',e=>{if(e.key!=='Enter')return;const v=e.target.value.trim();if(!v)return;if(v==='/give'&&NET.online&&myRole==='admin'){e.target.value='';openAdmin('give');return}const g=v.startsWith('/g ');NET.chat(g?v.slice(3):v,g?'global':'local');e.target.value=''});
 function closeLogin(){$('login').classList.remove('open')}
 function openNews(){dialog(`<h2>Hollowmere News</h2><p><b style="color:var(--gold)">Hollowmere is live.</b> The realm is open: create an account, confirm your email, and your character saves on the server — log in on any device and carry on where you left off.</p><p class="muted">Latest changes: characters have been rebuilt with shaped bodies, woven cloth and proper faces, and the townsfolk now dress their roles — the captain wears mail with sword and shield, the smith has his apron, the trader carries a pack, and farmers have straw hats and pitchforks. You now face the way you walk and strides match the ground, chat appears above characters' heads, staff have an admin panel with an item catalogue, and the login screen and panels have this new wood-and-gold look.</p>`,null)}

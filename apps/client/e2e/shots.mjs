@@ -1,7 +1,7 @@
 // Screenshot rig: loads the real client offline in Chrome (software GL is fine), freezes the
 // render loop, and renders only the frames asked for.
 //   node e2e/shots.mjs <outDir> journey        walk the realm and print memory, stall and streaming figures
-//   node e2e/shots.mjs <outDir> [sceneName ...]      PORT=5199  QUALITY=low|medium|high  SIZE=phone|desktop  UI=1 (keep the interface on screen)
+//   node e2e/shots.mjs <outDir> [sceneName ...]      PORT=5199  QUALITY=low|medium|high  SIZE=phone|narrow|landscape|wide|desktop  UI=1 (keep the interface on screen)
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
@@ -9,7 +9,7 @@ import { studioScenes } from './studio.mjs';
 
 const [out = '/tmp/shots', ...only] = process.argv.slice(2);
 const PORT = Number(process.env.PORT ?? 5199), QUALITY = process.env.QUALITY ?? 'medium';
-const viewport = process.env.SIZE === 'desktop' ? { width: 1280, height: 720 } : process.env.SIZE === 'phone' ? { width: 412, height: 780 } : { width: 640, height: 640 };
+const viewport = process.env.SIZE === 'desktop' ? { width: 1280, height: 720 } : process.env.SIZE === 'phone' ? { width: 412, height: 780 } : process.env.SIZE === 'narrow' ? { width: 360, height: 740 } : process.env.SIZE === 'landscape' ? { width: 780, height: 360 } : process.env.SIZE === 'wide' ? { width: 915, height: 412 } : { width: 640, height: 640 };
 mkdirSync(out, { recursive: true });
 // `at` runs in the page with HM_SHOT as its argument and returns {x, y}.
 const S = (name) => `(h)=>{const s=h.settlements.find(q=>q.name===${JSON.stringify(name)});return{x:s.x,y:s.y+4}}`;
@@ -21,6 +21,30 @@ const COUNTRY = (k, way = false, north = false) => `(h)=>{const s=h.start;let b=
   for(let y=20;y<h.H-20;y+=3)for(let x=20;x<h.W-20;x+=3){if(${north}&&y>h.deepwildY-60)continue;if(!${north}&&y<h.deepwildY+40)continue;const t=h.tiles[y*h.W+x];if(${way}?!(t===2||t===10):(t===1||t===4||t===5))continue;
     const q=Math.hypot(x-s.x,y-s.y);if(q<d&&is(x,y)&&is(x-24,y)&&is(x+24,y)&&is(x,y-24)&&is(x,y+24)){d=q;b={x,y}}}return b}`;
 const BORDER = `(h)=>{const s=h.start,y=h.deepwildY;for(let r=0;r<h.W;r++)for(const x of[s.x+r,s.x-r])if(h.obj[y*h.W+x]?.t==='wildsign')return{x,y:y+4};return{x:s.x,y:y+4}}`;
+// the Deepwild: rows south (+) or north (-) of the line, and a spot at a given depth
+const LINE = (dy) => `(h)=>{const s=h.start,y=h.deepwildY;for(let r=0;r<h.W;r++)for(const x of[s.x+r,s.x-r])if(h.obj[y*h.W+x]?.t==='wildsign')return{x:x-2,y:y+(${dy})};return{x:s.x,y:y+(${dy})}}`;
+const DEPTH = (level) => `(h)=>{const x=h.start.x,y=h.deepwildY-1-(${level}-1)*10-4;for(let r=0;r<200;r++)for(const i of[x+r,x-r]){const t=h.tiles[y*h.W+i];if((t===0||t===8)&&!h.obj[y*h.W+i])return{x:i,y}}return{x,y}}`;
+// others standing about, in gear, some near enough in level to be a threat
+const FOLK = `[{name:'Morrec',dx:-2,dy:-2,level:40,eq:['iron_longsword','iron_full_helm','iron_platebody','iron_platelegs','iron_gauntlets','iron_greaves','iron_kiteshield',null]},
+  {name:'Sella',dx:2,dy:-3,level:44,eq:['yew_longbow',null,null,null,null,null,null,null]},
+  {name:'Old Harn',dx:3,dy:0,level:99,eq:['tin_shortsword',null,null,null,null,null,null,null]}]`;
+const dw = (level, extra = '') => `(h)=>{h.combat(37);h.zone(${level});${extra}}`;
+const DEEPWILD = {
+  line_south: { at: LINE(5), hour: 13, yaw: 0.2, pitch: 0.55, dist: 13 },
+  line_north: { at: LINE(-4), hour: 13, yaw: 3.35, pitch: 0.55, dist: 13 },
+  line_night: { at: LINE(4), hour: 23, yaw: 0.2, pitch: 0.55, dist: 12 },
+  line_close: { at: LINE(2), hour: 15, yaw: 0.7, pitch: 0.4, dist: 7 },
+  warn: { at: LINE(4), hour: 13, yaw: 0.2, pitch: 0.55, dist: 13, run: '(h)=>h.warn()' },
+  enter: { at: DEPTH(1), hour: 13, yaw: 0.4, pitch: 0.55, dist: 13, run: dw(1), then: '(h)=>h.note()' },
+  dw1: { at: DEPTH(1), hour: 13, yaw: 0.4, pitch: 0.55, dist: 13, run: dw(1) },
+  dw15: { at: DEPTH(15), hour: 13, yaw: 0.4, pitch: 0.55, dist: 13, run: dw(15, `h.others(${FOLK})`) },
+  dw45: { at: DEPTH(45), hour: 13, yaw: 0.4, pitch: 0.55, dist: 13, run: dw(45, `h.others(${FOLK})`) },
+  dw45night: { at: DEPTH(45), hour: 23, yaw: 0.4, pitch: 0.55, dist: 13, run: dw(45, `h.others(${FOLK})`) },
+  inspect: { at: DEPTH(15), hour: 13, yaw: 0.4, pitch: 0.55, dist: 13, run: dw(15, `h.others(${FOLK});h.inspect(0)`), then: "()=>document.head.insertAdjacentHTML('beforeend','<style>#dlg.open{display:flex!important}</style>')" },
+  gear: { at: LINE(14), hour: 14, yaw: 0, pitch: 0.4, dist: 6, run: `(h)=>{h.combat(37);h.others(${FOLK})}` },
+  crowd: { at: OPEN, hour: 13, yaw: 0, pitch: 0.8, dist: 17, run: `(h)=>{const sets=[${['tin', 'bronze', 'iron', 'blacksteel', 'cobalt'].map((m) => `['${m}_longsword','${m}_full_helm','${m}_platebody','${m}_platelegs','${m}_gauntlets','${m}_greaves','${m}_kiteshield',null]`).join(',')}];
+    h.others(Array.from({length:30},(_,i)=>({name:'P'+i,dx:(i%6)*1.4-3.5,dy:Math.floor(i/6)*1.4-3,level:30+i,eq:sets[i%5]})));console.log('draws per geared figure',Math.max(...Array.from({length:30},(_,i)=>h.drawsOf(i))))}` },
+};
 const MONS1 = ['mudling', 'sheep', 'boar', 'thornwolf', 'duskbear', 'weavespider'], MONS2 = ['basilisk', 'rune_moth', 'wyvern', 'wraith', 'gloomdrake', 'void_beast'];
 // The studio: models alone on a bare floor, for judging shape, gear and draw calls.
 const st = (studio) => ({ at: OPEN, hour: 12, yaw: 0, pitch: 0.35, dist: 8, studio });
@@ -46,6 +70,7 @@ export const SCENES = {
   monsters1: { at: OPEN, hour: 12, yaw: 0, pitch: 0.35, dist: 8, lineup: MONS1 },
   monsters2: { at: OPEN, hour: 12, yaw: 0, pitch: 0.35, dist: 8, lineup: MONS2 },
   ...STUDIO,
+  ...DEEPWILD,
 };
 // stand just north of a house and swing the camera right round it: the character must show at every yaw
 const HOUSE = (where, two) => `(h)=>{const s=h.start,d=q=>Math.hypot((q[0]+q[2])/2-s.x,(q[1]+q[3])/2-s.y);const all=h.houses.filter(q=>q[5]!=='smithy'&&q[5]!=='bank').sort((a,b)=>d(a)-d(b));
@@ -115,6 +140,7 @@ try {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox', '--ignore-gpu-blocklist'] });
   const page = await browser.newPage({ viewport, ignoreHTTPSErrors: true });
   page.setDefaultTimeout(240_000);
+  page.on('console', (m) => { if (m.text().startsWith('draws ')) console.log(m.text()); });
   page.on('pageerror', (e) => { failed = true; console.error('PAGE ERROR', e.message, (e.stack ?? '').split('\n')[1]); });
   await page.addInitScript((q) => {
     localStorage.setItem('hm_quality', q);
@@ -134,12 +160,15 @@ try {
     const info = await page.evaluate(async ([sc]) => {
       const h = globalThis.HM_SHOT, p = (0, eval)(sc.at)(h), DAY = globalThis.__DAYMS ?? h.dayMs;
       if (DAY) { window.__off = 0; const now = Date.now() % DAY; window.__off = (sc.hour / 24) * DAY - now; }
+      h.calm?.();
       h.pose({ ...p, yaw: sc.yaw, pitch: sc.pitch, dist: sc.dist });
       if (sc.lineup) h.lineup(sc.lineup);
+      if (sc.run) (0, eval)(sc.run)(h);
       const n = performance.now(); for (let i = 0; i < (sc.studio ? 2 : 14); i++) h.frame(n + i * 50); // a few frames so chunks, sky and camera settle
       if (sc.studio) return { ...h.info(), studioCalls: h.studio(sc.studio) };
       return h.info();
     }, [sc]);
+    if (sc.then) { await page.evaluate((js) => (0, eval)(js)(globalThis.HM_SHOT), sc.then); await page.waitForTimeout(700); }
     await page.screenshot({ path: `${out}/${name}.png` });
     console.log(name, `${Date.now() - t} ms`, JSON.stringify(info));
   }

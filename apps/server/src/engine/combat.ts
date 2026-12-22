@@ -1,4 +1,4 @@
-import { VIEW_DISTANCE, levelForXp, type ServerPacket } from '@hollowmere/shared';
+import { VIEW_DISTANCE, deepwildCanFight, levelForXp, type ServerPacket } from '@hollowmere/shared';
 import type { GameData, Npc } from '@hollowmere/game-data';
 import { DIRS, TILE, deepwildLevel, inDeepwild, spawnMonsters, type World } from '@hollowmere/world';
 import type { GameEngine, PlayerState } from './engine.js';
@@ -154,9 +154,10 @@ export class Combat {
     if (!inDeepwild(this.world, p.x, p.y)) return 'You can only fight other players in the Deepwild.';
     if (!inDeepwild(this.world, o.x, o.y)) return `${o.name} is safe outside the Deepwild.`;
     // The deeper you both stand, the wider the gap in combat levels that may fight; the shallower of the two decides.
-    const reach = Math.min(deepwildLevel(this.world, p.x, p.y), deepwildLevel(this.world, o.x, o.y));
-    const gap = Math.abs(this.combatLevel(a.xp) - this.combatLevel(b.xp));
-    if (gap > reach) return `${o.name} is ${gap} combat levels from you, and this far in only ${reach} apart may fight. You must both move deeper into the Deepwild.`;
+    const mine = this.combatLevel(a.xp), theirs = this.combatLevel(b.xp);
+    const myDepth = deepwildLevel(this.world, p.x, p.y), theirDepth = deepwildLevel(this.world, o.x, o.y);
+    const reach = Math.min(myDepth, theirDepth), gap = Math.abs(mine - theirs);
+    if (!deepwildCanFight(mine, myDepth, theirs, theirDepth)) return `${o.name} is ${gap} combat levels from you, and this far in only ${reach} apart may fight. You must both move deeper into the Deepwild.`;
     return null;
   }
   private attackPlayer(p: PlayerState, targetId: number) {
