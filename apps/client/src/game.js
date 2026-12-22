@@ -2259,6 +2259,12 @@ function openNews(){dialog(`<h2>Hollowmere News</h2><p><b style="color:var(--gol
 const lnb=$('lnews');if(lnb)lnb.onclick=()=>openNews();
 /* ---------- forum (in-game overlay; the website has its own) ---------- */
 const fwhen=ts=>{const d=new Date(ts);return d.toLocaleDateString([],{day:'numeric',month:'short'})+', '+d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})};
+/* Long lists come a screenful at a time. A server that pages says `more`; one that does not sends the whole (capped) list, revealed from memory. */
+const THREADS_PAGE=15,POSTS_PAGE=20;
+function showMore(list,rows,more,size,row,next,all){const btn=document.createElement('button');let shown=0;
+  const show=n=>{list.insertAdjacentHTML('beforeend',rows.slice(shown,shown+n).map(row).join(''));shown=Math.min(rows.length,shown+n);btn.textContent='Show more';btn.hidden=shown>=rows.length&&!more};
+  btn.onclick=async()=>{btn.disabled=true;try{if(more&&rows.length-shown<size){const p=await next(rows[rows.length-1]);rows.push(...p.rows);more=!!p.more&&p.rows.length>0}show(size)}catch(e){btn.textContent='Could not load more. Try again'}btn.disabled=false};
+  list.after(btn);show(all?rows.length:size)}
 function openForum(){$('forum').classList.add('open');forumBoards()}
 function closeForum(){$('forum').classList.remove('open')}
 $('fclose').onclick=closeForum;$('fback').onclick=()=>forumBoards();
@@ -2268,18 +2274,23 @@ async function forumBoards(){$('ftitle').textContent='Forum';$('fback').hidden=t
   try{const d=await NET.forumGet('/boards');b.innerHTML=d.boards.map(x=>`<button class="frow" data-b="${x.id}"><span class="ft">${esc(x.name)}</span><span>${esc(x.desc)}</span><span class="fm">${x.threads} thread${x.threads===1?'':'s'}${x.latest?` · latest “${esc(x.latest.title)}” by ${esc(x.latest.authorName)}`:''}</span></button>`).join('');
     b.querySelectorAll('[data-b]').forEach(el=>el.onclick=()=>forumThreads(el.dataset.b,d.boards.find(x=>x.id===el.dataset.b)))}catch(e){b.innerHTML=`<p class="fnote bad">${esc(e.message)}</p>`}}
 async function forumThreads(boardId,board){$('ftitle').textContent=board?board.name:'Board';$('fback').hidden=false;$('fback').onclick=()=>forumBoards();const b=$('fbody');b.innerHTML='<p class="fnote">Loading…</p>';
-  try{const d=await NET.forumGet('/threads?board='+encodeURIComponent(boardId));
+  try{const url=`/threads?board=${encodeURIComponent(boardId)}&limit=${THREADS_PAGE}`,d=await NET.forumGet(url);
     const canStart=!board?.staffPost||(myRole==='admin'||myRole==='moderator');
-    b.innerHTML=(NET.hasSession()&&canStart?`<input id="ftitle2" class="ftext" maxlength="80" placeholder="New thread title…">${fPostBox('Start thread')}`:board?.staffPost?'<p class="fnote">Announcements are posted by the Hollowmere team. You can still reply to them.</p>':fPostBox('Start thread'))+'<div id="flist">'+(d.threads.length?d.threads.map(t=>`<button class="frow" data-t="${t.id}"><span class="ft">${esc(t.title)}</span><span class="fm">by ${esc(t.author)} · ${t.posts} post${t.posts===1?'':'s'} · last ${fwhen(t.lastAt)}</span></button>`).join(''):'<p class="fnote">No threads yet. Start the first one.</p>')+'</div>';
+    b.innerHTML=(NET.hasSession()&&canStart?`<input id="ftitle2" class="ftext" maxlength="80" placeholder="New thread title…">${fPostBox('Start thread')}`:board?.staffPost?'<p class="fnote">Announcements are posted by the Hollowmere team. You can still reply to them.</p>':fPostBox('Start thread'))+(d.threads.length?'<div id="flist" style="display:flex;flex-direction:column;gap:6px"></div>':'<p class="fnote">No threads yet. Start the first one.</p>');
     if(!NET.hasSession())fBindLogin();
-    b.querySelectorAll('[data-t]').forEach(el=>el.onclick=()=>forumThread(+el.dataset.t,boardId,board));
+    if(d.threads.length){const list=$('flist');list.onclick=e=>{const el=e.target.closest('[data-t]');if(el)forumThread(+el.dataset.t,boardId,board)};
+      showMore(list,d.threads,!!d.more,THREADS_PAGE,t=>`<button class="frow" data-t="${t.id}"><span class="ft">${esc(t.title)}</span><span class="fm">by ${esc(t.author)} · ${t.posts} post${t.posts===1?'':'s'} · last ${fwhen(t.lastAt)}</span></button>`,async last=>{const p=await NET.forumGet(`${url}&before=${last.id}`);return{rows:p.threads,more:p.more}})}
     const pb=$('fpost');if(pb)pb.onclick=async()=>{const note=$('fnote');try{const r=await NET.forumPost('/threads',{board:boardId,title:$('ftitle2').value,body:$('ftext').value});forumThread(r.id,boardId,board)}catch(e){note.textContent=e.message;note.classList.add('bad')}}}
   catch(e){b.innerHTML=`<p class="fnote bad">${esc(e.message)}</p>`}}
-async function forumThread(id,boardId,board){$('fback').hidden=false;const b=$('fbody');b.innerHTML='<p class="fnote">Loading…</p>';
-  try{const d=await NET.forumGet('/threads/'+id);$('ftitle').textContent=d.thread.title;
-    b.innerHTML=d.posts.map(p=>`<div class="fpost"><div class="fh"><b>${esc(p.author)}</b><span>${fwhen(p.at)}</span></div><p>${esc(p.body)}</p></div>`).join('')+fPostBox('Reply');
+/* toEnd follows every page, so that a reply just posted is on screen. */
+async function forumThread(id,boardId,board,toEnd){$('fback').hidden=false;const b=$('fbody');b.innerHTML='<p class="fnote">Loading…</p>';
+  try{const url=`/threads/${id}?limit=${toEnd?200:POSTS_PAGE}`,after=async last=>{const p=await NET.forumGet(`${url}&after=${last.id}`);return{rows:p.posts,more:p.more}},d=await NET.forumGet(url);$('ftitle').textContent=d.thread.title;
+    while(toEnd&&d.more&&d.posts.length){const p=await after(d.posts[d.posts.length-1]);d.posts.push(...p.rows);d.more=!!p.more&&p.rows.length>0}
+    b.innerHTML='<div id="flist" style="display:flex;flex-direction:column;gap:6px"></div>'+fPostBox('Reply');
+    showMore($('flist'),d.posts,!!d.more,POSTS_PAGE,p=>`<div class="fpost"><div class="fh"><b>${esc(p.author)}</b><span>${fwhen(p.at)}</span></div><p>${esc(p.body)}</p></div>`,after,toEnd);
+    if(toEnd)$('flist').lastElementChild?.scrollIntoView({block:'nearest'});
     if(!NET.hasSession())fBindLogin();
-    const pb=$('fpost');if(pb)pb.onclick=async()=>{const note=$('fnote');try{await NET.forumPost(`/threads/${id}/posts`,{body:$('ftext').value});forumThread(id,boardId,board)}catch(e){note.textContent=e.message;note.classList.add('bad')}};
+    const pb=$('fpost');if(pb)pb.onclick=async()=>{const note=$('fnote');try{await NET.forumPost(`/threads/${id}/posts`,{body:$('ftext').value});forumThread(id,boardId,board,true)}catch(e){note.textContent=e.message;note.classList.add('bad')}};
     $('fback').onclick=()=>forumThreads(boardId,board)}
   catch(e){b.innerHTML=`<p class="fnote bad">${esc(e.message)}</p>`}}
 function loginView(view,note){const L=$('login');L.classList.add('open');const f=(id,label,type='text',ac='')=>`<label>${label}<input id="${id}" type="${type}" autocomplete="${ac}" required></label>`;
