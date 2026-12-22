@@ -8,9 +8,9 @@ import { GLOW, tone, hash3 } from '../kit.js';
 
 /* [roughness, metalness, emissive floor, wear]: the floor keeps dark cloth from crushing to black at night. */
 // Trim and edges wear by direction (wear 1): bright only where the sky catches them, broken along their length.
-const CL = [0.95, 0, 0.085, 2], TRIM = [0.86, 0.03, 0.07, 1], PL = [0.64, 0.24, 0.1, 2], ED = [0.62, 0.28, 0.13, 1], HID = [0.85, 0, 0.09, 2], VOID = [0.95, 0, 0.11, 2];
+const CL = [0.95, 0, 0.12, 2], TRIM = [0.86, 0.03, 0.07, 1], PL = [0.64, 0.24, 0.1, 2], ED = [0.62, 0.28, 0.13, 1], HID = [0.85, 0, 0.12, 2], VOID = [0.95, 0, 0.15, 2];
 /** Legs sit in their own shadow: a higher floor keeps dark cloth from going black at night. */
-const LEG = [0.95, 0, 0.15, 2];
+const LEG = [0.95, 0, 0.22, 2];
 const bevel = (P, pts, at, th, o) => solid(P, pts, at, th, { edgeSurf: ED, ...o });
 const SIDES = [-1, 1], SHADOW = 0x120e0c;
 
