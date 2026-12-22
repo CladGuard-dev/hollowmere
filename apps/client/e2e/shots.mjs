@@ -24,10 +24,19 @@ export const SCENES = {
   town: { at: S('Duskwater'), hour: 10, yaw: 1.2, pitch: 0.55, dist: 16 },
   oaks: { at: nearObj('tree', 'oak'), hour: 13, yaw: 0.4, pitch: 0.45, dist: 11 },
   water: { at: nearObj('spot'), hour: 16, yaw: 1.8, pitch: 0.45, dist: 13 },
+  shore: { at: nearObj('spot'), hour: 11, yaw: 0.2, pitch: 0.75, dist: 10 },
   rocks: { at: nearObj('rock', 'iron'), hour: 14, yaw: 0.4, pitch: 0.5, dist: 9 },
   monsters1: { at: OPEN, hour: 12, yaw: 0, pitch: 0.35, dist: 8, lineup: MONS1 },
   monsters2: { at: OPEN, hour: 12, yaw: 0, pitch: 0.35, dist: 8, lineup: MONS2 },
 };
+// stand just north of a house and swing the camera right round it: the character must show at every yaw
+const HOUSE = (where, two) => `(h)=>{const s=h.start,d=q=>Math.hypot((q[0]+q[2])/2-s.x,(q[1]+q[3])/2-s.y);const all=h.houses.filter(q=>q[5]!=='smithy'&&q[5]!=='bank').sort((a,b)=>d(a)-d(b));
+  const town=h.settlements.find(q=>q.name==='Duskwater');const t=h.houses.filter(q=>q[5]!=='smithy'&&q[5]!=='bank').sort((a,b)=>Math.hypot(a[0]-town.x,a[1]-town.y)-Math.hypot(b[0]-town.x,b[1]-town.y));
+  const q=(${two ? 't' : 'all'})[0],x=Math.round((q[0]+q[2])/2),y=Math.round((q[1]+q[3])/2);return ${where === 'in' ? '{x,y}' : '{x,y:q[1]-2}'}}`;
+for (let i = 0; i < 8; i++) SCENES[`behind${i}`] = { at: HOUSE('behind'), hour: 12, yaw: i * Math.PI / 4, pitch: 0.55, dist: 12 };
+for (let i = 0; i < 8; i++) SCENES[`tall${i}`] = { at: HOUSE('behind', true), hour: 12, yaw: i * Math.PI / 4, pitch: 0.35, dist: 9 };
+SCENES.inside = { at: HOUSE('in'), hour: 14, yaw: 0.5, pitch: 0.7, dist: 9 };
+SCENES.insidenight = { at: HOUSE('in', true), hour: 23, yaw: 0.5, pitch: 0.6, dist: 9 };
 const web = spawn('pnpm', ['exec', 'vite', '--port', String(PORT), '--strictPort'], { stdio: 'ignore', detached: true });
 const stop = () => { try { process.kill(-web.pid); } catch {} };
 let failed = false;
