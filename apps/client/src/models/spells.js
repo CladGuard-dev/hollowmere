@@ -148,19 +148,19 @@ export function makeSpells(scene) {
     const g = new THREE.Group(), core = new THREE.Mesh(spellGeo('core', 'magic'), modelMat()), trail = new THREE.Mesh(spellGeo('trail', 'magic'), trails());
     const mat = fading(), burst = new THREE.Mesh(spellGeo('burst', 'magic'), mat), haze = fading(), cloud = new THREE.Mesh(spellGeo('cloud', 'magic'), haze);
     g.add(core, trail); g.visible = burst.visible = cloud.visible = false; scene.add(g, burst, cloud);
-    return { g, core, trail, burst, mat, cloud, haze, y: 0, from: new THREE.Vector3(), to: new THREE.Vector3(), el: 'magic', t0: 0, live: false, staff: null };
+    return { g, core, trail, burst, mat, cloud, haze, y: 0, from: new THREE.Vector3(), to: new THREE.Vector3(), el: 'magic', t0: 0, dur: FLIGHT, live: false, staff: null };
   });
   let next = 0;
   const hide = (s) => { s.live = false; s.g.visible = s.burst.visible = s.cloud.visible = false; s.staff = null; };
   return {
     slots,
-    cast(el, from, to, now, delay = 0, staff = null) {
+    cast(el, from, to, now, delay = 0, staff = null, dur = FLIGHT) {
       if (!CORE[el]) el = 'magic';
       let s = null;
       for (const q of slots) if (!q.live) { s = q; break; }
       if (!s) s = slots[next++ % POOL]; // a crowded fight: the oldest gives way
       hide(s);
-      s.el = el; s.from.copy(from); s.to.copy(to); s.t0 = now + delay; s.live = true; s.staff = staff;
+      s.el = el; s.from.copy(from); s.to.copy(to); s.t0 = now + delay; s.dur = dur; s.live = true; s.staff = staff;
       s.core.geometry = spellGeo('core', el); s.trail.geometry = spellGeo('trail', el); s.burst.geometry = spellGeo('burst', el); s.cloud.geometry = spellGeo('cloud', el);
       return s;
     },
@@ -173,7 +173,7 @@ export function makeSpells(scene) {
           if (s.staff.parent) { s.staff.updateWorldMatrix(true, false); s.from.set(0, s.staff.geometry.userData.head, 0).applyMatrix4(s.staff.matrixWorld); }
           s.staff = null;
         }
-        const k = age / FLIGHT;
+        const k = age / s.dur;
         if (k < 1) {
           s.g.visible = true;
           s.g.position.lerpVectors(s.from, s.to, k);
@@ -184,9 +184,9 @@ export function makeSpells(scene) {
           s.g.rotation.set(-Math.atan2(dy, Math.hypot(dx, dz)), Math.atan2(dx, dz), 0);
           s.trail.scale.set(1, 1, Math.min(1, 0.25 + k * 2.5)); // drawn out as it goes
           spin(s.core, s.el, age / 1000);
-        } else if (age < FLIGHT + IMPACT) {
+        } else if (age < s.dur + IMPACT) {
           if (s.g.visible || !s.burst.visible) { s.g.visible = false; s.burst.visible = s.cloud.visible = true; s.burst.position.copy(s.to); s.cloud.position.copy(s.to); s.y = s.to.y; }
-          bloom(s, (age - FLIGHT) / IMPACT);
+          bloom(s, (age - s.dur) / IMPACT);
         } else hide(s);
       }
     },

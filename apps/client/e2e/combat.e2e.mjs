@@ -157,7 +157,7 @@ try {
     window.__clock.trap = () => {
       if (fixed !== null) return fixed;
       if (from === 'swing') { const s = D.swung(n); if (s > armed) fixed = s + (after <= 1 ? after * D.swingLength(n) : after); }
-      else { const f = D.flights().find((q) => q.t0 > armed); if (f) fixed = f.t0 + (from === 'flight' ? after * (f.dur ?? 450) : after); }
+      else { const f = D.flights().find((q) => q.t0 > armed); if (f) fixed = f.t0 + (from === 'flight' ? after * f.dur : after); }
       return fixed;
     };
   }, [seenAs[who], from, after]);
@@ -171,7 +171,7 @@ try {
     await aim(who);
     // two frames: shots are moved after the picture is drawn
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
-    seen[who] = await page.evaluate((n) => { const D = globalThis.HOLLOWMERE_DEBUG; return { figure: D.figure(n), flights: D.flights(), mons: D.mons().filter((m) => m.k === 'duskbear') }; }, seenAs[who]);
+    seen[who] = await page.evaluate((n) => { const D = globalThis.HOLLOWMERE_DEBUG; return { figure: D.figure(n), flights: D.flights(), splats: D.splats(), mons: D.mons().filter((m) => m.k === 'duskbear') }; }, seenAs[who]);
   };
   const seen = {};
   const thaw = (who) => pages[who].evaluate(() => window.__clock.thaw());
@@ -191,6 +191,8 @@ try {
     await watch();
   };
 
+  /* the number over the bear is timed to the shot's arrival */
+  const timed = (who, f, what) => { const nums = seen[who].splats.filter((q) => !q.me), off = Math.min(...nums.map((q) => Math.abs(q.t - (f.t0 + f.dur)))); check(off < 60, `${what}: on ${who} no damage number lands with the shot (nearest ${off.toFixed(0)} ms)`); };
   const carried = async (label, want) => {
     for (const who of ['A', 'B']) {
       const f = await figure(who);
@@ -236,6 +238,7 @@ try {
     await both('flight', 0.96, `${name}_arrive`, async (who) => {
       const [f] = seen[who].flights, mon = seen[who].mons;
       check(f && dist(f.pos, f.to) < 0.6 && mon.some((m) => Math.hypot(m.x + 0.5 - f.to[0], m.y + 0.5 - f.to[2]) < 1.5), `${name}: on ${who} the shot does not reach the bear: ${JSON.stringify(f)}`);
+      if (f) timed(who, f, name);
     });
     await both('swing', 0.9, `${name}_drawn`);
     await step(...START.B);
@@ -255,8 +258,9 @@ try {
       const [f] = seen[who].flights, fig = seen[who].figure;
       check(f && f.spell && f.look === el, `${el} staff: wrong spell on ${who}: ${JSON.stringify(f)}`);
       if (f) check(dist(f.from, fig.head) < 0.45, `${el} staff: on ${who} the spell starts ${dist(f.from, fig.head).toFixed(2)} from the head of the staff`);
+      if (f) timed(who, f, `${el} staff`);
     });
-    await both('shot', 450, `staff_${el}_impact`);
+    await both('flight', 1.3, `staff_${el}_impact`);
     await step(...START.B);
     ok(`${el} staff: the right spell leaves the staff on both screens`);
   }
