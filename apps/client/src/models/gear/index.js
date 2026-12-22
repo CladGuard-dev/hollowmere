@@ -8,9 +8,11 @@
 import { pack, modelMat } from '../kit.js';
 import * as metal from './metal.js';
 import { meleeGeo } from './melee.js';
+import * as hide from './hide.js';
+import { rangedGeo } from './ranged.js';
 
-export const ARMOUR = { metal };
-export const WEAPONS = { metal: meleeGeo };
+export const ARMOUR = { metal, hide };
+export const WEAPONS = { metal: meleeGeo, wood: rangedGeo };
 export const weaponGeo = (look) => (look && WEAPONS[look.family]?.(look.piece, look.tier)) || null;
 
 /** A shield on its own, centred on its grip and facing -x: for the screenshot studio. */
