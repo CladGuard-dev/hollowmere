@@ -14,7 +14,11 @@ const S = (name) => `(h)=>{const s=h.settlements.find(q=>q.name===${JSON.stringi
 const nearObj = (t, k) => `(h)=>{const s=h.start;let b=null,d=1e9;for(let i=0;i<h.obj.length;i++){const o=h.obj[i];if(!o||o.t!==${JSON.stringify(t)}||(${JSON.stringify(k ?? null)}&&o.k!==${JSON.stringify(k ?? null)}))continue;const x=i%h.W,y=(i/h.W)|0,q=Math.hypot(x-s.x,y-s.y);if(q<d){d=q;b={x,y:y+3}}}return b||s}`;
 // an open patch of grass, away from houses and trees, for judging models
 const OPEN = `(h)=>{const s=h.start;for(let r=14;r<200;r++)for(let a=0;a<40;a++){const x=Math.round(s.x+Math.cos(a/40*6.283)*r),y=Math.round(s.y+Math.sin(a/40*6.283)*r);let ok=1;for(let j=-5;j<=4&&ok;j++)for(let i=-5;i<=5;i++){const k=(y+j)*h.W+x+i,t=h.tiles[k];if(h.obj[k]||(t!==0&&t!==8&&t!==2)){ok=0;break}}if(ok)return{x,y}}return s}`;
+import { studioScenes } from './studio.mjs';
 const MONS1 = ['mudling', 'sheep', 'boar', 'thornwolf', 'duskbear', 'weavespider'], MONS2 = ['basilisk', 'rune_moth', 'wyvern', 'wraith', 'gloomdrake', 'void_beast'];
+// The studio: models alone on a bare floor, for judging shape, gear and draw calls.
+const st = (studio) => ({ at: OPEN, hour: 12, yaw: 0, pitch: 0.35, dist: 8, studio });
+const STUDIO = Object.fromEntries(Object.entries(studioScenes()).map(([k, v]) => [k, st(v)]));
 export const SCENES = {
   village: { at: S('Hollowmere'), hour: 11, yaw: 0.55, pitch: 0.6, dist: 14 },
   close: { at: S('Hollowmere'), hour: 15, yaw: 0.2, pitch: 0.35, dist: 5 },
@@ -28,6 +32,7 @@ export const SCENES = {
   rocks: { at: nearObj('rock', 'iron'), hour: 14, yaw: 0.4, pitch: 0.5, dist: 9 },
   monsters1: { at: OPEN, hour: 12, yaw: 0, pitch: 0.35, dist: 8, lineup: MONS1 },
   monsters2: { at: OPEN, hour: 12, yaw: 0, pitch: 0.35, dist: 8, lineup: MONS2 },
+  ...STUDIO,
 };
 // stand just north of a house and swing the camera right round it: the character must show at every yaw
 const HOUSE = (where, two) => `(h)=>{const s=h.start,d=q=>Math.hypot((q[0]+q[2])/2-s.x,(q[1]+q[3])/2-s.y);const all=h.houses.filter(q=>q[5]!=='smithy'&&q[5]!=='bank').sort((a,b)=>d(a)-d(b));
@@ -65,7 +70,8 @@ try {
       if (DAY) { window.__off = 0; const now = Date.now() % DAY; window.__off = (sc.hour / 24) * DAY - now; }
       h.pose({ ...p, yaw: sc.yaw, pitch: sc.pitch, dist: sc.dist });
       if (sc.lineup) h.lineup(sc.lineup);
-      const n = performance.now(); for (let i = 0; i < 14; i++) h.frame(n + i * 50); // a few frames so chunks, sky and camera settle
+      const n = performance.now(); for (let i = 0; i < (sc.studio ? 2 : 14); i++) h.frame(n + i * 50); // a few frames so chunks, sky and camera settle
+      if (sc.studio) return { ...h.info(), studioCalls: h.studio(sc.studio) };
       return h.info();
     }, [sc]);
     await page.screenshot({ path: `${out}/${name}.png` });
