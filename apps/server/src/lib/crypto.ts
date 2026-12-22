@@ -1,4 +1,4 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { hash, verify } from '@node-rs/argon2';
 // 2 = Argon2id in @node-rs/argon2's Algorithm enum (a const enum, so it can't be imported under isolatedModules).
 const ARGON2ID = 2;
@@ -24,4 +24,3 @@ export const burnPasswordTime = async (plain: string) => {
 /** Opaque random token for refresh, verify and reset links. Only its SHA-256 is stored. */
 export const newToken = () => randomBytes(32).toString('base64url');
 export const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
-export const safeEqual = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));

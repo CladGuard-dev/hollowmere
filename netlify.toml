@@ -1,9 +1,5 @@
-# Prepared replacement for the root netlify.toml, for the day the Netlify site
-# switches from the legacy client (apps/legacy) to the Vite client.
-# DO NOT activate until deploy/DEPLOY.md's steps are done — see that file.
-# When switching: copy this over the root netlify.toml, set VITE_SERVER_URL in
-# the Netlify site environment to the hosted server's origin
-# (e.g. https://hollowmere-server.fly.dev), and redeploy.
+# The live Netlify site builds the Vite client (apps/client). VITE_SERVER_URL is set in the
+# site environment to the game server's origin. See deploy/DEPLOY.md.
 
 [build]
   publish = "apps/client/dist"

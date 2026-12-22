@@ -26,8 +26,10 @@ h1,h2,h3,.brand{font-family:Cinzel,Georgia,serif}
 .top nav a{color:var(--ink);text-decoration:none}
 .top nav a:hover{color:var(--gold)}
 .playbtn{background:linear-gradient(180deg,#8a6a30,#5f451c);border:1px solid var(--gold);color:#ffe9a8!important;padding:8px 18px;border-radius:9px;font-weight:700}
+/* phones: the links get their own row, or "Play now" runs off the edge */
+@media(max-width:560px){.top{flex-wrap:wrap;row-gap:6px}.top nav{width:100%;justify-content:space-between}}
 .hero{background:linear-gradient(180deg,rgba(10,7,4,.25),rgba(16,11,7,.88) 78%),url('/art/landing.jpg') center 30%/cover no-repeat;padding:64px 16px 46px;text-align:center}
-.hero h1{font-size:clamp(44px,9vw,84px);margin:0;color:var(--gold);letter-spacing:.06em;text-shadow:0 3px 18px #000}
+.hero h1{font-size:clamp(34px,10.5vw,84px);margin:0;color:var(--gold);letter-spacing:.06em;text-shadow:0 3px 18px #000}
 .hero .tag{font-size:clamp(18px,3.4vw,24px);color:var(--ink2);margin:6px 0}
 .hero p{max-width:640px;margin:10px auto}
 .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:18px 0 6px}
@@ -78,7 +80,7 @@ footer{border-top:1px solid var(--line);padding:18px 16px 30px;text-align:center
   <p class="tag">A browser MMORPG of hearths, ember and old roads.</p>
   <p>Train 15 skills, fight monsters, finish quests and make your name — free, right in your browser. Your character saves on the server, so you can log in on any device and carry on where you left off.</p>
   <div class="row"><a class="big sel" href="/play">Play now — it's free</a><button id="install" class="big" hidden>Install the app</button></div>
-  <p class="srv" id="srv">Server status: checking…</p>
+  <p class="srv" id="srv" role="status">Server status: checking…</p>
 </section>
 <main>
   <section id="highscores">
@@ -95,7 +97,7 @@ footer{border-top:1px solid var(--line);padding:18px 16px 30px;text-align:center
   <section id="news">
     <h2>News</h2>
     <div class="news"><h3>Hollowmere is live</h3><p>The realm is open. Create an account, confirm your email, and your character saves on the server — log in on any device and carry on where you left off.</p></div>
-    <div class="news"><h3>Latest changes</h3><p>Proper character models for players and townsfolk, this website with its forum and highscores, a teleport spell for every city, town and village, an installable app, and graphics quality settings in the game (Settings tab).</p></div>
+    <div class="news"><h3>Latest changes</h3><p>This website with its forum and highscores, a teleport spell for every city, town and village, an installable app, and graphics quality settings in the game (Settings tab).</p></div>
   </section>
 </main>
 <footer><p>© Hollowmere · <a href="/terms.html">Terms of Use</a> · <a href="/privacy.html">Privacy Policy</a> · <a href="/play">Play the game</a></p></footer>
