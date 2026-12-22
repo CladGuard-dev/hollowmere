@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import type { WebSocket } from 'ws';
+import { WORLD_VERSION, worldHash } from '@hollowmere/world';
 import { MAX_CLIENT_PACKET_BYTES, PROTOCOL_VERSION, TICK_MS, parseClientPacket, type ServerPacket } from '@hollowmere/shared';
 import type { TokenService } from '../auth/tokens.js';
 import type { GameEngine } from '../engine/engine.js';
@@ -68,7 +69,7 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
           }
         };
         const p = engine.join(id, ch.name, ch.x, ch.y, ch.energy, send);
-        send({ t: 'welcome', v: PROTOCOL_VERSION, tickMs: TICK_MS, playerId: id, name: ch.name, x: p.x, y: p.y, energy: p.energy, worldSeed, mode: ch.mode, role: claims.role, look: ch.appearance ?? null });
+        send({ t: 'welcome', v: PROTOCOL_VERSION, tickMs: TICK_MS, playerId: id, name: ch.name, x: p.x, y: p.y, energy: p.energy, worldSeed, mode: ch.mode, role: claims.role, look: ch.appearance ?? null, worldHash: worldHash(), worldVersion: WORLD_VERSION });
         return gameplay.join(p, ch.characterId, ch.hp, ch.mode, claims.role, ch.appearance ?? null);
       }
       switch (packet.t) {
