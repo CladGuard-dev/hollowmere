@@ -1,14 +1,30 @@
-// Runs the generator and writes dist/world.bin (gzipped) and dist/world.json (its hash and size).
+// Runs the generator and writes dist/world.bin (gzipped) and dist/world.json (its hash and size),
+// plus what the client would otherwise have to work out over the whole map: where the monsters
+// live (spawns.json, for offline play) and the painted world map (map.png).
 import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { generateWorld } from '../dist/generate.js';
-import { encodeWorld } from '../dist/codec.js';
+import { decodeWorld, encodeWorld } from '../dist/codec.js';
+import { spawnMonsters, World, WORLD_VERSION } from '../dist/index.js';
+import { paintMap } from './paint-map.mjs';
 
+const out = (name) => new URL(`../dist/${name}`, import.meta.url);
 const t0 = performance.now();
 const bytes = encodeWorld(generateWorld());
 const packed = gzipSync(bytes, { level: 9 });
-const meta = { hash: createHash('sha256').update(bytes).digest('hex'), bytes: bytes.length, packed: packed.length };
-writeFileSync(new URL('../dist/world.bin', import.meta.url), packed);
-writeFileSync(new URL('../dist/world.json', import.meta.url), JSON.stringify(meta) + '\n');
-console.log(`world.bin: ${(packed.length / 1024).toFixed(0)} KB gzipped, ${meta.hash.slice(0, 12)}, built in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+const meta = { hash: createHash('sha256').update(bytes).digest('hex'), version: WORLD_VERSION, bytes: bytes.length, packed: packed.length };
+writeFileSync(out('world.bin'), packed);
+writeFileSync(out('world.json'), JSON.stringify(meta) + '\n');
+
+const data = decodeWorld(bytes); // the same decoded world the server spawns from
+const kinds = [];
+const at = [];
+for (const m of spawnMonsters(new World(data))) {
+  if (!kinds.includes(m.kind)) kinds.push(m.kind);
+  at.push(kinds.indexOf(m.kind), m.x, m.y);
+}
+writeFileSync(out('spawns.json'), JSON.stringify({ kinds, at }) + '\n');
+const map = paintMap(data);
+writeFileSync(out('map.png'), map);
+console.log(`world.bin: ${(packed.length / 1024).toFixed(0)} KB gzipped, ${meta.hash.slice(0, 12)}; map.png: ${(map.length / 1024).toFixed(0)} KB; built in ${((performance.now() - t0) / 1000).toFixed(1)} s`);

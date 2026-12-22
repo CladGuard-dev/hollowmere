@@ -1,3 +1,4 @@
+import { WORLD_VERSION, worldHash } from '@hollowmere/world';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import type { AddressInfo } from 'node:net';
@@ -46,7 +47,7 @@ describe('websocket gateway', () => {
     const c = connect();
     await c.open;
     c.ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL_VERSION, token: await accessToken() }));
-    expect(await c.next('welcome')).toMatchObject({ tickMs: 600, worldSeed: expect.any(Number) });
+    expect(await c.next('welcome')).toMatchObject({ tickMs: 600, worldSeed: expect.any(Number), worldHash: worldHash(), worldVersion: WORLD_VERSION });
     c.ws.send(JSON.stringify({ t: 'ping', seq: 7 }));
     expect(await c.next('pong')).toMatchObject({ seq: 7 });
     c.ws.close();
