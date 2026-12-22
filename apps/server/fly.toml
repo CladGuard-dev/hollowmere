@@ -1,5 +1,7 @@
 # Hollowmere game server on Fly.io. Deploy from the REPO ROOT:
-#   fly deploy -c apps/server/fly.toml --dockerfile apps/server/Dockerfile
+#   fly deploy -c apps/server/fly.toml --dockerfile apps/server/Dockerfile --ha=false
+# ONE machine only: the world lives in the server's memory, so a second machine
+# would be a second, separate world. Never scale this app above 1.
 # See deploy/DEPLOY.md for the full runbook (database, Redis, secrets).
 app = "hollowmere-server"
 primary_region = "lhr"
@@ -19,6 +21,15 @@ primary_region = "lhr"
   force_https = true
   auto_stop_machines = false
   min_machines_running = 1
+
+  # /healthz also pings Postgres and Redis. The grace period covers the database
+  # migrations the container runs before the server starts listening.
+  [[http_service.checks]]
+    method = "GET"
+    path = "/healthz"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "60s"
 
 [[vm]]
   size = "shared-cpu-1x"

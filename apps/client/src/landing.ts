@@ -49,7 +49,7 @@ function renderUser() {
     el.innerHTML = `<p class="fnote">Posting as <b style="color:var(--teal)">${esc(myName)}</b> · <button class="lnk" id="flogout">Log out</button></p>`;
     $('flogout').onclick = async () => { await fetch(base + '/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {}); setSession(null); forumBoards(); };
   } else {
-    el.innerHTML = `<form id="flogin"><input class="ftext" id="femail" type="email" placeholder="Game account email" autocomplete="email" required><input class="ftext" id="fpass" type="password" placeholder="Password" autocomplete="current-password" required><button class="sel" type="submit">Log in to post</button><span class="fnote" id="fnote2"></span></form>`;
+    el.innerHTML = `<form id="flogin"><input class="ftext" id="femail" type="email" aria-label="Game account email" placeholder="Game account email" autocomplete="email" required><input class="ftext" id="fpass" type="password" aria-label="Password" placeholder="Password" autocomplete="current-password" required><button class="sel" type="submit">Log in to post</button><span class="fnote" id="fnote2" role="status"></span></form>`;
     ($('flogin') as HTMLFormElement).onsubmit = async (e) => {
       e.preventDefault();
       const note = $('fnote2');
@@ -85,8 +85,39 @@ async function fpost(path: string, body: unknown) {
   return d as never;
 }
 const postBox = (label: string) => access
-  ? `<textarea class="ftext" id="ftext" maxlength="2000" placeholder="Write as ${esc(myName)}…"></textarea><div style="display:flex;gap:8px;align-items:center"><button class="sel" id="fpost">${label}</button><span class="fnote" id="fnote"></span></div>`
+  ? `<textarea class="ftext" id="ftext" aria-label="Your post" maxlength="2000" placeholder="Write as ${esc(myName)}…"></textarea><div style="display:flex;gap:8px;align-items:center"><button class="sel" id="fpost">${label}</button><span class="fnote" id="fnote" role="status"></span></div>`
   : `<p class="fnote">You are reading as a guest — log in above with your game account to post.</p>`;
+/* Long lists come a screenful at a time. A server that pages says `more`; one that
+   does not sends the whole (capped) list, which is then revealed from memory. */
+const THREADS_PAGE = 15;
+const POSTS_PAGE = 20;
+function showMore<T>(list: HTMLElement, rows: T[], more: boolean, size: number, row: (x: T) => string, next: (last: T) => Promise<{ rows: T[]; more?: boolean }>, all = false) {
+  const btn = document.createElement('button');
+  let shown = 0;
+  const show = (n: number) => {
+    list.insertAdjacentHTML('beforeend', rows.slice(shown, shown + n).map(row).join(''));
+    shown = Math.min(rows.length, shown + n);
+    btn.textContent = 'Show more';
+    btn.hidden = shown >= rows.length && !more;
+  };
+  btn.onclick = async () => {
+    btn.disabled = true;
+    try {
+      if (more && rows.length - shown < size) {
+        const p = await next(rows[rows.length - 1]!);
+        rows.push(...p.rows);
+        more = !!p.more && p.rows.length > 0;
+      }
+      show(size);
+    } catch { btn.textContent = 'Could not load more. Try again'; }
+    btn.disabled = false;
+  };
+  list.after(btn);
+  show(all ? rows.length : size);
+}
+const stack = 'display:flex;flex-direction:column;gap:7px';
+type Thread = { id: number; title: string; author: string; posts: number; lastAt: string };
+type Post = { id: number; author: string; body: string; at: string };
 type Board = { id: string; name: string; desc: string; staffPost?: boolean; threads: number; latest: { title: string; authorName: string } | null };
 async function forumBoards() {
   const b = $('fbody');
@@ -101,13 +132,20 @@ async function forumThreads(board: Board) {
   const b = $('fbody');
   b.innerHTML = '<p class="mut">Loading…</p>';
   try {
-    const d = await fget('/threads?board=' + encodeURIComponent(board.id)) as { threads: { id: number; title: string; author: string; posts: number; lastAt: string }[] };
+    const url = `/threads?board=${encodeURIComponent(board.id)}&limit=${THREADS_PAGE}`;
+    const d = await fget(url) as { threads: Thread[]; more?: boolean };
     const canStart = !board.staffPost || myRole === 'admin' || myRole === 'moderator';
     b.innerHTML = `<div class="fhead"><h3>${esc(board.name)}</h3><button id="fback">← All boards</button></div>`
-      + (access && canStart ? `<input class="ftext" id="ftitle2" maxlength="80" placeholder="New thread title…" style="width:100%">${postBox('Start thread')}` : board.staffPost ? '<p class="fnote">Announcements are posted by the Hollowmere team. You can still reply to them.</p>' : postBox('Start thread'))
-      + (d.threads.length ? d.threads.map((t) => `<button class="frow" data-t="${t.id}"><span class="ft">${esc(t.title)}</span><span class="fm">by ${esc(t.author)} · ${t.posts} post${t.posts === 1 ? '' : 's'} · last ${fwhen(t.lastAt)}</span></button>`).join('') : '<p class="fnote">No threads yet. Start the first one.</p>');
+      + (access && canStart ? `<input class="ftext" id="ftitle2" aria-label="New thread title" maxlength="80" placeholder="New thread title…" style="width:100%">${postBox('Start thread')}` : board.staffPost ? '<p class="fnote">Announcements are posted by the Hollowmere team. You can still reply to them.</p>' : postBox('Start thread'))
+      + (d.threads.length ? `<div id="flist" style="${stack}"></div>` : '<p class="fnote">No threads yet. Start the first one.</p>');
     $('fback').onclick = () => forumBoards();
-    b.querySelectorAll('[data-t]').forEach((el) => { (el as HTMLElement).onclick = () => forumThread(Number((el as HTMLElement).dataset.t), board); });
+    if (d.threads.length) {
+      const list = $('flist');
+      list.onclick = (e) => { const el = (e.target as HTMLElement).closest<HTMLElement>('[data-t]'); if (el) forumThread(Number(el.dataset.t), board); };
+      showMore(list, d.threads, !!d.more, THREADS_PAGE,
+        (t) => `<button class="frow" data-t="${t.id}"><span class="ft">${esc(t.title)}</span><span class="fm">by ${esc(t.author)} · ${t.posts} post${t.posts === 1 ? '' : 's'} · last ${fwhen(t.lastAt)}</span></button>`,
+        async (last) => { const p = await fget(`${url}&before=${last.id}`) as { threads: Thread[]; more?: boolean }; return { rows: p.threads, more: p.more }; });
+    }
     const pb = $('fpost');
     if (pb) pb.onclick = async () => {
       const note = $('fnote');
@@ -118,19 +156,32 @@ async function forumThreads(board: Board) {
     };
   } catch (e) { b.innerHTML = `<p class="fnote bad">${esc((e as Error).message)}</p>`; }
 }
-async function forumThread(id: number, board: Board) {
+/** `toEnd` follows every page, so that a reply just posted is on screen. */
+async function forumThread(id: number, board: Board, toEnd = false) {
   const b = $('fbody');
   b.innerHTML = '<p class="mut">Loading…</p>';
   try {
-    const d = await fget('/threads/' + id) as { thread: { title: string }; posts: { author: string; body: string; at: string }[] };
+    type Page = { thread: { title: string }; posts: Post[]; more?: boolean };
+    const url = `/threads/${id}?limit=${toEnd ? 200 : POSTS_PAGE}`;
+    const after = async (last: Post) => { const p = await fget(`${url}&after=${last.id}`) as Page; return { rows: p.posts, more: p.more }; };
+    const d = await fget(url) as Page;
+    while (toEnd && d.more && d.posts.length) {
+      const p = await after(d.posts[d.posts.length - 1]!);
+      d.posts.push(...p.rows);
+      d.more = !!p.more && p.rows.length > 0;
+    }
     b.innerHTML = `<div class="fhead"><h3>${esc(d.thread.title)}</h3><button id="fback">← ${esc(board.name)}</button></div>`
-      + d.posts.map((p) => `<div class="fpost"><div class="fh"><b>${esc(p.author)}</b><span>${fwhen(p.at)}</span></div><p>${esc(p.body)}</p></div>`).join('')
+      + `<div id="flist" style="${stack}"></div>`
       + postBox('Reply');
+    showMore($('flist'), d.posts, !!d.more, POSTS_PAGE,
+      (p) => `<div class="fpost"><div class="fh"><b>${esc(p.author)}</b><span>${fwhen(p.at)}</span></div><p>${esc(p.body)}</p></div>`,
+      after, toEnd);
+    if (toEnd) $('flist').lastElementChild?.scrollIntoView({ block: 'nearest' });
     $('fback').onclick = () => forumThreads(board);
     const pb = $('fpost');
     if (pb) pb.onclick = async () => {
       const note = $('fnote');
-      try { await fpost(`/threads/${id}/posts`, { body: ($('ftext') as HTMLTextAreaElement).value }); forumThread(id, board); }
+      try { await fpost(`/threads/${id}/posts`, { body: ($('ftext') as HTMLTextAreaElement).value }); forumThread(id, board, true); }
       catch (e) { note.textContent = (e as Error).message; note.classList.add('bad'); }
     };
   } catch (e) { b.innerHTML = `<p class="fnote bad">${esc((e as Error).message)}</p>`; }

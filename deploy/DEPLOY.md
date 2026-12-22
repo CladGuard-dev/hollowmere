@@ -1,44 +1,109 @@
-# Hollowmere — going live (runbook)
+# Hollowmere operations runbook
 
-Everything is prepared; these are the steps that need John's accounts and say-so. Nothing here is switched on yet: the Netlify site still serves the legacy client from `apps/legacy`, and the game server is not hosted.
+Live since 21 December 2026. Commands run from the repo root with `flyctl` signed in to John's account.
 
-## 1. Host the game server (Fly.io)
+| Piece | Name |
+|---|---|
+| Client | Netlify site, https://hollowmere-game-ohuz.netlify.app (built from `apps/client` by `netlify.toml`) |
+| Server | Fly app `hollowmere-server`, region `lhr` |
+| Database | `hollowmere-db` (Postgres) |
+| Redis | `hollowmere-redis` (only rate limiting uses it; it holds nothing that needs backing up) |
 
-The server image already exists (`apps/server/Dockerfile`, migrations run at container start) and `apps/server/fly.toml` is ready.
+## Normal deploys
 
-1. `fly apps create hollowmere-server` (or pick another name and update `app =` in fly.toml).
-2. Database: `fly postgres create` + `fly postgres attach` (sets `DATABASE_URL`), or any Postgres 16 URL.
-3. Redis: add Upstash Redis via Fly (`fly redis create`) and note its URL.
-4. Secrets (never commit these):
-   - `DATABASE_URL`, `REDIS_URL`
-   - `JWT_SECRET` — at least 32 random characters
-   - `SMTP_URL`, `MAIL_FROM` — for confirmation and password-reset email
-   - `PUBLIC_ORIGIN` — the exact origin the client is served from (step 2), e.g. `https://hollowmere-game-ohuz.netlify.app`. CORS is locked to this origin, and account email links are built from it.
-   - `COOKIE_SAMESITE` — leave unset (`strict`) if the client and server share a domain or subdomains of one domain. If they live on unrelated domains (e.g. netlify.app + fly.dev), set it to `none`, or the sign-in refresh cookie will not be sent and sessions will end when the 15-minute access token expires.
-5. Deploy from the repo root: `fly deploy -c apps/server/fly.toml --dockerfile apps/server/Dockerfile`
-6. Check: `https://hollowmere-server.fly.dev/healthz` should return `ok: true`.
+A push to `main` does both:
 
-## 2. Switch the Netlify site to the Vite client
+- **Client:** Netlify rebuilds and publishes. It does not wait for CI.
+- **Server:** `.github/workflows/deploy-server.yml` runs the CI job, then `flyctl deploy`, only when `apps/server/`, `packages/` or that workflow changed. It can also be run by hand from the Actions tab. It needs the `FLY_API_TOKEN` repository secret.
 
-1. In the Netlify site environment, set `VITE_SERVER_URL` to the server's origin (e.g. `https://hollowmere-server.fly.dev`). The client reads it at build time; unset means "same origin", which is the local/preview setup.
-2. Replace the root `netlify.toml` with `deploy/netlify-vite.toml` (prepared, with the build command, publish dir, tidy /terms and /privacy URLs, and basic headers).
-3. Redeploy. The new client, legal pages (/terms.html, /privacy.html) and online play all come from this build.
+A server deploy restarts the game: players are disconnected and reconnect, and anything held only in memory (ground items, fires, depleted trees and rocks) resets.
 
-Notes:
-- Pushes to `main` auto-deploy the Netlify site, so only do this switch once the Vite client code is on `main` (the `gear-art` / `phase-5` / `phase-6` branches merged).
-- Turning off Netlify team SSO for the site is still an open question (see HANDOFF.md) — the game is public, the deploy previews were kept private deliberately.
+By hand, if Actions is down (run the checks first, since nothing gates this):
 
-## 3. First staff account
+```
+fly deploy -c apps/server/fly.toml --dockerfile apps/server/Dockerfile --ha=false
+```
 
-Register in the game, confirm the email, then promote the account in the database:
+**Never run more than one server machine.** The world lives in memory, so two machines would be two different worlds. Check with `fly scale show -a hollowmere-server`; fix with `fly scale count 1 -a hollowmere-server`.
+
+## Health
+
+```
+curl https://hollowmere-server.fly.dev/healthz   # ok, db, redis, players online, tick times
+fly status -a hollowmere-server
+fly logs -a hollowmere-server
+```
+
+Fly checks `/healthz` too. It fails if Postgres or Redis is unreachable, and Fly then stops sending traffic to the machine until it passes again.
+
+## Settings
+
+Netlify site environment: `VITE_SERVER_URL` = the server origin (`https://hollowmere-server.fly.dev`). It is read at build time, so redeploy after changing it.
+
+Fly secrets (`fly secrets list -a hollowmere-server` shows names only; never commit values):
+
+| Secret | What |
+|---|---|
+| `DATABASE_URL`, `REDIS_URL` | the two stores |
+| `JWT_SECRET` | 32+ random characters; changing it signs everyone's access tokens out |
+| `SMTP_URL`, `MAIL_FROM` | confirmation and password-reset email |
+| `PUBLIC_ORIGIN` | exactly the client's origin; CORS and email links use it |
+| `COOKIE_SAMESITE` | must be `none` while the client is on netlify.app and the server on fly.dev, or sessions end after 15 minutes |
+
+Setting a secret restarts the server.
+
+## Rolling back
+
+**Client:** in Netlify, open Deploys, pick the last good one and publish it. Stop auto-publishing until `main` is fixed, or the next push replaces it.
+
+**Server:** redeploy the last good image.
+
+```
+fly releases -a hollowmere-server --image
+fly deploy -c apps/server/fly.toml -a hollowmere-server --image <image from that list> --ha=false
+```
+
+Or revert the bad commit on `main`, which redeploys through the normal gate. Database migrations only go forwards: an image rollback does **not** undo one. If the bad release changed the schema, check the old code still works with it, or restore a backup.
+
+Client and server share the world generator, so if a change touched `packages/`, roll both back together.
+
+## Database backup and restore
+
+> **John needs to confirm/enable.** Nothing in this repo sets up or checks backups, and it does not record what kind of Postgres `hollowmere-db` is. Until the points below are ticked, assume there is no usable backup.
+
+- [ ] Which product is it (Fly Managed Postgres, a self-run Fly Postgres app, or something else)? Check the Fly dashboard.
+- [ ] Are automatic backups or snapshots on, and how long are they kept?
+- [ ] Has a restore been tried once?
+
+A manual backup, assuming `hollowmere-db` is a self-run Fly Postgres app (managed products have their own connect and backup tools):
+
+```
+fly proxy 15432:5432 -a hollowmere-db          # leave running; use a second terminal
+# Take user, password and database name from DATABASE_URL; host becomes localhost:15432.
+pg_dump -Fc "postgres://USER:PASSWORD@localhost:15432/DBNAME" -f hollowmere-YYYY-MM-DD.dump
+```
+
+The dump holds email addresses and password hashes: keep it private and out of the repo. Use a `pg_dump` at least as new as the server.
+
+Restore into a new, empty database first and check it before touching the live one:
+
+```
+pg_restore --no-owner -d "postgres://USER:PASSWORD@localhost:15432/NEW_EMPTY_DB" hollowmere-YYYY-MM-DD.dump
+```
+
+Then point the `DATABASE_URL` secret at the restored database (this restarts the server). Anything done since the backup is lost, so back up the current database before switching.
+
+## First staff account
+
+Register in the game, confirm the email, then run against the database:
 
 ```sql
 update accounts set role = 'admin' where email = '<your email>';
 ```
 
-Log in again afterwards (the role rides in the access token). Staff powers: the `/admin` HTTP API and the in-game `/kick`, `/announce` and `/give` commands — see the Phase 6 section of `docs/ARCHITECTURE.md` and `apps/server/src/admin/`.
+Log in again (the role is carried in the access token). Staff powers: the `/admin` HTTP API and the in-game `/kick`, `/announce` and `/give` commands (`apps/server/src/admin/`).
 
-## 4. Before announcing it
+## Still worth doing
 
-- Have the Terms and Privacy pages checked by a solicitor (plain-English drafts, written to match what the server actually stores).
-- Run the load test against the hosted server from a machine with a real network: `apps/server/loadtest/loadtest.mjs` (50 bots was effortless locally; the script documents the login-rate-limit settings it needs).
+- Have the Terms and Privacy pages checked by a solicitor.
+- Load test the hosted server with `apps/server/loadtest/loadtest.mjs` (the script documents the rate-limit settings it needs). Do it when players are not on: it creates throwaway accounts.

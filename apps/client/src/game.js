@@ -1364,7 +1364,7 @@ function makeObj(o,i){const x=i%W,y=(i/W)|0,g=new THREE.Group();g.position.set(x
   else if(o.t==='anvil'){g.add(new THREE.Mesh(mk([[Cy(.22,.26,.5,10),0x4a3628,0,.25,0]]),woodMat));const a=metal(0x3c3e44);addM(g,Bx(.22,.14,.18),a,0,.57,0);addM(g,Bx(.62,.12,.24),a,0,.69,0);addM(g,Co(.07,.26,6),a,.43,.69,0).rotation.z=-Math.PI/2}
   else if(o.t==='range'){addM(g,Bx(.9,.72,.8),std(0x26262a,.45,.8),0,.36,0);addM(g,Bx(.92,.04,.82),std(0x111114,.4,.8),0,.74,0);addM(g,Cy(.08,.08,1.4,8),std(0x26262a,.45,.8),-.28,1.45,-.25);u.glow=addM(g,Bx(.56,.18,.04),glow(0xff5a10,4),0,.28,.41);u.anim=1;u.fire=1}
   else if(o.t==='chest'){g.add(new THREE.Mesh(mk([[Bx(.72,.42,.46),0x6a4024,0,.21,0],[Bx(.74,.16,.48),0x7a4a28,0,.5,0]]),woodMat));const m=metal(0x2e2e32);for(const sx of[-.25,.25])addM(g,Bx(.05,.6,.5),m,sx,.3,0);addM(g,Bx(.1,.12,.04),metal(0xd8a840),0,.38,.25)}
-  else if(o.t==='npc'){const lk=o.k==='villager'?{tunic:o.look,hair:[0x3a2416,0x6a4a2a,0x1a1410,0xb08a50,0x8a8a8a][i%5],legs:0x3b3328,skin:[0xe0b090,0xc98d6c,0x9a6a48,0xf0c8a8][(i>>3)%4],robe:i%7===0,hood:i%5===0?o.look:0,female:i%2===0,strawhat:i%3===0,fork:i%5===0,apron:i%4===1?0x74563a:0}:NPCLOOK[o.k];u.npcKind=o.k;u.npcFemale=!!lk.female;const mf=npcModel(u);if(mf){g.add(mf.g);u.mfig=mf}else{const f=figure(lk);g.add(f.g);u.fig=f}g.rotation.y=o.face||0;u.anim=1}
+  else if(o.t==='npc'){const lk=o.k==='villager'?{tunic:o.look,hair:[0x3a2416,0x6a4a2a,0x1a1410,0xb08a50,0x8a8a8a][i%5],legs:0x3b3328,skin:[0xe0b090,0xc98d6c,0x9a6a48,0xf0c8a8][(i>>3)%4],robe:i%7===0,hood:i%5===0?o.look:0,female:i%2===0,strawhat:i%3===0,fork:i%5===0,apron:i%4===1?0x74563a:0}:NPCLOOK[o.k];const f=figure(lk);g.add(f.g);u.fig=f;g.rotation.y=o.face||0;u.anim=1}
   else if(o.t==='hearth'){const sm=std(0x8a8279,.92),ir=std(0x2a2624,.5,.6);addM(g,Bx(1.1,.35,1.1),sm,0,.17,0);addM(g,Bx(.85,.18,.85),sm,0,.43,0);addM(g,Bx(.7,.12,.7),ir,0,.58,0);
     if(o.lit){u.fl=[[0xff3a0a,.42,1.1,6],[0xff8a1a,.3,.85,7],[0xffd060,.16,.6,9]].map(([c,r,h,k])=>addM(g,Co(r,h,8),new THREE.MeshBasicMaterial({color:lin(c).multiplyScalar(k),transparent:true,opacity:.85,blending:THREE.AdditiveBlending,depthWrite:false}),0,.6+h/2,0));u.anim=1;u.fire=1}
     else for(let k=0;k<5;k++)addM(g,Bx(.12,.08,.12),std(0x1a1614,.9),Math.cos(k*1.3)*.18,.67,Math.sin(k*1.3)*.18)}
@@ -1474,7 +1474,7 @@ const SKINS=[0xf3d3b3,0xeec39f,0xe0b090,0xd09a78,0xbc7f56,0x9a6a48,0x7c4f30,0x5d
 const DEFLOOK={female:false,skin:0xd09a78,hair:0x3a2416,tunic:0x3d5a80,hairStyle:0,beard:false};
 let myLook=null,lookAsked=false;
 function lookToFig(l){return{tunic:l.tunic,hair:l.hair,legs:0x3b3328,skin:l.skin,female:!!l.female,hairStyle:l.hairStyle,bald:l.hairStyle===3,beard:l.beard?l.hair:0}}
-function setMyFigure(fp){const nf=(PLAYER_MODELS&&MODELS.ready&&modelFigure(fp.female?'peasant-girl':'peasant-man'))||figure(fp);nf.g.position.copy(pl.g.position);nf.g.rotation.copy(pl.g.rotation);scene.remove(pl.g);pl=nf;scene.add(pl.g);handGripY=pl.model?-.04:-.3;hand=pl.model?pl.wrap('handR'):pl.arms[1].el;for(const k in handTools){hand.add(handTools[k]);handTools[k].position.set(0,handGripY,.01)}gearKey='';updateGear()}
+function setMyFigure(fp){const nf=figure(fp);nf.g.position.copy(pl.g.position);nf.g.rotation.copy(pl.g.rotation);scene.remove(pl.g);pl=nf;scene.add(pl.g);hand=pl.arms[1].el;for(const k in handTools){hand.add(handTools[k]);handTools[k].position.set(0,handGripY,.01)}gearKey='';updateGear()}
 function openCreate(){const d={...(myLook||(NET.online?DEFLOOK:(S.look||DEFLOOK)))};
   const sw=(arr,key)=>`<div class="row" style="flex-wrap:wrap;gap:6px">${arr.map(c=>`<button data-sw="${key}:${c}" style="width:36px;height:36px;min-height:36px;border-radius:9px;background:#${c.toString(16).padStart(6,'0')};border:3px solid ${d[key]===c?'#ffd84a':'#00000066'};padding:0" aria-label="Colour"></button>`).join('')}</div>`;
   const seg=(key,opts)=>`<div class="row" style="flex-wrap:wrap;gap:6px">${opts.map(([v,t])=>`<button data-sg="${key}:${v}" class="${String(d[key])===String(v)?'sel':''}" style="min-height:36px">${t}</button>`).join('')}</div>`;
@@ -1493,70 +1493,7 @@ function openCreate(){const d={...(myLook||(NET.online?DEFLOOK:(S.look||DEFLOOK)
   $('cc-done').onclick=()=>{myLook={...d};if(NET.online)NET.appearance(myLook);else{S.look=myLook;save()}closeDlg();msg('Looking good.','good')};
   },false,true)}
 function openCreate2(d){const keep=myLook;myLook=d;openCreate();myLook=keep}
-/* Proper models (Mixamo characters converted to glTF): players and other players use these once
-   loaded; the code-built figures remain the fallback if anything fails to load. */
-const MODELS={ready:false,chars:{},clips:{}};
-/* Player characters (yours and other players') use the traditional code-built
-   figures, not the Mixamo models — John's call, 2026-12-22. Townsfolk too, at
-   his follow-up the same day, so the model assets are not even downloaded.
-   Flip these constants to bring the models back. */
-const PLAYER_MODELS=false;
-const NPC_MODELS=false;
-let modelsOff=false;try{modelsOff=localStorage.getItem('hm_models')==='off'}catch(e){}
-function stripRootXZ(clip){for(const t of clip.tracks)if(t.name==='mixamorig:Hips.position'){const v=t.values;for(let i=0;i<v.length;i+=3){v[i]=0;v[i+2]=0}}}
-async function loadModels(){if(modelsOff||(!PLAYER_MODELS&&!NPC_MODELS)||!THREE.GLTFLoader||!THREE.SkeletonUtils)return;const L=new THREE.GLTFLoader();
-  const get=async n=>{const r=await fetch('models/'+n+'.b64');if(!r.ok)throw new Error(n);const t=(await r.text()).replace(/\s/g,'');const bin=atob(t);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new Promise((res,rej)=>L.parse(u.buffer,'',res,rej))};
-  try{
-    for(const k of['peasant-man','peasant-girl','paladin'])MODELS.chars[k]=await get(k);
-    for(const k of['idle','walk','run','attack-down','attack-side','hit','death','pickup','cast']){const g=await get('anim-'+k);const c=g.animations&&g.animations[0];if(c){stripRootXZ(c);c.name=k;MODELS.clips[k]=c}}
-    if(!MODELS.chars['peasant-man']||!MODELS.clips.idle)return;
-    MODELS.ready=true;
-    setMyFigure(lookToFig(myLook||S.look||DEFLOOK));
-    for(const r of remotes.values())refreshRemote(r);
-    swapNpcModels();
-  }catch(e){/* models unavailable — code figures carry on */}
-}
-function modelFigure(kind){const src=MODELS.chars[kind];if(!src)return null;
-  const inner=THREE.SkeletonUtils.clone(src.scene);const g=new THREE.Group();g.add(inner);
-  const box=new THREE.Box3().setFromObject(inner),h=(box.max.y-box.min.y)||1;g.scale.setScalar(1.88/h);inner.position.y=-box.min.y;
-  const f={g,model:true,mixer:new THREE.AnimationMixer(inner),acts:{},cur:'',once:false,chop:false,handR:null,handL:null,headB:null,bones:{},wraps:{},torso:{scale:{y:1}},legs:[]};
-  const BN={head:'mixamorigHead',handR:'mixamorigRightHand',handL:'mixamorigLeftHand',spine2:'mixamorigSpine2',hips:'mixamorigHips',upLegL:'mixamorigLeftUpLeg',upLegR:'mixamorigRightUpLeg',legL:'mixamorigLeftLeg',legR:'mixamorigRightLeg',footL:'mixamorigLeftFoot',footR:'mixamorigRightFoot'};
-  inner.traverse(o=>{if(o.isBone){if(o.name==='mixamorigRightHand')f.handR=o;if(o.name==='mixamorigLeftHand')f.handL=o;if(o.name==='mixamorigHead')f.headB=o;for(const k in BN)if(o.name===BN[k])f.bones[k]=o}if(o.isMesh)o.frustumCulled=false});
-  /* A wrap is a child of a bone whose axes match the model's own frame (bind-pose compensated),
-     so gear built in plain figure space sits correctly on the animated model. */
-  g.updateMatrixWorld(true);
-  f.wrap=(n)=>{if(f.wraps[n])return f.wraps[n];const b=f.bones[n];if(!b)return f.g;const w=new THREE.Group();w.quaternion.copy(b.getWorldQuaternion(new THREE.Quaternion()).invert());b.add(w);f.wraps[n]=w;return w};
-  f.arms=[{sh:{rotation:{x:0,z:0}},el:f.handL||g},{sh:{rotation:{x:0,z:0}},el:f.handR||g}];
-  for(const k in MODELS.clips){const a=f.mixer.clipAction(MODELS.clips[k]);a.enabled=false;f.acts[k]=a}
-  f.play=(name,once)=>{const a=f.acts[name];if(!a)return;if(!once&&f.cur===name&&a.isRunning())return;
-    for(const k in f.acts){const o=f.acts[k];if(o!==a&&o.isRunning())o.fadeOut(.12)}
-    a.enabled=true;a.reset();a.timeScale=1;a.setLoop(once?THREE.LoopOnce:THREE.LoopRepeat,once?1:Infinity);a.clampWhenFinished=!!once;a.fadeIn(.12);a.play();f.cur=name;f.once=!!once};
-  f.mixer.addEventListener('finished',()=>{f.once=false;if(f.cur)f.cur=''});
-  f.play('idle');return f}
-/* Natural ground speeds of the Mixamo clips (units/sec, measured from their root motion):
-   the playback rate is scaled so the feet travel at exactly the character's ground speed. */
-const CLIPSPD={walk:1.56,run:5.15};
-function modelDrive(f,dt,moving,run,spd){if(!f.once&&!f.chop&&(f.cur===''||f.cur==='idle'||f.cur==='walk'||f.cur==='run'))f.play(moving?(run?'run':'walk'):'idle');
-  const a=f.acts[f.cur];if(a&&(f.cur==='walk'||f.cur==='run'))a.timeScale=Math.max(.1,Math.min(2.5,(spd||0)/(CLIPSPD[f.cur]*f.g.scale.x)));
-  f.mixer.update(dt)}
-/* Attack animations are chosen by the weapon in hand and paced to its swing speed:
-   light blades slash sideways, heavy weapons chop overhead, staves and bows cast. */
-function swingClipFor(f,piece,style){if(style==='magic'||style==='ranged')return'cast';if(piece==='dagger'||piece==='shortsword'||piece==='spear')return'attack-side';if(piece==='battleaxe'||piece==='twohander'||piece==='mace'||piece==='axe')return'attack-down';return(f.alt=!f.alt)?'attack-down':'attack-side'}
-function playSwingAnim(f,piece,style,spdTicks){if(!f||!f.model)return;const clip=swingClipFor(f,piece,style);f.play(clip,true);const a=f.acts[clip];if(a){const dur=a.getClip().duration||1,want=Math.max(.34,Math.min(1.1,(spdTicks||4)*.45));a.timeScale=Math.max(.7,Math.min(2,dur/want))}}
-function mySwing(){const w=wb(),it=S.eq.w&&ensureItem(S.eq.w);playSwingAnim(pl,it?.look?.piece||it?.wt||'sword',w.style,w.spd)}
-function modelPosePlayer(now,dt,pDist){const f=pl;let tool=null;const a=P.act;
-  if(P.hitT&&f.hitSeen!==P.hitT&&now-P.hitT<500){f.hitSeen=P.hitT;f.play('hit',true)}
-  const chopping=!!(a&&!P.path.length&&a.type==='obj'&&a.o&&(a.o.t==='tree'||a.o.t==='rock'));
-  if(chopping){tool=a.o.t==='tree'?'hatchet':'pick';f.chop=true;if(!f.once&&f.cur!=='attack-down')f.play('attack-down')}
-  else if(f.chop){f.chop=false;f.cur=''}
-  if(P.swing&&f.swSeen!==P.swing){f.swSeen=P.swing;const w=wb(),it=S.eq.w&&ensureItem(S.eq.w);playSwingAnim(f,it?.look?.piece||it?.wt||'sword',w.style,w.spd)}
-  else if(a&&!P.path.length&&a.type==='obj'&&a.o&&a.o.t==='spot'){tool='rod';if(f.actSeen!==a){f.actSeen=a;f.play('cast',true)}}
-  const spd=dt>0?pDist/dt:0;modelDrive(f,dt,spd>.3,S.run&&spd>2.1,spd);return tool}
-function refreshRemote(r){if(!PLAYER_MODELS||!MODELS.ready)return;const nf=modelFigure(r.look?(r.look.female?'peasant-girl':'peasant-man'):(r.id%2===0?'peasant-girl':'peasant-man'));if(!nf)return;nf.g.position.copy(r.f.g.position);nf.g.rotation.copy(r.f.g.rotation);scene.remove(r.f.g);r.f=nf;nf.g.userData.rp=r;scene.add(nf.g)}
-/* Townsfolk get the proper models too: the captain wears the Paladin, everyone else a peasant. */
-function npcModel(u){if(!NPC_MODELS||!MODELS.ready)return null;return modelFigure(u.npcKind==='captain'?'paladin':u.npcFemale?'peasant-girl':'peasant-man')}
-function swapNpcModels(){for(const g of animObjs){const u=g.userData;if(!u.fig||!u.npcKind)continue;const mf=npcModel(u);if(!mf)continue;g.remove(u.fig.g);u.fig=null;u.mfig=mf;g.add(mf.g)}}
-function remoteAdd(id,name,x,y,lk,cl){if(remotes.has(id))return;const f=(PLAYER_MODELS&&MODELS.ready&&modelFigure(lk?(lk.female?'peasant-girl':'peasant-man'):(id%2===0?'peasant-girl':'peasant-man')))||figure(lk?lookToFig(lk):{tunic:RLOOK[id%RLOOK.length],hair:[0x3a2416,0x1a1410,0xb08a50,0x6a4a2a][id%4],legs:0x3b3328,skin:[0xe0b090,0xc98d6c,0x9a6a48,0xf0c8a8][id%4]});scene.add(f.g);const r={id,name,x,y,px:x,py:y,f,rot:0,look:lk||null,clvl:cl||3};f.g.userData.rp=r;remotes.set(id,r)}
+function remoteAdd(id,name,x,y,lk,cl){if(remotes.has(id))return;const f=figure(lk?lookToFig(lk):{tunic:RLOOK[id%RLOOK.length],hair:[0x3a2416,0x1a1410,0xb08a50,0x6a4a2a][id%4],legs:0x3b3328,skin:[0xe0b090,0xc98d6c,0x9a6a48,0xf0c8a8][id%4]});scene.add(f.g);const r={id,name,x,y,px:x,py:y,f,rot:0,look:lk||null,clvl:cl||3};f.g.userData.rp=r;remotes.set(id,r)}
 function remoteGone(id){const r=remotes.get(id);if(r){scene.remove(r.f.g);remotes.delete(id)}}
 function setBubble(from,text){const until=performance.now()+Math.min(7000,2400+text.length*55);if(myName&&from===myName){myBubble={text,until};return}for(const r of remotes.values())if(r.name===from){r.bubble={text,until};return}}
 function remoteTick(t){for(const r of remotes.values()){r.px=r.x;r.py=r.y}for(const[i,n,x,y,lk,cl]of t.add)remoteAdd(i,n,x,y,lk,cl);for(const[i,x,y]of t.ents){const r=remotes.get(i);if(r){r.x=x;r.y=y}}for(const i of t.gone)remoteGone(i)}
@@ -1567,7 +1504,7 @@ function updatePet(now,ex,ey){const k=S.pet||'';if(k!==petKey){petKey=k;if(petMe
     if(d.glow){const c=new THREE.Mesh(Sp(.06,8,6),glow(0xff5a10,5));c.position.set(0,.2,.18);petMesh.add(c)}shade(petMesh);scene.add(petMesh);petP.set(ex+.5,0,ey+.5)}}
   if(petMesh){const tx=ex+.5-Math.sin(pRot)*.95,tz=ey+.5-Math.cos(pRot)*.95,dx=tx-petP.x,dz=tz-petP.z;petP.x+=dx*.07;petP.z+=dz*.07;const mv=Math.hypot(dx,dz)>.1;
     petMesh.position.set(petP.x,hW(petP.x,petP.z)+(mv?Math.abs(Math.sin(now/120))*.07:0),petP.z);petMesh.rotation.y=Math.atan2(ex+.5-petP.x,ey+.5-petP.z)}}
-let handGripY=-.3;
+const handGripY=-.3;
 function toolMesh(parts){const g=new THREE.Group();for(const[geo,mat,x,y,z,rx]of parts){const m=addM(g,geo,mat,x,y,z);if(rx)m.rotation.x=rx}g.position.set(0,handGripY,.01);g.rotation.x=Math.PI/2;g.visible=false;shade(g);hand.add(g);return g}
 const haft=std(0x6a4a2c,.7),steel=metal(0x9aa0a8);
 const handTools={hatchet:toolMesh([[Cy(.016,.02,.62,6),haft,0,.22,0],[Bx(.025,.16,.2),steel,0,.47,.08]]),pick:toolMesh([[Cy(.016,.02,.62,6),haft,0,.22,0],[Co(.03,.26,6),steel,0,.5,.12,Math.PI/2],[Co(.03,.26,6),steel,0,.5,-.12,-Math.PI/2]]),rod:toolMesh([[Cy(.008,.018,1.5,6),haft,0,.6,0]])};
@@ -1717,41 +1654,12 @@ function backModel(k){
   }
   shade(g);return g;
 }
-/* Gear overlays for the proper models, built in wrap space (model axes) from measured bone sizes. */
-function modelChest(k){const d=ensureItem(k),look=d.look,g=new THREE.Group(),m=gearMat(look),tm=gearMat(look,true);
-  const a=addM(g,Cy(.30,.345,.46,14),m,0,.08,0);a.scale.z=.88;const b=addM(g,Cy(.35,.36,.07,14),tm,0,-.11,0);b.scale.z=.88;
-  const yoke=addM(g,Cy(.21,.30,.12,14),m,0,.315,0);yoke.scale.z=.88;const collar=addM(g,Cy(.215,.215,.04,14),tm,0,.365,0);collar.scale.z=.88;
-  for(const sx of[-1,1]){const p=addM(g,new THREE.SphereGeometry(.155,14,10,0,Math.PI*2,0,Math.PI*.62),m,sx*.322,.228,-.05);p.scale.set(1.02,.82,1.02);
-    const rim=addM(g,new THREE.TorusGeometry(.148,.013,6,20),tm,sx*.322,.19,-.05);rim.rotation.x=Math.PI/2}
-  if(look.heavy&&look.family==='fabric'){const r=addM(g,Cy(.35,.385,.46,14),m,0,-.37,0);r.scale.z=.86}
-  shade(g);return g}
-function modelSkirt(look){const g=new THREE.Group(),s=addM(g,Cy(.325,.345,.22,14),gearMat(look),0,-.04,0);s.scale.z=.84;shade(g);return g}
-function modelThigh(look){const g=new THREE.Group(),s=addM(g,Cy(.15,.138,.32,10),gearMat(look),0,-.17,0);s.scale.z=.95;shade(g);return g}
-function modelShin(look){const g=new THREE.Group(),s=addM(g,Cy(.128,.112,.30,10),gearMat(look),0,-.16,0);s.scale.z=.95;const t=addM(g,Cy(.132,.132,.035,10),gearMat(look,true),0,-.02,0);t.scale.z=.95;shade(g);return g}
-function modelGlove(look){const g=new THREE.Group();addM(g,Bx(.10,.19,.055),gearMat(look),0,-.055,0);addM(g,Bx(.105,.035,.065),gearMat(look,true),0,.045,0);shade(g);return g}
-function modelBoot(look){const g=new THREE.Group();addM(g,Bx(.11,.09,.40),gearMat(look),0,-.115,.08);addM(g,Bx(.105,.17,.17),gearMat(look),0,-.045,-.03);addM(g,Bx(.112,.04,.18),gearMat(look,true),0,.028,-.03);shade(g);return g}
-function modelCape(k){const d=ensureItem(k),look=d.look,g=new THREE.Group(),m=look?gearMat(look):std(d.c,.85);
-  addM(g,Bx(.44,.74,.025),m,0,-.20,-.265);addM(g,Bx(.44,.05,.035),look?gearMat(look,true):metal(0xb89a50),0,.145,-.25);shade(g);return g}
-function modelHelm(k){const g=new THREE.Group(),hm=headModel(k);hm.position.set(0,-1.648,.012);g.add(hm);g.scale.setScalar(1.42);return g}
 
 function updateGear(){
   const key=S.eq8.map(k=>k||'').join('|');if(key===gearKey)return;gearKey=key;
   for(const m of gearMeshes)m.parent&&m.parent.remove(m);gearMeshes=[];wMesh=null;
   const put=(mesh,parent)=>{parent.add(mesh);gearMeshes.push(mesh);return mesh};
   if(S.eq8[0]){wMesh=weaponModel(S.eq8[0]);wMesh.visible=true;gearMeshes.push(wMesh)}
-  if(pl.model){const W=n=>pl.wrap(n);
-    if(S.eq8[6]){const oh=offhandModel(S.eq8[6]);oh.position.set(0,-.05,.01);put(oh,W('handL'))}
-    if(S.eq8[1])put(modelHelm(S.eq8[1]),W('head'));
-    const bd=S.eq8[2]&&ensureItem(S.eq8[2]);
-    if(bd){put(modelChest(S.eq8[2]),W('spine2'));if(bd.look?.heavy&&bd.look.family!=='fabric')put(modelSkirt(bd.look),W('hips'))}
-    const lg=S.eq8[3]&&ensureItem(S.eq8[3]);
-    if(lg)for(const s of['L','R']){put(modelThigh(lg.look),W('upLeg'+s));if(lg.look?.heavy)put(modelShin(lg.look),W('leg'+s))}
-    const gv=S.eq8[4]&&ensureItem(S.eq8[4]);
-    if(gv)for(const s of['L','R'])put(modelGlove(gv.look),W('hand'+s));
-    const bt=S.eq8[5]&&ensureItem(S.eq8[5]);
-    if(bt)for(const s of['L','R'])put(modelBoot(bt.look),W('foot'+s));
-    if(S.eq8[7])put(modelCape(S.eq8[7]),W('spine2'));
-    return}
   if(S.eq8[1])put(headModel(S.eq8[1]),pl.g);
   if(S.eq8[6])put(offhandModel(S.eq8[6]),pl.arms[0].el);
   if(S.eq8[7])put(backModel(S.eq8[7]),pl.g);
@@ -2046,8 +1954,8 @@ function frame(now){
     r.sx+=(rx-r.sx)*fk;r.sy+=(ry-r.sy)*fk;rx=r.sx;ry=r.sy;
     const rd=r.rx===undefined?0:Math.min(.2,Math.hypot(rx-r.rx,ry-r.ry));r.rx=rx;r.ry=ry;
     r.phase=(r.phase||0)+rd*Math.PI;r.amt=(r.amt||0)+(((r.x!==r.px||r.y!==r.py)?1:0)-(r.amt||0))*Math.min(1,dt*10);
-    r.f.g.position.set(rx+.5,gh(rx,ry)+(r.f.model?0:Math.abs(Math.sin(r.phase))*.05*r.amt),ry+.5);
-    const mv=r.x!==r.px||r.y!==r.py;if(mv)r.rot=lerpAng(r.rot,Math.atan2(r.x-r.px,r.y-r.py),.25);r.f.g.rotation.y=r.rot;if(r.f.model)modelDrive(r.f,dt,dt>0&&rd/dt>.3,false,dt>0?rd/dt:0);else poseWalk(r.f,r.phase,r.amt)}
+    r.f.g.position.set(rx+.5,gh(rx,ry)+Math.abs(Math.sin(r.phase))*.05*r.amt,ry+.5);
+    const mv=r.x!==r.px||r.y!==r.py;if(mv)r.rot=lerpAng(r.rot,Math.atan2(r.x-r.px,r.y-r.py),.25);r.f.g.rotation.y=r.rot;poseWalk(r.f,r.phase,r.amt)}
   const pdx=ex-pEx,pdy=ey-pEy,pDist=Math.hypot(pdx,pdy);pEx=ex;pEy=ey;
   for(const g of grounds.values())if(g.y0!==undefined)g.m.position.y=g.y0+Math.sin(now/500+g.x*2+g.y)*0.045;
   for(const fl of flags){fl.m.rotation.y=Math.sin(now/340+fl.ph)*.16;fl.m.rotation.z=Math.sin(now/520+fl.ph*1.7)*.045}
@@ -2063,9 +1971,9 @@ function frame(now){
   walkPhase+=Math.min(pDist,.2)*Math.PI;
   walkAmt+=((pDist>.001?1:0)-walkAmt)*Math.min(1,dt*10);
   if(pDist>.004)P.dir=Math.atan2(pdx,pdy);
-  pl.g.position.set(ex+.5,py+(pl.model?0:Math.abs(Math.sin(walkPhase))*.05*walkAmt),ey+.5);pRot=lerpAng(pRot,P.dir,Math.min(1,dt*14));pl.g.rotation.y=pRot;
+  pl.g.position.set(ex+.5,py+Math.abs(Math.sin(walkPhase))*.05*walkAmt,ey+.5);pRot=lerpAng(pRot,P.dir,Math.min(1,dt*14));pl.g.rotation.y=pRot;
   let tool=null;
-  if(pl.model){tool=modelPosePlayer(now,dt,pDist)}else{
+  {
   poseWalk(pl,walkPhase,walkAmt);pl.torso.scale.y=1+Math.sin(now/600)*.012;
   const a=P.act,R_=pl.arms[1];
   const Lf=pl.arms[0];
@@ -2103,7 +2011,6 @@ function frame(now){
     if(u.rings){u.rings.forEach((rg,k)=>{const p=(now/1400+k/3)%1;rg.scale.setScalar(.5+p*2.2);rg.material.opacity=.45*(1-p)});const j=(now/1600+g.position.x)%1;u.fish.position.set(Math.sin(g.position.z)*.2,j<.25?Math.sin(j*4*Math.PI)*.25:-.2,0);u.fish.rotation.x=j*6}
     if(u.fl)u.fl.forEach((f,k)=>f.scale.set(1+Math.sin(now/70+k)*.1,.8+Math.sin(now/90+k*2)*.25+Math.random()*.08,1+Math.cos(now/80+k)*.1));
     if(u.glow)u.glow.material.color.copy(lin(0xff6a1a)).multiplyScalar(4+Math.sin(now/160)*.8+Math.random()*.4);
-    if(u.mfig)modelDrive(u.mfig,dt,false,false);
     if(u.fig){const f=u.fig,s=Math.sin(now/900+g.position.x);f.head.rotation.y=Math.sin(now/2300+g.position.z)*.35;f.arms[0].sh.rotation.x=s*.05;f.arms[1].sh.rotation.x=-s*.05;f.torso.scale.y=1+Math.sin(now/650+g.position.z)*.012}
     if(u.fire){const d=Math.hypot(g.position.x-ex-.5,g.position.z-ey-.5);if(d<bd){bd=d;best=g}if(u.fl&&d<16&&Math.random()<dt*3)puff(g.position.x,g.position.y+.7,g.position.z)}}
   if(best){fireLight.position.set(best.position.x,best.position.y+.9,best.position.z+.3);fireLight.intensity=3.2+Math.sin(now/90)*.6+Math.random()*.4}else fireLight.intensity=0;
@@ -2226,7 +2133,7 @@ $('load')?.remove();
 function start(d){let s=d&&d.sk?d:null;if(!s){try{s=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}}load(s);
   window.claude?.hot?.snapshot?.(snap);
   resize();render();msg(s?'Welcome back to Hollowmere.':'Welcome to Hollowmere! Drag to turn the camera, pinch to zoom. Tap Wren, the hooded guide, for tips, and open the Map tab to see the world.','lv');
-  setInterval(save,15000);requestAnimationFrame(frame);track();loadModels();buildFlags();buildDoors();if(!S.story.seen)setTimeout(intro,300)}
+  setInterval(save,15000);requestAnimationFrame(frame);track();buildFlags();buildDoors();if(!S.story.seen)setTimeout(intro,300)}
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
 
 /* ---------- online play ---------- */
@@ -2306,11 +2213,11 @@ function onGame(p){
   if(p.t==='zone'){S.danger=p.danger;document.body.classList.toggle('deepwild',p.danger);if(p.danger)banner('The Deepwild','Danger',true);render();return}
   if(p.t==='mode'){S.mode=p.mode;render();return}
   if(p.t==='npcs'){for(const[sid,k,x,y,hp]of p.add)srvMonAdd(sid,k,x,y,hp);for(const[sid,x,y]of p.move){const m=srvMons.get(sid);if(m){m.px=m.x;m.py=m.y;m.x=x;m.y=y;movedNow.add(m)}}for(const sid of p.gone)srvMonGone(sid);return}
-  if(p.t==='swings'){for(const[ak,aid]of p.list){if(ak===1){if(aid===myId)mySwing();else{const r=remotes.get(aid);if(r)playSwingAnim(r.f,'sword',null,4)}}else{const m=srvMons.get(aid);if(m)m.lungeT=performance.now()}}return}
+  if(p.t==='swings'){for(const[ak,aid]of p.list){if(ak!==1){const m=srvMons.get(aid);if(m)m.lungeT=performance.now()}}return}
   if(p.t==='hits'){const now=performance.now();for(const[kind,hid,dmg,left]of p.list){if(kind===0){const m=srvMons.get(hid);if(!m)continue;splat(m.x,m.y,dmg,0,now+190);m.hp=left;m.ag=1;m.hitT=now;if(left<=0){m.dead=1;m.deadAt=now}}else if(hid===myId){splat(P.x,P.y,dmg,1,now+190);P.hitT=now;S.hp=left;dirty=true}else{const r=remotes.get(hid);if(r)splat(r.x,r.y,dmg,1,now+190)}}return}
   if(p.t==='shots'){for(const[fromKind,fromId,toKind,toId,look]of p.list)spawnShot(fromKind,fromId,toKind,toId,look);return}
   if(p.t==='hp'){S.hp=p.hp;render();return}
-  if(p.t==='died'){SFX.die();if(pl.model)pl.play('death',true);P.path=[];P.act=null;P.x=P.px=p.x;P.y=P.py=p.y;return}
+  if(p.t==='died'){SFX.die();P.path=[];P.act=null;P.x=P.px=p.x;P.y=P.py=p.y;return}
   if(p.t==='items'){S.inv=Array(28).fill(null);for(const[sl,k,q]of p.inv){ensureItem(k);S.inv[sl]={id:k,n:q}}
     S.eq8=Array(8).fill(null);for(const[sl,k]of p.equip){ensureItem(k);if(sl>=0&&sl<8)S.eq8[sl]=k}syncEqMirror();
     S.tools={hatchet:-1,pick:-1};render();
@@ -2333,7 +2240,7 @@ function onGame(p){
   else if(p.t==='msg'){if(p.kind==='bad')SFX.error();if(p.text.startsWith('Achievement unlocked'))SFX.ach();else if(/^Your \w+ level is now/.test(p.text))SFX.level();else if(p.text.startsWith('You buy')||p.text.startsWith('You sell'))SFX.coin();else if(p.text.startsWith('Discovered '))SFX.level();msg(p.text,p.kind==='level'?'lv':p.kind==='game'?'':p.kind)}
   else if(p.t==='objects'){for(const[i,st]of p.changes)objState(i,st);syncObjs()}
   else if(p.t==='clevel'){const r=remotes.get(p.id);if(r)r.clvl=p.lvl}
-  else if(p.t==='look'){const r=remotes.get(p.id);if(r&&p.id!==myId){r.look=p.look;if(MODELS.ready)refreshRemote(r);else{const nf=figure(lookToFig(p.look));nf.g.position.copy(r.f.g.position);nf.g.rotation.copy(r.f.g.rotation);scene.remove(r.f.g);r.f=nf;nf.g.userData.rp=r;scene.add(nf.g)}}}
+  else if(p.t==='look'){const r=remotes.get(p.id);if(r&&p.id!==myId){r.look=p.look;const nf=figure(lookToFig(p.look));nf.g.position.copy(r.f.g.position);nf.g.rotation.copy(r.f.g.rotation);scene.remove(r.f.g);r.f=nf;nf.g.userData.rp=r;scene.add(nf.g)}}
   else if(p.t==='ground'){for(const[gid,k,q,x,y]of p.add)groundAdd(gid,k,q,x,y);for(const gid of p.gone)groundGone(gid)}}
 const handlers={game:onGame,
   welcome(w){myId=w.playerId;myName=w.name;myRole=w.role||'player';const ab=$('adminbtn');if(ab)ab.style.display=(myRole==='admin'||myRole==='moderator')?'':'none';S.mode=w.mode||'wayfarer';S.danger=false;goOnlineMons();if(S.mode!=='wayfarer')msg(`You play as ${S.mode==='lone_hearth'?'a':'an'} ${MODEN[S.mode]}.`,'lv');NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';const ls=$('lsrv');if(ls){ls.classList.add('on');ls.querySelector('b').textContent='Online'}msg(`Connected to the Hollowmere server as ${w.name}.`,'lv');if(w.look){myLook=w.look;setMyFigure(lookToFig(myLook))}else if(!lookAsked){lookAsked=true;setTimeout(()=>{if(NET.online)openCreate()},700)}closeLogin()},
@@ -2352,6 +2259,12 @@ function openNews(){dialog(`<h2>Hollowmere News</h2><p><b style="color:var(--gol
 const lnb=$('lnews');if(lnb)lnb.onclick=()=>openNews();
 /* ---------- forum (in-game overlay; the website has its own) ---------- */
 const fwhen=ts=>{const d=new Date(ts);return d.toLocaleDateString([],{day:'numeric',month:'short'})+', '+d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})};
+/* Long lists come a screenful at a time. A server that pages says `more`; one that does not sends the whole (capped) list, revealed from memory. */
+const THREADS_PAGE=15,POSTS_PAGE=20;
+function showMore(list,rows,more,size,row,next,all){const btn=document.createElement('button');let shown=0;
+  const show=n=>{list.insertAdjacentHTML('beforeend',rows.slice(shown,shown+n).map(row).join(''));shown=Math.min(rows.length,shown+n);btn.textContent='Show more';btn.hidden=shown>=rows.length&&!more};
+  btn.onclick=async()=>{btn.disabled=true;try{if(more&&rows.length-shown<size){const p=await next(rows[rows.length-1]);rows.push(...p.rows);more=!!p.more&&p.rows.length>0}show(size)}catch(e){btn.textContent='Could not load more. Try again'}btn.disabled=false};
+  list.after(btn);show(all?rows.length:size)}
 function openForum(){$('forum').classList.add('open');forumBoards()}
 function closeForum(){$('forum').classList.remove('open')}
 $('fclose').onclick=closeForum;$('fback').onclick=()=>forumBoards();
@@ -2361,18 +2274,23 @@ async function forumBoards(){$('ftitle').textContent='Forum';$('fback').hidden=t
   try{const d=await NET.forumGet('/boards');b.innerHTML=d.boards.map(x=>`<button class="frow" data-b="${x.id}"><span class="ft">${esc(x.name)}</span><span>${esc(x.desc)}</span><span class="fm">${x.threads} thread${x.threads===1?'':'s'}${x.latest?` · latest “${esc(x.latest.title)}” by ${esc(x.latest.authorName)}`:''}</span></button>`).join('');
     b.querySelectorAll('[data-b]').forEach(el=>el.onclick=()=>forumThreads(el.dataset.b,d.boards.find(x=>x.id===el.dataset.b)))}catch(e){b.innerHTML=`<p class="fnote bad">${esc(e.message)}</p>`}}
 async function forumThreads(boardId,board){$('ftitle').textContent=board?board.name:'Board';$('fback').hidden=false;$('fback').onclick=()=>forumBoards();const b=$('fbody');b.innerHTML='<p class="fnote">Loading…</p>';
-  try{const d=await NET.forumGet('/threads?board='+encodeURIComponent(boardId));
+  try{const url=`/threads?board=${encodeURIComponent(boardId)}&limit=${THREADS_PAGE}`,d=await NET.forumGet(url);
     const canStart=!board?.staffPost||(myRole==='admin'||myRole==='moderator');
-    b.innerHTML=(NET.hasSession()&&canStart?`<input id="ftitle2" class="ftext" maxlength="80" placeholder="New thread title…">${fPostBox('Start thread')}`:board?.staffPost?'<p class="fnote">Announcements are posted by the Hollowmere team. You can still reply to them.</p>':fPostBox('Start thread'))+'<div id="flist">'+(d.threads.length?d.threads.map(t=>`<button class="frow" data-t="${t.id}"><span class="ft">${esc(t.title)}</span><span class="fm">by ${esc(t.author)} · ${t.posts} post${t.posts===1?'':'s'} · last ${fwhen(t.lastAt)}</span></button>`).join(''):'<p class="fnote">No threads yet. Start the first one.</p>')+'</div>';
+    b.innerHTML=(NET.hasSession()&&canStart?`<input id="ftitle2" class="ftext" maxlength="80" placeholder="New thread title…">${fPostBox('Start thread')}`:board?.staffPost?'<p class="fnote">Announcements are posted by the Hollowmere team. You can still reply to them.</p>':fPostBox('Start thread'))+(d.threads.length?'<div id="flist" style="display:flex;flex-direction:column;gap:6px"></div>':'<p class="fnote">No threads yet. Start the first one.</p>');
     if(!NET.hasSession())fBindLogin();
-    b.querySelectorAll('[data-t]').forEach(el=>el.onclick=()=>forumThread(+el.dataset.t,boardId,board));
+    if(d.threads.length){const list=$('flist');list.onclick=e=>{const el=e.target.closest('[data-t]');if(el)forumThread(+el.dataset.t,boardId,board)};
+      showMore(list,d.threads,!!d.more,THREADS_PAGE,t=>`<button class="frow" data-t="${t.id}"><span class="ft">${esc(t.title)}</span><span class="fm">by ${esc(t.author)} · ${t.posts} post${t.posts===1?'':'s'} · last ${fwhen(t.lastAt)}</span></button>`,async last=>{const p=await NET.forumGet(`${url}&before=${last.id}`);return{rows:p.threads,more:p.more}})}
     const pb=$('fpost');if(pb)pb.onclick=async()=>{const note=$('fnote');try{const r=await NET.forumPost('/threads',{board:boardId,title:$('ftitle2').value,body:$('ftext').value});forumThread(r.id,boardId,board)}catch(e){note.textContent=e.message;note.classList.add('bad')}}}
   catch(e){b.innerHTML=`<p class="fnote bad">${esc(e.message)}</p>`}}
-async function forumThread(id,boardId,board){$('fback').hidden=false;const b=$('fbody');b.innerHTML='<p class="fnote">Loading…</p>';
-  try{const d=await NET.forumGet('/threads/'+id);$('ftitle').textContent=d.thread.title;
-    b.innerHTML=d.posts.map(p=>`<div class="fpost"><div class="fh"><b>${esc(p.author)}</b><span>${fwhen(p.at)}</span></div><p>${esc(p.body)}</p></div>`).join('')+fPostBox('Reply');
+/* toEnd follows every page, so that a reply just posted is on screen. */
+async function forumThread(id,boardId,board,toEnd){$('fback').hidden=false;const b=$('fbody');b.innerHTML='<p class="fnote">Loading…</p>';
+  try{const url=`/threads/${id}?limit=${toEnd?200:POSTS_PAGE}`,after=async last=>{const p=await NET.forumGet(`${url}&after=${last.id}`);return{rows:p.posts,more:p.more}},d=await NET.forumGet(url);$('ftitle').textContent=d.thread.title;
+    while(toEnd&&d.more&&d.posts.length){const p=await after(d.posts[d.posts.length-1]);d.posts.push(...p.rows);d.more=!!p.more&&p.rows.length>0}
+    b.innerHTML='<div id="flist" style="display:flex;flex-direction:column;gap:6px"></div>'+fPostBox('Reply');
+    showMore($('flist'),d.posts,!!d.more,POSTS_PAGE,p=>`<div class="fpost"><div class="fh"><b>${esc(p.author)}</b><span>${fwhen(p.at)}</span></div><p>${esc(p.body)}</p></div>`,after,toEnd);
+    if(toEnd)$('flist').lastElementChild?.scrollIntoView({block:'nearest'});
     if(!NET.hasSession())fBindLogin();
-    const pb=$('fpost');if(pb)pb.onclick=async()=>{const note=$('fnote');try{await NET.forumPost(`/threads/${id}/posts`,{body:$('ftext').value});forumThread(id,boardId,board)}catch(e){note.textContent=e.message;note.classList.add('bad')}};
+    const pb=$('fpost');if(pb)pb.onclick=async()=>{const note=$('fnote');try{await NET.forumPost(`/threads/${id}/posts`,{body:$('ftext').value});forumThread(id,boardId,board,true)}catch(e){note.textContent=e.message;note.classList.add('bad')}};
     $('fback').onclick=()=>forumThreads(boardId,board)}
   catch(e){b.innerHTML=`<p class="fnote bad">${esc(e.message)}</p>`}}
 function loginView(view,note){const L=$('login');L.classList.add('open');const f=(id,label,type='text',ac='')=>`<label>${label}<input id="${id}" type="${type}" autocomplete="${ac}" required></label>`;

@@ -2,6 +2,11 @@ name: CI
 on:
   push: { branches: [main] }
   pull_request:
+  workflow_call: # the deploy workflow reuses this job as its gate
+# github.workflow is the caller's name when reused, so a gate run and a plain CI run never cancel each other.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   build-test:
     runs-on: ubuntu-latest
