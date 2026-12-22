@@ -13,6 +13,12 @@ import { GD, itemDef, drawGearIcon, matOf, hex } from './gear-art.js';
 import { modelMat, ghostMat, dye, bake, bladeGeo } from './models/kit.js';
 import { creature } from './models/creatures.js';
 import { figureParts, shoulderX, HEAD_Y, HIP_Y, KNEE, ELBOW, SHOULDER_Y, CAPE_Y } from './models/figure.js';
+import { builder } from './models/natkit.js';
+import { makeGround, tuftGeometry, tufts } from './models/ground.js';
+import { makeTrees, shapeKey } from './models/trees.js';
+import { makeOres } from './models/rocks.js';
+import { makeWilds } from './models/wilds.js';
+import { makeAmbient, makeHorizon } from './models/sky.js';
 {
 if(!window.THREE){const l=document.getElementById('load');if(l)l.innerHTML='<div style="padding:44px 22px;text-align:center;font-size:17px;line-height:1.5">The 3D engine could not load.<br>Check your connection and reload.</div>';const h=document.getElementById('hint');if(h)h.textContent='The 3D engine could not load. Check your connection and reload.';throw new Error('three.js failed to load')}
 const TICK=600,W=WORLD_W,H=WORLD_H,MAXL=99;
@@ -891,9 +897,6 @@ function canvasTex(n,fn,srgb,rep=1){const c=document.createElement('canvas');c.w
 function normalTex(n,hf,str,rep=1){const h=new Float32Array(n*n);for(let j=0;j<n;j++)for(let i=0;i<n;i++)h[j*n+i]=hf(i,j);const g=(i,j)=>h[((j+n)%n)*n+((i+n)%n)];
   return canvasTex(n,(i,j)=>{const dx=(g(i-1,j)-g(i+1,j))*str,dy=(g(i,j-1)-g(i,j+1))*str,l=Math.hypot(dx,dy,1);return[(dx/l*.5+.5)*255,(dy/l*.5+.5)*255,(1/l*.5+.5)*255]},false,rep)}
 const N=256;
-const gH=(i,j)=>fbm(i/N*8,j/N*8,8,3,5);
-const groundTex=canvasTex(N,(i,j)=>{const v=200+(gH(i,j)-.5)*120+(hash(i,j,9)>.97?-40:0);return[v,v,v]},true);
-const groundN=normalTex(N,gH,6);
 const stoneH=(i,j)=>{const row=Math.floor(j/(N/4)),off=row%2?N/4:0,col=Math.floor((i+off)/(N/2)),bx=(i+off)%(N/2),by=j%(N/4);const edge=Math.min(bx,N/2-bx,by,N/4-by);return Math.min(1,edge/6)*.7+fbm(i/N*6,j/N*6,6,row*7+col,3)*.3};
 const stoneTex=canvasTex(N,(i,j)=>{const row=Math.floor(j/(N/4)),off=row%2?N/4:0,col=Math.floor((i+off)/(N/2)),e=stoneH(i,j),t=.75+hash(row,col,5)*.4,v=(e<.25?70:150+fbm(i/N*10,j/N*10,10,2,3)*90)*t;return[v,v*.97,v*.93]},true);
 const stoneN=normalTex(N,stoneH,5);
@@ -960,6 +963,8 @@ function updateSkyCycle(){
   const a=DAYKEYS[ki],b=DAYKEYS[ki+1],f=(h-a[0])/Math.max(.0001,b[0]-a[0]),L=i=>a[i]+(b[i]-a[i])*f,night=NIGHT=L(7),exp=L(6);
   const mix=(c,j)=>c.copy(KC[ki][j]).lerp(KC[ki+1][j],f);
   mix(FOGRAW,0);mix(skyU.uTop.value,1);mix(hemi.color,2);mix(hemi.groundColor,3);mix(sun.color,4);skyU.uSunC.value.copy(sun.color).multiplyScalar(1-night);
+  const north=WG.deepwildY-P.y,gloom=clamp(north/40,0,1)*(.5+.5*clamp(north/WG.deepwildY,0,1));
+  for(const c of[FOGRAW,skyU.uTop.value]){c.r*=1-.2*gloom;c.g*=1-.45*gloom;c.b*=1-.5*gloom}sun.color.g*=1-.1*gloom;sun.color.b*=1-.16*gloom;
   skyU.uHor.value.copy(FOGRAW);scene.fog.color.copy(FOGRAW);if(!useComposer())onScreen(scene.fog.color,exp*1.1);
   /* no bloom or grade on the low tier, and phones live there: give it more light and exposure */
   hemi.intensity=L(5)*(useComposer()?1:1.2+night*.15);renderer.toneMappingExposure=useComposer()?exp:exp*.88;if(grade)grade.uniforms.uExp.value=exp;
@@ -969,6 +974,7 @@ function updateSkyCycle(){
   put(SKYSUN,se,sAz);
   if(se>-1.5){put(SUN,Math.max(se,14),sAz);sun.intensity=L(9)}
   else{put(SUN,Math.max(me,34),mAz);sun.color.copy(MOONC);sun.intensity=NIGHTKEY[8]}
+  if(gloom)sun.intensity*=1-.22*gloom*(1-night);
   winMat.emissiveIntensity=.2+night*1.9;glowMat.color.setRGB(1,.56,.24).multiplyScalar(night*(useComposer()?3.4:1.8));
   starMat.opacity=night*.9;moonMat.opacity=night;moonHalo.material.opacity=night*.14;
   moon.position.setFromSphericalCoords(385,Math.PI/2-THREE.MathUtils.degToRad(me),THREE.MathUtils.degToRad(mAz));moonHalo.position.copy(moon.position);
@@ -1006,7 +1012,7 @@ let Q=QT.medium;
 function qTier(){if(QMODE!=='auto')return QMODE;const s=Math.min(innerWidth,innerHeight);return s>=760||innerWidth>=1150?'high':s>=420?'medium':'low'}
 function applyQuality(){Q=QT[qTier()]||QT.medium;QMOTES=Q.motes;cullNow=true;
   const sc=sun.shadow.camera;sc.left=sc.bottom=-Q.box;sc.right=sc.top=Q.box;sc.updateProjectionMatrix();renderer.shadowMap.needsUpdate=true;sun.shadow.mapSize.set(Q.shadow,Q.shadow);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}
-  [groundTex,stoneTex,roofTex,woodTex].forEach(t=>t.anisotropy=Q.shadow>=4096?8:4);
+  [stoneTex,roofTex,woodTex].forEach(t=>t.anisotropy=Q.shadow>=4096?8:4);
   renderer.toneMapping=useComposer()?THREE.NoToneMapping:THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.95;
   renderer.outputEncoding=useComposer()?THREE.LinearEncoding:THREE.sRGBEncoding;
   scene.traverse(o=>{if(o.material)o.material.needsUpdate=true});
@@ -1018,7 +1024,11 @@ const ro=new ResizeObserver(resize);ro.observe(cv);
 
 /* heights: flat village and paths, rolling hills in the wilds. Worked out a block at a time round
    wherever it is asked for (see stream.js). */
-const heights=makeHeights({tileAt:tl,W,H,hash,noise:vn});
+/* the fells and crags stand higher than the rest: sampled coarsely and blended, so no step shows */
+const RELIEF=[1,1,.7,1.35,1,1,1,1.6];
+const reliefAt=(x,y)=>{const u=x/24,v=y/24,i=Math.floor(u),j=Math.floor(v),fx=u-i,fy=v-j,q=(a,b)=>RELIEF[WG.region[clampi(b*24,0,H-1)*W+clampi(a*24,0,W-1)]];
+  return(q(i,j)*(1-fx)+q(i+1,j)*fx)*(1-fy)+(q(i,j+1)*(1-fx)+q(i+1,j+1)*fx)*fy};
+const heights=makeHeights({tileAt:tl,W,H,hash,noise:vn,relief:reliefAt});
 const hW=heights.hW;
 const gh=(fx,fy)=>hW(fx+.5,fy+.5);
 
@@ -1082,7 +1092,6 @@ const thatchTex=canvasTex(128,(i,j)=>{const streak=hash(Math.floor(i/3),0,11)*26
 const thatchMat=VC({map:thatchTex,normalMap:roofN,roughness:.95,side:THREE.DoubleSide});
 
 /* ---------- chunked world: terrain, grass, scenery and trees stream by distance ---------- */
-const TCOLS=[0x485c30,0x4a5440,0x7a6449,0xae9870,0x5e4430,0x6a6460,0x6a6258,0x5a4028,0x4a4430,0x5a554e,0x6e6a62,0x8a8478,0x6a6460].map(lin);
 /* Instanced shapes share their vertex buffers, and disposing one view would free them for all, so
    views are never disposed: a chunk that goes hands them back for the next one. */
 const LSPH=new THREE.Sphere(new THREE.Vector3(CH/2,1.5,CH/2),CH*.75+4),viewPool=new Map();
@@ -1093,7 +1102,12 @@ function dropInst(im){im.parent&&im.parent.remove(im);im.dispose&&im.dispose();v
 /* a mesh whose vertices are measured from the chunk's corner */
 const place=(ch,m)=>{m.position.set(ch.ox,0,ch.oz);ch.g.add(m);return m};
 const hFine=(wx,wz)=>hW(wx,wz)+(vn(wx*1.7,wz*1.7,77)-.5)*.06;
-const terrainMat=VC({map:groundTex,normalMap:groundN,normalScale:new THREE.Vector2(.8,.8),roughness:.96});
+/* the ground is painted a face at a time (models/ground.js), so it needs no textures */
+const terrainMat=VC({roughness:.97,flatShading:true});
+const objOn=(x,y)=>inb(x,y)?obj[id(x,y)]:null;
+const ground=makeGround(THREE,{W,H,tl,objAt:objOn,regionAt:(x,y)=>WG.region[clampi(Math.floor(y),0,H-1)*W+clampi(Math.floor(x),0,W-1)],deepwildY:WG.deepwildY,hFine,vn});
+/* everything that grows or lies about, baked a chunk at a time */
+const natMat=VC({roughness:.95,flatShading:true,side:THREE.DoubleSide});cutaway(natMat);
 const winMat=new THREE.MeshStandardMaterial({color:lin(0x20160c),emissive:lin(0xffa24a),emissiveIntensity:.9,roughness:.2,metalness:.3});
 cutaway(vegMat,'veg');
 thatchMat.color.setRGB(1.5,1.45,1.35);[rockMat,stdVC,woodMat,stoneMat,roofMat,thatchMat,timberMat,winMat].forEach(m=>cutaway(m));
@@ -1115,39 +1129,22 @@ const grassMat=VC({side:THREE.DoubleSide,roughness:1});windify(grassMat,1.1,0);
 /* a blade has one upward normal for both faces; three flips it on the back face, which drew half
    of all grass as black spikes */
 {const wind=grassMat.onBeforeCompile;grassMat.customProgramCacheKey=()=>'grass';grassMat.onBeforeCompile=(s,r)=>{wind.call(grassMat,s,r);s.fragmentShader=s.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n normal=normalize(vNormal);geometryNormal=normal;')}}
-const blade=(()=>{const bl=new THREE.BufferGeometry(),w=.035,h=.42;bl.setAttribute('position',new THREE.Float32BufferAttribute([-w,0,0,w,0,0,-w*.7,h*.55,0,w*.7,h*.55,0,0,h,0],3));bl.setAttribute('normal',new THREE.Float32BufferAttribute([0,1,0,0,1,0,0,1,0,0,1,0,0,1,0],3));
-  const cb=lin(0x2e3a1f),cm=lin(0x475a2e),ct=lin(0x6e7246);bl.setAttribute('color',new THREE.Float32BufferAttribute([cb.r,cb.g,cb.b,cb.r,cb.g,cb.b,cm.r,cm.g,cm.b,cm.r,cm.g,cm.b,ct.r,ct.g,ct.b],3));bl.setIndex([0,1,3,0,3,2,2,3,4]);return bl})();
-/* country that is not the green heartland colours the ground it covers (by REGION number) */
-const RTINT=[null,[0x26331f,.25],[0x2b3326,.55],[0x6e6658,.4],null,[0x55524a,.65],[0x3c3836,.75],[0x5c5a58,.5]].map(t=>t&&[lin(t[0]),t[1]]);
-const DEEPTINT=lin(0x3a2e2a);
-function buildTerrain(ch){const x0=ch.cx*CH,z0=ch.cz*CH,x1=Math.min(W,x0+CH),z1=Math.min(H,z0+CH),RES=2,nx=(x1-x0)*RES+1,nz=(z1-z0)*RES+1;
-  const pos=new Float32Array(nx*nz*3),nor=new Float32Array(nx*nz*3),col=new Float32Array(nx*nz*3),uvs=new Float32Array(nx*nz*2),c=new THREE.Color(),dry=lin(0x7a7246),rkc=lin(0x6c604c),moss=lin(0x3e5a24),e=.25;
-  for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const wx=x0+i/RES,wz=z0+j/RES,k=j*nx+i,h=hFine(wx,wz);pos[k*3]=wx-x0;pos[k*3+1]=h;pos[k*3+2]=wz-z0;uvs[k*2]=wx/2.5;uvs[k*2+1]=wz/2.5;
-    const gx=(hFine(wx+e,wz)-hFine(wx-e,wz))/(2*e),gz=(hFine(wx,wz+e)-hFine(wx,wz-e))/(2*e),nl=Math.hypot(gx,1,gz);nor[k*3]=-gx/nl;nor[k*3+1]=1/nl;nor[k*3+2]=-gz/nl;
-    const sx=wx-.5,sz=wz-.5,ti=Math.floor(sx),tj=Math.floor(sz),fx=sx-ti,fz=sz-tj;c.setRGB(0,0,0);
-    for(const[a,b,w]of[[ti,tj,(1-fx)*(1-fz)],[ti+1,tj,fx*(1-fz)],[ti,tj+1,(1-fx)*fz],[ti+1,tj+1,fx*fz]]){const q=TCOLS[tl(a,b)];c.r+=q.r*w;c.g+=q.g*w;c.b+=q.b*w}
-    const tx=clampi(Math.floor(wx),0,W-1),tz=clampi(Math.floor(wz),0,H-1),t=tl(tx,tz),n1=vn(wx*.18,wz*.18,31),n2=vn(wx*.9,wz*.9,41);
-    if(t===0)c.lerp(dry,THREE.MathUtils.smoothstep(n1,.45,.8)*.6).lerp(moss,THREE.MathUtils.smoothstep(n2,.6,.9)*.4);
-    if(t===0||t===3||t===6||t===8){const rt=RTINT[WG.region[id(tx,tz)]];if(rt)c.lerp(rt[0],rt[1]*(.6+n1*.6));if(wz<WG.deepwildY)c.lerp(DEEPTINT,.25+.2*n1)}
-    const sl=Math.abs(gx)+Math.abs(gz);if(sl>.7)c.lerp(rkc,Math.min(1,(sl-.7)*.8));
-    let f=.86+n2*.28;const on=obj[id(tx,tz)]?.t;if(on==='tree'||on==='stump')f*=.68;col[k*3]=c.r*f;col[k*3+1]=c.g*f;col[k*3+2]=c.b*f}
-  const idx=new Uint32Array((nx-1)*(nz-1)*6);let p=0;for(let j=0;j<nz-1;j++)for(let i=0;i<nx-1;i++){const a=j*nx+i,b=a+1,cc=a+nx,d=cc+1;idx[p++]=a;idx[p++]=cc;idx[p++]=b;idx[p++]=b;idx[p++]=cc;idx[p++]=d}
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('normal',new THREE.BufferAttribute(nor,3));g.setAttribute('color',new THREE.BufferAttribute(col,3));g.setAttribute('uv',new THREE.BufferAttribute(uvs,2));g.setIndex(new THREE.BufferAttribute(idx,1));g.computeBoundingSphere();
-  ch.terrain=new THREE.Mesh(g,terrainMat);ch.terrain.receiveShadow=true;place(ch,ch.terrain)}
-/* deadwood, ashlands and crags: nothing lush grows there */
-const waste_=(x,y)=>inb(x,y)&&WG.region[id(x,y)]>=5;
-function buildGrass(ch){const x0=ch.ox,z0=ch.oz,x1=Math.min(W,x0+CH),z1=Math.min(H,z0+CH),c=new THREE.Color();
-  const spots=[];for(let y=z0;y<z1;y++)for(let x=x0;x<x1;x++){const t=tl(x,y);if(t===0||(t===8&&hash(x,y,17)>.5))spots.push([x,y,t])}
-  const deep=z0+CH/2<WG.deepwildY,waste=waste_(x0+8,z0+8),ash=lin(0x5c5448);
-  if(spots.length){const per=waste?4:7,im=new THREE.InstancedMesh(view(blade),grassMat,spots.length*per),dryG=lin(0xb09c68);let n=0;
-    for(const[x,y,t]of spots)for(let k=0;k<per;k++){const px=x+hash(x*7+k,y,1),pz=y+hash(x,y*7+k,2),s=.6+hash(x,y,k+30)*.9;
-      _e.set((hash(k,x,y)-.5)*.5,hash(x+k,y,4)*6.28,0);_q.setFromEuler(_e);_m.compose(_v.set(px-x0,hW(px,pz)-.02,pz-z0),_q,_s.set(1,s*(t===8?1.6:1),1));im.setMatrixAt(n,_m);
-      c.setRGB(1,1,1).lerp(dryG,THREE.MathUtils.smoothstep(vn(px*.18,pz*.18,31),.45,.8)*.5);if(waste||deep)c.lerp(ash,waste?.7:.35);c.multiplyScalar(.8+hash(px*9,pz*9,5)*.4);im.setColorAt(n,c);n++}
-    im.receiveShadow=true;ch.grass=im;place(ch,im)}}
+function*buildTerrain(ch){
+  ch.terrain=new THREE.Mesh(yield*ground.mesh(ch.cx*CH,ch.cz*CH,CH),terrainMat);ch.terrain.receiveShadow=true;place(ch,ch.terrain)}
+const tuft=tuftGeometry(THREE);
+function buildGrass(ch){const x0=ch.ox,z0=ch.oz,list=tufts({tl,objAt:objOn,vn},ground,x0,z0,Math.min(W,x0+CH),Math.min(H,z0+CH),WG.deepwildY),c=new THREE.Color();
+  if(!list.length)return;const im=new THREE.InstancedMesh(view(tuft),grassMat,list.length);
+  list.forEach(([px,pz,sx,sy,turn,r,g,b],n)=>{_e.set(0,turn,0);_q.setFromEuler(_e);_m.compose(_v.set(px-x0,hW(px,pz)-.02,pz-z0),_q,_s.set(sx,sy,sx));im.setMatrixAt(n,_m);im.setColorAt(n,c.setRGB(r,g,b))});
+  im.receiveShadow=true;ch.grass=im;place(ch,im)}
 const homely=(x,y)=>SETT.some(s=>Math.abs(s.x-x)<s.r+22&&Math.abs(s.y-y)<s.r+22);
+const wilds=makeWilds({tl,objAt:objOn,hW,vn,country:ground.country,deepwildY:WG.deepwildY,homely});
+/* a chunk's clutter is written once and never read again, so only the GPU keeps it */
+function natMesh(ch,b,cast){const g=b.geometry(THREE,ch.ox,ch.oz);for(const k in g.attributes)g.attributes[k].onUpload(function(){this.array=null});
+  g.boundingSphere=LSPH; /* a chunk's own bounds do, and cost nothing to work out */
+  const m=new THREE.Mesh(g,natMat);m.castShadow=cast;m.receiveShadow=true;place(ch,m);return m}
 /* walls, fences, rocks and small plants, four rows of tiles to a slice */
 function*buildScenery(ch){const x0=ch.ox,z0=ch.oz,x1=Math.min(W,x0+CH),z1=Math.min(H,z0+CH);
-  const st=[],wd=[],rk=[],vg=[],wn=[],tm=[];
+  const st=[],wd=[],rk=[],vg=[],wn=[],tm=[],low=builder(),tall=builder();
   for(let y=z0;y<z1;y++){if(y>z0&&!((y-z0)&3))yield;for(let x=x0;x<x1;x++){const t=tl(x,y),h=hash(x,y,13),gy=hW(x+.5,y+.5);
     if(t===5){const hi2=houseAt.get(id(x,y)),wh=hi2!==undefined?houseInfo[hi2].wallH:1.78,isBank=hi2!==undefined&&houseInfo[hi2].kind==='bank';
       st.push([Bx(1,.98,1),h>.5?0xa39c92:0x948d84,x+.5,.49,y+.5,1,1,1,0,0,0,.1]);
@@ -1163,40 +1160,9 @@ function*buildScenery(ch){const x0=ch.ox,z0=ch.oz,x1=Math.min(W,x0+CH),z1=Math.m
           if(ny)wd.push([Bx(1.08,.15,.2),0x3a2818,x+.5,wh-.06,y+.5]);else wd.push([Bx(.2,.15,1.08),0x3a2818,x+.5,wh-.06,y+.5])}}}}
     else if(t===12){const by=hW(x+.5,y+.5)-.1;st.push([Bx(1,2.9,1),h>.5?0x8f887e:0x857e74,x+.5,by+1.45,y+.5,1,1,1,0,0,0,.12]);if((x+y)%2)st.push([Bx(.5,.45,1.02),0x7a736a,x+.5,by+3.1,y+.5]);
       const hz=tl(x-1,y)===12||tl(x+1,y)===12,vt=tl(x,y-1)===12||tl(x,y+1)===12;if(hz&&vt){st.push([Cy(.95,1.05,4,12),0x8a837a,x+.5,by+2,y+.5,1,1,1,0,0,0,.1]);wd.push([Co(1.25,1.6,12),0x3e4452,x+.5,by+4.8,y+.5])}}
-    else if(t===9){const hh=1.2+h*1.1;rk.push([disp(Ic(.75,1),1.6,.22,h*9),h>.5?0x55504a:0x4a4642,x+.5,gy+hh*.4,y+.5,1,hh/1.4,1,h*6,0,0,.18]);rk.push([Bx(.85,.5,.8),0x4e4a44,x+.5+(hash(x,y,571)-.5)*.5,gy+hh*.16,y+.5+(hash(y,x,571)-.5)*.5,1,1,1,hash(x,y,573)*.8,0,0,.1]);if(h>.45)rk.push([Bx(.7,.16,.66),0x3f3b36,x+.5,gy+hh*.52,y+.5,1,1,1,hash(x,y,577)*.8,0,0,.08]);if(h>.6)rk.push([disp(Ic(.4,1),2,.25,h*3),0x5c5750,x+.5+(h-.6),gy+hh*.85,y+.4,1,.8,1,h*4])}
     else if(t===7){for(let k=0;k<4;k++)wd.push([Bx(.235,.07,1.02),hash(x,k,y)>.5?0x6a4a2e:0x5a3e26,x+.125+k*.25,.17,y+.5,1,1,1,0,(hash(k,x)-.5)*.04]);
       for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){if(tl(x+dx,y+dy)!==1)continue;const ox=x+.5+dx*.46,oz=y+.5+dy*.46,ry=dx?Math.PI/2:0;wd.push([Bx(1.02,.08,.09),0x5a3e24,ox,.82,oz,1,1,1,ry]);wd.push([Bx(1.02,.06,.07),0x5a3e24,ox,.52,oz,1,1,1,ry]);wd.push([Cy(.06,.07,.85,6),0x4a3220,ox,.5,oz])}}
-    else if(t===8&&h>.72){for(let k=0;k<5;k++)vg.push([Cy(.012,.02,.9+hash(k,x,y)*.5,4),0x6a7038,x+.2+hash(x,y,k+3)*.6,gy+.45,y+.2+hash(y,x,k+3)*.6,1,1,1,0,(hash(k,y)-.5)*.3])}
-    else if(t===8&&h>.6){for(let k=0;k<2;k++){const mx=x+.25+hash(x,y,k+71)*.5,mz=y+.25+hash(y,x,k+71)*.5;vg.push([Cy(.012,.02,.07,5),0xe8e0cc,mx,gy+.1,mz]);vg.push([Sp(.05,7,5),0x3fd8d8,mx,gy+.15,mz,1,.55,1,0,0,0,.1])}}
-    else if((t===2||t===3||t===10)&&h>.88)rk.push([disp(Ic(.1,0),2,.3,h),0x8a8478,x+hash(x,y,3),gy+.03,y+hash(y,x,3),1,.5,1,h*5]);
-    else if(t===0&&!obj[id(x,y)]){const bare=waste_(x,y),meadow=!bare&&y>=WG.deepwildY&&vn(x*.055,y*.055,77)>.52;
-      if(h>.9965){const ry=hash(x,y,81)*3.1;wd.push([Cy(.09,.11,1.15,7),0x5a4230,x+.5,gy+.1,y+.5,1,1,1,Math.PI/2,0,ry,.15]);wd.push([Cy(.085,.085,.03,9),0xb39468,x+.5+Math.sin(ry)*.58,gy+.1,y+.5+Math.cos(ry)*.58,1,1,1,Math.PI/2,0,ry,0])}
-      if(h>.968){const bn=4+Math.floor(hash(x,y,83)*3);for(let k=0;k<bn;k++)vg.push([disp(Ic(.17+hash(x,k,y+7)*.14,0),1.8,.16,k+x),(bare?[0x3a332a,0x453a2c,0x2e2a24,0x4a4132]:[0x39512a,0x446231,0x2f4623,0x4d7038])[k%4],x+.3+hash(x,y,k+101)*.4,gy+.17+hash(k,x,y)*.13,y+.3+hash(y,x,k+101)*.4,1,.78,1,hash(k,y)*3,0,0,.12]);
-        if(!bare&&hash(x,y,99)>.5)for(let k=0;k<6;k++)vg.push([Sp(.028,5,4),hash(k,x,y)>.5?0xb03040:0x6e3a8a,x+.25+hash(x,y,k+111)*.5,gy+.32+hash(k,y,x)*.18,y+.25+hash(y,x,k+111)*.5])}
-      else if(meadow&&h>.88){const fcols=[0xd84a3a,0xf2e06b,0xe8e4f0,0xe88ab0,0xb48ad0,0x7ab0e8];
-        for(let k=0;k<10;k++){const fx=x+.15+hash(x,y,k+201)*.7,fz=y+.15+hash(y,x,k+201)*.7,fh=.2+hash(k,x,y+5)*.14;
-          vg.push([Cy(.006,.011,fh,4),0x4a6a30,fx,gy+fh/2,fz]);
-          vg.push([Ic(.034,0),fcols[Math.floor(hash(x,y,k+221)*6)],fx,gy+fh+.02,fz,1,.8,1,0,0,0,.1])}}
-      else if(h>.93)for(let k=0;k<3;k++){const mx=x+.25+hash(x,y,k+55)*.5,mz=y+.25+hash(y,x,k+55)*.5;vg.push([Cy(.014,.02,.09,5),0xe8e0cc,mx,gy+.12,mz]);vg.push([Sp(.055,7,5),k?0x8a5a3a:0xb03a2a,mx,gy+.17,mz,1,.55,1,0,0,0,.12])}
-      else if(h>.885){for(let k=0;k<7;k++){const a=k*.9+hash(x,y,61)*2;vg.push([Cy(.004,.05,.62,4),[0x3f7a34,0x4c8a3a,0x356b2c][k%3],x+.5+Math.cos(a)*.09,gy+.17,y+.5+Math.sin(a)*.09,1,1,.3,-a,(hash(k,x)-.5)*.2,.85,.15]);
-        if(k<4){const a2=a+.45;vg.push([Cy(.003,.035,.4,4),0x4c8a3a,x+.5+Math.cos(a2)*.05,gy+.13,y+.5+Math.sin(a2)*.05,1,1,.3,-a2,0,1,.15])}}}
-      else if(h>.8)for(let k=0;k<3;k++)rk.push([disp(Ic(.06,0),2,.3,k+x),0x8a8478,x+.2+hash(x,y,k+91)*.6,gy+.02,y+.2+hash(y,x,k+91)*.6,1,.45,1,hash(k,y)*5]);
-      if(hash(x,y,23)>.9)for(let k=0;k<5;k++)vg.push([Co(.055,.34+hash(k,x,y)*.22,4),[0x55702e,0x68803a,0x47632a][k%3],x+.2+hash(x,y,k+231)*.6,gy+.2,y+.2+hash(y,x,k+231)*.6,1,1,.55,(hash(k,y,x)-.5)*.5,0,(hash(k,x,y)-.5)*.5,.15]);
-      if([[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>tl(x+dx,y+dy)===1)&&hash(x,y,241)>.45){const nb2=3+Math.floor(hash(x,y,243)*3);
-        for(let k=0;k<nb2;k++){const bx2=x+.2+hash(x,y,k+251)*.6,bz2=y+.2+hash(y,x,k+251)*.6,bh=.9+hash(k,x,y+9)*.5;
-          vg.push([Cy(.012,.02,bh,5),0x5a7038,bx2,gy+bh/2,bz2]);
-          if(k%2)vg.push([Cy(.032,.032,.24,7),0x6a4a26,bx2,gy+bh-.05,bz2])}}
-      if(hash(x,y,29)>.9)for(let k=0;k<3;k++){const cx2=x+.25+hash(x,y,k+261)*.5,cz2=y+.25+hash(y,x,k+261)*.5;
-        vg.push([Cy(.15,.17,.035,9),k%2?0x3c6028:0x356324,cx2,gy+.03,cz2,1,1,1,0,0,0,.1]);
-        vg.push([Sp(.022,5,4),0x9fc46a,cx2+(hash(k,x,y)-.5)*.16,gy+.06,cz2+(hash(k,y,x)-.5)*.16])}
-      if(hash(x,y,31)>(homely(x,y)?.93:.992)){const la=hash(x,y,311)*3.1;
-        for(const[ox,oz,ly]of[[0,0,.1],[.06,.3,.1],[.03,.15,.3]])wd.push([Cy(.09,.1,1.05,8),0x503a2a,x+.5+ox,gy+ly,y+.5+oz,1,1,1,la,0,Math.PI/2,.15]);
-        for(const sd2 of[-1,1])wd.push([Cy(.095,.095,.03,9),0xb39468,x+.5-Math.cos(la)*.53*sd2,gy+.1,y+.5+Math.sin(la)*.53*sd2,1,1,1,la,0,Math.PI/2,0])}}
-      if((t===2||t===3||t===10)&&hash(x,y,43)>.5)for(let k=0;k<3;k++)vg.push([disp(Ic(.08+hash(k,x,y)*.05,0),1.8,.3,k),k%2?0x6a5136:0x59422c,x+.2+hash(x,y,k+401)*.6,gy+.03,y+.2+hash(y,x,k+401)*.6,1,.5,1,hash(k,y)*5,0,0,.2]);
-      else if(t===8&&hash(x,y,47)>.6)for(let k=0;k<2;k++)vg.push([disp(Ic(.09,0),1.8,.3,k+7),0x63502f,x+.25+hash(x,y,k+411)*.5,gy+.03,y+.25+hash(y,x,k+411)*.5,1,.5,1,hash(k,x)*5,0,0,.2]);
-      if(t===0&&!obj[id(x,y)]&&[[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>tl(x+dx,y+dy)===9)&&hash(x,y,53)>.4){const nb3=2+Math.floor(hash(x,y,541)*3);
-        for(let k=0;k<nb3;k++)rk.push([disp(Ic(.2+hash(x,k,y+3)*.26,1),2,.24,k+x),[0x6b675f,0x5b5750,0x77726a][k%3],x+.3+hash(x,y,k+551)*.45,gy+.08,y+.3+hash(y,x,k+551)*.45,1,.75,1,hash(k,y,x)*6,0,0,.16])}
-      else if(t===0&&!obj[id(x,y)]&&hash(x,y,41)>.965)for(let k=0;k<3;k++)rk.push([disp(Ic(.22+hash(x,k,y+5)*.2,1),2,.24,k+y),[0x6b675f,0x5b5750][k%2],x+.3+hash(x,y,k+561)*.4,gy+.08,y+.3+hash(y,x,k+561)*.4,1,.78,1,hash(k,x,y)*6,0,0,.16])}
+    else wilds.tile(low,tall,x,y,t)}
   }
   yield;
   const around=housesNear(ch.cx,ch.cz);
@@ -1227,6 +1193,8 @@ function*buildScenery(ch){const x0=ch.ox,z0=ch.oz,x1=Math.min(W,x0+CH),z1=Math.m
       wd.push([Bx(.06,.36,.36),0x3a2c1c,tx2+.5,gy3+.18,ty2+.5,1,1,1,ry2,0,0,.03]);
     }else for(const[ox,oz,ly]of[[0,0,.1],[.05,.24,.1],[.02,.12,.29]])wd.push([Cy(.085,.095,1,8),0x503a2a,tx2+.5+ox,gy3+ly,ty2+.5+oz,1,1,1,wx?0:Math.PI/2,0,Math.PI/2,.12])}
   for(const[a,m]of[[st,stoneMat],[wd,woodMat],[rk,rockMat],[vg,vegMat],[tm,timberMat]])if(a.length){yield;const g=shade(new THREE.Mesh(mk(a,x0,z0),m));g.position.set(x0,0,z0);ch.bake.push(g)}
+  if(low.pos.length){yield;ch.low=natMesh(ch,low,false)}
+  if(tall.pos.length){yield;natMesh(ch,tall,true)}
   if(wn.length){for(const p of wn)ch.windows.push([p[2],p[4]]);const g=new THREE.Mesh(mk(wn,x0,z0),winMat);g.position.set(x0,0,z0);ch.bake.push(g)}}
 /* Per-building facts the renderer needs: wall height and roof kind by settlement type
    (villages stay low and thatched; towns and cities stand two storeys under slate). */
@@ -1377,60 +1345,13 @@ function houseBank(ch,hi){const[x0,y0,x1,y1,c,kind]=HOUSES[hi];if(kind!=='bank')
   g.add(new THREE.Mesh(mk(wood),woodMat));g.add(new THREE.Mesh(mk(dark),stdVC));shade(g);ch.bake.push(g)}
 
 /* trees and rocks: instanced per chunk */
-const shC=(c,f)=>{const rr=Math.min(255,((c>>16)&255)*f)|0,gg=Math.min(255,((c>>8)&255)*f)|0,bb=Math.min(255,(c&255)*f)|0;return(rr<<16)|(gg<<8)|bb};
-function treeRoots(p,trunk,seed=0,n=5){for(let k=0;k<n;k++){const a=k/n*6.283+seed;p.push([Bx(.17,.36,.11),shC(trunk,.72),Math.cos(a)*.19,.1,Math.sin(a)*.19,1,1,1,-a,0,0,.12])}}
-function pineGeo(){const p=[[Cy(.05,.15,2.4,7),0x3b2a1e,0,1.2,0,1,1,1,0,0,0,.25],[Cy(.17,.26,.3,8),0x3b2a1e,0,.15,0,1,1,1,0,0,0,.2]];treeRoots(p,0x3b2a1e,1);
-  for(let i=0;i<6;i++){const r=1.05-i*.15;p.push([disp(Co(r,1,9),2.2,.13,i*3),[0x1c2e1c,0x22381f,0x284024,0x2c4627,0x33502b,0x3a5a30][i],0,.9+i*.45,0,1,1,1,i,0,0,.2])}return mk(p)}
-function coniferGeo(trunk,leaves,seed=0,extra=[]){const p=[[Cy(.06,.17,2.5,7),trunk,0,1.25,0,1,1,1,0,0,0,.25],[Cy(.16,.24,.3,8),trunk,0,.15,0,1,1,1,0,0,0,.2]];treeRoots(p,trunk,seed);
-  for(let i=0;i<8;i++){const r=1.12-i*.125;p.push([disp(Co(r,1.02,9),2.2,.13,i*3+seed),leaves[i%leaves.length],0,.92+i*.4,0,1,1,1,i+seed,0,0,.2])}return mk([...p,...extra])}
-function ashGeo(){const p=[[Cy(.07,.16,2.7,8),0x847a68,0,1.35,0,1,1,1,0,0,0,.2],[Cy(.15,.22,.3,8),0x847a68,0,.15,0,1,1,1,0,0,0,.2]];treeRoots(p,0x847a68,2,4);
-  for(let k=0;k<3;k++)p.push([Cy(.025,.06,1.15,6),0x96876e,Math.cos(k*2.1)*.26,2.6,Math.sin(k*2.1)*.26,1,1,1,-k*2.1,0,.45,.2]);
-  const pal=[0x5c6a36,0x697844,0x505c32,0x74824c];
-  p.push([disp(Ic(.46,0),1.6,.13,3),pal[1],0,3.35,0,1,.85,1,0,0,0,.15]);
-  for(let k=0;k<5;k++){const a=k*1.256+1;p.push([disp(Ic(.34+hash(k,3)*.12,0),1.6,.13,k+4),pal[k%4],Math.cos(a)*.42,3.05+(hash(k,4)-.5)*.3,Math.sin(a)*.42,1,.85,1,0,0,0,.15])}
-  for(let k=0;k<3;k++){const a=k*2.1+.6;p.push([disp(Ic(.26,0),1.6,.13,k+9),pal[(k+2)%4],Math.cos(a)*.55,2.8,Math.sin(a)*.55,1,.85,1,0,0,0,.15])}
-  return mk(p)}
-function broadGeo(trunk,leaves,seed=0,spread=1,extra=[],o={}){const cluster=o.cluster??.55,crownY=o.crownY??2.62,tr=o.trunkR??1,p=[];
-  if(o.gnarl){p.push([Cy(.11*tr,.24*tr,1.15,8),trunk,0,.57,0,1,1,1,0,0,.05,.2],[Cy(.09*tr,.12*tr,1.1,8),trunk,.06,1.6,.02,1,1,1,.5,0,-.08,.2],[Cy(.07*tr,.1*tr,1,8),trunk,.01,2.45,.05,1,1,1,1,0,.1,.2])}
-  else p.push([Cy(.1*tr,.23*tr,2.25,8),trunk,0,1.12,0,1,1,1,0,0,0,.2]);
-  p.push([Cy(.2*tr,.3*tr,.34,8),trunk,0,.17,0,1,1,1,0,0,0,.2]);treeRoots(p,trunk,seed,o.gnarl?4:5);
-  const nb=o.gnarl?4:5;
-  for(let k=0;k<nb;k++){const a=k*(6.283/nb)+seed;p.push([Cy(.032,.078,1.15,6),trunk,Math.cos(a)*.32,2.02,Math.sin(a)*.32,1,1,1,-a,0,.78,.2])}
-  const cl=(R,x,y,z,ci,sy2=.85)=>p.push([disp(Ic(R,0),1.6,o.crystal?.06:.13,seed+ci*7),leaves[ci%leaves.length],x,y,z,1,o.crystal?1.45:sy2,1,0,0,0,.15]);
-  cl(cluster*1.12,0,crownY+.38,0,1);
-  for(let k=0;k<5;k++){const a=k*1.256+seed;cl(cluster*(.82+hash(k,seed+1)*.3),Math.cos(a)*.52*spread,crownY+(hash(k,seed+2)-.5)*.22,Math.sin(a)*.52*spread,k+2)}
-  if(!o.sparse)for(let k=0;k<4;k++){const a=k*1.57+seed*.7;cl(cluster*.68,Math.cos(a)*.78*spread,crownY-.38,Math.sin(a)*.78*spread,k+3)}
-  const un=o.sparse?1:2;
-  for(let k=0;k<un;k++){const a=k*2.4+seed;cl(cluster*.5,Math.cos(a)*.34*spread,crownY-.55,Math.sin(a)*.34*spread,k+4)}
-  return mk([...p,...extra])}
-function rockGeo(base,ore,s,style='chunk'){const p=[];
-  const sh=(c,f)=>{const rr=Math.min(255,((c>>16)&255)*f)|0,gg=Math.min(255,((c>>8)&255)*f)|0,bb=Math.min(255,(c&255)*f)|0;return(rr<<16)|(gg<<8)|bb};
-  const R=(r,x,y,z,ci,f=1)=>p.push([disp(Ic(r,1),2.2,.22,s+ci),sh(base,f),x,y,z,1,.72,1,hash(ci,s)*6.28,0,0,.18]);
-  R(.52,0,.3,0,0);R(.31,.4,.17,.14,1,.92);R(.27,-.37,.15,-.1,2,1.05);R(.21,.08,.13,-.4,3,.88);if(s%2)R(.17,-.18,.11,.4,4,.97);
-  if(ore){
-    if(style==='crystal')for(let k=0;k<6;k++){const a=k*1.13+s;p.push([Ic(.075,0),ore,Math.cos(a)*.3,.36+hash(k,s+5)*.22,Math.sin(a)*.3,1,2.1,1,a,0,(hash(k,s+6)-.5)*.7,.1])}
-    else if(style==='band')for(let k=0;k<3;k++)p.push([Bx(.78-k*.1,.075,.56-k*.07),ore,0,.2+k*.17,0,1,1,1,(hash(k,s+7)-.5)*.3,(hash(k,s+8)-.5)*.24,(hash(k,s+9)-.5)*.3,.08]);
-    else if(style==='crack'){for(let k=0;k<6;k++){const a=k*1.25+s;p.push([Bx(.022,.26,.1),ore,Math.cos(a)*.4,.33,Math.sin(a)*.4,1,1,1,-a,(hash(k,s+3)-.5)*.9,.4,.05])}
-      p.push([Bx(.022,.34,.12),ore,.1,.37,.3,1,1,1,.6,.3,.2,.05]);p.push([Bx(.022,.3,.1),ore,-.25,.31,-.28,1,1,1,2.2,-.4,.3,.05])}
-    else for(let k=0;k<6;k++){const a=k*1.7+s,e=.3+hash(k,s)*.7;p.push([disp(Ic(.1+hash(k,s+2)*.05,0),3,.25,k),ore,Math.cos(a)*.44*Math.cos(e),.3+Math.sin(e)*.28,Math.sin(a)*.44*Math.cos(e),1,.85,1,a,0,0,.12])}
-  }
-  return mk(p)}
+/* trees and rocks: instanced per chunk (shapes in models/trees.js and models/rocks.js) */
+const WOODS=makeTrees(THREE),ORES=makeOres(THREE);
 const GEO={
-  pine:pineGeo(),
-  ash:ashGeo(),
-  oak:broadGeo(0x4a3624,[0x3d5a26,0x4a6a2e,0x557436,0x425f28],2,1.12,[],{cluster:.62,crownY:2.5,trunkR:1.18}),
-  yew:coniferGeo(0x4a2a20,[0x1e3320,0x263d26,0x2e4a2c,0x354f30],3,Array.from({length:6},(_,k)=>{const a=k*1.9;return[Sp(.032,5,4),0xa02828,Math.cos(a)*.5,1.5+hash(k,31)*1.1,Math.sin(a)*.5]})),
-  ironwood:broadGeo(0x3a2f28,[0x4a5a3a,0x55684a,0x3f5034,0x647454],4,.85,[],{gnarl:1,cluster:.46,sparse:1,crownY:2.55}),
-  silverbark:broadGeo(0xd8dde0,[0x9ab8a8,0xaec8b8,0x8aa898,0xc0d4c4],5,1.02,[],{cluster:.5,crownY:2.7}),
-  ghostwood:broadGeo(0xc9e6ee,[0xbfe8f2,0xd8f4fa,0xa8dcea,0xe8fbff],6,.95,Array.from({length:6},(_,k)=>{const a=k*1.7,len=.5+hash(k,41)*.45;return[Cy(.008,.014,len,4),0xd8f4fa,Math.cos(a)*.58,2.62-len/2,Math.sin(a)*.58,1,1,1,(hash(k,43)-.5)*.2,0,(hash(k,44)-.5)*.2,.1]})),
-  starwood:broadGeo(0x241d3d,[0x1c2450,0x232c5e,0x2c386e,0x39477e],7,1.05,Array.from({length:6},(_,k)=>{const a=k*2.3;return[Sp(.045,6,5),k%2?0xf0d878:0x9fd8ff,Math.cos(a)*.55,1.6+hash(k,51)*1.6,Math.sin(a)*.55]})),
-  celestial:broadGeo(0x1e4a56,[0x2aa8bc,0x37c8dc,0x5fe0ea,0x8ff2fa],8,1.08,Array.from({length:5},(_,k)=>{const a=k*1.9+.5;return[Sp(.06,6,5),k%2?0xf0d878:0x7ab0ff,Math.cos(a)*.6,2.3+hash(k,61)*.6,Math.sin(a)*.6]})),
+  ...WOODS.geo,...ORES.geo,
   stump:mk([[Cy(.2,.28,.4,10),0x4a3628,0,.2,0,1,1,1,0,0,0,.2],[Cy(.19,.19,.02,10),0xb39468,0,.41,0],[Cy(.1,.12,1.5,8),0x4a3628,.95,.12,.18,1,1,1,0,0,Math.PI/2,.2],[Cy(.105,.105,.03,9),0xb39468,.19,.12,.18,1,1,1,0,0,Math.PI/2,0],[Cy(.03,.05,.34,6),0x4a3628,1.15,.3,.18,1,1,1,0,0,.5,.2],[Cy(.11,.13,.32,9),0x503a2a,.45,.13,.62,1,1,1,0,Math.PI/2,0,.2],[Cy(.115,.115,.03,9),0xb39468,.45,.13,.79,1,1,1,0,Math.PI/2,0,0]]),
-  tin:rockGeo(0x6b6760,0xc8ccd0,11,'chunk'),copper:rockGeo(0x66584e,0xc8743a,12,'band'),iron:rockGeo(0x5a534c,0x9a7a66,13,'chunk'),coal:rockGeo(0x4a4642,0x17171a,14,'band'),
-  cobalt:rockGeo(0x4c5058,0x3f6db0,15,'crystal'),gold:rockGeo(0x6a6050,0xe0b030,16,'chunk'),gloomstone:rockGeo(0x443c52,0x8a64c8,17,'crystal'),void:rockGeo(0x242832,0x3fe0e0,18,'crack'),
-  rust:rockGeo(0x6b6760,0xa8542a,1,'chunk'),grey:rockGeo(0x55524f,0xa8c4d8,2,'chunk'),dusk:rockGeo(0x3e3c44,0x6a78c8,3,'crystal'),
   rockx:mk([[disp(Ic(.42,1),2.4,.25,3),0x57534d,0,.15,0,1,.48,1,0,0,0,.2],[disp(Ic(.24,1),2.4,.25,4),0x4c4844,.34,.08,.12,1,.5,1,1,0,0,.2],[disp(Ic(.19,1),2.4,.25,5),0x615d57,-.3,.07,-.14,1,.5,1,2,0,0,.2]]),
-  deadtree:deadtreeGeo(),ruin0:ruinGeo(0),ruin1:ruinGeo(1),ruin2:ruinGeo(2),standingstone:stoneGeo(),cairn:cairnGeo(),wildsign:wildsignGeo()};
+  ruin0:ruinGeo(0),ruin1:ruinGeo(1),ruin2:ruinGeo(2),standingstone:stoneGeo(),cairn:cairnGeo(),wildsign:wildsignGeo()};
 /* which of them are plain props: no far shape of their own, and not scaled like growing things */
 const PROPK={ruin0:rockMat,ruin1:rockMat,ruin2:rockMat,standingstone:rockMat,cairn:rockMat,wildsign:stdVC,deadtree:stdVC};
 /* the old things scattered through the country */
@@ -1438,11 +1359,6 @@ function ruinGeo(v){const p=[],hs=[[1.35,.9,.55],[.5,.75,1.6],[1.1,.35,.8]][v];
   for(let k=0;k<3;k++){const x=-.33+k*.33,h=hs[k];p.push([Bx(.34,h,.42),[0x6e6a62,0x625e57,0x77736a][(k+v)%3],x,h/2-.04,0,1,1,1,0,0,0,.16]);p.push([Bx(.2+hash(k,v,3)*.1,.16,.34),0x55514a,x+.04,h+.02,0,1,1,1,hash(k,v)*.6,0,(hash(v,k)-.5)*.3,.1])}
   for(let k=0;k<4;k++)p.push([disp(Ic(.12+hash(k,v,5)*.08,0),2,.3,k+v),0x5c5850,-.4+hash(k,v,6)*.8,.06,(k%2?1:-1)*(.3+hash(v,k,7)*.15),1,.7,1,k,0,0,.14]);
   p.push([disp(Ic(.14,0),2,.3,v),0x3f4a2a,-.3+v*.3,.04,.24,1.4,.4,1,v,0,0,.2]);return mk(p)}
-function deadtreeGeo(){const p=[[Cy(.07,.19,1.5,7),0x4a423a,0,.75,0,1,1,1,0,0,.04,.22],[Cy(.04,.07,1.2,6),0x564d44,-.04,2,.02,1,1,1,0,.05,-.1,.22],[Cy(.015,.04,.7,5),0x5e544a,.04,2.82,.06,1,1,1,0,.15,.18,.2]];treeRoots(p,0x3c342d,3,4);
-  for(const[y,a,len,t]of[[1.35,.4,.95,.9],[1.75,2.5,.8,1.05],[2.2,4.4,.7,.75],[2.5,1.4,.55,1.1]]){const r=Math.sin(t)*len/2,up=Math.cos(t)*len/2;
-    p.push([Cy(.018,.05,len,5),0x514840,Math.cos(a)*r,y+up,Math.sin(a)*r,1,1,1,-a,0,-t,.2]);
-    p.push([Cy(.008,.018,len*.45,4),0x5e544a,Math.cos(a)*r*2,y+up*2+len*.14,Math.sin(a)*r*2,1,1,1,-a,0,-t*.3,.2])}
-  return mk(p)}
 function stoneGeo(){return mk([[disp(Cy(.2,.36,1.75,6),2,.09,4),0x66625c,0,.84,0,1,1,.62,0,0,.05,.16],[disp(Ic(.21,0),2,.2,5),0x716d66,.01,1.72,0,1,.6,.65,0,0,0,.14],
   [Bx(.05,.55,.02),0x35322e,0,1.12,.19],[Bx(.24,.05,.02),0x35322e,0,1.22,.19],[disp(Ic(.2,0),2,.3,6),0x3f4a2a,-.14,.12,.18,1.3,.5,1,0,0,0,.2],[disp(Ic(.13,0),2,.3,7),0x4a4e34,.2,.5,.12,1,1,.5,0,0,0,.2]])}
 function cairnGeo(){const p=[];[[.42,.12,0],[.33,.36,1],[.25,.56,2],[.19,.73,3],[.12,.87,4]].forEach(([r,y,k])=>p.push([disp(Ic(r,1),2.2,.16,k+9),k%2?0x6b675f:0x58544e,(hash(k,9)-.5)*.1,y,(hash(9,k)-.5)*.1,1,.52,1,k*1.3,0,0,.18]));
@@ -1453,30 +1369,21 @@ function wildsignGeo(){return mk([[Cy(.055,.08,1.75,7),0x2e2218,0,.87,0,1,1,1,0,
   [Bx(.62,.055,.04),0xb8ae96,0,1.22,.12,1,1,1,0,0,.24],[Bx(.62,.055,.04),0xb8ae96,0,1.22,.12,1,1,1,0,0,-.24],[Cy(.02,.02,.2,5),0x241a12,-.3,1.82,.07],[Cy(.02,.02,.2,5),0x241a12,.3,1.84,.07],
   [disp(Ic(.14,0),2,.3,1),0x5c5850,.1,.05,.06,1,.6,1],[disp(Ic(.1,0),2,.3,2),0x514d46,-.14,.04,-.05,1,.6,1],[Bx(.13,.42,.02),0x7a1c14,.36,.88,.09,1,1,1,0,0,.1,.15]])}
 /* far shapes live at the end of each geometry's own index, so switching is just a draw range */
-const NEARN={};
-for(const k in GEO){if(k==='stump'||k==='rockx'||PROPK[k])continue;const g=GEO[k],bb=(g.computeBoundingBox(),g.boundingBox),col=g.attributes.color,pos=g.attributes.position,h=bb.max.y;
-  const tree=TREE_KINDS.includes(k)||k==='pine',pick=(lo,hi)=>{let r=0,gr=0,b=0,n=0;for(let i=0;i<pos.count;i++){const y=pos.getY(i)/h;if(y<lo||y>hi)continue;r+=col.getX(i);gr+=col.getY(i);b+=col.getZ(i);n++}n=n||1;return new THREE.Color(r/n,gr/n,b/n).convertLinearToSRGB().getHex()};
-  const p=[];
-  if(!tree){const c=pick(0,1);p.push([Ic(.56,0),c,0,.27,0,1,.72,1],[Ic(.32,0),c,.38,.16,.14,1,.72,1,1])}
-  else{const trunk=pick(0,.2),leaf=pick(.55,1),w=Math.min(bb.max.x-bb.min.x,bb.max.z-bb.min.z)/2;p.push([new THREE.CylinderGeometry(.08,.2,h*.6,5,1,true),trunk,0,h*.3,0]);
-    if(k==='pine'||k==='yew')for(let i=0;i<3;i++)p.push([Co(w*(1-i*.26),h*.36,7),leaf,0,h*(.46+i*.2),0,1,1,1,i]);
-    else{p.push([Ic(w*.6,0),leaf,0,h*.8,0,1,.85,1]);for(let i=0;i<4;i++){const a=i*1.57+.4;p.push([Ic(w*.45,0),shC(leaf,i%2?.9:1.08),Math.cos(a)*w*.52,h*.72,Math.sin(a)*w*.52,1,.85,1,i])}}}
-  const lo=mk(p),n0=pos.count,out=new THREE.BufferGeometry();
-  for(const a of['position','normal','color','uv']){const A=g.attributes[a],B=lo.attributes[a],m=new Float32Array(A.array.length+B.array.length);m.set(A.array);m.set(B.array,A.array.length);out.setAttribute(a,new THREE.BufferAttribute(m,A.itemSize))}
-  const ia=g.index.array,ib=lo.index.array,ix=Array.from(ia);for(let i=0;i<ib.length;i++)ix.push(ib[i]+n0);out.setIndex(ix);out.computeBoundingSphere();
-  NEARN[k]=[ia.length,ib.length];GEO[k]=out;g.dispose();lo.dispose()}
+const NEARN={...WOODS.counts,...ORES.counts};
 {const draw=renderer.renderBufferDirect;renderer.renderBufferDirect=function(c,s,g,m,o,gr){const far=o.userData.far;
   if(far&&m.isMeshDepthMaterial){const{start,count}=g.drawRange;g.setDrawRange(far[0],far[1]);draw.call(this,c,s,g,m,o,gr);g.setDrawRange(start,count)}else draw.call(this,c,s,g,m,o,gr)}}
+const regionOf=i=>WG.region[i];
 const instKey=(o,i)=>!o?null:o.t==='tree'?o.k:o.t==='rock'?o.k:o.t==='ruin'?'ruin'+(i*7+((i/W)|0))%3:o.t==='stump'||o.t==='rockx'||PROPK[o.t]?o.t:null;
 const isTreeK=k=>TREE_KINDS.includes(k)||k==='pine'||k==='stump'||k==='deadtree';
 function rebuildChunkInst(ch){const x0=ch.ox,z0=ch.oz,x1=Math.min(W,x0+CH),z1=Math.min(H,z0+CH),list={};
-  for(let y=z0;y<z1;y++)for(let x=x0;x<x1;x++){const i=id(x,y),k=instKey(obj[i],i);if(k)(list[k]=list[k]||[]).push(i)}
+  const here=[],woods=new Set();for(let y=z0;y<z1;y++)for(let x=x0;x<x1;x++){const i=id(x,y),kind=instKey(obj[i],i);if(!kind)continue;here.push([i,x,y,kind]);if(TREE_KINDS.includes(kind))woods.add(kind)}
+  for(const[i,x,y,kind]of here){const k=shapeKey(kind,x,y,regionOf(i),y<WG.deepwildY,woods.size<3);(list[k]=list[k]||[]).push(i)}
   for(const k in ch.inst)if(!list[k]){dropInst(ch.inst[k]);delete ch.inst[k]}
-  for(const k in list){const ids=list[k];let im=ch.inst[k];
+  for(const k in list){const ids=list[k],base=k.split('~')[0];let im=ch.inst[k];
     if(!im||im.userData.cap<ids.length){if(im)dropInst(im);const cap=Math.ceil(ids.length/8)*8;
-      im=new THREE.InstancedMesh(view(GEO[k]),PROPK[k]||(isTreeK(k)?vegMat:rockMat),cap);im.userData.cap=cap;if(NEARN[k]){const[n,f]=NEARN[k];im.userData.far=[n,f];if(ch.far)im.geometry.setDrawRange(n,f);else im.geometry.setDrawRange(0,n)}im.castShadow=im.receiveShadow=true;ch.inst[k]=im;place(ch,im)}
+      im=new THREE.InstancedMesh(view(GEO[k]),PROPK[base]||(isTreeK(base)?vegMat:rockMat),cap);im.userData.cap=cap;if(NEARN[k]){const[n,f]=NEARN[k];im.userData.far=[n,f];if(ch.far)im.geometry.setDrawRange(n,f);else im.geometry.setDrawRange(0,n)}im.castShadow=im.receiveShadow=true;ch.inst[k]=im;place(ch,im)}
     im.count=ids.length;
-    ids.forEach((i,n)=>{const x=i%W,y=(i/W)|0,h=hash(x,y,4),prop=PROPK[k]&&k!=='deadtree',big=!prop&&isTreeK(k)&&k!=='stump';let yaw=h*6.28,sc=big?.8+h*.45:.9+h*.3,tall=big?.85+hash(x,y,3)*.4:1;
+    ids.forEach((i,n)=>{const x=i%W,y=(i/W)|0,h=hash(x,y,4),prop=PROPK[base]&&base!=='deadtree',big=!prop&&isTreeK(base)&&base!=='stump';let yaw=h*6.28,sc=big?.8+h*.45:.9+h*.3,tall=big?.85+hash(x,y,3)*.4:1;
       /* broken walls run the way their neighbours do, and the warning posts face the safe side */
       if(prop){sc=1;tall=1;if(k==='wildsign')yaw=(h-.5)*.3;else if(k.startsWith('ruin'))yaw=obj[id(x-1,y)]?.t==='ruin'||obj[id(x+1,y)]?.t==='ruin'?0:Math.PI/2;else{sc=.85+h*.35;tall=1}}
       _e.set(big?(hash(x,y,5)-.5)*.08:0,yaw,0);_q.setFromEuler(_e);
@@ -1693,7 +1600,7 @@ function addObject(ch,i,o,live){BUILD=ch;const m=makeObj(o,i);BUILD=null;const u
       let moving=false;m.traverse(c=>{if(c.isMesh&&c.userData.dyn)moving=true});if(!moving)return}}
   ch.objs.set(i,m);ch.g.add(m)}
 function*chunkSteps(ch){
-  buildTerrain(ch);yield;
+  yield*buildTerrain(ch);yield;
   buildGrass(ch);yield;
   yield*buildScenery(ch);yield;
   for(const hi of houseBins.get(ch.key)||[]){houseCorners(ch,hi);houseRoof(ch,hi);houseForge(ch,hi);houseSign(ch,hi);houseBank(ch,hi);houseDoor(ch,hi);yield}
@@ -1951,6 +1858,10 @@ function updateProjectiles(now){
   }
 }
 
+/* shafts, cold fires and ash, and the far hills (models/sky.js) */
+const ambient=makeAmbient(THREE,{wilds,country:ground.country,deepwildY:WG.deepwildY,hW,openAt:(x,y)=>!objOn(x,y)});
+const horizon=makeHorizon(THREE,{regionAt:(x,y)=>WG.region[clampi(Math.floor(y),0,H-1)*W+clampi(Math.floor(x),0,W-1)],seaAt:(x,y)=>tl(Math.floor(x),Math.floor(y))===1,vn,colour:skyU.uHor});
+scene.add(ambient.group,horizon.mesh);
 /* camera and main loop */
 /* Draw only what the haze lets you see, and drop parts too small to make out. Layers rather than
    .visible, so this never fights the code that shows and hides things itself. */
@@ -1962,7 +1873,7 @@ function cull(){camera.getWorldDirection(_fwd);const far=scene.fog.far;
   for(const ch of stream.live.values()){const c=ch.sph.center,dx=c.x-camT.x,dz=c.z-camT.z,d=Math.hypot(dx,dz);
     /* fog is measured along the view, so that is what decides whether a chunk can be seen at all */
     ch.g.visible=(c.x-camera.position.x)*_fwd.x+(c.y-camera.position.y)*_fwd.y+(c.z-camera.position.z)*_fwd.z<far+12&&d<far+24;
-    if(!ch.g.visible)continue;if(ch.grass)ch.grass.visible=d<Q.grass;
+    if(!ch.g.visible)continue;if(ch.grass)ch.grass.visible=d<Q.grass;if(ch.low)ch.low.visible=d<Q.lod+14;
     const lod=d>Q.lod;if(lod!==!!ch.far){ch.far=lod;for(const k in ch.inst){const im=ch.inst[k];if(im&&im.userData.far){const[n,f]=im.userData.far;im.geometry.setDrawRange(lod?n:0,lod?f:n)}}}
     if(d<40&&ch.glowDue!==false){ch.glowDue=false;buildGlow(ch)}
     if(d<far+12)for(const o of ch.g.children)if(o.userData.i!==undefined){o.getWorldPosition(_wp);const q=camera.position.distanceTo(_wp);o.visible=q<far-6;if(o.visible)trim(o,q)}}
@@ -2080,6 +1991,7 @@ function frame(now){
   placeSun();
   const inside=roofAt(P.x,P.y)?1:0;lantern.position.set(ex+.5+Math.sin(yaw)*.9,py+2.5,ey+.5+Math.cos(yaw)*.9);lantern.intensity=Math.max(NIGHT*1.35,inside*.7);
   sky.position.set(camT.x,0,camT.z);skyDome.position.set(camT.x,0,camT.z);
+  horizon.update(camT.x,camT.z);ambient.update(camT.x,camT.z,py,now,NIGHT);
   const hurt=S.hp<maxHp()*.3&&S.hp>0?.5+Math.sin(now/250)*.25:Math.max(0,1-(now-P.hitT)/350)*.6;
   const drawT=performance.now();
   if(useComposer()){grade.uniforms.uHurt.value=hurt;composer.render()}else renderer.render(scene,camera);
@@ -2213,6 +2125,7 @@ globalThis.HOLLOWMERE_DEBUG={remotes:()=>[...remotes.values()].map(r=>({name:r.n
 if(import.meta.env.DEV){
 /* builds one model for the screenshot studio below */
 function studioModel(it){
+  if(it.geo){const g=view(GEO[it.geo]),base=it.geo.split('~')[0],n=NEARN[it.geo];if(n)g.setDrawRange(0,n[0]);const m=new THREE.InstancedMesh(g,PROPK[base]||(isTreeK(base)?vegMat:rockMat),1);m.setMatrixAt(0,new THREE.Matrix4());return m}
   if(it.mon){const r=monModel({k:it.mon,sx:1});scene.remove(r.g);if(it.walk!==undefined&&r.legs)r.legs.forEach((l,i)=>l.rotation.x=Math.sin(it.walk+(i===0||i===3?0:Math.PI))*.55);r.g.userData.lift=r.float?r.float*1:0;return r.g}
   let f;
   if(it.npc)f=figure(typeof it.npc==='string'?NPCLOOK[it.npc]:it.npc);
@@ -2221,6 +2134,7 @@ function studioModel(it){
   if(it.aim&&wMesh)wMesh.rotation.x=wMesh.userData.aim;
   if(it.pose)for(const[n,v]of Object.entries(it.pose)){const [a,i,p]=n.split('.');f[a][+i][p].rotation.x=v}
   return it.npc?f.g:(()=>{const g=f.g.clone(true);g.position.set(0,0,0);g.rotation.set(0,0,0);return g})()}
+globalThis.__dbg={stream,scene,camera,renderer};
 globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,houses:HOUSES,
   pose(o){cullNow=true;if(o.x!==undefined){P.x=P.px=o.x;P.y=P.py=o.y;P.path=[];rEx=null;camT.set(o.x+.5,gh(o.x+.5,o.y+.5),o.y+.5)}if(o.yaw!==undefined)yaw=o.yaw;if(o.pitch!==undefined)pitch=o.pitch;if(o.dist!==undefined)dist=o.dist;
     planStream(P.x,P.y);while(stream.pending())stream.work(1e9);moveWater(P.x,P.y);monWake(true);veil(false);miniX=-1e9},
