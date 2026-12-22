@@ -1,4 +1,4 @@
-# Hollowmere operations runbook
+# Wyrdmere operations runbook
 
 Live since 21 December 2026. Commands run from the repo root with `flyctl` signed in to John's account.
 

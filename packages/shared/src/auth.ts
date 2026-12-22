@@ -7,6 +7,11 @@ export const DisplayName = z
   .min(3)
   .max(12)
   .regex(/^[A-Za-z0-9][A-Za-z0-9 _-]*[A-Za-z0-9]$/, 'letters, numbers, spaces, - and _ only');
+/** Names that would pass for the game itself or its staff in chat. Spacing and look-alike digits do not get round it. */
+export function isReservedName(name: string): boolean {
+  const n = name.toLowerCase().replace(/[ _-]/g, '').replace(/0/g, 'o').replace(/3/g, 'e').replace(/[1!]/g, 'i').replace(/5/g, 's').replace(/4/g, 'a');
+  return /^(wyrdmere|hollowmere)/.test(n) || /^(admin|administrator|moderator|mod|system|server|staff|support|official)$/.test(n);
+}
 export const Email = z.string().trim().toLowerCase().email().max(254);
 export const Password = z.string().min(10).max(128);
 
