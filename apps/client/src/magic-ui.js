@@ -67,7 +67,7 @@ export function makeMagicUI(env) {
   /** Pick what to gild: everything in the pack that has a price, with what it would fetch. */
   function gild(key) {
     const rows = pack().map((s, slot) => s && { ...s, slot }).filter((s) => s && s.value > 0 && s.tradeable && s.id !== 'coins' && Math.floor(s.value * GILDING_RATE[key]) > 0);
-    dialog(`<h2>${WYRD_SPELLS.find((s) => s.key === key).name}</h2><p class="muted">One item is turned to coins. It cannot be undone.</p><div class="list">${rows.map((s) => `<div class="li"><img src="${icon(s.id)}" alt=""><span><b>${esc(itemName(s.id))}</b><br><small class="muted">${Math.floor(s.value * GILDING_RATE[key])} coins</small></span><button data-gild="${s.slot}">Gild</button></div>`).join('') || '<p class="muted">Nothing in your pack would turn to gold.</p>'}</div>`,
+    dialog(`<h2>${WYRD_SPELLS.find((s) => s.key === key).name}</h2><p class="muted">One item is turned to coins. It cannot be undone.</p><div class="list">${rows.map((s) => `<div class="li"><img src="${icon(s.id)}" alt=""><span><b>${esc(itemName(s.id))}</b><br><small class="muted">${Math.floor(s.value * GILDING_RATE[key])} coin${Math.floor(s.value * GILDING_RATE[key]) > 1 ? 's' : ''}</small></span><button data-gild="${s.slot}">Gild</button></div>`).join('') || '<p class="muted">Nothing in your pack would turn to gold.</p>'}</div>`,
       (box) => box.querySelectorAll('[data-gild]').forEach((b) => { b.onclick = () => { net.magic('cast', { key, slot: +b.dataset.gild }); closeDlg(); }; }));
   }
 

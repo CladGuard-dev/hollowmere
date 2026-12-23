@@ -71,6 +71,7 @@ try {
   const close = () => page.evaluate(() => document.getElementById('dlg').classList.remove('open'));
   const tab = (t) => page.evaluate((t) => document.querySelector(`#tabs [data-t=${t}]`).click(), t);
   const magic = () => page.evaluate(() => globalThis.HOLLOWMERE_DEBUG.magic());
+  const scroll2 = (text) => page.evaluate((t) => [...document.querySelectorAll('h3.admsec')].find((h) => h.textContent === t).scrollIntoView(), text);
   const count = (k) => Number(sql(`SELECT coalesce(sum(qty),0) FROM item_slots WHERE character_id = ${cid} AND item_key = '${k}'`));
   const enter = async (opts, at) => {
     if (page) { await page.context().close(); await sleep(2500); }
@@ -85,6 +86,7 @@ try {
   give('equipment', 0, 'starwood_staff_fire');
   ['ember_shard', 'astral_shard'].forEach((k, i) => give('inventory', i, k, 400));
   give('inventory', 2, 'tin_pickaxe');
+  ['sigil_splash', 'sigil_leech', 'sigil_swift', 'wraith_wick', 'fierce_fire_vial'].forEach((k, i) => give('inventory', 3 + i, k));
 
   /* a vein, mined */
   const tile = aetherVeins(world)[0], vx = tile % world.W, vy = (tile - vx) / world.W;
@@ -101,12 +103,31 @@ try {
   await enter(phone, { x: wolf.x - 4, y: wolf.y });
   await tab('spells');
   await shot('phone_2_arcane_book');
+
+  /* sigils into the staff, a wick on its crown, a vial on its orb: from the pack, by tapping */
+  for (const slot of [3, 4, 5, 6, 7]) {
+    await page.evaluate((i) => globalThis.HOLLOWMERE_NET.magic('use', { slot: i }), slot);
+    await sleep(900);
+  }
+  await wait(() => { const m = globalThis.HOLLOWMERE_DEBUG.magic(); return m.sigils.length === 3 && m.wick && m.vial; });
+  console.log('✓ sigils set, wick lit, vial coated');
+  const scroll = (text) => page.evaluate((t) => [...document.querySelectorAll('h3.admsec')].find((h) => h.textContent === t).scrollIntoView(), text);
+  await scroll('Sigils, wick and vial');
+  await shot('phone_3_sigils');
+  await scroll('Wyrd book');
+  await shot('phone_4_wyrd_book');
+  await page.click('[data-wyrd="ward"]');
+  await wait(() => globalThis.HOLLOWMERE_DEBUG.magic().ward > 0);
+  console.log('✓ a ward is raised');
+  await page.click('[data-wyrd="lesser_gilding"]');
+  await shot('phone_5_gilding');
+  await close();
   await page.click('[data-spell="8"]');
   await wait(() => globalThis.HOLLOWMERE_DEBUG.magic().spell === 8);
   const before = count('ember_shard');
   await page.evaluate(() => { globalThis.HOLLOWMERE_NET.attack(globalThis.HOLLOWMERE_DEBUG.foe()); });
   await wait(() => globalThis.HOLLOWMERE_DEBUG.magic().focus < globalThis.HOLLOWMERE_DEBUG.magic().max);
-  await page.screenshot({ path: `${OUT}/phone_3_cataclysm.png` });
+  await page.screenshot({ path: `${OUT}/phone_6_cataclysm.png` });
   await sleep(4000);
   if (!(count('ember_shard') < before)) throw new Error('no shards were spent');
   console.log('✓ a spell is cast and paid for');
@@ -116,6 +137,8 @@ try {
   await page.evaluate(() => { globalThis.HOLLOWMERE_NET.attack(globalThis.HOLLOWMERE_DEBUG.foe()); });
   await sleep(900);
   await shot('pc_1_fighting');
+  await scroll2('Wyrd book');
+  await shot('pc_2_wyrd_book');
   console.log(failed ? '✗ page errors' : '✓ magic');
 } catch (e) {
   failed = true;
