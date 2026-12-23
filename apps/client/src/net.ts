@@ -48,7 +48,12 @@ function open() {
     else if (p.t === 'chat') handlers.chat(p.from, p.channel, p.text);
     else if (p.t === 'error') handlers.error(p.code, p.message);
     else if (handlers.game && p.t !== 'pong') handlers.game(p);
-    if (p.t === 'kick') { wantOnline = p.reason !== 'logged_in_elsewhere'; handlers.closed(p.reason); }
+    if (p.t === 'kick') {
+      wantOnline = p.reason !== 'logged_in_elsewhere';
+      // Nothing more is coming on this socket; letting its close run too would report the same thing twice.
+      if (!wantOnline && ws === sock) { ws = null; NET.online = false; sock.close(); }
+      handlers.closed(p.reason);
+    }
   };
   sock.onclose = async (ev) => {
     if (ws !== sock) return;
