@@ -1777,7 +1777,8 @@ const weaponCache=new Map();
    While fighting every weapon is levelled along the hand again (see the frame loop). */
 /* an axe or pick is carried bit down, the way it is swung */
 const rollOf=p=>TOOL_PIECES.includes(p)?-Math.PI/2:0;
-const restAngle=p=>p.startsWith('staff')||p==='spear'?.3:/bow/.test(p)?1.85:2.15;
+/* a long-hafted tool hangs steeper than a blade, its head by the shin and not out in front */
+const restAngle=p=>TOOL_PIECES.includes(p)?2.5:p.startsWith('staff')||p==='spear'?.3:/bow/.test(p)?1.85:2.15;
 const aimAngle=p=>/bow/.test(p)?3.1:Math.PI/2;
 function weaponModel(k,to){
   const hit=weaponCache.get(k);if(hit){const g=heldMesh(hit.geo,hit.sc,to);g.userData.rest=hit.rest;g.userData.aim=hit.aim;g.userData.roll=hit.roll;g.rotation.set(hit.rest,hit.roll,0);return fitStaff(g,hit.look,modelMat())}
@@ -2354,6 +2355,8 @@ globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,house
   drawsOf(n){let c=0;[...remotes.values()][n].f.g.traverse(o=>{if(o.isMesh&&o.visible)c++});return c},
 
   walk(x,y){P.x=P.px=x;P.y=P.py=y;P.path=[];rEx=null},
+  /* sets off walking, as a tap on the ground would, for the pictures of a stride */
+  go(dx,dy,now){P.px=P.x;P.py=P.y;P.x+=dx;P.y+=dy;P.path=[];lastTick=now},
   at(){return{x:P.x,y:P.y}},
   /* one frame's streaming work without drawing, timed: what a phone's main thread pays on top of the picture */
   step(x,y){const t0=performance.now();P.x=P.px=Math.round(x);P.y=P.py=Math.round(y);frameN++;camT.set(x+.5,0,y+.5);streamFrame(x,y);syncObjs();return performance.now()-t0},
