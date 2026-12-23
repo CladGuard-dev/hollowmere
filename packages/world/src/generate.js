@@ -460,7 +460,9 @@ const SHRINES=[];[['air',-TAU/4],['fire',0],['earth',TAU/4],['water',TAU/2]].for
       const goods=o.t==='crates'||o.t==='barrels'||o.t==='bench';
       if(goods||(['signpost','stall','loom','altar','patch'].includes(o.t)&&(road(tl(x,y))||front.has(id(x,y))))||(o.t==='stall'&&!alone(x,y)))moves.push([x,y,o,goods])}
     for(const[x,y,o,goods]of moves){
-      const fit=(a,b)=>verge(a,b)&&(goods?byWall(a,b):o.t==='stall'?alone(a,b)&&!byWall(a,b):o.t==='signpost'?byWay(a,b):true);
+      const fit=(a,b)=>verge(a,b)&&(goods?byWall(a,b):o.t==='stall'?alone(a,b)&&!byWall(a,b):o.t==='signpost'?byWay(a,b):
+        /* room to tap them: nothing tall beside a station, and only other beds beside a bed */
+        o.t==='patch'?DIRS8.every(([i,j])=>[undefined,'patch','flax'].includes(obj[id(a+i,b+j)]?.t)):alone(a,b));
       let to=null;
       for(let r=1;r<=s.r+3&&!to;r++)for(let j=-r;j<=r&&!to;j++)for(let i=-r;i<=r;i+=Math.abs(j)===r?1:2*r)
         if(Math.hypot(x+i-s.x,y+j-s.y)<=s.r+3&&fit(x+i,y+j)){to=[x+i,y+j];break}
