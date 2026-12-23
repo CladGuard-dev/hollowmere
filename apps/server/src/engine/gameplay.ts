@@ -236,6 +236,12 @@ export class Gameplay {
       }
       d.tasks.sort((a, b) => a.slot - b.slot);
     }
+    // Boards rolled before levels were checked: swap out, free, anything impossible and not yet started.
+    for (const t of d.tasks.filter((x) => !this.canTask(d, x.stat) && (d.counters.get(x.stat) ?? 0) <= x.base)) {
+      const fresh = this.rollTask(d, t.slot);
+      d.tasks = d.tasks.map((x) => (x.slot === t.slot ? fresh : x));
+      await this.quests.saveTask(characterId, fresh);
+    }
     this.sendQuests(p, d);
     p.send({ t: 'skills', xp: Object.fromEntries(Object.entries(xp).map(([k, v]) => [k, Math.floor(v)])), hp: d.hp });
     const changes: [number, 'depleted' | 'fire'][] = [...[...this.depleted.keys()].map((k) => [k, 'depleted'] as [number, 'depleted']), ...[...this.fires.keys()].map((k) => [k, 'fire'] as [number, 'fire'])];
