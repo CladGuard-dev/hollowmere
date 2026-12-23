@@ -165,7 +165,7 @@ export function makeWork({ aim, lookOf, shield, strike }) {
       for (const e of all.values()) {
         const at = e.seen;
         if (!at || at.x !== x || at.y !== y || now - e.seenAt > 1500) continue;
-        const due = e.on && e.st && (at.skill === 'woodcutting' || at.skill === 'mining' || at.skill === 'crafting') ? Math.min(0.8, untilStrike(e.st)) : 0;
+        const due = e.on && e.st && (at.skill === 'woodcutting' || at.skill === 'mining' || at.skill === 'crafting' || at.skill === 'herblore') ? Math.min(0.8, untilStrike(e.st)) : 0;
         e.linger = now + (due + 0.14) * 1000;
         e.lingerInfo = at;
         e.seen = null;

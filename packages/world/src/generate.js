@@ -89,6 +89,18 @@ const ROCKS=['tin','copper','iron','coal','cobalt','gold','gloomstone','void'];
 /* the rock of each tier (1 is tin or copper; cobalt covers 4 and 5) */
 const TIER_ROCK=['tin','iron','coal','cobalt','cobalt'];
 
+const npcAt=(k,name,home,dx,dy)=>[{t:'npc',k,name},home,dx,dy],works=(k,home,dx,dy)=>[{t:'works',k},home,dx,dy];
+/* [object, settlement, east, south] from its centre */
+const WORKS=[
+  npcAt('miller','Gam the Miller','Thistlecombe',-4,7),works('hopper','Thistlecombe',-6,8),works('crock','Thistlecombe',-9,9),works('cellar','Thistlecombe',-6,3),works('thistle_gap','Thistlecombe',-13,2),
+  npcAt('courier','Sib the Courier','Fernwick',3,-4),works('fernwick_gap','Fernwick',9,-4),npcAt('tanner','Osgar the Tanner','Fernwick',-6,-4),works('tannery','Fernwick',-8,-4),
+  npcAt('fletcher','Widow Anse','Fernwick',6,4),works('bench','Fernwick',7,6),works('brine_vat','Fernwick',-4,9),
+  npcAt('spinner','Mother Tace','Larkhollow',-4,0),works('wheel','Larkhollow',-6,0),npcAt('shepherd','Hob the Shepherd','Larkhollow',4,4),works('larkhollow_stile','Larkhollow',9,4),
+  works('kestrel_stile','Kestrelgate',0,-19),
+  npcAt('mason','Berrin the Mason','Pebblecross',-4,-2),works('basin','Pebblecross',-6,-2)];
+/* rats come up behind the Thistlecombe tavern */
+export const CELLAR_RATS={home:'Thistlecombe',at:[[-12,9],[-11,10],[-13,8],[-10,11],[-12,11],[-14,10]]};
+
 export function generateWorld(W = WORLD_W, H = WORLD_H) {
 const N=W*H,kx=W/WORLD_W,ky=H/WORLD_H,X=v=>Math.round(v*kx),Y=v=>Math.round(v*ky);
 const deepwildY=Y(556);
@@ -231,6 +243,10 @@ function buildSettlement(s){const{x:cx,y:cy,r,type}=s,big=type!=='village',st=bi
 }
 SETT.forEach(buildSettlement);
 put(START.x+1,START.y-2,{t:'npc',k:'wren',face:Math.PI,home:START.name});
+/* the Elderspire shrine (Renown rewards): the first open paving near the well that walls in no doorway */
+{const open=(x,y)=>(tl(x,y)===0||tl(x,y)===2)&&!obj[id(x,y)];
+  const spot=[[-2,2],[-3,2],[-2,3],[3,-2],[-3,-3],[4,2],[-4,1],[2,4]].map(([a,b])=>[START.x+a,START.y+b]).find(([x,y])=>{for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++)if(!open(x+i,y+j))return false;return true});
+  if(spot)put(spot[0],spot[1],{t:'elderspire'})}
 
 /* ---------- roads: a coarse route over 8-tile cells first, then each stretch refined tile by tile ---------- */
 const astar=makeAstar();
@@ -494,6 +510,16 @@ const SHRINES=[];[['air',-TAU/4],['fire',0],['earth',TAU/4],['water',TAU/2]].for
   at(2,4,{t:'npc',k:'barnaby',name:'Master Barnaby',face:-TAU/4,home:'Hollowmere'});
   /* a short gravel way from the door back to the road */
   for(let x=x0-1;x>x0-20;x--){const t=tl(x,doorY);if(![0,3,8].includes(t)||obj[id(x,doorY)])break;setT(x,doorY,2)}}
+/* ---------- herbs ---------- */
+/* Wild herbs for Herblore, growing in open ground beyond each settlement by its tier. Laid last and without the
+   random stream, and only where every tile round is empty, so nothing moves and nothing is shut in. */
+{const HERB=['marshwort','yarrow','nettle','bloodroot','nightcap','wightsbane'];
+  const clear=(x,y)=>[0,3,8].includes(tl(x,y))&&DIRS8.every(([a,b])=>inb(x+a,y+b)&&!obj[id(x+a,y+b)]&&![1,2,5,7,9,10,11,12].includes(tl(x+a,y+b)))&&!obj[id(x,y)];
+  const grow=(k,n,cx,cy,min,max,seed)=>{for(let tr=0,made=0;tr<900&&made<n;tr++){const a=hash(tr,seed,81)*TAU,d=min+hash(tr,seed,82)*(max-min),x=Math.round(cx+dcos(a)*d),y=Math.round(cy+dsin(a)*d);
+    if(y>deepwildY+2&&clear(x,y)){put(x,y,{t:'herb',k});made++}}};
+  grow('marshwort',10,START.x,START.y,14,34,1);grow('yarrow',6,START.x,START.y,30,70,2);grow('nettle',5,START.x,START.y,90,150,3);
+  SETT.forEach((s,i)=>{if(s===START)return;const t=Math.max(1,Math.min(5,s.tier));
+    grow(HERB[t-1],6,s.x,s.y,s.r+10,s.r+44,10+i*3);grow(HERB[t],5,s.x,s.y,s.r+16,s.r+56,11+i*3)})}
 /* ---------- the Shattered Sanctum ---------- */
 /* Also without the random stream. The dungeon sits on open sea, where nothing else stands; its three
    breaches take the first clear patch of ground outside their town. */
@@ -537,6 +563,14 @@ const oldTiles=tiles.slice(),oldObj=obj.slice();
   /* the way out: from the gate to the nearest road to the west */
   const gx=sx+C.gateDx;setT(gx,y0-1,2);
   for(let x=gx-1;x>gx-24;x--){const t=tl(x,y0-1);if(t===10||t===2||!([0,3,8,6].includes(t))||obj[id(x,y0-1)])break;setT(x,y0-1,2)}}
+/* ---------- the people and workplaces of the short quests ---------- */
+/* each takes the open ground nearest its spot: every neighbour clear, so nothing is ever walled off. No rng. */
+for(const[o,home,dx,dy]of WORKS){const s=byName(home);if(!s)continue;
+  const open=(x,y)=>inb(x,y)&&![1,4,5,9,12].includes(tl(x,y))&&!obj[id(x,y)];
+  let done=false;for(let r=0;r<=24&&!done;r++)for(let j=-r;j<=r&&!done;j++)for(let i=-r;i<=r;i++){
+    if(Math.max(Math.abs(i),Math.abs(j))!==r)continue;const x=s.x+dx+i,y=s.y+dy+j;
+    if(!open(x,y)||!reach[id(x,y)]||DIRS8.some(([a,b])=>!open(x+a,y+b)))continue;
+    put(x,y,{...o,home,face:Math.atan2(s.x-x,s.y-y)});done=true;break}}
 reach=flood(W,H,tiles,obj,START.x,START.y+2);
 /* what the courtyard was laid over, so that wild creatures can still be placed as if it were not there */
 const oldReach=flood(W,H,oldTiles,oldObj,START.x,START.y+2),beforeCourt=[];

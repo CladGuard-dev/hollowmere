@@ -367,7 +367,7 @@ describe('settings and input', () => {
   const filter = { minValue: 10, rareValue: 500, hide: ['ash_logs'], show: ['rough_gem'], highlight: true, sound: false };
   it('refuses bad packets', () => {
     for (const bad of [
-      { t: 'preset', seq: 1, action: 'save', slot: 5 }, { t: 'preset', seq: 1, action: 'save', slot: -1 }, { t: 'preset', seq: 1, action: 'save', slot: 1.5 },
+      { t: 'preset', seq: 1, action: 'save', slot: 10 }, { t: 'preset', seq: 1, action: 'save', slot: -1 }, { t: 'preset', seq: 1, action: 'save', slot: 1.5 },
       { t: 'preset', seq: 1, action: 'wipe', slot: 0 }, { t: 'preset', seq: 1, action: 'save', slot: 0, name: 'x'.repeat(61) },
       { t: 'prefs', seq: 1, filter: { ...filter, minValue: -1 } }, { t: 'prefs', seq: 1, filter: { ...filter, minValue: 1e12 } }, { t: 'prefs', seq: 1, filter: { ...filter, hide: ['<img>'] } },
       { t: 'prefs', seq: 1, filter: { ...filter, hide: Array(LOOT_RULES_MAX + 1).fill('pike') } }, { t: 'prefs', seq: 1, quickbar: 'yes' }, { t: 'prefs', seq: 1, filter: { minValue: 1 } },

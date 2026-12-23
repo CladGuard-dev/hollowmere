@@ -324,7 +324,7 @@ describe('material sources', () => {
   it('finds every tier of tree, rock and fishing spot in the world', () => {
     const kinds = new Set(world.data.obj.filter(Boolean).map((o) => `${o!.t}:${o!.k ?? ''}`));
     for (const n of data.nodes) {
-      const want = n.key === 'flax_patch' ? 'flax:' : n.skill === 'fishing' ? `spot:${{ minnow_shoal: 'minnow', pike_pool: 'pike', tunny_run: 'tunny', void_eel_rift: 'voideel', gravecarp_pool: 'gravecarp', sturgeon_run: 'sturgeon' }[n.key]}` : `${n.skill === 'mining' ? 'rock' : 'tree'}:${n.key.replace(/_(tree|rock)$/, '')}`;
+      const want = n.key === 'flax_patch' ? 'flax:' : n.skill === 'herblore' ? `herb:${n.key.replace(/_herb$/, '')}` : n.skill === 'fishing' ? `spot:${{ minnow_shoal: 'minnow', pike_pool: 'pike', tunny_run: 'tunny', void_eel_rift: 'voideel', gravecarp_pool: 'gravecarp', sturgeon_run: 'sturgeon' }[n.key]}` : `${n.skill === 'mining' ? 'rock' : 'tree'}:${n.key.replace(/_(tree|rock)$/, '')}`;
       expect(kinds.has(want), want).toBe(true);
     }
   });

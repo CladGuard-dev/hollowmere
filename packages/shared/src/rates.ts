@@ -3,7 +3,7 @@
  * skill guide quotes them, so what a player is told is what the dice really do.
  */
 /** Ticks between attempts at a resource, by skill. */
-export const GATHER_TICKS = { woodcutting: 4, mining: 4, fishing: 5, crafting: 4 } as const;
+export const GATHER_TICKS = { woodcutting: 4, mining: 4, fishing: 5, crafting: 4, herblore: 4 } as const;
 /** Ticks between items at a furnace or a cooking fire, and between tries at lighting logs. */
 export const STATION_TICKS = 4;
 export const LIGHT_TICKS = 3;

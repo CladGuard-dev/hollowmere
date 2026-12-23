@@ -82,6 +82,12 @@ export const ORE = {
       b.spike(x, y, z, x, y - 0.1, z, 0.09, 4, 0x3fb8c0);
     }
   },
+  aether(b) { // dark stone split by leaning violet crystals, motes hanging above
+    b.blob(0, 0.14, 0, 0.5, 0.24, 0.46, 0x26222e, 12, 0.26);
+    [[0, 0, 0, 0, 0.98, 0.14], [0.22, 0.14, 0.5, 0.3, 0.66, 0.1], [-0.24, 0.08, -0.55, 0.14, 0.72, 0.11], [0.02, -0.26, 0.12, -0.5, 0.5, 0.09], [-0.1, 0.28, -0.2, 0.52, 0.46, 0.08]]
+      .forEach(([x, z, lx, lz, h, r], i) => b.spike(x, 0.1, z, x + lx * 0.5, h, z + lz * 0.5, r, 4, i % 2 ? 0x8a5ad0 : 0xa878f0, i));
+    for (let k = 0; k < 5; k++) b.blob(Math.cos(k * 1.3) * 0.34, 0.72 + rnd(k, 12) * 0.5, Math.sin(k * 1.3) * 0.34, 0.035, 0.05, 0.035, 0xd8c0ff, 70 + k, 0.2, 0);
+  },
   // the three older ores of the first quarries
   rust(b) {
     ORE.tin.base(b, 0x5f5a54, 0x9a5028, 1);
@@ -105,7 +111,7 @@ ORE.tin.base = (b, rock, ore, s) => {
 const FAR = {
   tin: [0x5f5e59, 0xc3c9c6, 0.6], copper: [0x5a4436, 0xc06a30, 0.75], iron: [0x6a3526, 0x7c3f2a, 0.7], coal: [0x17181d, 0x2a2d38, 0.65],
   cobalt: [0x55595f, 0x3f7ad6, 1.0], gold: [0x34302e, 0xe0ac2a, 0.75], gloomstone: [0x2b2533, 0x6f4aa0, 1.25], void: [0x14161d, 0x3fb8c0, 1.3],
-  rockx: [0x3d3934, 0x35312d, 0.22], rust: [0x5f5a54, 0x9a5028, 0.65], grey: [0x4c4b4a, 0x9cb4c6, 0.65], dusk: [0x2f2e38, 0x5668b8, 0.65],
+  aether: [0x26222e, 0xa878f0, 1.0], rockx: [0x3d3934, 0x35312d, 0.22], rust: [0x5f5a54, 0x9a5028, 0.65], grey: [0x4c4b4a, 0x9cb4c6, 0.65], dusk: [0x2f2e38, 0x5668b8, 0.65],
 };
 
 export function makeOres(THREE) {

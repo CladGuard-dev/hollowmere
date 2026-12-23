@@ -298,7 +298,9 @@ export class Sanctum {
       a: { ...a, maxHit: Math.round(a.maxHit * 1.3), pierce: 1 },
       after: (_m, dmg) => {
         if (!dmg) return;
-        this.gp.combat.heal(p, Math.max(1, Math.round(dmg * 0.25)));
+        const drunk = Math.max(1, Math.round(dmg * 0.25));
+        this.gp.combat.heal(p, drunk);
+        this.gp.magic?.restore(p, drunk);
         this.gp.say(p, 'Shadow Eclipse! The blade drinks, and you mend.', 'good');
       },
     };
@@ -307,7 +309,7 @@ export class Sanctum {
       after: (m, dmg) => {
         if (!dmg) return;
         m.stunUntil = now + 5; // three seconds
-        for (const o of this.gp.combat.beside(m, 2)) this.gp.combat.wound(o, p, Math.max(1, Math.round(dmg * 0.15)));
+        for (const o of this.gp.combat.beside(m, 2)) this.gp.combat.splash(o, p, Math.max(1, Math.round(dmg * 0.15)));
         this.gp.say(p, 'Thunderstrike! Your foe is stunned and the shock leaps on.', 'good');
       },
     };
@@ -320,7 +322,7 @@ export class Sanctum {
     this.burns = this.burns.filter((b) => {
       const m = this.gp.combat.monster(b.npc), by = this.engine.players.get(b.by);
       if (!m || m.dead || !by || m.target === null) return false;
-      this.gp.combat.wound(m, by, b.dmg);
+      this.gp.combat.splash(m, by, b.dmg);
       return --b.left > 0;
     });
     for (const p of this.engine.players.values()) {

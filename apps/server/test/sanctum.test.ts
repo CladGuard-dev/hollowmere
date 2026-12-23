@@ -10,6 +10,8 @@ import { Sanctum, REGEN_TICKS, WIND_TICKS } from '../src/engine/sanctum.js';
 import { createPersistence } from '../src/engine/persistence.js';
 import { createItemService } from '../src/items/service.js';
 import { createDeedService } from '../src/engine/deeds.js';
+import { Magic } from '../src/engine/magic.js';
+import { createMagicStore } from '../src/engine/magicStore.js';
 import { createProgressService } from '../src/engine/progress.js';
 
 const data = loadGameData();
@@ -26,6 +28,7 @@ beforeEach(() => {
   engine = new GameEngine(world, store, { warn: () => {}, error: () => {} });
   gp = new Gameplay(engine, items, data, () => roll, undefined, progress, undefined, undefined, undefined, undefined, undefined, undefined, createDeedService(db));
   gp.sanctum = new Sanctum(engine, gp, () => roll);
+  gp.magic = new Magic(engine, gp, items, data, createMagicStore(db), () => roll);
   engine.hooks = gp;
 });
 afterAll(() => close());
@@ -175,6 +178,23 @@ describe('the Shattered Sanctum', () => {
     expect(m.stunUntil).toBeGreaterThan(engine.tick);
     await run(REGEN_TICKS);
     expect(who.all('spec').at(-1)!.energy).toBe(60);
+  });
+
+  it('hands back Focus as well as health from the Shadow Eclipse', async () => {
+    const m = boss('vaelen');
+    const who = await spawnPlayer(WINGS.shadow.arrive, { wear: 'shadow_relicblade' });
+    await run(1);
+    const restored: number[] = [];
+    const restore = gp.magic!.restore.bind(gp.magic);
+    gp.magic!.restore = (p, n) => (restored.push(n), restore(p, n));
+    gp.handle(who.p, { t: 'special', seq: 1 });
+    await run(1);
+    Object.assign(who.p, { x: m.x, y: m.y + 1, path: [] });
+    attack(who, m.id);
+    await run(2);
+    expect(who.said()).toContain('Shadow Eclipse');
+    expect(restored).toHaveLength(1);
+    expect(restored[0]).toBeGreaterThan(0);
   });
 
   it('offers no special from any other weapon', async () => {
