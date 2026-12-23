@@ -133,6 +133,12 @@ body:has(#login.open) #dlg{z-index:12}
 #login .lcopy{margin:0;font-size:14px;color:#d8c8a0;text-shadow:0 1px 3px #000}
 @media(max-width:480px){#login .lrow{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#login .lrow button{font-size:14px;border-width:0 14px}#login .lrow button.sel{border-width:0 20px}}
 @media(max-width:400px){#login .lb{padding:40px 18px 14px}#login .lrow{grid-template-columns:minmax(0,1fr)}.lsound button{padding:6px 10px}}
+/* the browser's own saved-login colour would turn the boxes pale blue */
+#login input:-webkit-autofill,#login input:-webkit-autofill:hover,#login input:-webkit-autofill:focus{-webkit-text-fill-color:#fff3d8;caret-color:#fff3d8;box-shadow:inset 0 0 0 99px #21140a;transition:background-color 99999s}
+/* wide screens: the corner buttons float, so the board has the whole height; fitLogin() shrinks what is still too tall */
+#login>*{zoom:var(--fit,1)}
+@media(min-width:1180px){.ltop,.lfoot{position:absolute;left:0;right:0;z-index:3;pointer-events:none}.ltop{top:0}.lfoot{bottom:0}.ltop>*,.lfoot>*{pointer-events:auto}}
+@media(min-width:600px) and (min-height:521px) and (max-height:860px){.llogo{width:min(340px,96%);margin-bottom:-24px}#login .lb{padding:34px 28px 10px}#login label{margin-top:4px}#login .llead{margin-top:2px;margin-bottom:4px}#login .lrow{margin-top:4px}#login .llegal{margin-top:2px}.lstage{padding:8px 16px}}
 /* a phone on its side: the logo stands beside the board */
 @media(max-height:520px) and (min-width:600px){
  .lpanel{width:min(760px,100%);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:18px;align-items:center}

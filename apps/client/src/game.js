@@ -2529,6 +2529,12 @@ function soundButtons(){$('lsfx').setAttribute('aria-pressed',String(!SFX.muted)
   const a=$('sfxbtn'),b=$('musicbtn');if(a)a.textContent=SFX.muted?'🔇':'🔊';if(b)b.style.opacity=SFX.musicOn?'1':'.35'}
 $('lsfx').onclick=()=>{SFX.toggle();soundButtons()};$('lmus').onclick=()=>{SFX.toggleMusic();soundButtons()};
 let loginBusy=false;
+/* The login screen fits the window instead of scrolling: whatever is still too tall is drawn smaller, down to 70% (80% on touch screens).
+   A phone's keyboard also shortens the window; the size is left alone then, so the box being typed in stays readable. */
+function fitLogin(){const L=$('login');if(!L.classList.contains('open')||(matchMedia('(pointer:coarse)').matches&&/^(INPUT|SELECT)$/.test(document.activeElement?.tagName)))return;
+  const least=matchMedia('(pointer:coarse)').matches?.8:.7;let z=1;L.style.setProperty('--fit','1');
+  for(let i=0;i<4&&L.scrollHeight>L.clientHeight&&z>least;i++){z=Math.max(least,z*L.clientHeight/L.scrollHeight-.004);L.style.setProperty('--fit',z.toFixed(3))}}
+addEventListener('resize',fitLogin);new MutationObserver(fitLogin).observe($('login').querySelector('.lb'),{childList:true,subtree:true,characterData:true});document.fonts?.ready.then(fitLogin);
 function loginView(view,note){const L=$('login');L.classList.add('open');soundButtons();
   const f=(id,label,type,ac,extra='')=>`<div class="fg"><label for="${id}">${label}</label><div class="field"><input id="${id}" type="${type}" autocomplete="${ac}" required ${extra}>${type==='password'?`<button type="button" class="peek" data-peek="${id}" aria-label="Show password" aria-pressed="false">Show</button>`:''}</div></div>`;
   const em=(id,ac)=>f(id,'Email','email',ac,'autocapitalize="none" spellcheck="false"');
@@ -2558,6 +2564,7 @@ function loginView(view,note){const L=$('login');L.classList.add('open');soundBu
     'do-reg':async()=>{const r=await NET.register($('re').value,$('rp').value,$('rn').value,$('rm').value);loginView('login',r.message)},
     'do-forgot':async()=>{const r=await NET.requestReset($('fe').value);loginView('login',r.message)},
     'do-reset':async()=>{await NET.resetPassword(new URLSearchParams(location.search).get('token')||'',$('np').value);history.replaceState(null,'','/play');loginView('login','Password changed. Log in with your new password.')}};
+  fitLogin();
   const fm=$('lform');fm.onsubmit=e=>{e.preventDefault();run(act[fm.dataset.go],$(fm.dataset.go))}}
 $('netst').onclick=()=>{if(!NET.online)loginView('start');else if(confirmLogout())0};
 function confirmLogout(){dialog('<h2>Log out?</h2><p>Your character is saved on the server.</p><div class="row"><button id="lo" class="sel">Log out</button></div>',()=>{$('lo').onclick=async()=>{await NET.logout();closeDlg();loginView('start','Logged out.')}})}
