@@ -1168,14 +1168,15 @@ const addM=(g,geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,
    of dots was tried and read as coarse black speckle on a phone.
    aFade is the second control: it dissolves a whole roof. Shadows use their own depth material,
    so they never pop when something dissolves. */
-const CUT={uCutP:{value:new THREE.Vector3(0,0,-10)},uCutUp:{value:new THREE.Vector3(0,1,0)}};
+/* uCutLo: how far above your feet the cut begins; raised while you fell a tree, so the trunk is still there to be struck */
+const CUT={uCutP:{value:new THREE.Vector3(0,0,-10)},uCutUp:{value:new THREE.Vector3(0,1,0)},uCutLo:{value:.3}};
 function cutaway(mat,key=''){const prev=mat.onBeforeCompile;mat.customProgramCacheKey=()=>'cut'+key;
   mat.onBeforeCompile=(s,r)=>{prev.call(mat,s,r);Object.assign(s.uniforms,CUT);
     s.vertexShader='attribute float aFade;varying float vFade;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n vFade=aFade;if(aFade>.99)gl_Position=vec4(2.,2.,2.,1.);');
-    s.fragmentShader='uniform vec3 uCutP,uCutUp;varying float vFade;\nfloat bay2(vec2 a){a=floor(a);return fract(a.x*.5+a.y*a.y*.75);}\n'+s.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
+    s.fragmentShader='uniform vec3 uCutP,uCutUp;uniform float uCutLo;varying float vFade;\nfloat bay2(vec2 a){a=floor(a);return fract(a.x*.5+a.y*a.y*.75);}\n'+s.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
     float dz=vViewPosition.z,pz=-uCutP.z;
     vec2 q=(-vViewPosition.xy*(pz/max(dz,.1))-uCutP.xy-uCutUp.xy*.95)/${key?'vec2(2.2,2.6)':'vec2(1.45,1.8)'};
-    float cut=(1.-smoothstep(.75,1.,length(q)))*step(dz,pz-.55)*smoothstep(.3,.6,dot(-vViewPosition-uCutP,uCutUp));
+    float cut=(1.-smoothstep(.75,1.,length(q)))*step(dz,pz-.55)*smoothstep(uCutLo,uCutLo+.3,dot(-vViewPosition-uCutP,uCutUp));
     cut=max(vFade,step(.45,max(cut,1.-smoothstep(1.,2.2,dz))));
     ${key?'cut=smoothstep(.49,.51,max(max(cut/.9,vFade),(1.-smoothstep(pz*.5,pz*.62,dz))*smoothstep(.3,.6,dot(-vViewPosition-uCutP,uCutUp))));':''}
     if(cut>0.){vec2 fc=mod(gl_FragCoord.xy,16.);if(cut>bay2(.5*fc)*.25+bay2(fc)+.03)discard;}`)};
@@ -2120,6 +2121,7 @@ function frame(now){
   scene.fog.near=dist+6;scene.fog.far=dist+Q.fog;
   camera.updateMatrixWorld();
   CUT.uCutP.value.set(ex+.5,py,ey+.5).applyMatrix4(camera.matrixWorldInverse);CUT.uCutUp.value.set(0,1,0).transformDirection(camera.matrixWorldInverse);
+  CUT.uCutLo.value+=((works.state('me')?.skill==='woodcutting'?1.15:.3)-CUT.uCutLo.value)*Math.min(1,dt*6);
   fadeRoofs(dt,ex+.5,py,ey+.5);
   if(cullNow||frameN%10===0){cull();cullNow=false}
   placeSun();
