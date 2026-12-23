@@ -1925,7 +1925,7 @@ let renderMs=0,pRot=0,frameN=0,walkPhase=0,walkAmt=0,runAmt=0,pEx=P.x,pEy=P.y,rE
 function proj(x,y,z){V.set(x,y,z).project(camera);return V.z<1&&V.z>-1?[(V.x+1)/2*cw,(1-V.y)/2*ch]:null}
 /* 0..1 height of a chopping swing: raised slowly, held a beat, brought down hard. */
 function swingUp(now){const k=now/900%1;if(k<.6){const u=k/.6;return u*u*(3-2*u)}if(k<.7)return 1;const d=Math.min(1,(k-.7)/.14);return 1-d*d}
-function poseWalk(f,ph,amt,busy,run=0){gait(f,ph,amt,run);f.arms.forEach((a,i)=>{const sn=Math.sin(ph+(i?Math.PI:0));a.sh.rotation.x=-sn*(.42+.45*run)*amt;a.el.rotation.x=-.25-amt*(.2+Math.max(0,-sn)*.35+run*.9);a.sh.rotation.y=0;a.sh.rotation.z=i?.07:-.07});
+function poseWalk(f,ph,amt,busy,run=0){gait(f,ph,amt,run);f.arms.forEach((a,i)=>{const sn=Math.sin(ph+(i?Math.PI:0)),pump=i&&f.weapon?run*.15:run;a.sh.rotation.x=-sn*(.42+.45*pump)*amt; /* the arm with the blade pumps less, or the point flails */a.el.rotation.x=-.25-amt*(.2+Math.max(0,-sn)*.35*(i&&f.weapon?1-run:1)+pump*.9);a.sh.rotation.y=0;a.sh.rotation.z=i?.07:-.07});
   if(f.twisted)twist(f,0);f.gripped=false;if(f.bow)f.head.rotation.y=0;f.head.rotation.x=-f.g.rotation.x*.6;
   f.torso.rotation.y=Math.sin(ph)*(.08+.08*run)*amt;if(f.cape)f.cape.rotation.x=.04+amt*(.24+run*.3+Math.sin(ph*2)*.07);
   if(f.slung)return;
