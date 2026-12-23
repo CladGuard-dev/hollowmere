@@ -231,7 +231,8 @@ describe('utility spells', () => {
     await cast(pl, 'bind_roots');
     expect(magic.held.get(m.id)!.rooted).toBeGreaterThan(engine.tick);
     pl.d().xp.fletching = 1_000_000;
-    gp.renownOf = () => 25;
+    // Embervale Cinders (E21) is in the game, so it is what opens the spell, not the stand-in Renown.
+    pl.d().deeds.set('E21', { deed: 'E21', step: 9, base: 0, done: true });
     await cast(pl, 'timber_shift');
     expect(await pl.has('ash_shafts')).toBe(30);
     expect(await pl.has('ash_logs')).toBe(0);
