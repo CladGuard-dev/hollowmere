@@ -105,7 +105,7 @@ export function loadGameData(more: z.input<typeof Deed>[] = []) {
     if (!deedMap.has(u.deed)) problems.push(`unlock ${u.key} needs unbuilt deed ${u.deed}`);
     if (u.kind === 'claim') need(u.item, `unlock ${u.key}`);
     if (u.kind === 'passage' && !UNLOCKS.some((o) => o.key === u.to)) problems.push(`unlock ${u.key} leads nowhere`);
-    if (u.kind === 'station' && !recipes.some((r) => r.station === u.key)) problems.push(`unlock ${u.key} has no recipes`);
+    if (u.kind === 'station' && !u.as && !recipes.some((r) => r.station === u.key)) problems.push(`unlock ${u.key} has no recipes`);
   }
   for (const t of taskTemplates) if (t.min > t.max) problems.push(`task template ${t.key} has min > max`);
   if (problems.length) throw new GameDataError(problems.join('\n'));

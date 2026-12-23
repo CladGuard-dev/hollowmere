@@ -5,7 +5,7 @@ import { FINALE_ID, MAX_RENOWN, RENOWN_BY_TIER, UNLOCKS, deedNeeds } from '@holl
 import './deeds.css';
 
 const TIER = { errand: 'Errand', tale: 'Tale', saga: 'Saga' };
-const WHO = { inn: 'the innkeeper', captain: 'the captain', reeve: 'the Reeve', elder: 'Elder Mabry', smith: 'Brannoc the Smith', wren: 'Wren the Guide', miller: 'the miller', courier: 'the courier', tanner: 'the tanner', fletcher: 'the fletcher', spinner: 'the spinner', shepherd: 'the shepherd', mason: 'the mason', chronicler: 'the Chronicler' };
+const WHO = { inn: 'the innkeeper', captain: 'the captain', reeve: 'the Reeve', elder: 'Elder Mabry', smith: 'Brannoc the Smith', wren: 'Wren the Guide', miller: 'the miller', courier: 'the courier', tanner: 'the tanner', fletcher: 'the fletcher', spinner: 'the spinner', shepherd: 'the shepherd', mason: 'the mason', bogwife: 'the bogwife', salter: 'the salter', steelman: 'the steelman', rookkeeper: 'the rook keeper', potter: 'the potter', burner: 'the burner', ostler: 'the ostler', weaver: 'the weaver', boatman: 'the boatman', crofter: 'the crofter', watchman: 'the watchman', slagger: 'the slagger', orchardman: 'the orchardman', trapper: 'the trapper', smuggler: 'the smuggler', sawyer: 'the sawyer', chronicler: 'the Chronicler' };
 const GROUPS = [['active', 'In progress'], ['ready', 'Ready to start'], ['locked', 'Locked'], ['done', 'Completed']];
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 

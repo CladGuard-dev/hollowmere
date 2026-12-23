@@ -1,5 +1,5 @@
 import { VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, TICK_MS, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
-import { COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, rawGoods, potionText, BOOST_MINUTES, standingRule, unlockMap, type Deed, type GameData, type PotionEffect, type Unlock } from '@hollowmere/game-data';
+import { COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, rawGoods, potionText, BOOST_MINUTES, standingRule, unlockMap, UNLOCKS, type Deed, type GameData, type PotionEffect, type Unlock } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
 import { SOVEREIGN_NAME, DEEPWILD_NAME, DIRS, courtyardOf, deepwildLevel, inCourtyard, resourceNodeKey, wardedGround, WARDED, type Courtyard, type World, type WorldObject } from '@hollowmere/world';
 import type { ItemService } from '../items/service.js';
@@ -1838,9 +1838,9 @@ export class Gameplay {
       const why = this.shut(d, works);
       if (why) return this.say(p, why, 'bad');
     }
-    if (r.station === 'anvil' && this.nearbyObject(p, 'anvil') === null) return this.say(p, 'You need to be next to an anvil.', 'bad');
+    if (r.station === 'anvil' && this.nearbyObject(p, 'anvil') === null && !this.standIn(p, d, 'anvil')) return this.say(p, 'You need to be next to an anvil.', 'bad');
     if (r.station === 'altar' && this.nearbyObject(p, 'altar') === null) return this.say(p, 'You need to be at an arcane altar.', 'bad');
-    if (r.station === 'loom' && this.nearbyObject(p, 'loom') === null) return this.say(p, 'You need to be at a loom.', 'bad');
+    if (r.station === 'loom' && this.nearbyObject(p, 'loom') === null && !this.standIn(p, d, 'loom')) return this.say(p, 'You need to be at a loom.', 'bad');
     if (r.station === 'shrine') {
       const at = this.nearbyObject(p, 'shrine');
       if (at === null || this.objectAt(at)?.k !== r.shrine) return this.say(p, `You need to be at the ${r.shrine} shrine.`, 'bad');
@@ -1860,6 +1860,11 @@ export class Gameplay {
       return this.grantXp(p, d, r.skill, r.xp);
     }));
   }
+  /** A quest's workplace that serves as an ordinary station, beside the player and earned. */
+  private standIn(p: PlayerState, d: PlayerData, as: 'anvil' | 'loom') {
+    return UNLOCKS.some((u) => u.kind === 'station' && u.as === as && this.nearbyObject(p, 'works', u.key) !== null && !this.shut(d, u));
+  }
+
   private nearbyObject(p: PlayerState, t: string, k?: string) {
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       const tile = (p.y + dy) * this.world.W + p.x + dx;

@@ -1,6 +1,6 @@
 // What each skill unlocks and how it is done, read from @hollowmere/game-data as it stands, so the guide
 // can never fall behind the game. Pure: no page, no world. (Advice on what to do now is skill-guide-advice.js.)
-import { METALS, WOODS, HIDES, FABRICS } from '@hollowmere/game-data';
+import { METALS, WOODS, HIDES, FABRICS, UNLOCKS, unlockMap } from '@hollowmere/game-data';
 import { teleportXp, plantXp, combatXp } from '@hollowmere/shared';
 
 export const SHOP_KEY = 'general_store'; // the only stocked shop a player can open: the Trader in each settlement
@@ -22,11 +22,13 @@ export function nodeSpec(n) {
 }
 /** The world object a recipe needs you to stand at, or null if it can be done anywhere. */
 export function stationSpec(r) {
-  if (r.station === 'pack' || r.station === 'ground') return null;
+  // quest workplaces have no marker to lead to: the journal says where they are
+  if (r.station === 'pack' || r.station === 'ground' || unlockMap.has(r.station)) return null;
   if (r.station === 'range_or_fire') return { t: 'range' };
   return r.station === 'shrine' ? { t: 'shrine', k: r.shrine } : { t: r.station };
 }
-export const STATION_NAME = { furnace: 'a furnace', anvil: 'an anvil', range_or_fire: 'a cooking range or your own fire', ground: 'any open ground', pack: 'anywhere, from your pack', altar: 'an arcane altar', loom: 'a loom', shrine: 'an elemental shrine' };
+export const STATION_NAME = { furnace: 'a furnace', anvil: 'an anvil', range_or_fire: 'a cooking range or your own fire', ground: 'any open ground', pack: 'anywhere, from your pack', altar: 'an arcane altar', loom: 'a loom', shrine: 'an elemental shrine',
+  ...Object.fromEntries(UNLOCKS.filter((u) => u.kind === 'station').map((u) => [u.key, `${u.label.replace(/^The/, 'the')}, once its quest is done`])) };
 
 const MATERIALS = { metal: METALS, wood: WOODS, hide: HIDES, fabric: FABRICS };
 /** What a piece is made of, if its name starts with a tier material ("Tin ...", "Black Steel ..."). */

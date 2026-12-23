@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { readFileSync } from 'node:fs';
 import { xpForLevel } from '@hollowmere/shared';
-import { MAX_RENOWN, RENOWN_BY_TIER, SkillId, UNLOCKS, deedNeeds, loadGameData } from '@hollowmere/game-data';
+import { MAX_RENOWN, RENOWN_BY_TIER, SkillId, UNLOCKS, deedNeeds, loadGameData, rawGoods } from '@hollowmere/game-data';
 import { World, courtyardOf, inCourtyard, spawnMonsters } from '@hollowmere/world';
 import { RUN_ENERGY_MAX, type ServerPacket } from '@hollowmere/shared';
 import { createDb } from '../src/db/client.js';
@@ -216,8 +216,8 @@ describe('the starter courtyard for an older character', () => {
 });
 
 describe('the short quests and what they open', () => {
-  const ten = ['E01', 'E10', 'E29', 'E04', 'E14', 'E27', 'E36', 'E12', 'E22', 'E11'];
-  const all = { cooking: 30, woodcutting: 20, mining: 20, crafting: 20, fletching: 20, attack: 30, strength: 30, defence: 30, hitpoints: 30 };
+  const errands = ['E01', 'E10', 'E29', 'E04', 'E14', 'E27', 'E36', 'E12', 'E22', 'E11', 'E06', 'E08', 'E09', 'E13', 'E15', 'E16', 'E17', 'E18', 'E20', 'E21', 'E24', 'E25', 'E26', 'E28', 'E30', 'E31', 'E33', 'E34', 'E37', 'E38', 'E39', 'E40'];
+  const all = { cooking: 30, woodcutting: 25, mining: 25, crafting: 25, fletching: 20, smithing: 25, fishing: 20, firemaking: 30, farming: 30, magic: 30, attack: 30, strength: 30, defence: 30, hitpoints: 30 };
   const workplace = (key: string) => {
     for (let y = 0; y < world.H; y++) for (let x = 0; x < world.W; x++) if (world.object(x, y)?.t === 'works' && world.object(x, y)!.k === key) return { tile: y * world.W + x, x, y };
     throw new Error(`no ${key} in the world`);
@@ -238,10 +238,16 @@ describe('the short quests and what they open', () => {
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (dx || dy) expect(world.passable(w.x + dx, w.y + dy), `${u.key} ${dx},${dy}`).toBe(true);
     }
     expect(spawnMonsters(world).filter((m) => m.kind === 'cellar_rat')).toHaveLength(6);
+    // nobody should be killed on the way to use what they earned
+    const fierce = spawnMonsters(world).filter((m) => data.npcs.find((n) => n.key === m.kind)?.aggressive);
+    for (const u of UNLOCKS) {
+      const w = workplace(u.key);
+      expect(fierce.filter((m) => Math.max(Math.abs(m.x - w.x), Math.abs(m.y - w.y)) <= 6).map((m) => m.kind), u.key).toEqual([]);
+    }
   });
 
-  it('each of the ten can be taken, worked and handed in for 1 Renown', async () => {
-    for (const id of ten) {
+  it('each errand can be taken, worked and handed in for 1 Renown', async () => {
+    for (const id of errands) {
       const def = data.deedMap.get(id)!;
       const goods = def.steps.flatMap((s) => (s.check.kind === 'deliver' ? s.check.items : []));
       const who = await character(all, goods.flatMap((g) => Array.from({ length: g.item.endsWith('_shafts') || g.item.endsWith('_thread') ? 1 : g.qty }, () => [g.item, g.item.endsWith('_shafts') || g.item.endsWith('_thread') ? g.qty : 1] as [string, number])));
@@ -296,5 +302,44 @@ describe('the short quests and what they open', () => {
     const far = workplace('thistle_gap');
     expect(Math.max(Math.abs(pl.p.x - far.x), Math.abs(pl.p.y - far.y))).toBe(1);
     await pl.quit();
+  });
+
+  it('lets the East Pit anvil and the soil bed do their work once earned', async () => {
+    const who = await character({}, [['tin_bar', 1], ['hammer', 1], ...Array.from({ length: 6 }, () => ['potato', 1] as [string, number])]);
+    const pl = await play(who, world.spawn);
+    pl.go(by(workplace('east_anvil')));
+    gp.handle(pl.p, { t: 'make', seq: 1, recipe: 'forge_tin_dagger' });
+    await gp.idle();
+    expect(said(pl)).toContain('next to an anvil');
+    await pl.quit();
+    for (const id of ['E13', 'E08']) await finish(who.id, id);
+    const later = await play(who, world.spawn);
+    later.go(by(workplace('east_anvil')));
+    gp.handle(later.p, { t: 'make', seq: 1, recipe: 'forge_tin_dagger' });
+    await gp.idle(); await gp.idle();
+    expect(later.has('tin_dagger')).toBe(1);
+    later.go(by(workplace('soil_bed')));
+    gp.handle(later.p, { t: 'make', seq: 2, recipe: 'sow_potato_seed' });
+    await gp.idle(); await gp.idle();
+    expect(later.has('potato_seed')).toBe(1);
+    await later.quit();
+  });
+
+  it('hands out free goods once a day to an account, and a new arrival cannot sell them on', async () => {
+    const who = await character({}, []);
+    for (const id of ['E17', 'E24', 'E30']) await finish(who.id, id);
+    const first = await play(who, world.spawn);
+    for (const key of ['traps', 'bog_cut', 'clay_pit']) await tap(first, key);
+    await first.quit();
+    // logging out and in again gives nothing more, and an account holds only one character
+    const again = await play(who, world.spawn);
+    for (const key of ['traps', 'bog_cut', 'clay_pit']) await tap(again, key);
+    expect([again.has('raw_pike'), again.has('iron_ore'), again.has('rough_gem')]).toEqual([3, 3, 1]);
+    const [row] = await db.select().from(characters).where(eq(characters.id, who.id));
+    await expect(db.insert(characters).values({ accountId: row!.accountId, name: `second${who.id}`, x: 1, y: 1 })).rejects.toThrow();
+    const raw = rawGoods(data);
+    for (const item of ['raw_pike', 'iron_ore', 'rough_gem']) expect(raw.has(item), item).toBe(true);
+    expect(data.items.find((x) => x.key === 'sourdough')!.tradeable).toBe(false);
+    await again.quit();
   });
 });

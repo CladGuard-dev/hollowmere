@@ -154,7 +154,7 @@ function gearTotals(){const t={accuracy:0,strength:0,rangedAccuracy:0,rangedStre
   for(const f in t)t[f]=round2(t[f]);
   return t}
 
-const NPC={miller:{n:'The miller'},courier:{n:'The courier'},tanner:{n:'The tanner'},fletcher:{n:'The fletcher'},spinner:{n:'The spinner'},shepherd:{n:'The shepherd'},mason:{n:'The mason'},banker:{n:'Banker Ilse',c:'#4a6fb0',h:'#e8d2a0'},trader:{n:'Oska the Trader',c:'#b07a3a',h:'#5a3a22'},elder:{n:'Elder Mabry',c:'#7a5ab0',h:'#ddd'},wren:{n:'Wren the Guide',c:'#3aa58a',h:'#c0602a'}};
+const NPC={bogwife:{n:'The bogwife'},salter:{n:'The salter'},steelman:{n:'The steelman'},rookkeeper:{n:'The rookkeeper'},potter:{n:'The potter'},burner:{n:'The burner'},ostler:{n:'The ostler'},weaver:{n:'The weaver'},boatman:{n:'The boatman'},crofter:{n:'The crofter'},watchman:{n:'The watchman'},slagger:{n:'The slagger'},orchardman:{n:'The orchardman'},trapper:{n:'The trapper'},smuggler:{n:'The smuggler'},sawyer:{n:'The sawyer'},miller:{n:'The miller'},courier:{n:'The courier'},tanner:{n:'The tanner'},fletcher:{n:'The fletcher'},spinner:{n:'The spinner'},shepherd:{n:'The shepherd'},mason:{n:'The mason'},banker:{n:'Banker Ilse',c:'#4a6fb0',h:'#e8d2a0'},trader:{n:'Oska the Trader',c:'#b07a3a',h:'#5a3a22'},elder:{n:'Elder Mabry',c:'#7a5ab0',h:'#ddd'},wren:{n:'Wren the Guide',c:'#3aa58a',h:'#c0602a'}};
 const MD={
 mudling:{n:'Mudling',lvl:3,hp:6,atk:2,def:1,max:1,spd:5,ag:0,col:'#7a5a3a',drop:[[1,'coins',3,9],[.15,'raw_minnow',1,1]],resp:18},
 thornwolf:{n:'Thornwolf',lvl:12,hp:16,atk:12,def:9,max:3,spd:4,ag:1,col:'#7d8a8f',drop:[[1,'coins',8,25],[.15,'rust_ore',1,1],[.1,'pine',1,1],[.4,'pelt',1,1]],resp:28},
@@ -358,7 +358,7 @@ gate(o){stop();msg('A heavy ironbound gate. It opens only for those who have jus
 fence(o){stop();msg('A rough pen of split timber, built to keep the rats in.')},
 dummy(o){stop();msg('A straw man on a post, hacked at by every new arrival before you.')},
 works(o){stop();const u=unlockMap.get(o.k);if(!u)return;if(!NET.online)return msg('That is available when playing online.','bad');
-  if(!deedsUI.done(u.deed))return msg(`${u.label} is not yours to use. Finish ${GD.deedMap.get(u.deed).name} first.`,'bad');openStation(u.key)},
+  if(!deedsUI.done(u.deed))return msg(`${u.label} is not yours to use. Finish ${GD.deedMap.get(u.deed).name} first.`,'bad');openStation(u.as||u.key)},
 logpile(o){stop();msg('Split logs, stacked to season.')},
 lamp(o){stop();msg('A lamppost. Its lantern is lit at dusk.')},
 booth(o){stop();msg('A broker booth of the Grand Trade Exchange. The brokers trade here when you play online.')},
@@ -889,7 +889,7 @@ function openElder(){const q=S.q;let t='',btn='';
     else if(q.ember===1){remove('ember');q.ember=2;if(!add('ember_blade'))bankAdd('ember_blade',1);xp('attack',1500);xp('strength',1500);lightHearth();S.renown+=10;banner('The Hearth Burns','Story complete',1);msg('The hearth of Hollowmere roars back to life! You receive the Wardenfire blade and 10 Favour.','lv')}
     openElder()}})}
 let tip=0;const TIPS=['Pine grows all around Hollowmere. Ashwood grows deeper in the wilds once you reach Woodcutting 15.','Light logs from your pack, then tap the fire to cook raw fish. A smithy range burns less food.',`A small rustite quarry lies just ${QUARRY?dirName(...QUARRY):'outside'} of the village. Smelt ore at the furnace, then forge tools and gear at the anvil.`,'Forge a better hatchet or pickaxe and add it to your belt. Better tools work much faster.','Mudlings lurk close to the village. Thornwolves and cave grubs roam further out, and they bite back.','Roads link every village, town and city. Open the Map tab to find your way. Cities have banks, shops and smithies.','Elder Mabry lives here in Hollowmere and needs a hand.'];
-const NPC_SAYS={miller:'"Everything in this town goes through my stones sooner or later."',courier:'"Keep walking. Standing still is how you get remembered."',tanner:'"You get used to the smell. Your family will not."',fletcher:'"An arrow that flies crooked has killed more archers than any enemy."',spinner:'"Mind the thread. It is the only thing in this house that still holds."',shepherd:'"Count them at dusk. Count them again at dawn. Do not ask why the numbers differ."',mason:'"Stone is patient. So am I, up to a point."'};
+const NPC_SAYS={bogwife:'"The bog keeps everything. That is why I still visit."',salter:'"Salt, smoke and no questions."',steelman:'"Every sword here had an owner. Had."',rookkeeper:'"They remember faces. Be polite."',potter:'"Wet hands, sharp eyes."',burner:'"If I stop coughing, fetch someone."',ostler:'"Hear that? No? Neither do the horses, and they are gone."',weaver:'"I do not need eyes to know you are fidgeting."',boatman:'"The river gives back most of what it takes. Most."',crofter:'"Seed is the only money that grows. Do not tell the Reeve."',watchman:'"Seen nothing all night. I am paid to say that."',slagger:'"Iron remembers every blow. So do I."',orchardman:'"The fruit is sweetest off the trees nearest the old gibbet. I never ask why."',trapper:'"Check your knots. Then check what is in them."',smuggler:'"We have never met. Lovely to see you again."',sawyer:'"Count your fingers in, count them out."',miller:'"Everything in this town goes through my stones sooner or later."',courier:'"Keep walking. Standing still is how you get remembered."',tanner:'"You get used to the smell. Your family will not."',fletcher:'"An arrow that flies crooked has killed more archers than any enemy."',spinner:'"Mind the thread. It is the only thing in this house that still holds."',shepherd:'"Count them at dusk. Count them again at dawn. Do not ask why the numbers differ."',mason:'"Stone is patient. So am I, up to a point."'};
 function everyday(o){if(NET.online&&o.home===COURTYARD.name)return NET.talk(o.k,o.home);if(o.k==='inn')return openInn(o);if(o.k==='smith'||o.k==='reeve'||o.k==='captain')return openGeneric(o);if(o.k==='banker')openBank();else if(o.k==='broker'){msg('"The Exchange floor trades while you are online — but your bank is right here."');openBank()}else if(o.k==='trader')openShop();else if(NPC_SAYS[o.k])dialog(`<h2>${esc(npcName(o))}</h2><p>${NPC_SAYS[o.k]}</p>`);else if(o.k==='elder')openElder();else if(o.k==='villager')openVillager(o);else openWren()}
 function openVillager(o){const here=SETT.find(s=>s.name===o.home)||START,others=SETT.filter(s=>s!==here).sort((a,b)=>Math.hypot(a.x-here.x,a.y-here.y)-Math.hypot(b.x-here.x,b.y-here.y));const t=others[(o.name.length)%3]||others[0],big=SETT.filter(s=>s.type==='city').sort((a,b)=>Math.hypot(a.x-here.x,a.y-here.y)-Math.hypot(b.x-here.x,b.y-here.y))[0];
   const lines=[`Welcome to ${here.name}. Follow the road ${dirFrom(here,t)} and you'll reach ${t.name}.`,`If you need a bank, the nearest city is ${big.name}, to the ${dirFrom(here,big)}.`,'Keep to the roads after dark. The wolves stay off the cobbles.','Ashwood burns hotter than pine, and the smith pays well for greystone.','I once saw a fish shoal swim right out from under a fisherman\'s net.'];
@@ -1628,6 +1628,22 @@ const NPCLOOK={broker:{outfit:'broker',tunic:0x2c4a38,hair:0x2a1a0c,skin:0xe0b09
   fletcher:{outfit:'inn',tunic:0x2e3a2a,hair:0x6a6a6a,skin:0xe8b898,female:1,apron:0x4a3a28,hood:0x1e1c1a,quiver:1},
   spinner:{outfit:'inn',tunic:0x4a3a48,hair:0x929290,skin:0xd8a888,female:1,robe:1,hood:0x2a2630,apron:0x6a6258},
   shepherd:{outfit:'trader',tunic:0x6a5a40,hair:0x4a2e18,beard:0x5a3a20,skin:0xae7a55,legs:0x3b3328,broadhat:1,cloak:0x4a4030,staff:1},
+  bogwife:{outfit:'inn',tunic:0x3a3428,hair:0x5a5a52,skin:0xc9a080,female:1,hood:0x26281e,cloak:0x2e3022,apron:0x2a2418},
+  salter:{outfit:'smith',tunic:0x4a5458,hair:0x6a6a6a,beard:0x8a8a86,skin:0xc98d6c,bald:1,apron:0x6a645a},
+  steelman:{outfit:'smith',tunic:0x2e2e34,hair:0x1a1410,skin:0xae7a55,beard:0x1a1410,bareArms:1,apron:0x241e1a,hammer:1},
+  rookkeeper:{outfit:'elder',tunic:0x222228,hair:0x929290,skin:0xe0b090,female:1,hood:0x141418,cloak:0x141418,staff:1},
+  potter:{outfit:'inn',tunic:0x7a4a32,hair:0x3a2414,skin:0xb07a55,female:1,apron:0x8a6a50,rolled:1},
+  burner:{outfit:'trader',tunic:0x1e1c1a,hair:0x0e0c0a,beard:0x14100c,skin:0x8a6450,legs:0x14120f,flatcap:1,hat:0x141210},
+  ostler:{outfit:'trader',tunic:0x5a4026,hair:0x6a4a2a,beard:0x6a4a2a,skin:0xd8a888,legs:0x3a3024,broadhat:1},
+  weaver:{outfit:'inn',tunic:0x3a3a4a,hair:0xb0aca4,skin:0xd8a888,female:1,robe:1,hood:0x282830},
+  boatman:{outfit:'trader',tunic:0x3a4a52,hair:0x3a3a3a,beard:0x5a5a58,skin:0xae7a55,legs:0x26262a,hood:0x22282c,staff:1},
+  crofter:{outfit:'inn',tunic:0x4a4030,hair:0x929290,skin:0xd8a888,female:1,apron:0x3a2e1c,broadhat:1},
+  watchman:{outfit:'smith',tunic:0x2c3040,hair:0x2a1a0c,skin:0xc98d6c,beard:0x2a1a0c,flatcap:1,hat:0x1c1e24,cloak:0x22242c},
+  slagger:{outfit:'smith',tunic:0x33261f,hair:0x6a3a1a,skin:0xb07a55,female:1,apron:0x1e1a18,bareArms:1,hammer:1},
+  orchardman:{outfit:'inn',tunic:0x3a4a2a,hair:0x929290,beard:0xb0aca4,longBeard:1,skin:0xd8a888,flatcap:1,hat:0x3a3a24},
+  trapper:{outfit:'trader',tunic:0x4a3a28,hair:0x1a1410,skin:0x9a6a48,female:1,pants:1,legs:0x2c2820,hood:0x2c2a20,pack:1},
+  smuggler:{outfit:'trader',tunic:0x26242a,hair:0x1a1410,skin:0xc98d6c,hood:0x17161a,cloak:0x17161a,pants:1,legs:0x1c1c20},
+  sawyer:{outfit:'smith',tunic:0x6a3a26,hair:0x4a2e18,beard:0x4a2e18,skin:0xc98d6c,bareArms:1,apron:0x4a3a28},
   mason:{outfit:'smith',tunic:0x55524c,hair:0x6a5a4a,skin:0xc98d6c,beard:0x6a5a4a,apron:0x3a3a3c,hammer:1},
   chronicler:{outfit:'elder',tunic:0x1c181a,hair:0xc8c8c8,beard:0xb8b8b4,longBeard:1,hairStyle:1,skin:0xc9a890,robe:1,furCollar:1,chain:1,book:1,hood:0x4a1014},
   wren:{outfit:'wren',tunic:0x4a5c34,hair:0x8a3a1a,skin:0xe8b898,hood:0x2c4a2a,cloak:0x2c4a2a,female:1,pants:1,quiver:1,legs:0x4a3a2a}};
