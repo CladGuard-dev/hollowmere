@@ -45,6 +45,8 @@ try {
       const u = route.request().url(), file = u.endsWith('three.min.js') ? 'build/three.min.js' : u.split('three@0.128.0/')[1];
       return route.fulfill({ path: `${local}/${file}`, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } });
     });
+    // every ground marker on, to see them and the courtyard together
+    await p.addInitScript(() => localStorage.setItem('hm_marks', JSON.stringify({ nodes: true, fish: true, safe: true, boss: true })));
     p.setDefaultTimeout(300_000);
     p.setDefaultNavigationTimeout(600_000);
     p.on('console', (m) => { if (m.type() === 'error') console.error('console:', m.text()); });
@@ -170,6 +172,38 @@ try {
   await shot('pc_2_whole_yard');
   await tab('map');
   await shot('pc_3_map');
+  await page.context().close();
+
+  // A character from before the courtyard: no free Renown, and the yard is theirs to visit if they like.
+  u.name = `Old${id}`; u.email = `old${id}@example.com`;
+  await api('/auth/register', { email: u.email, password: u.password, displayName: u.name, mode: 'wayfarer' });
+  await api('/auth/verify-email', { token: await token(u.email) });
+  const cid = `(SELECT c.id FROM characters c JOIN accounts a ON a.id = c.account_id WHERE a.display_name = '${u.name}')`;
+  await stopped(() => execFileSync('psql', [env.DATABASE_URL, '-v', 'ON_ERROR_STOP=1', '-qc', `DELETE FROM character_deeds WHERE character_id = ${cid}; UPDATE characters SET x = ${court.outside.x}, y = ${court.outside.y} WHERE id = ${cid}`]));
+  page = await open(phone);
+  await sleep(6000);
+  await journal();
+  check((await page.textContent('.dd-renown b')).trim() === '0', 'an older character gets no free Renown');
+  await card('E00');
+  await shot('phone_13_old_journal');
+  await page.click('#panel [data-pin="E00:-1"]');
+  await tab('pack');
+  await shot('phone_14_old_pin');
+  await use('gate');
+  await wait(([y]) => globalThis.HOLLOWMERE_DEBUG.pos()[1] > y, [court.y0]);
+  check(true, 'the gate lets an older character in');
+  await use('guide');
+  await page.waitForSelector('#dlg.open');
+  await shot('phone_15_old_offer');
+  await page.locator('#box button.sel').click();
+  await wait(() => document.getElementById('chatlog').textContent.includes('Quest started: The Wayfarer'));
+  check(true, 'they take the quest up by choice');
+  await closeAll();
+  await use('gate');
+  await wait(([y]) => globalThis.HOLLOWMERE_DEBUG.pos()[1] < y, [court.y0]);
+  check(true, 'and can walk out again part way through');
+  await sleep(4000);
+  await shot('phone_16_old_outside');
 } catch (e) {
   failed = true;
   console.error(e);
