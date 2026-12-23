@@ -534,8 +534,8 @@ function cityGate(ch,d){const{x:gx,y:gy,nx,ny,mx,my,wdt}=d;
   hinged(ch,g,d,h1,h2);ch.bake.push(g);ch.bake.push(arch.gatehouse(ch,d,gh(gx,gy),nearestSett(gx,gy).name))}
 
 function render(){hud();$('ptn').textContent=TABN[tab];
-  if(tab==='pack'){panel.innerHTML=`<div class="inv">${S.inv.map((s,i)=>slotHtml(s,i)).join('')}</div><p class="muted">Tap armour, weapons and tools to equip them. Right-click an item for more options. ${NET.online?'Tools in your pack are used automatically.':`Belt: ${toolName('hatchet')}, ${toolName('pick').toLowerCase()}.`}</p>`;
-    panel.querySelectorAll('[data-p]').forEach(b=>{b.onclick=()=>tapItem(+b.dataset.p);b.oncontextmenu=e=>{e.preventDefault();itemMenu(+b.dataset.p)}})}
+  if(tab==='pack'){panel.innerHTML=`<div class="inv">${S.inv.map((s,i)=>slotHtml(s,i)).join('')}</div><p class="muted">Tap armour, weapons and tools to equip them. Press and hold (or right-click) an item for more options. ${NET.online?'Tools in your pack are used automatically.':`Belt: ${toolName('hatchet')}, ${toolName('pick').toLowerCase()}.`}</p>`;
+    panel.querySelectorAll('[data-p]').forEach(b=>{b.onclick=()=>tapItem(+b.dataset.p);b.oncontextmenu=e=>{e.preventDefault();itemMenu(+b.dataset.p)};holdForMenu(b)})}
   else if(tab==='spells'){const ml=L('magic'),tt=teleportTable(SETT);panel.innerHTML=`<div class="skl">${tt.map((s,i)=>`<button class="sk" data-tp="${i}" ${ml>=s.level?'':'disabled'}><div><span>${sigilSVG(s.name)}${esc(s.name)} teleport</span><b>${s.level}</b></div><div class="muted"><span>${s.type[0].toUpperCase()+s.type.slice(1)} · ${ml>=s.level?'Tap to cast':'Magic '+s.level+' needed'}</span></div></button>`).join('')}</div><p class="muted">One teleport for every city, town and village, each with its own Magic level, in the book's own order. Casting teaches a little Magic. Teleports fail in the Deepwild.</p>`;
     panel.querySelectorAll('[data-tp]').forEach(b=>b.onclick=()=>castTeleport(tt[+b.dataset.tp]))}
   else if(tab==='skills'){panel.innerHTML=`<div class="skl">${SK.map(([k,n,c])=>{const l=L(k),a=xpFor(l),b=xpFor(l+1),p=l>=MAXL?100:(S.sk[k]-a)/(b-a)*100;return`<button class="sk" data-g="${k}"><div><span>${n}</span><b>${l}</b></div><div class="muted"><span>${Math.floor(S.sk[k]).toLocaleString()} xp</span><span>${l>=MAXL?'max':(b-Math.floor(S.sk[k])).toLocaleString()+' to go'}</span></div><div class="pb"><i style="width:${p}%"></i></div></button>`}).join('')}</div><p class="muted">Tap a skill for its level guide. Max level ${MAXL}.</p>`;
@@ -581,6 +581,13 @@ function render(){hud();$('ptn').textContent=TABN[tab];
 const sheet=$('sheet');
 /* what the offhand slot says while a two-handed weapon has it */
 function heldBy(eq){if(!twoHanded(eq[0]))return null;const short=`held by ${ensureItem(eq[0]).n} (two-handed)`;return{short,label:`${EQ8N.offhand}: ${short}`}}
+// Safari on a phone never sends contextmenu for a long press, so the press is timed here.
+// Browsers that do send it get there first (or second) and only one of the two opens the menu.
+function holdForMenu(el){let t=0,held=false,x=0,y=0;const stop=()=>clearTimeout(t),menu=el.oncontextmenu;
+  el.onpointerdown=e=>{held=false;stop();if(e.pointerType!=='touch')return;x=e.clientX;y=e.clientY;t=setTimeout(()=>{held=true;menu({preventDefault(){}})},480)};
+  el.onpointermove=e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>9)stop()};el.onpointerup=el.onpointercancel=stop;
+  el.oncontextmenu=e=>{e.preventDefault();stop();if(!held)menu(e)};
+  const tap=el.onclick;el.onclick=e=>{if(held){held=false;return}tap(e)}}
 function tapItem(i){const s=S.inv[i];if(!s)return itemMenu(i);const d=ensureItem(s.id);
   if(d.gd?.equip||d.slot){ // armour, weapons and wearable tools: a tap tries to equip straight away
     if(d.gd?.equip){const bad=d.gd.equip.requires.find(r=>L(r.skill)<r.level);if(bad)return msg(`You need ${SKN[bad.skill]} ${bad.level} to equip that.`,'bad')}
@@ -2378,7 +2385,7 @@ function worldOk(w){let done=null;try{done=sessionStorage.getItem('hm_reload')}c
   setTimeout(async()=>{await NET.resume();NET.connect(handlers)},wait*1000);return false}
 let inSession=false;
 const handlers={game:onGame,
-  welcome(w){if(!worldOk(w))return;if(!inSession){inSession=true;$('chatlog').innerHTML=''}forgetServerView();myId=w.playerId;myName=w.name;myRole=w.role||'player';const ab=$('adminbtn');if(ab)ab.style.display=(myRole==='admin'||myRole==='moderator')?'':'none';S.mode=w.mode||'wayfarer';S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');goOnlineMons();if(w.y<WG.deepwildY)gate.crossed();lineY0=null;if(S.mode!=='wayfarer')msg(`You play as ${S.mode==='lone_hearth'?'a':'an'} ${MODEN[S.mode]}.`,'lv');NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';const ls=$('lsrv');if(ls){ls.classList.add('on');ls.querySelector('b').textContent='Online'}msg(`Connected to the Wyrdmere server as ${w.name}.`,'lv');if(w.look){myLook=w.look;setMyFigure(lookToFig(myLook))}else if(!lookAsked){lookAsked=true;askLook=true/* asked once the story state has arrived */}closeLogin()},
+  welcome(w){if(!worldOk(w))return;if(!inSession){inSession=true;msgs.length=0;renderChat()}forgetServerView();myId=w.playerId;myName=w.name;myRole=w.role||'player';const ab=$('adminbtn');if(ab)ab.style.display=(myRole==='admin'||myRole==='moderator')?'':'none';S.mode=w.mode||'wayfarer';S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');goOnlineMons();if(w.y<WG.deepwildY)gate.crossed();lineY0=null;if(S.mode!=='wayfarer')msg(`You play as ${S.mode==='lone_hearth'?'a':'an'} ${MODEN[S.mode]}.`,'lv');NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';const ls=$('lsrv');if(ls){ls.classList.add('on');ls.querySelector('b').textContent='Online'}msg(`Connected to the Wyrdmere server as ${w.name}.`,'lv');if(w.look){myLook=w.look;setMyFigure(lookToFig(myLook))}else if(!lookAsked){lookAsked=true;askLook=true/* asked once the story state has arrived */}closeLogin()},
   tick(t){const ox=P.x,oy=P.y;P.x=t.you[0];P.y=t.you[1];S.energy=t.you[2]/100;
     if(P.path.length){const here=id(P.x,P.y),k=P.path.indexOf(here);if(k>=0)P.path=P.path.slice(k+1);else if(P.x!==ox||P.y!==oy){}}
     if(P.x!==ox||P.y!==oy)face(P.x,P.y);
