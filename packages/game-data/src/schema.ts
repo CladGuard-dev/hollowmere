@@ -140,6 +140,7 @@ export const Crop = z.object({ key: itemKey, name: z.string(), seed: itemKey, pr
 export const QuestCheck = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('stat'), stat: z.string(), gte: z.number().int().positive() }),
   z.object({ kind: z.literal('have'), item: itemKey, qty: z.number().int().positive() }),
+  z.object({ kind: z.literal('wear'), item: itemKey }),
   z.object({ kind: z.literal('talk'), npc: z.string(), home: z.string().optional() }),
   z.object({ kind: z.literal('deliver'), npc: z.string(), home: z.string().optional(), items: z.array(z.object({ item: itemKey, qty: z.number().int().positive() })).min(1) }),
 ]);

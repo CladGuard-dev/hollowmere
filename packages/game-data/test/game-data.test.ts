@@ -149,9 +149,10 @@ describe('game data', () => {
 
   it('keeps the average value of a kill where it was when monsters dropped raw materials', () => {
     // coins' worth per kill before the change, from the item values of the time (docs/DROPS.md)
-    const BEFORE: Record<string, number> = { mudling: 7.4, thornwolf: 35, cave_grub: 37.7, duskbear: 102.5, stone_warden: 415, sheep: 12, boar: 24.3, weavespider: 82.6, basilisk: 121.5, rune_moth: 118.5, wyvern: 173, aether_wisp: 155.3, shadow_stalker: 207.1, wraith: 214.6, gloomdrake: 369.4, void_beast: 635,
+    const BEFORE: Record<string, number> = { mudling: 7.4, thornwolf: 35, cave_grub: 37.7, duskbear: 102.5, stone_warden: 415, sheep: 12, boar: 24.3, weavespider: 82.6, basilisk: 121.5, rune_moth: 118.5, wyvern: 173, aether_wisp: 155.3, shadow_stalker: 207.1, wraith: 214.6, gloomdrake: 369.4, void_beast: 635, courtyard_rat: 3.5,
       // the Sanctum: guardians pay coins and now and then a hilt
       aurelia: 2150, vaelen: 2150, caelor: 2150, solari_zealot: 80, umbral_zealot: 80, tempest_zealot: 80 };
+
     for (const n of d.npcs) {
       const value = n.drops.reduce((a, x) => a + x.chance * (x.min + x.max) / 2 * it_(x.item).value, 0);
       // a creature added later has no line here: give it one

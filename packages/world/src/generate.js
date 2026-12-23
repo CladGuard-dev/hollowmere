@@ -8,6 +8,8 @@ export const WORLD_W = 2560, WORLD_H = 1920;
 export const REGION = { PLAINS: 0, FOREST: 1, MARSH: 2, HIGHLANDS: 3, LAKES: 4, DEADWOOD: 5, ASHLANDS: 6, CRAGS: 7 };
 /** Tiles to a cell of the coarse height grid carried by the world. */
 export const LAND_STEP = 8;
+/** The walled starter courtyard, south of Hollowmere: where a new arrival wakes (from the village centre), how far its walls stand from that spot, and where the gate is. */
+export const COURT = { dx: 7, dy: 43, west: 11, east: 11, north: 14, south: 10, gateDx: -7, name: "Wayfarer's Reach" };
 
 const TAU=6.283185307179586;
 /** Sine from a polynomial: Math.sin may differ in its last bit between engines, this cannot. */
@@ -503,9 +505,44 @@ const SHRINES=[];[['air',-TAU/4],['fire',0],['earth',TAU/4],['water',TAU/2]].for
     for(let r=s.r+5;r<s.r+60&&!done;r++)for(let j=-r;j<=r&&!done;j++)for(let i=-r;i<=r;i+=Math.abs(j)===r?1:2*r){
       const x=s.x+i,y=s.y+j;if(!inb(x,y)||y<=deepwildY||!clear(x,y))continue;put(x,y,{t:'sanct',k:'breach',home:god,name:s.name});done=true;break}
     if(!done)throw new Error('No ground for the '+s.name+' breach')}}
+/* ---------- Wayfarer's Reach ---------- */
+const oldTiles=tiles.slice(),oldObj=obj.slice();
+/* The starter courtyard. Like the hall it is laid last and draws no random numbers, so nothing else moves.
+   Every offset is from the spot a new arrival wakes beside. */
+{const C=COURT,sx=START.x+C.dx,sy=START.y+C.dy,x0=sx-C.west,x1=sx+C.east,y0=sy-C.north,y1=sy+C.south;
+  for(let y=y0-1;y<=y1+1;y++)for(let x=x0-1;x<=x1+1;x++){const o=obj[id(x,y)];if(o&&(o.t==='npc'||o.t==='patch'||o.t==='chest'))throw new Error('The ground for the courtyard is taken at '+x+','+y)}
+  for(let y=y0-1;y<=y1+1;y++)for(let x=x0-1;x<=x1+1;x++){obj[id(x,y)]=null;setT(x,y,x<x0||x>x1||y<y0||y>y1?0:x===x0||x===x1||y===y0||y===y1?12:0)}
+  const at=(i,j,o)=>put(sx+i,sy+j,o),ground=(i0,j0,i1,j1,t)=>rect(sx+i0,sy+j0,sx+i1,sy+j1,t);
+  /* paving from the guide to the gate, and beaten earth at each station */
+  ground(-1,-4,1,2,11);ground(2,0,4,0,11);ground(-6,0,-2,0,11);ground(0,3,0,5,11);ground(0,5,2,5,11);ground(-4,-3,-2,-3,11);ground(-2,-2,-2,-2,11);ground(-8,-12,0,-12,11);ground(-7,-13,-7,-13,11);ground(0,-5,0,-5,11);ground(0,-11,0,-6,8);ground(-2,-10,2,-7,8);
+  ground(-9,-4,-5,3,6);ground(3,0,4,2,8);
+  /* the spring */
+  for(let j=3;j<=8;j++)for(let i=4;i<=9;i++)if((i-6.5)*(i-6.5)/9+(j-5.5)*(j-5.5)/7.5<=1)setT(sx+i,sy+j,1);
+  for(const[i,j]of[[4,5],[5,4],[6,3]])at(i,j,{t:'spot',k:'minnow'});
+  at(0,0,{t:'npc',k:'wren',face:0,home:C.name});
+  for(const[i,j]of[[5,0],[7,-1],[8,1]])at(i,j,{t:'tree',k:'ash'});
+  at(3,2,{t:'range',k:'pit'});
+  for(const[i,j]of[[-7,0],[-7,2],[-8,1]])at(i,j,{t:'rock',k:'tin'});
+  at(-7,-3,{t:'furnace'});at(-5,-3,{t:'anvil'});
+  /* the rat pen, open on its south side */
+  for(let i=-3;i<=3;i++){at(i,-11,{t:'fence',k:'x'});if(i)at(i,-6,{t:'fence',k:'x'})}
+  for(let j=-10;j<=-7;j++){at(-3,j,{t:'fence',k:'y'});at(3,j,{t:'fence',k:'y'})}
+  at(-5,-13,{t:'chest'});
+  at(2,-9,{t:'dummy'});at(6,1,{t:'logpile',face:.5});at(8,-3,{t:'logpile',face:-.9});
+  setT(sx+C.gateDx,y0,11);at(C.gateDx,-C.north,{t:'gate'});
+  for(const[i,j]of[[-10,-13],[10,-13],[-10,9],[10,9],[-5,-10],[5,-10]])at(i,j,{t:'brazier',home:C.name});
+  for(const[i,j]of[[9,-13],[10,-12],[-10,6]])at(i,j,{t:'barrels'});
+  for(const[i,j]of[[8,-13],[-10,7]])at(i,j,{t:'crates'});
+  for(const[i,j]of[[-9,-8],[9,-6],[-8,8],[2,9]])at(i,j,{t:'deadtree'});
+  /* the way out: from the gate to the nearest road to the west */
+  const gx=sx+C.gateDx;setT(gx,y0-1,2);
+  for(let x=gx-1;x>gx-24;x--){const t=tl(x,y0-1);if(t===10||t===2||!([0,3,8,6].includes(t))||obj[id(x,y0-1)])break;setT(x,y0-1,2)}}
 reach=flood(W,H,tiles,obj,START.x,START.y+2);
+/* what the courtyard was laid over, so that wild creatures can still be placed as if it were not there */
+const oldReach=flood(W,H,oldTiles,oldObj,START.x,START.y+2),beforeCourt=[];
+for(let i=0;i<W*H;i++)if(tiles[i]!==oldTiles[i]||obj[i]!==oldObj[i]||reach[i]!==oldReach[i])beforeCourt.push([i,oldTiles[i],oldObj[i]||null,oldReach[i]]);
 const regions=[...areas.map(a=>({kind:a.k,name:a.name,x:a.x,y:a.y})),...LABELS.map(([kind,x,y,name])=>({kind,name,x:X(x),y:Y(y)}))];
 const lw=Math.ceil(W/LAND_STEP),lh=Math.ceil(H/LAND_STEP),coarse=new Float32Array(lw*lh);
 for(let y=0;y<lh;y++)for(let x=0;x<lw;x++)coarse[y*lw+x]=Math.round(Math.max(0,Math.min(1,land[id(Math.min(W-1,x*LAND_STEP),Math.min(H-1,y*LAND_STEP))]))*255)/255;
-return { W, H, tiles, obj, land: coarse, landStep: LAND_STEP, region, regions, reach, deepwildY, wildSigns: SIGNS, settlements: SETT, start: START, houses: HOUSES, quarry: QUARRY, warden: WARDEN, shrines: SHRINES, dirName: dirNameFrom(START.x, START.y) };
+return { W, H, tiles, obj, land: coarse, landStep: LAND_STEP, region, regions, reach, deepwildY, wildSigns: SIGNS, settlements: SETT, start: START, houses: HOUSES, quarry: QUARRY, warden: WARDEN, shrines: SHRINES, beforeCourt, dirName: dirNameFrom(START.x, START.y) };
 }
