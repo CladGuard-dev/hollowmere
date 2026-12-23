@@ -1,4 +1,4 @@
-import { VIEW_DISTANCE, deepwildCanFight, levelForXp, type ServerPacket } from '@hollowmere/shared';
+import { VIEW_DISTANCE, hitChance, maxHit, defenceRoll, combatXp, hitpointsXp, deepwildCanFight, levelForXp, type ServerPacket } from '@hollowmere/shared';
 import type { GameData, Npc } from '@hollowmere/game-data';
 import { DIRS, TILE, deepwildLevel, inDeepwild, spawnMonsters, type World } from '@hollowmere/world';
 import type { GameEngine, PlayerState } from './engine.js';
@@ -67,7 +67,7 @@ interface Fighter {
   seen: Map<number, [number, number]>;
 }
 
-export const hitChance = (accuracy: number, defence: number) => (accuracy + 10) / (accuracy + defence + 20);
+export { hitChance };
 
 export class Combat {
   readonly monsters = new Map<number, Monster>();
@@ -203,10 +203,10 @@ export class Combat {
         const a = s ? this.game.itemMap.get(s.item)?.ammo : undefined;
         if (a && a.kind === need && a.level <= lv('ranged') && a.rangedStrength >= ammoStr) { ammoItem = s!.item; ammoStr = a.rangedStrength; }
       }
-      return { ...base, style: 'ranged', range: w!.range, skill: 'ranged', accuracy: lv('ranged') + this.bonus(p.id, 'rangedAccuracy'), maxHit: 1 + Math.floor((lv('ranged') + this.bonus(p.id, 'rangedStrength') + Math.max(0, ammoStr)) / 4), shot: need, needsAmmo: need, ...(ammoItem ? { ammoItem } : {}) };
+      return { ...base, style: 'ranged', range: w!.range, skill: 'ranged', accuracy: lv('ranged') + this.bonus(p.id, 'rangedAccuracy'), maxHit: maxHit(lv('ranged'), this.bonus(p.id, 'rangedStrength') + Math.max(0, ammoStr)), shot: need, needsAmmo: need, ...(ammoItem ? { ammoItem } : {}) };
     }
-    if (kind === 'magic') return { ...base, style: 'magic', range: w!.range, skill: 'magic', accuracy: lv('magic') + this.bonus(p.id, 'magicAccuracy'), maxHit: 1 + Math.floor((lv('magic') + this.bonus(p.id, 'magicDamage')) / 4), element: w!.element, shot: w!.element ?? 'magic' };
-    return { ...base, style: 'melee', range: 1, skill: style, accuracy: lv('attack') + this.bonus(p.id, 'accuracy'), maxHit: 1 + Math.floor((lv('strength') + this.bonus(p.id, 'strength')) / 4) };
+    if (kind === 'magic') return { ...base, style: 'magic', range: w!.range, skill: 'magic', accuracy: lv('magic') + this.bonus(p.id, 'magicAccuracy'), maxHit: maxHit(lv('magic'), this.bonus(p.id, 'magicDamage')), element: w!.element, shot: w!.element ?? 'magic' };
+    return { ...base, style: 'melee', range: 1, skill: style, accuracy: lv('attack') + this.bonus(p.id, 'accuracy'), maxHit: maxHit(lv('strength'), this.bonus(p.id, 'strength')) };
   }
   private monsterProfile(m: Monster): AttackProfile {
     const style = m.def.attackStyle;
@@ -216,7 +216,7 @@ export class Combat {
   private playerDefence(id: number, style: AttackProfile['style']) {
     const d = this.gp.data.get(id)!;
     const lv = (k: string) => levelForXp(d.xp[k] ?? 0);
-    return style === 'magic' ? Math.floor(lv('defence') * 0.3 + lv('magic') * 0.7) + this.bonus(id, 'magicDefence') : lv('defence') + this.bonus(id, 'defence');
+    return defenceRoll(lv('defence'), lv('magic'), this.bonus(id, 'defence'), this.bonus(id, 'magicDefence'), style);
   }
   /** Creatures defend less well against magic. */
   private monsterDefence(m: Monster, style: AttackProfile['style']) {
@@ -424,8 +424,8 @@ export class Combat {
     m.damage.set(p.id, (m.damage.get(p.id) ?? 0) + dmg);
     this.hits.push([0, m.id, dmg, m.hp, m.x, m.y]);
     if (dmg > 0) {
-      void this.gp.awardXp(p, d, a.skill, dmg * 4);
-      void this.gp.awardXp(p, d, 'hitpoints', Math.ceil(dmg * 1.4));
+      void this.gp.awardXp(p, d, a.skill, combatXp(dmg));
+      void this.gp.awardXp(p, d, 'hitpoints', hitpointsXp(dmg));
     }
     if (m.hp <= 0) this.kill(m);
   }

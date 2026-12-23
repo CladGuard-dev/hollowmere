@@ -1,4 +1,4 @@
-import { VIEW_DISTANCE, levelForXp, xpForLevel, teleportTable, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
+import { VIEW_DISTANCE, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
 import type { GameData } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
 import { DEEPWILD_NAME, deepwildLevel, type World, type WorldObject } from '@hollowmere/world';
@@ -395,9 +395,9 @@ export class Gameplay {
     this.say(p, `You cast the ${s.name} teleport.`, 'good');
     // Teleports stay free to cast, but the Magic XP pays at most once a minute —
     // otherwise two-way teleport spam is the fastest training method in the game.
-    if (Date.now() - d.lastTpXp >= 60_000) {
+    if (Date.now() - d.lastTpXp >= TELEPORT_XP_MS) {
       d.lastTpXp = Date.now();
-      this.bg(p, this.queue(p, d, () => this.grantXp(p, d, 'magic', 12 + req)));
+      this.bg(p, this.queue(p, d, () => this.grantXp(p, d, 'magic', teleportXp(req))));
     }
   }
 
@@ -1009,7 +1009,7 @@ export class Gameplay {
             await this.giveBack(p, d, [taken], 'plant_return');
             throw err;
           }
-          await this.queue(p, d, () => this.grantXp(p, d, 'farming', Math.max(2, Math.round(crop.xp / 6))));
+          await this.queue(p, d, () => this.grantXp(p, d, 'farming', plantXp(crop.xp)));
           this.say(p, `You plant the ${crop.name.toLowerCase()} seed. It will be ready in about ${Math.round(crop.growMs / 60_000)} minutes.`, 'good');
           await this.sendPatches(p, d);
         })());
@@ -1531,18 +1531,18 @@ export class Gameplay {
 
   /** Chance per attempt. Better tools gather 10% faster per tier, as the spec's compound curve. */
   private chance(level: number, req: number, tier: number) {
-    return Math.min(0.95, (0.3 + (level - req) * 0.03) * Math.pow(1.1, Math.max(0, tier - 1)));
+    return gatherChance(level, req, tier);
   }
 
   private runAction(p: PlayerState, d: PlayerData, a: Action) {
     const age = this.engine.tick - a.started;
     if (a.kind === 'light') {
-      if (age === 0 || age % 3) return;
+      if (age === 0 || age % LIGHT_TICKS) return;
       const s = d.inv.inventory[a.slot];
       const r = s && this.game.recipes.find((x) => x.station === 'ground' && x.inputs[0]!.item === s.item);
       if (!s || !r) return void (d.action = null);
       if (this.level(d, 'firemaking') < r.level) return (d.action = null), this.say(p, `You need Firemaking level ${r.level}.`, 'bad');
-      if (this.rand() > Math.min(0.95, 0.45 + (this.level(d, 'firemaking') - r.level) * 0.04)) return;
+      if (this.rand() > lightChance(this.level(d, 'firemaking'), r.level)) return;
       d.action = null;
       const tile = p.y * this.world.W + p.x;
       this.bg(p, this.mutate(p, d, (c) => L.removeFromInventory(c, s.item, 1), () => {
@@ -1567,7 +1567,7 @@ export class Gameplay {
       const lv = this.level(d, node.skill);
       if (lv < node.level) return (d.action = null), this.say(p, `You need ${node.skill} level ${node.level}.`, 'bad');
       if (!a.announced) (a.announced = true), this.say(p, node.skill === 'fishing' ? 'You start fishing.' : node.skill === 'mining' ? 'You swing your pickaxe at the rock.' : node.skill === 'crafting' ? 'You start picking flax.' : 'You swing your axe at the tree.');
-      const every = node.skill === 'fishing' ? 5 : 4;
+      const every = GATHER_TICKS[node.skill];
       if (a.busy || age === 0 || age % every || this.rand() > this.chance(lv, node.level, tier)) return;
       const deplete = this.rand() < node.depleteChance;
       const gem = node.skill === 'mining' && this.rand() < GEM_CHANCE;
@@ -1594,13 +1594,13 @@ export class Gameplay {
       return;
     }
     if (a.kind === 'cook' || a.kind === 'smelt') {
-      if (a.busy || age === 0 || age % 4) return;
+      if (a.busy || age === 0 || age % STATION_TICKS) return;
       if (a.kind === 'cook' && this.objectAt(a.tile)?.t !== 'range' && !this.fires.has(a.tile)) return (d.action = null), this.say(p, 'The fire has gone out.');
       const lv = (s: string) => this.level(d, s);
       const candidates = this.game.recipes.filter((r) => (a.kind === 'cook' ? r.station === 'range_or_fire' : r.station === 'furnace') && lv(r.skill) >= r.level && r.inputs.every((i) => L.countOf(d.inv, i.item) >= i.qty));
       const r = a.kind === 'smelt' ? candidates.sort((x, y) => y.level - x.level)[0] : candidates[0];
       if (!r) return (d.action = null), this.say(p, a.kind === 'cook' ? 'You have nothing you can cook.' : 'You have no ore you can smelt.', 'bad');
-      const burnt = !!r.failItem && !!r.stopFailLevel && lv(r.skill) < r.stopFailLevel && this.rand() < ((r.stopFailLevel - lv(r.skill)) / (r.stopFailLevel - r.level + 1)) * (this.fires.has(a.tile) ? 0.55 : 0.45);
+      const burnt = !!r.failItem && !!r.stopFailLevel && lv(r.skill) < r.stopFailLevel && this.rand() < burnChance(lv(r.skill), r.level, r.stopFailLevel, this.fires.has(a.tile));
       this.repeat(p, d, a, (c) => {
         for (const i of r.inputs) L.removeFromInventory(c, i.item, i.qty);
         if (burnt) L.addToInventory(this.game, c, r.failItem!, 1);

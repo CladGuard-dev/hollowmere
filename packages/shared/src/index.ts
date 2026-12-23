@@ -5,3 +5,4 @@ export * from './auth.js';
 export * from './teleports.js';
 export * from './deepwild.js';
 export * from './reports.js';
+export * from './rates.js';
