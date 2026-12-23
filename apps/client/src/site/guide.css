@@ -20,7 +20,8 @@
 .chapters .steps>li{margin:0}
 .steps h3::before{content:counter(s) '. ';color:var(--gold2)}
 .chapters ul.kit,.chapters ul.cards,.chapters ol.strip{list-style:none;padding:0;margin:12px 0}
-.kit{display:flex;flex-wrap:wrap;gap:6px 18px}
+.chapters ul.kit{display:flex;flex-wrap:wrap;gap:6px 18px;margin:8px 0 0}
+.kit li{display:flex;align-items:center;gap:6px;margin:0}
 .it{display:inline-flex;align-items:center;gap:8px;text-align:left}
 .it img{flex:none}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:12px}
@@ -38,6 +39,7 @@
 .strip li+li::before{content:'';position:absolute;left:-10px;top:40px;border-block:6px solid #0000;border-left:9px solid var(--gold);z-index:1}
 .strip b{font:700 14px/1.15 var(--title);color:var(--gold2)}.strip span{color:var(--dim);font-size:15px}
 .chapters table th[scope=row]{font:600 1em var(--text);color:var(--ink);white-space:normal}
+.chapters table tbody th{border-bottom-width:1px}
 .tiers th,.tiers td{vertical-align:middle;padding:6px 8px}
 .tiers thead th{white-space:normal;font-size:15px}
 .tiers .pics{display:flex;gap:2px}
@@ -47,7 +49,7 @@
 @media(max-width:1180px){.strip{grid-template-columns:repeat(4,minmax(0,1fr))}.strip li:nth-child(4n+1)::before{display:none}}
 @media(max-width:900px){
  .guidegrid{grid-template-columns:minmax(0,1fr)}
- .toc{position:static}.toc ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:10px}
+ .toc{position:relative;top:0}.toc ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:10px}
 }
 /* wide tables become one card a row on a phone */
 @media(max-width:700px){
@@ -66,3 +68,4 @@
  .weapons,.weapons tbody,.weapons tr,.weapons th,.weapons td{display:block;width:100%}
  .weapons tr{padding:6px 0;border-bottom:1px solid var(--line)}.weapons th,.weapons td{border:0;padding:2px 4px}
 }
+@media(max-width:440px){.chapters .strip{gap:8px}.strip b{font:700 13px/1.15 var(--text);overflow-wrap:anywhere}.strip li+li::before{left:-8px;border-left-width:7px}}

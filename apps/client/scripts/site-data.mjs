@@ -52,8 +52,9 @@ function survey() {
 export function mapData() {
   const home = (b) => +(b.s.name === data.start.name && b.pts.length >= 10);
   const { objects, fitted } = survey();
+  const tp = teleportTable(data.settlements);
   const ORDER = ['bank', 'exchange', 'trader', 'furnace', 'anvil', 'range', 'inn', 'loom', 'altar', 'patch'];
-  const places = data.settlements.map((s) => ({ name: s.name, type: s.type, x: s.x, y: s.y, capital: !!s.capital, start: s === data.start || s.name === data.start.name, has: ORDER.filter((w) => fitted.get(s.name).has(w)) }));
+  const places = data.settlements.map((s) => ({ name: s.name, type: s.type, x: s.x, y: s.y, capital: !!s.capital, start: s === data.start || s.name === data.start.name, has: ORDER.filter((w) => fitted.get(s.name).has(w)), tp: tp.find((t) => t.name === s.name).level }));
 
   const gather = ['woodcutting', 'mining', 'fishing', 'crafting'].map((skill) => ({
     skill,
