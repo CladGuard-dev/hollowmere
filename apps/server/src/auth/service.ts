@@ -17,7 +17,7 @@ export class AuthError extends Error {
   }
 }
 
-const SKILLS = ['attack', 'strength', 'defence', 'hitpoints', 'ranged', 'magic', 'woodcutting', 'mining', 'fishing', 'cooking', 'firemaking', 'smithing', 'fletching', 'crafting', 'farming'];
+const SKILLS = ['attack', 'strength', 'defence', 'hitpoints', 'ranged', 'magic', 'woodcutting', 'mining', 'fishing', 'cooking', 'firemaking', 'smithing', 'fletching', 'crafting', 'farming', 'herblore'];
 const MAX_FAILED = 8;
 const LOCK_MINUTES = 15;
 const VERIFY_TTL_MS = 24 * 3600_000;
