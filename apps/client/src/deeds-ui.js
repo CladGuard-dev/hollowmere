@@ -2,6 +2,7 @@
 // step, and the conversation that starts or finishes one. The server decides everything; this only shows
 // it and asks. game.js hands in the few things only it knows (see `host`).
 import { MAX_RENOWN, RENOWN_BY_TIER, deedNeeds } from '@hollowmere/game-data';
+import { STANDING } from '@hollowmere/shared';
 import './deeds.css';
 
 const TIER = { errand: 'Errand', tale: 'Tale', saga: 'Saga' };
@@ -11,7 +12,7 @@ const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function makeDeeds(host) {
   const { GD, esc } = host;
-  let mine = new Map(), bank = new Map(), renown = 0, open = null, pinned = null, heard = false;
+  let mine = new Map(), bank = new Map(), renown = 0, open = null, pinned = null, heard = false, standingNow = null;
 
   const who = (w) => `${cap(WHO[w.npc] ?? w.npc)} in ${w.home}`;
   const standing = () => ({ level: host.level, combat: host.combat(), renown, done: (id) => !!mine.get(id)?.done });
@@ -87,11 +88,17 @@ export function makeDeeds(host) {
     const start = st === 'ready' || st === 'locked' ? `<h4>Start</h4><ul><li class="dd-step"><i aria-hidden="true">!</i><span>Speak to ${esc(who(q.giver).replace(/^The/, 'the'))}</span>${pinButton(q, -1)}</li></ul>` : '';
     return `<div class="dd-card dd-is-${st}">${head}<div class="dd-body">${start}${want}<h4>Steps</h4><ul>${steps}</ul><h4>${st === 'done' ? 'Earned' : 'Reward'}</h4><p>${esc(rewardText(q))}</p></div></div>`;
   }
+  /** What a new arrival still has to do, at the head of the journal until it is done. */
+  function newArrival() {
+    if (!standingNow || standingNow.trusted) return '';
+    const line = (label, have, need) => tick(have >= need ? 'yes' : 'no', `${label} ${need}`, `you: ${have}`);
+    return `<div class="dd-standing"><b>Make your name</b><p>Until you do, the wardens shut the richer rocks and trees of Mossbank, Stonereach and the Deepwild to you, and you cannot sell or trade raw goods. The general store still buys them.</p><ul class="dd-ticks">${line('Renown', standingNow.renown, STANDING.renown)}${line('Total level', standingNow.total, STANDING.totalLevel)}</ul></div>`;
+  }
   function html() {
     if (!host.online()) return '<p class="muted">Quests are played online, where the server judges them.</p>';
     if (!heard) return '<p class="muted">Opening your journal…</p>';
     const left = GD.deeds.reduce((a, q) => a + (mine.get(q.id)?.done ? 0 : RENOWN_BY_TIER[q.tier]), 0);
-    return `<div class="dd-renown"><b>${renown}</b><span>Renown<small>${left ? `${left} more to be earned from the quests below` : 'Every quest here is done'} · ${MAX_RENOWN} in all as more arrive</small></span></div>` +
+    return newArrival() + `<div class="dd-renown"><b>${renown}</b><span>Renown<small>${left ? `${left} more to be earned from the quests below` : 'Every quest here is done'} · ${MAX_RENOWN} in all as more arrive</small></span></div>` +
       GROUPS.map(([k, title]) => {
         const list = GD.deeds.filter((q) => state(q) === k);
         return list.length ? `<h3 class="dd-group">${title}</h3>${list.map(card).join('')}` : '';
@@ -160,6 +167,8 @@ export function makeDeeds(host) {
       const q = running.find((x) => x.id === pinned?.id) ?? running[0];
       return q ? { name: q.name, text: q.steps[mine.get(q.id).step].text + progress(q, mine.get(q.id)) } : null;
     },
+    standing(p) { standingNow = p; },
+    trusted: () => standingNow?.trusted !== false,
     packet(p) {
       mine = new Map(p.list.map((r) => [r.id, r]));
       bank = new Map(p.bank);
@@ -173,6 +182,6 @@ export function makeDeeds(host) {
     },
     show(id) { open = id; },
     unpin,
-    reset() { mine = new Map(); bank = new Map(); renown = 0; heard = false; if (pinned) unpin(); },
+    reset() { mine = new Map(); bank = new Map(); renown = 0; heard = false; standingNow = null; if (pinned) unpin(); },
   };
 }
