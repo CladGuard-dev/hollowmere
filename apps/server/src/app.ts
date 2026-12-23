@@ -89,7 +89,18 @@ export async function buildApp(cfg: Config) {
   const chatLog = createChatLog();
   const reports = createReportsService(db, access, chatLog);
   // Before anyone joins: the day enough quests are in for the gate, everyone already playing is let past it.
-  if (standingRule(gameData).open && await openGate(db)) app.log.info('the Renown gate is open');
+  // A database that is not there yet must not stop the server starting, so it tries again until it has.
+  let gateRetry: NodeJS.Timeout | undefined;
+  const open = async () => {
+    try {
+      if (await openGate(db)) app.log.info('the Renown gate is open');
+    } catch (err) {
+      app.log.error({ err }, 'could not open the Renown gate yet');
+      gateRetry = setTimeout(() => void open(), 30_000).unref();
+    }
+  };
+  app.addHook('onClose', async () => clearTimeout(gateRetry));
+  if (standingRule(gameData).open) await open();
   const gameplay = new Gameplay(engine, items, gameData, Math.random, store, createProgressService(db), createFarmingService(db), createQuestService(db), createListingsService(db), reports, (action, actor, target, data) => audit(db, action, { actor, data, ...(target === undefined ? {} : { target }) }), createPrefsService(db), createDeedService(db), createStandingService(db));
   engine.hooks = gameplay;
   gameplay.tradeLog = createTradeLog(db);

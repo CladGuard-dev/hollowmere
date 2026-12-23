@@ -131,7 +131,7 @@ describe('the last quest, played through', () => {
     expect(me.last('finale')!.deeds).toHaveLength(100);
 
     // wearing it, Magic 1 goes anywhere; without it, no
-    const far = 'Varnholt';
+    const far = 'Brackenford'; // not a waystone, which Renown opens by itself
     me.go(world.spawn);
     await me.teleport(far);
     expect({ x: me.p.x, y: me.p.y }).toEqual({ x: world.spawn.x, y: world.spawn.y });
