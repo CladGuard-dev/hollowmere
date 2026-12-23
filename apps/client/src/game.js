@@ -2207,6 +2207,7 @@ globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,house
   drawsOf(n){let c=0;[...remotes.values()][n].f.g.traverse(o=>{if(o.isMesh&&o.visible)c++});return c},
 
   walk(x,y){P.x=P.px=x;P.y=P.py=y;P.path=[];rEx=null},
+  at(){return{x:P.x,y:P.y}},
   /* one frame's streaming work without drawing, timed: what a phone's main thread pays on top of the picture */
   step(x,y){const t0=performance.now();P.x=P.px=Math.round(x);P.y=P.py=Math.round(y);frameN++;camT.set(x+.5,0,y+.5);streamFrame(x,y);syncObjs();return performance.now()-t0},
   deepwildY:WG.deepwildY,region:(x,y)=>WG.region[id(x,y)],
