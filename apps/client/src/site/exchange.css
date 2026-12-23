@@ -1,0 +1,81 @@
+/* The Exchange only: toolbar, the price chart and the two ledgers. */
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.exchange .head{background:url(/site/banner.webp) center bottom/auto 100% no-repeat #4b465c;height:200px;display:flex;align-items:center;justify-content:center;padding:0}
+.exchange .head .logo{width:min(400px,74vw);margin:0 auto;transform:translateY(12px)}
+main{padding-top:28px}
+.ex{width:min(1360px,100% - 32px);display:grid;grid-template-columns:minmax(0,1fr);gap:30px}
+.intro{text-align:center}.intro h1{font-size:clamp(30px,5vw,44px);color:var(--gold2);text-shadow:0 2px 4px #000}.intro p{margin:4px auto;max-width:44em}
+.tools{padding:18px 20px}
+.tools .line{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center}
+.tools label{margin:0;font-weight:700}.search{flex:1 1 280px;min-width:0}
+.pick{display:flex;align-items:center;gap:8px}.pick select{width:auto;min-width:130px}
+.cats{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.tab,.pg{min-height:44px;padding:5px 14px;background:linear-gradient(#54361d,#35210f);border:2px solid var(--line);border-radius:6px;color:var(--ink);font:700 16px var(--text);cursor:pointer;box-shadow:inset 0 1px 0 #fff2,0 3px 6px #0007}
+.tab:hover,.pg:not([disabled]):hover{color:var(--gold2);border-color:var(--bronze)}
+.tab[aria-pressed=true]{border-color:var(--gold);color:var(--gold2);box-shadow:inset 0 0 14px #e9bd6255,0 0 10px #e9bd6266}
+.pg{min-width:44px}.pg[disabled]{opacity:.4;cursor:default}
+
+.chart{scroll-margin-top:16px}
+.chead{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px}
+.chead img{background:#160d06;border:2px solid var(--line);border-radius:6px}
+.chead h3{flex:1 1 200px;font-size:clamp(21px,3vw,28px)}.chead h3 small{font:400 16px var(--text);color:var(--dim)}
+.range{display:flex;gap:8px}
+.chips{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin:14px 0}
+.chips div{background:#1a100799;border:1px solid var(--line);border-radius:5px;padding:7px 10px}
+.chips dt{font-size:14px;color:var(--dim)}.chips dd{margin:0;font-size:21px;font-weight:700;color:var(--gold2);white-space:nowrap}.chips dd small{display:none}
+.plot{background:#150c05cc;border:2px solid var(--line);border-radius:6px;padding:8px 6px 2px}
+.plot svg{display:block;max-width:100%;touch-action:pan-y}
+.plot text{fill:var(--dim);font:14px var(--text);font-variant-numeric:tabular-nums}
+.plot .grid{stroke:#a87a3e44;stroke-dasharray:5 5}
+.plot .area{fill:#e9a23b26}
+.plot .buy{fill:none;stroke:#f0b047;stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
+.plot .sell{fill:none;stroke:#b9ab90;stroke-width:2;stroke-dasharray:6 5}
+.plot .dot{fill:#ffd27a;stroke:#3a2208;stroke-width:1.500}.plot .sdot{fill:#b9ab90}
+.plot .cursor{stroke:var(--gold2);stroke-width:1}.plot .pick{fill:none;stroke:#fff3cf;stroke-width:2.500}
+.tip{margin:4px 8px;min-height:1.5em;color:var(--gold2);text-align:center}
+.plot::after{content:'━  Price to buy      ┅  Price you get';white-space:pre-wrap;display:block;text-align:center;font-size:14px;color:var(--dim);padding-bottom:4px}
+.chart .note{margin:10px 0 0;text-align:center}.chart .note:empty{display:none}
+details{margin-top:8px}summary{min-height:44px;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;color:var(--gold)}summary::before{content:'▸'}details[open] summary::before{content:'▾'}
+details .scroll{max-height:340px;overflow:auto}details th[scope=row]{font:400 16px var(--text);color:var(--ink)}
+
+.prices,.listings{scroll-margin-top:16px;padding-inline:clamp(10px,2vw,28px)}
+#items,#lists{background:#1a100799;border:1px solid var(--line)}
+#items thead th,#lists thead th{background:linear-gradient(#5a3b20,#3b2512);font-size:15px;border-bottom:2px solid var(--bronze)}
+#items tbody th,#lists tbody th{padding:3px 8px;font:600 18px var(--text);color:var(--ink);text-align:left;border-bottom:1px solid #6b4d2a66}
+#items tbody tr:nth-child(even),#lists tbody tr:nth-child(even){background:#ffffff08}
+#items tbody tr:hover{background:#e9bd6214}
+#items tbody tr.marked{background:#e9bd6226;box-shadow:inset 4px 0 0 var(--gold)}
+th button{display:flex;align-items:center;gap:12px;width:100%;min-height:46px;padding:0;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
+th button:hover span{color:var(--gold2);text-decoration:underline}
+th button img{flex:none;background:#150c05;border:1px solid var(--line);border-radius:5px}
+.cat small{color:var(--dim);margin-left:4px}
+.up{color:var(--good)}.down{color:var(--bad)}.flat{color:var(--dim)}
+.empty{text-align:center;padding:34px 16px}.empty h3{font-size:22px}
+.sub-line{text-align:center;margin:-8px 0 14px}
+#lists td a{display:inline-flex;align-items:center;min-height:44px}
+.foot-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:14px}
+.foot-bar p{margin:0;color:var(--dim)}
+.pager{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center}.pager span{padding:0 6px}
+
+@media(max-width:900px){.exchange .head{height:150px}.chips{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:700px){
+ /* the ledgers become a card for each item */
+ #items,#items tbody,#lists,#lists tbody{display:block;background:none;border:0}
+ #items thead,#lists thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ #items tr,#lists tr{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;border:1px solid var(--line);border-radius:6px;background:#1a100799;padding:6px 10px;margin-bottom:10px}
+ #items tbody th,#lists tbody th{grid-column:1/-1;padding:0;border:0}
+ #items td,#lists td{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:4px 0;border:0;border-top:1px solid #6b4d2a44;text-align:right;font-size:16px}
+ #items td[data-label]::before,#lists td[data-label]::before{content:attr(data-label);color:var(--dim);font-size:14px;text-align:left}
+ #items td.cat{grid-column:1/-1;justify-content:flex-start;border:0;padding:0 0 4px;font-size:14px;color:var(--dim)}
+ #items td:nth-child(6),#lists td:nth-child(5){grid-column:1/-1}
+}
+@media(max-width:560px){
+ .ex{width:calc(100% - 20px);gap:24px}.exchange .head{height:130px}
+ .tools{padding:14px 10px}.pick{flex:1 1 100%;justify-content:space-between}.pick select{flex:1;max-width:220px}
+ .cats{display:grid;grid-template-columns:1fr 1fr}
+ .range{width:100%}.range .tab{flex:1}
+ .chips{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .chart{padding:20px 10px}
+ details .scroll table{font-size:14px}details th,details td{padding:6px 4px;white-space:nowrap}
+ .foot-bar{justify-content:center;text-align:center}.pager span{order:-1;width:100%}
+}

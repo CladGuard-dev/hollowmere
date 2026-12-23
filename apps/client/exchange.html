@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>The Exchange · Wyrdmere</title>
+<meta name="description" content="Live prices from the Wyrdmere Exchange: what the brokers ask and pay, how prices have moved, and what players have listed.">
+<!--site:head-->
+<link rel="stylesheet" href="/src/site/exchange.css">
+</head>
+<body class="inner exchange">
+<!--site:top-->
+<div class="band"></div>
+<main id="main"><div class="wrap ex">
+  <div class="intro"><h1>The Exchange</h1><p>The brokers of Varnholt buy and sell at moving prices, and adventurers post their own goods on the board. All prices are in coins.</p><p class="dim" id="asof" role="status">Asking the brokers…</p></div>
+
+  <div class="panel tools">
+    <div class="line">
+      <label class="search"><span class="sr">Search items</span><input id="q" type="search" autocomplete="off" placeholder="Search items…" maxlength="40"></label>
+      <label class="pick">Tier <select id="tier"><option value="">All tiers</option></select></label>
+      <label class="pick">Sort <select id="sort">
+        <option value="stock">Most in stock</option><option value="name">Name, A to Z</option><option value="cheap">Cheapest to buy</option><option value="dear">Dearest to buy</option><option value="pays">Best price you get</option><option value="change">Biggest change</option></select></label>
+    </div>
+    <div class="cats" id="cats" role="group" aria-label="Category"></div>
+  </div>
+
+  <section class="panel chart" aria-labelledby="ctitle">
+    <h2 class="title">Price trend</h2>
+    <div class="chead">
+      <img id="cimg" alt="" width="64" height="64" hidden>
+      <h3 id="ctitle">Choose an item</h3>
+      <div class="range" id="range" role="group" aria-label="Time shown"></div>
+    </div>
+    <dl class="chips" id="chips"></dl>
+    <div class="plot"><div id="plot"></div><p class="tip" id="tip" role="status"></p></div>
+    <p class="note" id="cnote"></p>
+    <details id="asTable" hidden><summary>Show these prices as a table</summary><div class="scroll" tabindex="0" role="region" aria-label="Price record"><table><thead><tr><th scope="col">When</th><th scope="col" class="r">To buy</th><th scope="col" class="r">You get</th><th scope="col" class="r">High</th><th scope="col" class="r">Low</th><th scope="col" class="r">Stock</th></tr></thead><tbody></tbody></table></div></details>
+  </section>
+
+  <section class="panel prices" aria-labelledby="ptitle">
+    <h2 class="title" id="ptitle">Brokers’ prices</h2>
+    <table id="items">
+      <thead><tr><th scope="col">Item</th><th scope="col">Category</th><th scope="col" class="r">Price to buy</th><th scope="col" class="r">Price you get</th><th scope="col" class="r">Stock</th><th scope="col" class="r">Since yesterday</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div class="empty" id="empty" hidden></div>
+    <div class="foot-bar"><p id="count" role="status"></p><div class="pager" id="pager"></div></div>
+  </section>
+
+  <section class="panel listings" aria-labelledby="ltitle">
+    <h2 class="title" id="ltitle">Players’ listings</h2>
+    <p class="dim sub-line">Posted by adventurers on the Exchange board. To buy one, visit the board in the game.</p>
+    <table id="lists" hidden><thead><tr><th scope="col">Item</th><th scope="col" class="r">How many</th><th scope="col" class="r">Coins each</th><th scope="col">Seller</th><th scope="col">Listed</th></tr></thead><tbody></tbody></table>
+    <div class="empty" id="lempty"></div>
+  </section>
+</div></main>
+<!--site:bottom-->
+<script type="module" src="/src/site/exchange.ts"></script>
+</body>
+</html>
