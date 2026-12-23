@@ -18,30 +18,33 @@ export function hang(u, v, col, len = 1) {
 }
 
 /**
+ * Marks a surface as showing only from the side it faces. The two faces of a cloak are two centimetres apart, which
+ * the game's depth buffer cannot tell apart across a street: whichever face is turned away is simply not drawn.
+ */
+export const oneFaced = ([rough, ...rest]) => [rough + 2, ...rest];
+
+/**
  * A cloak as cloth with a thickness: an outer face on `at(i, j)`, a lining just inside it, and the edge between
- * them closed at the sides, the hem and around any opening. `face(i, j)` colours the outer side.
+ * them closed at the sides, the hem and around any opening. `rows` lists the `j` of each seam from collar to hem,
+ * so that a narrow last strip makes the hem; `face(i, k)` colours the outer side of column i in strip k.
  */
 export function drape(P, at, cols, rows, { th = 0.022, face, lining, edge, surf, edgeSurf = surf, skip = () => false }) {
   const inner = (i, j) => { const p = at(i, j); return [p[0], p[1], p[2] + th]; };
+  const outside = oneFaced(surf);
   // the diagonals mirror about the spine, so the facets read as folds rather than stripes
   const sheet = (a, b, c, d, col, front, flip) => {
     const q = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2 + front];
-    if (flip) { P.tri(a, b, d, col, surf, q); P.tri(b, c, d, col, surf, q); } else { P.tri(a, b, c, col, surf, q); P.tri(a, c, d, col, surf, q); }
+    if (flip) { P.tri(a, b, d, col, outside, q); P.tri(b, c, d, col, outside, q); } else { P.tri(a, b, c, col, outside, q); P.tri(a, c, d, col, outside, q); }
   };
-  const gone = (i, j) => i < 0 || i >= cols || j >= rows || skip(i, j);
-  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+  const strips = rows.length - 1;
+  for (let k = 0; k < strips; k++) for (let i = 0; i < cols; i++) {
+    const j = rows[k], l = rows[k + 1];
     if (skip(i, j)) continue;
-    sheet(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), face(i, j), 0.2, i >= cols / 2);
-    sheet(inner(i, j), inner(i + 1, j), inner(i + 1, j + 1), inner(i, j + 1), lining, -0.2, i >= cols / 2);
-    if (gone(i, j + 1)) P.quad(at(i, j + 1), at(i + 1, j + 1), inner(i + 1, j + 1), inner(i, j + 1), edge, edgeSurf);
-    for (const [e, next] of [[i, i - 1], [i + 1, i + 1]]) if (next < 0 || next >= cols || skip(next, j)) P.quad(at(e, j), at(e, j + 1), inner(e, j + 1), inner(e, j), edge, edgeSurf);
+    sheet(at(i, j), at(i + 1, j), at(i + 1, l), at(i, l), face(i, k), 0.2, i >= cols / 2);
+    sheet(inner(i, j), inner(i + 1, j), inner(i + 1, l), inner(i, l), lining, -0.2, i >= cols / 2);
+    if (k === strips - 1 || skip(i, l)) P.quad(at(i, l), at(i + 1, l), inner(i + 1, l), inner(i, l), edge, edgeSurf);
+    for (const [e, next] of [[i, i - 1], [i + 1, i + 1]]) if (next < 0 || next >= cols || skip(next, j)) P.quad(at(e, j), at(e, l), inner(e, l), inner(e, j), edge, edgeSurf);
   }
-}
-
-/** A band turned up along the hem, standing just proud of the cloth and following its cut. */
-export function hemBand(P, at, cols, rows, col, surf, deep = 0.24, skip = () => false) {
-  const p = (i, j) => { const q = at(i, j); return [q[0], q[1], q[2] - 0.008]; };
-  for (let i = 0; i < cols; i++) if (!skip(i, rows - 1)) P.quad(p(i, rows - deep), p(i + 1, rows - deep), p(i + 1, rows), p(i, rows), col, surf);
 }
 
 /** A falling collar: from the nape out and down over the shoulders, with a bound outer edge. */
@@ -182,6 +185,9 @@ const BEND = `
 function bent(shader) {
   if (this.userData.base) this.userData.base.onBeforeCompile(shader);
   shader.uniforms.uCape = this.userData.cape;
+  if (this.userData.base) shader.fragmentShader = shader.fragmentShader
+    .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n  if(vSurf.x>1.5&&!gl_FrontFacing)discard;')
+    .replace('float roughnessFactor=vSurf.x;', 'float roughnessFactor=vSurf.x>1.5?vSurf.x-2.:vSurf.x;');
   shader.vertexShader = 'uniform vec4 uCape;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + BEND);
   // two faces a finger apart would stripe each other with shadow: cast as if a little further from the sun
   if (!this.userData.base) shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  gl_Position.z+=.0022*gl_Position.w;');

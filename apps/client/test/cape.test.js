@@ -19,6 +19,7 @@ test('every cape is finite and within its triangle budget', () => {
     const g = outfit(fam, heavy, tier, false).cape, tris = g.attributes.position.count / 3;
     assert.ok(['position', 'color', 'surf'].every((k) => g.attributes[k].array.every(Number.isFinite)), `${fam} ${tier}`);
     assert.ok(tris <= 600, `${fam} ${heavy} ${tier}: ${tris} triangles`);
+    assert.ok(g.attributes.surf.array.some((v, i) => i % 3 === 0 && v > 1.5), 'the two faces of the cloth are one-sided');
     assert.ok(g.userData.fit.rest.every(Number.isFinite) && g.userData.fit.len > 0.6);
   }
 });

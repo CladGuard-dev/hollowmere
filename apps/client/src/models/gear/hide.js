@@ -5,7 +5,7 @@
 // the shared figure context. w = { heavy, tier }; colours come from the table here, not from the item dye.
 import { bevel, loft, band, rivet, faceZ, faceX, ngon } from './forge.js';
 import { GLOW, tone } from '../kit.js';
-import { drape, hemBand, capeCollar, hang } from './cape.js';
+import { drape, capeCollar, hang } from './cape.js';
 
 /* Base tones are lifted well above the material swatch, so hide, straps and horn separate even for the dark ones. */
 export const HIDE_LOOK = [
@@ -668,8 +668,7 @@ export function cape(P, w, x) {
     return [u * half * 2, Y + 0.012 - drop, hang(u, v, i, c.len) - out];
   };
   const soft = t === 6 ? RAGS : TAN, body = t === 3 ? m.hide : t === 5 ? m.alt : m.hide;
-  drape(P, at, cols, rows, { th: 0.024, face: (i) => tone(body, i % 2 ? 0.9 : 1.02), lining: tone(body, 0.64), edge: tone(body, 0.74), surf: soft });
-  hemBand(P, at, cols, rows, t === 3 ? m.fur2 : m.edge, LIP);
+  drape(P, at, cols, [0, 1, 2, 3, 4, 4.78, 5], { th: 0.024, face: (i, k) => (k === rows ? (t === 3 ? m.fur2 : m.edge) : tone(body, i % 2 ? 0.9 : 1.02)), lining: tone(body, 0.64), edge: tone(body, 0.74), surf: soft });
   capeCollar(P, Y, t === 3 ? m.fur2 : m.alt, t === 3 ? m.fur : m.edge, t === 3 ? PELT : TAN, t === 3 ? PELT : LIP);
   const rib = (i, col, r = 0.016) => P.tube([0, 1.6, 3.2, 5].map((j) => [...at(i, j, 0.012), r * (1 - j * 0.14)]), 4, col, HARD);
   // shoulder yoke

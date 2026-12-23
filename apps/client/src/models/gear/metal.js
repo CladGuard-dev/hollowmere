@@ -6,7 +6,7 @@
 import { metalOf } from './tiers.js';
 import { STEEL, EDGE, DEEP, WRAP, RAG, OCT, rivet, loft, band, bevel, faceZ, faceX, faceY, ngon } from './forge.js';
 import { CLOTH, HIDE, MAIL, GLOW, tone } from '../kit.js';
-import { drape, hemBand, capeCollar, hang } from './cape.js';
+import { drape, capeCollar, hang } from './cape.js';
 
 const SLIT = 0x0c0a09;
 const SIDES = [-1, 1];
@@ -758,11 +758,10 @@ export function cape(P, w, x) {
     const u = i / cols - 0.5, v = j / rowsN, width = (hv ? 0.38 : 0.3) + v * (hv ? 0.3 : 0.18);
     return [u * width, Y + 0.015 - v * (len + lerp(i)), hang(u, v, i, len)];
   };
-  const split = (i, j) => j === rowsN - 1 && t === 8 && (i === 2 || i === 3);
+  const split = (i, j) => j >= rowsN - 1 && t === 8 && (i === 2 || i === 3);
   const tail = t === 5 || t === 6 ? m.accent : m.deep;
-  const face = (i, j) => (j === rowsN - 1 && t > 2 ? tail : (t === 5 || t === 6) && (i === 2 || i === 3) ? tone(base, 1.4) : tone(base, i % 2 ? 0.88 : 1.04));
-  drape(P, at, cols, rowsN, { face, lining: tone(base, 0.64), edge: tone(base, 0.72), surf: RAG, skip: split });
-  hemBand(P, at, cols, rowsN, t > 2 ? tone(tail, 0.72) : tone(base, 0.6), RAG, 0.22, split);
+  const face = (i, k) => (k === rowsN ? (t > 2 ? tone(tail, 0.72) : tone(base, 0.6)) : k === rowsN - 1 && t > 2 ? tail : (t === 5 || t === 6) && (i === 2 || i === 3) ? tone(base, 1.4) : tone(base, i % 2 ? 0.88 : 1.04));
+  drape(P, at, cols, [0, 1, 2, 3, 4, 4.76, 5], { face, lining: tone(base, 0.64), edge: tone(base, 0.72), surf: RAG, skip: split });
   capeCollar(P, Y, tone(base, hv ? 1.3 : 1.12), hv ? m.plate : m.strap, RAG, hv ? STEEL : WRAP);
   P.tube([[-0.19, Y + 0.02, -0.12, 0.022], [0, Y + 0.035, -0.172, 0.028], [0.19, Y + 0.02, -0.12, 0.022]], 6, hv ? m.plate : m.strap, hv ? STEEL : WRAP);
   for (const s of SIDES) bevel(P, t === 4 || t === 7 ? ngon(4, 0.042) : t === 8 ? ngon(3, 0.05) : ngon(8, 0.04), faceZ(s * 0.178, Y + 0.035, -0.082), 0.012, { face: t >= 5 && t <= 6 ? m.accent : m.plate, edge: m.edge, dome: 0.012 });
