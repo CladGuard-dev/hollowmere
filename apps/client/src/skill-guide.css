@@ -203,7 +203,7 @@
 #sgt .sgt-x{width:44px;flex:none;color:#c3b193;font-size:13px}
 #sgt.row .sgt-go{width:104px;gap:3px;padding-left:4px}
 #sgt.row .sgt-e{display:none}
-#sgt.row .sgt-x{width:32px}
+#sgt.row .sgt-x{width:44px}
 #sgt.slim .sgt{flex:1 1 0;min-width:0}
 #sgt.slim .sgt-go{width:100%}
 #sgt.slim .sgt-x{display:none}
