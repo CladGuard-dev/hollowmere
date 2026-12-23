@@ -22,6 +22,7 @@ import { borderGeo, scorch } from './border.js';
 import { NET } from './net.ts';
 import { openReport, closeReport } from './report-ui.js';
 import { openStaffReports } from './staff-reports.js';
+import { potionText } from '@hollowmere/game-data';
 import { GD, itemDef, drawGearIcon, hex, wornColours } from './gear-art.js';
 import { makeIconArt } from './icons.js';
 import { dropModel, clearDrop, markRare } from './drops.js';
@@ -328,6 +329,7 @@ anvil(){stop();if(NET.online)return openStation('anvil');if(!hasTool('hammer'))r
 flax(o,a){if(!canAdd('linen_thread'))return msg('Your pack is full.','bad'),stop();if(a.t===1)msg('You pick through the flax stems.');
   if(a.t%4===0&&Math.random()<.55){add('linen_thread');paidOff();xp('crafting',6);msg('You gather some flax.');if(Math.random()<.35){deplete(a.x,a.y,o,'flaxx',30);stop()}}},
 flaxx(){stop();msg('The flax has been picked clean for now.')},
+herb(){stop();if(!NET.online)msg('Herbs are picked when playing online.','bad')},
 loom(){stop();if(NET.online)openStation('loom');else msg('The loom is available when playing online.','bad')},
 altar(){stop();if(NET.online)openStation('altar');else msg('The arcane altar is available when playing online.','bad')},
 shrine(o){stop();if(NET.online)openStation('shrine',o.k);else msg('The elemental shrine is available when playing online.','bad')},
@@ -646,11 +648,11 @@ function tapItem(i){const s=S.inv[i];if(!s)return itemMenu(i);const d=ensureItem
   itemMenu(i)}
 function itemMenu(i){const s=S.inv[i];if(!s)return;const d=I[s.id];
   if(ctx==='bank'){deposit(i);return}if(ctx==='shop'){sell(i);return}
-  if(NET.online){const o=[];if(d.gd?.heal||d.heal)o.push(['Eat',()=>{SFX.eat();NET.item(i,'eat')}]);
+  if(NET.online){const o=[];const sup=d.gd?.look?.piece==='potion';if(d.gd?.heal||d.heal||d.gd?.potion)o.push([sup?'Drink':'Eat',()=>{SFX.eat();NET.item(i,'eat')}]);
     if(d.gd?.equip)o.push([d.gd.equip.slot==='weapon'?'Wield':'Wear',()=>NET.item(i,'equip')]);
     if(GD.recipes.some(r=>r.station==='ground'&&r.inputs.some(x=>x.item===s.id)))o.push(['Light',()=>NET.item(i,'light')]);
     const pack=GD.recipes.filter(r=>r.station==='pack'&&r.inputs.some(x=>x.item===s.id));
-    if(pack.length){const skills=new Set(pack.map(r=>r.skill));o.push([skills.has('fletching')&&skills.has('crafting')?'Craft / Fletch…':skills.has('fletching')?'Fletch…':'Craft…',()=>openPackCraft(s.id)])}
+    if(pack.length){const skills=new Set(pack.map(r=>r.skill));o.push([skills.has('herblore')?'Brew…':skills.has('fletching')&&skills.has('crafting')?'Craft / Fletch…':skills.has('fletching')?'Fletch…':'Craft…',()=>openPackCraft(s.id)])}
     {const use=k=>()=>NET.fair('use',{key:k}),F={soul_wick:'Light',cider_vial:'Coat staff orb',candy_wrap:fair.state?.candy?'Unwrap staff':'Wrap staff',frostbeard_hood:'Unhook beard',frostbeard_cap:'Hook on beard'};if(F[s.id])o.push([F[s.id],use(s.id)]);
       if(s.id==='snowball_sack')o.push(['Throw',()=>msg('Tap a Frost Imp to pelt it, or long-press a player and choose Pelt.')])}
     if(s.id==='revel_cracker'||s.id==='yule_cracker')o.push(['Pull with…',()=>{const by=[...remotes.values()].filter(r=>cheb(P.x,P.y,r.x,r.y)<=4).sort((a,b)=>cheb(P.x,P.y,a.x,a.y)-cheb(P.x,P.y,b.x,b.y))[0];if(!by)return msg('A cracker takes two. Stand beside somebody first.','bad');revel.offer(by.id,s.id)}]);
@@ -664,6 +666,7 @@ function examine(s){const d=ensureItem(s.id),gd=d.gd;
   if(s.id==='coins')return`${s.n.toLocaleString()} coins.`;
   if(gd){const parts=[`${d.n}.`];
     if(gd.heal)parts.push(`Heals ${gd.heal} hitpoints.`);
+    if(gd.potion)parts.push(`${potionText(gd.potion)}.`);
     if(gd.tool)parts.push(`${gd.tool.kind[0].toUpperCase()+gd.tool.kind.slice(1)} tool, tier ${gd.tool.tier}${gd.tool.level>1?`, needs level ${gd.tool.level}`:''}.`);
     if(gd.equip){const e=gd.equip,stats=[['accuracy','Accuracy'],['strength','Strength'],['rangedAccuracy','Ranged accuracy'],['rangedStrength','Ranged strength'],['magicAccuracy','Magic accuracy'],['magicDamage','Magic damage'],['defence','Defence'],['magicDefence','Magic defence']].filter(([k])=>e[k]).map(([k,n])=>`${n} +${showStat(e[k])}`);
       parts.push(`Needs ${e.requires.map(r=>`${SKN[r.skill]} ${r.level}`).join(', ')}.`);
@@ -841,7 +844,7 @@ function recipeRow(r){const out=r.output?ensureItem(r.output.item):null,ready=re
 function bindRecipes(){box.querySelectorAll('[data-make]').forEach(b=>b.onclick=()=>{if(!NET.online)return msg('That is available when playing online.','bad');SFX.craft();NET.make(b.dataset.make)})}
 function openPackCraft(itemKey){const recipes=GD.recipes.filter(r=>r.station==='pack'&&r.inputs.some(x=>x.item===itemKey)).sort((a,b)=>a.level-b.level||a.key.localeCompare(b.key));
   ctx='packcraft:'+itemKey;const skills=new Set(recipes.map(r=>r.skill));
-  const title=skills.has('fletching')&&!skills.has('crafting')?'Fletching':skills.has('crafting')&&!skills.has('fletching')?'Crafting':'Crafting and fletching';
+  const title=skills.has('herblore')?'Herblore':skills.has('fletching')&&!skills.has('crafting')?'Fletching':skills.has('crafting')&&!skills.has('fletching')?'Crafting':'Crafting and fletching';
   dialog(`<h2>${title}</h2><p class="muted">Using ${esc(ensureItem(itemKey).n.toLowerCase())}. The server checks your level, tool and materials.</p><div class="list">${recipes.map(recipeRow).join('')||'<p class="muted">Nothing can be made from that here.</p>'}</div>`,bindRecipes,true)}
 function openStation(kind,shrineKind){stationKind=shrineKind||null;ctx='station:'+kind+(shrineKind?':'+shrineKind:'');
   let title='',intro='',recipes=[],tabs='';
@@ -1720,6 +1723,12 @@ function makeObj(o,i){const x=i%W,y=(i/W)|0,g=new THREE.Group();g.position.set(x
       const st=addM(g,Cy(.008,.014,h,4),stem,x,h/2,z);st.rotation.z=(hash(k,i,74)-.5)*.25;st.rotation.x=(hash(i,k,75)-.5)*.25;
       if(!sparse)addM(g,Sp(.035,6,5),k%3?head:seed,x,h+.03,z)}}
   else if(o.t==='works'){g.rotation.y=o.face||0;worksModel(o.k,{g,addM,Bx,Cy,std})}
+  else if(o.t==='herb'){const tint={marshwort:[0x3f5a34,0x8a7a4a],yarrow:[0x55703a,0xd8d2b4],nettle:[0x2e4a28,0x5a3a5a],bloodroot:[0x4a5a2c,0x9a2a20],nightcap:[0x26303a,0x5a4a9a],wightsbane:[0x54685e,0xa8e0d0]}[o.k]||[0x3f5a34,0xaaaaaa];
+    const leaf=std(tint[0],.95),bloom=o.k==='wightsbane'||o.k==='nightcap'?glow(tint[1],.9):std(tint[1],.7);
+    for(let k=0;k<9;k++){const a=hash(i,k,91)*6.28,r=hash(k,i,92)*.26,x=Math.cos(a)*r,z=Math.sin(a)*r,h=.2+hash(i,k,93)*.26;
+      const st=addM(g,Cy(.008,.016,h,4),leaf,x,h/2,z);st.rotation.z=(hash(k,i,94)-.5)*.5;st.rotation.x=(hash(i,k,95)-.5)*.5;
+      const lf=addM(g,Co(.06,.16,4),leaf,x*1.35,.07+h*.2,z*1.35);lf.rotation.z=-Math.cos(a)*1.1;lf.rotation.x=Math.sin(a)*1.1;
+      if(k%2===0)addM(g,o.k==='nightcap'?Co(.05,.08,6):Sp(.038,6,5),bloom,x,h+.025,z)}}
   else if(o.t==='patch'){const soil=std(0x4a3220,.95),dark=std(0x38261a,.95);
     addM(g,Bx(.92,.14,.92),soil,0,.07,0);
     for(const dz of[-.3,0,.3])addM(g,Bx(.86,.05,.16),dark,0,.15,dz);
@@ -1795,7 +1804,7 @@ function compact(group,deep=true,skip){const list=[];
   for(const e of byLook(list)){const{geo}=mergeMeshes(e.meshes,0,0,inv,e.tints,hasMap(e.mat)),m=lookMesh(e,geo);m.userData.i=group.userData.i;for(const old of e.meshes)old.parent.remove(old);group.add(m)}}
 /* ---------- chunks: built as they come into range, a slice a frame, and let go behind you ---------- */
 /* these can change while you watch, so each keeps a group of its own */
-const OWNT=new Set(['spot','fire','patch','flax','flaxx','hearth','npc']);
+const OWNT=new Set(['spot','fire','patch','herb','flax','flaxx','hearth','npc']);
 function addObject(ch,i,o,live){BUILD=ch;const m=makeObj(o,i);BUILD=null;const u=m.userData;
   for(const k of['fl','glow','jet','orb','ring','fish','rings'])if(u[k])for(const c of[].concat(u[k]))c.userData.dyn=true;
   for(const f of ch.flags)f.m.userData.dyn=true;
@@ -2176,7 +2185,7 @@ function offlineWork(){const a=P.act;if(!a||P.path.length)return null;
   if(t==='tree')return S.tools.hatchet<0?null:at('woodcutting','belt:axe:'+(S.tools.hatchet+1));
   if(t==='rock')return S.tools.pick<0?null:at('mining','belt:pickaxe:'+(S.tools.pick+1));
   if(t==='spot')return at('fishing',legacySpotKind(a.o.k)==='pike'?'fishing_rod':'small_net');
-  return t==='flax'?at('crafting',null):t==='fire'||t==='range'?at('cooking',null):t==='furnace'?at('smithing',null):null}
+  return t==='flax'?at('crafting',null):t==='herb'?at('herblore',null):t==='fire'||t==='range'?at('cooking',null):t==='furnace'?at('smithing',null):null}
 /* your own figure, after it has been walked and posed for anything else */
 let staged; /* the camera rig's own job for you, in development */
 function poseOwnWork(now,dt,still,striking){
@@ -2365,6 +2374,7 @@ function setHint(t){hint.textContent=t;clearTimeout(hintT);hintT=setTimeout(()=>
 function label(o){if(o.t==='revel')return{chest:'Open the Revel Chest',lever:'The party lever',stage:'The bards\' stage',table:'A feast table',keg:'A keg of cider'}[o.k]||'Examine';if(o.t==='tree')return`Chop ${TREE_N[o.k]||o.k}`;if(o.t==='rock')return`Mine ${ROCK_N[o.k]||o.k}`;if(o.t==='spot')return`Fish ${SPOT_N[o.k]||o.k}`;if(o.t==='npc')return`Talk to ${npcName(o)}`;
   if(o.t==='shrine')return`Use ${o.k} shrine`;
   if(o.t==='works'){const u=unlockMap.get(o.k);return u?({station:'Use',bank:'Open',passage:'Go through',claim:'Take from'})[u.kind]+u.label.replace(/^The/,' the'):'Examine'}
+  if(o.t==='herb')return`Pick ${NODES.get(o.k+'_herb')?.name.toLowerCase()||'herbs'}`;
   return({fire:'Cook on fire',range:'Cook on range',furnace:'Smelt at furnace',anvil:'Use anvil',loom:'Weave at loom',altar:'Use arcane altar',flax:'Pick flax',flaxx:'Picked flax',chest:'Open bank chest',hearth:'The village hearth',well:'A village well',fountain:'A city fountain',stall:'A market stall',bench:'A bench',crates:'Crates',barrels:'Barrels',signpost:'A signpost',pavilion:'Grand Trade Exchange',brazier:'A brazier',board:'Exchange price board',lamp:'A lamppost',booth:'Broker booth',arch:'Exchange archway',archpost:'Exchange archway',stump:'Tree stump',rockx:'Empty rock',patch:'Farming patch',gate:'Go through the gate',fence:'A rat pen',dummy:'A training dummy',logpile:'A log pile'})[o.t]||'Examine'}
 const ray=new THREE.Raycaster(),NDC=new THREE.Vector2();
 function doMon(m){const d=MD[m.k];setHint(`Attack ${d.n} (level ${d.lvl})`);{const p=bfs(P.x,P.y,(a,b)=>cheb(a,b,m.x,m.y)<=1);if(p&&holdAtLine(p,()=>doMon(m)))return}if(NET.online&&m.srv){P.act=null;P.path=[];NET.attack(m.srv);marks.push({x:m.x,y:m.y,t:performance.now(),c:'#ff5c5c'});return}fight(m)}
@@ -2412,7 +2422,7 @@ const MEX={mudling:'A wobbling heap of living swamp mud.',thornwolf:'A lean wolf
 cellar_rat:'A cellar rat the size of a small dog, greased black from the casks.',courtyard_rat:'A lean, red-eyed rat that has grown fat on the courtyard stores.',sheep:'A placid sheep with a thick woolly coat.',boar:'A sturdy woodland boar with sharp tusks.',weavespider:'A great spider that spins arcane silk.',basilisk:'A scaled basilisk. Its hide makes fine ranged armour.',rune_moth:'A huge moth with runes glowing on its wings.',wyvern:'A winged wyvern that spits from afar.',aether_wisp:'A drifting knot of aether and light.',shadow_stalker:'A lean predator that seems made of shadow.',wraith:'A cold, drifting wraith trailing pale silk.',gloomdrake:'A heavy drake with gloom-dark scales.',void_beast:'Something from the void, wearing a beast like a coat.'};
 const REVEX={chest:'A great brass-bound chest. What goes in is given away.',lever:'A lever, a winch and a board. Pulling it brings the balloons down.',stage:'A low stage for three bards.',table:'A long table laid for a feast.',keg:'A keg of last autumn\'s cider.'};
 const OEX={gate:'Oak and iron. Beyond it, the road to Hollowmere.',fence:'Split timber, gnawed low down.',dummy:'Straw and sacking, much repaired.',logpile:'Seasoning for the winter.',hearth:'The great hearth of Hollowmere.',tree:'A sturdy tree. Good for logs.',rock:'A rock with ore veins running through it.',spot:'Fish are moving under the surface.',stump:'A tree stump. It will grow back.',rockx:'This rock has been mined out for now.',furnace:'A hot furnace for smelting ore.',anvil:'Used to forge metal bars into gear.',range:'A cooking range. Burns less food than a fire.',chest:'A bank chest.',fire:'A crackling fire.',well:'A stone well.',fountain:'A grand city fountain.',
-flax:'Tall flax stems, ready to pick for linen thread.',flaxx:'The flax here has been picked clean for now.',loom:'A loom for weaving thread into cloth.',altar:'An arcane altar. Socket an elemental orb into a basic staff here.',shrine:'An elemental shrine. Charge a blank orb here.',patch:'A tilled farming patch. Plant seeds here and harvest the crop when it is ready. Your patches grow only for you.',stall:'A market stall, its awning striped in the settlement colours.',bench:'A bench facing the square.',crates:'Crates of goods waiting for a cart.',barrels:'Barrels of ale, salt fish and pickles.',signpost:'A signpost pointing along the roads.',pavilion:'The Grand Trade Exchange — the trading heart of the capital.',brazier:'A stone brazier, burning day and night.',board:'Pinned prices and notices from traders across the realm.',lamp:'An iron lamppost with a hanging lantern.',booth:'A broker booth of the Grand Trade Exchange, with a brass grille.',arch:'A stone archway into the Exchange court, hung with the capital\u2019s banner.',archpost:'A stone archway into the Exchange court.'};
+flax:'Tall flax stems, ready to pick for linen thread.',flaxx:'The flax here has been picked clean for now.',herb:'A wild herb, worth picking if you know your Herblore.',loom:'A loom for weaving thread into cloth.',altar:'An arcane altar. Socket an elemental orb into a basic staff here.',shrine:'An elemental shrine. Charge a blank orb here.',patch:'A tilled farming patch. Plant seeds here and harvest the crop when it is ready. Your patches grow only for you.',stall:'A market stall, its awning striped in the settlement colours.',bench:'A bench facing the square.',crates:'Crates of goods waiting for a cart.',barrels:'Barrels of ale, salt fish and pickles.',signpost:'A signpost pointing along the roads.',pavilion:'The Grand Trade Exchange — the trading heart of the capital.',brazier:'A stone brazier, burning day and night.',board:'Pinned prices and notices from traders across the realm.',lamp:'An iron lamppost with a hanging lantern.',booth:'A broker booth of the Grand Trade Exchange, with a brass grille.',arch:'A stone archway into the Exchange court, hung with the capital\u2019s banner.',archpost:'A stone archway into the Exchange court.'};
 function openCtx(t,cx,cy){const r=$('view').getBoundingClientRect(),o=[];
   const lying=[...grounds].filter(([,g])=>g.x===t.tx&&g.y===t.ty).sort((a,b)=>a[1].hidden-b[1].hidden).slice(0,6);
   for(const[gid,g]of lying)o.push([`Take <span class="ob">${esc(I[g.k].n)}</span>${g.q>1?' ×'+g.q:''}${g.hidden?' <small>(filtered)</small>':''}`,()=>{if(cheb(P.x,P.y,t.tx,t.ty)<=1)takeGround(gid);else{walkTo(t.tx,t.ty);pendingPick={x:t.tx,y:t.ty,gid}}}]);
@@ -2659,8 +2669,15 @@ addEventListener('pointerdown',()=>SFX.unlock(),{once:true});addEventListener('k
 {const b=document.createElement('button');b.id='sfxbtn';b.title='Sound on or off';b.textContent=SFX.muted?'🔇':'🔊';b.onclick=()=>{b.textContent=SFX.toggle()?'🔇':'🔊'};const anchor=$('netst');if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(b,anchor.nextSibling)}
 {const b=document.createElement('button');b.id='musicbtn';b.title='Music on or off';b.textContent='🎵';b.style.opacity=SFX.musicOn?'1':'.35';b.onclick=()=>{b.style.opacity=SFX.toggleMusic()?'1':'.35'};const anchor=$('sfxbtn');if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(b,anchor.nextSibling)}
 {const b=document.createElement('button');b.id='adminbtn';b.title='Admin panel';b.textContent='Admin';b.style.display='none';b.onclick=()=>openAdmin();const anchor=$('netst');if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(b,anchor.nextSibling)}
+/* draughts at work: a small chip each, counting down */
+let boosts=[],boostT=0;
+function showBoosts(list){const now=performance.now();boosts=list.map(([effect,amount,secs])=>({effect,amount,ends:now+secs*1000}));paintBoosts();clearInterval(boostT);boostT=boosts.length?setInterval(paintBoosts,1000):0}
+function paintBoosts(){let el=$('boosts');if(!el){el=document.createElement('div');el.id='boosts';el.style.cssText='position:absolute;right:8px;bottom:8px;z-index:3;display:grid;gap:3px;pointer-events:none;font:700 11px Manrope,system-ui';$('view').appendChild(el)}
+  const now=performance.now(),N={strength:'Strength',defence:'Defence',accuracy:'Aim',arcane:'Ranged & Magic',gathering:'Gathering'};
+  el.innerHTML=NET.online?boosts.filter(b=>b.ends>now).map(b=>{const s=Math.ceil((b.ends-now)/1000);return`<div style="background:#120c08d9;border:1px solid #7a5a24;border-radius:7px;padding:2px 8px;color:#f0c869">${N[b.effect]||b.effect} +${b.amount}${b.effect==='gathering'?'%':''} · ${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}</div>`}).join(''):''}
+
 /* online: the server owns items, skills, banks and world objects */
-const ON_SRV=o=>['tree','rock','spot','flax','furnace','range','fire','chest','patch','pavilion','booth','board','gate'].includes(o.t)||(o.t==='npc'&&(o.k==='banker'||o.k==='trader'||o.k==='broker'))||(o.t==='revel'&&(o.k==='chest'||o.k==='lever'))||(o.t==='works'&&unlockMap.get(o.k)?.kind!=='station');
+const ON_SRV=o=>['tree','rock','spot','flax','herb','furnace','range','fire','chest','patch','pavilion','booth','board','gate'].includes(o.t)||(o.t==='npc'&&(o.k==='banker'||o.k==='trader'||o.k==='broker'))||(o.t==='revel'&&(o.k==='chest'||o.k==='lever'))||(o.t==='works'&&unlockMap.get(o.k)?.kind!=='station');
 const srvObj=new Map();let pendingPick=null;
 function objState(i,st){const o=obj[i];markTick++;
   if(st==='depleted'){if(!srvObj.has(i))srvObj.set(i,o);const b=srvObj.get(i);workScene.usedUp(i,o?.t,()=>setObj(i,b&&b.t==='tree'?{t:'stump'}:b&&b.t==='rock'?{t:'rockx'}:null))}
@@ -2677,7 +2694,7 @@ function markTool(kind){for(const s of[{id:S.eq8[0]},...S.inv]){const t=s?.id&&e
 function markLook(){const e=S.eq8[0]?ensureItem(S.eq8[0]).gd?.equip:null,mons=[];
   for(const[sid,m]of srvMons){if(m.dead)continue;const n=(sid-1e9)*3,kind=SPAWNS.kinds[SPAWNS.at[n]],def=NPCS.get(kind);if(def)mons.push({id:sid,kind,x:m.x,y:m.y,range:def.range??1})}
   return{online:NET.online,px:P.x,py:P.y,range:e&&(e.style==='ranged'||e.style==='magic')?e.range:0,mons,
-    open:passable,object:i=>obj[i],spent:i=>{const o=srvObj.get(i);return o&&(o.t==='tree'||o.t==='rock'||o.t==='flax')&&obj[i]?.t!=='fire'?o:null},node:k=>NODES.get(k),level:k=>L(k),hasTool:markTool,
+    open:passable,object:i=>obj[i],spent:i=>{const o=srvObj.get(i);return o&&(o.t==='tree'||o.t==='rock'||o.t==='flax'||o.t==='herb')&&obj[i]?.t!=='fire'?o:null},node:k=>NODES.get(k),level:k=>L(k),hasTool:markTool,
     stamp:`${markTick}|${S.eq8[0]}|${L('woodcutting')},${L('mining')},${L('fishing')}|${S.inv.map(s=>s?.id??'').join()}|${beltUI.has('small_net')},${beltUI.has('fishing_rod')}`}}
 markers=makeMarkers({THREE,scene,world:markWorld,height:hW,water:-.09,look:markLook});
 function openMarkers(){ctx='markers';const armed=markLook().range>1;
@@ -2774,6 +2791,7 @@ function onGame(p){
   else if(p.t==='look'){const r=remotes.get(p.id);if(r&&p.id!==myId){r.look=p.look;const nf=figure(lookToFig(p.look));nf.g.position.copy(r.f.g.position);nf.g.rotation.copy(r.f.g.rotation);scene.remove(r.f.g);r.f.release();r.f=nf;nf.g.userData.rp=r;scene.add(nf.g);r.redress=!!r.eq}}
   else if(p.t==='gear'){const r=remotes.get(p.id);if(r){p.eq.forEach(k=>{if(k)ensureItem(k)});r.eq=p.eq;r.redress=true}}
   else if(p.t==='standing'){deedsUI.standing(p);if(tab==='quests'&&jTab==='quests')render()}
+  else if(p.t==='boosts'){showBoosts(p.list)}
   else if(p.t==='deeds'){deedsUI.packet(p);track();if(tab==='quests'&&jTab==='quests')render()}
   else if(p.t==='belt'||p.t==='prefs'||p.t==='presets'){beltUI.packet(p);if(p.t==='prefs')loot.load(p.filter);if(p.t!=='presets')render()}
   else if(p.t==='kept'){for(const i of p.ids)keptIds.add(i)}

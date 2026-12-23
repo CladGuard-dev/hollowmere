@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 import type { Achievement, Crop, Item, Npc, Quest, ResourceNode, Recipe, Shop, Skill, SkillActivity, TaskTemplate } from './schema.js';
 import { gearItems, gearRecipes, TIER_LEVELS, WOODS } from './gear.js';
+import { brewItems, brewRecipes, herbItems, herbNodes } from './herblore.js';
 import { fishItems, fishingRecipes, fishNodes, rodItems } from './fishing.js';
 
 type In<T extends z.ZodTypeAny> = z.input<T>;
@@ -21,6 +22,7 @@ export const skills: In<typeof Skill>[] = [
   { id: 'fletching', name: 'Fletching', colour: '#3a9a8a', combat: false },
   { id: 'crafting', name: 'Crafting', colour: '#b07a5a', combat: false },
   { id: 'farming', name: 'Farming', colour: '#7ac74f', combat: false },
+  { id: 'herblore', name: 'Herblore', colour: '#4f9a5e', combat: false },
 ];
 
 const base: In<typeof Item>[] = [
@@ -101,7 +103,7 @@ const fair: In<typeof Item>[] = [
 ];
 
 
-export const items: In<typeof Item>[] = [...base, ...gearItems, ...rodItems, ...fishItems, ...errandGoods, ...revel, ...fair];
+export const items: In<typeof Item>[] = [...base, ...gearItems, ...rodItems, ...fishItems, ...errandGoods, ...revel, ...fair, ...herbItems, ...brewItems];
 
 /** A creature from its level: hitpoints, attack and defence grow with level. */
 const beast = (key: string, name: string, lvl: number, aggressive: boolean, drops: In<typeof Npc>['drops'], speed = 5, extra: Partial<In<typeof Npc>> = {}): In<typeof Npc> => ({
@@ -160,6 +162,7 @@ export const nodes: In<typeof ResourceNode>[] = [
   { key: 'tunny_run', name: 'Tunny run', skill: 'fishing', level: 30, xp: 65, product: 'raw_tunny', tool: 'harpoon', depleteChance: 0, respawnTicks: 0 },
   { key: 'void_eel_rift', name: 'Void eel rift', skill: 'fishing', level: 60, xp: 130, product: 'raw_void_eel', tool: 'harpoon', depleteChance: 0, respawnTicks: 0 },
   ...fishNodes,
+  ...herbNodes,
 ];
 
 /** Hands-on gathering at the mid-level resources, levels 12 to 50. One set of figures to tune; see SkillActivity. */
@@ -203,6 +206,7 @@ export const recipes: In<typeof Recipe>[] = [
   { key: 'sow_moonberry_seed', skill: 'farming', station: 'compost', level: 50, xp: 1, inputs: [{ item: 'moonberry', qty: 5 }], output: { item: 'moonberry_seed', qty: 1 } },
   { key: 'smelt_bellows_blacksteel', skill: 'smithing', station: 'bellows', level: 30, xp: 68, inputs: [{ item: 'iron_ore', qty: 2 }, { item: 'coal', qty: 4 }], output: { item: 'blacksteel_bar', qty: 2 }, tool: 'tongs' },
   ...fishingRecipes,
+  ...brewRecipes,
 ];
 
 /** Crops for the Farming skill: sow the seed in a patch, wait, harvest. Times are real minutes — farming is the slow skill. */
@@ -266,6 +270,7 @@ export const shops: In<typeof Shop>[] = [
     { item: 'tin_shortsword', price: 60 }, { item: 'tin_dagger', price: 40 }, { item: 'ash_shortbow', price: 60 }, { item: 'ash_staff', price: 60 },
     { item: 'tin_arrows', price: 3 }, { item: 'tin_bolts', price: 4 },
     { item: 'potato_seed', price: 10 }, { item: 'cabbage_seed', price: 18 }, { item: 'sweetcorn_seed', price: 30 }, { item: 'pumpkin_seed', price: 55 }, { item: 'moonberry_seed', price: 110 },
+    { item: 'glass_vial', price: 4 },
     { item: 'tin_open_helm', price: 40 }, { item: 'tin_buckler', price: 50 }, { item: 'tin_chainbody', price: 90 },
   ] },
   { key: 'arcane_emporium', name: 'Arcane emporium', buyRate: 0.5, stock: [

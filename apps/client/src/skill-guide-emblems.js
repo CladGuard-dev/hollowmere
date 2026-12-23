@@ -1,4 +1,4 @@
-// The fifteen skill emblems, drawn for Wyrdmere: flat-shaded on a 32×32 grid in steel, oak and brass.
+// The seventeen skill emblems, drawn for Wyrdmere: flat-shaded on a 32×32 grid in steel, oak and brass.
 const S = '#dfe3e6', S2 = '#9aa2a9', W = '#9a6a36', W2 = '#6e4722', G = '#f2c968', G2 = '#b98a35', R = '#d8503c', R2 = '#96291d', L = '#8fb45a', L2 = '#57783a', B = '#6fb6d8', B2 = '#2f6f95';
 const p = (fill, d) => `<path fill="${fill}" d="${d}"/>`;
 
@@ -17,6 +17,8 @@ const ART = {
   smithing: p(S, 'M3 11h19v2h7q-1 5-8 6l-1 4h4v5H8v-5h4l-1-4q-6-1-8-6Z') + p(S2, 'M11 19h10l-1 4h-8Zm-3 7h16v2H8Z') + p(G, 'M17 2h9v5h-9Z') + p(W, 'M7 8l11-5 1 2.500L8 10Z'),
   fletching: p(W, 'M5 26 23 8l1.500 1.500-18 18Z') + p(S, 'M21 5l8-2-2 8-2-3Z') + p('#e8ded0', 'M5 19l6 2-2 4-7 1Zm8 8 1-6 4-2-1 7Z') + p(R, 'M8 16l5 3-2 2-5-2Zm8 8 0-6 3-2 1 5Z'),
   crafting: p(G, 'M9 4h11l5 7-11 14L3 11Z') + p('#ffe9a8', 'M9 4h11l-2 7h-8Z') + p(G2, 'M25 11 14 25l4-14Z') + `<path fill="none" stroke="${R}" stroke-width="1.800" d="M20 27q-6 3-13-1"/>` + p(S, 'M29 14l1.500 1-10 14-1.500 1 .5-2Z'),
+  herblore: p(S2, 'M4 17h24q-1 9-7 11h1v2H10v-2h1Q5 26 4 17Z') + p(S, 'M4 17h24v3H4Z') + p(L2, 'M15 17q0-8 2-13l2 1q-2 4-2 12Z') + p(L, 'M16 11Q9 12 7 4q9-1 9 7Zm2-2q1-7 9-6-2 8-9 6Z') + p(G, 'M20 13l7-8 3 2-6 9Z'),
+  wardenry: p(G, 'M16 2l12 4v9q0 10-12 15Q4 25 4 15V6Z') + p('#2a1c12', 'M16 5l9 3v7q0 8-9 12-9-4-9-12V8Z') + p(S, 'M16 9q6 0 6 6 0 3-2 4v4h-8v-4q-2-1-2-4 0-6 6-6Z') + p('#2a1c12', 'M13.5 14a1.8 1.8 0 1 0 .01 0Zm5 0a1.8 1.8 0 1 0 .01 0ZM15 19h2v2h-2Z') + p(R, 'M6 3q1 6 6 7-5 0-7-6Zm20 0q-1 6-6 7 5 0 7-6Z'),
   farming: p(W2, 'M3 25q13-6 26 0v4H3Z') + p(L2, 'M15 25h2V11h-2Z') + p(L, 'M16 15Q6 16 4 6q10-1 12 9Zm0-4q1-10 12-9-2 11-12 9Z') + p(G, 'M8 24h3v2H8Zm13 1h3v2h-3Z'),
 };
 

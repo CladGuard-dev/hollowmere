@@ -17,6 +17,7 @@ export function nodeSpec(n) {
   if (n.skill === 'woodcutting') return { t: 'tree', k: n.key.replace(/_tree$/, '') };
   if (n.skill === 'mining') return { t: 'rock', k: n.key.replace(/_rock$/, '') };
   if (n.skill === 'fishing') return { t: 'spot', k: SPOT_KIND[n.key] };
+  if (n.skill === 'herblore') return { t: 'herb', k: n.key.replace(/_herb$/, '') };
   return { t: 'flax' };
 }
 /** The world object a recipe needs you to stand at, or null if it can be done anywhere. */
@@ -43,7 +44,7 @@ export function makeGuideData(GD, teleports = []) {
   const by = Object.fromEntries(GD.skills.map((s) => [s.id, []]));
   const add = (skill, u) => by[skill].push(u);
 
-  for (const n of GD.nodes) add(n.skill, { id: `node:${n.key}`, kind: 'node', level: n.level, cat: { woodcutting: 'trees', mining: 'rocks', fishing: 'fish', crafting: 'materials' }[n.skill], name: n.name, icon: n.product, xp: n.xp, node: n });
+  for (const n of GD.nodes) add(n.skill, { id: `node:${n.key}`, kind: 'node', level: n.level, cat: { woodcutting: 'trees', mining: 'rocks', fishing: 'fish', crafting: 'materials', herblore: 'herbs' }[n.skill], name: n.name, icon: n.product, xp: n.xp, node: n });
 
   const recipeName = (r) => {
     const out = r.output?.item;
@@ -60,6 +61,7 @@ export function makeGuideData(GD, teleports = []) {
       case 'firemaking': return 'fires';
       case 'fletching': return !eq ? 'arrows' : eq.weaponType === 'staff' ? 'staves' : 'bows';
       case 'crafting': return !eq ? 'materials' : eq.slot === 'weapon' ? 'weapons' : 'armour';
+      case 'herblore': return 'draughts';
       default: return 'orbs';
     }
   };
@@ -83,7 +85,7 @@ export function makeGuideData(GD, teleports = []) {
   for (const c of GD.crops) add('farming', { id: `crop:${c.key}`, kind: 'crop', level: c.level, cat: 'crops', name: `${c.name} crop`, icon: c.produce, xp: c.xp, crop: c });
   for (const t of teleports) add('magic', { id: `teleport:${t.name}`, kind: 'teleport', level: t.level, cat: 'teleports', name: `${t.name} teleport`, icon: null, sig: t.name, xp: teleportXp(t.level), teleport: t });
 
-  const CAT_ORDER = ['trees', 'rocks', 'fish', 'bars', 'materials', 'food', 'fires', 'crops', 'arrows', 'bows', 'staves', 'weapons', 'armour', 'armour-melee', 'armour-ranged', 'armour-magic', 'ammo', 'toolsammo', 'tools', 'orbs', 'teleports'];
+  const CAT_ORDER = ['trees', 'rocks', 'fish', 'bars', 'materials', 'herbs', 'draughts', 'food', 'fires', 'crops', 'arrows', 'bows', 'staves', 'weapons', 'armour', 'armour-melee', 'armour-ranged', 'armour-magic', 'ammo', 'toolsammo', 'tools', 'orbs', 'teleports'];
   const GROUPED = { weapons: 'weapons', armour: 'armour', 'armour-melee': 'armour', 'armour-ranged': 'armour', 'armour-magic': 'armour', bows: 'bows', staves: 'staves', ammo: 'arrows and bolts', toolsammo: 'tools and ammunition', orbs: 'elemental staves' };
 
   /** Unlocks as rows: a tier's worth of like pieces is one row that opens. */
@@ -113,7 +115,7 @@ export function makeGuideData(GD, teleports = []) {
   }
 
   const TAB_NAME = {
-    trees: 'Trees & logs', rocks: 'Rocks & ores', fish: 'Fish', bars: 'Bars', materials: 'Materials', food: 'Food', fires: 'Fires', crops: 'Crops', arrows: 'Arrows',
+    trees: 'Trees & logs', rocks: 'Rocks & ores', fish: 'Fish', bars: 'Bars', materials: 'Materials', herbs: 'Herbs', draughts: 'Draughts', food: 'Food', fires: 'Fires', crops: 'Crops', arrows: 'Arrows',
     bows: 'Bows', staves: 'Staves', weapons: 'Weapons', armour: 'Armour', 'armour-melee': 'Melee armour', 'armour-ranged': 'Ranged armour', 'armour-magic': 'Mage armour', ammo: 'Ammunition',
     toolsammo: 'Tools & ammo', tools: 'Tools', orbs: 'Orbs', teleports: 'Teleports',
   };

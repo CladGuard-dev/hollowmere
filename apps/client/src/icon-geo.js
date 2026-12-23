@@ -729,6 +729,31 @@ function whipPart(kind) {
 }
 const OLD_TIER = { rust: 2, grey: 3, dusk: 5 }, OLD_PIECE = { sword: 'longsword', dagger: 'dagger', mace: 'mace', axe: 'battleaxe' };
 
+/** Herbs, vials and what Wardenry's creatures leave behind. */
+function brewery(piece, material) {
+  const col = { marshwort: 0x8a7a4a, yarrow: 0xd8d2b4, nettle: 0x6a3a6a, bloodroot: 0x9a2a20, nightcap: 0x4a3a8a, wightsbane: 0x8fd0c0, glass: 0x9ab4b8 }[material] ?? 0x7a8ae0;
+  return frame(soup().part((P) => {
+    if (piece === 'herb') {
+      for (const [x, h, z] of [[-0.14, 0.24, 0], [0, 0.36, 0.03], [0.15, 0.2, -0.02]]) {
+        P.tube([[0, -0.3, 0, 0.018], [x * 0.5, (h - 0.3) / 2, z, 0.014], [x, h, z, 0.008]], 5, 0x3f5a34, CLOTH);
+        P.lump([x, h + 0.02, z], 0.07, 0.055, 0.06, col, material === 'wightsbane' || material === 'nightcap' ? GLOW(0.7) : CLOTH, 0.35, x * 40 + 5);
+        P.lump([x * 0.7, h * 0.35 - 0.05, z + 0.02], 0.09, 0.025, 0.05, 0x55703a, CLOTH, 0.3, h * 30);
+      }
+      P.tube([[0, -0.24, 0, 0.038], [0, -0.19, 0, 0.038]], 6, 0x6a4a2c, HIDE);
+    } else if (piece === 'vial' || piece === 'potion') {
+      const full = piece === 'potion';
+      P.tube([[0, -0.32, 0, 0.09], [0, -0.26, 0, 0.19], [0, -0.1, 0, 0.21], [0, 0.04, 0, 0.14], [0, 0.1, 0, 0.065]], 8, full ? col : 0x9ab4b8, full ? GLOW(0.45) : WET);
+      P.tube([[0, 0.1, 0, 0.065], [0, 0.26, 0, 0.065]], 8, 0xb8ccd0, WET);
+      P.tube([[0, 0.25, 0, 0.085], [0, 0.28, 0, 0.085]], 8, 0x9ab4b8, WET);
+      P.tube([[0, 0.28, 0, 0.055], [0, 0.37, 0, 0.065]], 7, 0x7a5228, HIDE);
+    } else if (piece === 'trophy') {
+      P.lump([0, 0.02, 0], 0.17, 0.17, 0.14, 0xc4b794, HORN, 0.12, 3);
+      for (const s of [-1, 1]) { P.tube([[s * 0.12, 0.12, 0, 0.05], [s * 0.28, 0.2, 0, 0.032], [s * 0.3, 0.36, 0.04, 0.004]], 6, 0x8a7a5a, HORN); P.lump([s * 0.065, 0.02, 0.13], 0.035, 0.04, 0.02, 0x0e0b09, CLOTH, 0, 1); }
+      P.box(0.14, 0.1, 0.1, [0, -0.17, 0.02], 0xb8ad90, HORN);
+    } else for (const [x, y, h, r] of [[0, -0.3, 0.66, 0.11], [-0.16, -0.3, 0.38, 0.075], [0.16, -0.3, 0.44, 0.08]]) P.tube([[x, y, 0, r * 0.7], [x * 1.25, y + h * 0.7, 0, r], [x * 1.4, y + h, 0, 0.004]], 5, col, GLOW(1.1));
+  }), [0, 8, 0]);
+}
+
 /**
  * The model for item `key` (`def` is the client's definition of it), as {geo, min, max, inner, tris},
  * or null if there is no picture for it, in which case the flat icon stands.
@@ -749,6 +774,7 @@ export function iconModel(key, def) {
     if (['logs', 'shafts', 'bar', 'material', 'thread'].includes(piece)) return material(piece, look);
     if (piece === 'ore') return ORE_OF[look.material] ? ore(ORE_OF[look.material]) : null;
     if (piece === 'orb') return orb(look.material);
+    if (piece === 'herb' || piece === 'vial' || piece === 'potion' || piece === 'aether' || piece === 'trophy') return brewery(piece, look.material);
     if (piece === 'produce' || piece === 'seed') return PRODUCE[look.material] ? produce(piece, look.material) : null;
     return null;
   }

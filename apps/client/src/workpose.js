@@ -14,7 +14,7 @@ export const HAND_GAP = 0.17;
 /** How far round its cycle a blow lands. */
 export const STRIKE_AT = 0.6;
 /** Seconds to a cycle. A gathering attempt takes 2.4 s, so an axe or a pick swings twice in each. */
-const PERIOD = { woodcutting: 1.2, mining: 1.2, crafting: 1.2, fishing: 2.4, cooking: 2.4, smithing: 2.4, firemaking: 0.8 };
+const PERIOD = { woodcutting: 1.2, mining: 1.2, crafting: 1.2, herblore: 1.2, fishing: 2.4, cooking: 2.4, smithing: 2.4, firemaking: 0.8 };
 /** Where each blow is meant to land, as the worker stands: the caller places the worker to suit. */
 export const CHOP_AT = { x: -0.2, y: 1.0, z: 0.74 };
 export const MINE_REACH = 0.72;
@@ -234,7 +234,7 @@ export function poseWork(f, st, tool, at, rot, calm = false) {
   if (st.skill === 'woodcutting' && tool) swing(f, CHOP, tool, at, u, rot, !calm);
   else if (st.skill === 'mining' && tool) swing(f, MINE, tool, at, u, rot, !calm);
   else if (st.skill === 'fishing' && tool) fish(f, tool, st, rot);
-  else if (st.skill === 'crafting') pickFlax(f, st, rot);
+  else if (st.skill === 'crafting' || st.skill === 'herblore') pickFlax(f, st, rot);
   else if (st.skill === 'cooking') tendFire(f, st, rot);
   else if (st.skill === 'smithing') workFurnace(f, st, rot);
   else if (st.skill === 'firemaking') lightLogs(f, st, rot);

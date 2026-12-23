@@ -197,7 +197,7 @@ export function makeAdvisor(data, find) {
       } else far.push({ r, ok, plan, score: (r.xp * ok) / plan.effort });
     }
     // flax is picked by hand, and is Crafting's way in
-    if (skill === 'crafting') for (const n of GD.nodes.filter((x) => x.skill === 'crafting' && x.level <= lv)) {
+    if (skill === 'crafting' || skill === 'herblore') for (const n of GD.nodes.filter((x) => x.skill === skill && x.level <= lv)) {
       const chance = gatherChance(lv, n.level, 1);
       far.push({ node: n, score: n.xp * chance, chance });
     }
@@ -207,7 +207,7 @@ export function makeAdvisor(data, find) {
     if (!best) return null;
     if (best.node) {
       const n = best.node, place = placed(nodeSpec(n));
-      return { title: n.name, icon: n.product, xp: `${n.xp} XP each`, chance: best.chance, perHour: (n.xp * best.chance * HOUR) / (GATHER_TICKS.crafting * TICK_MS), step: { do: 'gather', node: n.key, text: `Pick ${n.name.toLowerCase()} by hand`, spec: nodeSpec(n) }, then: null, place, spec: nodeSpec(n) };
+      return { title: n.name, icon: n.product, xp: `${n.xp} XP each`, chance: best.chance, perHour: (n.xp * best.chance * HOUR) / (GATHER_TICKS[skill] * TICK_MS), step: { do: 'gather', node: n.key, text: `Pick ${n.name.toLowerCase()} by hand`, spec: nodeSpec(n) }, then: null, place, spec: nodeSpec(n) };
     }
     const r = best.r, make = makeStep(r), step = best.plan?.step ?? make;
     const spec = step.spec ?? null;
@@ -321,4 +321,4 @@ export function makeTitle(r) {
   return s[0].toUpperCase() + s.slice(1);
 }
 export const an = (s) => (/s$/.test(s) ? s : /^[aeiou]/.test(s) ? `an ${s}` : `a ${s}`);
-export const gatherVerb = (n) => ({ woodcutting: 'Chop', mining: 'Mine', fishing: 'Fish at', crafting: 'Pick' })[n.skill];
+export const gatherVerb = (n) => ({ woodcutting: 'Chop', mining: 'Mine', fishing: 'Fish at', crafting: 'Pick', herblore: 'Pick' })[n.skill];

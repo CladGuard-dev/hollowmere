@@ -60,9 +60,9 @@ export function makeWorkScene({ scene, hW, W, propAt, hidden, redraw, lookOf, sf
       // the point sinks a little way into the stone
       at = { x: 0, y: Math.max(0.18, Math.min(0.8, top - 0.04)), z: MINE_REACH };
     } else {
-      const want = info.skill === 'crafting' ? 0.58 : info.skill === 'cooking' ? 0.78 : info.skill === 'smithing' ? 0.92 : 0;
+      const want = info.skill === 'crafting' || info.skill === 'herblore' ? 0.58 : info.skill === 'cooking' ? 0.78 : info.skill === 'smithing' ? 0.92 : 0;
       if (want) stand(tx, tz, want);
-      at = { x: 0, y: info.skill === 'crafting' ? 0.45 : info.skill === 'fishing' ? 0 : 0.8, z: info.skill === 'fishing' ? 1.15 : 0.6 };
+      at = { x: 0, y: info.skill === 'crafting' || info.skill === 'herblore' ? 0.3 : info.skill === 'fishing' ? 0 : 0.8, z: info.skill === 'fishing' ? 1.15 : 0.6 };
     }
     return { x, z, rot, at, dx, dz };
   }
