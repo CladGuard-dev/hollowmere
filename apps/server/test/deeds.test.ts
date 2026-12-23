@@ -3,7 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import { readFileSync } from 'node:fs';
 import { xpForLevel } from '@hollowmere/shared';
 import { MAX_RENOWN, RENOWN_BY_TIER, SkillId, deedNeeds, loadGameData } from '@hollowmere/game-data';
-import { World } from '@hollowmere/world';
+import { World, courtyardOf, inCourtyard } from '@hollowmere/world';
 import { RUN_ENERGY_MAX, type ServerPacket } from '@hollowmere/shared';
 import { createDb } from '../src/db/client.js';
 import { accounts, characterCounters, characterDeeds, characterSkills, characters, itemSlots, renownGatePasses } from '../src/db/schema.js';
@@ -71,7 +71,7 @@ describe('deeds and renown', () => {
       for (const s of q.steps) {
         const c = s.check;
         if (c.kind === 'talk' || c.kind === 'deliver') expect(() => beside(c.npc, c.home!), q.id).not.toThrow();
-        if (c.kind === 'stat') expect(c.stat === 'fires' || data.nodes.some((x) => c.stat === `gather_${x.key}`) || data.npcs.some((x) => c.stat === `kill_${x.key}`), `${q.id} ${c.stat}`).toBe(true);
+        if (c.kind === 'stat') expect(['fires', 'deposits', 'journal_reads'].includes(c.stat) || data.recipes.some((x) => c.stat === `make_${x.key}` || c.stat === `cook_${x.output?.item}` || c.stat === `smelt_${x.output?.item}`) || data.nodes.some((x) => c.stat === `gather_${x.key}`) || data.npcs.some((x) => c.stat === `kill_${x.key}`), `${q.id} ${c.stat}`).toBe(true);
       }
     }
   });
@@ -158,5 +158,59 @@ describe('deeds and renown', () => {
     const ids = (await db.select().from(renownGatePasses)).map((r) => r.accountId);
     expect(ids).toContain(old.account);
     expect(ids).not.toContain(fresh!.id);
+  });
+});
+
+describe('the starter courtyard for an older character', () => {
+  const court = courtyardOf(world.data);
+  const tapGate = async (w: Awaited<ReturnType<typeof play>>) => {
+    gp.handle(w.p, { t: 'interact', seq: 1, objectId: court.gate.y * world.W + court.gate.x, option: 0 });
+    engine.step(); engine.step();
+    await gp.idle();
+  };
+
+  it('is by choice: nothing is paid for free, it locks nobody in and leaves their story alone', async () => {
+    const who = await character({}, [['ash_logs', 3]]);
+    const w = await play(who, { x: court.outside.x, y: court.outside.y });
+    await w.talk();
+    expect(w.last('deeds')!.renown).toBe(0);
+    expect(w.last('deeds')!.list).toEqual([]);
+    const story = w.last('quests')!.story!;
+    await tapGate(w);
+    expect(inCourtyard(court, w.p.x, w.p.y)).toBe(true);
+    w.go(beside('wren', court.name));
+    await w.talk('E00');
+    expect(w.last('deeds')!.list).toEqual([{ id: 'E00', step: 0, c: 0, done: false }]);
+    expect(await counter(who.id, 'court_visit')).toBe(1);
+    expect(w.has('ash_logs')).toBe(3);
+    // Free to leave part way through, and to come back.
+    w.go({ x: court.gate.x, y: court.gate.y + 1 });
+    await tapGate(w);
+    expect(inCourtyard(court, w.p.x, w.p.y)).toBe(false);
+    await w.quit();
+    const again = await play(who, { x: court.outside.x, y: court.outside.y });
+    expect(inCourtyard(court, again.p.x, again.p.y)).toBe(false);
+    await again.talk();
+    expect(again.last('quests')?.story ?? story).not.toHaveProperty('court');
+    await again.quit();
+  });
+
+  it('pays its Renown when done, without moving the story on', async () => {
+    const who = await character();
+    await db.insert(characterCounters).values({ characterId: who.id, key: 'court_visit', value: 1 });
+    const last = data.deedMap.get('E00')!.steps.length - 1;
+    await db.insert(characterDeeds).values({ characterId: who.id, deed: 'E00', step: last, base: 0, done: false });
+    const w = await play(who, beside('wren', court.name));
+    await w.talk();
+    const story = w.last('quests')!.story!.text;
+    await w.talk('E00');
+    expect(w.last('deeds')!.renown).toBe(1);
+    await w.talk();
+    expect(w.last('quests')!.story!.text).toBe(story);
+    // Once done, the gate does not let them back in.
+    w.go({ x: court.outside.x, y: court.outside.y });
+    await tapGate(w);
+    expect(inCourtyard(court, w.p.x, w.p.y)).toBe(false);
+    await w.quit();
   });
 });

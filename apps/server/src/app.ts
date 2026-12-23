@@ -14,7 +14,7 @@ import { createTokenService } from './auth/tokens.js';
 import { createAuthService } from './auth/service.js';
 import { registerAuthRoutes } from './auth/routes.js';
 import { registerGateway } from './ws/gateway.js';
-import { World } from '@hollowmere/world';
+import { World, courtyardOf, inCourtyard } from '@hollowmere/world';
 import { GameEngine } from './engine/engine.js';
 import { createPersistence } from './engine/persistence.js';
 import { Gameplay } from './engine/gameplay.js';
@@ -62,7 +62,7 @@ export async function buildApp(cfg: Config) {
   await redis.connect().catch((err) => app.log.error({ err }, 'redis unreachable at start'));
   const mailer = createMailer(cfg.SMTP_URL, cfg.MAIL_FROM);
   const tokens = createTokenService(cfg.JWT_SECRET, cfg.ACCESS_TOKEN_TTL_S);
-  const auth = createAuthService({ db, mailer, tokens, publicOrigin: cfg.PUBLIC_ORIGIN, refreshTtlS: cfg.REFRESH_TOKEN_TTL_S, spawn: world.spawn, onMailError: (err, accountId) => app.log.error({ err, accountId }, 'could not send mail') });
+  const auth = createAuthService({ db, mailer, tokens, publicOrigin: cfg.PUBLIC_ORIGIN, refreshTtlS: cfg.REFRESH_TOKEN_TTL_S, arrival: courtyardOf(world.data).spawn, onMailError: (err, accountId) => app.log.error({ err, accountId }, 'could not send mail') });
 
   await app.register(helmet, { contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } } });
   await app.register(cors, { origin: [cfg.PUBLIC_ORIGIN, ...(cfg.EXTRA_ORIGINS ?? [])], credentials: true, methods: ['GET', 'POST'] });
@@ -78,7 +78,7 @@ export async function buildApp(cfg: Config) {
   await app.register(rateLimit, { keyGenerator: ipOf, skipOnError: true, global: true, max: 120, timeWindow: '1 minute', redis, nameSpace: 'hm:rl:' });
   await app.register(websocket, { options: { maxPayload: 4096 } });
 
-  const store = createPersistence(db, { spawn: world.spawn, crops: gameData.cropMap, stuck: (x, y) => !world.passable(x, y) });
+  const store = createPersistence(db, { spawn: world.spawn, crops: gameData.cropMap, stuck: (x, y) => !world.passable(x, y) || inCourtyard(courtyardOf(world.data), x, y) });
   const engine = new GameEngine(world, store, app.log);
   const items = createItemService(db, gameData);
   const access = createAccessCheck(db);
