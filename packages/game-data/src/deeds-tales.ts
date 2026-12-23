@@ -135,4 +135,275 @@ const first: DeedIn[] = [
   }),
 ];
 
-export const tales: DeedIn[] = [...first];
+/* ----- batch 2 ----- */
+const second: DeedIn[] = [
+  tale({
+    id: 'T13', name: 'Embervale Magma Tube', giver: 'reeve@Embervale', skills: [['mining', 48], ['firemaking', 42], ['smithing', 40]],
+    offer: ['The ground split behind the tannery and it glows all night. Something down there is breathing.', 'There is black glass along the walls, worth more than this town. Go and see whether we can live next to it.'],
+    tools: [['pickaxe', 'A pickaxe'], ['tinderbox', 'A tinderbox']],
+    steps: [
+      fires(12, 'Light 12 fires to mark a way down into the tube'),
+      mine('coal_rock', 30, 'Mine 30 coal from the burnt seam'),
+      mine('cobalt_rock', 15, 'Mine 15 cobalt ore at the breach'),
+      kill('basilisk', 10, 'Kill 10 basilisks basking in the heat'),
+      smelt('cobalt_bar', 5, 'Smelt 5 cobalt bars for a grate'),
+      give('reeve@Embervale', [['cobalt_bar', 5]], 'Deliver 5 cobalt bars to the Reeve in Embervale', 'Grate it, bar it, charge for the key. Embervale will eat this winter.'),
+    ],
+    xp: [['mining', 5500], ['firemaking', 3000]], coins: 750,
+  }),
+  tale({
+    id: 'T14', name: 'The Pebblecross Crypt', giver: 'villager@Pebblecross', skills: [['magic', 35]], combat: 45,
+    offer: ['We bury deep in Pebblecross. Not deep enough, it turns out.', 'My husband knocked twice last night. I buried him in spring.'],
+    steps: [
+      kill('shadow_stalker', 6, 'Kill 6 shadow stalkers prowling the burial ground'),
+      kill('duskbear', 8, 'Kill 8 duskbears that have been digging up the graves'),
+      make('charge_earth_orb', 3, 'Charge 3 earth orbs to seal the vault'),
+      give('villager@Pebblecross', [['earth_orb', 3]], 'Set 3 earth orbs with the widow in Pebblecross', 'Quiet. Listen. Nothing.'),
+      talk('inn@Pebblecross', 'Tell the innkeeper the crypt is sealed', 'Sealed from which side? Never mind. Drink.'),
+    ],
+    xp: [['magic', 4200], ['attack', 2000], ['defence', 2000]], coins: 700,
+  }),
+  tale({
+    id: 'T15', name: 'Gorsefield Cooperage', giver: 'trader@Gorsefield', skills: [['woodcutting', 40], ['crafting', 38], ['smithing', 40]],
+    offer: ['The cooper drank from his own bad barrel. Now there is no cooper and three hundred casks of rot.', 'Wood that holds, iron that binds, and hide for the seals. Get me all three.'],
+    steps: [
+      mine('silverbark_tree', 16, 'Cut 16 silverbark logs for staves'),
+      smelt('iron_bar', 8, 'Smelt 8 iron bars for hoops'),
+      kill('duskbear', 6, 'Kill 6 duskbears for the grease to seal them'),
+      give('trader@Gorsefield', [['silverbark_logs', 16], ['iron_bar', 8]], 'Deliver the staves and hoops to the trader in Gorsefield', 'This one holds water. God help me, I could kiss it.'),
+    ],
+    xp: [['woodcutting', 4500], ['crafting', 3000]], coins: 650,
+  }),
+  tale({
+    id: 'T16', name: 'The Deepwild Outpost', giver: 'captain@Kestrelgate', skills: [['hitpoints', 40], ['woodcutting', 30], ['cooking', 30]], combat: 50,
+    offer: ['We had a camp north of the line. Twelve men. The supply runner found the fire still warm.', 'I want it standing again. Build it, feed it, and hold it. Other people will try to take it from you.'],
+    steps: [
+      mine('ironwood_tree', 24, 'Cut 24 ironwood logs for the palisade'),
+      give('captain@Kestrelgate', [['ironwood_logs', 24]], 'Bring the palisade timber to the captain', 'The carters will take it up. They are paid not to look round.'),
+      cook('tunny', 12, 'Cook 12 tunny as camp rations'),
+      kill('shadow_stalker', 10, 'Clear 10 shadow stalkers from the camp ground'),
+      give('captain@Kestrelgate', [['tunny', 12]], 'Hand the rations to the captain', 'Then it stands. Name it after nobody. They will only die and make it awkward.'),
+    ],
+    xp: [['hitpoints', 4500], ['defence', 3000], ['cooking', 2000]], coins: 800,
+  }),
+  tale({
+    id: 'T17', name: 'Ghost Ship of the Mere', giver: 'villager@Duskwater', skills: [['magic', 45], ['hitpoints', 40]],
+    offer: ['There is a ship on the mere with no water under it and lamps at every port.', 'It comes closer each night. My brother waves from the rail. Send it away.'],
+    steps: [
+      make('charge_water_orb', 3, 'Charge 3 water orbs at the water shrine'),
+      make('charge_air_orb', 3, 'Charge 3 air orbs at the air shrine'),
+      kill('wraith', 10, 'Lay 10 wraiths to rest before they can board'),
+      give('villager@Duskwater', [['water_orb', 3], ['air_orb', 3]], 'Give the orbs to the villager on the Duskwater shore', 'I will row them out myself. Do not ask to come.'),
+      talk('inn@Duskwater', 'Ask the innkeeper whether the ship has gone', 'Gone. The boat came back on its own, dry and empty.'),
+    ],
+    xp: [['magic', 6000], ['hitpoints', 2500]], coins: 750,
+  }),
+  tale({
+    id: 'T18', name: 'The Gilded Thread', giver: 'villager@Larkhollow', skills: [['crafting', 48], ['magic', 40]],
+    offer: ['My grandmother wove a robe that turned a blade. The guild says she never existed.', 'I have her pattern. I need thread nobody sane would gather.'],
+    steps: [
+      kill('rune_moth', 12, 'Kill 12 rune moths for runed velvet thread'),
+      kill('aether_wisp', 8, 'Unravel 8 aether wisps for aethercloth thread'),
+      make('weave_runedvelvet_cloth', 3, 'Weave 3 runed velvet cloth'),
+      make('weave_aethercloth_cloth', 3, 'Weave 3 aethercloth'),
+      give('villager@Larkhollow', [['runedvelvet_cloth', 3], ['aethercloth_cloth', 3]], 'Bring both cloths to the weaver in Larkhollow', 'There. Her stitch. Let the guild say it now, to my face.'),
+    ],
+    xp: [['crafting', 6500], ['magic', 3000]], coins: 800,
+  }),
+  tale({
+    id: 'T20', name: 'Spire of Thistlecombe', giver: 'reeve@Thistlecombe', skills: [['magic', 45], ['crafting', 40]],
+    offer: ['The old spire hummed for three hundred years. It stopped on the night the children woke screaming.', 'It wants its four stones back. Charge them, carry them, and do not hum along.'],
+    steps: [
+      make('charge_fire_orb', 2, 'Charge 2 fire orbs'),
+      make('charge_water_orb', 2, 'Charge 2 water orbs'),
+      make('charge_air_orb', 2, 'Charge 2 air orbs'),
+      make('charge_earth_orb', 2, 'Charge 2 earth orbs'),
+      give('reeve@Thistlecombe', [['fire_orb', 2], ['water_orb', 2], ['air_orb', 2], ['earth_orb', 2]], 'Bring all eight orbs to the Reeve in Thistlecombe', 'It is humming again. Lower than before. I suppose that is better.'),
+    ],
+    xp: [['magic', 7000], ['crafting', 2500]], coins: 800,
+  }),
+  tale({
+    id: 'T21', name: 'The Stonereach Crane', giver: 'trader@Stonereach', skills: [['woodcutting', 48], ['crafting', 45], ['smithing', 50], ['mining', 50]],
+    offer: ['The upper plateau has the best stone in Wyrdmere and the only way up is a goat track that has killed four carters.', 'I have a drawing of a crane. I have no crane.'],
+    tools: [['axe', 'A hatchet'], ['hammer', 'A smithing hammer']],
+    steps: [
+      mine('silverbark_tree', 18, 'Cut 18 silverbark logs for the jib'),
+      mine('gold_rock', 12, 'Mine 12 gold ore to pay the riggers'),
+      smelt('goldplate_bar', 6, 'Smelt 6 goldplate bars for the pins'),
+      kill('wyvern', 8, 'Kill 8 wyverns that nest where the crane must stand'),
+      give('trader@Stonereach', [['silverbark_logs', 18], ['goldplate_bar', 6]], 'Deliver the timber and bars to the trader in Stonereach', 'Up she goes. The first load is stone. The second is me.'),
+    ],
+    xp: [['woodcutting', 5000], ['crafting', 3500], ['smithing', 3500]], coins: 900,
+  }),
+  tale({
+    id: 'T23', name: 'Varnholt Timberworks', giver: 'reeve@Brackenford', skills: [['woodcutting', 50], ['firemaking', 45]],
+    offer: ['The city buys its timber from men who cut their own neighbours\' orchards.', 'I hold a charter for the old grove. The things living in it have not read it.'],
+    tools: [['axe', 'A hatchet'], ['tinderbox', 'A tinderbox']],
+    steps: [
+      fires(20, 'Light 20 fires along the grove boundary'),
+      kill('weavespider', 15, 'Burn out 15 weavespiders from the canopy'),
+      mine('ghostwood_tree', 20, 'Fell 20 ghostwood trees\' worth of logs for the first load'),
+      give('reeve@Brackenford', [['ghostwood_logs', 20]], 'Take 20 ghostwood logs to the Reeve in Brackenford', 'The charter holds. Cut there when you please, and count your fingers after.'),
+    ],
+    xp: [['woodcutting', 7000], ['firemaking', 3500]], coins: 850,
+  }),
+  tale({
+    id: 'T24', name: 'The Raptor\'s Eyrie', giver: 'villager@Aldermere', skills: [['ranged', 50], ['fletching', 48], ['woodcutting', 50]],
+    offer: ['The last falconer flew his birds at the things on the crags and did not get them back.', 'He taught me one thing. You do not ask the eyrie for its birds. You clear what is eating them.'],
+    steps: [
+      mine('ghostwood_tree', 10, 'Cut 10 ghostwood logs for perches'),
+      make('fletch_cobalt_arrows', 6, 'Fletch 6 batches of cobalt arrows'),
+      kill('wyvern', 12, 'Kill 12 wyverns around the eyrie'),
+      give('villager@Aldermere', [['ghostwood_logs', 10]], 'Bring the perch wood to the falconer\'s heir in Aldermere', 'One came down to me an hour ago. She had his ring in her claws.'),
+    ],
+    xp: [['ranged', 8000], ['fletching', 2500]], coins: 850,
+  }),
+];
+
+/* ----- batch 3 ----- */
+const third: DeedIn[] = [
+  tale({
+    id: 'T25', name: 'Deepwild Poachers', giver: 'captain@Aldermere', skills: [['ranged', 45], ['crafting', 34]], combat: 52,
+    offer: ['Poachers over the line are skinning whatever they find, and two of the skins had tattoos.', 'Go dressed as one of theirs. Come back dressed as yourself.'],
+    steps: [
+      kill('wyvern', 6, 'Kill 6 wyverns, the poachers\' own quarry'),
+      make('craft_basilisk_coif', 1, 'Stitch a basilisk coif to pass among them'),
+      make('craft_basilisk_ranger_body', 1, 'Stitch a basilisk body'),
+      kill('shadow_stalker', 8, 'Follow the poachers\' trail past 8 shadow stalkers'),
+      talk('villager@Aldermere', 'Meet the turned poacher in Aldermere', 'The stash is under the split oak. Three of them sleep. One does not.', 'I want the names of the tattooed ones. For their mothers.'),
+      talk('captain@Aldermere', 'Give the captain the place of the stash', 'We take it tonight. What is in it after my men are done is yours to argue over.'),
+    ],
+    xp: [['ranged', 8000], ['crafting', 3000]], coins: 1000,
+  }),
+  tale({
+    id: 'T26', name: 'Cinderlea Foundry Engine', giver: 'villager@Cinderlea', skills: [['smithing', 52], ['crafting', 48], ['mining', 50]],
+    offer: ['There is a steam hammer under the slag heap. It crushed its maker and they buried both.', 'I have dug it out. I want it beating again, and I want to stand well back.'],
+    tools: [['hammer', 'A smithing hammer'], ['tongs', 'Forge tongs']],
+    steps: [
+      mine('coal_rock', 40, 'Mine 40 coal to raise steam'),
+      smelt('goldplate_bar', 8, 'Smelt 8 goldplate bars for the valves'),
+      make('forge_goldplate_longsword', 1, 'Forge a goldplate longsword to test the anvil bed'),
+      give('villager@Cinderlea', [['goldplate_bar', 6], ['goldplate_longsword', 1]], 'Bring the bars and the test blade to the engineer in Cinderlea', 'Hear that? Once a breath. It remembers.'),
+    ],
+    xp: [['smithing', 9000], ['crafting', 3000]], coins: 1000,
+  }),
+  tale({
+    id: 'T27', name: 'The Sunken Cart', giver: 'inn@Reedholm', skills: [['woodcutting', 48], ['ranged', 45], ['fishing', 40]],
+    offer: ['A tax cart went through the ice with the strongbox and the taxman. Nobody mourned either until spring.', 'I know where it lies. Build me something to stand on and we split what comes up.'],
+    steps: [
+      mine('silverbark_tree', 24, 'Cut 24 silverbark logs for a platform'),
+      mine('gravecarp_pool', 20, 'Take 20 gravecarp that have been nosing the box'),
+      kill('thornwolf', 15, 'Keep 15 thornwolves off the bank while the ropes go down'),
+      give('inn@Reedholm', [['silverbark_logs', 24]], 'Deliver the platform timber to the innkeeper in Reedholm', 'It is up. The box, and his hand still on it. We will say we never found him.'),
+    ],
+    xp: [['woodcutting', 5000], ['fishing', 5000], ['ranged', 2500]], coins: 1400,
+  }),
+  tale({
+    id: 'T28', name: 'Gorsefield Silo', giver: 'villager@Gorsefield', skills: [['farming', 50], ['woodcutting', 48], ['smithing', 30]],
+    offer: ['Rats took the harvest, then they took the baby. We are done keeping grain in sacks.', 'A silo. Stone foot, timber sides, and enough in it that nobody has to choose who eats.'],
+    steps: [
+      mine('silverbark_tree', 16, 'Cut 16 silverbark logs for the silo walls'),
+      smelt('blacksteel_bar', 8, 'Smelt 8 blacksteel bars for the bands'),
+      give('villager@Gorsefield', [['silverbark_logs', 16], ['blacksteel_bar', 8]], 'Deliver timber and bands to the villager in Gorsefield', 'It is up. It smells of nothing yet. Fill it.'),
+      give('villager@Gorsefield', [['pumpkin', 6], ['sweetcorn', 10]], 'Grow and bring 6 pumpkins and 10 sweetcorn as the first store', 'There. First winter in years I will sleep through.'),
+    ],
+    xp: [['farming', 8000], ['woodcutting', 3000]], coins: 1000,
+  }),
+  tale({
+    id: 'T29', name: 'The Aldermere Press', giver: 'inn@Aldermere', skills: [['crafting', 50], ['farming', 45], ['woodcutting', 50]],
+    offer: ['The abbey press made a wine that was drunk at every hanging. There is no abbey now, and more hangings.', 'Build me the press again. I will find the customers.'],
+    steps: [
+      mine('ghostwood_tree', 14, 'Cut 14 ghostwood logs for the screw and frame'),
+      kill('rune_moth', 15, 'Kill 15 rune moths for thread to strain through'),
+      make('weave_runedvelvet_cloth', 4, 'Weave 4 runed velvet cloth for the press bags'),
+      give('inn@Aldermere', [['ghostwood_logs', 14], ['runedvelvet_cloth', 4], ['pumpkin', 6]], 'Bring the timber, cloth and 6 pumpkins to the innkeeper in Aldermere', 'It runs dark as a cut throat. Perfect.'),
+    ],
+    xp: [['crafting', 7500], ['farming', 4000]], coins: 1100,
+  }),
+  tale({
+    id: 'T30', name: 'The Pebblecross Bell', giver: 'inn@Pebblecross', skills: [['woodcutting', 50], ['smithing', 52], ['magic', 50], ['mining', 50]],
+    offer: ['The bell fell the winter the dead first knocked. It cracked, and the belfry with it.', 'Cast it again. I want them to hear it under the ground and know whose town this is.'],
+    steps: [
+      mine('ghostwood_tree', 14, 'Cut 14 ghostwood logs for the belfry frame'),
+      mine('gold_rock', 10, 'Mine 10 gold ore for the bell metal'),
+      smelt('goldplate_bar', 8, 'Smelt 8 goldplate bars'),
+      kill('wraith', 12, 'Put down 12 wraiths that come to stop the casting'),
+      give('inn@Pebblecross', [['goldplate_bar', 8], ['ghostwood_logs', 14]], 'Deliver the metal and timber to the innkeeper in Pebblecross', 'Ring it. There. The whole hill just went quiet.'),
+    ],
+    xp: [['smithing', 7000], ['woodcutting', 4000], ['magic', 3000]], coins: 1100,
+  }),
+  tale({
+    id: 'T31', name: 'Duskwater Breakwater', giver: 'reeve@Duskwater', skills: [['fishing', 55], ['crafting', 50], ['woodcutting', 50], ['mining', 40]],
+    offer: ['Every winter the sea takes a house. This winter it took the one with the children in.', 'We need a wall in the water and somewhere a real ship can tie up.'],
+    steps: [
+      mine('cobalt_rock', 10, 'Mine 10 cobalt ore for ballast and pins'),
+      mine('ghostwood_tree', 14, 'Cut 14 ghostwood logs for piles'),
+      give('reeve@Duskwater', [['cobalt_ore', 10], ['ghostwood_logs', 14]], 'Deliver ballast and piles to the Reeve in Duskwater', 'Driven by sundown. The tide can break its teeth on that.'),
+      mine('tunny_run', 30, 'Harpoon 30 tunny off the new pier'),
+      talk('reeve@Duskwater', 'Tell the Reeve the mooring holds', 'Then the pier is open. Tie up there and the harbour will not charge you. This year.'),
+    ],
+    xp: [['fishing', 8000], ['crafting', 3000], ['woodcutting', 4000]], coins: 1100,
+  }),
+  tale({
+    id: 'T32', name: 'Embers of Creation', giver: 'trader@Embervale', skills: [['crafting', 55], ['magic', 50], ['mining', 40]],
+    offer: ['A jeweller here cut stones on a wheel that turned by itself. He went blind, then he went missing.', 'The wheel still turns. Feed it what he fed it and see whether it will work for you.'],
+    steps: [
+      mine('cobalt_rock', 20, 'Mine 20 cobalt ore near the old workshop'),
+      make('charge_fire_orb', 4, 'Charge 4 fire orbs to drive the wheel'),
+      kill('aether_wisp', 12, 'Snuff 12 aether wisps drawn to the light'),
+      give('trader@Embervale', [['rough_gem', 3], ['fire_orb', 4]], 'Bring 3 rough gems and 4 fire orbs to the trader in Embervale', 'Look at that edge. He was not mad. Well. Not about this.'),
+    ],
+    xp: [['crafting', 9000], ['magic', 4000]], coins: 1200,
+  }),
+  tale({
+    id: 'T35', name: 'The Varnholt Sluice', giver: 'banker@Varnholt', skills: [['mining', 55], ['smithing', 52], ['woodcutting', 30]],
+    offer: ['There is gold in the city drain. There is also everything else that goes into a city drain.', 'My bank will back a sluice. My name goes nowhere near it.'],
+    steps: [
+      mine('ironwood_tree', 16, 'Cut 16 ironwood logs for the channel'),
+      mine('gold_rock', 20, 'Mine 20 gold ore to prove the seam'),
+      smelt('goldplate_bar', 8, 'Smelt 8 goldplate bars for the gate'),
+      kill('cave_grub', 20, 'Clear 20 cave grubs out of the drain'),
+      give('banker@Varnholt', [['goldplate_bar', 8], ['ironwood_logs', 16]], 'Deliver the gate and channel to the banker in Varnholt', 'It washes. Do not tell me what else it turned up.'),
+    ],
+    xp: [['mining', 9000], ['smithing', 5000]], coins: 1500,
+  }),
+  tale({
+    id: 'T36', name: 'Larkhollow Wool Barons', giver: 'inn@Larkhollow', skills: [['crafting', 55], ['ranged', 50]], after: ['T01'],
+    offer: ['The guild was only ever the hand. The council is the arm, and it meets behind the wool store.', 'Three families. They set the price of every coat on every back. Ruin them.'],
+    steps: [
+      kill('sheep', 30, 'Cull 30 of the council\'s marked sheep'),
+      make('weave_woolweave_cloth', 12, 'Weave 12 woolweave cloth to flood their market'),
+      give('trader@Larkhollow', [['woolweave_cloth', 12]], 'Give the cloth to the trader in Larkhollow to sell cheap', 'By noon they will be bleeding money. By night they will be bleeding me, unless we move.'),
+      kill('shadow_stalker', 10, 'Kill 10 shadow stalkers on the back road to the store'),
+      talk('villager@Larkhollow', 'Get the vault word from the council\'s clerk', 'The word is my daughter\'s name. They chose it so I would not forget who holds her.', 'Say it at the door and then get her out first.'),
+      talk('inn@Larkhollow', 'Bring the clerk\'s news to the innkeeper', 'The girl is upstairs eating. The ledgers are in my fire. Sit in their chair if you want.'),
+    ],
+    xp: [['crafting', 9000], ['ranged', 5000]], coins: 1600,
+  }),
+  tale({
+    id: 'T37', name: 'Stonereach Powder Mill', giver: 'villager@Stonereach', skills: [['mining', 55], ['firemaking', 52], ['smithing', 40]],
+    offer: ['I know a black powder that splits granite. I learned it from a man with one eye and no eyebrows.', 'I need stuff that burns, somewhere to grind it, and a friend who does not smoke.'],
+    steps: [
+      mine('coal_rock', 50, 'Mine 50 coal for the charge'),
+      fires(20, 'Light 20 fires and keep the ash'),
+      smelt('cobalt_bar', 8, 'Smelt 8 cobalt bars for a mortar that will not spark'),
+      kill('basilisk', 15, 'Kill 15 basilisks for the salts in their bellies'),
+      give('villager@Stonereach', [['coal', 16], ['cobalt_bar', 8]], 'Deliver the coal and bars to the villager in Stonereach', 'Stand there. No, further. Further. There goes the old privy.'),
+    ],
+    xp: [['mining', 9000], ['firemaking', 6000]], coins: 1400,
+  }),
+  tale({
+    id: 'T39', name: 'Kestrelgate Border Siege', giver: 'captain@Kestrelgate', skills: [['defence', 55], ['fletching', 40], ['smithing', 40]], combat: 60, after: ['T04'],
+    offer: ['They are massing north of the line. Not men. Or not only.', 'The ballista deck has no crew and no bolts. By tonight it will have one of each, and the one is you.'],
+    steps: [
+      make('forge_cobalt_bolts', 6, 'Forge 6 batches of cobalt bolts'),
+      kill('shadow_stalker', 15, 'Hold the wall against 15 shadow stalkers'),
+      kill('wraith', 10, 'Break 10 wraiths at the gate'),
+      kill('gloomdrake', 3, 'Bring down 3 gloomdrakes'),
+      give('captain@Kestrelgate', [['cobalt_bolts', 60]], 'Restock the deck with 60 cobalt bolts', 'Still standing. Both of us. I had money against it.'),
+    ],
+    xp: [['defence', 10000], ['attack', 4000], ['ranged', 4000]], coins: 1800,
+  }),
+];
+
+export const tales: DeedIn[] = [...first, ...second, ...third];

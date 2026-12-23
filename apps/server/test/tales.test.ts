@@ -79,6 +79,14 @@ describe('tales and sagas', () => {
     }
   });
 
+  it('never asks for more in one hand-over than a pack with a few tools in it can hold', () => {
+    for (const q of long) for (const s of q.steps) {
+      if (s.check.kind !== 'deliver') continue;
+      const slots = s.check.items.reduce((a, i) => a + (data.itemMap.get(i.item)!.stackable ? 1 : i.qty), 0);
+      expect(slots, `${q.id} ${s.text}`).toBeLessThanOrEqual(24);
+    }
+  });
+
   it.each(long.map((q) => [q.id, q] as const))('%s can be taken on and finished, step by step', async (_id, q) => {
     const who = await character(top);
     const me = await play(who, beside(q.giver.npc, q.giver.home));
