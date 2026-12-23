@@ -2,6 +2,7 @@ import type { z } from 'zod';
 import type { Achievement, Crop, Item, Npc, Quest, ResourceNode, Recipe, Shop, Skill, SkillActivity, TaskTemplate } from './schema.js';
 import { gearItems, gearRecipes, TIER_LEVELS, WOODS } from './gear.js';
 import { fishItems, fishingRecipes, fishNodes, rodItems } from './fishing.js';
+import { sanctumItems, sanctumNpcs, sanctumRecipes } from './sanctum.js';
 
 type In<T extends z.ZodTypeAny> = z.input<T>;
 
@@ -93,7 +94,7 @@ const fair: In<typeof Item>[] = [
 ];
 
 
-export const items: In<typeof Item>[] = [...base, ...gearItems, ...rodItems, ...fishItems, ...revel, ...fair];
+export const items: In<typeof Item>[] = [...base, ...gearItems, ...rodItems, ...fishItems, ...revel, ...fair, ...sanctumItems];
 
 /** A creature from its level: hitpoints, attack and defence grow with level. */
 const beast = (key: string, name: string, lvl: number, aggressive: boolean, drops: In<typeof Npc>['drops'], speed = 5, extra: Partial<In<typeof Npc>> = {}): In<typeof Npc> => ({
@@ -131,6 +132,7 @@ export const npcs: In<typeof Npc>[] = [
   beast('wraith', 'Wraith', 57, true, [coins(57, 7), drop('wraithsilk_thread', 0.7, 1, 2), drop('bonespine_coil', 1 / 400), gem()], 5, { weakness: 'fire', resist: 'water', attackStyle: 'magic', range: 5 }),
   beast('gloomdrake', 'Gloomdrake', 65, true, [coins(65, 36), drop('gloomscale_hide', 0.6), drop('gloomweave_thread', 0.5, 1, 2), drop('tunny', 0.2), drop('blightthorn_vine', 1 / 600)], 5, { weakness: 'air', resist: 'fire', attackStyle: 'ranged', range: 5 }),
   beast('void_beast', 'Void beast', 80, true, [coins(80, 66), drop('voidhide_hide', 0.6), drop('voidweave_thread', 0.5, 1, 2), drop('void_eel', 0.1), drop('voidalloy_arrows', 0.25, 10, 20), drop('riftfang_shard', 1 / 900), drop('stormrune_core', 1 / 2500)], 5, { weakness: 'earth', resist: 'water', attackStyle: 'magic', range: 4 }),
+  ...sanctumNpcs,
 ];
 
 const TREE_XP = [25, 38, 60, 85, 115, 150, 190, 250];
@@ -164,6 +166,7 @@ export const recipes: In<typeof Recipe>[] = [
   ...WOODS.map((w, i) => ({ key: `light_${w.k}`, skill: 'firemaking' as const, station: 'ground' as const, level: TIER_LEVELS[i]!, xp: Math.round(TREE_XP[i]! * 1.2), inputs: [{ item: `${w.k}_logs`, qty: 1 }], output: null, tool: 'tinderbox' as const })),
   ...gearRecipes,
   ...fishingRecipes,
+  ...sanctumRecipes,
 ];
 
 /** Crops for the Farming skill: sow the seed in a patch, wait, harvest. Times are real minutes — farming is the slow skill. */

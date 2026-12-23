@@ -29,6 +29,9 @@ import { architecture, LANDMARK } from './models/buildings.js';
 import { interiors } from './models/interiors.js';
 import { hallModels } from './models/hall.js';
 import { createRevel } from './revel.js';
+import { sanctumZone } from '@hollowmere/world';
+import { makeSanctumArt, makeSanctumAir, makeWarnings, makeSpecialButton } from './sanctum.js';
+import './sanctum.css';
 import { createFair } from './fair.js';
 import { townProps } from './models/townprops.js';
 import { paints, painter, mute } from './models/paint.js';
@@ -146,6 +149,7 @@ function gearTotals(){const t={accuracy:0,strength:0,rangedAccuracy:0,rangedStre
 
 const NPC={banker:{n:'Banker Ilse',c:'#4a6fb0',h:'#e8d2a0'},trader:{n:'Oska the Trader',c:'#b07a3a',h:'#5a3a22'},elder:{n:'Elder Mabry',c:'#7a5ab0',h:'#ddd'},wren:{n:'Wren the Guide',c:'#3aa58a',h:'#c0602a'}};
 const MD={
+...Object.fromEntries([['aurelia','Aurelia, Dawn-Warden',140,420,82,70,10,5,'#c89a2a',100],['vaelen','Vaelen, Eclipse-Keeper',140,420,82,70,10,5,'#6a3ab0',100],['caelor','Caelor, Storm-Caller',140,420,82,70,10,5,'#8ab8d8',100],['solari_zealot','Solari Zealot',80,70,55,45,7,4,'#b0702a',60],['umbral_zealot','Umbral Zealot',80,70,55,45,7,4,'#4a3a6a',60],['tempest_zealot','Tempest Zealot',80,70,55,45,7,4,'#4a6a8a',60]].map(([k,n,lvl,hp,atk,def,max,spd,col,resp])=>[k,{n,lvl,hp,atk,def,max,spd,ag:1,col,drop:[[1,'coins',40,120]],resp}])),
 mudling:{n:'Mudling',lvl:3,hp:6,atk:2,def:1,max:1,spd:5,ag:0,col:'#7a5a3a',drop:[[1,'coins',3,9],[.15,'raw_minnow',1,1]],resp:18},
 thornwolf:{n:'Thornwolf',lvl:12,hp:16,atk:12,def:9,max:3,spd:4,ag:1,col:'#7d8a8f',drop:[[1,'coins',8,25],[.15,'rust_ore',1,1],[.1,'pine',1,1],[.4,'pelt',1,1]],resp:28},
 duskbear:{n:'Duskbear',lvl:32,hp:48,atk:30,def:27,max:7,spd:5,ag:1,col:'#3a3430',drop:[[1,'coins',40,95],[.3,'dusk_ore',1,2],[.12,'pike',1,2]],resp:40},
@@ -189,7 +193,7 @@ const RI=(a,b)=>a+Math.floor(rng()*(b-a+1));
 const KINDN={city:'City',town:'Town',village:'Village'};
 const DIRS8=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
 let SPAWN;
-const passable=(x,y)=>{const t=tl(x,y);if(t===1||t===5||t===9||t===12)return false;return !obj[id(x,y)]&&!fairRef?.blocks(id(x,y))};
+const passable=(x,y)=>{const t=tl(x,y);if(t===1||t===5||t===9||t===12||t>=14)return false;return !obj[id(x,y)]&&!fairRef?.blocks(id(x,y))};
 let fairRef=null; /* the Solstice Fair, once made: its props shut a few tiles while it stands */
 let markers=null,markTick=0; /* ground markers, made once there is a server view to mark */
 const DIRS=DIRS8;
@@ -325,6 +329,7 @@ loom(){stop();if(NET.online)openStation('loom');else msg('The loom is available 
 altar(){stop();if(NET.online)openStation('altar');else msg('The arcane altar is available when playing online.','bad')},
 shrine(o){stop();if(NET.online)openStation('shrine',o.k);else msg('The elemental shrine is available when playing online.','bad')},
 chest(){stop();openBank()},
+sanct(o){stop();msg(NET.online?'Nothing stirs.':'The Sanctum only answers when you are playing online.')},
 revel(o){stop();msg(NET.online?REVEX[o.k]||'Nothing interesting.':'The Revel Hall only comes alive when you are playing online.')},
 npc(o){stop();if(o.k==='barnaby'||o.k==='bard')return NET.online?revel.talk(o):msg('The Revel Hall only comes alive when you are playing online.');if(NET.online&&srvTalk(o))return;if(storyTalk(o))return;const usual=()=>everyday(o);if(!deedsUI.talk(o,usual))usual()},
 hearth(o){stop();msg(o.lit?'The village hearth burns warm and bright. Hollowmere is safe again.':`The village hearth is cold. The Stone Warden took its ember.`)},
@@ -1302,8 +1307,10 @@ function*buildTerrain(ch){
   const geo=yield*ground.mesh(ch.cx*CH,ch.cz*CH,CH);
   /* paint and normals live on the GPU once drawn; positions stay for taps to hit (a lost context rebuilds every chunk) */
   for(const k of['normal','color'])geo.attributes[k].onUpload(function(){this.array=null});
-  ch.terrain=new THREE.Mesh(geo,terrainMat);ch.terrain.receiveShadow=true;place(ch,ch.terrain)}
+  ch.terrain=new THREE.Mesh(geo,terrainMat);ch.terrain.receiveShadow=true;place(ch,ch.terrain);
+  if(sanctumZone(ch.ox,ch.oz)||sanctumZone(ch.ox+CH-1,ch.oz+CH-1))for(const lit of sanctArt.glows(ch.ox,ch.oz,CH))place(ch,lit)}
 const tuft=tuftGeometry(THREE);
+const sanctArt=makeSanctumArt({THREE,tl,hash,stoneMat}),sanctLit=new Set();
 function buildGrass(ch){const x0=ch.ox,z0=ch.oz,list=tufts({tl,objAt:objOn,vn},ground,x0,z0,Math.min(W,x0+CH),Math.min(H,z0+CH),WG.deepwildY),c=new THREE.Color();
   if(!list.length)return;const im=new THREE.InstancedMesh(view(tuft),grassMat,list.length);
   list.forEach(([px,pz,sx,sy,turn,r,g,b],n)=>{_e.set(0,turn,0);_q.setFromEuler(_e);_m.compose(_v.set(px-x0,hW(px,pz)-.02,pz-z0),_q,_s.set(sx,sy,sx));im.setMatrixAt(n,_m);im.setColorAt(n,c.setRGB(r,g,b))});
@@ -1328,6 +1335,7 @@ function*buildScenery(ch){const x0=ch.ox,z0=ch.oz,x1=Math.min(W,x0+CH),z1=Math.m
     if(t===5){ /* house walls are built with their house; this is only a stray wall tile */
       if(!houseAt.has(id(x,y)))st.push([Bx(1,.98,1),0x948d84,x+.5,.49,y+.5,1,1,1,0,0,0,.1])}
     else if(t===4){}
+    else if(t>=13){if(t===14)sanctArt.wall(st,Bx,x,y)} /* the Sanctum's own stone (sanctum.js) */
     else if(t===12)arch.cityWall(x,y,hW(x+.5,y+.5)-.1,cw);
     else if((t===11||(t===10&&h<.88))&&town&&Math.abs(x-town.x)<=town.r+3&&Math.abs(y-town.y)<=town.r+3)props.paving(pv,x,y,town.capital?'capital':town.type);
     else if(t===7){for(let k=0;k<4;k++)wd.push([Bx(.235,.07,1.02),hash(x,k,y)>.5?0x6a4a2e:0x5a3e26,x+.125+k*.25,.17,y+.5,1,1,1,0,(hash(k,x)-.5)*.04]);
@@ -1566,7 +1574,7 @@ const fair=createFair({THREE,scene,camera,net:NET,layout:fairLayout(WG),glowTex:
     choir:()=>[[262,330,392],[294,370,440],[349,440,523],[392,494,587]].forEach((ch,i)=>ch.forEach(f=>fairTone(f,1.3,'triangle',.035,2,i*.95)))},
   dialog:(...a)=>dialog(...a),box:document.getElementById('box'),dialogOpen:()=>dlg.classList.contains('open'),closeDlg:()=>closeDlg(),msg:(...a)=>msg(...a),hint:t=>setHint(t),esc,icon:k=>icon(k),count:k=>count(k),
   me:()=>P,myId:()=>myId,floorY:(x,y)=>gh(x,y),proj:(x,y,z)=>proj(x,y,z),lowQuality:()=>Q===QT.low,calm:()=>!!calmQuery?.matches,stop:()=>{P.act=null;P.path=[]},view:document.getElementById('view'),
-  figure:c=>figure(c),figureAt:i=>i===myId?pl.g.position:remotes.get(i)?.f.g.position,worn:()=>S.eq8,night:()=>NIGHT,south:WG.deepwildY,indoors:()=>!!roofAt(P.x,P.y),
+  figure:c=>figure(c),figureAt:i=>i===myId?pl.g.position:remotes.get(i)?.f.g.position,worn:()=>S.eq8,night:()=>NIGHT,south:WG.deepwildY,indoors:()=>!!sanctumZone(P.x,P.y)||!!roofAt(P.x,P.y),
   houses:HOUSES,snowOn:[[[terrainMat,roofMat,thatchMat,stoneMat,woodMat,stdVC,rockMat]],[[vegMat,leafMat],{from:.12,amount:.8}],[[grassMat],{flat:true,amount:.8}]],
   others:()=>[...remotes].map(([i,r])=>[i,r.eq,r.f.g.position]),
   figures:()=>[[myId,S.eq8,pl.g.position,pl,P.x,P.y,P.path.length>0],...[...remotes].map(([i,r])=>[i,r.eq,r.f.g.position,r.f,r.x,r.y,r.x!==r.px||r.y!==r.py])],
@@ -1602,6 +1610,7 @@ function makeObj(o,i){const x=i%W,y=(i/W)|0,g=new THREE.Group();g.position.set(x
   else if(o.t==='furnace'){g.add(new THREE.Mesh(mk([[Bx(1,1.15,.95),0x8a8279,0,.58,0,1,1,1,0,0,0,.08],[Bx(1.06,.12,1),0x5a5550,0,1.18,0],[Bx(.4,.9,.4),0x7a7269,.22,1.6,-.18,1,1,1,0,0,0,.08]]),stoneMat));u.glow=addM(g,Bx(.5,.36,.04),glow(0xff6a1a,5),0,.36,.47);addM(g,Bx(.62,.08,.1),std(0x2a2a2a,.5,.6),0,.57,.47);u.anim=1;u.fire=1}
   else if(o.t==='anvil'){g.add(new THREE.Mesh(mk([[Cy(.22,.26,.5,10),0x4a3628,0,.25,0]]),woodMat));const a=metal(0x3c3e44);addM(g,Bx(.22,.14,.18),a,0,.57,0);addM(g,Bx(.62,.12,.24),a,0,.69,0);addM(g,Co(.07,.26,6),a,.43,.69,0).rotation.z=-Math.PI/2}
   else if(o.t==='range'){addM(g,Bx(.9,.72,.8),std(0x26262a,.45,.8),0,.36,0);addM(g,Bx(.92,.04,.82),std(0x111114,.4,.8),0,.74,0);addM(g,Cy(.08,.08,1.4,8),std(0x26262a,.45,.8),-.28,1.45,-.25);u.glow=addM(g,Bx(.56,.18,.04),glow(0xff5a10,4),0,.28,.41);u.anim=1;u.fire=1}
+  else if(o.t==='sanct'){Object.assign(u,sanctArt.thing(o,x,y,g));if(u.ward){const on=sanctLit.has(i);for(const f of u.ward)f.visible=on}}
   else if(o.t==='revel'){if(o.k==='chest')g.add(hallArt.chest());else if(o.k==='lever'){const w=hallArt.winch(revel.boardMat);u.lever=w.userData.lever;revel.setLever(u.lever);g.add(w)}}
   else if(o.t==='chest'){g.add(new THREE.Mesh(mk([[Bx(.72,.42,.46),0x6a4024,0,.21,0],[Bx(.74,.16,.48),0x7a4a28,0,.5,0]]),woodMat));const m=metal(0x2e2e32);for(const sx of[-.25,.25])addM(g,Bx(.05,.6,.5),m,sx,.3,0);addM(g,Bx(.1,.12,.04),metal(0xd8a840),0,.38,.25)}
   else if(o.t==='npc'){const lk=o.k==='villager'?{tunic:o.look,hair:[0x3a2416,0x6a4a2a,0x1a1410,0xb08a50,0x8a8a8a][i%5],legs:0x3b3328,skin:[0xe0b090,0xc98d6c,0x9a6a48,0xf0c8a8][(i>>3)%4],robe:i%7===0,hood:i%5===0?o.look:0,female:i%2===0,strawhat:i%3===0,fork:i%5===0,apron:i%4===1?0x74563a:0}:NPCLOOK[o.k];const f=figure(o.k==='bard'?{...lk,tunic:[0x24563c,0x7a2430,0x233f6e][x%3],female:x%2===0}:lk);settle(f);g.add(f.g);u.fig=f;if(o.k==='bard'){g.position.y+=.36;u.bard=/Lisbet/.test(o.name)?'lute':/Oddo/.test(o.name)?'drum':'pipe';g.add(hallArt.instrument(u.bard))}g.rotation.y=o.face||0;u.anim=1}
@@ -2035,6 +2044,9 @@ function updateProjectiles(now){
 const ambient=makeAmbient(THREE,{wilds,country:ground.country,deepwildY:WG.deepwildY,hW,openAt:(x,y)=>!objOn(x,y)});
 const horizon=makeHorizon(THREE,{regionAt:(x,y)=>WG.region[clampi(Math.floor(y),0,H-1)*W+clampi(Math.floor(x),0,W-1)],seaAt:(x,y)=>tl(Math.floor(x),Math.floor(y))===1,vn,colour:skyU.uHor});
 scene.add(ambient.group,horizon.mesh);
+const sanctAir=makeSanctumAir({scene,hemi,sun,renderer,outdoors:[water,seabed,sky,skyDome,ambient.group,horizon.mesh]});
+const warnings=makeWarnings({THREE,scene,height:(x,z)=>hW(x,z)+.04});
+const specUI=makeSpecialButton({host:document.body,onTap:()=>NET.special()});
 /* camera and main loop */
 /* Draw only what the haze lets you see, and drop parts too small to make out. Layers rather than
    .visible, so this never fights the code that shows and hides things itself. */
@@ -2194,7 +2206,8 @@ function frame(now){
     if(r.torso){const br=Math.sin(now/(m.ag?340:760)+m.sx);r.torso.scale.set(1+br*.018,1+br*.028,1)}
     if(r.segs)r.segs.forEach((s,i)=>{s.position.x=Math.sin(now/260-i*.9)*.05;s.scale.y=1+Math.sin(now/200-i)*.05});
     if(r.arms)r.arms.forEach((ar,i)=>ar.rotation.x=lg?-lg*1.8:Math.sin(now/700+i*3)*.08);
-    if(r.core)r.core.scale.setScalar(1+Math.sin(now/170)*.15)}
+    if(r.core)r.core.scale.setScalar(1+Math.sin(now/170)*.15);
+    if(m.windUntil>now){/* both arms raised, leaning back, until the blow lands */if(r.arms)for(const ar of r.arms)ar.rotation.x=-2.3;if(r.wings)r.wings.forEach((w,i)=>w.rotation.z=(i?-1:1)*.45)}}
   let best=null,bd=10;
   for(const g of animObjs){const u=g.userData;if(!g.parent.visible||!g.visible||Math.abs(g.position.x-ex)+Math.abs(g.position.z-ey)>50)continue;if(u.jet)u.jet.scale.y=1+Math.sin(now/120)*.08;if(u.orb){u.orb.position.y=1.14+Math.sin(now/450+g.position.x)*.06;u.orb.rotation.y=now/900}if(u.ring){u.ring.position.y=u.orb?u.orb.position.y:1.12;u.ring.rotation.z=now/1200}
     if(u.rings){u.rings.forEach((rg,k)=>{const p=(now/1400+k/3)%1;rg.scale.setScalar(.5+p*2.2);rg.material.opacity=.45*(1-p)});const j=(now/1600+g.position.x)%1;u.fish.position.set(Math.sin(g.position.z)*.2,j<.25?Math.sin(j*4*Math.PI)*.25:-.2,0);u.fish.rotation.x=j*6}
@@ -2210,6 +2223,7 @@ function frame(now){
     for(let ax=0;ax<3;ax+=2){const c=ax?camT.z:camT.x;if(pa[i+ax]<c-12)pa[i+ax]+=24;else if(pa[i+ax]>c+12)pa[i+ax]-=24}if(pa[i+1]<camT.y+.2)pa[i+1]+=3;else if(pa[i+1]>camT.y+3.5)pa[i+1]-=3}motes.geometry.attributes.position.needsUpdate=true}
   waterN.offset.set(now/60000,now/90000);
   updateSkyCycle();
+  sanctAir(P.x,P.y,useComposer());warnings.frame();
   camT.lerp(V.set(ex+.5,py,ey+.5),1-Math.exp(-dt*7.5));
   const cp=Math.cos(pitch);camera.position.set(camT.x+Math.sin(yaw)*cp*dist,camT.y+Math.sin(pitch)*dist+.6,camT.z+Math.cos(yaw)*cp*dist);
   const ground=hW(camera.position.x,camera.position.z)+.6;if(camera.position.y<ground)camera.position.y=ground;camera.lookAt(camT.x,camT.y+1.1,camT.z);
@@ -2271,13 +2285,13 @@ function overlayRest(now,t,ex,ey,py){
   for(const n of npcList){const mm=millers.find(m=>m.i===n.i);const x=n.i%W,y=(n.i/W)|0;const px=mm?mm.g.position.x-.5:x,py=mm?mm.g.position.z-.5:y;if(cheb(px,py,P.x,P.y)>9)continue;const r=roofAt(x,y);if(r&&r.fade<.5)continue;const p=mm?proj(mm.g.position.x,mm.g.position.y+2,mm.g.position.z):proj(x+.5,gh(x,y)+2,y+.5);if(!p)continue;
     const w=og.measureText(n.name).width+14;[p[0],p[1]]=keepClear(p,w);og.fillStyle='rgba(10,12,18,.62)';og.beginPath();og.roundRect(p[0]-w/2,p[1]-10,w,20,10);og.fill();og.fillStyle='#f3e7c8';og.fillText(n.name,p[0],p[1]+1);const mk=deedsUI.mark(obj[n.i]);if(mk){og.font='800 22px Cinzel,serif';og.lineWidth=4;og.strokeStyle='#1a1006';og.strokeText(mk,p[0],p[1]-23);og.fillStyle='#ffd24a';og.fillText(mk,p[0],p[1]-23);og.font='600 12px Manrope,system-ui'}}
   const bar=(x,y,f)=>{const w=46;og.fillStyle='rgba(8,8,12,.7)';og.beginPath();og.roundRect(x-w/2-1,y-1,w+2,7,3.5);og.fill();og.fillStyle=f>.5?'#4ed06a':f>.25?'#e8c04a':'#e0524a';og.beginPath();og.roundRect(x-w/2,y,Math.max(2,w*f),5,2.5);og.fill()};
-  for(const m of mons){if(m.dead)continue;const d=MD[m.k];if(!(m.ag||m.hp<d.hp))continue;const mx=m.px+(m.x-m.px)*t,my=m.py+(m.y-m.py)*t,hh={mudling:1.2,thornwolf:1.45,duskbear:2,grub:.95,warden:3.2,sheep:1.15,boar:1.2,weavespider:1.35,basilisk:1.05,rune_moth:1.9,wyvern:2.75,aether_wisp:1.9,shadow_stalker:1.75,wraith:2.45,gloomdrake:3.2,void_beast:2.7}[m.k]??1.4;const p=proj(mx+.5,gh(mx,my)+hh,my+.5);if(p)bar(p[0],p[1],m.hp/d.hp)}
+  for(const m of mons){if(m.dead)continue;const d=MD[m.k];if(!(m.ag||m.hp<d.hp))continue;const mx=m.px+(m.x-m.px)*t,my=m.py+(m.y-m.py)*t,hh={mudling:1.2,thornwolf:1.45,duskbear:2,grub:.95,warden:3.2,sheep:1.15,boar:1.2,weavespider:1.35,basilisk:1.05,rune_moth:1.9,wyvern:2.75,aether_wisp:1.9,shadow_stalker:1.75,wraith:2.45,gloomdrake:3.2,void_beast:2.7,aurelia:3.2,vaelen:3.5,caelor:3.4,solari_zealot:2.15,umbral_zealot:2.15,tempest_zealot:2.15}[m.k]??1.4;const p=proj(mx+.5,gh(mx,my)+hh,my+.5);if(p)bar(p[0],p[1],m.hp/d.hp)}
   if(now-P.hitT<4000){const p=proj(ex+.5,py+2.05,ey+.5);if(p)bar(p[0],p[1],S.hp/maxHp())}
   for(let i=splats.length-1;i>=0;i--){const s=splats[i],a=(now-s.t)/1000;if(a>1){splats.splice(i,1);continue}if(a<0)continue;const p=proj(s.x+.5,gh(s.x,s.y)+(s.me?1.5:1)+a*.5,s.y+.5);if(!p)continue;
     const sc=a<.12?1+(1-a/.12)*.6:1;og.globalAlpha=a>.7?(1-a)/.3:1;og.font=`800 ${Math.round(20*sc)}px Manrope,system-ui`;og.lineWidth=4;og.strokeStyle='rgba(0,0,0,.75)';const tx=s.d?String(s.d):'miss',x=p[0]+(s.me?-10:10);
     og.strokeText(tx,x,p[1]);og.fillStyle=s.d?(s.me?'#ff6a5a':'#ffffff'):'#8ab8ff';og.fillText(tx,x,p[1]);og.globalAlpha=1}}
 
-const mini=$('mini'),mg=mini.getContext('2d'),MC=['#4e6a2c','#2a5a6e','#9a8460','#b8a278','#6a4c34','#8a847c','#6a645a','#6a4a2c','#4a4430','#3e3a36','#b0a898','#c8c0b0','#8a847c'];
+const mini=$('mini'),mg=mini.getContext('2d'),MC=['#4e6a2c','#2a5a6e','#9a8460','#b8a278','#6a4c34','#8a847c','#6a645a','#6a4a2c','#4a4430','#3e3a36','#b0a898','#c8c0b0','#8a847c','#6a5e54','#151010','#3a1408','#d8600e'];
 /* only the country round you is painted, and again once you near its edge */
 const MW=128,base=document.createElement('canvas');base.width=base.height=MW;
 const bg=base.getContext('2d'),miniImg=bg.createImageData(MW,MW),rgb=h=>[1,3,5].map(k=>parseInt(h.slice(k,k+2),16)),MCR=MC.map(rgb),TREEC=rgb('#26381e'),OUTC=rgb('#2a5a6e');
@@ -2294,7 +2308,7 @@ function drawMini(){mg.clearRect(0,0,80,80);mg.save();mg.beginPath();mg.arc(40,4
 /* input: tap to act, drag to orbit, pinch or wheel to zoom */
 const hint=$('hint');let hintT=0;
 function setHint(t){hint.textContent=t;clearTimeout(hintT);hintT=setTimeout(()=>hint.textContent='',1800)}
-function label(o){if(o.t==='revel')return{chest:'Open the Revel Chest',lever:'The party lever',stage:'The bards\' stage',table:'A feast table',keg:'A keg of cider'}[o.k]||'Examine';if(o.t==='tree')return`Chop ${TREE_N[o.k]||o.k}`;if(o.t==='rock')return`Mine ${ROCK_N[o.k]||o.k}`;if(o.t==='spot')return`Fish ${SPOT_N[o.k]||o.k}`;if(o.t==='npc')return`Talk to ${npcName(o)}`;
+function label(o){if(o.t==='sanct')return{breach:`Climb down the ${o.name} breach`,ascend:'Climb back up',ward:'Light the ward',door:'Pass the warded door',forge:'Forge a Relicblade'}[o.k]||'Examine';if(o.t==='revel')return{chest:'Open the Revel Chest',lever:'The party lever',stage:'The bards\' stage',table:'A feast table',keg:'A keg of cider'}[o.k]||'Examine';if(o.t==='tree')return`Chop ${TREE_N[o.k]||o.k}`;if(o.t==='rock')return`Mine ${ROCK_N[o.k]||o.k}`;if(o.t==='spot')return`Fish ${SPOT_N[o.k]||o.k}`;if(o.t==='npc')return`Talk to ${npcName(o)}`;
   if(o.t==='shrine')return`Use ${o.k} shrine`;
   return({fire:'Cook on fire',range:'Cook on range',furnace:'Smelt at furnace',anvil:'Use anvil',loom:'Weave at loom',altar:'Use arcane altar',flax:'Pick flax',flaxx:'Picked flax',chest:'Open bank chest',hearth:'The village hearth',well:'A village well',fountain:'A city fountain',stall:'A market stall',bench:'A bench',crates:'Crates',barrels:'Barrels',signpost:'A signpost',pavilion:'Grand Trade Exchange',brazier:'A brazier',board:'Exchange price board',lamp:'A lamppost',booth:'Broker booth',arch:'Exchange archway',archpost:'Exchange archway',stump:'Tree stump',rockx:'Empty rock',patch:'Farming patch'})[o.t]||'Examine'}
 const ray=new THREE.Raycaster(),NDC=new THREE.Vector2();
@@ -2324,7 +2338,8 @@ function tap(cx,cy,menu){if(sheet.classList.contains('open'))sheet.classList.rem
   const dr=doorAt.get(id(tx,ty));if(dr&&!menu){doorWalk(dr);return}
   const o=obj[id(tx,ty)];go(o?{o,tx,ty}:{tx,ty})}
 const ctxEl=$('ctx');function closeCtx(){ctxEl.classList.remove('open')}
-const MEX={mudling:'A wobbling heap of living swamp mud.',thornwolf:'A lean wolf with thorny growths along its spine.',duskbear:'A huge bear whose fur glints with duskiron.',grub:'A pale, slimy grub the size of a dog.',warden:'An ancient stone guardian with a burning core.',
+const SANCTX={breach:'A rent in the ground with a stair cut into it. Warm air rises from below.',ascend:'The stair back to the surface.',ward:'A cold ward stone. Light all three in a hall to open its great door.',door:'Iron and old stone, sealed by three wards.',forge:'A god\'s own forge. Bring a hilt, a relic core, a void shard and the fee.',obelisk:'A cracked obelisk, carved by all three faiths and defaced by each.',torch:'A torch that has not gone out in an age.',brazier:'A bowl of fire in its god\'s colour.',anvil:'A great anvil, still warm.',tomb:'A stone coffin. The lid has moved.',tower:'A round tower over a long drop.',rod:'A rod of iron that drinks the lightning.'};
+const MEX={aurelia:'Aurelia, Dawn-Warden. Her shield carries a sun that hurts to look at. Water troubles her.',vaelen:'Vaelen, Eclipse-Keeper. The light bends towards him and does not come back. Fire troubles him.',caelor:'Caelor, Storm-Caller. Wings, talons and a trident full of thunder. Earth troubles him.',solari_zealot:'A keeper of the Solari flame.',umbral_zealot:'A hooded servant of the eclipse.',tempest_zealot:'A spire guard, sworn to the storm.',mudling:'A wobbling heap of living swamp mud.',thornwolf:'A lean wolf with thorny growths along its spine.',duskbear:'A huge bear whose fur glints with duskiron.',grub:'A pale, slimy grub the size of a dog.',warden:'An ancient stone guardian with a burning core.',
 sheep:'A placid sheep with a thick woolly coat.',boar:'A sturdy woodland boar with sharp tusks.',weavespider:'A great spider that spins arcane silk.',basilisk:'A scaled basilisk. Its hide makes fine ranged armour.',rune_moth:'A huge moth with runes glowing on its wings.',wyvern:'A winged wyvern that spits from afar.',aether_wisp:'A drifting knot of aether and light.',shadow_stalker:'A lean predator that seems made of shadow.',wraith:'A cold, drifting wraith trailing pale silk.',gloomdrake:'A heavy drake with gloom-dark scales.',void_beast:'Something from the void, wearing a beast like a coat.'};
 const REVEX={chest:'A great brass-bound chest. What goes in is given away.',lever:'A lever, a winch and a board. Pulling it brings the balloons down.',stage:'A low stage for three bards.',table:'A long table laid for a feast.',keg:'A keg of last autumn\'s cider.'};
 const OEX={hearth:'The great hearth of Hollowmere.',tree:'A sturdy tree. Good for logs.',rock:'A rock with ore veins running through it.',spot:'Fish are moving under the surface.',stump:'A tree stump. It will grow back.',rockx:'This rock has been mined out for now.',furnace:'A hot furnace for smelting ore.',anvil:'Used to forge metal bars into gear.',range:'A cooking range. Burns less food than a fire.',chest:'A bank chest.',fire:'A crackling fire.',well:'A stone well.',fountain:'A grand city fountain.',
@@ -2335,7 +2350,7 @@ function openCtx(t,cx,cy){const r=$('view').getBoundingClientRect(),o=[];
   for(const[,g]of lying.slice(0,1))o.push([`Examine <span class="ob">${esc(I[g.k].n)}</span>`,()=>msg(examine({id:g.k,n:g.q}))]);
   if(t.rp){const at=[`Attack <span class="np">${esc(t.rp.name)}</span>`,()=>duel(t.rp)],look=[`Inspect <span class="np">${esc(t.rp.name)}</span>`,()=>inspect(t.rp)];o.push(...(attackable(t.rp)?[at,look]:[look,at]));if(NET.online)o.push([`Trade with <span class="np">${esc(t.rp.name)}</span>`,()=>{NET.trade('request',{target:t.rp.id})}],[`Report <span class="np">${esc(t.rp.name)}</span>`,()=>reportPlayer(t.rp.name,t.rp.id)]);if(NET.online&&count('revel_cracker'))o.splice(o.length-1,0,[`Pull a cracker with <span class="np">${esc(t.rp.name)}</span>`,()=>revel.offer(t.rp.id,'revel_cracker')]);if(NET.online&&count('yule_cracker'))o.splice(o.length-1,0,[`Pull a Yuletide Cracker with <span class="np">${esc(t.rp.name)}</span>`,()=>revel.offer(t.rp.id,'yule_cracker')]);if(fair.open&&count('snowball_sack'))o.splice(o.length-1,0,[`Pelt <span class="np">${esc(t.rp.name)}</span> with a snowball`,()=>NET.fair('throw',{target:t.rp.id})])}
   else if(t.m){const d=MD[t.m.k];o.push([`Attack <span class="mo">${esc(d.n)}</span> (level ${d.lvl})`,()=>doMon(t.m)],[`Examine <span class="mo">${esc(d.n)}</span>`,()=>msg(MEX[t.m.k])])}
-  else if(t.o){const nm=t.o.t==='npc'?`<span class="np">${esc(npcName(t.o))}</span>`:`<span class="ob">${esc(label(t.o))}</span>`;o.push([t.o.t==='npc'?`Talk to ${nm}`:nm,()=>{setHint(label(t.o));interact(t.tx,t.ty,t.o)}],[`Examine`,()=>msg(t.o.t==='npc'?`${npcName(t.o)}, a resident of ${t.o.home||'Hollowmere'}.`:(t.o.t==='revel'?REVEX[t.o.k]:OEX[t.o.t])||'Nothing interesting.')])}
+  else if(t.o){const nm=t.o.t==='npc'?`<span class="np">${esc(npcName(t.o))}</span>`:`<span class="ob">${esc(label(t.o))}</span>`;o.push([t.o.t==='npc'?`Talk to ${nm}`:nm,()=>{setHint(label(t.o));interact(t.tx,t.ty,t.o)}],[`Examine`,()=>msg(t.o.t==='sanct'?SANCTX[t.o.k]||'Old stone.':t.o.t==='npc'?`${npcName(t.o)}, a resident of ${t.o.home||'Hollowmere'}.`:(t.o.t==='revel'?REVEX[t.o.k]:OEX[t.o.t])||'Nothing interesting.')])}
   if(doorAt.has(id(t.tx,t.ty)))o.push([`Open the ${doorAt.get(id(t.tx,t.ty)).gate?'gate':'door'}`,()=>doorWalk(doorAt.get(id(t.tx,t.ty)))]);
   o.push(['Walk here',()=>walkTo(t.tx,t.ty)],['Cancel',()=>{}]);
   ctxEl.innerHTML='<div class="h">Choose option</div>'+o.map((x,i)=>`<button data-c="${i}">${x[0]}</button>`).join('');ctxEl.classList.add('open');
@@ -2394,7 +2409,8 @@ globalThis.HOLLOWMERE_DEBUG={marks:()=>markers?.marked(),look:(y,p,d)=>{yaw=y;pi
   speak:(k,home)=>{const m=npcPos(k,home);if(m)interact(m[0],m[1],m[2])},npcAt:(k,home)=>npcPos(k,home)?.slice(0,2),pin:()=>deedPin,inspect:name=>{const r=[...remotes.values()].find(r=>r.name===name);if(r)inspect(r)},walkTo:(x,y)=>walkTo(x,y),deepwildY:()=>WG.deepwildY,pos:()=>[P.x,P.y],online:()=>NET.online,hp:()=>S.hp,mons:()=>mons.map(m=>({k:m.k,x:m.x,y:m.y,hp:m.hp,srv:m.srv||0,dead:m.dead})),attackNearest:k=>{let b=null,bd=1e9;for(const m of mons)if(m.k===k&&m.srv&&!m.dead){const d=Math.max(Math.abs(m.x-P.x),Math.abs(m.y-P.y));if(d<bd){bd=d;b=m}}if(b)doMon(b);return b?b.srv:0},inv:()=>S.inv.filter(Boolean).map(x=>x.id+'x'+x.n),xp:k=>S.sk[k],icon:k=>icon(k),eq8:()=>[...S.eq8],skills:()=>SK.map(s=>s[0]),
   /* rings outward, a few hundred paces at most */
   nearest:t=>{let best=-1,bd=1e9;for(let r=0;r<=Math.min(bd,400);r++)for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i+=Math.abs(j)===r?1:2*r||1){const x=P.x+i,y=P.y+j;if(!inb(x,y))continue;const o=obj[id(x,y)];if(o&&o.t===t&&(!o.k||o.k==='ash'||o.k==='oak'||t!=='tree')){const d=Math.abs(i)+Math.abs(j);if(d<bd){bd=d;best=id(x,y)}}}return best},
-  revel:()=>revel.debug(),fair:()=>fair.debug(),fairNet:(a,o)=>NET.fair(a,o),fairJournal:()=>fair.journal(),use:i=>interact(i%W,(i/W)|0,obj[i])};
+  revel:()=>revel.debug(),fair:()=>fair.debug(),fairNet:(a,o)=>NET.fair(a,o),fairJournal:()=>fair.journal(),use:i=>interact(i%W,(i/W)|0,obj[i]),warnings:()=>warnings.count(),
+  fightNearest:()=>{let best=null,bd=1e9;for(const m of mons){const d=cheb(P.x,P.y,m.x,m.y);if(!m.dead&&d<bd){bd=d;best=m}}if(best)doMon(best);return best?.k}};
 /* Dev-only camera rig for e2e/shots.mjs. Vite strips this whole block from the production build. */
 if(import.meta.env.DEV){
 /* builds one model for the screenshot studio below */
@@ -2576,7 +2592,7 @@ addEventListener('pointerdown',()=>SFX.unlock(),{once:true});addEventListener('k
 {const b=document.createElement('button');b.id='musicbtn';b.title='Music on or off';b.textContent='🎵';b.style.opacity=SFX.musicOn?'1':'.35';b.onclick=()=>{b.style.opacity=SFX.toggleMusic()?'1':'.35'};const anchor=$('sfxbtn');if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(b,anchor.nextSibling)}
 {const b=document.createElement('button');b.id='adminbtn';b.title='Admin panel';b.textContent='Admin';b.style.display='none';b.onclick=()=>openAdmin();const anchor=$('netst');if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(b,anchor.nextSibling)}
 /* online: the server owns items, skills, banks and world objects */
-const ON_SRV=o=>['tree','rock','spot','flax','furnace','range','fire','chest','patch','pavilion','booth','board'].includes(o.t)||(o.t==='npc'&&(o.k==='banker'||o.k==='trader'||o.k==='broker'))||(o.t==='revel'&&(o.k==='chest'||o.k==='lever'));
+const ON_SRV=o=>['tree','rock','spot','flax','furnace','range','fire','chest','patch','pavilion','booth','board'].includes(o.t)||(o.t==='npc'&&(o.k==='banker'||o.k==='trader'||o.k==='broker'))||(o.t==='revel'&&(o.k==='chest'||o.k==='lever'))||o.t==='sanct';
 const srvObj=new Map();let pendingPick=null;
 function objState(i,st){const o=obj[i];markTick++;
   if(st==='depleted'){if(!srvObj.has(i))srvObj.set(i,o);const b=srvObj.get(i);workScene.usedUp(i,o?.t,()=>setObj(i,b&&b.t==='tree'?{t:'stump'}:b&&b.t==='rock'?{t:'rockx'}:null))}
@@ -2642,6 +2658,9 @@ function onGame(p){
   if(fair.packet(p))return;
   if(p.t==='zone'){setZone(p.danger,p.level);render();return}
   if(p.t==='mode'){S.mode=p.mode;render();return}
+  if(p.t==='warn'){warnings.add(p.npc,p.tiles,p.ticks*600);const m=srvMons.get(p.npc);if(m)m.windUntil=performance.now()+p.ticks*600;return}
+  if(p.t==='sanctum'){const before=new Set(sanctLit);sanctLit.clear();for(const i of p.lit)sanctLit.add(i);for(const i of new Set([...before,...sanctLit])){const g=objMesh.get(i);if(g?.userData.ward)for(const f of g.userData.ward)f.visible=sanctLit.has(i)}return}
+  if(p.t==='spec'){specUI.set(p);return}
   if(p.t==='npcs'){for(const[sid,k,x,y,hp]of p.add)srvMonAdd(sid,k,x,y,hp);for(const[sid,x,y]of p.move){const m=srvMons.get(sid);if(m){m.px=m.x;m.py=m.y;m.x=x;m.y=y;movedNow.add(m)}}for(const sid of p.gone)srvMonGone(sid);return}
   if(p.t==='swings'){const now=performance.now();landing.clear();for(const[ak,aid,tk,tid]of p.list){
     const on=tk+':'+tid;if(!landing.has(on))landing.set(on,[]);landing.get(on).push({...strikeTiming(ak,aid,tk,tid),from:[ak,aid]});

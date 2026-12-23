@@ -18,6 +18,7 @@ const FAIR_COLOURS = { beard: '#5a1a18', cap: '#5a1a18', wintumber: '#17362a', t
 /** Colours for a look: { colour, trim, glow }. */
 function matOf(look) {
   if (!look) return { colour: '#9a8a70' };
+  if (look.family === 'relic') { const c = { sun: '#c8962c', shadow: '#5a3a86', storm: '#8ac8e0' }[look.material]; return { colour: c, trim: '#d8c8a0', glow: c }; }
   if (look.family === 'fair') return { colour: FAIR_COLOURS[look.material] || '#6a1c1a' };
   if (look.family === 'crown') return CROWN_COLOURS[look.material] || CROWN_COLOURS.holly;
   if (look.family === 'orb') return { colour: look.material === 'blank' ? '#cfe6ee' : EL[look.material], glow: look.material === 'blank' ? null : EL[look.material] };
@@ -98,6 +99,9 @@ export function drawGearIcon(g, it) {
   switch (piece) {
     case 'dagger': return blade(11, 2.2, 5, 5, 1.6);
     case 'shortsword': return blade(15, 2.6, 6, 5, 1.8);
+    case 'relicblade': return blade(19, 3.2, 8, 6, 2.4);
+    case 'hilt': return blade(5, 3, 8, 7, 2.4);
+    case 'core': g.fillStyle = C; g.beginPath(); g.arc(16, 16, 9, 0, 7); g.fill(); g.stroke(); return;
     case 'longsword': return blade(18, 2.8, 7, 6, 2);
     case 'twohander': return blade(19, 3.6, 8, 7, 2.4);
     case 'mace': return hafted(24, () => {

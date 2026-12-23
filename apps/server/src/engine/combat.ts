@@ -3,6 +3,7 @@ import type { GameData, Npc } from '@hollowmere/game-data';
 import { AGGRO_RANGE, CHASE_SEARCH, DIRS, LEASH_FROM_SPAWN, WANDER_RANGE, deepwildLevel, hallOf, inDeepwild, inHall, inReach, lineOfSight, spawnMonsters, type Hall, type World } from '@hollowmere/world';
 import type { GameEngine, PlayerState } from './engine.js';
 import type { Gameplay } from './gameplay.js';
+import { BOSS_GOD } from './sanctum.js';
 
 /** Monster ids start here so they never clash with player (account) ids in packets. */
 export const NPC_ID_BASE = 1_000_000_000;
@@ -52,6 +53,9 @@ export interface Monster {
   respawnAt: number;
   target: number | null;
   timer: number;
+  /** Set by the Relicblades: stunned, or its guard broken, until these ticks. */
+  stunUntil?: number;
+  sunderUntil?: number;
   damage: Map<number, number>;
 }
 interface Fighter {
@@ -220,7 +224,50 @@ export class Combat {
   }
   /** Creatures defend less well against magic. */
   private monsterDefence(m: Monster, style: AttackProfile['style']) {
-    return style === 'magic' ? m.def.defence * 0.8 : m.def.defence;
+    const guard = m.sunderUntil! > this.engine.tick ? m.def.defence * 0.8 : m.def.defence;
+    return style === 'magic' ? guard * 0.8 : guard;
+  }
+
+  /* ----- what the Shattered Sanctum needs (engine/sanctum.ts) ----- */
+  private guardianList: Monster[] | null = null;
+  guardians() {
+    return (this.guardianList ??= [...this.monsters.values()].filter((m) => BOSS_GOD[m.def.key]));
+  }
+  monster(id: number) {
+    return this.monsters.get(id);
+  }
+  /** A blow that no roll softens. */
+  hurt(p: PlayerState, dmg: number, npcId: number) {
+    this.damagePlayer(p, dmg, npcId, null);
+  }
+  heal(p: PlayerState, hp: number) {
+    const d = this.gp.data.get(p.id);
+    if (!d) return;
+    const max = levelForXp(d.xp.hitpoints ?? 0);
+    d.hp = Math.min(max, d.hp + hp);
+    p.send({ t: 'hp', hp: d.hp, max });
+  }
+  mend(m: Monster, hp: number) {
+    m.hp = Math.min(m.def.hitpoints, m.hp + hp);
+  }
+  /** Up to `n` other creatures standing next to this one. */
+  beside(of: Monster, n: number) {
+    const out: Monster[] = [];
+    for (const key of this.cellsAround(of.x, of.y, 1, new Set())) for (const m of this.cells.get(key) ?? []) if (m !== of && !m.dead && this.cheb(m.x, m.y, of.x, of.y) <= 1 && out.length < n) out.push(m);
+    return out;
+  }
+  /** Damage a player does to a creature, with what it earns them. */
+  wound(m: Monster, p: PlayerState, amount: number) {
+    const d = this.gp.data.get(p.id), f = this.fighters.get(p.id);
+    if (!d || !f || m.dead) return;
+    const dmg = Math.min(m.hp, amount);
+    if (m.target === null) this.engage(m, p.id);
+    m.hp -= dmg;
+    m.damage.set(p.id, (m.damage.get(p.id) ?? 0) + dmg);
+    this.hits.push([0, m.id, dmg, m.hp, m.x, m.y]);
+    void this.gp.awardXp(p, d, f.style, combatXp(dmg));
+    void this.gp.awardXp(p, d, 'hitpoints', hitpointsXp(dmg));
+    if (m.hp <= 0) this.kill(m);
   }
   /** Whether a straight shot from a to b is clear. */
   lineOfSight(ax: number, ay: number, bx: number, by: number) {
@@ -303,6 +350,8 @@ export class Combat {
   }
   private reset(m: Monster) {
     this.engaged.delete(m);
+    m.stunUntil = 0;
+    m.sunderUntil = 0;
     m.target = null;
     m.hp = m.def.hitpoints;
     m.damage.clear();
@@ -329,6 +378,8 @@ export class Combat {
       }
       return;
     }
+    // stunned, or winding up a great blow: it stands where it is
+    if (m.stunUntil! > this.engine.tick || this.gp.sanctum?.winding(m.id)) return;
     const dist = this.cheb(m.x, m.y, target.x, target.y);
     if (this.cheb(m.x, m.y, m.sx, m.sy) > LEASH_FROM_SPAWN || dist > LEASH_FROM_TARGET) {
       const f = this.fighters.get(target.id);
@@ -404,8 +455,10 @@ export class Combat {
     }
     if (a.shot) this.shots.push({ from: [1, p.id], to: [0, m.id], look: a.shot, x: p.x, y: p.y });
     this.swings.push([1, p.id, 0, m.id, p.x, p.y]);
-    const dmg = this.roll1(a, this.monsterDefence(m, a.style), m.hp, m.def.weakness, m.def.resist);
-    if (dmg && a.crit && dmg > a.maxHit) this.gp.say(p, 'Critical hit!', 'good');
+    const special = this.gp.sanctum?.strike(p, a);
+    const blow = special?.a ?? a;
+    const dmg = this.roll1(blow, this.monsterDefence(m, a.style), m.hp, m.def.weakness, m.def.resist);
+    if (dmg && a.crit && dmg > blow.maxHit) this.gp.say(p, 'Critical hit!', 'good');
     if (dmg && a.element && a.element === m.def.weakness) this.gp.say(p, `The ${m.def.name.toLowerCase()} reels from the ${a.element}!`, 'good');
     m.hp -= dmg;
     m.damage.set(p.id, (m.damage.get(p.id) ?? 0) + dmg);
@@ -415,6 +468,7 @@ export class Combat {
       void this.gp.awardXp(p, d, 'hitpoints', hitpointsXp(dmg));
     }
     if (m.hp <= 0) this.kill(m);
+    special?.after(m, dmg);
   }
 
   /** One tick of a player fighting another player in the Deepwild, with any weapon. */

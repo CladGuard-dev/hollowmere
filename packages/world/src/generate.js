@@ -1,3 +1,4 @@
+import { SANCTUM, WINGS, GODS, planSanctum } from './sanctum.js';
 // Deterministic world generator for Hollowmere. The build runs it once and packs the result into
 // world.bin (see codec.ts), which the server and the client both load; generate.d.ts is the contract.
 // Everything here sticks to exactly-specified arithmetic (and our own sine) so that any machine
@@ -44,7 +45,7 @@ function makeAstar(){
 /** Every tile that can be walked to from (sx,sy) without cutting corners. */
 function flood(W,H,tiles,obj,sx,sy){
   const N=W*H,reach=new Uint8Array(N),q=new Int32Array(N),open=new Uint8Array(N);
-  for(let i=0;i<N;i++){const t=tiles[i];open[i]=t!==1&&t!==5&&t!==9&&t!==12&&!obj[i]?1:0}
+  for(let i=0;i<N;i++){const t=tiles[i];open[i]=t!==1&&t!==5&&t!==9&&t!==12&&t<14&&!obj[i]?1:0}
   let head=0,tail=0;const s=sy*W+sx;q[tail++]=s;reach[s]=1;
   const visit=m=>{if(!reach[m]&&open[m]){reach[m]=1;q[tail++]=m}};
   while(head<tail){const c=q[head++];/* four directions cover everything: a diagonal step needs both corners open */
@@ -491,6 +492,17 @@ const SHRINES=[];[['air',-TAU/4],['fire',0],['earth',TAU/4],['water',TAU/2]].for
   at(2,4,{t:'npc',k:'barnaby',name:'Master Barnaby',face:-TAU/4,home:'Hollowmere'});
   /* a short gravel way from the door back to the road */
   for(let x=x0-1;x>x0-20;x--){const t=tl(x,doorY);if(![0,3,8].includes(t)||obj[id(x,doorY)])break;setT(x,doorY,2)}}
+/* ---------- the Shattered Sanctum ---------- */
+/* Also without the random stream. The dungeon sits on open sea, where nothing else stands; its three
+   breaches take the first clear patch of ground outside their town. */
+{const plan=planSanctum(),{x0,y0,w,h}=SANCTUM;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=id(x0+x,y0+y);if(tiles[i]!==1||obj[i])throw new Error('The sea for the Sanctum is taken at '+(x0+x)+','+(y0+y));tiles[i]=plan.tiles[y*w+x]}
+  for(const t of plan.things)put(t.x,t.y,t.god?{t:'sanct',k:t.k,home:t.god}:{t:'sanct',k:t.k});
+  for(const god of GODS){const s=SETT.find(t=>t.name===WINGS[god].town);let done=false;
+    const clear=(x,y)=>{for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++)if(![0,3,6,8].includes(tl(x+i,y+j))||obj[id(x+i,y+j)])return false;return true};
+    for(let r=s.r+5;r<s.r+60&&!done;r++)for(let j=-r;j<=r&&!done;j++)for(let i=-r;i<=r;i+=Math.abs(j)===r?1:2*r){
+      const x=s.x+i,y=s.y+j;if(!inb(x,y)||y<=deepwildY||!clear(x,y))continue;put(x,y,{t:'sanct',k:'breach',home:god,name:s.name});done=true;break}
+    if(!done)throw new Error('No ground for the '+s.name+' breach')}}
 reach=flood(W,H,tiles,obj,START.x,START.y+2);
 const regions=[...areas.map(a=>({kind:a.k,name:a.name,x:a.x,y:a.y})),...LABELS.map(([kind,x,y,name])=>({kind,name,x:X(x),y:Y(y)}))];
 const lw=Math.ceil(W/LAND_STEP),lh=Math.ceil(H/LAND_STEP),coarse=new Float32Array(lw*lh);

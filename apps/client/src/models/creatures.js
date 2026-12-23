@@ -3,6 +3,7 @@
 // Model space: feet at y = 0, facing +z. The names given to the parts are the animation hooks in game.js:
 // head, jaw, tail, torso (breathes), body (squashes), core (pulses), orbit (spins), legs, arms, wings, segs.
 import { pack, tone, FUR, HIDE, HORN, WET, SKIN, CLOTH, GLOW } from './kit.js';
+import { SANCTUM_SPECIES } from './sanctum-creatures.js';
 
 const LISTS = { legs: 1, arms: 1, wings: 1, segs: 1 };
 
@@ -531,6 +532,8 @@ const SPECIES = {
     C.lump([0, 1.62, 0.3], 0.12, 0.15, 0.08, ember, GLOW(3), 0.18, 7, 1);
   },
 };
+
+Object.assign(SPECIES, SANCTUM_SPECIES);
 
 const built = new Map();
 function species(kind) {

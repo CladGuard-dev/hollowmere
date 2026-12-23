@@ -149,6 +149,7 @@ export const NET = {
   deed(id?: string) { send({ t: 'deed', seq: ++seq, ...(id ? { id } : {}) }); },
   taskswap(slot: number) { send({ t: 'taskswap', seq: ++seq, slot }); },
   attack(npcId: number) { send({ t: 'attack', seq: ++seq, npcId }); },
+  special() { send({ t: 'special', seq: ++seq }); },
   style(style: 'attack' | 'strength' | 'defence') { send({ t: 'style', seq: ++seq, style }); },
 };
 (globalThis as unknown as { HOLLOWMERE_NET: typeof NET }).HOLLOWMERE_NET = NET;

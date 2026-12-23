@@ -5,6 +5,8 @@ export * from './codec.js';
 export * from './hall.js';
 export * from './reach.js';
 export * from './resources.js';
+export * from './sanctum.js';
+import { SANCTUM_SPAWNS } from './sanctum.js';
 import { hallOf, inHall } from './hall.js';
 
 /** Where `new World()` gets its map from. Node registers the built file (see node.ts); browsers pass theirs in. */
@@ -17,8 +19,8 @@ function defaultWorld() {
   return source();
 }
 
-export const TILE = { GRASS: 0, WATER: 1, PATH: 2, SAND: 3, FLOOR: 4, WALL: 5, ROCKY: 6, BRIDGE: 7, MUD: 8, BOULDER: 9, ROAD: 10, PAVING: 11, CITY_WALL: 12 } as const;
-const BLOCKING = new Set<number>([TILE.WATER, TILE.WALL, TILE.BOULDER, TILE.CITY_WALL]);
+export const TILE = { GRASS: 0, WATER: 1, PATH: 2, SAND: 3, FLOOR: 4, WALL: 5, ROCKY: 6, BRIDGE: 7, MUD: 8, BOULDER: 9, ROAD: 10, PAVING: 11, CITY_WALL: 12, SANCTUM_FLOOR: 13, SANCTUM_ROCK: 14, SANCTUM_CHASM: 15, SANCTUM_LAVA: 16 } as const;
+const BLOCKING = new Set<number>([TILE.WATER, TILE.WALL, TILE.BOULDER, TILE.CITY_WALL, TILE.SANCTUM_ROCK, TILE.SANCTUM_CHASM, TILE.SANCTUM_LAVA]);
 
 /** Eight directions; diagonal moves may not cut past a blocked corner. */
 export const DIRS: readonly (readonly [number, number])[] = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
@@ -139,7 +141,8 @@ export class World {
 
 export type MonsterKind =
   | 'mudling' | 'sheep' | 'boar' | 'thornwolf' | 'cave_grub' | 'duskbear' | 'weavespider' | 'basilisk' | 'rune_moth'
-  | 'wyvern' | 'aether_wisp' | 'shadow_stalker' | 'wraith' | 'gloomdrake' | 'void_beast' | 'stone_warden';
+  | 'wyvern' | 'aether_wisp' | 'shadow_stalker' | 'wraith' | 'gloomdrake' | 'void_beast' | 'stone_warden'
+  | 'aurelia' | 'vaelen' | 'caelor' | 'solari_zealot' | 'umbral_zealot' | 'tempest_zealot';
 export interface MonsterSpawn { kind: MonsterKind; x: number; y: number }
 
 type Pos = { x: number; y: number };
@@ -303,6 +306,8 @@ export function spawnMonsters(world: World, seed = 777, count = 5500): MonsterSp
     }
   }
   if (warden) out.push({ kind: 'stone_warden', x: warden[0], y: warden[1] });
+  // last, so every creature above keeps its place in the list and therefore its id
+  for (const s of SANCTUM_SPAWNS) out.push({ kind: s.kind as MonsterKind, x: s.x, y: s.y });
   return out;
 }
 

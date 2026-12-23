@@ -5,6 +5,7 @@ import { DEEPWILD_NAME, deepwildLevel, type World, type WorldObject, resourceNod
 import type { ItemService } from '../items/service.js';
 import * as L from '../items/logic.js';
 import type { Revel } from './revel.js';
+import { RELICBLADES, type Sanctum } from './sanctum.js';
 import type { Fair } from './fair.js';
 import { createMemoryProgress, type ProgressService } from './progress.js';
 import { createMemoryFarming, type FarmingService } from './farming.js';
@@ -102,6 +103,8 @@ export class Gameplay {
   readonly combat: Combat;
   /** The Revel Hall (engine/revel.ts), where the server has one. */
   revel: Revel | null = null;
+  /** The Shattered Sanctum (engine/sanctum.ts). */
+  sanctum: Sanctum | null = null;
   /** The Solstice Fair (engine/fair.ts), where the server has one. */
   fair: Fair | null = null;
   private pending = new Set<Promise<unknown>>();
@@ -291,6 +294,7 @@ export class Gameplay {
       d.action = null;
       this.combat.leave(id);
       this.revel?.leave(id);
+      this.sanctum?.leave(id);
       this.fair?.leave(id);
       // Queued work can queue more (a reward awards XP), so wait until the chain stops growing.
       for (let last: Promise<unknown> | null = null; last !== d.chain;) await (last = d.chain);
@@ -304,6 +308,7 @@ export class Gameplay {
   onMove(id: number) {
     this.combat.stop(id);
     this.revel?.onMove(id);
+    this.sanctum?.onMove(id);
     this.fair?.onMove(id);
     if (this.trades.has(id)) this.cancelTrade(id);
     const d = this.data.get(id);
@@ -390,6 +395,7 @@ export class Gameplay {
       case 'cracker': return this.revel?.handle(p, d, pk);
       case 'pickup': return this.pickup(p, d, pk.groundId);
       case 'make': return this.make(p, d, pk.recipe);
+      case 'special': return this.sanctum?.arm(p, d);
       case 'attack': return this.combat.attack(p, pk.npcId);
       case 'style': return this.combat.setStyle(p.id, pk.style as Style);
       case 'preset': return this.preset(p, d, pk);
@@ -432,6 +438,7 @@ export class Gameplay {
     const fire = this.fires.has(tile);
     if (!o && !fire) return this.say(p, 'There is nothing there.', 'bad');
     if (o && this.revel?.interact(p, d, tile, o)) return;
+    if (o && this.sanctum?.interact(p, d, tile, o)) return;
     if (!this.walkNextTo(p, tile)) return this.say(p, "You can't reach that.", 'bad');
     const now = this.engine.tick;
     if (fire || o?.t === 'range') d.action = { kind: 'cook', tile, started: now };
@@ -1488,9 +1495,15 @@ export class Gameplay {
    * Makes one item from a recipe chosen by the player: forging at an anvil, fletching and crafting
    * from the pack, or socketing an orb into a staff at an arcane altar.
    */
-  private make(p: PlayerState, d: PlayerData, key: string) {
-    const r = this.game.recipes.find((x) => x.key === key && ['anvil', 'pack', 'altar', 'loom', 'shrine'].includes(x.station));
+  make(p: PlayerState, d: PlayerData, key: string) {
+    let r = this.game.recipes.find((x) => x.key === key && ['anvil', 'pack', 'altar', 'loom', 'shrine', 'relicforge'].includes(x.station));
     if (!r || !r.output) return this.say(p, "You can't make that.", 'bad');
+    if (r.station === 'relicforge') {
+      const at = this.nearbyObject(p, 'sanct'), god = RELICBLADES[r.output.item];
+      if (at === null || !this.forgeBeside(p, god)) return this.say(p, "You need to be at that god's forge in the Sanctum.", 'bad');
+      // 200 Renown: the Master Artificer's quarter off the fee
+      if (this.renownOf(d) >= 200) r = { ...r, inputs: r.inputs.map((i) => (i.item === 'coins' ? { ...i, qty: Math.round(i.qty * 0.75) } : i)) };
+    }
     if (r.station === 'anvil' && this.nearbyObject(p, 'anvil') === null) return this.say(p, 'You need to be next to an anvil.', 'bad');
     if (r.station === 'altar' && this.nearbyObject(p, 'altar') === null) return this.say(p, 'You need to be at an arcane altar.', 'bad');
     if (r.station === 'loom' && this.nearbyObject(p, 'loom') === null) return this.say(p, 'You need to be at a loom.', 'bad');
@@ -1502,16 +1515,26 @@ export class Gameplay {
     if (this.level(d, r.skill) < r.level) return this.say(p, `You need ${r.skill[0]!.toUpperCase()}${r.skill.slice(1)} level ${r.level}.`, 'bad');
     const missing = r.inputs.find((i) => L.countOf(d.inv, i.item) < i.qty);
     if (missing) return this.say(p, `You need ${missing.qty} × ${this.game.itemMap.get(missing.item)?.name.toLowerCase()}.`, 'bad');
-    const out = this.game.itemMap.get(r.output.item)!;
+    const out = this.game.itemMap.get(r.output!.item)!;
     this.bg(p, this.mutate(p, d, (c) => {
       for (const i of r.inputs) L.removeFromInventory(c, i.item, i.qty);
       L.addToInventory(this.game, c, r.output!.item, r.output!.qty);
     }, () => {
-      const verb = r.station === 'anvil' ? 'forge' : r.station === 'altar' ? 'socket the orb and make' : r.station === 'shrine' ? 'charge' : r.station === 'loom' ? 'weave' : r.skill === 'fletching' ? 'carve' : r.output!.item === 'blank_orb' ? 'cut' : 'stitch';
+      const verb = r.station === 'anvil' || r.station === 'relicforge' ? 'forge' : r.station === 'altar' ? 'socket the orb and make' : r.station === 'shrine' ? 'charge' : r.station === 'loom' ? 'weave' : r.skill === 'fletching' ? 'carve' : r.output!.item === 'blank_orb' ? 'cut' : 'stitch';
       this.say(p, `You ${verb} ${/^[aeiou]/i.test(out.name) ? 'an' : 'a'} ${out.name}.`, 'good');
       this.bg(p, this.bump(p, d, `make_${r.key}`));
       return this.grantXp(p, d, r.skill, r.xp);
     }));
+  }
+  private forgeBeside(p: PlayerState, god: string | undefined) {
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const o = this.world.inBounds(p.x + dx, p.y + dy) ? this.objectAt((p.y + dy) * this.world.W + p.x + dx) : null;
+      if (o?.t === 'sanct' && o.k === 'forge' && o.home === god) return true;
+    }
+    return false;
+  }
+  stopFighting(id: number) {
+    this.combat.stop(id);
   }
   private nearbyObject(p: PlayerState, t: string) {
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
@@ -1544,6 +1567,7 @@ export class Gameplay {
   onKill(p: PlayerState, kind: string) {
     const d = this.data.get(p.id);
     if (!d) return;
+    this.sanctum?.onKill(p, kind);
     this.bg(p, this.bump(p, d, 'kills'));
     this.bg(p, this.bump(p, d, `kill_${kind}`));
   }
@@ -1707,6 +1731,7 @@ export class Gameplay {
       this.syncGround(p, d);
     }
     this.revel?.tick();
+    this.sanctum?.tick();
     this.fair?.tick();
   }
 

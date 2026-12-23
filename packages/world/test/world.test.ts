@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
-  World, decodeWorld, encodeWorld, generateWorld, inDeepwild, deepwildLevel, spawnMonsters, GENTLE_RADIUS, TILE, WORLD_W, WORLD_H,
+  World, decodeWorld, encodeWorld, generateWorld, inDeepwild, deepwildLevel, spawnMonsters, GENTLE_RADIUS, TILE, inSanctum, WORLD_W, WORLD_H,
   type GeneratedWorld, type MonsterKind, type MonsterSpawn,
 } from '../src/index.js';
 import { loadWorld, readWorldFile } from '../dist/node.js';
@@ -251,7 +251,7 @@ describe('monster spawns', () => {
     expect(spawnMonsters(w)).toEqual(m);
     expect(m.length).toBeGreaterThanOrEqual(5000);
     expect(m.length).toBeLessThanOrEqual(6000);
-    expect(m.every((s) => w.passable(s.x, s.y) && d.reach[s.y * d.W + s.x])).toBe(true);
+    expect(m.every((s) => w.passable(s.x, s.y) && (inSanctum(s.x, s.y) || d.reach[s.y * d.W + s.x]))).toBe(true);
     expect(new Set(m.map((s) => s.y * d.W + s.x)).size).toBe(m.length);
     expect(m.filter((s) => s.kind === 'stone_warden')).toHaveLength(1);
   });
