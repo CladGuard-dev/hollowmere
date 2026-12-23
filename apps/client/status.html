@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Server status · Wyrdmere</title>
+<meta name="description" content="Is Wyrdmere up, how many are playing, how to install the app and what to do when something is wrong.">
+<!--site:head-->
+<link rel="stylesheet" href="/src/site/status.css">
+</head>
+<body class="inner statuspage stonewall">
+<!--site:top-->
+<main id="main"><div class="wrap">
+  <section class="panel" aria-labelledby="st">
+    <h1 id="st">Server status</h1>
+    <noscript><p class="sub">This page needs JavaScript to ask the server how it is.</p></noscript>
+    <div class="overall sub" role="status"><i class="gem" id="s-gem"></i><p id="s-overall">Asking the server…</p></div>
+    <div class="scroll"><table>
+      <thead><tr><th scope="col">Part of the realm</th><th scope="col" class="what">What it does</th><th scope="col">State</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Game server</th><td class="what">Runs the world and answers this page.</td><td id="s-game">…</td></tr>
+        <tr><th scope="row">Database</th><td class="what">Keeps accounts, characters, banks and the forum.</td><td id="s-db">…</td></tr>
+        <tr><th scope="row">Cache</th><td class="what">Counts requests, to stop anyone flooding the server.</td><td id="s-redis">…</td></tr>
+      </tbody></table></div>
+    <div class="figures">
+      <div class="sub"><h2>Playing now</h2><p class="big num" id="s-online">–</p></div>
+      <div class="sub"><h2>The world's clock</h2><p id="s-tick">Waiting for an answer.</p></div>
+    </div>
+    <p class="dim checked" id="s-when"></p>
+    <p class="center"><button type="button" class="btn small" id="s-now">Check again</button></p>
+  </section>
+
+  <section class="paper" aria-labelledby="inst">
+    <h2 id="inst">Put Wyrdmere on your device</h2>
+    <p>There is nothing to download. The game is a web app: play it in the browser, or install it so it has its own icon and fills the screen. It is the same game and the same account either way.</p>
+    <div class="devices">
+      <section><h3>Android</h3><ol><li>Open <a href="/play">the game</a> in Chrome.</li><li>Open the ⋮ menu.</li><li>Choose <b>Add to Home screen</b> or <b>Install app</b>, then confirm.</li></ol></section>
+      <section><h3>iPhone and iPad</h3><ol><li>Open <a href="/play">the game</a> in Safari.</li><li>Press the <b>Share</b> button.</li><li>Choose <b>Add to Home Screen</b>, then <b>Add</b>.</li></ol></section>
+      <section><h3>Computer</h3><ol><li>Open <a href="/play">the game</a> in Chrome or Edge.</li><li>Press the install icon at the right of the address bar.</li><li>In Safari on a Mac, use <b>File</b>, then <b>Add to Dock</b>. Other browsers can simply bookmark the page.</li></ol></section>
+    </div>
+    <p class="center"><button type="button" class="btn gold" data-install hidden>Install the app</button></p>
+  </section>
+
+  <section class="panel help" aria-labelledby="wrong">
+    <h2 id="wrong">When something is wrong</h2>
+    <div class="cols">
+      <div class="sub"><h3>The page or game will not load</h3><p>Check your connection, then reload. The game needs a browser that can draw 3D graphics; turning on hardware acceleration, or updating the browser, usually sorts it.</p></div>
+      <div class="sub"><h3>Server offline or reconnecting</h3><p>The game tries again by itself. Updates can take it down for a few minutes. Offline play still works on this device.</p></div>
+      <div class="sub"><h3>No confirmation email</h3><p>Look in your spam folder, then <a href="/account#resend">send it again</a>. The link lasts 24 hours.</p></div>
+      <div class="sub"><h3>Cannot sign in</h3><p><a href="/account#forgot">Reset your password</a>. After several wrong tries an account is locked for 15 minutes.</p></div>
+      <div class="sub"><h3>You found a bug</h3><p>Tell us on the <a href="/forum#board-bugs">Bugs and Suggestions</a> board: what you did, what happened, and on which device.</p></div>
+      <div class="sub"><h3>Anything else</h3><p>Email <a href="mailto:support@mail.cladguard.co.uk">support@mail.cladguard.co.uk</a>. To report a player, use the Report button in the game.</p></div>
+    </div>
+  </section>
+</div></main>
+<!--site:bottom-->
+<script type="module" src="/src/site/status.ts"></script>
+</body>
+</html>

@@ -40,7 +40,9 @@ import { makeOres } from './models/rocks.js';
 import { makeWilds } from './models/wilds.js';
 import { makeAmbient, makeHorizon } from './models/sky.js';
 {
-if(!window.THREE){const l=document.getElementById('load');if(l)l.innerHTML='<div style="padding:44px 22px;text-align:center;font-size:17px;line-height:1.5">The 3D engine could not load.<br>Check your connection and reload.</div>';const h=document.getElementById('hint');if(h)h.textContent='The 3D engine could not load. Check your connection and reload.';throw new Error('three.js failed to load')}
+/* the loading screen says plainly why there will be no game, instead of hanging */
+function noGame(title,text){const l=document.getElementById('load');if(l)l.innerHTML=`<div class="ldin" role="alert"><img class="llogo" src="/site/logo.webp" alt="Wyrdmere"><div class="lframe"><h1>${title}</h1><p>${text}</p><button type="button" onclick="location.reload()">Try again</button> <a href="/">Back to the website</a></div></div>`}
+if(!window.THREE){noGame('The 3D engine could not load','Check your connection and try again.');const h=document.getElementById('hint');if(h)h.textContent='The 3D engine could not load. Check your connection and reload.';throw new Error('three.js failed to load')}
 const TICK=600,W=WORLD_W,H=WORLD_H,MAXL=99;
 const $=i=>document.getElementById(i);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -158,7 +160,7 @@ const loadSay=(text,f)=>{const l=$('load');if(!l)return;const p=l.querySelector(
   if(bar&&f!==null)bar.firstChild.style.width=Math.round(f*100)+'%'};
 /* where the monsters live comes ready-made with the world: working it out means reading every tile */
 const spawnsP=fetch(spawnsUrl).then(r=>r.json()).catch(()=>({kinds:[],at:[]}));
-const WG=await loadWorldFile(worldUrl,worldMeta,loadSay).catch(e=>{const l=$('load');if(l){l.innerHTML='<div style="padding:44px 22px;text-align:center;font-size:17px;line-height:1.5">The world could not load.<br>Check your connection.<br><br><button id="ldretry">Try again</button></div>';$('ldretry').onclick=()=>location.reload()}throw e});
+const WG=await loadWorldFile(worldUrl,worldMeta,loadSay).catch(e=>{noGame('The world could not load','Check your connection and try again.');throw e});
 const SPAWNS=await spawnsP;
 const tiles=WG.tiles,obj=WG.obj,SETT=WG.settlements,START=WG.start,HOUSES=WG.houses,QUARRY=WG.quarry,WARDEN=WG.warden,dirName=WG.dirName;
 const CAPITAL=SETT.find(s=>s.capital)||null;
@@ -439,7 +441,8 @@ function hud(){const m=maxHp();if(S.hp>m)S.hp=m;const h=$('hpo');h.textContent=S
 $('runb').onclick=()=>{S.run=!S.run&&S.energy>5;hud()};
 $('hpo').onclick=()=>msg(`Hitpoints ${S.hp}/${maxHp()}. Eat food from your pack to heal.`);
 $('cbo').onclick=()=>{tab='combat';document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.t==='combat'));render()};
-const qty=n=>n>=1e7?Math.floor(n/1e6)+'M':n>=1e5?Math.floor(n/1e3)+'K':n;
+/* cut off, never rounded up: 1,029,000 coins reads 1.02M */
+const qty=n=>n>=1e7?Math.floor(n/1e5)/10+'M':n>=1e6?Math.floor(n/1e4)/100+'M':n>=1e5?Math.floor(n/1e3)+'K':n;
 const slotHtml=(s,i,pre='p')=>s?`<button class="slot" data-${pre}="${i}" aria-label="${esc(I[s.id].n)}"><img src="${icon(s.id)}" alt="">${s.n>1||I[s.id].st?`<b>${qty(s.n)}</b>`:''}</button>`:`<div class="slot"></div>`;
 /* Every settlement has its own sigil: a glyph and two heraldic colours. The same sigil shows
    on its teleport in the Spells tab, on the world map, and on a real flag flying in the place. */
@@ -955,7 +958,8 @@ addEventListener('pagehide',save);
 const cv=$('cv'),ov=$('ov'),og=ov.getContext('2d');let cw=1,ch=1,dpr=1;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),clampi=clamp;
 const lin=h=>new THREE.Color(h).convertSRGBToLinear();
-const renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,powerPreference:'high-performance'});
+let renderer;try{renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,powerPreference:'high-performance'})}
+catch(e){noGame('This device cannot show the game','Wyrdmere needs 3D graphics (WebGL), and this browser cannot provide them. Try turning on hardware acceleration, updating the browser, or another device.');throw e}
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 iconArt=makeIconArt(renderer);
 const scene=new THREE.Scene();
@@ -1156,7 +1160,8 @@ const shade=(o,cast=true)=>{o.traverse(c=>{if(c.isMesh){c.castShadow=cast;c.rece
 const addM=(g,geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);g.add(m);return m};
 /* ---------- never lose sight of your own character ----------
    Anything built from these materials that stands between the camera and the player, above knee
-   height, dissolves in a screen-door pattern around them (walls, roofs, tree crowns, stalls).
+   height, is cut cleanly away around them (walls, roofs, tree crowns, stalls); a part-way screen
+   of dots was tried and read as coarse black speckle on a phone.
    aFade is the second control: it dissolves a whole roof. Shadows use their own depth material,
    so they never pop when something dissolves. */
 const CUT={uCutP:{value:new THREE.Vector3(0,0,-10)},uCutUp:{value:new THREE.Vector3(0,1,0)}};
@@ -1167,7 +1172,7 @@ function cutaway(mat,key=''){const prev=mat.onBeforeCompile;mat.customProgramCac
     float dz=vViewPosition.z,pz=-uCutP.z;
     vec2 q=(-vViewPosition.xy*(pz/max(dz,.1))-uCutP.xy-uCutUp.xy*.95)/${key?'vec2(2.2,2.6)':'vec2(1.45,1.8)'};
     float cut=(1.-smoothstep(.75,1.,length(q)))*step(dz,pz-.55)*smoothstep(.3,.6,dot(-vViewPosition-uCutP,uCutUp));
-    cut=max(cut*.9,max(vFade,1.-smoothstep(1.,2.2,dz)));
+    cut=max(vFade,step(.45,max(cut,1.-smoothstep(1.,2.2,dz))));
     ${key?'cut=smoothstep(.49,.51,max(max(cut/.9,vFade),(1.-smoothstep(pz*.5,pz*.62,dz))*smoothstep(.3,.6,dot(-vViewPosition-uCutP,uCutUp))));':''}
     if(cut>0.){vec2 fc=mod(gl_FragCoord.xy,16.);if(cut>bay2(.5*fc)*.25+bay2(fc)+.03)discard;}`)};
   return mat}
@@ -2076,6 +2081,8 @@ function frame(now){
   renderMs=performance.now()-drawT;
   updateProjectiles(now);overlay(now,t,ex,ey,py);drawMini();requestAnimationFrame(frame)}
 
+/* the round buttons and the little map lie over the view: a name that would slip under them stops beside them */
+function keepClear([x,y],w,top=10,bottom=10){for(const k of['orbs','mini']){const e=$(k),l=e.offsetLeft-4,t=e.offsetTop-4;if(x+w/2>l&&x-w/2<l+e.offsetWidth+8&&y+bottom>t&&y-top<t+e.offsetHeight+8)x=l-w/2}return[x,y]}
 function drawBubble(p,text){og.font='600 12px Manrope,system-ui';const words=text.split(/\s+/),lines=[];let line='';
   for(const w of words){const cand=line?line+' '+w:w;if(line&&og.measureText(cand).width>148){lines.push(line);line=w}else line=cand}
   if(line)lines.push(line);
@@ -2094,14 +2101,14 @@ function overlay(now,t,ex,ey,py){og.setTransform(dpr,0,0,dpr,0,0);og.clearRect(0
   while(marks.length&&now-marks[0].t>600)marks.shift();
   og.font='700 12px Manrope,system-ui';
   /* someone who may attack you where you both stand gets a red plate */
-  const plate=(p,name,lvl,foe)=>{if(foe){const w=Math.max(og.measureText(name).width,54)+12;og.fillStyle='rgba(96,8,4,.86)';og.strokeStyle='#ff5a44';og.lineWidth=1.5;og.beginPath();og.roundRect(p[0]-w/2,p[1]-9,w,28,6);og.fill();og.stroke()}
+  const plate=(at,name,lvl,foe)=>{const p=keepClear(at,Math.max(og.measureText(name).width,54)+12,10,20);if(foe){const w=Math.max(og.measureText(name).width,54)+12;og.fillStyle='rgba(96,8,4,.86)';og.strokeStyle='#ff5a44';og.lineWidth=1.5;og.beginPath();og.roundRect(p[0]-w/2,p[1]-9,w,28,6);og.fill();og.stroke()}
     og.lineWidth=3;og.strokeStyle='#000c';og.strokeText(name,p[0],p[1]);og.fillStyle=foe?'#ffd2c8':'#eaf6ff';og.fillText(name,p[0],p[1]);og.font='700 10px Manrope,system-ui';const lt=`Level ${lvl}`;og.strokeText(lt,p[0],p[1]+12);og.fillStyle=foe?'#ff8a72':'#ffd24a';og.fillText(lt,p[0],p[1]+12);og.font='700 12px Manrope,system-ui'};
   for(const r of remotes.values()){const rx=r.rx??r.x,ry=r.ry??r.y;if(Math.abs(rx-ex)+Math.abs(ry-ey)>40)continue;const p=proj(rx+.5,gh(rx,ry)+2.15,ry+.5);if(!p)continue;plate(p,r.name,r.clvl??3,attackable(r));if(r.bubble){if(now<r.bubble.until)drawBubble([p[0],p[1]-14],r.bubble.text);else r.bubble=null}}
   if(myName){const p=proj(ex+.5,py+2.15,ey+.5);if(p)plate(p,myName,cmb())}
   if(myBubble){if(now<myBubble.until){const p=proj(ex+.5,py+2.35,ey+.5);if(p)drawBubble(p,myBubble.text)}else myBubble=null}
   og.font='600 12px Manrope,system-ui';
   for(const n of npcList){const mm=millers.find(m=>m.i===n.i);const x=n.i%W,y=(n.i/W)|0;const px=mm?mm.g.position.x-.5:x,py=mm?mm.g.position.z-.5:y;if(cheb(px,py,P.x,P.y)>9)continue;const r=roofAt(x,y);if(r&&r.fade<.5)continue;const p=mm?proj(mm.g.position.x,mm.g.position.y+2,mm.g.position.z):proj(x+.5,gh(x,y)+2,y+.5);if(!p)continue;
-    const w=og.measureText(n.name).width+14;og.fillStyle='rgba(10,12,18,.62)';og.beginPath();og.roundRect(p[0]-w/2,p[1]-10,w,20,10);og.fill();og.fillStyle='#f3e7c8';og.fillText(n.name,p[0],p[1]+1)}
+    const w=og.measureText(n.name).width+14;[p[0],p[1]]=keepClear(p,w);og.fillStyle='rgba(10,12,18,.62)';og.beginPath();og.roundRect(p[0]-w/2,p[1]-10,w,20,10);og.fill();og.fillStyle='#f3e7c8';og.fillText(n.name,p[0],p[1]+1)}
   const bar=(x,y,f)=>{const w=46;og.fillStyle='rgba(8,8,12,.7)';og.beginPath();og.roundRect(x-w/2-1,y-1,w+2,7,3.5);og.fill();og.fillStyle=f>.5?'#4ed06a':f>.25?'#e8c04a':'#e0524a';og.beginPath();og.roundRect(x-w/2,y,Math.max(2,w*f),5,2.5);og.fill()};
   for(const m of mons){if(m.dead)continue;const d=MD[m.k];if(!(m.ag||m.hp<d.hp))continue;const mx=m.px+(m.x-m.px)*t,my=m.py+(m.y-m.py)*t,hh={mudling:1.2,thornwolf:1.45,duskbear:2,grub:.95,warden:3.2,sheep:1.15,boar:1.2,weavespider:1.35,basilisk:1.05,rune_moth:1.9,wyvern:2.75,aether_wisp:1.9,shadow_stalker:1.75,wraith:2.45,gloomdrake:3.2,void_beast:2.7}[m.k]??1.4;const p=proj(mx+.5,gh(mx,my)+hh,my+.5);if(p)bar(p[0],p[1],m.hp/d.hp)}
   if(now-P.hitT<4000){const p=proj(ex+.5,py+2.05,ey+.5);if(p)bar(p[0],p[1],S.hp/maxHp())}
@@ -2460,7 +2467,7 @@ function worldOk(w){let done=null;try{done=sessionStorage.getItem('hm_reload')}c
   setTimeout(async()=>{await NET.resume();NET.connect(handlers)},wait*1000);return false}
 let inSession=false;
 const handlers={game:onGame,
-  welcome(w){if(!worldOk(w))return;if(!inSession){inSession=true;msgs.length=0;renderChat()}forgetServerView();myId=w.playerId;myName=w.name;myRole=w.role||'player';const ab=$('adminbtn');if(ab)ab.style.display=(myRole==='admin'||myRole==='moderator')?'':'none';watchReports(myRole==='admin'||myRole==='moderator');S.mode=w.mode||'wayfarer';S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');goOnlineMons();if(w.y<WG.deepwildY)gate.crossed();lineY0=null;if(S.mode!=='wayfarer')msg(`You play as ${S.mode==='lone_hearth'?'a':'an'} ${MODEN[S.mode]}.`,'lv');NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';const ls=$('lsrv');if(ls){ls.classList.add('on');ls.querySelector('b').textContent='Online'}msg(`Connected to the Wyrdmere server as ${w.name}.`,'lv');if(w.look){myLook=w.look;setMyFigure(lookToFig(myLook))}else if(!lookAsked){lookAsked=true;askLook=true/* asked once the story state has arrived */}closeLogin()},
+  welcome(w){if(!worldOk(w))return;if(!inSession){inSession=true;msgs.length=0;renderChat()}forgetServerView();myId=w.playerId;myName=w.name;myRole=w.role||'player';const ab=$('adminbtn');if(ab)ab.style.display=(myRole==='admin'||myRole==='moderator')?'':'none';watchReports(myRole==='admin'||myRole==='moderator');S.mode=w.mode||'wayfarer';S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');goOnlineMons();if(w.y<WG.deepwildY)gate.crossed();lineY0=null;if(S.mode!=='wayfarer')msg(`You play as ${S.mode==='lone_hearth'?'a':'an'} ${MODEN[S.mode]}.`,'lv');NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';const ls=$('lsrv');if(ls){ls.className='srv on';ls.querySelector('b').textContent='Online'}msg(`Connected to the Wyrdmere server as ${w.name}.`,'lv');if(w.look){myLook=w.look;setMyFigure(lookToFig(myLook))}else if(!lookAsked){lookAsked=true;askLook=true/* asked once the story state has arrived */}closeLogin()},
   tick(t){const ox=P.x,oy=P.y;P.x=t.you[0];P.y=t.you[1];S.energy=t.you[2]/100;
     if(P.path.length){const here=id(P.x,P.y),k=P.path.indexOf(here);if(k>=0)P.path=P.path.slice(k+1);else if(P.x!==ox||P.y!==oy){}}
     if(P.x!==ox||P.y!==oy)face(P.x,P.y);
@@ -2469,13 +2476,13 @@ const handlers={game:onGame,
     tick();P.px=ox;P.py=oy;remoteTick(t);lastTick=performance.now();syncObjs()},
   chat(from,ch,text){msg(`${ch==='global'?'[World] ':''}${from}: ${text}`,'chat',ch!=='system'&&from!==myName?from:'');if(ch!=='system')setBubble(from,text)},
   error(code,m){if(code==='cannot_move'){P.path=[];P.act=null}msg(m,'bad')},
-  closed(r){if(r!=='reconnecting')inSession=false;closeForum();closeReport();watchReports(false);$('netst').textContent=r==='reconnecting'?'Reconnecting…':'Offline';$('netst').className=r==='reconnecting'?'wait':'';const ab=$('adminbtn');if(ab)ab.style.display='none';myBubble=null;const ls=$('lsrv');if(ls){ls.classList.remove('on');ls.querySelector('b').textContent=r==='reconnecting'?'Reconnecting':'Offline'}if(r!=='reconnecting'){$('chatin').hidden=true;for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();goOfflineMons();S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');syncObjs();try{load(JSON.parse(blank));load(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){}render();msg(r==='logged_in_elsewhere'?'You logged in somewhere else.':r==='kicked_by_staff'?'Staff have disconnected you. You can log in again unless your account is banned.':'Disconnected from the server. You can keep playing offline.','bad')}}};
+  closed(r){if(r!=='reconnecting')inSession=false;closeForum();closeReport();watchReports(false);$('netst').textContent=r==='reconnecting'?'Reconnecting…':'Offline';$('netst').className=r==='reconnecting'?'wait':'';const ab=$('adminbtn');if(ab)ab.style.display='none';myBubble=null;const ls=$('lsrv');if(ls){ls.className='srv';ls.querySelector('b').textContent=r==='reconnecting'?'Reconnecting':'Offline'}if(r!=='reconnecting'){$('chatin').hidden=true;for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();goOfflineMons();S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');syncObjs();try{load(JSON.parse(blank));load(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){}render();msg(r==='logged_in_elsewhere'?'You logged in somewhere else.':r==='kicked_by_staff'?'Staff have disconnected you. You can log in again unless your account is banned.':'Disconnected from the server. You can keep playing offline.','bad')}}};
 $('chatin').addEventListener('keydown',e=>{if(e.key!=='Enter')return;const v=e.target.value.trim();if(!v)return;if(v==='/give'&&NET.online&&myRole==='admin'){e.target.value='';openAdmin('give');return}const g=v.startsWith('/g ');NET.chat(g?v.slice(3):v,g?'global':'local');e.target.value=''});
 function closeLogin(){$('login').classList.remove('open')}
 function openNews(){dialog(`<h2>Wyrdmere News</h2><p><b style="color:var(--gold)">Wyrdmere is live.</b> The realm is open: create an account, confirm your email, and your character saves on the server — log in on any device and carry on where you left off.</p><p><b>The great widening.</b> The realm is many times larger, with the same towns and villages spread across it, so everyone wakes in Hollowmere. Your items, bank and levels are safe, and anything you had growing is back in your bank as seed.</p><p><b>The Deepwild lies north.</b> Skull signs mark the line. Past it other players can attack you, and it grows deadlier the further you go.</p><p class="muted">Also new: every weapon and suit of armour redrawn, two-handed fighting, furnished buildings, new woods and wilds, pictures of the real items in your pack, and a Report button for players and posts.</p>`,null)}
 const lnb=$('lnews');if(lnb)lnb.onclick=()=>openNews();
 /* the start screen says whether the server is up before anyone has logged in */
-NET.up().then(ok=>{const ls=$('lsrv');if(ls&&ok){ls.classList.add('on');ls.querySelector('b').textContent='Online'}});
+NET.up().then(ok=>{const ls=$('lsrv');if(ls){ls.className=ok?'srv on':'srv';ls.querySelector('b').textContent=ok?'Online':'Offline'}});
 /* ---------- forum (in-game overlay; the website has its own) ---------- */
 const fwhen=ts=>{const d=new Date(ts);return d.toLocaleDateString([],{day:'numeric',month:'short'})+', '+d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})};
 /* Long lists come a screenful at a time. A server that pages says `more`; one that does not sends the whole (capped) list, revealed from memory. */
@@ -2514,24 +2521,48 @@ async function forumThread(id,boardId,board,toEnd,focus){$('fback').hidden=false
     const pb=$('fpost');if(pb)pb.onclick=async()=>{const note=$('fnote');try{await NET.forumPost(`/threads/${id}/posts`,{body:$('ftext').value});forumThread(id,boardId,board,true)}catch(e){note.textContent=e.message;note.classList.add('bad')}};
     $('fback').onclick=()=>boardId?forumThreads(boardId,board):forumBoards()}
   catch(e){b.innerHTML=`<p class="fnote bad">${esc(e.message)}</p>`}}
-function loginView(view,note){const L=$('login');L.classList.add('open');const f=(id,label,type='text',ac='')=>`<label>${label}<input id="${id}" type="${type}" autocomplete="${ac}" required></label>`;
-  const v={
-    start:`<h2 class="logo">Wyrdmere</h2><p>Play online with others, or keep playing on this device.</p><div class="lrow"><button id="go-login" class="sel">Log in</button><button id="go-reg">Create account</button></div><button id="go-off" class="steel">Play offline</button><p class="note"><a href="/">← Back to the Wyrdmere site</a> — forum, highscores and news live there.</p>`,
-    login:`<h2>Log in</h2>${f('le','Email','email','email')}${f('lp','Password','password','current-password')}<div class="lrow"><button id="do-login" class="sel">Log in</button><button id="go-start">Back</button></div><button id="go-forgot" class="lnk">Forgot password?</button>`,
-    reg:`<h2>Create account</h2>${f('rn','Character name','text','username')}${f('re','Email','email','email')}${f('rp','Password (10+ characters)','password','new-password')}<label>How you play<select id="rm"><option value="wayfarer">Wayfarer: the standard way</option><option value="lone_hearth">Lone Hearth: only use what you gather and earn yourself</option><option value="emberbound">Emberbound: one life, then you carry on as a Wayfarer</option></select></label><div class="lrow"><button id="do-reg" class="sel">Create</button><button id="go-start">Back</button></div>`,
-    forgot:`<h2>Reset password</h2>${f('fe','Email','email','email')}<div class="lrow"><button id="do-forgot" class="sel">Send link</button><button id="go-login">Back</button></div>`,
-    reset:`<h2>Choose a new password</h2>${f('np','New password (10+ characters)','password','new-password')}<div class="lrow"><button id="do-reset" class="sel">Save</button></div>`}[view];
-  L.querySelector('.lb').innerHTML=v+`<p class="note">${esc(note||'')}</p><p class="note"><a href="/terms.html" target="_blank" rel="noopener">Terms of Use</a> · <a href="/privacy.html" target="_blank" rel="noopener">Privacy Policy</a></p>`;
-  const on=(id,fn)=>{const b=$(id);if(b)b.onclick=async()=>{const n=L.querySelector('.note');n.textContent='…';try{await fn()}catch(e){n.textContent=e.message}}};
-  on('go-login',()=>loginView('login'));on('go-reg',()=>loginView('reg'));on('go-start',()=>loginView('start'));on('go-forgot',()=>loginView('forgot'));on('go-off',async()=>{closeLogin();if(!S.story.seen)intro()});
-  on('do-login',async()=>{await NET.login($('le').value,$('lp').value);NET.connect(handlers)});
-  on('do-reg',async()=>{const r=await NET.register($('re').value,$('rp').value,$('rn').value,$('rm').value);loginView('login',r.message)});
-  on('do-forgot',async()=>{const r=await NET.requestReset($('fe').value);loginView('login',r.message)});
-  on('do-reset',async()=>{await NET.resetPassword(new URLSearchParams(location.search).get('token')||'',$('np').value);history.replaceState(null,'',location.pathname.replace(/reset$/,''));loginView('login','Password changed. Log in with your new password.')})}
+/* The start screen. The email, and only the email, can be remembered on this device. */
+const EMAILKEY='hm_email';
+const remembered=()=>{try{return localStorage.getItem(EMAILKEY)||''}catch(e){return''}};
+const remember=v=>{try{v?localStorage.setItem(EMAILKEY,v):localStorage.removeItem(EMAILKEY)}catch(e){}};
+function soundButtons(){$('lsfx').setAttribute('aria-pressed',String(!SFX.muted));$('lmus').setAttribute('aria-pressed',String(SFX.musicOn));
+  const a=$('sfxbtn'),b=$('musicbtn');if(a)a.textContent=SFX.muted?'🔇':'🔊';if(b)b.style.opacity=SFX.musicOn?'1':'.35'}
+$('lsfx').onclick=()=>{SFX.toggle();soundButtons()};$('lmus').onclick=()=>{SFX.toggleMusic();soundButtons()};
+let loginBusy=false;
+function loginView(view,note){const L=$('login');L.classList.add('open');soundButtons();
+  const f=(id,label,type,ac,extra='')=>`<div class="fg"><label for="${id}">${label}</label><div class="field"><input id="${id}" type="${type}" autocomplete="${ac}" required ${extra}>${type==='password'?`<button type="button" class="peek" data-peek="${id}" aria-label="Show password" aria-pressed="false">Show</button>`:''}</div></div>`;
+  const em=(id,ac)=>f(id,'Email','email',ac,'autocapitalize="none" spellcheck="false"');
+  const form=(inner,go,label,back,backLabel='Back')=>`<form id="lform" method="post" data-go="${go}">${inner}<div class="lrow"><button id="${go}" type="submit" class="sel">${label}</button><button id="${back}" type="button">${backLabel}</button></div></form>`;
+  const signIn=`<p class="llead">Play online with others, or keep playing on this device.</p>`
+    +form(em('le','username')+f('lp','Password','password','current-password','maxlength="128"')+`<label class="lcheck"><input type="checkbox" id="lrem"${remembered()?' checked':''}> Remember my email</label>`,'do-login','Log in','go-reg','Create account')
+    +`<div class="llinks"><button type="button" id="go-off" class="lnk">Play offline</button><button type="button" id="go-forgot" class="lnk">Forgot password?</button></div>`;
+  const v={start:signIn,login:signIn,
+    reg:`<h2 tabindex="-1">Create account</h2>`+form(f('rn','Character name','text','nickname','minlength="3" maxlength="12"')+em('re','email')+f('rp','Password (10+ characters)','password','new-password','minlength="10" maxlength="128"')+`<div class="fg"><label for="rm">How you play</label><div class="field"><select id="rm"><option value="wayfarer">Wayfarer: the standard way</option><option value="lone_hearth">Lone Hearth: only use what you gather and earn yourself</option><option value="emberbound">Emberbound: one life, then you carry on as a Wayfarer</option></select></div></div><p>Creating an account means you agree to the Terms of Use.</p>`,'do-reg','Create','go-start'),
+    forgot:`<h2 tabindex="-1">Reset password</h2>`+form(em('fe','username'),'do-forgot','Send link','go-login'),
+    reset:`<h2 tabindex="-1">Choose a new password</h2>`+form(f('np','New password (10+ characters)','password','new-password','minlength="10" maxlength="128"'),'do-reset','Save','go-start')}[view];
+  L.querySelector('.lb').innerHTML=v+`<p class="note" role="alert">${esc(note||'')}</p><p class="llegal"><a href="/terms" target="_blank" rel="noopener">Terms of Use</a> · <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a></p>`;
+  L.scrollTop=0;
+  if($('le')){$('le').value=remembered();$('lrem').onchange=e=>{if(!e.target.checked)remember('')}}
+  L.querySelectorAll('[data-peek]').forEach(b=>b.onclick=()=>{const i=$(b.dataset.peek),on=i.type==='password';i.type=on?'text':'password';b.textContent=on?'Hide':'Show';b.setAttribute('aria-pressed',String(on))});
+  const n=L.querySelector('.note');
+  const run=async(fn,btn)=>{if(loginBusy)return;loginBusy=true;if(btn)btn.disabled=true;n.textContent='One moment…';
+    try{await fn()}catch(e){n.textContent=e instanceof TypeError?'Could not reach the server. Check your connection and try again.':e.message;
+      if(e.code==='email_not_verified'){const email=$('le').value,a=document.createElement('button');a.type='button';a.className='lnk';a.id='go-resend';a.textContent='Send the link again';
+        a.onclick=()=>run(async()=>{await NET.resend(email);n.textContent='A new link is on its way. Check your email.'},a);n.append(document.createElement('br'),a)}}
+    loginBusy=false;if(btn)btn.disabled=false};
+  const go=(id,to)=>{const b=$(id);if(b)b.onclick=()=>{loginView(to);L.querySelector('h2')?.focus()}};
+  go('go-login','login');go('go-reg','reg');go('go-start','start');go('go-forgot','forgot');
+  const off=$('go-off');if(off)off.onclick=()=>{closeLogin();if(!S.story.seen)intro()};
+  const act={
+    'do-login':async()=>{const email=$('le').value,keep=$('lrem').checked;await NET.login(email,$('lp').value);remember(keep?email.trim():'');$('lp').value='';n.textContent='Entering the world…';NET.connect(handlers)},
+    'do-reg':async()=>{const r=await NET.register($('re').value,$('rp').value,$('rn').value,$('rm').value);loginView('login',r.message)},
+    'do-forgot':async()=>{const r=await NET.requestReset($('fe').value);loginView('login',r.message)},
+    'do-reset':async()=>{await NET.resetPassword(new URLSearchParams(location.search).get('token')||'',$('np').value);history.replaceState(null,'','/play');loginView('login','Password changed. Log in with your new password.')}};
+  const fm=$('lform');fm.onsubmit=e=>{e.preventDefault();run(act[fm.dataset.go],$(fm.dataset.go))}}
 $('netst').onclick=()=>{if(!NET.online)loginView('start');else if(confirmLogout())0};
 function confirmLogout(){dialog('<h2>Log out?</h2><p>Your character is saved on the server.</p><div class="row"><button id="lo" class="sel">Log out</button></div>',()=>{$('lo').onclick=async()=>{await NET.logout();closeDlg();loginView('start','Logged out.')}})}
 (async()=>{const q=new URLSearchParams(location.search),tok=q.get('token');
-  if(tok&&location.pathname.endsWith('/verify')){try{await NET.verify(tok);loginView('login','Email confirmed. You can log in now.')}catch(e){loginView('login',e.message)}history.replaceState(null,'','/');return}
+  if(tok&&location.pathname.endsWith('/verify')){try{await NET.verify(tok);loginView('login','Email confirmed. You can log in now.')}catch(e){loginView('login',e.message)}history.replaceState(null,'','/play');return}
   if(tok&&location.pathname.endsWith('/reset'))return loginView('reset');
   if(await NET.resume())NET.connect(handlers);else loginView('start')})();
 }

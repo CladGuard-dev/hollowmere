@@ -1,0 +1,37 @@
+/* The forum: an oak board, rows you can press, and posts written on parchment. */
+.forumpage main .wrap{max-width:980px}
+#fuser{margin-bottom:26px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;min-height:74px}
+#fuser p{margin:0}
+#flogin{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;width:100%}
+#flogin .lead,#flogin .links,#flogin .note{grid-column:1/-1}
+#flogin .note:empty{display:none}
+#flogin .links{display:flex;flex-wrap:wrap;gap:0 20px}#flogin .links a{display:inline-block;padding:10px 0}
+#ftitle{font-size:clamp(25px,3.6vw,34px);text-align:center;margin:0 0 16px;overflow-wrap:anywhere}#ftitle:focus{outline:none}
+.crumbs{position:relative;z-index:1;display:flex;flex-wrap:wrap;gap:0 10px;align-items:center}.crumbs a{display:inline-flex;align-items:center;min-height:44px}
+.rows{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.rows li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,17rem);background:#1a1007aa;border:1px solid var(--line);border-radius:5px;overflow-wrap:anywhere}
+.rows li.staff{border-color:var(--bronze);box-shadow:inset 4px 0 0 var(--gold)}
+.rows li>a{display:flex;flex-direction:column;justify-content:center;min-height:64px;padding:10px 16px;color:var(--ink);text-decoration:none}
+.rows li>a:hover{background:#3a241099}
+.ft{font:700 19px var(--title);color:var(--gold2)}
+.fm{display:flex;flex-direction:column;justify-content:center;margin:0;padding:8px 16px;border-left:1px solid #6b4d2a66;color:var(--dim);font-size:15px}
+.fm b{color:var(--ink)}
+.fm a{display:block;padding:11px 0;line-height:22px}
+.posts{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.post{display:grid;grid-template-columns:11rem minmax(0,1fr);color:var(--pink);background:linear-gradient(#e2ccA2,#d5bb8c);border:3px solid #4a2f18;border-radius:4px;box-shadow:0 4px 12px #0008,inset 0 0 26px #8d683866;overflow-wrap:anywhere}
+.post header{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-right:2px solid #8d683866;background:#8d68382b}
+.post header b{font:700 18px var(--title);color:var(--pink2)}.post time{font-size:14px;color:#63492a}
+.post>div{padding:6px 16px 10px;display:flex;flex-direction:column}
+.post p{white-space:pre-wrap;margin:6px 0;flex:1}
+.report{align-self:flex-end;min-height:44px;min-width:88px;border:1px solid #7a5a32;border-radius:5px;background:#0000;color:#6b2a0e;font:700 15px var(--text);cursor:pointer}.report:hover{background:#8d683833}
+.post :focus-visible{outline-color:#7a2d10}
+.more{display:flex;margin:14px auto 0}
+.write{margin-top:20px}.write label:first-child{margin-top:0}
+textarea{min-height:120px;resize:vertical}
+.send{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin-top:10px}.send .note{margin:0}
+.forumpage p.sub{margin-top:18px}
+@media(max-width:620px){
+ #flogin{grid-template-columns:minmax(0,1fr)}
+ .rows li{grid-template-columns:minmax(0,1fr)}.fm{border-left:0;border-top:1px solid #6b4d2a66;flex-direction:row;flex-wrap:wrap;justify-content:flex-start;gap:0 14px;align-items:center}
+ .post{grid-template-columns:minmax(0,1fr)}.post header{flex-direction:row;flex-wrap:wrap;justify-content:space-between;align-items:baseline;border-right:0;border-bottom:2px solid #8d683866;padding:8px 14px}
+}

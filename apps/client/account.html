@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Your account · Wyrdmere</title>
+<meta name="description" content="Make a Wyrdmere account, sign in, or get back into one.">
+<!--site:head-->
+<link rel="stylesheet" href="/src/site/account.css">
+</head>
+<body class="inner accountpage">
+<!--site:top-->
+<main id="main"><div class="wrap">
+  <h1 class="plate" id="heading">Your account</h1>
+  <noscript><p class="sub">The account forms need JavaScript. Turn it on and reload this page.</p></noscript>
+  <p class="sub center" id="loading" role="status">Looking for your sign-in…</p>
+
+  <div class="acols" id="guest" hidden>
+    <section class="panel" aria-labelledby="formtitle">
+      <h2 id="formtitle" tabindex="-1">Sign in</h2>
+      <nav class="tabs" aria-label="Account forms"><a href="#signin" data-tab="signin">Sign in</a><a href="#new" data-tab="new">Create account</a></nav>
+
+      <form id="f-signin" data-view="signin" method="post" hidden>
+        <label for="s-email">Email</label><input id="s-email" name="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        <label for="s-pass">Password</label><span class="pw"><input id="s-pass" name="password" type="password" autocomplete="current-password" maxlength="128" required><button type="button" class="peek" aria-controls="s-pass" aria-pressed="false">Show</button></span>
+        <p class="note" role="alert"></p>
+        <button type="submit" class="btn gold wide">Sign in</button>
+        <p class="under"><a href="#forgot">Forgot password?</a><a href="#resend">Send the confirmation email again</a></p>
+      </form>
+
+      <form id="f-new" data-view="new" method="post" hidden>
+        <label for="n-name">Character name</label><input id="n-name" name="displayName" type="text" autocomplete="nickname" minlength="3" maxlength="12" required aria-describedby="h-name e-name">
+        <p class="help" id="h-name">3 to 12 letters or numbers. Spaces, - and _ are fine in the middle.</p><p class="err" id="e-name"></p>
+        <label for="n-email">Email</label><input id="n-email" name="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" required aria-describedby="h-email e-email">
+        <p class="help" id="h-email">We send a link here to confirm the account.</p><p class="err" id="e-email"></p>
+        <label for="n-pass">Password</label><span class="pw"><input id="n-pass" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required aria-describedby="h-pass e-pass"><button type="button" class="peek" aria-controls="n-pass n-pass2" aria-pressed="false">Show</button></span>
+        <p class="help" id="h-pass">At least 10 characters.</p><p class="err" id="e-pass"></p>
+        <label for="n-pass2">Confirm password</label><input id="n-pass2" type="password" autocomplete="new-password" minlength="10" maxlength="128" required aria-describedby="e-pass2"><p class="err" id="e-pass2"></p>
+        <fieldset><legend>How will you play?</legend>
+          <label class="way"><input type="radio" name="mode" value="wayfarer" checked><span><b>Wayfarer</b>The usual way. Trade with players, use the Exchange and help each other out.</span></label>
+          <label class="way"><input type="radio" name="mode" value="lone_hearth"><span><b>Lone Hearth</b>Fend for yourself: no trading with players, no buying at the Exchange, and you only pick up what you dropped or earned.</span></label>
+          <label class="way"><input type="radio" name="mode" value="emberbound"><span><b>Emberbound</b>One life. Your first death puts your ember out and you carry on as a Wayfarer.</span></label>
+        </fieldset>
+        <label class="agree"><input type="checkbox" id="n-agree" required><span>I agree to the <a href="/terms" target="_blank" rel="noopener">Terms of Use</a> and have read the <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>
+        <p class="note" role="alert"></p>
+        <button type="submit" class="btn gold wide">Create account</button>
+        <p class="under"><span>Already have one? <a href="#signin">Sign in</a></span></p>
+      </form>
+
+      <form id="f-forgot" data-view="forgot" method="post" hidden>
+        <p>Tell us your account email and we will send a link for choosing a new password. The link lasts one hour.</p>
+        <label for="g-email">Email</label><input id="g-email" name="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        <p class="note" role="alert"></p>
+        <button type="submit" class="btn gold wide">Send reset link</button>
+        <p class="under"><a href="#signin">Back to sign in</a></p>
+      </form>
+
+      <form id="f-resend" data-view="resend" method="post" hidden>
+        <p>No confirmation email? Look in your spam folder first, then have it sent again. The link lasts 24 hours.</p>
+        <label for="r-email">Email</label><input id="r-email" name="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        <p class="note" role="alert"></p>
+        <button type="submit" class="btn gold wide">Send it again</button>
+        <p class="under"><a href="#signin">Back to sign in</a></p>
+      </form>
+    </section>
+
+    <aside class="panel" aria-labelledby="abouttitle">
+      <h2 id="abouttitle">One account, any device</h2>
+      <section class="sub"><h3>What it keeps</h3><ul>
+        <li>Your character, saved on the server: levels, pack, bank and quests.</li>
+        <li>Your name on the highscores and the forum.</li>
+        <li>The same sign-in for the website and the game.</li></ul></section>
+      <section class="sub"><h3>Looking after it</h3><ul>
+        <li>Your email is the only way to confirm the account and reset a password, so use one you can open.</li>
+        <li>Use a password you use nowhere else. Staff never need it.</li></ul></section>
+      <section class="sub"><h3>Just having a look?</h3><p>The game can be played offline on this device, with no account.</p><p><a class="btn" href="/play">Open the game</a></p></section>
+    </aside>
+  </div>
+
+  <div class="acols" id="member" hidden>
+    <section class="panel" aria-labelledby="hello">
+      <h2 id="hello" tabindex="-1">Welcome back</h2>
+      <p class="who-name" id="myname"></p>
+      <p class="center">You are signed in. The game will open on your character.</p>
+      <a class="btn gold wide" href="/play">Play</a>
+      <button type="button" class="btn wide" id="signout">Log out</button>
+      <p class="note center" id="outnote" role="alert"></p>
+    </section>
+    <aside class="panel" aria-labelledby="sumtitle">
+      <h2 id="sumtitle">Keeping it safe</h2>
+      <section class="sub"><h3>Standing</h3><dl>
+        <div><dt>Character</dt><dd id="d-name"></dd></div>
+        <div><dt>Email</dt><dd id="d-mail"></dd></div>
+        <div><dt>Rank</dt><dd id="d-role"></dd></div></dl></section>
+      <section class="sub"><h3>Change your password</h3>
+        <p>We email you a link. Choosing the new password signs you out everywhere.</p>
+        <form id="f-change" method="post">
+          <label for="c-email">Account email</label><input id="c-email" name="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+          <p class="note" role="alert"></p>
+          <button type="submit" class="btn wide">Send reset link</button>
+        </form></section>
+      <section class="sub"><h3>Go to</h3><ul class="links">
+        <li><a href="/scores">Highscores</a></li><li><a href="/forum">Forum</a></li><li><a href="/exchange">The Exchange</a></li><li><a href="/guide">New player guide</a></li></ul>
+        <p class="dim">To have your account deleted, email <a href="mailto:support@mail.cladguard.co.uk">support@mail.cladguard.co.uk</a> from its address.</p></section>
+    </aside>
+  </div>
+</div></main>
+<!--site:bottom-->
+<script type="module" src="/src/site/account.ts"></script>
+</body>
+</html>

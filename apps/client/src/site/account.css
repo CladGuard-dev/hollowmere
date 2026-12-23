@@ -1,0 +1,35 @@
+/* The account page: two framed boards in front of the village at night. */
+.accountpage main{background:linear-gradient(#100d16cc,#14100db8 40%,#1d1712 96%),url(/site/village.webp) center top/cover}
+.plate{width:max-content;max-width:100%;margin:0 auto 34px;padding:10px 42px;text-align:center;font-size:clamp(24px,3.6vw,36px);color:var(--gold2);background:linear-gradient(#0002,#0006),url(/site/wood.webp) center/700px auto;border:3px solid var(--bronze);box-shadow:0 8px 20px #000b,inset 0 0 0 2px #1b0f06,inset 0 0 24px #0009;text-shadow:0 2px 3px #000}
+.center{text-align:center}
+.acols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px;align-items:start;max-width:1060px;margin:0 auto}
+.acols .panel h2{font-size:clamp(23px,3vw,30px);text-align:center;margin-bottom:14px}
+.acols h2:focus{outline:none}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px;border-bottom:2px solid var(--line)}
+.tabs a{display:flex;align-items:center;justify-content:center;min-height:46px;font:700 17px var(--title);color:var(--dim);text-decoration:none;border:1px solid transparent;border-bottom:0;border-radius:6px 6px 0 0}
+.tabs a[aria-current]{color:var(--gold2);background:#1a100799;border-color:var(--line);box-shadow:inset 0 3px 0 var(--gold)}
+.pw{display:flex;gap:6px}.pw input{min-width:0}
+.peek{flex:none;min-width:66px;min-height:48px;border:2px solid var(--line);border-radius:6px;background:linear-gradient(#4a3019,#2c1c0e);color:var(--gold2);font:700 15px var(--text);cursor:pointer}
+.help{margin:4px 0 0;color:var(--dim);font-size:15px}
+.err{margin:3px 0 0;color:var(--bad);font-weight:700}.err:empty{display:none}
+input[aria-invalid]{border-color:var(--bad)}
+.note{margin:12px 0 6px;font-weight:700}.note:empty{margin:0;min-height:8px}
+.wide{display:flex;width:100%;margin-top:8px}
+.under{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 16px;margin:8px 0 0}.under a{display:inline-block;padding:10px 0}
+fieldset{margin:18px 0 0;padding:0;border:0;min-width:0}legend{font-weight:700;color:var(--gold);padding:0;margin-bottom:6px}
+.way,.agree{display:flex;gap:12px;align-items:flex-start;cursor:pointer;color:var(--ink);font-weight:400}
+.way{margin:0 0 8px;padding:10px 12px;background:#1a100799;border:2px solid var(--line);border-radius:6px}
+.way:has(input:checked){border-color:var(--gold);background:#3a2410cc}
+.way b{display:block;font:700 17px var(--title);color:var(--gold2)}
+.way input,.agree input{width:22px;height:22px;min-height:0;flex:none;margin:3px 0 0;accent-color:#c8933f;box-shadow:none}
+.agree{margin:14px 0 0;min-height:44px}
+aside.panel .sub{margin-top:14px}
+#guest aside{position:sticky;top:16px}
+#member{align-items:stretch}#member>section{display:flex;flex-direction:column;justify-content:center}
+.sub h3{font-size:18px;margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.sub ul{margin:6px 0 0;padding-left:20px}.sub li{margin:5px 0}
+.who-name{margin:6px 0;text-align:center;font:700 clamp(30px,5vw,44px)/1.15 var(--title);color:var(--gold2);text-shadow:0 2px 4px #000;overflow-wrap:anywhere}
+dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:7px 0;border-bottom:1px solid #6b4d2a55}dt{color:var(--dim)}dd{margin:0;font-weight:700}
+.sub ul.links{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;list-style:none;padding:0}.links li{margin:0}.links a{display:flex;align-items:center;min-height:44px}
+.accountpage input:autofill{box-shadow:inset 0 0 0 40px #160d06;-webkit-text-fill-color:#fff3d8}
+@media(max-width:860px){#guest aside{position:relative;top:0}.acols{grid-template-columns:minmax(0,1fr);max-width:540px}.plate{padding:8px 22px}}
