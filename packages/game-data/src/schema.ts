@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { MAX_LEVEL } from '@hollowmere/shared';
 
-export const SkillId = z.enum(['attack', 'strength', 'defence', 'hitpoints', 'ranged', 'magic', 'woodcutting', 'mining', 'fishing', 'cooking', 'firemaking', 'smithing', 'fletching', 'crafting', 'farming']);
+export const SkillId = z.enum(['attack', 'strength', 'defence', 'hitpoints', 'ranged', 'magic', 'woodcutting', 'mining', 'fishing', 'cooking', 'firemaking', 'smithing', 'fletching', 'crafting', 'farming', 'herblore', 'wardenry']);
 export type SkillId = z.infer<typeof SkillId>;
 const level = z.number().int().min(1).max(MAX_LEVEL);
 const itemKey = z.string().regex(/^[a-z][a-z0-9_]*$/);
@@ -28,6 +28,8 @@ export const Item = z.object({
   /** Gathering and crafting tools. `level` is the skill level needed to use it. */
   tool: z.object({ kind: ToolKind, tier: z.number().int().min(0).max(8), level: level.default(1) }).optional(),
   look: Look.optional(),
+  /** A draught that lifts one thing for a while (healing ones use `heal`). */
+  potion: z.object({ effect: z.enum(['strength', 'defence', 'accuracy', 'arcane', 'gathering']), amount: z.number().int().positive() }).optional(),
   equip: z
     .object({
       slot: EquipSlot,
@@ -86,7 +88,7 @@ export type Npc = z.infer<typeof Npc>;
 export const ResourceNode = z.object({
   key: itemKey,
   name: z.string(),
-  skill: z.enum(['woodcutting', 'mining', 'fishing', 'crafting']),
+  skill: z.enum(['woodcutting', 'mining', 'fishing', 'crafting', 'herblore']),
   level,
   xp: z.number().positive(),
   product: itemKey,
@@ -97,7 +99,7 @@ export const ResourceNode = z.object({
 });
 export const Recipe = z.object({
   key: itemKey,
-  skill: z.enum(['smithing', 'cooking', 'firemaking', 'fletching', 'crafting', 'magic']),
+  skill: z.enum(['smithing', 'cooking', 'firemaking', 'fletching', 'crafting', 'magic', 'herblore']),
   /** Where it is made: 'pack' needs no station, only the tool. 'altar' is an arcane altar for socketing orbs. */
   station: z.enum(['furnace', 'anvil', 'range_or_fire', 'ground', 'pack', 'altar', 'loom', 'shrine', 'hopper', 'tannery', 'bench', 'brine_vat', 'wheel', 'basin']),
   /** For shrine recipes: which elemental shrine charges it. */

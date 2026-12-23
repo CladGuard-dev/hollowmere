@@ -545,6 +545,16 @@ for(const[o,home,dx,dy]of WORKS){const s=byName(home);if(!s)continue;
     if(!open(x,y)||!reach[id(x,y)]||DIRS8.some(([a,b])=>!open(x+a,y+b)))continue;
     put(x,y,{...o,home,face:Math.atan2(s.x-x,s.y-y)});done=true;break}}
 reach=flood(W,H,tiles,obj,START.x,START.y+2);
+/* ---------- herbs ---------- */
+/* Wild herbs for Herblore, growing in open ground beyond each settlement by its tier. Laid last and without the
+   random stream, and only where every tile round is empty, so nothing moves and nothing is shut in. */
+{const HERB=['marshwort','yarrow','nettle','bloodroot','nightcap','wightsbane'];
+  const clear=(x,y)=>[0,3,8].includes(tl(x,y))&&DIRS8.every(([a,b])=>inb(x+a,y+b)&&!obj[id(x+a,y+b)]&&![1,2,5,7,9,10,11,12].includes(tl(x+a,y+b)))&&!obj[id(x,y)];
+  const grow=(k,n,cx,cy,min,max,seed)=>{for(let tr=0,made=0;tr<900&&made<n;tr++){const a=hash(tr,seed,81)*TAU,d=min+hash(tr,seed,82)*(max-min),x=Math.round(cx+dcos(a)*d),y=Math.round(cy+dsin(a)*d);
+    if(y>deepwildY+2&&clear(x,y)){put(x,y,{t:'herb',k});made++}}};
+  grow('marshwort',10,START.x,START.y,14,34,1);grow('yarrow',6,START.x,START.y,30,70,2);grow('nettle',5,START.x,START.y,90,150,3);
+  SETT.forEach((s,i)=>{if(s===START)return;const t=Math.max(1,Math.min(5,s.tier));
+    grow(HERB[t-1],6,s.x,s.y,s.r+10,s.r+44,10+i*3);grow(HERB[t],5,s.x,s.y,s.r+16,s.r+56,11+i*3)})}
 const regions=[...areas.map(a=>({kind:a.k,name:a.name,x:a.x,y:a.y})),...LABELS.map(([kind,x,y,name])=>({kind,name,x:X(x),y:Y(y)}))];
 const lw=Math.ceil(W/LAND_STEP),lh=Math.ceil(H/LAND_STEP),coarse=new Float32Array(lw*lh);
 for(let y=0;y<lh;y++)for(let x=0;x<lw;x++)coarse[y*lw+x]=Math.round(Math.max(0,Math.min(1,land[id(Math.min(W-1,x*LAND_STEP),Math.min(H-1,y*LAND_STEP))]))*255)/255;

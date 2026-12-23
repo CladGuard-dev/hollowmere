@@ -1,5 +1,5 @@
-import { VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
-import { COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, unlockMap, type Deed, type GameData, type Unlock } from '@hollowmere/game-data';
+import { VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, TICK_MS, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
+import { COURT_DEED, COURT_GUIDE, COURT_HINTS, BOOST_MINUTES, RENOWN_BY_TIER, deedNeeds, unlockMap, potionText, type Deed, type GameData, type Unlock, type PotionEffect } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
 import { DEEPWILD_NAME, DIRS, courtyardOf, deepwildLevel, inCourtyard, resourceNodeKey, type Courtyard, type World, type WorldObject } from '@hollowmere/world';
 import type { ItemService } from '../items/service.js';
@@ -80,6 +80,8 @@ export interface PlayerData {
   chain: Promise<unknown>;
   /** Set once the player is on the way out: no new actions, but queued work still finishes. */
   leaving: boolean;
+  /** Draughts at work: how much each lifts, and the tick it wears off. Not kept past logging out. */
+  boosts: Map<PotionEffect, { amount: number; until: number }>;
 }
 interface GroundItem { id: number; item: string; qty: number; x: number; y: number; owner: number; publicAt: number; goneAt: number; /** Whose own things these are, if anyone's: their loot filter must never hide them. */ kept?: number }
 /** An open trade between two players. Offered items sit in escrow (out of both packs) until the trade settles or is cancelled. */
@@ -254,7 +256,7 @@ export class Gameplay {
     const [inv, xp, counters, ach, storyRow, taskRows, prefs, presets, deedRows] = await Promise.all([this.items.load(characterId), this.items.xp(characterId), this.progress.loadCounters(characterId), this.progress.loadAchievements(characterId), this.quests.loadStory(characterId), this.quests.loadTasks(characterId), this.prefs.load(characterId), this.prefs.presets(characterId), this.deedStore.load(characterId)]);
     const story: StoryState = storyRow ?? { quest: 'hollowmere_story', step: 0, base: 0, done: false };
     if (!storyRow) await this.quests.saveStory(characterId, story);
-    const d: PlayerData = { characterId, mode, role, danger: false, zoneLevel: 0, pvpAt: -TELEPORT_COMBAT_TICKS, inv, xp, hp: Math.max(1, Math.min(hp, levelForXp(xp.hitpoints ?? 0))), action: null, bankTile: null, bankPending: false, shopTile: null, shopKey: null, shopPending: false, listTile: null, listPending: false, lastTpXp: 0, patchTile: null, patchPending: false, story, tasks: taskRows, deeds: new Map(deedRows.map((r) => [r.deed, r])), inEval: false, counters, ach, belt: beltTools(this.game, prefs.belt), atSett: this.world.settlementAt(p.x, p.y)?.name ?? null, groundSeen: new Set(), chain: Promise.resolve(), leaving: false };
+    const d: PlayerData = { characterId, mode, role, danger: false, zoneLevel: 0, pvpAt: -TELEPORT_COMBAT_TICKS, inv, xp, hp: Math.max(1, Math.min(hp, levelForXp(xp.hitpoints ?? 0))), action: null, bankTile: null, bankPending: false, shopTile: null, shopKey: null, shopPending: false, listTile: null, listPending: false, lastTpXp: 0, patchTile: null, patchPending: false, story, tasks: taskRows, deeds: new Map(deedRows.map((r) => [r.deed, r])), inEval: false, counters, ach, belt: beltTools(this.game, prefs.belt), atSett: this.world.settlementAt(p.x, p.y)?.name ?? null, groundSeen: new Set(), chain: Promise.resolve(), leaving: false, boosts: new Map() };
     this.data.set(p.id, d);
     if (this.arrival(d) && !inCourtyard(this.court, p.x, p.y)) this.engine.teleport(p.id, this.court.spawn.x, this.court.spawn.y);
     p.clevel = this.combat.combatLevel(d.xp);
@@ -800,6 +802,8 @@ export class Gameplay {
     const s = d.inv.inventory[slot];
     if (!s) return this.say(p, 'There is nothing there.', 'bad');
     if (action === 'eat') {
+      const def = this.game.itemMap.get(s.item);
+      if (def?.potion) return this.drink(p, d, slot, def.name, def.potion);
       const max = this.level(d, 'hitpoints');
       if (d.hp >= max) return this.say(p, "You're not hungry.");
       return this.bg(p, this.mutate(p, d, (c) => {
@@ -810,7 +814,7 @@ export class Gameplay {
         this.fair?.ate(p, s.item);
         d.hp = Math.min(max, d.hp + heal);
         p.send({ t: 'hp', hp: d.hp, max });
-        this.say(p, `You eat the ${this.game.itemMap.get(s.item)?.name.toLowerCase()}.`, 'good');
+        this.say(p, `You ${def?.look?.piece === 'potion' ? 'drink' : 'eat'} the ${def?.name.toLowerCase()}.`, 'good');
       }));
     }
     if (action === 'equip') return this.bg(p, this.mutate(p, d, (c, xp) => L.equip(this.game, c, slot, xp), () => { if (this.onCourtDeed(d)) this.bg(p, this.poke(p, d)); }));
@@ -831,6 +835,23 @@ export class Gameplay {
       d.action = { kind: 'light', slot, started: this.engine.tick };
       this.say(p, 'You try to light the logs.');
     }
+  }
+
+  /** How much a draught is lifting this just now; 0 if none is. */
+  boost(playerId: number, effect: PotionEffect) {
+    const b = this.data.get(playerId)?.boosts.get(effect);
+    return b && b.until > this.engine.tick ? b.amount : 0;
+  }
+  private sendBoosts(p: PlayerState, d: PlayerData) {
+    p.send({ t: 'boosts', list: [...d.boosts].map(([effect, b]) => [effect, b.amount, Math.ceil(((b.until - this.engine.tick) * TICK_MS) / 1000)]) });
+  }
+  private drink(p: PlayerState, d: PlayerData, slot: number, name: string, potion: { effect: PotionEffect; amount: number }) {
+    return this.bg(p, this.mutate(p, d, (c) => L.takeSlot(c, slot), () => {
+      // A second draught of a kind starts its ten minutes again; they never add up.
+      d.boosts.set(potion.effect, { amount: potion.amount, until: this.engine.tick + Math.ceil((BOOST_MINUTES * 60_000) / TICK_MS) });
+      this.sendBoosts(p, d);
+      this.say(p, `You drink the ${name.toLowerCase()}: ${potionText(potion)}.`, 'good');
+    }));
   }
 
   private bank(p: PlayerState, d: PlayerData, action: 'open' | 'deposit' | 'withdraw' | 'deposit_all', slot?: number, qty?: number | 'all') {
@@ -1869,6 +1890,11 @@ export class Gameplay {
         this.runAction(p, d, d.action);
       }
       this.showWork(p, d);
+      for (const [effect, b] of d.boosts) if (b.until <= now) {
+        d.boosts.delete(effect);
+        this.sendBoosts(p, d);
+        this.say(p, 'A draught wears off.');
+      }
       if (d.bankPending && !p.path.length && d.bankTile !== null) {
         d.bankPending = false;
         if (this.adjacent(p, d.bankTile, BANK_REACH)) this.openBank(p, d);
@@ -1952,11 +1978,12 @@ export class Gameplay {
       }
       const lv = this.level(d, node.skill);
       if (lv < node.level) return (d.action = null), this.say(p, `You need ${node.skill} level ${node.level}.`, 'bad');
-      if (!a.announced) (a.announced = true), this.say(p, node.skill === 'fishing' ? 'You start fishing.' : node.skill === 'mining' ? 'You swing your pickaxe at the rock.' : node.skill === 'crafting' ? 'You start picking flax.' : 'You swing your axe at the tree.');
+      if (!a.announced) (a.announced = true), this.say(p, node.skill === 'fishing' ? 'You start fishing.' : node.skill === 'mining' ? 'You swing your pickaxe at the rock.' : node.skill === 'crafting' ? 'You start picking flax.' : node.skill === 'herblore' ? `You start picking ${node.name.toLowerCase()}.` : 'You swing your axe at the tree.');
       const every = GATHER_TICKS[node.skill];
       // Hands-on gathering. Nothing sets `focused` yet, so every action runs on the plain figures.
       const hands = a.focused ? this.game.activities.find((x) => x.node === node.key) : undefined;
-      const chance = hands ? Math.min(0.95, this.chance(lv, node.level, tier) * hands.chanceMultiplier) : this.chance(lv, node.level, tier);
+      const quick = 1 + this.boost(p.id, 'gathering') / 100;
+      const chance = Math.min(0.95, this.chance(lv, node.level, tier) * (hands?.chanceMultiplier ?? 1) * quick);
       if (a.busy || age === 0 || age % every || this.rand() > chance) return;
       const deplete = this.rand() < node.depleteChance && !inCourtyard(this.court, p.x, p.y);
       const gem = node.skill === 'mining' && this.rand() < GEM_CHANCE;

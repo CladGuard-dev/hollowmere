@@ -27,7 +27,7 @@ const BLOCKING = new Set<number>([TILE.WATER, TILE.WALL, TILE.BOULDER, TILE.CITY
 export const DIRS: readonly (readonly [number, number])[] = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
 /** Bumped whenever the map changes so much that saved positions no longer mean anything. */
-export const WORLD_VERSION = 4;
+export const WORLD_VERSION = 5;
 /**
  * Side of the square around the start that path searches cover: moves are capped at 64 tiles, and this
  * leaves ample room for detours. Only a search asking for more expansions than the square holds
@@ -217,9 +217,14 @@ export function spawnMonsters(world: World, seed = 777, count = 5500): MonsterSp
   const taken = new Set<number>();
   const out: MonsterSpawn[] = [];
   const hall = hallOf(world.data);
-  const open = (x: number, y: number) =>
-    world.passable(x, y) && !inHall(hall, x, y, 2) && reach[y * W + x] === 1 && !taken.has(y * W + x) && !isWay(world.tile(x, y)) &&
-    !(warden && Math.max(Math.abs(x - warden[0]), Math.abs(y - warden[1])) <= 16);
+  // Herbs were added to the map after the creatures were settled. A herb's tile still counts as open while
+  // choosing, so the draws (and every creature's place) stay as they were; any that lands on one steps aside below.
+  const herbAt = (x: number, y: number) => world.object(x, y)?.t === 'herb';
+  const open = (x: number, y: number) => {
+    const herb = herbAt(x, y);
+    return (herb || world.passable(x, y)) && !inHall(hall, x, y, 2) && reach[y * W + (herb ? x + 1 : x)] === 1 && !taken.has(y * W + x) && !isWay(world.tile(x, y)) &&
+      !(warden && Math.max(Math.abs(x - warden[0]), Math.abs(y - warden[1])) <= 16);
+  };
   const safeFor = (kind: MonsterKind, x: number, y: number) =>
     PASSIVE.has(kind)
       ? !nearTown(x, y, 3) && (y >= deepwildY || kind !== 'sheep')
@@ -311,6 +316,11 @@ export function spawnMonsters(world: World, seed = 777, count = 5500): MonsterSp
       const x = RI(4, W - 5), y = RI(4, H - 5);
       if (open(x, y) && kindsAt(x, y).includes(kind)) have += group(kind, x, y, 3);
     }
+  }
+  for (const m of out) {
+    if (!herbAt(m.x, m.y)) continue;
+    const beside = DIRS.find(([dx, dy]) => world.passable(m.x + dx, m.y + dy) && !taken.has((m.y + dy) * W + m.x + dx));
+    if (beside) m.x += beside[0], m.y += beside[1], taken.add(m.y * W + m.x);
   }
   if (warden) out.push({ kind: 'stone_warden', x: warden[0], y: warden[1] });
   // Quest bosses go last and take no dice, so nothing before them moves. Each wants a clear patch round it.

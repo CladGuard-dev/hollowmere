@@ -406,4 +406,63 @@ const third: DeedIn[] = [
   }),
 ];
 
-export const tales: DeedIn[] = [...first, ...second, ...third];
+/* ----- the Herblore tales ----- */
+const herbal: DeedIn[] = [
+  tale({
+    id: 'T08', name: 'Aldermere Apiary', giver: 'villager@Aldermere', skills: [['farming', 35], ['herblore', 34], ['woodcutting', 20]],
+    offer: ['The hives went quiet, then they went savage. My husband is still lying among them and I cannot get near him.', 'Smoke them, dose them, and bring me back his ring.'],
+    steps: [
+      mine('yew_tree', 12, 'Cut 12 yew logs for new hive boxes'),
+      mine('bloodroot_herb', 6, 'Pick 6 bloodroot to sweeten the smoke'),
+      make('brew_bloodroot_draught', 2, 'Brew 2 bloodroot draughts against the stings'),
+      give('villager@Aldermere', [['yew_logs', 12], ['bloodroot_draught', 2], ['sweetcorn', 6]], 'Bring the widow the timber, the draughts and 6 sweetcorn to feed the swarm', 'They are feeding. There. The ring. He kept it on his little finger so it would not snag.'),
+    ],
+    xp: [['farming', 3500], ['herblore', 3000]], coins: 500,
+  }),
+  tale({
+    id: 'T11', name: 'Mossbank Fungiculture', giver: 'villager@Mossbank', skills: [['herblore', 40], ['farming', 35], ['cooking', 20]],
+    offer: ['There is a cave under Mossbank that grows food in the dark. It also grew my uncle.', 'We burn out what is wrong and keep what is good. You will know which by the smell.'],
+    steps: [
+      kill('cave_grub', 15, 'Kill 15 cave grubs in the mushroom beds'),
+      mine('bloodroot_herb', 6, 'Pick 6 bloodroot for the poultice'),
+      make('brew_bloodroot_draught', 3, 'Brew 3 bloodroot draughts to treat the sick spores'),
+      give('villager@Mossbank', [['bloodroot_draught', 3], ['potato', 10]], 'Bring the draughts and 10 potatoes to seed the beds', 'White and firm, by tomorrow. Do not eat the first ones. Or the grey ones.'),
+    ],
+    xp: [['herblore', 4500], ['farming', 2500]], coins: 550,
+  }),
+  tale({
+    id: 'T19', name: 'Fernwick Distilleries', giver: 'inn@Fernwick', skills: [['herblore', 48], ['farming', 42]],
+    offer: ['Half of what we sell in Fernwick is coloured water. The other half kills.', 'I want something in between, bottled, and the same twice running.'],
+    steps: [
+      mine('nightcap_herb', 8, 'Pick 8 nightcap'),
+      make('brew_nightcap_tincture', 6, 'Brew 6 nightcap tinctures, all alike'),
+      give('inn@Fernwick', [['nightcap_tincture', 6], ['pumpkin', 4]], 'Deliver the tinctures and 4 pumpkins to the innkeeper', 'Six the same. Nobody will believe it. We charge double.'),
+      talk('villager@Fernwick', 'Ask the nameless villager to move the first crate', 'It is moved. A third is mine. It was always going to be.'),
+    ],
+    xp: [['herblore', 7000], ['farming', 3000]], coins: 800,
+  }),
+  tale({
+    id: 'T34', name: 'Mossbank Leech Beds', giver: 'inn@Mossbank', skills: [['fishing', 52], ['herblore', 54]], combat: 40,
+    offer: ['The surgeon is out of leeches and the fever is not out of anything.', 'The beds are fouled. Something big and wet is eating them before we can.'],
+    tools: [['harpoon', 'A harpoon']],
+    steps: [
+      mine('sturgeon_run', 10, 'Haul 10 sturgeon that have been grazing the leech beds'),
+      kill('basilisk', 12, 'Kill 12 basilisks wallowing in the shallows'),
+      make('brew_bloodroot_salve', 6, 'Make 6 bloodroot salves for the fevered'),
+      give('inn@Mossbank', [['bloodroot_salve', 6]], 'Take the salves to the innkeeper in Mossbank', 'The surgeon can bleed them now. I do not say it helps. It is what there is.'),
+    ],
+    xp: [['fishing', 7500], ['herblore', 7500]], coins: 1100,
+  }),
+  tale({
+    id: 'T40', name: 'The Aldermere Conservatory', giver: 'banker@Aldermere', skills: [['farming', 58], ['herblore', 60], ['woodcutting', 50]], after: ['T08'],
+    offer: ['My late wife kept a glasshouse where nothing ever sickened. I broke every pane the week she died.', 'I would like it back. I will pay. I will not go in.'],
+    steps: [
+      mine('ghostwood_tree', 14, 'Cut 14 ghostwood logs for the frame'),
+      mine('wightsbane_herb', 6, 'Pick 6 wight\'s bane, the last thing she planted'),
+      give('banker@Aldermere', [['ghostwood_logs', 14], ['herb_wightsbane', 6], ['moonberry', 4]], 'Bring the frame timber, the herbs and 4 moonberry harvests', 'You planted them where she did? How did you know? No. Do not tell me.'),
+    ],
+    xp: [['farming', 9000], ['herblore', 8000]], coins: 1300,
+  }),
+];
+
+export const tales: DeedIn[] = [...first, ...second, ...third, ...herbal];
