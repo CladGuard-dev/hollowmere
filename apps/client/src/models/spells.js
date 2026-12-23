@@ -1,10 +1,13 @@
 // Spells in flight and where they land: one look for each element and a plain bolt. Everything is built once
 // and pooled, so a cast allocates nothing. A spell is two draws: body and trail in flight, shards and cloud on impact.
+// The same pool shows the smaller hits of blades, arrows and crushing weapons, one draw each.
 import { pack, modelMat, GLOW, hash3 } from './kit.js';
 import { ngon } from './gear/forge.js';
 
 export const SPELLS = ['magic', 'fire', 'water', 'air', 'earth'];
-const FLIGHT = 450, IMPACT = 320, POOL = 12;
+const FLIGHT = 450, IMPACT = 390, POOL = 12, HIT = 280;
+/* how large impacts are drawn: big enough to see on a phone */
+const SIZE = 1.4;
 /* how high each arcs, and how it turns: water and earth are thrown, air runs flat */
 const ARC = { magic: 0.22, fire: 0.26, water: 0.5, air: 0.1, earth: 0.55 };
 const flat = GLOW(1);
@@ -79,7 +82,7 @@ function shards(P, stage, { n, col, k = 0.7, reach = 0.34, len = 0.15, r = 0.022
     const d = [Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)];
     const far = reach * (0.45 + stage * 0.27) * (0.55 + rnd(i, 4) * 0.75), l = len * (0.5 + rnd(i, 6)) * (1 - stage * 0.3), w = r * (0.5 + rnd(i, 7)) * (1 - stage * 0.28);
     const at = (q, bend) => [d[0] * q + bend * (rnd(i, 8) - 0.5), d[1] * q + bend * (rnd(i, 9) - 0.5), d[2] * q + bend * (rnd(i, 10) - 0.5)];
-    tube(P, [[...at(far - l, 0), 0.002], [...at(far - l * 0.35, 0.04), w], [...at(far, 0.02), 0.001]], 3, col[i % col.length], k);
+    tube(P, [[...at(far - l, 0), 0.002], [...at(far - l * 0.35, 0.04), w * 1.15], [...at(far, 0.02), 0.001]], 3, col[i % col.length], k * 1.2);
   }
 }
 const BURST = {
@@ -102,13 +105,22 @@ function cloud(P, el) {
   }
 }
 
+/* Where a weapon or an arrow bites: one draw each, in the same three steps as a spell's shards. */
+const STRIKES = {
+  blade: (P, st) => shards(P, st, { n: 15, col: [0xd29a4a, 0xa8602a, 0xe2c490], k: 1.15, len: 0.2, r: 0.022, reach: 0.42, lift: 0.35 }),
+  arrow: (P, st) => shards(P, st, { n: 11, col: [0x9c7e52, 0x5e442a, 0xb4a586], k: 0.9, len: 0.18, r: 0.03, reach: 0.34, lift: 0.25 }),
+  blunt(P, st) {
+    shards(P, st, { n: 7, col: [0x8a8070, 0x5c5244], k: 0.8, len: 0.11, r: 0.022, reach: 0.32, lift: 0.3 });
+    for (let i = 0; i < 10 - st * 2; i++) { const a = i * 2.4, q = 0.08 + st * 0.11 + rnd(i, 15) * 0.09, z = 0.062 - st * 0.012 - rnd(i, 16) * 0.02; P.lump([Math.cos(a) * q, (rnd(i, 17) - 0.5) * 0.18 - st * 0.04, Math.sin(a) * q], z, z * 0.75, z, i % 2 ? 0x76674e : 0x5a4d3a, GLOW(0.6), 0.6, i + 5); }
+  },
+};
 const built = new Map();
 /** The shared geometry of a spell's part: 'core', 'trail', 'cloud', or 'burst' at one of its three steps. */
 export function spellGeo(part, el, stage = 0) {
   const key = `${part} ${el} ${stage}`;
   if (!built.has(key)) {
     const P = pack([0, 0, 0], 0.1);
-    if (part === 'burst') BURST[el](P, stage); else if (part === 'cloud') cloud(P, el); else (part === 'core' ? CORE : TRAIL)[el](P);
+    if (part === 'strike') STRIKES[el](P, stage); else if (part === 'burst') BURST[el](P, stage); else if (part === 'cloud') cloud(P, el); else (part === 'core' ? CORE : TRAIL)[el](P);
     built.set(key, P.build());
   }
   return built.get(key);
@@ -117,7 +129,8 @@ export function spellGeo(part, el, stage = 0) {
 let trailMat = null;
 const trails = () => trailMat || (trailMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
 
-const fading = () => new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false });
+/* Impacts and hits are drawn over what they strike: a bear's body would otherwise swallow them whole. */
+const fading = () => new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, depthTest: false });
 /** The turn and shape of a spell's body `t` seconds into its flight. */
 function spin(core, el, t) {
   if (el === 'earth') core.rotation.set(t * 11, t * 7, 0);
@@ -129,14 +142,14 @@ function spin(core, el, t) {
 function bloom(s, k) {
   const { burst, cloud: puff, el } = s, open = 1 - (1 - k) * (1 - k) * (1 - k), stage = k < 0.2 ? 0 : k < 0.45 ? 1 : 2;
   burst.geometry = spellGeo('burst', el, stage);
-  burst.scale.setScalar(0.75 + open * (el === 'air' ? 1.0 : 0.7));
+  burst.scale.setScalar(SIZE * (0.75 + open * (el === 'air' ? 1.0 : 0.7)));
   burst.rotation.y = el === 'air' ? k * 4 : k * 0.5;
   burst.position.y = s.y + (el === 'fire' ? k * 0.18 : el === 'water' || el === 'earth' ? -k * k * 0.35 : 0);
-  s.mat.opacity = k < 0.3 ? 1 : Math.max(0, 1 - (k - 0.3) / 0.5);
-  puff.scale.setScalar(0.45 + open * 0.95);
+  s.mat.opacity = k < 0.4 ? 1 : Math.max(0, 1 - (k - 0.4) / 0.5);
+  puff.scale.setScalar(SIZE * (0.45 + open * 0.95));
   puff.rotation.y = -k * 0.7;
   puff.position.y = s.y + (el === 'fire' ? k * 0.3 : el === 'earth' ? -k * 0.12 : k * 0.06);
-  s.haze.opacity = 0.5 * Math.min(1, k * 6) * (1 - k);
+  s.haze.opacity = 0.7 * Math.min(1, k * 6) * (1 - k * k);
 }
 
 /**
@@ -150,10 +163,24 @@ export function makeSpells(scene) {
     g.add(core, trail); g.visible = burst.visible = cloud.visible = false; scene.add(g, burst, cloud);
     return { g, core, trail, burst, mat, cloud, haze, y: 0, from: new THREE.Vector3(), to: new THREE.Vector3(), el: 'magic', t0: 0, dur: FLIGHT, live: false, staff: null };
   });
-  let next = 0;
+  /* the smaller hits of blades, arrows and crushing weapons */
+  const hits = Array.from({ length: POOL }, () => {
+    const mat = fading(), mesh = new THREE.Mesh(spellGeo('strike', 'blade'), mat);
+    mesh.visible = false; scene.add(mesh);
+    return { mesh, mat, kind: 'blade', t0: 0, live: false };
+  });
+  let next = 0, nextHit = 0;
   const hide = (s) => { s.live = false; s.g.visible = s.burst.visible = s.cloud.visible = false; s.staff = null; };
   return {
     slots,
+    hits,
+    /** A hit of `kind` ('blade', 'arrow' or 'blunt') at `at` (copied), shown from time `t0`. */
+    hit(kind, at, t0) {
+      let s = null;
+      for (const q of hits) if (!q.live) { s = q; break; }
+      if (!s) s = hits[nextHit++ % POOL];
+      s.kind = kind; s.t0 = t0; s.live = true; s.mesh.visible = false; s.mesh.position.copy(at);
+    },
     cast(el, from, to, now, delay = 0, staff = null, dur = FLIGHT) {
       if (!CORE[el]) el = 'magic';
       let s = null;
@@ -165,6 +192,16 @@ export function makeSpells(scene) {
       return s;
     },
     update(now) {
+      for (const s of hits) {
+        if (!s.live || now < s.t0) continue;
+        const k = (now - s.t0) / HIT;
+        if (k >= 1) { s.live = s.mesh.visible = false; continue; }
+        const open = 1 - (1 - k) * (1 - k);
+        s.mesh.visible = true;
+        s.mesh.geometry = spellGeo('strike', s.kind, k < 0.25 ? 0 : k < 0.6 ? 1 : 2);
+        s.mesh.scale.setScalar(SIZE * (0.75 + open * 0.45));
+        s.mat.opacity = k < 0.55 ? 1 : (1 - k) / 0.45;
+      }
       for (const s of slots) {
         if (!s.live) continue;
         const age = now - s.t0;
@@ -191,6 +228,13 @@ export function makeSpells(scene) {
       }
     },
   };
+}
+
+/** A still hit for the screenshot studio, `k` of the way through. */
+export function strikePreview(kind, k) {
+  const mesh = new THREE.Mesh(spellGeo('strike', kind, k < 0.25 ? 0 : k < 0.6 ? 1 : 2), fading());
+  mesh.scale.setScalar(SIZE * (0.75 + (1 - (1 - k) * (1 - k)) * 0.45));
+  return mesh;
 }
 
 /** A still spell for the screenshot studio: in flight (nose to +x) or `k` of the way through its impact. */

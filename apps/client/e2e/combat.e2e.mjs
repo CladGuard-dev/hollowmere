@@ -44,6 +44,8 @@ const token = async (to) => { const mail = () => inbox.filter((m) => m.to === to
 const LEVELS = { A: { attack: 99, strength: 99, defence: 99, hitpoints: 99 }, B: { attack: 40, strength: 1, defence: 99, hitpoints: 99, ranged: 20, magic: 20 } };
 const PACK = ['tin_shortsword', 'tin_kite_shield', 'tin_twohander', 'ash_shortbow', 'ash_crossbow', 'ash_staff_water', 'ash_staff_fire', 'tin_battleaxe', 'tin_mace'];
 const AMMO = ['tin_arrows', 'tin_bolts'];
+// a long run means many bites: B eats between weapons so as not to die part way through
+const FOOD = Array(15).fill('pike');
 const WORN = [[2, 'leather_reinforced_body'], [3, 'leather_heavy_chaps'], [5, 'leather_heavy_boots'], [7, 'leather_heavy_cloak']];
 
 let failed = false;
@@ -67,7 +69,7 @@ try {
     for (const [skill, level] of Object.entries(LEVELS[who])) sql(`insert into character_skills(character_id,skill,xp) values (${ch},'${skill}',${xpForLevel(level)}) on conflict (character_id,skill) do update set xp=excluded.xp`);
     if (who !== 'B') continue;
     sql(`delete from item_slots where character_id=${ch}`);
-    const rows = [...PACK.map((k, i) => ['inventory', i, k, 1]), ...AMMO.map((k, i) => ['inventory', PACK.length + i, k, 500]), ...WORN.map(([slot, k]) => ['equipment', slot, k, 1])];
+    const rows = [...PACK.map((k, i) => ['inventory', i, k, 1]), ...AMMO.map((k, i) => ['inventory', PACK.length + i, k, 500]), ...FOOD.map((k, i) => ['inventory', PACK.length + AMMO.length + i, k, 1]), ...WORN.map(([slot, k]) => ['equipment', slot, k, 1])];
     sql(`insert into item_slots(character_id,container,slot,item_key,qty) values ${rows.map(([c, s, k, q]) => `(${ch},'${c}',${s},'${k}',${q})`).join(',')}`);
   }
   ok('test gear, levels and ammunition written to the database');
@@ -116,7 +118,11 @@ try {
   await b.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.mons().some((m) => m.srv && m.k === 'duskbear'), null, { polling: 200 });
   ok('both players are in, with the bear in sight');
 
+  const eat = async () => {
+    for (let i = 0; i < 12 && await b.evaluate(() => globalThis.HOLLOWMERE_DEBUG.hp() < 75 && globalThis.HOLLOWMERE_DEBUG.slot('pike') >= 0); i++) { await b.evaluate(() => globalThis.HOLLOWMERE_NET.item(globalThis.HOLLOWMERE_DEBUG.slot('pike'), 'eat')); await sleep(2000); }
+  };
   const equip = async (key) => {
+    await eat();
     await b.evaluate((k) => globalThis.HOLLOWMERE_NET.item(globalThis.HOLLOWMERE_DEBUG.slot(k), 'equip'), key);
     const shield = key.endsWith('shield');
     for (const who of ['A', 'B']) await pages[who].waitForFunction(([n, k, s]) => { const f = globalThis.HOLLOWMERE_DEBUG.figure(n); return s ? f?.worn.includes('offhand') : f?.held === k; }, [seenAs[who], key, shield], { polling: 100, timeout: 60_000 });
@@ -129,14 +135,15 @@ try {
     await b.evaluate(() => globalThis.HOLLOWMERE_DEBUG.attackNearest('duskbear'));
   };
   /* B is filmed from the side of the line to the bear; A from over their own shoulder, past B */
-  const aim = async (who) => {
-    await pages[who].evaluate(([n, who]) => {
+  const aim = async (who, over = false) => {
+    await pages[who].evaluate(([n, who, over]) => {
       const D = globalThis.HOLLOWMERE_DEBUG, f = D.figure(n).feet, d = (m) => Math.hypot(m.x + 0.5 - f[0], m.y + 0.5 - f[2]);
       const m = D.mons().filter((q) => q.k === 'duskbear' && !q.dead).sort((p, q) => d(p) - d(q))[0];
       const [ax, ay] = D.pos();
       const yaw = who === 'A' ? Math.atan2(ax + 0.5 - f[0], ay + 0.5 - f[2]) + 0.32 : m ? Math.atan2(m.x + 0.5 - f[0], m.y + 0.5 - f[2]) + 1.45 : 0;
-      globalThis.HM_SHOT.pose({ yaw, pitch: who === 'A' ? 0.42 : 0.3, dist: who === 'A' ? 5 : 5.2 });
-    }, [seenAs[who], who]);
+      const back = over && who === 'B' && m;
+      globalThis.HM_SHOT.pose(back ? { yaw: Math.atan2(f[0] - m.x - 0.5, f[2] - m.y - 0.5) + 0.5, pitch: 0.5, dist: 6 } : { yaw, pitch: who === 'A' ? 0.42 : 0.3, dist: who === 'A' ? 5 : 5.2 });
+    }, [seenAs[who], who, over]);
   };
   /* A walks to a few tiles off B's side, on whichever side is clear */
   const watch = async () => {
@@ -157,6 +164,8 @@ try {
     window.__clock.trap = () => {
       if (fixed !== null) return fixed;
       if (from === 'swing') { const s = D.swung(n); if (s > armed) fixed = s + (after <= 1 ? after * D.swingLength(n) : after); }
+      else if (from === 'impact') { const f = D.flights().find((q) => q.t0 > armed); if (f) fixed = f.t0 + f.dur + after; }
+      else if (from === 'burst') { const h = D.bursts().find((q) => q.t0 > armed); if (h) fixed = h.t0 + after; }
       else { const f = D.flights().find((q) => q.t0 > armed); if (f) fixed = f.t0 + (from === 'flight' ? after * f.dur : after); }
       return fixed;
     };
@@ -168,12 +177,13 @@ try {
       if (i === 7) throw new Error(`no ${from} seen on ${who}`);
       if (who === 'B') { console.log('  (nothing yet: attacking again)'); await page.evaluate(() => globalThis.HOLLOWMERE_DEBUG.attackNearest('duskbear')); }
     }
-    await aim(who);
+    await aim(who, overShoulder);
     // two frames: shots are moved after the picture is drawn
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
-    seen[who] = await page.evaluate((n) => { const D = globalThis.HOLLOWMERE_DEBUG; return { figure: D.figure(n), flights: D.flights(), splats: D.splats(), mons: D.mons().filter((m) => m.k === 'duskbear') }; }, seenAs[who]);
+    seen[who] = await page.evaluate((n) => { const D = globalThis.HOLLOWMERE_DEBUG; return { figure: D.figure(n), flights: D.flights(), splats: D.splats(), bursts: D.bursts(), mons: D.mons().filter((m) => m.k === 'duskbear') }; }, seenAs[who]);
   };
   const seen = {};
+  let overShoulder = false;
   const thaw = (who) => pages[who].evaluate(() => window.__clock.thaw());
   const shot = async (who, name) => { await pages[who].screenshot({ path: `${SHOTS}/${name}_${who}.png` }); };
   /* both pages stopped at the same moment of the same strike */
@@ -193,6 +203,9 @@ try {
 
   /* the number over the bear is timed to the shot's arrival */
   const timed = (who, f, what) => { const nums = seen[who].splats.filter((q) => !q.me), off = Math.min(...nums.map((q) => Math.abs(q.t - (f.t0 + f.dur)))); check(off < 60, `${what}: on ${who} no damage number lands with the shot (nearest ${off.toFixed(0)} ms)`); };
+  const PHONE = { width: 412, height: 780 }, WINDOW = { width: 640, height: 600 };
+  const phone = async (take) => { for (const p of Object.values(pages)) await p.setViewportSize(PHONE); overShoulder = true; await take(); overShoulder = false; for (const p of Object.values(pages)) await p.setViewportSize(WINDOW); };
+  const struck = (name, kind) => phone(() => both('burst', 100, `${name}_hit`, async (who) => check(seen[who].bursts.some((h) => h.kind === kind), `${name}: no ${kind} hit on ${who}`)));
   const carried = async (label, want) => {
     for (const who of ['A', 'B']) {
       const f = await figure(who);
@@ -212,6 +225,7 @@ try {
   await attack();
   await both('swing', 0.3, 'sword_windup');
   await both('swing', 0.6, 'sword_blow');
+  await struck('sword', 'blade');
   await step(...START.B);
 
   /* ---------- two-handers: the shield must come off ---------- */
@@ -222,6 +236,12 @@ try {
   await attack();
   await both('swing', 0.4, 'twohand_windup');
   await both('swing', 0.57, 'twohand_blow');
+  await struck('twohand', 'blade');
+  await step(...START.B);
+  await equip('tin_mace');
+  await carried('mace', { key: 'tin_mace', hand: 1 });
+  await attack();
+  await struck('mace', 'blunt');
   await step(...START.B);
 
   /* ---------- bows ---------- */
@@ -241,6 +261,7 @@ try {
       if (f) timed(who, f, name);
     });
     await both('swing', 0.9, `${name}_drawn`);
+    await struck(name, 'arrow');
     await step(...START.B);
     ok(`${name}: the shot leaves the weapon and reaches the bear on both screens`);
   }
@@ -257,10 +278,10 @@ try {
     await both('shot', 80, `staff_${el}_cast`, async (who) => {
       const [f] = seen[who].flights, fig = seen[who].figure;
       check(f && f.spell && f.look === el, `${el} staff: wrong spell on ${who}: ${JSON.stringify(f)}`);
-      if (f) check(dist(f.from, fig.head) < 0.45, `${el} staff: on ${who} the spell starts ${dist(f.from, fig.head).toFixed(2)} from the head of the staff`);
+      if (f) check(dist(f.from, fig.head) < 0.45, `${el} staff: on ${who} the spell starts ${dist(f.from, fig.head).toFixed(2)} from the head of the staff ${JSON.stringify({ from: f.from, head: fig.head, grip: fig.grip, feet: fig.feet, pos: f.pos })}`);
       if (f) timed(who, f, `${el} staff`);
     });
-    await both('flight', 1.3, `staff_${el}_impact`);
+    await phone(() => both('impact', 110, `staff_${el}_impact`, async (who) => check(seen[who].flights.some((f) => f.spell && f.bursting), `${el} staff: no burst on ${who}`)));
     await step(...START.B);
     ok(`${el} staff: the right spell leaves the staff on both screens`);
   }
@@ -268,8 +289,13 @@ try {
   /* ---------- nothing left behind ---------- */
   await step(START.B[0] - 9, START.B[1]);
   await sleep(4000);
-  for (const who of ['A', 'B']) { const left = await pages[who].evaluate(() => globalThis.HOLLOWMERE_DEBUG.flights()); check(!left.length, `${who} still has ${left.length} shots about: ${JSON.stringify(left)}`); }
-  ok('no projectiles left over');
+  // the bear may follow and be answered again, so a leftover is a shot or hit that should have finished
+  let clean = true;
+  for (const who of ['A', 'B']) {
+    const left = await pages[who].evaluate(() => [...globalThis.HOLLOWMERE_DEBUG.flights(), ...globalThis.HOLLOWMERE_DEBUG.bursts()].filter((q) => performance.now() - q.t0 > (q.dur ?? 0) + 1500));
+    clean = check(!left.length, `${who} still has ${left.length} shots about: ${JSON.stringify(left)}`) && clean;
+  }
+  if (clean) ok('no projectiles left over');
 } catch (e) {
   fail(e.message.split('\n')[0]);
   for (const [who, pg] of Object.entries(pages)) { try { await pg.evaluate(() => window.__clock.thaw()); await pg.screenshot({ path: `${SHOTS}/fail_${who}.png` }); console.error(who, await pg.evaluate(() => ({ online: globalThis.HOLLOWMERE_DEBUG?.online?.(), pos: globalThis.HOLLOWMERE_DEBUG?.pos(), log: document.getElementById('chatlog')?.textContent.slice(-300) }))); } catch (err) { console.error('shot failed', err.message); } }
