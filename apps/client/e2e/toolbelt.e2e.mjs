@@ -35,6 +35,8 @@ try {
   const r = await api('/auth/register', { email: user.email, password: user.password, displayName: user.name, mode: 'wayfarer' });
   if (r.error) throw new Error(`sign-up failed: ${JSON.stringify(r)}`);
   await api('/auth/verify-email', { token: await token(user.email) });
+  // these play as characters from before the starter courtyard, in the village
+  execFileSync('psql', [process.env.DATABASE_URL, '-qtAc', "DELETE FROM character_deeds WHERE deed = 'E00'"]);
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/opt/pw-browsers/chromium', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   await context.addInitScript(() => { try { localStorage.setItem('hm_quality', 'low'); localStorage.setItem('hm_mute', '1'); } catch {} });

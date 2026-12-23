@@ -625,8 +625,9 @@ const FAIR = {
     for (const x of [-0.12, 0, 0.12]) P.box(0.035, 0.03, 0.26, [x, 0.11 - Math.abs(x) * 0.25, 0], 0xc8964a, HIDE, [0, 0.5, 0]);
   },
   sourdough(P) {
-    P.lump([0, -0.04, 0], 0.25, 0.2, 0.25, 0xa06a2c, HIDE, 0.07, 5, 1);
-    for (const a of [0, Math.PI / 2]) P.box(0.3, 0.03, 0.04, [0, 0.15, 0], 0xd8b070, HIDE, [0, a + 0.4, 0]);
+    P.lump([0, -0.08, 0], 0.3, 0.12, 0.24, 0x6e4420, HIDE, 0.04, 5, 1);
+    // floured crust, split by three slashes
+    for (const x of [-0.11, 0, 0.11]) P.box(0.04, 0.025, 0.24 - Math.abs(x) * 0.5, [x, 0.045 - Math.abs(x) * 0.2, 0], 0xcdbb96, CLOTH, [0, 0.55, 0]);
   },
   mulled_ale(P) {
     P.tube([[0, -0.24, 0, 0.15], [0, 0.14, 0, 0.165]], 10, 0x6e4a2a, HIDE);

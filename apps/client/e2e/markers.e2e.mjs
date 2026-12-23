@@ -66,6 +66,8 @@ try {
     const r = await api('/auth/register', { email: u.email, password: u.password, displayName: u.name, mode: 'wayfarer' });
     if (r.error) throw new Error(`sign-up failed: ${JSON.stringify(r)}`);
     await api('/auth/verify-email', { token: await token(u.email) });
+    // these play as characters from before the starter courtyard, in the village
+    execFileSync('psql', [process.env.DATABASE_URL, '-qtAc', "DELETE FROM character_deeds WHERE deed = 'E00'"]);
     const cid = `(SELECT c.id FROM characters c JOIN accounts a ON a.id = c.account_id WHERE a.display_name = '${u.name}')`;
     sql(`UPDATE characters SET x = ${at[0]}, y = ${at[1]}, hitpoints = 40 WHERE id = ${cid}`);
     for (const [skill, xp] of Object.entries(SKILLS)) sql(`INSERT INTO character_skills (character_id, skill, xp) VALUES (${cid}, '${skill}', ${xp}) ON CONFLICT (character_id, skill) DO UPDATE SET xp = ${xp}`);
@@ -120,7 +122,7 @@ try {
       await p.context().close();
     }
     if (want('safe')) {
-      const stand = safeStand(1188, 829);
+      const stand = safeStand(1696, 898);
       const p = await scene(screen, stand, [['equipment', 'ash_shortbow', 1], ['inventory', 'tin_arrows', 100]], { safe: true });
       await view(p, look);
       const m = await marks(p);

@@ -88,7 +88,7 @@ describe('marked safe spots', () => {
 });
 
 describe('no marked tile can be reached by any creature', () => {
-  it.each([['by the river, where boars are on both banks', 1659, 979, 0], ['by a lone pair of boars', 1188, 829, 1]])('holds %s', (_where, px, py, atLeast) => {
+  it.each([['by the river, where boars are on both banks', 1659, 979, 0], ['by a lone boar', 1696, 898, 1]])('holds %s', (_where, px, py, atLeast) => {
     const open = (x: number, y: number) => world.passable(x, y);
     const mons = creatures().filter((o) => Math.abs(o.x - px) <= 18 && Math.abs(o.y - py) <= 18);
     const spots = safeSpots(world, { px, py, near: 11, range: 7, mons, open });

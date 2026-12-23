@@ -65,6 +65,8 @@ try {
     const r = await api('/auth/register', { email: u.email, password: u.password, displayName: u.name, mode: 'wayfarer' });
     if (r.error) throw new Error(`sign-up failed: ${JSON.stringify(r)}`);
     await api('/auth/verify-email', { token: await token(u.email) });
+    // these play as characters from before the starter courtyard, in the village
+    execFileSync('psql', [process.env.DATABASE_URL, '-qtAc', "DELETE FROM character_deeds WHERE deed = 'E00'"]);
     const ch = Number(sql(`select id from characters where name='${u.name}'`));
     sql(`update characters set x=${START[who][0]}, y=${START[who][1]}, hitpoints=99 where id=${ch}`);
     for (const [skill, level] of Object.entries(LEVELS[who])) sql(`insert into character_skills(character_id,skill,xp) values (${ch},'${skill}',${xpForLevel(level)}) on conflict (character_id,skill) do update set xp=excluded.xp`);
