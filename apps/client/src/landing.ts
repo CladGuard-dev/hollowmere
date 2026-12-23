@@ -1,6 +1,7 @@
 // Wyrdmere landing page: server status, live highscores and the forum.
 // The forum uses the game account — the same /auth login and access token
 // as the game client — so players post under their character name.
+import { openReport } from './report-ui.js';
 const base = (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_SERVER_URL ?? '';
 const $ = (i: string) => document.getElementById(i)!;
 const esc = (s: unknown) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
@@ -78,10 +79,22 @@ async function fget(path: string) {
   if (!r.ok) throw new Error(d.message ?? 'Forum request failed');
   return d as never;
 }
+/** Reports a post from the website, renewing the short-lived token once if it has run out. */
+async function freport(post: number, body: unknown) {
+  try { return await fpost(`/posts/${post}/report`, body); }
+  catch (e) {
+    if ((e as { status?: number }).status !== 401) throw e;
+    const r = await fetch(base + '/auth/refresh', { method: 'POST', credentials: 'include' });
+    const d = await r.json().catch(() => ({})) as { accessToken?: string };
+    if (!d.accessToken) throw e;
+    access = d.accessToken;
+    return await fpost(`/posts/${post}/report`, body);
+  }
+}
 async function fpost(path: string, body: unknown) {
   const r = await fetch(base + '/forum' + path, { method: 'POST', headers: { 'content-type': 'application/json', ...(access ? { authorization: `Bearer ${access}` } : {}) }, body: JSON.stringify(body) });
   const d = await r.json().catch(() => ({})) as { message?: string };
-  if (!r.ok) throw new Error(d.message ?? 'Forum request failed');
+  if (!r.ok) throw Object.assign(new Error(d.message ?? 'Forum request failed'), { status: r.status });
   return d as never;
 }
 const postBox = (label: string) => access
@@ -174,8 +187,12 @@ async function forumThread(id: number, board: Board, toEnd = false) {
       + `<div id="flist" style="${stack}"></div>`
       + postBox('Reply');
     showMore($('flist'), d.posts, !!d.more, POSTS_PAGE,
-      (p) => `<div class="fpost"><div class="fh"><b>${esc(p.author)}</b><span>${fwhen(p.at)}</span></div><p>${esc(p.body)}</p></div>`,
+      (p) => `<div class="fpost"><div class="fh"><b>${esc(p.author)}</b><span>${fwhen(p.at)}</span></div><p>${esc(p.body)}</p>${access && p.author.toLowerCase() !== myName.toLowerCase() ? `<div class="fa"><button type="button" class="freport" data-report="${p.id}" data-by="${esc(p.author)}" aria-label="Report this post by ${esc(p.author)}">Report</button></div>` : ''}</div>`,
       after, toEnd);
+    $('flist').onclick = (e) => {
+      const el = (e.target as HTMLElement).closest<HTMLElement>('[data-report]');
+      if (el) openReport({ title: `Report a post by ${el.dataset.by}`, send: (body) => freport(Number(el.dataset.report), body) });
+    };
     if (toEnd) $('flist').lastElementChild?.scrollIntoView({ block: 'nearest' });
     $('fback').onclick = () => forumThreads(board);
     const pb = $('fpost');
