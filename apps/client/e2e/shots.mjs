@@ -111,6 +111,11 @@ export const SCENES = {
   gear_bow: { at: OPEN, hour: 13, yaw: 0, pitch: 0.5, dist: 8, run: `(h)=>{h.wear(['yew_longbow',null,null,null,null,null,null,null]);document.querySelector('#tabs [data-t=gear]').click()}` },
   inspect_two: { at: OPEN, hour: 13, yaw: 0, pitch: 0.5, dist: 8, run: `(h)=>{h.others([{name:'Morrec',dx:1,dy:-2,level:40,eq:['iron_twohander','iron_full_helm','iron_platebody',null,null,null,'iron_kite_shield',null]}]);h.inspect(0)}`, then: "()=>document.head.insertAdjacentHTML('beforeend','<style>#dlg.open{display:flex!important}</style>')" },
 };
+// cloaks in the running game: the player really moves (run with SIZE=phone), so this exercises the live sway, not the studio's still poses
+const CAPED = "[['cobalt_longsword','cobalt_open_helm','cobalt_chainbody','cobalt_greaves','cobalt_gauntlets','cobalt_boots',null,'cobalt_cape'],['yew_longbow','wolfpelt_coif','wolfpelt_ranger_body','wolfpelt_chaps','wolfpelt_vambraces','wolfpelt_boots',null,'wolfpelt_heavy_cloak'],['yew_staff_fire','arcanesilk_wizard_hat','arcanesilk_robe_top','arcanesilk_robe_bottoms',null,null,null,'arcanesilk_mage_cape']]";
+for (const [name, gait, eq] of [['cape_world_stand', 0, 0], ['cape_world_walk', 1.67, 0], ['cape_world_run', 3.3, 0], ['cape_world_bow', 3.3, 1], ['cape_world_mage', 1.67, 2]])
+  SCENES[name] = { at: OPEN, hour: 13, yaw: 0, pitch: 0.55, dist: 7.5, run: `(h)=>{const c=${CAPED};h.wear(c[${eq}]);h.others(c.map((e,i)=>({name:' ',dx:i*1.5-1.5,dy:-2.2,level:30,eq:e})));window.__from={x:h.at().x,y:h.at().y}}`,
+    then: `async(h)=>{const real=performance.now.bind(performance);let t=real();performance.now=()=>t;const{x,y}=window.__from;for(let i=0;i<=45;i++){t+=33;h.walk(x-${gait}*0.033*(45-i),y);h.frame(t)}performance.now=real}` };
 // stand just north of a house and swing the camera right round it: the character must show at every yaw
 const HOUSE = (where, two) => `(h)=>{const s=h.start,d=q=>Math.hypot((q[0]+q[2])/2-s.x,(q[1]+q[3])/2-s.y);const all=h.houses.filter(q=>q[5]!=='smithy'&&q[5]!=='bank').sort((a,b)=>d(a)-d(b));
   const town=h.settlements.find(q=>q.name==='Duskwater');const t=h.houses.filter(q=>q[5]!=='smithy'&&q[5]!=='bank').sort((a,b)=>Math.hypot(a[0]-town.x,a[1]-town.y)-Math.hypot(b[0]-town.x,b[1]-town.y));

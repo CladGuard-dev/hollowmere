@@ -1,5 +1,5 @@
-// Which module smiths each family of gear. A family listed here replaces figure.js's generic shapes; the others
-// keep them. To add one, write gear/<family>.js with the same exports and add a line to the tables below.
+// Which module smiths each family of gear: every worn item is drawn by one of these. To add a family, write
+// gear/<family>.js with the same exports and add a line to the tables below.
 //   ARMOUR[fam]: under(w, part), handTone(g), head(P, w, x), body(P, w, x), hips(T, w, side, x),
 //                arm(U, F, w, side, armX, x, gloved), hands(F, g, side, armX, x), legs(T, S, w, side, x, k),
 //                feet(S, w, side, x, k), shield(P, w, armX, x), cape(P, w, x)

@@ -5,6 +5,7 @@
 // the shared figure context. w = { heavy, tier }; colours come from the table here, not from the item dye.
 import { bevel, loft, band, rivet, faceZ, faceX, ngon } from './forge.js';
 import { GLOW, tone } from '../kit.js';
+import { drape, capeCollar, hang } from './cape.js';
 
 /* Base tones are lifted well above the material swatch, so hide, straps and horn separate even for the dark ones. */
 export const HIDE_LOOK = [
@@ -664,18 +665,18 @@ export function cape(P, w, x) {
   const m = hideOf(w.tier), t = w.tier, c = CLOAK[t], Y = x.CAPE_Y, cols = 6, rows = 5;
   const at = (i, j, out = 0) => {
     const u = i / cols - 0.5, v = j / rows, half = 0.19 + v * (c.w - 0.19), f = Math.floor(i), hem = c.hem[f] + ((c.hem[f + 1] ?? c.hem[f]) - c.hem[f]) * (i - f), drop = v * (c.len + hem * v * v * v);
-    return [u * half * 2, Y + 0.012 - drop, -0.158 - v * 0.095 - Math.cos(u * Math.PI * 5) * 0.02 * v + u * u * 0.2 - out];
+    return [u * half * 2, Y + 0.012 - drop, hang(u, v, i, c.len) - out];
   };
   const soft = t === 6 ? RAGS : TAN, body = t === 3 ? m.hide : t === 5 ? m.alt : m.hide;
-  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) P.quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), tone(body, i % 2 ? 0.82 : 1), soft);
-  for (let i = 0; i < cols; i++) P.quad(at(i, rows - 0.22, 0.006), at(i + 1, rows - 0.22, 0.006), at(i + 1, rows, 0.006), at(i, rows, 0.006), t === 3 ? m.fur2 : m.edge, LIP);
+  drape(P, at, cols, [0, 1, 2, 3, 4, 4.78, 5], { th: 0.024, face: (i, k) => (k === rows ? (t === 3 ? m.fur2 : m.edge) : tone(body, i % 2 ? 0.9 : 1.02)), lining: tone(body, 0.64), edge: tone(body, 0.74), surf: soft });
+  capeCollar(P, Y, t === 3 ? m.fur2 : m.alt, t === 3 ? m.fur : m.edge, t === 3 ? PELT : TAN, t === 3 ? PELT : LIP);
   const rib = (i, col, r = 0.016) => P.tube([0, 1.6, 3.2, 5].map((j) => [...at(i, j, 0.012), r * (1 - j * 0.14)]), 4, col, HARD);
   // shoulder yoke
-  P.tube([[-0.2, Y + 0.02, -0.115, 0.026], [0, Y + 0.035, -0.162, 0.034], [0.2, Y + 0.02, -0.115, 0.026]], 6, t === 3 ? m.fur2 : m.alt, TAN);
-  for (const s of SIDES) rivet(P, [s * 0.18, Y + 0.02, -0.09], 0.028, m.trim, [s * 0.3, 0.2, 1], t === 2 ? IRONS : HARD);
+  P.tube([[-0.2, Y + 0.02, -0.115, 0.026], [0, Y + 0.035, -0.172, 0.034], [0.2, Y + 0.02, -0.115, 0.026]], 6, t === 3 ? m.fur2 : m.alt, TAN);
+  for (const s of SIDES) rivet(P, [s * 0.18, Y + 0.036, -0.082], 0.034, m.trim, [s * 0.3, 0.2, 1], t === 2 ? IRONS : HARD);
   if (t === 1) { rib(3, m.deep, 0.01); piece(P, ngon(4, 0.07, 0.06, 0.6), (u, v, q) => { const p = at(1.7, 3.2, 0.012 + q); return [p[0] + u, p[1] + v, p[2]]; }, 0.006, m.alt, m.edge, { one: true }); }
   if (t === 2) for (let j = 1; j < 5; j++) for (const i of [1, 3, 5]) rivet(P, at(i, j, 0.012), 0.022, m.trim, [0, 0, -1], IRONS);
-  if (t === 3) for (let i = 0; i < 9; i++) P.lump([(i / 8 - 0.5) * 0.46, Y - 0.005 - (i % 2) * 0.04, -0.165 + Math.abs(i - 4) * 0.012], 0.07, 0.075, 0.05, i % 2 ? m.fur : m.fur2, PELT, 0.45, i);
+  if (t === 3) for (let i = 0; i < 9; i++) P.lump([(i / 8 - 0.5) * 0.46, Y - 0.005 - (i % 2) * 0.04, -0.175 + Math.abs(i - 4) * 0.012], 0.07, 0.075, 0.05, i % 2 ? m.fur : m.fur2, PELT, 0.45, i);
   if (t === 4) for (let j = 0; j < 5; j++) { const p = at(3, j + 0.6, 0.014); piece(P, scale(0.085 - j * 0.008, 0.085), (u, v, q) => [p[0] + u, p[1] + v, p[2] - q], 0.014, j % 2 ? m.alt : m.edge, m.trim, { one: true, surf: HARD }); P.spike([p[0], p[1] + 0.03, p[2]], [p[0], p[1] + 0.06, p[2] - 0.075], 0.022, m.trim); }
   if (t === 5) { for (const i of [0, 2, 4, 6]) rib(i, m.trim, 0.02); for (const s of SIDES) P.spike([s * 0.2, Y + 0.03, -0.13], [s * 0.31, Y + 0.16, -0.17], 0.035, m.trim); }
   if (t === 6) for (const [i, j, len] of [[0.8, 0.4, 0.42], [2.6, 0.2, 0.56], [4.2, 0.5, 0.36], [5.3, 0.3, 0.48]]) { const p = at(i, j, 0.02); tongue(P, (u, v, q) => [p[0] + u + v * (i - 3) * 0.02, p[1] + v, p[2] + v * 0.09 - q], 0.055, 0.04, len, i % 2 > 1 ? m.alt : m.cloth, m.edge); }

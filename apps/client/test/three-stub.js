@@ -45,9 +45,10 @@ class Color {
 class Float32BufferAttribute { constructor(a, n) { this.array = Float32Array.from(a); this.itemSize = n; this.count = this.array.length / n; } }
 class BufferGeometry {
   attributes = {};
+  userData = {};
   setAttribute(k, a) { this.attributes[k] = a; return this; }
   computeVertexNormals() {}
-  computeBoundingSphere() {}
+  computeBoundingSphere() { this.boundingSphere = { radius: 0 }; }
   dispose() {}
   scale(x, y, z) { const p = this.attributes.position.array; for (let i = 0; i < p.length; i += 3) { p[i] *= x; p[i + 1] *= y; p[i + 2] *= z; } return this; }
 }

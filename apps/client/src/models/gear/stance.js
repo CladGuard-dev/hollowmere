@@ -144,7 +144,9 @@ export function sling(f, on) {
     f.home = w.parent;
     f.g.add(w);
     // behind a cloak or a quiver on the back, else close to the shoulders
-    w.position.set(x, y, f.cape || (f.bow && !f.bow.hip) ? -0.3 : -0.2);
+    // a cloak worn over a hip quiver stands further out, and a bow has to lie outside that too
+    const draped = f.cape && f.bow && f.bow.piece !== 'crossbow' ? 0.1 : 0;
+    w.position.set(x, y, f.cape || (f.bow && !f.bow.hip) ? -0.3 - draped : -0.2);
     w.rotation.set(rx, ry, rz, 'ZYX');
     if (f.bow) w.geometry = rangedFrame(f.bow.piece, f.bow.tier, f.bow.piece === 'crossbow' ? 2 : 0);
     f.gripped = false;
