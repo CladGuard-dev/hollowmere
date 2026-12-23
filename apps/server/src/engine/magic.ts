@@ -4,8 +4,8 @@
  * only replaces it when it can be paid for in full.
  */
 import {
-  ATTACK_SPELLS, FOCUS_TICKS, GILDING_RATE, HOME_CHANNEL_TICKS, HOME_COOLDOWN_MS, HOME_TOWN, ROOT_TICKS, SHARD_OF, SOUL_LINK_REFUND, SOUL_LINK_TICKS, TICK_MS, WARD_TICKS, WYRD_SPELLS, focusMax, levelForXp, spellPower,
-  type WyrdKey, type WyrdSpell,
+  ATTACK_SPELLS, FOCUS_TICKS, GILDING_RATE, HOME_CHANNEL_TICKS, HOME_COOLDOWN_MS, HOME_TOWN, ROOT_TICKS, SHARD_OF, SIGILS, SOUL_LINK_REFUND, SOUL_LINK_TICKS, SOUL_WICK_SAVE, WICKS, FOCUS_WICK_TICKS, socketsFor, TICK_MS, WARD_TICKS, WYRD_SPELLS, focusMax, levelForXp, spellPower,
+  type SigilKey, type WyrdKey, type WyrdSpell,
   type ClientPacket, type MagicElement, type ServerPacket, type ShardKey,
 } from '@hollowmere/shared';
 import type { GameData } from '@hollowmere/game-data';
@@ -19,7 +19,7 @@ import { createMemoryMagic, freshMagic, type MagicRow, type MagicStore } from '.
 
 export type MagicPacket = Extract<ClientPacket, { t: 'magic' }>;
 /** A spell that has been paid for and is on its way. */
-export interface Cast { tier: number; element: MagicElement; profile: AttackProfile }
+export interface Cast { tier: number; element: MagicElement; profile: AttackProfile; sigils: Set<string> }
 /** What spells have left on a creature, each as the tick it wears off. */
 export interface Held { rooted: number; chilled: number; sluggish: number; silenced: number; sundered: number; burn: number; burnBy: number; burnDamage: number }
 
@@ -74,7 +74,7 @@ export class Magic {
     if (!m || !d) return null;
     return {
       t: 'magic', spell: m.row.spell, focus: m.focus, max: focusMax(this.level(d, 'magic')), sigils: m.row.sigils,
-      wick: null, wickMs: 0, vial: null, vialMs: 0,
+      wick: m.row.wick, wickMs: m.row.wickTicks * TICK_MS, vial: null, vialMs: 0,
       ward: m.wardUntil > this.engine.tick ? m.wardHp : 0,
       linkMs: Math.max(0, m.linkUntil - this.engine.tick) * TICK_MS,
       homeMs: Math.max(0, (m.row.homeReadyAt?.getTime() ?? 0) - this.clock()),
@@ -94,6 +94,78 @@ export class Magic {
       const spell = WYRD_SPELLS.find((s) => s.key === pk.key);
       if (spell) this.wyrd(p, d, m, spell, pk);
     }
+    if (pk.action === 'use' && pk.slot !== undefined) return this.use(p, d, m, pk.slot);
+    if (pk.action === 'unsocket') return this.unsocket(p, d, m, String(pk.key));
+  }
+
+  /* ----- sigils and soul wicks ----- */
+
+  /** Sigils that count right now: as many as the staff in hand has sockets for. */
+  private sigils(d: PlayerData, m: Mine) {
+    const st = this.staff(d);
+    return new Set(st ? m.row.sigils.slice(0, socketsFor(st.tier)) : []);
+  }
+  private shardSave(p: PlayerState, m: Mine, sigils: Set<string>) {
+    const wick = Math.max(m.row.wickTicks > 0 ? WICKS[m.row.wick!]?.save ?? 0 : 0, this.gp.fair?.wickLit(p.id) ? SOUL_WICK_SAVE : 0);
+    return 1 - (1 - wick) * (sigils.has('sigil_save') ? 0.9 : 1);
+  }
+
+  /** Takes one item out of a pack slot, then records what it became. */
+  private consume(p: PlayerState, d: PlayerData, m: Mine, slot: number, key: string, then: () => void) {
+    m.busy = true;
+    this.gp.bg(p, this.gp.queue(p, d, async () => {
+      const { state } = await this.items.mutate(d.characterId, (c) => {
+        if (c.inventory[slot]?.item !== key) throw new L.ItemError('moved', 'That is no longer there.');
+        L.takeQty(c, slot, 1);
+      }, `magic.use`);
+      d.inv = state;
+      then();
+      this.save(p, d, m);
+      this.gp.sendItems(p, d);
+      this.send(p);
+    }).finally(() => { m.busy = false; }));
+  }
+  private use(p: PlayerState, d: PlayerData, m: Mine, slot: number) {
+    const key = d.inv.inventory[slot]?.item;
+    if (m.busy || !key) return;
+    const wick = WICKS[key], sigil = SIGILS[key as SigilKey];
+    const name = this.game.itemMap.get(key)!.name.toLowerCase();
+    if (wick) {
+      return this.consume(p, d, m, slot, key, () => {
+        m.row.wick = key;
+        m.row.wickTicks = wick.ticks;
+        this.gp.say(p, `The ${name} catches: ${Math.round(wick.save * 100)}% of casts spare their shards and Focus returns faster.`, 'good');
+      });
+    }
+    if (!sigil) return;
+    const st = this.staff(d);
+    const sockets = st ? socketsFor(st.tier) : 0;
+    if (!sockets) return this.gp.say(p, 'Wield a staff of yew or better: lesser woods hold no sigils.', 'bad');
+    if (m.row.sigils.includes(key)) return this.gp.say(p, `The ${sigil.name} sigil is already set.`, 'bad');
+    if (m.row.sigils.length >= sockets) return this.gp.say(p, `This staff holds ${sockets} sigil${sockets > 1 ? 's' : ''}. Take one out first.`, 'bad');
+    return this.consume(p, d, m, slot, key, () => {
+      m.row.sigils.push(key);
+      this.gp.say(p, `You set the ${sigil.name} sigil into your staff.`, 'good');
+    });
+  }
+  private unsocket(p: PlayerState, d: PlayerData, m: Mine, key: string) {
+    if (m.busy || !m.row.sigils.includes(key)) return;
+    if (d.inv.inventory.every((s) => s)) return this.gp.say(p, 'Your pack is full.', 'bad');
+    m.busy = true;
+    this.gp.bg(p, this.gp.queue(p, d, async () => {
+      const { state } = await this.items.mutate(d.characterId, (c) => L.addToInventory(this.game, c, key, 1), 'magic.unsocket');
+      d.inv = state;
+      m.row.sigils = m.row.sigils.filter((k) => k !== key);
+      this.save(p, d, m);
+      this.gp.sendItems(p, d);
+      this.send(p);
+    }).finally(() => { m.busy = false; }));
+  }
+  private burnWick(p: PlayerState, m: Mine) {
+    if (m.row.wickTicks <= 0 || --m.row.wickTicks > 0) return;
+    this.gp.say(p, `Your ${this.game.itemMap.get(m.row.wick!)!.name.toLowerCase()} gutters out.`);
+    m.row.wick = null;
+    this.send(p);
   }
 
   /* ----- the Wyrd book: utility spells, all paid in astral shards ----- */
@@ -352,7 +424,8 @@ export class Magic {
     }
     m.short = null;
     m.focus -= spell.focus;
-    this.spend(p, d, m, shard, spell.shards);
+    const sigils = this.sigils(d, m), save = this.shardSave(p, m, sigils);
+    if (!save || this.rand() >= save) this.spend(p, d, m, shard, spell.shards);
     this.send(p);
     const tier = m.row.spell, el = staff.element;
     const profile: AttackProfile = {
@@ -360,10 +433,10 @@ export class Magic {
       element: el,
       shot: el,
       maxHit: Math.round(base.maxHit * spellPower(tier)),
-      speed: Math.max(MIN_CAST_TICKS, base.speed - (tier === 1 && el === 'air' ? 1 : 0)),
-      pierce: tier === 7 || tier === 8 ? 0.2 : 0,
+      speed: Math.max(MIN_CAST_TICKS, base.speed - (tier === 1 && el === 'air' ? 1 : 0) - (sigils.has('sigil_swift') ? 1 : 0)),
+      pierce: 1 - (tier === 7 || tier === 8 ? 0.8 : 1) * (sigils.has('sigil_pierce') ? 0.85 : 1),
     };
-    return { tier, element: el, profile };
+    return { tier, element: el, profile, sigils };
   }
 
   /** Takes shards from the pack. */
@@ -399,6 +472,12 @@ export class Magic {
     const others = (range: number, limit: number) => this.gp.combat.around(m, range).slice(0, limit);
     if (tier === 8) for (const o of others(1, 8)) { this.gp.combat.harm(p, o, this.gp.combat.strike(c.profile, o), el); if (!o.dead) this.afflict(p, o, tier, el); }
     else if (el === 'air' && (tier === 4 || tier === 7)) for (const o of others(2, tier === 4 ? 1 : 2)) this.gp.combat.harm(p, o, Math.max(1, Math.round(dmg * 0.6)), el);
+    if (c.sigils.has('sigil_splash') && tier !== 8) for (const o of others(1, 8)) this.gp.combat.harm(p, o, Math.max(1, Math.round(dmg * 0.3)), el);
+    const d = c.sigils.has('sigil_leech') ? this.gp.data.get(p.id) : undefined;
+    if (d) {
+      const max = this.level(d, 'hitpoints'), heal = Math.min(max - d.hp, Math.floor(dmg * 0.1 + this.rand()));
+      if (heal > 0) { d.hp += heal; p.send({ t: 'hp', hp: d.hp, max }); }
+    }
   }
   private afflict(p: PlayerState, m: Monster, tier: number, el: MagicElement) {
     const h = this.effects(m.id), now = this.engine.tick;
@@ -436,6 +515,8 @@ export class Magic {
     }
     for (const p of this.engine.players.values()) {
       this.timers(p, now);
+      const m = this.mine.get(p.id);
+      if (m) this.burnWick(p, m);
       this.regen(p, now);
     }
   }
@@ -443,7 +524,8 @@ export class Magic {
     const m = this.mine.get(p.id), d = this.gp.data.get(p.id);
     if (!m || !d) return;
     const max = focusMax(this.level(d, 'magic'));
-    const gain = now % FOCUS_TICKS === 0 ? 1 : 0;
+    const lit = m.row.wickTicks > 0 || !!this.gp.fair?.wickLit(p.id);
+    const gain = (now % FOCUS_TICKS === 0 ? 1 : 0) + (lit && now % FOCUS_WICK_TICKS === 0 ? 1 : 0);
     if (gain && m.focus < max) {
       m.focus = Math.min(max, m.focus + gain);
       this.send(p);

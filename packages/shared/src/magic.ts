@@ -98,6 +98,8 @@ export const WICKS: Record<string, { save: number; ticks: number }> = {
   silk_wick: { save: 0.18, ticks: 2500 },
   wraith_wick: { save: 0.25, ticks: 3000 },
 };
+/** What the Solstice Fair's soul wick gives while it burns: a shard saved this often, and the same quicker Focus. */
+export const SOUL_WICK_SAVE = 0.2;
 /** Ten minutes. */
 export const VIAL_TICKS = 1000;
 export const VIAL_STRENGTHS = [

@@ -237,3 +237,39 @@ describe('utility spells', () => {
     expect(await pl.has('ash_logs')).toBe(0);
   });
 });
+
+describe('sigils and soul wicks', () => {
+  const use = (pl: Player, slot: number) => send(pl, { t: 'magic', action: 'use', slot });
+
+  it('set sigils only into staffs with sockets, up to their number, and give them back', async () => {
+    const poor = await spawn({ inv: [['sigil_swift', 1]], weapon: 'ash_staff' });
+    await use(poor, 0);
+    expect(await poor.has('sigil_swift')).toBe(1);
+    const pl = await spawn({ inv: [['sigil_swift', 1], ['sigil_leech', 1]], weapon: 'yew_staff' });
+    await use(pl, 0);
+    await use(pl, 1);
+    expect(pl.state().sigils).toEqual(['sigil_swift']);
+    expect(await pl.has('sigil_leech')).toBe(1);
+    await send(pl, { t: 'magic', action: 'unsocket', key: 'sigil_swift' });
+    expect(pl.state().sigils).toEqual([]);
+    expect(await pl.has('sigil_swift')).toBe(1);
+  });
+
+  it('light a wick: shards saved some of the time and Focus back faster', async () => {
+    const pl = await spawn({ inv: [['wraith_wick', 1], ['ember_shard', 10]], weapon: 'ash_fire_staff' });
+    await use(pl, 0);
+    expect(pl.state().wick).toBe('wraith_wick');
+    await send(pl, { t: 'magic', action: 'spell', key: '1' });
+    roll = 0;
+    const m = face(pl, 'thornwolf');
+    await send(pl, { t: 'attack', npcId: m.id });
+    await run(3);
+    expect(await pl.has('ember_shard')).toBe(10);
+  });
+
+  it('are made from their parts', () => {
+    for (const key of ['cut_sigil_blank', 'inscribe_sigil_splash', 'dip_tallow_wick', 'dip_silk_wick', 'dip_wraith_wick']) {
+      expect(loadGameData().recipes.some((r) => r.key === key)).toBe(true);
+    }
+  });
+});

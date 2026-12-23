@@ -640,6 +640,7 @@ function itemMenu(i){const s=S.inv[i];if(!s)return;const d=I[s.id];
     const pack=GD.recipes.filter(r=>r.station==='pack'&&r.inputs.some(x=>x.item===s.id));
     if(pack.length){const skills=new Set(pack.map(r=>r.skill));o.push([skills.has('fletching')&&skills.has('crafting')?'Craft / Fletch…':skills.has('fletching')?'Fletch…':'Craft…',()=>openPackCraft(s.id)])}
     {const use=k=>()=>NET.fair('use',{key:k}),F={soul_wick:'Light',cider_vial:'Coat staff orb',candy_wrap:fair.state?.candy?'Unwrap staff':'Wrap staff',frostbeard_hood:'Unhook beard',frostbeard_cap:'Hook on beard'};if(F[s.id])o.push([F[s.id],use(s.id)]);
+      const m=magicUI.useLabel(s.id);if(m)o.push([m,()=>NET.magic('use',{slot:i})]);
       if(s.id==='snowball_sack')o.push(['Throw',()=>msg('Tap a Frost Imp to pelt it, or long-press a player and choose Pelt.')])}
     if(s.id==='revel_cracker'||s.id==='yule_cracker')o.push(['Pull with…',()=>{const by=[...remotes.values()].filter(r=>cheb(P.x,P.y,r.x,r.y)<=4).sort((a,b)=>cheb(P.x,P.y,a.x,a.y)-cheb(P.x,P.y,b.x,b.y))[0];if(!by)return msg('A cracker takes two. Stand beside somebody first.','bad');revel.offer(by.id,s.id)}]);
     o.push(['Examine',()=>msg(examine(s))]);o.push(['Drop',()=>NET.item(i,'drop')]);o.push(['Cancel',()=>{}]);return showSheet(d,o)}
@@ -840,7 +841,7 @@ function openStation(kind,shrineKind){stationKind=shrineKind||null;ctx='station:
     recipes=recipes.filter(r=>stationTab==='whips'?whip(r):!whip(r)&&(ensureItem(r.output.item).look?.material||'tools')===stationTab);
     intro=stationTab==='whips'?`Smithing ${L('smithing')}. A whip takes its component, bars, logs, cloth and orbs.`:stationTab==='tools'?`Smithing ${L('smithing')}. Spare tools, to use or to sell. Your toolbelt already holds one of each.`:`Smithing ${L('smithing')}. You carry ${count(stationTab+'_bar')} ${esc(ensureItem(stationTab+'_bar').n.toLowerCase())}s.`}
   else if(kind==='loom'){title='Loom';recipes=GD.recipes.filter(r=>r.station==='loom');intro=`Crafting ${L('crafting')}. Two threads weave into one cloth.`}
-  else if(kind==='altar'){title='Arcane altar';recipes=GD.recipes.filter(r=>r.station==='altar');intro=`Magic ${L('magic')}. Socket an elemental orb into a basic staff.`}
+  else if(kind==='altar'){title='Arcane altar';recipes=GD.recipes.filter(r=>r.station==='altar');intro=`Magic ${L('magic')}. Socket an elemental orb into a basic staff, split astral shards or inscribe a sigil.`}
   else if(kind==='shrine'){const el=shrineKind||'fire';title=el[0].toUpperCase()+el.slice(1)+' shrine';recipes=GD.recipes.filter(r=>r.station==='shrine'&&r.shrine===el);intro=`Magic ${L('magic')}. Charge a blank orb with ${el}.`}
   recipes.sort((a,b)=>a.level-b.level||a.key.localeCompare(b.key));
   const extra=kind==='altar'?`<div class="list"><div class="li"><span><b>Arcane emporium</b><br><small class="muted">The arcanist here sells blank and elemental orbs.</small></span><button data-emporium="1">Trade</button></div></div>`:'';
@@ -1566,7 +1567,7 @@ const magicUI=makeMagicUI({net:NET,esc,msg:(...a)=>msg(...a),level:k=>L(k),count
   pack:()=>S.inv.map(s=>s&&{id:s.id,value:ensureItem(s.id).gd?.value??0,tradeable:ensureItem(s.id).gd?.tradeable!==false}),dialog:(html,bind)=>dialog(html,bind&&(()=>bind(box))),closeDlg:()=>closeDlg(),
   staff:()=>{const d=S.eq8[0]&&ensureItem(S.eq8[0]).gd;return d?.equip?.weaponType==='staff'?{element:d.equip.element??null,tier:d.look?.tier??1,key:S.eq8[0]}:null},
   online:()=>NET.online,orbs:document.getElementById('orbs'),open:()=>document.querySelector('#tabs [data-t=spells]').click(),rerender:()=>{if(tab==='spells')render()}});
-const fair=createFair({THREE,scene,camera,net:NET,layout:fairLayout(WG),glowTex:glowDot,
+const fair=createFair({THREE,scene,camera,net:NET,layout:fairLayout(WG),glowTex:glowDot,wickLit:()=>magicUI.wickLit(),
   sfx:{whoosh:()=>fairTone(520,.18,'sine',.04,-300),thud:()=>fairTone(130,.12,'triangle',.09,-60),bell:()=>[0,.18,.36].forEach((d,i)=>fairTone([988,1175,1480][i],1.1,'sine',.07,0,d)),
     choir:()=>[[262,330,392],[294,370,440],[349,440,523],[392,494,587]].forEach((ch,i)=>ch.forEach(f=>fairTone(f,1.3,'triangle',.035,2,i*.95)))},
   dialog:(...a)=>dialog(...a),box:document.getElementById('box'),dialogOpen:()=>dlg.classList.contains('open'),closeDlg:()=>closeDlg(),msg:(...a)=>msg(...a),hint:t=>setHint(t),esc,icon:k=>icon(k),count:k=>count(k),
