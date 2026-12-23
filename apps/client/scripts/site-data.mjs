@@ -1,5 +1,5 @@
 // Works out every list on the website's World map and New player guide from the game's own data and code:
-//   node scripts/site-data.mjs     (after pnpm build) writes src/site/map-data.json and the gen blocks in guide.html
+//   node scripts/site-data.mjs     (after pnpm build) writes src/site/map-data.json, the gen blocks in guide.html and the skill count in index.html
 // test/site-data.test.js runs the same functions and fails when the committed files have gone stale.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { loadGameData, METALS, WOODS, HIDES, FABRICS, TIER_LEVELS, COURT_DEED, RENOWN_BY_TIER, standingRule } from '@hollowmere/game-data';
@@ -301,12 +301,17 @@ export function guideHtml(html) {
   return out;
 }
 
+/** index.html with its count of skills brought up to date. It sits in a meta description too, where a data-f span cannot go. */
+export const indexHtml = (html) => html.replace(/\d+ skills/g, `${game.skills.length} skills`);
+
 export const mapJson = () => JSON.stringify(mapData()) + '\n';
 export const GUIDE = new URL('../guide.html', import.meta.url);
+export const INDEX = new URL('../index.html', import.meta.url);
 export const MAP_JSON = new URL('../src/site/map-data.json', import.meta.url);
 
 if (process.argv[1] === new URL(import.meta.url).pathname) {
   writeFileSync(MAP_JSON, mapJson());
   writeFileSync(GUIDE, guideHtml(readFileSync(GUIDE, 'utf8')));
+  writeFileSync(INDEX, indexHtml(readFileSync(INDEX, 'utf8')));
   console.log('site-data: written');
 }
