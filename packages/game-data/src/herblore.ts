@@ -56,3 +56,13 @@ export const brewRecipes: In<typeof Recipe>[] = BREWS.map((b) => ({
   inputs: [{ item: `herb_${b.herb}`, qty: 1 }, { item: 'glass_vial', qty: 1 }, ...(b.extra ? [{ item: b.extra[0], qty: b.extra[1] }] : [])],
   output: { item: b.key, qty: 1 },
 }));
+
+/**
+ * With the pestle and mortar (quest E35) three herbs stretch to four draughts. The XP is that of the three
+ * herbs, so grinding saves herbs and gives no more Herblore for them.
+ */
+export const pestleRecipes: In<typeof Recipe>[] = BREWS.filter((b) => !b.extra).map((b) => ({
+  key: `grind_${b.key}`, skill: 'herblore', station: 'pestle', level: b.level, xp: b.xp * 3,
+  inputs: [{ item: `herb_${b.herb}`, qty: 3 }, { item: 'glass_vial', qty: 4 }],
+  output: { item: b.key, qty: 4 },
+}));

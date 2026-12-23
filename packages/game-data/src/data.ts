@@ -1,7 +1,7 @@
 import type { z } from 'zod';
 import type { Achievement, Crop, Item, Npc, Quest, ResourceNode, Recipe, Shop, Skill, SkillActivity, TaskTemplate } from './schema.js';
 import { gearItems, gearRecipes, TIER_LEVELS, WOODS } from './gear.js';
-import { brewItems, brewRecipes, herbItems, herbNodes } from './herblore.js';
+import { brewItems, brewRecipes, herbItems, herbNodes, pestleRecipes } from './herblore.js';
 import { fishItems, fishingRecipes, fishNodes, rodItems } from './fishing.js';
 
 type In<T extends z.ZodTypeAny> = z.input<T>;
@@ -207,6 +207,7 @@ export const recipes: In<typeof Recipe>[] = [
   { key: 'smelt_bellows_blacksteel', skill: 'smithing', station: 'bellows', level: 30, xp: 68, inputs: [{ item: 'iron_ore', qty: 2 }, { item: 'coal', qty: 4 }], output: { item: 'blacksteel_bar', qty: 2 }, tool: 'tongs' },
   ...fishingRecipes,
   ...brewRecipes,
+  ...pestleRecipes,
 ];
 
 /** Crops for the Farming skill: sow the seed in a patch, wait, harvest. Times are real minutes — farming is the slow skill. */

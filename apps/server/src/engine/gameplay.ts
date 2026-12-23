@@ -1055,7 +1055,7 @@ export class Gameplay {
     const o = this.objectAt(tile);
     if (o?.t === 'gate') return this.useGate(p, d);
     const u = o?.t === 'works' ? unlockMap.get(o.k!) : undefined;
-    if (!u) return;
+    if (!u || u.kind === 'belt') return; // a belt tool stands nowhere
     const why = this.shut(d, u);
     if (why) return this.say(p, why, 'bad');
     if (u.kind === 'station') return this.say(p, 'Choose what to make.');
@@ -1769,7 +1769,10 @@ export class Gameplay {
     const r = this.game.recipes.find((x) => x.key === key && (['anvil', 'pack', 'altar', 'loom', 'shrine'].includes(x.station) || unlockMap.has(x.station)));
     if (!r || !r.output) return this.say(p, "You can't make that.", 'bad');
     const works = unlockMap.get(r.station);
-    if (works) {
+    if (works?.kind === 'belt') {
+      const why = this.shut(d, works);
+      if (why) return this.say(p, why, 'bad');
+    } else if (works) {
       const at = this.nearbyObject(p, 'works', works.key);
       if (at === null) return this.say(p, `You need to be at ${works.label.replace(/^The/, 'the')}.`, 'bad');
       const why = this.shut(d, works);
@@ -1791,7 +1794,7 @@ export class Gameplay {
       for (const i of r.inputs) L.removeFromInventory(c, i.item, i.qty);
       L.addToInventory(this.game, c, r.output!.item, r.output!.qty);
     }, () => {
-      const verb = works ? 'make' : r.station === 'anvil' ? 'forge' : r.station === 'altar' ? 'socket the orb and make' : r.station === 'shrine' ? 'charge' : r.station === 'loom' ? 'weave' : r.skill === 'fletching' ? 'carve' : r.output!.item === 'blank_orb' ? 'cut' : 'stitch';
+      const verb = works?.kind === 'belt' ? 'grind' : works ? 'make' : r.station === 'anvil' ? 'forge' : r.station === 'altar' ? 'socket the orb and make' : r.station === 'shrine' ? 'charge' : r.station === 'loom' ? 'weave' : r.skill === 'fletching' ? 'carve' : r.output!.item === 'blank_orb' ? 'cut' : 'stitch';
       this.say(p, `You ${verb} ${/^[aeiou]/i.test(out.name) ? 'an' : 'a'} ${out.name}.`, 'good');
       this.bg(p, this.bump(p, d, `make_${r.key}`));
       return this.grantXp(p, d, r.skill, r.xp);
