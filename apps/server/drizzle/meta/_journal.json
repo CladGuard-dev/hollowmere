@@ -127,6 +127,13 @@
       "when": 1797960000000,
       "tag": "0017_solstice_fair",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798132800000,
+      "tag": "0019_last_trade",
+      "breakpoints": true
     }
   ]
 }

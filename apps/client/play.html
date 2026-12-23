@@ -164,6 +164,7 @@ input[type=checkbox]{appearance:none;flex:none;width:24px;height:24px;margin:0;b
       <button class="orb" id="hpo" style="--c:#c8382e;--p:100" aria-label="Hitpoints">10</button>
       <button class="orb" id="runb" style="--c:#d6a52a;--p:100" aria-label="Toggle run">100</button>
       <button class="orb" id="cbo" style="--c:#4a8ad0;--p:100" aria-label="Combat level">3</button>
+      <button class="orb" id="mko" style="--c:#8a6a34;--p:100" aria-label="Ground markers" title="Ground markers"><svg class="mkic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 14l9 5 9-5"/></svg></button>
     </div>
     <div id="hint"></div>
     <div id="zone"></div>
@@ -244,6 +245,33 @@ button.slot:hover{border-color:var(--brass)}
 .tag.done{background:#2f6b3a}.tag.go{background:#7a5a14}
 #panel button:not(.slot):not(.sk),#box button:not(.slot){background:linear-gradient(#3a2818,#2a1c10);border:1px solid var(--brass2);color:var(--ink2);border-radius:8px}
 .sel{background:linear-gradient(#e2b85a,#b68a35)!important;color:#24170a!important;border-color:#f3d48a!important}
+/* ground markers: the button, and a swatch for each kind that matches what is painted on the ground */
+.orb svg.mkic{opacity:1;width:20px;height:20px;color:#e7cf96}
+#mko.on{border-color:#f3d48a;box-shadow:0 0 0 2px var(--wood),0 0 9px 2px #e39b38aa}
+.li.mk{min-height:52px;cursor:pointer}.li.mk>span{flex:1;min-width:0;font-size:14px;color:var(--ink2)}.li.mk input{width:24px;height:24px;flex:none;accent-color:#c59b52}
+.li.mk i{flex:none;width:28px;height:28px;border-radius:3px;background:#3f4a24}
+.li.mk i.mk-safe{background:linear-gradient(45deg,transparent 36%,#d8e878 36% 64%,transparent 64%),#60802488;border:2px solid #b4cc4a}
+.li.mk i.mk-fish{background:radial-gradient(circle,transparent 45%,#4fb6cf 46% 60%,transparent 61%),#18647c;border:2px dashed #e39b38}
+.li.mk i.mk-nodes{background:#c59b5238;border:3px dashed #e39b38}
+.li.mk i.mk-boss{background:repeating-linear-gradient(135deg,#8c1e0e 0 5px,#e36428 5px 8px);border:2px solid #a8321c}
+/* prices inside the Exchange's screens */
+#box .li button.pplink{display:inline-block;min-height:32px;margin:2px 0 0;padding:0;background:none;border:0;border-radius:4px;font:600 12px/1.3 Inter,Manrope,system-ui,sans-serif;color:#e39b38;text-align:left;cursor:pointer}
+#box .li button.pplink i{font-style:normal;color:#c59b52;text-decoration:underline;white-space:nowrap}
+.pp{margin:6px 0 10px;padding:8px;background:#150c05cc;border:2px solid #c59b52;border-radius:8px;font-family:Inter,Manrope,system-ui,sans-serif}
+.pphead{display:flex;align-items:center;gap:8px}.pphead img{width:32px;height:32px}.pphead h3{flex:1;min-width:0;margin:0;font:700 17px Cinzel,Georgia,serif;color:#e7cf96}
+#box .pphead button{width:44px;height:40px;padding:0;flex:none}
+#box .pp p.pplast{margin:4px 0;font-size:13px}.pplast b{color:#e39b38}
+.pptabs{display:flex;gap:6px;margin:4px 0 6px}#box .pptabs button{flex:1;min-height:40px;font-size:13px}#box .pptabs button[aria-pressed=true]{background:#c59b52;color:#22160a;border-color:#f3d48a}
+.pp .plot svg{display:block;max-width:100%;touch-action:pan-y}
+.pp .plot text{fill:#bba981;font:12px Inter,Manrope,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.pp .plot .grid{stroke:#a87a3e44;stroke-dasharray:5 5}.pp .plot .area{fill:#e39b3826}
+.pp .plot .buy{fill:none;stroke:#e39b38;stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
+.pp .plot .sell{fill:none;stroke:#b9ab90;stroke-width:2;stroke-dasharray:6 5}
+.pp .plot .dot{fill:#ffd27a;stroke:#3a2208;stroke-width:1.5}.pp .plot .sdot{fill:#b9ab90}
+.pp .plot .cursor{stroke:#c59b52;stroke-width:1}.pp .plot .pick{fill:none;stroke:#fff3cf;stroke-width:2.5}
+#box .pp p.tip{margin:2px 4px;min-height:1.4em;font-size:12px;color:#e7cf96;text-align:center}
+.pp .plot::after{content:'━  Price to buy      ┅  Price you get';white-space:pre-wrap;display:block;text-align:center;font-size:12px;color:#bba981}
+#box .pp p.ppnote{margin:4px 0 0;font-size:12px;text-align:center;color:#bba981}
 #dlg{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:5;padding:10px}
 #dlg.open{display:flex}
 #dlg.side{background:transparent;justify-content:flex-end;align-items:flex-start;pointer-events:none}

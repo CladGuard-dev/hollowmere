@@ -10,6 +10,8 @@ import { makeWorldMap } from './worldmap.js';
 import { makeSkillGuide } from './skill-guide.js';
 import { teleportTable, deepwildCanFight, round2, showStat, DEEPWILD_TELEPORT_MAX_LEVEL, CANDY_MARK } from '@hollowmere/shared';
 import { makeGate, WARN_DISTANCE } from './deepwild-gate.js';
+import { makeMarkers, MARKER_KINDS } from './markers.js';
+import { makePricePanel } from './price-panel.js';
 import { makeDeepwildUI } from './deepwild-ui.js';
 import { borderGeo, scorch } from './border.js';
 import { NET } from './net.ts';
@@ -188,9 +190,12 @@ const DIRS8=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
 let SPAWN;
 const passable=(x,y)=>{const t=tl(x,y);if(t===1||t===5||t===9||t===12)return false;return !obj[id(x,y)]&&!fairRef?.blocks(id(x,y))};
 let fairRef=null; /* the Solstice Fair, once made: its props shut a few tiles while it stands */
+let markers=null,markTick=0; /* ground markers, made once there is a server view to mark */
 const DIRS=DIRS8;
 /* paths are searched in a window round the walker (the same code the server runs) */
 const world=new World(WG);
+/* the ground markers judge shots and paths on the map as the server holds it, where a felled tree still stands in the way */
+const markWorld=new World({...WG,obj:WG.obj.slice()});markWorld.overlay={has:i=>!!fairRef?.blocks(i)};
 const bfs=(sx,sy,goal,limit=20000)=>world.findPath(sx,sy,goal,limit,true);
 function findSpot(x0,y0,x1,y1,ok){for(let i=0;i<400;i++){const x=R(x0,x1),y=R(y0,y1);if(passable(x,y)&&(!ok||ok(x,y)))return[x,y]}return[x0,y0]}
 SPAWN=[world.spawn.x,world.spawn.y];
@@ -595,13 +600,13 @@ function render(){hud();$('ptn').textContent=TABN[tab];
     <div class="q"><h3>Ember of the Warden ${st(S.q.ember,2)}</h3><p class="muted">${S.q.supper<2?"Finish Mabry's Supper first.":S.q.ember===0?'Elder Mabry has another request.':S.q.ember===1?(count('ember')?'Bring the ember back to Mabry.':`Defeat the Stone Warden in Warden's Hollow, far to the ${WARDEN?dirName(...WARDEN):'wilds'} of Hollowmere, and take its ember. It is marked on your Map.`):'The Wardenfire blade is yours.'}</p></div>`}
   else if(tab==='menu'){panel.innerHTML=`<h3 style="color:var(--ink2)">How to play</h3><p class="muted">Tap the ground to walk. Tap trees, rocks, water, monsters and people to use them; you keep working until you stop. Long-press or right-click anything for more options. Drag to turn the camera, pinch or scroll to zoom, and tap the minimap to walk to that spot.</p>
     ${NET.online?'<p class="muted">To report a player, long-press them or tap their name in chat. Forum posts have a Report button.</p>':''}
-    <div class="row" style="margin:8px 0"><button id="obelt" style="min-height:44px">Toolbelt</button><button id="oloot" style="min-height:44px">Loot filter</button><label class="row" style="min-height:44px;margin:0"><input type="checkbox" id="oqbar" ${beltUI.shown()?'checked':''} style="width:22px;height:22px"> Quick bar</label></div>
+    <div class="row" style="margin:8px 0"><button id="obelt" style="min-height:44px">Toolbelt</button><button id="oloot" style="min-height:44px">Loot filter</button><button id="omarks" style="min-height:44px">Ground markers</button><label class="row" style="min-height:44px;margin:0"><input type="checkbox" id="oqbar" ${beltUI.shown()?'checked':''} style="width:22px;height:22px"> Quick bar</label></div>
     <div class="row" style="margin:8px 0"><button id="lk">Change look</button><button id="fbtn">Forum</button>${NET.online?`<button id="lo2" class="sel">Log out</button>`:''}</div>
     <div class="row" style="margin:8px 0"><label style="flex:1">Graphics quality <select id="qsel"><option value="auto">Auto (recommended)</option><option value="high">High — best looking</option><option value="medium">Medium</option><option value="low">Low — fastest</option></select></label></div>
     ${NET.online?`<p class="muted">You are playing online. Your progress saves to your account automatically — there is no save button to press. Log out takes you back to the start screen.</p>`
     :`<div class="row"><button id="sv">Save now</button><button id="rs">Start over</button></div><p class="muted" id="svm">Progress saves in this browser every 15 seconds.</p>`}`;
     $('lk').onclick=()=>openCreate();
-    $('obelt').onclick=()=>beltUI.openPanel();$('oloot').onclick=()=>loot.open();$('oqbar').onchange=e=>beltUI.setBar(e.target.checked);
+    $('obelt').onclick=()=>beltUI.openPanel();$('oloot').onclick=()=>loot.open();$('omarks').onclick=()=>openMarkers();$('oqbar').onchange=e=>beltUI.setBar(e.target.checked);
     $('fbtn').onclick=()=>openForum();
     {const qs=$('qsel');qs.value=QMODE;qs.onchange=()=>{QMODE=qs.value;try{localStorage.setItem('hm_quality',QMODE)}catch(e){}applyQuality();msg(`Graphics quality: ${qs.options[qs.selectedIndex].text}.`,'good')}}
     if(NET.online)$('lo2').onclick=()=>confirmLogout();
@@ -676,7 +681,7 @@ function equip(i){const k=S.inv[i].id,d=ensureItem(k);
 
 const dlg=$('dlg'),box=$('box');
 function dialog(html,bind,wide,side){box.classList.remove('bt');box.classList.toggle('wide',!!wide);dlg.classList.toggle('side',!!side);box.innerHTML='<div class="in">'+html+'<div class="row" style="justify-content:flex-end"><button data-close>Close</button></div></div>';dlg.classList.add('open');box.querySelectorAll('[data-close]').forEach(b=>b.onclick=closeDlg);bind&&bind()}
-function closeDlg(){if(typeof tradeState!=='undefined'&&tradeState&&tradeState.state==='open'&&NET.online)NET.trade('cancel');dlg.classList.remove('open');dlg.classList.remove('side');ctx=null;render()}
+function closeDlg(){if(typeof tradeState!=='undefined'&&tradeState&&tradeState.state==='open'&&NET.online)NET.trade('cancel');dlg.classList.remove('open');dlg.classList.remove('side');ctx=null;prices.close();render()}
 dlg.onclick=e=>{if(e.target===dlg)closeDlg()};
 /* ---------- toolbelt, quick bar, loadouts and loot filter (their own modules; this is what they may touch) ---------- */
 const beltDialog=(html,bind)=>{dialog(html,bind);box.classList.add('bt')};
@@ -785,25 +790,28 @@ function openTrade(){const st=tradeState;if(!st)return;ctx='trade';
 /* Online shop: the server owns the stock, prices and coins. Stock is fixed; the pack list re-renders on every items packet. */
 let shopState=null;
 let listingsState=null,lastPending=null;
-function openListings(){if(!listingsState)return;ctx='listings';const st=listingsState;const mineIds=new Set(st.mine.map(r=>r[0]));
+/* prices inside the Exchange's screens (price-panel.js); `brokers` is which screen to draw again */
+const prices=makePricePanel({box,esc,name:k=>ensureItem(k).n,icon:k=>icon(k),dealt:k=>{const gd=ensureItem(k).gd;return!!gd&&k!=='coins'&&gd.tradeable!==false&&gd.value>0},
+  history:(k,days)=>NET.priceHistory(k,days),redraw:()=>{if(ctx==='shopon')openShopOnline();else if(ctx==='listings')openListings()}});
+function openListings(){if(!listingsState)return;if(ctx!=='listings')prices.close();ctx='listings';const st=listingsState;const mineIds=new Set(st.mine.map(r=>r[0]));
   const typed={};box.querySelectorAll('input[id^="lq"],input[id^="lp"]').forEach(inp=>{typed[inp.id]=inp.value});
-  const buyRows=st.listings.filter(r=>!mineIds.has(r[0])).map(([id,k,q,price,seller])=>{ensureItem(k);return`<div class="li"><img src="${icon(k)}" alt=""><span>${esc(I[k].n)}${q>1?' ×'+q:''}<br><small class="muted">${price} coins each · sold by ${esc(seller)}</small></span><button data-lbuy="${id}" data-q="1">Buy 1</button>${q>1?`<button data-lbuy="${id}" data-q="${q}">Buy all</button>`:''}</div>`}).join('');
-  const mineRows=st.mine.map(([id,k,q,price])=>{ensureItem(k);return`<div class="li"><img src="${icon(k)}" alt=""><span>${esc(I[k].n)}${q>1?' ×'+q:''}<br><small class="muted">${price} coins each</small></span><button data-lcancel="${id}">Take down</button></div>`}).join('');
-  const sellRows=S.inv.map((s,sl)=>{if(!s||s.id==='coins')return'';ensureItem(s.id);const d=I[s.id];if(d.gd&&d.gd.tradeable===false)return'';return`<div class="li" style="flex-wrap:wrap"><img src="${icon(s.id)}" alt=""><span>${esc(d.n)}${s.n>1?' ×'+s.n:''}<br><small class="muted">worth ${d.v||0} coins</small></span><span style="flex:1 1 100%;display:flex;gap:6px;align-items:center;justify-content:flex-end"><small class="muted">Qty</small><input type="number" min="1" max="${s.n}" value="${typed['lq'+sl]??s.n}" id="lq${sl}" style="width:56px" aria-label="How many to list"><small class="muted">Coins each</small><input type="number" min="1" value="${typed['lp'+sl]??Math.max(1,d.v||1)}" id="lp${sl}" style="width:76px" aria-label="Price per item in coins"><button data-llist="${sl}">List</button></span></div>`}).join('');
-  dialog(`<h2>Grand Trade Exchange — the board</h2><p class="muted">Players sell to players here. Listed items are held by the Exchange until they sell or you take them down; sale coins wait here for you to collect. You carry ${count('coins')} coins.</p>${st.pending>0?`<div class="row" style="margin-top:0"><b style="color:var(--ink2)">${st.pending} coins from your sales are waiting.</b><button data-lcollect="1" class="sel">Collect</button></div>`:''}<div class="bcols"><div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">For sale</b></div><div class="list">${buyRows||'<p class="muted">Nothing is listed right now.</p>'}</div><div class="row"><b style="color:var(--ink2)">Your listings</b></div><div class="list">${mineRows||'<p class="muted">You have nothing listed.</p>'}</div></div><div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">Sell from your pack</b></div><div class="list">${sellRows||'<p class="muted">Nothing to sell.</p>'}</div></div></div>`,()=>{
+  const buyRows=st.listings.filter(r=>!mineIds.has(r[0])).map(([id,k,q,price,seller])=>{ensureItem(k);return`<div class="li"><img src="${icon(k)}" alt=""><span>${esc(I[k].n)}${q>1?' ×'+q:''}<br><small class="muted">${price} coins each · sold by ${esc(seller)}</small><br>${prices.hint(k)}</span><button data-lbuy="${id}" data-q="1">Buy 1</button>${q>1?`<button data-lbuy="${id}" data-q="${q}">Buy all</button>`:''}</div>`}).join('');
+  const mineRows=st.mine.map(([id,k,q,price])=>{ensureItem(k);return`<div class="li"><img src="${icon(k)}" alt=""><span>${esc(I[k].n)}${q>1?' ×'+q:''}<br><small class="muted">${price} coins each</small><br>${prices.hint(k)}</span><button data-lcancel="${id}">Take down</button></div>`}).join('');
+  const sellRows=S.inv.map((s,sl)=>{if(!s||s.id==='coins')return'';ensureItem(s.id);const d=I[s.id];if(d.gd&&d.gd.tradeable===false)return'';return`<div class="li" style="flex-wrap:wrap"><img src="${icon(s.id)}" alt=""><span>${esc(d.n)}${s.n>1?' ×'+s.n:''}<br><small class="muted">worth ${d.v||0} coins</small><br>${prices.hint(s.id)}</span><span style="flex:1 1 100%;display:flex;gap:6px;align-items:center;justify-content:flex-end"><small class="muted">Qty</small><input type="number" min="1" max="${s.n}" value="${typed['lq'+sl]??s.n}" id="lq${sl}" style="width:56px" aria-label="How many to list"><small class="muted">Coins each</small><input type="number" min="1" value="${typed['lp'+sl]??Math.max(1,d.v||1)}" id="lp${sl}" style="width:76px" aria-label="Price per item in coins"><button data-llist="${sl}">List</button></span></div>`}).join('');
+  dialog(`<h2>The Exchange — the board</h2>${prices.html()}<p class="muted">Players sell to players here. Listed items are held by the Exchange until they sell or you take them down; sale coins wait here for you to collect. You carry ${count('coins')} coins.</p>${st.pending>0?`<div class="row" style="margin-top:0"><b style="color:var(--ink2)">${st.pending} coins from your sales are waiting.</b><button data-lcollect="1" class="sel">Collect</button></div>`:''}<div class="bcols"><div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">For sale</b></div><div class="list">${buyRows||'<p class="muted">Nothing is listed right now.</p>'}</div><div class="row"><b style="color:var(--ink2)">Your listings</b></div><div class="list">${mineRows||'<p class="muted">You have nothing listed.</p>'}</div></div><div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">Sell from your pack</b></div><div class="list">${sellRows||'<p class="muted">Nothing to sell.</p>'}</div></div></div>`,()=>{
   box.querySelectorAll('[data-lbuy]').forEach(b=>b.onclick=()=>NET.market('buy',{id:+b.dataset.lbuy,qty:+b.dataset.q}));
   box.querySelectorAll('[data-lcancel]').forEach(b=>b.onclick=()=>NET.market('cancel',{id:+b.dataset.lcancel}));
   box.querySelectorAll('[data-lcollect]').forEach(b=>b.onclick=()=>NET.market('collect'));
-  box.querySelectorAll('[data-llist]').forEach(b=>b.onclick=()=>{const sl=+b.dataset.llist;const s=S.inv[sl];if(!s)return;const q=Math.max(1,Math.min(s.n,Math.floor(+box.querySelector('#lq'+sl).value)||1));const pr=Math.max(1,Math.floor(+box.querySelector('#lp'+sl).value)||1);NET.market('list',{slot:sl,qty:q,price:pr})})},true)}
+  box.querySelectorAll('[data-llist]').forEach(b=>b.onclick=()=>{const sl=+b.dataset.llist;const s=S.inv[sl];if(!s)return;const q=Math.max(1,Math.min(s.n,Math.floor(+box.querySelector('#lq'+sl).value)||1));const pr=Math.max(1,Math.floor(+box.querySelector('#lp'+sl).value)||1);NET.market('list',{slot:sl,qty:q,price:pr})});prices.bind()},true)}
 /* Server-judged achievements and renown while online (the server pays the rewards). */
 let srvAch=null,srvRenown=0;
-function openShopOnline(){if(!shopState)return;ctx='shopon';const st=shopState;
-  const sellRows=S.inv.map((s,sl)=>{if(!s||s.id==='coins')return'';ensureItem(s.id);const d=I[s.id];if(d.gd&&d.gd.tradeable===false)return'';const q=st.quote&&st.quote.sell[s.id+':'+s.n];if(st.quote&&!q)return'';const price=q?q[0]:Math.max(1,Math.floor((d.v||0)*st.buyRate));return`<div class="li"><img src="${icon(s.id)}" alt=""><span>${esc(d.n)}${s.n>1?' ×'+s.n:''}<br><small class="muted">sells for ${price} coin${price===1?'':'s'}${q&&s.n>1?(s.n>10000?', 10000 for ':', all for ')+q[1]:''}</small></span><button data-sell="${sl}">Sell 1</button>${s.n>1?`<button data-sellall="${sl}">Sell all</button>`:''}</div>`}).join('');
-  dialog(`<h2>${esc(st.name)}</h2><p class="muted">You carry ${count('coins')} coins. ${st.quote?'Prices move with every unit traded.':`The shop buys at ${Math.round(st.buyRate*100)}% of an item's worth.`}</p><div class="bcols"><div class="list">${st.stock.map(([k,price])=>{ensureItem(k);return`<div class="li"><img src="${icon(k)}" alt=""><span>${esc(I[k].n)}<br><small class="muted">${price} coins${st.quote&&st.quote.buy10[k]?', ten for '+st.quote.buy10[k]:''}</small></span><button data-buy="${k}" data-price="${price}">Buy 1</button><button data-buy10="${k}" data-price="${price}">Buy 10</button></div>`}).join('')}</div><div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">Your pack</b></div><div class="list">${sellRows||'<p class="muted">Nothing to sell.</p>'}</div></div></div>`,()=>{
+function openShopOnline(){if(!shopState)return;if(ctx!=='shopon')prices.close();ctx='shopon';const st=shopState;const hint=k=>st.quote?'<br>'+prices.hint(k):'';
+  const sellRows=S.inv.map((s,sl)=>{if(!s||s.id==='coins')return'';ensureItem(s.id);const d=I[s.id];if(d.gd&&d.gd.tradeable===false)return'';const q=st.quote&&st.quote.sell[s.id+':'+s.n];if(st.quote&&!q)return'';const price=q?q[0]:Math.max(1,Math.floor((d.v||0)*st.buyRate));return`<div class="li"><img src="${icon(s.id)}" alt=""><span>${esc(d.n)}${s.n>1?' ×'+s.n:''}<br><small class="muted">sells for ${price} coin${price===1?'':'s'}${q&&s.n>1?(s.n>10000?', 10000 for ':', all for ')+q[1]:''}</small>${hint(s.id)}</span><button data-sell="${sl}">Sell 1</button>${s.n>1?`<button data-sellall="${sl}">Sell all</button>`:''}</div>`}).join('');
+  dialog(`<h2>${esc(st.name)}</h2>${st.quote?prices.html():''}<p class="muted">You carry ${count('coins')} coins. ${st.quote?'Prices move with every unit traded.':`The shop buys at ${Math.round(st.buyRate*100)}% of an item's worth.`}</p><div class="bcols"><div class="list">${st.stock.map(([k,price])=>{ensureItem(k);return`<div class="li"><img src="${icon(k)}" alt=""><span>${esc(I[k].n)}<br><small class="muted">${price} coins${st.quote&&st.quote.buy10[k]?', ten for '+st.quote.buy10[k]:''}</small>${hint(k)}</span><button data-buy="${k}" data-price="${price}">Buy 1</button><button data-buy10="${k}" data-price="${price}">Buy 10</button></div>`}).join('')}</div><div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">Your pack</b></div><div class="list">${sellRows||'<p class="muted">Nothing to sell.</p>'}</div></div></div>`,()=>{
   box.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>NET.shop('buy',{item:b.dataset.buy,qty:1}));
   box.querySelectorAll('[data-buy10]').forEach(b=>b.onclick=()=>NET.shop('buy',{item:b.dataset.buy10,qty:10}));
   box.querySelectorAll('[data-sell]').forEach(b=>b.onclick=()=>NET.shop('sell',{slot:+b.dataset.sell,qty:1}));
-  box.querySelectorAll('[data-sellall]').forEach(b=>b.onclick=()=>{const s=S.inv[+b.dataset.sellall];if(s)NET.shop('sell',{slot:+b.dataset.sellall,qty:Math.min(s.n,10000)})})},true)}
+  box.querySelectorAll('[data-sellall]').forEach(b=>b.onclick=()=>{const s=S.inv[+b.dataset.sellall];if(s)NET.shop('sell',{slot:+b.dataset.sellall,qty:Math.min(s.n,10000)})});if(st.quote)prices.bind()},true)}
 function openAnvil(){if(NET.online)return openStation('anvil');dialog(`<h2>Anvil</h2><p class="muted">Smithing ${L('smithing')}. Bars: ${count('rust_bar')} rustite, ${count('grey_bar')} greystone.</p><div class="list">${SMITH.map(([k,bar,n,req],i)=>`<div class="li"><img src="${icon(k)}" alt=""><span>${esc(I[k].n)}<br><small class="muted">${n} ${I[bar].n.toLowerCase()}s · level ${req}</small></span><button data-sm="${i}">Forge</button></div>`).join('')}</div>`,()=>{
   box.querySelectorAll('[data-sm]').forEach(b=>b.onclick=()=>{const[k,bar,n,req,x]=SMITH[+b.dataset.sm];if(L('smithing')<req)return msg(`You need Smithing ${req}.`,'bad');if(count(bar)<n)return msg(`You need ${n} ${I[bar].n.toLowerCase()}s.`,'bad');remove(bar,n);add(k);xp('smithing',x);E('forge_'+k);msg(`You hammer out a ${I[k].n.toLowerCase()}.`,'good');openAnvil()})})}
 /* Online crafting dialogs. The server still checks the station, tool, level and materials. */
@@ -2197,7 +2205,7 @@ function frame(now){
   const drawT=performance.now();
   if(useComposer()){grade.uniforms.uHurt.value=hurt;composer.render()}else renderer.render(scene,camera);
   renderMs=performance.now()-drawT;
-  updateProjectiles(now);overlay(now,t,ex,ey,py);drawMini();requestAnimationFrame(frame)}
+  markers?.frame(now);updateProjectiles(now);overlay(now,t,ex,ey,py);drawMini();requestAnimationFrame(frame)}
 
 /* the round buttons and the little map lie over the view: a name that would slip under them stops beside them */
 function keepClear([x,y],w,top=10,bottom=10){for(const k of['orbs','mini']){const e=$(k),l=e.offsetLeft-4,t=e.offsetTop-4;if(x+w/2>l&&x-w/2<l+e.offsetWidth+8&&y+bottom>t&&y-top<t+e.offsetHeight+8)x=l-w/2}return[x,y]}
@@ -2342,7 +2350,7 @@ function debugFigure(name){const r=name?[...remotes.values()].find(r=>r.name===n
 /* every shot and spell now in the air or bursting */
 const debugFlights=()=>[...projectiles.map(p=>({look:p.look,spell:false,t0:p.t0,dur:p.dur,from:p.from.toArray(),to:p.to.toArray(),pos:p.g.position.toArray(),who:p.who})),
   ...spells.slots.filter(s=>s.live).map(s=>({look:s.el,spell:true,t0:s.t0,dur:s.dur,from:s.from.toArray(),to:s.to.toArray(),pos:s.g.position.toArray(),bursting:s.burst.visible,who:s.who}))];
-globalThis.HOLLOWMERE_DEBUG={bursts:()=>spells.hits.filter(h=>h.live).map(h=>({kind:h.kind,t0:h.t0,at:h.mesh.position.toArray()})),splats:()=>splats.map(s=>({t:s.t,d:s.d,me:!!s.me})),figure:debugFigure,
+globalThis.HOLLOWMERE_DEBUG={marks:()=>markers?.marked(),bursts:()=>spells.hits.filter(h=>h.live).map(h=>({kind:h.kind,t0:h.t0,at:h.mesh.position.toArray()})),splats:()=>splats.map(s=>({t:s.t,d:s.d,me:!!s.me})),figure:debugFigure,
   /* what someone is seen to be working at: the server's word, and whether their figure is posed to it */
   work:name=>{const id=name?[...remotes.values()].find(r=>r.name===name)?.id:'me',i=works.info(id);return{skill:i?.skill??null,tool:i?.tool??null,posed:works.working(id)}},slot:k=>S.inv.findIndex(x=>x&&x.id===k),flights:debugFlights,swung:name=>(name?[...remotes.values()].find(r=>r.name===name)?.swingT:P.netSwing)||0,
   swingLength:name=>(name?[...remotes.values()].find(r=>r.name===name)?.swingDur:P.swDur)||0,remotes:()=>[...remotes.values()].map(r=>({name:r.name,x:r.x,y:r.y,id:r.id,level:r.clvl,eq:r.eq,holding:!!r.f.weapon&&r.f.weapon.visible,struck:!!r.swingT,foe:attackable(r)})),zone:()=>({danger:!!S.danger,level:S.deepLevel||0}),
@@ -2534,7 +2542,7 @@ addEventListener('pointerdown',()=>SFX.unlock(),{once:true});addEventListener('k
 /* online: the server owns items, skills, banks and world objects */
 const ON_SRV=o=>['tree','rock','spot','flax','furnace','range','fire','chest','patch','pavilion','booth','board'].includes(o.t)||(o.t==='npc'&&(o.k==='banker'||o.k==='trader'||o.k==='broker'))||(o.t==='revel'&&(o.k==='chest'||o.k==='lever'));
 const srvObj=new Map();let pendingPick=null;
-function objState(i,st){const o=obj[i];
+function objState(i,st){const o=obj[i];markTick++;
   if(st==='depleted'){if(!srvObj.has(i))srvObj.set(i,o);const b=srvObj.get(i);workScene.usedUp(i,o?.t,()=>setObj(i,b&&b.t==='tree'?{t:'stump'}:b&&b.t==='rock'?{t:'rockx'}:null))}
   else if(st==='ready'){if(srvObj.has(i)){const was=srvObj.get(i);srvObj.delete(i);workScene.grown(i,()=>setObj(i,was))}}
   else if(st==='fire'){if(!srvObj.has(i))srvObj.set(i,o);setObj(i,{t:'fire'})}
@@ -2542,6 +2550,21 @@ function objState(i,st){const o=obj[i];
 const grounds=new Map();
 /* monsters online come from the server; the offline ones are put away and woken again on disconnect */
 let myId=0,myName='',myBubble=null,myRole='player',admFind='',admTarget='',admSel=[];const movedNow=new Set(),srvMons=new Map();
+/* ---------- ground markers: what is true this moment, for markers.js to draw ---------- */
+const NODES=new Map(GD.nodes.map(n=>[n.key,n])),NPCS=new Map(GD.npcs.map(n=>[n.key,n]));
+function markTool(kind){for(const s of[{id:S.eq8[0]},...S.inv]){const t=s?.id&&ensureItem(s.id).gd?.tool;if(t&&t.kind===kind&&L(kind==='axe'?'woodcutting':kind==='pickaxe'?'mining':'fishing')>=t.level)return true}
+  return beltUI.has(kind==='net'?'small_net':kind==='rod'?'fishing_rod':kind)}
+function markLook(){const e=S.eq8[0]?ensureItem(S.eq8[0]).gd?.equip:null,mons=[];
+  for(const[sid,m]of srvMons){if(m.dead)continue;const n=(sid-1e9)*3,kind=SPAWNS.kinds[SPAWNS.at[n]],def=NPCS.get(kind);if(def)mons.push({id:sid,kind,x:m.x,y:m.y,sx:SPAWNS.at[n+1],sy:SPAWNS.at[n+2],range:def.range??1,aggressive:def.aggressive})}
+  return{online:NET.online,px:P.x,py:P.y,range:e&&(e.style==='ranged'||e.style==='magic')?e.range:0,mons,
+    open:passable,object:i=>obj[i],spent:i=>{const o=srvObj.get(i);return o&&(o.t==='tree'||o.t==='rock'||o.t==='flax')&&obj[i]?.t!=='fire'?o:null},node:k=>NODES.get(k),level:k=>L(k),hasTool:markTool,
+    stamp:`${markTick}|${S.eq8[0]}|${L('woodcutting')},${L('mining')},${L('fishing')}|${S.inv.map(s=>s?.id??'').join()}|${beltUI.has('small_net')},${beltUI.has('fishing_rod')}`}}
+markers=makeMarkers({THREE,scene,world:markWorld,height:hW,water:-.09,look:markLook});
+function openMarkers(){ctx='markers';const armed=markLook().range>1;
+  const note=k=>k==='safe'&&!armed?' <b style="color:#e39b38">You hold neither, so none show.</b>':(k==='safe'||k==='boss')&&!NET.online?' <b style="color:#e39b38">Shown only when playing online.</b>':'';
+  dialog(`<h2>Ground markers</h2><p class="muted">Painted on the ground round you. Only you see them.</p><div class="list">${MARKER_KINDS.map(([k,n,t])=>`<label class="li mk"><i class="mk-${k}" aria-hidden="true"></i><span><b>${n}</b><br><small class="muted">${t}${note(k)}</small></span><input type="checkbox" data-mark="${k}" ${markers.on[k]?'checked':''}></label>`).join('')}</div>`,()=>{
+    box.querySelectorAll('[data-mark]').forEach(c=>c.onchange=()=>{markers.set(c.dataset.mark,c.checked);$('mko').classList.toggle('on',markers.any())})},false,true)}
+$('mko').onclick=()=>openMarkers();$('mko').classList.toggle('on',markers.any());
 function goOnlineMons(){if(offlineMons)return;offlineMons=true;mons.forEach(retire);mons.length=0}
 function goOfflineMons(){if(!offlineMons)return;offlineMons=false;for(const m of mons)scene.remove(m.r.g);mons.length=0;srvMons.clear()}
 function srvMonAdd(sid,kind,x,y,hp){if(srvMons.has(sid))return;const k=SRVK[kind]||kind;if(!MD[k])return;const m={k,x,y,px:x,py:y,sx:x,sy:y,hp,dead:0,resp:0,t:0,ag:0,hitT:0,srv:sid,rot:0};m.r=monModel(m);mons.push(m);srvMons.set(sid,m)}
@@ -2612,8 +2635,8 @@ function onGame(p){
     else if(ctx&&ctx.startsWith('station:')){const[,kind,shrine]=ctx.split(':');openStation(kind,shrine)}
     else if(ctx&&ctx.startsWith('packcraft:'))openPackCraft(ctx.slice(10))}
   else if(p.t==='bank'){S.bank=p.slots.map(([sl,k,q])=>{ensureItem(k);return{id:k,n:q,slot:sl}});if(p.open||ctx==='bank')openBank()}
-  else if(p.t==='shop'){shopState={key:p.shop,name:p.name,stock:p.stock,buyRate:p.buyRate,quote:p.quote};openShopOnline()}
-  else if(p.t==='listings'){if(typeof lastPending==='number'&&p.pending>lastPending)SFX.sold();lastPending=p.pending;listingsState=p;openListings()}
+  else if(p.t==='shop'){shopState={key:p.shop,name:p.name,stock:p.stock,buyRate:p.buyRate,quote:p.quote};if(p.quote)prices.told(p.last);openShopOnline()}
+  else if(p.t==='listings'){if(typeof lastPending==='number'&&p.pending>lastPending)SFX.sold();lastPending=p.pending;listingsState=p;prices.told(p.last);openListings()}
   else if(p.t==='achievements'){const prev=srvAch;srvAch=new Set(p.unlocked);srvRenown=p.renown;if(prev)for(const k of p.unlocked)if(!prev.has(k)){const a=(GD.achievements||[]).find(x=>x.key===k);if(a)banner(a.name,'Achievement unlocked',1)}render()}
   else if(p.t==='trade'){tradeState=p;if(p.state==='requested')openTradeRequest(p);else if(p.state==='open')openTrade();else{closeDlg();tradeState=null;if(p.state==='declined')msg(p.partner+' does not want to trade.','bad');else if(p.state==='cancelled')msg('The trade was cancelled.','bad')}}
   else if(p.t==='quests'){srvQuests=p;track();if(askLook){askLook=false;const begin=()=>{if(NET.online)openCreate()};

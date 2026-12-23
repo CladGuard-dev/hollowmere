@@ -1,7 +1,7 @@
 import { VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
 import type { GameData } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
-import { DEEPWILD_NAME, deepwildLevel, type World, type WorldObject } from '@hollowmere/world';
+import { DEEPWILD_NAME, deepwildLevel, type World, type WorldObject, resourceNodeKey } from '@hollowmere/world';
 import type { ItemService } from '../items/service.js';
 import * as L from '../items/logic.js';
 import type { Revel } from './revel.js';
@@ -12,6 +12,7 @@ import { createMemoryQuests, type QuestService, type StoryState, type TaskRow } 
 import { createMemoryListings, type ListingsService } from './listings.js';
 import type { GameEngine, PlayerState } from './engine.js';
 import { DRIFT_MAX, DRIFT_MIN, Market, type MarketEntry } from './market.js';
+import { createTradeLog, type TradeLog } from './trades.js';
 import { createMemoryReports, type ReportsService } from '../forum/reports.js';
 import { Combat, type Style } from './combat.js';
 import { beltTools } from './belt.js';
@@ -81,9 +82,6 @@ interface GroundItem { id: number; item: string; qty: number; x: number; y: numb
 interface TradeSession { a: number; b: number; offerA: L.Stack[]; offerB: L.Stack[]; confA: boolean; confB: boolean }
 
 /** Which resource node each world object is: the world places every tier, named by its kind. */
-const SPOT_NODE: Record<string, string> = { minnow: 'minnow_shoal', pike: 'pike_pool', tunny: 'tunny_run', voideel: 'void_eel_rift', gravecarp: 'gravecarp_pool', sturgeon: 'sturgeon_run' };
-const nodeOf = (o: WorldObject): string | null =>
-  o.t === 'tree' ? `${o.k}_tree` : o.t === 'rock' ? `${o.k}_rock` : o.t === 'spot' ? SPOT_NODE[o.k ?? ''] ?? null : o.t === 'flax' ? 'flax_patch' : null;
 /** Mining sometimes turns up a rough gem as well, the start of every orb. */
 const GEM_CHANCE = 1 / 60;
 const TOOL_NAME: Record<string, string> = { axe: 'an axe', pickaxe: 'a pickaxe', harpoon: 'a harpoon', net: 'a small net', rod: 'a fishing rod', hammer: 'a hammer', knife: 'a fletching knife', needle: 'a needle and thread', tinderbox: 'a tinderbox', chisel: 'a chisel', tongs: 'forge tongs', sickle: 'a farming sickle' };
@@ -467,7 +465,7 @@ export class Gameplay {
       if (this.adjacent(p, tile, BANK_REACH) && !p.path.length) this.bg(p, this.openPatch(p, d));
       else d.patchPending = true;
     }
-    else if (o && nodeOf(o) && this.game.nodes.some((n) => n.key === nodeOf(o))) d.action = { kind: 'gather', tile, node: nodeOf(o)!, started: now };
+    else if (o && resourceNodeKey(o) && this.game.nodes.some((n) => n.key === resourceNodeKey(o))) d.action = { kind: 'gather', tile, node: resourceNodeKey(o)!, started: now };
     else if (o?.t === 'anvil') this.say(p, 'Choose something to forge.');
     else if (o?.t === 'altar') this.say(p, 'Choose a staff and an orb to socket together.');
     else if (o?.t === 'loom') this.say(p, 'Choose a thread to weave into cloth.');
@@ -483,6 +481,8 @@ export class Gameplay {
      finite, prices move with every unit traded and ease back toward par over time (the
      rules are in market.ts). State is in-memory, so a restart re-seeds the floor. */
   readonly market: Market;
+  /** What things last traded at; the app gives it a database. */
+  tradeLog: TradeLog = createTradeLog();
 
   private openShop(p: PlayerState, d: PlayerData) {
     if (d.shopKey === 'exchange') return this.openExchange(p, d);
@@ -506,7 +506,8 @@ export class Gameplay {
       // Keyed by item and stack size: "sell all" sells one slot.
       sell[`${s.item}:${s.qty}`] = [this.market.quoteSell(s.item, drift, 1).gain, this.market.quoteSell(s.item, drift, lot).gain];
     }
-    p.send({ t: 'shop', shop: 'exchange', name: 'Grand Trade Exchange', stock, buyRate: 0.9, quote: { buy10, sell } });
+    const last = this.tradeLog.of([...rows.map(([item]) => item), ...d.inv.inventory.flatMap((s) => (s ? [s.item] : []))]);
+    p.send({ t: 'shop', shop: 'exchange', name: 'The Exchange', stock, buyRate: 0.9, quote: { buy10, sell }, last });
     if (lone) this.say(p, 'The brokers will buy what you have made. Their own stock has passed through other hands, and a Lone Hearth wants none of it.');
   }
 
@@ -543,6 +544,7 @@ export class Gameplay {
         throw err;
       }
       if (paid === null) return;
+      this.bg(p, this.tradeLog.record(item, Math.round(paid / qty), 'bought'));
       const name = this.game.itemMap.get(item)?.name.toLowerCase();
       this.say(p, qty > 1 ? `You buy ${qty} × ${name} for ${paid} coins.` : `You buy a ${name} for ${paid} coins.`, 'good');
       this.openShop(p, d);
@@ -580,6 +582,7 @@ export class Gameplay {
       if (sold) {
         // Stock goes on the floor only once the goods have really left the pack.
         sold.e.stock += sold.qty;
+        this.bg(p, this.tradeLog.record(sold.item, Math.round(sold.gain / sold.qty), 'sold'));
         const name = this.game.itemMap.get(sold.item)?.name.toLowerCase();
         this.say(p, `You sell ${sold.qty > 1 ? `${sold.qty} × ` : ''}${name} for ${sold.gain} coins.`, 'good');
         this.openShop(p, d);
@@ -599,7 +602,8 @@ export class Gameplay {
     const mine = await this.listings.mine(d.characterId);
     const pending = await this.listings.pendingOf(d.characterId);
     const pack = (r: { id: number; item: string; qty: number; price: number; sellerName: string }) => [r.id, r.item, r.qty, r.price, r.sellerName] as [number, string, number, number, string];
-    p.send({ t: 'listings', listings: rows.map(pack), mine: mine.map(pack), pending });
+    const last = this.tradeLog.of([...rows, ...mine].map((r) => r.item).concat(d.inv.inventory.flatMap((s) => (s ? [s.item] : []))));
+    p.send({ t: 'listings', listings: rows.map(pack), mine: mine.map(pack), pending, last });
   }
 
   private async marketAction(p: PlayerState, d: PlayerData, pk: Extract<ClientPacket, { t: 'market' }>) {
@@ -675,6 +679,7 @@ export class Gameplay {
         });
         throw err;
       }
+      this.bg(p, this.tradeLog.record(row.item, row.price, 'board'));
       this.say(p, `You buy ${taken > 1 ? `${taken} × ` : ''}${name} for ${cost} coins.`, 'good');
       return this.openListings(p, d);
     }
