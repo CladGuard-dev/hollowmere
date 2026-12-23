@@ -32,7 +32,8 @@ const EPS = 1e-9;
 
 export interface MarketEntry { stock: number; drift: number }
 
-const SEED_STOCK: [string, number][] = [['tin_bar', 40], ['bronze_bar', 30], ['iron_bar', 25], ['coal', 60], ['ash_logs', 80], ['oak_logs', 60], ['yew_logs', 30], ['minnow', 50], ['pike', 30], ['iron_ore', 45], ['tin_shortsword', 5], ['tin_chainbody', 3]];
+/** What the brokers start with after a restart. No raw ore, coal, logs or fish: the floor gets those from players (docs/DROPS.md). */
+export const SEED_STOCK: [string, number][] = [['tin_bar', 40], ['bronze_bar', 30], ['iron_bar', 25], ['minnow', 50], ['pike', 30], ['tin_shortsword', 5], ['tin_chainbody', 3]];
 
 export class Market {
   readonly entries = new Map<string, MarketEntry>();
