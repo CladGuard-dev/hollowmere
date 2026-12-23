@@ -1,0 +1,8 @@
+/* Terms and privacy: a long sheet of parchment, set for reading. */
+.legalpage .wrap{max-width:820px}
+.legalpage .paper{margin-top:24px;font-size:18px;line-height:1.65;overflow-wrap:anywhere}
+.legalpage .paper h1{font-size:clamp(26px,4vw,36px);text-align:center;margin:18px 0 8px}
+.legalpage .paper h2{font-size:clamp(20px,2.4vw,23px);margin:28px 0 6px;padding-bottom:4px;border-bottom:2px solid #8d683855}
+.legalpage .paper ul{padding-left:22px}.legalpage .paper li{margin:6px 0}
+.legalpage .muted{color:#6a5030;font-size:16px}
+.legalpage code{font-weight:700;background:#8d683833;border-radius:3px;padding:1px 5px}
