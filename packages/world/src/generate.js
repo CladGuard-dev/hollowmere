@@ -96,7 +96,13 @@ const WORKS=[
   npcAt('fletcher','Widow Anse','Fernwick',6,4),works('bench','Fernwick',7,6),works('brine_vat','Fernwick',-4,9),
   npcAt('spinner','Mother Tace','Larkhollow',-4,0),works('wheel','Larkhollow',-6,0),npcAt('shepherd','Hob the Shepherd','Larkhollow',4,4),works('larkhollow_stile','Larkhollow',9,4),
   works('kestrel_stile','Kestrelgate',0,-19),
-  npcAt('mason','Berrin the Mason','Pebblecross',-4,-2),works('basin','Pebblecross',-6,-2)];
+  npcAt('mason','Berrin the Mason','Pebblecross',-4,-2),works('basin','Pebblecross',-6,-2),
+  /* what the medium and long quests open (game-data unlocks-tales.ts) */
+  ...[['coal_truck','Cinderlea',6,6],['steam_hammer','Cinderlea',-7,5],['infernal_basin','Cinderlea',8,-6],['brewery','Thistlecombe',8,-8],['granite_basin','Stonereach',7,5],
+    ['keep_net','Reedholm',6,7],['strongbox','Reedholm',-7,6],['reed_jetty','Reedholm',-8,-5],['mushroom_cave','Mossbank',6,-6],['seam','Embervale',6,6],['yew_stack','Varnholt',8,7],['sluice','Varnholt',-8,6],
+    ['poacher_stash','Aldermere',7,-8],['herb_patch','Aldermere',-9,-6],['fletch_depot','Aldermere',9,6],['alder_mooring','Aldermere',-9,8],['silo','Gorsefield',6,5],['vial_rack','Fernwick',-10,3],
+    ['freight_depot','Kestrelgate',8,6],['munitions','Kestrelgate',-8,6],['outpost_vault','Kestrelgate',12,-196],['backroom_vault','Larkhollow',8,-6],['silk_loom','Larkhollow',-8,6],
+    ['spirit_pier','Duskwater',7,7],['mooring_pier','Duskwater',-8,7]].map(([k,home,dx,dy])=>works(k,home,dx,dy))];
 /* rats come up behind the Thistlecombe tavern */
 export const CELLAR_RATS={home:'Thistlecombe',at:[[-12,9],[-11,10],[-13,8],[-10,11],[-12,11],[-14,10]]};
 

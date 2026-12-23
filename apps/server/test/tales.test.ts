@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { xpForLevel } from '@hollowmere/shared';
-import { RENOWN_BY_TIER, SkillId, loadGameData } from '@hollowmere/game-data';
+import { RENOWN_BY_TIER, SkillId, loadGameData, taleRecipes, taleUnlocks, unlockMap } from '@hollowmere/game-data';
 import { World } from '@hollowmere/world';
 import { eq } from 'drizzle-orm';
 import * as L from '../src/items/logic.js';
 import { RUN_ENERGY_MAX, type ServerPacket } from '@hollowmere/shared';
 import { createDb } from '../src/db/client.js';
-import { accounts, characterSkills, characters, itemSlots } from '../src/db/schema.js';
+import { accounts, characterDeeds, characterSkills, characters, itemSlots } from '../src/db/schema.js';
 import { GameEngine } from '../src/engine/engine.js';
 import { Gameplay } from '../src/engine/gameplay.js';
 import { createDeedService } from '../src/engine/deeds.js';
@@ -119,5 +119,50 @@ describe('tales and sagas', () => {
     expect(last.list.find((r) => r.id === q.id)?.done, q.id).toBe(true);
     expect(last.renown - before).toBeGreaterThanOrEqual(RENOWN_BY_TIER[q.tier]);
     await me.quit();
+  });
+});
+
+describe('what the tales and sagas open', () => {
+  const made: number[] = [];
+  afterAll(async () => {
+    await gp.idle();
+    for (const id of made) await db.delete(characterSkills).where(eq(characterSkills.characterId, id));
+  });
+  const workplace = (key: string) => {
+    for (let y = 0; y < world.H; y++) for (let x = 0; x < world.W; x++) if (world.object(x, y)?.t === 'works' && world.object(x, y)!.k === key) return { tile: y * world.W + x, x, y };
+    throw new Error(`no ${key} in the world`);
+  };
+  const ready = async (u: (typeof taleUnlocks)[number], inv: [string, number][] = []) => {
+    const who = await character(top, inv);
+    made.push(who.id);
+    await db.insert(characterDeeds).values({ characterId: who.id, deed: u.deed, step: data.deedMap.get(u.deed)!.steps.length, base: 0, done: true });
+    const w = workplace(u.key);
+    const pl = await play(who, { x: w.x + 1, y: w.y });
+    const tap = async () => { gp.handle(pl.p, { t: 'interact', seq: 1, objectId: w.tile, option: 0 }); await gp.idle(); await gp.idle(); };
+    return { pl, tap };
+  };
+
+  it.each(taleUnlocks.map((u) => [u.key, u] as const))('%s opens for whoever finished its quest', async (_key, u) => {
+    const recipes = taleRecipes.filter((r) => r.station === u.key);
+    const inv = u.kind === 'station' ? recipes[0]!.inputs.flatMap((i) => Array.from({ length: i.qty }, () => [i.item, 1] as [string, number])) : [];
+    const { pl, tap } = await ready(u, inv);
+    if (u.kind === 'claim') {
+      await tap();
+      await tap();
+      expect(pl.has(u.item)).toBe(u.qty);
+    } else if (u.kind === 'bank') {
+      await tap();
+      expect(pl.last('bank')).toBeDefined();
+    } else if (u.kind === 'passage') {
+      await tap();
+      const far = workplace(u.to);
+      expect(Math.max(Math.abs(pl.p.x - far.x), Math.abs(pl.p.y - far.y))).toBe(1);
+      expect(unlockMap.get(u.to)!.deed).toBe(u.deed);
+    } else {
+      gp.handle(pl.p, { t: 'make', seq: 1, recipe: recipes[0]!.key });
+      await gp.idle(); await gp.idle();
+      expect(pl.has(recipes[0]!.output!.item)).toBe(recipes[0]!.output!.qty);
+    }
+    await pl.quit();
   });
 });

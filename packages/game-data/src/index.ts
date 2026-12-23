@@ -100,3 +100,4 @@ export function loadGameData() {
 }
 export type GameData = ReturnType<typeof loadGameData>;
 export { BLOCK_COST, BLOCK_SLOT_RENOWN, CONTRACT_DROPS, ELDER_ODDS, MASTERS, SKIP_COST, WARDEN_CREATURES, blockSlots, masterOf, streakMultiplier, targetOf, type Master, type MasterId, type Target } from './wardenry.js';
+export { taleUnlocks, taleRecipes } from './unlocks-tales.js';

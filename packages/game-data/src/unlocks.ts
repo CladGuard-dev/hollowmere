@@ -9,6 +9,8 @@
  *
  * Nothing here takes away anything anyone could already do.
  */
+import { taleUnlocks } from './unlocks-tales.js';
+
 export type Unlock = { key: string; deed: string; label: string; text: string; examine: string } & (
   | { kind: 'station'; skill: string }
   | { kind: 'bank' }
@@ -29,5 +31,6 @@ export const UNLOCKS: readonly Unlock[] = [
   { key: 'larkhollow_stile', deed: 'E22', kind: 'passage', to: 'kestrel_stile', arrive: "You climb the drovers' stiles, field after field, down to Kestrelgate.", label: "The drovers' stile", text: "The drovers' stile between Larkhollow and Kestrelgate: no Magic needed", examine: 'A stile of split timber. Tufts of grey wool hang from the nails.' },
   { key: 'kestrel_stile', deed: 'E22', kind: 'passage', to: 'larkhollow_stile', arrive: "You climb the drovers' stiles, field after field, up to Larkhollow.", label: "The drovers' stile", text: '', examine: 'A stile of split timber. Tufts of grey wool hang from the nails.' },
   { key: 'basin', deed: 'E11', kind: 'station', skill: 'smithing', label: 'The crushing basin', text: 'The crushing basin in Pebblecross: tin arrowheads straight from the ore, with no furnace', examine: 'A stone basin and a crushing wheel worn to a thin moon.' },
+  ...taleUnlocks,
 ];
 export const unlockMap: ReadonlyMap<string, Unlock> = new Map(UNLOCKS.map((u) => [u.key, u]));
