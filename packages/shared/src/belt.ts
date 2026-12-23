@@ -9,13 +9,13 @@ export interface BeltSlot { id: string; name: string; item: string; kind: string
 /** The eight slots of the panel and the quick bar, in number-key order. */
 export const BELT_SLOTS: readonly BeltSlot[] = [
   { id: 'hammer', name: 'Smithing hammer', item: 'hammer', kind: 'hammer', made: 'Tin & Ash', skill: 'Smithing', use: 'Forges bars into gear at an anvil.' },
-  { id: 'tongs', name: 'Forge tongs', item: 'tongs', kind: 'tongs', made: 'Iron & Leather', skill: 'Smelting', use: 'Holds the ore while you smelt at a furnace.' },
+  { id: 'tongs', name: 'Forge tongs', item: 'tongs', kind: 'tongs', made: 'Iron & Leather', skill: 'Smithing', use: 'Holds the ore while you smelt at a furnace.' },
   { id: 'knife', name: 'Fletching knife', item: 'fletching_knife', kind: 'knife', made: 'Tin & Ash', skill: 'Fletching', use: 'Carves logs into shafts, bows and staves.' },
-  { id: 'awl', name: 'Hide awl', item: 'needle', kind: 'needle', made: 'Iron & Leather', skill: 'Leatherwork', use: 'Stitches hide into armour.' },
-  { id: 'shears', name: 'Tailoring shears', item: 'needle', kind: 'needle', made: 'Iron', skill: 'Tailoring', use: 'Cuts and sews cloth.' },
-  { id: 'chisel', name: 'Carving chisel', item: 'chisel', kind: 'chisel', made: 'Iron & Oak', skill: 'Gemcraft', use: 'Cuts blank orbs from rough gems.' },
+  { id: 'awl', name: 'Hide awl', item: 'needle', kind: 'needle', made: 'Iron & Leather', skill: 'Crafting', use: 'Stitches hide into armour.' },
+  { id: 'shears', name: 'Tailoring shears', item: 'needle', kind: 'needle', made: 'Iron', skill: 'Crafting', use: 'Cuts and sews cloth.' },
+  { id: 'chisel', name: 'Carving chisel', item: 'chisel', kind: 'chisel', made: 'Iron & Oak', skill: 'Crafting', use: 'Cuts blank orbs from rough gems.' },
   { id: 'tinderbox', name: 'Tinderbox', item: 'tinderbox', kind: 'tinderbox', made: 'Oak & Leather', skill: 'Firemaking', use: 'Lights logs from your pack.' },
-  { id: 'sickle', name: 'Farming sickle', item: 'sickle', kind: 'sickle', made: 'Iron & Ash', skill: 'Harvesting', use: 'Reaps a ripe farming patch.' },
+  { id: 'sickle', name: 'Farming sickle', item: 'sickle', kind: 'sickle', made: 'Iron & Ash', skill: 'Farming', use: 'Reaps a ripe farming patch.' },
 ];
 /** Carried on the belt too, but used by themselves when you fish: they have no key of their own. */
 export const BELT_FISHING: readonly BeltSlot[] = [
