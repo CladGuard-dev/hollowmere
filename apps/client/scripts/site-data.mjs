@@ -80,7 +80,8 @@ export function mapData() {
   }));
 
   const spawns = spawnMonsters(world);
-  const monsters = game.npcs.map((n) => {
+  // Quest bosses are left off the public map and guide: you meet them through their quest.
+  const monsters = game.npcs.filter((n) => !n.quest).map((n) => {
     const all = spawns.filter((m) => m.kind === n.key).map((m) => [m.x, m.y]);
     if (!all.length) return null;
     const safe = all.filter((p) => !deepwildLevel(world, p[0], p[1])), deep = all.filter((p) => deepwildLevel(world, p[0], p[1]));

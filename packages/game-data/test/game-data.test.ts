@@ -152,6 +152,8 @@ describe('game data', () => {
     const BEFORE: Record<string, number> = { mudling: 7.4, thornwolf: 35, cave_grub: 37.7, duskbear: 102.5, stone_warden: 415, sheep: 12, boar: 24.3, weavespider: 82.6, basilisk: 121.5, rune_moth: 118.5, wyvern: 173, aether_wisp: 155.3, shadow_stalker: 207.1, wraith: 214.6, gloomdrake: 369.4, void_beast: 635 };
     for (const n of d.npcs) {
       const value = n.drops.reduce((a, x) => a + x.chance * (x.min + x.max) / 2 * it_(x.item).value, 0);
+      // A quest boss stays killable once its quest is done, so it may never pay better than the hardest ordinary creature.
+      if (n.quest) { expect(value, n.key).toBeLessThanOrEqual(BEFORE.void_beast!); continue; }
       // a creature added later has no line here: give it one
       expect(Math.abs(value / BEFORE[n.key]! - 1), `${n.key}: ${value.toFixed(1)}`).toBeLessThanOrEqual(0.03);
     }

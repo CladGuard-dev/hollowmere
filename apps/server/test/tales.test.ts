@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { xpForLevel } from '@hollowmere/shared';
 import { RENOWN_BY_TIER, SkillId, loadGameData } from '@hollowmere/game-data';
 import { World } from '@hollowmere/world';
+import { eq } from 'drizzle-orm';
 import * as L from '../src/items/logic.js';
 import { RUN_ENERGY_MAX, type ServerPacket } from '@hollowmere/shared';
 import { createDb } from '../src/db/client.js';
@@ -64,6 +65,13 @@ const long = data.deeds.filter((q) => q.tier !== 'errand');
 const top = Object.fromEntries(SKILLS.map((s) => [s, 99]));
 
 describe('tales and sagas', () => {
+  // These characters are level 99 in everything: left behind they would top the highscores other tests read.
+  const made: number[] = [];
+  afterAll(async () => {
+    await gp.idle();
+    for (const id of made) await db.delete(characterSkills).where(eq(characterSkills.characterId, id));
+  });
+
   it('asks only for levels the spec skills can meet at every step', () => {
     for (const q of long) {
       const lv = Object.fromEntries(q.requires.skills);
@@ -89,6 +97,7 @@ describe('tales and sagas', () => {
 
   it.each(long.map((q) => [q.id, q] as const))('%s can be taken on and finished, step by step', async (_id, q) => {
     const who = await character(top);
+    made.push(who.id);
     const me = await play(who, beside(q.giver.npc, q.giver.home));
     const before = gp.renownOf((gp as unknown as { data: Map<number, never> }).data.get(me.p.id)!);
     // Deeds that come after others are started with those already done.

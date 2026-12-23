@@ -1,3 +1,4 @@
+import { LAIRS, type BossKind } from './lairs.js';
 import { dcos, dsin, REGION, type GeneratedWorld, type Settlement } from './generate.js';
 
 export * from './generate.js';
@@ -139,7 +140,7 @@ export class World {
 
 export type MonsterKind =
   | 'mudling' | 'sheep' | 'boar' | 'thornwolf' | 'cave_grub' | 'duskbear' | 'weavespider' | 'basilisk' | 'rune_moth'
-  | 'wyvern' | 'aether_wisp' | 'shadow_stalker' | 'wraith' | 'gloomdrake' | 'void_beast' | 'stone_warden';
+  | 'wyvern' | 'aether_wisp' | 'shadow_stalker' | 'wraith' | 'gloomdrake' | 'void_beast' | 'stone_warden' | BossKind;
 export interface MonsterSpawn { kind: MonsterKind; x: number; y: number }
 
 type Pos = { x: number; y: number };
@@ -303,6 +304,19 @@ export function spawnMonsters(world: World, seed = 777, count = 5500): MonsterSp
     }
   }
   if (warden) out.push({ kind: 'stone_warden', x: warden[0], y: warden[1] });
+  // Quest bosses go last and take no dice, so nothing before them moves. Each wants a clear patch round it.
+  const clear = (x: number, y: number) => [-1, 0, 1].every((dy) => [-1, 0, 1].every((dx) => open(x + dx, y + dy) && !obj(x + dx, y + dy)));
+  const obj = (x: number, y: number) => world.object(x, y);
+  for (const l of LAIRS) {
+    const t = settlements.find((s) => s.name === l.home)!;
+    search: for (let r = 0; r < 60; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+      const x = t.x + l.dx + dx, y = t.y + l.dy + dy;
+      if (!world.inBounds(x, y) || nearTown(x, y, TOWN_BERTH) || nearWay[y * W + x] || !clear(x, y)) continue;
+      add(l.kind, x, y);
+      break search;
+    }
+  }
   return out;
 }
 
@@ -321,3 +335,4 @@ export function deepwildLevel(world: World, x: number, y: number) {
   return inDeepwild(world, x, y) ? 1 + Math.floor((world.data.deepwildY - 1 - y) / DEEPWILD_BAND) : 0;
 }
 export * from './fair.js';
+export * from './lairs.js';

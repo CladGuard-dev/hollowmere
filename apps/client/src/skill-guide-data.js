@@ -128,7 +128,7 @@ export function makeGuideData(GD, teleports = []) {
   const price = (k) => shop?.stock.find((e) => e.item === k)?.price ?? null;
   const madeBy = new Map(), droppedBy = new Map(), nodeFor = new Map();
   for (const r of GD.recipes) if (r.output) (madeBy.get(r.output.item) ?? madeBy.set(r.output.item, []).get(r.output.item)).push(r);
-  for (const n of GD.npcs) for (const d of n.drops) (droppedBy.get(d.item) ?? droppedBy.set(d.item, []).get(d.item)).push({ npc: n, ...d });
+  for (const n of GD.npcs.filter((x) => !x.quest)) for (const d of n.drops) (droppedBy.get(d.item) ?? droppedBy.set(d.item, []).get(d.item)).push({ npc: n, ...d });
   for (const n of GD.nodes) nodeFor.set(n.product, n);
   nodeFor.set('rough_gem', null);
 

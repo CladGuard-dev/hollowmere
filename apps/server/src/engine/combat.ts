@@ -41,6 +41,9 @@ export interface AttackProfile {
 
 export type Style = 'attack' | 'strength' | 'defence';
 export interface Monster {
+  /** A boss's warned blow: who it is aimed at and the tile it will fall on. */
+  warned?: { id: number; x: number; y: number };
+  swung?: number;
   id: number;
   def: Npc;
   x: number;
@@ -141,6 +144,7 @@ export class Combat {
     const m = this.monsters.get(npcId);
     if (!f || !m || m.dead) return this.gp.say(p, 'There is nothing to attack there.', 'bad');
     if (this.cheb(p.x, p.y, m.x, m.y) > VIEW_DISTANCE) return this.gp.say(p, "That's too far away.", 'bad');
+    if (m.def.quest && !this.gp.data.get(p.id)?.deeds.has(m.def.quest)) return this.gp.say(p, `${m.def.name} takes no notice of you. You have no quarrel with it yet.`, 'bad');
     f.target = npcId;
     this.gp.cancelAction(p.id);
   }
@@ -305,6 +309,8 @@ export class Combat {
     this.engaged.delete(m);
     m.target = null;
     m.hp = m.def.hitpoints;
+    m.warned = undefined;
+    m.swung = 0;
     m.damage.clear();
   }
 
@@ -354,6 +360,22 @@ export class Combat {
     const a = this.monsterProfile(m);
     if (a.shot) this.shots.push({ from: [0, m.id], to: [1, p.id], look: a.shot, x: m.x, y: m.y });
     this.swings.push([0, m.id, 1, p.id, m.x, m.y]);
+    if (m.def.slam) {
+      const warned = m.warned;
+      if (warned && warned.id === p.id) {
+        m.warned = undefined;
+        // The warned blow lands where they stood: still there, it takes twice the hardest ordinary hit; gone, nothing.
+        if (p.x === warned.x && p.y === warned.y) this.damagePlayer(p, m.def.maxHit * 2, m.id, null);
+        else this.gp.say(p, `${m.def.name} strikes the ground where you stood.`, 'good');
+        return;
+      }
+      m.swung = (m.swung ?? 0) + 1;
+      if (m.swung > m.def.slam) {
+        m.swung = 0;
+        m.warned = { id: p.id, x: p.x, y: p.y };
+        this.gp.say(p, `${m.def.name} draws itself up. Move!`, 'bad');
+      }
+    }
     this.damagePlayer(p, this.roll1(a, this.playerDefence(p.id, a.style), d.hp), m.id, null);
   }
 
@@ -463,7 +485,14 @@ export class Combat {
     this.engaged.delete(m);
     for (const f of this.fighters.values()) if (f.target === m.id) f.target = null;
     m.target = null;
+    // A boss counts for everyone who helped bring it down, so a stronger stranger cannot take the kill from a quest.
+    if (m.def.quest) for (const id of m.damage.keys()) {
+      const helper = id !== best && this.engine.players.get(id);
+      if (helper) this.gp.onKill(helper, m.def.key);
+    }
     m.damage.clear();
+    m.warned = undefined;
+    m.swung = 0;
     const winner = this.engine.players.get(best);
     if (!winner) return;
     this.gp.say(winner, `You defeat the ${m.def.name.toLowerCase()}.`, 'good');

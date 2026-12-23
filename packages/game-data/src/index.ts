@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { Achievement, Crop, Deed, Item, Npc, Quest, ResourceNode, Recipe, Shop, Skill, SkillActivity, TaskTemplate } from './schema.js';
 import * as raw from './data.js';
 import { deeds as rawDeeds } from './deeds.js';
+import { bosses } from './bosses.js';
 
 export * from './schema.js';
 export { MAX_RENOWN, RENOWN_BY_TIER, deedNeeds, type DeedNeed, type DeedStanding } from './deeds.js';
@@ -13,7 +14,7 @@ export class GameDataError extends Error {}
 export function loadGameData() {
   const skills = z.array(Skill).parse(raw.skills);
   const items = z.array(Item).parse(raw.items);
-  const npcs = z.array(Npc).parse(raw.npcs);
+  const npcs = z.array(Npc).parse([...raw.npcs, ...bosses]);
   const nodes = z.array(ResourceNode).parse(raw.nodes);
   const recipes = z.array(Recipe).parse(raw.recipes);
   const activities = z.array(SkillActivity).parse(raw.activities);

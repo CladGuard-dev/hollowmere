@@ -3,6 +3,7 @@
 // Model space: feet at y = 0, facing +z. The names given to the parts are the animation hooks in game.js:
 // head, jaw, tail, torso (breathes), body (squashes), core (pulses), orbit (spins), legs, arms, wings, segs.
 import { pack, tone, FUR, HIDE, HORN, WET, SKIN, CLOTH, GLOW } from './kit.js';
+import { BOSS_LOOK } from './bosses.js';
 
 const LISTS = { legs: 1, arms: 1, wings: 1, segs: 1 };
 
@@ -532,12 +533,47 @@ const SPECIES = {
   },
 };
 
+/* A quest boss is one of the shapes above made larger, stained its own colour, and crowned with what
+   marks it out: horns, a ring of iron thorns, or a cold light riding over it (models/bosses.js). */
+function bossSpecies(look) {
+  const base = species(look.base), tint = [(look.tint >> 16 & 255) / 255, (look.tint >> 8 & 255) / 255, (look.tint & 255) / 255];
+  const bones = base.bones.map((b) => {
+    const geo = b.geo.clone(), col = geo.attributes.color;
+    // What glows keeps its own light; only stone, hide and bone take the stain.
+    for (let i = 0; i < col.count; i++) col.setXYZ(i, col.getX(i) * (0.35 + tint[0] * 1.3), col.getY(i) * (0.35 + tint[1] * 1.3), col.getZ(i) * (0.35 + tint[2] * 1.3));
+    return { ...b, geo };
+  });
+  if (look.crown) {
+    // The crown sits on top of the head, wherever this shape carries it, and nods with it.
+    const role = (b) => [].concat(b.role);
+    const head = Math.max(bones.findIndex((b) => role(b).includes('head')), 0), at = bones[head].at;
+    bones[head].geo.computeBoundingBox();
+    const bb = bones[head].geo.boundingBox, top = [at[0] + (bb.min.x + bb.max.x) / 2, at[1] + bb.max.y - 0.04, at[2] + (bb.min.z + bb.max.z) / 2];
+    const r = Math.min(0.34, Math.max(0.14, (bb.max.x - bb.min.x) * 0.3));
+    const R = rig(), P = R.part('crown', at);
+    if (look.crown === 'thorns') for (let i = 0; i < 9; i++) {
+      const a = i / 9 * Math.PI * 2, x = top[0] + Math.cos(a) * r, z = top[2] + Math.sin(a) * r, tall = i % 2 ? 0.2 : 0.36;
+      P.tube([[x, top[1], z, 0.04], [top[0] + Math.cos(a) * r * 1.3, top[1] + tall, top[2] + Math.sin(a) * r * 1.3, 0.004]], 4, 0x2a2420, HIDE);
+    }
+    if (look.crown === 'horns') for (const s of [-1, 1]) P.tube([[top[0] + s * r * 0.6, top[1], top[2], 0.09], [top[0] + s * r * 1.9, top[1] + 0.18, top[2] - 0.08, 0.06], [top[0] + s * r * 2.1, top[1] + 0.55, top[2] + 0.1, 0.004]], 5, 0xb8a888, HIDE);
+    if (look.crown === 'light') for (let i = 0; i < 5; i++) {
+      const a = i / 5 * Math.PI * 2, x = top[0] + Math.cos(a) * r, z = top[2] + Math.sin(a) * r;
+      P.spike([x, top[1] + 0.14, z], [x, top[1] + 0.4, z], 0.055, look.glow, GLOW(2.6));
+    }
+    bones.push({ role: 'crown', at, parent: head, ghost: false, geo: P.build() });
+  }
+  return { ...base, bones, scale: (base.scale ?? 1) * look.scale };
+}
+
 const built = new Map();
 function species(kind) {
   let sp = built.get(kind);
   if (!sp) {
-    const R = rig(), meta = SPECIES[kind](R) || {};
-    sp = { ...meta, bones: R.bones.map(({ P, ...b }) => ({ ...b, geo: P.build() })) };
+    if (BOSS_LOOK[kind]) sp = bossSpecies(BOSS_LOOK[kind]);
+    else {
+      const R = rig(), meta = SPECIES[kind](R) || {};
+      sp = { ...meta, bones: R.bones.map(({ P, ...b }) => ({ ...b, geo: P.build() })) };
+    }
     built.set(kind, sp);
   }
   return sp;

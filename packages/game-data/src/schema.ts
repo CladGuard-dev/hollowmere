@@ -76,6 +76,10 @@ export const Npc = z.object({
   /** Elemental staves hit harder against a weakness and softer against a resistance. */
   weakness: Element.optional(),
   resist: Element.optional(),
+  /** A quest boss: only someone who has taken this deed on may attack it, and everyone who fought it gets the kill. */
+  quest: z.string().optional(),
+  /** Ordinary attacks between warned blows. See bosses.ts. */
+  slam: z.number().int().positive().optional(),
 });
 export type Npc = z.infer<typeof Npc>;
 
