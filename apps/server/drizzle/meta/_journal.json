@@ -145,6 +145,13 @@
     {
       "idx": 20,
       "version": "7",
+      "when": 1798219200000,
+      "tag": "0020_standing",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
       "when": 1798478400000,
       "tag": "0023_wardenry",
       "breakpoints": true

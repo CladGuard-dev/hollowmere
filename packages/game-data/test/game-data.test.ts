@@ -184,3 +184,75 @@ describe('game data', () => {
     }
   });
 });
+
+describe('nothing a quest opens can be looped', () => {
+  const data = loadGameData();
+  const value = (k: string) => data.items.find((i) => i.key === k)!.value;
+  const recipe = (k: string) => data.recipes.find((r) => r.key === k)!;
+
+  it('gives back no more seed than the crop took to grow', () => {
+    const sowing = data.recipes.filter((r) => r.station === 'soil_bed' || r.station === 'compost');
+    expect(sowing).toHaveLength(data.crops.length);
+    for (const r of sowing) {
+      const crop = data.crops.find((c) => c.seed === r.output!.item)!;
+      // one seed grows at most maxYield, which must buy back no more than that one seed
+      expect(r.inputs[0]!.qty, r.key).toBeGreaterThanOrEqual(crop.maxYield * r.output!.qty);
+      expect(r.xp, r.key).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('loses metal every time a blade is forged and melted', () => {
+    for (const r of data.recipes.filter((x) => x.station === 'basin_recycle')) {
+      const forge = recipe(`forge_${r.inputs[0]!.item}`);
+      expect(forge.inputs[0]!.item, r.key).toBe(r.output!.item);
+      expect(r.output!.qty, r.key).toBeLessThan(r.inputs[0]!.qty * forge.inputs[0]!.qty);
+      expect(r.xp, r.key).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('never makes the kiln, charcoal, grinder or forge worth more than what went in', () => {
+    for (const r of data.recipes.filter((x) => ['kiln', 'charcoal_kiln', 'grinder', 'bellows'].includes(x.station))) {
+      expect(value(r.output!.item) * r.output!.qty, r.key).toBeLessThanOrEqual(r.inputs.reduce((a, i) => a + value(i.item) * i.qty, 0));
+    }
+  });
+
+  it('has no chain of recipes and crops that ends with more than it began with', () => {
+    const edges = [
+      ...data.recipes.flatMap((r) => (r.output ? r.inputs.map((i) => ({ from: i.item, to: r.output!.item, gain: r.output!.qty / i.qty })) : [])),
+      ...data.crops.map((c) => ({ from: c.seed, to: c.produce, gain: c.maxYield })),
+    ];
+    const gaining: string[] = [];
+    const walk = (start: string, at: string, gain: number, path: string[]) => {
+      for (const e of edges) {
+        if (e.from !== at) continue;
+        // breaking even is allowed only for farming, where the crop's own wait is the limit
+        const farmed = [...path, e.to].some((x) => data.crops.some((c) => c.seed === x));
+        if (e.to === start) { if (gain * e.gain > 1 + 1e-9 || (!farmed && gain * e.gain > 1 - 1e-9)) gaining.push([...path, e.to].join(' > ')); }
+        else if (!path.includes(e.to) && path.length < 5) walk(start, e.to, gain * e.gain, [...path, e.to]);
+      }
+    };
+    for (const from of new Set(edges.map((e) => e.from))) walk(from, from, 1, [from]);
+    expect(gaining).toEqual([]);
+  });
+});
+
+describe('the workplaces the tales and sagas open', () => {
+  const data = loadGameData();
+  const opened = data.recipes.filter((r) => ['infernal_basin', 'steam_hammer', 'silk_loom', 'fletch_depot'].includes(r.station));
+  const usual = (item: string) => data.recipes.find((r) => r.output?.item === item && ['furnace', 'loom', 'pack'].includes(r.station))!;
+
+  it('never teaches more for each thing made than the ordinary way', () => {
+    expect(opened.length).toBeGreaterThan(0);
+    for (const r of opened) {
+      const u = usual(r.output!.item);
+      expect(r.xp / r.output!.qty, r.key).toBeLessThanOrEqual(u.xp / u.output!.qty);
+    }
+  });
+
+  it('smelts in bulk at the furnace price, so no ore or coal is saved', () => {
+    for (const r of opened.filter((r) => r.skill === 'smithing')) {
+      const u = usual(r.output!.item);
+      expect(r.inputs, r.key).toEqual(u.inputs.map((i) => ({ item: i.item, qty: i.qty * r.output!.qty })));
+    }
+  });
+});

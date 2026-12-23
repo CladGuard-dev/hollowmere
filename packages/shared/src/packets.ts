@@ -131,6 +131,8 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('achievements'), unlocked: z.array(z.string()), favour: z.number().int() }),
   /** The deeds this character has taken on or finished, the Renown they add up to, and what the bank holds that a deed might ask for. */
   z.object({ t: z.literal('deeds'), renown: z.number().int(), bank: z.array(z.tuple([z.string(), z.number().int()])), list: z.array(z.object({ id: z.string(), step: z.number().int(), c: z.number().int(), done: z.boolean() })) }),
+  /** Whether this account is past the new-account limits, and how far along it is (economy.ts). */
+  z.object({ t: z.literal('standing'), trusted: z.boolean(), renown: z.number().int(), total: z.number().int() }),
   z.object({ t: z.literal('patch'), objectId: id }),
   z.object({ t: z.literal('patches'), list: z.array(z.tuple([id, z.string(), z.number(), z.number()])) }),
   z.object({ t: z.literal('quests'), story: z.object({ name: z.string(), chapter: z.string(), text: z.string(), c: z.number().int(), n: z.number().int(), done: z.boolean(), talk: z.string().nullable(), lines: z.array(z.string()), past: z.array(z.string()), court: z.object({ at: z.tuple([z.number().int(), z.number().int()]).nullable() }).optional() }).nullable(), tasks: z.array(z.object({ text: z.string(), c: z.number().int(), n: z.number().int(), coins: z.number().int(), xp: z.number().int(), skill: z.string(), favour: z.number().int() })), tasksDone: z.number().int(), favour: z.number().int() }),

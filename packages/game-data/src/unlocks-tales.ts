@@ -1,6 +1,6 @@
 /**
  * What the medium and long quests open (same rules as unlocks.ts). Only what the game can support today:
- * daily supplies, extra bank doors, two piers and four workplaces with better yields. None of it takes away
+ * daily supplies, extra bank doors, two piers and four faster or thriftier workplaces. None of it takes away
  * anything anyone could already do.
  */
 import type { z } from 'zod';
@@ -36,25 +36,26 @@ export const taleUnlocks: readonly Unlock[] = [
   bank('backroom_vault', 'T36', 'The backroom vault', 'The wool barons’ vault at Larkhollow opens your bank', 'A small iron door behind the wool bales.'),
   ...pier('spirit_pier', 'reed_jetty', 'T17', 'The estuary pier', 'A boat between Duskwater and Reedholm from the estuary pier', 'The boat noses back into Duskwater.', 'The boat takes you through the reeds to Reedholm.'),
   ...pier('mooring_pier', 'alder_mooring', 'T31', 'The mooring pier', 'A boat between Duskwater and Aldermere from the mooring pier', 'The boat rounds the breakwater into Duskwater.', 'The boat runs you down the coast to Aldermere.'),
-  station('infernal_basin', 'S10', 'smithing', 'The infernal basin', 'The infernal basin in Cinderlea: cobalt, goldplate and gloomstone bars for half the coal', 'A basin of rock that has never cooled.'),
-  station('steam_hammer', 'T26', 'smithing', 'The steam hammer', 'The steam hammer in Cinderlea: blacksteel bars with one coal instead of two', 'A great iron head on a greased piston.'),
+  station('infernal_basin', 'S10', 'smithing', 'The infernal basin', 'The infernal basin in Cinderlea: cobalt, goldplate and gloomstone bars five at a time', 'A basin of rock that has never cooled.'),
+  station('steam_hammer', 'T26', 'smithing', 'The steam hammer', 'The steam hammer in Cinderlea: blacksteel bars three at a time', 'A great iron head on a greased piston.'),
   station('silk_loom', 'T18', 'crafting', 'The silk loom', 'The silk loom in Larkhollow: two arcane silk, runed velvet or aethercloth from three threads, not four', 'A tall loom strung with thread that catches no light.'),
   station('fletch_depot', 'S13', 'fletching', 'The master depot', "The fletchers' depot in Aldermere: 18 shafts from a ghostwood, starwood or celestial log instead of 15", 'Jigs, clamps and a wall of drying shafts.'),
 ];
 
 type In = z.input<typeof Recipe>;
-const bar = (key: string, station: string, level: number, xp: number, inputs: [string, number][]): In =>
-  ({ key: `${station}_${key}`, skill: 'smithing', station: station as In['station'], level, xp, inputs: inputs.map(([item, qty]) => ({ item, qty })), output: { item: key, qty: 1 } });
+/** Several bars at a time, at the furnace's own price for each: the gain is time, never ore, coal or experience. */
+const bars = (key: string, station: string, level: number, xp: number, n: number, inputs: [string, number][]): In =>
+  ({ key: `${station}_${key}`, skill: 'smithing', station: station as In['station'], level, xp: xp * n, inputs: inputs.map(([item, qty]) => ({ item, qty: qty * n })), output: { item: key, qty: n } });
 const cloth = (k: string, level: number, xp: number): In =>
   ({ key: `silk_${k}`, skill: 'crafting', station: 'silk_loom', level, xp, inputs: [{ item: `${k}_thread`, qty: 3 }], output: { item: `${k}_cloth`, qty: 2 } });
 const shafts = (k: string, level: number, xp: number): In =>
   ({ key: `depot_${k}_shafts`, skill: 'fletching', station: 'fletch_depot', level, xp, inputs: [{ item: `${k}_logs`, qty: 1 }], output: { item: `${k}_shafts`, qty: 18 }, tool: 'knife' });
 
 export const taleRecipes: In[] = [
-  bar('cobalt_bar', 'infernal_basin', 40, 42, [['cobalt_ore', 1], ['coal', 1]]),
-  bar('goldplate_bar', 'infernal_basin', 50, 50, [['gold_ore', 1], ['iron_ore', 1], ['coal', 1]]),
-  bar('gloomstone_bar', 'infernal_basin', 60, 58, [['gloomstone_ore', 1], ['coal', 2]]),
-  bar('blacksteel_bar', 'steam_hammer', 30, 34, [['iron_ore', 1], ['coal', 1]]),
+  bars('cobalt_bar', 'infernal_basin', 40, 42, 5, [['cobalt_ore', 1], ['coal', 2]]),
+  bars('goldplate_bar', 'infernal_basin', 50, 50, 5, [['gold_ore', 1], ['iron_ore', 1], ['coal', 2]]),
+  bars('gloomstone_bar', 'infernal_basin', 60, 58, 5, [['gloomstone_ore', 1], ['coal', 3]]),
+  bars('blacksteel_bar', 'steam_hammer', 30, 34, 3, [['iron_ore', 1], ['coal', 2]]),
   cloth('arcanesilk', 20, 78), cloth('runedvelvet', 30, 102), cloth('aethercloth', 40, 126),
   shafts('ghostwood', 49, 50), shafts('starwood', 59, 58), shafts('celestial', 74, 70),
 ];
