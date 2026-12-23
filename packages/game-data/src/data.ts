@@ -58,6 +58,14 @@ const base: In<typeof Item>[] = [
   { key: 'wardenfire_shield', name: 'Wardenfire shield', value: 1400, look: { family: 'metal', material: 'cobalt', tier: 5, piece: 'offhand', heavy: true }, equip: { slot: 'offhand', requires: [{ skill: 'defence', level: 35 }], defence: 12, magicDefence: 6 } },
 ];
 
+/** What the short quests' workplaces make, and the baker's loaves. */
+const errandGoods: In<typeof Item>[] = [
+  { key: 'millers_loaf', name: "Miller's loaf", value: 14, heal: 10, look: { family: 'fair', material: 'pie', tier: 1, piece: 'pie' } },
+  { key: 'sourdough', name: 'Sourdough', value: 0, heal: 6, tradeable: false, look: { family: 'fair', material: 'pie', tier: 1, piece: 'pie' } },
+  { key: 'pickled_cabbage', name: 'Pickled cabbage', value: 16, heal: 9, look: { family: 'misc', material: 'cabbage', tier: 1, piece: 'produce' } },
+  { key: 'pickled_potato', name: 'Pickled potato', value: 9, heal: 7, look: { family: 'misc', material: 'potato', tier: 1, piece: 'produce' } },
+];
+
 /** The Revel Hall's own goods: six crowns of gilt paper and foil, for looks only, and the cracker that holds one. */
 export const CROWNS = ['holly', 'antler', 'star', 'ember', 'frost', 'raven'] as const;
 const revel: In<typeof Item>[] = [
@@ -93,7 +101,7 @@ const fair: In<typeof Item>[] = [
 ];
 
 
-export const items: In<typeof Item>[] = [...base, ...gearItems, ...rodItems, ...fishItems, ...revel, ...fair];
+export const items: In<typeof Item>[] = [...base, ...gearItems, ...rodItems, ...fishItems, ...errandGoods, ...revel, ...fair];
 
 /** A creature from its level: hitpoints, attack and defence grow with level. */
 const beast = (key: string, name: string, lvl: number, aggressive: boolean, drops: In<typeof Npc>['drops'], speed = 5, extra: Partial<In<typeof Npc>> = {}): In<typeof Npc> => ({
@@ -115,6 +123,8 @@ const gem = () => drop('rough_gem', 1 / 200);
  * 3. Value comes as coins, a little cooked food, ammunition, orbs or a rare component a player makes something from.
  */
 export const npcs: In<typeof Npc>[] = [
+  { key: 'courtyard_rat', name: 'Courtyard rat', combatLevel: 1, hitpoints: 4, attack: 1, defence: 1, maxHit: 1, attackSpeedTicks: 6, aggressive: false, respawnTicks: 8, drops: [drop('coins', 1, 2, 5)] },
+  { key: 'cellar_rat', name: 'Cellar rat', combatLevel: 8, hitpoints: 14, attack: 7, defence: 6, maxHit: 2, attackSpeedTicks: 5, aggressive: false, respawnTicks: 16, drops: [drop('coins', 1, 8, 20)] },
   { key: 'mudling', name: 'Mudling', combatLevel: 3, hitpoints: 6, attack: 2, defence: 1, maxHit: 1, attackSpeedTicks: 5, aggressive: false, respawnTicks: 18, drops: [drop('coins', 1, 4, 9), drop('minnow', 0.1), gem()], weakness: 'fire' },
   { key: 'thornwolf', name: 'Thornwolf', combatLevel: 12, hitpoints: 16, attack: 12, defence: 9, maxHit: 3, attackSpeedTicks: 4, aggressive: true, respawnTicks: 28, drops: [drop('coins', 1, 9, 25), drop('wolfpelt_hide', 0.4), drop('leather_hide', 0.3), drop('bronze_dagger', 1 / 80)], weakness: 'fire' },
   { key: 'cave_grub', name: 'Cave grub', combatLevel: 21, hitpoints: 28, attack: 20, defence: 18, maxHit: 5, attackSpeedTicks: 5, aggressive: true, respawnTicks: 28, drops: [drop('coins', 1, 20, 45), drop('pike', 0.1), drop('iron_longsword', 1 / 50)], weakness: 'fire', resist: 'earth' },
@@ -163,6 +173,15 @@ export const recipes: In<typeof Recipe>[] = [
   { key: 'cook_void_eel', skill: 'cooking', station: 'range_or_fire', level: 60, xp: 140, inputs: [{ item: 'raw_void_eel', qty: 1 }], output: { item: 'void_eel', qty: 1 }, failItem: 'burnt_fish', stopFailLevel: 80 },
   ...WOODS.map((w, i) => ({ key: `light_${w.k}`, skill: 'firemaking' as const, station: 'ground' as const, level: TIER_LEVELS[i]!, xp: Math.round(TREE_XP[i]! * 1.2), inputs: [{ item: `${w.k}_logs`, qty: 1 }], output: null, tool: 'tinderbox' as const })),
   ...gearRecipes,
+  /* Made only at a workplace a quest has opened (unlocks.ts). */
+  { key: 'mill_loaf', skill: 'cooking', station: 'hopper', level: 1, xp: 20, inputs: [{ item: 'potato', qty: 2 }], output: { item: 'millers_loaf', qty: 1 } },
+  { key: 'pickle_cabbage', skill: 'cooking', station: 'brine_vat', level: 10, xp: 18, inputs: [{ item: 'cabbage', qty: 1 }], output: { item: 'pickled_cabbage', qty: 1 } },
+  { key: 'pickle_potato', skill: 'cooking', station: 'brine_vat', level: 1, xp: 8, inputs: [{ item: 'potato', qty: 1 }], output: { item: 'pickled_potato', qty: 1 } },
+  { key: 'tan_studded', skill: 'crafting', station: 'tannery', level: 10, xp: 18, inputs: [{ item: 'leather_hide', qty: 2 }], output: { item: 'studded_hide', qty: 1 } },
+  ...WOODS.slice(0, 3).map((w, i) => ({ key: `bench_${w.k}_shafts`, skill: 'fletching' as const, station: 'bench' as const, level: TIER_LEVELS[i]!, xp: Math.round(10 + TIER_LEVELS[i]! * 0.8), inputs: [{ item: `${w.k}_logs`, qty: 1 }], output: { item: `${w.k}_shafts`, qty: 18 }, tool: 'knife' as const })),
+  { key: 'spin_linen', skill: 'crafting', station: 'wheel', level: 1, xp: 33, inputs: [{ item: 'linen_thread', qty: 3 }], output: { item: 'linen_cloth', qty: 2 } },
+  { key: 'spin_woolweave', skill: 'crafting', station: 'wheel', level: 10, xp: 54, inputs: [{ item: 'woolweave_thread', qty: 3 }], output: { item: 'woolweave_cloth', qty: 2 } },
+  { key: 'crush_tin_arrowheads', skill: 'smithing', station: 'basin', level: 1, xp: 6, inputs: [{ item: 'tin_ore', qty: 1 }], output: { item: 'tin_arrowheads', qty: 15 } },
   ...fishingRecipes,
 ];
 

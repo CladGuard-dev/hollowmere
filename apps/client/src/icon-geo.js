@@ -620,6 +620,14 @@ const FAIR = {
   winter_apple(P) { ball(P, [0, -0.02, 0], 0.22, 0x7a2418, WET); P.tube([[0, 0.17, 0, 0.018], [0.03, 0.29, 0, 0.012]], 5, DARKWOOD, HIDE); P.lump([0.1, 0.25, 0], 0.09, 0.015, 0.05, LEAF, CLOTH, 0.2, 2, 0); },
   mince_pie(P) { pie(P, true); },
   half_mince_pie(P) { pie(P, false); },
+  millers_loaf(P) {
+    P.lump([0, -0.05, 0], 0.29, 0.17, 0.2, 0x8a5422, HIDE, 0.05, 3, 1);
+    for (const x of [-0.12, 0, 0.12]) P.box(0.035, 0.03, 0.26, [x, 0.11 - Math.abs(x) * 0.25, 0], 0xc8964a, HIDE, [0, 0.5, 0]);
+  },
+  sourdough(P) {
+    P.lump([0, -0.04, 0], 0.25, 0.2, 0.25, 0xa06a2c, HIDE, 0.07, 5, 1);
+    for (const a of [0, Math.PI / 2]) P.box(0.3, 0.03, 0.04, [0, 0.15, 0], 0xd8b070, HIDE, [0, a + 0.4, 0]);
+  },
   mulled_ale(P) {
     P.tube([[0, -0.24, 0, 0.15], [0, 0.14, 0, 0.165]], 10, 0x6e4a2a, HIDE);
     P.tube([[0, 0.14, 0, 0.15], [0, 0.19, 0, 0.13]], 10, 0xc0b490, CLOTH);

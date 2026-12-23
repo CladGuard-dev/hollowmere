@@ -2,8 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { readFileSync } from 'node:fs';
 import { xpForLevel } from '@hollowmere/shared';
-import { MAX_RENOWN, RENOWN_BY_TIER, SkillId, deedNeeds, loadGameData } from '@hollowmere/game-data';
-import { World } from '@hollowmere/world';
+import { MAX_RENOWN, RENOWN_BY_TIER, SkillId, UNLOCKS, deedNeeds, loadGameData } from '@hollowmere/game-data';
+import { World, courtyardOf, inCourtyard, spawnMonsters } from '@hollowmere/world';
 import { RUN_ENERGY_MAX, type ServerPacket } from '@hollowmere/shared';
 import { createDb } from '../src/db/client.js';
 import { accounts, characterCounters, characterDeeds, characterSkills, characters, itemSlots, renownGatePasses } from '../src/db/schema.js';
@@ -71,7 +71,7 @@ describe('deeds and renown', () => {
       for (const s of q.steps) {
         const c = s.check;
         if (c.kind === 'talk' || c.kind === 'deliver') expect(() => beside(c.npc, c.home!), q.id).not.toThrow();
-        if (c.kind === 'stat') expect(c.stat === 'fires' || data.recipes.some((x) => (c.stat === `make_${x.key}` && !['ground', 'range_or_fire', 'furnace'].includes(x.station)) || (x.output && ((x.station === 'furnace' && c.stat === `smelt_${x.output.item}`) || (x.station === 'range_or_fire' && c.stat === `cook_${x.output.item}`)))) || data.nodes.some((x) => c.stat === `gather_${x.key}`) || data.npcs.some((x) => c.stat === `kill_${x.key}`), `${q.id} ${c.stat}`).toBe(true);
+        if (c.kind === 'stat') expect(['fires', 'deposits', 'journal_reads'].includes(c.stat) || data.recipes.some((x) => c.stat === `make_${x.key}` || c.stat === `cook_${x.output?.item}` || c.stat === `smelt_${x.output?.item}`) || data.nodes.some((x) => c.stat === `gather_${x.key}`) || data.npcs.some((x) => c.stat === `kill_${x.key}`), `${q.id} ${c.stat}`).toBe(true);
       }
     }
   });
@@ -158,5 +158,143 @@ describe('deeds and renown', () => {
     const ids = (await db.select().from(renownGatePasses)).map((r) => r.accountId);
     expect(ids).toContain(old.account);
     expect(ids).not.toContain(fresh!.id);
+  });
+});
+
+describe('the starter courtyard for an older character', () => {
+  const court = courtyardOf(world.data);
+  const tapGate = async (w: Awaited<ReturnType<typeof play>>) => {
+    gp.handle(w.p, { t: 'interact', seq: 1, objectId: court.gate.y * world.W + court.gate.x, option: 0 });
+    engine.step(); engine.step();
+    await gp.idle();
+  };
+
+  it('is by choice: nothing is paid for free, it locks nobody in and leaves their story alone', async () => {
+    const who = await character({}, [['ash_logs', 3]]);
+    const w = await play(who, { x: court.outside.x, y: court.outside.y });
+    await w.talk();
+    expect(w.last('deeds')!.renown).toBe(0);
+    expect(w.last('deeds')!.list).toEqual([]);
+    const story = w.last('quests')!.story!;
+    await tapGate(w);
+    expect(inCourtyard(court, w.p.x, w.p.y)).toBe(true);
+    w.go(beside('wren', court.name));
+    await w.talk('E00');
+    expect(w.last('deeds')!.list).toEqual([{ id: 'E00', step: 0, c: 0, done: false }]);
+    expect(await counter(who.id, 'court_visit')).toBe(1);
+    expect(w.has('ash_logs')).toBe(3);
+    // Free to leave part way through, and to come back.
+    w.go({ x: court.gate.x, y: court.gate.y + 1 });
+    await tapGate(w);
+    expect(inCourtyard(court, w.p.x, w.p.y)).toBe(false);
+    await w.quit();
+    const again = await play(who, { x: court.outside.x, y: court.outside.y });
+    expect(inCourtyard(court, again.p.x, again.p.y)).toBe(false);
+    await again.talk();
+    expect(again.last('quests')?.story ?? story).not.toHaveProperty('court');
+    await again.quit();
+  });
+
+  it('pays its Renown when done, without moving the story on', async () => {
+    const who = await character();
+    await db.insert(characterCounters).values({ characterId: who.id, key: 'court_visit', value: 1 });
+    const last = data.deedMap.get('E00')!.steps.length - 1;
+    await db.insert(characterDeeds).values({ characterId: who.id, deed: 'E00', step: last, base: 0, done: false });
+    const w = await play(who, beside('wren', court.name));
+    await w.talk();
+    const story = w.last('quests')!.story!.text;
+    await w.talk('E00');
+    expect(w.last('deeds')!.renown).toBe(1);
+    await w.talk();
+    expect(w.last('quests')!.story!.text).toBe(story);
+    // Once done, the gate does not let them back in.
+    w.go({ x: court.outside.x, y: court.outside.y });
+    await tapGate(w);
+    expect(inCourtyard(court, w.p.x, w.p.y)).toBe(false);
+    await w.quit();
+  });
+});
+
+describe('the short quests and what they open', () => {
+  const ten = ['E01', 'E10', 'E29', 'E04', 'E14', 'E27', 'E36', 'E12', 'E22', 'E11'];
+  const all = { cooking: 30, woodcutting: 20, mining: 20, crafting: 20, fletching: 20, attack: 30, strength: 30, defence: 30, hitpoints: 30 };
+  const workplace = (key: string) => {
+    for (let y = 0; y < world.H; y++) for (let x = 0; x < world.W; x++) if (world.object(x, y)?.t === 'works' && world.object(x, y)!.k === key) return { tile: y * world.W + x, x, y };
+    throw new Error(`no ${key} in the world`);
+  };
+  const by = (w: { x: number; y: number }) => ({ x: w.x + 1, y: w.y });
+  const tap = async (pl: Awaited<ReturnType<typeof play>>, key: string) => {
+    const w = workplace(key);
+    pl.go(by(w));
+    gp.handle(pl.p, { t: 'interact', seq: 1, objectId: w.tile, option: 0 });
+    await gp.idle(); await gp.idle();
+  };
+  const said = (pl: Awaited<ReturnType<typeof play>>) => (pl.got.filter((x) => x.t === 'msg').at(-1) as { text: string } | undefined)?.text ?? '';
+  const finish = async (id: number, deed: string) => db.insert(characterDeeds).values({ characterId: id, deed, step: data.deedMap.get(deed)!.steps.length, base: 0, done: true });
+
+  it('every workplace stands in the world, on ground you can walk up to', () => {
+    for (const u of UNLOCKS) {
+      const w = workplace(u.key);
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (dx || dy) expect(world.passable(w.x + dx, w.y + dy), `${u.key} ${dx},${dy}`).toBe(true);
+    }
+    expect(spawnMonsters(world).filter((m) => m.kind === 'cellar_rat')).toHaveLength(6);
+  });
+
+  it('each of the ten can be taken, worked and handed in for 1 Renown', async () => {
+    for (const id of ten) {
+      const def = data.deedMap.get(id)!;
+      const goods = def.steps.flatMap((s) => (s.check.kind === 'deliver' ? s.check.items : []));
+      const who = await character(all, goods.flatMap((g) => Array.from({ length: g.item.endsWith('_shafts') || g.item.endsWith('_thread') ? 1 : g.qty }, () => [g.item, g.item.endsWith('_shafts') || g.item.endsWith('_thread') ? g.qty : 1] as [string, number])));
+      const pl = await play(who, beside(def.giver.npc, def.giver.home));
+      await pl.talk(id);
+      expect(pl.last('deeds')?.list, id).toMatchObject([{ id, step: 0 }]);
+      for (const s of def.steps) {
+        const c = s.check;
+        if (c.kind === 'stat') await pl.count(c.stat, c.gte);
+        else if (c.kind === 'talk' || c.kind === 'deliver') { pl.go(beside(c.npc, c.home!)); await pl.talk(id); }
+      }
+      expect(pl.last('deeds'), id).toMatchObject({ renown: 1, list: [{ id, done: true }] });
+      await pl.quit();
+    }
+  });
+
+  it('keeps every workplace shut until its quest is done', async () => {
+    const who = await character({}, [['potato', 1], ['potato', 1], ['coins', 5]]);
+    const pl = await play(who, world.spawn);
+    for (const u of UNLOCKS) {
+      await tap(pl, u.key);
+      expect(said(pl), u.key).toContain('is not yours to use');
+      expect({ x: pl.p.x, y: pl.p.y }, u.key).toEqual(by(workplace(u.key)));
+    }
+    expect(pl.has('sourdough')).toBe(0);
+    pl.go(by(workplace('hopper')));
+    gp.handle(pl.p, { t: 'make', seq: 1, recipe: 'mill_loaf' });
+    await gp.idle();
+    expect(said(pl)).toContain('is not yours to use');
+    expect(pl.has('potato')).toBe(2);
+    await pl.quit();
+  });
+
+  it('opens the hopper, the crock once a day, the cellar and the gap', async () => {
+    const who = await character({}, [['potato', 1], ['potato', 1]]);
+    for (const id of ['E01', 'E10', 'E29', 'E04']) await finish(who.id, id);
+    const pl = await play(who, world.spawn);
+    gp.handle(pl.p, { t: 'make', seq: 1, recipe: 'mill_loaf' });
+    await gp.idle();
+    expect(said(pl)).toContain('You need to be at');
+    pl.go(by(workplace('hopper')));
+    gp.handle(pl.p, { t: 'make', seq: 1, recipe: 'mill_loaf' });
+    await gp.idle(); await gp.idle();
+    expect(pl.has('millers_loaf')).toBe(1);
+    await tap(pl, 'crock');
+    await tap(pl, 'crock');
+    expect(pl.has('sourdough')).toBe(5);
+    expect(said(pl)).toContain("today's share");
+    await tap(pl, 'cellar');
+    expect(pl.last('bank')).toBeDefined();
+    await tap(pl, 'fernwick_gap');
+    const far = workplace('thistle_gap');
+    expect(Math.max(Math.abs(pl.p.x - far.x), Math.abs(pl.p.y - far.y))).toBe(1);
+    await pl.quit();
   });
 });

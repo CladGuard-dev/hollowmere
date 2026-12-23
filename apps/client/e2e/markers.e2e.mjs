@@ -120,7 +120,7 @@ try {
       await p.context().close();
     }
     if (want('safe')) {
-      const stand = safeStand(1696, 898);
+      const stand = safeStand(1188, 829);
       const p = await scene(screen, stand, [['equipment', 'ash_shortbow', 1], ['inventory', 'tin_arrows', 100]], { safe: true });
       await view(p, look);
       const m = await marks(p);

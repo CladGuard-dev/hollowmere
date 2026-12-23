@@ -99,7 +99,7 @@ export const Recipe = z.object({
   key: itemKey,
   skill: z.enum(['smithing', 'cooking', 'firemaking', 'fletching', 'crafting', 'magic']),
   /** Where it is made: 'pack' needs no station, only the tool. 'altar' is an arcane altar for socketing orbs. */
-  station: z.enum(['furnace', 'anvil', 'range_or_fire', 'ground', 'pack', 'altar', 'loom', 'shrine']),
+  station: z.enum(['furnace', 'anvil', 'range_or_fire', 'ground', 'pack', 'altar', 'loom', 'shrine', 'hopper', 'tannery', 'bench', 'brine_vat', 'wheel', 'basin']),
   /** For shrine recipes: which elemental shrine charges it. */
   shrine: Element.optional(),
   level,
@@ -144,6 +144,7 @@ export const Crop = z.object({ key: itemKey, name: z.string(), seed: itemKey, pr
 export const QuestCheck = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('stat'), stat: z.string(), gte: z.number().int().positive() }),
   z.object({ kind: z.literal('have'), item: itemKey, qty: z.number().int().positive() }),
+  z.object({ kind: z.literal('wear'), item: itemKey }),
   z.object({ kind: z.literal('talk'), npc: z.string(), home: z.string().optional() }),
   z.object({ kind: z.literal('deliver'), npc: z.string(), home: z.string().optional(), items: z.array(z.object({ item: itemKey, qty: z.number().int().positive() })).min(1) }),
 ]);

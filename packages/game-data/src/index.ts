@@ -3,10 +3,13 @@ import { Achievement, Crop, Deed, Item, Npc, Quest, ResourceNode, Recipe, Shop, 
 import * as raw from './data.js';
 import { deeds as rawDeeds } from './deeds.js';
 import { bosses } from './bosses.js';
+import { UNLOCKS } from './unlocks.js';
 
 export * from './schema.js';
-export { MAX_RENOWN, RENOWN_BY_TIER, deedNeeds, type DeedNeed, type DeedStanding } from './deeds.js';
+export { COURT_DEED, COURT_GUIDE, COURT_HINTS, MAX_RENOWN, RENOWN_BY_TIER, deedNeeds, type DeedNeed, type DeedStanding } from './deeds.js';
 export { BASELINE, ELEMENTS, FABRICS, HIDES, METALS, TIER_LEVELS, WOODS, scale } from './gear.js';
+
+export { UNLOCKS, unlockMap, type Unlock } from './unlocks.js';
 
 export class GameDataError extends Error {}
 
@@ -82,6 +85,12 @@ export function loadGameData() {
       if ((s.check.kind === 'talk' || s.check.kind === 'deliver') && !s.check.home) problems.push(`deed ${q.id}: say which settlement's ${s.check.npc}`);
     }
     for (const [item] of q.reward.items) need(item, `deed ${q.id} reward`);
+  }
+  for (const u of UNLOCKS) {
+    if (!deedMap.has(u.deed)) problems.push(`unlock ${u.key} needs unbuilt deed ${u.deed}`);
+    if (u.kind === 'claim') need(u.item, `unlock ${u.key}`);
+    if (u.kind === 'passage' && !UNLOCKS.some((o) => o.key === u.to)) problems.push(`unlock ${u.key} leads nowhere`);
+    if (u.kind === 'station' && !recipes.some((r) => r.station === u.key)) problems.push(`unlock ${u.key} has no recipes`);
   }
   for (const t of taskTemplates) if (t.min > t.max) problems.push(`task template ${t.key} has min > max`);
   if (problems.length) throw new GameDataError(problems.join('\n'));

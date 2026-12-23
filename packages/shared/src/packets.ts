@@ -131,7 +131,7 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('deeds'), renown: z.number().int(), bank: z.array(z.tuple([z.string(), z.number().int()])), list: z.array(z.object({ id: z.string(), step: z.number().int(), c: z.number().int(), done: z.boolean() })) }),
   z.object({ t: z.literal('patch'), objectId: id }),
   z.object({ t: z.literal('patches'), list: z.array(z.tuple([id, z.string(), z.number(), z.number()])) }),
-  z.object({ t: z.literal('quests'), story: z.object({ name: z.string(), chapter: z.string(), text: z.string(), c: z.number().int(), n: z.number().int(), done: z.boolean(), talk: z.string().nullable(), lines: z.array(z.string()), past: z.array(z.string()) }).nullable(), tasks: z.array(z.object({ text: z.string(), c: z.number().int(), n: z.number().int(), coins: z.number().int(), xp: z.number().int(), skill: z.string(), favour: z.number().int() })), tasksDone: z.number().int(), favour: z.number().int() }),
+  z.object({ t: z.literal('quests'), story: z.object({ name: z.string(), chapter: z.string(), text: z.string(), c: z.number().int(), n: z.number().int(), done: z.boolean(), talk: z.string().nullable(), lines: z.array(z.string()), past: z.array(z.string()), court: z.object({ at: z.tuple([z.number().int(), z.number().int()]).nullable() }).optional() }).nullable(), tasks: z.array(z.object({ text: z.string(), c: z.number().int(), n: z.number().int(), coins: z.number().int(), xp: z.number().int(), skill: z.string(), favour: z.number().int() })), tasksDone: z.number().int(), favour: z.number().int() }),
   /** The player's own hitpoints after any change. */
   z.object({ t: z.literal('hp'), hp: z.number().int(), max: z.number().int() }),
   /** The player died and woke at (x, y). */

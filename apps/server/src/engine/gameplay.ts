@@ -1,7 +1,7 @@
 import { VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
-import { RENOWN_BY_TIER, deedNeeds, type Deed, type GameData } from '@hollowmere/game-data';
+import { COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, unlockMap, type Deed, type GameData, type Unlock } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
-import { DEEPWILD_NAME, deepwildLevel, type World, type WorldObject, resourceNodeKey } from '@hollowmere/world';
+import { DEEPWILD_NAME, DIRS, courtyardOf, deepwildLevel, inCourtyard, resourceNodeKey, type Courtyard, type World, type WorldObject } from '@hollowmere/world';
 import type { ItemService } from '../items/service.js';
 import * as L from '../items/logic.js';
 import type { Revel } from './revel.js';
@@ -55,6 +55,8 @@ export interface PlayerData {
   action: Action | null;
   bankTile: number | null;
   bankPending: boolean;
+  /** The courtyard gate, while walking up to it. */
+  gateTile?: number | null;
   shopTile: number | null;
   shopKey: string | null;
   shopPending: boolean;
@@ -254,6 +256,7 @@ export class Gameplay {
     if (!storyRow) await this.quests.saveStory(characterId, story);
     const d: PlayerData = { characterId, mode, role, danger: false, zoneLevel: 0, pvpAt: -TELEPORT_COMBAT_TICKS, inv, xp, hp: Math.max(1, Math.min(hp, levelForXp(xp.hitpoints ?? 0))), action: null, bankTile: null, bankPending: false, shopTile: null, shopKey: null, shopPending: false, listTile: null, listPending: false, lastTpXp: 0, patchTile: null, patchPending: false, story, tasks: taskRows, deeds: new Map(deedRows.map((r) => [r.deed, r])), inEval: false, counters, ach, belt: beltTools(this.game, prefs.belt), atSett: this.world.settlementAt(p.x, p.y)?.name ?? null, groundSeen: new Set(), chain: Promise.resolve(), leaving: false };
     this.data.set(p.id, d);
+    if (this.arrival(d) && !inCourtyard(this.court, p.x, p.y)) this.engine.teleport(p.id, this.court.spawn.x, this.court.spawn.y);
     p.clevel = this.combat.combatLevel(d.xp);
     this.combat.join(p);
     if (this.modes.takeLandShift?.(characterId)) this.say(p, 'The land has shifted beneath your feet. You wake in Hollowmere, and any crops you had growing are back in your bank as seed.', 'level');
@@ -382,7 +385,10 @@ export class Gameplay {
       case 'market': return this.bg(p, this.marketAction(p, d, pk));
       case 'plant': return this.plantSeed(p, d, pk.objectId, pk.seed);
       case 'talk': return this.talkTo(p, d, pk.npc, pk.home);
-      case 'deed': return this.bg(p, this.queue(p, d, async () => (pk.id ? this.deedTalk(p, d, pk.id) : this.sendDeeds(p, d))));
+      case 'deed': {
+        if (!pk.id && this.onCourtDeed(d)) this.bg(p, this.bump(p, d, 'journal_reads'));
+        return this.bg(p, this.queue(p, d, async () => (pk.id ? this.deedTalk(p, d, pk.id) : this.sendDeeds(p, d))));
+      }
       case 'taskswap': return this.bg(p, this.swapTask(p, d, pk.slot));
       case 'trade': return this.trade(p, d, pk);
       case 'fair': return this.fair?.handle(p, d, pk);
@@ -404,6 +410,7 @@ export class Gameplay {
     if (!s) return;
     const req = teleportTable(this.world.data.settlements).find((x) => x.name === to)?.level ?? 1;
     if (this.level(d, 'magic') < req) return this.say(p, `You need Magic level ${req} to cast the ${s.name} teleport.`, 'bad');
+    if (this.arrival(d)) return this.say(p, 'The spell will not take hold here. Finish with Wren first.', 'bad');
     const depth = deepwildLevel(this.world, p.x, p.y);
     if (depth > TELEPORT_MAX_LEVEL) return this.say(p, `The Deepwild's grip tears the spell apart at level ${depth}. Head south to level ${TELEPORT_MAX_LEVEL} or lower to teleport.`, 'bad');
     if (this.engine.tick - d.pvpAt < TELEPORT_COMBAT_TICKS) return this.say(p, "You can't teleport while someone is attacking you. Get clear for a few seconds first.", 'bad');
@@ -456,6 +463,16 @@ export class Gameplay {
       if (this.adjacent(p, tile, BANK_REACH) && !p.path.length) this.openShop(p, d);
       else d.shopPending = true;
     }
+    else if (o?.t === 'gate') {
+      d.action = null;
+      d.gateTile = tile;
+      if (this.adjacent(p, tile) && !p.path.length) { d.gateTile = null; this.useTile(p, d, tile); }
+    }
+    else if (o?.t === 'works') {
+      d.action = null;
+      d.gateTile = tile;
+      if (this.adjacent(p, tile) && !p.path.length) { d.gateTile = null; this.useTile(p, d, tile); }
+    }
     else if (o?.t === 'board') {
       d.listTile = tile;
       d.action = null;
@@ -484,6 +501,10 @@ export class Gameplay {
      finite, prices move with every unit traded and ease back toward par over time (the
      rules are in market.ts). State is in-memory, so a restart re-seeds the floor. */
   readonly market: Market;
+  private courtyard: Courtyard | null = null;
+  private get court() {
+    return (this.courtyard ??= courtyardOf(this.world.data));
+  }
   /** What things last traded at; the app gives it a database. */
   tradeLog: TradeLog = createTradeLog();
 
@@ -792,7 +813,7 @@ export class Gameplay {
         this.say(p, `You eat the ${this.game.itemMap.get(s.item)?.name.toLowerCase()}.`, 'good');
       }));
     }
-    if (action === 'equip') return this.bg(p, this.mutate(p, d, (c, xp) => L.equip(this.game, c, slot, xp)));
+    if (action === 'equip') return this.bg(p, this.mutate(p, d, (c, xp) => L.equip(this.game, c, slot, xp), () => { if (this.onCourtDeed(d)) this.bg(p, this.poke(p, d)); }));
     if (action === 'drop') {
       const def = this.game.itemMap.get(s.item);
       if (def && !def.tradeable) return this.say(p, 'You should keep that.', 'bad');
@@ -817,13 +838,18 @@ export class Gameplay {
     if (action === 'open') return this.openBank(p, d);
     if (action === 'deposit_all') return this.bg(p, this.mutate(p, d, (c) => {
       for (let i = 0; i < c.inventory.length; i++) if (c.inventory[i]) L.deposit(this.game, c, i, 'all');
-    }));
+    }, () => this.deposited(p, d)));
     if (slot === undefined) return;
-    if (action === 'deposit') return this.bg(p, this.mutate(p, d, (c) => L.deposit(this.game, c, slot, qty ?? 1)));
+    if (action === 'deposit') return this.bg(p, this.mutate(p, d, (c) => L.deposit(this.game, c, slot, qty ?? 1), () => this.deposited(p, d)));
     this.bg(p, this.mutate(p, d, (c) => L.withdraw(this.game, c, slot, qty ?? 1)));
   }
 
   /* ----- Loadouts and settings ----- */
+
+  /** Deposits are only counted on the courtyard deed: it is the one thing that asks. */
+  private deposited(p: PlayerState, d: PlayerData) {
+    if (this.onCourtDeed(d)) this.bg(p, this.bump(p, d, 'deposits'));
+  }
 
   private savePrefs(p: PlayerState, d: PlayerData, pk: Extract<ClientPacket, { t: 'prefs' }>) {
     const change = { ...(pk.quickbar === undefined ? {} : { quickbar: pk.quickbar }), ...(pk.filter === undefined ? {} : { filter: checkedFilter(pk.filter) }) };
@@ -882,10 +908,140 @@ export class Gameplay {
     return [...d.inv.inventory, ...d.inv.bank].reduce((a, s) => a + (s?.item === item ? s.qty : 0), 0);
   }
 
+  /** The starter courtyard's deed while it is still running, else null. */
+  private onCourtDeed(d: PlayerData) {
+    const r = d.deeds.get(COURT_DEED);
+    return r && !r.done ? r : null;
+  }
+
+  /**
+   * The same, but only for a new character, who is kept in the yard until it is done. An older
+   * character who chose to take it up (counter `court_visit`) comes and goes as they please.
+   */
+  private arrival(d: PlayerData) {
+    return d.counters.get('court_visit') ? null : this.onCourtDeed(d);
+  }
+
+  /** Where this character wakes after a death: a new arrival never leaves the courtyard that way. */
+  wakeAt(id: number) {
+    const d = this.data.get(id);
+    return d && this.arrival(d) ? this.court.spawn : this.world.spawn;
+  }
+
+  /** While new, the story tracker shows the courtyard's current step and where to go for it. */
+  private courtStory(d: PlayerData, row: DeedRow) {
+    const def = this.game.deedMap.get(COURT_DEED)!;
+    const step = def.steps[row.step]!;
+    const c = step.check;
+    const m = this.court.marks;
+    const at = c.kind === 'talk' || c.kind === 'deliver' ? m.guide : c.kind !== 'stat' ? null
+      : ({ gather_ash_tree: m.tree, fires: null, gather_minnow_shoal: m.pond, cook_minnow: m.fire, gather_tin_rock: m.rock, smelt_tin_bar: m.furnace, make_forge_tin_dagger: m.anvil, kill_courtyard_rat: m.pen, deposits: m.chest, journal_reads: null } as Record<string, [number, number] | null>)[c.stat] ?? null;
+    const talk = c.kind === 'talk' ? c.npc : null;
+    return { name: def.name, chapter: this.court.name, text: step.text, c: 0, n: 1, done: false, talk, lines: talk ? step.lines : [`Wren: ${COURT_HINTS[row.step]}`], past: def.steps.slice(0, row.step).map((s) => s.text), court: { at } };
+  }
+
+  private async courtTalk(p: PlayerState, d: PlayerData) {
+    await this.lendTools(p, d);
+    await this.deedTalk(p, d, COURT_DEED);
+  }
+
+  /** The guide hands out any tool gone missing, so that nobody can be stuck behind the gate. */
+  private async lendTools(p: PlayerState, d: PlayerData) {
+    const lost = ([['axe', 'tin_axe'], ['pickaxe', 'tin_pickaxe'], ['net', 'small_net'], ['tinderbox', 'tinderbox'], ['hammer', 'hammer'], ['tongs', 'tongs']] as const).filter(([kind]) => this.hasTool(d, kind) < 0);
+    if (lost.length) {
+      const { state } = await this.items.mutate(d.characterId, (cc) => { for (const [, item] of lost) if (L.freeSlots(cc) > 0) L.addToInventory(this.game, cc, item, 1); }, 'deed');
+      d.inv = state;
+      this.sendItems(p, d);
+      this.say(p, 'Wren presses the tools you are missing into your hands.', 'good');
+    }
+  }
+
+  /** Once through the courtyard, the village story carries on from where its prologue would have ended. */
+  private async graduate(p: PlayerState, d: PlayerData) {
+    const q = this.game.questMap.get(d.story.quest);
+    const next = q?.steps.findIndex((s) => s.chapter?.startsWith('Chapter 1')) ?? -1;
+    if (next > d.story.step) {
+      d.story = { quest: d.story.quest, step: next, base: 0, done: false };
+      await this.quests.saveStory(d.characterId, d.story);
+    }
+    await this.addFavour(d, 1);
+    this.say(p, 'The gate is open to you. Tap it to step out towards Hollowmere.', 'level');
+    this.sendQuests(p, d);
+  }
+
+  /** New arrivals are let out once they are done; older characters are let in until they are. */
+  private useGate(p: PlayerState, d: PlayerData) {
+    const inside = inCourtyard(this.court, p.x, p.y);
+    if (inside && this.arrival(d)) return this.say(p, 'The gate is shut fast. Wren will open it when you are ready.', 'bad');
+    if (!inside && d.deeds.get(COURT_DEED)?.done) return this.say(p, 'The gate is barred. Wren has nothing left to teach you.');
+    this.combat.stop(p.id);
+    d.action = null;
+    const to = inside ? this.court.outside : { x: this.court.gate.x, y: this.court.gate.y + 1 };
+    this.engine.teleport(p.id, to.x, to.y);
+    this.say(p, inside ? 'The gate swings shut behind you. Hollowmere lies to the north.' : "The gate grinds open and you step into Wayfarer's Reach. Tap it again to leave.", 'good');
+  }
+
+  /* ----- What finished quests open (game-data unlocks.ts). ----- */
+
+  /** Why this thing is shut to them, or null if their deed has opened it. */
+  private shut(d: PlayerData, u: Unlock) {
+    return d.deeds.get(u.deed)?.done ? null : `${u.label} is not yours to use. Finish ${this.game.deedMap.get(u.deed)!.name} first.`;
+  }
+
+  /** Something they have walked up to: the courtyard gate, or a workplace a quest opens. */
+  private useTile(p: PlayerState, d: PlayerData, tile: number) {
+    const o = this.objectAt(tile);
+    if (o?.t === 'gate') return this.useGate(p, d);
+    const u = o?.t === 'works' ? unlockMap.get(o.k!) : undefined;
+    if (!u) return;
+    const why = this.shut(d, u);
+    if (why) return this.say(p, why, 'bad');
+    if (u.kind === 'station') return this.say(p, 'Choose what to make.');
+    if (u.kind === 'bank') { d.bankTile = tile; return this.openBank(p, d); }
+    if (u.kind === 'passage') return this.usePassage(p, d, u);
+    return this.bg(p, this.queue(p, d, () => this.claim(p, d, u)));
+  }
+
+  private usePassage(p: PlayerState, d: PlayerData, u: Unlock & { kind: 'passage' }) {
+    if (this.engine.tick - d.pvpAt < TELEPORT_COMBAT_TICKS) return this.say(p, "You can't slip away while someone is attacking you.", 'bad');
+    if (this.trades.has(p.id)) return this.say(p, 'Finish your trade first.', 'bad');
+    const to = this.worksAt(u.to);
+    const beside = to && DIRS.map(([dx, dy]) => ({ x: to.x + dx, y: to.y + dy })).find((t) => this.world.passable(t.x, t.y));
+    if (!beside) return this.say(p, 'The way is blocked.', 'bad');
+    this.combat.stop(p.id);
+    this.onMove(p.id);
+    this.engine.teleport(p.id, beside.x, beside.y);
+    this.say(p, u.arrive, 'good');
+  }
+
+  private works: Map<string, { x: number; y: number }> | null = null;
+  /** Where each workplace stands, read from the world once. */
+  private worksAt(key: string) {
+    if (!this.works) {
+      this.works = new Map();
+      this.world.data.obj.forEach((o, i) => { if (o?.t === 'works') this.works!.set(o.k!, { x: i % this.world.W, y: Math.floor(i / this.world.W) }); });
+    }
+    return this.works.get(key);
+  }
+
+  /** Once a day (UTC). The day is written only after the goods are in the pack. */
+  private async claim(p: PlayerState, d: PlayerData, u: Unlock & { kind: 'claim' }) {
+    const stat = `claim_${u.key}`;
+    const today = Math.floor(Date.now() / 86_400_000);
+    if ((d.counters.get(stat) ?? 0) >= today) return this.say(p, 'You have had today\'s share. Come back after midnight.', 'bad');
+    const { state } = await this.items.mutate(d.characterId, (c) => L.addToInventory(this.game, c, u.item, u.qty), 'deed');
+    d.inv = state;
+    d.counters.set(stat, await this.progress.addCounter(d.characterId, stat, today - (d.counters.get(stat) ?? 0)));
+    this.sendItems(p, d);
+    this.say(p, `You take ${u.qty} × ${this.game.itemMap.get(u.item)?.name.toLowerCase()}.`, 'good');
+  }
+
   private sendQuests(p: PlayerState, d: PlayerData) {
     const q = this.game.questMap.get(d.story.quest);
     let story: Extract<ServerPacket, { t: 'quests' }>['story'] = null;
-    if (q) {
+    const arriving = this.arrival(d);
+    if (arriving) story = this.courtStory(d, arriving);
+    else if (q) {
       const past = q.steps.slice(0, d.story.step).map((s) => s.text);
       const step = q.steps[d.story.step];
       if (d.story.done || !step) story = { name: q.name, chapter: 'Epilogue', text: 'The hearth burns again. Explore Vael, clear your task board and fill your collection log.', c: 1, n: 1, done: true, talk: null, lines: [], past };
@@ -948,7 +1104,7 @@ export class Gameplay {
 
   private async evalStory(p: PlayerState, d: PlayerData) {
     const q = this.game.questMap.get(d.story.quest);
-    if (!q || d.story.done) return;
+    if (!q || d.story.done || this.arrival(d)) return;
     const step = q.steps[d.story.step];
     if (!step) return;
     const c = step.check;
@@ -992,6 +1148,16 @@ export class Gameplay {
   }
 
   private talkTo(p: PlayerState, d: PlayerData, npc: string, home?: string) {
+    if (this.arrival(d)) {
+      if (npc === COURT_GUIDE.npc && this.npcBeside(p, npc, COURT_GUIDE.home)) this.bg(p, this.queue(p, d, () => this.courtTalk(p, d)));
+      return;
+    }
+    // An older character in the middle of the courtyard deed can ask Wren what comes next.
+    if (npc === COURT_GUIDE.npc && home === COURT_GUIDE.home) {
+      const row = this.onCourtDeed(d);
+      if (this.npcBeside(p, npc, COURT_GUIDE.home)) this.say(p, `Wren: ${row ? COURT_HINTS[row.step] || 'Ready when you are.' : 'You know your way round my yard.'}`);
+      return;
+    }
     const q = this.game.questMap.get(d.story.quest);
     if (!q || d.story.done) return;
     const step = q.steps[d.story.step];
@@ -1072,6 +1238,11 @@ export class Gameplay {
       if (!this.npcBeside(p, def.giver.npc, def.giver.home)) return;
       const standing = { level: (skill: string) => this.level(d, skill), combat: this.combat.combatLevel(d.xp), renown: this.renownOf(d), done: (q: string) => !!d.deeds.get(q)?.done };
       if (deedNeeds(def, standing).some((n) => !n.met)) return this.say(p, `You are not ready for ${def.name}. Your journal lists what it needs.`, 'bad');
+      // Taken up by choice, so it must not lock them in. Marked before the row exists.
+      if (id === COURT_DEED) {
+        d.counters.set('court_visit', await this.progress.addCounter(d.characterId, 'court_visit', 1));
+        await this.lendTools(p, d);
+      }
       const fresh: DeedRow = { deed: id, step: 0, base: this.stepBase(d, def, 0), done: false };
       await this.deedStore.save(d.characterId, fresh);
       d.deeds.set(id, fresh);
@@ -1106,7 +1277,7 @@ export class Gameplay {
     d.deeds.set(row.deed, after);
     if (!done) {
       this.say(p, `${def.name}: ${def.steps[next]!.text}.`, 'level');
-      return this.sendDeeds(p, d);
+      return def.id === COURT_DEED ? this.sendQuests(p, d) : this.sendDeeds(p, d);
     }
     this.say(p, `Quest complete: ${def.name}! +${RENOWN_BY_TIER[def.tier]} Renown.`, 'level');
     this.sendDeeds(p, d);
@@ -1115,6 +1286,8 @@ export class Gameplay {
       await this.grantXp(p, d, skill, xp);
       this.say(p, `Quest reward: +${xp} ${skill} xp.`, 'level');
     }
+    // Only a new character's story moves on: an older one keeps their own place in it.
+    if (def.id === COURT_DEED && !d.counters.get('court_visit')) await this.graduate(p, d);
   }
 
   private async evalDeeds(p: PlayerState, d: PlayerData) {
@@ -1122,6 +1295,7 @@ export class Gameplay {
       const def = this.game.deedMap.get(row.deed);
       const c = row.done ? undefined : def?.steps[row.step]?.check;
       if (def && c?.kind === 'stat' && (d.counters.get(c.stat) ?? 0) - row.base >= c.gte) await this.advanceDeed(p, d, def, row);
+      if (def && c?.kind === 'wear' && d.inv.equipment.some((s) => s?.item === c.item)) await this.advanceDeed(p, d, def, row);
     }
   }
 
@@ -1489,8 +1663,15 @@ export class Gameplay {
    * from the pack, or socketing an orb into a staff at an arcane altar.
    */
   private make(p: PlayerState, d: PlayerData, key: string) {
-    const r = this.game.recipes.find((x) => x.key === key && ['anvil', 'pack', 'altar', 'loom', 'shrine'].includes(x.station));
+    const r = this.game.recipes.find((x) => x.key === key && (['anvil', 'pack', 'altar', 'loom', 'shrine'].includes(x.station) || unlockMap.has(x.station)));
     if (!r || !r.output) return this.say(p, "You can't make that.", 'bad');
+    const works = unlockMap.get(r.station);
+    if (works) {
+      const at = this.nearbyObject(p, 'works', works.key);
+      if (at === null) return this.say(p, `You need to be at ${works.label.replace(/^The/, 'the')}.`, 'bad');
+      const why = this.shut(d, works);
+      if (why) return this.say(p, why, 'bad');
+    }
     if (r.station === 'anvil' && this.nearbyObject(p, 'anvil') === null) return this.say(p, 'You need to be next to an anvil.', 'bad');
     if (r.station === 'altar' && this.nearbyObject(p, 'altar') === null) return this.say(p, 'You need to be at an arcane altar.', 'bad');
     if (r.station === 'loom' && this.nearbyObject(p, 'loom') === null) return this.say(p, 'You need to be at a loom.', 'bad');
@@ -1507,16 +1688,16 @@ export class Gameplay {
       for (const i of r.inputs) L.removeFromInventory(c, i.item, i.qty);
       L.addToInventory(this.game, c, r.output!.item, r.output!.qty);
     }, () => {
-      const verb = r.station === 'anvil' ? 'forge' : r.station === 'altar' ? 'socket the orb and make' : r.station === 'shrine' ? 'charge' : r.station === 'loom' ? 'weave' : r.skill === 'fletching' ? 'carve' : r.output!.item === 'blank_orb' ? 'cut' : 'stitch';
+      const verb = works ? 'make' : r.station === 'anvil' ? 'forge' : r.station === 'altar' ? 'socket the orb and make' : r.station === 'shrine' ? 'charge' : r.station === 'loom' ? 'weave' : r.skill === 'fletching' ? 'carve' : r.output!.item === 'blank_orb' ? 'cut' : 'stitch';
       this.say(p, `You ${verb} ${/^[aeiou]/i.test(out.name) ? 'an' : 'a'} ${out.name}.`, 'good');
       this.bg(p, this.bump(p, d, `make_${r.key}`));
       return this.grantXp(p, d, r.skill, r.xp);
     }));
   }
-  private nearbyObject(p: PlayerState, t: string) {
+  private nearbyObject(p: PlayerState, t: string, k?: string) {
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       const tile = (p.y + dy) * this.world.W + p.x + dx;
-      if (this.world.inBounds(p.x + dx, p.y + dy) && this.objectAt(tile)?.t === t) return tile;
+      if (this.world.inBounds(p.x + dx, p.y + dy) && this.objectAt(tile)?.t === t && (!k || this.objectAt(tile)?.k === k)) return tile;
     }
     return null;
   }
@@ -1696,6 +1877,11 @@ export class Gameplay {
         d.shopPending = false;
         if (this.adjacent(p, d.shopTile, BANK_REACH)) this.openShop(p, d);
       }
+      if (d.gateTile != null && !p.path.length) {
+        const gate = d.gateTile;
+        d.gateTile = null;
+        if (this.adjacent(p, gate)) this.useTile(p, d, gate);
+      }
       if (d.listPending && !p.path.length && d.listTile !== null) {
         d.listPending = false;
         if (this.adjacent(p, d.listTile, BANK_REACH)) this.bg(p, this.openListings(p, d));
@@ -1772,7 +1958,7 @@ export class Gameplay {
       const hands = a.focused ? this.game.activities.find((x) => x.node === node.key) : undefined;
       const chance = hands ? Math.min(0.95, this.chance(lv, node.level, tier) * hands.chanceMultiplier) : this.chance(lv, node.level, tier);
       if (a.busy || age === 0 || age % every || this.rand() > chance) return;
-      const deplete = this.rand() < node.depleteChance;
+      const deplete = this.rand() < node.depleteChance && !inCourtyard(this.court, p.x, p.y);
       const gem = node.skill === 'mining' && this.rand() < GEM_CHANCE;
       const extra = !!hands && this.rand() < hands.extraYieldChance;
       this.repeat(p, d, a, (c) => {
@@ -1790,6 +1976,8 @@ export class Gameplay {
         if (gem) this.bg(p, this.bump(p, d, 'gems'));
         this.bg(p, this.bump(p, d, `gather_${node.key}`));
         this.say(p, `You get some ${this.game.itemMap.get(node.product)?.name.toLowerCase()}.`);
+        // Nothing runs out in the courtyard, so gathering there stops at one and cannot be left running.
+        if (inCourtyard(this.court, p.x, p.y) && d.action === a) d.action = null;
         if (deplete && node.respawnTicks) {
           this.depleted.set(a.tile, this.engine.tick + node.respawnTicks);
           this.broadcastObject(a.tile, 'depleted');
@@ -1807,7 +1995,7 @@ export class Gameplay {
       if (a.kind === 'smelt' && this.hasTool(d, 'tongs') < 0) return (d.action = null), this.say(p, `You need ${TOOL_NAME.tongs}.`, 'bad');
       const r = a.kind === 'smelt' ? candidates.sort((x, y) => y.level - x.level)[0] : candidates[0];
       if (!r) return (d.action = null), this.say(p, a.kind === 'cook' ? 'You have nothing you can cook.' : 'You have no ore you can smelt.', 'bad');
-      const burnt = !!r.failItem && !!r.stopFailLevel && lv(r.skill) < r.stopFailLevel && this.rand() < burnChance(lv(r.skill), r.level, r.stopFailLevel, this.fires.has(a.tile));
+      const burnt = !inCourtyard(this.court, p.x, p.y) && !!r.failItem && !!r.stopFailLevel && lv(r.skill) < r.stopFailLevel && this.rand() < burnChance(lv(r.skill), r.level, r.stopFailLevel, this.fires.has(a.tile));
       this.repeat(p, d, a, (c) => {
         for (const i of r.inputs) L.removeFromInventory(c, i.item, i.qty);
         if (burnt) L.addToInventory(this.game, c, r.failItem!, 1);

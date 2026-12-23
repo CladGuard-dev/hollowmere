@@ -30,3 +30,5 @@ li.dd-step.dd-later{color:#bfae90}
 li.dd-step>i{color:var(--brass)}
 #panel button.dd-pin{min-height:34px;min-width:58px;padding:2px 8px;font-size:12px}
 #panel button.dd-pin.on{border-color:#8fd3ff;color:#cdeeff}
+.dd-unlock{margin:6px 0 0;font-size:13px;line-height:1.4}
+.dd-unlock b{color:#e39b38;margin-right:4px}
