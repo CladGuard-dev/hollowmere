@@ -142,6 +142,14 @@ export const exchangePriceHistory = pgTable('exchange_price_history', {
   stock: integer('stock').notNull(),
 }, (t) => [primaryKey({ columns: [t.item, t.hour] }), index('exchange_price_history_hour_idx').on(t.hour)]);
 
+/** The last price each item traded at on the Exchange, per unit, and which way it went. */
+export const exchangeLastTrade = pgTable('exchange_last_trade', {
+  item: text('item').primaryKey(),
+  price: integer('price').notNull(),
+  via: text('via').notNull(),
+  at: timestamp('at', { withTimezone: true }).notNull(),
+});
+
 /** Coins a seller has earned from the Exchange, waiting to be collected at the board. */
 export const exchangeAccounts = pgTable('exchange_accounts', {
   characterId: integer('character_id').primaryKey().references(() => characters.id, { onDelete: 'cascade' }),
