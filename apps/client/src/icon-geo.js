@@ -7,7 +7,7 @@ import { ARMOUR } from './models/gear/index.js';
 import { meleeGeo, MELEE_PIECES } from './models/gear/melee.js';
 import { rangedGeo, shaft, quiver, WOOD_LOOK, RANGED_PIECES } from './models/gear/ranged.js';
 import { staffGeo, orbGeo } from './models/gear/staves.js';
-import { weapon as fairWeapon } from './models/gear/fair.js';
+import { weapon as fairWeapon, candy, star } from './models/gear/fair.js';
 import { metalOf } from './models/gear/tiers.js';
 import { hideOf } from './models/gear/hide.js';
 import { fabricOf } from './models/gear/fabric.js';
@@ -586,8 +586,12 @@ function produce(piece, name) {
 /* ---------- the Solstice Fair's goods ---------- */
 function fairIcon(key) {
   const Q = soup();
-  if (key === 'holly_tube' || key === 'candy_wrap') {
-    const g = fairWeapon(key === 'holly_tube' ? 'tube' : 'staff_candy');
+  if (key === 'candy_wrap') { // drawn shorter and stouter than it is carried, so the stripes and star read at pack size
+    Q.part((P) => { candy(P, -0.42, 0.16, 0.062, 0.2); star(P, 0.45, 0.2, 0.235); }, chain(turnZ(-38 * RAD)));
+    return frame(Q, [12, 8]);
+  }
+  if (key === 'holly_tube') {
+    const g = fairWeapon('tube');
     Q.add(g, chain(turnZ(-42 * RAD)));
     return frame(Q, [20, 14]);
   }

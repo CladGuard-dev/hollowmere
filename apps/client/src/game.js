@@ -1536,7 +1536,7 @@ const fair=createFair({THREE,scene,camera,net:NET,layout:fairLayout(WG),glowTex:
   dialog:(...a)=>dialog(...a),box:document.getElementById('box'),dialogOpen:()=>dlg.classList.contains('open'),closeDlg:()=>closeDlg(),msg:(...a)=>msg(...a),hint:t=>setHint(t),esc,icon:k=>icon(k),count:k=>count(k),
   me:()=>P,myId:()=>myId,floorY:(x,y)=>gh(x,y),proj:(x,y,z)=>proj(x,y,z),lowQuality:()=>Q===QT.low,calm:()=>!!calmQuery?.matches,stop:()=>{P.act=null;P.path=[]},view:document.getElementById('view'),
   figure:c=>figure(c),figureAt:i=>i===myId?pl.g.position:remotes.get(i)?.f.g.position,worn:()=>S.eq8,night:()=>NIGHT,south:WG.deepwildY,indoors:()=>!!roofAt(P.x,P.y),
-  dry:(x,y)=>{const t=tl(x,y);return t!==1&&t!==4&&t!==5&&t!==7},
+  houses:HOUSES,snowOn:[[[terrainMat,roofMat,thatchMat,stoneMat,woodMat,stdVC,rockMat]],[[vegMat,leafMat],{from:.12,amount:.8}],[[grassMat],{flat:true,amount:.8}]],
   others:()=>[...remotes].map(([i,r])=>[i,r.eq,r.f.g.position]),
   figures:()=>[[myId,S.eq8,pl.g.position,pl,P.x,P.y,P.path.length>0],...[...remotes].map(([i,r])=>[i,r.eq,r.f.g.position,r.f,r.x,r.y,r.x!==r.px||r.y!==r.py])],
   fireNear:(x,y)=>{for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++){const o=inb(x+i,y+j)&&obj[id(x+i,y+j)];if(o&&(o.t==='fire'||o.t==='campfire'||o.t==='brazier'||o.t==='hearth'&&o.lit))return true}return false},

@@ -27,26 +27,50 @@ export function head(P, w, x) {
   for (const s of [-1, 1]) P.box(0.056, 0.022, 0.026, [s * 0.034, H + 0.092, 0.098], BEARD, FUR, [0, s * 0.3, s * 0.3]);
 }
 
-/* tartan: dark stripes down and across, a gilt thread beside each */
+/* Tartan: a second skin over the garment, coloured by where each facet falls on the sett. Green bands run
+   both ways and darken where they cross; a gilt thread runs between them. */
+const PLAID_RED = 0x8a2018, PLAID_GREEN = 0x1d5030, PLAID_CROSS = 0x0e2818, PLAID_GOLD = 0xc09a40;
+function plaid(P, pts, sides, grow = 0.005) {
+  const rows = [], full = pts.map(([x, y, z, rx, rz = rx]) => [x, y, z, rx, rz]);
+  for (let n = 0; n < full.length - 1; n++) {
+    const a = full[n], b = full[n + 1], cuts = Math.max(1, Math.round(Math.abs(b[1] - a[1]) / 0.024));
+    for (let c = n ? 1 : 0; c <= cuts; c++) rows.push(a.map((v, i) => v + (b[i] - v) * c / cuts));
+  }
+  const rings = rows.map(([x, y, z, rx, rz]) => Array.from({ length: sides }, (_, k) => {
+    const t = (k + 0.5) / sides * Math.PI * 2;
+    return [x + Math.cos(t) * (rx + grow), y, z + Math.sin(t) * (rz + grow)];
+  }));
+  const sett = (n) => n % 6 < 2 ? 1 : n % 6 === 4 ? 2 : 0;
+  const colour = (i, k) => {
+    const down = sett(k + 1), across = sett(i);
+    return down === 1 && across === 1 ? PLAID_CROSS : down === 2 || across === 2 ? PLAID_GOLD : down || across ? PLAID_GREEN : PLAID_RED;
+  };
+  const was = P.grain;
+  P.grain = 0.02;
+  P.skin(rings, colour, CLOTH, { capA: false, capB: false });
+  P.grain = was;
+}
+
 export function body(P, w, x) {
   if (w.kind !== 'tartan') return;
-  const z = (y) => x.front(x.tbl, y, 0.004);
-  for (const sx of [-0.075, 0.075]) for (const y of [1.08, 1.2, 1.32, 1.42]) {
-    P.box(0.026, 0.11, 0.006, [sx, y, z(y)], GREEN_LINE, CLOTH);
-    P.box(0.005, 0.11, 0.008, [sx + 0.022, y, z(y)], GOLD, CLOTH);
-  }
-  for (const y of [1.1, 1.3]) { P.box(0.22, 0.022, 0.005, [0, y, z(y) - 0.002], GREEN_LINE, CLOTH); P.box(0.22, 0.022, 0.005, [0, y, -0.105], GREEN_LINE, CLOTH); }
-  for (const y of [1.14, 1.24, 1.34]) P.box(0.018, 0.018, 0.012, [0, y, z(y) + 0.004], BRASS, PLATE);
-  for (const s of [-1, 1]) P.box(0.05, 0.13, 0.012, [s * 0.045, 1.45, z(1.45)], tone(TARTAN, 1.35), CLOTH, [-0.25, 0, -s * 0.5]);
+  const z = (y) => x.front(x.tbl, y, 0.008);
+  plaid(P, x.tbl.slice(0, -1).map(([y, rx, rz, cz]) => [0, y, cz, rx, rz]), 24);
+  for (const y of [1.14, 1.24, 1.34]) P.box(0.02, 0.02, 0.014, [0, y, z(y) + 0.006], BRASS, PLATE);
+  for (const s of [-1, 1]) P.box(0.05, 0.13, 0.012, [s * 0.045, 1.455, z(1.455) + 0.004], tone(PLAID_RED, 1.3), CLOTH, [-0.25, 0, -s * 0.5]);
 }
 export function hips() {}
-export function arm() {}
+export function arm(U, F, w, s, ax, x) {
+  if (w.kind !== 'tartan') return;
+  const Y = x.SHOULDER_Y, E = x.SHOULDER_Y - x.ELBOW;
+  plaid(U, [[ax, Y - 0.008, 0, 0.066, 0.07], [ax + s * 0.004, Y - 0.11, 0, 0.059], [ax, E - 0.012, 0, 0.047]], 12);
+  plaid(F, [[ax, E + 0.025, 0, 0.046], [ax, E - 0.07, 0, 0.052], [ax, E - 0.22, 0.004, 0.034]], 12);
+}
 export function hands() {}
 export function feet() {}
 export function legs(T, S, w, s, x) {
-  const lx = s * 0.095, K = x.HIP_Y - x.KNEE;
-  for (const y of [x.HIP_Y - 0.13, x.HIP_Y - 0.33]) T.tube([[lx, y, 0.004, 0.082], [lx, y - 0.022, 0.004, 0.08]], OCT, GREEN_LINE, CLOTH, { capA: false, capB: false });
-  for (const y of [K - 0.12, K - 0.3]) S.tube([[lx, y, -0.004, 0.065], [lx, y - 0.022, -0.004, 0.062]], OCT, GREEN_LINE, CLOTH, { capA: false, capB: false });
+  const lx = s * 0.095, Y = x.HIP_Y, K = x.HIP_Y - x.KNEE;
+  plaid(T, [[lx, Y + 0.02, 0, 0.082], [lx, Y - 0.2, 0.004, 0.077], [lx, K - 0.01, 0, 0.056]], 12);
+  plaid(S, [[lx, K + 0.02, 0, 0.056], [lx, K - 0.1, -0.006, 0.064], [lx, K - 0.25, -0.003, 0.047], [lx, K - 0.38, 0, 0.04]], 12);
 }
 
 /** The lantern hangs from the left fist: brass cage, oak cap, and a flame that lights itself. */
@@ -81,6 +105,29 @@ export function cape(P, w, x) {
   for (let i = 0; i <= 12; i++) { const a = (i / 12 - 0.5) * 3.3; P.lump([Math.sin(a) * 0.19, Y + 0.045 - Math.abs(Math.sin(a)) * 0.03, -Math.cos(a) * 0.14 - 0.012], 0.05, 0.04, 0.05, i % 2 ? FURRY : tone(FURRY, 0.85), FUR, 0.35, i); }
 }
 
+/* A striped cane: each facet takes its colour from a band that winds round as it climbs. */
+export function candy(P, lo, hi, r, pitch, sides = 12) {
+  const n = Math.round((hi - lo) / (pitch / sides * 2));
+  const rings = Array.from({ length: n + 1 }, (_, i) => Array.from({ length: sides }, (_, k) => {
+    const t = k / sides * Math.PI * 2;
+    return [Math.cos(t) * r, lo + (hi - lo) * i / n, Math.sin(t) * r];
+  }));
+  const was = P.grain;
+  P.grain = 0.02;
+  P.skin(rings, (i, k) => (Math.floor(i / 2 + k * 2 / sides * 2) % 2 ? 0xe8e2d4 : 0xa81c18), [0.45, 0.05, 0]);
+  P.grain = was;
+}
+/* A gold star, centre height y and point radius r, inside a gilt hoop of radius `hoop`. */
+export function star(P, y, r, hoop) {
+  P.tube([[0, y - hoop - 0.04, 0, r * 0.3], [0, y - hoop + 0.015, 0, r * 0.18]], 8, BRASS, PLATE);
+  for (let i = 0; i < 16; i++) {
+    const a = i / 16 * Math.PI * 2, b = (i + 1) / 16 * Math.PI * 2;
+    P.tube([[Math.sin(a) * hoop, y + Math.cos(a) * hoop, 0, r * 0.13], [Math.sin(b) * hoop, y + Math.cos(b) * hoop, 0, r * 0.13]], 6, 0xb8862a, PLATE);
+  }
+  const pts = Array.from({ length: 10 }, (_, i) => { const a = i * Math.PI / 5, q = i % 2 ? r * 0.45 : r; return [Math.sin(a) * q, y + Math.cos(a) * q, 0]; });
+  for (const z of [-r * 0.28, r * 0.28]) for (let i = 0; i < 10; i++) P.tri([0, y, z], pts[i], pts[(i + 1) % 10], i % 2 ? 0xf0c040 : 0xd8a428, GLOW(0.55), [0, y, 0]);
+}
+
 /* ---------- the two carried as weapons: grip at the origin, up the y axis ---------- */
 const cache = new Map();
 export function weapon(piece) {
@@ -97,15 +144,9 @@ export function weapon(piece) {
     }
     P.tube([[0, 0.1, 0, 0.052], [0, 0.135, 0, 0.052]], 10, RED, CLOTH, { capA: false, capB: false });
   } else {
-    const n = 26, lo = -0.62, hi = 0.82;
-    for (let i = 0; i < n; i++) {
-      const a = lo + (hi - lo) * i / n, b = lo + (hi - lo) * (i + 1) / n;
-      P.tube([[0, a, 0, 0.026], [0, b, 0, 0.026]], 8, i % 2 ? 0xc8c2b4 : 0x8e1c18, [0.45, 0.05, 0], { capA: i === 0, capB: false });
-    }
-    const c = [0, hi + 0.13, 0];
-    P.tube([[0, hi, 0, 0.034], [0, hi + 0.035, 0, 0.02]], 8, BRASS, PLATE);
-    const pts = Array.from({ length: 10 }, (_, i) => { const a = i * Math.PI / 5, r = i % 2 ? 0.045 : 0.11; return [Math.sin(a) * r, c[1] + Math.cos(a) * r, 0]; });
-    for (const z of [-0.022, 0.022]) for (let i = 0; i < 10; i++) P.tri([0, c[1], z], pts[i], pts[(i + 1) % 10], 0xc99a2e, [0.35, 0.5, 0.35]);
+    // bold red and white stripes wound round a stout cane, a gilt ring and a great gold star
+    candy(P, -0.62, 0.8, 0.036, 0.105);
+    star(P, 0.99, 0.15, 0.18);
   }
   cache.set(piece, g = P.build());
   g.userData = { head: 0.9 };
