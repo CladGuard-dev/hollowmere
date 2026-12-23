@@ -40,8 +40,8 @@ export const ClientPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('talk'), seq, npc: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40), home: z.string().max(60).optional() }),
   /** Speak to someone about a deed: take it on, or finish a step that is a conversation or a hand-over. With no id, only asks for the journal again. */
   z.object({ t: z.literal('deed'), seq, id: z.string().regex(/^[ETS]\d\d$/).optional() }),
-  /** Renown rewards (renown.ts): name this spot home, or take what the Elderspire shrine holds. */
-  z.object({ t: z.literal('renown'), seq, action: z.enum(['home', 'lamp', 'cape']) }),
+  /** Renown rewards (renown.ts): name this spot home, or take the Elderspire shrine's lamp. */
+  z.object({ t: z.literal('renown'), seq, action: z.enum(['home', 'lamp']) }),
   z.object({ t: z.literal('taskswap'), seq, slot: z.number().int().min(0).max(2) }),
   /** The Revel Hall: give to the chest, pull the lever, burst a balloon, or take Barnaby's welcome. */
   z.object({ t: z.literal('revel'), seq, action: z.enum(['give', 'lever', 'burst', 'gift']), item: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40).optional(), qty: z.union([z.number().int().min(1).max(2_147_483_647), z.literal('all')]).optional(), id: id.optional() }),

@@ -307,7 +307,6 @@ export class Gameplay {
     await this.checkStanding(p, d);
     this.sendStanding(p, d);
     this.sendPerks(p, d);
-    await this.queue(p, d, () => Perks.retrim(this.perkHost(p, d)));
     await this.fair?.join(p, d);
   }
   async leave(id: number) {
@@ -438,7 +437,7 @@ export class Gameplay {
     if (!s) return;
     const req = teleportTable(this.world.data.settlements).find((x) => x.name === to)?.level ?? 1;
     const able = this.level(d, 'magic') >= req;
-    if (!able && !Perks.teleportWaived(d, this.renownOf(d), s.name)) return this.say(p, `You need Magic level ${req} to cast the ${s.name} teleport.`, 'bad');
+    if (!able && !Perks.teleportWaived(this.renownOf(d), s.name)) return this.say(p, `You need Magic level ${req} to cast the ${s.name} teleport.`, 'bad');
     if (this.arrival(d)) return this.say(p, 'The spell will not take hold here. Finish with Wren first.', 'bad');
     const depth = deepwildLevel(this.world, p.x, p.y);
     if (depth > TELEPORT_MAX_LEVEL) return this.say(p, `The Deepwild's grip tears the spell apart at level ${depth}. Head south to level ${TELEPORT_MAX_LEVEL} or lower to teleport.`, 'bad');
@@ -456,7 +455,7 @@ export class Gameplay {
     this.say(p, `You cast the ${s.name} teleport.`, 'good');
     // Teleports stay free to cast, but the Magic XP pays at most once a minute —
     // otherwise two-way teleport spam is the fastest training method in the game.
-    // no Magic XP from a spell that is beyond you: waystones and the cape only move you
+    // no Magic XP from a spell that is beyond you: waystones only move you
     if (able && Date.now() - d.lastTpXp >= TELEPORT_XP_MS) {
       d.lastTpXp = Date.now();
       this.bg(p, this.queue(p, d, () => this.grantXp(p, d, 'magic', teleportXp(req))));
@@ -1216,18 +1215,6 @@ export class Gameplay {
       level: (skill) => this.level(d, skill),
       count: async (key, n) => void d.counters.set(key, await this.progress.addCounter(d.characterId, key, n)),
       grantXp: (skill, xp) => this.grantXp(p, d, skill, xp),
-      // perks already run on the player's queue, so this must not queue again (tryMutate would wait on itself)
-      mutate: async (change) => {
-        try {
-          d.inv = (await this.items.mutate(d.characterId, change)).state;
-        } catch (err) {
-          if (err instanceof L.ItemError) return this.say(p, err.message, 'bad'), false;
-          throw err;
-        }
-        this.sendItems(p, d);
-        if (d.bankTile !== null) this.sendBank(p, d);
-        return true;
-      },
       settlementAt: (x, y) => this.world.settlementAt(x, y)?.name ?? null,
       passable: (x, y) => this.world.passable(x, y),
       nearShrine: (x, y, reach) => {
@@ -1359,7 +1346,6 @@ export class Gameplay {
     await this.checkStanding(p, d);
     if (!d.trusted) this.sendStanding(p, d);
     this.sendPerks(p, d);
-    await Perks.retrim(this.perkHost(p, d));
     // Only a new character's story moves on: an older one keeps their own place in it.
     if (def.id === COURT_DEED && !d.counters.get('court_visit')) await this.graduate(p, d);
   }

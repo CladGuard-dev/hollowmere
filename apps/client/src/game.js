@@ -882,7 +882,7 @@ const skillGuideHost={GD,world:WG,view:$('view'),icon:k=>icon(k),sigil:sigilSVG,
 for(let n=0;n<SPAWNS.at.length;n+=3)skillGuideHost.spawns.push({kind:SPAWNS.kinds[SPAWNS.at[n]],x:SPAWNS.at[n+1],y:SPAWNS.at[n+2]});
 function openGuide(k){skillGuide.open(k)}
 /* quests (deeds-ui.js): the journal tab, the conversations and the map pin */
-const teleOk=s=>L('magic')>=s.level||(NET.online&&(S.eq8.some(k=>k==='chronicle_cape'||k==='chronicle_cape_gilded')||(deedsUI.renown()>=RENOWN_AT.waystones&&WAYSTONES.includes(s.name))));
+const teleOk=s=>L('magic')>=s.level||(NET.online&&deedsUI.renown()>=RENOWN_AT.waystones&&WAYSTONES.includes(s.name));
 const renownUI=makeRenown({esc,msg,online:()=>NET.online,renown:()=>deedsUI.renown(),send:a=>NET.renown(a),dialog:(h,bind)=>{dialog(h,()=>bind&&bind(box))},close:()=>closeDlg()});
 const deedsUI=makeDeeds({gate:()=>renownUI.gate(),GD,esc,msg,online:()=>NET.online,level:k=>L(k),combat:()=>cmb(),skillName:k=>SKN[k]||k,npcName:o=>npcName(o),send:id=>NET.deed(id),
   carried:()=>[...S.inv.filter(Boolean).map(x=>[x.id,x.n]),...S.eq8.filter(Boolean).map(k=>[k,1])],belt:()=>NET.online?beltUI.items():[],

@@ -12,7 +12,7 @@ Renown is the total of finished quests. Numbers live in `packages/shared/src/ren
 | 100 | Mining, woodcutting and fishing 5% faster | `gatherBoost()` |
 | 150 | 10 loadouts; 3 block slots | `presetSlots()`, `blockSlots()` |
 | 200 | Relicblade assembly 25% off | `assemblyFee()`, for the Relicblade work to call |
-| 280 | Chronicle Cape: every teleport at any Magic level; gold trim while every saga is done | `engine/perks.ts` |
+| 280 | Chronicle Cape, earned by the final quest (S20); it is built with that quest, not here | the final quest's `engine/finale.ts` |
 
 The spec's two teleport rewards (15 and 60) were changed because teleports are free to everyone.
 

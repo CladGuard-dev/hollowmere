@@ -134,7 +134,7 @@ export const NET = {
   unequip(slot: number) { send({ t: 'unequip', seq: ++seq, slot }); },
   bank(action: 'open' | 'deposit' | 'withdraw' | 'deposit_all', slot?: number, qty?: number | 'all') { send({ t: 'bank', seq: ++seq, action, ...(slot === undefined ? {} : { slot }), ...(qty === undefined ? {} : { qty }) }); },
   /** Loadouts and settings: only to be sent once the server has sent `belt`, which says it knows these. */
-  renown(action: 'home' | 'lamp' | 'cape') { send({ t: 'renown', seq: ++seq, action }); },
+  renown(action: 'home' | 'lamp') { send({ t: 'renown', seq: ++seq, action }); },
   preset(action: 'save' | 'swap' | 'rename' | 'delete', slot: number, name?: string) { send({ t: 'preset', seq: ++seq, action, slot, ...(name === undefined ? {} : { name: name.slice(0, 60) }) }); },
   prefs(change: { quickbar?: boolean; filter?: LootFilter }) { send({ t: 'prefs', seq: ++seq, ...change }); },
   revel(action: 'give' | 'lever' | 'burst' | 'gift', opts: { item?: string; qty?: number | 'all'; id?: number } = {}) { send({ t: 'revel', seq: ++seq, action, ...(opts.item === undefined ? {} : { item: opts.item }), ...(opts.qty === undefined ? {} : { qty: opts.qty }), ...(opts.id === undefined ? {} : { id: opts.id }) }); },

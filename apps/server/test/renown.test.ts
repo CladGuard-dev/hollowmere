@@ -175,31 +175,4 @@ describe('rewards', () => {
       expect(pl.said(/Loadout saved/)).toBe(ok);
     }
   });
-
-  it('280: the cape is claimed once, waives Magic when worn, and keeps gold only while every saga is done', async () => {
-    const shrine = beside('elderspire');
-    const low = await play(await character(279), shrine.stand);
-    await low.h({ t: 'renown', action: 'cape' });
-    expect(low.d.inv.inventory.some((x) => x?.item.startsWith('chronicle'))).toBe(false);
-    const who = await character(280);
-    const pl = await play(who, shrine.stand);
-    await pl.h({ t: 'renown', action: 'cape' });
-    await pl.h({ t: 'renown', action: 'cape' });
-    const capes = () => pl.d.inv.inventory.filter((x) => x?.item.startsWith('chronicle')).map((x) => x!.item);
-    expect(capes()).toEqual(['chronicle_cape_gilded']);
-    const slot = pl.d.inv.inventory.findIndex((x) => x?.item === 'chronicle_cape_gilded');
-    pl.d.xp.defence = xpForLevel(5);
-    await pl.h({ t: 'item', slot, action: 'equip' });
-    const far = teleports.at(-1)!;
-    await pl.h({ t: 'teleport', to: far.name });
-    expect(pl.said(/You cast/)).toBe(true);
-    // a new saga arrives that they have not done: the trim goes
-    await gp.leave(pl.p.id);
-    engine.leave(pl.p.id);
-    data.deeds.push({ ...errand, id: 'S99', tier: 'saga' });
-    try {
-      const again = await play(who, shrine.stand);
-      expect(again.d.inv.equipment.find((x) => x?.item.startsWith('chronicle'))!.item).toBe('chronicle_cape');
-    } finally { data.deeds.pop(); }
-  });
 });

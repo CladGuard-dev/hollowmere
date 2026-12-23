@@ -34,5 +34,5 @@ export const MILESTONES: readonly { at: number; name: string; text: string }[] =
   { at: RENOWN_AT.gilded, name: 'Gilded tools', text: 'Pickaxes, hatchets and fishing gear gather 5% faster.' },
   { at: RENOWN_AT.seasoned, name: 'Old campaigner', text: 'Ten loadouts instead of five, and three Wardenry block slots.' },
   { at: RENOWN_AT.artificer, name: 'Master Artificer', text: 'A quarter off the cost of assembling a Relicblade.' },
-  { at: RENOWN_AT.cape, name: 'Chronicle Cape', text: 'Claim it at the Elderspire shrine. Worn, every teleport works at any Magic level. Its gold trim lasts while every saga is done.' },
+  { at: RENOWN_AT.cape, name: 'Chronicle Cape', text: 'Yours on finishing the last quest, the Chronicle of Wyrdmere, once every other is done. Worn, every teleport works at any Magic level.' },
 ];

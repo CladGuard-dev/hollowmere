@@ -32,12 +32,9 @@ export function makeRenown(host) {
     if (!host.online() || !perks) return host.msg('The Elderspire shrine only answers in the online world.', 'bad');
     const have = host.renown(), ready = perks.lampReady;
     const lamp = have < RENOWN_AT.lamp ? `It answers to ${RENOWN_AT.lamp} Renown. You have ${have}.` : ready ? `The lamp burns for you: ${lampXp(have)} XP to your weakest skill.` : 'The lamp is cold. It is lit again on Monday.';
-    const cape = have >= RENOWN_AT.cape ? '<button data-cape>Take the Chronicle Cape</button>' : '';
-    host.dialog(`<h2>Elderspire shrine</h2><p>A black spire of old stone, with a single iron lamp.</p><p class="muted">${esc(lamp)}</p><div class="row">${ready ? `<button data-lamp class="sel">Take the lamp's gift</button>` : ''}${cape}</div>`, (box) => {
+    host.dialog(`<h2>Elderspire shrine</h2><p>A black spire of old stone, with a single iron lamp.</p><p class="muted">${esc(lamp)}</p><div class="row">${ready ? `<button data-lamp class="sel">Take the lamp's gift</button>` : ''}</div>`, (box) => {
       const l = box.querySelector('[data-lamp]');
       if (l) l.onclick = () => { host.send('lamp'); host.close(); };
-      const c = box.querySelector('[data-cape]');
-      if (c) c.onclick = () => { host.send('cape'); host.close(); };
     });
   }
 
