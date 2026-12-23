@@ -59,13 +59,15 @@ export const CROSSFIRE: Spot = spot(70, 66);
 const HALF = 13, CUT = 6;
 
 /** Followers and bosses, in the order they are given their ids. */
-export const SANCTUM_SPAWNS: { kind: string; x: number; y: number }[] = [
+export const SANCTUM_SPAWNS: { kind: string; x: number; y: number; crossfire?: boolean }[] = [
   ...GODS.map((g) => ({ ...WINGS[g].boss })),
   ...([['solari_zealot', [[38, 44], [44, 43], [39, 50], [45, 49]]], ['umbral_zealot', [[38, 88], [44, 89], [39, 82], [45, 83]]], ['tempest_zealot', [[95, 63], [95, 69], [101, 64], [101, 70]]]] as const)
     .flatMap(([kind, at]) => at.map(([x, y]) => ({ kind, ...spot(x, y) }))),
   ...([['solari_zealot', 62, 61], ['solari_zealot', 65, 58], ['umbral_zealot', 62, 71], ['umbral_zealot', 65, 74], ['tempest_zealot', 78, 61], ['tempest_zealot', 78, 71]] as const)
-    .map(([kind, x, y]) => ({ kind, ...spot(x, y) })),
+    .map(([kind, x, y]) => ({ kind, ...spot(x, y), crossfire: true })),
 ];
+/** Whether a creature's home is one of the skirmishers' posts in the crossfire. */
+export const isSkirmisher = (x: number, y: number) => SANCTUM_SPAWNS.some((s) => s.crossfire && s.x === x && s.y === y);
 
 export const inSanctum = (x: number, y: number) => x >= SANCTUM.x0 && x < SANCTUM.x0 + SANCTUM.w && y >= SANCTUM.y0 && y < SANCTUM.y0 + SANCTUM.h;
 export const inRect = (r: Rect, x: number, y: number) => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1;

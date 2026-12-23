@@ -56,7 +56,7 @@ try {
     sql(`UPDATE characters SET x = ${at[0]}, y = ${at[1]}, hitpoints = 99 WHERE id = ${cid}`);
     for (const [skill, xp] of Object.entries(SKILLS)) sql(`INSERT INTO character_skills (character_id, skill, xp) VALUES (${cid}, '${skill}', ${xp}) ON CONFLICT (character_id, skill) DO UPDATE SET xp = ${xp}`);
     sql(`DELETE FROM item_slots WHERE character_id = ${cid}`);
-    for (const [slot, [container, item, qty]] of pack.entries()) sql(`INSERT INTO item_slots (character_id, container, slot, item_key, qty) VALUES (${cid}, '${container}', ${container === 'equipment' ? 0 : slot}, '${item}', ${qty})`);
+    for (const [slot, [container, item, qty, worn = 0]] of pack.entries()) sql(`INSERT INTO item_slots (character_id, container, slot, item_key, qty) VALUES (${cid}, '${container}', ${container === 'equipment' ? worn : slot}, '${item}', ${qty})`);
 
     for (const d of deeds) sql(`INSERT INTO character_deeds (character_id, deed, step, base, done) VALUES (${cid}, '${d}', 0, 0, false)`);
 
@@ -127,6 +127,14 @@ try {
         console.log(`  picture: ${tag}-${god}-windup`);
         await view(p, { yaw: 0, pitch: 0.9, dist: near });
         await shot(p, `${tag}-${god}-arena`);
+        await p.context().close();
+      }
+      if (want('gear')) {
+        // the guardian's own armour, worn (slots: 1 head, 2 body, 3 legs, 5 feet)
+        const worn = { sun: [['sun_forged_helm', 1], ['sun_forged_platebody', 2], ['sun_forged_platelegs', 3]], shadow: [['dusk_woven_hood', 1], ['dusk_woven_robe_top', 2], ['dusk_woven_robe_bottoms', 3]], storm: [['gale_step_boots', 5]] }[god];
+        const p = await scene(screen, god === 'shadow' ? [CROSSFIRE.x, CROSSFIRE.y + 11] : [wing.arrive.x, wing.arrive.y + 1], [...BLADE(god), ...worn.map(([item, at]) => ['equipment', item, 1, at]), ['inventory', 'sanctum_key', 1]]);
+        await view(p, { yaw: 0.35, pitch: 0.4, dist: 5 });
+        await shot(p, `${tag}-${god}-armour`);
         await p.context().close();
       }
       if (want('sword')) {

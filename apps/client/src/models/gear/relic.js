@@ -103,7 +103,14 @@ export function relicGeo(piece, god) {
   let geo = cache.get(key);
   if (geo) return geo;
   const g = GODS[god], P = pack([0, 0, 0], 0.08);
-  if (piece === 'core') {
+  if (piece === 'key') {
+    // old brass: a ring bow, a long stem and two wards
+    const brass = 0x9a7a34;
+    P.tube(Array.from({ length: 11 }, (_, k) => { const a = k / 10 * Math.PI * 2; return [Math.cos(a) * 0.09, 0.16 + Math.sin(a) * 0.09, 0, 0.022]; }), 6, brass, PLATE, { capA: false, capB: false });
+    P.tube([[0, 0.08, 0, 0.024], [0, -0.24, 0, 0.024]], 6, brass, PLATE);
+    for (const y of [-0.14, -0.22]) P.box(0.09, 0.04, 0.03, [0.055, y, 0], brass, PLATE);
+    gem(P, [0, 0.16, 0], 0.035, 0xff8a30, 1.6);
+  } else if (piece === 'core') {
     gem(P, [0, 0, 0], 0.15, g.light, 2.2);
     for (let i = 0; i < 3; i++) {
       const ring = Array.from({ length: 13 }, (_, k) => { const a = k / 12 * Math.PI * 2, c = Math.cos(a) * 0.23, s = Math.sin(a) * 0.23; return i === 0 ? [c, s, 0, 0.018] : i === 1 ? [0, c, s, 0.018] : [c * 0.8, s * 0.3, s * 0.75, 0.014]; });

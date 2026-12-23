@@ -21,8 +21,9 @@ import { rangedGeo } from './ranged.js';
 import { staffGeo } from './staves.js';
 import { whipGeo } from './whip.js';
 import { relicGeo } from './relic.js';
+import * as relicArmour from './relic-armour.js';
 
-export const ARMOUR = { metal, hide, fabric, crown, fair }; /* crowns have only a head */
+export const ARMOUR = { metal, hide, fabric, crown, fair, relic: relicArmour }; /* crowns have only a head */
 /* wood makes staves, bows and crossbows: each module answers only for its own pieces */
 export const WEAPONS = { metal: (piece, tier) => meleeGeo(piece, tier) || toolGeo(piece, tier), wood: (piece, tier) => staffGeo(piece, tier) || rangedGeo(piece, tier), whip: (piece, tier, material) => whipGeo(material), fair: (piece) => fair.weapon(piece), relic: (piece, tier, god) => relicGeo(piece, god) };
 export const weaponGeo = (look) => (look && WEAPONS[look.family]?.(look.piece, look.tier, look.material)) || null;

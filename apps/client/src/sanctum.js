@@ -9,7 +9,7 @@ import { makeMarkerLayer, outlined } from './markers.js';
 export const ZONES = {
   hall: { floor: [0x2e2a28, 0x35302c, 0x282422], wall: 0x3c3632, cap: 0x4a423c, seam: 0xff5a1e, flame: [0xd8380a, 0xff7a1a, 0xffc860], fog: 0x0c0807, sky: 0x9a7a68, soil: 0x2a1c14, sun: 0xffc498 },
   sun: { floor: [0x3c2a1c, 0x453020, 0x33241a], wall: 0x553a26, cap: 0x6e4e30, seam: 0xff7a12, flame: [0xe0480a, 0xff9a1a, 0xffd868], fog: 0x160904, sky: 0xc88a5a, soil: 0x40200c, sun: 0xffb060 },
-  shadow: { floor: [0x2a282c, 0x312e34, 0x232125], wall: 0x302c38, cap: 0x433d50, seam: 0x8a3cf0, flame: [0x4a14a0, 0x8a3cf0, 0xc89aff], fog: 0x07060b, sky: 0x8a849a, soil: 0x1c1624, sun: 0xc4b8e0 },
+  shadow: { floor: [0x39353e, 0x423d48, 0x302d35], wall: 0x302c38, cap: 0x433d50, seam: 0x8a3cf0, flame: [0x4a14a0, 0x8a3cf0, 0xc89aff], fog: 0x07060b, sky: 0x8a849a, soil: 0x2a2038, sun: 0xd0c4ec, lift: 1.45 },
   storm: { floor: [0x3a4048, 0x424a52, 0x333940], wall: 0x555e68, cap: 0x727c86, seam: 0x3aa8ff, flame: [0x1a5ab0, 0x3aa8ff, 0xc0ecff], fog: 0x0b121c, sky: 0xa8c0dc, soil: 0x222a36, sun: 0xcadcff },
 };
 
@@ -88,7 +88,10 @@ export function makeSanctumArt({ THREE, scene, tl, hash, height, stoneMat }) {
       model(group, `ascend:${god}`, (P) => {
         arch(P, Z.wall, Z.cap, Z.seam);
         for (let i = 0; i < 5; i++) P.box(1.0, 0.16, 0.22, [0, 0.08 + i * 0.16, 0.3 - i * 0.2], tone(Z.cap, 0.8 + i * 0.1), HIDE);
-        P.box(0.8, 0.9, 0.04, [0, 1.4, -0.56], 0x9ab0c8, GLOW(1.1));
+        // the stair carries on up into the dark, each tread fainter and narrower, with a little daylight far above
+        P.box(0.86, 1.3, 0.04, [0, 1.45, -0.56], 0x050407, CLOTH);
+        for (let i = 0; i < 4; i++) P.box(0.7 - i * 0.12, 0.05, 0.03, [0, 0.98 + i * 0.2, -0.53], tone(0x8a7a68, 0.62 - i * 0.11), HIDE);
+        P.box(0.2, 0.14, 0.02, [0, 1.86, -0.53], 0x5a6a86, GLOW(0.9));
       });
     } else if (k === 'ward') {
       model(group, `ward:${god}`, (P) => {
@@ -281,8 +284,8 @@ export function makeSanctumAir({ scene, hemi, sun, renderer, outdoors }) {
     hemi.color.copy(lin(Z.sky));
     hemi.groundColor.copy(lin(Z.soil));
     sun.color.copy(lin(Z.sun));
-    hemi.intensity = composer ? 0.85 : 1.25;
-    sun.intensity = 1.15;
+    hemi.intensity = (composer ? 0.85 : 1.25) * (Z.lift || 1);
+    sun.intensity = 1.15 * (Z.lift || 1);
     renderer.toneMappingExposure = 1.05;
     return true;
   };

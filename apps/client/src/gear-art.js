@@ -18,7 +18,7 @@ const FAIR_COLOURS = { beard: '#5a1a18', cap: '#5a1a18', wintumber: '#17362a', t
 /** Colours for a look: { colour, trim, glow }. */
 function matOf(look) {
   if (!look) return { colour: '#9a8a70' };
-  if (look.family === 'relic') { const c = { sun: '#c8962c', shadow: '#5a3a86', storm: '#8ac8e0' }[look.material]; return { colour: c, trim: '#d8c8a0', glow: c }; }
+  if (look.family === 'relic') { const c = { sun: '#c8962c', shadow: '#5a3a86', storm: '#8ac8e0', key: '#b89a58' }[look.material]; return { colour: c, trim: '#d8c8a0', glow: c }; }
   if (look.family === 'fair') return { colour: FAIR_COLOURS[look.material] || '#6a1c1a' };
   if (look.family === 'crown') return CROWN_COLOURS[look.material] || CROWN_COLOURS.holly;
   if (look.family === 'orb') return { colour: look.material === 'blank' ? '#cfe6ee' : EL[look.material], glow: look.material === 'blank' ? null : EL[look.material] };
@@ -30,7 +30,7 @@ export const hex = (s) => parseInt(String(s).slice(1), 16);
 /** The dyed colours a worn item is modelled in (see figureParts): on the body and in its pack icon. */
 export function wornColours(look, slot, fallback) {
   const m = fallback ? { colour: fallback } : matOf(look), c = hex(m.colour), t = hex(m.trim || m.colour), metal = look.family === 'metal';
-  return { fam: look.family, ...(look.family === 'crown' || look.family === 'fair' ? { kind: look.material } : {}), heavy: !!look.heavy, tier: look.tier || 1, quiver: slot === 'back' && look.family === 'hide' && !look.heavy,
+  return { fam: look.family, ...(['crown', 'fair', 'relic'].includes(look.family) ? { kind: look.material } : {}), heavy: !!look.heavy, tier: look.tier || 1, quiver: slot === 'back' && look.family === 'hide' && !look.heavy,
     c: dye(c, metal ? 0.74 : 0.76, metal ? 0.66 : 0.72), t: m.trim ? dye(t, 0.8, 0.7) : dye(c, metal ? 1.08 : 1.15, 0.5), glow: m.glow ? hex(m.glow) : 0 };
 }
 
@@ -101,6 +101,7 @@ export function drawGearIcon(g, it) {
     case 'shortsword': return blade(15, 2.6, 6, 5, 1.8);
     case 'relicblade': return blade(19, 3.2, 8, 6, 2.4);
     case 'hilt': return blade(5, 3, 8, 7, 2.4);
+    case 'key': g.strokeStyle = C; g.lineWidth = 3; g.beginPath(); g.arc(11, 11, 5, 0, 7); g.moveTo(14.5, 14.5); g.lineTo(25, 25); g.moveTo(21, 21); g.lineTo(25, 17); g.stroke(); return;
     case 'core': g.fillStyle = C; g.beginPath(); g.arc(16, 16, 9, 0, 7); g.fill(); g.stroke(); return;
     case 'longsword': return blade(18, 2.8, 7, 6, 2);
     case 'twohander': return blade(19, 3.6, 8, 7, 2.4);

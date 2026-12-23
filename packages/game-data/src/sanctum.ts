@@ -2,7 +2,7 @@
 // Where things stand is in the world package; what happens there is in the server's engine/sanctum.ts.
 import type { z } from 'zod';
 import type { Deed, Item, Npc, Recipe } from './schema.js';
-import { BASELINE, scale } from './gear.js';
+import { BASELINE, gearItems, scale } from './gear.js';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -25,6 +25,28 @@ export const sanctumItems: z.input<typeof Item>[] = BLADES.flatMap((b) => [
   },
 ]);
 
+/**
+ * The guardians' own armour and the crossfire's key. Each piece has exactly the numbers of the eighth
+ * tier's matching kind (heavy plate, light robes, light boots): what sets them apart is how they look.
+ */
+const RELIC_ARMOUR = [
+  { key: 'sun_forged_helm', name: 'Sun-forged Helm', god: 'sun', like: 'voidalloy_full_helm', heavy: true },
+  { key: 'sun_forged_platebody', name: 'Sun-forged Platebody', god: 'sun', like: 'voidalloy_platebody', heavy: true },
+  { key: 'sun_forged_platelegs', name: 'Sun-forged Platelegs', god: 'sun', like: 'voidalloy_platelegs', heavy: true },
+  { key: 'dusk_woven_hood', name: 'Dusk-woven Hood', god: 'shadow', like: 'voidweave_wizard_hat', heavy: false },
+  { key: 'dusk_woven_robe_top', name: 'Dusk-woven Robe Top', god: 'shadow', like: 'voidweave_robe_top', heavy: false },
+  { key: 'dusk_woven_robe_bottoms', name: 'Dusk-woven Robe Bottoms', god: 'shadow', like: 'voidweave_robe_bottoms', heavy: false },
+  { key: 'gale_step_boots', name: 'Gale-step Boots', god: 'storm', like: 'voidhide_boots', heavy: false },
+] as const;
+
+sanctumItems.push(...RELIC_ARMOUR.map((a) => {
+  const like = gearItems.find((i) => i.key === a.like);
+  if (!like?.equip) throw new Error(`no armour to copy: ${a.like}`);
+  return { key: a.key, name: a.name, value: 30_000, look: { family: 'relic' as const, material: a.god, tier: 8, piece: like.equip.slot, heavy: a.heavy }, equip: like.equip };
+}));
+/** Spent at a warded door instead of lighting its three wards. */
+sanctumItems.push({ key: 'sanctum_key', name: 'Sanctum Key', value: 8_000, look: { family: 'relic', material: 'key', tier: 8, piece: 'key' } });
+
 export const sanctumRecipes: z.input<typeof Recipe>[] = BLADES.map((b) => ({
   key: `forge_${b.god}_relicblade`, skill: 'smithing', station: 'relicforge', level: 75, xp: 5000,
   inputs: [{ item: b.hilt, qty: 1 }, { item: b.core, qty: 1 }, { item: 'void_shard', qty: 1 }, { item: 'coins', qty: FORGE_FEE }],
@@ -32,13 +54,14 @@ export const sanctumRecipes: z.input<typeof Recipe>[] = BLADES.map((b) => ({
 }));
 
 const coins = (min: number, max: number) => ({ item: 'coins', chance: 1, min, max });
+const piece = (item: string, chance: number) => ({ item, chance, min: 1, max: 1 });
 const guardian = { combatLevel: 140, hitpoints: 420, attack: 82, defence: 70, maxHit: 10, attackSpeedTicks: 5, aggressive: true, respawnTicks: 100 };
 const follower = { combatLevel: 80, hitpoints: 70, attack: 55, defence: 45, maxHit: 7, attackSpeedTicks: 4, aggressive: true, respawnTicks: 60 };
 
 export const sanctumNpcs: z.input<typeof Npc>[] = [
-  { key: 'aurelia', name: 'Aurelia, Dawn-Warden', ...guardian, weakness: 'water', drops: [coins(600, 1200), { item: 'dawn_hilt', chance: 1 / 32, min: 1, max: 1 }] },
-  { key: 'vaelen', name: 'Vaelen, Eclipse-Keeper', ...guardian, weakness: 'fire', drops: [coins(600, 1200), { item: 'umbral_hilt', chance: 1 / 32, min: 1, max: 1 }] },
-  { key: 'caelor', name: 'Caelor, Storm-Caller', ...guardian, weakness: 'earth', drops: [coins(600, 1200), { item: 'storm_hilt', chance: 1 / 32, min: 1, max: 1 }] },
+  { key: 'aurelia', name: 'Aurelia, Dawn-Warden', ...guardian, weakness: 'water', drops: [coins(600, 1200), piece('dawn_hilt', 1 / 32), piece('sun_forged_helm', 1 / 64), piece('sun_forged_platebody', 1 / 64), piece('sun_forged_platelegs', 1 / 64)] },
+  { key: 'vaelen', name: 'Vaelen, Eclipse-Keeper', ...guardian, weakness: 'fire', drops: [coins(600, 1200), piece('umbral_hilt', 1 / 32), piece('dusk_woven_hood', 1 / 64), piece('dusk_woven_robe_top', 1 / 64), piece('dusk_woven_robe_bottoms', 1 / 64)] },
+  { key: 'caelor', name: 'Caelor, Storm-Caller', ...guardian, weakness: 'earth', drops: [coins(600, 1200), piece('storm_hilt', 1 / 32), piece('gale_step_boots', 1 / 32)] },
   { key: 'solari_zealot', name: 'Solari Zealot', ...follower, weakness: 'water', drops: [coins(40, 120)] },
   { key: 'umbral_zealot', name: 'Umbral Zealot', ...follower, weakness: 'fire', drops: [coins(40, 120)] },
   { key: 'tempest_zealot', name: 'Tempest Zealot', ...follower, weakness: 'earth', drops: [coins(40, 120)] },

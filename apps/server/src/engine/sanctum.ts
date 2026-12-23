@@ -1,7 +1,7 @@
 // The Shattered Sanctum: the breaches down into it, the wards and warded doors, the three god-guardians
 // and their wound-up blows, and the Relicblades' special attacks. The plan of the place is in the world
 // package (sanctum.ts); everything that happens in it is decided here.
-import { WINGS, inRect, inSanctum, type God, type WorldObject } from '@hollowmere/world';
+import { WINGS, inRect, inSanctum, isSkirmisher, type God, type WorldObject } from '@hollowmere/world';
 import type { PlayerState, GameEngine } from './engine.js';
 import type { Gameplay, PlayerData } from './gameplay.js';
 import type { AttackProfile, Monster } from './combat.js';
@@ -9,6 +9,8 @@ import type { AttackProfile, Monster } from './combat.js';
 /** The long quests that open the breaches: take on any one and all three will let you down. */
 export const SANCTUM_DEEDS = ['S06', 'S07', 'S08'];
 /** Special energy: full is 100, a special costs half, and a tenth comes back every thirty seconds. */
+/** How often a felled skirmisher of the crossfire drops a Sanctum Key. */
+export const KEY_CHANCE = 1 / 40;
 export const SPECIAL_COST = 50, REGEN_TICKS = 50, REGEN_AMOUNT = 10;
 export const RELICBLADES: Record<string, God> = { sun_relicblade: 'sun', shadow_relicblade: 'shadow', storm_relicblade: 'storm' };
 export const BOSS_GOD: Record<string, God> = { aurelia: 'sun', vaelen: 'shadow', caelor: 'storm' };
@@ -18,7 +20,7 @@ export const WIND_TICKS = 4, BETWEEN_TICKS = 11;
 type Tiles = [number, number][];
 interface Wind { tiles: Tiles; at: number; move: 'sunfall' | 'cleave' | 'reap' | 'eclipse' | 'gale' | 'storm' }
 interface Boss { next: number; turn: number; wind: Wind | null }
-interface Visitor { lit: Set<number>; pending: number | null; sent: string; spec: string; armed: boolean }
+interface Visitor { lit: Set<number>; pending: number | null; sent: string; spec: string; armed: boolean; keyAt?: number | null }
 
 /** What each wind-up does when it lands: damage from and to, and the line the player reads. */
 const BLOWS: Record<Wind['move'], { dmg: [number, number]; say: string }> = {
@@ -118,11 +120,26 @@ export class Sanctum {
       const within = (p.x - wing.door.x) * (wing.inside.x - wing.door.x) + (p.y - wing.door.y) * (wing.inside.y - wing.door.y) > 0;
       if (within) return this.go(p, wing.outside);
       const n = wing.wards.filter((s) => v.lit.has(this.tile(s))).length;
-      if (n < 3) return this.gp.say(p, `The door is warded. Light the three wards of this hall (${n} of 3).`, 'bad');
+      if (n < 3) return this.useKey(p, d, v, tile, wing.inside, n);
       this.go(p, wing.inside);
       return this.gp.say(p, 'The door grinds open, and shuts behind you.', 'level');
     }
     if (o.k === 'forge') return this.gp.make(p, d, `forge_${god}_relicblade`);
+  }
+
+  /** A key is rare and can be sold, so it takes a second tap on the door to spend one. */
+  private useKey(p: PlayerState, d: PlayerData, v: Visitor, door: number, inside: { x: number; y: number }, lit: number) {
+    if (!d.inv.inventory.some((s) => s?.item === 'sanctum_key')) return this.gp.say(p, `The door is warded. Light the three wards of this hall (${lit} of 3), or bring a Sanctum Key.`, 'bad');
+    if (v.keyAt !== door) {
+      v.keyAt = door;
+      return this.gp.say(p, 'The door is warded. Tap it again to spend a Sanctum Key.');
+    }
+    v.keyAt = null;
+    void this.gp.spend(p, d, 'sanctum_key', 1).then((spent) => {
+      if (!spent) return;
+      this.go(p, inside);
+      this.gp.say(p, 'The key crumbles to ash. The door grinds open, and shuts behind you.', 'level');
+    });
   }
 
   private breachOf(god: God) {
@@ -144,6 +161,11 @@ export class Sanctum {
     const god = BOSS_GOD[kind];
     const v = this.visitors.get(p.id);
     if (god && v) for (const s of WINGS[god].wards) v.lit.delete(this.tile(s));
+  }
+
+  /** A skirmisher of the crossfire now and then drops a Sanctum Key, on top of what its kind drops. */
+  spoils(m: Monster, winner: PlayerState) {
+    if (isSkirmisher(m.sx, m.sy) && this.rand() < KEY_CHANCE) this.gp.spawnGround('sanctum_key', 1, m.x, m.y, winner.id);
   }
 
   /* ----- the guardians' wind-ups ----- */

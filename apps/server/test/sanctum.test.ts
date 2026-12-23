@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '@hollowmere/game-data';
 import { RUN_ENERGY_MAX, xpForLevel, type ServerPacket } from '@hollowmere/shared';
-import { WINGS, World, type God, type Spot } from '@hollowmere/world';
+import { WINGS, isSkirmisher, World, type God, type Spot } from '@hollowmere/world';
 import { createDb } from '../src/db/client.js';
 import { accounts, characterDeeds, characters, characterSkills, itemSlots } from '../src/db/schema.js';
 import { GameEngine } from '../src/engine/engine.js';
@@ -104,6 +104,26 @@ describe('the Shattered Sanctum', () => {
     tap(who, wing.door);
     await run(1);
     expect({ x: who.p.x, y: who.p.y }).toEqual(wing.outside);
+  });
+
+  it('lets a Sanctum Key stand in for the wards, spent on a second tap', async () => {
+    const wing = WINGS.sun;
+    const who = await spawnPlayer(wing.outside, { inv: [['sanctum_key', 1]] });
+    tap(who, wing.door);
+    await run(1);
+    expect(who.said()).toContain('Tap it again');
+    expect({ x: who.p.x, y: who.p.y }).toEqual(wing.outside);
+    expect(who.data().inv.inventory.some((s) => s?.item === 'sanctum_key')).toBe(true);
+    tap(who, wing.door);
+    await run(2);
+    expect({ x: who.p.x, y: who.p.y }).toEqual(wing.inside);
+    expect(who.data().inv.inventory.some((s) => s?.item === 'sanctum_key')).toBe(false);
+  });
+
+  it('drops keys only from the skirmishers of the crossfire', () => {
+    const zealots = [...gp.combat.monsters.values()].filter((m) => m.def.key.endsWith('_zealot'));
+    expect(zealots.filter((m) => isSkirmisher(m.sx, m.sy))).toHaveLength(6);
+    expect(zealots.filter((m) => !isSkirmisher(m.sx, m.sy))).toHaveLength(12);
   });
 
   for (const [god, key] of [['sun', 'aurelia'], ['shadow', 'vaelen'], ['storm', 'caelor']] as const) {

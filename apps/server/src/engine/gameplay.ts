@@ -1723,6 +1723,10 @@ export class Gameplay {
       return this.grantXp(p, d, r.skill, r.xp);
     }));
   }
+  /** Takes `qty` of an item from the pack; false if it is no longer there. */
+  async spend(p: PlayerState, d: PlayerData, key: string, qty: number) {
+    return (await this.tryMutate(p, d, (c) => (L.countOf(c, key) < qty ? null : (L.removeFromInventory(c, key, qty), true)))) === true;
+  }
   private forgeBeside(p: PlayerState, god: string | undefined) {
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       const o = this.world.inBounds(p.x + dx, p.y + dy) ? this.objectAt((p.y + dy) * this.world.W + p.x + dx) : null;

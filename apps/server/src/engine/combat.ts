@@ -523,6 +523,7 @@ export class Combat {
     this.gp.say(winner, `You defeat the ${m.def.name.toLowerCase()}.`, 'good');
     this.gp.onKill(winner, m.def.key);
     for (const drop of m.def.drops) if (this.rand() < drop.chance) this.gp.spawnGround(drop.item, this.roll(drop.min, drop.max), m.x, m.y, winner.id);
+    this.gp.sanctum?.spoils(m, winner);
   }
 
   /**
