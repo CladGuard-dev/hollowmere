@@ -3,12 +3,30 @@
 // action does); this never decides anything, it only shows it.
 import { modelMat } from './models/kit.js';
 import { HAND } from './models/gear/grip.js';
+import { ELBOW } from './models/figure.js';
 import { toolGeo, toolLook } from './models/gear/tools.js';
 import { sling } from './models/gear/stance.js';
 import { letGo } from './models/gear/twohand.js';
 import { newWork, stepWork, paid, untilStrike, poseWork, twoHanded } from './workpose.js';
 
-let qL, qR;
+let qL, qR, lineGeo, lineMat;
+const tipAt = [], UP = [];
+/* the fishing line: from the tip of the rod, wherever the pose has put it, down to the water */
+function layLine(f, rod, line) {
+  const v = tipAt[0] || (tipAt[0] = new THREE.Vector3()), foot = tipAt[1] || (tipAt[1] = new THREE.Vector3()), up = UP[0] || (UP[0] = new THREE.Vector3(0, 1, 0));
+  const [x, y] = rod.geometry.userData.tip, arm = f.arms[1];
+  v.set(x, y, 0).applyQuaternion(rod.quaternion);
+  v.y += HAND.y; v.z += HAND.z;
+  v.applyQuaternion(qEl.setFromAxisAngle(side, arm.el.rotation.x));
+  v.y -= ELBOW;
+  v.applyQuaternion(arm.sh.quaternion).add(arm.sh.position);
+  foot.set(v.x, -0.08, v.z + 0.16);
+  line.position.set((v.x + foot.x) / 2, (v.y + foot.y) / 2, (v.z + foot.z) / 2);
+  v.sub(foot);
+  line.scale.set(1, v.length(), 1);
+  line.quaternion.setFromUnitVectors(up, v.normalize());
+}
+let qEl, side;
 const same = (a, b) => a && b && a.skill === b.skill && a.tool === b.tool && a.x === b.x && a.y === b.y;
 // where a one-handed weapon rides while its owner works: [x, y, z (further behind a cloak), turned about z]
 const BACK = [0.1, 1.24, -0.19, 2.55];
@@ -28,6 +46,7 @@ export function makeWork({ aim, lookOf, shield, strike }) {
     if (!on || !f) return;
     if (on.own) on.mesh.rotation.set(on.mesh.userData.rest ?? 0, on.mesh.userData.roll ?? 0, 0);
     else on.mesh?.parent?.remove(on.mesh); // its geometry is shared by every tool of that kind: nothing to free
+    on.line?.parent?.remove(on.line);
     const s = on.stow;
     if (s?.whip) { s.weapon.visible = true; if (f.whip) f.whip.mesh.visible = true; }
     else if (s?.slung) sling(f, false);
@@ -40,7 +59,7 @@ export function makeWork({ aim, lookOf, shield, strike }) {
 
   /* the tool into the hand, the weapon and shield out of the way */
   function take(e, f, info) {
-    const on = { info, mesh: null, own: false, stow: null, shield: null, aim: null };
+    const on = { info, mesh: null, own: false, stow: null, shield: null, line: null, aim: null };
     const tool = info.tool && toolLook(info.tool, lookOf(info.tool));
     if (tool && f.weapon && f.weaponKey === info.tool) { on.mesh = f.weapon; on.own = true; }
     else if (tool) {
@@ -48,6 +67,14 @@ export function makeWork({ aim, lookOf, shield, strike }) {
       on.mesh.position.set(0, HAND.y, HAND.z);
       on.mesh.castShadow = on.mesh.receiveShadow = true;
       f.arms[1].el.add(on.mesh);
+      if (tool.piece === 'rod' && THREE.BoxGeometry) {
+        lineGeo ??= new THREE.BoxGeometry(0.007, 1, 0.007);
+        lineMat ??= new THREE.MeshBasicMaterial({ color: 0x8f897a });
+        qEl ??= new THREE.Quaternion();
+        side ??= new THREE.Vector3(1, 0, 0);
+        on.line = new THREE.Mesh(lineGeo, lineMat);
+        f.g.add(on.line);
+      }
     }
     const w = f.weapon;
     if (w && !on.own) {
@@ -121,6 +148,7 @@ export function makeWork({ aim, lookOf, shield, strike }) {
       if (ease) { qL ??= new THREE.Quaternion(); qR ??= new THREE.Quaternion(); qL.copy(L.sh.quaternion); qR.copy(R.sh.quaternion); }
       poseWork(f, e.st, e.on.mesh, a.at, a.rot, calm);
       if (ease) { L.sh.quaternion.slerp(qL, 1 - w); R.sh.quaternion.slerp(qR, 1 - w); }
+      if (e.on.line) layLine(f, e.on.mesh, e.on.line);
       if (hit) strike(e, a, info);
       return true;
     },
