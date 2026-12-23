@@ -1,6 +1,6 @@
 import { VIEW_DISTANCE, hitChance, maxHit, defenceRoll, combatXp, hitpointsXp, deepwildCanFight, levelForXp, type ServerPacket } from '@hollowmere/shared';
 import type { GameData, Npc } from '@hollowmere/game-data';
-import { DIRS, TILE, deepwildLevel, inDeepwild, spawnMonsters, type World } from '@hollowmere/world';
+import { DIRS, TILE, deepwildLevel, hallOf, inDeepwild, inHall, spawnMonsters, type Hall, type World } from '@hollowmere/world';
 import type { GameEngine, PlayerState } from './engine.js';
 import type { Gameplay } from './gameplay.js';
 
@@ -81,7 +81,10 @@ export class Combat {
   private swings: [0 | 1, number, 0 | 1, number, number, number][] = [];
   private shots: { from: [0 | 1, number]; to: [0 | 1, number]; look: ShotLook; x: number; y: number }[] = [];
 
+  private readonly hall: Hall | null;
+
   constructor(private readonly engine: GameEngine, private readonly gp: Gameplay, private readonly game: GameData, private readonly rand: () => number = Math.random) {
+    this.hall = hallOf(engine.world.data);
     const byKey = new Map(game.npcs.map((n) => [n.key, n]));
     spawnMonsters(this.world).forEach((s, i) => {
       const def = byKey.get(s.kind);
@@ -338,7 +341,7 @@ export class Combat {
       if (this.rand() < 0.12) {
         const [dx, dy] = DIRS[Math.floor(this.rand() * 8)]!;
         const nx = m.x + dx, ny = m.y + dy;
-        if (this.world.canStep(m.x, m.y, dx, dy) && this.cheb(nx, ny, m.sx, m.sy) <= WANDER_RANGE && !this.occupied.has(ny * this.world.W + nx) && !this.playerAt(nx, ny)) this.moveTo(m, nx, ny);
+        if (this.world.canStep(m.x, m.y, dx, dy) && this.cheb(nx, ny, m.sx, m.sy) <= WANDER_RANGE && !inHall(this.hall, nx, ny, 1) && !this.occupied.has(ny * this.world.W + nx) && !this.playerAt(nx, ny)) this.moveTo(m, nx, ny);
       }
       return;
     }

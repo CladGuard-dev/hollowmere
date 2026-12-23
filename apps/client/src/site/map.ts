@@ -7,15 +7,15 @@ import mapUrl from '@hollowmere/world/map.png?url';
 import data from './map-data.json';
 import { $, esc } from './api.js';
 
-type Kind = 'places' | 'woodcutting' | 'mining' | 'fishing' | 'crafting' | 'monsters' | 'boss' | 'shrines';
+type Kind = 'places' | 'woodcutting' | 'mining' | 'fishing' | 'crafting' | 'monsters' | 'boss' | 'shrines' | 'hall';
 interface Marker { id: string; kind: Kind; x: number; y: number; name: string; short: string; level?: number; colour: string; card: () => string }
 
 const KINDS: [Kind, string, string][] = [
   ['places', 'Places', '#e8b04a'], ['woodcutting', 'Trees', '#6f9a44'], ['mining', 'Rocks', '#a69a8c'], ['fishing', 'Fishing', '#4f9ec0'], ['crafting', 'Flax', '#b07a5a'],
-  ['monsters', 'Monsters', '#a8382a'], ['boss', 'Boss', '#ff7a2a'], ['shrines', 'Shrines', '#9a7ae0'],
+  ['monsters', 'Monsters', '#a8382a'], ['boss', 'Boss', '#ff7a2a'], ['shrines', 'Shrines', '#9a7ae0'], ['hall', 'Revel Hall', '#d8564a'],
 ];
 const colourOf = Object.fromEntries(KINDS.map(([k, , c]) => [k, c])) as Record<Kind, string>;
-const shown = new Set<Kind>(['places', 'boss', 'shrines']);
+const shown = new Set<Kind>(['places', 'boss', 'shrines', 'hall']);
 const SKILL_NAME: Record<string, string> = { woodcutting: 'Woodcutting', mining: 'Mining', fishing: 'Fishing', crafting: 'Flax (Crafting)' };
 const HAS: Record<string, string> = { bank: 'bank', exchange: 'the Exchange', trader: 'trader', furnace: 'furnace', anvil: 'anvil', range: 'cooking range', inn: 'inn', loom: 'loom', altar: 'arcane altar', patch: 'farm patches' };
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -44,6 +44,7 @@ for (const m of data.monsters) m.spots.forEach((s, i) => markers.push({
   card: () => `<h3>${esc(m.name)}</h3><p class="dim">${m.boss ? 'Boss · ' : ''}Combat level ${m.level} · ${m.hp} Hitpoints · ${m.aggressive ? 'attacks on sight' : 'leaves you alone unless attacked'}</p><p>${m.boss ? `Guards Warden’s Hollow at ${depth(m.deep as number[])}.` : `Lives ${[m.safe.length ? `around ${list(m.safe.map(esc))}` : '', m.deep ? `in the Deepwild (${depth(m.deep)})` : ''].filter(Boolean).join(' and ')}.`}${m.weakness ? ` Weak to ${m.weakness} magic.` : ''}</p>`,
 }));
 for (const s of data.shrines) markers.push({ id: `shrine:${s.element}`, kind: 'shrines', x: s.x, y: s.y, name: `${cap(s.element)} shrine`, short: `${cap(s.element)} shrine`, colour: colourOf.shrines, card: () => `<h3>${cap(esc(s.element))} shrine</h3><p class="dim">Near ${esc(s.near)}</p><p>Bring a blank orb here to charge it with ${esc(s.element)}.</p>` });
+markers.push({ id: 'hall', kind: 'hall', x: data.hall.x, y: data.hall.y, name: 'The Revel Hall', short: 'Revel Hall', colour: colourOf.hall, card: () => `<h3>The Revel Hall</h3><p class="dim">South east of ${esc(data.hall.near)}</p><p>Give to the chest, pull the lever and burst the balloons. <a href="/guide.html#revel">How it works</a>.</p>` });
 const byId = new Map(markers.map((m) => [m.id, m]));
 
 /* ---------------------------------------------------------------- drawing ---------------------------------------------------------------- */
@@ -72,6 +73,7 @@ const GLYPH: Partial<Record<Kind, Path2D>> = {
   monsters: new Path2D('M12 4a8 7 0 00-8 7c0 2.500 1.500 4 3 5v4h3v-2h1v2h2v-2h1v2h3v-4c1.500-1 3-2.500 3-5a8 7 0 00-8-7zM6.500 11.500a2.200 2.200 0 104.400 0 2.200 2.200 0 10-4.400 0zM13.100 11.500a2.200 2.200 0 104.400 0 2.200 2.200 0 10-4.400 0z'),
   boss: new Path2D('M3 8l5 4 4-8 4 8 5-4-2 12H5z'),
   shrines: new Path2D('M12 3l6 9-6 9-6-9z'),
+  hall: new Path2D('M3 9l4 4 5-8 5 8 4-4-2 11H5z'),
 };
 // taken: what a name may not cover. small: other markers, which place names may sit over but lesser names may not.
 let taken: number[][] = [], small: number[][] = [];
@@ -307,6 +309,7 @@ const bosses = data.monsters.filter((m) => m.boss), beasts = data.monsters.filte
 const lives = (m: (typeof data.monsters)[number]) => (m.safe.length ? `Near ${m.safe.slice(0, 2).join(', ')}${m.deep ? '; Deepwild' : ''}` : depth(m.deep!));
 $('side').innerHTML = `<section class="places"><h2>Cities, towns and villages</h2><ul>${places.map((p) => item(`place:${p.name}`, p.type === 'village' ? '#d8c8a0' : '#e8b04a', p.name, `${p.capital ? 'Capital city' : cap(p.type)}${p.start ? ', new players start here' : p.has.includes('bank') ? ', bank' : ''}`, '')).join('')}</ul></section>
 <section><h2>Where to train</h2>${data.gather.map((s, i) => `<details${i ? '' : ' open'}><summary>${esc(SKILL_NAME[s.skill] ?? s.skill)}</summary><ul>${s.nodes.map((n) => item(`${n.key}:0`, colourOf[s.skill as Kind], n.product, n.deep ? depth(n.deep) : `Near ${n.spots.map((p) => p.near).join(' or ')}`, `Lvl ${n.level}`)).join('')}</ul></details>`).join('')}</section>
+<section><h2>Gatherings</h2><ul>${item('hall', colourOf.hall, 'The Revel Hall', `South east of ${data.hall.near}`, '')}</ul></section>
 <section><h2>Boss</h2><ul>${bosses.map((m) => item(`${m.key}:0`, colourOf.boss, m.name, `Warden’s Hollow, ${depth(m.deep!)}`, `Lvl ${m.level}`)).join('')}</ul></section>
 <section><h2>Monsters</h2><ul>${beasts.map((m) => item(`${m.key}:0`, colourOf.monsters, m.name, lives(m), `Lvl ${m.level}`)).join('')}</ul></section>`;
 $('side').addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-go]'); if (b) goTo(b.dataset.go!); });

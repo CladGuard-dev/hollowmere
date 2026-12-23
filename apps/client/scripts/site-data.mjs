@@ -4,7 +4,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { loadGameData, METALS, WOODS, HIDES, FABRICS, TIER_LEVELS } from '@hollowmere/game-data';
 import { teleportTable, INVENTORY_SLOTS, BANK_SLOTS, TICK_MS, RUN_TILES_PER_TICK, DEEPWILD_TELEPORT_MAX_LEVEL, xpForLevel, levelForXp, teleportXp, combatXp, hitpointsXp } from '@hollowmere/shared';
-import { World, spawnMonsters, deepwildLevel, DEEPWILD_BAND, loadWorld } from '@hollowmere/world';
+import { World, spawnMonsters, deepwildLevel, DEEPWILD_BAND, loadWorld, hallOf } from '@hollowmere/world';
 
 const source = (path) => readFileSync(new URL(`../../server/src/${path}`, import.meta.url), 'utf8');
 /** A number (or other text) that only the server's code holds. Throws when the code no longer reads that way. */
@@ -49,6 +49,12 @@ function survey() {
   return { objects, fitted };
 }
 
+/** The Revel Hall's door, for the map. */
+function hallMark() {
+  const h = hallOf(data);
+  return { x: h.door.x, y: h.door.y, near: data.start.name };
+}
+
 export function mapData() {
   const home = (b) => +(b.s.name === data.start.name && b.pts.length >= 10);
   const { objects, fitted } = survey();
@@ -90,6 +96,7 @@ export function mapData() {
     W: data.W, H: data.H, deepwildY: data.deepwildY, band: DEEPWILD_BAND, teleportMax: DEEPWILD_TELEPORT_MAX_LEVEL,
     deepest: 1 + Math.floor((data.deepwildY - 1) / DEEPWILD_BAND),
     places, gather, monsters,
+    hall: hallMark(),
     shrines: data.shrines.map(([x, y, element]) => ({ x, y, element, near: nearest(x, y).name })),
   };
 }
@@ -155,8 +162,12 @@ export function guideBlocks() {
   const patches = map.places.filter((p) => p.has.includes('patch'));
   const quest = game.quests[0];
   const tp = teleportTable(data.settlements);
+  const revel = (name, re) => +inCode('engine/revelRules.ts', re).replaceAll('_', '');
 
   const facts = {
+    revelMin: revel('min', /MIN_PARTY_VALUE: ([\d_]+)/).toLocaleString('en-GB'),
+    revelCount: Math.round(revel('count', /COUNTDOWN_TICKS: ([\d_]+)/) * TICK_MS / 1000),
+    revelWait: Math.round(+inCode('engine/revelRules.ts', /COOLDOWN_MS: (\d+) \* 60_000/)),
     hpStart, inv: INVENTORY_SLOTS, bank: BANK_SLOTS.toLocaleString('en-GB'), skills: game.skills.length,
     coins: kit.find((k) => k[0] === 'coins')[1], settlements: map.places.length, quest: quest.name,
     run: RUN_TILES_PER_TICK === 2 ? 'twice' : `${RUN_TILES_PER_TICK} times`,

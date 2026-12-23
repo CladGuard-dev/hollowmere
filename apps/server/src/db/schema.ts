@@ -220,3 +220,21 @@ export const idempotencyKeys = pgTable('idempotency_keys', {
   response: jsonb('response'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** The Revel Hall's chest: what has been given away and not yet shared out. One row per kind of thing. */
+export const revelChest = pgTable('revel_chest', {
+  item: text('item_key').primaryKey(),
+  qty: bigint('qty', { mode: 'number' }).notNull(),
+}, (t) => [check('revel_chest_qty_ck', sql`${t.qty} > 0`)]);
+
+/** Balloons in the air or on the floor: their contents, until somebody bursts them. */
+export const revelBalloons = pgTable('revel_balloons', {
+  id: serial('id').primaryKey(),
+  contents: jsonb('contents').notNull(),
+});
+
+/** One row, locked by every change to the chest; also when the last party began. */
+export const revelState = pgTable('revel_state', {
+  id: integer('id').primaryKey(),
+  lastPartyAt: timestamp('last_party_at', { withTimezone: true }),
+});

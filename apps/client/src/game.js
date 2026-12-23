@@ -22,6 +22,8 @@ import { modelMat, ghostMat, moonlight, dye, bake, bladeGeo } from './models/kit
 import { creature } from './models/creatures.js';
 import { architecture, LANDMARK } from './models/buildings.js';
 import { interiors } from './models/interiors.js';
+import { hallModels } from './models/hall.js';
+import { createRevel } from './revel.js';
 import { townProps } from './models/townprops.js';
 import { paints, painter, mute } from './models/paint.js';
 import { weaponGeo, shieldPreview } from './models/gear/index.js';
@@ -311,7 +313,8 @@ loom(){stop();if(NET.online)openStation('loom');else msg('The loom is available 
 altar(){stop();if(NET.online)openStation('altar');else msg('The arcane altar is available when playing online.','bad')},
 shrine(o){stop();if(NET.online)openStation('shrine',o.k);else msg('The elemental shrine is available when playing online.','bad')},
 chest(){stop();openBank()},
-npc(o){stop();if(NET.online&&srvTalk(o))return;if(storyTalk(o))return;if(o.k==='inn')return openInn(o);if(o.k==='smith'||o.k==='reeve'||o.k==='captain')return openGeneric(o);if(o.k==='banker')openBank();else if(o.k==='broker'){msg('"The Exchange floor trades while you are online — but your bank is right here."');openBank()}else if(o.k==='trader')openShop();else if(o.k==='elder')openElder();else if(o.k==='villager')openVillager(o);else openWren()},
+revel(o){stop();msg(NET.online?REVEX[o.k]||'Nothing interesting.':'The Revel Hall only comes alive when you are playing online.')},
+npc(o){stop();if(o.k==='barnaby'||o.k==='bard')return NET.online?revel.talk(o):msg('The Revel Hall only comes alive when you are playing online.');if(NET.online&&srvTalk(o))return;if(storyTalk(o))return;if(o.k==='inn')return openInn(o);if(o.k==='smith'||o.k==='reeve'||o.k==='captain')return openGeneric(o);if(o.k==='banker')openBank();else if(o.k==='broker'){msg('"The Exchange floor trades while you are online — but your bank is right here."');openBank()}else if(o.k==='trader')openShop();else if(o.k==='elder')openElder();else if(o.k==='villager')openVillager(o);else openWren()},
 hearth(o){stop();msg(o.lit?'The village hearth burns warm and bright. Hollowmere is safe again.':`The village hearth is cold. The Stone Warden took its ember.`)},
 stall(o){stop();msg('The stall is piled high with goods from nearby farms and workshops. The trader in the shop handles the coin.')},
 bench(o){stop();msg('You rest a moment on the bench and watch the square go by.')},
@@ -621,6 +624,7 @@ function itemMenu(i){const s=S.inv[i];if(!s)return;const d=I[s.id];
     if(GD.recipes.some(r=>r.station==='ground'&&r.inputs.some(x=>x.item===s.id)))o.push(['Light',()=>NET.item(i,'light')]);
     const pack=GD.recipes.filter(r=>r.station==='pack'&&r.inputs.some(x=>x.item===s.id));
     if(pack.length){const skills=new Set(pack.map(r=>r.skill));o.push([skills.has('fletching')&&skills.has('crafting')?'Craft / Fletch…':skills.has('fletching')?'Fletch…':'Craft…',()=>openPackCraft(s.id)])}
+    if(s.id==='revel_cracker')o.push(['Pull with…',()=>{const by=[...remotes.values()].filter(r=>cheb(P.x,P.y,r.x,r.y)<=4).sort((a,b)=>cheb(P.x,P.y,a.x,a.y)-cheb(P.x,P.y,b.x,b.y))[0];if(!by)return msg('A cracker takes two. Stand beside somebody first.','bad');revel.offer(by.id)}]);
     o.push(['Examine',()=>msg(examine(s))]);o.push(['Drop',()=>NET.item(i,'drop')]);o.push(['Cancel',()=>{}]);return showSheet(d,o)}
   const o=[];if(d.heal)o.push(['Eat',()=>{SFX.eat();eat(i)}]);if(d.tool)o.push(['Add to belt',()=>{if(S.tools[d.tool]>=d.tier)return msg(`Your belt already holds a ${toolName(d.tool).toLowerCase()}.`);S.tools[d.tool]=d.tier;S.inv[i]=null;dirty=true;msg(`You hang the ${d.n.toLowerCase()} on your belt. You'll work faster now.`,'good')}]);if(d.gd?.equip||d.slot)o.push([(d.gd?.equip?.slot==='weapon'||d.slot==='w')?'Wield':'Wear',()=>equip(i)]);if(FIRE[s.id])o.push(['Light',()=>lightFire(i)]);if(s.id==='hearthstone')o.push(['Snap: return home',()=>useHearthstone(i)]);
   o.push(['Examine',()=>msg(examine(s))]);if(s.id!=='ember'&&s.id!=='letter')o.push(['Drop',()=>dropOffline(i)]);o.push(['Cancel',()=>{}]);
@@ -1277,7 +1281,7 @@ function*buildScenery(ch){const x0=ch.ox,z0=ch.oz,x1=Math.min(W,x0+CH),z1=Math.m
   // garden hedges: a clipped segment either side of the path in front of house doors
   for(const hi of around){const[hx0,hy0,hx1,hy1]=HOUSES[hi];if(hx1<x0-3||hx0>x1+3||hy1<z0-3||hy0>z1+3)continue;
     let door=null;for(let hx=hx0;hx<=hx1&&!door;hx++)for(let hy=hy0;hy<=hy1;hy++)if((hx===hx0||hx===hx1||hy===hy0||hy===hy1)&&tl(hx,hy)===4&&(tl(hx-1,hy)===5||tl(hx+1,hy)===5||tl(hx,hy-1)===5||tl(hx,hy+1)===5)){door=[hx,hy];break}
-    if(!door)continue;let nx=0,ny=0;for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]])if(!inHouse(door[0]+a,door[1]+b)){nx=a;ny=b;break}
+    if(!door||houseInfo[hi].kind==='hall')continue;let nx=0,ny=0;for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]])if(!inHouse(door[0]+a,door[1]+b)){nx=a;ny=b;break}
     if(!nx&&!ny)continue;const wx=ny,wz=nx;
     for(const sd of[-1,1]){const hx=door[0]+nx*2+wx*sd,hy=door[1]+ny*2+wz*sd;
       if(hx<x0||hx>=x1||hy<z0||hy>=z1||tl(hx,hy)!==0||obj[id(hx,hy)]||hash(hx,hy,131)<.35)continue;
@@ -1288,7 +1292,7 @@ function*buildScenery(ch){const x0=ch.ox,z0=ch.oz,x1=Math.min(W,x0+CH),z1=Math.m
       if(hash(hx,hy,137)>.6)for(let k=0;k<4;k++)vg.push([Sp(.026,5,4),0xb03040,hx+.5+(hash(hx,hy,k+141)-.5)*.7,gy2+.55+hash(k,hy,hx)*.12,hy+.5+(hash(hy,hx,k+141)-.5)*.3])}}
   /* carts, wash lines, woodpiles and vegetable beds round the houses, in place of loose logs */
   const yd=painter(x0,z0);
-  for(const hi of around){yield;props.yard(yd,HOUSES[hi],houseDoors[hi],houseInfo[hi].style,houseInfo[hi].kind,[x0,z0,x1,z1])}
+  for(const hi of around){yield;if(houseInfo[hi].kind!=='hall')props.yard(yd,HOUSES[hi],houseDoors[hi],houseInfo[hi].style,houseInfo[hi].kind,[x0,z0,x1,z1])}
   for(const m of[pv.mesh(stdVC),yd.mesh(stdVC)])if(m)ch.bake.push(m);
   {const g=cw.group();if(g.children.length)ch.bake.push(g)}
   for(const[a,m]of[[st,stoneMat],[wd,woodMat],[rk,rockMat],[vg,vegMat]])if(a.length){yield;const g=shade(new THREE.Mesh(mk(a,x0,z0),m));g.position.set(x0,0,z0);ch.bake.push(g)}
@@ -1300,6 +1304,7 @@ const arch=architecture({mats:{stone:stoneMat,plain:stdVC,win:winMat,thatch:that
 const pigment=(name,s,k)=>mute(parseInt(sigilOf(name).bg.slice(1),16),s,k);
 const rooms=interiors({mats:{plain:stdVC,ember:emberMat},hash,tl,obj,W,pigment,barrel:arch.barrel});
 const props=townProps({mats:{plain:stdVC},hash,hW,tl,obj,W,pigment,barrel:arch.barrel});
+const hallArt=hallModels({mats:{plain:stdVC,ember:emberMat},hash,tl,obj,W,houses:HOUSES});
 const nearestSett=(x,y)=>SETT.reduce((a,b)=>Math.hypot(b.x-x,b.y-y)<Math.hypot(a.x-x,a.y-y)?b:a,SETT[0]);
 const houseInfo=HOUSES.map(([x0,y0,x1,y1,c,kind])=>{const s=nearestSett((x0+x1)/2,(y0+y1)/2);return Object.assign(arch.info([x0,y0,x1,y1],s.type),{kind,settle:s.name})});
 /* the one house in each place that carries its landmark */
@@ -1340,10 +1345,13 @@ water.material.onBeforeCompile=s=>{Object.assign(s.uniforms,shoreU);s.uniforms.u
 
 const emitters=[],roofs=[];
 function buildHouse(ch,hi){const rect=HOUSES[hi],inf=houseInfo[hi],[x0,y0,x1,y1]=rect,door=houseDoors[hi];
-  const b=arch.house(ch,hi,inf,rect,door,0,marked.has(hi));
+  const feast=inf.kind==='hall',built=feast?{...inf,feast:true,kind:'house',style:'town',wallH:2.7,thatch:false}:inf;
+  const b=arch.house(ch,hi,built,rect,door,0,marked.has(hi));
   ch.bake.push(b.still);
-  const glows=[],room=rooms.room(ch.ox,ch.oz,rect,inf.kind,inf.style,door,inf.settle,.11,glows);
+  const glows=[],room=feast?hallArt.room(ch.ox,ch.oz,glows):rooms.room(ch.ox,ch.oz,rect,inf.kind,inf.style,door,inf.settle,.11,glows);
   ch.hearths.push(...glows);
+  /* the Revel Hall's banners and sign: the low ones stay, the high ones lift with the upper walls */
+  if(feast){const dress=hallArt.dressing(ch.ox,ch.oz,built.wallH);ch.bake.push(dress.still);if(dress.upper)b.upper.add(dress.upper)}
   /* the tops of the cut walls are only seen with the house open, so they come and go with its room */
   if(b.cap.children.length)room.add(...b.cap.children);
   /* the forge stands open, so its furniture is always in view; other rooms are drawn only once opened up */
@@ -1481,7 +1489,16 @@ const NPCLOOK={broker:{outfit:'broker',tunic:0x2c4a38,hair:0x2a1a0c,skin:0xe0b09
   banker:{outfit:'banker',tunic:0x2a3c68,hair:0xc9b07a,legs:0x26262c,skin:0xe0b090,robe:1,flatcap:1,hat:0x23262e,chain:1,book:1},
   trader:{outfit:'trader',tunic:0x8a6432,hair:0x3a2414,beard:0x3a2414,skin:0xae7a55,legs:0x4a3c2c,broadhat:1,pack:1},
   elder:{outfit:'elder',tunic:0x6a6258,hair:0x848482,beard:0x929290,longBeard:1,hairStyle:1,skin:0xd8a888,robe:1,rosary:1,staff:1},
+  barnaby:{outfit:'inn',tunic:0x7a1c22,hair:0x8a8a8a,beard:0x9a948c,moustache:1,skin:0xe8b898,robe:1,vest:0xb08a34,chain:1,tallhat:1,tankard:1},
+  bard:{outfit:'bard',tunic:0x24563c,hair:0x4a2e18,skin:0xd8a888,legs:0x2c2a3a,flatcap:1,hat:0x6a2030,cape:0x22386a},
   wren:{outfit:'wren',tunic:0x4a5c34,hair:0x8a3a1a,skin:0xe8b898,hood:0x2c4a2a,cloak:0x2c4a2a,female:1,pants:1,quiver:1,legs:0x4a3a2a}};
+
+/* The Revel Hall: balloons, the countdown, the chest and lever screens (revel.js). */
+const hallRect=HOUSES.find(h=>h[5]==='hall')||[0,0,0,0];
+const revel=createRevel({THREE,scene,camera,hall:hallRect,net:NET,sfx:{get muted(){return SFX.muted},get musicOn(){return SFX.musicOn},bus:()=>SFX.bus(),coin:()=>SFX.coin(),door:()=>SFX.door(),quest:()=>SFX.quest(),crack:()=>SFX.crackle()},
+  dlg:document.getElementById('dlg'),box:document.getElementById('box'),dialog:(...a)=>dialog(...a),closeDlg:()=>closeDlg(),msg:(...a)=>msg(...a),esc,icon:k=>icon(k),item:k=>ensureItem(k),pack:()=>S.inv,me:()=>P,
+  floorY:(x,y)=>gh(x,y),proj:(x,y,z)=>proj(x,y,z),lowQuality:()=>Q===QT.low,calm:()=>!!calmQuery?.matches,stop:()=>{P.act=null;P.path=[]},view:document.getElementById('view'),walkTo:(x,y)=>walkTo(x,y),player:id=>remotes.get(id),
+  figureAt:id=>id===myId?pl.g.position:remotes.get(id)?.f.g.position});
 
 /* interactive objects */
 /* Settlement banners, in the sigil's colours. */
@@ -1511,8 +1528,9 @@ function makeObj(o,i){const x=i%W,y=(i/W)|0,g=new THREE.Group();g.position.set(x
   else if(o.t==='furnace'){g.add(new THREE.Mesh(mk([[Bx(1,1.15,.95),0x8a8279,0,.58,0,1,1,1,0,0,0,.08],[Bx(1.06,.12,1),0x5a5550,0,1.18,0],[Bx(.4,.9,.4),0x7a7269,.22,1.6,-.18,1,1,1,0,0,0,.08]]),stoneMat));u.glow=addM(g,Bx(.5,.36,.04),glow(0xff6a1a,5),0,.36,.47);addM(g,Bx(.62,.08,.1),std(0x2a2a2a,.5,.6),0,.57,.47);u.anim=1;u.fire=1}
   else if(o.t==='anvil'){g.add(new THREE.Mesh(mk([[Cy(.22,.26,.5,10),0x4a3628,0,.25,0]]),woodMat));const a=metal(0x3c3e44);addM(g,Bx(.22,.14,.18),a,0,.57,0);addM(g,Bx(.62,.12,.24),a,0,.69,0);addM(g,Co(.07,.26,6),a,.43,.69,0).rotation.z=-Math.PI/2}
   else if(o.t==='range'){addM(g,Bx(.9,.72,.8),std(0x26262a,.45,.8),0,.36,0);addM(g,Bx(.92,.04,.82),std(0x111114,.4,.8),0,.74,0);addM(g,Cy(.08,.08,1.4,8),std(0x26262a,.45,.8),-.28,1.45,-.25);u.glow=addM(g,Bx(.56,.18,.04),glow(0xff5a10,4),0,.28,.41);u.anim=1;u.fire=1}
+  else if(o.t==='revel'){if(o.k==='chest')g.add(hallArt.chest());else if(o.k==='lever'){const w=hallArt.winch(revel.boardMat);u.lever=w.userData.lever;revel.setLever(u.lever);g.add(w)}}
   else if(o.t==='chest'){g.add(new THREE.Mesh(mk([[Bx(.72,.42,.46),0x6a4024,0,.21,0],[Bx(.74,.16,.48),0x7a4a28,0,.5,0]]),woodMat));const m=metal(0x2e2e32);for(const sx of[-.25,.25])addM(g,Bx(.05,.6,.5),m,sx,.3,0);addM(g,Bx(.1,.12,.04),metal(0xd8a840),0,.38,.25)}
-  else if(o.t==='npc'){const lk=o.k==='villager'?{tunic:o.look,hair:[0x3a2416,0x6a4a2a,0x1a1410,0xb08a50,0x8a8a8a][i%5],legs:0x3b3328,skin:[0xe0b090,0xc98d6c,0x9a6a48,0xf0c8a8][(i>>3)%4],robe:i%7===0,hood:i%5===0?o.look:0,female:i%2===0,strawhat:i%3===0,fork:i%5===0,apron:i%4===1?0x74563a:0}:NPCLOOK[o.k];const f=figure(lk);settle(f);g.add(f.g);u.fig=f;g.rotation.y=o.face||0;u.anim=1}
+  else if(o.t==='npc'){const lk=o.k==='villager'?{tunic:o.look,hair:[0x3a2416,0x6a4a2a,0x1a1410,0xb08a50,0x8a8a8a][i%5],legs:0x3b3328,skin:[0xe0b090,0xc98d6c,0x9a6a48,0xf0c8a8][(i>>3)%4],robe:i%7===0,hood:i%5===0?o.look:0,female:i%2===0,strawhat:i%3===0,fork:i%5===0,apron:i%4===1?0x74563a:0}:NPCLOOK[o.k];const f=figure(o.k==='bard'?{...lk,tunic:[0x24563c,0x7a2430,0x233f6e][x%3],female:x%2===0}:lk);settle(f);g.add(f.g);u.fig=f;if(o.k==='bard'){g.position.y+=.36;u.bard=/Lisbet/.test(o.name)?'lute':/Oddo/.test(o.name)?'drum':'pipe';g.add(hallArt.instrument(u.bard))}g.rotation.y=o.face||0;u.anim=1}
   else if(o.t==='hearth'){const sm=std(0x8a8279,.92),ir=std(0x2a2624,.5,.6);addM(g,Bx(1.1,.35,1.1),sm,0,.17,0);addM(g,Bx(.85,.18,.85),sm,0,.43,0);addM(g,Bx(.7,.12,.7),ir,0,.58,0);
     if(o.lit){u.fl=[[0xff3a0a,.42,1.1,6],[0xff8a1a,.3,.85,7],[0xffd060,.16,.6,9]].map(([c,r,h,k])=>addM(g,Co(r,h,8),new THREE.MeshBasicMaterial({color:lin(c).multiplyScalar(k),transparent:true,opacity:.85,blending:THREE.AdditiveBlending,depthWrite:false}),0,.6+h/2,0));u.anim=1;u.fire=1}
     else for(let k=0;k<5;k++)addM(g,Bx(.12,.08,.12),std(0x1a1614,.9),Math.cos(k*1.3)*.18,.67,Math.sin(k*1.3)*.18)}
@@ -1635,6 +1653,8 @@ const OWNT=new Set(['spot','fire','patch','flax','flaxx','hearth','npc']);
 function addObject(ch,i,o,live){BUILD=ch;const m=makeObj(o,i);BUILD=null;const u=m.userData;
   for(const k of['fl','glow','jet','orb','ring','fish','rings'])if(u[k])for(const c of[].concat(u[k]))c.userData.dyn=true;
   for(const f of ch.flags)f.m.userData.dyn=true;
+  if(o.t==='revel'&&o.k!=='chest'&&o.k!=='lever')return; /* the stage and tables are part of the room */
+  if(u.lever){u.lever.traverse(c=>{c.userData.dyn=true});m.userData.i=i;compact(m);ch.objs.set(i,m);ch.g.add(m);return}
   if(u.fig)m.userData.i=i;
   else if(o.t==='patch')compact(m,false);
   else if(o.t!=='spot'){
@@ -2067,6 +2087,7 @@ function frame(now){
   walkPhase+=Math.min(pDist,.2)*Math.PI*(1-.26*runAmt); /* a longer stride, so fewer of them */
   walkAmt+=((pDist>.001?1:0)-walkAmt)*Math.min(1,dt*10);
   if(pDist>.004)P.dir=Math.atan2(pdx,pdy);
+  revel.frame(now,dt);
   pl.g.position.set(ex+.5,py,ey+.5);pRot=lerpAng(pRot,P.dir,Math.min(1,dt*14));pl.g.rotation.y=pRot;
   const striking=recently(P.netSwing,P.swDur||0); /* online the server says when you strike */
   if(!works.working('me'))sling(pl,working(striking));
@@ -2103,6 +2124,7 @@ function frame(now){
     if(u.fl)u.fl.forEach((f,k)=>f.scale.set(1+Math.sin(now/70+k)*.1,.8+Math.sin(now/90+k*2)*.25+Math.random()*.08,1+Math.cos(now/80+k)*.1));
     if(u.glow)u.glow.material.color.copy(lin(0xff6a1a)).multiplyScalar(4+Math.sin(now/160)*.8+Math.random()*.4);
     if(u.fig){const f=u.fig,s=Math.sin(now/900+g.position.x);f.head.rotation.y=Math.sin(now/2300+g.position.z)*.35;f.arms[0].sh.rotation.x=s*.05;f.arms[1].sh.rotation.x=-s*.05;f.torso.scale.y=1+Math.sin(now/650+g.position.z)*.012}
+    if(u.bard)revel.playing(u.fig,u.bard,now,g.position.x);
     if(u.fire){const d=Math.hypot(g.position.x-ex-.5,g.position.z-ey-.5);if(d<bd){bd=d;best=g}if(u.fl&&d<16&&Math.random()<dt*3)puff(g.position.x,g.position.y+.7,g.position.z)}}
   if(best){fireLight.position.set(best.position.x,best.position.y+.9,best.position.z+.3);fireLight.intensity=(1.6+NIGHT*2.4)*(1+Math.sin(now/90)*.14+Math.random()*.08)}else fireLight.intensity=0;
   for(const[x,y,z,r]of emitters)if(Math.hypot(x-ex,z-ey)<20&&Math.random()<dt*r*3)puff(x,y,z,1);
@@ -2182,7 +2204,7 @@ function drawMini(){mg.clearRect(0,0,80,80);mg.save();mg.beginPath();mg.arc(40,4
 /* input: tap to act, drag to orbit, pinch or wheel to zoom */
 const hint=$('hint');let hintT=0;
 function setHint(t){hint.textContent=t;clearTimeout(hintT);hintT=setTimeout(()=>hint.textContent='',1800)}
-function label(o){if(o.t==='tree')return`Chop ${TREE_N[o.k]||o.k}`;if(o.t==='rock')return`Mine ${ROCK_N[o.k]||o.k}`;if(o.t==='spot')return`Fish ${SPOT_N[o.k]||o.k}`;if(o.t==='npc')return`Talk to ${npcName(o)}`;
+function label(o){if(o.t==='revel')return{chest:'Open the Revel Chest',lever:'The party lever',stage:'The bards\' stage',table:'A feast table',keg:'A keg of cider'}[o.k]||'Examine';if(o.t==='tree')return`Chop ${TREE_N[o.k]||o.k}`;if(o.t==='rock')return`Mine ${ROCK_N[o.k]||o.k}`;if(o.t==='spot')return`Fish ${SPOT_N[o.k]||o.k}`;if(o.t==='npc')return`Talk to ${npcName(o)}`;
   if(o.t==='shrine')return`Use ${o.k} shrine`;
   return({fire:'Cook on fire',range:'Cook on range',furnace:'Smelt at furnace',anvil:'Use anvil',loom:'Weave at loom',altar:'Use arcane altar',flax:'Pick flax',flaxx:'Picked flax',chest:'Open bank chest',hearth:'The village hearth',well:'A village well',fountain:'A city fountain',stall:'A market stall',bench:'A bench',crates:'Crates',barrels:'Barrels',signpost:'A signpost',pavilion:'Grand Trade Exchange',brazier:'A brazier',board:'Exchange price board',lamp:'A lamppost',booth:'Broker booth',arch:'Exchange archway',archpost:'Exchange archway',stump:'Tree stump',rockx:'Empty rock',patch:'Farming patch'})[o.t]||'Examine'}
 const ray=new THREE.Raycaster(),NDC=new THREE.Vector2();
@@ -2190,6 +2212,7 @@ function doMon(m){const d=MD[m.k];setHint(`Attack ${d.n} (level ${d.lvl})`);{con
 function tap(cx,cy,menu){if(sheet.classList.contains('open'))sheet.classList.remove('open');closeCtx();
   { // ground items are small: forgive aim — a tap near one on screen counts as a tap on it
     const rr=cv.getBoundingClientRect(),lx=cx-rr.left,ly=cy-rr.top;
+    if(!menu&&NET.online&&revel.tap(lx,ly))return;
     let bestG=null,bd=54;for(const[gid,g]of grounds){if(Math.abs(g.x-P.x)+Math.abs(g.y-P.y)>12)continue;const p=proj(g.x+.5,(g.y0??0)+.25,g.y+.5);if(!p)continue;const d=Math.hypot(p[0]-lx,p[1]-ly);if(d<bd){bd=d;bestG=gid}}
     if(bestG!==null){const g=grounds.get(bestG);if(menu)return openCtx({tx:g.x,ty:g.y},cx,cy);setHint('Take '+I[g.k].n.toLowerCase());if(cheb(P.x,P.y,g.x,g.y)<=1)takeGround(bestG);else{walkTo(g.x,g.y);pendingPick={x:g.x,y:g.y}}return}
   }
@@ -2212,13 +2235,14 @@ function tap(cx,cy,menu){if(sheet.classList.contains('open'))sheet.classList.rem
 const ctxEl=$('ctx');function closeCtx(){ctxEl.classList.remove('open')}
 const MEX={mudling:'A wobbling heap of living swamp mud.',thornwolf:'A lean wolf with thorny growths along its spine.',duskbear:'A huge bear whose fur glints with duskiron.',grub:'A pale, slimy grub the size of a dog.',warden:'An ancient stone guardian with a burning core.',
 sheep:'A placid sheep with a thick woolly coat.',boar:'A sturdy woodland boar with sharp tusks.',weavespider:'A great spider that spins arcane silk.',basilisk:'A scaled basilisk. Its hide makes fine ranged armour.',rune_moth:'A huge moth with runes glowing on its wings.',wyvern:'A winged wyvern that spits from afar.',aether_wisp:'A drifting knot of aether and light.',shadow_stalker:'A lean predator that seems made of shadow.',wraith:'A cold, drifting wraith trailing pale silk.',gloomdrake:'A heavy drake with gloom-dark scales.',void_beast:'Something from the void, wearing a beast like a coat.'};
+const REVEX={chest:'A great brass-bound chest. What goes in is given away.',lever:'A lever, a winch and a board. Pulling it brings the balloons down.',stage:'A low stage for three bards.',table:'A long table laid for a feast.',keg:'A keg of last autumn\'s cider.'};
 const OEX={hearth:'The great hearth of Hollowmere.',tree:'A sturdy tree. Good for logs.',rock:'A rock with ore veins running through it.',spot:'Fish are moving under the surface.',stump:'A tree stump. It will grow back.',rockx:'This rock has been mined out for now.',furnace:'A hot furnace for smelting ore.',anvil:'Used to forge metal bars into gear.',range:'A cooking range. Burns less food than a fire.',chest:'A bank chest.',fire:'A crackling fire.',well:'A stone well.',fountain:'A grand city fountain.',
 flax:'Tall flax stems, ready to pick for linen thread.',flaxx:'The flax here has been picked clean for now.',loom:'A loom for weaving thread into cloth.',altar:'An arcane altar. Socket an elemental orb into a basic staff here.',shrine:'An elemental shrine. Charge a blank orb here.',patch:'A tilled farming patch. Plant seeds here and harvest the crop when it is ready. Your patches grow only for you.',stall:'A market stall, its awning striped in the settlement colours.',bench:'A bench facing the square.',crates:'Crates of goods waiting for a cart.',barrels:'Barrels of ale, salt fish and pickles.',signpost:'A signpost pointing along the roads.',pavilion:'The Grand Trade Exchange — the trading heart of the capital.',brazier:'A stone brazier, burning day and night.',board:'Pinned prices and notices from traders across the realm.',lamp:'An iron lamppost with a hanging lantern.',booth:'A broker booth of the Grand Trade Exchange, with a brass grille.',arch:'A stone archway into the Exchange court, hung with the capital\u2019s banner.',archpost:'A stone archway into the Exchange court.'};
 function openCtx(t,cx,cy){const r=$('view').getBoundingClientRect(),o=[];
   const gid=groundAt(t.tx,t.ty);if(gid!==null){const g=grounds.get(gid);o.push([`Take <span class="ob">${esc(I[g.k].n)}</span>${g.q>1?' ×'+g.q:''}`,()=>{if(cheb(P.x,P.y,t.tx,t.ty)<=1)takeGround(gid);else{walkTo(t.tx,t.ty);pendingPick={x:t.tx,y:t.ty}}}],[`Examine <span class="ob">${esc(I[g.k].n)}</span>`,()=>msg(examine({id:g.k,n:g.q}))])}
-  if(t.rp){const at=[`Attack <span class="np">${esc(t.rp.name)}</span>`,()=>duel(t.rp)],look=[`Inspect <span class="np">${esc(t.rp.name)}</span>`,()=>inspect(t.rp)];o.push(...(attackable(t.rp)?[at,look]:[look,at]));if(NET.online)o.push([`Trade with <span class="np">${esc(t.rp.name)}</span>`,()=>{NET.trade('request',{target:t.rp.id})}],[`Report <span class="np">${esc(t.rp.name)}</span>`,()=>reportPlayer(t.rp.name,t.rp.id)])}
+  if(t.rp){const at=[`Attack <span class="np">${esc(t.rp.name)}</span>`,()=>duel(t.rp)],look=[`Inspect <span class="np">${esc(t.rp.name)}</span>`,()=>inspect(t.rp)];o.push(...(attackable(t.rp)?[at,look]:[look,at]));if(NET.online)o.push([`Trade with <span class="np">${esc(t.rp.name)}</span>`,()=>{NET.trade('request',{target:t.rp.id})}],[`Report <span class="np">${esc(t.rp.name)}</span>`,()=>reportPlayer(t.rp.name,t.rp.id)]);if(NET.online&&count('revel_cracker'))o.splice(o.length-1,0,[`Pull a cracker with <span class="np">${esc(t.rp.name)}</span>`,()=>revel.offer(t.rp.id)])}
   else if(t.m){const d=MD[t.m.k];o.push([`Attack <span class="mo">${esc(d.n)}</span> (level ${d.lvl})`,()=>doMon(t.m)],[`Examine <span class="mo">${esc(d.n)}</span>`,()=>msg(MEX[t.m.k])])}
-  else if(t.o){const nm=t.o.t==='npc'?`<span class="np">${esc(npcName(t.o))}</span>`:`<span class="ob">${esc(label(t.o))}</span>`;o.push([t.o.t==='npc'?`Talk to ${nm}`:nm,()=>{setHint(label(t.o));interact(t.tx,t.ty,t.o)}],[`Examine`,()=>msg(t.o.t==='npc'?`${npcName(t.o)}, a resident of ${t.o.home||'Hollowmere'}.`:OEX[t.o.t]||'Nothing interesting.')])}
+  else if(t.o){const nm=t.o.t==='npc'?`<span class="np">${esc(npcName(t.o))}</span>`:`<span class="ob">${esc(label(t.o))}</span>`;o.push([t.o.t==='npc'?`Talk to ${nm}`:nm,()=>{setHint(label(t.o));interact(t.tx,t.ty,t.o)}],[`Examine`,()=>msg(t.o.t==='npc'?`${npcName(t.o)}, a resident of ${t.o.home||'Hollowmere'}.`:(t.o.t==='revel'?REVEX[t.o.k]:OEX[t.o.t])||'Nothing interesting.')])}
   if(doorAt.has(id(t.tx,t.ty)))o.push([`Open the ${doorAt.get(id(t.tx,t.ty)).gate?'gate':'door'}`,()=>doorWalk(doorAt.get(id(t.tx,t.ty)))]);
   o.push(['Walk here',()=>walkTo(t.tx,t.ty)],['Cancel',()=>{}]);
   ctxEl.innerHTML='<div class="h">Choose option</div>'+o.map((x,i)=>`<button data-c="${i}">${x[0]}</button>`).join('');ctxEl.classList.add('open');
@@ -2275,7 +2299,7 @@ globalThis.HOLLOWMERE_DEBUG={bursts:()=>spells.hits.filter(h=>h.live).map(h=>({k
   setZone:level=>setZone(level>0,level),inspect:name=>{const r=[...remotes.values()].find(r=>r.name===name);if(r)inspect(r)},walkTo:(x,y)=>walkTo(x,y),deepwildY:()=>WG.deepwildY,pos:()=>[P.x,P.y],online:()=>NET.online,hp:()=>S.hp,mons:()=>mons.map(m=>({k:m.k,x:m.x,y:m.y,hp:m.hp,srv:m.srv||0,dead:m.dead})),attackNearest:k=>{let b=null,bd=1e9;for(const m of mons)if(m.k===k&&m.srv&&!m.dead){const d=Math.max(Math.abs(m.x-P.x),Math.abs(m.y-P.y));if(d<bd){bd=d;b=m}}if(b)doMon(b);return b?b.srv:0},inv:()=>S.inv.filter(Boolean).map(x=>x.id+'x'+x.n),xp:k=>S.sk[k],icon:k=>icon(k),eq8:()=>[...S.eq8],skills:()=>SK.map(s=>s[0]),
   /* rings outward, a few hundred paces at most */
   nearest:t=>{let best=-1,bd=1e9;for(let r=0;r<=Math.min(bd,400);r++)for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i+=Math.abs(j)===r?1:2*r||1){const x=P.x+i,y=P.y+j;if(!inb(x,y))continue;const o=obj[id(x,y)];if(o&&o.t===t&&(!o.k||o.k==='ash'||o.k==='oak'||t!=='tree')){const d=Math.abs(i)+Math.abs(j);if(d<bd){bd=d;best=id(x,y)}}}return best},
-  use:i=>interact(i%W,(i/W)|0,obj[i])};
+  revel:()=>revel.debug(),use:i=>interact(i%W,(i/W)|0,obj[i])};
 /* Dev-only camera rig for e2e/shots.mjs. Vite strips this whole block from the production build. */
 if(import.meta.env.DEV){
 /* builds one model for the screenshot studio below */
@@ -2308,6 +2332,8 @@ globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,house
   /* one step of a walk: no forced building, so the streamer works to its normal budget */
   /* change an object as the server would */
   set(i,o){setObj(i,o);syncObjs()},
+  /* the Revel Hall, fed the packets the server would send, for the pictures */
+  revel(p){revel.packet(p)},
   /* stand in the Deepwild at a level, as the server would say, with the light already settled */
   /* a fresh scene: no panel, notice or depth left over from the last */
   calm(){closeDlg();setZone(false,0);lineY0=null;crossing=null;dwui.clear();gloom=0;for(const i of[...remotes.keys()])remoteGone(i)},
@@ -2431,7 +2457,7 @@ const SFX=(()=>{let ac=null,muted=false;try{muted=localStorage.getItem('hm_mute'
     },450)}catch(e){}}
   return{get muted(){return muted},toggle(){muted=!muted;try{localStorage.setItem('hm_mute',muted?'1':'0')}catch(e){}if(mGain)mGain.gain.value=muted||!musicOn?0:.9;if(wGain)wGain.gain.value=muted?0:.05;if(!muted)this.click();return muted},
     get musicOn(){return musicOn},toggleMusic(){musicOn=!musicOn;try{localStorage.setItem('hm_music',musicOn?'1':'0')}catch(e){}if(mGain)mGain.gain.value=muted||!musicOn?0:.9;if(musicOn)this.click();return musicOn},
-    unlock(){ctx()},click(){tone(660,.05,'triangle',.05)},door(){noise(.14,.06);tone(95,.16,'triangle',.05,-30)},hit(){noise(.07,.16);tone(120,.08,'square',.07,-60)},miss(){noise(.12,.04)},hurt(){tone(90,.15,'sawtooth',.1,-40)},
+    unlock(){ctx()},crackle(){noise(.05,.14);noise(.09,.1,.05);tone(520,.08,'square',.05,-300)},bus(){return ac?{ac,out:ac.destination}:null},click(){tone(660,.05,'triangle',.05)},door(){noise(.14,.06);tone(95,.16,'triangle',.05,-30)},hit(){noise(.07,.16);tone(120,.08,'square',.07,-60)},miss(){noise(.12,.04)},hurt(){tone(90,.15,'sawtooth',.1,-40)},
     wildIn(){tone(73,1.1,'sawtooth',.06,-18);tone(110,.9,'triangle',.05,-30,.08);noise(.6,.025);tone(52,1.2,'sine',.12,-10,.02)},wildOut(){tone(392,.3,'sine',.04);tone(523,.45,'sine',.035,0,.14)},
     teleport(){noise(.35,.05);tone(280,.4,'sine',.07,640);tone(560,.35,'triangle',.04,420,.05)},sold(){tone(1320,.06,'square',.04);tone(1760,.1,'square',.04,0,.05);tone(1568,.14,'triangle',.05,0,.11)},
     splash(){noise(.18,.05)},
@@ -2453,7 +2479,7 @@ addEventListener('pointerdown',()=>SFX.unlock(),{once:true});addEventListener('k
 {const b=document.createElement('button');b.id='musicbtn';b.title='Music on or off';b.textContent='🎵';b.style.opacity=SFX.musicOn?'1':'.35';b.onclick=()=>{b.style.opacity=SFX.toggleMusic()?'1':'.35'};const anchor=$('sfxbtn');if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(b,anchor.nextSibling)}
 {const b=document.createElement('button');b.id='adminbtn';b.title='Admin panel';b.textContent='Admin';b.style.display='none';b.onclick=()=>openAdmin();const anchor=$('netst');if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(b,anchor.nextSibling)}
 /* online: the server owns items, skills, banks and world objects */
-const ON_SRV=o=>['tree','rock','spot','flax','furnace','range','fire','chest','patch','pavilion','booth','board'].includes(o.t)||(o.t==='npc'&&(o.k==='banker'||o.k==='trader'||o.k==='broker'));
+const ON_SRV=o=>['tree','rock','spot','flax','furnace','range','fire','chest','patch','pavilion','booth','board'].includes(o.t)||(o.t==='npc'&&(o.k==='banker'||o.k==='trader'||o.k==='broker'))||(o.t==='revel'&&(o.k==='chest'||o.k==='lever'));
 const srvObj=new Map();let pendingPick=null;
 function objState(i,st){const o=obj[i];
   if(st==='depleted'){if(!srvObj.has(i))srvObj.set(i,o);const b=srvObj.get(i);workScene.usedUp(i,o?.t,()=>setObj(i,b&&b.t==='tree'?{t:'stump'}:b&&b.t==='rock'?{t:'rockx'}:null))}
@@ -2493,6 +2519,7 @@ $('chatlog').addEventListener('click',e=>{const b=e.target.closest('[data-who]')
   showSheet({n:name},[...(near?[['Inspect',()=>inspect(near)]]:[]),['Report',()=>reportPlayer(name,near?.id)],['Cancel',()=>{}]])});
 function duel(rp){if(!S.danger){setHint(rp.name);msg(`You can only fight other players in the Deepwild.`);return walkTo(rp.x,rp.y)}setHint(`Attack ${rp.name}`);P.act=null;P.path=[];NET.attack(rp.id);marks.push({x:rp.x,y:rp.y,t:performance.now(),c:'#ff5c5c'})}
 function onGame(p){
+  if(revel.packet(p))return;
   if(p.t==='zone'){setZone(p.danger,p.level);render();return}
   if(p.t==='mode'){S.mode=p.mode;render();return}
   if(p.t==='npcs'){for(const[sid,k,x,y,hp]of p.add)srvMonAdd(sid,k,x,y,hp);for(const[sid,x,y]of p.move){const m=srvMons.get(sid);if(m){m.px=m.x;m.py=m.y;m.x=x;m.y=y;movedNow.add(m)}}for(const sid of p.gone)srvMonGone(sid);return}
@@ -2559,13 +2586,13 @@ function worldOk(w){let done=null;try{done=sessionStorage.getItem('hm_reload')}c
   setTimeout(async()=>{await NET.resume();NET.connect(handlers)},wait*1000);return false}
 let inSession=false;
 const handlers={game:onGame,
-  welcome(w){if(!worldOk(w))return;if(!inSession){inSession=true;msgs.length=0;renderChat()}forgetServerView();myId=w.playerId;myName=w.name;myRole=w.role||'player';const ab=$('adminbtn');if(ab)ab.style.display=(myRole==='admin'||myRole==='moderator')?'':'none';watchReports(myRole==='admin'||myRole==='moderator');S.mode=w.mode||'wayfarer';S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');goOnlineMons();if(w.y<WG.deepwildY)gate.crossed();lineY0=null;if(S.mode!=='wayfarer')msg(`You play as ${S.mode==='lone_hearth'?'a':'an'} ${MODEN[S.mode]}.`,'lv');NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';const ls=$('lsrv');if(ls){ls.className='srv on';ls.querySelector('b').textContent='Online'}msg(`Connected to the Wyrdmere server as ${w.name}.`,'lv');if(w.look){myLook=w.look;setMyFigure(lookToFig(myLook))}else if(!lookAsked){lookAsked=true;askLook=true/* asked once the story state has arrived */}closeLogin()},
+  welcome(w){if(!worldOk(w))return;if(!inSession){inSession=true;msgs.length=0;renderChat()}forgetServerView();revel.reset();myId=w.playerId;myName=w.name;myRole=w.role||'player';const ab=$('adminbtn');if(ab)ab.style.display=(myRole==='admin'||myRole==='moderator')?'':'none';watchReports(myRole==='admin'||myRole==='moderator');S.mode=w.mode||'wayfarer';S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');goOnlineMons();if(w.y<WG.deepwildY)gate.crossed();lineY0=null;if(S.mode!=='wayfarer')msg(`You play as ${S.mode==='lone_hearth'?'a':'an'} ${MODEN[S.mode]}.`,'lv');NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';const ls=$('lsrv');if(ls){ls.className='srv on';ls.querySelector('b').textContent='Online'}msg(`Connected to the Wyrdmere server as ${w.name}.`,'lv');if(w.look){myLook=w.look;setMyFigure(lookToFig(myLook))}else if(!lookAsked){lookAsked=true;askLook=true/* asked once the story state has arrived */}closeLogin()},
   tick(t){const ox=P.x,oy=P.y;P.x=t.you[0];P.y=t.you[1];S.energy=t.you[2]/100;
     if(P.path.length){const here=id(P.x,P.y),k=P.path.indexOf(here);if(k>=0)P.path=P.path.slice(k+1);else if(P.x!==ox||P.y!==oy){}}
     if(P.x!==ox||P.y!==oy)face(P.x,P.y);
     if(pendingPick&&cheb(P.x,P.y,pendingPick.x,pendingPick.y)<=1){const g=groundAt(pendingPick.x,pendingPick.y);pendingPick=null;if(g!==null)NET.pickup(g)}
     for(const m of mons)if(!movedNow.has(m)){m.px=m.x;m.py=m.y}movedNow.clear();
-    tick();P.px=ox;P.py=oy;remoteTick(t);lastTick=performance.now();syncObjs()},
+    tick();P.px=ox;P.py=oy;remoteTick(t);revel.tick();lastTick=performance.now();syncObjs()},
   chat(from,ch,text){msg(`${ch==='global'?'[World] ':''}${from}: ${text}`,'chat',ch!=='system'&&from!==myName?from:'');if(ch!=='system')setBubble(from,text)},
   error(code,m){if(code==='cannot_move'){P.path=[];P.act=null}msg(m,'bad')},
   closed(r){if(r!=='reconnecting')inSession=false;workScene.clear();closeForum();closeReport();watchReports(false);$('netst').textContent=r==='reconnecting'?'Reconnecting…':'Offline';$('netst').className=r==='reconnecting'?'wait':'';const ab=$('adminbtn');if(ab)ab.style.display='none';myBubble=null;const ls=$('lsrv');if(ls){ls.className='srv';ls.querySelector('b').textContent=r==='reconnecting'?'Reconnecting':'Offline'}if(r!=='reconnecting'){$('chatin').hidden=true;for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();goOfflineMons();S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');syncObjs();try{load(JSON.parse(blank));load(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){}render();msg(r==='logged_in_elsewhere'?'You logged in somewhere else.':r==='kicked_by_staff'?'Staff have disconnected you. You can log in again unless your account is banned.':'Disconnected from the server. You can keep playing offline.','bad')}}};

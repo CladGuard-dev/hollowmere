@@ -550,6 +550,19 @@ function produce(piece, name) {
 
 /* ---------- odds and ends ---------- */
 const MISC = {
+  /* a Revel Cracker: red foil pinched at both ends with gilt ties and a green paper badge */
+  revel_cracker(P) {
+    const at = (x) => [x * 0.94, x * 0.34], tube = (stops, col, surf = [0.42, 0.5, 0]) => P.tube(stops.map(([x, r]) => [...at(x), 0, r]), 9, col, surf, { capA: false, capB: false });
+    tube([[-0.19, 0.115], [0.19, 0.115]], 0x8a1f1a);
+    for (const s of [-1, 1]) {
+      tube([[s * 0.19, 0.115], [s * 0.25, 0.042]], 0x8a1f1a);
+      tube([[s * 0.245, 0.05], [s * 0.285, 0.05]], 0xc09a3c);
+      tube([[s * 0.28, 0.042], [s * 0.4, 0.105]], 0x6e1815);
+      tube([[s * 0.145, 0.121], [s * 0.175, 0.121]], 0xc09a3c);
+    }
+    tube([[-0.07, 0.122], [0.07, 0.122]], 0x1f4a2c);
+    P.lump([0, 0, 0.125], 0.035, 0.035, 0.018, 0xd0aa44, [0.45, 0.4, 0.2], 0.1, 2, 0);
+  },
   coins(P) {
     const coin = (x, y, z, i) => { const col = i % 3 ? 0xa8842e : 0x93702a; P.tube([[x, y, z, 0.13], [x, y + 0.04, z, 0.13]], 11, col, [0.45, 0.4, 0.2]); P.tube([[x, y + 0.041, z, 0.092], [x, y + 0.046, z, 0.088]], 11, 0xc4a04a, [0.45, 0.4, 0.2]); P.box(0.04, 0.012, 0.075, [x, y + 0.05, z], 0x6e5320, STEEL, [0, i, 0]); };
     for (let i = 0; i < 6; i++) coin(-0.12 + (i % 2) * 0.018, i * 0.05 - 0.15, -0.08, i);
