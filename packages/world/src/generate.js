@@ -458,7 +458,9 @@ const SHRINES=[];[['air',-TAU/4],['fire',0],['earth',TAU/4],['water',TAU/2]].for
     for(let y=s.y-s.r-3;y<=s.y+s.r+3;y++)for(let x=s.x-s.r-3;x<=s.x+s.r+3;x++){const o=obj[id(x,y)];if(!o)continue;
       /* goods and seats belong against a wall wherever they were put; the rest only need to leave the road or a door */
       const goods=o.t==='crates'||o.t==='barrels'||o.t==='bench';
-      if(goods||(['signpost','stall','loom','altar','patch'].includes(o.t)&&(road(tl(x,y))||front.has(id(x,y))))||(o.t==='stall'&&!alone(x,y)))moves.push([x,y,o,goods])}
+      /* a villager planted on a doorstep shuts the whole house, trader and all */
+      const inDoorway=o.t==='npc'&&o.k==='villager'&&front.has(id(x,y))&&!spare(x,y);
+      if(goods||inDoorway||(['signpost','stall','loom','altar','patch'].includes(o.t)&&(road(tl(x,y))||front.has(id(x,y))))||(o.t==='stall'&&!alone(x,y)))moves.push([x,y,o,goods])}
     for(const[x,y,o,goods]of moves){
       const fit=(a,b)=>verge(a,b)&&(goods?byWall(a,b):o.t==='stall'?alone(a,b)&&!byWall(a,b):o.t==='signpost'?byWay(a,b):
         /* room to tap them: nothing tall beside a station, and only other beds beside a bed */

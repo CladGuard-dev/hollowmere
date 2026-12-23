@@ -304,4 +304,23 @@ describe('settlement dressing', () => {
     }
     expect(wrong).toEqual([]);
   });
+  it('lets every shopkeeper, banker and craft station be walked up to', () => {
+    const reach = new Uint8Array(d.W * d.H), q = [w.spawn.y * d.W + w.spawn.x];
+    reach[q[0]!] = 1;
+    for (let i = 0; i < q.length; i++) for (const [a, b] of sides) {
+      const x = q[i]! % d.W + a, y = Math.floor(q[i]! / d.W) + b;
+      if (x >= 0 && y >= 0 && x < d.W && y < d.H && !reach[y * d.W + x] && w.passable(x, y)) { reach[y * d.W + x] = 1; q.push(y * d.W + x); }
+    }
+    const wanted = ['npc', 'chest', 'booth', 'board', 'anvil', 'furnace', 'range', 'loom', 'altar', 'shrine', 'patch', 'well'];
+    const shut: string[] = [];
+    for (let i = 0; i < d.obj.length; i++) {
+      const o = d.obj[i];
+      if (!o || !wanted.includes(o.t)) continue;
+      const x = i % d.W, y = Math.floor(i / d.W);
+      let ok = false;
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if ((a || b) && reach[(y + b) * d.W + x + a]) ok = true;
+      if (!ok) shut.push(`${o.t}${'k' in o ? `:${o.k}` : ''} ${x},${y}`);
+    }
+    expect(shut).toEqual([]);
+  });
 });
