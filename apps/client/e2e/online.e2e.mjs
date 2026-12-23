@@ -61,12 +61,15 @@ try {
   console.log('✓ local chat reaches player A');
   const bree = users[1].name;
   const worn = (want) => a.waitForFunction(([n, k]) => globalThis.HOLLOWMERE_DEBUG.remotes().some((r) => r.name === n && (r.eq?.[0] ?? null) === k && r.holding === !!k), [bree, want], { timeout: 60_000 });
+  const packed = () => b.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.inv().some((s) => s.startsWith('tin_shortsword')), null, { timeout: 20_000 }); // the pack arrives in its own packet
+  await packed();
   const slot = await b.evaluate(() => globalThis.HOLLOWMERE_DEBUG.inv().findIndex((s) => s.startsWith('tin_shortsword')));
   await b.evaluate((s) => globalThis.HOLLOWMERE_NET.item(s, 'equip'), slot);
   await worn('tin_shortsword');
   console.log('✓ player A sees the sword player B takes up');
   await b.evaluate(() => globalThis.HOLLOWMERE_NET.unequip(0));
   await worn(null);
+  await packed();
   await b.evaluate(() => globalThis.HOLLOWMERE_NET.item(globalThis.HOLLOWMERE_DEBUG.inv().findIndex((s) => s.startsWith('tin_shortsword')), 'equip'));
   await worn('tin_shortsword');
   console.log('✓ and sees it put away and drawn again');
