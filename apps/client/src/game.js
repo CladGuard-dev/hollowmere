@@ -573,7 +573,7 @@ function render(){hud();$('ptn').textContent=TABN[tab];
     <div class="q"><h3>Ember of the Warden ${st(S.q.ember,2)}</h3><p class="muted">${S.q.supper<2?"Finish Mabry's Supper first.":S.q.ember===0?'Elder Mabry has another request.':S.q.ember===1?(count('ember')?'Bring the ember back to Mabry.':`Defeat the Stone Warden in Warden's Hollow, far to the ${WARDEN?dirName(...WARDEN):'wilds'} of Hollowmere, and take its ember. It is marked on your Map.`):'The Wardenfire blade is yours.'}</p></div>`}
   else if(tab==='menu'){panel.innerHTML=`<h3 style="color:var(--ink2)">How to play</h3><p class="muted">Tap the ground to walk. Tap trees, rocks, water, monsters and people to use them; you keep working until you stop. Long-press or right-click anything for more options. Drag to turn the camera, pinch or scroll to zoom, and tap the minimap to walk to that spot.</p>
     <div class="row" style="margin:8px 0"><button id="lk">Change look</button><button id="fbtn">Forum</button>${NET.online?`<button id="lo2" class="sel">Log out</button>`:''}</div>
-    <div class="row" style="margin:8px 0"><label style="flex:1">Graphics quality <select id="qsel"><option value="auto">Auto (recommended)</option><option value="high">High — RS3 look</option><option value="medium">Medium</option><option value="low">Low — fastest</option></select></label></div>
+    <div class="row" style="margin:8px 0"><label style="flex:1">Graphics quality <select id="qsel"><option value="auto">Auto (recommended)</option><option value="high">High — best looking</option><option value="medium">Medium</option><option value="low">Low — fastest</option></select></label></div>
     ${NET.online?`<p class="muted">You are playing online. Your progress saves to your account automatically — there is no save button to press. Log out takes you back to the start screen.</p>`
     :`<div class="row"><button id="sv">Save now</button><button id="rs">Start over</button></div><p class="muted" id="svm">Progress saves in this browser every 15 seconds.</p>`}`;
     $('lk').onclick=()=>openCreate();
@@ -1078,7 +1078,7 @@ if(THREE.EffectComposer&&THREE.UnrealBloomPass&&THREE.ShaderPass){try{
   composer.addPass(grade)}catch(e){composer=null}}
 if(!composer){renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.outputEncoding=THREE.sRGBEncoding}
 
-/* ---------- quality tiers: RS3-leaning visuals, scaled to the device ---------- */
+/* ---------- quality tiers: the full look, scaled to the device ---------- */
 let QMODE='auto';try{QMODE=localStorage.getItem('hm_quality')||'auto'}catch(e){}
 /* fog: how far past the camera's focus the haze closes (nothing beyond it is drawn); box: half-width
    of the shadowed square; lod: where trees and rocks drop to their simple shapes */
