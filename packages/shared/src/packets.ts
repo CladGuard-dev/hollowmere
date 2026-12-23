@@ -39,6 +39,10 @@ export const ClientPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('plant'), seq, objectId: id, seed: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40) }),
   z.object({ t: z.literal('talk'), seq, npc: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40), home: z.string().max(60).optional() }),
   z.object({ t: z.literal('taskswap'), seq, slot: z.number().int().min(0).max(2) }),
+  /** The Revel Hall: give to the chest, pull the lever, burst a balloon, or take Barnaby's welcome. */
+  z.object({ t: z.literal('revel'), seq, action: z.enum(['give', 'lever', 'burst', 'gift']), item: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40).optional(), qty: z.union([z.number().int().min(1).max(2_147_483_647), z.literal('all')]).optional(), id: id.optional() }),
+  /** Ask a player beside you to pull a Revel Cracker, or answer such a request. */
+  z.object({ t: z.literal('cracker'), seq, action: z.enum(['request', 'accept', 'decline']), target: id }),
   z.object({ t: z.literal('chat'), seq, channel: z.enum(['local', 'global']), text: z.string().min(1).max(120) }),
   /** Set the character's appearance (creation screen, or changing it later). Saved on the account. */
   z.object({ t: z.literal('appearance'), seq, look: lookSchema }),
@@ -126,6 +130,18 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('zone'), danger: z.boolean(), name: z.string(), level: z.number().int().min(0).max(999) }),
   /** The player's account mode changed (an emberbound ember went out). */
   z.object({ t: z.literal('mode'), mode: z.enum(['wayfarer', 'lone_hearth', 'emberbound']) }),
+  /* The Revel Hall. Packets of their own, so a tab from before them ignores them. */
+  /** What is in the chest as [item, qty]; `open` brings up the chest's or the lever's screen. */
+  z.object({ t: z.literal('revelChest'), open: z.enum(['chest', 'lever']).optional(), items: z.array(z.tuple([z.string(), z.number().int()])), value: z.number(), min: z.number().int() }),
+  /** How the party stands. `ms` is what is left of a countdown, or of the wait before the next party may start. */
+  z.object({ t: z.literal('revelState'), phase: z.enum(['idle', 'countdown', 'party']), ms: z.number().int().min(0), by: z.string() }),
+  /**
+   * Balloons appearing as [id, x, y, golden, colour, ticks since it appeared] and gone as [id, who burst it, or
+   * '' if it went by itself]. `reset` means forget any held before.
+   */
+  z.object({ t: z.literal('balloons'), reset: z.boolean().optional(), add: z.array(z.tuple([id, coord, coord, z.boolean(), z.number().int(), z.number().int()])), pop: z.array(z.tuple([id, z.string()])) }),
+  /** A cracker: a request to pull one, a refusal, or the snap, seen by everyone near. */
+  z.object({ t: z.literal('cracker'), state: z.enum(['requested', 'declined', 'snap']), from: z.string(), fromId: id, toId: id, winnerId: id.optional(), crown: z.string().optional() }),
   z.object({ t: z.literal('kick'), reason: z.string() }),
   /*
    * Everything below is additive: a tab from before it existed cannot parse these and drops them.

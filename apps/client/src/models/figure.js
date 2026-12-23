@@ -305,7 +305,7 @@ export function figureParts(c, wear = {}) {
   const ctx = gearContext(W, female);
   trunk(P.torso, c, tbl, cloth, W, ctx);
   head(P.head, c);
-  const hatted = W.head || c.hood || c.helm || c.flatcap || c.strawhat || c.broadhat || c.tallhat;
+  const hatted = (W.head && W.head.fam !== 'crown') || c.hood || c.helm || c.flatcap || c.strawhat || c.broadhat || c.tallhat;
   hairdo(P.head, c, !!hatted);
   if (W.head) ARMOUR[W.head.fam].head(P.head, W.head, ctx); else hat(P.head, c);
   arm(P.shL, P.elL, c, -1, cloth, W, ctx); arm(P.shR, P.elR, c, 1, cloth, W, ctx);

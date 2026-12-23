@@ -6,7 +6,10 @@ import { characterPatches, characters, itemSlots } from '../db/schema.js';
 import type { Persistence } from './engine.js';
 
 /** What moving a character from an old map needs: where to put them, and which seed grows each crop. */
-export interface LandShift { spawn: { x: number; y: number }; crops: ReadonlyMap<string, { seed: string }> }
+export interface LandShift { spawn: { x: number; y: number }; crops: ReadonlyMap<string, { seed: string }>; stuck?: (x: number, y: number) => boolean }
+
+/** The oldest map whose saved positions and farm patches still hold on this one. */
+const KEPT_SINCE = 2;
 
 export function createPersistence(db: Db, shift?: LandShift): Persistence & { load(accountId: number): Promise<{ id: number; characterId: number; name: string; x: number; y: number; energy: number; hp: number; mode: AccountMode; appearance: Look | null } | null>; emberOut(characterId: number): Promise<void>; saveAppearance(characterId: number, look: Look): Promise<void>; takeLandShift(characterId: number): boolean } {
   const shifted = new Set<number>();
@@ -17,8 +20,14 @@ export function createPersistence(db: Db, shift?: LandShift): Persistence & { lo
    */
   async function relocate(characterId: number, to: LandShift) {
     return db.transaction(async (tx) => {
-      const [c] = await tx.select({ v: characters.worldVersion }).from(characters).where(eq(characters.id, characterId)).for('update');
+      const [c] = await tx.select({ v: characters.worldVersion, x: characters.x, y: characters.y }).from(characters).where(eq(characters.id, characterId)).for('update');
       if (!c || c.v === WORLD_VERSION) return false;
+      // From version 2 on, only buildings have been added: a saved spot still means what it did, unless it is now inside one.
+      if (c.v >= KEPT_SINCE) {
+        const stuck = to.stuck?.(c.x, c.y) ?? false;
+        await tx.update(characters).set({ ...(stuck ? { x: to.spawn.x, y: to.spawn.y } : {}), worldVersion: WORLD_VERSION, version: sql`${characters.version} + 1`, updatedAt: new Date() }).where(eq(characters.id, characterId));
+        return false;
+      }
       const crops = await tx.delete(characterPatches).where(eq(characterPatches.characterId, characterId)).returning();
       const seeds = new Map<string, number>();
       for (const row of crops) {

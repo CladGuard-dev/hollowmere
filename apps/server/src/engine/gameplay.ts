@@ -1,9 +1,10 @@
-import { VIEW_DISTANCE, beltSlots, levelForXp, xpForLevel, teleportTable, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
+import { VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
 import type { GameData } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
 import { DEEPWILD_NAME, deepwildLevel, type World, type WorldObject } from '@hollowmere/world';
 import type { ItemService } from '../items/service.js';
 import * as L from '../items/logic.js';
+import type { Revel } from './revel.js';
 import { createMemoryProgress, type ProgressService } from './progress.js';
 import { createMemoryFarming, type FarmingService } from './farming.js';
 import { createMemoryQuests, type QuestService, type StoryState, type TaskRow } from './quests.js';
@@ -98,6 +99,8 @@ export class Gameplay {
   readonly fires = new Map<number, number>();
   private groundSeq = 1;
   readonly combat: Combat;
+  /** The Revel Hall (engine/revel.ts), where the server has one. */
+  revel: Revel | null = null;
   private pending = new Set<Promise<unknown>>();
 
   constructor(private readonly engine: GameEngine, private readonly items: ItemService, private readonly game: GameData, private readonly rand: () => number = Math.random, readonly modes: { emberOut(characterId: number): Promise<void>; takeLandShift?(characterId: number): boolean } = { emberOut: async () => {} }, private readonly progress: ProgressService = createMemoryProgress(), private readonly farming: FarmingService = createMemoryFarming(), private readonly quests: QuestService = createMemoryQuests(), private readonly listings: ListingsService = createMemoryListings(), private readonly reports: ReportsService = createMemoryReports(), private readonly audit: (action: string, actor: number, target: string | undefined, data: object) => Promise<void> = async () => {}, private readonly prefs: PrefsService = createMemoryPrefs()) {
@@ -114,7 +117,7 @@ export class Gameplay {
   private level(d: PlayerData, skill: string) {
     return levelForXp(d.xp[skill] ?? 0);
   }
-  private sendItems(p: PlayerState, d: PlayerData) {
+  sendItems(p: PlayerState, d: PlayerData) {
     p.send({ t: 'items', inv: d.inv.inventory.flatMap((s, i) => (s ? [[i, s.item, s.qty] as [number, string, number]] : [])), equip: d.inv.equipment.flatMap((s, i) => (s ? [[i, s.item] as [number, string]] : [])) });
     this.showGear(p, d);
   }
@@ -150,7 +153,7 @@ export class Gameplay {
     p.send({ t: 'bank', ...(open ? { open } : {}), slots: d.inv.bank.flatMap((s, i) => (s ? [[i, s.item, s.qty] as [number, string, number]] : [])) });
   }
   /** Runs item work for one player strictly in order, and tracks it so tests and shutdown can wait for it. */
-  private queue<T>(p: PlayerState, d: PlayerData, work: () => Promise<T>) {
+  queue<T>(p: PlayerState, d: PlayerData, work: () => Promise<T>) {
     const run = d.chain.then(work).catch((err: unknown) => {
       if (err instanceof L.ItemError) this.say(p, err.message, 'bad');
       else throw err;
@@ -165,7 +168,7 @@ export class Gameplay {
    * dropping, say) would otherwise take the whole server down: log it, tell the player,
    * carry on. Tracked in `pending`, so idle() waits for this work too.
    */
-  private bg(p: PlayerState | null, work: unknown) {
+  bg(p: PlayerState | null, work: unknown) {
     if (!(work instanceof Promise)) return;
     const safe: Promise<unknown> = work.catch((err: unknown) => {
       this.engine.log.error({ err, player: p?.id }, 'background work failed');
@@ -283,6 +286,7 @@ export class Gameplay {
       d.leaving = true;
       d.action = null;
       this.combat.leave(id);
+      this.revel?.leave(id);
       // Queued work can queue more (a reward awards XP), so wait until the chain stops growing.
       for (let last: Promise<unknown> | null = null; last !== d.chain;) await (last = d.chain);
     }
@@ -294,6 +298,7 @@ export class Gameplay {
   }
   onMove(id: number) {
     this.combat.stop(id);
+    this.revel?.onMove(id);
     if (this.trades.has(id)) this.cancelTrade(id);
     const d = this.data.get(id);
     if (d) {
@@ -318,7 +323,7 @@ export class Gameplay {
     const y = (tile - x) / this.world.W;
     return Math.max(Math.abs(p.x - x), Math.abs(p.y - y)) <= reach && !(p.x === x && p.y === y);
   }
-  private walkNextTo(p: PlayerState, tile: number) {
+  walkNextTo(p: PlayerState, tile: number) {
     if (this.adjacent(p, tile)) return true;
     const x = tile % this.world.W;
     const y = (tile - x) / this.world.W;
@@ -373,6 +378,8 @@ export class Gameplay {
       case 'talk': return this.talkTo(p, d, pk.npc, pk.home);
       case 'taskswap': return this.bg(p, this.swapTask(p, d, pk.slot));
       case 'trade': return this.trade(p, d, pk);
+      case 'revel':
+      case 'cracker': return this.revel?.handle(p, d, pk);
       case 'pickup': return this.pickup(p, d, pk.groundId);
       case 'make': return this.make(p, d, pk.recipe);
       case 'attack': return this.combat.attack(p, pk.npcId);
@@ -405,9 +412,9 @@ export class Gameplay {
     this.say(p, `You cast the ${s.name} teleport.`, 'good');
     // Teleports stay free to cast, but the Magic XP pays at most once a minute —
     // otherwise two-way teleport spam is the fastest training method in the game.
-    if (Date.now() - d.lastTpXp >= 60_000) {
+    if (Date.now() - d.lastTpXp >= TELEPORT_XP_MS) {
       d.lastTpXp = Date.now();
-      this.bg(p, this.queue(p, d, () => this.grantXp(p, d, 'magic', 12 + req)));
+      this.bg(p, this.queue(p, d, () => this.grantXp(p, d, 'magic', teleportXp(req))));
     }
   }
 
@@ -416,6 +423,7 @@ export class Gameplay {
     const o = this.objectAt(tile);
     const fire = this.fires.has(tile);
     if (!o && !fire) return this.say(p, 'There is nothing there.', 'bad');
+    if (o && this.revel?.interact(p, d, tile, o)) return;
     if (!this.walkNextTo(p, tile)) return this.say(p, "You can't reach that.", 'bad');
     const now = this.engine.tick;
     if (fire || o?.t === 'range') d.action = { kind: 'cook', tile, started: now };
@@ -1066,7 +1074,7 @@ export class Gameplay {
             await this.giveBack(p, d, [taken], 'plant_return');
             throw err;
           }
-          await this.queue(p, d, () => this.grantXp(p, d, 'farming', Math.max(2, Math.round(crop.xp / 6))));
+          await this.queue(p, d, () => this.grantXp(p, d, 'farming', plantXp(crop.xp)));
           this.say(p, `You plant the ${crop.name.toLowerCase()} seed. It will be ready in about ${Math.round(crop.growMs / 60_000)} minutes.`, 'good');
           await this.sendPatches(p, d);
         })());
@@ -1569,6 +1577,7 @@ export class Gameplay {
       }
       this.syncGround(p, d);
     }
+    this.revel?.tick();
   }
 
   private syncGround(p: PlayerState, d: PlayerData) {
@@ -1592,18 +1601,18 @@ export class Gameplay {
 
   /** Chance per attempt. Better tools gather 10% faster per tier, as the spec's compound curve. */
   private chance(level: number, req: number, tier: number) {
-    return Math.min(0.95, (0.3 + (level - req) * 0.03) * Math.pow(1.1, Math.max(0, tier - 1)));
+    return gatherChance(level, req, tier);
   }
 
   private runAction(p: PlayerState, d: PlayerData, a: Action) {
     const age = this.engine.tick - a.started;
     if (a.kind === 'light') {
-      if (age === 0 || age % 3) return;
+      if (age === 0 || age % LIGHT_TICKS) return;
       const s = d.inv.inventory[a.slot];
       const r = s && this.game.recipes.find((x) => x.station === 'ground' && x.inputs[0]!.item === s.item);
       if (!s || !r) return void (d.action = null);
       if (this.level(d, 'firemaking') < r.level) return (d.action = null), this.say(p, `You need Firemaking level ${r.level}.`, 'bad');
-      if (this.rand() > Math.min(0.95, 0.45 + (this.level(d, 'firemaking') - r.level) * 0.04)) return;
+      if (this.rand() > lightChance(this.level(d, 'firemaking'), r.level)) return;
       d.action = null;
       const tile = p.y * this.world.W + p.x;
       this.bg(p, this.mutate(p, d, (c) => L.removeFromInventory(c, s.item, 1), () => {
@@ -1628,7 +1637,7 @@ export class Gameplay {
       const lv = this.level(d, node.skill);
       if (lv < node.level) return (d.action = null), this.say(p, `You need ${node.skill} level ${node.level}.`, 'bad');
       if (!a.announced) (a.announced = true), this.say(p, node.skill === 'fishing' ? 'You start fishing.' : node.skill === 'mining' ? 'You swing your pickaxe at the rock.' : node.skill === 'crafting' ? 'You start picking flax.' : 'You swing your axe at the tree.');
-      const every = node.skill === 'fishing' ? 5 : 4;
+      const every = GATHER_TICKS[node.skill];
       if (a.busy || age === 0 || age % every || this.rand() > this.chance(lv, node.level, tier)) return;
       const deplete = this.rand() < node.depleteChance;
       const gem = node.skill === 'mining' && this.rand() < GEM_CHANCE;
@@ -1655,14 +1664,14 @@ export class Gameplay {
       return;
     }
     if (a.kind === 'cook' || a.kind === 'smelt') {
-      if (a.busy || age === 0 || age % 4) return;
+      if (a.busy || age === 0 || age % STATION_TICKS) return;
       if (a.kind === 'cook' && this.objectAt(a.tile)?.t !== 'range' && !this.fires.has(a.tile)) return (d.action = null), this.say(p, 'The fire has gone out.');
       const lv = (s: string) => this.level(d, s);
       const candidates = this.game.recipes.filter((r) => (a.kind === 'cook' ? r.station === 'range_or_fire' : r.station === 'furnace') && lv(r.skill) >= r.level && r.inputs.every((i) => L.countOf(d.inv, i.item) >= i.qty));
       if (a.kind === 'smelt' && this.hasTool(d, 'tongs') < 0) return (d.action = null), this.say(p, `You need ${TOOL_NAME.tongs}.`, 'bad');
       const r = a.kind === 'smelt' ? candidates.sort((x, y) => y.level - x.level)[0] : candidates[0];
       if (!r) return (d.action = null), this.say(p, a.kind === 'cook' ? 'You have nothing you can cook.' : 'You have no ore you can smelt.', 'bad');
-      const burnt = !!r.failItem && !!r.stopFailLevel && lv(r.skill) < r.stopFailLevel && this.rand() < ((r.stopFailLevel - lv(r.skill)) / (r.stopFailLevel - r.level + 1)) * (this.fires.has(a.tile) ? 0.55 : 0.45);
+      const burnt = !!r.failItem && !!r.stopFailLevel && lv(r.skill) < r.stopFailLevel && this.rand() < burnChance(lv(r.skill), r.level, r.stopFailLevel, this.fires.has(a.tile));
       this.repeat(p, d, a, (c) => {
         for (const i of r.inputs) L.removeFromInventory(c, i.item, i.qty);
         if (burnt) L.addToInventory(this.game, c, r.failItem!, 1);

@@ -6,6 +6,7 @@ const MAX_ZOOM = 7;
 export function makeWorldMap({ url, world, where, target }) {
   const img = new Image();
   let canvas = null, g = null, cw = 1, ch = 1;
+  let pin = null; // somewhere the skill guide asked to be shown
   let zoom = 1, cx = world.W / 2, cy = world.H / 2; // zoom 1 fits the whole map; cx, cy in tiles
   img.onload = () => draw();
 
@@ -113,6 +114,19 @@ export function makeWorldMap({ url, world, where, target }) {
       label(p.name, x, y, { size: 10 * small, colour: p.y < world.deepwildY ? '#d8a294' : '#c4c6a0', italic: true, weight: 600, spacing: 1 });
     }
 
+    if (pin) {
+      const [x, y] = toScreen(pin[0], pin[1]);
+      g.fillStyle = '#ffd24a';
+      g.strokeStyle = '#2a1a08';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.arc(x, y - 13, 7, Math.PI * 0.8, Math.PI * 2.2);
+      g.closePath();
+      g.fill();
+      g.stroke();
+      label(pin[2], x, y - 29, { size: 11 * small, colour: '#ffe08a', force: true });
+    }
     const t = target();
     if (t) {
       const [x, y] = toScreen(t[0], t[1]);
@@ -180,5 +194,14 @@ export function makeWorldMap({ url, world, where, target }) {
     draw();
   }
 
-  return { mount, draw, centre, zoomBy };
+  /** Marks a spot and brings it to the middle. */
+  function show(x, y, name) {
+    pin = [x + 0.5, y + 0.5, name];
+    zoom = Math.max(zoom, 3.5);
+    cx = pin[0];
+    cy = pin[1];
+    draw();
+  }
+
+  return { mount, draw, centre, zoomBy, show };
 }

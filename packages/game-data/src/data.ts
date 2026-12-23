@@ -57,7 +57,14 @@ const base: In<typeof Item>[] = [
   { key: 'wardenfire_shield', name: 'Wardenfire shield', value: 1400, look: { family: 'metal', material: 'cobalt', tier: 5, piece: 'offhand', heavy: true }, equip: { slot: 'offhand', requires: [{ skill: 'defence', level: 35 }], defence: 12, magicDefence: 6 } },
 ];
 
-export const items: In<typeof Item>[] = [...base, ...gearItems];
+/** The Revel Hall's own goods: six crowns of gilt paper and foil, for looks only, and the cracker that holds one. */
+export const CROWNS = ['holly', 'antler', 'star', 'ember', 'frost', 'raven'] as const;
+const revel: In<typeof Item>[] = [
+  ...CROWNS.map((k): In<typeof Item> => ({ key: `${k}_crown`, name: `${k[0]!.toUpperCase()}${k.slice(1)} Crown`, value: 400, look: { family: 'crown', material: k, tier: 1, piece: 'head' }, equip: { slot: 'head', requires: [{ skill: 'defence', level: 1 }] } })),
+  { key: 'revel_cracker', name: 'Revel Cracker', value: 30, stackable: true },
+];
+
+export const items: In<typeof Item>[] = [...base, ...gearItems, ...revel];
 
 /** A creature from its level: hitpoints, attack and defence grow with level. */
 const beast = (key: string, name: string, lvl: number, aggressive: boolean, drops: In<typeof Npc>['drops'], speed = 5, extra: Partial<In<typeof Npc>> = {}): In<typeof Npc> => ({

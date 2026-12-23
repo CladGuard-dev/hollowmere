@@ -7,3 +7,4 @@ export * from './deepwild.js';
 export * from './reports.js';
 export * from './belt.js';
 export * from './prefs.js';
+export * from './rates.js';

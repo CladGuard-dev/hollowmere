@@ -382,7 +382,7 @@ export function architecture(env) {
       }
     });
     /* a lean-to stacked with firewood against one blind wall */
-    if (r(21) < (style === 'city' ? 0.2 : 0.55)) for (const s of sd) {
+    if (!inf.feast && r(21) < (style === 'city' ? 0.2 : 0.55)) for (const s of sd) {
       if (s === front) continue;
       const u = slots(s).find((q) => Math.abs(q) < s.len / 2 - 1.2 && clear(s, q - 0.55) && clear(s, q + 0.55));
       if (u === undefined) continue;

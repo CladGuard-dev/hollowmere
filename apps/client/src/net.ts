@@ -129,6 +129,8 @@ export const NET = {
   /** Loadouts and settings: only to be sent once the server has sent `belt`, which says it knows these. */
   preset(action: 'save' | 'swap' | 'rename' | 'delete', slot: number, name?: string) { send({ t: 'preset', seq: ++seq, action, slot, ...(name === undefined ? {} : { name: name.slice(0, 60) }) }); },
   prefs(change: { quickbar?: boolean; filter?: LootFilter }) { send({ t: 'prefs', seq: ++seq, ...change }); },
+  revel(action: 'give' | 'lever' | 'burst' | 'gift', opts: { item?: string; qty?: number | 'all'; id?: number } = {}) { send({ t: 'revel', seq: ++seq, action, ...(opts.item === undefined ? {} : { item: opts.item }), ...(opts.qty === undefined ? {} : { qty: opts.qty }), ...(opts.id === undefined ? {} : { id: opts.id }) }); },
+  cracker(action: 'request' | 'accept' | 'decline', target: number) { send({ t: 'cracker', seq: ++seq, action, target }); },
   pickup(groundId: number) { send({ t: 'pickup', seq: ++seq, groundId }); },
   make(recipe: string) { send({ t: 'make', seq: ++seq, recipe }); },
   shop(action: 'open' | 'buy' | 'sell', opts: { shop?: string; item?: string; slot?: number; qty?: number } = {}) { send({ t: 'shop', seq: ++seq, action, ...(opts.shop === undefined ? {} : { shop: opts.shop }), ...(opts.item === undefined ? {} : { item: opts.item }), ...(opts.slot === undefined ? {} : { slot: opts.slot }), ...(opts.qty === undefined ? {} : { qty: opts.qty }) }); },

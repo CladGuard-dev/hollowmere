@@ -52,3 +52,10 @@ Waiting for John's "merge". At release: check `MAIL_FROM` on the server says Wyr
 How John wants it run: tasks split between Sonnet agents, work checked and sent back until it is good enough, and done by the reviewer directly if an agent can't get it there.
 
 On release: migrations 0011 (already live) and 0012 run by themselves; every character wakes in Hollowmere, and growing crops return to the bank as seed. The site publishes a few minutes before the server; the version guard covers the gap but has not been tried in a real browser. No part of this has been tried on a real phone yet.
+
+## The Revel Hall (branch `upgrade/hall`, not live)
+The drop party hall south east of Hollowmere: a chest anyone may give to, a lever, balloons, Revel Crackers and six Revel crowns.
+- **World version 3.** Only the hall and its path are new ground, so characters saved on version 2 keep their positions; the few standing where its walls now are wake at the spawn. Version 1 saves behave as before. Client and server must go out together.
+- **Migration `0016_revel_hall`** (journal idx 16) adds `revel_chest`, `revel_balloons` and `revel_state`. It is additive. `0015` belongs to other work: whoever merges second keeps both journal entries in idx order, and must check that the one with the later `when` is applied last, since drizzle skips a migration older than the newest one already run.
+- Tuning numbers: `apps/server/src/engine/revelRules.ts`. Staff logs: audit reasons `revel.give`, `revel.drop`, `revel.burst`, `revel.recovered`.
+- Checks: `apps/server/test/revel.test.ts`, `packages/world/test/hall.test.ts`, and `node e2e/revel.e2e.mjs` in `apps/client` (two browsers; needs `psql`).

@@ -18,6 +18,8 @@ import { World } from '@hollowmere/world';
 import { GameEngine } from './engine/engine.js';
 import { createPersistence } from './engine/persistence.js';
 import { Gameplay } from './engine/gameplay.js';
+import { Revel } from './engine/revel.js';
+import { createRevelStore } from './engine/revelStore.js';
 import { createProgressService } from './engine/progress.js';
 import { createFarmingService } from './engine/farming.js';
 import { createQuestService } from './engine/quests.js';
@@ -72,7 +74,7 @@ export async function buildApp(cfg: Config) {
   await app.register(rateLimit, { keyGenerator: ipOf, skipOnError: true, global: true, max: 120, timeWindow: '1 minute', redis, nameSpace: 'hm:rl:' });
   await app.register(websocket, { options: { maxPayload: 4096 } });
 
-  const store = createPersistence(db, { spawn: world.spawn, crops: gameData.cropMap });
+  const store = createPersistence(db, { spawn: world.spawn, crops: gameData.cropMap, stuck: (x, y) => !world.passable(x, y) });
   const engine = new GameEngine(world, store, app.log);
   const items = createItemService(db, gameData);
   const access = createAccessCheck(db);
@@ -80,6 +82,8 @@ export async function buildApp(cfg: Config) {
   const reports = createReportsService(db, access, chatLog);
   const gameplay = new Gameplay(engine, items, gameData, Math.random, store, createProgressService(db), createFarmingService(db), createQuestService(db), createListingsService(db), reports, (action, actor, target, data) => audit(db, action, { actor, data, ...(target === undefined ? {} : { target }) }), createPrefsService(db));
   engine.hooks = gameplay;
+  gameplay.revel = new Revel(engine, gameplay, items, gameData, createRevelStore(db));
+  await gameplay.revel.start();
   registerAuthRoutes(app, auth, { secureCookies: cfg.NODE_ENV === 'production', loginLimit: cfg.LOGIN_RATE_LIMIT, sameSite: cfg.COOKIE_SAMESITE, clientIp: ipOf });
   gateway = registerGateway(app, tokens, engine, store, WORLD_SEED, gameplay, access, chatLog);
   const { online } = gateway;
