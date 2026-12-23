@@ -12,7 +12,7 @@ export const LENGTH = SEGMENTS * SEG;
 
 const LEATHER = [0.85, 0, 0.05], WOOD = [0.9, 0, 0.05], BONE_S = [0.7, 0, 0.1], VINE = [0.75, 0, 0.14], METAL = [0.45, 0.6, 0.05], GOLD = [0.4, 0.75, 0.16], STONE = [0.7, 0.2, 0.06], WET = [0.25, 0.1, 0.5];
 const BONE = 0xab9b7a, BONE_D = 0x786850, SINEW = 0x8a1c16, SINEW_L = 0xa82a20, SINEW_D = 0x4a0e0e, HIDE_D = 0x2c1b12;
-const VINE_G = 0x3d5a22, VINE_P = 0x47204a, THORN = 0x6c2e6a, SAP = 0x8fb04a, BARK = 0x4a3220, BARK_D = 0x2c1d12;
+const VINE_G = 0x35502a, VINE_P = 0x3b2340, THORN = 0x6a3c60, SAP = 0x8fb04a, BARK = 0x4a3220, BARK_D = 0x2c1d12;
 const IRON = 0x23262f, IRON_L = 0x3a404c, TEAL = 0x2fd6cc, TEAL_D = 0x14807c;
 const BLACK = 0x15131a, GILT = 0xb58a32, GILT_D = 0x7c5a1e, SLATE = 0x2c2f36, SLATE_L = 0x444953, BOLT = 0x3fe6e0;
 
@@ -22,12 +22,12 @@ const band = (P, y, h, r, col, surf, n = 6) => P.skin([ringAt(0, y - h / 2, 0, r
 const rod = (P, stops, col, surf, n = 6, caps = true) => P.skin(stops.map(([y, r]) => ringAt(0, y, 0, r, n)), col, surf, { capA: caps, capB: caps });
 /** A tapered spike from a, through bend b, to the point c. */
 const claw = (P, a, b, c, r, col, surf, n = 3, caps = false) => { P.tube([[...a, r], [...b, r * 0.6], [...c, 0.002]], n, col, surf, { capA: caps, capB: false }); };
-/** Cords wound round the y axis: each turns `turn` radians between y0 and y1. */
-function cords(P, n, y0, y1, out, r, turn, cols, surf, steps = 2, sides = 3) {
+/** Cords wound round the y axis from angle `start`: each turns `turn` radians between y0 and y1. */
+function cords(P, n, y0, y1, out, r, turn, cols, surf, steps = 2, sides = 3, start = 0) {
   for (let k = 0; k < n; k++) {
     const rings = [];
     for (let i = 0; i <= steps; i++) {
-      const t = i / steps, a = (k / n) * TAU + t * turn;
+      const t = i / steps, a = start + (k / n) * TAU + t * turn;
       rings.push(ringAt(Math.cos(a) * out, y0 + (y1 - y0) * t, Math.sin(a) * out, r, sides, a));
     }
     P.skin(rings, cols[k % cols.length], surf, { capA: false, capB: false });
@@ -144,9 +144,10 @@ const RUNES = [
   [[0, -0.03, 0, 0.03], [-0.02, 0.006, 0, 0.03], [0.02, 0.006, 0, 0.03]],
   [[-0.018, -0.02, 0.018, 0.024], [0.018, -0.02, -0.018, 0.024], [0, -0.03, 0, -0.012]],
 ];
+const VINE_TURN = 1.75;
 const SEGMENT = {
   bonespine(S, R, D, i) { // three cords of red sinew threaded through every other vertebra's hooked spur
-    cords(S, 3, 0, 1, 0.02, 0.0135, TAU / 3, [SINEW, SINEW_L, SINEW_D], [0.55, 0, 0.34]);
+    cords(S, 3, 0, 1, 0.02, 0.0135, TAU / 3, [SINEW, SINEW_L, SINEW_D], [0.55, 0, 0.34], 2, 3, (i * TAU) / 3);
     if (i % 2) return;
     R.skin([ringAt(0, -0.032, 0, 0.032, 6, 0.5), ringAt(0, -0.004, 0, 0.026, 6, 0.5), ringAt(0, 0.034, 0, 0.042, 6, 0.5)], BONE, BONE_S);
     claw(R, [0, 0.0, 0.02], [0, 0.004, 0.082], [0, -0.058, 0.108], 0.024, BONE, BONE_S, 4);
@@ -154,15 +155,13 @@ const SEGMENT = {
     for (const s of [-1, 1]) claw(D, [s * 0.02, 0.006, -0.006], [s * 0.052, 0.012, -0.014], [s * 0.06, -0.016, -0.026], 0.012, BONE_D, BONE_S);
   },
   blightthorn(S, R, D, i) { // two vines, one green and one bruised purple, wound together and thorned
-    cords(S, 2, 0, 1, 0.019, 0.031, Math.PI / 2, [VINE_G, VINE_P], VINE, 2, 4);
-    const turn = (i % 4) * 1.57;
-    // one long thorn to a segment, side about, so the twisted vine still shows between them
-    for (const [y, a, len] of [[0, turn + (i % 2 ? -1.57 : 1.57), 0.072]]) {
-      const c = Math.cos(a) * 0.35, s = Math.sin(a) < 0 ? -1 : 1;
-      claw(R, [c * 0.032, y, s * 0.032], [c * 0.05, y + 0.006, s * len * 0.8], [c * 0.06, y - 0.024, s * (len + 0.022)], 0.017, THORN, VINE);
-    }
-    const a = i * 2.4;
-    claw(D, [Math.cos(a) * 0.028, 0, Math.sin(a) * 0.028], [Math.cos(a) * 0.05, 0.008, Math.sin(a) * 0.05], [Math.cos(a) * 0.062, 0.028, Math.sin(a) * 0.062], 0.01, tone(THORN, 0.8), VINE);
+    // each segment takes up the twist where the last one left it, so the two vines run unbroken to the tip
+    cords(S, 2, 0, 1, 0.021, 0.024, VINE_TURN, [VINE_G, VINE_P], VINE, 3, 5, i * VINE_TURN);
+    const a = i * 2.4; // a hooked thorn to a segment, working its way round
+    const cx = Math.cos(a) * 0.6, cz = Math.sin(a), l = Math.hypot(cx, cz), x = cx / l, z = cz / l, long = i % 3 ? 0.066 : 0.084;
+    claw(R, [x * 0.034, -0.006, z * 0.034], [x * long * 0.82, 0.002, z * long * 0.82], [x * long, 0.03, z * long], 0.0145, THORN, VINE, 4);
+    const b = a + 2.6;
+    claw(D, [Math.cos(b) * 0.032, 0.026, Math.sin(b) * 0.032], [Math.cos(b) * 0.048, 0.03, Math.sin(b) * 0.048], [Math.cos(b) * 0.058, 0.046, Math.sin(b) * 0.058], 0.009, tone(THORN, 0.8), VINE);
   },
   riftfang(S, R, D, i) { // links of lit chain between angular plates of dark iron
     if (i % 2 === 0) {
