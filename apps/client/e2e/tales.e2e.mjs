@@ -1,0 +1,118 @@
+// The medium and long quests in the journal, and a quest boss fought where it stands, on a phone-sized
+// screen and a PC one against the real server. Needs PostgreSQL and Redis running (DATABASE_URL, REDIS_URL), a build of the server
+// and client, psql and Chrome (CHROME_PATH). E2E_THREE_DIR serves three.js where the CDN cannot be reached.
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { SMTPServer } from 'smtp-server';
+import { chromium } from 'playwright-core';
+import { World, spawnMonsters } from '@hollowmere/world';
+
+const SERVER_PORT = Number(process.env.E2E_SERVER_PORT ?? 8094), WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 4194), SMTP_PORT = Number(process.env.E2E_SMTP_PORT ?? 2529);
+const OUT = process.env.E2E_SHOTS ?? '/tmp/taleshots';
+mkdirSync(OUT, { recursive: true });
+const inbox = [];
+const smtp = new SMTPServer({ authOptional: true, disabledCommands: ['STARTTLS'], onData(stream, session, cb) { let b = ''; stream.on('data', (c) => (b += c)); stream.on('end', () => { inbox.push({ to: session.envelope.rcptTo[0].address, body: b }); cb(); }); } });
+await new Promise((r) => smtp.listen(SMTP_PORT, '127.0.0.1', r));
+const env = { ...process.env, NODE_ENV: 'development', PORT: String(SERVER_PORT), HOST: '127.0.0.1', PUBLIC_ORIGIN: `http://localhost:${WEB_PORT}`, JWT_SECRET: 'e2e-secret-that-is-definitely-long-enough-0123', SMTP_URL: `smtp://127.0.0.1:${SMTP_PORT}` };
+execFileSync('node', ['../server/dist/db/migrate.js'], { env, stdio: 'inherit' });
+const serve = () => spawn('node', ['../server/dist/main.js'], { env, stdio: ['ignore', 'ignore', 'inherit'] });
+let server = serve();
+const web = spawn('pnpm', ['exec', 'vite', 'preview', '--port', String(WEB_PORT), '--strictPort'], { env: { ...process.env, HOLLOWMERE_SERVER: `http://127.0.0.1:${SERVER_PORT}` }, stdio: 'ignore', detached: true });
+const cleanup = () => { server.kill(); try { process.kill(-web.pid); } catch {} smtp.close(); };
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { cleanup(); process.exit(1); });
+const api = async (path, body) => (await fetch(`http://127.0.0.1:${SERVER_PORT}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
+const token = async (to) => { const mail = () => inbox.filter((m) => m.to === to).at(-1); for (let i = 0; i < 100 && !mail(); i++) await sleep(200); if (!mail()) throw new Error(`no verification email reached ${to}`); const b = mail().body.replace(/=\r?\n/g, '').replace(/=([0-9A-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))); return b.match(/token=([A-Za-z0-9_-]{20,})/)[1]; };
+
+const up = async () => { for (let i = 0; i < 300; i++) { try { if ((await fetch(`http://127.0.0.1:${SERVER_PORT}/healthz`)).ok) return; } catch {} await sleep(200); } throw new Error('the server did not start'); };
+// The server holds a character in memory, so a change made straight in the database needs it stopped.
+const stopped = async (change) => { const gone = new Promise((r) => server.once('exit', r)); server.kill(); await gone; change(); server = serve(); await up(); };
+let failed = false, page, browser;
+try {
+  await up();
+  const id = Date.now().toString(36).slice(-5);
+  const u = { name: `Wen${id}`, email: `wen${id}@example.com`, password: 'correct horse battery' };
+  const r = await api('/auth/register', { email: u.email, password: u.password, displayName: u.name, mode: 'wayfarer' });
+  if (r.error) throw new Error(`sign-up failed: ${JSON.stringify(r)}`);
+  await api('/auth/verify-email', { token: await token(u.email) });
+  const sql = (q) => execFileSync('psql', [process.env.DATABASE_URL, '-v', 'ON_ERROR_STOP=1', '-qtAc', q], { encoding: 'utf8' });
+  const cid = `(SELECT c.id FROM characters c JOIN accounts a ON a.id = c.account_id WHERE a.display_name = '${u.name}')`;
+
+  browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/opt/pw-browsers/chromium', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
+  const open = async (opts) => {
+    const context = await browser.newContext(opts);
+    const p = await context.newPage();
+    const local = process.env.E2E_THREE_DIR;
+    if (local) await p.route(/cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net/, (route) => {
+      const u = route.request().url(), file = u.endsWith('three.min.js') ? 'build/three.min.js' : u.split('three@0.128.0/')[1];
+      return route.fulfill({ path: `${local}/${file}`, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } });
+    });
+    p.setDefaultTimeout(300_000);
+    p.setDefaultNavigationTimeout(600_000);
+    p.on('console', (m) => { if (m.type() === 'error') console.error('console:', m.text()); });
+    p.on('pageerror', (e) => { console.error('page error:', e.message, (e.stack || '').split('\n').slice(0, 4).join(' | ')); failed = true; });
+    await p.goto(`http://localhost:${WEB_PORT}/play.html`, { waitUntil: 'domcontentloaded' });
+    await p.fill('#le', u.email);
+    await p.fill('#lp', u.password);
+    await p.click('#do-login');
+    await p.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG?.online(), null, { timeout: 300_000 });
+    for (let i = 0; i < 4; i++) { await sleep(700); await p.evaluate(() => { for (const n of ['dlg', 'intro']) document.getElementById(n).classList.remove('open'); }); }
+    return p;
+  };
+  const phone = { viewport: { width: 412, height: 915 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true };
+  const pc = { viewport: { width: 1366, height: 768 }, deviceScaleFactor: 2 };
+  const wait = (fn, arg, timeout = 90_000) => page.waitForFunction(fn, arg, { timeout, polling: 200 });
+  const shot = async (name) => { await sleep(1500); await page.screenshot({ path: `${OUT}/${name}.png` }); console.log(`  picture: ${name}`); };
+  const journal = async () => { await page.click('#tabs [data-t=quests]'); if (!(await page.locator('#panel [data-j=quests].sel').count())) await page.click('#panel [data-j=quests]'); await page.waitForSelector('.dd-renown'); };
+  const card = async (qid) => { const b = page.locator(`#panel [data-open=${qid}]`); if ((await b.getAttribute('aria-expanded')) !== 'true') await b.click(); await b.evaluate((e) => e.scrollIntoView({ block: 'start' })); };
+  const check = (ok, what) => { if (!ok) throw new Error(`failed: ${what}`); console.log(`✓ ${what}`); };
+
+  // Stand a seasoned character a few steps from the Widow's lair with her quest taken on, up to the fight.
+  const world = new World();
+  const lair = spawnMonsters(world).find((m) => m.kind === 'bell_widow');
+  const stand = [[3, 0], [-3, 0], [0, 3], [0, -3], [2, 2], [-2, -2]].map(([a, b]) => [lair.x + a, lair.y + b]).find(([a, b]) => world.passable(a, b));
+  page = await open(phone);
+  await page.context().close();
+  await stopped(() => {
+    sql(`UPDATE characters SET x = ${stand[0]}, y = ${stand[1]}, hitpoints = 99 WHERE id = ${cid}`);
+    sql(`UPDATE character_skills SET xp = 14000000 WHERE character_id = ${cid}`);
+  });
+
+  for (const [who, opts] of [['phone', phone], ['pc', pc]]) {
+    // Each screen starts with her quest not yet taken, out of the fight the last one ended in.
+    await stopped(() => {
+      sql(`UPDATE characters SET x = ${stand[0]}, y = ${stand[1]}, hitpoints = 99 WHERE id = ${cid}`);
+      sql(`DELETE FROM character_deeds WHERE deed = 'S01' AND character_id = ${cid}`);
+    });
+    page = await open(opts);
+    await journal();
+    await card('T01');
+    await shot(`${who}_1_journal_tale`);
+    await card('S01');
+    await shot(`${who}_2_journal_saga`);
+    await page.click('#tabs [data-t=pack]');
+    const attack = () => page.evaluate(() => globalThis.HOLLOWMERE_DEBUG.attackNearest('bell_widow'));
+    await wait(() => globalThis.HOLLOWMERE_DEBUG.mons().some((m) => m.k === 'bell_widow'));
+    await attack();
+    await wait(() => document.getElementById('chatlog').textContent.includes('takes no notice of you'));
+    check(true, 'the boss cannot be attacked before her quest');
+    await page.context().close();
+    await stopped(() => sql(`INSERT INTO character_deeds (character_id, deed, step, base, done) VALUES (${cid}, 'S01', 4, 0, false)`));
+    page = await open(opts);
+    await wait(() => globalThis.HOLLOWMERE_DEBUG.mons().some((m) => m.k === 'bell_widow'));
+    await shot(`${who}_3_boss`);
+    await page.evaluate(() => globalThis.HOLLOWMERE_DEBUG.attackNearest('bell_widow'));
+    await wait(() => document.getElementById('chatlog').textContent.includes('draws itself up'), undefined, 240_000);
+    check(true, 'she warns before her heavy blow');
+    await shot(`${who}_4_boss_fight`);
+    await page.context().close();
+  }
+} catch (e) {
+  failed = true;
+  console.error(e);
+  await page?.screenshot({ path: `${OUT}/failure.png` }).catch(() => {});
+} finally {
+  await browser?.close();
+  cleanup();
+}
+process.exit(failed ? 1 : 0);

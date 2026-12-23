@@ -533,6 +533,9 @@ const SPECIES = {
   },
 };
 
+/* Where each borrowed shape's skull is, for the crown: [height, depth, half width]. */
+const SKULL = { wraith: [1.86, -0.05, 0.16], void_beast: [1.62, 0.76, 0.24], warden: [2.5, 0.18, 0.2], shadow_stalker: [1.25, 0.62, 0.15], duskbear: [1.34, 0.68, 0.2], weavespider: [0.63, 0.43, 0.15], wyvern: [2.13, 0.86, 0.13] };
+
 /* A quest boss is one of the shapes above made larger, stained its own colour, and crowned with what
    marks it out: horns, a ring of iron thorns, or a cold light riding over it (models/bosses.js). */
 function bossSpecies(look) {
@@ -547,18 +550,21 @@ function bossSpecies(look) {
     // The crown sits on top of the head, wherever this shape carries it, and nods with it.
     const role = (b) => [].concat(b.role);
     const head = Math.max(bones.findIndex((b) => role(b).includes('head')), 0), at = bones[head].at;
-    bones[head].geo.computeBoundingBox();
-    const bb = bones[head].geo.boundingBox, top = [at[0] + (bb.min.x + bb.max.x) / 2, at[1] + bb.max.y - 0.04, at[2] + (bb.min.z + bb.max.z) / 2];
-    const r = Math.min(0.34, Math.max(0.14, (bb.max.x - bb.min.x) * 0.3));
+    const [y, z, r] = SKULL[look.base], top = [0, y, z];
     const R = rig(), P = R.part('crown', at);
+    // An iron band round the skull holds whatever stands on it.
+    for (let i = 0; i < 10; i++) {
+      const a = i / 10 * Math.PI * 2, b = (i + 1) / 10 * Math.PI * 2;
+      P.tube([[Math.cos(a) * r, y, z + Math.sin(a) * r, 0.035], [Math.cos(b) * r, y, z + Math.sin(b) * r, 0.035]], 4, 0x4a4038, HIDE);
+    }
     if (look.crown === 'thorns') for (let i = 0; i < 9; i++) {
       const a = i / 9 * Math.PI * 2, x = top[0] + Math.cos(a) * r, z = top[2] + Math.sin(a) * r, tall = i % 2 ? 0.2 : 0.36;
-      P.tube([[x, top[1], z, 0.04], [top[0] + Math.cos(a) * r * 1.3, top[1] + tall, top[2] + Math.sin(a) * r * 1.3, 0.004]], 4, 0x2a2420, HIDE);
+      P.tube([[x, top[1], z, 0.045], [top[0] + Math.cos(a) * r * 1.3, top[1] + tall, top[2] + Math.sin(a) * r * 1.3, 0.004]], 4, 0x6a5c4e, HIDE);
     }
-    if (look.crown === 'horns') for (const s of [-1, 1]) P.tube([[top[0] + s * r * 0.6, top[1], top[2], 0.09], [top[0] + s * r * 1.9, top[1] + 0.18, top[2] - 0.08, 0.06], [top[0] + s * r * 2.1, top[1] + 0.55, top[2] + 0.1, 0.004]], 5, 0xb8a888, HIDE);
+    if (look.crown === 'horns') for (const s of [-1, 1]) P.tube([[top[0] + s * r, top[1], top[2], 0.085], [top[0] + s * (r + 0.2), top[1] + 0.14, top[2] - 0.08, 0.055], [top[0] + s * (r + 0.24), top[1] + 0.46, top[2] + 0.08, 0.004]], 5, 0x8a7a60, HIDE);
     if (look.crown === 'light') for (let i = 0; i < 5; i++) {
       const a = i / 5 * Math.PI * 2, x = top[0] + Math.cos(a) * r, z = top[2] + Math.sin(a) * r;
-      P.spike([x, top[1] + 0.14, z], [x, top[1] + 0.4, z], 0.055, look.glow, GLOW(2.6));
+      P.spike([x, top[1], z], [x, top[1] + 0.24, z], 0.045, look.glow, GLOW(1.5));
     }
     bones.push({ role: 'crown', at, parent: head, ghost: false, geo: P.build() });
   }
