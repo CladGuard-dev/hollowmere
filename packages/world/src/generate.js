@@ -470,6 +470,25 @@ const SHRINES=[];[['air',-TAU/4],['fire',0],['earth',TAU/4],['water',TAU/2]].for
         if(Math.hypot(x+i-s.x,y+j-s.y)<=s.r+3&&fit(x+i,y+j)){to=[x+i,y+j];break}
       if(!to)continue;
       obj[id(x,y)]=null;obj[id(...to)]=o.t==='stall'?{...o,face:Math.atan2(s.x-to[0],s.y-to[1])}:o}}}
+/* ---------- the Revel Hall ---------- */
+/* Hollowmere's drop party hall, on open ground south east of the village. Laid down after everything else
+   and without the random stream, so nothing already in the world moves. Inside is 16 by 12; the layout
+   below is given in inner tiles, with the stage along the north wall and the door in the west wall. */
+{const x0=START.x+15,y0=START.y+13,x1=x0+17,y1=y0+13,doorY=y0+7;
+  for(let y=y0-1;y<=y1+1;y++)for(let x=x0-1;x<=x1+1;x++)if(![0,3,8].includes(tl(x,y))||obj[id(x,y)])throw new Error('The ground for the Revel Hall is taken at '+x+','+y);
+  rect(x0,y0,x1,y1,5);rect(x0+1,y0+1,x1-1,y1-1,4);setT(x0,doorY,4);
+  HOUSES.push([x0,y0,x1,y1,0x6a2a28,'hall']);
+  const at=(i,j,o)=>put(x0+1+i,y0+1+j,o),fit=(k,face)=>face===undefined?{t:'revel',k}:{t:'revel',k,face};
+  for(let j=0;j<2;j++)for(let i=3;i<=12;i++)at(i,j,fit('stage'));
+  for(const[i,name]of[[5,'Lisbet Quill'],[7,'Oddo Thrum'],[10,'Wenna Reed']])at(i,1,{t:'npc',k:'bard',name,face:0,home:'Hollowmere'});
+  for(const j of[1,2,3,8,9,10])at(0,j,fit('table',TAU/4));
+  for(const j of[2,3,4,5,7,8,9,10])at(15,j,fit('table',-TAU/4));
+  for(const i of[3,4,5,6,9,10,11,12])at(i,11,fit('table',TAU/2));
+  for(const[i,j]of[[0,0],[1,0],[14,0],[15,0],[15,11],[0,11],[1,11]])at(i,j,fit('keg'));
+  at(5,2,fit('chest'));at(10,2,fit('lever'));
+  at(2,4,{t:'npc',k:'barnaby',name:'Master Barnaby',face:-TAU/4,home:'Hollowmere'});
+  /* a short gravel way from the door back to the road */
+  for(let x=x0-1;x>x0-20;x--){const t=tl(x,doorY);if(![0,3,8].includes(t)||obj[id(x,doorY)])break;setT(x,doorY,2)}}
 reach=flood(W,H,tiles,obj,START.x,START.y+2);
 const regions=[...areas.map(a=>({kind:a.k,name:a.name,x:a.x,y:a.y})),...LABELS.map(([kind,x,y,name])=>({kind,name,x:X(x),y:Y(y)}))];
 const lw=Math.ceil(W/LAND_STEP),lh=Math.ceil(H/LAND_STEP),coarse=new Float32Array(lw*lh);

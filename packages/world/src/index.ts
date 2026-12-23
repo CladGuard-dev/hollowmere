@@ -2,6 +2,8 @@ import { dcos, dsin, REGION, type GeneratedWorld, type Settlement } from './gene
 
 export * from './generate.js';
 export * from './codec.js';
+export * from './hall.js';
+import { hallOf, inHall } from './hall.js';
 
 /** Where `new World()` gets its map from. Node registers the built file (see node.ts); browsers pass theirs in. */
 let source: (() => GeneratedWorld) | null = null;
@@ -20,7 +22,7 @@ const BLOCKING = new Set<number>([TILE.WATER, TILE.WALL, TILE.BOULDER, TILE.CITY
 export const DIRS: readonly (readonly [number, number])[] = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
 /** Bumped whenever the map changes so much that saved positions no longer mean anything. */
-export const WORLD_VERSION = 2;
+export const WORLD_VERSION = 3;
 /**
  * Side of the square around the start that path searches cover: moves are capped at 64 tiles, and this
  * leaves ample room for detours. Only a search asking for more expansions than the square holds
@@ -200,8 +202,9 @@ export function spawnMonsters(world: World, seed = 777, count = 5500): MonsterSp
 
   const taken = new Set<number>();
   const out: MonsterSpawn[] = [];
+  const hall = hallOf(world.data);
   const open = (x: number, y: number) =>
-    world.passable(x, y) && reach[y * W + x] === 1 && !taken.has(y * W + x) && !isWay(world.tile(x, y)) &&
+    world.passable(x, y) && !inHall(hall, x, y, 2) && reach[y * W + x] === 1 && !taken.has(y * W + x) && !isWay(world.tile(x, y)) &&
     !(warden && Math.max(Math.abs(x - warden[0]), Math.abs(y - warden[1])) <= 16);
   const safeFor = (kind: MonsterKind, x: number, y: number) =>
     PASSIVE.has(kind)

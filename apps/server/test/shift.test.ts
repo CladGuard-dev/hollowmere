@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { loadGameData } from '@hollowmere/game-data';
 import { RUN_ENERGY_MAX, type ServerPacket } from '@hollowmere/shared';
-import { WORLD_VERSION, World } from '@hollowmere/world';
+import { WORLD_VERSION, World, hallOf } from '@hollowmere/world';
 import { createDb } from '../src/db/client.js';
 import { accounts, characterPatches, characters, itemSlots } from '../src/db/schema.js';
 import { GameEngine } from '../src/engine/engine.js';
@@ -51,6 +51,21 @@ describe('a character from the old map', () => {
     await gp.join(p, c.id, 10);
     expect(told()).toBe(1);
     await gp.idle();
+  });
+  it('saved since only buildings were added: stays put with their crops, unless they are now inside a wall', async () => {
+    const hall = hallOf(world.data)!;
+    const stuckStore = createPersistence(db, { spawn: world.spawn, crops: data.cropMap, stuck: (x, y) => !world.passable(x, y) });
+    const free = await character(2), walled = await character(2);
+    await db.update(characters).set({ x: hall.x0, y: hall.y0 }).where(eq(characters.id, walled.id));
+    const grown = new Date();
+    await db.insert(characterPatches).values({ characterId: walled.id, patch: 4001, crop: 'potato', plantedAt: grown, readyAt: grown });
+    const stay = await stuckStore.load(free.account);
+    expect([stay!.x, stay!.y]).toEqual([140, 90]);
+    const moved = await stuckStore.load(walled.account);
+    expect([moved!.x, moved!.y]).toEqual([world.spawn.x, world.spawn.y]);
+    expect(await db.select().from(characterPatches).where(eq(characterPatches.characterId, walled.id))).toHaveLength(1);
+    expect(stuckStore.takeLandShift(walled.id)).toBe(false);
+    for (const c of [free, walled]) expect((await db.select().from(characters).where(eq(characters.id, c.id)))[0]!.worldVersion).toBe(WORLD_VERSION);
   });
   it('leaves new characters where they are', async () => {
     const c = await character();

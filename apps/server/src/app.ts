@@ -71,7 +71,7 @@ export async function buildApp(cfg: Config) {
   await app.register(rateLimit, { keyGenerator: ipOf, skipOnError: true, global: true, max: 120, timeWindow: '1 minute', redis, nameSpace: 'hm:rl:' });
   await app.register(websocket, { options: { maxPayload: 4096 } });
 
-  const store = createPersistence(db, { spawn: world.spawn, crops: gameData.cropMap });
+  const store = createPersistence(db, { spawn: world.spawn, crops: gameData.cropMap, stuck: (x, y) => !world.passable(x, y) });
   const engine = new GameEngine(world, store, app.log);
   const items = createItemService(db, gameData);
   const access = createAccessCheck(db);
