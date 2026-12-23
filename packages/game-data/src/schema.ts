@@ -143,9 +143,30 @@ export const QuestCheck = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('talk'), npc: z.string(), home: z.string().optional() }),
   z.object({ kind: z.literal('deliver'), npc: z.string(), home: z.string().optional(), items: z.array(z.object({ item: itemKey, qty: z.number().int().positive() })).min(1) }),
 ]);
-export const QuestReward = z.object({ coins: z.number().int().nonnegative().default(0), xp: z.number().int().nonnegative().default(0), skill: SkillId.optional(), renown: z.number().int().nonnegative().default(0), items: z.array(z.tuple([itemKey, z.number().int().positive()])).default([]) });
+export const QuestReward = z.object({ coins: z.number().int().nonnegative().default(0), xp: z.number().int().nonnegative().default(0), skill: SkillId.optional(), favour: z.number().int().nonnegative().default(0), items: z.array(z.tuple([itemKey, z.number().int().positive()])).default([]) });
 export const QuestStep = z.object({ text: z.string(), chapter: z.string().optional(), check: QuestCheck, lines: z.array(z.string()).default([]), reward: QuestReward.optional() });
 export const Quest = z.object({ key: itemKey, name: z.string(), steps: z.array(QuestStep).min(1) });
+
+/* ----- Deeds: the quests that give Renown. ----- */
+export const DeedTier = z.enum(['errand', 'tale', 'saga']);
+const Who = z.object({ npc: z.string(), home: z.string() });
+export const DeedStep = z.object({ text: z.string(), check: QuestCheck, lines: z.array(z.string()).default([]) });
+export const Deed = z.object({
+  /** The number in the design spec (E02, T14, S05). Saved against characters, so never reuse or change one. */
+  id: z.string().regex(/^[ETS]\d\d$/),
+  name: z.string(),
+  tier: DeedTier,
+  /** Who offers it: the NPC kind and the settlement they stand in. */
+  giver: Who,
+  /** Said when the deed is offered. */
+  offer: z.array(z.string()).min(1),
+  requires: z.object({ skills: z.array(z.tuple([SkillId, level])).default([]), combat: z.number().int().positive().optional(), deeds: z.array(z.string()).default([]), renown: z.number().int().nonnegative().default(0) }).default({}),
+  /** What to bring, for the journal's ticks. `tool` is any tool of that kind; `item` is that item. */
+  items: z.array(z.union([z.object({ item: itemKey, qty: z.number().int().positive().default(1) }), z.object({ tool: ToolKind, label: z.string() })])).default([]),
+  steps: z.array(DeedStep).min(1),
+  reward: z.object({ xp: z.array(z.tuple([SkillId, z.number().int().positive()])).default([]), coins: z.number().int().nonnegative().default(0), items: z.array(z.tuple([itemKey, z.number().int().positive()])).default([]) }),
+});
+export type Deed = z.infer<typeof Deed>;
 /** A task-board template: the server rolls a target count and watches the same lifetime counters. */
-export const TaskTemplate = z.object({ key: itemKey, stat: z.string(), text: z.string(), min: z.number().int().positive(), max: z.number().int().positive(), skill: SkillId, coinsPer: z.number().int().nonnegative(), xpPer: z.number().int().nonnegative(), renown: z.number().int().nonnegative() });
+export const TaskTemplate = z.object({ key: itemKey, stat: z.string(), text: z.string(), min: z.number().int().positive(), max: z.number().int().positive(), skill: SkillId, coinsPer: z.number().int().nonnegative(), xpPer: z.number().int().nonnegative(), favour: z.number().int().nonnegative() });
 export type Achievement = z.infer<typeof Achievement>;

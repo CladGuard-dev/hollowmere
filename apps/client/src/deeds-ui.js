@@ -1,0 +1,177 @@
+// The quest half of the journal: what each deed needs, ticked against what you hold, a pin for every
+// step, and the conversation that starts or finishes one. The server decides everything; this only shows
+// it and asks. game.js hands in the few things only it knows (see `host`).
+import { MAX_RENOWN, RENOWN_BY_TIER, deedNeeds } from '@hollowmere/game-data';
+import './deeds.css';
+
+const TIER = { errand: 'Errand', tale: 'Tale', saga: 'Saga' };
+const WHO = { inn: 'the innkeeper', captain: 'the captain', reeve: 'the Reeve', elder: 'Elder Mabry', smith: 'Brannoc the Smith', wren: 'Wren the Guide' };
+const GROUPS = [['active', 'In progress'], ['ready', 'Ready to start'], ['locked', 'Locked'], ['done', 'Completed']];
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+export function makeDeeds(host) {
+  const { GD, esc } = host;
+  let mine = new Map(), bank = new Map(), renown = 0, open = null, pinned = null, heard = false;
+
+  const who = (w) => `${cap(WHO[w.npc] ?? w.npc)} in ${w.home}`;
+  const standing = () => ({ level: host.level, combat: host.combat(), renown, done: (id) => !!mine.get(id)?.done });
+  const needs = (q) => deedNeeds(q, standing());
+  function state(q) {
+    const r = mine.get(q.id);
+    if (r) return r.done ? 'done' : 'active';
+    return needs(q).every((n) => n.met) ? 'ready' : 'locked';
+  }
+
+  /* ----- ticks ----- */
+  const tick = (kind, text, note = '') => `<li class="dd-${kind}"><i aria-hidden="true">${kind === 'no' ? '✗' : '✓'}</i><span>${esc(text)}</span>${note ? `<small>${esc(note)}</small>` : ''}</li>`;
+  function needLine(n) {
+    if (n.kind === 'skill') return tick(n.met ? 'yes' : 'no', `${host.skillName(n.key)} ${n.need}`, `you: ${n.have}`);
+    if (n.kind === 'combat') return tick(n.met ? 'yes' : 'no', `Combat level ${n.need}`, `you: ${n.have}`);
+    if (n.kind === 'renown') return tick(n.met ? 'yes' : 'no', `${n.need} Renown`, `you: ${n.have}`);
+    return tick(n.met ? 'yes' : 'no', `Finish ${GD.deedMap.get(n.key)?.name ?? n.key}`);
+  }
+  /** Green: in the pack or worn. Amber: put away in the bank or on the toolbelt. Red: not owned. */
+  function itemLine(i) {
+    if ('tool' in i) {
+      const fits = (k) => GD.itemMap.get(k)?.tool?.kind === i.tool;
+      if (host.carried().some(([k]) => fits(k))) return tick('yes', i.label, 'carried');
+      if (host.belt().some(fits)) return tick('stored', i.label, 'on your toolbelt');
+      if ([...bank.keys()].some(fits)) return tick('stored', i.label, 'in your bank');
+      return tick('no', i.label, 'missing');
+    }
+    const name = `${i.qty} × ${GD.itemMap.get(i.item)?.name.toLowerCase()}`;
+    const held = host.carried().reduce((a, [k, n]) => a + (k === i.item ? n : 0), 0), away = bank.get(i.item) ?? 0;
+    if (held >= i.qty) return tick('yes', name, 'carried');
+    if (held + away >= i.qty) return tick('stored', name, `${held} carried, ${away} in your bank`);
+    return tick('no', name, held + away ? `you have ${held + away}` : 'missing');
+  }
+
+  /* ----- where each step happens ----- */
+  function target(q, step) {
+    const c = q.steps[step]?.check;
+    if (!c) return { npc: q.giver.npc, home: q.giver.home };
+    if (c.kind === 'talk' || c.kind === 'deliver') return { npc: c.npc, home: c.home };
+    const [verb, ...rest] = c.stat.split('_');
+    if (verb === 'gather') return { node: rest.join('_'), home: q.giver.home };
+    if (verb === 'kill') return { monster: rest.join('_'), home: q.giver.home };
+    return { home: q.giver.home };
+  }
+  /** Puts the pin on a step of a deed (or on its giver, for step -1), and optionally opens the map there. */
+  function pin(q, step, show) {
+    const t = step < 0 ? { npc: q.giver.npc, home: q.giver.home } : target(q, step);
+    const label = t.npc ? who(t) : t.node ? GD.nodes.find((n) => n.key === t.node)?.name ?? t.home : t.monster ? GD.npcs.find((n) => n.key === t.monster)?.name ?? t.home : t.home;
+    const at = host.locate(t);
+    if (!at) return host.msg('That place is not on your map.', 'bad');
+    pinned = { id: q.id, step, x: at[0], y: at[1], label };
+    host.pinned(pinned, show);
+  }
+  function unpin() { pinned = null; host.pinned(null, false); }
+
+  /* ----- the journal ----- */
+  const progress = (q, r) => { const c = q.steps[r.step]?.check; return c?.kind === 'stat' ? ` (${r.c}/${c.gte})` : ''; };
+  const rewardText = (q) => [`${RENOWN_BY_TIER[q.tier]} Renown`, ...q.reward.xp.map(([s, n]) => `${n} ${host.skillName(s)} XP`), q.reward.coins ? `${q.reward.coins} coins` : '', ...q.reward.items.map(([i, n]) => `${n} × ${GD.itemMap.get(i)?.name.toLowerCase()}`)].filter(Boolean).join(' · ');
+  const pinButton = (q, step) => {
+    const on = pinned && pinned.id === q.id && pinned.step === step;
+    return `<button class="dd-pin${on ? ' on' : ''}" data-pin="${q.id}:${step}" aria-label="${on ? 'Remove the pin' : 'Pin on the map'}">${on ? 'Unpin' : 'Pin'}</button>`;
+  };
+  function card(q) {
+    const st = state(q), r = mine.get(q.id), isOpen = open === q.id;
+    const head = `<button class="dd-head" data-open="${q.id}" aria-expanded="${isOpen}"><span><b>${esc(q.name)}</b><small>${TIER[q.tier]} · ${esc(q.giver.home)} · ${RENOWN_BY_TIER[q.tier]} Renown</small>${st === 'active' ? `<em>${esc(q.steps[r.step].text)}${progress(q, r)}</em>` : ''}</span><span class="dd-state">${st === 'done' ? '✓' : isOpen ? '▾' : '▸'}</span></button>`;
+    if (!isOpen) return `<div class="dd-card dd-is-${st}">${head}</div>`;
+    const steps = q.steps.map((s, n) => {
+      const mark = st === 'done' || (r && n < r.step) ? 'done' : r && n === r.step ? 'now' : 'later';
+      return `<li class="dd-step dd-${mark}"><i aria-hidden="true">${mark === 'done' ? '✓' : mark === 'now' ? '▸' : '○'}</i><span>${esc(s.text)}${mark === 'now' ? progress(q, r) : ''}</span>${mark === 'done' ? '' : pinButton(q, n)}</li>`;
+    }).join('');
+    const want = st === 'done' ? '' : `${needs(q).length ? `<h4>Needs</h4><ul>${needs(q).map(needLine).join('')}</ul>` : ''}${q.items.length ? `<h4>Bring</h4><ul>${q.items.map(itemLine).join('')}</ul>` : ''}`;
+    const start = st === 'ready' || st === 'locked' ? `<h4>Start</h4><ul><li class="dd-step"><i aria-hidden="true">!</i><span>Speak to ${esc(who(q.giver).replace(/^The/, 'the'))}</span>${pinButton(q, -1)}</li></ul>` : '';
+    return `<div class="dd-card dd-is-${st}">${head}<div class="dd-body">${start}${want}<h4>Steps</h4><ul>${steps}</ul><h4>${st === 'done' ? 'Earned' : 'Reward'}</h4><p>${esc(rewardText(q))}</p></div></div>`;
+  }
+  function html() {
+    if (!host.online()) return '<p class="muted">Quests are played online, where the server judges them.</p>';
+    if (!heard) return '<p class="muted">Opening your journal…</p>';
+    const left = GD.deeds.reduce((a, q) => a + (mine.get(q.id)?.done ? 0 : RENOWN_BY_TIER[q.tier]), 0);
+    return `<div class="dd-renown"><b>${renown}</b><span>Renown<small>${left ? `${left} more to be earned from the quests below` : 'Every quest here is done'} · ${MAX_RENOWN} in all as more arrive</small></span></div>` +
+      GROUPS.map(([k, title]) => {
+        const list = GD.deeds.filter((q) => state(q) === k);
+        return list.length ? `<h3 class="dd-group">${title}</h3>${list.map(card).join('')}` : '';
+      }).join('');
+  }
+  function bind(root) {
+    root.querySelectorAll('[data-open]').forEach((b) => b.onclick = () => { open = open === b.dataset.open ? null : b.dataset.open; host.rerender(); });
+    root.querySelectorAll('[data-pin]').forEach((b) => b.onclick = () => {
+      const [id, step] = b.dataset.pin.split(':');
+      if (pinned && pinned.id === id && pinned.step === +step) unpin(); else pin(GD.deedMap.get(id), +step, true);
+      host.rerender();
+    });
+  }
+
+  /* ----- speaking to people ----- */
+  const sameNpc = (w, o) => w.npc === o.k && w.home === o.home;
+  /** What this person has for you: a step to finish with them, else a deed they can offer. */
+  function business(o) {
+    if (!host.online() || !heard) return null;
+    for (const q of GD.deeds) {
+      const r = mine.get(q.id), c = r && !r.done ? q.steps[r.step]?.check : null;
+      if (c && (c.kind === 'talk' || c.kind === 'deliver') && sameNpc({ npc: c.npc, home: c.home }, o)) return { q, step: q.steps[r.step] };
+    }
+    const offer = GD.deeds.filter((q) => !mine.has(q.id) && sameNpc(q.giver, o));
+    const q = offer.find((x) => state(x) === 'ready') ?? offer[0];
+    return q ? { q } : null;
+  }
+  /** Opens the quest conversation if this person has one. `otherwise` is their everyday business. */
+  function talk(o, otherwise) {
+    const b = business(o);
+    if (!b) return false;
+    const { q, step } = b, name = esc(host.npcName(o));
+    const say = (lines) => lines.map((l) => `<p>${esc(l)}</p>`).join('');
+    const other = '<button data-other>Something else</button>';
+    let body, act;
+    if (step) {
+      const c = step.check, short = c.kind === 'deliver' && c.items.some((i) => host.carried().reduce((a, [k, n]) => a + (k === i.item ? n : 0), 0) < i.qty);
+      body = `<p class="muted">${esc(q.name)}: ${esc(step.text)}</p>${c.kind === 'deliver' ? `<ul class="dd-ticks">${c.items.map((i) => itemLine(i)).join('')}</ul>` : ''}`;
+      act = `<button data-deed class="sel"${short ? ' disabled' : ''}>${c.kind === 'deliver' ? 'Hand it over' : 'Tell them'}</button>`;
+    } else {
+      const ok = state(q) === 'ready';
+      body = `${say(q.offer)}<p class="muted">${esc(q.name)} · ${TIER[q.tier]} · ${esc(rewardText(q))}</p>${needs(q).length ? `<ul class="dd-ticks">${needs(q).map(needLine).join('')}</ul>` : ''}`;
+      act = `<button data-deed class="sel"${ok ? '' : ' disabled'}>${ok ? 'Take it on' : 'Not ready yet'}</button>`;
+    }
+    host.dialog(`<h2>${name}</h2>${body}<div class="row">${act}${other}</div>`, (box) => {
+      box.querySelector('[data-other]').onclick = () => { host.close(); otherwise(); };
+      box.querySelector('[data-deed]').onclick = () => {
+        host.send(q.id);
+        if (step?.lines.length) host.dialog(`<h2>${name}</h2>${say(step.lines)}`); else host.close();
+      };
+    });
+    return true;
+  }
+
+  return {
+    html, bind, talk,
+    /** Whether a quest mark belongs over this person's head: '?' to hand something in, '!' to offer. */
+    mark(o) {
+      const b = business(o);
+      if (!b) return '';
+      return b.step ? '?' : state(b.q) === 'ready' ? '!' : '';
+    },
+    /** The one quest line for the tracker: the pinned deed if it is running, else the first one running. */
+    tracked() {
+      const running = GD.deeds.filter((q) => mine.has(q.id) && !mine.get(q.id).done);
+      const q = running.find((x) => x.id === pinned?.id) ?? running[0];
+      return q ? { name: q.name, text: q.steps[mine.get(q.id).step].text + progress(q, mine.get(q.id)) } : null;
+    },
+    packet(p) {
+      mine = new Map(p.list.map((r) => [r.id, r]));
+      bank = new Map(p.bank);
+      renown = p.renown;
+      heard = true;
+      // A pin follows its quest on to the next step, and goes when the quest is finished.
+      if (!pinned) return;
+      const r = mine.get(pinned.id);
+      if (r?.done) unpin();
+      else if (r && r.step !== pinned.step) pin(GD.deedMap.get(pinned.id), r.step, false);
+    },
+    show(id) { open = id; },
+    unpin,
+    reset() { mine = new Map(); bank = new Map(); renown = 0; heard = false; if (pinned) unpin(); },
+  };
+}

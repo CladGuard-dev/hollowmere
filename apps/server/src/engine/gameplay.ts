@@ -1,5 +1,5 @@
 import { VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
-import type { GameData } from '@hollowmere/game-data';
+import { RENOWN_BY_TIER, deedNeeds, type Deed, type GameData } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
 import { DEEPWILD_NAME, deepwildLevel, type World, type WorldObject } from '@hollowmere/world';
 import type { ItemService } from '../items/service.js';
@@ -8,6 +8,7 @@ import type { Revel } from './revel.js';
 import type { Fair } from './fair.js';
 import { createMemoryProgress, type ProgressService } from './progress.js';
 import { createMemoryFarming, type FarmingService } from './farming.js';
+import { createMemoryDeeds, type DeedRow, type DeedService } from './deeds.js';
 import { createMemoryQuests, type QuestService, type StoryState, type TaskRow } from './quests.js';
 import { createMemoryListings, type ListingsService } from './listings.js';
 import type { GameEngine, PlayerState } from './engine.js';
@@ -63,6 +64,7 @@ export interface PlayerData {
   patchTile: number | null;
   patchPending: boolean;
   story: StoryState;
+  deeds: Map<string, DeedRow>;
   tasks: TaskRow[];
   inEval: boolean;
   counters: Map<string, number>;
@@ -106,7 +108,7 @@ export class Gameplay {
   fair: Fair | null = null;
   private pending = new Set<Promise<unknown>>();
 
-  constructor(private readonly engine: GameEngine, private readonly items: ItemService, private readonly game: GameData, private readonly rand: () => number = Math.random, readonly modes: { emberOut(characterId: number): Promise<void>; takeLandShift?(characterId: number): boolean } = { emberOut: async () => {} }, private readonly progress: ProgressService = createMemoryProgress(), private readonly farming: FarmingService = createMemoryFarming(), private readonly quests: QuestService = createMemoryQuests(), private readonly listings: ListingsService = createMemoryListings(), private readonly reports: ReportsService = createMemoryReports(), private readonly audit: (action: string, actor: number, target: string | undefined, data: object) => Promise<void> = async () => {}, private readonly prefs: PrefsService = createMemoryPrefs()) {
+  constructor(private readonly engine: GameEngine, private readonly items: ItemService, private readonly game: GameData, private readonly rand: () => number = Math.random, readonly modes: { emberOut(characterId: number): Promise<void>; takeLandShift?(characterId: number): boolean } = { emberOut: async () => {} }, private readonly progress: ProgressService = createMemoryProgress(), private readonly farming: FarmingService = createMemoryFarming(), private readonly quests: QuestService = createMemoryQuests(), private readonly listings: ListingsService = createMemoryListings(), private readonly reports: ReportsService = createMemoryReports(), private readonly audit: (action: string, actor: number, target: string | undefined, data: object) => Promise<void> = async () => {}, private readonly prefs: PrefsService = createMemoryPrefs(), private readonly deedStore: DeedService = createMemoryDeeds()) {
     this.combat = new Combat(engine, this, game, rand);
     this.market = new Market(game);
   }
@@ -249,10 +251,10 @@ export class Gameplay {
 
   async join(p: PlayerState, characterId: number, hp: number, mode: AccountMode = 'wayfarer', role = 'player', look: Look | null = null) {
     p.look = look;
-    const [inv, xp, counters, ach, storyRow, taskRows, prefs, presets] = await Promise.all([this.items.load(characterId), this.items.xp(characterId), this.progress.loadCounters(characterId), this.progress.loadAchievements(characterId), this.quests.loadStory(characterId), this.quests.loadTasks(characterId), this.prefs.load(characterId), this.prefs.presets(characterId)]);
+    const [inv, xp, counters, ach, storyRow, taskRows, prefs, presets, deedRows] = await Promise.all([this.items.load(characterId), this.items.xp(characterId), this.progress.loadCounters(characterId), this.progress.loadAchievements(characterId), this.quests.loadStory(characterId), this.quests.loadTasks(characterId), this.prefs.load(characterId), this.prefs.presets(characterId), this.deedStore.load(characterId)]);
     const story: StoryState = storyRow ?? { quest: 'hollowmere_story', step: 0, base: 0, done: false };
     if (!storyRow) await this.quests.saveStory(characterId, story);
-    const d: PlayerData = { characterId, mode, role, danger: false, zoneLevel: 0, pvpAt: -TELEPORT_COMBAT_TICKS, inv, xp, hp: Math.max(1, Math.min(hp, levelForXp(xp.hitpoints ?? 0))), action: null, bankTile: null, bankPending: false, shopTile: null, shopKey: null, shopPending: false, listTile: null, listPending: false, lastTpXp: 0, patchTile: null, patchPending: false, story, tasks: taskRows, inEval: false, counters, ach, belt: beltTools(this.game, prefs.belt), atSett: this.world.settlementAt(p.x, p.y)?.name ?? null, groundSeen: new Set(), chain: Promise.resolve(), leaving: false };
+    const d: PlayerData = { characterId, mode, role, danger: false, zoneLevel: 0, pvpAt: -TELEPORT_COMBAT_TICKS, inv, xp, hp: Math.max(1, Math.min(hp, levelForXp(xp.hitpoints ?? 0))), action: null, bankTile: null, bankPending: false, shopTile: null, shopKey: null, shopPending: false, listTile: null, listPending: false, lastTpXp: 0, patchTile: null, patchPending: false, story, tasks: taskRows, deeds: new Map(deedRows.map((r) => [r.deed, r])), inEval: false, counters, ach, belt: beltTools(this.game, prefs.belt), atSett: this.world.settlementAt(p.x, p.y)?.name ?? null, groundSeen: new Set(), chain: Promise.resolve(), leaving: false };
     this.data.set(p.id, d);
     p.clevel = this.combat.combatLevel(d.xp);
     this.combat.join(p);
@@ -382,6 +384,7 @@ export class Gameplay {
       case 'market': return this.bg(p, this.marketAction(p, d, pk));
       case 'plant': return this.plantSeed(p, d, pk.objectId, pk.seed);
       case 'talk': return this.talkTo(p, d, pk.npc, pk.home);
+      case 'deed': return this.bg(p, this.queue(p, d, async () => (pk.id ? this.deedTalk(p, d, pk.id) : this.sendDeeds(p, d))));
       case 'taskswap': return this.bg(p, this.swapTask(p, d, pk.slot));
       case 'trade': return this.trade(p, d, pk);
       case 'fair': return this.fair?.handle(p, d, pk);
@@ -889,12 +892,13 @@ export class Gameplay {
         story = { name: q.name, chapter, text: step.text, c: prog, n: c.kind === 'stat' ? c.gte : c.kind === 'have' ? c.qty : 1, done: false, talk: c.kind === 'talk' || c.kind === 'deliver' ? c.npc : null, lines: step.lines, past };
       }
     }
-    p.send({ t: 'quests', story, tasks: d.tasks.map((t) => ({ text: t.text, c: Math.min(t.n, Math.max(0, (d.counters.get(t.stat) ?? 0) - t.base)), n: t.n, coins: t.coins, xp: t.xp, skill: t.skill, renown: t.renown })), tasksDone: d.counters.get('tasks_done') ?? 0, renown: d.counters.get('renown') ?? 0 });
+    p.send({ t: 'quests', story, tasks: d.tasks.map((t) => ({ text: t.text, c: Math.min(t.n, Math.max(0, (d.counters.get(t.stat) ?? 0) - t.base)), n: t.n, coins: t.coins, xp: t.xp, skill: t.skill, favour: t.renown })), tasksDone: d.counters.get('tasks_done') ?? 0, favour: this.favour(d) });
+    this.sendDeeds(p, d);
   }
 
-  private async payReward(p: PlayerState, d: PlayerData, r: { coins: number; xp: number; skill?: string; renown: number; items: [string, number][] } | undefined, what: string) {
+  private async payReward(p: PlayerState, d: PlayerData, r: { coins: number; xp: number; skill?: string; favour: number; items: [string, number][] } | undefined, what: string) {
     if (!r) return;
-    if (r.renown) d.counters.set('renown', await this.progress.addCounter(d.characterId, 'renown', r.renown));
+    if (r.favour) await this.addFavour(d, r.favour);
     // Paid through the item service directly, like achievements: payReward is often called from
     // inside the per-player queue (via evaluate), so queueing here would deadlock.
     if (r.coins > 0 || r.items.length) {
@@ -911,7 +915,7 @@ export class Gameplay {
       }
     }
     if (r.xp > 0 && r.skill) await this.grantXp(p, d, r.skill, r.xp);
-    const bits = [r.coins ? `${r.coins} coins` : '', r.xp && r.skill ? `${r.xp} ${r.skill} xp` : '', r.renown ? `${r.renown} renown` : '', ...r.items.map(([i, qty]) => `${qty} × ${this.game.itemMap.get(i)?.name.toLowerCase()}`)].filter(Boolean);
+    const bits = [r.coins ? `${r.coins} coins` : '', r.xp && r.skill ? `${r.xp} ${r.skill} xp` : '', r.favour ? `${r.favour} Favour` : '', ...r.items.map(([i, qty]) => `${qty} × ${this.game.itemMap.get(i)?.name.toLowerCase()}`)].filter(Boolean);
     if (bits.length) this.say(p, `${what}: +${bits.join(', +')}.`, 'level');
   }
 
@@ -962,11 +966,11 @@ export class Gameplay {
 
   private rollTask(d: PlayerData, slot: number): TaskRow {
     const avoid = new Set(d.tasks.filter((t) => t.slot !== slot).map((t) => t.stat));
-    // Only work this character can do today: a swap costs renown, so an impossible task would sit for good.
+    // Only work this character can do today: a swap costs Favour, so an impossible task would sit for good.
     const pool = this.game.taskTemplates.filter((t) => !avoid.has(t.stat) && this.canTask(d, t.stat));
     const tpl = pool[Math.floor(this.rand() * pool.length)] ?? this.game.taskTemplates[0]!;
     const n = tpl.min + Math.floor(this.rand() * (tpl.max - tpl.min + 1));
-    return { slot, stat: tpl.stat, n, base: d.counters.get(tpl.stat) ?? 0, text: tpl.text.replace('{n}', String(n)), coins: tpl.coinsPer * n, xp: tpl.xpPer * n, skill: tpl.skill, renown: tpl.renown };
+    return { slot, stat: tpl.stat, n, base: d.counters.get(tpl.stat) ?? 0, text: tpl.text.replace('{n}', String(n)), coins: tpl.coinsPer * n, xp: tpl.xpPer * n, skill: tpl.skill, renown: tpl.favour };
   }
 
   private async evalTasks(p: PlayerState, d: PlayerData) {
@@ -977,7 +981,7 @@ export class Gameplay {
       await this.quests.saveTask(d.characterId, fresh);
       d.counters.set('tasks_done', await this.progress.addCounter(d.characterId, 'tasks_done', 1));
       this.say(p, `Task complete: ${t.text}!`, 'level');
-      await this.payReward(p, d, { coins: t.coins, xp: t.xp, skill: t.skill, renown: t.renown, items: [] }, 'Task reward');
+      await this.payReward(p, d, { coins: t.coins, xp: t.xp, skill: t.skill, favour: t.renown, items: [] }, 'Task reward');
       this.sendQuests(p, d);
     }
   }
@@ -1009,13 +1013,120 @@ export class Gameplay {
     this.bg(p, this.completeStep(p, d));
   }
 
+  /* ----- Favour and Renown. ----- */
+
+  /**
+   * Favour: the points from tasks, discoveries, achievements and the story. It was called Renown before
+   * deeds existed, and its counter keeps that key so that nobody's total moves.
+   */
+  private favour(d: PlayerData) {
+    return d.counters.get('renown') ?? 0;
+  }
+  private async addFavour(d: PlayerData, n: number) {
+    d.counters.set('renown', Math.max(0, await this.progress.addCounter(d.characterId, 'renown', n)));
+  }
+  /** Renown comes from finished deeds and nothing else, so it is added up from them and never stored. */
+  renownOf(d: PlayerData) {
+    let n = 0;
+    for (const r of d.deeds.values()) {
+      const def = this.game.deedMap.get(r.deed);
+      if (r.done && def) n += RENOWN_BY_TIER[def.tier];
+    }
+    return n;
+  }
+
+  /* ----- Deeds: the server decides when one starts, moves on and pays. All of it runs on the player's queue. ----- */
+
+  private sendDeeds(p: PlayerState, d: PlayerData) {
+    const list: Extract<ServerPacket, { t: 'deeds' }>['list'] = [];
+    for (const r of d.deeds.values()) {
+      const def = this.game.deedMap.get(r.deed);
+      if (!def) continue;
+      const c = r.done ? undefined : def.steps[r.step]?.check;
+      list.push({ id: r.deed, step: r.step, c: c?.kind === 'stat' ? Math.min(c.gte, Math.max(0, (d.counters.get(c.stat) ?? 0) - r.base)) : 0, done: r.done });
+    }
+    const asked = new Set(this.game.deeds.flatMap((q) => q.items.map((i) => ('item' in i ? i.item : i.tool))));
+    const bank = new Map<string, number>();
+    for (const s of d.inv.bank) if (s && (asked.has(s.item) || asked.has(this.game.itemMap.get(s.item)?.tool?.kind ?? ''))) bank.set(s.item, (bank.get(s.item) ?? 0) + s.qty);
+    p.send({ t: 'deeds', renown: this.renownOf(d), bank: [...bank], list });
+  }
+
+  private npcBeside(p: PlayerState, npc: string, home: string) {
+    for (let y = p.y - 4; y <= p.y + 4; y++) for (let x = p.x - 4; x <= p.x + 4; x++) {
+      const o = this.world.object(x, y);
+      if (o?.t === 'npc' && o.k === npc && o.home === home) return true;
+    }
+    return false;
+  }
+
+  private async deedTalk(p: PlayerState, d: PlayerData, id: string) {
+    const def = this.game.deedMap.get(id);
+    if (!def) return;
+    const row = d.deeds.get(id);
+    if (!row) {
+      if (!this.npcBeside(p, def.giver.npc, def.giver.home)) return;
+      const standing = { level: (skill: string) => this.level(d, skill), combat: this.combat.combatLevel(d.xp), renown: this.renownOf(d), done: (q: string) => !!d.deeds.get(q)?.done };
+      if (deedNeeds(def, standing).some((n) => !n.met)) return this.say(p, `You are not ready for ${def.name}. Your journal lists what it needs.`, 'bad');
+      const fresh: DeedRow = { deed: id, step: 0, base: this.stepBase(d, def, 0), done: false };
+      await this.deedStore.save(d.characterId, fresh);
+      d.deeds.set(id, fresh);
+      this.say(p, `Quest started: ${def.name}. ${def.steps[0]!.text}.`, 'level');
+      return this.sendDeeds(p, d);
+    }
+    const c = row.done ? undefined : def.steps[row.step]?.check;
+    if (!c || (c.kind !== 'talk' && c.kind !== 'deliver') || !this.npcBeside(p, c.npc, c.home!)) return;
+    if (c.kind === 'deliver') {
+      for (const i of c.items) if (L.countOf(d.inv, i.item) < i.qty) return this.say(p, `You need ${i.qty} × ${this.game.itemMap.get(i.item)?.name.toLowerCase()} in your pack.`, 'bad');
+    }
+    await this.advanceDeed(p, d, def, row);
+  }
+
+  private stepBase(d: PlayerData, def: Deed, step: number) {
+    const c = def.steps[step]?.check;
+    return c?.kind === 'stat' ? (d.counters.get(c.stat) ?? 0) : 0;
+  }
+
+  /** Finishes the current step. Handed-over goods and the new step are saved in one transaction. */
+  private async advanceDeed(p: PlayerState, d: PlayerData, def: Deed, row: DeedRow) {
+    const step = def.steps[row.step]!;
+    const next = row.step + 1;
+    const done = next >= def.steps.length;
+    const after: DeedRow = { deed: row.deed, step: next, base: this.stepBase(d, def, next), done };
+    if (step.check.kind === 'deliver') {
+      const goods = step.check.items;
+      const { state } = await this.items.mutate(d.characterId, (cc) => { for (const i of goods) L.removeFromInventory(cc, i.item, i.qty); }, 'deed', (tx) => this.deedStore.save(d.characterId, after, tx));
+      d.inv = state;
+      this.sendItems(p, d);
+    } else await this.deedStore.save(d.characterId, after);
+    d.deeds.set(row.deed, after);
+    if (!done) {
+      this.say(p, `${def.name}: ${def.steps[next]!.text}.`, 'level');
+      return this.sendDeeds(p, d);
+    }
+    this.say(p, `Quest complete: ${def.name}! +${RENOWN_BY_TIER[def.tier]} Renown.`, 'level');
+    this.sendDeeds(p, d);
+    await this.payReward(p, d, { coins: def.reward.coins, xp: 0, favour: 0, items: def.reward.items }, 'Quest reward');
+    for (const [skill, xp] of def.reward.xp) {
+      await this.grantXp(p, d, skill, xp);
+      this.say(p, `Quest reward: +${xp} ${skill} xp.`, 'level');
+    }
+  }
+
+  private async evalDeeds(p: PlayerState, d: PlayerData) {
+    for (const row of [...d.deeds.values()]) {
+      const def = this.game.deedMap.get(row.deed);
+      const c = row.done ? undefined : def?.steps[row.step]?.check;
+      if (def && c?.kind === 'stat' && (d.counters.get(c.stat) ?? 0) - row.base >= c.gte) await this.advanceDeed(p, d, def, row);
+    }
+  }
+
   private swapTask(p: PlayerState, d: PlayerData, slot: number) {
-    // On the player's chain, so two swaps in flight cannot both pass the renown check
+    // On the player's chain, so two swaps in flight cannot both pass the Favour check
     // and deduct twice.
     return this.queue(p, d, async () => {
       if (!d.tasks.some((x) => x.slot === slot)) return;
-      if ((d.counters.get('renown') ?? 0) < 1) return this.say(p, 'You need 1 renown to swap a task.', 'bad');
-      d.counters.set('renown', Math.max(0, await this.progress.addCounter(d.characterId, 'renown', -1)));
+      if (this.favour(d) < 1) return this.say(p, 'You need 1 Favour to swap a task.', 'bad');
+      await this.addFavour(d, -1);
       const fresh = this.rollTask(d, slot);
       d.tasks = d.tasks.map((x) => (x.slot === slot ? fresh : x));
       await this.quests.saveTask(d.characterId, fresh);
@@ -1411,7 +1522,7 @@ export class Gameplay {
   }
 
   private sendAchievements(p: PlayerState, d: PlayerData) {
-    p.send({ t: 'achievements', unlocked: [...d.ach], renown: d.counters.get('renown') ?? 0 });
+    p.send({ t: 'achievements', unlocked: [...d.ach], favour: this.favour(d) });
   }
   /** Adds to a lifetime counter (in order with the player's other work), then re-judges achievements. */
   bump(p: PlayerState, d: PlayerData, key: string, n = 1) {
@@ -1433,7 +1544,7 @@ export class Gameplay {
   }
   /**
    * Judges every server achievement against the player's authoritative state. Unlocks are
-   * recorded once; the coin reward is paid through the item service and renown is a counter,
+   * recorded once; the coin reward is paid through the item service and Favour is a counter,
    * so rewards persist instead of being overwritten by the next items snapshot.
    */
   private async evaluate(p: PlayerState, d: PlayerData) {
@@ -1459,7 +1570,7 @@ export class Gameplay {
       if (!(await this.progress.unlock(d.characterId, a.key))) continue;
       d.ach.add(a.key);
       changed = true;
-      d.counters.set('renown', await this.progress.addCounter(d.characterId, 'renown', 2));
+      await this.addFavour(d, 2);
       if (a.coins > 0) {
         try {
           const { state } = await this.items.mutate(d.characterId, (cc) => L.addToInventory(this.game, cc, 'coins', a.coins), 'achievement');
@@ -1470,14 +1581,15 @@ export class Gameplay {
           this.spawnGround('coins', a.coins, p.x, p.y, p.id, p.id);
         }
       }
-      this.say(p, `Achievement unlocked: ${a.name}!${a.coins ? ` +${a.coins} coins,` : ''} 2 renown.`, 'level');
+      this.say(p, `Achievement unlocked: ${a.name}!${a.coins ? ` +${a.coins} coins,` : ''} 2 Favour.`, 'level');
     }
     if (changed) this.sendAchievements(p, d);
     await this.evalStory(p, d);
     await this.evalTasks(p, d);
+    await this.evalDeeds(p, d);
     this.sendQuests(p, d);
   }
-  /** First entry into a settlement: the server pays the discovery coins and renown. */
+  /** First entry into a settlement: the server pays the discovery coins and Favour. */
   private discover(p: PlayerState, d: PlayerData, s: { name: string; type: string }) {
     const key = `seen:${s.name}`;
     if (d.counters.has(key)) return;
@@ -1486,12 +1598,12 @@ export class Gameplay {
       await this.progress.addCounter(d.characterId, key, 1);
       d.counters.set('visits', await this.progress.addCounter(d.characterId, 'visits', 1));
       if (s.type === 'city') d.counters.set('cities', await this.progress.addCounter(d.characterId, 'cities', 1));
-      d.counters.set('renown', await this.progress.addCounter(d.characterId, 'renown', 1));
+      await this.addFavour(d, 1);
       const bonus = s.type === 'city' ? 700 : s.type === 'town' ? 300 : 120;
       const { state } = await this.items.mutate(d.characterId, (cc) => L.addToInventory(this.game, cc, 'coins', bonus), 'discovery');
       d.inv = state;
       this.sendItems(p, d);
-      this.say(p, `Discovered ${s.name}! +${bonus} coins, +1 renown.`, 'level');
+      this.say(p, `Discovered ${s.name}! +${bonus} coins, +1 Favour.`, 'level');
       await this.evaluate(p, d);
     }));
   }

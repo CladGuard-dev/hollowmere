@@ -25,6 +25,7 @@ import { createFairStore } from './engine/fairStore.js';
 import { createProgressService } from './engine/progress.js';
 import { createFarmingService } from './engine/farming.js';
 import { createQuestService } from './engine/quests.js';
+import { createDeedService } from './engine/deeds.js';
 import { createListingsService } from './engine/listings.js';
 import { createPrefsService } from './engine/prefs.js';
 import { createAdminService } from './admin/service.js';
@@ -82,7 +83,7 @@ export async function buildApp(cfg: Config) {
   const access = createAccessCheck(db);
   const chatLog = createChatLog();
   const reports = createReportsService(db, access, chatLog);
-  const gameplay = new Gameplay(engine, items, gameData, Math.random, store, createProgressService(db), createFarmingService(db), createQuestService(db), createListingsService(db), reports, (action, actor, target, data) => audit(db, action, { actor, data, ...(target === undefined ? {} : { target }) }), createPrefsService(db));
+  const gameplay = new Gameplay(engine, items, gameData, Math.random, store, createProgressService(db), createFarmingService(db), createQuestService(db), createListingsService(db), reports, (action, actor, target, data) => audit(db, action, { actor, data, ...(target === undefined ? {} : { target }) }), createPrefsService(db), createDeedService(db));
   engine.hooks = gameplay;
   gameplay.revel = new Revel(engine, gameplay, items, gameData, createRevelStore(db));
   await gameplay.revel.start();

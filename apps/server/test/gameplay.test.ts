@@ -422,9 +422,9 @@ describe('achievements and discovery', () => {
     expect(pl.said(/Achievement unlocked: A woodsman's start/)).toBe(true);
     const ach = pl.last('achievements');
     expect(ach?.unlocked).toContain('first_log');
-    // 50 start + 20 for the achievement; hitpoints 10 also earns Apprentice (+100, +2 renown) on the same XP gain.
+    // 50 start + 20 for the achievement; hitpoints 10 also earns Apprentice (+100, +2 Favour) on the same XP gain.
     expect(pl.has('coins')).toBe(170);
-    expect(ach?.renown).toBe(4);
+    expect(ach?.favour).toBe(4);
   });
   it('unlocks Well off when a sale takes the player past 10,000 coins', async () => {
     const t = besideObject((a, k) => a === 'npc' && k === 'trader');
@@ -448,7 +448,7 @@ describe('achievements and discovery', () => {
     expect(pl.said(new RegExp(`Discovered ${other!.name}`))).toBe(true);
     // The discovery bonus, plus Apprentice (+100) which hitpoints 10 earns in the same judging pass.
     expect(pl.has('coins')).toBe((other!.type === 'city' ? 700 : other!.type === 'town' ? 300 : 120) + 100);
-    expect(pl.last('achievements')?.renown).toBe(3);
+    expect(pl.last('achievements')?.favour).toBe(3);
   });
 });
 
@@ -600,19 +600,19 @@ describe('story quests and the task board', () => {
     expect(pl.last('quests')?.tasksDone).toBe(1);
     expect(pl.has('coins')).toBeGreaterThan(0);
     expect(pl.last('quests')?.tasks[0]?.c).toBe(0); // a fresh task took its place
-    // Swapping costs 1 renown (the player has some: the task paid 1, and the level-10
+    // Swapping costs 1 Favour (the player has some: the task paid 1, and the level-10
     // Hitpoints these test characters start with unlocks an achievement worth 2 more).
-    const renownBefore = pl.last('quests')!.renown;
-    expect(renownBefore).toBeGreaterThanOrEqual(1);
+    const favourBefore = pl.last('quests')!.favour;
+    expect(favourBefore).toBeGreaterThanOrEqual(1);
     gp.handle(pl.p, { t: 'taskswap', seq: 3, slot: 0 });
     await gp.idle();
     await flush();
-    expect(pl.last('quests')?.renown).toBe(renownBefore - 1);
+    expect(pl.last('quests')?.favour).toBe(favourBefore - 1);
     d().counters.set('renown', 0);
     gp.handle(pl.p, { t: 'taskswap', seq: 4, slot: 0 });
     await gp.idle();
     await flush();
-    expect(pl.said(/need 1 renown/)).toBe(true);
+    expect(pl.said(/need 1 Favour/)).toBe(true);
     expect(pl.last('quests')?.tasks).toHaveLength(3);
   });
   it('a delivery step takes the items when you talk to the NPC', async () => {

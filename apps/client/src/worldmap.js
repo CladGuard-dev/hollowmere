@@ -94,6 +94,7 @@ export function makeWorldMap({ url, world, where, target }) {
       taken.push([x - rad, y - rad, x + rad, y + rad]);
     }
     for (const p of places) {
+      if (pin && pin[2] === p.name) continue; // the pin carries the name already
       const [x, y] = toScreen(p.x, p.y);
       const size = (p.type === 'city' ? 12.5 : p.type === 'town' ? 11 : 10) * small;
       const colour = p.type === 'city' ? '#ffe3a0' : p.type === 'town' ? '#f2dcae' : '#ded0b0';
@@ -203,5 +204,15 @@ export function makeWorldMap({ url, world, where, target }) {
     draw();
   }
 
-  return { mount, draw, centre, zoomBy, show };
+  /** Moves the pin without moving the view. */
+  function mark(x, y, name) {
+    pin = [x + 0.5, y + 0.5, name];
+    draw();
+  }
+  function clear() {
+    pin = null;
+    draw();
+  }
+
+  return { mount, draw, centre, zoomBy, show, mark, clear };
 }
