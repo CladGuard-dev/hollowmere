@@ -28,6 +28,8 @@ export interface PlayerState {
   clevel?: number;
   /** Worn item keys by equipment slot, or null when wearing nothing; shown to whoever has this player in view. */
   gear?: (string | null)[] | null;
+  /** What they are busy with, for those who can see them; null or absent when idle. */
+  work?: { skill: string; tool: string | null; x: number; y: number } | null;
   /** Players in view who have left the world, to be reported as gone on the next tick. */
   departed?: number[];
   send: (p: ServerPacket) => void;
@@ -240,6 +242,8 @@ export class GameEngine {
       for (const [oid] of add) {
         const gear = this.players.get(oid)!.gear;
         if (gear || back.has(oid)) p.send({ t: 'gear', id: oid, eq: gear ?? Array<null>(8).fill(null) });
+        const work = this.players.get(oid)!.work;
+        if (work || back.has(oid)) p.send({ t: 'work', id: oid, ...(work ?? { skill: null, tool: null, x: 0, y: 0 }) });
       }
     }
   }

@@ -3,6 +3,8 @@ import { loadGameData } from '@hollowmere/game-data';
 import * as L from '../src/items/logic.js';
 import { DRIFT_MAX, DRIFT_MIN, Market } from '../src/engine/market.js';
 
+import { categoryOf } from '../src/site/market-routes.js';
+
 const data = loadGameData();
 const general = data.shops.find((s) => s.key === 'general_store')!;
 
@@ -176,5 +178,13 @@ describe('exchange pricing', () => {
     const size = m.entries.size;
     for (const key of ['nonsense', 'coins', 'burnt_fish']) expect(m.entry(key)).toBeNull();
     expect(m.entries.size).toBe(size);
+  });
+});
+
+describe('gathering tools that can be wielded', () => {
+  it('are still listed as tools on the Exchange, not as weapons', () => {
+    const wielded = data.items.filter((i) => i.tool && i.equip);
+    expect(wielded).toHaveLength(16);
+    for (const i of wielded) expect(categoryOf(i)).toBe('Tools');
   });
 });

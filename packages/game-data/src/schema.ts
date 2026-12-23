@@ -10,7 +10,7 @@ const itemKey = z.string().regex(/^[a-z][a-z0-9_]*$/);
 export const EquipSlot = z.enum(['weapon', 'head', 'body', 'legs', 'hands', 'feet', 'offhand', 'back']);
 export type EquipSlot = z.infer<typeof EquipSlot>;
 export const CombatStyle = z.enum(['melee', 'ranged', 'magic']);
-export const WeaponType = z.enum(['dagger', 'shortsword', 'longsword', 'mace', 'battleaxe', 'twohander', 'whip', 'shortbow', 'longbow', 'crossbow', 'staff']);
+export const WeaponType = z.enum(['dagger', 'shortsword', 'longsword', 'mace', 'battleaxe', 'twohander', 'whip', 'axe', 'pickaxe', 'shortbow', 'longbow', 'crossbow', 'staff']);
 export const ToolKind = z.enum(['axe', 'pickaxe', 'harpoon', 'net', 'rod', 'tinderbox', 'hammer', 'knife', 'needle', 'chisel']);
 /** Elements a staff can be socketed with. New ones (void, astral, blood) are added here and nothing else changes. */
 export const Element = z.enum(['fire', 'water', 'air', 'earth']);

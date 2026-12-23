@@ -24,12 +24,15 @@ export const TELEPORT_COMBAT_TICKS = 17;
 /** The largest quantity a shop packet can carry (see the protocol schema). */
 const MAX_SHOP_QTY = 10_000;
 
-/** Skilling repeats until something stops it. `busy` means an attempt is still being written. */
-type Action =
+/**
+ * Skilling repeats until something stops it. `busy` means an attempt is still being written. `started` is reset
+ * when the player arrives (`there`), so the walk over never counts as work done.
+ */
+type Action = { there?: boolean } & (
   | { kind: 'gather'; tile: number; node: string; started: number; announced?: boolean; busy?: boolean }
   | { kind: 'cook'; tile: number; started: number; busy?: boolean }
   | { kind: 'smelt'; tile: number; started: number; busy?: boolean }
-  | { kind: 'light'; slot: number; started: number };
+  | { kind: 'light'; slot: number; started: number });
 export interface PlayerData {
   characterId: number;
   mode: AccountMode;
@@ -117,6 +120,25 @@ export class Gameplay {
     if (String(next) === String(p.gear ?? null)) return;
     p.gear = next;
     for (const o of this.engine.players.values()) if (o.visible.has(p.id)) o.send({ t: 'gear', id: p.id, eq });
+  }
+  /** Tells the player and everyone watching when they get to work, change what they are at, or stop. */
+  private showWork(p: PlayerState, d: PlayerData) {
+    const a = p.path.length ? null : d.action;
+    let next: PlayerState['work'] = null;
+    if (a?.there) {
+      const tile = 'tile' in a ? a.tile : p.y * this.world.W + p.x, x = tile % this.world.W, y = (tile - x) / this.world.W;
+      const node = a.kind === 'gather' ? this.game.nodes.find((n) => n.key === a.node)! : null;
+      const skill = node ? node.skill : a.kind === 'cook' ? 'cooking' : a.kind === 'smelt' ? 'smithing' : 'firemaking';
+      next = { skill, tool: node && node.tool !== 'hands' ? this.toolInUse(d, node.tool) : null, x, y };
+    }
+    const was = p.work ?? null;
+    if (next === was || (next && was && next.skill === was.skill && next.tool === was.tool && next.x === was.x && next.y === was.y)) return;
+    p.work = next;
+    this.toWatchers(p, { t: 'work', id: p.id, ...(next ?? { skill: null, tool: null, x: 0, y: 0 }) });
+  }
+  private toWatchers(p: PlayerState, pk: ServerPacket) {
+    p.send(pk);
+    for (const o of this.engine.players.values()) if (o.visible.has(p.id)) o.send(pk);
   }
   /** `open` brings the bank screen up; without it this only refreshes a screen the player still has open. */
   private sendBank(p: PlayerState, d: PlayerData, open = false) {
@@ -299,13 +321,18 @@ export class Gameplay {
   }
   /** The best tier of `kind` the player carries (or wields) and has the level to use, or -1. */
   private hasTool(d: PlayerData, kind: string) {
-    let best = -1;
+    const key = this.toolInUse(d, kind);
+    return key === null ? -1 : this.game.itemMap.get(key)!.tool!.tier;
+  }
+  /** Which one that is: the best, and of equals the one in hand. */
+  private toolInUse(d: PlayerData, kind: string) {
+    let best = -1, key: string | null = null;
     const skill = SKILL_OF_TOOL[kind];
-    for (const s of [...d.inv.inventory, d.inv.equipment[0]]) {
+    for (const s of [d.inv.equipment[0], ...d.inv.inventory]) {
       const t = s && this.game.itemMap.get(s.item)?.tool;
-      if (t && t.kind === kind && (!skill || this.level(d, skill) >= t.level)) best = Math.max(best, t.tier);
+      if (t && t.kind === kind && (!skill || this.level(d, skill) >= t.level) && t.tier > best) { best = t.tier; key = s!.item; }
     }
-    return best;
+    return key;
   }
   /** A tool the player carries but is not yet skilled enough to use, for a helpful message. */
   private toolTooHard(d: PlayerData, kind: string) {
@@ -1462,7 +1489,11 @@ export class Gameplay {
         if (here) this.discover(p, d, here);
         d.atSett = here?.name ?? null;
       }
-      if (d.action && !p.path.length) this.runAction(p, d, d.action);
+      if (d.action && !p.path.length) {
+        if (!d.action.there) { d.action.there = true; d.action.started = this.engine.tick; }
+        this.runAction(p, d, d.action);
+      }
+      this.showWork(p, d);
       if (d.bankPending && !p.path.length && d.bankTile !== null) {
         d.bankPending = false;
         if (this.adjacent(p, d.bankTile, BANK_REACH)) this.openBank(p, d);
@@ -1547,6 +1578,7 @@ export class Gameplay {
         if (found) L.addToInventory(this.game, c, 'rough_gem', 1);
         return { gem: found };
       }, ({ gem }) => {
+        this.toWatchers(p, { t: 'worked', id: p.id });
         if (gem) this.say(p, 'You find a rough gem in the rock!', 'good');
         if (node.product.endsWith('_logs')) this.bg(p, this.bump(p, d, 'logs'));
         if (gem) this.bg(p, this.bump(p, d, 'gems'));

@@ -95,6 +95,52 @@ describe('gathering', () => {
     await run(data.nodes.find((x) => x.key === 'tin_rock')!.respawnTicks + 1);
     expect(pl.got.some((x) => x.t === 'objects' && x.changes.some(([i, s]) => i === t.tile && s === 'ready'))).toBe(true);
   });
+  it('starts counting when the player gets there, not when they tapped', async () => {
+    roll = 0.1;
+    const t = besideObject((a, b) => a === 'rock' && b === 'tin');
+    const from = world.findPath(t.stand.x, t.stand.y, (x, y) => world.passable(x, y) && Math.max(Math.abs(x - t.stand.x), Math.abs(y - t.stand.y)) === 7, 5000)!.at(-1)!;
+    const pl = await spawnPlayer({ x: from % world.W, y: Math.floor(from / world.W) }, [['tin_pickaxe', 1]]);
+    gp.handle(pl.p, { t: 'interact', seq: 1, objectId: t.tile, option: 0 });
+    let arrived = 0;
+    for (let i = 0; i < 40 && !arrived; i++) { await run(1); if (!pl.p.path.length) arrived = engine.tick; }
+    expect(arrived).toBeGreaterThan(0);
+    await run(3);
+    expect(pl.has('tin_ore')).toBe(0);
+    await run(3);
+    expect(pl.has('tin_ore')).toBe(1);
+  });
+  it('tells the player and those watching who is at work, with what, and when they stop', async () => {
+    const t = besideObject((a, b) => a === 'tree' && b === 'ash');
+    const pl = await spawnPlayer(t.stand, [['tin_axe', 1]]);
+    const near = await spawnPlayer(t.stand, []);
+    await run(2);
+    gp.handle(pl.p, { t: 'interact', seq: 1, objectId: t.tile, option: 0 });
+    await run(9);
+    const work = { t: 'work', id: pl.p.id, skill: 'woodcutting', tool: 'tin_axe', x: t.tile % world.W, y: Math.floor(t.tile / world.W) };
+    for (const who of [pl, near]) {
+      expect(who.got.filter((x) => x.t === 'work' && x.id === pl.p.id)).toEqual([work]);
+      expect(who.got.some((x) => x.t === 'worked' && x.id === pl.p.id)).toBe(true);
+    }
+    const late = await spawnPlayer(t.stand, []);
+    await run(2);
+    expect(late.got.filter((x) => x.t === 'work')).toEqual([work]);
+    gp.data.get(pl.p.id)!.action = null;
+    await run(1);
+    for (const who of [pl, near, late]) expect(who.got.filter((x) => x.t === 'work').at(-1)).toMatchObject({ id: pl.p.id, skill: null });
+  });
+  it('lets an axe or pickaxe be wielded by those skilled enough, and works with the one in hand', async () => {
+    const t = besideObject((a, b) => a === 'tree' && b === 'ash');
+    const pl = await spawnPlayer(t.stand, [['tin_axe', 1], ['voidalloy_pickaxe', 1]]);
+    gp.handle(pl.p, { t: 'item', seq: 1, slot: 0, action: 'equip' });
+    await run(1);
+    expect(gp.data.get(pl.p.id)!.inv.equipment[0]?.item).toBe('tin_axe');
+    gp.handle(pl.p, { t: 'item', seq: 2, slot: 1, action: 'equip' });
+    await run(1);
+    expect(pl.said(/need Mining 75/)).toBe(true);
+    gp.handle(pl.p, { t: 'interact', seq: 3, objectId: t.tile, option: 0 });
+    await run(9);
+    expect(pl.has('ash_logs')).toBeGreaterThanOrEqual(1);
+  });
   it('fishes minnows with a net', async () => {
     const t = besideObject((a, b) => a === 'spot' && b === 'minnow');
     const pl = await spawnPlayer(t.stand, [['small_net', 1]]);

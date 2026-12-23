@@ -33,6 +33,8 @@ import { makeSpells, spellPreview, strikePreview } from './models/spells.js';
 import { poseCarry, poseSwing, twist, letGo } from './models/gear/twohand.js';
 import { wearCape, doffCape, stillCape } from './models/gear/cape.js';
 import { gait, step, sling } from './models/gear/stance.js';
+import { TOOL_PIECES } from './models/gear/tools.js';
+import { makeWorkScene } from './workscene.js';
 import { figureParts, shoulderX, HEAD_Y, HIP_Y, KNEE, ELBOW, SHOULDER_Y, CAPE_Y } from './models/figure.js';
 import { builder, PACK } from './models/natkit.js';
 import { makeGround, tuftGeometry, tufts } from './models/ground.js';
@@ -265,7 +267,7 @@ function hallEdge(x,y){let best=[x,y],bd=1e9;for(let j=-2;j<=2;j++)for(let i=-2;
 function interact(x,y,o){if(o.t==='pavilion')[x,y]=hallEdge(x,y);P.work=WORK_AT.has(o.t)?{o,x,y,at:null,t:performance.now()}:null;const p=bfs(P.x,P.y,(a,b)=>cheb(a,b,x,y)===1&&!(o.t==='spot'&&a!==x&&b!==y));if(!p){msg("You can't reach that.",'bad');return}if(holdAtLine(p,()=>interact(x,y,o)))return;P.path=p;if(NET.online&&ON_SRV(o)){NET.interact(id(x,y));P.act=null;marks.push({x,y,t:performance.now(),c:'#ff5c5c'});return}if(NET.online&&p.length){const k=p[p.length-1];NET.move(k%W,(k/W)|0,S.run)}P.act={type:'obj',x,y,o,t:0};marks.push({x,y,t:performance.now(),c:'#ff5c5c'})}
 function netFollow(p){if(NET.online&&p.length){const k=p[p.length-1];NET.move(k%W,(k/W)|0,S.run)}return p}
 function fight(m){P.act={type:'fight',m};P.path=[];marks.push({x:m.x,y:m.y,t:performance.now(),c:'#ff5c5c'})}
-function deplete(x,y,o,to,r){setObj(id(x,y),{t:to,k:o.k});res.push({i:id(x,y),o,r:tickN+r})}
+function deplete(x,y,o,to,r){workScene.usedUp(id(x,y),o.t,()=>setObj(id(x,y),{t:to,k:o.k}));res.push({i:id(x,y),o,r:tickN+r})}
 
 /* Offline play keeps the old local skill tables; new world kinds fold onto them. */
 const TREE_KINDS=['ash','oak','yew','ironwood','silverbark','ghostwood','starwood','celestial'];
@@ -281,15 +283,15 @@ const H_={
 tree(o,a){const d=TREE[legacyTreeKind(o.k)];if(S.tools.hatchet<0)return msg('You need a hatchet on your belt to chop trees. Traders sell worn hatchets.','bad'),stop();if(L('woodcutting')<d.req)return msg(`You need Woodcutting ${d.req} to chop this.`,'bad'),stop();
   if(!canAdd(d.log))return msg('Your pack is full.','bad'),stop();
   if(a.t===1)msg('You swing your hatchet at the tree.');
-  if(a.t%4===0&&Math.random()<Math.min(.95,.3+(L('woodcutting')-d.req)*.03+S.tools.hatchet*.14)){add(d.log);xp('woodcutting',d.xp);E('log_'+d.log);rollRare('wc');msg(`You get some ${I[d.log].n.toLowerCase()}.`);if(Math.random()<1/80){const c=R(15,60);add('coins',c);msg(`A bird's nest tumbles down. Inside are ${c} coins!`,'good')}if(Math.random()<d.dep){deplete(a.x,a.y,o,'stump',d.resp);stop()}}},
+  if(a.t%4===0&&Math.random()<Math.min(.95,.3+(L('woodcutting')-d.req)*.03+S.tools.hatchet*.14)){add(d.log);paidOff();xp('woodcutting',d.xp);E('log_'+d.log);rollRare('wc');msg(`You get some ${I[d.log].n.toLowerCase()}.`);if(Math.random()<1/80){const c=R(15,60);add('coins',c);msg(`A bird's nest tumbles down. Inside are ${c} coins!`,'good')}if(Math.random()<d.dep){deplete(a.x,a.y,o,'stump',d.resp);stop()}}},
 rock(o,a){const d=ROCK[legacyRockKind(o.k)];if(S.tools.pick<0)return msg('You need a pickaxe on your belt to mine. Ask a smith or buy one from a trader.','bad'),stop();if(L('mining')<d.req)return msg(`You need Mining ${d.req} to mine this.`,'bad'),stop();
   if(!canAdd(d.ore))return msg('Your pack is full.','bad'),stop();
   if(a.t===1)msg('You swing your pickaxe at the rock.');
-  if(a.t%4===0&&Math.random()<Math.min(.95,.25+(L('mining')-d.req)*.03+S.tools.pick*.15)){add(d.ore);xp('mining',d.xp);E('ore_'+d.ore);rollRare('mine');msg(`You mine some ${I[d.ore].n.toLowerCase()}.`);if(Math.random()<1/45&&canAdd('gem')){add('gem');E('gem');S.clog.gem=(S.clog.gem||0)+1;msg('You spot a rough gem in the rubble!','good')}if(Math.random()<d.dep){deplete(a.x,a.y,o,'rockx',d.resp);stop()}}},
+  if(a.t%4===0&&Math.random()<Math.min(.95,.25+(L('mining')-d.req)*.03+S.tools.pick*.15)){add(d.ore);paidOff();xp('mining',d.xp);E('ore_'+d.ore);rollRare('mine');msg(`You mine some ${I[d.ore].n.toLowerCase()}.`);if(Math.random()<1/45&&canAdd('gem')){add('gem');E('gem');S.clog.gem=(S.clog.gem||0)+1;msg('You spot a rough gem in the rubble!','good')}if(Math.random()<d.dep){deplete(a.x,a.y,o,'rockx',d.resp);stop()}}},
 spot(o,a){const lk=legacySpotKind(o.k),d=SPOT[lk],need=lk==='pike'?'rod':'net';if(!count(need))return msg(lk==='pike'?'Those fish need a fishing rod. Traders sell them.':'You need a small net to catch minnows. Traders sell them.','bad'),stop();if(L('fishing')<d.req)return msg(`You need Fishing ${d.req} to fish here.`,'bad'),stop();
   if(!canAdd(d.fish))return msg('Your pack is full.','bad'),stop();
   if(a.t===1)msg('You cast your net into the water.');
-  if(a.t%5===0&&Math.random()<Math.min(.9,.35+(L('fishing')-d.req)*.03)){add(d.fish);xp('fishing',d.xp);E('fish_'+d.fish);rollRare('fish');msg(`You catch a ${I[d.fish].n.toLowerCase()}.`);
+  if(a.t%5===0&&Math.random()<Math.min(.9,.35+(L('fishing')-d.req)*.03)){add(d.fish);paidOff();xp('fishing',d.xp);E('fish_'+d.fish);rollRare('fish');msg(`You catch a ${I[d.fish].n.toLowerCase()}.`);
     if(L('fishing')>=d.req+15&&Math.random()<.15&&canAdd(d.fish)){add(d.fish);xp('fishing',d.xp/2);msg('Two in one cast!','good')}
     if(Math.random()<.05){const c=[];for(let j=-6;j<=6;j++)for(let i=-6;i<=6;i++){const x=a.x+i,y=a.y+j;if(tl(x,y)!==1||obj[id(x,y)])continue;if([[1,0],[-1,0],[0,1],[0,-1]].some(([p,q])=>{const t=tl(x+p,y+q);return t!==1&&t!==7&&t!==9}))c.push([x,y])}
       if(c.length){const[nx,ny]=c[R(0,c.length-1)];setObj(id(a.x,a.y),null);put(nx,ny,o);msg('The shoal darts away to a new spot nearby.');stop()}}}},
@@ -298,10 +300,10 @@ furnace(o,a){const sm=L('smithing'),opts=[['dusk_bar',30,[['dusk_ore',2]],30],['
   const pick=opts.find(([,lv,need])=>sm>=lv&&need.every(([k,n])=>count(k)>=n));
   if(!pick){msg(count('dusk_ore')&&sm<30?'You need Smithing 30 to smelt duskiron.':count('grey_ore')?(sm<15?'You need Smithing 15 to smelt greystone.':'Greystone needs one rustite ore as flux.'):count('dusk_ore')?'Duskiron needs two ores per bar.':'You have no ore to smelt.','bad');return stop()}
   if(a.t===1)msg('You load the furnace.');
-  if(a.t%4===0){pick[2].forEach(([k,n])=>remove(k,n));add(pick[0]);xp('smithing',pick[3]);E('smelt_'+pick[0]);msg(`You smelt a ${I[pick[0]].n.toLowerCase()}.`)}},
+  if(a.t%4===0){pick[2].forEach(([k,n])=>remove(k,n));add(pick[0]);paidOff();xp('smithing',pick[3]);E('smelt_'+pick[0]);msg(`You smelt a ${I[pick[0]].n.toLowerCase()}.`)}},
 anvil(){stop();if(NET.online)return openStation('anvil');if(!count('hammer'))return msg('You need a hammer to work the anvil. Smiths and traders have them.','bad');openAnvil()},
 flax(o,a){if(!canAdd('linen_thread'))return msg('Your pack is full.','bad'),stop();if(a.t===1)msg('You pick through the flax stems.');
-  if(a.t%4===0&&Math.random()<.55){add('linen_thread');xp('crafting',6);msg('You gather some flax.');if(Math.random()<.35){deplete(a.x,a.y,o,'flaxx',30);stop()}}},
+  if(a.t%4===0&&Math.random()<.55){add('linen_thread');paidOff();xp('crafting',6);msg('You gather some flax.');if(Math.random()<.35){deplete(a.x,a.y,o,'flaxx',30);stop()}}},
 flaxx(){stop();msg('The flax has been picked clean for now.')},
 loom(){stop();if(NET.online)openStation('loom');else msg('The loom is available when playing online.','bad')},
 altar(){stop();if(NET.online)openStation('altar');else msg('The arcane altar is available when playing online.','bad')},
@@ -330,7 +332,7 @@ standingstone(){stop();msg('An old standing stone, its marks worn almost smooth.
 };
 function cook(a,fire){const k=Object.keys(COOK).find(k=>count(k));if(!k)return msg('You have nothing to cook.','bad'),stop();const d=COOK[k];
   if(L('cooking')<d.req)return msg(`You need Cooking ${d.req} to cook that.`,'bad'),stop();
-  if(a.t%4===0){remove(k);const burn=Math.max(0,(fire?.55:.45)-(L('cooking')-d.req)*.04);if(Math.random()<burn){add('burnt');msg('You burn the fish.','bad')}else{add(d.to);xp('cooking',d.xp);E('cook_'+d.to);msg(`You cook the ${I[d.to].n.toLowerCase()}.`)}}}
+  if(a.t%4===0){remove(k);paidOff();const burn=Math.max(0,(fire?.55:.45)-(L('cooking')-d.req)*.04);if(Math.random()<burn){add('burnt');msg('You burn the fish.','bad')}else{add(d.to);xp('cooking',d.xp);E('cook_'+d.to);msg(`You cook the ${I[d.to].n.toLowerCase()}.`)}}}
 function lightFire(slot){const s=S.inv[slot];const d=FIRE[s.id];if(!count('tinderbox'))return msg('You need a tinderbox to light a fire. Traders sell them.','bad');if(L('firemaking')<d.req)return msg(`You need Firemaking ${d.req} to light these.`,'bad');
   if(obj[id(P.x,P.y)]||[4,7].includes(tl(P.x,P.y)))return msg("You can't light a fire here.",'bad');
   P.path=[];P.act={type:'light',k:s.id,t:0};msg('You try to light the logs.')}
@@ -386,7 +388,7 @@ function tick(){tickN++;P.px=P.x;P.py=P.y;
   if(!offlineMons&&tickN%2===0)offlineZone();
   if(tickN%2===0){const z=SETT.find(s=>Math.hypot(s.x-P.x,s.y-P.y)<s.r+3)||null;if(z!==zone){zone=z;if(z){banner(z.name,KINDN[z.type]);discover(z)}}}
   storyTick();if(tickN%2===0)track();
-  for(let i=res.length-1;i>=0;i--)if(tickN>=res[i].r){if(!(P.x===res[i].i%W&&P.y===((res[i].i/W)|0)))setObj(res[i].i,res[i].o);res.splice(i,1)}
+  for(let i=res.length-1;i>=0;i--)if(tickN>=res[i].r){if(!(P.x===res[i].i%W&&P.y===((res[i].i/W)|0)))workScene.grown(res[i].i,()=>setObj(res[i].i,res[i].o));res.splice(i,1)}
   for(let i=fires.length-1;i>=0;i--)if(tickN>=fires[i].r){if(obj[fires[i].i]&&obj[fires[i].i].t==='fire')setObj(fires[i].i,null);fires.splice(i,1)}
   if(tickN%Math.max(4,12-Math.floor(L('hitpoints')/7))===0&&S.hp<maxHp()){S.hp++;dirty=true}
   if(tab==='map'&&tickN%4===0)worldMap.draw();
@@ -556,7 +558,7 @@ function render(){hud();$('ptn').textContent=TABN[tab];
     panel.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>openGuide(b.dataset.g))}
   else if(tab==='combat'){const w=wb(),wn=S.eq.w?I[S.eq.w].n:'Bare fists',tot=w.tot||gearTotals();
     const styleName=w.style==='ranged'?'Ranged':w.style==='magic'?'Magic':'Melee';
-    const info=!S.eq.w?'4-tick punches.':w.wt==='whip'?'Whip: quick, accurate blows with one hand, so a shield can go beside it.':I[S.eq.w].gd?.equip?`${styleName} weapon${w.range>1?`, range ${w.range} tiles`:''}${w.element?`, ${w.element} element`:''}${w.two?', two-handed':''}. ${w.crit?'15% chance of double-damage criticals.':w.pierce?`Pierces ${Math.round(w.pierce*100)}% of defence.`:''}`:(WT[w.wt]?.info||'');
+    const info=!S.eq.w?'4-tick punches.':I[S.eq.w].gd?.tool?'A working tool: a poor weapon, but it stays in your hand at your work.':w.wt==='whip'?'Whip: quick, accurate blows with one hand, so a shield can go beside it.':I[S.eq.w].gd?.equip?`${styleName} weapon${w.range>1?`, range ${w.range} tiles`:''}${w.element?`, ${w.element} element`:''}${w.two?', two-handed':''}. ${w.crit?'15% chance of double-damage criticals.':w.pierce?`Pierces ${Math.round(w.pierce*100)}% of defence.`:''}`:(WT[w.wt]?.info||'');
     const mainLv=w.style==='ranged'?L('ranged'):w.style==='magic'?L('magic'):L('strength');
     const rows=[['Max hit',1+Math.floor((mainLv+w.str)/4)],['Accuracy bonus','+'+w.acc],['Strength bonus','+'+w.str],['Ranged accuracy','+'+tot.rangedAccuracy],['Ranged strength','+'+tot.rangedStrength],['Magic accuracy','+'+tot.magicAccuracy],['Magic damage','+'+tot.magicDamage],['Defence bonus','+'+tot.defence],['Magic defence','+'+tot.magicDefence],['Attack speed',`${w.spd} ticks (${(w.spd*.6).toFixed(1)}s)`],['Range',w.range>1?w.range+' tiles':'Adjacent'],['Special',w.element?`${w.element[0].toUpperCase()+w.element.slice(1)} element`:w.crit?'15% critical hits':w.pierce?`Ignores ${Math.round(w.pierce*100)}% defence`:w.two?'Two-handed':'None']];
     panel.innerHTML=`<div class="li"><img src="${S.eq.w?icon(S.eq.w):icon('coins')}" alt="" style="${S.eq.w?'':'opacity:0'}"><span><b>${esc(wn)}</b><br><small class="muted">${esc(info)}</small></span></div>
@@ -631,7 +633,8 @@ function examine(s){const d=ensureItem(s.id),gd=d.gd;
     if(gd.equip){const e=gd.equip,stats=[['accuracy','Accuracy'],['strength','Strength'],['rangedAccuracy','Ranged accuracy'],['rangedStrength','Ranged strength'],['magicAccuracy','Magic accuracy'],['magicDamage','Magic damage'],['defence','Defence'],['magicDefence','Magic defence']].filter(([k])=>e[k]).map(([k,n])=>`${n} +${e[k]}`);
       parts.push(`Needs ${e.requires.map(r=>`${SKN[r.skill]} ${r.level}`).join(', ')}.`);
       if(stats.length)parts.push(stats.join(', ')+'.');
-      if(e.slot==='weapon')parts.push(`${e.style[0].toUpperCase()+e.style.slice(1)} weapon, ${e.speedTicks||4}-tick attacks${e.range>1?`, range ${e.range}`:''}${e.element?`, ${e.element} element`:''}${e.twoHanded?', two-handed':''}${e.weaponType==='whip'?', a whip: room for a shield':''}.`)}
+      if(e.slot==='weapon')parts.push(`${e.style[0].toUpperCase()+e.style.slice(1)} weapon, ${e.speedTicks||4}-tick attacks${e.range>1?`, range ${e.range}`:''}${e.element?`, ${e.element} element`:''}${e.twoHanded?', two-handed':''}${e.weaponType==='whip'?', a whip: room for a shield':''}.`)
+      if(gd.tool&&gd.equip)parts.push('A working tool: wield it or leave it in your pack, it works either way.')}
     if(gd.value)parts.push(`Worth about ${gd.value} coins.`);
     return parts.join(' ')}
   if(d.heal)return`${d.n}: heals ${d.heal} hitpoints.`;
@@ -660,7 +663,7 @@ dlg.onclick=e=>{if(e.target===dlg)closeDlg()};
 const packGrid=()=>`<div class="inv" style="margin-top:6px">${S.inv.map((s,i)=>slotHtml(s,i)).join('')}</div>`;
 function bindPack(){box.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>itemMenu(+b.dataset.p))}
 const BCAT={all:'All',res:'Resources',food:'Food',equip:'Equipment',tools:'Tools',misc:'Other'};
-const catOf=k=>{const d=ensureItem(k);if(d.gd?.equip||d.slot)return'equip';if(d.gd?.tool||d.tool)return'tools';if(d.heal||COOK[k]||k==='burnt'||k==='burnt_fish')return'food';if(d.look&&['bar','logs','ore','material','thread','orb'].includes(d.look.piece))return'res';if(['ore','bar','log','gem'].includes(d.ic))return'res';return'misc'};
+const catOf=k=>{const d=ensureItem(k);if(d.gd?.tool||d.tool)return'tools';if(d.gd?.equip||d.slot)return'equip';if(d.heal||COOK[k]||k==='burnt'||k==='burnt_fish')return'food';if(d.look&&['bar','logs','ore','material','thread','orb'].includes(d.look.piece))return'res';if(['ore','bar','log','gem'].includes(d.ic))return'res';return'misc'};
 function openBank(){ctx='bank';const shown=S.bank.map((b,i)=>[b,i]).filter(([b])=>(bankTab==='all'||catOf(b.id)===bankTab)&&I[b.id].n.toLowerCase().includes(bankFind));
   dialog(`<h2>Bank of ${esc(zone?zone.name:'the realm')}</h2>
   <div class="btabs">${Object.entries(BCAT).map(([k,n])=>`<button data-bt="${k}" class="${bankTab===k?'sel':''}">${n}</button>`).join('')}</div>
@@ -1165,14 +1168,15 @@ const addM=(g,geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,
    of dots was tried and read as coarse black speckle on a phone.
    aFade is the second control: it dissolves a whole roof. Shadows use their own depth material,
    so they never pop when something dissolves. */
-const CUT={uCutP:{value:new THREE.Vector3(0,0,-10)},uCutUp:{value:new THREE.Vector3(0,1,0)}};
+/* uCutLo: how far above your feet the cut begins; raised while you fell a tree, so the trunk is still there to be struck */
+const CUT={uCutP:{value:new THREE.Vector3(0,0,-10)},uCutUp:{value:new THREE.Vector3(0,1,0)},uCutLo:{value:.3}};
 function cutaway(mat,key=''){const prev=mat.onBeforeCompile;mat.customProgramCacheKey=()=>'cut'+key;
   mat.onBeforeCompile=(s,r)=>{prev.call(mat,s,r);Object.assign(s.uniforms,CUT);
     s.vertexShader='attribute float aFade;varying float vFade;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n vFade=aFade;if(aFade>.99)gl_Position=vec4(2.,2.,2.,1.);');
-    s.fragmentShader='uniform vec3 uCutP,uCutUp;varying float vFade;\nfloat bay2(vec2 a){a=floor(a);return fract(a.x*.5+a.y*a.y*.75);}\n'+s.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
+    s.fragmentShader='uniform vec3 uCutP,uCutUp;uniform float uCutLo;varying float vFade;\nfloat bay2(vec2 a){a=floor(a);return fract(a.x*.5+a.y*a.y*.75);}\n'+s.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
     float dz=vViewPosition.z,pz=-uCutP.z;
     vec2 q=(-vViewPosition.xy*(pz/max(dz,.1))-uCutP.xy-uCutUp.xy*.95)/${key?'vec2(2.2,2.6)':'vec2(1.45,1.8)'};
-    float cut=(1.-smoothstep(.75,1.,length(q)))*step(dz,pz-.55)*smoothstep(.3,.6,dot(-vViewPosition-uCutP,uCutUp));
+    float cut=(1.-smoothstep(.75,1.,length(q)))*step(dz,pz-.55)*smoothstep(uCutLo,uCutLo+.3,dot(-vViewPosition-uCutP,uCutUp));
     cut=max(vFade,step(.45,max(cut,1.-smoothstep(1.,2.2,dz))));
     ${key?'cut=smoothstep(.49,.51,max(max(cut/.9,vFade),(1.-smoothstep(pz*.5,pz*.62,dz))*smoothstep(.3,.6,dot(-vViewPosition-uCutP,uCutUp))));':''}
     if(cut>0.){vec2 fc=mod(gl_FragCoord.xy,16.);if(cut>bay2(.5*fc)*.25+bay2(fc)+.03)discard;}`)};
@@ -1387,6 +1391,8 @@ function fadeRoofs(dt,x,y,z){const o=camera.position,rx=Math.cos(yaw)*.8,rz=-Mat
 /* trees and rocks: instanced per chunk */
 /* trees and rocks: instanced per chunk (shapes in models/trees.js and models/rocks.js) */
 const WOODS=makeTrees(THREE),ORES=makeOres(THREE);
+/* trees and rocks not drawn for the moment, while a stand-in falls or grows in their place */
+const hiddenProps=new Set();
 /* living crowns take no shadow: shading one another, they went black */
 const GROVE=new Set(['pine',...TREE_KINDS]);
 const GEO={
@@ -1423,13 +1429,25 @@ function rebuildChunkInst(ch){const x0=ch.ox,z0=ch.oz,x1=Math.min(W,x0+CH),z1=Ma
   for(const k in list){const ids=list[k],base=k.split('~')[0];let im=ch.inst[k];
     if(!im||im.userData.cap<ids.length){if(im)dropInst(im);const cap=Math.ceil(ids.length/8)*8;
       im=new THREE.InstancedMesh(view(GEO[k]),PROPK[base]||(LEAFY.has(base)?leafMat:isTreeK(base)?vegMat:rockMat),cap);im.userData.cap=cap;if(NEARN[k]){const[n,f]=NEARN[k];im.userData.far=[n,f];if(ch.far)im.geometry.setDrawRange(n,f);else im.geometry.setDrawRange(0,n)}im.castShadow=true;im.receiveShadow=!GROVE.has(base);ch.inst[k]=im;place(ch,im)}
-    im.count=ids.length;
+    im.count=ids.length;im.userData.ids=ids;im.userData.hid=new Map();
     ids.forEach((i,n)=>{const x=i%W,y=(i/W)|0,h=hash(x,y,4),prop=PROPK[base]&&base!=='deadtree',big=!prop&&isTreeK(base)&&base!=='stump';let yaw=h*6.28,sc=big?.8+h*.45:.9+h*.3,tall=big?.85+hash(x,y,3)*.4:1;
       /* broken walls run the way their neighbours do, and the warning posts face the safe side */
       if(prop){sc=1;tall=1;if(k==='wildsign')yaw=(h-.5)*.3;else if(k.startsWith('ruin'))yaw=obj[id(x-1,y)]?.t==='ruin'||obj[id(x+1,y)]?.t==='ruin'?0:Math.PI/2;else{sc=.85+h*.35;tall=1}}
       _e.set(big?(hash(x,y,5)-.5)*.08:0,yaw,0);_q.setFromEuler(_e);
-      _m.compose(_v.set(x-x0+.5+(big?(hash(x,y,8)-.5)*.25:0),gh(x,y)-.04,y-z0+.5+(big?(hash(x,y,6)-.5)*.25:0)),_q,_s.set(sc,sc*tall,sc));im.setMatrixAt(n,_m)});
+      _m.compose(_v.set(x-x0+.5+(big?(hash(x,y,8)-.5)*.25:0),gh(x,y)-.04,y-z0+.5+(big?(hash(x,y,6)-.5)*.25:0)),_q,_s.set(sc,sc*tall,sc));
+      if(hiddenProps.has(i)){im.userData.hid.set(i,_m.clone());_m.scale(_v.set(0,0,0))}
+      im.setMatrixAt(n,_m)});
     im.instanceMatrix.needsUpdate=true}}
+
+/* the standing tree or rock on a tile, for whoever is working at it: its instance, its shape and where it is */
+const nearViews=new Map();
+function propAt(i){const ch=stream.live.get(chunkKey(i%W,(i/W)|0));if(!ch)return null;
+  for(const k in ch.inst){const im=ch.inst[k],n=im.userData.ids?.indexOf(i)??-1;if(n<0||n>=im.count)continue;
+    let geometry=nearViews.get(k);if(!geometry){geometry=view(GEO[k]);if(NEARN[k])geometry.setDrawRange(0,NEARN[k][0]);nearViews.set(k,geometry)}
+    const matrix=new THREE.Matrix4(),kept=im.userData.hid.get(i);if(kept)matrix.copy(kept);else im.getMatrixAt(n,matrix);
+    matrix.premultiply(new THREE.Matrix4().makeTranslation(ch.ox,0,ch.oz));const at=new THREE.Vector3().setFromMatrixPosition(matrix);
+    return{i,n,mesh:im,geometry,material:im.material,matrix,x:at.x,y:at.y,z:at.z}}
+  return null}
 
 /* people: the geometry is built in ./models/figure.js. Figures that look alike share it, counted so that a
    player's old outfit is freed when the last figure wearing it is gone. */
@@ -1720,7 +1738,7 @@ const SKINS=[0xf3d3b3,0xeec39f,0xe0b090,0xd09a78,0xbc7f56,0x9a6a48,0x7c4f30,0x5d
 const DEFLOOK={female:false,skin:0xd09a78,hair:0x3a2416,tunic:0x3d5a80,hairStyle:0,beard:false};
 let myLook=null,lookAsked=false,askLook=false;
 function lookToFig(l){return{tunic:l.tunic,hair:l.hair,legs:0x3b3328,skin:l.skin,female:!!l.female,hairStyle:l.hairStyle,bald:l.hairStyle===3,beard:l.beard?l.hair:0}}
-function setMyFigure(fp){const nf=figure(fp);nf.g.position.copy(pl.g.position);nf.g.rotation.copy(pl.g.rotation);scene.remove(pl.g);pl.release();pl=nf;scene.add(pl.g);hand=pl.arms[1].el;for(const k in handTools){hand.add(handTools[k]);handTools[k].position.set(0,handGripY,.01)}gearKey='';updateGear()}
+function setMyFigure(fp){works.reset(pl);const nf=figure(fp);nf.g.position.copy(pl.g.position);nf.g.rotation.copy(pl.g.rotation);scene.remove(pl.g);pl.release();pl=nf;scene.add(pl.g);hand=pl.arms[1].el;gearKey='';updateGear()}
 function openCreate(){const d={...(myLook||(NET.online?DEFLOOK:(S.look||DEFLOOK)))};
   const sw=(arr,key)=>`<div class="row" style="flex-wrap:wrap;gap:6px">${arr.map(c=>`<button data-sw="${key}:${c}" style="width:36px;height:36px;min-height:36px;border-radius:9px;background:#${c.toString(16).padStart(6,'0')};border:3px solid ${d[key]===c?'#ffd84a':'#00000066'};padding:0" aria-label="Colour"></button>`).join('')}</div>`;
   const seg=(key,opts)=>`<div class="row" style="flex-wrap:wrap;gap:6px">${opts.map(([v,t])=>`<button data-sg="${key}:${v}" class="${String(d[key])===String(v)?'sel':''}" style="min-height:36px">${t}</button>`).join('')}</div>`;
@@ -1740,7 +1758,7 @@ function openCreate(){const d={...(myLook||(NET.online?DEFLOOK:(S.look||DEFLOOK)
   },false,true)}
 function openCreate2(d){const keep=myLook;myLook=d;openCreate();myLook=keep}
 function remoteAdd(id,name,x,y,lk,cl){if(remotes.has(id))return;const f=figure(lk?lookToFig(lk):{tunic:RLOOK[id%RLOOK.length],hair:[0x3a2416,0x1a1410,0xb08a50,0x6a4a2a][id%4],legs:0x3b3328,skin:[0xe0b090,0xc98d6c,0x9a6a48,0xf0c8a8][id%4]});scene.add(f.g);const r={id,name,x,y,px:x,py:y,f,rot:0,look:lk||null,clvl:cl||3,eq:null};f.g.userData.rp=r;remotes.set(id,r)}
-function remoteGone(id){const r=remotes.get(id);if(r){scene.remove(r.f.g);r.f.release();remotes.delete(id)}}
+function remoteGone(id){const r=remotes.get(id);if(r){works.drop(id);scene.remove(r.f.g);r.f.release();remotes.delete(id)}}
 function setBubble(from,text){const until=performance.now()+Math.min(7000,2400+text.length*55);if(myName&&from===myName){myBubble={text,until};return}for(const r of remotes.values())if(r.name===from){r.bubble={text,until};return}}
 function remoteTick(t){for(const r of remotes.values()){r.px=r.x;r.py=r.y}for(const[i,n,x,y,lk,cl]of t.add)remoteAdd(i,n,x,y,lk,cl);for(const[i,x,y]of t.ents){const r=remotes.get(i);if(r){r.x=x;r.y=y}}for(const i of t.gone)remoteGone(i)}
 let petMesh=null,petKey='';const petP=new THREE.Vector3();
@@ -1753,16 +1771,18 @@ function updatePet(now,ex,ey){const k=S.pet||'';if(k!==petKey){petKey=k;if(petMe
 const handGripY=-.3;
 function heldMesh(geo,scale=1,to=hand){const o=new THREE.Mesh(geo,modelMat());o.position.set(0,handGripY,.01);o.rotation.x=Math.PI/2;o.scale.setScalar(scale);o.visible=false;o.castShadow=o.receiveShadow=true;to.add(o);return o}
 function toolMesh(parts,to){return heldMesh(bake(parts),1,to)}
-const haft=std(0x6a4a2c,.7),steel=metal(0x9aa0a8);
-const handTools={hatchet:toolMesh([[Cy(.016,.02,.62,6),haft,0,.22,0],[Bx(.025,.16,.2),steel,0,.47,.08]]),pick:toolMesh([[Cy(.016,.02,.62,6),haft,0,.22,0],[Co(.03,.26,6),steel,0,.5,.12,Math.PI/2],[Co(.03,.26,6),steel,0,.5,-.12,-Math.PI/2]]),rod:toolMesh([[Cy(.008,.018,1.5,6),haft,0,.6,0]])};
+const haft=std(0x6a4a2c,.7);
 let wMesh=null,gearKey='';
 const weaponCache=new Map();
 /* Carried angle at rest: blades and hafted heads hang forward and down, staves and spears stand upright.
    While fighting every weapon is levelled along the hand again (see the frame loop). */
-const restAngle=p=>p.startsWith('staff')||p==='spear'?.3:/bow/.test(p)?1.85:2.15;
+/* an axe or pick is carried bit down, the way it is swung */
+const rollOf=p=>TOOL_PIECES.includes(p)?-Math.PI/2:0;
+/* a long-hafted tool hangs steeper than a blade, its head by the shin and not out in front */
+const restAngle=p=>TOOL_PIECES.includes(p)?2.5:p.startsWith('staff')||p==='spear'?.3:/bow/.test(p)?1.85:2.15;
 const aimAngle=p=>/bow/.test(p)?3.1:Math.PI/2;
 function weaponModel(k,to){
-  const hit=weaponCache.get(k);if(hit){const g=heldMesh(hit.geo,hit.sc,to);g.userData.rest=hit.rest;g.userData.aim=hit.aim;g.rotation.x=hit.rest;return fitStaff(g,hit.look,modelMat())}
+  const hit=weaponCache.get(k);if(hit){const g=heldMesh(hit.geo,hit.sc,to);g.userData.rest=hit.rest;g.userData.aim=hit.aim;g.userData.roll=hit.roll;g.rotation.set(hit.rest,hit.roll,0);return fitStaff(g,hit.look,modelMat())}
   const d=ensureItem(k),look=d.look,piece=look?.piece||d.wt||'sword';
   const em=k==='ember_blade';
   const bm=em?new THREE.MeshStandardMaterial({color:lin(0x3a1a10),emissive:lin(0xff6a1a),emissiveIntensity:2.2,metalness:.6,roughness:.4}):metal(d.c);
@@ -1782,7 +1802,7 @@ function weaponModel(k,to){
     case'spear':g=mesh([[Cy(.016,.02,1.75,6),haft,0,.55,0],[Co(.04,.26,4),bm,0,1.55,0],[Cy(.026,.026,.05,6),gold,0,1.4,0]]);break;
     default:g=mesh([[Bx(.045,.78,.012),bm,0,.47,0],[Co(.023,.1,4),bm,0,.91,0],[Bx(.2,.035,.05),hd,0,.06,0],[Cy(.018,.018,.15,6),gr,0,-.03,0],[Sp(.028,8,6),gold,0,-.12,0]]);
   }
-  const rest=restAngle(piece),aim=aimAngle(piece);g.scale.setScalar(sc);g.rotation.x=g.userData.rest=rest;g.userData.aim=aim;weaponCache.set(k,{geo:g.geometry,sc,rest,aim,look});return fitStaff(g,look,modelMat());
+  const rest=restAngle(piece),aim=aimAngle(piece),roll=rollOf(piece);g.scale.setScalar(sc);g.userData.rest=rest;g.userData.aim=aim;g.userData.roll=roll;g.rotation.set(rest,roll,0);weaponCache.set(k,{geo:g.geometry,sc,rest,aim,roll,look});return fitStaff(g,look,modelMat());
 }
 const WEARSLOT=[null,'head','body','legs','hands','feet','offhand','back'];
 /* The dyed colours a worn item is modelled in (see figureParts). */
@@ -1793,6 +1813,7 @@ function wornLook(k,slot){
 /* Dresses any figure, yours or another player's, in eight item keys. The armour's geometry is shared and
    counted (see figure), the weapon's is shared for good, so nothing here needs freeing when they leave. */
 function equipFigure(f,eq){
+  works.reset(f);
   if(f.weapon){f.weapon.parent.remove(f.weapon);f.weapon=null}
   if(f.whip){f.whip.dispose();f.whip=null}
   f.slung=false;
@@ -1801,7 +1822,7 @@ function equipFigure(f,eq){
   const both=twoHanded(eq[0]),wear={};WEARSLOT.forEach((slot,i)=>{if(slot&&eq[i]&&!(both&&slot==='offhand'))wear[slot]=wornLook(eq[i],slot)}); /* no hand is left for a shield */
   /* a bow or crossbow is refitted to the hand that holds it, and brings a quiver */
   const rw=rangedEquip(f,eq[0]&&ensureItem(eq[0]).look,wear);if(rw)wear.ranged=rw;
-  f.dress(wear);f.weaponKey=eq[0]||null;f.worn=Object.keys(wear);
+  f.dress(wear);f.wearing=wear;f.weaponKey=eq[0]||null;f.worn=Object.keys(wear);
   const kind=both?weaponKind(eq[0]):null;f.two=kind&&kind.style==='melee'?(/axe/.test(kind.wt)?'chop':'sweep'):null;
   f.head.rotation.y=0;if(f.gripped)letGo(f);if(f.two)poseCarry(f);else if(f.bow)carryRanged(f);
   if(f!==pl){for(const a of f.arms)for(const o of[...a.sh.children,...a.el.children])o.castShadow=false;for(const l of f.legs)for(const o of l.knee.children)o.castShadow=false;if(f.cape)f.cape.castShadow=false}
@@ -1830,7 +1851,7 @@ function poseFight(f,w,k,rot,shield){
   if(w.style==='ranged'){R_.sh.rotation.x=-1.35;R_.el.rotation.x=-.25;Lf.sh.rotation.x=-1.35;Lf.el.rotation.x=-.25-.75*e;f.g.rotation.y=rot+.25}
   else if(w.style==='magic'){R_.sh.rotation.x=-2.3+1.1*k;R_.el.rotation.x=-.35;Lf.sh.rotation.x=-.8;Lf.el.rotation.x=-.8}
   else if(w.wt==='sword'||w.wt==='shortsword'||w.wt==='longsword'||w.wt==='twohander'){R_.sh.rotation.x=-2.5+2.3*k;R_.sh.rotation.z=.9-1.3*k;R_.el.rotation.x=-.3;f.g.rotation.y=rot+.4-.8*k}
-  else if(w.wt==='axe'||w.wt==='battleaxe'||w.wt==='mace'){const up=k<.45?k/.45:1-(k-.45)/.55;R_.sh.rotation.x=-3+(1-up)*2.4;R_.el.rotation.x=-.25;if(w.two){Lf.sh.rotation.x=R_.sh.rotation.x;Lf.el.rotation.x=-.25;Lf.sh.rotation.z=-.35}}
+  else if(w.wt==='axe'||w.wt==='pickaxe'||w.wt==='battleaxe'||w.wt==='mace'){const up=k<.45?k/.45:1-(k-.45)/.55;R_.sh.rotation.x=-3+(1-up)*2.4;R_.el.rotation.x=-.25;if(w.two){Lf.sh.rotation.x=R_.sh.rotation.x;Lf.el.rotation.x=-.25;Lf.sh.rotation.z=-.35}}
   else if(w.wt==='spear'){R_.sh.rotation.x=-1.35;R_.el.rotation.x=-1.3+1.25*e;Lf.sh.rotation.x=-1.2;Lf.el.rotation.x=-.6;f.g.position.x+=Math.sin(rot)*.22*e;f.g.position.z+=Math.cos(rot)*.22*e}
   else{const st=Math.abs(Math.sin(k*Math.PI*2));R_.sh.rotation.x=-.6-1*st;R_.el.rotation.x=-1.3+1.2*st}
   if(legs)step(f,'one',k,rot);
@@ -1871,7 +1892,7 @@ function shotPos(kind,id){
    screen only: the server has already decided. A spell leaves as the staff's thrust lands. */
 const flightMs=(a,b,spell)=>Math.min(spell?360:320,(spell?150:110)+Math.hypot(a.x-b.x,a.y-b.y)*(spell?35:32));
 /* how far through its swing each kind of blow connects */
-const CONTACT={whip:CRACK,fist:.35,dagger:.25,mace:.6,battleaxe:.6,axe:.6,twohander:.57};
+const CONTACT={whip:CRACK,fist:.35,dagger:.25,mace:.6,battleaxe:.6,axe:.6,pickaxe:.6,twohander:.57};
 /* where a blow or shot from a lands on b: a little to the near side, so it is not buried inside the body */
 function hitPoint(a,b,out){const dx=a.x-b.x,dy=a.y-b.y,d=Math.hypot(dx,dy)||1,near=Math.min(.45,d*.3);
   return out.set(b.x+.5+dx/d*near,gh(b.x,b.y)+b.h,b.y+.5+dy/d*near)}
@@ -1888,7 +1909,7 @@ function strikeTiming(fromKind,fromId,toKind,toId){
   if(fromKind!==1){const m=srvMons.get(fromId),d=m&&GD.npcs.find(n=>(SRVK[n.key]||n.key)===m.k),style=d?.attackStyle||'melee';
     if(style==='melee'||!a||!b)return{land:190};const flight=flightMs(a,b,style==='magic');return{release:0,flight,land:flight,fx:style==='ranged'?'arrow':null}}
   const eq=fromId===myId?S.eq8:remotes.get(fromId)?.eq,w=weaponKind(eq?.[0]),swing=Math.min(w.spd*TICK*.8,1500);
-  if(w.style==='melee')return{land:Math.min(600,swing*(CONTACT[w.wt]??.5)),fx:!eq?.[0]?null:w.wt==='mace'?'blunt':w.wt==='whip'?'whip_'+ensureItem(eq[0]).look?.material:'blade'};
+  if(w.style==='melee')return{land:Math.min(600,swing*(CONTACT[w.wt]??.5)),fx:!eq?.[0]?null:w.wt==='mace'||w.wt==='pickaxe'?'blunt':w.wt==='whip'?'whip_'+ensureItem(eq[0]).look?.material:'blade'};
   if(!a||!b)return{land:190};
   const magic=w.style==='magic',release=magic&&ensureItem(eq[0]).look?.family==='wood'?swing*RELEASE:0,flight=flightMs(a,b,magic);
   return{release,flight,land:release+flight,fx:magic?null:'arrow'}}
@@ -1953,8 +1974,6 @@ let yaw=.55,pitch=.6,dist=10.5,camT=new THREE.Vector3(P.x+.5,0,P.y+.5),lastNow=p
 const lerpAng=(a,b,t)=>{const d=((b-a+Math.PI)%(Math.PI*2)+Math.PI*2)%(Math.PI*2)-Math.PI;return a+d*t};
 let renderMs=0,pRot=0,frameN=0,walkPhase=0,walkAmt=0,runAmt=0,pEx=P.x,pEy=P.y,rEx=null,rEy=null;const V=new THREE.Vector3();
 function proj(x,y,z){V.set(x,y,z).project(camera);return V.z<1&&V.z>-1?[(V.x+1)/2*cw,(1-V.y)/2*ch]:null}
-/* 0..1 height of a chopping swing: raised slowly, held a beat, brought down hard. */
-function swingUp(now){const k=now/900%1;if(k<.6){const u=k/.6;return u*u*(3-2*u)}if(k<.7)return 1;const d=Math.min(1,(k-.7)/.14);return 1-d*d}
 function poseWalk(f,ph,amt,busy,run=0){gait(f,ph,amt,run);if(f.whip){const w=f.whip;w.k=null;w.fighting=false;w.amt=amt;w.run=run;w.phase=ph}f.arms.forEach((a,i)=>{const sn=Math.sin(ph+(i?Math.PI:0)),pump=i&&f.weapon?run*.15:run;a.sh.rotation.x=-sn*(.42+.45*pump)*amt; /* the arm with the blade pumps less, or the point flails */a.el.rotation.x=-.25-amt*(.2+Math.max(0,-sn)*.35*(i&&f.weapon?1-run:1)+pump*.9);a.sh.rotation.y=0;a.sh.rotation.z=i?.07:-.07});
   if(f.twisted)twist(f,0);f.gripped=false;if(f.bow)f.head.rotation.y=0;f.head.rotation.x=-f.g.rotation.x*.6;
   f.torso.rotation.y=Math.sin(ph)*(.08+.08*run)*amt;
@@ -1967,20 +1986,39 @@ function layWhip(f,now){if(!f.whip)return;if(!f.whip.fighting)f.whip.hold(f);
   whipOpt.far=camera.position.distanceTo(f.g.position);whipOpt.plain=Q===QT.low;whipOpt.calm=!!calmQuery?.matches;f.whip.update(f,now,whipOpt)}
 function layWhips(now){layWhip(pl,now);for(const r of remotes.values())layWhip(r.f,now)}
 /* Work that wants the hands: the weapon goes on the back until it is done. */
-const WORK_AT=new Set(['tree','rock','spot','flax','fire','campfire','range','furnace','anvil','loom','altar','shrine']),STATIONS=new Set(['fire','campfire','range','furnace','anvil','loom','altar','shrine']);
-function working(now,striking){
+/* stations worked at through a panel; everything else at work is told by the server (or, offline, by P.act) */
+const WORK_AT=new Set(['anvil','loom','altar','shrine']),STATIONS=WORK_AT;
+function working(striking){
   if(striking||P.path.length||P.act?.type==='fight')return false;
-  if(P.act||(dlg.classList.contains('open')&&(ctx?.startsWith('station:')||ctx?.startsWith('packcraft:'))))return true;
+  if(dlg.classList.contains('open')&&(ctx?.startsWith('station:')||ctx?.startsWith('packcraft:')))return true;
   const w=P.work;if(!w)return false;
   if(cheb(P.x,P.y,w.x,w.y)>1){if(w.at!==null)P.work=null;return false}
   if(w.at===null)w.at=id(P.x,P.y);
-  /* walked off, the thing is used up, or the pack can take no more */
   if(w.at!==id(P.x,P.y)||obj[id(w.x,w.y)]!==w.o){P.work=null;return false}
-  const t=w.o.t;
-  if(t==='anvil'||t==='loom'||t==='altar'||t==='shrine')return dlg.classList.contains('open');
-  if(!NET.online)return false; /* on your own, P.act says when you are at it */
-  return t==='tree'||t==='rock'||t==='spot'||t==='flax'?S.inv.includes(null):now-w.t<6000;
+  return dlg.classList.contains('open');
 }
+/* ---------- work: chopping, mining and the rest (workscene.js) ---------- */
+const workScene=makeWorkScene({scene,hW,W,hidden:hiddenProps,propAt,redraw:i=>{objDirty.add(i);syncObjs()},sfx:{work:(k,v)=>SFX.work(k,v)},
+  lookOf:k=>{const b=/^belt:(\w+):(\d)$/.exec(k);return b?{piece:b[1],tier:+b[2]}:ensureItem(k).look},
+  here:()=>pl.g.position,quality:()=>({low:Q===QT.low,calm:!!calmQuery?.matches})}),works=workScene.works;
+const paidOff=()=>workScene.paid('me',pl);
+/* frames stop in a hidden tab, so what was half played is dropped on the way back */
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)workScene.resume()});
+/* on your own, what you are doing is P.act */
+function offlineWork(){const a=P.act;if(!a||P.path.length)return null;
+  if(a.type==='light')return{skill:'firemaking',tool:null,x:P.x,y:P.y};
+  if(a.type!=='obj'||!a.o||obj[id(a.x,a.y)]!==a.o||cheb(P.x,P.y,a.x,a.y)>1)return null;
+  const t=a.o.t,at=(skill,tool)=>({skill,tool,x:a.x,y:a.y});
+  if(t==='tree')return S.tools.hatchet<0?null:at('woodcutting','belt:axe:'+(S.tools.hatchet+1));
+  if(t==='rock')return S.tools.pick<0?null:at('mining','belt:pickaxe:'+(S.tools.pick+1));
+  if(t==='spot')return at('fishing',legacySpotKind(a.o.k)==='pike'?'fishing_rod':'small_net');
+  return t==='flax'?at('crafting',null):t==='fire'||t==='range'?at('cooking',null):t==='furnace'?at('smithing',null):null}
+/* your own figure, after it has been walked and posed for anything else */
+let staged; /* the camera rig's own job for you, in development */
+function poseOwnWork(now,dt,still,striking){
+  if(!NET.online&&!offlineMons)works.tell('me',staged!==undefined?staged:offlineWork());
+  return works.update('me',pl,{now,dt,tile:{x:P.x,y:P.y,rot:pRot},still,calm:!!calmQuery?.matches,
+    busy:striking||P.act?.type==='fight'||S.hp<=0||recently(P.threatT,2400)})}
 /* The server does not say what others are doing; one standing idle by a station is taken to be using it. */
 function atStation(x,y){for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const o=inb(x+i,y+j)&&obj[id(x+i,y+j)];if(o&&STATIONS.has(o.t))return true}return false}
 function frame(now){
@@ -2009,12 +2047,14 @@ function frame(now){
     r.f.g.position.set(rx+.5,gh(rx,ry),ry+.5);
     const mv=r.x!==r.px||r.y!==r.py,k=r.swingT?(now-r.swingT)/r.swingDur:2;
     if(mv)r.pace=cheb(r.x,r.y,r.px,r.py)>1?1:0;r.run=(r.run||0)+((mv?r.pace:0)-(r.run||0))*Math.min(1,dt*8);
-    if(mv)r.stopped=now;sling(r.f,!mv&&(r.f.two||r.f.bow)&&now-(r.stopped||0)>700&&!(r.swingT&&now-r.swingT<8000)&&atStation(r.x,r.y));
+    if(mv)r.stopped=now;if(!works.working(r.id))sling(r.f,!mv&&(r.f.two||r.f.bow)&&now-(r.stopped||0)>700&&!(r.swingT&&now-r.swingT<8000)&&atStation(r.x,r.y));
     if(mv)r.rot=lerpAng(r.rot,Math.atan2(r.x-r.px,r.y-r.py),.25);else if(k<1.6&&r.foe)r.rot=lerpAng(r.rot,Math.atan2(r.foe.x-r.x,r.foe.y-r.y),.3);
     r.f.g.rotation.y=r.rot;r.f.arms[1].sh.rotation.z=.07;poseWalk(r.f,r.phase,r.amt,false,r.run);
     if(!mv&&k<(r.f.bow?1.75:1.6))poseFight(r.f,weaponKind(r.eq?.[0]),k,r.rot,r.eq?.[6]);
-    if(r.f.weapon&&!r.f.gripped&&!r.f.slung&&!r.f.whip){r.f.weapon.rotation.set(!mv&&k<1.6?r.f.weapon.userData.aim:r.f.weapon.userData.rest,0,0)
-      if(r.f.weapon.userData.staff)poseStaff(r.f,r.amt,r.phase,!mv&&k<1.6?k:null,r.run)}}
+    const atWork=works.update(r.id,r.f,{now,dt,tile:{x:r.x,y:r.y,rot:r.rot},still:!mv&&Math.hypot(rx-r.x,ry-r.y)<.08,calm:!!calmQuery?.matches,busy:recently(r.swingT,2400)||recently(r.hitT,2400)});
+    if(atWork)r.rot=r.f.g.rotation.y; /* they turn away from the work, not from where they faced before it */
+    if(r.f.weapon&&!r.f.gripped&&!r.f.slung&&!r.f.whip){r.f.weapon.rotation.set(!mv&&k<1.6?r.f.weapon.userData.aim:r.f.weapon.userData.rest,r.f.weapon.userData.roll||0,0)
+      if(r.f.weapon.userData.staff&&!atWork)poseStaff(r.f,r.amt,r.phase,!mv&&k<1.6?k:null,r.run)}}
   /* dress a few newcomers a frame, so a crowd arriving at once never stalls one */
   {let n=0;for(const r of remotes.values())if(r.redress){r.redress=false;equipFigure(r.f,r.eq);if(++n>=3)break}}
   const pdx=ex-pEx,pdy=ey-pEy,pDist=Math.hypot(pdx,pdy);pEx=ex;pEy=ey;
@@ -2034,22 +2074,18 @@ function frame(now){
   walkAmt+=((pDist>.001?1:0)-walkAmt)*Math.min(1,dt*10);
   if(pDist>.004)P.dir=Math.atan2(pdx,pdy);
   pl.g.position.set(ex+.5,py,ey+.5);pRot=lerpAng(pRot,P.dir,Math.min(1,dt*14));pl.g.rotation.y=pRot;
-  let tool=null;
   const striking=recently(P.netSwing,P.swDur||0); /* online the server says when you strike */
-  {
-  sling(pl,working(now,striking));
-  poseWalk(pl,walkPhase,walkAmt,P.act&&P.act.type==='obj'&&!P.path.length,runAmt);pl.torso.scale.y=1+Math.sin(now/600)*.012;
-  const a=P.act,R_=pl.arms[1];
-  const Lf=pl.arms[0];
+  if(!works.working('me'))sling(pl,working(striking));
+  poseWalk(pl,walkPhase,walkAmt,false,runAmt);pl.torso.scale.y=1+Math.sin(now/600)*.012;
   if(striking&&!P.path.length)poseFight(pl,weaponKind(S.eq8[0]),(now-P.swing)/P.swDur,pRot,S.eq8[6]);
-  if(a&&!P.path.length){if(a.type==='fight'){poseFight(pl,wb(),P.swing?(now-P.swing)/P.swDur:2,pRot,S.eq8[6])}
-    else if(a.type==='obj'&&a.o){const ty=a.o.t;if(ty==='tree'||ty==='rock'){tool=ty==='tree'?'hatchet':'pick';const s=swingUp(now);R_.sh.rotation.x=-.45-2*s;R_.el.rotation.x=-.25-.6*s;Lf.sh.rotation.x=-.55-1.45*s;Lf.el.rotation.x=-.5-.3*s;Lf.sh.rotation.z=-.3;pl.torso.rotation.y=.22*s-.08}
-      else if(ty==='spot'){tool='rod';R_.sh.rotation.x=-1.05+Math.sin(now/600)*.06;R_.el.rotation.x=-.5}else if(ty==='fire'||ty==='range'||ty==='furnace'){R_.sh.rotation.x=pl.arms[0].sh.rotation.x=-1;R_.el.rotation.x=pl.arms[0].el.rotation.x=-.4}}}
-  }
-  for(const k in handTools)handTools[k].visible=k===tool;if(wMesh){wMesh.visible=!tool||pl.slung;if(!pl.gripped&&!pl.slung&&!pl.whip)wMesh.rotation.set((P.act&&P.act.type==='fight'||striking)&&!P.path.length?wMesh.userData.aim:wMesh.userData.rest,0,0)}
+  if(P.act?.type==='fight'&&!P.path.length)poseFight(pl,wb(),P.swing?(now-P.swing)/P.swDur:2,pRot,S.eq8[6]);
+  const atWork=poseOwnWork(now,dt,!P.path.length&&pDist<.004&&Math.hypot(ex-P.x,ey-P.y)<.08,striking);
+  if(atWork)P.dir=pRot=pl.g.rotation.y;
+  if(wMesh&&!pl.gripped&&!pl.slung&&!pl.whip)wMesh.rotation.set((P.act&&P.act.type==='fight'||striking)&&!P.path.length?wMesh.userData.aim:wMesh.userData.rest,wMesh.userData.roll||0,0);
   /* an archer's aim is held between shots, so the bow does not drop and rise again every time */
-  if(pl.bow&&!pl.slung&&!tool&&!striking&&!P.path.length&&P.act?.type!=='fight'&&recently(P.netSwing,(P.swDur||0)*2))poseFight(pl,weaponKind(S.eq8[0]),2,pRot);
-  if(wMesh?.userData.staff&&!tool)poseStaff(pl,walkAmt,walkPhase,(P.act&&P.act.type==='fight'||striking)&&!P.path.length?(P.swing?(now-P.swing)/P.swDur:2):null,runAmt);
+  if(pl.bow&&!pl.slung&&!atWork&&!striking&&!P.path.length&&P.act?.type!=='fight'&&recently(P.netSwing,(P.swDur||0)*2))poseFight(pl,weaponKind(S.eq8[0]),2,pRot);
+  if(wMesh?.userData.staff&&!atWork)poseStaff(pl,walkAmt,walkPhase,(P.act&&P.act.type==='fight'||striking)&&!P.path.length?(P.swing?(now-P.swing)/P.swDur:2):null,runAmt);
+  workScene.update(dt);
   layWhips(now);
   for(const m of mons){const g=m.r.g,dying=m.dead&&m.deadAt&&now-m.deadAt<900;g.visible=(!m.dead||dying)&&m.near!==false;if(!g.visible)continue;if(dying){const k=Math.max(0,(now-m.deadAt)/900);g.rotation.z=k*1.4;g.position.y=gh(m.x,m.y)-k*.6;continue}g.rotation.z=0;const mx=m.px+(m.x-m.px)*t,my=m.py+(m.y-m.py)*t;const lung=m.lungeT&&now-m.lungeT<280?Math.sin((now-m.lungeT)/280*Math.PI)*.16:0;g.position.set(mx+.5+Math.sin(m.rot||0)*lung,gh(mx,my),my+.5+Math.cos(m.rot||0)*lung);const mv=m.x!==m.px||m.y!==m.py;
     const tr=m.ag?Math.atan2(P.x-m.x,P.y-m.y):mv?Math.atan2(m.x-m.px,m.y-m.py):m.rot;m.rot=lerpAng(m.rot,tr,.15);g.rotation.y=m.rot;
@@ -2087,6 +2123,7 @@ function frame(now){
   scene.fog.near=dist+6;scene.fog.far=dist+Q.fog;
   camera.updateMatrixWorld();
   CUT.uCutP.value.set(ex+.5,py,ey+.5).applyMatrix4(camera.matrixWorldInverse);CUT.uCutUp.value.set(0,1,0).transformDirection(camera.matrixWorldInverse);
+  CUT.uCutLo.value+=((works.state('me')?.skill==='woodcutting'?1.15:.3)-CUT.uCutLo.value)*Math.min(1,dt*6);
   fadeRoofs(dt,ex+.5,py,ey+.5);
   if(cullNow||frameN%10===0){cull();cullNow=false}
   placeSun();
@@ -2236,7 +2273,9 @@ function debugFigure(name){const r=name?[...remotes.values()].find(r=>r.name===n
 /* every shot and spell now in the air or bursting */
 const debugFlights=()=>[...projectiles.map(p=>({look:p.look,spell:false,t0:p.t0,dur:p.dur,from:p.from.toArray(),to:p.to.toArray(),pos:p.g.position.toArray(),who:p.who})),
   ...spells.slots.filter(s=>s.live).map(s=>({look:s.el,spell:true,t0:s.t0,dur:s.dur,from:s.from.toArray(),to:s.to.toArray(),pos:s.g.position.toArray(),bursting:s.burst.visible,who:s.who}))];
-globalThis.HOLLOWMERE_DEBUG={bursts:()=>spells.hits.filter(h=>h.live).map(h=>({kind:h.kind,t0:h.t0,at:h.mesh.position.toArray()})),splats:()=>splats.map(s=>({t:s.t,d:s.d,me:!!s.me})),figure:debugFigure,slot:k=>S.inv.findIndex(x=>x&&x.id===k),flights:debugFlights,swung:name=>(name?[...remotes.values()].find(r=>r.name===name)?.swingT:P.netSwing)||0,
+globalThis.HOLLOWMERE_DEBUG={bursts:()=>spells.hits.filter(h=>h.live).map(h=>({kind:h.kind,t0:h.t0,at:h.mesh.position.toArray()})),splats:()=>splats.map(s=>({t:s.t,d:s.d,me:!!s.me})),figure:debugFigure,
+  /* what someone is seen to be working at: the server's word, and whether their figure is posed to it */
+  work:name=>{const id=name?[...remotes.values()].find(r=>r.name===name)?.id:'me',i=works.info(id);return{skill:i?.skill??null,tool:i?.tool??null,posed:works.working(id)}},slot:k=>S.inv.findIndex(x=>x&&x.id===k),flights:debugFlights,swung:name=>(name?[...remotes.values()].find(r=>r.name===name)?.swingT:P.netSwing)||0,
   swingLength:name=>(name?[...remotes.values()].find(r=>r.name===name)?.swingDur:P.swDur)||0,remotes:()=>[...remotes.values()].map(r=>({name:r.name,x:r.x,y:r.y,id:r.id,level:r.clvl,eq:r.eq,holding:!!r.f.weapon&&r.f.weapon.visible,struck:!!r.swingT,foe:attackable(r)})),zone:()=>({danger:!!S.danger,level:S.deepLevel||0}),
   /* what a zone packet does, so tests need not walk to the far north */
   setZone:level=>setZone(level>0,level),inspect:name=>{const r=[...remotes.values()].find(r=>r.name===name);if(r)inspect(r)},walkTo:(x,y)=>walkTo(x,y),deepwildY:()=>WG.deepwildY,pos:()=>[P.x,P.y],online:()=>NET.online,hp:()=>S.hp,mons:()=>mons.map(m=>({k:m.k,x:m.x,y:m.y,hp:m.hp,srv:m.srv||0,dead:m.dead})),attackNearest:k=>{let b=null,bd=1e9;for(const m of mons)if(m.k===k&&m.srv&&!m.dead){const d=Math.max(Math.abs(m.x-P.x),Math.abs(m.y-P.y));if(d<bd){bd=d;b=m}}if(b)doMon(b);return b?b.srv:0},inv:()=>S.inv.filter(Boolean).map(x=>x.id+'x'+x.n),xp:k=>S.sk[k],icon:k=>icon(k),eq8:()=>[...S.eq8],skills:()=>SK.map(s=>s[0]),
@@ -2290,7 +2329,15 @@ globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,house
   stock(inv,bank){S.inv=Array.from({length:28},(_,i)=>inv[i]?{id:ensureItem(inv[i]).gd?.key??inv[i],n:1}:null);S.bank=bank.map((id,i)=>(ensureItem(id),{id,n:i%3?1:25}));render()},
   icon:k=>icon(k),iconsBusy:()=>!!iconArt?.busy(),iconStats:()=>iconArt?.stats(),openBank(){openBank()},openShop(){openShop()},tab(t){document.querySelector(`#tabs [data-t=${t}]`).click()},itemKeys:()=>Object.keys(I),
   wear(list){S.eq8=Array(8).fill(null);list.forEach((k,i)=>{if(k){ensureItem(k);S.eq8[i]=k}});syncEqMirror();updateGear();render()},
-  /* meshes in one other player's figure: its draw calls before shadows */
+  /* work, for the pictures and the churn check: what you are told to be at (undefined: whatever you are doing) */
+  job(info){staged=info},
+  works,fx:workScene.fx,
+  hideMons(){for(const m of mons){m.dead=1;m.deadAt=0}},
+  /* sets how far round its swing a worker is */
+  swingTo(who,u,turn=2){const st=works.state(who);if(st){st.ph=turn+u;st.beats=Math.floor(st.ph+.4);st.age=9;st.sync=0;st.pulse=9}},
+  /* uses up, or brings back, a tree or rock as the server would */
+  spend(i){const o=obj[i];if(!srvObj.has(i))srvObj.set(i,o);workScene.usedUp(i,o.t,()=>setObj(i,{t:o.t==='tree'?'stump':'rockx'}));syncObjs()},
+  restore(i){const was=srvObj.get(i);if(was){srvObj.delete(i);workScene.grown(i,()=>setObj(i,was));syncObjs()}},
   note(){dwui.notice(S.deepLevel||0)},
   /* stands beside the nearest thing of a kind and sets to work on it, as a tap would */
   work(type){let b=null,bd=1e9;for(let j=-30;j<=30;j++)for(let i=-30;i<=30;i++){const x=P.x+i,y=P.y+j,o=inb(x,y)&&obj[id(x,y)],d=Math.hypot(i,j);if(o&&o.t===type&&d<bd){bd=d;b={x,y,o}}}
@@ -2314,6 +2361,10 @@ globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,house
   drawsOf(n){let c=0;[...remotes.values()][n].f.g.traverse(o=>{if(o.isMesh&&o.visible)c++});return c},
 
   walk(x,y){P.x=P.px=x;P.y=P.py=y;P.path=[];rEx=null},
+  /* sets off walking, as a tap on the ground would, for the pictures of a stride */
+  go(dx,dy,now){P.px=P.x;P.py=P.y;P.x+=dx;P.y+=dy;P.path=[];lastTick=now},
+  /* your own blow with whatever you wield, `k` of the way through, as at frame time `t` */
+  blow(k,t){P.swDur=1000;P.swing=t-k*1000;P.netSwing=performance.now()},
   at(){return{x:P.x,y:P.y}},
   /* one frame's streaming work without drawing, timed: what a phone's main thread pays on top of the picture */
   step(x,y){const t0=performance.now();P.x=P.px=Math.round(x);P.y=P.py=Math.round(y);frameN++;camT.set(x+.5,0,y+.5);streamFrame(x,y);syncObjs();return performance.now()-t0},
@@ -2390,6 +2441,14 @@ const SFX=(()=>{let ac=null,muted=false;try{muted=localStorage.getItem('hm_mute'
     wildIn(){tone(73,1.1,'sawtooth',.06,-18);tone(110,.9,'triangle',.05,-30,.08);noise(.6,.025);tone(52,1.2,'sine',.12,-10,.02)},wildOut(){tone(392,.3,'sine',.04);tone(523,.45,'sine',.035,0,.14)},
     teleport(){noise(.35,.05);tone(280,.4,'sine',.07,640);tone(560,.35,'triangle',.04,420,.05)},sold(){tone(1320,.06,'square',.04);tone(1760,.1,'square',.04,0,.05);tone(1568,.14,'triangle',.05,0,.11)},
     splash(){noise(.18,.05)},
+    /* work: the bite of an axe, the ring of a pick, and the rest; `v` falls away with distance */
+    work(kind,v=1){if(muted||v<=0)return;const j=.92+Math.random()*.16;
+      if(kind==='woodcutting'){noise(.09,.2*v);tone(150*j,.12,'square',.065*v,-90);tone(640*j,.035,'triangle',.05*v,-320)}
+      else if(kind==='mining'){tone(1850*j,.1,'triangle',.06*v,-420);tone(2750*j,.05,'sine',.035*v,-300,.004);noise(.06,.11*v)}
+      else if(kind==='fishing')noise(.2,.05*v);else if(kind==='crafting')noise(.05,.035*v);
+      else if(kind==='smithing')noise(.14,.045*v);else if(kind==='firemaking')noise(.035,.05*v);
+      else if(kind==='fall'){noise(.3,.05*v);noise(.45,.15*v,.95);tone(70,.4,'sine',.14*v,-25,.97)}
+      else if(kind==='crumble'){noise(.32,.15*v);tone(95,.22,'triangle',.08*v,-45)}},
     /* a whip: the air parting as the lash goes over, then the snap */
     crack(at=0){if(muted)return;const c=ctx();if(!c)return;noise(.22,.035,Math.max(0,at-.2));const t0=c.currentTime+at,len=(c.sampleRate*.07)|0,buf=c.createBuffer(1,len,c.sampleRate),ch=buf.getChannelData(0);for(let i=0;i<len;i++)ch[i]=(Math.random()*2-1)*(1-i/len)**6;const src=c.createBufferSource();src.buffer=buf;const f=c.createBiquadFilter();f.type='highpass';f.frequency.value=1500;const g=c.createGain();g.gain.value=.34;src.connect(f);f.connect(g);g.connect(c.destination);src.start(t0);tone(2400,.035,'triangle',.05,-2000,at)},quest(){tone(392,.14,'triangle',.07);tone(587,.2,'triangle',.07,0,.12)},error(){tone(140,.09,'square',.028,-30)},
     eat(){tone(300,.07,'sine',.09,-120);tone(240,.07,'sine',.08,-80,.08)},coin(){tone(1320,.06,'square',.04);tone(1760,.1,'square',.04,0,.05)},
@@ -2403,8 +2462,8 @@ addEventListener('pointerdown',()=>SFX.unlock(),{once:true});addEventListener('k
 const ON_SRV=o=>['tree','rock','spot','flax','furnace','range','fire','chest','patch','pavilion','booth','board'].includes(o.t)||(o.t==='npc'&&(o.k==='banker'||o.k==='trader'||o.k==='broker'));
 const srvObj=new Map();let pendingPick=null;
 function objState(i,st){const o=obj[i];
-  if(st==='depleted'){if(!srvObj.has(i))srvObj.set(i,o);const b=srvObj.get(i);setObj(i,b&&b.t==='tree'?{t:'stump'}:b&&b.t==='rock'?{t:'rockx'}:null)}
-  else if(st==='ready'){if(srvObj.has(i)){setObj(i,srvObj.get(i));srvObj.delete(i)}}
+  if(st==='depleted'){if(!srvObj.has(i))srvObj.set(i,o);const b=srvObj.get(i);workScene.usedUp(i,o?.t,()=>setObj(i,b&&b.t==='tree'?{t:'stump'}:b&&b.t==='rock'?{t:'rockx'}:null))}
+  else if(st==='ready'){if(srvObj.has(i)){const was=srvObj.get(i);srvObj.delete(i);workScene.grown(i,()=>setObj(i,was))}}
   else if(st==='fire'){if(!srvObj.has(i))srvObj.set(i,o);setObj(i,{t:'fire'})}
   else if(st==='none'&&o&&o.t==='fire'){setObj(i,srvObj.has(i)?srvObj.get(i):null);srvObj.delete(i)}}
 const grounds=new Map();
@@ -2416,7 +2475,7 @@ function srvMonAdd(sid,kind,x,y,hp){if(srvMons.has(sid))return;const k=SRVK[kind
 /* A new connection is told everything afresh. What an older one left behind would sit there as ghosts, or
    stand in the way of the new news about the same creature or player. */
 function forgetServerView(){for(const m of[...srvMons.values()]){scene.remove(m.r.g);const i=mons.indexOf(m);if(i>=0)mons.splice(i,1)}srvMons.clear();
-  for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();syncObjs()}
+  workScene.clear();for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();syncObjs()}
 function srvMonGone(sid){const m=srvMons.get(sid);if(!m)return;srvMons.delete(sid);const rm=()=>{scene.remove(m.r.g);const i=mons.indexOf(m);if(i>=0)mons.splice(i,1)};if(m.dead)setTimeout(rm,950);else rm()}
 function groundAdd(gid,k,q,x,y){if(grounds.has(gid))return;const m=dropModel(k,ensureItem(k),((x*7+y*13)%7-3)*.12);const y0=hW(x+.5,y+.5)+.015;m.position.set(x+.5,y0,y+.5);scene.add(m);grounds.set(gid,{k,q,x,y,m,y0})}
 function groundGone(gid){const g=grounds.get(gid);if(g){scene.remove(g.m);clearDrop(g.m);grounds.delete(gid)}}
@@ -2455,12 +2514,13 @@ function onGame(p){
       const blow=landing.get(kind+':'+hid)?.shift(),at=now+(blow?.land??190);
       if(blow?.fx&&dmg>0){const a=shotPos(...blow.from),b=shotPos(kind===0?0:1,hid);if(a&&b)spells.hit(blow.fx,hitPoint(a,b,_hit),at,Math.atan2(b.x-a.x,b.y-a.y))}
       if(kind===0){const m=srvMons.get(hid);if(!m)continue;splat(m.x,m.y,dmg,0,at);m.hp=left;m.ag=1;m.hitT=now;if(left<=0){m.dead=1;m.deadAt=at}} /* it falls when the blow gets there */
-      else if(hid===myId){splat(P.x,P.y,dmg,1,at);P.hitT=at;S.hp=left;dirty=true}else{const r=remotes.get(hid);if(r)splat(r.x,r.y,dmg,1,at)}}return}
+      else if(hid===myId){splat(P.x,P.y,dmg,1,at);P.hitT=at;S.hp=left;dirty=true}else{const r=remotes.get(hid);if(r){splat(r.x,r.y,dmg,1,at);r.hitT=now}}}return}
   if(p.t==='shots'){for(const[fromKind,fromId,toKind,toId,look]of p.list)spawnShot(fromKind,fromId,toKind,toId,look);return}
+  if(p.t==='work'){works.tell(p.id===myId?'me':p.id,p.skill?p:null);return}
+  if(p.t==='worked'){const me=p.id===myId;workScene.paid(me?'me':p.id,me?pl:remotes.get(p.id)?.f);return}
   if(p.t==='hp'){S.hp=p.hp;render();return}
-  if(p.t==='died'){SFX.die();P.path=[];P.act=null;P.x=P.px=p.x;P.y=P.py=p.y;return}
+  if(p.t==='died'){SFX.die();works.tell('me',null);P.path=[];P.act=null;P.x=P.px=p.x;P.y=P.py=p.y;return}
   if(p.t==='items'){S.inv=Array(28).fill(null);for(const[sl,k,q]of p.inv){ensureItem(k);S.inv[sl]={id:k,n:q}}
-    if(P.work)P.work.t=performance.now();
     S.eq8=Array(8).fill(null);for(const[sl,k]of p.equip){ensureItem(k);if(sl>=0&&sl<8)S.eq8[sl]=k}syncEqMirror();
     S.tools={hatchet:-1,pick:-1};render();
     if(ctx==='bank')openBank();
@@ -2514,7 +2574,7 @@ const handlers={game:onGame,
     tick();P.px=ox;P.py=oy;remoteTick(t);lastTick=performance.now();syncObjs()},
   chat(from,ch,text){msg(`${ch==='global'?'[World] ':''}${from}: ${text}`,'chat',ch!=='system'&&from!==myName?from:'');if(ch!=='system')setBubble(from,text)},
   error(code,m){if(code==='cannot_move'){P.path=[];P.act=null}msg(m,'bad')},
-  closed(r){if(r!=='reconnecting')inSession=false;closeForum();closeReport();watchReports(false);$('netst').textContent=r==='reconnecting'?'Reconnecting…':'Offline';$('netst').className=r==='reconnecting'?'wait':'';const ab=$('adminbtn');if(ab)ab.style.display='none';myBubble=null;const ls=$('lsrv');if(ls){ls.className='srv';ls.querySelector('b').textContent=r==='reconnecting'?'Reconnecting':'Offline'}if(r!=='reconnecting'){$('chatin').hidden=true;for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();goOfflineMons();S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');syncObjs();try{load(JSON.parse(blank));load(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){}render();msg(r==='logged_in_elsewhere'?'You logged in somewhere else.':r==='kicked_by_staff'?'Staff have disconnected you. You can log in again unless your account is banned.':'Disconnected from the server. You can keep playing offline.','bad')}}};
+  closed(r){if(r!=='reconnecting')inSession=false;workScene.clear();closeForum();closeReport();watchReports(false);$('netst').textContent=r==='reconnecting'?'Reconnecting…':'Offline';$('netst').className=r==='reconnecting'?'wait':'';const ab=$('adminbtn');if(ab)ab.style.display='none';myBubble=null;const ls=$('lsrv');if(ls){ls.className='srv';ls.querySelector('b').textContent=r==='reconnecting'?'Reconnecting':'Offline'}if(r!=='reconnecting'){$('chatin').hidden=true;for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();goOfflineMons();S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');syncObjs();try{load(JSON.parse(blank));load(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){}render();msg(r==='logged_in_elsewhere'?'You logged in somewhere else.':r==='kicked_by_staff'?'Staff have disconnected you. You can log in again unless your account is banned.':'Disconnected from the server. You can keep playing offline.','bad')}}};
 $('chatin').addEventListener('keydown',e=>{if(e.key!=='Enter')return;const v=e.target.value.trim();if(!v)return;if(v==='/give'&&NET.online&&myRole==='admin'){e.target.value='';openAdmin('give');return}const g=v.startsWith('/g ');NET.chat(g?v.slice(3):v,g?'global':'local');e.target.value=''});
 function closeLogin(){$('login').classList.remove('open')}
 function openNews(){dialog(`<h2>Wyrdmere News</h2><p><b style="color:var(--gold)">Wyrdmere is live.</b> The realm is open: create an account, confirm your email, and your character saves on the server — log in on any device and carry on where you left off.</p><p><b>The great widening.</b> The realm is many times larger, with the same towns and villages spread across it, so everyone wakes in Hollowmere. Your items, bank and levels are safe, and anything you had growing is back in your bank as seed.</p><p><b>The Deepwild lies north.</b> Skull signs mark the line. Past it other players can attack you, and it grows deadlier the further you go.</p><p class="muted">Also new: every weapon and suit of armour redrawn, two-handed fighting, furnished buildings, new woods and wilds, pictures of the real items in your pack, and a Report button for players and posts.</p>`,null)}

@@ -70,6 +70,14 @@ export const ServerPacket = z.discriminatedUnion('t', [
    * existed simply ignores it; widening the `add` tuple would have broken such a tab's tick.
    */
   z.object({ t: z.literal('gear'), id, eq: z.array(z.string().max(64).nullable()).length(8) }),
+  /**
+   * What a player is busy with, sent to them and to everyone who can see them when they get to work, change what
+   * they are at, or stop (`skill` null). `tool` is the item doing the work, for the figure's hands; x, y is the
+   * tree, rock, pool or fire. Its own packet for the same reason as `gear`.
+   */
+  z.object({ t: z.literal('work'), id, skill: z.string().max(20).nullable(), tool: z.string().max(64).nullable(), x: coord, y: coord }),
+  /** One attempt at the work has just paid off, so the client can land the blow: the tree shakes, the rock chips. */
+  z.object({ t: z.literal('worked'), id }),
   z.object({ t: z.literal('chat'), from: z.string(), channel: z.enum(['local', 'global', 'system']), text: z.string() }),
   /** Full snapshot of the pack and worn items, sent after every change. */
   z.object({ t: z.literal('items'), inv: z.array(z.tuple([z.number().int(), z.string(), z.number().int()])), equip: z.array(z.tuple([z.number().int(), z.string()])) }),

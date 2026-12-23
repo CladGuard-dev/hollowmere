@@ -5,6 +5,7 @@ import { loadGameData, METALS } from '@hollowmere/game-data';
 import { figureParts } from '../src/models/figure.js';
 import { weaponGeo, shieldPreview } from '../src/models/gear/index.js';
 import { MELEE_PIECES } from '../src/models/gear/melee.js';
+import { TOOL_PIECES } from '../src/models/gear/tools.js';
 
 globalThis.THREE.Mesh = class { constructor(geometry) { this.geometry = geometry; } };
 globalThis.THREE.MeshStandardMaterial = class {};
@@ -17,8 +18,10 @@ const total = (parts) => Object.values(parts).reduce((n, g) => n + tris(g), 0);
 const finite = (g) => ['position', 'color', 'surf'].every((k) => g.attributes[k].array.every(Number.isFinite));
 /** A fingerprint of shape alone: corner positions to the millimetre, colour left out. */
 const shape = (geos) => geos.map((g) => Array.from(g.attributes.position.array, (v) => Math.round(v * 1000)).join()).join('|');
+/** What is drawn in the hand rather than worn on the figure. Axes and pickaxes can be wielded too. */
+const HELD = [...MELEE_PIECES, ...TOOL_PIECES];
 const geometry = (item) => {
-  if (MELEE_PIECES.includes(item.look.piece)) return [weaponGeo(item.look)];
+  if (HELD.includes(item.look.piece)) return [weaponGeo(item.look)];
   return Object.values(figureParts(LOOK, { [item.equip.slot]: worn(item.look) }));
 };
 
@@ -28,7 +31,7 @@ test('every metal item builds finite geometry within its triangle budget', () =>
   for (const item of items) {
     const geos = geometry(item);
     assert.ok(geos.every((g) => g && tris(g) > 0 && finite(g)), item.key);
-    if (MELEE_PIECES.includes(item.look.piece)) assert.ok(tris(geos[0]) <= 700, `${item.key}: ${tris(geos[0])}`);
+    if (HELD.includes(item.look.piece)) assert.ok(tris(geos[0]) <= 700, `${item.key}: ${tris(geos[0])}`);
     else assert.ok(geos.reduce((n, g) => n + tris(g), 0) - bare <= 1500, `${item.key} adds too much`);
   }
 });
@@ -47,7 +50,7 @@ test('a full metal set keeps the figure under 9,000 triangles and adds no meshes
 test('no two metal items share a shape', () => {
   const seen = new Map();
   const distinct = new Map(items.map((i) => [`${i.look.tier} ${i.look.piece} ${!!i.look.heavy}`, i])); // named blades borrow their tier's shape
-  assert.equal(distinct.size, METALS.length * 20);
+  assert.equal(distinct.size, METALS.length * 22); // the twenty pieces of kit, and the axe and pickaxe that can be wielded
   for (const item of distinct.values()) {
     const key = shape(geometry(item));
     assert.ok(!seen.has(key), `${item.key} has the same shape as ${seen.get(key)}`);
