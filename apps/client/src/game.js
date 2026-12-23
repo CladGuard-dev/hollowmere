@@ -2039,7 +2039,7 @@ function frame(now){
   /* offlineMons means "the server owns the world": it stays set while reconnecting, when nothing local may run */
   /* nor does the offline game run behind the start screen */
   if(!NET.online&&!offlineMons&&now-lastTick>=TICK&&!$('login').classList.contains('open')){if(now-lastTick>TICK*5)lastTick=now;else lastTick+=TICK;tick();syncObjs()}
-  const dt=Math.min(.05,(now-lastNow)/1000);lastNow=now;U.uTime.value=now/1000;frameN++;
+  const dt=Math.max(0,Math.min(.05,(now-lastNow)/1000));lastNow=now;U.uTime.value=now/1000;frameN++;
   const t0=(now-lastTick)/TICK;let t=Math.min(1,t0);
   if(t0>1&&(P.x!==P.px||P.y!==P.py))t=Math.min(t0,1.35); /* late tick: keep gliding instead of freezing mid-step */
   let ex=P.px+(P.x-P.px)*t,ey=P.py+(P.y-P.py)*t;
