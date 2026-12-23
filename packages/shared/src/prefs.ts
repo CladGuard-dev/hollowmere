@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 /** How many loadouts a character may keep, and how long a name may be. */
 export const PRESET_SLOTS = 5;
+/** The most anyone can hold: the server allows the extra ones by Renown (renown.ts). */
+export const PRESET_SLOTS_MAX = 10;
 export const PRESET_NAME_MAX = 24;
 /** Named loot rules per list. Small enough that the whole filter fits in one client packet. */
 export const LOOT_RULES_MAX = 20;

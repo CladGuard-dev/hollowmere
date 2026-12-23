@@ -11,3 +11,4 @@ export * from './rates.js';
 export * from './fair.js';
 export * from './magic.js';
 export * from './economy.js';
+export * from './renown.js';

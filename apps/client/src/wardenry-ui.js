@@ -1,9 +1,11 @@
 // Wardenry: the contract you carry, the Warden Masters and the Bounty Ledger. The server decides every
 // part of it; this draws what it says and asks for things. game.js hands in the few things only it knows.
-import { BLOCK_COST, BLOCK_SLOT_RENOWN, MASTERS, SATCHEL_SIZE, SIGNATURE, SKIP_COST, blockSlots, masterOf, streakMultiplier, targetOf } from '@hollowmere/game-data';
+import { BLOCK_COST, MASTERS, SATCHEL_SIZE, SIGNATURE, SKIP_COST, masterOf, streakMultiplier, targetOf } from '@hollowmere/game-data';
+import { RENOWN_AT, blockSlots } from '@hollowmere/shared';
 import './wardenry.css';
 
 const SIZE = 192;
+const BLOCK_SLOT_RENOWN = [RENOWN_AT.hearth, RENOWN_AT.seasoned, RENOWN_AT.seasoned];
 /** Drawings for the signature gear that is carried rather than worn. */
 const draw = (d) => `<svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">${d}</svg>`;
 const GLYPH = {

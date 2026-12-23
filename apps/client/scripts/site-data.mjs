@@ -2,9 +2,9 @@
 //   node scripts/site-data.mjs     (after pnpm build) writes src/site/map-data.json and the gen blocks in guide.html
 // test/site-data.test.js runs the same functions and fails when the committed files have gone stale.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { loadGameData, METALS, WOODS, HIDES, FABRICS, TIER_LEVELS } from '@hollowmere/game-data';
+import { loadGameData, METALS, WOODS, HIDES, FABRICS, TIER_LEVELS, COURT_DEED, RENOWN_BY_TIER, standingRule } from '@hollowmere/game-data';
 import { teleportTable, INVENTORY_SLOTS, BANK_SLOTS, TICK_MS, RUN_TILES_PER_TICK, DEEPWILD_TELEPORT_MAX_LEVEL, xpForLevel, levelForXp, teleportXp, combatXp, hitpointsXp, BELT_ALL, showStat, LISTING_SLOTS, EXCHANGE_TAX_TEXT, STANDING } from '@hollowmere/shared';
-import { World, spawnMonsters, deepwildLevel, DEEPWILD_BAND, loadWorld, hallOf } from '@hollowmere/world';
+import { World, spawnMonsters, deepwildLevel, DEEPWILD_BAND, loadWorld, hallOf, courtyardOf } from '@hollowmere/world';
 
 const source = (path) => readFileSync(new URL(`../../server/src/${path}`, import.meta.url), 'utf8');
 /** A number (or other text) that only the server's code holds. Throws when the code no longer reads that way. */
@@ -15,6 +15,7 @@ function inCode(path, pattern) {
 }
 
 const game = loadGameData();
+const rule = standingRule(game);
 const data = loadWorld();
 const world = new World(data);
 const item = (k) => { const i = game.itemMap.get(k); if (!i) throw new Error(`site-data: no item ${k}`); return i; };
@@ -47,6 +48,21 @@ function survey() {
     if (what) { const s = nearest(x, y); if (dist(s, x, y) <= s.r + 12) fitted.get(s.name).add(what); }
   }
   return { objects, fitted };
+}
+
+/** The starter courtyard, for the map. */
+function courtMark() {
+  const c = courtyardOf(data);
+  return { x: c.gate.x, y: c.gate.y, name: c.name, near: data.start.name };
+}
+
+/** Quests the website must not mention: the final one is a secret until a player finds it. */
+const SECRET = new Set(['S20']);
+/** Who hands a quest out, in the words the game's own journal uses. */
+function giverNames() {
+  const m = /const WHO = (\{.*\});/.exec(readFileSync(new URL('../src/deeds-ui.js', import.meta.url), 'utf8'));
+  if (!m) throw new Error('site-data: WHO not found in src/deeds-ui.js; check the guide still tells the truth');
+  return Object.fromEntries([...m[1].matchAll(/(\w+): '([^']*)'/g)].map(([, k, v]) => [k, v]));
 }
 
 /** The Revel Hall's door, for the map. */
@@ -97,6 +113,7 @@ export function mapData() {
     deepest: 1 + Math.floor((data.deepwildY - 1) / DEEPWILD_BAND),
     places, gather, monsters,
     hall: hallMark(),
+    court: courtMark(),
     shrines: data.shrines.map(([x, y, element]) => ({ x, y, element, near: nearest(x, y).name })),
   };
 }
@@ -167,7 +184,19 @@ export function guideBlocks() {
   const tp = teleportTable(data.settlements);
   const revel = (name, re) => +inCode('engine/revelRules.ts', re).replaceAll('_', '');
 
+  const court = game.deedMap.get(COURT_DEED);
+  const reward = list([`${court.reward.coins} coins`, ...court.reward.items.map(([k, n]) => `${n > 1 ? `${n} × ` : 'a '}${esc(item(k).name.toLowerCase())}`)]);
+  const courtBlock = `<ol>${court.steps.map((s) => `<li>${esc(s.text)}</li>`).join('')}</ol><p>Wren sends you off with ${reward}. Characters made before the yard existed can walk in through its gate and do the same, whenever they like.</p>`;
+
+  const who = giverNames();
+  const cap = (t) => t[0].toUpperCase() + t.slice(1);
+  const skillName = (id) => game.skills.find((k) => k.id === id).name;
+  const needsOf = ({ requires: r }) => list([...r.skills.map(([k, l]) => `${skillName(k)} ${l}`), ...(r.combat ? [`combat level ${r.combat}`] : []), ...r.deeds.map((id) => game.deedMap.get(id).name), ...(r.renown ? [`${r.renown} Renown`] : [])]);
+  const listed = game.deeds.filter((q) => q.id !== COURT_DEED && !SECRET.has(q.id));
+  const questBlock = `<table class="quests"><thead><tr><th scope="col">Quest</th><th scope="col">Speak to</th><th scope="col">You need</th><th scope="col">Renown</th></tr></thead><tbody>${listed.map((q) => `<tr><th scope="row">${esc(q.name)}</th><td data-h="Speak to">${esc(cap(who[q.giver.npc] ?? q.giver.npc))} in ${esc(q.giver.home)}</td><td data-h="You need">${esc(cap(needsOf(q) || 'nothing'))}</td><td data-h="Renown">${RENOWN_BY_TIER[q.tier]}</td></tr>`).join('')}</tbody></table>`;
+
   const facts = {
+    errandRenown: RENOWN_BY_TIER.errand,
     revelMin: revel('min', /MIN_PARTY_VALUE: ([\d_]+)/).toLocaleString('en-GB'),
     revelCount: Math.round(revel('count', /COUNTDOWN_TICKS: ([\d_]+)/) * TICK_MS / 1000),
     revelWait: Math.round(+inCode('engine/revelRules.ts', /COOLDOWN_MS: (\d+) \* 60_000/)),
@@ -175,7 +204,7 @@ export function guideBlocks() {
     coins: kit.find((k) => k[0] === 'coins')[1], settlements: map.places.length, quest: quest.name,
     run: RUN_TILES_PER_TICK === 2 ? 'twice' : `${RUN_TILES_PER_TICK} times`,
     gem, private: secs(priv), public: secs(pub), fight: Math.round(fight * TICK_MS / 1000), tpMax: DEEPWILD_TELEPORT_MAX_LEVEL,
-    band: DEEPWILD_BAND, deepest: map.deepest, tradeReach, listings, newListings: LISTING_SLOTS.fresh, tax: EXCHANGE_TAX_TEXT, standingRenown: STANDING.renown, standingTotal: STANDING.totalLevel, tpXp, styleXp, hpXp,
+    band: DEEPWILD_BAND, deepest: map.deepest, tradeReach, listings, newListings: LISTING_SLOTS.fresh, tax: EXCHANGE_TAX_TEXT, standingNeed: rule.totalLevel ? `${rule.renown} Renown and a total level of ${rule.totalLevel}` : `${rule.renown} Renown`, tpXp, styleXp, hpXp,
     crit: Math.round(crit * 100), pierceMace: Math.round(pierceMace * 100), pierceBolt: Math.round(pierceBolt * 100),
     weak: Math.round((weak - 1) * 100), resist: Math.round((1 - resist) * 100),
     foundCity: found[0], foundTown: found[1], foundVillage: found[2],
@@ -252,7 +281,7 @@ export function guideBlocks() {
 
   const teleports = `<table class="tp"><thead><tr><th scope="col">Teleport to</th><th scope="col">Kind</th><th scope="col">Magic level</th></tr></thead><tbody>${tp.map((t) => `<tr><th scope="row">${esc(t.name)}</th><td>${t.type[0].toUpperCase() + t.type.slice(1)}</td><td>${t.level}</td></tr>`).join('')}</tbody></table>`;
 
-  return { facts, blocks: { starter, tools, skills, strip, tiers, needs, weights, weapons: weapons + whipRows, beasts, crops, teleports }, icons: [...icons].sort() };
+  return { facts, blocks: { court: courtBlock, quests: questBlock, starter, tools, skills, strip, tiers, needs, weights, weapons: weapons + whipRows, beasts, crops, teleports }, icons: [...icons].sort() };
 }
 
 /** guide.html with every <!--gen:x--> block and data-f="x" number brought up to date. */

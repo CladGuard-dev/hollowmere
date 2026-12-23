@@ -1,0 +1,22 @@
+# Renown rewards and the 10-Renown gate
+
+Renown is the total of finished quests. Numbers live in `packages/shared/src/renown.ts`; the server enforces them.
+
+| Renown | Reward | Where |
+|---|---|---|
+| 10 | Raw goods may be sold and traded, 10 board places, rich rocks and trees open | gate, below |
+| 15 | Name a settlement as home and wake there on death; 1 Wardenry block slot | `engine/perks.ts`, `blockSlots()` |
+| 30 | Weekly lamp at the Elderspire shrine: 125 XP per Renown to the lowest skill (resets Monday 00:00 UTC) | `engine/perks.ts` |
+| 45 | Exchange tax 1% (was 1.5%), brokers and board | `exchangeTaxBp()` |
+| 60 | Cinderlea, Kestrelgate, Varnholt teleports need no Magic level (no Magic XP when below it) | `teleportWaived()` |
+| 100 | Mining, woodcutting and fishing 5% faster | `gatherBoost()` |
+| 150 | 10 loadouts; 3 block slots | `presetSlots()`, `blockSlots()` |
+| 200 | Relicblade assembly 25% off | `assemblyFee()`, for the Relicblade work to call |
+| 280 | Chronicle Cape, earned by the final quest (S20); it is built with that quest, not here | the final quest's `engine/finale.ts` |
+
+The spec's two teleport rewards (15 and 60) were changed because teleports are free to everyone.
+
+## The gate
+`standingRule()` (game-data `gate.ts`) keeps the first rule (3 Renown and total level 75) while the errands in the
+game add up to less than 10 Renown, then switches to 10 Renown by itself. The first time the server starts with the
+gate open, `openGate()` gives every account that has played a pass for good (table `renown_gate`, migration 0022).

@@ -160,9 +160,6 @@ export const wardenRecipes: In<typeof Recipe>[] = [
 export function streakMultiplier(streak: number) {
   return streak % 100 === 0 ? 25 : streak % 50 === 0 ? 15 : streak % 25 === 0 ? 10 : streak % 10 === 0 ? 5 : 1;
 }
-/** Creature families you may refuse: one slot from 15 Renown, three from 150. */
-export const blockSlots = (renown: number) => (renown >= 150 ? 3 : renown >= 15 ? 1 : 0);
-export const BLOCK_SLOT_RENOWN = [15, 150, 150] as const;
 /** Marks to throw a contract back without breaking your streak, and to strike a creature from your list. */
 export const SKIP_COST = 20;
 export const BLOCK_COST = 30;
