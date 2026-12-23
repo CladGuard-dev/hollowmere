@@ -84,7 +84,7 @@ main{flex:1;padding:34px 0 50px}
 .paper .news{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px}
 .news article img,.shots img{display:block;width:100%;aspect-ratio:3/2;object-fit:cover;border:4px solid #4a2f18;box-shadow:0 3px 8px #0006}
 .news h3{font-size:19px;margin:10px 0 2px}.news p{margin:4px 0}
-.shots{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}.shots figure{margin:0}.shots figcaption{padding-top:6px;color:var(--dim);text-align:center}
+.shots{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}.shots figure{margin:0}.shots figcaption{padding-top:6px;color:var(--dim);text-align:center}
 .paper h1,.paper h2{font-size:clamp(24px,3vw,32px);margin:14px 0 6px}
 
 @media(max-width:900px){
