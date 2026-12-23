@@ -147,6 +147,7 @@ describe('1: the Exchange broker cannot be farmed for coins', () => {
     expect(ctx.gameplay.market.entries.size).toBe(size);
     expect(pl.count('burnt_fish')).toBe(1);
     expect(pl.count('coins')).toBe(0);
+    Object.assign(ctx.gameplay.market.entry('coal')!, { stock: 60 }); // the brokers start with no raw goods
     const before = { ...ctx.gameplay.market.entries.get('coal')! };
     await pl.h({ t: 'shop', action: 'buy', item: 'coal', qty: 5 });
     expect(pl.said(/afford/)).toBe(true);

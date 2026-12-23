@@ -4,7 +4,7 @@ Live since 21 December 2026. Commands run from the repo root with `flyctl` signe
 
 | Piece | Name |
 |---|---|
-| Client | Netlify site, https://hollowmere-game-ohuz.netlify.app (built from `apps/client` by `netlify.toml`) |
+| Client | Netlify site, https://wyrdmere.co.uk (also https://hollowmere-game-ohuz.netlify.app) (built from `apps/client` by `netlify.toml`) |
 | Server | Fly app `hollowmere-server`, region `lhr` |
 | Database | `hollowmere-db` (Postgres) |
 | Redis | `hollowmere-redis` (only rate limiting uses it; it holds nothing that needs backing up) |
@@ -40,7 +40,7 @@ On a deploy the server tells players it is restarting, saves everyone and exits,
 
 ## Settings
 
-Netlify site environment: `VITE_SERVER_URL` = the server origin (`https://hollowmere-server.fly.dev`). It is read at build time, so redeploy after changing it.
+Netlify site environment: `VITE_SERVER_URL` = the server origin (`https://api.wyrdmere.co.uk`, which is the Fly app's own certificate and DNS name). It is read at build time, so redeploy after changing it.
 
 Fly secrets (`fly secrets list -a hollowmere-server` shows names only; never commit values):
 
@@ -49,7 +49,7 @@ Fly secrets (`fly secrets list -a hollowmere-server` shows names only; never com
 | `DATABASE_URL`, `REDIS_URL` | the two stores |
 | `JWT_SECRET` | 32+ random characters; changing it signs everyone's access tokens out |
 | `SMTP_URL`, `MAIL_FROM` | confirmation and password-reset email |
-| `PUBLIC_ORIGIN` | exactly the client's origin; CORS and email links use it |
+| `PUBLIC_ORIGIN` | set by the deploy workflow, with `MAIL_FROM`: exactly the client's origin; CORS and email links use it |
 | `EXTRA_ORIGINS` (in fly.toml, not a secret) | other addresses the client is served from, comma separated |
 | `COOKIE_SAMESITE` | must be `none` while the client is on netlify.app and the server on fly.dev, or sessions end after 15 minutes |
 

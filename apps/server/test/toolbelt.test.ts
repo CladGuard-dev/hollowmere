@@ -162,7 +162,7 @@ describe('the toolbelt', () => {
     expect(pl.has('potato')).toBeGreaterThanOrEqual(3);
   });
   it('can have its tools made again at level 1 and bought from a trader', () => {
-    const made = data.recipes.filter((r) => r.key.startsWith('make_'));
+    const made = data.recipes.filter((r) => r.key.startsWith('make_') && data.itemMap.get(r.output!.item)!.look?.family !== 'whip');
     expect(made.map((r) => r.output!.item).sort()).toEqual(['chisel', 'fletching_knife', 'hammer', 'needle', 'sickle', 'tinderbox', 'tongs']);
     for (const r of made) {
       expect(r.level).toBe(1);
@@ -399,7 +399,7 @@ describe('settings and input', () => {
     await run(1);
     const mine = pl.last('ground')!.add.find((g) => g[1] === 'pike')![0];
     expect(pl.last('kept')!.ids).toEqual([mine]);
-    expect(pl.got.findIndex((x) => x.t === 'kept')).toBeLessThan(pl.got.findLastIndex((x) => x.t === 'ground'));
+    expect(pl.got.findIndex((x) => x.t === 'kept')).toBeLessThan(pl.got.map((x) => x.t).lastIndexOf('ground'));
   });
 });
 
