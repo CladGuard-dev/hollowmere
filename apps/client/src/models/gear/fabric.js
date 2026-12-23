@@ -5,6 +5,7 @@
 // Robe skirts are written into the thigh and shin bones, one half each, so they open with the stride.
 import { loft, band, bevel as solid, faceZ, faceX, faceY, ngon, rivet, OCT } from './forge.js';
 import { GLOW, tone, hash3 } from '../kit.js';
+import { oneFaced } from './cape.js';
 
 /* [roughness, metalness, emissive floor, wear]: the floor keeps dark cloth from crushing to black at night. */
 // Trim and edges wear by direction (wear 1): bright only where the sky catches them, broken along their length.
@@ -915,7 +916,7 @@ export function cape(P, w, x) {
   const lining = (i, j) => { const p = at(i, j); return [p[0], p[1], p[2] + TH]; };
   P.mud = 0.62;
   const base = t === 6 ? m.accent : m.cloth, inner = tone(m.fold, 0.82), gap = (i, j) => t === 8 && j >= 2 && (i === 3 || i === 4);
-  const sheet = (a, b, c, d, col, front) => { const q = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2 + front]; P.tri(a, b, c, col, CL, q); P.tri(a, c, d, col, CL, q); };
+  const outside = oneFaced(CL), sheet = (a, b, c, d, col, front) => { const q = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2 + front]; P.tri(a, b, c, col, outside, q); P.tri(a, c, d, col, outside, q); };
   for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
     if (gap(i, j)) continue; // split to the middle of the back
     const hem = j === rows - 1 && t >= 2 && t !== 6, col = hem ? (t === 4 ? m.accent : tone(m.trim, 0.72)) : i % 2 ? tone(base, 1.12) : tone(base, 0.74);
