@@ -2229,7 +2229,7 @@ window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.ho
 /* ---------- online play ---------- */
 /* for the end-to-end tests, read only: how a figure (yours, or another player's by name) holds its weapon */
 function debugFigure(name){const r=name?[...remotes.values()].find(r=>r.name===name):null,f=name?r?.f:pl;if(!f)return null;
-  const w=f.weapon,at=v=>v.toArray().map(n=>+n.toFixed(3)),o={held:f.weaponKey||null,weapon:!!w&&!!w.parent&&w.visible,two:f.two||null,bow:f.bow?.piece||null,gripped:!!f.gripped,worn:f.worn||[],feet:at(f.g.position)};
+  const w=f.weapon,at=v=>v.toArray().map(n=>+n.toFixed(3)),o={held:f.weaponKey||null,weapon:!!w&&!!w.parent&&w.visible,two:f.two||null,bow:f.bow?.piece||null,whip:f.whip?.kind||null,gripped:!!f.gripped,worn:f.worn||[],feet:at(f.g.position)};
   if(w){f.g.updateMatrixWorld(true);o.hand=f.arms.findIndex(a=>a.el===w.parent);o.grip=at(w.getWorldPosition(new THREE.Vector3()));
     o.hands=f.arms.map(a=>at(a.el.localToWorld(new THREE.Vector3(0,-.3,.01))));if(w.userData.staff)o.head=at(w.localToWorld(new THREE.Vector3(0,w.geometry.userData.head,0)))}
   return o}

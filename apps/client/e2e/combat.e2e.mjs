@@ -3,6 +3,7 @@
 // levels and ammunition are written straight into the database; the server has no way to grant them.
 // Needs PostgreSQL and Redis (DATABASE_URL, REDIS_URL), psql and Chrome (CHROME_PATH). Build first.
 //   node e2e/combat.e2e.mjs            pictures go to E2E_SHOTS (/tmp/combat)
+// ONLY_STAFF=1 runs the staves alone, ONLY_WHIP=1 the whips alone.
 // A database whose name starts with hm_combat is emptied first, so every run is a fresh one.
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -41,8 +42,8 @@ for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { cleanup()
 const api = async (path, body) => (await fetch(`http://127.0.0.1:${SERVER_PORT}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
 const token = async (to) => { const mail = () => inbox.filter((m) => m.to === to).at(-1); for (let i = 0; i < 100 && !mail(); i++) await sleep(200); if (!mail()) throw new Error(`no verification email reached ${to}`); const b = mail().body.replace(/=\r?\n/g, '').replace(/=([0-9A-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))); return b.match(/token=([A-Za-z0-9_-]{20,})/)[1]; };
 
-const LEVELS = { A: { attack: 99, strength: 99, defence: 99, hitpoints: 99 }, B: { attack: 40, strength: 1, defence: 99, hitpoints: 99, ranged: 20, magic: 20 } };
-const PACK = ['tin_shortsword', 'tin_kite_shield', 'tin_twohander', 'ash_shortbow', 'ash_crossbow', 'ash_staff_water', 'ash_staff_fire', 'ash_staff_air', 'ash_staff_earth', 'ash_staff', 'tin_mace'];
+const LEVELS = { A: { attack: 99, strength: 99, defence: 99, hitpoints: 99 }, B: { attack: 99, strength: 99, defence: 99, hitpoints: 99, ranged: 20, magic: 20 } };
+const PACK = ['tin_shortsword', 'tin_kite_shield', 'tin_twohander', 'ash_shortbow', 'ash_crossbow', 'ash_staff_water', 'ash_staff_fire', 'ash_staff_air', 'ash_staff_earth', 'ash_staff', 'tin_mace', 'bonespine_whip', 'stormrune_whip'];
 const AMMO = ['tin_arrows', 'tin_bolts'];
 // a long run means many bites: B eats between weapons so as not to die part way through
 const FOOD = Array(12).fill('pike');
@@ -221,6 +222,22 @@ try {
   };
 
   if (!process.env.ONLY_STAFF) {
+  /* ---------- the whips: one hand, so a shield stays on, and the lash cracks out to the bear ---------- */
+  await equip('tin_kite_shield');
+  for (const [key, whip] of [['bonespine_whip', 'bonespine'], ['stormrune_whip', 'stormrune']]) {
+    await equip(key);
+    await carried(`${whip} whip`, { key, hand: 1, shield: true });
+    for (const who of ['A', 'B']) check((await figure(who)).whip === whip, `${whip} whip: no moving lash on ${who}`);
+    await shot('A', `whip_${whip}_carry`);
+    await attack();
+    await both('swing', 0.27, `whip_${whip}_windup`);
+    await both('swing', 0.4, `whip_${whip}_crack`);
+    await struck(`whip_${whip}`, `whip_${whip}`);
+    await step(...START.B);
+  }
+
+  }
+  if (!process.env.ONLY_STAFF && !process.env.ONLY_WHIP) {
   /* ---------- the one-handed sword, with a shield ---------- */
   await equip('tin_kite_shield');
   await equip('tin_shortsword');
@@ -272,7 +289,7 @@ try {
 
   }
   /* ---------- staves ---------- */
-  for (const [key, el] of [['ash_staff_water', 'water'], ['ash_staff_fire', 'fire'], ['ash_staff_air', 'air'], ['ash_staff_earth', 'earth'], ['ash_staff', 'magic']]) {
+  for (const [key, el] of [['ash_staff_water', 'water'], ['ash_staff_fire', 'fire'], ['ash_staff_air', 'air'], ['ash_staff_earth', 'earth'], ['ash_staff', 'magic']].slice(0, process.env.ONLY_WHIP ? 0 : 5)) {
     await equip(key);
     await carried(`${el} staff`, { key, hand: 1 });
     await standOff();
