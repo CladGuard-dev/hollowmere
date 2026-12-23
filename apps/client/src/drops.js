@@ -42,7 +42,58 @@ export function dropModel(key, def, turn = 0) {
   return g;
 }
 export function clearDrop(g) {
+  markRare(g, null);
   if (g.userData.shape) g.userData.shape.used--;
   else g.children[0].material.dispose();
   g.userData.shape = null;
+}
+
+// A rare find: a thin column of old-gold light over it and its name, so that it can be seen across a field.
+let beamGeo = null, beamMat = null;
+function beamShared() {
+  if (beamGeo) return;
+  beamGeo = new THREE.CylinderGeometry(0.05, 0.17, 2.4, 10, 1, true).translate(0, 1.2, 0);
+  // brightest at the foot, gone at the top
+  const c = document.createElement('canvas');
+  c.width = 4; c.height = 64;
+  const x = c.getContext('2d'), fade = x.createLinearGradient(0, 0, 0, 64);
+  fade.addColorStop(0, '#000'); fade.addColorStop(0.55, '#5a3c08'); fade.addColorStop(1, '#ffc23a');
+  x.fillStyle = fade;
+  x.fillRect(0, 0, 4, 64);
+  beamMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+}
+
+function nameTag(text) {
+  const c = document.createElement('canvas'), x = c.getContext('2d'), font = '700 34px Cinzel, Georgia, serif';
+  x.font = font;
+  c.width = Math.ceil(x.measureText(text).width) + 28; c.height = 52;
+  x.font = font;
+  x.fillStyle = '#140c06e6'; x.fillRect(0, 0, c.width, c.height);
+  x.strokeStyle = '#c49a45'; x.lineWidth = 4; x.strokeRect(2, 2, c.width - 4, c.height - 4);
+  x.fillStyle = '#ffd86a'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText(text, c.width / 2, c.height / 2 + 2);
+  const tex = new THREE.CanvasTexture(c);
+  tex.minFilter = THREE.LinearFilter;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+  s.scale.set(0.0085 * c.width, 0.0085 * c.height, 1);
+  s.position.y = 1.15;
+  s.renderOrder = 9;
+  return s;
+}
+
+/** Puts the light and the name on a drop, or with no name takes them off again. */
+export function markRare(g, name) {
+  const old = g.userData.rare;
+  if (old && old.name === name) return;
+  if (old) {
+    g.remove(old.beam, old.tag);
+    old.tag.material.map.dispose();
+    old.tag.material.dispose();
+    g.userData.rare = null;
+  }
+  if (!name) return;
+  beamShared();
+  const beam = new THREE.Mesh(beamGeo, beamMat), tag = nameTag(name);
+  g.add(beam, tag);
+  g.userData.rare = { name, beam, tag };
 }

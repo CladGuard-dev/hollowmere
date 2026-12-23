@@ -1,4 +1,5 @@
 import { PROTOCOL_VERSION, ServerPacket, type ClientPacket, type Look } from '@hollowmere/shared';
+import type { LootFilter } from '@hollowmere/shared';
 
 type Tick = Extract<ServerPacket, { t: 'tick' }>;
 type Welcome = Extract<ServerPacket, { t: 'welcome' }>;
@@ -125,6 +126,9 @@ export const NET = {
   teleport(to: string) { send({ t: 'teleport', seq: ++seq, to }); },
   unequip(slot: number) { send({ t: 'unequip', seq: ++seq, slot }); },
   bank(action: 'open' | 'deposit' | 'withdraw' | 'deposit_all', slot?: number, qty?: number | 'all') { send({ t: 'bank', seq: ++seq, action, ...(slot === undefined ? {} : { slot }), ...(qty === undefined ? {} : { qty }) }); },
+  /** Loadouts and settings: only to be sent once the server has sent `belt`, which says it knows these. */
+  preset(action: 'save' | 'swap' | 'rename' | 'delete', slot: number, name?: string) { send({ t: 'preset', seq: ++seq, action, slot, ...(name === undefined ? {} : { name: name.slice(0, 60) }) }); },
+  prefs(change: { quickbar?: boolean; filter?: LootFilter }) { send({ t: 'prefs', seq: ++seq, ...change }); },
   pickup(groundId: number) { send({ t: 'pickup', seq: ++seq, groundId }); },
   make(recipe: string) { send({ t: 'make', seq: ++seq, recipe }); },
   shop(action: 'open' | 'buy' | 'sell', opts: { shop?: string; item?: string; slot?: number; qty?: number } = {}) { send({ t: 'shop', seq: ++seq, action, ...(opts.shop === undefined ? {} : { shop: opts.shop }), ...(opts.item === undefined ? {} : { item: opts.item }), ...(opts.slot === undefined ? {} : { slot: opts.slot }), ...(opts.qty === undefined ? {} : { qty: opts.qty }) }); },

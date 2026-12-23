@@ -326,6 +326,40 @@ const HAND_TOOL = {
     bevel(P, [[-0.03, 0.22], [0.03, 0.22], [0.065, 0.36], [-0.065, 0.36]], faceZ(0, 0, 0), 0.02, { face: 0x8a9096, edge: 0xc4c8ca });
   },
 };
+Object.assign(HAND_TOOL, {
+  tongs(P) {
+    // two long iron reins crossing at a rivet, with hooked jaws
+    for (const s of SIDES) {
+      P.tube([[s * 0.11, -0.42, 0, 0.026], [s * 0.075, -0.16, 0, 0.024], [0, 0.1, s * 0.022, 0.03], [-s * 0.075, 0.24, s * 0.01, 0.028], [-s * 0.09, 0.35, 0, 0.024], [-s * 0.012, 0.45, 0, 0.018]], 6, 0x5c6066, STEEL);
+      P.tube([[s * 0.11, -0.43, 0, 0.034], [s * 0.096, -0.33, 0, 0.033]], 6, LEATHER, WRAP);
+    }
+    P.tube([[0, 0.1, -0.055, 0.032], [0, 0.1, 0.055, 0.032]], 8, 0x8d7136, STEEL);
+  },
+  sickle(P) {
+    P.tube([[0, -0.44, 0, 0.042], [0, -0.14, 0, 0.034]], 7, WOOD, HIDE);
+    for (const y of [-0.4, -0.18]) P.tube([[0, y - 0.015, 0, 0.048], [0, y + 0.015, 0, 0.046]], 8, 0x8d7136, STEEL);
+    // a broad hooked blade, sweeping up and round to a point
+    const outer = [], inner = [], cx = 0.13, cy = 0.14;
+    for (let i = 0; i <= 8; i++) { const a = Math.PI * (1.05 - i / 8 * 1.12), w = 0.085 * (1 - i / 8.6); outer.push([cx + Math.cos(a) * 0.27, cy + Math.sin(a) * 0.27]); inner.push([cx + Math.cos(a) * (0.27 - w), cy + Math.sin(a) * (0.27 - w)]); }
+    for (let i = 0; i < 8; i++) bevel(P, [outer[i], outer[i + 1], inner[i + 1], inner[i]], faceZ(0, 0, 0), 0.02, { face: 0x8a9096, edge: 0xc4c8ca });
+    P.tube([[0, -0.16, 0, 0.03], [-0.13, 0.11, 0, 0.022]], 6, 0x767b82, STEEL);
+  },
+  awl(P) {
+    // a fat wooden grip and a short square spike, over a scrap of hide
+    P.lump([0.02, -0.25, 0], 0.085, 0.13, 0.085, WOOD, HIDE, 0.1, 5);
+    P.tube([[0.02, -0.14, 0, 0.048], [0.02, -0.07, 0, 0.042]], 8, 0x8d7136, STEEL);
+    P.tube([[0.02, -0.08, 0, 0.03], [0.02, 0.3, 0, 0.02], [0.02, 0.45, 0, 0.002]], 5, 0xa4aab0, EDGE);
+  },
+  shears(P) {
+    for (const s of SIDES) {
+      bevel(P, [[-s * 0.005, -0.02], [s * 0.075, 0.02], [-s * 0.11, 0.44], [-s * 0.075, 0.17]], faceZ(0, 0, s * 0.018), 0.018, { face: 0x8a9096, edge: 0xc4c8ca });
+      P.tube([[0, 0, s * 0.012, 0.024], [s * 0.09, -0.17, s * 0.012, 0.022]], 6, 0x5c6066, STEEL);
+      const loop = ngon(8, 0.085, 0.1).map(([u, v]) => [s * 0.13 + u, -0.27 + v]);
+      loop.forEach((a, i) => { const b = loop[(i + 1) % 8]; P.tube([[a[0], a[1], s * 0.012, 0.022], [b[0], b[1], s * 0.012, 0.022]], 5, 0x5c6066, STEEL); });
+    }
+    P.tube([[0, 0, -0.04, 0.03], [0, 0, 0.04, 0.03]], 8, 0x8d7136, STEEL);
+  },
+});
 const handTool = (kind) => frame(soup().part(HAND_TOOL[kind]), kind === 'tinderbox' ? [-28, 24] : [10, 8, kind === 'rod' ? -22 : kind === 'net' ? -40 : -45]);
 
 /* ---------- raw materials ---------- */
