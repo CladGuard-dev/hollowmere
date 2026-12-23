@@ -56,8 +56,17 @@ function open() {
     if (!wantOnline || ev.code === 4001) return handlers?.closed(ev.code === 4001 ? 'logged_in_elsewhere' : 'closed');
     // Reconnect with a fresh access token, backing off up to 10 s.
     handlers?.closed('reconnecting');
-    await new Promise((r) => setTimeout(r, Math.min(10_000, 500 * 2 ** retry++)));
-    try { access = (await api<{ accessToken: string }>('/auth/refresh')).accessToken; open(); } catch { wantOnline = false; handlers?.closed('session_expired'); }
+    for (;;) {
+      await new Promise((r) => setTimeout(r, Math.min(10_000, 500 * 2 ** retry++)));
+      if (!wantOnline || ws !== sock) return;
+      try { access = (await api<{ accessToken: string }>('/auth/refresh')).accessToken; break; }
+      catch (e) {
+        // Only a refused session ends it. A server that is down or restarting is worth waiting for.
+        const status = (e as { status?: number }).status;
+        if (status === 401 || status === 403) { wantOnline = false; return handlers?.closed('session_expired'); }
+      }
+    }
+    if (wantOnline && ws === sock) open();
   };
 }
 
