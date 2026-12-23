@@ -8,7 +8,7 @@ import { safeSpots, strikeTiles, resourceNodeKey } from '@hollowmere/world';
 /** The only boss on the map. It has no wind-up attacks: what can be marked is what it can strike. */
 const BOSSES = new Set(['stone_warden']);
 export const MARKER_KINDS = [
-  ['safe', 'Safe spots', 'Shoot a creature from here and it cannot get to you. Needs a bow or staff in hand.'],
+  ['safe', 'Safe spots', 'No creature near by can get to you here, and one is in range to shoot. They are rare. Needs a bow or staff in hand.'],
   ['fish', 'Fishing spots', 'Bright: you can fish it now. Grey: you lack the level or the tool.'],
   ['nodes', 'Trees, ore and flax', 'Bright: you can gather it now. Grey with a number: the level it needs.'],
   ['boss', 'Boss reach', 'Every tile the Stone Warden can strike from where it stands.'],

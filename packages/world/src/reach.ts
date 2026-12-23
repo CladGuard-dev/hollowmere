@@ -60,7 +60,7 @@ export function huntTiles(world: World, m: Hunter, into: Set<number> = new Set()
   return into;
 }
 
-export interface Creature extends Hunter { id: number; sx: number; sy: number; aggressive: boolean }
+export interface Creature extends Hunter { id: number }
 export interface SafeSearch {
   px: number;
   py: number;
@@ -77,9 +77,9 @@ export interface SafeSearch {
 }
 
 /**
- * Tiles a ranged or magic player can stand on, shoot some creature from, and have it find no way to strike
- * back, with no aggressive creature from nearby able to get at them either. Judged on where each creature
- * stands now. Only ground the player can walk to inside the search square counts.
+ * Tiles a ranged or magic player can stand on and shoot some creature from, where no creature about can
+ * find a way to strike them: not the one shot, and not a calm one near by that they might shoot next.
+ * Judged on where each creature stands now. Only ground the player can walk to inside the search square counts.
  */
 export function safeSpots(world: World, { px, py, near: span, range, mons, open, cache = new Map() }: SafeSearch): [number, number][] {
   if (range <= 1) return [];
@@ -94,9 +94,6 @@ export function safeSpots(world: World, { px, py, near: span, range, mons, open,
     }
     return set;
   };
-  /** Whether an aggressive creature could come to set upon someone standing here. */
-  const bothers = (m: Creature, x: number, y: number, i: number) => m.aggressive &&
-    (Math.max(Math.abs(x - m.sx), Math.abs(y - m.sy)) <= WANDER_RANGE + AGGRO_RANGE || Math.max(Math.abs(x - m.x), Math.abs(y - m.y)) <= AGGRO_RANGE) && hunt(m).has(i);
   const start = py * W + px, seen = new Set([start]), queue = [start];
   while (queue.length) {
     const i = queue.pop()!, x = i % W, y = (i - x) / W;
@@ -110,8 +107,8 @@ export function safeSpots(world: World, { px, py, near: span, range, mons, open,
   const out: [number, number][] = [];
   for (const i of seen) {
     const x = i % W, y = (i - x) / W;
-    if (!open(x, y) || about.some((m) => bothers(m, x, y, i))) continue;
-    if (about.some((m) => inReach(world, x, y, m.x, m.y, range) && !hunt(m).has(i))) out.push([x, y]);
+    if (!open(x, y) || about.some((m) => hunt(m).has(i))) continue;
+    if (about.some((m) => inReach(world, x, y, m.x, m.y, range))) out.push([x, y]);
   }
   return out;
 }

@@ -2591,7 +2591,7 @@ const NODES=new Map(GD.nodes.map(n=>[n.key,n])),NPCS=new Map(GD.npcs.map(n=>[n.k
 function markTool(kind){for(const s of[{id:S.eq8[0]},...S.inv]){const t=s?.id&&ensureItem(s.id).gd?.tool;if(t&&t.kind===kind&&L(kind==='axe'?'woodcutting':kind==='pickaxe'?'mining':'fishing')>=t.level)return true}
   return beltUI.has(kind==='net'?'small_net':kind==='rod'?'fishing_rod':kind)}
 function markLook(){const e=S.eq8[0]?ensureItem(S.eq8[0]).gd?.equip:null,mons=[];
-  for(const[sid,m]of srvMons){if(m.dead)continue;const n=(sid-1e9)*3,kind=SPAWNS.kinds[SPAWNS.at[n]],def=NPCS.get(kind);if(def)mons.push({id:sid,kind,x:m.x,y:m.y,sx:SPAWNS.at[n+1],sy:SPAWNS.at[n+2],range:def.range??1,aggressive:def.aggressive})}
+  for(const[sid,m]of srvMons){if(m.dead)continue;const n=(sid-1e9)*3,kind=SPAWNS.kinds[SPAWNS.at[n]],def=NPCS.get(kind);if(def)mons.push({id:sid,kind,x:m.x,y:m.y,range:def.range??1})}
   return{online:NET.online,px:P.x,py:P.y,range:e&&(e.style==='ranged'||e.style==='magic')?e.range:0,mons,
     open:passable,object:i=>obj[i],spent:i=>{const o=srvObj.get(i);return o&&(o.t==='tree'||o.t==='rock'||o.t==='flax')&&obj[i]?.t!=='fire'?o:null},node:k=>NODES.get(k),level:k=>L(k),hasTool:markTool,
     stamp:`${markTick}|${S.eq8[0]}|${L('woodcutting')},${L('mining')},${L('fishing')}|${S.inv.map(s=>s?.id??'').join()}|${beltUI.has('small_net')},${beltUI.has('fishing_rod')}`}}

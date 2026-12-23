@@ -48,7 +48,7 @@ async function run(ticks: number) {
     await gp.idle();
   }
 }
-const creatures = (): Creature[] => [...gp.combat.monsters.values()].filter((m) => !m.dead).map((m) => ({ id: m.id, x: m.x, y: m.y, sx: m.sx, sy: m.sy, range: m.def.range, aggressive: m.def.aggressive }));
+const creatures = (): Creature[] => [...gp.combat.monsters.values()].filter((m) => !m.dead).map((m) => ({ id: m.id, x: m.x, y: m.y, range: m.def.range }));
 
 /** For creatures of this kind, a marked tile and the creature it can shoot from there. */
 function marked(kind: string, howMany: number) {
@@ -84,6 +84,18 @@ describe('marked safe spots', () => {
       engine.leave(pl.p.id);
       gp.combat.leave(pl.p.id);
     }
+  });
+});
+
+describe('no marked tile can be reached by any creature', () => {
+  it.each([['by the river, where boars are on both banks', 1659, 979, 0], ['by a lone boar', 1696, 898, 1]])('holds %s', (_where, px, py, atLeast) => {
+    const open = (x: number, y: number) => world.passable(x, y);
+    const mons = creatures().filter((o) => Math.abs(o.x - px) <= 18 && Math.abs(o.y - py) <= 18);
+    const spots = safeSpots(world, { px, py, near: 11, range: 7, mons, open });
+    expect(spots.length).toBeGreaterThanOrEqual(atLeast);
+    const reached = new Set<number>();
+    for (const m of mons) huntTiles(world, m, reached);
+    expect(spots.filter(([x, y]) => reached.has(y * world.W + x)).length, `of ${spots.length} marked tiles, reachable`).toBe(0);
   });
 });
 

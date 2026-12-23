@@ -28,8 +28,8 @@ const sql = (q) => execFileSync('psql', [process.env.DATABASE_URL, '-v', 'ON_ERR
 
 const world = new World(), data = loadGameData(), W = world.W;
 const npc = new Map(data.npcs.map((n) => [n.key, n]));
-const creatures = spawnMonsters(world).map((s, i) => ({ id: 1e9 + i, x: s.x, y: s.y, sx: s.x, sy: s.y, range: npc.get(s.kind).range, aggressive: npc.get(s.kind).aggressive }));
-/** A marked tile near a boar, for the safe-spot picture. */
+const creatures = spawnMonsters(world).map((s, i) => ({ id: 1e9 + i, x: s.x, y: s.y, range: npc.get(s.kind).range }));
+/** A marked tile near a lone boar, for the safe-spot picture. */
 function safeStand(x, y) {
   const found = safeSpots(world, { px: x - 1, py: y, near: 11, range: 7, mons: creatures.filter((m) => Math.abs(m.x - x) <= 24 && Math.abs(m.y - y) <= 24), open: (a, b) => world.passable(a, b) });
   if (!found.length) throw new Error(`no safe spot by ${x},${y}`);
@@ -120,7 +120,7 @@ try {
       await p.context().close();
     }
     if (want('safe')) {
-      const stand = safeStand(1660, 979);
+      const stand = safeStand(1696, 898);
       const p = await scene(screen, stand, [['equipment', 'ash_shortbow', 1], ['inventory', 'tin_arrows', 100]], { safe: true });
       await view(p, look);
       const m = await marks(p);
