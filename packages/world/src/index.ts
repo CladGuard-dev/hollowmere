@@ -178,7 +178,21 @@ const depthKinds = (level: number) => DEPTHS.find(([max]) => level <= max)![1];
  * between them holds more, the Deepwild grows deadlier the further north you go, and the Stone Warden
  * guards its lair. About a third live in the Deepwild.
  */
+/** The map as it stood before the starter courtyard was laid. */
+function withoutCourt(world: World): World {
+  const d = world.data;
+  // real copies: in Node the decoded layers can be Buffers, whose slice() is a view of the live map
+  const tiles = new Uint8Array(d.tiles), reach = new Uint8Array(d.reach), obj = d.obj.slice();
+  for (const [i, t, o, r] of d.beforeCourt) (tiles[i] = t), (obj[i] = o), (reach[i] = r);
+  return new World({ ...d, tiles, reach, obj });
+}
+
 export function spawnMonsters(world: World, seed = 777, count = 5500): MonsterSpawn[] {
+  // Placed on the map without the courtyard, so that building it moves no creature elsewhere.
+  return intoCourt(world, placeMonsters(withoutCourt(world), seed, count));
+}
+
+function placeMonsters(world: World, seed: number, count: number): MonsterSpawn[] {
   let s = seed;
   const rng = () => {
     s = (s + 0x6d2b79f5) | 0;
@@ -305,7 +319,11 @@ export function spawnMonsters(world: World, seed = 777, count = 5500): MonsterSp
     }
   }
   if (warden) out.push({ kind: 'stone_warden', x: warden[0], y: warden[1] });
-  // Nothing wanders into the starter courtyard from the wild; its pen holds rats and nothing else.
+  return out;
+}
+
+/** Nothing wanders into the starter courtyard from the wild; its pen holds rats and nothing else. */
+function intoCourt(world: World, out: MonsterSpawn[]): MonsterSpawn[] {
   const court = courtyardOf(world.data);
   return [...out.filter((m) => !inCourtyard(court, m.x, m.y, 2)), ...court.rats.map((r) => ({ kind: 'courtyard_rat' as const, x: r.x, y: r.y }))];
 }
