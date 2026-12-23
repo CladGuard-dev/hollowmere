@@ -2363,6 +2363,8 @@ globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,house
   walk(x,y){P.x=P.px=x;P.y=P.py=y;P.path=[];rEx=null},
   /* sets off walking, as a tap on the ground would, for the pictures of a stride */
   go(dx,dy,now){P.px=P.x;P.py=P.y;P.x+=dx;P.y+=dy;P.path=[];lastTick=now},
+  /* your own blow with whatever you wield, `k` of the way through, as at frame time `t` */
+  blow(k,t){P.swDur=1000;P.swing=t-k*1000;P.netSwing=performance.now()},
   at(){return{x:P.x,y:P.y}},
   /* one frame's streaming work without drawing, timed: what a phone's main thread pays on top of the picture */
   step(x,y){const t0=performance.now();P.x=P.px=Math.round(x);P.y=P.py=Math.round(y);frameN++;camT.set(x+.5,0,y+.5);streamFrame(x,y);syncObjs();return performance.now()-t0},
