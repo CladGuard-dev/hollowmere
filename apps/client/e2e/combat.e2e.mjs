@@ -42,10 +42,10 @@ const api = async (path, body) => (await fetch(`http://127.0.0.1:${SERVER_PORT}$
 const token = async (to) => { const mail = () => inbox.filter((m) => m.to === to).at(-1); for (let i = 0; i < 100 && !mail(); i++) await sleep(200); if (!mail()) throw new Error(`no verification email reached ${to}`); const b = mail().body.replace(/=\r?\n/g, '').replace(/=([0-9A-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))); return b.match(/token=([A-Za-z0-9_-]{20,})/)[1]; };
 
 const LEVELS = { A: { attack: 99, strength: 99, defence: 99, hitpoints: 99 }, B: { attack: 40, strength: 1, defence: 99, hitpoints: 99, ranged: 20, magic: 20 } };
-const PACK = ['tin_shortsword', 'tin_kite_shield', 'tin_twohander', 'ash_shortbow', 'ash_crossbow', 'ash_staff_water', 'ash_staff_fire', 'tin_battleaxe', 'tin_mace'];
+const PACK = ['tin_shortsword', 'tin_kite_shield', 'tin_twohander', 'ash_shortbow', 'ash_crossbow', 'ash_staff_water', 'ash_staff_fire', 'ash_staff_air', 'ash_staff_earth', 'ash_staff', 'tin_mace'];
 const AMMO = ['tin_arrows', 'tin_bolts'];
 // a long run means many bites: B eats between weapons so as not to die part way through
-const FOOD = Array(15).fill('pike');
+const FOOD = Array(12).fill('pike');
 const WORN = [[2, 'leather_reinforced_body'], [3, 'leather_heavy_chaps'], [5, 'leather_heavy_boots'], [7, 'leather_heavy_cloak']];
 
 let failed = false;
@@ -138,11 +138,15 @@ try {
   const aim = async (who, over = false) => {
     await pages[who].evaluate(([n, who, over]) => {
       const D = globalThis.HOLLOWMERE_DEBUG, f = D.figure(n).feet, d = (m) => Math.hypot(m.x + 0.5 - f[0], m.y + 0.5 - f[2]);
-      const m = D.mons().filter((q) => q.k === 'duskbear' && !q.dead).sort((p, q) => d(p) - d(q))[0];
+      // the pictures are taken over many minutes: put the day back to noon for each
+      window.__noon(globalThis.HM_SHOT.dayMs);
+      // where the impact on screen is, if there is one (the bear it felled is no longer counted alive)
+      const at = over && (D.bursts()[0]?.at || D.flights()[0]?.to);
+      const m = at ? { x: at[0] - 0.5, y: at[2] - 0.5 } : D.mons().filter((q) => q.k === 'duskbear' && !q.dead).sort((p, q) => d(p) - d(q))[0];
       const [ax, ay] = D.pos();
       const yaw = who === 'A' ? Math.atan2(ax + 0.5 - f[0], ay + 0.5 - f[2]) + 0.32 : m ? Math.atan2(m.x + 0.5 - f[0], m.y + 0.5 - f[2]) + 1.45 : 0;
       const back = over && who === 'B' && m;
-      globalThis.HM_SHOT.pose(back ? { yaw: Math.atan2(f[0] - m.x - 0.5, f[2] - m.y - 0.5) + 0.5, pitch: 0.5, dist: 6 } : { yaw, pitch: who === 'A' ? 0.42 : 0.3, dist: who === 'A' ? 5 : 5.2 });
+      globalThis.HM_SHOT.pose(back ? { yaw: Math.atan2(f[0] - m.x - 0.5, f[2] - m.y - 0.5) + (Math.hypot(m.x + 0.5 - f[0], m.y + 0.5 - f[2]) < 2.2 ? 0.85 : 0.22), pitch: 0.62, dist: 8 } : { yaw, pitch: who === 'A' ? 0.42 : 0.3, dist: who === 'A' ? 5 : 5.2 });
     }, [seenAs[who], who, over]);
   };
   /* A walks to a few tiles off B's side, on whichever side is clear */
@@ -241,6 +245,7 @@ try {
   await equip('tin_mace');
   await carried('mace', { key: 'tin_mace', hand: 1 });
   await attack();
+  await both('swing', 0.6, 'mace_blow');
   await struck('mace', 'blunt');
   await step(...START.B);
 
@@ -268,17 +273,25 @@ try {
 
   }
   /* ---------- staves ---------- */
-  for (const [key, el] of [['ash_staff_water', 'water'], ['ash_staff_fire', 'fire']]) {
+  for (const [key, el] of [['ash_staff_water', 'water'], ['ash_staff_fire', 'fire'], ['ash_staff_air', 'air'], ['ash_staff_earth', 'earth'], ['ash_staff', 'magic']]) {
     await equip(key);
     await carried(`${el} staff`, { key, hand: 1 });
     await standOff();
     // the second cast is judged: by then B has turned to face the bear, however slow the frames are here
     await attack();
-    await b.waitForFunction((n) => globalThis.HOLLOWMERE_DEBUG.swung(null) > n, await b.evaluate(() => performance.now()), { polling: 100, timeout: 60_000 });
+    // an attack on a bear that has just died or moved on does nothing, so ask again
+    const since = await b.evaluate(() => performance.now());
+    for (let i = 0; !(await b.waitForFunction((n) => globalThis.HOLLOWMERE_DEBUG.swung(null) > n, since, { polling: 100, timeout: 15_000 }).then(() => true, () => false)); i++) {
+      if (i === 5) throw new Error(`${el} staff: B never cast`);
+      await attack();
+    }
     await both('shot', 80, `staff_${el}_cast`, async (who) => {
       const [f] = seen[who].flights, fig = seen[who].figure;
       check(f && f.spell && f.look === el, `${el} staff: wrong spell on ${who}: ${JSON.stringify(f)}`);
-      if (f) check(dist(f.from, fig.head) < 0.45, `${el} staff: on ${who} the spell starts ${dist(f.from, fig.head).toFixed(2)} from the head of the staff ${JSON.stringify({ from: f.from, head: fig.head, grip: fig.grip, feet: fig.feet, pos: f.pos })}`);
+      // reach and height only: the figure may have turned a little since the spell left it
+      const out = (p) => [Math.hypot(p[0] - fig.feet[0], p[2] - fig.feet[2]), p[1] - fig.feet[1]];
+      const off = f ? Math.hypot(out(f.from)[0] - out(fig.head)[0], out(f.from)[1] - out(fig.head)[1]) : 0;
+      if (f) check(off < 0.45, `${el} staff: on ${who} the spell starts ${off.toFixed(2)} from the head of the staff ${JSON.stringify({ from: f.from, head: fig.head, feet: fig.feet })}`);
       if (f) timed(who, f, `${el} staff`);
     });
     await phone(() => both('impact', 110, `staff_${el}_impact`, async (who) => check(seen[who].flights.some((f) => f.spell && f.bursting), `${el} staff: no burst on ${who}`)));
@@ -298,6 +311,7 @@ try {
   if (clean) ok('no projectiles left over');
 } catch (e) {
   fail(e.message.split('\n')[0]);
+  console.error(e.stack.split('\n').filter((l) => l.includes('combat.e2e')).join('\n'));
   for (const [who, pg] of Object.entries(pages)) { try { await pg.evaluate(() => window.__clock.thaw()); await pg.screenshot({ path: `${SHOTS}/fail_${who}.png` }); console.error(who, await pg.evaluate(() => ({ online: globalThis.HOLLOWMERE_DEBUG?.online?.(), pos: globalThis.HOLLOWMERE_DEBUG?.pos(), log: document.getElementById('chatlog')?.textContent.slice(-300) }))); } catch (err) { console.error('shot failed', err.message); } }
 } finally {
   await browser?.close();

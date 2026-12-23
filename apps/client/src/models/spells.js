@@ -86,10 +86,10 @@ function shards(P, stage, { n, col, k = 0.7, reach = 0.34, len = 0.15, r = 0.022
   }
 }
 const BURST = {
-  magic: (P, st) => shards(P, st, { n: 13, col: [0x4c4660, 0x6a6478, 0x2e2a3c] }),
+  magic: (P, st) => shards(P, st, { n: 13, col: [0x645a84, 0x8a80a8, 0x3c3456], k: 0.85, r: 0.028 }),
   fire: (P, st) => shards(P, st, { n: 16, col: [0x9a3408, 0x6e1e06, 0xb0560e], k: 0.9, len: 0.14, r: 0.026, lift: 0.55 }),
   water: (P, st) => shards(P, st, { n: 17, col: [0x1c4a52, 0x336068, 0x122f38], k: 0.5, len: 0.09, r: 0.02, lift: 0.4, reach: 0.4 }),
-  air: (P, st) => shards(P, st, { n: 14, col: [0x767a76, 0x55595a, 0x8e928c], k: 0.45, len: 0.24, r: 0.011, reach: 0.44, lift: 0.1 }),
+  air: (P, st) => shards(P, st, { n: 14, col: [0x8c928e, 0x62686a, 0xaaaea6], k: 0.65, len: 0.26, r: 0.017, reach: 0.44, lift: 0.1 }),
   earth(P, st) {
     shards(P, st, { n: 9, col: [0x39491f, 0x2a361a], k: 0.45, r: 0.03, lift: 0.5 });
     for (let i = 0; i < 9 - st * 2; i++) { const a = i * 2.3, q = 0.14 + st * 0.11 + rnd(i, 2) * 0.1, z = 0.048 - st * 0.01 - rnd(i, 3) * 0.02; P.lump([Math.cos(a) * q, rnd(i, 4) * 0.2 - 0.07 - st * st * 0.05, Math.sin(a) * q], z, z * 0.8, z, i % 3 ? 0x3e301e : 0x54442c, GLOW(0.35), 0.55, i + 1); }
@@ -110,8 +110,8 @@ const STRIKES = {
   blade: (P, st) => shards(P, st, { n: 15, col: [0xd29a4a, 0xa8602a, 0xe2c490], k: 1.15, len: 0.2, r: 0.022, reach: 0.42, lift: 0.35 }),
   arrow: (P, st) => shards(P, st, { n: 11, col: [0x9c7e52, 0x5e442a, 0xb4a586], k: 0.9, len: 0.18, r: 0.03, reach: 0.34, lift: 0.25 }),
   blunt(P, st) {
-    shards(P, st, { n: 7, col: [0x8a8070, 0x5c5244], k: 0.8, len: 0.11, r: 0.022, reach: 0.32, lift: 0.3 });
-    for (let i = 0; i < 10 - st * 2; i++) { const a = i * 2.4, q = 0.08 + st * 0.11 + rnd(i, 15) * 0.09, z = 0.062 - st * 0.012 - rnd(i, 16) * 0.02; P.lump([Math.cos(a) * q, (rnd(i, 17) - 0.5) * 0.18 - st * 0.04, Math.sin(a) * q], z, z * 0.75, z, i % 2 ? 0x76674e : 0x5a4d3a, GLOW(0.6), 0.6, i + 5); }
+    shards(P, st, { n: 7, col: [0xb0a696, 0x807666], k: 1, len: 0.14, r: 0.028, reach: 0.4, lift: 0.3 });
+    for (let i = 0; i < 10 - st * 2; i++) { const a = i * 2.4, q = 0.08 + st * 0.11 + rnd(i, 15) * 0.09, z = 0.078 - st * 0.014 - rnd(i, 16) * 0.024; P.lump([Math.cos(a) * q, (rnd(i, 17) - 0.5) * 0.18 - st * 0.04, Math.sin(a) * q], z, z * 0.75, z, i % 2 ? 0x9a8a6c : 0x766850, GLOW(0.7), 0.6, i + 5); }
   },
 };
 const built = new Map();
