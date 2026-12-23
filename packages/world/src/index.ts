@@ -35,6 +35,8 @@ export const WORLD_VERSION = 4;
  */
 const WINDOW = 384;
 const SETT_CELL = 64;
+/** How near an unreachable tile a walker must be able to get for a move towards it to be worth making. */
+export const NEAR_ENOUGH = 10;
 
 interface Scratch { seen: Uint32Array; prev: Int32Array; queue: Int32Array; gen: number }
 const scratch = (size: number): Scratch => ({ seen: new Uint32Array(size), prev: new Int32Array(size), queue: new Int32Array(size), gen: 0 });
@@ -134,9 +136,25 @@ export class World {
     return null;
   }
 
-  /** Path to a tile, or to the nearest tile next to it if the tile itself is blocked. */
-  pathTo(sx: number, sy: number, tx: number, ty: number, limit = 20_000) {
-    return this.findPath(sx, sy, (x, y) => x === tx && y === ty, limit) ?? (this.passable(tx, ty) ? null : this.findPath(sx, sy, (x, y) => Math.max(Math.abs(x - tx), Math.abs(y - ty)) <= 1, limit));
+  /**
+   * Path to a tile, or to the nearest tile next to it if the tile itself is blocked. A tile that cannot be
+   * reached at all (across water, behind a fence) takes the walker as near to it as they can get, so long
+   * as that is within `NEAR_ENOUGH` tiles of it and nearer than where they stand. Null otherwise.
+   */
+  pathTo(sx: number, sy: number, tx: number, ty: number, limit = 20_000, startMayBeBlocked = false): number[] | null {
+    const away = (x: number, y: number) => (x - tx) ** 2 + (y - ty) ** 2;
+    let bx = sx, by = sy, best = away(sx, sy);
+    const exact = this.findPath(sx, sy, (x, y) => {
+      const d = away(x, y);
+      if (d < best && Math.max(Math.abs(x - tx), Math.abs(y - ty)) <= NEAR_ENOUGH) (best = d), (bx = x), (by = y);
+      return d === 0;
+    }, limit, startMayBeBlocked);
+    if (exact) return exact;
+    if (!this.passable(tx, ty)) {
+      const beside = this.findPath(sx, sy, (x, y) => Math.max(Math.abs(x - tx), Math.abs(y - ty)) <= 1, limit, startMayBeBlocked);
+      if (beside) return beside;
+    }
+    return bx === sx && by === sy ? null : this.findPath(sx, sy, (x, y) => x === bx && y === by, limit, startMayBeBlocked);
   }
 }
 

@@ -332,6 +332,25 @@ describe('settlement dressing', () => {
   });
 });
 
+describe('pathTo a tile that cannot be reached', () => {
+  it('walks as near as it can get, and says no when it can get no nearer', () => {
+    const world = w, W = w.W, s = w.spawn;
+    // a wall or water tile near the spawn with nothing standable beside it, or a shut-off pocket
+    const shut = new Set<number>();
+    for (let y = s.y - 1; y <= s.y + 1; y++) for (let x = s.x + 5; x <= s.x + 7; x++) shut.add(y * W + x);
+    world.overlay = shut;
+    const path = world.pathTo(s.x, s.y, s.x + 6, s.y)!;
+    expect(path).not.toBeNull();
+    const end = path.at(-1)!;
+    const [ex, ey] = [end % W, Math.floor(end / W)];
+    expect(world.passable(ex, ey)).toBe(true);
+    expect(Math.hypot(ex - (s.x + 6), ey - s.y)).toBeLessThanOrEqual(2.3);
+    expect(world.pathTo(ex, ey, s.x + 6, s.y)).toBeNull();
+    world.overlay = null;
+    world.overlay = null;
+  });
+});
+
 describe("Wayfarer's Reach", () => {
   let c: ReturnType<typeof courtyardOf>;
   beforeAll(() => {

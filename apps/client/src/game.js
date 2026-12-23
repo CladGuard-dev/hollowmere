@@ -1,4 +1,6 @@
 // Wyrdmere game client. Ported from the single-file game; networking hooks call into net.ts.
+import{makeFollower,routeOn}from'./motion.js';
+import{AIM,DOOR_AIM,nearestOnScreen,reachAt}from'./tap-assist.js';
 import { courtyardOf, inCourtyard, World, deepwildLevel, WORLD_W, WORLD_H, WORLD_VERSION, fairLayout } from '@hollowmere/world';
 import worldUrl from '@hollowmere/world/world.bin?url';
 import spawnsUrl from '@hollowmere/world/spawns.json?url';
@@ -279,7 +281,7 @@ function setZone(danger,level){
   document.body.style.setProperty('--dw',(.16+Math.min(level,45)/45*.42).toFixed(2));
   if(!!was===!!danger)return;
   dwui.notice(danger?level:0);if(danger)SFX.wildIn();else SFX.wildOut()}
-function walkTo(x,y){P.act=null;let p=bfs(P.x,P.y,(a,b)=>a===x&&b===y);if(!p)p=bfs(P.x,P.y,(a,b)=>cheb(a,b,x,y)<=1);if(p&&holdAtLine(p,()=>walkTo(x,y))){marks.push({x,y,t:performance.now(),c:'#ffe066'});return}P.path=p||[];if(NET.online)NET.move(x,y,S.run);marks.push({x,y,t:performance.now(),c:'#ffe066'})}
+function walkTo(x,y){P.act=null;const p=world.pathTo(P.x,P.y,x,y,20000,true);if(p&&holdAtLine(p,()=>walkTo(x,y))){marks.push({x,y,t:performance.now(),c:'#ffe066'});return}P.path=p||[];if(NET.online)NET.move(x,y,S.run);marks.push({x,y,t:performance.now(),c:'#ffe066'})}
 /* the Exchange hall covers several tiles and a tap may land on one in its middle, which nobody can stand beside */
 function hallEdge(x,y){let best=[x,y],bd=1e9;for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++){const a=x+i,b=y+j;
   if(obj[id(a,b)]?.t!=='pavilion'||![-1,0,1].some(u=>[-1,0,1].some(v=>(u||v)&&passable(a+u,b+v))))continue;const d=Math.hypot(a-P.x,b-P.y);if(d<bd){bd=d;best=[a,b]}}return best}
@@ -2111,7 +2113,10 @@ function placeSun(){_sr.crossVectors(UP,SUN).normalize();_su.crossVectors(SUN,_s
   if(moved||frameN%2===0)renderer.shadowMap.needsUpdate=true}
 let yaw=.55,pitch=.6,dist=10.5,camT=new THREE.Vector3(P.x+.5,0,P.y+.5),lastNow=performance.now();
 const lerpAng=(a,b,t)=>{const d=((b-a+Math.PI)%(Math.PI*2)+Math.PI*2)%(Math.PI*2)-Math.PI;return a+d*t};
-let renderMs=0,pRot=0,frameN=0,walkPhase=0,walkAmt=0,runAmt=0,pEx=P.x,pEy=P.y,rEx=null,rEy=null;const V=new THREE.Vector3();
+let renderMs=0,pRot=0,frameN=0,walkPhase=0,walkAmt=0,runAmt=0,pEx=P.x,pEy=P.y,rEx=null;const V=new THREE.Vector3();
+/* every figure is drawn walking the tiles it crossed (motion.js); rEx=null puts yours straight on its tile */
+const walker=makeFollower(P.x,P.y,TICK),routeMine=routeOn(world),routeServer=routeOn(markWorld);
+function follow(o,f,ms){f.aim(o.x,o.y,NET.online?routeServer:routeMine);return f.advance(ms)}
 function proj(x,y,z){V.set(x,y,z).project(camera);return V.z<1&&V.z>-1?[(V.x+1)/2*cw,(1-V.y)/2*ch]:null}
 function poseWalk(f,ph,amt,busy,run=0){gait(f,ph,amt,run);if(f.whip){const w=f.whip;w.k=null;w.fighting=false;w.amt=amt;w.run=run;w.phase=ph}f.arms.forEach((a,i)=>{const sn=Math.sin(ph+(i?Math.PI:0)),pump=i&&f.weapon?run*.15:run;a.sh.rotation.x=-sn*(.42+.45*pump)*amt; /* the arm with the blade pumps less, or the point flails */a.el.rotation.x=-.25-amt*(.2+Math.max(0,-sn)*.35*(i&&f.weapon?1-run:1)+pump*.9);a.sh.rotation.y=0;a.sh.rotation.z=i?.07:-.07});
   if(f.twisted)twist(f,0);f.gripped=false;if(f.bow)f.head.rotation.y=0;f.head.rotation.x=-f.g.rotation.x*.6;
@@ -2164,30 +2169,23 @@ function frame(now){
   /* offlineMons means "the server owns the world": it stays set while reconnecting, when nothing local may run */
   /* nor does the offline game run behind the start screen */
   if(!NET.online&&!offlineMons&&now-lastTick>=TICK&&!$('login').classList.contains('open')){if(now-lastTick>TICK*5)lastTick=now;else lastTick+=TICK;tick();syncObjs()}
-  const dt=Math.max(0,Math.min(.05,(now-lastNow)/1000));lastNow=now;U.uTime.value=now/1000;frameN++;
-  const t0=(now-lastTick)/TICK;let t=Math.min(1,t0);
-  if(t0>1&&(P.x!==P.px||P.y!==P.py))t=Math.min(t0,1.35); /* late tick: keep gliding instead of freezing mid-step */
-  let ex=P.px+(P.x-P.px)*t,ey=P.py+(P.y-P.py)*t;
-  /* A light follow on the rendered position rounds the tile joins and absorbs tick jitter. */
-  if(rEx===null||Math.hypot(ex-rEx,ey-rEy)>2.5){rEx=ex;rEy=ey}
-  const fk=1-Math.exp(-dt*20);rEx+=(ex-rEx)*fk;rEy+=(ey-rEy)*fk;ex=rEx;ey=rEy;
+  const ms=Math.max(0,Math.min(250,now-lastNow)),dt=Math.min(.05,ms/1000);lastNow=now;U.uTime.value=now/1000;frameN++;
+  if(rEx===null){walker.reset(P.x,P.y);rEx=0}
+  follow(P,walker,ms);const ex=walker.x,ey=walker.y;
   const py=gh(ex,ey);
   /* a teleport: jump the camera and draw a veil over the country until it is built */
   if(Math.hypot(camT.x-ex-.5,camT.z-ey-.5)>24){camT.set(ex+.5,py,ey+.5);veil(true);planX=-1e9}
   streamFrame(ex,ey);
   watchLine();dwui.badge(S.danger?S.deepLevel:0,cmb());
   updateGear();updatePet(now,ex,ey);
-  for(const r of remotes.values()){let rt=Math.min(1,t0);if(t0>1&&(r.x!==r.px||r.y!==r.py))rt=Math.min(t0,1.3);
-    let rx=r.px+(r.x-r.px)*rt,ry=r.py+(r.y-r.py)*rt;
-    if(r.sx===undefined||Math.hypot(rx-r.sx,ry-r.sy)>2.5){r.sx=rx;r.sy=ry}
-    r.sx+=(rx-r.sx)*fk;r.sy+=(ry-r.sy)*fk;rx=r.sx;ry=r.sy;
+  for(const r of remotes.values()){const w=follow(r,r.walker||(r.walker=makeFollower(r.x,r.y,TICK)),ms),rx=w.x,ry=w.y,mv=w.moving;
     const rd=r.rx===undefined?0:Math.min(.2,Math.hypot(rx-r.rx,ry-r.ry));r.rx=rx;r.ry=ry;
-    r.phase=(r.phase||0)+rd*Math.PI*(1-.26*(r.run||0));r.amt=(r.amt||0)+(((r.x!==r.px||r.y!==r.py)?1:0)-(r.amt||0))*Math.min(1,dt*10);
+    r.phase=(r.phase||0)+rd*Math.PI*(1-.26*(r.run||0));r.amt=(r.amt||0)+((mv?1:0)-(r.amt||0))*Math.min(1,dt*10);
     r.f.g.position.set(rx+.5,gh(rx,ry),ry+.5);
-    const mv=r.x!==r.px||r.y!==r.py,k=r.swingT?(now-r.swingT)/r.swingDur:2;
-    if(mv)r.pace=cheb(r.x,r.y,r.px,r.py)>1?1:0;r.run=(r.run||0)+((mv?r.pace:0)-(r.run||0))*Math.min(1,dt*8);
+    const k=r.swingT?(now-r.swingT)/r.swingDur:2;
+    if(r.x!==r.px||r.y!==r.py)r.pace=cheb(r.x,r.y,r.px,r.py)>1?1:0;r.run=(r.run||0)+((mv?r.pace:0)-(r.run||0))*Math.min(1,dt*8);
     if(mv)r.stopped=now;if(!works.working(r.id))sling(r.f,!mv&&(r.f.two||r.f.bow)&&now-(r.stopped||0)>700&&!(r.swingT&&now-r.swingT<8000)&&atStation(r.x,r.y));
-    if(mv)r.rot=lerpAng(r.rot,Math.atan2(r.x-r.px,r.y-r.py),.25);else if(k<1.6&&r.foe)r.rot=lerpAng(r.rot,Math.atan2(r.foe.x-r.x,r.foe.y-r.y),.3);
+    if(mv)r.rot=lerpAng(r.rot,Math.atan2(w.dx,w.dy),Math.min(1,dt*14));else if(k<1.6&&r.foe)r.rot=lerpAng(r.rot,Math.atan2(r.foe.x-r.x,r.foe.y-r.y),.3);
     r.f.g.rotation.y=r.rot;r.f.arms[1].sh.rotation.z=.07;poseWalk(r.f,r.phase,r.amt,false,r.run);
     if(!mv&&k<(r.f.bow?1.75:1.6))poseFight(r.f,weaponKind(r.eq?.[0]),k,r.rot,r.eq?.[6]);
     const atWork=works.update(r.id,r.f,{now,dt,tile:{x:r.x,y:r.y,rot:r.rot},still:!mv&&Math.hypot(rx-r.x,ry-r.y)<.08,calm:!!calmQuery?.matches,busy:recently(r.swingT,2400)||recently(r.hitT,2400)});
@@ -2229,8 +2227,8 @@ function frame(now){
   workScene.update(dt);
   fair.sit();
   layWhips(now);
-  for(const m of mons){const g=m.r.g,dying=m.dead&&m.deadAt&&now-m.deadAt<900;g.visible=(!m.dead||dying)&&m.near!==false;if(!g.visible)continue;if(dying){const k=Math.max(0,(now-m.deadAt)/900);g.rotation.z=k*1.4;g.position.y=gh(m.x,m.y)-k*.6;continue}g.rotation.z=0;const mx=m.px+(m.x-m.px)*t,my=m.py+(m.y-m.py)*t;const lung=m.lungeT&&now-m.lungeT<280?Math.sin((now-m.lungeT)/280*Math.PI)*.16:0;g.position.set(mx+.5+Math.sin(m.rot||0)*lung,gh(mx,my),my+.5+Math.cos(m.rot||0)*lung);const mv=m.x!==m.px||m.y!==m.py;
-    const tr=m.ag?Math.atan2(P.x-m.x,P.y-m.y):mv?Math.atan2(m.x-m.px,m.y-m.py):m.rot;m.rot=lerpAng(m.rot,tr,.15);g.rotation.y=m.rot;
+  for(const m of mons){const g=m.r.g,dying=m.dead&&m.deadAt&&now-m.deadAt<900;g.visible=(!m.dead||dying)&&m.near!==false;if(!g.visible)continue;if(dying){const k=Math.max(0,(now-m.deadAt)/900);g.rotation.z=k*1.4;g.position.y=gh(m.x,m.y)-k*.6;continue}g.rotation.z=0;const w=follow(m,m.walker||(m.walker=makeFollower(m.x,m.y,TICK)),ms),mx=w.x,my=w.y;const lung=m.lungeT&&now-m.lungeT<280?Math.sin((now-m.lungeT)/280*Math.PI)*.16:0;g.position.set(mx+.5+Math.sin(m.rot||0)*lung,gh(mx,my),my+.5+Math.cos(m.rot||0)*lung);const mv=w.moving;
+    const tr=m.ag?Math.atan2(P.x-m.x,P.y-m.y):mv?Math.atan2(w.dx,w.dy):m.rot;m.rot=lerpAng(m.rot,tr,.15);g.rotation.y=m.rot;
     const lg=m.hitAt&&now-m.hitAt<300?Math.sin((now-m.hitAt)/300*Math.PI):0;g.position.x+=Math.sin(m.rot)*lg*.28;g.position.z+=Math.cos(m.rot)*lg*.28;const r=m.r,ph=now/110+m.sx;
     if(r.body){r.body.scale.set(1+Math.sin(now/260+m.sx)*.04,1+Math.sin(now/260+m.sx+1.6)*.07,1)}
     if(r.legs&&r.legs.length===4)r.legs.forEach((l,i)=>l.rotation.x=mv?Math.sin(ph+(i===0||i===3?0:Math.PI))*.55:0);
@@ -2277,7 +2275,7 @@ function frame(now){
   const drawT=performance.now();
   if(useComposer()){grade.uniforms.uHurt.value=hurt;composer.render()}else renderer.render(scene,camera);
   renderMs=performance.now()-drawT;
-  markers?.frame(now);updateProjectiles(now);overlay(now,t,ex,ey,py);drawMini();requestAnimationFrame(frame)}
+  markers?.frame(now);updateProjectiles(now);overlay(now,ex,ey,py);drawMini();requestAnimationFrame(frame)}
 
 /* the round buttons and the little map lie over the view: a name that would slip under them stops beside them */
 function keepClear([x,y],w,top=10,bottom=10){for(const k of['orbs','mini']){const e=$(k),l=e.offsetLeft-4,t=e.offsetTop-4;if(x+w/2>l&&x-w/2<l+e.offsetWidth+8&&y+bottom>t&&y-top<t+e.offsetHeight+8)x=l-w/2}return[x,y]}
@@ -2296,17 +2294,17 @@ function drawBubble(p,text){og.font='600 12px Manrope,system-ui';const words=tex
   og.fillStyle='rgba(8,10,16,.8)';og.beginPath();og.roundRect(x-w/2,y-h/2,w,h,8);og.fill();
   og.beginPath();og.moveTo(x-5,y+h/2-1);og.lineTo(x+5,y+h/2-1);og.lineTo(x,y+h/2+6);og.closePath();og.fill();
   og.fillStyle='#fff';shown.forEach((l,i)=>og.fillText(l,x,y-h/2+11+i*15))}
-function overlay(now,t,ex,ey,py){og.setTransform(dpr,0,0,dpr,0,0);og.clearRect(0,0,cw,ch);og.textAlign='center';og.textBaseline='middle';
+function overlay(now,ex,ey,py){og.setTransform(dpr,0,0,dpr,0,0);og.clearRect(0,0,cw,ch);og.textAlign='center';og.textBaseline='middle';
   markLevels(); /* first, so an arrow or its distance lies over a number, never under it */
   if(!$('intro').classList.contains('open')){if(storyTgt)pointer(now,storyTgt,'#ffd24a','#3a2408','');if(deedPin)pointer(now,[deedPin.x,deedPin.y],'#8fd3ff','#0b2434',deedPin.label)}
-  overlayRest(now,t,ex,ey,py)}
+  overlayRest(now,ex,ey,py)}
 /* an arrow over a marked spot, or at the edge of the screen pointing to it, with how far it is */
 function pointer(now,at,fill,edge,label){const[tx,ty]=at,dd=Math.hypot(tx-P.x,ty-P.y);V.set(tx+.5,gh(tx,ty)+2.4+Math.sin(now/250)*.15,ty+.5).project(camera);let sx=(V.x+1)/2*cw,sy=(1-V.y)/2*ch;const behind=V.z>1,on=!behind&&sx>20&&sx<cw-20&&sy>20&&sy<ch-20;
     og.fillStyle=fill;og.strokeStyle=edge;og.lineWidth=2.5;
     if(on&&dd>1.5){[sx,sy]=clearSpot(sx,sy,label?og.measureText(label).width+12:28,32,14);og.beginPath();og.moveTo(sx,sy+12);og.lineTo(sx-11,sy-6);og.lineTo(sx-4,sy-6);og.lineTo(sx-4,sy-18);og.lineTo(sx+4,sy-18);og.lineTo(sx+4,sy-6);og.lineTo(sx+11,sy-6);og.closePath();og.fill();og.stroke();if(label){og.font='800 11px Manrope';og.lineWidth=3;og.strokeText(label,sx,sy-27);og.fillText(label,sx,sy-27)}}
     else if(!on){let vx=sx-cw/2,vy=sy-ch/2;if(behind){vx=-vx;vy=-vy}const a=Math.atan2(vy,vx),r=Math.min(cw,ch)/2-34,[px,py2]=clearSpot(cw/2+Math.cos(a)*Math.min(r*1.4,cw/2-30),ch/2+Math.sin(a)*Math.min(r,ch/2-30),48,18,30);
       og.save();og.translate(px,py2);og.rotate(a);og.beginPath();og.moveTo(16,0);og.lineTo(-8,-11);og.lineTo(-3,0);og.lineTo(-8,11);og.closePath();og.fill();og.stroke();og.restore();og.font='800 11px Manrope';og.lineWidth=3;og.strokeText(Math.round(dd)+'m',px,py2+20);og.fillText(Math.round(dd)+'m',px,py2+20)}}
-function overlayRest(now,t,ex,ey,py){
+function overlayRest(now,ex,ey,py){
   for(const m of marks){const a=1-(now-m.t)/600;if(a<=0)continue;const p=proj(m.x+.5,gh(m.x,m.y)+.05,m.y+.5);if(!p)continue;og.globalAlpha=a;og.strokeStyle=m.c;og.lineWidth=2.5;og.beginPath();og.ellipse(p[0],p[1],14*(1.4-a*.4),7*(1.4-a*.4),0,0,7);og.stroke();og.globalAlpha=1}
   while(marks.length&&now-marks[0].t>600)marks.shift();
   og.font='700 12px Manrope,system-ui';
@@ -2321,7 +2319,7 @@ function overlayRest(now,t,ex,ey,py){
   for(const n of npcList){const mm=millers.find(m=>m.i===n.i);const x=n.i%W,y=(n.i/W)|0;const px=mm?mm.g.position.x-.5:x,py=mm?mm.g.position.z-.5:y;if(cheb(px,py,P.x,P.y)>9)continue;const r=roofAt(x,y);if(r&&r.fade<.5)continue;const p=mm?proj(mm.g.position.x,mm.g.position.y+2,mm.g.position.z):proj(x+.5,gh(x,y)+2,y+.5);if(!p)continue;
     const w=og.measureText(n.name).width+14;[p[0],p[1]]=keepClear(p,w);og.fillStyle='rgba(10,12,18,.62)';og.beginPath();og.roundRect(p[0]-w/2,p[1]-10,w,20,10);og.fill();og.fillStyle='#f3e7c8';og.fillText(n.name,p[0],p[1]+1);const mk=deedsUI.mark(obj[n.i]);if(mk){og.font='800 22px Cinzel,serif';og.lineWidth=4;og.strokeStyle='#1a1006';og.strokeText(mk,p[0],p[1]-23);og.fillStyle='#ffd24a';og.fillText(mk,p[0],p[1]-23);og.font='600 12px Manrope,system-ui'}}
   const bar=(x,y,f)=>{const w=46;og.fillStyle='rgba(8,8,12,.7)';og.beginPath();og.roundRect(x-w/2-1,y-1,w+2,7,3.5);og.fill();og.fillStyle=f>.5?'#4ed06a':f>.25?'#e8c04a':'#e0524a';og.beginPath();og.roundRect(x-w/2,y,Math.max(2,w*f),5,2.5);og.fill()};
-  for(const m of mons){if(m.dead)continue;const d=MD[m.k];if(!(m.ag||m.hp<d.hp))continue;const mx=m.px+(m.x-m.px)*t,my=m.py+(m.y-m.py)*t,hh={courtyard_rat:.75,mudling:1.2,thornwolf:1.45,duskbear:2,grub:.95,warden:3.2,sheep:1.15,boar:1.2,weavespider:1.35,basilisk:1.05,rune_moth:1.9,wyvern:2.75,aether_wisp:1.9,shadow_stalker:1.75,wraith:2.45,gloomdrake:3.2,void_beast:2.7}[m.k]??1.4;const p=proj(mx+.5,gh(mx,my)+hh,my+.5);if(p)bar(p[0],p[1],m.hp/d.hp)}
+  for(const m of mons){if(m.dead)continue;const d=MD[m.k];if(!(m.ag||m.hp<d.hp))continue;const{x:mx,y:my}=m.walker||m,hh={courtyard_rat:.75,mudling:1.2,thornwolf:1.45,duskbear:2,grub:.95,warden:3.2,sheep:1.15,boar:1.2,weavespider:1.35,basilisk:1.05,rune_moth:1.9,wyvern:2.75,aether_wisp:1.9,shadow_stalker:1.75,wraith:2.45,gloomdrake:3.2,void_beast:2.7}[m.k]??1.4;const p=proj(mx+.5,gh(mx,my)+hh,my+.5);if(p)bar(p[0],p[1],m.hp/d.hp)}
   if(now-P.hitT<4000){const p=proj(ex+.5,py+2.05,ey+.5);if(p)bar(p[0],p[1],S.hp/maxHp())}
   for(let i=splats.length-1;i>=0;i--){const s=splats[i],a=(now-s.t)/1000;if(a>1){splats.splice(i,1);continue}if(a<0)continue;const p=proj(s.x+.5,gh(s.x,s.y)+(s.me?1.5:1)+a*.5,s.y+.5);if(!p)continue;
     const sc=a<.12?1+(1-a/.12)*.6:1;og.globalAlpha=a>.7?(1-a)/.3:1;og.font=`800 ${Math.round(20*sc)}px Manrope,system-ui`;og.lineWidth=4;og.strokeStyle='rgba(0,0,0,.75)';const tx=s.d?String(s.d):'miss',x=p[0]+(s.me?-10:10);
@@ -2349,6 +2347,16 @@ function label(o){if(o.t==='revel')return{chest:'Open the Revel Chest',lever:'Th
   return({fire:'Cook on fire',range:'Cook on range',furnace:'Smelt at furnace',anvil:'Use anvil',loom:'Weave at loom',altar:'Use arcane altar',flax:'Pick flax',flaxx:'Picked flax',chest:'Open bank chest',hearth:'The village hearth',well:'A village well',fountain:'A city fountain',stall:'A market stall',bench:'A bench',crates:'Crates',barrels:'Barrels',signpost:'A signpost',pavilion:'Grand Trade Exchange',brazier:'A brazier',board:'Exchange price board',lamp:'A lamppost',booth:'Broker booth',arch:'Exchange archway',archpost:'Exchange archway',stump:'Tree stump',rockx:'Empty rock',patch:'Farming patch',gate:'Go through the gate',elderspire:'Elderspire shrine',fence:'A rat pen',dummy:'A training dummy',logpile:'A log pile'})[o.t]||'Examine'}
 const ray=new THREE.Raycaster(),NDC=new THREE.Vector2();
 function doMon(m){const d=MD[m.k];setHint(`Attack ${d.n} (level ${d.lvl})`);{const p=bfs(P.x,P.y,(a,b)=>cheb(a,b,m.x,m.y)<=1);if(p&&holdAtLine(p,()=>doMon(m)))return}if(NET.online&&m.srv){P.act=null;P.path=[];NET.attack(m.srv);marks.push({x:m.x,y:m.y,t:performance.now(),c:'#ff5c5c'});return}fight(m)}
+/* what a near miss could have meant: creatures and people, then things and doors round the tile hit */
+function tapNear(lx,ly,at){const list=[],up=(x,z,hs)=>{const y=gh(x,z);return hs.map(h=>proj(x+.5,y+h,z+.5))};
+  for(const m of mons)if(!m.dead&&m.near!==false&&m.r.g.visible){const w=m.walker||m;list.push({m,tx:m.x,ty:m.y,points:up(w.x,w.y,[.25,.7])})}
+  for(const r of remotes.values()){const w=r.walker||r;list.push({rp:r.f.g.userData.rp,tx:r.x,ty:r.y,points:up(w.x,w.y,[.4,1,1.5])})}
+  const[cx,cy]=at||[P.x,P.y],R_=5;
+  for(let y=Math.max(0,cy-R_);y<=Math.min(H-1,cy+R_);y++)for(let x=Math.max(0,cx-R_);x<=Math.min(W-1,cx+R_);x++){
+    const o=obj[id(x,y)],dr=doorAt.get(id(x,y));
+    if(o&&AIM[o.t])list.push({o,tx:x,ty:y,points:up(x,y,AIM[o.t])});else if(dr)list.push({door:dr,tx:x,ty:y,points:up(x,y,DOOR_AIM)})}
+  return nearestOnScreen(lx,ly,list.filter(c=>!('rp'in c)||c.rp),reachAt(finger,dist))}
+let finger=false; /* whether the last press on the world was a finger rather than a mouse */
 function tap(cx,cy,menu){if(sheet.classList.contains('open'))sheet.classList.remove('open');closeCtx();
   { // ground items are small: forgive aim — a tap near one on screen counts as a tap on it
     const rr=cv.getBoundingClientRect(),lx=cx-rr.left,ly=cy-rr.top;
@@ -2365,14 +2373,19 @@ function tap(cx,cy,menu){if(sheet.classList.contains('open'))sheet.classList.rem
   const boxAt=new THREE.Vector3();for(const c of close)for(const p of c.picks){if(ray.ray.intersectBox(p.box,boxAt)){const d=boxAt.distanceTo(o3);if(d<pd){pd=d;pk=p.i}}}
   for(let y=Math.max(0,P.y-30);y<Math.min(H,P.y+30);y++)for(let x=Math.max(0,P.x-30);x<Math.min(W,P.x+30);x++){const k=instKey(obj[id(x,y)],id(x,y));if(!k)continue;const tall=isTreeK(k)&&k!=='stump',rad=tall?.55:.5,ht=tall?3.6:.8,cx=x+.5,cz=y+.5;
     const dd=d3.x*d3.x+d3.z*d3.z,t=((cx-o3.x)*d3.x+(cz-o3.z)*d3.z)/dd;if(t<=0||t>=pd)continue;const qx=o3.x+d3.x*t-cx,qz=o3.z+d3.z*t-cz,qy=o3.y+d3.y*t-gh(x,y);if(qx*qx+qz*qz<rad*rad&&qy>-.2&&qy<ht){pd=t;pk=id(x,y)}}
-  if(!hits.length&&pk==null)return;
-  const rpOf=o=>{while(o){if(o.userData.rp)return o.userData.rp;o=o.parent}return null};const rh=hits.find(h=>rpOf(h.object)&&h.distance<=pd+2);if(rh){const rp=rpOf(rh.object);return go({rp,tx:rp.x,ty:rp.y})}
+  const rpOf=o=>{while(o){if(o.userData.rp)return o.userData.rp;o=o.parent}return null};
+  const assist=(at)=>{const t=tapNear(cx-r.left,cy-r.top,at);if(!t)return false;if(t.door&&!menu)doorWalk(t.door);else go(t);return true};
+  if(!hits.length&&pk==null){assist(null);return}
+  const rh=hits.find(h=>rpOf(h.object)&&h.distance<=pd+2);if(rh){const rp=rpOf(rh.object);return go({rp,tx:rp.x,ty:rp.y})}
   const mh=hits.find(h=>h.object.userData.m&&h.distance<=pd+2);if(mh)return go({m:mh.object.userData.m,tx:mh.object.userData.m.x,ty:mh.object.userData.m.y});
   const h=pk!=null?null:hits[0];let i=pk!=null?pk:h.object.userData.i;
   let tx,ty;if(i!=null){tx=i%W;ty=(i/W)|0}else{tx=Math.floor(h.point.x);ty=Math.floor(h.point.z)}if(!inb(tx,ty))return;
   const m=mons.find(m=>!m.dead&&m.x===tx&&m.y===ty);if(m)return go({m,tx,ty});
   const dr=doorAt.get(id(tx,ty));if(dr&&!menu){doorWalk(dr);return}
-  const o=obj[id(tx,ty)];go(o?{o,tx,ty}:{tx,ty})}
+  const o=obj[id(tx,ty)];
+  /* nothing of use under the finger: take the nearest thing beside it */
+  if(!(o&&AIM[o.t])&&groundAt(tx,ty)===null&&assist([tx,ty]))return;
+  go(o?{o,tx,ty}:{tx,ty})}
 const ctxEl=$('ctx');function closeCtx(){ctxEl.classList.remove('open')}
 const MEX={mudling:'A wobbling heap of living swamp mud.',thornwolf:'A lean wolf with thorny growths along its spine.',duskbear:'A huge bear whose fur glints with duskiron.',grub:'A pale, slimy grub the size of a dog.',warden:'An ancient stone guardian with a burning core.',
 courtyard_rat:'A lean, red-eyed rat that has grown fat on the courtyard stores.',sheep:'A placid sheep with a thick woolly coat.',boar:'A sturdy woodland boar with sharp tusks.',weavespider:'A great spider that spins arcane silk.',basilisk:'A scaled basilisk. Its hide makes fine ranged armour.',rune_moth:'A huge moth with runes glowing on its wings.',wyvern:'A winged wyvern that spits from afar.',aether_wisp:'A drifting knot of aether and light.',shadow_stalker:'A lean predator that seems made of shadow.',wraith:'A cold, drifting wraith trailing pale silk.',gloomdrake:'A heavy drake with gloom-dark scales.',void_beast:'Something from the void, wearing a beast like a coat.'};
@@ -2393,7 +2406,7 @@ function openCtx(t,cx,cy){const r=$('view').getBoundingClientRect(),o=[];
   ctxEl.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{closeCtx();o[+b.dataset.c][1]()})}
 const ptrs=new Map();let drag=false,pinch0=0,dist0=0,downX=0,downY=0;
 let lpT=0,lpFired=false;cv.addEventListener('contextmenu',e=>{e.preventDefault();tap(e.clientX,e.clientY,true)});
-cv.addEventListener('pointerdown',e=>{if(e.button===2)return;try{cv.setPointerCapture(e.pointerId)}catch(_){}ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});clearTimeout(lpT);lpFired=false;if(ptrs.size===1){drag=false;downX=e.clientX;downY=e.clientY;if(e.pointerType==='touch')lpT=setTimeout(()=>{if(!drag&&ptrs.size===1){lpFired=true;tap(downX,downY,true)}},480)}else if(ptrs.size===2){const[a,b]=[...ptrs.values()];pinch0=Math.hypot(a.x-b.x,a.y-b.y)||1;dist0=dist;drag=true}});
+cv.addEventListener('pointerdown',e=>{finger=e.pointerType!=='mouse';if(e.button===2)return;try{cv.setPointerCapture(e.pointerId)}catch(_){}ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});clearTimeout(lpT);lpFired=false;if(ptrs.size===1){drag=false;downX=e.clientX;downY=e.clientY;if(e.pointerType==='touch')lpT=setTimeout(()=>{if(!drag&&ptrs.size===1){lpFired=true;tap(downX,downY,true)}},480)}else if(ptrs.size===2){const[a,b]=[...ptrs.values()];pinch0=Math.hypot(a.x-b.x,a.y-b.y)||1;dist0=dist;drag=true}});
 cv.addEventListener('pointermove',e=>{const p=ptrs.get(e.pointerId);if(!p)return;const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
   if(ptrs.size===2){const[a,b]=[...ptrs.values()];dist=clamp(dist0*pinch0/(Math.hypot(a.x-b.x,a.y-b.y)||1),5,22)}else{if(Math.hypot(e.clientX-downX,e.clientY-downY)>9){drag=true;clearTimeout(lpT)}if(drag){yaw-=dx*.009;pitch=clamp(pitch+dy*.006,.22,1.35)}}});
 const upH=e=>{clearTimeout(lpT);const had=ptrs.delete(e.pointerId);if(had&&e.type==='pointerup'&&!drag&&!lpFired&&ptrs.size===0)tap(e.clientX,e.clientY)};
@@ -2434,7 +2447,7 @@ function debugFigure(name){const r=name?[...remotes.values()].find(r=>r.name===n
 /* every shot and spell now in the air or bursting */
 const debugFlights=()=>[...projectiles.map(p=>({look:p.look,spell:false,t0:p.t0,dur:p.dur,from:p.from.toArray(),to:p.to.toArray(),pos:p.g.position.toArray(),who:p.who})),
   ...spells.slots.filter(s=>s.live).map(s=>({look:s.el,spell:true,t0:s.t0,dur:s.dur,from:s.from.toArray(),to:s.to.toArray(),pos:s.g.position.toArray(),bursting:s.burst.visible,who:s.who}))];
-globalThis.HOLLOWMERE_DEBUG={marks:()=>markers?.marked(),look:(y,p,d)=>{yaw=y;pitch=p;dist=d},bursts:()=>spells.hits.filter(h=>h.live).map(h=>({kind:h.kind,t0:h.t0,at:h.mesh.position.toArray()})),splats:()=>splats.map(s=>({t:s.t,d:s.d,me:!!s.me})),figure:debugFigure,
+globalThis.HOLLOWMERE_DEBUG={marks:()=>markers?.marked(),drawn:()=>[walker.x,walker.y],screen:(x,y,h)=>proj(x+.5,gh(x,y)+h,y+.5),look:(y,p,d)=>{yaw=y;pitch=p;dist=d},bursts:()=>spells.hits.filter(h=>h.live).map(h=>({kind:h.kind,t0:h.t0,at:h.mesh.position.toArray()})),splats:()=>splats.map(s=>({t:s.t,d:s.d,me:!!s.me})),figure:debugFigure,
   /* what someone is seen to be working at: the server's word, and whether their figure is posed to it */
   work:name=>{const id=name?[...remotes.values()].find(r=>r.name===name)?.id:'me',i=works.info(id);return{skill:i?.skill??null,tool:i?.tool??null,posed:works.working(id)}},slot:k=>S.inv.findIndex(x=>x&&x.id===k),flights:debugFlights,swung:name=>(name?[...remotes.values()].find(r=>r.name===name)?.swingT:P.netSwing)||0,
   swingLength:name=>(name?[...remotes.values()].find(r=>r.name===name)?.swingDur:P.swDur)||0,remotes:()=>[...remotes.values()].map(r=>({name:r.name,x:r.x,y:r.y,id:r.id,level:r.clvl,eq:r.eq,holding:!!r.f.weapon&&r.f.weapon.visible,struck:!!r.swingT,foe:attackable(r)})),zone:()=>({danger:!!S.danger,level:S.deepLevel||0}),
