@@ -55,7 +55,7 @@ export function townProps(env) {
 
   /* flagstones on a settlement's paved tiles, cobbles here and there on its roads */
   function paving(P, x, y, sort) {
-    const t = tl(x, y), h = hW(x + 0.5, y + 0.5), base = sort === 'capital' ? 0x625e58 : sort === 'city' ? 0x6c665d : 0x70675a;
+    const t = tl(x, y), h = hW(x + 0.5, y + 0.5), base = sort === 'court' ? 0x4a4844 : sort === 'capital' ? 0x625e58 : sort === 'city' ? 0x6c665d : 0x70675a;
     if (t === 11) {
       /* two courses of slabs, their joints staggered tile by tile */
       for (let j = 0; j < 2; j++) {

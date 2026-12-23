@@ -1,10 +1,13 @@
+import { courtyardOf, inCourtyard } from './courtyard.js';
 import { dcos, dsin, REGION, type GeneratedWorld, type Settlement } from './generate.js';
 
 export * from './generate.js';
 export * from './codec.js';
 export * from './hall.js';
+export * from './courtyard.js';
 export * from './reach.js';
 export * from './resources.js';
+export * from './warded.js';
 import { hallOf, inHall } from './hall.js';
 
 /** Where `new World()` gets its map from. Node registers the built file (see node.ts); browsers pass theirs in. */
@@ -24,7 +27,7 @@ const BLOCKING = new Set<number>([TILE.WATER, TILE.WALL, TILE.BOULDER, TILE.CITY
 export const DIRS: readonly (readonly [number, number])[] = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
 /** Bumped whenever the map changes so much that saved positions no longer mean anything. */
-export const WORLD_VERSION = 3;
+export const WORLD_VERSION = 4;
 /**
  * Side of the square around the start that path searches cover: moves are capped at 64 tiles, and this
  * leaves ample room for detours. Only a search asking for more expansions than the square holds
@@ -32,6 +35,8 @@ export const WORLD_VERSION = 3;
  */
 const WINDOW = 384;
 const SETT_CELL = 64;
+/** How near an unreachable tile a walker must be able to get for a move towards it to be worth making. */
+export const NEAR_ENOUGH = 10;
 
 interface Scratch { seen: Uint32Array; prev: Int32Array; queue: Int32Array; gen: number }
 const scratch = (size: number): Scratch => ({ seen: new Uint32Array(size), prev: new Int32Array(size), queue: new Int32Array(size), gen: 0 });
@@ -131,20 +136,36 @@ export class World {
     return null;
   }
 
-  /** Path to a tile, or to the nearest tile next to it if the tile itself is blocked. */
-  pathTo(sx: number, sy: number, tx: number, ty: number, limit = 20_000) {
-    return this.findPath(sx, sy, (x, y) => x === tx && y === ty, limit) ?? (this.passable(tx, ty) ? null : this.findPath(sx, sy, (x, y) => Math.max(Math.abs(x - tx), Math.abs(y - ty)) <= 1, limit));
+  /**
+   * Path to a tile, or to the nearest tile next to it if the tile itself is blocked. A tile that cannot be
+   * reached at all (across water, behind a fence) takes the walker as near to it as they can get, so long
+   * as that is within `NEAR_ENOUGH` tiles of it and nearer than where they stand. Null otherwise.
+   */
+  pathTo(sx: number, sy: number, tx: number, ty: number, limit = 20_000, startMayBeBlocked = false): number[] | null {
+    const away = (x: number, y: number) => (x - tx) ** 2 + (y - ty) ** 2;
+    let bx = sx, by = sy, best = away(sx, sy);
+    const exact = this.findPath(sx, sy, (x, y) => {
+      const d = away(x, y);
+      if (d < best && Math.max(Math.abs(x - tx), Math.abs(y - ty)) <= NEAR_ENOUGH) (best = d), (bx = x), (by = y);
+      return d === 0;
+    }, limit, startMayBeBlocked);
+    if (exact) return exact;
+    if (!this.passable(tx, ty)) {
+      const beside = this.findPath(sx, sy, (x, y) => Math.max(Math.abs(x - tx), Math.abs(y - ty)) <= 1, limit, startMayBeBlocked);
+      if (beside) return beside;
+    }
+    return bx === sx && by === sy ? null : this.findPath(sx, sy, (x, y) => x === bx && y === by, limit, startMayBeBlocked);
   }
 }
 
 export type MonsterKind =
   | 'mudling' | 'sheep' | 'boar' | 'thornwolf' | 'cave_grub' | 'duskbear' | 'weavespider' | 'basilisk' | 'rune_moth'
-  | 'wyvern' | 'aether_wisp' | 'shadow_stalker' | 'wraith' | 'gloomdrake' | 'void_beast' | 'stone_warden';
+  | 'wyvern' | 'aether_wisp' | 'shadow_stalker' | 'wraith' | 'gloomdrake' | 'void_beast' | 'stone_warden' | 'courtyard_rat';
 export interface MonsterSpawn { kind: MonsterKind; x: number; y: number }
 
 type Pos = { x: number; y: number };
 /** Creatures that attack only when hit first. Mirrors the game data. */
-const PASSIVE = new Set<MonsterKind>(['mudling', 'sheep', 'boar']);
+const PASSIVE = new Set<MonsterKind>(['mudling', 'sheep', 'boar', 'courtyard_rat']);
 /** Aggressive creatures keep this far from roads, so travelling is safe and leaving the road is the risk. */
 const ROAD_BERTH = 8;
 /** How far from a settlement's edge aggressive creatures must stay. */
@@ -176,7 +197,21 @@ const depthKinds = (level: number) => DEPTHS.find(([max]) => level <= max)![1];
  * between them holds more, the Deepwild grows deadlier the further north you go, and the Stone Warden
  * guards its lair. About a third live in the Deepwild.
  */
+/** The map as it stood before the starter courtyard was laid. */
+function withoutCourt(world: World): World {
+  const d = world.data;
+  // real copies: in Node the decoded layers can be Buffers, whose slice() is a view of the live map
+  const tiles = new Uint8Array(d.tiles), reach = new Uint8Array(d.reach), obj = d.obj.slice();
+  for (const [i, t, o, r] of d.beforeCourt) (tiles[i] = t), (obj[i] = o), (reach[i] = r);
+  return new World({ ...d, tiles, reach, obj });
+}
+
 export function spawnMonsters(world: World, seed = 777, count = 5500): MonsterSpawn[] {
+  // Placed on the map without the courtyard, so that building it moves no creature elsewhere.
+  return intoCourt(world, placeMonsters(withoutCourt(world), seed, count));
+}
+
+function placeMonsters(world: World, seed: number, count: number): MonsterSpawn[] {
   let s = seed;
   const rng = () => {
     s = (s + 0x6d2b79f5) | 0;
@@ -304,6 +339,12 @@ export function spawnMonsters(world: World, seed = 777, count = 5500): MonsterSp
   }
   if (warden) out.push({ kind: 'stone_warden', x: warden[0], y: warden[1] });
   return out;
+}
+
+/** Nothing wanders into the starter courtyard from the wild; its pen holds rats and nothing else. */
+function intoCourt(world: World, out: MonsterSpawn[]): MonsterSpawn[] {
+  const court = courtyardOf(world.data);
+  return [...out.filter((m) => !inCourtyard(court, m.x, m.y, 2)), ...court.rats.map((r) => ({ kind: 'courtyard_rat' as const, x: r.x, y: r.y }))];
 }
 
 export const DEEPWILD_NAME = 'the Deepwild';
