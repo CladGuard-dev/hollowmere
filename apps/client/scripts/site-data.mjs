@@ -3,7 +3,7 @@
 // test/site-data.test.js runs the same functions and fails when the committed files have gone stale.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { loadGameData, METALS, WOODS, HIDES, FABRICS, TIER_LEVELS } from '@hollowmere/game-data';
-import { teleportTable, INVENTORY_SLOTS, BANK_SLOTS, TICK_MS, RUN_TILES_PER_TICK, DEEPWILD_TELEPORT_MAX_LEVEL, xpForLevel, levelForXp } from '@hollowmere/shared';
+import { teleportTable, INVENTORY_SLOTS, BANK_SLOTS, TICK_MS, RUN_TILES_PER_TICK, DEEPWILD_TELEPORT_MAX_LEVEL, xpForLevel, levelForXp, teleportXp, combatXp, hitpointsXp } from '@hollowmere/shared';
 import { World, spawnMonsters, deepwildLevel, DEEPWILD_BAND, loadWorld } from '@hollowmere/world';
 
 const source = (path) => readFileSync(new URL(`../../server/src/${path}`, import.meta.url), 'utf8');
@@ -145,10 +145,10 @@ export function guideBlocks() {
   const found = inCode('engine/gameplay.ts', /const bonus = s\.type === 'city' \? (\d+ : s\.type === 'town' \? \d+ : \d+)/).match(/\d+/g).map(Number);
   const tradeReach = +inCode('engine/gameplay.ts', /> (\d+)\) return this\.say\(p, 'They are too far away/);
   const listings = +inCode('engine/gameplay.ts', /mine\.length >= (\d+)\) return/);
-  const tpXp = +inCode('engine/gameplay.ts', /grantXp\(p, d, 'magic', (\d+) \+ req\)/);
+  const tpXp = teleportXp(0); // a teleport pays this plus the level it needs
   inCode('engine/combat.ts', /(const lost = Math\.floor\(coins \/ 2\))/);
   inCode('engine/combat.ts', /(this\.combatLevel\(d\.xp\) < m\.def\.combatLevel \* 2)/);
-  const styleXp = +inCode('engine/combat.ts', /a\.skill, dmg \* (\d+)\)/), hpXp = +inCode('engine/combat.ts', /'hitpoints', Math\.ceil\(dmg \* ([\d.]+)\)/);
+  const styleXp = combatXp(1), hpXp = hitpointsXp(10) / 10; // XP for each point of damage
   const crit = +inCode('engine/combat.ts', /CRIT = \{ dagger: ([\d.]+) \}/), pierceMace = +inCode('engine/combat.ts', /PIERCE = \{ mace: ([\d.]+)/), pierceBolt = +inCode('engine/combat.ts', /PIERCE = \{ mace: [\d.]+, crossbow: ([\d.]+)/);
   const weak = +inCode('engine/combat.ts', /ELEMENT_WEAK = ([\d.]+)/), resist = +inCode('engine/combat.ts', /ELEMENT_RESIST = ([\d.]+)/);
   const hpStart = levelForXp(xpForLevel(+inCode('auth/service.ts', /skill === 'hitpoints' \? xpForLevel\((\d+)\)/)));
