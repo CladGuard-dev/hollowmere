@@ -225,6 +225,44 @@ describe('gear progression', () => {
   });
 });
 
+describe('whips', () => {
+  /** A recipe's materials one to a slot, as unstackable goods are carried, with its tool. */
+  const packFor = (key: string) => {
+    const r = data.recipes.find((x) => x.key === key)!;
+    return [...r.inputs.flatMap((i) => Array.from({ length: i.qty }, (): [string, number] => [i.item, 1])), [r.tool!, 1] as [string, number]];
+  };
+  const learn = (pl: Awaited<ReturnType<typeof spawnPlayer>>, skill: string, lv: number) => {
+    gp.data.get(pl.p.id)!.xp[skill as 'crafting'] = xpForLevel(lv);
+  };
+  it('stitches the Bonespine Whip from its coil and goods, and not before Crafting 55', async () => {
+    const pl = await spawnPlayer(emptyGround(), packFor('make_bonespine_whip'));
+    gp.handle(pl.p, { t: 'make', seq: 1, recipe: 'make_bonespine_whip' });
+    await gp.idle();
+    expect(pl.said(/Crafting level 55/)).toBe(true);
+    expect(gp.data.get(pl.p.id)!.inv.inventory.some((s) => s?.item === 'bonespine_whip')).toBe(false);
+    learn(pl, 'crafting', 55);
+    gp.handle(pl.p, { t: 'make', seq: 2, recipe: 'make_bonespine_whip' });
+    await gp.idle();
+    expect(pl.has('bonespine_whip')).toBe(1);
+    expect(pl.has('bonespine_coil') + pl.has('goldplate_bar') + pl.has('ghostwood_logs') + pl.has('wraithsilk_cloth')).toBe(0);
+    expect(pl.got.some((x) => x.t === 'xp' && x.skill === 'crafting' && x.gained === 1500)).toBe(true);
+  });
+  it('forges the Stormrune Whip at an anvil and nowhere else', async () => {
+    const away = await spawnPlayer(emptyGround(), packFor('make_stormrune_whip'));
+    learn(away, 'smithing', 85);
+    gp.handle(away.p, { t: 'make', seq: 1, recipe: 'make_stormrune_whip' });
+    await gp.idle();
+    expect(away.said(/next to an anvil/)).toBe(true);
+    const a = besideObject((t) => t === 'anvil');
+    const pl = await spawnPlayer(a.stand, packFor('make_stormrune_whip'));
+    learn(pl, 'smithing', 85);
+    gp.handle(pl.p, { t: 'make', seq: 1, recipe: 'make_stormrune_whip' });
+    await gp.idle();
+    expect(pl.has('stormrune_whip')).toBe(1);
+    expect(pl.has('stormrune_core')).toBe(0);
+  });
+});
+
 describe('material sources', () => {
   it('picks flax by hand', async () => {
     const t = besideObject((a) => a === 'flax');

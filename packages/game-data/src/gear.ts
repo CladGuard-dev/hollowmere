@@ -269,21 +269,37 @@ ELEMENTS.forEach((el, i) => recipes.push({ key: `charge_${el.k}_orb`, skill: 'ma
 // Studded leather is leather riveted with tin.
 recipes.push({ key: 'craft_studded_hide', skill: 'crafting', station: 'pack', level: 10, xp: 18, inputs: [{ item: 'leather_hide', qty: 1 }, { item: 'tin_bar', qty: 1 }], output: { item: 'studded_hide', qty: 1 }, tool: 'needle' });
 
-// Whips: rare drops from the worst creatures of the Deepwild (see npcs in data.ts). They cannot be made. One hand,
-// quick and accurate: the best thing to hold beside a shield, while a two-hander still hits harder overall.
+// Whips: the best one-handed weapons, quick and accurate, so a shield fits beside them, while a two-hander still hits
+// harder overall. No creature drops a finished whip. Each drops one component (chances are with the creature in
+// data.ts) and a player makes the whip from it and from gathered and crafted goods: see docs/DROPS.md.
 // `step` carries the +10% curve past the eighth tier for the two that need levels 90 and 99.
+// `value` of a component is about the whip's value less its materials, so that making one creates no coin.
 export const WHIPS = [
-  { k: 'bonespine', name: 'Bonespine Whip', level: 60, step: 7, value: 12000 },
-  { k: 'blightthorn', name: 'Blightthorn Whip', level: 75, step: 8, value: 30000 },
-  { k: 'riftfang', name: 'Riftfang Whip', level: 90, step: 9, value: 75000 },
-  { k: 'stormrune', name: 'Stormrune Whip', level: 99, step: 10, value: 250000 },
+  { k: 'bonespine', name: 'Bonespine Whip', level: 60, step: 7, value: 12000,
+    part: { key: 'bonespine_coil', name: 'Bonespine Coil', value: 10500 },
+    make: { skill: 'crafting', station: 'pack', tool: 'needle', level: 55, xp: 1500, inputs: [['goldplate_bar', 6], ['ghostwood_logs', 6], ['wraithsilk_cloth', 4]] } },
+  { k: 'blightthorn', name: 'Blightthorn Whip', level: 75, step: 8, value: 30000,
+    part: { key: 'blightthorn_vine', name: 'Blightthorn Vine', value: 27500 },
+    make: { skill: 'crafting', station: 'pack', tool: 'needle', level: 65, xp: 3000, inputs: [['gloomstone_bar', 8], ['starwood_logs', 8], ['gloomweave_cloth', 5], ['earth_orb', 1]] } },
+  { k: 'riftfang', name: 'Riftfang Whip', level: 90, step: 9, value: 75000,
+    part: { key: 'riftfang_shard', name: 'Riftfang Shard', value: 71500 },
+    make: { skill: 'smithing', station: 'anvil', tool: 'hammer', level: 75, xp: 6000, inputs: [['voidalloy_bar', 10], ['celestial_logs', 6], ['voidweave_cloth', 4], ['water_orb', 2]] } },
+  { k: 'stormrune', name: 'Stormrune Whip', level: 99, step: 10, value: 250000,
+    part: { key: 'stormrune_core', name: 'Stormrune Core', value: 246000 },
+    make: { skill: 'smithing', station: 'anvil', tool: 'hammer', level: 85, xp: 10000, inputs: [['voidalloy_bar', 12], ['celestial_logs', 8], ['voidweave_cloth', 4], ['air_orb', 1], ['fire_orb', 1]] } },
 ] as const;
 const WHIP = { acc: 1.2, str: 1.15, speed: 4 };
-for (const w of WHIPS) items.push({
-  key: `${w.k}_whip`, name: w.name, value: w.value,
-  look: { family: 'whip', material: w.k, tier: Math.min(8, w.step), piece: 'whip' },
-  equip: { slot: 'weapon', style: 'melee', requires: [{ skill: 'attack', level: w.level }, { skill: 'strength', level: w.level }], accuracy: r(BASELINE.shortsword.accuracy * WHIP.acc, w.step), strength: r(BASELINE.shortsword.strength * WHIP.str, w.step), speedTicks: WHIP.speed, weaponType: 'whip' },
-});
+for (const w of WHIPS) {
+  const tier = Math.min(8, w.step);
+  items.push({
+    key: `${w.k}_whip`, name: w.name, value: w.value,
+    look: { family: 'whip', material: w.k, tier, piece: 'whip' },
+    equip: { slot: 'weapon', style: 'melee', requires: [{ skill: 'attack', level: w.level }, { skill: 'strength', level: w.level }], accuracy: r(BASELINE.shortsword.accuracy * WHIP.acc, w.step), strength: r(BASELINE.shortsword.strength * WHIP.str, w.step), speedTicks: WHIP.speed, weaponType: 'whip' },
+  });
+  items.push({ key: w.part.key, name: w.part.name, value: w.part.value, look: { family: 'whip', material: w.k, tier, piece: 'component' } });
+  const { inputs, ...make } = w.make;
+  recipes.push({ key: `make_${w.k}_whip`, ...make, inputs: [{ item: w.part.key, qty: 1 }, ...inputs.map(([item, qty]) => ({ item, qty }))], output: { item: `${w.k}_whip`, qty: 1 } });
+}
 
 export const gearItems = items;
 export const gearRecipes = recipes;

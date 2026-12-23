@@ -113,17 +113,27 @@ export function step(f, kind, k, rot) {
   while (i < keys.length - 2 && keys[i + 1][0] <= t) i++;
   const a = keys[i], b = keys[i + 1], u = Math.max(0, Math.min(1, (t - a[0]) / (b[0] - a[0]))), e = u * u * (3 - 2 * u);
   const ox = a[1] + (b[1] - a[1]) * e, oy = a[2] + (b[2] - a[2]) * e, oz = a[3] + (b[3] - a[3]) * e, lean = a[4] + (b[4] - a[4]) * e;
+  // a foot only travels while it is off the ground
+  const up = LIFT * Math.sin(Math.PI * u);
+  plant(f, rot, ox, oy, oz, lean, a[5] + (b[5] - a[5]) * e, a[6] + (b[6] - a[6]) * e, WIDE[kind], a[5] === b[5] ? 0 : up, a[6] === b[6] ? 0 : up);
+}
+
+/**
+ * Stands a figure that gait() has placed: the weight moved (ox across, oy down, oz forward, all as the way `rot`
+ * sees them) and leaned, each foot flat at its own distance ahead and `wide` to its side, so that it stays put
+ * however the body moves over it. `liftL`/`liftR` raise a foot that is travelling.
+ */
+export function plant(f, rot, ox, oy, oz, lean, left, right, wide, liftL = 0, liftR = 0) {
+  if (!f.base) return;
   const g = f.g, s = Math.sin(rot), c = Math.cos(rot), turned = g.rotation.y - rot, back = HIP_Y * Math.sin(lean);
   g.rotation.x = lean;
   g.position.x = f.base.x + oz * s + ox * c - back * Math.sin(g.rotation.y);
   g.position.z = f.base.z + oz * c - ox * s - back * Math.cos(g.rotation.y);
   g.position.y = f.base.y + oy + HIP_Y * (1 - Math.cos(lean));
   for (let n = 0; n < 2; n++) {
-    const side = n ? 1 : -1, from = a[5 + n], to = b[5 + n];
-    // a foot only travels while it is off the ground
-    const lift = from === to ? 0 : LIFT * Math.sin(Math.PI * u);
+    const side = n ? 1 : -1;
     reach(f.legs[n], ox + side * HIP_X * Math.cos(turned), HIP_Y + oy, oz - side * HIP_X * Math.sin(turned),
-      side * WIDE[kind], lift, from + (to - from) * e, turned, lean);
+      side * wide, n ? liftR : liftL, n ? right : left, turned, lean);
   }
 }
 

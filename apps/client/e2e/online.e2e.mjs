@@ -94,6 +94,34 @@ try {
   await a.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.inv().some((s) => s.startsWith('ash_logs') || s.startsWith('oak_logs')), null, { timeout: 90_000 });
   await a.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.xp('woodcutting') > 0, null, { timeout: 10_000 });
   console.log('✓ chopping a tree on the server puts logs in the pack and gives xp');
+  // tools: B wields an axe, fells and then mines; A sees the tool in hand, the work and its end
+  const wield = async (key) => { await b.waitForFunction((k) => globalThis.HOLLOWMERE_DEBUG.inv().includes(`${k}x1`), key, { timeout: 30_000 }); await b.evaluate((k) => globalThis.HOLLOWMERE_NET.item(globalThis.HOLLOWMERE_DEBUG.inv().findIndex((s) => s === `${k}x1`), 'equip'), key); await worn(key); };
+  const inHand = (key) => a.waitForFunction(([n, k]) => { const f = globalThis.HOLLOWMERE_DEBUG.figure(n); return f?.held === k && f.weapon; }, [bree, key], { timeout: 60_000 });
+  for (const [key, thing, skill, shot] of [['tin_axe', 'tree', 'woodcutting', 'e2e-chop.png'], ['tin_pickaxe', 'rock', 'mining', 'e2e-mine.png']]) {
+    await wield(key);
+    await inHand(key);
+    console.log(`✓ player A sees the ${key} in player B's hand`);
+    const spot = await b.evaluate((t) => globalThis.HOLLOWMERE_DEBUG.nearest(t), thing);
+    // A comes to watch, far enough off not to be in the way
+    const at = [spot % 2560, Math.floor(spot / 2560)];
+    await a.evaluate(([x, y]) => globalThis.HOLLOWMERE_DEBUG.walkTo(x, y + 4), at);
+    await a.waitForFunction(([x, y]) => { const p = globalThis.HOLLOWMERE_DEBUG.pos(); return Math.hypot(p[0] - x, p[1] - y) < 9; }, at, { timeout: 120_000 });
+    // a single blow may use the thing up, so both windows are watching before it starts
+    const seeA = a.waitForFunction(([n, s, k]) => { const w = globalThis.HOLLOWMERE_DEBUG.work(n); return w.skill === s && w.tool === k && w.posed; }, [bree, skill, key], { timeout: 180_000, polling: 100 });
+    const seeB = b.waitForFunction((s) => { const w = globalThis.HOLLOWMERE_DEBUG.work(); return w.skill === s && w.posed; }, skill, { timeout: 180_000, polling: 100 });
+    const shown = seeA.then(() => a.screenshot({ path: `/tmp/t/${shot}` }));
+    await b.evaluate((i) => globalThis.HOLLOWMERE_DEBUG.use(i), spot);
+    await Promise.all([shown, seeB]);
+    console.log(`✓ both see player B at work: ${skill}`);
+    // walking away ends it for both
+    const [x, y] = await b.evaluate(() => globalThis.HOLLOWMERE_DEBUG.pos());
+    await b.evaluate(([x, y]) => globalThis.HOLLOWMERE_DEBUG.walkTo(x, y), [x, y + 3]);
+    await a.waitForFunction((n) => { const w = globalThis.HOLLOWMERE_DEBUG.work(n); return !w.posed && w.skill === null; }, bree, { timeout: 60_000 });
+    await b.waitForFunction(() => !globalThis.HOLLOWMERE_DEBUG.work().posed, null, { timeout: 30_000 });
+    await inHand(key);
+    console.log(`✓ and both see ${skill} stop when B walks off, the tool still wielded`);
+  }
+  await wield('tin_shortsword');
   await b.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.mons().some((m) => m.srv && m.k === 'mudling'), null, { timeout: 15_000 });
   console.log('✓ monsters come from the server');
   const target = await b.evaluate(() => globalThis.HOLLOWMERE_DEBUG.attackNearest('mudling'));

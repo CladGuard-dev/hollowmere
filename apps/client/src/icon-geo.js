@@ -2,7 +2,7 @@
 // nobody; everything else is modelled here with the same kit, so the whole pack is lit and outlined alike.
 // Nothing here draws: a model comes back as one geometry already turned to face the camera (which looks down
 // -z), with its bounds. icons.js photographs it. Runs under node for the tests.
-import { whipStill, SEGMENTS, TOP } from './models/gear/whip.js';
+import { whipStill, partStill, SEGMENTS, TOP } from './models/gear/whip.js';
 import { ARMOUR } from './models/gear/index.js';
 import { meleeGeo, MELEE_PIECES } from './models/gear/melee.js';
 import { rangedGeo, shaft, quiver, WOOD_LOOK, RANGED_PIECES } from './models/gear/ranged.js';
@@ -612,6 +612,12 @@ function whip(kind) {
   g.dispose();
   return frame(Q, [-10, 12]);
 }
+// The component a whip is made from: pieces of that whip (models/gear/whip.js).
+function whipPart(kind) {
+  const g = partStill(kind), Q = soup().add(g);
+  g.dispose();
+  return frame(Q, [-10, 12]);
+}
 const OLD_TIER = { rust: 2, grey: 3, dusk: 5 }, OLD_PIECE = { sword: 'longsword', dagger: 'dagger', mace: 'mace', axe: 'battleaxe' };
 
 /**
@@ -623,7 +629,7 @@ export function iconModel(key, def) {
   if (look) {
     const { family, piece, tier } = look;
     if (['head', 'body', 'legs', 'hands', 'feet', 'offhand', 'back'].includes(piece) && ARMOUR[family]) return armour(look, piece);
-    if (family === 'whip') return whip(look.material);
+    if (family === 'whip') return piece === 'component' ? whipPart(look.material) : whip(look.material);
     if (family === 'metal' && MELEE_PIECES.includes(piece)) return melee(piece, tier);
     if (family === 'wood' && RANGED_PIECES.includes(piece)) return ranged(piece, tier);
     if (family === 'wood' && piece.startsWith('staff')) return staff(piece, tier);

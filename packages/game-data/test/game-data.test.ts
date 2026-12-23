@@ -60,13 +60,13 @@ describe('game data', () => {
     });
   });
 
-  it('has four whips, at levels 60, 75, 90 and 99, that only drop from creatures', () => {
+  it('has four whips, at levels 60, 75, 90 and 99, that no creature drops whole', () => {
     const whips = d.items.filter((i) => i.equip?.weaponType === 'whip');
     expect(whips.map((i) => i.equip!.requires.map((q) => `${q.skill} ${q.level}`).join())).toEqual([60, 75, 90, 99].map((l) => `attack ${l},strength ${l}`));
     whips.forEach((w, i) => {
       expect(w.equip!.twoHanded).toBe(false);
-      expect(d.recipes.some((r) => r.output?.item === w.key)).toBe(false);
-      expect(d.npcs.filter((n) => n.drops.some((x) => x.item === w.key))).toHaveLength(1);
+      expect(d.npcs.some((n) => n.drops.some((x) => x.item === w.key))).toBe(false);
+      expect(w.tradeable).toBe(true);
       if (i) expect(w.equip!.strength).toBeGreaterThan(whips[i - 1]!.equip!.strength);
     });
     // better than any other one-handed weapon, but a two-hander of its tier still does more over time
@@ -74,18 +74,69 @@ describe('game data', () => {
     for (const k of ['dagger', 'shortsword', 'longsword', 'mace']) expect(rate('blightthorn_whip')).toBeGreaterThan(rate(`voidalloy_${k}`));
     expect(rate('blightthorn_whip')).toBeLessThan(rate('voidalloy_twohander'));
   });
+  // What can be had: gathered (mining also turns up rough gems), farmed, dropped or sold in a shop, then
+  // whatever can be made from those.
+  const gathered = new Set([...d.nodes.map((n) => n.product), 'rough_gem']);
+  const obtainable = () => {
+    const have = new Set([...gathered, ...d.crops.map((c) => c.produce), ...d.npcs.flatMap((n) => n.drops.map((x) => x.item)), ...d.shops.flatMap((s) => s.stock.map((e) => e.item))]);
+    for (let size = 0; size !== have.size; ) {
+      size = have.size;
+      for (const r of d.recipes) if (r.output && r.inputs.every((i) => have.has(i.item))) have.add(r.output.item);
+    }
+    return have;
+  };
+
   it('gives every material a source in the game', () => {
-    const made = new Set(d.recipes.filter((r) => r.output).map((r) => r.output!.item));
-    const gathered = new Set(d.nodes.map((n) => n.product));
-    const dropped = new Set(d.npcs.flatMap((n) => n.drops.map((x) => x.item)));
-    const source = (k: string) => made.has(k) || gathered.has(k) || dropped.has(k);
-    for (const w of WOODS) expect(source(`${w.k}_logs`), `${w.k}_logs`).toBe(true);
-    for (const m of METALS) expect(source(`${m.k}_bar`), `${m.k}_bar`).toBe(true);
-    for (const h of HIDES) expect(source(`${h.k}_hide`), `${h.k}_hide`).toBe(true);
-    for (const f of FABRICS) { expect(source(`${f.k}_thread`), `${f.k}_thread`).toBe(true); expect(source(`${f.k}_cloth`)).toBe(true); }
-    for (const el of ['fire', 'water', 'air', 'earth']) expect(source(`${el}_orb`)).toBe(true);
-    for (const o of ['tin_ore', 'copper_ore', 'iron_ore', 'coal', 'cobalt_ore', 'gold_ore', 'gloomstone_ore', 'void_shard', 'rough_gem']) expect(source(o) || o === 'rough_gem', o).toBe(true);
+    const have = obtainable();
+    for (const i of d.items.filter((i) => i.look && ['logs', 'bar', 'ore', 'material', 'thread', 'orb', 'component'].includes(i.look.piece))) expect(have.has(i.key), i.key).toBe(true);
+    for (const r of d.recipes) for (const i of r.inputs) expect(have.has(i.item), `${r.key}: ${i.item}`).toBe(true);
     // and every ore and wood has a node to gather from
     for (const k of [...WOODS.map((w) => `${w.k}_logs`), 'tin_ore', 'copper_ore', 'iron_ore', 'coal', 'cobalt_ore', 'gold_ore', 'gloomstone_ore', 'void_shard', 'linen_thread']) expect(gathered.has(k), k).toBe(true);
+  });
+
+  it('lets no monster drop a gathered raw material, and keeps gems a rare treat', () => {
+    // Hides, pelts, wool and the other threads have no node or crop: creatures are where they are gathered.
+    const raw = new Set([...d.nodes.map((n) => n.product), ...d.crops.flatMap((c) => [c.produce, c.seed])]);
+    for (const n of d.npcs) for (const x of n.drops) {
+      expect(raw.has(x.item), `${n.key} drops ${x.item}`).toBe(false);
+      if (x.item === 'rough_gem') expect(x.chance, n.key).toBeLessThanOrEqual(1 / 200);
+      // a little food at most: Cooking stays the way to fill a pack with it
+      if (it_(x.item).heal) expect(x.chance * (x.min + x.max) / 2, `${n.key} ${x.item}`).toBeLessThanOrEqual(0.2);
+    }
+  });
+
+  it('keeps the average value of a kill where it was when monsters dropped raw materials', () => {
+    // coins' worth per kill before the change, from the item values of the time (docs/DROPS.md)
+    const BEFORE: Record<string, number> = { mudling: 7.4, thornwolf: 35, cave_grub: 37.7, duskbear: 102.5, stone_warden: 415, sheep: 12, boar: 24.3, weavespider: 82.6, basilisk: 121.5, rune_moth: 118.5, wyvern: 173, aether_wisp: 155.3, shadow_stalker: 207.1, wraith: 214.6, gloomdrake: 369.4, void_beast: 635 };
+    for (const n of d.npcs) {
+      const value = n.drops.reduce((a, x) => a + x.chance * (x.min + x.max) / 2 * it_(x.item).value, 0);
+      // a creature added later has no line here: give it one
+      expect(Math.abs(value / BEFORE[n.key]! - 1), `${n.key}: ${value.toFixed(1)}`).toBeLessThanOrEqual(0.03);
+    }
+  });
+
+  it('has each whip made by a player from a dropped component and the goods of two skills', () => {
+    const have = obtainable();
+    const PARTS = { bonespine: ['wraith', 400], blightthorn: ['gloomdrake', 600], riftfang: ['void_beast', 900], stormrune: ['void_beast', 2500] } as const;
+    for (const [k, [npc, odds]] of Object.entries(PARTS)) {
+      const whip = it_(`${k}_whip`), made = d.recipes.filter((r) => r.output?.item === whip.key);
+      expect(made).toHaveLength(1);
+      const r = made[0]!;
+      const part = r.inputs.map((i) => it_(i.item)).find((i) => i.look?.piece === 'component')!;
+      expect(part.tradeable).toBe(true);
+      expect(d.npcs.flatMap((n) => n.drops.filter((x) => x.item === part.key).map((x) => [n.key, Math.round(1 / x.chance)]))).toEqual([[npc, odds]]);
+      expect(['crafting', 'smithing']).toContain(r.skill);
+      expect(r.level).toBeLessThanOrEqual(whip.equip!.requires[0]!.level);
+      // the other goods are made or gathered with at least two different skills
+      const skillsOf = new Set(r.inputs.flatMap((i) => [d.recipes.find((x) => x.output?.item === i.item)?.skill, d.nodes.find((x) => x.product === i.item)?.skill]).filter(Boolean));
+      expect(skillsOf.size, r.key).toBeGreaterThanOrEqual(2);
+      // it all fits in one pack with the tool
+      expect(r.inputs.reduce((a, i) => a + (it_(i.item).stackable ? 1 : i.qty), 0)).toBeLessThanOrEqual(27);
+      // making one creates no coin: the whip is worth what went into it, near enough
+      const cost = r.inputs.reduce((a, i) => a + it_(i.item).value * i.qty, 0);
+      expect(cost / whip.value, r.key).toBeGreaterThan(0.97);
+      expect(cost / whip.value, r.key).toBeLessThan(1.03);
+      expect(have.has(whip.key)).toBe(true);
+    }
   });
 });

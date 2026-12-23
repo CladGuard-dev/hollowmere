@@ -150,6 +150,10 @@ describe('player card', () => {
 
 describe('price history and the public market', () => {
   const quiet = { error: () => {} };
+  // The brokers start with no raw goods, so these have what players would have sold to them.
+  beforeAll(() => {
+    for (const [item, stock] of [['iron_ore', 45], ['oak_logs', 60]] as const) Object.assign(ctx.gameplay.market.entry(item)!, { stock });
+  });
 
   it('keeps one row per item per hour, with the hour’s high and low', async () => {
     const market = ctx.gameplay.market;

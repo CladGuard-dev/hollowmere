@@ -217,6 +217,18 @@ export function drawGearIcon(g, it) {
     g.fillRect(14, 23, 3, 6.4);
     return;
   }
+  if (piece === 'component') { // a ring of the whip's colour about a bright heart
+    g.lineWidth = 5;
+    g.strokeStyle = OL;
+    g.beginPath();
+    g.arc(16, 16, 9, 0, 7);
+    g.stroke();
+    g.lineWidth = 3;
+    g.strokeStyle = C;
+    g.stroke();
+    P(g, [[16, 11], [20, 16], [16, 21], [12, 16]], T);
+    return;
+  }
   if (piece.startsWith('staff')) {
     const el = piece.split('_')[1];
     g.save();

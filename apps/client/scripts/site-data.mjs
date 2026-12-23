@@ -223,12 +223,20 @@ export function guideBlocks() {
     weapon('ash_staff', `One hand. Casts ${item('ash_staff').equip.range} tiles with no ammunition.`),
   ].join('')}</tbody></table>`;
 
-  // whips are found, never made: their levels, speed and who drops them all come from the data
+  // whips are made from a component a creature drops: levels, speed, droppers and recipes all come from the data
   const whips = game.items.filter((i) => i.equip?.weaponType === 'whip').sort((a, b) => a.equip.requires[0].level - b.equip.requires[0].level);
-  const hunters = [...new Set(game.npcs.filter((n) => n.drops.some((d) => whips.some((w) => w.key === d.item))).map((n) => n.name.toLowerCase()))];
-  if (whips.some((w) => game.recipes.some((r) => JSON.stringify(r).includes(`"${w.key}"`)))) throw new Error('site-data: a whip can now be made; the guide says it cannot');
-  const many = (n) => (n.endsWith('beast') || n.endsWith('wraith') || n.endsWith('drake') ? `${n}s` : n);
-  const whipRows = `<h4>Whips</h4><p>One hand, ${speed(whips[0].key)} s a strike, quick and accurate, with room for a shield. They cannot be made: they are rare drops from ${list(hunters.map(many))} in the Deepwild.</p><ul class="whips">${whips.map((w) => `<li>${named(w.key)} <small>Attack and Strength ${w.equip.requires[0].level}</small></li>`).join('')}</ul>`;
+  const made = (w) => {
+    const r = game.recipes.find((x) => x.output?.item === w.key);
+    const part = r?.inputs.find((i) => item(i.item).look?.piece === 'component');
+    const from = part && game.npcs.filter((n) => n.drops.some((d) => d.item === part.item));
+    if (!from?.length) throw new Error(`site-data: ${w.key} has no recipe with a dropped component; check the guide still tells the truth`);
+    return { r, part, from: from.map((n) => n.name.toLowerCase()) };
+  };
+  const whipRows = `<h4>Whips</h4><p>One hand, ${speed(whips[0].key)} s a strike, quick and accurate, with room for a shield. No creature drops a whole whip. Each is made by a player from a rare component, taken in the Deepwild, and goods that gatherers and crafters supply.</p><ul class="whips">${whips.map((w) => {
+    const { r, part, from } = made(w);
+    const goods = list(r.inputs.filter((i) => i !== part).map((i) => `${i.qty} × ${esc(item(i.item).name)}`));
+    return `<li>${named(w.key)} <small>Attack and Strength ${w.equip.requires[0].level}</small><br><small>${esc(game.skills.find((s) => s.id === r.skill).name)} ${r.level}: ${named(part.item)} from the ${list(from)}, with ${goods}.</small></li>`;
+  }).join('')}</ul>`;
 
   const boss = map.monsters.find((m) => m.boss);
   const first = map.monsters.filter((m) => !m.aggressive);
