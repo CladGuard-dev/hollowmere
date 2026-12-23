@@ -252,7 +252,9 @@ button.slot:hover{border-color:var(--brass)}
 #mko.on{border-color:#f3d48a;box-shadow:0 0 0 2px var(--wood),0 0 9px 2px #e39b38aa}
 .li.mk{min-height:52px;cursor:pointer}.li.mk>span{flex:1;min-width:0;font-size:14px;color:var(--ink2)}.li.mk input{width:24px;height:24px;flex:none;accent-color:#c59b52}
 .li.mk i{flex:none;width:28px;height:28px;border-radius:3px;background:#3f4a24}
-.li.mk i.mk-safe{background:linear-gradient(45deg,transparent 36%,#d8e878 36% 64%,transparent 64%),#60802488;border:2px solid #b4cc4a}
+.li.mk i.mk-safe{display:grid;place-items:center;border:2px solid #b4cc4a}.li.mk i.mk-safe::after{content:'';width:11px;height:11px;border:2px solid #d8e878;transform:rotate(45deg)}
+/* a narrow phone has no room for a fourth circle in the row: it goes up beside the little map */
+@media(max-width:400px){#mko{position:absolute;right:104px;top:-106px}#xpd{right:158px}}
 .li.mk i.mk-fish{background:radial-gradient(circle,transparent 45%,#4fb6cf 46% 60%,transparent 61%),#18647c;border:2px dashed #e39b38}
 .li.mk i.mk-nodes{background:#c59b5238;border:3px dashed #e39b38}
 .li.mk i.mk-boss{background:repeating-linear-gradient(135deg,#8c1e0e 0 5px,#e36428 5px 8px);border:2px solid #a8321c}
@@ -265,6 +267,8 @@ button.slot:hover{border-color:var(--brass)}
 #box .pp p.pplast{margin:4px 0;font-size:13px}.pplast b{color:#e39b38}
 .pptabs{display:flex;gap:6px;margin:4px 0 6px}#box .pptabs button{flex:1;min-height:40px;font-size:13px}#box .pptabs button[aria-pressed=true]{background:#c59b52;color:#22160a;border-color:#f3d48a}
 .pp .plot svg{display:block;max-width:100%;touch-action:pan-y}
+/* an SVG ignores the hidden attribute by itself; and a tap should not leave a white ring round the chart */
+.pp .plot [hidden]{display:none}.pp .plot svg:focus:not(:focus-visible){outline:none}
 .pp .plot text{fill:#bba981;font:12px Inter,Manrope,system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .pp .plot .grid{stroke:#a87a3e44;stroke-dasharray:5 5}.pp .plot .area{fill:#e39b3826}
 .pp .plot .buy{fill:none;stroke:#e39b38;stroke-width:3;stroke-linejoin:round;stroke-linecap:round}

@@ -7,7 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { SMTPServer } from 'smtp-server';
 import { chromium } from 'playwright-core';
 import { loadGameData } from '@hollowmere/game-data';
-import { loadWorld, safeSpots, spawnMonsters } from '@hollowmere/world';
+import { World, safeSpots, spawnMonsters } from '@hollowmere/world';
 
 const SERVER_PORT = Number(process.env.E2E_SERVER_PORT ?? 8094), WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 4194), SMTP_PORT = Number(process.env.E2E_SMTP_PORT ?? 2529);
 const OUT = process.env.E2E_SHOTS ?? '/tmp/markshots';
@@ -26,7 +26,7 @@ const api = async (path, body) => (await fetch(`http://127.0.0.1:${SERVER_PORT}$
 const token = async (to) => { const mail = () => inbox.filter((m) => m.to === to).at(-1); for (let i = 0; i < 100 && !mail(); i++) await sleep(200); if (!mail()) throw new Error(`no verification email reached ${to}`); const b = mail().body.replace(/=\r?\n/g, '').replace(/=([0-9A-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))); return b.match(/token=([A-Za-z0-9_-]{20,})/)[1]; };
 const sql = (q) => execFileSync('psql', [process.env.DATABASE_URL, '-v', 'ON_ERROR_STOP=1', '-qtAc', q], { encoding: 'utf8' });
 
-const world = loadWorld(), data = loadGameData(), W = world.W;
+const world = new World(), data = loadGameData(), W = world.W;
 const npc = new Map(data.npcs.map((n) => [n.key, n]));
 const creatures = spawnMonsters(world).map((s, i) => ({ id: 1e9 + i, x: s.x, y: s.y, sx: s.x, sy: s.y, range: npc.get(s.kind).range, aggressive: npc.get(s.kind).aggressive }));
 /** A marked tile near a boar, for the safe-spot picture. */
@@ -96,7 +96,7 @@ try {
     for (let i = 0; i < 4; i++) { await sleep(700); await p.evaluate(() => { for (const n of ['dlg', 'intro']) document.getElementById(n).classList.remove('open'); }); }
     return p;
   }
-  const view = (p, pose) => p.evaluate((o) => globalThis.HOLLOWMERE_DEBUG.pose(o), pose);
+  const view = (p, pose) => p.evaluate((o) => globalThis.HOLLOWMERE_DEBUG.look(o.yaw, o.pitch, o.dist), pose);
   const shot = async (p, name) => { await sleep(3000); await p.screenshot({ path: `${OUT}/${name}.png` }); console.log(`  picture: ${name}`); };
   const marks = async (p) => { await sleep(2500); return p.evaluate(() => globalThis.HOLLOWMERE_DEBUG.marks()); };
   const want = (name) => !ONLY || ONLY.includes(name);
@@ -131,11 +131,23 @@ try {
     if (want('boss')) {
       const [wx, wy] = world.data.warden;
       const p = await scene(screen, beside(wx, wy + 8), [], { boss: true });
-      await view(p, look);
+      await view(p, { yaw: 0, pitch: 1.05, dist: 20 });
       const m = await marks(p);
       check(m.boss.length > 20, `${tag}: the Warden can strike ${m.boss.length} marked tiles`);
       await shot(p, `${tag}-boss-reach`);
       if (tag === 'phone') {
+        // on the narrowest phones the fourth round button must not lie on the boxes down the left
+        await p.setViewportSize({ width: 360, height: 740 });
+        await sleep(2500);
+        const under = await p.evaluate(() => {
+          const b = document.getElementById('mko').getBoundingClientRect();
+          return [...document.querySelectorAll('#view div, #view button, #view canvas#mini')].filter((el) => !el.closest('#orbs') && el.id !== 'view' && !el.querySelector('#mko'))
+            .filter((el) => { const s = getComputedStyle(el), r = el.getBoundingClientRect(); return s.visibility !== 'hidden' && s.pointerEvents !== 'none' && r.width && r.height && r.width < 320 && r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top; })
+            .map((el) => el.id || el.className);
+        });
+        check(under.length === 0, `narrow phone: the markers button is clear of other boxes ${under.join(' ')}`);
+        await shot(p, 'phone-narrow');
+        await p.setViewportSize(PHONE.viewport);
         await p.click('#mko');
         await shot(p, 'phone-markers-panel');
         await p.click('[data-mark="boss"]');

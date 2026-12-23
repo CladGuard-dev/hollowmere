@@ -8,7 +8,7 @@ import { safeSpots, strikeTiles, resourceNodeKey } from '@hollowmere/world';
 /** The only boss on the map. It has no wind-up attacks: what can be marked is what it can strike. */
 const BOSSES = new Set(['stone_warden']);
 export const MARKER_KINDS = [
-  ['safe', 'Safe spots', 'Shoot from here and nothing can hit back. Needs a bow or staff in hand.'],
+  ['safe', 'Safe spots', 'Shoot a creature from here and it cannot get to you. Needs a bow or staff in hand.'],
   ['fish', 'Fishing spots', 'Bright: you can fish it now. Grey: you lack the level or the tool.'],
   ['nodes', 'Trees, ore and flax', 'Bright: you can gather it now. Grey with a number: the level it needs.'],
   ['boss', 'Boss reach', 'Every tile the Stone Warden can strike from where it stands.'],
@@ -66,7 +66,7 @@ function paint(g, name) {
     for (const [x, y, dx, dy] of [[6, 6, 1, 1], [58, 6, -1, 1], [58, 58, -1, -1], [6, 58, 1, -1]]) { g.moveTo(x + dx * n, y); g.lineTo(x, y); g.lineTo(x, y + dy * n); }
   };
   if (name === 'safe') {
-    g.fillStyle = 'rgba(96,128,36,.62)'; g.fillRect(4, 4, 56, 56);
+    g.fillStyle = 'rgba(96,128,36,.45)'; g.fillRect(4, 4, 56, 56);
     line('#b4cc4a', 4, () => g.rect(5, 5, 54, 54));
     line('#d8e878', 4, () => { g.moveTo(32, 18); g.lineTo(46, 32); g.lineTo(32, 46); g.lineTo(18, 32); g.closePath(); });
   } else if (name === 'fish') {
@@ -191,7 +191,7 @@ export function makeMarkers(h) {
       was = '';
     },
     frame(now) {
-      if (!any()) { if (layer.mesh.visible) layer.set([]); return; }
+      if (!any()) { if (layer.mesh.visible) layer.set([]); last = { safe: [], boss: [], resources: [] }; return; }
       if (now < next) return;
       next = now + 250;
       const s = h.look();
