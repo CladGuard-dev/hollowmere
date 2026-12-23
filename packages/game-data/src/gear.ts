@@ -190,9 +190,11 @@ METALS.forEach((m, i) => {
   }
   for (const [tk, tname, skill, off] of [['axe', 'Axe', 'woodcutting', 2], ['pickaxe', 'Pickaxe', 'mining', 3], ['harpoon', 'Harpoon', 'fishing', 4]] as const) {
     const key = `${m.k}_${tk}`;
-    items.push({ key, name: `${m.name} ${tname}`, value: r(25, n) * n, tool: { kind: tk, tier: n, level: lv }, look: { family: 'metal', material: m.k, tier: n, piece: tk } });
+    // Axes and pickaxes can be wielded, by anyone skilled enough to work with them. They still work from the pack.
+    // As weapons they are poor: half a shortsword, so that nobody trains Mining to get round a weapon's own levels.
+    const wield = tk === 'harpoon' ? {} : { equip: { slot: 'weapon' as const, style: 'melee' as const, requires: [{ skill, level: lv }], accuracy: r(BASELINE.shortsword.accuracy * 0.5, n), strength: r(BASELINE.shortsword.strength * 0.5, n), speedTicks: 5, weaponType: tk } };
+    items.push({ key, name: `${m.name} ${tname}`, value: r(25, n) * n, tool: { kind: tk, tier: n, level: lv }, look: { family: 'metal', material: m.k, tier: n, piece: tk }, ...wield });
     recipes.push({ key: `forge_${key}`, skill: 'smithing', station: 'anvil', level: makeLevel(lv, off), xp: xpFor(2, lv), inputs: [{ item: bar, qty: 2 }], output: { item: key, qty: 1 }, tool: 'hammer' });
-    void skill;
   }
 });
 
