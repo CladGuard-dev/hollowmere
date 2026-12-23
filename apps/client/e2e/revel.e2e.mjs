@@ -56,8 +56,7 @@ try {
     await page.click('#do-login');
     await page.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG?.online(), null, { timeout: 300_000 });
     // the first-time screens (story, looks) are not what is being tested
-    await sleep(1500);
-    for (let i = 0; i < 6; i++) await page.evaluate(() => { document.getElementById('dlg').classList.remove('open'); document.getElementById('intro')?.remove(); });
+    for (let i = 0; i < 4; i++) { await sleep(700); await page.evaluate(() => { for (const id of ['dlg', 'intro']) document.getElementById(id).classList.remove('open'); }); }
     pages.push(page);
   }
   const [a, b] = pages;
