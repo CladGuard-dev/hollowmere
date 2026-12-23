@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/index.js';
 import { BASELINE, FABRICS, HIDES, METALS, TIER_LEVELS, WOODS, scale } from '../src/gear.js';
+import { showStat } from '@hollowmere/shared';
 
 describe('game data', () => {
   const d = loadGameData();
@@ -35,6 +36,28 @@ describe('game data', () => {
       expect(v.filter(Boolean).length, line).toBe(8);
       // 10% up on the tier below, give or take the second decimal; and never flat.
       for (let t = 1; t < 8; t++) expect(Math.abs(v[t]! - v[t - 1]! * 1.1), `${line}, tier ${t + 1}`).toBeLessThan(0.011), expect(v[t]!, `${line}, tier ${t + 1}`).toBeGreaterThan(v[t - 1]!);
+    }
+  });
+  it('shows each tier of a piece as different from the tier below, at one decimal', () => {
+    const shown = (i: (typeof d.items)[number]) => JSON.stringify(i.ammo ? showStat(i.ammo.rangedStrength) : ['accuracy', 'strength', 'rangedAccuracy', 'rangedStrength', 'magicAccuracy', 'magicDamage', 'defence', 'magicDefence'].map((s) => showStat(i.equip![s as 'defence'])));
+    const before = new Map<string, string>();
+    for (const i of d.items.filter((x) => x.look && ['metal', 'wood', 'hide', 'fabric'].includes(x.look.family) && (x.equip || x.ammo) && x.key.startsWith(x.look.material + '_')).sort((a, b) => a.look!.tier - b.look!.tier)) {
+      const line = `${i.look!.family} ${i.key.slice(i.look!.material.length)}`;
+      expect(shown(i), i.key).not.toBe(before.get(line));
+      before.set(line, shown(i));
+    }
+  });
+  it('has a rod for every tier, and fish between tunny and void eel that can be caught, cooked and eaten', () => {
+    WOODS.forEach((w, i) => {
+      expect(it_(`${w.k}_rod`).tool).toEqual({ kind: 'rod', tier: i + 1, level: TIER_LEVELS[i] });
+      expect(d.recipes.find((r) => r.output?.item === `${w.k}_rod`)?.inputs).toEqual([{ item: `${w.k}_logs`, qty: 2 }]);
+    });
+    for (const [node, cooked, level] of [['gravecarp_pool', 'gravecarp', 40], ['sturgeon_run', 'sturgeon', 50]] as const) {
+      const n = d.nodes.find((x) => x.key === node)!;
+      expect(n).toMatchObject({ level, tool: 'rod' });
+      expect(d.recipes.find((r) => r.output?.item === cooked)).toMatchObject({ level, station: 'range_or_fire', inputs: [{ item: n.product, qty: 1 }] });
+      expect(it_(cooked).heal!).toBeGreaterThan(it_('tunny').heal!);
+      expect(it_(cooked).heal!).toBeLessThan(it_('void_eel').heal!);
     }
   });
   it('gates each discipline on the right skills', () => {

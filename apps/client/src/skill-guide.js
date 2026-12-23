@@ -2,7 +2,7 @@
 // game.js hands in the few things only it knows (see `host` below); the facts come from game-data by way
 // of skill-guide-data.js, the advice from skill-guide-advice.js, and the on-screen tracker is its own file.
 import './skill-guide.css';
-import { teleportTable, levelForXp, xpForLevel, MAX_LEVEL, TICK_MS, GATHER_TICKS, gatherChance, combatXp } from '@hollowmere/shared';
+import { teleportTable, levelForXp, xpForLevel, MAX_LEVEL, TICK_MS, GATHER_TICKS, gatherChance, combatXp, showStat } from '@hollowmere/shared';
 import { makeGuideData, nodeSpec, stationSpec, STATION_NAME, GATHER_SKILLS, TOOL_SKILL, nextLevel, rowState } from './skill-guide-data.js';
 import { makeAdvisor, makeTitle, an } from './skill-guide-advice.js';
 import { makeFinder, whereWords, drawPatch } from './skill-guide-world.js';
@@ -291,11 +291,11 @@ export function makeSkillGuide(host) {
     if (u.kind === 'teleport') return `${u.xp} XP, once a minute · free to cast`;
     if (u.kind === 'crop') return `${u.xp} XP · grows in ${Math.round(u.crop.growMs / 60_000)} min`;
     if (u.kind === 'tool') return u.item.tool.tier ? `Tier ${u.item.tool.tier} ${u.item.tool.kind}` : 'Tool';
-    if (u.kind === 'ammo') return `+${u.item.ammo.rangedStrength} ranged strength`;
+    if (u.kind === 'ammo') return `+${showStat(u.item.ammo.rangedStrength)} ranged strength`;
     return bonuses(u.item);
   }
   const BONUS = [['accuracy', 'accuracy'], ['strength', 'strength'], ['rangedAccuracy', 'ranged accuracy'], ['rangedStrength', 'ranged strength'], ['magicAccuracy', 'magic accuracy'], ['magicDamage', 'magic damage'], ['defence', 'defence'], ['magicDefence', 'magic defence']];
-  const bonuses = (item) => BONUS.filter(([k]) => item.equip[k]).map(([k, label]) => `+${item.equip[k]} ${label}`).slice(0, 3).join(', ');
+  const bonuses = (item) => BONUS.filter(([k]) => item.equip[k]).map(([k, label]) => `+${showStat(item.equip[k])} ${label}`).slice(0, 3).join(', ');
 
   function memberFacts(u) {
     const facts = [];
@@ -315,7 +315,7 @@ export function makeSkillGuide(host) {
       facts.push(u.item.tool.tier > 1 ? `Tier ${u.item.tool.tier}: ${(1.1 ** (u.item.tool.tier - 1)).toFixed(2)} times the chance of the first tier.` : 'Works from your pack or your hand.');
     } else if (u.kind === 'crop') {
       facts.push(`${data.plantXp(u.crop.xp)} XP to plant and ${u.crop.xp} XP to harvest ${u.crop.minYield} to ${u.crop.maxYield}. Ready in ${Math.round(u.crop.growMs / 60_000)} minutes.`);
-    } else if (u.kind === 'ammo') facts.push(`Needs Ranged ${u.level}. +${u.item.ammo.rangedStrength} ranged strength.`);
+    } else if (u.kind === 'ammo') facts.push(`Needs Ranged ${u.level}. +${showStat(u.item.ammo.rangedStrength)} ranged strength.`);
     else facts.push(`${u.xp} XP, paid at most once a minute. Free to cast from the Spells tab. Fails deep in the Deepwild.`);
     return facts.join(' ');
   }

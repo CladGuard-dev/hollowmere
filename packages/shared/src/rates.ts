@@ -24,6 +24,9 @@ export function burnChance(level: number, req: number, stop: number, openFire: b
 /** Gear stats carry two decimals. Sums of them are rounded back to two, so no floating-point dust is shown or floored away. */
 export const round2 = (n: number) => Math.round(n * 100) / 100;
 
+/** How a gear stat is shown to players: one decimal at most. Combat keeps the exact figure. */
+export const showStat = (n: number) => Math.round(n * 10) / 10;
+
 export const hitChance = (accuracy: number, defence: number) => (accuracy + 10) / (accuracy + defence + 20);
 export const maxHit = (level: number, bonus: number) => 1 + Math.floor((level + bonus) / 4);
 /** A player's defence against an attack style: magic leans on Magic and magical armour. */

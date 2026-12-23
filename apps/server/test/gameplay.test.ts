@@ -88,6 +88,14 @@ describe('gathering', () => {
     expect(pl.has('tin_ore')).toBe(2);
     expect(pl.got.some((x) => x.t === 'xp' && x.skill === 'mining' && x.gained === 20)).toBe(true);
   });
+  it('keeps a better rod for those with the Fishing level for it', async () => {
+    const pl = await spawnPlayer(world.spawn, [['oak_rod', 1]]);
+    const d = gp.data.get(pl.p.id)!;
+    const inUse = () => (gp as unknown as { toolInUse(x: typeof d, kind: string): string | null }).toolInUse(d, 'rod');
+    expect(inUse()).toBe('fishing_rod');
+    d.xp.fishing = xpForLevel(10);
+    expect(inUse()).toBe('oak_rod');
+  });
   it('refuses without the right tool', async () => {
     const t = besideObject((a, b) => a === 'rock' && b === 'tin');
     const pl = await spawnPlayer(t.stand, []);
@@ -316,7 +324,7 @@ describe('material sources', () => {
   it('finds every tier of tree, rock and fishing spot in the world', () => {
     const kinds = new Set(world.data.obj.filter(Boolean).map((o) => `${o!.t}:${o!.k ?? ''}`));
     for (const n of data.nodes) {
-      const want = n.key === 'flax_patch' ? 'flax:' : n.skill === 'fishing' ? `spot:${{ minnow_shoal: 'minnow', pike_pool: 'pike', tunny_run: 'tunny', void_eel_rift: 'voideel' }[n.key]}` : `${n.skill === 'mining' ? 'rock' : 'tree'}:${n.key.replace(/_(tree|rock)$/, '')}`;
+      const want = n.key === 'flax_patch' ? 'flax:' : n.skill === 'fishing' ? `spot:${{ minnow_shoal: 'minnow', pike_pool: 'pike', tunny_run: 'tunny', void_eel_rift: 'voideel', gravecarp_pool: 'gravecarp', sturgeon_run: 'sturgeon' }[n.key]}` : `${n.skill === 'mining' ? 'rock' : 'tree'}:${n.key.replace(/_(tree|rock)$/, '')}`;
       expect(kinds.has(want), want).toBe(true);
     }
   });

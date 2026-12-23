@@ -4,10 +4,10 @@ import { METALS, WOODS, HIDES, FABRICS } from '@hollowmere/game-data';
 import { teleportXp, plantXp, combatXp } from '@hollowmere/shared';
 
 export const SHOP_KEY = 'general_store'; // the only stocked shop a player can open: the Trader in each settlement
-export const TOOL_SKILL = { axe: 'woodcutting', pickaxe: 'mining', harpoon: 'fishing' };
+export const TOOL_SKILL = { axe: 'woodcutting', pickaxe: 'mining', harpoon: 'fishing', rod: 'fishing' };
 /** The skill that the tools nobody levels for belong to. */
-const PLAIN_TOOL_SKILL = { net: 'fishing', rod: 'fishing', tinderbox: 'firemaking', hammer: 'smithing', knife: 'fletching', needle: 'crafting', chisel: 'crafting', tongs: 'smithing', sickle: 'farming' };
-export const SPOT_KIND = { minnow_shoal: 'minnow', pike_pool: 'pike', tunny_run: 'tunny', void_eel_rift: 'voideel' };
+const PLAIN_TOOL_SKILL = { net: 'fishing', tinderbox: 'firemaking', hammer: 'smithing', knife: 'fletching', needle: 'crafting', chisel: 'crafting', tongs: 'smithing', sickle: 'farming' };
+export const SPOT_KIND = { minnow_shoal: 'minnow', pike_pool: 'pike', tunny_run: 'tunny', void_eel_rift: 'voideel', gravecarp_pool: 'gravecarp', sturgeon_run: 'sturgeon' };
 export const COMBAT_SKILLS = ['attack', 'strength', 'defence', 'hitpoints', 'ranged', 'magic'];
 export const GATHER_SKILLS = ['woodcutting', 'mining', 'fishing'];
 export const STYLE_NAME = { attack: 'Accurate', strength: 'Aggressive', defence: 'Defensive' };

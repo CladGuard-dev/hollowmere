@@ -33,7 +33,7 @@ test('every unlock in the game appears once, in the right skill, at the right le
   for (const i of GD.items) {
     const at = new Map();
     for (const r of i.equip?.requires ?? []) at.set(r.skill, r.level);
-    if (i.tool) at.set(toolSkill[i.tool.kind], ['axe', 'pickaxe', 'harpoon'].includes(i.tool.kind) ? i.tool.level : 1);
+    if (i.tool) at.set(toolSkill[i.tool.kind], ['axe', 'pickaxe', 'harpoon', 'rod'].includes(i.tool.kind) ? i.tool.level : 1);
     if (i.ammo) at.set('ranged', i.ammo.level);
     for (const [skill, level] of at) want.push(`${skill}|item:${i.key}|${level}`);
   }
@@ -72,7 +72,7 @@ function canDo(st, step) {
   const holdsTool = (kind, skill) => [st.worn[0], ...st.inv.keys()].some((k) => { const t = k && GD.itemMap.get(k)?.tool; return t?.kind === kind && (!skill || st.level(skill) >= t.level); });
   const meets = (k) => GD.itemMap.get(k).equip.requires.every((r) => st.level(r.skill) >= r.level);
   switch (step.do) {
-    case 'gather': { const n = GD.nodes.find((x) => x.key === step.node); return st.level(n.skill) >= n.level && (n.tool === 'hands' || holdsTool(n.tool, { axe: 'woodcutting', pickaxe: 'mining', harpoon: 'fishing' }[n.tool])); }
+    case 'gather': { const n = GD.nodes.find((x) => x.key === step.node); return st.level(n.skill) >= n.level && (n.tool === 'hands' || holdsTool(n.tool, { axe: 'woodcutting', pickaxe: 'mining', harpoon: 'fishing', rod: 'fishing' }[n.tool])); }
     case 'make': { const r = GD.recipes.find((x) => x.key === step.recipe); return st.level(r.skill) >= r.level && r.inputs.every((i) => have(i.item) >= i.qty) && (!r.tool || holdsTool(r.tool)); }
     case 'fight': return GD.npcs.some((n) => n.key === step.npc);
     case 'shop': return GD.shops.find((s) => s.key === 'general_store').stock.some((e) => e.item === step.item && e.price === step.price) && have('coins') >= step.price;

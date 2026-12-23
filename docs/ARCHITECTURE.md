@@ -149,7 +149,8 @@ Built from the "Combat Gear & Material Progression System" spec plus its art she
   - Metals: Tin, Bronze, Iron, Black Steel, Cobalt, Gold-Plate, Gloomstone, Voidalloy.
   - Six weapons: dagger, shortsword, longsword, mace, battleaxe, two-hander.
   - Light and heavy 7-piece armour sets.
-  - Tiered axes, pickaxes and harpoons.
+  - Tiered axes, pickaxes and harpoons, and eight fletched fishing rods (`fishing.ts`, with the level 40 and 50 fish).
+  - Players see stats at one decimal (`showStat`); combat uses the exact figure.
   - Smelted at a furnace from ores (coal from Black Steel up), then forged at an anvil.
 - **Ranged:**
   - Woods: Ash, Oak, Yew, Ironwood, Silverbark, Ghostwood, Starwood, Celestial Bough.

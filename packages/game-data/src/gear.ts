@@ -132,8 +132,8 @@ const BOWS = {
 const items: In<typeof Item>[] = [];
 const recipes: In<typeof Recipe>[] = [];
 /** Making level for a piece: the tier level plus its offset, so Tier 1 basics start at level 1. */
-const makeLevel = (tierLevel: number, off: number) => Math.min(99, Math.max(1, tierLevel + off - 1));
-const xpFor = (qty: number, tierLevel: number) => Math.round(qty * (10 + tierLevel * 0.8));
+export const makeLevel = (tierLevel: number, off: number) => Math.min(99, Math.max(1, tierLevel + off - 1));
+export const xpFor = (qty: number, tierLevel: number) => Math.round(qty * (10 + tierLevel * 0.8));
 
 /** Ores and how each metal is smelted. */
 const ORES = [
