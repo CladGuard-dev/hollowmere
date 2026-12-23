@@ -362,6 +362,12 @@ export function createRevel(env) {
       else return false;
       return true;
     },
+    /** For the browser tests: what is up, and where each balloon is on screen. */
+    debug() {
+      const now = clock(), r = [];
+      for (const b of balloons.values()) { bodyAt(b, now, at); r.push({ id: b.id, x: b.x, y: b.y, gold: b.gold, screen: proj(at.x, at.y, at.z) }); }
+      return { phase: state.phase, chest: chest.items, balloons: r };
+    },
     /** A tap near a balloon on screen bursts it: the area is thumb-sized whatever the zoom. */
     tap(lx, ly) {
       const now = clock();
