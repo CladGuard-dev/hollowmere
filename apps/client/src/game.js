@@ -1840,7 +1840,7 @@ function monWake(all){if(NET.online)return;let made=0;
     const p=monPool.get(m.k);if(p&&p.length){m.r=p.pop();m.r.g.traverse(c=>c.userData.m=m);m.r.g.rotation.set(0,0,0);scene.add(m.r.g)}
     else{if(made>=3&&!all)continue;made++;m.r=monModel(m)}
     m.live=1;m.near=true;m.px=m.x;m.py=m.y;m.dead=0;m.hp=MD[m.k].hp;mons.push(m)}
-  for(let i=mons.length-1;i>=0;i--){const m=mons[i];if(!m.ag&&Math.max(Math.abs(m.x-P.x),Math.abs(m.y-P.y))>64){retire(m);mons.splice(i,1)}}}
+  for(let i=mons.length-1;i>=0;i--){const m=mons[i];if(!m.srv&&!m.ag&&Math.max(Math.abs(m.x-P.x),Math.abs(m.y-P.y))>64){retire(m);mons.splice(i,1)}}}
 
 /* smoke and floating motes */
 const smokeTex=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),r=x.createRadialGradient(32,32,2,32,32,30);r.addColorStop(0,'rgba(235,235,235,.6)');r.addColorStop(1,'rgba(235,235,235,0)');x.fillStyle=r;x.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)})();
@@ -2300,6 +2300,10 @@ let offlineMons=false,myId=0,myName='',myBubble=null,myRole='player',admFind='',
 function goOnlineMons(){if(offlineMons)return;offlineMons=true;mons.forEach(retire);mons.length=0}
 function goOfflineMons(){if(!offlineMons)return;offlineMons=false;for(const m of mons)scene.remove(m.r.g);mons.length=0;srvMons.clear()}
 function srvMonAdd(sid,kind,x,y,hp){if(srvMons.has(sid))return;const k=SRVK[kind]||kind;if(!MD[k])return;const m={k,x,y,px:x,py:y,sx:x,sy:y,hp,dead:0,resp:0,t:0,ag:0,hitT:0,srv:sid,rot:0};m.r=monModel(m);mons.push(m);srvMons.set(sid,m)}
+/* A new connection is told everything afresh. What an older one left behind would sit there as ghosts, or
+   stand in the way of the new news about the same creature or player. */
+function forgetServerView(){for(const m of[...srvMons.values()]){scene.remove(m.r.g);const i=mons.indexOf(m);if(i>=0)mons.splice(i,1)}srvMons.clear();
+  for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();syncObjs()}
 function srvMonGone(sid){const m=srvMons.get(sid);if(!m)return;srvMons.delete(sid);const rm=()=>{scene.remove(m.r.g);const i=mons.indexOf(m);if(i>=0)mons.splice(i,1)};if(m.dead)setTimeout(rm,950);else rm()}
 function groundAdd(gid,k,q,x,y){if(grounds.has(gid))return;ensureItem(k);const m=new THREE.Group();const s=new THREE.Mesh(Sp(.17,10,8),std(hex(I[k].c||'#9a8a70'),.7));s.scale.set(1.3,.75,1.3);s.position.y=.1;m.add(s);const ring=new THREE.Mesh(new THREE.RingGeometry(.2,.3,20).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0xffd24a,transparent:true,opacity:.55,depthWrite:false}));ring.position.y=.03;m.add(ring);const y0=hW(x+.5,y+.5)+.04;m.position.set(x+.5,y0,y+.5);scene.add(m);grounds.set(gid,{k,q,x,y,m,y0})}
 function groundGone(gid){const g=grounds.get(gid);if(g){scene.remove(g.m);grounds.delete(gid)}}
@@ -2371,7 +2375,7 @@ function worldOk(w){let done=null;try{done=sessionStorage.getItem('hm_reload')}c
   worldMessage(done&&done===w.worldHash?'Your map and the server\'s still do not match. Close this page and open it again in a few minutes.':`The world is being updated. Trying the server again in ${wait} seconds.`);
   setTimeout(async()=>{await NET.resume();NET.connect(handlers)},wait*1000);return false}
 const handlers={game:onGame,
-  welcome(w){if(!worldOk(w))return;myId=w.playerId;myName=w.name;myRole=w.role||'player';const ab=$('adminbtn');if(ab)ab.style.display=(myRole==='admin'||myRole==='moderator')?'':'none';S.mode=w.mode||'wayfarer';S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');goOnlineMons();if(w.y<WG.deepwildY)gate.crossed();lineY0=null;if(S.mode!=='wayfarer')msg(`You play as ${S.mode==='lone_hearth'?'a':'an'} ${MODEN[S.mode]}.`,'lv');NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';const ls=$('lsrv');if(ls){ls.classList.add('on');ls.querySelector('b').textContent='Online'}msg(`Connected to the Wyrdmere server as ${w.name}.`,'lv');if(w.look){myLook=w.look;setMyFigure(lookToFig(myLook))}else if(!lookAsked){lookAsked=true;/* a new character: the story first, then who they are */intro(()=>{if(NET.online)openCreate()})}closeLogin()},
+  welcome(w){if(!worldOk(w))return;forgetServerView();myId=w.playerId;myName=w.name;myRole=w.role||'player';const ab=$('adminbtn');if(ab)ab.style.display=(myRole==='admin'||myRole==='moderator')?'':'none';S.mode=w.mode||'wayfarer';S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');goOnlineMons();if(w.y<WG.deepwildY)gate.crossed();lineY0=null;if(S.mode!=='wayfarer')msg(`You play as ${S.mode==='lone_hearth'?'a':'an'} ${MODEN[S.mode]}.`,'lv');NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';const ls=$('lsrv');if(ls){ls.classList.add('on');ls.querySelector('b').textContent='Online'}msg(`Connected to the Wyrdmere server as ${w.name}.`,'lv');if(w.look){myLook=w.look;setMyFigure(lookToFig(myLook))}else if(!lookAsked){lookAsked=true;/* a new character: the story first, then who they are */intro(()=>{if(NET.online)openCreate()})}closeLogin()},
   tick(t){const ox=P.x,oy=P.y;P.x=t.you[0];P.y=t.you[1];S.energy=t.you[2]/100;
     if(P.path.length){const here=id(P.x,P.y),k=P.path.indexOf(here);if(k>=0)P.path=P.path.slice(k+1);else if(P.x!==ox||P.y!==oy){}}
     if(P.x!==ox||P.y!==oy)face(P.x,P.y);
