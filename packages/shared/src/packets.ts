@@ -150,6 +150,8 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('mode'), mode: z.enum(['wayfarer', 'lone_hearth', 'emberbound']) }),
   /* The Revel Hall. Packets of their own, so a tab from before them ignores them. */
   /** What is in the chest as [item, qty]; `open` brings up the chest's or the lever's screen. */
+  /** The Chronicle is finished: who finished it, and every quest they have done, for the closing scene. */
+  z.object({ t: z.literal('finale'), name: z.string(), deeds: z.array(z.string()) }),
   z.object({ t: z.literal('revelChest'), open: z.enum(['chest', 'lever']).optional(), items: z.array(z.tuple([z.string(), z.number().int()])), value: z.number(), min: z.number().int() }),
   /** How the party stands. `ms` is what is left of a countdown, or of the wait before the next party may start. */
   z.object({ t: z.literal('revelState'), phase: z.enum(['idle', 'countdown', 'party']), ms: z.number().int().min(0), by: z.string() }),

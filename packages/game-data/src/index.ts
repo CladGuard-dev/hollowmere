@@ -3,8 +3,10 @@ import { Achievement, Crop, Deed, Item, Npc, Quest, ResourceNode, Recipe, Shop, 
 import * as raw from './data.js';
 import { deeds as rawDeeds } from './deeds.js';
 import { UNLOCKS } from './unlocks.js';
+import { finaleDeed, finaleItems, finaleReady } from './finale.js';
 
 export * from './schema.js';
+export { BEFORE_FINALE, CAPE, CAPE_TRIMMED, FINALE_ID, capeFor, finaleReady } from './finale.js';
 export { BOOST_MINUTES, BREWS, HERBS, potionText, type PotionEffect } from './herblore.js';
 export { COURT_DEED, COURT_GUIDE, COURT_HINTS, MAX_RENOWN, RENOWN_BY_TIER, deedNeeds, type DeedNeed, type DeedStanding } from './deeds.js';
 export { standingRule, starterRenown } from './gate.js';
@@ -23,9 +25,13 @@ export { UNLOCKS, unlockMap, type Unlock } from './unlocks.js';
 export class GameDataError extends Error {}
 
 /** Parses every registry and checks that all cross-references resolve. Throws on any problem. */
-export function loadGameData() {
+/** `more` adds quests beyond the built list: how tests stand in for quests that are not written yet. */
+export function loadGameData(more: z.input<typeof Deed>[] = []) {
+  const allDeeds = [...rawDeeds, ...more];
   const skills = z.array(Skill).parse(raw.skills);
-  const items = z.array(Item).parse(raw.items);
+  /* the last quest and its cape are only in the game once every other quest is */
+  const finale = finaleReady(new Set(allDeeds.map((q) => q.id)));
+  const items = z.array(Item).parse(finale ? [...raw.items, ...finaleItems] : raw.items);
   const npcs = z.array(Npc).parse(raw.npcs);
   const nodes = z.array(ResourceNode).parse(raw.nodes);
   const recipes = z.array(Recipe).parse(raw.recipes);
@@ -36,7 +42,7 @@ export function loadGameData() {
   const quests = z.array(Quest).parse(raw.quests);
   const taskTemplates = z.array(TaskTemplate).parse(raw.taskTemplates);
 
-  const deeds = z.array(Deed).parse(rawDeeds);
+  const deeds = z.array(Deed).parse(finale ? [...allDeeds, finaleDeed] : allDeeds);
 
   const itemMap = new Map(items.map((i) => [i.key, i]));
   const problems: string[] = [];
@@ -104,6 +110,6 @@ export function loadGameData() {
   for (const t of taskTemplates) if (t.min > t.max) problems.push(`task template ${t.key} has min > max`);
   if (problems.length) throw new GameDataError(problems.join('\n'));
 
-  return { skills, items, itemMap, npcs, nodes, activities, recipes, shops, achievements, crops, cropMap, quests, questMap, taskTemplates, deeds, deedMap } as const;
+  return { skills, items, itemMap, npcs, nodes, activities, recipes, shops, achievements, crops, cropMap, quests, questMap, taskTemplates, deeds, deedMap, finale } as const;
 }
 export type GameData = ReturnType<typeof loadGameData>;
