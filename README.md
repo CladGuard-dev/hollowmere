@@ -2,7 +2,7 @@
 
 An original 3D fantasy MMORPG that runs in the browser, built phone-first. One shared world of 3 walled cities, 5 towns and 10 villages; 15 skills, tiered melee, ranged and magic gear, monsters, quests, trading, a player market, a forum and highscores. In the far reaches, the Deepwild, players can fight each other.
 
-**Play:** https://hollowmere-game-ohuz.netlify.app
+**Play:** https://wyrdmere.co.uk
 
 The server decides everything; the browser only sends intentions and draws the result.
 

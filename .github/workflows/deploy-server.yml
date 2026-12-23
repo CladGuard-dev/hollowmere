@@ -31,6 +31,9 @@ jobs:
           # The world lives in the server's memory, so there must only ever be ONE machine.
           # --ha=false stops Fly creating a spare on a fresh deploy, and the scale line removes
           # one that already exists: two machines would be two separate worlds.
+          # Where email links point and who they come from. Not private, but kept as secrets because they already are;
+          # staged, so that they take effect with this deploy instead of causing a restart of their own.
+          flyctl secrets set --stage --app hollowmere-server PUBLIC_ORIGIN=https://wyrdmere.co.uk 'MAIL_FROM=Wyrdmere <no-reply@wyrdmere.co.uk>'
           flyctl deploy -c fly.hollowmere.toml --ha=false
           flyctl scale count 1 --app hollowmere-server --yes
           flyctl scale show --app hollowmere-server
