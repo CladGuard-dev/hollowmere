@@ -632,6 +632,8 @@ function examine(s){const d=ensureItem(s.id),gd=d.gd;
       parts.push(`Needs ${e.requires.map(r=>`${SKN[r.skill]} ${r.level}`).join(', ')}.`);
       if(stats.length)parts.push(stats.join(', ')+'.');
       if(e.slot==='weapon')parts.push(`${e.style[0].toUpperCase()+e.style.slice(1)} weapon, ${e.speedTicks||4}-tick attacks${e.range>1?`, range ${e.range}`:''}${e.element?`, ${e.element} element`:''}${e.twoHanded?', two-handed':''}${e.weaponType==='whip'?', a whip: room for a shield':''}.`)}
+    if(gd.look?.piece==='component'){const r=GD.recipes.find(r=>r.inputs.some(x=>x.item===s.id));
+      if(r)parts.push(`Makes the ${ensureItem(r.output.item).n}: ${SKN[r.skill]} ${r.level}, ${r.station==='anvil'?'at an anvil with a hammer':'from your pack with a needle'}.`)}
     if(gd.value)parts.push(`Worth about ${gd.value} coins.`);
     return parts.join(' ')}
   if(d.heal)return`${d.n}: heals ${d.heal} hitpoints.`;
@@ -660,7 +662,7 @@ dlg.onclick=e=>{if(e.target===dlg)closeDlg()};
 const packGrid=()=>`<div class="inv" style="margin-top:6px">${S.inv.map((s,i)=>slotHtml(s,i)).join('')}</div>`;
 function bindPack(){box.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>itemMenu(+b.dataset.p))}
 const BCAT={all:'All',res:'Resources',food:'Food',equip:'Equipment',tools:'Tools',misc:'Other'};
-const catOf=k=>{const d=ensureItem(k);if(d.gd?.equip||d.slot)return'equip';if(d.gd?.tool||d.tool)return'tools';if(d.heal||COOK[k]||k==='burnt'||k==='burnt_fish')return'food';if(d.look&&['bar','logs','ore','material','thread','orb'].includes(d.look.piece))return'res';if(['ore','bar','log','gem'].includes(d.ic))return'res';return'misc'};
+const catOf=k=>{const d=ensureItem(k);if(d.gd?.equip||d.slot)return'equip';if(d.gd?.tool||d.tool)return'tools';if(d.heal||COOK[k]||k==='burnt'||k==='burnt_fish')return'food';if(d.look&&['bar','logs','ore','material','thread','orb','component'].includes(d.look.piece))return'res';if(['ore','bar','log','gem'].includes(d.ic))return'res';return'misc'};
 function openBank(){ctx='bank';const shown=S.bank.map((b,i)=>[b,i]).filter(([b])=>(bankTab==='all'||catOf(b.id)===bankTab)&&I[b.id].n.toLowerCase().includes(bankFind));
   dialog(`<h2>Bank of ${esc(zone?zone.name:'the realm')}</h2>
   <div class="btabs">${Object.entries(BCAT).map(([k,n])=>`<button data-bt="${k}" class="${bankTab===k?'sel':''}">${n}</button>`).join('')}</div>
@@ -784,11 +786,12 @@ function openPackCraft(itemKey){const recipes=GD.recipes.filter(r=>r.station==='
 function openStation(kind,shrineKind){stationKind=shrineKind||null;ctx='station:'+kind+(shrineKind?':'+shrineKind:'');
   let title='',intro='',recipes=[],tabs='';
   if(kind==='anvil'){title='Anvil';recipes=GD.recipes.filter(r=>r.station==='anvil');
-    const metals=[...new Map(recipes.map(r=>[ensureItem(r.output.item).look?.material,ensureItem(r.output.item).look?.tier])).entries()].filter(([m])=>m).sort((a,b)=>a[1]-b[1]).map(([m])=>m);
-    if(!metals.includes(stationTab))stationTab=metals.find(m=>count(m+'_bar')>0)||metals[0];
-    tabs=`<div class="btabs">${metals.map(m=>`<button data-stab="${m}" class="${stationTab===m?'sel':''}">${esc(ensureItem(m+'_bar').n.replace(/ bar$/,''))}</button>`).join('')}</div>`;
-    recipes=recipes.filter(r=>ensureItem(r.output.item).look?.material===stationTab);
-    intro=`Smithing ${L('smithing')}. You carry ${count(stationTab+'_bar')} ${esc(ensureItem(stationTab+'_bar').n.toLowerCase())}s.`}
+    const whip=r=>ensureItem(r.output.item).look?.family==='whip';
+    const metals=[...new Map(recipes.filter(r=>!whip(r)).map(r=>[ensureItem(r.output.item).look?.material,ensureItem(r.output.item).look?.tier])).entries()].filter(([m])=>m).sort((a,b)=>a[1]-b[1]).map(([m])=>m);
+    if(stationTab!=='whips'&&!metals.includes(stationTab))stationTab=metals.find(m=>count(m+'_bar')>0)||metals[0];
+    tabs=`<div class="btabs">${[...metals,'whips'].map(m=>`<button data-stab="${m}" class="${stationTab===m?'sel':''}">${m==='whips'?'Whips':esc(ensureItem(m+'_bar').n.replace(/ bar$/,''))}</button>`).join('')}</div>`;
+    recipes=recipes.filter(r=>stationTab==='whips'?whip(r):!whip(r)&&ensureItem(r.output.item).look?.material===stationTab);
+    intro=stationTab==='whips'?`Smithing ${L('smithing')}. A whip takes its component, bars, logs, cloth and orbs.`:`Smithing ${L('smithing')}. You carry ${count(stationTab+'_bar')} ${esc(ensureItem(stationTab+'_bar').n.toLowerCase())}s.`}
   else if(kind==='loom'){title='Loom';recipes=GD.recipes.filter(r=>r.station==='loom');intro=`Crafting ${L('crafting')}. Two threads weave into one cloth.`}
   else if(kind==='altar'){title='Arcane altar';recipes=GD.recipes.filter(r=>r.station==='altar');intro=`Magic ${L('magic')}. Socket an elemental orb into a basic staff.`}
   else if(kind==='shrine'){const el=shrineKind||'fire';title=el[0].toUpperCase()+el.slice(1)+' shrine';recipes=GD.recipes.filter(r=>r.station==='shrine'&&r.shrine===el);intro=`Magic ${L('magic')}. Charge a blank orb with ${el}.`}
@@ -821,7 +824,7 @@ function openGuide(k){const rows=[];const T=(l,t)=>rows.push([l,t]);
   if(k==='smithing'){T(1,'Smelt rustite ore into bars (6 xp)');T(15,'Smelt greystone ore plus one rustite flux (14 xp)');T(30,'Smelt two duskiron ores into a bar (30 xp)');SMITH.forEach(([it,b,n,l,x])=>T(l,`Forge ${I[it].n.toLowerCase()} from ${n} bars (${x} xp)`))}
   if(k==='attack'||k==='strength'||k==='defence')Object.entries(I).filter(([,d])=>d.req&&d.req[0]===k).forEach(([,d])=>T(d.req[1],`Equip ${d.n.toLowerCase()}`));
   if(k==='strength')[1,10,20,30,40,50].forEach(l=>T(l,`Max hit ${1+Math.floor((l+wb().str)/4)} with your current weapon`));
-  if(k==='attack'){T(1,'Accuracy rises with every level and your weapon bonus.');Object.values(WT).forEach(w=>T(1,`${w.n[0].toUpperCase()+w.n.slice(1)}s: ${w.info}`));T(60,'Whips: quick and accurate, one hand. Rare drops in the Deepwild, at levels 60, 75, 90 and 99.')}if(k==='defence')T(1,'Each level and your armour make monsters miss more.');
+  if(k==='attack'){T(1,'Accuracy rises with every level and your weapon bonus.');Object.values(WT).forEach(w=>T(1,`${w.n[0].toUpperCase()+w.n.slice(1)}s: ${w.info}`));T(60,'Whips: quick and accurate, one hand, at levels 60, 75, 90 and 99. Each is made from a rare component taken in the Deepwild.')}if(k==='defence')T(1,'Each level and your armour make monsters miss more.');
   if(k==='hitpoints')[1,14,28,42].forEach(l=>T(l,`Regain 1 health every ${Math.max(4,12-Math.floor(l/7))} ticks`));
   if(k==='ranged'){[1,10,20,30,40,50,60,75].forEach((l,i)=>T(l,`Tier ${i+1} bows and hide armour`));T(1,'Bows strike from range; keep a clear line to your target.')}
   if(k==='magic'){[1,10,20,30,40,50,60,75].forEach((l,i)=>T(l,`Tier ${i+1} staves and mage armour`));T(1,'Socket elemental orbs into staves at an arcane altar.');T(1,'Charge blank orbs at the matching elemental shrine.')}
