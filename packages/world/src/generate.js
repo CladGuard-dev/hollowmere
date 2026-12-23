@@ -495,9 +495,9 @@ const SHRINES=[];[['air',-TAU/4],['fire',0],['earth',TAU/4],['water',TAU/2]].for
   for(let x=x0-1;x>x0-20;x--){const t=tl(x,doorY);if(![0,3,8].includes(t)||obj[id(x,doorY)])break;setT(x,doorY,2)}}
 /* ---------- Warden Masters ---------- */
 /* Each stands on open street a few steps from their settlement's middle. No random draw, so nothing else moves. */
-for(const[home,master]of[['Thistlecombe','garrick'],['Kestrelgate','maren']]){const s=SETT.find(o=>o.name===home);
+for(const[home,master,who]of[['Thistlecombe','garrick','Warden Garrick'],['Kestrelgate','maren','Warden Maren'],['Mossbank','orin','Warden Orin'],['Pebblecross','vex','Warden Vex'],['Stonereach','high_warden','The High Warden']]){const s=SETT.find(o=>o.name===home);
   const free=(x,y)=>(tl(x,y)===2||tl(x,y)===11||tl(x,y)===10)&&!obj[id(x,y)]&&DIRS8.every(([a,b])=>!obj[id(x+a,y+b)]);
-  let done=false;for(let d=3;d<=s.r&&!done;d++)for(let j=-d;j<=d&&!done;j++)for(let i=-d;i<=d&&!done;i++){if(Math.max(Math.abs(i),Math.abs(j))!==d||!free(s.x+i,s.y+j))continue;put(s.x+i,s.y+j,{t:'npc',k:'warden',master,name:master==='garrick'?'Warden Garrick':'Warden Maren',home,face:Math.atan2(-i,-j)});done=true}}
+  let done=false;for(let d=3;d<=s.r&&!done;d++)for(let j=-d;j<=d&&!done;j++)for(let i=-d;i<=d&&!done;i++){if(Math.max(Math.abs(i),Math.abs(j))!==d||!free(s.x+i,s.y+j))continue;put(s.x+i,s.y+j,{t:'npc',k:'warden',master,name:who,home,face:Math.atan2(-i,-j)});done=true}}
 /* ---------- herbs ---------- */
 /* Wild herbs for Herblore, growing in open ground beyond each settlement by its tier. Laid last and without the
    random stream, and only where every tile round is empty, so nothing moves and nothing is shut in. */

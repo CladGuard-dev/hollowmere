@@ -131,5 +131,69 @@ export function wardenSpecies({ eyes, teeth, coat, legs4, limb, paw, claws }) {
         }
       }
     },
+    sporeling(R) {
+      const stalk = 0x8a7a62, gill = 0x3a2224, cap = 0x4e1c22, wart = 0xb0a080, B = R.part('body', [0, 0, 0]);
+      B.tube([[0, 0.16, 0, 0.17, 0.15], [0, 0.42, 0, 0.12], [0, 0.66, 0.02, 0.13, 0.12]], 8, stalk, SKIN);
+      B.tube([[0, 0.66, 0.02, 0.36], [0, 0.72, 0.02, 0.4], [0, 0.9, 0, 0.27], [0, 1.0, 0, 0.04]], 10, (i) => (i ? cap : gill), WET);
+      for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 0.14 + (i % 3) * 0.07; B.lump([Math.cos(a) * r, 0.96 - r * 0.62, Math.sin(a) * r], 0.035, 0.025, 0.035, wart, SKIN, 0.2, i + 1); }
+      eyes(B, 0.055, 0.5, 0.125, 0.022, 0xd8d060, 2.2);
+      B.box(0.09, 0.018, 0.02, [0, 0.4, 0.125], gill, SKIN);
+      for (const s of [-1, 1]) {
+        const A = R.part('arms', [s * 0.12, 0.46, 0]);
+        A.tube([[s * 0.12, 0.46, 0, 0.035], [s * 0.26, 0.32, 0.08, 0.022], [s * 0.28, 0.2, 0.14, 0.006]], 5, stalk, SKIN);
+        const L = R.part('legs', [s * 0.09, 0.18, 0]);
+        L.tube([[s * 0.09, 0.2, 0, 0.065], [s * 0.12, 0.08, 0.02, 0.045], [s * 0.13, 0.01, 0.09, 0.03]], 6, stalk, SKIN);
+      }
+      return { scale: 0.95 };
+    },
+    bog_leech(R) {
+      const back = 0x1e2416, belly = 0x4a3a22, maw = 0x6a1812, T = R.part('torso', [0, 0.2, 0]);
+      T.tube([[0, 0.05, -0.85, 0.02], [0, 0.11, -0.62, 0.11, 0.09], [0, 0.2, -0.3, 0.23, 0.18], [0, 0.22, 0.05, 0.2, 0.17], [0, 0.2, 0.3, 0.16, 0.14]], 9, coat(9, back, belly, back), WET);
+      for (let i = 0; i < 6; i++) { const z = -0.55 + i * 0.16, y = i < 2 ? 0.2 : 0.38; T.box(0.14 + Math.min(i, 3) * 0.04, 0.015, 0.03, [0, y, z], 0x5a5a20, WET); }
+      const H = R.part('head', [0, 0.22, 0.3]);
+      H.tube([[0, 0.21, 0.28, 0.17, 0.15], [0, 0.3, 0.5, 0.13], [0, 0.34, 0.62, 0.15]], 9, back, WET);
+      H.lump([0, 0.34, 0.62], 0.1, 0.1, 0.035, maw, WET, 0.15, 3, 1);
+      for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283, x = Math.cos(a) * 0.11, y = 0.34 + Math.sin(a) * 0.11; H.spike([x, y, 0.62], [x * 0.55, 0.34 + (y - 0.34) * 0.55, 0.72], 0.02, BONE); }
+      return { scale: 1.1 };
+    },
+    bog_horror(R) {
+      const mud = 0x2a2a18, weed = 0x34421c, rot = 0x1a180e, T = R.part('torso', [0, 1.0, 0]);
+      biped(R, 0.62, 0.14, mud, rot);
+      T.lump([0, 0.8, 0], 0.27, 0.24, 0.23, mud, WET, 0.3, 2, 1);
+      T.lump([0, 1.22, 0.06], 0.45, 0.42, 0.33, mud, WET, 0.32, 5, 1);
+      for (let i = 0; i < 16; i++) { const a = i * 2.4, x = Math.cos(a) * 0.4, z = Math.sin(a) * 0.3, y = 1.25 + (i % 4) * 0.08; T.tri([x - 0.06, y, z], [x + 0.06, y, z], [x * 1.15, y - 0.42 - (i % 3) * 0.14, z * 1.2], i % 2 ? weed : rot, CLOTH); }
+      for (const [x, y, z] of [[-0.24, 1.58, -0.1], [0.28, 1.5, -0.16], [0.04, 1.62, -0.18]]) { T.tube([[x, y - 0.12, z, 0.05], [x * 1.3, y + 0.16, z - 0.06, 0.03], [x * 1.2, y + 0.38, z - 0.02, 0.004]], 5, rot, HIDE); }
+      const H = R.part('head', [0, 1.45, 0.28]);
+      H.lump([0, 1.5, 0.33], 0.17, 0.15, 0.15, mud, WET, 0.25, 7, 1);
+      H.box(0.16, 0.05, 0.06, [0, 1.42, 0.46], rot, WET);
+      teeth(H, 3, 0.035, 1.45, 0.44, 0.48, 0.05);
+      eyes(H, 0.065, 1.55, 0.47, 0.026, 0xc8d830, 2.8);
+      for (const s of [-1, 1]) {
+        const A = R.part('arms', [s * 0.4, 1.38, 0.02]);
+        A.tube([[s * 0.4, 1.38, 0.02, 0.14], [s * 0.58, 0.98, 0.1, 0.09], [s * 0.6, 0.55, 0.22, 0.13]], 7, mud, WET);
+        claws(A, s * 0.6, 0.52, 0.26, 3, 0.05, 0.14, BONE);
+      }
+      return { scale: 1.05 };
+    },
+    bog_wyrm(R) {
+      const scale = 0x20301e, belly = 0x6a5a34, fin = 0x4a2418, T = R.part('torso', [0, 0.5, 0]);
+      const coil = [];
+      for (let i = 0; i <= 14; i++) { const a = i / 14 * 7.6 + 2.2, r = 0.62 - i * 0.012; coil.push([Math.cos(a) * r, 0.14 + i * 0.014, Math.sin(a) * r - 0.1, 0.03 + Math.min(i, 8) * 0.02]); }
+      T.tube(coil, 8, coat(8, scale, belly, scale), HIDE);
+      const end = coil[coil.length - 1];
+      const H = R.part('head', [end[0], end[1], end[2]]);
+      H.tube([[end[0], end[1], end[2], 0.19], [0, 0.7, 0.04, 0.17], [0, 1.15, -0.02, 0.14], [0, 1.52, 0.14, 0.12]], 9, coat(9, scale, belly, scale), HIDE);
+      H.tube([[0, 1.54, 0.08, 0.14, 0.12], [0, 1.56, 0.3, 0.18, 0.11], [0, 1.5, 0.52, 0.09, 0.06], [0, 1.47, 0.66, 0.04, 0.03]], 8, coat(8, scale, belly, scale), HIDE);
+      for (let i = 0; i < 6; i++) H.spike([0, 0.7 + i * 0.17, -0.1 - (i > 3 ? 0 : 0.04)], [0, 0.86 + i * 0.17, -0.34], 0.05, fin);
+      for (const s of [-1, 1]) {
+        H.tri([s * 0.14, 1.66, 0.22], [s * 0.46, 1.82, -0.04], [s * 0.16, 1.42, 0.08], fin, HIDE);
+        H.tube([[s * 0.09, 1.66, 0.24, 0.045], [s * 0.2, 1.86, 0.06, 0.02], [s * 0.2, 1.96, -0.1, 0.002]], 5, BONE, HORN);
+      }
+      eyes(H, 0.11, 1.61, 0.42, 0.028, 0xe0a020, 2.6);
+      teeth(H, 4, 0.05, 1.46, 0.46, 0.64, 0.055);
+      const J = R.part('jaw', [0, 1.46, 0.24], H.index);
+      J.tube([[0, 1.42, 0.2, 0.11, 0.045], [0, 1.34, 0.46, 0.07, 0.035], [0, 1.34, 0.6, 0.03, 0.018]], 7, belly, HIDE);
+      teeth(J, 3, 0.042, 1.37, 0.4, 0.58, 0.045, 1);
+    },
   };
 }

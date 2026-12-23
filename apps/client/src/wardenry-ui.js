@@ -1,9 +1,18 @@
 // Wardenry: the contract you carry, the Warden Masters and the Bounty Ledger. The server decides every
 // part of it; this draws what it says and asks for things. game.js hands in the few things only it knows.
-import { BLOCK_COST, BLOCK_SLOT_RENOWN, MASTERS, SKIP_COST, blockSlots, masterOf, streakMultiplier, targetOf } from '@hollowmere/game-data';
+import { BLOCK_COST, BLOCK_SLOT_RENOWN, MASTERS, SATCHEL_SIZE, SIGNATURE, SKIP_COST, blockSlots, masterOf, streakMultiplier, targetOf } from '@hollowmere/game-data';
 import './wardenry.css';
 
 const SIZE = 192;
+/** Drawings for the signature gear that is carried rather than worn. */
+const draw = (d) => `<svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">${d}</svg>`;
+const GLYPH = {
+  ledger: draw('<path d="M7 5h17v22H7zM11 5v22"/><path d="M15 11h6M15 15h6M15 19h4"/>'),
+  hook: draw('<path d="M20 4v15a7 7 0 0 1-14 1l4 2"/><path d="M20 4h4M24 20l4 3-4 4-4-4z"/>'),
+  satchel: draw('<path d="M6 13h20v13H6zM11 13V9a5 5 0 0 1 10 0v4"/><path d="M6 18h20M16 16v5"/>'),
+  bell: draw('<path d="M8 23c2-2 2-5 2-9a6 6 0 0 1 12 0c0 4 0 7 2 9z"/><path d="M16 8V5M14 27a2 2 0 0 0 4 0"/>'),
+};
+const PIECE = { visor: 'wardens_visor', mantle: 'trophy_mantle' };
 
 export function makeWardenry(host) {
   const { GD, esc } = host;
@@ -82,14 +91,33 @@ export function makeWardenry(host) {
 
   function mastersList() {
     const refused = new Map(mine.refusals);
-    return `<h4 class="wd-h">Warden Masters</h4><ul class="wd-masters">${MASTERS.map((m) => `<li class="${refused.has(m.id) ? 'wd-no' : ''}"><b>${esc(m.name)}</b><small>${esc(m.home)}${m.combat ? ` · Combat ${m.combat}` : ''}${m.renown ? ` · ${m.renown} Renown` : ''}</small><button data-wd="where" data-master="${m.id}">Pin</button></li>`).join('')}</ul>`;
+    return `<h4 class="wd-h">Warden Masters</h4><ul class="wd-masters">${MASTERS.map((m) => `<li class="${refused.has(m.id) ? 'wd-no' : ''}"><b>${esc(m.name)}</b><small>${esc(m.home)}${m.combat ? ` · Combat ${m.combat}` : ''}${m.renown ? ` · ${m.renown} Renown` : ''}</small><span class="wd-acts">${host.wearing('trophy_mantle') ? `<button data-wd="travel" data-master="${m.id}">Travel</button>` : ''}<button data-wd="where" data-master="${m.id}">Pin</button></span></li>`).join('')}</ul>`;
+  }
+
+  /** The six pieces a warden earns. Buying and claiming are done standing before a master. */
+  function gear() {
+    const cards = SIGNATURE.map((g) => {
+      const have = g.id === 'mantle' ? host.has('trophy_mantle') : mine.perks.includes(g.id);
+      const foot = have ? '<em class="wd-have">Yours</em>'
+        : g.cost ? (visiting ? `<button data-wd="buy" data-key="${g.id}"${mine.marks < g.cost ? ' disabled' : ''}>${g.cost} marks</button>` : `<em>${g.cost} marks · from a master</em>`)
+          : g.id === 'mantle' && visiting && host.level('wardenry') >= 99 ? '<button data-wd="claim">Claim</button>' : `<em>${esc(g.how)}</em>`;
+      const art = PIECE[g.id] ? `<img src="${host.icon(PIECE[g.id])}" alt="">` : GLYPH[g.id];
+      return `<div class="wd-piece${have ? ' wd-own' : ''}"><i>${art}</i><b>${esc(g.name)}</b><small>${esc(g.what)}</small>${foot}</div>`;
+    });
+    return `<h4 class="wd-h">Signature items &amp; unlocks</h4><div class="wd-gear">${cards.join('')}</div>`;
+  }
+
+  function satchel() {
+    if (!mine.perks.includes('satchel')) return '';
+    const held = mine.satchel.reduce((a, [, n]) => a + n, 0);
+    return `<h4 class="wd-h">Vial satchel · ${held}/${SATCHEL_SIZE}</h4><ul class="wd-masters">${mine.satchel.map(([k, n]) => `<li><b>${esc(host.itemName(k))} ×${n}</b><span class="wd-acts"><button data-wd="coat" data-key="${k}">Coat</button><button data-wd="unstow" data-key="${k}">Take</button></span></li>`).join('')}</ul><button data-wd="stow">Put my vials away</button>`;
   }
 
   /** The Bounty Ledger, as a page of the journal. */
   function html() {
     if (!host.online()) return '<p class="muted">Warden contracts are given out when you are playing online.</p>';
     if (!mine) return '<p class="muted">The ledger is still being fetched.</p>';
-    return `<div class="wd">${purse()}${contractCard()}${blocks()}${mastersList()}</div>`;
+    return `<div class="wd">${purse()}${contractCard()}${blocks()}${satchel()}${gear()}${mastersList()}</div>`;
   }
 
   function bind(el) {
@@ -102,6 +130,7 @@ export function makeWardenry(host) {
           return at ? host.pin({ x: at[0], y: at[1], label: m.name, warden: true }, true) : host.msg('That place is not on your map.', 'bad');
         }
         if (act === 'take') return host.send('take', visiting);
+        if (act === 'travel') { if (visiting) host.close(); return host.send('travel', b.dataset.master); }
         host.send(act, undefined, b.dataset.key);
       };
     });
@@ -114,7 +143,7 @@ export function makeWardenry(host) {
     visiting = id;
     const no = mine.refusals.find(([k]) => k === id)?.[1];
     const offer = mine.contract ? '' : no ? `<p class="wd-refuse">${esc(no)}</p>` : '<button class="wd-go" data-wd="take">Take a contract</button>';
-    host.dialog(`<h2>${esc(m.name)}</h2><p class="wd-greet">“${esc(m.greet)}”</p><div class="wd">${purse()}${offer}${mine.contract ? contractCard() : ''}${blocks()}</div>`, (el) => bind(el), id);
+    host.dialog(`<h2>${esc(m.name)}</h2><p class="wd-greet">“${esc(m.greet)}”</p><div class="wd">${purse()}${offer}${mine.contract ? contractCard() : ''}${blocks()}${satchel()}${gear()}</div>`, (el) => bind(el), id);
   }
 
   return {

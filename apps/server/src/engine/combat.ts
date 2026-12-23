@@ -443,7 +443,9 @@ export class Combat {
       this.gp.consumeAmmo(p, d, a.ammoItem);
     }
     const cast = a.style === 'magic' ? this.gp.magic?.cast(p, d, a) ?? null : null;
-    const atk = cast ? { ...cast.profile, accuracy: this.gp.magic!.accuracy(cast, m) } : a;
+    let atk = cast ? { ...cast.profile, accuracy: this.gp.magic!.accuracy(cast, m) } : a;
+    const visor = this.gp.wardenry?.visor(p.id, d, m.def.key) ?? 1;
+    if (visor > 1) atk = { ...atk, accuracy: atk.accuracy * visor, maxHit: Math.round(atk.maxHit * visor) };
     if (cast) f.timer = atk.speed;
     if (atk.shot) this.shots.push({ from: [1, p.id], to: [0, m.id], look: atk.shot, x: p.x, y: p.y });
     this.swings.push([1, p.id, 0, m.id, p.x, p.y]);

@@ -3,7 +3,7 @@ import type { z } from 'zod';
 import type { Achievement, Crop, Item, Npc, Quest, ResourceNode, Recipe, Shop, Skill, SkillActivity, TaskTemplate } from './schema.js';
 import { gearItems, gearRecipes, TIER_LEVELS, WOODS } from './gear.js';
 import { brewItems, brewRecipes, herbItems, herbNodes } from './herblore.js';
-import { WARDEN_CREATURES } from './wardenry.js';
+import { WARDEN_CREATURES, wardenItems, wardenRecipes } from './wardenry.js';
 import { fishItems, fishingRecipes, fishNodes, rodItems } from './fishing.js';
 
 type In<T extends z.ZodTypeAny> = z.input<T>;
@@ -98,7 +98,7 @@ const fair: In<typeof Item>[] = [
 ];
 
 
-export const items: In<typeof Item>[] = [...base, ...gearItems, ...rodItems, ...fishItems, ...revel, ...fair, ...magicItems, ...herbItems, ...brewItems];
+export const items: In<typeof Item>[] = [...base, ...gearItems, ...rodItems, ...fishItems, ...revel, ...fair, ...magicItems, ...herbItems, ...brewItems, ...wardenItems];
 
 /** A creature from its level: hitpoints, attack and defence grow with level. */
 const beast = (key: string, name: string, lvl: number, aggressive: boolean, drops: In<typeof Npc>['drops'], speed = 5, extra: Partial<In<typeof Npc>> = {}): In<typeof Npc> => ({
@@ -127,10 +127,29 @@ const WARDEN_DROPS: Record<(typeof WARDEN_CREATURES)[number]['key'], In<typeof N
   quarry_golem: [coins(24, 8), gem()],
   crag_falcon: [coins(30, 6), drop('iron_arrows', 0.25, 3, 8), gem()],
   deepwild_poacher: [coins(44, 20), drop('cobalt_arrows', 0.2, 4, 9), gem()],
+  sporeling: [coins(31, 8), gem()],
+  bog_leech: [coins(34, 9), gem()],
+  bog_horror: [coins(46, 22), gem()],
+  bog_wyrm: [coins(58, 40), gem()],
+  gloomdrake_hatchling: [coins(62, 45), drop('gloomscale_hide', 0.3), gem()],
+  pebblecross_wraith: [coins(78, 600), drop('wraithsilk_thread', 1, 3, 6), gem()],
+  deepwild_gloomdrake: [coins(88, 900), drop('gloomscale_hide', 1, 3, 6), gem()],
+  void_ravager: [coins(96, 1200), drop('voidhide_hide', 1, 3, 6), gem()],
+};
+/** How the High Warden's three differ from anything of their level: far tougher, and not back for two minutes. */
+const BOSS: Partial<In<typeof Npc>> = { respawnTicks: 200, attackSpeedTicks: 5 };
+const WARDEN_FIGHT: Partial<Record<(typeof WARDEN_CREATURES)[number]['key'], Partial<In<typeof Npc>>>> = {
+  quarry_golem: { attackSpeedTicks: 6 },
+  crag_falcon: { attackStyle: 'ranged', range: 5 },
+  bog_wyrm: { attackStyle: 'magic', range: 4 },
+  gloomdrake_hatchling: { attackStyle: 'ranged', range: 4, resist: 'fire' },
+  pebblecross_wraith: { ...BOSS, hitpoints: 320, attackStyle: 'magic', range: 6, resist: 'water' },
+  deepwild_gloomdrake: { ...BOSS, hitpoints: 420, attackStyle: 'ranged', range: 6, resist: 'fire' },
+  void_ravager: { ...BOSS, hitpoints: 520, attackStyle: 'magic', range: 5, resist: 'water' },
 };
 
 export const npcs: In<typeof Npc>[] = [
-  ...WARDEN_CREATURES.map((c) => beast(c.key, c.name, c.level, c.aggressive, WARDEN_DROPS[c.key], c.key === 'quarry_golem' ? 6 : 4, c.key === 'crag_falcon' ? { weakness: c.weakness, attackStyle: 'ranged', range: 5 } : { weakness: c.weakness })),
+  ...WARDEN_CREATURES.map((c) => beast(c.key, c.name, c.level, c.aggressive, WARDEN_DROPS[c.key], 4, { weakness: c.weakness, ...WARDEN_FIGHT[c.key] })),
   { key: 'courtyard_rat', name: 'Courtyard rat', combatLevel: 1, hitpoints: 4, attack: 1, defence: 1, maxHit: 1, attackSpeedTicks: 6, aggressive: false, respawnTicks: 8, drops: [drop('coins', 1, 2, 5)] },
   { key: 'mudling', name: 'Mudling', combatLevel: 3, hitpoints: 6, attack: 2, defence: 1, maxHit: 1, attackSpeedTicks: 5, aggressive: false, respawnTicks: 18, drops: [drop('coins', 1, 4, 9), drop('minnow', 0.1), gem()], weakness: 'fire' },
   { key: 'thornwolf', name: 'Thornwolf', combatLevel: 12, hitpoints: 16, attack: 12, defence: 9, maxHit: 3, attackSpeedTicks: 4, aggressive: true, respawnTicks: 28, drops: [drop('coins', 1, 9, 25), drop('wolfpelt_hide', 0.4), drop('leather_hide', 0.3), drop('bronze_dagger', 1 / 80)], weakness: 'fire' },
@@ -184,7 +203,7 @@ export const recipes: In<typeof Recipe>[] = [
   ...gearRecipes,
   ...fishingRecipes,
   ...magicRecipes,
-  ...brewRecipes,
+  ...brewRecipes, ...wardenRecipes,
 ];
 
 /** Crops for the Farming skill: sow the seed in a patch, wait, harvest. Times are real minutes — farming is the slow skill. */

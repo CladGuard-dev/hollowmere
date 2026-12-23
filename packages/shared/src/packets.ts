@@ -46,7 +46,7 @@ export const ClientPacket = z.discriminatedUnion('t', [
   /** The Solstice Fair: tap something at the fair, buy at its stall, use a festive item, throw a snowball. */
   z.object({ t: z.literal('fair'), seq, action: z.enum(['tap', 'buy', 'use', 'throw', 'lamp']), key: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40).optional(), target: id.optional() }),
   /** A Warden Master or the Bounty Ledger. */
-  z.object({ t: z.literal('warden'), seq, act: z.enum(['open', 'take', 'cancel', 'skip', 'block', 'unblock']), master: z.string().regex(/^[a-z_]+$/).max(20).optional(), key: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40).optional() }),
+  z.object({ t: z.literal('warden'), seq, act: z.enum(['open', 'take', 'cancel', 'skip', 'block', 'unblock', 'buy', 'stow', 'unstow', 'coat', 'claim', 'travel']), master: z.string().regex(/^[a-z_]+$/).max(20).optional(), key: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40).optional() }),
   /** Ask a player beside you to pull a Revel Cracker, or answer such a request. */
   z.object({ t: z.literal('cracker'), seq, action: z.enum(['request', 'accept', 'decline']), target: id, key: z.enum(['revel_cracker', 'yule_cracker']).optional() }),
   /** Magic: arm an attack spell (`key` '0' is the free strike), cast a utility spell, use a sigil, wick or vial, or pry a sigil out. */
@@ -185,7 +185,7 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('kept'), ids: z.array(id) }),
   /** Draughts at work, as [effect, amount, seconds left]. The whole list each time. */
   /** How the character stands with the Warden Masters. `open` asks the client to show that master. */
-  z.object({ t: z.literal('warden'), open: z.string().optional(), marks: z.number().int(), streak: z.number().int(), done: z.number().int(), renown: z.number().int(), blocked: z.array(z.string()), perks: z.array(z.string()), contract: z.object({ master: z.string(), key: z.string(), left: z.number().int(), total: z.number().int(), at: z.tuple([coord, coord]).nullable() }).nullable(), refusals: z.array(z.tuple([z.string(), z.string()])) }),
+  z.object({ t: z.literal('warden'), open: z.string().optional(), marks: z.number().int(), streak: z.number().int(), done: z.number().int(), renown: z.number().int(), blocked: z.array(z.string()), perks: z.array(z.string()), contract: z.object({ master: z.string(), key: z.string(), left: z.number().int(), total: z.number().int(), at: z.tuple([coord, coord]).nullable() }).nullable(), refusals: z.array(z.tuple([z.string(), z.string()])), satchel: z.array(z.tuple([z.string(), z.number().int()])) }),
   z.object({ t: z.literal('boosts'), list: z.array(z.tuple([z.string(), z.number().int(), z.number().int()])) }),
 ]);
 export type ServerPacket = z.infer<typeof ServerPacket>;

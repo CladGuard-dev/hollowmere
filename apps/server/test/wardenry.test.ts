@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { loadGameData, masterOf } from '@hollowmere/game-data';
+import { MASTERS, WARDEN_BOSSES, loadGameData, masterOf } from '@hollowmere/game-data';
 import { RUN_ENERGY_MAX, xpForLevel, type ServerPacket } from '@hollowmere/shared';
 import { World } from '@hollowmere/world';
 import { createDb } from '../src/db/client.js';
@@ -9,6 +9,7 @@ import { Gameplay } from '../src/engine/gameplay.js';
 import { createPersistence } from '../src/engine/persistence.js';
 import { createWardenStore } from '../src/engine/wardenStore.js';
 import { Wardenry } from '../src/engine/wardenry.js';
+import * as L from '../src/items/logic.js';
 import { createItemService } from '../src/items/service.js';
 
 const data = loadGameData();
@@ -27,7 +28,7 @@ beforeEach(() => {
   engine = new GameEngine(world, store, { warn: () => {}, error: () => {} });
   gp = new Gameplay(engine, items, data, () => roll, store);
   engine.hooks = gp;
-  warden = new Wardenry(engine, gp, data, createWardenStore(db), () => roll);
+  warden = new Wardenry(engine, gp, items, data, createWardenStore(db), () => roll);
   gp.wardenry = warden;
 });
 
@@ -136,5 +137,63 @@ describe('Wardenry', () => {
     for (let i = 0; i < 301; i++) engine.step();
     await gp.idle();
     expect(gp.combat.monsters.has(elder.id)).toBe(false);
+  });
+
+  it('has the last three masters, their quarry and one of each boss', async () => {
+    const kinds = new Map<string, number>();
+    for (const m of gp.combat.monsters.values()) kinds.set(m.def.key, (kinds.get(m.def.key) ?? 0) + 1);
+    for (const m of MASTERS) expect(beside(m.id).x, m.id).toBeGreaterThan(0);
+    expect(MASTERS.flatMap((m) => m.targets.filter((t) => !kinds.has(t.kinds[0]!)).map((t) => t.kinds[0]))).toEqual([]);
+    for (const boss of WARDEN_BOSSES) expect(kinds.get(boss), boss).toBe(1);
+  });
+
+  it('sells gear for marks only beside a master, and the visor works only worn and on the named creature', async () => {
+    const pl = await spawn();
+    await pl.send({ act: 'open', master: 'garrick' });
+    const row = warden.state(pl.p.id)!;
+    row.marks = 320;
+    pl.p.x += 20;
+    await pl.send({ act: 'buy', key: 'visor' });
+    expect(warden.owns(pl.p.id, 'visor')).toBe(false);
+    pl.p.x -= 20;
+    await pl.send({ act: 'buy', key: 'visor' });
+    await pl.send({ act: 'buy', key: 'visor' });
+    await pl.send({ act: 'buy', key: 'bell' });
+    expect(row).toMatchObject({ marks: 120, perks: ['ledger', 'visor'] });
+    await pl.send({ act: 'take', master: 'garrick' });
+    const key = pl.state().contract!.key;
+    expect(warden.visor(pl.p.id, pl.data(), key)).toBe(1);
+    pl.data().inv.equipment[0] = { item: 'wardens_visor', qty: 1 };
+    expect(warden.visor(pl.p.id, pl.data(), key)).toBe(1.15);
+    expect(warden.visor(pl.p.id, pl.data(), `elder_${key}`)).toBe(1.15);
+    expect(warden.visor(pl.p.id, pl.data(), 'sheep')).toBe(1);
+  });
+
+  it('keeps vials in the satchel: none are made or lost on the way in and out', async () => {
+    const pl = await spawn();
+    await pl.send({ act: 'open', master: 'garrick' });
+    warden.state(pl.p.id)!.marks = 120;
+    await pl.send({ act: 'buy', key: 'satchel' });
+    const have = () => pl.data().inv.inventory.reduce((a, s) => a + (s?.item === 'faint_fire_vial' ? s.qty : 0), 0);
+    const { state } = await items.mutate(pl.characterId, (c) => L.addToInventory(data, c, 'faint_fire_vial', 3));
+    pl.data().inv = state;
+    await pl.send({ act: 'stow' });
+    expect(have()).toBe(0);
+    expect(pl.state().satchel).toEqual([['faint_fire_vial', 3]]);
+    await pl.send({ act: 'unstow', key: 'faint_fire_vial' });
+    expect(have()).toBe(1);
+    expect((await createWardenStore(db).load(pl.characterId)).satchel).toEqual({ faint_fire_vial: 2 });
+  });
+
+  it('cuts aether into shards with the hook, and leaves a trophy from an Elder', async () => {
+    const pl = await spawn('orin', { attack: 70, strength: 70, defence: 70, hitpoints: 70, wardenry: 40 });
+    const dropped: [string, number][] = [];
+    const real = gp.spawnGround.bind(gp);
+    gp.spawnGround = ((item: string, qty: number, ...rest: [number, number, number]) => { dropped.push([item, qty]); return real(item, qty, ...rest); }) as typeof gp.spawnGround;
+    Object.assign(warden.state(pl.p.id)!, { perks: ['hook'], contract: { master: 'high_warden', key: 'pebblecross_wraith', total: 3, left: 3 } });
+    roll = 0;
+    await pl.kill('pebblecross_wraith');
+    expect(dropped).toContainEqual(['ember_shard', 80]);
+    expect(pl.state().contract!.left).toBe(2);
   });
 });

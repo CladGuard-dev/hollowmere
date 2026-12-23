@@ -166,7 +166,8 @@ export class World {
 export type MonsterKind =
   | 'mudling' | 'sheep' | 'boar' | 'thornwolf' | 'cave_grub' | 'duskbear' | 'weavespider' | 'basilisk' | 'rune_moth'
   | 'wyvern' | 'aether_wisp' | 'shadow_stalker' | 'wraith' | 'gloomdrake' | 'void_beast' | 'stone_warden'
-  | 'field_rat' | 'moss_sprite' | 'crypt_shambler' | 'quarry_golem' | 'crag_falcon' | 'deepwild_poacher' | 'courtyard_rat';
+  | 'field_rat' | 'moss_sprite' | 'crypt_shambler' | 'quarry_golem' | 'crag_falcon' | 'deepwild_poacher' | 'courtyard_rat'
+  | 'sporeling' | 'bog_leech' | 'bog_horror' | 'bog_wyrm' | 'gloomdrake_hatchling' | 'pebblecross_wraith' | 'deepwild_gloomdrake' | 'void_ravager';
 export interface MonsterSpawn { kind: MonsterKind; x: number; y: number }
 
 type Pos = { x: number; y: number };
@@ -316,6 +317,16 @@ function placeMonsters(world: World, seed: number, count: number): MonsterSpawn[
     camps('quarry_golem', at('Stonereach'), at('Stonereach').r + 16, at('Stonereach').r + 70, 36, 5);
     camps('crag_falcon', at('Kestrelgate'), at('Kestrelgate').r + 16, at('Kestrelgate').r + 80, 30, 4);
     camps('deepwild_poacher', { x: at('Kestrelgate').x, y: deepwildY - 40 }, 0, 90, 36, 4, true);
+    const moss = at('Mossbank');
+    camps('sporeling', moss, moss.r + 16, moss.r + 60, 30, 5);
+    camps('bog_leech', moss, moss.r + 20, moss.r + 70, 30, 5);
+    camps('bog_horror', moss, moss.r + 30, moss.r + 90, 30, 4);
+    camps('bog_wyrm', moss, moss.r + 40, moss.r + 110, 24, 3);
+    camps('gloomdrake_hatchling', { x: at('Wyndle').x, y: deepwildY - 45 }, 0, 90, 36, 4, true);
+    // the High Warden's quarry, one of each
+    camps('pebblecross_wraith', at('Pebblecross'), at('Pebblecross').r + 24, at('Pebblecross').r + 70, 1, 1);
+    camps('deepwild_gloomdrake', { x: at('Larkhollow').x, y: at('Larkhollow').y - 60 }, 30, 100, 1, 1, true);
+    camps('void_ravager', at('Thistlecombe'), 120, 200, 1, 1);
   }
 
   // The first creatures a new player meets.

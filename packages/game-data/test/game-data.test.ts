@@ -120,7 +120,8 @@ describe('game data', () => {
   // whatever can be made from those.
   const gathered = new Set([...d.nodes.map((n) => n.product), 'rough_gem']);
   const obtainable = () => {
-    const have = new Set([...gathered, ...d.crops.map((c) => c.produce), ...d.npcs.flatMap((n) => n.drops.map((x) => x.item)), ...d.shops.flatMap((s) => s.stock.map((e) => e.item))]);
+    // a monster trophy is left by contract kills (engine/wardenry.ts), not by any creature's own table
+    const have = new Set([...gathered, 'monster_trophy', ...d.crops.map((c) => c.produce), ...d.npcs.flatMap((n) => n.drops.map((x) => x.item)), ...d.shops.flatMap((s) => s.stock.map((e) => e.item))]);
     for (let size = 0; size !== have.size; ) {
       size = have.size;
       for (const r of d.recipes) if (r.output && r.inputs.every((i) => have.has(i.item))) have.add(r.output.item);
@@ -149,7 +150,7 @@ describe('game data', () => {
 
   it('keeps the average value of a kill where it was when monsters dropped raw materials', () => {
     // coins' worth per kill before the change, from the item values of the time (docs/DROPS.md); contract creatures at what they launched with
-    const BEFORE: Record<string, number> = { mudling: 7.4, thornwolf: 35, cave_grub: 37.7, duskbear: 102.5, stone_warden: 415, sheep: 12, boar: 24.3, weavespider: 82.6, basilisk: 121.5, rune_moth: 118.5, wyvern: 173, aether_wisp: 155.3, shadow_stalker: 207.1, wraith: 214.6, gloomdrake: 369.4, void_beast: 635, field_rat: 5, moss_sprite: 10.4, crypt_shambler: 39.4, quarry_golem: 68.4, crag_falcon: 91, deepwild_poacher: 142.1, courtyard_rat: 3.5 };
+    const BEFORE: Record<string, number> = { mudling: 7.4, thornwolf: 35, cave_grub: 37.7, duskbear: 102.5, stone_warden: 415, sheep: 12, boar: 24.3, weavespider: 82.6, basilisk: 121.5, rune_moth: 118.5, wyvern: 173, aether_wisp: 155.3, shadow_stalker: 207.1, wraith: 214.6, gloomdrake: 369.4, void_beast: 635, field_rat: 5, moss_sprite: 10.4, crypt_shambler: 39.4, quarry_golem: 68.4, crag_falcon: 91, deepwild_poacher: 142.1, courtyard_rat: 3.5, sporeling: 86.4, bog_leech: 94.4, bog_horror: 137.4, bog_wyrm: 185.4, gloomdrake_hatchling: 238.2, pebblecross_wraith: 957.4, deepwild_gloomdrake: 1687.4, void_ravager: 2124.4 };
     for (const n of d.npcs) {
       const value = n.drops.reduce((a, x) => a + x.chance * (x.min + x.max) / 2 * it_(x.item).value, 0);
       // a creature added later has no line here: give it one

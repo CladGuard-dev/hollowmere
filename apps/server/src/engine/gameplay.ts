@@ -1723,6 +1723,7 @@ export class Gameplay {
   private make(p: PlayerState, d: PlayerData, key: string) {
     const r = this.game.recipes.find((x) => x.key === key && ['anvil', 'pack', 'altar', 'loom', 'shrine'].includes(x.station));
     if (!r || !r.output) return this.say(p, "You can't make that.", 'bad');
+    if (r.output.item === 'wardens_visor' && this.wardenry && !this.wardenry.owns(p.id, 'visor')) return this.say(p, "Buy the visor pattern from a Warden Master first.", 'bad');
     if (r.station === 'anvil' && this.nearbyObject(p, 'anvil') === null) return this.say(p, 'You need to be next to an anvil.', 'bad');
     if (r.station === 'altar' && this.nearbyObject(p, 'altar') === null) return this.say(p, 'You need to be at an arcane altar.', 'bad');
     if (r.station === 'loom' && this.nearbyObject(p, 'loom') === null) return this.say(p, 'You need to be at a loom.', 'bad');
@@ -1753,6 +1754,25 @@ export class Gameplay {
     return null;
   }
 
+  /** Carries a player to open ground beside a square, under the same rules as a teleport. Says why if it will not. */
+  warp(p: PlayerState, d: PlayerData, x: number, y: number) {
+    const refuse = this.arrival(d) ? 'Finish with Wren first.'
+      : deepwildLevel(this.world, p.x, p.y) > TELEPORT_MAX_LEVEL ? `The Deepwild holds you. Head south to level ${TELEPORT_MAX_LEVEL} or lower first.`
+        : this.engine.tick - d.pvpAt < TELEPORT_COMBAT_TICKS ? "You can't leave while someone is attacking you." : null;
+    if (refuse) {
+      this.say(p, refuse, 'bad');
+      return false;
+    }
+    for (let r = 0; r <= 4; r++) for (let dx = -r; dx <= r; dx++) for (let dy = r; dy >= -r; dy--) {
+      if (!this.world.passable(x + dx, y + dy)) continue;
+      this.magic?.leftFrom(p);
+      this.combat.stop(p.id);
+      d.action = null;
+      this.engine.teleport(p.id, x + dx, y + dy);
+      return true;
+    }
+    return false;
+  }
   levelOf(d: PlayerData, skill: string) {
     return this.level(d, skill);
   }
