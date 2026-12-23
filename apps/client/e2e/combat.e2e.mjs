@@ -101,7 +101,6 @@ try {
       });
     });
     await page.goto(`http://localhost:${WEB_PORT}/play.html`, { waitUntil: 'domcontentloaded' });
-    await page.click('#go-login');
     await page.fill('#le', users[who].email);
     await page.fill('#lp', users[who].password);
     await page.click('#do-login');
