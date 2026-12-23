@@ -395,8 +395,9 @@ const PART = {
     nodes(i) { const a = i * 0.64, r = 0.2 - i * 0.0062, y = i * 0.0125, z = Math.sin(a) * r; return [Math.cos(a) * r, y * 0.6 - z * 0.8, y * 0.8 + z * 0.6]; },
     keep: (seg) => seg < SEGMENTS,
   },
-  blightthorn: { // a cut length of the two vines, in one easy bend, forked at the end
-    nodes(i) { const t = i / SEGMENTS; return [-0.55 + t * 1.1, -0.45 + t * 0.9 + Math.sin(t * TAU) * 0.2, 0]; },
+  blightthorn: { // a cut length of the two vines in a tight S, forked at the end, drawn stout
+    scale: 2.1,
+    nodes(i) { const t = i / SEGMENTS, a = -0.42 + t * 0.84, b = Math.sin(t * TAU) * 0.27; return [(a - b) * 0.72, (a + b) * 0.72, 0]; },
     keep: () => true,
   },
   riftfang: { // the crystal spearhead, broken from its chain
@@ -411,8 +412,8 @@ const PART = {
 };
 
 /** The component of whip `kind` as a finished geometry facing +z. */
-export function partStill(kind, scale = 1.2) {
-  const part = PART[kind], t = template(kind), lash = lashGeometry(kind);
+export function partStill(kind) {
+  const part = PART[kind], scale = part.scale ?? 1.2, t = template(kind), lash = lashGeometry(kind);
   const nodes = new Float64Array(N1 * 3);
   for (let i = 0; i < N1; i++) nodes.set(part.nodes(i), i * 3);
   lay(kind, lash.attributes.position.array, nodes, [0, 0, 1], scale, 0, 0);
