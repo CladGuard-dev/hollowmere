@@ -498,6 +498,7 @@ const SHRINES=[];[['air',-TAU/4],['fire',0],['earth',TAU/4],['water',TAU/2]].for
   /* a short gravel way from the door back to the road */
   for(let x=x0-1;x>x0-20;x--){const t=tl(x,doorY);if(![0,3,8].includes(t)||obj[id(x,doorY)])break;setT(x,doorY,2)}}
 /* ---------- Wayfarer's Reach ---------- */
+const oldTiles=tiles.slice(),oldObj=obj.slice();
 /* The starter courtyard. Like the hall it is laid last and draws no random numbers, so nothing else moves.
    Every offset is from the spot a new arrival wakes beside. */
 {const C=COURT,sx=START.x+C.dx,sy=START.y+C.dy,x0=sx-C.west,x1=sx+C.east,y0=sy-C.north,y1=sy+C.south;
@@ -529,8 +530,11 @@ const SHRINES=[];[['air',-TAU/4],['fire',0],['earth',TAU/4],['water',TAU/2]].for
   const gx=sx+C.gateDx;setT(gx,y0-1,2);
   for(let x=gx-1;x>gx-24;x--){const t=tl(x,y0-1);if(t===10||t===2||!([0,3,8,6].includes(t))||obj[id(x,y0-1)])break;setT(x,y0-1,2)}}
 reach=flood(W,H,tiles,obj,START.x,START.y+2);
+/* what the courtyard was laid over, so that wild creatures can still be placed as if it were not there */
+const oldReach=flood(W,H,oldTiles,oldObj,START.x,START.y+2),beforeCourt=[];
+for(let i=0;i<W*H;i++)if(tiles[i]!==oldTiles[i]||obj[i]!==oldObj[i]||reach[i]!==oldReach[i])beforeCourt.push([i,oldTiles[i],oldObj[i]||null,oldReach[i]]);
 const regions=[...areas.map(a=>({kind:a.k,name:a.name,x:a.x,y:a.y})),...LABELS.map(([kind,x,y,name])=>({kind,name,x:X(x),y:Y(y)}))];
 const lw=Math.ceil(W/LAND_STEP),lh=Math.ceil(H/LAND_STEP),coarse=new Float32Array(lw*lh);
 for(let y=0;y<lh;y++)for(let x=0;x<lw;x++)coarse[y*lw+x]=Math.round(Math.max(0,Math.min(1,land[id(Math.min(W-1,x*LAND_STEP),Math.min(H-1,y*LAND_STEP))]))*255)/255;
-return { W, H, tiles, obj, land: coarse, landStep: LAND_STEP, region, regions, reach, deepwildY, wildSigns: SIGNS, settlements: SETT, start: START, houses: HOUSES, quarry: QUARRY, warden: WARDEN, shrines: SHRINES, dirName: dirNameFrom(START.x, START.y) };
+return { W, H, tiles, obj, land: coarse, landStep: LAND_STEP, region, regions, reach, deepwildY, wildSigns: SIGNS, settlements: SETT, start: START, houses: HOUSES, quarry: QUARRY, warden: WARDEN, shrines: SHRINES, beforeCourt, dirName: dirNameFrom(START.x, START.y) };
 }

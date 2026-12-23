@@ -35,6 +35,8 @@ try {
   const r = await api('/auth/register', { email: u.email, password: u.password, displayName: u.name, mode: 'wayfarer' });
   if (r.error) throw new Error(`sign-up failed: ${JSON.stringify(r)}`);
   await api('/auth/verify-email', { token: await token(u.email) });
+  // these play as characters from before the starter courtyard, in the village
+  execFileSync('psql', [process.env.DATABASE_URL, '-qtAc', "DELETE FROM character_deeds WHERE deed = 'E00'"]);
   const sql = (q) => execFileSync('psql', [process.env.DATABASE_URL, '-v', 'ON_ERROR_STOP=1', '-qtAc', q], { encoding: 'utf8' });
   const cid = `(SELECT c.id FROM characters c JOIN accounts a ON a.id = c.account_id WHERE a.display_name = '${u.name}')`;
 

@@ -1,6 +1,6 @@
 // What Renown unlocks, shown under the quests in the journal, and the Elderspire shrine's dialog. The server
 // decides every reward; this only shows them and asks. game.js hands in what only it knows (see `host`).
-import { MILESTONES, RENOWN_AT, blockSlots, lampXp } from '@hollowmere/shared';
+import { MILESTONES, RENOWN_AT, STANDING, blockSlots, lampXp } from '@hollowmere/shared';
 
 export function makeRenown(host) {
   const { esc } = host;
@@ -41,5 +41,8 @@ export function makeRenown(host) {
     });
   }
 
-  return { html, bind, shrine, packet(p) { perks = p; }, reset() { perks = null; } };
+  /** What a new account must reach today; the first rule until the server says otherwise. */
+  const gate = () => perks?.gate ?? { renown: STANDING.renown, total: STANDING.totalLevel };
+
+  return { html, bind, shrine, gate, packet(p) { perks = p; }, reset() { perks = null; } };
 }
