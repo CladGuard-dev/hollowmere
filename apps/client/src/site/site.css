@@ -73,7 +73,10 @@ main{flex:1;padding:34px 0 50px}
 .side ul+h2{margin-top:12px}.side ul{list-style:none;margin:0;padding:0 8px}
 .side a,.side .lnk{display:flex;align-items:center;gap:11px;width:100%;min-height:44px;padding:4px 10px;color:var(--ink);text-decoration:none;border-radius:4px;text-align:left}.side a:hover,.side .lnk:hover{background:#0005;color:var(--gold2)}
 .side svg{width:21px;height:21px;flex:none;color:var(--gold)}
-.acts{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:26px}.acts .btn{min-height:70px}
+.acts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:26px}.acts .btn{min-height:70px}
+@media(min-width:1101px){.acts .btn{border-width:0 18px;padding-inline:0;font-size:17px;white-space:nowrap}}
+@media(min-width:1101px) and (max-width:1240px){.acts{gap:8px}.acts .btn{border-width:0 12px;font-size:15px}}
+@media(max-width:1100px){.acts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .hero{position:relative;padding:clamp(40px,7vw,90px) 20px;text-align:center;background:linear-gradient(#0a081299,#0a081233 45%,#0a081288),url(/site/village.webp) center 55%/cover;border:14px solid;border-image:linear-gradient(#6a4526,#3a2412) 1;box-shadow:0 8px 22px #0009,inset 0 0 0 2px #1b0f06}
 .hero::before{content:'';position:absolute;inset:-18px;border:44px solid transparent;border-image:url(/site/frame.webp) 72/44px stretch;pointer-events:none}
 .hero h1{font-size:clamp(30px,4.4vw,48px);color:var(--gold2);text-shadow:0 2px 4px #000,0 0 22px #000}
