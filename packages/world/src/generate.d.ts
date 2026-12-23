@@ -44,6 +44,8 @@ export interface GeneratedWorld {
   warden: [number, number] | null;
   /** The four elemental shrines: [x, y, element]. */
   shrines: [number, number, 'air' | 'fire' | 'earth' | 'water'][];
+  /** What the starter courtyard was laid over: [tile index, tile, object, reach]. Creature placing reads it. */
+  beforeCourt: [number, number, WorldObject | null, number][];
   dirName(x: number, y: number): string;
 }
 export const WORLD_W: number;

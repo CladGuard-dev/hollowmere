@@ -8,7 +8,7 @@ import { dirNameFrom, type GeneratedWorld, type WorldObject } from './generate.j
 
 const MAGIC = 0x31574d48;
 const UNIQUE = 255;
-type Header = Pick<GeneratedWorld, 'W' | 'H' | 'landStep' | 'regions' | 'deepwildY' | 'wildSigns' | 'settlements' | 'houses' | 'quarry' | 'warden' | 'shrines'> & {
+type Header = Pick<GeneratedWorld, 'W' | 'H' | 'landStep' | 'regions' | 'deepwildY' | 'wildSigns' | 'settlements' | 'houses' | 'quarry' | 'warden' | 'shrines' | 'beforeCourt'> & {
   kinds: WorldObject[];
   unique: [number, WorldObject][];
 };
@@ -40,7 +40,7 @@ export function encodeWorld(w: GeneratedWorld): Uint8Array {
   if (kinds.length >= UNIQUE) throw new Error('too many object kinds');
   const head: Header = {
     W: w.W, H: w.H, landStep: w.landStep, regions: w.regions, deepwildY: w.deepwildY, wildSigns: w.wildSigns,
-    settlements: w.settlements, houses: w.houses, quarry: w.quarry, warden: w.warden, shrines: w.shrines, kinds, unique,
+    settlements: w.settlements, houses: w.houses, quarry: w.quarry, warden: w.warden, shrines: w.shrines, beforeCourt: w.beforeCourt, kinds, unique,
   };
   const json = new TextEncoder().encode(JSON.stringify(head));
   const out = new Uint8Array(8 + json.length + n * 4 + w.land.length);
