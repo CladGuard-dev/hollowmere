@@ -92,6 +92,7 @@ const fair: In<typeof Item>[] = [
   keepsake('winter_apple', 'Winter Apple', 'apple', 'apple', undefined, true),
 ];
 
+
 export const items: In<typeof Item>[] = [...base, ...gearItems, ...rodItems, ...fishItems, ...revel, ...fair];
 
 /** A creature from its level: hitpoints, attack and defence grow with level. */

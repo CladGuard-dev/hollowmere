@@ -18,6 +18,53 @@ const FOLK = {
   driver: { outfit: 'wren', tunic: 0x3a2a1c, hair: 0x4a3a2a, beard: 0x4a3a2a, skin: 0xd8a888, furCollar: 1, broadhat: 1, hat: 0x2a1c14 },
 };
 
+/* ---------- settled snow ----------
+   While the fair stands, the world's own materials are whitened round it: whatever faces the sky takes
+   snow (ground, roofs, crowns of trees), walls do not, and noise breaks the edges so nothing is a shape.
+   One shared uniform turns it on and off, so it costs no rebuild and no extra draw. */
+const ROOMS = 24;
+const SNOWED = {
+  uSnow: { value: 0 }, uSnowAt: { value: null }, uRooms: { value: null },
+};
+const SNOW_GLSL = `
+uniform float uSnow; uniform vec2 uSnowAt; uniform vec4 uRooms[${ROOMS}]; varying vec3 vSnowW;
+float snHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float snNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  return mix(mix(snHash(i), snHash(i + vec2(1., 0.)), f.x), mix(snHash(i + vec2(0., 1.)), snHash(i + 1.), f.x), f.y); }
+`;
+function snowMaterial(mat, { from = 0.35, amount = 0.92, flat = false } = {}) {
+  const base = mat.customProgramCacheKey(), before = mat.onBeforeCompile;
+  mat.customProgramCacheKey = () => `${base}|snow${from}${amount}${flat}`;
+  mat.onBeforeCompile = (s, r) => {
+    before.call(mat, s, r);
+    Object.assign(s.uniforms, SNOWED);
+    s.vertexShader = 'varying vec3 vSnowW;\n' + s.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>
+      vec4 snw = vec4(transformed, 1.);
+      #ifdef USE_INSTANCING
+      snw = instanceMatrix * snw;
+      #endif
+      vSnowW = (modelMatrix * snw).xyz;`);
+    s.fragmentShader = SNOW_GLSL + s.fragmentShader.replace('#include <lights_physical_fragment>', `
+      if (uSnow > .5) {
+        vec2 w = vSnowW.xz;
+        float area = 1. - smoothstep(30., 44., length(w - uSnowAt) + (snNoise(w * .17) - .5) * 14.);
+        if (area > 0.) {
+          float drift = snNoise(w * .8) * .65 + snNoise(w * 2.9) * .35;
+          float up = ${flat ? '1.' : 'abs(normalize(cross(dFdx(vSnowW), dFdy(vSnowW))).y)'};
+          float cover = area * smoothstep(${from.toFixed(2)}, ${(from + 0.3).toFixed(2)}, up + (drift - .5) * .6) * smoothstep(.2, .52, drift + area * .12);
+          for (int i = 0; i < ${ROOMS}; i++) {
+            vec4 q = uRooms[i];
+            if (vSnowW.y < 1.2 && w.x > q.x && w.y > q.y && w.x < q.z && w.y < q.w) cover = 0.;
+          }
+          vec3 white = mix(vec3(.075, .105, .175), vec3(.21, .26, .36), snNoise(w * .45) * .6 + drift * .4);
+          diffuseColor.rgb = mix(diffuseColor.rgb, white, cover * ${amount.toFixed(2)});
+        }
+      }
+      #include <lights_physical_fragment>`);
+  };
+  mat.needsUpdate = true;
+}
+
 export function createFair(env) {
   const { THREE, scene, camera, net, sfx, layout, dialog, box, closeDlg, msg, esc, icon, me, floorY, proj, lowQuality, calm, view } = env;
   const lin = (h) => new THREE.Color(h).convertSRGBToLinear();
@@ -25,6 +72,11 @@ export function createFair(env) {
   const glow = (h, k = 2) => new THREE.MeshBasicMaterial({ color: lin(h).multiplyScalar(k) });
   const mats = new Map(), mat = (h) => mats.get(h) || (mats.set(h, std(h, 0.85, { flatShading: true })), mats.get(h));
   let state = null, at = 0, root = null, lights = null, hud = null;
+  SNOWED.uSnowAt.value = new THREE.Vector2(layout.centre.x + 0.5, layout.centre.y + 0.5);
+  const near = (h) => Math.hypot((h[0] + h[2]) / 2 - layout.centre.x, (h[1] + h[3]) / 2 - layout.centre.y);
+  const rooms = [...env.houses].sort((a, b) => near(a) - near(b)).slice(0, ROOMS);
+  SNOWED.uRooms.value = Array.from({ length: ROOMS }, (_, i) => { const h = rooms[i]; return h ? new THREE.Vector4(h[0], h[1], h[2] + 1, h[3] + 1) : new THREE.Vector4(); });
+  for (const [mats, how] of env.snowOn) for (const m of mats) snowMaterial(m, how);
   const spot = (id) => layout.spots.get(id);
   const open = () => !!state?.open;
   const ground = (x, y) => floorY(x, y);
@@ -157,28 +209,9 @@ export function createFair(env) {
     }
     for (let i = 0; i < 3; i++) { const g = imp(false); imps.push({ g, x: 0, y: 0, hop: 0 }); root.add(g); }
     const t = spot('thief'); thief = imp(true); thief.position.set(t.x + 0.5, ground(t.x, t.y) + 0.3, t.y + 0.5); root.add(thief);
-    dust();
     footprints();
     scene.add(root);
     placeImps(true);
-  }
-  function hash(a, b) { const h = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return h - Math.floor(h); }
-  /* snow lying about the square: flat ragged patches, one draw call */
-  function dust() {
-    const n = 520, mesh = new THREE.InstancedMesh(new THREE.CircleBufferGeometry(0.62, 7).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: lin(0xa8b4c2), roughness: 0.95, transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), n);
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3();
-    let k = 0;
-    for (let i = 0; i < n * 2 && k < n; i++) {
-      const a = hash(i, 1) * 6.28, r = Math.sqrt(hash(i, 2)) * 34;
-      const x = layout.centre.x + 0.5 + Math.cos(a) * r, z = layout.centre.y + 0.5 + Math.sin(a) * r;
-      if (!env.dry(x | 0, z | 0)) continue;
-      const size = 0.35 + hash(i, 3) * 0.85;
-      mesh.setMatrixAt(k++, m.compose(v.set(x, floorY(x - 0.5, z - 0.5) + 0.035, z), q.setFromAxisAngle(s.set(0, 1, 0), hash(i, 4) * 6.28), s.set(size, 1, size * (0.55 + hash(i, 5) * 0.5))));
-    }
-    mesh.count = k;
-    mesh.frustumCulled = false;
-    mesh.receiveShadow = true;
-    root.add(mesh);
   }
   function footprints() {
     const geo = new THREE.CircleBufferGeometry(0.09, 7).rotateX(-Math.PI / 2), m = new THREE.MeshBasicMaterial({ color: lin(0x6ab0d0), transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
@@ -205,7 +238,18 @@ export function createFair(env) {
   const flakeGeo = new THREE.BufferGeometry(), flake = new Float32Array(FLAKES * 3);
   for (let i = 0; i < flake.length; i += 3) { flake[i] = Math.random() * 28 - 14; flake[i + 1] = Math.random() * 9; flake[i + 2] = Math.random() * 28 - 14; }
   flakeGeo.setAttribute('position', new THREE.BufferAttribute(flake, 3));
-  const snow = new THREE.Points(flakeGeo, new THREE.PointsMaterial({ color: lin(0xdce6f0), size: 0.075, transparent: true, opacity: 0.85, depthWrite: false }));
+  const soft = document.createElement('canvas');
+  soft.width = soft.height = 32;
+  const ink = soft.getContext('2d'), fade = ink.createRadialGradient(16, 16, 0, 16, 16, 16);
+  fade.addColorStop(0, 'rgba(255,255,255,1)'); fade.addColorStop(0.45, 'rgba(255,255,255,.75)'); fade.addColorStop(1, 'rgba(255,255,255,0)');
+  ink.fillStyle = fade; ink.fillRect(0, 0, 32, 32);
+  const flakeMat = new THREE.PointsMaterial({ color: lin(0xdce6f0), map: new THREE.CanvasTexture(soft), size: 0.07, transparent: true, opacity: 0.8, depthWrite: false });
+  const biggest = { value: 6 * Math.min(2, globalThis.devicePixelRatio || 1) };
+  flakeMat.onBeforeCompile = (s) => {
+    s.uniforms.uBiggest = biggest;
+    s.vertexShader = 'uniform float uBiggest;\n' + s.vertexShader.replace('#include <logdepthbuf_vertex>', 'gl_PointSize = min(gl_PointSize, uBiggest);\n#include <logdepthbuf_vertex>');
+  };
+  const snow = new THREE.Points(flakeGeo, flakeMat);
   snow.frustumCulled = false; snow.visible = false;
   scene.add(snow);
   const ballGeo = new THREE.IcosahedronBufferGeometry(0.11, 1), ballMat = std(0xd8e2ec, 0.9);
@@ -268,6 +312,7 @@ export function createFair(env) {
 
   function frame(now, dt) {
     const p = me(), south = p.y > env.south;
+    SNOWED.uSnow.value = open() ? 1 : 0;
     snow.visible = open() && south && !env.indoors();
     if (snow.visible) {
       const c = env.figureAt(env.myId());
@@ -322,13 +367,20 @@ export function createFair(env) {
   /* ---------- screens ---------- */
   const head = (t) => `<h2>${esc(t)}</h2>`;
   const mins = (ms) => `${Math.max(1, Math.ceil(ms / 60_000))} min`;
+  /* a hand bell drawn in its own metal, on a red cushion as in the fair's picture */
+  const bellIcon = (name, light, mid, dark, got) => `<span style="display:inline-flex;flex-direction:column;align-items:center;gap:2px;min-width:72px;opacity:${got ? 1 : 0.38}">
+    <svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><defs><linearGradient id="bell${name}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${light}"/><stop offset=".5" stop-color="${mid}"/><stop offset="1" stop-color="${dark}"/></linearGradient></defs>
+    <ellipse cx="24" cy="42" rx="19" ry="5" fill="#5a1614"/><circle cx="24" cy="6" r="3.4" fill="none" stroke="${mid}" stroke-width="2.4"/>
+    <path d="M24 9c-7 0-10 6-10.500 13c-.4 6-2 9-5.500 12h32c-3.500-3-5.100-6-5.500-12C34 15 31 9 24 9Z" fill="url(#bell${name})" stroke="${dark}" stroke-width="1.2"/>
+    <path d="M8 34h32v3.500H8Z" fill="${mid}" stroke="${dark}" stroke-width="1"/><circle cx="24" cy="40" r="3.6" fill="${dark}"/><path d="M19 14c-2 3-2.600 7-2.800 12" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="2" stroke-linecap="round"/></svg>
+    <small>${name}</small></span>`;
   function journal() {
     if (!state?.open) return;
-    const bells = [['Brass', state.step >= 2], ['Silver', state.step >= 3], ['Gold', state.step >= 4]];
+    const bells = [['Brass', '#e0b070', '#a5702c', '#4e3010', state.step >= 2], ['Silver', '#f4f7fa', '#a9b4c0', '#4a525e', state.step >= 3], ['Gold', '#fff0a0', '#e8b423', '#7a5404', state.step >= 4]];
     const since = performance.now() - at, buffs = [['Festive warmth', state.warm], ['Cider-coated orb', state.cider], ['Soul wick', state.wick]].filter(([, ms]) => ms > since);
     dialog(`<div data-fair="journal">${head('The Solstice Fair')}<p class="muted">15 December to 5 January, in Thistlecombe. The sleigh by Hollowmere well carries you there and back.</p>
       <h3>The Stolen Hearthflame</h3><p>${esc(FAIR_STEPS[state.step])}${state.step === 2 ? ` <b>${state.hits} of 3 hits.</b>` : ''}</p>
-      <p>${bells.map(([n, got]) => `<span style="opacity:${got ? 1 : 0.35}">🔔 ${n}</span>`).join(' &nbsp; ')}</p>
+      <p style="display:flex;gap:8px;justify-content:center">${bells.map((b) => bellIcon(...b)).join('')}</p>
       <p><b>${state.tokens}</b> Hearth Tokens. Earn them by pelting imps (or friends in the snow by the drift), baking, and pulling crackers. Spend them with the Quartermaster.</p>
       ${buffs.map(([n, ms]) => `<p class="muted">${n}: ${mins(ms - since)} left.</p>`).join('')}
       ${state.lamp ? '<div class="row"><button id="fr-lamp" style="min-height:48px;flex:1">Use your experience lamp</button></div>' : ''}</div>`, () => {
@@ -447,6 +499,6 @@ export function createFair(env) {
     },
     /** For the browser tests and the screenshots. */
     debug: () => ({ state, spots: [...layout.spots.values()].map((s) => [s.id, s.x, s.y]), imps: imps.map((i) => [i.x, i.y]) }),
-    reset() { state = null; remove(); chip(); },
+    reset() { state = null; SNOWED.uSnow.value = 0; remove(); chip(); },
   };
 }

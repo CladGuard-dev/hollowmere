@@ -48,6 +48,14 @@ try {
       const u = route.request().url(), file = u.endsWith('three.min.js') ? 'build/three.min.js' : u.split('three@0.128.0/')[1];
       return route.fulfill({ path: `${local}/${file}`, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } });
     });
+    // The day is 24 real minutes long; setHour(h) moves this page's clock so a picture can be taken at that hour.
+    await p.addInitScript(() => {
+      const real = Date.now.bind(Date), DAY = 24 * 60_000;
+      let off = 0;
+      Date.now = () => real() + off;
+      globalThis.setHour = (h) => { off = (((h / 24) * DAY - (real() % DAY)) + DAY) % DAY; };
+      globalThis.setHour(13);
+    });
     p.setDefaultTimeout(300_000);
     p.setDefaultNavigationTimeout(600_000);
     p.on('console', (m) => { if (m.type() === 'error') console.error('console:', m.text()); });
@@ -121,10 +129,15 @@ try {
   await shot('phone_5_lit_pine');
   for (const key of ['flour', 'currants', 'apples']) await go(key, () => wait((k) => globalThis.HOLLOWMERE_DEBUG.slot(k) >= 0, { flour: 'festive_flour', currants: 'dried_currants', apples: 'winter_apple' }[key]));
   await go('oven', () => wait(() => globalThis.HOLLOWMERE_DEBUG.slot('mince_pie') >= 0));
+  for (const [key, item] of [['currants', 'dried_currants'], ['apples', 'winter_apple']]) await go(key, () => wait((k) => globalThis.HOLLOWMERE_DEBUG.slot(k) >= 0, item));
+  await go('keg', () => wait(() => globalThis.HOLLOWMERE_DEBUG.slot('mulled_ale') >= 0));
 
   /* tokens for the stall, given straight in the test database, then a fresh page to read them */
   sql(`UPDATE fair_players SET tokens = 600 WHERE character_id = ${cid} AND year = ${fairYear(Date.now())}`);
+  sql(`INSERT INTO item_slots (character_id, container, slot, item_key, qty) VALUES (${cid}, 'inventory', 27, 'ash_staff_fire', 1)`);
   await page.context().close();
+  await sleep(2000);
+  sql(`UPDATE characters SET hitpoints = 3 WHERE id = ${cid}`); // hurt, so that there is something for the ale to mend
   page = await open(phone);
   await go('quartermaster', () => wait(() => !!document.getElementById('fr-go')));
   await page.click('#fr-go');
@@ -149,26 +162,54 @@ try {
     await page.evaluate((s) => globalThis.HOLLOWMERE_NET.item(s, 'equip'), slot);
     await wait((k) => globalThis.HOLLOWMERE_DEBUG.eq8().includes(k), key);
   };
+  const use = async (key) => { await page.evaluate((k) => globalThis.HOLLOWMERE_DEBUG.fairNet('use', { key: k }), key); await sleep(1200); };
+  const drink = async (key) => { await page.evaluate((k) => globalThis.HOLLOWMERE_NET.item(globalThis.HOLLOWMERE_DEBUG.slot(k), 'eat'), key); await log('festive warmth'); console.log(`✓ ${key} eaten`); };
+  await drink('mulled_ale');
+
+  /* the square by day and by night, from a standing place south of the pine */
+  const hour = (h) => page.evaluate((h) => globalThis.setHour(h), h);
+  const zoom = async (by) => { await page.mouse.move(200, 200); await page.mouse.wheel(0, by); await sleep(1500); };
+  const square = async (who) => {
+    await walk(spot('pine').x, spot('pine').y + 6);
+    await frame();
+    await hour(13);
+    await shot(`${who}_day`);
+    await hour(23);
+    await sleep(4000);
+    await shot(`${who}_night`);
+    await hour(13);
+  };
+  /* walking south towards the camera, so that the last step leaves the face to it */
+  const pose = async () => {
+    await walk(spot('pine').x + 1, spot('pine').y + 5);
+    await walk(spot('pine').x + 1, spot('pine').y + 10);
+    await zoom(-4000);
+    await zoom(250);
+  };
+
+  await square('phone');
   for (const k of ['frostbeard_hood', 'wintumber_cape', 'pyjama_top', 'pyjama_legs', 'festival_lantern']) await wear(k);
-  await walk(spot('pine').x - 2, spot('pine').y + 4);
-  await page.mouse.move(200, 200);
-  await page.mouse.wheel(0, -500);
-  await shot('phone_9_worn');
-  await wear('holly_tube');
-  await shot('phone_10_tube');
-  console.log('✓ fair gear is worn');
+  await page.evaluate(() => globalThis.HOLLOWMERE_NET.unequip(1));
+  await sleep(1200);
+  await pose();
+  await shot('phone_pyjamas');
+  console.log('✓ pyjamas worn');
+  await wear('ash_staff_fire');
+  await use('candy_wrap');
+  await wait(() => globalThis.HOLLOWMERE_DEBUG.figure().held?.includes('candy'));
+  await pose();
+  await shot('phone_staff');
+  console.log('✓ the candy-cane staff is in hand');
 
   await page.context().close();
   page = await open({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
-  await walk(spot('pine').x, spot('pine').y + 5);
-  await frame();
-  await shot('pc_1_fair');
-  await walk(spot('bram').x - 1, spot('bram').y + 3);
-  await shot('pc_2_bakery');
-  await walk(layout.arena.x, layout.arena.y + 3);
-  await shot('pc_3_drift');
-  await page.evaluate(() => document.querySelector('[data-tab="inv"]')?.click());
-  await shot('pc_4_pack');
+  await square('pc');
+  await pose();
+  await shot('pc_staff');
+  await page.evaluate(() => globalThis.HOLLOWMERE_NET.unequip(0));
+  await sleep(1500);
+  await pose();
+  await shot('pc_pyjamas');
 } catch (err) {
   failed = true;
   console.error('✗', err);
