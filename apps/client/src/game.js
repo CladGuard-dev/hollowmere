@@ -7,6 +7,7 @@ import worldMeta from '@hollowmere/world/world.json';
 import { loadWorldFile } from './load.js';
 import { makeHeights, shoreWindow, chunkDist, makeStreamer, makeGrid, versionVerdict, retryDelay } from './stream.js';
 import { makeWorldMap } from './worldmap.js';
+import { makeSkillGuide } from './skill-guide.js';
 import { teleportTable, deepwildCanFight, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
 import { makeGate, WARN_DISTANCE } from './deepwild-gate.js';
 import { makeDeepwildUI } from './deepwild-ui.js';
@@ -211,10 +212,11 @@ function remove(k,n=1){dirty=true;for(let i=0;i<S.inv.length&&n>0;i++){const s=S
 
 /* ---------- messages / xp ---------- */
 let chatF='all';const msgs=[],chatEl=$('chatlog');
+let skillGuide=null;
 function renderChat(){const f=chatF==='game'?m=>m[1]!=='good':chatF==='loot'?m=>m[1]==='good':()=>true;chatEl.innerHTML=msgs.filter(f).slice(-40).map(m=>m[2]?`<button type="button" class="${m[1]} who" data-who="${esc(m[2])}" aria-label="${esc(m[0])}. Options for ${esc(m[2])}">${esc(m[0])}</button>`:`<div class="${m[1]}">${esc(m[0])}</div>`).join('');chatEl.scrollTop=chatEl.scrollHeight}
 function msg(t,c='',who=''){msgs.push([t,c,who]);if(msgs.length>120)msgs.shift();renderChat()}
 document.querySelectorAll('#chat [data-f]').forEach(b=>b.onclick=()=>{if(b.dataset.f==='min'){$('chat').classList.toggle('min');return}chatF=b.dataset.f;document.querySelectorAll('#chat [data-f]').forEach(x=>x.classList.toggle('on',x===b));renderChat()});
-function xp(k,a){const b=L(k);S.sk[k]=Math.min(xpFor(MAXL)*1.2,S.sk[k]+a);const d=document.createElement('div');d.textContent=`+${Math.round(a)} ${SKN[k]}`;$('xpd').appendChild(d);setTimeout(()=>d.remove(),1600);
+function xp(k,a){const b=L(k);skillGuide?.gain(k,a);S.sk[k]=Math.min(xpFor(MAXL)*1.2,S.sk[k]+a);const d=document.createElement('div');d.textContent=`+${Math.round(a)} ${SKN[k]}`;$('xpd').appendChild(d);setTimeout(()=>d.remove(),1600);
   const n=L(k);if(n>b){msg(`Level up! ${SKN[k]} is now level ${n}.`,'lv');banner(`${SKN[k]} ${n}`,'Level up!',1);if(typeof checkAch==='function')setTimeout(checkAch);if(k==='hitpoints')S.hp+=n-b}dirty=true}
 const maxHp=()=>L('hitpoints');
 const cmb=()=>Math.max(3,Math.floor((L('attack')+L('strength')+L('defence')+L('hitpoints'))/4*1.15));
@@ -812,24 +814,12 @@ function openVillager(o){const here=SETT.find(s=>s.name===o.home)||START,others=
   const lines=[`Welcome to ${here.name}. Follow the road ${dirFrom(here,t)} and you'll reach ${t.name}.`,`If you need a bank, the nearest city is ${big.name}, to the ${dirFrom(here,big)}.`,'Keep to the roads after dark. The wolves stay off the cobbles.','Ashwood burns hotter than pine, and the smith pays well for greystone.','I once saw a fish shoal swim right out from under a fisherman\'s net.'];
   dialog(`<h2>${esc(o.name)}</h2><p>${esc(lines[(o.name.charCodeAt(0)+tickN)%lines.length])}</p>`)}
 function dirFrom(a,b){const ang=Math.atan2(b.y-a.y,b.x-a.x),i=((Math.round(ang/(Math.PI/4))%8)+8)%8;return['east','south-east','south','south-west','west','north-west','north','north-east'][i]}
-function openGuide(k){const rows=[];const T=(l,t)=>rows.push([l,t]);
-  if(k==='woodcutting'){Object.values(TREE).forEach(d=>T(d.req,`Chop ${d.n.toLowerCase()} (${d.xp} xp)`));T(1,`Belt hatchet: ${toolName('hatchet')}. Better hatchets chop much faster.`);T(1,"Rare bird's nests drop coins.")}
-  if(k==='mining'){Object.values(ROCK).forEach(d=>T(d.req,`Mine ${d.n.toLowerCase()} (${d.xp} xp)`));T(1,`Belt pickaxe: ${toolName('pick')}. Better pickaxes mine much faster.`);T(1,'Rough gems turn up about once in 45 ores.')}
-  if(k==='fishing'){Object.values(SPOT).forEach(d=>T(d.req,`${d.n} (${d.xp} xp)`));T(16,'Minnow double catches start 15 levels above the spot.');T(1,'Shoals sometimes swim to a new spot nearby.')}
-  if(k==='cooking'){Object.entries(COOK).forEach(([r,d])=>{T(d.req,`Cook ${I[r].n.toLowerCase()} (${d.xp} xp, heals ${I[d.to].heal})`);T(d.req+12,`Never burn ${I[d.to].n.toLowerCase()} on a range (fires: level ${d.req+14})`)})}
-  if(k==='firemaking'){Object.entries(FIRE).forEach(([l,d])=>T(d.req,`Light ${I[l].n.toLowerCase()} (${d.xp} xp)`));T(1,'Higher levels light faster and fires burn longer. Ashwood burns longest.')}
-  if(k==='smithing'){T(1,'Smelt rustite ore into bars (6 xp)');T(15,'Smelt greystone ore plus one rustite flux (14 xp)');T(30,'Smelt two duskiron ores into a bar (30 xp)');SMITH.forEach(([it,b,n,l,x])=>T(l,`Forge ${I[it].n.toLowerCase()} from ${n} bars (${x} xp)`))}
-  if(k==='attack'||k==='strength'||k==='defence')Object.entries(I).filter(([,d])=>d.req&&d.req[0]===k).forEach(([,d])=>T(d.req[1],`Equip ${d.n.toLowerCase()}`));
-  if(k==='strength')[1,10,20,30,40,50].forEach(l=>T(l,`Max hit ${1+Math.floor((l+wb().str)/4)} with your current weapon`));
-  if(k==='attack'){T(1,'Accuracy rises with every level and your weapon bonus.');Object.values(WT).forEach(w=>T(1,`${w.n[0].toUpperCase()+w.n.slice(1)}s: ${w.info}`));T(60,'Whips: quick and accurate, one hand. Rare drops in the Deepwild, at levels 60, 75, 90 and 99.')}if(k==='defence')T(1,'Each level and your armour make monsters miss more.');
-  if(k==='hitpoints')[1,14,28,42].forEach(l=>T(l,`Regain 1 health every ${Math.max(4,12-Math.floor(l/7))} ticks`));
-  if(k==='ranged'){[1,10,20,30,40,50,60,75].forEach((l,i)=>T(l,`Tier ${i+1} bows and hide armour`));T(1,'Bows strike from range; keep a clear line to your target.')}
-  if(k==='magic'){[1,10,20,30,40,50,60,75].forEach((l,i)=>T(l,`Tier ${i+1} staves and mage armour`));T(1,'Socket elemental orbs into staves at an arcane altar.');T(1,'Charge blank orbs at the matching elemental shrine.')}
-  if(k==='fletching'){[1,10,20,30,40,50,60,75].forEach((l,i)=>T(l,`Tier ${i+1} bows and staves from logs`));T(1,'Tap logs in your pack and choose Fletch. You need a fletching knife.')}
-  if(k==='crafting'){T(1,'Pick flax and weave linen cloth at a loom.');T(5,'Cut a blank orb from a rough gem with a chisel.');[1,10,20,30,40,50,60,75].forEach((l,i)=>T(l,`Tier ${i+1} hide and fabric armour`));T(1,'Tap hides or cloth in your pack and choose Craft. You need a needle.')}
-  if(k==='farming'){GD.crops.forEach(c=>T(c.level,`Plant ${c.name.toLowerCase()} (ready in ${Math.round(c.growMs/60000)} min, ${c.xp} xp)`));T(1,'Every settlement has farming patches. Seeds are sold at the general store. Crops grow in real time, even while you are away.')}
-  rows.sort((a,b)=>a[0]-b[0]);const lv=L(k);
-  dialog(`<h2>${SKN[k]} guide</h2><p class="muted">Level ${lv}. Unlocked items are bright.</p><div class="list">${rows.map(([l,t])=>`<div class="li" style="opacity:${lv>=l?1:.45}"><b style="width:34px;text-align:center">${l}</b><span>${esc(t)}</span></div>`).join('')}</div>`)}
+/* the skill guide is its own module (skill-guide.js); this is all it needs to know of the game */
+const skillGuideHost={GD,world:WG,view:$('view'),icon:k=>icon(k),sigil:sigilSVG,spawns:[],legacy:{TREE,ROCK,SPOT,tools:()=>S.tools},
+  state:()=>{const online=NET.online||offlineMons;return{online,who:online?'on:'+myName:'off',xp:S.sk,inv:S.inv,eq:S.eq8,bank:S.bank,style:S.style,pos:[P.x,P.y],ready:!$('login').classList.contains('open')&&!$('load')}},
+  showOnMap(x,y,label){document.querySelector('#tabs [data-t=map]').click();worldMap.show(x,y,label)}};
+for(let n=0;n<SPAWNS.at.length;n+=3)skillGuideHost.spawns.push({kind:SPAWNS.kinds[SPAWNS.at[n]],x:SPAWNS.at[n+1],y:SPAWNS.at[n+2]});
+function openGuide(k){skillGuide.open(k)}
 const worldMap=makeWorldMap({url:mapUrl,world:WG,where:()=>[P.x+.5,P.y+.5],target:()=>storyTgt});
 function openWren(){dialog(`<h2>Wren the Guide</h2><p>${TIPS[tip++%TIPS.length]}</p><div class="row"><button id="mt">Another tip</button></div>`,()=>{$('mt').onclick=openWren})}
 
@@ -963,6 +953,7 @@ let renderer;try{renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,powe
 catch(e){noGame('This device cannot show the game','Wyrdmere needs 3D graphics (WebGL), and this browser cannot provide them. Try turning on hardware acceleration, updating the browser, or another device.');throw e}
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 iconArt=makeIconArt(renderer);
+skillGuide=makeSkillGuide(skillGuideHost);
 const scene=new THREE.Scene();
 const camera=new THREE.PerspectiveCamera(45,1,.1,900);
 const U={uTime:{value:0}};
@@ -2481,7 +2472,7 @@ function onGame(p){
   else if(p.t==='patch')openPlant(p.objectId);
   else if(p.t==='patches'){patchState=new Map(p.list.map(([i,c,pa,ra])=>[i,{crop:c,plantedAt:pa,readyAt:ra}]));paintPatches()}
   else if(p.t==='skills'){for(const k in p.xp)S.sk[k]=p.xp[k];S.hp=p.hp;render()}
-  else if(p.t==='xp'){S.sk[p.skill]=p.total;const d=document.createElement('div');d.textContent=`+${p.gained} ${SKN[p.skill]||p.skill}`;$('xpd').appendChild(d);setTimeout(()=>d.remove(),1600);render()}
+  else if(p.t==='xp'){S.sk[p.skill]=p.total;skillGuide?.gain(p.skill,p.gained);const d=document.createElement('div');d.textContent=`+${p.gained} ${SKN[p.skill]||p.skill}`;$('xpd').appendChild(d);setTimeout(()=>d.remove(),1600);render()}
   else if(p.t==='msg'){if(p.kind==='bad')SFX.error();if(p.text.startsWith('Achievement unlocked'))SFX.ach();else if(/^Your \w+ level is now/.test(p.text))SFX.level();else if(p.text.startsWith('You buy')||p.text.startsWith('You sell'))SFX.coin();else if(p.text.startsWith('Discovered '))SFX.level();msg(p.text,p.kind==='level'?'lv':p.kind==='game'?'':p.kind)}
   else if(p.t==='objects'){for(const[i,st]of p.changes)objState(i,st);syncObjs()}
   else if(p.t==='clevel'){const r=remotes.get(p.id);if(r)r.clvl=p.lvl}
