@@ -22,6 +22,9 @@ const BOSSES: Boss[] = [
   ['siege_marshal', 'The Flayed Marshal', 'S17', 96, 'melee', 'earth', 3],
   ['spire_echo', 'The Last Archmage', 'S18', 96, 'magic', 'air', 3],
   ['trench_regent', 'The Regent Below', 'S19', 95, 'ranged', 'earth', 4],
+  ['gloom_matriarch', 'The Gloomdrake Matriarch', 'S02', 98, 'ranged', 'air', 4],
+  ['riftfang_maw', 'Maw of the Riftfang', 'S05', 100, 'melee', 'earth', 3],
+  ['bog_wyrm', 'The Ancient Bog Wyrm', 'S11', 92, 'magic', 'fire', 4],
 ];
 
 export const bosses: z.input<typeof Npc>[] = BOSSES.map(([key, name, saga, lvl, style, weakness, slam]) => ({

@@ -465,4 +465,44 @@ const herbal: DeedIn[] = [
   }),
 ];
 
-export const tales: DeedIn[] = [...first, ...second, ...third, ...herbal];
+/* The three that needed Wardenry. Whips are never locked away: these hand over the rare part instead. */
+const warded: DeedIn[] = [
+  tale({
+    id: 'T22', name: 'Blight in the Bog', giver: 'villager@Mossbank', skills: [['herblore', 48], ['wardenry', 40]],
+    offer: ['The bog has started giving its dead back, and they are coming up green.', 'Whatever is in them is in the water. I want it named and I want something in a bottle against it.'],
+    steps: [
+      kill('crypt_shambler', 15, 'Put down 15 crypt shamblers carrying the blight'),
+      mine('nightcap_herb', 12, 'Pick 12 nightcap from the fouled ground'),
+      make('brew_nightcap_tincture', 6, 'Brew 6 nightcap tinctures against the rot'),
+      give('villager@Mossbank', [['nightcap_tincture', 6]], 'Take the tinctures back to Mossbank', 'Six bottles and nineteen mouths. I will choose. Do not ask me how.'),
+      talk('inn@Mossbank', 'Tell the innkeeper the wells are safe to open', 'Safe. You would swear to it? Drink first, then.'),
+    ],
+    xp: [['herblore', 6000], ['wardenry', 5000]], coins: 1000, loot: [['nightcap_tincture', 2]],
+  }),
+  tale({
+    id: 'T33', name: 'The Spine of the Abyss', giver: 'captain@Kestrelgate', skills: [['wardenry', 55], ['attack', 50], ['crafting', 40]],
+    offer: ['A patrol came back one short and dragging something like a backbone. It was still curling.', 'Find where it came from. If it can be made into a weapon I would rather you had it than the things up there.'],
+    steps: [
+      kill('wraith', 12, 'Kill 12 wraiths where the patrol was lost'),
+      kill('deepwild_poacher', 15, 'Take the trail notes off 15 Deepwild poachers'),
+      talk('villager@Kestrelgate', 'Ask the surviving scout what they saw', 'It was lying in a ring. Coil on coil. I walked round it once before I knew.'),
+      kill('void_beast', 3, 'Kill the 3 void beasts nesting on the remains'),
+      talk('captain@Kestrelgate', 'Return to the captain', 'One coil, and it is yours. Keep it in a locked box until you have it braided.'),
+    ],
+    xp: [['wardenry', 9000], ['attack', 7000]], coins: 1500, loot: [['bonespine_coil', 1]],
+  }),
+  tale({
+    id: 'T38', name: 'The Thorned Bastion', giver: 'captain@Kestrelgate', skills: [['wardenry', 62], ['attack', 60], ['woodcutting', 45], ['mining', 40]], after: ['T33'],
+    offer: ['The old bastion over the line has grown a hedge. The hedge has teeth, and archers behind it.', 'Cut a way in and bring me whatever is feeding it.'],
+    tools: [['axe', 'A hatchet']],
+    steps: [
+      mine('ironwood_tree', 20, 'Cut 20 ironwood logs for a covered ram'),
+      kill('deepwild_poacher', 25, 'Clear 25 poachers off the bastion walls'),
+      kill('gloomdrake', 8, 'Bring down the 8 gloomdrakes roosting in the yard'),
+      talk('captain@Kestrelgate', 'Report that the bastion is open', 'The root was in the chapel. You have a length of it. I have burned the rest.'),
+    ],
+    xp: [['wardenry', 12000], ['attack', 9000]], coins: 2000, loot: [['blightthorn_vine', 1]],
+  }),
+];
+
+export const tales: DeedIn[] = [...first, ...second, ...third, ...herbal, ...warded];
