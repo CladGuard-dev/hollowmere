@@ -1,7 +1,7 @@
 import { VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, ECONOMY_LIMITS, EXCHANGE_TAX_TEXT, LISTING_SLOTS, SINK, STANDING, TICK_MS, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
-import { COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, rawGoods, type Deed, type GameData } from '@hollowmere/game-data';
+import { COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, rawGoods, unlockMap, type Deed, type GameData, type Unlock } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
-import { DEEPWILD_NAME, courtyardOf, deepwildLevel, inCourtyard, resourceNodeKey, wardedGround, WARDED, type Courtyard, type World, type WorldObject } from '@hollowmere/world';
+import { DEEPWILD_NAME, DIRS, courtyardOf, deepwildLevel, inCourtyard, resourceNodeKey, wardedGround, WARDED, type Courtyard, type World, type WorldObject } from '@hollowmere/world';
 import type { ItemService } from '../items/service.js';
 import * as L from '../items/logic.js';
 import type { Revel } from './revel.js';
@@ -489,7 +489,12 @@ export class Gameplay {
     else if (o?.t === 'gate') {
       d.action = null;
       d.gateTile = tile;
-      if (this.adjacent(p, tile) && !p.path.length) { d.gateTile = null; this.useGate(p, d); }
+      if (this.adjacent(p, tile) && !p.path.length) { d.gateTile = null; this.useTile(p, d, tile); }
+    }
+    else if (o?.t === 'works') {
+      d.action = null;
+      d.gateTile = tile;
+      if (this.adjacent(p, tile) && !p.path.length) { d.gateTile = null; this.useTile(p, d, tile); }
     }
     else if (o?.t === 'board') {
       d.listTile = tile;
@@ -1016,6 +1021,61 @@ export class Gameplay {
     const to = inside ? this.court.outside : { x: this.court.gate.x, y: this.court.gate.y + 1 };
     this.engine.teleport(p.id, to.x, to.y);
     this.say(p, inside ? 'The gate swings shut behind you. Hollowmere lies to the north.' : "The gate grinds open and you step into Wayfarer's Reach. Tap it again to leave.", 'good');
+  }
+
+  /* ----- What finished quests open (game-data unlocks.ts). ----- */
+
+  /** Why this thing is shut to them, or null if their deed has opened it. */
+  private shut(d: PlayerData, u: Unlock) {
+    return d.deeds.get(u.deed)?.done ? null : `${u.label} is not yours to use. Finish ${this.game.deedMap.get(u.deed)!.name} first.`;
+  }
+
+  /** Something they have walked up to: the courtyard gate, or a workplace a quest opens. */
+  private useTile(p: PlayerState, d: PlayerData, tile: number) {
+    const o = this.objectAt(tile);
+    if (o?.t === 'gate') return this.useGate(p, d);
+    const u = o?.t === 'works' ? unlockMap.get(o.k!) : undefined;
+    if (!u) return;
+    const why = this.shut(d, u);
+    if (why) return this.say(p, why, 'bad');
+    if (u.kind === 'station') return this.say(p, 'Choose what to make.');
+    if (u.kind === 'bank') { d.bankTile = tile; return this.openBank(p, d); }
+    if (u.kind === 'passage') return this.usePassage(p, d, u);
+    return this.bg(p, this.queue(p, d, () => this.claim(p, d, u)));
+  }
+
+  private usePassage(p: PlayerState, d: PlayerData, u: Unlock & { kind: 'passage' }) {
+    if (this.engine.tick - d.pvpAt < TELEPORT_COMBAT_TICKS) return this.say(p, "You can't slip away while someone is attacking you.", 'bad');
+    if (this.trades.has(p.id)) return this.say(p, 'Finish your trade first.', 'bad');
+    const to = this.worksAt(u.to);
+    const beside = to && DIRS.map(([dx, dy]) => ({ x: to.x + dx, y: to.y + dy })).find((t) => this.world.passable(t.x, t.y));
+    if (!beside) return this.say(p, 'The way is blocked.', 'bad');
+    this.combat.stop(p.id);
+    this.onMove(p.id);
+    this.engine.teleport(p.id, beside.x, beside.y);
+    this.say(p, u.arrive, 'good');
+  }
+
+  private works: Map<string, { x: number; y: number }> | null = null;
+  /** Where each workplace stands, read from the world once. */
+  private worksAt(key: string) {
+    if (!this.works) {
+      this.works = new Map();
+      this.world.data.obj.forEach((o, i) => { if (o?.t === 'works') this.works!.set(o.k!, { x: i % this.world.W, y: Math.floor(i / this.world.W) }); });
+    }
+    return this.works.get(key);
+  }
+
+  /** Once a day (UTC). The day is written only after the goods are in the pack. */
+  private async claim(p: PlayerState, d: PlayerData, u: Unlock & { kind: 'claim' }) {
+    const stat = `claim_${u.key}`;
+    const today = Math.floor(Date.now() / 86_400_000);
+    if ((d.counters.get(stat) ?? 0) >= today) return this.say(p, 'You have had today\'s share. Come back after midnight.', 'bad');
+    const { state } = await this.items.mutate(d.characterId, (c) => L.addToInventory(this.game, c, u.item, u.qty), 'deed');
+    d.inv = state;
+    d.counters.set(stat, await this.progress.addCounter(d.characterId, stat, today - (d.counters.get(stat) ?? 0)));
+    this.sendItems(p, d);
+    this.say(p, `You take ${u.qty} × ${this.game.itemMap.get(u.item)?.name.toLowerCase()}.`, 'good');
   }
 
   private sendQuests(p: PlayerState, d: PlayerData) {
@@ -1686,8 +1746,15 @@ export class Gameplay {
    * from the pack, or socketing an orb into a staff at an arcane altar.
    */
   private make(p: PlayerState, d: PlayerData, key: string) {
-    const r = this.game.recipes.find((x) => x.key === key && ['anvil', 'pack', 'altar', 'loom', 'shrine'].includes(x.station));
+    const r = this.game.recipes.find((x) => x.key === key && (['anvil', 'pack', 'altar', 'loom', 'shrine'].includes(x.station) || unlockMap.has(x.station)));
     if (!r || !r.output) return this.say(p, "You can't make that.", 'bad');
+    const works = unlockMap.get(r.station);
+    if (works) {
+      const at = this.nearbyObject(p, 'works', works.key);
+      if (at === null) return this.say(p, `You need to be at ${works.label.replace(/^The/, 'the')}.`, 'bad');
+      const why = this.shut(d, works);
+      if (why) return this.say(p, why, 'bad');
+    }
     if (r.station === 'anvil' && this.nearbyObject(p, 'anvil') === null) return this.say(p, 'You need to be next to an anvil.', 'bad');
     if (r.station === 'altar' && this.nearbyObject(p, 'altar') === null) return this.say(p, 'You need to be at an arcane altar.', 'bad');
     if (r.station === 'loom' && this.nearbyObject(p, 'loom') === null) return this.say(p, 'You need to be at a loom.', 'bad');
@@ -1704,16 +1771,16 @@ export class Gameplay {
       for (const i of r.inputs) L.removeFromInventory(c, i.item, i.qty);
       L.addToInventory(this.game, c, r.output!.item, r.output!.qty);
     }, () => {
-      const verb = r.station === 'anvil' ? 'forge' : r.station === 'altar' ? 'socket the orb and make' : r.station === 'shrine' ? 'charge' : r.station === 'loom' ? 'weave' : r.skill === 'fletching' ? 'carve' : r.output!.item === 'blank_orb' ? 'cut' : 'stitch';
+      const verb = works ? 'make' : r.station === 'anvil' ? 'forge' : r.station === 'altar' ? 'socket the orb and make' : r.station === 'shrine' ? 'charge' : r.station === 'loom' ? 'weave' : r.skill === 'fletching' ? 'carve' : r.output!.item === 'blank_orb' ? 'cut' : 'stitch';
       this.say(p, `You ${verb} ${/^[aeiou]/i.test(out.name) ? 'an' : 'a'} ${out.name}.`, 'good');
       this.bg(p, this.bump(p, d, `make_${r.key}`));
       return this.grantXp(p, d, r.skill, r.xp);
     }));
   }
-  private nearbyObject(p: PlayerState, t: string) {
+  private nearbyObject(p: PlayerState, t: string, k?: string) {
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       const tile = (p.y + dy) * this.world.W + p.x + dx;
-      if (this.world.inBounds(p.x + dx, p.y + dy) && this.objectAt(tile)?.t === t) return tile;
+      if (this.world.inBounds(p.x + dx, p.y + dy) && this.objectAt(tile)?.t === t && (!k || this.objectAt(tile)?.k === k)) return tile;
     }
     return null;
   }
@@ -1902,7 +1969,7 @@ export class Gameplay {
       if (d.gateTile != null && !p.path.length) {
         const gate = d.gateTile;
         d.gateTile = null;
-        if (this.adjacent(p, gate)) this.useGate(p, d);
+        if (this.adjacent(p, gate)) this.useTile(p, d, gate);
       }
       if (d.listPending && !p.path.length && d.listTile !== null) {
         d.listPending = false;

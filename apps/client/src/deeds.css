@@ -34,3 +34,5 @@ li.dd-step>i{color:var(--brass)}
 .dd-standing>b{font:700 15px Cinzel,Georgia,serif;color:#f0c869}
 .dd-standing p{margin:4px 0 6px;font:600 12px Manrope,system-ui;color:#c3b193}
 .dd-standing ul{list-style:none;margin:0;padding:0}
+.dd-unlock{margin:6px 0 0;font-size:13px;line-height:1.4}
+.dd-unlock b{color:#e39b38;margin-right:4px}
