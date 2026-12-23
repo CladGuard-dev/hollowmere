@@ -71,6 +71,11 @@ const keepsake = (key: string, name: string, material: string, piece: string, sl
   key, name, value: 0, tradeable: false, look: { family: 'fair', material, tier: 1, piece },
   ...(slot ? { equip: { slot, requires: [{ skill: 'defence', level: 1 }], ...(slot === 'weapon' ? { speedTicks: 4, weaponType: 'mace' as const } : {}) } } : {}),
 });
+/** The Chronicle Cape, claimed at 280 Renown. Gold-trimmed while every saga in the game is done, plain otherwise. */
+const chronicle: In<typeof Item>[] = [
+  keepsake('chronicle_cape', 'Chronicle Cape', 'chronicle', 'back', 'back'),
+  keepsake('chronicle_cape_gilded', 'Gilded Chronicle Cape', 'chronicle_gold', 'back', 'back'),
+];
 const fair: In<typeof Item>[] = [
   keepsake('frostbeard_hood', 'Frostbeard Hood', 'beard', 'head', 'head'),
   keepsake('frostbeard_cap', 'Frostbeard Winter Cap', 'cap', 'head', 'head'),
@@ -93,7 +98,7 @@ const fair: In<typeof Item>[] = [
 ];
 
 
-export const items: In<typeof Item>[] = [...base, ...gearItems, ...rodItems, ...fishItems, ...revel, ...fair];
+export const items: In<typeof Item>[] = [...base, ...gearItems, ...rodItems, ...fishItems, ...revel, ...fair, ...chronicle];
 
 /** A creature from its level: hitpoints, attack and defence grow with level. */
 const beast = (key: string, name: string, lvl: number, aggressive: boolean, drops: In<typeof Npc>['drops'], speed = 5, extra: Partial<In<typeof Npc>> = {}): In<typeof Npc> => ({

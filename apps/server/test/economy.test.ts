@@ -1,7 +1,7 @@
 /** The Exchange tax, the item sink, the limits on new accounts and the sanity limits (docs/ECONOMY.md). */
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { loadGameData, rawGoods } from '@hollowmere/game-data';
-import { RUN_ENERGY_MAX, STANDING, xpForLevel, type ServerPacket } from '@hollowmere/shared';
+import { loadGameData, rawGoods, standingRule } from '@hollowmere/game-data';
+import { RUN_ENERGY_MAX, xpForLevel, type ServerPacket } from '@hollowmere/shared';
 import { World, resourceNodeKey, wardedGround, type WorldObject } from '@hollowmere/world';
 import { createDb } from '../src/db/client.js';
 import { accounts, characters, characterSkills, itemSlots } from '../src/db/schema.js';
@@ -174,11 +174,13 @@ describe('a new account', () => {
     const at = board();
     const pl = await spawn(at.stand, [], { levels: 10 }); // total level well past the mark, no Renown yet
     expect(pl.last('standing')).toMatchObject({ trusted: false, renown: 0 });
-    expect(pl.last('standing')!.total).toBeGreaterThanOrEqual(STANDING.totalLevel);
-    for (const id of ['E02', 'E03', 'E05']) pl.d.deeds.set(id, { deed: id, step: 2, base: 0, done: true });
+    // whichever rule stands today: the first one, or 10 Renown once the quests for it are in
+    const rule = standingRule(data);
+    expect(pl.last('standing')!.total).toBeGreaterThanOrEqual(rule.totalLevel);
+    for (const { id } of data.deeds.filter((q) => q.tier === 'errand').slice(0, rule.renown)) pl.d.deeds.set(id, { deed: id, step: 2, base: 0, done: true });
     gp.poke(pl.p, pl.d);
     await settle();
-    expect(pl.last('standing')).toMatchObject({ trusted: true, renown: 3 });
+    expect(pl.last('standing')).toMatchObject({ trusted: true, renown: rule.renown });
     expect(await standing.has(pl.id)).toBe(true);
   });
 });

@@ -83,8 +83,15 @@ export function shield(P, w, ax, x) {
   P.tube([[cx, hy - 0.2, z, 0.064], [cx, hy - 0.232, z, 0.072]], 8, BRASS, PLATE);
 }
 
+/** Cloth, border and collar for each cape cut to this pattern. The Chronicle Cape is old blood-black wool. */
+const CAPES = {
+  chronicle: { wool: 0x4a161a, trim: 0x6a6a66, fur: 0x2e2826 },
+  chronicle_gold: { wool: 0x4a161a, trim: 0xa8802c, fur: 0x2e2826 },
+};
+
 /** The Wintumber cape: deep pine wool, gilt borders and embroidery, a fur collar. */
 export function cape(P, w, x) {
+  const { wool, trim, fur } = CAPES[w.kind] ?? { wool: PINE, trim: GOLD, fur: FURRY };
   const Y = x.CAPE_Y, cols = 8, rows = 5, len = 1.06;
   const at = (i, j, lift = 0) => {
     const u = i / cols - 0.5, v = j / rows;
@@ -93,16 +100,16 @@ export function cape(P, w, x) {
   const back = (i, j) => { const p = at(i, j); return [p[0], p[1], p[2] + 0.02]; };
   P.mud = 0.5;
   for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-    const edge = j === rows - 1 || i === 0 || i === cols - 1, col = edge ? GOLD : i % 2 ? tone(PINE, 1.15) : tone(PINE, 0.8);
+    const edge = j === rows - 1 || i === 0 || i === cols - 1, col = edge ? trim : i % 2 ? tone(wool, 1.15) : tone(wool, 0.8);
     P.quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), col, edge ? PLATE : CLOTH);
-    P.quad(back(i, j), back(i + 1, j), back(i + 1, j + 1), back(i, j + 1), tone(PINE, 0.55), CLOTH);
+    P.quad(back(i, j), back(i + 1, j), back(i + 1, j + 1), back(i, j + 1), tone(wool, 0.55), CLOTH);
   }
   for (const i of [2, 4, 6]) for (const j of [1.6, 3, 3.9]) {
     const p = at(i, j, 0.012);
-    P.box(0.035, 0.035, 0.006, p, GOLD, PLATE, [0, 0, 0.78]);
-    P.box(0.008, 0.075, 0.005, p, GOLD, PLATE);
+    P.box(0.035, 0.035, 0.006, p, trim, PLATE, [0, 0, 0.78]);
+    P.box(0.008, 0.075, 0.005, p, trim, PLATE);
   }
-  for (let i = 0; i <= 12; i++) { const a = (i / 12 - 0.5) * 3.3; P.lump([Math.sin(a) * 0.19, Y + 0.045 - Math.abs(Math.sin(a)) * 0.03, -Math.cos(a) * 0.14 - 0.012], 0.05, 0.04, 0.05, i % 2 ? FURRY : tone(FURRY, 0.85), FUR, 0.35, i); }
+  for (let i = 0; i <= 12; i++) { const a = (i / 12 - 0.5) * 3.3; P.lump([Math.sin(a) * 0.19, Y + 0.045 - Math.abs(Math.sin(a)) * 0.03, -Math.cos(a) * 0.14 - 0.012], 0.05, 0.04, 0.05, i % 2 ? fur : tone(fur, 0.85), FUR, 0.35, i); }
 }
 
 /* A striped cane: each facet takes its colour from a band that winds round as it climbs. */

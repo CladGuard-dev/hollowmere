@@ -14,7 +14,7 @@ const CROWN_COLOURS = {
   holly: { colour: '#1f4a2c', trim: '#c09a3c' }, antler: { colour: '#6a4a22', trim: '#c8a24a' }, star: { colour: '#1d2a5c', trim: '#d0aa44' },
   ember: { colour: '#7a1e18', trim: '#c8782a' }, frost: { colour: '#24505e', trim: '#8fa6b4' }, raven: { colour: '#241b30', trim: '#b89040' },
 };
-const FAIR_COLOURS = { beard: '#5a1a18', cap: '#5a1a18', wintumber: '#17362a', tartan: '#571c1a', lantern: '#8d6a2c', tube: '#a99c78', snow: '#c8d2da', candy: '#8e1c18', wick: '#9ac8d8', cider: '#a85a18', yule: '#8a1f1a', pie: '#a8742c', halfpie: '#a8742c', ale: '#7a4a1a', flour: '#c8bea4', currants: '#3a1c2a', apple: '#7a2a20' };
+const FAIR_COLOURS = { beard: '#5a1a18', cap: '#5a1a18', wintumber: '#17362a', chronicle: '#4a161a', chronicle_gold: '#4a161a', tartan: '#571c1a', lantern: '#8d6a2c', tube: '#a99c78', snow: '#c8d2da', candy: '#8e1c18', wick: '#9ac8d8', cider: '#a85a18', yule: '#8a1f1a', pie: '#a8742c', halfpie: '#a8742c', ale: '#7a4a1a', flour: '#c8bea4', currants: '#3a1c2a', apple: '#7a2a20' };
 /** Colours for a look: { colour, trim, glow }. */
 function matOf(look) {
   if (!look) return { colour: '#9a8a70' };

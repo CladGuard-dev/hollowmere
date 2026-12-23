@@ -173,6 +173,7 @@ export function makeDeeds(host) {
     },
     show(id) { open = id; },
     unpin,
+    renown: () => renown,
     reset() { mine = new Map(); bank = new Map(); renown = 0; heard = false; if (pinned) unpin(); },
   };
 }

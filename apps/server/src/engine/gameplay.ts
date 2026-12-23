@@ -1,5 +1,5 @@
-import { VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, ECONOMY_LIMITS, EXCHANGE_TAX_TEXT, LISTING_SLOTS, SINK, STANDING, TICK_MS, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
-import { COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, rawGoods, type Deed, type GameData } from '@hollowmere/game-data';
+import { VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, ECONOMY_LIMITS, EXCHANGE_TAX_TEXT, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, TICK_MS, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
+import { COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, rawGoods, standingRule, type Deed, type GameData } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
 import { DEEPWILD_NAME, courtyardOf, deepwildLevel, inCourtyard, resourceNodeKey, wardedGround, WARDED, type Courtyard, type World, type WorldObject } from '@hollowmere/world';
 import type { ItemService } from '../items/service.js';
@@ -18,6 +18,7 @@ import { createMemoryReports, type ReportsService } from '../forum/reports.js';
 import { Combat, type Style } from './combat.js';
 import { beltTools } from './belt.js';
 import { checkedFilter, createMemoryPrefs, type PrefsService } from './prefs.js';
+import * as Perks from './perks.js';
 import { createMemoryStanding, type StandingService } from './standing.js';
 import { createPace, createTax, priceCeiling, runSink } from './economy.js';
 import { applyPreset, presetName, snapshot, type Missing, type Preset } from '../items/presets.js';
@@ -119,10 +120,12 @@ export class Gameplay {
     this.combat = new Combat(engine, this, game, rand);
     this.market = new Market(game);
     this.raw = rawGoods(game);
+    this.rule = standingRule(game);
   }
 
   /** Unworked goods: what a new account may not sell or pass on. */
   private readonly raw: ReadonlySet<string>;
+  private readonly rule: ReturnType<typeof standingRule>;
   private readonly tax = createTax();
   private readonly pace = createPace();
   /** Tax taken and not yet spent by the item sink. In memory: what a restart loses has simply left the world. */
@@ -303,6 +306,8 @@ export class Gameplay {
     if (changes.length) p.send({ t: 'objects', changes });
     await this.checkStanding(p, d);
     this.sendStanding(p, d);
+    this.sendPerks(p, d);
+    await this.queue(p, d, () => Perks.retrim(this.perkHost(p, d)));
     await this.fair?.join(p, d);
   }
   async leave(id: number) {
@@ -408,6 +413,10 @@ export class Gameplay {
         if (!pk.id && this.onCourtDeed(d)) this.bg(p, this.bump(p, d, 'journal_reads'));
         return this.bg(p, this.queue(p, d, async () => (pk.id ? this.deedTalk(p, d, pk.id) : this.sendDeeds(p, d))));
       }
+      case 'renown': return this.bg(p, this.queue(p, d, async () => {
+        await Perks.renownAction(this.perkHost(p, d), p, pk.action);
+        this.sendPerks(p, d);
+      }));
       case 'taskswap': return this.bg(p, this.swapTask(p, d, pk.slot));
       case 'trade': return this.trade(p, d, pk);
       case 'fair': return this.fair?.handle(p, d, pk);
@@ -428,7 +437,8 @@ export class Gameplay {
     const s = this.world.data.settlements.find((x) => x.name === to);
     if (!s) return;
     const req = teleportTable(this.world.data.settlements).find((x) => x.name === to)?.level ?? 1;
-    if (this.level(d, 'magic') < req) return this.say(p, `You need Magic level ${req} to cast the ${s.name} teleport.`, 'bad');
+    const able = this.level(d, 'magic') >= req;
+    if (!able && !Perks.teleportWaived(d, this.renownOf(d), s.name)) return this.say(p, `You need Magic level ${req} to cast the ${s.name} teleport.`, 'bad');
     if (this.arrival(d)) return this.say(p, 'The spell will not take hold here. Finish with Wren first.', 'bad');
     const depth = deepwildLevel(this.world, p.x, p.y);
     if (depth > TELEPORT_MAX_LEVEL) return this.say(p, `The Deepwild's grip tears the spell apart at level ${depth}. Head south to level ${TELEPORT_MAX_LEVEL} or lower to teleport.`, 'bad');
@@ -446,7 +456,8 @@ export class Gameplay {
     this.say(p, `You cast the ${s.name} teleport.`, 'good');
     // Teleports stay free to cast, but the Magic XP pays at most once a minute —
     // otherwise two-way teleport spam is the fastest training method in the game.
-    if (Date.now() - d.lastTpXp >= TELEPORT_XP_MS) {
+    // no Magic XP from a spell that is beyond you: waystones and the cape only move you
+    if (able && Date.now() - d.lastTpXp >= TELEPORT_XP_MS) {
       d.lastTpXp = Date.now();
       this.bg(p, this.queue(p, d, () => this.grantXp(p, d, 'magic', teleportXp(req))));
     }
@@ -616,7 +627,7 @@ export class Gameplay {
           const n = Math.min(wantQty, st.qty);
           const q = this.market.quoteSell(item, e.drift, n);
           if (q.gain <= 0) throw new L.ItemError('not_sellable', 'The brokers will not pay a single coin for that.');
-          const tax = this.tax.take(d.characterId, q.gain);
+          const tax = this.tax.take(d.characterId, q.gain, exchangeTaxBp(this.renownOf(d)));
           L.sellFor(this.game, c, slot, n, q.gain - tax);
           moved = { item, qty: n, gain: q.gain, tax, e, from: e.drift, to: q.drift };
           e.drift = q.drift;
@@ -728,7 +739,8 @@ export class Gameplay {
         await this.listings.restore(row, taken);
         return this.openListings(p, d);
       }
-      const tax = this.tax.take(row.sellerId, cost);
+      // the seller's own rate, whether or not they are here to see it
+      const tax = this.tax.take(row.sellerId, cost, exchangeTaxBp(await this.renownOfCharacter(row.sellerId)));
       try {
         await this.listings.addProceeds(row.sellerId, cost - tax);
       } catch (err) {
@@ -901,6 +913,7 @@ export class Gameplay {
   private preset(p: PlayerState, d: PlayerData, pk: Extract<ClientPacket, { t: 'preset' }>) {
     if (d.bankTile === null || !this.adjacent(p, d.bankTile, BANK_REACH)) return this.say(p, 'You need to be at a bank.', 'bad');
     const { action, slot } = pk;
+    if (slot >= presetSlots(this.renownOf(d)) && action !== 'delete') return this.say(p, `More than five loadouts takes ${RENOWN_AT.seasoned} Renown.`, 'bad');
     if (action === 'swap') { d.action = null; this.combat.stop(p.id); }
     this.bg(p, this.queue(p, d, async () => {
       const send = async (extra: { swapped?: number; missing?: Missing[] } = {}) => p.send({ t: 'presets', list: await this.prefs.presets(d.characterId), ...extra });
@@ -962,7 +975,8 @@ export class Gameplay {
   /** Where this character wakes after a death: a new arrival never leaves the courtyard that way. */
   wakeAt(id: number) {
     const d = this.data.get(id);
-    return d && this.arrival(d) ? this.court.spawn : this.world.spawn;
+    if (d && this.arrival(d)) return this.court.spawn;
+    return (d && Perks.homeOf({ data: d, renown: this.renownOf(d), width: this.world.W, passable: (x, y) => this.world.passable(x, y) })) ?? this.world.spawn;
   }
 
   /** While new, the story tracker shows the courtyard's current step and where to go for it. */
@@ -1188,6 +1202,45 @@ export class Gameplay {
     return n;
   }
 
+  private async renownOfCharacter(characterId: number) {
+    for (const d of this.data.values()) if (d.characterId === characterId) return this.renownOf(d);
+    const rows = await this.deedStore.load(characterId);
+    return rows.reduce((n, r) => { const def = this.game.deedMap.get(r.deed); return r.done && def ? n + RENOWN_BY_TIER[def.tier] : n; }, 0);
+  }
+
+  private perkHost(p: PlayerState, d: PlayerData): Perks.PerkHost {
+    const { W } = this.world;
+    return {
+      game: this.game, data: d, renown: this.renownOf(d), width: W,
+      say: (text, kind) => this.say(p, text, kind),
+      level: (skill) => this.level(d, skill),
+      count: async (key, n) => void d.counters.set(key, await this.progress.addCounter(d.characterId, key, n)),
+      grantXp: (skill, xp) => this.grantXp(p, d, skill, xp),
+      // perks already run on the player's queue, so this must not queue again (tryMutate would wait on itself)
+      mutate: async (change) => {
+        try {
+          d.inv = (await this.items.mutate(d.characterId, change)).state;
+        } catch (err) {
+          if (err instanceof L.ItemError) return this.say(p, err.message, 'bad'), false;
+          throw err;
+        }
+        this.sendItems(p, d);
+        if (d.bankTile !== null) this.sendBank(p, d);
+        return true;
+      },
+      settlementAt: (x, y) => this.world.settlementAt(x, y)?.name ?? null,
+      passable: (x, y) => this.world.passable(x, y),
+      nearShrine: (x, y, reach) => {
+        for (let j = -reach; j <= reach; j++) for (let i = -reach; i <= reach; i++) if (this.world.object(x + i, y + j)?.t === 'elderspire') return true;
+        return false;
+      },
+    };
+  }
+  private sendPerks(p: PlayerState, d: PlayerData) {
+    const at = Perks.homeOf({ data: d, renown: this.renownOf(d), width: this.world.W, passable: (x, y) => this.world.passable(x, y) });
+    p.send(Perks.perksPacket(this.game, d, this.renownOf(d), at ? this.world.settlementAt(at.x, at.y)?.name ?? null : null));
+  }
+
   /* ----- New accounts. Until one has shown a little progress it cannot pass raw goods to anyone or work rich ground. ----- */
 
   private totalLevel(d: PlayerData) {
@@ -1198,14 +1251,16 @@ export class Gameplay {
   }
   /** Lifts the limits, once and for good, when the milestone is reached. */
   private async checkStanding(p: PlayerState, d: PlayerData) {
-    if (d.trusted || this.renownOf(d) < STANDING.renown || this.totalLevel(d) < STANDING.totalLevel) return;
+    if (d.trusted || this.renownOf(d) < this.rule.renown || this.totalLevel(d) < this.rule.totalLevel) return;
     d.trusted = true;
     await this.standing.grant(p.id);
     this.sendStanding(p, d);
+    this.sendPerks(p, d);
     this.say(p, 'You have made your name. The wardens will let you work the rich ground, the Exchange takes your raw goods, and you may trade them freely.', 'level');
   }
   private standingNeeded(d: PlayerData) {
-    return `${STANDING.renown} Renown (you have ${this.renownOf(d)}) and total level ${STANDING.totalLevel} (you have ${this.totalLevel(d)})`;
+    const renown = `${this.rule.renown} Renown (you have ${this.renownOf(d)})`;
+    return this.rule.totalLevel ? `${renown} and total level ${this.rule.totalLevel} (you have ${this.totalLevel(d)})` : renown;
   }
   /** Says why, and answers true, when this is raw goods in the hands of a new account. */
   private rawHeldBack(p: PlayerState, d: PlayerData, item: string, what: string) {
@@ -1303,6 +1358,8 @@ export class Gameplay {
     }
     await this.checkStanding(p, d);
     if (!d.trusted) this.sendStanding(p, d);
+    this.sendPerks(p, d);
+    await Perks.retrim(this.perkHost(p, d));
     // Only a new character's story moves on: an older one keeps their own place in it.
     if (def.id === COURT_DEED && !d.counters.get('court_visit')) await this.graduate(p, d);
   }
@@ -1996,7 +2053,8 @@ export class Gameplay {
       const every = GATHER_TICKS[node.skill];
       // Hands-on gathering. Nothing sets `focused` yet, so every action runs on the plain figures.
       const hands = a.focused ? this.game.activities.find((x) => x.node === node.key) : undefined;
-      const chance = hands ? Math.min(0.95, this.chance(lv, node.level, tier) * hands.chanceMultiplier) : this.chance(lv, node.level, tier);
+      const base = this.chance(lv, node.level, tier) * Perks.gatherBoost(node.skill, this.renownOf(d));
+      const chance = Math.min(0.95, hands ? base * hands.chanceMultiplier : base);
       if (age >= GATHER_LIMIT_TICKS) return (d.action = null), this.say(p, 'Your arms grow heavy and you stop to rest. Click again to carry on.');
       if (a.busy || age === 0 || age % every || this.rand() > chance) return;
       const deplete = this.rand() < node.depleteChance && !inCourtyard(this.court, p.x, p.y);

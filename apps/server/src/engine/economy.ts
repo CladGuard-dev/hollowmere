@@ -11,8 +11,8 @@ export function createTax(rate = EXCHANGE_TAX_BP) {
   const carry = new Map<number, number>();
   return {
     /** Takes the tax on a sale of `gross` coins. It never takes the last coin of a sale. */
-    take(seller: number, gross: number) {
-      const owed = (carry.get(seller) ?? 0) + gross * rate;
+    take(seller: number, gross: number, at = rate) {
+      const owed = (carry.get(seller) ?? 0) + gross * at;
       const tax = Math.max(0, Math.min(Math.floor(owed / 10_000), gross - 1));
       carry.set(seller, owed - tax * 10_000);
       return tax;

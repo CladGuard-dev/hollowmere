@@ -230,6 +230,10 @@ function buildSettlement(s){const{x:cx,y:cy,r,type}=s,big=type!=='village',st=bi
 }
 SETT.forEach(buildSettlement);
 put(START.x+1,START.y-2,{t:'npc',k:'wren',face:Math.PI,home:START.name});
+/* the Elderspire shrine (Renown rewards): the first open paving near the well that walls in no doorway */
+{const open=(x,y)=>(tl(x,y)===0||tl(x,y)===2)&&!obj[id(x,y)];
+  const spot=[[-2,2],[-3,2],[-2,3],[3,-2],[-3,-3],[4,2],[-4,1],[2,4]].map(([a,b])=>[START.x+a,START.y+b]).find(([x,y])=>{for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++)if(!open(x+i,y+j))return false;return true});
+  if(spot)put(spot[0],spot[1],{t:'elderspire'})}
 
 /* ---------- roads: a coarse route over 8-tile cells first, then each stretch refined tile by tile ---------- */
 const astar=makeAstar();
