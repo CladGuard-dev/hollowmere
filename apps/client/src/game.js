@@ -1,5 +1,7 @@
 // Wyrdmere game client. Ported from the single-file game; networking hooks call into net.ts.
-import { World, deepwildLevel, WORLD_W, WORLD_H, WORLD_VERSION, fairLayout } from '@hollowmere/world';
+import { World, deepwildLevel, WORLD_W, WORLD_H, WORLD_VERSION, fairLayout, raiseSovereign, SOVEREIGN_NAME } from '@hollowmere/world';
+import { sovereignModels } from './models/sovereign.js';
+import { showFinale } from './finale-ui.js';
 import worldUrl from '@hollowmere/world/world.bin?url';
 import spawnsUrl from '@hollowmere/world/spawns.json?url';
 import mapUrl from '@hollowmere/world/map.png?url';
@@ -195,6 +197,8 @@ let markers=null,markTick=0; /* ground markers, made once there is a server view
 const DIRS=DIRS8;
 /* paths are searched in a window round the walker (the same code the server runs) */
 const world=new World(WG);
+/* the finale's hall, raised on both sides once every other quest is in the game */
+const sovereign=GD.finale?raiseSovereign(world):null;
 /* the ground markers judge shots and paths on the map as the server holds it, where a felled tree still stands in the way */
 const markWorld=new World({...WG,obj:WG.obj.slice()});markWorld.overlay={has:i=>!!fairRef?.blocks(i)};
 const bfs=(sx,sy,goal,limit=20000)=>world.findPath(sx,sy,goal,limit,true);
@@ -325,6 +329,7 @@ loom(){stop();if(NET.online)openStation('loom');else msg('The loom is available 
 altar(){stop();if(NET.online)openStation('altar');else msg('The arcane altar is available when playing online.','bad')},
 shrine(o){stop();if(NET.online)openStation('shrine',o.k);else msg('The elemental shrine is available when playing online.','bad')},
 chest(){stop();openBank()},
+sovereign(){stop();msg('The Sovereign Hall only answers when you are playing online.')},
 revel(o){stop();msg(NET.online?REVEX[o.k]||'Nothing interesting.':'The Revel Hall only comes alive when you are playing online.')},
 npc(o){stop();if(o.k==='barnaby'||o.k==='bard')return NET.online?revel.talk(o):msg('The Revel Hall only comes alive when you are playing online.');if(NET.online&&srvTalk(o))return;if(storyTalk(o))return;const usual=()=>everyday(o);if(!deedsUI.talk(o,usual))usual()},
 hearth(o){stop();msg(o.lit?'The village hearth burns warm and bright. Hollowmere is safe again.':`The village hearth is cold. The Stone Warden took its ember.`)},
@@ -569,8 +574,9 @@ function cityGate(ch,d){const{x:gx,y:gy,nx,ny,mx,my,wdt}=d;
 function render(){hud();$('ptn').textContent=TABN[tab];
   if(tab==='pack'){panel.innerHTML=`<div class="inv">${S.inv.map((s,i)=>slotHtml(s,i)).join('')}</div><p class="muted">Tap armour, weapons and tools to equip them. Press and hold (or right-click) an item for more options. ${NET.online?'Your toolbelt and the tools in your pack are used automatically.':`Axe and pick: ${toolName('hatchet')}, ${toolName('pick').toLowerCase()}.`}</p><div class="row"><button id="opbelt" style="min-height:44px;flex:1">Toolbelt</button></div>`;$('opbelt').onclick=()=>beltUI.openPanel();
     panel.querySelectorAll('[data-p]').forEach(b=>{b.onclick=()=>tapItem(+b.dataset.p);b.oncontextmenu=e=>{e.preventDefault();itemMenu(+b.dataset.p)};holdForMenu(b)})}
-  else if(tab==='spells'){const ml=L('magic'),tt=teleportTable(SETT);panel.innerHTML=`<div class="skl">${tt.map((s,i)=>`<button class="sk" data-tp="${i}" ${ml>=s.level?'':'disabled'}><div><span>${sigilSVG(s.name)}${esc(s.name)} teleport</span><b>${s.level}</b></div><div class="muted"><span>${s.type[0].toUpperCase()+s.type.slice(1)} · ${ml>=s.level?'Tap to cast':'Magic '+s.level+' needed'}</span></div></button>`).join('')}</div><p class="muted">One teleport for every city, town and village, each with its own Magic level, in the book's own order. Casting teaches a little Magic. Teleports fail in the Deepwild.</p>`;
-    panel.querySelectorAll('[data-tp]').forEach(b=>b.onclick=()=>castTeleport(tt[+b.dataset.tp]))}
+  else if(tab==='spells'){const caped=NET.online&&wearsChronicle(),ml=caped?999:L('magic'),tt=teleportTable(SETT);panel.innerHTML=`<div class="skl">${tt.map((s,i)=>`<button class="sk" data-tp="${i}" ${ml>=s.level?'':'disabled'}><div><span>${sigilSVG(s.name)}${esc(s.name)} teleport</span><b>${s.level}</b></div><div class="muted"><span>${s.type[0].toUpperCase()+s.type.slice(1)} · ${ml>=s.level?'Tap to cast':'Magic '+s.level+' needed'}</span></div></button>`).join('')}</div><p class="muted">One teleport for every city, town and village, each with its own Magic level, in the book's own order. Casting teaches a little Magic. Teleports fail in the Deepwild.</p>`;
+    panel.querySelectorAll('[data-tp]').forEach(b=>b.onclick=()=>castTeleport(tt[+b.dataset.tp]));
+    if(caped&&sovereign){panel.insertAdjacentHTML('afterbegin',`<p class="muted">Your Chronicle Cape carries you anywhere, whatever your Magic.</p><div class="skl"><button class="sk" data-hall><div><span>${sigilSVG(SOVEREIGN_NAME)}${SOVEREIGN_NAME}</span></div><div class="muted"><span>Chronicle Cape · Tap to cast</span></div></button></div>`);panel.querySelector('[data-hall]').onclick=()=>{SFX.teleport();NET.teleport(SOVEREIGN_NAME)}}}
   else if(tab==='skills'){panel.innerHTML=`<div class="skl">${SK.map(([k,n,c])=>{const l=L(k),a=xpFor(l),b=xpFor(l+1),p=l>=MAXL?100:(S.sk[k]-a)/(b-a)*100;return`<button class="sk" data-g="${k}"><div><span>${n}</span><b>${l}</b></div><div class="muted"><span>${Math.floor(S.sk[k]).toLocaleString()} xp</span><span>${l>=MAXL?'max':(b-Math.floor(S.sk[k])).toLocaleString()+' to go'}</span></div><div class="pb"><i style="width:${p}%"></i></div></button>`}).join('')}</div><p class="muted">Tap a skill for its level guide. Max level ${MAXL}.</p>`;
     panel.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>openGuide(b.dataset.g))}
   else if(tab==='combat'){const w=wb(),wn=S.eq.w?I[S.eq.w].n:'Bare fists',tot=w.tot||gearTotals();
@@ -873,7 +879,7 @@ const deedsUI=makeDeeds({GD,esc,msg,online:()=>NET.online,level:k=>L(k),combat:(
   carried:()=>[...S.inv.filter(Boolean).map(x=>[x.id,x.n]),...S.eq8.filter(Boolean).map(k=>[k,1])],belt:()=>NET.online?beltUI.items():[],
   dialog:(html,bind)=>dialog(html,bind&&(()=>bind(box))),close:()=>closeDlg(),rerender:()=>render(),locate:t=>deedPlace(t),pinned:(p,show)=>setPin(p,show)});
 /* where a quest step happens: the person, or the nearest of the thing to the quest's own settlement */
-function deedPlace(t){if(t.npc){const p=npcPos(t.npc,t.home);return p?[p[0],p[1]]:null}
+function deedPlace(t){if(t.npc==='chronicler'&&sovereign)return[sovereign.door.x,sovereign.door.y];if(t.npc){const p=npcPos(t.npc,t.home);return p?[p[0],p[1]]:null}
   const s=SETT.find(x=>x.name===t.home);if(!s)return null;
   if(t.node){const i=t.node.lastIndexOf('_'),k=t.node.slice(0,i),type={rock:'rock',tree:'tree',shoal:'spot',pool:'spot',run:'spot',rift:'spot'}[t.node.slice(i+1)];
     for(const r of[60,140,320]){const at=nearObj(o=>o.t===type&&o.k===k,s.x,s.y,r);if(at)return at}return null}
@@ -989,7 +995,8 @@ function openInn(o){const R2=[['Rest by the fire (full health)',15,null,()=>{S.h
     box.querySelectorAll('[data-inn]').forEach(b=>b.onclick=()=>{const[n,c,r,f]=R2[+b.dataset.inn];if(r&&S.renown<r)return msg('You need more Favour.','bad');if(c&&count('coins')<c)return msg("You can't afford that.",'bad');if(!r&&c&&n.startsWith('Buy')&&!free())return msg('Your pack is full.','bad');if(r)S.renown-=r;if(c)remove('coins',c);f();dirty=true;openInn(o)})})}
 function openGeneric(o){const L2={smith:['Brannoc: Rustite takes one ore per bar. Greystone needs a rustite ore as flux. Duskiron needs two of its own.','Brannoc: Better tools on your belt mean faster work. Forge a hatchet and pickaxe as soon as you can.'],reeve:['"Keep to the roads, traveller. The cobbles are safer than the woods."'],captain:['"The guard holds the walls. The wilds are your business."']}[o.k]||['They nod at you.'];
   dialog(`<h2>${esc(npcName(o))}</h2><p>${esc(L2[tickN%L2.length])}</p>`)}
-function castTeleport(def){const s=SETT.find(x=>x.name===def.name);if(!s)return;if(L('magic')<def.level)return msg(`You need Magic level ${def.level} to cast the ${def.name} teleport.`,'bad');
+const wearsChronicle=()=>(S.eq8[7]||'').startsWith('chronicle_cape');
+function castTeleport(def){const s=SETT.find(x=>x.name===def.name);if(!s)return;if(!(NET.online&&wearsChronicle())&&L('magic')<def.level)return msg(`You need Magic level ${def.level} to cast the ${def.name} teleport.`,'bad');
   if(NET.online){SFX.teleport();NET.teleport(def.name);return}
   if((S.deepLevel||0)>20)return msg("The Deepwild's grip tears the spell apart. Head back south first.",'bad');
   let tx=s.x,ty=s.y;if(!passable(tx,ty)){let f=null;for(let r=1;r<=4&&!f;r++)for(let dx=-r;dx<=r&&!f;dx++)for(let dy=-r;dy<=r;dy++)if(passable(s.x+dx,s.y+dy)){f=[s.x+dx,s.y+dy];break}if(!f)return msg('The spell fizzles — there is nowhere to land.','bad');tx=f[0];ty=f[1]}
@@ -1363,6 +1370,23 @@ const pigment=(name,s,k)=>mute(parseInt(sigilOf(name).bg.slice(1),16),s,k);
 const rooms=interiors({mats:{plain:stdVC,ember:emberMat},hash,tl,obj,W,pigment,barrel:arch.barrel});
 const props=townProps({mats:{plain:stdVC},hash,hW,tl,obj,W,pigment,barrel:arch.barrel});
 const hallArt=hallModels({mats:{plain:stdVC,ember:emberMat},hash,tl,obj,W,houses:HOUSES});
+/* the Sovereign Hall (models/sovereign.js) and the closing scene of the last quest (finale-ui.js) */
+const sovereignArt=sovereignModels({THREE,std,glow,addM,lin});
+if(sovereign)scene.add(sovereignArt.floor(sovereign,hW));
+let finaleScene=null;
+function closingScene(p){
+  /* the Chronicler's last words are read first: the scene waits for that window to shut */
+  if(dlg.classList.contains('open')){const seen=new MutationObserver(()=>{if(dlg.classList.contains('open'))return;seen.disconnect();closingScene(p)});seen.observe(dlg,{attributes:true,attributeFilter:['class']});return}
+  SFX.quest();
+  const rise=sovereignArt.pages();scene.add(rise.group);
+  finaleScene={rise,t0:performance.now(),was:[yaw,pitch,dist]};
+  yaw=.5;pitch=.34;dist=7.2;
+  showFinale({name:p.name,deeds:p.deeds,esc,onClose:()=>{if(!finaleScene)return;scene.remove(finaleScene.rise.group);[yaw,pitch,dist]=finaleScene.was;finaleScene=null}})}
+function finaleFrame(now,dt){
+  if(!finaleScene)return;
+  finaleScene.rise.group.position.copy(pl.g.position);
+  finaleScene.rise.update((now-finaleScene.t0)/1000);
+  yaw+=dt*.12}
 const nearestSett=(x,y)=>SETT.reduce((a,b)=>Math.hypot(b.x-x,b.y-y)<Math.hypot(a.x-x,a.y-y)?b:a,SETT[0]);
 const houseInfo=HOUSES.map(([x0,y0,x1,y1,c,kind])=>{const s=nearestSett((x0+x1)/2,(y0+y1)/2);return Object.assign(arch.info([x0,y0,x1,y1],s.type),{kind,settle:s.name})});
 /* the one house in each place that carries its landmark */
@@ -1549,6 +1573,7 @@ const NPCLOOK={broker:{outfit:'broker',tunic:0x2c4a38,hair:0x2a1a0c,skin:0xe0b09
   elder:{outfit:'elder',tunic:0x6a6258,hair:0x848482,beard:0x929290,longBeard:1,hairStyle:1,skin:0xd8a888,robe:1,rosary:1,staff:1},
   barnaby:{outfit:'inn',tunic:0x7a1c22,hair:0x8a8a8a,beard:0x9a948c,moustache:1,skin:0xe8b898,robe:1,vest:0xb08a34,chain:1,tallhat:1,tankard:1},
   bard:{outfit:'bard',tunic:0x24563c,hair:0x4a2e18,skin:0xd8a888,legs:0x2c2a3a,flatcap:1,hat:0x6a2030,cape:0x22386a},
+  chronicler:{outfit:'elder',tunic:0x1c181a,hair:0xc8c8c8,beard:0xb8b8b4,longBeard:1,hairStyle:1,skin:0xc9a890,robe:1,furCollar:1,chain:1,book:1,hood:0x4a1014},
   wren:{outfit:'wren',tunic:0x4a5c34,hair:0x8a3a1a,skin:0xe8b898,hood:0x2c4a2a,cloak:0x2c4a2a,female:1,pants:1,quiver:1,legs:0x4a3a2a}};
 
 /* The Revel Hall: balloons, the countdown, the chest and lever screens (revel.js). */
@@ -1602,6 +1627,7 @@ function makeObj(o,i){const x=i%W,y=(i/W)|0,g=new THREE.Group();g.position.set(x
   else if(o.t==='furnace'){g.add(new THREE.Mesh(mk([[Bx(1,1.15,.95),0x8a8279,0,.58,0,1,1,1,0,0,0,.08],[Bx(1.06,.12,1),0x5a5550,0,1.18,0],[Bx(.4,.9,.4),0x7a7269,.22,1.6,-.18,1,1,1,0,0,0,.08]]),stoneMat));u.glow=addM(g,Bx(.5,.36,.04),glow(0xff6a1a,5),0,.36,.47);addM(g,Bx(.62,.08,.1),std(0x2a2a2a,.5,.6),0,.57,.47);u.anim=1;u.fire=1}
   else if(o.t==='anvil'){g.add(new THREE.Mesh(mk([[Cy(.22,.26,.5,10),0x4a3628,0,.25,0]]),woodMat));const a=metal(0x3c3e44);addM(g,Bx(.22,.14,.18),a,0,.57,0);addM(g,Bx(.62,.12,.24),a,0,.69,0);addM(g,Co(.07,.26,6),a,.43,.69,0).rotation.z=-Math.PI/2}
   else if(o.t==='range'){addM(g,Bx(.9,.72,.8),std(0x26262a,.45,.8),0,.36,0);addM(g,Bx(.92,.04,.82),std(0x111114,.4,.8),0,.74,0);addM(g,Cy(.08,.08,1.4,8),std(0x26262a,.45,.8),-.28,1.45,-.25);u.glow=addM(g,Bx(.56,.18,.04),glow(0xff5a10,4),0,.28,.41);u.anim=1;u.fire=1}
+  else if(o.t==='sovereign')sovereignArt.piece(g,o.k,u);
   else if(o.t==='revel'){if(o.k==='chest')g.add(hallArt.chest());else if(o.k==='lever'){const w=hallArt.winch(revel.boardMat);u.lever=w.userData.lever;revel.setLever(u.lever);g.add(w)}}
   else if(o.t==='chest'){g.add(new THREE.Mesh(mk([[Bx(.72,.42,.46),0x6a4024,0,.21,0],[Bx(.74,.16,.48),0x7a4a28,0,.5,0]]),woodMat));const m=metal(0x2e2e32);for(const sx of[-.25,.25])addM(g,Bx(.05,.6,.5),m,sx,.3,0);addM(g,Bx(.1,.12,.04),metal(0xd8a840),0,.38,.25)}
   else if(o.t==='npc'){const lk=o.k==='villager'?{tunic:o.look,hair:[0x3a2416,0x6a4a2a,0x1a1410,0xb08a50,0x8a8a8a][i%5],legs:0x3b3328,skin:[0xe0b090,0xc98d6c,0x9a6a48,0xf0c8a8][(i>>3)%4],robe:i%7===0,hood:i%5===0?o.look:0,female:i%2===0,strawhat:i%3===0,fork:i%5===0,apron:i%4===1?0x74563a:0}:NPCLOOK[o.k];const f=figure(o.k==='bard'?{...lk,tunic:[0x24563c,0x7a2430,0x233f6e][x%3],female:x%2===0}:lk);settle(f);g.add(f.g);u.fig=f;if(o.k==='bard'){g.position.y+=.36;u.bard=/Lisbet/.test(o.name)?'lute':/Oddo/.test(o.name)?'drum':'pipe';g.add(hallArt.instrument(u.bard))}g.rotation.y=o.face||0;u.anim=1}
@@ -2162,7 +2188,7 @@ function frame(now){
   walkPhase+=Math.min(pDist,.2)*Math.PI*(1-.26*runAmt); /* a longer stride, so fewer of them */
   walkAmt+=((pDist>.001?1:0)-walkAmt)*Math.min(1,dt*10);
   if(pDist>.004)P.dir=Math.atan2(pdx,pdy);
-  revel.frame(now,dt);
+  revel.frame(now,dt);finaleFrame(now,dt);
   fair.frame(now,dt);
   pl.g.position.set(ex+.5,py,ey+.5);pRot=lerpAng(pRot,P.dir,Math.min(1,dt*14));pl.g.rotation.y=pRot;
   const striking=recently(P.netSwing,P.swDur||0); /* online the server says when you strike */
@@ -2294,7 +2320,7 @@ function drawMini(){mg.clearRect(0,0,80,80);mg.save();mg.beginPath();mg.arc(40,4
 /* input: tap to act, drag to orbit, pinch or wheel to zoom */
 const hint=$('hint');let hintT=0;
 function setHint(t){hint.textContent=t;clearTimeout(hintT);hintT=setTimeout(()=>hint.textContent='',1800)}
-function label(o){if(o.t==='revel')return{chest:'Open the Revel Chest',lever:'The party lever',stage:'The bards\' stage',table:'A feast table',keg:'A keg of cider'}[o.k]||'Examine';if(o.t==='tree')return`Chop ${TREE_N[o.k]||o.k}`;if(o.t==='rock')return`Mine ${ROCK_N[o.k]||o.k}`;if(o.t==='spot')return`Fish ${SPOT_N[o.k]||o.k}`;if(o.t==='npc')return`Talk to ${npcName(o)}`;
+function label(o){if(o.t==='sovereign')return{door:'Pass through the great door',lectern:'Read the lectern',pillar:'Examine the pillar',brazier:'Examine the brazier'}[o.k];if(o.t==='revel')return{chest:'Open the Revel Chest',lever:'The party lever',stage:'The bards\' stage',table:'A feast table',keg:'A keg of cider'}[o.k]||'Examine';if(o.t==='tree')return`Chop ${TREE_N[o.k]||o.k}`;if(o.t==='rock')return`Mine ${ROCK_N[o.k]||o.k}`;if(o.t==='spot')return`Fish ${SPOT_N[o.k]||o.k}`;if(o.t==='npc')return`Talk to ${npcName(o)}`;
   if(o.t==='shrine')return`Use ${o.k} shrine`;
   return({fire:'Cook on fire',range:'Cook on range',furnace:'Smelt at furnace',anvil:'Use anvil',loom:'Weave at loom',altar:'Use arcane altar',flax:'Pick flax',flaxx:'Picked flax',chest:'Open bank chest',hearth:'The village hearth',well:'A village well',fountain:'A city fountain',stall:'A market stall',bench:'A bench',crates:'Crates',barrels:'Barrels',signpost:'A signpost',pavilion:'Grand Trade Exchange',brazier:'A brazier',board:'Exchange price board',lamp:'A lamppost',booth:'Broker booth',arch:'Exchange archway',archpost:'Exchange archway',stump:'Tree stump',rockx:'Empty rock',patch:'Farming patch'})[o.t]||'Examine'}
 const ray=new THREE.Raycaster(),NDC=new THREE.Vector2();
@@ -2576,7 +2602,7 @@ addEventListener('pointerdown',()=>SFX.unlock(),{once:true});addEventListener('k
 {const b=document.createElement('button');b.id='musicbtn';b.title='Music on or off';b.textContent='🎵';b.style.opacity=SFX.musicOn?'1':'.35';b.onclick=()=>{b.style.opacity=SFX.toggleMusic()?'1':'.35'};const anchor=$('sfxbtn');if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(b,anchor.nextSibling)}
 {const b=document.createElement('button');b.id='adminbtn';b.title='Admin panel';b.textContent='Admin';b.style.display='none';b.onclick=()=>openAdmin();const anchor=$('netst');if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(b,anchor.nextSibling)}
 /* online: the server owns items, skills, banks and world objects */
-const ON_SRV=o=>['tree','rock','spot','flax','furnace','range','fire','chest','patch','pavilion','booth','board'].includes(o.t)||(o.t==='npc'&&(o.k==='banker'||o.k==='trader'||o.k==='broker'))||(o.t==='revel'&&(o.k==='chest'||o.k==='lever'));
+const ON_SRV=o=>['sovereign','tree','rock','spot','flax','furnace','range','fire','chest','patch','pavilion','booth','board'].includes(o.t)||(o.t==='npc'&&(o.k==='banker'||o.k==='trader'||o.k==='broker'))||(o.t==='revel'&&(o.k==='chest'||o.k==='lever'));
 const srvObj=new Map();let pendingPick=null;
 function objState(i,st){const o=obj[i];markTick++;
   if(st==='depleted'){if(!srvObj.has(i))srvObj.set(i,o);const b=srvObj.get(i);workScene.usedUp(i,o?.t,()=>setObj(i,b&&b.t==='tree'?{t:'stump'}:b&&b.t==='rock'?{t:'rockx'}:null))}
@@ -2688,6 +2714,7 @@ function onGame(p){
   else if(p.t==='clevel'){const r=remotes.get(p.id);if(r)r.clvl=p.lvl}
   else if(p.t==='look'){const r=remotes.get(p.id);if(r&&p.id!==myId){r.look=p.look;const nf=figure(lookToFig(p.look));nf.g.position.copy(r.f.g.position);nf.g.rotation.copy(r.f.g.rotation);scene.remove(r.f.g);r.f.release();r.f=nf;nf.g.userData.rp=r;scene.add(nf.g);r.redress=!!r.eq}}
   else if(p.t==='gear'){const r=remotes.get(p.id);if(r){p.eq.forEach(k=>{if(k)ensureItem(k)});r.eq=p.eq;r.redress=true}}
+  else if(p.t==='finale')closingScene(p);
   else if(p.t==='deeds'){deedsUI.packet(p);track();if(tab==='quests'&&jTab==='quests')render()}
   else if(p.t==='belt'||p.t==='prefs'||p.t==='presets'){beltUI.packet(p);if(p.t==='prefs')loot.load(p.filter);if(p.t!=='presets')render()}
   else if(p.t==='kept'){for(const i of p.ids)keptIds.add(i)}

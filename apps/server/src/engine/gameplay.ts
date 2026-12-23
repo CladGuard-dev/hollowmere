@@ -1,11 +1,12 @@
 import { VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
 import { RENOWN_BY_TIER, deedNeeds, type Deed, type GameData } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
-import { DEEPWILD_NAME, deepwildLevel, type World, type WorldObject, resourceNodeKey } from '@hollowmere/world';
+import { SOVEREIGN_NAME, DEEPWILD_NAME, deepwildLevel, type World, type WorldObject, resourceNodeKey } from '@hollowmere/world';
 import type { ItemService } from '../items/service.js';
 import * as L from '../items/logic.js';
 import type { Revel } from './revel.js';
 import type { Fair } from './fair.js';
+import type { Finale } from './finale.js';
 import { createMemoryProgress, type ProgressService } from './progress.js';
 import { createMemoryFarming, type FarmingService } from './farming.js';
 import { createMemoryDeeds, type DeedRow, type DeedService } from './deeds.js';
@@ -104,6 +105,8 @@ export class Gameplay {
   revel: Revel | null = null;
   /** The Solstice Fair (engine/fair.ts), where the server has one. */
   fair: Fair | null = null;
+  /** The last quest's hall and cape (engine/finale.ts), once every other quest is in the game. */
+  finale: Finale | null = null;
   private pending = new Set<Promise<unknown>>();
 
   constructor(private readonly engine: GameEngine, private readonly items: ItemService, private readonly game: GameData, private readonly rand: () => number = Math.random, readonly modes: { emberOut(characterId: number): Promise<void>; takeLandShift?(characterId: number): boolean } = { emberOut: async () => {} }, private readonly progress: ProgressService = createMemoryProgress(), private readonly farming: FarmingService = createMemoryFarming(), private readonly quests: QuestService = createMemoryQuests(), private readonly listings: ListingsService = createMemoryListings(), private readonly reports: ReportsService = createMemoryReports(), private readonly audit: (action: string, actor: number, target: string | undefined, data: object) => Promise<void> = async () => {}, private readonly prefs: PrefsService = createMemoryPrefs(), private readonly deedStore: DeedService = createMemoryDeeds()) {
@@ -282,6 +285,7 @@ export class Gameplay {
     const changes: [number, 'depleted' | 'fire'][] = [...[...this.depleted.keys()].map((k) => [k, 'depleted'] as [number, 'depleted']), ...[...this.fires.keys()].map((k) => [k, 'fire'] as [number, 'fire'])];
     if (changes.length) p.send({ t: 'objects', changes });
     await this.fair?.join(p, d);
+    await this.finale?.join(p, d);
   }
   async leave(id: number) {
     this.cancelTrade(id, true);
@@ -292,6 +296,7 @@ export class Gameplay {
       this.combat.leave(id);
       this.revel?.leave(id);
       this.fair?.leave(id);
+      this.finale?.leave(id);
       // Queued work can queue more (a reward awards XP), so wait until the chain stops growing.
       for (let last: Promise<unknown> | null = null; last !== d.chain;) await (last = d.chain);
     }
@@ -305,6 +310,7 @@ export class Gameplay {
     this.combat.stop(id);
     this.revel?.onMove(id);
     this.fair?.onMove(id);
+    this.finale?.onMove(id);
     if (this.trades.has(id)) this.cancelTrade(id);
     const d = this.data.get(id);
     if (d) {
@@ -400,10 +406,12 @@ export class Gameplay {
 
   /** Teleport spells: one per settlement, each gated on its own Magic level. The deep Deepwild blocks them, as does a fight. */
   private teleportTo(p: PlayerState, d: PlayerData, to: string) {
-    const s = this.world.data.settlements.find((x) => x.name === to);
+    const cape = !!this.finale?.wearsCape(d);
+    const hall = cape && to === SOVEREIGN_NAME && this.finale!.mayEnter(d) ? { name: SOVEREIGN_NAME, ...this.finale!.hall.inside } : null;
+    const s = hall ?? this.world.data.settlements.find((x) => x.name === to);
     if (!s) return;
     const req = teleportTable(this.world.data.settlements).find((x) => x.name === to)?.level ?? 1;
-    if (this.level(d, 'magic') < req) return this.say(p, `You need Magic level ${req} to cast the ${s.name} teleport.`, 'bad');
+    if (!cape && this.level(d, 'magic') < req) return this.say(p, `You need Magic level ${req} to cast the ${s.name} teleport.`, 'bad');
     const depth = deepwildLevel(this.world, p.x, p.y);
     if (depth > TELEPORT_MAX_LEVEL) return this.say(p, `The Deepwild's grip tears the spell apart at level ${depth}. Head south to level ${TELEPORT_MAX_LEVEL} or lower to teleport.`, 'bad');
     if (this.engine.tick - d.pvpAt < TELEPORT_COMBAT_TICKS) return this.say(p, "You can't teleport while someone is attacking you. Get clear for a few seconds first.", 'bad');
@@ -420,7 +428,7 @@ export class Gameplay {
     this.say(p, `You cast the ${s.name} teleport.`, 'good');
     // Teleports stay free to cast, but the Magic XP pays at most once a minute —
     // otherwise two-way teleport spam is the fastest training method in the game.
-    if (Date.now() - d.lastTpXp >= TELEPORT_XP_MS) {
+    if (this.level(d, 'magic') >= req && Date.now() - d.lastTpXp >= TELEPORT_XP_MS) {
       d.lastTpXp = Date.now();
       this.bg(p, this.queue(p, d, () => this.grantXp(p, d, 'magic', teleportXp(req))));
     }
@@ -432,6 +440,7 @@ export class Gameplay {
     const fire = this.fires.has(tile);
     if (!o && !fire) return this.say(p, 'There is nothing there.', 'bad');
     if (o && this.revel?.interact(p, d, tile, o)) return;
+    if (o && this.finale?.interact(p, d, tile, o)) return;
     if (!this.walkNextTo(p, tile)) return this.say(p, "You can't reach that.", 'bad');
     const now = this.engine.tick;
     if (fire || o?.t === 'range') d.action = { kind: 'cook', tile, started: now };
@@ -1093,6 +1102,7 @@ export class Gameplay {
 
   /** Finishes the current step. Handed-over goods and the new step are saved in one transaction. */
   private async advanceDeed(p: PlayerState, d: PlayerData, def: Deed, row: DeedRow) {
+    if (this.finale && !this.finale.canFinish(p, d, def, row.step)) return;
     const step = def.steps[row.step]!;
     const next = row.step + 1;
     const done = next >= def.steps.length;
@@ -1115,6 +1125,7 @@ export class Gameplay {
       await this.grantXp(p, d, skill, xp);
       this.say(p, `Quest reward: +${xp} ${skill} xp.`, 'level');
     }
+    await this.finale?.finished(p, d, def);
   }
 
   private async evalDeeds(p: PlayerState, d: PlayerData) {
@@ -1708,6 +1719,7 @@ export class Gameplay {
     }
     this.revel?.tick();
     this.fair?.tick();
+    this.finale?.tick();
   }
 
   private syncGround(p: PlayerState, d: PlayerData) {

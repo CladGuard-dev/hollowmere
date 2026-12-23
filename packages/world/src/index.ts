@@ -3,6 +3,7 @@ import { dcos, dsin, REGION, type GeneratedWorld, type Settlement } from './gene
 export * from './generate.js';
 export * from './codec.js';
 export * from './hall.js';
+export * from './sovereign.js';
 export * from './reach.js';
 export * from './resources.js';
 import { hallOf, inHall } from './hall.js';
