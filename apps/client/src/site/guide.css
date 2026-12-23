@@ -69,3 +69,4 @@
  .weapons tr{padding:6px 0;border-bottom:1px solid var(--line)}.weapons th,.weapons td{border:0;padding:2px 4px}
 }
 @media(max-width:440px){.chapters .strip{gap:8px}.strip b{font:700 13px/1.15 var(--text);overflow-wrap:anywhere}.strip li+li::before{left:-8px;border-left-width:7px}}
+.whips{list-style:none;padding:0;margin:0}.whips li{margin:8px 0}.whips small{color:var(--dim)}

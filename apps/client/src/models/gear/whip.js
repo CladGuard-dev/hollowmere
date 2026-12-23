@@ -171,8 +171,8 @@ const SEGMENT = {
       return;
     }
     for (const [j, y] of [-0.026, 0.026].entries()) {
-      const at = (w, v) => (j ? [w, y + v, 0] : [0, y + v, w]), pts = [[0.019, -0.038], [0.037, -0.02], [0.037, 0.02], [0.019, 0.038], [-0.019, 0.038], [-0.037, 0.02], [-0.037, -0.02], [-0.019, -0.038]];
-      pts.forEach((p, n) => { const q = pts[(n + 1) % 8]; R.tube([[...at(...p), 0.0105], [...at(...q), 0.0105]], 3, n % 2 ? TEAL : TEAL_D, GLOW(n % 2 ? 1.35 : 1.0), { capA: false, capB: false }); });
+      const at = (w, v) => (j ? [w, y + v, 0] : [0, y + v, w]), pts = [[0, -0.043], [0.036, -0.022], [0.036, 0.022], [0, 0.043], [-0.036, 0.022], [-0.036, -0.022]];
+      pts.forEach((p, n) => { const q = pts[(n + 1) % 6]; R.tube([[...at(...p), 0.0105], [...at(...q), 0.0105]], 3, n % 2 ? TEAL : TEAL_D, GLOW(n % 2 ? 1.35 : 1.0), { capA: false, capB: false }); });
     }
   },
   stormrune(S, R, D, i) { // blocks of dark stone pointing at the tip, cut with runes, strung on light

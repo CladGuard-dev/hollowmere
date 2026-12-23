@@ -50,6 +50,7 @@ class BufferGeometry {
   computeVertexNormals() {}
   computeBoundingSphere() { this.boundingSphere = { radius: 0 }; }
   dispose() {}
+  setDrawRange(start, count) { this.drawRange = { start, count }; }
   scale(x, y, z) { const p = this.attributes.position.array; for (let i = 0; i < p.length; i += 3) { p[i] *= x; p[i + 1] *= y; p[i + 2] *= z; } return this; }
 }
 const t = (1 + Math.sqrt(5)) / 2;
