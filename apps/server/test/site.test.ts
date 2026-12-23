@@ -31,7 +31,8 @@ beforeAll(async () => {
   await person('Ada', { mining: xpForLevel(60), attack: xpForLevel(40) });
   await person('Bel', { mining: xpForLevel(50), woodcutting: xpForLevel(70) }, { mode: 'lone_hearth' });
   await person('Cyn', { mining: xpForLevel(50) }, { mode: 'emberbound' });
-  await person('Dov', { mining: xpForLevel(20) }, { role: 'admin' });
+  await person('Dov', { mining: xpForLevel(20) });
+  await person('Steward', { mining: xpForLevel(99), attack: xpForLevel(99) }, { role: 'admin' });
   await person('Newcomer', {});
   await person('Villain', { mining: xpForLevel(99), attack: xpForLevel(99) }, { bannedUntil: new Date(Date.now() + DAY) });
   await person('Forgiven', { mining: xpForLevel(10) }, { bannedUntil: new Date(Date.now() - DAY) });
@@ -126,13 +127,15 @@ describe('player card', () => {
     expect((await get('/highscores/player?name=Newcomer')).json().total.rank).toBeNull();
   });
 
-  it('lists staff, but never the banned, and says nothing private', async () => {
+  it('never lists staff or the banned, and says nothing private', async () => {
     expect((await get('/highscores/player?name=Dov')).statusCode).toBe(200);
+    expect((await get('/highscores/player?name=Steward')).statusCode).toBe(404);
+    expect((await get('/highscores/table?find=Steward')).json().found).toBeNull();
     expect((await get('/highscores/player?name=Villain')).statusCode).toBe(404);
     expect((await get('/highscores/player?name=Nobody')).statusCode).toBe(404);
     const all = [await get('/highscores/player?name=Dov'), await get('/highscores/table'), await get('/highscores'), await get('/highscores/table?skill=attack')];
     for (const r of all) {
-      expect(r.body).not.toMatch(/secret\.example|Villain|accountId|account_id|characterId|"id":\d|"role"/);
+      expect(r.body).not.toMatch(/secret\.example|Villain|Steward|accountId|account_id|characterId|"id":\d|"role"/);
     }
   });
 
@@ -199,7 +202,7 @@ describe('price history and the public market', () => {
     expect(oak).toMatchObject({ name: 'Oak logs', category: 'Timber', stock: 60, change: oak.buy - 1 });
     expect(b.items.find((i: { key: string }) => i.key === 'coins')).toBeUndefined();
     expect(b.listings).toEqual([{ item: 'oak_logs', qty: 4, price: 30, seller: 'Ada', at: expect.any(String) }]);
-    expect(r.body).not.toMatch(/secret\.example|Villain|sellerId|seller_id|drift/);
+    expect(r.body).not.toMatch(/secret\.example|Villain|Steward|sellerId|seller_id|drift/);
     expect(JSON.stringify([...ctx.gameplay.market.entries])).toBe(before);
     expect((await ctx.app.inject({ method: 'POST', url: '/market', payload: {} })).statusCode).toBe(404);
   });

@@ -6,7 +6,7 @@ import type { Db } from '../db/client.js';
 import { createCache } from './cache.js';
 
 /*
- * The public highscores. Ranking happens in Postgres. Nobody banned is listed. An adventurer is ranked
+ * The public highscores. Ranking happens in Postgres. Nobody banned is listed, nor any staff account. An adventurer is ranked
  * once they have earned experience: in a skill, more than they began with there; overall, anywhere.
  * Level is a step function of experience, so a skill is ranked by experience alone; overall goes by
  * total level and then total experience. Equal scores share a rank.
@@ -28,7 +28,7 @@ export function registerScoreRoutes(app: FastifyInstance, db: Db, skills: readon
   const run = async <T>(q: SQL) => (await db.execute(q)) as unknown as T[];
 
   /** Characters who may be listed, filtered by way of playing. */
-  const listed = (mode: string) => sql`characters c JOIN accounts a ON a.id = c.account_id
+  const listed = (mode: string) => sql`characters c JOIN accounts a ON a.id = c.account_id AND a.role = 'player'
     AND (a.banned_until IS NULL OR a.banned_until <= now())${mode === 'all' ? sql`` : sql` AND c.mode = ${mode}::character_mode`}`;
   const inList = (list: readonly (string | number)[]) => sql.join(list.map((v) => sql`${v}`), sql`, `);
   const totals = (mode: string) => sql`SELECT c.id, c.name, c.mode, sum(width_bucket(s.xp, ${THRESHOLDS}))::int AS level, sum(s.xp)::float8 AS xp
@@ -143,7 +143,7 @@ export function registerScoreRoutes(app: FastifyInstance, db: Db, skills: readon
   /** The top five of everything, as the home page and the game first asked for it. Cached for a minute. */
   const summary = createCache(60_000, 1);
   app.get('/highscores', async (_req, reply) => reply.send(await summary('all', async () => {
-    // here everyone counts, played or not, as before; only the banned are left out
+    // here everyone counts, played or not, as before; only staff and the banned are left out
     const overall = await run<{ name: string; level: number; xp: number }>(sql`SELECT c.name, sum(width_bucket(s.xp, ${THRESHOLDS}))::int AS level, sum(s.xp)::float8 AS xp
       FROM character_skills s JOIN ${listed('all')} ON c.id = s.character_id GROUP BY c.id ORDER BY level DESC, xp DESC, c.id LIMIT 5`);
     const top: { id: string; name: string; top: { name: string; level: number; xp: number }[] }[] = [];
