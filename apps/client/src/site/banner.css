@@ -1,0 +1,6 @@
+/* The parchment scroll that names a page (World map, New player guide). */
+.scrollbanner{position:relative;width:max-content;max-width:calc(100% - 44px);margin:0 auto 30px;padding:12px clamp(20px,5vw,56px);text-align:center;font-size:clamp(21px,3.4vw,34px);color:var(--pink);background:linear-gradient(#0000,#8d683855),url(/site/paper.webp),var(--paper);box-shadow:0 6px 14px #000a,inset 0 0 22px #8d683877;border-block:2px solid #8d6838}
+.scrollbanner::before,.scrollbanner::after{content:'';position:absolute;top:10px;bottom:-10px;width:26px;z-index:-1;background:#a98d5e;box-shadow:inset 0 0 12px #5d3d1f99}
+.scrollbanner::before{left:-20px;clip-path:polygon(0 0,100% 0,100% 100%,0 100%,45% 50%)}
+.scrollbanner::after{right:-20px;clip-path:polygon(0 0,100% 0,55% 50%,100% 100%,0 100%)}
+.inner main{isolation:isolate}

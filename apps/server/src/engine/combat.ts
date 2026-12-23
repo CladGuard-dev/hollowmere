@@ -488,7 +488,7 @@ export class Combat {
    * Death in Hollowmere: you wake by the village well with full health, keeping what you wear.
    * - Anywhere else: half your coins fall where you died.
    * - In the Deepwild: your whole pack falls (keepsakes aside). If another player killed you, it is theirs first.
-   * Fallen items are private for a minute, then anyone's for a minute.
+   * Fallen items are private for 30 seconds, then anyone's for a minute.
    * An emberbound character's ember goes out on their first death and they carry on as a wayfarer.
    */
   private die(p: PlayerState, killer: PlayerState | null) {
@@ -509,7 +509,7 @@ export class Combat {
     p.send({ t: 'died', x: spawn.x, y: spawn.y, dropped: deep ? coins : lost });
     if (deep) {
       this.gp.say(p, killer ? `${killer.name} struck you down in the Deepwild. Your pack fell where you died.` : 'You fell in the Deepwild. Your pack lies where you died.', 'bad');
-      if (killer) this.gp.say(killer, `You defeat ${p.name}. Their pack is yours for a minute.`, 'good');
+      if (killer) this.gp.say(killer, `You defeat ${p.name}. Their pack is yours for 30 seconds.`, 'good');
       void this.gp.dropPack(p, d, at.x, at.y, killer?.id ?? p.id);
     } else {
       this.gp.say(p, lost ? `Oh dear, you are dead! ${lost} coins fell where you died. Hurry back for them.` : 'Oh dear, you are dead! You wake in Hollowmere.', 'bad');

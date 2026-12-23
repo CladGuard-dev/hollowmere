@@ -126,7 +126,7 @@ export const crops: In<typeof Crop>[] = [
  */
 export const quests: In<typeof Quest>[] = [
   { key: 'hollowmere_story', name: 'The Cold Hearth', steps: [
-    { chapter: 'Prologue: A Cold Welcome', text: 'Talk to Wren the Guide', check: { kind: 'talk', npc: 'wren' }, lines: ['Wren: There you are! The carter said a traveller was coming. Welcome to Hollowmere.', 'Wren: The Ember Hearths are failing across Vael. Ours went cold a month ago, and the wild things grow bolder every night.', 'Wren: If you mean to help, first learn to look after yourself. Take the worn hatchet and pickaxe from your pack and chop some ash logs from the trees round the village.'] },
+    { chapter: 'Prologue: A Cold Welcome', text: 'Talk to Wren the Guide', check: { kind: 'talk', npc: 'wren' }, lines: ['Wren: There you are! The carter said a traveller was coming. Welcome to Hollowmere.', 'Wren: The Ember Hearths are failing across Vael. Ours went cold a month ago, and the wild things grow bolder every night.', 'Wren: If you mean to help, first learn to look after yourself. Take the tin axe and pickaxe from your pack and chop some ash logs from the trees round the village.'] },
     { text: 'Chop 3 ash logs', check: { kind: 'stat', stat: 'gather_ash_tree', gte: 3 } },
     { text: 'Light a fire', check: { kind: 'stat', stat: 'fires', gte: 1 } },
     { text: 'Catch 2 minnows', check: { kind: 'stat', stat: 'gather_minnow_shoal', gte: 2 } },

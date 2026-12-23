@@ -1,0 +1,251 @@
+// Works out every list on the website's World map and New player guide from the game's own data and code:
+//   node scripts/site-data.mjs     (after pnpm build) writes src/site/map-data.json and the gen blocks in guide.html
+// test/site-data.test.js runs the same functions and fails when the committed files have gone stale.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { loadGameData, METALS, WOODS, HIDES, FABRICS, TIER_LEVELS } from '@hollowmere/game-data';
+import { teleportTable, INVENTORY_SLOTS, BANK_SLOTS, TICK_MS, RUN_TILES_PER_TICK, DEEPWILD_TELEPORT_MAX_LEVEL, xpForLevel, levelForXp } from '@hollowmere/shared';
+import { World, spawnMonsters, deepwildLevel, DEEPWILD_BAND, loadWorld } from '@hollowmere/world';
+
+const source = (path) => readFileSync(new URL(`../../server/src/${path}`, import.meta.url), 'utf8');
+/** A number (or other text) that only the server's code holds. Throws when the code no longer reads that way. */
+function inCode(path, pattern) {
+  const m = pattern.exec(source(path));
+  if (!m) throw new Error(`site-data: ${pattern} not found in apps/server/src/${path}; check the website still tells the truth`);
+  return m[1];
+}
+
+const game = loadGameData();
+const data = loadWorld();
+const world = new World(data);
+const item = (k) => { const i = game.itemMap.get(k); if (!i) throw new Error(`site-data: no item ${k}`); return i; };
+const nodeByKey = new Map(game.nodes.map((n) => [n.key, n]));
+const SPOTS = { minnow: 'minnow_shoal', pike: 'pike_pool', tunny: 'tunny_run', voideel: 'void_eel_rift' };
+const dist = (a, x, y) => Math.hypot(a.x - x, a.y - y);
+const nearest = (x, y) => data.settlements.reduce((b, s) => (dist(s, x, y) < dist(b, x, y) ? s : b));
+/** The member of a cluster closest to its middle, so a marker always sits on a real tree, rock or creature. */
+function middle(pts) {
+  const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+  return pts.reduce((b, p) => (Math.hypot(p[0] - cx, p[1] - cy) < Math.hypot(b[0] - cx, b[1] - cy) ? p : b));
+}
+/** The fullest 64-tile square of a set of points. */
+function densest(pts) {
+  const cells = new Map();
+  for (const p of pts) { const k = `${p[0] >> 6},${p[1] >> 6}`; (cells.get(k) ?? cells.set(k, []).get(k)).push(p); }
+  return [...cells.values()].sort((a, b) => b.length - a.length)[0];
+}
+const levels = (pts) => { const l = pts.map(([x, y]) => deepwildLevel(world, x, y)); return [Math.min(...l), Math.max(...l)]; };
+
+function survey() {
+  const objects = new Map(), fitted = new Map(data.settlements.map((s) => [s.name, new Set()]));
+  for (let i = 0; i < data.obj.length; i++) {
+    const o = data.obj[i];
+    if (!o) continue;
+    const x = i % data.W, y = (i - x) / data.W;
+    const node = o.t === 'tree' ? `${o.k}_tree` : o.t === 'rock' ? `${o.k}_rock` : o.t === 'spot' ? SPOTS[o.k] : o.t === 'flax' ? 'flax_patch' : null;
+    if (node && nodeByKey.has(node)) (objects.get(node) ?? objects.set(node, []).get(node)).push([x, y]);
+    const what = o.t === 'npc' ? { banker: 'bank', trader: 'trader', inn: 'inn', broker: 'exchange' }[o.k] : { furnace: 'furnace', anvil: 'anvil', loom: 'loom', altar: 'altar', range: 'range', patch: 'patch' }[o.t];
+    if (what) { const s = nearest(x, y); if (dist(s, x, y) <= s.r + 12) fitted.get(s.name).add(what); }
+  }
+  return { objects, fitted };
+}
+
+export function mapData() {
+  const home = (b) => +(b.s.name === data.start.name && b.pts.length >= 10);
+  const { objects, fitted } = survey();
+  const tp = teleportTable(data.settlements);
+  const ORDER = ['bank', 'exchange', 'trader', 'furnace', 'anvil', 'range', 'inn', 'loom', 'altar', 'patch'];
+  const places = data.settlements.map((s) => ({ name: s.name, type: s.type, x: s.x, y: s.y, capital: !!s.capital, start: s === data.start || s.name === data.start.name, has: ORDER.filter((w) => fitted.get(s.name).has(w)), tp: tp.find((t) => t.name === s.name).level }));
+
+  const gather = ['woodcutting', 'mining', 'fishing', 'crafting'].map((skill) => ({
+    skill,
+    nodes: game.nodes.filter((n) => n.skill === skill).map((n) => {
+      const all = objects.get(n.key) ?? [];
+      const safe = all.filter((p) => !deepwildLevel(world, p[0], p[1]));
+      const base = { key: n.key, name: n.name, level: n.level, product: item(n.product).name, tool: n.tool };
+      if (safe.length >= 20) {
+        // Hollowmere first where it has a fair few (every new player starts there), then the fullest countryside
+        const best = data.settlements.map((s) => ({ s, pts: safe.filter((p) => dist(s, p[0], p[1]) <= s.r + 60) })).filter((b) => b.pts.length).sort((a, b) => home(b) - home(a) || b.pts.length - a.pts.length || a.s.name.localeCompare(b.s.name)).slice(0, 2);
+        return { ...base, deep: null, spots: best.map(({ s, pts }) => { const [x, y] = middle(pts); return { x, y, near: s.name, count: pts.length }; }) };
+      }
+      const deep = all.filter((p) => deepwildLevel(world, p[0], p[1]));
+      const pts = densest(deep), [x, y] = middle(pts);
+      return { ...base, deep: levels(deep), spots: [{ x, y, near: nearest(x, y).name, count: pts.length, level: deepwildLevel(world, x, y) }] };
+    }),
+  }));
+
+  const spawns = spawnMonsters(world);
+  const monsters = game.npcs.map((n) => {
+    const all = spawns.filter((m) => m.kind === n.key).map((m) => [m.x, m.y]);
+    if (!all.length) return null;
+    const safe = all.filter((p) => !deepwildLevel(world, p[0], p[1])), deep = all.filter((p) => deepwildLevel(world, p[0], p[1]));
+    const byPlace = new Map();
+    for (const p of safe) { const s = nearest(p[0], p[1]).name; (byPlace.get(s) ?? byPlace.set(s, []).get(s)).push(p); }
+    const top = [...byPlace].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0])).slice(0, 3);
+    const spots = top.slice(0, 2).map(([near, pts]) => { const [x, y] = middle(densest(pts)); return { x, y, near }; });
+    if (deep.length && (deep.length >= safe.length || !spots.length)) { const [x, y] = middle(densest(deep)); spots.unshift({ x, y, near: nearest(x, y).name, level: deepwildLevel(world, x, y) }); }
+    return { key: n.key, name: n.name, level: n.combatLevel, hp: n.hitpoints, aggressive: n.aggressive, weakness: n.weakness ?? null, boss: n.key === 'stone_warden', safe: top.map(([s]) => s), deep: deep.length >= 20 || (deep.length && !safe.length) ? levels(deep) : null, spots };
+  }).filter(Boolean).sort((a, b) => a.level - b.level);
+
+  return {
+    W: data.W, H: data.H, deepwildY: data.deepwildY, band: DEEPWILD_BAND, teleportMax: DEEPWILD_TELEPORT_MAX_LEVEL,
+    deepest: 1 + Math.floor((data.deepwildY - 1) / DEEPWILD_BAND),
+    places, gather, monsters,
+    shrines: data.shrines.map(([x, y, element]) => ({ x, y, element, near: nearest(x, y).name })),
+  };
+}
+
+/* ---------------------------------------------------------------- the guide ---------------------------------------------------------------- */
+export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const list = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a.at(-1)}` : a[0] ?? '');
+const secs = (ticks) => `${+(ticks * TICK_MS / 1000).toFixed(1)}`;
+
+/** Every picture the guide shows; e2e/site-icons.mjs draws exactly these. */
+const icons = new Set();
+function pic(key, size = 48) {
+  icons.add(key);
+  return `<img src="/site/items/${key}.webp" width="${size}" height="${size}" alt="" loading="lazy" decoding="async">`;
+}
+const named = (key) => `<span class="it">${pic(key)}<span>${esc(item(key).name)}</span></span>`;
+
+/** What each skill is for, in plain words; the picture and every number beside it come from the data. */
+const SKILL_USE = {
+  attack: ['tin_shortsword', 'Helps your melee blows land. You need it to use metal weapons and armour.'],
+  strength: ['tin_mace', 'Makes your melee blows hit harder. You need it to use metal weapons and armour.'],
+  defence: ['tin_kite_shield', 'Makes you harder to hit. You need it to wear any armour.'],
+  hitpoints: ['pike', 'Your health. It grows whenever you deal damage. Food heals it.'],
+  ranged: ['ash_longbow', 'Fighting from a distance with bows and crossbows, and wearing hide armour.'],
+  magic: ['ash_staff_fire', 'Fighting with staves, charging orbs, casting teleports and wearing cloth armour.'],
+  woodcutting: ['ash_logs', 'Chopping trees for logs.'],
+  mining: ['iron_ore', 'Digging ore out of rocks. Now and then a rough gem turns up too.'],
+  fishing: ['raw_pike', 'Catching fish with a net, rod or harpoon.'],
+  cooking: ['pike', 'Cooking fish on a fire or a kitchen range so it heals you.'],
+  firemaking: ['tinderbox', 'Lighting logs to make fires you can cook on.'],
+  smithing: ['tin_bar', 'Smelting ore into bars at a furnace, then forging weapons, armour and tools at an anvil.'],
+  fletching: ['ash_shortbow', 'Carving arrow shafts, arrows, bows and staves with a fletching knife.'],
+  crafting: ['linen_cloth', 'Stitching hide armour, weaving cloth at a loom, picking flax and cutting orbs.'],
+  farming: ['pumpkin', 'Sowing seeds in farm patches and coming back to harvest them.'],
+};
+const TIER_PIECES = [
+  ['Melee: metal', (i) => [`${METALS[i].k}_longsword`, `${METALS[i].k}_platebody`], (i) => METALS[i].name],
+  ['Bows and staves: wood', (i) => [`${WOODS[i].k}_shortbow`, `${WOODS[i].k}_staff`], (i) => WOODS[i].name],
+  ['Ranged armour: hide', (i) => [`${HIDES[i].k}_ranger_body`], (i) => HIDES[i].name],
+  ['Magic armour: cloth', (i) => [`${FABRICS[i].k}_robe_top`], (i) => FABRICS[i].name],
+];
+
+export function guideBlocks() {
+  icons.clear();
+  const map = mapData();
+  const kit = JSON.parse(inCode('auth/service.ts', /STARTER_KIT: \[string, number\]\[\] = (\[.*\]);/).replaceAll("'", '"'));
+  const store = game.shops.find((s) => s.key === 'general_store');
+  const price = (k) => store.stock.find((e) => e.item === k)?.price;
+  const where = (w) => map.places.filter((p) => p.has.includes(w)).map((p) => p.name);
+  const priv = +inCode('engine/gameplay.ts', /GROUND_PRIVATE_TICKS = (\d+)/), pub = +inCode('engine/gameplay.ts', /GROUND_PUBLIC_TICKS = (\d+)/);
+  const fight = +inCode('engine/gameplay.ts', /TELEPORT_COMBAT_TICKS = (\d+)/);
+  const gem = +inCode('engine/gameplay.ts', /GEM_CHANCE = 1 \/ (\d+)/);
+  const found = inCode('engine/gameplay.ts', /const bonus = s\.type === 'city' \? (\d+ : s\.type === 'town' \? \d+ : \d+)/).match(/\d+/g).map(Number);
+  const tradeReach = +inCode('engine/gameplay.ts', /> (\d+)\) return this\.say\(p, 'They are too far away/);
+  const listings = +inCode('engine/gameplay.ts', /mine\.length >= (\d+)\) return/);
+  const tpXp = +inCode('engine/gameplay.ts', /grantXp\(p, d, 'magic', (\d+) \+ req\)/);
+  inCode('engine/combat.ts', /(const lost = Math\.floor\(coins \/ 2\))/);
+  inCode('engine/combat.ts', /(this\.combatLevel\(d\.xp\) < m\.def\.combatLevel \* 2)/);
+  const styleXp = +inCode('engine/combat.ts', /a\.skill, dmg \* (\d+)\)/), hpXp = +inCode('engine/combat.ts', /'hitpoints', Math\.ceil\(dmg \* ([\d.]+)\)/);
+  const crit = +inCode('engine/combat.ts', /CRIT = \{ dagger: ([\d.]+) \}/), pierceMace = +inCode('engine/combat.ts', /PIERCE = \{ mace: ([\d.]+)/), pierceBolt = +inCode('engine/combat.ts', /PIERCE = \{ mace: [\d.]+, crossbow: ([\d.]+)/);
+  const weak = +inCode('engine/combat.ts', /ELEMENT_WEAK = ([\d.]+)/), resist = +inCode('engine/combat.ts', /ELEMENT_RESIST = ([\d.]+)/);
+  const hpStart = levelForXp(xpForLevel(+inCode('auth/service.ts', /skill === 'hitpoints' \? xpForLevel\((\d+)\)/)));
+  const patches = map.places.filter((p) => p.has.includes('patch'));
+  const quest = game.quests[0];
+  const tp = teleportTable(data.settlements);
+
+  const facts = {
+    hpStart, inv: INVENTORY_SLOTS, bank: BANK_SLOTS.toLocaleString('en-GB'), skills: game.skills.length,
+    coins: kit.find((k) => k[0] === 'coins')[1], settlements: map.places.length, quest: quest.name,
+    run: RUN_TILES_PER_TICK === 2 ? 'twice' : `${RUN_TILES_PER_TICK} times`,
+    gem, private: secs(priv), public: secs(pub), fight: Math.round(fight * TICK_MS / 1000), tpMax: DEEPWILD_TELEPORT_MAX_LEVEL,
+    band: DEEPWILD_BAND, deepest: map.deepest, tradeReach, listings, tpXp, styleXp, hpXp,
+    crit: Math.round(crit * 100), pierceMace: Math.round(pierceMace * 100), pierceBolt: Math.round(pierceBolt * 100),
+    weak: Math.round((weak - 1) * 100), resist: Math.round((1 - resist) * 100),
+    foundCity: found[0], foundTown: found[1], foundVillage: found[2],
+    exchange: list(where('exchange')), banks: list(where('bank')), forges: list(where('anvil')), looms: list(where('loom')), altars: list(where('altar')),
+    shrines: list(map.shrines.map((s) => `${s.element} near ${s.near}`)),
+    patchPlaces: patches.length === map.places.length ? `all ${map.places.length} cities, towns and villages` : list(patches.map((p) => p.name)),
+  };
+
+  const TOOL_USE = [
+    ['tin_axe', 'Chop trees'], ['tin_pickaxe', 'Mine rocks'], ['small_net', 'Catch minnows'], ['tinderbox', 'Light fires'],
+    ['fishing_rod', 'Catch pike'], ['tin_harpoon', 'Catch tunny and void eels'], ['hammer', 'Forge at an anvil'],
+    ['fletching_knife', 'Carve shafts, arrows, bows and staves'], ['needle', 'Stitch hide and cloth armour'], ['chisel', 'Cut orbs from rough gems'],
+  ];
+  const tools = `<ul class="cards tools">${TOOL_USE.map(([k, use]) => `<li class="sub">${pic(k, 64)}<b>${esc(item(k).name)}</b><span>${use}</span><small>${kit.some((s) => s[0] === k) ? 'You start with one' : price(k) ? `Traders: ${price(k)} coins` : ''}</small></li>`).join('')}</ul>`;
+
+  const starter = `<ul class="kit">${kit.map(([k, n]) => `<li>${named(k)}${n > 1 ? ` <b>×${n}</b>` : ''}</li>`).join('')}</ul>`;
+
+  const skills = `<ul class="cards skills">${game.skills.map((s) => {
+    const [key, use] = SKILL_USE[s.id];
+    return `<li class="sub">${pic(key, 56)}<b>${esc(s.name)}</b><span>${use}</span></li>`;
+  }).join('')}</ul>`;
+
+  const strip = `<ol class="strip">${TIER_LEVELS.map((lv, i) => `<li class="sub">${pic(`${METALS[i].k}_longsword`, 64)}<b>${esc(METALS[i].name)}</b><span>Level ${lv}</span></li>`).join('')}</ol>`;
+  const tiers = `<table class="tiers"><thead><tr><th scope="col">Level</th>${TIER_PIECES.map(([h]) => `<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${TIER_LEVELS.map((lv, i) => `<tr><th scope="row">Level ${lv}</th>${TIER_PIECES.map(([h, keys, name]) => `<td data-h="${h}"><span class="pics">${keys(i).map((k) => { item(k); return pic(k); }).join('')}</span>${esc(name(i))}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+
+  const req = (k) => list(item(k).equip.requires.map((r) => game.skills.find((s) => s.id === r.skill).name));
+  const needs = `<ul><li><b>Metal weapons</b> need ${req('tin_longsword')}.</li><li><b>Metal armour</b> needs ${req('tin_platebody')}.</li><li><b>Bows and crossbows</b> need ${req('ash_shortbow')}. <b>Hide armour</b> needs ${req('leather_ranger_body')}.</li><li><b>Staves</b> need ${req('ash_staff')}. <b>Cloth armour</b> needs ${req('linen_robe_top')}.</li></ul>`;
+
+  const STAT = { defence: 'Defence', magicDefence: 'Magic defence', accuracy: 'Accuracy', strength: 'Strength', rangedAccuracy: 'Ranged accuracy', rangedStrength: 'Ranged strength', magicAccuracy: 'Magic accuracy', magicDamage: 'Magic damage' };
+  const stats = (k) => Object.entries(STAT).filter(([s]) => item(k).equip[s]).map(([s, n]) => `${n} +${item(k).equip[s]}`).join(', ');
+  const weights = `<div class="cards pairs">${[
+    ['Metal', `${METALS[4].k}_chainbody`, `${METALS[4].k}_platebody`], ['Hide', `${HIDES[4].k}_ranger_body`, `${HIDES[4].k}_reinforced_body`], ['Cloth', `${FABRICS[4].k}_robe_top`, `${FABRICS[4].k}_battlemage_robe`],
+  ].map(([n, light, heavy]) => `<div class="sub"><h3>${n}</h3>${[['Light', light], ['Heavy', heavy]].map(([w, k]) => `<p class="it">${pic(k, 56)}<span><b>${w}: ${esc(item(k).name)}</b><br><small>${stats(k)}</small></span></p>`).join('')}</div>`).join('')}</div>`;
+
+  const speed = (k) => secs(item(k).equip.speedTicks);
+  const weapon = (k, note) => `<tr><th scope="row">${named(k)}</th><td>${speed(k)} s</td><td>${note}</td></tr>`;
+  const two = (k) => (item(k).equip.twoHanded ? 'Both hands. ' : '');
+  const weapons = `<table class="weapons"><thead><tr><th scope="col">Weapon (${METALS[0].name} or ${WOODS[0].name})</th><th scope="col">One swing or shot</th><th scope="col">What is different</th></tr></thead><tbody>${[
+    weapon('tin_dagger', `Quick. ${facts.crit}% chance of double damage.`),
+    weapon('tin_shortsword', 'The steady all-rounder.'),
+    weapon('tin_longsword', 'Slower, hits harder.'),
+    weapon('tin_mace', `Ignores ${facts.pierceMace}% of the enemy's defence.`),
+    weapon('tin_battleaxe', `${two('tin_battleaxe')}Heavy blows, less accurate.`),
+    weapon('tin_twohander', `${two('tin_twohander')}The hardest hitter.`),
+    weapon('ash_shortbow', `${two('ash_shortbow')}Shoots arrows ${item('ash_shortbow').equip.range} tiles.`),
+    weapon('ash_longbow', `${two('ash_longbow')}Shoots arrows ${item('ash_longbow').equip.range} tiles.`),
+    weapon('ash_crossbow', `${two('ash_crossbow')}Shoots bolts ${item('ash_crossbow').equip.range} tiles and ignores ${facts.pierceBolt}% of defence.`),
+    weapon('ash_staff', `One hand. Casts ${item('ash_staff').equip.range} tiles with no ammunition.`),
+  ].join('')}</tbody></table>`;
+
+  const boss = map.monsters.find((m) => m.boss);
+  const first = map.monsters.filter((m) => !m.aggressive);
+  const beasts = `<p>${list(first.map((m) => `${m.name.toLowerCase()} (level ${m.level})`)).replace(/^./, (c) => c.toUpperCase())} never attack first, so they are good to practise on. The only boss is the <b>${esc(boss.name)}</b> (level ${boss.level}), ${boss.deep ? `at Deepwild level ${boss.deep[0]}` : `near ${boss.safe[0]}`}. The <a href="/map">world map</a> shows where everything lives.</p>`;
+
+  const crops = `<table><thead><tr><th scope="col">Crop</th><th scope="col">Farming level</th><th scope="col">Grows in</th></tr></thead><tbody>${game.crops.map((c) => `<tr><th scope="row">${esc(c.name)}</th><td>${c.level}</td><td>${c.growMs / 60_000} minutes</td></tr>`).join('')}</tbody></table>`;
+
+  const teleports = `<table class="tp"><thead><tr><th scope="col">Teleport to</th><th scope="col">Kind</th><th scope="col">Magic level</th></tr></thead><tbody>${tp.map((t) => `<tr><th scope="row">${esc(t.name)}</th><td>${t.type[0].toUpperCase() + t.type.slice(1)}</td><td>${t.level}</td></tr>`).join('')}</tbody></table>`;
+
+  return { facts, blocks: { starter, tools, skills, strip, tiers, needs, weights, weapons, beasts, crops, teleports }, icons: [...icons].sort() };
+}
+
+/** guide.html with every <!--gen:x--> block and data-f="x" number brought up to date. */
+export function guideHtml(html) {
+  const { facts, blocks } = guideBlocks();
+  const used = new Set();
+  let out = html.replace(/<!--gen:(\w+)-->[\s\S]*?<!--\/gen-->/g, (_, k) => {
+    if (!(k in blocks)) throw new Error(`site-data: no block ${k}`);
+    used.add(k);
+    return `<!--gen:${k}-->${blocks[k]}<!--/gen-->`;
+  });
+  for (const k of Object.keys(blocks)) if (!used.has(k)) throw new Error(`site-data: guide.html has no place for ${k}`);
+  out = out.replace(/(<span data-f="(\w+)">)[^<]*(<\/span>)/g, (_, a, k, z) => {
+    if (!(k in facts)) throw new Error(`site-data: no fact ${k}`);
+    return a + esc(facts[k]) + z;
+  });
+  return out;
+}
+
+export const mapJson = () => JSON.stringify(mapData()) + '\n';
+export const GUIDE = new URL('../guide.html', import.meta.url);
+export const MAP_JSON = new URL('../src/site/map-data.json', import.meta.url);
+
+if (process.argv[1] === new URL(import.meta.url).pathname) {
+  writeFileSync(MAP_JSON, mapJson());
+  writeFileSync(GUIDE, guideHtml(readFileSync(GUIDE, 'utf8')));
+  console.log('site-data: written');
+}
