@@ -182,3 +182,23 @@ test('a bow and arrows that can be bought are bought, not made the long way', ()
   assert.equal(a.step.item, 'tin_arrows');
   assert.match(a.then, /^Buy an ash shortbow .*, then wield your ash shortbow/);
 });
+
+test('whips: each is made from its dropped part, listed where it is made and where it is wielded', () => {
+  const whips = GD.items.filter((i) => i.key.endsWith('_whip'));
+  assert.equal(whips.length, 4);
+  for (const w of whips) {
+    const r = data.madeBy.get(w.key)[0];
+    const made = data.rows(r.skill).find((x) => x.members.some((m) => m.id === `recipe:${r.key}`));
+    assert.equal(made.cat, 'weapons', w.name);
+    for (const s of ['attack', 'strength']) assert.ok(data.rows(s).some((x) => x.members.some((m) => m.id === `item:${w.key}@${s}`)), `${s} ${w.name}`);
+    const part = r.inputs.find((i) => /_(coil|vine|shard|core)$/.test(i.item)).item;
+    assert.match(data.sources(part)[0].text, /^Dropped by /, part);
+  }
+});
+
+test('a sword in the pack is taken over an axe in the hand, and the axe is used if it is all there is', () => {
+  const armed = advisor.advise('attack', state({ inv: { tin_shortsword: 1 }, worn: ['tin_axe'] }));
+  assert.equal(armed.step.do, 'equip');
+  assert.equal(armed.step.item, 'tin_shortsword');
+  assert.equal(advisor.advise('attack', state({ worn: ['tin_axe'] })).step.do, 'fight');
+});

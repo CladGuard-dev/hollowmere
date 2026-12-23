@@ -292,7 +292,8 @@ export function makeAdvisor(data, find) {
       return fight(st, skill, held, ammo);
     }
     // melee: a bow or staff in hand would train something else
-    const blade = bestMelee(st) ?? strongest(ownWeapons(st, 'melee'), 'strength') ?? null;
+    const inHand = bestMelee(st), toolInHand = !!(inHand && item(inHand).tool);
+    const blade = (toolInHand ? null : inHand) ?? strongest(ownWeapons(st, 'melee'), 'strength') ?? inHand;
     const before = [];
     if (blade && blade !== held) before.push(equipStep(blade));
     else if (!blade && heldStyle && heldStyle !== 'melee') before.push({ do: 'unequip', item: held, text: `Put your ${low(held)} away (Equipment tab)`, spec: null });

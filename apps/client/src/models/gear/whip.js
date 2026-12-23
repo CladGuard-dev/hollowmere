@@ -386,3 +386,47 @@ export function whipStill(kind, nodes, grip, dir, scale = 1) {
   g.setAttribute('surf', new THREE.Float32BufferAttribute(join(h.attributes.surf.array, lash.attributes.surf.array), 3));
   return g;
 }
+
+/* ---------- the components a whip is made from ---------- */
+// Each is pieces of its own whip, so that the two are plainly kin: no handle, and laid out differently from the
+// coiled whip so that the two cannot be taken for one another in a pack.
+const PART = {
+  bonespine: { // the spine on its own, wound flat on itself like a stored rope and seen from above
+    nodes(i) { const a = i * 0.64, r = 0.2 - i * 0.0062, y = i * 0.0125, z = Math.sin(a) * r; return [Math.cos(a) * r, y * 0.6 - z * 0.8, y * 0.8 + z * 0.6]; },
+    keep: (seg) => seg < SEGMENTS,
+  },
+  blightthorn: { // a cut length of the two vines in a tight S, forked at the end, drawn stout
+    scale: 2.1,
+    nodes(i) { const t = i / SEGMENTS, a = -0.42 + t * 0.84, b = Math.sin(t * TAU) * 0.27; return [(a - b) * 0.72, (a + b) * 0.72, 0]; },
+    keep: () => true,
+  },
+  riftfang: { // the crystal spearhead, broken from its chain
+    nodes(i) { return [i * SEG * 0.62, i * SEG * 0.78, 0]; },
+    keep: (seg) => seg === SEGMENTS,
+  },
+  stormrune: { // six of the rune stones ringed about a lit crystal
+    nodes(i) { const a = (i / 6) * TAU; return [Math.cos(a) * 0.118, Math.sin(a) * 0.118, 0]; },
+    keep: (seg) => seg < 6,
+    heart(P) { crystal(P, -0.085, 0, 0.085, 0.05, 0.05, TEAL, 2.4); },
+  },
+};
+
+/** The component of whip `kind` as a finished geometry facing +z. */
+export function partStill(kind) {
+  const part = PART[kind], scale = part.scale ?? 1.2, t = template(kind), lash = lashGeometry(kind);
+  const nodes = new Float64Array(N1 * 3);
+  for (let i = 0; i < N1; i++) nodes.set(part.nodes(i), i * 3);
+  lay(kind, lash.attributes.position.array, nodes, [0, 0, 1], scale, 0, 0);
+  let heart = null;
+  if (part.heart) { const P = pack([0, 0, 0], 0.08); part.heart(P); heart = P.build(); }
+  const g = new THREE.BufferGeometry();
+  for (const name of ['position', 'color', 'surf']) {
+    const all = [];
+    for (const p of t.list) if (part.keep(p.seg)) for (let v = p.from * 3; v < p.to * 3; v++) all.push(lash.attributes[name].array[v]);
+    if (heart) for (const v of heart.attributes[name].array) all.push(v);
+    g.setAttribute(name, new THREE.Float32BufferAttribute(Float32Array.from(all), 3));
+  }
+  lash.dispose();
+  heart?.dispose();
+  return g;
+}

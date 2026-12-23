@@ -57,7 +57,7 @@ export function makeGuideData(GD, teleports = []) {
       case 'cooking': return 'food';
       case 'firemaking': return 'fires';
       case 'fletching': return !eq ? 'arrows' : eq.weaponType === 'staff' ? 'staves' : 'bows';
-      case 'crafting': return eq ? 'armour' : 'materials';
+      case 'crafting': return !eq ? 'materials' : eq.slot === 'weapon' ? 'weapons' : 'armour';
       default: return 'orbs';
     }
   };
