@@ -85,6 +85,11 @@ const STEPS = {
     K(0.22, 0.01, -0.055, -0.07, -0.02, -0.19, 0.09),
     K(0.46, -0.01, -0.1, 0.08, 0.07, -0.19, 0.36),
     K(0.7, -0.01, -0.095, 0.07, 0.06, -0.19, 0.36)),
+  // weight back under the raised lash, then well forward as it cracks
+  whip: both(K(0, 0, -0.045, -0.02, 0.02, -0.19, 0.09),
+    K(0.22, 0.02, -0.04, -0.09, -0.06, -0.19, 0.09),
+    K(0.4, -0.01, -0.11, 0.09, 0.09, -0.19, 0.4),
+    K(0.62, -0.02, -0.11, 0.09, 0.09, -0.19, 0.4)),
   // feet set for the shot; the crossbow rocks the weight back, then settles over the spanning
   cross: both(K(0, 0, -0.06, -0.01, 0.03, -0.21, 0.17),
     K(0.07, 0, -0.06, -0.045, -0.03, -0.21, 0.17),
@@ -94,7 +99,7 @@ const STEPS = {
   bow: both(K(0, 0, -0.035, 0, 0.01, -0.16, 0.14),
     K(0.5, 0, -0.04, -0.02, 0, -0.16, 0.14)),
 };
-const WIDE = { sweep: 0.15, chop: 0.15, one: 0.125, cross: 0.14, bow: 0.13 };
+const WIDE = { whip: 0.135, sweep: 0.15, chop: 0.15, one: 0.125, cross: 0.14, bow: 0.13 };
 const LIFT = 0.09;
 
 /**

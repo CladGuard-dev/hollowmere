@@ -26,6 +26,7 @@ import { paints, painter, mute } from './models/paint.js';
 import { weaponGeo, shieldPreview } from './models/gear/index.js';
 import { shotGeo } from './models/gear/ranged.js';
 import { rangedEquip, carryRanged, poseShot, muzzle } from './models/gear/bowpose.js';
+import { Whip, poseWhip, CRACK } from './models/gear/whippose.js';
 import { fitStaff } from './models/gear/staves.js';
 import { poseStaff, RELEASE } from './models/gear/castpose.js';
 import { makeSpells, spellPreview, strikePreview } from './models/spells.js';
@@ -555,7 +556,7 @@ function render(){hud();$('ptn').textContent=TABN[tab];
     panel.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>openGuide(b.dataset.g))}
   else if(tab==='combat'){const w=wb(),wn=S.eq.w?I[S.eq.w].n:'Bare fists',tot=w.tot||gearTotals();
     const styleName=w.style==='ranged'?'Ranged':w.style==='magic'?'Magic':'Melee';
-    const info=!S.eq.w?'4-tick punches.':I[S.eq.w].gd?.equip?`${styleName} weapon${w.range>1?`, range ${w.range} tiles`:''}${w.element?`, ${w.element} element`:''}${w.two?', two-handed':''}. ${w.crit?'15% chance of double-damage criticals.':w.pierce?`Pierces ${Math.round(w.pierce*100)}% of defence.`:''}`:(WT[w.wt]?.info||'');
+    const info=!S.eq.w?'4-tick punches.':w.wt==='whip'?'Whip: quick, accurate blows with one hand, so a shield can go beside it.':I[S.eq.w].gd?.equip?`${styleName} weapon${w.range>1?`, range ${w.range} tiles`:''}${w.element?`, ${w.element} element`:''}${w.two?', two-handed':''}. ${w.crit?'15% chance of double-damage criticals.':w.pierce?`Pierces ${Math.round(w.pierce*100)}% of defence.`:''}`:(WT[w.wt]?.info||'');
     const mainLv=w.style==='ranged'?L('ranged'):w.style==='magic'?L('magic'):L('strength');
     const rows=[['Max hit',1+Math.floor((mainLv+w.str)/4)],['Accuracy bonus','+'+w.acc],['Strength bonus','+'+w.str],['Ranged accuracy','+'+tot.rangedAccuracy],['Ranged strength','+'+tot.rangedStrength],['Magic accuracy','+'+tot.magicAccuracy],['Magic damage','+'+tot.magicDamage],['Defence bonus','+'+tot.defence],['Magic defence','+'+tot.magicDefence],['Attack speed',`${w.spd} ticks (${(w.spd*.6).toFixed(1)}s)`],['Range',w.range>1?w.range+' tiles':'Adjacent'],['Special',w.element?`${w.element[0].toUpperCase()+w.element.slice(1)} element`:w.crit?'15% critical hits':w.pierce?`Ignores ${Math.round(w.pierce*100)}% defence`:w.two?'Two-handed':'None']];
     panel.innerHTML=`<div class="li"><img src="${S.eq.w?icon(S.eq.w):icon('coins')}" alt="" style="${S.eq.w?'':'opacity:0'}"><span><b>${esc(wn)}</b><br><small class="muted">${esc(info)}</small></span></div>
@@ -630,7 +631,7 @@ function examine(s){const d=ensureItem(s.id),gd=d.gd;
     if(gd.equip){const e=gd.equip,stats=[['accuracy','Accuracy'],['strength','Strength'],['rangedAccuracy','Ranged accuracy'],['rangedStrength','Ranged strength'],['magicAccuracy','Magic accuracy'],['magicDamage','Magic damage'],['defence','Defence'],['magicDefence','Magic defence']].filter(([k])=>e[k]).map(([k,n])=>`${n} +${e[k]}`);
       parts.push(`Needs ${e.requires.map(r=>`${SKN[r.skill]} ${r.level}`).join(', ')}.`);
       if(stats.length)parts.push(stats.join(', ')+'.');
-      if(e.slot==='weapon')parts.push(`${e.style[0].toUpperCase()+e.style.slice(1)} weapon, ${e.speedTicks||4}-tick attacks${e.range>1?`, range ${e.range}`:''}${e.element?`, ${e.element} element`:''}${e.twoHanded?', two-handed':''}.`)}
+      if(e.slot==='weapon')parts.push(`${e.style[0].toUpperCase()+e.style.slice(1)} weapon, ${e.speedTicks||4}-tick attacks${e.range>1?`, range ${e.range}`:''}${e.element?`, ${e.element} element`:''}${e.twoHanded?', two-handed':''}${e.weaponType==='whip'?', a whip: room for a shield':''}.`)}
     if(gd.value)parts.push(`Worth about ${gd.value} coins.`);
     return parts.join(' ')}
   if(d.heal)return`${d.n}: heals ${d.heal} hitpoints.`;
@@ -820,7 +821,7 @@ function openGuide(k){const rows=[];const T=(l,t)=>rows.push([l,t]);
   if(k==='smithing'){T(1,'Smelt rustite ore into bars (6 xp)');T(15,'Smelt greystone ore plus one rustite flux (14 xp)');T(30,'Smelt two duskiron ores into a bar (30 xp)');SMITH.forEach(([it,b,n,l,x])=>T(l,`Forge ${I[it].n.toLowerCase()} from ${n} bars (${x} xp)`))}
   if(k==='attack'||k==='strength'||k==='defence')Object.entries(I).filter(([,d])=>d.req&&d.req[0]===k).forEach(([,d])=>T(d.req[1],`Equip ${d.n.toLowerCase()}`));
   if(k==='strength')[1,10,20,30,40,50].forEach(l=>T(l,`Max hit ${1+Math.floor((l+wb().str)/4)} with your current weapon`));
-  if(k==='attack'){T(1,'Accuracy rises with every level and your weapon bonus.');Object.values(WT).forEach(w=>T(1,`${w.n[0].toUpperCase()+w.n.slice(1)}s: ${w.info}`))}if(k==='defence')T(1,'Each level and your armour make monsters miss more.');
+  if(k==='attack'){T(1,'Accuracy rises with every level and your weapon bonus.');Object.values(WT).forEach(w=>T(1,`${w.n[0].toUpperCase()+w.n.slice(1)}s: ${w.info}`));T(60,'Whips: quick and accurate, one hand. Rare drops in the Deepwild, at levels 60, 75, 90 and 99.')}if(k==='defence')T(1,'Each level and your armour make monsters miss more.');
   if(k==='hitpoints')[1,14,28,42].forEach(l=>T(l,`Regain 1 health every ${Math.max(4,12-Math.floor(l/7))} ticks`));
   if(k==='ranged'){[1,10,20,30,40,50,60,75].forEach((l,i)=>T(l,`Tier ${i+1} bows and hide armour`));T(1,'Bows strike from range; keep a clear line to your target.')}
   if(k==='magic'){[1,10,20,30,40,50,60,75].forEach((l,i)=>T(l,`Tier ${i+1} staves and mage armour`));T(1,'Socket elemental orbs into staves at an arcane altar.');T(1,'Charge blank orbs at the matching elemental shrine.')}
@@ -1457,7 +1458,7 @@ function figure(c){const g=new THREE.Group(),X=shoulderX(c.female);g.rotation.or
   const f={g,legs,arms,torso,head,female:!!c.female,cape:null,held:null,two:null,bow:null,base:new THREE.Vector3(),slung:false,home:null,gripped:false,twisted:0,
     dress(wear){const e=figGeo(c,wear);if(f.held)figDrop(f.held);f.held=e;for(const[m,k]of skin)m.geometry=e.geo[k];
       if(e.geo.cape){if(!f.cape){f.cape=M(g,CAPE_Y);f.cape.position.z=-.14}f.cape.geometry=e.geo.cape;wearCape(f.cape,legs)}else if(f.cape){doffCape(f.cape);g.remove(f.cape);f.cape=null}},
-    release(){doffCape(f.cape);if(f.held){figDrop(f.held);f.held=null}}};
+    release(){f.whip?.dispose();f.whip=null;doffCape(f.cape);if(f.held){figDrop(f.held);f.held=null}}};
   f.dress({});return f}
 const npcList=[];
 const NPCLOOK={broker:{outfit:'broker',tunic:0x2c4a38,hair:0x2a1a0c,skin:0xe0b090,legs:0x262228,tallhat:1,vest:0x8a7440,chain:1,scroll:1},
@@ -1793,8 +1794,10 @@ function wornLook(k,slot){
    counted (see figure), the weapon's is shared for good, so nothing here needs freeing when they leave. */
 function equipFigure(f,eq){
   if(f.weapon){f.weapon.parent.remove(f.weapon);f.weapon=null}
+  if(f.whip){f.whip.dispose();f.whip=null}
   f.slung=false;
   if(eq[0]){f.weapon=weaponModel(eq[0],f.arms[1].el);f.weapon.visible=true}
+  const lash=f.weapon?.geometry.userData.whip;if(lash){new Whip(f,lash);f.whip.mesh.castShadow=f===pl} /* a whip's handle brings a lash that moves */
   const both=twoHanded(eq[0]),wear={};WEARSLOT.forEach((slot,i)=>{if(slot&&eq[i]&&!(both&&slot==='offhand'))wear[slot]=wornLook(eq[i],slot)}); /* no hand is left for a shield */
   /* a bow or crossbow is refitted to the hand that holds it, and brings a quiver */
   const rw=rangedEquip(f,eq[0]&&ensureItem(eq[0]).look,wear);if(rw)wear.ranged=rw;
@@ -1817,6 +1820,7 @@ function weaponKind(k){
 /* one strike, k from 0 to 1 (2 or more: just standing ready) */
 function poseFight(f,w,k,rot,shield){
   if(f.two&&f.weapon){poseSwing(f,f.two,k);return step(f,f.two,k,rot)}
+  if(f.whip&&f.weapon){poseWhip(f,k,shield);return step(f,'whip',k,rot)}
   if(f.bow&&f.weapon){poseShot(f,k,rot);return step(f,f.bow.piece==='crossbow'?'cross':'bow',k,rot)}
   const Lf=f.arms[0],R_=f.arms[1];
   R_.sh.rotation.x=-.75;R_.el.rotation.x=-.9;Lf.sh.rotation.x=shield?-.7:-.5;Lf.el.rotation.x=-.9;
@@ -1867,17 +1871,24 @@ function shotPos(kind,id){
    screen only: the server has already decided. A spell leaves as the staff's thrust lands. */
 const flightMs=(a,b,spell)=>Math.min(spell?360:320,(spell?150:110)+Math.hypot(a.x-b.x,a.y-b.y)*(spell?35:32));
 /* how far through its swing each kind of blow connects */
-const CONTACT={fist:.35,dagger:.25,mace:.6,battleaxe:.6,axe:.6,twohander:.57};
+const CONTACT={whip:CRACK,fist:.35,dagger:.25,mace:.6,battleaxe:.6,axe:.6,twohander:.57};
 /* where a blow or shot from a lands on b: a little to the near side, so it is not buried inside the body */
 function hitPoint(a,b,out){const dx=a.x-b.x,dy=a.y-b.y,d=Math.hypot(dx,dy)||1,near=Math.min(.45,d*.3);
   return out.set(b.x+.5+dx/d*near,gh(b.x,b.y)+b.h,b.y+.5+dy/d*near)}
 const _hit=new THREE.Vector3();
+/* A whip's lash is aimed at what it strikes, cracks aloud, and two of them leave a lit streak where it passed. */
+function whipStrike(fromId,toKind,toId){
+  const f=fromId===myId?pl:remotes.get(fromId)?.f,a=shotPos(1,fromId),b=shotPos(toKind,toId);if(!f?.whip||!a||!b)return;
+  f.whip.reach=Math.hypot(a.x-b.x,a.y-b.y)+.35;f.whip.aim=b.h;
+  const {land}=strikeTiming(1,fromId,toKind,toId),kind=f.whip.kind;
+  if(Math.hypot(a.x-P.x,a.y-P.y)<14)SFX.crack(land/1000);
+  if((kind==='riftfang'||kind==='stormrune')&&Q!==QT.low&&!calmQuery?.matches)spells.hit('sweep_'+kind,hitPoint(a,b,_hit),performance.now()+land-70,Math.atan2(b.x-a.x,b.y-a.y))}
 function strikeTiming(fromKind,fromId,toKind,toId){
   const a=shotPos(fromKind,fromId),b=shotPos(toKind,toId);
   if(fromKind!==1){const m=srvMons.get(fromId),d=m&&GD.npcs.find(n=>(SRVK[n.key]||n.key)===m.k),style=d?.attackStyle||'melee';
     if(style==='melee'||!a||!b)return{land:190};const flight=flightMs(a,b,style==='magic');return{release:0,flight,land:flight,fx:style==='ranged'?'arrow':null}}
   const eq=fromId===myId?S.eq8:remotes.get(fromId)?.eq,w=weaponKind(eq?.[0]),swing=Math.min(w.spd*TICK*.8,1500);
-  if(w.style==='melee')return{land:Math.min(600,swing*(CONTACT[w.wt]??.5)),fx:!eq?.[0]?null:w.wt==='mace'?'blunt':'blade'};
+  if(w.style==='melee')return{land:Math.min(600,swing*(CONTACT[w.wt]??.5)),fx:!eq?.[0]?null:w.wt==='mace'?'blunt':w.wt==='whip'?'whip_'+ensureItem(eq[0]).look?.material:'blade'};
   if(!a||!b)return{land:190};
   const magic=w.style==='magic',release=magic&&ensureItem(eq[0]).look?.family==='wood'?swing*RELEASE:0,flight=flightMs(a,b,magic);
   return{release,flight,land:release+flight,fx:magic?null:'arrow'}}
@@ -1944,11 +1955,17 @@ let renderMs=0,pRot=0,frameN=0,walkPhase=0,walkAmt=0,runAmt=0,pEx=P.x,pEy=P.y,rE
 function proj(x,y,z){V.set(x,y,z).project(camera);return V.z<1&&V.z>-1?[(V.x+1)/2*cw,(1-V.y)/2*ch]:null}
 /* 0..1 height of a chopping swing: raised slowly, held a beat, brought down hard. */
 function swingUp(now){const k=now/900%1;if(k<.6){const u=k/.6;return u*u*(3-2*u)}if(k<.7)return 1;const d=Math.min(1,(k-.7)/.14);return 1-d*d}
-function poseWalk(f,ph,amt,busy,run=0){gait(f,ph,amt,run);f.arms.forEach((a,i)=>{const sn=Math.sin(ph+(i?Math.PI:0)),pump=i&&f.weapon?run*.15:run;a.sh.rotation.x=-sn*(.42+.45*pump)*amt; /* the arm with the blade pumps less, or the point flails */a.el.rotation.x=-.25-amt*(.2+Math.max(0,-sn)*.35*(i&&f.weapon?1-run:1)+pump*.9);a.sh.rotation.y=0;a.sh.rotation.z=i?.07:-.07});
+function poseWalk(f,ph,amt,busy,run=0){gait(f,ph,amt,run);if(f.whip){const w=f.whip;w.k=null;w.fighting=false;w.amt=amt;w.run=run;w.phase=ph}f.arms.forEach((a,i)=>{const sn=Math.sin(ph+(i?Math.PI:0)),pump=i&&f.weapon?run*.15:run;a.sh.rotation.x=-sn*(.42+.45*pump)*amt; /* the arm with the blade pumps less, or the point flails */a.el.rotation.x=-.25-amt*(.2+Math.max(0,-sn)*.35*(i&&f.weapon?1-run:1)+pump*.9);a.sh.rotation.y=0;a.sh.rotation.z=i?.07:-.07});
   if(f.twisted)twist(f,0);f.gripped=false;if(f.bow)f.head.rotation.y=0;f.head.rotation.x=-f.g.rotation.x*.6;
   f.torso.rotation.y=Math.sin(ph)*(.08+.08*run)*amt;
   if(f.slung)return;
   if(f.two&&f.weapon&&!busy)poseCarry(f,ph,amt,run);else if(f.bow&&f.weapon&&!busy)carryRanged(f,ph,amt,run)} /* both hands on it, unless they are needed for work */
+/* Every whip's lash is laid once all the posing is done, so that it hangs from where the hand ended up. */
+const calmQuery=window.matchMedia?.('(prefers-reduced-motion: reduce)');
+const whipOpt={ground:(x,z)=>hW(x,z),far:0,plain:false,calm:false,snap:false};
+function layWhip(f,now){if(!f.whip)return;if(!f.whip.fighting)f.whip.hold(f);
+  whipOpt.far=camera.position.distanceTo(f.g.position);whipOpt.plain=Q===QT.low;whipOpt.calm=!!calmQuery?.matches;f.whip.update(f,now,whipOpt)}
+function layWhips(now){layWhip(pl,now);for(const r of remotes.values())layWhip(r.f,now)}
 /* Work that wants the hands: the weapon goes on the back until it is done. */
 const WORK_AT=new Set(['tree','rock','spot','flax','fire','campfire','range','furnace','anvil','loom','altar','shrine']),STATIONS=new Set(['fire','campfire','range','furnace','anvil','loom','altar','shrine']);
 function working(now,striking){
@@ -1996,7 +2013,7 @@ function frame(now){
     if(mv)r.rot=lerpAng(r.rot,Math.atan2(r.x-r.px,r.y-r.py),.25);else if(k<1.6&&r.foe)r.rot=lerpAng(r.rot,Math.atan2(r.foe.x-r.x,r.foe.y-r.y),.3);
     r.f.g.rotation.y=r.rot;r.f.arms[1].sh.rotation.z=.07;poseWalk(r.f,r.phase,r.amt,false,r.run);
     if(!mv&&k<(r.f.bow?1.75:1.6))poseFight(r.f,weaponKind(r.eq?.[0]),k,r.rot,r.eq?.[6]);
-    if(r.f.weapon&&!r.f.gripped&&!r.f.slung){r.f.weapon.rotation.set(!mv&&k<1.6?r.f.weapon.userData.aim:r.f.weapon.userData.rest,0,0)
+    if(r.f.weapon&&!r.f.gripped&&!r.f.slung&&!r.f.whip){r.f.weapon.rotation.set(!mv&&k<1.6?r.f.weapon.userData.aim:r.f.weapon.userData.rest,0,0)
       if(r.f.weapon.userData.staff)poseStaff(r.f,r.amt,r.phase,!mv&&k<1.6?k:null,r.run)}}
   /* dress a few newcomers a frame, so a crowd arriving at once never stalls one */
   {let n=0;for(const r of remotes.values())if(r.redress){r.redress=false;equipFigure(r.f,r.eq);if(++n>=3)break}}
@@ -2029,10 +2046,11 @@ function frame(now){
     else if(a.type==='obj'&&a.o){const ty=a.o.t;if(ty==='tree'||ty==='rock'){tool=ty==='tree'?'hatchet':'pick';const s=swingUp(now);R_.sh.rotation.x=-.45-2*s;R_.el.rotation.x=-.25-.6*s;Lf.sh.rotation.x=-.55-1.45*s;Lf.el.rotation.x=-.5-.3*s;Lf.sh.rotation.z=-.3;pl.torso.rotation.y=.22*s-.08}
       else if(ty==='spot'){tool='rod';R_.sh.rotation.x=-1.05+Math.sin(now/600)*.06;R_.el.rotation.x=-.5}else if(ty==='fire'||ty==='range'||ty==='furnace'){R_.sh.rotation.x=pl.arms[0].sh.rotation.x=-1;R_.el.rotation.x=pl.arms[0].el.rotation.x=-.4}}}
   }
-  for(const k in handTools)handTools[k].visible=k===tool;if(wMesh){wMesh.visible=!tool||pl.slung;if(!pl.gripped&&!pl.slung)wMesh.rotation.set((P.act&&P.act.type==='fight'||striking)&&!P.path.length?wMesh.userData.aim:wMesh.userData.rest,0,0)}
+  for(const k in handTools)handTools[k].visible=k===tool;if(wMesh){wMesh.visible=!tool||pl.slung;if(!pl.gripped&&!pl.slung&&!pl.whip)wMesh.rotation.set((P.act&&P.act.type==='fight'||striking)&&!P.path.length?wMesh.userData.aim:wMesh.userData.rest,0,0)}
   /* an archer's aim is held between shots, so the bow does not drop and rise again every time */
   if(pl.bow&&!pl.slung&&!tool&&!striking&&!P.path.length&&P.act?.type!=='fight'&&recently(P.netSwing,(P.swDur||0)*2))poseFight(pl,weaponKind(S.eq8[0]),2,pRot);
   if(wMesh?.userData.staff&&!tool)poseStaff(pl,walkAmt,walkPhase,(P.act&&P.act.type==='fight'||striking)&&!P.path.length?(P.swing?(now-P.swing)/P.swDur:2):null,runAmt);
+  layWhips(now);
   for(const m of mons){const g=m.r.g,dying=m.dead&&m.deadAt&&now-m.deadAt<900;g.visible=(!m.dead||dying)&&m.near!==false;if(!g.visible)continue;if(dying){const k=Math.max(0,(now-m.deadAt)/900);g.rotation.z=k*1.4;g.position.y=gh(m.x,m.y)-k*.6;continue}g.rotation.z=0;const mx=m.px+(m.x-m.px)*t,my=m.py+(m.y-m.py)*t;const lung=m.lungeT&&now-m.lungeT<280?Math.sin((now-m.lungeT)/280*Math.PI)*.16:0;g.position.set(mx+.5+Math.sin(m.rot||0)*lung,gh(mx,my),my+.5+Math.cos(m.rot||0)*lung);const mv=m.x!==m.px||m.y!==m.py;
     const tr=m.ag?Math.atan2(P.x-m.x,P.y-m.y):mv?Math.atan2(m.x-m.px,m.y-m.py):m.rot;m.rot=lerpAng(m.rot,tr,.15);g.rotation.y=m.rot;
     const lg=m.hitAt&&now-m.hitAt<300?Math.sin((now-m.hitAt)/300*Math.PI):0;g.position.x+=Math.sin(m.rot)*lg*.28;g.position.z+=Math.cos(m.rot)*lg*.28;const r=m.r,ph=now/110+m.sx;
@@ -2244,9 +2262,11 @@ function studioModel(it){
   if(it.swing!==undefined)poseFight(f,weaponKind(it.eq[0]),it.swing,0);
   if(it.aim||it.draw!==undefined)poseFight(f,weaponKind(it.eq[0]),it.draw??2,0);
   if(it.pose)for(const[n,v]of Object.entries(it.pose)){const [a,i,p]=n.split('.');f[a][+i][p].rotation.x=v}
+  if(f.whip){if(!f.whip.fighting)f.whip.hold(f);f.whip.update(f,it.time||0,{snap:true,ground:()=>0})}
   if(f.weapon?.userData.staff)poseStaff(f,it.walk!==undefined?1:0,it.walk||0,it.cast??null,it.run||0);
   return it.npc?f.g:(()=>{const g=f.g.clone(true);if(it.swing===undefined&&!(f.bow&&(it.aim||it.draw!==undefined)))g.rotation.y=0;
     if(f.cape)stillCape(g.children[f.g.children.indexOf(f.cape)],f.legs,it.walk===undefined?0:it.run?3.3:1.67,it.walk||0,f.cape);
+    const lash=g.getObjectByName('lash');if(lash)lash.geometry=lash.geometry.clone(); /* the player's own is laid again for the next pose */
     return new THREE.Group().add(g)})() /* wrapped: the stage places it, and the stance keeps its own offset inside */}
 globalThis.__dbg={stream,scene,camera,renderer};
 globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,houses:HOUSES,
@@ -2276,6 +2296,21 @@ globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,house
   work(type){let b=null,bd=1e9;for(let j=-30;j<=30;j++)for(let i=-30;i<=30;i++){const x=P.x+i,y=P.y+j,o=inb(x,y)&&obj[id(x,y)],d=Math.hypot(i,j);if(o&&o.t===type&&d<bd){bd=d;b={x,y,o}}}
     if(!b)return false;const at=[[0,1],[1,0],[-1,0],[0,-1]].map(([i,j])=>[b.x+i,b.y+j]).find(([x,y])=>passable(x,y));if(!at)return false;
     P.x=P.px=at[0];P.y=P.py=at[1];rEx=null;camT.set(P.x+.5,gh(P.x,P.y),P.y+.5);P.dir=pRot=Math.atan2(b.x-P.x,b.y-P.y);interact(b.x,b.y,b.o);P.path=[];if(type==='anvil'){P.act=null;dlg.classList.add('open')}return true},
+  /* your own whip, posed for a picture: walking or running in from behind for a second, then `k` of the way through
+     a strike (played up to it, as the game would), and drawn from the camera as it stands. `o.fx` shows its effects. */
+  whip(o={}){const face=o.face??0,speed=o.run?3.3:o.walk?1.67:0,weapon=weaponKind(S.eq8[0]),N=o.steps??30,x=P.x+.5,z=P.y+.5,T=performance.now();let now=T;
+    const set=(back,k,ph)=>{const px=x-Math.sin(face)*back,pz=z-Math.cos(face)*back;pl.g.position.set(px,hW(px,pz),pz);pl.g.rotation.set(0,face,0);
+      poseWalk(pl,ph,speed?1:0,false,o.run?1:0);if(k!==null)poseFight(pl,weapon,k,face,S.eq8[6]);layWhip(pl,now)};
+    pl.whip.reach=o.reach??1.35;pl.whip.aim=o.aim??.95;pl.whip.live=false;
+    for(let i=N;i>=0;i--){now+=33;set(speed*.033*i,o.k===undefined?null:2,-speed*.033*i*Math.PI*(o.run?.74:1))}
+    if(o.k!==undefined)for(let k=0;;k+=33/1500){now+=33;const at=Math.min(k,o.k);set(0,at,0);if(at>=o.k)break}
+    if(o.fx!==undefined){const to=_hit.set(x+Math.sin(face)*1.25,hW(x,z)+(o.aim??.95),z+Math.cos(face)*1.25);
+      spells.hits.forEach(h=>{h.live=h.mesh.visible=false});for(const kind of o.kinds)spells.hit(kind,to,now-o.fx,face);spells.update(now)}
+    else{spells.hits.forEach(h=>{h.live=h.mesh.visible=false})}
+    if(useComposer())composer.render();else renderer.render(scene,camera);
+    const g=pl.whip.mesh.geometry;return{lash:(g.drawRange.count===Infinity?g.userData.full:g.drawRange.count)/3,handle:pl.weapon.geometry.attributes.position.count/3}},
+  /* how long laying one lash takes, in milliseconds */
+  whipCost(n){const t0=performance.now();let now=t0;for(let i=0;i<n;i++){now+=16;layWhip(pl,now)}return(performance.now()-t0)/n},
   drawsOf(n){let c=0;[...remotes.values()][n].f.g.traverse(o=>{if(o.isMesh&&o.visible)c++});return c},
 
   walk(x,y){P.x=P.px=x;P.y=P.py=y;P.path=[];rEx=null},
@@ -2354,7 +2389,9 @@ const SFX=(()=>{let ac=null,muted=false;try{muted=localStorage.getItem('hm_mute'
     unlock(){ctx()},click(){tone(660,.05,'triangle',.05)},door(){noise(.14,.06);tone(95,.16,'triangle',.05,-30)},hit(){noise(.07,.16);tone(120,.08,'square',.07,-60)},miss(){noise(.12,.04)},hurt(){tone(90,.15,'sawtooth',.1,-40)},
     wildIn(){tone(73,1.1,'sawtooth',.06,-18);tone(110,.9,'triangle',.05,-30,.08);noise(.6,.025);tone(52,1.2,'sine',.12,-10,.02)},wildOut(){tone(392,.3,'sine',.04);tone(523,.45,'sine',.035,0,.14)},
     teleport(){noise(.35,.05);tone(280,.4,'sine',.07,640);tone(560,.35,'triangle',.04,420,.05)},sold(){tone(1320,.06,'square',.04);tone(1760,.1,'square',.04,0,.05);tone(1568,.14,'triangle',.05,0,.11)},
-    splash(){noise(.18,.05)},quest(){tone(392,.14,'triangle',.07);tone(587,.2,'triangle',.07,0,.12)},error(){tone(140,.09,'square',.028,-30)},
+    splash(){noise(.18,.05)},
+    /* a whip: the air parting as the lash goes over, then the snap */
+    crack(at=0){if(muted)return;const c=ctx();if(!c)return;noise(.22,.035,Math.max(0,at-.2));const t0=c.currentTime+at,len=(c.sampleRate*.07)|0,buf=c.createBuffer(1,len,c.sampleRate),ch=buf.getChannelData(0);for(let i=0;i<len;i++)ch[i]=(Math.random()*2-1)*(1-i/len)**6;const src=c.createBufferSource();src.buffer=buf;const f=c.createBiquadFilter();f.type='highpass';f.frequency.value=1500;const g=c.createGain();g.gain.value=.34;src.connect(f);f.connect(g);g.connect(c.destination);src.start(t0);tone(2400,.035,'triangle',.05,-2000,at)},quest(){tone(392,.14,'triangle',.07);tone(587,.2,'triangle',.07,0,.12)},error(){tone(140,.09,'square',.028,-30)},
     eat(){tone(300,.07,'sine',.09,-120);tone(240,.07,'sine',.08,-80,.08)},coin(){tone(1320,.06,'square',.04);tone(1760,.1,'square',.04,0,.05)},
     craft(){tone(880,.05,'triangle',.07);noise(.04,.05,0,.02)},level(){[523,659,784,1047].forEach((f,i)=>tone(f,.16,'triangle',.08,0,i*.07))},
     ach(){[784,988,1175,1568].forEach((f,i)=>tone(f,.18,'triangle',.08,0,i*.06))},die(){[392,330,262,196].forEach((f,i)=>tone(f,.22,'sawtooth',.06,0,i*.11))}}})();
@@ -2412,10 +2449,11 @@ function onGame(p){
     if(ak!==1){const m=srvMons.get(aid);if(m)m.lungeT=now;continue}
     const foe=tk===1?(tid===myId?P:remotes.get(tid)):srvMons.get(tid);
     if(aid===myId){const sp=wb().spd;P.swing=now;P.swDur=Math.min(sp*TICK*.8,1500);P.netSwing=now;P.threatT=now;if(foe)face(foe.x,foe.y)}
-    else{const r=remotes.get(aid);if(r){r.swingT=now;r.swingDur=Math.min(weaponKind(r.eq?.[0]).spd*TICK*.8,1500);r.foe=foe}}}return}
+    else{const r=remotes.get(aid);if(r){r.swingT=now;r.swingDur=Math.min(weaponKind(r.eq?.[0]).spd*TICK*.8,1500);r.foe=foe}}
+    whipStrike(aid,tk,tid)}return}
   if(p.t==='hits'){const now=performance.now();for(const[kind,hid,dmg,left]of p.list){
       const blow=landing.get(kind+':'+hid)?.shift(),at=now+(blow?.land??190);
-      if(blow?.fx&&dmg>0){const a=shotPos(...blow.from),b=shotPos(kind===0?0:1,hid);if(a&&b)spells.hit(blow.fx,hitPoint(a,b,_hit),at)}
+      if(blow?.fx&&dmg>0){const a=shotPos(...blow.from),b=shotPos(kind===0?0:1,hid);if(a&&b)spells.hit(blow.fx,hitPoint(a,b,_hit),at,Math.atan2(b.x-a.x,b.y-a.y))}
       if(kind===0){const m=srvMons.get(hid);if(!m)continue;splat(m.x,m.y,dmg,0,at);m.hp=left;m.ag=1;m.hitT=now;if(left<=0){m.dead=1;m.deadAt=at}} /* it falls when the blow gets there */
       else if(hid===myId){splat(P.x,P.y,dmg,1,at);P.hitT=at;S.hp=left;dirty=true}else{const r=remotes.get(hid);if(r)splat(r.x,r.y,dmg,1,at)}}return}
   if(p.t==='shots'){for(const[fromKind,fromId,toKind,toId,look]of p.list)spawnShot(fromKind,fromId,toKind,toId,look);return}

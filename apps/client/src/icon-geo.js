@@ -2,6 +2,7 @@
 // nobody; everything else is modelled here with the same kit, so the whole pack is lit and outlined alike.
 // Nothing here draws: a model comes back as one geometry already turned to face the camera (which looks down
 // -z), with its bounds. icons.js photographs it. Runs under node for the tests.
+import { whipStill, SEGMENTS, TOP } from './models/gear/whip.js';
 import { ARMOUR } from './models/gear/index.js';
 import { meleeGeo, MELEE_PIECES } from './models/gear/melee.js';
 import { rangedGeo, shaft, quiver, WOOD_LOOK, RANGED_PIECES } from './models/gear/ranged.js';
@@ -582,6 +583,22 @@ const misc = (name) => frame(soup().part(MISC[name]), name === 'coins' ? [10, 30
 /* ---------- which picture an item gets ---------- */
 const ORE_OF = { tin_ore: 'tin', copper_ore: 'copper', iron_ore: 'iron', coal: 'coal', cobalt_ore: 'cobalt', gold_ore: 'gold', gloomstone_ore: 'gloomstone', void_shard: 'void' };
 const ALIAS = { rough_gem: 'gem', small_net: 'net', fishing_rod: 'rod', burnt: 'burnt_fish', fletching_knife: 'knife' };
+// A whip is shown as it would hang on a peg: coiled, the handle at the lower right.
+const COIL = 0.41, SPAN = 0.148;
+function whip(kind) {
+  const nodes = new Float64Array((SEGMENTS + 1) * 3), scale = 1.3, dir = [-0.93, 0.37];
+  let x = 0, y = -COIL, turn = 0;
+  for (let i = 0; i <= SEGMENTS; i++) {
+    nodes.set([x, y, 0], i * 3);
+    const r = COIL * (1 - 0.74 * (i / SEGMENTS));
+    turn += (i ? 1 : 0.5) * (SPAN / r);
+    x = -Math.sin(turn) * r;
+    y = -Math.cos(turn) * r - (COIL - r) * 0.12;
+  }
+  const g = whipStill(kind, nodes, [-dir[0] * TOP * scale, -COIL - dir[1] * TOP * scale], dir, scale), Q = soup().add(g);
+  g.dispose();
+  return frame(Q, [-10, 12]);
+}
 const OLD_TIER = { rust: 2, grey: 3, dusk: 5 }, OLD_PIECE = { sword: 'longsword', dagger: 'dagger', mace: 'mace', axe: 'battleaxe' };
 
 /**
@@ -593,6 +610,7 @@ export function iconModel(key, def) {
   if (look) {
     const { family, piece, tier } = look;
     if (['head', 'body', 'legs', 'hands', 'feet', 'offhand', 'back'].includes(piece) && ARMOUR[family]) return armour(look, piece);
+    if (family === 'whip') return whip(look.material);
     if (family === 'metal' && MELEE_PIECES.includes(piece)) return melee(piece, tier);
     if (family === 'wood' && RANGED_PIECES.includes(piece)) return ranged(piece, tier);
     if (family === 'wood' && piece.startsWith('staff')) return staff(piece, tier);
