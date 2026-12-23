@@ -2139,6 +2139,9 @@ cv.addEventListener('pointermove',e=>{const p=ptrs.get(e.pointerId);if(!p)return
   if(ptrs.size===2){const[a,b]=[...ptrs.values()];dist=clamp(dist0*pinch0/(Math.hypot(a.x-b.x,a.y-b.y)||1),5,22)}else{if(Math.hypot(e.clientX-downX,e.clientY-downY)>9){drag=true;clearTimeout(lpT)}if(drag){yaw-=dx*.009;pitch=clamp(pitch+dy*.006,.22,1.35)}}});
 const upH=e=>{clearTimeout(lpT);const had=ptrs.delete(e.pointerId);if(had&&e.type==='pointerup'&&!drag&&!lpFired&&ptrs.size===0)tap(e.clientX,e.clientY)};
 cv.addEventListener('pointerup',upH);cv.addEventListener('pointercancel',upH);
+// The game acts on pointerup, so the click a phone makes afterwards must not exist: it would land on
+// whatever the tap just opened and shut it again (or press a button in it).
+cv.addEventListener('touchend',e=>{if(e.cancelable)e.preventDefault()},{passive:false});
 cv.addEventListener('wheel',e=>{e.preventDefault();dist=clamp(dist*(1+e.deltaY*.001),5,22)},{passive:false});
 addEventListener('keydown',e=>{if(e.key==='Escape'){if(dlg.classList.contains('open'))closeDlg();sheet.classList.remove('open')}if(dlg.classList.contains('open'))return;
   if(e.key==='ArrowLeft')yaw+=.12;if(e.key==='ArrowRight')yaw-=.12;if(e.key==='ArrowUp')pitch=clamp(pitch+.06,.22,1.35);if(e.key==='ArrowDown')pitch=clamp(pitch-.06,.22,1.35)});
