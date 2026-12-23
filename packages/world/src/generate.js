@@ -96,7 +96,9 @@ const WORKS=[
   npcAt('fletcher','Widow Anse','Fernwick',6,4),works('bench','Fernwick',7,6),works('brine_vat','Fernwick',-4,9),
   npcAt('spinner','Mother Tace','Larkhollow',-4,0),works('wheel','Larkhollow',-6,0),npcAt('shepherd','Hob the Shepherd','Larkhollow',4,4),works('larkhollow_stile','Larkhollow',9,4),
   works('kestrel_stile','Kestrelgate',0,-19),
-  npcAt('mason','Berrin the Mason','Pebblecross',-4,-2),works('basin','Pebblecross',-6,-2)];
+  npcAt('mason','Berrin the Mason','Pebblecross',-4,-2),works('basin','Pebblecross',-6,-2),
+  npcAt('boatman','Aud the Boatman','Reedholm',-6,-4),  npcAt('crofter','Widow Perrin','Mossbank',3,-4),  npcAt('watchman','Coll the Watchman','Kestrelgate',-7,3),  npcAt('slagger','Bettany Slag','Cinderlea',5,-4),  npcAt('orchardman','Old Fenwick','Aldermere',-7,4),  npcAt('trapper','Mag the Trapper','Reedholm',5,5),  npcAt('smuggler','Quiet Rell','Duskwater',-8,5),  npcAt('sawyer','Hew the Sawyer','Gorsefield',-4,3),
+  works('reed_dugout','Reedholm',-10,-3),works('moss_dugout','Mossbank',6,-4),works('soil_bed','Mossbank',-5,4),works('kestrel_ladder','Kestrelgate',-19,0),works('bracken_ladder','Brackenford',0,18),works('east_anvil','Cinderlea',13,-4),works('orchard_gate','Aldermere',-19,2),works('orchard_far','Stonereach',0,-19),works('depot','Stonereach',-12,13),works('traps','Reedholm',7,8),works('dusk_crevice','Duskwater',-18,4),works('gorse_crevice','Gorsefield',5,-6),works('planer','Gorsefield',-6,4),works('kiln','Embervale',-6,8)];
 /* rats come up behind the Thistlecombe tavern */
 export const CELLAR_RATS={home:'Thistlecombe',at:[[-12,9],[-11,10],[-13,8],[-10,11],[-12,11],[-14,10]]};
 

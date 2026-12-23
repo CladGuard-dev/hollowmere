@@ -182,6 +182,12 @@ export const recipes: In<typeof Recipe>[] = [
   { key: 'spin_linen', skill: 'crafting', station: 'wheel', level: 1, xp: 33, inputs: [{ item: 'linen_thread', qty: 3 }], output: { item: 'linen_cloth', qty: 2 } },
   { key: 'spin_woolweave', skill: 'crafting', station: 'wheel', level: 10, xp: 54, inputs: [{ item: 'woolweave_thread', qty: 3 }], output: { item: 'woolweave_cloth', qty: 2 } },
   { key: 'crush_tin_arrowheads', skill: 'smithing', station: 'basin', level: 1, xp: 6, inputs: [{ item: 'tin_ore', qty: 1 }], output: { item: 'tin_arrowheads', qty: 15 } },
+  { key: 'sow_potato_seed', skill: 'farming', station: 'soil_bed', level: 1, xp: 4, inputs: [{ item: 'potato', qty: 1 }], output: { item: 'potato_seed', qty: 1 } },
+  { key: 'sow_cabbage_seed', skill: 'farming', station: 'soil_bed', level: 10, xp: 4, inputs: [{ item: 'cabbage', qty: 1 }], output: { item: 'cabbage_seed', qty: 1 } },
+  { key: 'planer_ironwood_shafts', skill: 'fletching', station: 'planer', level: 29, xp: 34, inputs: [{ item: 'ironwood_logs', qty: 1 }], output: { item: 'ironwood_shafts', qty: 18 }, tool: 'knife' },
+  { key: 'planer_silverbark_shafts', skill: 'fletching', station: 'planer', level: 39, xp: 42, inputs: [{ item: 'silverbark_logs', qty: 1 }], output: { item: 'silverbark_shafts', qty: 18 }, tool: 'knife' },
+  { key: 'planer_ghostwood_shafts', skill: 'fletching', station: 'planer', level: 49, xp: 50, inputs: [{ item: 'ghostwood_logs', qty: 1 }], output: { item: 'ghostwood_shafts', qty: 18 }, tool: 'knife' },
+  { key: 'kiln_orbs', skill: 'firemaking', station: 'kiln', level: 20, xp: 40, inputs: [{ item: 'rough_gem', qty: 1 }, { item: 'coal', qty: 2 }], output: { item: 'blank_orb', qty: 2 } },
   ...fishingRecipes,
 ];
 
