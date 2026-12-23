@@ -259,6 +259,10 @@ describe('items in play', () => {
     await gp.idle();
     expect(pl.has('coins')).toBe(100);
     expect(pl.last('bank')!.slots).toEqual([]);
+    // Only asking for the bank brings its screen up; later changes must not reopen a screen the player has shut.
+    expect(pl.last('bank')!.open).toBeUndefined();
+    gp.handle(pl.p, { t: 'bank', seq: 4, action: 'open' });
+    expect(pl.last('bank')!.open).toBe(true);
   });
 });
 

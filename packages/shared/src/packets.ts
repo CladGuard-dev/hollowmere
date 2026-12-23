@@ -73,7 +73,7 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('chat'), from: z.string(), channel: z.enum(['local', 'global', 'system']), text: z.string() }),
   /** Full snapshot of the pack and worn items, sent after every change. */
   z.object({ t: z.literal('items'), inv: z.array(z.tuple([z.number().int(), z.string(), z.number().int()])), equip: z.array(z.tuple([z.number().int(), z.string()])) }),
-  z.object({ t: z.literal('bank'), slots: z.array(z.tuple([z.number().int(), z.string(), z.number().int()])) }),
+  z.object({ t: z.literal('bank'), open: z.boolean().optional(), slots: z.array(z.tuple([z.number().int(), z.string(), z.number().int()])) }),
   /** A shop the player has opened: its stock as [item, price] pairs and the rate it buys pack items at. */
   z.object({ t: z.literal('shop'), shop: z.string(), name: z.string(), stock: z.array(z.tuple([z.string(), z.number().int()])), buyRate: z.number(),
     /** Exchange only, where prices move with each unit: the cost of ten of each stocked item, and what each pack

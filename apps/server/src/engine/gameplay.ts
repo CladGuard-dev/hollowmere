@@ -120,8 +120,9 @@ export class Gameplay {
     p.gear = next;
     for (const o of this.engine.players.values()) if (o.visible.has(p.id)) o.send({ t: 'gear', id: p.id, eq });
   }
-  private sendBank(p: PlayerState, d: PlayerData) {
-    p.send({ t: 'bank', slots: d.inv.bank.flatMap((s, i) => (s ? [[i, s.item, s.qty] as [number, string, number]] : [])) });
+  /** `open` brings the bank screen up; without it this only refreshes a screen the player still has open. */
+  private sendBank(p: PlayerState, d: PlayerData, open = false) {
+    p.send({ t: 'bank', ...(open ? { open } : {}), slots: d.inv.bank.flatMap((s, i) => (s ? [[i, s.item, s.qty] as [number, string, number]] : [])) });
   }
   /** Runs item work for one player strictly in order, and tracks it so tests and shutdown can wait for it. */
   private queue<T>(p: PlayerState, d: PlayerData, work: () => Promise<T>) {
@@ -425,7 +426,7 @@ export class Gameplay {
   }
 
   private openBank(p: PlayerState, d: PlayerData) {
-    this.sendBank(p, d);
+    this.sendBank(p, d, true);
   }
 
   /* The Grand Trade Exchange: a living market kept by the brokers of Varnholt. Stock is
