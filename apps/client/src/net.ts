@@ -48,7 +48,12 @@ function open() {
     else if (p.t === 'chat') handlers.chat(p.from, p.channel, p.text);
     else if (p.t === 'error') handlers.error(p.code, p.message);
     else if (handlers.game && p.t !== 'pong') handlers.game(p);
-    if (p.t === 'kick') { wantOnline = p.reason !== 'logged_in_elsewhere'; handlers.closed(p.reason); }
+    if (p.t === 'kick') {
+      wantOnline = p.reason !== 'logged_in_elsewhere';
+      // Nothing more is coming on this socket; letting its close run too would report the same thing twice.
+      if (!wantOnline && ws === sock) { ws = null; NET.online = false; sock.close(); }
+      handlers.closed(p.reason);
+    }
   };
   sock.onclose = async (ev) => {
     if (ws !== sock) return;
@@ -56,8 +61,17 @@ function open() {
     if (!wantOnline || ev.code === 4001) return handlers?.closed(ev.code === 4001 ? 'logged_in_elsewhere' : 'closed');
     // Reconnect with a fresh access token, backing off up to 10 s.
     handlers?.closed('reconnecting');
-    await new Promise((r) => setTimeout(r, Math.min(10_000, 500 * 2 ** retry++)));
-    try { access = (await api<{ accessToken: string }>('/auth/refresh')).accessToken; open(); } catch { wantOnline = false; handlers?.closed('session_expired'); }
+    for (;;) {
+      await new Promise((r) => setTimeout(r, Math.min(10_000, 500 * 2 ** retry++)));
+      if (!wantOnline || ws !== sock) return;
+      try { access = (await api<{ accessToken: string }>('/auth/refresh')).accessToken; break; }
+      catch (e) {
+        // Only a refused session ends it. A server that is down or restarting is worth waiting for.
+        const status = (e as { status?: number }).status;
+        if (status === 401 || status === 403) { wantOnline = false; return handlers?.closed('session_expired'); }
+      }
+    }
+    if (wantOnline && ws === sock) open();
   };
 }
 
@@ -73,6 +87,8 @@ export const NET = {
   async resume() { try { access = (await api<{ accessToken: string }>('/auth/refresh')).accessToken; return true; } catch { return false; } },
   async logout() { wantOnline = false; ws?.close(); NET.online = false; await api('/auth/logout').catch(() => {}); access = null; },
   hasSession() { return access != null; },
+  /** Whether the game server answers, for the start screen. */
+  async up() { try { return !!(await (await fetch(base + '/healthz')).json() as { ok?: boolean }).ok; } catch { return false; } },
   async highscores() { const r = await fetch(base + '/highscores'); if (!r.ok) throw new Error('Could not load the highscores.'); return r.json(); },
   async forumGet(path: string) { const r = await fetch(base + '/forum' + path); const d = (await r.json().catch(() => ({}))) as { message?: string }; if (!r.ok) throw new Error(d.message ?? 'Forum request failed'); return d as never; },
   async forumPost(path: string, body: unknown) { const r = await fetch(base + '/forum' + path, { method: 'POST', headers: { 'content-type': 'application/json', ...(access ? { authorization: `Bearer ${access}` } : {}) }, body: JSON.stringify(body) }); const d = (await r.json().catch(() => ({}))) as { message?: string }; if (!r.ok) throw new Error(d.message ?? 'Forum request failed'); return d as never; },

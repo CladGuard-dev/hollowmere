@@ -120,8 +120,9 @@ export class Gameplay {
     p.gear = next;
     for (const o of this.engine.players.values()) if (o.visible.has(p.id)) o.send({ t: 'gear', id: p.id, eq });
   }
-  private sendBank(p: PlayerState, d: PlayerData) {
-    p.send({ t: 'bank', slots: d.inv.bank.flatMap((s, i) => (s ? [[i, s.item, s.qty] as [number, string, number]] : [])) });
+  /** `open` brings the bank screen up; without it this only refreshes a screen the player still has open. */
+  private sendBank(p: PlayerState, d: PlayerData, open = false) {
+    p.send({ t: 'bank', ...(open ? { open } : {}), slots: d.inv.bank.flatMap((s, i) => (s ? [[i, s.item, s.qty] as [number, string, number]] : [])) });
   }
   /** Runs item work for one player strictly in order, and tracks it so tests and shutdown can wait for it. */
   private queue<T>(p: PlayerState, d: PlayerData, work: () => Promise<T>) {
@@ -235,6 +236,12 @@ export class Gameplay {
         await this.quests.saveTask(characterId, t);
       }
       d.tasks.sort((a, b) => a.slot - b.slot);
+    }
+    // Boards rolled before levels were checked: swap out, free, anything impossible and not yet started.
+    for (const t of d.tasks.filter((x) => !this.canTask(d, x.stat) && (d.counters.get(x.stat) ?? 0) <= x.base)) {
+      const fresh = this.rollTask(d, t.slot);
+      d.tasks = d.tasks.map((x) => (x.slot === t.slot ? fresh : x));
+      await this.quests.saveTask(characterId, fresh);
     }
     this.sendQuests(p, d);
     p.send({ t: 'skills', xp: Object.fromEntries(Object.entries(xp).map(([k, v]) => [k, Math.floor(v)])), hp: d.hp });
@@ -419,7 +426,7 @@ export class Gameplay {
   }
 
   private openBank(p: PlayerState, d: PlayerData) {
-    this.sendBank(p, d);
+    this.sendBank(p, d, true);
   }
 
   /* The Grand Trade Exchange: a living market kept by the brokers of Varnholt. Stock is
@@ -839,9 +846,23 @@ export class Gameplay {
     if (c.kind === 'have' && this.countHeld(d, c.item) >= c.qty) return this.completeStep(p, d);
   }
 
+  private canTask(d: PlayerData, stat: string): boolean {
+    const has = (skill: string, level: number) => this.level(d, skill) >= level;
+    if (stat.startsWith('kill_')) {
+      const npc = this.game.npcs.find((n) => `kill_${n.key}` === stat);
+      return !npc || npc.combatLevel <= this.combat.combatLevel(d.xp) * 2;
+    }
+    const node = this.game.nodes.find((n) => `gather_${n.key}` === stat);
+    if (node) return has(node.skill, node.level);
+    const recipe = this.game.recipes.find((r) => r.key === stat);
+    // Including whatever has to be gathered to make it.
+    return !recipe || (has(recipe.skill, recipe.level) && recipe.inputs.every((i) => this.game.nodes.filter((n) => n.product === i.item).every((n) => has(n.skill, n.level))));
+  }
+
   private rollTask(d: PlayerData, slot: number): TaskRow {
     const avoid = new Set(d.tasks.filter((t) => t.slot !== slot).map((t) => t.stat));
-    const pool = this.game.taskTemplates.filter((t) => !avoid.has(t.stat));
+    // Only work this character can do today: a swap costs renown, so an impossible task would sit for good.
+    const pool = this.game.taskTemplates.filter((t) => !avoid.has(t.stat) && this.canTask(d, t.stat));
     const tpl = pool[Math.floor(this.rand() * pool.length)] ?? this.game.taskTemplates[0]!;
     const n = tpl.min + Math.floor(this.rand() * (tpl.max - tpl.min + 1));
     return { slot, stat: tpl.stat, n, base: d.counters.get(tpl.stat) ?? 0, text: tpl.text.replace('{n}', String(n)), coins: tpl.coinsPer * n, xp: tpl.xpPer * n, skill: tpl.skill, renown: tpl.renown };
@@ -1559,7 +1580,8 @@ export class Gameplay {
         return true;
       }, () => {
         if (burnt) return this.say(p, 'You burn it.', 'bad');
-        this.say(p, `You make ${this.game.itemMap.get(r.output!.item)?.name.toLowerCase()}.`);
+        const made = this.game.itemMap.get(r.output!.item)?.name.toLowerCase();
+        this.say(p, a.kind === 'cook' ? `You cook the ${made}.` : `You smelt a ${made}.`);
         if (r.output) this.bg(p, this.bump(p, d, `${a.kind === 'cook' ? 'cook' : 'smelt'}_${r.output.item}`));
         return this.grantXp(p, d, r.skill, r.xp);
       });
