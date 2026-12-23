@@ -114,6 +114,55 @@ const STRIKES = {
     for (let i = 0; i < 10 - st * 2; i++) { const a = i * 2.4, q = 0.08 + st * 0.11 + rnd(i, 15) * 0.09, z = 0.078 - st * 0.014 - rnd(i, 16) * 0.024; P.lump([Math.cos(a) * q, (rnd(i, 17) - 0.5) * 0.18 - st * 0.04, Math.sin(a) * q], z, z * 0.75, z, i % 2 ? 0x9a8a6c : 0x766850, GLOW(0.7), 0.6, i + 5); }
   },
 };
+/* Whips. These are turned to face the way the blow goes (+z), so each reads as the end of a lash. */
+/** A jagged thread from a to b, `w` thick. */
+function jag(P, a, b, n, out, w, col, k, seed) {
+  let p = a;
+  for (let i = 1; i <= n; i++) {
+    const t = i / n, q = a.map((v, j) => v + (b[j] - v) * t + (i < n ? (rnd(i, seed + j * 5) - 0.5) * out : 0));
+    tube(P, [[...p, w], [...q, w * 0.75]], 3, col, k);
+    p = q;
+  }
+}
+/** A flat crescent sweeping from behind and above down into the blow. */
+function sweep(P, st, outer, inner, width, col, core) {
+  const n = 14, from = st * 0.22;
+  const at = (i, wide) => { const t = from + (1 - from) * (i / n), a = 2.3 * (1 - t) - 0.15, r = outer - wide * width * Math.sin(t * Math.PI) ** 0.7; return [-0.25 * (1 - t) ** 2, Math.sin(a) * r * 0.75, Math.cos(a) * r - inner]; };
+  for (let i = 0; i < n; i++) {
+    P.quad(at(i, 0), at(i + 1, 0), at(i + 1, 0.4), at(i, 0.4), core, GLOW(1.4));
+    P.quad(at(i, 0.4), at(i + 1, 0.4), at(i + 1, 1), at(i, 1), col, GLOW(1));
+  }
+}
+const sparks = (P, st, n, col, reach) => shards(P, st, { n, col, k: 1.3, len: 0.07, r: 0.012, reach, lift: 0.3 });
+const WHIP_STRIKES = {
+  whip_bonespine(P, st) { // a pale crack across the air, and bone dust
+    if (st < 2) { jag(P, [-0.3, 0.14, 0], [0.02, 0, 0], 4, 0.09, 0.011 - st * 0.004, 0xd8ceb2, 1.1, 3); jag(P, [0.02, 0, 0], [0.27, -0.17, 0], 4, 0.09, 0.009 - st * 0.003, 0xd8ceb2, 1, 8); }
+    for (let i = 0; i < 9 - st * 2; i++) { const a = i * 2.4, q = 0.07 + st * 0.11 + rnd(i, 21) * 0.08, z = 0.05 - st * 0.009 - rnd(i, 22) * 0.018; P.lump([Math.cos(a) * q, (rnd(i, 23) - 0.4) * 0.2 - st * 0.05, Math.sin(a) * q * 0.6], z, z * 0.75, z, i % 2 ? 0x9c927a : 0x6e6654, GLOW(0.6), 0.6, i + 2); }
+  },
+  whip_blightthorn(P, st) { // flecks of green sap flung off the thorns
+    for (let i = 0; i < 12 - st * 2; i++) {
+      const a = i * 2.4, q = (0.08 + st * 0.13) * (0.5 + rnd(i, 31)), up = (rnd(i, 32) - 0.35) * 0.3 - st * st * 0.06, r = 0.024 * (0.5 + rnd(i, 33)) * (1 - st * 0.25);
+      const p = [Math.cos(a) * q, up, Math.sin(a) * q * 0.7];
+      tube(P, [[p[0] * 0.75, p[1] * 0.75 + 0.02, p[2] * 0.75, 0.002], [...p, r], [p[0] * 1.05, p[1] * 1.05 - r, p[2] * 1.05, 0.002]], 4, i % 3 ? 0x7fa832 : 0x4e7420, 0.9);
+    }
+  },
+  whip_riftfang(P, st) { // a short teal slash and splinters of it
+    if (st < 2) tube(P, [[-0.28, 0.2, -0.05, 0.002], [0, 0, 0.02, 0.03 - st * 0.012], [0.24, -0.2, -0.05, 0.002]], 4, 0x3fd8d0, 1.4);
+    sparks(P, st, 9, [0x2fbdbd, 0x86f0e8], 0.34);
+  },
+  whip_stormrune(P, st) { // short forks of lightning and a few gold sparks
+    for (let i = 0; i < 5 - st; i++) { const a = i * 2.4 + st, e = (rnd(i, 41) - 0.5) * 1.6, q = 0.24 + st * 0.08 + rnd(i, 42) * 0.14; jag(P, [0, 0, 0], [Math.cos(a) * Math.cos(e) * q, Math.sin(e) * q, Math.sin(a) * Math.cos(e) * q], 4, 0.13, 0.014 - st * 0.003, i % 2 ? 0x2fd6d0 : 0x8af8f0, 1.3, i * 7 + st); }
+    sparks(P, st, 12, [0xf0c058, 0xc88a2a], 0.5);
+  },
+  sweep_riftfang(P, st) { sweep(P, st, 0.78, 0.66, 0.09, 0x0e5450, 0x3fc8c0); },
+  sweep_stormrune(P, st) { // the wide sweep, lightning riding its edge
+    sweep(P, st, 0.92, 0.74, 0.28, 0x0c5258, 0x45d0cc);
+    const edge = (t) => { const a = 2.3 * (1 - t) - 0.15; return [0.03 - 0.25 * (1 - t) ** 2, Math.sin(a) * 0.96 * 0.75, Math.cos(a) * 0.96 - 0.74]; };
+    for (let i = st; i < 4; i++) jag(P, edge(i / 4), edge((i + 1) / 4), 4, 0.17, 0.016, 0x4ff0e8, 1.25, i * 11 + st);
+    for (let i = 0; i < 9 - st * 2; i++) { const [x, y, z] = edge(0.35 + rnd(i, 51) * 0.65), up = (rnd(i, 52) - 0.3) * 0.2; tube(P, [[x, y + up, z + st * 0.07, 0.009], [x, y + up * 1.7, z + 0.07 + st * 0.11, 0.001]], 3, 0xf0c058, 1.4); }
+  },
+};
+Object.assign(STRIKES, WHIP_STRIKES);
 const built = new Map();
 /** The shared geometry of a spell's part: 'core', 'trail', 'cloud', or 'burst' at one of its three steps. */
 export function spellGeo(part, el, stage = 0) {
@@ -175,11 +224,11 @@ export function makeSpells(scene) {
     slots,
     hits,
     /** A hit of `kind` ('blade', 'arrow' or 'blunt') at `at` (copied), shown from time `t0`. */
-    hit(kind, at, t0) {
+    hit(kind, at, t0, yaw = 0) {
       let s = null;
       for (const q of hits) if (!q.live) { s = q; break; }
       if (!s) s = hits[nextHit++ % POOL];
-      s.kind = kind; s.t0 = t0; s.live = true; s.mesh.visible = false; s.mesh.position.copy(at);
+      s.kind = STRIKES[kind] ? kind : 'blade'; s.mat.blending = s.kind.startsWith('sweep_') ? THREE.AdditiveBlending : THREE.NormalBlending; s.mesh.rotation.y = yaw; s.t0 = t0; s.live = true; s.mesh.visible = false; s.mesh.position.copy(at);
     },
     cast(el, from, to, now, delay = 0, staff = null, dur = FLIGHT) {
       if (!CORE[el]) el = 'magic';
@@ -199,8 +248,8 @@ export function makeSpells(scene) {
         const open = 1 - (1 - k) * (1 - k);
         s.mesh.visible = true;
         s.mesh.geometry = spellGeo('strike', s.kind, k < 0.25 ? 0 : k < 0.6 ? 1 : 2);
-        s.mesh.scale.setScalar(SIZE * (0.75 + open * 0.45));
-        s.mat.opacity = k < 0.55 ? 1 : (1 - k) / 0.45;
+        s.mesh.scale.setScalar(SIZE * (s.kind.startsWith('sweep_') ? 0.9 + open * 0.2 : 0.75 + open * 0.45));
+        s.mat.opacity = (k < 0.55 ? 1 : (1 - k) / 0.45) * (s.kind.startsWith('sweep_') ? 0.8 : 1); // a sweep is light, not a sheet
       }
       for (const s of slots) {
         if (!s.live) continue;

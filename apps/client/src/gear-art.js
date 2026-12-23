@@ -193,6 +193,24 @@ export function drawGearIcon(g, it) {
       return;
     }
   }
+  if (piece === 'whip') { // coiled, the handle at the lower right
+    g.lineCap = 'round';
+    for (const [width, colour] of [[4.4, OL], [2.4, C]]) {
+      g.lineWidth = width;
+      g.strokeStyle = colour;
+      g.beginPath();
+      for (let i = 0; i <= 60; i++) {
+        const a = Math.PI / 2 + i * 0.19, r = 11 - i * 0.14;
+        g[i ? 'lineTo' : 'moveTo'](15 + Math.cos(a) * r, 15 + Math.sin(a) * r);
+      }
+      g.stroke();
+    }
+    g.lineWidth = 1.6;
+    P(g, [[14, 24], [27, 26], [26.4, 30], [13.6, 28]], look.material === 'blightthorn' ? '#5a3e26' : '#2e2226');
+    g.fillStyle = T;
+    g.fillRect(14, 23, 3, 6.4);
+    return;
+  }
   if (piece.startsWith('staff')) {
     const el = piece.split('_')[1];
     g.save();

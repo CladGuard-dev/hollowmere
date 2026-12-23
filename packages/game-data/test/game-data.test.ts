@@ -60,6 +60,20 @@ describe('game data', () => {
     });
   });
 
+  it('has four whips, at levels 60, 75, 90 and 99, that only drop from creatures', () => {
+    const whips = d.items.filter((i) => i.equip?.weaponType === 'whip');
+    expect(whips.map((i) => i.equip!.requires.map((q) => `${q.skill} ${q.level}`).join())).toEqual([60, 75, 90, 99].map((l) => `attack ${l},strength ${l}`));
+    whips.forEach((w, i) => {
+      expect(w.equip!.twoHanded).toBe(false);
+      expect(d.recipes.some((r) => r.output?.item === w.key)).toBe(false);
+      expect(d.npcs.filter((n) => n.drops.some((x) => x.item === w.key))).toHaveLength(1);
+      if (i) expect(w.equip!.strength).toBeGreaterThan(whips[i - 1]!.equip!.strength);
+    });
+    // better than any other one-handed weapon, but a two-hander of its tier still does more over time
+    const rate = (k: string) => it_(k).equip!.strength / it_(k).equip!.speedTicks!;
+    for (const k of ['dagger', 'shortsword', 'longsword', 'mace']) expect(rate('blightthorn_whip')).toBeGreaterThan(rate(`voidalloy_${k}`));
+    expect(rate('blightthorn_whip')).toBeLessThan(rate('voidalloy_twohander'));
+  });
   it('gives every material a source in the game', () => {
     const made = new Set(d.recipes.filter((r) => r.output).map((r) => r.output!.item));
     const gathered = new Set(d.nodes.map((n) => n.product));

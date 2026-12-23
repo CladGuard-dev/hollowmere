@@ -212,6 +212,13 @@ export function guideBlocks() {
     weapon('ash_staff', `One hand. Casts ${item('ash_staff').equip.range} tiles with no ammunition.`),
   ].join('')}</tbody></table>`;
 
+  // whips are found, never made: their levels, speed and who drops them all come from the data
+  const whips = game.items.filter((i) => i.equip?.weaponType === 'whip').sort((a, b) => a.equip.requires[0].level - b.equip.requires[0].level);
+  const hunters = [...new Set(game.npcs.filter((n) => n.drops.some((d) => whips.some((w) => w.key === d.item))).map((n) => n.name.toLowerCase()))];
+  if (whips.some((w) => game.recipes.some((r) => JSON.stringify(r).includes(`"${w.key}"`)))) throw new Error('site-data: a whip can now be made; the guide says it cannot');
+  const many = (n) => (n.endsWith('beast') || n.endsWith('wraith') || n.endsWith('drake') ? `${n}s` : n);
+  const whipRows = `<h4>Whips</h4><p>One hand, ${speed(whips[0].key)} s a strike, quick and accurate, with room for a shield. They cannot be made: they are rare drops from ${list(hunters.map(many))} in the Deepwild.</p><ul class="whips">${whips.map((w) => `<li>${named(w.key)} <small>Attack and Strength ${w.equip.requires[0].level}</small></li>`).join('')}</ul>`;
+
   const boss = map.monsters.find((m) => m.boss);
   const first = map.monsters.filter((m) => !m.aggressive);
   const beasts = `<p>${list(first.map((m) => `${m.name.toLowerCase()} (level ${m.level})`)).replace(/^./, (c) => c.toUpperCase())} never attack first, so they are good to practise on. The only boss is the <b>${esc(boss.name)}</b> (level ${boss.level}), ${boss.deep ? `at Deepwild level ${boss.deep[0]}` : `near ${boss.safe[0]}`}. The <a href="/map">world map</a> shows where everything lives.</p>`;
@@ -220,7 +227,7 @@ export function guideBlocks() {
 
   const teleports = `<table class="tp"><thead><tr><th scope="col">Teleport to</th><th scope="col">Kind</th><th scope="col">Magic level</th></tr></thead><tbody>${tp.map((t) => `<tr><th scope="row">${esc(t.name)}</th><td>${t.type[0].toUpperCase() + t.type.slice(1)}</td><td>${t.level}</td></tr>`).join('')}</tbody></table>`;
 
-  return { facts, blocks: { starter, tools, skills, strip, tiers, needs, weights, weapons, beasts, crops, teleports }, icons: [...icons].sort() };
+  return { facts, blocks: { starter, tools, skills, strip, tiers, needs, weights, weapons: weapons + whipRows, beasts, crops, teleports }, icons: [...icons].sort() };
 }
 
 /** guide.html with every <!--gen:x--> block and data-f="x" number brought up to date. */

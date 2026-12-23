@@ -4,10 +4,11 @@
 //                arm(U, F, w, side, armX, x, gloved), hands(F, g, side, armX, x), legs(T, S, w, side, x, k),
 //                feet(S, w, side, x, k), shield(P, w, armX, x), cape(P, w, x)
 //     where P/U/F/T/S are the bone geometries being written and x is figure.js's figure context.
-//   WEAPONS[fam](piece, tier): the held geometry, or null to leave it to the game's own weapon table.
+//   WEAPONS[fam](piece, tier, material): the held geometry, or null to leave it to the game's own weapon table.
 // Posing: grip.js sets a hand on any point (solveArm) and lays a held thing along a direction (holdAlong); a
 // weapon's origin is HAND in the leading forearm. twohand.js carries and swings the two-handed melee weapons on
-// top of it. Bows and crossbows are posed by bowpose.js, staves by castpose.js.
+// top of it. Bows and crossbows are posed by bowpose.js, staves by castpose.js, whips (handle and
+// moving lash) by whip.js.
 import { pack, modelMat } from '../kit.js';
 import * as metal from './metal.js';
 import { meleeGeo } from './melee.js';
@@ -15,11 +16,12 @@ import * as hide from './hide.js';
 import * as fabric from './fabric.js';
 import { rangedGeo } from './ranged.js';
 import { staffGeo } from './staves.js';
+import { whipGeo } from './whip.js';
 
 export const ARMOUR = { metal, hide, fabric };
 /* wood makes staves, bows and crossbows: each module answers only for its own pieces */
-export const WEAPONS = { metal: meleeGeo, wood: (piece, tier) => staffGeo(piece, tier) || rangedGeo(piece, tier) };
-export const weaponGeo = (look) => (look && WEAPONS[look.family]?.(look.piece, look.tier)) || null;
+export const WEAPONS = { metal: meleeGeo, wood: (piece, tier) => staffGeo(piece, tier) || rangedGeo(piece, tier), whip: (piece, tier, material) => whipGeo(material) };
+export const weaponGeo = (look) => (look && WEAPONS[look.family]?.(look.piece, look.tier, look.material)) || null;
 
 /** A shield on its own, centred on its grip and facing -x: for the screenshot studio. */
 export function shieldPreview(fam, tier, heavy) {
