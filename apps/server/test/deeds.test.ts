@@ -71,7 +71,7 @@ describe('deeds and renown', () => {
       for (const s of q.steps) {
         const c = s.check;
         if (c.kind === 'talk' || c.kind === 'deliver') expect(() => beside(c.npc, c.home!), q.id).not.toThrow();
-        if (c.kind === 'stat') expect(c.stat === 'fires' || data.nodes.some((x) => c.stat === `gather_${x.key}`) || data.npcs.some((x) => c.stat === `kill_${x.key}`), `${q.id} ${c.stat}`).toBe(true);
+        if (c.kind === 'stat') expect(c.stat === 'fires' || data.recipes.some((x) => (c.stat === `make_${x.key}` && !['ground', 'range_or_fire', 'furnace'].includes(x.station)) || (x.output && ((x.station === 'furnace' && c.stat === `smelt_${x.output.item}`) || (x.station === 'range_or_fire' && c.stat === `cook_${x.output.item}`)))) || data.nodes.some((x) => c.stat === `gather_${x.key}`) || data.npcs.some((x) => c.stat === `kill_${x.key}`), `${q.id} ${c.stat}`).toBe(true);
       }
     }
   });
