@@ -6,6 +6,7 @@ import type { ItemService } from '../items/service.js';
 import * as L from '../items/logic.js';
 import type { Revel } from './revel.js';
 import type { Fair } from './fair.js';
+import type { Wardenry } from './wardenry.js';
 import { createMemoryProgress, type ProgressService } from './progress.js';
 import { createMemoryFarming, type FarmingService } from './farming.js';
 import { createMemoryDeeds, type DeedRow, type DeedService } from './deeds.js';
@@ -15,7 +16,7 @@ import type { GameEngine, PlayerState } from './engine.js';
 import { DRIFT_MAX, DRIFT_MIN, Market, type MarketEntry } from './market.js';
 import { createTradeLog, type TradeLog } from './trades.js';
 import { createMemoryReports, type ReportsService } from '../forum/reports.js';
-import { Combat, type Style } from './combat.js';
+import { Combat, type Style, type Monster } from './combat.js';
 import { beltTools } from './belt.js';
 import { checkedFilter, createMemoryPrefs, type PrefsService } from './prefs.js';
 import { applyPreset, presetName, snapshot, type Missing, type Preset } from '../items/presets.js';
@@ -104,6 +105,8 @@ export class Gameplay {
   readonly combat: Combat;
   /** The Revel Hall (engine/revel.ts), where the server has one. */
   revel: Revel | null = null;
+  /** The Warden Masters (engine/wardenry.ts), where the server has them. */
+  wardenry?: Wardenry;
   /** The Solstice Fair (engine/fair.ts), where the server has one. */
   fair: Fair | null = null;
   private pending = new Set<Promise<unknown>>();
@@ -284,6 +287,7 @@ export class Gameplay {
     const changes: [number, 'depleted' | 'fire'][] = [...[...this.depleted.keys()].map((k) => [k, 'depleted'] as [number, 'depleted']), ...[...this.fires.keys()].map((k) => [k, 'fire'] as [number, 'fire'])];
     if (changes.length) p.send({ t: 'objects', changes });
     await this.fair?.join(p, d);
+    await this.wardenry?.join(p, d);
   }
   async leave(id: number) {
     this.cancelTrade(id, true);
@@ -294,6 +298,7 @@ export class Gameplay {
       this.combat.leave(id);
       this.revel?.leave(id);
       this.fair?.leave(id);
+      this.wardenry?.leave(id);
       // Queued work can queue more (a reward awards XP), so wait until the chain stops growing.
       for (let last: Promise<unknown> | null = null; last !== d.chain;) await (last = d.chain);
     }
@@ -388,6 +393,7 @@ export class Gameplay {
       case 'taskswap': return this.bg(p, this.swapTask(p, d, pk.slot));
       case 'trade': return this.trade(p, d, pk);
       case 'fair': return this.fair?.handle(p, d, pk);
+      case 'warden': return this.wardenry?.handle(p, d, pk);
       case 'revel':
       case 'cracker': return this.revel?.handle(p, d, pk);
       case 'pickup': return this.pickup(p, d, pk.groundId);
@@ -1542,6 +1548,13 @@ export class Gameplay {
     return null;
   }
 
+  levelOf(d: PlayerData, skill: string) {
+    return this.level(d, skill);
+  }
+  combatLevelOf(d: PlayerData) {
+    return this.combat.combatLevel(d.xp);
+  }
+
   /** Grants XP in order with the player's other item work. */
   awardXp(p: PlayerState, d: PlayerData, skill: string, amount: number) {
     this.bg(p, this.queue(p, d, () => this.grantXp(p, d, skill, amount)));
@@ -1562,9 +1575,11 @@ export class Gameplay {
     return this.queue(p, d, () => this.evaluate(p, d));
   }
   /** Called by combat when a monster dies: the player who dealt the most damage earns the kill. */
-  onKill(p: PlayerState, kind: string) {
+  onKill(p: PlayerState, m: Monster) {
     const d = this.data.get(p.id);
     if (!d) return;
+    this.wardenry?.onKill(p, d, m);
+    const kind = m.def.key.replace(/^elder_/, '');
     this.bg(p, this.bump(p, d, 'kills'));
     this.bg(p, this.bump(p, d, `kill_${kind}`));
   }

@@ -1,5 +1,6 @@
 // What each skill unlocks and how it is done, read from @hollowmere/game-data as it stands, so the guide
 // can never fall behind the game. Pure: no page, no world. (Advice on what to do now is skill-guide-advice.js.)
+import { MASTERS } from '@hollowmere/game-data';
 import { METALS, WOODS, HIDES, FABRICS } from '@hollowmere/game-data';
 import { teleportXp, plantXp, combatXp } from '@hollowmere/shared';
 
@@ -81,9 +82,10 @@ export function makeGuideData(GD, teleports = []) {
     if (i.ammo) add('ranged', { id: `item:${i.key}@ranged`, kind: 'ammo', level: i.ammo.level, cat: 'ammo', name: i.name, icon: i.key, item: i });
   }
   for (const c of GD.crops) add('farming', { id: `crop:${c.key}`, kind: 'crop', level: c.level, cat: 'crops', name: `${c.name} crop`, icon: c.produce, xp: c.xp, crop: c });
+  for (const master of MASTERS) for (const t of master.targets) add('wardenry', { id: `contract:${t.kinds[0]}`, kind: 'contract', level: t.level, cat: 'contracts', name: t.title, icon: null, sig: t.title, target: t, master });
   for (const t of teleports) add('magic', { id: `teleport:${t.name}`, kind: 'teleport', level: t.level, cat: 'teleports', name: `${t.name} teleport`, icon: null, sig: t.name, xp: teleportXp(t.level), teleport: t });
 
-  const CAT_ORDER = ['trees', 'rocks', 'fish', 'bars', 'materials', 'herbs', 'draughts', 'food', 'fires', 'crops', 'arrows', 'bows', 'staves', 'weapons', 'armour', 'armour-melee', 'armour-ranged', 'armour-magic', 'ammo', 'toolsammo', 'tools', 'orbs', 'teleports'];
+  const CAT_ORDER = ['trees', 'rocks', 'fish', 'bars', 'materials', 'herbs', 'draughts', 'food', 'fires', 'crops', 'arrows', 'bows', 'staves', 'weapons', 'armour', 'armour-melee', 'armour-ranged', 'armour-magic', 'ammo', 'toolsammo', 'tools', 'orbs', 'contracts', 'teleports'];
   const GROUPED = { weapons: 'weapons', armour: 'armour', 'armour-melee': 'armour', 'armour-ranged': 'armour', 'armour-magic': 'armour', bows: 'bows', staves: 'staves', ammo: 'arrows and bolts', toolsammo: 'tools and ammunition', orbs: 'elemental staves' };
 
   /** Unlocks as rows: a tier's worth of like pieces is one row that opens. */
@@ -115,7 +117,7 @@ export function makeGuideData(GD, teleports = []) {
   const TAB_NAME = {
     trees: 'Trees & logs', rocks: 'Rocks & ores', fish: 'Fish', bars: 'Bars', materials: 'Materials', herbs: 'Herbs', draughts: 'Draughts', food: 'Food', fires: 'Fires', crops: 'Crops', arrows: 'Arrows',
     bows: 'Bows', staves: 'Staves', weapons: 'Weapons', armour: 'Armour', 'armour-melee': 'Melee armour', 'armour-ranged': 'Ranged armour', 'armour-magic': 'Mage armour', ammo: 'Ammunition',
-    toolsammo: 'Tools & ammo', tools: 'Tools', orbs: 'Orbs', teleports: 'Teleports',
+    toolsammo: 'Tools & ammo', tools: 'Tools', orbs: 'Orbs', contracts: 'Contracts', teleports: 'Teleports',
   };
   const TOOL_TAB = { woodcutting: 'Axes', mining: 'Pickaxes', fishing: 'Tackle' };
   /** [id, label] pairs; only tabs with something in them. */

@@ -2,6 +2,7 @@ import type { z } from 'zod';
 import type { Achievement, Crop, Item, Npc, Quest, ResourceNode, Recipe, Shop, Skill, SkillActivity, TaskTemplate } from './schema.js';
 import { gearItems, gearRecipes, TIER_LEVELS, WOODS } from './gear.js';
 import { brewItems, brewRecipes, herbItems, herbNodes } from './herblore.js';
+import { WARDEN_CREATURES, wardenItems } from './wardenry.js';
 import { fishItems, fishingRecipes, fishNodes, rodItems } from './fishing.js';
 
 type In<T extends z.ZodTypeAny> = z.input<T>;
@@ -23,6 +24,7 @@ export const skills: In<typeof Skill>[] = [
   { id: 'crafting', name: 'Crafting', colour: '#b07a5a', combat: false },
   { id: 'farming', name: 'Farming', colour: '#7ac74f', combat: false },
   { id: 'herblore', name: 'Herblore', colour: '#4f9a5e', combat: false },
+  { id: 'wardenry', name: 'Wardenry', colour: '#a8823c', combat: false },
 ];
 
 const base: In<typeof Item>[] = [
@@ -95,7 +97,7 @@ const fair: In<typeof Item>[] = [
 ];
 
 
-export const items: In<typeof Item>[] = [...base, ...gearItems, ...rodItems, ...fishItems, ...revel, ...fair, ...herbItems, ...brewItems];
+export const items: In<typeof Item>[] = [...base, ...gearItems, ...rodItems, ...fishItems, ...revel, ...fair, ...herbItems, ...brewItems, ...wardenItems];
 
 /** A creature from its level: hitpoints, attack and defence grow with level. */
 const beast = (key: string, name: string, lvl: number, aggressive: boolean, drops: In<typeof Npc>['drops'], speed = 5, extra: Partial<In<typeof Npc>> = {}): In<typeof Npc> => ({
@@ -116,7 +118,18 @@ const gem = () => drop('rough_gem', 1 / 200);
  * 2. Rough gems at 1/200 at most.
  * 3. Value comes as coins, a little cooked food, ammunition, orbs or a rare component a player makes something from.
  */
+/** What each contract creature leaves to anyone who kills it. */
+const WARDEN_DROPS: Record<(typeof WARDEN_CREATURES)[number]['key'], In<typeof Npc>['drops']> = {
+  field_rat: [coins(2)],
+  moss_sprite: [coins(4), gem()],
+  crypt_shambler: [coins(14, 4), gem()],
+  quarry_golem: [coins(24, 8), gem()],
+  crag_falcon: [coins(30, 6), drop('iron_arrows', 0.25, 3, 8), gem()],
+  deepwild_poacher: [coins(44, 20), drop('cobalt_arrows', 0.2, 4, 9), gem()],
+};
+
 export const npcs: In<typeof Npc>[] = [
+  ...WARDEN_CREATURES.map((c) => beast(c.key, c.name, c.level, c.aggressive, WARDEN_DROPS[c.key], c.key === 'quarry_golem' ? 6 : 4, c.key === 'crag_falcon' ? { weakness: c.weakness, attackStyle: 'ranged', range: 5 } : { weakness: c.weakness })),
   { key: 'mudling', name: 'Mudling', combatLevel: 3, hitpoints: 6, attack: 2, defence: 1, maxHit: 1, attackSpeedTicks: 5, aggressive: false, respawnTicks: 18, drops: [drop('coins', 1, 4, 9), drop('minnow', 0.1), gem()], weakness: 'fire' },
   { key: 'thornwolf', name: 'Thornwolf', combatLevel: 12, hitpoints: 16, attack: 12, defence: 9, maxHit: 3, attackSpeedTicks: 4, aggressive: true, respawnTicks: 28, drops: [drop('coins', 1, 9, 25), drop('wolfpelt_hide', 0.4), drop('leather_hide', 0.3), drop('bronze_dagger', 1 / 80)], weakness: 'fire' },
   { key: 'cave_grub', name: 'Cave grub', combatLevel: 21, hitpoints: 28, attack: 20, defence: 18, maxHit: 5, attackSpeedTicks: 5, aggressive: true, respawnTicks: 28, drops: [drop('coins', 1, 20, 45), drop('pike', 0.1), drop('iron_longsword', 1 / 50)], weakness: 'fire', resist: 'earth' },

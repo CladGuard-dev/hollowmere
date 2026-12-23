@@ -141,11 +141,14 @@ export function makeBeltUI(h) {
       ${fish.length ? `<p class="bt-label">Also on your belt</p><ul class="bt-grid two">${fish.map(card).join('')}</ul>` : ''}
       ${sel ? `<div class="bt-say" role="status"><img src="${h.toolIcon(sel)}" alt=""><span><b>${esc(sel.name)}.</b> ${esc(sel.use)}</span><button type="button" id="bt-use">Use</button></div>` : ''}
       <p class="bt-foot">Tools never take pack space. Spares in your pack or bank are yours to keep or sell.</p></div>
+      ${h.ledger?.() ? '<button type="button" id="bt-ledger">Bounty Ledger</button>' : ''}
       <div class="bt-actions"><label class="bt-check"><input type="checkbox" id="bt-bar" ${shown() ? 'checked' : ''}> Show quick bar (H)</label><button type="button" id="bt-loot">Loot filter</button></div>`, () => {
       h.box.querySelectorAll('[data-card]').forEach((b) => { b.onclick = () => { picked = b.dataset.card; openPanel(); h.box.querySelector(`[data-card="${picked}"]`)?.focus(); }; });
       const go = h.box.querySelector('#bt-use');
       if (go) go.onclick = () => { h.close(); use(sel.id); };
       h.box.querySelector('#bt-bar').onchange = (e) => setBar(e.target.checked);
+      const ledger = h.box.querySelector('#bt-ledger');
+      if (ledger) ledger.onclick = () => { h.close(); h.openLedger(); };
       h.box.querySelector('#bt-loot').onclick = () => h.openLoot();
     });
   }

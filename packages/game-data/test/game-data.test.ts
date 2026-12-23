@@ -148,8 +148,8 @@ describe('game data', () => {
   });
 
   it('keeps the average value of a kill where it was when monsters dropped raw materials', () => {
-    // coins' worth per kill before the change, from the item values of the time (docs/DROPS.md)
-    const BEFORE: Record<string, number> = { mudling: 7.4, thornwolf: 35, cave_grub: 37.7, duskbear: 102.5, stone_warden: 415, sheep: 12, boar: 24.3, weavespider: 82.6, basilisk: 121.5, rune_moth: 118.5, wyvern: 173, aether_wisp: 155.3, shadow_stalker: 207.1, wraith: 214.6, gloomdrake: 369.4, void_beast: 635 };
+    // coins' worth per kill before the change, from the item values of the time (docs/DROPS.md); contract creatures at what they launched with
+    const BEFORE: Record<string, number> = { mudling: 7.4, thornwolf: 35, cave_grub: 37.7, duskbear: 102.5, stone_warden: 415, sheep: 12, boar: 24.3, weavespider: 82.6, basilisk: 121.5, rune_moth: 118.5, wyvern: 173, aether_wisp: 155.3, shadow_stalker: 207.1, wraith: 214.6, gloomdrake: 369.4, void_beast: 635, field_rat: 5, moss_sprite: 10.4, crypt_shambler: 39.4, quarry_golem: 68.4, crag_falcon: 91, deepwild_poacher: 142.1 };
     for (const n of d.npcs) {
       const value = n.drops.reduce((a, x) => a + x.chance * (x.min + x.max) / 2 * it_(x.item).value, 0);
       // a creature added later has no line here: give it one

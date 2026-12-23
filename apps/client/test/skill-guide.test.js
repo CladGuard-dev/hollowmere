@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadWorld, spawnMonsters, World } from '@hollowmere/world';
-import { loadGameData } from '@hollowmere/game-data';
+import { MASTERS, loadGameData } from '@hollowmere/game-data';
 import { teleportTable, gatherChance, xpForLevel } from '@hollowmere/shared';
 import { makeGuideData, nextLevel, rowState } from '../src/skill-guide-data.js';
 import { makeAdvisor } from '../src/skill-guide-advice.js';
@@ -38,6 +38,7 @@ test('every unlock in the game appears once, in the right skill, at the right le
     for (const [skill, level] of at) want.push(`${skill}|item:${i.key}|${level}`);
   }
   for (const c of GD.crops) want.push(`farming|crop:${c.key}|${c.level}`);
+  for (const m of MASTERS) for (const t of m.targets) want.push(`wardenry|contract:${t.kinds[0]}|${t.level}`);
   for (const t of teleports) want.push(`magic|teleport:${t.name}|${t.level}`);
   const got = SKILLS.flatMap((s) => data.rows(s).flatMap((r) => r.members.map((m) => `${s}|${m.id.replace(/@.*/, '')}|${m.level}`)));
   assert.equal(got.length, new Set(got).size, 'nothing twice');
