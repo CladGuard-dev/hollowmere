@@ -1160,7 +1160,8 @@ const shade=(o,cast=true)=>{o.traverse(c=>{if(c.isMesh){c.castShadow=cast;c.rece
 const addM=(g,geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);g.add(m);return m};
 /* ---------- never lose sight of your own character ----------
    Anything built from these materials that stands between the camera and the player, above knee
-   height, dissolves in a screen-door pattern around them (walls, roofs, tree crowns, stalls).
+   height, is cut cleanly away around them (walls, roofs, tree crowns, stalls); a part-way screen
+   of dots was tried and read as coarse black speckle on a phone.
    aFade is the second control: it dissolves a whole roof. Shadows use their own depth material,
    so they never pop when something dissolves. */
 const CUT={uCutP:{value:new THREE.Vector3(0,0,-10)},uCutUp:{value:new THREE.Vector3(0,1,0)}};
@@ -1171,7 +1172,7 @@ function cutaway(mat,key=''){const prev=mat.onBeforeCompile;mat.customProgramCac
     float dz=vViewPosition.z,pz=-uCutP.z;
     vec2 q=(-vViewPosition.xy*(pz/max(dz,.1))-uCutP.xy-uCutUp.xy*.95)/${key?'vec2(2.2,2.6)':'vec2(1.45,1.8)'};
     float cut=(1.-smoothstep(.75,1.,length(q)))*step(dz,pz-.55)*smoothstep(.3,.6,dot(-vViewPosition-uCutP,uCutUp));
-    cut=smoothstep(.12,.88,max(cut,max(vFade,1.-smoothstep(1.,2.2,dz))));
+    cut=max(vFade,step(.45,max(cut,1.-smoothstep(1.,2.2,dz))));
     ${key?'cut=smoothstep(.49,.51,max(max(cut/.9,vFade),(1.-smoothstep(pz*.5,pz*.62,dz))*smoothstep(.3,.6,dot(-vViewPosition-uCutP,uCutUp))));':''}
     if(cut>0.){vec2 fc=mod(gl_FragCoord.xy,16.);if(cut>bay2(.5*fc)*.25+bay2(fc)+.03)discard;}`)};
   return mat}
