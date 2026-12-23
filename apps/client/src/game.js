@@ -848,7 +848,7 @@ function openVillager(o){const here=SETT.find(s=>s.name===o.home)||START,others=
 function dirFrom(a,b){const ang=Math.atan2(b.y-a.y,b.x-a.x),i=((Math.round(ang/(Math.PI/4))%8)+8)%8;return['east','south-east','south','south-west','west','north-west','north','north-east'][i]}
 /* the skill guide is its own module (skill-guide.js); this is all it needs to know of the game */
 const skillGuideHost={GD,world:WG,view:$('view'),icon:k=>icon(k),sigil:sigilSVG,spawns:[],legacy:{TREE,ROCK,SPOT,tools:()=>S.tools},
-  state:()=>{const online=NET.online||offlineMons;return{online,who:online?'on:'+myName:'off',xp:S.sk,inv:S.inv,eq:S.eq8,bank:S.bank,style:S.style,pos:[P.x,P.y],ready:!$('login').classList.contains('open')&&!$('load')}},
+  state:()=>{const online=NET.online||offlineMons;return{online,who:online?'on:'+myName:'off',xp:S.sk,inv:S.inv,eq:S.eq8,bank:S.bank,belt:NET.online?beltUI.items():[],style:S.style,pos:[P.x,P.y],ready:!$('login').classList.contains('open')&&!$('load')}},
   showOnMap(x,y,label){document.querySelector('#tabs [data-t=map]').click();worldMap.show(x,y,label)}};
 for(let n=0;n<SPAWNS.at.length;n+=3)skillGuideHost.spawns.push({kind:SPAWNS.kinds[SPAWNS.at[n]],x:SPAWNS.at[n+1],y:SPAWNS.at[n+2]});
 function openGuide(k){skillGuide.open(k)}
@@ -2523,7 +2523,7 @@ function srvMonAdd(sid,kind,x,y,hp){if(srvMons.has(sid))return;const k=SRVK[kind
 function forgetServerView(){for(const m of[...srvMons.values()]){scene.remove(m.r.g);const i=mons.indexOf(m);if(i>=0)mons.splice(i,1)}srvMons.clear();
   workScene.clear();for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();syncObjs()}
 function srvMonGone(sid){const m=srvMons.get(sid);if(!m)return;srvMons.delete(sid);const rm=()=>{scene.remove(m.r.g);const i=mons.indexOf(m);if(i>=0)mons.splice(i,1)};if(m.dead)setTimeout(rm,950);else rm()}
-function groundAdd(gid,k,q,x,y){if(grounds.has(gid))return;const m=dropModel(k,ensureItem(k),((x*7+y*13)%7-3)*.12);const y0=hW(x+.5,y+.5)+.015;m.position.set(x+.5,y0,y+.5);scene.add(m);const g={k,q,x,y,m,y0,hidden:false};grounds.set(gid,g);showDrop(gid,g,true)}
+function groundAdd(gid,k,q,x,y){if(grounds.has(gid))return;const m=dropModel(k,ensureItem(k),((x*7+y*13)%7-3)*.12);const y0=hW(x+.5,y+.5)+(tl(x,y)===4?.14:.015); /* boards lie a hand above the earth indoors */m.position.set(x+.5,y0,y+.5);scene.add(m);const g={k,q,x,y,m,y0,hidden:false};grounds.set(gid,g);showDrop(gid,g,true)}
 /* Display only: a hidden thing keeps its place in the list, so a long press still finds it. */
 function showDrop(gid,g,fresh){const d=ensureItem(g.k),f=loot.get();
   const r=classify(f,{key:g.k,value:d.gd?.value??d.v??0,qty:g.q,quest:QUEST_ITEMS.has(g.k),untradeable:d.gd?.tradeable===false,kept:keptIds.has(gid),prized:['whip','orb'].includes(d.gd?.look?.piece)||d.gd?.look?.family==='whip'});

@@ -20,7 +20,8 @@ const FROM = [world.spawn.x, world.spawn.y];
 const find = (spec) => { const k = JSON.stringify(spec); if (!found.has(k)) found.set(k, finder.find(spec, FROM)); return found.get(k); };
 const advisor = makeAdvisor(data, find);
 const SKILLS = GD.skills.map((s) => s.id);
-const state = ({ levels = {}, inv = {}, worn = [], bank = null, style = 'attack' } = {}) => ({
+const state = ({ levels = {}, inv = {}, worn = [], bank = null, belt = [], style = 'attack' } = {}) => ({
+  belt,
   level: (s) => levels[s] ?? (s === 'hitpoints' ? 10 : 1), inv: new Map(Object.entries(inv)), worn: Array.from({ length: 8 }, (_, i) => worn[i] ?? null), bank: bank && new Map(Object.entries(bank)), style,
 });
 
@@ -201,4 +202,14 @@ test('a sword in the pack is taken over an axe in the hand, and the axe is used 
   assert.equal(armed.step.do, 'equip');
   assert.equal(armed.step.item, 'tin_shortsword');
   assert.equal(advisor.advise('attack', state({ worn: ['tin_axe'] })).step.do, 'fight');
+});
+
+test('a tool on the belt is never something to buy or go and fetch', () => {
+  const said = (st, skill) => JSON.stringify(advisor.advise(skill, st));
+  const levels = { fletching: 42, firemaking: 42 }, inv = { coins: 500, ironwood_logs: 20 };
+  for (const [skill, tool, name] of [['fletching', 'fletching_knife', 'fletching knife'], ['firemaking', 'tinderbox', 'tinderbox']]) {
+    assert.match(said(state({ levels, inv }), skill), new RegExp(`Buy an? ${name}`));
+    assert.doesNotMatch(said(state({ levels, inv, belt: [tool] }), skill), new RegExp(`Buy an? ${name}`));
+  }
+  assert.equal(advisor.toolInUse(state({ belt: ['small_net'] }), 'net')?.key, 'small_net');
 });

@@ -214,6 +214,8 @@ export function makeBeltUI(h) {
     refresh: paintBar,
     shown,
     setBar,
+    /** Item keys the belt stands in for. */
+    items: () => slots().map((s) => s.item),
     /** A packet from the server: `belt`, `prefs` or `presets`. */
     packet(p) {
       if (p.t === 'belt') { ids = p.slots; paintBar(); }

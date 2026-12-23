@@ -1,7 +1,7 @@
 // "What should I do now?" Worked out from the game's own numbers and what the player is carrying, so that
 // whatever it says can be done at once: the first step is always one the player is able to take.
 //
-// `st` is { level(skill), inv: Map(item -> qty), worn: [8 item keys or null], bank: Map | null, style }.
+// `st` is { level(skill), inv: Map(item -> qty), worn: [8 item keys or null], bank: Map | null, belt: [item keys], style }.
 // `find(spec)` says where the nearest of something is: { safe: {x,y} | null, wild: {x,y} | null }.
 import { TICK_MS, GATHER_TICKS, STATION_TICKS, gatherChance, lightChance, burnChance, hitChance, maxHit, defenceRoll, combatXp, teleportXp, TELEPORT_XP_MS, plantXp } from '@hollowmere/shared';
 import { TOOL_SKILL, STYLE_NAME, GATHER_SKILLS, nodeSpec, stationSpec, STATION_NAME } from './skill-guide-data.js';
@@ -14,14 +14,15 @@ const COMFORT = 0.6;
 
 export function makeAdvisor(data, find) {
   const { GD, item, low } = data;
-  const carried = (st, k) => (st.inv.get(k) ?? 0) + st.worn.filter((w) => w === k).length;
+  /** What the belt holds counts as carried: the server looks there too. */
+  const carried = (st, k) => (st.inv.get(k) ?? 0) + st.worn.filter((w) => w === k).length + (st.belt?.includes(k) ? 1 : 0);
   const coins = (st) => st.inv.get('coins') ?? 0;
 
   /** The tool of a kind the server would use: the best carried or held that you are skilled enough for. */
   function toolInUse(st, kind) {
     let best = null;
     const skill = TOOL_SKILL[kind];
-    for (const k of [st.worn[0], ...st.inv.keys()]) {
+    for (const k of [st.worn[0], ...st.inv.keys(), ...(st.belt ?? [])]) {
       const t = k && item(k)?.tool;
       if (t && t.kind === kind && (!skill || st.level(skill) >= t.level) && (!best || t.tier > best.tool.tier)) best = item(k);
     }
