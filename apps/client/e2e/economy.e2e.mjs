@@ -114,11 +114,13 @@ try {
     check(/keeps 1\.5% of every sale/.test(await p.textContent('#box')) && /New arrival/.test(await p.textContent('#box')), `${tag}: a new account is told the tax and the limit at the brokers`);
     await p.click('#box [data-sell="0"]');
     check(await said(p, /cannot sell the brokers raw goods/), `${tag}: raw ore is refused`);
+    await p.locator('#box h2').scrollIntoViewIfNeeded(); // the note sits at the top
     await shot(p, `${tag}-new-brokers`);
     await p.context().close();
 
     const j = await scene(screen, world.spawn ? beside(world.spawn.x, world.spawn.y) : booth.stand, []);
-    await j.click('[data-tab="quests"]');
+    await j.click('#tabs [data-t="quests"]');
+    await j.click('[data-j="quests"]');
     await j.waitForSelector('.dd-standing');
     await shot(j, `${tag}-new-journal`);
     await j.context().close();
