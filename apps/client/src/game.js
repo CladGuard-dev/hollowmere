@@ -25,7 +25,7 @@ import { shotGeo } from './models/gear/ranged.js';
 import { rangedEquip, carryRanged, poseShot, muzzle } from './models/gear/bowpose.js';
 import { fitStaff } from './models/gear/staves.js';
 import { poseStaff, RELEASE } from './models/gear/castpose.js';
-import { makeSpells, spellPreview } from './models/spells.js';
+import { makeSpells, spellPreview, strikePreview } from './models/spells.js';
 import { poseCarry, poseSwing, twist, letGo } from './models/gear/twohand.js';
 import { wearCape, doffCape, stillCape } from './models/gear/cape.js';
 import { gait, step, sling } from './models/gear/stance.js';
@@ -1765,7 +1765,7 @@ function equipFigure(f,eq){
   const both=twoHanded(eq[0]),wear={};WEARSLOT.forEach((slot,i)=>{if(slot&&eq[i]&&!(both&&slot==='offhand'))wear[slot]=wornLook(eq[i],slot)}); /* no hand is left for a shield */
   /* a bow or crossbow is refitted to the hand that holds it, and brings a quiver */
   const rw=rangedEquip(f,eq[0]&&ensureItem(eq[0]).look,wear);if(rw)wear.ranged=rw;
-  f.dress(wear);
+  f.dress(wear);f.weaponKey=eq[0]||null;f.worn=Object.keys(wear);
   const kind=both?weaponKind(eq[0]):null;f.two=kind&&kind.style==='melee'?(/axe/.test(kind.wt)?'chop':'sweep'):null;
   f.head.rotation.y=0;if(f.gripped)letGo(f);if(f.two)poseCarry(f);else if(f.bow)carryRanged(f);
   if(f!==pl){for(const a of f.arms)for(const o of[...a.sh.children,...a.el.children])o.castShadow=false;for(const l of f.legs)for(const o of l.knee.children)o.castShadow=false;if(f.cape)f.cape.castShadow=false}
@@ -1830,6 +1830,26 @@ function shotPos(kind,id){
   }
   const m=srvMons.get(id);return m?{x:m.x,y:m.y,h:m.r?.float?1.25:.75}:null;
 }
+/* When a strike lands, so that the number shows as the arrow or spell gets there, or as the blade does. All on
+   screen only: the server has already decided. A spell leaves as the staff's thrust lands. */
+const flightMs=(a,b,spell)=>Math.min(spell?360:320,(spell?150:110)+Math.hypot(a.x-b.x,a.y-b.y)*(spell?35:32));
+/* how far through its swing each kind of blow connects */
+const CONTACT={fist:.35,dagger:.25,mace:.6,battleaxe:.6,axe:.6,twohander:.57};
+/* where a blow or shot from a lands on b: a little to the near side, so it is not buried inside the body */
+function hitPoint(a,b,out){const dx=a.x-b.x,dy=a.y-b.y,d=Math.hypot(dx,dy)||1,near=Math.min(.45,d*.3);
+  return out.set(b.x+.5+dx/d*near,gh(b.x,b.y)+b.h,b.y+.5+dy/d*near)}
+const _hit=new THREE.Vector3();
+function strikeTiming(fromKind,fromId,toKind,toId){
+  const a=shotPos(fromKind,fromId),b=shotPos(toKind,toId);
+  if(fromKind!==1){const m=srvMons.get(fromId),d=m&&GD.npcs.find(n=>(SRVK[n.key]||n.key)===m.k),style=d?.attackStyle||'melee';
+    if(style==='melee'||!a||!b)return{land:190};const flight=flightMs(a,b,style==='magic');return{release:0,flight,land:flight,fx:style==='ranged'?'arrow':null}}
+  const eq=fromId===myId?S.eq8:remotes.get(fromId)?.eq,w=weaponKind(eq?.[0]),swing=Math.min(w.spd*TICK*.8,1500);
+  if(w.style==='melee')return{land:Math.min(600,swing*(CONTACT[w.wt]??.5)),fx:!eq?.[0]?null:w.wt==='mace'?'blunt':'blade'};
+  if(!a||!b)return{land:190};
+  const magic=w.style==='magic',release=magic&&ensureItem(eq[0]).look?.family==='wood'?swing*RELEASE:0,flight=flightMs(a,b,magic);
+  return{release,flight,land:release+flight,fx:magic?null:'arrow'}}
+/* strikes heard of in 'swings' and not yet in 'hits', by who they are aimed at: the server sends both in the same order */
+const landing=new Map();
 function spawnShot(fromKind,fromId,toKind,toId,look){
   const a=shotPos(fromKind,fromId),b=shotPos(toKind,toId);if(!a||!b)return;
   const g=new THREE.Group();
@@ -1838,14 +1858,14 @@ function spawnShot(fromKind,fromId,toKind,toId,look){
   const missile=look==='arrow'||look==='bolt';let tier=1;
   if(missile&&fromKind===1){const eq=fromId===myId?S.eq8:remotes.get(fromId)?.eq,held=eq?.[0]&&ensureItem(eq[0]).look;
     if(held?.family==='wood'){tier=held.tier||1;const m=muzzle([0,0,0],held.piece,Math.atan2(b.x-a.x,b.y-a.y));from.set(a.x+.5+m[0],gh(a.x,a.y)+m[1],a.y+.5+m[2])}}
-  const to=new THREE.Vector3(b.x+.5,gh(b.x,b.y)+b.h,b.y+.5);
-  if(look!=='arrow'&&look!=='bolt'){ /* a spell leaves the head of the caster's staff as the thrust lands */
-    const r=fromKind===1&&fromId!==myId?remotes.get(fromId):null,f=fromKind===1?(fromId===myId?pl:r?.f):null,staff=f?.weapon?.userData.staff?f.weapon:null;
-    const swing=staff?Math.min(weaponKind(fromId===myId?S.eq8[0]:r.eq?.[0]).spd*TICK*.8,1500):0;
-    spells.cast(look,from,to,performance.now(),swing*RELEASE,staff);return}
+  const to=hitPoint(a,b,new THREE.Vector3());
+  const timing=strikeTiming(fromKind,fromId,toKind,toId);
+  if(!missile){ /* a spell leaves the head of the caster's staff as the thrust lands */
+    const f=fromKind===1?(fromId===myId?pl:remotes.get(fromId)?.f):null,staff=f?.weapon?.userData.staff?f.weapon:null;
+    spells.cast(look,from,to,performance.now(),staff?timing.release||0:0,staff,timing.flight);return}
   g.add(new THREE.Mesh(shotGeo(look,tier),modelMat())); /* shared geometry: never disposed */
   g.position.copy(from);g.lookAt(to);scene.add(g);
-  projectiles.push({g,from,to,t0:performance.now(),dur:450,look});
+  projectiles.push({g,from,to,t0:performance.now(),dur:timing.flight||flightMs(a,b),look});
 }
 function updateProjectiles(now){
   spells.update(now);
@@ -1978,7 +1998,7 @@ function frame(now){
   /* an archer's aim is held between shots, so the bow does not drop and rise again every time */
   if(pl.bow&&!pl.slung&&!tool&&!striking&&!P.path.length&&P.act?.type!=='fight'&&recently(P.netSwing,(P.swDur||0)*2))poseFight(pl,weaponKind(S.eq8[0]),2,pRot);
   if(wMesh?.userData.staff&&!tool)poseStaff(pl,walkAmt,walkPhase,(P.act&&P.act.type==='fight'||striking)&&!P.path.length?(P.swing?(now-P.swing)/P.swDur:2):null,runAmt);
-  for(const m of mons){const g=m.r.g,dying=m.dead&&m.deadAt&&now-m.deadAt<900;g.visible=(!m.dead||dying)&&m.near!==false;if(!g.visible)continue;if(dying){const k=(now-m.deadAt)/900;g.rotation.z=k*1.4;g.position.y=gh(m.x,m.y)-k*.6;continue}g.rotation.z=0;const mx=m.px+(m.x-m.px)*t,my=m.py+(m.y-m.py)*t;const lung=m.lungeT&&now-m.lungeT<280?Math.sin((now-m.lungeT)/280*Math.PI)*.16:0;g.position.set(mx+.5+Math.sin(m.rot||0)*lung,gh(mx,my),my+.5+Math.cos(m.rot||0)*lung);const mv=m.x!==m.px||m.y!==m.py;
+  for(const m of mons){const g=m.r.g,dying=m.dead&&m.deadAt&&now-m.deadAt<900;g.visible=(!m.dead||dying)&&m.near!==false;if(!g.visible)continue;if(dying){const k=Math.max(0,(now-m.deadAt)/900);g.rotation.z=k*1.4;g.position.y=gh(m.x,m.y)-k*.6;continue}g.rotation.z=0;const mx=m.px+(m.x-m.px)*t,my=m.py+(m.y-m.py)*t;const lung=m.lungeT&&now-m.lungeT<280?Math.sin((now-m.lungeT)/280*Math.PI)*.16:0;g.position.set(mx+.5+Math.sin(m.rot||0)*lung,gh(mx,my),my+.5+Math.cos(m.rot||0)*lung);const mv=m.x!==m.px||m.y!==m.py;
     const tr=m.ag?Math.atan2(P.x-m.x,P.y-m.y):mv?Math.atan2(m.x-m.px,m.y-m.py):m.rot;m.rot=lerpAng(m.rot,tr,.15);g.rotation.y=m.rot;
     const lg=m.hitAt&&now-m.hitAt<300?Math.sin((now-m.hitAt)/300*Math.PI):0;g.position.x+=Math.sin(m.rot)*lg*.28;g.position.z+=Math.cos(m.rot)*lg*.28;const r=m.r,ph=now/110+m.sx;
     if(r.body){r.body.scale.set(1+Math.sin(now/260+m.sx)*.04,1+Math.sin(now/260+m.sx+1.6)*.07,1)}
@@ -2020,7 +2040,7 @@ function frame(now){
   const inside=roofAt(P.x,P.y)?1:0;lantern.position.set(ex+.5+Math.sin(yaw)*.9,py+2.5,ey+.5+Math.cos(yaw)*.9);lantern.intensity=Math.max(NIGHT*1.35*(1+.5*gloom),inside*.7);
   sky.position.set(camT.x,0,camT.z);skyDome.position.set(camT.x,0,camT.z);
   horizon.update(camT.x,camT.z,scene.fog.far);ambient.update(camT.x,camT.z,py,now,NIGHT);
-  const hurt=S.hp<maxHp()*.3&&S.hp>0?.5+Math.sin(now/250)*.25:Math.max(0,1-(now-P.hitT)/350)*.6;
+  const hurt=S.hp<maxHp()*.3&&S.hp>0?.5+Math.sin(now/250)*.25:(now<P.hitT?0:Math.max(0,1-(now-P.hitT)/350)*.6);
   const drawT=performance.now();
   if(useComposer()){grade.uniforms.uHurt.value=hurt;composer.render()}else renderer.render(scene,camera);
   renderMs=performance.now()-drawT;
@@ -2147,7 +2167,17 @@ async function start(d){let s=d&&d.sk?d:null;if(!s){try{s=JSON.parse(localStorag
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
 
 /* ---------- online play ---------- */
-globalThis.HOLLOWMERE_DEBUG={remotes:()=>[...remotes.values()].map(r=>({name:r.name,x:r.x,y:r.y,id:r.id,level:r.clvl,eq:r.eq,holding:!!r.f.weapon&&r.f.weapon.visible,struck:!!r.swingT,foe:attackable(r)})),zone:()=>({danger:!!S.danger,level:S.deepLevel||0}),
+/* for the end-to-end tests, read only: how a figure (yours, or another player's by name) holds its weapon */
+function debugFigure(name){const r=name?[...remotes.values()].find(r=>r.name===name):null,f=name?r?.f:pl;if(!f)return null;
+  const w=f.weapon,at=v=>v.toArray().map(n=>+n.toFixed(3)),o={held:f.weaponKey||null,weapon:!!w&&!!w.parent&&w.visible,two:f.two||null,bow:f.bow?.piece||null,gripped:!!f.gripped,worn:f.worn||[],feet:at(f.g.position)};
+  if(w){f.g.updateMatrixWorld(true);o.hand=f.arms.findIndex(a=>a.el===w.parent);o.grip=at(w.getWorldPosition(new THREE.Vector3()));
+    o.hands=f.arms.map(a=>at(a.el.localToWorld(new THREE.Vector3(0,-.3,.01))));if(w.userData.staff)o.head=at(w.localToWorld(new THREE.Vector3(0,w.geometry.userData.head,0)))}
+  return o}
+/* every shot and spell now in the air or bursting */
+const debugFlights=()=>[...projectiles.map(p=>({look:p.look,spell:false,t0:p.t0,dur:p.dur,from:p.from.toArray(),to:p.to.toArray(),pos:p.g.position.toArray(),who:p.who})),
+  ...spells.slots.filter(s=>s.live).map(s=>({look:s.el,spell:true,t0:s.t0,dur:s.dur,from:s.from.toArray(),to:s.to.toArray(),pos:s.g.position.toArray(),bursting:s.burst.visible,who:s.who}))];
+globalThis.HOLLOWMERE_DEBUG={bursts:()=>spells.hits.filter(h=>h.live).map(h=>({kind:h.kind,t0:h.t0,at:h.mesh.position.toArray()})),splats:()=>splats.map(s=>({t:s.t,d:s.d,me:!!s.me})),figure:debugFigure,slot:k=>S.inv.findIndex(x=>x&&x.id===k),flights:debugFlights,swung:name=>(name?[...remotes.values()].find(r=>r.name===name)?.swingT:P.netSwing)||0,
+  swingLength:name=>(name?[...remotes.values()].find(r=>r.name===name)?.swingDur:P.swDur)||0,remotes:()=>[...remotes.values()].map(r=>({name:r.name,x:r.x,y:r.y,id:r.id,level:r.clvl,eq:r.eq,holding:!!r.f.weapon&&r.f.weapon.visible,struck:!!r.swingT,foe:attackable(r)})),zone:()=>({danger:!!S.danger,level:S.deepLevel||0}),
   /* what a zone packet does, so tests need not walk to the far north */
   setZone:level=>setZone(level>0,level),inspect:name=>{const r=[...remotes.values()].find(r=>r.name===name);if(r)inspect(r)},walkTo:(x,y)=>walkTo(x,y),deepwildY:()=>WG.deepwildY,pos:()=>[P.x,P.y],online:()=>NET.online,hp:()=>S.hp,mons:()=>mons.map(m=>({k:m.k,x:m.x,y:m.y,hp:m.hp,srv:m.srv||0,dead:m.dead})),attackNearest:k=>{let b=null,bd=1e9;for(const m of mons)if(m.k===k&&m.srv&&!m.dead){const d=Math.max(Math.abs(m.x-P.x),Math.abs(m.y-P.y));if(d<bd){bd=d;b=m}}if(b)doMon(b);return b?b.srv:0},inv:()=>S.inv.filter(Boolean).map(x=>x.id+'x'+x.n),xp:k=>S.sk[k],icon:k=>icon(k),eq8:()=>[...S.eq8],skills:()=>SK.map(s=>s[0]),
   /* rings outward, a few hundred paces at most */
@@ -2162,6 +2192,7 @@ function studioModel(it){
   if(it.weapon){const m=weaponModel(it.weapon,scene);scene.remove(m);m.visible=true;m.position.set(0,0,0);m.rotation.set(it.tilt||0,0,0);return m}
   if(it.shield)return shieldPreview(...it.shield);
   if(it.spell)return spellPreview(it.spell,it.impact??null);
+  if(it.strike)return strikePreview(it.strike,it.at);
   let f;
   if(it.npc)f=figure(typeof it.npc==='string'?NPCLOOK[it.npc]:it.npc);
   else{const l={...DEFLOOK,...(it.look||{})};S.look=l;S.eq8=Array(8).fill(null);(it.eq||[]).forEach((k,i)=>{if(k){ensureItem(k);S.eq8[i]=k}});setMyFigure(lookToFig(l));f=pl}
@@ -2321,13 +2352,18 @@ function onGame(p){
   if(p.t==='zone'){setZone(p.danger,p.level);render();return}
   if(p.t==='mode'){S.mode=p.mode;render();return}
   if(p.t==='npcs'){for(const[sid,k,x,y,hp]of p.add)srvMonAdd(sid,k,x,y,hp);for(const[sid,x,y]of p.move){const m=srvMons.get(sid);if(m){m.px=m.x;m.py=m.y;m.x=x;m.y=y;movedNow.add(m)}}for(const sid of p.gone)srvMonGone(sid);return}
-  if(p.t==='swings'){const now=performance.now();for(const[ak,aid,tk,tid]of p.list){
+  if(p.t==='swings'){const now=performance.now();landing.clear();for(const[ak,aid,tk,tid]of p.list){
+    const on=tk+':'+tid;if(!landing.has(on))landing.set(on,[]);landing.get(on).push({...strikeTiming(ak,aid,tk,tid),from:[ak,aid]});
     if(tk===1&&tid===myId)P.threatT=now;
     if(ak!==1){const m=srvMons.get(aid);if(m)m.lungeT=now;continue}
     const foe=tk===1?(tid===myId?P:remotes.get(tid)):srvMons.get(tid);
     if(aid===myId){const sp=wb().spd;P.swing=now;P.swDur=Math.min(sp*TICK*.8,1500);P.netSwing=now;P.threatT=now;if(foe)face(foe.x,foe.y)}
     else{const r=remotes.get(aid);if(r){r.swingT=now;r.swingDur=Math.min(weaponKind(r.eq?.[0]).spd*TICK*.8,1500);r.foe=foe}}}return}
-  if(p.t==='hits'){const now=performance.now();for(const[kind,hid,dmg,left]of p.list){if(kind===0){const m=srvMons.get(hid);if(!m)continue;splat(m.x,m.y,dmg,0,now+190);m.hp=left;m.ag=1;m.hitT=now;if(left<=0){m.dead=1;m.deadAt=now}}else if(hid===myId){splat(P.x,P.y,dmg,1,now+190);P.hitT=now;S.hp=left;dirty=true}else{const r=remotes.get(hid);if(r)splat(r.x,r.y,dmg,1,now+190)}}return}
+  if(p.t==='hits'){const now=performance.now();for(const[kind,hid,dmg,left]of p.list){
+      const blow=landing.get(kind+':'+hid)?.shift(),at=now+(blow?.land??190);
+      if(blow?.fx&&dmg>0){const a=shotPos(...blow.from),b=shotPos(kind===0?0:1,hid);if(a&&b)spells.hit(blow.fx,hitPoint(a,b,_hit),at)}
+      if(kind===0){const m=srvMons.get(hid);if(!m)continue;splat(m.x,m.y,dmg,0,at);m.hp=left;m.ag=1;m.hitT=now;if(left<=0){m.dead=1;m.deadAt=at}} /* it falls when the blow gets there */
+      else if(hid===myId){splat(P.x,P.y,dmg,1,at);P.hitT=at;S.hp=left;dirty=true}else{const r=remotes.get(hid);if(r)splat(r.x,r.y,dmg,1,at)}}return}
   if(p.t==='shots'){for(const[fromKind,fromId,toKind,toId,look]of p.list)spawnShot(fromKind,fromId,toKind,toId,look);return}
   if(p.t==='hp'){S.hp=p.hp;render();return}
   if(p.t==='died'){SFX.die();P.path=[];P.act=null;P.x=P.px=p.x;P.y=P.py=p.y;return}

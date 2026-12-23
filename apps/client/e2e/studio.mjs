@@ -142,6 +142,7 @@ function mageScenes() {
     cast: { ...four(cast, { turn: 1.2, dx: 1.5 }), cols: 5 },
     cast_front: { ...four(cast.map((c, n) => ({ ...c, eq: robes(2, n % 2 === 1, { el: 'air' }) })), { turn: 0.5, dx: 1.5 }), cols: 5 },
     spells: { items: ['magic', ...ELEMENT].map((e) => ({ spell: e })).concat(['magic', ...ELEMENT].map((e) => ({ spell: e, impact: 0.15 }))), wall: true, cols: 5, dx: 1.05, dz: 0.95, pitch: 0, pad: 1.05, ground: 0x2a2824 },
+    strikes: { items: ['blade', 'arrow', 'blunt'].flatMap((k) => [0.1, 0.4, 0.7].map((at) => ({ strike: k, at }))), wall: true, cols: 3, dx: 1.05, dz: 0.95, pitch: 0, pad: 1.05, ground: 0x2a2824 },
     spells_day: { items: ['magic', ...ELEMENT].map((e) => ({ spell: e })).concat(['magic', ...ELEMENT].map((e) => ({ spell: e, impact: 0.4 }))), wall: true, cols: 5, dx: 1.05, dz: 0.95, pitch: 0, pad: 1.05, ground: 0x6a6252 },
   };
   for (const [suffix, list] of [['', low], ['_b', high]]) {
