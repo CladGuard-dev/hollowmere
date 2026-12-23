@@ -1,107 +1,39 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Wyrdmere — a browser MMORPG of hearths, ember and old roads</title>
-<meta name="description" content="Wyrdmere is a free browser MMORPG. Train 15 skills, fight monsters, finish quests and make your name — no download needed.">
-<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
-<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
-<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-<link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#17100b">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Wyrdmere">
-<style>
-:root{--bg:#100b07;--pan:#241609;--pan2:#1a1006;--line:#6b4e2a;--gold:#e8c05a;--ink:#e8dcc3;--ink2:#f4ead2;--dim:#a08b62;--teal:#57c8b4;--red:#e06a5a}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Georgia,'Times New Roman',serif}
-a{color:var(--gold)}
-h1,h2,h3,.brand{font-family:Cinzel,Georgia,serif}
-.top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:14px;padding:10px 16px;background:#17100bf2;border-bottom:1px solid var(--line)}
-.brand{display:flex;align-items:center;gap:10px;color:var(--ink2);text-decoration:none;font-size:22px;font-weight:700}
-.brand img{width:34px;height:34px;border-radius:8px}
-.top nav{margin-left:auto;display:flex;align-items:center;gap:16px}
-.top nav a{color:var(--ink);text-decoration:none}
-.top nav a:hover{color:var(--gold)}
-.playbtn{background:linear-gradient(180deg,#8a6a30,#5f451c);border:1px solid var(--gold);color:#ffe9a8!important;padding:8px 18px;border-radius:9px;font-weight:700}
-/* phones: the links get their own row, or "Play now" runs off the edge */
-@media(max-width:560px){.top{flex-wrap:wrap;row-gap:6px}.top nav{width:100%;justify-content:space-between}}
-.hero{background:linear-gradient(180deg,rgba(10,7,4,.25),rgba(16,11,7,.88) 78%),url('/art/landing.jpg') center 30%/cover no-repeat;padding:64px 16px 46px;text-align:center}
-.hero h1{font-size:clamp(34px,10.5vw,84px);margin:0;color:var(--gold);letter-spacing:.06em;text-shadow:0 3px 18px #000}
-.hero .tag{font-size:clamp(18px,3.4vw,24px);color:var(--ink2);margin:6px 0}
-.hero p{max-width:640px;margin:10px auto}
-.row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:18px 0 6px}
-.big{display:inline-block;padding:13px 26px;border-radius:10px;border:1px solid var(--line);background:var(--pan);color:var(--ink);font:700 17px Georgia,serif;text-decoration:none;cursor:pointer}
-.big.sel{background:linear-gradient(180deg,#a37f36,#6d501f);color:#ffe9a8;border-color:var(--gold)}
-.srv{color:var(--dim);font-size:14px}.srv b{color:var(--dim)}.srv b.on{color:#7dd87d}
-main{max-width:900px;margin:0 auto;padding:8px 16px 30px}
-section{padding:26px 0 6px}
-section h2{color:var(--gold);font-size:30px;margin:0 0 4px;border-bottom:1px solid var(--line);padding-bottom:6px}
-.mut{color:var(--dim)}
-.hsgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-top:12px}
-.hscard{background:var(--pan2);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
-.hscard h3{color:var(--gold);font-size:15px;margin:0 0 5px}
-.hscard div{display:flex;justify-content:space-between;font-size:14px;padding:1px 0}
-.hscard div b{color:var(--ink2)}
-#fuser{margin:10px 0}
-#fuser form{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-input.ftext,textarea.ftext{background:var(--pan2);border:1px solid var(--line);border-radius:8px;color:var(--ink);padding:9px;font:inherit}
-textarea.ftext{width:100%;min-height:74px;resize:vertical}
-input.ftext{flex:1;min-width:180px}
-button{background:var(--pan);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:9px 14px;font:inherit;cursor:pointer;min-height:42px}
-button:hover{border-color:var(--gold)}
-button.sel{background:linear-gradient(180deg,#8a6a30,#5f451c);color:#ffe9a8;border-color:var(--gold)}
-button.lnk{background:none;border:none;color:var(--gold);text-decoration:underline;min-height:0;padding:2px}
-#fbody{display:flex;flex-direction:column;gap:7px;margin-top:8px}
-.frow{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:11px 13px;background:var(--pan2);width:100%}
-.frow .ft{font:700 16px Cinzel,Georgia,serif;color:var(--gold)}
-.frow .fm{font-size:13px;color:var(--dim)}
-.fpost{background:var(--pan2);border:1px solid var(--line);border-radius:9px;padding:9px 12px}
-.fpost .fh{display:flex;justify-content:space-between;font-size:13px;color:var(--dim);margin-bottom:4px}
-.fpost .fh b{color:var(--teal);font-size:14px}
-.fpost p{margin:0;white-space:pre-wrap;word-break:break-word}
-.fpost .fa{display:flex;justify-content:flex-end;margin-top:4px}.fpost .fa button{min-height:44px;min-width:88px;font-size:14px}
-.fnote{font-size:14px;color:var(--dim)}.fnote.bad{color:var(--red)}
-.fhead{display:flex;align-items:center;gap:10px}.fhead h3{flex:1;color:var(--ink2);margin:0;font-size:20px}
-.news{background:var(--pan2);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin-top:12px}
-.news h3{color:var(--ink2);margin:0 0 4px}
-.news p{margin:4px 0}
-footer{border-top:1px solid var(--line);padding:18px 16px 30px;text-align:center;color:var(--dim);font-size:14px}
-</style>
+<title>Wyrdmere: an old-school fantasy MMORPG in your browser</title>
+<meta name="description" content="Wyrdmere is a free fantasy MMORPG that runs in your browser. Train 15 skills, brave the Deepwild, trade with other players and make your name. Nothing to download.">
+<meta property="og:title" content="Wyrdmere"><meta property="og:description" content="A free old-school fantasy MMORPG in your browser."><meta property="og:type" content="website">
+<!--site:head-->
 </head>
-<body>
-<header class="top">
-  <a class="brand" href="/"><img src="/icons/icon-192.png" alt="">Wyrdmere</a>
-  <nav><a href="#highscores">Highscores</a><a href="#forum">Forum</a><a href="#news">News</a><a class="playbtn" href="/play">Play now</a></nav>
-</header>
-<section class="hero">
-  <h1>WYRDMERE</h1>
-  <p class="tag">A browser MMORPG of hearths, ember and old roads.</p>
-  <p>Train 15 skills, fight monsters, finish quests and make your name — free, right in your browser. Your character saves on the server, so you can log in on any device and carry on where you left off.</p>
-  <div class="row"><a class="big sel" href="/play">Play now — it's free</a><button id="install" class="big" hidden>Install the app</button></div>
-  <p class="srv" id="srv" role="status">Server status: checking…</p>
-</section>
-<main>
-  <section id="highscores">
-    <h2>Highscores</h2>
-    <p class="mut">The top five names in every skill, straight from the server.</p>
-    <div id="hs"><p class="mut">Loading…</p></div>
-  </section>
-  <section id="forum">
-    <h2>Forum</h2>
-    <p class="mut">Talk to other players. The forum uses your game account — log in with the same email and password as the game and you post as your character.</p>
-    <div id="fuser"></div>
-    <div id="fbody"><p class="mut">Loading…</p></div>
-  </section>
-  <section id="news">
-    <h2>News</h2>
-    <div class="news"><h3>Wyrdmere is live</h3><p>The realm is open. Create an account, confirm your email, and your character saves on the server — log in on any device and carry on where you left off.</p></div>
-    <div class="news"><h3>Latest changes</h3><p>This website with its forum and highscores, a teleport spell for every city, town and village, an installable app, and graphics quality settings in the game (Settings tab).</p></div>
-  </section>
-</main>
-<footer><p>© Wyrdmere · <a href="/terms.html">Terms of Use</a> · <a href="/privacy.html">Privacy Policy</a> · <a href="/play">Play the game</a></p></footer>
-<script type="module" src="/src/landing.ts"></script>
+<body class="home stonewall">
+<!--site:top-->
+<div class="band"></div>
+<main id="main"><div class="wrap homegrid">
+  <aside class="side" aria-label="Site sections">
+    <h2>Game</h2><ul><li><a href="/play"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3h7v7L9 18l-3-3L14 3zM4 14l6 6M3 21l4-4"/></svg>Play now</a></li><li><a href="/map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15"/></svg>World map</a></li><li><a href="/guide"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h7v16H4zM13 4h7v16h-7"/></svg>New player guide</a></li><li><a href="/status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Server status</a></li><li><button class="lnk" data-install hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 11l5 5 5-5M4 21h16"/></svg>Install the app</button></li></ul>
+    <h2>Community</h2><ul><li><a href="/scores"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10v6a5 5 0 01-10 0zM7 5H3c0 4 2 6 4 6M17 5h4c0 4-2 6-4 6M12 14v4M8 21h8"/></svg>Highscores</a></li><li><a href="/exchange"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M7 21h10M4 7h16M4 7l-2 7h5zM20 7l-3 7h5z"/></svg>The Exchange</a></li><li><a href="/forum"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18v12H11l-5 5v-5H3z"/></svg>Forum</a></li><li><a href="#news"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h13v18H4zM17 8h4v10a3 3 0 01-3 3M7 8h7M7 12h7M7 16h4"/></svg>News</a></li></ul>
+    <h2>Account</h2><ul><li><a href="/account#new"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l3 7 7 .6-5.4 4.6L18.300 21 12 17.200 5.700 21l1.700-6.800L2 9.600 9 9z"/></svg>Create account</a></li><li><a href="/account"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 10a5 5 0 10-3 3l2 2h3v3h3v-4z"/></svg>Log in</a></li></ul>
+  </aside>
+  <div>
+    <div class="acts"><a class="btn gold" href="/play">Play free</a><a class="btn" href="/account#new">Create account</a><a class="btn" href="/scores">Highscores</a></div>
+    <section class="hero"><h1>Enter the realm of Wyrdmere</h1><p>Hearths are going cold and the wild is creeping south. Pick up a worn hatchet and make your name.</p><a class="btn gold" href="/play">Play now</a></section>
+    <section class="paper" style="margin-top:46px" id="news">
+      <h2>Welcome to Wyrdmere</h2>
+      <p>A fantasy MMORPG that runs in your browser, on a phone or a computer, with nothing to download. Train 15 skills from woodcutting to magic, forge your own armour, trade with other players, and see how far north you dare go. Your character is saved on the server, so you can carry on from any device.</p>
+      <h2>News and updates</h2>
+      <div class="news" id="newslist"></div>
+    </section>
+    <section style="margin-top:40px"><h2 style="text-align:center;font-size:28px;margin-bottom:18px">From the game</h2>
+      <div class="shots">
+        <figure><img loading="lazy" src="/site/shot-gate.webp" alt="A stone gatehouse in a city wall"><figcaption>The gates of Varnholt</figcaption></figure>
+        <figure><img loading="lazy" src="/site/shot-inn.webp" alt="Inside an inn, with tables, barrels and a fire"><figcaption>The inn at Hollowmere</figcaption></figure>
+        <figure><img loading="lazy" src="/site/shot-woods.webp" alt="A road through dark mixed woodland"><figcaption>The forest road</figcaption></figure>
+        <figure><img loading="lazy" src="/site/shot-lakes.webp" alt="Reeds and trees beside dark water"><figcaption>The lake country</figcaption></figure>
+      </div></section>
+  </div>
+</div></main>
+<!--site:bottom-->
+<script type="module" src="/src/site/home.ts"></script>
 </body>
 </html>

@@ -33,6 +33,41 @@
   to = "/privacy.html"
   status = 200
 
+[[redirects]]
+  from = "/map"
+  to = "/map.html"
+  status = 200
+
+[[redirects]]
+  from = "/scores"
+  to = "/scores.html"
+  status = 200
+
+[[redirects]]
+  from = "/exchange"
+  to = "/exchange.html"
+  status = 200
+
+[[redirects]]
+  from = "/guide"
+  to = "/guide.html"
+  status = 200
+
+[[redirects]]
+  from = "/forum"
+  to = "/forum.html"
+  status = 200
+
+[[redirects]]
+  from = "/account"
+  to = "/account.html"
+  status = 200
+
+[[redirects]]
+  from = "/status"
+  to = "/status.html"
+  status = 200
+
 # file names under /assets carry a hash of their contents, so a copy never goes stale
 [[headers]]
   for = "/assets/*"
