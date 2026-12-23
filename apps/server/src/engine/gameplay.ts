@@ -388,7 +388,7 @@ export class Gameplay {
       case 'plant': return this.plantSeed(p, d, pk.objectId, pk.seed);
       case 'talk': return this.talkTo(p, d, pk.npc, pk.home);
       case 'deed': {
-        if (!pk.id && this.arrival(d)) this.bg(p, this.bump(p, d, 'journal_reads'));
+        if (!pk.id && this.onCourtDeed(d)) this.bg(p, this.bump(p, d, 'journal_reads'));
         return this.bg(p, this.queue(p, d, async () => (pk.id ? this.deedTalk(p, d, pk.id) : this.sendDeeds(p, d))));
       }
       case 'taskswap': return this.bg(p, this.swapTask(p, d, pk.slot));
@@ -803,7 +803,7 @@ export class Gameplay {
         this.say(p, `You eat the ${this.game.itemMap.get(s.item)?.name.toLowerCase()}.`, 'good');
       }));
     }
-    if (action === 'equip') return this.bg(p, this.mutate(p, d, (c, xp) => L.equip(this.game, c, slot, xp), () => { if (this.arrival(d)) this.bg(p, this.poke(p, d)); }));
+    if (action === 'equip') return this.bg(p, this.mutate(p, d, (c, xp) => L.equip(this.game, c, slot, xp), () => { if (this.onCourtDeed(d)) this.bg(p, this.poke(p, d)); }));
     if (action === 'drop') {
       const def = this.game.itemMap.get(s.item);
       if (def && !def.tradeable) return this.say(p, 'You should keep that.', 'bad');
@@ -836,9 +836,9 @@ export class Gameplay {
 
   /* ----- Loadouts and settings ----- */
 
-  /** Only a new arrival's deposits are counted: the courtyard is the one thing that asks. */
+  /** Deposits are only counted on the courtyard deed: it is the one thing that asks. */
   private deposited(p: PlayerState, d: PlayerData) {
-    if (this.arrival(d)) this.bg(p, this.bump(p, d, 'deposits'));
+    if (this.onCourtDeed(d)) this.bg(p, this.bump(p, d, 'deposits'));
   }
 
   private savePrefs(p: PlayerState, d: PlayerData, pk: Extract<ClientPacket, { t: 'prefs' }>) {
@@ -899,9 +899,17 @@ export class Gameplay {
   }
 
   /** The starter courtyard's deed while it is still running, else null. */
-  private arrival(d: PlayerData) {
+  private onCourtDeed(d: PlayerData) {
     const r = d.deeds.get(COURT_DEED);
     return r && !r.done ? r : null;
+  }
+
+  /**
+   * The same, but only for a new character, who is kept in the yard until it is done. An older
+   * character who chose to take it up (counter `court_visit`) comes and goes as they please.
+   */
+  private arrival(d: PlayerData) {
+    return d.counters.get('court_visit') ? null : this.onCourtDeed(d);
   }
 
   /** Where this character wakes after a death: a new arrival never leaves the courtyard that way. */
@@ -922,8 +930,13 @@ export class Gameplay {
     return { name: def.name, chapter: this.court.name, text: step.text, c: 0, n: 1, done: false, talk, lines: talk ? step.lines : [`Wren: ${COURT_HINTS[row.step]}`], past: def.steps.slice(0, row.step).map((s) => s.text), court: { at } };
   }
 
-  /** The guide hands out any tool gone missing, so that nobody can be stuck behind the gate. */
   private async courtTalk(p: PlayerState, d: PlayerData) {
+    await this.lendTools(p, d);
+    await this.deedTalk(p, d, COURT_DEED);
+  }
+
+  /** The guide hands out any tool gone missing, so that nobody can be stuck behind the gate. */
+  private async lendTools(p: PlayerState, d: PlayerData) {
     const lost = ([['axe', 'tin_axe'], ['pickaxe', 'tin_pickaxe'], ['net', 'small_net'], ['tinderbox', 'tinderbox'], ['hammer', 'hammer'], ['tongs', 'tongs']] as const).filter(([kind]) => this.hasTool(d, kind) < 0);
     if (lost.length) {
       const { state } = await this.items.mutate(d.characterId, (cc) => { for (const [, item] of lost) if (L.freeSlots(cc) > 0) L.addToInventory(this.game, cc, item, 1); }, 'deed');
@@ -931,7 +944,6 @@ export class Gameplay {
       this.sendItems(p, d);
       this.say(p, 'Wren presses the tools you are missing into your hands.', 'good');
     }
-    await this.deedTalk(p, d, COURT_DEED);
   }
 
   /** Once through the courtyard, the village story carries on from where its prologue would have ended. */
@@ -947,13 +959,16 @@ export class Gameplay {
     this.sendQuests(p, d);
   }
 
+  /** New arrivals are let out once they are done; older characters are let in until they are. */
   private useGate(p: PlayerState, d: PlayerData) {
-    if (!inCourtyard(this.court, p.x, p.y)) return this.say(p, "The gate is barred from this side. It opens only for those who have just arrived.");
-    if (this.arrival(d)) return this.say(p, 'The gate is shut fast. Wren will open it when you are ready.', 'bad');
+    const inside = inCourtyard(this.court, p.x, p.y);
+    if (inside && this.arrival(d)) return this.say(p, 'The gate is shut fast. Wren will open it when you are ready.', 'bad');
+    if (!inside && d.deeds.get(COURT_DEED)?.done) return this.say(p, 'The gate is barred. Wren has nothing left to teach you.');
     this.combat.stop(p.id);
     d.action = null;
-    this.engine.teleport(p.id, this.court.outside.x, this.court.outside.y);
-    this.say(p, 'The gate swings shut behind you. Hollowmere lies to the north.', 'good');
+    const to = inside ? this.court.outside : { x: this.court.gate.x, y: this.court.gate.y + 1 };
+    this.engine.teleport(p.id, to.x, to.y);
+    this.say(p, inside ? 'The gate swings shut behind you. Hollowmere lies to the north.' : "The gate grinds open and you step into Wayfarer's Reach. Tap it again to leave.", 'good');
   }
 
   private sendQuests(p: PlayerState, d: PlayerData) {
@@ -1072,6 +1087,12 @@ export class Gameplay {
       if (npc === COURT_GUIDE.npc && this.npcBeside(p, npc, COURT_GUIDE.home)) this.bg(p, this.queue(p, d, () => this.courtTalk(p, d)));
       return;
     }
+    // An older character in the middle of the courtyard deed can ask Wren what comes next.
+    if (npc === COURT_GUIDE.npc && home === COURT_GUIDE.home) {
+      const row = this.onCourtDeed(d);
+      if (this.npcBeside(p, npc, COURT_GUIDE.home)) this.say(p, `Wren: ${row ? COURT_HINTS[row.step] || 'Ready when you are.' : 'You know your way round my yard.'}`);
+      return;
+    }
     const q = this.game.questMap.get(d.story.quest);
     if (!q || d.story.done) return;
     const step = q.steps[d.story.step];
@@ -1152,6 +1173,11 @@ export class Gameplay {
       if (!this.npcBeside(p, def.giver.npc, def.giver.home)) return;
       const standing = { level: (skill: string) => this.level(d, skill), combat: this.combat.combatLevel(d.xp), renown: this.renownOf(d), done: (q: string) => !!d.deeds.get(q)?.done };
       if (deedNeeds(def, standing).some((n) => !n.met)) return this.say(p, `You are not ready for ${def.name}. Your journal lists what it needs.`, 'bad');
+      // Taken up by choice, so it must not lock them in. Marked before the row exists.
+      if (id === COURT_DEED) {
+        d.counters.set('court_visit', await this.progress.addCounter(d.characterId, 'court_visit', 1));
+        await this.lendTools(p, d);
+      }
       const fresh: DeedRow = { deed: id, step: 0, base: this.stepBase(d, def, 0), done: false };
       await this.deedStore.save(d.characterId, fresh);
       d.deeds.set(id, fresh);
@@ -1195,7 +1221,8 @@ export class Gameplay {
       await this.grantXp(p, d, skill, xp);
       this.say(p, `Quest reward: +${xp} ${skill} xp.`, 'level');
     }
-    if (def.id === COURT_DEED) await this.graduate(p, d);
+    // Only a new character's story moves on: an older one keeps their own place in it.
+    if (def.id === COURT_DEED && !d.counters.get('court_visit')) await this.graduate(p, d);
   }
 
   private async evalDeeds(p: PlayerState, d: PlayerData) {
@@ -1877,8 +1904,8 @@ export class Gameplay {
         if (gem) this.bg(p, this.bump(p, d, 'gems'));
         this.bg(p, this.bump(p, d, `gather_${node.key}`));
         this.say(p, `You get some ${this.game.itemMap.get(node.product)?.name.toLowerCase()}.`);
-        // Nothing runs out in the courtyard, so a new arrival stops at one rather than filling their pack unawares.
-        if (this.arrival(d) && d.action === a) d.action = null;
+        // Nothing runs out in the courtyard, so gathering there stops at one and cannot be left running.
+        if (inCourtyard(this.court, p.x, p.y) && d.action === a) d.action = null;
         if (deplete && node.respawnTicks) {
           this.depleted.set(a.tile, this.engine.tick + node.respawnTicks);
           this.broadcastObject(a.tile, 'depleted');

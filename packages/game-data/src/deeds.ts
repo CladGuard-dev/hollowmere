@@ -47,7 +47,7 @@ export function deedNeeds(deed: Deed, s: DeedStanding): DeedNeed[] {
 export const deeds: z.input<typeof Deed>[] = [
   {
     id: COURT_DEED, name: "The Wayfarer's Arrival", tier: 'errand', giver: COURT_GUIDE,
-    offer: ['New off the road, and nothing to show for it. We will soon change that.'],
+    offer: ['Never had a proper welcome, had you? My yard is open: show me you can feed and arm yourself.'],
     items: [{ tool: 'axe', label: 'A hatchet' }, { tool: 'net', label: 'A small net' }, { tool: 'tinderbox', label: 'A tinderbox' }, { tool: 'pickaxe', label: 'A pickaxe' }],
     steps: [
       { text: 'Talk to Wren the Guide', check: { kind: 'talk', ...COURT_GUIDE }, lines: ['Wren: There you are! The carter said a traveller was coming.', "Wren: Drag to look about you, pinch to come closer, and tap where you want to walk. Your belt already carries what a traveller can't do without.", 'Wren: Nobody goes through that gate who cannot feed themselves. Chop me a log off one of those ash trees.'] },
