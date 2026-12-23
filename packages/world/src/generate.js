@@ -437,6 +437,35 @@ for(const s of SETT){
 const SHRINES=[];[['air',-TAU/4],['fire',0],['earth',TAU/4],['water',TAU/2]].forEach(([k,ang],i)=>{
   for(let tr=0;tr<6000;tr++){const a=ang+(hash(tr,i,70)-.5)*1.1,d=330+hash(tr,i,71)*220,x=Math.round(START.x+dcos(a)*d),y=Math.round(START.y+dsin(a)*d);
     if(y>deepwildY+8&&freeLand(x,y)&&freeLand(x+1,y)&&freeLand(x,y+1)){put(x,y,{t:'shrine',k});SHRINES.push([x,y,k]);break}}});
+/* ---------- clear the streets ---------- */
+/* The dressing above scatters along the streets themselves, so settle it once everything else is down:
+   done last, and without the random stream, so that nothing else in the world moves. */
+{const road=t=>t===2||t===10||t===7,front=new Set(),sides=[[1,0],[0,1],[-1,0],[0,-1]];
+  /* the two tiles outside each door, and the tiles either side of the step */
+  for(const[x0,y0,x1,y1]of HOUSES){const inside=(x,y)=>x>=x0&&x<=x1&&y>=y0&&y<=y1;
+    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){if((x!==x0&&x!==x1&&y!==y0&&y!==y1)||tl(x,y)!==4||![[x-1,y],[x+1,y],[x,y-1],[x,y+1]].some(([a,b])=>tl(a,b)===5))continue;
+      const out=sides.find(([a,b])=>!inside(x+a,y+b));if(!out)continue;const[nx,ny]=out;
+      for(const[k,w]of[[1,-1],[1,0],[1,1],[2,0]])front.add(id(x+nx*k+ny*w,y+ny*k+nx*w))}}
+  const open=(x,y)=>inb(x,y)&&![1,5,9,12].includes(tl(x,y))&&!obj[id(x,y)];
+  /* true if blocking this tile cannot shut anywhere off: the open tiles round it still meet each other */
+  const spare=(x,y)=>{const ring=[[0,-1],[1,-1],[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1]].map(([a,b])=>open(x+a,y+b));
+    let groups=0;for(let k=0;k<8;k+=2)if(ring[k]&&!(ring[(k+6)%8]&&ring[(k+7)%8]))groups++;return groups<=1};
+  const verge=(x,y)=>[0,3,8,11].includes(tl(x,y))&&open(x,y)&&!front.has(id(x,y))&&spare(x,y);
+  const byWall=(x,y)=>sides.some(([a,b])=>tl(x+a,y+b)===5); /* a real wall: the smithy stands open */
+  const byWay=(x,y)=>sides.some(([a,b])=>road(tl(x+a,y+b)));
+  const alone=(x,y)=>DIRS8.every(([a,b])=>!obj[id(x+a,y+b)]);
+  for(const s of SETT){const moves=[];
+    for(let y=s.y-s.r-3;y<=s.y+s.r+3;y++)for(let x=s.x-s.r-3;x<=s.x+s.r+3;x++){const o=obj[id(x,y)];if(!o)continue;
+      /* goods and seats belong against a wall wherever they were put; the rest only need to leave the road or a door */
+      const goods=o.t==='crates'||o.t==='barrels'||o.t==='bench';
+      if(goods||(['signpost','stall','loom','altar','patch'].includes(o.t)&&(road(tl(x,y))||front.has(id(x,y))))||(o.t==='stall'&&!alone(x,y)))moves.push([x,y,o,goods])}
+    for(const[x,y,o,goods]of moves){
+      const fit=(a,b)=>verge(a,b)&&(goods?byWall(a,b):o.t==='stall'?alone(a,b)&&!byWall(a,b):o.t==='signpost'?byWay(a,b):true);
+      let to=null;
+      for(let r=1;r<=s.r+3&&!to;r++)for(let j=-r;j<=r&&!to;j++)for(let i=-r;i<=r;i+=Math.abs(j)===r?1:2*r)
+        if(Math.hypot(x+i-s.x,y+j-s.y)<=s.r+3&&fit(x+i,y+j)){to=[x+i,y+j];break}
+      if(!to)continue;
+      obj[id(x,y)]=null;obj[id(...to)]=o.t==='stall'?{...o,face:Math.atan2(s.x-to[0],s.y-to[1])}:o}}}
 reach=flood(W,H,tiles,obj,START.x,START.y+2);
 const regions=[...areas.map(a=>({kind:a.k,name:a.name,x:a.x,y:a.y})),...LABELS.map(([kind,x,y,name])=>({kind,name,x:X(x),y:Y(y)}))];
 const lw=Math.ceil(W/LAND_STEP),lh=Math.ceil(H/LAND_STEP),coarse=new Float32Array(lw*lh);
