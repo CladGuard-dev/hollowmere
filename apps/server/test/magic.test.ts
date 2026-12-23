@@ -165,3 +165,75 @@ describe('attack spells', () => {
     expect(a.got.some((x) => x.t === 'xp')).toBe(false);
   });
 });
+
+describe('utility spells', () => {
+  const cast = (pl: Player, key: string, extra: object = {}) => send(pl, { t: 'magic', action: 'cast', key, ...extra });
+
+  it('gild one item into coins and take the astral shard with it', async () => {
+    const pl = await spawn({ inv: [['astral_shard', 5], ['wardenfire_shield', 1]] });
+    await cast(pl, 'lesser_gilding', { slot: 1 });
+    expect(await pl.has('wardenfire_shield')).toBe(0);
+    expect(await pl.has('astral_shard')).toBe(4);
+    expect(await pl.has('coins')).toBeGreaterThanOrEqual(Math.floor(1400 * 0.35));
+  });
+
+  it('keep Renown-locked spells shut and leave the pack alone', async () => {
+    const pl = await spawn({ inv: [['astral_shard', 5], ['wardenfire_shield', 1]] });
+    await cast(pl, 'greater_gilding', { slot: 1 });
+    expect(pl.said(/30 Renown needed/)).toBe(true);
+    expect(await pl.has('wardenfire_shield')).toBe(1);
+    expect(await pl.has('astral_shard')).toBe(5);
+    expect(pl.state().gates).toMatchObject({ homeward: '15 Renown needed', recall: '60 Renown needed' });
+  });
+
+  it('call a player home after six still seconds, then rest', async () => {
+    const pl = await spawn();
+    pl.d().deeds = new Map();
+    gp.renownOf = () => 100;
+    await cast(pl, 'homeward');
+    await run(9);
+    const town = world.data.settlements.find((s) => s.name === 'Thistlecombe')!;
+    expect(Math.hypot(pl.p.x - town.x, pl.p.y - town.y)).toBeGreaterThan(20);
+    await run(2);
+    expect(Math.hypot(pl.p.x - town.x, pl.p.y - town.y)).toBeLessThan(10);
+    await cast(pl, 'homeward');
+    expect(pl.said(/still resting/)).toBe(true);
+    // and Waystone Recall goes back
+    await db.insert(itemSlots).values({ characterId: pl.characterId, container: 'inventory', slot: 20, itemKey: 'astral_shard', qty: 2 });
+    pl.d().inv = await items.load(pl.characterId);
+    await cast(pl, 'recall');
+    expect([pl.p.x, pl.p.y]).toEqual([world.spawn.x, world.spawn.y]);
+  });
+
+  it('mend, ward and link', async () => {
+    const pl = await spawn({ inv: [['astral_shard', 20]] });
+    pl.d().hp = 10;
+    roll = 0;
+    await cast(pl, 'mend');
+    expect(pl.d().hp).toBe(25);
+    await cast(pl, 'ward');
+    const ward = pl.state().ward;
+    expect(ward).toBeGreaterThan(5);
+    expect(magic.absorb(pl.p.id, 4)).toBe(0);
+    expect(magic.absorb(pl.p.id, 100)).toBe(100 - (ward - 4));
+    const q = await spawn({ inv: [['astral_shard', 20]] });
+    await cast(q, 'soul_link');
+    await cast(q, 'ward');
+    await run(26);
+    expect(await q.has('astral_shard')).toBe(20 - 3 - 2 + 1);
+  });
+
+  it('root the creature being fought, and split logs', async () => {
+    const pl = await spawn({ inv: [['astral_shard', 9], ['ash_logs', 1], ['ash_logs', 1]], weapon: 'ash_staff' });
+    const m = face(pl, 'thornwolf');
+    await send(pl, { t: 'attack', npcId: m.id });
+    await run(1);
+    await cast(pl, 'bind_roots');
+    expect(magic.held.get(m.id)!.rooted).toBeGreaterThan(engine.tick);
+    pl.d().xp.fletching = 1_000_000;
+    gp.renownOf = () => 25;
+    await cast(pl, 'timber_shift');
+    expect(await pl.has('ash_shafts')).toBe(30);
+    expect(await pl.has('ash_logs')).toBe(0);
+  });
+});

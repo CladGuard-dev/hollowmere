@@ -365,6 +365,7 @@ export class Combat {
   private damagePlayer(p: PlayerState, dmg: number, attackerId: number, killer: PlayerState | null) {
     const d = this.gp.data.get(p.id);
     if (!d) return;
+    dmg = this.gp.magic?.absorb(p.id, dmg) ?? dmg;
     d.hp -= dmg;
     this.hits.push([1, p.id, dmg, d.hp, p.x, p.y]);
     p.send({ t: 'hp', hp: d.hp, max: levelForXp(d.xp.hitpoints ?? 0) });

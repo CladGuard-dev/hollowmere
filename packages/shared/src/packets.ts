@@ -162,7 +162,7 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('cracker'), state: z.enum(['requested', 'declined', 'snap']), from: z.string(), fromId: id, toId: id, winnerId: id.optional(), crown: z.string().optional() }),
   z.object({ t: z.literal('kick'), reason: z.string() }),
   /** Magic as this player has it. Times are milliseconds left; `spell` is the armed tier, 0 for none. */
-  z.object({ t: z.literal('magic'), spell: z.number().int(), focus: z.number().int(), max: z.number().int(), sigils: z.array(z.string()), wick: z.string().nullable(), wickMs: z.number().int(), vial: z.string().nullable(), vialMs: z.number().int(), ward: z.number().int(), linkMs: z.number().int(), homeMs: z.number().int(), recall: z.boolean() }),
+  z.object({ t: z.literal('magic'), spell: z.number().int(), focus: z.number().int(), max: z.number().int(), sigils: z.array(z.string()), wick: z.string().nullable(), wickMs: z.number().int(), vial: z.string().nullable(), vialMs: z.number().int(), ward: z.number().int(), linkMs: z.number().int(), homeMs: z.number().int(), recall: z.boolean(), /** What still stands between this player and each utility spell's Renown or deed lock. */ gates: z.record(z.string()) }),
   /*
    * Everything below is additive: a tab from before it existed cannot parse these and drops them.
    * `belt` also tells a new client that this server understands `preset` and `prefs`.

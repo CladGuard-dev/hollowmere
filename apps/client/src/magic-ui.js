@@ -1,11 +1,11 @@
 // The Spells tab's magic and the Focus orb. The server decides every cast; this shows what it says and asks
 // for what the player taps.
-import { ATTACK_SPELLS, SHARD_OF, spellEffect } from '@hollowmere/shared';
+import { ATTACK_SPELLS, GILDING_RATE, SHARD_OF, WYRD_SPELLS, spellEffect } from '@hollowmere/shared';
 
 const EL_NAME = { fire: 'Fire', water: 'Water', air: 'Air', earth: 'Earth' };
 
 export function makeMagicUI(env) {
-  const { net, esc, msg, level, count, staff, icon, itemName, online, open, rerender } = env;
+  const { net, esc, level, count, staff, icon, itemName, pack, dialog, closeDlg, online, open, rerender } = env;
   let state = null, at = 0;
   const orb = env.orbs.appendChild(document.createElement('button'));
   orb.className = 'orb'; orb.id = 'fcs'; orb.hidden = true;
@@ -17,6 +17,7 @@ export function makeMagicUI(env) {
   function paintOrb() {
     for (const e of document.querySelectorAll('[data-focus]')) e.textContent = state ? `${state.focus}/${state.max}` : '';
     for (const e of document.querySelectorAll('[data-shards]')) e.textContent = count(e.dataset.shards);
+    for (const e of document.querySelectorAll('[data-home]')) e.textContent = state && left(state.homeMs) > 0 ? `Ready in ${Math.ceil(left(state.homeMs) / 60_000)} min.` : '';
     const show = online() && !!state && (!!staff() || state.focus < state.max);
     orb.hidden = !show;
     if (!show) return;
@@ -40,12 +41,31 @@ export function makeMagicUI(env) {
       <p class="muted">Mine raw aether from a violet vein, then split it into shards at an elemental shrine.</p>`;
   }
 
+  function wyrd() {
+    const ml = level('magic');
+    const rows = WYRD_SPELLS.map((s) => {
+      const why = ml < s.level ? `Magic ${s.level} needed` : state?.gates[s.key];
+      const price = [s.shards ? `${s.shards} astral` : 'No shards', s.focus ? `${s.focus} Focus` : ''].filter(Boolean).join(' · ');
+      const note = why ? esc(why) : `${price}<br>${esc(s.text)}${s.key === 'homeward' ? ' <span data-home></span>' : ''}`;
+      return `<button class="sk${why ? ' shut' : ''}" data-wyrd="${s.key}" ${why ? 'disabled' : ''}><div><span>${s.name}</span><b>${s.level}</b></div><div class="muted"><span>${note}</span></div></button>`;
+    }).join('');
+    const on = [state?.ward > 0 ? `Ward: ${state.ward} damage` : '', state && left(state.linkMs) > 0 ? 'Soul Link' : ''].filter(Boolean).join(' · ');
+    return `<h3 class="admsec">Wyrd book</h3><p class="muted">Astral shards: <b data-shards="astral_shard"></b>${on ? ` · <b>${on}</b>` : ''}</p><div class="skl book">${rows}</div>`;
+  }
+
+  /** Pick what to gild: everything in the pack that has a price, with what it would fetch. */
+  function gild(key) {
+    const rows = pack().map((s, slot) => s && { ...s, slot }).filter((s) => s && s.value > 0 && s.tradeable && s.id !== 'coins' && Math.floor(s.value * GILDING_RATE[key]) > 0);
+    dialog(`<h2>${WYRD_SPELLS.find((s) => s.key === key).name}</h2><p class="muted">One item is turned to coins. It cannot be undone.</p><div class="list">${rows.map((s) => `<div class="li"><img src="${icon(s.id)}" alt=""><span><b>${esc(itemName(s.id))}</b><br><small class="muted">${Math.floor(s.value * GILDING_RATE[key])} coins</small></span><button data-gild="${s.slot}">Gild</button></div>`).join('') || '<p class="muted">Nothing in your pack would turn to gold.</p>'}</div>`,
+      (box) => box.querySelectorAll('[data-gild]').forEach((b) => { b.onclick = () => { net.magic('cast', { key, slot: +b.dataset.gild }); closeDlg(); }; }));
+  }
+
   return {
     get state() { return state; },
     left,
     html() {
       if (!online()) return '<p class="muted">Spells are cast when playing online.</p>';
-      return arcane();
+      return arcane() + wyrd();
     },
     /** Writes the Spells tab into `panel`, leaving it alone when nothing on it has changed, so a tap is never lost to a redraw mid-fight. */
     show(panel, extra, bindExtra) {
@@ -60,6 +80,7 @@ export function makeMagicUI(env) {
     },
     bind(panel) {
       panel.querySelectorAll('[data-spell]').forEach((b) => { b.onclick = () => net.magic('spell', { key: b.dataset.spell }); });
+      panel.querySelectorAll('[data-wyrd]').forEach((b) => { b.onclick = () => (b.dataset.wyrd.endsWith('gilding') ? gild(b.dataset.wyrd) : net.magic('cast', { key: b.dataset.wyrd })); });
     },
     packet(p) {
       if (p.t !== 'magic') return false;
@@ -67,11 +88,16 @@ export function makeMagicUI(env) {
       state = p; at = performance.now();
       paintOrb();
       // Focus ticks over every second or so: only a change that shows elsewhere redraws the panel.
-      const sig = (s) => s && [s.spell, s.sigils, s.wick, s.vial, s.ward > 0, s.linkMs > 0, s.recall].join('|');
+      const sig = (s) => s && [s.spell, s.sigils, s.wick, s.vial, s.ward, s.linkMs > 0, s.recall, JSON.stringify(s.gates)].join('|');
       if (sig(prev) !== sig(state)) rerender();
       return true;
     },
     refresh: paintOrb,
+    /** The "Mend" line for a tap on another player, once the spell is within reach. */
+    menu(player) {
+      const s = WYRD_SPELLS.find((x) => x.key === 'mend');
+      return state && level('magic') >= s.level ? [[`Mend <span class="np">${esc(player.name)}</span>`, () => net.magic('cast', { key: 'mend', target: player.id })]] : [];
+    },
     reset() { state = null; orb.hidden = true; },
   };
 }

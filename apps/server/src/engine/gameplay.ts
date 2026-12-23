@@ -310,6 +310,7 @@ export class Gameplay {
     this.combat.stop(id);
     this.revel?.onMove(id);
     this.fair?.onMove(id);
+    this.magic?.onMove(id);
     if (this.trades.has(id)) this.cancelTrade(id);
     const d = this.data.get(id);
     if (d) {
@@ -420,6 +421,7 @@ export class Gameplay {
         if (this.world.passable(s.x + dx, s.y + dy)) { tx = s.x + dx; ty = s.y + dy; found = true; break; }
       if (!found) return this.say(p, 'The spell fizzles — there is nowhere to land.', 'bad');
     }
+    this.magic?.leftFrom(p);
     this.combat.stop(p.id);
     d.action = null;
     this.engine.teleport(p.id, tx, ty);
