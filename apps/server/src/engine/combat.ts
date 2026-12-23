@@ -208,7 +208,9 @@ export class Combat {
       }
       return { ...base, style: 'ranged', range: w!.range, skill: 'ranged', accuracy: lv('ranged') + this.bonus(p.id, 'rangedAccuracy'), maxHit: maxHit(lv('ranged'), this.bonus(p.id, 'rangedStrength') + Math.max(0, ammoStr)), shot: need, needsAmmo: need, ...(ammoItem ? { ammoItem } : {}) };
     }
-    if (kind === 'magic') return { ...base, style: 'magic', range: w!.range, skill: 'magic', accuracy: lv('magic') + this.bonus(p.id, 'magicAccuracy'), maxHit: maxHit(lv('magic'), this.bonus(p.id, 'magicDamage')), element: w!.element, shot: w!.element ?? 'magic' };
+    if (kind === 'magic') return { ...base, style: 'magic', range: w!.range, skill: 'magic', accuracy: lv('magic') + this.bonus(p.id, 'magicAccuracy'), maxHit: Math.round(maxHit(lv('magic'), this.bonus(p.id, 'magicDamage')) * (w!.element === 'fire' ? this.gp.fair?.fireBoost(p.id) ?? 1 : 1)), element: w!.element, shot: w!.element ?? 'magic' };
+    /* a tube of wrapping paper hurts nobody */
+    if (this.gp.data.get(p.id)?.inv.equipment[0]?.item === 'holly_tube') return { ...base, style: 'melee', range: 1, skill: style, accuracy: 0, maxHit: 0 };
     return { ...base, style: 'melee', range: 1, skill: style, accuracy: lv('attack') + this.bonus(p.id, 'accuracy'), maxHit: maxHit(lv('strength'), this.bonus(p.id, 'strength')) };
   }
   private monsterProfile(m: Monster): AttackProfile {
@@ -248,7 +250,7 @@ export class Combat {
   }
   /** Rolls one attack; returns the damage (0 for a miss). */
   private roll1(a: AttackProfile, defence: number, hpLeft: number, weakness?: string, resist?: string) {
-    if (this.rand() >= hitChance(a.accuracy, defence * (1 - a.pierce))) return 0;
+    if (!a.maxHit || this.rand() >= hitChance(a.accuracy, defence * (1 - a.pierce))) return 0;
     let dmg = this.roll(1, a.maxHit);
     if (a.crit && this.rand() < a.crit) dmg *= 2;
     if (a.element && a.element === weakness) dmg = Math.round(dmg * ELEMENT_WEAK);

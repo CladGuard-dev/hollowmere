@@ -255,3 +255,16 @@ export const revelState = pgTable('revel_state', {
   id: integer('id').primaryKey(),
   lastPartyAt: timestamp('last_party_at', { withTimezone: true }),
 });
+
+/** The Solstice Fair: one row a character, for its quest, its Hearth Tokens and what it has switched on. */
+export const fairPlayers = pgTable('fair_players', {
+  characterId: integer('character_id').primaryKey().references(() => characters.id, { onDelete: 'cascade' }),
+  year: integer('year').notNull(),
+  step: smallint('step').notNull().default(0),
+  flags: integer('flags').notNull().default(0),
+  hits: smallint('hits').notNull().default(0),
+  tokens: integer('tokens').notNull().default(0),
+  lampDue: boolean('lamp_due').notNull().default(false),
+  doneYear: integer('done_year'),
+  candy: boolean('candy').notNull().default(false),
+}, (t) => [check('fair_players_tokens_ck', sql`${t.tokens} >= 0`)]);

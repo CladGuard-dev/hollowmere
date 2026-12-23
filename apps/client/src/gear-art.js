@@ -14,9 +14,11 @@ const CROWN_COLOURS = {
   holly: { colour: '#1f4a2c', trim: '#c09a3c' }, antler: { colour: '#6a4a22', trim: '#c8a24a' }, star: { colour: '#1d2a5c', trim: '#d0aa44' },
   ember: { colour: '#7a1e18', trim: '#c8782a' }, frost: { colour: '#24505e', trim: '#8fa6b4' }, raven: { colour: '#241b30', trim: '#b89040' },
 };
+const FAIR_COLOURS = { beard: '#5a1a18', cap: '#5a1a18', wintumber: '#17362a', tartan: '#571c1a', lantern: '#8d6a2c', tube: '#a99c78', snow: '#c8d2da', candy: '#8e1c18', wick: '#9ac8d8', cider: '#a85a18', yule: '#8a1f1a', pie: '#a8742c', halfpie: '#a8742c', ale: '#7a4a1a', flour: '#c8bea4', currants: '#3a1c2a', apple: '#7a2a20' };
 /** Colours for a look: { colour, trim, glow }. */
 function matOf(look) {
   if (!look) return { colour: '#9a8a70' };
+  if (look.family === 'fair') return { colour: FAIR_COLOURS[look.material] || '#6a1c1a' };
   if (look.family === 'crown') return CROWN_COLOURS[look.material] || CROWN_COLOURS.holly;
   if (look.family === 'orb') return { colour: look.material === 'blank' ? '#cfe6ee' : EL[look.material], glow: look.material === 'blank' ? null : EL[look.material] };
   if (look.family === 'misc') return { colour: ORE_COL[look.material] ?? '#8a8a8a', glow: look.material === 'void_shard' ? '#3fe0e0' : null };
@@ -27,7 +29,7 @@ export const hex = (s) => parseInt(String(s).slice(1), 16);
 /** The dyed colours a worn item is modelled in (see figureParts): on the body and in its pack icon. */
 export function wornColours(look, slot, fallback) {
   const m = fallback ? { colour: fallback } : matOf(look), c = hex(m.colour), t = hex(m.trim || m.colour), metal = look.family === 'metal';
-  return { fam: look.family, ...(look.family === 'crown' ? { kind: look.material } : {}), heavy: !!look.heavy, tier: look.tier || 1, quiver: slot === 'back' && look.family === 'hide' && !look.heavy,
+  return { fam: look.family, ...(look.family === 'crown' || look.family === 'fair' ? { kind: look.material } : {}), heavy: !!look.heavy, tier: look.tier || 1, quiver: slot === 'back' && look.family === 'hide' && !look.heavy,
     c: dye(c, metal ? 0.74 : 0.76, metal ? 0.66 : 0.72), t: m.trim ? dye(t, 0.8, 0.7) : dye(c, metal ? 1.08 : 1.15, 0.5), glow: m.glow ? hex(m.glow) : 0 };
 }
 

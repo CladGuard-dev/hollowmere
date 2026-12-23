@@ -64,7 +64,34 @@ const revel: In<typeof Item>[] = [
   { key: 'revel_cracker', name: 'Revel Cracker', value: 30, stackable: true },
 ];
 
-export const items: In<typeof Item>[] = [...base, ...gearItems, ...revel];
+/** The Solstice Fair's goods. Nearly all are keepsakes: they cannot be traded or sold, and none hits harder. */
+const keepsake = (key: string, name: string, material: string, piece: string, slot?: 'weapon' | 'head' | 'body' | 'legs' | 'offhand' | 'back', stackable = false): In<typeof Item> => ({
+  stackable,
+  key, name, value: 0, tradeable: false, look: { family: 'fair', material, tier: 1, piece },
+  ...(slot ? { equip: { slot, requires: [{ skill: 'defence', level: 1 }], ...(slot === 'weapon' ? { speedTicks: 4, weaponType: 'mace' as const } : {}) } } : {}),
+});
+const fair: In<typeof Item>[] = [
+  keepsake('frostbeard_hood', 'Frostbeard Hood', 'beard', 'head', 'head'),
+  keepsake('frostbeard_cap', 'Frostbeard Winter Cap', 'cap', 'head', 'head'),
+  keepsake('wintumber_cape', 'Gilded Wintumber Cape', 'wintumber', 'back', 'back'),
+  keepsake('pyjama_top', 'Hearthside Pyjama Top', 'tartan', 'body', 'body'),
+  keepsake('pyjama_legs', 'Hearthside Pyjama Trousers', 'tartan', 'legs', 'legs'),
+  keepsake('festival_lantern', 'Festival Lantern', 'lantern', 'offhand', 'offhand'),
+  keepsake('holly_tube', 'Holly Wrapping Paper Tube', 'tube', 'tube', 'weapon'),
+  keepsake('snowball_sack', 'Snowball Sack', 'snow', 'sack'),
+  keepsake('candy_wrap', 'Candy-Cane Staff Wrap', 'candy', 'candy'),
+  keepsake('soul_wick', 'Glacial Soul Wick', 'wick', 'wick'),
+  keepsake('cider_vial', 'Spiced Cider Vial', 'cider', 'vial'),
+  keepsake('yule_cracker', 'Yuletide Cracker', 'yule', 'cracker', undefined, true),
+  { key: 'mince_pie', name: 'Hearth-Baked Mince Pie', value: 10, heal: 6, look: { family: 'fair', material: 'pie', tier: 1, piece: 'pie' } },
+  { key: 'half_mince_pie', name: 'Half a Mince Pie', value: 5, heal: 6, look: { family: 'fair', material: 'halfpie', tier: 1, piece: 'halfpie' } },
+  { key: 'mulled_ale', name: 'Mulled Ale', value: 8, heal: 6, look: { family: 'fair', material: 'ale', tier: 1, piece: 'ale' } },
+  keepsake('festive_flour', 'Festive Flour', 'flour', 'flour', undefined, true),
+  keepsake('dried_currants', 'Dried Currants', 'currants', 'currants', undefined, true),
+  keepsake('winter_apple', 'Winter Apple', 'apple', 'apple', undefined, true),
+];
+
+export const items: In<typeof Item>[] = [...base, ...gearItems, ...revel, ...fair];
 
 /** A creature from its level: hitpoints, attack and defence grow with level. */
 const beast = (key: string, name: string, lvl: number, aggressive: boolean, drops: In<typeof Npc>['drops'], speed = 5, extra: Partial<In<typeof Npc>> = {}): In<typeof Npc> => ({

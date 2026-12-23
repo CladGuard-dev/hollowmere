@@ -305,7 +305,7 @@ export function createRevel(env) {
     const r = player(offering.id);
     if (!r || clock() > offering.until) { offering = null; return; }
     if (!beside(r)) return;
-    net.cracker('request', offering.id);
+    net.cracker('request', offering.id, offering.key);
     offering = null;
   }
 
@@ -322,10 +322,10 @@ export function createRevel(env) {
       if (on) f.head.rotation.x = Math.sin(now / 285 + seed) * 0.09;
     },
     /** Offers the other end of a cracker: walks up to them first if need be. */
-    offer(id) {
+    offer(id, key) {
       const r = player(id);
       if (!r) return;
-      offering = { id, until: clock() + 8000 };
+      offering = { id, key, until: clock() + 8000 };
       if (!beside(r)) walkTo(r.x, r.y);
       tryOffer();
     },
