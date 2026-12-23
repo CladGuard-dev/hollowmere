@@ -292,6 +292,10 @@ button.slot:hover{border-color:var(--brass)}
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script>
+/* Without the 3D engine the game's modules stop before they can say anything, so say it here. */
+if(!window.THREE)document.querySelector('#load .lframe').innerHTML='<div role="alert"><h1>The 3D engine could not load</h1><p>Check your connection and try again.</p><button type="button" onclick="location.reload()">Try again</button> <a href="/">Back to the website</a></div>';
+</script>
 <script type="module" src="/src/game.js"></script>
 
 </body></html>
