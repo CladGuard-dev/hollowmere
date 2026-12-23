@@ -374,8 +374,8 @@ function tick(){tickN++;P.px=P.x;P.py=P.y;
   for(const[gid,g]of[...grounds])if(g.goneAt&&performance.now()>g.goneAt)groundGone(gid);
   if(P.atk>0)P.atk--;
   if(P.act&&!P.path.length){if(P.act.type==='fight'){const m=P.act.m;if(!m.dead&&cheb(P.x,P.y,m.x,m.y)===1){face(m.x,m.y);if(P.atk<=0){const sp=wb().spd;playerAttack(m);P.atk=sp;P.swing=performance.now();P.swDur=Math.min(sp*TICK*.8,1500)}}}else act()}
-  if(!NET.online)for(const m of mons)if(m.dead||Math.abs(m.x-P.x)+Math.abs(m.y-P.y)<60)monTick(m);
-  if(!NET.online&&tickN%2===0)offlineZone();
+  if(!offlineMons)for(const m of mons)if(m.dead||Math.abs(m.x-P.x)+Math.abs(m.y-P.y)<60)monTick(m);
+  if(!offlineMons&&tickN%2===0)offlineZone();
   if(tickN%2===0){const z=SETT.find(s=>Math.hypot(s.x-P.x,s.y-P.y)<s.r+3)||null;if(z!==zone){zone=z;if(z){banner(z.name,KINDN[z.type]);discover(z)}}}
   storyTick();if(tickN%2===0)track();
   for(let i=res.length-1;i>=0;i--)if(tickN>=res[i].r){if(!(P.x===res[i].i%W&&P.y===((res[i].i/W)|0)))setObj(res[i].i,res[i].o);res.splice(i,1)}
@@ -424,6 +424,8 @@ function flatIcon(k){if(icc[k])return icc[k];const d=ensureItem(k),c=document.cr
   return icc[k]=c.toDataURL()}
 
 /* ---------- UI ---------- */
+/* set from the first welcome until logout: the server owns the world, reconnecting included */
+let offlineMons=false;
 let tab='pack',ctx=null,bankTab='all',bankQ=1,bankFind='';
 const panel=$('panel'),TABN={combat:'Combat',spells:'Spells',skills:'Skills',quests:'Journal',pack:'Pack',gear:'Equipment',map:'World map',menu:'Settings'};
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));render()});
@@ -923,7 +925,7 @@ function intro(then){const el=$('intro'),cards=['The realm of Vael was kept safe
 /* ---------- save ---------- */
 const KEY='hollowmere-v1';let wiped=false;
 const snap=()=>({v:4,story:S.story,stats:S.stats,ach:S.ach,clog:S.clog,pets:S.pets,pet:S.pet,renown:S.renown,seenS:S.seenS,tasks:S.tasks,tasksDone:S.tasksDone,tools:S.tools,sk:S.sk,inv:S.inv,bank:S.bank,eq:S.eq,eq8:S.eq8,q:S.q,style:S.style,x:P.x,y:P.y,hp:S.hp,energy:S.energy,look:S.look});
-function save(){if(wiped||NET.online)return;try{localStorage.setItem(KEY,JSON.stringify(snap()))}catch(e){}}
+function save(){if(wiped||NET.online||offlineMons)return;try{localStorage.setItem(KEY,JSON.stringify(snap()))}catch(e){}}
 function load(d){if(!d||!d.sk)return;Object.assign(S.sk,d.sk);if(Array.isArray(d.inv)){S.inv=d.inv.map(s=>s&&I[s.id]?s:null).slice(0,28);while(S.inv.length<28)S.inv.push(null)}if(Array.isArray(d.bank))S.bank=d.bank.filter(b=>I[b.id]);S.eq8=Array(8).fill(null);if(Array.isArray(d.eq8))d.eq8.slice(0,8).forEach((k,i)=>{if(k&&I[k])S.eq8[i]=k});else if(d.eq){if(I[d.eq.w])S.eq8[0]=d.eq.w;if(I[d.eq.h])S.eq8[1]=d.eq.h;if(I[d.eq.a])S.eq8[2]=d.eq.a;if(I[d.eq.s])S.eq8[6]=d.eq.s}syncEqMirror();if(d.q)Object.assign(S.q,d.q);if(d.style)S.style=d.style;S.hp=d.hp||maxHp();S.energy=d.energy??100;
   if(d.tools)Object.assign(S.tools,d.tools);for(const k of['story','stats','ach','clog','pets','pet','renown','seenS','tasks','tasksDone'])if(d[k]!==undefined)S[k]=d[k];
   if(!d.v||d.v<3){for(const k of['tinderbox','net','hammer'])bankAdd(k,1);msg('The world has been rebuilt. Your skills and items are safe, and a tinderbox, net and hammer wait in your bank.','lv')}
@@ -1677,7 +1679,7 @@ function streamFrame(x,y){
   moveWater(x,y);
   const miss=stream.nearestMissing();stream.work(veiled?24:miss<NEARR?12:4);
   if(veiled&&stream.nearestMissing()>NEARR)veil(false);
-  if(!NET.online&&++wakeN%6===0)monWake()}
+  if(!offlineMons&&++wakeN%6===0)monWake()}
 /* build everything within `r` now, behind the loading screen (and for the camera rig) */
 async function buildAround(r,say){planStream(P.x,P.y);
   const total=stream.pending();
@@ -1845,7 +1847,7 @@ function monModel(m){const r=creature(m.k,modelMat(),ghostMat());r.g.traverse(c=
    few at a time so that arriving somewhere new never stalls a frame. */
 const monPool=new Map();
 function retire(m){scene.remove(m.r.g);let p=monPool.get(m.k);if(!p)monPool.set(m.k,p=[]);if(p.length<3)p.push(m.r);/* geometry is shared by the whole kind, so there is nothing to free */m.r=null;m.live=0}
-function monWake(all){if(NET.online)return;let made=0;
+function monWake(all){if(offlineMons)return;let made=0;
   for(const m of monGrid.near(P.x,P.y,48)){if(m.live)continue;
     const p=monPool.get(m.k);if(p&&p.length){m.r=p.pop();m.r.g.traverse(c=>c.userData.m=m);m.r.g.rotation.set(0,0,0);scene.add(m.r.g)}
     else{if(made>=3&&!all)continue;made++;m.r=monModel(m)}
@@ -1935,7 +1937,8 @@ function poseWalk(f,ph,amt,busy){f.legs.forEach((l,i)=>{const p=ph+(i?Math.PI:0)
   f.torso.rotation.y=Math.sin(ph)*.08*amt;if(f.cape)f.cape.rotation.x=.04+amt*(.24+Math.sin(ph*2)*.07);
   if(f.two&&f.weapon&&!busy)poseCarry(f,ph,amt);else if(f.bow&&f.weapon&&!busy)carryRanged(f,ph,amt)} /* both hands on it, unless they are needed for work */
 function frame(now){
-  if(!NET.online&&now-lastTick>=TICK){if(now-lastTick>TICK*5)lastTick=now;else lastTick+=TICK;tick();syncObjs()}
+  /* offlineMons means "the server owns the world": it stays set while reconnecting, when nothing local may run */
+  if(!NET.online&&!offlineMons&&now-lastTick>=TICK){if(now-lastTick>TICK*5)lastTick=now;else lastTick+=TICK;tick();syncObjs()}
   const dt=Math.min(.05,(now-lastNow)/1000);lastNow=now;U.uTime.value=now/1000;frameN++;
   const t0=(now-lastTick)/TICK;let t=Math.min(1,t0);
   if(t0>1&&(P.x!==P.px||P.y!==P.py))t=Math.min(t0,1.35); /* late tick: keep gliding instead of freezing mid-step */
@@ -2160,7 +2163,7 @@ async function start(d){let s=d&&d.sk?d:null;if(!s){try{s=JSON.parse(localStorag
   window.claude?.hot?.snapshot?.(snap);
   camT.set(P.x+.5,gh(P.x,P.y),P.y+.5);moveWater(P.x,P.y);
   await buildAround(NEARR,f=>loadSay(`Raising ${SETT.find(s=>Math.hypot(s.x-P.x,s.y-P.y)<s.r+12)?.name||'the land'}…`,f));
-  if(!NET.online)monWake(true);
+  monWake(true);
   $('load')?.remove();
   resize();render();msg(s?'Welcome back to Wyrdmere.':'Welcome to Wyrdmere! Drag to turn the camera, pinch to zoom. Tap Wren, the hooded guide, for tips, and open the Map tab to see the world.','lv');
   setInterval(save,15000);requestAnimationFrame(frame);track()}
@@ -2309,7 +2312,7 @@ function objState(i,st){const o=obj[i];
   else if(st==='none'&&o&&o.t==='fire'){setObj(i,srvObj.has(i)?srvObj.get(i):null);srvObj.delete(i)}}
 const grounds=new Map();
 /* monsters online come from the server; the offline ones are put away and woken again on disconnect */
-let offlineMons=false,myId=0,myName='',myBubble=null,myRole='player',admFind='',admTarget='',admSel=[];const movedNow=new Set(),srvMons=new Map();
+let myId=0,myName='',myBubble=null,myRole='player',admFind='',admTarget='',admSel=[];const movedNow=new Set(),srvMons=new Map();
 function goOnlineMons(){if(offlineMons)return;offlineMons=true;mons.forEach(retire);mons.length=0}
 function goOfflineMons(){if(!offlineMons)return;offlineMons=false;for(const m of mons)scene.remove(m.r.g);mons.length=0;srvMons.clear()}
 function srvMonAdd(sid,kind,x,y,hp){if(srvMons.has(sid))return;const k=SRVK[kind]||kind;if(!MD[k])return;const m={k,x,y,px:x,py:y,sx:x,sy:y,hp,dead:0,resp:0,t:0,ag:0,hitT:0,srv:sid,rot:0};m.r=monModel(m);mons.push(m);srvMons.set(sid,m)}
