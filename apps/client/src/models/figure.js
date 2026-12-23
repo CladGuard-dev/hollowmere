@@ -9,7 +9,7 @@ import { pack, dye, tone, CLOTH, SKIN, HIDE, FUR, PLATE, MAIL, HORN, GLOW } from
 export const HEAD_SCALE = 1.1, HEAD_Y = 1.545, HIP_Y = 0.92, KNEE = 0.44, ELBOW = 0.3, SHOULDER_Y = 1.42, CAPE_Y = 1.47;
 export const shoulderX = (female) => (female ? 0.2 : 0.232);
 
-const LEATHER = 0x3c2a1c, DARK = 0x16100c, IRON = 0x5c5f64, BRASS = 0x8d7136, WOOD = 0x54391f, BONE = 0xb4a98e, BOOT = 0x2b2019;
+const LEATHER = 0x3c2a1c, DARK = 0x16100c, IRON = 0x5c5f64, BRASS = 0x8d7136, WOOD = 0x54391f, BOOT = 0x2b2019;
 const OCT = 8;
 
 /* ---------- body shapes ---------- */
@@ -118,36 +118,6 @@ function openHelm(P, w) {
   P.box(0.022, 0.085, 0.016, [0, H + 0.165, 0.123], w.t, PLATE);
   for (const s of [-1, 1]) P.box(0.016, 0.09, 0.055, [s * 0.108, H + 0.11, 0.015], w.c, PLATE, [0, 0, s * 0.08]);
 }
-function headGear(P, c, w, x) {
-  const H = HEAD_Y, t = w.tier;
-  if (ARMOUR[w.fam]) ARMOUR[w.fam].head(P, w, x);
-  else if (w.fam === 'hide') {
-    shell(P, edge(0.215, -0.01, -0.035), 0.022, w.c, HIDE, { top: 0.303 });
-    shell(P, edge(0.206, 0.18, 0.16), 0.028, w.t, HIDE, { top: 0.225 });
-    if (w.heavy) { // leather mask over nose and mouth, riveted cap
-      shell(P, edge(0.03, 0.05, 0.06), 0.022, tone(w.c, 0.72), HIDE, { top: 0.115, a0: -1.6, a1: 1.6, n: 8 });
-      shell(P, edge(0.232, 0.2, 0.18), 0.034, tone(w.c, 0.8), HIDE, { top: 0.312 });
-      for (const s of [-1, 1]) P.box(0.014, 0.014, 0.014, [s * 0.06, H + 0.247, 0.102], w.t, PLATE);
-    }
-    if (t >= 3) for (const s of [-1, 1]) P.tube([[s * 0.09, H + 0.22, -0.02, 0.028, 0.012], [s * (0.13 + t * 0.006), H + 0.29 + t * 0.012, -0.07, 0.003]], 4, t === 3 ? w.c : w.t, t === 3 ? FUR : HORN);
-    if (t >= 5) for (let i = 0; i < 4; i++) P.spike([0, H + 0.305 - i * 0.04, -0.02 - i * 0.035], [0, H + 0.36 + (t - 5) * 0.012 - i * 0.04, -0.07 - i * 0.04], 0.018, w.t);
-    if (w.glow) for (const s of [-1, 1]) P.box(0.028, 0.009, 0.01, [s * 0.038, H + 0.214, 0.128], w.glow, GLOW(2.4));
-  } else if (!w.heavy) { // wizard hat: wide slumped brim, crooked point
-    const r = 0.19 + t * 0.009, up = 0.2 + t * 0.018;
-    brim(P, 0.232, r, w.c, CLOTH, 0.022);
-    P.tube([[0, H + 0.225, -0.008, 0.108, 0.115], [0, H + 0.33, -0.02, 0.07], [0.02, H + 0.25 + up * 0.8, -0.06, 0.036], [0.075, H + 0.24 + up, -0.12, 0.003]], 8, w.c, CLOTH);
-    P.tube([[0, H + 0.232, -0.008, 0.118, 0.125], [0, H + 0.268, -0.01, 0.106, 0.112]], 10, w.t, CLOTH, { capA: false, capB: false });
-    if (t >= 5) P.box(0.036, 0.036, 0.024, [0, H + 0.254, 0.11], w.glow || w.t, w.glow ? GLOW(2.4) : PLATE, [0, 0, 0.78]);
-  } else { // battlemage: deep hood under an iron circlet
-    shell(P, edge(0.215, -0.02, -0.03), 0.028, w.c, CLOTH, { top: 0.31 });
-    shell(P, edge(0.21, 0.19, 0.17), 0.038, w.t, PLATE, { top: 0.235 });
-    for (const s of [-1, 1]) P.box(0.018, 0.12, 0.045, [s * 0.118, H + 0.125, 0.035], w.t, PLATE, [0, 0, s * 0.14]);
-    const n = t >= 5 ? 5 : 3;
-    for (let i = 0; i < n; i++) { const a = (i - (n - 1) / 2) * 0.55, h = 0.3 + (i === (n - 1) / 2 ? 0.05 : 0) + t * 0.008; P.spike([Math.sin(a) * 0.11, H + 0.23, Math.cos(a) * 0.115], [Math.sin(a) * 0.135, H + h, Math.cos(a) * 0.13], 0.018, w.t, PLATE); }
-    if (w.glow) P.box(0.028, 0.034, 0.02, [0, H + 0.218, 0.138], w.glow, GLOW(2.6), [0, 0, 0.78]);
-  }
-}
-
 /* ---------- trunk ---------- */
 /** A skirt or coat tail hanging from the waist. */
 function skirt(P, tbl, col, surf, to, flare = 0.035, grow = 0, hem) {
@@ -171,7 +141,7 @@ function mantleFur(P, col, n, r, y) {
     P.lump([x, y - Math.abs(Math.sin(a)) * 0.03, z], 0.055, 0.042 + (i % 3) * 0.01, 0.048, tone(col, i % 2 ? 1 : 0.82), FUR, 0.45, i + 3);
   }
 }
-/** A short shoulder cape (hoods, mage mantles). */
+/** A short shoulder cape, as townsfolk wear over a hood. */
 function mantle(P, col, surf, drop, r, hem) {
   P.tube([[0, 1.545, -0.006, 0.072, 0.07], [0, 1.49, -0.008, 0.185, 0.118], [0, 1.49 - drop, -0.006, r, 0.15]], 10, col, surf, { capA: false, capB: false });
   if (hem) P.tube([[0, 1.49 - drop + 0.024, -0.006, r + 0.001, 0.151], [0, 1.49 - drop - 0.004, -0.006, r + 0.004, 0.154]], 10, hem, surf, { capA: false, capB: false });
@@ -180,7 +150,7 @@ function mantle(P, col, surf, drop, r, hem) {
 function trunk(P, c, tbl, cloth, W, x) {
   const b = W.body, female = !!c.female, skin = dye(c.skin ?? 0xc98d6c, 0.89, 0.92);
   const G = b && ARMOUR[b.fam], u = G && G.under(b, 'body');
-  P.tube(rings(tbl), OCT, u ? u.col : !b ? cloth : b.fam === 'hide' ? dye(cloth, 0.66, 0.4) : b.c, u ? u.surf : CLOTH);
+  P.tube(rings(tbl), OCT, u ? u.col : cloth, u ? u.surf : CLOTH);
   // hips, so there is never daylight between the legs and the trunk
   P.tube([[0, 0.9, 0, female ? 0.162 : 0.142, 0.1], [0, 0.83, 0, female ? 0.14 : 0.12, 0.085]], OCT, dye(c.legs ?? 0x3b3328, 0.85, 0.65), CLOTH);
   if (!b) {
@@ -193,45 +163,7 @@ function trunk(P, c, tbl, cloth, W, x) {
     belt(P, tbl, LEATHER, 0);
     P.box(0.07, 0.085, 0.055, [female ? 0.135 : 0.13, 0.93, 0.085], tone(LEATHER, 1.15), HIDE, [0, 0.55, 0]);
     if (c.outfit !== 'smith' && !c.apron && !c.robe) strap(P, tbl, tone(LEATHER, 0.9), 0);
-  } else if (G) {
-    G.body(P, b, x);
-  } else if (b.fam === 'hide') {
-    const g = b.heavy ? 0.022 : 0.012;
-    P.tube(rings(tbl, g, 1.0, 1.52), OCT, b.c, HIDE, { capA: false });
-    P.box(0.05, 0.4, 0.012, [0, 1.24, front(tbl, 1.24, g) + 0.004], tone(b.c, 0.6), HIDE);
-    for (let i = 0; i < 4; i++) P.box(0.066, 0.011, 0.012, [0, 1.13 + i * 0.075, front(tbl, 1.13 + i * 0.075, g) + 0.01], b.t, HIDE, [0, 0, i % 2 ? 0.2 : -0.2]);
-    // split skirt of the jerkin: four tails
-    for (const [x, z, ry] of [[0.085, 0.118, 0.2], [-0.085, 0.118, -0.2], [0.085, -0.115, -0.2], [-0.085, -0.115, 0.2]]) P.box(0.14, b.heavy ? 0.25 : 0.2, 0.018, [x, b.heavy ? 0.85 : 0.87, z + Math.sign(z) * g], tone(b.c, 0.86), HIDE, [-Math.sign(z) * 0.14, ry, 0], 0.82);
-    for (const s of [-1, 1]) P.box(0.02, b.heavy ? 0.22 : 0.18, 0.16, [s * (0.17 + g), 0.88, 0], tone(b.c, 0.8), HIDE, [0, 0, s * 0.16], 0.8);
-    belt(P, tbl, tone(b.c, 0.5), g, b.tier >= 2 ? b.t : BRASS);
-    strap(P, tbl, tone(b.c, 0.55), g);
-    if (b.heavy) { strap(P, tbl, tone(b.c, 0.55), g, -1); P.tube([[0, 1.49, -0.004, 0.13, 0.108], [0, 1.585, -0.012, 0.092, 0.09]], OCT, tone(b.c, 0.75), HIDE, { capA: false, capB: false }); }
-    else P.tube([[0, 1.5, -0.004, 0.11, 0.092], [0, 1.555, -0.006, 0.068, 0.07]], OCT, b.t, HIDE, { capA: false, capB: false });
-    if (b.tier === 2 || (b.heavy && b.tier < 3)) for (const s of [-1, 1]) for (const y of [1.14, 1.24, 1.34]) P.box(0.018, 0.018, 0.016, [s * 0.09, y, front(tbl, y, g) - 0.004], IRON, PLATE);
-    if (b.tier === 3 || b.tier === 6) mantleFur(P, b.tier === 3 ? b.t : b.c, 14, female ? 0.16 : 0.19, 1.5);
-    if (b.tier === 4 || b.tier === 7) { // overlapping scales down the chest and back
-      for (let row = 0; row < 6; row++) for (let i = 0; i < 6; i++) {
-        const y = 1.45 - row * 0.062, u = (i - 2.5 + (row % 2) * 0.5) / 3, [rx, rz, z] = girth(tbl, y), x = u * rx * 0.95, zz = (rz + g) * Math.sqrt(Math.max(0.2, 1 - u * u * 0.7));
-        for (const s of [1, -1]) P.tri([x - 0.028, y + 0.028, z + s * (zz + 0.004)], [x + 0.028, y + 0.028, z + s * (zz + 0.004)], [x, y - 0.045, z + s * (zz + 0.024)], (row + i) % 3 ? tone(b.c, 1.25) : b.t, HORN, [x, y, z]);
-      }
-    }
-    if (b.glow) for (const s of [-1, 1]) P.box(0.011, 0.24, 0.011, [s * 0.1, 1.24, front(tbl, 1.24, g) - 0.008], b.glow, GLOW(2.2), [0, 0, -s * 0.14]);
-  } else {
-    // robe top: crossed lapels and a knotted sash
-    P.tube(rings(tbl, 0.012, 1.0, 1.52), OCT, b.c, CLOTH, { capA: false });
-    skirt(P, tbl, b.c, CLOTH, 0.82, 0.04, 0.012, b.t);
-    for (const s of [-1, 1]) P.tube([[s * 0.07, 1.53, 0.075, 0.022, 0.01], [s * 0.035, 1.34, front(tbl, 1.34, 0.016), 0.024, 0.01], [-s * 0.05, 1.05, front(tbl, 1.05, 0.018), 0.022, 0.01]], 4, b.t, CLOTH);
-    belt(P, tbl, tone(b.t, 0.75), 0.016, b.t);
-    for (const x of [-0.03, 0.025]) P.box(0.04, 0.2, 0.012, [x, 0.87, 0.138], tone(b.t, 0.75), CLOTH, [-0.1, 0, x * 2], 0.8);
-    if (b.tier >= 3) mantle(P, tone(b.c, 0.78), CLOTH, b.heavy ? 0.12 : 0.1, female ? 0.24 : 0.265, b.t);
-    if (b.tier >= 5) P.tube([[0, 1.5, -0.03, 0.12, 0.09], [0, 1.64, -0.07, 0.13, 0.09]], 10, tone(b.c, 0.7), CLOTH, { capA: false, capB: false });
-    if (b.heavy) { // battlemage: plated collar and breast medallion, long tabard
-      P.tube([[0, 1.46, 0, 0.19, 0.135], [0, 1.55, -0.006, 0.09, 0.085]], OCT, tone(b.t, 0.85), PLATE, { capA: false, capB: false });
-      P.box(0.085, 0.085, 0.028, [0, 1.33, front(tbl, 1.33, 0.02)], b.t, PLATE, [0, 0, 0.78]);
-      for (const s of [1, -1]) P.box(0.12, 0.45, 0.012, [0, 0.79, s * 0.152], tone(b.t, 0.65), CLOTH, [s * -0.07, 0, 0], 0.85);
-    }
-    if (b.glow || b.tier >= 7) for (const s of [-1, 1]) P.box(0.016, 0.016, 0.012, [s * 0.11, 1.26, front(tbl, 1.26, 0.008)], b.glow || 0x8a6ac8, GLOW(2.2), [0, 0, 0.78]);
-  }
+  } else G.body(P, b, x);
 
   /* townsfolk dressing */
   if (c.apron) {
@@ -267,7 +199,7 @@ function trunk(P, c, tbl, cloth, W, x) {
 function arm(U, F, c, s, cloth, W, ctx) {
   const female = !!c.female, x = s * shoulderX(female), Y = SHOULDER_Y, E = SHOULDER_Y - ELBOW, k = female ? 0.86 : c.outfit === 'smith' ? 1.14 : 1;
   const b = W.body, g = W.hands, skin = dye(c.skin ?? 0xc98d6c, 0.89, 0.92), B = b && ARMOUR[b.fam], G = g && ARMOUR[g.fam], u = B && B.under(b, 'arm');
-  const bare = c.bareArms && !b, sleeve = !b ? cloth : u ? u.col : b.fam === 'hide' ? dye(cloth, 0.66, 0.4) : b.c;
+  const bare = c.bareArms && !b, sleeve = u ? u.col : cloth;
   const sSurf = u ? u.surf : CLOTH;
   if (u?.grain) U.grain = F.grain = u.grain;
   // a domed, near-vertical upper arm: its cap is the round of the shoulder
@@ -278,113 +210,61 @@ function arm(U, F, c, s, cloth, W, ctx) {
   U.grain = F.grain = 0.09;
   if (rolled) F.tube([[x, E + 0.015, 0, 0.061], [x, E - 0.045, 0, 0.058]], OCT, tone(cloth, 1.1), CLOTH);
   else if (!b && !bare && !g) F.tube([[x, E - 0.17, 0.003, 0.046 * k], [x, E - 0.228, 0.004, 0.042 * k]], OCT, tone(cloth, 0.65), CLOTH);
-  // hand: palm, curled fingers and a thumb
-  const hc = !g ? skin : G ? G.handTone(g) : tone(g.c, g.fam === 'fabric' ? 0.9 : 0.75), hs = !g ? SKIN : G ? (g.heavy ? PLATE : HIDE) : HIDE, hk = g ? (g.heavy ? 1.22 : 1.1) : 1;
-  if (G && g.heavy) G.hands(F, g, s, x, ctx);
+  // hand: palm, curled fingers and a thumb; a heavy gauntlet replaces it whole, a light one is laid over it
+  if (g?.heavy) G.hands(F, g, s, x, ctx);
   else {
-  F.box(0.042 * hk, 0.068 * hk, 0.062 * hk, [x, E - 0.268, 0.008], hc, hs, null, 1.0, 0.85);
-  F.box(0.04 * hk, 0.04 * hk, 0.042 * hk, [x - s * 0.006, E - 0.315, 0.02], tone(hc, 0.86), hs, [-0.35, 0, 0]);
-  F.box(0.022 * hk, 0.052 * hk, 0.024 * hk, [x - s * 0.02, E - 0.272, 0.042], hc, hs, [0.35, 0, -s * 0.2]);
-  }
-
-  if (g) {
-    if (G) {
-      if (!g.heavy) G.hands(F, g, s, x, ctx);
-    } else if (g.fam === 'hide') {
-      F.tube([[x, E - 0.055, 0, 0.059], [x, E - 0.23, 0.004, 0.04]], OCT, g.c, HIDE, { capA: false });
-      for (const y of [-0.09, -0.15, -0.2]) F.tube([[x, E + y, 0.002, 0.06 + y * 0.075 + 0.005], [x, E + y - 0.014, 0.002, 0.058 + y * 0.075 + 0.005]], OCT, g.t, HIDE, { capA: false, capB: false });
-      if (g.heavy) F.box(0.026, 0.13, 0.07, [x + s * 0.05, E - 0.13, 0], tone(g.c, 0.75), HIDE);
-      if (g.tier >= 4) for (const y of [-0.09, -0.14]) F.spike([x + s * 0.055, E + y, -0.01], [x + s * (0.085 + g.tier * 0.004), E + y + 0.035, -0.035], 0.013, g.t);
-    } else {
-      F.tube([[x, E - 0.12, 0.002, 0.062 + (g.heavy ? 0.01 : 0)], [x, E - 0.232, 0.004, 0.038]], OCT, g.c, CLOTH, { capA: false });
-      F.tube([[x, E - 0.115, 0.002, 0.066 + (g.heavy ? 0.01 : 0)], [x, E - 0.138, 0.002, 0.064 + (g.heavy ? 0.01 : 0)]], OCT, g.t, g.heavy ? PLATE : CLOTH, { capA: false, capB: false });
-      if (g.glow || g.tier >= 6) F.box(0.012, 0.026, 0.026, [x + s * 0.027, E - 0.262, 0.01], g.glow || g.t, g.glow ? GLOW(2.4) : PLATE);
-    }
+    const hc = g ? G.handTone(g) : skin, hs = g ? HIDE : SKIN, hk = g ? 1.1 : 1;
+    F.box(0.042 * hk, 0.068 * hk, 0.062 * hk, [x, E - 0.268, 0.008], hc, hs, null, 1.0, 0.85);
+    F.box(0.04 * hk, 0.04 * hk, 0.042 * hk, [x - s * 0.006, E - 0.315, 0.02], tone(hc, 0.86), hs, [-0.35, 0, 0]);
+    F.box(0.022 * hk, 0.052 * hk, 0.024 * hk, [x - s * 0.02, E - 0.272, 0.042], hc, hs, [0.35, 0, -s * 0.2]);
+    if (g) G.hands(F, g, s, x, ctx);
   }
   if (B) B.arm(U, F, b, s, x, ctx, !!g);
-  else if (b) {
-    if (b.fam === 'fabric') { // hanging bell sleeves
-      F.tube([[x, E + 0.02, 0, 0.056], [x, E - 0.13, -0.006, 0.075, 0.08], [x, E - 0.19, -0.014, 0.085 + (b.tier >= 5 ? 0.012 : 0), 0.098]], OCT, b.c, CLOTH, { capA: false, capB: false });
-      F.tube([[x, E - 0.175, -0.012, 0.085 + (b.tier >= 5 ? 0.012 : 0), 0.096], [x, E - 0.196, -0.015, 0.088 + (b.tier >= 5 ? 0.012 : 0), 0.101]], OCT, b.t, CLOTH, { capA: false, capB: false });
-    }
-    shoulder(U, b, s, x, female);
-  }
   if (c.mailSleeve && !b) U.tube([[x, Y + 0.02, 0, 0.08], [x + s * 0.004, Y - 0.08, 0, 0.068]], OCT, IRON, MAIL, { capA: false, capB: false });
 }
-/** Shoulder pieces of hide and cloth grow with tier: a cap, then layers, ridges and finally upswept points. */
-function shoulder(U, b, s, x, female) {
-  const Y = SHOULDER_Y, t = b.tier, k = (female ? 0.9 : 1) * (1 + t * 0.022);
-  const cap = (dx, dy, r, col, surf) => U.tube([[x + s * dx * 0.4, Y + dy + 0.062 * k, 0, r * 0.45, r * 0.5], [x + s * dx, Y + dy + 0.028, 0, r, r * 1.04], [x + s * (dx + 0.012), Y + dy - 0.045, 0, r * 0.98, r * 1.02]], OCT, col, surf, { capB: false });
-  const edgeBand = (dx, dy, r, col) => U.tube([[x + s * (dx + 0.011), Y + dy - 0.028, 0, r * 0.995, r * 1.035], [x + s * (dx + 0.013), Y + dy - 0.05, 0, r * 1.01, r * 1.05]], OCT, col, PLATE, { capA: false, capB: false });
-  if (b.fam === 'hide') {
-    if (b.heavy || s < 0 || t >= 6) { cap(0.015, 0, 0.09 * k, tone(b.c, 0.85), HIDE); edgeBand(0.015, 0, 0.09 * k, b.t); if (b.heavy) cap(0.04, -0.055, 0.076 * k, tone(b.c, 0.7), HIDE); }
-    if (t >= 5 && (b.heavy || s < 0 || t >= 6)) for (let i = 0; i < 3; i++) U.spike([x + s * 0.055, Y + 0.07, -0.05 + i * 0.05], [x + s * (0.13 + t * 0.006), Y + 0.13 + t * 0.008, -0.08 + i * 0.065], 0.02, b.t);
-    if (t === 3 && s < 0) U.lump([x + s * 0.02, Y + 0.075, 0], 0.085, 0.05, 0.09, b.t, FUR, 0.45, 7);
-  } else if (b.heavy) {
-    cap(0.02, 0.006, 0.092 * k, tone(b.t, 0.8), PLATE); edgeBand(0.02, 0.006, 0.092 * k, b.c);
-    if (t >= 5) U.tube([[x, Y + 0.08, 0, 0.012, 0.055], [x + s * 0.13, Y + 0.12 + t * 0.008, -0.02, 0.008, 0.035], [x + s * 0.17, Y + 0.2 + t * 0.008, -0.04, 0.002]], 4, b.t, PLATE);
-  }
-}
-
 /* ---------- legs ---------- */
 function leg(T, S, c, s, cloth, W, ctx) {
   const female = !!c.female, x = s * 0.095, Y = HIP_Y, K = HIP_Y - KNEE, L = W.legs, F = W.feet, k = female ? 0.93 : 1;
   const trouser = dye(c.legs ?? 0x3b3328, 0.85, 0.65), LG = L && ARMOUR[L.fam], FG = F && ARMOUR[F.fam], u = LG && LG.under(L, 'leg'), B = W.body && ARMOUR[W.body.fam];
-  const col = !L ? trouser : u ? u.col : L.fam === 'hide' ? tone(trouser, 0.9) : tone(L.c, 0.7), surf = u ? u.surf : CLOTH;
+  const col = u ? u.col : trouser, surf = u ? u.surf : CLOTH;
   B?.hips(T, W.body, s, ctx);
   T.tube([[x, Y + 0.02, 0, 0.082 * k], [x, Y - 0.2, 0.004, 0.077 * k], [x, K - 0.01, 0, 0.056 * k]], OCT, col, surf);
   S.tube([[x, K + 0.02, 0, 0.056 * k], [x, K - 0.1, -0.006, 0.064 * k], [x, K - 0.25, -0.003, 0.047 * k], [x, K - 0.4, 0, 0.038 * k]], OCT, col, surf);
   T.grain = S.grain = 0.09;
 
   if (FG) FG.feet(S, F, s, ctx, k);
-  else boot(S, F, s, x, K, k);
-  lower(T, S, c, s, cloth, L, LG, female, x, Y, K, k, ctx);
-}
-function boot(S, F, s, x, K, k) {
-  const col = F ? (F.fam === 'hide' ? tone(F.c, 0.82) : F.c) : BOOT, high = F?.heavy ? 0.16 : 0.2, g = F?.heavy ? 0.009 : F ? 0.004 : 0;
-  S.tube([[x, K - high, -0.002, 0.066 * k + g], [x, K - 0.34, 0, 0.05 * k + g], [x, K - 0.43, 0, 0.052 * k + g]], OCT, col, HIDE);
-  S.tube([[x, K - high + 0.015, -0.002, 0.073 * k + g], [x, K - high - 0.028, -0.002, 0.071 * k + g]], OCT, F ? F.t : tone(BOOT, 1.45), HIDE);
-  S.box(0.1 * k + g * 2, 0.062, 0.2 + g, [x, K - 0.438, 0.04], col, HIDE, null, 0.86, 0.8);
-  S.box(0.108 * k + g * 2, 0.02, 0.212 + g, [x, K - 0.47, 0.04], DARK, HIDE);
-  if (F) {
-    if (F.fam === 'fabric') S.spike([x, K - 0.45, 0.13], [x, K - 0.41, 0.2 + F.tier * 0.004], 0.03, F.t, HIDE);
-    else { S.box(0.108, 0.018, 0.05, [x, K - 0.34, 0.03], F.t, HIDE, [0.1, 0, 0]); if (F.heavy || F.tier >= 4) S.box(0.09, 0.12, 0.022, [x, K - 0.26, 0.06], tone(F.c, 1.1), HIDE, [0.1, 0, 0], 0.7); }
-    if (F.glow) S.box(0.014, 0.05, 0.012, [x, K - 0.29, 0.07], F.glow, GLOW(2.2));
-  }
-}
-/** Robes, or the leg armour, over the leg. */
-function lower(T, S, c, s, cloth, L, LG, female, x, Y, K, k, ctx) {
-  const robe = L?.fam === 'fabric' && !LG ? { col: L.c, trim: L.t, to: L.heavy ? 0.16 : 0.24 } : c.robe && !L ? { col: cloth, trim: tone(cloth, 0.68), to: 0.2 } : female && !L && !c.pants ? { col: cloth, trim: tone(cloth, 0.68), to: 0.46 } : null;
-  if (robe) {
-    // each leg carries half of the robe, so it opens with the stride instead of being cut through by it
-    const half = (P, y0, rx0, rz0, y1, rx1, rz1, col2) => {
-      const ring = (y, rx, rz) => Array.from({ length: 7 }, (_, i) => { const a = i / 6 * Math.PI; return [s * (Math.sin(a) * rx - (i === 0 || i === 6 ? 0.006 : 0)), y, Math.cos(a) * rz]; });
-      P.skin([ring(y0, rx0, rz0), ring(y1, rx1, rz1)], col2, CLOTH, { capA: false, capB: false, loop: false });
-    };
-    const split = Math.max(robe.to, K), w = (y) => 0.17 + (0.96 - y) * 0.09, d = (y) => 0.122 + (0.96 - y) * 0.075;
-    half(T, 0.985, 0.142, 0.103, split, w(split), d(split), robe.col);
-    if (robe.to < K) half(S, K + 0.015, w(K) - 0.003, d(K) - 0.003, robe.to, w(robe.to), d(robe.to), robe.col);
-    const P = robe.to < K ? S : T;
-    half(P, robe.to + 0.03, w(robe.to) + 0.002, d(robe.to) + 0.002, robe.to - 0.002, w(robe.to) + 0.006, d(robe.to) + 0.006, robe.trim);
-    if (L && L.tier >= 5) T.box(0.012, 0.3, 0.02, [s * 0.075, 0.74, d(0.74) - 0.003], L.glow || L.t, L.glow ? GLOW(1.8) : CLOTH, [-0.08, 0, 0]);
-    return;
-  }
-  if (!L) return;
+  else boot(S, s, K, k);
   if (LG) LG.legs(T, S, L, s, ctx, k);
-  else if (L.fam === 'hide') {
-    T.tube([[x, Y - 0.04, 0.006, 0.092], [x, Y - 0.25, 0.006, 0.084], [x, K + 0.035, 0.004, 0.066]], OCT, L.c, HIDE);
-    for (let i = 0; i < 4; i++) T.tri([x + s * 0.085, Y - 0.06 - i * 0.09, 0.01], [x + s * 0.076, Y - 0.15 - i * 0.09, 0.01], [x + s * (0.13 + L.tier * 0.003), Y - 0.16 - i * 0.09, -0.012], tone(L.t, 0.9), FUR);
-    T.tube([[x, Y - 0.1, 0.006, 0.096], [x, Y - 0.13, 0.006, 0.094]], OCT, tone(L.c, 0.55), HIDE, { capA: false, capB: false });
-    if (L.heavy) { S.lump([x, K, 0.055], 0.052, 0.058, 0.038, tone(L.c, 1.2), HIDE, 0.05, 1); S.tube([[x, K - 0.04, 0.002, 0.069], [x, K - 0.17, -0.002, 0.066]], OCT, L.c, HIDE); }
-    if (L.tier >= 7) T.box(0.012, 0.18, 0.012, [x, Y - 0.2, 0.092], L.glow || L.t, L.glow ? GLOW(1.8) : HORN);
-  }
+  else robe(T, S, c, s, cloth, female, K);
+}
+function boot(S, s, K, k) {
+  const x = s * 0.095;
+  S.tube([[x, K - 0.2, -0.002, 0.066 * k], [x, K - 0.34, 0, 0.05 * k], [x, K - 0.43, 0, 0.052 * k]], OCT, BOOT, HIDE);
+  S.tube([[x, K - 0.185, -0.002, 0.073 * k], [x, K - 0.228, -0.002, 0.071 * k]], OCT, tone(BOOT, 1.45), HIDE);
+  S.box(0.1 * k, 0.062, 0.2, [x, K - 0.438, 0.04], BOOT, HIDE, null, 0.86, 0.8);
+  S.box(0.108 * k, 0.02, 0.212, [x, K - 0.47, 0.04], DARK, HIDE);
+}
+/** A townsperson's robe or long skirt over the leg, when no leg armour is worn. */
+function robe(T, S, c, s, cloth, female, K) {
+  const to = c.robe ? 0.2 : female && !c.pants ? 0.46 : null;
+  if (to === null) return;
+  const trim = tone(cloth, 0.68);
+  // each leg carries half of the robe, so it opens with the stride instead of being cut through by it
+  const half = (P, y0, rx0, rz0, y1, rx1, rz1, col) => {
+    const ring = (y, rx, rz) => Array.from({ length: 7 }, (_, i) => { const a = i / 6 * Math.PI; return [s * (Math.sin(a) * rx - (i === 0 || i === 6 ? 0.006 : 0)), y, Math.cos(a) * rz]; });
+    P.skin([ring(y0, rx0, rz0), ring(y1, rx1, rz1)], col, CLOTH, { capA: false, capB: false, loop: false });
+  };
+  const split = Math.max(to, K), w = (y) => 0.17 + (0.96 - y) * 0.09, d = (y) => 0.122 + (0.96 - y) * 0.075;
+  half(T, 0.985, 0.142, 0.103, split, w(split), d(split), cloth);
+  if (to < K) half(S, K + 0.015, w(K) - 0.003, d(K) - 0.003, to, w(to), d(to), cloth);
+  half(to < K ? S : T, to + 0.03, w(to) + 0.002, d(to) + 0.002, to - 0.002, w(to) + 0.006, d(to) + 0.006, trim);
 }
 
 /* ---------- held things and shields ---------- */
-function props(FL, FR, c, ctx) {
+function props(FL, FR, c) {
   const E = SHOULDER_Y - ELBOW, X = shoulderX(!!c.female), hy = E - 0.285;
   if (c.sword) { FR.box(0.03, 0.03, 0.09, [X, hy, 0.0], LEATHER, HIDE); FR.box(0.032, 0.09, 0.025, [X, hy - 0.005, 0.06], BRASS, PLATE); FR.tube([[X, hy - 0.02, 0.07, 0.008, 0.028], [X, hy - 0.25, 0.3, 0.007, 0.024], [X, hy - 0.4, 0.44, 0.002]], 4, 0x8d949c, PLATE); }
-  if (c.shield) shield(FL, { fam: 'metal', heavy: true, c: 0x5a4632, t: 0x7d838a, tier: 1, emblem: 0x6a2420 }, -X, ctx);
+  if (c.shield) shield(FL, { c: 0x5a4632, t: 0x7d838a, emblem: 0x6a2420 }, -X);
   if (c.book) { FL.box(0.055, 0.2, 0.16, [-X + 0.02, hy + 0.01, 0.07], 0x40201c, HIDE, [0.3, 0, 0]); FL.box(0.042, 0.19, 0.155, [-X + 0.02, hy + 0.01, 0.08], 0x9d917a, CLOTH, [0.3, 0, 0]); }
   if (c.scroll) FR.tube([[X - 0.09, hy, 0.05, 0.028], [X + 0.09, hy, 0.05, 0.028]], 7, 0xa8997a, CLOTH);
   if (c.tankard) { FR.tube([[X, hy - 0.06, 0.055, 0.042], [X, hy + 0.05, 0.055, 0.046]], 8, 0x6e5234, HIDE); FR.tube([[X, hy + 0.045, 0.055, 0.047], [X, hy + 0.07, 0.055, 0.042]], 8, 0xb8ab8c, CLOTH); for (const y of [-0.04, 0.025]) FR.tube([[X, hy + y, 0.055, 0.047], [X, hy + y + 0.016, 0.055, 0.047]], 8, IRON, PLATE, { capA: false, capB: false }); }
@@ -392,39 +272,19 @@ function props(FL, FR, c, ctx) {
   if (c.fork) { FR.tube([[X, 0.12, 0.05, 0.016], [X, 1.48, 0.05, 0.016]], 6, WOOD, HIDE); FR.box(0.13, 0.022, 0.022, [X, 1.49, 0.05], IRON, PLATE); for (const d of [-0.055, 0, 0.055]) FR.spike([X + d, 1.49, 0.05], [X + d * 1.1, 1.72, 0.05], 0.012, IRON, PLATE, 4); }
   if (c.hammer) { FR.tube([[X, hy + 0.05, -0.02, 0.017], [X, hy - 0.2, 0.22, 0.018]], 6, WOOD, HIDE); FR.box(0.16, 0.085, 0.085, [X, hy - 0.215, 0.235], 0x3e4046, PLATE, [0.78, 0, 0]); }
 }
-/** A shield strapped to the left forearm, facing out (-x). */
-function shield(P, w, x, ctx) {
-  if (ARMOUR[w.fam] && !w.emblem) return ARMOUR[w.fam].shield(P, w, x, ctx);
-  const E = SHOULDER_Y - ELBOW, cx = x - 0.085, cy = E - 0.14, t = w.tier;
-  const face = (outline, col, surf, depth, inset = 0) => {
-    const ring = (dx, k) => outline.map(([z, y]) => [cx - dx, cy + y * k, 0.03 + z * k]);
+/** A painted kite shield on the left forearm, facing out (-x): the watch captain's. Worn shields are smithed in gear/. */
+function shield(P, w, x) {
+  const E = SHOULDER_Y - ELBOW, cx = x - 0.085, cy = E - 0.14, s = 1.02;
+  const kite = [[0, 0.25], [0.15, 0.22], [0.19, 0.12], [0.14, -0.1], [0, -0.34], [-0.14, -0.1], [-0.19, 0.12], [-0.15, 0.22]].map(([z, y]) => [z * s, y * s]);
+  const face = (col, surf, depth, inset = 0) => {
+    const ring = (dx, k) => kite.map(([z, y]) => [cx - dx, cy + y * k, 0.03 + z * k]);
     P.skin([ring(-0.015, 1 - inset), ring(depth, 1 - inset)], col, surf, { capA: true, capB: false });
     const c = [cx - depth - 0.028, cy, 0.03], R = ring(depth, 1 - inset);
     for (let i = 0; i < R.length; i++) P.tri(c, R[i], R[(i + 1) % R.length], col, surf, [cx, cy, 0.03]);
   };
-  const boss = (r, col, surf) => P.tube([[cx - 0.04, cy, 0.03, r], [cx - 0.07, cy, 0.03, r * 0.7], [cx - 0.085, cy, 0.03, 0.004]], 7, col, surf);
-  const round = (r, n = 10) => Array.from({ length: n }, (_, i) => [Math.sin(i / n * Math.PI * 2) * r, Math.cos(i / n * Math.PI * 2) * r]);
-  const rivets = (n, r, col) => { for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; P.box(0.02, 0.022, 0.022, [cx - 0.038, cy + Math.cos(a) * r, 0.03 + Math.sin(a) * r], col, PLATE); } };
-  if (w.fam === 'metal') { // a painted kite
-    const s = 1 + t * 0.02, kite = [[0, 0.25], [0.15, 0.22], [0.19, 0.12], [0.14, -0.1], [0, -0.34], [-0.14, -0.1], [-0.19, 0.12], [-0.15, 0.22]].map(([z, y]) => [z * s, y * s]);
-    face(kite, w.t, PLATE, 0.02); face(kite, w.c, HIDE, 0.028, 0.14);
-    P.box(0.012, 0.4 * s, 0.04, [cx - 0.058, cy - 0.04, 0.03], w.emblem, PLATE); P.box(0.012, 0.04, 0.24 * s, [cx - 0.058, cy + 0.08, 0.03], w.emblem, PLATE);
-    boss(0.05, w.t, PLATE);
-  } else if (w.fam === 'hide') {
-    const o = w.heavy ? [[0, 0.24], [0.17, 0.16], [0.17, -0.12], [0, -0.26], [-0.17, -0.12], [-0.17, 0.16]] : round(0.15, 8);
-    face(o, tone(WOOD, 0.9), HIDE, 0.012); face(o, w.c, HIDE, 0.022, 0.12); boss(0.042, IRON, PLATE); rivets(o.length, 0.135, w.t);
-    for (const d of [-1, 1]) P.box(0.01, 0.024, 0.26, [cx - 0.047, cy + d * 0.06, 0.03], tone(w.c, 0.6), HIDE, [d * 0.5, 0, 0]);
-    if (w.glow) boss(0.026, w.glow, GLOW(2));
-  } else if (!w.heavy) { // spellbook held open against the arm
-    P.box(0.07, 0.25, 0.19, [cx + 0.02, cy - 0.06, 0.05], w.c, HIDE); P.box(0.05, 0.23, 0.195, [cx + 0.02, cy - 0.06, 0.066], 0x9d917a, CLOTH);
-    for (const y of [-0.17, 0.05]) P.box(0.08, 0.035, 0.04, [cx + 0.02, cy + y, -0.04], w.t, PLATE);
-    P.box(0.014, 0.055, 0.055, [cx - 0.02, cy - 0.06, 0.05], w.glow || w.t, w.glow || t >= 3 ? GLOW(w.glow ? 2.4 : 0.6) : PLATE, [0.78, 0, 0]);
-  } else { // arcane sigil: an open iron ring with a lit heart
-    const r = 0.14 + t * 0.006, o = round(r, 8);
-    for (let i = 0; i < 8; i++) { const a = o[i], b = o[(i + 1) % 8]; P.tube([[cx - 0.02, cy + a[1], 0.03 + a[0], 0.018], [cx - 0.02, cy + b[1], 0.03 + b[0], 0.018]], 4, w.t, PLATE); P.spike([cx - 0.02, cy + a[1], 0.03 + a[0]], [cx - 0.02, cy + a[1] * 1.35, 0.03 + a[0] * 1.35], 0.016, w.t, PLATE); }
-    for (const a of [0, 2.09, 4.19]) P.tube([[cx - 0.02, cy, 0.03, 0.01], [cx - 0.02, cy + Math.cos(a) * r, 0.03 + Math.sin(a) * r, 0.01]], 4, w.c, CLOTH);
-    P.lump([cx - 0.035, cy, 0.03], 0.03, 0.055, 0.055, w.glow || w.c, GLOW(w.glow ? 2.6 : 1.4), 0.15, 2);
-  }
+  face(w.t, PLATE, 0.02); face(w.c, HIDE, 0.028, 0.14);
+  P.box(0.012, 0.4 * s, 0.04, [cx - 0.058, cy - 0.04, 0.03], w.emblem, PLATE); P.box(0.012, 0.04, 0.24 * s, [cx - 0.058, cy + 0.08, 0.03], w.emblem, PLATE);
+  P.tube([[cx - 0.04, cy, 0.03, 0.05], [cx - 0.07, cy, 0.03, 0.05 * 0.7], [cx - 0.085, cy, 0.03, 0.004]], 7, w.t, PLATE);
 }
 
 /** What the gear modules need to know about the body they are fitting. */
@@ -447,11 +307,11 @@ export function figureParts(c, wear = {}) {
   head(P.head, c);
   const hatted = W.head || c.hood || c.helm || c.flatcap || c.strawhat || c.broadhat || c.tallhat;
   hairdo(P.head, c, !!hatted);
-  if (W.head) headGear(P.head, c, W.head, ctx); else hat(P.head, c);
+  if (W.head) ARMOUR[W.head.fam].head(P.head, W.head, ctx); else hat(P.head, c);
   arm(P.shL, P.elL, c, -1, cloth, W, ctx); arm(P.shR, P.elR, c, 1, cloth, W, ctx);
   leg(P.hipL, P.knL, c, -1, cloth, W, ctx); leg(P.hipR, P.knR, c, 1, cloth, W, ctx);
-  props(P.elL, P.elR, c, ctx);
-  if (W.offhand) shield(P.elL, W.offhand, -X, ctx);
+  props(P.elL, P.elR, c);
+  if (W.offhand) ARMOUR[W.offhand.fam].shield(P.elL, W.offhand, -X, ctx);
   const out = {};
   for (const k in P) out[k] = P[k].build();
   out.head.scale(HEAD_SCALE, HEAD_SCALE, HEAD_SCALE); // a touch over life size, so faces read on a phone

@@ -12,7 +12,7 @@ import { makeGate, WARN_DISTANCE } from './deepwild-gate.js';
 import { makeDeepwildUI } from './deepwild-ui.js';
 import { borderGeo, scorch } from './border.js';
 import { NET } from './net.ts';
-import { GD, itemDef, drawGearIcon, matOf, hex, wornColours } from './gear-art.js';
+import { GD, itemDef, drawGearIcon, hex, wornColours } from './gear-art.js';
 import { makeIconArt } from './icons.js';
 import { modelMat, ghostMat, dye, bake, bladeGeo } from './models/kit.js';
 import { creature } from './models/creatures.js';
@@ -1720,16 +1720,6 @@ function toolMesh(parts,to){return heldMesh(bake(parts),1,to)}
 const haft=std(0x6a4a2c,.7),steel=metal(0x9aa0a8);
 const handTools={hatchet:toolMesh([[Cy(.016,.02,.62,6),haft,0,.22,0],[Bx(.025,.16,.2),steel,0,.47,.08]]),pick:toolMesh([[Cy(.016,.02,.62,6),haft,0,.22,0],[Co(.03,.26,6),steel,0,.5,.12,Math.PI/2],[Co(.03,.26,6),steel,0,.5,-.12,-Math.PI/2]]),rod:toolMesh([[Cy(.008,.018,1.5,6),haft,0,.6,0]])};
 let wMesh=null,gearKey='';
-const EL_COL={fire:0xff6a20,water:0x3aa0e0,air:0xe8f2f8,earth:0x5a8a3a};
-/* Flat colours, no textures: the facets and the metal/leather/cloth surfaces do the work. */
-function gearMat(look,trim=false){
-  const m=matOf(look),c=dye(hex(trim&&m.trim?m.trim:m.colour),.82,.75);
-  const metalness=look?.family==='metal'?.5:0;
-  const roughness=look?.family==='metal'?.45:look?.family==='fabric'?.95:.75;
-  const o={};
-  if(m.glow){o.emissive=lin(hex(m.glow));o.emissiveIntensity=trim?.9:look.tier>=8?.55:.3}
-  return std(c,roughness,metalness,o);
-}
 const weaponCache=new Map();
 /* Carried angle at rest: blades and hafted heads hang forward and down, staves and spears stand upright.
    While fighting every weapon is levelled along the hand again (see the frame loop). */
@@ -1739,8 +1729,8 @@ function weaponModel(k,to){
   const hit=weaponCache.get(k);if(hit){const g=heldMesh(hit.geo,hit.sc,to);g.userData.rest=hit.rest;g.userData.aim=hit.aim;g.rotation.x=hit.rest;return fitStaff(g,hit.look,modelMat())}
   const d=ensureItem(k),look=d.look,piece=look?.piece||d.wt||'sword';
   const em=k==='ember_blade';
-  const bm=em?new THREE.MeshStandardMaterial({color:lin(0x3a1a10),emissive:lin(0xff6a1a),emissiveIntensity:2.2,metalness:.6,roughness:.4}):look?gearMat(look):metal(d.c);
-  const tm=look?gearMat(look,true):metal(0xb89a50),hd=std(0x3a2a1a,.6,.2),gr=std(0x2a1a10,.7),gold=metal(0xb89a50);
+  const bm=em?new THREE.MeshStandardMaterial({color:lin(0x3a1a10),emissive:lin(0xff6a1a),emissiveIntensity:2.2,metalness:.6,roughness:.4}):metal(d.c);
+  const tm=metal(0xb89a50),hd=std(0x3a2a1a,.6,.2),gr=std(0x2a1a10,.7),gold=metal(0xb89a50);
   const tier=look?.tier||1,sc=1+(tier-1)*.018;
   let g;const mesh=parts=>toolMesh(parts,to);
   /* guards flare and pommels gain a stone as the tier climbs */
@@ -1748,38 +1738,13 @@ function weaponModel(k,to){
     ...(tier>=3?[-1,1].map(x=>[Co(.022,.08+tier*.006,4),tm,x*guard/2,.11,0]):[]),[Cy(.018,.02,grip,6),gr,0,.055-grip/2,0],[Ic(pom,0),tm,0,.045-grip-pom*.5,0],...(tier>=5?[[Ic(pom*.62,0),bm,0,.072,.024]]:[])];
   const axeHead=(sz,side,y)=>{const sh=new THREE.Shape();sh.moveTo(0,-.05);sh.lineTo(sz*.75,-sz*.8);sh.quadraticCurveTo(sz*1.25,0,sz*.75,sz*.8);sh.lineTo(0,.05);
     const geo=new THREE.ExtrudeGeometry(sh,{depth:.022,bevelEnabled:false});geo.translate(.02,0,-.011);geo.rotateY(side>0?-Math.PI/2:Math.PI/2);return[geo,bm,0,y,0]};
-  const forged=weaponGeo(look); /* families with their own smithing (models/gear) */
+  const forged=weaponGeo(look); /* every item with a look is smithed in models/gear; the shapes below are the offline kit's own */
   if(forged)g=heldMesh(forged,1,to);else switch(piece){
     case'dagger':g=mesh(sword(.05,.34,.13,.12,.024));break;
-    case'shortsword':g=mesh(sword(.064,.62,.18,.14,.028));break;
-    case'longsword':g=mesh(sword(.068,.88,.23,.19,.032));break;
-    case'twohander':g=mesh(sword(.098,1.1,.33,.32,.042));break;
-    case'battleaxe':case'axe':g=mesh([[Cy(.022,.028,1.05,6),haft,0,.32,0],axeHead(.2,1,.76),axeHead(.17,-1,.76),[Cy(.038,.038,.16,6),tm,0,.76,0],[Co(.03,.12+tier*.01,4),tm,0,.91,0],[Cy(.031,.031,.08,6),tm,0,-.18,0],[Cy(.027,.027,.2,6),gr,0,.02,0]]);break;
+    case'axe':g=mesh([[Cy(.022,.028,1.05,6),haft,0,.32,0],axeHead(.2,1,.76),axeHead(.17,-1,.76),[Cy(.038,.038,.16,6),tm,0,.76,0],[Co(.03,.12+tier*.01,4),tm,0,.91,0],[Cy(.031,.031,.08,6),tm,0,-.18,0],[Cy(.027,.027,.2,6),gr,0,.02,0]]);break;
     case'mace':g=mesh([[Cy(.02,.025,.64,6),haft,0,.23,0],[Cy(.03,.03,.05,6),tm,0,.5,0],[Ic(.07,0),bm,0,.62,0],...Array.from({length:6},(_,i)=>{const a=i*Math.PI/3,fl=new THREE.BoxGeometry(.075,.17,.018);fl.rotateY(-a);return[fl,i%2?tm:bm,Math.cos(a)*.07,.62,Math.sin(a)*.07]}),[Co(.025,.09+tier*.008,4),tm,0,.75,0],[Cy(.026,.026,.16,6),gr,0,0,0],[Ic(.03,0),tm,0,-.12,0]]);break;
     case'spear':g=mesh([[Cy(.016,.02,1.75,6),haft,0,.55,0],[Co(.04,.26,4),bm,0,1.55,0],[Cy(.026,.026,.05,6),gold,0,1.4,0]]);break;
-    case'shortbow':case'longbow':{
-      /* gripped at the middle: limbs stand along z, the back of the bow faces the way the hand points */
-      const r=piece==='longbow'?.62:.48,arc=2.25,drop=r*(Math.cos(arc/2)-1),half=r*Math.sin(arc/2);
-      const bow=new THREE.TorusGeometry(r,.022,6,16,arc);bow.rotateZ(Math.PI/2-arc/2);bow.translate(0,-r,0);bow.rotateY(Math.PI/2);
-      const string=new THREE.CylinderGeometry(.004,.004,half*2,4);string.rotateX(Math.PI/2);
-      g=mesh([[bow,bm,0,0,0],[string,std(0xbdb6a4,.8),0,drop,0],[Cy(.03,.03,.14,6).rotateX(Math.PI/2),gr,0,0,0],
-        ...(tier>=4?[-1,1].map(x=>[Ic(.035,0),tm,0,drop,x*half]):[])]);
-      break}
-    case'crossbow':{
-      const arc=2.0,bow=new THREE.TorusGeometry(.42,.02,7,24,arc);bow.rotateZ(Math.PI/2-arc/2);
-      const string=new THREE.CylinderGeometry(.004,.004,.7,4);string.rotateZ(Math.PI/2);
-      g=mesh([[Bx(.07,.56,.06),bm,0,.16,0],[bow,tm,0,.02,0],[string,std(0xbdb6a4,.8),0,.02+.42*Math.cos(arc/2),0],
-        [Cy(.008,.008,.4,5),std(0x8a6a44,.8),0,.3,.045],[Co(.025,.07,4),tm,0,.52,.045],[Bx(.09,.09,.1),gr,0,-.1,.02]]);
-      break}
-    default:{
-      if(piece.startsWith('staff')){
-        const el=piece.split('_')[1],parts=[[Cy(.02,.028,1.35,7),bm,0,.42,0],[Cy(.034,.034,.07,7),tm,0,.08,0],[Cy(.03,.03,.05,7),tm,0,-.22,0]];
-        for(const sx of[-1,1]){const pr=Co(.028,.24,5);pr.rotateZ(sx*.42);parts.push([pr,bm,sx*.07,1.12,0])}
-        parts.push([Co(.032,.28,5),bm,0,1.18,0]);
-        if(el)parts.push([Sp(.085,14,10),glow(EL_COL[el],3.6),0,1.16,0]);
-        g=mesh(parts);
-      }else g=mesh([[Bx(.045,.78,.012),bm,0,.47,0],[Co(.023,.1,4),bm,0,.91,0],[Bx(.2,.035,.05),hd,0,.06,0],[Cy(.018,.018,.15,6),gr,0,-.03,0],[Sp(.028,8,6),gold,0,-.12,0]]);
-    }
+    default:g=mesh([[Bx(.045,.78,.012),bm,0,.47,0],[Co(.023,.1,4),bm,0,.91,0],[Bx(.2,.035,.05),hd,0,.06,0],[Cy(.018,.018,.15,6),gr,0,-.03,0],[Sp(.028,8,6),gold,0,-.12,0]]);
   }
   const rest=restAngle(piece),aim=aimAngle(piece);g.scale.setScalar(sc);g.rotation.x=g.userData.rest=rest;g.userData.aim=aim;weaponCache.set(k,{geo:g.geometry,sc,rest,aim,look});return fitStaff(g,look,modelMat());
 }
