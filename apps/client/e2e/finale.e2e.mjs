@@ -121,8 +121,11 @@ for (const id of BEFORE_FINALE) if (!deeds.some((q) => q.id === id)) deeds.push(
     await page.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.inv().some((s) => s && (s.id ?? s).toString().startsWith('chronicle_cape')), null, { polling: 300 }).catch(() => {});
     await page.click('#box [data-close]');
     await page.waitForSelector('#finale');
+    const showing = () => page.evaluate(() => ['side', 'track', 'orbs', 'mini', 'chat', 'ov'].filter((n) => document.getElementById(n).getClientRects().length));
+    check((await showing()).length === 0, 'the closing scene has the screen to itself');
     await shot(`${kind}_5_finale`, 7000);
     await page.click('#finale button');
+    check((await showing()).length === 6, 'and the game comes back afterwards');
     // put it on and turn the camera to the wearer's back
     await page.click('#tabs [data-t=pack]');
     const slot = await page.evaluate(() => globalThis.HOLLOWMERE_DEBUG.slot('chronicle_cape_trimmed'));

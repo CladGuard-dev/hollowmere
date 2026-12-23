@@ -9,6 +9,10 @@ const CSS = `
 #finale .fin-roll{height:18vh;overflow:hidden;width:min(440px,100%);mask-image:linear-gradient(transparent,#000 30%,#000 70%,transparent);-webkit-mask-image:linear-gradient(transparent,#000 30%,#000 70%,transparent)}
 #finale ul{list-style:none;margin:0;padding:18vh 0 0;font:600 14px/1.9 Cinzel,Georgia,serif;color:#c9b48c;animation:fin-roll var(--roll) linear forwards}
 #finale button{margin-top:10px;min-height:46px;padding:8px 28px;font:700 15px Cinzel,Georgia,serif;color:#f5efeb;background:linear-gradient(#4a321f,#22160e);border:2px solid #c59b52;border-radius:6px;cursor:pointer}
+/* nothing of the game's own screen shows through: only the 3D view stays, and it takes the whole window */
+body.finale-on #app{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+body.finale-on #side,body.finale-on #view>:not(#cv){display:none!important}
+body.finale-on>:not(#app):not(#finale){visibility:hidden}
 @keyframes fin-in{from{opacity:0}}
 @keyframes fin-roll{to{transform:translateY(-100%)}}`;
 
@@ -23,7 +27,8 @@ export function showFinale({ name, deeds, esc, onClose }) {
       <div class="fin-roll"><ul style="--roll:${Math.max(12, deeds.length * 0.5)}s">${deeds.map((d) => `<li>${esc(d)}</li>`).join('')}</ul></div>
       <p>The Wyrdmere Chronicle Cape is yours. The Sovereign Hall is open to you.</p>
       <button type="button">Close the book</button></div>`;
-  const close = () => { el.remove(); onClose(); };
+  const close = () => { el.remove(); document.body.classList.remove('finale-on'); onClose(); };
   el.querySelector('button').onclick = close;
+  document.body.classList.add('finale-on');
   document.body.append(el);
 }
