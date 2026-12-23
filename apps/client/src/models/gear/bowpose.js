@@ -127,18 +127,19 @@ export function rangedEquip(f, look, wear) {
  * Carried while standing, walking or running (`ph` and `amt` as for the walk): a bow hangs in the left hand,
  * top tipped out and forward; a crossbow is held across the body in both hands, spent end down.
  */
-export function carryRanged(f, ph = 0, amt = 0) {
+export function carryRanged(f, ph = 0, amt = 0, run = 0) {
   const s = S(), { piece, tier } = f.bow;
   if (piece === 'crossbow') {
-    s.G.set(0.04, 1.05 + Math.cos(ph * 2) * 0.012 * amt, 0.31);
-    turn(s, 1.05, 0.4);
+    s.G.set(0.04, 1.05 + 0.05 * run + Math.cos(ph * 2) * (0.012 + 0.016 * run) * amt, 0.31 - 0.04 * run);
+    turn(s, 1.05 + Math.sin(ph) * 0.12 * run, 0.4 - 0.25 * run);
     reach(s, f, RIGHT, s.G, -0.7, -0.7, -0.2);
     reach(s, f, LEFT, onWeapon(s, s.A, 0, -0.035, 0.17), 0.55, -0.85, -0.1);
     seat(s, f);
   } else {
-    const swing = -Math.sin(ph + Math.PI) * 0.09 * amt;
-    s.G.set(shoulderX(f.female) + 0.09, 0.87, 0.07 + swing);
-    turn(s, 0.45, 0.2 + swing, -0.16);
+    // running, it is brought up and levelled beside the hip so the lower limb clears the ground
+    const swing = -Math.sin(ph + Math.PI) * (0.09 + 0.09 * run) * amt;
+    s.G.set(shoulderX(f.female) + 0.09, 0.87 + 0.13 * run, 0.07 + 0.08 * run + swing);
+    turn(s, 0.45 - 0.3 * run, 0.2 + 0.95 * run + swing, -0.16);
     reach(s, f, LEFT, s.G, 0.4, 0, -1);
     lay(s, f, LEFT);
   }
