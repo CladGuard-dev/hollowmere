@@ -14,6 +14,7 @@ import { borderGeo, scorch } from './border.js';
 import { NET } from './net.ts';
 import { GD, itemDef, drawGearIcon, hex, wornColours } from './gear-art.js';
 import { makeIconArt } from './icons.js';
+import { dropModel, clearDrop } from './drops.js';
 import { modelMat, ghostMat, moonlight, dye, bake, bladeGeo } from './models/kit.js';
 import { creature } from './models/creatures.js';
 import { architecture, LANDMARK } from './models/buildings.js';
@@ -1966,7 +1967,7 @@ function frame(now){
   /* dress a few newcomers a frame, so a crowd arriving at once never stalls one */
   {let n=0;for(const r of remotes.values())if(r.redress){r.redress=false;equipFigure(r.f,r.eq);if(++n>=3)break}}
   const pdx=ex-pEx,pdy=ey-pEy,pDist=Math.hypot(pdx,pdy);pEx=ex;pEy=ey;
-  for(const g of grounds.values())if(g.y0!==undefined)g.m.position.y=g.y0+Math.sin(now/500+g.x*2+g.y)*0.045;
+  for(const g of grounds.values())if(g.y0!==undefined)g.m.position.y=g.y0+(1+Math.sin(now/700+g.x*2+g.y))*0.01;
   for(const fl of flags){fl.m.rotation.y=Math.sin(now/340+fl.ph)*.16;fl.m.rotation.z=Math.sin(now/520+fl.ph*1.7)*.045}
   for(let mi=millers.length-1;mi>=0;mi--){const mm=millers[mi];if(objMesh.get(mm.i)!==mm.g){millers.splice(mi,1);continue}
     const gx=mm.g.position.x-.5,gz=mm.g.position.z-.5,dx=mm.tx-gx,dz=mm.ty-gz,dd=Math.hypot(dx,dz);
@@ -2222,6 +2223,8 @@ globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,house
   /* other players standing about: {name,dx,dy,level,eq,look} relative to you */
   others(list){for(const i of[...remotes.keys()])remoteGone(i);list.forEach((o,n)=>{const i=9000+n;remoteAdd(i,o.name,P.x+o.dx,P.y+o.dy,o.look||null,o.level);const r=remotes.get(i);(o.eq||[]).forEach(k=>{if(k)ensureItem(k)});r.eq=o.eq||null;if(r.eq)equipFigure(r.f,r.eq)})},
   inspect(n){inspect([...remotes.values()][n])},
+  /* things lying on the ground about the player, for the pictures: [item, dx, dy] */
+  drops(list){list.forEach(([k,dx,dy],i)=>{groundGone(-900-i);groundAdd(-900-i,k,1,Math.round(P.x)+dx,Math.round(P.y)+dy)})},
   /* a full pack and bank, and the screens that show them, for the icon pictures */
   stock(inv,bank){S.inv=Array.from({length:28},(_,i)=>inv[i]?{id:ensureItem(inv[i]).gd?.key??inv[i],n:1}:null);S.bank=bank.map((id,i)=>(ensureItem(id),{id,n:i%3?1:25}));render()},
   icon:k=>icon(k),iconsBusy:()=>!!iconArt?.busy(),iconStats:()=>iconArt?.stats(),openBank(){openBank()},openShop(){openShop()},tab(t){document.querySelector(`#tabs [data-t=${t}]`).click()},itemKeys:()=>Object.keys(I),
@@ -2333,8 +2336,8 @@ function goOnlineMons(){if(offlineMons)return;offlineMons=true;mons.forEach(reti
 function goOfflineMons(){if(!offlineMons)return;offlineMons=false;for(const m of mons)scene.remove(m.r.g);mons.length=0;srvMons.clear()}
 function srvMonAdd(sid,kind,x,y,hp){if(srvMons.has(sid))return;const k=SRVK[kind]||kind;if(!MD[k])return;const m={k,x,y,px:x,py:y,sx:x,sy:y,hp,dead:0,resp:0,t:0,ag:0,hitT:0,srv:sid,rot:0};m.r=monModel(m);mons.push(m);srvMons.set(sid,m)}
 function srvMonGone(sid){const m=srvMons.get(sid);if(!m)return;srvMons.delete(sid);const rm=()=>{scene.remove(m.r.g);const i=mons.indexOf(m);if(i>=0)mons.splice(i,1)};if(m.dead)setTimeout(rm,950);else rm()}
-function groundAdd(gid,k,q,x,y){if(grounds.has(gid))return;ensureItem(k);const m=new THREE.Group();const s=new THREE.Mesh(Sp(.17,10,8),std(hex(I[k].c||'#9a8a70'),.7));s.scale.set(1.3,.75,1.3);s.position.y=.1;m.add(s);const ring=new THREE.Mesh(new THREE.RingGeometry(.2,.3,20).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0xffd24a,transparent:true,opacity:.55,depthWrite:false}));ring.position.y=.03;m.add(ring);const y0=hW(x+.5,y+.5)+.04;m.position.set(x+.5,y0,y+.5);scene.add(m);grounds.set(gid,{k,q,x,y,m,y0})}
-function groundGone(gid){const g=grounds.get(gid);if(g){scene.remove(g.m);grounds.delete(gid)}}
+function groundAdd(gid,k,q,x,y){if(grounds.has(gid))return;const m=dropModel(k,ensureItem(k),((x*7+y*13)%7-3)*.12);const y0=hW(x+.5,y+.5)+.015;m.position.set(x+.5,y0,y+.5);scene.add(m);grounds.set(gid,{k,q,x,y,m,y0})}
+function groundGone(gid){const g=grounds.get(gid);if(g){scene.remove(g.m);clearDrop(g.m);grounds.delete(gid)}}
 function groundAt(x,y){for(const[gid,g]of grounds)if(g.x===x&&g.y===y)return gid;return null}
 function takeGround(gid){if(NET.online)return NET.pickup(gid);const g=grounds.get(gid);if(!g)return;if(add(g.k,g.q)){groundGone(gid);msg(`You pick up the ${I[g.k].n.toLowerCase()}.`)}else msg('Your pack is full.','bad')}
 let offGid=-1;

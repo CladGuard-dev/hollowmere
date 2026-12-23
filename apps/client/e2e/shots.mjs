@@ -140,6 +140,9 @@ for (const [name, town] of [['aldermere', 'Aldermere'], ['kestrelgate', 'Kestrel
 // each place's landmark, looking at the building that carries it, far enough back to take in its height
 for (const [name, town, kind] of [['lm_aldermere', 'Aldermere', 'bank'], ['lm_kestrelgate', 'Kestrelgate', 'bank'], ['lm_brackenford', 'Brackenford', 'bank'], ['lm_duskwater', 'Duskwater', 'inn'], ['lm_embervale', 'Embervale', 'shop'], ['lm_stonereach', 'Stonereach', 'bank'], ['lm_thistlecombe', 'Thistlecombe', 'inn']])
   SCENES[name] = { at: `(h)=>{const s=h.settlements.find(q=>q.name===${JSON.stringify(town)}),d=q=>Math.hypot((q[0]+q[2])/2-s.x,(q[1]+q[3])/2-s.y);const q=h.houses.filter(q=>q[5]===${JSON.stringify(kind)}).sort((a,b)=>d(a)-d(b))[0];return{x:Math.round((q[0]+q[2])/2),y:q[3]+5}}`, hour: 15, yaw: 0.5, pitch: 0.3, dist: 20 };
+// dropped items lying in the grass
+const LITTER = ['coins', 'iron_longsword', 'voidalloy_battleaxe', 'cobalt_plate_helm', 'iron_ore', 'raw_minnow', 'yew_longbow', 'cobalt_chainbody', 'ash_logs', 'iron_bar', 'iron_boots', 'gold_kiteshield', 'burnt', 'fire_orb'];
+SCENES.drops = { at: `(h)=>{const s=h.settlements.find(q=>q.name==='Hollowmere');return{x:s.x+16,y:s.y+30}}`, hour: 12, yaw: 0.4, pitch: 0.75, dist: 9, run: `(h)=>{const all=new Set(h.itemKeys());h.drops(${JSON.stringify(LITTER)}.filter(k=>all.has(k)).map((k,i)=>[k,i%5-2,(i/5|0)*2-1]))}` };
 SCENES.street = { at: AT('Hollowmere', 0, 1), hour: 10, yaw: 1.5708, pitch: 0.2, dist: 7 };
 SCENES.townstreet = { at: AT('Duskwater', -5, 0), hour: 11, yaw: 1.5708, pitch: 0.2, dist: 8 };
 SCENES.towndusk = { at: S('Duskwater'), hour: 18.7, yaw: 2.4, pitch: 0.4, dist: 14 };
