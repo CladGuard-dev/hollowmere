@@ -3,6 +3,7 @@
 export interface Post { title: string; kind: string; date: string; image: string; alt: string; text: string; /** Last day it is shown, for events that end. */ until?: string }
 
 export const NEWS: Post[] = [
+  { title: 'Sigils, vials and new errands', kind: 'Magic update', date: '2026-12-23', image: '/site/news-magic.webp', alt: 'A mage with a fire staff among the trees', text: 'A fuller spellbook powered by elemental shards, the Herblore skill, ten more quests across Vael, and the first rewards for earning Renown.' },
   { title: 'A proper welcome', kind: 'New players', date: '2026-12-23', image: '/site/news-courtyard.webp', alt: 'A walled yard with a rat pen, a fire pit and a spring', text: 'New adventurers now wake in Wayfarer’s Reach, a walled yard where Wren teaches the trade before the gate opens. Older characters can walk in and take it up too.' },
   { title: 'The Stolen Hearthflame', kind: 'Seasonal event', date: '2026-12-23', until: '2027-01-05', image: '/site/news-fair.webp', alt: 'A snowbound square with a great pine and market stalls', text: 'The Solstice Fair is open in Thistlecombe until 5 January. Take the sleigh by Hollowmere well, help Elder Yule relight the Great Pine and spend Hearth Tokens at the stall.' },
   { title: 'Quests and Renown', kind: 'Quest update', date: '2026-12-23', image: '/site/news-quests.webp', alt: 'A village street with an inn and a smithy', text: 'Your Journal now lists quests with what each one needs, and can pin every step on your map. Finishing them earns Renown.' },
@@ -13,8 +14,6 @@ export const NEWS: Post[] = [
 
 /** Written ahead for releases that are not live yet. Nothing here is shown: a release moves its posts to the top of NEWS. */
 export const UPCOMING: Post[] = [
-  // Release 1: the first ten short quests, Renown rewards, Herblore and magic
-  { title: 'Sigils, vials and new errands', kind: 'Magic update', date: '2026-12-23', image: '/site/news-magic.webp', alt: 'Casting a spell with a staff', text: 'A fuller spellbook powered by elemental shards, the Herblore skill, ten more quests across Vael, and the first rewards for earning Renown.' },
   // Release 2: the other short quests, Wardenry contracts and the Shattered Sanctum
   { title: 'The Shattered Sanctum', kind: 'Dungeon update', date: '2026-12-23', image: '/site/news-sanctum.webp', alt: 'A boss in the broken halls of the Sanctum', text: 'A broken sanctum of bosses and relic blades opens to seasoned fighters, Warden Masters hand out monster contracts, and many more quests are waiting.' },
 ];

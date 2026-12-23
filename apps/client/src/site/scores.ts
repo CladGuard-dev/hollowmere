@@ -3,9 +3,9 @@ import { $, api, ApiError, esc, onSession, ready, session } from './api.js';
 import { skillIcon } from './skill-icons.js';
 
 const GROUPS: { id: string; name: string; skills: string[] }[] = [
-  { id: 'combat', name: 'Combat', skills: ['attack', 'strength', 'defence', 'hitpoints', 'ranged', 'magic'] },
+  { id: 'combat', name: 'Combat', skills: ['attack', 'strength', 'defence', 'hitpoints', 'ranged', 'magic', 'wardenry'] },
   { id: 'gathering', name: 'Gathering', skills: ['woodcutting', 'mining', 'fishing', 'farming'] },
-  { id: 'artisan', name: 'Artisan', skills: ['cooking', 'firemaking', 'smithing', 'fletching', 'crafting'] },
+  { id: 'artisan', name: 'Artisan', skills: ['cooking', 'firemaking', 'smithing', 'fletching', 'crafting', 'herblore'] },
 ];
 const SKILLS = ['overall', ...GROUPS.flatMap((g) => g.skills)];
 const MODES: [string, string, string][] = [['all', 'All adventurers', 'Everyone together'], ['wayfarer', 'Wayfarer', 'The open road'], ['lone_hearth', 'Lone Hearth', 'Self-reliant'], ['emberbound', 'Emberbound', 'One life']];

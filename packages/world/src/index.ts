@@ -1,10 +1,11 @@
 import { courtyardOf, inCourtyard } from './courtyard.js';
-import { dcos, dsin, REGION, type GeneratedWorld, type Settlement } from './generate.js';
+import { CELLAR_RATS, dcos, dsin, REGION, type GeneratedWorld, type Settlement } from './generate.js';
 
 export * from './generate.js';
 export * from './codec.js';
 export * from './hall.js';
 export * from './courtyard.js';
+export * from './sovereign.js';
 export * from './reach.js';
 export * from './resources.js';
 export * from './warded.js';
@@ -19,6 +20,10 @@ function defaultWorld() {
   if (!source) throw new Error('No world file loaded: pass decoded data to new World().');
   return source();
 }
+
+import { placeAetherVeins } from './aether.js';
+
+export { placeAetherVeins, aetherVeins } from './aether.js';
 
 export const TILE = { GRASS: 0, WATER: 1, PATH: 2, SAND: 3, FLOOR: 4, WALL: 5, ROCKY: 6, BRIDGE: 7, MUD: 8, BOULDER: 9, ROAD: 10, PAVING: 11, CITY_WALL: 12 } as const;
 const BLOCKING = new Set<number>([TILE.WATER, TILE.WALL, TILE.BOULDER, TILE.CITY_WALL]);
@@ -56,6 +61,7 @@ export class World {
     this.W = data.W;
     this.H = data.H;
     this.window = scratch(Math.min(WINDOW, this.W) * Math.min(WINDOW, this.H));
+    placeAetherVeins(data);
     // Which settlements reach into each cell, so per-tick lookups never scan the whole list.
     for (const t of data.settlements) {
       for (let cy = Math.floor((t.y - t.r) / SETT_CELL); cy <= Math.floor((t.y + t.r) / SETT_CELL); cy++)
@@ -160,12 +166,12 @@ export class World {
 
 export type MonsterKind =
   | 'mudling' | 'sheep' | 'boar' | 'thornwolf' | 'cave_grub' | 'duskbear' | 'weavespider' | 'basilisk' | 'rune_moth'
-  | 'wyvern' | 'aether_wisp' | 'shadow_stalker' | 'wraith' | 'gloomdrake' | 'void_beast' | 'stone_warden' | 'courtyard_rat';
+  | 'wyvern' | 'aether_wisp' | 'shadow_stalker' | 'wraith' | 'gloomdrake' | 'void_beast' | 'stone_warden' | 'courtyard_rat' | 'cellar_rat';
 export interface MonsterSpawn { kind: MonsterKind; x: number; y: number }
 
 type Pos = { x: number; y: number };
 /** Creatures that attack only when hit first. Mirrors the game data. */
-const PASSIVE = new Set<MonsterKind>(['mudling', 'sheep', 'boar', 'courtyard_rat']);
+const PASSIVE = new Set<MonsterKind>(['mudling', 'sheep', 'boar', 'courtyard_rat', 'cellar_rat']);
 /** Aggressive creatures keep this far from roads, so travelling is safe and leaving the road is the risk. */
 const ROAD_BERTH = 8;
 /** How far from a settlement's edge aggressive creatures must stay. */
@@ -190,6 +196,13 @@ const DEPTHS: [number, MonsterKind[]][] = [
   [Infinity, ['gloomdrake', 'void_beast']],
 ];
 const depthKinds = (level: number) => DEPTHS.find(([max]) => level <= max)![1];
+
+/** The Thistlecombe cellar rats, on the open ground behind the tavern. */
+function cellarRats(world: World): MonsterSpawn[] {
+  const s = world.data.settlements.find((x) => x.name === CELLAR_RATS.home);
+  if (!s) return [];
+  return CELLAR_RATS.at.map(([dx, dy]) => ({ kind: 'cellar_rat' as const, x: s.x + dx!, y: s.y + dy! })).filter((m) => world.passable(m.x, m.y));
+}
 
 /**
  * Where monsters live. Deterministic for a given world and seed, so the server and an offline client agree.
@@ -242,9 +255,14 @@ function placeMonsters(world: World, seed: number, count: number): MonsterSpawn[
   const taken = new Set<number>();
   const out: MonsterSpawn[] = [];
   const hall = hallOf(world.data);
-  const open = (x: number, y: number) =>
-    world.passable(x, y) && !inHall(hall, x, y, 2) && reach[y * W + x] === 1 && !taken.has(y * W + x) && !isWay(world.tile(x, y)) &&
-    !(warden && Math.max(Math.abs(x - warden[0]), Math.abs(y - warden[1])) <= 16);
+  // Herbs were added to the map after the creatures were settled. A herb's tile still counts as open while
+  // choosing, so the draws (and every creature's place) stay as they were; any that lands on one steps aside below.
+  const herbAt = (x: number, y: number) => world.object(x, y)?.t === 'herb';
+  const open = (x: number, y: number) => {
+    const herb = herbAt(x, y);
+    return (herb || world.passable(x, y)) && !inHall(hall, x, y, 2) && reach[y * W + (herb ? x + 1 : x)] === 1 && !taken.has(y * W + x) && !isWay(world.tile(x, y)) &&
+      !(warden && Math.max(Math.abs(x - warden[0]), Math.abs(y - warden[1])) <= 16);
+  };
   const safeFor = (kind: MonsterKind, x: number, y: number) =>
     PASSIVE.has(kind)
       ? !nearTown(x, y, 3) && (y >= deepwildY || kind !== 'sheep')
@@ -337,6 +355,11 @@ function placeMonsters(world: World, seed: number, count: number): MonsterSpawn[
       if (open(x, y) && kindsAt(x, y).includes(kind)) have += group(kind, x, y, 3);
     }
   }
+  for (const m of out) {
+    if (!herbAt(m.x, m.y)) continue;
+    const beside = DIRS.find(([dx, dy]) => world.passable(m.x + dx, m.y + dy) && !taken.has((m.y + dy) * W + m.x + dx));
+    if (beside) m.x += beside[0], m.y += beside[1], taken.add(m.y * W + m.x);
+  }
   if (warden) out.push({ kind: 'stone_warden', x: warden[0], y: warden[1] });
   return out;
 }
@@ -344,7 +367,9 @@ function placeMonsters(world: World, seed: number, count: number): MonsterSpawn[
 /** Nothing wanders into the starter courtyard from the wild; its pen holds rats and nothing else. */
 function intoCourt(world: World, out: MonsterSpawn[]): MonsterSpawn[] {
   const court = courtyardOf(world.data);
-  return [...out.filter((m) => !inCourtyard(court, m.x, m.y, 2)), ...court.rats.map((r) => ({ kind: 'courtyard_rat' as const, x: r.x, y: r.y }))];
+  // nor does anything stand where a quest's workplace or quest giver has since been put
+  const built = new Set(world.data.beforeCourt.filter(([i, , o]) => !o && world.data.obj[i]).map(([i]) => i));
+  return [...out.filter((m) => !inCourtyard(court, m.x, m.y, 2) && !built.has(m.y * world.data.W + m.x)), ...court.rats.map((r) => ({ kind: 'courtyard_rat' as const, x: r.x, y: r.y })), ...cellarRats(world)];
 }
 
 export const DEEPWILD_NAME = 'the Deepwild';

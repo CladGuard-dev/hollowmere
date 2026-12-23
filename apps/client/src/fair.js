@@ -277,7 +277,7 @@ export function createFair(env) {
   orb.visible = false; scene.add(orb);
   const others = new Map();
   function selfLight(now) {
-    const wick = state && now - at < state.wick, gear = env.worn(), lantern = gear[6] === 'festival_lantern';
+    const wick = (state && now - at < state.wick) || !!env.wickLit?.(), gear = env.worn(), lantern = gear[6] === 'festival_lantern';
     const on = wick || lantern, p = env.figureAt(env.myId());
     if (on && !lights) { lights = new THREE.PointLight(0xffffff, 0, 11, 1.6); scene.add(lights); }
     if (lights) {

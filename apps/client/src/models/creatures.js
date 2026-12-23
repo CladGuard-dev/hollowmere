@@ -562,6 +562,7 @@ function species(kind) {
  * creature of the kind, so there is nothing to free when one is removed from the scene.
  */
 export function creature(kind, solid, ghost) {
+  if (kind === 'cellar_rat') { const r = creature('courtyard_rat', solid, ghost); r.g.scale.multiplyScalar(1.25); return r; }
   const sp = species(kind), g = new THREE.Group(), r = { g };
   if (sp.float) r.float = sp.float;
   if (sp.scale) g.scale.setScalar(sp.scale);

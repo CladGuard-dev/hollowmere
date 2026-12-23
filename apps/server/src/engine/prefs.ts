@@ -1,5 +1,5 @@
 import { and, eq } from 'drizzle-orm';
-import { LOOT_RULES_MAX, PRESET_SLOTS, lootFilterSchema, type LootFilter } from '@hollowmere/shared';
+import { LOOT_RULES_MAX, PRESET_SLOTS_MAX, lootFilterSchema, type LootFilter } from '@hollowmere/shared';
 import type { Db } from '../db/client.js';
 import { characterPrefs, characterPresets } from '../db/schema.js';
 import type { Preset } from '../items/presets.js';
@@ -34,7 +34,7 @@ export function createPrefsService(db: Db): PrefsService {
     },
     async presets(characterId) {
       const rows = await db.select().from(characterPresets).where(eq(characterPresets.characterId, characterId)).orderBy(characterPresets.slot);
-      return rows.filter((r) => r.slot < PRESET_SLOTS && Array.isArray(r.worn) && Array.isArray(r.pack)).map((r) => ({ slot: r.slot, name: r.name, worn: r.worn, pack: r.pack }));
+      return rows.filter((r) => r.slot < PRESET_SLOTS_MAX && Array.isArray(r.worn) && Array.isArray(r.pack)).map((r) => ({ slot: r.slot, name: r.name, worn: r.worn, pack: r.pack }));
     },
     async savePreset(characterId, p) {
       const set = { name: p.name, worn: p.worn, pack: p.pack, updatedAt: new Date() };

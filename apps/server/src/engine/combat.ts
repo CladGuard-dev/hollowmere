@@ -2,7 +2,7 @@ import { VIEW_DISTANCE, hitChance, maxHit, defenceRoll, round2, combatXp, hitpoi
 import type { GameData, Npc } from '@hollowmere/game-data';
 import { AGGRO_RANGE, CHASE_SEARCH, DIRS, LEASH_FROM_SPAWN, WANDER_RANGE, deepwildLevel, hallOf, inDeepwild, inHall, inReach, lineOfSight, spawnMonsters, type Hall, type World } from '@hollowmere/world';
 import type { GameEngine, PlayerState } from './engine.js';
-import type { Gameplay } from './gameplay.js';
+import type { Gameplay, PlayerData } from './gameplay.js';
 
 /** Monster ids start here so they never clash with player (account) ids in packets. */
 export const NPC_ID_BASE = 1_000_000_000;
@@ -189,6 +189,7 @@ export class Combat {
   profile(p: PlayerState, style: Style = 'attack'): AttackProfile {
     const d = this.gp.data.get(p.id)!;
     const lv = (k: string) => levelForXp(d.xp[k] ?? 0);
+    const boost = (e: Parameters<Gameplay['boost']>[1]) => this.gp.boost(p.id, e);
     const w = this.weapon(p.id);
     const kind = w?.style ?? 'melee';
     const type = w?.weaponType ?? '';
@@ -201,12 +202,12 @@ export class Combat {
         const a = s ? this.game.itemMap.get(s.item)?.ammo : undefined;
         if (a && a.kind === need && a.level <= lv('ranged') && a.rangedStrength >= ammoStr) { ammoItem = s!.item; ammoStr = a.rangedStrength; }
       }
-      return { ...base, style: 'ranged', range: w!.range, skill: 'ranged', accuracy: lv('ranged') + this.bonus(p.id, 'rangedAccuracy'), maxHit: maxHit(lv('ranged'), round2(this.bonus(p.id, 'rangedStrength') + Math.max(0, ammoStr))), shot: need, needsAmmo: need, ...(ammoItem ? { ammoItem } : {}) };
+      return { ...base, style: 'ranged', range: w!.range, skill: 'ranged', accuracy: lv('ranged') + boost('arcane') + boost('accuracy') + this.bonus(p.id, 'rangedAccuracy'), maxHit: maxHit(lv('ranged') + boost('arcane'), round2(this.bonus(p.id, 'rangedStrength') + Math.max(0, ammoStr))), shot: need, needsAmmo: need, ...(ammoItem ? { ammoItem } : {}) };
     }
-    if (kind === 'magic') return { ...base, style: 'magic', range: w!.range, skill: 'magic', accuracy: lv('magic') + this.bonus(p.id, 'magicAccuracy'), maxHit: Math.round(maxHit(lv('magic'), this.bonus(p.id, 'magicDamage')) * (w!.element === 'fire' ? this.gp.fair?.fireBoost(p.id) ?? 1 : 1)), element: w!.element, shot: w!.element ?? 'magic' };
+    if (kind === 'magic') return { ...base, style: 'magic', range: w!.range, skill: 'magic', accuracy: lv('magic') + boost('arcane') + this.bonus(p.id, 'magicAccuracy'), maxHit: Math.round(maxHit(lv('magic') + boost('arcane'), this.bonus(p.id, 'magicDamage')) * Math.max(w!.element === 'fire' ? this.gp.fair?.fireBoost(p.id) ?? 1 : 1, this.gp.magic?.vialBoost(p.id, w!.element) ?? 1)), element: w!.element, shot: w!.element ?? 'magic' };
     /* a tube of wrapping paper hurts nobody */
     if (this.gp.data.get(p.id)?.inv.equipment[0]?.item === 'holly_tube') return { ...base, style: 'melee', range: 1, skill: style, accuracy: 0, maxHit: 0 };
-    return { ...base, style: 'melee', range: 1, skill: style, accuracy: lv('attack') + this.bonus(p.id, 'accuracy'), maxHit: maxHit(lv('strength'), this.bonus(p.id, 'strength')) };
+    return { ...base, style: 'melee', range: 1, skill: style, accuracy: lv('attack') + boost('accuracy') + this.bonus(p.id, 'accuracy'), maxHit: maxHit(lv('strength') + boost('strength'), this.bonus(p.id, 'strength')) };
   }
   private monsterProfile(m: Monster): AttackProfile {
     const style = m.def.attackStyle;
@@ -216,7 +217,7 @@ export class Combat {
   private playerDefence(id: number, style: AttackProfile['style']) {
     const d = this.gp.data.get(id)!;
     const lv = (k: string) => levelForXp(d.xp[k] ?? 0);
-    return defenceRoll(lv('defence'), lv('magic'), this.bonus(id, 'defence'), this.bonus(id, 'magicDefence'), style);
+    return defenceRoll(lv('defence') + this.gp.boost(id, 'defence'), lv('magic'), this.bonus(id, 'defence'), this.bonus(id, 'magicDefence'), style);
   }
   /** Creatures defend less well against magic. */
   private monsterDefence(m: Monster, style: AttackProfile['style']) {
@@ -302,6 +303,7 @@ export class Combat {
     this.engaged.add(m);
   }
   private reset(m: Monster) {
+    this.gp.magic?.forget(m.id);
     this.engaged.delete(m);
     m.target = null;
     m.hp = m.def.hitpoints;
@@ -335,14 +337,17 @@ export class Combat {
       if (f?.target === m.id) f.target = null;
       return this.reset(m);
     }
-    if (m.timer > 0) m.timer--;
+    const now = this.engine.tick, held = this.gp.magic?.held.get(m.id);
+    // a sluggish creature loses every fourth beat of its attack timer
+    if (m.timer > 0 && !(held && held.sluggish > now && now % 4 === 0)) m.timer--;
     if (this.inReach(m.x, m.y, target.x, target.y, m.def.range)) {
-      if (m.timer === 0) {
+      if (m.timer === 0 && !(held && held.silenced > now && m.def.attackStyle === 'magic')) {
         m.timer = m.def.attackSpeedTicks;
         this.monsterHits(m, target);
       }
       return;
     }
+    if (held && (held.rooted > now || (held.chilled > now && now % 2 === 0))) return;
     const path = this.world.findPath(m.x, m.y, (x, y) => this.inReach(x, y, target.x, target.y, m.def.range), CHASE_SEARCH);
     const next = path?.[0];
     if (next !== undefined && !this.occupied.has(next) && !this.playerAt(next % this.world.W, Math.floor(next / this.world.W))) this.moveTo(m, next % this.world.W, Math.floor(next / this.world.W));
@@ -361,6 +366,7 @@ export class Combat {
   private damagePlayer(p: PlayerState, dmg: number, attackerId: number, killer: PlayerState | null) {
     const d = this.gp.data.get(p.id);
     if (!d) return;
+    dmg = this.gp.magic?.absorb(p.id, dmg) ?? dmg;
     d.hp -= dmg;
     this.hits.push([1, p.id, dmg, d.hp, p.x, p.y]);
     p.send({ t: 'hp', hp: d.hp, max: levelForXp(d.xp.hitpoints ?? 0) });
@@ -402,19 +408,48 @@ export class Combat {
       if (!a.ammoItem) { f.target = null; return this.gp.say(p, `You have no ${a.needsAmmo === 'bolt' ? 'bolts' : 'arrows'} for your weapon.`, 'bad'); }
       this.gp.consumeAmmo(p, d, a.ammoItem);
     }
-    if (a.shot) this.shots.push({ from: [1, p.id], to: [0, m.id], look: a.shot, x: p.x, y: p.y });
+    const cast = a.style === 'magic' ? this.gp.magic?.cast(p, d, a) ?? null : null;
+    const atk = cast ? { ...cast.profile, accuracy: this.gp.magic!.accuracy(cast, m) } : a;
+    if (cast) f.timer = atk.speed;
+    if (atk.shot) this.shots.push({ from: [1, p.id], to: [0, m.id], look: atk.shot, x: p.x, y: p.y });
     this.swings.push([1, p.id, 0, m.id, p.x, p.y]);
-    const dmg = this.roll1(a, this.monsterDefence(m, a.style), m.hp, m.def.weakness, m.def.resist);
+    const dmg = this.strike(atk, m);
     if (dmg && a.crit && dmg > a.maxHit) this.gp.say(p, 'Critical hit!', 'good');
-    if (dmg && a.element && a.element === m.def.weakness) this.gp.say(p, `The ${m.def.name.toLowerCase()} reels from the ${a.element}!`, 'good');
+    if (dmg && atk.element && atk.element === m.def.weakness) this.gp.say(p, `The ${m.def.name.toLowerCase()} reels from the ${atk.element}!`, 'good');
+    this.wound(p, d, m, dmg, atk.skill);
+    if (cast) this.gp.magic!.landed(p, m, dmg, cast);
+  }
+
+  /** Rolls one player's attack against a creature, without applying it. */
+  strike(a: AttackProfile, m: Monster) {
+    return this.roll1(a, this.monsterDefence(m, a.style) * (this.gp.magic?.defenceFactor(m.id) ?? 1), m.hp, m.def.weakness, m.def.resist);
+  }
+  private wound(p: PlayerState, d: PlayerData, m: Monster, dmg: number, skill: string) {
     m.hp -= dmg;
     m.damage.set(p.id, (m.damage.get(p.id) ?? 0) + dmg);
     this.hits.push([0, m.id, dmg, m.hp, m.x, m.y]);
     if (dmg > 0) {
-      void this.gp.awardXp(p, d, a.skill, combatXp(dmg));
+      void this.gp.awardXp(p, d, skill, combatXp(dmg));
       void this.gp.awardXp(p, d, 'hitpoints', hitpointsXp(dmg));
     }
     if (m.hp <= 0) this.kill(m);
+  }
+  /** Spell damage on a creature that was not being swung at: a splash, a chain or a burn. `look` draws it arriving. */
+  harm(p: PlayerState, m: Monster, dmg: number, look?: ShotLook) {
+    const d = this.gp.data.get(p.id);
+    if (!d || m.dead || dmg <= 0) return;
+    if (m.target === null) {
+      this.engage(m, p.id);
+      m.timer = Math.max(m.timer, 2);
+    }
+    if (look) this.shots.push({ from: [1, p.id], to: [0, m.id], look, x: p.x, y: p.y });
+    this.wound(p, d, m, Math.min(m.hp, dmg), 'magic');
+  }
+  /** Living creatures within `range` tiles of another, nearest first. */
+  around(of: Monster, range: number) {
+    const found: Monster[] = [];
+    for (const key of this.cellsAround(of.x, of.y, range, new Set())) for (const m of this.cells.get(key) ?? []) if (m !== of && !m.dead && this.cheb(m.x, m.y, of.x, of.y) <= range) found.push(m);
+    return found.sort((a, b) => this.cheb(a.x, a.y, of.x, of.y) - this.cheb(b.x, b.y, of.x, of.y));
   }
 
   /** One tick of a player fighting another player in the Deepwild, with any weapon. */
@@ -444,9 +479,11 @@ export class Combat {
       this.gp.consumeAmmo(p, d, a.ammoItem);
     }
     od.pvpAt = this.engine.tick;
-    if (a.shot) this.shots.push({ from: [1, p.id], to: [1, o.id], look: a.shot, x: p.x, y: p.y });
+    const atk = (a.style === 'magic' ? this.gp.magic?.cast(p, d, a)?.profile : undefined) ?? a;
+    f.timer = atk.speed;
+    if (atk.shot) this.shots.push({ from: [1, p.id], to: [1, o.id], look: atk.shot, x: p.x, y: p.y });
     this.swings.push([1, p.id, 1, o.id, p.x, p.y]);
-    const dmg = this.roll1(a, this.playerDefence(o.id, a.style), od.hp);
+    const dmg = this.roll1(atk, this.playerDefence(o.id, atk.style), od.hp);
     // Player targets pay no combat XP (John's call, 2026-12-22): two accounts must not
     // be able to train off each other risk-free. The fight itself is unchanged.
     this.damagePlayer(o, dmg, p.id, p);
@@ -455,6 +492,7 @@ export class Combat {
   private kill(m: Monster) {
     let best = -1, bestDmg = -1;
     for (const [id, dmg] of m.damage) if (dmg > bestDmg && this.engine.players.has(id)) (best = id), (bestDmg = dmg);
+    this.gp.magic?.forget(m.id);
     m.dead = true;
     m.respawnAt = this.engine.tick + m.def.respawnTicks;
     this.occupied.delete(m.y * this.world.W + m.x);
