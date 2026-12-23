@@ -422,7 +422,9 @@ SETT.forEach((s,i)=>{const R=s.r+60,shore=[];
   const DEEP=[[1,20],[18,38],[30,56]];
   TREES.forEach((k,i)=>fill('tree',k,300,i<5?safe(i+1):wild(...DEEP[i-5]),1000+i*700));
   ROCKS.forEach((k,i)=>fill('rock',k,200,i<5?safe(i<2?1:Math.min(i,4)):wild(...DEEP[i-5]),8000+i*700));
-  [['minnow',150,(x,y)=>y>deepwildY],['pike',140,(x,y)=>y>deepwildY&&localTier(x,y)>=2],['tunny',100,(x,y)=>y>deepwildY?localTier(x,y)>=4:level(y)<20],['voideel',90,(x,y)=>level(y)>=16]].forEach(([k,count,ok],j)=>{
+  [['minnow',150,(x,y)=>y>deepwildY],['pike',140,(x,y)=>y>deepwildY&&localTier(x,y)>=2],['tunny',100,(x,y)=>y>deepwildY?localTier(x,y)>=4:level(y)<20],['voideel',90,(x,y)=>level(y)>=16],
+  /* the two added later come last and take only empty shore, so nothing placed before them moves */
+  ['gravecarp',90,(x,y)=>y>deepwildY&&localTier(x,y)>=3],['sturgeon',80,(x,y)=>y>deepwildY?localTier(x,y)>=4:level(y)<20]].forEach(([k,count,ok],j)=>{
     let n=have.get('spot'+k)||0;for(let tr=0;n<count&&tr<20000&&shore.length;tr++){const i=shore[Math.floor(hash(tr,j,68)*shore.length)];if(!obj[i]&&ok(i%W,(i/W)|0)){obj[i]={t:'spot',k};n++}}})}
 /* crafting: flax patches by villages, looms in towns and cities, arcane altars in cities and Hollowmere */
 const nearCentre=(s,pad,make)=>{for(let r=2;r<s.r+pad;r++)for(let a=0;a<24;a++){const x=Math.round(s.x+dcos(a/24*TAU)*r),y=Math.round(s.y+dsin(a/24*TAU)*r);

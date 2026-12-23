@@ -10,6 +10,7 @@
  * Each armour discipline has a Light (offensive) and a Heavy (defensive) 7-piece set per tier.
  */
 import type { z } from 'zod';
+import { round2 } from '@hollowmere/shared';
 import type { Item, Recipe } from './schema.js';
 
 type In<T extends z.ZodTypeAny> = z.input<T>;
@@ -17,7 +18,10 @@ type In<T extends z.ZodTypeAny> = z.input<T>;
 export const TIER_LEVELS = [1, 10, 20, 30, 40, 50, 60, 75] as const;
 /** The spec's compound +10% per tier. */
 export const scale = (base: number, tier: number) => base * Math.pow(1.1, tier - 1);
+/** Whole numbers, for coin values and tile ranges. */
 const r = (base: number, tier: number) => Math.round(scale(base, tier));
+/** Combat stats keep two decimals: rounding small ones to whole numbers left some tiers no better than the last. */
+const st = (base: number, tier: number) => round2(scale(base, tier));
 
 /**
  * Level 1 balance constants. The spec leaves these to be set before seeding: these are the chosen values.
@@ -128,8 +132,8 @@ const BOWS = {
 const items: In<typeof Item>[] = [];
 const recipes: In<typeof Recipe>[] = [];
 /** Making level for a piece: the tier level plus its offset, so Tier 1 basics start at level 1. */
-const makeLevel = (tierLevel: number, off: number) => Math.min(99, Math.max(1, tierLevel + off - 1));
-const xpFor = (qty: number, tierLevel: number) => Math.round(qty * (10 + tierLevel * 0.8));
+export const makeLevel = (tierLevel: number, off: number) => Math.min(99, Math.max(1, tierLevel + off - 1));
+export const xpFor = (qty: number, tierLevel: number) => Math.round(qty * (10 + tierLevel * 0.8));
 
 /** Ores and how each metal is smelted. */
 const ORES = [
@@ -161,9 +165,9 @@ METALS.forEach((m, i) => {
   // Ammunition: arrowheads and bolts are smithed; arrows are fletched from same-tier shafts + arrowheads.
   items.push({ key: `${m.k}_arrowheads`, name: `${m.name} arrowheads`, value: 2, stackable: true, look: { family: 'metal', material: m.k, tier: n, piece: 'arrowheads' } });
   recipes.push({ key: `forge_${m.k}_arrowheads`, skill: 'smithing', station: 'anvil', level: makeLevel(lv, 0), xp: xpFor(1, lv), inputs: [{ item: bar, qty: 1 }], output: { item: `${m.k}_arrowheads`, qty: 15 }, tool: 'hammer' });
-  items.push({ key: `${m.k}_bolts`, name: `${m.name} bolts`, value: r(7, n), stackable: true, look: { family: 'metal', material: m.k, tier: n, piece: 'bolts' }, ammo: { kind: 'bolt', rangedStrength: r(7, n), level: lv } });
+  items.push({ key: `${m.k}_bolts`, name: `${m.name} bolts`, value: r(7, n), stackable: true, look: { family: 'metal', material: m.k, tier: n, piece: 'bolts' }, ammo: { kind: 'bolt', rangedStrength: st(7, n), level: lv } });
   recipes.push({ key: `forge_${m.k}_bolts`, skill: 'smithing', station: 'anvil', level: makeLevel(lv, 1), xp: xpFor(1, lv), inputs: [{ item: bar, qty: 1 }], output: { item: `${m.k}_bolts`, qty: 15 }, tool: 'hammer' });
-  items.push({ key: `${m.k}_arrows`, name: `${m.name} arrows`, value: r(6, n), stackable: true, look: { family: 'metal', material: m.k, tier: n, piece: 'arrows' }, ammo: { kind: 'arrow', rangedStrength: r(5, n), level: lv } });
+  items.push({ key: `${m.k}_arrows`, name: `${m.name} arrows`, value: r(6, n), stackable: true, look: { family: 'metal', material: m.k, tier: n, piece: 'arrows' }, ammo: { kind: 'arrow', rangedStrength: st(5, n), level: lv } });
   recipes.push({ key: `fletch_${m.k}_arrows`, skill: 'fletching', station: 'pack', level: makeLevel(lv, 1), xp: xpFor(2, lv), inputs: [{ item: `${WOODS[i]!.k}_shafts`, qty: 15 }, { item: `${m.k}_arrowheads`, qty: 15 }], output: { item: `${m.k}_arrows`, qty: 15 }, tool: 'knife' });
   recipes.push({ key: `smelt_${bar}`, skill: 'smithing', station: 'furnace', level: lv, xp: xpFor(1, lv), inputs: SMELT[i]!.map(([item, qty]) => ({ item, qty })), output: { item: bar, qty: 1 }, tool: 'tongs' });
 
@@ -172,7 +176,7 @@ METALS.forEach((m, i) => {
     items.push({
       key, name: `${m.name} ${w.name}`, value: r(20, n) * w.bars * n,
       look: { family: 'metal', material: m.k, tier: n, piece: wk },
-      equip: { slot: 'weapon', style: 'melee', requires: [{ skill: 'attack', level: lv }, { skill: 'strength', level: lv }], accuracy: r(BASELINE.shortsword.accuracy * w.acc, n), strength: r(BASELINE.shortsword.strength * w.str, n), speedTicks: w.speed, weaponType: wk as never, twoHanded: w.two },
+      equip: { slot: 'weapon', style: 'melee', requires: [{ skill: 'attack', level: lv }, { skill: 'strength', level: lv }], accuracy: st(BASELINE.shortsword.accuracy * w.acc, n), strength: st(BASELINE.shortsword.strength * w.str, n), speedTicks: w.speed, weaponType: wk as never, twoHanded: w.two },
     });
     recipes.push({ key: `forge_${key}`, skill: 'smithing', station: 'anvil', level: makeLevel(lv, w.off), xp: xpFor(w.bars, lv), inputs: [{ item: bar, qty: w.bars }], output: { item: key, qty: 1 }, tool: 'hammer' });
   }
@@ -184,7 +188,7 @@ METALS.forEach((m, i) => {
     items.push({
       key, name: `${m.name} ${name}`, value: r(15, n) * PIECE_COST[slot][heavy ? 1 : 0] * n,
       look: { family: 'metal', material: m.k, tier: n, piece: slot, heavy },
-      equip: { slot, style: 'melee', requires: [{ skill: 'attack', level: lv }, { skill: 'strength', level: lv }, { skill: 'defence', level: lv }], ...Object.fromEntries(Object.entries(prof).map(([s, f]) => [s, r(w * f, n)])) },
+      equip: { slot, style: 'melee', requires: [{ skill: 'attack', level: lv }, { skill: 'strength', level: lv }, { skill: 'defence', level: lv }], ...Object.fromEntries(Object.entries(prof).map(([s, f]) => [s, st(w * f, n)])) },
     });
     recipes.push({ key: `forge_${key}`, skill: 'smithing', station: 'anvil', level: makeLevel(lv, PIECE_OFFSET[slot][heavy ? 1 : 0]), xp: xpFor(PIECE_COST[slot][heavy ? 1 : 0], lv), inputs: [{ item: bar, qty: PIECE_COST[slot][heavy ? 1 : 0] }], output: { item: key, qty: 1 }, tool: 'hammer' });
   }
@@ -192,7 +196,7 @@ METALS.forEach((m, i) => {
     const key = `${m.k}_${tk}`;
     // Axes and pickaxes can be wielded, by anyone skilled enough to work with them. They still work from the pack.
     // As weapons they are poor: half a shortsword, so that nobody trains Mining to get round a weapon's own levels.
-    const wield = tk === 'harpoon' ? {} : { equip: { slot: 'weapon' as const, style: 'melee' as const, requires: [{ skill, level: lv }], accuracy: r(BASELINE.shortsword.accuracy * 0.5, n), strength: r(BASELINE.shortsword.strength * 0.5, n), speedTicks: 5, weaponType: tk } };
+    const wield = tk === 'harpoon' ? {} : { equip: { slot: 'weapon' as const, style: 'melee' as const, requires: [{ skill, level: lv }], accuracy: st(BASELINE.shortsword.accuracy * 0.5, n), strength: st(BASELINE.shortsword.strength * 0.5, n), speedTicks: 5, weaponType: tk } };
     items.push({ key, name: `${m.name} ${tname}`, value: r(25, n) * n, tool: { kind: tk, tier: n, level: lv }, look: { family: 'metal', material: m.k, tier: n, piece: tk }, ...wield });
     recipes.push({ key: `forge_${key}`, skill: 'smithing', station: 'anvil', level: makeLevel(lv, off), xp: xpFor(2, lv), inputs: [{ item: bar, qty: 2 }], output: { item: key, qty: 1 }, tool: 'hammer' });
   }
@@ -209,13 +213,13 @@ WOODS.forEach((wd, i) => {
     items.push({
       key, name: `${wd.name} ${b.name}`, value: r(18, n) * b.logs * n,
       look: { family: 'wood', material: wd.k, tier: n, piece: bk },
-      equip: { slot: 'weapon', style: 'ranged', requires: [{ skill: 'ranged', level: lv }], rangedAccuracy: r(BASELINE.shortbow.rangedAccuracy * b.acc, n), rangedStrength: r(BASELINE.shortbow.rangedStrength * b.str, n), range: Math.min(10, r(b.range, n)), speedTicks: b.speed, weaponType: bk as never, twoHanded: true },
+      equip: { slot: 'weapon', style: 'ranged', requires: [{ skill: 'ranged', level: lv }], rangedAccuracy: st(BASELINE.shortbow.rangedAccuracy * b.acc, n), rangedStrength: st(BASELINE.shortbow.rangedStrength * b.str, n), range: Math.min(10, r(b.range, n)), speedTicks: b.speed, weaponType: bk as never, twoHanded: true },
     });
     const inputs = [{ item: logs, qty: b.logs }, ...(b.bars ? [{ item: `${METALS[i]!.k}_bar`, qty: b.bars }] : [])];
     recipes.push({ key: `fletch_${key}`, skill: 'fletching', station: 'pack', level: makeLevel(lv, b.off), xp: xpFor(b.logs + b.bars, lv), inputs, output: { item: key, qty: 1 }, tool: 'knife' });
   }
   const staff = `${wd.k}_staff`;
-  const staffStats = { magicAccuracy: r(BASELINE.staff.magicAccuracy, n), magicDamage: r(BASELINE.staff.magicDamage, n), range: Math.min(10, r(BASELINE.staff.range, n)), speedTicks: BASELINE.staff.speedTicks };
+  const staffStats = { magicAccuracy: st(BASELINE.staff.magicAccuracy, n), magicDamage: st(BASELINE.staff.magicDamage, n), range: Math.min(10, r(BASELINE.staff.range, n)), speedTicks: BASELINE.staff.speedTicks };
   items.push({ key: staff, name: `Basic ${wd.name} Staff`, value: r(20, n) * n, look: { family: 'wood', material: wd.k, tier: n, piece: 'staff' }, equip: { slot: 'weapon', style: 'magic', requires: [{ skill: 'magic', level: lv }], ...staffStats, weaponType: 'staff' } });
   recipes.push({ key: `fletch_${staff}`, skill: 'fletching', station: 'pack', level: makeLevel(lv, 1), xp: xpFor(2, lv), inputs: [{ item: logs, qty: 2 }], output: { item: staff, qty: 1 }, tool: 'knife' });
   // Elemental staves: a basic staff plus an orb, socketed at an arcane altar. Same Magic level as the base staff.
@@ -224,7 +228,7 @@ WOODS.forEach((wd, i) => {
     items.push({
       key, name: `${wd.name} ${el.name} Staff`, value: r(20, n) * n + 150,
       look: { family: 'wood', material: wd.k, tier: n, piece: `staff_${el.k}` },
-      equip: { slot: 'weapon', style: 'magic', requires: [{ skill: 'magic', level: lv }], ...staffStats, magicDamage: Math.round(staffStats.magicDamage * (1 + BASELINE.orbBonus)), weaponType: 'staff', element: el.k, baseStaff: staff },
+      equip: { slot: 'weapon', style: 'magic', requires: [{ skill: 'magic', level: lv }], ...staffStats, magicDamage: round2(staffStats.magicDamage * (1 + BASELINE.orbBonus)), weaponType: 'staff', element: el.k, baseStaff: staff },
     });
     recipes.push({ key: `socket_${key}`, skill: 'magic', station: 'altar', level: lv, xp: xpFor(3, lv), inputs: [{ item: staff, qty: 1 }, { item: `${el.k}_orb`, qty: 1 }], output: { item: key, qty: 1 } });
   }
@@ -248,7 +252,7 @@ for (const set of sets) set.list.forEach((mat, i) => {
     items.push({
       key, name: `${mat.name} ${name}`, value: r(15, n) * cost * n,
       look: { family: set.family, material: mat.k, tier: n, piece: slot, heavy },
-      equip: { slot, style: set.style, requires: [{ skill: set.stat, level: lv }, { skill: 'defence', level: lv }], ...Object.fromEntries(Object.entries(prof).map(([s, f]) => [s, r(w * f, n)])) },
+      equip: { slot, style: set.style, requires: [{ skill: set.stat, level: lv }, { skill: 'defence', level: lv }], ...Object.fromEntries(Object.entries(prof).map(([s, f]) => [s, st(w * f, n)])) },
     });
     recipes.push({ key: `craft_${key}`, skill: 'crafting', station: 'pack', level: makeLevel(lv, PIECE_OFFSET[slot][heavy ? 1 : 0]), xp: xpFor(cost, lv), inputs: [{ item: material, qty: cost }], output: { item: key, qty: 1 }, tool: 'needle' });
   }
@@ -294,7 +298,7 @@ for (const w of WHIPS) {
   items.push({
     key: `${w.k}_whip`, name: w.name, value: w.value,
     look: { family: 'whip', material: w.k, tier, piece: 'whip' },
-    equip: { slot: 'weapon', style: 'melee', requires: [{ skill: 'attack', level: w.level }, { skill: 'strength', level: w.level }], accuracy: r(BASELINE.shortsword.accuracy * WHIP.acc, w.step), strength: r(BASELINE.shortsword.strength * WHIP.str, w.step), speedTicks: WHIP.speed, weaponType: 'whip' },
+    equip: { slot: 'weapon', style: 'melee', requires: [{ skill: 'attack', level: w.level }, { skill: 'strength', level: w.level }], accuracy: st(BASELINE.shortsword.accuracy * WHIP.acc, w.step), strength: st(BASELINE.shortsword.strength * WHIP.str, w.step), speedTicks: WHIP.speed, weaponType: 'whip' },
   });
   items.push({ key: w.part.key, name: w.part.name, value: w.part.value, look: { family: 'whip', material: w.k, tier, piece: 'component' } });
   const { inputs, ...make } = w.make;

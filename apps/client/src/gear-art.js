@@ -122,6 +122,21 @@ export function drawGearIcon(g, it) {
     });
     case 'axe': return hafted(26, () => P(g, [[1, -13], [9, -15], [12, -7], [9, -2], [1, -5]], C));
     case 'pickaxe': return hafted(26, () => P(g, [[-13, -9], [-6, -14], [0, -13], [6, -14], [13, -9], [0, -11]], C));
+    case 'rod': {
+      g.strokeStyle = C;
+      g.lineWidth = 2.5;
+      g.beginPath();
+      g.moveTo(5, 28);
+      g.lineTo(27, 4);
+      g.stroke();
+      g.strokeStyle = '#8f897a';
+      g.lineWidth = 1;
+      g.beginPath();
+      g.moveTo(27, 4);
+      g.lineTo(27, 22);
+      g.stroke();
+      return;
+    }
     case 'harpoon': {
       g.save();
       g.translate(16, 16);

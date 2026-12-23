@@ -2,7 +2,7 @@
  * The toolbelt: basic tools every character carries without using pack space. A slot is a use of a tool,
  * not an item of its own: `item` is the pack item it stands for and `kind` is what the server's tool checks
  * ask for. The awl and the shears are both the old needle and thread, so hide and cloth work need nothing new.
- * Axes, pickaxes and harpoons are tiered gear and stay items.
+ * Axes, pickaxes, harpoons and better rods are tiered gear and stay items.
  */
 export interface BeltSlot { id: string; name: string; item: string; kind: string; made: string; skill: string; use: string }
 
@@ -20,7 +20,7 @@ export const BELT_SLOTS: readonly BeltSlot[] = [
 /** Carried on the belt too, but used by themselves when you fish: they have no key of their own. */
 export const BELT_FISHING: readonly BeltSlot[] = [
   { id: 'net', name: 'Small net', item: 'small_net', kind: 'net', made: 'Starter kit', skill: 'Fishing', use: 'Catches minnows.' },
-  { id: 'rod', name: 'Fishing rod', item: 'fishing_rod', kind: 'rod', made: 'Starter kit', skill: 'Fishing', use: 'Catches pike.' },
+  { id: 'rod', name: 'Fishing rod', item: 'fishing_rod', kind: 'rod', made: 'Starter kit', skill: 'Fishing', use: 'Catches pike, gravecarp and sturgeon. A rod fletched from better logs catches faster.' },
 ];
 export const BELT_ALL: readonly BeltSlot[] = [...BELT_SLOTS, ...BELT_FISHING];
 

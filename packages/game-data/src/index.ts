@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Achievement, Crop, Item, Npc, Quest, ResourceNode, Recipe, Shop, Skill, TaskTemplate } from './schema.js';
+import { Achievement, Crop, Item, Npc, Quest, ResourceNode, Recipe, Shop, Skill, SkillActivity, TaskTemplate } from './schema.js';
 import * as raw from './data.js';
 
 export * from './schema.js';
@@ -14,6 +14,7 @@ export function loadGameData() {
   const npcs = z.array(Npc).parse(raw.npcs);
   const nodes = z.array(ResourceNode).parse(raw.nodes);
   const recipes = z.array(Recipe).parse(raw.recipes);
+  const activities = z.array(SkillActivity).parse(raw.activities);
   const shops = z.array(Shop).parse(raw.shops);
   const achievements = z.array(Achievement).parse(raw.achievements);
   const crops = z.array(Crop).parse(raw.crops);
@@ -46,6 +47,7 @@ export function loadGameData() {
     if (d.min > d.max) problems.push(`npc ${n.key} drop ${d.item} has min > max`);
   }
   for (const n of nodes) need(n.product, `node ${n.key}`);
+  for (const a of activities) if (!nodes.some((n) => n.key === a.node)) problems.push(`activity references unknown node ${a.node}`);
   for (const r of recipes) {
     for (const i of r.inputs) need(i.item, `recipe ${r.key}`);
     if (r.output) need(r.output.item, `recipe ${r.key}`);
@@ -67,6 +69,6 @@ export function loadGameData() {
   for (const t of taskTemplates) if (t.min > t.max) problems.push(`task template ${t.key} has min > max`);
   if (problems.length) throw new GameDataError(problems.join('\n'));
 
-  return { skills, items, itemMap, npcs, nodes, recipes, shops, achievements, crops, cropMap, quests, questMap, taskTemplates } as const;
+  return { skills, items, itemMap, npcs, nodes, activities, recipes, shops, achievements, crops, cropMap, quests, questMap, taskTemplates } as const;
 }
 export type GameData = ReturnType<typeof loadGameData>;
