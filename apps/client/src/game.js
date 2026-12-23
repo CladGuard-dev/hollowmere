@@ -1283,7 +1283,7 @@ function*buildScenery(ch){const x0=ch.ox,z0=ch.oz,x1=Math.min(W,x0+CH),z1=Math.m
   // garden hedges: a clipped segment either side of the path in front of house doors
   for(const hi of around){const[hx0,hy0,hx1,hy1]=HOUSES[hi];if(hx1<x0-3||hx0>x1+3||hy1<z0-3||hy0>z1+3)continue;
     let door=null;for(let hx=hx0;hx<=hx1&&!door;hx++)for(let hy=hy0;hy<=hy1;hy++)if((hx===hx0||hx===hx1||hy===hy0||hy===hy1)&&tl(hx,hy)===4&&(tl(hx-1,hy)===5||tl(hx+1,hy)===5||tl(hx,hy-1)===5||tl(hx,hy+1)===5)){door=[hx,hy];break}
-    if(!door)continue;let nx=0,ny=0;for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]])if(!inHouse(door[0]+a,door[1]+b)){nx=a;ny=b;break}
+    if(!door||houseInfo[hi].kind==='hall')continue;let nx=0,ny=0;for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]])if(!inHouse(door[0]+a,door[1]+b)){nx=a;ny=b;break}
     if(!nx&&!ny)continue;const wx=ny,wz=nx;
     for(const sd of[-1,1]){const hx=door[0]+nx*2+wx*sd,hy=door[1]+ny*2+wz*sd;
       if(hx<x0||hx>=x1||hy<z0||hy>=z1||tl(hx,hy)!==0||obj[id(hx,hy)]||hash(hx,hy,131)<.35)continue;
@@ -1347,7 +1347,7 @@ water.material.onBeforeCompile=s=>{Object.assign(s.uniforms,shoreU);s.uniforms.u
 
 const emitters=[],roofs=[];
 function buildHouse(ch,hi){const rect=HOUSES[hi],inf=houseInfo[hi],[x0,y0,x1,y1]=rect,door=houseDoors[hi];
-  const feast=inf.kind==='hall',built=feast?{...inf,kind:'house',style:'town',wallH:2.7,thatch:false}:inf;
+  const feast=inf.kind==='hall',built=feast?{...inf,feast:true,kind:'house',style:'town',wallH:2.7,thatch:false}:inf;
   const b=arch.house(ch,hi,built,rect,door,0,marked.has(hi));
   ch.bake.push(b.still);
   const glows=[],room=feast?hallArt.room(ch.ox,ch.oz,glows):rooms.room(ch.ox,ch.oz,rect,inf.kind,inf.style,door,inf.settle,.11,glows);
@@ -1518,7 +1518,7 @@ function makeObj(o,i){const x=i%W,y=(i/W)|0,g=new THREE.Group();g.position.set(x
   else if(o.t==='range'){addM(g,Bx(.9,.72,.8),std(0x26262a,.45,.8),0,.36,0);addM(g,Bx(.92,.04,.82),std(0x111114,.4,.8),0,.74,0);addM(g,Cy(.08,.08,1.4,8),std(0x26262a,.45,.8),-.28,1.45,-.25);u.glow=addM(g,Bx(.56,.18,.04),glow(0xff5a10,4),0,.28,.41);u.anim=1;u.fire=1}
   else if(o.t==='revel'){if(o.k==='chest')g.add(hallArt.chest());else if(o.k==='lever'){const w=hallArt.winch(revel.boardMat);u.lever=w.userData.lever;revel.setLever(u.lever);g.add(w)}}
   else if(o.t==='chest'){g.add(new THREE.Mesh(mk([[Bx(.72,.42,.46),0x6a4024,0,.21,0],[Bx(.74,.16,.48),0x7a4a28,0,.5,0]]),woodMat));const m=metal(0x2e2e32);for(const sx of[-.25,.25])addM(g,Bx(.05,.6,.5),m,sx,.3,0);addM(g,Bx(.1,.12,.04),metal(0xd8a840),0,.38,.25)}
-  else if(o.t==='npc'){const lk=o.k==='villager'?{tunic:o.look,hair:[0x3a2416,0x6a4a2a,0x1a1410,0xb08a50,0x8a8a8a][i%5],legs:0x3b3328,skin:[0xe0b090,0xc98d6c,0x9a6a48,0xf0c8a8][(i>>3)%4],robe:i%7===0,hood:i%5===0?o.look:0,female:i%2===0,strawhat:i%3===0,fork:i%5===0,apron:i%4===1?0x74563a:0}:NPCLOOK[o.k];const f=figure(o.k==='bard'?{...lk,tunic:[0x24563c,0x7a2430,0x233f6e][x%3],female:x%2===0}:lk);settle(f);g.add(f.g);u.fig=f;if(o.k==='bard')g.position.y+=hallArt.STAGE_H||.36;g.rotation.y=o.face||0;u.anim=1}
+  else if(o.t==='npc'){const lk=o.k==='villager'?{tunic:o.look,hair:[0x3a2416,0x6a4a2a,0x1a1410,0xb08a50,0x8a8a8a][i%5],legs:0x3b3328,skin:[0xe0b090,0xc98d6c,0x9a6a48,0xf0c8a8][(i>>3)%4],robe:i%7===0,hood:i%5===0?o.look:0,female:i%2===0,strawhat:i%3===0,fork:i%5===0,apron:i%4===1?0x74563a:0}:NPCLOOK[o.k];const f=figure(o.k==='bard'?{...lk,tunic:[0x24563c,0x7a2430,0x233f6e][x%3],female:x%2===0}:lk);settle(f);g.add(f.g);u.fig=f;if(o.k==='bard'){g.position.y+=.36;u.bard=/Lisbet/.test(o.name)?'lute':/Oddo/.test(o.name)?'drum':'pipe';g.add(hallArt.instrument(u.bard))}g.rotation.y=o.face||0;u.anim=1}
   else if(o.t==='hearth'){const sm=std(0x8a8279,.92),ir=std(0x2a2624,.5,.6);addM(g,Bx(1.1,.35,1.1),sm,0,.17,0);addM(g,Bx(.85,.18,.85),sm,0,.43,0);addM(g,Bx(.7,.12,.7),ir,0,.58,0);
     if(o.lit){u.fl=[[0xff3a0a,.42,1.1,6],[0xff8a1a,.3,.85,7],[0xffd060,.16,.6,9]].map(([c,r,h,k])=>addM(g,Co(r,h,8),new THREE.MeshBasicMaterial({color:lin(c).multiplyScalar(k),transparent:true,opacity:.85,blending:THREE.AdditiveBlending,depthWrite:false}),0,.6+h/2,0));u.anim=1;u.fire=1}
     else for(let k=0;k<5;k++)addM(g,Bx(.12,.08,.12),std(0x1a1614,.9),Math.cos(k*1.3)*.18,.67,Math.sin(k*1.3)*.18)}
@@ -2094,6 +2094,7 @@ function frame(now){
     if(u.fl)u.fl.forEach((f,k)=>f.scale.set(1+Math.sin(now/70+k)*.1,.8+Math.sin(now/90+k*2)*.25+Math.random()*.08,1+Math.cos(now/80+k)*.1));
     if(u.glow)u.glow.material.color.copy(lin(0xff6a1a)).multiplyScalar(4+Math.sin(now/160)*.8+Math.random()*.4);
     if(u.fig){const f=u.fig,s=Math.sin(now/900+g.position.x);f.head.rotation.y=Math.sin(now/2300+g.position.z)*.35;f.arms[0].sh.rotation.x=s*.05;f.arms[1].sh.rotation.x=-s*.05;f.torso.scale.y=1+Math.sin(now/650+g.position.z)*.012}
+    if(u.bard)revel.playing(u.fig,u.bard,now,g.position.x);
     if(u.fire){const d=Math.hypot(g.position.x-ex-.5,g.position.z-ey-.5);if(d<bd){bd=d;best=g}if(u.fl&&d<16&&Math.random()<dt*3)puff(g.position.x,g.position.y+.7,g.position.z)}}
   if(best){fireLight.position.set(best.position.x,best.position.y+.9,best.position.z+.3);fireLight.intensity=(1.6+NIGHT*2.4)*(1+Math.sin(now/90)*.14+Math.random()*.08)}else fireLight.intensity=0;
   for(const[x,y,z,r]of emitters)if(Math.hypot(x-ex,z-ey)<20&&Math.random()<dt*r*3)puff(x,y,z,1);

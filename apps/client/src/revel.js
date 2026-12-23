@@ -24,7 +24,7 @@ export function createRevel(env) {
       const p = n.attributes.position, q = n.attributes.normal;
       for (let i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); nor.push(q.getX(i), q.getY(i), q.getZ(i)); col.push(shade, shade, shade); }
     };
-    add(new THREE.SphereBufferGeometry(0.27, 9, 8), 1, 0, 1.18);
+    add(new THREE.SphereBufferGeometry(0.27, 11, 9), 1, 0, 1.18);
     add(new THREE.ConeBufferGeometry(0.06, 0.09, 6), 0.7, -0.35);
     add(new THREE.BoxBufferGeometry(0.012, 0.62, 0.012), 0.12, -0.7);
     /* a painted gleam */
@@ -36,21 +36,21 @@ export function createRevel(env) {
     return g;
   }
   const geo = balloonGeo();
-  const instanced = (g, m, n) => {
+  const instanced = (g, m, n, tinted = false) => {
     const mesh = new THREE.InstancedMesh(g, m, n);
+    /* made now, at full length: three would size it by the count at the first setColorAt */
+    if (tinted) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
     mesh.count = 0; mesh.frustumCulled = false; mesh.visible = false;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     scene.add(mesh);
     return mesh;
   };
-  const plain = instanced(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.05, emissive: lin(0x140c0a) }), MAX_BALLOONS);
+  const plain = instanced(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.05, emissive: lin(0x140c0a) }), MAX_BALLOONS, true);
   const gilt = instanced(geo.clone(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.26, metalness: 0.7, color: lin(0xf0bc44), emissive: lin(0x5a3a08) }), MAX_BALLOONS);
-  for (let i = 0; i < MAX_BALLOONS; i++) { plain.setColorAt(i, lin(COLOURS[0])); }
   const sparkle = instanced(new THREE.OctahedronBufferGeometry(0.045), new THREE.MeshBasicMaterial({ color: lin(0xffe08a) }), MAX_BALLOONS * 3);
 
   /* ---------- confetti and sparks: one more draw call ---------- */
-  const bitMesh = instanced(new THREE.PlaneBufferGeometry(0.07, 0.05), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), MAX_BITS);
-  for (let i = 0; i < MAX_BITS; i++) bitMesh.setColorAt(i, lin(PAPER[0]));
+  const bitMesh = instanced(new THREE.PlaneBufferGeometry(0.11, 0.08), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), MAX_BITS, true);
   const bits = [];
   let nextBit = 0;
   function bit(x, y, z, vx, vy, vz, colour, life, floor) {
@@ -64,7 +64,7 @@ export function createRevel(env) {
   }
   function burstAt(x, y, z, floor, gold) {
     if (calm()) return;
-    const n = lowQuality() ? 10 : 30;
+    const n = lowQuality() ? 12 : 36;
     for (let i = 0; i < n; i++) {
       const a = Math.random() * 6.28, r = 0.4 + Math.random() * 1.5;
       bit(x, y, z, Math.cos(a) * r, 0.5 + Math.random() * 2.4, Math.sin(a) * r, lin(gold && i % 2 ? 0xe8b838 : PAPER[i % PAPER.length]), 2 + Math.random() * 1.6, floor);
@@ -311,6 +311,16 @@ export function createRevel(env) {
 
   return {
     boardMat,
+    /** A bard's arms: held ready, and moving in time while a party is on. */
+    playing(f, kind, now, seed) {
+      const on = (state.phase !== 'idle' || balloons.size) && !calm(), beat = on ? Math.sin(now / 95 + seed) : 0;
+      const hold = kind === 'pipe' ? [-0.75, -1.75] : kind === 'drum' ? [-0.45, -0.95] : [-0.3, -1.25];
+      f.arms.forEach((a, i) => {
+        a.sh.rotation.x = hold[0] + (kind === 'drum' ? beat * (i ? -0.16 : 0.16) : 0);
+        a.el.rotation.x = hold[1] + (kind === 'lute' && i ? beat * 0.14 : kind === 'pipe' ? beat * 0.03 : 0);
+      });
+      if (on) f.head.rotation.x = Math.sin(now / 285 + seed) * 0.09;
+    },
     /** Offers the other end of a cracker: walks up to them first if need be. */
     offer(id) {
       const r = player(id);

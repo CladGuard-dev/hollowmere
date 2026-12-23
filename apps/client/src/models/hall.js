@@ -104,8 +104,8 @@ export function hallModels(env) {
     const fx0 = ax + 4, fx1 = ax + 12, fz0 = az + 4, fz1 = az + 10;
     for (let x = fx0; x < fx1; x++) for (let z = fz0; z < fz1; z++) {
       const dark = (x + z) & 1;
-      P.flat(x + 0.5, 0.14, z + 0.5, 0.98, 0.98, dark ? 0x4e2a1e : 0x9a7440, 0.05);
-      P.flat(x + 0.5, 0.143, z + 0.5, 0.42, 0.42, dark ? 0x6a2a20 : 0x80602e, 0.04, Math.PI / 4);
+      P.flat(x + 0.5, 0.14, z + 0.5, 0.98, 0.98, dark ? 0x3c1612 : 0x17301f, 0.05);
+      P.flat(x + 0.5, 0.143, z + 0.5, 0.42, 0.42, dark ? 0x6a241c : 0x6e5424, 0.04, Math.PI / 4);
     }
     for (const z of [fz0, fz1]) P.box((fx0 + fx1) / 2, 0.14, z, fx1 - fx0 + 0.16, 0.03, 0.1, BRASS);
     for (const x of [fx0, fx1]) P.box(x, 0.14, (fz0 + fz1) / 2, 0.1, 0.03, fz1 - fz0 + 0.16, BRASS);
@@ -191,6 +191,14 @@ export function hallModels(env) {
       H.box(0, 2.24, 0.05, 0.66, 0.11, 0.03, GOLD);
       for (let k = -2; k <= 2; k++) { H.tri([k * 0.132 - 0.066, 2.29, 0.06], [k * 0.132 + 0.066, 2.29, 0.06], [k * 0.16, 2.62 - Math.abs(k) * 0.045, 0.06], GOLD); H.lump(k * 0.16, 2.63 - Math.abs(k) * 0.045, 0.06, 0.03, 0.03, 0.03, k % 2 ? GREEN : RED, k + 3); }
     });
+    /* the gable over the door: a long banner of the house, and pennants swagged across the face */
+    H.at(x0 - 0.2, 0, door, -Math.PI / 2, () => {
+      H.box(0, 4.82, 0, 1.5, 0.09, 0.09, BEAM); for (const u of [-0.75, 0.75]) H.lump(u, 4.82, 0, 0.09, 0.09, 0.09, GOLD, 4);
+      for (let k = 0; k < 5; k++) { const u = -0.52 + k * 0.26, col = k % 2 ? shadeHex(RED, 0.78) : RED; H.plate(u, 4.05, 0.04, 0.265, 1.5, col, 0.02); H.tri([u - 0.13, 3.3, 0.04], [u, 3.04, 0.04], [u + 0.13, 3.3, 0.04], col); }
+      H.plate(0, 3.9, 0.07, 0.8, 0.13, GOLD);
+      for (let k = -2; k <= 2; k++) H.tri([k * 0.16 - 0.08, 3.96, 0.07], [k * 0.16 + 0.08, 3.96, 0.07], [k * 0.2, 4.44 - Math.abs(k) * 0.07, 0.07], GOLD);
+      bunting(H, [-4.6, 3.35, 0], [-0.8, 4.75, 0], 0.4, 1); bunting(H, [0.8, 4.75, 0], [4.6, 3.35, 0], 0.4, 3);
+    });
     /* pennants under the eaves, all the way round */
     const y = Math.min(wallH - 0.12, 2.75), m = 0.22, corners = [[x0 - m, y, y0 - m], [x1 + 1 + m, y, y0 - m], [x1 + 1 + m, y, y1 + 1 + m], [x0 - m, y, y1 + 1 + m]];
     for (let i = 0; i < 4; i++) {
@@ -261,5 +269,19 @@ export function hallModels(env) {
     g.userData.lever = lever;
     return g;
   }
-  return { room, dressing, chest, winch };
+  /* what each bard holds, drawn about the player's own feet, facing +z */
+  function instrument(kind) {
+    const set = paints({ plain: mats.plain }, 0, 0), P = set.plain;
+    if (kind === 'lute') {
+      P.lump(0.1, 1.04, 0.25, 0.19, 0.15, 0.09, 0x9a6a2e, 3, 0.03); P.box(0.1, 1.04, 0.34, 0.07, 0.07, 0.015, 0x20140c);
+      P.beam([0.02, 1.09, 0.3], [-0.36, 1.34, 0.27], 0.05, DARKWOOD); P.box(-0.39, 1.36, 0.27, 0.1, 0.06, 0.04, GOLD, { rz: -0.55 });
+    } else if (kind === 'drum') {
+      P.cyl(0, 0.72, 0.38, 0.2, 0.24, 1.02, 10, RED, { cap: 0xb8a882 }); for (const y of [0.74, 0.97]) P.cyl(0, y, 0.38, 0.245, 0.245, y + 0.04, 10, GOLD, { open: true });
+      for (const u of [-0.17, 0.17]) P.beam([u, 0.72, 0.38], [u * 1.3, 0, 0.44], 0.04, DARKWOOD);
+    } else {
+      P.beam([0, 1.56, 0.14], [0.05, 1.2, 0.5], 0.04, 0x8a5a2c); P.box(0.053, 1.18, 0.52, 0.07, 0.07, 0.07, GOLD);
+    }
+    return set.group();
+  }
+  return { room, dressing, chest, winch, instrument };
 }
