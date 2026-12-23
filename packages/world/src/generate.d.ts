@@ -57,3 +57,6 @@ export function dirNameFrom(x: number, y: number): (x: number, y: number) => str
 /** Builds the world from scratch: seconds of work, done at build time. Load it with decodeWorld instead. */
 export function generateWorld(W?: number, H?: number): GeneratedWorld;
 export declare const COURT: { dx: number; dy: number; west: number; east: number; north: number; south: number; gateDx: number; name: string };
+
+/** Where the cellar rats come up, from their settlement's centre. */
+export declare const CELLAR_RATS: { home: string; at: number[][] };

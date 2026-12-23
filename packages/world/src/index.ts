@@ -1,5 +1,5 @@
 import { courtyardOf, inCourtyard } from './courtyard.js';
-import { dcos, dsin, REGION, type GeneratedWorld, type Settlement } from './generate.js';
+import { CELLAR_RATS, dcos, dsin, REGION, type GeneratedWorld, type Settlement } from './generate.js';
 
 export * from './generate.js';
 export * from './codec.js';
@@ -141,12 +141,12 @@ export class World {
 
 export type MonsterKind =
   | 'mudling' | 'sheep' | 'boar' | 'thornwolf' | 'cave_grub' | 'duskbear' | 'weavespider' | 'basilisk' | 'rune_moth'
-  | 'wyvern' | 'aether_wisp' | 'shadow_stalker' | 'wraith' | 'gloomdrake' | 'void_beast' | 'stone_warden' | 'courtyard_rat';
+  | 'wyvern' | 'aether_wisp' | 'shadow_stalker' | 'wraith' | 'gloomdrake' | 'void_beast' | 'stone_warden' | 'courtyard_rat' | 'cellar_rat';
 export interface MonsterSpawn { kind: MonsterKind; x: number; y: number }
 
 type Pos = { x: number; y: number };
 /** Creatures that attack only when hit first. Mirrors the game data. */
-const PASSIVE = new Set<MonsterKind>(['mudling', 'sheep', 'boar', 'courtyard_rat']);
+const PASSIVE = new Set<MonsterKind>(['mudling', 'sheep', 'boar', 'courtyard_rat', 'cellar_rat']);
 /** Aggressive creatures keep this far from roads, so travelling is safe and leaving the road is the risk. */
 const ROAD_BERTH = 8;
 /** How far from a settlement's edge aggressive creatures must stay. */
@@ -171,6 +171,13 @@ const DEPTHS: [number, MonsterKind[]][] = [
   [Infinity, ['gloomdrake', 'void_beast']],
 ];
 const depthKinds = (level: number) => DEPTHS.find(([max]) => level <= max)![1];
+
+/** The Thistlecombe cellar rats, on the open ground behind the tavern. */
+function cellarRats(world: World): MonsterSpawn[] {
+  const s = world.data.settlements.find((x) => x.name === CELLAR_RATS.home);
+  if (!s) return [];
+  return CELLAR_RATS.at.map(([dx, dy]) => ({ kind: 'cellar_rat' as const, x: s.x + dx!, y: s.y + dy! })).filter((m) => world.passable(m.x, m.y));
+}
 
 /**
  * Where monsters live. Deterministic for a given world and seed, so the server and an offline client agree.
@@ -307,7 +314,7 @@ export function spawnMonsters(world: World, seed = 777, count = 5500): MonsterSp
   if (warden) out.push({ kind: 'stone_warden', x: warden[0], y: warden[1] });
   // Nothing wanders into the starter courtyard from the wild; its pen holds rats and nothing else.
   const court = courtyardOf(world.data);
-  return [...out.filter((m) => !inCourtyard(court, m.x, m.y, 2)), ...court.rats.map((r) => ({ kind: 'courtyard_rat' as const, x: r.x, y: r.y }))];
+  return [...out.filter((m) => !inCourtyard(court, m.x, m.y, 2)), ...court.rats.map((r) => ({ kind: 'courtyard_rat' as const, x: r.x, y: r.y })), ...cellarRats(world)];
 }
 
 export const DEEPWILD_NAME = 'the Deepwild';
