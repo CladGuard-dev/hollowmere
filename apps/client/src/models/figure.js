@@ -3,6 +3,7 @@
 // All coordinates are model space (feet at y = 0, facing +z); pack() moves them to the bone's pivot.
 import { ARMOUR } from './gear/index.js';
 import { quiver } from './gear/ranged.js';
+import { fit } from './gear/cape.js';
 import { pack, dye, tone, CLOTH, SKIN, HIDE, FUR, PLATE, MAIL, HORN, GLOW } from './kit.js';
 
 export const HEAD_SCALE = 1.1, HEAD_Y = 1.545, HIP_Y = 0.92, KNEE = 0.44, ELBOW = 0.3, SHOULDER_Y = 1.42, CAPE_Y = 1.47;
@@ -426,23 +427,6 @@ function shield(P, w, x, ctx) {
   }
 }
 
-/* ---------- cape ---------- */
-function cape(P, w) {
-  const heavy = w.heavy, len = heavy ? 1.08 : 0.86, cols = 6, rowsN = 5;
-  const at = (i, j) => {
-    const u = i / cols - 0.5, v = j / rowsN, width = (heavy ? 0.36 : 0.3) + v * (heavy ? 0.3 : 0.2), rag = j === rowsN ? (i % 2) * 0.055 : 0;
-    return [u * width, CAPE_Y + 0.015 - v * len + rag, -0.145 - v * 0.085 - Math.cos(u * Math.PI * 4) * 0.018 * v + Math.abs(u) * Math.abs(u) * 0.14];
-  };
-  for (let j = 0; j < rowsN; j++) for (let i = 0; i < cols; i++) {
-    const trim = w.tier >= 3 && (j === rowsN - 1 || (w.tier >= 6 && (i === 0 || i === cols - 1)));
-    P.quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), trim ? w.t : tone(w.c, i % 2 ? 0.82 : 1), w.fam === 'metal' ? CLOTH : w.fam === 'hide' ? HIDE : CLOTH);
-  }
-  P.tube([[-0.19, CAPE_Y + 0.02, -0.11, 0.022], [0, CAPE_Y + 0.035, -0.15, 0.028], [0.19, CAPE_Y + 0.02, -0.11, 0.022]], 6, heavy ? w.t : tone(w.c, 0.7), heavy ? PLATE : CLOTH);
-  for (const s of [-1, 1]) P.box(0.042, 0.042, 0.03, [s * 0.175, CAPE_Y + 0.02, -0.085], w.glow || w.t, w.glow ? GLOW(2) : PLATE, [0, 0, 0.78]);
-  if (heavy) for (let i = 0; i < 9; i++) P.lump([(i / 8 - 0.5) * 0.4, CAPE_Y + 0.025 - Math.abs(i - 4) * 0.004, -0.145 + Math.abs(i - 4) * 0.012], 0.042, 0.04, 0.035, i % 2 ? 0x4a3c2e : 0x392e24, FUR, 0.45, i);
-  if (w.glow) for (let i = 1; i < cols; i += 2) { const a = at(i, rowsN - 1); P.box(0.022, 0.05, 0.012, [a[0], a[1] - 0.02, a[2] - 0.012], w.glow, GLOW(2)); }
-}
-
 /** What the gear modules need to know about the body they are fitting. */
 export const gearContext = (wear, female = false) => ({ wear, H: HEAD_Y, HIP_Y, KNEE, ELBOW, SHOULDER_Y, CAPE_Y, female, tbl: female ? FEMALE : MALE, girth, front, shell, edge });
 /** The trunk's cross-sections from the waist to the foot of the neck, for showing body armour with nobody in it. */
@@ -472,6 +456,10 @@ export function figureParts(c, wear = {}) {
   for (const k in P) out[k] = P[k].build();
   out.head.scale(HEAD_SCALE, HEAD_SCALE, HEAD_SCALE); // a touch over life size, so faces read on a phone
   const cp = W.back && !W.back.quiver ? W.back : c.cape ? { fam: 'fabric', heavy: false, tier: 3, c: dye(c.cape, 0.75, 0.7), t: BRASS } : null;
-  if (cp) { const q = pack([0, CAPE_Y, -0.14]); if (ARMOUR[cp.fam]) ARMOUR[cp.fam].cape(q, cp, ctx); else cape(q, cp); out.cape = q.build(); }
+  if (cp) {
+    const q = pack([0, CAPE_Y, -0.14]);
+    ARMOUR[cp.fam].cape(q, cp, ctx);
+    out.cape = fit(q.build(), [[out.hipL, out.knL], [out.hipR, out.knR]], !!W.ranged && W.ranged.piece !== 'crossbow', female);
+  }
   return out;
 }

@@ -6,6 +6,7 @@
 import { metalOf } from './tiers.js';
 import { STEEL, EDGE, DEEP, WRAP, RAG, OCT, rivet, loft, band, bevel, faceZ, faceX, faceY, ngon } from './forge.js';
 import { CLOTH, HIDE, MAIL, GLOW, tone } from '../kit.js';
+import { drape, hemBand, capeCollar, hang } from './cape.js';
 
 const SLIT = 0x0c0a09;
 const SIDES = [-1, 1];
@@ -752,17 +753,18 @@ const CUT = [null,
 ];
 export function cape(P, w, x) {
   const m = metalOf(w.tier), hv = w.heavy, len = hv ? 1.04 : 0.8, cols = 6, rowsN = 5, Y = x.CAPE_Y, t = w.tier;
-  const base = [0, m.cloth, m.cloth, m.cloth, m.cloth, m.cloth, m.cloth, m.cloth, m.cloth][t];
+  const base = m.cloth, lerp = (i) => { const a = CUT[t][Math.floor(i)]; return a + (CUT[t][Math.ceil(i)] - a) * (i % 1); };
   const at = (i, j) => {
     const u = i / cols - 0.5, v = j / rowsN, width = (hv ? 0.38 : 0.3) + v * (hv ? 0.3 : 0.18);
-    return [u * width, Y + 0.015 - v * (len + CUT[t][i]), -0.158 - v * 0.085 - Math.cos(u * Math.PI * 4) * 0.02 * v + u * u * 0.14];
+    return [u * width, Y + 0.015 - v * (len + lerp(i)), hang(u, v, i, len)];
   };
-  for (let j = 0; j < rowsN; j++) for (let i = 0; i < cols; i++) {
-    const edge = j === rowsN - 1 && t > 2, mid = (t === 5 || t === 6) && (i === 2 || i === 3);
-    if (j === rowsN - 1 && t === 8 && (i === 2 || i === 3)) continue;
-    P.quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), edge ? (t === 5 || t === 6 ? m.accent : m.deep) : mid ? tone(base, 1.4) : tone(base, i % 2 ? 0.8 : 1.05), RAG);
-  }
-  P.tube([[-0.19, Y + 0.02, -0.12, 0.022], [0, Y + 0.035, -0.165, 0.028], [0.19, Y + 0.02, -0.12, 0.022]], 6, hv ? m.plate : m.strap, hv ? STEEL : WRAP);
-  for (const s of SIDES) bevel(P, t === 4 || t === 7 ? ngon(4, 0.034) : t === 8 ? ngon(3, 0.042) : ngon(8, 0.032), faceZ(s * 0.175, Y + 0.025, -0.085), 0.01, { face: t >= 5 && t <= 6 ? m.accent : m.plate, edge: m.edge, dome: 0.01 });
-  if (t === 8) seam(P, [at(3, 1), at(3, 2), at(3, 3), at(3, 4)].map(([a, b, c]) => [a, b, c - 0.008]), m.glow, 0.004);
+  const split = (i, j) => j === rowsN - 1 && t === 8 && (i === 2 || i === 3);
+  const tail = t === 5 || t === 6 ? m.accent : m.deep;
+  const face = (i, j) => (j === rowsN - 1 && t > 2 ? tail : (t === 5 || t === 6) && (i === 2 || i === 3) ? tone(base, 1.4) : tone(base, i % 2 ? 0.88 : 1.04));
+  drape(P, at, cols, rowsN, { face, lining: tone(base, 0.64), edge: tone(base, 0.72), surf: RAG, skip: split });
+  hemBand(P, at, cols, rowsN, t > 2 ? tone(tail, 0.72) : tone(base, 0.6), RAG, 0.22, split);
+  capeCollar(P, Y, tone(base, hv ? 1.3 : 1.12), hv ? m.plate : m.strap, RAG, hv ? STEEL : WRAP);
+  P.tube([[-0.19, Y + 0.02, -0.12, 0.022], [0, Y + 0.035, -0.172, 0.028], [0.19, Y + 0.02, -0.12, 0.022]], 6, hv ? m.plate : m.strap, hv ? STEEL : WRAP);
+  for (const s of SIDES) bevel(P, t === 4 || t === 7 ? ngon(4, 0.042) : t === 8 ? ngon(3, 0.05) : ngon(8, 0.04), faceZ(s * 0.178, Y + 0.035, -0.082), 0.012, { face: t >= 5 && t <= 6 ? m.accent : m.plate, edge: m.edge, dome: 0.012 });
+  if (t === 8) seam(P, [at(3, 1), at(3, 2), at(3, 3), at(3, 4)].map(([a, b, c]) => [a, b, c - 0.01]), m.glow, 0.004);
 }

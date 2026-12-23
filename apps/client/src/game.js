@@ -27,6 +27,7 @@ import { fitStaff } from './models/gear/staves.js';
 import { poseStaff, RELEASE } from './models/gear/castpose.js';
 import { makeSpells, spellPreview } from './models/spells.js';
 import { poseCarry, poseSwing, twist, letGo } from './models/gear/twohand.js';
+import { wearCape, doffCape, stillCape } from './models/gear/cape.js';
 import { figureParts, shoulderX, HEAD_Y, HIP_Y, KNEE, ELBOW, SHOULDER_Y, CAPE_Y } from './models/figure.js';
 import { builder, PACK } from './models/natkit.js';
 import { makeGround, tuftGeometry, tufts } from './models/ground.js';
@@ -1419,9 +1420,9 @@ function figure(c){const g=new THREE.Group(),X=shoulderX(c.female);
   const arms=[-1,1].map(s=>{const sh=Pv(s*X,SHOULDER_Y),el=Pv(0,-ELBOW,sh);skin.push([M(sh),s<0?'shL':'shR'],[M(el),s<0?'elL':'elR']);sh.rotation.z=s*.07;el.rotation.x=-.25;return{sh,el}});
   skin.push([torso,'torso'],[head,'head']);
   const f={g,legs,arms,torso,head,female:!!c.female,cape:null,held:null,two:null,bow:null,gripped:false,twisted:0,
-    dress(wear){const e=figGeo(c,wear);f.release();f.held=e;for(const[m,k]of skin)m.geometry=e.geo[k];
-      if(e.geo.cape){if(!f.cape){f.cape=M(g,CAPE_Y);f.cape.position.z=-.14}f.cape.geometry=e.geo.cape}else if(f.cape){g.remove(f.cape);f.cape=null}},
-    release(){if(f.held){figDrop(f.held);f.held=null}}};
+    dress(wear){const e=figGeo(c,wear);if(f.held)figDrop(f.held);f.held=e;for(const[m,k]of skin)m.geometry=e.geo[k];
+      if(e.geo.cape){if(!f.cape){f.cape=M(g,CAPE_Y);f.cape.position.z=-.14}f.cape.geometry=e.geo.cape;wearCape(f.cape,legs)}else if(f.cape){doffCape(f.cape);g.remove(f.cape);f.cape=null}},
+    release(){doffCape(f.cape);if(f.held){figDrop(f.held);f.held=null}}};
   f.dress({});return f}
 const npcList=[];
 const NPCLOOK={broker:{outfit:'broker',tunic:0x2c4a38,hair:0x2a1a0c,skin:0xe0b090,legs:0x262228,tallhat:1,vest:0x8a7440,chain:1,scroll:1},
@@ -1922,7 +1923,7 @@ function proj(x,y,z){V.set(x,y,z).project(camera);return V.z<1&&V.z>-1?[(V.x+1)/
 function swingUp(now){const k=now/900%1;if(k<.6){const u=k/.6;return u*u*(3-2*u)}if(k<.7)return 1;const d=Math.min(1,(k-.7)/.14);return 1-d*d}
 function poseWalk(f,ph,amt,busy){f.legs.forEach((l,i)=>{const p=ph+(i?Math.PI:0);l.hip.rotation.x=Math.sin(p)*.55*amt;l.knee.rotation.x=(.05+Math.max(0,Math.cos(p))*.75)*amt});f.arms.forEach((a,i)=>{a.sh.rotation.x=-Math.sin(ph+(i?Math.PI:0))*.42*amt;a.el.rotation.x=-.25-amt*(.2+Math.max(0,-Math.sin(ph+(i?Math.PI:0)))*.35);a.sh.rotation.y=0;a.sh.rotation.z=i?.07:-.07});
   if(f.twisted)twist(f,0);f.gripped=false;if(f.bow)f.head.rotation.y=0;
-  f.torso.rotation.y=Math.sin(ph)*.08*amt;if(f.cape)f.cape.rotation.x=.04+amt*(.24+Math.sin(ph*2)*.07);
+  f.torso.rotation.y=Math.sin(ph)*.08*amt;
   if(f.two&&f.weapon&&!busy)poseCarry(f,ph,amt);else if(f.bow&&f.weapon&&!busy)carryRanged(f,ph,amt)} /* both hands on it, unless they are needed for work */
 function frame(now){
   if(!NET.online&&now-lastTick>=TICK){if(now-lastTick>TICK*5)lastTick=now;else lastTick+=TICK;tick();syncObjs()}
@@ -2172,13 +2173,15 @@ function studioModel(it){
   let f;
   if(it.npc)f=figure(typeof it.npc==='string'?NPCLOOK[it.npc]:it.npc);
   else{const l={...DEFLOOK,...(it.look||{})};S.look=l;S.eq8=Array(8).fill(null);(it.eq||[]).forEach((k,i)=>{if(k){ensureItem(k);S.eq8[i]=k}});setMyFigure(lookToFig(l));f=pl}
-  if(it.walk!==undefined)poseWalk(f,it.walk,1);
+  if((it.run??it.walk)!==undefined)poseWalk(f,it.run??it.walk,1);
   if(it.aim&&wMesh&&!f.two)wMesh.rotation.x=wMesh.userData.aim;
   if(it.swing!==undefined)poseFight(f,weaponKind(it.eq[0]),it.swing,0);
   if(it.aim||it.draw!==undefined)poseFight(f,weaponKind(it.eq[0]),it.draw??2,0);
   if(it.pose)for(const[n,v]of Object.entries(it.pose)){const [a,i,p]=n.split('.');f[a][+i][p].rotation.x=v}
-  if(f.weapon?.userData.staff)poseStaff(f,it.walk!==undefined?1:0,it.walk||0,it.cast??null);
-  return it.npc?f.g:(()=>{const g=f.g.clone(true);g.position.set(0,0,0);g.rotation.set(0,f.bow&&(it.aim||it.draw!==undefined)?f.g.rotation.y:0,0);return g})()}
+  if(f.weapon?.userData.staff)poseStaff(f,(it.run??it.walk)!==undefined?1:0,it.run??it.walk??0,it.cast??null);
+  const g=it.npc?f.g:f.g.clone(true);if(!it.npc){g.position.set(0,0,0);g.rotation.set(0,f.bow&&(it.aim||it.draw!==undefined)?f.g.rotation.y:0,0)}
+  if(f.cape)stillCape(g.children[f.g.children.indexOf(f.cape)],f.legs,it.run!==undefined?3.3:it.walk!==undefined?1.67:0,it.run??it.walk??0,f.cape);
+  return g}
 globalThis.__dbg={stream,scene,camera,renderer};
 globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,houses:HOUSES,
   pose(o){cullNow=true;if(o.x!==undefined){P.x=P.px=o.x;P.y=P.py=o.y;P.path=[];rEx=null;camT.set(o.x+.5,gh(o.x+.5,o.y+.5),o.y+.5)}if(o.yaw!==undefined)yaw=o.yaw;if(o.pitch!==undefined)pitch=o.pitch;if(o.dist!==undefined)dist=o.dist;

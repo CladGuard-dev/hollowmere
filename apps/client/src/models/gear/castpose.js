@@ -53,5 +53,4 @@ export function poseStaff(f, walk, phase, k = null) {
   const stance = v[9];
   f.legs[0].hip.rotation.x = -0.3 * stance; f.legs[0].knee.rotation.x = 0.28 * stance;
   f.legs[1].hip.rotation.x = 0.2 * stance; f.legs[1].knee.rotation.x = 0.1 * stance;
-  if (f.cape) f.cape.rotation.x = 0.05 + Math.max(0, v[8]) * 1.2;
 }
