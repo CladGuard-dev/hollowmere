@@ -130,6 +130,7 @@ body:has(#login.open) #dlg{z-index:12}
 .lsound{display:flex;gap:6px;padding:6px;background:#1d1208cc;border:2px solid #6b4d2a;border-radius:8px}
 .lsound button[aria-pressed=false]{color:#a8946c;text-decoration:line-through}
 #login .lcopy{margin:0;font-size:14px;color:#d8c8a0;text-shadow:0 1px 3px #000}
+@media(max-width:480px){#login .lrow{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#login .lrow button{font-size:14px;border-width:0 14px}#login .lrow button.sel{border-width:0 20px}}
 @media(max-width:400px){#login .lb{padding:40px 18px 14px}#login .lrow{grid-template-columns:minmax(0,1fr)}.lsound button{padding:6px 10px}}
 /* a phone on its side: the logo stands beside the board */
 @media(max-height:520px) and (min-width:600px){
