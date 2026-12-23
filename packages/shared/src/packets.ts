@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { PROTOCOL_VERSION } from './constants.js';
+import { PRESET_SLOTS, lootFilterSchema } from './prefs.js';
 
 /**
  * WebSocket protocol. Messages are JSON objects with a short type tag `t`.
@@ -41,6 +42,10 @@ export const ClientPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('chat'), seq, channel: z.enum(['local', 'global']), text: z.string().min(1).max(120) }),
   /** Set the character's appearance (creation screen, or changing it later). Saved on the account. */
   z.object({ t: z.literal('appearance'), seq, look: lookSchema }),
+  /** Loadouts, at a bank only: save what you wear and carry, swap to one, rename it or delete it. */
+  z.object({ t: z.literal('preset'), seq, action: z.enum(['save', 'swap', 'rename', 'delete']), slot: z.number().int().min(0).max(PRESET_SLOTS - 1), name: z.string().max(60).optional() }),
+  /** Settings kept with the character: the quick bar (on or off) and the ground loot filter. */
+  z.object({ t: z.literal('prefs'), seq, quickbar: z.boolean().optional(), filter: lootFilterSchema.optional() }),
 ]);
 export type ClientPacket = z.infer<typeof ClientPacket>;
 
@@ -122,6 +127,22 @@ export const ServerPacket = z.discriminatedUnion('t', [
   /** The player's account mode changed (an emberbound ember went out). */
   z.object({ t: z.literal('mode'), mode: z.enum(['wayfarer', 'lone_hearth', 'emberbound']) }),
   z.object({ t: z.literal('kick'), reason: z.string() }),
+  /*
+   * Everything below is additive: a tab from before it existed cannot parse these and drops them.
+   * `belt` also tells a new client that this server understands `preset` and `prefs`.
+   */
+  /** The belt slot ids this character carries (see BELT_ALL). */
+  z.object({ t: z.literal('belt'), slots: z.array(z.string().max(20)).max(20) }),
+  z.object({ t: z.literal('prefs'), quickbar: z.boolean().nullable(), filter: lootFilterSchema.nullable() }),
+  /** Every saved loadout. After a swap, `swapped` is its slot and `missing` lists [item, how many, why] left out. */
+  z.object({
+    t: z.literal('presets'),
+    list: z.array(z.object({ slot: z.number().int(), name: z.string(), worn: z.array(z.string().nullable()), pack: z.array(z.tuple([z.number().int(), z.string(), z.number().int()])) })),
+    swapped: z.number().int().optional(),
+    missing: z.array(z.tuple([z.string(), z.number().int(), z.string()])).optional(),
+  }),
+  /** Ground items (ids in the `ground` packet that follows) that are your own: dropped, fallen or overflowed. Never filtered. */
+  z.object({ t: z.literal('kept'), ids: z.array(id) }),
 ]);
 export type ServerPacket = z.infer<typeof ServerPacket>;
 

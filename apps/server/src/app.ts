@@ -22,6 +22,7 @@ import { createProgressService } from './engine/progress.js';
 import { createFarmingService } from './engine/farming.js';
 import { createQuestService } from './engine/quests.js';
 import { createListingsService } from './engine/listings.js';
+import { createPrefsService } from './engine/prefs.js';
 import { createAdminService } from './admin/service.js';
 import { registerAdminRoutes } from './admin/routes.js';
 import { registerForumRoutes } from './forum/routes.js';
@@ -77,7 +78,7 @@ export async function buildApp(cfg: Config) {
   const access = createAccessCheck(db);
   const chatLog = createChatLog();
   const reports = createReportsService(db, access, chatLog);
-  const gameplay = new Gameplay(engine, items, gameData, Math.random, store, createProgressService(db), createFarmingService(db), createQuestService(db), createListingsService(db), reports, (action, actor, target, data) => audit(db, action, { actor, data, ...(target === undefined ? {} : { target }) }));
+  const gameplay = new Gameplay(engine, items, gameData, Math.random, store, createProgressService(db), createFarmingService(db), createQuestService(db), createListingsService(db), reports, (action, actor, target, data) => audit(db, action, { actor, data, ...(target === undefined ? {} : { target }) }), createPrefsService(db));
   engine.hooks = gameplay;
   registerAuthRoutes(app, auth, { secureCookies: cfg.NODE_ENV === 'production', loginLimit: cfg.LOGIN_RATE_LIMIT, sameSite: cfg.COOKIE_SAMESITE, clientIp: ipOf });
   gateway = registerGateway(app, tokens, engine, store, WORLD_SEED, gameplay, access, chatLog);

@@ -165,7 +165,7 @@ METALS.forEach((m, i) => {
   recipes.push({ key: `forge_${m.k}_bolts`, skill: 'smithing', station: 'anvil', level: makeLevel(lv, 1), xp: xpFor(1, lv), inputs: [{ item: bar, qty: 1 }], output: { item: `${m.k}_bolts`, qty: 15 }, tool: 'hammer' });
   items.push({ key: `${m.k}_arrows`, name: `${m.name} arrows`, value: r(6, n), stackable: true, look: { family: 'metal', material: m.k, tier: n, piece: 'arrows' }, ammo: { kind: 'arrow', rangedStrength: r(5, n), level: lv } });
   recipes.push({ key: `fletch_${m.k}_arrows`, skill: 'fletching', station: 'pack', level: makeLevel(lv, 1), xp: xpFor(2, lv), inputs: [{ item: `${WOODS[i]!.k}_shafts`, qty: 15 }, { item: `${m.k}_arrowheads`, qty: 15 }], output: { item: `${m.k}_arrows`, qty: 15 }, tool: 'knife' });
-  recipes.push({ key: `smelt_${bar}`, skill: 'smithing', station: 'furnace', level: lv, xp: xpFor(1, lv), inputs: SMELT[i]!.map(([item, qty]) => ({ item, qty })), output: { item: bar, qty: 1 } });
+  recipes.push({ key: `smelt_${bar}`, skill: 'smithing', station: 'furnace', level: lv, xp: xpFor(1, lv), inputs: SMELT[i]!.map(([item, qty]) => ({ item, qty })), output: { item: bar, qty: 1 }, tool: 'tongs' });
 
   for (const [wk, w] of Object.entries(MELEE_WEAPONS)) {
     const key = `${m.k}_${wk}`;
@@ -284,6 +284,14 @@ for (const w of WHIPS) items.push({
   look: { family: 'whip', material: w.k, tier: Math.min(8, w.step), piece: 'whip' },
   equip: { slot: 'weapon', style: 'melee', requires: [{ skill: 'attack', level: w.level }, { skill: 'strength', level: w.level }], accuracy: r(BASELINE.shortsword.accuracy * WHIP.acc, w.step), strength: r(BASELINE.shortsword.strength * WHIP.str, w.step), speedTicks: WHIP.speed, weaponType: 'whip' },
 });
+
+// The basic tools of the belt can all be made again at an anvil, from starter materials, at level 1. Every
+// character already has them on the belt; these are for selling and giving away. [tool, first, second]
+const BELT_TOOLS = [
+  ['hammer', 'tin_bar', 'ash_logs'], ['tongs', 'iron_bar', 'leather_hide'], ['fletching_knife', 'tin_bar', 'ash_logs'],
+  ['needle', 'iron_bar', 'leather_hide'], ['chisel', 'iron_bar', 'oak_logs'], ['tinderbox', 'oak_logs', 'leather_hide'], ['sickle', 'iron_bar', 'ash_logs'],
+] as const;
+for (const [tool, a, b] of BELT_TOOLS) recipes.push({ key: `make_${tool}`, skill: 'smithing', station: 'anvil', level: 1, xp: 8, inputs: [{ item: a, qty: 1 }, { item: b, qty: 1 }], output: { item: tool, qty: 1 }, tool: 'hammer' });
 
 export const gearItems = items;
 export const gearRecipes = recipes;

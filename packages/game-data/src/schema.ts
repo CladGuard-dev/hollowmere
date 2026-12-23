@@ -11,7 +11,7 @@ export const EquipSlot = z.enum(['weapon', 'head', 'body', 'legs', 'hands', 'fee
 export type EquipSlot = z.infer<typeof EquipSlot>;
 export const CombatStyle = z.enum(['melee', 'ranged', 'magic']);
 export const WeaponType = z.enum(['dagger', 'shortsword', 'longsword', 'mace', 'battleaxe', 'twohander', 'whip', 'axe', 'pickaxe', 'shortbow', 'longbow', 'crossbow', 'staff']);
-export const ToolKind = z.enum(['axe', 'pickaxe', 'harpoon', 'net', 'rod', 'tinderbox', 'hammer', 'knife', 'needle', 'chisel']);
+export const ToolKind = z.enum(['axe', 'pickaxe', 'harpoon', 'net', 'rod', 'tinderbox', 'hammer', 'knife', 'needle', 'chisel', 'tongs', 'sickle']);
 /** Elements a staff can be socketed with. New ones (void, astral, blood) are added here and nothing else changes. */
 export const Element = z.enum(['fire', 'water', 'air', 'earth']);
 /** What a piece is made of, so the client can draw it: material family, tier (1-8) and look (light/heavy). */
@@ -102,7 +102,7 @@ export const Recipe = z.object({
   xp: z.number().positive(),
   inputs: z.array(z.object({ item: itemKey, qty: z.number().int().positive() })).min(1),
   output: z.object({ item: itemKey, qty: z.number().int().positive() }).nullable(),
-  tool: z.enum(['hammer', 'tinderbox', 'knife', 'needle', 'chisel']).optional(),
+  tool: z.enum(['hammer', 'tinderbox', 'knife', 'needle', 'chisel', 'tongs', 'sickle']).optional(),
   failItem: itemKey.optional(),
   stopFailLevel: level.optional(),
 });

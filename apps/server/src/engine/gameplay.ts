@@ -1,4 +1,4 @@
-import { VIEW_DISTANCE, levelForXp, xpForLevel, teleportTable, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
+import { VIEW_DISTANCE, beltSlots, levelForXp, xpForLevel, teleportTable, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
 import type { GameData } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
 import { DEEPWILD_NAME, deepwildLevel, type World, type WorldObject } from '@hollowmere/world';
@@ -12,6 +12,9 @@ import type { GameEngine, PlayerState } from './engine.js';
 import { DRIFT_MAX, DRIFT_MIN, Market, type MarketEntry } from './market.js';
 import { createMemoryReports, type ReportsService } from '../forum/reports.js';
 import { Combat, type Style } from './combat.js';
+import { beltTools } from './belt.js';
+import { checkedFilter, createMemoryPrefs, type PrefsService } from './prefs.js';
+import { applyPreset, presetName, snapshot, type Missing, type Preset } from '../items/presets.js';
 
 /** Ground items stay private to whoever dropped them for 60 s, then everyone can see them for 60 s, then they vanish. */
 export const GROUND_PRIVATE_TICKS = 50; // 30 seconds at the 600ms tick: only the dropper can pick it up
@@ -62,6 +65,8 @@ export interface PlayerData {
   inEval: boolean;
   counters: Map<string, number>;
   ach: Set<string>;
+  /** Tool kind -> the belt item that serves as it. Every tool check looks here as well as in the pack. */
+  belt: ReadonlyMap<string, string>;
   /** The settlement the player is currently inside, so discovery pays on entering a new one, not on spawning. */
   atSett: string | null;
   groundSeen: Set<number>;
@@ -69,7 +74,7 @@ export interface PlayerData {
   /** Set once the player is on the way out: no new actions, but queued work still finishes. */
   leaving: boolean;
 }
-interface GroundItem { id: number; item: string; qty: number; x: number; y: number; owner: number; publicAt: number; goneAt: number }
+interface GroundItem { id: number; item: string; qty: number; x: number; y: number; owner: number; publicAt: number; goneAt: number; /** Whose own things these are, if anyone's: their loot filter must never hide them. */ kept?: number }
 /** An open trade between two players. Offered items sit in escrow (out of both packs) until the trade settles or is cancelled. */
 interface TradeSession { a: number; b: number; offerA: L.Stack[]; offerB: L.Stack[]; confA: boolean; confB: boolean }
 
@@ -79,7 +84,7 @@ const nodeOf = (o: WorldObject): string | null =>
   o.t === 'tree' ? `${o.k}_tree` : o.t === 'rock' ? `${o.k}_rock` : o.t === 'spot' ? SPOT_NODE[o.k ?? ''] ?? null : o.t === 'flax' ? 'flax_patch' : null;
 /** Mining sometimes turns up a rough gem as well, the start of every orb. */
 const GEM_CHANCE = 1 / 60;
-const TOOL_NAME: Record<string, string> = { axe: 'an axe', pickaxe: 'a pickaxe', harpoon: 'a harpoon', net: 'a small net', rod: 'a fishing rod', hammer: 'a hammer', knife: 'a fletching knife', needle: 'a needle and thread', tinderbox: 'a tinderbox' };
+const TOOL_NAME: Record<string, string> = { axe: 'an axe', pickaxe: 'a pickaxe', harpoon: 'a harpoon', net: 'a small net', rod: 'a fishing rod', hammer: 'a hammer', knife: 'a fletching knife', needle: 'a needle and thread', tinderbox: 'a tinderbox', chisel: 'a chisel', tongs: 'forge tongs', sickle: 'a farming sickle' };
 const SKILL_OF_TOOL: Record<string, string> = { axe: 'woodcutting', pickaxe: 'mining', harpoon: 'fishing' };
 
 const rankOf = (role: string | undefined) => (role === 'admin' ? 2 : role === 'moderator' ? 1 : 0);
@@ -95,7 +100,7 @@ export class Gameplay {
   readonly combat: Combat;
   private pending = new Set<Promise<unknown>>();
 
-  constructor(private readonly engine: GameEngine, private readonly items: ItemService, private readonly game: GameData, private readonly rand: () => number = Math.random, readonly modes: { emberOut(characterId: number): Promise<void>; takeLandShift?(characterId: number): boolean } = { emberOut: async () => {} }, private readonly progress: ProgressService = createMemoryProgress(), private readonly farming: FarmingService = createMemoryFarming(), private readonly quests: QuestService = createMemoryQuests(), private readonly listings: ListingsService = createMemoryListings(), private readonly reports: ReportsService = createMemoryReports(), private readonly audit: (action: string, actor: number, target: string | undefined, data: object) => Promise<void> = async () => {}) {
+  constructor(private readonly engine: GameEngine, private readonly items: ItemService, private readonly game: GameData, private readonly rand: () => number = Math.random, readonly modes: { emberOut(characterId: number): Promise<void>; takeLandShift?(characterId: number): boolean } = { emberOut: async () => {} }, private readonly progress: ProgressService = createMemoryProgress(), private readonly farming: FarmingService = createMemoryFarming(), private readonly quests: QuestService = createMemoryQuests(), private readonly listings: ListingsService = createMemoryListings(), private readonly reports: ReportsService = createMemoryReports(), private readonly audit: (action: string, actor: number, target: string | undefined, data: object) => Promise<void> = async () => {}, private readonly prefs: PrefsService = createMemoryPrefs()) {
     this.combat = new Combat(engine, this, game, rand);
     this.market = new Market(game);
   }
@@ -238,15 +243,18 @@ export class Gameplay {
 
   async join(p: PlayerState, characterId: number, hp: number, mode: AccountMode = 'wayfarer', role = 'player', look: Look | null = null) {
     p.look = look;
-    const [inv, xp, counters, ach, storyRow, taskRows] = await Promise.all([this.items.load(characterId), this.items.xp(characterId), this.progress.loadCounters(characterId), this.progress.loadAchievements(characterId), this.quests.loadStory(characterId), this.quests.loadTasks(characterId)]);
+    const [inv, xp, counters, ach, storyRow, taskRows, prefs, presets] = await Promise.all([this.items.load(characterId), this.items.xp(characterId), this.progress.loadCounters(characterId), this.progress.loadAchievements(characterId), this.quests.loadStory(characterId), this.quests.loadTasks(characterId), this.prefs.load(characterId), this.prefs.presets(characterId)]);
     const story: StoryState = storyRow ?? { quest: 'hollowmere_story', step: 0, base: 0, done: false };
     if (!storyRow) await this.quests.saveStory(characterId, story);
-    const d: PlayerData = { characterId, mode, role, danger: false, zoneLevel: 0, pvpAt: -TELEPORT_COMBAT_TICKS, inv, xp, hp: Math.max(1, Math.min(hp, levelForXp(xp.hitpoints ?? 0))), action: null, bankTile: null, bankPending: false, shopTile: null, shopKey: null, shopPending: false, listTile: null, listPending: false, lastTpXp: 0, patchTile: null, patchPending: false, story, tasks: taskRows, inEval: false, counters, ach, atSett: this.world.settlementAt(p.x, p.y)?.name ?? null, groundSeen: new Set(), chain: Promise.resolve(), leaving: false };
+    const d: PlayerData = { characterId, mode, role, danger: false, zoneLevel: 0, pvpAt: -TELEPORT_COMBAT_TICKS, inv, xp, hp: Math.max(1, Math.min(hp, levelForXp(xp.hitpoints ?? 0))), action: null, bankTile: null, bankPending: false, shopTile: null, shopKey: null, shopPending: false, listTile: null, listPending: false, lastTpXp: 0, patchTile: null, patchPending: false, story, tasks: taskRows, inEval: false, counters, ach, belt: beltTools(this.game, prefs.belt), atSett: this.world.settlementAt(p.x, p.y)?.name ?? null, groundSeen: new Set(), chain: Promise.resolve(), leaving: false };
     this.data.set(p.id, d);
     p.clevel = this.combat.combatLevel(d.xp);
     this.combat.join(p);
     if (this.modes.takeLandShift?.(characterId)) this.say(p, 'The land has shifted beneath your feet. You wake in Hollowmere, and any crops you had growing are back in your bank as seed.', 'level');
     this.sendItems(p, d);
+    p.send({ t: 'belt', slots: beltSlots(prefs.belt).map((s) => s.id) });
+    p.send({ t: 'prefs', quickbar: prefs.quickbar, filter: prefs.filter });
+    p.send({ t: 'presets', list: presets });
     this.sendAchievements(p, d);
     this.bg(p, this.sendPatches(p, d));
     if (d.tasks.length < 3) {
@@ -332,7 +340,7 @@ export class Gameplay {
       const t = s && this.game.itemMap.get(s.item)?.tool;
       if (t && t.kind === kind && (!skill || this.level(d, skill) >= t.level) && t.tier > best) { best = t.tier; key = s!.item; }
     }
-    return key;
+    return key ?? d.belt.get(kind) ?? null;
   }
   /** A tool the player carries but is not yet skilled enough to use, for a helpful message. */
   private toolTooHard(d: PlayerData, kind: string) {
@@ -369,6 +377,8 @@ export class Gameplay {
       case 'make': return this.make(p, d, pk.recipe);
       case 'attack': return this.combat.attack(p, pk.npcId);
       case 'style': return this.combat.setStyle(p.id, pk.style as Style);
+      case 'preset': return this.preset(p, d, pk);
+      case 'prefs': return this.savePrefs(p, d, pk);
       default:
     }
   }
@@ -760,7 +770,7 @@ export class Gameplay {
       if (def && !def.tradeable) return this.say(p, 'You should keep that.', 'bad');
       const at = { x: p.x, y: p.y };
       return this.bg(p, this.mutate(p, d, (c) => L.takeSlot(c, slot), (stack) => {
-        this.spawnGround(stack.item, stack.qty, at.x, at.y, p.id);
+        this.spawnGround(stack.item, stack.qty, at.x, at.y, p.id, p.id);
       }));
     }
     if (action === 'light') {
@@ -783,6 +793,52 @@ export class Gameplay {
     if (slot === undefined) return;
     if (action === 'deposit') return this.bg(p, this.mutate(p, d, (c) => L.deposit(this.game, c, slot, qty ?? 1)));
     this.bg(p, this.mutate(p, d, (c) => L.withdraw(this.game, c, slot, qty ?? 1)));
+  }
+
+  /* ----- Loadouts and settings ----- */
+
+  private savePrefs(p: PlayerState, d: PlayerData, pk: Extract<ClientPacket, { t: 'prefs' }>) {
+    const change = { ...(pk.quickbar === undefined ? {} : { quickbar: pk.quickbar }), ...(pk.filter === undefined ? {} : { filter: checkedFilter(pk.filter) }) };
+    if (!Object.keys(change).length) return;
+    this.bg(p, this.queue(p, d, () => this.prefs.save(d.characterId, change)));
+  }
+
+  /**
+   * Loadouts, at a bank only. A swap is one item transaction (put everything away, take out what the
+   * loadout wants), so it either happens whole or not at all, and never beside another change.
+   */
+  private preset(p: PlayerState, d: PlayerData, pk: Extract<ClientPacket, { t: 'preset' }>) {
+    if (d.bankTile === null || !this.adjacent(p, d.bankTile, BANK_REACH)) return this.say(p, 'You need to be at a bank.', 'bad');
+    const { action, slot } = pk;
+    if (action === 'swap') { d.action = null; this.combat.stop(p.id); }
+    this.bg(p, this.queue(p, d, async () => {
+      const send = async (extra: { swapped?: number; missing?: Missing[] } = {}) => p.send({ t: 'presets', list: await this.prefs.presets(d.characterId), ...extra });
+      const list = await this.prefs.presets(d.characterId);
+      const saved: Preset | undefined = list.find((x) => x.slot === slot);
+      if (action === 'save') {
+        const name = presetName(pk.name ?? saved?.name, slot);
+        await this.prefs.savePreset(d.characterId, snapshot(await this.items.load(d.characterId), slot, name));
+        this.say(p, `Loadout saved: ${name}.`, 'good');
+        return send();
+      }
+      if (!saved) return this.say(p, 'That loadout is empty.', 'bad');
+      if (action === 'rename') {
+        await this.prefs.renamePreset(d.characterId, slot, presetName(pk.name, slot));
+        return send();
+      }
+      if (action === 'delete') {
+        await this.prefs.deletePreset(d.characterId, slot);
+        this.say(p, `Loadout deleted: ${saved.name}. Your items are untouched.`);
+        return send();
+      }
+      if (this.trades.has(p.id)) return this.say(p, 'Finish your trade before changing loadout.', 'bad');
+      const { result: missing, state } = await this.items.mutate(d.characterId, (c, xp) => applyPreset(this.game, c, xp, saved), 'preset');
+      d.inv = state;
+      this.sendItems(p, d);
+      this.sendBank(p, d);
+      this.say(p, missing.length ? `${saved.name} on, with some things left out.` : `${saved.name} on.`, 'good');
+      await send({ swapped: slot, missing });
+    }));
   }
 
   /** Uses one piece of ammunition from the pack (called by combat as each shot is fired). */
@@ -830,8 +886,8 @@ export class Gameplay {
         d.inv = state;
         this.sendItems(p, d);
       } catch {
-        if (r.coins > 0) this.spawnGround('coins', r.coins, p.x, p.y, p.id);
-        for (const [item, qty] of r.items) this.spawnGround(item, qty, p.x, p.y, p.id);
+        if (r.coins > 0) this.spawnGround('coins', r.coins, p.x, p.y, p.id, p.id);
+        for (const [item, qty] of r.items) this.spawnGround(item, qty, p.x, p.y, p.id, p.id);
       }
     }
     if (r.xp > 0 && r.skill) await this.grantXp(p, d, r.skill, r.xp);
@@ -966,6 +1022,7 @@ export class Gameplay {
       const mins = Math.max(1, Math.ceil((row.readyAt - Date.now()) / 60_000));
       return this.say(p, `Your ${crop.name.toLowerCase()} is still growing. Ready in about ${mins} minute${mins === 1 ? '' : 's'}.`);
     }
+    if (this.hasTool(d, 'sickle') < 0) return this.say(p, `You need ${TOOL_NAME.sickle} to reap it.`, 'bad');
     // Ready: claim the crop atomically — if two opens race, only one gets the row.
     const claimed = await this.farming.claim(d.characterId, tile);
     if (!claimed) return;
@@ -976,7 +1033,7 @@ export class Gameplay {
         d.inv = state;
         this.sendItems(p, d);
       } catch {
-        this.spawnGround(crop.produce, qty, p.x, p.y, p.id);
+        this.spawnGround(crop.produce, qty, p.x, p.y, p.id, p.id);
       }
       await this.grantXp(p, d, 'farming', crop.xp);
       this.say(p, `You harvest ${qty} × ${this.game.itemMap.get(crop.produce)?.name.toLowerCase()}.`, 'good');
@@ -1137,7 +1194,7 @@ export class Gameplay {
           const { state } = await this.items.mutate(d.characterId, (c) => L.addToInventory(this.game, c, s.item, s.qty), reason);
           d.inv = state;
         } catch {
-          this.spawnGround(s.item, s.qty, p.x, p.y, p.id);
+          this.spawnGround(s.item, s.qty, p.x, p.y, p.id, p.id);
         }
       }
       this.sendItems(p, d);
@@ -1246,7 +1303,7 @@ export class Gameplay {
           if (this.trades.get(p.id) === s) {
             mine.push(stack!);
             this.bothTrade(s, 'open');
-          } else this.spawnGround(stack!.item, stack!.qty, p.x, p.y, p.id);
+          } else this.spawnGround(stack!.item, stack!.qty, p.x, p.y, p.id, p.id);
           this.say(p, 'Your pack is full.', 'bad');
         }
       }));
@@ -1390,7 +1447,7 @@ export class Gameplay {
           this.sendItems(p, d);
         } catch {
           // The unlock is recorded and will not pay again, so the reward must land somewhere.
-          this.spawnGround('coins', a.coins, p.x, p.y, p.id);
+          this.spawnGround('coins', a.coins, p.x, p.y, p.id, p.id);
         }
       }
       this.say(p, `Achievement unlocked: ${a.name}!${a.coins ? ` +${a.coins} coins,` : ''} 2 renown.`, 'level');
@@ -1433,9 +1490,9 @@ export class Gameplay {
     }
   }
   /** Puts an item on the ground, private to `owner` at first. */
-  spawnGround(item: string, qty: number, x: number, y: number, owner: number) {
+  spawnGround(item: string, qty: number, x: number, y: number, owner: number, kept?: number) {
     const id = this.groundSeq++;
-    this.ground.set(id, { id, item, qty, x, y, owner, publicAt: this.engine.tick + GROUND_PRIVATE_TICKS, goneAt: this.engine.tick + GROUND_PRIVATE_TICKS + GROUND_PUBLIC_TICKS });
+    this.ground.set(id, { id, item, qty, x, y, owner, publicAt: this.engine.tick + GROUND_PRIVATE_TICKS, goneAt: this.engine.tick + GROUND_PRIVATE_TICKS + GROUND_PUBLIC_TICKS, ...(kept === undefined ? {} : { kept }) });
     return id;
   }
   /** Takes coins from the pack and drops them where the player fell. */
@@ -1451,11 +1508,11 @@ export class Gameplay {
       });
       return out;
     }, (stacks) => {
-      for (const s of stacks) this.spawnGround(s.item, s.qty, x, y, owner);
+      for (const s of stacks) this.spawnGround(s.item, s.qty, x, y, owner, p.id); // fallen: the victim's own
     }));
   }
   loseCoins(p: PlayerState, d: PlayerData, qty: number, x: number, y: number) {
-    this.bg(p, this.mutate(p, d, (c) => L.removeFromInventory(c, 'coins', qty), () => this.spawnGround('coins', qty, x, y, p.id)));
+    this.bg(p, this.mutate(p, d, (c) => L.removeFromInventory(c, 'coins', qty), () => this.spawnGround('coins', qty, x, y, p.id, p.id)));
   }
 
   /** Called once per tick by the engine after movement. */
@@ -1518,14 +1575,18 @@ export class Gameplay {
     const now = this.engine.tick;
     const add: [number, string, number, number, number][] = [];
     const seen = new Set<number>();
+    const kept: number[] = [];
     for (const g of this.ground.values()) {
       if (Math.max(Math.abs(g.x - p.x), Math.abs(g.y - p.y)) > VIEW_DISTANCE) continue;
       if (g.owner !== p.id && (now < g.publicAt || d.mode === 'lone_hearth')) continue;
       seen.add(g.id);
-      if (!d.groundSeen.has(g.id)) add.push([g.id, g.item, g.qty, g.x, g.y]);
+      if (d.groundSeen.has(g.id)) continue;
+      add.push([g.id, g.item, g.qty, g.x, g.y]);
+      if (g.kept === p.id) kept.push(g.id);
     }
     const gone = [...d.groundSeen].filter((id) => !seen.has(id));
     d.groundSeen = seen;
+    if (kept.length) p.send({ t: 'kept', ids: kept }); // before the items themselves, so they are never filtered even for a frame
     if (add.length || gone.length) p.send({ t: 'ground', add, gone });
   }
 
@@ -1598,6 +1659,7 @@ export class Gameplay {
       if (a.kind === 'cook' && this.objectAt(a.tile)?.t !== 'range' && !this.fires.has(a.tile)) return (d.action = null), this.say(p, 'The fire has gone out.');
       const lv = (s: string) => this.level(d, s);
       const candidates = this.game.recipes.filter((r) => (a.kind === 'cook' ? r.station === 'range_or_fire' : r.station === 'furnace') && lv(r.skill) >= r.level && r.inputs.every((i) => L.countOf(d.inv, i.item) >= i.qty));
+      if (a.kind === 'smelt' && this.hasTool(d, 'tongs') < 0) return (d.action = null), this.say(p, `You need ${TOOL_NAME.tongs}.`, 'bad');
       const r = a.kind === 'smelt' ? candidates.sort((x, y) => y.level - x.level)[0] : candidates[0];
       if (!r) return (d.action = null), this.say(p, a.kind === 'cook' ? 'You have nothing you can cook.' : 'You have no ore you can smelt.', 'bad');
       const burnt = !!r.failItem && !!r.stopFailLevel && lv(r.skill) < r.stopFailLevel && this.rand() < ((r.stopFailLevel - lv(r.skill)) / (r.stopFailLevel - r.level + 1)) * (this.fires.has(a.tile) ? 0.55 : 0.45);

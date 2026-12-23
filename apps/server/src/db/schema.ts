@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
-import type { Look } from '@hollowmere/shared';
+import type { Look, LootFilter } from '@hollowmere/shared';
 import { WORLD_VERSION } from '@hollowmere/world';
-import { bigint, bigserial, boolean, check, index, integer, jsonb, pgEnum, pgTable, primaryKey, serial, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { bigint, bigserial, boolean, check, index, integer, jsonb, pgEnum, pgTable, primaryKey, serial, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 export const roleEnum = pgEnum('account_role', ['player', 'moderator', 'admin']);
 export const emailPurposeEnum = pgEnum('email_token_purpose', ['verify', 'reset']);
@@ -220,3 +220,21 @@ export const idempotencyKeys = pgTable('idempotency_keys', {
   response: jsonb('response'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Settings kept with a character. A missing row, or a NULL belt, means the full starter belt and default settings. */
+export const characterPrefs = pgTable('character_prefs', {
+  characterId: integer('character_id').primaryKey().references(() => characters.id, { onDelete: 'cascade' }),
+  belt: jsonb('belt').$type<string[]>(),
+  quickbar: boolean('quickbar'),
+  filter: jsonb('filter').$type<LootFilter>(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+/** Saved bank loadouts, up to five a character. They name items; they hold none. */
+export const characterPresets = pgTable('character_presets', {
+  characterId: integer('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  slot: smallint('slot').notNull(),
+  name: text('name').notNull(),
+  worn: jsonb('worn').$type<(string | null)[]>().notNull(),
+  pack: jsonb('pack').$type<[number, string, number][]>().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.characterId, t.slot] })]);

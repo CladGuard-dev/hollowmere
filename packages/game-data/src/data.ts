@@ -47,10 +47,12 @@ const base: In<typeof Item>[] = [
   { key: 'small_net', name: 'Small net', value: 5, tool: { kind: 'net', tier: 0 } },
   { key: 'fishing_rod', name: 'Fishing rod', value: 25, tool: { kind: 'rod', tier: 0 } },
   { key: 'tinderbox', name: 'Tinderbox', value: 3, tool: { kind: 'tinderbox', tier: 0 } },
-  { key: 'hammer', name: 'Hammer', value: 8, tool: { kind: 'hammer', tier: 0 } },
+  { key: 'hammer', name: 'Smithing hammer', value: 8, tool: { kind: 'hammer', tier: 0 } },
   { key: 'fletching_knife', name: 'Fletching knife', value: 8, tool: { kind: 'knife', tier: 0 } },
   { key: 'needle', name: 'Needle and thread', value: 6, tool: { kind: 'needle', tier: 0 } },
-  { key: 'chisel', name: 'Chisel', value: 8, tool: { kind: 'chisel', tier: 0 } },
+  { key: 'chisel', name: 'Carving chisel', value: 8, tool: { kind: 'chisel', tier: 0 } },
+  { key: 'tongs', name: 'Forge tongs', value: 8, tool: { kind: 'tongs', tier: 0 } },
+  { key: 'sickle', name: 'Farming sickle', value: 8, tool: { kind: 'sickle', tier: 0 } },
   { key: 'wardenfire_blade', name: 'Wardenfire blade', value: 1500, tradeable: false, look: { family: 'metal', material: 'cobalt', tier: 5, piece: 'longsword' }, equip: { slot: 'weapon', requires: [{ skill: 'attack', level: 35 }, { skill: 'strength', level: 35 }], accuracy: 18, strength: 16, speedTicks: 4, weaponType: 'shortsword' } },
   { key: 'wardenfire_shield', name: 'Wardenfire shield', value: 1400, look: { family: 'metal', material: 'cobalt', tier: 5, piece: 'offhand', heavy: true }, equip: { slot: 'offhand', requires: [{ skill: 'defence', level: 35 }], defence: 12, magicDefence: 6 } },
 ];
@@ -168,7 +170,7 @@ export const shops: In<typeof Shop>[] = [
   { key: 'general_store', name: 'General store', buyRate: 0.6, stock: [
     { item: 'tinderbox', price: 5 }, { item: 'small_net', price: 10 }, { item: 'fishing_rod', price: 40 }, { item: 'hammer', price: 15 },
     { item: 'fletching_knife', price: 15 }, { item: 'needle', price: 12 }, { item: 'tin_axe', price: 30 }, { item: 'tin_pickaxe', price: 30 }, { item: 'tin_harpoon', price: 40 },
-    { item: 'chisel', price: 12 }, { item: 'minnow', price: 8 }, { item: 'pike', price: 28 },
+    { item: 'chisel', price: 12 }, { item: 'tongs', price: 15 }, { item: 'sickle', price: 15 }, { item: 'minnow', price: 8 }, { item: 'pike', price: 28 },
     { item: 'tin_shortsword', price: 60 }, { item: 'tin_dagger', price: 40 }, { item: 'ash_shortbow', price: 60 }, { item: 'ash_staff', price: 60 },
     { item: 'tin_arrows', price: 3 }, { item: 'tin_bolts', price: 4 },
     { item: 'potato_seed', price: 10 }, { item: 'cabbage_seed', price: 18 }, { item: 'sweetcorn_seed', price: 30 }, { item: 'pumpkin_seed', price: 55 }, { item: 'moonberry_seed', price: 110 },
