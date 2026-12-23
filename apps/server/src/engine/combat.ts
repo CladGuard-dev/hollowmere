@@ -1,16 +1,13 @@
 import { VIEW_DISTANCE, hitChance, maxHit, defenceRoll, round2, combatXp, hitpointsXp, deepwildCanFight, levelForXp, type ServerPacket } from '@hollowmere/shared';
 import type { GameData, Npc } from '@hollowmere/game-data';
-import { DIRS, TILE, deepwildLevel, hallOf, inDeepwild, inHall, spawnMonsters, type Hall, type World } from '@hollowmere/world';
+import { AGGRO_RANGE, CHASE_SEARCH, DIRS, LEASH_FROM_SPAWN, WANDER_RANGE, deepwildLevel, hallOf, inDeepwild, inHall, inReach, lineOfSight, spawnMonsters, type Hall, type World } from '@hollowmere/world';
 import type { GameEngine, PlayerState } from './engine.js';
 import type { Gameplay } from './gameplay.js';
 
 /** Monster ids start here so they never clash with player (account) ids in packets. */
 export const NPC_ID_BASE = 1_000_000_000;
 const UNARMED_SPEED = 4;
-const AGGRO_RANGE = 3;
-const LEASH_FROM_SPAWN = 9;
 const LEASH_FROM_TARGET = 12;
-const WANDER_RANGE = 4;
 /** Monsters are filed by squares of this many tiles. */
 const CELL = 32;
 /** Monsters with no player this close stand still; they cost nothing until somebody comes by. */
@@ -22,8 +19,6 @@ const PIERCE = { mace: 0.35, crossbow: 0.2 } as Record<string, number>;
 /** Elemental staves against a creature's weakness or resistance. */
 export const ELEMENT_WEAK = 1.3;
 export const ELEMENT_RESIST = 0.7;
-/** Tiles a projectile cannot pass. Water and low objects don't block a shot; walls, boulders and trees do. */
-const BLOCKS_SHOT = new Set<number>([TILE.WALL, TILE.CITY_WALL, TILE.BOULDER]);
 type ShotLook = 'arrow' | 'bolt' | 'magic' | 'fire' | 'water' | 'air' | 'earth';
 type Element = 'fire' | 'water' | 'air' | 'earth';
 /** Everything needed to resolve one attack. */
@@ -229,24 +224,11 @@ export class Combat {
   }
   /** Whether a straight shot from a to b is clear. */
   lineOfSight(ax: number, ay: number, bx: number, by: number) {
-    let x = ax, y = ay;
-    const dx = Math.abs(bx - ax), dy = -Math.abs(by - ay), sx = ax < bx ? 1 : -1, sy = ay < by ? 1 : -1;
-    let err = dx + dy;
-    while (!(x === bx && y === by)) {
-      const e2 = 2 * err;
-      if (e2 >= dy) (err += dy), (x += sx);
-      if (e2 <= dx) (err += dx), (y += sy);
-      if (x === bx && y === by) break;
-      if (BLOCKS_SHOT.has(this.world.tile(x, y)) || this.world.object(x, y)?.t === 'tree') return false;
-    }
-    return true;
+    return lineOfSight(this.world, ax, ay, bx, by);
   }
-  /** Can an attacker at (ax, ay) with this range hit a target at (bx, by)? Melee needs to be adjacent; shots need a clear line. */
+  /** Can an attacker at (ax, ay) with this range hit a target at (bx, by)? (The rule is shared with the client's ground markers.) */
   inReach(ax: number, ay: number, bx: number, by: number, range: number) {
-    const d = this.cheb(ax, ay, bx, by);
-    if (d === 0) return false;
-    if (range <= 1) return d === 1;
-    return d <= range && this.lineOfSight(ax, ay, bx, by);
+    return inReach(this.world, ax, ay, bx, by, range);
   }
   /** Rolls one attack; returns the damage (0 for a miss). */
   private roll1(a: AttackProfile, defence: number, hpLeft: number, weakness?: string, resist?: string) {
@@ -361,7 +343,7 @@ export class Combat {
       }
       return;
     }
-    const path = this.world.findPath(m.x, m.y, (x, y) => this.inReach(x, y, target.x, target.y, m.def.range), 900);
+    const path = this.world.findPath(m.x, m.y, (x, y) => this.inReach(x, y, target.x, target.y, m.def.range), CHASE_SEARCH);
     const next = path?.[0];
     if (next !== undefined && !this.occupied.has(next) && !this.playerAt(next % this.world.W, Math.floor(next / this.world.W))) this.moveTo(m, next % this.world.W, Math.floor(next / this.world.W));
   }

@@ -412,6 +412,35 @@ describe('shops', () => {
   });
 });
 
+describe('last traded prices at the Exchange', () => {
+  it('a sale to the brokers is told, per unit, the next time the screen is drawn', async () => {
+    const t = besideObject((a) => a === 'booth');
+    const pl = await spawnPlayer(t.stand, [['iron_bar', 3]]);
+    gp.handle(pl.p, { t: 'interact', seq: 1, objectId: t.tile, option: 0 });
+    await gp.idle();
+    expect(pl.last('shop')?.name).toBe('The Exchange');
+    expect(pl.last('shop')?.last).toEqual({});
+    gp.handle(pl.p, { t: 'shop', seq: 2, action: 'sell', slot: 0, qty: 3 });
+    await gp.idle();
+    const gained = pl.has('coins') - (pl.said(/Achievement unlocked/) ? 100 : 0);
+    expect(pl.last('shop')?.last).toEqual({ iron_bar: [Math.round(gained / 3), 'sold', expect.any(Number)] });
+  });
+  it('a sale off the players’ board is told at the price it was listed for', async () => {
+    const t = besideObject((a) => a === 'board');
+    const seller = await spawnPlayer(t.stand, [['ash_logs', 2]]);
+    const buyer = await spawnPlayer(t.stand, [['coins', 100]]);
+    gp.handle(seller.p, { t: 'interact', seq: 1, objectId: t.tile, option: 0 });
+    gp.handle(buyer.p, { t: 'interact', seq: 1, objectId: t.tile, option: 0 });
+    await gp.idle();
+    gp.handle(seller.p, { t: 'market', seq: 2, action: 'list', slot: 0, qty: 2, price: 7 });
+    await gp.idle();
+    const id = seller.last('listings')!.mine[0]![0];
+    gp.handle(buyer.p, { t: 'market', seq: 2, action: 'buy', id, qty: 1 });
+    await gp.idle();
+    expect(buyer.last('listings')?.last).toEqual({ ash_logs: [7, 'board', expect.any(Number)] });
+  });
+});
+
 describe('achievements and discovery', () => {
   it('pays the first-log achievement from the server, once', async () => {
     const t = besideObject((a, b) => a === 'tree' && b === 'ash');

@@ -164,7 +164,7 @@ describe('deeds and renown', () => {
 describe('the starter courtyard for an older character', () => {
   const court = courtyardOf(world.data);
   const tapGate = async (w: Awaited<ReturnType<typeof play>>) => {
-    gp.handle(w.p, { t: 'interact', seq: 1, objectId: court.gate.y * world.W + court.gate.x });
+    gp.handle(w.p, { t: 'interact', seq: 1, objectId: court.gate.y * world.W + court.gate.x, option: 0 });
     engine.step(); engine.step();
     await gp.idle();
   };

@@ -34,6 +34,7 @@ import { registerForumRoutes } from './forum/routes.js';
 import { registerScoreRoutes } from './site/scores.js';
 import { registerMarketRoutes } from './site/market-routes.js';
 import { createPriceHistory } from './site/price-history.js';
+import { createTradeLog } from './engine/trades.js';
 import { createItemService } from './items/service.js';
 import { createAccessCheck } from './auth/access.js';
 import { createReportsService } from './forum/reports.js';
@@ -85,6 +86,9 @@ export async function buildApp(cfg: Config) {
   const reports = createReportsService(db, access, chatLog);
   const gameplay = new Gameplay(engine, items, gameData, Math.random, store, createProgressService(db), createFarmingService(db), createQuestService(db), createListingsService(db), reports, (action, actor, target, data) => audit(db, action, { actor, data, ...(target === undefined ? {} : { target }) }), createPrefsService(db), createDeedService(db));
   engine.hooks = gameplay;
+  gameplay.tradeLog = createTradeLog(db);
+  // a hint on a screen is not worth refusing to start over
+  await gameplay.tradeLog.load().catch((err: unknown) => app.log.error({ err }, 'last trade prices unreadable'));
   gameplay.revel = new Revel(engine, gameplay, items, gameData, createRevelStore(db));
   await gameplay.revel.start();
   gameplay.fair = new Fair(engine, gameplay, items, gameData, createFairStore(db));

@@ -57,6 +57,8 @@ export const ClientPacket = z.discriminatedUnion('t', [
 ]);
 export type ClientPacket = z.infer<typeof ClientPacket>;
 
+const lastTrades = z.record(z.tuple([z.number().int(), z.enum(['bought', 'sold', 'board']), z.number().int()])).optional();
+
 const coord = z.number().int();
 export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('welcome'), v: z.number().int(), tickMs: z.number().int(), playerId: id, name: z.string(), x: coord, y: coord, energy: z.number().int(), worldSeed: z.number().int(), mode: z.enum(['wayfarer', 'lone_hearth', 'emberbound']).default('wayfarer'), role: z.enum(['player', 'moderator', 'admin']).default('player'), look: lookSchema.nullable().default(null), /** Which map the server holds: a client with another one must not play on it. */ worldHash: z.string().max(128).optional(), worldVersion: z.number().int().optional() }),
@@ -99,9 +101,11 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('shop'), shop: z.string(), name: z.string(), stock: z.array(z.tuple([z.string(), z.number().int()])), buyRate: z.number(),
     /** Exchange only, where prices move with each unit: the cost of ten of each stocked item, and what each pack
      *  stack (keyed `item:qty`) would fetch for [one, the whole stack]. */
-    quote: z.object({ buy10: z.record(z.number().int()), sell: z.record(z.tuple([z.number().int(), z.number().int()])) }).optional() }),
+    quote: z.object({ buy10: z.record(z.number().int()), sell: z.record(z.tuple([z.number().int(), z.number().int()])) }).optional(),
+    /** Exchange only: what things last traded at, as item -> [coins each, how, seconds ago]. */
+    last: lastTrades }),
   /** The Exchange board: every open player listing and the viewer's own, as [id, item, qty, priceEach, sellerName], plus coins waiting to collect. */
-  z.object({ t: z.literal('listings'), listings: z.array(z.tuple([z.number().int(), z.string(), z.number().int(), z.number().int(), z.string()])), mine: z.array(z.tuple([z.number().int(), z.string(), z.number().int(), z.number().int(), z.string()])), pending: z.number().int() }),
+  z.object({ t: z.literal('listings'), listings: z.array(z.tuple([z.number().int(), z.string(), z.number().int(), z.number().int(), z.string()])), mine: z.array(z.tuple([z.number().int(), z.string(), z.number().int(), z.number().int(), z.string()])), pending: z.number().int(), last: lastTrades }),
   z.object({ t: z.literal('skills'), xp: z.record(z.number().int()), hp: z.number().int() }),
   z.object({ t: z.literal('xp'), skill: z.string(), gained: z.number(), total: z.number().int() }),
   z.object({ t: z.literal('msg'), text: z.string(), kind: z.enum(['game', 'good', 'bad', 'level']) }),

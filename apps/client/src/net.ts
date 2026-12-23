@@ -110,6 +110,13 @@ export const NET = {
   hasSession() { return access != null; },
   /** Whether the game server answers, for the start screen. */
   async up() { try { return !!(await (await fetch(base + '/healthz')).json() as { ok?: boolean }).ok; } catch { return false; } },
+  /** The brokers' recorded prices for one item (the public record the website charts). */
+  async priceHistory(item: string, days: number) {
+    const r = await fetch(`${base}/market/${encodeURIComponent(item)}/history?days=${days}`);
+    const d = (await r.json().catch(() => ({}))) as { message?: string };
+    if (!r.ok) throw new Error(r.status === 429 ? 'Too many requests. Wait a moment.' : d.message ?? 'The price record cannot be reached just now.');
+    return d as never;
+  },
   async highscores() { const r = await fetch(base + '/highscores'); if (!r.ok) throw new Error('Could not load the highscores.'); return r.json(); },
   async forumGet(path: string) { const r = await fetch(base + '/forum' + path); const d = (await r.json().catch(() => ({}))) as { message?: string }; if (!r.ok) throw new Error(d.message ?? 'Forum request failed'); return d as never; },
   async forumPost(path: string, body: unknown) { return authed('POST', '/forum' + path, body) as Promise<never>; },
