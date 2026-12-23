@@ -1,7 +1,7 @@
 // The Shattered Sanctum as the player sees it: stone, molten rock and drop, the things standing in it,
 // its own air and light, the marked ground of a guardian's wind-up, and the special attack button.
 // Everything that happens is the server's (engine/sanctum.ts); this only shows it.
-import { sanctumZone } from '@hollowmere/world';
+import { sanctumZone, CROSSFIRE } from '@hollowmere/world';
 import { pack, modelMat, lin, tone, PLATE, CLOTH, HIDE, HORN, GLOW } from './models/kit.js';
 import { makeMarkerLayer, outlined } from './markers.js';
 
@@ -207,8 +207,27 @@ export function makeSanctumArt({ THREE, scene, tl, hash, height, stoneMat }) {
       const at = (k) => { const a = -k / 6 * Math.PI * 2, q = r * (0.55 + hash(seed, k % 6, 90) * 0.75); return [x + Math.cos(a) * q, yy, z + Math.sin(a) * q]; };
       for (let k = 0; k < 6; k++) tri(solid, [[x, yy, z], at(k), at(k + 1)], c);
     };
+    function crack(x, y, px, pz) {
+      const dx = x - CROSSFIRE.x, dy = y - CROSSFIRE.y;
+      for (const flat of [true, false]) {
+        const along = flat ? dx : dy, across = flat ? dy : dx;
+        if (across !== 0 || Math.abs(along) > 6) continue;
+        const bend = (k) => 0.5 + (hash(x * 3 + k, y * 3 + (flat ? 1 : 2), 70) - 0.5) * 0.5;
+        for (let k = 0; k < 4; k++) {
+          const a = k / 4, b = (k + 1) / 4, u = k ? bend(k) : 0.5, v = k < 3 ? bend(k + 1) : 0.5;
+          for (const [w, yy, col] of [[0.13, 0.135, lin(0x140905)], [0.045, 0.14, lin(0xff6a14).multiplyScalar(2)]]) {
+            const at = (t, o) => flat ? [px + t, yy, pz + o] : [px + o, yy, pz + t];
+            const quad = flat ? [at(a, u - w), at(b, v + w), at(b, v - w), at(a, u - w), at(a, u + w), at(b, v + w)]
+              : [at(a, u - w), at(b, v - w), at(b, v + w), at(a, u - w), at(b, v + w), at(a, u + w)];
+            tri(solid, quad, col);
+          }
+        }
+      }
+    }
     for (let y = y0; y < y0 + size; y++) for (let x = x0; x < x0 + size; x++) {
       const t = tl(x, y);
+      // the crossfire's crack runs on over the floor and the bridges, so the four arms read as one faultline
+      if (t === 13) { crack(x, y, x - x0, y - y0); continue; }
       if (t !== 15 && t !== 16) continue;
       const zone = sanctumZone(x, y) ?? 'hall', Z = ZONES[zone], px = x - x0, pz = y - y0;
       if (t === 16) {
@@ -221,13 +240,13 @@ export function makeSanctumArt({ THREE, scene, tl, hash, height, stoneMat }) {
         if (fault) {
           for (let i = 0; i < 3; i++) blot(px + 0.2 + hash(x, y, i + 10) * 0.6, pz + 0.2 + hash(x, y, i + 20) * 0.6, 0.16 + hash(x, y, i + 30) * 0.2, 0.13 + i * 0.002, lin(i === 2 ? 0x2a0e06 : 0x120604), x * 11 + y * 5 + i);
           if (hash(x, y, 50) < 0.45) blot(px + 0.2 + hash(x, y, 51) * 0.6, pz + 0.2 + hash(x, y, 52) * 0.6, 0.1, 0.14, lin(0xffa020).multiplyScalar(2.2), x + y * 17);
-        } else patch(add, px + 0.16 + hash(x, y, 2) * 0.2, pz + 0.16 + hash(x, y, 4) * 0.2, 0.46, 0.46, 0.125, zone === 'storm' ? lin(0x0e2038) : lin(Z.seam).multiplyScalar(0.16));
+        } else if (hash(x, y, 2) < 0.6) blot(px + 0.25 + hash(x, y, 3) * 0.5, pz + 0.25 + hash(x, y, 4) * 0.5, 0.18 + hash(x, y, 5) * 0.2, 0.125, zone === 'storm' ? lin(0x0e2038) : lin(Z.seam).multiplyScalar(0.07), x * 5 + y);
         // a lip where the stone breaks off, ragged along the faultline
-        const lip = lin(Z.seam).multiplyScalar(zone === 'storm' ? 0.7 : 1.4), stone = lin(0x1a0e0a);
+        const lip = lin(Z.seam).multiplyScalar(zone === 'storm' ? 0.25 : 0.4), stone = lin(0x1a0e0a);
         for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
           if (tl(x + dx, y + dy) === 15) continue;
           for (let k = 0; k < 4; k++) {
-            const jut = fault ? 0.05 + hash(x * 4 + k, y * 4 + dx * 2 + dy, 60) * 0.2 : 0.08;
+            const jut = 0.04 + hash(x * 4 + k, y * 4 + dx * 2 + dy, 60) * (fault ? 0.2 : 0.16);
             const wx = dx ? (dx < 0 ? 0 : 1 - jut) : k / 4, wz = dy ? (dy < 0 ? 0 : 1 - jut) : k / 4;
             patch(solid, px + wx, pz + wz, dx ? jut : 0.25, dy ? jut : 0.25, 0.142, fault ? stone : lip);
           }

@@ -45,6 +45,7 @@ try {
   let n = 0;
   /** A fresh character standing at `at` with these things, logged in on `screen` with these markers on. */
   async function scene(screen, at, pack, deeds = ['S06']) {
+    execFileSync('redis-cli', ['flushall']); // many sign-ups from one address: clear the rate limit of this throwaway Redis
     const id = `${Date.now().toString(36).slice(-5)}${n++}`;
     const u = { name: `Mk${id}`, email: `mk${id}@example.com`, password: 'correct horse battery' };
     const r = await api('/auth/register', { email: u.email, password: u.password, displayName: u.name, mode: 'wayfarer' });
@@ -87,7 +88,7 @@ try {
   const marks = async (p) => { await sleep(2500); return p.evaluate(() => globalThis.HOLLOWMERE_DEBUG.marks()); };
   const want = (name) => !ONLY || ONLY.includes(name);
 
-  for (const [screen, tag] of [[PHONE, 'phone'], [PC, 'pc']]) {
+  for (const [screen, tag] of [[PHONE, 'phone'], [PC, 'pc']].filter(([, t]) => !process.env.E2E_SCREEN || t === process.env.E2E_SCREEN)) {
     const near = tag === 'phone' ? 17 : 15;
     const use = (p, s) => p.evaluate((i) => globalThis.HOLLOWMERE_DEBUG.use(i), idx(s));
     if (want('breach')) for (const god of ['sun', 'shadow', 'storm']) {
