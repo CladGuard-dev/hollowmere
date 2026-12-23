@@ -6,6 +6,7 @@ import type { ItemService } from '../items/service.js';
 import * as L from '../items/logic.js';
 import type { Revel } from './revel.js';
 import type { Fair } from './fair.js';
+import type { Magic } from './magic.js';
 import { createMemoryProgress, type ProgressService } from './progress.js';
 import { createMemoryFarming, type FarmingService } from './farming.js';
 import { createMemoryDeeds, type DeedRow, type DeedService } from './deeds.js';
@@ -104,6 +105,8 @@ export class Gameplay {
   revel: Revel | null = null;
   /** The Solstice Fair (engine/fair.ts), where the server has one. */
   fair: Fair | null = null;
+  /** Spells, Focus and the rest of the magic (engine/magic.ts), where the server has it. */
+  magic: Magic | null = null;
   private pending = new Set<Promise<unknown>>();
 
   constructor(private readonly engine: GameEngine, private readonly items: ItemService, private readonly game: GameData, private readonly rand: () => number = Math.random, readonly modes: { emberOut(characterId: number): Promise<void>; takeLandShift?(characterId: number): boolean } = { emberOut: async () => {} }, private readonly progress: ProgressService = createMemoryProgress(), private readonly farming: FarmingService = createMemoryFarming(), private readonly quests: QuestService = createMemoryQuests(), private readonly listings: ListingsService = createMemoryListings(), private readonly reports: ReportsService = createMemoryReports(), private readonly audit: (action: string, actor: number, target: string | undefined, data: object) => Promise<void> = async () => {}, private readonly prefs: PrefsService = createMemoryPrefs(), private readonly deedStore: DeedService = createMemoryDeeds()) {
@@ -282,6 +285,7 @@ export class Gameplay {
     const changes: [number, 'depleted' | 'fire'][] = [...[...this.depleted.keys()].map((k) => [k, 'depleted'] as [number, 'depleted']), ...[...this.fires.keys()].map((k) => [k, 'fire'] as [number, 'fire'])];
     if (changes.length) p.send({ t: 'objects', changes });
     await this.fair?.join(p, d);
+    await this.magic?.join(p, d);
   }
   async leave(id: number) {
     this.cancelTrade(id, true);
@@ -294,6 +298,7 @@ export class Gameplay {
       this.fair?.leave(id);
       // Queued work can queue more (a reward awards XP), so wait until the chain stops growing.
       for (let last: Promise<unknown> | null = null; last !== d.chain;) await (last = d.chain);
+      await this.magic?.leave(id, d);
     }
     this.data.delete(id);
     return d;
@@ -386,6 +391,7 @@ export class Gameplay {
       case 'taskswap': return this.bg(p, this.swapTask(p, d, pk.slot));
       case 'trade': return this.trade(p, d, pk);
       case 'fair': return this.fair?.handle(p, d, pk);
+      case 'magic': return this.magic?.handle(p, d, pk);
       case 'revel':
       case 'cracker': return this.revel?.handle(p, d, pk);
       case 'pickup': return this.pickup(p, d, pk.groundId);
@@ -1708,6 +1714,7 @@ export class Gameplay {
     }
     this.revel?.tick();
     this.fair?.tick();
+    this.magic?.tick();
   }
 
   private syncGround(p: PlayerState, d: PlayerData) {

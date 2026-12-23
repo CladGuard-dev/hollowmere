@@ -22,6 +22,8 @@ import { Revel } from './engine/revel.js';
 import { createRevelStore } from './engine/revelStore.js';
 import { Fair } from './engine/fair.js';
 import { createFairStore } from './engine/fairStore.js';
+import { Magic } from './engine/magic.js';
+import { createMagicStore } from './engine/magicStore.js';
 import { createProgressService } from './engine/progress.js';
 import { createFarmingService } from './engine/farming.js';
 import { createQuestService } from './engine/quests.js';
@@ -92,6 +94,7 @@ export async function buildApp(cfg: Config) {
   gameplay.revel = new Revel(engine, gameplay, items, gameData, createRevelStore(db));
   await gameplay.revel.start();
   gameplay.fair = new Fair(engine, gameplay, items, gameData, createFairStore(db));
+  gameplay.magic = new Magic(engine, gameplay, items, gameData, createMagicStore(db));
   registerAuthRoutes(app, auth, { secureCookies: cfg.NODE_ENV === 'production', loginLimit: cfg.LOGIN_RATE_LIMIT, sameSite: cfg.COOKIE_SAMESITE, clientIp: ipOf });
   gateway = registerGateway(app, tokens, engine, store, WORLD_SEED, gameplay, access, chatLog);
   const { online } = gateway;

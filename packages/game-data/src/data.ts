@@ -1,3 +1,4 @@
+import { magicItems, magicNodes, magicRecipes } from './magic.js';
 import type { z } from 'zod';
 import type { Achievement, Crop, Item, Npc, Quest, ResourceNode, Recipe, Shop, Skill, SkillActivity, TaskTemplate } from './schema.js';
 import { gearItems, gearRecipes, TIER_LEVELS, WOODS } from './gear.js';
@@ -93,7 +94,7 @@ const fair: In<typeof Item>[] = [
 ];
 
 
-export const items: In<typeof Item>[] = [...base, ...gearItems, ...rodItems, ...fishItems, ...revel, ...fair];
+export const items: In<typeof Item>[] = [...base, ...gearItems, ...rodItems, ...fishItems, ...revel, ...fair, ...magicItems];
 
 /** A creature from its level: hitpoints, attack and defence grow with level. */
 const beast = (key: string, name: string, lvl: number, aggressive: boolean, drops: In<typeof Npc>['drops'], speed = 5, extra: Partial<In<typeof Npc>> = {}): In<typeof Npc> => ({
@@ -150,6 +151,7 @@ export const nodes: In<typeof ResourceNode>[] = [
   { key: 'tunny_run', name: 'Tunny run', skill: 'fishing', level: 30, xp: 65, product: 'raw_tunny', tool: 'harpoon', depleteChance: 0, respawnTicks: 0 },
   { key: 'void_eel_rift', name: 'Void eel rift', skill: 'fishing', level: 60, xp: 130, product: 'raw_void_eel', tool: 'harpoon', depleteChance: 0, respawnTicks: 0 },
   ...fishNodes,
+  ...magicNodes,
 ];
 
 /** Hands-on gathering at the mid-level resources, levels 12 to 50. One set of figures to tune; see SkillActivity. */
@@ -164,6 +166,7 @@ export const recipes: In<typeof Recipe>[] = [
   ...WOODS.map((w, i) => ({ key: `light_${w.k}`, skill: 'firemaking' as const, station: 'ground' as const, level: TIER_LEVELS[i]!, xp: Math.round(TREE_XP[i]! * 1.2), inputs: [{ item: `${w.k}_logs`, qty: 1 }], output: null, tool: 'tinderbox' as const })),
   ...gearRecipes,
   ...fishingRecipes,
+  ...magicRecipes,
 ];
 
 /** Crops for the Farming skill: sow the seed in a patch, wait, harvest. Times are real minutes — farming is the slow skill. */

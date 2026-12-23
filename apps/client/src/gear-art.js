@@ -14,11 +14,13 @@ const CROWN_COLOURS = {
   holly: { colour: '#1f4a2c', trim: '#c09a3c' }, antler: { colour: '#6a4a22', trim: '#c8a24a' }, star: { colour: '#1d2a5c', trim: '#d0aa44' },
   ember: { colour: '#7a1e18', trim: '#c8782a' }, frost: { colour: '#24505e', trim: '#8fa6b4' }, raven: { colour: '#241b30', trim: '#b89040' },
 };
+const MAGIC_COLOURS = { tide: '#3a8ac8', stone: '#5a8a38', ember: '#d85a1c', gale: '#b8ccd8', astral: '#a070e8', water: '#3a8ac8', earth: '#5a8a38', fire: '#d85a1c', air: '#b8ccd8' };
 const FAIR_COLOURS = { beard: '#5a1a18', cap: '#5a1a18', wintumber: '#17362a', tartan: '#571c1a', lantern: '#8d6a2c', tube: '#a99c78', snow: '#c8d2da', candy: '#8e1c18', wick: '#9ac8d8', cider: '#a85a18', yule: '#8a1f1a', pie: '#a8742c', halfpie: '#a8742c', ale: '#7a4a1a', flour: '#c8bea4', currants: '#3a1c2a', apple: '#7a2a20' };
 /** Colours for a look: { colour, trim, glow }. */
 function matOf(look) {
   if (!look) return { colour: '#9a8a70' };
   if (look.family === 'fair') return { colour: FAIR_COLOURS[look.material] || '#6a1c1a' };
+  if (look.family === 'magic') return { colour: MAGIC_COLOURS[look.material] || '#8a8a8a', glow: ['shard', 'aether'].includes(look.piece) ? MAGIC_COLOURS[look.material] : null };
   if (look.family === 'crown') return CROWN_COLOURS[look.material] || CROWN_COLOURS.holly;
   if (look.family === 'orb') return { colour: look.material === 'blank' ? '#cfe6ee' : EL[look.material], glow: look.material === 'blank' ? null : EL[look.material] };
   if (look.family === 'misc') return { colour: ORE_COL[look.material] ?? '#8a8a8a', glow: look.material === 'void_shard' ? '#3fe0e0' : null };
@@ -71,6 +73,16 @@ export function drawGearIcon(g, it) {
   g.lineWidth = 1.6;
   const piece = look.piece, heavy = look.heavy;
   if (m.glow) glowRing(g, m.glow, 16, 16, 15);
+  if (look.family === 'magic') {
+    /* the flat stand-in until the model's picture is made */
+    g.fillStyle = C;
+    g.strokeStyle = OL;
+    g.beginPath();
+    if (piece === 'sigil' || piece === 'blank' || piece === 'tallow') g.arc(16, 16, 10, 0, Math.PI * 2);
+    else { g.moveTo(16, 4); g.lineTo(23, 18); g.lineTo(16, 28); g.lineTo(9, 18); g.closePath(); }
+    g.fill(); g.stroke();
+    return;
+  }
   const blade = (len, w, guard, grip, pommel) => {
     g.save();
     g.translate(16, 17);

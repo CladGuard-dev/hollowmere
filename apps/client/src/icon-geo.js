@@ -718,6 +718,35 @@ function whipPart(kind) {
   g.dispose();
   return frame(Q, [-10, 12]);
 }
+/* ---------- magic: aether, shards, sigils, wicks and vials ---------- */
+const MAGIC_COL = { tide: 0x3a8ac8, stone: 0x5a8a38, ember: 0xd85a1c, gale: 0xb8ccd8, astral: 0xa070e8, water: 0x3a8ac8, earth: 0x5a8a38, fire: 0xd85a1c, air: 0xb8ccd8 };
+const crystal = (P, x, y, lean, h, r, col) => {
+  P.tube([[x, y, 0, r * 0.7], [x + lean * h * 0.3, y + h * 0.35, 0, r], [x + lean * h * 0.7, y + h * 0.75, 0, r * 0.7], [x + lean * h, y + h, 0, 0.004]], 5, col, GLOW(0.55));
+};
+function magicIcon(piece, material) {
+  const col = MAGIC_COL[material] ?? 0x8a8a8a;
+  return frame(soup().part((P) => {
+    if (piece === 'aether') {
+      P.lump([0, -0.2, 0], 0.3, 0.12, 0.2, 0x2a2632, HIDE, 0.3, 3, 1);
+      crystal(P, -0.02, -0.18, 0.05, 0.5, 0.09, col); crystal(P, -0.14, -0.18, -0.45, 0.32, 0.065, col); crystal(P, 0.13, -0.18, 0.5, 0.34, 0.065, col);
+    } else if (piece === 'shard') {
+      crystal(P, 0, -0.26, 0.12, 0.56, 0.1, col); crystal(P, -0.17, -0.22, -0.3, 0.34, 0.07, col); crystal(P, 0.18, -0.22, 0.45, 0.3, 0.065, col);
+    } else if (piece === 'blank' || piece === 'sigil') {
+      P.tube([[0, 0, -0.05, 0.25], [0, 0, 0.05, 0.24]], 8, piece === 'blank' ? 0x8a7458 : 0x4a3e34, HIDE);
+      P.tube([[0, 0, 0.05, 0.19], [0, 0, 0.065, 0.17]], 8, piece === 'blank' ? 0x6a543c : 0x2a2220, HIDE);
+      if (piece === 'sigil') for (const [a, b] of [[[-0.1, -0.11], [0, 0.13]], [[0, 0.13], [0.1, -0.11]], [[0.1, -0.11], [-0.11, 0.03]], [[-0.11, 0.03], [0.11, 0.03]]]) P.tube([[a[0], a[1], 0.08, 0.017], [b[0], b[1], 0.08, 0.017]], 4, col, GLOW(1.4));
+    } else if (piece === 'tallow') {
+      P.tube([[0, -0.2, 0, 0.2], [0, -0.04, 0, 0.22], [0, 0.08, 0, 0.13]], 8, 0xc8bc98, CLOTH);
+    } else if (piece === 'wick') {
+      P.tube([[0, -0.26, 0, 0.1], [0, 0.1, 0, 0.085]], 8, material === 'ember' ? 0xb89a68 : col, WET);
+      P.tube([[0, 0.1, 0, 0.018], [0.02, 0.17, 0, 0.012]], 4, DARKWOOD, HIDE);
+      P.tube([[0.02, 0.17, 0, 0.03], [0.02, 0.23, 0, 0.055], [0.01, 0.34, 0, 0.004]], 7, col, GLOW(1.7));
+    } else if (piece === 'vial') {
+      P.tube([[0, -0.25, 0, 0.11], [0, -0.16, 0, 0.17], [0, 0.04, 0, 0.14], [0, 0.11, 0, 0.055], [0, 0.22, 0, 0.055]], 10, col, [0.25, 0.1, 0.35]);
+      P.tube([[0, 0.21, 0, 0.066], [0, 0.29, 0, 0.056]], 8, 0x7a5634, HIDE);
+    }
+  }), [-16, 22]);
+}
 const OLD_TIER = { rust: 2, grey: 3, dusk: 5 }, OLD_PIECE = { sword: 'longsword', dagger: 'dagger', mace: 'mace', axe: 'battleaxe' };
 
 /**
@@ -730,6 +759,7 @@ export function iconModel(key, def) {
     const { family, piece, tier } = look;
     if (['head', 'body', 'legs', 'hands', 'feet', 'offhand', 'back'].includes(piece) && ARMOUR[family]) return armour(look, piece);
     if (family === 'fair') return piece === 'tube' ? fairIcon('holly_tube') : fairIcon(key);
+    if (family === 'magic') return magicIcon(piece, look.material);
     if (family === 'whip') return piece === 'component' ? whipPart(look.material) : whip(look.material);
     if (family === 'metal' && MELEE_PIECES.includes(piece)) return melee(piece, tier);
     if (family === 'wood' && RANGED_PIECES.includes(piece)) return ranged(piece, tier);

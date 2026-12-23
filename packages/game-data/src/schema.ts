@@ -15,7 +15,7 @@ export const ToolKind = z.enum(['axe', 'pickaxe', 'harpoon', 'net', 'rod', 'tind
 /** Elements a staff can be socketed with. New ones (void, astral, blood) are added here and nothing else changes. */
 export const Element = z.enum(['fire', 'water', 'air', 'earth']);
 /** What a piece is made of, so the client can draw it: material family, tier (1-8) and look (light/heavy). */
-export const Look = z.object({ family: z.enum(['metal', 'wood', 'hide', 'fabric', 'orb', 'whip', 'misc', 'crown', 'fair']), material: z.string(), tier: z.number().int().min(1).max(8), piece: z.string(), heavy: z.boolean().default(false) });
+export const Look = z.object({ family: z.enum(['metal', 'wood', 'hide', 'fabric', 'orb', 'whip', 'misc', 'crown', 'fair', 'magic']), material: z.string(), tier: z.number().int().min(1).max(8), piece: z.string(), heavy: z.boolean().default(false) });
 
 export const Skill = z.object({ id: SkillId, name: z.string(), colour: z.string().regex(/^#[0-9a-f]{6}$/i), combat: z.boolean() });
 export const Item = z.object({

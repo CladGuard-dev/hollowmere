@@ -47,6 +47,8 @@ export const ClientPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('fair'), seq, action: z.enum(['tap', 'buy', 'use', 'throw', 'lamp']), key: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40).optional(), target: id.optional() }),
   /** Ask a player beside you to pull a Revel Cracker, or answer such a request. */
   z.object({ t: z.literal('cracker'), seq, action: z.enum(['request', 'accept', 'decline']), target: id, key: z.enum(['revel_cracker', 'yule_cracker']).optional() }),
+  /** Magic: arm an attack spell (`key` '0' is the free strike), cast a utility spell, use a sigil, wick or vial, or pry a sigil out. */
+  z.object({ t: z.literal('magic'), seq, action: z.enum(['spell', 'cast', 'use', 'unsocket']), key: z.string().regex(/^[a-z0-9_]+$/).max(40).optional(), slot: z.number().int().min(0).max(27).optional(), target: id.optional() }),
   z.object({ t: z.literal('chat'), seq, channel: z.enum(['local', 'global']), text: z.string().min(1).max(120) }),
   /** Set the character's appearance (creation screen, or changing it later). Saved on the account. */
   z.object({ t: z.literal('appearance'), seq, look: lookSchema }),
@@ -159,6 +161,8 @@ export const ServerPacket = z.discriminatedUnion('t', [
   /** A cracker: a request to pull one, a refusal, or the snap, seen by everyone near. */
   z.object({ t: z.literal('cracker'), state: z.enum(['requested', 'declined', 'snap']), from: z.string(), fromId: id, toId: id, winnerId: id.optional(), crown: z.string().optional() }),
   z.object({ t: z.literal('kick'), reason: z.string() }),
+  /** Magic as this player has it. Times are milliseconds left; `spell` is the armed tier, 0 for none. */
+  z.object({ t: z.literal('magic'), spell: z.number().int(), focus: z.number().int(), max: z.number().int(), sigils: z.array(z.string()), wick: z.string().nullable(), wickMs: z.number().int(), vial: z.string().nullable(), vialMs: z.number().int(), ward: z.number().int(), linkMs: z.number().int(), homeMs: z.number().int(), recall: z.boolean() }),
   /*
    * Everything below is additive: a tab from before it existed cannot parse these and drops them.
    * `belt` also tells a new client that this server understands `preset` and `prefs`.

@@ -17,6 +17,10 @@ function defaultWorld() {
   return source();
 }
 
+import { placeAetherVeins } from './aether.js';
+
+export { placeAetherVeins, aetherVeins } from './aether.js';
+
 export const TILE = { GRASS: 0, WATER: 1, PATH: 2, SAND: 3, FLOOR: 4, WALL: 5, ROCKY: 6, BRIDGE: 7, MUD: 8, BOULDER: 9, ROAD: 10, PAVING: 11, CITY_WALL: 12 } as const;
 const BLOCKING = new Set<number>([TILE.WATER, TILE.WALL, TILE.BOULDER, TILE.CITY_WALL]);
 
@@ -51,6 +55,7 @@ export class World {
     this.W = data.W;
     this.H = data.H;
     this.window = scratch(Math.min(WINDOW, this.W) * Math.min(WINDOW, this.H));
+    placeAetherVeins(data);
     // Which settlements reach into each cell, so per-tick lookups never scan the whole list.
     for (const t of data.settlements) {
       for (let cy = Math.floor((t.y - t.r) / SETT_CELL); cy <= Math.floor((t.y + t.r) / SETT_CELL); cy++)
