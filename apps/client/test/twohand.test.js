@@ -25,6 +25,7 @@ function poses() {
   const list = [];
   for (let i = 0; i <= 40; i++) list.push([`walk ${i}`, (f) => poseCarry(f, (i / 40) * Math.PI * 2, 1)]);
   list.push(['idle', (f) => poseCarry(f)]);
+  for (let i = 0; i <= 40; i++) list.push([`run ${i}`, (f) => poseCarry(f, (i / 40) * Math.PI * 2, 1, 1)]);
   for (const style of ['sweep', 'chop']) {
     for (let i = 0; i <= 100; i++) list.push([`${style} ${i}%`, (f) => poseSwing(f, style, i / 100)]);
     list.push([`${style} guard`, (f) => poseSwing(f, style, 2)]);

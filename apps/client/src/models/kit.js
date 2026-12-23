@@ -16,13 +16,21 @@ export const tone = (hex, k) => dye(hex, k, 1);
 export const CLOTH = [0.95, 0, 0], SKIN = [0.7, 0, 0], HIDE = [0.82, 0, 0], FUR = [0.96, 0, 0], PLATE = [0.5, 0.42, 0], MAIL = [0.65, 0.32, 0], HORN = [0.55, 0, 0], WET = [0.62, 0, 0];
 export const GLOW = (k) => [1, 0, k];
 
+/* Night light for figures and creatures alone: black hide and dark cloth vanish against night ground, so their
+   surfaces take a little moonlight of their own, most where they turn away (which draws the outline of a leg or a
+   skirt) and more on what faces the sky. The colour is black by day, so day is untouched. It is one term in the
+   shader they already use: no lights, passes or draw calls. */
+let moon = null;
+export const moonlight = () => moon || (moon = { value: new THREE.Color(0, 0, 0) });
+
 function patch(m) {
   m.onBeforeCompile = (s) => {
+    s.uniforms.uMoon = moonlight();
     s.vertexShader = 'attribute vec3 surf;\nvarying vec3 vSurf;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSurf=surf;');
-    s.fragmentShader = 'varying vec3 vSurf;\n' + s.fragmentShader
+    s.fragmentShader = 'uniform vec3 uMoon;\nvarying vec3 vSurf;\n' + s.fragmentShader
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vSurf.x;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vSurf.y;')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*vSurf.z;');
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*vSurf.z;\n  float moonEdge=1.0-abs(dot(normal,normalize(vViewPosition)));\n  totalEmissiveRadiance+=uMoon*((diffuseColor.rgb*0.55+0.022)*(0.65+0.35*dot(normal,viewMatrix[1].xyz))+(diffuseColor.rgb*0.5+0.07)*moonEdge*moonEdge);');
   };
   return m;
 }
