@@ -58,7 +58,7 @@ export async function buildApp(cfg: Config) {
   const auth = createAuthService({ db, mailer, tokens, publicOrigin: cfg.PUBLIC_ORIGIN, refreshTtlS: cfg.REFRESH_TOKEN_TTL_S, spawn: world.spawn, onMailError: (err, accountId) => app.log.error({ err, accountId }, 'could not send mail') });
 
   await app.register(helmet, { contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } } });
-  await app.register(cors, { origin: [cfg.PUBLIC_ORIGIN], credentials: true, methods: ['GET', 'POST'] });
+  await app.register(cors, { origin: [cfg.PUBLIC_ORIGIN, ...(cfg.EXTRA_ORIGINS ?? [])], credentials: true, methods: ['GET', 'POST'] });
   await app.register(cookie);
   // Added before the websocket plugin, so it runs before the plugin closes the sockets.
   let gateway: ReturnType<typeof registerGateway> | undefined;

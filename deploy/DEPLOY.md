@@ -50,6 +50,7 @@ Fly secrets (`fly secrets list -a hollowmere-server` shows names only; never com
 | `JWT_SECRET` | 32+ random characters; changing it signs everyone's access tokens out |
 | `SMTP_URL`, `MAIL_FROM` | confirmation and password-reset email |
 | `PUBLIC_ORIGIN` | exactly the client's origin; CORS and email links use it |
+| `EXTRA_ORIGINS` (in fly.toml, not a secret) | other addresses the client is served from, comma separated |
 | `COOKIE_SAMESITE` | must be `none` while the client is on netlify.app and the server on fly.dev, or sessions end after 15 minutes |
 
 Setting a secret restarts the server.

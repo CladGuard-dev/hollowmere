@@ -18,6 +18,8 @@ kill_timeout = "30s"
   PORT = "8080"
   HOST = "0.0.0.0"
   NODE_ENV = "production"
+  # The client answers on all of these while the game moves to its own domain.
+  EXTRA_ORIGINS = "https://wyrdmere.co.uk,https://www.wyrdmere.co.uk,https://hollowmere-game-ohuz.netlify.app"
 
 [http_service]
   internal_port = 8080

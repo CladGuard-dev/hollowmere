@@ -34,5 +34,7 @@ jobs:
           flyctl deploy -c fly.hollowmere.toml --ha=false
           flyctl scale count 1 --app hollowmere-server --yes
           flyctl scale show --app hollowmere-server
+          # The server's own name on the game's domain. Harmless when the certificate already exists.
+          flyctl certs add api.wyrdmere.co.uk --app hollowmere-server || flyctl certs show api.wyrdmere.co.uk --app hollowmere-server || true
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}

@@ -5,6 +5,8 @@ const Env = z.object({
   PORT: z.coerce.number().int().default(8080),
   HOST: z.string().default('0.0.0.0'),
   PUBLIC_ORIGIN: z.string().url(),
+  /** Other addresses the same client is served from, comma separated. They may call the server; email links still use PUBLIC_ORIGIN. */
+  EXTRA_ORIGINS: z.string().default('').transform((s) => s.split(',').map((o) => o.trim()).filter(Boolean)).pipe(z.array(z.string().url().refine((o) => new URL(o).origin === o, 'must be a bare origin'))),
   DATABASE_URL: z.string().url(),
   REDIS_URL: z.string().url(),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
