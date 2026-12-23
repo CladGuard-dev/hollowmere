@@ -197,6 +197,7 @@ export function staffGeo(piece, tier) {
 }
 /** Sockets the element's orb into a held staff and marks the mesh as one (for the carry and cast poses). */
 export function fitStaff(mesh, look, material) {
+  if (look?.family === 'fair' && look.piece === 'staff_candy') { mesh.userData.staff = true; return mesh; }
   if (!look?.piece?.startsWith('staff') || look.family !== 'wood') return mesh;
   mesh.userData.staff = true;
   const el = look.piece.split('_')[1], geo = orbGeo(el);

@@ -5,7 +5,7 @@ import * as L from '../items/logic.js';
 import type { ItemService } from '../items/service.js';
 import type { GameEngine, PlayerState } from './engine.js';
 import type { Gameplay, PlayerData } from './gameplay.js';
-import { CRACKER, CROWN_KEYS, REVEL, pickPrize, shareOut, worth, type Share } from './revelRules.js';
+import { CRACKER, YULE_CRACKER, YULE_CROWN_CHANCE, MOTTOES, CROWN_KEYS, REVEL, pickPrize, shareOut, worth, type Share } from './revelRules.js';
 import type { RevelStore } from './revelStore.js';
 
 type RevelPacket = Extract<ClientPacket, { t: 'revel' | 'cracker' }>;
@@ -43,7 +43,7 @@ export class Revel {
   /** Players on their way to a balloon, or to the chest or lever. */
   private readonly chasing = new Map<number, number>();
   private readonly walking = new Map<number, 'chest' | 'lever'>();
-  private readonly asks = new Map<number, { from: number; until: number }>();
+  private readonly asks = new Map<number, { from: number; until: number; item: string }>();
   private readonly gaveAt = new Map<number, number>();
   private readonly burstAt = new Map<number, number>();
   private readonly askedAt = new Map<number, number>();
@@ -299,16 +299,50 @@ export class Revel {
         : !this.near(p, o, 1) ? 'Stand right beside each other to pull a cracker.' : null;
     if (why) return this.gp.say(p, why, 'bad');
     if (pk.action === 'request') {
-      if (!L.countOf(d.inv, CRACKER)) return this.gp.say(p, 'You have no Revel Cracker.', 'bad');
+      // A named cracker is that one; otherwise the fair's cheaper one goes first.
+      const item = pk.key === CRACKER ? CRACKER : L.countOf(d.inv, YULE_CRACKER) ? YULE_CRACKER : CRACKER;
+      if (!L.countOf(d.inv, item)) return this.gp.say(p, 'You have no Revel Cracker.', 'bad');
       if (this.clock() - (this.askedAt.get(p.id) ?? -Infinity) < 2_000) return this.gp.say(p, 'Give them a moment to answer.', 'bad');
       this.askedAt.set(p.id, this.clock());
-      this.asks.set(o.id, { from: p.id, until: this.engine.tick + REVEL.ASK_TICKS });
+      this.asks.set(o.id, { from: p.id, until: this.engine.tick + REVEL.ASK_TICKS, item });
       note(o, 'requested', p, o.id);
       return this.gp.say(p, `You offer ${o.name} the end of a cracker.`);
     }
     if (ask?.from !== o.id || this.engine.tick > ask.until) return this.gp.say(p, 'That cracker has been put away.', 'bad');
     this.asks.delete(p.id);
-    this.snap(o, od, p, d);
+    if (ask.item === YULE_CRACKER) this.snapYule(o, od, p, d);
+    else this.snap(o, od, p, d);
+  }
+
+  /** The fair's cracker: one of the two gets a mince pie, rarely a crown, and both get Hearth Tokens. */
+  private snapYule(a: PlayerState, ad: PlayerData, b: PlayerState, bd: PlayerData) {
+    void this.gp.queue(a, ad, async () => {
+      const first = this.rand() < 0.5;
+      const prize = this.rand() < YULE_CROWN_CHANCE ? CROWN_KEYS[Math.floor(this.rand() * CROWN_KEYS.length)]! : 'mince_pie';
+      const winner = first ? a : b, wd = first ? ad : bd;
+      try {
+        const { a: mine, b: theirs } = await this.items.mutatePair(ad.characterId, bd.characterId, (ca, cb) => {
+          L.removeFromInventory(ca, YULE_CRACKER, 1);
+          L.addToInventory(this.game, first ? ca : cb, prize, 1);
+        }, 'fair.cracker');
+        ad.inv = mine;
+        bd.inv = theirs;
+      } catch (err) {
+        if (!(err instanceof L.ItemError)) throw err;
+        const text = err.code === 'inventory_full' ? 'The cracker stays whole: one of you has no room for what is in it.' : err.message;
+        this.gp.say(a, text, 'bad');
+        return this.gp.say(b, text, 'bad');
+      }
+      this.gp.sendItems(a, ad);
+      this.gp.sendItems(b, bd);
+      const packet: ServerPacket = { t: 'cracker', state: 'snap', from: a.name, fromId: a.id, toId: b.id, winnerId: winner.id, crown: prize };
+      for (const o of this.engine.playersWithin(a.x, a.y, VIEW_DISTANCE)) o.send(packet);
+      const motto = MOTTOES[Math.floor(this.rand() * MOTTOES.length)]!;
+      this.gp.say(winner, `Snap! You get the ${this.game.itemMap.get(prize)!.name}. The paper slip reads: "${motto}"`, 'good');
+      this.gp.say(winner === a ? b : a, `Snap! ${wd === ad ? a.name : b.name} gets the prize. Your paper slip reads: "${motto}"`, 'good');
+      await this.gp.fair?.earn(a, ad, 2);
+      await this.gp.fair?.earn(b, bd, 2);
+    }).catch((err: unknown) => this.engine.log.error({ err, player: a.id }, 'cracker pull failed'));
   }
 
   /** `a` holds the cracker and `b` took the other end. One transaction changes both packs or neither. */

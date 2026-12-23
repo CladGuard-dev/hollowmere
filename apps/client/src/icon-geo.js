@@ -7,6 +7,7 @@ import { ARMOUR } from './models/gear/index.js';
 import { meleeGeo, MELEE_PIECES } from './models/gear/melee.js';
 import { rangedGeo, shaft, quiver, WOOD_LOOK, RANGED_PIECES } from './models/gear/ranged.js';
 import { staffGeo, orbGeo } from './models/gear/staves.js';
+import { weapon as fairWeapon } from './models/gear/fair.js';
 import { metalOf } from './models/gear/tiers.js';
 import { hideOf } from './models/gear/hide.js';
 import { fabricOf } from './models/gear/fabric.js';
@@ -592,6 +593,57 @@ function produce(piece, name) {
   return frame(Q, [-18, 26]);
 }
 
+/* ---------- the Solstice Fair's goods ---------- */
+function fairIcon(key) {
+  const Q = soup();
+  if (key === 'holly_tube' || key === 'candy_wrap') {
+    const g = fairWeapon(key === 'holly_tube' ? 'tube' : 'staff_candy');
+    Q.add(g, chain(turnZ(-42 * RAD)));
+    return frame(Q, [20, 14]);
+  }
+  Q.part((P) => FAIR[key]?.(P));
+  return frame(Q, [-18, 24]);
+}
+const ball = (P, p, r, col, surf = CLOTH) => P.lump(p, r, r, r, col, surf, 0.08, 5, 1);
+const sack = (P, col, top) => {
+  P.tube([[0, -0.24, 0, 0.17, 0.15], [0, -0.1, 0, 0.24, 0.2], [0, 0.08, 0, 0.17, 0.14]], 9, col, CLOTH, { capB: false });
+  top(P);
+};
+const FAIR = {
+  snowball_sack: (P) => sack(P, 0x7a6040, (Q) => { for (const [x, y, z] of [[-0.09, 0.11, 0.02], [0.08, 0.11, 0.04], [0, 0.19, -0.02], [0.02, 0.1, 0.11]]) ball(Q, [x, y, z], 0.08, 0xc6d4de); ball(Q, [0.27, -0.2, 0.1], 0.075, 0xc6d4de); }),
+  festive_flour: (P) => sack(P, 0x9a8c6c, (Q) => { ball(Q, [0, 0.07, 0], 0.13, 0xd2cab2); Q.box(0.14, 0.08, 0.02, [0, -0.08, 0.2], 0x5a1a18, CLOTH); }),
+  dried_currants: (P) => sack(P, 0x6a4a34, (Q) => { for (let i = 0; i < 16; i++) ball(Q, [((i * 7) % 9 - 4) * 0.028, 0.08 + (i % 3) * 0.025, ((i * 5) % 7 - 3) * 0.025], 0.036, i % 3 ? 0x3a1c2a : 0x572030); }),
+  winter_apple(P) { ball(P, [0, -0.02, 0], 0.22, 0x7a2418, WET); P.tube([[0, 0.17, 0, 0.018], [0.03, 0.29, 0, 0.012]], 5, DARKWOOD, HIDE); P.lump([0.1, 0.25, 0], 0.09, 0.015, 0.05, LEAF, CLOTH, 0.2, 2, 0); },
+  mince_pie(P) { pie(P, true); },
+  half_mince_pie(P) { pie(P, false); },
+  mulled_ale(P) {
+    P.tube([[0, -0.24, 0, 0.15], [0, 0.14, 0, 0.165]], 10, 0x6e4a2a, HIDE);
+    P.tube([[0, 0.14, 0, 0.15], [0, 0.19, 0, 0.13]], 10, 0xc0b490, CLOTH);
+    for (const y of [-0.16, 0.07]) P.tube([[0, y, 0, 0.168], [0, y + 0.035, 0, 0.168]], 10, IRON, STEEL, { capA: false, capB: false });
+    P.tube([[0.16, 0.07, 0, 0.022], [0.28, 0.03, 0, 0.022], [0.28, -0.11, 0, 0.022], [0.15, -0.16, 0, 0.022]], 6, IRON, STEEL);
+  },
+  soul_wick(P) {
+    P.tube([[0, -0.26, 0, 0.15], [0, -0.23, 0, 0.1], [0, 0.08, 0, 0.09]], 9, 0x8aa8b8, WET);
+    for (const [x, h] of [[-0.085, 0.13], [0.06, 0.18], [0.02, 0.09]]) P.tube([[x, 0.07, 0.06, 0.026], [x, 0.07 - h, 0.08, 0.02]], 5, 0x8aa8b8, WET);
+    P.tube([[0, 0.1, 0, 0.03], [0, 0.18, 0, 0.05], [0, 0.31, 0, 0.004]], 7, 0x9adcf0, GLOW(1.8));
+  },
+  cider_vial(P) {
+    P.tube([[0, -0.25, 0, 0.12], [0, -0.16, 0, 0.19], [0, 0.02, 0, 0.14], [0, 0.1, 0, 0.055], [0, 0.22, 0, 0.055]], 10, 0xa85a18, [0.25, 0.1, 0.35]);
+    P.tube([[0, 0.21, 0, 0.066], [0, 0.29, 0, 0.056]], 8, 0x7a5634, HIDE);
+    for (const s of [-1, 1]) P.tube([[s * 0.05, -0.18, 0.17, 0.018], [s * 0.1, 0.02, 0.12, 0.018]], 5, 0x5a2a12, HIDE);
+  },
+  yule_cracker(P) {
+    MISC.revel_cracker(P);
+    for (const s of [-1, 1]) P.lump([s * 0.035, 0.035, 0.14], 0.045, 0.02, 0.012, 0x2c5234, CLOTH, 0.3, 4, 0);
+  },
+};
+function pie(P, whole) {
+  P.tube([[0, -0.14, 0, 0.19], [0, -0.04, 0, 0.26]], 12, 0x8a5a24, HIDE);
+  P.tube([[0, -0.04, 0, 0.265], [0, 0.0, 0, 0.23], [0, 0.04, 0, 0.1]], 12, 0xb07c34, HIDE);
+  for (let i = 0; i < 5; i++) { const a = i * Math.PI * 0.4; P.box(0.04, 0.02, 0.11, [Math.sin(a) * 0.055, 0.045, Math.cos(a) * 0.055], 0xd0a050, HIDE, [0, a, 0]); }
+  if (!whole) { P.box(0.3, 0.07, 0.26, [0.15, -0.01, 0.13], 0x3a1620, WET, [0, 0.78, 0]); }
+}
+
 /* ---------- odds and ends ---------- */
 const MISC = {
   /* a Revel Cracker: red foil pinched at both ends with gilt ties and a green paper badge */
@@ -673,6 +725,7 @@ export function iconModel(key, def) {
   if (look) {
     const { family, piece, tier } = look;
     if (['head', 'body', 'legs', 'hands', 'feet', 'offhand', 'back'].includes(piece) && ARMOUR[family]) return armour(look, piece);
+    if (family === 'fair') return piece === 'tube' ? fairIcon('holly_tube') : fairIcon(key);
     if (family === 'whip') return piece === 'component' ? whipPart(look.material) : whip(look.material);
     if (family === 'metal' && MELEE_PIECES.includes(piece)) return melee(piece, tier);
     if (family === 'wood' && RANGED_PIECES.includes(piece)) return ranged(piece, tier);
