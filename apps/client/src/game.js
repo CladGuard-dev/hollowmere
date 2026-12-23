@@ -2325,6 +2325,7 @@ globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,house
   /* work, for the pictures and the churn check: what you are told to be at (undefined: whatever you are doing) */
   job(info){staged=info},
   works,fx:workScene.fx,
+  hideMons(){for(const m of mons){m.dead=1;m.deadAt=0}},
   /* sets how far round its swing a worker is */
   swingTo(who,u,turn=2){const st=works.state(who);if(st){st.ph=turn+u;st.beats=Math.floor(st.ph+.4);st.age=9;st.sync=0;st.pulse=9}},
   /* uses up, or brings back, a tree or rock as the server would */
