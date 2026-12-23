@@ -4,6 +4,7 @@ import type { AccountMode } from '@hollowmere/shared';
 import { DEEPWILD_NAME, deepwildLevel, type World, type WorldObject } from '@hollowmere/world';
 import type { ItemService } from '../items/service.js';
 import * as L from '../items/logic.js';
+import type { Revel } from './revel.js';
 import { createMemoryProgress, type ProgressService } from './progress.js';
 import { createMemoryFarming, type FarmingService } from './farming.js';
 import { createMemoryQuests, type QuestService, type StoryState, type TaskRow } from './quests.js';
@@ -93,6 +94,8 @@ export class Gameplay {
   readonly fires = new Map<number, number>();
   private groundSeq = 1;
   readonly combat: Combat;
+  /** The Revel Hall (engine/revel.ts), where the server has one. */
+  revel: Revel | null = null;
   private pending = new Set<Promise<unknown>>();
 
   constructor(private readonly engine: GameEngine, private readonly items: ItemService, private readonly game: GameData, private readonly rand: () => number = Math.random, readonly modes: { emberOut(characterId: number): Promise<void>; takeLandShift?(characterId: number): boolean } = { emberOut: async () => {} }, private readonly progress: ProgressService = createMemoryProgress(), private readonly farming: FarmingService = createMemoryFarming(), private readonly quests: QuestService = createMemoryQuests(), private readonly listings: ListingsService = createMemoryListings(), private readonly reports: ReportsService = createMemoryReports(), private readonly audit: (action: string, actor: number, target: string | undefined, data: object) => Promise<void> = async () => {}) {
@@ -109,7 +112,7 @@ export class Gameplay {
   private level(d: PlayerData, skill: string) {
     return levelForXp(d.xp[skill] ?? 0);
   }
-  private sendItems(p: PlayerState, d: PlayerData) {
+  sendItems(p: PlayerState, d: PlayerData) {
     p.send({ t: 'items', inv: d.inv.inventory.flatMap((s, i) => (s ? [[i, s.item, s.qty] as [number, string, number]] : [])), equip: d.inv.equipment.flatMap((s, i) => (s ? [[i, s.item] as [number, string]] : [])) });
     this.showGear(p, d);
   }
@@ -145,7 +148,7 @@ export class Gameplay {
     p.send({ t: 'bank', ...(open ? { open } : {}), slots: d.inv.bank.flatMap((s, i) => (s ? [[i, s.item, s.qty] as [number, string, number]] : [])) });
   }
   /** Runs item work for one player strictly in order, and tracks it so tests and shutdown can wait for it. */
-  private queue<T>(p: PlayerState, d: PlayerData, work: () => Promise<T>) {
+  queue<T>(p: PlayerState, d: PlayerData, work: () => Promise<T>) {
     const run = d.chain.then(work).catch((err: unknown) => {
       if (err instanceof L.ItemError) this.say(p, err.message, 'bad');
       else throw err;
@@ -160,7 +163,7 @@ export class Gameplay {
    * dropping, say) would otherwise take the whole server down: log it, tell the player,
    * carry on. Tracked in `pending`, so idle() waits for this work too.
    */
-  private bg(p: PlayerState | null, work: unknown) {
+  bg(p: PlayerState | null, work: unknown) {
     if (!(work instanceof Promise)) return;
     const safe: Promise<unknown> = work.catch((err: unknown) => {
       this.engine.log.error({ err, player: p?.id }, 'background work failed');
@@ -275,6 +278,7 @@ export class Gameplay {
       d.leaving = true;
       d.action = null;
       this.combat.leave(id);
+      this.revel?.leave(id);
       // Queued work can queue more (a reward awards XP), so wait until the chain stops growing.
       for (let last: Promise<unknown> | null = null; last !== d.chain;) await (last = d.chain);
     }
@@ -286,6 +290,7 @@ export class Gameplay {
   }
   onMove(id: number) {
     this.combat.stop(id);
+    this.revel?.onMove(id);
     if (this.trades.has(id)) this.cancelTrade(id);
     const d = this.data.get(id);
     if (d) {
@@ -310,7 +315,7 @@ export class Gameplay {
     const y = (tile - x) / this.world.W;
     return Math.max(Math.abs(p.x - x), Math.abs(p.y - y)) <= reach && !(p.x === x && p.y === y);
   }
-  private walkNextTo(p: PlayerState, tile: number) {
+  walkNextTo(p: PlayerState, tile: number) {
     if (this.adjacent(p, tile)) return true;
     const x = tile % this.world.W;
     const y = (tile - x) / this.world.W;
@@ -365,6 +370,8 @@ export class Gameplay {
       case 'talk': return this.talkTo(p, d, pk.npc, pk.home);
       case 'taskswap': return this.bg(p, this.swapTask(p, d, pk.slot));
       case 'trade': return this.trade(p, d, pk);
+      case 'revel':
+      case 'cracker': return this.revel?.handle(p, d, pk);
       case 'pickup': return this.pickup(p, d, pk.groundId);
       case 'make': return this.make(p, d, pk.recipe);
       case 'attack': return this.combat.attack(p, pk.npcId);
@@ -406,6 +413,7 @@ export class Gameplay {
     const o = this.objectAt(tile);
     const fire = this.fires.has(tile);
     if (!o && !fire) return this.say(p, 'There is nothing there.', 'bad');
+    if (o && this.revel?.interact(p, d, tile, o)) return;
     if (!this.walkNextTo(p, tile)) return this.say(p, "You can't reach that.", 'bad');
     const now = this.engine.tick;
     if (fire || o?.t === 'range') d.action = { kind: 'cook', tile, started: now };
@@ -1512,6 +1520,7 @@ export class Gameplay {
       }
       this.syncGround(p, d);
     }
+    this.revel?.tick();
   }
 
   private syncGround(p: PlayerState, d: PlayerData) {

@@ -57,10 +57,12 @@ describe('a character from the old map', () => {
     const stuckStore = createPersistence(db, { spawn: world.spawn, crops: data.cropMap, stuck: (x, y) => !world.passable(x, y) });
     const free = await character(2), walled = await character(2);
     await db.update(characters).set({ x: hall.x0, y: hall.y0 }).where(eq(characters.id, walled.id));
+    const open = { x: hall.x0 + 4, y: hall.y0 + 7 };
+    await db.update(characters).set(open).where(eq(characters.id, free.id));
     const grown = new Date();
     await db.insert(characterPatches).values({ characterId: walled.id, patch: 4001, crop: 'potato', plantedAt: grown, readyAt: grown });
     const stay = await stuckStore.load(free.account);
-    expect([stay!.x, stay!.y]).toEqual([140, 90]);
+    expect([stay!.x, stay!.y]).toEqual([open.x, open.y]);
     const moved = await stuckStore.load(walled.account);
     expect([moved!.x, moved!.y]).toEqual([world.spawn.x, world.spawn.y]);
     expect(await db.select().from(characterPatches).where(eq(characterPatches.characterId, walled.id))).toHaveLength(1);
