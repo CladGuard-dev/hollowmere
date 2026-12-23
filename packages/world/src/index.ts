@@ -9,6 +9,8 @@ export * from './sovereign.js';
 export * from './reach.js';
 export * from './resources.js';
 export * from './warded.js';
+export * from './sanctum.js';
+import { SANCTUM_SPAWNS } from './sanctum.js';
 import { hallOf, inHall } from './hall.js';
 
 /** Where `new World()` gets its map from. Node registers the built file (see node.ts); browsers pass theirs in. */
@@ -25,14 +27,14 @@ import { placeAetherVeins } from './aether.js';
 
 export { placeAetherVeins, aetherVeins } from './aether.js';
 
-export const TILE = { GRASS: 0, WATER: 1, PATH: 2, SAND: 3, FLOOR: 4, WALL: 5, ROCKY: 6, BRIDGE: 7, MUD: 8, BOULDER: 9, ROAD: 10, PAVING: 11, CITY_WALL: 12 } as const;
-const BLOCKING = new Set<number>([TILE.WATER, TILE.WALL, TILE.BOULDER, TILE.CITY_WALL]);
+export const TILE = { GRASS: 0, WATER: 1, PATH: 2, SAND: 3, FLOOR: 4, WALL: 5, ROCKY: 6, BRIDGE: 7, MUD: 8, BOULDER: 9, ROAD: 10, PAVING: 11, CITY_WALL: 12, SANCTUM_FLOOR: 13, SANCTUM_ROCK: 14, SANCTUM_CHASM: 15, SANCTUM_LAVA: 16 } as const;
+const BLOCKING = new Set<number>([TILE.WATER, TILE.WALL, TILE.BOULDER, TILE.CITY_WALL, TILE.SANCTUM_ROCK, TILE.SANCTUM_CHASM, TILE.SANCTUM_LAVA]);
 
 /** Eight directions; diagonal moves may not cut past a blocked corner. */
 export const DIRS: readonly (readonly [number, number])[] = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
 /** Bumped whenever the map changes so much that saved positions no longer mean anything. */
-export const WORLD_VERSION = 4;
+export const WORLD_VERSION = 5;
 /**
  * Side of the square around the start that path searches cover: moves are capped at 64 tiles, and this
  * leaves ample room for detours. Only a search asking for more expansions than the square holds
@@ -166,7 +168,8 @@ export class World {
 
 export type MonsterKind =
   | 'mudling' | 'sheep' | 'boar' | 'thornwolf' | 'cave_grub' | 'duskbear' | 'weavespider' | 'basilisk' | 'rune_moth'
-  | 'wyvern' | 'aether_wisp' | 'shadow_stalker' | 'wraith' | 'gloomdrake' | 'void_beast' | 'stone_warden' | 'courtyard_rat' | 'cellar_rat';
+  | 'wyvern' | 'aether_wisp' | 'shadow_stalker' | 'wraith' | 'gloomdrake' | 'void_beast' | 'stone_warden' | 'courtyard_rat' | 'cellar_rat'
+  | 'aurelia' | 'vaelen' | 'caelor' | 'solari_zealot' | 'umbral_zealot' | 'tempest_zealot';
 export interface MonsterSpawn { kind: MonsterKind; x: number; y: number }
 
 type Pos = { x: number; y: number };
@@ -361,6 +364,8 @@ function placeMonsters(world: World, seed: number, count: number): MonsterSpawn[
     if (beside) m.x += beside[0], m.y += beside[1], taken.add(m.y * W + m.x);
   }
   if (warden) out.push({ kind: 'stone_warden', x: warden[0], y: warden[1] });
+  // last, so every creature above keeps its place in the list and therefore its id
+  for (const s of SANCTUM_SPAWNS) out.push({ kind: s.kind as MonsterKind, x: s.x, y: s.y });
   return out;
 }
 

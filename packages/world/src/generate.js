@@ -1,3 +1,4 @@
+import { SANCTUM, WINGS, GODS, planSanctum } from './sanctum.js';
 // Deterministic world generator for Hollowmere. The build runs it once and packs the result into
 // world.bin (see codec.ts), which the server and the client both load; generate.d.ts is the contract.
 // Everything here sticks to exactly-specified arithmetic (and our own sine) so that any machine
@@ -46,7 +47,7 @@ function makeAstar(){
 /** Every tile that can be walked to from (sx,sy) without cutting corners. */
 function flood(W,H,tiles,obj,sx,sy){
   const N=W*H,reach=new Uint8Array(N),q=new Int32Array(N),open=new Uint8Array(N);
-  for(let i=0;i<N;i++){const t=tiles[i];open[i]=t!==1&&t!==5&&t!==9&&t!==12&&!obj[i]?1:0}
+  for(let i=0;i<N;i++){const t=tiles[i];open[i]=t!==1&&t!==5&&t!==9&&t!==12&&t<14&&!obj[i]?1:0}
   let head=0,tail=0;const s=sy*W+sx;q[tail++]=s;reach[s]=1;
   const visit=m=>{if(!reach[m]&&open[m]){reach[m]=1;q[tail++]=m}};
   while(head<tail){const c=q[head++];/* four directions cover everything: a diagonal step needs both corners open */
@@ -526,6 +527,17 @@ const SHRINES=[];[['air',-TAU/4],['fire',0],['earth',TAU/4],['water',TAU/2]].for
   grow('marshwort',10,START.x,START.y,14,34,1);grow('yarrow',6,START.x,START.y,30,70,2);grow('nettle',5,START.x,START.y,90,150,3);
   SETT.forEach((s,i)=>{if(s===START)return;const t=Math.max(1,Math.min(5,s.tier));
     grow(HERB[t-1],6,s.x,s.y,s.r+10,s.r+44,10+i*3);grow(HERB[t],5,s.x,s.y,s.r+16,s.r+56,11+i*3)})}
+/* ---------- the Shattered Sanctum ---------- */
+/* Also without the random stream. The dungeon sits on open sea, where nothing else stands; its three
+   breaches take the first clear patch of ground outside their town. */
+{const plan=planSanctum(),{x0,y0,w,h}=SANCTUM;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=id(x0+x,y0+y);if(tiles[i]!==1||obj[i])throw new Error('The sea for the Sanctum is taken at '+(x0+x)+','+(y0+y));tiles[i]=plan.tiles[y*w+x]}
+  for(const t of plan.things)put(t.x,t.y,t.god?{t:'sanct',k:t.k,home:t.god}:{t:'sanct',k:t.k});
+  for(const god of GODS){const s=SETT.find(t=>t.name===WINGS[god].town);let done=false;
+    const clear=(x,y)=>{for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++)if(![0,3,6,8].includes(tl(x+i,y+j))||obj[id(x+i,y+j)])return false;return true};
+    for(let r=s.r+5;r<s.r+60&&!done;r++)for(let j=-r;j<=r&&!done;j++)for(let i=-r;i<=r;i+=Math.abs(j)===r?1:2*r){
+      const x=s.x+i,y=s.y+j;if(!inb(x,y)||y<=deepwildY||!clear(x,y))continue;put(x,y,{t:'sanct',k:'breach',home:god,name:s.name});done=true;break}
+    if(!done)throw new Error('No ground for the '+s.name+' breach')}}
 /* ---------- Wayfarer's Reach ---------- */
 const oldTiles=tiles.slice(),oldObj=obj.slice();
 /* The starter courtyard. Like the hall it is laid last and draws no random numbers, so nothing else moves.

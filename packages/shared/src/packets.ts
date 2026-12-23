@@ -22,6 +22,8 @@ export const ClientPacket = z.discriminatedUnion('t', [
   /** Attack a monster, or (in the Deepwild) another player, by id. */
   z.object({ t: z.literal('attack'), seq, npcId: id }),
   /** Which skill melee hits train: attack (accuracy), strength (damage) or defence. */
+  /** Arm (or lower) the special attack of the Relicblade in your hands. */
+  z.object({ t: z.literal('special'), seq }),
   z.object({ t: z.literal('style'), seq, style: z.enum(['attack', 'strength', 'defence']) }),
   z.object({ t: z.literal('item'), seq, slot: z.number().int().min(0).max(27), action: z.enum(['eat', 'equip', 'drop', 'light']) }),
   z.object({ t: z.literal('teleport'), seq, to: z.string().min(1).max(40) }),
@@ -142,6 +144,12 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('quests'), story: z.object({ name: z.string(), chapter: z.string(), text: z.string(), c: z.number().int(), n: z.number().int(), done: z.boolean(), talk: z.string().nullable(), lines: z.array(z.string()), past: z.array(z.string()), court: z.object({ at: z.tuple([z.number().int(), z.number().int()]).nullable() }).optional() }).nullable(), tasks: z.array(z.object({ text: z.string(), c: z.number().int(), n: z.number().int(), coins: z.number().int(), xp: z.number().int(), skill: z.string(), favour: z.number().int() })), tasksDone: z.number().int(), favour: z.number().int() }),
   /** The player's own hitpoints after any change. */
   z.object({ t: z.literal('hp'), hp: z.number().int(), max: z.number().int() }),
+  /** The Sanctum wards this player has lit, as tile indexes. */
+  z.object({ t: z.literal('sanctum'), lit: z.array(z.number().int()) }),
+  /** A guardian winds up: these tiles are struck when `ticks` have passed. */
+  z.object({ t: z.literal('warn'), npc: id, tiles: z.array(z.tuple([coord, coord])), ticks: z.number().int() }),
+  /** The special attack of the weapon in hand (blade null: none), the energy for it, and whether it is armed. */
+  z.object({ t: z.literal('spec'), blade: z.enum(['sun', 'shadow', 'storm']).nullable(), energy: z.number().int(), armed: z.boolean() }),
   /** The player died and woke at (x, y). */
   z.object({ t: z.literal('died'), x: coord, y: coord, dropped: z.number().int() }),
   /** Sent when the player enters or leaves the Deepwild, and whenever their Deepwild level changes (0 outside). */

@@ -541,6 +541,15 @@ export class Magic {
       this.regen(p, now);
     }
   }
+  /** Focus handed back by something other than time, such as the Shadow Relicblade. */
+  restore(p: PlayerState, amount: number) {
+    const m = this.mine.get(p.id), d = this.gp.data.get(p.id);
+    if (!m || !d) return;
+    const max = focusMax(this.level(d, 'magic'));
+    if (m.focus >= max) return;
+    m.focus = Math.min(max, m.focus + amount);
+    this.send(p);
+  }
   protected regen(p: PlayerState, now: number) {
     const m = this.mine.get(p.id), d = this.gp.data.get(p.id);
     if (!m || !d) return;
