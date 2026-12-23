@@ -111,10 +111,7 @@ export function makeWork({ aim, lookOf, shield, strike }) {
         e.st = newWork(info.skill);
         e.w = 0;
       }
-      e.seen = e.on.info;
-      e.seenAt = now;
-      // a hidden tab or a long stall: take up the swing afresh, never race to catch up
-      if (dt > 0.4) e.st = newWork(info.skill);
+      if (e.info) { e.seen = e.on.info; e.seenAt = now; } // not while only finishing a blow: that one is spent
       const hit = stepWork(e.st, Math.min(dt, 0.05)), a = e.on.aim;
       e.w = Math.min(1, e.w + dt * 4);
       const w = e.w * e.w * (3 - 2 * e.w);
@@ -148,6 +145,8 @@ export function makeWork({ aim, lookOf, shield, strike }) {
       }
       return wait;
     },
+    /** Back from a hidden tab: every swing is taken up afresh, and nothing is held over from before. */
+    restart() { for (const e of all.values()) { e.linger = 0; e.seen = null; if (e.on) { e.st = newWork(e.st.skill); e.w = 0; } } },
     /** Puts a figure back as it was, before it is dressed afresh or thrown away. */
     reset(f) { for (const e of all.values()) if (e.f === f) release(e); },
     drop(id) { const e = all.get(id); if (e) { release(e); all.delete(id); } },

@@ -136,6 +136,8 @@ export function makeWorkScene({ scene, hW, W, propAt, hidden, redraw, lookOf, sf
       fx.grow(prop, { done: show(i), calm: quality().calm });
     },
     update(dt) { fx.update(Math.min(dt, 0.05)); },
+    /** The tab was hidden: falls that nobody saw are over, and each swing starts again. */
+    resume() { works.restart(); fx.clear(); for (const i of hidden) redraw(i); hidden.clear(); },
     /** A new view of the world: nothing left over from the old one. */
     clear() { works.clear(); fx.clear(); for (const i of hidden) redraw(i); hidden.clear(); },
   };

@@ -6,17 +6,11 @@ import { HAND } from '../src/models/gear/grip.js';
 import { toolGeo } from '../src/models/gear/tools.js';
 import { TOE, HEEL } from '../src/models/gear/stance.js';
 import { newWork, stepWork, paid, untilStrike, poseWork, STRIKE_AT, HAND_GAP, CHOP_AT, MINE_REACH } from '../src/workpose.js';
+import { rig } from './work-rig.js';
 
 const { Vector3: V, Quaternion: Q } = globalThis.THREE;
 const X = new V(1, 0, 0), Y = new V(0, 1, 0), Z = new V(0, 0, 1);
 const turn = (axis, a) => new Q().setFromAxisAngle(axis, a);
-const rotation = () => ({ x: 0, y: 0, z: 0, order: 'XYZ', set(x, y, z, order) { this.x = x; this.y = y; this.z = z; if (order) this.order = order; } });
-/** The bones a work pose writes to, as plain objects. */
-export function rig() {
-  const arm = () => ({ sh: { position: new V(), quaternion: new Q(), rotation: rotation() }, el: { rotation: { x: 0 } } });
-  const leg = (s) => ({ x: s * 0.095, hip: { rotation: rotation() }, knee: { rotation: { x: 0 } } });
-  return { female: false, arms: [arm(), arm()], legs: [leg(-1), leg(1)], torso: { rotation: { y: 0 } }, head: { rotation: rotation() }, cape: null, base: new V(), g: { position: new V(), rotation: rotation() } };
-}
 const held = (piece, tier) => ({ geometry: toolGeo(piece, tier), scale: { x: 1 }, quaternion: new Q() });
 /** From a forearm's space to the figure's own, followed bone by bone rather than by the solver's sums. */
 const inArm = (arm, p) => p.applyQuaternion(turn(X, arm.el.rotation.x)).add(new V(0, -ELBOW, 0)).applyQuaternion(arm.sh.quaternion).add(arm.sh.position);

@@ -111,8 +111,9 @@ export function makeWorkFx({ scene, ground }) {
     f.live = false;
     if (f.mesh) { f.group.remove(f.mesh); f.mesh.dispose?.(); f.mesh = null; }
     scene.remove(f.group);
-    const done = f.done;
-    f.done = null;
+    const done = f.done, grown = f.grown;
+    f.done = f.grown = null;
+    grown?.(); // a slot taken back mid-growth must still give the real thing back
     if (!f.started) done?.();
   }
   /**
@@ -175,7 +176,7 @@ export function makeWorkFx({ scene, ground }) {
         const k = Math.min(1, t / 1.1), s2 = 0.4 + 0.6 * k * (2 - k);
         f.group.scale.setScalar(f.calm ? 1 : s2);
         mat.opacity = Math.min(1, k * 1.5);
-        if (k >= 1) { f.started = false; const done = f.grown; f.grown = null; done?.(); f.done = null; end(f); }
+        if (k >= 1) end(f);
       }
     }
   }
@@ -200,8 +201,8 @@ export function makeWorkFx({ scene, ground }) {
     shatter(what, o) { stage('break', what, o); },
     grow(what, o) { stage('grow', what, o); const f = falls.find((k) => k.live && k.i === what.i && k.kind === 'grow'); if (f) { f.grown = o.done; f.done = null; } },
     /** Forget anything being played on a tile (it has changed again), or everywhere. */
-    cancel(i) { for (const f of falls) if (f.live && (i === undefined || f.i === i)) { f.grown?.(); f.grown = null; end(f); } if (i === undefined) for (const k of shakes) settle(k); },
-    clear() { this.cancel(); for (const P of [chips, sparks]) { P.life.fill(0); P.live = 0; P.mesh.visible = false; } },
+    cancel(i) { for (const f of falls) if (f.live && (i === undefined || f.i === i)) end(f); if (i === undefined) for (const k of shakes) settle(k); },
+    clear() { for (const f of falls) f.done = null; this.cancel(); for (const P of [chips, sparks]) { P.life.fill(0); P.live = 0; P.mesh.visible = false; } },
     update(dt) { fly(chips, dt); fly(sparks, dt); quake(dt); play(dt); },
     /** For the tests: what is being played now. */
     playing: () => falls.filter((f) => f.live).map((f) => ({ i: f.i, kind: f.kind, waiting: f.wait > 0, t: f.t })),

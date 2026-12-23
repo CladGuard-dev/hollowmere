@@ -2002,6 +2002,8 @@ const workScene=makeWorkScene({scene,hW,W,hidden:hiddenProps,propAt,redraw:i=>{o
   lookOf:k=>{const b=/^belt:(\w+):(\d)$/.exec(k);return b?{piece:b[1],tier:+b[2]}:ensureItem(k).look},
   here:()=>pl.g.position,quality:()=>({low:Q===QT.low,calm:!!calmQuery?.matches})}),works=workScene.works;
 const paidOff=()=>workScene.paid('me',pl);
+/* frames stop in a hidden tab, so what was half played is dropped on the way back */
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)workScene.resume()});
 /* on your own, what you are doing is P.act */
 function offlineWork(){const a=P.act;if(!a||P.path.length)return null;
   if(a.type==='light')return{skill:'firemaking',tool:null,x:P.x,y:P.y};
