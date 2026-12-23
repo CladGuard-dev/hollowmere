@@ -302,9 +302,15 @@ export function makeAdvisor(data, find) {
   }
   const strongest0 = (list) => [...list].sort((a, b) => b.ammo.rangedStrength - a.ammo.rangedStrength)[0]?.key ?? null;
 
+  function wardenry() {
+    return { title: 'Contracts from the Warden Masters', xp: 'each kill pays its hitpoints', place: placed({ mon: 'field_rat' }),
+      step: { do: 'fight', npc: 'field_rat', text: 'Speak to Warden Garrick in Thistlecombe, take a contract and hunt what he names' } };
+  }
+
   function advise(skill, st) {
     if (GATHER_SKILLS.includes(skill)) return gathering(st, skill);
     if (skill === 'farming') return farming(st);
+    if (skill === 'wardenry') return wardenry();
     if (['attack', 'strength', 'defence', 'hitpoints', 'ranged', 'magic'].includes(skill)) return combat(st, skill);
     return processing(st, skill);
   }

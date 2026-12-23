@@ -4,6 +4,7 @@
 // head, jaw, tail, torso (breathes), body (squashes), core (pulses), orbit (spins), legs, arms, wings, segs.
 import { pack, tone, FUR, HIDE, HORN, WET, SKIN, CLOTH, GLOW } from './kit.js';
 import { BOSS_LOOK } from './bosses.js';
+import { wardenSpecies } from './warden-creatures.js';
 
 const LISTS = { legs: 1, arms: 1, wings: 1, segs: 1 };
 
@@ -584,6 +585,8 @@ function bossSpecies(look) {
   }
   return { ...base, bones, scale: (base.scale ?? 1) * look.scale };
 }
+
+Object.assign(SPECIES, wardenSpecies({ eyes, teeth, coat, legs4, limb, paw, claws }));
 
 const built = new Map();
 function species(kind) {

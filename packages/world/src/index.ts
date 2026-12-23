@@ -142,12 +142,13 @@ export class World {
 
 export type MonsterKind =
   | 'mudling' | 'sheep' | 'boar' | 'thornwolf' | 'cave_grub' | 'duskbear' | 'weavespider' | 'basilisk' | 'rune_moth'
-  | 'wyvern' | 'aether_wisp' | 'shadow_stalker' | 'wraith' | 'gloomdrake' | 'void_beast' | 'stone_warden' | 'courtyard_rat' | 'cellar_rat' | BossKind;
+  | 'wyvern' | 'aether_wisp' | 'shadow_stalker' | 'wraith' | 'gloomdrake' | 'void_beast' | 'stone_warden' | 'courtyard_rat' | 'cellar_rat' | BossKind
+  | 'field_rat' | 'moss_sprite' | 'crypt_shambler' | 'quarry_golem' | 'crag_falcon' | 'deepwild_poacher';
 export interface MonsterSpawn { kind: MonsterKind; x: number; y: number }
 
 type Pos = { x: number; y: number };
 /** Creatures that attack only when hit first. Mirrors the game data. */
-const PASSIVE = new Set<MonsterKind>(['mudling', 'sheep', 'boar', 'courtyard_rat', 'cellar_rat']);
+const PASSIVE = new Set<MonsterKind>(['mudling', 'sheep', 'boar', 'courtyard_rat', 'cellar_rat', 'field_rat', 'moss_sprite']);
 /** Aggressive creatures keep this far from roads, so travelling is safe and leaving the road is the risk. */
 const ROAD_BERTH = 8;
 /** How far from a settlement's edge aggressive creatures must stay. */
@@ -267,6 +268,40 @@ function placeMonsters(world: World, seed: number, count: number): MonsterSpawn[
     return TIER_MONSTERS[tier - 1]!;
   };
 
+  /*
+   * The grounds of the creatures the Warden Masters send you after. Added after everything else, from their own
+   * random stream, so no older creature moves and every older id stays what it was.
+   */
+  function wardenCamps() {
+    let z = (seed ^ 0x57a2d) >>> 0;
+    const own = () => {
+      z = (Math.imul(z, 1664525) + 1013904223) >>> 0;
+      return z / 4294967296;
+    };
+    const at = (name: string) => settlements.find((s) => s.name === name) ?? start;
+    const camps = (kind: MonsterKind, centre: Pos, min: number, max: number, want: number, size = 6, deep = false) => {
+      for (let tr = 0, have = 0; have < want && tr < 6000; tr++) {
+        const a = own() * 6.28, d = min + own() * (max - min);
+        const x = Math.round(centre.x + dcos(a) * d), y = Math.round(centre.y + dsin(a) * d);
+        if (y < deepwildY !== deep) continue;
+        for (let k = 0, n = 0; k < size * 4 && n < size && have < want; k++) {
+          const i = x + (k ? Math.floor(own() * 11) - 5 : 0), j = y + (k ? Math.floor(own() * 11) - 5 : 0);
+          if (j < deepwildY !== deep || !open(i, j)) continue;
+          if (PASSIVE.has(kind) ? nearTown(i, j, 3) : nearWay[j * W + i] || nearTown(i, j, TOWN_BERTH) || gentle(i, j)) continue;
+          add(kind, i, j), n++, have++;
+        }
+      }
+    };
+    for (const home of ['Thistlecombe', 'Fernwick']) {
+      camps('field_rat', at(home), at(home).r + 4, at(home).r + 26, 18);
+      camps('moss_sprite', at(home), at(home).r + 8, at(home).r + 34, 18);
+    }
+    camps('crypt_shambler', at('Thistlecombe'), at('Thistlecombe').r + 24, at('Thistlecombe').r + 90, 30);
+    camps('quarry_golem', at('Stonereach'), at('Stonereach').r + 16, at('Stonereach').r + 70, 36, 5);
+    camps('crag_falcon', at('Kestrelgate'), at('Kestrelgate').r + 16, at('Kestrelgate').r + 80, 30, 4);
+    camps('deepwild_poacher', { x: at('Kestrelgate').x, y: deepwildY - 40 }, 0, 90, 36, 4, true);
+  }
+
   // The first creatures a new player meets.
   for (const [kind, minD, maxD, want] of [['mudling', 11, 23, 10], ['sheep', 20, 50, 12], ['boar', 30, 70, 12], ['mudling', 40, 80, 12]] as const) {
     for (let n = 0, tr = 0; n < want && tr < 4000; tr++) {
@@ -337,6 +372,7 @@ function placeMonsters(world: World, seed: number, count: number): MonsterSpawn[
     if (beside) m.x += beside[0], m.y += beside[1], taken.add(m.y * W + m.x);
   }
   if (warden) out.push({ kind: 'stone_warden', x: warden[0], y: warden[1] });
+  wardenCamps();
   // Quest bosses go last and take no dice, so nothing before them moves. Each wants a clear patch round it.
   const clear = (x: number, y: number) => [-1, 0, 1].every((dy) => [-1, 0, 1].every((dx) => open(x + dx, y + dy) && !obj(x + dx, y + dy)));
   const obj = (x: number, y: number) => world.object(x, y);

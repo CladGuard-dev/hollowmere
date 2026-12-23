@@ -243,7 +243,7 @@ describe('collision and paths', () => {
 
 describe('monster spawns', () => {
   let m: MonsterSpawn[];
-  const AGGRESSIVE = (k: MonsterKind) => !['mudling', 'sheep', 'boar', 'courtyard_rat', 'cellar_rat'].includes(k);
+  const AGGRESSIVE = (k: MonsterKind) => !['mudling', 'sheep', 'boar', 'courtyard_rat', 'cellar_rat', 'field_rat', 'moss_sprite'].includes(k);
   beforeAll(() => {
     m = spawnMonsters(w);
   });
