@@ -29,15 +29,15 @@ function sample(k) {
  * `walk` 0..1 and `phase` as given to the walk pose; `k` is the progress of the current strike (1 or more:
  * standing ready in a fight), or null when not fighting.
  */
-export function poseStaff(f, walk, phase, k = null) {
+export function poseStaff(f, walk, phase, k = null, run = 0) {
   const staff = f.weapon, R = f.arms[1], L = f.arms[0];
   if (k === null) { // carried upright, the foot just clear of the ground; raised a little on the move
-    R.sh.rotation.x = Math.sin(phase) * 0.07 * walk;
-    R.el.rotation.x = -0.25 - walk * 0.45;
+    R.sh.rotation.x = Math.sin(phase) * (0.07 + 0.2 * run) * walk - 0.15 * run;
+    R.el.rotation.x = -0.25 - walk * 0.45 - run * 0.55;
     R.sh.rotation.z = 0.27;
     f.head.rotation.y = 0;
     staff.rotation.z = -0.27 - 0.13; // the head leans out, clear of the face
-    staff.rotation.x = 0.06 + walk * (0.05 + Math.sin(phase * 2) * 0.02) - R.sh.rotation.x - R.el.rotation.x;
+    staff.rotation.x = 0.06 + walk * (0.05 + Math.sin(phase * 2) * 0.02) + run * 0.5 - R.sh.rotation.x - R.el.rotation.x;
     return;
   }
   const v = sample(Math.min(1, Math.max(0, k)));

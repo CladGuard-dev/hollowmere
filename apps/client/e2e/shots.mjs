@@ -125,6 +125,9 @@ const ROOM = (town, kind) => `(h)=>{const s=h.settlements.find(q=>q.name===${JSO
 const AT = (name, dx, dy) => `(h)=>{const s=h.settlements.find(q=>q.name===${JSON.stringify(name)});return{x:s.x+${dx},y:s.y+${dy}}}`;
 for (const [name, town, kind] of [['room_inn', 'Hollowmere', 'inn'], ['room_bank', 'Hollowmere', 'bank'], ['room_shop', 'Hollowmere', 'shop'], ['room_smithy', 'Hollowmere', 'smithy'], ['room_elder', 'Hollowmere', 'elder'], ['room_house', 'Hollowmere', 'house'], ['room_towninn', 'Duskwater', 'inn'], ['room_cityshop', 'Aldermere', 'shop']])
   SCENES[name] = { at: ROOM(town, kind), hour: 14, yaw: 0.35, pitch: 0.95, dist: 7.5 };
+// a two-handed weapon goes on the back for work: beside the smithy's range, furnace and anvil
+for (const [name, at, eq] of [['work_cook', 'range', 'iron_twohander'], ['work_smelt', 'furnace', 'yew_longbow'], ['work_smith', 'anvil', 'iron_battleaxe']])
+  SCENES[name] = { at: ROOM('Hollowmere', 'smithy'), hour: 13, yaw: 0.7, pitch: 0.55, dist: 6.5, run: `(h)=>{h.stock(['raw_minnow','raw_minnow','raw_minnow','hammer','rust_ore','rust_ore'],[]);h.wear(['${eq}','iron_open_helm','iron_chainbody','iron_greaves',null,null,null,null]);h.work('${at}')}` };
 for (const [name, town] of [['aldermere', 'Aldermere'], ['kestrelgate', 'Kestrelgate'], ['brackenford', 'Brackenford'], ['embervale', 'Embervale'], ['stonereach', 'Stonereach'], ['thistlecombe', 'Thistlecombe']])
   SCENES[name] = { at: S(town), hour: 13, yaw: 0.7, pitch: 0.5, dist: 22 };
 // each place's landmark, looking at the building that carries it, far enough back to take in its height
