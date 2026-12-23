@@ -93,10 +93,10 @@ describe('exchange player listings', () => {
     // Seller collects 100 coins at the board.
     gp.handle(seller.p, { t: 'interact', seq: 4, objectId: b.tile, option: 0 });
     await settle();
-    expect(seller.last('listings')?.pending).toBe(100);
+    expect(seller.last('listings')?.pending).toBe(99); // 100, less the Exchange's tax
     gp.handle(seller.p, { t: 'market', seq: 5, action: 'collect' });
     await settle();
-    expect(seller.has('coins')).toBe(100);
+    expect(seller.has('coins')).toBe(99);
     expect(seller.last('listings')?.pending).toBe(0);
 
     // A fresh listing can be taken down again and the items come back.

@@ -79,7 +79,7 @@ export function drawGearIcon(g, it) {
     g.fillStyle = C;
     g.strokeStyle = OL;
     g.beginPath();
-    if (piece === 'sigil' || piece === 'blank' || piece === 'tallow') g.arc(16, 16, 10, 0, Math.PI * 2);
+    if (piece === 'tallow') g.arc(16, 16, 10, 0, Math.PI * 2);
     else { g.moveTo(16, 4); g.lineTo(23, 18); g.lineTo(16, 28); g.lineTo(9, 18); g.closePath(); }
     g.fill(); g.stroke();
     return;

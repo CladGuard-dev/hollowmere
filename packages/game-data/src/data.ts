@@ -118,6 +118,7 @@ const gem = () => drop('rough_gem', 1 / 200);
  * 3. Value comes as coins, a little cooked food, ammunition, orbs or a rare component a player makes something from.
  */
 export const npcs: In<typeof Npc>[] = [
+  { key: 'courtyard_rat', name: 'Courtyard rat', combatLevel: 1, hitpoints: 4, attack: 1, defence: 1, maxHit: 1, attackSpeedTicks: 6, aggressive: false, respawnTicks: 8, drops: [drop('coins', 1, 2, 5)] },
   { key: 'mudling', name: 'Mudling', combatLevel: 3, hitpoints: 6, attack: 2, defence: 1, maxHit: 1, attackSpeedTicks: 5, aggressive: false, respawnTicks: 18, drops: [drop('coins', 1, 4, 9), drop('minnow', 0.1), gem()], weakness: 'fire' },
   { key: 'thornwolf', name: 'Thornwolf', combatLevel: 12, hitpoints: 16, attack: 12, defence: 9, maxHit: 3, attackSpeedTicks: 4, aggressive: true, respawnTicks: 28, drops: [drop('coins', 1, 9, 25), drop('wolfpelt_hide', 0.4), drop('leather_hide', 0.3), drop('bronze_dagger', 1 / 80)], weakness: 'fire' },
   { key: 'cave_grub', name: 'Cave grub', combatLevel: 21, hitpoints: 28, attack: 20, defence: 18, maxHit: 5, attackSpeedTicks: 5, aggressive: true, respawnTicks: 28, drops: [drop('coins', 1, 20, 45), drop('pike', 0.1), drop('iron_longsword', 1 / 50)], weakness: 'fire', resist: 'earth' },

@@ -32,6 +32,7 @@ try {
   await api('/auth/verify-email', { token: await token(u.email) });
   const sql = (q) => execFileSync('psql', [process.env.DATABASE_URL, '-v', 'ON_ERROR_STOP=1', '-qtAc', q], { encoding: 'utf8' });
   const cid = `(SELECT c.id FROM characters c JOIN accounts a ON a.id = c.account_id WHERE a.display_name = '${u.name}')`;
+  sql(`DELETE FROM character_deeds WHERE deed = 'E00'`); // a village character, not a newcomer
   const world = loadWorld();
   placeAetherVeins(world);
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/opt/pw-browsers/chromium', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
@@ -97,6 +98,17 @@ try {
   await wait(() => globalThis.HOLLOWMERE_DEBUG.slot('raw_aether') >= 0);
   console.log('✓ raw aether mined from a vein');
   await shot('phone_1_aether_vein');
+
+  /* the sigils, side by side in the pack */
+  sql(`DELETE FROM item_slots WHERE character_id = ${cid} AND container = 'inventory'`);
+  ['sigil_blank', 'sigil_splash', 'sigil_pierce', 'sigil_leech', 'sigil_swift', 'sigil_save'].forEach((k, i) => give('inventory', i, k));
+  await enter(phone, beside);
+  await tab('pack');
+  await shot('phone_7_sigil_pack');
+  sql(`DELETE FROM item_slots WHERE character_id = ${cid} AND container = 'inventory'`);
+  ['ember_shard', 'astral_shard'].forEach((k, i) => give('inventory', i, k, 400));
+  ['sigil_splash', 'sigil_leech', 'sigil_swift', 'wraith_wick', 'fierce_fire_vial'].forEach((k, i) => give('inventory', 3 + i, k));
+  ['sigil_pierce', 'sigil_save'].forEach((k, i) => give('inventory', 9 + i, k));
 
   /* spells against a creature */
   const wolf = spawnMonsters(walkable).find((m) => m.kind === 'thornwolf' && [1, 2, 3, 4].every((d) => walkable.passable(m.x - d, m.y)));
