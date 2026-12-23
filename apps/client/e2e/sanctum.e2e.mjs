@@ -135,6 +135,12 @@ try {
         const p = await scene(screen, god === 'shadow' ? [CROSSFIRE.x, CROSSFIRE.y + 11] : [wing.arrive.x, wing.arrive.y + 1], [...BLADE(god), ...worn.map(([item, at]) => ['equipment', item, 1, at]), ['inventory', 'sanctum_key', 1]]);
         await view(p, { yaw: 0.35, pitch: 0.4, dist: 5 });
         await shot(p, `${tag}-${god}-armour`);
+        if (god === 'storm') {
+          // boots sit where the chat box is on a phone: put it away and come closer for this one
+          await p.evaluate(() => { document.getElementById('chat').style.display = 'none'; });
+          await view(p, { yaw: 0.25, pitch: 0.3, dist: 3.6 });
+          await shot(p, `${tag}-storm-boots`);
+        }
         await p.context().close();
       }
       if (want('sword')) {
