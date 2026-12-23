@@ -3,6 +3,24 @@ import type { Deed } from './schema.js';
 
 /** Renown paid by each kind of deed. Only deeds give Renown; tasks, discoveries and achievements give Favour. */
 export const RENOWN_BY_TIER = { errand: 1, tale: 3, saga: 6 } as const;
+/** The starter courtyard's deed, and the guide who gives it. New characters start with it running. */
+export const COURT_DEED = 'E00';
+export const COURT_GUIDE = { npc: 'wren', home: "Wayfarer's Reach" } as const;
+/** What the guide says when asked again, for each step that is not a conversation. */
+export const COURT_HINTS: readonly string[] = [
+  '',
+  'The ash trees are just east of me. Tap one and keep at it.',
+  "Tap the logs in your pack and choose Light. Stand on open ground, and don't mind if the first spark fails.",
+  'The spring is to the south-east. Tap the ripples.',
+  'The fire pit is by the spring. Tap it with the fish in your pack.',
+  'The tin is in the rocks to the west. Tap one.',
+  'The furnace is just north of the rocks. Tap it with the ore in your pack.',
+  'Stand by the anvil, tap it, and choose the tin dagger.',
+  'Tap the dagger in your pack to wield it.',
+  'The pen is north of me. Tap a rat, then tap whatever it leaves behind.',
+  'The chest is up by the gate. Tap it, then tap something in your pack to put it away.',
+  'Open your Journal and choose Quests. It tells you what each job needs, and can pin it on your map.',
+];
 /** What all hundred deeds in the design add up to. */
 export const MAX_RENOWN = 280;
 
@@ -27,6 +45,27 @@ export function deedNeeds(deed: Deed, s: DeedStanding): DeedNeed[] {
  * skills and places; a deed that is not built is not listed, so the journal never shows an empty entry.
  */
 export const deeds: z.input<typeof Deed>[] = [
+  {
+    id: COURT_DEED, name: "The Wayfarer's Arrival", tier: 'errand', giver: COURT_GUIDE,
+    offer: ['Never had a proper welcome, had you? My yard is open: show me you can feed and arm yourself.'],
+    items: [{ tool: 'axe', label: 'A hatchet' }, { tool: 'net', label: 'A small net' }, { tool: 'tinderbox', label: 'A tinderbox' }, { tool: 'pickaxe', label: 'A pickaxe' }],
+    steps: [
+      { text: 'Talk to Wren the Guide', check: { kind: 'talk', ...COURT_GUIDE }, lines: ['Wren: There you are! The carter said a traveller was coming.', "Wren: Drag to look about you, pinch to come closer, and tap where you want to walk. Your belt already carries what a traveller can't do without.", 'Wren: Nobody goes through that gate who cannot feed themselves. Chop me a log off one of those ash trees.'] },
+      { text: 'Chop an ash log', check: { kind: 'stat', stat: 'gather_ash_tree', gte: 1 } },
+      { text: 'Light a fire: tap the logs in your pack, then Light', check: { kind: 'stat', stat: 'fires', gte: 1 } },
+      { text: 'Catch a minnow at the spring', check: { kind: 'stat', stat: 'gather_minnow_shoal', gte: 1 } },
+      { text: 'Cook the minnow at the fire pit', check: { kind: 'stat', stat: 'cook_minnow', gte: 1 } },
+      { text: 'Mine a lump of tin ore', check: { kind: 'stat', stat: 'gather_tin_rock', gte: 1 } },
+      { text: 'Smelt a tin bar at the furnace', check: { kind: 'stat', stat: 'smelt_tin_bar', gte: 1 } },
+      { text: 'Forge a tin dagger at the anvil', check: { kind: 'stat', stat: 'make_forge_tin_dagger', gte: 1 } },
+      { text: 'Wield your tin dagger', check: { kind: 'wear', item: 'tin_dagger' } },
+      { text: 'Kill a courtyard rat in the pen, and take what it drops', check: { kind: 'stat', stat: 'kill_courtyard_rat', gte: 1 } },
+      { text: 'Put something in the bank chest by the gate', check: { kind: 'stat', stat: 'deposits', gte: 1 } },
+      { text: 'Open your Journal and look at Quests', check: { kind: 'stat', stat: 'journal_reads', gte: 1 } },
+      { text: "Tell Wren you're ready", check: { kind: 'talk', ...COURT_GUIDE }, lines: ["Wren: You can feed yourself, arm yourself and hold your own. That'll do.", 'Wren: Take this for the road. The gate is yours: go up to Hollowmere and find Elder Mabry, in the south-east of the village.'] },
+    ],
+    reward: { coins: 100, items: [['tin_open_helm', 1], ['tin_buckler', 1], ['minnow', 5]] },
+  },
   {
     id: 'E02', name: 'Copper and Grit', tier: 'errand', giver: { npc: 'inn', home: 'Cinderlea' },
     offer: ['Every stove in Cinderlea has gone hungry since the pit crew walked off.', 'The copper seam is a day\'s trudge, but there is good tin just up the road. Cut some out and bring it to me, and the village will remember who did.'],

@@ -44,6 +44,8 @@ export interface GeneratedWorld {
   warden: [number, number] | null;
   /** The four elemental shrines: [x, y, element]. */
   shrines: [number, number, 'air' | 'fire' | 'earth' | 'water'][];
+  /** What the starter courtyard was laid over: [tile index, tile, object, reach]. Creature placing reads it. */
+  beforeCourt: [number, number, WorldObject | null, number][];
   dirName(x: number, y: number): string;
 }
 export const WORLD_W: number;
@@ -56,3 +58,4 @@ export function dcos(a: number): number;
 export function dirNameFrom(x: number, y: number): (x: number, y: number) => string;
 /** Builds the world from scratch: seconds of work, done at build time. Load it with decodeWorld instead. */
 export function generateWorld(W?: number, H?: number): GeneratedWorld;
+export declare const COURT: { dx: number; dy: number; west: number; east: number; north: number; south: number; gateDx: number; name: string };

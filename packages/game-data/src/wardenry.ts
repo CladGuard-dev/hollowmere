@@ -3,10 +3,6 @@
  * A contract names one kind of creature; every kill of it pays Wardenry XP equal to its hitpoints, and finishing
  * one pays Bounty Marks. The server (engine/wardenry.ts) is the only judge of all of it.
  */
-import type { z } from 'zod';
-import type { Item } from './schema.js';
-
-type In<T extends z.ZodTypeAny> = z.input<T>;
 type Weakness = 'fire' | 'water' | 'air' | 'earth';
 
 /** The creatures contracts brought with them: key, name, level, weakness, whether it attacks on sight. */
@@ -18,11 +14,6 @@ export const WARDEN_CREATURES = [
   { key: 'crag_falcon', name: 'Crag falcon', level: 30, weakness: 'earth', aggressive: true },
   { key: 'deepwild_poacher', name: 'Deepwild poacher', level: 44, weakness: 'water', aggressive: true },
 ] as const satisfies readonly { key: string; name: string; level: number; weakness: Weakness; aggressive: boolean }[];
-
-export const wardenItems: In<typeof Item>[] = [
-  { key: 'raw_aether', name: 'Raw Aether', value: 12, stackable: true, look: { family: 'misc', material: 'aether', tier: 1, piece: 'aether' } },
-  { key: 'tallow', name: 'Tallow', value: 9, stackable: true, look: { family: 'misc', material: 'tallow', tier: 1, piece: 'tallow' } },
-];
 
 export type MasterId = 'garrick' | 'maren' | 'orin' | 'vex' | 'high_warden';
 export interface Target {

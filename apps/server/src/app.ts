@@ -14,7 +14,7 @@ import { createTokenService } from './auth/tokens.js';
 import { createAuthService } from './auth/service.js';
 import { registerAuthRoutes } from './auth/routes.js';
 import { registerGateway } from './ws/gateway.js';
-import { World } from '@hollowmere/world';
+import { World, courtyardOf, inCourtyard } from '@hollowmere/world';
 import { GameEngine } from './engine/engine.js';
 import { createPersistence } from './engine/persistence.js';
 import { Gameplay } from './engine/gameplay.js';
@@ -24,9 +24,12 @@ import { Fair } from './engine/fair.js';
 import { createFairStore } from './engine/fairStore.js';
 import { createWardenStore } from './engine/wardenStore.js';
 import { Wardenry } from './engine/wardenry.js';
+import { Magic } from './engine/magic.js';
+import { createMagicStore } from './engine/magicStore.js';
 import { createProgressService } from './engine/progress.js';
 import { createFarmingService } from './engine/farming.js';
 import { createQuestService } from './engine/quests.js';
+import { createStandingService } from './engine/standing.js';
 import { createDeedService } from './engine/deeds.js';
 import { createListingsService } from './engine/listings.js';
 import { createPrefsService } from './engine/prefs.js';
@@ -64,7 +67,7 @@ export async function buildApp(cfg: Config) {
   await redis.connect().catch((err) => app.log.error({ err }, 'redis unreachable at start'));
   const mailer = createMailer(cfg.SMTP_URL, cfg.MAIL_FROM);
   const tokens = createTokenService(cfg.JWT_SECRET, cfg.ACCESS_TOKEN_TTL_S);
-  const auth = createAuthService({ db, mailer, tokens, publicOrigin: cfg.PUBLIC_ORIGIN, refreshTtlS: cfg.REFRESH_TOKEN_TTL_S, spawn: world.spawn, onMailError: (err, accountId) => app.log.error({ err, accountId }, 'could not send mail') });
+  const auth = createAuthService({ db, mailer, tokens, publicOrigin: cfg.PUBLIC_ORIGIN, refreshTtlS: cfg.REFRESH_TOKEN_TTL_S, arrival: courtyardOf(world.data).spawn, onMailError: (err, accountId) => app.log.error({ err, accountId }, 'could not send mail') });
 
   await app.register(helmet, { contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } } });
   await app.register(cors, { origin: [cfg.PUBLIC_ORIGIN, ...(cfg.EXTRA_ORIGINS ?? [])], credentials: true, methods: ['GET', 'POST'] });
@@ -80,13 +83,13 @@ export async function buildApp(cfg: Config) {
   await app.register(rateLimit, { keyGenerator: ipOf, skipOnError: true, global: true, max: 120, timeWindow: '1 minute', redis, nameSpace: 'hm:rl:' });
   await app.register(websocket, { options: { maxPayload: 4096 } });
 
-  const store = createPersistence(db, { spawn: world.spawn, crops: gameData.cropMap, stuck: (x, y) => !world.passable(x, y) });
+  const store = createPersistence(db, { spawn: world.spawn, crops: gameData.cropMap, stuck: (x, y) => !world.passable(x, y) || inCourtyard(courtyardOf(world.data), x, y) });
   const engine = new GameEngine(world, store, app.log);
   const items = createItemService(db, gameData);
   const access = createAccessCheck(db);
   const chatLog = createChatLog();
   const reports = createReportsService(db, access, chatLog);
-  const gameplay = new Gameplay(engine, items, gameData, Math.random, store, createProgressService(db), createFarmingService(db), createQuestService(db), createListingsService(db), reports, (action, actor, target, data) => audit(db, action, { actor, data, ...(target === undefined ? {} : { target }) }), createPrefsService(db), createDeedService(db));
+  const gameplay = new Gameplay(engine, items, gameData, Math.random, store, createProgressService(db), createFarmingService(db), createQuestService(db), createListingsService(db), reports, (action, actor, target, data) => audit(db, action, { actor, data, ...(target === undefined ? {} : { target }) }), createPrefsService(db), createDeedService(db), createStandingService(db));
   engine.hooks = gameplay;
   gameplay.tradeLog = createTradeLog(db);
   // a hint on a screen is not worth refusing to start over
@@ -95,6 +98,7 @@ export async function buildApp(cfg: Config) {
   await gameplay.revel.start();
   gameplay.fair = new Fair(engine, gameplay, items, gameData, createFairStore(db));
   gameplay.wardenry = new Wardenry(engine, gameplay, gameData, createWardenStore(db));
+  gameplay.magic = new Magic(engine, gameplay, items, gameData, createMagicStore(db));
   registerAuthRoutes(app, auth, { secureCookies: cfg.NODE_ENV === 'production', loginLimit: cfg.LOGIN_RATE_LIMIT, sameSite: cfg.COOKIE_SAMESITE, clientIp: ipOf });
   gateway = registerGateway(app, tokens, engine, store, WORLD_SEED, gameplay, access, chatLog);
   const { online } = gateway;

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
-import {
+import { courtyardOf, inCourtyard,
   World, decodeWorld, encodeWorld, generateWorld, inDeepwild, deepwildLevel, spawnMonsters, GENTLE_RADIUS, TILE, WORLD_W, WORLD_H,
   type GeneratedWorld, type MonsterKind, type MonsterSpawn,
 } from '../src/index.js';
@@ -243,7 +243,7 @@ describe('collision and paths', () => {
 
 describe('monster spawns', () => {
   let m: MonsterSpawn[];
-  const AGGRESSIVE = (k: MonsterKind) => !['mudling', 'sheep', 'boar', 'field_rat', 'moss_sprite'].includes(k);
+  const AGGRESSIVE = (k: MonsterKind) => !['mudling', 'sheep', 'boar', 'field_rat', 'moss_sprite', 'courtyard_rat'].includes(k);
   beforeAll(() => {
     m = spawnMonsters(w);
   });
@@ -251,7 +251,10 @@ describe('monster spawns', () => {
     expect(spawnMonsters(w)).toEqual(m);
     expect(m.length).toBeGreaterThanOrEqual(5000);
     expect(m.length).toBeLessThanOrEqual(6000);
-    expect(m.every((s) => w.passable(s.x, s.y) && d.reach[s.y * d.W + s.x])).toBe(true);
+    // The courtyard's rats are walled in with the new arrivals, so no road leads to them.
+    const court = courtyardOf(d);
+    expect(m.every((s) => w.passable(s.x, s.y) && (s.kind === 'courtyard_rat' ? inCourtyard(court, s.x, s.y) : d.reach[s.y * d.W + s.x]))).toBe(true);
+    expect(m.filter((s) => inCourtyard(court, s.x, s.y)).every((s) => s.kind === 'courtyard_rat')).toBe(true);
     expect(new Set(m.map((s) => s.y * d.W + s.x)).size).toBe(m.length);
     expect(m.filter((s) => s.kind === 'stone_warden')).toHaveLength(1);
   });
@@ -307,6 +310,10 @@ describe('settlement dressing', () => {
   it('lets every shopkeeper, banker and craft station be walked up to', () => {
     const reach = new Uint8Array(d.W * d.H), q = [w.spawn.y * d.W + w.spawn.x];
     reach[q[0]!] = 1;
+    // The starter courtyard is shut to the rest of the map: what stands in it is walked up to from where an arrival wakes.
+    const inside = courtyardOf(d).spawn;
+    reach[inside.y * d.W + inside.x] = 1;
+    q.push(inside.y * d.W + inside.x);
     for (let i = 0; i < q.length; i++) for (const [a, b] of sides) {
       const x = q[i]! % d.W + a, y = Math.floor(q[i]! / d.W) + b;
       if (x >= 0 && y >= 0 && x < d.W && y < d.H && !reach[y * d.W + x] && w.passable(x, y)) { reach[y * d.W + x] = 1; q.push(y * d.W + x); }
@@ -322,5 +329,50 @@ describe('settlement dressing', () => {
       if (!ok) shut.push(`${o.t}${'k' in o ? `:${o.k}` : ''} ${x},${y}`);
     }
     expect(shut).toEqual([]);
+  });
+});
+
+describe('pathTo a tile that cannot be reached', () => {
+  it('walks as near as it can get, and says no when it can get no nearer', () => {
+    const world = w, W = w.W, s = w.spawn;
+    // a wall or water tile near the spawn with nothing standable beside it, or a shut-off pocket
+    const shut = new Set<number>();
+    for (let y = s.y - 1; y <= s.y + 1; y++) for (let x = s.x + 5; x <= s.x + 7; x++) shut.add(y * W + x);
+    world.overlay = shut;
+    const path = world.pathTo(s.x, s.y, s.x + 6, s.y)!;
+    expect(path).not.toBeNull();
+    const end = path.at(-1)!;
+    const [ex, ey] = [end % W, Math.floor(end / W)];
+    expect(world.passable(ex, ey)).toBe(true);
+    expect(Math.hypot(ex - (s.x + 6), ey - s.y)).toBeLessThanOrEqual(2.3);
+    expect(world.pathTo(ex, ey, s.x + 6, s.y)).toBeNull();
+    world.overlay = null;
+    world.overlay = null;
+  });
+});
+
+describe("Wayfarer's Reach", () => {
+  let c: ReturnType<typeof courtyardOf>;
+  beforeAll(() => {
+    c = courtyardOf(d);
+  });
+  it('is walled all round with one gate, which leads out to the world', () => {
+    for (let x = c.x0; x <= c.x1; x++) for (const y of [c.y0, c.y1]) expect(w.passable(x, y), `${x},${y}`).toBe(false);
+    for (let y = c.y0; y <= c.y1; y++) for (const x of [c.x0, c.x1]) expect(w.passable(x, y), `${x},${y}`).toBe(false);
+    expect(w.object(c.gate.x, c.gate.y)?.t).toBe('gate');
+    expect(d.reach[c.outside.y * d.W + c.outside.x]).toBeTruthy();
+    expect(d.reach[c.spawn.y * d.W + c.spawn.x]).toBeFalsy();
+  });
+  it('is still there after creatures are placed on the map without it', () => {
+    spawnMonsters(w);
+    expect(w.passable(c.x0, c.y0)).toBe(false);
+    expect(w.object(c.gate.x, c.gate.y)?.t).toBe('gate');
+  });
+  it('keeps every station within a short walk of the guide', () => {
+    for (const [name, [x, y]] of Object.entries(c.marks)) {
+      const path = w.pathTo(c.spawn.x, c.spawn.y, x, y);
+      expect(path, name).not.toBeNull();
+      expect(path!.length, name).toBeLessThanOrEqual(18);
+    }
   });
 });

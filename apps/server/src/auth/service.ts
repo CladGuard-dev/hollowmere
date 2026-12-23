@@ -1,8 +1,9 @@
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
+import { COURT_DEED } from '@hollowmere/game-data';
 import { isReservedName, xpForLevel, type AccountMode, type Look } from '@hollowmere/shared';
 import type { Db } from '../db/client.js';
-import { accounts, characters, characterSkills, emailTokens, itemSlots, refreshTokens } from '../db/schema.js';
+import { accounts, characters, characterSkills, emailTokens, itemSlots, refreshTokens, characterDeeds } from '../db/schema.js';
 import { burnPasswordTime, hashPassword, newToken, sha256, verifyPassword } from '../lib/crypto.js';
 import type { Mailer } from '../lib/mailer.js';
 import { audit } from '../lib/audit.js';
@@ -23,7 +24,7 @@ const LOCK_MINUTES = 15;
 const VERIFY_TTL_MS = 24 * 3600_000;
 const RESET_TTL_MS = 3600_000;
 
-export interface AuthDeps { db: Db; mailer: Mailer; tokens: TokenService; publicOrigin: string; refreshTtlS: number; spawn: { x: number; y: number }; onMailError?: (err: unknown, accountId: number) => void }
+export interface AuthDeps { db: Db; mailer: Mailer; tokens: TokenService; publicOrigin: string; refreshTtlS: number; arrival: { x: number; y: number }; onMailError?: (err: unknown, accountId: number) => void }
 export interface Issued { accessToken: string; refreshToken: string; refreshExpiresAt: Date }
 interface Meta { ip?: string | undefined; userAgent?: string | undefined }
 
@@ -79,9 +80,11 @@ export function createAuthService(d: AuthDeps) {
         if (clash.some((c) => c.email.toLowerCase() === input.email.toLowerCase())) throw new AuthError(409, 'email_taken', 'That email is already registered.');
         if (clash.length) throw new AuthError(409, 'name_taken', 'That name is taken.');
         const [acc] = await tx.insert(accounts).values({ email: input.email, passwordHash, displayName: input.displayName }).returning({ id: accounts.id });
-        const [ch] = await tx.insert(characters).values({ accountId: acc!.id, name: input.displayName, x: d.spawn.x, y: d.spawn.y, mode: input.mode ?? 'wayfarer', appearance: input.appearance ?? null }).returning({ id: characters.id });
+        const [ch] = await tx.insert(characters).values({ accountId: acc!.id, name: input.displayName, x: d.arrival.x, y: d.arrival.y, mode: input.mode ?? 'wayfarer', appearance: input.appearance ?? null }).returning({ id: characters.id });
         await tx.insert(characterSkills).values(SKILLS.map((skill) => ({ characterId: ch!.id, skill, xp: skill === 'hitpoints' ? xpForLevel(10) : 0 })));
         await tx.insert(itemSlots).values(STARTER_KIT.map(([itemKey, qty], slot) => ({ characterId: ch!.id, container: 'inventory' as const, slot, itemKey, qty })));
+        // A new arrival wakes in the starter courtyard with its deed running; finishing it opens the gate.
+        await tx.insert(characterDeeds).values({ characterId: ch!.id, deed: COURT_DEED });
         await audit(tx, 'account.register', { actor: acc!.id, data: { ip: meta.ip } });
         return acc!.id;
       });

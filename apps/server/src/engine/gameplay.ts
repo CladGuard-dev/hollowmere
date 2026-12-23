@@ -1,12 +1,13 @@
-import { VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, TICK_MS, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
-import { BOOST_MINUTES, RENOWN_BY_TIER, deedNeeds, potionText, type Deed, type GameData, type PotionEffect } from '@hollowmere/game-data';
+import { VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, ECONOMY_LIMITS, EXCHANGE_TAX_TEXT, LISTING_SLOTS, SINK, STANDING, TICK_MS, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
+import { COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, rawGoods, potionText, BOOST_MINUTES, type Deed, type GameData, type PotionEffect } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
-import { DEEPWILD_NAME, deepwildLevel, type World, type WorldObject, resourceNodeKey } from '@hollowmere/world';
+import { DEEPWILD_NAME, courtyardOf, deepwildLevel, inCourtyard, resourceNodeKey, wardedGround, WARDED, type Courtyard, type World, type WorldObject } from '@hollowmere/world';
 import type { ItemService } from '../items/service.js';
 import * as L from '../items/logic.js';
 import type { Revel } from './revel.js';
 import type { Fair } from './fair.js';
 import type { Wardenry } from './wardenry.js';
+import type { Magic } from './magic.js';
 import { createMemoryProgress, type ProgressService } from './progress.js';
 import { createMemoryFarming, type FarmingService } from './farming.js';
 import { createMemoryDeeds, type DeedRow, type DeedService } from './deeds.js';
@@ -19,6 +20,8 @@ import { createMemoryReports, type ReportsService } from '../forum/reports.js';
 import { Combat, type Style, type Monster } from './combat.js';
 import { beltTools } from './belt.js';
 import { checkedFilter, createMemoryPrefs, type PrefsService } from './prefs.js';
+import { createMemoryStanding, type StandingService } from './standing.js';
+import { createPace, createTax, priceCeiling, runSink } from './economy.js';
 import { applyPreset, presetName, snapshot, type Missing, type Preset } from '../items/presets.js';
 
 /** Ground items stay private to whoever dropped them for 60 s, then everyone can see them for 60 s, then they vanish. */
@@ -31,6 +34,9 @@ export const TELEPORT_MAX_LEVEL = DEEPWILD_TELEPORT_MAX_LEVEL;
 export const TELEPORT_COMBAT_TICKS = 17;
 /** The largest quantity a shop packet can carry (see the protocol schema). */
 const MAX_SHOP_QTY = 10_000;
+/** One click gathers for this long, then the hands drop: nothing farms a fishing spot unattended all night. */
+export const GATHER_LIMIT_TICKS = Math.round((ECONOMY_LIMITS.gatherMinutes * 60_000) / TICK_MS);
+const SINK_TICKS = Math.round((SINK.everyMinutes * 60_000) / TICK_MS);
 
 /**
  * Skilling repeats until something stops it. `busy` means an attempt is still being written. `started` is reset
@@ -45,6 +51,8 @@ export interface PlayerData {
   characterId: number;
   mode: AccountMode;
   role: string;
+  /** Past the new-account limits. Once true it stays true. */
+  trusted: boolean;
   danger: boolean;
   /** The Deepwild level last told to the client (0 outside). */
   zoneLevel: number;
@@ -56,6 +64,8 @@ export interface PlayerData {
   action: Action | null;
   bankTile: number | null;
   bankPending: boolean;
+  /** The courtyard gate, while walking up to it. */
+  gateTile?: number | null;
   shopTile: number | null;
   shopKey: string | null;
   shopPending: boolean;
@@ -109,12 +119,23 @@ export class Gameplay {
   wardenry?: Wardenry;
   /** The Solstice Fair (engine/fair.ts), where the server has one. */
   fair: Fair | null = null;
+  /** Spells, Focus and the rest of the magic (engine/magic.ts), where the server has it. */
+  magic: Magic | null = null;
   private pending = new Set<Promise<unknown>>();
 
-  constructor(private readonly engine: GameEngine, private readonly items: ItemService, private readonly game: GameData, private readonly rand: () => number = Math.random, readonly modes: { emberOut(characterId: number): Promise<void>; takeLandShift?(characterId: number): boolean } = { emberOut: async () => {} }, private readonly progress: ProgressService = createMemoryProgress(), private readonly farming: FarmingService = createMemoryFarming(), private readonly quests: QuestService = createMemoryQuests(), private readonly listings: ListingsService = createMemoryListings(), private readonly reports: ReportsService = createMemoryReports(), private readonly audit: (action: string, actor: number, target: string | undefined, data: object) => Promise<void> = async () => {}, private readonly prefs: PrefsService = createMemoryPrefs(), private readonly deedStore: DeedService = createMemoryDeeds()) {
+  constructor(private readonly engine: GameEngine, private readonly items: ItemService, private readonly game: GameData, private readonly rand: () => number = Math.random, readonly modes: { emberOut(characterId: number): Promise<void>; takeLandShift?(characterId: number): boolean } = { emberOut: async () => {} }, private readonly progress: ProgressService = createMemoryProgress(), private readonly farming: FarmingService = createMemoryFarming(), private readonly quests: QuestService = createMemoryQuests(), private readonly listings: ListingsService = createMemoryListings(), private readonly reports: ReportsService = createMemoryReports(), private readonly audit: (action: string, actor: number, target: string | undefined, data: object) => Promise<void> = async () => {}, private readonly prefs: PrefsService = createMemoryPrefs(), private readonly deedStore: DeedService = createMemoryDeeds(), private readonly standing: StandingService = createMemoryStanding()) {
     this.combat = new Combat(engine, this, game, rand);
     this.market = new Market(game);
+    this.raw = rawGoods(game);
   }
+
+  /** Unworked goods: what a new account may not sell or pass on. */
+  private readonly raw: ReadonlySet<string>;
+  private readonly tax = createTax();
+  private readonly pace = createPace();
+  /** Tax taken and not yet spent by the item sink. In memory: what a restart loses has simply left the world. */
+  sinkFund = 0;
+  private sinkAt = SINK_TICKS;
 
   private get world(): World {
     return this.engine.world;
@@ -254,11 +275,13 @@ export class Gameplay {
 
   async join(p: PlayerState, characterId: number, hp: number, mode: AccountMode = 'wayfarer', role = 'player', look: Look | null = null) {
     p.look = look;
+    const trusted = role !== 'player' || await this.standing.has(p.id);
     const [inv, xp, counters, ach, storyRow, taskRows, prefs, presets, deedRows] = await Promise.all([this.items.load(characterId), this.items.xp(characterId), this.progress.loadCounters(characterId), this.progress.loadAchievements(characterId), this.quests.loadStory(characterId), this.quests.loadTasks(characterId), this.prefs.load(characterId), this.prefs.presets(characterId), this.deedStore.load(characterId)]);
     const story: StoryState = storyRow ?? { quest: 'hollowmere_story', step: 0, base: 0, done: false };
     if (!storyRow) await this.quests.saveStory(characterId, story);
-    const d: PlayerData = { characterId, mode, role, danger: false, zoneLevel: 0, pvpAt: -TELEPORT_COMBAT_TICKS, inv, xp, hp: Math.max(1, Math.min(hp, levelForXp(xp.hitpoints ?? 0))), action: null, bankTile: null, bankPending: false, shopTile: null, shopKey: null, shopPending: false, listTile: null, listPending: false, lastTpXp: 0, patchTile: null, patchPending: false, story, tasks: taskRows, deeds: new Map(deedRows.map((r) => [r.deed, r])), inEval: false, counters, ach, belt: beltTools(this.game, prefs.belt), atSett: this.world.settlementAt(p.x, p.y)?.name ?? null, groundSeen: new Set(), chain: Promise.resolve(), leaving: false, boosts: new Map() };
+    const d: PlayerData = { characterId, mode, role, trusted, danger: false, zoneLevel: 0, pvpAt: -TELEPORT_COMBAT_TICKS, inv, xp, hp: Math.max(1, Math.min(hp, levelForXp(xp.hitpoints ?? 0))), action: null, bankTile: null, bankPending: false, shopTile: null, shopKey: null, shopPending: false, listTile: null, listPending: false, lastTpXp: 0, patchTile: null, patchPending: false, story, tasks: taskRows, deeds: new Map(deedRows.map((r) => [r.deed, r])), inEval: false, counters, ach, belt: beltTools(this.game, prefs.belt), atSett: this.world.settlementAt(p.x, p.y)?.name ?? null, groundSeen: new Set(), chain: Promise.resolve(), leaving: false, boosts: new Map() };
     this.data.set(p.id, d);
+    if (this.arrival(d) && !inCourtyard(this.court, p.x, p.y)) this.engine.teleport(p.id, this.court.spawn.x, this.court.spawn.y);
     p.clevel = this.combat.combatLevel(d.xp);
     this.combat.join(p);
     if (this.modes.takeLandShift?.(characterId)) this.say(p, 'The land has shifted beneath your feet. You wake in Hollowmere, and any crops you had growing are back in your bank as seed.', 'level');
@@ -286,8 +309,11 @@ export class Gameplay {
     p.send({ t: 'skills', xp: Object.fromEntries(Object.entries(xp).map(([k, v]) => [k, Math.floor(v)])), hp: d.hp });
     const changes: [number, 'depleted' | 'fire'][] = [...[...this.depleted.keys()].map((k) => [k, 'depleted'] as [number, 'depleted']), ...[...this.fires.keys()].map((k) => [k, 'fire'] as [number, 'fire'])];
     if (changes.length) p.send({ t: 'objects', changes });
+    await this.checkStanding(p, d);
+    this.sendStanding(p, d);
     await this.fair?.join(p, d);
     await this.wardenry?.join(p, d);
+    await this.magic?.join(p, d);
   }
   async leave(id: number) {
     this.cancelTrade(id, true);
@@ -301,6 +327,7 @@ export class Gameplay {
       this.wardenry?.leave(id);
       // Queued work can queue more (a reward awards XP), so wait until the chain stops growing.
       for (let last: Promise<unknown> | null = null; last !== d.chain;) await (last = d.chain);
+      await this.magic?.leave(id, d);
     }
     this.data.delete(id);
     return d;
@@ -312,6 +339,7 @@ export class Gameplay {
     this.combat.stop(id);
     this.revel?.onMove(id);
     this.fair?.onMove(id);
+    this.magic?.onMove(id);
     if (this.trades.has(id)) this.cancelTrade(id);
     const d = this.data.get(id);
     if (d) {
@@ -389,11 +417,15 @@ export class Gameplay {
       case 'market': return this.bg(p, this.marketAction(p, d, pk));
       case 'plant': return this.plantSeed(p, d, pk.objectId, pk.seed);
       case 'talk': return this.talkTo(p, d, pk.npc, pk.home);
-      case 'deed': return this.bg(p, this.queue(p, d, async () => (pk.id ? this.deedTalk(p, d, pk.id) : this.sendDeeds(p, d))));
+      case 'deed': {
+        if (!pk.id && this.onCourtDeed(d)) this.bg(p, this.bump(p, d, 'journal_reads'));
+        return this.bg(p, this.queue(p, d, async () => (pk.id ? this.deedTalk(p, d, pk.id) : this.sendDeeds(p, d))));
+      }
       case 'taskswap': return this.bg(p, this.swapTask(p, d, pk.slot));
       case 'trade': return this.trade(p, d, pk);
       case 'fair': return this.fair?.handle(p, d, pk);
       case 'warden': return this.wardenry?.handle(p, d, pk);
+      case 'magic': return this.magic?.handle(p, d, pk);
       case 'revel':
       case 'cracker': return this.revel?.handle(p, d, pk);
       case 'pickup': return this.pickup(p, d, pk.groundId);
@@ -412,6 +444,7 @@ export class Gameplay {
     if (!s) return;
     const req = teleportTable(this.world.data.settlements).find((x) => x.name === to)?.level ?? 1;
     if (this.level(d, 'magic') < req) return this.say(p, `You need Magic level ${req} to cast the ${s.name} teleport.`, 'bad');
+    if (this.arrival(d)) return this.say(p, 'The spell will not take hold here. Finish with Wren first.', 'bad');
     const depth = deepwildLevel(this.world, p.x, p.y);
     if (depth > TELEPORT_MAX_LEVEL) return this.say(p, `The Deepwild's grip tears the spell apart at level ${depth}. Head south to level ${TELEPORT_MAX_LEVEL} or lower to teleport.`, 'bad');
     if (this.engine.tick - d.pvpAt < TELEPORT_COMBAT_TICKS) return this.say(p, "You can't teleport while someone is attacking you. Get clear for a few seconds first.", 'bad');
@@ -422,6 +455,7 @@ export class Gameplay {
         if (this.world.passable(s.x + dx, s.y + dy)) { tx = s.x + dx; ty = s.y + dy; found = true; break; }
       if (!found) return this.say(p, 'The spell fizzles — there is nowhere to land.', 'bad');
     }
+    this.magic?.leftFrom(p);
     this.combat.stop(p.id);
     d.action = null;
     this.engine.teleport(p.id, tx, ty);
@@ -440,6 +474,10 @@ export class Gameplay {
     const fire = this.fires.has(tile);
     if (!o && !fire) return this.say(p, 'There is nothing there.', 'bad');
     if (o && this.revel?.interact(p, d, tile, o)) return;
+    const rich = o && !d.trusted && (o.t === 'tree' || o.t === 'rock') ? this.game.nodes.find((n) => n.key === resourceNodeKey(o)) : undefined;
+    if (rich && rich.level >= WARDED.minLevel && wardedGround(this.world.data, tile % this.world.W, Math.floor(tile / this.world.W))) {
+      return this.say(p, `A border warden bars your way: this ground is not for new arrivals. You need ${this.standingNeeded(d)}.`, 'bad');
+    }
     if (!this.walkNextTo(p, tile)) return this.say(p, "You can't reach that.", 'bad');
     const now = this.engine.tick;
     if (fire || o?.t === 'range') d.action = { kind: 'cook', tile, started: now };
@@ -463,6 +501,11 @@ export class Gameplay {
       d.action = null;
       if (this.adjacent(p, tile, BANK_REACH) && !p.path.length) this.openShop(p, d);
       else d.shopPending = true;
+    }
+    else if (o?.t === 'gate') {
+      d.action = null;
+      d.gateTile = tile;
+      if (this.adjacent(p, tile) && !p.path.length) { d.gateTile = null; this.useGate(p, d); }
     }
     else if (o?.t === 'board') {
       d.listTile = tile;
@@ -492,6 +535,10 @@ export class Gameplay {
      finite, prices move with every unit traded and ease back toward par over time (the
      rules are in market.ts). State is in-memory, so a restart re-seeds the floor. */
   readonly market: Market;
+  private courtyard: Courtyard | null = null;
+  private get court() {
+    return (this.courtyard ??= courtyardOf(this.world.data));
+  }
   /** What things last traded at; the app gives it a database. */
   tradeLog: TradeLog = createTradeLog();
 
@@ -530,6 +577,7 @@ export class Gameplay {
   private async exchangeShop(p: PlayerState, d: PlayerData, pk: Extract<ClientPacket, { t: 'shop' }>) {
     if (d.shopTile === null || !this.adjacent(p, d.shopTile, BANK_REACH)) return this.say(p, 'You need to be at the Exchange.', 'bad');
     this.market.decay();
+    if (this.tooFast(p, d, 'deals')) return;
     if (pk.action === 'buy') {
       if (!pk.item) return;
       const item = pk.item;
@@ -564,9 +612,11 @@ export class Gameplay {
     if (pk.action === 'sell') {
       if (pk.slot === undefined) return;
       const slot = pk.slot;
-      if (!d.inv.inventory[slot]) return this.say(p, 'There is nothing there.', 'bad');
+      const offered = d.inv.inventory[slot];
+      if (!offered) return this.say(p, 'There is nothing there.', 'bad');
+      if (this.rawHeldBack(p, d, offered.item, 'sell the brokers')) return;
       const wantQty = pk.qty ?? 1;
-      type Sold = { item: string; qty: number; gain: number; e: MarketEntry; from: number; to: number };
+      type Sold = { item: string; qty: number; gain: number; tax: number; e: MarketEntry; from: number; to: number };
       let moved: Sold | null = null;
       let sold: Sold | null;
       try {
@@ -575,13 +625,16 @@ export class Gameplay {
           const st = c.inventory[slot];
           if (!st) throw new L.ItemError('empty_slot', 'There is nothing there.');
           const item = st.item;
+          // Checked again on what actually moves, in case the pack was rearranged since.
+          if (!d.trusted && this.raw.has(item)) throw new L.ItemError('not_sellable', 'New arrivals cannot sell the brokers raw goods yet.');
           const e = this.market.entry(item);
           if (!e) throw new L.ItemError('not_sellable', "The brokers won't buy that.");
           const n = Math.min(wantQty, st.qty);
           const q = this.market.quoteSell(item, e.drift, n);
           if (q.gain <= 0) throw new L.ItemError('not_sellable', 'The brokers will not pay a single coin for that.');
-          L.sellFor(this.game, c, slot, n, q.gain);
-          moved = { item, qty: n, gain: q.gain, e, from: e.drift, to: q.drift };
+          const tax = this.tax.take(d.characterId, q.gain);
+          L.sellFor(this.game, c, slot, n, q.gain - tax);
+          moved = { item, qty: n, gain: q.gain, tax, e, from: e.drift, to: q.drift };
           e.drift = q.drift;
           return moved;
         });
@@ -593,9 +646,10 @@ export class Gameplay {
       if (sold) {
         // Stock goes on the floor only once the goods have really left the pack.
         sold.e.stock += sold.qty;
+        this.sinkFund += sold.tax;
         this.bg(p, this.tradeLog.record(sold.item, Math.round(sold.gain / sold.qty), 'sold'));
         const name = this.game.itemMap.get(sold.item)?.name.toLowerCase();
-        this.say(p, `You sell ${sold.qty > 1 ? `${sold.qty} × ` : ''}${name} for ${sold.gain} coins.`, 'good');
+        this.say(p, `You sell ${sold.qty > 1 ? `${sold.qty} × ` : ''}${name} for ${sold.gain - sold.tax} coins${sold.tax ? ` (the Exchange keeps ${sold.tax} in tax)` : ''}.`, 'good');
         this.openShop(p, d);
       }
       await this.poke(p, d);
@@ -621,6 +675,7 @@ export class Gameplay {
     if (d.listTile === null || !this.adjacent(p, d.listTile, BANK_REACH)) return this.say(p, 'You need to be at the Exchange board.', 'bad');
     // Taking your own goods down and collecting stay open, so nothing is ever stranded.
     if (d.mode === 'lone_hearth' && (pk.action === 'list' || pk.action === 'buy')) return this.say(p, 'A Lone Hearth does not deal at the board. What you have, you keep or sell to the brokers.', 'bad');
+    if (pk.action !== 'collect' && this.tooFast(p, d, pk.action === 'buy' ? 'deals' : 'listings')) return;
     if (pk.action === 'list') {
       if (pk.slot === undefined || pk.qty === undefined || pk.price === undefined) return;
       const held = d.inv.inventory[pk.slot];
@@ -629,12 +684,21 @@ export class Gameplay {
       const def = this.game.itemMap.get(held.item);
       if (!def || def.tradeable === false) return this.say(p, 'That cannot be traded.', 'bad');
       if (pk.qty > held.qty) return this.say(p, `You only have ${held.qty} of those.`, 'bad');
+      if (this.rawHeldBack(p, d, held.item, 'list')) return;
+      const ceiling = priceCeiling(def.value);
+      if (pk.price > ceiling) return this.say(p, `The board will not take more than ${ceiling} coins each for that.`, 'bad');
+      if (pk.price * pk.qty > L.MAX_STACK) return this.say(p, 'That comes to more coins than anyone can carry.', 'bad');
       const mine = await this.listings.mine(d.characterId);
-      if (mine.length >= 10) return this.say(p, 'You already have 10 listings on the board. Take one down first.', 'bad');
+      const slots = d.trusted ? LISTING_SLOTS.trusted : LISTING_SLOTS.fresh;
+      if (mine.length >= slots) return this.say(p, `You already have ${slots} listings on the board. Take one down first.${d.trusted ? '' : ' New arrivals get fewer places until they have made their name.'}`, 'bad');
       // Escrow first: the items leave the pack, and only then does the listing exist —
       // a listing must never be live before its items are actually held.
       const slot = pk.slot;
-      const taken = await this.tryMutate(p, d, (c) => L.takeQty(c, slot, pk.qty!));
+      const taken = await this.tryMutate(p, d, (c) => {
+        const st = c.inventory[slot];
+        if (st && !d.trusted && this.raw.has(st.item)) throw new L.ItemError('not_sellable', 'New arrivals cannot list raw goods yet.');
+        return L.takeQty(c, slot, pk.qty!);
+      });
       if (!taken) return;
       try {
         await this.listings.create(d.characterId, p.name, taken.item, taken.qty, pk.price);
@@ -680,8 +744,9 @@ export class Gameplay {
         await this.listings.restore(row, taken);
         return this.openListings(p, d);
       }
+      const tax = this.tax.take(row.sellerId, cost);
       try {
-        await this.listings.addProceeds(row.sellerId, cost);
+        await this.listings.addProceeds(row.sellerId, cost - tax);
       } catch (err) {
         // The seller cannot be paid, so unwind the sale: goods back on the board, coins back to the buyer.
         await this.salvage(lot, async () => {
@@ -690,6 +755,7 @@ export class Gameplay {
         });
         throw err;
       }
+      this.sinkFund += tax;
       this.bg(p, this.tradeLog.record(row.item, row.price, 'board'));
       this.say(p, `You buy ${taken > 1 ? `${taken} × ` : ''}${name} for ${cost} coins.`, 'good');
       return this.openListings(p, d);
@@ -802,7 +868,7 @@ export class Gameplay {
         this.say(p, `You ${def?.look?.piece === 'potion' ? 'drink' : 'eat'} the ${def?.name.toLowerCase()}.`, 'good');
       }));
     }
-    if (action === 'equip') return this.bg(p, this.mutate(p, d, (c, xp) => L.equip(this.game, c, slot, xp)));
+    if (action === 'equip') return this.bg(p, this.mutate(p, d, (c, xp) => L.equip(this.game, c, slot, xp), () => { if (this.onCourtDeed(d)) this.bg(p, this.poke(p, d)); }));
     if (action === 'drop') {
       const def = this.game.itemMap.get(s.item);
       if (def && !def.tradeable) return this.say(p, 'You should keep that.', 'bad');
@@ -844,13 +910,18 @@ export class Gameplay {
     if (action === 'open') return this.openBank(p, d);
     if (action === 'deposit_all') return this.bg(p, this.mutate(p, d, (c) => {
       for (let i = 0; i < c.inventory.length; i++) if (c.inventory[i]) L.deposit(this.game, c, i, 'all');
-    }));
+    }, () => this.deposited(p, d)));
     if (slot === undefined) return;
-    if (action === 'deposit') return this.bg(p, this.mutate(p, d, (c) => L.deposit(this.game, c, slot, qty ?? 1)));
+    if (action === 'deposit') return this.bg(p, this.mutate(p, d, (c) => L.deposit(this.game, c, slot, qty ?? 1), () => this.deposited(p, d)));
     this.bg(p, this.mutate(p, d, (c) => L.withdraw(this.game, c, slot, qty ?? 1)));
   }
 
   /* ----- Loadouts and settings ----- */
+
+  /** Deposits are only counted on the courtyard deed: it is the one thing that asks. */
+  private deposited(p: PlayerState, d: PlayerData) {
+    if (this.onCourtDeed(d)) this.bg(p, this.bump(p, d, 'deposits'));
+  }
 
   private savePrefs(p: PlayerState, d: PlayerData, pk: Extract<ClientPacket, { t: 'prefs' }>) {
     const change = { ...(pk.quickbar === undefined ? {} : { quickbar: pk.quickbar }), ...(pk.filter === undefined ? {} : { filter: checkedFilter(pk.filter) }) };
@@ -909,10 +980,85 @@ export class Gameplay {
     return [...d.inv.inventory, ...d.inv.bank].reduce((a, s) => a + (s?.item === item ? s.qty : 0), 0);
   }
 
+  /** The starter courtyard's deed while it is still running, else null. */
+  private onCourtDeed(d: PlayerData) {
+    const r = d.deeds.get(COURT_DEED);
+    return r && !r.done ? r : null;
+  }
+
+  /**
+   * The same, but only for a new character, who is kept in the yard until it is done. An older
+   * character who chose to take it up (counter `court_visit`) comes and goes as they please.
+   */
+  private arrival(d: PlayerData) {
+    return d.counters.get('court_visit') ? null : this.onCourtDeed(d);
+  }
+
+  /** Where this character wakes after a death: a new arrival never leaves the courtyard that way. */
+  wakeAt(id: number) {
+    const d = this.data.get(id);
+    return d && this.arrival(d) ? this.court.spawn : this.world.spawn;
+  }
+
+  /** While new, the story tracker shows the courtyard's current step and where to go for it. */
+  private courtStory(d: PlayerData, row: DeedRow) {
+    const def = this.game.deedMap.get(COURT_DEED)!;
+    const step = def.steps[row.step]!;
+    const c = step.check;
+    const m = this.court.marks;
+    const at = c.kind === 'talk' || c.kind === 'deliver' ? m.guide : c.kind !== 'stat' ? null
+      : ({ gather_ash_tree: m.tree, fires: null, gather_minnow_shoal: m.pond, cook_minnow: m.fire, gather_tin_rock: m.rock, smelt_tin_bar: m.furnace, make_forge_tin_dagger: m.anvil, kill_courtyard_rat: m.pen, deposits: m.chest, journal_reads: null } as Record<string, [number, number] | null>)[c.stat] ?? null;
+    const talk = c.kind === 'talk' ? c.npc : null;
+    return { name: def.name, chapter: this.court.name, text: step.text, c: 0, n: 1, done: false, talk, lines: talk ? step.lines : [`Wren: ${COURT_HINTS[row.step]}`], past: def.steps.slice(0, row.step).map((s) => s.text), court: { at } };
+  }
+
+  private async courtTalk(p: PlayerState, d: PlayerData) {
+    await this.lendTools(p, d);
+    await this.deedTalk(p, d, COURT_DEED);
+  }
+
+  /** The guide hands out any tool gone missing, so that nobody can be stuck behind the gate. */
+  private async lendTools(p: PlayerState, d: PlayerData) {
+    const lost = ([['axe', 'tin_axe'], ['pickaxe', 'tin_pickaxe'], ['net', 'small_net'], ['tinderbox', 'tinderbox'], ['hammer', 'hammer'], ['tongs', 'tongs']] as const).filter(([kind]) => this.hasTool(d, kind) < 0);
+    if (lost.length) {
+      const { state } = await this.items.mutate(d.characterId, (cc) => { for (const [, item] of lost) if (L.freeSlots(cc) > 0) L.addToInventory(this.game, cc, item, 1); }, 'deed');
+      d.inv = state;
+      this.sendItems(p, d);
+      this.say(p, 'Wren presses the tools you are missing into your hands.', 'good');
+    }
+  }
+
+  /** Once through the courtyard, the village story carries on from where its prologue would have ended. */
+  private async graduate(p: PlayerState, d: PlayerData) {
+    const q = this.game.questMap.get(d.story.quest);
+    const next = q?.steps.findIndex((s) => s.chapter?.startsWith('Chapter 1')) ?? -1;
+    if (next > d.story.step) {
+      d.story = { quest: d.story.quest, step: next, base: 0, done: false };
+      await this.quests.saveStory(d.characterId, d.story);
+    }
+    await this.addFavour(d, 1);
+    this.say(p, 'The gate is open to you. Tap it to step out towards Hollowmere.', 'level');
+    this.sendQuests(p, d);
+  }
+
+  /** New arrivals are let out once they are done; older characters are let in until they are. */
+  private useGate(p: PlayerState, d: PlayerData) {
+    const inside = inCourtyard(this.court, p.x, p.y);
+    if (inside && this.arrival(d)) return this.say(p, 'The gate is shut fast. Wren will open it when you are ready.', 'bad');
+    if (!inside && d.deeds.get(COURT_DEED)?.done) return this.say(p, 'The gate is barred. Wren has nothing left to teach you.');
+    this.combat.stop(p.id);
+    d.action = null;
+    const to = inside ? this.court.outside : { x: this.court.gate.x, y: this.court.gate.y + 1 };
+    this.engine.teleport(p.id, to.x, to.y);
+    this.say(p, inside ? 'The gate swings shut behind you. Hollowmere lies to the north.' : "The gate grinds open and you step into Wayfarer's Reach. Tap it again to leave.", 'good');
+  }
+
   private sendQuests(p: PlayerState, d: PlayerData) {
     const q = this.game.questMap.get(d.story.quest);
     let story: Extract<ServerPacket, { t: 'quests' }>['story'] = null;
-    if (q) {
+    const arriving = this.arrival(d);
+    if (arriving) story = this.courtStory(d, arriving);
+    else if (q) {
       const past = q.steps.slice(0, d.story.step).map((s) => s.text);
       const step = q.steps[d.story.step];
       if (d.story.done || !step) story = { name: q.name, chapter: 'Epilogue', text: 'The hearth burns again. Explore Vael, clear your task board and fill your collection log.', c: 1, n: 1, done: true, talk: null, lines: [], past };
@@ -975,7 +1121,7 @@ export class Gameplay {
 
   private async evalStory(p: PlayerState, d: PlayerData) {
     const q = this.game.questMap.get(d.story.quest);
-    if (!q || d.story.done) return;
+    if (!q || d.story.done || this.arrival(d)) return;
     const step = q.steps[d.story.step];
     if (!step) return;
     const c = step.check;
@@ -1019,6 +1165,16 @@ export class Gameplay {
   }
 
   private talkTo(p: PlayerState, d: PlayerData, npc: string, home?: string) {
+    if (this.arrival(d)) {
+      if (npc === COURT_GUIDE.npc && this.npcBeside(p, npc, COURT_GUIDE.home)) this.bg(p, this.queue(p, d, () => this.courtTalk(p, d)));
+      return;
+    }
+    // An older character in the middle of the courtyard deed can ask Wren what comes next.
+    if (npc === COURT_GUIDE.npc && home === COURT_GUIDE.home) {
+      const row = this.onCourtDeed(d);
+      if (this.npcBeside(p, npc, COURT_GUIDE.home)) this.say(p, `Wren: ${row ? COURT_HINTS[row.step] || 'Ready when you are.' : 'You know your way round my yard.'}`);
+      return;
+    }
     const q = this.game.questMap.get(d.story.quest);
     if (!q || d.story.done) return;
     const step = q.steps[d.story.step];
@@ -1067,6 +1223,39 @@ export class Gameplay {
     return n;
   }
 
+  /* ----- New accounts. Until one has shown a little progress it cannot pass raw goods to anyone or work rich ground. ----- */
+
+  private totalLevel(d: PlayerData) {
+    return this.game.skills.reduce((n, s) => n + this.level(d, s.id), 0);
+  }
+  private sendStanding(p: PlayerState, d: PlayerData) {
+    p.send({ t: 'standing', trusted: d.trusted, renown: this.renownOf(d), total: this.totalLevel(d) });
+  }
+  /** Lifts the limits, once and for good, when the milestone is reached. */
+  private async checkStanding(p: PlayerState, d: PlayerData) {
+    if (d.trusted || this.renownOf(d) < STANDING.renown || this.totalLevel(d) < STANDING.totalLevel) return;
+    d.trusted = true;
+    await this.standing.grant(p.id);
+    this.sendStanding(p, d);
+    this.say(p, 'You have made your name. The wardens will let you work the rich ground, the Exchange takes your raw goods, and you may trade them freely.', 'level');
+  }
+  private standingNeeded(d: PlayerData) {
+    return `${STANDING.renown} Renown (you have ${this.renownOf(d)}) and total level ${STANDING.totalLevel} (you have ${this.totalLevel(d)})`;
+  }
+  /** Says why, and answers true, when this is raw goods in the hands of a new account. */
+  private rawHeldBack(p: PlayerState, d: PlayerData, item: string, what: string) {
+    if (d.trusted || !this.raw.has(item)) return false;
+    this.say(p, `New arrivals cannot ${what} raw goods yet. You need ${this.standingNeeded(d)}. The general store still buys them.`, 'bad');
+    return true;
+  }
+  /** Too many of one thing in a minute. */
+  private tooFast(p: PlayerState, d: PlayerData, what: 'listings' | 'deals' | 'requests') {
+    const max = what === 'listings' ? ECONOMY_LIMITS.listingsPerMinute : what === 'deals' ? ECONOMY_LIMITS.dealsPerMinute : ECONOMY_LIMITS.tradeRequestsPerMinute;
+    if (this.pace(`${what}:${d.characterId}`, max)) return false;
+    this.say(p, 'Slow down. Try that again in a moment.', 'bad');
+    return true;
+  }
+
   /* ----- Deeds: the server decides when one starts, moves on and pays. All of it runs on the player's queue. ----- */
 
   private sendDeeds(p: PlayerState, d: PlayerData) {
@@ -1099,6 +1288,11 @@ export class Gameplay {
       if (!this.npcBeside(p, def.giver.npc, def.giver.home)) return;
       const standing = { level: (skill: string) => this.level(d, skill), combat: this.combat.combatLevel(d.xp), renown: this.renownOf(d), done: (q: string) => !!d.deeds.get(q)?.done };
       if (deedNeeds(def, standing).some((n) => !n.met)) return this.say(p, `You are not ready for ${def.name}. Your journal lists what it needs.`, 'bad');
+      // Taken up by choice, so it must not lock them in. Marked before the row exists.
+      if (id === COURT_DEED) {
+        d.counters.set('court_visit', await this.progress.addCounter(d.characterId, 'court_visit', 1));
+        await this.lendTools(p, d);
+      }
       const fresh: DeedRow = { deed: id, step: 0, base: this.stepBase(d, def, 0), done: false };
       await this.deedStore.save(d.characterId, fresh);
       d.deeds.set(id, fresh);
@@ -1133,7 +1327,7 @@ export class Gameplay {
     d.deeds.set(row.deed, after);
     if (!done) {
       this.say(p, `${def.name}: ${def.steps[next]!.text}.`, 'level');
-      return this.sendDeeds(p, d);
+      return def.id === COURT_DEED ? this.sendQuests(p, d) : this.sendDeeds(p, d);
     }
     this.say(p, `Quest complete: ${def.name}! +${RENOWN_BY_TIER[def.tier]} Renown.`, 'level');
     this.sendDeeds(p, d);
@@ -1142,6 +1336,10 @@ export class Gameplay {
       await this.grantXp(p, d, skill, xp);
       this.say(p, `Quest reward: +${xp} ${skill} xp.`, 'level');
     }
+    await this.checkStanding(p, d);
+    if (!d.trusted) this.sendStanding(p, d);
+    // Only a new character's story moves on: an older one keeps their own place in it.
+    if (def.id === COURT_DEED && !d.counters.get('court_visit')) await this.graduate(p, d);
   }
 
   private async evalDeeds(p: PlayerState, d: PlayerData) {
@@ -1149,6 +1347,7 @@ export class Gameplay {
       const def = this.game.deedMap.get(row.deed);
       const c = row.done ? undefined : def?.steps[row.step]?.check;
       if (def && c?.kind === 'stat' && (d.counters.get(c.stat) ?? 0) - row.base >= c.gte) await this.advanceDeed(p, d, def, row);
+      if (def && c?.kind === 'wear' && d.inv.equipment.some((s) => s?.item === c.item)) await this.advanceDeed(p, d, def, row);
     }
   }
 
@@ -1390,6 +1589,7 @@ export class Gameplay {
       if (d.mode === 'lone_hearth' || od.mode === 'lone_hearth') return this.say(p, 'A Lone Hearth does not trade.', 'bad');
       if (this.trades.has(p.id) || this.trades.has(o.id)) return this.say(p, 'One of you is already trading.', 'bad');
       if (Math.max(Math.abs(p.x - o.x), Math.abs(p.y - o.y)) > 3) return this.say(p, 'They are too far away.', 'bad');
+      if (this.tooFast(p, d, 'requests')) return;
       this.tradeRequests.set(o.id, { from: p.id, at: Date.now() });
       o.send({ t: 'trade', state: 'requested', partner: p.name, partnerId: p.id, you: [], them: [], youOk: false, themOk: false });
       return this.say(p, `You ask ${o.name} to trade.`);
@@ -1431,6 +1631,7 @@ export class Gameplay {
       if (!held) return this.say(p, 'There is nothing there.', 'bad');
       if (this.game.itemMap.get(held.item)?.tradeable === false) return this.say(p, "You can't trade that.", 'bad');
       const mine = p.id === s.a ? s.offerA : s.offerB;
+      if (this.rawHeldBack(p, d, held.item, 'trade away')) return;
       return this.bg(p, this.mutate(p, d, (c) => L.takeQty(c, slot, pk.qty ?? 1), (taken) => {
         if (this.trades.get(p.id) !== s) {
           // The trade ended while this offer was in flight: hand the stack straight back
@@ -1443,6 +1644,10 @@ export class Gameplay {
           // stack is not the tradeable item that was checked, so it goes back too.
           this.bg(p, this.giveBack(p, d, [taken], 'trade_return'));
           return this.say(p, "You can't trade that.", 'bad');
+        }
+        if (!d.trusted && this.raw.has(taken.item)) {
+          this.bg(p, this.giveBack(p, d, [taken], 'trade_return'));
+          return this.say(p, 'New arrivals cannot trade away raw goods yet.', 'bad');
         }
         const ex = mine.find((x) => x.item === taken.item);
         if (ex) ex.qty += taken.qty;
@@ -1534,7 +1739,7 @@ export class Gameplay {
       for (const i of r.inputs) L.removeFromInventory(c, i.item, i.qty);
       L.addToInventory(this.game, c, r.output!.item, r.output!.qty);
     }, () => {
-      const verb = r.station === 'anvil' ? 'forge' : r.station === 'altar' ? 'socket the orb and make' : r.station === 'shrine' ? 'charge' : r.station === 'loom' ? 'weave' : r.skill === 'fletching' ? 'carve' : r.output!.item === 'blank_orb' ? 'cut' : 'stitch';
+      const verb = r.station === 'anvil' ? 'forge' : r.station === 'altar' ? (r.key.startsWith('inscribe') ? 'inscribe' : r.key.startsWith('socket') ? 'socket the orb and make' : 'split off') : r.station === 'shrine' ? 'charge' : r.station === 'loom' ? 'weave' : r.skill === 'fletching' ? 'carve' : r.output!.item === 'blank_orb' ? 'cut' : 'stitch';
       this.say(p, `You ${verb} ${/^[aeiou]/i.test(out.name) ? 'an' : 'a'} ${out.name}.`, 'good');
       this.bg(p, this.bump(p, d, `make_${r.key}`));
       return this.grantXp(p, d, r.skill, r.xp);
@@ -1628,6 +1833,7 @@ export class Gameplay {
     await this.evalStory(p, d);
     await this.evalTasks(p, d);
     await this.evalDeeds(p, d);
+    await this.checkStanding(p, d);
     this.sendQuests(p, d);
   }
   /** First entry into a settlement: the server pays the discovery coins and Favour. */
@@ -1665,7 +1871,12 @@ export class Gameplay {
   /** Puts an item on the ground, private to `owner` at first. */
   spawnGround(item: string, qty: number, x: number, y: number, owner: number, kept?: number) {
     const id = this.groundSeq++;
-    this.ground.set(id, { id, item, qty, x, y, owner, publicAt: this.engine.tick + GROUND_PRIVATE_TICKS, goneAt: this.engine.tick + GROUND_PRIVATE_TICKS + GROUND_PUBLIC_TICKS, ...(kept === undefined ? {} : { kept }) });
+    // A new account's raw goods are never anyone else's to pick up, whether dropped or lost in a fight, or else
+    // dropping them beside a friend would be trading them.
+    const from = kept ?? owner;
+    const sealed = this.data.get(from)?.trusted === false && this.raw.has(item);
+    if (sealed) owner = from;
+    this.ground.set(id, { id, item, qty, x, y, owner, publicAt: sealed ? Infinity : this.engine.tick + GROUND_PRIVATE_TICKS, goneAt: this.engine.tick + GROUND_PRIVATE_TICKS + GROUND_PUBLIC_TICKS, ...(kept === undefined ? {} : { kept }) });
     return id;
   }
   /** Takes coins from the pack and drops them where the player fell. */
@@ -1737,6 +1948,11 @@ export class Gameplay {
         d.shopPending = false;
         if (this.adjacent(p, d.shopTile, BANK_REACH)) this.openShop(p, d);
       }
+      if (d.gateTile != null && !p.path.length) {
+        const gate = d.gateTile;
+        d.gateTile = null;
+        if (this.adjacent(p, gate)) this.useGate(p, d);
+      }
       if (d.listPending && !p.path.length && d.listTile !== null) {
         d.listPending = false;
         if (this.adjacent(p, d.listTile, BANK_REACH)) this.bg(p, this.openListings(p, d));
@@ -1747,8 +1963,27 @@ export class Gameplay {
       }
       this.syncGround(p, d);
     }
+    if (SINK.enabled && now >= this.sinkAt) {
+      this.sinkAt = now + SINK_TICKS;
+      this.bg(null, this.sinkRound());
+    }
     this.revel?.tick();
     this.fair?.tick();
+    this.magic?.tick();
+  }
+
+  /** The item sink's round (economy.ts), on the clock. What it destroys goes in the audit log. */
+  async sinkRound() {
+    const had = this.sinkFund;
+    this.sinkFund = 0; // tax taken while the round runs is added on top of what comes back
+    let left = 0; // a round that fails keeps nothing, so no coin can be spent twice
+    try {
+      const done = await runSink(this.game, this.market, this.listings, had);
+      left = done.fund;
+      if (Object.keys(done.destroyed).length) this.engine.log.warn({ destroyed: done.destroyed, spent: done.spent }, 'item sink');
+    } finally {
+      this.sinkFund += left;
+    }
   }
 
   private syncGround(p: PlayerState, d: PlayerData) {
@@ -1813,8 +2048,9 @@ export class Gameplay {
       const hands = a.focused ? this.game.activities.find((x) => x.node === node.key) : undefined;
       const quick = 1 + this.boost(p.id, 'gathering') / 100;
       const chance = Math.min(0.95, this.chance(lv, node.level, tier) * (hands?.chanceMultiplier ?? 1) * quick);
+      if (age >= GATHER_LIMIT_TICKS) return (d.action = null), this.say(p, 'Your arms grow heavy and you stop to rest. Click again to carry on.');
       if (a.busy || age === 0 || age % every || this.rand() > chance) return;
-      const deplete = this.rand() < node.depleteChance;
+      const deplete = this.rand() < node.depleteChance && !inCourtyard(this.court, p.x, p.y);
       const gem = node.skill === 'mining' && this.rand() < GEM_CHANCE;
       const extra = !!hands && this.rand() < hands.extraYieldChance;
       this.repeat(p, d, a, (c) => {
@@ -1832,6 +2068,8 @@ export class Gameplay {
         if (gem) this.bg(p, this.bump(p, d, 'gems'));
         this.bg(p, this.bump(p, d, `gather_${node.key}`));
         this.say(p, `You get some ${this.game.itemMap.get(node.product)?.name.toLowerCase()}.`);
+        // Nothing runs out in the courtyard, so gathering there stops at one and cannot be left running.
+        if (inCourtyard(this.court, p.x, p.y) && d.action === a) d.action = null;
         if (deplete && node.respawnTicks) {
           this.depleted.set(a.tile, this.engine.tick + node.respawnTicks);
           this.broadcastObject(a.tile, 'depleted');
@@ -1849,7 +2087,7 @@ export class Gameplay {
       if (a.kind === 'smelt' && this.hasTool(d, 'tongs') < 0) return (d.action = null), this.say(p, `You need ${TOOL_NAME.tongs}.`, 'bad');
       const r = a.kind === 'smelt' ? candidates.sort((x, y) => y.level - x.level)[0] : candidates[0];
       if (!r) return (d.action = null), this.say(p, a.kind === 'cook' ? 'You have nothing you can cook.' : 'You have no ore you can smelt.', 'bad');
-      const burnt = !!r.failItem && !!r.stopFailLevel && lv(r.skill) < r.stopFailLevel && this.rand() < burnChance(lv(r.skill), r.level, r.stopFailLevel, this.fires.has(a.tile));
+      const burnt = !inCourtyard(this.court, p.x, p.y) && !!r.failItem && !!r.stopFailLevel && lv(r.skill) < r.stopFailLevel && this.rand() < burnChance(lv(r.skill), r.level, r.stopFailLevel, this.fires.has(a.tile));
       this.repeat(p, d, a, (c) => {
         for (const i of r.inputs) L.removeFromInventory(c, i.item, i.qty);
         if (burnt) L.addToInventory(this.game, c, r.failItem!, 1);

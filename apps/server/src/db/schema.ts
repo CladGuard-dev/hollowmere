@@ -304,3 +304,16 @@ export const characterWardenry = pgTable('character_wardenry', {
   perks: jsonb('perks').$type<string[]>().notNull().default([]),
   satchel: jsonb('satchel').$type<Record<string, number>>().notNull().default({}),
 }, (t) => [check('character_wardenry_marks_ck', sql`${t.marks} >= 0`)]);
+
+/** Magic a character carries between visits: the armed spell, Focus, sockets, and what is still burning or coated. */
+export const characterMagic = pgTable('character_magic', {
+  characterId: integer('character_id').primaryKey().references(() => characters.id, { onDelete: 'cascade' }),
+  spell: smallint('spell').notNull().default(0),
+  focus: smallint('focus'),
+  sigils: jsonb('sigils').$type<string[]>().notNull().default([]),
+  wick: text('wick'),
+  wickTicks: integer('wick_ticks').notNull().default(0),
+  vial: text('vial'),
+  vialTicks: integer('vial_ticks').notNull().default(0),
+  homeReadyAt: timestamp('home_ready_at', { withTimezone: true }),
+});
