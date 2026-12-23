@@ -6,7 +6,7 @@ import rateLimit from '@fastify/rate-limit';
 import websocket from '@fastify/websocket';
 import { Redis } from 'ioredis';
 import { sql } from 'drizzle-orm';
-import { loadGameData } from '@hollowmere/game-data';
+import { loadGameData, standingRule } from '@hollowmere/game-data';
 import type { Config } from './config.js';
 import { createDb } from './db/client.js';
 import { createMailer } from './lib/mailer.js';
@@ -25,7 +25,7 @@ import { createFairStore } from './engine/fairStore.js';
 import { createProgressService } from './engine/progress.js';
 import { createFarmingService } from './engine/farming.js';
 import { createQuestService } from './engine/quests.js';
-import { createStandingService } from './engine/standing.js';
+import { createStandingService, openGate } from './engine/standing.js';
 import { createDeedService } from './engine/deeds.js';
 import { createListingsService } from './engine/listings.js';
 import { createPrefsService } from './engine/prefs.js';
@@ -85,6 +85,8 @@ export async function buildApp(cfg: Config) {
   const access = createAccessCheck(db);
   const chatLog = createChatLog();
   const reports = createReportsService(db, access, chatLog);
+  // Before anyone joins: the day enough quests are in for the gate, everyone already playing is let past it.
+  if (standingRule(gameData).open && await openGate(db)) app.log.info('the Renown gate is open');
   const gameplay = new Gameplay(engine, items, gameData, Math.random, store, createProgressService(db), createFarmingService(db), createQuestService(db), createListingsService(db), reports, (action, actor, target, data) => audit(db, action, { actor, data, ...(target === undefined ? {} : { target }) }), createPrefsService(db), createDeedService(db), createStandingService(db));
   engine.hooks = gameplay;
   gameplay.tradeLog = createTradeLog(db);

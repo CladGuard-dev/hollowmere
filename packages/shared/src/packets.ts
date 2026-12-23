@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { PROTOCOL_VERSION } from './constants.js';
-import { PRESET_SLOTS, lootFilterSchema } from './prefs.js';
+import { PRESET_SLOTS_MAX, lootFilterSchema } from './prefs.js';
 
 /**
  * WebSocket protocol. Messages are JSON objects with a short type tag `t`.
@@ -40,6 +40,8 @@ export const ClientPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('talk'), seq, npc: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40), home: z.string().max(60).optional() }),
   /** Speak to someone about a deed: take it on, or finish a step that is a conversation or a hand-over. With no id, only asks for the journal again. */
   z.object({ t: z.literal('deed'), seq, id: z.string().regex(/^[ETS]\d\d$/).optional() }),
+  /** Renown rewards (renown.ts): name this spot home, or take the Elderspire shrine's lamp. */
+  z.object({ t: z.literal('renown'), seq, action: z.enum(['home', 'lamp']) }),
   z.object({ t: z.literal('taskswap'), seq, slot: z.number().int().min(0).max(2) }),
   /** The Revel Hall: give to the chest, pull the lever, burst a balloon, or take Barnaby's welcome. */
   z.object({ t: z.literal('revel'), seq, action: z.enum(['give', 'lever', 'burst', 'gift']), item: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40).optional(), qty: z.union([z.number().int().min(1).max(2_147_483_647), z.literal('all')]).optional(), id: id.optional() }),
@@ -51,7 +53,7 @@ export const ClientPacket = z.discriminatedUnion('t', [
   /** Set the character's appearance (creation screen, or changing it later). Saved on the account. */
   z.object({ t: z.literal('appearance'), seq, look: lookSchema }),
   /** Loadouts, at a bank only: save what you wear and carry, swap to one, rename it or delete it. */
-  z.object({ t: z.literal('preset'), seq, action: z.enum(['save', 'swap', 'rename', 'delete']), slot: z.number().int().min(0).max(PRESET_SLOTS - 1), name: z.string().max(60).optional() }),
+  z.object({ t: z.literal('preset'), seq, action: z.enum(['save', 'swap', 'rename', 'delete']), slot: z.number().int().min(0).max(PRESET_SLOTS_MAX - 1), name: z.string().max(60).optional() }),
   /** Settings kept with the character: the quick bar (on or off) and the ground loot filter. */
   z.object({ t: z.literal('prefs'), seq, quickbar: z.boolean().optional(), filter: lootFilterSchema.optional() }),
 ]);
@@ -130,6 +132,8 @@ export const ServerPacket = z.discriminatedUnion('t', [
   /** The deeds this character has taken on or finished, the Renown they add up to, and what the bank holds that a deed might ask for. */
   z.object({ t: z.literal('deeds'), renown: z.number().int(), bank: z.array(z.tuple([z.string(), z.number().int()])), list: z.array(z.object({ id: z.string(), step: z.number().int(), c: z.number().int(), done: z.boolean() })) }),
   /** Whether this account is past the new-account limits, and how far along it is (economy.ts). */
+  /** What Renown has given this character: where home is, whether the week's lamp is waiting, and how the new-account gate reads today. */
+  z.object({ t: z.literal('perks'), trusted: z.boolean(), home: z.string().nullable(), lampReady: z.boolean(), gate: z.object({ renown: z.number().int(), total: z.number().int() }) }),
   z.object({ t: z.literal('standing'), trusted: z.boolean(), renown: z.number().int(), total: z.number().int() }),
   z.object({ t: z.literal('patch'), objectId: id }),
   z.object({ t: z.literal('patches'), list: z.array(z.tuple([id, z.string(), z.number(), z.number()])) }),

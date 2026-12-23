@@ -2,8 +2,8 @@
 //   node scripts/site-data.mjs     (after pnpm build) writes src/site/map-data.json and the gen blocks in guide.html
 // test/site-data.test.js runs the same functions and fails when the committed files have gone stale.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { loadGameData, METALS, WOODS, HIDES, FABRICS, TIER_LEVELS } from '@hollowmere/game-data';
-import { teleportTable, INVENTORY_SLOTS, BANK_SLOTS, TICK_MS, RUN_TILES_PER_TICK, DEEPWILD_TELEPORT_MAX_LEVEL, xpForLevel, levelForXp, teleportXp, combatXp, hitpointsXp, BELT_ALL, showStat, LISTING_SLOTS, EXCHANGE_TAX_TEXT, STANDING } from '@hollowmere/shared';
+import { loadGameData, METALS, WOODS, HIDES, FABRICS, TIER_LEVELS, standingRule } from '@hollowmere/game-data';
+import { teleportTable, INVENTORY_SLOTS, BANK_SLOTS, TICK_MS, RUN_TILES_PER_TICK, DEEPWILD_TELEPORT_MAX_LEVEL, xpForLevel, levelForXp, teleportXp, combatXp, hitpointsXp, BELT_ALL, showStat, LISTING_SLOTS, EXCHANGE_TAX_TEXT } from '@hollowmere/shared';
 import { World, spawnMonsters, deepwildLevel, DEEPWILD_BAND, loadWorld, hallOf } from '@hollowmere/world';
 
 const source = (path) => readFileSync(new URL(`../../server/src/${path}`, import.meta.url), 'utf8');
@@ -15,6 +15,7 @@ function inCode(path, pattern) {
 }
 
 const game = loadGameData();
+const rule = standingRule(game);
 const data = loadWorld();
 const world = new World(data);
 const item = (k) => { const i = game.itemMap.get(k); if (!i) throw new Error(`site-data: no item ${k}`); return i; };
@@ -173,7 +174,7 @@ export function guideBlocks() {
     coins: kit.find((k) => k[0] === 'coins')[1], settlements: map.places.length, quest: quest.name,
     run: RUN_TILES_PER_TICK === 2 ? 'twice' : `${RUN_TILES_PER_TICK} times`,
     gem, private: secs(priv), public: secs(pub), fight: Math.round(fight * TICK_MS / 1000), tpMax: DEEPWILD_TELEPORT_MAX_LEVEL,
-    band: DEEPWILD_BAND, deepest: map.deepest, tradeReach, listings, newListings: LISTING_SLOTS.fresh, tax: EXCHANGE_TAX_TEXT, standingRenown: STANDING.renown, standingTotal: STANDING.totalLevel, tpXp, styleXp, hpXp,
+    band: DEEPWILD_BAND, deepest: map.deepest, tradeReach, listings, newListings: LISTING_SLOTS.fresh, tax: EXCHANGE_TAX_TEXT, standingNeed: rule.totalLevel ? `${rule.renown} Renown and a total level of ${rule.totalLevel}` : `${rule.renown} Renown`, tpXp, styleXp, hpXp,
     crit: Math.round(crit * 100), pierceMace: Math.round(pierceMace * 100), pierceBolt: Math.round(pierceBolt * 100),
     weak: Math.round((weak - 1) * 100), resist: Math.round((1 - resist) * 100),
     foundCity: found[0], foundTown: found[1], foundVillage: found[2],

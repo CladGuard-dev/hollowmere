@@ -2,7 +2,6 @@
 // step, and the conversation that starts or finishes one. The server decides everything; this only shows
 // it and asks. game.js hands in the few things only it knows (see `host`).
 import { MAX_RENOWN, RENOWN_BY_TIER, UNLOCKS, deedNeeds } from '@hollowmere/game-data';
-import { STANDING } from '@hollowmere/shared';
 import './deeds.css';
 
 const TIER = { errand: 'Errand', tale: 'Tale', saga: 'Saga' };
@@ -93,8 +92,9 @@ export function makeDeeds(host) {
   /** What a new arrival still has to do, at the head of the journal until it is done. */
   function newArrival() {
     if (!standingNow || standingNow.trusted) return '';
+    const gate = host.gate();
     const line = (label, have, need) => tick(have >= need ? 'yes' : 'no', `${label} ${need}`, `you: ${have}`);
-    return `<div class="dd-standing"><b>Make your name</b><p>Until you do, the wardens shut the richer rocks and trees of Mossbank, Stonereach and the Deepwild to you, and you cannot sell or trade raw goods. The general store still buys them.</p><ul class="dd-ticks">${line('Renown', standingNow.renown, STANDING.renown)}${line('Total level', standingNow.total, STANDING.totalLevel)}</ul></div>`;
+    return `<div class="dd-standing"><b>Make your name</b><p>Until you do, the wardens shut the richer rocks and trees of Mossbank, Stonereach and the Deepwild to you, and you cannot sell or trade raw goods. The general store still buys them.</p><ul class="dd-ticks">${line('Renown', standingNow.renown, gate.renown)}${gate.total ? line('Total level', standingNow.total, gate.total) : ''}</ul></div>`;
   }
   function html() {
     if (!host.online()) return '<p class="muted">Quests are played online, where the server judges them.</p>';
@@ -185,6 +185,7 @@ export function makeDeeds(host) {
     },
     show(id) { open = id; },
     unpin,
+    renown: () => renown,
     reset() { mine = new Map(); bank = new Map(); renown = 0; heard = false; standingNow = null; if (pinned) unpin(); },
   };
 }

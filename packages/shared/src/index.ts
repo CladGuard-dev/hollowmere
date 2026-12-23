@@ -10,3 +10,4 @@ export * from './prefs.js';
 export * from './rates.js';
 export * from './fair.js';
 export * from './economy.js';
+export * from './renown.js';
