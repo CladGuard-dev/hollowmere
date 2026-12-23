@@ -8,7 +8,7 @@ import { loadWorldFile } from './load.js';
 import { makeHeights, shoreWindow, chunkDist, makeStreamer, makeGrid, versionVerdict, retryDelay } from './stream.js';
 import { makeWorldMap } from './worldmap.js';
 import { makeSkillGuide } from './skill-guide.js';
-import { teleportTable, deepwildCanFight, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
+import { teleportTable, deepwildCanFight, round2, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
 import { makeGate, WARN_DISTANCE } from './deepwild-gate.js';
 import { makeDeepwildUI } from './deepwild-ui.js';
 import { borderGeo, scorch } from './border.js';
@@ -136,6 +136,7 @@ const EQ8N={weapon:'Weapon',head:'Head',body:'Body',legs:'Legs',hands:'Hands',fe
 function syncEqMirror(){S.eq.w=S.eq8[0]||null;S.eq.h=S.eq8[1]||null;S.eq.a=S.eq8[2]||null;S.eq.s=S.eq8[6]||null}
 function gearTotals(){const t={accuracy:0,strength:0,rangedAccuracy:0,rangedStrength:0,magicAccuracy:0,magicDamage:0,defence:0,magicDefence:0};
   for(const k of S.eq8){if(!k)continue;const d=ensureItem(k),e=d.gd?.equip;if(e)for(const f in t)t[f]+=e[f]||0;else if(d.def)t.defence+=d.def}
+  for(const f in t)t[f]=round2(t[f]);
   return t}
 
 const NPC={banker:{n:'Banker Ilse',c:'#4a6fb0',h:'#e8d2a0'},trader:{n:'Oska the Trader',c:'#b07a3a',h:'#5a3a22'},elder:{n:'Elder Mabry',c:'#7a5ab0',h:'#ddd'},wren:{n:'Wren the Guide',c:'#3aa58a',h:'#c0602a'}};

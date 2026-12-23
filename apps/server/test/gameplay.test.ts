@@ -76,6 +76,18 @@ describe('gathering', () => {
     expect(pl.said(/swing your axe/)).toBe(true);
     expect(pl.got.some((x) => x.t === 'xp' && x.skill === 'woodcutting' && x.gained === 25)).toBe(true);
   });
+  it('pays the hands-on figures only to a focused action', async () => {
+    roll = 0.05;
+    gp = new Gameplay(engine, items, { ...data, activities: [{ node: 'tin_rock', chanceMultiplier: 1.25, xpMultiplier: 1.2, extraYieldChance: 0.1 }] }, () => roll);
+    engine.hooks = gp;
+    const t = besideObject((a, b) => a === 'rock' && b === 'tin');
+    const pl = await spawnPlayer(t.stand, [['tin_pickaxe', 1]]);
+    gp.handle(pl.p, { t: 'interact', seq: 1, objectId: t.tile, option: 0 });
+    (gp.data.get(pl.p.id)!.action as { focused?: boolean }).focused = true;
+    await run(5);
+    expect(pl.has('tin_ore')).toBe(2);
+    expect(pl.got.some((x) => x.t === 'xp' && x.skill === 'mining' && x.gained === 20)).toBe(true);
+  });
   it('refuses without the right tool', async () => {
     const t = besideObject((a, b) => a === 'rock' && b === 'tin');
     const pl = await spawnPlayer(t.stand, []);

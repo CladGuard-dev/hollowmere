@@ -33,7 +33,7 @@ const MAX_SHOP_QTY = 10_000;
  * when the player arrives (`there`), so the walk over never counts as work done.
  */
 type Action = { there?: boolean } & (
-  | { kind: 'gather'; tile: number; node: string; started: number; announced?: boolean; busy?: boolean }
+  | { kind: 'gather'; tile: number; node: string; started: number; announced?: boolean; busy?: boolean; focused?: boolean }
   | { kind: 'cook'; tile: number; started: number; busy?: boolean }
   | { kind: 'smelt'; tile: number; started: number; busy?: boolean }
   | { kind: 'light'; slot: number; started: number });
@@ -1638,11 +1638,17 @@ export class Gameplay {
       if (lv < node.level) return (d.action = null), this.say(p, `You need ${node.skill} level ${node.level}.`, 'bad');
       if (!a.announced) (a.announced = true), this.say(p, node.skill === 'fishing' ? 'You start fishing.' : node.skill === 'mining' ? 'You swing your pickaxe at the rock.' : node.skill === 'crafting' ? 'You start picking flax.' : 'You swing your axe at the tree.');
       const every = GATHER_TICKS[node.skill];
-      if (a.busy || age === 0 || age % every || this.rand() > this.chance(lv, node.level, tier)) return;
+      // Hands-on gathering. Nothing sets `focused` yet, so every action runs on the plain figures.
+      const hands = a.focused ? this.game.activities.find((x) => x.node === node.key) : undefined;
+      const chance = hands ? Math.min(0.95, this.chance(lv, node.level, tier) * hands.chanceMultiplier) : this.chance(lv, node.level, tier);
+      if (a.busy || age === 0 || age % every || this.rand() > chance) return;
       const deplete = this.rand() < node.depleteChance;
       const gem = node.skill === 'mining' && this.rand() < GEM_CHANCE;
+      const extra = !!hands && this.rand() < hands.extraYieldChance;
       this.repeat(p, d, a, (c) => {
         L.addToInventory(this.game, c, node.product, 1);
+        // Like the gem, the second item is a bonus and is missed when there is no room for it.
+        if (extra && L.freeSlots(c) > 0) L.addToInventory(this.game, c, node.product, 1);
         // A gem is a bonus: with no room for it, the find is missed, not the whole swing.
         const found = gem && L.freeSlots(c) > 0;
         if (found) L.addToInventory(this.game, c, 'rough_gem', 1);
@@ -1659,7 +1665,7 @@ export class Gameplay {
           this.broadcastObject(a.tile, 'depleted');
           for (const [, od] of this.data) if (od.action && 'tile' in od.action && od.action.tile === a.tile) od.action = null;
         }
-        return this.grantXp(p, d, node.skill, node.xp);
+        return this.grantXp(p, d, node.skill, hands ? Math.round(node.xp * hands.xpMultiplier) : node.xp);
       });
       return;
     }

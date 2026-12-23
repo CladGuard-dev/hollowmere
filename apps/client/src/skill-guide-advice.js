@@ -3,7 +3,7 @@
 //
 // `st` is { level(skill), inv: Map(item -> qty), worn: [8 item keys or null], bank: Map | null, belt: [item keys], style }.
 // `find(spec)` says where the nearest of something is: { safe: {x,y} | null, wild: {x,y} | null }.
-import { TICK_MS, GATHER_TICKS, STATION_TICKS, gatherChance, lightChance, burnChance, hitChance, maxHit, defenceRoll, combatXp, teleportXp, TELEPORT_XP_MS, plantXp } from '@hollowmere/shared';
+import { TICK_MS, GATHER_TICKS, STATION_TICKS, gatherChance, lightChance, burnChance, hitChance, maxHit, defenceRoll, combatXp, teleportXp, TELEPORT_XP_MS, plantXp, round2 } from '@hollowmere/shared';
 import { TOOL_SKILL, STYLE_NAME, GATHER_SKILLS, nodeSpec, stationSpec, STATION_NAME } from './skill-guide-data.js';
 
 const HOUR = 3_600_000;
@@ -32,14 +32,14 @@ export function makeAdvisor(data, find) {
   const placed = (spec) => { const f = find(spec); return f.safe ? { ...f.safe, deep: false } : f.wild ? { ...f.wild, deep: true } : null; };
 
   /* ---- fighting ---- */
-  const worn = (st, stat) => st.worn.reduce((n, k) => n + (k ? item(k)?.equip?.[stat] ?? 0 : 0), 0);
+  const worn = (st, stat) => round2(st.worn.reduce((n, k) => n + (k ? item(k)?.equip?.[stat] ?? 0 : 0), 0));
   /** The attack you would make with `weapon` (null: bare hands), as the server works it out. */
   function profile(st, weapon, ammo) {
     const e = weapon && item(weapon)?.equip, style = e?.style ?? 'melee', type = e?.weaponType ?? '';
     const held = { ...st, worn: [weapon, ...st.worn.slice(1)] };
     const lv = (s) => st.level(s);
     const base = { style, speed: e?.speedTicks ?? 4, pierce: type === 'mace' ? 0.35 : type === 'crossbow' ? 0.2 : 0 };
-    if (style === 'ranged') return { ...base, accuracy: lv('ranged') + worn(held, 'rangedAccuracy'), max: maxHit(lv('ranged'), worn(held, 'rangedStrength') + (ammo ? item(ammo).ammo.rangedStrength : 0)) };
+    if (style === 'ranged') return { ...base, accuracy: lv('ranged') + worn(held, 'rangedAccuracy'), max: maxHit(lv('ranged'), round2(worn(held, 'rangedStrength') + (ammo ? item(ammo).ammo.rangedStrength : 0))) };
     if (style === 'magic') return { ...base, accuracy: lv('magic') + worn(held, 'magicAccuracy'), max: maxHit(lv('magic'), worn(held, 'magicDamage')) };
     return { ...base, accuracy: lv('attack') + worn(held, 'accuracy'), max: maxHit(lv('strength'), worn(held, 'strength')) };
   }

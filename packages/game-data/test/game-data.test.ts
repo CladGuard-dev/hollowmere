@@ -15,8 +15,27 @@ describe('game data', () => {
   });
   it('anchors melee on the Tin Shortsword and scales +10% compound per tier', () => {
     expect(it_('tin_shortsword').equip).toMatchObject({ accuracy: BASELINE.shortsword.accuracy, strength: BASELINE.shortsword.strength });
-    METALS.forEach((m, i) => expect(it_(`${m.k}_shortsword`).equip!.accuracy).toBe(Math.round(scale(BASELINE.shortsword.accuracy, i + 1))));
-    expect(it_('voidalloy_shortsword').equip!.accuracy).toBe(Math.round(10 * 1.1 ** 7));
+    METALS.forEach((m, i) => expect(it_(`${m.k}_shortsword`).equip!.accuracy).toBeCloseTo(scale(BASELINE.shortsword.accuracy, i + 1), 2));
+    expect(it_('voidalloy_shortsword').equip!.accuracy).toBe(19.49);
+  });
+  it('makes every combat stat on every piece 10% better than the tier below, with no flat tiers', () => {
+    const stats = ['accuracy', 'strength', 'rangedAccuracy', 'rangedStrength', 'magicAccuracy', 'magicDamage', 'defence', 'magicDefence'] as const;
+    const lines = new Map<string, number[]>();
+    for (const i of d.items) {
+      if (!i.look || !['metal', 'wood', 'hide', 'fabric'].includes(i.look.family) || !(i.equip || i.ammo) || !i.key.startsWith(i.look.material + '_')) continue;
+      const values: [string, number][] = i.ammo ? [['ammo', i.ammo.rangedStrength]] : stats.map((s) => [s, i.equip![s]]);
+      for (const [stat, v] of values) {
+        if (!v) continue;
+        const line = `${i.look.family} ${i.key.slice(i.look.material.length)} ${stat}`;
+        (lines.get(line) ?? lines.set(line, []).get(line)!)[i.look.tier - 1] = v;
+      }
+    }
+    expect(lines.size).toBeGreaterThan(80);
+    for (const [line, v] of lines) {
+      expect(v.filter(Boolean).length, line).toBe(8);
+      // 10% up on the tier below, give or take the second decimal; and never flat.
+      for (let t = 1; t < 8; t++) expect(Math.abs(v[t]! - v[t - 1]! * 1.1), `${line}, tier ${t + 1}`).toBeLessThan(0.011), expect(v[t]!, `${line}, tier ${t + 1}`).toBeGreaterThan(v[t - 1]!);
+    }
   });
   it('gates each discipline on the right skills', () => {
     expect(it_('iron_platebody').equip!.requires.map((r) => r.skill)).toEqual(['attack', 'strength', 'defence']);

@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import type { Achievement, Crop, Item, Npc, Quest, ResourceNode, Recipe, Shop, Skill, TaskTemplate } from './schema.js';
+import type { Achievement, Crop, Item, Npc, Quest, ResourceNode, Recipe, Shop, Skill, SkillActivity, TaskTemplate } from './schema.js';
 import { gearItems, gearRecipes, TIER_LEVELS, WOODS } from './gear.js';
 
 type In<T extends z.ZodTypeAny> = z.input<T>;
@@ -121,6 +121,10 @@ export const nodes: In<typeof ResourceNode>[] = [
   { key: 'tunny_run', name: 'Tunny run', skill: 'fishing', level: 30, xp: 65, product: 'raw_tunny', tool: 'harpoon', depleteChance: 0, respawnTicks: 0 },
   { key: 'void_eel_rift', name: 'Void eel rift', skill: 'fishing', level: 60, xp: 130, product: 'raw_void_eel', tool: 'harpoon', depleteChance: 0, respawnTicks: 0 },
 ];
+
+/** Hands-on gathering at the mid-level resources, levels 12 to 50. One set of figures to tune; see SkillActivity. */
+export const HANDS_ON = { chanceMultiplier: 1.25, xpMultiplier: 1.2, extraYieldChance: 0.1 } as const;
+export const activities: In<typeof SkillActivity>[] = ['yew_tree', 'ironwood_tree', 'silverbark_tree', 'iron_rock', 'coal_rock', 'cobalt_rock', 'gold_rock', 'pike_pool', 'tunny_run'].map((node) => ({ node, ...HANDS_ON }));
 
 export const recipes: In<typeof Recipe>[] = [
   { key: 'cook_minnow', skill: 'cooking', station: 'range_or_fire', level: 1, xp: 15, inputs: [{ item: 'raw_minnow', qty: 1 }], output: { item: 'minnow', qty: 1 }, failItem: 'burnt_fish', stopFailLevel: 13 },
