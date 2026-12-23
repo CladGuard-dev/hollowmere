@@ -107,6 +107,8 @@ try {
   await journal();
   await wait(() => document.querySelector('#track .tq')?.textContent.includes('Net 8 minnows'));
   check(true, 'taking it on puts it in the tracker');
+  const foot = await page.evaluate(() => Math.max(...['track', 'fairhud'].map((id) => document.getElementById(id)?.getBoundingClientRect().bottom ?? 0)));
+  console.log(`  the cards at top left end at ${Math.round(foot)}px`);
   await card('E03');
   check((await page.evaluate(() => globalThis.HOLLOWMERE_DEBUG.pin()?.step)) === 0, 'the pin moves on to the first step by itself');
   await page.click('#panel [data-pin="E03:0"]'); // off
