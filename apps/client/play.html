@@ -66,6 +66,9 @@ h1,h2,h3{font-family:Cinzel,system-ui,sans-serif;margin:0;line-height:1.05}
 #chatlog .chat{color:#bfe8ff}
 #chatlog button.who{display:block;width:100%;min-height:32px;padding:0;margin:0;border:0;border-radius:4px;background:none;font:inherit;line-height:inherit;text-align:left;-webkit-tap-highlight-color:#c49a4555}
 #chatin{width:100%;border:0;border-top:1px solid var(--brass2);background:#0d0906;color:#fff;font:15px Manrope;padding:7px 10px;outline:none}
+#adminbtn{position:relative;flex:none}
+#adminbtn[data-n]::after{content:attr(data-n);position:absolute;right:0;top:0;min-width:14px;height:14px;padding:0 2px;box-sizing:border-box;border-radius:7px;background:#e8b04a;color:#22160a;font:800 10px/14px Manrope,sans-serif;text-align:center}
+@media(max-width:480px){#chat .bar2{gap:3px}#chat .bar2 button{padding-left:6px;padding-right:6px}}
 #netst{min-height:26px;padding:1px 10px;font:700 12px Manrope;border-radius:6px;background:#3a1a14;border:1px solid #7a3a2a;color:#ffb0a0}
 #netst.on{background:#14321c;border-color:#2f7a44;color:#a8f0b8}#netst.wait{background:#3a3214;color:#f0d890}
 #wclock{font:700 12px Manrope;color:var(--ink2);padding:2px 2px;min-width:36px;text-align:center}

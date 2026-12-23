@@ -720,7 +720,7 @@ function openAdmin(focus){if(!NET.online)return;ctx='admin';
   },true)}
 /* How many reports are waiting, shown to staff on the Admin button. */
 let openReports=0,reportPoll=0;
-function showReportCount(n){openReports=n;const b=$('adminbtn');if(b){b.textContent=n?`Admin (${n})`:'Admin';b.setAttribute('aria-label',n?`Admin panel, ${n} open report${n===1?'':'s'}`:'Admin panel')}
+function showReportCount(n){openReports=n;const b=$('adminbtn');if(b){if(n)b.dataset.n=n>99?'99+':n;else delete b.dataset.n;b.setAttribute('aria-label',n?`Admin panel, ${n} open report${n===1?'':'s'}`:'Admin panel')}
   const r=$('adm-reports');if(r)r.textContent=n?`Reports (${n} open)`:'Reports'}
 function watchReports(on){clearInterval(reportPoll);showReportCount(0);if(!on)return;
   const ask=()=>NET.authed('GET','/admin/reports/count').then(d=>showReportCount(d.open),()=>{});ask();reportPoll=setInterval(ask,60_000)}
