@@ -9,6 +9,14 @@ export { COURT_DEED, COURT_GUIDE, COURT_HINTS, MAX_RENOWN, RENOWN_BY_TIER, deedN
 export { BASELINE, ELEMENTS, FABRICS, HIDES, METALS, TIER_LEVELS, WOODS, scale } from './gear.js';
 
 export { UNLOCKS, unlockMap, type Unlock } from './unlocks.js';
+/**
+ * Goods as they come out of the ground, the water or a creature, before anyone has worked them: what bots flood a
+ * market with. Arrow shafts count, being logs under another name.
+ */
+export function rawGoods(game: { items: { key: string; look?: { family: string; piece: string } | undefined }[]; nodes: { product: string }[]; crops: { produce: string }[] }): ReadonlySet<string> {
+  const worked = game.items.filter((i) => i.look && (i.look.piece === 'thread' || i.look.piece === 'shafts' || (i.look.family === 'hide' && i.look.piece === 'material')));
+  return new Set([...game.nodes.map((n) => n.product), ...game.crops.map((c) => c.produce), 'rough_gem', ...worked.map((i) => i.key)]);
+}
 
 export class GameDataError extends Error {}
 

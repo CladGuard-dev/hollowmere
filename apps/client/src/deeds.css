@@ -32,3 +32,7 @@ li.dd-step>i{color:var(--brass)}
 #panel button.dd-pin.on{border-color:#8fd3ff;color:#cdeeff}
 .dd-unlock{margin:6px 0 0;font-size:13px;line-height:1.4}
 .dd-unlock b{color:#e39b38;margin-right:4px}
+.dd-standing{margin:8px 0;padding:8px 12px;border:1px solid #7a2e1c;border-radius:8px;background:linear-gradient(#2a140d,#170b07);color:var(--ink2)}
+.dd-standing>b{font:700 15px Cinzel,Georgia,serif;color:#f0c869}
+.dd-standing p{margin:4px 0 6px;font:600 12px Manrope,system-ui;color:#c3b193}
+.dd-standing ul{list-style:none;margin:0;padding:0}

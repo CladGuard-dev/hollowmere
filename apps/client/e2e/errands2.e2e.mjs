@@ -112,6 +112,9 @@ try {
   await said('You forge a');
   await closeDlg();
   check(true, 'the East Pit anvil forges');
+  await at(near(works('reed_dugout')));
+  await view(0.6, 0.9, 10);
+  await shot('phone_03b_dugout');
   await tap(works('reed_dugout'));
   await said('step out at Mossbank');
   check(true, 'the dugout leads to Mossbank');
