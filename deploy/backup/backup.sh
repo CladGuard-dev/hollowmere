@@ -20,7 +20,8 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 name="wyrdmere-$(date -u +%Y%m%dT%H%M%SZ).dump.gpg"
 
-pg_dump -Fc -f "$work/db.dump" "$DATABASE_URL"
+# repmgr is Fly's own replication bookkeeping, not game data, and no ordinary Postgres can restore it.
+pg_dump -Fc --exclude-schema=repmgr --exclude-extension=repmgr -f "$work/db.dump" "$DATABASE_URL"
 crypt --symmetric --cipher-algo AES256 -o "$work/$name" "$work/db.dump"
 rm "$work/db.dump"
 s3 cp --only-show-errors "$work/$name" "s3://$BACKUP_BUCKET/db/$name"
