@@ -75,8 +75,8 @@ function nameTag(text) {
   const tex = new THREE.CanvasTexture(c);
   tex.minFilter = THREE.LinearFilter;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
-  s.scale.set(0.0085 * c.width, 0.0085 * c.height, 1);
-  s.position.y = 1.15;
+  s.scale.set(0.0034 * c.width, 0.0034 * c.height, 1);
+  s.position.y = 0.8;
   s.renderOrder = 9;
   return s;
 }
