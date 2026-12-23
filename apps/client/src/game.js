@@ -2385,6 +2385,8 @@ $('chatin').addEventListener('keydown',e=>{if(e.key!=='Enter')return;const v=e.t
 function closeLogin(){$('login').classList.remove('open')}
 function openNews(){dialog(`<h2>Wyrdmere News</h2><p><b style="color:var(--gold)">Wyrdmere is live.</b> The realm is open: create an account, confirm your email, and your character saves on the server — log in on any device and carry on where you left off.</p><p class="muted">Latest changes: characters have been rebuilt with shaped bodies, woven cloth and proper faces, and the townsfolk now dress their roles — the captain wears mail with sword and shield, the smith has his apron, the trader carries a pack, and farmers have straw hats and pitchforks. You now face the way you walk and strides match the ground, chat appears above characters' heads, staff have an admin panel with an item catalogue, and the login screen and panels have this new wood-and-gold look.</p>`,null)}
 const lnb=$('lnews');if(lnb)lnb.onclick=()=>openNews();
+/* the start screen says whether the server is up before anyone has logged in */
+NET.up().then(ok=>{const ls=$('lsrv');if(ls&&ok){ls.classList.add('on');ls.querySelector('b').textContent='Online'}});
 /* ---------- forum (in-game overlay; the website has its own) ---------- */
 const fwhen=ts=>{const d=new Date(ts);return d.toLocaleDateString([],{day:'numeric',month:'short'})+', '+d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})};
 /* Long lists come a screenful at a time. A server that pages says `more`; one that does not sends the whole (capped) list, revealed from memory. */

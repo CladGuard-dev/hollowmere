@@ -73,6 +73,8 @@ export const NET = {
   async resume() { try { access = (await api<{ accessToken: string }>('/auth/refresh')).accessToken; return true; } catch { return false; } },
   async logout() { wantOnline = false; ws?.close(); NET.online = false; await api('/auth/logout').catch(() => {}); access = null; },
   hasSession() { return access != null; },
+  /** Whether the game server answers, for the start screen. */
+  async up() { try { return !!(await (await fetch(base + '/healthz')).json() as { ok?: boolean }).ok; } catch { return false; } },
   async highscores() { const r = await fetch(base + '/highscores'); if (!r.ok) throw new Error('Could not load the highscores.'); return r.json(); },
   async forumGet(path: string) { const r = await fetch(base + '/forum' + path); const d = (await r.json().catch(() => ({}))) as { message?: string }; if (!r.ok) throw new Error(d.message ?? 'Forum request failed'); return d as never; },
   async forumPost(path: string, body: unknown) { const r = await fetch(base + '/forum' + path, { method: 'POST', headers: { 'content-type': 'application/json', ...(access ? { authorization: `Bearer ${access}` } : {}) }, body: JSON.stringify(body) }); const d = (await r.json().catch(() => ({}))) as { message?: string }; if (!r.ok) throw new Error(d.message ?? 'Forum request failed'); return d as never; },
