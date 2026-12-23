@@ -72,29 +72,30 @@ Client and server share the world generator, so if a change touched `packages/`,
 
 ## Database backup and restore
 
-> **John needs to confirm/enable.** Nothing in this repo sets up or checks backups, and it does not record what kind of Postgres `hollowmere-db` is. Until the points below are ticked, assume there is no usable backup.
+`.github/workflows/backup-db.yml` runs every night at 03:17 UTC (and by hand from the Actions tab). It dumps `hollowmere-db`, encrypts the dump, puts it in the Cloudflare R2 bucket `wyrdmere-db-backups` under `db/`, downloads it again and restores it into a throwaway database. Copies older than 30 days are removed, only after a good run. It does not restart or change the game. A failed run shows red in Actions and GitHub emails whoever last edited the schedule.
 
-- [ ] Which product is it (Fly Managed Postgres, a self-run Fly Postgres app, or something else)? Check the Fly dashboard.
-- [ ] Are automatic backups or snapshots on, and how long are they kept?
-- [ ] Has a restore been tried once?
+GitHub repository secrets it needs:
 
-A manual backup, assuming `hollowmere-db` is a self-run Fly Postgres app (managed products have their own connect and backup tools):
+| Secret | What |
+|---|---|
+| `BACKUP_PASSPHRASE` | encrypts the dumps. **Keep a copy in a password manager: without it the backups cannot be opened, and GitHub will not show it again** |
+| `R2_ACCOUNT_ID` | the Cloudflare account ID |
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | an R2 API token with Object Read & Write on that bucket only |
+| `FLY_BACKUP_TOKEN` | optional: a Fly token that can reach both apps, if `FLY_API_TOKEN` cannot reach `hollowmere-db` |
 
-```
-fly proxy 15432:5432 -a hollowmere-db          # leave running; use a second terminal
-# Take user, password and database name from DATABASE_URL; host becomes localhost:15432.
-pg_dump -Fc "postgres://USER:PASSWORD@localhost:15432/DBNAME" -f hollowmere-YYYY-MM-DD.dump
-```
+The job assumes `hollowmere-db` is a Postgres app that `fly proxy` can reach. Fly Managed Postgres would need a different connection step.
 
-The dump holds email addresses and password hashes: keep it private and out of the repo. Use a `pg_dump` at least as new as the server.
-
-Restore into a new, empty database first and check it before touching the live one:
+To restore, download the newest file from the bucket (Cloudflare dashboard), then:
 
 ```
-pg_restore --no-owner -d "postgres://USER:PASSWORD@localhost:15432/NEW_EMPTY_DB" hollowmere-YYYY-MM-DD.dump
+gpg -o wyrdmere.dump -d wyrdmere-YYYYMMDDTHHMMSSZ.dump.gpg   # asks for the passphrase
+fly proxy 15432:5432 -a hollowmere-db                        # leave running; use a second terminal
+pg_restore --no-owner -d "postgres://USER:PASSWORD@localhost:15432/NEW_EMPTY_DB" wyrdmere.dump
 ```
 
-Then point the `DATABASE_URL` secret at the restored database (this restarts the server). Anything done since the backup is lost, so back up the current database before switching.
+Restore into a new, empty database and check it before touching the live one. Then point the `DATABASE_URL` secret at it (this restarts the server). Anything done since the backup is lost, so back up the current database first. Use a `pg_restore` at least as new as version 18, and delete `wyrdmere.dump` afterwards: it holds email addresses and password hashes.
+
+Fly may also keep its own daily volume snapshots (`fly volumes list -a hollowmere-db`, then `fly volumes snapshots list <volume-id>`). Treat those as a second line only.
 
 ## First staff account
 
