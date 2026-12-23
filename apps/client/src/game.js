@@ -831,6 +831,7 @@ function openGuide(k){const rows=[];const T=(l,t)=>rows.push([l,t]);
   if(k==='fletching'){[1,10,20,30,40,50,60,75].forEach((l,i)=>T(l,`Tier ${i+1} bows and staves from logs`));T(1,'Tap logs in your pack and choose Fletch. You need a fletching knife.')}
   if(k==='crafting'){T(1,'Pick flax and weave linen cloth at a loom.');T(5,'Cut a blank orb from a rough gem with a chisel.');[1,10,20,30,40,50,60,75].forEach((l,i)=>T(l,`Tier ${i+1} hide and fabric armour`));T(1,'Tap hides or cloth in your pack and choose Craft. You need a needle.')}
   if(k==='farming'){GD.crops.forEach(c=>T(c.level,`Plant ${c.name.toLowerCase()} (ready in ${Math.round(c.growMs/60000)} min, ${c.xp} xp)`));T(1,'Every settlement has farming patches. Seeds are sold at the general store. Crops grow in real time, even while you are away.')}
+  GD.recipes.filter(r=>r.skill===k&&r.output&&ensureItem(r.output.item).look?.family==='whip').forEach(r=>T(r.level,`${ensureItem(r.output.item).n}: ${r.inputs.map(x=>`${x.qty} ${ensureItem(x.item).n.toLowerCase()}`).join(', ')}`));
   rows.sort((a,b)=>a[0]-b[0]);const lv=L(k);
   dialog(`<h2>${SKN[k]} guide</h2><p class="muted">Level ${lv}. Unlocked items are bright.</p><div class="list">${rows.map(([l,t])=>`<div class="li" style="opacity:${lv>=l?1:.45}"><b style="width:34px;text-align:center">${l}</b><span>${esc(t)}</span></div>`).join('')}</div>`)}
 const worldMap=makeWorldMap({url:mapUrl,world:WG,where:()=>[P.x+.5,P.y+.5],target:()=>storyTgt});
