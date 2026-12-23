@@ -43,13 +43,13 @@ main{padding-top:30px}
 .parch thead th{background:url(/site/wood.webp) center/800px auto,var(--oak);color:var(--gold2);text-transform:uppercase;font-size:15px;padding:13px 12px;border-bottom:3px solid var(--bronze);text-shadow:0 1px 2px #000;white-space:normal}
 .parch thead th:nth-child(1){width:104px}.parch thead th:nth-child(3){width:13%}.parch thead th:nth-child(4){width:17%}.parch thead th:nth-child(5){width:21%}
 .parch thead th:not(:first-child),.parch tbody td:not(:first-child),.parch tbody th{border-left:2px solid #8d683844}
-.parch td,.parch tbody th{padding:6px 12px;height:48px;border-bottom:1px solid #8d683855;overflow-wrap:anywhere}
+.parch td,.parch tbody th{padding:2px 12px;height:48px;border-bottom:1px solid #8d683855;overflow-wrap:anywhere}
 .parch tbody th{font:600 19px var(--text);color:var(--pink)}
 .parch tbody tr:nth-child(even){background:#8d683826}
-.parch tbody a{color:var(--pink);display:flex;align-items:center;min-height:36px;text-decoration:none}
+.parch tbody a{color:var(--pink);display:flex;align-items:center;min-height:44px;min-width:44px;text-decoration:none}
 .parch tbody a:hover{text-decoration:underline;color:#7a2d10}
 .parch :focus-visible{outline-color:#7a2d10}
-.parch tbody th small{display:block;font:400 14px var(--text);color:#5d4526;line-height:1.2}.parch tbody th small:empty{display:none}
+.parch tbody th a{display:inline-flex;margin-right:12px}.parch tbody th small{display:inline-block;font:400 14px var(--text);color:#5d4526;line-height:1.2}.parch tbody th small:empty{display:none}
 .parch th small em{font-style:normal;font-weight:700;margin-right:8px}.parch th small em.emberbound{color:#8a2a0c}.parch th small em.lone_hearth{color:#2f4a1c}
 .cbs{display:none}
 .c{text-align:center!important}
@@ -83,7 +83,9 @@ main{padding-top:30px}
  .hs{grid-template-areas:'find find' 'bar bar' 'modes you' 'board board'}.modes,.standing{align-self:stretch}
  .modes #modes{display:grid;grid-template-columns:1fr 1fr;gap:0 4px}}
 @media(max-width:900px){.scores .head{height:150px}}
+.standing p a:not(.btn){padding:12px 4px}
 @media(max-width:640px){
+ .parch tbody th a{display:flex;margin:0}.parch tbody th small{display:block}
  .hs{width:calc(100% - 20px);grid-template-columns:minmax(0,1fr);grid-template-areas:'find' 'bar' 'modes' 'board' 'you';gap:18px}
  .scores .head{height:130px}
  .groups{display:grid;grid-template-columns:1fr 1fr;width:100%}

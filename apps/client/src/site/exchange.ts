@@ -7,7 +7,8 @@ interface Listing { item: string; qty: number; price: number; seller: string; at
 interface Board { at: string; since: string | null; partial: boolean; categories: string[]; items: Item[]; listings: Listing[] }
 interface History { item: string; days: number; bucketHours: number; high: number | null; low: number | null; points: Point[] }
 
-const SIZE = 20;
+/** Shorter pages where each item is a card of its own. */
+const SIZE = matchMedia('(max-width: 560px)').matches ? 10 : 20;
 const state = { q: '', cat: '', tier: '', sort: 'stock', page: 1, item: '', days: 7 };
 let board: Board | null = null, byKey = new Map<string, Item>(), history_: History | null = null;
 const n = (v: number) => v.toLocaleString('en-GB');
@@ -72,7 +73,10 @@ const ranges = () => { $('range').innerHTML = [7, 30, 90].map((d) => `<button ty
 
 function plot() {
   const i = byKey.get(state.item), h = history_;
-  if (i && h && h.item === state.item && h.days === state.days) drawChart($('plot'), $('tip'), i.name, h.points, h.bucketHours, h.days);
+  if (!i || !h || h.item !== state.item || h.days !== state.days) return;
+  // nothing recorded, nothing drawn: the note below says so
+  $('plot').parentElement!.hidden = !h.points.length;
+  if (h.points.length) drawChart($('plot'), $('tip'), i.name, h.points, h.bucketHours, h.days);
 }
 
 let asked = 0;
@@ -101,7 +105,7 @@ async function chart() {
   } catch (e) {
     if (mine !== asked) return;
     history_ = null;
-    $('plot').innerHTML = ''; $('tip').textContent = ''; $('asTable').hidden = true;
+    $('plot').parentElement!.hidden = true; $('asTable').hidden = true;
     $('cnote').textContent = e instanceof ApiError ? e.message : 'The price record cannot be reached just now.';
   }
 }
@@ -130,6 +134,7 @@ async function load() {
     $('empty').innerHTML = `<h3>The brokers cannot be reached</h3><p>${esc(e instanceof ApiError ? e.message : 'The server is not answering. Please try again in a moment.')}</p><button type="button" class="btn small" data-retry>Try again</button>`;
     $('lempty').innerHTML = '<p>No listings to show until the server answers.</p>';
     $('cnote').textContent = 'No prices to chart until the server answers.';
+    $('plot').parentElement!.hidden = true;
     ranges();
   }
 }
