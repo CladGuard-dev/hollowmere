@@ -9,16 +9,16 @@
 #ftitle{font-size:clamp(25px,3.6vw,34px);text-align:center;margin:0 0 16px;overflow-wrap:anywhere}#ftitle:focus{outline:none}
 .crumbs{position:relative;z-index:1;display:flex;flex-wrap:wrap;gap:0 10px;align-items:center}.crumbs a{display:inline-flex;align-items:center;min-height:44px}
 .rows{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
-.rows li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,15rem);background:#1a1007aa;border:1px solid var(--line);border-radius:5px;overflow-wrap:anywhere}
+.rows li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,17rem);background:#1a1007aa;border:1px solid var(--line);border-radius:5px;overflow-wrap:anywhere}
 .rows li.staff{border-color:var(--bronze);box-shadow:inset 4px 0 0 var(--gold)}
 .rows li>a{display:flex;flex-direction:column;justify-content:center;min-height:64px;padding:10px 16px;color:var(--ink);text-decoration:none}
 .rows li>a:hover{background:#3a241099}
 .ft{font:700 19px var(--title);color:var(--gold2)}
 .fm{display:flex;flex-direction:column;justify-content:center;margin:0;padding:8px 16px;border-left:1px solid #6b4d2a66;color:var(--dim);font-size:15px}
 .fm b{color:var(--ink)}
-.fm a{display:inline-block;padding:11px 0}
+.fm a{display:block;padding:11px 0;line-height:22px}
 .posts{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
-.post{display:grid;grid-template-columns:11rem minmax(0,1fr);color:var(--pink);background:url(/site/paper.webp),var(--paper);border:3px solid #4a2f18;border-radius:4px;box-shadow:0 4px 12px #0008,inset 0 0 26px #8d683866;overflow-wrap:anywhere}
+.post{display:grid;grid-template-columns:11rem minmax(0,1fr);color:var(--pink);background:linear-gradient(#e2ccA2,#d5bb8c);border:3px solid #4a2f18;border-radius:4px;box-shadow:0 4px 12px #0008,inset 0 0 26px #8d683866;overflow-wrap:anywhere}
 .post header{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-right:2px solid #8d683866;background:#8d68382b}
 .post header b{font:700 18px var(--title);color:var(--pink2)}.post time{font-size:14px;color:#63492a}
 .post>div{padding:6px 16px 10px;display:flex;flex-direction:column}

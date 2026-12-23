@@ -13,7 +13,7 @@
 .help{margin:4px 0 0;color:var(--dim);font-size:15px}
 .err{margin:3px 0 0;color:var(--bad);font-weight:700}.err:empty{display:none}
 input[aria-invalid]{border-color:var(--bad)}
-.note{margin:12px 0 6px;font-weight:700}
+.note{margin:12px 0 6px;font-weight:700}.note:empty{margin:0;min-height:8px}
 .wide{display:flex;width:100%;margin-top:8px}
 .under{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 16px;margin:8px 0 0}.under a{display:inline-block;padding:10px 0}
 fieldset{margin:18px 0 0;padding:0;border:0;min-width:0}legend{font-weight:700;color:var(--gold);padding:0;margin-bottom:6px}
@@ -24,10 +24,12 @@ fieldset{margin:18px 0 0;padding:0;border:0;min-width:0}legend{font-weight:700;c
 .way input,.agree input{width:22px;height:22px;min-height:0;flex:none;margin:3px 0 0;accent-color:#c8933f;box-shadow:none}
 .agree{margin:14px 0 0;min-height:44px}
 aside.panel .sub{margin-top:14px}
+#guest aside{position:sticky;top:16px}
+#member{align-items:stretch}#member>section{display:flex;flex-direction:column;justify-content:center}
 .sub h3{font-size:18px;margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid var(--line)}
 .sub ul{margin:6px 0 0;padding-left:20px}.sub li{margin:5px 0}
 .who-name{margin:6px 0;text-align:center;font:700 clamp(30px,5vw,44px)/1.15 var(--title);color:var(--gold2);text-shadow:0 2px 4px #000;overflow-wrap:anywhere}
 dl{margin:0}dl div{display:flex;justify-content:space-between;gap:14px;padding:7px 0;border-bottom:1px solid #6b4d2a55}dt{color:var(--dim)}dd{margin:0;font-weight:700}
 .sub ul.links{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;list-style:none;padding:0}.links li{margin:0}.links a{display:flex;align-items:center;min-height:44px}
 .accountpage input:autofill{box-shadow:inset 0 0 0 40px #160d06;-webkit-text-fill-color:#fff3d8}
-@media(max-width:860px){.acols{grid-template-columns:minmax(0,1fr);max-width:540px}.plate{padding:8px 22px}}
+@media(max-width:860px){#guest aside{position:relative;top:0}.acols{grid-template-columns:minmax(0,1fr);max-width:540px}.plate{padding:8px 22px}}

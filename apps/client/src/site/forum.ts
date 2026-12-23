@@ -111,7 +111,7 @@ async function boardsView(mine: number) {
   crumbs();
   heading('Forum');
   $('fbody').innerHTML = `<ul class="rows boards">${all.map((x) => `<li${x.staffPost ? ' class="staff"' : ''}><a href="#board-${esc(x.id)}"><span class="ft">${esc(x.name)}</span><span>${esc(x.desc)}</span></a>
-    <p class="fm"><b>${count(x.threads, 'thread')}</b>${x.latest ? `<span>Latest: <a href="#thread-${x.latest.id}">${esc(x.latest.title)}</a> by ${esc(x.latest.authorName)}</span>` : '<span>Nothing posted yet</span>'}</p></li>`).join('')}</ul>`;
+    <p class="fm"><b>${count(x.threads, 'thread')}</b>${x.latest ? `<span>Latest, by ${esc(x.latest.authorName)}</span><a href="#thread-${x.latest.id}">${esc(x.latest.title)}</a>` : '<span>Nothing posted yet</span>'}</p></li>`).join('')}</ul>`;
 }
 
 async function boardView(id: string, mine: number) {

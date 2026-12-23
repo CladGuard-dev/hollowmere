@@ -93,7 +93,7 @@ body.deepwild #view::after{content:'';position:absolute;inset:0;pointer-events:n
 #login::before,#load::before{content:'';position:fixed;inset:0;z-index:-1;background:radial-gradient(ellipse at 50% 42%,#0a081233 25%,#07060bd9)}
 #load{isolation:isolate}
 body:has(#login.open) #dlg{z-index:12}
-@media(orientation:portrait){#login,#load{background-image:url(/site/gate-tall.webp);background-position:center top}}
+@media(orientation:portrait){#login,#load{background-image:url(/site/gate-tall.webp);background-position:center top}#login::before,#load::before{background:linear-gradient(#0000 55%,#07060b99)}}
 .llogo{display:block;width:min(430px,96%);height:auto;margin:0 auto -30px;position:relative;z-index:2;filter:drop-shadow(0 6px 10px #000b);pointer-events:none}
 .ltop{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:10px 14px 0}
 .ltop a,.lsound button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:6px 14px;color:#f1e1bd;font:700 15px 'Sofia Sans Semi Condensed',system-ui,sans-serif;text-decoration:none;background:linear-gradient(#4a3019,#2a1b0d);border:2px solid #8a6434;border-radius:6px;box-shadow:0 3px 8px #000a,inset 0 0 10px #0008}
@@ -101,7 +101,7 @@ body:has(#login.open) #dlg{z-index:12}
 .srv i{width:18px;height:18px;flex:none;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffd0c4,#c1492f 45%,#5e170a);border:2px solid #7a5a2c;box-shadow:0 0 8px #000}
 .srv.on i{background:radial-gradient(circle at 35% 30%,#e4ffd8,#3fbf4a 45%,#0f5a1a);box-shadow:0 0 12px #4fdc5c}.srv.ask i{background:#7d7768}
 .lstage{flex:1 0 auto;display:flex;align-items:center;justify-content:center;width:100%;padding:12px 16px}
-.lpanel{width:min(470px,100%)}
+.lpanel{width:min(488px,100%)}
 #login .lb{position:relative;padding:46px 30px 18px;background:linear-gradient(#0002,#0006),url(/site/wood.webp) center/900px auto,#2c1d12;box-shadow:0 16px 40px #000d,inset 0 0 44px #0008}
 #login .lb::before,.lframe::before{content:'';position:absolute;inset:-5px;border:40px solid transparent;border-image:url(/site/frame.webp) 72/40px stretch;pointer-events:none}
 #login .lb>*{position:relative;z-index:1}
@@ -117,12 +117,12 @@ body:has(#login.open) #dlg{z-index:12}
 #login :focus-visible{outline:3px solid #ffe2a0;outline-offset:2px}
 #login .peek{flex:none;min-width:66px;border:2px solid #6b4d2a;border-radius:6px;background:linear-gradient(#4a3019,#2c1c0e);color:#ffe2a0;font:700 15px 'Sofia Sans Semi Condensed',system-ui,sans-serif}
 #login .lrow{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:10px}
-#login .lrow button{min-height:58px;padding:4px 6px;background:none;border:solid transparent;border-width:0 30px;border-radius:0;border-image:url(/site/btn-wood.webp) 0 36 fill/0 22px stretch;color:#ffe2a0;font:700 17px/1.15 Cinzel,Georgia,serif;text-shadow:0 1px 2px #000;filter:drop-shadow(0 3px 5px #000a)}
-#login .lrow button.sel{border-width:0 34px;border-image:url(/site/btn-gold.webp) 0 72 fill/0 34px stretch;background:none!important;color:#fff6dc!important;text-shadow:0 1px 3px #4a2200,0 0 6px #4a2200}
+#login .lrow button{min-height:58px;padding:4px 6px;background:none;border:solid transparent;border-width:0 22px;border-radius:0;border-image:url(/site/btn-wood.webp) 0 36 fill/0 22px stretch;color:#ffe2a0;font:700 16px/1.15 Cinzel,Georgia,serif;white-space:nowrap;text-shadow:0 1px 2px #000;filter:drop-shadow(0 3px 5px #000a)}
+#login .lrow button.sel{border-width:0 30px;border-image:url(/site/btn-gold.webp) 0 72 fill/0 34px stretch;background:none!important;color:#fff6dc!important;text-shadow:0 1px 3px #4a2200,0 0 6px #4a2200}
 #login .lrow button:hover{filter:drop-shadow(0 3px 5px #000a) brightness(1.17)}#login button:disabled{filter:grayscale(.7) brightness(.8);cursor:default}
 #login .llinks{display:flex;justify-content:center;flex-wrap:wrap;gap:0 26px;margin-top:4px}
 #login .lnk{min-height:44px;padding:6px;background:none;border:0;color:#e9bd62;font:400 17px 'Sofia Sans Semi Condensed',system-ui,sans-serif;text-decoration:underline}
-#login .note{min-height:1.3em;margin:8px 0 0;color:#ffd890;font-weight:700}
+#login .note{margin:8px 0 0;color:#ffd890;font-weight:700}#login .note:empty{margin:0}
 #login a{color:#e9bd62}
 #login .llegal{margin:6px 0 0;border-top:1px solid #6b4d2a;padding-top:2px;font-size:16px}
 #login .llegal a{display:inline-block;padding:10px 6px}
@@ -135,7 +135,9 @@ body:has(#login.open) #dlg{z-index:12}
 @media(max-height:520px) and (min-width:600px){
  .lpanel{width:min(760px,100%);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:18px;align-items:center}
  .lpanel>.llogo{margin:0;width:100%}
- #login .lb{padding:20px 26px 10px}#login .llead{display:none}#login label{margin-top:4px}#login .lrow{margin-top:4px}
+ #login .lb{padding:18px 24px 6px}#login .llead{display:none}#login label{margin-top:2px}#login .lrow{margin-top:2px}
+ #lform[data-go=do-login],#lform[data-go=do-reg]{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:12px;align-items:end}#lform>:not(.fg){grid-column:1/-1}
+ .ltop{padding-top:6px}.lstage{padding:6px 16px}#login h2{margin:0;font-size:20px}
 }
 #load .ldin{margin:auto;width:min(440px,calc(100% - 32px));text-align:center;animation:fi 1s ease-out}
 #load .lframe{position:relative;padding:46px 26px 26px;background:linear-gradient(#0002,#0006),url(/site/wood.webp) center/900px auto,#2c1d12;box-shadow:0 16px 40px #000d,inset 0 0 44px #0008}
