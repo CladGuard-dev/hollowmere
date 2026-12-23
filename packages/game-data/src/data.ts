@@ -189,33 +189,33 @@ export const quests: In<typeof Quest>[] = [
     { text: 'Mine 2 tin ore', check: { kind: 'stat', stat: 'gather_tin_rock', gte: 2 } },
     { text: 'Smelt a tin bar', check: { kind: 'stat', stat: 'smelt_tin_bar', gte: 1 } },
     { text: 'Forge a tin dagger', check: { kind: 'stat', stat: 'make_forge_tin_dagger', gte: 1 } },
-    { text: 'Report back to Wren', check: { kind: 'talk', npc: 'wren' }, lines: ['Wren: Look at you! You can feed yourself, arm yourself and hold your own out there.', 'Wren: Check the task board in your Journal for work that pays. And Elder Mabry has asked to see you — his house is in the south-east of the village.'], reward: { coins: 100, renown: 1 } },
+    { text: 'Report back to Wren', check: { kind: 'talk', npc: 'wren' }, lines: ['Wren: Look at you! You can feed yourself, arm yourself and hold your own out there.', 'Wren: Check the task board in your Journal for work that pays. And Elder Mabry has asked to see you — his house is in the south-east of the village.'], reward: { coins: 100, favour: 1 } },
     { chapter: "Chapter 1: Mabry's Supper", text: 'Speak to Elder Mabry', check: { kind: 'talk', npc: 'elder' }, lines: ["Mabry: So you're the traveller Wren keeps talking about. Sit, sit.", "Mabry: Since the hearth went cold nobody has the heart to cook properly. Bring an old man 3 cooked pike, and we'll talk about the real trouble.", 'Mabry: Pike live in the deeper pools. You will need Fishing and Cooking 12 and a rod from the trader. Practise on minnows first.'] },
     { text: 'Bring Elder Mabry 3 cooked pike', check: { kind: 'deliver', npc: 'elder', items: [{ item: 'pike', qty: 3 }] }, lines: ['Mabry: Pike! And cooked properly, too. You have a friend for life, traveller.'], reward: { coins: 150, xp: 200, skill: 'cooking' } },
     { chapter: 'Chapter 2: The Cold Hearth', text: 'Ask Elder Mabry about the hearth', check: { kind: 'talk', npc: 'elder' }, lines: ['Mabry: Now, the real trouble.', "Mabry: Our hearth went dark the night the Stone Warden woke in Warden's Hollow. It tore the ember from our hearth and carries it in its chest.", 'Mabry: The Reeve in the nearest town is mustering help, and the Captain in the city hunts the Warden. Earn the Reeve\'s trust first: thornwolves stalk the roads, and their pelts prove you can handle yourself.'] },
     { text: 'Collect 4 thornwolf pelts', check: { kind: 'have', item: 'wolfpelt_hide', qty: 4 } },
-    { text: 'Bring the pelts to a Reeve', check: { kind: 'deliver', npc: 'reeve', items: [{ item: 'wolfpelt_hide', qty: 4 }] }, lines: ['The Reeve turns a pelt over in his hands. "Four thornwolves. You will do."', '"The Captain commands the guard in the city. She has been hunting the Warden for weeks. Tell her I sent you — and take this for the road."'], reward: { coins: 250, renown: 2 } },
+    { text: 'Bring the pelts to a Reeve', check: { kind: 'deliver', npc: 'reeve', items: [{ item: 'wolfpelt_hide', qty: 4 }] }, lines: ['The Reeve turns a pelt over in his hands. "Four thornwolves. You will do."', '"The Captain commands the guard in the city. She has been hunting the Warden for weeks. Tell her I sent you — and take this for the road."'], reward: { coins: 250, favour: 2 } },
     { chapter: 'Chapter 3: The Sunken Warden', text: 'Meet a Captain in the city', check: { kind: 'talk', npc: 'captain' }, lines: ['"The Reeve sent you? Good. I need fighters, not farmers."', '"The Stone Warden squats in Warden\'s Hollow with Hollowmere\'s ember burning in its chest."', '"It hits hard. Train up, carry cooked food, wear the best armour you can make. Then take that ember back."'] },
     { text: 'Defeat the Stone Warden', check: { kind: 'stat', stat: 'kill_stone_warden', gte: 1 } },
-    { text: 'Return to Elder Mabry', check: { kind: 'talk', npc: 'elder' }, lines: ['Mabry: The ember! You brought it home.', 'Mabry: The hearth burns again tonight, and Hollowmere is warm because of you. Whatever Vael asks of you next, this village is behind you.'], reward: { coins: 1000, renown: 5 } },
+    { text: 'Return to Elder Mabry', check: { kind: 'talk', npc: 'elder' }, lines: ['Mabry: The ember! You brought it home.', 'Mabry: The hearth burns again tonight, and Hollowmere is warm because of you. Whatever Vael asks of you next, this village is behind you.'], reward: { coins: 1000, favour: 5 } },
   ] },
 ];
 
 /** Task-board templates: the server rolls a count and watches the matching lifetime counter. */
 export const taskTemplates: In<typeof TaskTemplate>[] = [
-  { key: 't_mudlings', stat: 'kill_mudling', text: 'Defeat {n} mudlings', min: 5, max: 12, skill: 'attack', coinsPer: 6, xpPer: 4, renown: 1 },
-  { key: 't_thornwolves', stat: 'kill_thornwolf', text: 'Defeat {n} thornwolves', min: 4, max: 10, skill: 'attack', coinsPer: 12, xpPer: 6, renown: 1 },
-  { key: 't_grubs', stat: 'kill_cave_grub', text: 'Defeat {n} cave grubs', min: 4, max: 8, skill: 'attack', coinsPer: 16, xpPer: 8, renown: 1 },
-  { key: 't_ash', stat: 'gather_ash_tree', text: 'Chop {n} ash logs', min: 8, max: 20, skill: 'woodcutting', coinsPer: 3, xpPer: 3, renown: 1 },
-  { key: 't_oak', stat: 'gather_oak_tree', text: 'Chop {n} oak logs', min: 8, max: 18, skill: 'woodcutting', coinsPer: 4, xpPer: 4, renown: 1 },
-  { key: 't_tin', stat: 'gather_tin_rock', text: 'Mine {n} tin ore', min: 8, max: 18, skill: 'mining', coinsPer: 3, xpPer: 3, renown: 1 },
-  { key: 't_iron', stat: 'gather_iron_rock', text: 'Mine {n} iron ore', min: 6, max: 14, skill: 'mining', coinsPer: 6, xpPer: 5, renown: 1 },
-  { key: 't_minnows', stat: 'gather_minnow_shoal', text: 'Catch {n} minnows', min: 8, max: 18, skill: 'fishing', coinsPer: 3, xpPer: 3, renown: 1 },
-  { key: 't_pike', stat: 'gather_pike_pool', text: 'Catch {n} pike', min: 6, max: 12, skill: 'fishing', coinsPer: 6, xpPer: 5, renown: 1 },
-  { key: 't_cookpike', stat: 'cook_pike', text: 'Cook {n} pike', min: 4, max: 10, skill: 'cooking', coinsPer: 8, xpPer: 6, renown: 1 },
-  { key: 't_smelt_tin', stat: 'smelt_tin_bar', text: 'Smelt {n} tin bars', min: 5, max: 12, skill: 'smithing', coinsPer: 5, xpPer: 5, renown: 1 },
-  { key: 't_smelt_bronze', stat: 'smelt_bronze_bar', text: 'Smelt {n} bronze bars', min: 5, max: 12, skill: 'smithing', coinsPer: 6, xpPer: 6, renown: 1 },
-  { key: 't_fires', stat: 'fires', text: 'Light {n} fires', min: 3, max: 8, skill: 'firemaking', coinsPer: 5, xpPer: 5, renown: 1 },
+  { key: 't_mudlings', stat: 'kill_mudling', text: 'Defeat {n} mudlings', min: 5, max: 12, skill: 'attack', coinsPer: 6, xpPer: 4, favour: 1 },
+  { key: 't_thornwolves', stat: 'kill_thornwolf', text: 'Defeat {n} thornwolves', min: 4, max: 10, skill: 'attack', coinsPer: 12, xpPer: 6, favour: 1 },
+  { key: 't_grubs', stat: 'kill_cave_grub', text: 'Defeat {n} cave grubs', min: 4, max: 8, skill: 'attack', coinsPer: 16, xpPer: 8, favour: 1 },
+  { key: 't_ash', stat: 'gather_ash_tree', text: 'Chop {n} ash logs', min: 8, max: 20, skill: 'woodcutting', coinsPer: 3, xpPer: 3, favour: 1 },
+  { key: 't_oak', stat: 'gather_oak_tree', text: 'Chop {n} oak logs', min: 8, max: 18, skill: 'woodcutting', coinsPer: 4, xpPer: 4, favour: 1 },
+  { key: 't_tin', stat: 'gather_tin_rock', text: 'Mine {n} tin ore', min: 8, max: 18, skill: 'mining', coinsPer: 3, xpPer: 3, favour: 1 },
+  { key: 't_iron', stat: 'gather_iron_rock', text: 'Mine {n} iron ore', min: 6, max: 14, skill: 'mining', coinsPer: 6, xpPer: 5, favour: 1 },
+  { key: 't_minnows', stat: 'gather_minnow_shoal', text: 'Catch {n} minnows', min: 8, max: 18, skill: 'fishing', coinsPer: 3, xpPer: 3, favour: 1 },
+  { key: 't_pike', stat: 'gather_pike_pool', text: 'Catch {n} pike', min: 6, max: 12, skill: 'fishing', coinsPer: 6, xpPer: 5, favour: 1 },
+  { key: 't_cookpike', stat: 'cook_pike', text: 'Cook {n} pike', min: 4, max: 10, skill: 'cooking', coinsPer: 8, xpPer: 6, favour: 1 },
+  { key: 't_smelt_tin', stat: 'smelt_tin_bar', text: 'Smelt {n} tin bars', min: 5, max: 12, skill: 'smithing', coinsPer: 5, xpPer: 5, favour: 1 },
+  { key: 't_smelt_bronze', stat: 'smelt_bronze_bar', text: 'Smelt {n} bronze bars', min: 5, max: 12, skill: 'smithing', coinsPer: 6, xpPer: 6, favour: 1 },
+  { key: 't_fires', stat: 'fires', text: 'Light {n} fires', min: 3, max: 8, skill: 'firemaking', coinsPer: 5, xpPer: 5, favour: 1 },
 ];
 
 export const shops: In<typeof Shop>[] = [
@@ -235,7 +235,7 @@ export const shops: In<typeof Shop>[] = [
 
 /**
  * Achievements the server judges and rewards. Stats are lifetime counters the server keeps
- * (kills, logs, fires, gems, visits, cities, cook_pike, kill_stone_warden); every unlock also pays 2 renown.
+ * (kills, logs, fires, gems, visits, cities, cook_pike, kill_stone_warden); every unlock also pays 2 Favour.
  * Client-only feats (pets, the collection log, the task board, the story) stay local for now.
  */
 export const achievements: In<typeof Achievement>[] = [

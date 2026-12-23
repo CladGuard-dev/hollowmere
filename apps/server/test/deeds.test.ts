@@ -1,0 +1,162 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { and, eq } from 'drizzle-orm';
+import { readFileSync } from 'node:fs';
+import { xpForLevel } from '@hollowmere/shared';
+import { MAX_RENOWN, RENOWN_BY_TIER, SkillId, deedNeeds, loadGameData } from '@hollowmere/game-data';
+import { World } from '@hollowmere/world';
+import { RUN_ENERGY_MAX, type ServerPacket } from '@hollowmere/shared';
+import { createDb } from '../src/db/client.js';
+import { accounts, characterCounters, characterDeeds, characterSkills, characters, itemSlots, renownGatePasses } from '../src/db/schema.js';
+import { GameEngine } from '../src/engine/engine.js';
+import { Gameplay } from '../src/engine/gameplay.js';
+import { createDeedService } from '../src/engine/deeds.js';
+import { createProgressService } from '../src/engine/progress.js';
+import { createItemService } from '../src/items/service.js';
+
+const data = loadGameData();
+const SKILLS = SkillId.options;
+const world = new World();
+const { db, sql, close } = createDb(process.env.DATABASE_URL!);
+const items = createItemService(db, data);
+const progress = createProgressService(db);
+let engine: GameEngine;
+let gp: Gameplay;
+let n = 0;
+
+function boot() {
+  engine = new GameEngine(world, { save: async () => {} } as never, { warn: () => {}, error: () => {} });
+  gp = new Gameplay(engine, items, data, () => 0.5, undefined, progress, undefined, undefined, undefined, undefined, undefined, undefined, createDeedService(db));
+}
+beforeAll(boot);
+afterAll(async () => { await gp.idle(); await close(); });
+
+/** A walkable tile beside the named person, as the world file places them. */
+function beside(npc: string, home: string) {
+  for (let y = 0; y < world.H; y++) for (let x = 0; x < world.W; x++) {
+    const o = world.object(x, y);
+    if (o?.t !== 'npc' || o.k !== npc || o.home !== home) continue;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (world.passable(x + dx!, y + dy!)) return { x: x + dx!, y: y + dy! };
+  }
+  throw new Error(`no ${npc} in ${home}`);
+}
+
+async function character(skills: Partial<Record<string, number>> = {}, inv: [string, number][] = []) {
+  const tag = `d${Date.now().toString(36).slice(-6)}${n++}`;
+  const [a] = await db.insert(accounts).values({ email: `${tag}@example.com`, passwordHash: 'x', displayName: tag }).returning();
+  const [c] = await db.insert(characters).values({ accountId: a!.id, name: tag, x: world.spawn.x, y: world.spawn.y, hitpoints: 10 }).returning();
+  await db.insert(characterSkills).values(SKILLS.map((skill) => ({ characterId: c!.id, skill, xp: xpForLevel(skills[skill] ?? (skill === 'hitpoints' ? 10 : 1)) })));
+  for (const [i, [item, qty]] of inv.entries()) await db.insert(itemSlots).values({ characterId: c!.id, container: 'inventory', slot: i, itemKey: item, qty });
+  return { account: a!.id, id: c!.id, tag };
+}
+async function play(who: Awaited<ReturnType<typeof character>>, at: { x: number; y: number }) {
+  const got: ServerPacket[] = [];
+  const p = engine.join(who.account, who.tag, at.x, at.y, RUN_ENERGY_MAX, (pk) => void got.push(pk));
+  await gp.join(p, who.id, 10, 'wayfarer');
+  await gp.idle();
+  const last = <T extends ServerPacket['t']>(t: T) => got.filter((x) => x.t === t).at(-1) as Extract<ServerPacket, { t: T }> | undefined;
+  const talk = async (id?: string) => { gp.handle(p, { t: 'deed', seq: 1, ...(id ? { id } : {}) }); await gp.idle(); };
+  const count = async (stat: string, k: number) => { gp.bump(p, (gp as unknown as { data: Map<number, never> }).data.get(p.id)!, stat, k); await gp.idle(); await gp.idle(); };
+  const go = (to: { x: number; y: number }) => engine.teleport(p.id, to.x, to.y);
+  const has = (item: string) => (last('items')?.inv ?? []).filter((s) => s[1] === item).reduce((a, s) => a + s[2], 0);
+  return { p, got, last, talk, count, go, has, quit: async () => { await gp.leave(p.id); engine.leave(p.id); } };
+}
+const counter = async (id: number, key: string) => (await db.select().from(characterCounters).where(and(eq(characterCounters.characterId, id), eq(characterCounters.key, key))))[0]?.value ?? 0;
+
+describe('deeds and renown', () => {
+  it('every built deed has a real giver, real targets and adds up', () => {
+    expect(data.deeds.length).toBeGreaterThanOrEqual(5);
+    expect(data.deeds.reduce((a, q) => a + RENOWN_BY_TIER[q.tier], 0)).toBeLessThanOrEqual(MAX_RENOWN);
+    for (const q of data.deeds) {
+      expect(() => beside(q.giver.npc, q.giver.home), q.id).not.toThrow();
+      for (const s of q.steps) {
+        const c = s.check;
+        if (c.kind === 'talk' || c.kind === 'deliver') expect(() => beside(c.npc, c.home!), q.id).not.toThrow();
+        if (c.kind === 'stat') expect(c.stat === 'fires' || data.nodes.some((x) => c.stat === `gather_${x.key}`) || data.npcs.some((x) => c.stat === `kill_${x.key}`), `${q.id} ${c.stat}`).toBe(true);
+      }
+    }
+  });
+
+  it('refuses a deed whose skill requirement is not met, and one asked for from far away', async () => {
+    const who = await character();
+    const pl = await play(who, beside('inn', 'Cinderlea'));
+    await pl.talk('E02');
+    expect(pl.last('deeds')?.list ?? []).toEqual([]);
+    pl.go(world.spawn);
+    await pl.talk('E03');
+    expect(await db.select().from(characterDeeds).where(eq(characterDeeds.characterId, who.id))).toEqual([]);
+    await pl.quit();
+  });
+
+  it('runs a deed from start to hand-over, pays once, and keeps Renown apart from Favour', async () => {
+    const who = await character({ mining: 5 }, [['tin_ore', 2]]);
+    const inn = beside('inn', 'Cinderlea');
+    const pl = await play(who, inn);
+    await pl.talk('E02');
+    expect(pl.last('deeds')?.list).toEqual([{ id: 'E02', step: 0, c: 0, done: false }]);
+    // Work done before it was taken on does not count, and a hand-over cannot jump the queue.
+    await pl.count('gather_tin_rock', 3);
+    expect(pl.last('deeds')?.list[0]).toMatchObject({ step: 0, c: 3 });
+    await pl.talk('E02');
+    expect(pl.last('deeds')?.list[0]).toMatchObject({ step: 0 });
+    await pl.count('gather_tin_rock', 3);
+    expect(pl.last('deeds')?.list[0]).toMatchObject({ step: 1 });
+    await pl.talk('E02'); // only 2 of the 6 ore in the pack
+    expect(pl.last('deeds')?.list[0]).toMatchObject({ step: 1, done: false });
+    expect(pl.has('tin_ore')).toBe(2);
+    await pl.quit();
+
+    // Progress survives a relog, and the reward arrives with the hand-over.
+    await db.insert(itemSlots).values([1, 2, 3, 4].map((slot) => ({ characterId: who.id, container: 'inventory' as const, slot: slot + 10, itemKey: 'tin_ore', qty: 1 })));
+    const again = await play(who, inn);
+    expect(again.last('deeds')?.list[0]).toMatchObject({ id: 'E02', step: 1 });
+    const favour = again.last('quests')!.favour, coins = again.has('coins');
+    const xp = () => again.got.filter((x) => x.t === 'xp' && x.skill === 'mining').reduce((a, x) => a + (x as { gained: number }).gained, 0);
+    await again.talk('E02');
+    expect(again.last('deeds')).toMatchObject({ renown: 1, list: [{ id: 'E02', done: true }] });
+    expect(again.has('tin_ore')).toBe(0);
+    expect(again.has('coins')).toBeGreaterThanOrEqual(coins + 60);
+    expect(xp()).toBe(300);
+    // 300 mining xp can unlock an achievement, which pays Favour; the deed itself pays none.
+    expect(again.last('quests')!.favour).toBeGreaterThanOrEqual(favour);
+    await again.talk('E02');
+    await again.talk('E02');
+    expect(again.last('deeds')?.renown).toBe(1);
+    expect(xp()).toBe(300);
+    await again.quit();
+  });
+
+  it('gives no Renown to a character with old points, and keeps those as Favour', async () => {
+    const who = await character();
+    await progress.addCounter(who.id, 'renown', 37);
+    const pl = await play(who, world.spawn);
+    expect(pl.last('deeds')?.renown).toBe(0);
+    expect(pl.last('quests')!.favour).toBeGreaterThanOrEqual(37);
+    expect(await counter(who.id, 'renown')).toBeGreaterThanOrEqual(37);
+    await pl.quit();
+  });
+
+  it('reports what the bank holds for the journal ticks', async () => {
+    const who = await character();
+    await db.insert(itemSlots).values({ characterId: who.id, container: 'bank', slot: 0, itemKey: 'ash_logs', qty: 7 });
+    const pl = await play(who, world.spawn);
+    await pl.talk();
+    expect(pl.last('deeds')?.bank).toEqual([['ash_logs', 7]]);
+    await pl.quit();
+  });
+
+  it('judges combat level, deed and Renown requirements', () => {
+    const def = { ...data.deeds[0]!, requires: { skills: [], combat: 8, deeds: ['E03'], renown: 10 } };
+    const needs = deedNeeds(def, { level: () => 1, combat: 9, renown: 3, done: () => false });
+    expect(needs.map((x) => [x.kind, x.met])).toEqual([['combat', true], ['deed', false], ['renown', false]]);
+  });
+
+  it('the migration passes every account that had already played through the gate, and no one else', async () => {
+    const old = await character();
+    const [fresh] = await db.insert(accounts).values({ email: `none${Date.now()}@example.com`, passwordHash: 'x', displayName: `none${Date.now() % 1e6}` }).returning();
+    const script = readFileSync(new URL('../drizzle/0018_deeds_and_renown.sql', import.meta.url), 'utf8');
+    for (const statement of script.split('--> statement-breakpoint')) await sql.unsafe(statement);
+    const ids = (await db.select().from(renownGatePasses)).map((r) => r.accountId);
+    expect(ids).toContain(old.account);
+    expect(ids).not.toContain(fresh!.id);
+  });
+});

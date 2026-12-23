@@ -203,5 +203,15 @@ export function makeWorldMap({ url, world, where, target }) {
     draw();
   }
 
-  return { mount, draw, centre, zoomBy, show };
+  /** Moves the pin without moving the view. */
+  function mark(x, y, name) {
+    pin = [x + 0.5, y + 0.5, name];
+    draw();
+  }
+  function clear() {
+    pin = null;
+    draw();
+  }
+
+  return { mount, draw, centre, zoomBy, show, mark, clear };
 }
