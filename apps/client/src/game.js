@@ -14,7 +14,7 @@ import { borderGeo, scorch } from './border.js';
 import { NET } from './net.ts';
 import { GD, itemDef, drawGearIcon, matOf, hex, wornColours } from './gear-art.js';
 import { makeIconArt } from './icons.js';
-import { modelMat, ghostMat, dye, bake, bladeGeo } from './models/kit.js';
+import { modelMat, ghostMat, moonlight, dye, bake, bladeGeo } from './models/kit.js';
 import { creature } from './models/creatures.js';
 import { architecture, LANDMARK } from './models/buildings.js';
 import { interiors } from './models/interiors.js';
@@ -1003,7 +1003,7 @@ const DAYKEYS=[
  [18.5,0x66463e,0x222644,0x9890c0,0x403234,.68,1.12,.4,0xff8440,2.0],
  [19.75,0x2a2a42,0x0e1228,0x8084bc,0x34323e,.72,1.18,.85,0xa89cd8,.9],
  [21,...NIGHTKEY],[24,...NIGHTKEY]];
-const KC=DAYKEYS.map(k=>[lin(k[1]),lin(k[2]),lin(k[3]),lin(k[4]),lin(k[8])]),WDAY=lin(0x14333c),WNIGHT=lin(0x0a1a2a),MOONC=lin(0x8ca8ec);
+const KC=DAYKEYS.map(k=>[lin(k[1]),lin(k[2]),lin(k[3]),lin(k[4]),lin(k[8])]),WDAY=lin(0x14333c),WNIGHT=lin(0x0a1a2a),MOONC=lin(0x8ca8ec),MOONRIM=lin(0x98a2b8) /* greyer than the moon itself, so dark dyes keep their colour */;
 const skyDome=new THREE.Group();scene.add(skyDome);
 const starMat=new THREE.PointsMaterial({color:0xcdd8ee,size:1.7,sizeAttenuation:false,transparent:true,opacity:0,fog:false,depthWrite:false});
 {const n=700,pos=new Float32Array(n*3);for(let i=0;i<n;i++){const th=Math.random()*Math.PI*2,ph=Math.acos(Math.random()*.96),r=390;pos[i*3]=r*Math.sin(ph)*Math.cos(th);pos[i*3+1]=r*Math.cos(ph)+2;pos[i*3+2]=r*Math.sin(ph)*Math.sin(th)}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));skyDome.add(new THREE.Points(g,starMat))}
@@ -1040,6 +1040,7 @@ function updateSkyCycle(){
     const lift=night*Math.min(1,deep*2);sun.intensity*=1+.34*lift;hemi.intensity*=1+.34*lift;
     renderer.toneMappingExposure*=1+.16*lift;if(grade)grade.uniforms.uExp.value=exp*(1+.16*lift)}
   if(grade)grade.uniforms.uDeep.value=deep;
+  moonlight().value.copy(MOONRIM).multiplyScalar(night*(1+.3*deep)*(useComposer()?1:1.2)); /* figures stay readable (models/kit) */
   winMat.emissiveIntensity=.2+night*1.9;glowMat.color.setRGB(1,.56,.24).multiplyScalar(night*(useComposer()?3.4:1.8));
   starMat.opacity=night*.9;moonMat.opacity=night;moonHalo.material.opacity=night*.14;
   moon.position.setFromSphericalCoords(385,Math.PI/2-THREE.MathUtils.degToRad(me),THREE.MathUtils.degToRad(mAz));moonHalo.position.copy(moon.position);

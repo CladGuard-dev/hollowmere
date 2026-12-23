@@ -128,6 +128,8 @@ for (const [name, town, kind] of [['room_inn', 'Hollowmere', 'inn'], ['room_bank
 // a two-handed weapon goes on the back for work: beside the smithy's range, furnace and anvil
 for (const [name, at, eq] of [['work_cook', 'range', 'iron_twohander'], ['work_smelt', 'furnace', 'yew_longbow'], ['work_smith', 'anvil', 'iron_battleaxe']])
   SCENES[name] = { at: ROOM('Hollowmere', 'smithy'), hour: 13, yaw: 0.7, pitch: 0.55, dist: 6.5, run: `(h)=>{h.stock(['raw_minnow','raw_minnow','raw_minnow','hammer','rust_ore','rust_ore'],[]);h.wear(['${eq}','iron_open_helm','iron_chainbody','iron_greaves',null,null,null,null]);h.work('${at}')}` };
+// and another player idle at the range: theirs is on their back too
+SCENES.work_other = { at: ROOM('Hollowmere', 'smithy'), hour: 13, yaw: 0.7, pitch: 0.55, dist: 6.5, run: `(h)=>{h.work('range');h.others([{name:'Morrec',dx:1,dy:1,level:40,eq:['iron_twohander','iron_open_helm','iron_chainbody','iron_greaves',null,null,null,null]},{name:'Sella',dx:-1,dy:1,level:44,eq:['yew_longbow',null,null,null,null,null,null,null]}])}` };
 for (const [name, town] of [['aldermere', 'Aldermere'], ['kestrelgate', 'Kestrelgate'], ['brackenford', 'Brackenford'], ['embervale', 'Embervale'], ['stonereach', 'Stonereach'], ['thistlecombe', 'Thistlecombe']])
   SCENES[name] = { at: S(town), hour: 13, yaw: 0.7, pitch: 0.5, dist: 22 };
 // each place's landmark, looking at the building that carries it, far enough back to take in its height
