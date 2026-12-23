@@ -27,6 +27,25 @@ async function api<T>(path: string, body?: unknown): Promise<T> {
   return data;
 }
 
+/** One refresh at a time: each one replaces the cookie, and a second using the old one would end the session. */
+let refreshing: Promise<void> | null = null;
+function refresh() {
+  return (refreshing ??= api<{ accessToken: string }>('/auth/refresh').then((r) => { access = r.accessToken; }).finally(() => { refreshing = null; }));
+}
+
+/** A signed request. The access token is short-lived, so a refused one is renewed once. */
+async function authed<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+  const go = () => fetch(base + path, { method, headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...(access ? { authorization: `Bearer ${access}` } : {}) }, body: body === undefined ? null : JSON.stringify(body) });
+  let r = await go();
+  if (r.status === 401 && access) {
+    await refresh().catch(() => {});
+    r = await go();
+  }
+  const d = (await r.json().catch(() => ({}))) as T & { message?: string };
+  if (!r.ok) throw new Error(r.status === 429 && !d.message ? 'Too many requests. Wait a moment.' : d.message ?? 'Request failed');
+  return d;
+}
+
 function send(p: ClientPacket) {
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(p));
 }
@@ -65,7 +84,7 @@ function open() {
     for (;;) {
       await new Promise((r) => setTimeout(r, Math.min(10_000, 500 * 2 ** retry++)));
       if (!wantOnline || ws !== sock) return;
-      try { access = (await api<{ accessToken: string }>('/auth/refresh')).accessToken; break; }
+      try { await refresh(); break; }
       catch (e) {
         // Only a refused session ends it. A server that is down or restarting is worth waiting for.
         const status = (e as { status?: number }).status;
@@ -85,14 +104,15 @@ export const NET = {
   async resend(email: string) { return api('/auth/resend-verification', { email }); },
   async login(email: string, password: string) { access = (await api<{ accessToken: string }>('/auth/login', { email, password })).accessToken; },
   /** Resumes a session from the refresh cookie, if there is one. */
-  async resume() { try { access = (await api<{ accessToken: string }>('/auth/refresh')).accessToken; return true; } catch { return false; } },
+  async resume() { try { await refresh(); return true; } catch { return false; } },
   async logout() { wantOnline = false; ws?.close(); NET.online = false; await api('/auth/logout').catch(() => {}); access = null; },
   hasSession() { return access != null; },
   /** Whether the game server answers, for the start screen. */
   async up() { try { return !!(await (await fetch(base + '/healthz')).json() as { ok?: boolean }).ok; } catch { return false; } },
   async highscores() { const r = await fetch(base + '/highscores'); if (!r.ok) throw new Error('Could not load the highscores.'); return r.json(); },
   async forumGet(path: string) { const r = await fetch(base + '/forum' + path); const d = (await r.json().catch(() => ({}))) as { message?: string }; if (!r.ok) throw new Error(d.message ?? 'Forum request failed'); return d as never; },
-  async forumPost(path: string, body: unknown) { const r = await fetch(base + '/forum' + path, { method: 'POST', headers: { 'content-type': 'application/json', ...(access ? { authorization: `Bearer ${access}` } : {}) }, body: JSON.stringify(body) }); const d = (await r.json().catch(() => ({}))) as { message?: string }; if (!r.ok) throw new Error(d.message ?? 'Forum request failed'); return d as never; },
+  async forumPost(path: string, body: unknown) { return authed('POST', '/forum' + path, body) as Promise<never>; },
+  authed(method: 'GET' | 'POST', path: string, body?: unknown) { return authed(method, path, body) as Promise<never>; },
   connect(h: NetHandlers) { handlers = h; wantOnline = true; open(); },
   /** Drops the socket and hears nothing more from it, without logging out; connect() starts again. */
   pause() { wantOnline = false; const sock = ws; ws = null; NET.online = false; if (sock) { sock.onmessage = null; sock.close(); } },

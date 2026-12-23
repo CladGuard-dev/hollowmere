@@ -7,6 +7,7 @@ import type { AccessCheck } from '../auth/access.js';
 import type { GameEngine } from '../engine/engine.js';
 import type { createPersistence } from '../engine/persistence.js';
 import type { Gameplay } from '../engine/gameplay.js';
+import type { ChatLog } from '../forum/chat-log.js';
 
 const HELLO_TIMEOUT_MS = 5_000;
 const MAX_STRIKES = 3;
@@ -14,7 +15,7 @@ const BUCKET_SIZE = 20;
 const REFILL_PER_S = 10;
 
 /** Authenticates sockets, validates every packet, enforces rate limits and hands intents to the tick engine. */
-export function registerGateway(app: FastifyInstance, tokens: TokenService, engine: GameEngine, store: ReturnType<typeof createPersistence>, worldSeed: number, gameplay: Gameplay, access: AccessCheck) {
+export function registerGateway(app: FastifyInstance, tokens: TokenService, engine: GameEngine, store: ReturnType<typeof createPersistence>, worldSeed: number, gameplay: Gameplay, access: AccessCheck, chatLog: ChatLog) {
   /** The socket that currently owns each account, from the moment its hello is accepted. */
   const online = new Map<number, WebSocket>();
   let closing = false;
@@ -149,6 +150,7 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
           if (packet.channel === 'global') lastGlobalAt = chatNow;
           const targets = packet.channel === 'global' ? engine.players.values() : [me, ...[...me.visible].map((o) => engine.players.get(o)!).filter(Boolean)];
           for (const o of targets) o.send({ t: 'chat', from: me.name, channel: packet.channel, text });
+          chatLog.record(me.id, packet.channel, text); // kept briefly, in memory, as evidence for reports
           return;
         }
         default: {

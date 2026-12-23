@@ -21,7 +21,6 @@ const BANK_REACH = 2;
 export const TELEPORT_MAX_LEVEL = DEEPWILD_TELEPORT_MAX_LEVEL;
 /** How long after another player attacks you before you can teleport away (about 10 seconds). */
 export const TELEPORT_COMBAT_TICKS = 17;
-const REPORT_COOLDOWN_MS = 30_000;
 /** The largest quantity a shop packet can carry (see the protocol schema). */
 const MAX_SHOP_QTY = 10_000;
 
@@ -92,7 +91,6 @@ export class Gameplay {
   private groundSeq = 1;
   readonly combat: Combat;
   private pending = new Set<Promise<unknown>>();
-  private readonly lastReport = new Map<number, number>();
 
   constructor(private readonly engine: GameEngine, private readonly items: ItemService, private readonly game: GameData, private readonly rand: () => number = Math.random, readonly modes: { emberOut(characterId: number): Promise<void>; takeLandShift?(characterId: number): boolean } = { emberOut: async () => {} }, private readonly progress: ProgressService = createMemoryProgress(), private readonly farming: FarmingService = createMemoryFarming(), private readonly quests: QuestService = createMemoryQuests(), private readonly listings: ListingsService = createMemoryListings(), private readonly reports: ReportsService = createMemoryReports(), private readonly audit: (action: string, actor: number, target: string | undefined, data: object) => Promise<void> = async () => {}) {
     this.combat = new Combat(engine, this, game, rand);
@@ -1067,21 +1065,19 @@ export class Gameplay {
     this.bg(p, this.audit(action, p.id, target === undefined ? undefined : String(target), data));
   }
 
-  /** `/report <name> <reason>`: open to everyone, read by staff. */
+  /** `/report <name> <reason>`: open to everyone, read by staff. The report buttons share its checks. */
   private async report(p: PlayerState, parts: string[]) {
     if (parts.length < 2) return this.say(p, 'To report someone: /report <name> <reason>.', 'bad');
-    const last = this.lastReport.get(p.id) ?? 0;
-    if (Date.now() - last < REPORT_COOLDOWN_MS) return this.say(p, 'You have only just sent a report. Wait a moment before another.', 'bad');
-    this.lastReport.set(p.id, Date.now());
     // Names may hold spaces, so take the longest run of leading words that is somebody's name.
-    let target: { accountId: number; name: string } | null = null;
+    let name = parts[0]!;
     let used = Math.min(parts.length - 1, 6);
-    for (; used > 0 && !target; used--) target = await this.reports.findPlayer(parts.slice(0, used).join(' '));
-    if (!target) return this.say(p, `There is nobody called ${parts[0]}.`, 'bad');
-    const reason = parts.slice(used + 1).join(' ').slice(0, 200);
-    if (target.accountId === p.id) return this.say(p, 'You cannot report yourself.', 'bad');
-    await this.reports.add({ kind: 'player', reporterId: p.id, targetId: target.accountId, targetName: target.name, reason });
-    this.say(p, `Your report about ${target.name} has been passed to the Wyrdmere team.`, 'good');
+    for (; used > 0; used--) {
+      const found = await this.reports.findPlayer(parts.slice(0, used).join(' '));
+      if (found) { name = found.name; break; }
+    }
+    const r = await this.reports.submit({ reporterId: p.id, target: { name }, text: parts.slice(Math.max(1, used)).join(' ') });
+    if (!r.ok) return this.say(p, r.message, 'bad');
+    this.say(p, `Your report about ${r.name} has been passed to the Wyrdmere team.`, 'good');
   }
 
   /* ----- Player trading. Offers sit in escrow, out of both packs, until both sides confirm. ----- */

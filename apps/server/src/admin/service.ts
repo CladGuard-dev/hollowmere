@@ -51,6 +51,13 @@ export function createAdminService(db: Db, items: ItemService, game: GameData) {
       await db.update(accounts).set({ bannedUntil: null, updatedAt: new Date() }).where(eq(accounts.id, accountId));
       await audit(db, 'admin.unban', { actor, target: String(accountId) });
     },
+    /** Removes an online player from the world. */
+    async kick(actor: number, accountId: number, world: { has(accountId: number): boolean; disconnect(accountId: number): void }) {
+      await mustOutrank(actor, accountId);
+      if (!world.has(accountId)) throw new AuthError(409, 'not_online', 'They are not online.');
+      world.disconnect(accountId);
+      await audit(db, 'staff.kick', { actor, target: String(accountId) });
+    },
     /** Removes one forum post. What it said goes into the audit log. */
     async deletePost(actor: number, postId: number) {
       await db.transaction(async (tx) => {

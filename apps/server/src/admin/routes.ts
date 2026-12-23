@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { AuthError } from '../auth/service.js';
 import type { TokenService } from '../auth/tokens.js';
 import type { AccessCheck } from '../auth/access.js';
-import type { createReportsService } from '../forum/reports.js';
+import type { Reports } from '../forum/reports.js';
 import type { AdminService, Role } from './service.js';
 
 const RANK: Record<string, number> = { player: 0, moderator: 1, admin: 2 };
@@ -13,7 +13,7 @@ const RANK: Record<string, number> = { player: 0, moderator: 1, admin: 2 };
  * database on every call, so a demotion or a ban takes effect at once.
  * Banning also kicks the player out of the world straight away.
  */
-export function registerAdminRoutes(app: FastifyInstance, tokens: TokenService, access: AccessCheck, admin: AdminService, reports: ReturnType<typeof createReportsService>, onRole: (accountId: number, role: Role) => void, kick: (accountId: number) => void) {
+export function registerAdminRoutes(app: FastifyInstance, tokens: TokenService, access: AccessCheck, admin: AdminService, reports: Reports, onRole: (accountId: number, role: Role) => void, kick: (accountId: number) => void, world: { has(accountId: number): boolean; disconnect(accountId: number): void }) {
   const guard = async (req: { headers: Record<string, unknown> }, min: Role): Promise<number> => {
     const h = req.headers.authorization;
     const claims = typeof h === 'string' && h.startsWith('Bearer ') ? await tokens.verifyAccess(h.slice(7)) : null;
@@ -69,10 +69,27 @@ export function registerAdminRoutes(app: FastifyInstance, tokens: TokenService, 
     await admin.deleteThread(actor, idParam(req));
     return { ok: true };
   });
+  /** The staff member asking, with the role they hold now. */
+  const staff = async (req: { headers: Record<string, unknown> }) => {
+    const id = await guard(req, 'moderator');
+    return { id, role: (await access(id))!.role };
+  };
   app.get('/admin/reports', async (req) => {
-    await guard(req, 'moderator');
-    const before = Number((req.query as { before?: string }).before);
-    return reports.list(Number.isInteger(before) && before > 0 && before <= 2_147_483_647 ? before : undefined);
+    const viewer = await staff(req);
+    const cursor = (req.query as { cursor?: unknown }).cursor;
+    const page = await reports.list(viewer, typeof cursor === 'string' ? cursor : undefined);
+    return { ...page, reports: page.reports.map((r) => ({ ...r, online: world.has(r.targetId) })), open: await reports.openCount(viewer) };
+  });
+  app.get('/admin/reports/count', async (req) => ({ open: await reports.openCount(await staff(req)) }));
+  app.post('/admin/reports/:id/handle', async (req, reply) => {
+    const r = await reports.handle(await staff(req), idParam(req));
+    return r.ok ? { ok: true } : reply.status(r.status).send({ error: 'report', message: r.message });
+  });
+  app.post('/admin/kick', async (req) => {
+    const actor = await guard(req, 'moderator');
+    const b = body(z.object({ accountId: z.number().int().positive() }), req.body);
+    await admin.kick(actor, b.accountId, world);
+    return { ok: true };
   });
   app.post('/admin/grant', async (req) => {
     const actor = await guard(req, 'admin');
