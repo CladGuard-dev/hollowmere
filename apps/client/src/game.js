@@ -812,8 +812,8 @@ function openStation(kind,shrineKind){stationKind=shrineKind||null;ctx='station:
   if(kind==='anvil'){title='Anvil';recipes=GD.recipes.filter(r=>r.station==='anvil');
     const whip=r=>ensureItem(r.output.item).look?.family==='whip';
     const metals=[...new Map(recipes.filter(r=>!whip(r)).map(r=>[ensureItem(r.output.item).look?.material,ensureItem(r.output.item).look?.tier])).entries()].filter(([m])=>m).sort((a,b)=>a[1]-b[1]).map(([m])=>m);
-    if(stationTab!=='whips'&&!metals.includes(stationTab))stationTab=metals.find(m=>count(m+'_bar')>0)||metals[0];
     if(recipes.some(r=>!whip(r)&&!ensureItem(r.output.item).look?.material))metals.push('tools');
+    if(stationTab!=='whips'&&!metals.includes(stationTab))stationTab=metals.find(m=>count(m+'_bar')>0)||metals[0];
     tabs=`<div class="btabs">${[...metals,'whips'].map(m=>`<button data-stab="${m}" class="${stationTab===m?'sel':''}">${m==='whips'?'Whips':m==='tools'?'Tools':esc(ensureItem(m+'_bar').n.replace(/ bar$/,''))}</button>`).join('')}</div>`;
     recipes=recipes.filter(r=>stationTab==='whips'?whip(r):!whip(r)&&(ensureItem(r.output.item).look?.material||'tools')===stationTab);
     intro=stationTab==='whips'?`Smithing ${L('smithing')}. A whip takes its component, bars, logs, cloth and orbs.`:stationTab==='tools'?`Smithing ${L('smithing')}. Spare tools, to use or to sell. Your toolbelt already holds one of each.`:`Smithing ${L('smithing')}. You carry ${count(stationTab+'_bar')} ${esc(ensureItem(stationTab+'_bar').n.toLowerCase())}s.`}
