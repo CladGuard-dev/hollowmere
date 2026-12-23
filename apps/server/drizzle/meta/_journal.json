@@ -99,6 +99,13 @@
       "when": 1797862800000,
       "tag": "0013_report_handling",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797866400000,
+      "tag": "0014_price_history",
+      "breakpoints": true
     }
   ]
 }

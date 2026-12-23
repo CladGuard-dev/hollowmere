@@ -1,8 +1,7 @@
 import { and, desc, eq, gt, inArray, lt, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { levelForXp } from '@hollowmere/shared';
 import type { Db } from '../db/client.js';
-import { characters, characterSkills, forumPosts, forumThreads } from '../db/schema.js';
+import { characters, forumPosts, forumThreads } from '../db/schema.js';
 import type { TokenService, AccessClaims } from '../auth/tokens.js';
 import type { AccessCheck } from '../auth/access.js';
 import type { ReportsService } from './reports.js';
@@ -18,7 +17,7 @@ export const BOARDS: readonly { id: string; name: string; desc: string; staffPos
 const boardOf = (id: string) => BOARDS.find((b) => b.id === id);
 const POST_COOLDOWN_MS = 5_000;
 
-export function registerForumRoutes(app: FastifyInstance, db: Db, tokens: TokenService, skills: readonly { id: string; name: string }[], access: AccessCheck, reports: ReportsService) {
+export function registerForumRoutes(app: FastifyInstance, db: Db, tokens: TokenService, access: AccessCheck, reports: ReportsService) {
   const lastPost = new Map<string, number>();
 
   /** The signed-in poster, with their role and ban read from the database rather than the token. */
@@ -43,33 +42,6 @@ export function registerForumRoutes(app: FastifyInstance, db: Db, tokens: TokenS
     lastPost.set(key, now);
     return false;
   };
-
-  /** Public highscores: top 5 per skill by level (then xp), plus overall. Cached for a minute. */
-  let hsCache: { at: number; body: unknown } | null = null;
-  app.get('/highscores', async (_req, reply) => {
-    if (hsCache && Date.now() - hsCache.at < 60_000) return reply.send(hsCache.body);
-    const rows = await db
-      .select({ name: characters.name, skill: characterSkills.skill, xp: characterSkills.xp })
-      .from(characterSkills)
-      .innerJoin(characters, eq(characters.id, characterSkills.characterId));
-    const bySkill = new Map<string, { name: string; xp: number }[]>();
-    const totals = new Map<string, { xp: number; total: number }>();
-    for (const r of rows) {
-      (bySkill.get(r.skill) ?? bySkill.set(r.skill, []).get(r.skill)!).push({ name: r.name, xp: r.xp });
-      const t = totals.get(r.name) ?? { xp: 0, total: 0 };
-      t.xp += r.xp;
-      t.total += levelForXp(r.xp);
-      totals.set(r.name, t);
-    }
-    const top = (list: { name: string; xp: number }[]) =>
-      list.sort((a, b) => b.xp - a.xp).slice(0, 5).map((r) => ({ name: r.name, level: levelForXp(r.xp), xp: r.xp }));
-    const body = {
-      overall: [...totals.entries()].sort((a, b) => b[1].total - a[1].total || b[1].xp - a[1].xp).slice(0, 5).map(([name, t]) => ({ name, level: t.total, xp: t.xp })),
-      skills: skills.map((s) => ({ id: s.id, name: s.name, top: top(bySkill.get(s.id) ?? []) })),
-    };
-    hsCache = { at: Date.now(), body };
-    return reply.send(body);
-  });
 
   app.get('/forum/boards', async (_req, reply) => {
     const counts = await db.select({ board: forumThreads.board, n: sql<number>`count(*)::int` }).from(forumThreads).groupBy(forumThreads.board);
