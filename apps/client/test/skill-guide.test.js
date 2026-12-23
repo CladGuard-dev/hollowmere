@@ -167,3 +167,18 @@ test('directions read like directions', () => {
   assert.match(whereWords(world.data, [s.x, s.y], { x: s.x + 1, y: s.y }), new RegExp(`Right beside you, in ${s.name}`));
   assert.match(whereWords(world.data, [s.x, s.y + 200], { x: s.x, y: s.y }), /^200 paces north, in /);
 });
+
+test('a craft that would mean going into the Deepwild is passed over while there is a safe one', () => {
+  const st = state({ levels: Object.fromEntries(SKILLS.map((s) => [s, 99])), inv: { coins: 100000, voidalloy_longsword: 1 }, worn: ['voidalloy_longsword'] });
+  for (const s of ['cooking', 'firemaking', 'smithing', 'fletching', 'crafting', 'magic']) {
+    const a = advisor.advise(s, st);
+    assert.ok(!a.place?.deep, `${s}: ${a.title} ${a.step.text}`);
+  }
+});
+
+test('a bow and arrows that can be bought are bought, not made the long way', () => {
+  const a = advisor.advise('ranged', state({ inv: { coins: 100 } }));
+  assert.equal(a.step.do, 'shop');
+  assert.equal(a.step.item, 'tin_arrows');
+  assert.match(a.then, /^Buy an ash shortbow .*, then wield your ash shortbow/);
+});

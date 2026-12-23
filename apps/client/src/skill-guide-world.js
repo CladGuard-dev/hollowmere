@@ -51,7 +51,7 @@ export function whereWords(world, from, at) {
     if (d < td) { td = d; town = s; }
   }
   const compass = (x, y) => DIR[((Math.round(Math.atan2(y, x) / (Math.PI / 4)) % 8) + 8) % 8];
-  const place = !town ? '' : td <= town.r + 4 ? `in ${town.name}` : td < 220 ? `near ${town.name}` : `${compass(at.x - town.x, at.y - town.y)} of ${town.name}`;
+  const place = !town ? '' : td <= town.r + 4 ? `in ${town.name}` : td < 220 ? `near ${town.name}` : compass(at.x - town.x, at.y - town.y) === compass(dx, dy) ? `out beyond ${town.name}` : `${compass(at.x - town.x, at.y - town.y)} of ${town.name}`;
   const way = paces <= 4 ? 'Right beside you' : `${Math.max(5, Math.round(paces / 5) * 5).toLocaleString('en-GB')} paces ${compass(dx, dy)}`;
   return `${way}, ${place}`;
 }

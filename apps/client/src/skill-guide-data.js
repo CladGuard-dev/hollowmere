@@ -67,7 +67,7 @@ export function makeGuideData(GD, teleports = []) {
     const had = new Set();
     if (i.tool) {
       const skill = TOOL_SKILL[i.tool.kind] ?? PLAIN_TOOL_SKILL[i.tool.kind];
-      if (skill) { had.add(skill); add(skill, { id: `item:${i.key}@${skill}`, kind: 'tool', level: TOOL_SKILL[i.tool.kind] ? i.tool.level : 1, cat: 'tools', name: i.name, icon: i.key, item: i }); }
+      if (skill) { had.add(skill); add(skill, { id: `item:${i.key}@${skill}`, kind: 'tool', level: TOOL_SKILL[i.tool.kind] ? i.tool.level : 1, cat: skill === 'smithing' ? 'toolsammo' : 'tools', name: i.name, icon: i.key, item: i }); }
     }
     for (const req of i.equip?.requires ?? []) {
       if (had.has(req.skill)) continue;

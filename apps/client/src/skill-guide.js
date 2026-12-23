@@ -47,7 +47,7 @@ export function makeSkillGuide(host) {
   const tracker = makeTracker({ view: host.view, stats, name: (k) => skillName[k], open: (k) => open(k), hidden: () => !state().ready });
 
   /* ---------- the window ---------- */
-  let dlg = null, skill = null, tab = 'all', openRows = new Set(), timer = 0, seen = '', opener = null, adviceNow = null, finds = new Map();
+  let dlg = null, skill = null, tab = 'all', openRows = new Set(), showEarlier = false, timer = 0, seen = '', opener = null, adviceNow = null, finds = new Map();
   const $ = (sel) => dlg.querySelector(sel);
 
   function build() {
@@ -55,7 +55,7 @@ export function makeSkillGuide(host) {
     dlg.id = 'sg';
     dlg.setAttribute('aria-labelledby', 'sg-title');
     dlg.innerHTML = `<div class="sg-stone"><i class="sg-corner tl"></i><i class="sg-corner tr"></i><i class="sg-corner bl"></i><i class="sg-corner br"></i><div class="sg-in">
-      <header class="sg-head"><span class="sg-emblem"></span><h2 id="sg-title" tabindex="-1"></h2><p class="sg-level"></p><button type="button" class="sg-x" aria-label="Close guide">✕</button></header>
+      <header class="sg-head"><span class="sg-halo"><span class="sg-emblem"></span></span><h2 id="sg-title" tabindex="-1"></h2><p class="sg-level"></p><button type="button" class="sg-x" aria-label="Close guide">✕</button></header>
       <div class="sg-tabs" role="tablist" aria-label="Filter unlocks"></div>
       <div class="sg-body" role="tabpanel">
         <div class="sg-left">
@@ -87,7 +87,12 @@ export function makeSkillGuide(host) {
       dlg.close();
       return host.showOnMap(x, y, label);
     }
-    const row = e.target.closest('.sg-row');
+    if (e.target.closest('.sg-earlier')) {
+      showEarlier = true;
+      paintList(false);
+      return $('.sg-list .sg-row').focus({ preventScroll: true });
+    }
+    const row = e.target.closest('button.sg-row');
     if (row) {
       const id = row.dataset.row, now = !openRows.has(id);
       now ? openRows.add(id) : openRows.delete(id);
@@ -120,10 +125,11 @@ export function makeSkillGuide(host) {
     skill = k;
     tab = 'all';
     openRows = new Set();
+    showEarlier = false;
     finds = new Map();
     adviceNow = null;
     dlg.dataset.skill = k;
-    $('.sg-emblem').innerHTML = emblemSVG(k, 40);
+    $('.sg-emblem').innerHTML = emblemSVG(k, 52);
     $('#sg-title').textContent = `${skillName[k]} guide`;
     $('.sg-tabs').innerHTML = data.tabs(k).map(([id, label]) => `<button type="button" role="tab" data-tab="${id}">${esc(label)}</button>`).join('');
     $('.sg-recbody').innerHTML = '<p class="sg-dim">Looking around…</p>';
@@ -159,10 +165,11 @@ export function makeSkillGuide(host) {
 
   function setTab(id, show) {
     tab = id;
+    showEarlier = false;
     paintTabs();
     paintList(true);
     // on a phone the list sits below the progress: bring it up
-    if (show && id !== 'all' && matchMedia('(max-width: 760px)').matches) $('.sg-right').scrollIntoView({ block: 'start' });
+    if (show && id !== 'all' && phone()) $('.sg-right').scrollIntoView({ block: 'start' });
   }
   function paintTabs() {
     for (const b of dlg.querySelectorAll('[data-tab]')) {
@@ -233,9 +240,9 @@ export function makeSkillGuide(host) {
       const next = advisor.toolsOfKind(kind).find((t) => t.tool.tier > (tool?.tool.tier ?? -1));
       if (next && tool) {
         const then = gatherChance(lv, node.level, next.tool.tier);
-        html += `<div><dt>Next tool:</dt> <dd>${esc(next.name)} <small>(level ${next.tool.level})</small> ${then > now + 0.004 ? `would give ${pct(then)}` : now >= 0.95 ? 'gives no more: you are at the 95% limit' : `gives the same ${pct(then)}: the first tier above basic adds nothing`}</dd></div>`;
+        html += `<div><dt>Next tool:</dt> <dd>${esc(next.name)} <small>(level ${next.tool.level})</small> ${then > now + 0.004 ? `would give ${pct(then)}` : now >= 0.95 ? 'adds nothing: you are at the 95% limit' : `gives the same ${pct(then)}`}</dd></div>`;
       }
-      html += `<div class="sg-dim"><dd>Every level above the resource adds to your chance, and each tool tier past the first multiplies it by 1.1, up to 95%.</dd></div>`;
+      html += `<div class="sg-dim"><dd>Chance grows each level, ×1.1 per tool tier after the first, 95% at most.</dd></div>`;
     }
     el.innerHTML = `<dl>${html}</dl>`;
   }
@@ -253,7 +260,8 @@ export function makeSkillGuide(host) {
     const el = $('.sg-recbody');
     if (!a) { el.innerHTML = `<p class="sg-dim">${st.online ? 'Nothing to suggest just now.' : 'Training tips for this skill come from the online world. Log in to see them.'}</p>`; return; }
     const at = a.spec ? nearest(a.spec) : a.place;
-    const lines = [['Target', a.title], ['Yield', [a.xp, a.perHour ? `up to ~${num(round(a.perHour))} XP/hr` : null, a.grow ? `ready in ${a.grow} min` : null].filter(Boolean).join(' | ')], ['Do this', a.step.text]];
+    const lines = [['Target', a.title], ['Yield', [a.xp, a.perHour ? `up to ~${num(round(a.perHour))} XP/hr` : null, a.grow ? `ready in ${a.grow} min` : null].filter(Boolean).join(' · ')]];
+    if (a.step.do !== 'gather' || st.online === false) lines.push(['Do this', a.step.text]);
     if (a.then) lines.push(['Then', a.then]);
     if (a.have) lines.push(['Stock', a.have]);
     if (at) lines.push(['Location', whereWords(world, st.pos, at)]);
@@ -279,9 +287,9 @@ export function makeSkillGuide(host) {
     }
     const u = row.members[0];
     if (u.kind === 'node') return `${u.xp} XP`;
-    if (u.kind === 'recipe') return `${u.xp} XP | ${u.recipe.inputs.map((i) => `${i.qty} × ${data.low(i.item)}`).join(', ')}`;
-    if (u.kind === 'teleport') return `${u.xp} XP, once a minute | free to cast`;
-    if (u.kind === 'crop') return `${u.xp} XP | grows in ${Math.round(u.crop.growMs / 60_000)} min`;
+    if (u.kind === 'recipe') return `${u.xp} XP · ${u.recipe.inputs.map((i) => `${i.qty} × ${data.low(i.item)}`).join(', ')}`;
+    if (u.kind === 'teleport') return `${u.xp} XP, once a minute · free to cast`;
+    if (u.kind === 'crop') return `${u.xp} XP · grows in ${Math.round(u.crop.growMs / 60_000)} min`;
     if (u.kind === 'tool') return u.item.tool.tier ? `Tier ${u.item.tool.tier} ${u.item.tool.kind}` : 'Tool';
     if (u.kind === 'ammo') return `+${u.item.ammo.rangedStrength} ranged strength`;
     return bonuses(u.item);
@@ -343,6 +351,8 @@ export function makeSkillGuide(host) {
   const rowHtml = (id, cls, pic, lvl, name, sub, status, expanded) =>
     `<li class="${cls}"><button type="button" class="sg-row" data-row="${esc(id)}" aria-expanded="${expanded}"><span class="sg-pic">${pic}</span><span class="sg-lvl">${lvl}</span><span class="sg-name"><b>${esc(name)}</b><small>${esc(sub)}</small></span>${status}</button><div class="sg-det" ${expanded ? '' : 'hidden'}>${expanded ? detail(id) : ''}</div></li>`;
 
+  const phone = () => matchMedia('(max-width: 760px), (max-height: 520px)').matches;
+
   function paintList(scroll) {
     const list = $('.sg-list'), st = player(), level = st.level(skill);
     const label = data.tabs(skill).find(([id]) => id === tab)?.[1] ?? '';
@@ -351,13 +361,17 @@ export function makeSkillGuide(host) {
     else if (!data.by[skill].length) list.innerHTML = healing(level);
     else {
       const rows = data.rows(skill).filter((r) => tab === 'all' || r.cat === tab), next = nextLevel(rows, level);
+      // a phone has one scroll, so all but the last thing gained folds behind a button
+      const at = rows.findIndex((r) => rowState(r, level, next) !== 'unlocked');
+      const from = phone() && !showEarlier ? Math.max(0, (at < 0 ? rows.length - 3 : at) - 1) : 0;
       list.innerHTML = (st.online ? '' : '<li class="sg-note">These are the unlocks of the online world. Offline practice has a smaller set.</li>')
-        + rows.map((r) => {
+        + (from > 1 ? `<li><button type="button" class="sg-earlier">Show ${from} earlier unlocks</button></li>` : '')
+        + rows.slice(from > 1 ? from : 0).map((r) => {
           const s = rowState(r, level, next);
-          return rowHtml(r.id, `is-${s}`, picture(r), `Lvl ${s === 'next' ? next : r.level}`, r.name, summary(r), stateWords(s, next, level, r.members), openRows.has(r.id));
+          return rowHtml(r.id, `is-${s}`, picture(r), `Lvl ${r.level}`, r.name, summary(r), stateWords(s, next, level, r.members), openRows.has(r.id));
         }).join('');
     }
-    if (!scroll) return;
+    if (!scroll || phone()) return;
     // open at what comes next, with the last thing gained just above it
     const target = list.querySelector('.is-next') ?? (tab === 'training' ? null : [...list.querySelectorAll('.is-unlocked')].at(-1));
     list.scrollTop = target ? Math.max(0, target.offsetTop - list.offsetTop - (target.offsetHeight + 8)) : 0;
@@ -383,10 +397,10 @@ export function makeSkillGuide(host) {
         const tool = n.tool === 'hands' ? { tool: { tier: 1 } } : advisor.toolInUse(st, n.tool);
         const open = n.level <= lv, chance = open && tool ? gatherChance(lv, n.level, tool.tool.tier) : null;
         const perHour = chance ? (n.xp * chance * 3_600_000) / (GATHER_TICKS[n.skill] * TICK_MS) : 0;
-        out.push([open ? 1e9 + perHour : -n.level, line(img(n.product), n.name, `${n.xp} XP${chance ? ` | ${pct(chance)} a try | up to ~${num(round(perHour))} XP/hr` : ''}`, !open ? `Level ${n.level}` : tool ? 'Ready' : `Needs ${an(n.tool)}`, open ? 'is-unlocked' : 'is-locked')]);
+        out.push([open ? 1e9 + perHour : -n.level, line(img(n.product), n.name, `${n.xp} XP${chance ? ` · ${pct(chance)} a try · up to ~${num(round(perHour))} XP/hr` : ''}`, !open ? `Level ${n.level}` : tool ? 'Ready' : `Needs ${an(n.tool)}`, open ? 'is-unlocked' : 'is-locked')]);
       }
     }
-    if (skill === 'farming') for (const c of GD.crops) out.push([c.level <= lv ? 1e9 + c.level : -c.level, line(img(c.produce), `${c.name} crop`, `${data.plantXp(c.crop?.xp ?? c.xp) + c.xp} XP a harvest | ${Math.round(c.growMs / 60_000)} min`, c.level > lv ? `Level ${c.level}` : advisor.carried(st, c.seed) ? 'Seed in pack' : 'Needs seed', c.level <= lv ? 'is-unlocked' : 'is-locked')]);
+    if (skill === 'farming') for (const c of GD.crops) out.push([c.level <= lv ? 1e9 + c.level : -c.level, line(img(c.produce), `${c.name} crop`, `${data.plantXp(c.crop?.xp ?? c.xp) + c.xp} XP a harvest · ${Math.round(c.growMs / 60_000)} min`, c.level > lv ? `Level ${c.level}` : advisor.carried(st, c.seed) ? 'Seed in pack' : 'Needs seed', c.level <= lv ? 'is-unlocked' : 'is-locked')]);
     if (['attack', 'strength', 'defence', 'hitpoints', 'ranged', 'magic'].includes(skill)) {
       const held = st.worn[0], style = held ? GD.itemMap.get(held)?.equip?.style : 'melee';
       const fits = skill === 'hitpoints' || style === (skill === 'ranged' || skill === 'magic' ? skill : 'melee') || (!held && !['ranged', 'magic'].includes(skill));
@@ -396,17 +410,17 @@ export function makeSkillGuide(host) {
           const b = advisor.bout(st, p, n);
           if (b.cost > 0.6 || !nearest({ mon: n.key })) continue;
           const perHour = skill === 'hitpoints' ? b.perHour * 0.35 : b.perHour;
-          out.push([perHour, `<li class="is-unlocked"><div class="sg-row sg-static"><span class="sg-pic">${emblemSVG(skill, 30)}</span><span class="sg-name"><b>${esc(n.name)}</b><small>Level ${n.combatLevel} | ${skill === 'hitpoints' ? Math.ceil(n.hitpoints * 1.4) : combatXp(n.hitpoints)} XP a kill | ~${num(round(perHour))} XP/hr</small><small>${esc(whereWords(world, st.pos, nearest({ mon: n.key })))}${nearest({ mon: n.key }).deep ? ' · Deepwild' : ''}</small></span><button type="button" class="sg-mapbtn" data-map='${esc(JSON.stringify([nearest({ mon: n.key }).x, nearest({ mon: n.key }).y, n.name]))}'>Map</button></div></li>`]);
+          out.push([perHour, `<li class="is-unlocked"><div class="sg-row sg-static"><span class="sg-pic">${emblemSVG(skill, 30)}</span><span class="sg-name"><b>${esc(n.name)}</b><small>Level ${n.combatLevel} · ${skill === 'hitpoints' ? Math.ceil(n.hitpoints * 1.4) : combatXp(n.hitpoints)} XP a kill · ~${num(round(perHour))} XP/hr</small><small>${esc(whereWords(world, st.pos, nearest({ mon: n.key })))}${nearest({ mon: n.key }).deep ? ' · Deepwild' : ''}</small></span><button type="button" class="sg-mapbtn" data-map='${esc(JSON.stringify([nearest({ mon: n.key }).x, nearest({ mon: n.key }).y, n.name]))}'>Map</button></div></li>`]);
         }
       } else out.push([0, `<li class="sg-note">${skill === 'ranged' ? 'Wield a bow with arrows or bolts to see what to hunt.' : skill === 'magic' ? 'Wield a staff to see what to hunt.' : 'Put your bow or staff away to train this.'}</li>`]);
-      if (skill === 'magic') for (const t of data.teleports.filter((x) => x.level <= lv).sort((a, b) => b.level - a.level).slice(0, 3)) out.push([(12 + t.level) * 60, line(sigil(t.name, 30), `${t.name} teleport`, `${12 + t.level} XP, once a minute | ~${num((12 + t.level) * 60)} XP/hr`, 'Ready', 'is-unlocked')]);
+      if (skill === 'magic') for (const t of data.teleports.filter((x) => x.level <= lv).sort((a, b) => b.level - a.level).slice(0, 3)) out.push([(12 + t.level) * 60, line(sigil(t.name, 30), `${t.name} teleport`, `${12 + t.level} XP, once a minute · ~${num((12 + t.level) * 60)} XP/hr`, 'Ready', 'is-unlocked')]);
     }
     if (['cooking', 'firemaking', 'smithing', 'fletching', 'crafting', 'magic'].includes(skill)) {
       const known = GD.recipes.filter((r) => r.skill === skill && r.level <= lv);
       const ready = known.filter((r) => r.inputs.every((i) => advisor.carried(st, i.item) >= i.qty) && (!r.tool || advisor.toolInUse(st, r.tool)));
       const others = known.filter((r) => !ready.includes(r)).sort((a, b) => b.xp - a.xp).slice(0, 12);
       for (const [r, isReady] of [...ready.map((r) => [r, true]), ...others.map((r) => [r, false])])
-        out.push([(isReady ? 1e9 : 1e6) + r.xp, line(img(r.output?.item ?? r.inputs[0].item), makeTitle(r), `${r.xp} XP | ${r.inputs.map((i) => `${i.qty} × ${data.low(i.item)}`).join(', ')}`, isReady ? 'Ready' : 'Need materials', 'is-unlocked')]);
+        out.push([(isReady ? 1e9 : 1e6) + r.xp, line(img(r.output?.item ?? r.inputs[0].item), makeTitle(r), `${r.xp} XP · ${r.inputs.map((i) => `${i.qty} × ${data.low(i.item)}`).join(', ')}`, isReady ? 'Ready' : 'Need materials', 'is-unlocked')]);
     }
     return out.sort((a, b) => b[0] - a[0]).map((x) => x[1]).join('') || '<li class="sg-note">Nothing to train on yet.</li>';
   }

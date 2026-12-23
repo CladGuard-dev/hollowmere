@@ -90,17 +90,19 @@ export function makeAdvisor(data, find) {
       if (place) {
         const tier = node.tool === 'hands' ? 1 : toolInUse(st, node.tool)?.tool.tier ?? 1;
         const gather = { do: 'gather', node: node.key, text: `${gatherVerb(node)} ${node.name.toLowerCase()}`, spec: nodeSpec(node) };
-        ways.push({ effort: (1 / gatherChance(st.level(node.skill), node.level, tier)) * (place.deep ? 5 : 1) + tool.effort, step: tool.step ?? gather });
+        const deep = place.deep || !!tool.deep;
+        ways.push({ deep, effort: 1 / gatherChance(st.level(node.skill), node.level, tier) + tool.effort, step: tool.step ?? gather });
       }
     }
     for (const r of data.madeBy.get(key) ?? []) {
       const plan = planRecipe(st, r, seen, depth + 1);
-      if (plan) ways.push({ effort: plan.effort / r.output.qty, step: plan.step ?? makeStep(r) });
+      if (plan) ways.push({ deep: plan.deep, effort: plan.effort / r.output.qty, step: plan.step ?? makeStep(r) });
     }
     for (const d of data.droppedBy.get(key) ?? []) {
       if (d.npc.respawnTicks >= 100 || d.chance < 0.1) continue;
-      if (bout(st, profile(st, bestMelee(st)), d.npc).cost > COMFORT || !placed({ mon: d.npc.key })) continue;
-      ways.push({ effort: 4 / d.chance, step: { do: 'fight', npc: d.npc.key, text: `Defeat ${d.npc.name.toLowerCase()} for ${low(key)}`, spec: { mon: d.npc.key } } });
+      const lair = placed({ mon: d.npc.key });
+      if (!lair || bout(st, profile(st, bestMelee(st)), d.npc).cost > COMFORT) continue;
+      ways.push({ deep: lair.deep, effort: 4 / d.chance, step: { do: 'fight', npc: d.npc.key, text: `Defeat ${d.npc.name.toLowerCase()} for ${low(key)}`, spec: { mon: d.npc.key } } });
     }
     // short of coins: earning them is always a way, though rarely the quickest
     if (price !== null && coins(st) < price) {
@@ -108,7 +110,7 @@ export function makeAdvisor(data, find) {
       if (prey) ways.push({ effort: price / 2 + 3, step: { do: 'fight', npc: prey.npc.key, text: `Earn ${price - coins(st)} more coins (try ${prey.npc.name.toLowerCase()}), then buy ${an(low(key))} from the Trader`, spec: { mon: prey.npc.key } } });
     }
     seen.delete(key);
-    return ways.sort((a, b) => a.effort - b.effort)[0] ?? null;
+    return ways.sort((a, b) => !!a.deep - !!b.deep || a.effort - b.effort)[0] ?? null;
   }
   /** The easiest tool of a kind that you are skilled enough to use. */
   function getTool(st, kind, seen = new Set(), depth = 0) {
@@ -124,12 +126,13 @@ export function makeAdvisor(data, find) {
   /** What stands between you and one go at a recipe: { effort, step (null: ready now) }, or null. */
   function planRecipe(st, r, seen = new Set(), depth = 0) {
     if (st.level(r.skill) < r.level) return null;
-    let effort = 1, step = null;
+    let effort = 1, step = null, deep = false;
     if (r.tool) {
       const tool = getTool(st, r.tool, seen, depth);
       if (!tool) return null;
       effort += tool.effort / 10; // a tool is got once
       step = tool.step;
+      deep = !!tool.deep;
     }
     for (const i of r.inputs) {
       const have = carried(st, i.item);
@@ -139,8 +142,9 @@ export function makeAdvisor(data, find) {
       if (!got) return null;
       effort += got.effort * (i.qty - have);
       step ??= got.step;
+      deep ||= !!got.deep;
     }
-    return { effort, step };
+    return { effort, step, deep };
   }
   const success = (st, r) => (r.failItem && r.stopFailLevel ? 1 - burnChance(st.level(r.skill), r.level, r.stopFailLevel, false) : 1);
   const makeStep = (r) => {
@@ -171,7 +175,7 @@ export function makeAdvisor(data, find) {
       if (!at) continue;
       const gather = { do: 'gather', node: m.n.key, text: `${gatherVerb(m.n)} ${m.n.name.toLowerCase()}`, spec: nodeSpec(m.n) };
       const better = !m.got && made.filter((o) => o.got && o.perHour > m.perHour * 1.25).sort((a, b) => b.perHour - a.perHour)[0];
-      const notes = better ? [`With ${an(low(better.got.key))} you could ${gatherVerb(better.n).toLowerCase()} ${better.n.name.toLowerCase()} for about ${Math.round(better.perHour / 100) * 100} XP an hour.`] : [];
+      const notes = better ? [`With ${an(low(better.got.key))} you could ${gatherVerb(better.n).toLowerCase()} ${better.n.name.toLowerCase()} for about ${(Math.round(better.perHour / 100) * 100).toLocaleString('en-GB')} XP an hour.`] : [];
       return { notes, title: m.n.name, icon: m.n.product, xp: `${m.n.xp} XP each`, chance: m.chance, perHour: m.perHour, step: m.got?.step ?? gather, then: m.got?.step ? gather.text : null, tool: m.tool?.key ?? null, place: { ...at, deep }, spec: nodeSpec(m.n) };
     }
     return null;
@@ -196,7 +200,7 @@ export function makeAdvisor(data, find) {
       far.push({ node: n, score: n.xp * chance, chance });
     }
     ready.sort((a, b) => b.score - a.score || b.r.xp - a.r.xp);
-    far.sort((a, b) => b.score - a.score);
+    far.sort((a, b) => !!a.plan?.deep - !!b.plan?.deep || b.score - a.score);
     const best = ready[0] ?? far[0];
     if (!best) return null;
     if (best.node) {
@@ -205,7 +209,7 @@ export function makeAdvisor(data, find) {
     }
     const r = best.r, make = makeStep(r), step = best.plan?.step ?? make;
     const spec = step.spec ?? null;
-    const out = { title: makeTitle(r), icon: r.output?.item ?? r.inputs[0].item, xp: `${r.xp} XP each`, step, then: best.plan?.step ? make.text : null, spec, place: spec ? placed(spec) : null, have: best.goes ? `You have enough for ${best.goes.toLocaleString('en-GB')}` : null };
+    const out = { notes: best.plan?.deep ? ['Getting what this needs takes you into the Deepwild.'] : [], title: makeTitle(r), icon: r.output?.item ?? r.inputs[0].item, xp: `${r.xp} XP each`, step, then: best.plan?.step ? make.text : null, spec, place: spec ? placed(spec) : null, have: best.goes ? `You have enough for ${best.goes.toLocaleString('en-GB')}` : null };
     if (r.station === 'ground') { out.chance = lightChance(lv, r.level); out.chanceLabel = 'Chance to light each try'; }
     if (r.failItem) { out.chance = best.ok; out.chanceLabel = 'Chance not to burn, on a range'; }
     if (!best.plan && (r.station === 'furnace' || r.station === 'range_or_fire')) out.perHour = (r.xp * best.ok * HOUR) / (STATION_TICKS * TICK_MS);
@@ -233,15 +237,17 @@ export function makeAdvisor(data, find) {
     if (STYLE_NAME[skill] && p.style === 'melee' && st.style !== skill) notes.push(`Choose ${STYLE_NAME[skill]} in the Combat tab, or the XP goes elsewhere.`);
     if (b.risky) notes.push('This fight could go badly: carry food and watch your health.');
     const [first, ...rest] = [...before, action].filter((s, i, all) => all.findIndex((o) => o.text === s.text) === i);
-    return { title: b.npc.name, icon: weapon, xp: skill === 'hitpoints' ? `${Math.ceil(b.npc.hitpoints * 1.4)} XP a kill` : `${combatXp(b.npc.hitpoints)} XP a kill`, chance: b.hit, chanceLabel: 'Chance to hit', perHour: skill === 'hitpoints' ? b.perHour * 0.35 : b.perHour, step: first, then: rest.length ? rest.map((s) => s.text).join(', then ') : null, spec: first.spec ?? action.spec, place: first.spec ? placed(first.spec) : b.place, notes, monster: b.npc.key };
+    return { title: b.npc.name, icon: weapon, xp: skill === 'hitpoints' ? `${Math.ceil(b.npc.hitpoints * 1.4)} XP a kill` : `${combatXp(b.npc.hitpoints)} XP a kill`, chance: b.hit, chanceLabel: `Chance to hit ${b.npc.name.toLowerCase()}`, perHour: skill === 'hitpoints' ? b.perHour * 0.35 : b.perHour, step: first, then: rest.length ? rest.map((s, i) => (i ? s.text[0].toLowerCase() + s.text.slice(1) : s.text)).join(', then ') : null, spec: first.spec ?? action.spec, place: first.spec ? placed(first.spec) : b.place, notes, monster: b.npc.key };
   }
   const equipStep = (k) => ({ do: 'equip', item: k, text: `Wield your ${low(k)} (tap it in your pack)`, spec: null });
   /** Weapons of a style you could hold now: in hand or in your pack. */
   const ownWeapons = (st, style) => [st.worn[0], ...st.inv.keys()].filter((k) => { const e = k && item(k)?.equip; return e?.slot === 'weapon' && e.style === style && !item(k).tool && e.requires.every((r) => st.level(r.skill) >= r.level); });
   const strongest = (list, stat) => [...list].sort((a, b) => item(b).equip[stat] - item(a).equip[stat])[0];
   /* for something you need one lot of now, buying it outright comes before making it */
-  const gettable = (st, keys) => keys.map((k) => ({ k, got: obtain(st, k) })).filter((x) => x.got).sort((a, b) => rank(a.got) - rank(b.got) || a.got.effort - b.got.effort || (data.price(a.k) ?? 1e9) - (data.price(b.k) ?? 1e9))[0];
-  const rank = (got) => ({ bank: 0, shop: 1 })[got.step?.do] ?? 2;
+  const buyNow = (st, k) => (!carried(st, k) && !st.bank?.get(k) && data.price(k) !== null && coins(st) >= data.price(k)
+    ? { effort: 1.5, step: { do: 'shop', item: k, price: data.price(k), text: `Buy ${an(low(k))} from the Trader for ${data.price(k)} coins`, spec: { t: 'npc', k: 'trader' } } } : null);
+  const gettable = (st, keys) => keys.map((k) => ({ k, got: buyNow(st, k) ?? obtain(st, k) })).filter((x) => x.got).sort((a, b) => rank(a) - rank(b) || a.got.effort - b.got.effort || (data.price(a.k) ?? 1e9) - (data.price(b.k) ?? 1e9))[0];
+  const rank = ({ k, got }) => (got.step?.do === 'bank' ? 0 : got.step?.do === 'shop' ? (got.step.item === k ? 1 : 2) : 3) + (got.deep ? 10 : 0);
 
   function combat(st, skill) {
     const held = st.worn[0], heldStyle = held ? item(held)?.equip?.style : null;
@@ -253,6 +259,8 @@ export function makeAdvisor(data, find) {
         if (!want) return null;
         bow = want.k;
         before.push(want.got.step);
+        // the first step may only be towards it (a knife, some logs): say that the bow comes of it
+        if (want.got.step && want.got.step.item !== bow) before.push({ do: 'make', text: `Make ${an(low(bow))}`, spec: null });
       }
       if (bow !== held) before.push(equipStep(bow));
       const kind = item(bow).equip.weaponType === 'crossbow' ? 'bolt' : 'arrow';
