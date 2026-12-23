@@ -64,7 +64,7 @@ try {
   const wait = (fn, arg, timeout = 90_000) => page.waitForFunction(fn, arg, { timeout, polling: 200 });
   const shot = async (name) => { await sleep(1500); await page.screenshot({ path: `${OUT}/${name}.png` }); console.log(`  picture: ${name}`); };
   const journal = async () => { await page.click('#tabs [data-t=quests]'); if (!(await page.locator('#panel [data-j=quests].sel').count())) await page.click('#panel [data-j=quests]'); await page.waitForSelector('.dd-renown'); };
-  const card = async (qid) => { const b = page.locator(`#panel [data-open=${qid}]`); if ((await b.getAttribute('aria-expanded')) !== 'true') await b.click(); await b.scrollIntoViewIfNeeded(); };
+  const card = async (qid) => { const b = page.locator(`#panel [data-open=${qid}]`); if ((await b.getAttribute('aria-expanded')) !== 'true') await b.click(); await b.evaluate((e) => e.scrollIntoView({ block: 'start' })); };
   const check = (ok, what) => { if (!ok) throw new Error(`failed: ${what}`); console.log(`✓ ${what}`); };
 
   // Stand the new character beside the Duskwater innkeeper, with the fishing a quest asks for and logs in the bank.
@@ -93,6 +93,7 @@ try {
   await shot('phone_2_journal_ready');
   await card('E07');
   check(await page.locator('.dd-card li.dd-stored', { hasText: 'in your bank' }).count() === 1, 'logs in the bank get the amber tick');
+  await page.locator('li.dd-stored').evaluate((e) => e.scrollIntoView({ block: 'center' }));
   await shot('phone_3_journal_bank_tick');
   await card('E03');
   await page.click('#panel [data-pin="E03:-1"]');
@@ -107,7 +108,9 @@ try {
   await wait(() => document.querySelector('#track .tq')?.textContent.includes('Net 8 minnows'));
   check(true, 'taking it on puts it in the tracker');
   await card('E03');
-  await page.click('#panel [data-pin="E03:0"]');
+  check((await page.evaluate(() => globalThis.HOLLOWMERE_DEBUG.pin()?.step)) === 0, 'the pin moves on to the first step by itself');
+  await page.click('#panel [data-pin="E03:0"]'); // off
+  await page.click('#panel [data-pin="E03:0"]'); // and on again, which opens the map there
   await shot('phone_6_step_pin_on_map');
   await page.click('#tabs [data-t=pack]');
   await shot('phone_7_world_beacon');
@@ -130,6 +133,8 @@ try {
   check(await page.evaluate(() => !globalThis.HOLLOWMERE_DEBUG.inv().some((s) => s.startsWith('raw_minnow'))), 'the minnows were taken and 1 Renown given');
   await card('E03');
   await shot('phone_9_journal_done');
+  await page.locator('#panel').evaluate((e) => e.scrollTo(0, 0));
+  await shot('phone_10_journal_top');
 
   await page.context().close();
   page = await open(pc);
