@@ -25,8 +25,10 @@ const api = async (path, body) => (await fetch(`http://127.0.0.1:${SERVER_PORT}$
 const token = async (to) => { const mail = () => inbox.filter((m) => m.to === to).at(-1); for (let i = 0; i < 100 && !mail(); i++) await sleep(200); if (!mail()) throw new Error(`no verification email reached ${to}`); const b = mail().body.replace(/=\r?\n/g, '').replace(/=([0-9A-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))); return b.match(/token=([A-Za-z0-9_-]{20,})/)[1]; };
 
 const up = async () => { for (let i = 0; i < 300; i++) { try { if ((await fetch(`http://127.0.0.1:${SERVER_PORT}/healthz`)).ok) return; } catch {} await sleep(200); } throw new Error('the server did not start'); };
+// Signing in again and again would otherwise meet the sign-in limit.
+const flush = () => execFileSync('redis-cli', ['-u', process.env.REDIS_URL, 'flushall'], { stdio: 'ignore' });
 // The server holds a character in memory, so a change made straight in the database needs it stopped.
-const stopped = async (change) => { const gone = new Promise((r) => server.once('exit', r)); server.kill(); await gone; change(); server = serve(); await up(); };
+const stopped = async (change) => { const gone = new Promise((r) => server.once('exit', r)); server.kill(); await gone; change(); flush(); server = serve(); await up(); };
 let failed = false, page, browser;
 try {
   await up();
@@ -63,6 +65,12 @@ try {
   const pc = { viewport: { width: 1366, height: 768 }, deviceScaleFactor: 2 };
   const wait = (fn, arg, timeout = 90_000) => page.waitForFunction(fn, arg, { timeout, polling: 200 });
   const shot = async (name) => { await sleep(1500); await page.screenshot({ path: `${OUT}/${name}.png` }); console.log(`  picture: ${name}`); };
+  // The ground streams in over several seconds without a graphics card: a still-black view packs down to almost nothing.
+  const drawn = async () => {
+    const { width } = page.viewportSize(), clip = { x: 0, y: 170, width: Math.min(width, 900), height: 150 };
+    for (let i = 0; i < 100 && (await page.screenshot({ clip })).length < 60_000; i++) await sleep(2000);
+    await sleep(4000);
+  };
   const journal = async () => { await page.click('#tabs [data-t=quests]'); if (!(await page.locator('#panel [data-j=quests].sel').count())) await page.click('#panel [data-j=quests]'); await page.waitForSelector('.dd-renown'); };
   const card = async (qid) => { const b = page.locator(`#panel [data-open=${qid}]`); if ((await b.getAttribute('aria-expanded')) !== 'true') await b.click(); await b.evaluate((e) => e.scrollIntoView({ block: 'start' })); };
   const check = (ok, what) => { if (!ok) throw new Error(`failed: ${what}`); console.log(`✓ ${what}`); };
@@ -74,6 +82,8 @@ try {
   page = await open(phone);
   await page.context().close();
   await stopped(() => {
+    // New characters start locked in the courtyard; this one is let out.
+    sql(`DELETE FROM character_deeds WHERE deed = 'E00' AND character_id = ${cid}`);
     sql(`UPDATE characters SET x = ${stand[0]}, y = ${stand[1]}, hitpoints = 99 WHERE id = ${cid}`);
     sql(`UPDATE character_skills SET xp = 14000000 WHERE character_id = ${cid}`);
   });
@@ -82,7 +92,7 @@ try {
     // Each screen starts with her quest not yet taken, out of the fight the last one ended in.
     await stopped(() => {
       sql(`UPDATE characters SET x = ${stand[0]}, y = ${stand[1]}, hitpoints = 99 WHERE id = ${cid}`);
-      sql(`DELETE FROM character_deeds WHERE deed = 'S01' AND character_id = ${cid}`);
+      sql(`DELETE FROM character_deeds WHERE deed IN ('S01', 'E00') AND character_id = ${cid}`);
     });
     page = await open(opts);
     await journal();
@@ -106,6 +116,30 @@ try {
     check(true, 'she warns before her heavy blow');
     await shot(`${who}_4_boss_fight`);
     await page.context().close();
+  }
+  // The three Wardenry bosses where they wait, and the places some quests open.
+  const beside = (x, y, offs = [[3, 2], [-3, 2], [2, 3], [-2, 3], [0, 4], [4, 0], [1, 1], [-1, 1], [1, 0]]) => offs.map(([a, b]) => [x + a, y + b]).find(([a, b]) => world.passable(a, b));
+  const visit = async (name, [x, y], deeds, opts, ready) => {
+    await stopped(() => {
+      sql(`UPDATE characters SET x = ${x}, y = ${y}, hitpoints = 99 WHERE id = ${cid}`);
+      for (const [deed, done] of deeds) sql(`DELETE FROM character_deeds WHERE deed = '${deed}' AND character_id = ${cid}; INSERT INTO character_deeds (character_id, deed, step, base, done) VALUES (${cid}, '${deed}', ${done ? 99 : 0}, 0, ${done})`);
+    });
+    page = await open(opts);
+    if (ready) await ready();
+    await drawn();
+    await shot(name);
+    await page.context().close();
+  };
+  const works = (key) => { for (let y = 0; y < world.H; y++) for (let x = 0; x < world.W; x++) if (world.object(x, y)?.t === 'works' && world.object(x, y).k === key) return [x, y]; throw new Error(`no ${key}`); };
+  for (const [who, opts] of [['phone', phone], ['pc', pc]]) {
+    for (const [kind, deed] of [['gloom_matriarch', 'S02'], ['riftfang_maw', 'S05'], ['bog_wyrm', 'S11']]) {
+      const m = spawnMonsters(world).find((s) => s.kind === kind);
+      await visit(`${who}_5_${kind}`, beside(m.x, m.y), [[deed, false]], opts, () => wait((k) => globalThis.HOLLOWMERE_DEBUG.mons().some((s) => s.k === k), kind));
+    }
+    for (const [key, deed] of [['coal_truck', 'T03'], ['freight_depot', 'T04'], ['spirit_pier', 'T17'], ['herb_patch', 'T40']]) {
+      const [x, y] = works(key);
+      await visit(`${who}_6_${key}`, beside(x, y, [[1, 1], [-1, 1], [0, 1]]), [[deed, true]], opts);
+    }
   }
 } catch (e) {
   failed = true;
