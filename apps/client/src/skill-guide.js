@@ -300,11 +300,11 @@ export function makeSkillGuide(host) {
   function memberFacts(u) {
     const facts = [];
     if (u.kind === 'node') {
-      facts.push(`${u.xp} XP for each ${data.low(u.node.product)}.`, u.node.tool === 'hands' ? 'Picked by hand.' : `Needs ${u.node.tool === 'net' ? 'a small net' : u.node.tool === 'rod' ? 'a fishing rod' : an(u.node.tool)}.`);
+      facts.push(`${u.xp} XP each time. Gives ${data.low(u.node.product)}.`, u.node.tool === 'hands' ? 'Picked by hand.' : `Needs ${u.node.tool === 'net' ? 'a small net' : u.node.tool === 'rod' ? 'a fishing rod' : an(u.node.tool)}.`);
     } else if (u.kind === 'recipe') {
       const r = u.recipe;
       facts.push(`${r.xp} XP. Needs ${[...r.inputs.map((i) => `${i.qty} × ${data.low(i.item)}`), r.tool ? (r.tool === 'needle' ? 'a needle and thread' : an(r.tool === 'knife' ? 'fletching knife' : r.tool)) : null].filter(Boolean).join(', ')}.`);
-      facts.push(`Made at ${r.station === 'shrine' ? `the ${r.shrine} shrine` : STATION_NAME[r.station]}.`);
+      facts.push(r.station === 'pack' ? 'Made from your pack, anywhere.' : `Made at ${r.station === 'shrine' ? `the ${r.shrine} shrine` : STATION_NAME[r.station]}.`);
       if (r.output && r.output.qty > 1) facts.push(`Makes ${r.output.qty}.`);
       if (r.failItem) facts.push(`Can burn below level ${r.stopFailLevel}.`);
     } else if (u.kind === 'equip') {
@@ -322,11 +322,15 @@ export function makeSkillGuide(host) {
   /** Where to go for it: [sentence, spec, label]. */
   function memberWhere(u) {
     if (u.kind === 'node') return [['', nodeSpec(u.node), u.name]];
-    if (u.kind === 'recipe') { const spec = stationSpec(u.recipe); return spec ? [['', spec, u.name]] : []; }
+    if (u.kind === 'recipe') { const spec = stationSpec(u.recipe); return [...(spec ? [['', spec, u.name]] : []), ...dropsNeeded(u.recipe)]; }
     if (u.kind === 'teleport') return [['', { settlement: u.teleport.name }, u.teleport.name]];
     const key = u.kind === 'crop' ? u.crop.seed : u.item.key;
-    return data.sources(key).slice(0, 2).map((s) => [s.text, s.spec, u.name]);
+    const made = data.madeBy.get(key)?.[0];
+    return [...data.sources(key).slice(0, 2).map((s) => [s.text, s.spec, u.name]), ...(made ? dropsNeeded(made) : [])];
   }
+  /** A part that only creatures give (a whip's, say): who drops it is the thing to know. */
+  const dropsNeeded = (r) => r.inputs.filter((i) => !data.madeBy.has(i.item) && !data.nodeFor.has(i.item) && data.price(i.item) === null && data.droppedBy.has(i.item))
+    .slice(0, 2).map((i) => { const s = data.sources(i.item)[0]; return [`${data.name(i.item)}: ${s.text.replace(/^D/, 'd')}`, s.spec, data.name(i.item)]; });
   function whereHtml([text, spec, label]) {
     let go = '';
     if (spec?.settlement) {

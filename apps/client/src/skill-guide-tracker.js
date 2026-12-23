@@ -32,7 +32,10 @@ export function makeTracker({ view, stats, name, open, hidden }) {
   function place() {
     const top = view.getBoundingClientRect().top;
     const quest = view.querySelector('#track')?.getBoundingClientRect();
-    const under = quest?.height ? quest.bottom - top + 6 : 44;
+    let under = quest?.height ? quest.bottom - top + 6 : 44;
+    // the Deepwild badge comes first: stand below it (its passing banner is drawn over the tracker anyway)
+    const badge = view.querySelector('#dwbadge')?.getBoundingClientRect();
+    if (badge?.height && badge.left < view.getBoundingClientRect().left + 290) under = Math.max(under, badge.bottom - top + 6);
     const chat = view.querySelector('#chat')?.getBoundingClientRect();
     const floor = chat?.height ? chat.top - top - 4 : view.clientHeight - 4;
     el.style.top = `${under}px`;
@@ -40,6 +43,18 @@ export function makeTracker({ view, stats, name, open, hidden }) {
     const room = floor - under;
     el.classList.toggle('row', room < list.length * 48);
     el.classList.toggle('tight', room < 44);
+    // the round buttons hang under the small map: a row must stop short of them
+    el.style.width = '';
+    el.classList.remove('slim');
+    const orbs = view.querySelector('#orbs')?.getBoundingClientRect();
+    if (el.classList.contains('row') && orbs?.width && orbs.bottom - top > under) {
+      const width = orbs.left - el.getBoundingClientRect().left - 6;
+      if (el.scrollWidth > width) {
+        // no room for the two crosses: a tap opens the guide, where the box unticks
+        el.classList.add('slim');
+        el.style.width = `${width}px`;
+      }
+    }
   }
   function paint() {
     el.hidden = !list.length || hidden();

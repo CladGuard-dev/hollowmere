@@ -139,7 +139,7 @@ export function makeGuideData(GD, teleports = []) {
     if (n) out.push({ text: `Gathered from ${n.name.toLowerCase()} (${n.skill[0].toUpperCase()}${n.skill.slice(1)} ${n.level})`, spec: nodeSpec(n) });
     if (k === 'rough_gem') out.push({ text: 'Turns up now and then while mining', spec: null });
     const r = madeBy.get(k)?.[0];
-    if (r) out.push({ text: `Made with ${r.skill[0].toUpperCase()}${r.skill.slice(1)} ${r.level} at ${STATION_NAME[r.station]}`, spec: stationSpec(r) });
+    if (r) out.push({ text: `Made with ${r.skill[0].toUpperCase()}${r.skill.slice(1)} ${r.level} ${r.station === 'pack' ? 'from your pack' : `at ${STATION_NAME[r.station]}`}`, spec: stationSpec(r) });
     if (price(k) !== null) out.push({ text: `Sold by the Trader for ${price(k).toLocaleString('en-GB')} coins`, spec: { t: 'npc', k: 'trader' } });
     const d = [...(droppedBy.get(k) ?? [])].sort((a, b) => b.chance - a.chance).slice(0, 2);
     for (const e of d) out.push({ text: `Dropped by ${e.npc.name} (level ${e.npc.combatLevel}), ${odds(e.chance)}`, spec: { mon: e.npc.key } });

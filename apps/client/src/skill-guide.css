@@ -204,5 +204,8 @@
 #sgt.row .sgt-go{width:104px;gap:3px;padding-left:4px}
 #sgt.row .sgt-e{display:none}
 #sgt.row .sgt-x{width:32px}
+#sgt.slim .sgt{flex:1 1 0;min-width:0}
+#sgt.slim .sgt-go{width:100%}
+#sgt.slim .sgt-x{display:none}
 
 @media (prefers-reduced-motion:reduce){#sg[open]{animation:none}.sg-emblem::before{animation:none}.sg-bar i{transition:none}}
