@@ -2231,6 +2231,13 @@ function frame(now){
 
 /* the round buttons and the little map lie over the view: a name that would slip under them stops beside them */
 function keepClear([x,y],w,top=10,bottom=10){for(const k of['orbs','mini']){const e=$(k),l=e.offsetLeft-4,t=e.offsetTop-4;if(x+w/2>l&&x-w/2<l+e.offsetWidth+8&&y+bottom>t&&y-top<t+e.offsetHeight+8)x=l-w/2}return[x,y]}
+/* the story, task and fair boxes down the left, and the Deepwild badge: an arrow or a number slides below them */
+function belowBoxes(x,y,w,top,bottom){const v=$('view').getBoundingClientRect();for(const e of[...$('track').children,$('fairhud'),document.querySelector('#view .dwbadge')]){const r=e?.getBoundingClientRect();if(!r?.width||!r.height)continue;if(x+w/2>r.left-v.left-4&&x-w/2<r.right-v.left+4&&y+bottom>r.top-v.top-4&&y-top<r.bottom-v.top+4)y=r.bottom-v.top+top+4}return[x,y]}
+/* left of the round buttons first, since that step can carry it in under a left-hand box */
+const clearSpot=(x,y,w,top,bottom)=>keepClear(belowBoxes(...keepClear([x,y],w,top,bottom),w,top,bottom),w,top,bottom);
+/* the level each locked resource needs, standing above it */
+function markLevels(){og.font='800 11px Inter,Manrope,system-ui';for(const r of markers?.marked().resources??[]){if(!r.level||r.state!=='locked'||cheb(r.x,r.y,P.x,P.y)>10)continue;const p=proj(r.x+.5,gh(r.x,r.y)+(r.kind==='fish'?.7:1.6),r.y+.5);if(!p)continue;const text='Lv '+r.level,w=og.measureText(text).width+10,[x,y]=clearSpot(p[0],p[1],w,8,8);if(Math.hypot(x-p[0],y-p[1])>1)continue;
+  og.fillStyle='rgba(20,13,7,.9)';og.strokeStyle='#8a6a34';og.lineWidth=1.5;og.beginPath();og.roundRect(x-w/2,y-8,w,16,4);og.fill();og.stroke();og.fillStyle='#e6d4ac';og.fillText(text,x,y+1)}}
 function drawBubble(p,text){og.font='600 12px Manrope,system-ui';const words=text.split(/\s+/),lines=[];let line='';
   for(const w of words){const cand=line?line+' '+w:w;if(line&&og.measureText(cand).width>148){lines.push(line);line=w}else line=cand}
   if(line)lines.push(line);
@@ -2240,13 +2247,14 @@ function drawBubble(p,text){og.font='600 12px Manrope,system-ui';const words=tex
   og.beginPath();og.moveTo(x-5,y+h/2-1);og.lineTo(x+5,y+h/2-1);og.lineTo(x,y+h/2+6);og.closePath();og.fill();
   og.fillStyle='#fff';shown.forEach((l,i)=>og.fillText(l,x,y-h/2+11+i*15))}
 function overlay(now,t,ex,ey,py){og.setTransform(dpr,0,0,dpr,0,0);og.clearRect(0,0,cw,ch);og.textAlign='center';og.textBaseline='middle';
+  markLevels(); /* first, so an arrow or its distance lies over a number, never under it */
   if(!$('intro').classList.contains('open')){if(storyTgt)pointer(now,storyTgt,'#ffd24a','#3a2408','');if(deedPin)pointer(now,[deedPin.x,deedPin.y],'#8fd3ff','#0b2434',deedPin.label)}
   overlayRest(now,t,ex,ey,py)}
 /* an arrow over a marked spot, or at the edge of the screen pointing to it, with how far it is */
 function pointer(now,at,fill,edge,label){const[tx,ty]=at,dd=Math.hypot(tx-P.x,ty-P.y);V.set(tx+.5,gh(tx,ty)+2.4+Math.sin(now/250)*.15,ty+.5).project(camera);let sx=(V.x+1)/2*cw,sy=(1-V.y)/2*ch;const behind=V.z>1,on=!behind&&sx>20&&sx<cw-20&&sy>20&&sy<ch-20;
     og.fillStyle=fill;og.strokeStyle=edge;og.lineWidth=2.5;
-    if(on&&dd>1.5){[sx]=keepClear([sx,sy],label?og.measureText(label).width+12:28,32,14);og.beginPath();og.moveTo(sx,sy+12);og.lineTo(sx-11,sy-6);og.lineTo(sx-4,sy-6);og.lineTo(sx-4,sy-18);og.lineTo(sx+4,sy-18);og.lineTo(sx+4,sy-6);og.lineTo(sx+11,sy-6);og.closePath();og.fill();og.stroke();if(label){og.font='800 11px Manrope';og.lineWidth=3;og.strokeText(label,sx,sy-27);og.fillText(label,sx,sy-27)}}
-    else if(!on){let vx=sx-cw/2,vy=sy-ch/2;if(behind){vx=-vx;vy=-vy}const a=Math.atan2(vy,vx),r=Math.min(cw,ch)/2-34,[px,py2]=keepClear([cw/2+Math.cos(a)*Math.min(r*1.4,cw/2-30),ch/2+Math.sin(a)*Math.min(r,ch/2-30)],48,18,30);
+    if(on&&dd>1.5){[sx,sy]=clearSpot(sx,sy,label?og.measureText(label).width+12:28,32,14);og.beginPath();og.moveTo(sx,sy+12);og.lineTo(sx-11,sy-6);og.lineTo(sx-4,sy-6);og.lineTo(sx-4,sy-18);og.lineTo(sx+4,sy-18);og.lineTo(sx+4,sy-6);og.lineTo(sx+11,sy-6);og.closePath();og.fill();og.stroke();if(label){og.font='800 11px Manrope';og.lineWidth=3;og.strokeText(label,sx,sy-27);og.fillText(label,sx,sy-27)}}
+    else if(!on){let vx=sx-cw/2,vy=sy-ch/2;if(behind){vx=-vx;vy=-vy}const a=Math.atan2(vy,vx),r=Math.min(cw,ch)/2-34,[px,py2]=clearSpot(cw/2+Math.cos(a)*Math.min(r*1.4,cw/2-30),ch/2+Math.sin(a)*Math.min(r,ch/2-30),48,18,30);
       og.save();og.translate(px,py2);og.rotate(a);og.beginPath();og.moveTo(16,0);og.lineTo(-8,-11);og.lineTo(-3,0);og.lineTo(-8,11);og.closePath();og.fill();og.stroke();og.restore();og.font='800 11px Manrope';og.lineWidth=3;og.strokeText(Math.round(dd)+'m',px,py2+20);og.fillText(Math.round(dd)+'m',px,py2+20)}}
 function overlayRest(now,t,ex,ey,py){
   for(const m of marks){const a=1-(now-m.t)/600;if(a<=0)continue;const p=proj(m.x+.5,gh(m.x,m.y)+.05,m.y+.5);if(!p)continue;og.globalAlpha=a;og.strokeStyle=m.c;og.lineWidth=2.5;og.beginPath();og.ellipse(p[0],p[1],14*(1.4-a*.4),7*(1.4-a*.4),0,0,7);og.stroke();og.globalAlpha=1}

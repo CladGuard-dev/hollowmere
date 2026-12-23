@@ -55,8 +55,28 @@ export function resources(world, { px, py, object, spent, node, level, hasTool }
 /* ---------- drawing ---------- */
 
 const CELLS = 8, PX = 64, ROOM = 1600;
-const PATTERNS = ['safe', 'fish', 'node', 'locked', 'spent', 'boss'];
+const PATTERNS = ['fish', 'node', 'locked', 'spent'];
 const OAK = '#1c1108';
+/* Areas are a faint wash with one line round the outside, so the ground still reads through them. */
+const AREAS = { safe: { fill: 'rgba(2,38,36,.36)', edge: '#2a5c46' }, boss: { fill: 'rgba(72,6,2,.32)', edge: '#74180a' } };
+/** A side of a tile with no marked neighbour, as a bit: [bit, dx, dy, x0, y0, x1, y1]. */
+const SIDES = [[1, 0, -1, 0, 3, 64, 3], [2, 1, 0, 61, 0, 61, 64], [4, 0, 1, 0, 61, 64, 61], [8, -1, 0, 3, 0, 3, 64]];
+
+function paintArea(g, { fill, edge }, mask) {
+  g.beginPath(); g.rect(0, 0, PX, PX); g.clip();
+  g.fillStyle = fill; g.fillRect(0, 0, PX, PX);
+  for (const [colour, width] of [['rgba(12,8,4,.7)', 10], [edge, 5]]) {
+    g.strokeStyle = colour; g.lineWidth = width; g.beginPath();
+    for (const [bit, , , x0, y0, x1, y1] of SIDES) if (mask & bit) { g.moveTo(x0, y0); g.lineTo(x1, y1); }
+    g.stroke();
+  }
+}
+
+/** Every tile of an area with the pattern that draws the outline where the area stops. */
+export function outlined(kind, tiles) {
+  const inside = new Set(tiles.map(([x, y]) => `${x},${y}`));
+  return tiles.map(([x, y]) => ({ x, y, grow: 0, pattern: `${kind}:${SIDES.reduce((m, [bit, dx, dy]) => (inside.has(`${x + dx},${y + dy}`) ? m : m | bit), 0)}` }));
+}
 
 function paint(g, name) {
   const line = (colour, width, path) => {
@@ -65,11 +85,7 @@ function paint(g, name) {
   const corners = (n) => () => {
     for (const [x, y, dx, dy] of [[6, 6, 1, 1], [58, 6, -1, 1], [58, 58, -1, -1], [6, 58, 1, -1]]) { g.moveTo(x + dx * n, y); g.lineTo(x, y); g.lineTo(x, y + dy * n); }
   };
-  if (name === 'safe') {
-    g.fillStyle = 'rgba(96,128,36,.45)'; g.fillRect(4, 4, 56, 56);
-    line('#b4cc4a', 4, () => g.rect(5, 5, 54, 54));
-    line('#d8e878', 4, () => { g.moveTo(32, 18); g.lineTo(46, 32); g.lineTo(32, 46); g.lineTo(18, 32); g.closePath(); });
-  } else if (name === 'fish') {
+  if (name === 'fish') {
     g.fillStyle = 'rgba(24,100,124,.45)'; g.fillRect(3, 3, 58, 58);
     line('#4fb6cf', 5, () => g.arc(32, 32, 25, 0, Math.PI * 2));
     line('#e39b38', 4, corners(12));
@@ -81,13 +97,6 @@ function paint(g, name) {
     line('#8d8375', 4, corners(15));
   } else if (name === 'spent') {
     g.setLineDash([7, 7]); line('#75695a', 3, () => g.rect(9, 9, 46, 46)); g.setLineDash([]);
-  } else if (name === 'boss') {
-    g.fillStyle = 'rgba(140,30,14,.55)'; g.fillRect(2, 2, 60, 60);
-    g.save(); g.beginPath(); g.rect(2, 2, 60, 60); g.clip();
-    g.strokeStyle = 'rgba(227,100,40,.85)'; g.lineWidth = 6;
-    for (let x = -64; x < 64; x += 20) { g.beginPath(); g.moveTo(x, 64); g.lineTo(x + 64, 0); g.stroke(); }
-    g.restore();
-    line('#a8321c', 3, () => g.rect(3, 3, 58, 58));
   }
 }
 
@@ -106,12 +115,9 @@ export function makeMarkerLayer(THREE, scene, height) {
     cells.set(name, (n = cells.size));
     g.save();
     g.translate((n % CELLS) * PX, Math.floor(n / CELLS) * PX);
-    if (name.startsWith('lv')) {
-      paint(g, 'locked');
-      g.font = '800 30px Inter, Manrope, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.lineWidth = 7; g.strokeStyle = OAK; g.fillStyle = '#e6d4ac';
-      g.strokeText(name.slice(2), 32, 45); g.fillText(name.slice(2), 32, 45);
-    } else paint(g, name);
+    const [kind, mask] = name.split(':');
+    if (AREAS[kind]) paintArea(g, AREAS[kind], Number(mask));
+    else paint(g, name);
     g.restore();
     texture.needsUpdate = true;
     return n;
@@ -139,7 +145,8 @@ export function makeMarkerLayer(THREE, scene, height) {
       const n = Math.min(list.length, ROOM);
       for (let q = 0; q < n; q++) {
         const { x, y, pattern, grow, flat } = list[q];
-        const c = cell(pattern), u = (c % CELLS) / CELLS, v = 1 - Math.floor(c / CELLS) / CELLS, s = 1 / CELLS;
+        /* half a texel in from each side, so one cell never bleeds into the next */
+        const c = cell(pattern), t = 0.5 / (CELLS * PX), u = (c % CELLS) / CELLS + t, v = 1 - Math.floor(c / CELLS) / CELLS - t, s = 1 / CELLS - 2 * t;
         let k = q * 4;
         for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
           const wx = x + (dx ? 1 + grow : -grow), wz = y + (dy ? 1 + grow : -grow);
@@ -171,10 +178,10 @@ export function makeMarkers(h) {
     const safe = on.safe && s.online ? safeSpots(h.world, { px: s.px, py: s.py, near: SAFE_NEAR, range: s.range, mons: s.mons, open: s.open, cache }) : [];
     const boss = on.boss && s.online ? bossReach(h.world, s.mons, s.px, s.py, s.open) : [];
     const found = on.fish || on.nodes ? resources(h.world, { px: s.px, py: s.py, ...s }).filter((r) => on[r.kind === 'fish' ? 'fish' : 'nodes']) : [];
-    for (const [x, y] of boss) list.push({ x, y, pattern: 'boss', grow: -0.02 });
-    for (const [x, y] of safe) list.push({ x, y, pattern: 'safe', grow: -0.08 });
+    list.push(...outlined('boss', boss), ...outlined('safe', safe));
     for (const r of found) {
-      const pattern = r.state === 'ready' ? (r.kind === 'fish' ? 'fish' : 'node') : r.state === 'spent' ? 'spent' : r.level ? `lv${r.level}` : 'locked';
+      /* the level a locked one needs is written above it by the game, where the rock cannot hide it */
+      const pattern = r.state === 'ready' ? (r.kind === 'fish' ? 'fish' : 'node') : r.state;
       list.push({ x: r.x, y: r.y, pattern, grow: r.kind === 'fish' ? 0 : 0.14, ...(r.kind === 'fish' ? { flat: h.water } : {}) });
     }
     last = { safe, boss, resources: found };
