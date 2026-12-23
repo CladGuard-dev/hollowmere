@@ -188,6 +188,22 @@ export const characterQuests = pgTable('character_quests', {
   done: boolean('done').notNull().default(false),
 });
 
+/** One deed a character has taken on: the step they are on and the counter baseline it started from. Renown is the sum of the finished ones. */
+export const characterDeeds = pgTable('character_deeds', {
+  characterId: integer('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  deed: text('deed').notNull(),
+  step: integer('step').notNull().default(0),
+  base: bigint('base', { mode: 'number' }).notNull().default(0),
+  done: boolean('done').notNull().default(false),
+  completedAt: timestamp('completed_at', { withTimezone: true }),
+}, (t) => [primaryKey({ columns: [t.characterId, t.deed] })]);
+
+/** Accounts that played before the 10-Renown gate existed: it never holds them back. */
+export const renownGatePasses = pgTable('renown_gate_passes', {
+  accountId: integer('account_id').primaryKey().references(() => accounts.id, { onDelete: 'cascade' }),
+  grantedAt: timestamp('granted_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 /** One task-board slot: a rolled target against a lifetime counter, with its baseline and rewards. */
 export const characterTasks = pgTable('character_tasks', {
   characterId: integer('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),

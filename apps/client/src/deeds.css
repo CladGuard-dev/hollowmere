@@ -1,0 +1,32 @@
+/* The quest journal: ledger cards on dark leather, brass edges, ticks that read at a glance. */
+.dd-renown{display:flex;align-items:center;gap:10px;margin:8px 0;padding:8px 12px;border:1px solid var(--brass);border-radius:8px;background:linear-gradient(#33220f,#1a1008);color:var(--ink2)}
+.dd-renown>b{font:700 30px Cinzel,Georgia,serif;color:#f0c869;min-width:36px;text-align:center}
+.dd-renown span{display:grid;font:700 15px Cinzel,Georgia,serif}
+.dd-renown small{font:600 12px Manrope,system-ui;color:#c3b193}
+.dd-group{margin:12px 0 4px;font-size:14px;color:var(--brass)}
+.dd-card{margin:5px 0;border:1px solid var(--brass2);border-radius:8px;background:linear-gradient(#2c1e11,#1c120a);color:var(--ink2);overflow:hidden}
+.dd-is-active{border-color:var(--brass)}
+.dd-is-locked .dd-head b{color:#b3a48a}
+#panel .dd-card button.dd-head{display:flex;align-items:center;gap:8px;width:100%;min-height:48px;padding:6px 10px;text-align:left;background:none;border:0;border-radius:0;color:inherit}
+.dd-head>span:first-child{flex:1;display:grid;min-width:0}
+.dd-head b{font:700 14px Manrope,system-ui}
+.dd-head small{font:600 12px Manrope,system-ui;color:#b3a48a}
+.dd-head em{font:700 12px Manrope,system-ui;font-style:normal;color:#f0c869}
+.dd-state{color:var(--brass)}
+.dd-is-done .dd-state{color:#7fc265}
+.dd-body{padding:0 10px 10px;border-top:1px solid #80603355;font-size:13px}
+.dd-body h4{margin:9px 0 3px;font:700 11px Manrope,system-ui;color:var(--brass);text-transform:uppercase;letter-spacing:.6px}
+.dd-body p{margin:0}
+.dd-body ul,.dd-ticks{list-style:none;margin:0;padding:0;display:grid;gap:3px}
+.dd-body li,.dd-ticks li{display:flex;align-items:center;gap:7px;min-height:24px}
+.dd-body li>i,.dd-ticks li>i{flex:0 0 16px;text-align:center;font-style:normal;font-weight:800}
+.dd-body li>span,.dd-ticks li>span{flex:1;min-width:0}
+.dd-body li>small,.dd-ticks li>small{font-size:11px;color:#b3a48a;text-align:right}
+li.dd-yes>i{color:#6fd455}
+li.dd-stored>i,li.dd-stored>small{color:#eaa63a}
+li.dd-no>i,li.dd-no>small{color:#b8605a}
+li.dd-step.dd-done{opacity:.55}
+li.dd-step.dd-later{color:#bfae90}
+li.dd-step>i{color:var(--brass)}
+#panel button.dd-pin{min-height:34px;min-width:58px;padding:2px 8px;font-size:12px}
+#panel button.dd-pin.on{border-color:#8fd3ff;color:#cdeeff}

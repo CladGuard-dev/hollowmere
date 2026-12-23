@@ -38,6 +38,8 @@ export const ClientPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('market'), seq, action: z.enum(['list', 'buy', 'cancel', 'collect']), id: z.number().int().min(1).optional(), slot: z.number().int().min(0).max(27).optional(), qty: z.number().int().min(1).max(10_000).optional(), price: z.number().int().min(1).max(10_000_000).optional() }),
   z.object({ t: z.literal('plant'), seq, objectId: id, seed: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40) }),
   z.object({ t: z.literal('talk'), seq, npc: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40), home: z.string().max(60).optional() }),
+  /** Speak to someone about a deed: take it on, or finish a step that is a conversation or a hand-over. With no id, only asks for the journal again. */
+  z.object({ t: z.literal('deed'), seq, id: z.string().regex(/^[ETS]\d\d$/).optional() }),
   z.object({ t: z.literal('taskswap'), seq, slot: z.number().int().min(0).max(2) }),
   /** The Revel Hall: give to the chest, pull the lever, burst a balloon, or take Barnaby's welcome. */
   z.object({ t: z.literal('revel'), seq, action: z.enum(['give', 'lever', 'burst', 'gift']), item: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40).optional(), qty: z.union([z.number().int().min(1).max(2_147_483_647), z.literal('all')]).optional(), id: id.optional() }),
@@ -123,11 +125,13 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('shots'), list: z.array(z.tuple([z.union([z.literal(0), z.literal(1)]), id, z.union([z.literal(0), z.literal(1)]), id, z.enum(['arrow', 'bolt', 'magic', 'fire', 'water', 'air', 'earth'])])) }),
   /** A trade with another player: both offers as [item, qty] lists and who has confirmed. */
   z.object({ t: z.literal('trade'), state: z.enum(['requested', 'open', 'done', 'cancelled', 'declined']), partner: z.string(), partnerId: id, you: z.array(z.tuple([z.string(), z.number().int()])), them: z.array(z.tuple([z.string(), z.number().int()])), youOk: z.boolean(), themOk: z.boolean() }),
-  /** Server-judged achievements: every unlocked key and the player's renown. Sent on join and on each unlock. */
-  z.object({ t: z.literal('achievements'), unlocked: z.array(z.string()), renown: z.number().int() }),
+  /** Server-judged achievements: every unlocked key and the player's Favour. Sent on join and on each unlock. */
+  z.object({ t: z.literal('achievements'), unlocked: z.array(z.string()), favour: z.number().int() }),
+  /** The deeds this character has taken on or finished, the Renown they add up to, and what the bank holds that a deed might ask for. */
+  z.object({ t: z.literal('deeds'), renown: z.number().int(), bank: z.array(z.tuple([z.string(), z.number().int()])), list: z.array(z.object({ id: z.string(), step: z.number().int(), c: z.number().int(), done: z.boolean() })) }),
   z.object({ t: z.literal('patch'), objectId: id }),
   z.object({ t: z.literal('patches'), list: z.array(z.tuple([id, z.string(), z.number(), z.number()])) }),
-  z.object({ t: z.literal('quests'), story: z.object({ name: z.string(), chapter: z.string(), text: z.string(), c: z.number().int(), n: z.number().int(), done: z.boolean(), talk: z.string().nullable(), lines: z.array(z.string()), past: z.array(z.string()) }).nullable(), tasks: z.array(z.object({ text: z.string(), c: z.number().int(), n: z.number().int(), coins: z.number().int(), xp: z.number().int(), skill: z.string(), renown: z.number().int() })), tasksDone: z.number().int(), renown: z.number().int() }),
+  z.object({ t: z.literal('quests'), story: z.object({ name: z.string(), chapter: z.string(), text: z.string(), c: z.number().int(), n: z.number().int(), done: z.boolean(), talk: z.string().nullable(), lines: z.array(z.string()), past: z.array(z.string()) }).nullable(), tasks: z.array(z.object({ text: z.string(), c: z.number().int(), n: z.number().int(), coins: z.number().int(), xp: z.number().int(), skill: z.string(), favour: z.number().int() })), tasksDone: z.number().int(), favour: z.number().int() }),
   /** The player's own hitpoints after any change. */
   z.object({ t: z.literal('hp'), hp: z.number().int(), max: z.number().int() }),
   /** The player died and woke at (x, y). */
