@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Wyrdmere">
 <meta name="claude:search" content="Wyrdmere is an original browser RPG in the classic point-and-click skilling style. Tap to walk a tile world, chop trees, mine ore, fish, cook, light fires, smith gear, bank items, trade and fight monsters to finish quests. A large realistic 3D fantasy continent with villages, towns and walled cities linked by roads, dynamic sky, soft shadows, wind-blown grass and water, viewed with an orbiting camera. Similar to old-school fantasy MMORPG skillers.">
-<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Manrope:wght@400;600;700;800&family=Sofia+Sans+Semi+Condensed:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark;--bg:#0c0e13;--pan:#141820;--pan2:#1d222d;--line:#2a303d;--ink:#ece7dc;--dim:#98a0ae;--gold:#e8b04a;--teal:#5cc8b0;--red:#e0524a}
 *{box-sizing:border-box;min-width:0}
@@ -72,34 +72,7 @@ h1,h2,h3{font-family:Cinzel,system-ui,sans-serif;margin:0;line-height:1.05}
 #netst{min-height:26px;padding:1px 10px;font:700 12px Manrope;border-radius:6px;background:#3a1a14;border:1px solid #7a3a2a;color:#ffb0a0}
 #netst.on{background:#14321c;border-color:#2f7a44;color:#a8f0b8}#netst.wait{background:#3a3214;color:#f0d890}
 #wclock{font:700 12px Manrope;color:var(--ink2);padding:2px 2px;min-width:36px;text-align:center}
-#login{position:fixed;inset:0;z-index:9;display:none;place-items:center;background:#07090d;padding:16px}
-#login.open{display:grid}
-#login .lb{position:relative;width:min(430px,100%);border-radius:10px;padding:26px 24px 18px;border:2px solid var(--brass);box-shadow:0 0 0 4px #241708,0 0 0 5px var(--brass2),0 18px 50px #000d,inset 0 0 34px #000a}
-#login .lb::before{content:'◆';position:absolute;top:-13px;left:50%;transform:translateX(-50%) rotate(0deg);width:24px;height:24px;display:grid;place-items:center;font-size:13px;color:#ffe9a8;background:linear-gradient(#8a6a2e,#5e451a);border:1px solid var(--brass);border-radius:5px;box-shadow:0 0 12px #e8b04a66}
-#login .lb::after{content:'';position:absolute;inset:6px;border:1px solid #c49a4544;border-radius:6px;pointer-events:none}
-#login h2{font:700 30px Cinzel;letter-spacing:.06em;margin:0 0 8px;text-align:center;background:linear-gradient(#ffe9a8,#e8b04a 55%,#a87f30);-webkit-background-clip:text;background-clip:text;color:transparent}
-#login .lb>h2.logo{font-size:40px;letter-spacing:.12em}
-#login p{color:var(--ink2);margin:6px 0 12px;text-align:center}
-#login label{display:block;color:#d8c8a8;font:600 13px Manrope;margin:10px 0;text-align:left}
-#login input,#login select{display:block;width:100%;margin-top:4px;font:16px Manrope;padding:11px 12px;border-radius:8px;border:1px solid var(--brass2);background:#0f0a06;color:#fff;box-shadow:inset 0 2px 8px #000c}
-#login input:focus,#login select:focus{outline:none;border-color:var(--brass);box-shadow:inset 0 2px 8px #000c,0 0 0 2px #e8b04a55,0 0 14px #e8b04a33}
-#lutils{position:absolute;top:12px;right:14px;display:flex;gap:14px;align-items:center;font:700 12.5px Manrope;color:#d8c8a8}
-#lutils .srv b{color:#ff9a8a}#lutils .srv.on b{color:#8ae89a}
-#lnews{position:absolute;left:14px;bottom:12px;min-height:34px;font:700 12.5px Manrope;background:#120c08d9;border:1px solid var(--brass2);color:#e8dcc0;border-radius:8px}
 body.deepwild #view::after{content:'';position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 80px rgba(120,14,8,var(--dw,.3));z-index:3}
-#login button{background:linear-gradient(#3a2818,#2a1c10);border:1px solid var(--brass2);color:var(--ink2);min-height:46px;flex:1;font:700 15px Cinzel;letter-spacing:.04em;border-radius:9px}
-#login button.sel{background:linear-gradient(#f0cd78,#c99b3f 60%,#a87f30);color:#2a1a06;border-color:#ffe9a8;box-shadow:0 0 16px #e8b04a44,inset 0 1px 0 #fff8}
-#login .lrow{display:flex;gap:8px;margin-top:14px}
-#login .lnk{background:none;border:0;color:#d8b870;text-decoration:underline;margin-top:10px;width:100%;min-height:34px;font:600 13.5px Manrope;letter-spacing:0;box-shadow:none}
-#login .steel{display:block;width:100%;margin-top:10px;background:linear-gradient(#5a6068,#3c4148);border:1px solid #9aa2ac;color:#e8ecf0;box-shadow:inset 0 1px 0 #fff3}
-#login .note{min-height:1.2em;color:#ffd890;font-size:14px}
-#login .note a{color:#d8b870}
-#load{position:fixed;inset:0;display:grid;place-items:center;background:#0c0e13;color:var(--brass);z-index:10}
-#load .ldin{text-align:center;animation:fi 1s ease-out}
-#load h1{font:700 44px Cinzel,serif;letter-spacing:.14em;margin:10px 0 6px;background:linear-gradient(#ffe9a8,#e8b04a 55%,#9a742a);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:0 2px 18px #e8b04a22}
-#load p{font:600 15px Manrope;color:#b7a27a;margin:0}
-#load .ldgem{color:#ffca66;font-size:20px;animation:ldp 1.6s ease-in-out infinite}
-@keyframes ldp{0%,100%{opacity:.35;transform:scale(.85)}50%{opacity:1;transform:scale(1.15)}}
 #side{display:flex;min-height:0}
 #tabs{display:flex;flex-direction:column;gap:6px;padding:10px 6px;width:58px;flex:none}
 #tabs button{width:44px;height:44px;min-height:0;padding:0;display:grid;place-items:center;border-radius:10px;background:linear-gradient(#2c1e11,#1d140d);border:1px solid var(--brass2);color:#d9c79e;box-shadow:inset 0 1px 0 #c49a4522,0 2px 5px #0008}
@@ -111,6 +84,66 @@ body.deepwild #view::after{content:'';position:absolute;inset:0;pointer-events:n
 #panel{flex:1;overflow:auto;padding:10px}
 @media(max-width:820px){#app{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) 42dvh}#side{flex-direction:column}#tabs{flex-direction:row;width:auto;padding:6px 8px 0;overflow-x:auto;justify-content:space-between}#tabs button{width:42px;height:40px}#pwrap{margin:6px 8px 8px}#chat .bar2 button{min-height:40px}.btabs button{min-height:40px}.li button{min-height:40px}#ctx button{min-height:40px}}
   #mini{width:96px;height:96px}#orbs{top:118px;gap:4px}.orb{width:34px;height:34px;font-size:11px}#chatlog{height:70px}#chat.min #chatlog{height:38px}#xpd{right:118px}}
+</style>
+<style>
+/* ---------- start screen and loading screen: the website's painted village, carved logo and framed oak ---------- */
+#login,#load{position:fixed;inset:0;flex-direction:column;overflow:hidden auto;background:#12101a url(/site/village.webp) center/cover no-repeat;color:#eadcc0;font:17px/1.45 'Sofia Sans Semi Condensed','Roboto Condensed',system-ui,sans-serif;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#login{z-index:9;display:none;isolation:isolate}#login.open{display:flex}
+#load{z-index:10;display:flex;align-items:center}
+#login::before,#load::before{content:'';position:fixed;inset:0;z-index:-1;background:radial-gradient(ellipse at 50% 42%,#0a081233 25%,#07060bd9)}
+#load{isolation:isolate}
+body:has(#login.open) #dlg{z-index:12}
+@media(orientation:portrait){#login,#load{background-image:url(/site/gate-tall.webp);background-position:center top}}
+.llogo{display:block;width:min(430px,96%);height:auto;margin:0 auto -30px;position:relative;z-index:2;filter:drop-shadow(0 6px 10px #000b);pointer-events:none}
+.ltop{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:10px 14px 0}
+.ltop a,.lsound button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:6px 14px;color:#f1e1bd;font:700 15px 'Sofia Sans Semi Condensed',system-ui,sans-serif;text-decoration:none;background:linear-gradient(#4a3019,#2a1b0d);border:2px solid #8a6434;border-radius:6px;box-shadow:0 3px 8px #000a,inset 0 0 10px #0008}
+.srv{display:flex;align-items:center;gap:9px;margin-left:auto;min-height:44px;text-shadow:0 1px 3px #000,0 0 8px #000}.srv b{color:#ff9a86}.srv.on b{color:#8be57c}.srv.ask b{color:#e6d6b0}
+.srv i{width:18px;height:18px;flex:none;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffd0c4,#c1492f 45%,#5e170a);border:2px solid #7a5a2c;box-shadow:0 0 8px #000}
+.srv.on i{background:radial-gradient(circle at 35% 30%,#e4ffd8,#3fbf4a 45%,#0f5a1a);box-shadow:0 0 12px #4fdc5c}.srv.ask i{background:#7d7768}
+.lstage{flex:1 0 auto;display:flex;align-items:center;justify-content:center;width:100%;padding:12px 16px}
+.lpanel{width:min(470px,100%)}
+#login .lb{position:relative;padding:46px 30px 18px;background:linear-gradient(#0002,#0006),url(/site/wood.webp) center/900px auto,#2c1d12;box-shadow:0 16px 40px #000d,inset 0 0 44px #0008}
+#login .lb::before,.lframe::before{content:'';position:absolute;inset:-5px;border:40px solid transparent;border-image:url(/site/frame.webp) 72/40px stretch;pointer-events:none}
+#login .lb>*{position:relative;z-index:1}
+#login h2{font:700 25px Cinzel,Georgia,serif;color:#e9bd62;margin:0 0 8px;text-align:center}#login h2:focus{outline:none}
+#login p{margin:6px 0 10px;text-align:center}
+#login label{display:block;color:#e9bd62;font-weight:700;margin:10px 0 0;text-align:left}
+#login .field{display:flex;gap:6px;margin-top:3px}
+#login input:not([type=checkbox]),#login select{display:block;width:100%;min-height:48px;font:18px 'Sofia Sans Semi Condensed',system-ui,sans-serif;padding:10px 13px;border-radius:6px;border:2px solid #6b4d2a;background:#160d06;color:#fff3d8;box-shadow:inset 0 2px 8px #000c}
+#login input:focus,#login select:focus{outline:none;border-color:#e9bd62;box-shadow:inset 0 2px 8px #000c,0 0 0 3px #e9bd6244}
+#login .lcheck{display:flex;align-items:center;gap:10px;min-height:44px;margin:4px 0 0;color:#eadcc0;font-weight:400;cursor:pointer}
+#login .lcheck input{width:22px;height:22px;accent-color:#c8933f}
+#login button{cursor:pointer}
+#login :focus-visible{outline:3px solid #ffe2a0;outline-offset:2px}
+#login .peek{flex:none;min-width:66px;border:2px solid #6b4d2a;border-radius:6px;background:linear-gradient(#4a3019,#2c1c0e);color:#ffe2a0;font:700 15px 'Sofia Sans Semi Condensed',system-ui,sans-serif}
+#login .lrow{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:10px}
+#login .lrow button{min-height:58px;padding:4px 6px;background:none;border:solid transparent;border-width:0 30px;border-radius:0;border-image:url(/site/btn-wood.webp) 0 36 fill/0 22px stretch;color:#ffe2a0;font:700 17px/1.15 Cinzel,Georgia,serif;text-shadow:0 1px 2px #000;filter:drop-shadow(0 3px 5px #000a)}
+#login .lrow button.sel{border-width:0 34px;border-image:url(/site/btn-gold.webp) 0 72 fill/0 34px stretch;background:none!important;color:#fff6dc!important;text-shadow:0 1px 3px #4a2200,0 0 6px #4a2200}
+#login .lrow button:hover{filter:drop-shadow(0 3px 5px #000a) brightness(1.17)}#login button:disabled{filter:grayscale(.7) brightness(.8);cursor:default}
+#login .llinks{display:flex;justify-content:center;flex-wrap:wrap;gap:0 26px;margin-top:4px}
+#login .lnk{min-height:44px;padding:6px;background:none;border:0;color:#e9bd62;font:400 17px 'Sofia Sans Semi Condensed',system-ui,sans-serif;text-decoration:underline}
+#login .note{min-height:1.3em;margin:8px 0 0;color:#ffd890;font-weight:700}
+#login a{color:#e9bd62}
+#login .llegal{margin:6px 0 0;border-top:1px solid #6b4d2a;padding-top:2px;font-size:16px}
+#login .llegal a{display:inline-block;padding:10px 6px}
+.lfoot{display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:8px;width:100%;padding:4px 14px 12px}
+.lsound{display:flex;gap:6px;padding:6px;background:#1d1208cc;border:2px solid #6b4d2a;border-radius:8px}
+.lsound button[aria-pressed=false]{color:#a8946c;text-decoration:line-through}
+#login .lcopy{margin:0;font-size:14px;color:#d8c8a0;text-shadow:0 1px 3px #000}
+@media(max-width:400px){#login .lb{padding:40px 18px 14px}#login .lrow{grid-template-columns:minmax(0,1fr)}.lsound button{padding:6px 10px}}
+/* a phone on its side: the logo stands beside the board */
+@media(max-height:520px) and (min-width:600px){
+ .lpanel{width:min(760px,100%);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:18px;align-items:center}
+ .lpanel>.llogo{margin:0;width:100%}
+ #login .lb{padding:20px 26px 10px}#login .llead{display:none}#login label{margin-top:4px}#login .lrow{margin-top:4px}
+}
+#load .ldin{margin:auto;width:min(440px,calc(100% - 32px));text-align:center;animation:fi 1s ease-out}
+#load .lframe{position:relative;padding:46px 26px 26px;background:linear-gradient(#0002,#0006),url(/site/wood.webp) center/900px auto,#2c1d12;box-shadow:0 16px 40px #000d,inset 0 0 44px #0008}
+#load p{position:relative;margin:8px 0;font-weight:700}
+#load .ldgem{color:#ffca66;font-size:22px;animation:ldp 1.6s ease-in-out infinite}
+#load h1{position:relative;font:700 23px Cinzel,serif;color:#e9bd62;margin:0}
+#load a,#load button{position:relative;display:inline-flex;align-items:center;justify-content:center;min-height:48px;margin-top:10px;padding:8px 22px;border:2px solid #c49a45;border-radius:6px;background:linear-gradient(#4a3019,#2a1b0d);color:#ffe2a0;font:700 17px Cinzel,serif;text-decoration:none}
+@keyframes ldp{0%,100%{opacity:.35;transform:scale(.85)}50%{opacity:1;transform:scale(1.15)}}
 </style>
 <div id="app">
   <div id="view">
@@ -128,11 +161,14 @@ body.deepwild #view::after{content:'';position:absolute;inset:0;pointer-events:n
     <div id="intro"></div>
     <div id="xpd"></div>
     <div id="chat" class="wood"><div class="bar2"><button id="netst" title="Connection">Offline</button><span id="wclock" title="World time">--:--</span><button data-f="all" class="on">All</button><button data-f="game">Game</button><button data-f="loot">Loot</button><button data-f="min" style="margin-left:auto" aria-label="Resize chat">▾</button></div><div id="chatlog"></div><input id="chatin" hidden maxlength="120" placeholder="Say something (start with /g for world chat)" aria-label="Chat message"></div>
-    <div id="load"><div class="ldin"><div class="ldgem">◆</div><h1>Wyrdmere</h1><p>Building the world…</p></div></div>
+    <div id="load"><div class="ldin"><img class="llogo" src="/site/logo.webp" width="661" height="298" alt="Wyrdmere"><div class="lframe"><div class="ldgem" aria-hidden="true">◆</div><p role="status">Building the world…</p></div></div></div>
     <div id="ctx"></div>
-    <div id="login"><div id="lutils"><span class="srv" id="lsrv">Server Status: <b>Offline</b></span></div><button id="lnews">📰 Wyrdmere News · Patch Notes</button><div class="lb wood"></div></div>
+    <div id="login">
+      <div class="ltop"><a href="/">← Back to website</a><span class="srv ask" id="lsrv" role="status">Server status: <b>Checking</b><i aria-hidden="true"></i></span></div>
+      <div class="lstage"><div class="lpanel"><img class="llogo" src="/site/logo.webp" width="661" height="298" alt="Wyrdmere"><div class="lb"></div></div></div>
+      <div class="lfoot"><div class="lsound"><button type="button" id="lsfx">🔊 Sound</button><button type="button" id="lmus">🎵 Music</button><button type="button" id="lnews">📰 News</button></div><p class="lcopy">© 2026 Wyrdmere</p></div>
+    </div>
     <style>
-    #login .lb{max-height:calc(100dvh - 30px);overflow-y:auto}
     #forum{position:fixed;inset:0;z-index:40;display:none;background:#060505c9;padding:10px}
     #forum.open{display:grid;place-items:center}
     .fbox{width:min(680px,96vw);height:min(86dvh,760px);display:flex;flex-direction:column;border-radius:12px;padding:12px}
@@ -184,7 +220,7 @@ body.deepwild #view::after{content:'';position:absolute;inset:0;pointer-events:n
 .slot{aspect-ratio:1;background:radial-gradient(circle at 50% 40%,#2a1d12,#140d08);border:1px solid #3e2c18;border-radius:7px;position:relative;display:grid;place-items:center;padding:0;min-height:0;box-shadow:inset 0 2px 6px #000b}
 button.slot:hover{border-color:var(--brass)}
 .slot img{width:80%;height:80%;pointer-events:none;filter:drop-shadow(0 2px 2px #000a)}
-.slot b{position:absolute;left:4px;top:1px;font:800 11px Manrope;color:#ffd84a;text-shadow:0 1px 1px #000,0 0 2px #000}
+.slot b{position:absolute;left:2px;top:2px;z-index:1;padding:1px 4px;border-radius:4px;background:#0b0704e0;font:800 12px/1.2 Manrope;color:#ffd84a;font-variant-numeric:tabular-nums;pointer-events:none}
 .skl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
 .sk{background:linear-gradient(#2c1e11,#20150b);border:1px solid var(--brass2);border-radius:9px;padding:8px 10px;text-align:left;min-height:0;width:100%;color:var(--ink2);box-shadow:inset 0 1px 0 #c49a4522,0 2px 6px #0007}
 .sk div{display:flex;justify-content:space-between;align-items:baseline;font-size:13.5px}
@@ -242,7 +278,6 @@ button.slot:hover{border-color:var(--brass)}
 #adm-skill{font:15px Manrope;padding:7px 10px;border-radius:8px;border:1px solid var(--brass2);background:#120c08;color:#fff;min-width:0}
 #adm-lvl{font:15px Manrope;padding:7px 8px;border-radius:8px;border:1px solid var(--brass2);background:#120c08;color:#fff}
 </style>
-<link rel="stylesheet" href="/login-bg.css">
 <div id="dlg"><div id="box" class="wood"></div></div>
 <div id="sheet" class="wood"></div>
 
