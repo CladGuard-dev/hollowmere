@@ -45,9 +45,9 @@ Weapons and armour phases 1 to 3 (melee, ranged, mage; light and heavy; two-hand
 
 Everything else is merged too: item icons, hit timing and impacts, capes, footwork and night light, dropped items, and a full play-test with about 25 fixes. A character from live `646abdd` was upgraded for real and kept everything.
 
-In progress: `upgrade/reports` (Report buttons, staff list with chat evidence, migration 0013). John asked for it before release.
+Report buttons and the staff list (migration 0013) are merged. Nothing is in progress.
 
-Then: merge it, run everything once more, and ask for John's "merge". At release: check `MAIL_FROM` on the server says Wyrdmere; migrations 0011 to 0013 run on deploy; client and server must go out together because the world changed.
+Waiting for John's "merge". At release: check `MAIL_FROM` on the server says Wyrdmere; migrations 0011 to 0013 run on deploy; client and server must go out together because the world changed.
 
 How John wants it run: tasks split between Sonnet agents, work checked and sent back until it is good enough, and done by the reviewer directly if an agent can't get it there.
 
