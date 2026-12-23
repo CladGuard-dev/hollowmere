@@ -20,6 +20,8 @@ export interface PlayerState {
   run: boolean;
   path: number[];
   visible: Set<number>;
+  /** Run energy comes back a little faster until this tick (a festive meal). */
+  warmUntil?: number;
   region: number;
   dirty: boolean;
   /** The character's chosen appearance, or null for the default look. */
@@ -187,7 +189,7 @@ export class GameEngine {
         p.dirty = true;
         if (running) p.energy = Math.max(0, p.energy - RUN_COST_PER_TILE);
       }
-      if (!running && p.energy < RUN_ENERGY_MAX) p.energy = Math.min(RUN_ENERGY_MAX, p.energy + RUN_REGEN_PER_TICK);
+      if (!running && p.energy < RUN_ENERGY_MAX) p.energy = Math.min(RUN_ENERGY_MAX, p.energy + ((p.warmUntil ?? 0) > this.tick ? Math.ceil(RUN_REGEN_PER_TICK * 1.05) : RUN_REGEN_PER_TICK));
       if (p.energy === 0) p.run = false;
       this.place(p);
     }

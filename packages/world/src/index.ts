@@ -41,6 +41,8 @@ export class World {
   readonly spawn: { x: number; y: number };
   private readonly window: Scratch;
   private readonly settCells = new Map<number, Settlement[]>();
+  /** Tiles shut for a while by something laid over the map (the Solstice Fair). */
+  overlay: ReadonlySet<number> | null = null;
 
   constructor(data: GeneratedWorld = defaultWorld()) {
     this.data = data;
@@ -76,7 +78,7 @@ export class World {
     return this.inBounds(x, y) ? this.data.obj[y * this.W + x] ?? null : null;
   }
   passable(x: number, y: number) {
-    return this.inBounds(x, y) && !BLOCKING.has(this.tile(x, y)) && !this.object(x, y);
+    return this.inBounds(x, y) && !BLOCKING.has(this.tile(x, y)) && !this.object(x, y) && !this.overlay?.has(y * this.W + x);
   }
   /** True if a single step from (x,y) by (dx,dy) is legal, including the no-corner-cutting rule. */
   canStep(x: number, y: number, dx: number, dy: number) {
@@ -316,3 +318,4 @@ export function inDeepwild(world: World, x: number, y: number) {
 export function deepwildLevel(world: World, x: number, y: number) {
   return inDeepwild(world, x, y) ? 1 + Math.floor((world.data.deepwildY - 1 - y) / DEEPWILD_BAND) : 0;
 }
+export * from './fair.js';

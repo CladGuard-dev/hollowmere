@@ -5,6 +5,7 @@ import { DEEPWILD_NAME, deepwildLevel, type World, type WorldObject } from '@hol
 import type { ItemService } from '../items/service.js';
 import * as L from '../items/logic.js';
 import type { Revel } from './revel.js';
+import type { Fair } from './fair.js';
 import { createMemoryProgress, type ProgressService } from './progress.js';
 import { createMemoryFarming, type FarmingService } from './farming.js';
 import { createMemoryQuests, type QuestService, type StoryState, type TaskRow } from './quests.js';
@@ -101,6 +102,8 @@ export class Gameplay {
   readonly combat: Combat;
   /** The Revel Hall (engine/revel.ts), where the server has one. */
   revel: Revel | null = null;
+  /** The Solstice Fair (engine/fair.ts), where the server has one. */
+  fair: Fair | null = null;
   private pending = new Set<Promise<unknown>>();
 
   constructor(private readonly engine: GameEngine, private readonly items: ItemService, private readonly game: GameData, private readonly rand: () => number = Math.random, readonly modes: { emberOut(characterId: number): Promise<void>; takeLandShift?(characterId: number): boolean } = { emberOut: async () => {} }, private readonly progress: ProgressService = createMemoryProgress(), private readonly farming: FarmingService = createMemoryFarming(), private readonly quests: QuestService = createMemoryQuests(), private readonly listings: ListingsService = createMemoryListings(), private readonly reports: ReportsService = createMemoryReports(), private readonly audit: (action: string, actor: number, target: string | undefined, data: object) => Promise<void> = async () => {}, private readonly prefs: PrefsService = createMemoryPrefs()) {
@@ -124,7 +127,7 @@ export class Gameplay {
   /** Every change to what is worn goes through sendItems, so this is where others learn of it. */
   private showGear(p: PlayerState, d: PlayerData) {
     const eq = d.inv.equipment.map((s) => s?.item ?? null);
-    const next = eq.some(Boolean) ? eq : null;
+    const next = eq.some(Boolean) ? this.fair?.dress(p.id, eq) ?? eq : null;
     if (String(next) === String(p.gear ?? null)) return;
     p.gear = next;
     for (const o of this.engine.players.values()) if (o.visible.has(p.id)) o.send({ t: 'gear', id: p.id, eq });
@@ -278,6 +281,7 @@ export class Gameplay {
     p.send({ t: 'skills', xp: Object.fromEntries(Object.entries(xp).map(([k, v]) => [k, Math.floor(v)])), hp: d.hp });
     const changes: [number, 'depleted' | 'fire'][] = [...[...this.depleted.keys()].map((k) => [k, 'depleted'] as [number, 'depleted']), ...[...this.fires.keys()].map((k) => [k, 'fire'] as [number, 'fire'])];
     if (changes.length) p.send({ t: 'objects', changes });
+    await this.fair?.join(p, d);
   }
   async leave(id: number) {
     this.cancelTrade(id, true);
@@ -287,6 +291,7 @@ export class Gameplay {
       d.action = null;
       this.combat.leave(id);
       this.revel?.leave(id);
+      this.fair?.leave(id);
       // Queued work can queue more (a reward awards XP), so wait until the chain stops growing.
       for (let last: Promise<unknown> | null = null; last !== d.chain;) await (last = d.chain);
     }
@@ -299,6 +304,7 @@ export class Gameplay {
   onMove(id: number) {
     this.combat.stop(id);
     this.revel?.onMove(id);
+    this.fair?.onMove(id);
     if (this.trades.has(id)) this.cancelTrade(id);
     const d = this.data.get(id);
     if (d) {
@@ -378,6 +384,7 @@ export class Gameplay {
       case 'talk': return this.talkTo(p, d, pk.npc, pk.home);
       case 'taskswap': return this.bg(p, this.swapTask(p, d, pk.slot));
       case 'trade': return this.trade(p, d, pk);
+      case 'fair': return this.fair?.handle(p, d, pk);
       case 'revel':
       case 'cracker': return this.revel?.handle(p, d, pk);
       case 'pickup': return this.pickup(p, d, pk.groundId);
@@ -766,7 +773,12 @@ export class Gameplay {
     if (action === 'eat') {
       const max = this.level(d, 'hitpoints');
       if (d.hp >= max) return this.say(p, "You're not hungry.");
-      return this.bg(p, this.mutate(p, d, (c) => L.eat(this.game, c, slot), (heal) => {
+      return this.bg(p, this.mutate(p, d, (c) => {
+        const healed = L.eat(this.game, c, slot);
+        if (s.item === 'mince_pie') L.addToInventory(this.game, c, 'half_mince_pie', 1);
+        return healed;
+      }, (heal) => {
+        this.fair?.ate(p, s.item);
         d.hp = Math.min(max, d.hp + heal);
         p.send({ t: 'hp', hp: d.hp, max });
         this.say(p, `You eat the ${this.game.itemMap.get(s.item)?.name.toLowerCase()}.`, 'good');
@@ -1578,6 +1590,7 @@ export class Gameplay {
       this.syncGround(p, d);
     }
     this.revel?.tick();
+    this.fair?.tick();
   }
 
   private syncGround(p: PlayerState, d: PlayerData) {

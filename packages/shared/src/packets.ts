@@ -41,8 +41,10 @@ export const ClientPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('taskswap'), seq, slot: z.number().int().min(0).max(2) }),
   /** The Revel Hall: give to the chest, pull the lever, burst a balloon, or take Barnaby's welcome. */
   z.object({ t: z.literal('revel'), seq, action: z.enum(['give', 'lever', 'burst', 'gift']), item: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40).optional(), qty: z.union([z.number().int().min(1).max(2_147_483_647), z.literal('all')]).optional(), id: id.optional() }),
+  /** The Solstice Fair: tap something at the fair, buy at its stall, use a festive item, throw a snowball. */
+  z.object({ t: z.literal('fair'), seq, action: z.enum(['tap', 'buy', 'use', 'throw', 'lamp']), key: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40).optional(), target: id.optional() }),
   /** Ask a player beside you to pull a Revel Cracker, or answer such a request. */
-  z.object({ t: z.literal('cracker'), seq, action: z.enum(['request', 'accept', 'decline']), target: id }),
+  z.object({ t: z.literal('cracker'), seq, action: z.enum(['request', 'accept', 'decline']), target: id, key: z.enum(['revel_cracker', 'yule_cracker']).optional() }),
   z.object({ t: z.literal('chat'), seq, channel: z.enum(['local', 'global']), text: z.string().min(1).max(120) }),
   /** Set the character's appearance (creation screen, or changing it later). Saved on the account. */
   z.object({ t: z.literal('appearance'), seq, look: lookSchema }),
@@ -140,6 +142,12 @@ export const ServerPacket = z.discriminatedUnion('t', [
    * '' if it went by itself]. `reset` means forget any held before.
    */
   z.object({ t: z.literal('balloons'), reset: z.boolean().optional(), add: z.array(z.tuple([id, coord, coord, z.boolean(), z.number().int(), z.number().int()])), pop: z.array(z.tuple([id, z.string()])) }),
+  /** The fair as this player has it. `open` false means take it all down. */
+  z.object({ t: z.literal('fair'), open: z.boolean(), step: z.number().int(), tokens: z.number().int(), lamp: z.boolean(), done: z.boolean(), candy: z.boolean(), hits: z.number().int(), warm: z.number().int(), cider: z.number().int(), wick: z.number().int(), imps: z.array(z.tuple([z.number().int(), coord, coord])) }),
+  /** Somebody at the fair speaks, and perhaps opens a screen. */
+  z.object({ t: z.literal('fairTalk'), who: z.string(), lines: z.array(z.string()), show: z.enum(['stall', 'lamp', 'finale']).optional() }),
+  /** A snowball thrown within sight. */
+  z.object({ t: z.literal('snowball'), from: id, x: coord, y: coord, hit: z.boolean() }),
   /** A cracker: a request to pull one, a refusal, or the snap, seen by everyone near. */
   z.object({ t: z.literal('cracker'), state: z.enum(['requested', 'declined', 'snap']), from: z.string(), fromId: id, toId: id, winnerId: id.optional(), crown: z.string().optional() }),
   z.object({ t: z.literal('kick'), reason: z.string() }),
