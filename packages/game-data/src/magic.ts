@@ -1,6 +1,6 @@
 /** What the new magic adds to the registries: raw aether, shards, the vein it is mined from, and the splitting of one into the other. */
 import type { z } from 'zod';
-import { SHARD_OF, SHARDS_PER_AETHER, SIGILS, type MagicElement } from '@hollowmere/shared';
+import { SHARD_OF, SHARDS_PER_AETHER, SIGILS, VIAL_STRENGTHS, type MagicElement } from '@hollowmere/shared';
 import type { Item, Recipe, ResourceNode } from './schema.js';
 
 type In<T extends z.ZodTypeAny> = z.input<T>;
@@ -17,6 +17,8 @@ export const magicItems: In<typeof Item>[] = [
   thing('tallow_wick', 'Tallow wick', 40, 'tallow', 'wick'),
   thing('silk_wick', 'Silk wick', 140, 'gale', 'wick'),
   thing('wraith_wick', 'Wraith wick', 320, 'astral', 'wick'),
+  // Leyline vials: an element held in glass, to coat a staff's orb.
+  ...VIAL_STRENGTHS.flatMap((v, i) => (Object.keys(SHARD_OF) as MagicElement[]).map((el) => thing(`${v.k}_${el}_vial`, `${v.name} ${el} vial`, [40, 90, 200][i]!, el, 'vial'))),
 ];
 
 export const magicNodes: In<typeof ResourceNode>[] = [
@@ -31,6 +33,8 @@ export const magicRecipes: In<typeof Recipe>[] = [...[1, 10].flatMap((n): In<typ
   // Sigils: a wooden blank, inscribed at an arcane altar with five shards of its kind.
   { key: 'cut_sigil_blank', skill: 'fletching', tool: 'knife', station: 'pack', level: 20, xp: 30, inputs: [{ item: 'oak_logs', qty: 1 }], output: { item: 'sigil_blank', qty: 1 } },
   ...Object.entries(SIGILS).map(([key, s]): In<typeof Recipe> => ({ key: `inscribe_${key}`, skill: 'magic', station: 'altar', level: 20, xp: 80, inputs: [{ item: 'sigil_blank', qty: 1 }, { item: s.shard, qty: 5 }], output: { item: key, qty: 1 } })),
+  // Leyline vials: a glass vial, one herb and five shards of the element.
+  ...VIAL_STRENGTHS.flatMap((v) => (Object.keys(SHARD_OF) as MagicElement[]).map((el): In<typeof Recipe> => ({ key: `brew_${v.k}_${el}_vial`, skill: 'herblore', station: 'pack', level: v.level, xp: v.xp, inputs: [{ item: v.herb, qty: 1 }, { item: 'glass_vial', qty: 1 }, { item: SHARD_OF[el], qty: 5 }], output: { item: `${v.k}_${el}_vial`, qty: 1 } }))),
   // Soul wicks: a braid of flax or spider silk dipped in tallow.
   { key: 'dip_tallow_wick', skill: 'crafting', tool: 'needle', station: 'pack', level: 10, xp: 20, inputs: [{ item: 'linen_thread', qty: 2 }, { item: 'tallow', qty: 1 }], output: { item: 'tallow_wick', qty: 1 } },
   { key: 'dip_silk_wick', skill: 'crafting', tool: 'needle', station: 'pack', level: 35, xp: 55, inputs: [{ item: 'arcanesilk_thread', qty: 2 }, { item: 'tallow', qty: 1 }], output: { item: 'silk_wick', qty: 1 } },

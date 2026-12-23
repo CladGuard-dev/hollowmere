@@ -4,7 +4,7 @@
  * only replaces it when it can be paid for in full.
  */
 import {
-  ATTACK_SPELLS, FOCUS_TICKS, GILDING_RATE, HOME_CHANNEL_TICKS, HOME_COOLDOWN_MS, HOME_TOWN, ROOT_TICKS, SHARD_OF, SIGILS, SOUL_LINK_REFUND, SOUL_LINK_TICKS, SOUL_WICK_SAVE, WICKS, FOCUS_WICK_TICKS, socketsFor, TICK_MS, WARD_TICKS, WYRD_SPELLS, focusMax, levelForXp, spellPower,
+  ATTACK_SPELLS, FOCUS_TICKS, GILDING_RATE, HOME_CHANNEL_TICKS, HOME_COOLDOWN_MS, HOME_TOWN, ROOT_TICKS, SHARD_OF, SIGILS, SOUL_LINK_REFUND, SOUL_LINK_TICKS, SOUL_WICK_SAVE, VIAL_TICKS, WICKS, vialOf, FOCUS_WICK_TICKS, socketsFor, TICK_MS, WARD_TICKS, WYRD_SPELLS, focusMax, levelForXp, spellPower,
   type SigilKey, type WyrdKey, type WyrdSpell,
   type ClientPacket, type MagicElement, type ServerPacket, type ShardKey,
 } from '@hollowmere/shared';
@@ -74,7 +74,7 @@ export class Magic {
     if (!m || !d) return null;
     return {
       t: 'magic', spell: m.row.spell, focus: m.focus, max: focusMax(this.level(d, 'magic')), sigils: m.row.sigils,
-      wick: m.row.wick, wickMs: m.row.wickTicks * TICK_MS, vial: null, vialMs: 0,
+      wick: m.row.wick, wickMs: m.row.wickTicks * TICK_MS, vial: m.row.vial, vialMs: m.row.vialTicks * TICK_MS,
       ward: m.wardUntil > this.engine.tick ? m.wardHp : 0,
       linkMs: Math.max(0, m.linkUntil - this.engine.tick) * TICK_MS,
       homeMs: Math.max(0, (m.row.homeReadyAt?.getTime() ?? 0) - this.clock()),
@@ -130,6 +130,15 @@ export class Magic {
     if (m.busy || !key) return;
     const wick = WICKS[key], sigil = SIGILS[key as SigilKey];
     const name = this.game.itemMap.get(key)!.name.toLowerCase();
+    const vial = vialOf(key);
+    if (vial) {
+      if (this.staff(d)?.element !== vial.element) return this.gp.say(p, `Wield a staff with a ${vial.element} orb to coat.`, 'bad');
+      return this.consume(p, d, m, slot, key, () => {
+        m.row.vial = key;
+        m.row.vialTicks = VIAL_TICKS;
+        this.gp.say(p, `You coat the orb: ${vial.element} magic hits ${Math.round(vial.bonus * 100)}% harder for ten minutes.`, 'good');
+      });
+    }
     if (wick) {
       return this.consume(p, d, m, slot, key, () => {
         m.row.wick = key;
@@ -160,6 +169,18 @@ export class Magic {
       this.gp.sendItems(p, d);
       this.send(p);
     }).finally(() => { m.busy = false; }));
+  }
+  /** How much harder this element hits for someone whose staff orb is coated. */
+  vialBoost(id: number, element: string | null | undefined) {
+    const m = this.mine.get(id);
+    const vial = m && m.row.vialTicks > 0 ? vialOf(m.row.vial!) : null;
+    return vial && vial.element === element ? 1 + vial.bonus : 1;
+  }
+  private dryVial(p: PlayerState, m: Mine) {
+    if (m.row.vialTicks <= 0 || --m.row.vialTicks > 0) return;
+    this.gp.say(p, 'The vial on your orb has dried away.');
+    m.row.vial = null;
+    this.send(p);
   }
   private burnWick(p: PlayerState, m: Mine) {
     if (m.row.wickTicks <= 0 || --m.row.wickTicks > 0) return;
@@ -516,7 +537,7 @@ export class Magic {
     for (const p of this.engine.players.values()) {
       this.timers(p, now);
       const m = this.mine.get(p.id);
-      if (m) this.burnWick(p, m);
+      if (m) { this.burnWick(p, m); this.dryVial(p, m); }
       this.regen(p, now);
     }
   }

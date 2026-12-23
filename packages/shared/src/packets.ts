@@ -179,6 +179,8 @@ export const ServerPacket = z.discriminatedUnion('t', [
   }),
   /** Ground items (ids in the `ground` packet that follows) that are your own: dropped, fallen or overflowed. Never filtered. */
   z.object({ t: z.literal('kept'), ids: z.array(id) }),
+  /** Draughts at work, as [effect, amount, seconds left]. The whole list each time. */
+  z.object({ t: z.literal('boosts'), list: z.array(z.tuple([z.string(), z.number().int(), z.number().int()])) }),
 ]);
 export type ServerPacket = z.infer<typeof ServerPacket>;
 

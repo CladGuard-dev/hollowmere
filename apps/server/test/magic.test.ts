@@ -256,7 +256,7 @@ describe('sigils and soul wicks', () => {
   });
 
   it('light a wick: shards saved some of the time and Focus back faster', async () => {
-    const pl = await spawn({ inv: [['wraith_wick', 1], ['ember_shard', 10]], weapon: 'ash_fire_staff' });
+    const pl = await spawn({ inv: [['wraith_wick', 1], ['ember_shard', 10]], weapon: 'ash_staff_fire' });
     await use(pl, 0);
     expect(pl.state().wick).toBe('wraith_wick');
     await send(pl, { t: 'magic', action: 'spell', key: '1' });
@@ -265,11 +265,24 @@ describe('sigils and soul wicks', () => {
     await send(pl, { t: 'attack', npcId: m.id });
     await run(3);
     expect(await pl.has('ember_shard')).toBe(10);
+    expect(pl.state().focus).toBeLessThan(pl.state().max);
   });
 
   it('are made from their parts', () => {
     for (const key of ['cut_sigil_blank', 'inscribe_sigil_splash', 'dip_tallow_wick', 'dip_silk_wick', 'dip_wraith_wick']) {
       expect(loadGameData().recipes.some((r) => r.key === key)).toBe(true);
     }
+  });
+});
+
+describe('leyline vials', () => {
+  it('coat an orb of the same element for harder hits', async () => {
+    const pl = await spawn({ inv: [['fierce_water_vial', 1], ['fierce_fire_vial', 1]], weapon: 'ash_staff_fire' });
+    await send(pl, { t: 'magic', action: 'use', slot: 0 });
+    expect(await pl.has('fierce_water_vial')).toBe(1);
+    await send(pl, { t: 'magic', action: 'use', slot: 1 });
+    expect(pl.state().vial).toBe('fierce_fire_vial');
+    expect(magic.vialBoost(pl.p.id, 'fire')).toBe(1.25);
+    expect(magic.vialBoost(pl.p.id, 'water')).toBe(1);
   });
 });

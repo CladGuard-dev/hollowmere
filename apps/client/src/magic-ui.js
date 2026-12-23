@@ -1,6 +1,6 @@
 // The Spells tab's magic and the Focus orb. The server decides every cast; this shows what it says and asks
 // for what the player taps.
-import { ATTACK_SPELLS, GILDING_RATE, SHARD_OF, SIGILS, WICKS, WYRD_SPELLS, socketsFor, spellEffect } from '@hollowmere/shared';
+import { ATTACK_SPELLS, GILDING_RATE, SHARD_OF, SIGILS, WICKS, WYRD_SPELLS, socketsFor, spellEffect, vialOf } from '@hollowmere/shared';
 
 const EL_NAME = { fire: 'Fire', water: 'Water', air: 'Air', earth: 'Earth' };
 
@@ -19,6 +19,7 @@ export function makeMagicUI(env) {
     for (const e of document.querySelectorAll('[data-shards]')) e.textContent = count(e.dataset.shards);
     for (const e of document.querySelectorAll('[data-home]')) e.textContent = state && left(state.homeMs) > 0 ? `Ready in ${Math.ceil(left(state.homeMs) / 60_000)} min.` : '';
     for (const e of document.querySelectorAll('[data-wick]')) e.textContent = state ? `${Math.ceil(left(state.wickMs) / 60_000)} min` : '';
+    for (const e of document.querySelectorAll('[data-vial]')) e.textContent = state ? `${Math.ceil(left(state.vialMs) / 60_000)} min` : '';
     const show = online() && !!state && (!!staff() || state.focus < state.max);
     orb.hidden = !show;
     if (!show) return;
@@ -60,7 +61,7 @@ export function makeMagicUI(env) {
     const rows = set.map((k, i) => `<div class="li"><img src="${icon(k)}" alt=""><span><b>${esc(itemName(k))}</b><br><small class="muted">${i < n ? SIGILS[k].text : 'Asleep: this staff has no socket for it'}</small></span><button data-unsocket="${k}">Take out</button></div>`).join('');
     const room = !st ? 'Wield a staff to use them.' : n ? `This staff has ${n} socket${n > 1 ? 's' : ''}, ${Math.max(0, n - set.length)} empty.` : 'This staff has no sockets: yew or better holds sigils.';
     const wick = state?.wick && left(state.wickMs) > 0 ? `${esc(itemName(state.wick))} alight, <span data-wick></span> left.` : 'No wick alight.';
-    return `<h3 class="admsec">Sigils and wick</h3><p class="muted">${room} Tap a sigil in your pack to set it.</p>${rows ? `<div class="list">${rows}</div>` : ''}<p class="muted">${wick}</p>`;
+    return `<h3 class="admsec">Sigils, wick and vial</h3><p class="muted">${room} Tap a sigil in your pack to set it.</p>${rows ? `<div class="list">${rows}</div>` : ''}<p class="muted">${wick}<br>${state?.vial && left(state.vialMs) > 0 ? `${esc(itemName(state.vial))} on the orb, <span data-vial></span> left.` : 'No vial on the orb.'}</p>`;
   }
 
   /** Pick what to gild: everything in the pack that has a price, with what it would fetch. */
@@ -105,8 +106,8 @@ export function makeMagicUI(env) {
     },
     refresh: paintOrb,
     wickLit: () => !!state?.wick && left(state.wickMs) > 0,
-    /** The pack-menu line for a sigil or a wick, or null. */
-    useLabel: (id) => (SIGILS[id] ? 'Set in staff' : WICKS[id] ? 'Light' : null),
+    /** The pack-menu line for a sigil, a wick or a vial, or null. */
+    useLabel: (id) => (SIGILS[id] ? 'Set in staff' : WICKS[id] ? 'Light' : vialOf(id) ? 'Coat staff orb' : null),
     /** The "Mend" line for a tap on another player, once the spell is within reach. */
     menu(player) {
       const s = WYRD_SPELLS.find((x) => x.key === 'mend');
