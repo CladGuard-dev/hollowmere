@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
+import { loadGameData } from '@hollowmere/game-data';
 import { loadWorld } from '@hollowmere/world';
 import { GUIDE, MAP_JSON, guideBlocks, guideHtml, mapJson } from '../scripts/site-data.mjs';
 
@@ -23,4 +24,11 @@ test('the facts and lists in the new player guide are the game as it is now', ()
 test('every item picture the guide asks for is there', () => {
   const missing = guideBlocks().icons.filter((k) => !existsSync(new URL(`../public/site/items/${k}.webp`, import.meta.url)));
   assert.deepEqual(missing, []);
+});
+
+test('the home page counts the skills the game has', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const counts = [...html.matchAll(/(\d+) skills/g)].map((m) => +m[1]);
+  assert.ok(counts.length, 'index.html no longer says how many skills there are');
+  assert.deepEqual(counts, counts.map(() => loadGameData().skills.length));
 });
