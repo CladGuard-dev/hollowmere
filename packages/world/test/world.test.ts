@@ -363,6 +363,11 @@ describe("Wayfarer's Reach", () => {
     expect(d.reach[c.outside.y * d.W + c.outside.x]).toBeTruthy();
     expect(d.reach[c.spawn.y * d.W + c.spawn.x]).toBeFalsy();
   });
+  it('is still there after creatures are placed on the map without it', () => {
+    spawnMonsters(w);
+    expect(w.passable(c.x0, c.y0)).toBe(false);
+    expect(w.object(c.gate.x, c.gate.y)?.t).toBe('gate');
+  });
   it('keeps every station within a short walk of the guide', () => {
     for (const [name, [x, y]] of Object.entries(c.marks)) {
       const path = w.pathTo(c.spawn.x, c.spawn.y, x, y);
