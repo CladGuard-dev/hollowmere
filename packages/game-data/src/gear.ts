@@ -267,5 +267,21 @@ ELEMENTS.forEach((el, i) => recipes.push({ key: `charge_${el.k}_orb`, skill: 'ma
 // Studded leather is leather riveted with tin.
 recipes.push({ key: 'craft_studded_hide', skill: 'crafting', station: 'pack', level: 10, xp: 18, inputs: [{ item: 'leather_hide', qty: 1 }, { item: 'tin_bar', qty: 1 }], output: { item: 'studded_hide', qty: 1 }, tool: 'needle' });
 
+// Whips: rare drops from the worst creatures of the Deepwild (see npcs in data.ts). They cannot be made. One hand,
+// quick and accurate: the best thing to hold beside a shield, while a two-hander still hits harder overall.
+// `step` carries the +10% curve past the eighth tier for the two that need levels 90 and 99.
+export const WHIPS = [
+  { k: 'bonespine', name: 'Bonespine Whip', level: 60, step: 7, value: 12000 },
+  { k: 'blightthorn', name: 'Blightthorn Whip', level: 75, step: 8, value: 30000 },
+  { k: 'riftfang', name: 'Riftfang Whip', level: 90, step: 9, value: 75000 },
+  { k: 'stormrune', name: 'Stormrune Whip', level: 99, step: 10, value: 250000 },
+] as const;
+const WHIP = { acc: 1.2, str: 1.15, speed: 4 };
+for (const w of WHIPS) items.push({
+  key: `${w.k}_whip`, name: w.name, value: w.value,
+  look: { family: 'whip', material: w.k, tier: Math.min(8, w.step), piece: 'whip' },
+  equip: { slot: 'weapon', style: 'melee', requires: [{ skill: 'attack', level: w.level }, { skill: 'strength', level: w.level }], accuracy: r(BASELINE.shortsword.accuracy * WHIP.acc, w.step), strength: r(BASELINE.shortsword.strength * WHIP.str, w.step), speedTicks: WHIP.speed, weaponType: 'whip' },
+});
+
 export const gearItems = items;
 export const gearRecipes = recipes;
