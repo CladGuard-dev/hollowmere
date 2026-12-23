@@ -298,3 +298,16 @@ export const fairPlayers = pgTable('fair_players', {
   doneYear: integer('done_year'),
   candy: boolean('candy').notNull().default(false),
 }, (t) => [check('fair_players_tokens_ck', sql`${t.tokens} >= 0`)]);
+
+/** Magic a character carries between visits: the armed spell, Focus, sockets, and what is still burning or coated. */
+export const characterMagic = pgTable('character_magic', {
+  characterId: integer('character_id').primaryKey().references(() => characters.id, { onDelete: 'cascade' }),
+  spell: smallint('spell').notNull().default(0),
+  focus: smallint('focus'),
+  sigils: jsonb('sigils').$type<string[]>().notNull().default([]),
+  wick: text('wick'),
+  wickTicks: integer('wick_ticks').notNull().default(0),
+  vial: text('vial'),
+  vialTicks: integer('vial_ticks').notNull().default(0),
+  homeReadyAt: timestamp('home_ready_at', { withTimezone: true }),
+});

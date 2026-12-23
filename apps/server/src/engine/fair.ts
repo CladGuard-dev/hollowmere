@@ -108,6 +108,9 @@ export class Fair {
 
   /* ----- what others ask of the fair ----- */
 
+  wickLit(id: number) {
+    return (this.mine.get(id)?.wick ?? 0) > this.engine.tick;
+  }
   /** How much harder a fire spell hits for someone whose staff orb is coated in cider. */
   fireBoost(id: number) {
     return (this.mine.get(id)?.cider ?? 0) > this.engine.tick ? FAIR.CIDER_FIRE : 1;

@@ -140,6 +140,7 @@ export const NET = {
   revel(action: 'give' | 'lever' | 'burst' | 'gift', opts: { item?: string; qty?: number | 'all'; id?: number } = {}) { send({ t: 'revel', seq: ++seq, action, ...(opts.item === undefined ? {} : { item: opts.item }), ...(opts.qty === undefined ? {} : { qty: opts.qty }), ...(opts.id === undefined ? {} : { id: opts.id }) }); },
   cracker(action: 'request' | 'accept' | 'decline', target: number, key?: 'revel_cracker' | 'yule_cracker') { send({ t: 'cracker', seq: ++seq, action, target, ...(key ? { key } : {}) }); },
   fair(action: 'tap' | 'buy' | 'use' | 'throw' | 'lamp', opts: { key?: string; target?: number } = {}) { send({ t: 'fair', seq: ++seq, action, ...opts }); },
+  magic(action: 'spell' | 'cast' | 'use' | 'unsocket', opts: { key?: string; slot?: number; target?: number } = {}) { send({ t: 'magic', seq: ++seq, action, ...opts }); },
   pickup(groundId: number) { send({ t: 'pickup', seq: ++seq, groundId }); },
   make(recipe: string) { send({ t: 'make', seq: ++seq, recipe }); },
   shop(action: 'open' | 'buy' | 'sell', opts: { shop?: string; item?: string; slot?: number; qty?: number } = {}) { send({ t: 'shop', seq: ++seq, action, ...(opts.shop === undefined ? {} : { shop: opts.shop }), ...(opts.item === undefined ? {} : { item: opts.item }), ...(opts.slot === undefined ? {} : { slot: opts.slot }), ...(opts.qty === undefined ? {} : { qty: opts.qty }) }); },

@@ -396,7 +396,7 @@ export function makeSkillGuide(host) {
     const img = (k) => `<img src="${icon(k)}" alt="" loading="lazy">`;
     const out = [];
     if (!st.online) return '<li class="sg-note">Training figures are worked out for the online world. Log in to see them.</li>';
-    if (GATHER_SKILLS.includes(skill) || skill === 'crafting') {
+    if (GATHER_SKILLS.includes(skill) || skill === 'crafting' || skill === 'herblore') {
       for (const n of GD.nodes.filter((x) => x.skill === skill)) {
         const tool = n.tool === 'hands' ? { tool: { tier: 1 } } : advisor.toolInUse(st, n.tool);
         const open = n.level <= lv, chance = open && tool ? gatherChance(lv, n.level, tool.tool.tier) : null;
@@ -419,7 +419,7 @@ export function makeSkillGuide(host) {
       } else out.push([0, `<li class="sg-note">${skill === 'ranged' ? 'Wield a bow with arrows or bolts to see what to hunt.' : skill === 'magic' ? 'Wield a staff to see what to hunt.' : 'Put your bow or staff away to train this.'}</li>`]);
       if (skill === 'magic') for (const t of data.teleports.filter((x) => x.level <= lv).sort((a, b) => b.level - a.level).slice(0, 3)) out.push([(12 + t.level) * 60, line(sigil(t.name, 30), `${t.name} teleport`, `${12 + t.level} XP, once a minute · ~${num((12 + t.level) * 60)} XP/hr`, 'Ready', 'is-unlocked')]);
     }
-    if (['cooking', 'firemaking', 'smithing', 'fletching', 'crafting', 'magic'].includes(skill)) {
+    if (['cooking', 'firemaking', 'smithing', 'fletching', 'crafting', 'magic', 'herblore'].includes(skill)) {
       const known = GD.recipes.filter((r) => r.skill === skill && r.level <= lv);
       const ready = known.filter((r) => r.inputs.every((i) => advisor.carried(st, i.item) >= i.qty) && (!r.tool || advisor.toolInUse(st, r.tool)));
       const others = known.filter((r) => !ready.includes(r)).sort((a, b) => b.xp - a.xp).slice(0, 12);

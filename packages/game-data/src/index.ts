@@ -5,6 +5,7 @@ import { deeds as rawDeeds } from './deeds.js';
 import { UNLOCKS } from './unlocks.js';
 
 export * from './schema.js';
+export { BOOST_MINUTES, BREWS, HERBS, potionText, type PotionEffect } from './herblore.js';
 export { COURT_DEED, COURT_GUIDE, COURT_HINTS, MAX_RENOWN, RENOWN_BY_TIER, deedNeeds, type DeedNeed, type DeedStanding } from './deeds.js';
 export { standingRule, starterRenown } from './gate.js';
 export { BASELINE, ELEMENTS, FABRICS, HIDES, METALS, TIER_LEVELS, WOODS, scale } from './gear.js';

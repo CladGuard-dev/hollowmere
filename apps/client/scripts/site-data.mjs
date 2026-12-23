@@ -132,6 +132,8 @@ const SKILL_USE = {
   fletching: ['ash_shortbow', 'Carving arrow shafts, arrows, bows and staves with a fletching knife.'],
   crafting: ['linen_cloth', 'Stitching hide armour, weaving cloth at a loom, picking flax and cutting orbs.'],
   farming: ['pumpkin', 'Sowing seeds in farm patches and coming back to harvest them.'],
+  herblore: ['marshwort_draught', 'Picking wild herbs and brewing them into draughts and tonics.'],
+  wardenry: ['tin_longsword', 'Taking contracts from the Warden Masters and hunting what they name.'],
 };
 const TIER_PIECES = [
   ['Melee: metal', (i) => [`${METALS[i].k}_longsword`, `${METALS[i].k}_platebody`], (i) => METALS[i].name],

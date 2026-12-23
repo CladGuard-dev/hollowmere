@@ -20,6 +20,10 @@ function defaultWorld() {
   return source();
 }
 
+import { placeAetherVeins } from './aether.js';
+
+export { placeAetherVeins, aetherVeins } from './aether.js';
+
 export const TILE = { GRASS: 0, WATER: 1, PATH: 2, SAND: 3, FLOOR: 4, WALL: 5, ROCKY: 6, BRIDGE: 7, MUD: 8, BOULDER: 9, ROAD: 10, PAVING: 11, CITY_WALL: 12 } as const;
 const BLOCKING = new Set<number>([TILE.WATER, TILE.WALL, TILE.BOULDER, TILE.CITY_WALL]);
 
@@ -56,6 +60,7 @@ export class World {
     this.W = data.W;
     this.H = data.H;
     this.window = scratch(Math.min(WINDOW, this.W) * Math.min(WINDOW, this.H));
+    placeAetherVeins(data);
     // Which settlements reach into each cell, so per-tick lookups never scan the whole list.
     for (const t of data.settlements) {
       for (let cy = Math.floor((t.y - t.r) / SETT_CELL); cy <= Math.floor((t.y + t.r) / SETT_CELL); cy++)
@@ -249,9 +254,14 @@ function placeMonsters(world: World, seed: number, count: number): MonsterSpawn[
   const taken = new Set<number>();
   const out: MonsterSpawn[] = [];
   const hall = hallOf(world.data);
-  const open = (x: number, y: number) =>
-    world.passable(x, y) && !inHall(hall, x, y, 2) && reach[y * W + x] === 1 && !taken.has(y * W + x) && !isWay(world.tile(x, y)) &&
-    !(warden && Math.max(Math.abs(x - warden[0]), Math.abs(y - warden[1])) <= 16);
+  // Herbs were added to the map after the creatures were settled. A herb's tile still counts as open while
+  // choosing, so the draws (and every creature's place) stay as they were; any that lands on one steps aside below.
+  const herbAt = (x: number, y: number) => world.object(x, y)?.t === 'herb';
+  const open = (x: number, y: number) => {
+    const herb = herbAt(x, y);
+    return (herb || world.passable(x, y)) && !inHall(hall, x, y, 2) && reach[y * W + (herb ? x + 1 : x)] === 1 && !taken.has(y * W + x) && !isWay(world.tile(x, y)) &&
+      !(warden && Math.max(Math.abs(x - warden[0]), Math.abs(y - warden[1])) <= 16);
+  };
   const safeFor = (kind: MonsterKind, x: number, y: number) =>
     PASSIVE.has(kind)
       ? !nearTown(x, y, 3) && (y >= deepwildY || kind !== 'sheep')
@@ -343,6 +353,11 @@ function placeMonsters(world: World, seed: number, count: number): MonsterSpawn[
       const x = RI(4, W - 5), y = RI(4, H - 5);
       if (open(x, y) && kindsAt(x, y).includes(kind)) have += group(kind, x, y, 3);
     }
+  }
+  for (const m of out) {
+    if (!herbAt(m.x, m.y)) continue;
+    const beside = DIRS.find(([dx, dy]) => world.passable(m.x + dx, m.y + dy) && !taken.has((m.y + dy) * W + m.x + dx));
+    if (beside) m.x += beside[0], m.y += beside[1], taken.add(m.y * W + m.x);
   }
   if (warden) out.push({ kind: 'stone_warden', x: warden[0], y: warden[1] });
   return out;

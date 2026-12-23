@@ -509,6 +509,16 @@ const SHRINES=[];[['air',-TAU/4],['fire',0],['earth',TAU/4],['water',TAU/2]].for
   at(2,4,{t:'npc',k:'barnaby',name:'Master Barnaby',face:-TAU/4,home:'Hollowmere'});
   /* a short gravel way from the door back to the road */
   for(let x=x0-1;x>x0-20;x--){const t=tl(x,doorY);if(![0,3,8].includes(t)||obj[id(x,doorY)])break;setT(x,doorY,2)}}
+/* ---------- herbs ---------- */
+/* Wild herbs for Herblore, growing in open ground beyond each settlement by its tier. Laid last and without the
+   random stream, and only where every tile round is empty, so nothing moves and nothing is shut in. */
+{const HERB=['marshwort','yarrow','nettle','bloodroot','nightcap','wightsbane'];
+  const clear=(x,y)=>[0,3,8].includes(tl(x,y))&&DIRS8.every(([a,b])=>inb(x+a,y+b)&&!obj[id(x+a,y+b)]&&![1,2,5,7,9,10,11,12].includes(tl(x+a,y+b)))&&!obj[id(x,y)];
+  const grow=(k,n,cx,cy,min,max,seed)=>{for(let tr=0,made=0;tr<900&&made<n;tr++){const a=hash(tr,seed,81)*TAU,d=min+hash(tr,seed,82)*(max-min),x=Math.round(cx+dcos(a)*d),y=Math.round(cy+dsin(a)*d);
+    if(y>deepwildY+2&&clear(x,y)){put(x,y,{t:'herb',k});made++}}};
+  grow('marshwort',10,START.x,START.y,14,34,1);grow('yarrow',6,START.x,START.y,30,70,2);grow('nettle',5,START.x,START.y,90,150,3);
+  SETT.forEach((s,i)=>{if(s===START)return;const t=Math.max(1,Math.min(5,s.tier));
+    grow(HERB[t-1],6,s.x,s.y,s.r+10,s.r+44,10+i*3);grow(HERB[t],5,s.x,s.y,s.r+16,s.r+56,11+i*3)})}
 /* ---------- Wayfarer's Reach ---------- */
 const oldTiles=tiles.slice(),oldObj=obj.slice();
 /* The starter courtyard. Like the hall it is laid last and draws no random numbers, so nothing else moves.

@@ -1,6 +1,8 @@
+import { magicItems, magicNodes, magicRecipes } from './magic.js';
 import type { z } from 'zod';
 import type { Achievement, Crop, Item, Npc, Quest, ResourceNode, Recipe, Shop, Skill, SkillActivity, TaskTemplate } from './schema.js';
 import { gearItems, gearRecipes, TIER_LEVELS, WOODS } from './gear.js';
+import { brewItems, brewRecipes, herbItems, herbNodes } from './herblore.js';
 import { fishItems, fishingRecipes, fishNodes, rodItems } from './fishing.js';
 
 type In<T extends z.ZodTypeAny> = z.input<T>;
@@ -21,6 +23,7 @@ export const skills: In<typeof Skill>[] = [
   { id: 'fletching', name: 'Fletching', colour: '#3a9a8a', combat: false },
   { id: 'crafting', name: 'Crafting', colour: '#b07a5a', combat: false },
   { id: 'farming', name: 'Farming', colour: '#7ac74f', combat: false },
+  { id: 'herblore', name: 'Herblore', colour: '#4f9a5e', combat: false },
 ];
 
 const base: In<typeof Item>[] = [
@@ -101,7 +104,7 @@ const fair: In<typeof Item>[] = [
 ];
 
 
-export const items: In<typeof Item>[] = [...base, ...gearItems, ...rodItems, ...fishItems, ...errandGoods, ...revel, ...fair];
+export const items: In<typeof Item>[] = [...base, ...gearItems, ...rodItems, ...fishItems, ...errandGoods, ...revel, ...fair, ...magicItems, ...herbItems, ...brewItems];
 
 /** A creature from its level: hitpoints, attack and defence grow with level. */
 const beast = (key: string, name: string, lvl: number, aggressive: boolean, drops: In<typeof Npc>['drops'], speed = 5, extra: Partial<In<typeof Npc>> = {}): In<typeof Npc> => ({
@@ -129,7 +132,7 @@ export const npcs: In<typeof Npc>[] = [
   { key: 'thornwolf', name: 'Thornwolf', combatLevel: 12, hitpoints: 16, attack: 12, defence: 9, maxHit: 3, attackSpeedTicks: 4, aggressive: true, respawnTicks: 28, drops: [drop('coins', 1, 9, 25), drop('wolfpelt_hide', 0.4), drop('leather_hide', 0.3), drop('bronze_dagger', 1 / 80)], weakness: 'fire' },
   { key: 'cave_grub', name: 'Cave grub', combatLevel: 21, hitpoints: 28, attack: 20, defence: 18, maxHit: 5, attackSpeedTicks: 5, aggressive: true, respawnTicks: 28, drops: [drop('coins', 1, 20, 45), drop('pike', 0.1), drop('iron_longsword', 1 / 50)], weakness: 'fire', resist: 'earth' },
   { key: 'duskbear', name: 'Duskbear', combatLevel: 32, hitpoints: 48, attack: 30, defence: 27, maxHit: 7, attackSpeedTicks: 5, aggressive: true, respawnTicks: 40, drops: [drop('coins', 1, 48, 103), drop('pike', 0.15), drop('leather_hide', 0.5, 1, 2), drop('wolfpelt_hide', 0.3), drop('blacksteel_battleaxe', 1 / 60)], weakness: 'water' },
-  { key: 'stone_warden', name: 'Stone Warden', combatLevel: 38, hitpoints: 90, attack: 34, defence: 32, maxHit: 9, attackSpeedTicks: 5, aggressive: true, respawnTicks: 120, drops: [drop('coins', 1, 150, 300), drop('wardenfire_shield', 1 / 20), drop('fire_orb', 0.25), drop('earth_orb', 0.25), drop('blank_orb', 0.5, 1, 2)], weakness: 'water', resist: 'fire', attackStyle: 'magic', range: 5 },
+  { key: 'stone_warden', name: 'Stone Warden', combatLevel: 38, hitpoints: 90, attack: 34, defence: 32, maxHit: 9, attackSpeedTicks: 5, aggressive: true, respawnTicks: 120, drops: [drop('coins', 1, 150, 300), drop('wardenfire_shield', 1 / 20), drop('fire_orb', 0.25), drop('earth_orb', 0.25), drop('blank_orb', 0.5, 1, 2), drop('sigil_pierce', 1 / 30), drop('sigil_splash', 1 / 40)], weakness: 'water', resist: 'fire', attackStyle: 'magic', range: 5 },
   beast('sheep', 'Sheep', 2, false, [drop('woolweave_thread', 1, 1, 2)]),
   beast('boar', 'Woodland boar', 6, false, [coins(6, 1), drop('leather_hide', 0.8), gem()], 5, { weakness: 'fire' }),
   beast('weavespider', 'Weavespider', 26, true, [coins(26, 2), drop('arcanesilk_thread', 0.7, 1, 2), gem()], 4, { weakness: 'fire', resist: 'earth' }),
@@ -140,7 +143,7 @@ export const npcs: In<typeof Npc>[] = [
   beast('shadow_stalker', 'Shadow stalker', 53, true, [coins(53, 9), drop('shadowpelt_hide', 0.6), drop('tunny', 0.12)], 4, { weakness: 'fire' }),
   beast('wraith', 'Wraith', 57, true, [coins(57, 7), drop('wraithsilk_thread', 0.7, 1, 2), drop('bonespine_coil', 1 / 400), gem()], 5, { weakness: 'fire', resist: 'water', attackStyle: 'magic', range: 5 }),
   beast('gloomdrake', 'Gloomdrake', 65, true, [coins(65, 36), drop('gloomscale_hide', 0.6), drop('gloomweave_thread', 0.5, 1, 2), drop('tunny', 0.2), drop('blightthorn_vine', 1 / 600)], 5, { weakness: 'air', resist: 'fire', attackStyle: 'ranged', range: 5 }),
-  beast('void_beast', 'Void beast', 80, true, [coins(80, 66), drop('voidhide_hide', 0.6), drop('voidweave_thread', 0.5, 1, 2), drop('void_eel', 0.1), drop('voidalloy_arrows', 0.25, 10, 20), drop('riftfang_shard', 1 / 900), drop('stormrune_core', 1 / 2500)], 5, { weakness: 'earth', resist: 'water', attackStyle: 'magic', range: 4 }),
+  beast('void_beast', 'Void beast', 80, true, [coins(80, 66), drop('voidhide_hide', 0.6), drop('voidweave_thread', 0.5, 1, 2), drop('void_eel', 0.1), drop('voidalloy_arrows', 0.25, 10, 20), drop('riftfang_shard', 1 / 900), drop('stormrune_core', 1 / 2500), drop('sigil_leech', 1 / 400), drop('sigil_swift', 1 / 400), drop('sigil_save', 1 / 400)], 5, { weakness: 'earth', resist: 'water', attackStyle: 'magic', range: 4 }),
 ];
 
 const TREE_XP = [25, 38, 60, 85, 115, 150, 190, 250];
@@ -160,6 +163,8 @@ export const nodes: In<typeof ResourceNode>[] = [
   { key: 'tunny_run', name: 'Tunny run', skill: 'fishing', level: 30, xp: 65, product: 'raw_tunny', tool: 'harpoon', depleteChance: 0, respawnTicks: 0 },
   { key: 'void_eel_rift', name: 'Void eel rift', skill: 'fishing', level: 60, xp: 130, product: 'raw_void_eel', tool: 'harpoon', depleteChance: 0, respawnTicks: 0 },
   ...fishNodes,
+  ...magicNodes,
+  ...herbNodes,
 ];
 
 /** Hands-on gathering at the mid-level resources, levels 12 to 50. One set of figures to tune; see SkillActivity. */
@@ -183,6 +188,8 @@ export const recipes: In<typeof Recipe>[] = [
   { key: 'spin_woolweave', skill: 'crafting', station: 'wheel', level: 10, xp: 54, inputs: [{ item: 'woolweave_thread', qty: 3 }], output: { item: 'woolweave_cloth', qty: 2 } },
   { key: 'crush_tin_arrowheads', skill: 'smithing', station: 'basin', level: 1, xp: 6, inputs: [{ item: 'tin_ore', qty: 1 }], output: { item: 'tin_arrowheads', qty: 15 } },
   ...fishingRecipes,
+  ...magicRecipes,
+  ...brewRecipes,
 ];
 
 /** Crops for the Farming skill: sow the seed in a patch, wait, harvest. Times are real minutes — farming is the slow skill. */
@@ -241,11 +248,12 @@ export const taskTemplates: In<typeof TaskTemplate>[] = [
 export const shops: In<typeof Shop>[] = [
   { key: 'general_store', name: 'General store', buyRate: 0.6, stock: [
     { item: 'tinderbox', price: 5 }, { item: 'small_net', price: 10 }, { item: 'fishing_rod', price: 40 }, { item: 'hammer', price: 15 },
-    { item: 'fletching_knife', price: 15 }, { item: 'needle', price: 12 }, { item: 'tin_axe', price: 30 }, { item: 'tin_pickaxe', price: 30 }, { item: 'tin_harpoon', price: 40 },
+    { item: 'fletching_knife', price: 15 }, { item: 'needle', price: 12 }, { item: 'tallow', price: 8 }, { item: 'tin_axe', price: 30 }, { item: 'tin_pickaxe', price: 30 }, { item: 'tin_harpoon', price: 40 },
     { item: 'chisel', price: 12 }, { item: 'tongs', price: 15 }, { item: 'sickle', price: 15 }, { item: 'minnow', price: 8 }, { item: 'pike', price: 28 },
     { item: 'tin_shortsword', price: 60 }, { item: 'tin_dagger', price: 40 }, { item: 'ash_shortbow', price: 60 }, { item: 'ash_staff', price: 60 },
     { item: 'tin_arrows', price: 3 }, { item: 'tin_bolts', price: 4 },
     { item: 'potato_seed', price: 10 }, { item: 'cabbage_seed', price: 18 }, { item: 'sweetcorn_seed', price: 30 }, { item: 'pumpkin_seed', price: 55 }, { item: 'moonberry_seed', price: 110 },
+    { item: 'glass_vial', price: 4 },
     { item: 'tin_open_helm', price: 40 }, { item: 'tin_buckler', price: 50 }, { item: 'tin_chainbody', price: 90 },
   ] },
   { key: 'arcane_emporium', name: 'Arcane emporium', buyRate: 0.5, stock: [
