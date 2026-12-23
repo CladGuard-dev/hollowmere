@@ -212,6 +212,8 @@ export function townProps(env) {
       /* long things need their neighbours along the wall clear too */
       const dx = s.along ? 1 : 0, dy = s.along ? 0 : 1;
       if (!free(s.x, s.y) || taken(s.x, s.y) || taken(s.x - dx, s.y - dy) || taken(s.x + dx, s.y + dy)) continue;
+      /* nor where a cart or a woodpile would reach into something standing on the next tile */
+      if (obj[(s.y - dy) * W + s.x - dx] || obj[(s.y + dy) * W + s.x + dx]) continue;
       put(want[(made + (kind === 'house' ? seed : 0)) % want.length], s, seed + made);
       made++;
     }

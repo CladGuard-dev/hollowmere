@@ -37,14 +37,15 @@ export function makeGround(THREE, { W, H, tl, objAt, regionAt, deepwildY, hFine,
     const big = vn(x * 0.11, z * 0.11, 231), small = vn(x * 0.45, z * 0.45, 233), grain = hash(face, tx * 31 + tz, 3);
     let hex, k = 0.98 + grain * 0.04 + (vn(x * 0.035, z * 0.035, 237) - 0.5) * 0.18;
     /** 0..1 patch of something lying on the ground, several faces across with a ragged edge. */
-    const patch = (scale, at, seed) => Math.max(0, Math.min(1, (vn(x * scale, z * scale, seed) + (vn(x * 1.7, z * 1.7, seed + 1) - 0.5) * 0.25 - at) * 7));
+    const patch = (scale, at, seed, edge = 7) => Math.max(0, Math.min(1, (vn(x * scale, z * scale, seed) + (vn(x * 1.7, z * 1.7, seed + 1) - 0.5) * 0.25 - at) * edge));
     if (NATURAL.has(t)) {
       hex = blend(x, z, t, land, reg, big, small);
       // trodden verge beside a way, so the line of it reads from far off
       const near = (t === 0 || t === 9) && wayNear(x, z, 0.5);
       if (near) { hex = mix(hex, near === 10 ? 0x403a2a : 0x4a3d29, 0.75); k *= 0.96; }
       if (t !== 6) {
-        if (reg === 1 || reg === 5) hex = mix(hex, 0x58401f, patch(0.62, 0.66, 251) * 0.8); // drifts of fallen leaves
+        // drifts of fallen leaves: thinned out gradually, and fainter on dark mud where they would read as a painted shape
+        if (reg === 1 || reg === 5) hex = mix(hex, 0x4e3a1f, patch(0.62, 0.6, 251, 2.4) * (t === 8 ? 0.45 : 0.7) * (0.75 + grain * 0.5));
         else if (reg === 0 || reg === 4) hex = mix(hex, land.mud, patch(0.5, 0.68, 253) * 0.75); // bare earth
         else if (reg === 2) hex = mix(hex, 0x33392a, patch(0.55, 0.68, 255) * 0.7); // sphagnum
         else if (reg === 6) hex = mix(hex, 0x3b3835, patch(0.55, 0.62, 257) * 0.8); // bone-pale dust
