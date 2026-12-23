@@ -34,14 +34,14 @@ export const Item = z.object({
       /** Every listed skill must be at or above its level. */
       requires: z.array(z.object({ skill: SkillId, level })).min(1),
       style: CombatStyle.default('melee'),
-      accuracy: z.number().int().default(0),
-      strength: z.number().int().default(0),
-      rangedAccuracy: z.number().int().default(0),
-      rangedStrength: z.number().int().default(0),
-      magicAccuracy: z.number().int().default(0),
-      magicDamage: z.number().int().default(0),
-      defence: z.number().int().default(0),
-      magicDefence: z.number().int().default(0),
+      accuracy: z.number().default(0),
+      strength: z.number().default(0),
+      rangedAccuracy: z.number().default(0),
+      rangedStrength: z.number().default(0),
+      magicAccuracy: z.number().default(0),
+      magicDamage: z.number().default(0),
+      defence: z.number().default(0),
+      magicDefence: z.number().default(0),
       /** Attack range in tiles for bows and staves; melee is 1. */
       range: z.number().int().min(1).max(10).default(1),
       speedTicks: z.number().int().min(2).max(8).optional(),
@@ -53,7 +53,7 @@ export const Item = z.object({
     })
     .optional(),
   /** Ammunition: bows shoot arrows, crossbows shoot bolts. Its ranged strength feeds the shot; using it needs the Ranged level. */
-  ammo: z.object({ kind: z.enum(['arrow', 'bolt']), rangedStrength: z.number().int().nonnegative(), level }).optional(),
+  ammo: z.object({ kind: z.enum(['arrow', 'bolt']), rangedStrength: z.number().nonnegative(), level }).optional(),
 });
 export type Item = z.infer<typeof Item>;
 
@@ -117,6 +117,22 @@ export const AchievementCheck = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('coins'), gte: z.number().int().positive() }),
 ]);
 export const Achievement = z.object({ key: itemKey, name: z.string(), desc: z.string(), coins: z.number().int().nonnegative(), check: AchievementCheck });
+/**
+ * The hands-on way of working a resource: what a player gains for minding it, over leaving it to run.
+ * A gathering action has to be marked `focused` to use this, and nothing marks one yet: the minigame
+ * that will is still to be designed.
+ */
+export const SkillActivity = z.object({
+  node: itemKey,
+  /** Multiplies the chance of each attempt: faster gathering. */
+  chanceMultiplier: z.number().min(1).max(2),
+  /** Multiplies the XP of each find. */
+  xpMultiplier: z.number().min(1).max(2),
+  /** Chance that a find yields a second item. */
+  extraYieldChance: z.number().min(0).max(1),
+});
+export type SkillActivity = z.infer<typeof SkillActivity>;
+
 /** A plantable crop: sow the seed in a farming patch, wait growMs, harvest the produce. */
 export const Crop = z.object({ key: itemKey, name: z.string(), seed: itemKey, produce: itemKey, level, growMs: z.number().int().positive(), xp: z.number().int().positive(), minYield: z.number().int().positive(), maxYield: z.number().int().positive() });
 

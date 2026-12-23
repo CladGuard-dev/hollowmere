@@ -8,7 +8,7 @@ import { loadWorldFile } from './load.js';
 import { makeHeights, shoreWindow, chunkDist, makeStreamer, makeGrid, versionVerdict, retryDelay } from './stream.js';
 import { makeWorldMap } from './worldmap.js';
 import { makeSkillGuide } from './skill-guide.js';
-import { teleportTable, deepwildCanFight, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
+import { teleportTable, deepwildCanFight, round2, showStat, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
 import { makeGate, WARN_DISTANCE } from './deepwild-gate.js';
 import { makeDeepwildUI } from './deepwild-ui.js';
 import { borderGeo, scorch } from './border.js';
@@ -126,7 +126,7 @@ function ensureItem(key){
     const alias=LEGACY_ICON[key]&&I[LEGACY_ICON[key]];
     if(alias&&!gd.look){I[key].ic=alias.ic;I[key].c=alias.c;if(alias.big)I[key].big=alias.big}
     if(!gd.look&&gd.gd.tool){I[key].toolKind=gd.gd.tool.kind;I[key].c={knife:'#b8bcc0',needle:'#d8d8d8',chisel:'#9aa0a8',hammer:'#9aa0a8',tinderbox:'#8a6a3a'}[gd.gd.tool.kind]||I[key].c}
-    if(/tunny|void_eel/.test(key)){I[key].ic='fish';I[key].big=1;I[key].c=key.includes('void')?'#2a4a5a':'#7a9ab0'}
+    if(/tunny|void_eel|gravecarp|sturgeon/.test(key)){I[key].ic='fish';I[key].big=1;I[key].c=key.includes('void')?'#2a4a5a':'#7a9ab0'}
   }
   return I[key];
 }
@@ -136,6 +136,7 @@ const EQ8N={weapon:'Weapon',head:'Head',body:'Body',legs:'Legs',hands:'Hands',fe
 function syncEqMirror(){S.eq.w=S.eq8[0]||null;S.eq.h=S.eq8[1]||null;S.eq.a=S.eq8[2]||null;S.eq.s=S.eq8[6]||null}
 function gearTotals(){const t={accuracy:0,strength:0,rangedAccuracy:0,rangedStrength:0,magicAccuracy:0,magicDamage:0,defence:0,magicDefence:0};
   for(const k of S.eq8){if(!k)continue;const d=ensureItem(k),e=d.gd?.equip;if(e)for(const f in t)t[f]+=e[f]||0;else if(d.def)t.defence+=d.def}
+  for(const f in t)t[f]=round2(t[f]);
   return t}
 
 const NPC={banker:{n:'Banker Ilse',c:'#4a6fb0',h:'#e8d2a0'},trader:{n:'Oska the Trader',c:'#b07a3a',h:'#5a3a22'},elder:{n:'Elder Mabry',c:'#7a5ab0',h:'#ddd'},wren:{n:'Wren the Guide',c:'#3aa58a',h:'#c0602a'}};
@@ -280,10 +281,10 @@ const TREE_KINDS=['ash','oak','yew','ironwood','silverbark','ghostwood','starwoo
 const ROCK_KINDS=['tin','copper','iron','coal','cobalt','gold','gloomstone','void'];
 const TREE_N={ash:'Ash tree',oak:'Oak tree',yew:'Yew tree',ironwood:'Ironwood tree',silverbark:'Silverbark tree',ghostwood:'Ghostwood tree',starwood:'Starwood tree',celestial:'Celestial Bough tree',pine:'Pine tree'};
 const ROCK_N={tin:'Tin rock',copper:'Copper rock',iron:'Iron rock',coal:'Coal rock',cobalt:'Cobalt rock',gold:'Gold rock',gloomstone:'Gloomstone rock',void:'Void-touched rock',rust:'Rustite rock',grey:'Greystone rock',dusk:'Duskiron rock'};
-const SPOT_N={minnow:'Minnow shoal',pike:'Pike pool',tunny:'Tunny run',voideel:'Void eel rift'};
+const SPOT_N={minnow:'Minnow shoal',pike:'Pike pool',tunny:'Tunny run',voideel:'Void eel rift',gravecarp:'Gravecarp pool',sturgeon:'Sturgeon run'};
 const legacyTreeKind=k=>k==='ash'||k==='oak'||k==='pine'?'pine':'ash';
 const legacyRockKind=k=>k==='tin'||k==='copper'||k==='rust'?'rust':k==='iron'||k==='coal'||k==='grey'?'grey':'dusk';
-const legacySpotKind=k=>k==='tunny'||k==='voideel'?'pike':k;
+const legacySpotKind=k=>k==='minnow'?k:'pike';
 
 const H_={
 tree(o,a){const d=TREE[legacyTreeKind(o.k)];if(S.tools.hatchet<0)return msg('You need a hatchet on your belt to chop trees. Traders sell worn hatchets.','bad'),stop();if(L('woodcutting')<d.req)return msg(`You need Woodcutting ${d.req} to chop this.`,'bad'),stop();
@@ -567,7 +568,7 @@ function render(){hud();$('ptn').textContent=TABN[tab];
     const styleName=w.style==='ranged'?'Ranged':w.style==='magic'?'Magic':'Melee';
     const info=!S.eq.w?'4-tick punches.':I[S.eq.w].gd?.tool?'A working tool: a poor weapon, but it stays in your hand at your work.':w.wt==='whip'?'Whip: quick, accurate blows with one hand, so a shield can go beside it.':I[S.eq.w].gd?.equip?`${styleName} weapon${w.range>1?`, range ${w.range} tiles`:''}${w.element?`, ${w.element} element`:''}${w.two?', two-handed':''}. ${w.crit?'15% chance of double-damage criticals.':w.pierce?`Pierces ${Math.round(w.pierce*100)}% of defence.`:''}`:(WT[w.wt]?.info||'');
     const mainLv=w.style==='ranged'?L('ranged'):w.style==='magic'?L('magic'):L('strength');
-    const rows=[['Max hit',1+Math.floor((mainLv+w.str)/4)],['Accuracy bonus','+'+w.acc],['Strength bonus','+'+w.str],['Ranged accuracy','+'+tot.rangedAccuracy],['Ranged strength','+'+tot.rangedStrength],['Magic accuracy','+'+tot.magicAccuracy],['Magic damage','+'+tot.magicDamage],['Defence bonus','+'+tot.defence],['Magic defence','+'+tot.magicDefence],['Attack speed',`${w.spd} ticks (${(w.spd*.6).toFixed(1)}s)`],['Range',w.range>1?w.range+' tiles':'Adjacent'],['Special',w.element?`${w.element[0].toUpperCase()+w.element.slice(1)} element`:w.crit?'15% critical hits':w.pierce?`Ignores ${Math.round(w.pierce*100)}% defence`:w.two?'Two-handed':'None']];
+    const rows=[['Max hit',1+Math.floor((mainLv+w.str)/4)],['Accuracy bonus','+'+showStat(w.acc)],['Strength bonus','+'+showStat(w.str)],['Ranged accuracy','+'+showStat(tot.rangedAccuracy)],['Ranged strength','+'+showStat(tot.rangedStrength)],['Magic accuracy','+'+showStat(tot.magicAccuracy)],['Magic damage','+'+showStat(tot.magicDamage)],['Defence bonus','+'+showStat(tot.defence)],['Magic defence','+'+showStat(tot.magicDefence)],['Attack speed',`${w.spd} ticks (${(w.spd*.6).toFixed(1)}s)`],['Range',w.range>1?w.range+' tiles':'Adjacent'],['Special',w.element?`${w.element[0].toUpperCase()+w.element.slice(1)} element`:w.crit?'15% critical hits':w.pierce?`Ignores ${Math.round(w.pierce*100)}% defence`:w.two?'Two-handed':'None']];
     panel.innerHTML=`<div class="li"><img src="${S.eq.w?icon(S.eq.w):icon('coins')}" alt="" style="${S.eq.w?'':'opacity:0'}"><span><b>${esc(wn)}</b><br><small class="muted">${esc(info)}</small></span></div>
       <h3 style="margin:12px 0 4px;color:var(--ink2)">Training style</h3><div class="row">${[['attack','Accurate','Attack XP'],['strength','Aggressive','Strength XP'],['defence','Defensive','Defence XP']].map(([s,n,d])=>`<button data-s="${s}" class="${S.style===s?'sel':''}" style="flex:1;min-width:90px"><b>${n}</b><br><small>${d}</small></button>`).join('')}</div>
       ${w.style!=='melee'?`<p class="muted">${styleName} weapons train ${styleName} and Hitpoints.</p>`:''}
@@ -583,7 +584,7 @@ function render(){hud();$('ptn').textContent=TABN[tab];
     const tot=gearTotals();
     panel.innerHTML=`<div class="doll"><div></div>${cell(1)}${cell(7)}${cell(0)}${cell(2)}${cell(6)}${cell(4)}${cell(3)}${cell(5)}</div>
       <div class="list">${EQ8.map((sl,i)=>`<div class="li"><span>${EQ8N[sl]}</span>${i===6&&held?`<b class="muted">${esc(held.short)}</b>`:`<b>${S.eq8[i]?esc(I[S.eq8[i]].n):'—'}</b>`}</div>`).join('')}
-      ${[['Accuracy','+'+tot.accuracy],['Strength','+'+tot.strength],['Ranged','+'+tot.rangedAccuracy+' / +'+tot.rangedStrength],['Magic','+'+tot.magicAccuracy+' / +'+tot.magicDamage],['Defence','+'+tot.defence],['Magic defence','+'+tot.magicDefence],['Hatchet',toolName('hatchet')],['Pickaxe',toolName('pick')]].map(([a,b])=>`<div class="li"><span>${a}</span><b>${b}</b></div>`).join('')}</div><p class="muted">Tap a worn item to take it off.${NET.online?' Tools in your pack are used automatically.':''}</p>`;
+      ${[['Accuracy','+'+showStat(tot.accuracy)],['Strength','+'+showStat(tot.strength)],['Ranged','+'+showStat(tot.rangedAccuracy)+' / +'+showStat(tot.rangedStrength)],['Magic','+'+showStat(tot.magicAccuracy)+' / +'+showStat(tot.magicDamage)],['Defence','+'+showStat(tot.defence)],['Magic defence','+'+showStat(tot.magicDefence)],['Hatchet',toolName('hatchet')],['Pickaxe',toolName('pick')]].map(([a,b])=>`<div class="li"><span>${a}</span><b>${b}</b></div>`).join('')}</div><p class="muted">Tap a worn item to take it off.${NET.online?' Tools in your pack are used automatically.':''}</p>`;
     panel.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{const i=+b.dataset.u;if(NET.online)return NET.unequip(i);if(!free())return msg('Your pack is full.','bad');add(S.eq8[i]);msg(`You take off the ${I[S.eq8[i]].n.toLowerCase()}.`);S.eq8[i]=null;syncEqMirror();dirty=true;render()})}
   else if(tab==='quests')journal();
   else if(tab==='questsOLD'){const st=(v,d)=>v>=d?'<span class="tag done">Complete</span>':v>0?'<span class="tag go">In progress</span>':'<span class="tag">Not started</span>';
@@ -640,7 +641,7 @@ function examine(s){const d=ensureItem(s.id),gd=d.gd;
   if(gd){const parts=[`${d.n}.`];
     if(gd.heal)parts.push(`Heals ${gd.heal} hitpoints.`);
     if(gd.tool)parts.push(`${gd.tool.kind[0].toUpperCase()+gd.tool.kind.slice(1)} tool, tier ${gd.tool.tier}${gd.tool.level>1?`, needs level ${gd.tool.level}`:''}.`);
-    if(gd.equip){const e=gd.equip,stats=[['accuracy','Accuracy'],['strength','Strength'],['rangedAccuracy','Ranged accuracy'],['rangedStrength','Ranged strength'],['magicAccuracy','Magic accuracy'],['magicDamage','Magic damage'],['defence','Defence'],['magicDefence','Magic defence']].filter(([k])=>e[k]).map(([k,n])=>`${n} +${e[k]}`);
+    if(gd.equip){const e=gd.equip,stats=[['accuracy','Accuracy'],['strength','Strength'],['rangedAccuracy','Ranged accuracy'],['rangedStrength','Ranged strength'],['magicAccuracy','Magic accuracy'],['magicDamage','Magic damage'],['defence','Defence'],['magicDefence','Magic defence']].filter(([k])=>e[k]).map(([k,n])=>`${n} +${showStat(e[k])}`);
       parts.push(`Needs ${e.requires.map(r=>`${SKN[r.skill]} ${r.level}`).join(', ')}.`);
       if(stats.length)parts.push(stats.join(', ')+'.');
       if(e.slot==='weapon')parts.push(`${e.style[0].toUpperCase()+e.style.slice(1)} weapon, ${e.speedTicks||4}-tick attacks${e.range>1?`, range ${e.range}`:''}${e.element?`, ${e.element} element`:''}${e.twoHanded?', two-handed':''}${e.weaponType==='whip'?', a whip: room for a shield':''}.`)
@@ -1541,7 +1542,7 @@ function boardTexture(name){if(boardTexCache[name])return boardTexCache[name];co
   const t=new THREE.CanvasTexture(cv);t.encoding=THREE.sRGBEncoding;boardTexCache[name]=t;return t}
 function makeObj(o,i){const x=i%W,y=(i/W)|0,g=new THREE.Group();g.position.set(x+.5,o.t==='spot'?-.12:gh(x,y),y+.5);const u=g.userData;
   if(o.t==='spot'){u.rings=[0,1,2].map(()=>{const r=addM(g,new THREE.RingGeometry(.18,.22,24).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.5,depthWrite:false}),0,0,0);return r});
-    u.fish=addM(g,Sp(.05,8,6),o.k==='voideel'?glow(0x3fe0e0,2.4):std(o.k==='tunny'?0x6a9ab8:o.k==='pike'?0x8a9a70:0x9aaab0,.3,.4),0,0,0);u.fish.scale.set(.6,.5,1.6);u.anim=1}
+    u.fish=addM(g,Sp(.05,8,6),o.k==='voideel'?glow(0x3fe0e0,2.4):std(o.k==='tunny'?0x6a9ab8:o.k==='gravecarp'?0x6a6a52:o.k==='sturgeon'?0x4a5460:o.k==='pike'?0x8a9a70:0x9aaab0,.3,.4),0,0,0);u.fish.scale.set(.6,.5,1.6);u.anim=1}
   else if(o.t==='fire'){g.add(new THREE.Mesh(mk([[Cy(.06,.07,.65,7),0x3e2a1c,0,.07,0,1,1,1,0,0,Math.PI/2,.3],[Cy(.06,.07,.65,7),0x2e1e14,0,.13,0,1,1,1,Math.PI/2,0,Math.PI/2,.3],...Array.from({length:8},(_,k)=>[disp(Ic(.08,0),3,.3,k),0x6a6660,Math.cos(k*.785)*.38,.04,Math.sin(k*.785)*.38,1,.7,1,k])]),VC({roughness:.9})));
     u.fl=[[0xff3a0a,.22,.6,5],[0xff8a1a,.15,.48,6],[0xffd060,.08,.32,8]].map(([c,r,h,k])=>{const m=addM(g,Co(r,h,8),new THREE.MeshBasicMaterial({color:lin(c).multiplyScalar(k),transparent:true,opacity:.85,blending:THREE.AdditiveBlending,depthWrite:false}),0,.14+h/2,0);return m});u.anim=1;u.fire=1}
   else if(o.t==='campfire'){g.add(new THREE.Mesh(mk([...[0,1,2].map(k=>[Cy(.05,.065,.7,6),k%2?0x3e2a1c:0x2e1e14,Math.cos(k*2.1)*.13,.11,Math.sin(k*2.1)*.13,1,1,1,-k*2.1,0,1.25,.2]),...Array.from({length:9},(_,k)=>[disp(Ic(.11,0),3,.3,k),k%2?0x66625c:0x57534d,Math.cos(k*.7)*.48,.05,Math.sin(k*.7)*.48,1,.7,1,k,0,0,.12]),

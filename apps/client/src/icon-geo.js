@@ -286,10 +286,10 @@ const HAND_TOOL = {
     for (let i = -3; i <= 3; i++) { const u = i * 0.052, h = Math.sqrt(Math.max(0.002, 0.04 - u * u)); P.tube([[u, 0.14 - h, 0, 0.006], [u * 0.8, 0.14, -0.08, 0.006], [u, 0.14 + h, 0, 0.006]], 3, 0xa9996f, WRAP); P.tube([[-h, 0.14 + u, 0, 0.006], [0, 0.14 + u * 0.8, -0.08, 0.006], [h, 0.14 + u, 0, 0.006]], 3, 0xa9996f, WRAP); }
     P.tube([[0, -0.06, 0, 0.027], [0, -0.36, 0, 0.032]], 6, DARKWOOD, HIDE);
   },
-  rod(P) {
-    P.tube([[0, -0.42, 0, 0.028], [0, -0.1, 0, 0.022], [0.03, 0.22, 0, 0.016], [0.11, 0.46, 0, 0.009]], 6, 0x8a6a40, HIDE);
-    P.tube([[0, -0.4, 0, 0.038], [0, -0.22, 0, 0.034]], 6, LEATHER, WRAP);
-    P.tube([[-0.035, -0.14, 0.02, 0.045], [0.035, -0.14, 0.02, 0.045]], 8, IRON, STEEL);
+  rod(P, shaftCol = 0x8a6a40, fit = IRON, grip = LEATHER, thick = 1) {
+    P.tube([[0, -0.42, 0, 0.028 * thick], [0, -0.1, 0, 0.022 * thick], [0.03, 0.22, 0, 0.016 * thick], [0.11, 0.46, 0, 0.009 * thick]], 6, shaftCol, HIDE);
+    P.tube([[0, -0.4, 0, 0.038 * thick], [0, -0.22, 0, 0.034 * thick]], 6, grip, WRAP);
+    P.tube([[-0.035, -0.14, 0.02, 0.045], [0.035, -0.14, 0.02, 0.045]], 8, fit, STEEL);
     P.tube([[0.11, 0.46, 0, 0.006], [0.2, 0.22, 0, 0.006], [0.2, -0.02, 0, 0.006]], 3, 0xc0b8a0, CLOTH);
     P.tube([[0.2, 0.06, 0, 0.004], [0.2, 0.01, 0, 0.038], [0.2, -0.04, 0, 0.004]], 6, 0x8e3a2a, HIDE);
     P.tube([[0.2, -0.04, 0, 0.007], [0.21, -0.11, 0, 0.007], [0.17, -0.12, 0, 0.007], [0.165, -0.08, 0, 0.003]], 4, IRON, EDGE);
@@ -361,6 +361,12 @@ Object.assign(HAND_TOOL, {
   },
 });
 const handTool = (kind) => frame(soup().part(HAND_TOOL[kind]), kind === 'tinderbox' ? [-28, 24] : [10, 8, kind === 'rod' ? -22 : kind === 'net' ? -40 : -45]);
+
+/* The eight woods as the bank shows them: brighter than in the world, so that a rod is told apart at thumb size. */
+const ROD_WOOD = [null, 0xc4ab7a, 0x8a5a28, 0xa0401e, 0x55443a, 0xb6c0c4, 0x86c4d4, 0x2c3c80, 0x6a2c20];
+const ROD_GRIP = [null, 0x6a4a30, 0x9a6a34, 0x3e5a3a, 0x2a2a30, 0x2c5a9a, 0xb08a2a, 0x6a4a9a, 0x1fa8a8];
+/** A fletched rod: the belt's picture, stouter, in its own wood with a coloured grip and a reel of the matching metal. */
+const tierRod = (tier) => frame(soup().part((P) => HAND_TOOL.rod(P, ROD_WOOD[tier], tier > 1 ? metalOf(tier).edge : IRON, ROD_GRIP[tier], 1.6)), [10, 8, -22]);
 
 /* ---------- raw materials ---------- */
 const BARK = [null, 'plain', 'ridged', 'heart', 'banded', 'flecked', 'ghost', 'starry', 'seamed'];
@@ -519,6 +525,10 @@ const FISH = {
   pike: { len: 0.82, deep: 0.11, thick: 0.07, back: 0x6e3c1c, belly: 0xb0793c, fin: 0x5a3018, bars: 0x2e180c },
   raw_tunny: { len: 0.7, deep: 0.19, thick: 0.095, back: 0x2e4458, belly: 0x93a2a8, fin: 0x8a7a40, tail: 1.15 },
   tunny: { len: 0.7, deep: 0.19, thick: 0.095, back: 0x5e2e22, belly: 0xa45e46, fin: 0x4a2a1a, bars: 0x2a140e, tail: 1.15 },
+  raw_gravecarp: { len: 0.68, deep: 0.17, thick: 0.1, back: 0x3c3a2a, belly: 0x8c8466, fin: 0x55482c, spots: 0x1e1c14 },
+  gravecarp: { len: 0.68, deep: 0.17, thick: 0.1, back: 0x5a3418, belly: 0x9a6a34, fin: 0x3e2410, bars: 0x241206 },
+  raw_sturgeon: { len: 0.92, deep: 0.12, thick: 0.085, back: 0x3a424c, belly: 0xa8a89a, fin: 0x2a3038, spots: 0xc8c4ae, tail: 1.2 },
+  sturgeon: { len: 0.92, deep: 0.12, thick: 0.085, back: 0x4a2a22, belly: 0xa0684a, fin: 0x341c14, spots: 0xc8a878, tail: 1.2 },
   raw_void_eel: { len: 0.9, deep: 0.095, thick: 0.07, back: 0x222c40, belly: 0x46586a, fin: 0x2a6a6a, bend: 0.14, tail: 0.6, spots: 0x58c8c0 },
   void_eel: { len: 0.9, deep: 0.095, thick: 0.07, back: 0x3a2430, belly: 0x8a5a4a, fin: 0x2a4a4a, bend: 0.14, tail: 0.6, bars: 0x1a0e10 },
   burnt_fish: { len: 0.74, deep: 0.12, thick: 0.07, back: 0x1e1a18, belly: 0x39332e, fin: 0x26201c, bars: 0x6e665c, eye: false },
@@ -666,6 +676,7 @@ export function iconModel(key, def) {
     if (family === 'whip') return piece === 'component' ? whipPart(look.material) : whip(look.material);
     if (family === 'metal' && MELEE_PIECES.includes(piece)) return melee(piece, tier);
     if (family === 'wood' && RANGED_PIECES.includes(piece)) return ranged(piece, tier);
+    if (family === 'wood' && piece === 'rod') return tierRod(tier);
     if (family === 'wood' && piece.startsWith('staff')) return staff(piece, tier);
     if (piece === 'arrows' || piece === 'bolts' || piece === 'arrowheads') return ammo(piece, tier);
     if (piece === 'axe' || piece === 'pickaxe' || piece === 'harpoon') return tool(piece, tier);

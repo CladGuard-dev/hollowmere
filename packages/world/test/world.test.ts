@@ -140,7 +140,7 @@ describe('materials', () => {
     }
     for (const k of TREES) expect(have.get(`tree:${k}`) ?? 0, k).toBeGreaterThanOrEqual(250);
     for (const k of ROCKS) expect(have.get(`rock:${k}`) ?? 0, k).toBeGreaterThanOrEqual(180);
-    for (const [k, n] of [['minnow', 120], ['pike', 120], ['tunny', 80], ['voideel', 60]] as const) expect(have.get(`spot:${k}`) ?? 0, k).toBeGreaterThanOrEqual(n);
+    for (const [k, n] of [['minnow', 120], ['pike', 120], ['tunny', 80], ['voideel', 60], ['gravecarp', 70], ['sturgeon', 60]] as const) expect(have.get(`spot:${k}`) ?? 0, k).toBeGreaterThanOrEqual(n);
   });
   it('gives a new player the first tier within 60 tiles and the next two within 200', () => {
     const { x, y } = d.start;

@@ -3,7 +3,7 @@
 // test/site-data.test.js runs the same functions and fails when the committed files have gone stale.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { loadGameData, METALS, WOODS, HIDES, FABRICS, TIER_LEVELS } from '@hollowmere/game-data';
-import { teleportTable, INVENTORY_SLOTS, BANK_SLOTS, TICK_MS, RUN_TILES_PER_TICK, DEEPWILD_TELEPORT_MAX_LEVEL, xpForLevel, levelForXp, teleportXp, combatXp, hitpointsXp, BELT_ALL } from '@hollowmere/shared';
+import { teleportTable, INVENTORY_SLOTS, BANK_SLOTS, TICK_MS, RUN_TILES_PER_TICK, DEEPWILD_TELEPORT_MAX_LEVEL, xpForLevel, levelForXp, teleportXp, combatXp, hitpointsXp, BELT_ALL, showStat } from '@hollowmere/shared';
 import { World, spawnMonsters, deepwildLevel, DEEPWILD_BAND, loadWorld, hallOf } from '@hollowmere/world';
 
 const source = (path) => readFileSync(new URL(`../../server/src/${path}`, import.meta.url), 'utf8');
@@ -19,7 +19,7 @@ const data = loadWorld();
 const world = new World(data);
 const item = (k) => { const i = game.itemMap.get(k); if (!i) throw new Error(`site-data: no item ${k}`); return i; };
 const nodeByKey = new Map(game.nodes.map((n) => [n.key, n]));
-const SPOTS = { minnow: 'minnow_shoal', pike: 'pike_pool', tunny: 'tunny_run', voideel: 'void_eel_rift' };
+const SPOTS = { minnow: 'minnow_shoal', pike: 'pike_pool', tunny: 'tunny_run', voideel: 'void_eel_rift', gravecarp: 'gravecarp_pool', sturgeon: 'sturgeon_run' };
 const dist = (a, x, y) => Math.hypot(a.x - x, a.y - y);
 const nearest = (x, y) => data.settlements.reduce((b, s) => (dist(s, x, y) < dist(b, x, y) ? s : b));
 /** The member of a cluster closest to its middle, so a marker always sits on a real tree, rock or creature. */
@@ -181,14 +181,14 @@ export function guideBlocks() {
     patchPlaces: patches.length === map.places.length ? `all ${map.places.length} cities, towns and villages` : list(patches.map((p) => p.name)),
   };
 
-  // The axe, pickaxe and harpoon are tiered gear you carry; the rest come from the toolbelt.
+  // The axe, pickaxe, harpoon and better rods are tiered gear you carry; the rest come from the toolbelt.
   const TOOL_USE = [
-    ['tin_axe', 'Chop trees'], ['tin_pickaxe', 'Mine rocks'], ['tin_harpoon', 'Catch tunny and void eels'],
+    ['tin_axe', 'Chop trees'], ['tin_pickaxe', 'Mine rocks'], ['tin_harpoon', 'Catch tunny and void eels'], ['oak_rod', 'Catches pike, gravecarp and sturgeon faster than the belt rod'],
   ];
   const card = (k, name, use, note) => `<li class="sub">${pic(k, 64)}<b>${esc(name)}</b><span>${use}</span><small>${note}</small></li>`;
   const tools = `<ul class="cards tools">${[
     ...BELT_ALL.filter((b) => b.id !== 'shears').map((b) => (b.id === 'awl' ? card(b.item, 'Needle and thread', 'Your awl and shears: stitches hide and sews cloth', 'On your toolbelt') : card(b.item, b.name, b.use.replace(/\.$/, ''), 'On your toolbelt'))),
-    ...TOOL_USE.map(([k, use]) => card(k, item(k).name, use, kit.some((s) => s[0] === k) ? 'You start with one' : price(k) ? `Traders: ${price(k)} coins` : '')),
+    ...TOOL_USE.map(([k, use]) => card(k, item(k).name, use, kit.some((s) => s[0] === k) ? 'You start with one' : price(k) ? `Traders: ${price(k)} coins` : 'Fletched from logs')),
   ].join('')}</ul>`;
 
   const starter = `<ul class="kit">${kit.map(([k, n]) => `<li>${named(k)}${n > 1 ? ` <b>×${n}</b>` : ''}</li>`).join('')}</ul>`;
@@ -205,7 +205,7 @@ export function guideBlocks() {
   const needs = `<ul><li><b>Metal weapons</b> need ${req('tin_longsword')}.</li><li><b>Metal armour</b> needs ${req('tin_platebody')}.</li><li><b>Bows and crossbows</b> need ${req('ash_shortbow')}. <b>Hide armour</b> needs ${req('leather_ranger_body')}.</li><li><b>Staves</b> need ${req('ash_staff')}. <b>Cloth armour</b> needs ${req('linen_robe_top')}.</li></ul>`;
 
   const STAT = { defence: 'Defence', magicDefence: 'Magic defence', accuracy: 'Accuracy', strength: 'Strength', rangedAccuracy: 'Ranged accuracy', rangedStrength: 'Ranged strength', magicAccuracy: 'Magic accuracy', magicDamage: 'Magic damage' };
-  const stats = (k) => Object.entries(STAT).filter(([s]) => item(k).equip[s]).map(([s, n]) => `${n} +${item(k).equip[s]}`).join(', ');
+  const stats = (k) => Object.entries(STAT).filter(([s]) => item(k).equip[s]).map(([s, n]) => `${n} +${showStat(item(k).equip[s])}`).join(', ');
   const weights = `<div class="cards pairs">${[
     ['Metal', `${METALS[4].k}_chainbody`, `${METALS[4].k}_platebody`], ['Hide', `${HIDES[4].k}_ranger_body`, `${HIDES[4].k}_reinforced_body`], ['Cloth', `${FABRICS[4].k}_robe_top`, `${FABRICS[4].k}_battlemage_robe`],
   ].map(([n, light, heavy]) => `<div class="sub"><h3>${n}</h3>${[['Light', light], ['Heavy', heavy]].map(([w, k]) => `<p class="it">${pic(k, 56)}<span><b>${w}: ${esc(item(k).name)}</b><br><small>${stats(k)}</small></span></p>`).join('')}</div>`).join('')}</div>`;

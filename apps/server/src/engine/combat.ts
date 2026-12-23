@@ -1,4 +1,4 @@
-import { VIEW_DISTANCE, hitChance, maxHit, defenceRoll, combatXp, hitpointsXp, deepwildCanFight, levelForXp, type ServerPacket } from '@hollowmere/shared';
+import { VIEW_DISTANCE, hitChance, maxHit, defenceRoll, round2, combatXp, hitpointsXp, deepwildCanFight, levelForXp, type ServerPacket } from '@hollowmere/shared';
 import type { GameData, Npc } from '@hollowmere/game-data';
 import { DIRS, TILE, deepwildLevel, hallOf, inDeepwild, inHall, spawnMonsters, type Hall, type World } from '@hollowmere/world';
 import type { GameEngine, PlayerState } from './engine.js';
@@ -188,7 +188,7 @@ export class Combat {
     const d = this.gp.data.get(id);
     let n = 0;
     for (const s of d?.inv.equipment ?? []) if (s) n += this.game.itemMap.get(s.item)?.equip?.[stat] ?? 0;
-    return n;
+    return round2(n);
   }
   /** How this player attacks right now, from their weapon, worn bonuses and levels. */
   profile(p: PlayerState, style: Style = 'attack'): AttackProfile {
@@ -206,7 +206,7 @@ export class Combat {
         const a = s ? this.game.itemMap.get(s.item)?.ammo : undefined;
         if (a && a.kind === need && a.level <= lv('ranged') && a.rangedStrength >= ammoStr) { ammoItem = s!.item; ammoStr = a.rangedStrength; }
       }
-      return { ...base, style: 'ranged', range: w!.range, skill: 'ranged', accuracy: lv('ranged') + this.bonus(p.id, 'rangedAccuracy'), maxHit: maxHit(lv('ranged'), this.bonus(p.id, 'rangedStrength') + Math.max(0, ammoStr)), shot: need, needsAmmo: need, ...(ammoItem ? { ammoItem } : {}) };
+      return { ...base, style: 'ranged', range: w!.range, skill: 'ranged', accuracy: lv('ranged') + this.bonus(p.id, 'rangedAccuracy'), maxHit: maxHit(lv('ranged'), round2(this.bonus(p.id, 'rangedStrength') + Math.max(0, ammoStr))), shot: need, needsAmmo: need, ...(ammoItem ? { ammoItem } : {}) };
     }
     if (kind === 'magic') return { ...base, style: 'magic', range: w!.range, skill: 'magic', accuracy: lv('magic') + this.bonus(p.id, 'magicAccuracy'), maxHit: maxHit(lv('magic'), this.bonus(p.id, 'magicDamage')), element: w!.element, shot: w!.element ?? 'magic' };
     return { ...base, style: 'melee', range: 1, skill: style, accuracy: lv('attack') + this.bonus(p.id, 'accuracy'), maxHit: maxHit(lv('strength'), this.bonus(p.id, 'strength')) };

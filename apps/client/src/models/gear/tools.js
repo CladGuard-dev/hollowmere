@@ -6,6 +6,7 @@
 //
 // userData.tip = [x, y] is the point that meets the wood or the rock: the work poses aim that very point.
 import { metalOf } from './tiers.js';
+import { WOOD_LOOK } from './ranged.js';
 import { STEEL, EDGE, DEEP, WRAP, OCT, rivet, loft, bevel, faceZ, ngon } from './forge.js';
 import { pack, GLOW, tone } from '../kit.js';
 
@@ -188,11 +189,13 @@ function harpoon(P, m, t) {
 }
 
 /* ---------- rod and net ---------- */
-function rod(P) {
-  P.tube([[0, -0.24, 0, 0.022], [0, 0.1, 0, 0.018], [0, 0.55, 0, 0.012], [0, 0.95, 0, 0.008], [0, 1.25, 0, 0.004]], 5, 0x7a5a34, WRAP);
+/* `tier` 0 is the belt's plain rod; 1 to 8 are cut from the eight woods, with fittings in the matching metal. */
+function rod(P, tier) {
+  const shaftCol = tier ? WOOD_LOOK[tier].wood : 0x7a5a34, fit = tier > 1 ? metalOf(tier).edge : 0x4a4e54;
+  P.tube([[0, -0.24, 0, 0.022], [0, 0.1, 0, 0.018], [0, 0.55, 0, 0.012], [0, 0.95, 0, 0.008], [0, 1.25, 0, 0.004]], 5, shaftCol, WRAP);
   loft(P, [[-0.22, 0.027], [0.06, 0.025]], 0x3c2a1c, WRAP, 6);
-  P.tube([[-0.022, 0.1, 0.028, 0.026], [0.022, 0.1, 0.028, 0.026]], 6, 0x4a4e54, STEEL);
-  for (const y of [0.42, 0.78, 1.08]) collar(P, y, 0.012, 0.016, 0x4a4e54, STEEL, 5);
+  P.tube([[-0.022, 0.1, 0.028, 0.026], [0.022, 0.1, 0.028, 0.026]], 6, fit, STEEL);
+  for (const y of [0.42, 0.78, 1.08]) collar(P, y, 0.012, 0.016, fit, STEEL, 5);
   return [0, 1.25];
 }
 function net(P) {
@@ -210,12 +213,12 @@ const cache = new Map();
 /** The geometry of a held tool, or null if `piece` is not one. Shared for good, like the other weapons'. */
 export function toolGeo(piece, tier) {
   if (!TOOL_PIECES.includes(piece) && !KIT_PIECES.includes(piece)) return null;
-  const t = KIT_PIECES.includes(piece) ? 1 : Math.max(1, Math.min(8, tier || 1)), key = piece + t;
+  const t = piece === 'net' ? 1 : Math.max(piece === 'rod' ? 0 : 1, Math.min(8, tier ?? 1)), key = piece + t;
   let g = cache.get(key);
   if (g) return g;
   const m = metalOf(t), P = pack([0, 0, 0], 0.07);
   let tip;
-  if (piece === 'rod') tip = rod(P);
+  if (piece === 'rod') tip = rod(P, t);
   else if (piece === 'net') tip = net(P);
   else if (piece === 'harpoon') tip = harpoon(P, m, t);
   else {
@@ -232,8 +235,8 @@ export function toolGeo(piece, tier) {
 
 /** Which held tool an item is, from its data: {piece, tier}, or null. */
 export function toolLook(key, look) {
-  if (look && TOOL_PIECES.includes(look.piece)) return { piece: look.piece, tier: look.tier };
-  if (key === 'fishing_rod') return { piece: 'rod', tier: 1 };
+  if (look && (TOOL_PIECES.includes(look.piece) || look.piece === 'rod')) return { piece: look.piece, tier: look.tier };
+  if (key === 'fishing_rod') return { piece: 'rod', tier: 0 };
   if (key === 'small_net') return { piece: 'net', tier: 1 };
   return null;
 }

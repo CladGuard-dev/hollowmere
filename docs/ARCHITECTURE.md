@@ -142,13 +142,15 @@ Tests need Postgres and Redis on localhost (`docker compose up -d postgres redis
 ## Gear progression
 
 Built from the "Combat Gear & Material Progression System" spec plus its art sheets. Everything is generated in `packages/game-data/src/gear.ts`:
-- **Tiers:** 8, on the level curve 1, 10, 20, 30, 40, 50, 60, 75. Every stat is `S0 × 1.10^(tier − 1)`.
+- **Tiers:** 8, on the level curve 1, 10, 20, 30, 40, 50, 60, 75. Every combat stat is `S0 × 1.10^(tier − 1)`, kept to two decimals; coin values and ranges stay whole.
+- **Hands-on gathering (hooks only):** `activities` in `data.ts` holds the faster-chance, XP and extra-yield figures for mid-level resources. The server applies them to a gather action marked `focused`; nothing marks one yet.
 - **Level 1 constants** (the spec left these open) live in `BASELINE`. Change them there and every tier follows.
 - **Melee:**
   - Metals: Tin, Bronze, Iron, Black Steel, Cobalt, Gold-Plate, Gloomstone, Voidalloy.
   - Six weapons: dagger, shortsword, longsword, mace, battleaxe, two-hander.
   - Light and heavy 7-piece armour sets.
-  - Tiered axes, pickaxes and harpoons.
+  - Tiered axes, pickaxes and harpoons, and eight fletched fishing rods (`fishing.ts`, with the level 40 and 50 fish).
+  - Players see stats at one decimal (`showStat`); combat uses the exact figure.
   - Smelted at a furnace from ores (coal from Black Steel up), then forged at an anvil.
 - **Ranged:**
   - Woods: Ash, Oak, Yew, Ironwood, Silverbark, Ghostwood, Starwood, Celestial Bough.

@@ -1,6 +1,7 @@
 import type { z } from 'zod';
-import type { Achievement, Crop, Item, Npc, Quest, ResourceNode, Recipe, Shop, Skill, TaskTemplate } from './schema.js';
+import type { Achievement, Crop, Item, Npc, Quest, ResourceNode, Recipe, Shop, Skill, SkillActivity, TaskTemplate } from './schema.js';
 import { gearItems, gearRecipes, TIER_LEVELS, WOODS } from './gear.js';
+import { fishItems, fishingRecipes, fishNodes, rodItems } from './fishing.js';
 
 type In<T extends z.ZodTypeAny> = z.input<T>;
 
@@ -64,7 +65,7 @@ const revel: In<typeof Item>[] = [
   { key: 'revel_cracker', name: 'Revel Cracker', value: 30, stackable: true },
 ];
 
-export const items: In<typeof Item>[] = [...base, ...gearItems, ...revel];
+export const items: In<typeof Item>[] = [...base, ...gearItems, ...rodItems, ...fishItems, ...revel];
 
 /** A creature from its level: hitpoints, attack and defence grow with level. */
 const beast = (key: string, name: string, lvl: number, aggressive: boolean, drops: In<typeof Npc>['drops'], speed = 5, extra: Partial<In<typeof Npc>> = {}): In<typeof Npc> => ({
@@ -120,7 +121,12 @@ export const nodes: In<typeof ResourceNode>[] = [
   { key: 'pike_pool', name: 'Pike pool', skill: 'fishing', level: 12, xp: 30, product: 'raw_pike', tool: 'rod', depleteChance: 0, respawnTicks: 0 },
   { key: 'tunny_run', name: 'Tunny run', skill: 'fishing', level: 30, xp: 65, product: 'raw_tunny', tool: 'harpoon', depleteChance: 0, respawnTicks: 0 },
   { key: 'void_eel_rift', name: 'Void eel rift', skill: 'fishing', level: 60, xp: 130, product: 'raw_void_eel', tool: 'harpoon', depleteChance: 0, respawnTicks: 0 },
+  ...fishNodes,
 ];
+
+/** Hands-on gathering at the mid-level resources, levels 12 to 50. One set of figures to tune; see SkillActivity. */
+export const HANDS_ON = { chanceMultiplier: 1.25, xpMultiplier: 1.2, extraYieldChance: 0.1 } as const;
+export const activities: In<typeof SkillActivity>[] = ['yew_tree', 'ironwood_tree', 'silverbark_tree', 'iron_rock', 'coal_rock', 'cobalt_rock', 'gold_rock', 'pike_pool', 'tunny_run', 'gravecarp_pool', 'sturgeon_run'].map((node) => ({ node, ...HANDS_ON }));
 
 export const recipes: In<typeof Recipe>[] = [
   { key: 'cook_minnow', skill: 'cooking', station: 'range_or_fire', level: 1, xp: 15, inputs: [{ item: 'raw_minnow', qty: 1 }], output: { item: 'minnow', qty: 1 }, failItem: 'burnt_fish', stopFailLevel: 13 },
@@ -129,6 +135,7 @@ export const recipes: In<typeof Recipe>[] = [
   { key: 'cook_void_eel', skill: 'cooking', station: 'range_or_fire', level: 60, xp: 140, inputs: [{ item: 'raw_void_eel', qty: 1 }], output: { item: 'void_eel', qty: 1 }, failItem: 'burnt_fish', stopFailLevel: 80 },
   ...WOODS.map((w, i) => ({ key: `light_${w.k}`, skill: 'firemaking' as const, station: 'ground' as const, level: TIER_LEVELS[i]!, xp: Math.round(TREE_XP[i]! * 1.2), inputs: [{ item: `${w.k}_logs`, qty: 1 }], output: null, tool: 'tinderbox' as const })),
   ...gearRecipes,
+  ...fishingRecipes,
 ];
 
 /** Crops for the Farming skill: sow the seed in a patch, wait, harvest. Times are real minutes — farming is the slow skill. */
