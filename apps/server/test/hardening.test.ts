@@ -7,7 +7,7 @@ import WebSocket from 'ws';
 import { eq, sql } from 'drizzle-orm';
 import { PROTOCOL_VERSION } from '@hollowmere/shared';
 import type { WorldObject } from '@hollowmere/world';
-import { accounts, auditLog, characters, forumPosts, forumThreads, reports } from '../src/db/schema.js';
+import { accounts, auditLog, characters, forumPosts, forumThreads, renownGatePasses, reports } from '../src/db/schema.js';
 import * as L from '../src/items/logic.js';
 import { makeApp, startSmtp, tokenFrom, uniq } from './helpers.js';
 
@@ -51,6 +51,7 @@ async function account(mode: 'wayfarer' | 'lone_hearth' = 'wayfarer', role: 'pla
   await inject({ method: 'POST', url: '/auth/verify-email', payload: { token: tokenFrom(smtp.inbox.filter((m) => m.to === email).at(-1)) } });
   const [a] = await ctx.db.select().from(accounts).where(sql`lower(${accounts.email}) = ${email.toLowerCase()}`);
   if (role !== 'player') await ctx.db.update(accounts).set({ role }).where(eq(accounts.id, a!.id));
+  await ctx.db.insert(renownGatePasses).values({ accountId: a!.id }); // these are not about the new-account limits (economy.test.ts)
   return { id: a!.id, email, name, token: await login(email) };
 }
 
@@ -126,7 +127,7 @@ describe('1: the Exchange broker cannot be farmed for coins', () => {
     await pl.h({ t: 'interact', objectId: b.tile, option: 0 });
     const shown = pl.last('shop')!.quote.sell['tin_bolts:1000'];
     await pl.h({ t: 'shop', action: 'sell', slot: 1, qty: 1000 });
-    expect(pl.count('coins')).toBe(100_000 + shown[1]);
+    expect(pl.count('coins')).toBe(100_000 + shown[1] - Math.floor(shown[1] * 0.015)); // less the Exchange's tax
     const start = pl.count('coins');
     for (let i = 0; i < 4; i++) {
       await pl.h({ t: 'shop', action: 'buy', item: 'tin_bolts', qty: 1000 });

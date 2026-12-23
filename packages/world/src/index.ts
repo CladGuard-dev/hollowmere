@@ -7,6 +7,7 @@ export * from './hall.js';
 export * from './courtyard.js';
 export * from './reach.js';
 export * from './resources.js';
+export * from './warded.js';
 import { hallOf, inHall } from './hall.js';
 
 /** Where `new World()` gets its map from. Node registers the built file (see node.ts); browsers pass theirs in. */
