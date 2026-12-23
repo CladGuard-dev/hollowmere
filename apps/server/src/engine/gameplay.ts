@@ -1579,7 +1579,8 @@ export class Gameplay {
         return true;
       }, () => {
         if (burnt) return this.say(p, 'You burn it.', 'bad');
-        this.say(p, `You make ${this.game.itemMap.get(r.output!.item)?.name.toLowerCase()}.`);
+        const made = this.game.itemMap.get(r.output!.item)?.name.toLowerCase();
+        this.say(p, a.kind === 'cook' ? `You cook the ${made}.` : `You smelt a ${made}.`);
         if (r.output) this.bg(p, this.bump(p, d, `${a.kind === 'cook' ? 'cook' : 'smelt'}_${r.output.item}`));
         return this.grantXp(p, d, r.skill, r.xp);
       });
