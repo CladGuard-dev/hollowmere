@@ -10,7 +10,7 @@
  * Nothing here takes away anything anyone could already do.
  */
 export type Unlock = { key: string; deed: string; label: string; text: string; examine: string } & (
-  | { kind: 'station'; skill: string; as?: 'anvil' }
+  | { kind: 'station'; skill: string; as?: 'anvil' | 'loom' }
   | { kind: 'bank' }
   | { kind: 'passage'; to: string; arrive: string }
   | { kind: 'claim'; item: string; qty: number }
@@ -43,5 +43,19 @@ export const UNLOCKS: readonly Unlock[] = [
   { key: 'gorse_crevice', deed: 'E18', kind: 'passage', to: 'dusk_crevice', arrive: 'You squeeze through the dark and come out at Duskwater.', label: 'The smuggler\'s crevice', text: '', examine: 'A split in a boulder, just wide enough to regret.' },
   { key: 'planer', deed: 'E20', kind: 'station', skill: 'fletching', label: 'The sawyer\'s planer', text: 'The planer in Gorsefield: 18 shafts from ironwood, silverbark and ghostwood logs instead of 15', examine: 'A long bed and a blade that has not been wiped.' },
   { key: 'kiln', deed: 'E21', kind: 'station', skill: 'firemaking', label: 'The Embervale kiln', text: 'The kiln in Embervale: two blank orbs from one rough gem and two coal', examine: 'A beehive of blackened brick.' },
+  { key: 'bog_cut', deed: 'E24', kind: 'claim', item: 'iron_ore', qty: 3, label: 'The bog iron cut', text: 'Three iron ore a day from the old cut in Mossbank', examine: 'A trench of black water and rust-red clods.' },
+  { key: 'smokehouse', deed: 'E25', kind: 'station', skill: 'cooking', label: 'The smokehouse', text: 'The smokehouse in Duskwater: minnows and pike that never burn', examine: 'A tarred shed leaking blue smoke.' },
+  { key: 'basin_recycle', deed: 'E26', kind: 'station', skill: 'smithing', label: 'The recycling basin', text: 'The basin in Varnholt: melt tin, bronze and iron blades back into bars', examine: 'A crusted iron basin over a slow fire.' },
+  { key: 'wall_walk', deed: 'E28', kind: 'passage', to: 'owl_stair', arrive: 'You keep low along the walls until you reach Owlbrook.', label: 'The upper wall walk', text: 'The upper wall walk between Kestrelgate and Owlbrook: no Magic needed', examine: 'A stair in the stone, white with rook droppings.' },
+  { key: 'owl_stair', deed: 'E28', kind: 'passage', to: 'wall_walk', arrive: 'You keep low along the walls until you reach Kestrelgate.', label: 'The upper wall walk', text: '', examine: 'A stair in the stone, white with rook droppings.' },
+  { key: 'clay_pit', deed: 'E30', kind: 'claim', item: 'rough_gem', qty: 1, label: 'The potter\'s basin', text: 'A rough gem a day from the potter\'s clay basin in Aldermere', examine: 'A wide pan of grey slurry with a sieve across it.' },
+  { key: 'charcoal_kiln', deed: 'E31', kind: 'station', skill: 'firemaking', label: 'The charcoal kilns', text: 'The charcoal kilns in Cinderlea: one coal from three oak logs', examine: 'A turf mound, smoking at the seams.' },
+  { key: 'strongroom', deed: 'E33', kind: 'bank', label: 'The stable strongroom', text: 'The strongroom behind the Gorsefield stables opens your bank', examine: 'A barred door that still smells of horse.' },
+  { key: 'sedge_loom', deed: 'E34', kind: 'station', skill: 'crafting', as: 'loom', label: 'The weaver\'s loom', text: 'The weaver\'s loom in Reedholm: weave anything a loom can', examine: 'A low loom strung with fresh cord.' },
+  { key: 'grinder', deed: 'E37', kind: 'station', skill: 'smithing', label: 'The mortar grinder', text: 'The grinder in Stonereach: iron arrowheads straight from the ore, with no furnace', examine: 'Two stone wheels with bronze teeth.' },
+  { key: 'compost', deed: 'E38', kind: 'station', skill: 'farming', label: 'The compost bin', text: 'The compost bin in Aldermere: sweetcorn, pumpkins and moonberries back into seed', examine: 'A slatted bin, warm to the touch.' },
+  { key: 'bellows', deed: 'E39', kind: 'station', skill: 'smithing', label: 'The hearthkeeper\'s forge', text: 'The hearthkeeper\'s forge in Embervale: black steel bars with one coal instead of two', examine: 'A small furnace with great patched bellows.' },
+  { key: 'beacon', deed: 'E40', kind: 'passage', to: 'gate_beacon', arrive: 'The light sets you down at the south Deepwild gate.', label: 'The warded beacon', text: 'The warded beacon from Thistlecombe to the south Deepwild gate and back', examine: 'A ward stone with two orbs set in it, one hot, one wet.' },
+  { key: 'gate_beacon', deed: 'E40', kind: 'passage', to: 'beacon', arrive: 'The light takes you back to Thistlecombe.', label: 'The warded beacon', text: '', examine: 'A ward stone with two orbs set in it, one hot, one wet.' },
 ];
 export const unlockMap: ReadonlyMap<string, Unlock> = new Map(UNLOCKS.map((u) => [u.key, u]));

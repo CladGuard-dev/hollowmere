@@ -80,5 +80,44 @@ export function worksModel(key, { g, addM, Bx, Cy, std }) {
   } else if (key === 'kiln') {
     add(Cy(.44, .46, .42, 10), rust, 0, .21, 0); add(Cy(.22, .44, .36, 10), rust, 0, .6, 0); add(Cy(.12, .14, .34, 8), dark, 0, .93, 0);
     add(Bx(.26, .24, .08), dark, 0, .14, .43); add(Bx(.16, .1, .04), std(0xb5521c, .7), 0, .09, .47);
+  } else if (key === 'bog_cut') {
+    add(Bx(.94, .04, .6), water, 0, .03, 0); for (const z of [-.36, .36]) add(Bx(1.0, .14, .12), std(0x2a2016, 1), 0, .07, z);
+    for (const [x, z] of [[-.24, .08], [.12, -.1], [.32, .12]]) add(Bx(.16, .12, .14), rust, x, .1, z).rotation.y = x * 5;
+    add(Cy(.03, .03, .9, 6), wood, -.42, .45, -.38).rotation.z = .3;
+  } else if (key === 'smokehouse') {
+    add(Bx(.8, .8, .66), dark, 0, .4, 0); for (const x of [-.22, .22]) add(Bx(.5, .06, .76), std(0x1c1610, 1), x, .9, 0).rotation.z = x > 0 ? -.45 : .45;
+    add(Bx(.3, .5, .04), std(0x0e0b08, 1), 0, .25, .34); for (const x of [-.32, .32]) add(Bx(.08, .24, .04), std(0x8a8f86, .5), x, .5, .36);
+    add(Cy(.07, .09, .3, 6), iron, .2, 1.1, 0);
+  } else if (key === 'basin_recycle') {
+    add(Cy(.44, .28, .32, 10), iron, 0, .32, 0); add(Cy(.38, .38, .03, 10), std(0x9a3a12, .6), 0, .49, 0);
+    posts(.34, .18, stone); add(Bx(.05, .5, .05), pale, .18, .7, .05).rotation.z = -.4; add(Bx(.16, .05, .06), iron, .1, .52, .05);
+  } else if (key === 'wall_walk' || key === 'owl_stair') {
+    for (let i = 0; i < 5; i++) add(Bx(.7, .16 * (i + 1), .18), stone, 0, .08 * (i + 1), .36 - i * .18);
+    add(Bx(.12, .03, .1), pale, -.2, .5, 0); add(Bx(.1, .12, .18), std(0x101014, 1), .22, .88, -.36);
+  } else if (key === 'clay_pit') {
+    add(Cy(.46, .4, .18, 12), wood, 0, .09, 0); add(Cy(.41, .41, .02, 12), std(0x57524c, .5), 0, .19, 0);
+    add(Bx(.86, .04, .05), dark, 0, .26, .06); add(Cy(.18, .18, .05, 10), pale, .05, .29, .06); add(Bx(.07, .06, .07), std(0x3a7a6a, .3), -.2, .22, -.16);
+  } else if (key === 'charcoal_kiln') {
+    add(Cy(.2, .48, .62, 10), std(0x2e2a1c, 1), 0, .31, 0); add(Cy(.08, .14, .14, 8), dark, 0, .68, 0);
+    for (const a of [0, 2.1, 4.2]) add(Bx(.1, .09, .05), std(0x9a3a12, .7), Math.sin(a) * .42, .1, Math.cos(a) * .42).rotation.y = a;
+  } else if (key === 'strongroom') {
+    add(Bx(.9, 1.0, .3), wood, 0, .5, -.1); add(Bx(.56, .8, .05), dark, 0, .4, .08);
+    for (const x of [-.18, 0, .18]) add(Bx(.04, .76, .04), iron, x, .4, .12); for (const y of [.2, .62]) add(Bx(.56, .05, .04), iron, 0, y, .13);
+    add(Bx(1.0, .08, .44), dark, 0, 1.04, -.08);
+  } else if (key === 'sedge_loom') {
+    posts(.42, .92, wood); for (const y of [.2, .9]) add(Bx(.94, .07, .09), dark, 0, y, 0);
+    for (let i = -5; i <= 5; i++) add(Bx(.012, .66, .012), pale, i * .065, .55, 0); add(Bx(.72, .24, .03), std(0x6a6a3a, 1), 0, .36, .02);
+  } else if (key === 'grinder') {
+    add(Bx(.8, .3, .6), stone, 0, .15, 0); for (const x of [-.2, .2]) add(Cy(.24, .24, .2, 12), std(0x7a756c, .9), x, .5, 0).rotation.x = Math.PI / 2;
+    add(Bx(.56, .05, .05), std(0x8a5a2a, .5), 0, .5, .14); add(Bx(.3, .1, .2), dark, 0, .82, 0);
+  } else if (key === 'compost') {
+    for (let i = 0; i < 4; i++) for (const z of [-.34, .34]) add(Bx(.84, .09, .05), wood, 0, .08 + i * .15, z);
+    posts(.42, .66, dark); add(Bx(.74, .44, .6), std(0x241c10, 1), 0, .26, 0); for (const x of [-.18, .1, .26]) add(Bx(.1, .08, .1), std(0x5a6a2a, 1), x, .52, x);
+  } else if (key === 'bellows') {
+    add(Cy(.3, .36, .6, 8), stone, -.14, .3, 0); add(Cy(.14, .16, .34, 8), dark, -.14, .76, 0); add(Bx(.2, .18, .04), std(0xb5521c, .7), -.14, .18, .34);
+    add(Bx(.36, .2, .4), std(0x5a3a22, 1), .34, .24, 0).rotation.z = .2; add(Bx(.4, .05, .44), wood, .36, .38, 0).rotation.z = .25;
+  } else if (key === 'beacon' || key === 'gate_beacon') {
+    add(Cy(.34, .42, .2, 8), stone, 0, .1, 0); add(Cy(.13, .22, .96, 6), stone, 0, .66, 0);
+    add(Bx(.14, .14, .14), std(0xb5421c, .3), -.09, 1.22, 0).rotation.y = .7; add(Bx(.14, .14, .14), std(0x2a5a7a, .3), .09, 1.22, 0).rotation.y = .7;
   } else add(Bx(.6, .4, .6), wood, 0, .2, 0);
 }

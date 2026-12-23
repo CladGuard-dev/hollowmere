@@ -1756,7 +1756,7 @@ export class Gameplay {
     }
     if (r.station === 'anvil' && this.nearbyObject(p, 'anvil') === null && !this.standIn(p, d, 'anvil')) return this.say(p, 'You need to be next to an anvil.', 'bad');
     if (r.station === 'altar' && this.nearbyObject(p, 'altar') === null) return this.say(p, 'You need to be at an arcane altar.', 'bad');
-    if (r.station === 'loom' && this.nearbyObject(p, 'loom') === null) return this.say(p, 'You need to be at a loom.', 'bad');
+    if (r.station === 'loom' && this.nearbyObject(p, 'loom') === null && !this.standIn(p, d, 'loom')) return this.say(p, 'You need to be at a loom.', 'bad');
     if (r.station === 'shrine') {
       const at = this.nearbyObject(p, 'shrine');
       if (at === null || this.objectAt(at)?.k !== r.shrine) return this.say(p, `You need to be at the ${r.shrine} shrine.`, 'bad');
@@ -1777,7 +1777,7 @@ export class Gameplay {
     }));
   }
   /** A quest's workplace that serves as an ordinary station, beside the player and earned. */
-  private standIn(p: PlayerState, d: PlayerData, as: 'anvil') {
+  private standIn(p: PlayerState, d: PlayerData, as: 'anvil' | 'loom') {
     return UNLOCKS.some((u) => u.kind === 'station' && u.as === as && this.nearbyObject(p, 'works', u.key) !== null && !this.shut(d, u));
   }
 

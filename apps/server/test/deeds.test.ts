@@ -216,8 +216,8 @@ describe('the starter courtyard for an older character', () => {
 });
 
 describe('the short quests and what they open', () => {
-  const errands = ['E01', 'E10', 'E29', 'E04', 'E14', 'E27', 'E36', 'E12', 'E22', 'E11', 'E06', 'E08', 'E09', 'E13', 'E15', 'E16', 'E17', 'E18', 'E20', 'E21'];
-  const all = { cooking: 30, woodcutting: 20, mining: 20, crafting: 20, fletching: 20, smithing: 20, fishing: 20, firemaking: 20, attack: 30, strength: 30, defence: 30, hitpoints: 30 };
+  const errands = ['E01', 'E10', 'E29', 'E04', 'E14', 'E27', 'E36', 'E12', 'E22', 'E11', 'E06', 'E08', 'E09', 'E13', 'E15', 'E16', 'E17', 'E18', 'E20', 'E21', 'E24', 'E25', 'E26', 'E28', 'E30', 'E31', 'E33', 'E34', 'E37', 'E38', 'E39', 'E40'];
+  const all = { cooking: 30, woodcutting: 25, mining: 25, crafting: 25, fletching: 20, smithing: 25, fishing: 20, firemaking: 30, farming: 30, magic: 30, attack: 30, strength: 30, defence: 30, hitpoints: 30 };
   const workplace = (key: string) => {
     for (let y = 0; y < world.H; y++) for (let x = 0; x < world.W; x++) if (world.object(x, y)?.t === 'works' && world.object(x, y)!.k === key) return { tile: y * world.W + x, x, y };
     throw new Error(`no ${key} in the world`);
