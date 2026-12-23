@@ -14,11 +14,12 @@ import * as metal from './metal.js';
 import { meleeGeo } from './melee.js';
 import * as hide from './hide.js';
 import * as fabric from './fabric.js';
+import * as crown from './crowns.js';
 import { rangedGeo } from './ranged.js';
 import { staffGeo } from './staves.js';
 import { whipGeo } from './whip.js';
 
-export const ARMOUR = { metal, hide, fabric };
+export const ARMOUR = { metal, hide, fabric, crown }; /* crowns have only a head */
 /* wood makes staves, bows and crossbows: each module answers only for its own pieces */
 export const WEAPONS = { metal: meleeGeo, wood: (piece, tier) => staffGeo(piece, tier) || rangedGeo(piece, tier), whip: (piece, tier, material) => whipGeo(material) };
 export const weaponGeo = (look) => (look && WEAPONS[look.family]?.(look.piece, look.tier, look.material)) || null;

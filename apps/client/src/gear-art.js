@@ -9,9 +9,15 @@ const FAM = { metal: METALS, wood: WOODS, hide: HIDES, fabric: FABRICS };
 const ORE_COL = { tin_ore: '#c8ccd0', copper_ore: '#c8743a', iron_ore: '#8a6a5a', coal: '#2a2a2e', cobalt_ore: '#3f6db0', gold_ore: '#e0b030', gloomstone_ore: '#7a5aa8', void_shard: '#3fe0e0', potato: '#b08954', cabbage: '#7ac74f', sweetcorn: '#f2c230', pumpkin: '#e07b28', moonberry: '#8a6fe0' };
 const EL = Object.fromEntries(ELEMENTS.map((e) => [e.k, e.colour]));
 
+/* gilt paper and foil in deep colours: [body, gilt] of each Revel crown */
+const CROWN_COLOURS = {
+  holly: { colour: '#1f4a2c', trim: '#c09a3c' }, antler: { colour: '#6a4a22', trim: '#c8a24a' }, star: { colour: '#1d2a5c', trim: '#d0aa44' },
+  ember: { colour: '#7a1e18', trim: '#c8782a' }, frost: { colour: '#24505e', trim: '#8fa6b4' }, raven: { colour: '#241b30', trim: '#b89040' },
+};
 /** Colours for a look: { colour, trim, glow }. */
-export function matOf(look) {
+function matOf(look) {
   if (!look) return { colour: '#9a8a70' };
+  if (look.family === 'crown') return CROWN_COLOURS[look.material] || CROWN_COLOURS.holly;
   if (look.family === 'orb') return { colour: look.material === 'blank' ? '#cfe6ee' : EL[look.material], glow: look.material === 'blank' ? null : EL[look.material] };
   if (look.family === 'misc') return { colour: ORE_COL[look.material] ?? '#8a8a8a', glow: look.material === 'void_shard' ? '#3fe0e0' : null };
   const m = FAM[look.family]?.find((x) => x.k === look.material);
@@ -21,7 +27,7 @@ export const hex = (s) => parseInt(String(s).slice(1), 16);
 /** The dyed colours a worn item is modelled in (see figureParts): on the body and in its pack icon. */
 export function wornColours(look, slot, fallback) {
   const m = fallback ? { colour: fallback } : matOf(look), c = hex(m.colour), t = hex(m.trim || m.colour), metal = look.family === 'metal';
-  return { fam: look.family, heavy: !!look.heavy, tier: look.tier || 1, quiver: slot === 'back' && look.family === 'hide' && !look.heavy,
+  return { fam: look.family, ...(look.family === 'crown' ? { kind: look.material } : {}), heavy: !!look.heavy, tier: look.tier || 1, quiver: slot === 'back' && look.family === 'hide' && !look.heavy,
     c: dye(c, metal ? 0.74 : 0.76, metal ? 0.66 : 0.72), t: m.trim ? dye(t, 0.8, 0.7) : dye(c, metal ? 1.08 : 1.15, 0.5), glow: m.glow ? hex(m.glow) : 0 };
 }
 
