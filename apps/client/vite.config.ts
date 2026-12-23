@@ -18,7 +18,8 @@ const siteParts: Plugin = {
 };
 function pretty(req: { url?: string }, _res: unknown, next: () => void) {
   const m = /^\/([a-z]+)(\?.*)?$/.exec(req.url ?? '');
-  if (m && existsSync(new URL(`./${m[1]}.html`, import.meta.url))) req.url = `/${m[1]}.html${m[2] ?? ''}`;
+  if (m && (m[1] === 'verify' || m[1] === 'reset')) req.url = `/play.html${m[2] ?? ''}`; // the emailed links, as netlify.toml serves them
+  else if (m && existsSync(new URL(`./${m[1]}.html`, import.meta.url))) req.url = `/${m[1]}.html${m[2] ?? ''}`;
   next();
 }
 const pages = readdirSync(new URL('.', import.meta.url)).filter((f) => f.endsWith('.html'));

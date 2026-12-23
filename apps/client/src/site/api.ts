@@ -29,7 +29,13 @@ async function once<T>(method: string, path: string, body?: unknown): Promise<T>
   if (!r.ok) throw new ApiError(d.message ?? 'Something went wrong. Please try again.', r.status, d.error);
   return d;
 }
-async function renew() { const d = await once<{ accessToken?: string }>('POST', '/auth/refresh').catch(() => ({} as { accessToken?: string })); setSession(d.accessToken ?? null); return !!d.accessToken; }
+/* One renewal at a time: each replaces the cookie, and a second one sent with the old cookie would end the session. */
+let renewing: Promise<boolean> | null = null;
+function renew() {
+  return (renewing ??= once<{ accessToken?: string }>('POST', '/auth/refresh').catch(() => ({} as { accessToken?: string }))
+    .then((d) => { setSession(d.accessToken ?? null); return !!d.accessToken; })
+    .finally(() => { renewing = null; }));
+}
 /** A request to the game server. A signed-in player's short-lived token is renewed once if it has run out. */
 export async function api<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
   try { return await once<T>(method, path, body); }
@@ -42,3 +48,5 @@ export async function logOut() { await once('POST', '/auth/logout').catch(() => 
 export interface Health { ok: boolean; db: boolean; redis: boolean; online: number; items: number }
 /** Null when the server cannot be reached at all. */
 export const health: Promise<Health | null> = fetch(base + '/healthz').then((r) => r.json() as Promise<Health>).catch(() => null);
+/** What to tell someone when a request fails: the server's own words, or that it could not be reached. */
+export const problem = (e: unknown) => (e instanceof TypeError ? 'Could not reach the server. Check your connection and try again.' : (e as Error).message);
