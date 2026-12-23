@@ -28,6 +28,8 @@ import { registerForumRoutes } from './forum/routes.js';
 import { createItemService } from './items/service.js';
 import { createAccessCheck } from './auth/access.js';
 import { createReportsService } from './forum/reports.js';
+import { createChatLog } from './forum/chat-log.js';
+import { registerReportRoutes } from './forum/report-routes.js';
 import { audit } from './lib/audit.js';
 import { clientIp } from './lib/client-ip.js';
 
@@ -69,12 +71,13 @@ export async function buildApp(cfg: Config) {
   const store = createPersistence(db, { spawn: world.spawn, crops: gameData.cropMap });
   const engine = new GameEngine(world, store, app.log);
   const items = createItemService(db, gameData);
-  const reports = createReportsService(db);
   const access = createAccessCheck(db);
+  const chatLog = createChatLog();
+  const reports = createReportsService(db, access, chatLog);
   const gameplay = new Gameplay(engine, items, gameData, Math.random, store, createProgressService(db), createFarmingService(db), createQuestService(db), createListingsService(db), reports, (action, actor, target, data) => audit(db, action, { actor, data, ...(target === undefined ? {} : { target }) }));
   engine.hooks = gameplay;
   registerAuthRoutes(app, auth, { secureCookies: cfg.NODE_ENV === 'production', loginLimit: cfg.LOGIN_RATE_LIMIT, sameSite: cfg.COOKIE_SAMESITE, clientIp: ipOf });
-  gateway = registerGateway(app, tokens, engine, store, WORLD_SEED, gameplay, access);
+  gateway = registerGateway(app, tokens, engine, store, WORLD_SEED, gameplay, access, chatLog);
   const { online } = gateway;
   registerAdminRoutes(app, tokens, access, createAdminService(db, items, gameData), reports, (accountId, role) => {
     // A role change reaches a player who is already in the world.
@@ -86,7 +89,8 @@ export async function buildApp(cfg: Config) {
       try { s.send(JSON.stringify({ t: 'kick', reason: 'banned' })); } catch { /* socket already going away */ }
       s.close(4003, 'banned');
     }
-  });
+  }, { has: (id) => online.has(id), disconnect: (id) => engine.disconnect?.(id) });
+  registerReportRoutes(app, tokens, reports);
 
   registerForumRoutes(app, db, tokens, gameData.skills, access, reports);
   // Liveness, for the platform's routing check: the process answers and the world is still ticking.

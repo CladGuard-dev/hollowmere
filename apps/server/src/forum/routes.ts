@@ -5,7 +5,7 @@ import type { Db } from '../db/client.js';
 import { characters, characterSkills, forumPosts, forumThreads } from '../db/schema.js';
 import type { TokenService, AccessClaims } from '../auth/tokens.js';
 import type { AccessCheck } from '../auth/access.js';
-import type { createReportsService } from './reports.js';
+import type { ReportsService } from './reports.js';
 
 /** The forum boards. Announcements are read-only for players: staff start threads there. */
 export const BOARDS: readonly { id: string; name: string; desc: string; staffPost?: boolean }[] = [
@@ -18,7 +18,7 @@ export const BOARDS: readonly { id: string; name: string; desc: string; staffPos
 const boardOf = (id: string) => BOARDS.find((b) => b.id === id);
 const POST_COOLDOWN_MS = 5_000;
 
-export function registerForumRoutes(app: FastifyInstance, db: Db, tokens: TokenService, skills: readonly { id: string; name: string }[], access: AccessCheck, reports: ReturnType<typeof createReportsService>) {
+export function registerForumRoutes(app: FastifyInstance, db: Db, tokens: TokenService, skills: readonly { id: string; name: string }[], access: AccessCheck, reports: ReportsService) {
   const lastPost = new Map<string, number>();
 
   /** The signed-in poster, with their role and ban read from the database rather than the token. */
@@ -36,7 +36,7 @@ export function registerForumRoutes(app: FastifyInstance, db: Db, tokens: TokenS
   };
   const fail = (reply: { status: (n: number) => { send: (b: unknown) => unknown } }, status: number, message: string) =>
     reply.status(status).send({ error: 'forum', message });
-  const cooldown = (claims: AccessClaims, kind: 'thread' | 'post' | 'report') => {
+  const cooldown = (claims: AccessClaims, kind: 'thread' | 'post') => {
     const key = `${claims.sub}:${kind}`;
     const now = Date.now();
     if (now - (lastPost.get(key) ?? 0) < POST_COOLDOWN_MS) return true;
@@ -160,16 +160,8 @@ export function registerForumRoutes(app: FastifyInstance, db: Db, tokens: TokenS
     const claims = await who(req);
     if (!claims) return fail(reply, 401, 'Log in to report a post.');
     if (!claims.verified) return fail(reply, 403, 'Verify your email first.');
-    if (claims.banned) return fail(reply, 403, 'This account is banned.');
-    const id = num((req.params as { id: string }).id, 0);
-    const reason = String(((req.body ?? {}) as { reason?: string }).reason ?? '').trim();
-    if (reason.length < 3 || reason.length > 200) return fail(reply, 400, 'Say what is wrong in 3 to 200 characters.');
-    const [post] = await db.select().from(forumPosts).where(eq(forumPosts.id, id)).limit(1);
-    if (!post) return fail(reply, 404, 'No such post.');
-    const reporterId = Number(claims.sub);
-    if (await reports.hasPost(reporterId, id)) return reply.send({ ok: true });
-    if (cooldown(claims, 'report')) return fail(reply, 429, 'One report at a time — wait a few seconds.');
-    await reports.add({ kind: 'post', reporterId, targetId: post.authorId, targetName: post.authorName, reason, postId: post.id, threadId: post.threadId, excerpt: post.body });
-    return reply.send({ ok: true });
+    const b = (req.body ?? {}) as { category?: unknown; reason?: unknown; note?: unknown };
+    const r = await reports.submit({ reporterId: Number(claims.sub), target: { postId: num((req.params as { id: string }).id, 0) }, category: b.category, text: b.reason, note: b.note });
+    return r.ok ? reply.send({ ok: true }) : fail(reply, r.status, r.message);
   });
 }

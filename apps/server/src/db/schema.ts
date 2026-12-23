@@ -108,7 +108,15 @@ export const reports = pgTable('reports', {
   excerpt: text('excerpt'),
   reason: text('reason').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [index('reports_reporter_post_idx').on(t.reporterId, t.postId)]);
+  /** The one-tap reason chosen, or null for a typed one. */
+  category: text('category'),
+  note: text('note'),
+  /** The target's recent public chat, from the server's own record at the moment of the report. */
+  evidence: jsonb('evidence').$type<{ at: number; channel: 'local' | 'global'; text: string }[]>(),
+  handledAt: timestamp('handled_at', { withTimezone: true }),
+  handledBy: integer('handled_by').references(() => accounts.id, { onDelete: 'set null' }),
+  handledByName: text('handled_by_name'),
+}, (t) => [index('reports_reporter_post_idx').on(t.reporterId, t.postId), index('reports_open_idx').on(t.id).where(sql`${t.handledAt} IS NULL`), index('reports_reporter_target_idx').on(t.reporterId, t.targetId)]);
 
 /** Player-to-player listings on the Grand Trade Exchange board: items held in escrow
  *  until they sell or the seller takes the listing down. */
