@@ -16,6 +16,8 @@ const smtp = new SMTPServer({ authOptional: true, disabledCommands: ['STARTTLS']
 await new Promise((r) => smtp.listen(SMTP_PORT, '127.0.0.1', r));
 const env = { ...process.env, NODE_ENV: 'development', PORT: String(SERVER_PORT), HOST: '127.0.0.1', PUBLIC_ORIGIN: `http://localhost:${WEB_PORT}`, JWT_SECRET: 'e2e-secret-that-is-definitely-long-enough-0123', SMTP_URL: `smtp://127.0.0.1:${SMTP_PORT}` };
 execFileSync('node', ['../server/dist/db/migrate.js'], { env, stdio: 'inherit' }); // a fresh database has no tables yet
+// A clean hall before the server reads it: an earlier run leaves the winch still winding.
+execFileSync('psql', [process.env.DATABASE_URL, '-v', 'ON_ERROR_STOP=1', '-qtAc', 'DELETE FROM revel_chest; DELETE FROM revel_balloons; DELETE FROM revel_state']);
 const server = spawn('node', ['../server/dist/main.js'], { env, stdio: ['ignore', 'pipe', 'inherit'] });
 const web = spawn('pnpm', ['exec', 'vite', 'preview', '--port', String(WEB_PORT), '--strictPort'], { env: { ...process.env, HOLLOWMERE_SERVER: `http://127.0.0.1:${SERVER_PORT}` }, stdio: 'ignore', detached: true });
 // pnpm starts vite as a grandchild, which outlives web.kill() and would keep serving an old build: end the whole group.
@@ -34,7 +36,6 @@ try {
   for (const u of users) { const r = await api('/auth/register', { email: u.email, password: u.password, displayName: u.name, mode: 'wayfarer' }); if (r.error) throw new Error(`sign-up failed: ${JSON.stringify(r)}`); await api('/auth/verify-email', { token: await token(u.email) }); }
   // Stock the test characters straight in the test database: Cass gets coins to give and crackers to pull.
   const sql = (q) => execFileSync('psql', [process.env.DATABASE_URL, '-v', 'ON_ERROR_STOP=1', '-qtAc', q], { encoding: 'utf8' });
-  sql('DELETE FROM revel_chest; DELETE FROM revel_balloons; DELETE FROM revel_state');
   const cid = `(SELECT c.id FROM characters c JOIN accounts a ON a.id = c.account_id WHERE a.display_name = '${users[0].name}')`;
   sql(`UPDATE item_slots SET qty = 6000 WHERE item_key = 'coins' AND character_id = ${cid}`);
   sql(`INSERT INTO item_slots (character_id, container, slot, item_key, qty) VALUES (${cid}, 'inventory', 10, 'revel_cracker', 2)`);
