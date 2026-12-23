@@ -86,6 +86,14 @@ export class Market {
     return { gain, drift };
   }
 
+  /** Where an entry's drift stands right now, without moving the market: for looking only. */
+  peek(item: string) {
+    const e = this.entries.get(item);
+    if (!e) return { stock: 0, drift: 1 };
+    const mins = (this.now() - this.seen) / 60_000;
+    return { stock: e.stock, drift: mins < 1 ? e.drift : e.drift + (1 - e.drift) * Math.min(DECAY_CAP, mins * DECAY_PER_MIN) };
+  }
+
   /** Eases every drift back toward par. It never overshoots. */
   decay() {
     const t = this.now(), mins = (t - this.seen) / 60_000;

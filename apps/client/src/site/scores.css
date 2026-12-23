@@ -1,0 +1,101 @@
+/* Highscores only: the wall and banner overhead, then search, skill strip and the parchment ledger. */
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.scores .head{background:url(/site/banner.webp) center bottom/auto 100% no-repeat #4b465c;height:200px;display:flex;align-items:center;justify-content:center;padding:0}
+.scores .head .logo{width:min(400px,74vw);margin:0 auto;transform:translateY(12px)}
+main{padding-top:30px}
+.hs{width:min(1500px,100% - 32px);display:grid;grid-template-columns:220px minmax(0,1fr) 220px;grid-template-areas:'modes find you' 'modes bar you' 'modes board you';grid-template-rows:auto auto 1fr;gap:24px;align-items:start}
+.hs h2{font-size:19px}
+.find{grid-area:find;display:flex;flex-wrap:wrap;gap:14px 28px;align-items:flex-end;padding-block:18px}
+.find form{flex:1 1 300px;min-width:0}.find label{margin:0 0 6px;font-family:var(--title);text-transform:uppercase}
+.find .row{display:flex;gap:10px}.find input{min-width:0;flex:1}.find .row .btn{flex:none;min-width:104px}
+.find .note{margin:4px 0 0;color:var(--gold2)}.find .note:empty{display:none}
+.groups{display:flex;flex-wrap:wrap;gap:8px}
+.tab,.pg{min-height:48px;padding:6px 14px;background:linear-gradient(#54361d,#35210f);border:2px solid var(--line);border-radius:6px;color:var(--ink);font:700 16px var(--title);cursor:pointer;box-shadow:inset 0 1px 0 #fff2,0 3px 6px #0007}
+.tab:hover,.pg:not([disabled]):hover{color:var(--gold2);border-color:var(--bronze)}
+.tab[aria-pressed=true]{border-color:var(--gold);color:var(--gold2);box-shadow:inset 0 0 14px #e9bd6255,0 0 10px #e9bd6266}
+.pg{min-width:48px}.pg[disabled]{opacity:.4;cursor:default}
+
+.skillbar{grid-area:bar;display:flex;flex-wrap:wrap;justify-content:center;gap:8px 18px;padding:10px 12px 12px;background:url(/site/stone.webp) center/600px auto;border:3px solid #16140f;border-radius:8px;box-shadow:0 8px 18px #0009,inset 0 0 0 2px #7b766944}
+.skillbar .set>span{display:block;text-align:center;font:700 13px var(--title);color:var(--ink);text-shadow:0 1px 2px #000;margin-bottom:4px}
+.skillbar .set.on>span{color:var(--gold2)}
+.skillbar .set>div{display:flex;flex-wrap:wrap;gap:4px;justify-content:center}
+.skillbar button{width:46px;height:46px;display:grid;place-items:center;padding:0;background:linear-gradient(#4a2f1a,#2a190b);border:2px solid #7d5a30;border-radius:6px;color:#e3c48a;cursor:pointer;box-shadow:inset 0 0 8px #0009,0 2px 4px #0008}
+.skillbar svg{width:28px;height:28px}
+.skillbar button:hover{color:var(--gold2);border-color:var(--gold)}
+.skillbar button[aria-pressed=true]{color:#fff3cf;border-color:var(--gold2);background:linear-gradient(#8a5c22,#4a2f0e);box-shadow:0 0 12px #ffd97a99}
+
+.modes,.standing{padding:14px 12px;background:linear-gradient(#0002,#0005),url(/site/wood.webp) center/700px auto;border:3px solid var(--line);box-shadow:0 8px 20px #0009}
+.modes{grid-area:modes}.standing{grid-area:you}
+.modes h2,.standing h2{text-transform:uppercase;text-align:center;border-bottom:2px solid var(--line);padding-bottom:10px;margin-bottom:8px}
+.modes button{display:block;width:100%;min-height:52px;text-align:left;padding:6px 10px;margin-top:4px;background:none;border:2px solid transparent;border-radius:6px;color:var(--ink);font:18px/1.2 var(--text);cursor:pointer}
+.modes button small{display:block;font-size:14px;color:var(--dim)}
+.modes button:hover{background:#0005;color:var(--gold2)}
+.modes button[aria-pressed=true]{background:#0006;border-color:var(--gold);color:var(--gold2)}
+.standing p{margin:8px 0}.standing .btn{width:100%}
+.you-name{font:700 21px var(--title);color:var(--gold2);text-align:center;overflow-wrap:anywhere}
+.standing dl{margin:8px 0 12px}.standing dl div{display:flex;justify-content:space-between;gap:8px;padding:6px 2px;border-bottom:1px solid #6b4d2a88}.standing dd{margin:0;font-weight:700;color:var(--gold2)}
+
+.board{grid-area:board;min-width:0}
+.ranks{padding:18px 16px 16px}
+.ranks .title{font-size:26px;margin-bottom:12px}
+.parch{background:url(/site/paper.webp),var(--paper);color:var(--pink);box-shadow:inset 0 0 34px #8d6838cc,0 3px 10px #000a;border:3px solid #6b4a25;border-radius:3px}
+.parch table{table-layout:fixed}
+.parch thead th{background:url(/site/wood.webp) center/800px auto,var(--oak);color:var(--gold2);text-transform:uppercase;font-size:15px;padding:13px 12px;border-bottom:3px solid var(--bronze);text-shadow:0 1px 2px #000;white-space:normal}
+.parch thead th:nth-child(1){width:104px}.parch thead th:nth-child(3){width:13%}.parch thead th:nth-child(4){width:17%}.parch thead th:nth-child(5){width:21%}
+.parch thead th:not(:first-child),.parch tbody td:not(:first-child),.parch tbody th{border-left:2px solid #8d683844}
+.parch td,.parch tbody th{padding:2px 12px;height:48px;border-bottom:1px solid #8d683855;overflow-wrap:anywhere}
+.parch tbody th{font:600 19px var(--text);color:var(--pink)}
+.parch tbody tr:nth-child(even){background:#8d683826}
+.parch tbody a{color:var(--pink);display:flex;align-items:center;min-height:44px;min-width:44px;text-decoration:none}
+.parch tbody a:hover{text-decoration:underline;color:#7a2d10}
+.parch :focus-visible{outline-color:#7a2d10}
+.parch tbody th a{display:inline-flex;margin-right:12px}.parch tbody th small{display:inline-block;font:400 14px var(--text);color:#5d4526;line-height:1.2}.parch tbody th small:empty{display:none}
+.parch th small em{font-style:normal;font-weight:700;margin-right:8px}.parch th small em.emberbound{color:#8a2a0c}.parch th small em.lone_hearth{color:#2f4a1c}
+.cbs{display:none}
+.c{text-align:center!important}
+.rk{white-space:nowrap}.rk .num{display:inline-block;vertical-align:middle;font-weight:700}
+.medal{display:inline-block;width:28px;margin-right:8px;vertical-align:middle}.rk:not(:has(.medal)){padding-left:48px}
+.medal svg{display:block;width:26px;height:26px;stroke:#3b2408;stroke-width:1.200;stroke-linejoin:round;filter:drop-shadow(0 1px 1px #0006)}
+.m1 svg{fill:#f4c430}.m2 svg{fill:#cfd5dc}.m3 svg{fill:#b8692f}
+.parch tbody tr.t1{background:linear-gradient(90deg,#ffe9a8,#ffefc0cc);box-shadow:inset 0 0 0 2px #c99a2e}
+.parch tbody tr.marked{background:#b9772f55;box-shadow:inset 5px 0 0 #7a2d10,inset 0 0 0 2px #7a2d10}
+.empty{text-align:center;padding:44px 20px}.empty h3{color:var(--pink2);font-size:23px}.empty .btn{margin-top:8px}
+.foot-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:14px}
+.foot-bar p{margin:0;color:var(--dim)}
+.pager{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center}.pager span{padding:0 6px}
+
+.card{margin:20px 0 34px;scroll-margin-top:30px}
+.card h2{font-size:clamp(26px,4vw,36px)!important;text-align:center;overflow-wrap:anywhere;padding:0 40px}
+.card .who-line{text-align:center;margin:2px 0 12px}
+.close{position:absolute!important;z-index:3!important;right:10px;top:4px;width:44px;height:44px;font:30px/1 var(--text);background:none;border:2px solid #8d6838;border-radius:6px;color:var(--pink);cursor:pointer}
+.totals{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 16px}
+.totals div{text-align:center;border:2px solid #8d6838;background:#8d683822;padding:8px 4px;border-radius:5px}
+.totals dt{font-size:15px}.totals dd{margin:0;font:700 clamp(17px,2.6vw,26px) var(--title);color:var(--pink2);overflow-wrap:anywhere}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:16px}
+.tiles h3{font-size:17px;border-bottom:2px solid #8d6838;padding-bottom:4px}
+.tiles ul{list-style:none;margin:0;padding:0}
+.tiles li{display:flex;align-items:center;gap:10px;padding:6px 2px;border-bottom:1px solid #8d683855}
+.tiles li svg{width:28px;height:28px;flex:none;color:var(--pink2)}
+.tiles li span{flex:1;min-width:0;line-height:1.2}.tiles li b{display:block}.tiles li small{display:block;font-size:14px;color:#5d4526}
+.tiles li strong{font:700 24px var(--title);color:var(--pink2)}
+
+@media(max-width:1180px){.hs{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:'find find' 'bar bar' 'board board' 'modes you';grid-template-rows:none}
+ .hs{grid-template-areas:'find find' 'bar bar' 'modes you' 'board board'}.modes,.standing{align-self:stretch}
+ .modes #modes{display:grid;grid-template-columns:1fr 1fr;gap:0 4px}}
+@media(max-width:900px){.scores .head{height:150px}}
+.standing p a:not(.btn){padding:12px 4px}
+@media(max-width:640px){
+ .parch tbody th a{display:flex;margin:0}.parch tbody th small{display:block}
+ .hs{width:calc(100% - 20px);grid-template-columns:minmax(0,1fr);grid-template-areas:'find' 'bar' 'modes' 'board' 'you';gap:18px}
+ .scores .head{height:130px}
+ .groups{display:grid;grid-template-columns:1fr 1fr;width:100%}
+ .skillbar{gap:8px;padding:8px 4px}.skillbar .set>div{max-width:310px}
+ .modes button{min-height:44px;text-align:center}.modes button small{display:none}
+ .ranks{padding:16px 8px}
+ .parch thead th{padding:10px 5px;font-size:12px}.parch td,.parch tbody th{padding:6px 5px;font-size:15px}
+ .parch thead th:nth-child(1){width:54px}.parch thead th:nth-child(4){width:52px}.parch thead th:nth-child(5){width:94px}
+ .parch .cb{display:none}.cbs{display:inline}
+ .parch tbody th{font-size:16px}.parch tbody th small{font-size:13px}
+ .medal,.medal svg{width:18px;height:18px}.medal{margin-right:3px}.rk:not(:has(.medal)){padding-left:26px}
+ .foot-bar{justify-content:center;text-align:center}.pager span{order:-1;width:100%}
+}

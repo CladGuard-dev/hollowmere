@@ -25,6 +25,9 @@ import { createListingsService } from './engine/listings.js';
 import { createAdminService } from './admin/service.js';
 import { registerAdminRoutes } from './admin/routes.js';
 import { registerForumRoutes } from './forum/routes.js';
+import { registerScoreRoutes } from './site/scores.js';
+import { registerMarketRoutes } from './site/market-routes.js';
+import { createPriceHistory } from './site/price-history.js';
 import { createItemService } from './items/service.js';
 import { createAccessCheck } from './auth/access.js';
 import { createReportsService } from './forum/reports.js';
@@ -92,7 +95,10 @@ export async function buildApp(cfg: Config) {
   }, { has: (id) => online.has(id), disconnect: (id) => engine.disconnect?.(id) });
   registerReportRoutes(app, tokens, reports);
 
-  registerForumRoutes(app, db, tokens, gameData.skills, access, reports);
+  registerForumRoutes(app, db, tokens, access, reports);
+  registerScoreRoutes(app, db, gameData.skills);
+  const history = createPriceHistory(db, gameplay.market, app.log);
+  registerMarketRoutes(app, db, gameplay.market, gameData);
   // Liveness, for the platform's routing check: the process answers and the world is still ticking.
   // It deliberately ignores Postgres and Redis, because a brief blip in either must not take the
   // only machine out of rotation. Neither check is rate limited.
@@ -109,11 +115,12 @@ export async function buildApp(cfg: Config) {
   });
 
   app.addHook('onClose', async () => {
+    history.stop();
     await engine.stop();
     mailer.close();
     redis.disconnect();
     await closeDb();
   });
 
-  return { app, db, redis, engine, world, gameplay, items, gameData };
+  return { app, db, redis, engine, world, gameplay, items, gameData, history };
 }

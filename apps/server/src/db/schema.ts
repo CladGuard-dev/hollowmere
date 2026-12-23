@@ -74,7 +74,7 @@ export const characterSkills = pgTable('character_skills', {
   characterId: integer('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
   skill: text('skill').notNull(),
   xp: bigint('xp', { mode: 'number' }).notNull().default(0),
-}, (t) => [primaryKey({ columns: [t.characterId, t.skill] }), check('character_skills_xp_ck', sql`${t.xp} >= 0 AND ${t.xp} <= 50000000`)]);
+}, (t) => [primaryKey({ columns: [t.characterId, t.skill] }), index('character_skills_rank_idx').on(t.skill, t.xp.desc(), t.characterId), check('character_skills_xp_ck', sql`${t.xp} >= 0 AND ${t.xp} <= 50000000`)]);
 
 /** Forum threads and posts. The author name is the poster's character name, snapshotted at post time. */
 export const forumThreads = pgTable('forum_threads', {
@@ -129,6 +129,18 @@ export const exchangeListings = pgTable('exchange_listings', {
   price: integer('price').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index('exchange_listings_seller_idx').on(t.sellerId), check('exchange_listings_qty_ck', sql`${t.qty} > 0`), check('exchange_listings_price_ck', sql`${t.price} > 0`)]);
+
+/** The brokers' prices over time, for the website's charts: one row per item per hour, holding the
+ *  latest quote of that hour and the dearest and cheapest asked in it. Pruned after 90 days. */
+export const exchangePriceHistory = pgTable('exchange_price_history', {
+  item: text('item').notNull(),
+  hour: timestamp('hour', { withTimezone: true }).notNull(),
+  ask: integer('ask').notNull(),
+  bid: integer('bid').notNull(),
+  askHigh: integer('ask_high').notNull(),
+  askLow: integer('ask_low').notNull(),
+  stock: integer('stock').notNull(),
+}, (t) => [primaryKey({ columns: [t.item, t.hour] }), index('exchange_price_history_hour_idx').on(t.hour)]);
 
 /** Coins a seller has earned from the Exchange, waiting to be collected at the board. */
 export const exchangeAccounts = pgTable('exchange_accounts', {

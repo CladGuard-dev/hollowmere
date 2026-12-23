@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Highscores · Wyrdmere</title>
+<meta name="description" content="The Wyrdmere highscores: overall and skill-by-skill ranks, and every adventurer's levels.">
+<!--site:head-->
+<link rel="stylesheet" href="/src/site/scores.css">
+</head>
+<body class="inner scores">
+<!--site:top-->
+<div class="band"></div>
+<main id="main"><div class="wrap hs">
+  <h1 class="sr">Highscores</h1>
+
+  <div class="panel find">
+    <form id="search" role="search">
+      <label for="name">Search player</label>
+      <div class="row"><input id="name" name="player" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Enter adventurer name…"><button class="btn gold small">Search</button></div>
+      <p class="note" id="findnote" role="status"></p>
+    </form>
+    <div class="groups" role="group" aria-label="Tables" id="groups"></div>
+  </div>
+
+  <nav class="skillbar" aria-label="Skill tables" id="skillbar"></nav>
+
+  <aside class="sub modes" aria-labelledby="modeh"><h2 id="modeh">Way of playing</h2><div id="modes" role="group" aria-labelledby="modeh"></div></aside>
+
+  <aside class="sub standing" aria-labelledby="youh"><h2 id="youh">Your standing</h2><div id="you"><p class="dim">Looking you up…</p></div></aside>
+
+  <div class="board">
+    <section id="card" class="paper card" aria-live="polite" hidden></section>
+    <section class="panel ranks" aria-labelledby="title">
+      <h2 class="title" id="title">Overall</h2>
+      <div class="parch">
+        <table id="table"><thead></thead><tbody></tbody></table>
+        <div class="empty" id="empty" hidden></div>
+      </div>
+      <div class="foot-bar">
+        <p id="count" role="status"></p>
+        <div class="pager" id="pager"></div>
+        <button class="btn small" id="mine" hidden>My rank</button>
+      </div>
+    </section>
+  </div>
+</div></main>
+<!--site:bottom-->
+<script type="module" src="/src/site/scores.ts"></script>
+</body>
+</html>
