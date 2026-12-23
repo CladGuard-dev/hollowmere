@@ -4,15 +4,21 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { figureParts, HIP_Y, KNEE, CAPE_Y } from '../src/models/figure.js';
 import { sway, step, bend } from '../src/models/gear/cape.js';
+import { gait } from '../src/models/gear/stance.js';
 
 const LOOK = { skin: 0xc98d6c, hair: 0x3a2416, tunic: 0x7a5a32, legs: 0x3b3328 };
 const FAMS = ['metal', 'hide', 'fabric'];
 const worn = (fam, heavy, tier) => ({ fam, heavy, tier, c: 0x555555, t: 0x888888, glow: tier === 8 ? 0x2fbdbd : 0 });
 const outfit = (fam, heavy, tier, female, extra = {}) => figureParts({ ...LOOK, female }, { body: worn(fam, heavy, tier), legs: worn(fam, heavy, tier), feet: worn(fam, heavy, tier), back: worn(fam, heavy, tier), ...extra });
-const legsAt = (ph, amt) => [0, 1].map((i) => ({
-  hip: { position: { x: i ? 0.095 : -0.095 }, rotation: { x: Math.sin(ph + i * Math.PI) * 0.55 * amt } },
-  knee: { rotation: { x: (0.05 + Math.max(0, Math.cos(ph + i * Math.PI)) * 0.75) * amt } },
-}));
+// the legs exactly as the game strides them, walking (run 0) and running (run 1)
+const legsAt = (ph, amt, run = 0) => {
+  const f = { base: null, legs: [-1, 1].map((n) => {
+    const rotation = { x: 0, y: 0, z: 0, set(x, y, z) { Object.assign(this, { x, y, z }); } };
+    return { hip: { position: { x: n * 0.095 }, rotation }, knee: { rotation: { x: 0 } } };
+  }) };
+  gait(f, ph, amt, run);
+  return f.legs;
+};
 
 test('every cape is finite and within its triangle budget', () => {
   for (const fam of FAMS) for (const heavy of [false, true]) for (let tier = 1; tier <= 8; tier++) {
@@ -58,7 +64,7 @@ test('a cape stays behind the legs standing, walking, running and stopping', () 
     let t = 0, ph = 0, amt = 0, worst = -1, peak = 0;
     for (const [speed, secs] of [[0, 0.6], [1.67, 1.5], [3.3, 1.5], [0, 1.5]]) for (let left = secs; left > 0; left -= 1 / 30) {
       t += 1 / 30; ph += speed / 30 * Math.PI; amt += ((speed ? 1 : 0) - amt) * 0.33;
-      const legs = legsAt(ph, amt);
+      const legs = legsAt(ph, amt, speed > 2 ? 1 : 0);
       step(state, 1 / 30, speed, parts.cape.userData.fit, legs, -0.14, 0, t);
       assert.ok([state.u.x, state.u.y, state.u.z, state.u.w].every(Number.isFinite));
       peak = Math.max(peak, state.u.x);

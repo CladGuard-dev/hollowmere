@@ -95,6 +95,33 @@ function metalScenes() {
   return s;
 }
 
+/* The legs: each swing in six moments, each stride in four, and the weapon stowed for work. */
+function stanceScenes() {
+  const s = {}, stage = (items, cols, turn) => four(items, { cols, dx: 1.75, dz: 2.6, turn, pitch: 0.12 });
+  const swings = {
+    sweep: [kit(4, true, { weapon: 'twohander', shield: false }), [2, 0.3, 0.45, 0.53, 0.63, 0.88]],
+    chop: [kit(2, true, { weapon: 'battleaxe', shield: false }), [2, 0.3, 0.45, 0.56, 0.66, 0.89]],
+    one: [kit(3, false, { weapon: 'longsword' }), [2, 0.2, 0.35, 0.5, 0.65, 0.9]],
+    cross: [['yew_crossbow', 'leather_heavy_coif', 'studded_reinforced_body', 'studded_heavy_chaps', 'leather_heavy_vambraces', 'leather_heavy_boots', null, null], [2, 0.07, 0.25, 0.45, 0.68, 0.85]],
+  };
+  const carried = {
+    two: kit(4, true, { weapon: 'twohander', shield: false, cape: true }),
+    one: kit(3, false, { weapon: 'longsword' }),
+    bow: ['yew_longbow', 'wolfpelt_coif', 'wolfpelt_ranger_body', 'wolfpelt_chaps', 'wolfpelt_vambraces', 'wolfpelt_boots', null, 'wolfpelt_quiver'],
+    cross: swings.cross[0],
+    staff: robes(3, false, { el: 'fire' }),
+  };
+  for (const [view, turn] of [['front', 0.12], ['side', 1.5708]]) {
+    for (const [n, [eq, ks]] of Object.entries(swings)) s[`step_${n}_${view}`] = stage(ks.map((k) => ({ eq, swing: k })), 6, turn);
+    for (const [n, eq] of Object.entries(carried)) for (const [pace, run] of [['walk', 0], ['run', 1]])
+      s[`${pace}_${n}_${view}`] = stage([0, 1.57, 3.14, 4.71].map((walk) => ({ eq, walk, run })), 4, turn);
+  }
+  const stowed = [carried.two, kit(2, true, { weapon: 'battleaxe', shield: false }), carried.bow, ['oak_longbow', null, null, null, null, null, null, null], carried.cross,
+    kit(6, false, { weapon: 'twohander', shield: false })].map((eq) => ({ eq, sling: true }));
+  for (const [view, turn] of [['front', 0.3], ['side', 1.5708], ['back', 2.9]]) s[`slung_${view}`] = { ...stage(stowed, 6, turn), sun: view === 'back' ? [5, 7, 8] : DAYLIGHT };
+  return s;
+}
+
 /* Mage gear: staves, orbs, the eight fabrics in both builds, the cast and the spells. */
 const ELEMENT = ['fire', 'water', 'air', 'earth'];
 const CLOTH_PIECES = [['wizard_hat', 'robe_top', 'robe_bottoms', 'wizard_gloves', 'wizard_boots', 'spellbook', 'mage_cape'], ['battlemage_helm', 'battlemage_robe', 'heavy_robe_bottoms', 'runed_gauntlets', 'heavy_wizard_boots', 'arcane_sigil', 'heavy_cloak']];
@@ -135,7 +162,7 @@ function capeScenes() {
   const gear = (fam, heavy) => (fam === 'metal' ? kit(heavy ? 4 : 5, heavy, { weapon: null, shield: false, cape: true })
     : fam === 'hide' ? [null, ...['coif', 'ranger_body', 'chaps', 'vambraces', 'boots'].map((p) => (heavy ? ['gloomscale_heavy_coif', 'gloomscale_reinforced_body', 'gloomscale_heavy_chaps', 'gloomscale_heavy_vambraces', 'gloomscale_heavy_boots'][['coif', 'ranger_body', 'chaps', 'vambraces', 'boots'].indexOf(p)] : `wolfpelt_${p}`)), null, heavy ? 'gloomscale_heavy_cloak' : 'wolfpelt_heavy_cloak']
       : robes(heavy ? 4 : 2, heavy, { staff: false, offhand: false, cape: true }));
-  const poses = [{}, { walk: 0 }, { walk: 1.57 }, { walk: 4.71 }, { run: 0 }, { run: 1.57 }, { run: 4.71 }];
+  const poses = [{}, { walk: 0 }, { walk: 1.57 }, { walk: 4.71 }, { walk: 0, run: 1 }, { walk: 1.57, run: 1 }, { walk: 4.71, run: 1 }];
   const row = (fam, heavy, extra = {}) => poses.map((p) => ({ eq: gear(fam, heavy), ...p, ...extra }));
   const sheet = (items, turn) => wall(items, { cols: 7, dx: 1.35, dz: 2.25, turn, pad: 1.02, sun: turn > 2 ? [5, 7, 8] : DAYLIGHT });
   const s = {};
@@ -150,11 +177,14 @@ function capeScenes() {
   /* what is carried with a cloak on */
   const cloak = (w, fam = 'hide') => [w, null, `${fam === 'hide' ? 'wolfpelt_ranger_body' : fam === 'metal' ? 'iron_platebody' : 'arcanesilk_robe_top'}`, fam === 'fabric' ? 'arcanesilk_robe_bottoms' : null, null, null, null, fam === 'hide' ? 'wolfpelt_heavy_cloak' : fam === 'metal' ? 'iron_heavy_cloak' : 'arcanesilk_mage_cape'];
   const inUse = [
-    ...[0, 0.38, 0.63].map((swing) => ({ eq: cloak('cobalt_twohander', 'metal'), swing })), { eq: cloak('iron_battleaxe', 'metal'), walk: 1.57 }, { eq: cloak('iron_battleaxe', 'metal'), run: 4.71 },
-    ...[0.3, 0.7, 2].map((draw) => ({ eq: cloak('yew_longbow'), draw })), { eq: cloak('yew_longbow'), run: 1.57 }, { eq: cloak('yew_crossbow'), walk: 4.71 },
-    ...[2, 0.16, 0.3].map((cast) => ({ eq: cloak('yew_staff_fire', 'fabric'), cast })), { eq: cloak('yew_staff_fire', 'fabric'), run: 1.57 }, { eq: cloak('yew_crossbow'), draw: 0.45 },
+    ...[0, 0.38, 0.63].map((swing) => ({ eq: cloak('cobalt_twohander', 'metal'), swing })), { eq: cloak('iron_battleaxe', 'metal'), walk: 1.57 }, { eq: cloak('iron_battleaxe', 'metal'), walk: 4.71, run: 1 },
+    ...[0.3, 0.7, 2].map((draw) => ({ eq: cloak('yew_longbow'), draw })), { eq: cloak('yew_longbow'), walk: 1.57, run: 1 }, { eq: cloak('yew_crossbow'), walk: 4.71 },
+    ...[2, 0.16, 0.3].map((cast) => ({ eq: cloak('yew_staff_fire', 'fabric'), cast })), { eq: cloak('yew_staff_fire', 'fabric'), walk: 1.57, run: 1 }, { eq: cloak('yew_crossbow'), draw: 0.45 },
   ];
   for (const [n, yaw, sun] of [['side', 1.5708, DAYLIGHT], ['back', 2.6, [5, 7, 8]], ['left', -1.5708, [5, 7, 8]]]) s[`cape_use_${n}`] = wall(inUse.map((it) => ({ ...it })), { cols: 5, dx: 1.5, dz: 2.35, turn: yaw, sun });
+  /* stowed on the back for work, over a cloak of each family */
+  const stowed = [['hide'], ['metal'], ['fabric']].flatMap(([fam]) => ['cobalt_twohander', 'iron_battleaxe', 'yew_longbow', 'yew_crossbow'].map((w) => ({ eq: cloak(w, fam), sling: true })));
+  for (const [n, yaw, sun] of [['side', 1.5708, DAYLIGHT], ['back', 2.7, [5, 7, 8]]]) s[`cape_slung_${n}`] = wall(stowed.map((it) => ({ ...it })), { cols: 4, dx: 1.7, dz: 2.35, turn: yaw, sun });
   return s;
 }
 
@@ -177,7 +207,9 @@ export function studioScenes() {
     mon_side: { items: KINDS.map((mon) => ({ mon })), cols: 4, dx: 3, dz: 3, turn: 1.57, pitch: 0.2 },
     mon_scale: { items: [{ npc: 'trader' }, ...['sheep', 'thornwolf', 'duskbear', 'wyvern', 'void_beast', 'warden'].map((mon) => ({ mon }))], dx: 2.2, turn: 0.6, pitch: 0.2 },
   };
-  Object.assign(s, metalScenes(), mageScenes(), rangedScenes(), capeScenes());
+  Object.assign(s, metalScenes(), mageScenes(), rangedScenes(), stanceScenes(), capeScenes());
+  // the night line-ups again at noon, to show that what helps at night leaves the day alone
+  for (const k of ['metal', 'cloth', 'hide']) s[`${k}_day`] = { ...s[`${k}_night`], hour: 12 };
   for (const mon of KINDS) s[`m_${mon}`] = { items: [{ mon }], turn: 0.7, pitch: 0.3, pad: 1.15 };
   for (const mon of KINDS) s[`s_${mon}`] = { items: [{ mon }], turn: 1.57, pitch: 0.12, pad: 1.15 };
   return s;

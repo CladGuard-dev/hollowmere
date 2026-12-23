@@ -14,7 +14,7 @@ import { borderGeo, scorch } from './border.js';
 import { NET } from './net.ts';
 import { GD, itemDef, drawGearIcon, hex, wornColours } from './gear-art.js';
 import { makeIconArt } from './icons.js';
-import { modelMat, ghostMat, dye, bake, bladeGeo } from './models/kit.js';
+import { modelMat, ghostMat, moonlight, dye, bake, bladeGeo } from './models/kit.js';
 import { creature } from './models/creatures.js';
 import { architecture, LANDMARK } from './models/buildings.js';
 import { interiors } from './models/interiors.js';
@@ -28,6 +28,7 @@ import { poseStaff, RELEASE } from './models/gear/castpose.js';
 import { makeSpells, spellPreview } from './models/spells.js';
 import { poseCarry, poseSwing, twist, letGo } from './models/gear/twohand.js';
 import { wearCape, doffCape, stillCape } from './models/gear/cape.js';
+import { gait, step, sling } from './models/gear/stance.js';
 import { figureParts, shoulderX, HEAD_Y, HIP_Y, KNEE, ELBOW, SHOULDER_Y, CAPE_Y } from './models/figure.js';
 import { builder, PACK } from './models/natkit.js';
 import { makeGround, tuftGeometry, tufts } from './models/ground.js';
@@ -252,7 +253,7 @@ function setZone(danger,level){
   if(!!was===!!danger)return;
   dwui.notice(danger?level:0);if(danger)SFX.wildIn();else SFX.wildOut()}
 function walkTo(x,y){P.act=null;let p=bfs(P.x,P.y,(a,b)=>a===x&&b===y);if(!p)p=bfs(P.x,P.y,(a,b)=>cheb(a,b,x,y)<=1);if(p&&holdAtLine(p,()=>walkTo(x,y))){marks.push({x,y,t:performance.now(),c:'#ffe066'});return}P.path=p||[];if(NET.online)NET.move(x,y,S.run);marks.push({x,y,t:performance.now(),c:'#ffe066'})}
-function interact(x,y,o){const p=bfs(P.x,P.y,(a,b)=>cheb(a,b,x,y)===1&&!(o.t==='spot'&&a!==x&&b!==y));if(!p){msg("You can't reach that.",'bad');return}if(holdAtLine(p,()=>interact(x,y,o)))return;P.path=p;if(NET.online&&ON_SRV(o)){NET.interact(id(x,y));P.act=null;marks.push({x,y,t:performance.now(),c:'#ff5c5c'});return}if(NET.online&&p.length){const k=p[p.length-1];NET.move(k%W,(k/W)|0,S.run)}P.act={type:'obj',x,y,o,t:0};marks.push({x,y,t:performance.now(),c:'#ff5c5c'})}
+function interact(x,y,o){P.work=WORK_AT.has(o.t)?{o,x,y,at:null,t:performance.now()}:null;const p=bfs(P.x,P.y,(a,b)=>cheb(a,b,x,y)===1&&!(o.t==='spot'&&a!==x&&b!==y));if(!p){msg("You can't reach that.",'bad');return}if(holdAtLine(p,()=>interact(x,y,o)))return;P.path=p;if(NET.online&&ON_SRV(o)){NET.interact(id(x,y));P.act=null;marks.push({x,y,t:performance.now(),c:'#ff5c5c'});return}if(NET.online&&p.length){const k=p[p.length-1];NET.move(k%W,(k/W)|0,S.run)}P.act={type:'obj',x,y,o,t:0};marks.push({x,y,t:performance.now(),c:'#ff5c5c'})}
 function netFollow(p){if(NET.online&&p.length){const k=p[p.length-1];NET.move(k%W,(k/W)|0,S.run)}return p}
 function fight(m){P.act={type:'fight',m};P.path=[];marks.push({x:m.x,y:m.y,t:performance.now(),c:'#ff5c5c'})}
 function deplete(x,y,o,to,r){setObj(id(x,y),{t:to,k:o.k});res.push({i:id(x,y),o,r:tickN+r})}
@@ -1003,7 +1004,7 @@ const DAYKEYS=[
  [18.5,0x66463e,0x222644,0x9890c0,0x403234,.68,1.12,.4,0xff8440,2.0],
  [19.75,0x2a2a42,0x0e1228,0x8084bc,0x34323e,.72,1.18,.85,0xa89cd8,.9],
  [21,...NIGHTKEY],[24,...NIGHTKEY]];
-const KC=DAYKEYS.map(k=>[lin(k[1]),lin(k[2]),lin(k[3]),lin(k[4]),lin(k[8])]),WDAY=lin(0x14333c),WNIGHT=lin(0x0a1a2a),MOONC=lin(0x8ca8ec);
+const KC=DAYKEYS.map(k=>[lin(k[1]),lin(k[2]),lin(k[3]),lin(k[4]),lin(k[8])]),WDAY=lin(0x14333c),WNIGHT=lin(0x0a1a2a),MOONC=lin(0x8ca8ec),MOONRIM=lin(0x98a2b8) /* greyer than the moon itself, so dark dyes keep their colour */;
 const skyDome=new THREE.Group();scene.add(skyDome);
 const starMat=new THREE.PointsMaterial({color:0xcdd8ee,size:1.7,sizeAttenuation:false,transparent:true,opacity:0,fog:false,depthWrite:false});
 {const n=700,pos=new Float32Array(n*3);for(let i=0;i<n;i++){const th=Math.random()*Math.PI*2,ph=Math.acos(Math.random()*.96),r=390;pos[i*3]=r*Math.sin(ph)*Math.cos(th);pos[i*3+1]=r*Math.cos(ph)+2;pos[i*3+2]=r*Math.sin(ph)*Math.sin(th)}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));skyDome.add(new THREE.Points(g,starMat))}
@@ -1040,6 +1041,7 @@ function updateSkyCycle(){
     const lift=night*Math.min(1,deep*2);sun.intensity*=1+.34*lift;hemi.intensity*=1+.34*lift;
     renderer.toneMappingExposure*=1+.16*lift;if(grade)grade.uniforms.uExp.value=exp*(1+.16*lift)}
   if(grade)grade.uniforms.uDeep.value=deep;
+  moonlight().value.copy(MOONRIM).multiplyScalar(night*(1+.3*deep)*(useComposer()?1:1.2)); /* figures stay readable (models/kit) */
   winMat.emissiveIntensity=.2+night*1.9;glowMat.color.setRGB(1,.56,.24).multiplyScalar(night*(useComposer()?3.4:1.8));
   starMat.opacity=night*.9;moonMat.opacity=night;moonHalo.material.opacity=night*.14;
   moon.position.setFromSphericalCoords(385,Math.PI/2-THREE.MathUtils.degToRad(me),THREE.MathUtils.degToRad(mAz));moonHalo.position.copy(moon.position);
@@ -1412,14 +1414,14 @@ function settle(f){const meshOf=p=>p.children.find(c=>c.isMesh),e=f.held,elbows=
   if(!e.still)e.still=[joinParts(f.g,legs),...f.arms.map((a,i)=>joinParts(a.sh,[meshOf(a.sh),meshOf(elbows[i])]))];
   const lm=new THREE.Mesh(e.still[0],modelMat());lm.castShadow=lm.receiveShadow=true;f.g.add(lm);for(const l of f.legs)f.g.remove(l.hip);
   f.arms.forEach((a,i)=>{meshOf(a.sh).geometry=e.still[i+1];a.sh.remove(elbows[i])})}
-function figure(c){const g=new THREE.Group(),X=shoulderX(c.female);
+function figure(c){const g=new THREE.Group(),X=shoulderX(c.female);g.rotation.order='YXZ'; /* so a lean is always the way it faces */
   const M=(par,y=0)=>{const m=new THREE.Mesh(undefined,modelMat());m.position.y=y;m.castShadow=m.receiveShadow=true;par.add(m);return m};
   const Pv=(x,y,par=g)=>{const p=new THREE.Group();p.position.set(x,y,0);par.add(p);return p};
   const torso=M(g,HIP_Y),head=M(g,HEAD_Y),skin=[];
   const legs=[-1,1].map(s=>{const hip=Pv(s*.095,HIP_Y),knee=Pv(0,-KNEE,hip);skin.push([M(hip),s<0?'hipL':'hipR'],[M(knee),s<0?'knL':'knR']);return{hip,knee}});
   const arms=[-1,1].map(s=>{const sh=Pv(s*X,SHOULDER_Y),el=Pv(0,-ELBOW,sh);skin.push([M(sh),s<0?'shL':'shR'],[M(el),s<0?'elL':'elR']);sh.rotation.z=s*.07;el.rotation.x=-.25;return{sh,el}});
   skin.push([torso,'torso'],[head,'head']);
-  const f={g,legs,arms,torso,head,female:!!c.female,cape:null,held:null,two:null,bow:null,gripped:false,twisted:0,
+  const f={g,legs,arms,torso,head,female:!!c.female,cape:null,held:null,two:null,bow:null,base:new THREE.Vector3(),slung:false,home:null,gripped:false,twisted:0,
     dress(wear){const e=figGeo(c,wear);if(f.held)figDrop(f.held);f.held=e;for(const[m,k]of skin)m.geometry=e.geo[k];
       if(e.geo.cape){if(!f.cape){f.cape=M(g,CAPE_Y);f.cape.position.z=-.14}f.cape.geometry=e.geo.cape;wearCape(f.cape,legs)}else if(f.cape){doffCape(f.cape);g.remove(f.cape);f.cape=null}},
     release(){doffCape(f.cape);if(f.held){figDrop(f.held);f.held=null}}};
@@ -1758,6 +1760,7 @@ function wornLook(k,slot){
    counted (see figure), the weapon's is shared for good, so nothing here needs freeing when they leave. */
 function equipFigure(f,eq){
   if(f.weapon){f.weapon.parent.remove(f.weapon);f.weapon=null}
+  f.slung=false;
   if(eq[0]){f.weapon=weaponModel(eq[0],f.arms[1].el);f.weapon.visible=true}
   const both=twoHanded(eq[0]),wear={};WEARSLOT.forEach((slot,i)=>{if(slot&&eq[i]&&!(both&&slot==='offhand'))wear[slot]=wornLook(eq[i],slot)}); /* no hand is left for a shield */
   /* a bow or crossbow is refitted to the hand that holds it, and brings a quiver */
@@ -1780,11 +1783,12 @@ function weaponKind(k){
   return{style:e?.style||'melee',wt:e?.weaponType||d.look?.piece||d.wt||'sword',two:!!e?.twoHanded,spd:e?.speedTicks||4}}
 /* one strike, k from 0 to 1 (2 or more: just standing ready) */
 function poseFight(f,w,k,rot,shield){
-  if(f.two&&f.weapon)return poseSwing(f,f.two,k);
-  if(f.bow&&f.weapon)return poseShot(f,k,rot);
+  if(f.two&&f.weapon){poseSwing(f,f.two,k);return step(f,f.two,k,rot)}
+  if(f.bow&&f.weapon){poseShot(f,k,rot);return step(f,f.bow.piece==='crossbow'?'cross':'bow',k,rot)}
   const Lf=f.arms[0],R_=f.arms[1];
   R_.sh.rotation.x=-.75;R_.el.rotation.x=-.9;Lf.sh.rotation.x=shield?-.7:-.5;Lf.el.rotation.x=-.9;
-  if(k>=1)return;
+  const legs=!f.weapon?.userData.staff; /* a caster's footwork is the cast's own (models/gear/castpose) */
+  if(k>=1)return legs&&step(f,'one',k,rot);
   const e=Math.sin(k*Math.PI);
   if(w.style==='ranged'){R_.sh.rotation.x=-1.35;R_.el.rotation.x=-.25;Lf.sh.rotation.x=-1.35;Lf.el.rotation.x=-.25-.75*e;f.g.rotation.y=rot+.25}
   else if(w.style==='magic'){R_.sh.rotation.x=-2.3+1.1*k;R_.el.rotation.x=-.35;Lf.sh.rotation.x=-.8;Lf.el.rotation.x=-.8}
@@ -1792,6 +1796,7 @@ function poseFight(f,w,k,rot,shield){
   else if(w.wt==='axe'||w.wt==='battleaxe'||w.wt==='mace'){const up=k<.45?k/.45:1-(k-.45)/.55;R_.sh.rotation.x=-3+(1-up)*2.4;R_.el.rotation.x=-.25;if(w.two){Lf.sh.rotation.x=R_.sh.rotation.x;Lf.el.rotation.x=-.25;Lf.sh.rotation.z=-.35}}
   else if(w.wt==='spear'){R_.sh.rotation.x=-1.35;R_.el.rotation.x=-1.3+1.25*e;Lf.sh.rotation.x=-1.2;Lf.el.rotation.x=-.6;f.g.position.x+=Math.sin(rot)*.22*e;f.g.position.z+=Math.cos(rot)*.22*e}
   else{const st=Math.abs(Math.sin(k*Math.PI*2));R_.sh.rotation.x=-.6-1*st;R_.el.rotation.x=-1.3+1.2*st}
+  if(legs)step(f,'one',k,rot);
 }
 
 /* monsters */
@@ -1882,14 +1887,32 @@ function placeSun(){_sr.crossVectors(UP,SUN).normalize();_su.crossVectors(SUN,_s
   if(moved||frameN%2===0)renderer.shadowMap.needsUpdate=true}
 let yaw=.55,pitch=.6,dist=10.5,camT=new THREE.Vector3(P.x+.5,0,P.y+.5),lastNow=performance.now();
 const lerpAng=(a,b,t)=>{const d=((b-a+Math.PI)%(Math.PI*2)+Math.PI*2)%(Math.PI*2)-Math.PI;return a+d*t};
-let renderMs=0,pRot=0,frameN=0,walkPhase=0,walkAmt=0,pEx=P.x,pEy=P.y,rEx=null,rEy=null;const V=new THREE.Vector3();
+let renderMs=0,pRot=0,frameN=0,walkPhase=0,walkAmt=0,runAmt=0,pEx=P.x,pEy=P.y,rEx=null,rEy=null;const V=new THREE.Vector3();
 function proj(x,y,z){V.set(x,y,z).project(camera);return V.z<1&&V.z>-1?[(V.x+1)/2*cw,(1-V.y)/2*ch]:null}
 /* 0..1 height of a chopping swing: raised slowly, held a beat, brought down hard. */
 function swingUp(now){const k=now/900%1;if(k<.6){const u=k/.6;return u*u*(3-2*u)}if(k<.7)return 1;const d=Math.min(1,(k-.7)/.14);return 1-d*d}
-function poseWalk(f,ph,amt,busy){f.legs.forEach((l,i)=>{const p=ph+(i?Math.PI:0);l.hip.rotation.x=Math.sin(p)*.55*amt;l.knee.rotation.x=(.05+Math.max(0,Math.cos(p))*.75)*amt});f.arms.forEach((a,i)=>{a.sh.rotation.x=-Math.sin(ph+(i?Math.PI:0))*.42*amt;a.el.rotation.x=-.25-amt*(.2+Math.max(0,-Math.sin(ph+(i?Math.PI:0)))*.35);a.sh.rotation.y=0;a.sh.rotation.z=i?.07:-.07});
-  if(f.twisted)twist(f,0);f.gripped=false;if(f.bow)f.head.rotation.y=0;
-  f.torso.rotation.y=Math.sin(ph)*.08*amt;
-  if(f.two&&f.weapon&&!busy)poseCarry(f,ph,amt);else if(f.bow&&f.weapon&&!busy)carryRanged(f,ph,amt)} /* both hands on it, unless they are needed for work */
+function poseWalk(f,ph,amt,busy,run=0){gait(f,ph,amt,run);f.arms.forEach((a,i)=>{const sn=Math.sin(ph+(i?Math.PI:0)),pump=i&&f.weapon?run*.15:run;a.sh.rotation.x=-sn*(.42+.45*pump)*amt; /* the arm with the blade pumps less, or the point flails */a.el.rotation.x=-.25-amt*(.2+Math.max(0,-sn)*.35*(i&&f.weapon?1-run:1)+pump*.9);a.sh.rotation.y=0;a.sh.rotation.z=i?.07:-.07});
+  if(f.twisted)twist(f,0);f.gripped=false;if(f.bow)f.head.rotation.y=0;f.head.rotation.x=-f.g.rotation.x*.6;
+  f.torso.rotation.y=Math.sin(ph)*(.08+.08*run)*amt;
+  if(f.slung)return;
+  if(f.two&&f.weapon&&!busy)poseCarry(f,ph,amt,run);else if(f.bow&&f.weapon&&!busy)carryRanged(f,ph,amt,run)} /* both hands on it, unless they are needed for work */
+/* Work that wants the hands: the weapon goes on the back until it is done. */
+const WORK_AT=new Set(['tree','rock','spot','flax','fire','campfire','range','furnace','anvil','loom','altar','shrine']),STATIONS=new Set(['fire','campfire','range','furnace','anvil','loom','altar','shrine']);
+function working(now,striking){
+  if(striking||P.path.length||P.act?.type==='fight')return false;
+  if(P.act||(dlg.classList.contains('open')&&(ctx?.startsWith('station:')||ctx?.startsWith('packcraft:'))))return true;
+  const w=P.work;if(!w)return false;
+  if(cheb(P.x,P.y,w.x,w.y)>1){if(w.at!==null)P.work=null;return false}
+  if(w.at===null)w.at=id(P.x,P.y);
+  /* walked off, the thing is used up, or the pack can take no more */
+  if(w.at!==id(P.x,P.y)||obj[id(w.x,w.y)]!==w.o){P.work=null;return false}
+  const t=w.o.t;
+  if(t==='anvil'||t==='loom'||t==='altar'||t==='shrine')return dlg.classList.contains('open');
+  if(!NET.online)return false; /* on your own, P.act says when you are at it */
+  return t==='tree'||t==='rock'||t==='spot'||t==='flax'?S.inv.includes(null):now-w.t<6000;
+}
+/* The server does not say what others are doing; one standing idle by a station is taken to be using it. */
+function atStation(x,y){for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const o=inb(x+i,y+j)&&obj[id(x+i,y+j)];if(o&&STATIONS.has(o.t))return true}return false}
 function frame(now){
   if(!NET.online&&now-lastTick>=TICK){if(now-lastTick>TICK*5)lastTick=now;else lastTick+=TICK;tick();syncObjs()}
   const dt=Math.min(.05,(now-lastNow)/1000);lastNow=now;U.uTime.value=now/1000;frameN++;
@@ -1910,14 +1933,16 @@ function frame(now){
     if(r.sx===undefined||Math.hypot(rx-r.sx,ry-r.sy)>2.5){r.sx=rx;r.sy=ry}
     r.sx+=(rx-r.sx)*fk;r.sy+=(ry-r.sy)*fk;rx=r.sx;ry=r.sy;
     const rd=r.rx===undefined?0:Math.min(.2,Math.hypot(rx-r.rx,ry-r.ry));r.rx=rx;r.ry=ry;
-    r.phase=(r.phase||0)+rd*Math.PI;r.amt=(r.amt||0)+(((r.x!==r.px||r.y!==r.py)?1:0)-(r.amt||0))*Math.min(1,dt*10);
-    r.f.g.position.set(rx+.5,gh(rx,ry)+Math.abs(Math.sin(r.phase))*.05*r.amt,ry+.5);
+    r.phase=(r.phase||0)+rd*Math.PI*(1-.26*(r.run||0));r.amt=(r.amt||0)+(((r.x!==r.px||r.y!==r.py)?1:0)-(r.amt||0))*Math.min(1,dt*10);
+    r.f.g.position.set(rx+.5,gh(rx,ry),ry+.5);
     const mv=r.x!==r.px||r.y!==r.py,k=r.swingT?(now-r.swingT)/r.swingDur:2;
+    if(mv)r.pace=cheb(r.x,r.y,r.px,r.py)>1?1:0;r.run=(r.run||0)+((mv?r.pace:0)-(r.run||0))*Math.min(1,dt*8);
+    if(mv)r.stopped=now;sling(r.f,!mv&&(r.f.two||r.f.bow)&&now-(r.stopped||0)>700&&!(r.swingT&&now-r.swingT<8000)&&atStation(r.x,r.y));
     if(mv)r.rot=lerpAng(r.rot,Math.atan2(r.x-r.px,r.y-r.py),.25);else if(k<1.6&&r.foe)r.rot=lerpAng(r.rot,Math.atan2(r.foe.x-r.x,r.foe.y-r.y),.3);
-    r.f.g.rotation.y=r.rot;r.f.arms[1].sh.rotation.z=.07;poseWalk(r.f,r.phase,r.amt);
+    r.f.g.rotation.y=r.rot;r.f.arms[1].sh.rotation.z=.07;poseWalk(r.f,r.phase,r.amt,false,r.run);
     if(!mv&&k<(r.f.bow?1.75:1.6))poseFight(r.f,weaponKind(r.eq?.[0]),k,r.rot,r.eq?.[6]);
-    if(r.f.weapon&&!r.f.gripped){r.f.weapon.rotation.set(!mv&&k<1.6?r.f.weapon.userData.aim:r.f.weapon.userData.rest,0,0)
-      if(r.f.weapon.userData.staff)poseStaff(r.f,r.amt,r.phase,!mv&&k<1.6?k:null)}}
+    if(r.f.weapon&&!r.f.gripped&&!r.f.slung){r.f.weapon.rotation.set(!mv&&k<1.6?r.f.weapon.userData.aim:r.f.weapon.userData.rest,0,0)
+      if(r.f.weapon.userData.staff)poseStaff(r.f,r.amt,r.phase,!mv&&k<1.6?k:null,r.run)}}
   /* dress a few newcomers a frame, so a crowd arriving at once never stalls one */
   {let n=0;for(const r of remotes.values())if(r.redress){r.redress=false;equipFigure(r.f,r.eq);if(++n>=3)break}}
   const pdx=ex-pEx,pdy=ey-pEy,pDist=Math.hypot(pdx,pdy);pEx=ex;pEy=ey;
@@ -1932,14 +1957,16 @@ function frame(now){
     if(!nr)for(const r of remotes.values()){if(Math.hypot(r.x-d.x,r.y-d.y)<1.6){nr=true;break}}
     if(nr!==!!d.tgt){d.tgt=nr?1:0;if(Math.hypot(ddx,ddy)<7)SFX.door()}
     d.open+=(d.tgt-d.open)*Math.min(1,dt*6);const a=d.open*(d.gate?1.65:1.85);d.hinge.rotation.y=a;if(d.hinge2)d.hinge2.rotation.y=-a}
-  walkPhase+=Math.min(pDist,.2)*Math.PI;
+  const runs=cheb(P.x,P.y,P.px,P.py)>1?1:0;runAmt+=((pDist>.001?runs:0)-runAmt)*Math.min(1,dt*8);
+  walkPhase+=Math.min(pDist,.2)*Math.PI*(1-.26*runAmt); /* a longer stride, so fewer of them */
   walkAmt+=((pDist>.001?1:0)-walkAmt)*Math.min(1,dt*10);
   if(pDist>.004)P.dir=Math.atan2(pdx,pdy);
-  pl.g.position.set(ex+.5,py+Math.abs(Math.sin(walkPhase))*.05*walkAmt,ey+.5);pRot=lerpAng(pRot,P.dir,Math.min(1,dt*14));pl.g.rotation.y=pRot;
+  pl.g.position.set(ex+.5,py,ey+.5);pRot=lerpAng(pRot,P.dir,Math.min(1,dt*14));pl.g.rotation.y=pRot;
   let tool=null;
   const striking=recently(P.netSwing,P.swDur||0); /* online the server says when you strike */
   {
-  poseWalk(pl,walkPhase,walkAmt,P.act&&P.act.type==='obj'&&!P.path.length);pl.torso.scale.y=1+Math.sin(now/600)*.012;
+  sling(pl,working(now,striking));
+  poseWalk(pl,walkPhase,walkAmt,P.act&&P.act.type==='obj'&&!P.path.length,runAmt);pl.torso.scale.y=1+Math.sin(now/600)*.012;
   const a=P.act,R_=pl.arms[1];
   const Lf=pl.arms[0];
   if(striking&&!P.path.length)poseFight(pl,weaponKind(S.eq8[0]),(now-P.swing)/P.swDur,pRot,S.eq8[6]);
@@ -1947,10 +1974,10 @@ function frame(now){
     else if(a.type==='obj'&&a.o){const ty=a.o.t;if(ty==='tree'||ty==='rock'){tool=ty==='tree'?'hatchet':'pick';const s=swingUp(now);R_.sh.rotation.x=-.45-2*s;R_.el.rotation.x=-.25-.6*s;Lf.sh.rotation.x=-.55-1.45*s;Lf.el.rotation.x=-.5-.3*s;Lf.sh.rotation.z=-.3;pl.torso.rotation.y=.22*s-.08}
       else if(ty==='spot'){tool='rod';R_.sh.rotation.x=-1.05+Math.sin(now/600)*.06;R_.el.rotation.x=-.5}else if(ty==='fire'||ty==='range'||ty==='furnace'){R_.sh.rotation.x=pl.arms[0].sh.rotation.x=-1;R_.el.rotation.x=pl.arms[0].el.rotation.x=-.4}}}
   }
-  for(const k in handTools)handTools[k].visible=k===tool;if(wMesh){wMesh.visible=!tool;if(!pl.gripped)wMesh.rotation.set((P.act&&P.act.type==='fight'||striking)&&!P.path.length?wMesh.userData.aim:wMesh.userData.rest,0,0)}
+  for(const k in handTools)handTools[k].visible=k===tool;if(wMesh){wMesh.visible=!tool||pl.slung;if(!pl.gripped&&!pl.slung)wMesh.rotation.set((P.act&&P.act.type==='fight'||striking)&&!P.path.length?wMesh.userData.aim:wMesh.userData.rest,0,0)}
   /* an archer's aim is held between shots, so the bow does not drop and rise again every time */
-  if(pl.bow&&!tool&&!striking&&!P.path.length&&P.act?.type!=='fight'&&recently(P.netSwing,(P.swDur||0)*2))poseFight(pl,weaponKind(S.eq8[0]),2,pRot);
-  if(wMesh?.userData.staff&&!tool)poseStaff(pl,walkAmt,walkPhase,(P.act&&P.act.type==='fight'||striking)&&!P.path.length?(P.swing?(now-P.swing)/P.swDur:2):null);
+  if(pl.bow&&!pl.slung&&!tool&&!striking&&!P.path.length&&P.act?.type!=='fight'&&recently(P.netSwing,(P.swDur||0)*2))poseFight(pl,weaponKind(S.eq8[0]),2,pRot);
+  if(wMesh?.userData.staff&&!tool)poseStaff(pl,walkAmt,walkPhase,(P.act&&P.act.type==='fight'||striking)&&!P.path.length?(P.swing?(now-P.swing)/P.swDur:2):null,runAmt);
   for(const m of mons){const g=m.r.g,dying=m.dead&&m.deadAt&&now-m.deadAt<900;g.visible=(!m.dead||dying)&&m.near!==false;if(!g.visible)continue;if(dying){const k=(now-m.deadAt)/900;g.rotation.z=k*1.4;g.position.y=gh(m.x,m.y)-k*.6;continue}g.rotation.z=0;const mx=m.px+(m.x-m.px)*t,my=m.py+(m.y-m.py)*t;const lung=m.lungeT&&now-m.lungeT<280?Math.sin((now-m.lungeT)/280*Math.PI)*.16:0;g.position.set(mx+.5+Math.sin(m.rot||0)*lung,gh(mx,my),my+.5+Math.cos(m.rot||0)*lung);const mv=m.x!==m.px||m.y!==m.py;
     const tr=m.ag?Math.atan2(P.x-m.x,P.y-m.y):mv?Math.atan2(m.x-m.px,m.y-m.py):m.rot;m.rot=lerpAng(m.rot,tr,.15);g.rotation.y=m.rot;
     const lg=m.hitAt&&now-m.hitAt<300?Math.sin((now-m.hitAt)/300*Math.PI):0;g.position.x+=Math.sin(m.rot)*lg*.28;g.position.z+=Math.cos(m.rot)*lg*.28;const r=m.r,ph=now/110+m.sx;
@@ -2138,15 +2165,16 @@ function studioModel(it){
   let f;
   if(it.npc)f=figure(typeof it.npc==='string'?NPCLOOK[it.npc]:it.npc);
   else{const l={...DEFLOOK,...(it.look||{})};S.look=l;S.eq8=Array(8).fill(null);(it.eq||[]).forEach((k,i)=>{if(k){ensureItem(k);S.eq8[i]=k}});setMyFigure(lookToFig(l));f=pl}
-  if((it.run??it.walk)!==undefined)poseWalk(f,it.run??it.walk,1);
+  f.base.set(0,0,0);f.g.position.set(0,0,0);f.g.rotation.set(0,0,0);if(it.sling)sling(f,true);
+  poseWalk(f,it.walk||0,it.walk!==undefined?1:0,false,it.run||0);
   if(it.aim&&wMesh&&!f.two)wMesh.rotation.x=wMesh.userData.aim;
   if(it.swing!==undefined)poseFight(f,weaponKind(it.eq[0]),it.swing,0);
   if(it.aim||it.draw!==undefined)poseFight(f,weaponKind(it.eq[0]),it.draw??2,0);
   if(it.pose)for(const[n,v]of Object.entries(it.pose)){const [a,i,p]=n.split('.');f[a][+i][p].rotation.x=v}
-  if(f.weapon?.userData.staff)poseStaff(f,(it.run??it.walk)!==undefined?1:0,it.run??it.walk??0,it.cast??null);
-  const g=it.npc?f.g:f.g.clone(true);if(!it.npc){g.position.set(0,0,0);g.rotation.set(0,f.bow&&(it.aim||it.draw!==undefined)?f.g.rotation.y:0,0)}
-  if(f.cape)stillCape(g.children[f.g.children.indexOf(f.cape)],f.legs,it.run!==undefined?3.3:it.walk!==undefined?1.67:0,it.run??it.walk??0,f.cape);
-  return g}
+  if(f.weapon?.userData.staff)poseStaff(f,it.walk!==undefined?1:0,it.walk||0,it.cast??null,it.run||0);
+  return it.npc?f.g:(()=>{const g=f.g.clone(true);if(it.swing===undefined&&!(f.bow&&(it.aim||it.draw!==undefined)))g.rotation.y=0;
+    if(f.cape)stillCape(g.children[f.g.children.indexOf(f.cape)],f.legs,it.walk===undefined?0:it.run?3.3:1.67,it.walk||0,f.cape);
+    return new THREE.Group().add(g)})() /* wrapped: the stage places it, and the stance keeps its own offset inside */}
 globalThis.__dbg={stream,scene,camera,renderer};
 globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,houses:HOUSES,
   pose(o){cullNow=true;if(o.x!==undefined){P.x=P.px=o.x;P.y=P.py=o.y;P.path=[];rEx=null;camT.set(o.x+.5,gh(o.x+.5,o.y+.5),o.y+.5)}if(o.yaw!==undefined)yaw=o.yaw;if(o.pitch!==undefined)pitch=o.pitch;if(o.dist!==undefined)dist=o.dist;
@@ -2169,6 +2197,10 @@ globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,house
   wear(list){S.eq8=Array(8).fill(null);list.forEach((k,i)=>{if(k){ensureItem(k);S.eq8[i]=k}});syncEqMirror();updateGear();render()},
   /* meshes in one other player's figure: its draw calls before shadows */
   note(){dwui.notice(S.deepLevel||0)},
+  /* stands beside the nearest thing of a kind and sets to work on it, as a tap would */
+  work(type){let b=null,bd=1e9;for(let j=-30;j<=30;j++)for(let i=-30;i<=30;i++){const x=P.x+i,y=P.y+j,o=inb(x,y)&&obj[id(x,y)],d=Math.hypot(i,j);if(o&&o.t===type&&d<bd){bd=d;b={x,y,o}}}
+    if(!b)return false;const at=[[0,1],[1,0],[-1,0],[0,-1]].map(([i,j])=>[b.x+i,b.y+j]).find(([x,y])=>passable(x,y));if(!at)return false;
+    P.x=P.px=at[0];P.y=P.py=at[1];rEx=null;camT.set(P.x+.5,gh(P.x,P.y),P.y+.5);P.dir=pRot=Math.atan2(b.x-P.x,b.y-P.y);interact(b.x,b.y,b.o);P.path=[];if(type==='anvil'){P.act=null;dlg.classList.add('open')}return true},
   drawsOf(n){let c=0;[...remotes.values()][n].f.g.traverse(o=>{if(o.isMesh&&o.visible)c++});return c},
 
   walk(x,y){P.x=P.px=x;P.y=P.py=y;P.path=[];rEx=null},
@@ -2300,6 +2332,7 @@ function onGame(p){
   if(p.t==='hp'){S.hp=p.hp;render();return}
   if(p.t==='died'){SFX.die();P.path=[];P.act=null;P.x=P.px=p.x;P.y=P.py=p.y;return}
   if(p.t==='items'){S.inv=Array(28).fill(null);for(const[sl,k,q]of p.inv){ensureItem(k);S.inv[sl]={id:k,n:q}}
+    if(P.work)P.work.t=performance.now();
     S.eq8=Array(8).fill(null);for(const[sl,k]of p.equip){ensureItem(k);if(sl>=0&&sl<8)S.eq8[sl]=k}syncEqMirror();
     S.tools={hatchet:-1,pick:-1};render();
     if(ctx==='bank')openBank();
