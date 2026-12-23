@@ -68,9 +68,9 @@ export function fit(cape, legs, quiverAtHip, female) {
   if (quiverAtHip) {
     const near = (x, x0, x1) => Math.max(0, Math.min(1, (x - x0) / 0.09, (x1 - x) / 0.09)), shift = female ? 0.012 : 0;
     for (let i = 0; i < a.length; i += 3) {
-      const x = a[i] + shift, y = a[i + 1] + CAPE_Y, z = a[i + 2] - 0.14;
-      const over = near(x, -0.36, -0.01) * Math.max(0, Math.min(1, (1.34 - y) / 0.2, (y - 0.42) / 0.14));
-      if (over > 0) a[i + 2] += Math.min(0, -0.305 - z) * over;
+      const x = a[i] + shift, y = a[i + 1] + CAPE_Y;
+      const over = near(x, -0.38, 0.02) * Math.max(0, Math.min(1, (1.34 - y) / 0.2, (y - 0.42) / 0.14));
+      if (over > 0) a[i + 2] -= 0.1 * over; // both faces together, so it keeps its thickness
     }
     cape.computeVertexNormals();
   }
@@ -82,12 +82,14 @@ export function fit(cape, legs, quiverAtHip, female) {
     if (Math.abs(a[i]) < 0.19 && d > 0.3) { const k = Math.min(11, d / 0.1 | 0); if (a[i + 2] > rest[k]) rest[k] = a[i + 2]; }
   }
   for (let k = 0; k < 12; k++) if (rest[k] === -1) rest[k] = rest[k - 1] ?? -0.04;
-  // the rearmost point of each leg segment at each height, in that bone's own space
+  // the rearmost point of each leg segment at each height, in that bone's own space; long faces (a robe's skirt)
+  // are sampled along their edges too, not just at their corners
   const rear = (g) => {
     const q = g.attributes.position.array, bins = new Map();
-    for (let i = 0; i < q.length; i += 3) {
-      const k = Math.round(q[i + 1] / 0.07), had = bins.get(k);
-      if (!had || q[i + 2] < had[1]) bins.set(k, [q[i + 1], q[i + 2], q[i]]);
+    const note = (x, y, z) => { const k = Math.round(y / 0.07), had = bins.get(k); if (!had || z < had[1]) bins.set(k, [y, z, x]); };
+    for (let i = 0; i < q.length; i += 9) for (let c = 0; c < 3; c++) {
+      const j = i + c * 3, m = i + (c + 1) % 3 * 3;
+      for (let t = 0; t < 1; t += 0.25) note(q[j] + (q[m] - q[j]) * t, q[j + 1] + (q[m + 1] - q[j + 1]) * t, q[j + 2] + (q[m + 2] - q[j + 2]) * t);
     }
     return [...bins.values()].flat();
   };
@@ -110,7 +112,7 @@ export const sway = () => ({ u: { x: 0, y: 0, z: 0.006, w: 0 }, swing: 0, spin: 
 /** Where a point of the cape is once bent, in cape space. The shader does exactly this. */
 export function bend(x, y, z, u, out) {
   const d = Math.max(0, -y - 0.03), w = side(x);
-  const a = (u.x + (u.y - u.x) * w) * reach(d) + u.z * Math.sin(u.w - d * 7 + x * 9) * d;
+  const a = (u.x + (u.y - u.x) * w) * reach(d) + u.z * Math.sin(u.w - d * 5 + x * 4) * d;
   const c = Math.cos(a), s = Math.sin(a);
   out[0] = x; out[1] = c * y - s * z; out[2] = s * y + c * z;
   return out;
@@ -134,7 +136,7 @@ function clear(fitted, legs, capeZ, turn, ripple, out) {
         const x = ct * px - st * pz, z = st * px + ct * pz - 0.02, far = Math.hypot(py, z);
         if (-py < 0.3 || far > fitted.len + 0.05 || Math.abs(x) > 0.34) continue;
         const d = Math.min(far, fitted.len);
-        const need = (Math.atan2(-z, -py) - Math.atan2(-fitted.rest[Math.min(11, d / 0.1 | 0)], d)) / Math.max(0.2, reach(d - 0.03)) + ripple;
+        const need = (Math.atan2(-z, -py) - Math.atan2(-fitted.rest[Math.min(11, d / 0.1 | 0)], d)) / Math.max(0.2, reach(d - 0.03)) + ripple + 0.012;
         const w = side(x);
         // a point near the middle holds both sides out
         if (w < 0.85 && need > out[0]) out[0] = need;
@@ -158,20 +160,23 @@ export function step(state, dt, speed, fitted, legs, capeZ = -0.14, turn = 0, ti
     state.spin += ((target - state.swing) * 38 - state.spin * 7.5) * h;
     state.swing += state.spin * h;
   }
-  u.z = 0.007 + Math.min(0.1, v * 0.028);
+  u.z = 0.007 + Math.min(0.06, v * 0.018);
   u.w = (u.w + dt * (1.6 + v * 3.6)) % (Math.PI * 2);
   // standing, a slow breath; the sine keeps it from ever reaching into the body
   const own = Math.max(0, state.swing) + (1 + Math.sin(time * 1.7)) * 0.008;
   clear(fitted, legs, capeZ, turn, u.z * 0.8, need);
   u.x = Math.min(MAX, Math.max(own, need[0]));
   u.y = Math.min(MAX, Math.max(own, need[1]));
+  // the middle of the cloth takes the mean of the two sides, so they may not differ by much (a robe meets there)
+  u.x = Math.max(u.x, u.y - 0.03);
+  u.y = Math.max(u.y, u.x - 0.03);
   return state;
 }
 
 /* ---------- on a figure ---------- */
 const BEND = `
   {float d=max(0.,-transformed.y-.03);
-  float a=mix(uCape.x,uCape.y,smoothstep(-.1,.1,transformed.x))*smoothstep(0.,.55,d)+uCape.z*sin(uCape.w-d*7.+transformed.x*9.)*d;
+  float a=mix(uCape.x,uCape.y,smoothstep(-.1,.1,transformed.x))*smoothstep(0.,.55,d)+uCape.z*sin(uCape.w-d*5.+transformed.x*4.)*d;
   float c=cos(a),s=sin(a);
   transformed.yz=vec2(c*transformed.y-s*transformed.z,s*transformed.y+c*transformed.z);}`;
 function bent(shader) {
