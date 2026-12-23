@@ -1,6 +1,6 @@
 /* The one report dialog, used by the game (inspect, long-press menu, chat, forum) and the website forum.
    The server decides everything: this only collects a reason and an optional note. */
-import { REPORT_REASONS, REPORT_NOTE_MAX } from '@hollowmere/shared';
+import { REPORT_REASONS, REPORT_NOTE_MAX } from '@hollowmere/shared/reports';
 
 const CSS = `
 #rpt{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:12px;background:#000b}
