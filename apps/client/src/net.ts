@@ -49,7 +49,8 @@ function open() {
     else if (p.t === 'error') handlers.error(p.code, p.message);
     else if (handlers.game && p.t !== 'pong') handlers.game(p);
     if (p.t === 'kick') {
-      wantOnline = p.reason !== 'logged_in_elsewhere';
+      // Neither of these should come straight back: another device has the character, or staff sent it away.
+      wantOnline = p.reason !== 'logged_in_elsewhere' && p.reason !== 'kicked_by_staff';
       // Nothing more is coming on this socket; letting its close run too would report the same thing twice.
       if (!wantOnline && ws === sock) { ws = null; NET.online = false; sock.close(); }
       handlers.closed(p.reason);

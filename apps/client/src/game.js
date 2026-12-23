@@ -714,7 +714,10 @@ function openAdmin(focus){if(!NET.online)return;ctx='admin';
   },true)}
 /* Online trading: the server holds offers in escrow; both sides must confirm. */
 let tradeState=null;
-function openTradeRequest(p){dialog(`<h2>Trade</h2><p>${esc(p.partner)} wants to trade with you.</p><div class="row"><button data-tacc="1" class="sel">Accept</button><button data-tdec="1">Decline</button></div>`,()=>{box.querySelectorAll('[data-tacc]').forEach(b=>b.onclick=()=>NET.trade('accept'));box.querySelectorAll('[data-tdec]').forEach(b=>b.onclick=()=>{NET.trade('decline');closeDlg()})})}
+function openTradeRequest(p){
+  /* not under the opening story, where it could not be seen */
+  if($('intro').classList.contains('open')){setTimeout(()=>{if(tradeState===p)openTradeRequest(p)},500);return}
+  dialog(`<h2>Trade</h2><p>${esc(p.partner)} wants to trade with you.</p><div class="row"><button data-tacc="1" class="sel">Accept</button><button data-tdec="1">Decline</button></div>`,()=>{box.querySelectorAll('[data-tacc]').forEach(b=>b.onclick=()=>NET.trade('accept'));box.querySelectorAll('[data-tdec]').forEach(b=>b.onclick=()=>{NET.trade('decline');closeDlg()})})}
 function openTrade(){const st=tradeState;if(!st)return;ctx='trade';
   const offerRows=S.inv.map((s,sl)=>{if(!s)return'';ensureItem(s.id);const d=I[s.id];if(d.gd&&d.gd.tradeable===false)return'';return`<div class="li"><img src="${icon(s.id)}" alt=""><span>${esc(d.n)}${s.n>1?' ×'+s.n:''}</span><button data-toffer="${sl}">Offer 1</button>${s.n>1?`<button data-tofferall="${sl}">Offer all</button>`:''}</div>`}).join('');
   const list=(arr,rem)=>arr.map(([k,q],i)=>{ensureItem(k);return`<div class="li"><img src="${icon(k)}" alt=""><span>${esc(I[k].n)}${q>1?' ×'+q:''}</span>${rem?`<button data-trem="${i}">Take back</button>`:''}</div>`}).join('')||'<p class="muted">Nothing yet.</p>';
@@ -1948,7 +1951,8 @@ function working(now,striking){
 function atStation(x,y){for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const o=inb(x+i,y+j)&&obj[id(x+i,y+j)];if(o&&STATIONS.has(o.t))return true}return false}
 function frame(now){
   /* offlineMons means "the server owns the world": it stays set while reconnecting, when nothing local may run */
-  if(!NET.online&&!offlineMons&&now-lastTick>=TICK){if(now-lastTick>TICK*5)lastTick=now;else lastTick+=TICK;tick();syncObjs()}
+  /* nor does the offline game run behind the start screen */
+  if(!NET.online&&!offlineMons&&now-lastTick>=TICK&&!$('login').classList.contains('open')){if(now-lastTick>TICK*5)lastTick=now;else lastTick+=TICK;tick();syncObjs()}
   const dt=Math.min(.05,(now-lastNow)/1000);lastNow=now;U.uTime.value=now/1000;frameN++;
   const t0=(now-lastTick)/TICK;let t=Math.min(1,t0);
   if(t0>1&&(P.x!==P.px||P.y!==P.py))t=Math.min(t0,1.35); /* late tick: keep gliding instead of freezing mid-step */
@@ -2409,7 +2413,8 @@ function onGame(p){
   else if(p.t==='trade'){tradeState=p;if(p.state==='requested')openTradeRequest(p);else if(p.state==='open')openTrade();else{closeDlg();tradeState=null;if(p.state==='declined')msg(p.partner+' does not want to trade.','bad');else if(p.state==='cancelled')msg('The trade was cancelled.','bad')}}
   else if(p.t==='quests'){srvQuests=p;track();if(askLook){askLook=false;const begin=()=>{if(NET.online)openCreate()};
     /* the opening story is for someone who has not begun it, not a veteran who never picked a look */
-    if(p.story&&!p.story.past.length&&!p.story.done)intro(begin);else begin()}}
+    const told='hm_told_'+myId;let heard=false;try{heard=!!localStorage.getItem(told)}catch(e){} /* once a device, though nothing has been done yet */
+    if(!heard&&p.story&&!p.story.past.length&&!p.story.done)intro(()=>{try{localStorage.setItem(told,'1')}catch(e){}begin()});else begin()}}
   else if(p.t==='patch')openPlant(p.objectId);
   else if(p.t==='patches'){patchState=new Map(p.list.map(([i,c,pa,ra])=>[i,{crop:c,plantedAt:pa,readyAt:ra}]));paintPatches()}
   else if(p.t==='skills'){for(const k in p.xp)S.sk[k]=p.xp[k];S.hp=p.hp;render()}
@@ -2446,10 +2451,10 @@ const handlers={game:onGame,
     tick();P.px=ox;P.py=oy;remoteTick(t);lastTick=performance.now();syncObjs()},
   chat(from,ch,text){msg(`${ch==='global'?'[World] ':''}${from}: ${text}`,'chat');if(ch!=='system')setBubble(from,text)},
   error(code,m){if(code==='cannot_move'){P.path=[];P.act=null}msg(m,'bad')},
-  closed(r){if(r!=='reconnecting')inSession=false;closeForum();$('netst').textContent=r==='reconnecting'?'Reconnecting…':'Offline';$('netst').className=r==='reconnecting'?'wait':'';const ab=$('adminbtn');if(ab)ab.style.display='none';myBubble=null;const ls=$('lsrv');if(ls){ls.classList.remove('on');ls.querySelector('b').textContent=r==='reconnecting'?'Reconnecting':'Offline'}if(r!=='reconnecting'){$('chatin').hidden=true;for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();goOfflineMons();S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');syncObjs();try{load(JSON.parse(blank));load(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){}render();msg(r==='logged_in_elsewhere'?'You logged in somewhere else.':'Disconnected from the server. You can keep playing offline.','bad')}}};
+  closed(r){if(r!=='reconnecting')inSession=false;closeForum();$('netst').textContent=r==='reconnecting'?'Reconnecting…':'Offline';$('netst').className=r==='reconnecting'?'wait':'';const ab=$('adminbtn');if(ab)ab.style.display='none';myBubble=null;const ls=$('lsrv');if(ls){ls.classList.remove('on');ls.querySelector('b').textContent=r==='reconnecting'?'Reconnecting':'Offline'}if(r!=='reconnecting'){$('chatin').hidden=true;for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();goOfflineMons();S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');syncObjs();try{load(JSON.parse(blank));load(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){}render();msg(r==='logged_in_elsewhere'?'You logged in somewhere else.':r==='kicked_by_staff'?'Staff have disconnected you. You can log in again unless your account is banned.':'Disconnected from the server. You can keep playing offline.','bad')}}};
 $('chatin').addEventListener('keydown',e=>{if(e.key!=='Enter')return;const v=e.target.value.trim();if(!v)return;if(v==='/give'&&NET.online&&myRole==='admin'){e.target.value='';openAdmin('give');return}const g=v.startsWith('/g ');NET.chat(g?v.slice(3):v,g?'global':'local');e.target.value=''});
 function closeLogin(){$('login').classList.remove('open')}
-function openNews(){dialog(`<h2>Wyrdmere News</h2><p><b style="color:var(--gold)">Wyrdmere is live.</b> The realm is open: create an account, confirm your email, and your character saves on the server — log in on any device and carry on where you left off.</p><p class="muted">Latest changes: characters have been rebuilt with shaped bodies, woven cloth and proper faces, and the townsfolk now dress their roles — the captain wears mail with sword and shield, the smith has his apron, the trader carries a pack, and farmers have straw hats and pitchforks. You now face the way you walk and strides match the ground, chat appears above characters' heads, staff have an admin panel with an item catalogue, and the login screen and panels have this new wood-and-gold look.</p>`,null)}
+function openNews(){dialog(`<h2>Wyrdmere News</h2><p><b style="color:var(--gold)">Wyrdmere is live.</b> The realm is open: create an account, confirm your email, and your character saves on the server — log in on any device and carry on where you left off.</p><p><b>The great widening.</b> The realm is many times larger, with the same towns and villages spread across it, so everyone wakes in Hollowmere. Your items, bank and levels are safe, and anything you had growing is back in your bank as seed.</p><p><b>The Deepwild lies north.</b> Skull signs mark the line. Past it other players can attack you, and it grows deadlier the further you go.</p><p class="muted">Also new: every weapon and suit of armour redrawn, two-handed fighting, furnished buildings, new woods and wilds, and pictures of the real items in your pack.</p>`,null)}
 const lnb=$('lnews');if(lnb)lnb.onclick=()=>openNews();
 /* the start screen says whether the server is up before anyone has logged in */
 NET.up().then(ok=>{const ls=$('lsrv');if(ls&&ok){ls.classList.add('on');ls.querySelector('b').textContent='Online'}});

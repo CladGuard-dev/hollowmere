@@ -8,7 +8,6 @@ export function makeWorldMap({ url, world, where, target }) {
   let canvas = null, g = null, cw = 1, ch = 1;
   let zoom = 1, cx = world.W / 2, cy = world.H / 2; // zoom 1 fits the whole map; cx, cy in tiles
   img.onload = () => draw();
-  img.src = url;
 
   const fit = () => Math.min(cw / world.W, ch / world.H);
   const scale = () => fit() * zoom;
@@ -58,6 +57,7 @@ export function makeWorldMap({ url, world, where, target }) {
     if (!canvas || !canvas.isConnected) return;
     const r = canvas.getBoundingClientRect();
     if (!r.width) return;
+    if (!img.src) img.src = url; // a big picture, so only fetched once someone opens the map
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     cw = r.width;
     ch = r.height;
