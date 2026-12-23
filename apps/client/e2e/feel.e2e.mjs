@@ -51,6 +51,7 @@ try {
     const cid = `(SELECT c.id FROM characters c JOIN accounts a ON a.id = c.account_id WHERE a.display_name = '${u.name}')`;
     sql(`UPDATE characters SET x = ${at[0]}, y = ${at[1]}, hitpoints = 40 WHERE id = ${cid}`);
     for (const [skill, xp] of Object.entries(SKILLS)) sql(`INSERT INTO character_skills (character_id, skill, xp) VALUES (${cid}, '${skill}', ${xp}) ON CONFLICT (character_id, skill) DO UPDATE SET xp = ${xp}`);
+    sql(`DELETE FROM character_deeds WHERE deed = 'E00'`); // a village character, not a newcomer
     sql(`DELETE FROM item_slots WHERE character_id = ${cid}`);
     for (const [slot, [container, item, qty]] of pack.entries()) sql(`INSERT INTO item_slots (character_id, container, slot, item_key, qty) VALUES (${cid}, '${container}', ${container === 'equipment' ? 0 : slot}, '${item}', ${qty})`);
 

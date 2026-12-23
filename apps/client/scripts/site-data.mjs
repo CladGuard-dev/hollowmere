@@ -3,7 +3,7 @@
 // test/site-data.test.js runs the same functions and fails when the committed files have gone stale.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { loadGameData, METALS, WOODS, HIDES, FABRICS, TIER_LEVELS } from '@hollowmere/game-data';
-import { teleportTable, INVENTORY_SLOTS, BANK_SLOTS, TICK_MS, RUN_TILES_PER_TICK, DEEPWILD_TELEPORT_MAX_LEVEL, xpForLevel, levelForXp, teleportXp, combatXp, hitpointsXp, BELT_ALL, showStat } from '@hollowmere/shared';
+import { teleportTable, INVENTORY_SLOTS, BANK_SLOTS, TICK_MS, RUN_TILES_PER_TICK, DEEPWILD_TELEPORT_MAX_LEVEL, xpForLevel, levelForXp, teleportXp, combatXp, hitpointsXp, BELT_ALL, showStat, LISTING_SLOTS, EXCHANGE_TAX_TEXT, STANDING } from '@hollowmere/shared';
 import { World, spawnMonsters, deepwildLevel, DEEPWILD_BAND, loadWorld, hallOf } from '@hollowmere/world';
 
 const source = (path) => readFileSync(new URL(`../../server/src/${path}`, import.meta.url), 'utf8');
@@ -151,7 +151,8 @@ export function guideBlocks() {
   const gem = +inCode('engine/gameplay.ts', /GEM_CHANCE = 1 \/ (\d+)/);
   const found = inCode('engine/gameplay.ts', /const bonus = s\.type === 'city' \? (\d+ : s\.type === 'town' \? \d+ : \d+)/).match(/\d+/g).map(Number);
   const tradeReach = +inCode('engine/gameplay.ts', /> (\d+)\) return this\.say\(p, 'They are too far away/);
-  const listings = +inCode('engine/gameplay.ts', /mine\.length >= (\d+)\) return/);
+  inCode('engine/gameplay.ts', /(mine\.length >= slots)\) return/);
+  const listings = LISTING_SLOTS.trusted;
   const tpXp = teleportXp(0); // a teleport pays this plus the level it needs
   inCode('engine/combat.ts', /(const lost = Math\.floor\(coins \/ 2\))/);
   inCode('engine/combat.ts', /(this\.combatLevel\(d\.xp\) < m\.def\.combatLevel \* 2)/);
@@ -172,7 +173,7 @@ export function guideBlocks() {
     coins: kit.find((k) => k[0] === 'coins')[1], settlements: map.places.length, quest: quest.name,
     run: RUN_TILES_PER_TICK === 2 ? 'twice' : `${RUN_TILES_PER_TICK} times`,
     gem, private: secs(priv), public: secs(pub), fight: Math.round(fight * TICK_MS / 1000), tpMax: DEEPWILD_TELEPORT_MAX_LEVEL,
-    band: DEEPWILD_BAND, deepest: map.deepest, tradeReach, listings, tpXp, styleXp, hpXp,
+    band: DEEPWILD_BAND, deepest: map.deepest, tradeReach, listings, newListings: LISTING_SLOTS.fresh, tax: EXCHANGE_TAX_TEXT, standingRenown: STANDING.renown, standingTotal: STANDING.totalLevel, tpXp, styleXp, hpXp,
     crit: Math.round(crit * 100), pierceMace: Math.round(pierceMace * 100), pierceBolt: Math.round(pierceBolt * 100),
     weak: Math.round((weak - 1) * 100), resist: Math.round((1 - resist) * 100),
     foundCity: found[0], foundTown: found[1], foundVillage: found[2],

@@ -10,7 +10,7 @@ export const REACH = { touch: 28, mouse: 10 };
 export const AIM = {
   tree: [0.4, 1.2, 2], rock: [0.35], spot: [0.1], flax: [0.4], patch: [0.1],
   npc: [0.3, 0.8, 1.3], fire: [0.3], range: [0.5], furnace: [0.6], anvil: [0.4], loom: [0.7], altar: [0.6], shrine: [0.8],
-  chest: [0.35], booth: [0.8], board: [1], hearth: [0.4],
+  chest: [0.35], booth: [0.8], board: [1], hearth: [0.4], gate: [0.5, 1.2], dummy: [0.8],
 };
 export const DOOR_AIM = [0.5, 1.2];
 
