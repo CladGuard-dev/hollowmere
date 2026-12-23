@@ -1,0 +1,55 @@
+name: Back up the database
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * *' # every night, 03:17 UTC
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-db
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      # A throwaway database, only for the restore test.
+      scratch:
+        image: postgres:18-alpine
+        env: { POSTGRES_PASSWORD: scratch }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: superfly/flyctl-actions/setup-flyctl@bbcd1a56a152a17ba6a0f72011ea586b7364cbaa # master as of 2026-12-22
+      - name: Install the Postgres 18 tools
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-18
+          echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
+      - name: Back up and test the restore
+        env:
+          # FLY_BACKUP_TOKEN is only needed if the deploy token cannot reach the database app.
+          FLY_API_TOKEN: ${{ secrets.FLY_BACKUP_TOKEN || secrets.FLY_API_TOKEN }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          S3_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          BACKUP_BUCKET: wyrdmere-db-backups
+          RESTORE_URL: postgres://postgres:scratch@localhost:5432/postgres
+        run: |
+          # The server already holds the database address, so there is no password to copy anywhere.
+          url="$(flyctl ssh console -a hollowmere-server -C 'printenv DATABASE_URL' | tr -d '\r' | grep -m1 -E '^postgres(ql)?://')"
+          echo "::add-mask::$url"
+          [ -n "$url" ] || { echo "Could not read DATABASE_URL from the game server"; exit 1; }
+          DATABASE_URL="$(python3 deploy/backup/local_url.py "$url" 15432)"
+          echo "::add-mask::$DATABASE_URL"
+          export DATABASE_URL
+          flyctl proxy 15432:5432 -a hollowmere-db > /tmp/proxy.log 2>&1 &
+          for _ in $(seq 30); do pg_isready -q -h 127.0.0.1 -p 15432 && break; sleep 2; done
+          pg_isready -h 127.0.0.1 -p 15432 || { cat /tmp/proxy.log; exit 1; }
+          deploy/backup/backup.sh
