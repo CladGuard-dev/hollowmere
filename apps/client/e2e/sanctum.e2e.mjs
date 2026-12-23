@@ -52,6 +52,7 @@ try {
     if (r.error) throw new Error(`sign-up failed: ${JSON.stringify(r)}`);
     await api('/auth/verify-email', { token: await token(u.email) });
     const cid = `(SELECT c.id FROM characters c JOIN accounts a ON a.id = c.account_id WHERE a.display_name = '${u.name}')`;
+    sql(`DELETE FROM character_deeds WHERE character_id = ${cid} AND deed = 'E00'`); // not a new arrival: skip the courtyard
     sql(`UPDATE characters SET x = ${at[0]}, y = ${at[1]}, hitpoints = 99 WHERE id = ${cid}`);
     for (const [skill, xp] of Object.entries(SKILLS)) sql(`INSERT INTO character_skills (character_id, skill, xp) VALUES (${cid}, '${skill}', ${xp}) ON CONFLICT (character_id, skill) DO UPDATE SET xp = ${xp}`);
     sql(`DELETE FROM item_slots WHERE character_id = ${cid}`);
