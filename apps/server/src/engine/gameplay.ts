@@ -839,9 +839,23 @@ export class Gameplay {
     if (c.kind === 'have' && this.countHeld(d, c.item) >= c.qty) return this.completeStep(p, d);
   }
 
+  private canTask(d: PlayerData, stat: string): boolean {
+    const has = (skill: string, level: number) => this.level(d, skill) >= level;
+    if (stat.startsWith('kill_')) {
+      const npc = this.game.npcs.find((n) => `kill_${n.key}` === stat);
+      return !npc || npc.combatLevel <= this.combat.combatLevel(d.xp) * 2;
+    }
+    const node = this.game.nodes.find((n) => `gather_${n.key}` === stat);
+    if (node) return has(node.skill, node.level);
+    const recipe = this.game.recipes.find((r) => r.key === stat);
+    // Including whatever has to be gathered to make it.
+    return !recipe || (has(recipe.skill, recipe.level) && recipe.inputs.every((i) => this.game.nodes.filter((n) => n.product === i.item).every((n) => has(n.skill, n.level))));
+  }
+
   private rollTask(d: PlayerData, slot: number): TaskRow {
     const avoid = new Set(d.tasks.filter((t) => t.slot !== slot).map((t) => t.stat));
-    const pool = this.game.taskTemplates.filter((t) => !avoid.has(t.stat));
+    // Only work this character can do today: a swap costs renown, so an impossible task would sit for good.
+    const pool = this.game.taskTemplates.filter((t) => !avoid.has(t.stat) && this.canTask(d, t.stat));
     const tpl = pool[Math.floor(this.rand() * pool.length)] ?? this.game.taskTemplates[0]!;
     const n = tpl.min + Math.floor(this.rand() * (tpl.max - tpl.min + 1));
     return { slot, stat: tpl.stat, n, base: d.counters.get(tpl.stat) ?? 0, text: tpl.text.replace('{n}', String(n)), coins: tpl.coinsPer * n, xp: tpl.xpPer * n, skill: tpl.skill, renown: tpl.renown };

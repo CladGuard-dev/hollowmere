@@ -60,7 +60,8 @@ function besideObject(match: (t: string, k?: string) => boolean) {
 }
 function emptyGround() {
   const s = world.spawn;
-  const path = world.findPath(s.x, s.y, (x, y) => world.passable(x, y) && Math.max(Math.abs(x - s.x), Math.abs(y - s.y)) >= 3, 5000)!;
+  const altarNear = (x: number, y: number) => [-2, -1, 0, 1, 2].some((i) => [-2, -1, 0, 1, 2].some((j) => world.object(x + i, y + j)?.t === 'altar'));
+  const path = world.findPath(s.x, s.y, (x, y) => world.passable(x, y) && Math.max(Math.abs(x - s.x), Math.abs(y - s.y)) >= 3 && !altarNear(x, y), 5000)!;
   const k = path.at(-1)!;
   return { x: k % world.W, y: Math.floor(k / world.W) };
 }
@@ -448,6 +449,22 @@ describe('farming', () => {
 });
 
 describe('story quests and the task board', () => {
+  it('never sets a new character a task they cannot yet do', async () => {
+    const { stand } = besideObject((t, k) => t === 'npc' && k === 'wren');
+    const pl = await spawnPlayer(stand, []);
+    // Swap often enough to have seen the whole of a new character's pool.
+    const seen = new Set<string>();
+    for (let n = 0; n < 60; n++) {
+      roll = (n % 13) / 13;
+      // Keep the purse topped up: each swap spends one renown.
+      gp.data.get(pl.p.id)!.counters.set('renown', await gp['progress'].addCounter(gp.data.get(pl.p.id)!.characterId, 'renown', 2));
+      gp.handle(pl.p, { t: 'taskswap', seq: n + 1, slot: n % 3 });
+      await gp.idle();
+      for (const t of gp.data.get(pl.p.id)!.tasks) seen.add(t.stat);
+    }
+    for (const hard of ['gather_iron_rock', 'gather_oak_tree', 'gather_pike_pool', 'cook_pike', 'smelt_bronze_bar', 'kill_thornwolf', 'kill_cave_grub']) expect(seen).not.toContain(hard);
+    expect(seen.size).toBeGreaterThanOrEqual(4);
+  });
   it('talking to Wren starts the story, counters advance it, and tasks complete and swap', async () => {
     const { stand } = besideObject((t, k) => t === 'npc' && k === 'wren');
     const pl = await spawnPlayer(stand, []);
