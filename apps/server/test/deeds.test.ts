@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { readFileSync } from 'node:fs';
 import { xpForLevel } from '@hollowmere/shared';
-import { MAX_RENOWN, RENOWN_BY_TIER, SkillId, UNLOCKS, deedNeeds, loadGameData } from '@hollowmere/game-data';
+import { MAX_RENOWN, RENOWN_BY_TIER, SkillId, UNLOCKS, deedNeeds, loadGameData, rawGoods } from '@hollowmere/game-data';
 import { World, courtyardOf, inCourtyard, spawnMonsters } from '@hollowmere/world';
 import { RUN_ENERGY_MAX, type ServerPacket } from '@hollowmere/shared';
 import { createDb } from '../src/db/client.js';
@@ -305,7 +305,7 @@ describe('the short quests and what they open', () => {
   });
 
   it('lets the East Pit anvil and the soil bed do their work once earned', async () => {
-    const who = await character({}, [['tin_bar', 1], ['hammer', 1], ['potato', 1]]);
+    const who = await character({}, [['tin_bar', 1], ['hammer', 1], ...Array.from({ length: 6 }, () => ['potato', 1] as [string, number])]);
     const pl = await play(who, world.spawn);
     pl.go(by(workplace('east_anvil')));
     gp.handle(pl.p, { t: 'make', seq: 1, recipe: 'forge_tin_dagger' });
@@ -323,5 +323,23 @@ describe('the short quests and what they open', () => {
     await gp.idle(); await gp.idle();
     expect(later.has('potato_seed')).toBe(1);
     await later.quit();
+  });
+
+  it('hands out free goods once a day to an account, and a new arrival cannot sell them on', async () => {
+    const who = await character({}, []);
+    for (const id of ['E17', 'E24', 'E30']) await finish(who.id, id);
+    const first = await play(who, world.spawn);
+    for (const key of ['traps', 'bog_cut', 'clay_pit']) await tap(first, key);
+    await first.quit();
+    // logging out and in again gives nothing more, and an account holds only one character
+    const again = await play(who, world.spawn);
+    for (const key of ['traps', 'bog_cut', 'clay_pit']) await tap(again, key);
+    expect([again.has('raw_pike'), again.has('iron_ore'), again.has('rough_gem')]).toEqual([3, 3, 1]);
+    const [row] = await db.select().from(characters).where(eq(characters.id, who.id));
+    await expect(db.insert(characters).values({ accountId: row!.accountId, name: `second${who.id}`, x: 1, y: 1 })).rejects.toThrow();
+    const raw = rawGoods(data);
+    for (const item of ['raw_pike', 'iron_ore', 'rough_gem']) expect(raw.has(item), item).toBe(true);
+    expect(data.items.find((x) => x.key === 'sourdough')!.tradeable).toBe(false);
+    await again.quit();
   });
 });

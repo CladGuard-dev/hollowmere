@@ -245,7 +245,7 @@ export const deeds: z.input<typeof Deed>[] = [
     items: [],
     steps: [
       { text: 'Kill 4 mudlings', check: { kind: 'stat', stat: 'kill_mudling', gte: 4 } },
-      { text: 'Tell the crofter in Mossbank', check: { kind: 'talk', npc: 'crofter', home: 'Mossbank' }, lines: ['Four. Good. Use my soil bed: put a crop in, take its seed out. Waste nothing, the ground does not.'] },
+      { text: 'Tell the crofter in Mossbank', check: { kind: 'talk', npc: 'crofter', home: 'Mossbank' }, lines: ['Four. Good. Use my soil bed: six of a crop in, one seed out. Waste nothing, the ground does not.'] },
     ],
     reward: { xp: [['farming', 250]], coins: 40 },
   },
@@ -357,7 +357,7 @@ export const deeds: z.input<typeof Deed>[] = [
     requires: { skills: [['smithing', 20]] },
     items: [{ item: 'tin_bar', qty: 8 }],
     steps: [
-      { text: 'Take 8 tin bars to the steelman in Varnholt', check: { kind: 'deliver', npc: 'steelman', home: 'Varnholt', items: [{ item: 'tin_bar', qty: 8 }] }, lines: ['Lined. Drop a blade in, take a bar out. You lose some. They always lose some.'] },
+      { text: 'Take 8 tin bars to the steelman in Varnholt', check: { kind: 'deliver', npc: 'steelman', home: 'Varnholt', items: [{ item: 'tin_bar', qty: 8 }] }, lines: ['Lined. Two short blades in, one bar out. You lose half. They always lose half.'] },
     ],
     reward: { xp: [['smithing', 700]], coins: 110 },
   },
@@ -387,7 +387,7 @@ export const deeds: z.input<typeof Deed>[] = [
     requires: { skills: [['firemaking', 22]] },
     items: [{ tool: 'tinderbox', label: 'A tinderbox' }, { item: 'oak_logs', qty: 15 }],
     steps: [
-      { text: 'Take 15 oak logs to the burner in Cinderlea', check: { kind: 'deliver', npc: 'burner', home: 'Cinderlea', items: [{ item: 'oak_logs', qty: 15 }] }, lines: ['Caught. Three logs in, one coal out. Stand upwind.'] },
+      { text: 'Take 15 oak logs to the burner in Cinderlea', check: { kind: 'deliver', npc: 'burner', home: 'Cinderlea', items: [{ item: 'oak_logs', qty: 15 }] }, lines: ['Caught. Four logs in, one coal out. Stand upwind.'] },
     ],
     reward: { xp: [['firemaking', 700]], coins: 90 },
   },
@@ -418,7 +418,7 @@ export const deeds: z.input<typeof Deed>[] = [
     requires: { skills: [['mining', 25]] },
     items: [{ item: 'bronze_bar', qty: 12 }],
     steps: [
-      { text: 'Take 12 bronze bars to the mason in Stonereach', check: { kind: 'deliver', npc: 'mason', home: 'Stonereach', items: [{ item: 'bronze_bar', qty: 12 }] }, lines: ['Turning. Feed it ore and it spits points. Feed it nothing else.'] },
+      { text: 'Take 12 bronze bars to the mason in Stonereach', check: { kind: 'deliver', npc: 'mason', home: 'Stonereach', items: [{ item: 'bronze_bar', qty: 12 }] }, lines: ['Turning. Two ore in and it spits points. Feed it nothing else.'] },
     ],
     reward: { xp: [['mining', 850]], coins: 120 },
   },
@@ -434,11 +434,11 @@ export const deeds: z.input<typeof Deed>[] = [
   },
   {
     id: 'E39', name: 'The Hearthkeeper\'s Iron', tier: 'errand', giver: { npc: 'reeve', home: 'Embervale' },
-    offer: ['The keeper of the town forge burned half the winter coal in one night, trying to warm someone already cold.', 'Twelve iron bars to mend the bellows. With good bellows, black steel wants half the coal.'],
+    offer: ['The keeper of the town forge burned half the winter coal in one night, trying to warm someone already cold.', 'Twelve iron bars to mend the bellows. With good bellows she takes two bars of black steel at once.'],
     requires: { skills: [['smithing', 25]] },
     items: [{ tool: 'hammer', label: 'A hammer' }, { item: 'iron_bar', qty: 12 }],
     steps: [
-      { text: 'Take 12 iron bars to the Reeve in Embervale', check: { kind: 'deliver', npc: 'reeve', home: 'Embervale', items: [{ item: 'iron_bar', qty: 12 }] }, lines: ['She draws like a young woman. One coal to the ore, where the others burn two.'] },
+      { text: 'Take 12 iron bars to the Reeve in Embervale', check: { kind: 'deliver', npc: 'reeve', home: 'Embervale', items: [{ item: 'iron_bar', qty: 12 }] }, lines: ['She draws like a young woman. Two bars to a heat.'] },
     ],
     reward: { xp: [['smithing', 900]], coins: 130 },
   },
