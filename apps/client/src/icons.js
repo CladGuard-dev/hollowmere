@@ -22,6 +22,7 @@ export function makeIconArt(renderer) {
     mat.toneMapped = false; // the same picture whatever the world's exposure is doing
     mat.onBeforeCompile = (s) => {
       modelMat().onBeforeCompile(s);
+      s.uniforms.uMoon = { value: new THREE.Color(0, 0, 0) }; // pictures are the same day and night
       s.uniforms.uInner = inner;
       // there is no sky to mirror here, so metal gives up some of its mirror; insides of empty armour are dimmed
       s.fragmentShader = 'uniform float uInner;\n' + s.fragmentShader
