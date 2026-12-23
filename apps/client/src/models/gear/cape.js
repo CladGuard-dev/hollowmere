@@ -181,14 +181,23 @@ const BEND = `
   {float d=max(0.,-transformed.y-.03);
   float a=mix(uCape.x,uCape.y,smoothstep(-.1,.1,transformed.x))*smoothstep(0.,.55,d)+uCape.z*sin(uCape.w-d*5.+transformed.x*4.)*d;
   float c=cos(a),s=sin(a);
-  transformed.yz=vec2(c*transformed.y-s*transformed.z,s*transformed.y+c*transformed.z);}`;
+  transformed.yz=vec2(c*transformed.y-s*transformed.z,s*transformed.y+c*transformed.z);
+  #ifdef CLOTH
+  vCloth=normalMatrix*vec3(transformed.x*.9,s,-c);
+  #endif
+  }`;
+// Flat facets alone turn the shaded wall of every fold into a near-black stripe. Cloth lets light round its folds,
+// so each facet leans towards the way the cloth as a whole faces.
+const SOFT = `
+  if(vSurf.x>1.5){vec3 cloth=normalize(vCloth);normal=normalize(mix(normal,cloth*(dot(cloth,normal)<0.?-1.:1.),.62));}`;
 function bent(shader) {
   if (this.userData.base) this.userData.base.onBeforeCompile(shader);
   shader.uniforms.uCape = this.userData.cape;
-  if (this.userData.base) shader.fragmentShader = shader.fragmentShader
+  if (this.userData.base) shader.fragmentShader = 'varying vec3 vCloth;\n' + shader.fragmentShader
+    .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>' + SOFT)
     .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n  if(vSurf.x>1.5&&!gl_FrontFacing)discard;')
     .replace('float roughnessFactor=vSurf.x;', 'float roughnessFactor=vSurf.x>1.5?vSurf.x-2.:vSurf.x;');
-  shader.vertexShader = 'uniform vec4 uCape;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + BEND);
+  shader.vertexShader = (this.userData.base ? '#define CLOTH\nvarying vec3 vCloth;\n' : '') + 'uniform vec4 uCape;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + BEND);
   // two faces a finger apart would stripe each other with shadow: cast as if a little further from the sun
   if (!this.userData.base) shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  gl_Position.z+=.0022*gl_Position.w;');
 }
