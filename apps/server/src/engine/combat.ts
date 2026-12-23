@@ -507,7 +507,7 @@ export class Combat {
     const coins = d.inv.inventory.reduce((n, s) => n + (s?.item === 'coins' ? s.qty : 0), 0);
     const lost = Math.floor(coins / 2);
     d.hp = levelForXp(d.xp.hitpoints ?? 0);
-    const spawn = this.world.spawn;
+    const spawn = this.gp.wakeAt(p.id);
     this.engine.teleport(p.id, spawn.x, spawn.y);
     this.gp.cancelAction(p.id);
     p.send({ t: 'hp', hp: d.hp, max: d.hp });

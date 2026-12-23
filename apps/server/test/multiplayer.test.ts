@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import type { AddressInfo } from 'node:net';
 import { PROTOCOL_VERSION } from '@hollowmere/shared';
 import { TILE } from '@hollowmere/world';
-import { characters } from '../src/db/schema.js';
+import { accounts, characterDeeds, characters } from '../src/db/schema.js';
 import { makeApp, startSmtp, tokenFrom, uniq } from './helpers.js';
 
 let smtp: Awaited<ReturnType<typeof startSmtp>>;
@@ -26,6 +26,10 @@ async function player() {
   const name = `M${uniq()}`;
   await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email, password: 'correct horse battery', displayName: name } });
   await ctx.app.inject({ method: 'POST', url: '/auth/verify-email', payload: { token: tokenFrom(smtp.inbox.filter((m) => m.to === email).at(-1)) } });
+  // These two are old hands: past the starter courtyard, standing in the village.
+  const [acc] = await ctx.db.select().from(accounts).where(eq(accounts.email, email));
+  const [ch] = await ctx.db.update(characters).set(ctx.world.spawn).where(eq(characters.accountId, acc!.id)).returning();
+  await ctx.db.update(characterDeeds).set({ done: true }).where(eq(characterDeeds.characterId, ch!.id));
   const token = (await ctx.app.inject({ method: 'POST', url: '/auth/login', payload: { email, password: 'correct horse battery' } })).json().accessToken as string;
   const ws = new WebSocket(url);
   const msgs: any[] = [];

@@ -51,6 +51,7 @@ export function makeDeeds(host) {
     const c = q.steps[step]?.check;
     if (!c) return { npc: q.giver.npc, home: q.giver.home };
     if (c.kind === 'talk' || c.kind === 'deliver') return { npc: c.npc, home: c.home };
+    if (c.kind !== 'stat') return { home: q.giver.home };
     const [verb, ...rest] = c.stat.split('_');
     if (verb === 'gather') return { node: rest.join('_'), home: q.giver.home };
     if (verb === 'kill') return { monster: rest.join('_'), home: q.giver.home };
