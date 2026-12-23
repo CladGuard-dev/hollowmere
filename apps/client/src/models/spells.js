@@ -151,14 +151,14 @@ const WHIP_STRIKES = {
     sparks(P, st, 9, [0x2fbdbd, 0x86f0e8], 0.34);
   },
   whip_stormrune(P, st) { // short forks of lightning and a few gold sparks
-    for (let i = 0; i < 5 - st; i++) { const a = i * 2.4 + st, e = (rnd(i, 41) - 0.5) * 1.6, q = 0.24 + st * 0.08 + rnd(i, 42) * 0.14; jag(P, [0, 0, 0], [Math.cos(a) * Math.cos(e) * q, Math.sin(e) * q, Math.sin(a) * Math.cos(e) * q], 4, 0.13, 0.012 - st * 0.003, i % 2 ? 0x6ae8e0 : 0xc4fcf6, 1.5, i * 7 + st); }
+    for (let i = 0; i < 5 - st; i++) { const a = i * 2.4 + st, e = (rnd(i, 41) - 0.5) * 1.6, q = 0.24 + st * 0.08 + rnd(i, 42) * 0.14; jag(P, [0, 0, 0], [Math.cos(a) * Math.cos(e) * q, Math.sin(e) * q, Math.sin(a) * Math.cos(e) * q], 4, 0.13, 0.014 - st * 0.003, i % 2 ? 0x2fd6d0 : 0x8af8f0, 1.3, i * 7 + st); }
     sparks(P, st, 12, [0xf0c058, 0xc88a2a], 0.5);
   },
-  sweep_riftfang(P, st) { sweep(P, st, 0.78, 0.66, 0.1, 0x15807c, 0x4fe0d8); },
+  sweep_riftfang(P, st) { sweep(P, st, 0.78, 0.66, 0.09, 0x0e5450, 0x3fc8c0); },
   sweep_stormrune(P, st) { // the wide sweep, lightning riding its edge
-    sweep(P, st, 0.92, 0.74, 0.34, 0x138a8e, 0x6cf0ea);
+    sweep(P, st, 0.92, 0.74, 0.28, 0x0c5258, 0x45d0cc);
     const edge = (t) => { const a = 2.3 * (1 - t) - 0.15; return [0.03 - 0.25 * (1 - t) ** 2, Math.sin(a) * 0.96 * 0.75, Math.cos(a) * 0.96 - 0.74]; };
-    for (let i = st; i < 4; i++) jag(P, edge(i / 4), edge((i + 1) / 4), 4, 0.17, 0.011, 0xcafcf8, 1.6, i * 11 + st);
+    for (let i = st; i < 4; i++) jag(P, edge(i / 4), edge((i + 1) / 4), 4, 0.17, 0.016, 0x4ff0e8, 1.25, i * 11 + st);
     for (let i = 0; i < 9 - st * 2; i++) { const [x, y, z] = edge(0.35 + rnd(i, 51) * 0.65), up = (rnd(i, 52) - 0.3) * 0.2; tube(P, [[x, y + up, z + st * 0.07, 0.009], [x, y + up * 1.7, z + 0.07 + st * 0.11, 0.001]], 3, 0xf0c058, 1.4); }
   },
 };
@@ -228,7 +228,7 @@ export function makeSpells(scene) {
       let s = null;
       for (const q of hits) if (!q.live) { s = q; break; }
       if (!s) s = hits[nextHit++ % POOL];
-      s.kind = STRIKES[kind] ? kind : 'blade'; s.mesh.rotation.y = yaw; s.t0 = t0; s.live = true; s.mesh.visible = false; s.mesh.position.copy(at);
+      s.kind = STRIKES[kind] ? kind : 'blade'; s.mat.blending = s.kind.startsWith('sweep_') ? THREE.AdditiveBlending : THREE.NormalBlending; s.mesh.rotation.y = yaw; s.t0 = t0; s.live = true; s.mesh.visible = false; s.mesh.position.copy(at);
     },
     cast(el, from, to, now, delay = 0, staff = null, dur = FLIGHT) {
       if (!CORE[el]) el = 'magic';
@@ -249,7 +249,7 @@ export function makeSpells(scene) {
         s.mesh.visible = true;
         s.mesh.geometry = spellGeo('strike', s.kind, k < 0.25 ? 0 : k < 0.6 ? 1 : 2);
         s.mesh.scale.setScalar(SIZE * (s.kind.startsWith('sweep_') ? 0.9 + open * 0.2 : 0.75 + open * 0.45));
-        s.mat.opacity = k < 0.55 ? 1 : (1 - k) / 0.45;
+        s.mat.opacity = (k < 0.55 ? 1 : (1 - k) / 0.45) * (s.kind.startsWith('sweep_') ? 0.8 : 1); // a sweep is light, not a sheet
       }
       for (const s of slots) {
         if (!s.live) continue;

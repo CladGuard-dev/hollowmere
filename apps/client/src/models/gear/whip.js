@@ -12,9 +12,9 @@ export const LENGTH = SEGMENTS * SEG;
 
 const LEATHER = [0.85, 0, 0.05], WOOD = [0.9, 0, 0.05], BONE_S = [0.7, 0, 0.1], VINE = [0.75, 0, 0.14], METAL = [0.45, 0.6, 0.05], GOLD = [0.4, 0.75, 0.16], STONE = [0.7, 0.2, 0.06], WET = [0.25, 0.1, 0.5];
 const BONE = 0xc3b492, BONE_D = 0x8f7f62, SINEW = 0x8a1c16, SINEW_L = 0xa82a20, SINEW_D = 0x4a0e0e, HIDE_D = 0x2c1b12;
-const VINE_G = 0x3b5222, VINE_P = 0x4a2647, THORN = 0x7c3e74, SAP = 0x8fb04a, BARK = 0x4a3220, BARK_D = 0x2c1d12;
+const VINE_G = 0x547a2a, VINE_P = 0x4e244c, THORN = 0x642860, SAP = 0x8fb04a, BARK = 0x4a3220, BARK_D = 0x2c1d12;
 const IRON = 0x23262f, IRON_L = 0x3a404c, TEAL = 0x2fd6cc, TEAL_D = 0x14807c;
-const BLACK = 0x15131a, GILT = 0xb58a32, GILT_D = 0x7c5a1e, SLATE = 0x2c2f36, SLATE_L = 0x444953, BOLT = 0x8af4ec;
+const BLACK = 0x15131a, GILT = 0xb58a32, GILT_D = 0x7c5a1e, SLATE = 0x2c2f36, SLATE_L = 0x444953, BOLT = 0x3fe6e0;
 
 const TAU = Math.PI * 2;
 const ringAt = (cx, y, cz, r, n, turn = 0) => Array.from({ length: n }, (_, i) => { const a = turn + (i / n) * TAU; return [cx + Math.cos(a) * r, y, cz + Math.sin(a) * r]; });
@@ -154,11 +154,11 @@ const SEGMENT = {
     for (const s of [-1, 1]) claw(D, [s * 0.02, 0.006, -0.006], [s * 0.052, 0.012, -0.014], [s * 0.06, -0.016, -0.026], 0.012, BONE_D, BONE_S);
   },
   blightthorn(S, R, D, i) { // two vines, one green and one bruised purple, wound together and thorned
-    cords(S, 2, 0, 1, 0.017, 0.022, Math.PI / 2, [VINE_G, VINE_P], VINE, 2, 4);
+    cords(S, 2, 0, 1, 0.019, 0.031, Math.PI / 2, [VINE_G, VINE_P], VINE, 2, 4);
     const turn = (i % 4) * 1.57;
-    for (const [y, a, len] of [[-0.022, turn + 1.57, 0.074], [0.025, turn - 1.57, 0.064]]) {
+    for (const [y, a, len] of [[-0.022, turn + 1.57, 0.082], [0.025, turn - 1.57, 0.07]]) {
       const c = Math.cos(a) * 0.35, s = Math.sin(a) < 0 ? -1 : 1;
-      claw(R, [c * 0.03, y, s * 0.028], [c * 0.05, y + 0.006, s * len * 0.8], [c * 0.06, y - 0.02, s * (len + 0.02)], 0.018, THORN, VINE);
+      claw(R, [c * 0.032, y, s * 0.032], [c * 0.05, y + 0.006, s * len * 0.8], [c * 0.06, y - 0.024, s * (len + 0.022)], 0.019, THORN, VINE);
     }
     const a = i * 2.4;
     claw(D, [Math.cos(a) * 0.028, 0, Math.sin(a) * 0.028], [Math.cos(a) * 0.05, 0.008, Math.sin(a) * 0.05], [Math.cos(a) * 0.062, 0.028, Math.sin(a) * 0.062], 0.01, tone(THORN, 0.8), VINE);
@@ -171,14 +171,14 @@ const SEGMENT = {
       return;
     }
     for (const [j, y] of [-0.026, 0.026].entries()) {
-      const at = (w, v) => (j ? [w, y + v, 0] : [0, y + v, w]), pts = [[0.014, -0.034], [0.028, -0.018], [0.028, 0.018], [0.014, 0.034], [-0.014, 0.034], [-0.028, 0.018], [-0.028, -0.018], [-0.014, -0.034]];
-      pts.forEach((p, n) => { const q = pts[(n + 1) % 8]; R.tube([[...at(...p), 0.0085], [...at(...q), 0.0085]], 3, TEAL, GLOW(n % 2 ? 1.35 : 1.0), { capA: false, capB: false }); });
+      const at = (w, v) => (j ? [w, y + v, 0] : [0, y + v, w]), pts = [[0.019, -0.038], [0.037, -0.02], [0.037, 0.02], [0.019, 0.038], [-0.019, 0.038], [-0.037, 0.02], [-0.037, -0.02], [-0.019, -0.038]];
+      pts.forEach((p, n) => { const q = pts[(n + 1) % 8]; R.tube([[...at(...p), 0.0105], [...at(...q), 0.0105]], 3, n % 2 ? TEAL : TEAL_D, GLOW(n % 2 ? 1.35 : 1.0), { capA: false, capB: false }); });
     }
   },
   stormrune(S, R, D, i) { // blocks of dark stone pointing at the tip, cut with runes, strung on light
     rod(S, [[0, 0.014], [1, 0.014]], TEAL, GLOW(2.0), 4, false);
-    slab(R, [[0, -0.018], [0.052, -0.046], [0.052, 0.022], [0, 0.05], [-0.052, 0.022], [-0.052, -0.046]], 0.022, SLATE, SLATE_L, STONE, 0, 0.008, 0.3);
-    rune(R, RUNES[i % 4].map(([a, b, c, d]) => [a, b * 0.72 + 0.008, c, d * 0.72 + 0.008]), 0.0245, 0.0052, TEAL, 2.4);
+    slab(R, [[0, -0.018], [0.062, -0.047], [0.062, 0.022], [0, 0.052], [-0.062, 0.022], [-0.062, -0.047]], 0.025, SLATE, SLATE_L, STONE, 0, 0.008, 0.3);
+    rune(R, RUNES[i % 4].map(([a, b, c, d]) => [a, b * 0.72 + 0.008, c, d * 0.72 + 0.008]), 0.0275, 0.0056, TEAL, 2.4);
     for (const s of [-1, 1]) D.tube([[0, -0.052, s * 0.048, 0.004], [0, -0.024, 0, 0.007]], 3, TEAL, GLOW(1.8), { capA: false, capB: false });
   },
 };
@@ -344,12 +344,12 @@ export function lay(kind, out, p, u, scale = 1, arcs = 0, seed = 0, down = -1) {
     let px = 0, py = 0, pz = 0;
     for (let j = 0; j <= ZIGS; j++) {
       const at = from + (span * j) / ZIGS, i = Math.floor(at), r = at - i, f = i * 10;
-      const bow = Math.sin((j / ZIGS) * Math.PI) * 0.095 * scale, side = (noise(beat + j * 7, arc) - 0.5) * 2, lift = (noise(beat + j * 13, arc + 5) - 0.35) * 2;
+      const bow = Math.sin((j / ZIGS) * Math.PI) * 0.12 * scale, side = (noise(beat + j * 7, arc) - 0.5) * 2, lift = (noise(beat + j * 13, arc + 5) - 0.35) * 2;
       const x = p[i * 3] * (1 - r) + p[i * 3 + 3] * r + (F[f + 6] * side + F[f + 3] * lift) * bow;
       const y = p[i * 3 + 1] * (1 - r) + p[i * 3 + 4] * r + (F[f + 7] * side + F[f + 4] * lift) * bow;
       const z = p[i * 3 + 2] * (1 - r) + p[i * 3 + 5] * r + (F[f + 8] * side + F[f + 5] * lift) * bow;
       if (j) {
-        const s = 0.0065 * scale;
+        const s = 0.0095 * scale;
         if (!on) for (let q = 0; q < 6; q++) put(px, py, pz);
         else {
           put(px + F[f + 3] * s, py + F[f + 4] * s, pz + F[f + 5] * s); put(px - F[f + 3] * s, py - F[f + 4] * s, pz - F[f + 5] * s); put(x, y, z);

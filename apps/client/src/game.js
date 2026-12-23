@@ -2307,7 +2307,7 @@ globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,house
     if(o.fx!==undefined){const to=_hit.set(x+Math.sin(face)*1.25,hW(x,z)+(o.aim??.95),z+Math.cos(face)*1.25);
       spells.hits.forEach(h=>{h.live=h.mesh.visible=false});for(const kind of o.kinds)spells.hit(kind,to,now-o.fx,face);spells.update(now)}
     else{spells.hits.forEach(h=>{h.live=h.mesh.visible=false})}
-    if(useComposer())composer.render();else renderer.render(scene,camera);
+    renderer.info.reset();if(useComposer())composer.render();else renderer.render(scene,camera); /* the reset moves the frame on, so the new shape is uploaded */
     const g=pl.whip.mesh.geometry;return{lash:(g.drawRange.count===Infinity?g.userData.full:g.drawRange.count)/3,handle:pl.weapon.geometry.attributes.position.count/3}},
   /* how long laying one lash takes, in milliseconds */
   whipCost(n){const t0=performance.now();let now=t0;for(let i=0;i<n;i++){now+=16;layWhip(pl,now)}return(performance.now()-t0)/n},

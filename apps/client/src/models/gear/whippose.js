@@ -116,6 +116,7 @@ export class Whip {
       dy += ((behind < -0.7 ? -0.42 + 0.28 * s : -0.8) - dy) * trail;
       const sway = wave * s * (0.11 * Math.sin(sec * 1.5 + s * 2.6) + amt * 0.5 * Math.sin(this.phase - s * 3.4));
       dx += rx * sway * 0.45 + fx * sway * 0.3; dz += rz * sway * 0.45 + fz * sway * 0.3;
+      dy += wave * trail * 0.2 * s * Math.sin(this.phase * 2 - s * 7); // it ripples as it is drawn along
       const l = Math.hypot(dx, dy, dz) || 1;
       cx += (dx / l) * SEG; cy += (dy / l) * SEG; cz += (dz / l) * SEG;
       const low = floor(cx, cz);
@@ -160,7 +161,7 @@ export class Whip {
     uu[0] = v4.x; uu[1] = v4.y; uu[2] = v4.z;
     const g = mesh.geometry, position = g.attributes.position;
     const striking = k !== null && k > 0.15 && k < 0.7;
-    const arcs = opt.plain || far > 18 ? 0 : striking ? 0.95 : opt.calm ? 0 : 0.4;
+    const arcs = opt.plain || far > 18 ? 0 : striking ? 0.95 : opt.calm ? 0 : 0.55;
     lay(this.kind, position.array, local, uu, held.scale.x, arcs, opt.calm ? 0 : sec * (striking ? 22 : 9));
     position.needsUpdate = true;
     g.setDrawRange(0, far > 16 ? g.userData.core : g.userData.full);
@@ -178,9 +179,11 @@ export class Whip {
     if (home >= 1) return;
     // how far ahead of the hand the foe is, and the arc that just reaches them
     const lead = (sx - gx) * fx + (sz - gz) * fz, off = (sx - gx) * rx + (sz - gz) * rz;
-    const want = Math.max(0.8, Math.min(LENGTH * 0.97, this.reach - lead));
+    const want = Math.max(0.95, Math.min(LENGTH * 0.97, this.reach - lead));
+    // a foe at arm's length has the lash drawn up a little, so that it can be straight as it lands
+    const seg = Math.max(SEG * 0.8, Math.min(SEG, (want * 1.05) / SEGMENTS));
     const rise = Math.atan2(this.aim - height, want);
-    const arch = Math.min(1.15, Math.sqrt(Math.max(0, 6 * (1 - want / LENGTH))));
+    const arch = Math.min(0.38, Math.sqrt(Math.max(0, 6 * (1 - want / (seg * SEGMENTS)))));
     const front = out * 1.15;
     let x = sx, y = sy, z = sz;
     for (let i = 1; i <= SEGMENTS; i++) {
@@ -193,7 +196,7 @@ export class Whip {
       // out wide of the head on the way over, drawn in to the foe at the end
       const lean = -off * 1.15 * smooth(0, 1, s) * out * (1 - slack) / LENGTH + 0.16 * (1 - out) * Math.sin(s * 3);
       const c = Math.cos(th), l = Math.hypot(c, Math.sin(th), lean);
-      x += ((fx * c + rx * lean) / l) * SEG; y += (Math.sin(th) / l) * SEG; z += ((fz * c + rz * lean) / l) * SEG;
+      x += ((fx * c + rx * lean) / l) * seg; y += (Math.sin(th) / l) * seg; z += ((fz * c + rz * lean) / l) * seg;
       const low = floor(x, z);
       if (y < low) y = low;
       // from the hanging coil into the blow, and back again
