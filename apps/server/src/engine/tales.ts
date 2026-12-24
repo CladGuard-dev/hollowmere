@@ -15,12 +15,56 @@ const SHOWN = 20;
 const MARKS = [25, 50, 75, 99];
 
 export const SYSTEM = [
-  'You write one page of a tale about a traveller in Wyrdmere, a dark, grim island where the great hearth fires are failing.',
-  'Write in the second person ("you"), past tense, in plain British English. Adult, dry and gritty; no cheer, no pastel fantasy.',
-  'Use only the events listed. Do not invent people, places, creatures, items, rewards or outcomes. Do not name anyone or anything that is not in the list.',
+  'You write one page about a traveller in Wyrdmere, a dark old island where the great hearth fires are failing and people bar their doors early.',
+  'Voice: an old, grim record, set down by someone who has seen too many winters. Second person ("you"), past tense, British English.',
+  'Full, rolling sentences with some weight to them, rich in weather, light, cold, smoke, mud and dread, but always easy to follow. Adult and unsentimental. Never cheerful, never modern, never purple for its own sake.',
+  'The events listed are the only things that happened. Weather and mood may colour them, but do not invent deeds, wounds, people, places, creatures, items, rewards or outcomes, and name no one and nothing that is not in the list.',
   'Do not explain why the fires fail, who is writing this, or how the story ends. Never mention a book, a chronicle, a game, levels of a game system, or yourself.',
-  'Reply with the page only: two to four short paragraphs, under 170 words, no title, no lists, no markdown.',
+  'Reply with the page only: two to four paragraphs, 120 to 220 words, no title, no lists, no markdown.',
 ].join('\n');
+
+/* The pre-written voice, for when there is no AI. Each line claims only what its fact says; the rest is weather. */
+const OPENINGS = [
+  'The days are short now, and the great hearths of Wyrdmere burn lower than any living soul remembers. Still you went out into it.',
+  'Frost lay hard along the road and the dark came early, as it does since the old fires began to fail. None of that kept you indoors.',
+  'A smell of wet ash hangs over Wyrdmere, and sensible folk bar their doors before dusk. You were not among them.',
+];
+const CLOSINGS = [
+  'The night closed in after it, cold and patient. You are still here to see it. Not everyone is.',
+  'So it stands. The fires sink a little lower each evening, and the road is not done with you yet.',
+  'Bank what warmth you have and sleep lightly. There is more dark ahead of you than behind.',
+];
+type Line = (x: string, y: string) => string;
+const PROSE: Record<string, Line[]> = {
+  quest: [
+    (name, home) => `There was a matter in ${home} that would not settle itself. You took up ${name}, and you did not set it down until the last of it was done.`,
+    (name, home) => `${name} began with a few low words in ${home}, the kind spoken with one eye on the window. It ended because you would not walk away from it.`,
+    (name, home) => `Long after the smoke of ${home} has washed out of your cloak, you will remember ${name}, and that you saw it through to the end.`,
+  ],
+  boss: [
+    (foe) => `Then came ${foe}, a name that folk speak low, with their backs to the wall. You stood your ground before it, and when the noise stopped it was you still drawing breath.`,
+    (foe) => `Let them argue over it by their dying fires: ${foe} has fallen, and by your hand. The dark is one horror the poorer tonight.`,
+  ],
+  place: [
+    (town) => `You came to ${town} for the first time with the cold at your back and the mud of the road to your shins.`,
+    (town) => `${town} rose out of the murk ahead of you, a place you had only heard named. Now your own boots know its ground.`,
+  ],
+  fell: [
+    (foe) => `It was not all triumph. ${foe} put you down in the dirt, and the world went black and very quiet. You woke with the taste of it still in your mouth.`,
+    (foe) => `${foe} got the better of you, and you learned again how cheaply a life is spent out here. You rose, colder than before, and did not speak of it.`,
+  ],
+  close: [
+    (foe) => `Death leaned close while you fought ${foe}. You felt its breath on your neck, and slipped out from under it with next to nothing left.`,
+    (foe) => `You came away from ${foe} with your life hanging by a thread, cold sweat on you and precious little blood to spare.`,
+  ],
+  level: [
+    (skill, level) => `Long, thankless hours have left their mark. Your ${skill} now stands at ${level}, paid for in cold mornings and aching bones.`,
+    (skill, level) => `Few will notice and fewer will care, but your hands know it: your ${skill} has reached ${level}.`,
+  ],
+  finale: [() => 'And then the last great work of Wyrdmere was done, and done by you, when there was hardly light enough left to do it in.'],
+};
+/** The same words for the same thing every time, different words for different things. */
+const pick = <T>(list: T[], seed: string) => list[[...seed].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % list.length]!;
 
 /** Creatures known by their own name, which take no "a" or "the". */
 const NAMED = /^(Old |Ulgrath)/;
@@ -71,24 +115,46 @@ export class Tales {
     if (mark) this.note(d, 'level', `${skill} ${mark}`);
   }
 
-  /** One fact as the traveller would read it on a plain page. Null when it no longer means anything. */
-  plain(f: Fact): string | null {
+  /** One fact, barely stated, for the AI to work from. Null when it no longer means anything. */
+  private event(f: Fact): string | null {
+    const one = !this.game.npcs.some((n) => n.name === f.subject && (n.quest || n.key === 'stone_warden'));
     switch (f.kind) {
-      case 'quest': { const q = this.game.deedMap.get(f.subject); return q ? `You saw ${q.name} through to the end.` : null; }
+      case 'quest': {
+        const q = this.game.deedMap.get(f.subject);
+        return q ? `You saw ${q.name}, a matter in ${q.giver.home}, through to the end. What you did: ${q.steps.slice(0, 5).map((s) => s.text).join('; ')}.` : null;
+      }
       case 'finale': return 'You finished the last great work of Wyrdmere.';
       case 'boss': return `You put down ${inSentence(f.subject, false)}.`;
       case 'place': return `You set foot in ${f.subject} for the first time.`;
-      case 'fell': return f.subject ? `${capital(inSentence(f.subject, true))} put you in the dirt.` : 'Another traveller put you in the dirt.';
-      case 'close': return `You walked away from ${inSentence(f.subject, true)} with very little blood left in you.`;
+      case 'fell': return f.subject ? `${capital(inSentence(f.subject, one))} struck you down.` : 'Another traveller struck you down.';
+      case 'close': return `You walked away from ${inSentence(f.subject, one)} with very little blood left in you.`;
       case 'level': { const [skill, level] = f.subject.split(' '); return `Your ${skill} reached ${level}.`; }
       default: return null;
     }
   }
-  /** What the AI is told about one fact: the plain line, and for a quest what was done in it. */
-  private told(f: Fact) {
-    const line = this.plain(f);
-    const q = f.kind === 'quest' ? this.game.deedMap.get(f.subject) : undefined;
-    return line && q ? `${line} What you did: ${q.steps.slice(0, 5).map((s) => s.text).join('; ')}.` : line;
+  /** The same fact as the pre-written page tells it. */
+  private telling(f: Fact): string | null {
+    const lines = PROSE[f.kind];
+    if (!lines || !this.event(f)) return null;
+    let x = f.subject, y = '';
+    if (f.kind === 'quest') { const q = this.game.deedMap.get(f.subject)!; x = q.name; y = q.giver.home; }
+    else if (f.kind === 'level') [x, y] = f.subject.split(' ') as [string, string];
+    else if (f.kind === 'boss') x = inSentence(f.subject, false);
+    else if (f.kind === 'close' || f.kind === 'fell') {
+      const boss = this.game.npcs.some((n) => n.name === f.subject && (n.quest || n.key === 'stone_warden'));
+      x = f.subject ? inSentence(f.subject, !boss) : 'another traveller';
+    }
+    // a line may open a sentence with a name's "a" or "the"
+    return pick(lines, `${f.kind}:${f.subject}`)(x, y).replace(/(^|[.!?] )(\p{Ll})/gu, (_, gap: string, c: string) => gap + c.toUpperCase());
+  }
+  /** A whole pre-written page: how the world stood, what happened, and how it was left. */
+  plainPage(facts: Fact[]) {
+    const told = facts.flatMap((f) => this.telling(f) ?? []);
+    if (!told.length) return '';
+    const seed = facts.map((f) => f.subject).join();
+    // two happenings to a paragraph, so a long day is still readable on a phone
+    const middle = told.flatMap((_, i) => (i % 2 ? [] : [told.slice(i, i + 2).join(' ')]));
+    return [pick(OPENINGS, seed), ...middle, pick(CLOSINGS, `${seed}.`)].join('\n\n');
   }
 
   /**
@@ -96,7 +162,7 @@ export class Tales {
    * middle of a sentence that the facts never used.
    */
   keepsTo(text: string, facts: string) {
-    if (text.length < 80 || text.length > 1500) return false;
+    if (text.length < 80 || text.length > 2000) return false;
     if (/chronicl|\bAI\b|claude|anthropic|https?:|www\.|[#*_<>[\]{}|]/i.test(text)) return false;
     const known = new Set(`${facts} Wyrdmere I`.toLowerCase().match(/\p{L}+/gu));
     for (const sentence of text.split(/(?<=[.!?:]["'”’]?)\s+|\n+|(?=["“])/u)) {
@@ -122,9 +188,8 @@ export class Tales {
 
   private async write(p: PlayerState, d: PlayerData, pending: Fact[]) {
     const facts = pending.slice(-PER_PAGE);
-    const lines = facts.flatMap((f) => this.told(f) ?? []);
-    const plain = facts.flatMap((f) => this.plain(f) ?? []);
-    let body = plain.join(' '), ai = false;
+    const lines = facts.flatMap((f) => this.event(f) ?? []);
+    let body = this.plainPage(facts), ai = false;
     if (this.writer && lines.length) {
       const events = lines.map((l) => `- ${l}`).join('\n');
       const words = await this.writer.write(SYSTEM, `Events, oldest first:\n${events}`, this.stop.signal);

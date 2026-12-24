@@ -63,13 +63,18 @@ describe('Your Tale', () => {
     tales.note(who.d, 'fell', 'Field rat');
     const first = await read(tales, who);
     expect(first).toMatchObject({ title: 'Your Tale', writing: false });
-    expect(first.pages.map((p) => [p.body, p.ai])).toEqual([['You put down the Stone Warden. A Field rat put you in the dirt.', false]]);
+    expect(first.pages.map((p) => p.ai)).toEqual([false]);
+    expect(first.pages[0]!.body.split('\n\n')).toHaveLength(3);
+    expect(first.pages[0]!.body).toMatch(/Stone Warden/);
+    expect(first.pages[0]!.body).toMatch(/[Aa] Field rat/);
     expect(await store.pending(who.c)).toEqual([]);
     tales.note(who.d, 'place', 'Thistlecombe');
     expect((await read(tales, who)).pages).toHaveLength(1);
     now += 24 * 3600_000;
     const next = await read(tales, who);
-    expect(next.pages.map((p) => p.body)).toEqual(['You set foot in Thistlecombe for the first time.', first.pages[0]!.body]);
+    expect(next.pages).toHaveLength(2);
+    expect(next.pages[0]!.body).toContain('Thistlecombe');
+    expect(next.pages[1]).toEqual(first.pages[0]);
   });
 
   it('uses the AI words when they keep to the facts, and never sends who the player is', async () => {
@@ -80,7 +85,7 @@ describe('Your Tale', () => {
     tales.note(who.d, 'quest', 'E01');
     const page = (await read(tales, who)).pages[0]!;
     expect(page).toMatchObject({ body: good, ai: true });
-    expect(asked[0]!.prompt).toContain("You saw The Miller's Measure through to the end.");
+    expect(asked[0]!.prompt).toContain("You saw The Miller's Measure, a matter in Thistlecombe, through to the end.");
     expect(asked[0]!.system + asked[0]!.prompt).not.toContain(who.tag);
   });
 
@@ -92,7 +97,9 @@ describe('Your Tale', () => {
     const tales = new Tales(store, data, scripted(answer).writer);
     const who = await traveller();
     tales.note(who.d, 'boss', 'Stone Warden');
-    expect((await read(tales, who)).pages[0]).toMatchObject({ body: 'You put down the Stone Warden.', ai: false });
+    const page = (await read(tales, who)).pages[0]!;
+    expect(page.ai).toBe(false);
+    expect(page.body).toBe(tales.plainPage([{ kind: 'boss', subject: 'Stone Warden' }]));
   });
 
   it('records bosses the first time, close calls, new places and level marks as they happen', async () => {
