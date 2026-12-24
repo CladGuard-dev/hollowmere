@@ -1,5 +1,5 @@
 // Works out every list on the website's World map and New player guide from the game's own data and code:
-//   node scripts/site-data.mjs     (after pnpm build) writes src/site/map-data.json, the gen blocks in guide.html and the skill count in index.html
+//   node scripts/site-data.mjs     (after pnpm build) writes src/site/map-data.json, the gen blocks in content/guide.html and the skill count in index.html
 // test/site-data.test.js runs the same functions and fails when the committed files have gone stale.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { loadGameData, METALS, WOODS, HIDES, FABRICS, TIER_LEVELS, COURT_DEED, RENOWN_BY_TIER, WARDEN_BOSSES, standingRule, potionText, BREWS } from '@hollowmere/game-data';
@@ -338,7 +338,7 @@ export function guideHtml(html) {
 export const indexHtml = (html) => html.replace(/\d+ skills/g, `${game.skills.length} skills`).replace(/\d+ quests/g, `${game.deeds.length} quests`);
 
 export const mapJson = () => JSON.stringify(mapData()) + '\n';
-export const GUIDE = new URL('../guide.html', import.meta.url);
+export const GUIDE = new URL('../content/guide.html', import.meta.url);
 export const INDEX = new URL('../index.html', import.meta.url);
 export const MAP_JSON = new URL('../src/site/map-data.json', import.meta.url);
 
