@@ -16,6 +16,6 @@ export const LAIRS = [
   // Over the line: Kestrelgate stands 184 tiles short of the Deepwild.
   { kind: 'gloom_matriarch', home: 'Kestrelgate', dx: -60, dy: -250 },
   { kind: 'riftfang_maw', home: 'Kestrelgate', dx: 80, dy: -300 },
-  { kind: 'bog_wyrm', home: 'Mossbank', dx: -40, dy: 36 },
+  { kind: 'ancient_wyrm', home: 'Mossbank', dx: -40, dy: 36 },
 ] as const;
 export type BossKind = (typeof LAIRS)[number]['kind'];

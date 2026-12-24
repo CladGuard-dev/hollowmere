@@ -577,6 +577,18 @@ for(const[home,master]of[['Thistlecombe','garrick'],['Kestrelgate','maren']]){co
   grow('marshwort',10,START.x,START.y,14,34,1);grow('yarrow',6,START.x,START.y,30,70,2);grow('nettle',5,START.x,START.y,90,150,3);
   SETT.forEach((s,i)=>{if(s===START)return;const t=Math.max(1,Math.min(5,s.tier));
     grow(HERB[t-1],6,s.x,s.y,s.r+10,s.r+44,10+i*3);grow(HERB[t],5,s.x,s.y,s.r+16,s.r+56,11+i*3)})}
+/* ---------- the ground round each quest boss ---------- */
+/* Trees within LAIR_CLEAR tiles of a lair are felled, so the boss can be seen and tapped. These are the tiles the
+   bosses stand on (world/src/lairs.ts), from their settlement's middle; a test checks the two agree. The felled
+   trees go in beforeCourt, so creatures are still placed as if they stood and none of them moves. */
+{const LAIR_GROUND=[['Pebblecross',-51,36],['Thistlecombe',44,-40],['Stonereach',45,23],['Varnholt',-44,34],['Cinderlea',41,-34],['Reedholm',-40,-34],['Aldermere',50,33],['Gorsefield',-36,-38],['Fernwick',40,32],['Larkhollow',-39,39],['Kestrelgate',47,-37],['Thistlecombe',-46,-36],['Duskwater',-34,44],['Kestrelgate',-60,-250],['Kestrelgate',85,-306],['Mossbank',-43,32]],LAIR_CLEAR=8;
+  const felled=[],was=reach;
+  for(const[home,dx,dy]of LAIR_GROUND){const s=byName(home);if(!s)continue;const cx=s.x+dx,cy=s.y+dy;
+    for(let j=-LAIR_CLEAR;j<=LAIR_CLEAR;j++)for(let i=-LAIR_CLEAR;i<=LAIR_CLEAR;i++){const x=cx+i,y=cy+j;if(i*i+j*j>LAIR_CLEAR*LAIR_CLEAR||!inb(x,y))continue;const o=obj[id(x,y)];
+      if(o&&(o.t==='tree'||o.t==='deadtree')){felled.push([id(x,y),o]);obj[id(x,y)]=null}}}
+  reach=flood(W,H,tiles,obj,START.x,START.y+2);
+  const kept=new Set(beforeCourt.map(b=>b[0])),gone=new Map(felled);
+  for(let i=0;i<W*H;i++)if(!kept.has(i)&&(gone.has(i)||reach[i]!==was[i]))beforeCourt.push([i,tiles[i],gone.get(i)||obj[i]||null,was[i]])}
 const regions=[...areas.map(a=>({kind:a.k,name:a.name,x:a.x,y:a.y})),...LABELS.map(([kind,x,y,name])=>({kind,name,x:X(x),y:Y(y)}))];
 const lw=Math.ceil(W/LAND_STEP),lh=Math.ceil(H/LAND_STEP),coarse=new Float32Array(lw*lh);
 for(let y=0;y<lh;y++)for(let x=0;x<lw;x++)coarse[y*lw+x]=Math.round(Math.max(0,Math.min(1,land[id(Math.min(W-1,x*LAND_STEP),Math.min(H-1,y*LAND_STEP))]))*255)/255;

@@ -4,6 +4,7 @@
 // head, jaw, tail, torso (breathes), body (squashes), core (pulses), orbit (spins), legs, arms, wings, segs.
 import { pack, tone, FUR, HIDE, HORN, WET, SKIN, CLOTH, GLOW } from './kit.js';
 import { BOSS_LOOK } from './bosses.js';
+import { BOSS_BODIES } from './boss-figures.js';
 import { wardenSpecies } from './warden-creatures.js';
 
 const LISTS = { legs: 1, arms: 1, wings: 1, segs: 1 };
@@ -549,10 +550,11 @@ const SPECIES = {
 };
 
 /* Where each borrowed shape's skull is, for the crown: [height, depth, half width]. */
-const SKULL = { wraith: [1.86, -0.05, 0.16], void_beast: [1.62, 0.76, 0.24], warden: [2.5, 0.18, 0.2], shadow_stalker: [1.25, 0.62, 0.15], duskbear: [1.34, 0.68, 0.2], weavespider: [0.63, 0.43, 0.15], wyvern: [2.13, 0.86, 0.13] };
+const SKULL = { wraith: [1.86, -0.05, 0.16], duskbear: [1.34, 0.68, 0.2], weavespider: [0.63, 0.43, 0.15], wyvern: [2.13, 0.86, 0.13] };
 
 /* A quest boss is one of the shapes above made larger, stained its own colour, and crowned with what
-   marks it out: horns, a ring of iron thorns, or a cold light riding over it (models/bosses.js). */
+   marks it out: horns, a ring of iron thorns, or (for the Rot-Mother) egg sacs grown into its back (models/bosses.js).
+   Bosses with a body of their own are in boss-figures.js. */
 function bossSpecies(look) {
   const base = species(look.base), tint = [(look.tint >> 16 & 255) / 255, (look.tint >> 8 & 255) / 255, (look.tint & 255) / 255];
   const bones = base.bones.map((b) => {
@@ -561,6 +563,12 @@ function bossSpecies(look) {
     for (let i = 0; i < col.count; i++) col.setXYZ(i, col.getX(i) * (0.35 + tint[0] * 1.3), col.getY(i) * (0.35 + tint[1] * 1.3), col.getZ(i) * (0.35 + tint[2] * 1.3));
     return { ...b, geo };
   });
+  if (look.sacs) {
+    // egg sacs grown out of the abdomen, half sunk in it
+    const i = Math.max(bones.findIndex((b) => [].concat(b.role).includes('torso')), 0), R = rig(), P = R.part('kit', bones[i].at);
+    for (const [x, y, z, r] of look.sacs) { P.lump([x, y, z], r, r * 0.85, r, 0x8a9a52, WET, 0.16, r * 130); P.lump([x, y + r * 0.45, z], r * 0.42, r * 0.34, r * 0.42, 0x9ab83a, GLOW(0.7), 0.2, r * 70); }
+    bones.push({ role: 'kit', at: bones[i].at, parent: i, ghost: false, geo: P.build() });
+  }
   if (look.crown) {
     // The crown sits on top of the head, wherever this shape carries it, and nods with it.
     const role = (b) => [].concat(b.role);
@@ -577,10 +585,6 @@ function bossSpecies(look) {
       P.tube([[x, top[1], z, 0.045], [top[0] + Math.cos(a) * r * 1.3, top[1] + tall, top[2] + Math.sin(a) * r * 1.3, 0.004]], 4, 0x6a5c4e, HIDE);
     }
     if (look.crown === 'horns') for (const s of [-1, 1]) P.tube([[top[0] + s * r, top[1], top[2], 0.085], [top[0] + s * (r + 0.2), top[1] + 0.14, top[2] - 0.08, 0.055], [top[0] + s * (r + 0.24), top[1] + 0.46, top[2] + 0.08, 0.004]], 5, 0x8a7a60, HIDE);
-    if (look.crown === 'light') for (let i = 0; i < 5; i++) {
-      const a = i / 5 * Math.PI * 2, x = top[0] + Math.cos(a) * r, z = top[2] + Math.sin(a) * r;
-      P.spike([x, top[1], z], [x, top[1] + 0.24, z], 0.045, look.glow, GLOW(1.5));
-    }
     bones.push({ role: 'crown', at, parent: head, ghost: false, geo: P.build() });
   }
   return { ...base, bones, scale: (base.scale ?? 1) * look.scale };
@@ -592,10 +596,11 @@ const built = new Map();
 function species(kind) {
   let sp = built.get(kind);
   if (!sp) {
-    if (BOSS_LOOK[kind]) sp = bossSpecies(BOSS_LOOK[kind]);
+    const own = BOSS_BODIES[kind] || SPECIES[kind];
+    if (!own) sp = bossSpecies(BOSS_LOOK[kind]);
     else {
-      const R = rig(), meta = SPECIES[kind](R) || {};
-      sp = { ...meta, bones: R.bones.map(({ P, ...b }) => ({ ...b, geo: P.build() })) };
+      const R = rig(), meta = own(R) || {};
+      sp = { ...meta, ...(BOSS_LOOK[kind] ? { scale: BOSS_LOOK[kind].scale } : {}), bones: R.bones.map(({ P, ...b }) => ({ ...b, geo: P.build() })) };
     }
     built.set(kind, sp);
   }

@@ -6,7 +6,9 @@ import { mkdirSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { SMTPServer } from 'smtp-server';
 import { chromium } from 'playwright-core';
-import { World, spawnMonsters } from '@hollowmere/world';
+import { World, spawnMonsters, LAIRS } from '@hollowmere/world';
+// E2E_ONLY=lairs runs only the last part: every boss seen and tapped where it waits, on the phone.
+const ONLY = process.env.E2E_ONLY ?? '';
 
 const SERVER_PORT = Number(process.env.E2E_SERVER_PORT ?? 8094), WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 4194), SMTP_PORT = Number(process.env.E2E_SMTP_PORT ?? 2529);
 const OUT = process.env.E2E_SHOTS ?? '/tmp/taleshots';
@@ -78,7 +80,7 @@ try {
   // Stand a seasoned character a few steps from the Widow's lair with her quest taken on, up to the fight.
   const world = new World();
   const lair = spawnMonsters(world).find((m) => m.kind === 'bell_widow');
-  const stand = [[3, 0], [-3, 0], [0, 3], [0, -3], [2, 2], [-2, -2]].map(([a, b]) => [lair.x + a, lair.y + b]).find(([a, b]) => world.passable(a, b));
+  const stand = [[-2, 1], [-3, 1], [-2, 2], [-2, 0], [0, 3], [3, 0]].map(([a, b]) => [lair.x + a, lair.y + b]).find(([a, b]) => world.passable(a, b));
   page = await open(phone);
   await page.context().close();
   await stopped(() => {
@@ -88,6 +90,8 @@ try {
     sql(`UPDATE character_skills SET xp = 14000000 WHERE character_id = ${cid}`);
   });
 
+  const beside = (x, y, offs = [[3, 2], [-3, 2], [2, 3], [-2, 3], [0, 4], [4, 0], [1, 1], [-1, 1], [1, 0]]) => offs.map(([a, b]) => [x + a, y + b]).find(([a, b]) => world.passable(a, b));
+  if (ONLY !== 'lairs') {
   for (const [who, opts] of [['phone', phone], ['pc', pc]]) {
     // Each screen starts with her quest not yet taken, out of the fight the last one ended in.
     await stopped(() => {
@@ -117,8 +121,7 @@ try {
     await shot(`${who}_4_boss_fight`);
     await page.context().close();
   }
-  // The three Wardenry bosses where they wait, and the places some quests open.
-  const beside = (x, y, offs = [[3, 2], [-3, 2], [2, 3], [-2, 3], [0, 4], [4, 0], [1, 1], [-1, 1], [1, 0]]) => offs.map(([a, b]) => [x + a, y + b]).find(([a, b]) => world.passable(a, b));
+  // The places some quests open.
   const visit = async (name, [x, y], deeds, opts, ready) => {
     await stopped(() => {
       sql(`UPDATE characters SET x = ${x}, y = ${y}, hitpoints = 99 WHERE id = ${cid}`);
@@ -132,15 +135,47 @@ try {
   };
   const works = (key) => { for (let y = 0; y < world.H; y++) for (let x = 0; x < world.W; x++) if (world.object(x, y)?.t === 'works' && world.object(x, y).k === key) return [x, y]; throw new Error(`no ${key}`); };
   for (const [who, opts] of [['phone', phone], ['pc', pc]]) {
-    for (const [kind, deed] of [['gloom_matriarch', 'S02'], ['riftfang_maw', 'S05'], ['bog_wyrm', 'S11']]) {
-      const m = spawnMonsters(world).find((s) => s.kind === kind);
-      await visit(`${who}_5_${kind}`, beside(m.x, m.y), [[deed, false]], opts, () => wait((k) => globalThis.HOLLOWMERE_DEBUG.mons().some((s) => s.k === k), kind));
-    }
     for (const [key, deed] of [['coal_truck', 'T03'], ['freight_depot', 'T04'], ['spirit_pier', 'T17'], ['herb_patch', 'T40']]) {
       const [x, y] = works(key);
       await visit(`${who}_6_${key}`, beside(x, y, [[1, 1], [-1, 1], [0, 1]]), [[deed, true]], opts);
     }
   }
+  }
+  // Every boss in its lair, at phone size: standing a couple of tiles off, it is on the screen clear of the
+  // boxes, and a tap on it is a tap on it (the server turns away someone without its quest, by name).
+  const spawns = spawnMonsters(world), hidden = [];
+  for (const { kind } of LAIRS.filter((l) => !process.env.E2E_KINDS || process.env.E2E_KINDS.split(',').includes(l.kind))) {
+    const m = spawns.find((s) => s.kind === kind);
+    // the two widest are stood differently, so that more of them is in the narrow view
+    const wide = { gloom_matriarch: [[-2, 0]], ancient_wyrm: [[-1, 3], [-1, 2]] }[kind] ?? [];
+    const [x, y] = beside(m.x, m.y, [...wide, [-2, 1], [-2, 2], [-3, 1], [-2, 0], [-1, 2], [-3, 2], [0, 2], [2, 2]]);
+    await stopped(() => {
+      sql(`DELETE FROM character_deeds WHERE deed LIKE 'S%' AND character_id = ${cid}`);
+      sql(`UPDATE characters SET x = ${x}, y = ${y}, hitpoints = 99 WHERE id = ${cid}`);
+    });
+    page = await open(phone);
+    await page.click('#tabs [data-t=pack]');
+    await wait((k) => globalThis.HOLLOWMERE_DEBUG.mons().some((s) => s.k === k), kind);
+    await drawn();
+        // bosses pace about their lair, so aim at where this one is now
+    const at = await page.evaluate((k) => {
+      const b = globalThis.HOLLOWMERE_DEBUG.mons().find((s) => s.k === k);
+      const cv = [...document.querySelectorAll('canvas')].sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0], r = cv.getBoundingClientRect();
+      // the first of its middle, chest and legs that no box covers
+      for (const h of [1.6, 2.2, 1, 2.8]) {
+        const p = globalThis.HOLLOWMERE_DEBUG.screen(b.x, b.y, h);
+        if (p && document.elementFromPoint(p[0] + r.left, p[1] + r.top) === cv) return [p[0] + r.left, p[1] + r.top];
+      }
+      return null;
+    }, kind);
+    if (at) {
+      await page.touchscreen.tap(at[0], at[1]);
+      await page.waitForFunction(() => document.getElementById('chatlog').textContent.includes('takes no notice of you'), undefined, { timeout: 60_000, polling: 200 }).then(() => console.log(`✓ ${kind} is seen and tapped`), async () => hidden.push(`${kind}: the tap did not reach it (${await page.evaluate((at) => `${document.getElementById('hint')?.textContent} | ${document.getElementById('chatlog').textContent.slice(-200)} | ${document.elementFromPoint(at[0], at[1])?.id} ${at} | ${JSON.stringify(globalThis.HOLLOWMERE_DEBUG.pos())}`, at)})`));
+    } else hidden.push(`${kind}: off the screen or under a box`);
+    await page.screenshot({ path: `${OUT}/lair_${kind}.png` });
+    await page.context().close();
+  }
+  check(!hidden.length, `every boss can be tapped in its lair ${hidden.join('; ')}`);
 } catch (e) {
   failed = true;
   console.error(e);

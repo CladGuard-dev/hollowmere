@@ -220,7 +220,7 @@ export const sagas: DeedIn[] = [
       mine('wightsbane_herb', 15, "Pick 15 wight's bane from the deep bog"),
       make('brew_wightsbane_elixir', 8, "Brew 8 wight's bane elixirs"),
       give('villager@Mossbank', [['wightsbane_elixir', 8]], 'Bring the elixirs to Mossbank', 'Pour four down the sink hole. Keep four down yourself. You will need to be stronger than you are.'),
-      kill('bog_wyrm', 1, 'Kill the Ancient Bog Wyrm'),
+      kill('ancient_wyrm', 1, 'Kill the Ancient Bog Wyrm'),
       talk('villager@Mossbank', 'Come back and sit down', 'It has stopped. I keep waking to listen for it.'),
     ],
     xp: [['wardenry', 75000], ['herblore', 55000]], coins: 9000, loot: [['wightsbane_elixir', 4]],

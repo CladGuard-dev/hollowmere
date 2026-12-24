@@ -382,4 +382,10 @@ describe('quest bosses', () => {
     const spawns = spawnMonsters(w);
     for (const l of LAIRS) expect(spawns.filter((m) => m.kind === l.kind), l.kind).toHaveLength(1);
   });
+
+  it('no tree stands near enough to hide one', () => {
+    for (const m of spawnMonsters(w).filter((s) => LAIRS.some((l) => l.kind === s.kind)))
+      for (let dy = -8; dy <= 8; dy++) for (let dx = -8; dx <= 8; dx++)
+        if (dx * dx + dy * dy <= 64) expect(['tree', 'deadtree'], `${m.kind} ${dx},${dy}`).not.toContain(w.object(m.x + dx, m.y + dy)?.t);
+  });
 });

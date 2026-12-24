@@ -347,6 +347,7 @@ export class Combat {
     m.warned = undefined;
     m.swung = 0;
     m.damage.clear();
+    if (m.def.quest && !m.dead && !this.playerAt(m.sx, m.sy)) this.moveTo(m, m.sx, m.sy);
   }
 
   private monsterTick(m: Monster) {
@@ -363,7 +364,8 @@ export class Combat {
           }
         }
       }
-      if (this.rand() < 0.12) {
+      // A quest boss waits in its lair, where the one sent for it can find it.
+      if (!m.def.quest && this.rand() < 0.12) {
         const [dx, dy] = DIRS[Math.floor(this.rand() * 8)]!;
         const nx = m.x + dx, ny = m.y + dy;
         if (this.world.canStep(m.x, m.y, dx, dy) && this.cheb(nx, ny, m.sx, m.sy) <= WANDER_RANGE && !inHall(this.hall, nx, ny, 1) && !this.occupied.has(ny * this.world.W + nx) && !this.playerAt(nx, ny)) this.moveTo(m, nx, ny);

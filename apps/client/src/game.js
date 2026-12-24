@@ -2439,6 +2439,9 @@ function tap(cx,cy,menu){if(sheet.classList.contains('open'))sheet.classList.rem
   if(!hits.length&&pk==null){assist(null);return}
   const rh=hits.find(h=>rpOf(h.object)&&h.distance<=pd+2);if(rh){const rp=rpOf(rh.object);return go({rp,tx:rp.x,ty:rp.y})}
   const mh=hits.find(h=>h.object.userData.m&&h.distance<=pd+2);if(mh)return go({m:mh.object.userData.m,tx:mh.object.userData.m.x,ty:mh.object.userData.m.y});
+  /* a quest boss is tall and full of gaps: a finger anywhere down its middle is on it */
+  const bm=mons.find(m=>{if(m.dead||!BOSS_LOOK[m.k]||m.near===false||!m.r||!m.r.g.visible)return false;const w=m.walker||m,y=gh(w.x,w.y),a=proj(w.x+.5,y+.3,w.y+.5),b=proj(w.x+.5,y+BOSS_LOOK[m.k].high*.8,w.y+.5);if(!a||!b)return false;const ux=b[0]-a[0],uy=b[1]-a[1],t=Math.max(0,Math.min(1,((cx-r.left-a[0])*ux+(cy-r.top-a[1])*uy)/(ux*ux+uy*uy||1)));return Math.hypot(cx-r.left-a[0]-ux*t,cy-r.top-a[1]-uy*t)<30});
+  if(bm)return go({m:bm,tx:bm.x,ty:bm.y});
   const h=pk!=null?null:hits[0];let i=pk!=null?pk:h.object.userData.i;
   let tx,ty;if(i!=null){tx=i%W;ty=(i/W)|0}else{tx=Math.floor(h.point.x);ty=Math.floor(h.point.z)}if(!inb(tx,ty))return;
   const m=mons.find(m=>!m.dead&&m.x===tx&&m.y===ty);if(m)return go({m,tx,ty});
