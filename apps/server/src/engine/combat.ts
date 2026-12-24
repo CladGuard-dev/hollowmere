@@ -527,7 +527,8 @@ export class Combat {
     if (atk.shot) this.shots.push({ from: [1, p.id], to: [0, m.id], look: atk.shot, x: p.x, y: p.y });
     this.swings.push([1, p.id, 0, m.id, p.x, p.y]);
     const special = this.gp.sanctum?.strike(p, atk);
-    const blow = special?.a ?? atk;
+    const struck = special?.a ?? atk, edge = this.gp.edge(p.id);
+    const blow = edge > 1 ? { ...struck, maxHit: Math.round(struck.maxHit * edge) } : struck;
     const dmg = this.strike(blow, m);
     if (dmg && a.crit && dmg > blow.maxHit) this.gp.say(p, 'Critical hit!', 'good');
     if (dmg && atk.element && atk.element === m.def.weakness) this.gp.say(p, `The ${m.def.name.toLowerCase()} reels from the ${atk.element}!`, 'good');

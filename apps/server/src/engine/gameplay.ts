@@ -1,4 +1,4 @@
-import { VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, BALANCE, xpRate, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
+import { VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, BALANCE, xpRate, merchantPays, patronRank, HONE, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
 import { COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, bulkHandOver, rawGoods, potionText, BOOST_MINUTES, standingRule, unlockMap, UNLOCKS, type Deed, type GameData, type PotionEffect, type Unlock } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
 import { SOVEREIGN_NAME, DEEPWILD_NAME, DIRS, courtyardOf, deepwildLevel, inCourtyard, resourceNodeKey, wardedGround, WARDED, type Courtyard, type World, type WorldObject } from '@hollowmere/world';
@@ -595,10 +595,79 @@ export class Gameplay {
     if (d.shopKey === 'exchange') return this.openExchange(p, d);
     const shop = this.game.shops.find((s) => s.key === d.shopKey);
     if (!shop) return;
-    p.send({ t: 'shop', shop: shop.key, name: shop.name, stock: shop.stock.map((e) => [e.item, e.price] as [string, number]), buyRate: shop.buyRate });
+    p.send({ t: 'shop', shop: shop.key, name: shop.name, stock: shop.stock.map((e) => [e.item, e.price] as [string, number]), purse: this.purse(d), buyRate: shop.buyRate });
   }
 
   /** The brokers' stock and, for everything in the pack, what they would pay for it right now. */
+  /* ----- The merchants' purse: brokers, general stores and gilding pay less once a day's sales are large. ----- */
+  private today() { return Math.floor(Date.now() / 86_400_000); }
+  soldToday(d: PlayerData) { return d.counters.get('purse_day') === this.today() ? d.counters.get('purse_sold') ?? 0 : 0; }
+  private purse(d: PlayerData) {
+    const sold = this.soldToday(d);
+    return { left: Math.max(0, BALANCE.purseFull - sold), share: sold < BALANCE.purseFull ? 1 : sold < BALANCE.purseQuarter ? 0.25 : 0.1 };
+  }
+  /** What a sale worth `gross` pays. The day's total is noted at once, so that the next sale in line sees it. */
+  merchantSale(d: PlayerData, gross: number) {
+    const old = [d.counters.get('purse_day') ?? 0, d.counters.get('purse_sold') ?? 0] as const;
+    const sold = this.soldToday(d);
+    d.counters.set('purse_day', this.today());
+    d.counters.set('purse_sold', sold + gross);
+    return {
+      paid: merchantPays(sold, gross),
+      undo: () => { d.counters.set('purse_day', old[0]); d.counters.set('purse_sold', old[1]); },
+      save: async () => {
+        await this.progress.addCounter(d.characterId, 'purse_day', this.today() - old[0]);
+        await this.progress.addCounter(d.characterId, 'purse_sold', sold + gross - old[1]);
+      },
+    };
+  }
+
+  /* ----- Coins that leave the world by choice: gifts to the realm, and honing a great weapon. ----- */
+  /** The level a wielded weapon asks, if it is great enough to be honed. */
+  private honeable(d: PlayerData) {
+    const key = d.inv.equipment[0]?.item;
+    const level = Math.max(0, ...(key ? this.game.itemMap.get(key)?.equip?.requires.map((r) => r.level) ?? [] : []));
+    return level >= HONE.minLevel ? level : null;
+  }
+  private honedMinutes(d: PlayerData) { return Math.max(0, (d.counters.get('honed_until') ?? 0) - Math.floor(Date.now() / 60_000)); }
+  /** The bonus to blows against creatures from a honed edge. */
+  edge(id: number) {
+    const d = this.data.get(id);
+    return d && this.honeable(d) !== null && this.honedMinutes(d) > 0 ? 1 + HONE.bonus : 1;
+  }
+  private give(p: PlayerState, d: PlayerData, coins: number) {
+    if (coins < 1000) return this.say(p, 'The stewards take gifts of 1,000 coins or more.', 'bad');
+    if (L.countOf(d.inv, 'coins') < coins) return this.say(p, "You don't carry that many coins.", 'bad');
+    return this.mutate(p, d, (c) => L.removeFromInventory(c, 'coins', coins), () => {
+      const before = patronRank(d.counters.get('patron_given') ?? 0).name;
+      return this.progress.addCounter(d.characterId, 'patron_given', coins).then((total) => {
+        d.counters.set('patron_given', total);
+        const rank = patronRank(total).name;
+        this.say(p, `You give ${coins.toLocaleString('en-GB')} coins to the upkeep of the realm.`, 'good');
+        if (rank && rank !== before) for (const o of this.engine.players.values()) o.send({ t: 'chat', from: 'Wyrdmere', channel: 'system', text: `${p.name} is now known as ${rank} for their gifts to the realm.` });
+        this.openShop(p, d);
+      });
+    });
+  }
+  private hone(p: PlayerState, d: PlayerData) {
+    const level = this.honeable(d);
+    if (level === null) return this.say(p, `Only a weapon that asks level ${HONE.minLevel} or more can be honed. Wield one first.`, 'bad');
+    if (this.honedMinutes(d) > 0) return this.say(p, 'Your edge is still keen.', 'bad');
+    const cost = HONE.cost(level);
+    if (L.countOf(d.inv, 'coins') < cost) return this.say(p, `Honing that costs ${cost.toLocaleString('en-GB')} coins.`, 'bad');
+    return this.mutate(p, d, (c) => L.removeFromInventory(c, 'coins', cost), () => {
+      const until = Math.floor(Date.now() / 60_000) + HONE.minutes, old = d.counters.get('honed_until') ?? 0;
+      d.counters.set('honed_until', until);
+      this.say(p, `The cutler hones your weapon: blows against creatures land ${HONE.bonus * 100}% harder for ${HONE.minutes} minutes.`, 'good');
+      this.openShop(p, d);
+      return this.progress.addCounter(d.characterId, 'honed_until', until - old).then(() => {});
+    });
+  }
+
+  private patronOf(d: PlayerData) {
+    const given = d.counters.get('patron_given') ?? 0, r = patronRank(given);
+    return { given, rank: r.name, next: r.next };
+  }
   private openExchange(p: PlayerState, d: PlayerData) {
     this.market.decay();
     const lone = d.mode === 'lone_hearth';
@@ -611,10 +680,11 @@ export class Gameplay {
       const lot = Math.min(s.qty, MAX_SHOP_QTY); // the most one sale can move
       const drift = this.market.entries.get(s.item)?.drift ?? 1;
       // Keyed by item and stack size: "sell all" sells one slot.
-      sell[`${s.item}:${s.qty}`] = [this.market.quoteSell(s.item, drift, 1).gain, this.market.quoteSell(s.item, drift, lot).gain];
+      const sold = this.soldToday(d);
+      sell[`${s.item}:${s.qty}`] = [merchantPays(sold, this.market.quoteSell(s.item, drift, 1).gain), merchantPays(sold, this.market.quoteSell(s.item, drift, lot).gain)];
     }
     const last = this.tradeLog.of([...rows.map(([item]) => item), ...d.inv.inventory.flatMap((s) => (s ? [s.item] : []))]);
-    p.send({ t: 'shop', shop: 'exchange', name: 'The Exchange', stock, buyRate: BID_RATE, quote: { buy10, sell }, last });
+    p.send({ t: 'shop', shop: 'exchange', name: 'The Exchange', stock, buyRate: BID_RATE, quote: { buy10, sell }, last, purse: this.purse(d), patron: this.patronOf(d), ...(this.honeable(d) === null ? {} : { hone: { cost: HONE.cost(this.honeable(d)!), minutes: this.honedMinutes(d) } }) });
     if (lone) this.say(p, 'The brokers will buy what you have made. Their own stock has passed through other hands, and a Lone Hearth wants none of it.');
   }
 
@@ -627,6 +697,8 @@ export class Gameplay {
     if (d.shopTile === null || !this.adjacent(p, d.shopTile, BANK_REACH)) return this.say(p, 'You need to be at the Exchange.', 'bad');
     this.market.decay();
     if (this.tooFast(p, d, 'deals')) return;
+    if (pk.action === 'give') return void (await this.give(p, d, pk.coins ?? 0));
+    if (pk.action === 'hone') return void (await this.hone(p, d));
     if (pk.action === 'buy') {
       if (!pk.item) return;
       const item = pk.item;
@@ -668,6 +740,7 @@ export class Gameplay {
       type Sold = { item: string; qty: number; gain: number; tax: number; e: MarketEntry; from: number; to: number };
       let moved: Sold | null = null;
       let sold: Sold | null;
+      let purse: ReturnType<Gameplay['merchantSale']> | null = null;
       try {
         // Priced on what the sale actually moves at execution time, never on a stale look at the pack.
         sold = await this.tryMutate(p, d, (c) => {
@@ -681,24 +754,29 @@ export class Gameplay {
           const n = Math.min(wantQty, st.qty);
           const q = this.market.quoteSell(item, e.drift, n);
           if (q.gain <= 0) throw new L.ItemError('not_sellable', 'The brokers will not pay a single coin for that.');
-          const tax = this.tax.take(d.characterId, q.gain, exchangeTaxBp(this.renownOf(d)));
-          L.sellFor(this.game, c, slot, n, q.gain - tax);
-          moved = { item, qty: n, gain: q.gain, tax, e, from: e.drift, to: q.drift };
+          purse = this.merchantSale(d, q.gain);
+          if (purse.paid <= 0) throw new L.ItemError('not_sellable', 'Your purse for today is spent: sell a larger stack at once to get a coin for it.');
+          const tax = this.tax.take(d.characterId, purse.paid, exchangeTaxBp(this.renownOf(d)));
+          L.sellFor(this.game, c, slot, n, purse.paid - tax);
+          moved = { item, qty: n, gain: purse.paid, tax, e, from: e.drift, to: q.drift };
           e.drift = q.drift;
           return moved;
         });
       } catch (err) {
         const m = moved as Sold | null;
         if (m) m.e.drift = Math.min(DRIFT_MAX, m.e.drift * (m.from / m.to));
+        (purse as ReturnType<Gameplay['merchantSale']> | null)?.undo();
         throw err;
       }
+      if (!sold) (purse as ReturnType<Gameplay['merchantSale']> | null)?.undo();
       if (sold) {
+        await (purse as ReturnType<Gameplay['merchantSale']> | null)?.save();
         // Stock goes on the floor only once the goods have really left the pack.
         sold.e.stock += sold.qty;
         this.sinkFund += sold.tax;
         this.bg(p, this.tradeLog.record(sold.item, Math.round(sold.gain / sold.qty), 'sold'));
         const name = this.game.itemMap.get(sold.item)?.name.toLowerCase();
-        this.say(p, `You sell ${sold.qty > 1 ? `${sold.qty} × ` : ''}${name} for ${sold.gain - sold.tax} coins${sold.tax ? ` (the Exchange keeps ${sold.tax} in tax)` : ''}.`, 'good');
+        this.say(p, `You sell ${sold.qty > 1 ? `${sold.qty} × ` : ''}${name} for ${sold.gain - sold.tax} coins${sold.tax ? ` (the Exchange keeps ${sold.tax} in tax)` : ''}.${this.purse(d).share < 1 ? ` Your purse for today is spent, so merchants now pay ${this.purse(d).share === 0.25 ? 'a quarter' : 'a tenth'}.` : ''}`, 'good');
         this.openShop(p, d);
       }
       await this.poke(p, d);
@@ -906,7 +984,9 @@ export class Gameplay {
     const held = d.inv.inventory[slot];
     if (!held) return this.say(p, 'There is nothing there.', 'bad');
     const qty = Math.min(pk.qty ?? 1, held.qty);
-    this.bg(p, this.mutate(p, d, (c) => L.sellToShop(this.game, c, shop, slot, pk.qty ?? 1), (gain) => {
+    let purse: ReturnType<Gameplay['merchantSale']> | null = null;
+    this.bg(p, this.mutate(p, d, (c) => L.sellToShop(this.game, c, shop, slot, pk.qty ?? 1, (gross) => (purse = this.merchantSale(d, gross)).paid), (gain) => {
+      void (purse as ReturnType<Gameplay['merchantSale']> | null)?.save();
       const name = this.game.itemMap.get(held.item)?.name.toLowerCase();
       this.say(p, `You sell ${qty > 1 ? `${qty} × ` : ''}${name} for ${gain} coins.`, 'good');
     }));

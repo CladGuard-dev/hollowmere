@@ -790,3 +790,52 @@ describe('making things', () => {
     }
   });
 });
+
+describe('where coins go', () => {
+  const exchange = async (inv: [string, number][]) => {
+    const t = besideObject((a) => a === 'booth');
+    const pl = await spawnPlayer(t.stand, inv);
+    gp.handle(pl.p, { t: 'interact', seq: 1, objectId: t.tile, option: 0 });
+    await gp.idle();
+    return pl;
+  };
+
+  it('pays a quarter once a day of full-price selling is done', async () => {
+    const pl = await exchange([['iron_bar', 3]]);
+    const d = gp.data.get(pl.p.id)!;
+    d.counters.set('purse_day', Math.floor(Date.now() / 86_400_000));
+    d.counters.set('purse_sold', BALANCE.purseFull);
+    gp.handle(pl.p, { t: 'shop', seq: 2, action: 'sell', slot: 0, qty: 3 });
+    await gp.idle();
+    expect(pl.said(/merchants now pay a quarter/)).toBe(true);
+    expect(pl.last('shop')?.purse).toEqual({ left: 0, share: 0.25 });
+    expect(Number(/for (\d+) coins/.exec(pl.got.map((x) => (x.t === 'msg' ? x.text : '')).join(' '))![1])).toBeLessThan(data.itemMap.get('iron_bar')!.value);
+  });
+
+  it('takes a gift for good and names a rank for it', async () => {
+    const pl = await exchange([['coins', 12_000]]);
+    gp.handle(pl.p, { t: 'shop', seq: 2, action: 'give', coins: 500 });
+    gp.handle(pl.p, { t: 'shop', seq: 3, action: 'give', coins: 10_000 });
+    await gp.idle();
+    expect(pl.has('coins')).toBe(2_000);
+    expect(pl.last('shop')?.patron).toMatchObject({ given: 10_000, rank: 'Almsgiver', next: 50_000 });
+  });
+
+  it('hones only a great weapon, takes the price, and only while the edge holds', async () => {
+    const plain = await exchange([['coins', 20_000]]);
+    gp.handle(plain.p, { t: 'shop', seq: 2, action: 'hone' });
+    await gp.idle();
+    expect(plain.has('coins')).toBe(20_000);
+    const pl = await exchange([['coins', 20_000]]);
+    const d = gp.data.get(pl.p.id)!;
+    d.inv.equipment[0] = { item: 'stormrune_whip', qty: 1 };
+    expect(gp.edge(pl.p.id)).toBe(1);
+    gp.handle(pl.p, { t: 'shop', seq: 2, action: 'hone' });
+    await gp.idle();
+    d.inv.equipment[0] = { item: 'stormrune_whip', qty: 1 }; // the pack is re-read from the store, which this test never wrote to
+    expect(pl.has('coins')).toBe(5_000);
+    expect(gp.edge(pl.p.id)).toBe(1.05);
+    d.counters.set('honed_until', 0);
+    expect(gp.edge(pl.p.id)).toBe(1);
+  });
+});

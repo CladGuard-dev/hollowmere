@@ -3,6 +3,7 @@
  * are there, what a spell does to a creature, and what comes back. A staff's own strike stays free; a spell
  * only replaces it when it can be paid for in full.
  */
+import { merchantPays } from '@hollowmere/shared';
 import {
   ATTACK_SPELLS, FOCUS_TICKS, GILDING_RATE, HOME_CHANNEL_TICKS, HOME_COOLDOWN_MS, HOME_TOWN, ROOT_TICKS, SHARD_OF, SIGILS, SOUL_LINK_REFUND, SOUL_LINK_TICKS, SOUL_WICK_SAVE, VIAL_TICKS, WICKS, vialOf, FOCUS_WICK_TICKS, socketsFor, TICK_MS, WARD_TICKS, WYRD_SPELLS, focusMax, levelForXp, spellPower,
   type SigilKey, type WyrdKey, type WyrdSpell,
@@ -266,13 +267,15 @@ export class Magic {
       const stack = pk.slot === undefined ? null : d.inv.inventory[pk.slot];
       const item = stack && this.game.itemMap.get(stack.item);
       if (!item) return no('Choose something in your pack to gild.');
-      const coins = Math.floor(item.value * GILDING_RATE[key]);
-      if (item.key === 'coins' || !item.tradeable || coins < 1) return no(`The ${item.name.toLowerCase()} will not turn to gold.`);
+      const worth = Math.floor(item.value * GILDING_RATE[key]);
+      if (item.key === 'coins' || !item.tradeable || worth < 1 || merchantPays(this.gp.soldToday(d), worth) < 1) return no(`The ${item.name.toLowerCase()} will not turn to gold.`);
+      let purse: ReturnType<Gameplay['merchantSale']> | null = null;
       return this.pay(p, d, m, s, (c) => {
         if (c.inventory[pk.slot!]?.item !== item.key) throw new L.ItemError('moved', 'That is no longer there.');
         L.takeQty(c, pk.slot!, 1);
-        L.addToInventory(this.game, c, 'coins', coins);
-      }, () => this.gp.say(p, `The ${item.name.toLowerCase()} turns to ${coins} coins.`, 'good'));
+        purse = this.gp.merchantSale(d, worth);
+        L.addToInventory(this.game, c, 'coins', purse.paid);
+      }, () => { const sale = purse as ReturnType<Gameplay['merchantSale']> | null; if (!sale) return; void sale.save(); this.gp.say(p, `The ${item.name.toLowerCase()} turns to ${sale.paid} coins.`, 'good'); });
     }
     if (key === 'bind_roots') {
       const target = this.gp.combat.fighters.get(p.id)?.target;

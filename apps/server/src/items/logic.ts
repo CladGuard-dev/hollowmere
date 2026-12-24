@@ -213,7 +213,7 @@ export function buyFor(data: GameData, c: Containers, key: string, qty: number, 
 }
 
 /** Sells up to `qty` of the item in a pack slot to the shop. Returns the coins gained. */
-export function sellToShop(data: GameData, c: Containers, shop: ShopDef, slot: number, qty: number) {
+export function sellToShop(data: GameData, c: Containers, shop: ShopDef, slot: number, qty: number, pays: (gross: number) => number = (gross) => gross) {
   const s = c.inventory[slot];
   if (!s) throw new ItemError('empty_slot', 'There is nothing there.');
   const d = def(data, s.item);
@@ -221,7 +221,9 @@ export function sellToShop(data: GameData, c: Containers, shop: ShopDef, slot: n
   if (d.tradeable === false) throw new ItemError('not_sellable', "The shop won't buy that.");
   const n = Math.min(qty, s.qty);
   checkQty(n);
-  return sellFor(data, c, slot, n, sellPrice(data, shop, s.item) * n);
+  const gain = pays(sellPrice(data, shop, s.item) * n);
+  if (gain < 1) throw new ItemError('not_sellable', 'Your purse for today is spent: sell a larger stack at once to get a coin for it.');
+  return sellFor(data, c, slot, n, gain);
 }
 
 /** Hands over `n` of the stack in a slot for `gain` coins. The caller has already checked they may be sold. */

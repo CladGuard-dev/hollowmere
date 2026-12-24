@@ -24,7 +24,7 @@ export const BALANCE = {
   barMarkup: 1.1,
   forgeMarkup: 1.05,
   /** A bow is worth this many times its logs. */
-  bowMarkup: 2,
+  bowMarkup: 2, purseFull: 40_000, purseQuarter: 120_000,
 };
 
 /** Already slow by their nature: crops take real time, and Wardenry is paid per creature on a contract. */
@@ -40,3 +40,26 @@ export function xpRate(skill: string, level: number) {
 
 /** A blow's size follows how long the weapon takes to swing, so that stats and not speed decide the best weapon. */
 export const swingScale = (speedTicks: number) => speedTicks / 4;
+
+/**
+ * Coins a character is paid for `gross` coins' worth of goods sold to merchants, having already sold `sold` coins'
+ * worth today: in full up to purseFull, a quarter up to purseQuarter, then a tenth.
+ */
+export function merchantPays(sold: number, gross: number) {
+  const part = (from: number, to: number) => Math.max(0, Math.min(sold + gross, to) - Math.max(sold, from));
+  const F = BALANCE.purseFull, Q = BALANCE.purseQuarter;
+  return Math.floor(part(0, F) + part(F, Q) / 4 + part(Q, Infinity) / 10 + 1e-9);
+}
+
+/** The ranks of those who give coins away to the upkeep of the realm, by the total given. Past the last, each further doubling is another star. */
+export const PATRON_RANKS: readonly [number, string][] = [[10_000, 'Almsgiver'], [50_000, 'Lamplighter'], [150_000, 'Bellfounder'], [400_000, 'Wallwright'], [1_000_000, 'Steward'], [2_500_000, 'Pillar of Wyrdmere']];
+export function patronRank(given: number): { name: string | null; next: number } {
+  const i = PATRON_RANKS.filter(([at]) => given >= at).length;
+  if (i < PATRON_RANKS.length) return { name: i ? PATRON_RANKS[i - 1]![1] : null, next: PATRON_RANKS[i]![0] };
+  const [top, name] = PATRON_RANKS[i - 1]!;
+  const stars = Math.floor(Math.log2(given / top));
+  return { name: stars ? `${name} (${stars} star${stars > 1 ? 's' : ''})` : name, next: top * 2 ** (stars + 1) };
+}
+
+/** Honing: a paid edge on a great weapon (level 60 and up) against creatures, for an hour. */
+export const HONE = { minLevel: 60, bonus: 0.05, minutes: 60, cost: (level: number) => (level >= 90 ? 15_000 : level >= 75 ? 10_000 : 6_000) };
