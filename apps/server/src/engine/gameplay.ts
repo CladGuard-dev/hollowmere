@@ -1,7 +1,7 @@
-import { VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, BALANCE, xpRate, merchantPays, merchantShare, purseFull, patronRank, HONE, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL, INN, WELL, tomeXp } from '@hollowmere/shared';
+import { VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, BALANCE, xpRate, merchantPays, merchantShare, purseFull, patronRank, HONE, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL, INN, WELL, tomeXp, TRAVEL_HOME, TRAVEL_REST_MS } from '@hollowmere/shared';
 import { COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, bulkHandOver, rawGoods, potionText, BOOST_MINUTES, standingRule, unlockMap, UNLOCKS, type Deed, type GameData, type PotionEffect, type Unlock } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
-import { SOVEREIGN_NAME, DEEPWILD_NAME, DIRS, courtyardOf, deepwildLevel, inCourtyard, resourceNodeKey, wardedGround, WARDED, type Courtyard, type World, type WorldObject } from '@hollowmere/world';
+import { SOVEREIGN_NAME, DEEPWILD_NAME, DIRS, courtyardOf, deepwildLevel, inCourtyard, inHaven, resourceNodeKey, wardedGround, WARDED, type Courtyard, type World, type WorldObject } from '@hollowmere/world';
 import type { ItemService } from '../items/service.js';
 import * as L from '../items/logic.js';
 import type { Revel } from './revel.js';
@@ -373,6 +373,7 @@ export class Gameplay {
     await this.fair?.join(p, d);
     await this.wardenry?.join(p, d);
     await this.magic?.join(p, d);
+    this.sendTravel(p, d);
     await this.finale?.join(p, d);
   }
   /** Whether another player has hit this one in the last few seconds. */
@@ -529,6 +530,13 @@ export class Gameplay {
   }
 
   /** Teleport spells: one per settlement, each gated on its own Magic level. The deep Deepwild blocks them, as does a fight. */
+  private travelRest(d: PlayerData) {
+    return Math.max(0, (d.counters.get('travel_ready') ?? 0) * 1000 - Date.now());
+  }
+  private sendTravel(p: PlayerState, d: PlayerData) {
+    const seen = this.world.data.settlements.map((s) => s.name).filter((n) => n === TRAVEL_HOME || d.counters.has(`seen:${n}`));
+    p.send({ t: 'travel', seen, ms: this.travelRest(d) });
+  }
   private teleportTo(p: PlayerState, d: PlayerData, to: string) {
     const cape = !!this.finale?.wearsCape(d);
     const hall = cape && to === SOVEREIGN_NAME && this.finale!.mayEnter(d) ? { name: SOVEREIGN_NAME, ...this.finale!.hall.inside } : null;
@@ -536,7 +544,11 @@ export class Gameplay {
     if (!s) return;
     const req = teleportTable(this.world.data.settlements).find((x) => x.name === to)?.level ?? 1;
     const able = this.level(d, 'magic') >= req;
-    if (!able && !cape && !Perks.teleportWaived(this.renownOf(d), s.name)) return this.say(p, `You need Magic level ${req} to cast the ${s.name} teleport.`, 'bad');
+    const free = able || cape || Perks.teleportWaived(this.renownOf(d), s.name);
+    // Anyone may walk the old roads home, or back to a place they have stood in, then must rest.
+    if (!free && s.name !== TRAVEL_HOME && !d.counters.has(`seen:${s.name}`)) return this.say(p, `You need Magic level ${req} to cast the ${s.name} teleport, or walk there once and take the road back.`, 'bad');
+    const rest = free ? 0 : this.travelRest(d);
+    if (rest > 0) return this.say(p, `The road is still resting: ${Math.ceil(rest / 60_000)} min.`, 'bad');
     if (this.arrival(d)) return this.say(p, 'The spell will not take hold here. Finish with Wren first.', 'bad');
     const depth = deepwildLevel(this.world, p.x, p.y);
     if (depth > TELEPORT_MAX_LEVEL) return this.say(p, `The Deepwild's grip tears the spell apart at level ${depth}. Head south to level ${TELEPORT_MAX_LEVEL} or lower to teleport.`, 'bad');
@@ -552,7 +564,12 @@ export class Gameplay {
     this.combat.stop(p.id);
     d.action = null;
     this.engine.teleport(p.id, tx, ty);
-    this.say(p, `You cast the ${s.name} teleport.`, 'good');
+    this.say(p, free ? `You cast the ${s.name} teleport.` : `You take the old road to ${s.name}. It rests for ${TRAVEL_REST_MS / 60_000} minutes.`, 'good');
+    if (!free) this.bg(p, this.queue(p, d, async () => {
+      const next = Math.ceil((Date.now() + TRAVEL_REST_MS) / 1000);
+      d.counters.set('travel_ready', await this.progress.addCounter(d.characterId, 'travel_ready', next - (d.counters.get('travel_ready') ?? 0)));
+      this.sendTravel(p, d);
+    }));
     // Teleports stay free to cast, but the Magic XP pays at most once a minute —
     // otherwise two-way teleport spam is the fastest training method in the game.
     // no Magic XP from a spell that is beyond you: waystones and the cape only move you
@@ -1373,7 +1390,7 @@ export class Gameplay {
     else if (q) {
       const past = q.steps.slice(0, d.story.step).map((s) => s.text);
       const step = q.steps[d.story.step];
-      if (d.story.done || !step) story = { name: q.name, chapter: 'Epilogue', text: 'The hearth burns again. Explore Wyrdmere, clear your task board and fill your collection log.', c: 1, n: 1, done: true, talk: null, lines: [], past };
+      if (d.story.done || !step) story = { name: q.name, chapter: 'Epilogue', text: 'More names are fading: Journal, then Quests.', c: 1, n: 1, done: true, talk: null, lines: [], past };
       else {
         const c = step.check;
         const prog = c.kind === 'stat' ? Math.min(c.gte, Math.max(0, (d.counters.get(c.stat) ?? 0) - d.story.base)) : c.kind === 'have' ? Math.min(c.qty, this.countHeld(d, c.item)) : 0;
@@ -2385,6 +2402,7 @@ export class Gameplay {
       d.inv = state;
       this.sendItems(p, d);
       this.say(p, `Discovered ${s.name}! +${bonus} coins, +1 Favour.`, 'level');
+      this.sendTravel(p, d);
       await this.evaluate(p, d);
     }));
   }
@@ -2456,7 +2474,7 @@ export class Gameplay {
         p.send({ t: 'zone', danger, name: danger ? DEEPWILD_NAME : '', level });
         if (danger !== d.danger) {
           d.danger = danger;
-          this.say(p, danger ? 'You enter the Deepwild. Players whose combat level is within the Deepwild level of yours can attack you, the range widening the further north you go, and if you fall you drop your whole pack.' : 'You leave the Deepwild.', danger ? 'bad' : 'good');
+          this.say(p, !danger && inHaven(this.world, p.x, p.y) ? 'The Warden\'s old ward holds here. Nobody can attack you, and falling costs you no pack.' : danger ? 'You enter the Deepwild. Players whose combat level is within the Deepwild level of yours can attack you, the range widening the further north you go, and if you fall you drop your whole pack.' : 'You leave the Deepwild.', danger ? 'bad' : 'good');
         }
       }
       const here = this.world.settlementAt(p.x, p.y);
