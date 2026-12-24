@@ -42,3 +42,13 @@ label{display:block;font-size:14px;color:var(--dim);margin-bottom:4px}
   main.players{max-width:1100px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:28px;align-items:start}
 }
 @media (max-width:899px){main.players.open>.list{display:none}}
+.said{display:block;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin-bottom:6px;overflow-wrap:anywhere}
+.said b{margin-right:6px}
+.said .sub{display:block}
+.thread{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:11px 13px;margin-bottom:8px;overflow-wrap:anywhere}
+.thread a{display:block;margin-bottom:8px}
+.thread b{display:block}
+.undo{width:100%;margin:-4px 0 10px}
+/* five tabs on a narrow phone: the count stays beside its word */
+#tabs a{white-space:nowrap}
+@media (max-width:389px){#tabs a{font-size:14px}#badge:not(:empty){margin-left:3px}}

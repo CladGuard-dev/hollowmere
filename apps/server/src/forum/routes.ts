@@ -20,7 +20,7 @@ const POST_COOLDOWN_MS = 5_000;
 /** Threads and replies one player may post in an hour. Staff are not counted. */
 const POSTS_PER_HOUR = 30;
 
-export function registerForumRoutes(app: FastifyInstance, db: Db, tokens: TokenService, access: AccessCheck, reports: ReportsService) {
+export function registerForumRoutes(app: FastifyInstance, db: Db, tokens: TokenService, access: AccessCheck, reports: ReportsService, refusal: (accountId: number, text: string) => string | null = () => null) {
   const lastPost = new Map<string, number>();
 
   /** The signed-in poster, with their role and ban read from the database rather than the token. */
@@ -108,15 +108,17 @@ export function registerForumRoutes(app: FastifyInstance, db: Db, tokens: TokenS
     const board = boardOf(String(body.board ?? ''));
     if (!board) return fail(reply, 400, 'No such board.');
     if (board.staffPost && claims.role === 'player') return fail(reply, 403, 'Only the Wyrdmere team can post announcements.');
-    const title = maskLanguage(String(body.title ?? '').trim());
-    const text = maskLanguage(String(body.body ?? '').trim());
+    const title = String(body.title ?? '').trim();
+    const text = String(body.body ?? '').trim();
     if (title.length < 3 || title.length > 80) return fail(reply, 400, 'Give the thread a title of 3 to 80 characters.');
     if (text.length < 1 || text.length > 2000) return fail(reply, 400, 'Posts can be up to 2,000 characters.');
+    const no = refusal(Number(claims.sub), `${title} ${text}`);
+    if (no) return fail(reply, 403, no);
     if (await overCap(claims)) return fail(reply, 429, 'That is enough posts for one hour. Try again later.');
     if (cooldown(claims, 'thread')) return fail(reply, 429, 'One post at a time — wait a few seconds.');
     const accountId = Number(claims.sub);
-    const thread = (await db.insert(forumThreads).values({ board: board.id, authorId: accountId, authorName: claims.name, title }).returning())[0]!;
-    await db.insert(forumPosts).values({ threadId: thread.id, authorId: accountId, authorName: claims.name, body: text });
+    const thread = (await db.insert(forumThreads).values({ board: board.id, authorId: accountId, authorName: claims.name, title: maskLanguage(title) }).returning())[0]!;
+    await db.insert(forumPosts).values({ threadId: thread.id, authorId: accountId, authorName: claims.name, body: maskLanguage(text) });
     return reply.send({ id: thread.id });
   });
 
@@ -127,14 +129,17 @@ export function registerForumRoutes(app: FastifyInstance, db: Db, tokens: TokenS
     if (claims.banned) return fail(reply, 403, 'This account is banned.');
     const id = Number((req.params as { id: string }).id);
     if (!Number.isInteger(id) || id < 1) return fail(reply, 400, 'No such thread.');
-    const [thread] = await db.select({ id: forumThreads.id }).from(forumThreads).where(eq(forumThreads.id, id)).limit(1);
+    const [thread] = await db.select({ id: forumThreads.id, locked: forumThreads.locked }).from(forumThreads).where(eq(forumThreads.id, id)).limit(1);
     if (!thread) return fail(reply, 404, 'No such thread.');
-    const text = maskLanguage(String(((req.body ?? {}) as { body?: string }).body ?? '').trim());
+    if (thread.locked && claims.role === 'player') return fail(reply, 403, 'This thread is locked.');
+    const text = String(((req.body ?? {}) as { body?: string }).body ?? '').trim();
     if (text.length < 1 || text.length > 2000) return fail(reply, 400, 'Posts can be up to 2,000 characters.');
+    const no = refusal(Number(claims.sub), text);
+    if (no) return fail(reply, 403, no);
     if (await overCap(claims)) return fail(reply, 429, 'That is enough posts for one hour. Try again later.');
     if (cooldown(claims, 'post')) return fail(reply, 429, 'One post at a time — wait a few seconds.');
     const accountId = Number(claims.sub);
-    const post = (await db.insert(forumPosts).values({ threadId: id, authorId: accountId, authorName: claims.name, body: text }).returning())[0]!;
+    const post = (await db.insert(forumPosts).values({ threadId: id, authorId: accountId, authorName: claims.name, body: maskLanguage(text) }).returning())[0]!;
     return reply.send({ id: post.id });
   });
 

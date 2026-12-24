@@ -1,3 +1,4 @@
+import type { Moderation } from '../admin/moderation.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { WebSocket } from 'ws';
 import { WORLD_VERSION, worldHash } from '@hollowmere/world';
@@ -16,7 +17,7 @@ const BUCKET_SIZE = 20;
 const REFILL_PER_S = 10;
 
 /** Authenticates sockets, validates every packet, enforces rate limits and hands intents to the tick engine. */
-export function registerGateway(app: FastifyInstance, tokens: TokenService, engine: GameEngine, store: ReturnType<typeof createPersistence>, worldSeed: number, gameplay: Gameplay, access: AccessCheck, chatLog: ChatLog, limits: { ipOf: (req: FastifyRequest) => string; perIp: number; silentMs: number }) {
+export function registerGateway(app: FastifyInstance, tokens: TokenService, engine: GameEngine, store: ReturnType<typeof createPersistence>, worldSeed: number, gameplay: Gameplay, access: AccessCheck, chatLog: ChatLog, limits: { ipOf: (req: FastifyRequest) => string; perIp: number; silentMs: number }, moderation: Moderation) {
   /** The socket that currently owns each account, from the moment its hello is accepted. */
   const online = new Map<number, WebSocket>();
   let closing = false;
@@ -118,6 +119,8 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
         try {
           await gameplay.join(p, ch.characterId, ch.hp, ch.mode, now.role, ch.appearance ?? null);
           if (fight) gameplay.resumeFight(id, fight);
+          const notice = await moderation.takeNotice(id);
+          if (notice) send({ t: 'msg', text: notice, kind: 'bad' });
         } catch (err) {
           await engine.leave(id);
           throw err;
@@ -170,10 +173,13 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
           const text = packet.text.replace(/[\u0000-\u001f]/g, '').trim();
           if (!text) return;
           if (text.startsWith('/') && gameplay.chatCommand(me, text)) return;
+          const no = moderation.chatRefusal(me.id, gameplay.data.get(me.id)?.role ?? 'player', text);
+          if (no) return send({ t: 'msg', text: no, kind: 'bad' });
           const chatNow = Date.now();
           const before = spoke.get(me.id) ?? { any: 0, global: 0 };
           if (chatNow - before.any < 700 || (packet.channel === 'global' && chatNow - before.global < 2_500)) return send({ t: 'error', code: 'chat_too_fast', message: 'You are chatting too fast.' });
           spoke.set(me.id, { any: chatNow, global: packet.channel === 'global' ? chatNow : before.global });
+          moderation.heard(me.id, me.name, packet.channel, text);
           const targets = packet.channel === 'global' ? engine.players.values() : [me, ...[...me.visible].map((o) => engine.players.get(o)!).filter(Boolean)];
           const said = maskLanguage(text);
           for (const o of targets) o.send({ t: 'chat', from: me.name, channel: packet.channel, text: said });

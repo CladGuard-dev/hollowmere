@@ -38,6 +38,8 @@ import { createPrefsService } from './engine/prefs.js';
 import { createAdminService } from './admin/service.js';
 import { registerAdminRoutes, staffGuard } from './admin/routes.js';
 import { registerAdminPageRoutes } from './admin/page.js';
+import { createModeration } from './admin/moderation.js';
+import { registerModerationRoutes } from './admin/moderation-routes.js';
 import { registerForumRoutes } from './forum/routes.js';
 import { registerScoreRoutes } from './site/scores.js';
 import { registerMarketRoutes } from './site/market-routes.js';
@@ -94,7 +96,7 @@ export async function buildApp(cfg: Config) {
   const mailer = createMailer(cfg.SMTP_URL, cfg.MAIL_FROM);
   if (cfg.ALERT_EMAIL) alert = errorAlerts((subject, text) => mailer.send(cfg.ALERT_EMAIL!, subject, text));
   const tokens = createTokenService(cfg.JWT_SECRET, cfg.ACCESS_TOKEN_TTL_S);
-  const auth = createAuthService({ db, mailer, tokens, publicOrigin: cfg.PUBLIC_ORIGIN, refreshTtlS: cfg.REFRESH_TOKEN_TTL_S, arrival: courtyardOf(world.data).spawn, onMailError: (err, accountId) => app.log.error({ err, accountId }, 'could not send mail'), onPasswordReset: (accountId) => {
+  const auth = createAuthService({ db, mailer, tokens, publicOrigin: cfg.PUBLIC_ORIGIN, refreshTtlS: cfg.REFRESH_TOKEN_TTL_S, arrival: courtyardOf(world.data).spawn, nameRefused: (name) => moderation.nameRefused(name), onMailError: (err, accountId) => app.log.error({ err, accountId }, 'could not send mail'), onPasswordReset: (accountId) => {
     const s = gateway?.online.get(accountId);
     if (s) {
       try { s.send(JSON.stringify({ t: 'kick', reason: 'auth_failed' })); } catch { /* socket already going away */ }
@@ -122,6 +124,9 @@ export async function buildApp(cfg: Config) {
   const access = createAccessCheck(db);
   const chatLog = createChatLog();
   const reports = createReportsService(db, access, chatLog);
+  const moderation = createModeration(db);
+  // mutes and blocked words are worth having, not worth refusing to start over
+  await moderation.load().catch((err: unknown) => app.log.error({ err }, 'mutes and chat rules unreadable'));
   // Before anyone joins: the day enough quests are in for the gate, everyone already playing is let past it.
   // A database that is not there yet must not stop the server starting, so it tries again until it has.
   let gateRetry: NodeJS.Timeout | undefined;
@@ -157,7 +162,7 @@ export async function buildApp(cfg: Config) {
   gameplay.wardenry = new Wardenry(engine, gameplay, items, gameData, createWardenStore(db));
   gameplay.magic = new Magic(engine, gameplay, items, gameData, createMagicStore(db));
   registerAuthRoutes(app, auth, { secureCookies: cfg.NODE_ENV === 'production', loginLimit: cfg.LOGIN_RATE_LIMIT, sameSite: cfg.COOKIE_SAMESITE, clientIp: ipOf });
-  gateway = registerGateway(app, tokens, engine, store, WORLD_SEED, gameplay, access, chatLog, { ipOf, perIp: cfg.WS_MAX_PER_IP, silentMs: cfg.WS_SILENT_MS });
+  gateway = registerGateway(app, tokens, engine, store, WORLD_SEED, gameplay, access, chatLog, { ipOf, perIp: cfg.WS_MAX_PER_IP, silentMs: cfg.WS_SILENT_MS }, moderation);
   const { online } = gateway;
   registerAdminRoutes(app, tokens, access, createAdminService(db, items, gameData), reports, (accountId, role) => {
     // A role change reaches a player who is already in the world.
@@ -201,7 +206,8 @@ export async function buildApp(cfg: Config) {
     app.addHook('onClose', async () => clearInterval(report));
   }
 
-  registerForumRoutes(app, db, tokens, access, reports);
+  registerForumRoutes(app, db, tokens, access, reports, (id, text) => moderation.textRefusal(id, text));
+  registerModerationRoutes(app, { db, engine, gameplay, items, game: gameData, access, guard: staffGuard(tokens, access), moderation });
   registerScoreRoutes(app, db, gameData.skills);
   const history = createPriceHistory(db, gameplay.market, app.log);
   registerMarketRoutes(app, db, gameplay.market, gameData);

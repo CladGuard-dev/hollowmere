@@ -8,7 +8,6 @@ import { burnPasswordTime, hashPassword, newToken, sha256, verifyPassword } from
 import type { Mailer } from '../lib/mailer.js';
 import { audit } from '../lib/audit.js';
 import type { TokenService } from './tokens.js';
-import { isOffensiveName } from '../lib/language.js';
 
 /** What every new character starts with: enough to try each gathering skill. */
 export const STARTER_KIT: [string, number][] = [['coins', 25], ['tin_axe', 1], ['tin_pickaxe', 1], ['small_net', 1], ['tinderbox', 1], ['tin_shortsword', 1]];
@@ -25,7 +24,7 @@ const LOCK_MINUTES = 15;
 const VERIFY_TTL_MS = 24 * 3600_000;
 const RESET_TTL_MS = 3600_000;
 
-export interface AuthDeps { db: Db; mailer: Mailer; tokens: TokenService; publicOrigin: string; refreshTtlS: number; arrival: { x: number; y: number }; onMailError?: (err: unknown, accountId: number) => void; onPasswordReset?: (accountId: number) => void }
+export interface AuthDeps { db: Db; mailer: Mailer; tokens: TokenService; publicOrigin: string; refreshTtlS: number; arrival: { x: number; y: number }; onMailError?: (err: unknown, accountId: number) => void; onPasswordReset?: (accountId: number) => void; nameRefused: (name: string) => boolean }
 export interface Issued { accessToken: string; refreshToken: string; refreshExpiresAt: Date }
 interface Meta { ip?: string | undefined; userAgent?: string | undefined }
 
@@ -97,7 +96,7 @@ export function createAuthService(d: AuthDeps) {
 
   return {
     async register(input: { email: string; password: string; displayName: string; mode?: AccountMode; appearance?: Look }, meta: Meta) {
-      if (isReservedName(input.displayName) || isOffensiveName(input.displayName)) throw new AuthError(409, 'name_taken', 'That name is not available.');
+      if (isReservedName(input.displayName) || d.nameRefused(input.displayName)) throw new AuthError(409, 'name_taken', 'That name is not available.');
       const passwordHash = await hashPassword(input.password);
       const id = await d.db.transaction(async (tx) => {
         // Names are compared as they look: 0 as o, 1 and i as l, 5 as s, spacing and punctuation ignored.

@@ -55,6 +55,22 @@ export function addToInventory(data: GameData, c: Containers, key: string, qty: 
   for (let n = 0; n < qty; n++) c.inventory[c.inventory.indexOf(null)] = { item: key, qty: 1 };
 }
 
+/** Staff taking something back: from the pack first, then the bank, then what is worn. All or nothing. */
+export function takeAnywhere(c: Containers, key: string, qty: number) {
+  checkQty(qty);
+  const have = [...c.inventory, ...c.bank, ...c.equipment].reduce((n, s) => n + (s?.item === key ? s.qty : 0), 0);
+  if (have < qty) throw new ItemError('not_enough', `They only have ${have}.`);
+  let left = qty;
+  for (const list of [c.inventory, c.bank, c.equipment]) {
+    list.forEach((s, i) => {
+      if (!left || s?.item !== key) return;
+      const n = Math.min(left, s.qty);
+      left -= n;
+      list[i] = n === s.qty ? null : { item: key, qty: s.qty - n };
+    });
+  }
+}
+
 export function removeFromInventory(c: Containers, key: string, qty: number) {
   checkQty(qty);
   if (countOf(c, key) < qty) throw new ItemError('not_enough', "You don't have enough of that.");
