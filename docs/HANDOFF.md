@@ -1,18 +1,18 @@
-# Hollowmere handoff (current state, 22 December 2026)
+# Wyrdmere handoff
 
-Hollowmere is an original browser MMORPG: a three.js client and an authoritative Node server.
+Wyrdmere (the repository and code still say `hollowmere`) is an original browser MMORPG: a three.js client and an authoritative Node server.
 Repo: `github.com/CladGuard-dev/hollowmere`.
 
-## Live since 21 December 2026
+## Where it runs
 
 | Piece | Where |
 |---|---|
-| Client (landing page and game) | Netlify, https://hollowmere-game-ohuz.netlify.app |
-| Game server | Fly app `hollowmere-server` (London), one machine |
+| Website and game | Netlify, https://wyrdmere.co.uk |
+| Game server | Fly app `hollowmere-server` (London), one machine, https://api.wyrdmere.co.uk |
 | Database | Postgres, `hollowmere-db` |
 | Rate limiting | Redis, `hollowmere-redis` |
 
-A push to `main` publishes the client, and deploys the server if server or package code changed (after CI passes). Operations are in `deploy/DEPLOY.md`.
+A push to `main` deploys the server if server or package code changed (after CI passes), and then publishes the website. Operations are in `deploy/DEPLOY.md`.
 
 ## Rules from the owner (John)
 
@@ -38,10 +38,6 @@ pnpm + Turborepo. TypeScript strict (the game itself is plain JavaScript), Zod, 
 
 `game.js` still runs a local single-player game when you are not signed in, with its own older item keys and browser save. It is in use; don't delete it as dead code.
 
-## Work in progress
-
-The big-map upgrade (`docs/UPGRADE.md`): integration branch `upgrade/big-map`, one branch per task, and its quality bar applies.
-
 ## Checks
 
 With local Postgres and Redis running (`docker compose up -d postgres redis`):
@@ -54,4 +50,4 @@ node e2e/online.e2e.mjs        # two browsers against a real server, about 3 min
 node e2e/shots.mjs /tmp/shots  # screenshots of set scenes, for visual changes
 ```
 
-CI (`.github/workflows/ci.yml`) runs build, typecheck and tests, not the browser scripts.
+CI (`.github/workflows/ci.yml`) runs build, typecheck and tests, and on pull requests the two-browser check `online.e2e.mjs`. The other browser scripts are run by hand.

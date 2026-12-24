@@ -13,10 +13,10 @@ Live since 21 December 2026. Commands run from the repo root with `flyctl` signe
 
 A push to `main` does both:
 
-- **Client:** Netlify rebuilds and publishes. It does not wait for CI.
-- **Server:** `.github/workflows/deploy-server.yml` runs the CI job, then `flyctl deploy`, only when `apps/server/`, `packages/` or that workflow changed. It can also be run by hand from the Actions tab. It needs the `FLY_API_TOKEN` repository secret.
+- **Server:** `.github/workflows/deploy-server.yml` runs the CI job, takes a backup, then `flyctl deploy`, only when `apps/server/`, `packages/` or that workflow changed. It can also be run by hand from the Actions tab. It needs the `FLY_API_TOKEN` repository secret.
+- **Client:** Netlify builds, runs the client's tests, then **waits for the server** (`apps/client/scripts/wait-for-server.mjs`): `/healthz` must report a `version` that holds the last server change. If the server's tests or deploy fail, the Netlify build fails after 12 minutes and the old website stays. Set `SKIP_SERVER_WAIT=1` in the Netlify environment to publish anyway. If a server deploy succeeds only after Netlify has given up, retry the Netlify deploy.
 
-A server deploy restarts the game: players are disconnected and reconnect, and anything held only in memory (ground items, fires, depleted trees and rocks) resets.
+A server deploy restarts the game: players are disconnected and reconnect. Things on the ground and the brokers' stock are saved and put back; fires, depleted trees and rocks, and boss fights reset. A crash (not a restart) still loses what was on the ground.
 
 By hand, if Actions is down (run the checks first, since nothing gates this):
 
@@ -34,9 +34,26 @@ fly status -a hollowmere-server
 fly logs -a hollowmere-server
 ```
 
-Fly's own routing check is `/livez`: the process answers and a game tick has completed in the last 5 seconds. It does not look at Postgres or Redis, so a brief blip in either leaves the machine in rotation; watch `/healthz` for those. If Redis is down, rate limiting is off until it returns.
+Fly's own routing check is `/livez`: the process answers and a game tick has completed in the last 5 seconds. It does not look at Postgres or Redis, so a brief blip in either leaves the machine in rotation; watch `/healthz` for those. If Redis is down, rate limits are counted in the server's memory until it returns. A server whose game loop stops for a minute saves what it can and exits, and Fly starts a new one.
 
 On a deploy the server tells players it is restarting, saves everyone and exits, within Fly's 30 second `kill_timeout`.
+
+## Knowing when something is wrong
+
+- **Error email.** Ten errors in five minutes send one email to `ALERT_EMAIL` (in `fly.toml`), at most one an hour.
+- **Is the game up** (`.github/workflows/uptime.yml`) checks the server, the website and the age of the last backup every half hour; a failure makes GitHub email whoever last edited the schedule. GitHub can run schedules late or drop them.
+- **Outside monitor (recommended, not set up).** Neither of the above can be relied on if the server or GitHub is the thing that is broken. A free Better Stack account covers both: add a monitor on `https://api.wyrdmere.co.uk/healthz`, and a heartbeat expected once a day whose address goes into the GitHub secret `BACKUP_HEARTBEAT_URL`.
+
+## A player asks for their data, or to be removed
+
+Kick them if they are online, then:
+
+```
+fly ssh console -a hollowmere-server -C "node dist/tools/account.js export player@example.com" > player.json
+fly ssh console -a hollowmere-server -C "node dist/tools/account.js delete player@example.com --yes"
+```
+
+The copy holds personal data: send it only to the account's own address, then delete the file. Deleting removes the character, sessions, posts and email address; a nameless account row stays so that reports, ban and audit records and other people's replies still make sense. It leaves the nightly backups within 30 days.
 
 ## Settings
 
@@ -57,6 +74,8 @@ Setting a secret restarts the server.
 
 ## Rolling back
 
+A server rolled back to an older image makes later website builds wait for a version it will not report: set `SKIP_SERVER_WAIT=1` while it is rolled back.
+
 **Client:** in Netlify, open Deploys, pick the last good one and publish it. Stop auto-publishing until `main` is fixed, or the next push replaces it.
 
 **Server:** redeploy the last good image.
@@ -72,7 +91,7 @@ Client and server share the world generator, so if a change touched `packages/`,
 
 ## Database backup and restore
 
-`.github/workflows/backup-db.yml` runs every night at 03:17 UTC (and by hand from the Actions tab). It dumps `hollowmere-db`, encrypts the dump, puts it in the Cloudflare R2 bucket `wyrdmere-db-backups` under `db/`, downloads it again and restores it into a throwaway database. Copies older than 30 days are removed, only after a good run. It does not restart or change the game. A failed run shows red in Actions and GitHub emails whoever last edited the schedule.
+`.github/workflows/backup-db.yml` runs every night at 03:17 UTC, again at 09:47 if that did not happen, before every server deploy, and by hand from the Actions tab. It dumps `hollowmere-db`, encrypts the dump, puts it in the Cloudflare R2 bucket `wyrdmere-db-backups` under `db/`, downloads it again and restores it into a throwaway database. Copies older than 30 days are removed, only after a good run. It does not restart or change the game. A failed run shows red in Actions and GitHub emails whoever last edited the schedule.
 
 GitHub repository secrets it needs:
 
@@ -93,7 +112,7 @@ fly proxy 15432:5432 -a hollowmere-db                        # leave running; us
 pg_restore --no-owner -d "postgres://USER:PASSWORD@localhost:15432/NEW_EMPTY_DB" wyrdmere.dump
 ```
 
-Restore into a new, empty database and check it before touching the live one. Then point the `DATABASE_URL` secret at it (this restarts the server). Anything done since the backup is lost, so back up the current database first. Use a `pg_restore` at least as new as version 18, and delete `wyrdmere.dump` afterwards: it holds email addresses and password hashes.
+Restore into a new, empty database and check it before touching the live one. Use the same database user the game connects as (the user in `DATABASE_URL`), or the game will not be allowed to read what was restored. Then point the `DATABASE_URL` secret at it (this restarts the server). Anything done since the backup is lost, so back up the current database first. Use a `pg_restore` at least as new as version 18, and delete `wyrdmere.dump` afterwards: it holds email addresses and password hashes.
 
 Fly may also keep its own daily volume snapshots (`fly volumes list -a hollowmere-db`, then `fly volumes snapshots list <volume-id>`). Treat those as a second line only.
 
