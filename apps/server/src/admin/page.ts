@@ -8,7 +8,7 @@ import { and, count, desc, eq, gte, ilike, inArray, notInArray, or } from 'drizz
 import { z } from 'zod';
 import type { GameData } from '@hollowmere/game-data';
 import { levelForXp, xpForLevel } from '@hollowmere/shared';
-import { deepwildLevel } from '@hollowmere/world';
+import { courtyardOf, deepwildLevel, inCourtyard } from '@hollowmere/world';
 import type { AccessCheck } from '../auth/access.js';
 import { AuthError } from '../auth/service.js';
 import type { Db } from '../db/client.js';
@@ -50,7 +50,7 @@ export function registerAdminPageRoutes(app: FastifyInstance, { db, engine, game
   const skillName = (id: string) => game.skills.find((s) => s.id === id)?.name ?? id;
   const itemName = (key: string) => game.itemMap.get(key)?.name ?? key;
   const banned = (until: Date | null) => (until && until.getTime() > Date.now() ? until : null);
-  const where = (x: number, y: number) => engine.world.settlementAt(x, y)?.name ?? (deepwildLevel(engine.world, x, y) ? 'The Deepwild' : 'Out in the wilds');
+  const where = (x: number, y: number) => inCourtyard(courtyardOf(engine.world.data), x, y) ? 'The starter courtyard' : engine.world.settlementAt(x, y)?.name ?? (deepwildLevel(engine.world, x, y) ? 'The Deepwild' : 'Out in the wilds');
 
   const columns = { accountId: accounts.id, name: accounts.displayName, role: accounts.role, bannedUntil: accounts.bannedUntil, characterId: characters.id, x: characters.x, y: characters.y, lastSeen: characters.updatedAt };
   /** One line of the player list. Someone in the world is described from the world, not from their last save. */

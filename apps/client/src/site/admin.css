@@ -1,0 +1,44 @@
+:root{--bg:#0a0806;--panel:#1b130b;--line:#4a3a1e;--brass2:#6b5228;--gold:#d9a441;--ink:#e8dcc0;--ink2:#f3e8cc;--dim:#a8946c}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:16px/1.4 "Sofia Sans Semi Condensed",system-ui,sans-serif;padding:0 0 calc(76px + env(safe-area-inset-bottom))}
+a{color:inherit;text-decoration:none}
+main{max-width:620px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) 14px 14px}
+h1,h2{font-family:Cinzel,serif;color:var(--ink2)}
+h1,h2{font-size:21px;margin:2px 0 8px;overflow-wrap:anywhere}
+h3{font-size:12px;letter-spacing:.09em;color:var(--dim);text-transform:uppercase;margin:18px 0 7px}
+.msg{padding:24px 4px;color:var(--dim)}
+.dim,.sub{color:var(--dim);font-size:14px}
+.card{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:11px 13px;margin-bottom:8px;min-height:56px;overflow-wrap:anywhere}
+.card b{display:block}
+.card .n{font:700 22px Cinzel,serif;flex:none}
+.card.alert{border-left:4px solid #b3372a}
+.card.good{border-left:4px solid #5f7a2e}
+pre.lines{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,monospace;background:#070503;border:1px solid var(--line);border-radius:9px;padding:9px 11px;margin:-2px 0 8px}
+button,.btn{font:600 16px "Sofia Sans Semi Condensed",system-ui,sans-serif;color:var(--ink);background:#2a1d0e;border:1px solid var(--brass2);border-radius:9px;min-height:48px;padding:10px 12px;cursor:pointer;text-align:center}
+button:disabled{opacity:.5}
+button.gold{background:#7a5a1c;border-color:var(--gold)}
+button.red{background:#4a1712;border-color:#a5483a}
+button.arm{background:#7a241c;border-color:#e06a5a;color:#fff}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grid>.wide{grid-column:1/-1}
+input,select,textarea{font:16px "Sofia Sans Semi Condensed",system-ui,sans-serif;color:var(--ink);background:#070503;border:1px solid var(--line);border-radius:9px;padding:12px;width:100%;min-height:48px;margin-bottom:8px}
+label{display:block;font-size:14px;color:var(--dim);margin-bottom:4px}
+.form{margin-top:10px}
+.form:empty{display:none}
+.picks{max-height:230px;overflow:auto;margin-bottom:8px}
+.picks button{display:block;width:100%;text-align:left;margin-bottom:4px}
+.back{display:inline-block;padding:8px 0;color:var(--dim)}
+.err{color:#ff8a80;margin:8px 0}
+#tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:2}
+#tabs a{flex:1;text-align:center;padding:19px 0 17px;color:var(--dim);font-weight:700}
+#tabs a[aria-current]{color:#f0c060;box-shadow:inset 0 3px var(--gold)}
+#badge:not(:empty){display:inline-block;margin-left:6px;min-width:19px;padding:0 5px;border-radius:10px;background:#b3372a;color:#fff;font-size:13px}
+#toast{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));max-width:600px;margin:0 auto;background:#3a2a10;border:1px solid var(--gold);border-radius:10px;padding:12px 14px;z-index:3}
+#toast:empty{display:none}
+#toast.bad{background:#4a1712;border-color:#e06a5a}
+@media (min-width:900px){
+  main.players{max-width:1100px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:28px;align-items:start}
+}
+@media (max-width:899px){main.players.open>.list{display:none}}

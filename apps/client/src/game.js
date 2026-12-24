@@ -799,7 +799,8 @@ function openAdmin(focus){if(!NET.online)return;ctx='admin';
   const near=[...new Set([myName,...[...remotes.values()].map(r=>r.name)])].filter(Boolean);
   const full=myRole==='admin';/* giving items and setting levels are admin only */
   dialog(`<div class="row" style="justify-content:space-between;margin:0 0 2px"><h2 style="margin:0">${focus==='give'?'Give items':full?'Admin panel':'Staff panel'}</h2><button data-close class="xbtn" aria-label="Close">✕</button></div>
-  ${focus==='give'?'':`<div class="row"><button id="adm-reports" class="sel" style="flex:1;min-height:44px">Reports${openReports?` (${openReports} open)`:''}</button></div>`}
+  ${focus==='give'?'':`<div class="row"><button id="adm-reports" class="sel" style="flex:1;min-height:44px">Reports${openReports?` (${openReports} open)`:''}</button></div>
+  <p class="muted" style="margin:6px 0"><a href="/admin" target="_blank" rel="noopener" style="color:var(--ink2)">Open the full admin page</a> to find players, ban and see how the game is doing.</p>`}
   <h3 class="admsec">Player</h3>
   <div class="row" style="margin:4px 0"><input id="adm-name" placeholder="Player name (must be online)" value="${esc(admTarget)}" aria-label="Player name" style="flex:1"></div>
   ${near.length?`<div class="row" style="margin:2px 0">${near.map(n=>`<button data-near="${esc(n)}" style="min-height:30px">${esc(n)}</button>`).join('')}</div>`:''}
