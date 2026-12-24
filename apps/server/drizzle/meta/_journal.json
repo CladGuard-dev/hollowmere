@@ -176,6 +176,20 @@
       "when": 1798900000000,
       "tag": "0026_saved_world",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798990000000,
+      "tag": "0027_moderation",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1799100000000,
+      "tag": "0028_tales",
+      "breakpoints": true
     }
   ]
 }

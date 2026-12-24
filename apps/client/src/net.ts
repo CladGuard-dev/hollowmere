@@ -129,7 +129,7 @@ function open() {
 
 export const NET = {
   online: false,
-  async register(email: string, password: string, displayName: string, mode: 'wayfarer' | 'lone_hearth' | 'emberbound' = 'wayfarer') { return api<{ message: string }>('/auth/register', { email, password, displayName, mode }); },
+  async register(email: string, password: string, displayName: string, mode: 'wayfarer' | 'lone_hearth' | 'emberbound' = 'wayfarer', over13 = false) { return api<{ message: string }>('/auth/register', { email, password, displayName, mode, over13 }); },
   async verify(token: string) { return api('/auth/verify-email', { token }); },
   async requestReset(email: string) { return api<{ message: string }>('/auth/request-reset', { email }); },
   async resetPassword(token: string, password: string) { return api('/auth/reset-password', { token, password }); },
@@ -180,6 +180,7 @@ export const NET = {
   plant(objectId: number, seed: string) { send({ t: 'plant', seq: ++seq, objectId, seed }); },
   talk(npc: string, home?: string) { send({ t: 'talk', seq: ++seq, npc, ...(home ? { home } : {}) }); },
   warden(act: 'open' | 'take' | 'cancel' | 'skip' | 'block' | 'unblock', master?: string, key?: string) { send({ t: 'warden', seq: ++seq, act, ...(master ? { master } : {}), ...(key ? { key } : {}) }); },
+  tale() { send({ t: 'tale', seq: ++seq }); },
   deed(id?: string) { send({ t: 'deed', seq: ++seq, ...(id ? { id } : {}) }); },
   inn(action: 'rest' | 'minnow' | 'pike' | 'hearthstone' | 'tome') { send({ t: 'inn', seq: ++seq, action }); },
   taskswap(slot: number) { send({ t: 'taskswap', seq: ++seq, slot }); },

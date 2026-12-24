@@ -18,6 +18,10 @@ export const accounts = pgTable('accounts', {
   failedLogins: integer('failed_logins').notNull().default(0),
   lockedUntil: timestamp('locked_until', { withTimezone: true }),
   bannedUntil: timestamp('banned_until', { withTimezone: true }),
+  /** Staff have stopped this account chatting and posting until then. */
+  mutedUntil: timestamp('muted_until', { withTimezone: true }),
+  /** A word from staff still to be shown: said when they next join, then cleared. */
+  staffNotice: text('staff_notice'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
@@ -83,6 +87,7 @@ export const forumThreads = pgTable('forum_threads', {
   authorId: integer('author_id').notNull().references(() => accounts.id, { onDelete: 'cascade' }),
   authorName: text('author_name').notNull(),
   title: text('title').notNull(),
+  locked: boolean('locked').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index('forum_threads_board_idx').on(t.board)]);
 
@@ -350,3 +355,26 @@ export const tradeHeld = pgTable('trade_held', {
   itemKey: text('item_key').notNull(),
   qty: bigint('qty', { mode: 'number' }).notNull(),
 }, (t) => [primaryKey({ name: 'trade_held_pk', columns: [t.characterId, t.itemKey] })]);
+
+/** Settings staff change while the game runs, such as blocked words. */
+export const staffSettings = pgTable('staff_settings', {
+  key: text('key').primaryKey(),
+  value: jsonb('value').notNull(),
+});
+
+/** Your Tale: the pages written for a character. `ai` says whether the words came from the AI. */
+export const characterTales = pgTable('character_tales', {
+  id: serial('id').primaryKey(),
+  characterId: integer('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  body: text('body').notNull(),
+  ai: boolean('ai').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('character_tales_character_idx').on(t.characterId, t.id)]);
+
+/** Things that happened to a character and are not yet on a page. Emptied as pages are written. */
+export const characterTaleFacts = pgTable('character_tale_facts', {
+  characterId: integer('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  kind: text('kind').notNull(),
+  subject: text('subject').notNull(),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.characterId, t.kind, t.subject] })]);

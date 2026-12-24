@@ -19,7 +19,7 @@ async function registerVerified() {
   const id = uniq();
   const email = `a${id}@example.com`;
   const password = 'correct horse battery';
-  const r = await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email, password, displayName: `A${id}` } });
+  const r = await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email, password, displayName: `A${id}` , over13: true} });
   expect(r.statusCode).toBe(201);
   const mail = smtp.inbox.filter((m) => m.to === email).at(-1);
   const v = await ctx.app.inject({ method: 'POST', url: '/auth/verify-email', payload: { token: tokenFrom(mail) } });

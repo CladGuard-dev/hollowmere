@@ -496,7 +496,10 @@ export class Combat {
       f.target = attackerId;
       this.gp.cancelAction(p.id);
     }
-    if (d.hp <= 0) this.die(p, killer);
+    if (d.hp <= 0) {
+      this.gp.tales?.note(d, 'fell', killer ? '' : this.monsters.get(attackerId)?.def.name ?? '');
+      this.die(p, killer);
+    }
   }
 
   private playerTick(p: PlayerState, f: Fighter) {

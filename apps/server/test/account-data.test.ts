@@ -17,7 +17,7 @@ afterAll(async () => {
 
 async function register() {
   const name = `Del${uniq()}`.slice(0, 12), email = `${name.toLowerCase()}@example.test`;
-  await server.app.inject({ method: 'POST', url: '/auth/register', payload: { email, password: 'correct horse battery', displayName: name } });
+  await server.app.inject({ method: 'POST', url: '/auth/register', payload: { email, password: 'correct horse battery', displayName: name , over13: true} });
   const [a] = await server.db.execute(sql`update accounts set email_verified_at = now() where email = ${email} returning id`);
   return { name, email, id: Number(a!.id) };
 }
