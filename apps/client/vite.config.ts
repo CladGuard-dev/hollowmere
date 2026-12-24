@@ -22,6 +22,16 @@ function pretty(req: { url?: string }, _res: unknown, next: () => void) {
   else if (m && existsSync(new URL(`./${m[1]}.html`, import.meta.url))) req.url = `/${m[1]}.html${m[2] ?? ''}`;
   next();
 }
+/** The wiki's articles, written from the game's data as the site is built: `import 'virtual:wiki'` (scripts/wiki-data.mjs). */
+const wiki: Plugin = {
+  name: 'wiki',
+  resolveId: (id) => (id === 'virtual:wiki' ? '\0wiki' : undefined),
+  async load(id) {
+    if (id !== '\0wiki') return undefined;
+    const { wikiData } = await import(new URL('./scripts/wiki-data.mjs', import.meta.url).href) as { wikiData: () => { articles: unknown[] } };
+    return `export default JSON.parse(${JSON.stringify(JSON.stringify(wikiData().articles))})`;
+  },
+};
 const pages = readdirSync(new URL('.', import.meta.url)).filter((f) => f.endsWith('.html'));
 
-export default defineConfig({ plugins: [siteParts], server: { port: 5173, proxy }, preview: { port: 4173, proxy }, build: { target: 'es2022', chunkSizeWarningLimit: 900, minify: process.env.NO_MINIFY ? false : 'esbuild', rollupOptions: { input: Object.fromEntries(pages.map((f) => [f === 'index.html' ? 'main' : f.slice(0, -5), f])) } } });
+export default defineConfig({ plugins: [siteParts, wiki], server: { port: 5173, proxy }, preview: { port: 4173, proxy }, build: { target: 'es2022', chunkSizeWarningLimit: 900, minify: process.env.NO_MINIFY ? false : 'esbuild', rollupOptions: { input: Object.fromEntries(pages.map((f) => [f === 'index.html' ? 'main' : f.slice(0, -5), f])) } } });
