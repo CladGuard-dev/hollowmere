@@ -184,6 +184,14 @@ export function createItemService(db: Db, data: GameData) {
       return row?.xp ?? 0;
     },
 
+    /** Staff only: puts a skill at exactly this much, up or down. */
+    async setXp(characterId: number, skill: string, xp: number) {
+      const to = Math.max(0, Math.min(Math.floor(xp), 50_000_000));
+      await db.insert(characterSkills).values({ characterId, skill, xp: to })
+        .onConflictDoUpdate({ target: [characterSkills.characterId, characterSkills.skill], set: { xp: to } });
+      return to;
+    },
+
     async xp(characterId: number) {
       return readXp(db, characterId);
     },

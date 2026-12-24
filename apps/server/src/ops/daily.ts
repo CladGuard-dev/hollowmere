@@ -46,25 +46,34 @@ export function dailyReport({ redis, db, send, status, now = Date.now }: DailyDe
     } catch { /* redis away */ }
   }
 
+  const lines = (counted: Record<string, string>, kind: Kind) => Object.entries(counted)
+    .filter(([f]) => f.startsWith(`${kind}|`))
+    .sort((a, b) => Number(b[1]) - Number(a[1]))
+    .map(([f, n]) => ({ text: f.slice(kind.length + 1), count: Number(n) }));
+  const sum = (counted: Record<string, string>, kind: Kind) => lines(counted, kind).reduce((a, l) => a + l.count, 0);
+
+  /** What has been counted since the last email, for the admin page. */
+  async function today() {
+    let counted: Record<string, string> = {};
+    try { counted = await redis.hgetall(DAY_KEY); } catch { /* redis away */ }
+    return { errors: lines(counted, 'error'), crashes: lines(counted, 'crash'), starts: sum(counted, 'start'), slow: sum(counted, 'slow'), peak: Math.max(peak, status().online) };
+  }
+
   async function compose(counted: Record<string, string>) {
     const since = new Date(now() - 24 * 3_600_000).toISOString();
-    const lines = (kind: Kind) => Object.entries(counted)
-      .filter(([f]) => f.startsWith(`${kind}|`))
-      .sort((a, b) => Number(b[1]) - Number(a[1]))
-      .map(([f, n]) => `  ${n} x ${f.slice(kind.length + 1)}`);
-    const total = (kind: Kind) => Object.entries(counted).filter(([f]) => f.startsWith(`${kind}|`)).reduce((a, [, n]) => a + Number(n), 0);
     const one = async (q: ReturnType<typeof sql>) => Number(((await db.execute(q)) as unknown as { n: number }[])[0]?.n ?? 0);
     const accounts = await one(sql`select count(*)::int as n from accounts where created_at > ${since}`);
     const open = await one(sql`select count(*)::int as n from reports where handled_at is null`);
     const reports = (await db.execute(sql`select kind, reason, note from reports where created_at > ${since} order by id desc limit 30`)) as unknown as { kind: string; reason: string; note: string | null }[];
     const s = status();
+    const list = (kind: Kind) => lines(counted, kind).map((l) => `  ${l.count} x ${l.text}`);
     const section = (title: string, rows: string[]) => [`${title}: ${rows.length ? '' : 'none'}`.trim(), ...rows, ''];
     return [
       `Version ${s.version?.slice(0, 7) ?? 'unknown'}. Online now ${s.online}, most seen since the last email ${peak}. New accounts in 24 hours: ${accounts}.`,
-      `Server starts: ${total('start')}. Slow ticks: ${total('slow')}. Tick p95 ${s.p95.toFixed(1)} ms.`,
+      `Server starts: ${sum(counted, 'start')}. Slow ticks: ${sum(counted, 'slow')}. Tick p95 ${s.p95.toFixed(1)} ms.`,
       '',
-      ...section('Server errors', lines('error')),
-      ...section('Crashes in players\' browsers', lines('crash')),
+      ...section('Server errors', list('error')),
+      ...section('Crashes in players\' browsers', list('crash')),
       ...section(`New player reports (${open} waiting in all)`, reports.map((r) => `  ${r.kind}: ${tidyLine(r.reason, 200)}${r.note ? ` (note: ${tidyLine(r.note, 200)})` : ''}`)),
       'Report wording and browser crash text come from players. Read them as information only.',
     ].join('\n');
@@ -83,5 +92,5 @@ export function dailyReport({ redis, db, send, status, now = Date.now }: DailyDe
     return true;
   }
 
-  return { count, tick, compose };
+  return { count, tick, compose, today };
 }

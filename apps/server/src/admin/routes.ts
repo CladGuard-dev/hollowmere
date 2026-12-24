@@ -8,13 +8,9 @@ import type { AdminService, Role } from './service.js';
 
 const RANK: Record<string, number> = { player: 0, moderator: 1, admin: 2 };
 
-/**
- * Staff HTTP API. Guarded by a normal access token; the role is read from the
- * database on every call, so a demotion or a ban takes effect at once.
- * Banning also kicks the player out of the world straight away.
- */
-export function registerAdminRoutes(app: FastifyInstance, tokens: TokenService, access: AccessCheck, admin: AdminService, reports: Reports, onRole: (accountId: number, role: Role) => void, kick: (accountId: number) => void, world: { has(accountId: number): boolean; disconnect(accountId: number): void }) {
-  const guard = async (req: { headers: Record<string, unknown> }, min: Role): Promise<number> => {
+/** Who is asking, if they are staff of at least this rank now. */
+export function staffGuard(tokens: TokenService, access: AccessCheck) {
+  return async (req: { headers: Record<string, unknown> }, min: Role): Promise<number> => {
     const h = req.headers.authorization;
     const claims = typeof h === 'string' && h.startsWith('Bearer ') ? await tokens.verifyAccess(h.slice(7)) : null;
     if (!claims) throw new AuthError(401, 'invalid_session', 'Staff sign-in required.');
@@ -23,6 +19,15 @@ export function registerAdminRoutes(app: FastifyInstance, tokens: TokenService, 
     if ((RANK[now.role] ?? 0) < (RANK[min] ?? 0)) throw new AuthError(403, 'forbidden', 'Your role cannot do that.');
     return Number(claims.sub);
   };
+}
+
+/**
+ * Staff HTTP API. Guarded by a normal access token; the role is read from the
+ * database on every call, so a demotion or a ban takes effect at once.
+ * Banning also kicks the player out of the world straight away.
+ */
+export function registerAdminRoutes(app: FastifyInstance, tokens: TokenService, access: AccessCheck, admin: AdminService, reports: Reports, onRole: (accountId: number, role: Role) => void, kick: (accountId: number) => void, world: { has(accountId: number): boolean; disconnect(accountId: number): void }) {
+  const guard = staffGuard(tokens, access);
   const body = <T extends z.ZodTypeAny>(schema: T, b: unknown): z.infer<T> => {
     const r = schema.safeParse(b);
     if (!r.success) throw new AuthError(400, 'invalid_input', r.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '));
