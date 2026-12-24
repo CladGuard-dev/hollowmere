@@ -3,6 +3,7 @@
 export interface Post { title: string; kind: string; date: string; image: string; alt: string; text: string; /** Last day it is shown, for events that end. */ until?: string }
 
 export const NEWS: Post[] = [
+  { title: 'Guide and wiki in one', kind: 'Website', date: '2026-12-24', image: '/site/shot-capital.webp', alt: 'The walled city of Varnholt', text: 'The guide and the new wiki are one: how to play at the front, then a page for every skill, item, creature, quest, person and place.' },
   { title: 'The Wyrdmere Wiki', kind: 'Website', date: '2026-12-24', image: '/site/shot-capital.webp', alt: 'The walled city of Varnholt', text: 'A new wiki on this site has a page for every skill, item, creature, quest, person and place, written from the game itself.' },
   { title: 'A bigger map and a compass', kind: 'Playability update', date: '2026-12-24', image: '/site/news-map.webp', alt: 'The world map of Wyrdmere around Hollowmere', text: 'The Map tab now opens the world map full screen. A compass beside the small map shows which way is north, and pressing it turns your view north.' },
   { title: 'Shorter roads', kind: 'Playability update', date: '2026-12-24', image: '/site/news-courtyard.webp', alt: 'A walled yard with a rat pen, a fire pit and a spring', text: 'Pike now bite at Fishing 7. You can travel home, or back to any place you have walked to, without Magic. Three errands wait in Hollowmere, and the ground round the Stone Warden is safe from other players.' },
