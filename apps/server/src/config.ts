@@ -24,6 +24,11 @@ const Env = z.object({
   /** The refresh cookie's SameSite mode. 'strict' works when the client and server share a site
    *  (same domain or subdomains of it). Split hosting on unrelated domains needs 'none' (+ HTTPS). */
   COOKIE_SAMESITE: z.enum(['strict', 'none']).default('strict'),
+  /** The password for Anthropic's API. Unset, every AI feature uses its pre-written words. Never commit it. */
+  ANTHROPIC_API_KEY: z.string().default('').transform((s) => s.trim()),
+  AI_MODEL: z.string().default('claude-haiku-5-5'),
+  /** Most calls in one day, as a backstop. The limit on money is set in the Anthropic console. */
+  AI_DAILY_CALLS: z.coerce.number().int().min(0).default(500),
 });
 export type Config = z.infer<typeof Env>;
 
