@@ -2,9 +2,9 @@
 //   node scripts/site-data.mjs     (after pnpm build) writes src/site/map-data.json, the gen blocks in guide.html and the skill count in index.html
 // test/site-data.test.js runs the same functions and fails when the committed files have gone stale.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { loadGameData, METALS, WOODS, HIDES, FABRICS, TIER_LEVELS, COURT_DEED, RENOWN_BY_TIER, standingRule } from '@hollowmere/game-data';
+import { loadGameData, METALS, WOODS, HIDES, FABRICS, TIER_LEVELS, COURT_DEED, RENOWN_BY_TIER, WARDEN_BOSSES, standingRule } from '@hollowmere/game-data';
 import { teleportTable, INVENTORY_SLOTS, BANK_SLOTS, TICK_MS, RUN_TILES_PER_TICK, DEEPWILD_TELEPORT_MAX_LEVEL, xpForLevel, levelForXp, teleportXp, combatXp, hitpointsXp, BELT_ALL, showStat, LISTING_SLOTS, EXCHANGE_TAX_TEXT, STANDING } from '@hollowmere/shared';
-import { World, spawnMonsters, deepwildLevel, DEEPWILD_BAND, loadWorld, hallOf, courtyardOf } from '@hollowmere/world';
+import { World, spawnMonsters, deepwildLevel, DEEPWILD_BAND, loadWorld, hallOf, courtyardOf, GODS, WINGS, sanctumZone } from '@hollowmere/world';
 
 const source = (path) => readFileSync(new URL(`../../server/src/${path}`, import.meta.url), 'utf8');
 /** A number (or other text) that only the server's code holds. Throws when the code no longer reads that way. */
@@ -65,6 +65,20 @@ function giverNames() {
   return Object.fromEntries([...m[1].matchAll(/(\w+): '([^']*)'/g)].map(([, k, v]) => [k, v]));
 }
 
+/** Creatures that are a fight of their own: the old Warden, the contract bosses and the Sanctum's three guardians. */
+const BOSSES = new Set(['stone_warden', ...WARDEN_BOSSES, ...GODS.map((g) => WINGS[g].boss.kind)]);
+/** The town whose breach leads down to where these creatures stand, or null for anything above ground. */
+function breachTown(spot) {
+  const god = sanctumZone(spot[0], spot[1]);
+  return god === null ? null : god === 'hall' ? GODS.map((g) => WINGS[g].town)[0] : WINGS[god].town;
+}
+/** Where each breach into the Sanctum opens, by town. */
+function breaches() {
+  const out = new Map();
+  data.obj.forEach((o, i) => { if (o?.t === 'sanct' && o.k === 'breach') out.set(WINGS[o.home].town, { x: i % data.W, y: Math.floor(i / data.W), near: WINGS[o.home].town }); });
+  return out;
+}
+
 /** The Revel Hall's door, for the map. */
 function hallMark() {
   const h = hallOf(data);
@@ -96,16 +110,21 @@ export function mapData() {
   }));
 
   const spawns = spawnMonsters(world);
+  const ways = breaches();
   const monsters = game.npcs.map((n) => {
     const all = spawns.filter((m) => m.kind === n.key).map((m) => [m.x, m.y]);
     if (!all.length) return null;
+    const card = { key: n.key, name: n.name, level: n.combatLevel, hp: n.hitpoints, aggressive: n.aggressive, weakness: n.weakness ?? null, boss: BOSSES.has(n.key) };
+    // The Sanctum is underground: the map marks the way down to it, not a place on the surface.
+    const town = breachTown(all[0]);
+    if (town) return { ...card, safe: [town], deep: null, under: true, spots: [ways.get(town)] };
     const safe = all.filter((p) => !deepwildLevel(world, p[0], p[1])), deep = all.filter((p) => deepwildLevel(world, p[0], p[1]));
     const byPlace = new Map();
     for (const p of safe) { const s = nearest(p[0], p[1]).name; (byPlace.get(s) ?? byPlace.set(s, []).get(s)).push(p); }
     const top = [...byPlace].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0])).slice(0, 3);
     const spots = top.slice(0, 2).map(([near, pts]) => { const [x, y] = middle(densest(pts)); return { x, y, near }; });
     if (deep.length && (deep.length >= safe.length || !spots.length)) { const [x, y] = middle(densest(deep)); spots.unshift({ x, y, near: nearest(x, y).name, level: deepwildLevel(world, x, y) }); }
-    return { key: n.key, name: n.name, level: n.combatLevel, hp: n.hitpoints, aggressive: n.aggressive, weakness: n.weakness ?? null, boss: n.key === 'stone_warden', safe: top.map(([s]) => s), deep: deep.length >= 20 || (deep.length && !safe.length) ? levels(deep) : null, spots };
+    return { ...card, safe: top.map(([s]) => s), deep: deep.length >= 20 || (deep.length && !safe.length) ? levels(deep) : null, spots };
   }).filter(Boolean).sort((a, b) => a.level - b.level);
 
   return {
@@ -193,10 +212,10 @@ export function guideBlocks() {
   const skillName = (id) => game.skills.find((k) => k.id === id).name;
   const needsOf = ({ requires: r }) => list([...r.skills.map(([k, l]) => `${skillName(k)} ${l}`), ...(r.combat ? [`combat level ${r.combat}`] : []), ...r.deeds.map((id) => game.deedMap.get(id).name), ...(r.renown ? [`${r.renown} Renown`] : [])]);
   const listed = game.deeds.filter((q) => q.id !== COURT_DEED && !SECRET.has(q.id));
-  const questBlock = `<table class="quests"><thead><tr><th scope="col">Quest</th><th scope="col">Speak to</th><th scope="col">You need</th><th scope="col">Renown</th></tr></thead><tbody>${listed.map((q) => `<tr><th scope="row">${esc(q.name)}</th><td data-h="Speak to">${esc(cap(who[q.giver.npc] ?? q.giver.npc))} in ${esc(q.giver.home)}</td><td data-h="You need">${esc(cap(needsOf(q) || 'nothing'))}</td><td data-h="Renown">${RENOWN_BY_TIER[q.tier]}</td></tr>`).join('')}</tbody></table>`;
+  const questBlock = `<details class="all-quests"><summary>All ${listed.length} quests</summary><div class="scroll"><table class="quests"><thead><tr><th scope="col">Quest</th><th scope="col">Speak to</th><th scope="col">You need</th><th scope="col">Renown</th></tr></thead><tbody>${listed.map((q) => `<tr><th scope="row">${esc(q.name)}</th><td data-h="Speak to">${esc(cap(who[q.giver.npc] ?? q.giver.npc))} in ${esc(q.giver.home)}</td><td data-h="You need">${esc(cap(needsOf(q) || 'nothing'))}</td><td data-h="Renown">${RENOWN_BY_TIER[q.tier]}</td></tr>`).join('')}</tbody></table></div></details>`;
 
   const facts = {
-    errandRenown: RENOWN_BY_TIER.errand,
+    errandRenown: RENOWN_BY_TIER.errand, forgeFee: game.recipes.find((r) => r.station === 'relicforge').inputs.find((i) => i.item === 'coins').qty.toLocaleString('en-GB'),
     revelMin: revel('min', /MIN_PARTY_VALUE: ([\d_]+)/).toLocaleString('en-GB'),
     revelCount: Math.round(revel('count', /COUNTDOWN_TICKS: ([\d_]+)/) * TICK_MS / 1000),
     revelWait: Math.round(+inCode('engine/revelRules.ts', /COOLDOWN_MS: (\d+) \* 60_000/)),
@@ -273,9 +292,9 @@ export function guideBlocks() {
     return `<li>${named(w.key)} <small>Attack and Strength ${w.equip.requires[0].level}</small><br><small>${esc(game.skills.find((s) => s.id === r.skill).name)} ${r.level}: ${named(part.item)} from the ${list(from)}, with ${goods}.</small></li>`;
   }).join('')}</ul>`;
 
-  const boss = map.monsters.find((m) => m.boss);
+  const boss = map.monsters.find((m) => m.key === 'stone_warden');
   const first = map.monsters.filter((m) => !m.aggressive);
-  const beasts = `<p>${list(first.map((m) => `${m.name.toLowerCase()} (level ${m.level})`)).replace(/^./, (c) => c.toUpperCase())} never attack first, so they are good to practise on. The only boss is the <b>${esc(boss.name)}</b> (level ${boss.level}), ${boss.deep ? `at Deepwild level ${boss.deep[0]}` : `near ${boss.safe[0]}`}. The <a href="/map">world map</a> shows where everything lives.</p>`;
+  const beasts = `<p>${list(first.map((m) => `${m.name.toLowerCase()} (level ${m.level})`)).replace(/^./, (c) => c.toUpperCase())} never attack first, so they are good to practise on. The bosses are ${list(map.monsters.filter((m) => m.boss).map((m) => `${m.name.includes(',') ? '' : 'the '}<b>${esc(m.name)}</b> (level ${m.level})`))}. The <a href="/map">world map</a> shows where everything lives.</p>`;
 
   const crops = `<table><thead><tr><th scope="col">Crop</th><th scope="col">Farming level</th><th scope="col">Grows in</th></tr></thead><tbody>${game.crops.map((c) => `<tr><th scope="row">${esc(c.name)}</th><td>${c.level}</td><td>${c.growMs / 60_000} minutes</td></tr>`).join('')}</tbody></table>`;
 
