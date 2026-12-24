@@ -24,3 +24,9 @@ In `apps/client/src/site/news.ts`, add to the **top** of `NEWS`:
 The quest table, courtyard steps, skills, gear, teleports and map are generated. The words around them in
 `guide.html` are written by hand: read the chapters the release touches. A new skill needs a line in `SKILL_USE`
 in `scripts/site-data.mjs`. A secret quest goes in `SECRET` there.
+
+## The wiki (`/wiki`)
+Nothing to update by hand: `scripts/wiki-data.mjs` writes every page from the game's data each time the site is built,
+so a release that adds an item, creature or quest adds its page. `test/wiki-data.test.js` fails when something new has
+no page or no source, when a link breaks, or when the final quest is given away. A new station or unnamed source needs
+a line in `scripts/wiki-data.mjs`. Its "Learning the game" pages are the guide's chapters.

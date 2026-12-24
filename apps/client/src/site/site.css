@@ -101,3 +101,5 @@ input[type=checkbox]:checked{background:var(--gold)}
 input[type=checkbox]:checked::after{content:'';width:6px;height:12px;margin-top:-3px;border:solid #2a1a0c;border-width:0 3px 3px 0;transform:rotate(45deg)}
 input[type=radio]:checked::after{content:'';width:12px;height:12px;border-radius:50%;background:var(--gold)}
 .paper .features{margin:12px 0 22px;padding-left:20px;line-height:1.7}
+.wikisearch{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}.wikisearch input{flex:1 1 220px;width:auto}
+.wikilinks a{display:inline-block;padding:8px 2px}
