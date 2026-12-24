@@ -11,12 +11,12 @@ const thing = (key: string, name: string, value: number, material: string, piece
 export const magicItems: In<typeof Item>[] = [
   thing('raw_aether', 'Raw aether', 20, 'astral', 'aether', true),
   ...SHARDS.map(([key, name, k]) => thing(key, name, 3, k, 'shard', true)),
-  thing('sigil_blank', 'Blank sigil', 120, 'blank', 'blank'),
-  ...Object.entries(SIGILS).map(([key, s]) => thing(key, `${s.name} sigil`, 150, s.shard.replace('_shard', ''), 'sigil')),
+  thing('sigil_blank', 'Blank sigil', 20, 'blank', 'blank'),
+  ...Object.entries(SIGILS).map(([key, s]) => thing(key, `${s.name} sigil`, 60, s.shard.replace('_shard', ''), 'sigil')),
   thing('tallow', 'Rendered tallow', 6, 'tallow', 'tallow', true),
-  thing('tallow_wick', 'Tallow wick', 40, 'tallow', 'wick'),
-  thing('silk_wick', 'Silk wick', 140, 'gale', 'wick'),
-  thing('wraith_wick', 'Wraith wick', 320, 'astral', 'wick'),
+  thing('tallow_wick', 'Tallow wick', 25, 'tallow', 'wick'),
+  thing('silk_wick', 'Silk wick', 70, 'gale', 'wick'),
+  thing('wraith_wick', 'Wraith wick', 150, 'astral', 'wick'),
   // Leyline vials: an element held in glass, to coat a staff's orb.
   ...VIAL_STRENGTHS.flatMap((v, i) => (Object.keys(SHARD_OF) as MagicElement[]).map((el) => thing(`${v.k}_${el}_vial`, `${v.name} ${el} vial`, [40, 90, 200][i]!, el, 'vial'))),
 ];

@@ -3,6 +3,7 @@
  * are there, what a spell does to a creature, and what comes back. A staff's own strike stays free; a spell
  * only replaces it when it can be paid for in full.
  */
+import { merchantPays } from '@hollowmere/shared';
 import {
   ATTACK_SPELLS, FOCUS_TICKS, GILDING_RATE, HOME_CHANNEL_TICKS, HOME_COOLDOWN_MS, HOME_TOWN, ROOT_TICKS, SHARD_OF, SIGILS, SOUL_LINK_REFUND, SOUL_LINK_TICKS, SOUL_WICK_SAVE, VIAL_TICKS, WICKS, vialOf, FOCUS_WICK_TICKS, socketsFor, TICK_MS, WARD_TICKS, WYRD_SPELLS, focusMax, levelForXp, spellPower,
   type SigilKey, type WyrdKey, type WyrdSpell,
@@ -230,20 +231,20 @@ export class Magic {
   }
 
   /** Takes the price and, in the same change to the pack, makes whatever the spell makes. */
-  private pay(p: PlayerState, d: PlayerData, m: Mine, s: WyrdSpell, make: (c: L.Containers) => void = () => {}, done: () => void = () => {}) {
+  private pay(p: PlayerState, d: PlayerData, m: Mine, s: WyrdSpell, make: (c: L.Containers) => void = () => {}, done: () => void = () => {}, within?: Parameters<ItemService['mutate']>[3]) {
     m.busy = true;
     this.gp.bg(p, this.gp.queue(p, d, async () => {
       const { state } = await this.items.mutate(d.characterId, (c) => {
         if (s.shards) L.removeFromInventory(c, 'astral_shard', s.shards);
         make(c);
-      }, `magic.${s.key}`);
+      }, `magic.${s.key}`, within);
       d.inv = state;
       if (m.linkUntil > this.engine.tick && s.shards) m.linkSpent.set('astral_shard', (m.linkSpent.get('astral_shard') ?? 0) + s.shards);
       m.focus = Math.max(0, m.focus - s.focus);
       this.gp.sendItems(p, d);
       done();
       this.send(p);
-      if (s.xp) await this.gp.grantXp(p, d, 'magic', s.xp);
+      if (s.xp) await this.gp.earnXp(p, d, 'magic', s.xp);
     }).finally(() => { m.busy = false; }));
   }
 
@@ -266,13 +267,15 @@ export class Magic {
       const stack = pk.slot === undefined ? null : d.inv.inventory[pk.slot];
       const item = stack && this.game.itemMap.get(stack.item);
       if (!item) return no('Choose something in your pack to gild.');
-      const coins = Math.floor(item.value * GILDING_RATE[key]);
-      if (item.key === 'coins' || !item.tradeable || coins < 1) return no(`The ${item.name.toLowerCase()} will not turn to gold.`);
+      const worth = Math.floor(item.value * GILDING_RATE[key]);
+      if (item.key === 'coins' || !item.tradeable || worth < 1 || merchantPays(this.gp.soldToday(d), worth, this.gp.fullPurse(d)) < 1) return no(`The ${item.name.toLowerCase()} will not turn to gold.`);
+      let purse: ReturnType<Gameplay['merchantSale']> | null = null;
       return this.pay(p, d, m, s, (c) => {
         if (c.inventory[pk.slot!]?.item !== item.key) throw new L.ItemError('moved', 'That is no longer there.');
         L.takeQty(c, pk.slot!, 1);
-        L.addToInventory(this.game, c, 'coins', coins);
-      }, () => this.gp.say(p, `The ${item.name.toLowerCase()} turns to ${coins} coins.`, 'good'));
+        purse = this.gp.merchantSale(d, worth);
+        L.addToInventory(this.game, c, 'coins', purse.paid);
+      }, () => { const sale = purse as ReturnType<Gameplay['merchantSale']> | null; if (!sale) return; this.gp.say(p, `The ${item.name.toLowerCase()} turns to ${sale.paid} coins.`, 'good'); }, async (tx) => (purse as ReturnType<Gameplay['merchantSale']> | null)?.save(tx));
     }
     if (key === 'bind_roots') {
       const target = this.gp.combat.fighters.get(p.id)?.target;

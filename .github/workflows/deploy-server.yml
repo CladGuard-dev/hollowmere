@@ -14,13 +14,24 @@ concurrency:
   group: deploy-server
   cancel-in-progress: false
 
+permissions:
+  contents: read
+  actions: read
+
 jobs:
   # Production only gets code that passed the full CI job, on manual runs too.
   test:
     uses: ./.github/workflows/ci.yml
 
-  deploy:
+  # A fresh backup before the game changes. A failed one shows red but does not hold back a fix.
+  backup:
     needs: test
+    uses: ./.github/workflows/backup-db.yml
+    secrets: inherit
+
+  deploy:
+    needs: [test, backup]
+    if: ${{ !cancelled() && needs.test.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -34,7 +45,7 @@ jobs:
           # Where email links point and who they come from. Not private, but kept as secrets because they already are;
           # staged, so that they take effect with this deploy instead of causing a restart of their own.
           flyctl secrets set --stage --app hollowmere-server PUBLIC_ORIGIN=https://wyrdmere.co.uk 'MAIL_FROM=Wyrdmere <no-reply@wyrdmere.co.uk>'
-          flyctl deploy -c fly.hollowmere.toml --ha=false
+          flyctl deploy -c fly.hollowmere.toml --ha=false --build-arg GIT_SHA="$GITHUB_SHA"
           flyctl scale count 1 --app hollowmere-server --yes
           flyctl scale show --app hollowmere-server
           # The server's own name on the game's domain. Harmless when the certificate already exists.

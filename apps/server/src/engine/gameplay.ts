@@ -1,4 +1,4 @@
-import { VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
+import { VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, BALANCE, xpRate, merchantPays, merchantShare, purseFull, patronRank, HONE, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
 import { COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, bulkHandOver, rawGoods, potionText, BOOST_MINUTES, standingRule, unlockMap, UNLOCKS, type Deed, type GameData, type PotionEffect, type Unlock } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
 import { SOVEREIGN_NAME, DEEPWILD_NAME, DIRS, courtyardOf, deepwildLevel, inCourtyard, resourceNodeKey, wardedGround, WARDED, type Courtyard, type World, type WorldObject } from '@hollowmere/world';
@@ -16,8 +16,10 @@ import { createMemoryDeeds, type DeedRow, type DeedService } from './deeds.js';
 import { createMemoryQuests, type QuestService, type StoryState, type TaskRow } from './quests.js';
 import { createMemoryListings, type ListingsService } from './listings.js';
 import type { GameEngine, PlayerState } from './engine.js';
-import { DRIFT_MAX, DRIFT_MIN, Market, type MarketEntry } from './market.js';
+import { BID_RATE, DRIFT_MAX, DRIFT_MIN, Market, type MarketEntry } from './market.js';
 import { createTradeLog, type TradeLog } from './trades.js';
+import type { Tx } from '../db/client.js';
+import type { WorldStore } from './worldStore.js';
 import { createMemoryReports, type ReportsService } from '../forum/reports.js';
 import { Combat, type Style, type Monster } from './combat.js';
 import { beltTools } from './belt.js';
@@ -46,6 +48,7 @@ const SINK_TICKS = Math.round((SINK.everyMinutes * 60_000) / TICK_MS);
  * when the player arrives (`there`), so the walk over never counts as work done.
  */
 type Action = { there?: boolean } & (
+  | { kind: 'make'; recipe: string; started: number; busy?: boolean }
   | { kind: 'gather'; tile: number; node: string; started: number; announced?: boolean; busy?: boolean; focused?: boolean }
   | { kind: 'cook'; tile: number; started: number; busy?: boolean }
   | { kind: 'smelt'; tile: number; started: number; busy?: boolean }
@@ -96,7 +99,7 @@ export interface PlayerData {
   boosts: Map<PotionEffect, { amount: number; until: number }>;
 }
 interface GroundItem { id: number; item: string; qty: number; x: number; y: number; owner: number; publicAt: number; goneAt: number; /** Whose own things these are, if anyone's: their loot filter must never hide them. */ kept?: number }
-/** An open trade between two players. Offered items sit in escrow (out of both packs) until the trade settles or is cancelled. */
+/** An open trade between two players. Offered items are out of both packs, and recorded in trade_held, until the trade settles or is cancelled. */
 interface TradeSession { a: number; b: number; offerA: L.Stack[]; offerB: L.Stack[]; confA: boolean; confB: boolean;
   /** Counts changes to either offer. A confirm names the one it saw. */
   rev: number;
@@ -134,6 +137,8 @@ export class Gameplay {
   magic: Magic | null = null;
   /** The last quest's hall and cape (engine/finale.ts), once every other quest is in the game. */
   finale: Finale | null = null;
+  /** Keeps the ground and the brokers through a restart. Null in tests and offline tooling. */
+  worldStore: WorldStore | null = null;
   private pending = new Set<Promise<unknown>>();
 
   constructor(private readonly engine: GameEngine, private readonly items: ItemService, private readonly game: GameData, private readonly rand: () => number = Math.random, readonly modes: { emberOut(characterId: number): Promise<void>; takeLandShift?(characterId: number): boolean } = { emberOut: async () => {} }, private readonly progress: ProgressService = createMemoryProgress(), private readonly farming: FarmingService = createMemoryFarming(), private readonly quests: QuestService = createMemoryQuests(), private readonly listings: ListingsService = createMemoryListings(), private readonly reports: ReportsService = createMemoryReports(), private readonly audit: (action: string, actor: number, target: string | undefined, data: object) => Promise<void> = async () => {}, private readonly prefs: PrefsService = createMemoryPrefs(), private readonly deedStore: DeedService = createMemoryDeeds(), private readonly standing: StandingService = createMemoryStanding()) {
@@ -177,7 +182,8 @@ export class Gameplay {
   private showWork(p: PlayerState, d: PlayerData) {
     const a = p.path.length ? null : d.action;
     let next: PlayerState['work'] = null;
-    if (a?.there) {
+    // making things from the pack has no tile to turn to, so it has no pose
+    if (a?.there && a.kind !== 'make') {
       const tile = 'tile' in a ? a.tile : p.y * this.world.W + p.x, x = tile % this.world.W, y = (tile - x) / this.world.W;
       const node = a.kind === 'gather' ? this.game.nodes.find((n) => n.key === a.node)! : null;
       const skill = node ? node.skill : a.kind === 'cook' ? 'cooking' : a.kind === 'smelt' ? 'smithing' : 'firemaking';
@@ -245,10 +251,10 @@ export class Gameplay {
    * escrow, reservations, proceeds — where mutate's fire-and-forget shape would lose
    * or duplicate things.
    */
-  private async tryMutate<T>(p: PlayerState, d: PlayerData, change: (c: L.Containers, xp: Record<string, number>) => T): Promise<T | null> {
+  private async tryMutate<T>(p: PlayerState, d: PlayerData, change: (c: L.Containers, xp: Record<string, number>) => T, within?: (tx: Tx) => Promise<unknown>): Promise<T | null> {
     const r = await this.queue(p, d, async () => {
       try {
-        const { result, state } = await this.items.mutate(d.characterId, change);
+        const { result, state } = await this.items.mutate(d.characterId, change, 'item', within);
         d.inv = state;
         this.sendItems(p, d);
         if (d.bankTile !== null) this.sendBank(p, d);
@@ -265,10 +271,19 @@ export class Gameplay {
     const total = await this.items.addXp(d.characterId, skill, gained);
     d.xp[skill] = total;
     p.send({ t: 'xp', skill, gained, total });
-    const after = this.level(d, skill);
-    if (after > before) { this.say(p, `Your ${skill} level is now ${after}.`, 'level'); if (['attack', 'strength', 'defence', 'hitpoints'].includes(skill)) this.refreshClevel(p, d); }
+    this.levelled(p, d, skill, before);
     await this.evaluate(p, d);
   }
+  /** XP for something done: scaled by level (balance.ts), with fractions carried so that small blows still count. */
+  async earnXp(p: PlayerState, d: PlayerData, skill: string, amount: number) {
+    const key = `${d.characterId}:${skill}`;
+    const due = (this.xpOwed.get(key) ?? 0) + amount * xpRate(skill, this.level(d, skill));
+    const whole = Math.floor(due + 1e-9);
+    this.xpOwed.set(key, due - whole);
+    if (whole > 0) return this.grantXp(p, d, skill, whole);
+    await this.evaluate(p, d);
+  }
+  private readonly xpOwed = new Map<string, number>();
   /** Combat level follows the four melee skills; keep the state and everyone else's nameplate current. */
   refreshClevel(p: PlayerState, d: PlayerData) {
     const lvl = this.combat.combatLevel(d.xp);
@@ -281,6 +296,31 @@ export class Gameplay {
     while (this.pending.size) await Promise.allSettled([...this.pending]);
   }
 
+  /** Puts back what was on the ground and on the brokers' shelves when the server last stopped. */
+  async restoreWorld() {
+    if (!this.worldStore) return;
+    const brokers = await this.worldStore.loadBrokers();
+    for (const [item, e] of brokers.entries) if (this.market.deals(item)) this.market.entries.set(item, e);
+    this.sinkFund += brokers.fund;
+    const now = this.engine.tick;
+    for (const g of await this.worldStore.takeGround()) {
+      if (!this.game.itemMap.has(g.item)) continue;
+      const id = this.groundSeq++;
+      this.ground.set(id, { id, item: g.item, qty: g.qty, x: g.x, y: g.y, owner: g.owner, publicAt: g.publicIn === null ? Infinity : now + g.publicIn, goneAt: now + g.goneIn, ...(g.kept === null ? {} : { kept: g.kept }) });
+    }
+  }
+  async saveBrokers() {
+    await this.worldStore?.saveBrokers({ entries: [...this.market.entries], fund: this.sinkFund });
+  }
+  /** Only for shutdown, once nobody is left to pick anything up. */
+  async saveWorld() {
+    if (!this.worldStore) return;
+    const now = this.engine.tick;
+    await this.worldStore.saveGround([...this.ground.values()].map((g) => ({ item: g.item, qty: g.qty, x: g.x, y: g.y, owner: g.owner, kept: g.kept ?? null, publicIn: g.publicAt === Infinity ? null : Math.max(0, g.publicAt - now), goneIn: Math.max(1, g.goneAt - now) })));
+    this.ground.clear();
+    await this.saveBrokers();
+  }
+
   /** A player saved a new appearance: remember it on their state and tell everyone online. */
   lookChanged(id: number, look: Look) {
     const p = this.engine.players.get(id);
@@ -291,6 +331,9 @@ export class Gameplay {
   async join(p: PlayerState, characterId: number, hp: number, mode: AccountMode = 'wayfarer', role = 'player', look: Look | null = null) {
     p.look = look;
     const trusted = role !== 'player' || await this.standing.has(p.id);
+    // Goods offered in a trade that never finished (the server stopped under it) come home first.
+    const home = await this.items.unhold(characterId, 'all');
+    for (const s of home.full) this.spawnGround(s.item, s.qty, p.x, p.y, p.id, p.id);
     const [inv, xp, counters, ach, storyRow, taskRows, prefs, presets, deedRows] = await Promise.all([this.items.load(characterId), this.items.xp(characterId), this.progress.loadCounters(characterId), this.progress.loadAchievements(characterId), this.quests.loadStory(characterId), this.quests.loadTasks(characterId), this.prefs.load(characterId), this.prefs.presets(characterId), this.deedStore.load(characterId)]);
     const story: StoryState = storyRow ?? { quest: 'hollowmere_story', step: 0, base: 0, done: false };
     if (!storyRow) await this.quests.saveStory(characterId, story);
@@ -332,6 +375,26 @@ export class Gameplay {
     await this.magic?.join(p, d);
     await this.finale?.join(p, d);
   }
+  /** Whether another player has hit this one in the last few seconds. */
+  underAttack(id: number) {
+    const d = this.data.get(id);
+    return !!d && !d.leaving && this.engine.tick - d.pvpAt < TELEPORT_COMBAT_TICKS;
+  }
+  /** A character left standing keeps no trade open: there is nobody to read it. */
+  dropTrade(id: number) {
+    this.cancelTrade(id, true);
+  }
+  /** What a reconnecting player walks back into, to be restored once they have rejoined. */
+  fightOf(id: number) {
+    return this.underAttack(id) ? { pvpAt: this.data.get(id)!.pvpAt, hunters: this.combat.huntersOf(id) } : null;
+  }
+  resumeFight(id: number, fight: NonNullable<ReturnType<Gameplay['fightOf']>>) {
+    const d = this.data.get(id);
+    if (!d) return;
+    d.pvpAt = fight.pvpAt;
+    for (const hunter of fight.hunters) this.combat.hunt(hunter, id);
+  }
+
   async leave(id: number) {
     this.cancelTrade(id, true);
     const d = this.data.get(id);
@@ -494,7 +557,7 @@ export class Gameplay {
     // no Magic XP from a spell that is beyond you: waystones and the cape only move you
     if (able && Date.now() - d.lastTpXp >= TELEPORT_XP_MS) {
       d.lastTpXp = Date.now();
-      this.bg(p, this.queue(p, d, () => this.grantXp(p, d, 'magic', teleportXp(req))));
+      this.bg(p, this.queue(p, d, () => this.earnXp(p, d, 'magic', teleportXp(req))));
     }
   }
 
@@ -583,10 +646,87 @@ export class Gameplay {
     if (d.shopKey === 'exchange') return this.openExchange(p, d);
     const shop = this.game.shops.find((s) => s.key === d.shopKey);
     if (!shop) return;
-    p.send({ t: 'shop', shop: shop.key, name: shop.name, stock: shop.stock.map((e) => [e.item, e.price] as [string, number]), buyRate: shop.buyRate });
+    p.send({ t: 'shop', shop: shop.key, name: shop.name, stock: shop.stock.map((e) => [e.item, e.price] as [string, number]), purse: this.purse(d), buyRate: shop.buyRate });
   }
 
   /** The brokers' stock and, for everything in the pack, what they would pay for it right now. */
+  /* ----- The merchants' purse: brokers, general stores and gilding pay less once a day's sales are large. ----- */
+  private today() { return Math.floor(Date.now() / 86_400_000); }
+  soldToday(d: PlayerData) { return d.counters.get('purse_day') === this.today() ? d.counters.get('purse_sold') ?? 0 : 0; }
+  fullPurse(d: PlayerData) { return purseFull(this.totalLevel(d)); }
+  private purse(d: PlayerData) {
+    const sold = this.soldToday(d), full = this.fullPurse(d);
+    return { left: Math.max(0, full - sold), share: merchantShare(sold, full) };
+  }
+  /** What a sale worth `gross` pays. The day's total is noted at once, so that the next sale in line sees it. */
+  merchantSale(d: PlayerData, gross: number) {
+    const old = [d.counters.get('purse_day') ?? 0, d.counters.get('purse_sold') ?? 0] as const;
+    const sold = this.soldToday(d);
+    d.counters.set('purse_day', this.today());
+    d.counters.set('purse_sold', sold + gross);
+    return {
+      paid: merchantPays(sold, gross, this.fullPurse(d)),
+      undo: () => { d.counters.set('purse_day', old[0]); d.counters.set('purse_sold', old[1]); },
+      save: async (tx: Tx) => {
+        await this.progress.addCounter(d.characterId, 'purse_day', this.today() - old[0], tx);
+        await this.progress.addCounter(d.characterId, 'purse_sold', sold + gross - old[1], tx);
+      },
+    };
+  }
+
+  /* ----- Coins that leave the world by choice: gifts to the realm, and honing a great weapon. ----- */
+  /** The level a wielded weapon asks, if it is great enough to be honed. */
+  private honeable(d: PlayerData) {
+    const key = d.inv.equipment[0]?.item;
+    const level = Math.max(0, ...(key ? this.game.itemMap.get(key)?.equip?.requires.map((r) => r.level) ?? [] : []));
+    return level >= HONE.minLevel ? level : null;
+  }
+  private honedMinutes(d: PlayerData) { return Math.max(0, (d.counters.get('honed_until') ?? 0) - Math.floor(Date.now() / 60_000)); }
+  /** The bonus to blows against creatures from a honed edge. */
+  edge(id: number) {
+    const d = this.data.get(id);
+    return d && this.honeable(d) !== null && this.honedMinutes(d) > 0 ? 1 + HONE.bonus : 1;
+  }
+  private give(p: PlayerState, d: PlayerData, coins: number) {
+    if (coins < 1000) return this.say(p, 'The stewards take gifts of 1,000 coins or more.', 'bad');
+    if (L.countOf(d.inv, 'coins') < coins) return this.say(p, "You don't carry that many coins.", 'bad');
+    const before = patronRank(d.counters.get('patron_given') ?? 0).name;
+    let total = 0;
+    return this.queue(p, d, async () => {
+      await this.takeCoins(p, d, coins, 'patron_given', coins, (v) => (total = v));
+      d.counters.set('patron_given', total);
+      const rank = patronRank(total).name;
+      this.say(p, `You give ${coins.toLocaleString('en-GB')} coins to the upkeep of the realm.`, 'good');
+      if (rank && rank !== before) for (const o of this.engine.players.values()) o.send({ t: 'chat', from: 'Wyrdmere', channel: 'system', text: `${p.name} is now known as ${rank} for their gifts to the realm.` });
+      this.openShop(p, d);
+    });
+  }
+  /** Takes coins out of the world and records what they bought, in one transaction. */
+  private async takeCoins(p: PlayerState, d: PlayerData, coins: number, counter: string, by: number, total: (v: number) => void) {
+    const { state } = await this.items.mutate(d.characterId, (c) => L.removeFromInventory(c, 'coins', coins), 'spend', async (tx) => total(await this.progress.addCounter(d.characterId, counter, by, tx)));
+    d.inv = state;
+    this.sendItems(p, d);
+  }
+  private hone(p: PlayerState, d: PlayerData) {
+    const level = this.honeable(d);
+    if (level === null) return this.say(p, `Only a weapon that asks level ${HONE.minLevel} or more can be honed. Wield one first.`, 'bad');
+    if (this.honedMinutes(d) > 0) return this.say(p, 'Your edge is still keen.', 'bad');
+    const cost = HONE.cost(level);
+    if (L.countOf(d.inv, 'coins') < cost) return this.say(p, `Honing that costs ${cost.toLocaleString('en-GB')} coins.`, 'bad');
+    return this.queue(p, d, async () => {
+      const until = Math.floor(Date.now() / 60_000) + HONE.minutes, old = d.counters.get('honed_until') ?? 0;
+      if (this.honedMinutes(d) > 0) return;
+      await this.takeCoins(p, d, cost, 'honed_until', until - old, () => {});
+      d.counters.set('honed_until', until);
+      this.say(p, `The cutler hones your weapon: blows against creatures land ${HONE.bonus * 100}% harder for ${HONE.minutes} minutes.`, 'good');
+      this.openShop(p, d);
+    });
+  }
+
+  private patronOf(d: PlayerData) {
+    const given = d.counters.get('patron_given') ?? 0, r = patronRank(given);
+    return { given, rank: r.name, next: r.next };
+  }
   private openExchange(p: PlayerState, d: PlayerData) {
     this.market.decay();
     const lone = d.mode === 'lone_hearth';
@@ -599,10 +739,12 @@ export class Gameplay {
       const lot = Math.min(s.qty, MAX_SHOP_QTY); // the most one sale can move
       const drift = this.market.entries.get(s.item)?.drift ?? 1;
       // Keyed by item and stack size: "sell all" sells one slot.
-      sell[`${s.item}:${s.qty}`] = [this.market.quoteSell(s.item, drift, 1).gain, this.market.quoteSell(s.item, drift, lot).gain];
+      const sold = this.soldToday(d);
+      const full = this.fullPurse(d);
+      sell[`${s.item}:${s.qty}`] = [merchantPays(sold, this.market.quoteSell(s.item, drift, 1).gain, full), merchantPays(sold, this.market.quoteSell(s.item, drift, lot).gain, full)];
     }
     const last = this.tradeLog.of([...rows.map(([item]) => item), ...d.inv.inventory.flatMap((s) => (s ? [s.item] : []))]);
-    p.send({ t: 'shop', shop: 'exchange', name: 'The Exchange', stock, buyRate: 0.9, quote: { buy10, sell }, last });
+    p.send({ t: 'shop', shop: 'exchange', name: 'The Exchange', stock, buyRate: BID_RATE, quote: { buy10, sell }, last, purse: this.purse(d), patron: this.patronOf(d), ...(this.honeable(d) === null ? {} : { hone: { cost: HONE.cost(this.honeable(d)!), minutes: this.honedMinutes(d) } }) });
     if (lone) this.say(p, 'The brokers will buy what you have made. Their own stock has passed through other hands, and a Lone Hearth wants none of it.');
   }
 
@@ -615,6 +757,8 @@ export class Gameplay {
     if (d.shopTile === null || !this.adjacent(p, d.shopTile, BANK_REACH)) return this.say(p, 'You need to be at the Exchange.', 'bad');
     this.market.decay();
     if (this.tooFast(p, d, 'deals')) return;
+    if (pk.action === 'give') return void (await this.give(p, d, pk.coins ?? 0));
+    if (pk.action === 'hone') return void (await this.hone(p, d));
     if (pk.action === 'buy') {
       if (!pk.item) return;
       const item = pk.item;
@@ -656,6 +800,7 @@ export class Gameplay {
       type Sold = { item: string; qty: number; gain: number; tax: number; e: MarketEntry; from: number; to: number };
       let moved: Sold | null = null;
       let sold: Sold | null;
+      let purse: ReturnType<Gameplay['merchantSale']> | null = null;
       try {
         // Priced on what the sale actually moves at execution time, never on a stale look at the pack.
         sold = await this.tryMutate(p, d, (c) => {
@@ -669,24 +814,28 @@ export class Gameplay {
           const n = Math.min(wantQty, st.qty);
           const q = this.market.quoteSell(item, e.drift, n);
           if (q.gain <= 0) throw new L.ItemError('not_sellable', 'The brokers will not pay a single coin for that.');
-          const tax = this.tax.take(d.characterId, q.gain, exchangeTaxBp(this.renownOf(d)));
-          L.sellFor(this.game, c, slot, n, q.gain - tax);
-          moved = { item, qty: n, gain: q.gain, tax, e, from: e.drift, to: q.drift };
+          purse = this.merchantSale(d, q.gain);
+          if (purse.paid <= 0) throw new L.ItemError('not_sellable', 'Your purse for today is spent: sell a larger stack at once to get a coin for it.');
+          const tax = this.tax.take(d.characterId, purse.paid, exchangeTaxBp(this.renownOf(d)));
+          L.sellFor(this.game, c, slot, n, purse.paid - tax);
+          moved = { item, qty: n, gain: purse.paid, tax, e, from: e.drift, to: q.drift };
           e.drift = q.drift;
           return moved;
-        });
+        }, async (tx) => (purse as ReturnType<Gameplay['merchantSale']> | null)?.save(tx));
       } catch (err) {
         const m = moved as Sold | null;
         if (m) m.e.drift = Math.min(DRIFT_MAX, m.e.drift * (m.from / m.to));
+        (purse as ReturnType<Gameplay['merchantSale']> | null)?.undo();
         throw err;
       }
+      if (!sold) (purse as ReturnType<Gameplay['merchantSale']> | null)?.undo();
       if (sold) {
         // Stock goes on the floor only once the goods have really left the pack.
         sold.e.stock += sold.qty;
         this.sinkFund += sold.tax;
         this.bg(p, this.tradeLog.record(sold.item, Math.round(sold.gain / sold.qty), 'sold'));
         const name = this.game.itemMap.get(sold.item)?.name.toLowerCase();
-        this.say(p, `You sell ${sold.qty > 1 ? `${sold.qty} × ` : ''}${name} for ${sold.gain - sold.tax} coins${sold.tax ? ` (the Exchange keeps ${sold.tax} in tax)` : ''}.`, 'good');
+        this.say(p, `You sell ${sold.qty > 1 ? `${sold.qty} × ` : ''}${name} for ${sold.gain - sold.tax} coins${sold.tax ? ` (the Exchange keeps ${sold.tax} in tax)` : ''}.${this.purse(d).share < 1 ? ` Your purse for today is spent, so merchants now pay ${this.purse(d).share * 100}% of the price.` : ''}`, 'good');
         this.openShop(p, d);
       }
       await this.poke(p, d);
@@ -739,22 +888,16 @@ export class Gameplay {
       const mine = await this.listings.mine(d.characterId);
       const slots = d.trusted ? LISTING_SLOTS.trusted : LISTING_SLOTS.fresh;
       if (mine.length >= slots) return this.say(p, `You already have ${slots} listings on the board. Take one down first.${d.trusted ? '' : ' New arrivals get fewer places until they have made their name.'}`, 'bad');
-      // Escrow first: the items leave the pack, and only then does the listing exist —
-      // a listing must never be live before its items are actually held.
+      // One transaction: the items leave the pack and the listing appears, or neither happens.
+      let moving: L.Stack | null = null;
       const taken = await this.tryMutate(p, d, (c) => {
         L.holds(c, slot, held.item);
         const st = c.inventory[slot];
         if (st && !d.trusted && this.raw.has(st.item)) throw new L.ItemError('not_sellable', 'New arrivals cannot list raw goods yet.');
-        return L.takeQty(c, slot, qty);
-      });
+        moving = L.takeQty(c, slot, qty);
+        return moving;
+      }, (tx) => this.listings.create(d.characterId, p.name, moving!.item, moving!.qty, price, tx));
       if (!taken) return;
-      try {
-        await this.listings.create(d.characterId, p.name, taken.item, taken.qty, price);
-      } catch (err) {
-        this.engine.log.error({ err, player: p.id }, 'listing failed');
-        this.bg(p, this.giveBack(p, d, [taken], 'listing_failed'));
-        return this.say(p, 'The board could not take that listing. Your items are on their way back.', 'bad');
-      }
       this.say(p, `You list ${taken.qty > 1 ? `${taken.qty} × ` : ''}${def.name.toLowerCase()} at ${price} coins each.`, 'good');
       return this.openListings(p, d);
       });
@@ -764,47 +907,26 @@ export class Gameplay {
       const row = await this.listings.get(pk.id);
       if (!row) { this.say(p, 'That listing has gone.', 'bad'); return this.openListings(p, d); }
       if (row.sellerId === d.characterId) return this.say(p, 'That is your own listing — take it down if you want it back.', 'bad');
-      const want = Math.min(pk.qty ?? row.qty, row.qty);
-      const taken = await this.listings.take(row.id, want);
-      if (!taken) { this.say(p, 'That listing has just gone.', 'bad'); return this.openListings(p, d); }
+      // or else a new account could hand its coins on by buying junk at a silly price
+      if (!d.trusted && row.price > Math.max(10, (this.game.itemMap.get(row.item)?.value ?? 0) * 3)) return void this.say(p, `New arrivals cannot pay more than three times an item's worth. You need ${this.standingNeeded(d)}.`, 'bad');
+      const taken = Math.min(pk.qty ?? row.qty, row.qty);
       const cost = taken * row.price;
       const name = this.game.itemMap.get(row.item)?.name.toLowerCase() ?? 'item';
-      if (L.countOf(d.inv, 'coins') < cost) {
-        await this.listings.restore(row, taken);
-        return this.say(p, `You need ${cost} coins for ${taken > 1 ? `${taken} × ` : ''}${name}.`, 'bad');
-      }
+      if (L.countOf(d.inv, 'coins') < cost) return this.say(p, `You need ${cost} coins for ${taken > 1 ? `${taken} × ` : ''}${name}.`, 'bad');
       try {
         const clone = structuredClone(d.inv);
         L.addToInventory(this.game, clone, row.item, taken);
       } catch {
-        await this.listings.restore(row, taken);
         return this.say(p, 'Your pack cannot hold that.', 'bad');
-      }
-      const lot = { listing: row.id, item: row.item, qty: taken, cost, buyer: d.characterId, seller: row.sellerId };
-      let paid: number | null;
-      try {
-        paid = await this.tryMutate(p, d, (c) => { L.removeFromInventory(c, 'coins', cost); L.addToInventory(this.game, c, row.item, taken); return cost; });
-      } catch (err) {
-        await this.salvage(lot, () => this.listings.restore(row, taken));
-        throw err;
-      }
-      if (paid === null) {
-        // The sale did not happen: the reserved items go straight back onto the board.
-        await this.listings.restore(row, taken);
-        return this.openListings(p, d);
       }
       // the seller's own rate, whether or not they are here to see it
       const tax = this.tax.take(row.sellerId, cost, exchangeTaxBp(await this.renownOfCharacter(row.sellerId)));
-      try {
-        await this.listings.addProceeds(row.sellerId, cost - tax);
-      } catch (err) {
-        // The seller cannot be paid, so unwind the sale: goods back on the board, coins back to the buyer.
-        await this.salvage(lot, async () => {
-          if ((await this.tryMutate(p, d, (c) => { L.removeFromInventory(c, row.item, taken); L.addToInventory(this.game, c, 'coins', cost); return true; })) === null) throw new Error('could not refund');
-          await this.listings.restore(row, taken);
-        });
-        throw err;
-      }
+      // The buyer's coins and goods, the listing and the seller's takings all move in one transaction.
+      const paid = await this.tryMutate(p, d, (c) => { L.removeFromInventory(c, 'coins', cost); L.addToInventory(this.game, c, row.item, taken); return cost; }, async (tx) => {
+        if ((await this.listings.take(row.id, taken, tx)) !== taken) throw new L.ItemError('gone', 'That listing has just gone.');
+        await this.listings.addProceeds(row.sellerId, cost - tax, tx);
+      });
+      if (paid === null) return this.openListings(p, d);
       this.sinkFund += tax;
       this.bg(p, this.tradeLog.record(row.item, row.price, 'board'));
       this.say(p, `You buy ${taken > 1 ? `${taken} × ` : ''}${name} for ${cost} coins.`, 'good');
@@ -812,26 +934,20 @@ export class Gameplay {
     }
     if (pk.action === 'cancel') {
       if (pk.id === undefined) return;
-      const row = await this.listings.remove(pk.id, d.characterId);
+      const row = (await this.listings.mine(d.characterId)).find((r) => r.id === pk.id);
       if (!row) { this.say(p, 'That listing is not yours, or has already gone.', 'bad'); return this.openListings(p, d); }
       try {
         const clone = structuredClone(d.inv);
         L.addToInventory(this.game, clone, row.item, row.qty);
       } catch {
-        await this.listings.restore(row, row.qty);
         return this.say(p, 'Your pack is too full to take that back. Make room first.', 'bad');
       }
-      let back: boolean | null;
-      try {
-        back = await this.tryMutate(p, d, (c) => { L.addToInventory(this.game, c, row.item, row.qty); return true; });
-      } catch (err) {
-        await this.salvage({ listing: row.id, item: row.item, qty: row.qty, seller: row.sellerId }, () => this.listings.restore(row, row.qty));
-        throw err;
-      }
-      if (back === null) {
-        await this.listings.restore(row, row.qty);
-        return this.openListings(p, d);
-      }
+      // Off the board and into the pack together. A sale landing first changes the count, and then nothing moves.
+      const back = await this.tryMutate(p, d, (c) => { L.addToInventory(this.game, c, row.item, row.qty); return true; }, async (tx) => {
+        const gone = await this.listings.remove(row.id, d.characterId, tx);
+        if (gone?.qty !== row.qty) throw new L.ItemError('gone', 'That listing has just changed. Try again.');
+      });
+      if (back === null) return this.openListings(p, d);
       const name = this.game.itemMap.get(row.item)?.name.toLowerCase() ?? 'item';
       this.say(p, `You take down your listing and recover ${row.qty > 1 ? `${row.qty} × ` : ''}${name}.`, 'good');
       return this.openListings(p, d);
@@ -842,20 +958,11 @@ export class Gameplay {
       const room = stack ? L.MAX_STACK - stack.qty : L.freeSlots(d.inv) ? L.MAX_STACK : 0;
       if (!(await this.listings.pendingOf(d.characterId))) return this.say(p, 'No coins are waiting for you at the board.', 'bad');
       if (room <= 0) return this.say(p, stack ? 'You cannot carry any more coins. Bank some first.' : 'Make room in your pack for the coins first.', 'bad');
-      const n = await this.listings.takeProceeds(d.characterId, room);
-      if (!n) return this.say(p, 'No coins are waiting for you at the board.', 'bad');
-      let got: boolean | null;
-      try {
-        got = await this.tryMutate(p, d, (c) => { L.addToInventory(this.game, c, 'coins', n); return true; });
-      } catch (err) {
-        await this.salvage({ coins: n, seller: d.characterId }, () => this.listings.addProceeds(d.characterId, n));
-        throw err;
-      }
-      if (got === null) {
-        // The coins could not be carried (a completely full pack): put them back on the board.
-        await this.listings.addProceeds(d.characterId, n);
-        return this.openListings(p, d);
-      }
+      const n = Math.min(await this.listings.pendingOf(d.characterId), room);
+      const got = await this.tryMutate(p, d, (c) => { L.addToInventory(this.game, c, 'coins', n); return true; }, async (tx) => {
+        if ((await this.listings.takeProceeds(d.characterId, n, tx)) !== n) throw new L.ItemError('changed', 'Your takings changed. Try again.');
+      });
+      if (got === null) return this.openListings(p, d);
       const left = await this.listings.pendingOf(d.characterId);
       this.say(p, `You collect ${n} coins from your Exchange sales.${left ? ` ${left} more are still waiting.` : ''}`, 'good');
       return this.openListings(p, d);
@@ -892,9 +999,18 @@ export class Gameplay {
     const held = d.inv.inventory[slot];
     if (!held) return this.say(p, 'There is nothing there.', 'bad');
     const qty = Math.min(pk.qty ?? 1, held.qty);
-    this.bg(p, this.mutate(p, d, (c) => L.sellToShop(this.game, c, shop, slot, pk.qty ?? 1), (gain) => {
+    this.bg(p, this.queue(p, d, async () => {
+      let purse: ReturnType<Gameplay['merchantSale']> | null = null;
+      const done = await this.items.mutate(d.characterId, (c) => L.sellToShop(this.game, c, shop, slot, pk.qty ?? 1, (gross) => (purse = this.merchantSale(d, gross)).paid), 'item',
+        async (tx) => (purse as ReturnType<Gameplay['merchantSale']> | null)?.save(tx)).catch((err: unknown) => {
+        (purse as ReturnType<Gameplay['merchantSale']> | null)?.undo();
+        throw err;
+      });
+      d.inv = done.state;
+      this.sendItems(p, d);
+      if (d.bankTile !== null) this.sendBank(p, d);
       const name = this.game.itemMap.get(held.item)?.name.toLowerCase();
-      this.say(p, `You sell ${qty > 1 ? `${qty} × ` : ''}${name} for ${gain} coins.`, 'good');
+      this.say(p, `You sell ${qty > 1 ? `${qty} × ` : ''}${name} for ${done.result} coins.`, 'good');
     }));
     this.bg(p, this.poke(p, d)); // a sale can push the player over a coin achievement
   }
@@ -1169,40 +1285,90 @@ export class Gameplay {
     else if (q) {
       const past = q.steps.slice(0, d.story.step).map((s) => s.text);
       const step = q.steps[d.story.step];
-      if (d.story.done || !step) story = { name: q.name, chapter: 'Epilogue', text: 'The hearth burns again. Explore Vael, clear your task board and fill your collection log.', c: 1, n: 1, done: true, talk: null, lines: [], past };
+      if (d.story.done || !step) story = { name: q.name, chapter: 'Epilogue', text: 'The hearth burns again. Explore Wyrdmere, clear your task board and fill your collection log.', c: 1, n: 1, done: true, talk: null, lines: [], past };
       else {
         const c = step.check;
         const prog = c.kind === 'stat' ? Math.min(c.gte, Math.max(0, (d.counters.get(c.stat) ?? 0) - d.story.base)) : c.kind === 'have' ? Math.min(c.qty, this.countHeld(d, c.item)) : 0;
         let chapter = '';
         for (let i = 0; i <= d.story.step; i++) if (q.steps[i]?.chapter) chapter = q.steps[i]!.chapter!;
-        story = { name: q.name, chapter, text: step.text, c: prog, n: c.kind === 'stat' ? c.gte : c.kind === 'have' ? c.qty : 1, done: false, talk: c.kind === 'talk' || c.kind === 'deliver' ? c.npc : null, lines: step.lines, past };
+        story = { name: q.name, chapter, text: step.text, c: prog, n: c.kind === 'stat' ? c.gte : c.kind === 'have' ? c.qty : 1, done: false, talk: c.kind === 'talk' || c.kind === 'deliver' ? c.npc : null, lines: step.lines, ...(c.kind === 'deliver' ? { need: c.items.map((i) => ({ item: i.item, qty: i.qty })) } : {}), past };
       }
     }
     p.send({ t: 'quests', story, tasks: d.tasks.map((t) => ({ text: t.text, c: Math.min(t.n, Math.max(0, (d.counters.get(t.stat) ?? 0) - t.base)), n: t.n, coins: t.coins, xp: t.xp, skill: t.skill, favour: t.renown })), tasksDone: d.counters.get('tasks_done') ?? 0, favour: this.favour(d) });
     this.sendDeeds(p, d);
   }
 
-  private async payReward(p: PlayerState, d: PlayerData, r: { coins: number; xp: number; skill?: string; favour: number; items: [string, number][] } | undefined, what: string) {
-    if (!r) return;
-    if (r.favour) await this.addFavour(d, r.favour);
-    // Paid through the item service directly, like achievements: payReward is often called from
-    // inside the per-player queue (via evaluate), so queueing here would deadlock.
-    if (r.coins > 0 || r.items.length) {
-      try {
-        const { state } = await this.items.mutate(d.characterId, (c) => {
-          if (r.coins > 0) L.addToInventory(this.game, c, 'coins', r.coins);
-          for (const [item, qty] of r.items) L.addToInventory(this.game, c, item, qty);
-        }, 'quest');
-        d.inv = state;
-        this.sendItems(p, d);
-      } catch {
-        if (r.coins > 0) this.spawnGround('coins', r.coins, p.x, p.y, p.id, p.id);
-        for (const [item, qty] of r.items) this.spawnGround(item, qty, p.x, p.y, p.id, p.id);
-      }
+  private async payReward(p: PlayerState, d: PlayerData, r: { coins: number; xp: number; skill?: string; favour: number; items: [string, number][] } | undefined, what: string, progress?: (tx: Tx) => Promise<unknown>, announce?: () => void) {
+    // A task is work like any other, scaled by level; a story step's lesson is paid once, like a quest.
+    let gained = 0, carry: [string, number] | null = null;
+    if (r && r.xp > 0 && r.skill) {
+      if (what === 'Task reward') {
+        const key = `${d.characterId}:${r.skill}`, due = (this.xpOwed.get(key) ?? 0) + r.xp * xpRate(r.skill, this.level(d, r.skill));
+        gained = Math.floor(due + 1e-9);
+        carry = [key, due - gained];
+      } else gained = Math.round(r.xp * BALANCE.questXpRate);
     }
-    if (r.xp > 0 && r.skill) await this.grantXp(p, d, r.skill, r.xp);
-    const bits = [r.coins ? `${r.coins} coins` : '', r.xp && r.skill ? `${r.xp} ${r.skill} xp` : '', r.favour ? `${r.favour} Favour` : '', ...r.items.map(([i, qty]) => `${qty} × ${this.game.itemMap.get(i)?.name.toLowerCase()}`)].filter(Boolean);
+    const xp: [string, number][] = gained > 0 ? [[r!.skill!, gained]] : [];
+    const paid = await this.settle(p, d, { coins: r?.coins ?? 0, items: r?.items ?? [], xp, favour: r?.favour ?? 0, reason: 'quest' }, progress);
+    if (carry) this.xpOwed.set(...carry);
+    announce?.();
+    if (!r) return;
+    await this.announceXp(p, d, paid);
+    const bits = [r.coins ? `${r.coins} coins` : '', gained ? `${gained} ${r.skill} xp` : '', r.favour ? `${r.favour} Favour` : '', ...r.items.map(([i, qty]) => `${qty} × ${this.game.itemMap.get(i)?.name.toLowerCase()}`)].filter(Boolean);
     if (bits.length) this.say(p, `${what}: +${bits.join(', +')}.`, 'level');
+  }
+  /**
+   * The one way a reward is paid. The progress that earned it, anything handed over, the goods, the xp
+   * and the Favour are one transaction, so a crash leaves all of it done or none of it. Goods that do
+   * not fit in the pack go on the ground, which is kept through a restart.
+   * Writes to the item service directly: callers are often already inside the per-player queue.
+   */
+  private async settle(p: PlayerState, d: PlayerData, r: { coins: number; items: [string, number][]; xp: [string, number][]; favour: number; reason: string; handOver?: (c: L.Containers) => void }, progress?: (tx: Tx) => Promise<unknown>) {
+    let totals: { skill: string; gained: number; total: number; before: number }[] = [];
+    let favour: number | null = null;
+    const rest = async (tx: Tx) => {
+      totals = [];
+      await progress?.(tx);
+      if (r.favour) favour = await this.progress.addCounter(d.characterId, 'renown', r.favour, tx);
+      for (const [skill, gained] of r.xp) totals.push({ skill, gained, total: await this.items.addXp(d.characterId, skill, gained, tx), before: this.level(d, skill) });
+    };
+    const goods = (c: L.Containers) => {
+      if (r.coins > 0) L.addToInventory(this.game, c, 'coins', r.coins);
+      for (const [item, qty] of r.items) L.addToInventory(this.game, c, item, qty);
+    };
+    let fits = true;
+    const run = (give: boolean) => this.items.mutate(d.characterId, (c) => { r.handOver?.(c); if (give) goods(c); }, r.reason, rest);
+    let out;
+    try {
+      out = await run(true);
+    } catch (err) {
+      if (!(err instanceof L.ItemError)) throw err;
+      fits = false;
+      out = await run(false);
+    }
+    d.inv = out.state;
+    if (r.handOver || r.coins > 0 || r.items.length) this.sendItems(p, d);
+    if (!fits) {
+      if (r.coins > 0) this.spawnGround('coins', r.coins, p.x, p.y, p.id, p.id);
+      for (const [item, qty] of r.items) this.spawnGround(item, qty, p.x, p.y, p.id, p.id);
+    }
+    if (favour !== null) d.counters.set('renown', Math.max(0, favour));
+    for (const t of totals) d.xp[t.skill] = t.total;
+    return totals;
+  }
+  /** Tells a player about xp that is already saved, and anything it has opened up. */
+  private async announceXp(p: PlayerState, d: PlayerData, totals: { skill: string; gained: number; total: number; before: number }[]) {
+    for (const t of totals) {
+      p.send({ t: 'xp', skill: t.skill, gained: t.gained, total: t.total });
+      this.levelled(p, d, t.skill, t.before);
+    }
+    if (totals.length) await this.evaluate(p, d);
+  }
+  private levelled(p: PlayerState, d: PlayerData, skill: string, before: number) {
+    const after = this.level(d, skill);
+    if (after <= before) return;
+    this.say(p, `Your ${skill} level is now ${after}.`, 'level');
+    if (['attack', 'strength', 'defence', 'hitpoints'].includes(skill)) this.refreshClevel(p, d);
   }
 
   private async completeStep(p: PlayerState, d: PlayerData) {
@@ -1214,16 +1380,17 @@ export class Gameplay {
     const done = next >= q.steps.length;
     const nstep = q.steps[next];
     const before = d.story;
-    d.story = { quest: d.story.quest, step: next, base: nstep?.check.kind === 'stat' ? (d.counters.get(nstep.check.stat) ?? 0) : 0, done };
+    const after = { quest: d.story.quest, step: next, base: nstep?.check.kind === 'stat' ? (d.counters.get(nstep.check.stat) ?? 0) : 0, done };
+    d.story = after;
     try {
-      await this.quests.saveStory(d.characterId, d.story);
+      await this.payReward(p, d, step.reward, 'Quest reward', (tx) => this.quests.saveStory(d.characterId, after, tx), () => {
+        this.say(p, done ? `Quest complete: ${q.name}!` : `Objective complete: ${step.text}`, 'level');
+        if (!done && nstep) this.say(p, `New objective: ${nstep.text}`, 'level');
+      });
     } catch (err) {
       d.story = before;
       throw err;
     }
-    this.say(p, done ? `Quest complete: ${q.name}!` : `Objective complete: ${step.text}`, 'level');
-    if (!done && nstep) this.say(p, `New objective: ${nstep.text}`, 'level');
-    await this.payReward(p, d, step.reward, 'Quest reward');
     this.sendQuests(p, d);
   }
 
@@ -1263,11 +1430,18 @@ export class Gameplay {
     for (const t of [...d.tasks]) {
       if ((d.counters.get(t.stat) ?? 0) - t.base < t.n) continue;
       const fresh = this.rollTask(d, t.slot);
+      const before = d.tasks;
       d.tasks = d.tasks.map((x) => (x.slot === t.slot ? fresh : x));
-      await this.quests.saveTask(d.characterId, fresh);
-      d.counters.set('tasks_done', await this.progress.addCounter(d.characterId, 'tasks_done', 1));
-      this.say(p, `Task complete: ${t.text}!`, 'level');
-      await this.payReward(p, d, { coins: t.coins, xp: t.xp, skill: t.skill, favour: t.renown, items: [] }, 'Task reward');
+      let done = 0;
+      try {
+        await this.payReward(p, d, { coins: t.coins, xp: t.xp, skill: t.skill, favour: t.renown, items: [] }, 'Task reward', async (tx) => {
+          await this.quests.saveTask(d.characterId, fresh, tx);
+          done = await this.progress.addCounter(d.characterId, 'tasks_done', 1, tx);
+        }, () => { d.counters.set('tasks_done', done); this.say(p, `Task complete: ${t.text}!`, 'level'); });
+      } catch (err) {
+        d.tasks = before;
+        throw err;
+      }
       this.sendQuests(p, d);
     }
   }
@@ -1461,12 +1635,13 @@ export class Gameplay {
     const next = row.step + 1;
     const done = next >= def.steps.length;
     const after: DeedRow = { deed: row.deed, step: next, base: this.stepBase(d, def, next), done };
+    let handOver: ((c: L.Containers) => void) | undefined;
     if (step.check.kind === 'deliver') {
       const goods = step.check.items, take = this.bulk(goods) ? L.removeFromStores : L.removeFromInventory;
-      const { state } = await this.items.mutate(d.characterId, (cc) => { for (const i of goods) take(cc, i.item, i.qty); }, 'deed', (tx) => this.deedStore.save(d.characterId, after, tx));
-      d.inv = state;
-      this.sendItems(p, d);
-    } else await this.deedStore.save(d.characterId, after);
+      handOver = (cc) => { for (const i of goods) take(cc, i.item, i.qty); };
+    }
+    const reward = done ? def.reward : { coins: 0, items: [], xp: [] };
+    const xp = await this.settle(p, d, { coins: reward.coins, items: reward.items, xp: reward.xp, favour: 0, reason: 'deed', ...(handOver ? { handOver } : {}) }, (tx) => this.deedStore.save(d.characterId, after, tx));
     d.deeds.set(row.deed, after);
     if (!done) {
       this.say(p, `${def.name}: ${def.steps[next]!.text}.`, 'level');
@@ -1474,11 +1649,12 @@ export class Gameplay {
     }
     this.say(p, `Quest complete: ${def.name}! +${RENOWN_BY_TIER[def.tier]} Renown.`, 'level');
     this.sendDeeds(p, d);
-    await this.payReward(p, d, { coins: def.reward.coins, xp: 0, favour: 0, items: def.reward.items }, 'Quest reward');
-    for (const [skill, xp] of def.reward.xp) {
-      await this.grantXp(p, d, skill, xp);
-      this.say(p, `Quest reward: +${xp} ${skill} xp.`, 'level');
+    const bits = [reward.coins ? `${reward.coins} coins` : '', ...reward.items.map(([i, qty]) => `${qty} × ${this.game.itemMap.get(i)?.name.toLowerCase()}`)].filter(Boolean);
+    if (bits.length) this.say(p, `Quest reward: +${bits.join(', +')}.`, 'level');
+    for (const t of xp) {
+      this.say(p, `Quest reward: +${t.gained} ${t.skill} xp.`, 'level');
     }
+    await this.announceXp(p, d, xp);
     await this.checkStanding(p, d);
     if (!d.trusted) this.sendStanding(p, d);
     this.sendPerks(p, d);
@@ -1542,7 +1718,7 @@ export class Gameplay {
       } catch {
         this.spawnGround(crop.produce, qty, p.x, p.y, p.id, p.id);
       }
-      await this.grantXp(p, d, 'farming', crop.xp);
+      await this.earnXp(p, d, 'farming', crop.xp);
       this.say(p, `You harvest ${qty} × ${this.game.itemMap.get(crop.produce)?.name.toLowerCase()}.`, 'good');
     });
     await this.sendPatches(p, d);
@@ -1573,7 +1749,7 @@ export class Gameplay {
             await this.giveBack(p, d, [taken], 'plant_return');
             throw err;
           }
-          await this.queue(p, d, () => this.grantXp(p, d, 'farming', plantXp(crop.xp)));
+          await this.queue(p, d, () => this.earnXp(p, d, 'farming', plantXp(crop.xp)));
           this.say(p, `You plant the ${crop.name.toLowerCase()} seed. It will be ready in about ${Math.round(crop.growMs / 60_000)} minutes.`, 'good');
           await this.sendPatches(p, d);
         })());
@@ -1686,11 +1862,50 @@ export class Gameplay {
     }
   }
   /** Gives escrow stacks back to a player (at their feet if their pack cannot hold them). */
-  private async deliverStacks(playerId: number, stacks: L.Stack[], reason: string) {
+  /** Brings goods back out of a trade offer. If there is no room they go on the ground at the owner's feet. */
+  private async unoffer(p: PlayerState, d: PlayerData, stacks: L.Stack[]) {
+    if (!stacks.length) return;
+    await this.queue(p, d, async () => {
+      const { state, full } = await this.items.unhold(d.characterId, stacks);
+      d.inv = state;
+      for (const s of full) this.spawnGround(s.item, s.qty, p.x, p.y, p.id, p.id);
+      this.sendItems(p, d);
+      await this.evaluate(p, d);
+    });
+  }
+  private returnOffer(playerId: number, stacks: L.Stack[]) {
     const p = this.engine.players.get(playerId);
     const d = this.data.get(playerId);
-    if (!p || !d) return;
-    await this.giveBack(p, d, stacks, reason);
+    // Nobody here to take them: they stay on record and come home at the next sign-in.
+    if (p && d) this.bg(p, this.unoffer(p, d, stacks));
+  }
+  /** Swaps the two offers. It takes both players' turns in the queue, so neither pack is read halfway. */
+  private settleTrade(s: TradeSession) {
+    const sides = [s.a, s.b].map((id) => ({ p: this.engine.players.get(id)!, d: this.data.get(id)! }));
+    const [a, b] = sides as [(typeof sides)[number], (typeof sides)[number]];
+    const run = Promise.all([a.d.chain, b.d.chain]).then(async () => {
+      let done;
+      try {
+        done = await this.items.swapHeld(a.d.characterId, b.d.characterId, s.offerA, s.offerB);
+      } catch (err) {
+        if (!(err instanceof L.ItemError)) this.engine.log.error({ err, player: s.a }, 'trade failed');
+        this.bothTrade(s, 'cancelled');
+        for (const { p } of sides) this.say(p, 'The trade could not be completed. Your offer comes back to you.', 'bad');
+        this.returnOffer(s.a, s.offerA);
+        this.returnOffer(s.b, s.offerB);
+        return;
+      }
+      this.bothTrade(s, 'done');
+      for (const [{ p, d }, got] of [[a, done.a], [b, done.b]] as const) {
+        d.inv = got.state;
+        for (const x of got.full) this.spawnGround(x.item, x.qty, p.x, p.y, p.id, p.id);
+        this.sendItems(p, d);
+        this.say(p, 'Trade complete.', 'good');
+        await this.evaluate(p, d);
+      }
+    });
+    a.d.chain = b.d.chain = run.catch(() => {});
+    this.bg(a.p, run);
   }
   /** Returns goods to a character, even one who has just logged off (the write goes to their rows). */
   private async giveBack(p: PlayerState, d: PlayerData, stacks: L.Stack[], reason: string) {
@@ -1716,8 +1931,8 @@ export class Gameplay {
     if (!s) return;
     this.trades.delete(s.a);
     this.trades.delete(s.b);
-    this.bg(this.engine.players.get(s.a) ?? null, this.deliverStacks(s.a, s.offerA, 'trade_return'));
-    this.bg(this.engine.players.get(s.b) ?? null, this.deliverStacks(s.b, s.offerB, 'trade_return'));
+    this.returnOffer(s.a, s.offerA);
+    this.returnOffer(s.b, s.offerB);
     if (!silent) {
       this.bothTrade(s, 'cancelled');
       const other = this.engine.players.get(playerId === s.a ? s.b : s.a);
@@ -1777,22 +1992,22 @@ export class Gameplay {
       if (this.game.itemMap.get(held.item)?.tradeable === false) return this.say(p, "You can't trade that.", 'bad');
       const mine = p.id === s.a ? s.offerA : s.offerB;
       if (this.rawHeldBack(p, d, held.item, 'trade away')) return;
-      return this.bg(p, this.mutate(p, d, (c) => L.takeQty(c, slot, pk.qty ?? 1), (taken) => {
+      if (!d.trusted && held.item === 'coins') return this.say(p, `New arrivals cannot give coins away yet. You need ${this.standingNeeded(d)}.`, 'bad');
+      return this.bg(p, this.queue(p, d, async () => {
+        const { result: taken, state } = await this.items.hold(d.characterId, (c) => {
+          // Checked against what is in the slot now: a swap may have landed since the request arrived.
+          const st = c.inventory[slot];
+          if (st && this.game.itemMap.get(st.item)?.tradeable === false) throw new L.ItemError('not_tradeable', "You can't trade that.");
+          if (st && !d.trusted && (this.raw.has(st.item) || st.item === 'coins')) throw new L.ItemError('not_sellable', 'New arrivals cannot trade that away yet.');
+          return L.takeQty(c, slot, pk.qty ?? 1);
+        });
+        d.inv = state;
+        this.sendItems(p, d);
+        if (d.bankTile !== null) this.sendBank(p, d);
         if (this.trades.get(p.id) !== s) {
-          // The trade ended while this offer was in flight: hand the stack straight back
-          // rather than pushing it into a dead session, where it would be lost.
-          this.bg(p, this.giveBack(p, d, [taken], 'trade_return'));
+          // The trade ended while this offer was in flight: hand the stack straight back.
+          this.bg(p, this.unoffer(p, d, [taken]));
           return;
-        }
-        if (this.game.itemMap.get(taken.item)?.tradeable === false) {
-          // The slot's contents changed after the check (a swap landed first): the taken
-          // stack is not the tradeable item that was checked, so it goes back too.
-          this.bg(p, this.giveBack(p, d, [taken], 'trade_return'));
-          return this.say(p, "You can't trade that.", 'bad');
-        }
-        if (!d.trusted && this.raw.has(taken.item)) {
-          this.bg(p, this.giveBack(p, d, [taken], 'trade_return'));
-          return this.say(p, 'New arrivals cannot trade away raw goods yet.', 'bad');
         }
         const ex = mine.find((x) => x.item === taken.item);
         if (ex) ex.qty += taken.qty;
@@ -1811,19 +2026,17 @@ export class Gameplay {
       s.confA = s.confB = false;
       this.bothTrade(s, 'open');
       return this.bg(p, this.queue(p, d, async () => {
-        try {
-          const { state } = await this.items.mutate(d.characterId, (c) => L.addToInventory(this.game, c, stack!.item, stack!.qty), 'trade_return');
-          d.inv = state;
-          this.sendItems(p, d);
-        } catch {
-          if (this.trades.get(p.id) === s) {
-            mine.push(stack!);
-            s.rev++;
-            s.confA = s.confB = false;
-            this.bothTrade(s, 'open');
-          } else this.spawnGround(stack!.item, stack!.qty, p.x, p.y, p.id, p.id);
-          this.say(p, 'Your pack is full.', 'bad');
-        }
+        const { state, full } = await this.items.unhold(d.characterId, [stack!], true);
+        d.inv = state;
+        this.sendItems(p, d);
+        if (!full.length) return;
+        if (this.trades.get(p.id) === s) {
+          mine.push(...full);
+          s.rev++;
+          s.confA = s.confB = false;
+          this.bothTrade(s, 'open');
+        } else this.bg(p, this.unoffer(p, d, full));
+        this.say(p, 'Your pack is full.', 'bad');
       }));
     }
     // confirm
@@ -1837,13 +2050,8 @@ export class Gameplay {
     if (!(s.confA && s.confB)) return this.bothTrade(s, 'open');
     this.trades.delete(s.a);
     this.trades.delete(s.b);
-    this.bothTrade(s, 'done');
-    for (const id of [s.a, s.b]) {
-      const pl = this.engine.players.get(id);
-      if (pl) this.say(pl, 'Trade complete.', 'good');
-    }
-    this.bg(this.engine.players.get(s.a) ?? null, this.deliverStacks(s.a, s.offerB, 'trade'));
-    this.bg(this.engine.players.get(s.b) ?? null, this.deliverStacks(s.b, s.offerA, 'trade'));
+    this.bothTrade(s, 'open');
+    this.settleTrade(s);
   }
 
   private pickup(p: PlayerState, d: PlayerData, id: number) {
@@ -1876,46 +2084,59 @@ export class Gameplay {
    * from the pack, or socketing an orb into a staff at an arcane altar.
    */
   make(p: PlayerState, d: PlayerData, key: string) {
+    const r = this.makeable(p, d, key);
+    if (!r) return;
+    if (!BALANCE.makeTicks) return void this.bg(p, this.makeOne(p, d, r));
+    if (d.action?.kind === 'make' && d.action.recipe === key) return; // already at it
+    p.path = [];
+    d.action = { kind: 'make', recipe: key, started: this.engine.tick };
+  }
+  /** Whether this may be made here and now; says why, and answers null, when it may not. */
+  private makeable(p: PlayerState, d: PlayerData, key: string) {
     let r = this.game.recipes.find((x) => x.key === key && (['anvil', 'pack', 'altar', 'loom', 'shrine', 'relicforge'].includes(x.station) || unlockMap.has(x.station)));
-    if (!r || !r.output) return this.say(p, "You can't make that.", 'bad');
+    if (!r || !r.output) return this.say(p, "You can't make that.", 'bad'), null;
     if (r.station === 'relicforge') {
       const at = this.nearbyObject(p, 'sanct'), god = RELICBLADES[r.output.item];
-      if (at === null || !this.forgeBeside(p, god)) return this.say(p, "You need to be at that god's forge in the Sanctum.", 'bad');
+      if (at === null || !this.forgeBeside(p, god)) return this.say(p, "You need to be at that god's forge in the Sanctum.", 'bad'), null;
       // 200 Renown: the Master Artificer's quarter off the fee
       r = { ...r, inputs: r.inputs.map((i) => (i.item === 'coins' ? { ...i, qty: assemblyFee(i.qty, this.renownOf(d)) } : i)) };
     }
-    if (r.output?.item === 'wardens_visor' && this.wardenry && !this.wardenry.owns(p.id, 'visor')) return this.say(p, "Buy the visor pattern from a Warden Master first.", 'bad');
+    if (r.output?.item === 'wardens_visor' && this.wardenry && !this.wardenry.owns(p.id, 'visor')) return this.say(p, "Buy the visor pattern from a Warden Master first.", 'bad'), null;
     const works = unlockMap.get(r.station);
     if (works?.kind === 'belt') {
       const why = this.shut(d, works);
-      if (why) return this.say(p, why, 'bad');
+      if (why) return this.say(p, why, 'bad'), null;
     } else if (works) {
       const at = this.nearbyObject(p, 'works', works.key);
-      if (at === null) return this.say(p, `You need to be at ${works.label.replace(/^The/, 'the')}.`, 'bad');
+      if (at === null) return this.say(p, `You need to be at ${works.label.replace(/^The/, 'the')}.`, 'bad'), null;
       const why = this.shut(d, works);
-      if (why) return this.say(p, why, 'bad');
+      if (why) return this.say(p, why, 'bad'), null;
     }
-    if (r.station === 'anvil' && this.nearbyObject(p, 'anvil') === null && !this.standIn(p, d, 'anvil')) return this.say(p, 'You need to be next to an anvil.', 'bad');
-    if (r.station === 'altar' && this.nearbyObject(p, 'altar') === null) return this.say(p, 'You need to be at an arcane altar.', 'bad');
-    if (r.station === 'loom' && this.nearbyObject(p, 'loom') === null && !this.standIn(p, d, 'loom')) return this.say(p, 'You need to be at a loom.', 'bad');
+    if (r.station === 'anvil' && this.nearbyObject(p, 'anvil') === null && !this.standIn(p, d, 'anvil')) return this.say(p, 'You need to be next to an anvil.', 'bad'), null;
+    if (r.station === 'altar' && this.nearbyObject(p, 'altar') === null) return this.say(p, 'You need to be at an arcane altar.', 'bad'), null;
+    if (r.station === 'loom' && this.nearbyObject(p, 'loom') === null && !this.standIn(p, d, 'loom')) return this.say(p, 'You need to be at a loom.', 'bad'), null;
     if (r.station === 'shrine') {
       const at = this.nearbyObject(p, 'shrine');
-      if (at === null || this.objectAt(at)?.k !== r.shrine) return this.say(p, `You need to be at the ${r.shrine} shrine.`, 'bad');
+      if (at === null || this.objectAt(at)?.k !== r.shrine) return this.say(p, `You need to be at the ${r.shrine} shrine.`, 'bad'), null;
     }
-    if (r.tool && this.hasTool(d, r.tool) < 0) return this.say(p, `You need ${TOOL_NAME[r.tool]}.`, 'bad');
-    if (this.level(d, r.skill) < r.level) return this.say(p, `You need ${r.skill[0]!.toUpperCase()}${r.skill.slice(1)} level ${r.level}.`, 'bad');
+    if (r.tool && this.hasTool(d, r.tool) < 0) return this.say(p, `You need ${TOOL_NAME[r.tool]}.`, 'bad'), null;
+    if (this.level(d, r.skill) < r.level) return this.say(p, `You need ${r.skill[0]!.toUpperCase()}${r.skill.slice(1)} level ${r.level}.`, 'bad'), null;
     const missing = r.inputs.find((i) => L.countOf(d.inv, i.item) < i.qty);
-    if (missing) return this.say(p, `You need ${missing.qty} × ${this.game.itemMap.get(missing.item)?.name.toLowerCase()}.`, 'bad');
+    if (missing) return this.say(p, `You need ${missing.qty} × ${this.game.itemMap.get(missing.item)?.name.toLowerCase()}.`, 'bad'), null;
+    return r;
+  }
+  private makeOne(p: PlayerState, d: PlayerData, r: NonNullable<ReturnType<Gameplay['makeable']>>) {
+    const works = unlockMap.get(r.station);
     const out = this.game.itemMap.get(r.output!.item)!;
-    this.bg(p, this.mutate(p, d, (c) => {
+    return this.mutate(p, d, (c) => {
       for (const i of r.inputs) L.removeFromInventory(c, i.item, i.qty);
       L.addToInventory(this.game, c, r.output!.item, r.output!.qty);
     }, () => {
       const verb = works?.kind === 'belt' ? 'grind' : works ? 'make' : r.station === 'anvil' || r.station === 'relicforge' ? 'forge' : r.station === 'altar' ? (r.key.startsWith('inscribe') ? 'inscribe' : r.key.startsWith('socket') ? 'socket the orb and make' : 'split off') : r.station === 'shrine' ? 'charge' : r.station === 'loom' ? 'weave' : r.skill === 'fletching' ? 'carve' : r.output!.item === 'blank_orb' ? 'cut' : 'stitch';
       this.say(p, `You ${verb} ${/^[aeiou]/i.test(out.name) ? 'an' : 'a'} ${out.name}.`, 'good');
       this.bg(p, this.bump(p, d, `make_${r.key}`));
-      return this.grantXp(p, d, r.skill, r.xp);
-    }));
+      return this.earnXp(p, d, r.skill, r.xp);
+    });
   }
   /** A quest's workplace that serves as an ordinary station, beside the player and earned. */
   private standIn(p: PlayerState, d: PlayerData, as: 'anvil' | 'loom') {
@@ -1972,7 +2193,7 @@ export class Gameplay {
 
   /** Grants XP in order with the player's other item work. */
   awardXp(p: PlayerState, d: PlayerData, skill: string, amount: number) {
-    this.bg(p, this.queue(p, d, () => this.grantXp(p, d, skill, amount)));
+    this.bg(p, this.queue(p, d, () => this.earnXp(p, d, skill, amount)));
   }
 
   private sendAchievements(p: PlayerState, d: PlayerData) {
@@ -2024,20 +2245,34 @@ export class Gameplay {
         : c.kind === 'combatLevel' ? this.combat.combatLevel(d.xp) >= c.gte
         : coins >= c.gte;
       if (!met) continue;
-      if (!(await this.progress.unlock(d.characterId, a.key))) continue;
-      d.ach.add(a.key);
-      changed = true;
-      await this.addFavour(d, 2);
+      let first = false, favour = 0;
+      const record = async (tx: Tx) => {
+        first = await this.progress.unlock(d.characterId, a.key, tx);
+        if (first) favour = await this.progress.addCounter(d.characterId, 'renown', 2, tx);
+      };
       if (a.coins > 0) {
+        // Unlock, Favour and coins together. Coins that do not fit go on the ground.
+        let fits = true;
         try {
-          const { state } = await this.items.mutate(d.characterId, (cc) => L.addToInventory(this.game, cc, 'coins', a.coins), 'achievement');
+          const { state } = await this.items.mutate(d.characterId, (cc) => L.addToInventory(this.game, cc, 'coins', a.coins), 'achievement', async (tx) => {
+            await record(tx);
+            if (!first) throw new L.ItemError('paid', 'Already paid.');
+          });
           d.inv = state;
           this.sendItems(p, d);
-        } catch {
-          // The unlock is recorded and will not pay again, so the reward must land somewhere.
-          this.spawnGround('coins', a.coins, p.x, p.y, p.id, p.id);
+        } catch (err) {
+          if (!(err instanceof L.ItemError)) throw err;
+          fits = false;
         }
-      }
+        if (!fits) {
+          await this.items.mutate(d.characterId, () => {}, 'achievement', record);
+          if (first) this.spawnGround('coins', a.coins, p.x, p.y, p.id, p.id);
+        }
+      } else await this.items.mutate(d.characterId, () => {}, 'achievement', record);
+      d.ach.add(a.key);
+      if (!first) continue;
+      changed = true;
+      d.counters.set('renown', Math.max(0, favour));
       this.say(p, `Achievement unlocked: ${a.name}!${a.coins ? ` +${a.coins} coins,` : ''} 2 Favour.`, 'level');
     }
     if (changed) this.sendAchievements(p, d);
@@ -2082,10 +2317,10 @@ export class Gameplay {
   /** Puts an item on the ground, private to `owner` at first. */
   spawnGround(item: string, qty: number, x: number, y: number, owner: number, kept?: number) {
     const id = this.groundSeq++;
-    // A new account's raw goods are never anyone else's to pick up, whether dropped or lost in a fight, or else
+    // A new account's raw goods and coins are never anyone else's to pick up, whether dropped or lost in a fight, or else
     // dropping them beside a friend would be trading them.
     const from = kept ?? owner;
-    const sealed = this.data.get(from)?.trusted === false && this.raw.has(item);
+    const sealed = this.data.get(from)?.trusted === false && (this.raw.has(item) || item === 'coins');
     if (sealed) owner = from;
     this.ground.set(id, { id, item, qty, x, y, owner, publicAt: sealed ? Infinity : this.engine.tick + GROUND_PRIVATE_TICKS, goneAt: this.engine.tick + GROUND_PRIVATE_TICKS + GROUND_PUBLIC_TICKS, ...(kept === undefined ? {} : { kept }) });
     return id;
@@ -2191,7 +2426,8 @@ export class Gameplay {
     this.sinkFund = 0; // tax taken while the round runs is added on top of what comes back
     let left = 0; // a round that fails keeps nothing, so no coin can be spent twice
     try {
-      const done = await runSink(this.game, this.market, this.listings, had);
+      // The tax leaves the world unless the sink is set to spend it on cheap listings.
+      const done = await runSink(this.game, this.market, this.listings, SINK.buyListings ? had : 0);
       left = done.fund;
       if (Object.keys(done.destroyed).length) this.engine.log.warn({ destroyed: done.destroyed, spent: done.spent }, 'item sink');
     } finally {
@@ -2239,8 +2475,21 @@ export class Gameplay {
         this.broadcastObject(tile, 'fire');
         this.say(p, 'The fire catches and the logs begin to burn.', 'good');
         this.bg(p, this.bump(p, d, 'fires'));
-        return this.grantXp(p, d, 'firemaking', r.xp);
+        return this.earnXp(p, d, 'firemaking', r.xp);
       }));
+      return;
+    }
+    if (a.kind === 'make') {
+      if (a.busy || age === 0 || age % BALANCE.makeTicks) return;
+      const r = this.makeable(p, d, a.recipe);
+      if (!r) return void (d.action = null);
+      // Materials are made one after another until they run out; a finished thing to wear or use is made once.
+      const out = this.game.itemMap.get(r.output!.item)!;
+      a.busy = true;
+      this.bg(p, this.makeOne(p, d, r).then(() => {
+        const more = !out.equip && !out.tool && r.inputs.every((i) => L.countOf(d.inv, i.item) >= i.qty);
+        if (!more && d.action === a) d.action = null;
+      }).finally(() => { a.busy = false; }));
       return;
     }
     if (!this.adjacent(p, a.tile)) return void (d.action = null);
@@ -2289,7 +2538,7 @@ export class Gameplay {
           this.broadcastObject(a.tile, 'depleted');
           for (const [, od] of this.data) if (od.action && 'tile' in od.action && od.action.tile === a.tile) od.action = null;
         }
-        return this.grantXp(p, d, node.skill, hands ? Math.round(node.xp * hands.xpMultiplier) : node.xp);
+        return this.earnXp(p, d, node.skill, hands ? Math.round(node.xp * hands.xpMultiplier) : node.xp);
       });
       return;
     }
@@ -2312,7 +2561,7 @@ export class Gameplay {
         const made = this.game.itemMap.get(r.output!.item)?.name.toLowerCase();
         this.say(p, a.kind === 'cook' ? `You cook the ${made}.` : `You smelt a ${made}.`);
         if (r.output) this.bg(p, this.bump(p, d, `${a.kind === 'cook' ? 'cook' : 'smelt'}_${r.output.item}`));
-        return this.grantXp(p, d, r.skill, r.xp);
+        return this.earnXp(p, d, r.skill, r.xp);
       });
     }
   }

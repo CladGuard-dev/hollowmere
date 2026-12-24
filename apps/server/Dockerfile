@@ -11,6 +11,9 @@ RUN pnpm --filter @hollowmere/server deploy --prod /out && cp -r apps/server/dri
 
 FROM node:22-slim
 ENV NODE_ENV=production
+# the commit this image was built from, shown by /healthz; the website build waits for it
+ARG GIT_SHA
+ENV GIT_SHA=$GIT_SHA
 WORKDIR /app
 COPY --from=build /out ./
 USER node

@@ -42,6 +42,11 @@ import { registerScoreRoutes } from './site/scores.js';
 import { registerMarketRoutes } from './site/market-routes.js';
 import { createPriceHistory } from './site/price-history.js';
 import { createTradeLog } from './engine/trades.js';
+import { createWorldStore } from './engine/worldStore.js';
+import { rateStore } from './ops/rate-store.js';
+import { safeError } from './ops/safe-log.js';
+import { errorAlerts } from './ops/alerts.js';
+import { CLEAN_EVERY_MS, cleanUp } from './ops/cleanup.js';
 import { createItemService } from './items/service.js';
 import { createAccessCheck } from './auth/access.js';
 import { createReportsService } from './forum/reports.js';
@@ -55,10 +60,22 @@ export const WORLD_SEED = 20261220;
 export async function buildApp(cfg: Config) {
   const gameData = loadGameData();
   const world = new World();
-  const app = Fastify({ logger: cfg.NODE_ENV === 'test' ? false : { level: 'info' }, trustProxy: false, bodyLimit: 16 * 1024 });
+  // Every error line also counts towards the alert email, once there is a mailer to send it with.
+  let alert: ((message: string) => void) | undefined;
+  const logger = {
+    level: 'info',
+    serializers: { err: safeError },
+    hooks: {
+      logMethod(this: unknown, args: unknown[], method: (...a: unknown[]) => void, level: number) {
+        if (level >= 50) alert?.(String(args.find((a) => typeof a === 'string') ?? 'an error'));
+        method.apply(this, args);
+      },
+    },
+  };
+  const app = Fastify({ logger: cfg.NODE_ENV === 'test' ? false : logger as object, trustProxy: false, bodyLimit: 16 * 1024 });
   const { db, close: closeDb } = createDb(cfg.DATABASE_URL);
   // Redis only holds rate-limit counters, so losing it must never take the game down. Commands fail
-  // fast (and the limiter then lets requests through) while ioredis keeps reconnecting.
+  // fast (and the limiter then counts in memory) while ioredis keeps reconnecting.
   const redis = new Redis(cfg.REDIS_URL, { maxRetriesPerRequest: 2, enableOfflineQueue: false, lazyConnect: true, commandTimeout: 1_000, connectTimeout: 5_000 });
   let redisLoggedAt = 0;
   redis.on('error', (err) => {
@@ -68,8 +85,15 @@ export async function buildApp(cfg: Config) {
   });
   await redis.connect().catch((err) => app.log.error({ err }, 'redis unreachable at start'));
   const mailer = createMailer(cfg.SMTP_URL, cfg.MAIL_FROM);
+  if (cfg.ALERT_EMAIL) alert = errorAlerts((subject, text) => mailer.send(cfg.ALERT_EMAIL!, subject, text));
   const tokens = createTokenService(cfg.JWT_SECRET, cfg.ACCESS_TOKEN_TTL_S);
-  const auth = createAuthService({ db, mailer, tokens, publicOrigin: cfg.PUBLIC_ORIGIN, refreshTtlS: cfg.REFRESH_TOKEN_TTL_S, arrival: courtyardOf(world.data).spawn, onMailError: (err, accountId) => app.log.error({ err, accountId }, 'could not send mail') });
+  const auth = createAuthService({ db, mailer, tokens, publicOrigin: cfg.PUBLIC_ORIGIN, refreshTtlS: cfg.REFRESH_TOKEN_TTL_S, arrival: courtyardOf(world.data).spawn, onMailError: (err, accountId) => app.log.error({ err, accountId }, 'could not send mail'), onPasswordReset: (accountId) => {
+    const s = gateway?.online.get(accountId);
+    if (s) {
+      try { s.send(JSON.stringify({ t: 'kick', reason: 'auth_failed' })); } catch { /* socket already going away */ }
+      s.close(4000, 'auth_failed');
+    }
+  } });
 
   await app.register(helmet, { contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } } });
   await app.register(cors, { origin: [cfg.PUBLIC_ORIGIN, ...(cfg.EXTRA_ORIGINS ?? [])], credentials: true, methods: ['GET', 'POST'] });
@@ -82,7 +106,7 @@ export async function buildApp(cfg: Config) {
     setTimeout(() => app.websocketServer.clients.forEach((s) => s.terminate()), 2_000).unref();
   });
   const ipOf = (req: FastifyRequest) => clientIp(req, cfg.NODE_ENV === 'production');
-  await app.register(rateLimit, { keyGenerator: ipOf, skipOnError: true, global: true, max: 120, timeWindow: '1 minute', redis, nameSpace: 'hm:rl:' });
+  await app.register(rateLimit, { keyGenerator: ipOf, global: true, max: 120, timeWindow: '1 minute', store: rateStore(redis) });
   await app.register(websocket, { options: { maxPayload: 4096 } });
 
   const store = createPersistence(db, { spawn: world.spawn, crops: gameData.cropMap, stuck: (x, y) => !world.passable(x, y) || inCourtyard(courtyardOf(world.data), x, y) });
@@ -109,6 +133,15 @@ export async function buildApp(cfg: Config) {
   gameplay.tradeLog = createTradeLog(db);
   // a hint on a screen is not worth refusing to start over
   await gameplay.tradeLog.load().catch((err: unknown) => app.log.error({ err }, 'last trade prices unreadable'));
+  const tidy = () => void cleanUp(db).catch((err: unknown) => app.log.error({ err }, 'the daily clean-up failed'));
+  tidy();
+  const tidying = setInterval(tidy, CLEAN_EVERY_MS).unref();
+  app.addHook('onClose', async () => clearInterval(tidying));
+  gameplay.worldStore = createWorldStore(db);
+  // like the trade prices: worth having, not worth refusing to start over
+  await gameplay.restoreWorld().catch((err: unknown) => app.log.error({ err }, 'the saved world could not be read'));
+  const brokerSave = setInterval(() => void gameplay.saveBrokers().catch((err: unknown) => app.log.error({ err }, 'brokers not saved')), 5 * 60_000).unref();
+  app.addHook('onClose', async () => clearInterval(brokerSave));
   gameplay.revel = new Revel(engine, gameplay, items, gameData, createRevelStore(db));
   await gameplay.revel.start();
   gameplay.sanctum = new Sanctum(engine, gameplay);
@@ -117,7 +150,7 @@ export async function buildApp(cfg: Config) {
   gameplay.wardenry = new Wardenry(engine, gameplay, items, gameData, createWardenStore(db));
   gameplay.magic = new Magic(engine, gameplay, items, gameData, createMagicStore(db));
   registerAuthRoutes(app, auth, { secureCookies: cfg.NODE_ENV === 'production', loginLimit: cfg.LOGIN_RATE_LIMIT, sameSite: cfg.COOKIE_SAMESITE, clientIp: ipOf });
-  gateway = registerGateway(app, tokens, engine, store, WORLD_SEED, gameplay, access, chatLog);
+  gateway = registerGateway(app, tokens, engine, store, WORLD_SEED, gameplay, access, chatLog, { ipOf, perIp: cfg.WS_MAX_PER_IP });
   const { online } = gateway;
   registerAdminRoutes(app, tokens, access, createAdminService(db, items, gameData), reports, (accountId, role) => {
     // A role change reaches a player who is already in the world.
@@ -145,10 +178,11 @@ export async function buildApp(cfg: Config) {
   });
   app.get('/healthz', { config: { rateLimit: false } }, async (_req, reply) => {
     const checks = { db: false, redis: false };
-    try { await db.execute(sql`select 1`); checks.db = true; } catch {}
+    // a real table, so that an empty or wrong database does not look healthy
+    try { await db.execute(sql`select 1 from accounts limit 1`); checks.db = true; } catch {}
     try { checks.redis = (await redis.ping()) === 'PONG'; } catch {}
     const ok = checks.db && checks.redis;
-    return reply.status(ok ? 200 : 503).send({ ok, ...checks, items: gameData.items.length, online: online.size, tick: engine.stats() });
+    return reply.status(ok ? 200 : 503).send({ ok, ...checks, version: process.env.GIT_SHA ?? null, items: gameData.items.length, online: online.size, tick: engine.stats() });
   });
 
   app.addHook('onClose', async () => {

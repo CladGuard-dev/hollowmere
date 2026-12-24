@@ -3,7 +3,7 @@
 //
 // `st` is { level(skill), inv: Map(item -> qty), worn: [8 item keys or null], bank: Map | null, belt: [item keys], style }.
 // `find(spec)` says where the nearest of something is: { safe: {x,y} | null, wild: {x,y} | null }.
-import { TICK_MS, GATHER_TICKS, STATION_TICKS, gatherChance, lightChance, burnChance, hitChance, maxHit, defenceRoll, combatXp, teleportXp, TELEPORT_XP_MS, plantXp, round2 } from '@hollowmere/shared';
+import { TICK_MS, GATHER_TICKS, STATION_TICKS, gatherChance, lightChance, burnChance, hitChance, maxHit, defenceRoll, combatXp, teleportXp, TELEPORT_XP_MS, plantXp, round2, swingScale, xpRate } from '@hollowmere/shared';
 import { unlockMap } from '@hollowmere/game-data';
 import { TOOL_SKILL, STYLE_NAME, GATHER_SKILLS, nodeSpec, stationSpec, STATION_NAME } from './skill-guide-data.js';
 
@@ -39,10 +39,12 @@ export function makeAdvisor(data, find) {
     const e = weapon && item(weapon)?.equip, style = e?.style ?? 'melee', type = e?.weaponType ?? '';
     const held = { ...st, worn: [weapon, ...st.worn.slice(1)] };
     const lv = (s) => st.level(s);
-    const base = { style, speed: e?.speedTicks ?? 4, pierce: type === 'mace' ? 0.35 : type === 'crossbow' ? 0.2 : 0 };
-    if (style === 'ranged') return { ...base, accuracy: lv('ranged') + worn(held, 'rangedAccuracy'), max: maxHit(lv('ranged'), round2(worn(held, 'rangedStrength') + (ammo ? item(ammo).ammo.rangedStrength : 0))) };
+    const base = { style, speed: e?.speedTicks ?? 4, pierce: type === 'mace' ? 0.15 : type === 'crossbow' ? 0.2 : 0 };
+    const scale = !type || type === 'axe' || type === 'pickaxe' ? 1 : swingScale(base.speed);
+    const blow = (n) => Math.round(n * scale);
+    if (style === 'ranged') return { ...base, accuracy: lv('ranged') + worn(held, 'rangedAccuracy'), max: blow(maxHit(lv('ranged'), round2(worn(held, 'rangedStrength') + (ammo ? item(ammo).ammo.rangedStrength : 0)))) };
     if (style === 'magic') return { ...base, accuracy: lv('magic') + worn(held, 'magicAccuracy'), max: maxHit(lv('magic'), worn(held, 'magicDamage')) };
-    return { ...base, accuracy: lv('attack') + worn(held, 'accuracy'), max: maxHit(lv('strength'), worn(held, 'strength')) };
+    return { ...base, accuracy: lv('attack') + worn(held, 'accuracy'), max: blow(maxHit(lv('strength'), worn(held, 'strength'))) };
   }
   /** One creature against that attack: what it pays and what it costs. */
   function bout(st, p, npc) {
@@ -308,7 +310,13 @@ export function makeAdvisor(data, find) {
       step: { do: 'fight', npc: 'field_rat', text: 'Speak to Warden Garrick in Thistlecombe, take a contract and hunt what he names' } };
   }
 
+  /** What is really paid at your level: the data gives the full figure and the server scales it (balance.ts). */
   function advise(skill, st) {
+    const a = advice(skill, st), rate = xpRate(skill, st.level(skill));
+    if (!a || rate === 1) return a;
+    return { ...a, xp: a.xp?.replace(/\d+(?= XP)/g, (n) => Math.round(n * rate * 10) / 10), perHour: a.perHour && a.perHour * rate, notes: a.notes?.map((t) => t.replace(/[\d,]+(?= XP an hour)/g, (n) => (Math.round((n.replace(/,/g, '') * rate) / 10) * 10).toLocaleString('en-GB'))) };
+  }
+  function advice(skill, st) {
     if (GATHER_SKILLS.includes(skill)) return gathering(st, skill);
     if (skill === 'farming') return farming(st);
     if (skill === 'wardenry') return wardenry();

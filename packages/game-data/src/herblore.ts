@@ -30,14 +30,14 @@ export const BOOST_MINUTES = 10;
 
 interface Brew { key: string; name: string; herb: HerbKind; level: number; xp: number; value: number; extra?: [string, number]; heal?: number; effect?: PotionEffect; amount?: number }
 export const BREWS: Brew[] = [
-  { key: 'marshwort_draught', name: 'Marshwort draught', herb: 'marshwort', level: 1, xp: 25, value: 12, heal: 5 },
-  { key: 'yarrow_brew', name: 'Yarrow brew', herb: 'yarrow', level: 10, xp: 45, value: 30, effect: 'strength', amount: 3 },
-  { key: 'gallows_ward', name: 'Gallows ward', herb: 'nettle', level: 20, xp: 65, value: 55, effect: 'defence', amount: 4 },
-  { key: 'delvers_tonic', name: "Delver's tonic", herb: 'yarrow', extra: ['rough_gem', 1], level: 26, xp: 80, value: 130, effect: 'gathering', amount: 10 },
-  { key: 'bloodroot_draught', name: 'Bloodroot draught', herb: 'bloodroot', level: 34, xp: 100, value: 90, effect: 'accuracy', amount: 5 },
-  { key: 'nightcap_tincture', name: 'Nightcap tincture', herb: 'nightcap', level: 48, xp: 140, value: 150, effect: 'arcane', amount: 6 },
-  { key: 'bloodroot_salve', name: 'Bloodroot salve', herb: 'bloodroot', extra: ['herb_marshwort', 1], level: 54, xp: 155, value: 140, heal: 18 },
-  { key: 'wightsbane_elixir', name: "Wight's bane elixir", herb: 'wightsbane', level: 66, xp: 200, value: 240, effect: 'strength', amount: 9 },
+  { key: 'marshwort_draught', name: 'Marshwort draught', herb: 'marshwort', level: 1, xp: 25, value: 8, heal: 5 },
+  { key: 'yarrow_brew', name: 'Yarrow brew', herb: 'yarrow', level: 10, xp: 45, value: 16, effect: 'strength', amount: 3 },
+  { key: 'gallows_ward', name: 'Gallows ward', herb: 'nettle', level: 20, xp: 65, value: 28, effect: 'defence', amount: 4 },
+  { key: 'delvers_tonic', name: "Delver's tonic", herb: 'yarrow', extra: ['rough_gem', 1], level: 26, xp: 80, value: 110, effect: 'gathering', amount: 10 },
+  { key: 'bloodroot_draught', name: 'Bloodroot draught', herb: 'bloodroot', level: 34, xp: 100, value: 45, effect: 'accuracy', amount: 5 },
+  { key: 'nightcap_tincture', name: 'Nightcap tincture', herb: 'nightcap', level: 48, xp: 140, value: 70, effect: 'arcane', amount: 6 },
+  { key: 'bloodroot_salve', name: 'Bloodroot salve', herb: 'bloodroot', extra: ['herb_marshwort', 1], level: 54, xp: 155, value: 60, heal: 18 },
+  { key: 'wightsbane_elixir', name: "Wight's bane elixir", herb: 'wightsbane', level: 66, xp: 200, value: 120, effect: 'strength', amount: 9 },
 ];
 
 /** What a draught does, in words, for the pack and the skill guide. */

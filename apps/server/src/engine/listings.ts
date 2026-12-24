@@ -1,5 +1,5 @@
 import { and, asc, eq, gte, sql } from 'drizzle-orm';
-import type { Db } from '../db/client.js';
+import type { Db, Tx } from '../db/client.js';
 import { exchangeAccounts, exchangeListings } from '../db/schema.js';
 
 export interface ListingRow { id: number; sellerId: number; sellerName: string; item: string; qty: number; price: number }
@@ -14,21 +14,24 @@ export interface ListingsService {
   open(limit: number): Promise<ListingRow[]>;
   mine(characterId: number): Promise<ListingRow[]>;
   get(id: number): Promise<ListingRow | null>;
-  create(sellerId: number, sellerName: string, item: string, qty: number, price: number): Promise<ListingRow>;
+  /** Every write takes an optional transaction, so that goods leaving a pack and arriving on the board land together. */
+  create(sellerId: number, sellerName: string, item: string, qty: number, price: number, tx?: Tx): Promise<ListingRow>;
   /**
    * Atomically take up to `qty` from a listing: decrements it, deleting the row when it
    * empties. Returns how many were actually taken (0 when the listing is gone), so two
    * buyers racing for the same listing can never both be sold the same items.
    */
-  take(id: number, qty: number): Promise<number>;
+  take(id: number, qty: number, tx?: Tx): Promise<number>;
   /** Put items back onto a listing after a failed sale; recreates the row if it emptied. */
   restore(row: ListingRow, qty: number): Promise<void>;
   /** Remove a listing outright (seller cancelling). Returns the row, or null if not theirs/gone. */
-  remove(id: number, sellerId: number): Promise<ListingRow | null>;
-  addProceeds(characterId: number, coins: number): Promise<void>;
+  remove(id: number, sellerId: number, tx?: Tx): Promise<ListingRow | null>;
+  addProceeds(characterId: number, coins: number, tx?: Tx): Promise<void>;
   pendingOf(characterId: number): Promise<number>;
   /** Atomically take up to `max` of a seller's pending coins (collecting at the board). Returns how many. */
-  takeProceeds(characterId: number, max?: number): Promise<number>;
+  takeProceeds(characterId: number, max?: number, tx?: Tx): Promise<number>;
+  /** Runs several of the writes above as one. */
+  atomically<T>(work: (tx?: Tx) => Promise<T>): Promise<T>;
 }
 
 export function createListingsService(db: Db): ListingsService {
@@ -46,21 +49,23 @@ export function createListingsService(db: Db): ListingsService {
       const [r] = await db.select().from(exchangeListings).where(eq(exchangeListings.id, id));
       return r ? toRow(r) : null;
     },
-    async create(sellerId, sellerName, item, qty, price) {
-      const [r] = await db.insert(exchangeListings).values({ sellerId, sellerName, item, qty, price }).returning();
+    atomically: (work) => db.transaction((tx) => work(tx)),
+    async create(sellerId, sellerName, item, qty, price, tx) {
+      const [r] = await (tx ?? db).insert(exchangeListings).values({ sellerId, sellerName, item, qty, price }).returning();
       return toRow(r!);
     },
-    async take(id, qty) {
-      const [r] = await db.select().from(exchangeListings).where(eq(exchangeListings.id, id));
+    async take(id, qty, tx) {
+      const q = tx ?? db;
+      const [r] = await q.select().from(exchangeListings).where(eq(exchangeListings.id, id));
       if (!r) return 0;
       const n = Math.min(qty, r.qty);
       if (n >= r.qty) {
         // Delete only if nobody else changed it first.
-        const gone = await db.delete(exchangeListings).where(and(eq(exchangeListings.id, id), eq(exchangeListings.qty, r.qty))).returning();
-        if (!gone.length) return this.take(id, qty);
+        const gone = await q.delete(exchangeListings).where(and(eq(exchangeListings.id, id), eq(exchangeListings.qty, r.qty))).returning();
+        if (!gone.length) return this.take(id, qty, tx);
       } else {
-        const upd = await db.update(exchangeListings).set({ qty: sql`${exchangeListings.qty} - ${n}` }).where(and(eq(exchangeListings.id, id), gte(exchangeListings.qty, n))).returning();
-        if (!upd.length) return this.take(id, qty);
+        const upd = await q.update(exchangeListings).set({ qty: sql`${exchangeListings.qty} - ${n}` }).where(and(eq(exchangeListings.id, id), gte(exchangeListings.qty, n))).returning();
+        if (!upd.length) return this.take(id, qty, tx);
       }
       return n;
     },
@@ -68,26 +73,27 @@ export function createListingsService(db: Db): ListingsService {
       const upd = await db.update(exchangeListings).set({ qty: sql`${exchangeListings.qty} + ${qty}` }).where(eq(exchangeListings.id, row.id)).returning();
       if (!upd.length) await db.insert(exchangeListings).values({ sellerId: row.sellerId, sellerName: row.sellerName, item: row.item, qty, price: row.price });
     },
-    async remove(id, sellerId) {
-      const gone = await db.delete(exchangeListings).where(and(eq(exchangeListings.id, id), eq(exchangeListings.sellerId, sellerId))).returning();
+    async remove(id, sellerId, tx) {
+      const gone = await (tx ?? db).delete(exchangeListings).where(and(eq(exchangeListings.id, id), eq(exchangeListings.sellerId, sellerId))).returning();
       return gone.length ? toRow(gone[0]!) : null;
     },
-    async addProceeds(characterId, coins) {
-      await db.insert(exchangeAccounts).values({ characterId, pending: coins })
+    async addProceeds(characterId, coins, tx) {
+      await (tx ?? db).insert(exchangeAccounts).values({ characterId, pending: coins })
         .onConflictDoUpdate({ target: exchangeAccounts.characterId, set: { pending: sql`${exchangeAccounts.pending} + ${coins}` } });
     },
     async pendingOf(characterId) {
       const [r] = await db.select().from(exchangeAccounts).where(eq(exchangeAccounts.characterId, characterId));
       return r?.pending ?? 0;
     },
-    async takeProceeds(characterId, max = Infinity) {
-      const [r] = await db.select().from(exchangeAccounts).where(eq(exchangeAccounts.characterId, characterId));
+    async takeProceeds(characterId, max = Infinity, tx) {
+      const q = tx ?? db;
+      const [r] = await q.select().from(exchangeAccounts).where(eq(exchangeAccounts.characterId, characterId));
       if (!r || r.pending <= 0) return 0;
       const n = Math.min(r.pending, max);
       if (n <= 0) return 0;
       // Write only if it still holds exactly what we read; a sale landing in between retries.
-      const upd = await db.update(exchangeAccounts).set({ pending: r.pending - n }).where(and(eq(exchangeAccounts.characterId, characterId), eq(exchangeAccounts.pending, r.pending))).returning();
-      if (!upd.length) return this.takeProceeds(characterId, max);
+      const upd = await q.update(exchangeAccounts).set({ pending: r.pending - n }).where(and(eq(exchangeAccounts.characterId, characterId), eq(exchangeAccounts.pending, r.pending))).returning();
+      if (!upd.length) return this.takeProceeds(characterId, max, tx);
       return n;
     },
   };
@@ -99,6 +105,7 @@ export function createMemoryListings(): ListingsService {
   const rows = new Map<number, ListingRow>();
   const pending = new Map<number, number>();
   const svc: ListingsService = {
+    atomically: (work) => work(),
     async open(limit) { return [...rows.values()].sort((a, b) => b.id - a.id).slice(0, limit); },
     async mine(characterId) { return [...rows.values()].filter((r) => r.sellerId === characterId).sort((a, b) => a.id - b.id); },
     async get(id) { return rows.get(id) ?? null; },

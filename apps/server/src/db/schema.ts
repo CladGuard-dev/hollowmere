@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import type { Look, LootFilter } from '@hollowmere/shared';
 import { WORLD_VERSION } from '@hollowmere/world';
-import { bigint, bigserial, boolean, check, index, integer, jsonb, pgEnum, pgTable, primaryKey, serial, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { doublePrecision, bigint, bigserial, boolean, check, index, integer, jsonb, pgEnum, pgTable, primaryKey, serial, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 export const roleEnum = pgEnum('account_role', ['player', 'moderator', 'admin']);
 export const emailPurposeEnum = pgEnum('email_token_purpose', ['verify', 'reset']);
@@ -323,3 +323,30 @@ export const characterMagic = pgTable('character_magic', {
   vialTicks: integer('vial_ticks').notNull().default(0),
   homeReadyAt: timestamp('home_ready_at', { withTimezone: true }),
 });
+
+/** Things that were lying on the ground when the server stopped (see engine/worldStore.ts). Times are ticks left. */
+export const savedGround = pgTable('saved_ground', {
+  id: serial('id').primaryKey(),
+  item: text('item').notNull(),
+  qty: bigint('qty', { mode: 'number' }).notNull(),
+  x: integer('x').notNull(),
+  y: integer('y').notNull(),
+  owner: integer('owner').notNull(),
+  kept: integer('kept'),
+  publicIn: integer('public_in'),
+  goneIn: integer('gone_in').notNull(),
+});
+
+/** The brokers' shelves and price drift, and under '*fund' the tax not yet spent. */
+export const brokerState = pgTable('broker_state', {
+  item: text('item').primaryKey(),
+  stock: bigint('stock', { mode: 'number' }).notNull(),
+  drift: doublePrecision('drift').notNull(),
+});
+
+/** Goods offered in a trade that has not finished. They are in no pack, so this is what gets them home if the server dies. */
+export const tradeHeld = pgTable('trade_held', {
+  characterId: integer('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  itemKey: text('item_key').notNull(),
+  qty: bigint('qty', { mode: 'number' }).notNull(),
+}, (t) => [primaryKey({ name: 'trade_held_pk', columns: [t.characterId, t.itemKey] })]);

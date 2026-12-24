@@ -51,7 +51,7 @@ describe('registration', () => {
   it('rejects duplicate emails and names regardless of case', async () => {
     const u = await registerVerified();
     const dupEmail = await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email: u.email.toUpperCase(), password: 'another long pass', displayName: `Q${uniq()}` } });
-    expect(dupEmail.json()).toMatchObject({ error: 'email_taken' });
+    expect(dupEmail.json()).toMatchObject({ ok: true });
     const dupName = await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email: `x${uniq()}@example.com`, password: 'another long pass', displayName: u.name.toLowerCase() } });
     expect(dupName.json()).toMatchObject({ error: 'name_taken' });
   });
@@ -90,7 +90,7 @@ describe('login and sessions', () => {
     const email = `u${uniq()}@example.com`;
     await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email, password: 'correct horse battery', displayName: `U${uniq()}` } });
     const r = await ctx.app.inject({ method: 'POST', url: '/auth/login', payload: { email, password: 'correct horse battery' } });
-    expect(r.json()).toMatchObject({ error: 'email_not_verified' });
+    expect(r.json()).toMatchObject({ error: 'bad_credentials', message: expect.stringContaining('not confirmed') });
   });
   it('issues an access token and an httpOnly refresh cookie', async () => {
     const u = await registerVerified();

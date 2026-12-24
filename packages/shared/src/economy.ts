@@ -11,7 +11,7 @@ export const EXCHANGE_TAX_TEXT = `${EXCHANGE_TAX_BP / 100}%`;
  * The item sink trims gluts of high-tier gear and tools. Each round it destroys what the brokers hold above `keep`
  * of an item, and with the tax it has collected it buys cheap board listings of the same things and destroys those.
  */
-export const SINK = { enabled: true, minTier: 5, keep: 5, everyMinutes: 60, perRound: 5, payRate: 0.9 } as const;
+export const SINK = { enabled: true, minTier: 5, keep: 5, everyMinutes: 60, perRound: 5, payRate: 0.9, buyListings: false } as const;
 
 /**
  * What a new account must reach, once, to be trusted: then every limit below is lifted for good. Accounts that had

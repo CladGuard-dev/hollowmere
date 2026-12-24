@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/index.js';
 import { BASELINE, FABRICS, HIDES, METALS, TIER_LEVELS, WOODS, scale } from '../src/gear.js';
-import { showStat } from '@hollowmere/shared';
+import { showStat , maxHit, swingScale, BALANCE } from '@hollowmere/shared';
 
 describe('game data', () => {
   const d = loadGameData();
@@ -112,7 +112,7 @@ describe('game data', () => {
       if (i) expect(w.equip!.strength).toBeGreaterThan(whips[i - 1]!.equip!.strength);
     });
     // better than any other one-handed weapon, but a two-hander of its tier still does more over time
-    const rate = (k: string) => it_(k).equip!.strength / it_(k).equip!.speedTicks!;
+    const rate = (k: string) => { const e = it_(k).equip!; return Math.round(maxHit(75, e.strength!) * swingScale(e.speedTicks!)) / e.speedTicks!; };
     for (const k of ['dagger', 'shortsword', 'longsword', 'mace']) expect(rate('blightthorn_whip')).toBeGreaterThan(rate(`voidalloy_${k}`));
     expect(rate('blightthorn_whip')).toBeLessThan(rate('voidalloy_twohander'));
   });
@@ -215,7 +215,9 @@ describe('nothing a quest opens can be looped', () => {
 
   it('never makes the kiln, charcoal, grinder or forge worth more than what went in', () => {
     for (const r of data.recipes.filter((x) => ['kiln', 'charcoal_kiln', 'grinder', 'bellows'].includes(x.station))) {
-      expect(value(r.output!.item) * r.output!.qty, r.key).toBeLessThanOrEqual(r.inputs.reduce((a, i) => a + value(i.item) * i.qty, 0));
+      // a bar is worth a little more than its ore and coal (balance.ts); nothing else gains
+      const markup = data.items.find((i) => i.key === r.output!.item)!.look?.piece === 'bar' ? BALANCE.barMarkup : 1;
+      expect(value(r.output!.item) * r.output!.qty, r.key).toBeLessThanOrEqual(Math.ceil(markup * r.inputs.reduce((a, i) => a + value(i.item) * i.qty, 0)));
     }
   });
 

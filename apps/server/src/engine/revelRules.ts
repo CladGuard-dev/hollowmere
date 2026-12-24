@@ -44,7 +44,7 @@ export const YULE_CRACKER = 'yule_cracker';
 export const YULE_CROWN_CHANCE = 0.1;
 export const MOTTOES = ['A cold hearth is a lonely hearth.', 'Why did the imp steal the bell? It liked the ring of it.', 'Never trust a snowman with your matches.', 'What burns all night and never complains? Not your uncle.', 'He who eats the last pie washes the tin.'] as const;
 /** What the loser of a cracker pull gets: [item, smallest, largest]. */
-export const PRIZES: readonly (readonly [string, number, number])[] = [['coins', 15, 60], ['cooked_minnow', 1, 2], ['baked_potato', 1, 1], ['rough_gem', 1, 1]];
+export const PRIZES: readonly (readonly [string, number, number])[] = [['coins', 15, 60], ['minnow', 1, 2], ['potato', 1, 1], ['rough_gem', 1, 1]];
 const PRIZE_ODDS = [0.55, 0.2, 0.2, 0.05];
 export const CROWN_KEYS = ['holly_crown', 'antler_crown', 'star_crown', 'ember_crown', 'frost_crown', 'raven_crown'] as const;
 

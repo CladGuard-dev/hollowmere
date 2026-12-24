@@ -45,7 +45,7 @@ Level in brackets. "Value" is the average per kill in coins' worth; a chance of 
 | Gloomdrake (65) | coins x98-228; gloomscale_hide 60%; gloomweave_thread 50% x1-2; gloomstone_ore 20%; blightthorn_whip 1/600 | coins x134-264; gloomscale_hide 60%; gloomweave_thread 50% x1-2; tunny 20%; blightthorn_vine 1/600 | 369.4 | 369.2 |
 | Void beast (80) | coins x120-280; voidhide_hide 60%; voidweave_thread 50% x1-2; void_shard 25%; riftfang_whip 1/900; stormrune_whip 1/2500 | coins x186-346; voidhide_hide 60%; voidweave_thread 50% x1-2; void_eel 10%; voidalloy_arrows 25% x10-20; riftfang_shard 1/900; stormrune_core 1/2500 | 635 | 644 |
 
-Item values are not the same as coins in hand: a trader pays 60% of an item's value and coins are coins. Swapping
+Item values are not the same as coins in hand: a trader pays 50% of an item's value and coins are coins. Swapping
 materials for coins therefore puts a little more coin into the world than before, most of it from gloomdrakes and
 void beasts.
 

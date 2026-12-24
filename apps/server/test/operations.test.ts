@@ -279,13 +279,14 @@ describe('staying up', () => {
     expect(toml).toMatch(/kill_timeout = "30s"/);
   });
 
-  it('lets requests through while Redis is down, and limits again when it returns', async () => {
+  it('keeps serving and keeps limiting while Redis is down, and after it returns', async () => {
     const relay = await redisRelay();
     const ctx = await makeApp('smtp://127.0.0.1:1', { REDIS_URL: relay.url });
     try {
       expect((await flood(ctx.app, '/forum/boards', '172.21.0.1')).limited).toBe(10);
       await relay.down();
-      expect(await flood(ctx.app, '/forum/boards', '172.21.0.2')).toEqual({ codes: [200], limited: 0 });
+      // counted in memory meanwhile, so the same number get through
+      expect((await flood(ctx.app, '/forum/boards', '172.21.0.2')).limited).toBe(10);
       const health = await ctx.app.inject({ method: 'GET', url: '/healthz' });
       expect(health.json()).toMatchObject({ db: true, redis: false });
       expect((await ctx.app.inject({ method: 'GET', url: '/livez' })).statusCode).toBe(200);
@@ -322,7 +323,7 @@ describe('a deploy', () => {
     const exited = new Promise<number | null>((r) => child.on('exit', (code) => r(code)));
     const base = `http://127.0.0.1:${port}`;
     try {
-      await vi.waitFor(async () => expect((await fetch(`${base}/livez`)).status).toBe(200), { timeout: 20_000, interval: 100 });
+      await vi.waitFor(async () => expect((await fetch(`${base}/livez`)).status).toBe(200), { timeout: 60_000, interval: 100 });
       const post = (path: string, body: object) => fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
       const email = `d${uniq()}@example.com`;
       const password = 'correct horse battery';
@@ -363,5 +364,5 @@ describe('a deploy', () => {
       child.kill('SIGKILL');
       await smtp.close();
     }
-  });
+  }, 90_000); // starting a second server from source takes most of this on a busy machine; the stop itself is timed above
 });

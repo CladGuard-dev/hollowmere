@@ -113,13 +113,13 @@ describe('requests that follow a move in the pack', () => {
 describe('places on the board', () => {
   it('are counted one listing at a time', async () => {
     const at = board();
-    const a = await spawn(at.stand, Array.from({ length: 8 }, () => ['tin_bar', 1] as [string, number]));
+    const a = await spawn(at.stand, Array.from({ length: 8 }, () => ['tin_shortsword', 1] as [string, number]));
     await a.h({ t: 'interact', objectId: at.tile, option: 0 });
     for (let slot = 0; slot < 8; slot++) a.send({ t: 'market', action: 'list', slot, qty: 1, price: 10 });
     await settle();
     await settle();
     expect(a.last('listings')!.mine.length).toBe(3);
-    expect(a.count('tin_bar')).toBe(5);
+    expect(a.count('tin_shortsword')).toBe(5);
   });
 });
 
@@ -172,5 +172,65 @@ describe('confirming a trade', () => {
     expect(b.said(/reload/i)).toBe(true);
     await b.h({ t: 'trade', action: 'cancel' });
     expect([a.count('tin_bar'), b.count('coins')]).toEqual([1, 500]);
+  });
+});
+
+describe('a server that stops dead in the middle of a trade', () => {
+  async function offering() {
+    const at = booth().stand;
+    const a = await spawn(at, [['tin_bar', 3]], { trusted: true });
+    const b = await spawn(at, [['coins', 500]], { trusted: true });
+    await a.h({ t: 'trade', action: 'request', target: b.id });
+    await b.h({ t: 'trade', action: 'accept' });
+    await a.h({ t: 'trade', action: 'offer', slot: 0, qty: 1 });
+    await b.h({ t: 'trade', action: 'offer', slot: 0, qty: 500 });
+    return { at, a, b };
+  }
+  /** A fresh server over the same database: nothing held in memory survives. */
+  async function signInAgain(who: { id: number; d: { characterId: number } }, at: { x: number; y: number }) {
+    engine = new GameEngine(world, store, { warn: () => {}, error: () => {} });
+    gp = new Gameplay(engine, items, data, () => 0.99, undefined, undefined, undefined, undefined, createMemoryListings(), undefined, undefined, undefined, undefined, standing);
+    engine.hooks = gp;
+    const p = engine.join(who.id, `again${who.id}`, at.x, at.y, RUN_ENERGY_MAX, () => {});
+    await gp.join(p, who.d.characterId, 10, 'wayfarer');
+    await settle();
+  }
+  const owned = async (characterId: number, item: string) => (await items.load(characterId)).inventory.reduce((n, s) => n + (s?.item === item ? s.qty : 0), 0);
+
+  it('gives each side its own offer back at the next sign-in, and only once', async () => {
+    const { at, a, b } = await offering();
+    expect([await owned(a.d.characterId, 'tin_bar'), await owned(b.d.characterId, 'coins')]).toEqual([2, 0]);
+    await signInAgain(a, at);
+    await signInAgain(b, at);
+    await signInAgain(a, at);
+    expect([await owned(a.d.characterId, 'tin_bar'), await owned(b.d.characterId, 'coins')]).toEqual([3, 500]);
+  });
+
+  it('gives nothing back that was taken back or traded away before it stopped', async () => {
+    const { at, a, b } = await offering();
+    await a.h({ t: 'trade', action: 'remove', index: 0 });
+    await a.h({ t: 'trade', action: 'offer', slot: a.d.inv.inventory.findIndex((s) => s?.item === 'tin_bar'), qty: 1 });
+    await new Promise((r) => setTimeout(r, 3100));
+    await b.h({ t: 'trade', action: 'confirm', rev: b.last('trade')!.rev });
+    await a.h({ t: 'trade', action: 'confirm', rev: a.last('trade')!.rev });
+    expect(a.last('trade')!.state).toBe('done');
+    await signInAgain(a, at);
+    await signInAgain(b, at);
+    expect([await owned(a.d.characterId, 'tin_bar'), await owned(a.d.characterId, 'coins')]).toEqual([2, 500]);
+    expect([await owned(b.d.characterId, 'tin_bar'), await owned(b.d.characterId, 'coins')]).toEqual([1, 0]);
+  });
+
+  it('moves neither side’s goods if the old session tries to finish after the offer went back', async () => {
+    const { at, a, b } = await offering();
+    const old = gp;
+    const oldEngine = engine;
+    await signInAgain(a, at);
+    const fresh = gp;
+    gp = old; engine = oldEngine;
+    await b.h({ t: 'trade', action: 'confirm', rev: b.last('trade')!.rev });
+    await a.h({ t: 'trade', action: 'confirm', rev: a.last('trade')!.rev });
+    expect(a.last('trade')!.state).toBe('cancelled');
+    await fresh.idle();
+    expect([await owned(a.d.characterId, 'tin_bar'), await owned(b.d.characterId, 'tin_bar'), await owned(a.d.characterId, 'coins'), await owned(b.d.characterId, 'coins')]).toEqual([3, 0, 0, 500]);
   });
 });

@@ -65,13 +65,13 @@ export const deeds: z.input<typeof Deed>[] = [
       { text: 'Kill a courtyard rat in the pen, and take what it drops', check: { kind: 'stat', stat: 'kill_courtyard_rat', gte: 1 } },
       { text: 'Put something in the bank chest by the gate', check: { kind: 'stat', stat: 'deposits', gte: 1 } },
       { text: 'Open your Journal and look at Quests', check: { kind: 'stat', stat: 'journal_reads', gte: 1 } },
-      { text: "Tell Wren you're ready", check: { kind: 'talk', ...COURT_GUIDE }, lines: ["Wren: You can feed yourself, arm yourself and hold your own. That'll do.", 'Wren: Take this for the road. The gate is yours: go up to Hollowmere and find Elder Mabry, in the south-east of the village.'] },
+      { text: "Tell Wren you're ready", check: { kind: 'talk', ...COURT_GUIDE }, lines: ["Wren: You can feed yourself, arm yourself and hold your own. That'll do.", 'Wren: One thing before you go. The Ember Hearths are failing across Wyrdmere. Hollowmere\'s went cold a month ago, and the wild grows bolder every night.', 'Wren: And an odd thing. The carter who brought you in: I have known him for years, and this morning I cannot think of his name.', 'Wren: Take this for the road. The gate is yours: go up to Hollowmere and find Elder Mabry, in the south-east of the village.'] },
     ],
     reward: { coins: 100, items: [['tin_open_helm', 1], ['tin_buckler', 1], ['minnow', 5]] },
   },
   {
     id: 'E02', name: 'Copper and Grit', tier: 'errand', giver: { npc: 'inn', home: 'Cinderlea' },
-    offer: ['Every stove in Cinderlea has gone hungry since the pit crew walked off.', 'The copper seam is a day\'s trudge, but there is good tin just up the road. Cut some out and bring it to me, and the village will remember who did.'],
+    offer: ['Every stove in Cinderlea has gone hungry since the pit crew walked off.', 'The copper seam is a day\'s trudge, but the copper gang will not walk it until the stoves are lit. There is good tin just up the road. Cut some out to keep us going and bring it to me, and the village will remember who did.'],
     requires: { skills: [['mining', 5]] },
     items: [{ tool: 'pickaxe', label: 'A pickaxe' }, { item: 'tin_ore', qty: 6 }],
     steps: [
@@ -109,7 +109,7 @@ export const deeds: z.input<typeof Deed>[] = [
     items: [{ tool: 'tinderbox', label: 'A tinderbox' }, { item: 'ash_logs', qty: 5 }],
     steps: [
       { text: 'Light 5 fires', check: { kind: 'stat', stat: 'fires', gte: 5 } },
-      { text: 'Tell the innkeeper in Varnholt the fires are lit', check: { kind: 'talk', npc: 'inn', home: 'Varnholt' }, lines: ['I saw them from the window. First night in a month I have not barred the shutters.'] },
+      { text: 'Tell the innkeeper in Varnholt the fires are lit', check: { kind: 'talk', npc: 'inn', home: 'Varnholt' }, lines: ['I saw them from the window. First night in a month I have not barred the shutters.', '"Three went missing, I told you. This morning I can only name two of them."'] },
     ],
     reward: { xp: [['firemaking', 350]], coins: 70 },
   },
@@ -138,7 +138,7 @@ export const deeds: z.input<typeof Deed>[] = [
   },
   {
     id: 'E10', name: "The Baker's Yeast", tier: 'errand', giver: { npc: 'inn', home: 'Thistlecombe' },
-    offer: ['The baker hanged himself in the autumn and nobody has fed his yeast since. It is nearly dead.', 'It wants warmth and fish broth, the way he did it. Do not make that face.'],
+    offer: ['The old baker hanged himself in the autumn and nobody has fed his yeast since. It is nearly dead.', 'It wants warmth and fish broth, the way he did it. Do not make that face.'],
     requires: { skills: [['cooking', 10]] },
     items: [{ item: 'raw_minnow', qty: 5 }, { item: 'ash_logs', qty: 3 }],
     steps: [
@@ -169,7 +169,7 @@ export const deeds: z.input<typeof Deed>[] = [
   },
   {
     id: 'E14', name: "The Tanner's Salt", tier: 'errand', giver: { npc: 'tanner', home: 'Fernwick' },
-    offer: ['My salt came up the road mixed with sand, and the hides are turning. You can smell it from the well.', 'Bring me hides that have not started to weep, and I will let you at the vat.'],
+    offer: ['My salt came up the road mixed with sand, too little left to save a bad hide, and mine are turning. You can smell it from the well.', 'Bring me hides that have not started to weep, and I will let you at the vat.'],
     requires: { skills: [['crafting', 14]] },
     items: [{ item: 'leather_hide', qty: 4 }],
     steps: [
@@ -184,7 +184,7 @@ export const deeds: z.input<typeof Deed>[] = [
     requires: { skills: [['fletching', 15]] },
     items: [{ tool: 'knife', label: 'A fletching knife' }, { item: 'ash_shafts', qty: 60 }],
     steps: [
-      { text: 'Bring 60 ash arrow shafts to the fletcher in Fernwick', check: { kind: 'deliver', npc: 'fletcher', home: 'Fernwick', items: [{ item: 'ash_shafts', qty: 60 }] }, lines: ['Straight. Better than I cut with these hands. My bench is yours, and my jigs waste less wood than your knee does.'] },
+      { text: 'Bring 60 ash arrow shafts to the fletcher in Fernwick', check: { kind: 'deliver', npc: 'fletcher', home: 'Fernwick', items: [{ item: 'ash_shafts', qty: 60 }] }, lines: ['Straight. Better than I cut with these hands. My bench is yours, and my jigs waste less wood than your knee does.', '"Flights? Crow will have to do. They owe me."'] },
     ],
     reward: { xp: [['fletching', 400]], coins: 60 },
   },
@@ -250,7 +250,7 @@ export const deeds: z.input<typeof Deed>[] = [
     items: [{ tool: 'pickaxe', label: 'A pickaxe' }, { item: 'tin_ore', qty: 12 }],
     steps: [
       { text: 'Mine 12 tin ore', check: { kind: 'stat', stat: 'gather_tin_rock', gte: 12 } },
-      { text: 'Take 12 tin ore to the mason in Pebblecross', check: { kind: 'deliver', npc: 'mason', home: 'Pebblecross', items: [{ item: 'tin_ore', qty: 12 }] }, lines: ['Good weight. The crushing basin will take your ore and give you points for it, if you have something that wants a point in it.'] },
+      { text: 'Take 12 tin ore to the mason in Pebblecross', check: { kind: 'deliver', npc: 'mason', home: 'Pebblecross', items: [{ item: 'tin_ore', qty: 12 }] }, lines: ['Good weight. The crushing basin will take your ore and give you points for it, if you have something that wants a point in it.', '"Three of the old stones have gone smooth. I cut those names myself, and I cannot tell you what they were."'] },
     ],
     reward: { xp: [['mining', 400]], coins: 70 },
   },
@@ -306,7 +306,7 @@ export const deeds: z.input<typeof Deed>[] = [
   },
   {
     id: 'E16', name: 'The Stonereach Chisel', tier: 'errand', giver: { npc: 'reeve', home: 'Stonereach' },
-    offer: ['Our masons bank their tools in town and lose half the light walking there and back.', 'The depot at the workings wants new fittings. Copper, fifteen ore, and you may use it too.'],
+    offer: ['Our masons bank their tools in town and lose half the light walking there and back.', 'The depot at the workings wants new fittings, and somewhere safe to leave their chisels. Copper, fifteen ore, and you may use it too.'],
     requires: { skills: [['mining', 18]] },
     items: [{ tool: 'pickaxe', label: 'A pickaxe' }, { item: 'copper_ore', qty: 15 }],
     steps: [
@@ -341,7 +341,7 @@ export const deeds: z.input<typeof Deed>[] = [
     requires: { skills: [['woodcutting', 18]] },
     items: [{ tool: 'axe', label: 'An axe' }, { item: 'oak_logs', qty: 20 }],
     steps: [
-      { text: 'Take 20 oak logs to the sawyer in Gorsefield', check: { kind: 'deliver', npc: 'sawyer', home: 'Gorsefield', items: [{ item: 'oak_logs', qty: 20 }] }, lines: ['Twenty. The book balances and nobody hangs. The planer takes the hard woods; mind your fingers, it has had a few.'] },
+      { text: 'Take 20 oak logs to the sawyer in Gorsefield', check: { kind: 'deliver', npc: 'sawyer', home: 'Gorsefield', items: [{ item: 'oak_logs', qty: 20 }] }, lines: ['Twenty. The book balances and nobody hangs. The planer takes the hard woods; mind your fingers, it has had a few.', '"Queer thing. He signed every page of that ledger, and now there is a clean gap wherever he signed."'] },
     ],
     reward: { xp: [['woodcutting', 550]], coins: 90 },
   },
@@ -398,7 +398,7 @@ export const deeds: z.input<typeof Deed>[] = [
   },
   {
     id: 'E30', name: 'The Clay Basin Shovel', tier: 'errand', giver: { npc: 'potter', home: 'Aldermere' },
-    offer: ['My pit throws up more than clay. Stones. The pretty kind, that people get knifed over.', 'Bring six woolweave threads for sieves and we will share what the sieves catch.'],
+    offer: ['My shovel drops half of what it lifts, and my pit throws up more than clay. Stones. The pretty kind, that people get knifed over.', 'Bring six woolweave threads for sieves and we will share what the sieves catch.'],
     requires: { skills: [['crafting', 20]] },
     items: [{ item: 'woolweave_thread', qty: 6 }],
     steps: [
@@ -429,7 +429,7 @@ export const deeds: z.input<typeof Deed>[] = [
   },
   {
     id: 'E34', name: 'Sedge Weaving', tier: 'errand', giver: { npc: 'weaver', home: 'Reedholm' },
-    offer: ['Every loom between here and the city belongs to someone who charges by the breath.', 'Mine is broken. Eight woolweave threads to restring it and it is free to you for life. Mine or yours, whichever ends first.'],
+    offer: ['Five children share one blanket in this house, and every other loom between here and the city charges by the breath.', 'Mine is broken. Eight woolweave threads to restring it and it is free to you for life. Mine or yours, whichever ends first.'],
     requires: { skills: [['crafting', 24]] },
     items: [{ item: 'woolweave_thread', qty: 8 }],
     steps: [
@@ -439,7 +439,7 @@ export const deeds: z.input<typeof Deed>[] = [
   },
   {
     id: 'E37', name: 'Stonereach Grout', tier: 'errand', giver: { npc: 'mason', home: 'Stonereach' },
-    offer: ['The grinder that made our grout is seized with something that used to be a sleeve.', 'Twelve bronze bars for new teeth. It grinds iron as happily as stone.'],
+    offer: ['Without grout the wall round the pit mouth falls down every night, and something comes up through the gap. The grinder is seized with something that used to be a sleeve.', 'Twelve bronze bars for new teeth. It grinds iron as happily as stone.'],
     requires: { skills: [['mining', 25]] },
     items: [{ item: 'bronze_bar', qty: 12 }],
     steps: [
@@ -473,7 +473,7 @@ export const deeds: z.input<typeof Deed>[] = [
     requires: { skills: [['magic', 20]] },
     items: [{ item: 'fire_orb', qty: 1 }, { item: 'water_orb', qty: 1 }],
     steps: [
-      { text: 'Take a fire orb and a water orb to the Reeve in Thistlecombe', check: { kind: 'deliver', npc: 'reeve', home: 'Thistlecombe', items: [{ item: 'fire_orb', qty: 1 }, { item: 'water_orb', qty: 1 }] }, lines: ['It is lit. The beacon goes to the gate and back. What waits past the gate is your own affair.'] },
+      { text: 'Take a fire orb and a water orb to the Reeve in Thistlecombe', check: { kind: 'deliver', npc: 'reeve', home: 'Thistlecombe', items: [{ item: 'fire_orb', qty: 1 }, { item: 'water_orb', qty: 1 }] }, lines: ['It is lit. The beacon goes to the gate and back. What waits past the gate is your own affair.', '"The old stone had a warden\'s name cut in it. It is bare now. I would have sworn to that name a week ago."'] },
     ],
     reward: { xp: [['magic', 1000]], coins: 130 },
   },

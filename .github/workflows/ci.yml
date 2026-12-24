@@ -32,3 +32,32 @@ jobs:
       - run: pnpm build
       - run: pnpm typecheck
       - run: pnpm test
+
+  # Two real browsers against a real server. On pull requests only: it loads its 3D library from
+  # public CDNs, and a CDN having a bad minute must not stop a fix being deployed.
+  browser:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: hollowmere, POSTGRES_PASSWORD: hollowmere, POSTGRES_DB: hollowmere_e2e }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U hollowmere" --health-interval 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://hollowmere:hollowmere@localhost:5432/hollowmere_e2e
+      REDIS_URL: redis://localhost:6379
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: node e2e/online.e2e.mjs
+        working-directory: apps/client
