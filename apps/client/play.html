@@ -334,14 +334,14 @@ button.slot:hover{border-color:var(--brass)}
 <div id="dlg"><div id="box" class="wood"></div></div>
 <div id="sheet" class="wood"></div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/objects/Sky.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script src="/vendor/three/three.min.js"></script>
+<script src="/vendor/three/Sky.js"></script>
+<script src="/vendor/three/CopyShader.js"></script>
+<script src="/vendor/three/LuminosityHighPassShader.js"></script>
+<script src="/vendor/three/EffectComposer.js"></script>
+<script src="/vendor/three/RenderPass.js"></script>
+<script src="/vendor/three/ShaderPass.js"></script>
+<script src="/vendor/three/UnrealBloomPass.js"></script>
 <script>
 /* Without the 3D engine the game's modules stop before they can say anything, so say it here. */
 if(!window.THREE)document.querySelector('#load .lframe').innerHTML='<div role="alert"><h1>The 3D engine could not load</h1><p>Check your connection and try again.</p><button type="button" onclick="location.reload()">Try again</button> <a href="/">Back to the website</a></div>';
