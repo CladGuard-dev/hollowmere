@@ -10,7 +10,7 @@ import mapData from './map-data.json';
 export interface Article { id: string; title: string; cat: string; group: string; summary: string; box: [string, string | number][]; body: string; icon?: string; spot?: [number, number] | null }
 
 const CATEGORIES: [string, string, string][] = [
-  ['guide', 'Learning the game', 'First steps, controls, fighting, trading'],
+  ['guide', 'How to play', 'First steps, controls, fighting, trading'],
   ['skills', 'Skills', 'What each one does and how to train it'],
   ['quests', 'Quests', 'Who gives them, what you need, what you get'],
   ['items', 'Items', 'Where to find them and what they are for'],
@@ -20,6 +20,8 @@ const CATEGORIES: [string, string, string][] = [
   ['resources', 'Resources', 'Trees, rocks, fish, flax and herbs'],
 ];
 const byId = new Map(articles.map((a) => [a.id, a]));
+// the New player guide used to be a page of its own, with #first, #revel and the like: those addresses still arrive
+const oldChapter = (at: string) => (!byId.has(at) && byId.has(`guide-${at}`) ? `guide-${at}` : at);
 const catName = (c: string) => CATEGORIES.find((x) => x[0] === c)![1];
 const inCat = (c: string) => articles.filter((a) => a.cat === c);
 const plain = (html: string) => html.replace(/<[^>]*>/g, '');
@@ -44,9 +46,14 @@ const listOf = (found: Article[], note = false) => `<ul class="wk-list">${found.
 const title = (t: string) => `<h2 class="title">${esc(t)}</h2><p class="wk-from">From the Wyrdmere Wiki</p>`;
 
 function front() {
-  return `${title('Front page')}<p>Welcome to the <b>Wyrdmere Wiki</b>, the book of everything in <a href="#wyrdmere">Wyrdmere</a>: ${articles.length.toLocaleString('en-GB')} pages, written from the game itself.</p>
-  <ul class="wk-tiles">${CATEGORIES.map(([c, name, what]) => `<li><a href="#category-${c}"><b>${name}</b><span>${what} · ${inCat(c).length} pages</span></a></li>`).join('')}</ul>
-  <h2>New to Wyrdmere?</h2>${listOf(['wyrdmere', 'guide-first', 'guide-controls', 'quest-story', 'guide-combat', 'guide-deepwild'].flatMap((id) => byId.get(id) ?? []))}`;
+  const chapters = inCat('guide');
+  const start = ['guide-first', 'guide-controls'].flatMap((id) => byId.get(id) ?? []);
+  return `${title('Front page')}<p>Welcome to the <b>Wyrdmere Wiki</b>: how to play, and everything in <a href="#wyrdmere">Wyrdmere</a>, written from the game itself.</p>
+  <h2>New to Wyrdmere? Start here</h2>
+  <ul class="wk-tiles">${start.map((a, i) => `<li><a href="#${a.id}"><b>${i + 1}. ${esc(a.title)}</b><span>${i ? 'Tapping, clicking and the screen' : 'Your first ten minutes'}</span></a></li>`).join('')}</ul>
+  <h2>How to play</h2>${listOf(chapters.filter((a) => !start.includes(a)))}
+  <h2>Look something up</h2>
+  <ul class="wk-tiles">${CATEGORIES.filter(([c]) => c !== 'guide').map(([c, name, what]) => `<li><a href="#category-${c}"><b>${name}</b><span>${what} · ${inCat(c).length} pages</span></a></li>`).join('')}</ul>`;
 }
 
 function category(c: string) {
@@ -112,7 +119,7 @@ async function picture(a: Article) {
 }
 
 function show() {
-  const at = decodeURIComponent(location.hash.slice(1));
+  const at = oldChapter(decodeURIComponent(location.hash.slice(1)));
   const a = byId.get(at);
   const cat = at.startsWith('category-') ? CATEGORIES.find((c) => `category-${c[0]}` === at)?.[0] : undefined;
   let html: string, name: string;

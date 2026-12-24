@@ -50,10 +50,17 @@
   to = "/exchange.html"
   status = 200
 
+# the New player guide is now part of the wiki; a browser keeps the part after # across the move
 [[redirects]]
   from = "/guide"
-  to = "/guide.html"
-  status = 200
+  to = "/wiki"
+  status = 301
+
+[[redirects]]
+  from = "/guide.html"
+  to = "/wiki"
+  status = 301
+  force = true
 
 [[redirects]]
   from = "/wiki"
