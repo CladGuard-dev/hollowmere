@@ -72,7 +72,6 @@ try {
   const close = () => page.evaluate(() => document.getElementById('dlg').classList.remove('open'));
   const tab = (t) => page.evaluate((t) => document.querySelector(`#tabs [data-t=${t}]`).click(), t);
   const magic = () => page.evaluate(() => globalThis.HOLLOWMERE_DEBUG.magic());
-  const scroll2 = (text) => page.evaluate((t) => [...document.querySelectorAll('h3.admsec')].find((h) => h.textContent === t).scrollIntoView(), text);
   const count = (k) => Number(sql(`SELECT coalesce(sum(qty),0) FROM item_slots WHERE character_id = ${cid} AND item_key = '${k}'`));
   const enter = async (opts, at) => {
     if (page) { await page.context().close(); await sleep(2500); }
@@ -123,11 +122,15 @@ try {
   }
   await wait(() => { const m = globalThis.HOLLOWMERE_DEBUG.magic(); return m.sigils.length === 3 && m.wick && m.vial; });
   console.log('✓ sigils set, wick lit, vial coated');
-  const scroll = (text) => page.evaluate((t) => [...document.querySelectorAll('h3.admsec')].find((h) => h.textContent === t).scrollIntoView(), text);
-  await scroll('Sigils, wick and vial');
+  await page.click('[data-staff]');
   await shot('phone_3_sigils');
-  await scroll('Wyrd book');
-  await shot('phone_4_wyrd_book');
+  await page.click('#panel [data-back]');
+  // a tap casts; press and hold (a right-click here) says what a spell is; all of it on one screen
+  const spare = await page.evaluate(() => { const p = document.getElementById('panel'); return p.scrollHeight - p.clientHeight; });
+  if (spare > 1) throw new Error(`the spell grid scrolls by ${spare}px on a phone`);
+  await page.click('[data-wyrd="bind_roots"]', { button: 'right' });
+  await shot('phone_4_spell_card');
+  await page.click('#panel [data-back]');
   await page.click('[data-wyrd="ward"]');
   await wait(() => globalThis.HOLLOWMERE_DEBUG.magic().ward > 0);
   console.log('✓ a ward is raised');
@@ -149,8 +152,8 @@ try {
   await page.evaluate(() => { globalThis.HOLLOWMERE_NET.attack(globalThis.HOLLOWMERE_DEBUG.foe()); });
   await sleep(900);
   await shot('pc_1_fighting');
-  await scroll2('Wyrd book');
-  await shot('pc_2_wyrd_book');
+  await page.hover('[data-wyrd="mend"]');
+  await shot('pc_2_spell_hover');
   console.log(failed ? '✗ page errors' : '✓ magic');
 } catch (e) {
   failed = true;

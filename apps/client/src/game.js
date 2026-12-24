@@ -20,7 +20,7 @@ import { makeWardenry } from './wardenry-ui.js';
 import { worksModel } from './models/works.js';
 import { unlockMap } from '@hollowmere/game-data';
 import { makeRenown } from './renown-ui.js';
-import {swingScale, teleportTable, deepwildCanFight, round2, showStat, DEEPWILD_TELEPORT_MAX_LEVEL, CANDY_MARK, LISTING_SLOTS, WAYSTONES, RENOWN_AT, presetSlots, exchangeTaxBp, INN } from '@hollowmere/shared';
+import {swingScale, teleportTable, TRAVEL_HOME, deepwildCanFight, round2, showStat, DEEPWILD_TELEPORT_MAX_LEVEL, CANDY_MARK, LISTING_SLOTS, WAYSTONES, RENOWN_AT, presetSlots, exchangeTaxBp, INN } from '@hollowmere/shared';
 import { makeGate, WARN_DISTANCE } from './deepwild-gate.js';
 import { makeMarkers, MARKER_KINDS } from './markers.js';
 import { makePricePanel } from './price-panel.js';
@@ -626,8 +626,7 @@ function cityGate(ch,d){const{x:gx,y:gy,nx,ny,mx,my,wdt}=d;
 function render(){hud();magicUI?.refresh();$('ptn').textContent=TABN[tab];
   if(tab==='pack'){panel.innerHTML=`<div class="inv">${S.inv.map((s,i)=>slotHtml(s,i)).join('')}</div><p class="muted">Tap armour, weapons and tools to equip them. Press and hold (or right-click) an item for more options. ${NET.online?'Your toolbelt and the tools in your pack are used automatically.':`Axe and pick: ${toolName('hatchet')}, ${toolName('pick').toLowerCase()}.`}</p><div class="row"><button id="opbelt" style="min-height:44px;flex:1">Toolbelt</button></div>`;$('opbelt').onclick=()=>beltUI.openPanel();
     panel.querySelectorAll('[data-p]').forEach(b=>{b.onclick=()=>tapItem(+b.dataset.p);b.oncontextmenu=e=>{e.preventDefault();itemMenu(+b.dataset.p)};holdForMenu(b)})}
-  else if(tab==='spells'){const ml=L('magic'),tt=teleportTable(SETT);magicUI.show(panel,`<h3 class="admsec">Teleports</h3><div class="skl">${tt.map((s,i)=>`<button class="sk" data-tp="${i}" ${teleOk(s)?'':'disabled'}><div><span>${sigilSVG(s.name)}${esc(s.name)} teleport</span><b>${s.level}</b></div><div class="muted"><span>${s.type[0].toUpperCase()+s.type.slice(1)} · ${travelFree(s)?'Tap to cast':!NET.online?'Magic '+s.level+' needed':!travel.seen.includes(s.name)?'Visit first':travelRest()?'Rests '+Math.ceil(travelRest()/60000)+' min':'Tap to walk'}</span></div></button>`).join('')}</div><p class="muted">One teleport for every city, town and village, each with its own Magic level, in the book's own order. Casting teaches a little Magic. Without the level you can still travel home or to a place you have walked to, once every ten minutes. Teleports fail deep in the Deepwild.</p>`,
-    el=>{el.querySelectorAll('[data-tp]').forEach(b=>b.onclick=()=>castTeleport(tt[+b.dataset.tp]));if(NET.online&&wearsChronicle()&&sovereign){el.insertAdjacentHTML('afterbegin',`<p class="muted">Your Chronicle Cape carries you anywhere, whatever your Magic.</p><div class="skl"><button class="sk" data-hall><div><span>${sigilSVG(SOVEREIGN_NAME)}${SOVEREIGN_NAME}</span></div><div class="muted"><span>Chronicle Cape · Tap to cast</span></div></button></div>`);el.querySelector('[data-hall]').onclick=()=>{SFX.teleport();NET.teleport(SOVEREIGN_NAME)}}})}
+  else if(tab==='spells')magicUI.show(panel,travelSpells());
   else if(tab==='skills'){panel.innerHTML=`<div class="skl">${SK.map(([k,n,c])=>{const l=L(k),a=xpFor(l),b=xpFor(l+1),p=l>=MAXL?100:(S.sk[k]-a)/(b-a)*100;return`<button class="sk" data-g="${k}"><div><span>${n}</span><b>${l}</b></div><div class="muted"><span>${Math.floor(S.sk[k]).toLocaleString()} xp</span><span>${l>=MAXL?'max':(b-Math.floor(S.sk[k])).toLocaleString()+' to go'}</span></div><div class="pb"><i style="width:${p}%"></i></div></button>`}).join('')}</div><p class="muted">Tap a skill for its level guide. Max level ${MAXL}.</p>`;
     panel.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>openGuide(b.dataset.g))}
   else if(tab==='combat'){const w=wb(),wn=S.eq.w?I[S.eq.w].n:'Bare fists',tot=w.tot||gearTotals();
@@ -1139,6 +1138,14 @@ function openInn(o){if(NET.online)return openInnOnline(o);const R2=[['Rest by th
 function openGeneric(o){const L2={smith:['Brannoc: Tin takes one ore to the bar. Bronze wants tin and copper. Black steel is iron with two lumps of coal.','Brannoc: Better tools on your belt mean faster work. Forge a hatchet and pickaxe as soon as you can.'],reeve:['"Keep to the roads, traveller. The cobbles are safer than the woods."'],captain:['"The guard holds the walls. The wilds are your business."']}[o.k]||['They nod at you.'];
   dialog(`<h2>${esc(npcName(o))}</h2><p>${esc(L2[tickN%L2.length])}</p>`)}
 const wearsChronicle=()=>(S.eq8[7]||'').startsWith('chronicle_cape');
+/* the travel half of the Spells tab: Hollowmere first, then each place in the book's own order */
+function travelSpells(){const tt=teleportTable(SETT).sort((a,b)=>(b.name===TRAVEL_HOME)-(a.name===TRAVEL_HOME));
+  return{spells:tt.map((s,i)=>({id:'t'+i,attr:`data-tp="${esc(s.name)}"`,icon:sigilSVG(s.name),name:`${s.name} teleport`,label:s.name,level:s.level,
+      cost:travelFree(s)?'Free to cast':NET.online?'By road, then a ten minute rest':'Free to cast',
+      text:`${s.type[0].toUpperCase()+s.type.slice(1)}. Teleports fail deep in the Deepwild.`,
+      why:teleOk(s)?null:!NET.online?`You need Magic ${s.level}.`:!travel.seen.includes(s.name)?`Walk there once, or reach Magic ${s.level}.`:`The road is still resting: ${Math.ceil(travelRest()/60000)} min.`,
+      act:()=>castTeleport(s)})),
+    hall:NET.online&&wearsChronicle()&&!!sovereign,goHall:()=>{SFX.teleport();NET.teleport(SOVEREIGN_NAME)}}}
 function castTeleport(def){const s=SETT.find(x=>x.name===def.name);if(!s)return;if(!teleOk(def))return msg(NET.online&&travel.seen.includes(def.name)?`The road is still resting: ${Math.ceil(travelRest()/60000)} min.`:`${NET.online?`Walk to ${def.name} once, or reach`:'You need'} Magic level ${def.level}${NET.online?'.':` to cast the ${def.name} teleport.`}`,'bad');
   if(NET.online){SFX.teleport();NET.teleport(def.name);return}
   if((S.deepLevel||0)>20)return msg("The Deepwild's grip tears the spell apart. Head back south first.",'bad');
@@ -1776,7 +1783,7 @@ const revel=createRevel({THREE,scene,camera,hall:hallRect,net:NET,sfx:{get muted
 /* The Thistlecombe Solstice Fair (fair.js). */
 const glowDot=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),r=x.createRadialGradient(32,32,1,32,32,31);r.addColorStop(0,'rgba(255,255,255,.9)');r.addColorStop(.35,'rgba(255,255,255,.3)');r.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=r;x.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)})();
 const fairTone=(f0,len,type,vol,slide=0,when=0)=>{const b=SFX.bus();if(!b||SFX.muted)return;const t=b.ac.currentTime+when,o=b.ac.createOscillator(),g=b.ac.createGain();o.type=type;o.frequency.setValueAtTime(f0,t);if(slide)o.frequency.linearRampToValueAtTime(f0+slide,t+len);g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(vol,t+.03);g.gain.exponentialRampToValueAtTime(.0001,t+len);o.connect(g).connect(b.out);o.start(t);o.stop(t+len+.05)};
-const magicUI=makeMagicUI({net:NET,esc,msg:(...a)=>msg(...a),level:k=>L(k),count:k=>count(k),icon:k=>icon(k),itemName:k=>ensureItem(k).n,
+const magicUI=makeMagicUI({net:NET,holdForMenu:el=>holdForMenu(el),esc,msg:(...a)=>msg(...a),level:k=>L(k),count:k=>count(k),icon:k=>icon(k),itemName:k=>ensureItem(k).n,
   pack:()=>S.inv.map(s=>s&&{id:s.id,value:ensureItem(s.id).gd?.value??0,tradeable:ensureItem(s.id).gd?.tradeable!==false}),dialog:(html,bind)=>dialog(html,bind&&(()=>bind(box))),closeDlg:()=>closeDlg(),
   staff:()=>{const d=S.eq8[0]&&ensureItem(S.eq8[0]).gd;return d?.equip?.weaponType==='staff'?{element:d.equip.element??null,tier:d.look?.tier??1,key:S.eq8[0]}:null},
   online:()=>NET.online,orbs:document.getElementById('orbs'),open:()=>document.querySelector('#tabs [data-t=spells]').click(),rerender:()=>{if(tab==='spells')render()}});
