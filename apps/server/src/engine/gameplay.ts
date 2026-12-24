@@ -1,4 +1,4 @@
-import { VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, BALANCE, xpRate, merchantPays, patronRank, HONE, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
+import { VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, BALANCE, xpRate, merchantPays, merchantShare, patronRank, HONE, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
 import { COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, bulkHandOver, rawGoods, potionText, BOOST_MINUTES, standingRule, unlockMap, UNLOCKS, type Deed, type GameData, type PotionEffect, type Unlock } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
 import { SOVEREIGN_NAME, DEEPWILD_NAME, DIRS, courtyardOf, deepwildLevel, inCourtyard, resourceNodeKey, wardedGround, WARDED, type Courtyard, type World, type WorldObject } from '@hollowmere/world';
@@ -604,7 +604,7 @@ export class Gameplay {
   soldToday(d: PlayerData) { return d.counters.get('purse_day') === this.today() ? d.counters.get('purse_sold') ?? 0 : 0; }
   private purse(d: PlayerData) {
     const sold = this.soldToday(d);
-    return { left: Math.max(0, BALANCE.purseFull - sold), share: sold < BALANCE.purseFull ? 1 : sold < BALANCE.purseQuarter ? 0.25 : 0.1 };
+    return { left: Math.max(0, BALANCE.purseFull - sold), share: merchantShare(sold) };
   }
   /** What a sale worth `gross` pays. The day's total is noted at once, so that the next sale in line sees it. */
   merchantSale(d: PlayerData, gross: number) {
@@ -776,7 +776,7 @@ export class Gameplay {
         this.sinkFund += sold.tax;
         this.bg(p, this.tradeLog.record(sold.item, Math.round(sold.gain / sold.qty), 'sold'));
         const name = this.game.itemMap.get(sold.item)?.name.toLowerCase();
-        this.say(p, `You sell ${sold.qty > 1 ? `${sold.qty} × ` : ''}${name} for ${sold.gain - sold.tax} coins${sold.tax ? ` (the Exchange keeps ${sold.tax} in tax)` : ''}.${this.purse(d).share < 1 ? ` Your purse for today is spent, so merchants now pay ${this.purse(d).share === 0.25 ? 'a quarter' : 'a tenth'}.` : ''}`, 'good');
+        this.say(p, `You sell ${sold.qty > 1 ? `${sold.qty} × ` : ''}${name} for ${sold.gain - sold.tax} coins${sold.tax ? ` (the Exchange keeps ${sold.tax} in tax)` : ''}.${this.purse(d).share < 1 ? ` Your purse for today is spent, so merchants now pay ${this.purse(d).share * 100}% of the price.` : ''}`, 'good');
         this.openShop(p, d);
       }
       await this.poke(p, d);

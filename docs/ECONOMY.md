@@ -17,6 +17,15 @@ board listings asking 90% of an item's worth or less, which are then destroyed. 
 drifts), general stores pay 50%, bars and forged goods are worth more than what goes into them, things take time to
 make, XP slows after level 10, and quest files give full XP figures that are paid at half.
 
+## The merchants' purse
+Brokers, general stores and gilding together pay one character in full for the first 30,000 coins' worth of goods a day
+(UTC), then 25% up to 90,000, 10% up to 300,000 and 1% after that. Nothing is refused, and sales between players are
+not limited. The day's total is kept in the character's counters.
+
+## Coins given up by choice
+At the Exchange: gifts to the realm (1,000 coins or more; ranks in `PATRON_RANKS`, announced to everyone) and honing a
+weapon that asks level 60 or more (+5% damage against creatures for an hour, 6,000 to 15,000 coins).
+
 ## New accounts
 An account is trusted once it has 10 Renown (the rule is in `packages/game-data/src/gate.ts`), and stays trusted. Accounts that
 existed when this shipped are trusted already (migration 0020), as are staff. Until then:

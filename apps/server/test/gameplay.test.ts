@@ -807,7 +807,7 @@ describe('where coins go', () => {
     d.counters.set('purse_sold', BALANCE.purseFull);
     gp.handle(pl.p, { t: 'shop', seq: 2, action: 'sell', slot: 0, qty: 3 });
     await gp.idle();
-    expect(pl.said(/merchants now pay a quarter/)).toBe(true);
+    expect(pl.said(/merchants now pay 25% of the price/)).toBe(true);
     expect(pl.last('shop')?.purse).toEqual({ left: 0, share: 0.25 });
     expect(Number(/for (\d+) coins/.exec(pl.got.map((x) => (x.t === 'msg' ? x.text : '')).join(' '))![1])).toBeLessThan(data.itemMap.get('iron_bar')!.value);
   });

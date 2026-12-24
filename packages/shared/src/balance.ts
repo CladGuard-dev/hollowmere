@@ -24,7 +24,7 @@ export const BALANCE = {
   barMarkup: 1.1,
   forgeMarkup: 1.05,
   /** A bow is worth this many times its logs. */
-  bowMarkup: 2, purseFull: 40_000, purseQuarter: 120_000,
+  bowMarkup: 2, purseFull: 30_000, purseQuarter: 90_000, purseTenth: 300_000,
 };
 
 /** Already slow by their nature: crops take real time, and Wardenry is paid per creature on a contract. */
@@ -43,13 +43,15 @@ export const swingScale = (speedTicks: number) => speedTicks / 4;
 
 /**
  * Coins a character is paid for `gross` coins' worth of goods sold to merchants, having already sold `sold` coins'
- * worth today: in full up to purseFull, a quarter up to purseQuarter, then a tenth.
+ * worth today: in full up to purseFull, a quarter up to purseQuarter, a tenth up to purseTenth, then a hundredth.
  */
 export function merchantPays(sold: number, gross: number) {
   const part = (from: number, to: number) => Math.max(0, Math.min(sold + gross, to) - Math.max(sold, from));
-  const F = BALANCE.purseFull, Q = BALANCE.purseQuarter;
-  return Math.floor(part(0, F) + part(F, Q) / 4 + part(Q, Infinity) / 10 + 1e-9);
+  const F = BALANCE.purseFull, Q = BALANCE.purseQuarter, T = BALANCE.purseTenth;
+  return Math.floor(part(0, F) + part(F, Q) / 4 + part(Q, T) / 10 + part(T, Infinity) / 100 + 1e-9);
 }
+/** The share of the price merchants pay once `sold` coins' worth has gone to them today. */
+export const merchantShare = (sold: number) => (sold < BALANCE.purseFull ? 1 : sold < BALANCE.purseQuarter ? 0.25 : sold < BALANCE.purseTenth ? 0.1 : 0.01);
 
 /** The ranks of those who give coins away to the upkeep of the realm, by the total given. Past the last, each further doubling is another star. */
 export const PATRON_RANKS: readonly [number, string][] = [[10_000, 'Almsgiver'], [50_000, 'Lamplighter'], [150_000, 'Bellfounder'], [400_000, 'Wallwright'], [1_000_000, 'Steward'], [2_500_000, 'Pillar of Wyrdmere']];
