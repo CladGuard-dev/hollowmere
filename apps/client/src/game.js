@@ -1,4 +1,5 @@
 // Wyrdmere game client. Ported from the single-file game; networking hooks call into net.ts.
+import './crash-report.js'; // first, so that it also hears the others fail
 import{makeFollower,routeOn}from'./motion.js';
 import{AIM,DOOR_AIM,nearestOnScreen,reachAt}from'./tap-assist.js';
 import { courtyardOf, inCourtyard, World, deepwildLevel, WORLD_W, WORLD_H, WORLD_VERSION, fairLayout } from '@hollowmere/world';
