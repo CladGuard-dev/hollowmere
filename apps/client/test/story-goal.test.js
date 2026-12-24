@@ -18,10 +18,10 @@ function goal(text, { levels = {}, pack = {}, bank = {}, tools = ['rod', 'net'] 
 
 const pike = 'Bring Elder Mabry 3 cooked pike';
 test('a new angler is sent to the minnows first, and told which levels pike take', () => {
-  assert.deepEqual(goal(pike), { at: ['node', 'minnow_shoal'], hint: 'Needs Fishing 12 (you 1): train at the minnow shoal; Cooking 12 too' });
+  assert.deepEqual(goal(pike), { at: ['node', 'minnow_shoal'], hint: 'Needs Fishing 7 (you 1): train at the minnow shoal; Cooking 7 too' });
 });
 test('then to the rod seller, the pike pool, the fire and the elder', () => {
-  const levels = { fishing: 12, cooking: 12 };
+  const levels = { fishing: 7, cooking: 7 };
   assert.deepEqual(goal(pike, { levels, tools: [] }).at, ['npc', 'trader']);
   assert.deepEqual(goal(pike, { levels }).at, ['node', 'pike_pool']);
   assert.deepEqual(goal(pike, { levels, pack: { raw_pike: 3 } }).at, ['thing', 'fire', 'range']);

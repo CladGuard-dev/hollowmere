@@ -12,7 +12,7 @@ export function makeStoryGoal(host) {
 
   function monster(key) {
     const n = GD.npcs.find((x) => x.key === key);
-    const wild = host.deepwild(key) ? ', in the Deepwild where players can attack you' : '';
+    const wild = host.deepwild(key) ? ', in the Deepwild: players can attack you on the way, not on its ground' : '';
     return { at: host.spawn(key), hint: n ? `${n.name}, level ${n.combatLevel}${wild}` : '' };
   }
 

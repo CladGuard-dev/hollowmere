@@ -21,3 +21,8 @@ export function teleportTable(settlements: readonly { name: string; type: 'villa
   const n = shuffled.length;
   return shuffled.map((s, i) => ({ name: s.name, type: s.type, level: n <= 1 ? 1 : 1 + Math.round((i * 84) / (n - 1)) }));
 }
+
+/** Home, open to everyone from the first day. */
+export const TRAVEL_HOME = 'Hollowmere';
+/** How long a journey without the Magic level rests afterwards. */
+export const TRAVEL_REST_MS = 10 * 60_000;

@@ -287,7 +287,8 @@ function placeMonsters(world: World, seed: number, count: number): MonsterSpawn[
   };
   /** The creatures that belong at a tile. */
   const kindsAt = (x: number, y: number): MonsterKind[] => {
-    if (y < deepwildY) return depthKinds(deepwildLevel(world, x, y));
+    // the raw depth, haven or not: moving it would renumber every creature
+    if (y < deepwildY) return depthKinds(rawDepth(world, y));
     if (gentle(x, y)) return TIER_MONSTERS[0]!;
     let near = settlements[0]!;
     for (const t of settlements) if (d2(x, y, t) < d2(x, y, near)) near = t;
@@ -445,11 +446,19 @@ export const DEEPWILD_BAND = 10;
  * there drops their whole pack.
  */
 export function inDeepwild(world: World, x: number, y: number) {
-  return world.inBounds(x, y) && y < world.data.deepwildY;
+  return world.inBounds(x, y) && y < world.data.deepwildY && !inHaven(world, x, y);
 }
+/** How far from where the Stone Warden stands the ground is safe: past its leash and the reach of its casting. */
+export const HAVEN_RADIUS = 14;
+/** The Warden's ground: no player can be attacked there, and dying there does not cost the pack. */
+export function inHaven(world: World, x: number, y: number) {
+  const w = world.data.warden;
+  return !!w && Math.max(Math.abs(x - w[0]), Math.abs(y - w[1])) <= HAVEN_RADIUS;
+}
+const rawDepth = (world: World, y: number) => 1 + Math.floor((world.data.deepwildY - 1 - y) / DEEPWILD_BAND);
 /** 0 south of the line; 1 in the first band north of it, rising by one for every band further north. */
 export function deepwildLevel(world: World, x: number, y: number) {
-  return inDeepwild(world, x, y) ? 1 + Math.floor((world.data.deepwildY - 1 - y) / DEEPWILD_BAND) : 0;
+  return inDeepwild(world, x, y) ? rawDepth(world, y) : 0;
 }
 export * from './fair.js';
 export * from './lairs.js';

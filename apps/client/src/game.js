@@ -119,10 +119,10 @@ rust_pick:{n:'Rustite pickaxe',v:35,ic:'tool',c:'#c8683c',tool:'pick',tier:1,pk:
 grey_pick:{n:'Greystone pickaxe',v:120,ic:'tool',c:'#a9bccb',tool:'pick',tier:2,pk:1},
 gem:{n:'Rough gem',v:75,ic:'gem',c:'#4fd0b8'}
 };
-const COOK={raw_minnow:{to:'minnow',req:1,xp:15},raw_pike:{to:'pike',req:12,xp:35}};
+const COOK={raw_minnow:{to:'minnow',req:1,xp:15},raw_pike:{to:'pike',req:7,xp:35}};
 const TREE={pine:{n:'Pine tree',req:1,xp:15,log:'pine',dep:.2,resp:20},ash:{n:'Ashwood tree',req:15,xp:40,log:'ash',dep:.12,resp:35}};
 const ROCK={rust:{n:'Rustite rock',req:1,xp:17,ore:'rust_ore',dep:.5,resp:8,c:'#d0703e'},grey:{n:'Greystone rock',req:15,xp:38,ore:'grey_ore',dep:.6,resp:25,c:'#a8c0d2'},dusk:{n:'Duskiron rock',req:30,xp:65,ore:'dusk_ore',dep:.7,resp:40,c:'#6a78a8'}};
-const SPOT={minnow:{n:'Minnow shoal',req:1,xp:12,fish:'raw_minnow'},pike:{n:'Pike pool',req:12,xp:30,fish:'raw_pike'}};
+const SPOT={minnow:{n:'Minnow shoal',req:1,xp:12,fish:'raw_minnow'},pike:{n:'Pike pool',req:7,xp:30,fish:'raw_pike'}};
 const FIRE={pine:{req:1,xp:20},ash:{req:15,xp:45}};
 const TIERS=[['rust','Rustite','#c8683c',1,1],['grey','Greystone','#a9bccb',15,2.8],['dusk','Duskiron','#5a6078',30,5]];
 const WT={sword:{n:'sword',ic:'blade',spd:4,acc:1,str:1,bars:2,off:0,info:'Balanced. 4-tick swings.'},dagger:{n:'dagger',ic:'dagger',spd:3,acc:1.1,str:.6,bars:1,off:-1,crit:.05,info:'Fast 3-tick stabs. 5% chance of a double-damage critical.'},
@@ -626,7 +626,7 @@ function cityGate(ch,d){const{x:gx,y:gy,nx,ny,mx,my,wdt}=d;
 function render(){hud();magicUI?.refresh();$('ptn').textContent=TABN[tab];
   if(tab==='pack'){panel.innerHTML=`<div class="inv">${S.inv.map((s,i)=>slotHtml(s,i)).join('')}</div><p class="muted">Tap armour, weapons and tools to equip them. Press and hold (or right-click) an item for more options. ${NET.online?'Your toolbelt and the tools in your pack are used automatically.':`Axe and pick: ${toolName('hatchet')}, ${toolName('pick').toLowerCase()}.`}</p><div class="row"><button id="opbelt" style="min-height:44px;flex:1">Toolbelt</button></div>`;$('opbelt').onclick=()=>beltUI.openPanel();
     panel.querySelectorAll('[data-p]').forEach(b=>{b.onclick=()=>tapItem(+b.dataset.p);b.oncontextmenu=e=>{e.preventDefault();itemMenu(+b.dataset.p)};holdForMenu(b)})}
-  else if(tab==='spells'){const ml=L('magic'),tt=teleportTable(SETT);magicUI.show(panel,`<h3 class="admsec">Teleports</h3><div class="skl">${tt.map((s,i)=>`<button class="sk" data-tp="${i}" ${teleOk(s)?'':'disabled'}><div><span>${sigilSVG(s.name)}${esc(s.name)} teleport</span><b>${s.level}</b></div><div class="muted"><span>${s.type[0].toUpperCase()+s.type.slice(1)} · ${teleOk(s)?'Tap to cast':'Magic '+s.level+' needed'}</span></div></button>`).join('')}</div><p class="muted">One teleport for every city, town and village, each with its own Magic level, in the book's own order. Casting teaches a little Magic. Teleports fail in the Deepwild.</p>`,
+  else if(tab==='spells'){const ml=L('magic'),tt=teleportTable(SETT);magicUI.show(panel,`<h3 class="admsec">Teleports</h3><div class="skl">${tt.map((s,i)=>`<button class="sk" data-tp="${i}" ${teleOk(s)?'':'disabled'}><div><span>${sigilSVG(s.name)}${esc(s.name)} teleport</span><b>${s.level}</b></div><div class="muted"><span>${s.type[0].toUpperCase()+s.type.slice(1)} · ${travelFree(s)?'Tap to cast':!NET.online?'Magic '+s.level+' needed':!travel.seen.includes(s.name)?'Visit first':travelRest()?'Rests '+Math.ceil(travelRest()/60000)+' min':'Tap to walk'}</span></div></button>`).join('')}</div><p class="muted">One teleport for every city, town and village, each with its own Magic level, in the book's own order. Casting teaches a little Magic. Without the level you can still travel home or to a place you have walked to, once every ten minutes. Teleports fail deep in the Deepwild.</p>`,
     el=>{el.querySelectorAll('[data-tp]').forEach(b=>b.onclick=()=>castTeleport(tt[+b.dataset.tp]));if(NET.online&&wearsChronicle()&&sovereign){el.insertAdjacentHTML('afterbegin',`<p class="muted">Your Chronicle Cape carries you anywhere, whatever your Magic.</p><div class="skl"><button class="sk" data-hall><div><span>${sigilSVG(SOVEREIGN_NAME)}${SOVEREIGN_NAME}</span></div><div class="muted"><span>Chronicle Cape · Tap to cast</span></div></button></div>`);el.querySelector('[data-hall]').onclick=()=>{SFX.teleport();NET.teleport(SOVEREIGN_NAME)}}})}
   else if(tab==='skills'){panel.innerHTML=`<div class="skl">${SK.map(([k,n,c])=>{const l=L(k),a=xpFor(l),b=xpFor(l+1),p=l>=MAXL?100:(S.sk[k]-a)/(b-a)*100;return`<button class="sk" data-g="${k}"><div><span>${n}</span><b>${l}</b></div><div class="muted"><span>${Math.floor(S.sk[k]).toLocaleString()} xp</span><span>${l>=MAXL?'max':(b-Math.floor(S.sk[k])).toLocaleString()+' to go'}</span></div><div class="pb"><i style="width:${p}%"></i></div></button>`}).join('')}</div><p class="muted">Tap a skill for its level guide. Max level ${MAXL}.</p>`;
     panel.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>openGuide(b.dataset.g))}
@@ -934,7 +934,7 @@ function elderOnline(){const s=srvQuests&&srvQuests.story;
   return `Still at it? Good. Next for you: ${s.text.charAt(0).toLowerCase()+s.text.slice(1)}.`}
 function openElder(){if(NET.online)return dialog(`<h2>Elder Mabry</h2><p>${esc(elderOnline())}</p>`);const q=S.q;let t='',btn='';
   if(q.supper===0)t="Ah, a new face. Wren will show you the ropes first; come back when she sends you.";
-  else if(q.supper===1){if(count('pike')>=3&&count('pine')>=5){t='Is that pike I smell? Wonderful!';btn='<button id="qa" class="sel">Hand them over</button>'}else t=`Pike live in the deeper rivers and lakes away from the village. You need Fishing 12, Cooking 12 and a fishing rod. So far you carry ${count('pike')}/3 pike and ${count('pine')}/5 pine logs.`}
+  else if(q.supper===1){if(count('pike')>=3&&count('pine')>=5){t='Is that pike I smell? Wonderful!';btn='<button id="qa" class="sel">Hand them over</button>'}else t=`Pike live in the deeper rivers and lakes away from the village. You need Fishing 7, Cooking 7 and a fishing rod. So far you carry ${count('pike')}/3 pike and ${count('pine')}/5 pine logs.`}
   else if(q.ember===0)t=count('letter')?`Please, carry my letter to ${nameOf('reeve',S_TOWN.name)} in ${S_TOWN.name}, to the ${dirFrom(START,S_TOWN)}.`:'Be safe out on the roads, friend.';
   else if(q.ember===1){if(count('ember')){t='The ember! Let me set it back in our hearth, and fold what heat is left into a blade for you.';btn='<button id="qa" class="sel">Give the ember</button>'}else t=`The Warden waits in Warden's Hollow, far to the ${wd()}. Bring food and the best armour you can make.`}
   else t='The hearth burns warm again, thanks to you. Wyrdmere is wide, friend. Go and see it.';
@@ -956,7 +956,11 @@ const skillGuideHost={GD,world:WG,view:$('view'),icon:k=>icon(k),sigil:sigilSVG,
 for(let n=0;n<SPAWNS.at.length;n+=3)skillGuideHost.spawns.push({kind:SPAWNS.kinds[SPAWNS.at[n]],x:SPAWNS.at[n+1],y:SPAWNS.at[n+2]});
 function openGuide(k){skillGuide.open(k)}
 /* quests (deeds-ui.js): the journal tab, the conversations and the map pin */
-const teleOk=s=>L('magic')>=s.level||(NET.online&&deedsUI.renown()>=RENOWN_AT.waystones&&WAYSTONES.includes(s.name))||(NET.online&&wearsChronicle());
+/* what the server says this character may walk back to without the Magic level */
+let travel={seen:[],until:0};
+const travelFree=s=>L('magic')>=s.level||(NET.online&&deedsUI.renown()>=RENOWN_AT.waystones&&WAYSTONES.includes(s.name))||(NET.online&&wearsChronicle());
+const travelRest=()=>Math.max(0,travel.until-Date.now());
+const teleOk=s=>travelFree(s)||(NET.online&&travel.seen.includes(s.name)&&!travelRest());
 const renownUI=makeRenown({esc,msg,online:()=>NET.online,renown:()=>deedsUI.renown(),send:a=>NET.renown(a),dialog:(h,bind)=>{dialog(h,()=>bind&&bind(box))},close:()=>closeDlg()});
 const deedsUI=makeDeeds({gate:()=>renownUI.gate(),GD,esc,msg,online:()=>NET.online,level:k=>L(k),combat:()=>cmb(),skillName:k=>SKN[k]||k,npcName:o=>npcName(o),send:id=>NET.deed(id),
   carried:()=>[...S.inv.filter(Boolean).map(x=>[x.id,x.n]),...S.eq8.filter(Boolean).map(k=>[k,1])],belt:()=>NET.online?beltUI.items():[],
@@ -1023,8 +1027,8 @@ function checkAch(){const srv=NET.online?new Set((GD.achievements||[]).map(a=>a.
 // task board
 const TASKGEN=[()=>{const o=[['log_pine','Chop',`pine logs`,'woodcutting',1]];if(L('woodcutting')>=15)o.push(['log_ash','Chop','ashwood logs','woodcutting',15]);return o},
   ()=>{const o=[['ore_rust_ore','Mine','rustite ore','mining',1]];if(L('mining')>=15)o.push(['ore_grey_ore','Mine','greystone ore','mining',15]);if(L('mining')>=30)o.push(['ore_dusk_ore','Mine','duskiron ore','mining',30]);return o},
-  ()=>{const o=[['fish_raw_minnow','Catch','minnows','fishing',1]];if(L('fishing')>=12)o.push(['fish_raw_pike','Catch','pike','fishing',12]);return o},
-  ()=>{const o=[['cook_minnow','Cook','minnows','cooking',1],['fire','Light','fires','firemaking',1]];if(L('cooking')>=12)o.push(['cook_pike','Cook','pike','cooking',12]);return o},
+  ()=>{const o=[['fish_raw_minnow','Catch','minnows','fishing',1]];if(L('fishing')>=7)o.push(['fish_raw_pike','Catch','pike','fishing',7]);return o},
+  ()=>{const o=[['cook_minnow','Cook','minnows','cooking',1],['fire','Light','fires','firemaking',1]];if(L('cooking')>=7)o.push(['cook_pike','Cook','pike','cooking',7]);return o},
   ()=>{const o=[['smelt_rust_bar','Smelt','rustite bars','smithing',1]];if(L('smithing')>=15)o.push(['smelt_grey_bar','Smelt','greystone bars','smithing',15]);if(L('smithing')>=30)o.push(['smelt_dusk_bar','Smelt','duskiron bars','smithing',30]);return o},
   ()=>{const c=cmb(),o=[];if(c<14)o.push(['kill_mudling','Defeat','mudlings',null,1]);if(c>=8)o.push(['kill_thornwolf','Defeat','thornwolves',null,12]);if(c>=18)o.push(['kill_grub','Defeat','cave grubs',null,21]);if(c>=28)o.push(['kill_duskbear','Defeat','duskbears',null,32]);return o}];
 function newTask(avoid){let o;for(let k=0;k<20;k++){const g=TASKGEN[Math.floor(Math.random()*TASKGEN.length)]();o=g[Math.floor(Math.random()*g.length)];if(!avoid||!avoid.includes(o[0]))break}
@@ -1058,8 +1062,8 @@ const STORY=[
  {t:'Wield your dagger from your pack',ev:'equip_w',n:1},
  {t:'Defeat a mudling outside the village',ev:'kill_mudling',n:1,to:()=>nearMon('mudling')},
  {t:'Report back to Wren',talk:'wren',say:()=>['Wren: Look at you! You can feed yourself, arm yourself and hold your own out there.','Wren: Take this hearthstone. Snap it whenever you are lost and it will carry you home to Hollowmere. Innkeepers trade more with those in favour.','Wren: Check the task board in your Journal for work that pays, and Elder Mabry has asked to see you. His house is in the south-east corner.'],act:()=>{add('hearthstone')||bankAdd('hearthstone',1);fillTasks()}},
- {ch:"Chapter 1: Mabry's Supper",t:'Speak to Elder Mabry',talk:'elder',say:()=>["Mabry: So you're the traveller Wren keeps talking about. Sit, sit.","Mabry: Since the hearth went cold nobody has the heart to cook properly. Bring an old man 3 cooked pike and 5 pine logs for his own fire, and we'll talk about the real trouble.",'Mabry: Pike live in the deeper rivers and lakes. You need Fishing 12, Cooking 12 and a fishing rod from the trader. Practise on minnows first.'],act:()=>{S.q.supper=Math.max(S.q.supper,1)}},
- {t:'Bring Mabry 3 cooked pike and 5 pine logs',cond:()=>S.q.supper>=2,to:()=>count('pike')>=3&&count('pine')>=5?elderAt():L('fishing')>=12?nearP(o=>o.t==='spot'&&o.k==='pike',80):nearP(o=>o.t==='spot'&&o.k==='minnow',70)},
+ {ch:"Chapter 1: Mabry's Supper",t:'Speak to Elder Mabry',talk:'elder',say:()=>["Mabry: So you're the traveller Wren keeps talking about. Sit, sit.","Mabry: Since the hearth went cold nobody has the heart to cook properly. Bring an old man 3 cooked pike and 5 pine logs for his own fire, and we'll talk about the real trouble.",'Mabry: Pike live in the deeper rivers and lakes. You need Fishing 7, Cooking 7 and a fishing rod from the trader. Practise on minnows first.'],act:()=>{S.q.supper=Math.max(S.q.supper,1)}},
+ {t:'Bring Mabry 3 cooked pike and 5 pine logs',cond:()=>S.q.supper>=2,to:()=>count('pike')>=3&&count('pine')>=5?elderAt():L('fishing')>=7?nearP(o=>o.t==='spot'&&o.k==='pike',80):nearP(o=>o.t==='spot'&&o.k==='minnow',70)},
  {ch:'Chapter 2: The Cold Hearth',t:'Ask Elder Mabry about the hearth',talk:'elder',say:()=>['Mabry: Now, the real trouble.',`Mabry: Our hearth went dark the night the Stone Warden woke in Warden's Hollow, far to the ${wd()}. It tore the ember from our hearth and carries it in its chest.`,`Mabry: You're not ready to face it, and I can't help you train. Take this letter to ${nameOf('reeve',S_TOWN.name)} in ${S_TOWN.name}, to the ${dirFrom(START,S_TOWN)}. Follow the road.`],act:()=>{add('letter')||bankAdd('letter',1)}},
  {t:()=>`Deliver Mabry's letter to ${nameOf('reeve',S_TOWN.name)} in ${S_TOWN.name}`,talk:'reeve',home:S_TOWN.name,say:()=>['The Reeve reads the letter slowly. "So Hollowmere has gone cold too."','"Thornwolves have stalked our roads since the hearths failed. Bring me 4 thornwolf pelts so I know you can handle yourself out there."','"Then I will send you to someone who can actually help."'],act:()=>remove('letter')},
  {t:'Collect 4 thornwolf pelts',have:['pelt',4],to:()=>nearMon('thornwolf')},
@@ -1135,7 +1139,7 @@ function openInn(o){if(NET.online)return openInnOnline(o);const R2=[['Rest by th
 function openGeneric(o){const L2={smith:['Brannoc: Tin takes one ore to the bar. Bronze wants tin and copper. Black steel is iron with two lumps of coal.','Brannoc: Better tools on your belt mean faster work. Forge a hatchet and pickaxe as soon as you can.'],reeve:['"Keep to the roads, traveller. The cobbles are safer than the woods."'],captain:['"The guard holds the walls. The wilds are your business."']}[o.k]||['They nod at you.'];
   dialog(`<h2>${esc(npcName(o))}</h2><p>${esc(L2[tickN%L2.length])}</p>`)}
 const wearsChronicle=()=>(S.eq8[7]||'').startsWith('chronicle_cape');
-function castTeleport(def){const s=SETT.find(x=>x.name===def.name);if(!s)return;if(!teleOk(def))return msg(`You need Magic level ${def.level} to cast the ${def.name} teleport.`,'bad');
+function castTeleport(def){const s=SETT.find(x=>x.name===def.name);if(!s)return;if(!teleOk(def))return msg(NET.online&&travel.seen.includes(def.name)?`The road is still resting: ${Math.ceil(travelRest()/60000)} min.`:`${NET.online?`Walk to ${def.name} once, or reach`:'You need'} Magic level ${def.level}${NET.online?'.':` to cast the ${def.name} teleport.`}`,'bad');
   if(NET.online){SFX.teleport();NET.teleport(def.name);return}
   if((S.deepLevel||0)>20)return msg("The Deepwild's grip tears the spell apart. Head back south first.",'bad');
   let tx=s.x,ty=s.y;if(!passable(tx,ty)){let f=null;for(let r=1;r<=4&&!f;r++)for(let dx=-r;dx<=r&&!f;dx++)for(let dy=-r;dy<=r;dy++)if(passable(s.x+dx,s.y+dy)){f=[s.x+dx,s.y+dy];break}if(!f)return msg('The spell fizzles — there is nowhere to land.','bad');tx=f[0];ty=f[1]}
@@ -2895,6 +2899,7 @@ function onGame(p){
   if(revel.packet(p))return;
   if(fair.packet(p))return;
   if(magicUI.packet(p))return;
+  if(p.t==='travel'){travel={seen:p.seen,until:Date.now()+p.ms};render();return}
   if(p.t==='zone'){setZone(p.danger,p.level);render();return}
   if(p.t==='mode'){S.mode=p.mode;render();return}
   if(p.t==='warn'){warnings.add(p.npc,p.tiles,p.ticks*600);SFX.warn();bossUntil=performance.now()+12000;const m=srvMons.get(p.npc);if(m)m.windUntil=performance.now()+p.ticks*600;return}
