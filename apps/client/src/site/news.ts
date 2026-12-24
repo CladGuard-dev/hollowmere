@@ -3,6 +3,7 @@
 export interface Post { title: string; kind: string; date: string; image: string; alt: string; text: string; /** Last day it is shown, for events that end. */ until?: string }
 
 export const NEWS: Post[] = [
+  { title: 'Long roads and hard sagas', kind: 'Quest update', date: '2026-12-24', image: '/site/news-sagas.webp', alt: 'A furnace-hearted boss standing in a marsh', text: 'Dozens of longer quests arrive, with sagas that end at bosses in their own lairs. Watch for the warning before a heavy blow and step aside.' },
   { title: 'The Shattered Sanctum', kind: 'Dungeon update', date: '2026-12-24', image: '/site/news-sanctum.webp', alt: 'A winged guardian in the storm hall of the Sanctum', text: 'A broken dungeon of guardians and relic blades opens to seasoned fighters, Warden Masters hand out monster contracts, and many more quests are waiting.' },
   { title: 'Sigils, vials and new errands', kind: 'Magic update', date: '2026-12-23', image: '/site/news-magic.webp', alt: 'A mage with a fire staff among the trees', text: 'A fuller spellbook powered by elemental shards, the Herblore skill, ten more quests across Vael, and the first rewards for earning Renown.' },
   { title: 'A proper welcome', kind: 'New players', date: '2026-12-23', image: '/site/news-courtyard.webp', alt: 'A walled yard with a rat pen, a fire pit and a spring', text: 'New adventurers now wake in Wayfarer’s Reach, a walled yard where Wren teaches the trade before the gate opens. Older characters can walk in and take it up too.' },

@@ -1,3 +1,4 @@
+import { LAIRS, type BossKind } from './lairs.js';
 import { courtyardOf, inCourtyard } from './courtyard.js';
 import { CELLAR_RATS, dcos, dsin, REGION, type GeneratedWorld, type Settlement } from './generate.js';
 
@@ -170,7 +171,7 @@ export type MonsterKind =
   | 'mudling' | 'sheep' | 'boar' | 'thornwolf' | 'cave_grub' | 'duskbear' | 'weavespider' | 'basilisk' | 'rune_moth'
   | 'wyvern' | 'aether_wisp' | 'shadow_stalker' | 'wraith' | 'gloomdrake' | 'void_beast' | 'stone_warden'
   | 'field_rat' | 'moss_sprite' | 'crypt_shambler' | 'quarry_golem' | 'crag_falcon' | 'deepwild_poacher' | 'courtyard_rat'
-  | 'sporeling' | 'bog_leech' | 'bog_horror' | 'bog_wyrm' | 'gloomdrake_hatchling' | 'pebblecross_wraith' | 'deepwild_gloomdrake' | 'void_ravager' | 'cellar_rat'
+  | 'sporeling' | 'bog_leech' | 'bog_horror' | 'bog_wyrm' | 'gloomdrake_hatchling' | 'pebblecross_wraith' | 'deepwild_gloomdrake' | 'void_ravager' | 'cellar_rat' | BossKind
   | 'aurelia' | 'vaelen' | 'caelor' | 'solari_zealot' | 'umbral_zealot' | 'tempest_zealot';
 export interface MonsterSpawn { kind: MonsterKind; x: number; y: number }
 
@@ -413,6 +414,19 @@ function placeMonsters(world: World, seed: number, count: number): MonsterSpawn[
   wardenCamps();
   // last, so every creature above keeps its place in the list and therefore its id
   for (const s of SANCTUM_SPAWNS) out.push({ kind: s.kind as MonsterKind, x: s.x, y: s.y });
+  // Quest bosses go last and take no dice, so nothing before them moves. Each wants a clear patch round it.
+  const clear = (x: number, y: number) => [-1, 0, 1].every((dy) => [-1, 0, 1].every((dx) => open(x + dx, y + dy) && !obj(x + dx, y + dy)));
+  const obj = (x: number, y: number) => world.object(x, y);
+  for (const l of LAIRS) {
+    const t = settlements.find((s) => s.name === l.home)!;
+    search: for (let r = 0; r < 60; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+      const x = t.x + l.dx + dx, y = t.y + l.dy + dy;
+      if (!world.inBounds(x, y) || nearTown(x, y, TOWN_BERTH) || nearWay[y * W + x] || !clear(x, y)) continue;
+      add(l.kind, x, y);
+      break search;
+    }
+  }
   return out;
 }
 
@@ -439,3 +453,4 @@ export function deepwildLevel(world: World, x: number, y: number) {
   return inDeepwild(world, x, y) ? 1 + Math.floor((world.data.deepwildY - 1 - y) / DEEPWILD_BAND) : 0;
 }
 export * from './fair.js';
+export * from './lairs.js';

@@ -78,6 +78,10 @@ export const Npc = z.object({
   /** Elemental staves hit harder against a weakness and softer against a resistance. */
   weakness: Element.optional(),
   resist: Element.optional(),
+  /** A quest boss: only someone who has taken this deed on may attack it, and everyone who fought it gets the kill. */
+  quest: z.string().optional(),
+  /** Ordinary attacks between warned blows. See bosses.ts. */
+  slam: z.number().int().positive().optional(),
 });
 export type Npc = z.infer<typeof Npc>;
 
@@ -97,7 +101,7 @@ export const Recipe = z.object({
   key: itemKey,
   skill: z.enum(['smithing', 'cooking', 'firemaking', 'fletching', 'crafting', 'magic', 'herblore', 'farming']),
   /** Where it is made: 'pack' needs no station, only the tool. 'altar' is an arcane altar for socketing orbs. */
-  station: z.enum(['furnace', 'anvil', 'range_or_fire', 'ground', 'pack', 'altar', 'loom', 'shrine', 'hopper', 'tannery', 'bench', 'brine_vat', 'wheel', 'basin', 'soil_bed', 'planer', 'kiln', 'smokehouse', 'basin_recycle', 'charcoal_kiln', 'grinder', 'compost', 'bellows', 'relicforge']),
+  station: z.enum(['furnace', 'anvil', 'range_or_fire', 'ground', 'pack', 'altar', 'loom', 'shrine', 'hopper', 'tannery', 'bench', 'brine_vat', 'wheel', 'basin', 'soil_bed', 'planer', 'kiln', 'smokehouse', 'basin_recycle', 'charcoal_kiln', 'grinder', 'compost', 'bellows', 'relicforge', 'infernal_basin', 'steam_hammer', 'silk_loom', 'fletch_depot', 'pestle']),
   /** For shrine recipes: which elemental shrine charges it. */
   shrine: Element.optional(),
   level,

@@ -2,8 +2,9 @@ import { magicItems, magicNodes, magicRecipes } from './magic.js';
 import type { z } from 'zod';
 import type { Achievement, Crop, Item, Npc, Quest, ResourceNode, Recipe, Shop, Skill, SkillActivity, TaskTemplate } from './schema.js';
 import { gearItems, gearRecipes, TIER_LEVELS, WOODS } from './gear.js';
-import { brewItems, brewRecipes, herbItems, herbNodes } from './herblore.js';
+import { brewItems, brewRecipes, herbItems, herbNodes, pestleRecipes } from './herblore.js';
 import { WARDEN_CREATURES, wardenItems, wardenRecipes } from './wardenry.js';
+import { taleRecipes } from './unlocks-tales.js';
 import { fishItems, fishingRecipes, fishNodes, rodItems } from './fishing.js';
 import { sanctumItems, sanctumNpcs, sanctumRecipes } from './sanctum.js';
 
@@ -243,9 +244,10 @@ export const recipes: In<typeof Recipe>[] = [
   { key: 'smelt_bellows_blacksteel', skill: 'smithing', station: 'bellows', level: 30, xp: 68, inputs: [{ item: 'iron_ore', qty: 2 }, { item: 'coal', qty: 4 }], output: { item: 'blacksteel_bar', qty: 2 }, tool: 'tongs' },
   ...fishingRecipes,
   ...magicRecipes,
-  ...brewRecipes,
+  ...brewRecipes, ...taleRecipes,
   ...sanctumRecipes,
   ...wardenRecipes,
+  ...pestleRecipes,
 ];
 
 /** Crops for the Farming skill: sow the seed in a patch, wait, harvest. Times are real minutes — farming is the slow skill. */

@@ -102,7 +102,7 @@ export function makeBeltUI(h) {
 
   /* ---------- using a tool ---------- */
   function use(id) {
-    const s = slots().find((x) => x.id === id);
+    const s = [...slots(), ...h.earned()].find((x) => x.id === id);
     if (!s) return;
     last = id;
     glow();
@@ -115,6 +115,11 @@ export function makeBeltUI(h) {
     if (id === 'tinderbox') {
       const slot = bestLogs(h.inv(), h.fireLevel, h.level('firemaking'));
       return slot < 0 ? say('you carry no logs you can light yet.') : h.light(slot);
+    }
+    if (id === 'pestle') {
+      const ground = h.recipes.filter((r) => r.station === 'pestle');
+      const got = h.inv().find((x) => x && ground.some((r) => r.inputs[0].item === x.id));
+      return got ? h.openBench(got.id) : say('carry three of a herb and four glass vials to grind them.');
     }
     const item = benchItem(id, h.recipes, h.inv(), h.level);
     if (item) return h.openBench(item);
@@ -134,7 +139,7 @@ export function makeBeltUI(h) {
 
   function openPanel() {
     h.setCtx('toolbelt');
-    const all = slots(), main = all.filter((s) => BELT_SLOTS.some((b) => b.id === s.id)), fish = all.filter((s) => BELT_FISHING.some((b) => b.id === s.id));
+    const own = h.earned(), all = [...slots(), ...own], main = all.filter((s) => BELT_SLOTS.some((b) => b.id === s.id)), fish = all.filter((s) => BELT_FISHING.some((b) => b.id === s.id) || own.includes(s));
     const sel = all.find((s) => s.id === picked) ?? all[0];
     h.dialog(`<h2 id="bt-title">Toolbelt</h2><p class="bt-sub">Tools you always have to hand</p>
       <div class="bt-inner"><p class="bt-auto"><span class="bt-tick" aria-hidden="true">✓</span> Auto-use: always on</p>

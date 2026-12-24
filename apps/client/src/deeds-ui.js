@@ -1,11 +1,11 @@
 // The quest half of the journal: what each deed needs, ticked against what you hold, a pin for every
 // step, and the conversation that starts or finishes one. The server decides everything; this only shows
 // it and asks. game.js hands in the few things only it knows (see `host`).
-import { FINALE_ID, MAX_RENOWN, RENOWN_BY_TIER, UNLOCKS, deedNeeds } from '@hollowmere/game-data';
+import { FINALE_ID, MAX_RENOWN, RENOWN_BY_TIER, UNLOCKS, bulkHandOver, deedNeeds } from '@hollowmere/game-data';
 import './deeds.css';
 
 const TIER = { errand: 'Errand', tale: 'Tale', saga: 'Saga' };
-const WHO = { inn: 'the innkeeper', captain: 'the captain', reeve: 'the Reeve', elder: 'Elder Mabry', smith: 'Brannoc the Smith', wren: 'Wren the Guide', miller: 'the miller', courier: 'the courier', tanner: 'the tanner', fletcher: 'the fletcher', spinner: 'the spinner', shepherd: 'the shepherd', mason: 'the mason', bogwife: 'the bogwife', salter: 'the salter', steelman: 'the steelman', rookkeeper: 'the rook keeper', potter: 'the potter', burner: 'the burner', ostler: 'the ostler', weaver: 'the weaver', boatman: 'the boatman', crofter: 'the crofter', watchman: 'the watchman', slagger: 'the slagger', orchardman: 'the orchardman', trapper: 'the trapper', smuggler: 'the smuggler', sawyer: 'the sawyer', chronicler: 'the Chronicler' };
+const WHO = { apothecary: 'the apothecary', herbalist: 'the herbalist', villager: 'a villager', trader: 'the trader', banker: 'the banker', broker: 'the broker', inn: 'the innkeeper', captain: 'the captain', reeve: 'the Reeve', elder: 'Elder Mabry', smith: 'Brannoc the Smith', wren: 'Wren the Guide', miller: 'the miller', courier: 'the courier', tanner: 'the tanner', fletcher: 'the fletcher', spinner: 'the spinner', shepherd: 'the shepherd', mason: 'the mason', bogwife: 'the bogwife', salter: 'the salter', steelman: 'the steelman', rookkeeper: 'the rook keeper', potter: 'the potter', burner: 'the burner', ostler: 'the ostler', weaver: 'the weaver', boatman: 'the boatman', crofter: 'the crofter', watchman: 'the watchman', slagger: 'the slagger', orchardman: 'the orchardman', trapper: 'the trapper', smuggler: 'the smuggler', sawyer: 'the sawyer', chronicler: 'the Chronicler' };
 const GROUPS = [['active', 'In progress'], ['ready', 'Ready to start'], ['locked', 'Locked'], ['done', 'Completed']];
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -144,8 +144,8 @@ export function makeDeeds(host) {
     const other = '<button data-other>Something else</button>';
     let body, act;
     if (step) {
-      const c = step.check, short = c.kind === 'deliver' && c.items.some((i) => host.carried().reduce((a, [k, n]) => a + (k === i.item ? n : 0), 0) < i.qty);
-      body = `<p class="muted">${esc(q.name)}: ${esc(step.text)}</p>${c.kind === 'deliver' ? `<ul class="dd-ticks">${c.items.map((i) => itemLine(i)).join('')}</ul>` : ''}`;
+      const c = step.check, bulk = c.kind === 'deliver' && bulkHandOver(c.items, (k) => !!GD.itemMap.get(k)?.stackable), short = c.kind === 'deliver' && !bulk && c.items.some((i) => host.carried().reduce((a, [k, n]) => a + (k === i.item ? n : 0), 0) < i.qty);
+      body = `<p class="muted">${esc(q.name)}: ${esc(step.text)}</p>${c.kind === 'deliver' ? `<ul class="dd-ticks">${c.items.map((i) => itemLine(i)).join('')}</ul>${bulk ? '<p class="muted">Too much for one pack, so what is in your bank counts too.</p>' : ''}` : ''}`;
       act = `<button data-deed class="sel"${short ? ' disabled' : ''}>${c.kind === 'deliver' ? 'Hand it over' : 'Tell them'}</button>`;
     } else {
       const ok = state(q) === 'ready';

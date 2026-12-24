@@ -2,10 +2,15 @@ import { z } from 'zod';
 import { Achievement, Crop, Deed, Item, Npc, Quest, ResourceNode, Recipe, Shop, Skill, SkillActivity, TaskTemplate } from './schema.js';
 import * as raw from './data.js';
 import { deeds as rawDeeds } from './deeds.js';
+import { bosses } from './bosses.js';
 import { UNLOCKS } from './unlocks.js';
 import { finaleDeed, finaleItems, finaleReady } from './finale.js';
 
 export * from './schema.js';
+/** A hand-over too big to carry at once (more slots than a pack with tools in it has): what is in the bank counts too. */
+export const bulkHandOver = (items: readonly { item: string; qty: number }[], stackable: (key: string) => boolean) =>
+  items.reduce((a, i) => a + (stackable(i.item) ? 1 : i.qty), 0) > 24;
+
 export { BEFORE_FINALE, CAPE, CAPE_TRIMMED, FINALE_ID, capeFor, finaleReady } from './finale.js';
 export { BOOST_MINUTES, BREWS, HERBS, potionText, type PotionEffect } from './herblore.js';
 export { COURT_DEED, COURT_GUIDE, COURT_HINTS, MAX_RENOWN, RENOWN_BY_TIER, deedNeeds, type DeedNeed, type DeedStanding } from './deeds.js';
@@ -32,7 +37,7 @@ export function loadGameData(more: z.input<typeof Deed>[] = []) {
   /* the last quest and its cape are only in the game once every other quest is */
   const finale = finaleReady(new Set(allDeeds.map((q) => q.id)));
   const items = z.array(Item).parse(finale ? [...raw.items, ...finaleItems] : raw.items);
-  const npcs = z.array(Npc).parse(raw.npcs);
+  const npcs = z.array(Npc).parse([...raw.npcs, ...bosses]);
   const nodes = z.array(ResourceNode).parse(raw.nodes);
   const recipes = z.array(Recipe).parse(raw.recipes);
   const activities = z.array(SkillActivity).parse(raw.activities);
@@ -114,3 +119,4 @@ export function loadGameData(more: z.input<typeof Deed>[] = []) {
 }
 export type GameData = ReturnType<typeof loadGameData>;
 export { BELL_ODDS, BLOCK_COST, CONTRACT_DROPS, ELDER_ODDS, MANTLE_LEVEL, MASTERS, MASTER_DROPS, SATCHEL_SIZE, SIGNATURE, SKIP_COST, WARDEN_BOSSES, WARDEN_CREATURES, masterOf, streakMultiplier, targetOf, type Master, type MasterId, type PerkId, type Target } from './wardenry.js';
+export { taleUnlocks, taleRecipes } from './unlocks-tales.js';

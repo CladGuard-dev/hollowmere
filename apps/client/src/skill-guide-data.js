@@ -29,7 +29,7 @@ export function stationSpec(r) {
   return r.station === 'shrine' ? { t: 'shrine', k: r.shrine } : { t: r.station };
 }
 export const STATION_NAME = { furnace: 'a furnace', anvil: 'an anvil', range_or_fire: 'a cooking range or your own fire', ground: 'any open ground', pack: 'anywhere, from your pack', altar: 'an arcane altar', loom: 'a loom', shrine: 'an elemental shrine',
-  ...Object.fromEntries(UNLOCKS.filter((u) => u.kind === 'station').map((u) => [u.key, `${u.label.replace(/^The/, 'the')}, once its quest is done`])) };
+  ...Object.fromEntries(UNLOCKS.filter((u) => u.kind === 'station' || u.kind === 'belt').map((u) => [u.key, `${u.label.replace(/^The/, 'the')}, once its quest is done`])) };
 
 const MATERIALS = { metal: METALS, wood: WOODS, hide: HIDES, fabric: FABRICS };
 /** What a piece is made of, if its name starts with a tier material ("Tin ...", "Black Steel ..."). */
@@ -134,7 +134,7 @@ export function makeGuideData(GD, teleports = []) {
   const price = (k) => shop?.stock.find((e) => e.item === k)?.price ?? null;
   const madeBy = new Map(), droppedBy = new Map(), nodeFor = new Map();
   for (const r of GD.recipes) if (r.output) (madeBy.get(r.output.item) ?? madeBy.set(r.output.item, []).get(r.output.item)).push(r);
-  for (const n of GD.npcs) for (const d of n.drops) (droppedBy.get(d.item) ?? droppedBy.set(d.item, []).get(d.item)).push({ npc: n, ...d });
+  for (const n of GD.npcs.filter((x) => !x.quest)) for (const d of n.drops) (droppedBy.get(d.item) ?? droppedBy.set(d.item, []).get(d.item)).push({ npc: n, ...d });
   for (const n of GD.nodes) nodeFor.set(n.product, n);
   nodeFor.set('rough_gem', null);
 

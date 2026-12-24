@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { courtyardOf, inCourtyard,
-  World, decodeWorld, encodeWorld, generateWorld, inDeepwild, deepwildLevel, spawnMonsters, GENTLE_RADIUS, TILE, inSanctum, WORLD_W, WORLD_H,
+  LAIRS, World, decodeWorld, encodeWorld, generateWorld, inDeepwild, deepwildLevel, spawnMonsters, GENTLE_RADIUS, TILE, inSanctum, WORLD_W, WORLD_H,
   type GeneratedWorld, type MonsterKind, type MonsterSpawn,
 } from '../src/index.js';
 import { loadWorld, readWorldFile } from '../dist/node.js';
@@ -374,5 +374,18 @@ describe("Wayfarer's Reach", () => {
       expect(path, name).not.toBeNull();
       expect(path!.length, name).toBeLessThanOrEqual(18);
     }
+  });
+});
+
+describe('quest bosses', () => {
+  it('each stands once, in its lair', () => {
+    const spawns = spawnMonsters(w);
+    for (const l of LAIRS) expect(spawns.filter((m) => m.kind === l.kind), l.kind).toHaveLength(1);
+  });
+
+  it('no tree stands near enough to hide one', () => {
+    for (const m of spawnMonsters(w).filter((s) => LAIRS.some((l) => l.kind === s.kind)))
+      for (let dy = -8; dy <= 8; dy++) for (let dx = -8; dx <= 8; dx++)
+        if (dx * dx + dy * dy <= 64) expect(['tree', 'deadtree'], `${m.kind} ${dx},${dy}`).not.toContain(w.object(m.x + dx, m.y + dy)?.t);
   });
 });

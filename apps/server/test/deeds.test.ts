@@ -3,7 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import { readFileSync } from 'node:fs';
 import { xpForLevel } from '@hollowmere/shared';
 import { MAX_RENOWN, RENOWN_BY_TIER, SkillId, UNLOCKS, deedNeeds, loadGameData, rawGoods } from '@hollowmere/game-data';
-import { World, courtyardOf, inCourtyard, spawnMonsters } from '@hollowmere/world';
+import { World, courtyardOf, inCourtyard, spawnMonsters, raiseSovereign } from '@hollowmere/world';
 import { RUN_ENERGY_MAX, type ServerPacket } from '@hollowmere/shared';
 import { createDb } from '../src/db/client.js';
 import { accounts, characterCounters, characterDeeds, characterSkills, characters, itemSlots, renownGatePasses } from '../src/db/schema.js';
@@ -16,6 +16,7 @@ import { createItemService } from '../src/items/service.js';
 const data = loadGameData();
 const SKILLS = SkillId.options;
 const world = new World();
+if (data.finale) raiseSovereign(world);
 const { db, sql, close } = createDb(process.env.DATABASE_URL!);
 const items = createItemService(db, data);
 const progress = createProgressService(db);
@@ -216,8 +217,8 @@ describe('the starter courtyard for an older character', () => {
 });
 
 describe('the short quests and what they open', () => {
-  const errands = ['E01', 'E10', 'E29', 'E04', 'E14', 'E27', 'E36', 'E12', 'E22', 'E11', 'E06', 'E08', 'E09', 'E13', 'E15', 'E16', 'E17', 'E18', 'E20', 'E21', 'E24', 'E25', 'E26', 'E28', 'E30', 'E31', 'E33', 'E34', 'E37', 'E38', 'E39', 'E40'];
-  const all = { cooking: 30, woodcutting: 25, mining: 25, crafting: 25, fletching: 20, smithing: 25, fishing: 20, firemaking: 30, farming: 30, magic: 30, attack: 30, strength: 30, defence: 30, hitpoints: 30 };
+  const errands = ['E01', 'E10', 'E29', 'E04', 'E14', 'E27', 'E36', 'E12', 'E22', 'E11', 'E06', 'E08', 'E09', 'E13', 'E15', 'E16', 'E17', 'E18', 'E20', 'E21', 'E24', 'E25', 'E26', 'E28', 'E30', 'E31', 'E33', 'E34', 'E37', 'E38', 'E39', 'E40', 'E19', 'E35'];
+  const all = { cooking: 30, woodcutting: 25, mining: 25, crafting: 25, fletching: 20, smithing: 25, fishing: 20, firemaking: 30, farming: 30, magic: 30, attack: 30, strength: 30, defence: 30, hitpoints: 30, herblore: 30 };
   const workplace = (key: string) => {
     for (let y = 0; y < world.H; y++) for (let x = 0; x < world.W; x++) if (world.object(x, y)?.t === 'works' && world.object(x, y)!.k === key) return { tile: y * world.W + x, x, y };
     throw new Error(`no ${key} in the world`);
@@ -232,15 +233,18 @@ describe('the short quests and what they open', () => {
   const said = (pl: Awaited<ReturnType<typeof play>>) => (pl.got.filter((x) => x.t === 'msg').at(-1) as { text: string } | undefined)?.text ?? '';
   const finish = async (id: number, deed: string) => db.insert(characterDeeds).values({ characterId: id, deed, step: data.deedMap.get(deed)!.steps.length, base: 0, done: true });
 
+  /** Everything a quest opens that stands somewhere; a belt tool has no place. */
+  const PLACED = UNLOCKS.filter((u) => u.kind !== 'belt');
+
   it('every workplace stands in the world, on ground you can walk up to', () => {
-    for (const u of UNLOCKS) {
+    for (const u of PLACED) {
       const w = workplace(u.key);
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (dx || dy) expect(world.passable(w.x + dx, w.y + dy), `${u.key} ${dx},${dy}`).toBe(true);
     }
     expect(spawnMonsters(world).filter((m) => m.kind === 'cellar_rat')).toHaveLength(6);
     // nobody should be killed on the way to use what they earned
     const fierce = spawnMonsters(world).filter((m) => data.npcs.find((n) => n.key === m.kind)?.aggressive);
-    for (const u of UNLOCKS) {
+    for (const u of PLACED) {
       const w = workplace(u.key);
       expect(fierce.filter((m) => Math.max(Math.abs(m.x - w.x), Math.abs(m.y - w.y)) <= 6).map((m) => m.kind), u.key).toEqual([]);
     }
@@ -267,7 +271,7 @@ describe('the short quests and what they open', () => {
   it('keeps every workplace shut until its quest is done', async () => {
     const who = await character({}, [['potato', 1], ['potato', 1], ['coins', 5]]);
     const pl = await play(who, world.spawn);
-    for (const u of UNLOCKS) {
+    for (const u of PLACED) {
       await tap(pl, u.key);
       expect(said(pl), u.key).toContain('is not yours to use');
       expect({ x: pl.p.x, y: pl.p.y }, u.key).toEqual(by(workplace(u.key)));
@@ -279,6 +283,23 @@ describe('the short quests and what they open', () => {
     expect(said(pl)).toContain('is not yours to use');
     expect(pl.has('potato')).toBe(2);
     await pl.quit();
+  });
+
+  it('grinds with the pestle anywhere, but only once its quest is done', async () => {
+    const pack: [string, number][] = [['herb_marshwort', 1], ['herb_marshwort', 1], ['herb_marshwort', 1], ['glass_vial', 4]];
+    const who = await character(all, pack);
+    const pl = await play(who, world.spawn);
+    const grind = async () => { gp.handle(pl.p, { t: 'make', seq: 1, recipe: 'grind_marshwort_draught' }); await gp.idle(); await gp.idle(); };
+    await grind();
+    expect(said(pl)).toContain('is not yours to use');
+    expect(pl.has('herb_marshwort')).toBe(3);
+    await pl.quit();
+    await finish(who.id, 'E35');
+    const again = await play(who, world.spawn);
+    gp.handle(again.p, { t: 'make', seq: 1, recipe: 'grind_marshwort_draught' });
+    await gp.idle(); await gp.idle();
+    expect([again.has('marshwort_draught'), again.has('herb_marshwort'), again.has('glass_vial')]).toEqual([4, 0, 0]);
+    await again.quit();
   });
 
   it('opens the hopper, the crock once a day, the cellar and the gap', async () => {

@@ -6,14 +6,19 @@
  * - bank: opens the character's own bank.
  * - passage: two ends share the deed; going through one puts you beside the other.
  * - claim: hands out `item` × `qty` once a day (UTC).
+ * - belt: no place in the world. A tool that stays on the toolbelt; recipes whose `station` is the key are made
+ *   from the pack, anywhere.
  *
  * Nothing here takes away anything anyone could already do.
  */
+import { taleUnlocks } from './unlocks-tales.js';
+
 export type Unlock = { key: string; deed: string; label: string; text: string; examine: string } & (
   | { kind: 'station'; skill: string; as?: 'anvil' | 'loom' }
   | { kind: 'bank' }
   | { kind: 'passage'; to: string; arrive: string }
   | { kind: 'claim'; item: string; qty: number }
+  | { kind: 'belt' }
 );
 
 export const UNLOCKS: readonly Unlock[] = [
@@ -57,5 +62,9 @@ export const UNLOCKS: readonly Unlock[] = [
   { key: 'bellows', deed: 'E39', kind: 'station', skill: 'smithing', label: 'The hearthkeeper\'s forge', text: 'The hearthkeeper\'s forge in Embervale: smelts black steel two bars at a time', examine: 'A small furnace with great patched bellows.' },
   { key: 'beacon', deed: 'E40', kind: 'passage', to: 'gate_beacon', arrive: 'The light sets you down at the south Deepwild gate.', label: 'The warded beacon', text: 'The warded beacon from Thistlecombe to the south Deepwild gate and back', examine: 'A ward stone with two orbs set in it, one hot, one wet.' },
   { key: 'gate_beacon', deed: 'E40', kind: 'passage', to: 'beacon', arrive: 'The light takes you back to Thistlecombe.', label: 'The warded beacon', text: '', examine: 'A ward stone with two orbs set in it, one hot, one wet.' },
+  { key: 'basin_rack', deed: 'E19', kind: 'claim', item: 'glass_vial', qty: 10, label: 'The decanting rack', text: 'Ten washed glass vials a day from the apothecary\'s basin and rack in Thistlecombe', examine: 'A stone basin, a dripping tap and rows of upturned glass.' },
+  { key: 'pestle', deed: 'E35', kind: 'belt', label: 'The pestle and mortar', text: 'A pestle and mortar on your toolbelt: grind three herbs into four draughts, anywhere', examine: 'A stone mortar, stained black.' },
+  ...taleUnlocks,
+
 ];
 export const unlockMap: ReadonlyMap<string, Unlock> = new Map(UNLOCKS.map((u) => [u.key, u]));

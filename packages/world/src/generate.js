@@ -104,7 +104,14 @@ const WORKS=[
   works('reed_dugout','Reedholm',-10,-3),works('moss_dugout','Mossbank',6,-4),works('soil_bed','Mossbank',-5,4),works('kestrel_ladder','Kestrelgate',-19,0),works('bracken_ladder','Brackenford',0,18),works('east_anvil','Cinderlea',13,-4),works('orchard_gate','Aldermere',-19,2),works('orchard_far','Stonereach',0,-19),works('depot','Stonereach',-12,13),works('traps','Reedholm',7,8),works('dusk_crevice','Duskwater',-18,4),works('gorse_crevice','Gorsefield',5,-6),works('planer','Gorsefield',-6,4),works('kiln','Embervale',-6,8),
   npcAt('bogwife','Sunniva Bog','Mossbank',5,5),  npcAt('salter','Gudge the Salter','Duskwater',7,6),  npcAt('steelman','Osric Scrap','Varnholt',-6,8),  npcAt('rookkeeper','Nan Rook','Kestrelgate',7,4),  npcAt('potter','Ysolde the Potter','Aldermere',7,5),  npcAt('burner','Black Tam','Cinderlea',-5,-4),  npcAt('ostler','Garth the Ostler','Gorsefield',4,4),  npcAt('weaver','Blind Edda','Reedholm',-6,6),  npcAt('mason','Hulda the Mason','Stonereach',6,5),
   works('bog_cut','Mossbank',6,7),works('smokehouse','Duskwater',9,6),works('basin_recycle','Varnholt',-8,8),works('wall_walk','Kestrelgate',19,0),works('owl_stair','Owlbrook',0,-6),works('clay_pit','Aldermere',9,6),works('charcoal_kiln','Cinderlea',-7,-4),works('strongroom','Gorsefield',6,5),works('sedge_loom','Reedholm',-8,6),works('grinder','Stonereach',8,6),works('compost','Aldermere',-9,5),works('bellows','Embervale',7,7),works('beacon','Thistlecombe',7,-6),
-  works('gate_beacon','Thistlecombe',0,GATE_Y)];
+    npcAt('apothecary','Mistress Yeld','Thistlecombe',5,6),works('basin_rack','Thistlecombe',7,7),npcAt('herbalist','Old Sorrel','Larkhollow',6,-4),
+  works('gate_beacon','Thistlecombe',0,GATE_Y),
+  /* what the medium and long quests open (game-data unlocks-tales.ts) */
+  ...[['coal_truck','Cinderlea',6,6],['steam_hammer','Cinderlea',-7,5],['infernal_basin','Cinderlea',8,-6],['brewery','Thistlecombe',8,-8],['granite_basin','Stonereach',7,5],
+    ['keep_net','Reedholm',6,7],['strongbox','Reedholm',-7,6],['reed_jetty','Reedholm',-8,-5],['mushroom_cave','Mossbank',6,-6],['seam','Embervale',6,6],['yew_stack','Varnholt',8,7],['sluice','Varnholt',-8,6],
+    ['poacher_stash','Aldermere',7,-8],['herb_patch','Aldermere',-9,-6],['fletch_depot','Aldermere',9,6],['alder_mooring','Aldermere',-9,8],['silo','Gorsefield',6,5],['vial_rack','Fernwick',-10,3],
+    ['freight_depot','Kestrelgate',8,6],['munitions','Kestrelgate',-8,6],['outpost_vault','Kestrelgate',-30,-188],['backroom_vault','Larkhollow',8,-6],['silk_loom','Larkhollow',-8,6],
+    ['spirit_pier','Duskwater',7,7],['mooring_pier','Duskwater',-8,7]].map(([k,home,dx,dy])=>works(k,home,dx,dy))];
 /* rats come up behind the Thistlecombe tavern */
 export const CELLAR_RATS={home:'Thistlecombe',at:[[-12,9],[-11,10],[-13,8],[-10,11],[-12,11],[-14,10]]};
 
@@ -587,6 +594,18 @@ reach=flood(W,H,tiles,obj,START.x,START.y+2);
 /* what the courtyard was laid over, so that wild creatures can still be placed as if it were not there */
 const oldReach=flood(W,H,oldTiles,oldObj,START.x,START.y+2),beforeCourt=[];
 for(let i=0;i<W*H;i++)if(tiles[i]!==oldTiles[i]||obj[i]!==oldObj[i]||reach[i]!==oldReach[i])beforeCourt.push([i,oldTiles[i],oldObj[i]||null,oldReach[i]]);
+/* ---------- the ground round each quest boss ---------- */
+/* Trees within LAIR_CLEAR tiles of a lair are felled, so the boss can be seen and tapped. These are the tiles the
+   bosses stand on (world/src/lairs.ts), from their settlement's middle; a test checks the two agree. The felled
+   trees go in beforeCourt, so creatures are still placed as if they stood and none of them moves. */
+{const LAIR_GROUND=[['Pebblecross',-51,36],['Thistlecombe',44,-40],['Stonereach',45,23],['Varnholt',-44,34],['Cinderlea',41,-34],['Reedholm',-40,-34],['Aldermere',50,33],['Gorsefield',-36,-38],['Fernwick',40,32],['Larkhollow',-39,39],['Kestrelgate',47,-37],['Thistlecombe',-46,-36],['Duskwater',-34,44],['Kestrelgate',-60,-250],['Kestrelgate',85,-306],['Mossbank',-43,32]],LAIR_CLEAR=8;
+  const felled=[],was=reach;
+  for(const[home,dx,dy]of LAIR_GROUND){const s=byName(home);if(!s)continue;const cx=s.x+dx,cy=s.y+dy;
+    for(let j=-LAIR_CLEAR;j<=LAIR_CLEAR;j++)for(let i=-LAIR_CLEAR;i<=LAIR_CLEAR;i++){const x=cx+i,y=cy+j;if(i*i+j*j>LAIR_CLEAR*LAIR_CLEAR||!inb(x,y))continue;const o=obj[id(x,y)];
+      if(o&&(o.t==='tree'||o.t==='deadtree')){felled.push([id(x,y),o]);obj[id(x,y)]=null}}}
+  reach=flood(W,H,tiles,obj,START.x,START.y+2);
+  const kept=new Set(beforeCourt.map(b=>b[0])),gone=new Map(felled);
+  for(let i=0;i<W*H;i++)if(!kept.has(i)&&(gone.has(i)||reach[i]!==was[i]))beforeCourt.push([i,tiles[i],gone.get(i)||obj[i]||null,was[i]])}
 const regions=[...areas.map(a=>({kind:a.k,name:a.name,x:a.x,y:a.y})),...LABELS.map(([kind,x,y,name])=>({kind,name,x:X(x),y:Y(y)}))];
 const lw=Math.ceil(W/LAND_STEP),lh=Math.ceil(H/LAND_STEP),coarse=new Float32Array(lw*lh);
 for(let y=0;y<lh;y++)for(let x=0;x<lw;x++)coarse[y*lw+x]=Math.round(Math.max(0,Math.min(1,land[id(Math.min(W-1,x*LAND_STEP),Math.min(H-1,y*LAND_STEP))]))*255)/255;

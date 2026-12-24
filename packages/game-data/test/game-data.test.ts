@@ -155,6 +155,8 @@ describe('game data', () => {
       aurelia: 3556, vaelen: 3556, caelor: 3088, solari_zealot: 80, umbral_zealot: 80, tempest_zealot: 80 };
     for (const n of d.npcs) {
       const value = n.drops.reduce((a, x) => a + x.chance * (x.min + x.max) / 2 * it_(x.item).value, 0);
+      // A quest boss stays killable once its quest is done, so it may never pay better than the hardest ordinary creature.
+      if (n.quest) { expect(value, n.key).toBeLessThanOrEqual(BEFORE.void_beast!); continue; }
       // a creature added later has no line here: give it one
       expect(Math.abs(value / BEFORE[n.key]! - 1), `${n.key}: ${value.toFixed(1)}`).toBeLessThanOrEqual(0.03);
     }
@@ -234,5 +236,26 @@ describe('nothing a quest opens can be looped', () => {
     };
     for (const from of new Set(edges.map((e) => e.from))) walk(from, from, 1, [from]);
     expect(gaining).toEqual([]);
+  });
+});
+
+describe('the workplaces the tales and sagas open', () => {
+  const data = loadGameData();
+  const opened = data.recipes.filter((r) => ['infernal_basin', 'steam_hammer', 'silk_loom', 'fletch_depot'].includes(r.station));
+  const usual = (item: string) => data.recipes.find((r) => r.output?.item === item && ['furnace', 'loom', 'pack'].includes(r.station))!;
+
+  it('never teaches more for each thing made than the ordinary way', () => {
+    expect(opened.length).toBeGreaterThan(0);
+    for (const r of opened) {
+      const u = usual(r.output!.item);
+      expect(r.xp / r.output!.qty, r.key).toBeLessThanOrEqual(u.xp / u.output!.qty);
+    }
+  });
+
+  it('smelts in bulk at the furnace price, so no ore or coal is saved', () => {
+    for (const r of opened.filter((r) => r.skill === 'smithing')) {
+      const u = usual(r.output!.item);
+      expect(r.inputs, r.key).toEqual(u.inputs.map((i) => ({ item: i.item, qty: i.qty * r.output!.qty })));
+    }
   });
 });

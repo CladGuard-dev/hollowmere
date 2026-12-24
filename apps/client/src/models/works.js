@@ -10,7 +10,36 @@ export function worksModel(key, { g, addM, Bx, Cy, std }) {
     add(Cy(.35, .35, .02, 10), liquid, 0, .61, 0);
   };
   const posts = (w, h, mat) => { for (const x of [-w, w]) add(Bx(.1, h, .1), mat, x, h / 2, 0); };
-  if (key === 'hopper') {
+  // The later quests' places borrow a shape that suits what they are.
+  key = { coal_truck: 'truck', steam_hammer: 'anvil', infernal_basin: 'basin', brewery: 'stack', granite_basin: 'truck', keep_net: 'pier_net', strongbox: 'chests',
+    reed_jetty: 'pier', spirit_pier: 'pier', mooring_pier: 'pier', alder_mooring: 'pier', mushroom_cave: 'cellar', seam: 'truck', yew_stack: 'logs', sluice: 'pier_net',
+    poacher_stash: 'stack', herb_patch: 'bed', fletch_depot: 'bench', silo: 'silo', vial_rack: 'stack', freight_depot: 'chests', munitions: 'stack',
+    outpost_vault: 'chests', backroom_vault: 'chests', silk_loom: 'wheel' }[key] ?? key;
+  if (key === 'truck') {
+    add(Bx(.82, .34, .52), rust, 0, .34, 0); add(Bx(.88, .06, .58), iron, 0, .53, 0);
+    for (const x of [-.28, .28]) for (const z of [-.3, .3]) add(Cy(.12, .12, .07, 10), iron, x, .13, z).rotation.x = Math.PI / 2;
+    for (let i = 0; i < 7; i++) add(Bx(.2, .16, .18), i % 2 ? dark : std(0x141418, .7), -.28 + (i % 4) * .19, .6 + (i > 3 ? .08 : 0), (i > 3 ? -.06 : .08)).rotation.y = i;
+  } else if (key === 'anvil') {
+    add(Bx(.7, .2, .5), stone, 0, .1, 0); add(Bx(.4, .22, .3), iron, 0, .31, 0); posts(.4, 1.3, dark); add(Bx(.9, .1, .14), dark, 0, 1.3, 0);
+    add(Cy(.06, .06, .5, 8), pale, 0, 1.02, 0); add(Bx(.34, .2, .28), iron, 0, .72, 0);
+  } else if (key === 'stack') {
+    for (const [x, y, z] of [[-.22, .18, 0], [.24, .18, .06], [0, .52, .02]]) { add(Bx(.4, .34, .4), wood, x, y, z); add(Bx(.42, .05, .42), iron, x, y, z); }
+  } else if (key === 'chests') {
+    add(Bx(.62, .34, .42), dark, -.08, .17, 0); add(Bx(.66, .1, .46), wood, -.08, .39, 0); add(Bx(.08, .14, .04), iron, -.08, .28, .23);
+    add(Bx(.3, .26, .3), dark, .34, .13, .12); for (const x of [-.32, .16]) add(Bx(.05, .46, .48), iron, x, .23, 0);
+  } else if (key === 'pier' || key === 'pier_net') {
+    for (let i = 0; i < 5; i++) add(Bx(.16, .06, .8), i % 2 ? wood : dark, -.36 + i * .18, .26, 0);
+    for (const x of [-.4, .4]) for (const z of [-.36, .36]) add(Cy(.05, .06, .6, 6), dark, x, .3, z);
+    if (key === 'pier') { add(Cy(.04, .04, .7, 6), dark, .4, .75, -.36); add(Bx(.1, .12, .1), std(0x8a6a30, .5), .4, 1.14, -.36); }
+    else { add(Bx(.5, .08, .5), water, -.05, .32, 0); for (let i = 0; i < 4; i++) add(Bx(.54, .012, .012), pale, -.05, .38, -.2 + i * .13); }
+  } else if (key === 'logs') {
+    for (const [x, y] of [[-.26, .14], [.02, .14], [.3, .14], [-.12, .37], [.16, .37], [.02, .59]]) add(Cy(.13, .13, .8, 8), wood, x, y, 0).rotation.x = Math.PI / 2;
+  } else if (key === 'bed') {
+    for (const [x, z, w, d] of [[0, -.4, .9, .08], [0, .4, .9, .08], [-.43, 0, .08, .76], [.43, 0, .08, .76]]) add(Bx(w, .24, d), stone, x, .12, z);
+    add(Bx(.78, .1, .72), dark, 0, .06, 0); for (let i = 0; i < 9; i++) add(Cy(.001, .06, .24, 5), std(0x3f5230, .9), -.22 + (i % 3) * .22, .22, -.2 + Math.floor(i / 3) * .2);
+  } else if (key === 'silo') {
+    add(Cy(.36, .4, 1.1, 10), wood, 0, .55, 0); for (const y of [.2, .9]) add(Cy(.405, .405, .05, 10), iron, 0, y, 0); add(Cy(.02, .44, .36, 10), dark, 0, 1.28, 0);
+  } else if (key === 'hopper') {
     add(Cy(.34, .42, .42, 8), rust, 0, .21, -.05); add(Bx(.2, .18, .06), dark, 0, .18, .34);
     posts(.34, 1.1, dark);
     add(Cy(.34, .09, .42, 4), wood, 0, .92, -.05).rotation.y = Math.PI / 4; add(Bx(.82, .07, .08), dark, 0, 1.16, -.05);
@@ -18,6 +47,12 @@ export function worksModel(key, { g, addM, Bx, Cy, std }) {
   } else if (key === 'crock') {
     add(Bx(.7, .34, .5), dark, 0, .17, 0); add(Cy(.22, .27, .36, 10), std(0x7a5236, .8), 0, .52, 0);
     add(Cy(.25, .25, .06, 10), pale, 0, .73, 0); add(Bx(.08, .06, .08), wood, 0, .79, 0);
+  } else if (key === 'basin_rack') {
+    add(Bx(.42, .44, .46), stone, -.24, .22, 0); add(Bx(.34, .03, .38), water, -.24, .45, 0);
+    add(Bx(.05, .42, .05), iron, -.24, .66, -.2); add(Bx(.05, .05, .18), iron, -.24, .86, -.12);
+    for (const x of [.12, .5]) add(Bx(.05, .86, .08), dark, x, .43, 0);
+    const glass = std(0x9ab4b8, .15);
+    for (const y of [.34, .7]) { add(Bx(.44, .04, .26), wood, .31, y, 0); for (const x of [.2, .31, .42]) { add(Cy(.042, .048, .12, 6), glass, x, y + .08, .02); add(Cy(.016, .016, .06, 5), glass, x, y + .17, .02); } }
   } else if (key === 'cellar') {
     add(Bx(.94, .2, .82), stone, 0, .1, 0);
     for (const x of [-.21, .21]) { add(Bx(.4, .08, .72), wood, x, .25, 0); for (const z of [-.22, .22]) add(Bx(.41, .02, .07), iron, x, .3, z); add(Bx(.06, .04, .14), iron, x * .25, .31, 0); }
