@@ -90,7 +90,7 @@ main{flex:1;padding:34px 0 50px}
 @media(max-width:900px){
  .homegrid{grid-template-columns:1fr}.side{display:none}.shots{grid-template-columns:repeat(2,1fr)}.paper .news{grid-template-columns:1fr}.news article{display:grid;grid-template-columns:120px 1fr;column-gap:16px;align-items:start}.news article img{aspect-ratio:1;grid-row:1/9}.news h3{margin-top:0}
  body.stonewall{background:var(--bg)}
- .btn.menu{display:inline-flex}.nav{display:none}.nav.open{display:block}.nav.open ul{display:grid;grid-template-columns:1fr 1fr}.nav a{border-bottom:1px solid #6b4d2a88;margin:0}
+ .btn.menu{display:inline-flex}.nav{display:none}.nav.open{display:block}.nav.open ul{display:grid;grid-template-columns:1fr 1fr}.nav a{border-bottom:1px solid #6b4d2a88;margin:0}.nav.open li:last-child:nth-child(odd){grid-column:1/-1}.nav.open a[aria-current]{border-bottom-color:#6b4d2a88;background:#0006;box-shadow:inset 4px 0 0 var(--gold)}.home .nav.open{padding-top:18px}
  .home .head{height:170px;background-position:center bottom}.band{height:32px}
 }
 @media(max-width:560px){body{font-size:17px}.wrap{width:calc(100% - 24px)}main{padding-top:24px}.acts{grid-template-columns:1fr;gap:10px}.acts .btn{min-height:60px}.panel{padding:24px 16px}.panel::before,.hero::before{border-width:34px;border-image-width:34px}.hero{border-width:10px;background-image:linear-gradient(#0a081299,#0a081233 45%,#0a081288),url(/site/village-tall.webp)}.home .head{height:150px}.live .long{display:none}}
