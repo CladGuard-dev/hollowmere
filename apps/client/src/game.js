@@ -41,6 +41,7 @@ import { interiors } from './models/interiors.js';
 import { hallModels } from './models/hall.js';
 import { createRevel } from './revel.js';
 import { sanctumZone } from '@hollowmere/world';
+import { makeSFX } from './sfx.js';
 import { makeSanctumArt, makeSanctumAir, makeWarnings, makeSpecialButton } from './sanctum.js';
 import './sanctum.css';
 import { createFair } from './fair.js';
@@ -336,7 +337,7 @@ const H_={
 tree(o,a){const d=TREE[legacyTreeKind(o.k)];if(S.tools.hatchet<0)return msg('You need a hatchet on your belt to chop trees. Traders sell worn hatchets.','bad'),stop();if(L('woodcutting')<d.req)return msg(`You need Woodcutting ${d.req} to chop this.`,'bad'),stop();
   if(!canAdd(d.log))return msg('Your pack is full.','bad'),stop();
   if(a.t===1)msg('You swing your hatchet at the tree.');
-  if(a.t%4===0&&Math.random()<Math.min(.95,.3+(L('woodcutting')-d.req)*.03+S.tools.hatchet*.14)){add(d.log);paidOff();xp('woodcutting',d.xp);E('log_'+d.log);rollRare('wc');msg(`You get some ${I[d.log].n.toLowerCase()}.`);if(Math.random()<1/80){const c=R(15,60);add('coins',c);msg(`A bird's nest tumbles down. Inside are ${c} coins!`,'good')}if(Math.random()<d.dep){deplete(a.x,a.y,o,'stump',d.resp);stop()}}},
+  if(a.t%4===0&&Math.random()<Math.min(.95,.3+(L('woodcutting')-d.req)*.03+S.tools.hatchet*.14)){add(d.log);paidOff();xp('woodcutting',d.xp);E('log_'+d.log);rollRare('wc');msg(`You get some ${I[d.log].n.toLowerCase()}.`);if(Math.random()<1/80){const c=R(15,60);add('coins',c);msg(`Your hatchet breaks open a hollow in the trunk. Someone's hidden purse drops out: ${c} coins.`,'good')}if(Math.random()<d.dep){deplete(a.x,a.y,o,'stump',d.resp);stop()}}},
 rock(o,a){const d=ROCK[legacyRockKind(o.k)];if(S.tools.pick<0)return msg('You need a pickaxe on your belt to mine. Ask a smith or buy one from a trader.','bad'),stop();if(L('mining')<d.req)return msg(`You need Mining ${d.req} to mine this.`,'bad'),stop();
   if(!canAdd(d.ore))return msg('Your pack is full.','bad'),stop();
   if(a.t===1)msg('You swing your pickaxe at the rock.');
@@ -384,10 +385,10 @@ works(o){stop();const u=unlockMap.get(o.k);if(!u)return;if(!NET.online)return ms
   if(!deedsUI.done(u.deed))return msg(`${u.label} is not yours to use. Finish ${GD.deedMap.get(u.deed).name} first.`,'bad');openStation(u.as||u.key)},
 logpile(o){stop();msg('Split logs, stacked to season.')},
 lamp(o){stop();msg('A lamppost. Its lantern is lit at dusk.')},
-booth(o){stop();msg('A broker booth of the Grand Trade Exchange. The brokers trade here when you play online.')},
+booth(o){stop();msg('A broker booth of the Exchange. The brokers trade here when you play online.')},
 patch(o){stop();msg('Farming patches are tended in the online world.')},
-arch(o){stop();msg('A stone archway into the Grand Trade Exchange.')},
-archpost(o){stop();msg('A stone archway into the Grand Trade Exchange.')},
+arch(o){stop();msg('A stone archway into the Exchange.')},
+archpost(o){stop();msg('A stone archway into the Exchange.')},
 well(){stop();msg('Cool, clear water. You feel refreshed.');if(S.hp<maxHp()){S.hp=Math.min(maxHp(),S.hp+2);dirty=true}},fountain(){stop();msg('Coins glint at the bottom of the fountain. Someone made a wish here.')},
 stump(){stop();msg('Only a stump is left. It will grow back soon.')},
 ruin(){stop();msg('A broken wall, cold to the touch. Whoever built here is long gone.')},deadtree(){stop();msg('The wood is grey and hollow. Nothing worth the axe.')},
@@ -641,7 +642,7 @@ function render(){hud();magicUI?.refresh();$('ptn').textContent=TABN[tab];
     panel.innerHTML=`<div class="doll"><div></div>${cell(1)}${cell(7)}${cell(0)}${cell(2)}${cell(6)}${cell(4)}${cell(3)}${cell(5)}</div>
       <div class="list">${EQ8.map((sl,i)=>`<div class="li"><span>${EQ8N[sl]}</span>${i===6&&held?`<b class="muted">${esc(held.short)}</b>`:`<b>${S.eq8[i]?esc(I[S.eq8[i]].n):'—'}</b>`}</div>`).join('')}
       ${[['Accuracy','+'+showStat(tot.accuracy)],['Strength','+'+showStat(tot.strength)],['Ranged','+'+showStat(tot.rangedAccuracy)+' / +'+showStat(tot.rangedStrength)],['Magic','+'+showStat(tot.magicAccuracy)+' / +'+showStat(tot.magicDamage)],['Defence','+'+showStat(tot.defence)],['Magic defence','+'+showStat(tot.magicDefence)],['Hatchet',toolName('hatchet')],['Pickaxe',toolName('pick')]].map(([a,b])=>`<div class="li"><span>${a}</span><b>${b}</b></div>`).join('')}</div><p class="muted">Tap a worn item to take it off.${NET.online?' Tools in your pack are used automatically.':''}</p>`;
-    panel.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{const i=+b.dataset.u;if(NET.online)return NET.unequip(i);if(!free())return msg('Your pack is full.','bad');add(S.eq8[i]);msg(`You take off the ${I[S.eq8[i]].n.toLowerCase()}.`);S.eq8[i]=null;syncEqMirror();dirty=true;render()})}
+    panel.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{const i=+b.dataset.u;if(NET.online){SFX.equip();return NET.unequip(i)}if(!free())return msg('Your pack is full.','bad');SFX.equip();add(S.eq8[i]);msg(`You take off the ${I[S.eq8[i]].n.toLowerCase()}.`);S.eq8[i]=null;syncEqMirror();dirty=true;render()})}
   else if(tab==='quests')journal();
   else if(tab==='questsOLD'){const st=(v,d)=>v>=d?'<span class="tag done">Complete</span>':v>0?'<span class="tag go">In progress</span>':'<span class="tag">Not started</span>';
     panel.innerHTML=`<div class="q"><h3>Mabry's Supper ${st(S.q.supper,2)}</h3><p class="muted">${S.q.supper===0?'Speak to Elder Mabry in his house in Hollowmere.':S.q.supper===1?`Bring Mabry 3 cooked pike (${count('pike')}/3) and 5 pine logs (${count('pine')}/5).`:'Mabry ate well. Reward collected.'}</p></div>
@@ -650,12 +651,15 @@ function render(){hud();magicUI?.refresh();$('ptn').textContent=TABN[tab];
     ${NET.online?'<p class="muted">To report a player, long-press them or tap their name in chat. Forum posts have a Report button.</p>':''}
     <div class="row" style="margin:8px 0"><button id="obelt" style="min-height:44px">Toolbelt</button><button id="oloot" style="min-height:44px">Loot filter</button><button id="omarks" style="min-height:44px">Ground markers</button><label class="row" style="min-height:44px;margin:0"><input type="checkbox" id="oqbar" ${beltUI.shown()?'checked':''} style="width:22px;height:22px"> Quick bar</label></div>
     <div class="row" style="margin:8px 0"><button id="lk">Change look</button><button id="fbtn">Forum</button>${NET.online?`<button id="lo2" class="sel">Log out</button>`:''}</div>
+    <div style="margin:8px 0">${[['sound','Sound',SFX.muted?0:SFX.soundVolume],['music','Music',SFX.muted||!SFX.musicOn?0:SFX.musicVolume]].map(([k,n,v])=>`<label class="vol">${n}<input type="range" min="0" max="100" step="5" value="${Math.round(v*100)}" data-vol="${k}"><output>${Math.round(v*100)}%</output></label>`).join('')}</div>
     <div class="row" style="margin:8px 0"><label style="flex:1">Graphics quality <select id="qsel"><option value="auto">Auto (recommended)</option><option value="high">High — best looking</option><option value="medium">Medium</option><option value="low">Low — fastest</option></select></label></div>
     ${NET.online?`<p class="muted">You are playing online. Your progress saves to your account automatically — there is no save button to press. Log out takes you back to the start screen.</p>`
     :`<div class="row"><button id="sv">Save now</button><button id="rs">Start over</button></div><p class="muted" id="svm">Progress saves in this browser every 15 seconds.</p>`}`;
     $('lk').onclick=()=>openCreate();
     $('obelt').onclick=()=>beltUI.openPanel();$('oloot').onclick=()=>loot.open();$('omarks').onclick=()=>openMarkers();$('oqbar').onchange=e=>beltUI.setBar(e.target.checked);
     $('fbtn').onclick=()=>openForum();
+    /* moving a slider up switches that side back on */
+    panel.querySelectorAll('[data-vol]').forEach(r=>{r.oninput=()=>{const k=r.dataset.vol,v=r.value/100;r.nextElementSibling.textContent=r.value+'%';if(v&&SFX.muted)SFX.toggle();if(v&&k==='music'&&!SFX.musicOn)SFX.toggleMusic();SFX.setVolume(k,v);soundButtons()};r.onchange=()=>{if(r.dataset.vol==='sound')SFX.coin()}});
     {const qs=$('qsel');qs.value=QMODE;qs.onchange=()=>{QMODE=qs.value;try{localStorage.setItem('hm_quality',QMODE)}catch(e){}applyQuality();msg(`Graphics quality: ${qs.options[qs.selectedIndex].text}.`,'good')}}
     if(NET.online)$('lo2').onclick=()=>confirmLogout();
     if(!NET.online){$('sv').onclick=()=>{save();$('svm').textContent='Saved.'};
@@ -675,13 +679,13 @@ function tapItem(i){const s=S.inv[i];if(!s)return itemMenu(i);const d=ensureItem
   if(d.gd?.equip||d.slot){ // armour, weapons and wearable tools: a tap tries to equip straight away
     if(d.gd?.equip){const bad=d.gd.equip.requires.find(r=>L(r.skill)<r.level);if(bad)return msg(`You need ${SKN[bad.skill]} ${bad.level} to equip that.`,'bad')}
     else if(d.req&&L(d.req[0])<d.req[1])return msg(`You need ${SKN[d.req[0]]} ${d.req[1]} to equip that.`,'bad');
-    if(NET.online)NET.item(i,'equip');else equip(i);render();return}
+    if(NET.online){SFX.equip();NET.item(i,'equip')}else equip(i);render();return}
   if(!NET.online&&d.tool){if(S.tools[d.tool]>=d.tier)return msg(`Your belt already holds a ${toolName(d.tool).toLowerCase()}.`);S.tools[d.tool]=d.tier;S.inv[i]=null;dirty=true;msg(`You hang the ${d.n.toLowerCase()} on your belt. You'll work faster now.`,'good');render();return}
   itemMenu(i)}
 function itemMenu(i){const s=S.inv[i];if(!s)return;const d=I[s.id];
   if(ctx==='bank'){deposit(i);return}if(ctx==='shop'){sell(i);return}
   if(NET.online){const o=[];const sup=d.gd?.look?.piece==='potion';if(d.gd?.heal||d.heal||d.gd?.potion)o.push([sup?'Drink':'Eat',()=>{SFX.eat();NET.item(i,'eat')}]);
-    if(d.gd?.equip)o.push([d.gd.equip.slot==='weapon'?'Wield':'Wear',()=>NET.item(i,'equip')]);
+    if(d.gd?.equip)o.push([d.gd.equip.slot==='weapon'?'Wield':'Wear',()=>{SFX.equip();NET.item(i,'equip')}]);
     if(GD.recipes.some(r=>r.station==='ground'&&r.inputs.some(x=>x.item===s.id)))o.push(['Light',()=>NET.item(i,'light')]);
     const pack=GD.recipes.filter(r=>r.station==='pack'&&r.inputs.some(x=>x.item===s.id));
     if(pack.length){const skills=new Set(pack.map(r=>r.skill));o.push([skills.has('herblore')?'Brew…':skills.has('fletching')&&skills.has('crafting')?'Craft / Fletch…':skills.has('fletching')?'Fletch…':'Craft…',()=>openPackCraft(s.id)])}
@@ -689,7 +693,7 @@ function itemMenu(i){const s=S.inv[i];if(!s)return;const d=I[s.id];
       const m=magicUI.useLabel(s.id);if(m)o.push([m,()=>NET.magic('use',{slot:i})]);
       if(s.id==='snowball_sack')o.push(['Throw',()=>msg('Tap a Frost Imp to pelt it, or long-press a player and choose Pelt.')])}
     if(s.id==='revel_cracker'||s.id==='yule_cracker')o.push(['Pull with…',()=>{const by=[...remotes.values()].filter(r=>cheb(P.x,P.y,r.x,r.y)<=4).sort((a,b)=>cheb(P.x,P.y,a.x,a.y)-cheb(P.x,P.y,b.x,b.y))[0];if(!by)return msg('A cracker takes two. Stand beside somebody first.','bad');revel.offer(by.id,s.id)}]);
-    o.push(['Examine',()=>msg(examine(s))]);o.push(['Drop',()=>NET.item(i,'drop')]);o.push(['Cancel',()=>{}]);return showSheet(d,o)}
+    o.push(['Examine',()=>msg(examine(s))]);o.push(['Drop',()=>{SFX.drop();NET.item(i,'drop')}]);o.push(['Cancel',()=>{}]);return showSheet(d,o)}
   const o=[];if(d.heal)o.push(['Eat',()=>{SFX.eat();eat(i)}]);if(d.tool)o.push(['Add to belt',()=>{if(S.tools[d.tool]>=d.tier)return msg(`Your belt already holds a ${toolName(d.tool).toLowerCase()}.`);S.tools[d.tool]=d.tier;S.inv[i]=null;dirty=true;msg(`You hang the ${d.n.toLowerCase()} on your belt. You'll work faster now.`,'good')}]);if(d.gd?.equip||d.slot)o.push([(d.gd?.equip?.slot==='weapon'||d.slot==='w')?'Wield':'Wear',()=>equip(i)]);if(FIRE[s.id])o.push(['Light',()=>lightFire(i)]);if(s.id==='hearthstone')o.push(['Snap: return home',()=>useHearthstone(i)]);
   o.push(['Examine',()=>msg(examine(s))]);if(s.id!=='ember'&&s.id!=='letter')o.push(['Drop',()=>dropOffline(i)]);o.push(['Cancel',()=>{}]);
   showSheet(d,o)}
@@ -721,7 +725,7 @@ function equip(i){const k=S.inv[i].id,d=ensureItem(k);
     if(clash!==null&&!free())return msg('Make room in your pack first.','bad');
     S.inv[i]=S.eq8[idx]?{id:S.eq8[idx],n:1}:null;S.eq8[idx]=k;
     if(clash!==null){add(S.eq8[clash]);S.eq8[clash]=null;msg(e.twoHanded?'You put your offhand away to hold it with both hands.':'You put away the two-handed weapon.')}
-    syncEqMirror();msg(`You equip the ${d.n.toLowerCase()}.`);dirty=true;return}
+    SFX.equip();syncEqMirror();msg(`You equip the ${d.n.toLowerCase()}.`);dirty=true;return}
   if(!d.req||L(d.req[0])<d.req[1])return msg(`You need ${SKN[d.req[0]]} ${d.req[1]} to equip that.`,'bad');
   const idx={w:0,h:1,a:2,s:6}[d.slot],two=d.slot==='w'&&WT[d.wt]?.two,clash=two&&S.eq8[6]?6:d.slot==='s'&&S.eq.w&&WT[I[S.eq.w].wt]?.two?0:null;
   if(clash!==null&&!free())return msg('Make room in your pack first.','bad');
@@ -862,6 +866,7 @@ function openListings(){if(!listingsState)return;if(ctx!=='listings')prices.clos
   box.querySelectorAll('[data-llist]').forEach(b=>b.onclick=()=>{const sl=+b.dataset.llist;const s=S.inv[sl];if(!s)return;const q=Math.max(1,Math.min(s.n,Math.floor(+box.querySelector('#lq'+sl).value)||1));const pr=Math.max(1,Math.floor(+box.querySelector('#lp'+sl).value)||1);NET.market('list',{slot:sl,qty:q,price:pr})});prices.bind()},true)}
 /* Server-judged achievements and renown while online (the server pays the rewards). */
 let srvAch=null,srvFavour=0;
+const FAVOUR_NOTE='Favour swaps a task you do not want. It is not Renown, which only quests give.';
 function openShopOnline(){if(!shopState)return;if(ctx!=='shopon')prices.close();ctx='shopon';const st=shopState;const hint=k=>st.quote?'<br>'+prices.hint(k):'';
   const sellRows=S.inv.map((s,sl)=>{if(!s||s.id==='coins')return'';ensureItem(s.id);const d=I[s.id];if(d.gd&&d.gd.tradeable===false)return'';const q=st.quote&&st.quote.sell[s.id+':'+s.n];if(st.quote&&!q)return'';const price=q?q[0]:Math.max(1,Math.floor((d.v||0)*st.buyRate));return`<div class="li"><img src="${icon(s.id)}" alt=""><span>${esc(d.n)}${s.n>1?' ×'+s.n:''}<br><small class="muted">sells for ${price} coin${price===1?'':'s'}${q&&s.n>1?(s.n>10000?', 10000 for ':', all for ')+q[1]:''}</small>${hint(s.id)}</span><button data-sell="${sl}">Sell 1</button>${s.n>1?`<button data-sellall="${sl}">Sell all</button>`:''}</div>`}).join('');
   dialog(`<h2>${esc(st.name)}</h2>${st.quote?prices.html():''}<p class="muted">You carry ${count('coins')} coins. ${st.quote?`Prices move with every unit traded. The Exchange keeps ${taxText()} of every sale.${arrivalNote('The brokers will not buy your raw goods yet.')}`:`The shop buys at ${Math.round(st.buyRate*100)}% of an item's worth.`}</p><div class="bcols"><div class="list">${st.stock.map(([k,price])=>{ensureItem(k);return`<div class="li"><img src="${icon(k)}" alt=""><span>${esc(I[k].n)}<br><small class="muted">${price} coins${st.quote&&st.quote.buy10[k]?', ten for '+st.quote.buy10[k]:''}</small>${hint(k)}</span><button data-buy="${k}" data-price="${price}">Buy 1</button><button data-buy10="${k}" data-price="${price}">Buy 10</button></div>`}).join('')}</div><div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">Your pack</b></div><div class="list">${sellRows||'<p class="muted">Nothing to sell.</p>'}</div></div></div>`,()=>{
@@ -1055,16 +1060,24 @@ function srvTalk(o){const s=srvQuests&&srvQuests.story;if(!s||s.done||!(s.talk==
 function track(){const el=$('track');if(NET.online&&srvQuests){const court=!!srvQuests.story?.court,q=court?null:deedsUI.tracked(),ql=q?`<div class="tk t2 tq"><small>Quest · ${esc(q.name)}</small>${esc(q.text)}</div>`:'';const s=srvQuests.story,t0=court?null:srvQuests.tasks[0];el.innerHTML=`<div class="tk"><small>${esc(s?s.chapter||s.name:'')}</small><b>${esc(s?s.text:'')}${s&&s.n>1?` (${s.c}/${s.n})`:''}</b></div>${t0?`<div class="tk t2"><small>Task board</small>${esc(t0.text)} <span>${t0.c}/${t0.n}</span><i style="width:${t0.c/t0.n*100}%"></i></div>`:''}`;el.insertAdjacentHTML('beforeend',ql+(court?'':wardenUI.line()));return}
   const s=ST();let ch='';for(let i=S.story.i;i>=0;i--)if(STORY[i].ch){ch=STORY[i].ch;break}
   const t0=S.tasks[0];el.innerHTML=`<div class="tk"><small>${esc(ch)}</small><b>${esc(stT(s))}${s.n?` (${S.story.c}/${s.n})`:s.have?` (${Math.min(count(s.have[0]),s.have[1])}/${s.have[1]})`:''}</b></div>${t0?`<div class="tk t2"><small>Task board</small>${esc(t0.t)} <span>${t0.c}/${t0.n}</span><i style="width:${t0.c/t0.n*100}%"></i></div>`:''}`}
+/* On a phone the objective cards fold into one (the pinned quest, or else the story) with a button for the rest. */
+{const view=$('view'),el=$('track'),more=document.createElement('button');more.id='objtoggle';more.type='button';
+  const fold=()=>{const cards=[...el.querySelectorAll('.tk')],lead=el.querySelector('.tq')||cards[0],fair=$('fairhud'),n=cards.length-1+(fair&&fair.style.display!=='none'?1:0),open=view.classList.contains('objopen');
+    cards.forEach(c=>c.classList.toggle('lead',c===lead));more.hidden=n<1;const label=open?'▴ Less':`+${n} ▾`;if(more.textContent!==label)more.textContent=label;more.setAttribute('aria-expanded',String(open));more.setAttribute('aria-label',open?'Show one objective':`Show ${n} more objectives`);
+    if(el.lastChild!==more)el.appendChild(more)};
+  more.onclick=e=>{e.stopPropagation();view.classList.toggle('objopen');fold()};
+  new MutationObserver(fold).observe(el,{childList:true});
+  new MutationObserver(list=>{for(const m of list)for(const node of m.addedNodes)if(node.id==='fairhud'){new MutationObserver(fold).observe(node,{attributes:true,attributeFilter:['style']});fold()}}).observe(view,{childList:true})}
 $('track').onclick=e=>{if(e.target.closest('.tw'))jTab='warden';if(e.target.closest('.tq')){jTab='quests';if(NET.online)NET.deed()}tab='quests';document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.t==='quests'));render()};
 let jTab='story';
 function journal(){const sub=`<div class="btabs">${[['story','Story'],['quests','Quests'],['warden','Wardenry'],['tasks','Tasks'],['ach','Achievements'],['clog','Collection']].map(([k,n])=>`<button data-j="${k}" class="${jTab===k?'sel':''}">${n}</button>`).join('')}</div>`;let h='';
-  if(jTab==='quests'){h=deedsUI.html()+renownUI.html()}
+  if(jTab==='quests'){h=deedsUI.html()+'<p class="muted">Renown comes only from quests, and opens the rewards below. It is not Favour, which tasks pay.</p>'+renownUI.html()}
   else if(jTab==='warden'){h=wardenUI.html()}
   else if(jTab==='story'){if(NET.online&&srvQuests&&srvQuests.story){const s=srvQuests.story;h=`<h3 style="margin:10px 0 4px;color:var(--brass)">${esc(s.name)}</h3>`+s.past.map(t=>`<div class="li" style="opacity:.55"><span>✓ ${esc(t)}</span></div>`).join('')+(s.done?`<div class="li"><span>✓ The story is complete.</span></div>`:`<h3 style="margin:10px 0 4px;color:var(--brass)">${esc(s.chapter)}</h3><div class="li"><span>▸ ${esc(s.text)}${s.n>1?` (${s.c}/${s.n})`:''}</span></div>`)}
     else{let ch='';h=STORY.slice(0,S.story.i+1).map((s,i)=>{const head=s.ch&&s.ch!==ch?(ch=s.ch,`<h3 style="margin:10px 0 4px;color:var(--brass)">${esc(s.ch)}</h3>`):'';return head+`<div class="li" style="${i<S.story.i?'opacity:.55':''}"><span>${i<S.story.i?'✓ ':'▸ '}${esc(stT(s))}</span></div>`}).join('')}}
-  else if(jTab==='tasks'){if(NET.online&&srvQuests){h=`<p class="muted">Finish a task and a new one takes its place. Tasks pay coins, XP and Favour. Completed: ${srvQuests.tasksDone}. Favour: ${srvQuests.favour}.</p>`+srvQuests.tasks.map((t,i)=>`<div class="li"><span><b>${esc(t.text)}</b><br><small class="muted">${t.c}/${t.n} · ${t.coins} coins, ${t.xp} ${SKN[t.skill]||t.skill} xp, ${t.favour} Favour</small></span><button data-srvswap="${i}" title="Swap for another task">Swap</button></div>`).join('')+'<p class="muted">Swapping a task costs 1 Favour.</p>'}
-    else{fillTasks();h=`<p class="muted">Finish a task and a new one takes its place. Tasks pay coins, XP and Favour. Completed: ${S.tasksDone}. Favour: ${S.renown}.</p>`+S.tasks.map((t,i)=>`<div class="li"><span><b>${esc(t.t)}</b><br><small class="muted">${t.c}/${t.n} · ${t.coins} coins, ${t.xp} ${SKN[t.sk]} xp, ${t.ren} Favour</small></span><button data-rr="${i}" title="Swap for another task">Swap</button></div>`).join('')+'<p class="muted">Swapping a task costs 1 Favour.</p>'}}
-  else if(jTab==='ach'){if(NET.online&&srvAch)h=`<p class="muted">${srvAch.size} of ${GD.achievements.length} unlocked. Favour: ${srvFavour}. Judged and paid by the server.</p>`+GD.achievements.map(a=>`<div class="li" style="${srvAch.has(a.key)?'':'opacity:.5'}"><span><b>${srvAch.has(a.key)?'★ ':''}${esc(a.name)}</b><br><small class="muted">${esc(a.desc)}${a.coins?` · ${a.coins} coins`:''} · 2 Favour</small></span></div>`).join('');else h=`<p class="muted">${S.ach.length} of ${ACH.length} unlocked.</p>`+ACH.map(([k,n,d,,c])=>`<div class="li" style="${S.ach.includes(k)?'':'opacity:.5'}"><span><b>${S.ach.includes(k)?'★ ':''}${esc(n)}</b><br><small class="muted">${esc(d)}${c?` · ${c} coins`:''} · 2 Favour</small></span></div>`).join('')}
+  else if(jTab==='tasks'){if(NET.online&&srvQuests){h=`<p class="muted">Finish a task and a new one takes its place. Tasks pay coins, XP and Favour. ${FAVOUR_NOTE} Completed: ${srvQuests.tasksDone}. Favour: ${srvQuests.favour}.</p>`+srvQuests.tasks.map((t,i)=>`<div class="li"><span><b>${esc(t.text)}</b><br><small class="muted">${t.c}/${t.n} · ${t.coins} coins, ${t.xp} ${SKN[t.skill]||t.skill} xp, ${t.favour} Favour</small></span><button data-srvswap="${i}" title="Swap for another task">Swap</button></div>`).join('')+'<p class="muted">Swapping a task costs 1 Favour.</p>'}
+    else{fillTasks();h=`<p class="muted">Finish a task and a new one takes its place. Tasks pay coins, XP and Favour. ${FAVOUR_NOTE} Completed: ${S.tasksDone}. Favour: ${S.renown}.</p>`+S.tasks.map((t,i)=>`<div class="li"><span><b>${esc(t.t)}</b><br><small class="muted">${t.c}/${t.n} · ${t.coins} coins, ${t.xp} ${SKN[t.sk]} xp, ${t.ren} Favour</small></span><button data-rr="${i}" title="Swap for another task">Swap</button></div>`).join('')+'<p class="muted">Swapping a task costs 1 Favour.</p>'}}
+  else if(jTab==='ach'){if(NET.online&&srvAch)h=`<p class="muted">${srvAch.size} of ${GD.achievements.length} unlocked. Favour: ${srvFavour}. Judged and paid by the server.</p><p class="muted">${FAVOUR_NOTE}</p>`+GD.achievements.map(a=>`<div class="li" style="${srvAch.has(a.key)?'':'opacity:.5'}"><span><b>${srvAch.has(a.key)?'★ ':''}${esc(a.name)}</b><br><small class="muted">${esc(a.desc)}${a.coins?` · ${a.coins} coins`:''} · 2 Favour</small></span></div>`).join('');else h=`<p class="muted">${S.ach.length} of ${ACH.length} unlocked.</p>`+ACH.map(([k,n,d,,c])=>`<div class="li" style="${S.ach.includes(k)?'':'opacity:.5'}"><span><b>${S.ach.includes(k)?'★ ':''}${esc(n)}</b><br><small class="muted">${esc(d)}${c?` · ${c} coins`:''} · 2 Favour</small></span></div>`).join('')}
   else h=`<p class="muted">${Object.keys(S.clog).length} of ${CLOG.length} found. Rare drops and pets are logged here. Tap a pet to have it follow you.</p><div class="bgrid">${CLOG.map(k=>{const got=S.clog[k];return`<button class="slot" data-cl="${k}" title="${esc(clogName(k))}" style="${got?'':'opacity:.35;filter:grayscale(1)'}">${k.startsWith('pet:')?`<span style="width:60%;height:60%;border-radius:50%;background:#${PETS[k.slice(4)].c.toString(16).padStart(6,'0')};box-shadow:inset -4px -4px 0 #0004"></span>`:`<img src="${icon(k)}" alt="">`}${got?`<b>${got}</b>`:''}</button>`}).join('')}</div>`;
   panel.innerHTML=sub+h;panel.querySelectorAll('[data-j]').forEach(b=>b.onclick=()=>{jTab=b.dataset.j;if(jTab==='quests'&&NET.online)NET.deed();render()});
   if(jTab==='quests'){deedsUI.bind(panel);renownUI.bind(panel)}
@@ -1321,8 +1334,8 @@ function cutaway(mat,key=''){const prev=mat.onBeforeCompile;mat.customProgramCac
     s.fragmentShader='uniform vec3 uCutP,uCutUp;uniform float uCutLo;varying float vFade;\nfloat bay2(vec2 a){a=floor(a);return fract(a.x*.5+a.y*a.y*.75);}\n'+s.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
     float dz=vViewPosition.z,pz=-uCutP.z;
     vec2 q=(-vViewPosition.xy*(pz/max(dz,.1))-uCutP.xy-uCutUp.xy*.95)/${key?'vec2(2.2,2.6)':'vec2(1.45,1.8)'};
-    float cut=(1.-smoothstep(.75,1.,length(q)))*step(dz,pz-.55)*smoothstep(uCutLo,uCutLo+.3,dot(-vViewPosition-uCutP,uCutUp));
-    cut=max(vFade,step(.45,max(cut,1.-smoothstep(1.,2.2,dz))));
+    float cut=(1.-smoothstep(.55,1.15,length(q)))*step(dz,pz-.55)*smoothstep(uCutLo,uCutLo+.3,dot(-vViewPosition-uCutP,uCutUp));
+    cut=max(vFade,max(cut,1.-smoothstep(1.,2.2,dz)));
     ${key?'cut=smoothstep(.49,.51,max(max(cut/.9,vFade),(1.-smoothstep(pz*.5,pz*.62,dz))*smoothstep(.3,.6,dot(-vViewPosition-uCutP,uCutUp))));':''}
     if(cut>0.){vec2 fc=mod(gl_FragCoord.xy,16.);if(cut>bay2(.5*fc)*.25+bay2(fc)+.03)discard;}`)};
   return mat}
@@ -1735,7 +1748,7 @@ function bannerTexture(sg){const key=sg.bg+sg.g;if(bannerTexCache[key])return ba
 const boardTexCache={};
 function boardTexture(name){if(boardTexCache[name])return boardTexCache[name];const cv=document.createElement('canvas');cv.width=256;cv.height=168;const x=cv.getContext('2d');
   x.fillStyle='#e8d6aa';x.fillRect(0,0,256,168);x.strokeStyle='#7a5c30';x.lineWidth=8;x.strokeRect(4,4,248,160);
-  x.fillStyle='#3a2812';x.font='bold 20px Georgia,serif';x.textAlign='center';x.fillText('GRAND TRADE EXCHANGE',128,34);
+  x.fillStyle='#3a2812';x.font='bold 20px Georgia,serif';x.textAlign='center';x.fillText('THE EXCHANGE',128,34);
   x.font='13px Georgia,serif';x.fillStyle='#5a4020';x.fillText('— '+name+' —',128,54);
   const picks=['tin_bar','bronze_bar','iron_bar','ash_logs','oak_logs','coal','minnow','pike'].map(k=>itemDef(k)).filter(d=>d&&d.value>0).slice(0,8);
   picks.forEach((d,i)=>{const nx=18+(i%2)*118,ny=68+((i/2)|0)*24;x.fillStyle=i%2?'#efe0ba':'#e2d0a0';x.fillRect(nx,ny,104,19);x.fillStyle='#3a2812';x.font='11px Georgia,serif';x.textAlign='left';x.fillText(d.name.slice(0,13),nx+6,ny+13);x.textAlign='right';x.fillText(d.value+'c',nx+98,ny+13);x.textAlign='center'});
@@ -1833,7 +1846,15 @@ function makeObj(o,i){const x=i%W,y=(i/W)|0,g=new THREE.Group();g.position.set(x
     for(const sx of[-.3,.3])for(const sz of[-.3,.3])addM(g,Co(.07,.34,4),stone,sx,1.02,sz);
     u.orb=addM(g,Sp(.17,16,12),glow(0xb48aff,3.2),0,1.18,0);u.ring=addM(g,new THREE.TorusGeometry(.3,.018,6,28),glow(0x7ab0ff,2.2),0,1.18,0);u.ring.rotation.x=Math.PI/2.4;u.anim=1}
   else if(o.t==='elderspire'){const stone=std(0x2a2630,.9),iron=std(0x1c1a19,.5,.7),flame=glow(0xd8862a,2.6);
-    addM(g,Cy(.62,.72,.18,6),stone,0,.09,0);addM(g,Cy(.44,.52,.16,6),stone,0,.26,0);addM(g,Cy(.1,.3,2.1,4),stone,0,1.39,0);addM(g,Co(.1,.4,4),stone,0,2.64,0);
+    const course=std(0x55505e,.95),rune=glow(0xc97a2a,1.5);
+    addM(g,Cy(.62,.72,.18,6),stone,0,.09,0);addM(g,Cy(.44,.52,.16,6),course,0,.26,0);addM(g,Cy(.1,.3,2.1,4),stone,0,1.39,0);addM(g,Co(.1,.4,4),stone,0,2.64,0);
+    /* courses of dressed stone, two ledges, and worn marks cut in the faces */
+    const rad=y=>.3-(y-.34)/2.1*.2;
+    for(const y of[.62,.96,1.98,2.24])addM(g,Cy(rad(y)+.022,rad(y)+.03,.045,4),course,0,y,0);
+    for(const[y,w]of[[1.22,.1],[2.44,.075]]){addM(g,Cy(rad(y)+w,rad(y)+w*.55,.07,4),course,0,y,0);addM(g,Cy(rad(y)+w*.35,rad(y)+w*.8,.05,4),stone,0,y+.06,0)}
+    for(let f=0;f<4;f++){const a=Math.PI/4+f*Math.PI/2;for(const[y,strokes]of[[.79,[[0,0,.12,0],[.025,.025,.06,.8]]],[1.48,[[0,0,.13,0],[-.022,-.02,.055,-.8],[.022,.03,.055,.8]]],[1.74,[[0,0,.05,1.57],[0,0,.09,.6]]]]){
+      const out=rad(y)*.707+.012,mark=new THREE.Group();mark.position.set(Math.sin(a)*out,y,Math.cos(a)*out);mark.rotation.y=a;g.add(mark);
+      for(const[x,dy,len,tilt]of strokes)addM(mark,Bx(.016,len,.012),rune,x,dy,0).rotation.z=tilt}}
     addM(g,Bx(.04,.04,.42),iron,0,1.75,.3);addM(g,Bx(.2,.03,.2),iron,0,1.67,.5);u.orb=addM(g,Ic(.09,0),flame,0,1.54,.5);addM(g,Bx(.2,.03,.2),iron,0,1.4,.5);
     for(const[a,b]of[[-.09,-.09],[.09,-.09],[-.09,.09],[.09,.09]])addM(g,Bx(.015,.27,.015),iron,a,1.535,.5+b)}
   else if(o.t==='shrine'){const cols={fire:0xff6a20,water:0x3aa0e0,air:0xe8f2f8,earth:0x5a8a3a},c=cols[o.k]||0xffffff,stone=std(0x5c5852,.95);
@@ -2188,6 +2209,7 @@ function spawnShot(fromKind,fromId,toKind,toId,look){
     if(held?.family==='wood'){tier=held.tier||1;const m=muzzle([0,0,0],held.piece,Math.atan2(b.x-a.x,b.y-a.y));from.set(a.x+.5+m[0],gh(a.x,a.y)+m[1],a.y+.5+m[2])}}
   const to=hitPoint(a,b,new THREE.Vector3());
   const timing=strikeTiming(fromKind,fromId,toKind,toId);
+  SFX.shot(look,fromKind===1&&fromId===myId?1:loud(a.x,a.y)*.7,timing.release||0);
   if(!missile){ /* a spell leaves the head of the caster's staff as the thrust lands */
     const f=fromKind===1?(fromId===myId?pl:remotes.get(fromId)?.f):null,staff=f?.weapon?.userData.staff?f.weapon:null;
     spells.cast(look,from,to,performance.now(),staff?timing.release||0:0,staff,timing.flight);return}
@@ -2340,7 +2362,7 @@ function frame(now){
   pl.g.position.set(ex+.5,py,ey+.5);pRot=lerpAng(pRot,P.dir,Math.min(1,dt*14));pl.g.rotation.y=pRot;
   const striking=recently(P.netSwing,P.swDur||0); /* online the server says when you strike */
   if(!works.working('me'))sling(pl,working(striking));
-  poseWalk(pl,walkPhase,walkAmt,false,runAmt);pl.torso.scale.y=1+Math.sin(now/600)*.012;
+  poseWalk(pl,walkPhase,walkAmt,false,runAmt);footfall(walkPhase,walkAmt,runAmt);pl.torso.scale.y=1+Math.sin(now/600)*.012;
   if(striking&&!P.path.length)poseFight(pl,weaponKind(S.eq8[0]),(now-P.swing)/P.swDur,pRot,S.eq8[6]);
   if(P.act?.type==='fight'&&!P.path.length)poseFight(pl,wb(),P.swing?(now-P.swing)/P.swDur:2,pRot,S.eq8[6]);
   const atWork=poseOwnWork(now,dt,!P.path.length&&pDist<.004&&Math.hypot(ex-P.x,ey-P.y)<.08,striking);
@@ -2473,7 +2495,7 @@ function label(o){if(o.t==='sanct')return{breach:`Climb down the ${o.name} breac
   if(o.t==='shrine')return`Use ${o.k} shrine`;
   if(o.t==='herb')return`Pick ${NODES.get(o.k+'_herb')?.name.toLowerCase()||'herbs'}`;
   if(o.t==='works'){const u=unlockMap.get(o.k);return u?({station:'Use',bank:'Open',passage:'Go through',claim:'Take from'})[u.kind]+u.label.replace(/^The/,' the'):'Examine'}
-  return({fire:'Cook on fire',range:'Cook on range',furnace:'Smelt at furnace',anvil:'Use anvil',loom:'Weave at loom',altar:'Use arcane altar',flax:'Pick flax',flaxx:'Picked flax',chest:'Open bank chest',hearth:'The village hearth',well:'A village well',fountain:'A city fountain',stall:'A market stall',bench:'A bench',crates:'Crates',barrels:'Barrels',signpost:'A signpost',pavilion:'Grand Trade Exchange',brazier:'A brazier',board:'Exchange price board',lamp:'A lamppost',booth:'Broker booth',arch:'Exchange archway',archpost:'Exchange archway',stump:'Tree stump',rockx:'Empty rock',patch:'Farming patch',gate:'Go through the gate',elderspire:'Elderspire shrine',fence:'A rat pen',dummy:'A training dummy',logpile:'A log pile'})[o.t]||'Examine'}
+  return({fire:'Cook on fire',range:'Cook on range',furnace:'Smelt at furnace',anvil:'Use anvil',loom:'Weave at loom',altar:'Use arcane altar',flax:'Pick flax',flaxx:'Picked flax',chest:'Open bank chest',hearth:'The village hearth',well:'A village well',fountain:'A city fountain',stall:'A market stall',bench:'A bench',crates:'Crates',barrels:'Barrels',signpost:'A signpost',pavilion:'The Exchange',brazier:'A brazier',board:'Exchange price board',lamp:'A lamppost',booth:'Broker booth',arch:'Exchange archway',archpost:'Exchange archway',stump:'Tree stump',rockx:'Empty rock',patch:'Farming patch',gate:'Go through the gate',elderspire:'Elderspire shrine',fence:'A rat pen',dummy:'A training dummy',logpile:'A log pile'})[o.t]||'Examine'}
 const ray=new THREE.Raycaster(),NDC=new THREE.Vector2();
 function doMon(m){const d=MD[m.k];setHint(`Attack ${d.n} (level ${d.lvl})`);{const p=bfs(P.x,P.y,(a,b)=>cheb(a,b,m.x,m.y)<=1);if(p&&holdAtLine(p,()=>doMon(m)))return}if(NET.online&&m.srv){P.act=null;P.path=[];NET.attack(m.srv);marks.push({x:m.x,y:m.y,t:performance.now(),c:'#ff5c5c'});return}fight(m)}
 /* what a near miss could have meant: creatures and people, then things and doors round the tile hit */
@@ -2524,7 +2546,7 @@ const MEX={sporeling:'A walking toadstool that sheds bad dreams.',bog_leech:'Lon
 cellar_rat:'A cellar rat the size of a small dog, greased black from the casks.',courtyard_rat:'A lean, red-eyed rat that has grown fat on the courtyard stores.',sheep:'A placid sheep with a thick woolly coat.',boar:'A sturdy woodland boar with sharp tusks.',weavespider:'A great spider that spins arcane silk.',basilisk:'A scaled basilisk. Its hide makes fine ranged armour.',rune_moth:'A huge moth with runes glowing on its wings.',wyvern:'A winged wyvern that spits from afar.',aether_wisp:'A drifting knot of aether and light.',shadow_stalker:'A lean predator that seems made of shadow.',wraith:'A cold, drifting wraith trailing pale silk.',gloomdrake:'A heavy drake with gloom-dark scales.',void_beast:'Something from the void, wearing a beast like a coat.'};
 const REVEX={chest:'A great brass-bound chest. What goes in is given away.',lever:'A lever, a winch and a board. Pulling it brings the balloons down.',stage:'A low stage for three bards.',table:'A long table laid for a feast.',keg:'A keg of last autumn\'s cider.'};
 const OEX={gate:'Oak and iron. Beyond it, the road to Hollowmere.',elderspire:'A black spire of old stone, with a single iron lamp.',fence:'Split timber, gnawed low down.',dummy:'Straw and sacking, much repaired.',logpile:'Seasoning for the winter.',hearth:'The great hearth of Hollowmere.',tree:'A sturdy tree. Good for logs.',rock:'A rock with ore veins running through it.',spot:'Fish are moving under the surface.',stump:'A tree stump. It will grow back.',rockx:'This rock has been mined out for now.',furnace:'A hot furnace for smelting ore.',anvil:'Used to forge metal bars into gear.',range:'A cooking range. Burns less food than a fire.',chest:'A bank chest.',fire:'A crackling fire.',well:'A stone well.',fountain:'A grand city fountain.',
-flax:'Tall flax stems, ready to pick for linen thread.',flaxx:'The flax here has been picked clean for now.',herb:'A wild herb, worth picking if you know your Herblore.',loom:'A loom for weaving thread into cloth.',altar:'An arcane altar. Socket an elemental orb into a basic staff here.',shrine:'An elemental shrine. Charge a blank orb here.',patch:'A tilled farming patch. Plant seeds here and harvest the crop when it is ready. Your patches grow only for you.',stall:'A market stall, its awning striped in the settlement colours.',bench:'A bench facing the square.',crates:'Crates of goods waiting for a cart.',barrels:'Barrels of ale, salt fish and pickles.',signpost:'A signpost pointing along the roads.',pavilion:'The Grand Trade Exchange — the trading heart of the capital.',brazier:'A stone brazier, burning day and night.',board:'Pinned prices and notices from traders across the realm.',lamp:'An iron lamppost with a hanging lantern.',booth:'A broker booth of the Grand Trade Exchange, with a brass grille.',arch:'A stone archway into the Exchange court, hung with the capital\u2019s banner.',archpost:'A stone archway into the Exchange court.'};
+flax:'Tall flax stems, ready to pick for linen thread.',flaxx:'The flax here has been picked clean for now.',herb:'A wild herb, worth picking if you know your Herblore.',loom:'A loom for weaving thread into cloth.',altar:'An arcane altar. Socket an elemental orb into a basic staff here.',shrine:'An elemental shrine. Charge a blank orb here.',patch:'A tilled farming patch. Plant seeds here and harvest the crop when it is ready. Your patches grow only for you.',stall:'A market stall, its awning striped in the settlement colours.',bench:'A bench facing the square.',crates:'Crates of goods waiting for a cart.',barrels:'Barrels of ale, salt fish and pickles.',signpost:'A signpost pointing along the roads.',pavilion:'The Exchange — the trading heart of the capital.',brazier:'A stone brazier, burning day and night.',board:'Pinned prices and notices from traders across the realm.',lamp:'An iron lamppost with a hanging lantern.',booth:'A broker booth of the Exchange, with a brass grille.',arch:'A stone archway into the Exchange court, hung with the capital\u2019s banner.',archpost:'A stone archway into the Exchange court.'};
 function openCtx(t,cx,cy){const r=$('view').getBoundingClientRect(),o=[];
   const lying=[...grounds].filter(([,g])=>g.x===t.tx&&g.y===t.ty).sort((a,b)=>a[1].hidden-b[1].hidden).slice(0,6);
   for(const[gid,g]of lying)o.push([`Take <span class="ob">${esc(I[g.k].n)}</span>${g.q>1?' ×'+g.q:''}${g.hidden?' <small>(filtered)</small>':''}`,()=>{if(cheb(P.x,P.y,t.tx,t.ty)<=1)takeGround(gid);else{walkTo(t.tx,t.ty);pendingPick={x:t.tx,y:t.ty,gid}}}]);
@@ -2721,56 +2743,23 @@ globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,house
   info:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles,geoms:renderer.info.memory.geometries,textures:renderer.info.memory.textures})};
 }
 /* Sound effects, synthesised with WebAudio (no audio files to host). Starts on the first tap or keypress, as browsers require. */
-const SFX=(()=>{let ac=null,muted=false;try{muted=localStorage.getItem('hm_mute')==='1'}catch(e){}
-  const ctx=()=>{if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(ac&&ac.state==='suspended')ac.resume();if(ac)try{startAudio()}catch(e){}return ac};
-  const tone=(f,d,type='sine',v=.14,slide=0,delay=0)=>{if(muted)return;const c=ctx();if(!c)return;const t0=c.currentTime+delay,o=c.createOscillator(),g=c.createGain();o.type=type;o.frequency.setValueAtTime(f,t0);if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(30,f+slide),t0+d);g.gain.setValueAtTime(v,t0);g.gain.exponentialRampToValueAtTime(.001,t0+d);o.connect(g);g.connect(c.destination);o.start(t0);o.stop(t0+d+.02)};
-  const noise=(d=.08,v=.1,delay=0)=>{if(muted)return;const c=ctx();if(!c)return;const t0=c.currentTime+delay,len=Math.max(1,(c.sampleRate*d)|0),buf=c.createBuffer(1,len,c.sampleRate),ch=buf.getChannelData(0);for(let i=0;i<len;i++)ch[i]=(Math.random()*2-1)*(1-i/len);const src=c.createBufferSource();src.buffer=buf;const f=c.createBiquadFilter();f.type='lowpass';f.frequency.value=800;const g=c.createGain();g.gain.value=v;src.connect(f);f.connect(g);g.connect(c.destination);src.start(t0)};
-  /* ---- quality pass 4: generative music + living ambience, all procedural (no audio files) ---- */
-  let musicOn=true;try{musicOn=localStorage.getItem('hm_music')!=='0'}catch(e){}
-  let mGain=null,wGain=null,echoIn=null,aStarted=false,nextChord=0,nextNote=0,chordIdx=0,birdAt=0,cricketAt=0;
-  const mf=m=>440*Math.pow(2,(m-69)/12);
-  const DAYCH=[[50,57,60,64],[55,59,62,65],[53,57,60,65],[48,55,59,64]];
-  const NIGHTCH=[[50,57,60,65],[46,53,57,62],[45,52,57,64],[50,57,60,65]];
-  const PENTA=[62,64,65,69,72,74];
-  const nightF=()=>{const h=((Date.now()%DAYMS)+DAYMS)%DAYMS/DAYMS*24;return h<5.5||h>19?.9:h>17.5?.4:0};
-  function padNote(c,f,at,dur,v){const o=c.createOscillator(),o2=c.createOscillator(),g=c.createGain(),fl=c.createBiquadFilter();o.type='triangle';o2.type='sine';o.frequency.value=f;o2.frequency.value=f*1.003;fl.type='lowpass';fl.frequency.value=900;g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(v,at+dur*.3);g.gain.setValueAtTime(v,at+dur*.7);g.gain.linearRampToValueAtTime(0,at+dur);o.connect(fl);o2.connect(fl);fl.connect(g);g.connect(mGain);o.start(at);o2.start(at);o.stop(at+dur+.05);o2.stop(at+dur+.05)}
-  function pluck(c,f,at,v){const o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(v,at);g.gain.exponentialRampToValueAtTime(.001,at+.9);o.connect(g);g.connect(mGain);if(echoIn)g.connect(echoIn);o.start(at);o.stop(at+1)}
-  function startAudio(){if(aStarted)return;aStarted=true;const c=ac;if(!c)return;try{
-    mGain=c.createGain();mGain.gain.value=muted||!musicOn?0:.9;mGain.connect(c.destination);
-    const echo=c.createDelay(1);echo.delayTime.value=.29;const fb=c.createGain();fb.gain.value=.26;const wet=c.createGain();wet.gain.value=.2;echoIn=c.createGain();echoIn.connect(echo);echo.connect(fb);fb.connect(echo);echo.connect(wet);wet.connect(mGain);
-    const len=2*c.sampleRate,buf=c.createBuffer(1,len,c.sampleRate),ch=buf.getChannelData(0);let last=0;for(let i=0;i<len;i++){const w=Math.random()*2-1;last=(last+.02*w)/1.02;ch[i]=last*3}
-    const src=c.createBufferSource();src.buffer=buf;src.loop=true;const wf=c.createBiquadFilter();wf.type='lowpass';wf.frequency.value=420;wGain=c.createGain();wGain.gain.value=muted?0:.05;const lfo=c.createOscillator();lfo.frequency.value=.07;const lg=c.createGain();lg.gain.value=.02;lfo.connect(lg);lg.connect(wGain.gain);src.connect(wf);wf.connect(wGain);wGain.connect(c.destination);src.start();lfo.start();
-    nextChord=c.currentTime+.1;nextNote=c.currentTime+.5;
-    setInterval(()=>{if(muted)return;const cc=ac;if(!cc)return;const nf=nightF(),night=nf>.5,nowS=cc.currentTime;
-      if(musicOn){while(nextChord<nowS+1.2){const chords=night?NIGHTCH:DAYCH,dur=night?11:8,ch=chords[chordIdx%chords.length];chordIdx++;for(const m of ch)padNote(cc,mf(m),nextChord,dur,m===ch[0]?.05:.032);nextChord+=dur}
-        while(nextNote<nowS+1.2){if(Math.random()>.42)pluck(cc,mf(PENTA[(Math.random()*PENTA.length)|0]),nextNote,night?.028:.04);nextNote+=night?2.4:1.6}}
-      if(nf<.5&&nowS>birdAt){birdAt=nowS+4+Math.random()*8;const n=2+((Math.random()*3)|0),base=2500+Math.random()*900;for(let i=0;i<n;i++)tone(base+Math.random()*300,.07,'sine',.014,-700,i*.13)}
-      if(nf>.5&&nowS>cricketAt){cricketAt=nowS+2.5+Math.random()*3;for(let i=0;i<6;i++)tone(4300,.03,'sine',.007,0,i*.075)}
-    },450)}catch(e){}}
-  return{get muted(){return muted},toggle(){muted=!muted;try{localStorage.setItem('hm_mute',muted?'1':'0')}catch(e){}if(mGain)mGain.gain.value=muted||!musicOn?0:.9;if(wGain)wGain.gain.value=muted?0:.05;if(!muted)this.click();return muted},
-    get musicOn(){return musicOn},toggleMusic(){musicOn=!musicOn;try{localStorage.setItem('hm_music',musicOn?'1':'0')}catch(e){}if(mGain)mGain.gain.value=muted||!musicOn?0:.9;if(musicOn)this.click();return musicOn},
-    unlock(){ctx()},crackle(){noise(.05,.14);noise(.09,.1,.05);tone(520,.08,'square',.05,-300)},bus(){return ac?{ac,out:ac.destination}:null},click(){tone(660,.05,'triangle',.05)},door(){noise(.14,.06);tone(95,.16,'triangle',.05,-30)},hit(){noise(.07,.16);tone(120,.08,'square',.07,-60)},miss(){noise(.12,.04)},hurt(){tone(90,.15,'sawtooth',.1,-40)},
-    wildIn(){tone(73,1.1,'sawtooth',.06,-18);tone(110,.9,'triangle',.05,-30,.08);noise(.6,.025);tone(52,1.2,'sine',.12,-10,.02)},wildOut(){tone(392,.3,'sine',.04);tone(523,.45,'sine',.035,0,.14)},
-    teleport(){noise(.35,.05);tone(280,.4,'sine',.07,640);tone(560,.35,'triangle',.04,420,.05)},sold(){tone(1320,.06,'square',.04);tone(1760,.1,'square',.04,0,.05);tone(1568,.14,'triangle',.05,0,.11)},
-    splash(){noise(.18,.05)},
-    /* a rare find: two struck notes and a high one over them */
-    rare(){tone(659,.5,'sine',.09);tone(988,.6,'sine',.08,0,.09);tone(1319,.9,'triangle',.05,0,.18)},
-    /* work: the bite of an axe, the ring of a pick, and the rest; `v` falls away with distance */
-    work(kind,v=1){if(muted||v<=0)return;const j=.92+Math.random()*.16;
-      if(kind==='woodcutting'){noise(.09,.2*v);tone(150*j,.12,'square',.065*v,-90);tone(640*j,.035,'triangle',.05*v,-320)}
-      else if(kind==='mining'){tone(1850*j,.1,'triangle',.06*v,-420);tone(2750*j,.05,'sine',.035*v,-300,.004);noise(.06,.11*v)}
-      else if(kind==='fishing')noise(.2,.05*v);else if(kind==='crafting')noise(.05,.035*v);
-      else if(kind==='smithing')noise(.14,.045*v);else if(kind==='firemaking')noise(.035,.05*v);
-      else if(kind==='fall'){noise(.3,.05*v);noise(.45,.15*v,.95);tone(70,.4,'sine',.14*v,-25,.97)}
-      else if(kind==='crumble'){noise(.32,.15*v);tone(95,.22,'triangle',.08*v,-45)}},
-    /* a whip: the air parting as the lash goes over, then the snap */
-    crack(at=0){if(muted)return;const c=ctx();if(!c)return;noise(.22,.035,Math.max(0,at-.2));const t0=c.currentTime+at,len=(c.sampleRate*.07)|0,buf=c.createBuffer(1,len,c.sampleRate),ch=buf.getChannelData(0);for(let i=0;i<len;i++)ch[i]=(Math.random()*2-1)*(1-i/len)**6;const src=c.createBufferSource();src.buffer=buf;const f=c.createBiquadFilter();f.type='highpass';f.frequency.value=1500;const g=c.createGain();g.gain.value=.34;src.connect(f);f.connect(g);g.connect(c.destination);src.start(t0);tone(2400,.035,'triangle',.05,-2000,at)},quest(){tone(392,.14,'triangle',.07);tone(587,.2,'triangle',.07,0,.12)},error(){tone(140,.09,'square',.028,-30)},
-    eat(){tone(300,.07,'sine',.09,-120);tone(240,.07,'sine',.08,-80,.08)},coin(){tone(1320,.06,'square',.04);tone(1760,.1,'square',.04,0,.05)},
-    craft(){tone(880,.05,'triangle',.07);noise(.04,.05,0,.02)},level(){[523,659,784,1047].forEach((f,i)=>tone(f,.16,'triangle',.08,0,i*.07))},
-    ach(){[784,988,1175,1568].forEach((f,i)=>tone(f,.18,'triangle',.08,0,i*.06))},die(){[392,330,262,196].forEach((f,i)=>tone(f,.22,'sawtooth',.06,0,i*.11))}}})();
-addEventListener('pointerdown',()=>SFX.unlock(),{once:true});addEventListener('keydown',()=>SFX.unlock(),{once:true});
-{const b=document.createElement('button');b.id='sfxbtn';b.title='Sound on or off';b.textContent=SFX.muted?'🔇':'🔊';b.onclick=()=>{b.textContent=SFX.toggle()?'🔇':'🔊'};const anchor=$('netst');if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(b,anchor.nextSibling)}
-{const b=document.createElement('button');b.id='musicbtn';b.title='Music on or off';b.textContent='🎵';b.style.opacity=SFX.musicOn?'1':'.35';b.onclick=()=>{b.style.opacity=SFX.toggleMusic()?'1':'.35'};const anchor=$('sfxbtn');if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(b,anchor.nextSibling)}
+const SFX=makeSFX({dayMs:DAYMS,place:()=>soundPlace()});
+/* where the ears are: a boss fight is over the ground it is fought on; after that the Deepwild, the Sanctum and a roof */
+let bossUntil=0,stepHalf=0;
+function soundPlace(){return performance.now()<bossUntil?'boss':S.danger?'wild':sanctumZone(P.x,P.y)?'sanct':inHouse(P.x,P.y)?'indoor':'out'}
+const BOSS_KINDS=new Set(['aurelia','vaelen','caelor','stone_warden','warden']);
+const isBoss=m=>{const d=NPCS.get(m.k)||NPCS.get(m.base);return BOSS_KINDS.has(m.k)||!!(d?.slam||d?.quest)};
+/* full near by, nothing from across the screen and beyond */
+const loud=(x,y)=>Math.max(0,1-cheb(P.x,P.y,x,y)/11);
+function monsterCry(m,dead){SFX.voice(m.base||m.k,loud(m.x,m.y),dead,isBoss(m))}
+/* a foot comes down every half turn of the walk */
+function footfall(phase,amt,run){const half=Math.floor(phase/Math.PI);if(half===stepHalf)return;stepHalf=half;if(amt<.5)return;const t=tl(P.x,P.y);
+  SFX.step(t===4||t===7?'wood':t===2||t===5||t===6||(t>=9&&t<=12)||sanctumZone(P.x,P.y)?'stone':'grass',run>.5)}
+/* a phone keeps sound locked until a tap ends, so every kind of gesture tries until one takes */
+{const events=['pointerdown','pointerup','touchend','click','keydown'],wake=()=>{if(SFX.unlock())for(const e of events)removeEventListener(e,wake,true)};for(const e of events)addEventListener(e,wake,true)}
+const ICON={on:'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l6-5v16l-6-5H4z" fill="currentColor"/><path d="M17 8.5a5 5 0 0 1 0 7M19.6 6a9 9 0 0 1 0 12"/></svg>',off:'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l6-5v16l-6-5H4z" fill="currentColor"/><path d="M17 9l5 6M22 9l-5 6"/></svg>',music:'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><ellipse cx="6" cy="18" rx="3" ry="2.6" fill="currentColor"/><ellipse cx="17" cy="16" rx="3" ry="2.6" fill="currentColor"/></svg>'};
+{const b=document.createElement('button');b.id='sfxbtn';b.title='Sound on or off';b.setAttribute('aria-label',b.title);b.innerHTML=SFX.muted?ICON.off:ICON.on;b.onclick=()=>{SFX.toggle();soundButtons()};const anchor=$('netst');if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(b,anchor.nextSibling)}
+{const b=document.createElement('button');b.id='musicbtn';b.title='Music on or off';b.setAttribute('aria-label',b.title);b.innerHTML=ICON.music;b.style.opacity=SFX.musicOn?'1':'.35';b.onclick=()=>{SFX.toggleMusic();soundButtons()};const anchor=$('sfxbtn');if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(b,anchor.nextSibling)}
 {const b=document.createElement('button');b.id='adminbtn';b.title='Admin panel';b.textContent='Admin';b.style.display='none';b.onclick=()=>openAdmin();const anchor=$('netst');if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(b,anchor.nextSibling)}
 /* draughts at work: a small chip each, counting down */
 let boosts=[],boostT=0;
@@ -2827,7 +2816,7 @@ function groundGone(gid){const g=grounds.get(gid);if(g){scene.remove(g.m);clearD
 function groundAt(x,y){for(const[gid,g]of grounds)if(!g.hidden&&g.x===x&&g.y===y)return gid;return null}
 function takeGround(gid){if(NET.online)return NET.pickup(gid);const g=grounds.get(gid);if(!g)return;if(add(g.k,g.q)){groundGone(gid);msg(`You pick up the ${I[g.k].n.toLowerCase()}.`)}else msg('Your pack is full.','bad')}
 let offGid=-1;
-function dropOffline(i){const s=S.inv[i];if(!s)return;S.inv[i]=null;dirty=true;const gid=offGid--;keptIds.add(gid);groundAdd(gid,s.id,s.n,P.x,P.y);const g=grounds.get(gid);if(g)g.goneAt=performance.now()+90000;msg(`You drop the ${I[s.id].n.toLowerCase()}.`)}
+function dropOffline(i){const s=S.inv[i];if(!s)return;SFX.drop();S.inv[i]=null;dirty=true;const gid=offGid--;keptIds.add(gid);groundAdd(gid,s.id,s.n,P.x,P.y);const g=grounds.get(gid);if(g)g.goneAt=performance.now()+90000;msg(`You drop the ${I[s.id].n.toLowerCase()}.`)}
 const MODEN={wayfarer:'Wayfarer',lone_hearth:'Lone Hearth',emberbound:'Emberbound'};
 /* may they and you fight, standing where you both are? (the server decides; this mirrors its rule) */
 function attackable(r){return deepwildCanFight(cmb(),S.danger?S.deepLevel:0,r.clvl??3,deepwildLevel(world,r.x,r.y))}
@@ -2849,22 +2838,22 @@ function onGame(p){
   if(magicUI.packet(p))return;
   if(p.t==='zone'){setZone(p.danger,p.level);render();return}
   if(p.t==='mode'){S.mode=p.mode;render();return}
-  if(p.t==='warn'){warnings.add(p.npc,p.tiles,p.ticks*600);const m=srvMons.get(p.npc);if(m)m.windUntil=performance.now()+p.ticks*600;return}
+  if(p.t==='warn'){warnings.add(p.npc,p.tiles,p.ticks*600);SFX.warn();bossUntil=performance.now()+12000;const m=srvMons.get(p.npc);if(m)m.windUntil=performance.now()+p.ticks*600;return}
   if(p.t==='sanctum'){const before=new Set(sanctLit);sanctLit.clear();for(const i of p.lit)sanctLit.add(i);for(const i of new Set([...before,...sanctLit])){const g=objMesh.get(i);if(g?.userData.ward)for(const f of g.userData.ward)f.visible=sanctLit.has(i)}return}
   if(p.t==='spec'){specUI.set(p);return}
   if(p.t==='npcs'){for(const[sid,k,x,y,hp]of p.add)srvMonAdd(sid,k,x,y,hp);for(const[sid,x,y]of p.move){const m=srvMons.get(sid);if(m){m.px=m.x;m.py=m.y;m.x=x;m.y=y;movedNow.add(m)}}for(const sid of p.gone)srvMonGone(sid);return}
   if(p.t==='swings'){const now=performance.now();landing.clear();for(const[ak,aid,tk,tid]of p.list){
     const on=tk+':'+tid;if(!landing.has(on))landing.set(on,[]);landing.get(on).push({...strikeTiming(ak,aid,tk,tid),from:[ak,aid]});
     if(tk===1&&tid===myId)P.threatT=now;
-    if(ak!==1){const m=srvMons.get(aid);if(m)m.lungeT=now;continue}
+    if(ak!==1){const m=srvMons.get(aid);if(m){m.lungeT=now;monsterCry(m);if(tk===1&&tid===myId&&isBoss(m))bossUntil=now+9000}continue}
     const foe=tk===1?(tid===myId?P:remotes.get(tid)):srvMons.get(tid);
-    if(aid===myId){const sp=wb().spd;P.swing=now;P.swDur=Math.min(sp*TICK*.8,1500);P.netSwing=now;P.threatT=now;if(foe)face(foe.x,foe.y)}
+    if(aid===myId){const sp=wb().spd;if(tk===0&&foe&&isBoss(foe))bossUntil=now+9000;P.swing=now;P.swDur=Math.min(sp*TICK*.8,1500);P.netSwing=now;P.threatT=now;if(foe)face(foe.x,foe.y)}
     else{const r=remotes.get(aid);if(r){r.swingT=now;r.swingDur=Math.min(weaponKind(r.eq?.[0]).spd*TICK*.8,1500);r.foe=foe}}
     whipStrike(aid,tk,tid)}return}
   if(p.t==='hits'){const now=performance.now();for(const[kind,hid,dmg,left]of p.list){
       const blow=landing.get(kind+':'+hid)?.shift(),at=now+(blow?.land??190);
       if(blow?.fx&&dmg>0){const a=shotPos(...blow.from),b=shotPos(kind===0?0:1,hid);if(a&&b)spells.hit(blow.fx,hitPoint(a,b,_hit),at,Math.atan2(b.x-a.x,b.y-a.y))}
-      if(kind===0){const m=srvMons.get(hid);if(!m)continue;splat(m.x,m.y,dmg,0,at);m.hp=left;m.ag=1;m.hitT=now;if(left<=0){m.dead=1;m.deadAt=at}} /* it falls when the blow gets there */
+      if(kind===0){const m=srvMons.get(hid);if(!m)continue;splat(m.x,m.y,dmg,0,at);m.hp=left;m.ag=1;m.hitT=now;if(left<=0){m.dead=1;m.deadAt=at;if(isBoss(m))bossUntil=0;setTimeout(()=>monsterCry(m,true),Math.max(0,at-now))}} /* it falls when the blow gets there */
       else if(hid===myId){splat(P.x,P.y,dmg,1,at);P.hitT=at;S.hp=left;dirty=true}else{const r=remotes.get(hid);if(r){splat(r.x,r.y,dmg,1,at);r.hitT=now}}}return}
   if(p.t==='shots'){for(const[fromKind,fromId,toKind,toId,look]of p.list)spawnShot(fromKind,fromId,toKind,toId,look);return}
   if(p.t==='work'){works.tell(p.id===myId?'me':p.id,p.skill?p:null);return}
@@ -2984,7 +2973,8 @@ const EMAILKEY='hm_email';
 const remembered=()=>{try{return localStorage.getItem(EMAILKEY)||''}catch(e){return''}};
 const remember=v=>{try{v?localStorage.setItem(EMAILKEY,v):localStorage.removeItem(EMAILKEY)}catch(e){}};
 function soundButtons(){$('lsfx').setAttribute('aria-pressed',String(!SFX.muted));$('lmus').setAttribute('aria-pressed',String(SFX.musicOn));
-  const a=$('sfxbtn'),b=$('musicbtn');if(a)a.textContent=SFX.muted?'🔇':'🔊';if(b)b.style.opacity=SFX.musicOn?'1':'.35'}
+  const a=$('sfxbtn'),b=$('musicbtn');if(a)a.innerHTML=SFX.muted?ICON.off:ICON.on;if(b)b.style.opacity=SFX.musicOn?'1':'.35';
+  $('lsfx').querySelector('.sico').innerHTML=SFX.muted?ICON.off:ICON.on}
 $('lsfx').onclick=()=>{SFX.toggle();soundButtons()};$('lmus').onclick=()=>{SFX.toggleMusic();soundButtons()};
 let loginBusy=false;
 /* The login screen fits the window instead of scrolling: whatever is still too tall is drawn smaller, down to 70% (80% on touch screens).
