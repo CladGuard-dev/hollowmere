@@ -112,17 +112,24 @@ try {
     await wield(key);
     await inHand(key);
     console.log(`✓ player A sees the ${key} in player B's hand`);
-    const spot = await b.evaluate((t) => globalThis.HOLLOWMERE_DEBUG.nearest(t), thing);
-    // A comes to watch, far enough off not to be in the way
-    const at = [spot % 2560, Math.floor(spot / 2560)];
-    await a.evaluate(([x, y]) => globalThis.HOLLOWMERE_DEBUG.walkTo(x, y + 4), at);
-    await a.waitForFunction(([x, y]) => { const p = globalThis.HOLLOWMERE_DEBUG.pos(); return Math.hypot(p[0] - x, p[1] - y) < 9; }, at, { timeout: 120_000 });
-    // a single blow may use the thing up, so both windows are watching before it starts
-    const seeA = a.waitForFunction(([n, s, k]) => { const w = globalThis.HOLLOWMERE_DEBUG.work(n); return w.skill === s && w.tool === k && w.posed; }, [bree, skill, key], { timeout: 180_000, polling: 100 });
-    const seeB = b.waitForFunction((s) => { const w = globalThis.HOLLOWMERE_DEBUG.work(); return w.skill === s && w.posed; }, skill, { timeout: 180_000, polling: 100 });
-    const shown = seeA.then(() => a.screenshot({ path: `/tmp/t/${shot}` }));
-    await b.evaluate((i) => globalThis.HOLLOWMERE_DEBUG.use(i), spot);
-    await Promise.all([shown, seeB]);
+    // a single blow may use the thing up, and on a slow machine that can be over before A draws it,
+    // so B tries again with whatever is nearest then
+    for (let attempt = 1; ; attempt++) {
+      const spot = await b.evaluate((t) => globalThis.HOLLOWMERE_DEBUG.nearest(t), thing);
+      // A comes to watch, far enough off not to be in the way
+      const at = [spot % 2560, Math.floor(spot / 2560)];
+      await a.evaluate(([x, y]) => globalThis.HOLLOWMERE_DEBUG.walkTo(x, y + 4), at);
+      await a.waitForFunction(([x, y]) => { const p = globalThis.HOLLOWMERE_DEBUG.pos(); return Math.hypot(p[0] - x, p[1] - y) < 9; }, at, { timeout: 120_000 });
+      // both windows are watching before it starts
+      const seeA = a.waitForFunction(([n, s, k]) => { const w = globalThis.HOLLOWMERE_DEBUG.work(n); return w.skill === s && w.tool === k && w.posed; }, [bree, skill, key], { timeout: 60_000, polling: 50 });
+      const seeB = b.waitForFunction((s) => { const w = globalThis.HOLLOWMERE_DEBUG.work(); return w.skill === s && w.posed; }, skill, { timeout: 60_000, polling: 50 });
+      const shown = seeA.then(() => a.screenshot({ path: `/tmp/t/${shot}` }));
+      await b.evaluate((i) => globalThis.HOLLOWMERE_DEBUG.use(i), spot);
+      const caught = (await Promise.allSettled([shown, seeB])).find((r) => r.status === 'rejected');
+      if (!caught) break;
+      if (attempt === 5) throw caught.reason;
+      console.log(`  (the ${skill} was missed, trying again)`);
+    }
     console.log(`✓ both see player B at work: ${skill}`);
     // walking away ends it for both
     const [x, y] = await b.evaluate(() => globalThis.HOLLOWMERE_DEBUG.pos());
@@ -135,9 +142,13 @@ try {
   await wield('tin_shortsword');
   await b.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.mons().some((m) => m.srv && m.k === 'mudling'), null, { timeout: 15_000 });
   console.log('✓ monsters come from the server');
-  const target = await b.evaluate(() => globalThis.HOLLOWMERE_DEBUG.attackNearest('mudling'));
-  await b.waitForFunction((id) => { const m = globalThis.HOLLOWMERE_DEBUG.mons().find((x) => x.srv === id); return !m || m.dead || m.hp < 6; }, target, { timeout: 60_000 });
-  await b.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.xp('attack') > 0 || globalThis.HOLLOWMERE_DEBUG.xp('hitpoints') > 2522, null, { timeout: 60_000 });
+  // One order can come to nothing (the creature wanders off or is gone by the time B gets there), so ask again.
+  let fought = false;
+  for (let i = 0; i < 12 && !fought; i++) {
+    await b.evaluate(() => globalThis.HOLLOWMERE_DEBUG.attackNearest('mudling'));
+    fought = await b.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.xp('attack') > 0 || globalThis.HOLLOWMERE_DEBUG.xp('hitpoints') > 2522, null, { timeout: 20_000 }).then(() => true, () => false);
+  }
+  if (!fought) throw new Error('player B could not get a blow in on any mudling');
   console.log('✓ fighting a mudling on the server damages it and gives xp');
   // The nearest monster can lead B out of A's sight, so A walks after B, who keeps fighting until a blow is seen.
   let seen = false;

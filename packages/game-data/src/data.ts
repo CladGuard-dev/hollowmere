@@ -42,6 +42,7 @@ const base: In<typeof Item>[] = [
   { key: 'raw_void_eel', name: 'Raw void eel', value: 90 },
   { key: 'void_eel', name: 'Void eel', value: 160, heal: 20 },
   { key: 'burnt_fish', name: 'Burnt fish', value: 0 },
+  { key: 'hearthstone', name: 'Hearthstone', value: 0, tradeable: false },
   { key: 'rough_gem', name: 'Rough gem', value: 75 },
   { key: 'potato_seed', name: 'Potato seed', value: 8, stackable: true, look: { family: 'misc', material: 'potato', tier: 1, piece: 'seed' } },
   { key: 'potato', name: 'Potato', value: 10, heal: 4, look: { family: 'misc', material: 'potato', tier: 1, piece: 'produce' } },

@@ -77,3 +77,38 @@ describe('websocket gateway', () => {
     expect(c.msgs.some((m) => m.t === 'kick' && m.reason === 'rate_limited')).toBe(true);
   });
 });
+
+describe('a connection that has gone quiet', () => {
+  let short: Awaited<ReturnType<typeof makeApp>>;
+  let at = '';
+  beforeAll(async () => {
+    short = await makeApp(smtp.url, { WS_SILENT_MS: '1500' });
+    await short.app.listen({ port: 0, host: '127.0.0.1' });
+    at = `ws://127.0.0.1:${(short.app.server.address() as AddressInfo).port}/ws`;
+  });
+  afterAll(() => short.app.close());
+  const join = async (options?: WebSocket.ClientOptions) => {
+    const ws = new WebSocket(at, options);
+    const closed = new Promise<number>((r) => ws.on('close', (code) => r(code)));
+    await new Promise((r) => ws.on('open', r));
+    const welcome = new Promise((r) => ws.on('message', (d) => JSON.parse(d.toString()).t === 'welcome' && r(null)));
+    ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL_VERSION, token: await accessToken() }));
+    await welcome;
+    return { ws, closed };
+  };
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  it('is closed when nothing at all comes back, as from a phone that lost its signal', async () => {
+    const c = await join({ autoPong: false });
+    expect(await c.closed).toBe(1006);
+    await wait(100);
+    expect(short.engine.players.size).toBe(0);
+  });
+  it('is kept while answers still arrive, however late', async () => {
+    const c = await join({ autoPong: false });
+    c.ws.on('ping', () => setTimeout(() => c.ws.readyState === WebSocket.OPEN && c.ws.pong(), 700));
+    await wait(5000);
+    expect(c.ws.readyState).toBe(WebSocket.OPEN);
+    c.ws.close();
+  }, 15_000);
+});

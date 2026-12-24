@@ -465,15 +465,15 @@ export function createFair(env) {
       else return false;
       return true;
     },
-    /** A tap on something of the fair's: the nearest to the thumb, within reach of it. */
-    tap(lx, ly) {
+    /** A tap on something of the fair's: the nearest to the thumb, within reach of it. `rival` is how near the thumb someone of the realm's is: the fair's tall things must not take a tap meant for them. */
+    tap(lx, ly, rival = 1e9) {
       if (!open()) return false;
       let best = null, bd = 1e9;
       for (const t of targets()) {
         const y = ground(t.x, t.y), mid = proj(t.x + 0.5, y + t.h * 0.45, t.y + 0.5), top = proj(t.x + 0.5, y + t.h, t.y + 0.5);
         if (!mid || !top) continue;
         const r = Math.max(24, Math.abs(top[1] - mid[1]) * 1.05), dx = Math.abs(mid[0] - lx), dy = Math.abs(mid[1] - ly);
-        if (dx > r * 0.8 || dy > r * 1.1) continue;
+        if (dx > r * 0.8 || dy > r * 1.1 || Math.hypot(dx, dy) > rival) continue;
         const d = Math.hypot(dx, dy) + camera.position.distanceTo(new THREE.Vector3(t.x, y, t.y)) * 1.5;
         if (d < bd) { bd = d; best = t; }
       }

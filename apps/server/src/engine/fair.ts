@@ -77,7 +77,7 @@ export class Fair {
     this.mine.set(p.id, { row, lastThrow: -100, lastBake: -100, cider: 0, wick: 0 });
     this.send(p);
     if (row.candy) this.gp.sendItems(p, d);
-    if (this.open) this.gp.say(p, 'The Solstice Fair is open in Thistlecombe. The sleigh by Hollowmere well will take you.', 'level');
+    if (this.open && !this.gp.newArrival(d)) this.gp.say(p, 'The Solstice Fair is open in Thistlecombe. The sleigh by Hollowmere well will take you.', 'level');
   }
   leave(id: number) {
     this.mine.delete(id);

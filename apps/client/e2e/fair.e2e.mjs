@@ -7,7 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { SMTPServer } from 'smtp-server';
 import { chromium } from 'playwright-core';
 import { fairOpen, fairYear } from '@hollowmere/shared';
-import { fairLayout, loadWorld } from '@hollowmere/world';
+import { fairLayout, loadWorld, World } from '@hollowmere/world';
 
 if (!fairOpen(Date.now())) { console.log('The fair is closed today: nothing to test.'); process.exit(0); }
 const SERVER_PORT = Number(process.env.E2E_SERVER_PORT ?? 8093), WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 4193), SMTP_PORT = Number(process.env.E2E_SMTP_PORT ?? 2528);
@@ -34,7 +34,9 @@ try {
   if (r.error) throw new Error(`sign-up failed: ${JSON.stringify(r)}`);
   await api('/auth/verify-email', { token: await token(u.email) });
   // these play as characters from before the starter courtyard, in the village
-  execFileSync('psql', [process.env.DATABASE_URL, '-qtAc', "DELETE FROM character_deeds WHERE deed = 'E00'"]);
+  // (their rows say the courtyard, which is walled, so move them out to the village as well)
+  const village = new World(loadWorld()).spawn;
+  execFileSync('psql', [process.env.DATABASE_URL, '-qtAc', `DELETE FROM character_deeds WHERE deed = 'E00'; UPDATE characters SET x = ${village.x}, y = ${village.y}`]);
   const sql = (q) => execFileSync('psql', [process.env.DATABASE_URL, '-v', 'ON_ERROR_STOP=1', '-qtAc', q], { encoding: 'utf8' });
   const cid = `(SELECT c.id FROM characters c JOIN accounts a ON a.id = c.account_id WHERE a.display_name = '${u.name}')`;
   const world = loadWorld(), layout = fairLayout(world);
@@ -151,6 +153,7 @@ try {
   }
   console.log(`✓ bought ${wares.join(', ')}`);
   await close();
+  if (!(await page.isVisible('#fairhud'))) await page.click('#objtoggle'); // a phone folds the fair's card under the objective
   await page.click('#fairhud');
   await shot('phone_7_journal');
   await close();

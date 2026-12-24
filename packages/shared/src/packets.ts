@@ -44,6 +44,8 @@ export const ClientPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('deed'), seq, id: z.string().regex(/^[ETS]\d\d$/).optional() }),
   /** Renown rewards (renown.ts): name this spot home, or take the Elderspire shrine's lamp. */
   z.object({ t: z.literal('renown'), seq, action: z.enum(['home', 'lamp']) }),
+  /** At an innkeeper's: a rest, a meal, a hearthstone or a tome (inn.ts). */
+  z.object({ t: z.literal('inn'), seq, action: z.enum(['rest', 'minnow', 'pike', 'hearthstone', 'tome']) }),
   z.object({ t: z.literal('taskswap'), seq, slot: z.number().int().min(0).max(2) }),
   /** The Revel Hall: give to the chest, pull the lever, burst a balloon, or take Barnaby's welcome. */
   z.object({ t: z.literal('revel'), seq, action: z.enum(['give', 'lever', 'burst', 'gift']), item: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40).optional(), qty: z.union([z.number().int().min(1).max(2_147_483_647), z.literal('all')]).optional(), id: id.optional() }),

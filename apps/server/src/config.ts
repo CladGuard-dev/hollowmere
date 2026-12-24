@@ -19,6 +19,8 @@ const Env = z.object({
   LOGIN_RATE_LIMIT: z.coerce.number().int().default(10),
   /** Game connections open at once from one address: enough for a household or a school. */
   WS_MAX_PER_IP: z.coerce.number().int().default(30),
+  /** A game connection that has said nothing for this long is closed. */
+  WS_SILENT_MS: z.coerce.number().int().default(30_000),
   /** The refresh cookie's SameSite mode. 'strict' works when the client and server share a site
    *  (same domain or subdomains of it). Split hosting on unrelated domains needs 'none' (+ HTTPS). */
   COOKIE_SAMESITE: z.enum(['strict', 'none']).default('strict'),

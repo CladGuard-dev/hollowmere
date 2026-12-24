@@ -37,6 +37,40 @@ export function makeDeeds(host) {
     const done = quests.filter((n) => n.met).length;
     return list.filter((n) => n.kind !== 'deed').map(needLine).join('') + tick(done === quests.length ? 'yes' : 'no', 'Finish every other quest', `${done} of ${quests.length}`);
   }
+  /**
+   * The gathering and making levels behind a deed's materials, beyond the ones it asks for. They do not
+   * bar the start, since goods can be bought, but someone who means to fetch their own should know.
+   */
+  function materialLevels(q) {
+    const levels = new Map(), seen = new Set();
+    const add = (skill, level) => levels.set(skill, Math.max(level, levels.get(skill) ?? 0));
+    const sold = new Set(GD.shops.flatMap((s) => s.stock.map((i) => i.item)));
+    const lowest = (list) => list.reduce((a, b) => (!a || b.level < a.level ? b : a), null);
+    const recipe = (r) => { add(r.skill, r.level); r.inputs.forEach((i) => item(i.item)); };
+    function item(key) {
+      if (sold.has(key) || seen.has(key)) return;
+      seen.add(key);
+      const node = lowest(GD.nodes.filter((n) => n.product === key));
+      if (node) return add(node.skill, node.level);
+      const r = lowest(GD.recipes.filter((x) => x.output?.item === key));
+      if (r) recipe(r);
+    }
+    for (const { check: c } of q.steps) {
+      if (c.kind === 'deliver') c.items.forEach((i) => item(i.item));
+      if (c.kind !== 'stat') continue;
+      const [verb, ...rest] = c.stat.split('_'), key = rest.join('_');
+      if (verb === 'gather') { const n = GD.nodes.find((x) => x.key === key); if (n) add(n.skill, n.level); continue; }
+      const r = GD.recipes.find((x) => x.key === key || x.key === c.stat);
+      if (r) recipe(r);
+    }
+    const asked = new Map(q.requires.skills);
+    return [...levels].filter(([skill, level]) => level > 1 && level > (asked.get(skill) ?? 0));
+  }
+  const materialLines = (q) => {
+    const list = materialLevels(q);
+    return list.length ? `<h4>To gather the materials yourself</h4><ul>${list.map(([skill, level]) => needLine({ kind: 'skill', key: skill, need: level, have: host.level(skill), met: host.level(skill) >= level })).join('')}</ul>` : '';
+  };
+
   /** Green: in the pack or worn. Amber: put away in the bank or on the toolbelt. Red: not owned. */
   function itemLine(i) {
     if ('tool' in i) {
@@ -92,7 +126,7 @@ export function makeDeeds(host) {
       const mark = st === 'done' || (r && n < r.step) ? 'done' : r && n === r.step ? 'now' : 'later';
       return `<li class="dd-step dd-${mark}"><i aria-hidden="true">${mark === 'done' ? '✓' : mark === 'now' ? '▸' : '○'}</i><span>${esc(s.text)}${mark === 'now' ? progress(q, r) : ''}</span>${mark === 'done' ? '' : pinButton(q, n)}</li>`;
     }).join('');
-    const want = st === 'done' ? '' : `${needs(q).length ? `<h4>Needs</h4><ul>${needLines(needs(q))}</ul>` : ''}${q.items.length ? `<h4>Bring</h4><ul>${q.items.map(itemLine).join('')}</ul>` : ''}`;
+    const want = st === 'done' ? '' : `${needs(q).length ? `<h4>Needs</h4><ul>${needLines(needs(q))}</ul>` : ''}${materialLines(q)}${q.items.length ? `<h4>Bring</h4><ul>${q.items.map(itemLine).join('')}</ul>` : ''}`;
     const start = st === 'ready' || st === 'locked' ? `<h4>Start</h4><ul><li class="dd-step"><i aria-hidden="true">!</i><span>Speak to ${esc(who(q.giver).replace(/^The/, 'the'))}</span>${pinButton(q, -1)}</li></ul>` : '';
     return `<div class="dd-card dd-is-${st}">${head}<div class="dd-body">${start}${want}<h4>Steps</h4><ul>${steps}</ul><h4>${st === 'done' ? 'Earned' : 'Reward'}</h4><p>${esc(rewardText(q))}</p>${unlockText(q)}</div></div>`;
   }
@@ -165,6 +199,7 @@ export function makeDeeds(host) {
   return {
     html, bind, talk,
     done: (id) => !!mine.get(id)?.done,
+    has: (o) => !!business(o),
     /** Whether a quest mark belongs over this person's head: '?' to hand something in, '!' to offer. */
     mark(o) {
       const b = business(o);
