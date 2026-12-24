@@ -12,7 +12,7 @@ export const BALANCE = {
   xpEaseFrom: 10,
   xpEaseTo: 50,
   /** Gathering and making. */
-  xpRate: 0.1,
+  xpRate: 0.06,
   /** Combat, magic included: these have nothing to fetch or bank, but start far slower. */
   combatXpRate: 0.15,
   /** Quest XP is paid once, so it is cut less. */

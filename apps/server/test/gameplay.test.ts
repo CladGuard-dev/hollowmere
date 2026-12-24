@@ -8,7 +8,7 @@ import { GameEngine } from '../src/engine/engine.js';
 import { Gameplay, GROUND_PRIVATE_TICKS, GROUND_PUBLIC_TICKS } from '../src/engine/gameplay.js';
 import { createPersistence } from '../src/engine/persistence.js';
 import { createItemService } from '../src/items/service.js';
-import { BALANCE } from '@hollowmere/shared';
+import { BALANCE, xpRate } from '@hollowmere/shared';
 
 // making takes time in the game (balance.ts); these tests are about what is made, not how long it takes
 BALANCE.makeTicks = 0;
@@ -269,7 +269,7 @@ describe('whips', () => {
     await gp.idle();
     expect(pl.has('bonespine_whip')).toBe(1);
     expect(pl.has('bonespine_coil') + pl.has('goldplate_bar') + pl.has('ghostwood_logs') + pl.has('wraithsilk_cloth')).toBe(0);
-    expect(pl.got.some((x) => x.t === 'xp' && x.skill === 'crafting' && x.gained === 150)).toBe(true);
+    expect(pl.got.some((x) => x.t === 'xp' && x.skill === 'crafting' && x.gained === Math.floor(1500 * xpRate('crafting', 55)))).toBe(true);
   });
   it('forges the Stormrune Whip at an anvil and nowhere else', async () => {
     const away = await spawnPlayer(emptyGround(), packFor('make_stormrune_whip'));
