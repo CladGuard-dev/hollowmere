@@ -194,6 +194,7 @@ describe('Wardenry', () => {
     roll = 0;
     await pl.kill('pebblecross_wraith');
     expect(dropped).toContainEqual(['ember_shard', 80]);
+    expect(dropped).toContainEqual(['void_shard', 1]); // a High Warden boss, so the Relicblades' ore can turn up
     expect(pl.state().contract!.left).toBe(2);
   });
 });
