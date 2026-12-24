@@ -58,6 +58,7 @@ h1,h2,h3{font-family:Cinzel,system-ui,sans-serif;margin:0;line-height:1.05}
 #track{position:absolute;left:10px;top:44px;max-width:min(330px,calc(100% - 170px));display:grid;gap:5px;cursor:pointer}
 #track .tk{background:#120c08d9;border:1px solid var(--brass2);border-radius:9px;padding:5px 10px;color:#fff;font:700 13px Manrope;position:relative;overflow:hidden}
 #track small{display:block;font:700 10px Manrope;color:var(--brass);text-transform:none;letter-spacing:.3px}
+#track .story-how{display:block;font:600 11px/1.3 Manrope;font-style:normal;color:#e8c77a}#track .story-how:empty{display:none}
 #track .t2{font-weight:600;color:#e8dcc0}#track .t2 span{color:#ffd84a;margin-left:4px}#track .t2 i{position:absolute;left:0;bottom:0;height:3px;background:#ffd84a}
 #intro{position:absolute;inset:0;z-index:6;display:none;place-items:center;background:radial-gradient(ellipse at center,#0008,#000e);padding:20px}
 #intro.open{display:grid}
@@ -77,6 +78,7 @@ h1,h2,h3{font-family:Cinzel,system-ui,sans-serif;margin:0;line-height:1.05}
 #view:not(.objopen) #track{grid-template-columns:minmax(0,max-content) auto;align-items:start}
 #view:not(.objopen) #track .tk:not(.lead){display:none}
 #view:not(.objopen) #track .tk.lead{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;max-height:38px;box-sizing:border-box;max-width:100%}
+#view:not(.objopen) #track .tk.lead:has(.story-how:not(:empty)){display:block;max-height:none}
 #view:not(.objopen) #fairhud{display:none!important}
 #zone{left:10px;top:84px;transform:none;text-align:left;font-size:19px;white-space:normal;max-width:calc(100% - 180px)}
 #zone small{font-size:11px;text-shadow:0 1px 3px #000,0 0 7px #000}

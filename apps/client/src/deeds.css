@@ -48,3 +48,6 @@ li.dd-step>i{color:var(--brass)}
 .dd-mile small { display: block; color: #c59b52; }
 .dd-mile em { display: block; font-style: normal; margin-top: 2px; }
 .dd-mile button { margin-top: 6px; min-height: 40px; }
+#panel .dd-head em.dd-short{color:#c9836f;font-weight:600}
+.dd-standing summary{min-height:32px;display:flex;align-items:center;gap:6px;cursor:pointer;font:700 12px Manrope,system-ui;color:#c3b193}
+.dd-standing summary::before{content:'▸'}.dd-standing details[open] summary::before{content:'▾'}

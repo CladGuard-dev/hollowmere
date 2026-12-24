@@ -14,6 +14,7 @@ import { makeHeights, shoreWindow, chunkDist, makeStreamer, makeGrid, versionVer
 import { makeWorldMap } from './worldmap.js';
 import { makeSkillGuide } from './skill-guide.js';
 import { makeDeeds } from './deeds-ui.js';
+import { makeStoryGoal } from './story-goal.js';
 import { makeWardenry } from './wardenry-ui.js';
 import { worksModel } from './models/works.js';
 import { unlockMap } from '@hollowmere/game-data';
@@ -956,7 +957,7 @@ const teleOk=s=>L('magic')>=s.level||(NET.online&&deedsUI.renown()>=RENOWN_AT.wa
 const renownUI=makeRenown({esc,msg,online:()=>NET.online,renown:()=>deedsUI.renown(),send:a=>NET.renown(a),dialog:(h,bind)=>{dialog(h,()=>bind&&bind(box))},close:()=>closeDlg()});
 const deedsUI=makeDeeds({gate:()=>renownUI.gate(),GD,esc,msg,online:()=>NET.online,level:k=>L(k),combat:()=>cmb(),skillName:k=>SKN[k]||k,npcName:o=>npcName(o),send:id=>NET.deed(id),
   carried:()=>[...S.inv.filter(Boolean).map(x=>[x.id,x.n]),...S.eq8.filter(Boolean).map(k=>[k,1])],belt:()=>NET.online?beltUI.items():[],
-  dialog:(html,bind)=>dialog(html,bind&&(()=>bind(box))),close:()=>closeDlg(),rerender:()=>render(),locate:t=>deedPlace(t),pinned:(p,show)=>setPin(p,show)});
+  dialog:(html,bind)=>dialog(html,bind&&(()=>bind(box))),close:()=>closeDlg(),rerender:()=>render(),where:()=>[P.x,P.y],locate:t=>deedPlace(t),pinned:(p,show)=>setPin(p,show)});
 const wardenUI=makeWardenry({GD,esc,msg,icon:k=>icon(k),itemName:k=>ensureItem(k).n,level:k=>L(k),wearing:k=>S.eq8.includes(k),has:k=>S.eq8.includes(k)||S.inv.some(x=>x?.id===k)||S.bank.some(x=>x.id===k),online:()=>NET.online,send:(a,m,k)=>NET.warden(a,m,k),
   locate:t=>deedPlace(t),pin:(p,show)=>setPin(p,show),unpin:()=>{if(deedPin?.warden)setPin(null)},
   dialog:(html,bind,id)=>{dialog(html,bind&&(()=>bind(box)));box.dataset.warden=id},showing:id=>dlg.classList.contains('open')&&box.dataset.warden===id,close:()=>closeDlg(),
@@ -1032,7 +1033,9 @@ const nearSett=type=>SETT.filter(s=>s.type===type).sort((a,b)=>Math.hypot(a.x-ST
 const S_TOWN=nearSett('town')||START,S_CITY=nearSett('city')||START;
 function nearObj(pred,cx,cy,rad){let best=null,bd=1e9;for(let y=Math.max(0,cy-rad);y<Math.min(H,cy+rad);y++)for(let x=Math.max(0,cx-rad);x<Math.min(W,cx+rad);x++){const o=obj[id(x,y)];if(o&&pred(o)){const d=(x-cx)**2+(y-cy)**2;if(d<bd){bd=d;best=[x,y]}}}return best}
 /* people live in settlements, so only their ground is searched */
-const NPCP={};function npcPos(k,home){if(home===COURTYARD.name){const[x,y]=COURTYARD.marks.guide;return[x,y,obj[id(x,y)]]}const key=k+'|'+(home||'');if(!(key in NPCP)){NPCP[key]=null;
+const NPCP={};function npcPos(k,home){if(home===COURTYARD.name){const[x,y]=COURTYARD.marks.guide;return[x,y,obj[id(x,y)]]}
+  if(!home&&NET.online){let best=null,bd=1e9;for(const s of SETT){const at=npcPos(k,s.name);if(at){const d=(at[0]-P.x)**2+(at[1]-P.y)**2;if(d<bd){bd=d;best=at}}}return best}
+  const key=k+'|'+(home||'');if(!(key in NPCP)){NPCP[key]=null;
   for(const s of SETT){if(home&&s.name!==home)continue;const m=nearObj(o=>o.t==='npc'&&o.k===k&&(!home||o.home===home),s.x,s.y,s.r+4);if(m){NPCP[key]=[m[0],m[1],obj[id(m[0],m[1])]];break}}}return NPCP[key]}
 const nameOf=(k,home)=>{const p=npcPos(k,home);return p?npcName(p[2]):'the '+k};
 const SMITHY={furnace:nearObj(o=>o.t==='furnace',START.x,START.y,24),anvil:nearObj(o=>o.t==='anvil',START.x,START.y,24),range:nearObj(o=>o.t==='range',START.x,START.y,24)};
@@ -1067,15 +1070,29 @@ let storyTgt=null;
 function storyEv(ev,n){if(NET.online)return;const s=ST();if(s&&s.ev===ev){S.story.c+=n;if(S.story.c>=s.n)advance();dirty=true}}
 function advance(){S.story.i=Math.min(STORY.length-1,S.story.i+1);S.story.c=0;const s=ST();if(s.ch)banner(s.ch,'New chapter',1);msg(`New objective: ${stT(s)}`,'lv');checkAch();dirty=true}
 /* online the server says where the story is: the arrow follows that, not the offline copy of the story */
-function storyTick(){if(NET.online){const q=srvQuests&&srvQuests.story;storyTgt=!q||q.done?null:q.court?q.court.at:q.talk?npcPos(q.talk):null;return}const s=ST();if(!s||s.end){storyTgt=null;return}if((s.have&&count(s.have[0])>=s.have[1])||(s.cond&&s.cond()))return advance();
+/* The story's arrow and hint online. Looked up again when the step, the pack or the place changes enough. */
+const storyGoal=makeStoryGoal({GD,level:k=>L(k),skillName:k=>SKN[k]||k,carried:k=>count(k),banked:k=>S.bank.find(b=>b.id===k)?.n||0,
+  hasTool:kind=>[...S.inv,...S.bank].map(x=>x?.id).concat(beltUI.items()).some(k=>k&&GD.itemMap.get(k)?.tool?.kind===kind),
+  npc:k=>npcPos(k),thing:(...types)=>nearObj(o=>types.includes(o.t),P.x,P.y,60)||nearObj(o=>types.includes(o.t),START.x,START.y,60),
+  node:key=>{const i=key.lastIndexOf('_'),k=key.slice(0,i),type={rock:'rock',tree:'tree',shoal:'spot',pool:'spot',run:'spot',rift:'spot'}[key.slice(i+1)];
+    for(const r of[60,140,320]){const at=nearObj(o=>o.t===type&&o.k===k,P.x,P.y,r);if(at)return at}return null},
+  spawn:key=>{if(key==='stone_warden'&&WARDEN)return WARDEN;let best=null,bd=1e9;for(let n=0;n<SPAWNS.at.length;n+=3){if(SPAWNS.kinds[SPAWNS.at[n]]!==key)continue;const d=(SPAWNS.at[n+1]-P.x)**2+(SPAWNS.at[n+2]-P.y)**2;if(d<bd){bd=d;best=[SPAWNS.at[n+1],SPAWNS.at[n+2]]}}return best},
+  deepwild:key=>key==='stone_warden',
+  placeName:at=>SETT.find(s=>Math.max(Math.abs(at[0]-s.x),Math.abs(at[1]-s.y))<=s.r+4)?.name});
+let goalKey='',goalNow={at:null,hint:''};
+function onlineGoal(){const q=srvQuests&&srvQuests.story;if(!q||q.done||q.court)return{at:q?.court?.at??null,hint:''};
+  const step=GD.quests.find(x=>x.name===q.name)?.steps[q.past.length];
+  const key=[q.past.length,P.x>>5,P.y>>5,L('fishing'),L('cooking'),S.inv.map(x=>x?x.id+x.n:'').join(),S.bank.length,beltUI.items().length].join('|');
+  if(key!==goalKey){goalKey=key;goalNow=storyGoal(step)}return goalNow}
+function storyTick(){if(NET.online){const g=onlineGoal();storyTgt=g.at;const el=$('track').querySelector('.story-how');if(el&&el.textContent!==g.hint)track();return}const s=ST();if(!s||s.end){storyTgt=null;return}if((s.have&&count(s.have[0])>=s.have[1])||(s.cond&&s.cond()))return advance();
   storyTgt=s.to?s.to():s.talk?npcPos(s.talk,s.home):null}
 function storyTalk(o){if(NET.online&&srvQuests)return false;const s=ST();if(!s||!s.talk||s.talk!==o.k||(s.home&&o.home!==s.home))return false;const lines=s.say();let i=0;
   const show=()=>dialog(`<h2>${esc(npcName(o))}</h2><p>${esc(lines[i])}</p><div class="row"><button id="nx" class="sel">${i<lines.length-1?'Continue':'Done'}</button></div>`,()=>{$('nx').onclick=()=>{if(++i<lines.length)show();else{closeDlg();s.act&&s.act();advance()}}});show();return true}
 function lightHearth(){const h=nearObj(o=>o.t==='hearth'&&!o.lit,START.x,START.y,8);if(h)put(h[0],h[1],{t:'hearth',lit:true})}
 function discover(z){if(S.seenS.includes(z.name))return;S.seenS.push(z.name);if(NET.online){E('visit');return}const b={village:120,town:300,city:700}[z.type];S.renown+=1;add('coins',b)||bankAdd('coins',b);msg(`Discovered ${z.name}! +${b} coins, +1 Favour.`,'lv');E('visit')}
 let srvQuests=null;
-function srvTalk(o){const s=srvQuests&&srvQuests.story;if(!s||s.done||!(s.talk===o.k||(s.court&&o.k==='wren'))||(!s.court&&o.home===COURTYARD.name))return false;NET.talk(o.k,o.home);/* still short of what the story wants: they can be asked about their quests meanwhile */if(s.need&&s.need.some(n=>count(n.item)<n.qty))return !deedsUI.has(o);if(s.lines&&s.lines.length)dialog(`<h2>${esc(npcName(o))}</h2>${s.lines.map(l=>`<p>${esc(l)}</p>`).join('')}`);return true}
-function track(){const el=$('track');if(NET.online&&srvQuests){const court=!!srvQuests.story?.court;/* the fair's sleigh is not for anyone still in the courtyard */$('view').classList.toggle('arriving',court);const q=court?null:deedsUI.tracked(),ql=q?`<div class="tk t2 tq"><small>Quest · ${esc(q.name)}</small>${esc(q.text)}</div>`:'';const s=srvQuests.story,t0=court?null:srvQuests.tasks[0];el.innerHTML=`<div class="tk"><small>${esc(s?s.chapter||s.name:'')}</small><b>${esc(s?s.text:'')}${s&&s.n>1?` (${s.c}/${s.n})`:''}</b></div>${t0?`<div class="tk t2"><small>Task board</small>${esc(t0.text)} <span>${t0.c}/${t0.n}</span><i style="width:${t0.c/t0.n*100}%"></i></div>`:''}`;el.insertAdjacentHTML('beforeend',ql+(court?'':wardenUI.line()));return}
+function srvTalk(o){const s=srvQuests&&srvQuests.story;if(!s||s.done||!(s.talk===o.k||(s.court&&o.k==='wren'))||(!s.court&&o.home===COURTYARD.name))return false;NET.talk(o.k,o.home);/* still short of what the story wants: they can be asked about their quests meanwhile */if(s.need&&s.need.some(n=>count(n.item)<n.qty)){const h=onlineGoal().hint;if(h)msg(`${h}.`);return !deedsUI.has(o)}if(s.lines&&s.lines.length)dialog(`<h2>${esc(npcName(o))}</h2>${s.lines.map(l=>`<p>${esc(l)}</p>`).join('')}`);return true}
+function track(){const el=$('track');if(NET.online&&srvQuests){const court=!!srvQuests.story?.court;/* the fair's sleigh is not for anyone still in the courtyard */$('view').classList.toggle('arriving',court);const q=court?null:deedsUI.tracked(),ql=q?`<div class="tk t2 tq"><small>Quest · ${esc(q.name)}</small>${esc(q.text)}</div>`:'';const s=srvQuests.story,t0=court?null:srvQuests.tasks[0];el.innerHTML=`<div class="tk"><small>${esc(s?s.chapter||s.name:'')}</small><b>${esc(s?s.text:'')}${s&&s.n>1?` (${s.c}/${s.n})`:''}</b><em class="story-how">${esc(onlineGoal().hint)}</em></div>${t0?`<div class="tk t2"><small>Task board</small>${esc(t0.text)} <span>${t0.c}/${t0.n}</span><i style="width:${t0.c/t0.n*100}%"></i></div>`:''}`;el.insertAdjacentHTML('beforeend',ql+(court?'':wardenUI.line()));return}
   $('view').classList.remove('arriving');const s=ST();let ch='';for(let i=S.story.i;i>=0;i--)if(STORY[i].ch){ch=STORY[i].ch;break}
   const t0=S.tasks[0];el.innerHTML=`<div class="tk"><small>${esc(ch)}</small><b>${esc(stT(s))}${s.n?` (${S.story.c}/${s.n})`:s.have?` (${Math.min(count(s.have[0]),s.have[1])}/${s.have[1]})`:''}</b></div>${t0?`<div class="tk t2"><small>Task board</small>${esc(t0.t)} <span>${t0.c}/${t0.n}</span><i style="width:${t0.c/t0.n*100}%"></i></div>`:''}`}
 /* On a phone the objective cards fold into one (the pinned quest, or else the story) with a button for the rest. */
