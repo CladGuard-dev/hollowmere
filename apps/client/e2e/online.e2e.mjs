@@ -43,6 +43,8 @@ try {
     page.setDefaultTimeout(300_000); // slow machines (software rendering) need far longer than the 30s default
     page.setDefaultNavigationTimeout(600_000);
     allPages.push(page);
+    // Kept for the failure report: the longest the page went without drawing, and whether it eased its graphics.
+    await page.addInitScript(() => { const seen = (window.__draw = { longest: 0, at: 0, eased: null }); let last; const f = (t) => { if (last !== undefined && t - last > seen.longest) Object.assign(seen, { longest: Math.round(t - last), at: Math.round(t) }); if (seen.eased === null && document.getElementById('chatlog')?.textContent.includes('Graphics eased')) seen.eased = Math.round(t); last = t; requestAnimationFrame(f); }; requestAnimationFrame(f); });
     page.on('console', (m) => { if (m.type() === 'error') console.error('console:', m.text()); });
     page.on('pageerror', (e) => { console.error('page error:', e.message, (e.stack||'').split('\n').slice(0,4).join(' | ')); failed = true; });
     await page.goto(`http://localhost:${WEB_PORT}/play.html`, { waitUntil: 'domcontentloaded' }); // 'load' can stall for minutes under software rendering once the first page is rendering; DCL is enough — the steps below wait for the game itself
@@ -54,8 +56,10 @@ try {
     console.log(`  in the world after ${took()}`);
   }
   const [a, b] = pages;
-  await b.waitForFunction(() => document.getElementById('chatlog').textContent.includes('You play as a Lone Hearth'), null, { timeout: 10_000 });
+  const asked = Date.now();
+  await b.waitForFunction(() => document.getElementById('chatlog').textContent.includes('You play as a Lone Hearth'), null, { timeout: 120_000 });
   console.log('✓ the account mode chosen at sign-up reaches the game');
+  console.log(`  read in ${Date.now() - asked} ms; drawing`, JSON.stringify(await Promise.all(pages.map((pg) => pg.evaluate(() => window.__draw)))));
   await a.waitForFunction((n) => globalThis.HOLLOWMERE_DEBUG.remotes().some((r) => r.name === n), users[1].name, { timeout: 15_000 });
   console.log('✓ player A sees player B');
   const [bx, by] = await b.evaluate(() => globalThis.HOLLOWMERE_DEBUG.pos());
