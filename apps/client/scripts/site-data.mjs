@@ -2,8 +2,8 @@
 //   node scripts/site-data.mjs     (after pnpm build) writes src/site/map-data.json, the gen blocks in guide.html and the skill count in index.html
 // test/site-data.test.js runs the same functions and fails when the committed files have gone stale.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { loadGameData, METALS, WOODS, HIDES, FABRICS, TIER_LEVELS, COURT_DEED, RENOWN_BY_TIER, WARDEN_BOSSES, standingRule } from '@hollowmere/game-data';
-import { teleportTable, INVENTORY_SLOTS, BANK_SLOTS, TICK_MS, RUN_TILES_PER_TICK, DEEPWILD_TELEPORT_MAX_LEVEL, xpForLevel, levelForXp, teleportXp, combatXp, hitpointsXp, BELT_ALL, showStat, LISTING_SLOTS, EXCHANGE_TAX_TEXT, STANDING } from '@hollowmere/shared';
+import { loadGameData, METALS, WOODS, HIDES, FABRICS, TIER_LEVELS, COURT_DEED, RENOWN_BY_TIER, WARDEN_BOSSES, standingRule, potionText, BREWS } from '@hollowmere/game-data';
+import { teleportTable, INVENTORY_SLOTS, BANK_SLOTS, TICK_MS, RUN_TILES_PER_TICK, DEEPWILD_TELEPORT_MAX_LEVEL, xpForLevel, levelForXp, teleportXp, combatXp, hitpointsXp, BELT_ALL, showStat, LISTING_SLOTS, EXCHANGE_TAX_TEXT, STANDING, ATTACK_SPELLS, WYRD_SPELLS, SHARDS_PER_AETHER } from '@hollowmere/shared';
 import { World, spawnMonsters, deepwildLevel, DEEPWILD_BAND, loadWorld, hallOf, courtyardOf, GODS, WINGS, sanctumZone } from '@hollowmere/world';
 
 const source = (path) => readFileSync(new URL(`../../server/src/${path}`, import.meta.url), 'utf8');
@@ -42,7 +42,7 @@ function survey() {
     const o = data.obj[i];
     if (!o) continue;
     const x = i % data.W, y = (i - x) / data.W;
-    const node = o.t === 'tree' ? `${o.k}_tree` : o.t === 'rock' ? `${o.k}_rock` : o.t === 'spot' ? SPOTS[o.k] : o.t === 'flax' ? 'flax_patch' : null;
+    const node = o.t === 'tree' ? `${o.k}_tree` : o.t === 'rock' ? `${o.k}_rock` : o.t === 'spot' ? SPOTS[o.k] : o.t === 'flax' ? 'flax_patch' : o.t === 'herb' ? `${o.k}_herb` : null;
     if (node && nodeByKey.has(node)) (objects.get(node) ?? objects.set(node, []).get(node)).push([x, y]);
     const what = o.t === 'npc' ? { banker: 'bank', trader: 'trader', inn: 'inn', broker: 'exchange' }[o.k] : { furnace: 'furnace', anvil: 'anvil', loom: 'loom', altar: 'altar', range: 'range', patch: 'patch' }[o.t];
     if (what) { const s = nearest(x, y); if (dist(s, x, y) <= s.r + 12) fitted.get(s.name).add(what); }
@@ -92,18 +92,18 @@ export function mapData() {
   const ORDER = ['bank', 'exchange', 'trader', 'furnace', 'anvil', 'range', 'inn', 'loom', 'altar', 'patch'];
   const places = data.settlements.map((s) => ({ name: s.name, type: s.type, x: s.x, y: s.y, capital: !!s.capital, start: s === data.start || s.name === data.start.name, has: ORDER.filter((w) => fitted.get(s.name).has(w)), tp: tp.find((t) => t.name === s.name).level }));
 
-  const gather = ['woodcutting', 'mining', 'fishing', 'crafting'].map((skill) => ({
+  const gather = ['woodcutting', 'mining', 'fishing', 'crafting', 'herblore'].map((skill) => ({
     skill,
     nodes: game.nodes.filter((n) => n.skill === skill).map((n) => {
       const all = objects.get(n.key) ?? [];
       const safe = all.filter((p) => !deepwildLevel(world, p[0], p[1]));
       const base = { key: n.key, name: n.name, level: n.level, product: item(n.product).name, tool: n.tool };
-      if (safe.length >= 20) {
+      const deep = all.filter((p) => deepwildLevel(world, p[0], p[1]));
+      if (safe.length >= 20 || (safe.length && !deep.length)) {
         // Hollowmere first where it has a fair few (every new player starts there), then the fullest countryside
         const best = data.settlements.map((s) => ({ s, pts: safe.filter((p) => dist(s, p[0], p[1]) <= s.r + 60) })).filter((b) => b.pts.length).sort((a, b) => home(b) - home(a) || b.pts.length - a.pts.length || a.s.name.localeCompare(b.s.name)).slice(0, 2);
         return { ...base, deep: null, spots: best.map(({ s, pts }) => { const [x, y] = middle(pts); return { x, y, near: s.name, count: pts.length }; }) };
       }
-      const deep = all.filter((p) => deepwildLevel(world, p[0], p[1]));
       const pts = densest(deep), [x, y] = middle(pts);
       return { ...base, deep: levels(deep), spots: [{ x, y, near: nearest(x, y).name, count: pts.length, level: deepwildLevel(world, x, y) }] };
     }),
@@ -213,9 +213,16 @@ export function guideBlocks() {
   const skillName = (id) => game.skills.find((k) => k.id === id).name;
   const needsOf = ({ requires: r }) => list([...r.skills.map(([k, l]) => `${skillName(k)} ${l}`), ...(r.combat ? [`combat level ${r.combat}`] : []), ...r.deeds.map((id) => game.deedMap.get(id).name), ...(r.renown ? [`${r.renown} Renown`] : [])]);
   const listed = game.deeds.filter((q) => q.id !== COURT_DEED && !SECRET.has(q.id));
-  const questBlock = `<details class="all-quests"><summary>All ${listed.length} quests</summary><div class="scroll"><table class="quests"><thead><tr><th scope="col">Quest</th><th scope="col">Speak to</th><th scope="col">You need</th><th scope="col">Renown</th></tr></thead><tbody>${listed.map((q) => `<tr><th scope="row">${esc(q.name)}</th><td data-h="Speak to">${esc(cap(who[q.giver.npc] ?? q.giver.npc))} in ${esc(q.giver.home)}</td><td data-h="You need">${esc(cap(needsOf(q) || 'nothing'))}</td><td data-h="Renown">${RENOWN_BY_TIER[q.tier]}</td></tr>`).join('')}</tbody></table></div></details>`;
+  const questBlock = `<details class="all-quests"><summary>The quest list</summary><div class="scroll"><table class="quests"><thead><tr><th scope="col">Quest</th><th scope="col">Speak to</th><th scope="col">You need</th><th scope="col">Renown</th></tr></thead><tbody>${listed.map((q) => `<tr><th scope="row">${esc(q.name)}</th><td data-h="Speak to">${esc(cap(who[q.giver.npc] ?? q.giver.npc))} in ${esc(q.giver.home)}</td><td data-h="You need">${esc(cap(needsOf(q) || 'nothing'))}</td><td data-h="Renown">${RENOWN_BY_TIER[q.tier]}</td></tr>`).join('')}</tbody></table></div></details>`;
+
+  const table = (head, rows) => `<table><thead><tr>${head.map((h) => `<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows.map(([first, ...rest]) => `<tr><th scope="row">${esc(first)}</th>${rest.map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  const spells = table(['Spell', 'Magic level', 'Shards a cast'], ATTACK_SPELLS.map((s) => [s.name, s.level, s.shards]));
+  const wyrdNeeds = (s) => (s.deed && game.deedMap.has(s.deed) ? `The quest ${game.deedMap.get(s.deed).name}` : s.renown ? `${s.renown} Renown` : 'Nothing');
+  const wyrd = table(['Utility spell', 'Magic level', 'Also needs'], WYRD_SPELLS.map((s) => [s.name, s.level, wyrdNeeds(s)]));
+  const brews = table(['Draught', 'Herblore level', 'What it does'], BREWS.map((b) => [b.name, b.level, b.heal ? `Heals ${b.heal}` : potionText(b)]));
 
   const facts = {
+    shardsPerAether: SHARDS_PER_AETHER,
     errandRenown: RENOWN_BY_TIER.errand, forgeFee: game.recipes.find((r) => r.station === 'relicforge').inputs.find((i) => i.item === 'coins').qty.toLocaleString('en-GB'),
     revelMin: revel('min', /MIN_PARTY_VALUE: ([\d_]+)/).toLocaleString('en-GB'),
     revelCount: Math.round(revel('count', /COUNTDOWN_TICKS: ([\d_]+)/) * TICK_MS / 1000),
@@ -301,7 +308,7 @@ export function guideBlocks() {
 
   const teleports = `<table class="tp"><thead><tr><th scope="col">Teleport to</th><th scope="col">Kind</th><th scope="col">Magic level</th></tr></thead><tbody>${tp.map((t) => `<tr><th scope="row">${esc(t.name)}</th><td>${t.type[0].toUpperCase() + t.type.slice(1)}</td><td>${t.level}</td></tr>`).join('')}</tbody></table>`;
 
-  return { facts, blocks: { court: courtBlock, quests: questBlock, starter, tools, skills, strip, tiers, needs, weights, weapons: weapons + whipRows, beasts, crops, teleports }, icons: [...icons].sort() };
+  return { facts, blocks: { court: courtBlock, quests: questBlock, starter, tools, skills, strip, tiers, needs, weights, weapons: weapons + whipRows, beasts, crops, teleports, spells, wyrd, brews }, icons: [...icons].sort() };
 }
 
 /** guide.html with every <!--gen:x--> block and data-f="x" number brought up to date. */
@@ -322,7 +329,7 @@ export function guideHtml(html) {
 }
 
 /** index.html with its count of skills brought up to date. It sits in a meta description too, where a data-f span cannot go. */
-export const indexHtml = (html) => html.replace(/\d+ skills/g, `${game.skills.length} skills`);
+export const indexHtml = (html) => html.replace(/\d+ skills/g, `${game.skills.length} skills`).replace(/\d+ quests/g, `${game.deeds.length} quests`);
 
 export const mapJson = () => JSON.stringify(mapData()) + '\n';
 export const GUIDE = new URL('../guide.html', import.meta.url);
