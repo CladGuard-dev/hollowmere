@@ -3,7 +3,9 @@
 
 [build]
   publish = "apps/client/dist"
-  command = "pnpm install --frozen-lockfile && pnpm --filter @hollowmere/client... build"
+  # The client's tests run here because a change to the client alone deploys nothing else. The last step
+  # holds publishing back until the game server has caught up with this commit (see deploy/DEPLOY.md).
+  command = "pnpm install --frozen-lockfile && pnpm --filter @hollowmere/client... build && pnpm --filter @hollowmere/client test && node apps/client/scripts/wait-for-server.mjs"
 
 [build.environment]
   NODE_VERSION = "24"
