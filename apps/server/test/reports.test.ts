@@ -34,7 +34,7 @@ async function account(role: 'player' | 'moderator' | 'admin' = 'player') {
   const tag = uniq();
   const email = `r${tag}@example.com`;
   const name = `R${tag}`;
-  await inject('POST', '/auth/register', undefined, { email, password: PASSWORD, displayName: name });
+  await inject('POST', '/auth/register', undefined, { email, password: PASSWORD, displayName: name , over13: true});
   await inject('POST', '/auth/verify-email', undefined, { token: tokenFrom(smtp.inbox.filter((m) => m.to === email).at(-1)) });
   const [a] = await ctx.db.select().from(accounts).where(sql`lower(${accounts.email}) = ${email.toLowerCase()}`);
   if (role !== 'player') await ctx.db.update(accounts).set({ role }).where(eq(accounts.id, a!.id));

@@ -23,7 +23,7 @@ afterAll(async () => {
 async function person(role: 'player' | 'moderator' | 'admin' = 'player') {
   const id = uniq();
   const email = `p${id}@example.com`, password = 'correct horse battery', name = `P${id}`;
-  expect((await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email, password, displayName: name } })).statusCode).toBe(201);
+  expect((await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email, password, displayName: name , over13: true} })).statusCode).toBe(201);
   const mail = smtp.inbox.filter((m) => m.to === email).at(-1);
   await ctx.app.inject({ method: 'POST', url: '/auth/verify-email', payload: { token: tokenFrom(mail) } });
   const [a] = await ctx.db.select().from(accounts).where(sql`lower(${accounts.email}) = ${email}`);

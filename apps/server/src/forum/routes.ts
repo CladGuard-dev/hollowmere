@@ -5,6 +5,7 @@ import { characters, forumPosts, forumThreads } from '../db/schema.js';
 import type { TokenService, AccessClaims } from '../auth/tokens.js';
 import type { AccessCheck } from '../auth/access.js';
 import type { ReportsService } from './reports.js';
+import { maskLanguage } from '../lib/language.js';
 
 /** The forum boards. Announcements are read-only for players: staff start threads there. */
 export const BOARDS: readonly { id: string; name: string; desc: string; staffPost?: boolean }[] = [
@@ -107,8 +108,8 @@ export function registerForumRoutes(app: FastifyInstance, db: Db, tokens: TokenS
     const board = boardOf(String(body.board ?? ''));
     if (!board) return fail(reply, 400, 'No such board.');
     if (board.staffPost && claims.role === 'player') return fail(reply, 403, 'Only the Wyrdmere team can post announcements.');
-    const title = String(body.title ?? '').trim();
-    const text = String(body.body ?? '').trim();
+    const title = maskLanguage(String(body.title ?? '').trim());
+    const text = maskLanguage(String(body.body ?? '').trim());
     if (title.length < 3 || title.length > 80) return fail(reply, 400, 'Give the thread a title of 3 to 80 characters.');
     if (text.length < 1 || text.length > 2000) return fail(reply, 400, 'Posts can be up to 2,000 characters.');
     if (await overCap(claims)) return fail(reply, 429, 'That is enough posts for one hour. Try again later.');
@@ -128,7 +129,7 @@ export function registerForumRoutes(app: FastifyInstance, db: Db, tokens: TokenS
     if (!Number.isInteger(id) || id < 1) return fail(reply, 400, 'No such thread.');
     const [thread] = await db.select({ id: forumThreads.id }).from(forumThreads).where(eq(forumThreads.id, id)).limit(1);
     if (!thread) return fail(reply, 404, 'No such thread.');
-    const text = String(((req.body ?? {}) as { body?: string }).body ?? '').trim();
+    const text = maskLanguage(String(((req.body ?? {}) as { body?: string }).body ?? '').trim());
     if (text.length < 1 || text.length > 2000) return fail(reply, 400, 'Posts can be up to 2,000 characters.');
     if (await overCap(claims)) return fail(reply, 429, 'That is enough posts for one hour. Try again later.');
     if (cooldown(claims, 'post')) return fail(reply, 429, 'One post at a time — wait a few seconds.');

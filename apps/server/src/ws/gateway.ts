@@ -8,6 +8,7 @@ import type { GameEngine } from '../engine/engine.js';
 import type { createPersistence } from '../engine/persistence.js';
 import type { Gameplay } from '../engine/gameplay.js';
 import type { ChatLog } from '../forum/chat-log.js';
+import { maskLanguage } from '../lib/language.js';
 
 const HELLO_TIMEOUT_MS = 5_000;
 const MAX_STRIKES = 3;
@@ -174,8 +175,9 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
           if (chatNow - before.any < 700 || (packet.channel === 'global' && chatNow - before.global < 2_500)) return send({ t: 'error', code: 'chat_too_fast', message: 'You are chatting too fast.' });
           spoke.set(me.id, { any: chatNow, global: packet.channel === 'global' ? chatNow : before.global });
           const targets = packet.channel === 'global' ? engine.players.values() : [me, ...[...me.visible].map((o) => engine.players.get(o)!).filter(Boolean)];
-          for (const o of targets) o.send({ t: 'chat', from: me.name, channel: packet.channel, text });
-          chatLog.record(me.id, packet.channel, text); // kept briefly, in memory, as evidence for reports
+          const said = maskLanguage(text);
+          for (const o of targets) o.send({ t: 'chat', from: me.name, channel: packet.channel, text: said });
+          chatLog.record(me.id, packet.channel, text); // as typed: kept briefly, in memory, as evidence for reports
           return;
         }
         default: {

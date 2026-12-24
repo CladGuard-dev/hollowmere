@@ -21,7 +21,7 @@ afterAll(async () => {
 
 async function accessToken() {
   const email = `w${uniq()}@example.com`;
-  await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email, password: 'correct horse battery', displayName: `W${uniq()}` } });
+  await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email, password: 'correct horse battery', displayName: `W${uniq()}` , over13: true} });
   await ctx.app.inject({ method: 'POST', url: '/auth/verify-email', payload: { token: tokenFrom(smtp.inbox.filter((m) => m.to === email).at(-1)) } });
   return (await ctx.app.inject({ method: 'POST', url: '/auth/login', payload: { email, password: 'correct horse battery' } })).json().accessToken as string;
 }

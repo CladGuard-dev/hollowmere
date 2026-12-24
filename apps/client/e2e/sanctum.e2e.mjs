@@ -48,7 +48,7 @@ try {
     execFileSync('redis-cli', ['flushall']); // many sign-ups from one address: clear the rate limit of this throwaway Redis
     const id = `${Date.now().toString(36).slice(-5)}${n++}`;
     const u = { name: `Mk${id}`, email: `mk${id}@example.com`, password: 'correct horse battery' };
-    const r = await api('/auth/register', { email: u.email, password: u.password, displayName: u.name, mode: 'wayfarer' });
+    const r = await api('/auth/register', { email: u.email, password: u.password, displayName: u.name, over13: true, mode: 'wayfarer' });
     if (r.error) throw new Error(`sign-up failed: ${JSON.stringify(r)}`);
     await api('/auth/verify-email', { token: await token(u.email) });
     const cid = `(SELECT c.id FROM characters c JOIN accounts a ON a.id = c.account_id WHERE a.display_name = '${u.name}')`;

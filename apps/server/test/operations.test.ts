@@ -327,7 +327,7 @@ describe('a deploy', () => {
       const post = (path: string, body: object) => fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
       const email = `d${uniq()}@example.com`;
       const password = 'correct horse battery';
-      await post('/auth/register', { email, password, displayName: `D${uniq()}` });
+      await post('/auth/register', { email, password, displayName: `D${uniq()}` , over13: true});
       await post('/auth/verify-email', { token: tokenFrom(smtp.inbox.at(-1)) });
       const token = ((await (await post('/auth/login', { email, password })).json()) as { accessToken: string }).accessToken;
       const join = async () => {

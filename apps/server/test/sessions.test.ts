@@ -30,7 +30,7 @@ async function until(check: () => boolean, what: string, ms = 5_000) {
 const post = (path: string, payload: object, remoteAddress?: string) => ctx.app.inject({ method: 'POST', url: path, payload, ...(remoteAddress ? { remoteAddress } : {}) });
 async function member(name = `S${uniq()}`) {
   const email = `s${uniq()}@example.com`;
-  expect((await post('/auth/register', { email, password, displayName: name })).statusCode).toBe(201);
+  expect((await post('/auth/register', { email, password, displayName: name , over13: true})).statusCode).toBe(201);
   await post('/auth/verify-email', { token: tokenFrom(smtp.inbox.filter((m) => m.to === email).at(-1)) });
   const token = (await post('/auth/login', { email, password })).json().accessToken as string;
   const [a] = await ctx.db.select().from(accounts).where(eq(accounts.email, email));
@@ -145,8 +145,8 @@ describe('accounts', () => {
   it('answers a sign-up for a taken email like any other, and tells its owner', async () => {
     const u = await member();
     const before = smtp.inbox.filter((m) => m.to === u.email).length;
-    const r = await post('/auth/register', { email: u.email.toUpperCase(), password, displayName: `N${uniq()}` });
-    const fresh = await post('/auth/register', { email: `n${uniq()}@example.com`, password, displayName: `N${uniq()}` });
+    const r = await post('/auth/register', { email: u.email.toUpperCase(), password, displayName: `N${uniq()}` , over13: true});
+    const fresh = await post('/auth/register', { email: `n${uniq()}@example.com`, password, displayName: `N${uniq()}` , over13: true});
     expect([r.statusCode, r.json()]).toEqual([fresh.statusCode, fresh.json()]);
     await until(() => smtp.inbox.filter((m) => m.to.toLowerCase() === u.email).length > before, 'notice');
     const rows = await ctx.db.select().from(accounts).where(sql`lower(${accounts.email}) = ${u.email}`);
@@ -157,7 +157,7 @@ describe('accounts', () => {
     const tag = uniq().replace(/[01l5]/g, 'q');
     await member(`Robin${tag}`);
     for (const name of [`R0bin${tag}`, `Robln${tag}`, `Rob1n${tag}`]) {
-      const r = await post('/auth/register', { email: `n${uniq()}@example.com`, password, displayName: name });
+      const r = await post('/auth/register', { email: `n${uniq()}@example.com`, password, displayName: name , over13: true});
       expect(r.json(), name).toMatchObject({ error: 'name_taken' });
     }
   });
@@ -175,8 +175,8 @@ describe('accounts', () => {
     const probe = async (email: string, ip: string) => {
       // the one asking does not know the owner's password
       const name = `P${uniq()}`, password = 'a guess of their own';
-      const made = await post('/auth/register', { email, password, displayName: name }, ip);
-      const again = await post('/auth/register', { email: `n${uniq()}@example.com`, password, displayName: name }, ip);
+      const made = await post('/auth/register', { email, password, displayName: name , over13: true}, ip);
+      const again = await post('/auth/register', { email: `n${uniq()}@example.com`, password, displayName: name , over13: true}, ip);
       const tries: unknown[] = [];
       for (let i = 0; i < 10; i++) { const r = await post('/auth/login', { email, password }, ip); tries.push([r.statusCode, r.json()]); }
       return [made.json(), again.json(), tries];
@@ -197,7 +197,7 @@ describe('accounts', () => {
   it('will not take a report against a character who has never been confirmed', async () => {
     const reporter = await member();
     const name = `U${uniq()}`;
-    await post('/auth/register', { email: `n${uniq()}@example.com`, password, displayName: name });
+    await post('/auth/register', { email: `n${uniq()}@example.com`, password, displayName: name , over13: true});
     const c = await play(reporter.token);
     c.send({ t: 'chat', seq: 1, channel: 'local', text: `/report ${name} rude words` });
     await until(() => c.msgs.some((m) => m.t === 'msg' && /nobody called/i.test(String(m.text))), 'refusal');

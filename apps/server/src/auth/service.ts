@@ -8,6 +8,7 @@ import { burnPasswordTime, hashPassword, newToken, sha256, verifyPassword } from
 import type { Mailer } from '../lib/mailer.js';
 import { audit } from '../lib/audit.js';
 import type { TokenService } from './tokens.js';
+import { isOffensiveName } from '../lib/language.js';
 
 /** What every new character starts with: enough to try each gathering skill. */
 export const STARTER_KIT: [string, number][] = [['coins', 25], ['tin_axe', 1], ['tin_pickaxe', 1], ['small_net', 1], ['tinderbox', 1], ['tin_shortsword', 1]];
@@ -96,7 +97,7 @@ export function createAuthService(d: AuthDeps) {
 
   return {
     async register(input: { email: string; password: string; displayName: string; mode?: AccountMode; appearance?: Look }, meta: Meta) {
-      if (isReservedName(input.displayName)) throw new AuthError(409, 'name_taken', 'That name is not available.');
+      if (isReservedName(input.displayName) || isOffensiveName(input.displayName)) throw new AuthError(409, 'name_taken', 'That name is not available.');
       const passwordHash = await hashPassword(input.password);
       const id = await d.db.transaction(async (tx) => {
         // Names are compared as they look: 0 as o, 1 and i as l, 5 as s, spacing and punctuation ignored.
@@ -117,7 +118,7 @@ export function createAuthService(d: AuthDeps) {
         await tx.insert(itemSlots).values(STARTER_KIT.map(([itemKey, qty], slot) => ({ characterId: ch!.id, container: 'inventory' as const, slot, itemKey, qty })));
         // A new arrival wakes in the starter courtyard with its deed running; finishing it opens the gate.
         await tx.insert(characterDeeds).values({ characterId: ch!.id, deed: COURT_DEED });
-        await audit(tx, 'account.register', { actor: acc!.id, data: { ip: meta.ip } });
+        await audit(tx, 'account.register', { actor: acc!.id, data: { ip: meta.ip, over13: true } });
         return acc!.id;
       });
       if (id === null) return { mailed: await tryNotice(input.email) };

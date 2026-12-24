@@ -32,7 +32,7 @@ try {
   for (let i = 0; i < 300; i++) { try { if ((await fetch(`http://127.0.0.1:${SERVER_PORT}/healthz`)).ok) break; } catch {} await sleep(200); }
   const id = Date.now().toString(36).slice(-5);
   const user = { name: `Belt${id}`, email: `belt${id}@example.com`, password: `local-test-${randomBytes(9).toString('hex')}` };
-  const r = await api('/auth/register', { email: user.email, password: user.password, displayName: user.name, mode: 'wayfarer' });
+  const r = await api('/auth/register', { email: user.email, password: user.password, displayName: user.name, over13: true, mode: 'wayfarer' });
   if (r.error) throw new Error(`sign-up failed: ${JSON.stringify(r)}`);
   await api('/auth/verify-email', { token: await token(user.email) });
   // these play as characters from before the starter courtyard, in the village
