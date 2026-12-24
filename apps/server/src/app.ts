@@ -43,6 +43,9 @@ import { registerMarketRoutes } from './site/market-routes.js';
 import { createPriceHistory } from './site/price-history.js';
 import { createTradeLog } from './engine/trades.js';
 import { createWorldStore } from './engine/worldStore.js';
+import { rateStore } from './ops/rate-store.js';
+import { safeError } from './ops/safe-log.js';
+import { errorAlerts } from './ops/alerts.js';
 import { createItemService } from './items/service.js';
 import { createAccessCheck } from './auth/access.js';
 import { createReportsService } from './forum/reports.js';
@@ -56,7 +59,19 @@ export const WORLD_SEED = 20261220;
 export async function buildApp(cfg: Config) {
   const gameData = loadGameData();
   const world = new World();
-  const app = Fastify({ logger: cfg.NODE_ENV === 'test' ? false : { level: 'info' }, trustProxy: false, bodyLimit: 16 * 1024 });
+  // Every error line also counts towards the alert email, once there is a mailer to send it with.
+  let alert: ((message: string) => void) | undefined;
+  const logger = {
+    level: 'info',
+    serializers: { err: safeError },
+    hooks: {
+      logMethod(this: unknown, args: unknown[], method: (...a: unknown[]) => void, level: number) {
+        if (level >= 50) alert?.(String(args.find((a) => typeof a === 'string') ?? 'an error'));
+        method.apply(this, args);
+      },
+    },
+  };
+  const app = Fastify({ logger: cfg.NODE_ENV === 'test' ? false : logger as object, trustProxy: false, bodyLimit: 16 * 1024 });
   const { db, close: closeDb } = createDb(cfg.DATABASE_URL);
   // Redis only holds rate-limit counters, so losing it must never take the game down. Commands fail
   // fast (and the limiter then lets requests through) while ioredis keeps reconnecting.
@@ -69,6 +84,7 @@ export async function buildApp(cfg: Config) {
   });
   await redis.connect().catch((err) => app.log.error({ err }, 'redis unreachable at start'));
   const mailer = createMailer(cfg.SMTP_URL, cfg.MAIL_FROM);
+  if (cfg.ALERT_EMAIL) alert = errorAlerts((subject, text) => mailer.send(cfg.ALERT_EMAIL!, subject, text));
   const tokens = createTokenService(cfg.JWT_SECRET, cfg.ACCESS_TOKEN_TTL_S);
   const auth = createAuthService({ db, mailer, tokens, publicOrigin: cfg.PUBLIC_ORIGIN, refreshTtlS: cfg.REFRESH_TOKEN_TTL_S, arrival: courtyardOf(world.data).spawn, onMailError: (err, accountId) => app.log.error({ err, accountId }, 'could not send mail') });
 
@@ -83,7 +99,7 @@ export async function buildApp(cfg: Config) {
     setTimeout(() => app.websocketServer.clients.forEach((s) => s.terminate()), 2_000).unref();
   });
   const ipOf = (req: FastifyRequest) => clientIp(req, cfg.NODE_ENV === 'production');
-  await app.register(rateLimit, { keyGenerator: ipOf, skipOnError: true, global: true, max: 120, timeWindow: '1 minute', redis, nameSpace: 'hm:rl:' });
+  await app.register(rateLimit, { keyGenerator: ipOf, global: true, max: 120, timeWindow: '1 minute', store: rateStore(redis) });
   await app.register(websocket, { options: { maxPayload: 4096 } });
 
   const store = createPersistence(db, { spawn: world.spawn, crops: gameData.cropMap, stuck: (x, y) => !world.passable(x, y) || inCourtyard(courtyardOf(world.data), x, y) });
@@ -151,10 +167,11 @@ export async function buildApp(cfg: Config) {
   });
   app.get('/healthz', { config: { rateLimit: false } }, async (_req, reply) => {
     const checks = { db: false, redis: false };
-    try { await db.execute(sql`select 1`); checks.db = true; } catch {}
+    // a real table, so that an empty or wrong database does not look healthy
+    try { await db.execute(sql`select 1 from accounts limit 1`); checks.db = true; } catch {}
     try { checks.redis = (await redis.ping()) === 'PONG'; } catch {}
     const ok = checks.db && checks.redis;
-    return reply.status(ok ? 200 : 503).send({ ok, ...checks, items: gameData.items.length, online: online.size, tick: engine.stats() });
+    return reply.status(ok ? 200 : 503).send({ ok, ...checks, version: process.env.GIT_SHA ?? null, items: gameData.items.length, online: online.size, tick: engine.stats() });
   });
 
   app.addHook('onClose', async () => {

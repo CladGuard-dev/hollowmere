@@ -11,6 +11,8 @@ const Env = z.object({
   REDIS_URL: z.string().url(),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
   SMTP_URL: z.string().url(),
+  /** Where to write when errors pile up. Unset, nothing is sent. */
+  ALERT_EMAIL: z.string().email().optional(),
   MAIL_FROM: z.string().default('Wyrdmere <no-reply@wyrdmere.co.uk>'),
   ACCESS_TOKEN_TTL_S: z.coerce.number().int().default(900),
   REFRESH_TOKEN_TTL_S: z.coerce.number().int().default(60 * 60 * 24 * 30),
