@@ -13,6 +13,7 @@ import worldMeta from '@hollowmere/world/world.json';
 import { loadWorldFile } from './load.js';
 import { makeHeights, shoreWindow, chunkDist, makeStreamer, makeGrid, versionVerdict, retryDelay } from './stream.js';
 import { makeWorldMap } from './worldmap.js';
+import { makeBigMap } from './bigmap.js';
 import { makeSkillGuide } from './skill-guide.js';
 import { makeDeeds } from './deeds-ui.js';
 import { makeStoryGoal } from './story-goal.js';
@@ -641,10 +642,11 @@ function render(){hud();magicUI?.refresh();$('ptn').textContent=TABN[tab];
       <p class="muted">Hitpoints always gain a share of combat XP. Combat level ${cmb()}.</p>`;
     panel.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{S.style=b.dataset.s;if(NET.online)NET.style(S.style);render()})}
   else if(tab==='map'){ /* kept as it is while open, so a redraw never interrupts a drag */
-    if($('wmap'))worldMap.draw();
+    if($('wmap')){if(!bigMap.isOpen())worldMap.draw()}
     else{const mb='position:absolute;right:6px;width:40px;height:40px;padding:0;font-size:18px';
-      panel.innerHTML=`<div style="position:relative"><canvas id="wmap" style="width:100%;height:clamp(180px,25vh,320px);border-radius:10px;display:block;border:1px solid var(--brass2)" aria-label="World map"></canvas><button id="mzi" aria-label="Zoom in" style="${mb};top:6px">+</button><button id="mzo" aria-label="Zoom out" style="${mb};top:50px">−</button><button id="mme" aria-label="Find me" style="${mb};top:94px">◎</button></div><p class="muted">Drag to move, pinch to zoom. Gold dots are cities and towns, pale ones villages. The red line is the edge of the Deepwild.</p>`;
-      worldMap.mount($('wmap'),{in:$('mzi'),out:$('mzo'),me:$('mme')})}}
+      panel.innerHTML=`<button id="mbig" style="width:100%;min-height:44px;margin-bottom:8px">⤢ Big map</button><div style="position:relative"><canvas id="wmap" style="width:100%;height:clamp(180px,25vh,320px);border-radius:10px;display:block;border:1px solid var(--brass2)" aria-label="World map"></canvas><button id="mzi" aria-label="Zoom in" style="${mb};top:6px">+</button><button id="mzo" aria-label="Zoom out" style="${mb};top:50px">−</button><button id="mme" aria-label="Find me" style="${mb};top:94px">◎</button></div><p class="muted">Drag to move, pinch to zoom. Gold dots are cities and towns, pale ones villages. The red line is the edge of the Deepwild.</p>`;
+      $('mbig').onclick=()=>bigMap.open();
+      if(!bigMap.isOpen())mountMap()}}
   else if(tab==='gear'){const held=heldBy(S.eq8),cell=i=>{const k=S.eq8[i];if(i===6&&held)return`<button class="slot held" data-u="0" aria-label="${esc(held.label)}" title="${esc(held.label)}"><img src="${icon(S.eq8[0])}" alt=""></button>`;return k?`<button class="slot" data-u="${i}" aria-label="Remove ${esc(I[k].n)}" title="${esc(I[k].n)}"><img src="${icon(k)}" alt=""></button>`:`<div class="slot"><i>${EQ8N[EQ8[i]]}</i></div>`};
     const tot=gearTotals();
     panel.innerHTML=`<div class="doll"><div></div>${cell(1)}${cell(7)}${cell(0)}${cell(2)}${cell(6)}${cell(4)}${cell(3)}${cell(5)}</div>
@@ -999,6 +1001,8 @@ function setPin(p,show){deedPin=p;beacon.visible=!!p;if(!p)return worldMap.clear
   beacon.position.set(p.x+.5,gh(p.x,p.y),p.y+.5);
   if(show){document.querySelector('#tabs [data-t=map]').click();worldMap.show(p.x,p.y,p.label)}else worldMap.mark(p.x,p.y,p.label)}
 const worldMap=makeWorldMap({url:mapUrl,world:WG,where:()=>[P.x+.5,P.y+.5],target:()=>storyTgt});
+function mountMap(){if($('wmap'))worldMap.mount($('wmap'),{in:$('mzi'),out:$('mzo'),me:$('mme')})}
+const bigMap=makeBigMap({map:worldMap,small:mountMap});
 function openWren(){dialog(`<h2>Wren the Guide</h2><p>${TIPS[tip++%TIPS.length]}</p><div class="row"><button id="mt">Another tip</button></div>`,()=>{$('mt').onclick=openWren})}
 
 /* ---------- progression: story, tasks, achievements, rares, discovery ---------- */
@@ -2495,7 +2499,7 @@ function frame(now){
   markers?.frame(now);updateProjectiles(now);overlay(now,ex,ey,py);drawMini();requestAnimationFrame(frame)}
 
 /* the round buttons and the little map lie over the view: a name that would slip under them stops beside them */
-function keepClear([x,y],w,top=10,bottom=10){for(const k of['orbs','mini']){const e=$(k),l=e.offsetLeft-4,t=e.offsetTop-4;if(x+w/2>l&&x-w/2<l+e.offsetWidth+8&&y+bottom>t&&y-top<t+e.offsetHeight+8)x=l-w/2}return[x,y]}
+function keepClear([x,y],w,top=10,bottom=10){for(const k of['orbs','mini','compass']){const e=$(k),l=e.offsetLeft-4,t=e.offsetTop-4;if(x+w/2>l&&x-w/2<l+e.offsetWidth+8&&y+bottom>t&&y-top<t+e.offsetHeight+8)x=l-w/2}return[x,y]}
 /* the story, task and fair boxes down the left, and the Deepwild badge: an arrow or a number slides below them */
 function belowBoxes(x,y,w,top,bottom){const v=$('view').getBoundingClientRect();for(const e of[...$('track').children,$('fairhud'),document.querySelector('#view .dwbadge')]){const r=e?.getBoundingClientRect();if(!r?.width||!r.height)continue;if(x+w/2>r.left-v.left-4&&x-w/2<r.right-v.left+4&&y+bottom>r.top-v.top-4&&y-top<r.bottom-v.top+4)y=r.bottom-v.top+top+4}return[x,y]}
 /* left of the round buttons first, since that step can carry it in under a left-hand box */
@@ -2542,7 +2546,7 @@ function overlayRest(now,ex,ey,py){
     const sc=a<.12?1+(1-a/.12)*.6:1;og.globalAlpha=a>.7?(1-a)/.3:1;og.font=`800 ${Math.round(20*sc)}px Manrope,system-ui`;og.lineWidth=4;og.strokeStyle='rgba(0,0,0,.75)';const tx=s.d?String(s.d):'miss',x=p[0]+(s.me?-10:10);
     og.strokeText(tx,x,p[1]);og.fillStyle=s.d?(s.me?'#ff6a5a':'#ffffff'):'#8ab8ff';og.fillText(tx,x,p[1]);og.globalAlpha=1}}
 
-const mini=$('mini'),mg=mini.getContext('2d'),MC=['#4e6a2c','#2a5a6e','#9a8460','#b8a278','#6a4c34','#8a847c','#6a645a','#6a4a2c','#4a4430','#3e3a36','#b0a898','#c8c0b0','#8a847c','#6a5e54','#151010','#3a1408','#d8600e'];
+const needle=$('needle'),mini=$('mini'),mg=mini.getContext('2d'),MC=['#4e6a2c','#2a5a6e','#9a8460','#b8a278','#6a4c34','#8a847c','#6a645a','#6a4a2c','#4a4430','#3e3a36','#b0a898','#c8c0b0','#8a847c','#6a5e54','#151010','#3a1408','#d8600e'];
 /* only the country round you is painted, and again once you near its edge */
 const MW=128,base=document.createElement('canvas');base.width=base.height=MW;
 const bg=base.getContext('2d'),miniImg=bg.createImageData(MW,MW),rgb=h=>[1,3,5].map(k=>parseInt(h.slice(k,k+2),16)),MCR=MC.map(rgb),TREEC=rgb('#26381e'),OUTC=rgb('#2a5a6e');
@@ -2550,7 +2554,7 @@ let miniX=-1e9,miniY=-1e9;
 function paintMini(){miniX=P.x-MW/2;miniY=P.y-MW/2;const d=miniImg.data;
   for(let j=0;j<MW;j++)for(let i=0;i<MW;i++){const x=miniX+i,y=miniY+j,o=inb(x,y)?obj[id(x,y)]:null,c=!inb(x,y)?OUTC:o&&(o.t==='tree'||o.t==='deadtree')?TREEC:MCR[tl(x,y)],k=(j*MW+i)*4;d[k]=c[0];d[k+1]=c[1];d[k+2]=c[2];d[k+3]=255}
   bg.putImageData(miniImg,0,0)}
-function drawMini(){mg.clearRect(0,0,80,80);mg.save();mg.beginPath();mg.arc(40,40,40,0,7);mg.clip();mg.translate(40,40);mg.rotate(yaw);mg.scale(2,2);mg.translate(-P.x-.5,-P.y-.5);mg.imageSmoothingEnabled=false;
+function drawMini(){needle.style.transform=`rotate(${yaw}rad)`;mg.clearRect(0,0,80,80);mg.save();mg.beginPath();mg.arc(40,40,40,0,7);mg.clip();mg.translate(40,40);mg.rotate(yaw);mg.scale(2,2);mg.translate(-P.x-.5,-P.y-.5);mg.imageSmoothingEnabled=false;
   if(Math.abs(P.x-miniX-MW/2)>32||Math.abs(P.y-miniY-MW/2)>32)paintMini();mg.drawImage(base,miniX,miniY);
   if(P.y<WG.deepwildY+40){mg.strokeStyle='#c2452e';mg.lineWidth=.7;mg.beginPath();mg.moveTo(P.x-40,WG.deepwildY);mg.lineTo(P.x+40,WG.deepwildY);mg.stroke()}
   /* a dark-edged diamond: a red speck on grass or road is all but invisible to the colour-blind */mg.fillStyle='#ff6a5c';mg.strokeStyle='#140604';mg.lineWidth=.6;for(const m of mons)if(!m.dead&&m.ag){mg.beginPath();mg.moveTo(m.x+.5,m.y-.6);mg.lineTo(m.x+1.6,m.y+.5);mg.lineTo(m.x+.5,m.y+1.6);mg.lineTo(m.x-.6,m.y+.5);mg.closePath();mg.stroke();mg.fill()}mg.fillStyle='#ffd866';for(const n of npcList)mg.fillRect(n.i%W,(n.i/W)|0,1,1);if(storyTgt){mg.fillStyle='#ffb020';mg.beginPath();mg.arc(storyTgt[0]+.5,storyTgt[1]+.5,1.6,0,7);mg.fill()}if(deedPin){mg.fillStyle='#8fd3ff';mg.beginPath();mg.arc(deedPin.x+.5,deedPin.y+.5,2,0,7);mg.fill()}mg.restore();
@@ -2648,6 +2652,9 @@ $('mini').onclick=e=>{const r=mini.getBoundingClientRect(),mx=(e.clientX-r.left)
   const tx=Math.floor(P.x+.5+vx),ty=Math.floor(P.y+.5+vy);
   if(!inb(tx,ty)||(tx===P.x&&ty===P.y))return;
   setHint('Walk here');walkTo(tx,ty);marks.push({x:tx,y:ty,t:performance.now(),c:'#ffd84a'})};
+
+/* the compass turns with the little map; pressing it swings the camera round to face north */
+$('compass').onclick=()=>{yaw=0;setHint('Facing north')};
 
 /* ---------- boot ---------- */
 /* a character nobody has played: what "offline" means on a device with no save of its own */
