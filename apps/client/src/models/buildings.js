@@ -648,7 +648,7 @@ export function architecture(env) {
     return P.group();
   }
 
-  /* ---------- the Grand Trade Exchange and the capital's stonework, painted about an object's own spot ---------- */
+  /* ---------- the Exchange and the capital's stonework, painted about an object's own spot ---------- */
   function exchange() {
     const P = paints({ stone: mats.stone, plain: mats.plain, shingle: mats.shingle, win: mats.win }, 0, 0);
     const St = P.stone, Pl = P.plain, Sh = P.shingle, pale = 0x9d978d, turn = Math.PI / 8;
