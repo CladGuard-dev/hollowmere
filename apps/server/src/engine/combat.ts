@@ -676,7 +676,7 @@ export class Combat {
       p.send({ t: 'mode', mode: 'wayfarer' });
       this.gp.say(p, 'Your ember has gone out. You carry on as a wayfarer.', 'level');
       const lvl = this.combatLevel(d.xp);
-      for (const o of this.engine.players.values()) o.send({ t: 'chat', from: 'Vael', channel: 'system', text: `${p.name}'s ember has gone out at combat level ${lvl}.` });
+      for (const o of this.engine.players.values()) o.send({ t: 'chat', from: 'Wyrdmere', channel: 'system', text: `${p.name}'s ember has gone out at combat level ${lvl}.` });
       this.gp.modes.emberOut(d.characterId).catch(() => {});
     }
   }
