@@ -154,6 +154,14 @@ export class Combat {
   join(p: PlayerState) {
     this.fighters.set(p.id, { target: null, timer: 0, style: 'attack', regenAt: this.engine.tick + HP_REGEN_TICKS, seen: new Map() });
   }
+  /** The players who have this one as their target. */
+  huntersOf(id: number) {
+    return this.monsters.has(id) ? [] : [...this.fighters].filter(([, f]) => f.target === id).map(([hunter]) => hunter);
+  }
+  hunt(hunterId: number, targetId: number) {
+    const f = this.fighters.get(hunterId);
+    if (f) f.target = targetId;
+  }
   leave(id: number) {
     this.fighters.delete(id);
     for (const m of this.engaged) if (m.target === id) this.reset(m);

@@ -79,6 +79,9 @@
   [headers.values]
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "same-origin"
+    # no other site may put ours in a frame, and pages run only the code we serve
+    X-Frame-Options = "DENY"
+    Content-Security-Policy = "script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
 
 [[redirects]]
   from = "/*"

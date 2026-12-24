@@ -332,6 +332,26 @@ export class Gameplay {
     await this.magic?.join(p, d);
     await this.finale?.join(p, d);
   }
+  /** Whether another player has hit this one in the last few seconds. */
+  underAttack(id: number) {
+    const d = this.data.get(id);
+    return !!d && !d.leaving && this.engine.tick - d.pvpAt < TELEPORT_COMBAT_TICKS;
+  }
+  /** A character left standing keeps no trade open: there is nobody to read it. */
+  dropTrade(id: number) {
+    this.cancelTrade(id, true);
+  }
+  /** What a reconnecting player walks back into, to be restored once they have rejoined. */
+  fightOf(id: number) {
+    return this.underAttack(id) ? { pvpAt: this.data.get(id)!.pvpAt, hunters: this.combat.huntersOf(id) } : null;
+  }
+  resumeFight(id: number, fight: NonNullable<ReturnType<Gameplay['fightOf']>>) {
+    const d = this.data.get(id);
+    if (!d) return;
+    d.pvpAt = fight.pvpAt;
+    for (const hunter of fight.hunters) this.combat.hunt(hunter, id);
+  }
+
   async leave(id: number) {
     this.cancelTrade(id, true);
     const d = this.data.get(id);

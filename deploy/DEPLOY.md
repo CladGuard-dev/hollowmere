@@ -51,7 +51,7 @@ Fly secrets (`fly secrets list -a hollowmere-server` shows names only; never com
 | `SMTP_URL`, `MAIL_FROM` | confirmation and password-reset email |
 | `PUBLIC_ORIGIN` | set by the deploy workflow, with `MAIL_FROM`: exactly the client's origin; CORS and email links use it |
 | `EXTRA_ORIGINS` (in fly.toml, not a secret) | other addresses the client is served from, comma separated |
-| `COOKIE_SAMESITE` | must be `none` while the client is on netlify.app and the server on fly.dev, or sessions end after 15 minutes |
+| `COOKIE_SAMESITE` | leave unset (`strict`) when the client is only played on wyrdmere.co.uk, which shares a site with api.wyrdmere.co.uk. Set `none` only if it is also played from another site, such as the netlify.app address, or those sessions end after 15 minutes |
 
 Setting a secret restarts the server.
 

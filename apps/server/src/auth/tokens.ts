@@ -1,7 +1,7 @@
 import { SignJWT, jwtVerify } from 'jose';
 
 export type Role = 'player' | 'moderator' | 'admin';
-export interface AccessClaims { sub: string; name: string; role: Role; verified: boolean }
+export interface AccessClaims { sub: string; name: string; role: Role; verified: boolean; issuedAt?: number }
 
 export function createTokenService(secret: string, accessTtlS: number) {
   const key = new TextEncoder().encode(secret);
@@ -21,7 +21,7 @@ export function createTokenService(secret: string, accessTtlS: number) {
         const { payload } = await jwtVerify(token, key, { issuer: 'hollowmere', audience: 'hollowmere-game', algorithms: ['HS256'] });
         if (typeof payload.sub !== 'string') return null;
         const role: Role = payload.role === 'moderator' || payload.role === 'admin' ? payload.role : 'player';
-        return { sub: payload.sub, name: String(payload.name), role, verified: payload.verified === true };
+        return { sub: payload.sub, name: String(payload.name), role, verified: payload.verified === true, issuedAt: payload.iat };
       } catch {
         return null;
       }

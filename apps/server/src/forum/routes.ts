@@ -16,6 +16,8 @@ export const BOARDS: readonly { id: string; name: string; desc: string; staffPos
 
 const boardOf = (id: string) => BOARDS.find((b) => b.id === id);
 const POST_COOLDOWN_MS = 5_000;
+/** Threads and replies one player may post in an hour. Staff are not counted. */
+const POSTS_PER_HOUR = 30;
 
 export function registerForumRoutes(app: FastifyInstance, db: Db, tokens: TokenService, access: AccessCheck, reports: ReportsService) {
   const lastPost = new Map<string, number>();
@@ -35,6 +37,11 @@ export function registerForumRoutes(app: FastifyInstance, db: Db, tokens: TokenS
   };
   const fail = (reply: { status: (n: number) => { send: (b: unknown) => unknown } }, status: number, message: string) =>
     reply.status(status).send({ error: 'forum', message });
+  const overCap = async (claims: AccessClaims) => {
+    if (claims.role !== 'player') return false;
+    const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(forumPosts).where(and(eq(forumPosts.authorId, Number(claims.sub)), gt(forumPosts.createdAt, new Date(Date.now() - 3_600_000))));
+    return r!.n >= POSTS_PER_HOUR;
+  };
   const cooldown = (claims: AccessClaims, kind: 'thread' | 'post') => {
     const key = `${claims.sub}:${kind}`;
     const now = Date.now();
@@ -104,6 +111,7 @@ export function registerForumRoutes(app: FastifyInstance, db: Db, tokens: TokenS
     const text = String(body.body ?? '').trim();
     if (title.length < 3 || title.length > 80) return fail(reply, 400, 'Give the thread a title of 3 to 80 characters.');
     if (text.length < 1 || text.length > 2000) return fail(reply, 400, 'Posts can be up to 2,000 characters.');
+    if (await overCap(claims)) return fail(reply, 429, 'That is enough posts for one hour. Try again later.');
     if (cooldown(claims, 'thread')) return fail(reply, 429, 'One post at a time — wait a few seconds.');
     const accountId = Number(claims.sub);
     const thread = (await db.insert(forumThreads).values({ board: board.id, authorId: accountId, authorName: claims.name, title }).returning())[0]!;
@@ -122,6 +130,7 @@ export function registerForumRoutes(app: FastifyInstance, db: Db, tokens: TokenS
     if (!thread) return fail(reply, 404, 'No such thread.');
     const text = String(((req.body ?? {}) as { body?: string }).body ?? '').trim();
     if (text.length < 1 || text.length > 2000) return fail(reply, 400, 'Posts can be up to 2,000 characters.');
+    if (await overCap(claims)) return fail(reply, 429, 'That is enough posts for one hour. Try again later.');
     if (cooldown(claims, 'post')) return fail(reply, 429, 'One post at a time — wait a few seconds.');
     const accountId = Number(claims.sub);
     const post = (await db.insert(forumPosts).values({ threadId: id, authorId: accountId, authorName: claims.name, body: text }).returning())[0]!;

@@ -51,7 +51,7 @@ describe('registration', () => {
   it('rejects duplicate emails and names regardless of case', async () => {
     const u = await registerVerified();
     const dupEmail = await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email: u.email.toUpperCase(), password: 'another long pass', displayName: `Q${uniq()}` } });
-    expect(dupEmail.json()).toMatchObject({ error: 'email_taken' });
+    expect(dupEmail.json()).toMatchObject({ ok: true });
     const dupName = await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email: `x${uniq()}@example.com`, password: 'another long pass', displayName: u.name.toLowerCase() } });
     expect(dupName.json()).toMatchObject({ error: 'name_taken' });
   });

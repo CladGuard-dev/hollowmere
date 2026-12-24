@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { WebSocket } from 'ws';
 import { WORLD_VERSION, worldHash } from '@hollowmere/world';
 import { MAX_CLIENT_PACKET_BYTES, PROTOCOL_VERSION, TICK_MS, parseClientPacket, type ClientPacket, type ServerPacket } from '@hollowmere/shared';
@@ -15,10 +15,14 @@ const BUCKET_SIZE = 20;
 const REFILL_PER_S = 10;
 
 /** Authenticates sockets, validates every packet, enforces rate limits and hands intents to the tick engine. */
-export function registerGateway(app: FastifyInstance, tokens: TokenService, engine: GameEngine, store: ReturnType<typeof createPersistence>, worldSeed: number, gameplay: Gameplay, access: AccessCheck, chatLog: ChatLog) {
+export function registerGateway(app: FastifyInstance, tokens: TokenService, engine: GameEngine, store: ReturnType<typeof createPersistence>, worldSeed: number, gameplay: Gameplay, access: AccessCheck, chatLog: ChatLog, limits: { ipOf: (req: FastifyRequest) => string; perIp: number }) {
   /** The socket that currently owns each account, from the moment its hello is accepted. */
   const online = new Map<number, WebSocket>();
   let closing = false;
+  /** Open sockets from each address. */
+  const fromIp = new Map<string, number>();
+  /** When each account last spoke, kept here so that reconnecting does not reset the pause. */
+  const spoke = new Map<number, { any: number; global: number }>();
 
   // Joining and leaving run one at a time per account. Without this a second tab loads the
   // character before the first has saved it (undoing damage and movement), and a socket that
@@ -41,7 +45,19 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
   // The websocket route opts out of the global HTTP rate limit: the limit is per IP, so it would cap
   // joins from shared addresses (and any load test) at 120/min. The socket has its own defences instead:
   // hello auth timeout, a packet token bucket and malformed-packet strikes.
-  app.get('/ws', { websocket: true, config: { rateLimit: false } }, (socket) => {
+  app.get('/ws', { websocket: true, config: { rateLimit: false } }, (socket, req) => {
+    const ip = limits.ipOf(req);
+    const open_ = fromIp.get(ip) ?? 0;
+    if (open_ >= limits.perIp) {
+      socket.send(JSON.stringify({ t: 'kick', reason: 'too_many_connections' }));
+      return socket.close(4000, 'too_many_connections');
+    }
+    fromIp.set(ip, open_ + 1);
+    socket.once('close', () => {
+      const left = fromIp.get(ip)! - 1;
+      if (left) fromIp.set(ip, left);
+      else fromIp.delete(ip);
+    });
     const send = (p: ServerPacket) => socket.readyState === socket.OPEN && socket.send(JSON.stringify(p));
     const kick = (reason: string) => {
       send({ t: 'kick', reason });
@@ -52,8 +68,6 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
     let playerId: number | null = null;
     let characterId: number | null = null;
     let greeted = false;
-    let lastChatAt = 0;
-    let lastGlobalAt = 0;
     let strikes = 0;
     let tokensLeft = BUCKET_SIZE;
     let last = Date.now();
@@ -78,9 +92,10 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
           try { old.send(JSON.stringify({ t: 'kick', reason: 'logged_in_elsewhere' })); } catch { /* already closing */ }
           old.close(4001, 'logged_in_elsewhere');
         }
+        const fight = gameplay.fightOf(id);
         await engine.leave(id); // the old session is saved before the character is read again
-        const now = await access(id);
-        if (!now) return kick('auth_failed');
+        const now = await access(id, claims.issuedAt);
+        if (!now || now.stale) return kick('auth_failed');
         if (now.banned) return kick('banned');
         const ch = await store.load(id);
         if (!ch) return kick('no_character');
@@ -92,6 +107,7 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
         send({ t: 'welcome', v: PROTOCOL_VERSION, tickMs: TICK_MS, playerId: id, name: ch.name, x: p.x, y: p.y, energy: p.energy, worldSeed, mode: ch.mode, role: now.role, look: ch.appearance ?? null, worldHash: worldHash(), worldVersion: WORLD_VERSION });
         try {
           await gameplay.join(p, ch.characterId, ch.hp, ch.mode, now.role, ch.appearance ?? null);
+          if (fight) gameplay.resumeFight(id, fight);
         } catch (err) {
           await engine.leave(id);
           throw err;
@@ -145,9 +161,9 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
           if (!text) return;
           if (text.startsWith('/') && gameplay.chatCommand(me, text)) return;
           const chatNow = Date.now();
-          if (chatNow - lastChatAt < 700 || (packet.channel === 'global' && chatNow - lastGlobalAt < 2_500)) return send({ t: 'error', code: 'chat_too_fast', message: 'You are chatting too fast.' });
-          lastChatAt = chatNow;
-          if (packet.channel === 'global') lastGlobalAt = chatNow;
+          const before = spoke.get(me.id) ?? { any: 0, global: 0 };
+          if (chatNow - before.any < 700 || (packet.channel === 'global' && chatNow - before.global < 2_500)) return send({ t: 'error', code: 'chat_too_fast', message: 'You are chatting too fast.' });
+          spoke.set(me.id, { any: chatNow, global: packet.channel === 'global' ? chatNow : before.global });
           const targets = packet.channel === 'global' ? engine.players.values() : [me, ...[...me.visible].map((o) => engine.players.get(o)!).filter(Boolean)];
           for (const o of targets) o.send({ t: 'chat', from: me.name, channel: packet.channel, text });
           chatLog.record(me.id, packet.channel, text); // kept briefly, in memory, as evidence for reports
@@ -167,12 +183,19 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
       clearTimeout(helloTimer);
       const id = accountId;
       if (id === null) return;
-      // In turn, so it runs after any join still in progress on this socket.
-      inTurn(id, async () => {
+      // In turn, so it runs after any join still in progress on this socket. A character another player is
+      // attacking stays in the world until that is a few seconds old; reconnecting takes it back over.
+      const gone = (): Promise<void> => inTurn(id, async () => {
         if (online.get(id) !== socket) return;
+        if (!closing && gameplay.underAttack(id)) {
+          gameplay.dropTrade(id);
+          setTimeout(() => void gone(), TICK_MS).unref();
+          return;
+        }
         online.delete(id);
         await engine.leave(id);
       }).catch((err) => app.log.error({ err }, 'save on disconnect failed'));
+      void gone();
     });
   });
 
