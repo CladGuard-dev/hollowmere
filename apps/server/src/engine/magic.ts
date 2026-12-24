@@ -243,7 +243,7 @@ export class Magic {
       this.gp.sendItems(p, d);
       done();
       this.send(p);
-      if (s.xp) await this.gp.grantXp(p, d, 'magic', s.xp);
+      if (s.xp) await this.gp.earnXp(p, d, 'magic', s.xp);
     }).finally(() => { m.busy = false; }));
   }
 

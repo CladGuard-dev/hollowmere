@@ -1,4 +1,4 @@
-import { VIEW_DISTANCE, hitChance, maxHit, defenceRoll, round2, combatXp, hitpointsXp, deepwildCanFight, levelForXp, type ServerPacket } from '@hollowmere/shared';
+import { VIEW_DISTANCE, hitChance, maxHit, defenceRoll, round2, combatXp, hitpointsXp, deepwildCanFight, levelForXp, swingScale, type ServerPacket } from '@hollowmere/shared';
 import type { GameData, Npc } from '@hollowmere/game-data';
 import { AGGRO_RANGE, CHASE_SEARCH, DIRS, LEASH_FROM_SPAWN, WANDER_RANGE, deepwildLevel, hallOf, inDeepwild, inHall, inReach, lineOfSight, spawnMonsters, type Hall, type World } from '@hollowmere/world';
 import type { GameEngine, PlayerState } from './engine.js';
@@ -15,8 +15,10 @@ const CELL = 32;
 const ACTIVE_RANGE = 40;
 const HP_REGEN_TICKS = 100;
 /** Weapon traits that make each weapon type play differently. */
-const CRIT = { dagger: 0.15 } as Record<string, number>;
-const PIERCE = { mace: 0.35, crossbow: 0.2 } as Record<string, number>;
+const CRIT = { dagger: 0.05 } as Record<string, number>;
+const PIERCE = { mace: 0.15, crossbow: 0.2 } as Record<string, number>;
+/** A slower weapon lands a bigger blow, so that speed is a choice and not simply better. Tools used as weapons are left as they were. */
+const weaponHit = (hit: number, type: string, speed: number) => (!type || type === 'axe' || type === 'pickaxe' ? hit : Math.round(hit * swingScale(speed)));
 /** Elemental staves against a creature's weakness or resistance. */
 export const ELEMENT_WEAK = 1.3;
 export const ELEMENT_RESIST = 0.7;
@@ -235,12 +237,12 @@ export class Combat {
         const a = s ? this.game.itemMap.get(s.item)?.ammo : undefined;
         if (a && a.kind === need && a.level <= lv('ranged') && a.rangedStrength >= ammoStr) { ammoItem = s!.item; ammoStr = a.rangedStrength; }
       }
-      return { ...base, style: 'ranged', range: w!.range, skill: 'ranged', accuracy: lv('ranged') + boost('arcane') + boost('accuracy') + this.bonus(p.id, 'rangedAccuracy'), maxHit: maxHit(lv('ranged') + boost('arcane'), round2(this.bonus(p.id, 'rangedStrength') + Math.max(0, ammoStr))), shot: need, needsAmmo: need, ...(ammoItem ? { ammoItem } : {}) };
+      return { ...base, style: 'ranged', range: w!.range, skill: 'ranged', accuracy: lv('ranged') + boost('arcane') + boost('accuracy') + this.bonus(p.id, 'rangedAccuracy'), maxHit: weaponHit(maxHit(lv('ranged') + boost('arcane'), round2(this.bonus(p.id, 'rangedStrength') + Math.max(0, ammoStr))), type, base.speed), shot: need, needsAmmo: need, ...(ammoItem ? { ammoItem } : {}) };
     }
     if (kind === 'magic') return { ...base, style: 'magic', range: w!.range, skill: 'magic', accuracy: lv('magic') + boost('arcane') + this.bonus(p.id, 'magicAccuracy'), maxHit: Math.round(maxHit(lv('magic') + boost('arcane'), this.bonus(p.id, 'magicDamage')) * Math.max(w!.element === 'fire' ? this.gp.fair?.fireBoost(p.id) ?? 1 : 1, this.gp.magic?.vialBoost(p.id, w!.element) ?? 1)), element: w!.element, shot: w!.element ?? 'magic' };
     /* a tube of wrapping paper hurts nobody */
     if (this.gp.data.get(p.id)?.inv.equipment[0]?.item === 'holly_tube') return { ...base, style: 'melee', range: 1, skill: style, accuracy: 0, maxHit: 0 };
-    return { ...base, style: 'melee', range: 1, skill: style, accuracy: lv('attack') + boost('accuracy') + this.bonus(p.id, 'accuracy'), maxHit: maxHit(lv('strength') + boost('strength'), this.bonus(p.id, 'strength')) };
+    return { ...base, style: 'melee', range: 1, skill: style, accuracy: lv('attack') + boost('accuracy') + this.bonus(p.id, 'accuracy'), maxHit: weaponHit(maxHit(lv('strength') + boost('strength'), this.bonus(p.id, 'strength')), type, base.speed) };
   }
   private monsterProfile(m: Monster): AttackProfile {
     const style = m.def.attackStyle;

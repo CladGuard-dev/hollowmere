@@ -20,6 +20,10 @@ import { createPrefsService } from '../src/engine/prefs.js';
 import { createItemService } from '../src/items/service.js';
 import { applyPreset, presetName, snapshot, type Preset } from '../src/items/presets.js';
 import { EQUIP_SLOTS, ItemError, MAX_STACK, clone, emptyContainers, type Containers } from '../src/items/logic.js';
+import { BALANCE } from '@hollowmere/shared';
+
+// making takes time in the game (balance.ts); these tests are about what is made, not how long it takes
+BALANCE.makeTicks = 0;
 
 const data = loadGameData();
 const world = new World();

@@ -1,4 +1,4 @@
-import { VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
+import { VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, BALANCE, xpRate, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
 import { COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, bulkHandOver, rawGoods, potionText, BOOST_MINUTES, standingRule, unlockMap, UNLOCKS, type Deed, type GameData, type PotionEffect, type Unlock } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
 import { SOVEREIGN_NAME, DEEPWILD_NAME, DIRS, courtyardOf, deepwildLevel, inCourtyard, resourceNodeKey, wardedGround, WARDED, type Courtyard, type World, type WorldObject } from '@hollowmere/world';
@@ -16,7 +16,7 @@ import { createMemoryDeeds, type DeedRow, type DeedService } from './deeds.js';
 import { createMemoryQuests, type QuestService, type StoryState, type TaskRow } from './quests.js';
 import { createMemoryListings, type ListingsService } from './listings.js';
 import type { GameEngine, PlayerState } from './engine.js';
-import { DRIFT_MAX, DRIFT_MIN, Market, type MarketEntry } from './market.js';
+import { BID_RATE, DRIFT_MAX, DRIFT_MIN, Market, type MarketEntry } from './market.js';
 import { createTradeLog, type TradeLog } from './trades.js';
 import { createMemoryReports, type ReportsService } from '../forum/reports.js';
 import { Combat, type Style, type Monster } from './combat.js';
@@ -46,6 +46,7 @@ const SINK_TICKS = Math.round((SINK.everyMinutes * 60_000) / TICK_MS);
  * when the player arrives (`there`), so the walk over never counts as work done.
  */
 type Action = { there?: boolean } & (
+  | { kind: 'make'; recipe: string; started: number; busy?: boolean }
   | { kind: 'gather'; tile: number; node: string; started: number; announced?: boolean; busy?: boolean; focused?: boolean }
   | { kind: 'cook'; tile: number; started: number; busy?: boolean }
   | { kind: 'smelt'; tile: number; started: number; busy?: boolean }
@@ -171,7 +172,8 @@ export class Gameplay {
   private showWork(p: PlayerState, d: PlayerData) {
     const a = p.path.length ? null : d.action;
     let next: PlayerState['work'] = null;
-    if (a?.there) {
+    // making things from the pack has no tile to turn to, so it has no pose
+    if (a?.there && a.kind !== 'make') {
       const tile = 'tile' in a ? a.tile : p.y * this.world.W + p.x, x = tile % this.world.W, y = (tile - x) / this.world.W;
       const node = a.kind === 'gather' ? this.game.nodes.find((n) => n.key === a.node)! : null;
       const skill = node ? node.skill : a.kind === 'cook' ? 'cooking' : a.kind === 'smelt' ? 'smithing' : 'firemaking';
@@ -263,6 +265,16 @@ export class Gameplay {
     if (after > before) { this.say(p, `Your ${skill} level is now ${after}.`, 'level'); if (['attack', 'strength', 'defence', 'hitpoints'].includes(skill)) this.refreshClevel(p, d); }
     await this.evaluate(p, d);
   }
+  /** XP for something done: scaled by level (balance.ts), with fractions carried so that small blows still count. */
+  async earnXp(p: PlayerState, d: PlayerData, skill: string, amount: number) {
+    const key = `${d.characterId}:${skill}`;
+    const due = (this.xpOwed.get(key) ?? 0) + amount * xpRate(skill, this.level(d, skill));
+    const whole = Math.floor(due + 1e-9);
+    this.xpOwed.set(key, due - whole);
+    if (whole > 0) return this.grantXp(p, d, skill, whole);
+    await this.evaluate(p, d);
+  }
+  private readonly xpOwed = new Map<string, number>();
   /** Combat level follows the four melee skills; keep the state and everyone else's nameplate current. */
   refreshClevel(p: PlayerState, d: PlayerData) {
     const lvl = this.combat.combatLevel(d.xp);
@@ -488,7 +500,7 @@ export class Gameplay {
     // no Magic XP from a spell that is beyond you: waystones and the cape only move you
     if (able && Date.now() - d.lastTpXp >= TELEPORT_XP_MS) {
       d.lastTpXp = Date.now();
-      this.bg(p, this.queue(p, d, () => this.grantXp(p, d, 'magic', teleportXp(req))));
+      this.bg(p, this.queue(p, d, () => this.earnXp(p, d, 'magic', teleportXp(req))));
     }
   }
 
@@ -596,7 +608,7 @@ export class Gameplay {
       sell[`${s.item}:${s.qty}`] = [this.market.quoteSell(s.item, drift, 1).gain, this.market.quoteSell(s.item, drift, lot).gain];
     }
     const last = this.tradeLog.of([...rows.map(([item]) => item), ...d.inv.inventory.flatMap((s) => (s ? [s.item] : []))]);
-    p.send({ t: 'shop', shop: 'exchange', name: 'The Exchange', stock, buyRate: 0.9, quote: { buy10, sell }, last });
+    p.send({ t: 'shop', shop: 'exchange', name: 'The Exchange', stock, buyRate: BID_RATE, quote: { buy10, sell }, last });
     if (lone) this.say(p, 'The brokers will buy what you have made. Their own stock has passed through other hands, and a Lone Hearth wants none of it.');
   }
 
@@ -746,6 +758,8 @@ export class Gameplay {
       const row = await this.listings.get(pk.id);
       if (!row) { this.say(p, 'That listing has gone.', 'bad'); return this.openListings(p, d); }
       if (row.sellerId === d.characterId) return this.say(p, 'That is your own listing — take it down if you want it back.', 'bad');
+      // or else a new account could hand its coins on by buying junk at a silly price
+      if (!d.trusted && row.price > Math.max(10, (this.game.itemMap.get(row.item)?.value ?? 0) * 3)) return void this.say(p, `New arrivals cannot pay more than three times an item's worth. You need ${this.standingNeeded(d)}.`, 'bad');
       const want = Math.min(pk.qty ?? row.qty, row.qty);
       const taken = await this.listings.take(row.id, want);
       if (!taken) { this.say(p, 'That listing has just gone.', 'bad'); return this.openListings(p, d); }
@@ -1181,7 +1195,8 @@ export class Gameplay {
         for (const [item, qty] of r.items) this.spawnGround(item, qty, p.x, p.y, p.id, p.id);
       }
     }
-    if (r.xp > 0 && r.skill) await this.grantXp(p, d, r.skill, r.xp);
+    // a task is work like any other; a story step's lesson is paid once, like a quest
+    if (r.xp > 0 && r.skill) await (what === 'Task reward' ? this.earnXp(p, d, r.skill, r.xp) : this.grantXp(p, d, r.skill, Math.round(r.xp * BALANCE.questXpRate)));
     const bits = [r.coins ? `${r.coins} coins` : '', r.xp && r.skill ? `${r.xp} ${r.skill} xp` : '', r.favour ? `${r.favour} Favour` : '', ...r.items.map(([i, qty]) => `${qty} × ${this.game.itemMap.get(i)?.name.toLowerCase()}`)].filter(Boolean);
     if (bits.length) this.say(p, `${what}: +${bits.join(', +')}.`, 'level');
   }
@@ -1523,7 +1538,7 @@ export class Gameplay {
       } catch {
         this.spawnGround(crop.produce, qty, p.x, p.y, p.id, p.id);
       }
-      await this.grantXp(p, d, 'farming', crop.xp);
+      await this.earnXp(p, d, 'farming', crop.xp);
       this.say(p, `You harvest ${qty} × ${this.game.itemMap.get(crop.produce)?.name.toLowerCase()}.`, 'good');
     });
     await this.sendPatches(p, d);
@@ -1554,7 +1569,7 @@ export class Gameplay {
             await this.giveBack(p, d, [taken], 'plant_return');
             throw err;
           }
-          await this.queue(p, d, () => this.grantXp(p, d, 'farming', plantXp(crop.xp)));
+          await this.queue(p, d, () => this.earnXp(p, d, 'farming', plantXp(crop.xp)));
           this.say(p, `You plant the ${crop.name.toLowerCase()} seed. It will be ready in about ${Math.round(crop.growMs / 60_000)} minutes.`, 'good');
           await this.sendPatches(p, d);
         })());
@@ -1758,6 +1773,7 @@ export class Gameplay {
       if (this.game.itemMap.get(held.item)?.tradeable === false) return this.say(p, "You can't trade that.", 'bad');
       const mine = p.id === s.a ? s.offerA : s.offerB;
       if (this.rawHeldBack(p, d, held.item, 'trade away')) return;
+      if (!d.trusted && held.item === 'coins') return this.say(p, `New arrivals cannot give coins away yet. You need ${this.standingNeeded(d)}.`, 'bad');
       return this.bg(p, this.mutate(p, d, (c) => L.takeQty(c, slot, pk.qty ?? 1), (taken) => {
         if (this.trades.get(p.id) !== s) {
           // The trade ended while this offer was in flight: hand the stack straight back
@@ -1771,9 +1787,9 @@ export class Gameplay {
           this.bg(p, this.giveBack(p, d, [taken], 'trade_return'));
           return this.say(p, "You can't trade that.", 'bad');
         }
-        if (!d.trusted && this.raw.has(taken.item)) {
+        if (!d.trusted && (this.raw.has(taken.item) || taken.item === 'coins')) {
           this.bg(p, this.giveBack(p, d, [taken], 'trade_return'));
-          return this.say(p, 'New arrivals cannot trade away raw goods yet.', 'bad');
+          return this.say(p, 'New arrivals cannot trade that away yet.', 'bad');
         }
         const ex = mine.find((x) => x.item === taken.item);
         if (ex) ex.qty += taken.qty;
@@ -1847,46 +1863,59 @@ export class Gameplay {
    * from the pack, or socketing an orb into a staff at an arcane altar.
    */
   make(p: PlayerState, d: PlayerData, key: string) {
+    const r = this.makeable(p, d, key);
+    if (!r) return;
+    if (!BALANCE.makeTicks) return void this.bg(p, this.makeOne(p, d, r));
+    if (d.action?.kind === 'make' && d.action.recipe === key) return; // already at it
+    p.path = [];
+    d.action = { kind: 'make', recipe: key, started: this.engine.tick };
+  }
+  /** Whether this may be made here and now; says why, and answers null, when it may not. */
+  private makeable(p: PlayerState, d: PlayerData, key: string) {
     let r = this.game.recipes.find((x) => x.key === key && (['anvil', 'pack', 'altar', 'loom', 'shrine', 'relicforge'].includes(x.station) || unlockMap.has(x.station)));
-    if (!r || !r.output) return this.say(p, "You can't make that.", 'bad');
+    if (!r || !r.output) return this.say(p, "You can't make that.", 'bad'), null;
     if (r.station === 'relicforge') {
       const at = this.nearbyObject(p, 'sanct'), god = RELICBLADES[r.output.item];
-      if (at === null || !this.forgeBeside(p, god)) return this.say(p, "You need to be at that god's forge in the Sanctum.", 'bad');
+      if (at === null || !this.forgeBeside(p, god)) return this.say(p, "You need to be at that god's forge in the Sanctum.", 'bad'), null;
       // 200 Renown: the Master Artificer's quarter off the fee
       r = { ...r, inputs: r.inputs.map((i) => (i.item === 'coins' ? { ...i, qty: assemblyFee(i.qty, this.renownOf(d)) } : i)) };
     }
-    if (r.output?.item === 'wardens_visor' && this.wardenry && !this.wardenry.owns(p.id, 'visor')) return this.say(p, "Buy the visor pattern from a Warden Master first.", 'bad');
+    if (r.output?.item === 'wardens_visor' && this.wardenry && !this.wardenry.owns(p.id, 'visor')) return this.say(p, "Buy the visor pattern from a Warden Master first.", 'bad'), null;
     const works = unlockMap.get(r.station);
     if (works?.kind === 'belt') {
       const why = this.shut(d, works);
-      if (why) return this.say(p, why, 'bad');
+      if (why) return this.say(p, why, 'bad'), null;
     } else if (works) {
       const at = this.nearbyObject(p, 'works', works.key);
-      if (at === null) return this.say(p, `You need to be at ${works.label.replace(/^The/, 'the')}.`, 'bad');
+      if (at === null) return this.say(p, `You need to be at ${works.label.replace(/^The/, 'the')}.`, 'bad'), null;
       const why = this.shut(d, works);
-      if (why) return this.say(p, why, 'bad');
+      if (why) return this.say(p, why, 'bad'), null;
     }
-    if (r.station === 'anvil' && this.nearbyObject(p, 'anvil') === null && !this.standIn(p, d, 'anvil')) return this.say(p, 'You need to be next to an anvil.', 'bad');
-    if (r.station === 'altar' && this.nearbyObject(p, 'altar') === null) return this.say(p, 'You need to be at an arcane altar.', 'bad');
-    if (r.station === 'loom' && this.nearbyObject(p, 'loom') === null && !this.standIn(p, d, 'loom')) return this.say(p, 'You need to be at a loom.', 'bad');
+    if (r.station === 'anvil' && this.nearbyObject(p, 'anvil') === null && !this.standIn(p, d, 'anvil')) return this.say(p, 'You need to be next to an anvil.', 'bad'), null;
+    if (r.station === 'altar' && this.nearbyObject(p, 'altar') === null) return this.say(p, 'You need to be at an arcane altar.', 'bad'), null;
+    if (r.station === 'loom' && this.nearbyObject(p, 'loom') === null && !this.standIn(p, d, 'loom')) return this.say(p, 'You need to be at a loom.', 'bad'), null;
     if (r.station === 'shrine') {
       const at = this.nearbyObject(p, 'shrine');
-      if (at === null || this.objectAt(at)?.k !== r.shrine) return this.say(p, `You need to be at the ${r.shrine} shrine.`, 'bad');
+      if (at === null || this.objectAt(at)?.k !== r.shrine) return this.say(p, `You need to be at the ${r.shrine} shrine.`, 'bad'), null;
     }
-    if (r.tool && this.hasTool(d, r.tool) < 0) return this.say(p, `You need ${TOOL_NAME[r.tool]}.`, 'bad');
-    if (this.level(d, r.skill) < r.level) return this.say(p, `You need ${r.skill[0]!.toUpperCase()}${r.skill.slice(1)} level ${r.level}.`, 'bad');
+    if (r.tool && this.hasTool(d, r.tool) < 0) return this.say(p, `You need ${TOOL_NAME[r.tool]}.`, 'bad'), null;
+    if (this.level(d, r.skill) < r.level) return this.say(p, `You need ${r.skill[0]!.toUpperCase()}${r.skill.slice(1)} level ${r.level}.`, 'bad'), null;
     const missing = r.inputs.find((i) => L.countOf(d.inv, i.item) < i.qty);
-    if (missing) return this.say(p, `You need ${missing.qty} × ${this.game.itemMap.get(missing.item)?.name.toLowerCase()}.`, 'bad');
+    if (missing) return this.say(p, `You need ${missing.qty} × ${this.game.itemMap.get(missing.item)?.name.toLowerCase()}.`, 'bad'), null;
+    return r;
+  }
+  private makeOne(p: PlayerState, d: PlayerData, r: NonNullable<ReturnType<Gameplay['makeable']>>) {
+    const works = unlockMap.get(r.station);
     const out = this.game.itemMap.get(r.output!.item)!;
-    this.bg(p, this.mutate(p, d, (c) => {
+    return this.mutate(p, d, (c) => {
       for (const i of r.inputs) L.removeFromInventory(c, i.item, i.qty);
       L.addToInventory(this.game, c, r.output!.item, r.output!.qty);
     }, () => {
       const verb = works?.kind === 'belt' ? 'grind' : works ? 'make' : r.station === 'anvil' || r.station === 'relicforge' ? 'forge' : r.station === 'altar' ? (r.key.startsWith('inscribe') ? 'inscribe' : r.key.startsWith('socket') ? 'socket the orb and make' : 'split off') : r.station === 'shrine' ? 'charge' : r.station === 'loom' ? 'weave' : r.skill === 'fletching' ? 'carve' : r.output!.item === 'blank_orb' ? 'cut' : 'stitch';
       this.say(p, `You ${verb} ${/^[aeiou]/i.test(out.name) ? 'an' : 'a'} ${out.name}.`, 'good');
       this.bg(p, this.bump(p, d, `make_${r.key}`));
-      return this.grantXp(p, d, r.skill, r.xp);
-    }));
+      return this.earnXp(p, d, r.skill, r.xp);
+    });
   }
   /** A quest's workplace that serves as an ordinary station, beside the player and earned. */
   private standIn(p: PlayerState, d: PlayerData, as: 'anvil' | 'loom') {
@@ -1943,7 +1972,7 @@ export class Gameplay {
 
   /** Grants XP in order with the player's other item work. */
   awardXp(p: PlayerState, d: PlayerData, skill: string, amount: number) {
-    this.bg(p, this.queue(p, d, () => this.grantXp(p, d, skill, amount)));
+    this.bg(p, this.queue(p, d, () => this.earnXp(p, d, skill, amount)));
   }
 
   private sendAchievements(p: PlayerState, d: PlayerData) {
@@ -2053,10 +2082,10 @@ export class Gameplay {
   /** Puts an item on the ground, private to `owner` at first. */
   spawnGround(item: string, qty: number, x: number, y: number, owner: number, kept?: number) {
     const id = this.groundSeq++;
-    // A new account's raw goods are never anyone else's to pick up, whether dropped or lost in a fight, or else
+    // A new account's raw goods and coins are never anyone else's to pick up, whether dropped or lost in a fight, or else
     // dropping them beside a friend would be trading them.
     const from = kept ?? owner;
-    const sealed = this.data.get(from)?.trusted === false && this.raw.has(item);
+    const sealed = this.data.get(from)?.trusted === false && (this.raw.has(item) || item === 'coins');
     if (sealed) owner = from;
     this.ground.set(id, { id, item, qty, x, y, owner, publicAt: sealed ? Infinity : this.engine.tick + GROUND_PRIVATE_TICKS, goneAt: this.engine.tick + GROUND_PRIVATE_TICKS + GROUND_PUBLIC_TICKS, ...(kept === undefined ? {} : { kept }) });
     return id;
@@ -2162,7 +2191,8 @@ export class Gameplay {
     this.sinkFund = 0; // tax taken while the round runs is added on top of what comes back
     let left = 0; // a round that fails keeps nothing, so no coin can be spent twice
     try {
-      const done = await runSink(this.game, this.market, this.listings, had);
+      // The tax leaves the world unless the sink is set to spend it on cheap listings.
+      const done = await runSink(this.game, this.market, this.listings, SINK.buyListings ? had : 0);
       left = done.fund;
       if (Object.keys(done.destroyed).length) this.engine.log.warn({ destroyed: done.destroyed, spent: done.spent }, 'item sink');
     } finally {
@@ -2210,8 +2240,21 @@ export class Gameplay {
         this.broadcastObject(tile, 'fire');
         this.say(p, 'The fire catches and the logs begin to burn.', 'good');
         this.bg(p, this.bump(p, d, 'fires'));
-        return this.grantXp(p, d, 'firemaking', r.xp);
+        return this.earnXp(p, d, 'firemaking', r.xp);
       }));
+      return;
+    }
+    if (a.kind === 'make') {
+      if (a.busy || age === 0 || age % BALANCE.makeTicks) return;
+      const r = this.makeable(p, d, a.recipe);
+      if (!r) return void (d.action = null);
+      // Materials are made one after another until they run out; a finished thing to wear or use is made once.
+      const out = this.game.itemMap.get(r.output!.item)!;
+      a.busy = true;
+      this.bg(p, this.makeOne(p, d, r).then(() => {
+        const more = !out.equip && !out.tool && r.inputs.every((i) => L.countOf(d.inv, i.item) >= i.qty);
+        if (!more && d.action === a) d.action = null;
+      }).finally(() => { a.busy = false; }));
       return;
     }
     if (!this.adjacent(p, a.tile)) return void (d.action = null);
@@ -2260,7 +2303,7 @@ export class Gameplay {
           this.broadcastObject(a.tile, 'depleted');
           for (const [, od] of this.data) if (od.action && 'tile' in od.action && od.action.tile === a.tile) od.action = null;
         }
-        return this.grantXp(p, d, node.skill, hands ? Math.round(node.xp * hands.xpMultiplier) : node.xp);
+        return this.earnXp(p, d, node.skill, hands ? Math.round(node.xp * hands.xpMultiplier) : node.xp);
       });
       return;
     }
@@ -2283,7 +2326,7 @@ export class Gameplay {
         const made = this.game.itemMap.get(r.output!.item)?.name.toLowerCase();
         this.say(p, a.kind === 'cook' ? `You cook the ${made}.` : `You smelt a ${made}.`);
         if (r.output) this.bg(p, this.bump(p, d, `${a.kind === 'cook' ? 'cook' : 'smelt'}_${r.output.item}`));
-        return this.grantXp(p, d, r.skill, r.xp);
+        return this.earnXp(p, d, r.skill, r.xp);
       });
     }
   }

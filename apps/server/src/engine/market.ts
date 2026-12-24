@@ -1,4 +1,5 @@
 import type { GameData } from '@hollowmere/game-data';
+import { BALANCE } from '@hollowmere/shared';
 
 /*
  * Pricing for the Grand Trade Exchange broker.
@@ -23,7 +24,7 @@ export const DRIFT_STEP = 1.004;
 export const DRIFT_MIN = 0.82;
 export const DRIFT_MAX = 2;
 export const ASK_RATE = 1.1;
-export const BID_RATE = 0.9;
+export const BID_RATE = BALANCE.brokerBidRate;
 /** Share of the gap to par closed per minute, and the most closed in one go. */
 const DECAY_PER_MIN = 0.03;
 const DECAY_CAP = 0.6;

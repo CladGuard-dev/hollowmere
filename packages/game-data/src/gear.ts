@@ -10,7 +10,7 @@
  * Each armour discipline has a Light (offensive) and a Heavy (defensive) 7-piece set per tier.
  */
 import type { z } from 'zod';
-import { round2 } from '@hollowmere/shared';
+import { BALANCE, round2 } from '@hollowmere/shared';
 import type { Item, Recipe } from './schema.js';
 
 type In<T extends z.ZodTypeAny> = z.input<T>;
@@ -161,7 +161,10 @@ for (const o of ORES) items.push({ key: o.k, name: o.name, value: o.value, look:
 METALS.forEach((m, i) => {
   const n = i + 1, lv = TIER_LEVELS[i]!;
   const bar = `${m.k}_bar`;
-  items.push({ key: bar, name: `${m.name} bar`, value: r(12, n) * n, look: { family: 'metal', material: m.k, tier: n, piece: 'bar' } });
+  // Smelting never loses money, and nor does forging what comes of it.
+  const barValue = Math.max(r(12, n) * n, Math.ceil(BALANCE.barMarkup * SMELT[i]!.reduce((a, [ore, qty]) => a + ORES.find((o) => o.k === ore)!.value * qty, 0)));
+  const forged = (value: number, bars: number) => Math.max(value, Math.ceil(BALANCE.forgeMarkup * barValue * bars));
+  items.push({ key: bar, name: `${m.name} bar`, value: barValue, look: { family: 'metal', material: m.k, tier: n, piece: 'bar' } });
   // Ammunition: arrowheads and bolts are smithed; arrows are fletched from same-tier shafts + arrowheads.
   items.push({ key: `${m.k}_arrowheads`, name: `${m.name} arrowheads`, value: 2, stackable: true, look: { family: 'metal', material: m.k, tier: n, piece: 'arrowheads' } });
   recipes.push({ key: `forge_${m.k}_arrowheads`, skill: 'smithing', station: 'anvil', level: makeLevel(lv, 0), xp: xpFor(1, lv), inputs: [{ item: bar, qty: 1 }], output: { item: `${m.k}_arrowheads`, qty: 15 }, tool: 'hammer' });
@@ -174,7 +177,7 @@ METALS.forEach((m, i) => {
   for (const [wk, w] of Object.entries(MELEE_WEAPONS)) {
     const key = `${m.k}_${wk}`;
     items.push({
-      key, name: `${m.name} ${w.name}`, value: r(20, n) * w.bars * n,
+      key, name: `${m.name} ${w.name}`, value: forged(r(20, n) * w.bars * n, w.bars),
       look: { family: 'metal', material: m.k, tier: n, piece: wk },
       equip: { slot: 'weapon', style: 'melee', requires: [{ skill: 'attack', level: lv }, { skill: 'strength', level: lv }], accuracy: st(BASELINE.shortsword.accuracy * w.acc, n), strength: st(BASELINE.shortsword.strength * w.str, n), speedTicks: w.speed, weaponType: wk as never, twoHanded: w.two },
     });
@@ -186,7 +189,7 @@ METALS.forEach((m, i) => {
     const prof = ARMOUR_PROFILE.melee[heavy ? 'heavy' : 'light'] as Record<string, number>;
     const w = SLOT_WEIGHT[slot] * BASELINE.armourDefence;
     items.push({
-      key, name: `${m.name} ${name}`, value: r(15, n) * PIECE_COST[slot][heavy ? 1 : 0] * n,
+      key, name: `${m.name} ${name}`, value: forged(r(15, n) * PIECE_COST[slot][heavy ? 1 : 0] * n, PIECE_COST[slot][heavy ? 1 : 0]),
       look: { family: 'metal', material: m.k, tier: n, piece: slot, heavy },
       equip: { slot, style: 'melee', requires: [{ skill: 'attack', level: lv }, { skill: 'strength', level: lv }, { skill: 'defence', level: lv }], ...Object.fromEntries(Object.entries(prof).map(([s, f]) => [s, st(w * f, n)])) },
     });
@@ -197,7 +200,7 @@ METALS.forEach((m, i) => {
     // Axes and pickaxes can be wielded, by anyone skilled enough to work with them. They still work from the pack.
     // As weapons they are poor: half a shortsword, so that nobody trains Mining to get round a weapon's own levels.
     const wield = tk === 'harpoon' ? {} : { equip: { slot: 'weapon' as const, style: 'melee' as const, requires: [{ skill, level: lv }], accuracy: st(BASELINE.shortsword.accuracy * 0.5, n), strength: st(BASELINE.shortsword.strength * 0.5, n), speedTicks: 5, weaponType: tk } };
-    items.push({ key, name: `${m.name} ${tname}`, value: r(25, n) * n, tool: { kind: tk, tier: n, level: lv }, look: { family: 'metal', material: m.k, tier: n, piece: tk }, ...wield });
+    items.push({ key, name: `${m.name} ${tname}`, value: forged(r(25, n) * n, 2), tool: { kind: tk, tier: n, level: lv }, look: { family: 'metal', material: m.k, tier: n, piece: tk }, ...wield });
     recipes.push({ key: `forge_${key}`, skill: 'smithing', station: 'anvil', level: makeLevel(lv, off), xp: xpFor(2, lv), inputs: [{ item: bar, qty: 2 }], output: { item: key, qty: 1 }, tool: 'hammer' });
   }
 });
@@ -210,8 +213,10 @@ WOODS.forEach((wd, i) => {
   recipes.push({ key: `fletch_${wd.k}_shafts`, skill: 'fletching', station: 'pack', level: makeLevel(lv, 0), xp: xpFor(1, lv), inputs: [{ item: logs, qty: 1 }], output: { item: `${wd.k}_shafts`, qty: 15 }, tool: 'knife' });
   for (const [bk, b] of Object.entries(BOWS)) {
     const key = `${wd.k}_${bk}`;
+    const wood = r(4, n) * n * b.logs;
+    const bar = b.bars ? items.find((x) => x.key === `${METALS[i]!.k}_bar`)!.value * b.bars : 0;
     items.push({
-      key, name: `${wd.name} ${b.name}`, value: r(18, n) * b.logs * n,
+      key, name: `${wd.name} ${b.name}`, value: b.bars ? Math.ceil(BALANCE.forgeMarkup * (wood + bar)) : BALANCE.bowMarkup * wood,
       look: { family: 'wood', material: wd.k, tier: n, piece: bk },
       equip: { slot: 'weapon', style: 'ranged', requires: [{ skill: 'ranged', level: lv }], rangedAccuracy: st(BASELINE.shortbow.rangedAccuracy * b.acc, n), rangedStrength: st(BASELINE.shortbow.rangedStrength * b.str, n), range: Math.min(10, r(b.range, n)), speedTicks: b.speed, weaponType: bk as never, twoHanded: true },
     });
@@ -292,11 +297,14 @@ export const WHIPS = [
     part: { key: 'stormrune_core', name: 'Stormrune Core', value: 246000 },
     make: { skill: 'smithing', station: 'anvil', tool: 'hammer', level: 85, xp: 10000, inputs: [['voidalloy_bar', 12], ['celestial_logs', 8], ['voidweave_cloth', 4], ['air_orb', 1], ['fire_orb', 1]] } },
 ] as const;
-const WHIP = { acc: 1.2, str: 1.15, speed: 4 };
+const WHIP = { acc: 1.2, str: 1.35, speed: 4 };
 for (const w of WHIPS) {
   const tier = Math.min(8, w.step);
+  // a whip is never worth less than what goes into it
+  let materials: number = w.part.value;
+  for (const [item, qty] of w.make.inputs) materials += (items.find((x) => x.key === item)?.value ?? 0) * qty;
   items.push({
-    key: `${w.k}_whip`, name: w.name, value: w.value,
+    key: `${w.k}_whip`, name: w.name, value: Math.max(w.value, materials),
     look: { family: 'whip', material: w.k, tier, piece: 'whip' },
     equip: { slot: 'weapon', style: 'melee', requires: [{ skill: 'attack', level: w.level }, { skill: 'strength', level: w.level }], accuracy: st(BASELINE.shortsword.accuracy * WHIP.acc, w.step), strength: st(BASELINE.shortsword.strength * WHIP.str, w.step), speedTicks: WHIP.speed, weaponType: 'whip' },
   });

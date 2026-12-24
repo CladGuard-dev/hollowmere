@@ -8,6 +8,10 @@ import { GameEngine } from '../src/engine/engine.js';
 import { Gameplay, GROUND_PRIVATE_TICKS, GROUND_PUBLIC_TICKS } from '../src/engine/gameplay.js';
 import { createPersistence } from '../src/engine/persistence.js';
 import { createItemService } from '../src/items/service.js';
+import { BALANCE } from '@hollowmere/shared';
+
+// making takes time in the game (balance.ts); these tests are about what is made, not how long it takes
+BALANCE.makeTicks = 0;
 
 const data = loadGameData();
 const world = new World();
@@ -265,7 +269,7 @@ describe('whips', () => {
     await gp.idle();
     expect(pl.has('bonespine_whip')).toBe(1);
     expect(pl.has('bonespine_coil') + pl.has('goldplate_bar') + pl.has('ghostwood_logs') + pl.has('wraithsilk_cloth')).toBe(0);
-    expect(pl.got.some((x) => x.t === 'xp' && x.skill === 'crafting' && x.gained === 1500)).toBe(true);
+    expect(pl.got.some((x) => x.t === 'xp' && x.skill === 'crafting' && x.gained === 150)).toBe(true);
   });
   it('forges the Stormrune Whip at an anvil and nowhere else', async () => {
     const away = await spawnPlayer(emptyGround(), packFor('make_stormrune_whip'));
@@ -422,8 +426,9 @@ describe('last traded prices at the Exchange', () => {
     expect(pl.last('shop')?.last).toEqual({});
     gp.handle(pl.p, { t: 'shop', seq: 2, action: 'sell', slot: 0, qty: 3 });
     await gp.idle();
-    const gained = pl.has('coins') - (pl.said(/Achievement unlocked/) ? 100 : 0);
-    expect(pl.last('shop')?.last).toEqual({ iron_bar: [Math.round(gained / 3), 'sold', expect.any(Number)] });
+    // the price told is what a unit fetched before the tax
+    const gross = Number(/for (\d+) coins/.exec(pl.got.map((x) => (x.t === 'msg' ? x.text : '')).join(' '))![1]) + Math.floor(3 * data.itemMap.get('iron_bar')!.value * 0.65 * 0.015);
+    expect(pl.last('shop')?.last).toEqual({ iron_bar: [Math.round(gross / 3), 'sold', expect.any(Number)] });
   });
   it('a sale off the players’ board is told at the price it was listed for', async () => {
     const t = besideObject((a) => a === 'board');
@@ -762,5 +767,26 @@ describe('what other players wear', () => {
     await engine.leave(b.p.id);
     await run(1);
     expect(seenGone(a, b.p.id)).toBe(true);
+  });
+});
+
+describe('making things', () => {
+  it('takes time, goes on while the materials last, and stops when the player moves on', async () => {
+    BALANCE.makeTicks = 4;
+    try {
+      const a = besideObject((t) => t === 'anvil');
+      const pl = await spawnPlayer(a.stand, [['hammer', 1], ['tin_bar', 1], ['tin_bar', 1], ['tin_bar', 1]]);
+      const d = gp.data.get(pl.p.id)!;
+      gp.handle(pl.p, { t: 'make', seq: 1, recipe: 'forge_tin_arrowheads' });
+      await gp.idle();
+      expect(pl.has('tin_bar')).toBe(3);
+      await run(6);
+      expect(pl.has('tin_bar')).toBe(2);
+      await run(12);
+      expect(pl.has('tin_bar')).toBe(0);
+      expect(d.action).toBeNull();
+    } finally {
+      BALANCE.makeTicks = 0;
+    }
   });
 });

@@ -12,6 +12,10 @@ import { Gameplay } from '../src/engine/gameplay.js';
 import { createDeedService } from '../src/engine/deeds.js';
 import { createProgressService } from '../src/engine/progress.js';
 import { createItemService } from '../src/items/service.js';
+import { BALANCE } from '@hollowmere/shared';
+
+// making takes time in the game (balance.ts); these tests are about what is made, not how long it takes
+BALANCE.makeTicks = 0;
 
 const data = loadGameData();
 const SKILLS = SkillId.options;
