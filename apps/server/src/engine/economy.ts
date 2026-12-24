@@ -54,15 +54,13 @@ export async function runSink(game: GameData, market: Market, listings: Listings
       if (excess <= 0 || row.price > ceiling) break;
       const want = Math.min(excess, row.qty, Math.floor(fund / row.price));
       if (want <= 0) break;
-      const taken = await listings.take(row.id, want);
+      const taken = await listings.atomically(async (tx) => {
+        const n = await listings.take(row.id, want, tx);
+        if (n) await listings.addProceeds(row.sellerId, n * row.price, tx);
+        return n;
+      });
       if (!taken) continue;
       const cost = taken * row.price;
-      try {
-        await listings.addProceeds(row.sellerId, cost);
-      } catch (err) {
-        await listings.restore(row, taken);
-        throw err;
-      }
       fund -= cost;
       spent += cost;
       excess -= taken;

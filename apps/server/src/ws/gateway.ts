@@ -187,6 +187,7 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
     await Promise.allSettled([...turns.values()]);
     await engine.stop();
     await gameplay.idle();
+    await gameplay.saveWorld().catch((err: unknown) => app.log.error({ err }, 'the world could not be saved'));
   }
 
   return { online, shutdown };

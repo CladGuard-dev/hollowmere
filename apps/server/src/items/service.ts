@@ -99,10 +99,10 @@ export function createItemService(db: Db, data: GameData) {
       });
     },
 
-    async addXp(characterId: number, skill: string, gained: number) {
+    async addXp(characterId: number, skill: string, gained: number, tx?: Tx) {
       // Upsert, so characters made before a skill existed pick it up the first time they train it.
       const g = Math.min(Math.floor(gained), 50_000_000);
-      const [row] = await db.insert(characterSkills).values({ characterId, skill, xp: g })
+      const [row] = await (tx ?? db).insert(characterSkills).values({ characterId, skill, xp: g })
         .onConflictDoUpdate({ target: [characterSkills.characterId, characterSkills.skill], set: { xp: sql`least(${characterSkills.xp} + ${g}, 50000000)` } })
         .returning({ xp: characterSkills.xp });
       return row?.xp ?? 0;

@@ -8,3 +8,5 @@ export function createDb(url: string) {
   return { db, sql, close: () => sql.end({ timeout: 5 }) };
 }
 export type Db = ReturnType<typeof createDb>['db'];
+/** A transaction in progress, for services whose writes have to land together or not at all. */
+export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];

@@ -42,6 +42,7 @@ import { registerScoreRoutes } from './site/scores.js';
 import { registerMarketRoutes } from './site/market-routes.js';
 import { createPriceHistory } from './site/price-history.js';
 import { createTradeLog } from './engine/trades.js';
+import { createWorldStore } from './engine/worldStore.js';
 import { createItemService } from './items/service.js';
 import { createAccessCheck } from './auth/access.js';
 import { createReportsService } from './forum/reports.js';
@@ -109,6 +110,11 @@ export async function buildApp(cfg: Config) {
   gameplay.tradeLog = createTradeLog(db);
   // a hint on a screen is not worth refusing to start over
   await gameplay.tradeLog.load().catch((err: unknown) => app.log.error({ err }, 'last trade prices unreadable'));
+  gameplay.worldStore = createWorldStore(db);
+  // like the trade prices: worth having, not worth refusing to start over
+  await gameplay.restoreWorld().catch((err: unknown) => app.log.error({ err }, 'the saved world could not be read'));
+  const brokerSave = setInterval(() => void gameplay.saveBrokers().catch((err: unknown) => app.log.error({ err }, 'brokers not saved')), 5 * 60_000).unref();
+  app.addHook('onClose', async () => clearInterval(brokerSave));
   gameplay.revel = new Revel(engine, gameplay, items, gameData, createRevelStore(db));
   await gameplay.revel.start();
   gameplay.sanctum = new Sanctum(engine, gameplay);
