@@ -129,7 +129,7 @@ function open() {
 
 export const NET = {
   online: false,
-  async register(email: string, password: string, displayName: string, mode: 'wayfarer' | 'lone_hearth' | 'emberbound' = 'wayfarer') { return api<{ message: string }>('/auth/register', { email, password, displayName, mode }); },
+  async register(email: string, password: string, displayName: string, mode: 'wayfarer' | 'lone_hearth' | 'emberbound' = 'wayfarer', over13 = false) { return api<{ message: string }>('/auth/register', { email, password, displayName, mode, over13 }); },
   async verify(token: string) { return api('/auth/verify-email', { token }); },
   async requestReset(email: string) { return api<{ message: string }>('/auth/request-reset', { email }); },
   async resetPassword(token: string, password: string) { return api('/auth/reset-password', { token, password }); },

@@ -23,7 +23,9 @@ export const Password = z.string().min(10).max(128);
  */
 export const AccountMode = z.enum(['wayfarer', 'lone_hearth', 'emberbound']);
 export type AccountMode = z.infer<typeof AccountMode>;
-export const RegisterBody = z.object({ email: Email, password: Password, displayName: DisplayName, mode: AccountMode.default('wayfarer'), appearance: lookSchema.optional() });
+export const RegisterBody = z.object({ email: Email, password: Password, displayName: DisplayName, mode: AccountMode.default('wayfarer'), appearance: lookSchema.optional(),
+  /** The player's own word that they are old enough (Terms, section 1). No account is made without it. */
+  over13: z.literal(true, { errorMap: () => ({ message: 'You must be 13 or over to play. If you cannot see the tick box, reload the page.' }) }) });
 export const LoginBody = z.object({ email: Email, password: z.string().min(1).max(128) });
 export const VerifyEmailBody = z.object({ token: z.string().min(20).max(200) });
 export const RequestResetBody = z.object({ email: Email });

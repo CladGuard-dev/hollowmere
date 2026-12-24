@@ -1,0 +1,36 @@
+/* What staff did, read back out of the audit log in words. */
+import type { GameData } from '@hollowmere/game-data';
+
+/** Actions on a person, logged against their account. Items given by /admin/grant are logged against the character. */
+export const PERSON_ACTIONS = ['admin.ban', 'admin.unban', 'admin.role', 'staff.kick', 'staff.give', 'staff.take', 'staff.setlevel', 'staff.mute', 'staff.unmute', 'staff.warn', 'staff.rename', 'staff.move'];
+export const STAFF_ACTIONS = [...PERSON_ACTIONS, 'admin.grant', 'staff.announce', 'staff.chat_rules', 'staff.thread_lock', 'admin.forum.delete_post', 'admin.forum.delete_thread', 'admin.report.handle'];
+
+export interface LogData { name?: string; item?: string; qty?: number; skill?: string; level?: number; hours?: number; reason?: string | null; role?: string; text?: string; from?: string; to?: string; locked?: boolean; title?: string; body?: string; slowSeconds?: number; words?: string[] }
+
+const span = (hours: number) => (hours % 24 ? `${hours} hour${hours === 1 ? '' : 's'}` : `${hours / 24} day${hours === 24 ? '' : 's'}`);
+const short = (s = '') => (s.length > 80 ? `${s.slice(0, 79)}…` : s);
+
+export function describe(game: GameData, action: string, d: LogData): string {
+  const item = () => game.itemMap.get(d.item ?? '')?.name ?? d.item ?? '';
+  switch (action) {
+    case 'staff.give': case 'admin.grant': return `Given ${d.qty} × ${item()}`;
+    case 'staff.take': return `Took ${d.qty} × ${item()}`;
+    case 'staff.setlevel': return `${game.skills.find((s) => s.id === d.skill)?.name ?? d.skill} set to ${d.level}`;
+    case 'admin.ban': return `Banned for ${span(d.hours!)}${d.reason ? `: ${d.reason}` : ''}`;
+    case 'admin.unban': return 'Unbanned';
+    case 'admin.role': return `Role changed to ${d.role}`;
+    case 'staff.kick': return 'Kicked';
+    case 'staff.mute': return `Muted for ${span(d.hours!)}`;
+    case 'staff.unmute': return 'Unmuted';
+    case 'staff.warn': return `Warned: ${short(d.text)}`;
+    case 'staff.rename': return `Renamed from ${d.from} to ${d.to}`;
+    case 'staff.move': return d.to === 'home' ? 'Sent home' : d.to === 'me' ? 'Brought to staff' : 'Staff went to them';
+    case 'staff.announce': return `Announced: ${short(d.text)}`;
+    case 'staff.chat_rules': return `Chat rules: slow mode ${d.slowSeconds ? `${d.slowSeconds}s` : 'off'}, ${d.words?.length ?? 0} blocked words`;
+    case 'staff.thread_lock': return `${d.locked ? 'Locked' : 'Unlocked'} thread: ${short(d.title)}`;
+    case 'admin.forum.delete_post': return `Deleted a post: ${short(d.body)}`;
+    case 'admin.forum.delete_thread': return `Deleted thread: ${short(d.title)}`;
+    case 'admin.report.handle': return `Handled a report: ${short(d.reason ?? '')}`;
+    default: return action;
+  }
+}

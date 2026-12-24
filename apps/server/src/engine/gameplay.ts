@@ -1951,14 +1951,17 @@ export class Gameplay {
     return this.engine.players.size;
   }
 
-  /** Gives to someone in the world, in turn with their own item work. Null if they are not in the world. */
-  staffGive(id: number, item: string, qty: number): Promise<true> | null {
+  /**
+   * Changes what someone in the world is carrying, banking or wearing, in turn with their own item
+   * work. Null if they are not in the world. `said` is told to them once it has happened.
+   */
+  staffItems(id: number, change: (c: L.Containers) => void, reason: string, said: string): Promise<true> | null {
     const t = this.engine.players.get(id), td = this.data.get(id);
     if (!t || !td) return null;
     let no: L.ItemError | undefined;
     return this.queue(t, td, async () => {
       try {
-        const { state } = await this.items.mutate(td.characterId, (c) => L.addToInventory(this.game, c, item, qty), 'admin_grant');
+        const { state } = await this.items.mutate(td.characterId, change, reason);
         td.inv = state;
       } catch (err) {
         if (!(err instanceof L.ItemError)) throw err;
@@ -1967,8 +1970,24 @@ export class Gameplay {
       }
       this.sendItems(t, td);
       if (td.bankTile !== null) this.sendBank(t, td);
-      this.say(t, `Staff gave you ${qty} × ${this.game.itemMap.get(item)!.name}.`, 'good');
+      this.say(t, said, 'good');
     }).then(() => { if (no) throw no; return true as const; });
+  }
+
+  /** Gives to someone in the world. Null if they are not in it. */
+  staffGive(id: number, item: string, qty: number): Promise<true> | null {
+    return this.staffItems(id, (c) => L.addToInventory(this.game, c, item, qty), 'admin_grant', `Staff gave you ${qty} × ${this.game.itemMap.get(item)!.name}.`);
+  }
+
+  /** Puts someone on a square, dropping whatever they were doing. False if they are not in the world. */
+  staffMove(id: number, x: number, y: number) {
+    const p = this.engine.players.get(id);
+    if (!p) return false;
+    this.magic?.leftFrom(p);
+    this.onMove(id);
+    this.engine.teleport(id, x, y);
+    this.say(p, 'A member of staff has moved you.', 'good');
+    return true;
   }
 
   /** Sets a skill to a level for someone in the world. Null if they are not in the world. */

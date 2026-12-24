@@ -31,7 +31,8 @@ export function createAdminService(db: Db, items: ItemService, game: GameData) {
         .where(or(ilike(accounts.email, like), ilike(accounts.displayName, like))).limit(20);
     },
     async setRole(actor: number, accountId: number, role: Role) {
-      await mustAccount(accountId);
+      // not yourself, and not another admin: the owner cannot be locked out by a slip
+      await mustOutrank(actor, accountId);
       await db.update(accounts).set({ role, updatedAt: new Date() }).where(eq(accounts.id, accountId));
       await audit(db, 'admin.role', { actor, target: String(accountId), data: { role } });
     },

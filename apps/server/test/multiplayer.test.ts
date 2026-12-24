@@ -24,7 +24,7 @@ afterAll(async () => {
 async function player() {
   const email = `m${uniq()}@example.com`;
   const name = `M${uniq()}`;
-  await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email, password: 'correct horse battery', displayName: name } });
+  await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email, password: 'correct horse battery', displayName: name , over13: true} });
   await ctx.app.inject({ method: 'POST', url: '/auth/verify-email', payload: { token: tokenFrom(smtp.inbox.filter((m) => m.to === email).at(-1)) } });
   // These two are old hands: past the starter courtyard, standing in the village.
   const [acc] = await ctx.db.select().from(accounts).where(eq(accounts.email, email));
@@ -65,6 +65,11 @@ describe('multiplayer over real sockets', () => {
     expect(moved).toBeTruthy();
     b.ws.send(JSON.stringify({ t: 'chat', seq: 2, channel: 'local', text: 'hello Vael' }));
     expect(await a.wait((m) => m.t === 'chat' && m.text === 'hello Vael')).toMatchObject({ from: b.name });
+    // Swearing is starred out for everyone who hears it, the speaker too.
+    await new Promise((r) => setTimeout(r, 720)); // the chat limit
+    b.ws.send(JSON.stringify({ t: 'chat', seq: 3, channel: 'local', text: 'oh shit' }));
+    expect(await a.wait((m) => m.t === 'chat' && m.text === 'oh ****')).toMatchObject({ from: b.name });
+    await b.wait((m) => m.t === 'chat' && m.text === 'oh ****');
     b.ws.close();
     await new Promise((r) => setTimeout(r, 100));
     const [row] = await ctx.db.select().from(characters).where(eq(characters.accountId, bId));
