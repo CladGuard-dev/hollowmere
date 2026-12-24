@@ -323,7 +323,7 @@ describe('a deploy', () => {
     const exited = new Promise<number | null>((r) => child.on('exit', (code) => r(code)));
     const base = `http://127.0.0.1:${port}`;
     try {
-      await vi.waitFor(async () => expect((await fetch(`${base}/livez`)).status).toBe(200), { timeout: 20_000, interval: 100 });
+      await vi.waitFor(async () => expect((await fetch(`${base}/livez`)).status).toBe(200), { timeout: 60_000, interval: 100 });
       const post = (path: string, body: object) => fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
       const email = `d${uniq()}@example.com`;
       const password = 'correct horse battery';
@@ -364,5 +364,5 @@ describe('a deploy', () => {
       child.kill('SIGKILL');
       await smtp.close();
     }
-  });
+  }, 90_000); // starting a second server from source takes most of this on a busy machine; the stop itself is timed above
 });
