@@ -37,7 +37,7 @@ try {
   const { spawn: village } = new World();
   execFileSync('psql', [process.env.DATABASE_URL, '-qtAc', `DELETE FROM character_deeds WHERE deed = 'E00'; UPDATE characters SET x = ${village.x}, y = ${village.y}`]);
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
-  const pages = [];
+  const pages = [], t0 = Date.now(), took = () => `${Math.round((Date.now() - t0) / 1000)}s`;
   for (const u of users) {
     const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
     page.setDefaultTimeout(300_000); // slow machines (software rendering) need far longer than the 30s default
@@ -51,6 +51,7 @@ try {
     await page.click('#do-login');
     await page.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG?.online(), null, { timeout: 300_000 });
     pages.push(page);
+    console.log(`  in the world after ${took()}`);
   }
   const [a, b] = pages;
   await b.waitForFunction(() => document.getElementById('chatlog').textContent.includes('You play as a Lone Hearth'), null, { timeout: 10_000 });
@@ -155,7 +156,9 @@ try {
 } catch (e) {
   failed = true;
   console.error('✗', e.message.split('\n')[0]);
-  for (const [i, pg] of allPages.entries()) { try { await pg.screenshot({ path: `/tmp/t/fail${i}.png` }); console.error('state', i, await pg.evaluate(() => ({ online: globalThis.HOLLOWMERE_DEBUG?.online?.(), note: document.querySelector('#login .note')?.textContent, net: document.getElementById('netst')?.textContent, log: document.getElementById('chatlog')?.textContent.slice(-200) }))); } catch (err) { console.error('shot failed', err.message); } }
+  for (const [i, pg] of allPages.entries()) { try { await pg.screenshot({ path: `/tmp/t/fail${i}.png` }); console.error('state', i, await pg.evaluate(() => ({ online: globalThis.HOLLOWMERE_DEBUG?.online?.(), note: document.querySelector('#login .note')?.textContent, net: document.getElementById('netst')?.textContent, log: document.getElementById('chatlog')?.textContent.slice(-200), canvas: document.getElementById('cv')?.width })));
+    // how long this window takes to draw: a slow runner fails here by time alone
+    console.error('frames', i, JSON.stringify(await pg.evaluate(() => new Promise((r) => { const at = []; const f = (t) => { at.push(t); if (at.length < 6) requestAnimationFrame(f); else r(at.slice(1).map((v, k) => Math.round(v - at[k]))); }; requestAnimationFrame(f); })))); } catch (err) { console.error('shot failed', err.message); } }
 } finally {
   cleanup();
 }
