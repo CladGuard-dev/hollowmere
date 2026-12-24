@@ -20,7 +20,7 @@ async function registerVerified() {
   const id = uniq();
   const email = `p${id}@example.com`;
   const password = 'correct horse battery';
-  const r = await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email, password, displayName: `P${id}` } });
+  const r = await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email, password, displayName: `P${id}` , over13: true} });
   expect(r.statusCode).toBe(201);
   const mail = smtp.inbox.filter((m) => m.to === email).at(-1);
   const v = await ctx.app.inject({ method: 'POST', url: '/auth/verify-email', payload: { token: tokenFrom(mail) } });
@@ -39,10 +39,22 @@ describe('registration', () => {
     expect(await ctx.db.select().from(itemSlots).where(eq(itemSlots.characterId, c!.id))).toEqual(expect.arrayContaining([expect.objectContaining({ itemKey: 'coins', qty: 25 }), expect.objectContaining({ itemKey: 'tin_axe', qty: 1 }), expect.objectContaining({ itemKey: 'tinderbox', qty: 1 })]));
     expect((await ctx.db.select().from(auditLog).where(eq(auditLog.actorAccountId, a!.id))).map((r) => r.action)).toContain('account.register');
   });
+  it('makes no account without the 13 or over tick, and refuses an offensive name', async () => {
+    const send = (extra: object) => ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email: `t${uniq()}@example.com`, password: 'correct horse battery', displayName: `T${uniq()}`, ...extra } });
+    for (const extra of [{}, { over13: false }]) {
+      const r = await send(extra);
+      expect(r.statusCode).toBe(400);
+      expect(r.json().message).toContain('13 or over');
+    }
+    const rude = await send({ over13: true, displayName: 'Sh1t Lord' });
+    expect(rude.statusCode).toBe(409);
+    expect((await send({ over13: true })).statusCode).toBe(201);
+  });
+
   it('stores the appearance chosen at registration on the character', async () => {
     const id = uniq();
     const look = { female: true, skin: 0xe0b090, hair: 0x3a2416, tunic: 0x3d5a80, hairStyle: 2, beard: false };
-    const r = await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email: `p${id}@example.com`, password: 'correct horse battery', displayName: `P${id}`, appearance: look } });
+    const r = await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email: `p${id}@example.com`, password: 'correct horse battery', displayName: `P${id}`, over13: true, appearance: look } });
     expect(r.statusCode).toBe(201);
     const [a] = await ctx.db.select().from(accounts).where(sql`lower(${accounts.email}) = ${`p${id}@example.com`}`);
     const [c] = await ctx.db.select().from(characters).where(eq(characters.accountId, a!.id));
@@ -50,24 +62,24 @@ describe('registration', () => {
   });
   it('rejects duplicate emails and names regardless of case', async () => {
     const u = await registerVerified();
-    const dupEmail = await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email: u.email.toUpperCase(), password: 'another long pass', displayName: `Q${uniq()}` } });
+    const dupEmail = await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email: u.email.toUpperCase(), password: 'another long pass', displayName: `Q${uniq()}` , over13: true} });
     expect(dupEmail.json()).toMatchObject({ ok: true });
-    const dupName = await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email: `x${uniq()}@example.com`, password: 'another long pass', displayName: u.name.toLowerCase() } });
+    const dupName = await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email: `x${uniq()}@example.com`, password: 'another long pass', displayName: u.name.toLowerCase() , over13: true} });
     expect(dupName.json()).toMatchObject({ error: 'name_taken' });
   });
   it('refuses names that would pass for the game or its staff', async () => {
     for (const displayName of ['Wyrdmere', 'wyrd-m3re', 'WyrdmereTeam', 'Hollowmere', 'Adm1n', 'System']) {
-      const r = await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email: `x${uniq()}@example.com`, password: 'another long pass', displayName } });
+      const r = await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email: `x${uniq()}@example.com`, password: 'another long pass', displayName, over13: true } });
       expect(r.json(), displayName).toMatchObject({ error: 'name_taken' });
     }
   });
   it('validates input', async () => {
-    const r = await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email: 'nope', password: 'short', displayName: '!' } });
+    const r = await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email: 'nope', password: 'short', displayName: '!' , over13: true} });
     expect(r.statusCode).toBe(400);
   });
   it('rejects concurrent sign-ups for the same name except one', async () => {
     const name = `C${uniq()}`;
-    const results = await Promise.all([0, 1, 2, 3].map((i) => ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email: `c${i}${uniq()}@example.com`, password: 'long enough pass', displayName: name } })));
+    const results = await Promise.all([0, 1, 2, 3].map((i) => ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email: `c${i}${uniq()}@example.com`, password: 'long enough pass', displayName: name , over13: true} })));
     expect(results.filter((r) => r.statusCode === 201)).toHaveLength(1);
   });
 });
@@ -75,12 +87,12 @@ describe('registration', () => {
 describe('account modes', () => {
   it('can be chosen at sign-up and default to wayfarer', async () => {
     const id = uniq();
-    const r = await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email: `m${id}@example.com`, password: 'correct horse battery', displayName: `M${id}`, mode: 'lone_hearth' } });
+    const r = await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email: `m${id}@example.com`, password: 'correct horse battery', displayName: `M${id}`, over13: true, mode: 'lone_hearth' } });
     expect(r.statusCode).toBe(201);
     const [a] = await ctx.db.select().from(accounts).where(eq(accounts.email, `m${id}@example.com`));
     const [c] = await ctx.db.select().from(characters).where(eq(characters.accountId, a!.id));
     expect(c!.mode).toBe('lone_hearth');
-    const bad = await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email: `n${id}@example.com`, password: 'correct horse battery', displayName: `N${id}`, mode: 'god' } });
+    const bad = await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email: `n${id}@example.com`, password: 'correct horse battery', displayName: `N${id}`, over13: true, mode: 'god' } });
     expect(bad.statusCode).toBe(400);
   });
 });
@@ -88,7 +100,7 @@ describe('account modes', () => {
 describe('login and sessions', () => {
   it('blocks login until the email is confirmed', async () => {
     const email = `u${uniq()}@example.com`;
-    await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email, password: 'correct horse battery', displayName: `U${uniq()}` } });
+    await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email, password: 'correct horse battery', displayName: `U${uniq()}` , over13: true} });
     const r = await ctx.app.inject({ method: 'POST', url: '/auth/login', payload: { email, password: 'correct horse battery' } });
     expect(r.json()).toMatchObject({ error: 'bad_credentials', message: expect.stringContaining('not confirmed') });
   });

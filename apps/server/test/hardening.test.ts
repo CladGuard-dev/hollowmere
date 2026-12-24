@@ -47,7 +47,7 @@ async function account(mode: 'wayfarer' | 'lone_hearth' = 'wayfarer', role: 'pla
   const tag = uniq();
   const email = `h${tag}@example.com`;
   const name = `H${tag}`;
-  await inject({ method: 'POST', url: '/auth/register', payload: { email, password: PASSWORD, displayName: name, mode } });
+  await inject({ method: 'POST', url: '/auth/register', payload: { email, password: PASSWORD, displayName: name, over13: true, mode } });
   await inject({ method: 'POST', url: '/auth/verify-email', payload: { token: tokenFrom(smtp.inbox.filter((m) => m.to === email).at(-1)) } });
   const [a] = await ctx.db.select().from(accounts).where(sql`lower(${accounts.email}) = ${email.toLowerCase()}`);
   if (role !== 'player') await ctx.db.update(accounts).set({ role }).where(eq(accounts.id, a!.id));
@@ -403,7 +403,7 @@ describe('9: a mail outage is not a server error', () => {
     const dead = await makeApp('smtp://127.0.0.1:1');
     try {
       const email = `m${uniq()}@example.com`;
-      const r = await dead.app.inject({ method: 'POST', url: '/auth/register', payload: { email, password: PASSWORD, displayName: `M${uniq()}` } });
+      const r = await dead.app.inject({ method: 'POST', url: '/auth/register', payload: { email, password: PASSWORD, displayName: `M${uniq()}` , over13: true} });
       expect(r.statusCode).toBe(201);
       expect(r.json().message).toMatch(/resend/);
       for (const path of ['resend-verification', 'request-reset']) expect((await dead.app.inject({ method: 'POST', url: `/auth/${path}`, payload: { email } })).statusCode).toBe(200);

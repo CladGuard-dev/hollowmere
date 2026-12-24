@@ -63,7 +63,7 @@ try {
   async function scene(screen, at, pack, { marks = {}, trusted = false } = {}) {
     const id = `${Date.now().toString(36).slice(-5)}${n++}`;
     const u = { name: `Ec${id}`, email: `ec${id}@example.com`, password: 'correct horse battery' };
-    const r = await api('/auth/register', { email: u.email, password: u.password, displayName: u.name, mode: 'wayfarer' });
+    const r = await api('/auth/register', { email: u.email, password: u.password, displayName: u.name, over13: true, mode: 'wayfarer' });
     if (r.error) throw new Error(`sign-up failed: ${JSON.stringify(r)}`);
     await api('/auth/verify-email', { token: await token(u.email) });
     const cid = `(SELECT c.id FROM characters c JOIN accounts a ON a.id = c.account_id WHERE a.display_name = '${u.name}')`;

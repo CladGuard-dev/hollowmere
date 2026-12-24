@@ -24,7 +24,7 @@ const LOCK_MINUTES = 15;
 const VERIFY_TTL_MS = 24 * 3600_000;
 const RESET_TTL_MS = 3600_000;
 
-export interface AuthDeps { db: Db; mailer: Mailer; tokens: TokenService; publicOrigin: string; refreshTtlS: number; arrival: { x: number; y: number }; onMailError?: (err: unknown, accountId: number) => void; onPasswordReset?: (accountId: number) => void }
+export interface AuthDeps { db: Db; mailer: Mailer; tokens: TokenService; publicOrigin: string; refreshTtlS: number; arrival: { x: number; y: number }; onMailError?: (err: unknown, accountId: number) => void; onPasswordReset?: (accountId: number) => void; nameRefused: (name: string) => boolean }
 export interface Issued { accessToken: string; refreshToken: string; refreshExpiresAt: Date }
 interface Meta { ip?: string | undefined; userAgent?: string | undefined }
 
@@ -96,7 +96,7 @@ export function createAuthService(d: AuthDeps) {
 
   return {
     async register(input: { email: string; password: string; displayName: string; mode?: AccountMode; appearance?: Look }, meta: Meta) {
-      if (isReservedName(input.displayName)) throw new AuthError(409, 'name_taken', 'That name is not available.');
+      if (isReservedName(input.displayName) || d.nameRefused(input.displayName)) throw new AuthError(409, 'name_taken', 'That name is not available.');
       const passwordHash = await hashPassword(input.password);
       const id = await d.db.transaction(async (tx) => {
         // Names are compared as they look: 0 as o, 1 and i as l, 5 as s, spacing and punctuation ignored.
@@ -117,7 +117,7 @@ export function createAuthService(d: AuthDeps) {
         await tx.insert(itemSlots).values(STARTER_KIT.map(([itemKey, qty], slot) => ({ characterId: ch!.id, container: 'inventory' as const, slot, itemKey, qty })));
         // A new arrival wakes in the starter courtyard with its deed running; finishing it opens the gate.
         await tx.insert(characterDeeds).values({ characterId: ch!.id, deed: COURT_DEED });
-        await audit(tx, 'account.register', { actor: acc!.id, data: { ip: meta.ip } });
+        await audit(tx, 'account.register', { actor: acc!.id, data: { ip: meta.ip, over13: true } });
         return acc!.id;
       });
       if (id === null) return { mailed: await tryNotice(input.email) };

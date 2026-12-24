@@ -31,7 +31,7 @@ try {
   for (let i = 0; i < 300; i++) { try { if ((await fetch(`http://127.0.0.1:${SERVER_PORT}/healthz`)).ok) break; } catch {} await sleep(200); }
   const id = Date.now().toString(36).slice(-5);
   const users = ['Ash', 'Bree'].map((n) => ({ name: `${n}${id}`, email: `${n.toLowerCase()}${id}@example.com`, password: 'correct horse battery', mode: n === 'Bree' ? 'lone_hearth' : 'wayfarer' }));
-  for (const u of users) { const r = await api('/auth/register', { email: u.email, password: u.password, displayName: u.name, mode: u.mode }); if (r.error) throw new Error(`sign-up failed: ${JSON.stringify(r)}`); await api('/auth/verify-email', { token: await token(u.email) }); }
+  for (const u of users) { const r = await api('/auth/register', { email: u.email, password: u.password, displayName: u.name, over13: true, mode: u.mode }); if (r.error) throw new Error(`sign-up failed: ${JSON.stringify(r)}`); await api('/auth/verify-email', { token: await token(u.email) }); }
   // these play as characters from before the starter courtyard, in the village
   // (their rows say the courtyard, which is walled, so move them out to the village as well)
   const { spawn: village } = new World();

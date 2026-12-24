@@ -47,7 +47,7 @@ for (const id of BEFORE_FINALE) if (!deeds.some((q) => q.id === id)) deeds.push(
 
   const id = Date.now().toString(36).slice(-5);
   const u = { name: `Maud${id}`, email: `maud${id}@example.com`, password: 'correct horse battery' };
-  const r = await api('/auth/register', { email: u.email, password: u.password, displayName: u.name, mode: 'wayfarer' });
+  const r = await api('/auth/register', { email: u.email, password: u.password, displayName: u.name, over13: true, mode: 'wayfarer' });
   if (r.error) throw new Error(`sign-up failed: ${JSON.stringify(r)}`);
   await api('/auth/verify-email', { token: await token(u.email) });
   const sql = (q) => execFileSync('psql', [process.env.DATABASE_URL, '-v', 'ON_ERROR_STOP=1', '-qtAc', q], { encoding: 'utf8' });

@@ -85,7 +85,7 @@ onSubmit('f-new', async (form) => {
     return;
   }
   const email = field('n-email').value;
-  const r = await api<{ message: string }>('POST', '/auth/register', { email, password: field('n-pass').value, displayName: field('n-name').value, mode: form.querySelector<HTMLInputElement>('[name=mode]:checked')!.value });
+  const r = await api<{ message: string }>('POST', '/auth/register', { email, password: field('n-pass').value, displayName: field('n-name').value, mode: form.querySelector<HTMLInputElement>('[name=mode]:checked')!.value, over13: field('n-age').checked });
   form.reset(); forgetPasswords(); say(form, '', '');
   location.hash = 'signin';
   field('s-email').value = email;
