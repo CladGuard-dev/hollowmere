@@ -45,7 +45,7 @@ try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/opt/pw-browsers/chromium', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
   let pid;
-  const shut = () => page.evaluate(() => { for (const n of ['dlg', 'intro', 'sheet']) document.getElementById(n)?.classList.remove('open'); });
+  const shut = () => page.evaluate(() => { for (const n of ['dlg', 'intro', 'sheet']) document.getElementById(n)?.classList.remove('open'); document.querySelector('#finale button')?.click(); });
   /** A fresh page, signed in. The world it has walked through is let go, which a long run needs. */
   const signIn = async () => {
     await page?.context().close();
@@ -161,7 +161,12 @@ try {
     const opened = async () => (await box()).includes(q.name) && (await page.locator('#box [data-deed]').count()) > 0;
     if (!(await tapPerson(npc, home, opened, label))) throw new Error(`no quest talk; the screen shows "${(await box()).slice(0, 90)}"`);
     if (await page.locator('#box [data-deed][disabled]').count()) throw new Error(`the button is greyed out: "${(await box()).slice(0, 160)}"`);
-    await page.click('#box [data-deed]');
+    // the finale's closing scene comes up over everything a moment after its last step
+    await page.evaluate(() => document.getElementById('finale')?.remove());
+    await page.click('#box [data-deed]', { timeout: 30_000 }).catch(async (e) => {
+      const over = await page.evaluate(() => { const b = document.querySelector('#box [data-deed]'); if (!b) return 'the button has gone'; const r = b.getBoundingClientRect(), at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return `${Math.round(r.x)},${Math.round(r.y)} ${Math.round(r.width)}x${Math.round(r.height)} under ${at?.closest('[id]')?.id ?? at?.tagName}`; });
+      throw new Error(`could not press the button (${over}): ${e.message.split('\n')[0]}`);
+    });
   };
 
   // One case for giving each quest, and one for every step spoken or carried to a person.

@@ -61,3 +61,7 @@ jobs:
       - run: pnpm build
       - run: node e2e/online.e2e.mjs
         working-directory: apps/client
+      # every kind of person is tapped in the world and asked for their quest (the full run is E2E_PEOPLE unset)
+      - run: node e2e/people.e2e.mjs
+        working-directory: apps/client
+        env: { E2E_PEOPLE: quick, CHROME_PATH: /usr/bin/google-chrome }
