@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Wyrdmere admin</title>
+<meta name="theme-color" content="#120d08">
+<meta name="apple-mobile-web-app-title" content="Admin">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Sofia+Sans+Semi+Condensed:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/src/site/admin.css">
+</head>
+<body>
+<noscript><p class="msg">The admin page needs JavaScript.</p></noscript>
+<main id="main"><p class="msg" role="status">Looking for your sign-in…</p></main>
+<nav id="tabs" hidden aria-label="Admin sections">
+  <a href="#today">Today</a><a href="#players">Players</a><a href="#reports">Reports<span id="badge"></span></a><a href="#more">More</a>
+</nav>
+<div id="toast" role="status"></div>
+<script type="module" src="/src/site/admin.ts"></script>
+</body>
+</html>
