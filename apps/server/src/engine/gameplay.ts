@@ -1373,7 +1373,7 @@ export class Gameplay {
     else if (q) {
       const past = q.steps.slice(0, d.story.step).map((s) => s.text);
       const step = q.steps[d.story.step];
-      if (d.story.done || !step) story = { name: q.name, chapter: 'Epilogue', text: 'The hearth burns again. Explore Wyrdmere, clear your task board and fill your collection log.', c: 1, n: 1, done: true, talk: null, lines: [], past };
+      if (d.story.done || !step) story = { name: q.name, chapter: 'Epilogue', text: 'More names are fading: Journal, then Quests.', c: 1, n: 1, done: true, talk: null, lines: [], past };
       else {
         const c = step.check;
         const prog = c.kind === 'stat' ? Math.min(c.gte, Math.max(0, (d.counters.get(c.stat) ?? 0) - d.story.base)) : c.kind === 'have' ? Math.min(c.qty, this.countHeld(d, c.item)) : 0;

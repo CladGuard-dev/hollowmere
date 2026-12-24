@@ -138,6 +138,13 @@ export function makeDeeds(host) {
     const left = needs(q).filter((n) => !n.met);
     return `<em class="dd-short">Needs ${esc(left.slice(0, 2).map(short).join(', '))}${left.length > 2 ? ` and ${left.length - 2} more` : ''}</em>`;
   }
+  /** What a deed makes you fight, with its level, so that nobody walks into a boss unawares. */
+  const fights = (q) => [...new Set(q.steps.flatMap((s) => (s.check.kind === 'stat' && s.check.stat.startsWith('kill_') ? [s.check.stat.slice(5)] : [])))]
+    .map((k) => GD.npcs.find((n) => n.key === k)).filter(Boolean);
+  const fightLines = (q) => {
+    const list = fights(q);
+    return list.length ? `<h4>Fights</h4><p>${esc(list.map((n) => `${n.name}, level ${n.combatLevel}`).join(' · '))} <small>(you are level ${host.combat()})</small></p>` : '';
+  };
   const pinButton = (q, step) => {
     const on = pinned && pinned.id === q.id && pinned.step === step;
     return `<button class="dd-pin${on ? ' on' : ''}" data-pin="${q.id}:${step}" aria-label="${on ? 'Remove the pin' : 'Pin on the map'}">${on ? 'Unpin' : 'Pin'}</button>`;
@@ -150,7 +157,7 @@ export function makeDeeds(host) {
       const mark = st === 'done' || (r && n < r.step) ? 'done' : r && n === r.step ? 'now' : 'later';
       return `<li class="dd-step dd-${mark}"><i aria-hidden="true">${mark === 'done' ? '✓' : mark === 'now' ? '▸' : '○'}</i><span>${esc(s.text)}${mark === 'now' ? progress(q, r) : ''}</span>${mark === 'done' ? '' : pinButton(q, n)}</li>`;
     }).join('');
-    const want = st === 'done' ? '' : `${needs(q).length ? `<h4>Needs</h4><ul>${needLines(needs(q))}</ul>` : ''}${materialLines(q)}${q.items.length ? `<h4>Bring</h4><ul>${q.items.map(itemLine).join('')}</ul>` : ''}`;
+    const want = st === 'done' ? '' : `${needs(q).length ? `<h4>Needs</h4><ul>${needLines(needs(q))}</ul>` : ''}${fightLines(q)}${materialLines(q)}${q.items.length ? `<h4>Bring</h4><ul>${q.items.map(itemLine).join('')}</ul>` : ''}`;
     const start = st === 'ready' || st === 'locked' ? `<h4>Start</h4><ul><li class="dd-step"><i aria-hidden="true">!</i><span>Speak to ${esc(who(q.giver).replace(/^The/, 'the'))}</span>${pinButton(q, -1)}</li></ul>` : '';
     return `<div class="dd-card dd-is-${st}">${head}<div class="dd-body">${start}${want}<h4>Steps</h4><ul>${steps}</ul><h4>${st === 'done' ? 'Earned' : 'Reward'}</h4><p>${esc(rewardText(q))}</p>${unlockText(q)}</div></div>`;
   }

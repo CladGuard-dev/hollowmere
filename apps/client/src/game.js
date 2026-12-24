@@ -242,7 +242,9 @@ function findSpot(x0,y0,x1,y1,ok){for(let i=0;i<400;i++){const x=R(x0,x1),y=R(y0
 SPAWN=[world.spawn.x,world.spawn.y];
 
 /* ---------- state ---------- */
-const S={sk:{},inv:Array(28).fill(null),bank:[],eq:{w:null,a:null,h:null,s:null},eq8:Array(8).fill(null),tools:{hatchet:-1,pick:-1},q:{supper:0,ember:0},style:'attack',x:0,y:0,hp:10,run:false,energy:100,look:null};
+/* running is on unless this device has been told otherwise */
+const RUNKEY='hm_run',readRun=()=>{try{return localStorage.getItem(RUNKEY)!=='0'}catch(e){return true}};
+const S={sk:{},inv:Array(28).fill(null),bank:[],eq:{w:null,a:null,h:null,s:null},eq8:Array(8).fill(null),tools:{hatchet:-1,pick:-1},q:{supper:0,ember:0},style:'attack',x:0,y:0,hp:10,run:readRun(),energy:100,look:null};
 SK.forEach(s=>S.sk[s[0]]=0);S.sk.hitpoints=xpFor(10);
 S.inv[0]={id:'coins',n:25};
 const L=k=>lvlOf(S.sk[k]);
@@ -512,7 +514,7 @@ const panel=$('panel'),TABN={combat:'Combat',spells:'Spells',skills:'Skills',que
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));render();panel.scrollTop=0});
 function hud(){const m=maxHp();if(S.hp>m)S.hp=m;const h=$('hpo');h.textContent=S.hp;h.style.setProperty('--p',S.hp/m*100);const r=$('runb');r.textContent=Math.floor(S.energy);r.style.setProperty('--p',S.energy);r.style.setProperty('--c',S.run?'#e8c03a':'#6a5a2a');
   const c=$('cbo');c.textContent=cmb();$('pts').textContent=tab==='pack'?`${count('coins').toLocaleString()} coins · ${free()} free`:tab==='skills'?`Total ${SK.reduce((a,s)=>a+L(s[0]),0)}`:tab==='combat'?`Level ${cmb()}`:tab==='spells'?`Magic ${L('magic')}`:''}
-$('runb').onclick=()=>{S.run=!S.run&&S.energy>5;hud()};
+$('runb').onclick=()=>{S.run=!S.run&&S.energy>5;try{localStorage.setItem(RUNKEY,S.run?'1':'0')}catch(e){}hud()};
 $('hpo').onclick=()=>msg(`Hitpoints ${S.hp}/${maxHp()}. Eat food from your pack to heal.`);
 $('cbo').onclick=()=>{tab='combat';document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.t==='combat'));render()};
 /* cut off, never rounded up: 1,029,000 coins reads 1.02M */
@@ -2502,10 +2504,10 @@ function overlay(now,ex,ey,py){og.setTransform(dpr,0,0,dpr,0,0);og.clearRect(0,0
   if(!$('intro').classList.contains('open')){if(storyTgt)pointer(now,storyTgt,'#ffd24a','#3a2408','');if(deedPin)pointer(now,[deedPin.x,deedPin.y],'#8fd3ff','#0b2434',deedPin.label)}
   overlayRest(now,ex,ey,py)}
 /* an arrow over a marked spot, or at the edge of the screen pointing to it, with how far it is */
-function pointer(now,at,fill,edge,label){const[tx,ty]=at,dd=Math.hypot(tx-P.x,ty-P.y);V.set(tx+.5,gh(tx,ty)+2.4+Math.sin(now/250)*.15,ty+.5).project(camera);let sx=(V.x+1)/2*cw,sy=(1-V.y)/2*ch;const behind=V.z>1,on=!behind&&sx>20&&sx<cw-20&&sy>20&&sy<ch-20;
+function pointer(now,at,fill,edge,label){const[tx,ty]=at,dd=Math.hypot(tx-P.x,ty-P.y);V.set(tx+.5,gh(tx,ty)+2.4+Math.sin(now/250)*.15,ty+.5).project(camera);let sx=(V.x+1)/2*cw,sy=(1-V.y)/2*ch;const floor=$('chat').offsetTop||ch,behind=V.z>1,on=!behind&&sx>20&&sx<cw-20&&sy>20&&sy<floor-20; /* the chat lies over the foot of the view */
     og.fillStyle=fill;og.strokeStyle=edge;og.lineWidth=2.5;
     if(on&&dd>1.5){[sx,sy]=clearSpot(sx,sy,label?og.measureText(label).width+12:28,32,14);og.beginPath();og.moveTo(sx,sy+12);og.lineTo(sx-11,sy-6);og.lineTo(sx-4,sy-6);og.lineTo(sx-4,sy-18);og.lineTo(sx+4,sy-18);og.lineTo(sx+4,sy-6);og.lineTo(sx+11,sy-6);og.closePath();og.fill();og.stroke();if(label){og.font='800 11px Manrope';og.lineWidth=3;og.strokeText(label,sx,sy-27);og.fillText(label,sx,sy-27)}}
-    else if(!on){let vx=sx-cw/2,vy=sy-ch/2;if(behind){vx=-vx;vy=-vy}const a=Math.atan2(vy,vx),r=Math.min(cw,ch)/2-34,[px,py2]=clearSpot(cw/2+Math.cos(a)*Math.min(r*1.4,cw/2-30),ch/2+Math.sin(a)*Math.min(r,ch/2-30),48,18,30);
+    else if(!on){let vx=sx-cw/2,vy=sy-ch/2;if(behind){vx=-vx;vy=-vy}const a=Math.atan2(vy,vx),r=Math.min(cw,ch)/2-34,[px,py2]=clearSpot(cw/2+Math.cos(a)*Math.min(r*1.4,cw/2-30),Math.min(floor-30,ch/2+Math.sin(a)*Math.min(r,ch/2-30)),48,18,30);
       og.save();og.translate(px,py2);og.rotate(a);og.beginPath();og.moveTo(16,0);og.lineTo(-8,-11);og.lineTo(-3,0);og.lineTo(-8,11);og.closePath();og.fill();og.stroke();og.restore();og.font='800 11px Manrope';og.lineWidth=3;og.strokeText(Math.round(dd)+'m',px,py2+20);og.fillText(Math.round(dd)+'m',px,py2+20)}}
 function overlayRest(now,ex,ey,py){
   for(const m of marks){const a=1-(now-m.t)/600;if(a<=0)continue;const p=proj(m.x+.5,gh(m.x,m.y)+.05,m.y+.5);if(!p)continue;og.globalAlpha=a;og.strokeStyle=m.c;og.lineWidth=2.5;og.beginPath();og.ellipse(p[0],p[1],14*(1.4-a*.4),7*(1.4-a*.4),0,0,7);og.stroke();og.globalAlpha=1}
