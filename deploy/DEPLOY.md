@@ -41,6 +41,7 @@ On a deploy the server tells players it is restarting, saves everyone and exits,
 ## Knowing when something is wrong
 
 - **Error email.** Ten errors in five minutes send one email to `ALERT_EMAIL` (in `fly.toml`), at most one an hour.
+- **Daily report.** From 05:00 UTC the server emails `ALERT_EMAIL` the last day's server errors, crashes in players' browsers, slow ticks, restarts and new player reports (no names or addresses). No email by 06:00 UTC means something is wrong.
 - **Is the game up** (`.github/workflows/uptime.yml`) checks the server, the website and the age of the last backup every half hour; a failure makes GitHub email whoever last edited the schedule. GitHub can run schedules late or drop them.
 - **Outside monitor (recommended, not set up).** Neither of the above can be relied on if the server or GitHub is the thing that is broken. A free Better Stack account covers both: add a monitor on `https://api.wyrdmere.co.uk/healthz`, and a heartbeat expected once a day whose address goes into the GitHub secret `BACKUP_HEARTBEAT_URL`.
 
