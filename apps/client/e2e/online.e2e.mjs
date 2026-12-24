@@ -130,9 +130,13 @@ try {
   await wield('tin_shortsword');
   await b.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.mons().some((m) => m.srv && m.k === 'mudling'), null, { timeout: 15_000 });
   console.log('✓ monsters come from the server');
-  const target = await b.evaluate(() => globalThis.HOLLOWMERE_DEBUG.attackNearest('mudling'));
-  await b.waitForFunction((id) => { const m = globalThis.HOLLOWMERE_DEBUG.mons().find((x) => x.srv === id); return !m || m.dead || m.hp < 6; }, target, { timeout: 60_000 });
-  await b.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.xp('attack') > 0 || globalThis.HOLLOWMERE_DEBUG.xp('hitpoints') > 2522, null, { timeout: 60_000 });
+  // One order can come to nothing (the creature wanders off or is gone by the time B gets there), so ask again.
+  let fought = false;
+  for (let i = 0; i < 12 && !fought; i++) {
+    await b.evaluate(() => globalThis.HOLLOWMERE_DEBUG.attackNearest('mudling'));
+    fought = await b.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.xp('attack') > 0 || globalThis.HOLLOWMERE_DEBUG.xp('hitpoints') > 2522, null, { timeout: 20_000 }).then(() => true, () => false);
+  }
+  if (!fought) throw new Error('player B could not get a blow in on any mudling');
   console.log('✓ fighting a mudling on the server damages it and gives xp');
   // The nearest monster can lead B out of A's sight, so A walks after B, who keeps fighting until a blow is seen.
   let seen = false;

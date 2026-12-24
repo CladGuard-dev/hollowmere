@@ -15,7 +15,8 @@ export function createProgressService(db: Db) {
     },
     /** Adds `n` to a counter and returns the new total. */
     async addCounter(characterId: number, key: string, n: number, tx?: Tx): Promise<number> {
-      const [row] = await (tx ?? db).insert(characterCounters).values({ characterId, key, value: n })
+      // Spending (n below 0) must not offer the database a negative row first: it refuses one before it ever adds up.
+      const [row] = await (tx ?? db).insert(characterCounters).values({ characterId, key, value: Math.max(0, n) })
         .onConflictDoUpdate({ target: [characterCounters.characterId, characterCounters.key], set: { value: sql`least(${characterCounters.value} + ${n}, 2000000000)` } })
         .returning({ value: characterCounters.value });
       return row?.value ?? n;

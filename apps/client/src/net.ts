@@ -32,8 +32,8 @@ if (typeof document !== 'undefined') {
   globalThis.addEventListener('online', () => probe?.(10_000));
 }
 
-async function api<T>(path: string, body?: unknown): Promise<T> {
-  const r = await fetch(base + path, { method: 'POST', credentials: 'include', headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : null });
+async function api<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const r = await fetch(base + path, { method: 'POST', credentials: 'include', headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : null, ...(signal ? { signal } : {}) });
   const data = (await r.json().catch(() => ({}))) as T & { message?: string; error?: string };
   if (!r.ok) throw Object.assign(new Error(data.message ?? 'Request failed'), { code: data.error ?? 'error', status: r.status });
   return data;
@@ -42,7 +42,8 @@ async function api<T>(path: string, body?: unknown): Promise<T> {
 /** One refresh at a time: each one replaces the cookie, and a second using the old one would end the session. */
 let refreshing: Promise<void> | null = null;
 function refresh() {
-  return (refreshing ??= api<{ accessToken: string }>('/auth/refresh').then((r) => { access = r.accessToken; }).finally(() => { refreshing = null; }));
+  /* a weak signal can leave a request hanging for minutes, and reconnecting waits on this one */
+  return (refreshing ??= api<{ accessToken: string }>('/auth/refresh', undefined, AbortSignal.timeout?.(20_000)).then((r) => { access = r.accessToken; }).finally(() => { refreshing = null; }));
 }
 
 /** A signed request. The access token is short-lived, so a refused one is renewed once. */
