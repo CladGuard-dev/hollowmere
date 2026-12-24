@@ -289,6 +289,7 @@ export function makeSkillGuide(host) {
     if (u.kind === 'node') return `${u.xp} XP`;
     if (u.kind === 'recipe') return `${u.xp} XP · ${u.recipe.inputs.map((i) => `${i.qty} × ${data.low(i.item)}`).join(', ')}`;
     if (u.kind === 'teleport') return `${u.xp} XP, once a minute · free to cast`;
+    if (u.kind === 'contract') return `${u.master.name}, ${u.master.home}`;
     if (u.kind === 'crop') return `${u.xp} XP · grows in ${Math.round(u.crop.growMs / 60_000)} min`;
     if (u.kind === 'tool') return u.item.tool.tier ? `Tier ${u.item.tool.tier} ${u.item.tool.kind}` : 'Tool';
     if (u.kind === 'ammo') return `+${showStat(u.item.ammo.rangedStrength)} ranged strength`;
@@ -313,6 +314,8 @@ export function makeSkillGuide(host) {
       if (b) facts.push(`${b}.`);
     } else if (u.kind === 'tool') {
       facts.push(u.item.tool.tier > 1 ? `Tier ${u.item.tool.tier}: ${(1.1 ** (u.item.tool.tier - 1)).toFixed(2)} times the chance of the first tier.` : 'Works from your pack or your hand.');
+    } else if (u.kind === 'contract') {
+      facts.push(`${u.master.name} may name them from Wardenry ${u.level}${u.master.combat ? `, to those of combat level ${u.master.combat}` : ''}. Each kill pays Wardenry XP equal to the creature's hitpoints.`, u.target.tip);
     } else if (u.kind === 'crop') {
       facts.push(`${data.plantXp(u.crop.xp)} XP to plant and ${u.crop.xp} XP to harvest ${u.crop.minYield} to ${u.crop.maxYield}. Ready in ${Math.round(u.crop.growMs / 60_000)} minutes.`);
     } else if (u.kind === 'ammo') facts.push(`Needs Ranged ${u.level}. +${showStat(u.item.ammo.rangedStrength)} ranged strength.`);
@@ -323,6 +326,7 @@ export function makeSkillGuide(host) {
   function memberWhere(u) {
     if (u.kind === 'node') return [['', nodeSpec(u.node), u.name]];
     if (u.kind === 'recipe') { const spec = stationSpec(u.recipe); return [...(spec ? [['', spec, u.name]] : []), ...dropsNeeded(u.recipe)]; }
+    if (u.kind === 'contract') return [['', { mon: u.target.kinds[0] }, u.name]];
     if (u.kind === 'teleport') return [['', { settlement: u.teleport.name }, u.teleport.name]];
     const key = u.kind === 'crop' ? u.crop.seed : u.item.key;
     const made = data.madeBy.get(key)?.[0];
@@ -404,6 +408,7 @@ export function makeSkillGuide(host) {
         out.push([open ? 1e9 + perHour : -n.level, line(img(n.product), n.name, `${n.xp} XP${chance ? ` · ${pct(chance)} a try · up to ~${num(round(perHour))} XP/hr` : ''}`, !open ? `Level ${n.level}` : tool ? 'Ready' : `Needs ${an(n.tool)}`, open ? 'is-unlocked' : 'is-locked')]);
       }
     }
+    if (skill === 'wardenry') for (const u of data.by.wardenry) out.push([u.level <= lv ? 1e9 - u.level : -u.level, `<li class="${u.level <= lv ? 'is-unlocked' : 'is-locked'}"><div class="sg-row sg-static"><span class="sg-pic">${emblemSVG(skill, 30)}</span><span class="sg-name"><b>${esc(u.name)}</b><small>${esc(u.master.name)} · ${GD.npcs.find((n) => n.key === u.target.kinds[0]).hitpoints} XP a kill</small></span><span class="sg-state">${u.level <= lv ? 'Open' : `Level ${u.level}`}</span></div></li>`]);
     if (skill === 'farming') for (const c of GD.crops) out.push([c.level <= lv ? 1e9 + c.level : -c.level, line(img(c.produce), `${c.name} crop`, `${data.plantXp(c.crop?.xp ?? c.xp) + c.xp} XP a harvest · ${Math.round(c.growMs / 60_000)} min`, c.level > lv ? `Level ${c.level}` : advisor.carried(st, c.seed) ? 'Seed in pack' : 'Needs seed', c.level <= lv ? 'is-unlocked' : 'is-locked')]);
     if (['attack', 'strength', 'defence', 'hitpoints', 'ranged', 'magic'].includes(skill)) {
       const held = st.worn[0], style = held ? GD.itemMap.get(held)?.equip?.style : 'melee';

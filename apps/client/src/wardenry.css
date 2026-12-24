@@ -1,0 +1,51 @@
+/* Wardenry: parchment on dark wood. */
+.wd{display:grid;gap:8px;color:var(--ink2)}
+.wd-purse{display:flex;justify-content:space-between;gap:8px;padding:7px 12px;border:1px solid var(--brass);border-radius:8px;background:linear-gradient(#33220f,#1a1008);font:600 12px Manrope,system-ui;color:#c3b193}
+.wd-purse em{font:700 17px Cinzel,Georgia,serif;font-style:normal;color:#f0c869}
+.wd-card{border:2px solid #5a4020;border-radius:10px;padding:10px 12px 12px;color:#2a1c0e;background:radial-gradient(120% 90% at 50% 20%,#dcc79c,#c2a672 75%,#a88a58);box-shadow:inset 0 0 22px #5a3c1a66,0 3px 10px #0008}
+.wd-card h4{margin:0 0 7px;font:700 13px Cinzel,Georgia,serif;text-transform:uppercase;letter-spacing:1px;text-align:center;border-bottom:1px solid #5a402066;padding-bottom:5px}
+.wd-none p{margin:4px 0;text-align:center;font:600 13px Manrope,system-ui}
+.wd-top{display:flex;gap:10px;align-items:center}
+.wd-face{width:82px;height:82px;flex:none;border:2px solid #6a4c24;border-radius:8px;background:radial-gradient(#3a3226,#15100b);object-fit:contain}
+.wd-what{flex:1;min-width:0;display:grid;gap:3px}
+.wd-what b{font:700 17px Cinzel,Georgia,serif;line-height:1.15}
+.wd-left{font:700 12px Manrope,system-ui;color:#4a3418}
+.wd-left em{font-style:normal;font-size:20px;color:#6a1c10}
+.wd-bar{display:block;height:9px;border-radius:5px;background:#3a2a16;overflow:hidden}
+.wd-bar>i{display:block;height:100%;background:linear-gradient(#b8402a,#7a1c10)}
+.wd-card dl{display:grid;grid-template-columns:auto 1fr;gap:5px 10px;margin:10px 0;font:600 12px Manrope,system-ui}
+.wd-card dt{color:#5a421f;text-transform:uppercase;font-size:10px;letter-spacing:.6px;padding-top:2px}
+.wd-card dd{margin:0}
+.wd-card dd small{display:block;font:500 11.5px Manrope,system-ui;color:#3f2d14;margin-top:2px}
+.wd-el{display:inline-block;padding:1px 9px;border-radius:4px;color:#fff;font:800 11px Manrope,system-ui;text-transform:uppercase;letter-spacing:.8px}
+.wd-fire{background:#8a2a12}.wd-water{background:#1f4a72}.wd-air{background:#4d6068}.wd-earth{background:#4a5220}
+.wd-marks{color:#6a1c10}
+#panel .wd button,#box .wd button{min-height:40px;font:700 12px Manrope,system-ui}
+#panel .wd button:disabled,#box .wd button:disabled{opacity:.45}
+#panel .wd button.wd-go,#box .wd button.wd-go{width:100%;min-height:44px;font:700 14px Cinzel,Georgia,serif;background:linear-gradient(#6a2014,#3f0f08);border-color:#c59b52;color:#f6e3b4}
+.wd-row{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
+.wd-h{margin:4px 0 0;font:700 11px Manrope,system-ui;color:var(--brass);text-transform:uppercase;letter-spacing:.8px}
+.wd-slots{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#panel .wd .wd-slot,#box .wd .wd-slot{display:grid;place-content:center;justify-items:center;text-align:center;min-height:58px;padding:4px;border:1px solid var(--brass2);border-radius:8px;background:linear-gradient(#2c1e11,#1c120a);color:var(--ink2)}
+.wd-slot b{font:700 12px Manrope,system-ui}
+.wd-slot small{font:600 10px Manrope,system-ui;color:#b3a48a}
+.wd-masters{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.wd-masters li{display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:8px;padding:4px 10px;border:1px solid var(--brass2);border-radius:8px;background:linear-gradient(#2c1e11,#1c120a)}
+.wd-masters b{font:700 13px Manrope,system-ui}
+.wd-masters small{grid-column:1;font:600 11px Manrope,system-ui;color:#b3a48a}
+.wd-masters .wd-acts{grid-column:2;grid-row:1/3;display:flex;gap:4px}
+.wd-masters .wd-acts button{min-width:52px}
+.wd-masters .wd-no b{color:#9a8c74}
+.wd-greet{font-style:italic;margin:4px 0 8px}
+.wd-refuse{margin:0;color:#e8917a;font:700 13px Manrope,system-ui;text-align:center}
+.tk.tw{border-color:#c59b52}
+.wd-gear{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+.wd-piece{display:flex;flex-direction:column;align-items:center;text-align:center;gap:3px;padding:8px 6px;border:1px solid var(--brass2);border-radius:8px;background:linear-gradient(#2c1e11,#1c120a)}
+.wd-piece i{display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--brass2);border-radius:8px;background:radial-gradient(#3a3226,#15100b);color:#d9b86c}
+.wd-piece img,.wd-piece svg{width:36px;height:36px}
+.wd-piece b{font:700 12px Cinzel,Georgia,serif;color:#f0dcae}
+.wd-piece small{font:500 10.5px Manrope,system-ui;color:#c3b193;flex:1}
+.wd-piece em{font:600 10px Manrope,system-ui;font-style:normal;color:#b3a48a}
+.wd-piece button{width:100%}
+.wd-piece.wd-own{border-color:#c59b52}
+.wd-piece .wd-have{color:#f0c869;text-transform:uppercase;letter-spacing:.8px}

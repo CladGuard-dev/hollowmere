@@ -24,6 +24,8 @@ import { Finale } from './engine/finale.js';
 import { createRevelStore } from './engine/revelStore.js';
 import { Fair } from './engine/fair.js';
 import { createFairStore } from './engine/fairStore.js';
+import { createWardenStore } from './engine/wardenStore.js';
+import { Wardenry } from './engine/wardenry.js';
 import { Magic } from './engine/magic.js';
 import { createMagicStore } from './engine/magicStore.js';
 import { createProgressService } from './engine/progress.js';
@@ -112,6 +114,7 @@ export async function buildApp(cfg: Config) {
   gameplay.sanctum = new Sanctum(engine, gameplay);
   if (gameData.finale) gameplay.finale = new Finale(engine, gameplay, items, gameData);
   gameplay.fair = new Fair(engine, gameplay, items, gameData, createFairStore(db));
+  gameplay.wardenry = new Wardenry(engine, gameplay, items, gameData, createWardenStore(db));
   gameplay.magic = new Magic(engine, gameplay, items, gameData, createMagicStore(db));
   registerAuthRoutes(app, auth, { secureCookies: cfg.NODE_ENV === 'production', loginLimit: cfg.LOGIN_RATE_LIMIT, sameSite: cfg.COOKIE_SAMESITE, clientIp: ipOf });
   gateway = registerGateway(app, tokens, engine, store, WORLD_SEED, gameplay, access, chatLog);

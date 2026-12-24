@@ -57,6 +57,8 @@ export interface Monster {
   stunUntil?: number;
   sunderUntil?: number;
   damage: Map<number, number>;
+  /** An Elder that answered a contract kill: gone for good at this tick, or when it falls. */
+  until?: number;
 }
 interface Fighter {
   target: number | null;
@@ -68,6 +70,9 @@ interface Fighter {
 
 export { hitChance };
 
+/** How long an Elder waits to be fought before it wanders off. */
+const ELDER_TICKS = 300;
+
 export class Combat {
   readonly monsters = new Map<number, Monster>();
   readonly fighters = new Map<number, Fighter>();
@@ -76,6 +81,8 @@ export class Combat {
   private readonly cells = new Map<number, Set<Monster>>();
   private readonly dead = new Set<Monster>();
   private readonly engaged = new Set<Monster>();
+  private readonly elders = new Set<number>();
+  private nextElder = NPC_ID_BASE + 1_000_000;
   private hits: [0 | 1, number, number, number, number, number][] = [];
   private swings: [0 | 1, number, 0 | 1, number, number, number][] = [];
   private shots: { from: [0 | 1, number]; to: [0 | 1, number]; look: ShotLook; x: number; y: number }[] = [];
@@ -94,6 +101,24 @@ export class Combat {
       this.occupied.add(s.y * this.world.W + s.x);
       this.file(m);
     });
+  }
+  /** Puts an Elder of a creature down beside a square. False if there is no room. */
+  spawnElder(kind: string, x: number, y: number) {
+    const base = this.game.npcs.find((n) => n.key === kind);
+    const beside = DIRS.find(([dx, dy]) => this.world.passable(x + dx, y + dy) && !this.occupied.has((y + dy) * this.world.W + x + dx) && !this.playerAt(x + dx, y + dy));
+    if (!base || !beside) return false;
+    const def: Npc = {
+      ...base, key: `elder_${kind}`, name: `Elder ${base.name.toLowerCase()}`, combatLevel: Math.ceil(base.combatLevel * 1.3),
+      hitpoints: Math.round(base.hitpoints * 2.5), attack: Math.round(base.attack * 1.2), defence: Math.round(base.defence * 1.2), maxHit: base.maxHit + 2, aggressive: false,
+      drops: base.drops.map((e) => (e.item === 'coins' ? { ...e, min: e.min * 4, max: e.max * 4 } : { ...e, chance: Math.min(1, e.chance * 3) })),
+    };
+    const id = this.nextElder++, i = x + beside[0], j = y + beside[1];
+    const m: Monster = { id, def, x: i, y: j, sx: i, sy: j, hp: def.hitpoints, dead: false, respawnAt: 0, target: null, timer: 0, damage: new Map(), until: this.engine.tick + ELDER_TICKS };
+    this.monsters.set(id, m);
+    this.elders.add(id);
+    this.occupied.add(j * this.world.W + i);
+    this.file(m);
+    return true;
   }
   private get world(): World {
     return this.engine.world;
@@ -312,6 +337,15 @@ export class Combat {
     // Only monsters near a player act. They are gathered first, so one that wanders into the next square is not ticked twice.
     const near = new Set<number>();
     for (const p of this.engine.players.values()) this.cellsAround(p.x, p.y, ACTIVE_RANGE, near);
+    for (const id of this.elders) {
+      const m = this.monsters.get(id);
+      if (m && (m.target !== null || now < m.until!)) continue;
+      this.elders.delete(id);
+      if (!m) continue;
+      this.occupied.delete(m.y * this.world.W + m.x);
+      this.unfile(m);
+      this.monsters.delete(id);
+    }
     const awake = new Set<Monster>(this.engaged);
     for (const key of near) for (const m of this.cells.get(key) ?? []) awake.add(m);
     for (const m of awake) if (!m.dead) this.monsterTick(m);
@@ -460,7 +494,9 @@ export class Combat {
       this.gp.consumeAmmo(p, d, a.ammoItem);
     }
     const cast = a.style === 'magic' ? this.gp.magic?.cast(p, d, a) ?? null : null;
-    const atk = cast ? { ...cast.profile, accuracy: this.gp.magic!.accuracy(cast, m) } : a;
+    let atk = cast ? { ...cast.profile, accuracy: this.gp.magic!.accuracy(cast, m) } : a;
+    const visor = this.gp.wardenry?.visor(p.id, d, m.def.key) ?? 1;
+    if (visor > 1) atk = { ...atk, accuracy: atk.accuracy * visor, maxHit: Math.round(atk.maxHit * visor) };
     if (cast) f.timer = atk.speed;
     if (atk.shot) this.shots.push({ from: [1, p.id], to: [0, m.id], look: atk.shot, x: p.x, y: p.y });
     this.swings.push([1, p.id, 0, m.id, p.x, p.y]);
@@ -551,7 +587,8 @@ export class Combat {
     m.respawnAt = this.engine.tick + m.def.respawnTicks;
     this.occupied.delete(m.y * this.world.W + m.x);
     this.unfile(m);
-    this.dead.add(m);
+    if (m.until === undefined) this.dead.add(m);
+    else this.monsters.delete(m.id);
     this.engaged.delete(m);
     for (const f of this.fighters.values()) if (f.target === m.id) f.target = null;
     m.target = null;
@@ -559,7 +596,7 @@ export class Combat {
     const winner = this.engine.players.get(best);
     if (!winner) return;
     this.gp.say(winner, `You defeat the ${m.def.name.toLowerCase()}.`, 'good');
-    this.gp.onKill(winner, m.def.key);
+    this.gp.onKill(winner, m);
     for (const drop of m.def.drops) if (this.rand() < drop.chance) this.gp.spawnGround(drop.item, this.roll(drop.min, drop.max), m.x, m.y, winner.id);
     this.gp.sanctum?.spoils(m, winner);
   }

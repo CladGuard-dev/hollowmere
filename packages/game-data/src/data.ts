@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import type { Achievement, Crop, Item, Npc, Quest, ResourceNode, Recipe, Shop, Skill, SkillActivity, TaskTemplate } from './schema.js';
 import { gearItems, gearRecipes, TIER_LEVELS, WOODS } from './gear.js';
 import { brewItems, brewRecipes, herbItems, herbNodes } from './herblore.js';
+import { WARDEN_CREATURES, wardenItems, wardenRecipes } from './wardenry.js';
 import { fishItems, fishingRecipes, fishNodes, rodItems } from './fishing.js';
 import { sanctumItems, sanctumNpcs, sanctumRecipes } from './sanctum.js';
 
@@ -25,6 +26,7 @@ export const skills: In<typeof Skill>[] = [
   { id: 'crafting', name: 'Crafting', colour: '#b07a5a', combat: false },
   { id: 'farming', name: 'Farming', colour: '#7ac74f', combat: false },
   { id: 'herblore', name: 'Herblore', colour: '#4f9a5e', combat: false },
+  { id: 'wardenry', name: 'Wardenry', colour: '#a8823c', combat: false },
 ];
 
 const base: In<typeof Item>[] = [
@@ -105,7 +107,7 @@ const fair: In<typeof Item>[] = [
 ];
 
 
-export const items: In<typeof Item>[] = [...base, ...gearItems, ...rodItems, ...fishItems, ...errandGoods, ...revel, ...fair, ...magicItems, ...herbItems, ...brewItems, ...sanctumItems];
+export const items: In<typeof Item>[] = [...base, ...gearItems, ...rodItems, ...fishItems, ...errandGoods, ...revel, ...fair, ...magicItems, ...herbItems, ...brewItems, ...sanctumItems, ...wardenItems];
 
 /** A creature from its level: hitpoints, attack and defence grow with level. */
 const beast = (key: string, name: string, lvl: number, aggressive: boolean, drops: In<typeof Npc>['drops'], speed = 5, extra: Partial<In<typeof Npc>> = {}): In<typeof Npc> => ({
@@ -126,7 +128,37 @@ const gem = () => drop('rough_gem', 1 / 200);
  * 2. Rough gems at 1/200 at most.
  * 3. Value comes as coins, a little cooked food, ammunition, orbs or a rare component a player makes something from.
  */
+/** What each contract creature leaves to anyone who kills it. */
+const WARDEN_DROPS: Record<(typeof WARDEN_CREATURES)[number]['key'], In<typeof Npc>['drops']> = {
+  field_rat: [coins(2)],
+  moss_sprite: [coins(4), gem()],
+  crypt_shambler: [coins(14, 4), gem()],
+  quarry_golem: [coins(24, 8), gem()],
+  crag_falcon: [coins(30, 6), drop('iron_arrows', 0.25, 3, 8), gem()],
+  deepwild_poacher: [coins(44, 20), drop('cobalt_arrows', 0.2, 4, 9), gem()],
+  sporeling: [coins(31, 8), gem()],
+  bog_leech: [coins(34, 9), gem()],
+  bog_horror: [coins(46, 22), gem()],
+  bog_wyrm: [coins(58, 40), gem()],
+  gloomdrake_hatchling: [coins(62, 45), drop('gloomscale_hide', 0.3), gem()],
+  pebblecross_wraith: [coins(78, 600), drop('wraithsilk_thread', 1, 3, 6), gem()],
+  deepwild_gloomdrake: [coins(88, 900), drop('gloomscale_hide', 1, 3, 6), gem()],
+  void_ravager: [coins(96, 1200), drop('voidhide_hide', 1, 3, 6), gem()],
+};
+/** How the High Warden's three differ from anything of their level: far tougher, and not back for two minutes. */
+const BOSS: Partial<In<typeof Npc>> = { respawnTicks: 200, attackSpeedTicks: 5 };
+const WARDEN_FIGHT: Partial<Record<(typeof WARDEN_CREATURES)[number]['key'], Partial<In<typeof Npc>>>> = {
+  quarry_golem: { attackSpeedTicks: 6 },
+  crag_falcon: { attackStyle: 'ranged', range: 5 },
+  bog_wyrm: { attackStyle: 'magic', range: 4 },
+  gloomdrake_hatchling: { attackStyle: 'ranged', range: 4, resist: 'fire' },
+  pebblecross_wraith: { ...BOSS, hitpoints: 320, attackStyle: 'magic', range: 6, resist: 'water' },
+  deepwild_gloomdrake: { ...BOSS, hitpoints: 420, attackStyle: 'ranged', range: 6, resist: 'fire' },
+  void_ravager: { ...BOSS, hitpoints: 520, attackStyle: 'magic', range: 5, resist: 'water' },
+};
+
 export const npcs: In<typeof Npc>[] = [
+  ...WARDEN_CREATURES.map((c) => beast(c.key, c.name, c.level, c.aggressive, WARDEN_DROPS[c.key], 4, { weakness: c.weakness, ...WARDEN_FIGHT[c.key] })),
   { key: 'courtyard_rat', name: 'Courtyard rat', combatLevel: 1, hitpoints: 4, attack: 1, defence: 1, maxHit: 1, attackSpeedTicks: 6, aggressive: false, respawnTicks: 8, drops: [drop('coins', 1, 2, 5)] },
   { key: 'cellar_rat', name: 'Cellar rat', combatLevel: 8, hitpoints: 14, attack: 7, defence: 6, maxHit: 2, attackSpeedTicks: 5, aggressive: false, respawnTicks: 16, drops: [drop('coins', 1, 8, 20)] },
   { key: 'mudling', name: 'Mudling', combatLevel: 3, hitpoints: 6, attack: 2, defence: 1, maxHit: 1, attackSpeedTicks: 5, aggressive: false, respawnTicks: 18, drops: [drop('coins', 1, 4, 9), drop('minnow', 0.1), gem()], weakness: 'fire' },
@@ -213,6 +245,7 @@ export const recipes: In<typeof Recipe>[] = [
   ...magicRecipes,
   ...brewRecipes,
   ...sanctumRecipes,
+  ...wardenRecipes,
 ];
 
 /** Crops for the Farming skill: sow the seed in a patch, wait, harvest. Times are real minutes — farming is the slow skill. */

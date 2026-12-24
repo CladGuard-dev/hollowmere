@@ -162,6 +162,13 @@
       "when": 1798651200000,
       "tag": "0024_magic",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798737600000,
+      "tag": "0025_wardenry",
+      "breakpoints": true
     }
   ]
 }

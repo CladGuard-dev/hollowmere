@@ -7,6 +7,7 @@ import * as L from '../items/logic.js';
 import type { Revel } from './revel.js';
 import { RELICBLADES, type Sanctum } from './sanctum.js';
 import type { Fair } from './fair.js';
+import type { Wardenry } from './wardenry.js';
 import type { Magic } from './magic.js';
 import type { Finale } from './finale.js';
 import { createMemoryProgress, type ProgressService } from './progress.js';
@@ -18,7 +19,7 @@ import type { GameEngine, PlayerState } from './engine.js';
 import { DRIFT_MAX, DRIFT_MIN, Market, type MarketEntry } from './market.js';
 import { createTradeLog, type TradeLog } from './trades.js';
 import { createMemoryReports, type ReportsService } from '../forum/reports.js';
-import { Combat, type Style } from './combat.js';
+import { Combat, type Style, type Monster } from './combat.js';
 import { beltTools } from './belt.js';
 import { checkedFilter, createMemoryPrefs, type PrefsService } from './prefs.js';
 import * as Perks from './perks.js';
@@ -119,6 +120,8 @@ export class Gameplay {
   revel: Revel | null = null;
   /** The Shattered Sanctum (engine/sanctum.ts). */
   sanctum: Sanctum | null = null;
+  /** The Warden Masters (engine/wardenry.ts), where the server has them. */
+  wardenry?: Wardenry;
   /** The Solstice Fair (engine/fair.ts), where the server has one. */
   fair: Fair | null = null;
   /** Spells, Focus and the rest of the magic (engine/magic.ts), where the server has it. */
@@ -319,6 +322,7 @@ export class Gameplay {
     this.sendStanding(p, d);
     this.sendPerks(p, d);
     await this.fair?.join(p, d);
+    await this.wardenry?.join(p, d);
     await this.magic?.join(p, d);
     await this.finale?.join(p, d);
   }
@@ -332,6 +336,7 @@ export class Gameplay {
       this.revel?.leave(id);
       this.sanctum?.leave(id);
       this.fair?.leave(id);
+      this.wardenry?.leave(id);
       this.finale?.leave(id);
       // Queued work can queue more (a reward awards XP), so wait until the chain stops growing.
       for (let last: Promise<unknown> | null = null; last !== d.chain;) await (last = d.chain);
@@ -438,6 +443,7 @@ export class Gameplay {
       case 'taskswap': return this.bg(p, this.swapTask(p, d, pk.slot));
       case 'trade': return this.trade(p, d, pk);
       case 'fair': return this.fair?.handle(p, d, pk);
+      case 'warden': return this.wardenry?.handle(p, d, pk);
       case 'magic': return this.magic?.handle(p, d, pk);
       case 'revel':
       case 'cracker': return this.revel?.handle(p, d, pk);
@@ -1844,6 +1850,7 @@ export class Gameplay {
       // 200 Renown: the Master Artificer's quarter off the fee
       r = { ...r, inputs: r.inputs.map((i) => (i.item === 'coins' ? { ...i, qty: assemblyFee(i.qty, this.renownOf(d)) } : i)) };
     }
+    if (r.output.item === 'wardens_visor' && this.wardenry && !this.wardenry.owns(p.id, 'visor')) return this.say(p, "Buy the visor pattern from a Warden Master first.", 'bad');
     const works = unlockMap.get(r.station);
     if (works) {
       const at = this.nearbyObject(p, 'works', works.key);
@@ -1900,6 +1907,32 @@ export class Gameplay {
     return null;
   }
 
+  /** Carries a player to open ground beside a square, under the same rules as a teleport. Says why if it will not. */
+  warp(p: PlayerState, d: PlayerData, x: number, y: number) {
+    const refuse = this.arrival(d) ? 'Finish with Wren first.'
+      : deepwildLevel(this.world, p.x, p.y) > TELEPORT_MAX_LEVEL ? `The Deepwild holds you. Head south to level ${TELEPORT_MAX_LEVEL} or lower first.`
+        : this.engine.tick - d.pvpAt < TELEPORT_COMBAT_TICKS ? "You can't leave while someone is attacking you." : null;
+    if (refuse) {
+      this.say(p, refuse, 'bad');
+      return false;
+    }
+    for (let r = 0; r <= 4; r++) for (let dx = -r; dx <= r; dx++) for (let dy = r; dy >= -r; dy--) {
+      if (!this.world.passable(x + dx, y + dy)) continue;
+      this.magic?.leftFrom(p);
+      this.combat.stop(p.id);
+      d.action = null;
+      this.engine.teleport(p.id, x + dx, y + dy);
+      return true;
+    }
+    return false;
+  }
+  levelOf(d: PlayerData, skill: string) {
+    return this.level(d, skill);
+  }
+  combatLevelOf(d: PlayerData) {
+    return this.combat.combatLevel(d.xp);
+  }
+
   /** Grants XP in order with the player's other item work. */
   awardXp(p: PlayerState, d: PlayerData, skill: string, amount: number) {
     this.bg(p, this.queue(p, d, () => this.grantXp(p, d, skill, amount)));
@@ -1920,9 +1953,11 @@ export class Gameplay {
     return this.queue(p, d, () => this.evaluate(p, d));
   }
   /** Called by combat when a monster dies: the player who dealt the most damage earns the kill. */
-  onKill(p: PlayerState, kind: string) {
+  onKill(p: PlayerState, m: Monster) {
     const d = this.data.get(p.id);
     if (!d) return;
+    this.wardenry?.onKill(p, d, m);
+    const kind = m.def.key.replace(/^elder_/, '');
     this.sanctum?.onKill(p, kind);
     this.bg(p, this.bump(p, d, 'kills'));
     this.bg(p, this.bump(p, d, `kill_${kind}`));

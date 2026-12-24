@@ -4,6 +4,7 @@
 // head, jaw, tail, torso (breathes), body (squashes), core (pulses), orbit (spins), legs, arms, wings, segs.
 import { pack, tone, FUR, HIDE, HORN, WET, SKIN, CLOTH, GLOW } from './kit.js';
 import { SANCTUM_SPECIES } from './sanctum-creatures.js';
+import { wardenSpecies } from './warden-creatures.js';
 
 const LISTS = { legs: 1, arms: 1, wings: 1, segs: 1 };
 
@@ -548,6 +549,9 @@ const SPECIES = {
 };
 
 Object.assign(SPECIES, SANCTUM_SPECIES);
+Object.assign(SPECIES, wardenSpecies({ eyes, teeth, coat, legs4, limb, paw, claws }));
+// The great ones are the same beasts grown, or not yet grown.
+for (const [kind, of, scale] of [['gloomdrake_hatchling', 'gloomdrake', 0.55], ['pebblecross_wraith', 'wraith', 1.5], ['deepwild_gloomdrake', 'gloomdrake', 1.45], ['void_ravager', 'void_beast', 1.5]]) SPECIES[kind] = (R) => ({ ...SPECIES[of](R), scale });
 
 const built = new Map();
 function species(kind) {
