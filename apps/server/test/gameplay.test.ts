@@ -804,7 +804,7 @@ describe('where coins go', () => {
     const pl = await exchange([['iron_bar', 3]]);
     const d = gp.data.get(pl.p.id)!;
     d.counters.set('purse_day', Math.floor(Date.now() / 86_400_000));
-    d.counters.set('purse_sold', BALANCE.purseFull);
+    d.counters.set('purse_sold', gp.fullPurse(d));
     gp.handle(pl.p, { t: 'shop', seq: 2, action: 'sell', slot: 0, qty: 3 });
     await gp.idle();
     expect(pl.said(/merchants now pay 25% of the price/)).toBe(true);

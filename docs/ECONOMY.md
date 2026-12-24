@@ -18,8 +18,8 @@ drifts), general stores pay 50%, bars and forged goods are worth more than what 
 make, XP slows after level 10, and quest files give full XP figures that are paid at half.
 
 ## The merchants' purse
-Brokers, general stores and gilding together pay one character in full for the first 30,000 coins' worth of goods a day
-(UTC), then 25% up to 90,000, 10% up to 300,000 and 1% after that. Nothing is refused, and sales between players are
+Brokers, general stores and gilding together pay one character in full for a day's (UTC) first 30,000 coins' worth of goods, plus 10 for each
+total level past 300; then 25% up to three times that, 10% up to ten times, and 1% after. Nothing is refused, and sales between players are
 not limited. The day's total is kept in the character's counters.
 
 ## Coins given up by choice

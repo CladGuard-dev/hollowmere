@@ -1,4 +1,4 @@
-import { VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, BALANCE, xpRate, merchantPays, merchantShare, patronRank, HONE, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
+import { VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, BALANCE, xpRate, merchantPays, merchantShare, purseFull, patronRank, HONE, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
 import { COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, bulkHandOver, rawGoods, potionText, BOOST_MINUTES, standingRule, unlockMap, UNLOCKS, type Deed, type GameData, type PotionEffect, type Unlock } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
 import { SOVEREIGN_NAME, DEEPWILD_NAME, DIRS, courtyardOf, deepwildLevel, inCourtyard, resourceNodeKey, wardedGround, WARDED, type Courtyard, type World, type WorldObject } from '@hollowmere/world';
@@ -602,9 +602,10 @@ export class Gameplay {
   /* ----- The merchants' purse: brokers, general stores and gilding pay less once a day's sales are large. ----- */
   private today() { return Math.floor(Date.now() / 86_400_000); }
   soldToday(d: PlayerData) { return d.counters.get('purse_day') === this.today() ? d.counters.get('purse_sold') ?? 0 : 0; }
+  fullPurse(d: PlayerData) { return purseFull(this.totalLevel(d)); }
   private purse(d: PlayerData) {
-    const sold = this.soldToday(d);
-    return { left: Math.max(0, BALANCE.purseFull - sold), share: merchantShare(sold) };
+    const sold = this.soldToday(d), full = this.fullPurse(d);
+    return { left: Math.max(0, full - sold), share: merchantShare(sold, full) };
   }
   /** What a sale worth `gross` pays. The day's total is noted at once, so that the next sale in line sees it. */
   merchantSale(d: PlayerData, gross: number) {
@@ -613,7 +614,7 @@ export class Gameplay {
     d.counters.set('purse_day', this.today());
     d.counters.set('purse_sold', sold + gross);
     return {
-      paid: merchantPays(sold, gross),
+      paid: merchantPays(sold, gross, this.fullPurse(d)),
       undo: () => { d.counters.set('purse_day', old[0]); d.counters.set('purse_sold', old[1]); },
       save: async () => {
         await this.progress.addCounter(d.characterId, 'purse_day', this.today() - old[0]);
@@ -681,7 +682,8 @@ export class Gameplay {
       const drift = this.market.entries.get(s.item)?.drift ?? 1;
       // Keyed by item and stack size: "sell all" sells one slot.
       const sold = this.soldToday(d);
-      sell[`${s.item}:${s.qty}`] = [merchantPays(sold, this.market.quoteSell(s.item, drift, 1).gain), merchantPays(sold, this.market.quoteSell(s.item, drift, lot).gain)];
+      const full = this.fullPurse(d);
+      sell[`${s.item}:${s.qty}`] = [merchantPays(sold, this.market.quoteSell(s.item, drift, 1).gain, full), merchantPays(sold, this.market.quoteSell(s.item, drift, lot).gain, full)];
     }
     const last = this.tradeLog.of([...rows.map(([item]) => item), ...d.inv.inventory.flatMap((s) => (s ? [s.item] : []))]);
     p.send({ t: 'shop', shop: 'exchange', name: 'The Exchange', stock, buyRate: BID_RATE, quote: { buy10, sell }, last, purse: this.purse(d), patron: this.patronOf(d), ...(this.honeable(d) === null ? {} : { hone: { cost: HONE.cost(this.honeable(d)!), minutes: this.honedMinutes(d) } }) });

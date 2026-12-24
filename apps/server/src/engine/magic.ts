@@ -268,7 +268,7 @@ export class Magic {
       const item = stack && this.game.itemMap.get(stack.item);
       if (!item) return no('Choose something in your pack to gild.');
       const worth = Math.floor(item.value * GILDING_RATE[key]);
-      if (item.key === 'coins' || !item.tradeable || worth < 1 || merchantPays(this.gp.soldToday(d), worth) < 1) return no(`The ${item.name.toLowerCase()} will not turn to gold.`);
+      if (item.key === 'coins' || !item.tradeable || worth < 1 || merchantPays(this.gp.soldToday(d), worth, this.gp.fullPurse(d)) < 1) return no(`The ${item.name.toLowerCase()} will not turn to gold.`);
       let purse: ReturnType<Gameplay['merchantSale']> | null = null;
       return this.pay(p, d, m, s, (c) => {
         if (c.inventory[pk.slot!]?.item !== item.key) throw new L.ItemError('moved', 'That is no longer there.');
