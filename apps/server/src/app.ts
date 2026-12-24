@@ -36,7 +36,8 @@ import { createDeedService } from './engine/deeds.js';
 import { createListingsService } from './engine/listings.js';
 import { createPrefsService } from './engine/prefs.js';
 import { createAdminService } from './admin/service.js';
-import { registerAdminRoutes } from './admin/routes.js';
+import { registerAdminRoutes, staffGuard } from './admin/routes.js';
+import { registerAdminPageRoutes } from './admin/page.js';
 import { registerForumRoutes } from './forum/routes.js';
 import { registerScoreRoutes } from './site/scores.js';
 import { registerMarketRoutes } from './site/market-routes.js';
@@ -171,16 +172,17 @@ export async function buildApp(cfg: Config) {
   }, { has: (id) => online.has(id), disconnect: (id) => engine.disconnect?.(id) });
   registerReportRoutes(app, tokens, reports);
 
-  const daily = cfg.ALERT_EMAIL ? dailyReport({
+  // counted whether or not there is anyone to email: the admin page reads the same counts
+  const daily = dailyReport({
     redis, db,
-    send: (subject, text) => mailer.send(cfg.ALERT_EMAIL!, subject, text),
+    send: async (subject, text) => { if (cfg.ALERT_EMAIL) await mailer.send(cfg.ALERT_EMAIL, subject, text); },
     status: () => {
       const t = engine.stats();
       return { version: process.env.GIT_SHA ?? null, online: online.size, slowTicks: t.slow, p95: t.p95 };
     },
-  }) : undefined;
-  registerCrashRoutes(app, (detail) => void daily?.count('crash', detail));
-  if (daily) {
+  });
+  registerCrashRoutes(app, (detail) => void daily.count('crash', detail));
+  {
     tally = (level, message, err) => {
       if (message === 'slow tick') return void daily.count('slow');
       if (level < 50) return;
@@ -203,6 +205,14 @@ export async function buildApp(cfg: Config) {
   registerScoreRoutes(app, db, gameData.skills);
   const history = createPriceHistory(db, gameplay.market, app.log);
   registerMarketRoutes(app, db, gameplay.market, gameData);
+  async function health() {
+    const checks = { db: false, redis: false };
+    // a real table, so that an empty or wrong database does not look healthy
+    try { await db.execute(sql`select 1 from accounts limit 1`); checks.db = true; } catch {}
+    try { checks.redis = (await redis.ping()) === 'PONG'; } catch {}
+    return checks;
+  }
+  registerAdminPageRoutes(app, { db, engine, gameplay, items, game: gameData, access, guard: staffGuard(tokens, access), health, today: () => daily.today() });
   // Liveness, for the platform's routing check: the process answers and the world is still ticking.
   // It deliberately ignores Postgres and Redis, because a brief blip in either must not take the
   // only machine out of rotation. Neither check is rate limited.
@@ -211,10 +221,7 @@ export async function buildApp(cfg: Config) {
     return reply.status(ok ? 200 : 503).send({ ok });
   });
   app.get('/healthz', { config: { rateLimit: false } }, async (_req, reply) => {
-    const checks = { db: false, redis: false };
-    // a real table, so that an empty or wrong database does not look healthy
-    try { await db.execute(sql`select 1 from accounts limit 1`); checks.db = true; } catch {}
-    try { checks.redis = (await redis.ping()) === 'PONG'; } catch {}
+    const checks = await health();
     const ok = checks.db && checks.redis;
     return reply.status(ok ? 200 : 503).send({ ok, ...checks, version: process.env.GIT_SHA ?? null, items: gameData.items.length, online: online.size, tick: engine.stats() });
   });

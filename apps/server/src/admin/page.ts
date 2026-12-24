@@ -1,0 +1,181 @@
+/*
+ * What the admin page (/admin on the website) reads and does, beyond the moderation routes in routes.ts.
+ * Every route asks for the role again. Moderators see players; emails, server faults and anything that
+ * changes a character are the admin's alone.
+ */
+import type { FastifyInstance } from 'fastify';
+import { and, count, desc, eq, gte, ilike, inArray, notInArray, or } from 'drizzle-orm';
+import { z } from 'zod';
+import type { GameData } from '@hollowmere/game-data';
+import { levelForXp, xpForLevel } from '@hollowmere/shared';
+import { deepwildLevel } from '@hollowmere/world';
+import type { AccessCheck } from '../auth/access.js';
+import { AuthError } from '../auth/service.js';
+import type { Db } from '../db/client.js';
+import { accounts, auditLog, characters, reports } from '../db/schema.js';
+import type { GameEngine } from '../engine/engine.js';
+import type { Gameplay } from '../engine/gameplay.js';
+import type { ItemService } from '../items/service.js';
+import * as L from '../items/logic.js';
+import { audit } from '../lib/audit.js';
+import type { Role } from './service.js';
+
+const RANK: Record<string, number> = { player: 0, moderator: 1, admin: 2 };
+/** Actions on a person, logged against their account. Items given by /admin/grant are logged against the character. */
+const HISTORY = ['admin.ban', 'admin.unban', 'admin.role', 'staff.kick', 'staff.give', 'staff.setlevel'];
+
+interface Counted { text: string; count: number }
+export interface AdminPageDeps {
+  db: Db;
+  engine: GameEngine;
+  gameplay: Gameplay;
+  items: ItemService;
+  game: GameData;
+  access: AccessCheck;
+  guard: (req: { headers: Record<string, unknown> }, min: Role) => Promise<number>;
+  health: () => Promise<{ db: boolean; redis: boolean }>;
+  today: () => Promise<{ errors: Counted[]; crashes: Counted[]; starts: number; slow: number; peak: number }>;
+}
+
+export function registerAdminPageRoutes(app: FastifyInstance, { db, engine, gameplay, items, game, access, guard, health, today }: AdminPageDeps) {
+  const viewer = async (req: { headers: Record<string, unknown> }, min: Role = 'moderator') => {
+    const id = await guard(req, min);
+    return { id, role: (await access(id))!.role as Role };
+  };
+  const body = <T extends z.ZodTypeAny>(schema: T, b: unknown): z.infer<T> => {
+    const r = schema.safeParse(b);
+    if (!r.success) throw new AuthError(400, 'invalid_input', r.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '));
+    return r.data;
+  };
+  const skillName = (id: string) => game.skills.find((s) => s.id === id)?.name ?? id;
+  const itemName = (key: string) => game.itemMap.get(key)?.name ?? key;
+  const banned = (until: Date | null) => (until && until.getTime() > Date.now() ? until : null);
+  const where = (x: number, y: number) => engine.world.settlementAt(x, y)?.name ?? (deepwildLevel(engine.world, x, y) ? 'The Deepwild' : 'Out in the wilds');
+
+  const columns = { accountId: accounts.id, name: accounts.displayName, role: accounts.role, bannedUntil: accounts.bannedUntil, characterId: characters.id, x: characters.x, y: characters.y, lastSeen: characters.updatedAt };
+  /** One line of the player list. Someone in the world is described from the world, not from their last save. */
+  const line = (r: { accountId: number; name: string; role: string; bannedUntil: Date | null; lastSeen: Date | null }) => {
+    const p = engine.players.get(r.accountId);
+    return { accountId: r.accountId, name: r.name, role: r.role, online: !!p, level: p?.clevel ?? null, where: p ? where(p.x, p.y) : null, lastSeen: r.lastSeen, bannedUntil: banned(r.bannedUntil) };
+  };
+  const rows = () => db.select(columns).from(accounts).leftJoin(characters, eq(characters.accountId, accounts.id));
+
+  app.get('/admin/overview', async (req) => {
+    const me = await viewer(req);
+    const [checks, counted] = await Promise.all([health(), today()]);
+    const since = new Date(Date.now() - 24 * 3_600_000);
+    const [fresh] = await db.select({ n: count() }).from(accounts).where(gte(accounts.createdAt, since));
+    const waiting = await db.query.reports.findMany({ columns: { targetId: true }, where: (r, { isNull }) => isNull(r.handledAt) });
+    const stats = engine.stats();
+    return {
+      role: me.role, ...checks, version: process.env.GIT_SHA ?? null, online: engine.players.size, peak: counted.peak,
+      newAccounts: fresh?.n ?? 0, openReports: waiting.filter((r) => me.role === 'admin' || r.targetId !== me.id).length,
+      slowTicks: counted.slow, tickP95: stats.p95,
+      ...(me.role === 'admin' ? { errors: counted.errors, crashes: counted.crashes, restarts: counted.starts } : {}),
+    };
+  });
+
+  app.get('/admin/players', async (req) => {
+    const me = await viewer(req);
+    const q = String((req.query as { q?: unknown }).q ?? '').replace(/[%_\\]/g, '').trim().slice(0, 80);
+    if (q) {
+      const like = `%${q}%`;
+      const found = await rows().where(me.role === 'admin' ? or(ilike(accounts.displayName, like), ilike(accounts.email, like)) : ilike(accounts.displayName, like)).orderBy(accounts.displayName).limit(30);
+      return { found: found.map(line) };
+    }
+    const ids = [...engine.players.keys()];
+    const online = ids.length ? await rows().where(inArray(accounts.id, ids)).orderBy(accounts.displayName) : [];
+    const recent = await rows().where(ids.length ? notInArray(accounts.id, ids) : undefined).orderBy(desc(characters.updatedAt)).limit(30);
+    return { online: online.map(line), recent: recent.map(line) };
+  });
+
+  const idOf = (req: { params: unknown }) => {
+    const id = Number((req.params as { id: string }).id);
+    if (!Number.isInteger(id) || id < 1 || id > 2_147_483_647) throw new AuthError(400, 'invalid_input', 'Bad id.');
+    return id;
+  };
+  const find = async (accountId: number) => {
+    const account = await db.query.accounts.findFirst({ where: eq(accounts.id, accountId) });
+    if (!account) throw new AuthError(404, 'no_account', 'No such account.');
+    const character = await db.query.characters.findFirst({ where: eq(characters.accountId, accountId) });
+    return { account, character };
+  };
+
+  app.get('/admin/players/:id', async (req) => {
+    const me = await viewer(req);
+    const { account, character } = await find(idOf(req));
+    const p = engine.players.get(account.id);
+    const xp = gameplay.data.get(account.id)?.xp ?? (character ? await items.xp(character.id) : {});
+    const [reported] = await db.select({ n: count() }).from(reports).where(eq(reports.targetId, account.id));
+    const log = await db.select({ at: auditLog.at, action: auditLog.action, data: auditLog.data, by: accounts.displayName }).from(auditLog)
+      .leftJoin(accounts, eq(accounts.id, auditLog.actorAccountId))
+      .where(or(and(inArray(auditLog.action, HISTORY), eq(auditLog.target, String(account.id))), character ? and(eq(auditLog.action, 'admin.grant'), eq(auditLog.target, String(character.id))) : undefined))
+      .orderBy(desc(auditLog.id)).limit(20);
+    const text = (action: string, d: { item?: string; qty?: number; skill?: string; level?: number; hours?: number; reason?: string | null; role?: string }) => {
+      if (action === 'staff.give' || action === 'admin.grant') return `Given ${d.qty} × ${itemName(d.item ?? '')}`;
+      if (action === 'staff.setlevel') return `${skillName(d.skill ?? '')} set to ${d.level}`;
+      if (action === 'admin.ban') return `Banned for ${d.hours! % 24 ? `${d.hours} hours` : `${d.hours! / 24} days`}${d.reason ? `: ${d.reason}` : ''}`;
+      if (action === 'admin.role') return `Role changed to ${d.role}`;
+      return action === 'admin.unban' ? 'Unbanned' : 'Kicked';
+    };
+    return {
+      ...line({ accountId: account.id, name: account.displayName, role: account.role, bannedUntil: account.bannedUntil, lastSeen: character?.updatedAt ?? null }),
+      // someone offline has no level or place from the world, so they come from the save
+      level: p?.clevel ?? gameplay.combat.combatLevel(xp),
+      where: p ? where(p.x, p.y) : character ? where(character.x, character.y) : null,
+      joined: account.createdAt, verified: !!account.emailVerifiedAt, mode: character?.mode ?? null,
+      ...(me.role === 'admin' ? { email: account.email } : {}),
+      canAct: me.id !== account.id && RANK[account.role]! < RANK[me.role]!,
+      reports: reported?.n ?? 0,
+      skills: Object.fromEntries(game.skills.map((s) => [s.id, levelForXp(xp[s.id] ?? 0)])),
+      history: log.map((h) => ({ at: h.at, by: h.by ?? 'staff', text: text(h.action, (h.data ?? {}) as never) })),
+    };
+  });
+
+  /** The names for the give and set-level choices. */
+  app.get('/admin/items', async (req) => {
+    await viewer(req, 'admin');
+    return { items: game.items.map((i) => ({ key: i.key, name: i.name })).sort((a, b) => a.name.localeCompare(b.name)), skills: game.skills.map((s) => ({ id: s.id, name: s.name })) };
+  });
+
+  app.post('/admin/give', async (req) => {
+    const me = await viewer(req, 'admin');
+    const b = body(z.object({ accountId: z.number().int().positive(), item: z.string().min(1).max(80), qty: z.number().int().min(1).max(1_000_000) }), req.body);
+    if (!game.itemMap.get(b.item)) throw new AuthError(400, 'no_item', `No item called ${b.item}.`);
+    const { account, character } = await find(b.accountId);
+    if (!character) throw new AuthError(404, 'no_character', 'No such character.');
+    try {
+      const live = gameplay.staffGive(account.id, b.item, b.qty);
+      if (live) await live;
+      else await items.mutate(character.id, (c) => L.addToInventory(game, c, b.item, b.qty), 'admin_grant');
+    } catch (err) {
+      if (err instanceof L.ItemError) throw new AuthError(409, err.code, err.message);
+      throw err;
+    }
+    await audit(db, 'staff.give', { actor: me.id, target: String(account.id), data: { name: account.displayName, item: b.item, qty: b.qty } });
+    return { ok: true };
+  });
+
+  app.post('/admin/level', async (req) => {
+    const me = await viewer(req, 'admin');
+    const b = body(z.object({ accountId: z.number().int().positive(), skill: z.string().min(1).max(40), level: z.number().int().min(1).max(99) }), req.body);
+    const skill = game.skills.find((s) => s.id === b.skill)?.id;
+    if (!skill) throw new AuthError(400, 'no_skill', `No skill called ${b.skill}.`);
+    const { account, character } = await find(b.accountId);
+    if (!character) throw new AuthError(404, 'no_character', 'No such character.');
+    let level = skill === 'hitpoints' ? Math.max(10, b.level) : b.level;
+    const live = gameplay.staffSetLevel(account.id, skill, b.level);
+    if (live) level = await live;
+    else await items.setXp(character.id, skill, xpForLevel(level));
+    await audit(db, 'staff.setlevel', { actor: me.id, target: String(account.id), data: { name: account.displayName, skill, level } });
+    return { ok: true, level };
+  });
+
+  app.post('/admin/announce', async (req) => {
+    const me = await viewer(req);
+    const b = body(z.object({ text: z.string().trim().min(1).max(200) }), req.body);
+    const heard = gameplay.announce(b.text);
+    await audit(db, 'staff.announce', { actor: me.id, data: { text: b.text } });
+    return { ok: true, heard };
+  });
+}

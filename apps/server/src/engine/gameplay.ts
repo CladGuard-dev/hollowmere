@@ -1874,45 +1874,88 @@ export class Gameplay {
     if (cmd === 'announce') {
       const msgText = parts.slice(1).join(' ');
       if (!msgText) { this.say(p, 'Announce what?', 'bad'); return true; }
-      for (const o of this.engine.players.values()) o.send({ t: 'chat', from: 'Wyrdmere', channel: 'system', text: msgText });
+      this.announce(msgText);
       this.record(p, 'staff.announce', undefined, { text: msgText });
       return true;
     }
     if (cmd === 'give') {
       const t = byName(parts[1]);
-      const td = t && this.data.get(t.id);
       const item = parts[2] ?? '';
       const qty = Math.max(1, Math.min(1_000_000, Math.floor(Number(parts[3] ?? 1)) || 1));
-      if (!t || !td) { this.say(p, 'Give to who? They must be online.', 'bad'); return true; }
+      if (!t || !this.data.has(t.id)) { this.say(p, 'Give to who? They must be online.', 'bad'); return true; }
       if (!this.game.itemMap.get(item)) { this.say(p, `No item called ${item}.`, 'bad'); return true; }
-      this.bg(p, this.mutate(t, td, (c) => L.addToInventory(this.game, c, item, qty), () => {
+      this.bg(p, this.staffGive(t.id, item, qty)!.then(() => {
         this.record(p, 'staff.give', t.id, { name: t.name, item, qty });
-        this.say(t, `Staff gave you ${qty} × ${item}.`, 'good');
         this.say(p, `Gave ${qty} × ${item} to ${t.name}.`, 'good');
-      }));
+      }).catch((err: unknown) => this.refused(p, err)));
       return true;
     }
     if (cmd === 'setlevel') {
       const t = byName(parts[1]);
-      const td = t && this.data.get(t.id);
       const skill = (parts[2] ?? '').toLowerCase();
       const lvl = Math.floor(Number(parts[3] ?? 0));
-      if (!t || !td) { this.say(p, 'Set a level for who? They must be online.', 'bad'); return true; }
+      if (!t || !this.data.has(t.id)) { this.say(p, 'Set a level for who? They must be online.', 'bad'); return true; }
       if (!this.game.skills.some((s) => s.id === skill)) { this.say(p, `No skill called ${skill}.`, 'bad'); return true; }
       if (!Number.isFinite(lvl) || lvl < 1 || lvl > 99) { this.say(p, 'Level must be between 1 and 99.', 'bad'); return true; }
-      const level = skill === 'hitpoints' ? Math.max(10, lvl) : lvl;
-      const delta = xpForLevel(level) - (td.xp[skill] ?? 0);
-      this.bg(p, this.queue(t, td, () => this.grantXp(t, td, skill, delta)).then(() => {
-        if (skill === 'hitpoints' && td.hp > level) td.hp = level;
-        this.refreshClevel(t, td);
+      this.bg(p, this.staffSetLevel(t.id, skill, lvl)!.then((level) => {
         this.record(p, 'staff.setlevel', t.id, { name: t.name, skill, level });
-        this.say(t, `Staff set your ${skill} level to ${level}.`, 'good');
         this.say(p, `Set ${t.name}'s ${skill} level to ${level}.`, 'good');
-      }));
+      }).catch((err: unknown) => this.refused(p, err)));
       return true;
     }
     this.say(p, help, 'bad');
     return true;
+  }
+
+  /* ----- What staff can do to someone who is playing, from a chat command or the admin page. ----- */
+
+  private refused(p: PlayerState, err: unknown) {
+    if (!(err instanceof L.ItemError)) throw err;
+    this.say(p, err.message, 'bad');
+  }
+
+  /** A message from the game to everyone playing. Says how many heard it. */
+  announce(text: string) {
+    for (const o of this.engine.players.values()) o.send({ t: 'chat', from: 'Wyrdmere', channel: 'system', text });
+    return this.engine.players.size;
+  }
+
+  /** Gives to someone in the world, in turn with their own item work. Null if they are not in the world. */
+  staffGive(id: number, item: string, qty: number): Promise<true> | null {
+    const t = this.engine.players.get(id), td = this.data.get(id);
+    if (!t || !td) return null;
+    let no: L.ItemError | undefined;
+    return this.queue(t, td, async () => {
+      try {
+        const { state } = await this.items.mutate(td.characterId, (c) => L.addToInventory(this.game, c, item, qty), 'admin_grant');
+        td.inv = state;
+      } catch (err) {
+        if (!(err instanceof L.ItemError)) throw err;
+        no = err; // for the staff member to read, not the player
+        return;
+      }
+      this.sendItems(t, td);
+      if (td.bankTile !== null) this.sendBank(t, td);
+      this.say(t, `Staff gave you ${qty} × ${this.game.itemMap.get(item)!.name}.`, 'good');
+    }).then(() => { if (no) throw no; return true as const; });
+  }
+
+  /** Sets a skill to a level for someone in the world. Null if they are not in the world. */
+  staffSetLevel(id: number, skill: string, wanted: number): Promise<number> | null {
+    const t = this.engine.players.get(id), td = this.data.get(id);
+    if (!t || !td) return null;
+    const level = skill === 'hitpoints' ? Math.max(10, wanted) : wanted;
+    return this.queue(t, td, async () => {
+      const before = this.level(td, skill), had = td.xp[skill] ?? 0;
+      const total = await this.items.setXp(td.characterId, skill, xpForLevel(level));
+      td.xp[skill] = total;
+      t.send({ t: 'xp', skill, gained: total - had, total });
+      this.levelled(t, td, skill, before);
+      if (skill === 'hitpoints' && td.hp > level) td.hp = level;
+      this.refreshClevel(t, td);
+      this.say(t, `Staff set your ${skill} level to ${level}.`, 'good');
+      await this.evaluate(t, td);
+    }).then(() => level);
   }
 
   /** Writes a staff action to the audit log, with the account that did it and the account it was done to. */
