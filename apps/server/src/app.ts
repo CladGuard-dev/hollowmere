@@ -54,6 +54,8 @@ import { createChatLog } from './forum/chat-log.js';
 import { registerReportRoutes } from './forum/report-routes.js';
 import { audit } from './lib/audit.js';
 import { clientIp } from './lib/client-ip.js';
+import { registerCrashRoutes } from './ops/crash-routes.js';
+import { dailyReport } from './ops/daily.js';
 
 export const WORLD_SEED = 20261220;
 
@@ -62,12 +64,16 @@ export async function buildApp(cfg: Config) {
   const world = new World();
   // Every error line also counts towards the alert email, once there is a mailer to send it with.
   let alert: ((message: string) => void) | undefined;
+  // …and, with slow ticks, into the daily email
+  let tally: ((level: number, message: string, err: unknown) => void) | undefined;
   const logger = {
     level: 'info',
     serializers: { err: safeError },
     hooks: {
       logMethod(this: unknown, args: unknown[], method: (...a: unknown[]) => void, level: number) {
-        if (level >= 50) alert?.(String(args.find((a) => typeof a === 'string') ?? 'an error'));
+        const message = String(args.find((a) => typeof a === 'string') ?? 'an error');
+        if (level >= 50) alert?.(message);
+        if (level >= 40) tally?.(level, message, (args[0] as { err?: unknown } | undefined)?.err ?? (args[0] instanceof Error ? args[0] : undefined));
         method.apply(this, args);
       },
     },
@@ -164,6 +170,34 @@ export async function buildApp(cfg: Config) {
     }
   }, { has: (id) => online.has(id), disconnect: (id) => engine.disconnect?.(id) });
   registerReportRoutes(app, tokens, reports);
+
+  const daily = cfg.ALERT_EMAIL ? dailyReport({
+    redis, db,
+    send: (subject, text) => mailer.send(cfg.ALERT_EMAIL!, subject, text),
+    status: () => {
+      const t = engine.stats();
+      return { version: process.env.GIT_SHA ?? null, online: online.size, slowTicks: t.slow, p95: t.p95 };
+    },
+  }) : undefined;
+  registerCrashRoutes(app, (detail) => void daily?.count('crash', detail));
+  if (daily) {
+    tally = (level, message, err) => {
+      if (message === 'slow tick') return void daily.count('slow');
+      if (level < 50) return;
+      // the log line is our own wording; the error's type and code say which kind, without its values
+      const e = err === undefined ? undefined : safeError(err);
+      void daily.count('error', e ? `${message} (${e.type}${e.code ? ` ${e.code}` : ''})` : message);
+    };
+    void daily.count('start');
+    let failedAt = 0;
+    const report = setInterval(() => void daily.tick().catch((err: unknown) => {
+      // once an hour, not once a minute, while mail or redis is down
+      if (Date.now() - failedAt < 3_600_000) return;
+      failedAt = Date.now();
+      app.log.warn({ err }, 'the daily report was not sent');
+    }), 60_000).unref();
+    app.addHook('onClose', async () => clearInterval(report));
+  }
 
   registerForumRoutes(app, db, tokens, access, reports);
   registerScoreRoutes(app, db, gameData.skills);
