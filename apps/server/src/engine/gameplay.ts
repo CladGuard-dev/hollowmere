@@ -1,11 +1,13 @@
-import { VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, TICK_MS, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
-import { COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, rawGoods, potionText, BOOST_MINUTES, standingRule, unlockMap, type Deed, type GameData, type PotionEffect, type Unlock } from '@hollowmere/game-data';
+import { VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
+import { COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, rawGoods, potionText, BOOST_MINUTES, standingRule, unlockMap, UNLOCKS, type Deed, type GameData, type PotionEffect, type Unlock } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
 import { SOVEREIGN_NAME, DEEPWILD_NAME, DIRS, courtyardOf, deepwildLevel, inCourtyard, resourceNodeKey, wardedGround, WARDED, type Courtyard, type World, type WorldObject } from '@hollowmere/world';
 import type { ItemService } from '../items/service.js';
 import * as L from '../items/logic.js';
 import type { Revel } from './revel.js';
+import { RELICBLADES, type Sanctum } from './sanctum.js';
 import type { Fair } from './fair.js';
+import type { Wardenry } from './wardenry.js';
 import type { Magic } from './magic.js';
 import type { Finale } from './finale.js';
 import { createMemoryProgress, type ProgressService } from './progress.js';
@@ -17,7 +19,7 @@ import type { GameEngine, PlayerState } from './engine.js';
 import { DRIFT_MAX, DRIFT_MIN, Market, type MarketEntry } from './market.js';
 import { createTradeLog, type TradeLog } from './trades.js';
 import { createMemoryReports, type ReportsService } from '../forum/reports.js';
-import { Combat, type Style } from './combat.js';
+import { Combat, type Style, type Monster } from './combat.js';
 import { beltTools } from './belt.js';
 import { checkedFilter, createMemoryPrefs, type PrefsService } from './prefs.js';
 import * as Perks from './perks.js';
@@ -116,6 +118,10 @@ export class Gameplay {
   readonly combat: Combat;
   /** The Revel Hall (engine/revel.ts), where the server has one. */
   revel: Revel | null = null;
+  /** The Shattered Sanctum (engine/sanctum.ts). */
+  sanctum: Sanctum | null = null;
+  /** The Warden Masters (engine/wardenry.ts), where the server has them. */
+  wardenry?: Wardenry;
   /** The Solstice Fair (engine/fair.ts), where the server has one. */
   fair: Fair | null = null;
   /** Spells, Focus and the rest of the magic (engine/magic.ts), where the server has it. */
@@ -316,6 +322,7 @@ export class Gameplay {
     this.sendStanding(p, d);
     this.sendPerks(p, d);
     await this.fair?.join(p, d);
+    await this.wardenry?.join(p, d);
     await this.magic?.join(p, d);
     await this.finale?.join(p, d);
   }
@@ -327,7 +334,9 @@ export class Gameplay {
       d.action = null;
       this.combat.leave(id);
       this.revel?.leave(id);
+      this.sanctum?.leave(id);
       this.fair?.leave(id);
+      this.wardenry?.leave(id);
       this.finale?.leave(id);
       // Queued work can queue more (a reward awards XP), so wait until the chain stops growing.
       for (let last: Promise<unknown> | null = null; last !== d.chain;) await (last = d.chain);
@@ -342,6 +351,7 @@ export class Gameplay {
   onMove(id: number) {
     this.combat.stop(id);
     this.revel?.onMove(id);
+    this.sanctum?.onMove(id);
     this.fair?.onMove(id);
     this.magic?.onMove(id);
     this.finale?.onMove(id);
@@ -433,11 +443,13 @@ export class Gameplay {
       case 'taskswap': return this.bg(p, this.swapTask(p, d, pk.slot));
       case 'trade': return this.trade(p, d, pk);
       case 'fair': return this.fair?.handle(p, d, pk);
+      case 'warden': return this.wardenry?.handle(p, d, pk);
       case 'magic': return this.magic?.handle(p, d, pk);
       case 'revel':
       case 'cracker': return this.revel?.handle(p, d, pk);
       case 'pickup': return this.pickup(p, d, pk.groundId);
       case 'make': return this.make(p, d, pk.recipe);
+      case 'special': return this.sanctum?.arm(p, d);
       case 'attack': return this.combat.attack(p, pk.npcId);
       case 'style': return this.combat.setStyle(p.id, pk.style as Style);
       case 'preset': return this.preset(p, d, pk);
@@ -486,6 +498,7 @@ export class Gameplay {
     const fire = this.fires.has(tile);
     if (!o && !fire) return this.say(p, 'There is nothing there.', 'bad');
     if (o && this.revel?.interact(p, d, tile, o)) return;
+    if (o && this.sanctum?.interact(p, d, tile, o)) return;
     if (o && this.finale?.interact(p, d, tile, o)) return;
     const rich = o && !d.trusted && (o.t === 'tree' || o.t === 'rock') ? this.game.nodes.find((n) => n.key === resourceNodeKey(o)) : undefined;
     if (rich && rich.level >= WARDED.minLevel && wardedGround(this.world.data, tile % this.world.W, Math.floor(tile / this.world.W))) {
@@ -1828,9 +1841,16 @@ export class Gameplay {
    * Makes one item from a recipe chosen by the player: forging at an anvil, fletching and crafting
    * from the pack, or socketing an orb into a staff at an arcane altar.
    */
-  private make(p: PlayerState, d: PlayerData, key: string) {
-    const r = this.game.recipes.find((x) => x.key === key && (['anvil', 'pack', 'altar', 'loom', 'shrine'].includes(x.station) || unlockMap.has(x.station)));
+  make(p: PlayerState, d: PlayerData, key: string) {
+    let r = this.game.recipes.find((x) => x.key === key && (['anvil', 'pack', 'altar', 'loom', 'shrine', 'relicforge'].includes(x.station) || unlockMap.has(x.station)));
     if (!r || !r.output) return this.say(p, "You can't make that.", 'bad');
+    if (r.station === 'relicforge') {
+      const at = this.nearbyObject(p, 'sanct'), god = RELICBLADES[r.output.item];
+      if (at === null || !this.forgeBeside(p, god)) return this.say(p, "You need to be at that god's forge in the Sanctum.", 'bad');
+      // 200 Renown: the Master Artificer's quarter off the fee
+      r = { ...r, inputs: r.inputs.map((i) => (i.item === 'coins' ? { ...i, qty: assemblyFee(i.qty, this.renownOf(d)) } : i)) };
+    }
+    if (r.output?.item === 'wardens_visor' && this.wardenry && !this.wardenry.owns(p.id, 'visor')) return this.say(p, "Buy the visor pattern from a Warden Master first.", 'bad');
     const works = unlockMap.get(r.station);
     if (works) {
       const at = this.nearbyObject(p, 'works', works.key);
@@ -1838,9 +1858,9 @@ export class Gameplay {
       const why = this.shut(d, works);
       if (why) return this.say(p, why, 'bad');
     }
-    if (r.station === 'anvil' && this.nearbyObject(p, 'anvil') === null) return this.say(p, 'You need to be next to an anvil.', 'bad');
+    if (r.station === 'anvil' && this.nearbyObject(p, 'anvil') === null && !this.standIn(p, d, 'anvil')) return this.say(p, 'You need to be next to an anvil.', 'bad');
     if (r.station === 'altar' && this.nearbyObject(p, 'altar') === null) return this.say(p, 'You need to be at an arcane altar.', 'bad');
-    if (r.station === 'loom' && this.nearbyObject(p, 'loom') === null) return this.say(p, 'You need to be at a loom.', 'bad');
+    if (r.station === 'loom' && this.nearbyObject(p, 'loom') === null && !this.standIn(p, d, 'loom')) return this.say(p, 'You need to be at a loom.', 'bad');
     if (r.station === 'shrine') {
       const at = this.nearbyObject(p, 'shrine');
       if (at === null || this.objectAt(at)?.k !== r.shrine) return this.say(p, `You need to be at the ${r.shrine} shrine.`, 'bad');
@@ -1849,16 +1869,35 @@ export class Gameplay {
     if (this.level(d, r.skill) < r.level) return this.say(p, `You need ${r.skill[0]!.toUpperCase()}${r.skill.slice(1)} level ${r.level}.`, 'bad');
     const missing = r.inputs.find((i) => L.countOf(d.inv, i.item) < i.qty);
     if (missing) return this.say(p, `You need ${missing.qty} × ${this.game.itemMap.get(missing.item)?.name.toLowerCase()}.`, 'bad');
-    const out = this.game.itemMap.get(r.output.item)!;
+    const out = this.game.itemMap.get(r.output!.item)!;
     this.bg(p, this.mutate(p, d, (c) => {
       for (const i of r.inputs) L.removeFromInventory(c, i.item, i.qty);
       L.addToInventory(this.game, c, r.output!.item, r.output!.qty);
     }, () => {
-      const verb = works ? 'make' : r.station === 'anvil' ? 'forge' : r.station === 'altar' ? (r.key.startsWith('inscribe') ? 'inscribe' : r.key.startsWith('socket') ? 'socket the orb and make' : 'split off') : r.station === 'shrine' ? 'charge' : r.station === 'loom' ? 'weave' : r.skill === 'fletching' ? 'carve' : r.output!.item === 'blank_orb' ? 'cut' : 'stitch';
+      const verb = works ? 'make' : r.station === 'anvil' || r.station === 'relicforge' ? 'forge' : r.station === 'altar' ? (r.key.startsWith('inscribe') ? 'inscribe' : r.key.startsWith('socket') ? 'socket the orb and make' : 'split off') : r.station === 'shrine' ? 'charge' : r.station === 'loom' ? 'weave' : r.skill === 'fletching' ? 'carve' : r.output!.item === 'blank_orb' ? 'cut' : 'stitch';
       this.say(p, `You ${verb} ${/^[aeiou]/i.test(out.name) ? 'an' : 'a'} ${out.name}.`, 'good');
       this.bg(p, this.bump(p, d, `make_${r.key}`));
       return this.grantXp(p, d, r.skill, r.xp);
     }));
+  }
+  /** A quest's workplace that serves as an ordinary station, beside the player and earned. */
+  private standIn(p: PlayerState, d: PlayerData, as: 'anvil' | 'loom') {
+    return UNLOCKS.some((u) => u.kind === 'station' && u.as === as && this.nearbyObject(p, 'works', u.key) !== null && !this.shut(d, u));
+  }
+
+  /** Takes `qty` of an item from the pack; false if it is no longer there. */
+  async spend(p: PlayerState, d: PlayerData, key: string, qty: number) {
+    return (await this.tryMutate(p, d, (c) => (L.countOf(c, key) < qty ? null : (L.removeFromInventory(c, key, qty), true)))) === true;
+  }
+  private forgeBeside(p: PlayerState, god: string | undefined) {
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const o = this.world.inBounds(p.x + dx, p.y + dy) ? this.objectAt((p.y + dy) * this.world.W + p.x + dx) : null;
+      if (o?.t === 'sanct' && o.k === 'forge' && o.home === god) return true;
+    }
+    return false;
+  }
+  stopFighting(id: number) {
+    this.combat.stop(id);
   }
   private nearbyObject(p: PlayerState, t: string, k?: string) {
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
@@ -1866,6 +1905,32 @@ export class Gameplay {
       if (this.world.inBounds(p.x + dx, p.y + dy) && this.objectAt(tile)?.t === t && (!k || this.objectAt(tile)?.k === k)) return tile;
     }
     return null;
+  }
+
+  /** Carries a player to open ground beside a square, under the same rules as a teleport. Says why if it will not. */
+  warp(p: PlayerState, d: PlayerData, x: number, y: number) {
+    const refuse = this.arrival(d) ? 'Finish with Wren first.'
+      : deepwildLevel(this.world, p.x, p.y) > TELEPORT_MAX_LEVEL ? `The Deepwild holds you. Head south to level ${TELEPORT_MAX_LEVEL} or lower first.`
+        : this.engine.tick - d.pvpAt < TELEPORT_COMBAT_TICKS ? "You can't leave while someone is attacking you." : null;
+    if (refuse) {
+      this.say(p, refuse, 'bad');
+      return false;
+    }
+    for (let r = 0; r <= 4; r++) for (let dx = -r; dx <= r; dx++) for (let dy = r; dy >= -r; dy--) {
+      if (!this.world.passable(x + dx, y + dy)) continue;
+      this.magic?.leftFrom(p);
+      this.combat.stop(p.id);
+      d.action = null;
+      this.engine.teleport(p.id, x + dx, y + dy);
+      return true;
+    }
+    return false;
+  }
+  levelOf(d: PlayerData, skill: string) {
+    return this.level(d, skill);
+  }
+  combatLevelOf(d: PlayerData) {
+    return this.combat.combatLevel(d.xp);
   }
 
   /** Grants XP in order with the player's other item work. */
@@ -1888,9 +1953,12 @@ export class Gameplay {
     return this.queue(p, d, () => this.evaluate(p, d));
   }
   /** Called by combat when a monster dies: the player who dealt the most damage earns the kill. */
-  onKill(p: PlayerState, kind: string) {
+  onKill(p: PlayerState, m: Monster) {
     const d = this.data.get(p.id);
     if (!d) return;
+    this.wardenry?.onKill(p, d, m);
+    const kind = m.def.key.replace(/^elder_/, '');
+    this.sanctum?.onKill(p, kind);
     this.bg(p, this.bump(p, d, 'kills'));
     this.bg(p, this.bump(p, d, `kill_${kind}`));
   }
@@ -2074,6 +2142,7 @@ export class Gameplay {
       this.bg(null, this.sinkRound());
     }
     this.revel?.tick();
+    this.sanctum?.tick();
     this.fair?.tick();
     this.magic?.tick();
     this.finale?.tick();

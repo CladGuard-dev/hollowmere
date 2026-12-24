@@ -22,6 +22,8 @@ export const ClientPacket = z.discriminatedUnion('t', [
   /** Attack a monster, or (in the Deepwild) another player, by id. */
   z.object({ t: z.literal('attack'), seq, npcId: id }),
   /** Which skill melee hits train: attack (accuracy), strength (damage) or defence. */
+  /** Arm (or lower) the special attack of the Relicblade in your hands. */
+  z.object({ t: z.literal('special'), seq }),
   z.object({ t: z.literal('style'), seq, style: z.enum(['attack', 'strength', 'defence']) }),
   z.object({ t: z.literal('item'), seq, slot: z.number().int().min(0).max(27), action: z.enum(['eat', 'equip', 'drop', 'light']) }),
   z.object({ t: z.literal('teleport'), seq, to: z.string().min(1).max(40) }),
@@ -47,6 +49,8 @@ export const ClientPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('revel'), seq, action: z.enum(['give', 'lever', 'burst', 'gift']), item: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40).optional(), qty: z.union([z.number().int().min(1).max(2_147_483_647), z.literal('all')]).optional(), id: id.optional() }),
   /** The Solstice Fair: tap something at the fair, buy at its stall, use a festive item, throw a snowball. */
   z.object({ t: z.literal('fair'), seq, action: z.enum(['tap', 'buy', 'use', 'throw', 'lamp']), key: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40).optional(), target: id.optional() }),
+  /** A Warden Master or the Bounty Ledger. */
+  z.object({ t: z.literal('warden'), seq, act: z.enum(['open', 'take', 'cancel', 'skip', 'block', 'unblock', 'buy', 'stow', 'unstow', 'coat', 'claim', 'travel']), master: z.string().regex(/^[a-z_]+$/).max(20).optional(), key: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40).optional() }),
   /** Ask a player beside you to pull a Revel Cracker, or answer such a request. */
   z.object({ t: z.literal('cracker'), seq, action: z.enum(['request', 'accept', 'decline']), target: id, key: z.enum(['revel_cracker', 'yule_cracker']).optional() }),
   /** Magic: arm an attack spell (`key` '0' is the free strike), cast a utility spell, use a sigil, wick or vial, or pry a sigil out. */
@@ -142,6 +146,12 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('quests'), story: z.object({ name: z.string(), chapter: z.string(), text: z.string(), c: z.number().int(), n: z.number().int(), done: z.boolean(), talk: z.string().nullable(), lines: z.array(z.string()), past: z.array(z.string()), court: z.object({ at: z.tuple([z.number().int(), z.number().int()]).nullable() }).optional() }).nullable(), tasks: z.array(z.object({ text: z.string(), c: z.number().int(), n: z.number().int(), coins: z.number().int(), xp: z.number().int(), skill: z.string(), favour: z.number().int() })), tasksDone: z.number().int(), favour: z.number().int() }),
   /** The player's own hitpoints after any change. */
   z.object({ t: z.literal('hp'), hp: z.number().int(), max: z.number().int() }),
+  /** The Sanctum wards this player has lit, as tile indexes. */
+  z.object({ t: z.literal('sanctum'), lit: z.array(z.number().int()) }),
+  /** A guardian winds up: these tiles are struck when `ticks` have passed. */
+  z.object({ t: z.literal('warn'), npc: id, tiles: z.array(z.tuple([coord, coord])), ticks: z.number().int() }),
+  /** The special attack of the weapon in hand (blade null: none), the energy for it, and whether it is armed. */
+  z.object({ t: z.literal('spec'), blade: z.enum(['sun', 'shadow', 'storm']).nullable(), energy: z.number().int(), armed: z.boolean() }),
   /** The player died and woke at (x, y). */
   z.object({ t: z.literal('died'), x: coord, y: coord, dropped: z.number().int() }),
   /** Sent when the player enters or leaves the Deepwild, and whenever their Deepwild level changes (0 outside). */
@@ -188,6 +198,8 @@ export const ServerPacket = z.discriminatedUnion('t', [
   /** Ground items (ids in the `ground` packet that follows) that are your own: dropped, fallen or overflowed. Never filtered. */
   z.object({ t: z.literal('kept'), ids: z.array(id) }),
   /** Draughts at work, as [effect, amount, seconds left]. The whole list each time. */
+  /** How the character stands with the Warden Masters. `open` asks the client to show that master. */
+  z.object({ t: z.literal('warden'), open: z.string().optional(), marks: z.number().int(), streak: z.number().int(), done: z.number().int(), renown: z.number().int(), blocked: z.array(z.string()), perks: z.array(z.string()), contract: z.object({ master: z.string(), key: z.string(), left: z.number().int(), total: z.number().int(), at: z.tuple([coord, coord]).nullable() }).nullable(), refusals: z.array(z.tuple([z.string(), z.string()])), satchel: z.array(z.tuple([z.string(), z.number().int()])) }),
   z.object({ t: z.literal('boosts'), list: z.array(z.tuple([z.string(), z.number().int(), z.number().int()])) }),
 ]);
 export type ServerPacket = z.infer<typeof ServerPacket>;

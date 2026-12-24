@@ -125,6 +125,25 @@ export class Magic {
       this.send(p);
     }).finally(() => { m.busy = false; }));
   }
+  /** Coats the orb with a vial that is not in the pack (the Vial Satchel). `spend` takes it from wherever it is. */
+  async coat(p: PlayerState, d: PlayerData, key: string, spend: () => Promise<void>) {
+    const m = this.mine.get(p.id), vial = vialOf(key);
+    if (!m || !vial) return false;
+    if (this.staff(d)?.element !== vial.element) {
+      this.gp.say(p, `Wield a staff with a ${vial.element} orb to coat.`, 'bad');
+      return false;
+    }
+    await spend();
+    this.coated(p, m, key, vial);
+    this.save(p, d, m);
+    this.send(p);
+    return true;
+  }
+  private coated(p: PlayerState, m: Mine, key: string, vial: NonNullable<ReturnType<typeof vialOf>>) {
+    m.row.vial = key;
+    m.row.vialTicks = VIAL_TICKS;
+    this.gp.say(p, `You coat the orb: ${vial.element} magic hits ${Math.round(vial.bonus * 100)}% harder for ten minutes.`, 'good');
+  }
   private use(p: PlayerState, d: PlayerData, m: Mine, slot: number) {
     const key = d.inv.inventory[slot]?.item;
     if (m.busy || !key) return;
@@ -133,11 +152,7 @@ export class Magic {
     const vial = vialOf(key);
     if (vial) {
       if (this.staff(d)?.element !== vial.element) return this.gp.say(p, `Wield a staff with a ${vial.element} orb to coat.`, 'bad');
-      return this.consume(p, d, m, slot, key, () => {
-        m.row.vial = key;
-        m.row.vialTicks = VIAL_TICKS;
-        this.gp.say(p, `You coat the orb: ${vial.element} magic hits ${Math.round(vial.bonus * 100)}% harder for ten minutes.`, 'good');
-      });
+      return this.consume(p, d, m, slot, key, () => this.coated(p, m, key, vial));
     }
     if (wick) {
       return this.consume(p, d, m, slot, key, () => {
@@ -540,6 +555,15 @@ export class Magic {
       if (m) { this.burnWick(p, m); this.dryVial(p, m); }
       this.regen(p, now);
     }
+  }
+  /** Focus handed back by something other than time, such as the Shadow Relicblade. */
+  restore(p: PlayerState, amount: number) {
+    const m = this.mine.get(p.id), d = this.gp.data.get(p.id);
+    if (!m || !d) return;
+    const max = focusMax(this.level(d, 'magic'));
+    if (m.focus >= max) return;
+    m.focus = Math.min(max, m.focus + amount);
+    this.send(p);
   }
   protected regen(p: PlayerState, now: number) {
     const m = this.mine.get(p.id), d = this.gp.data.get(p.id);

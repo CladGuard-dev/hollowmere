@@ -3,7 +3,9 @@ import type { z } from 'zod';
 import type { Achievement, Crop, Item, Npc, Quest, ResourceNode, Recipe, Shop, Skill, SkillActivity, TaskTemplate } from './schema.js';
 import { gearItems, gearRecipes, TIER_LEVELS, WOODS } from './gear.js';
 import { brewItems, brewRecipes, herbItems, herbNodes } from './herblore.js';
+import { WARDEN_CREATURES, wardenItems, wardenRecipes } from './wardenry.js';
 import { fishItems, fishingRecipes, fishNodes, rodItems } from './fishing.js';
+import { sanctumItems, sanctumNpcs, sanctumRecipes } from './sanctum.js';
 
 type In<T extends z.ZodTypeAny> = z.input<T>;
 
@@ -24,6 +26,7 @@ export const skills: In<typeof Skill>[] = [
   { id: 'crafting', name: 'Crafting', colour: '#b07a5a', combat: false },
   { id: 'farming', name: 'Farming', colour: '#7ac74f', combat: false },
   { id: 'herblore', name: 'Herblore', colour: '#4f9a5e', combat: false },
+  { id: 'wardenry', name: 'Wardenry', colour: '#a8823c', combat: false },
 ];
 
 const base: In<typeof Item>[] = [
@@ -104,7 +107,7 @@ const fair: In<typeof Item>[] = [
 ];
 
 
-export const items: In<typeof Item>[] = [...base, ...gearItems, ...rodItems, ...fishItems, ...errandGoods, ...revel, ...fair, ...magicItems, ...herbItems, ...brewItems];
+export const items: In<typeof Item>[] = [...base, ...gearItems, ...rodItems, ...fishItems, ...errandGoods, ...revel, ...fair, ...magicItems, ...herbItems, ...brewItems, ...sanctumItems, ...wardenItems];
 
 /** A creature from its level: hitpoints, attack and defence grow with level. */
 const beast = (key: string, name: string, lvl: number, aggressive: boolean, drops: In<typeof Npc>['drops'], speed = 5, extra: Partial<In<typeof Npc>> = {}): In<typeof Npc> => ({
@@ -125,7 +128,37 @@ const gem = () => drop('rough_gem', 1 / 200);
  * 2. Rough gems at 1/200 at most.
  * 3. Value comes as coins, a little cooked food, ammunition, orbs or a rare component a player makes something from.
  */
+/** What each contract creature leaves to anyone who kills it. */
+const WARDEN_DROPS: Record<(typeof WARDEN_CREATURES)[number]['key'], In<typeof Npc>['drops']> = {
+  field_rat: [coins(2)],
+  moss_sprite: [coins(4), gem()],
+  crypt_shambler: [coins(14, 4), gem()],
+  quarry_golem: [coins(24, 8), gem()],
+  crag_falcon: [coins(30, 6), drop('iron_arrows', 0.25, 3, 8), gem()],
+  deepwild_poacher: [coins(44, 20), drop('cobalt_arrows', 0.2, 4, 9), gem()],
+  sporeling: [coins(31, 8), gem()],
+  bog_leech: [coins(34, 9), gem()],
+  bog_horror: [coins(46, 22), gem()],
+  bog_wyrm: [coins(58, 40), gem()],
+  gloomdrake_hatchling: [coins(62, 45), drop('gloomscale_hide', 0.3), gem()],
+  pebblecross_wraith: [coins(78, 600), drop('wraithsilk_thread', 1, 3, 6), gem()],
+  deepwild_gloomdrake: [coins(88, 900), drop('gloomscale_hide', 1, 3, 6), gem()],
+  void_ravager: [coins(96, 1200), drop('voidhide_hide', 1, 3, 6), gem()],
+};
+/** How the High Warden's three differ from anything of their level: far tougher, and not back for two minutes. */
+const BOSS: Partial<In<typeof Npc>> = { respawnTicks: 200, attackSpeedTicks: 5 };
+const WARDEN_FIGHT: Partial<Record<(typeof WARDEN_CREATURES)[number]['key'], Partial<In<typeof Npc>>>> = {
+  quarry_golem: { attackSpeedTicks: 6 },
+  crag_falcon: { attackStyle: 'ranged', range: 5 },
+  bog_wyrm: { attackStyle: 'magic', range: 4 },
+  gloomdrake_hatchling: { attackStyle: 'ranged', range: 4, resist: 'fire' },
+  pebblecross_wraith: { ...BOSS, hitpoints: 320, attackStyle: 'magic', range: 6, resist: 'water' },
+  deepwild_gloomdrake: { ...BOSS, hitpoints: 420, attackStyle: 'ranged', range: 6, resist: 'fire' },
+  void_ravager: { ...BOSS, hitpoints: 520, attackStyle: 'magic', range: 5, resist: 'water' },
+};
+
 export const npcs: In<typeof Npc>[] = [
+  ...WARDEN_CREATURES.map((c) => beast(c.key, c.name, c.level, c.aggressive, WARDEN_DROPS[c.key], 4, { weakness: c.weakness, ...WARDEN_FIGHT[c.key] })),
   { key: 'courtyard_rat', name: 'Courtyard rat', combatLevel: 1, hitpoints: 4, attack: 1, defence: 1, maxHit: 1, attackSpeedTicks: 6, aggressive: false, respawnTicks: 8, drops: [drop('coins', 1, 2, 5)] },
   { key: 'cellar_rat', name: 'Cellar rat', combatLevel: 8, hitpoints: 14, attack: 7, defence: 6, maxHit: 2, attackSpeedTicks: 5, aggressive: false, respawnTicks: 16, drops: [drop('coins', 1, 8, 20)] },
   { key: 'mudling', name: 'Mudling', combatLevel: 3, hitpoints: 6, attack: 2, defence: 1, maxHit: 1, attackSpeedTicks: 5, aggressive: false, respawnTicks: 18, drops: [drop('coins', 1, 4, 9), drop('minnow', 0.1), gem()], weakness: 'fire' },
@@ -144,6 +177,7 @@ export const npcs: In<typeof Npc>[] = [
   beast('wraith', 'Wraith', 57, true, [coins(57, 7), drop('wraithsilk_thread', 0.7, 1, 2), drop('bonespine_coil', 1 / 400), gem()], 5, { weakness: 'fire', resist: 'water', attackStyle: 'magic', range: 5 }),
   beast('gloomdrake', 'Gloomdrake', 65, true, [coins(65, 36), drop('gloomscale_hide', 0.6), drop('gloomweave_thread', 0.5, 1, 2), drop('tunny', 0.2), drop('blightthorn_vine', 1 / 600)], 5, { weakness: 'air', resist: 'fire', attackStyle: 'ranged', range: 5 }),
   beast('void_beast', 'Void beast', 80, true, [coins(80, 66), drop('voidhide_hide', 0.6), drop('voidweave_thread', 0.5, 1, 2), drop('void_eel', 0.1), drop('voidalloy_arrows', 0.25, 10, 20), drop('riftfang_shard', 1 / 900), drop('stormrune_core', 1 / 2500), drop('sigil_leech', 1 / 400), drop('sigil_swift', 1 / 400), drop('sigil_save', 1 / 400)], 5, { weakness: 'earth', resist: 'water', attackStyle: 'magic', range: 4 }),
+  ...sanctumNpcs,
 ];
 
 const TREE_XP = [25, 38, 60, 85, 115, 150, 190, 250];
@@ -187,9 +221,31 @@ export const recipes: In<typeof Recipe>[] = [
   { key: 'spin_linen', skill: 'crafting', station: 'wheel', level: 1, xp: 33, inputs: [{ item: 'linen_thread', qty: 3 }], output: { item: 'linen_cloth', qty: 2 } },
   { key: 'spin_woolweave', skill: 'crafting', station: 'wheel', level: 10, xp: 54, inputs: [{ item: 'woolweave_thread', qty: 3 }], output: { item: 'woolweave_cloth', qty: 2 } },
   { key: 'crush_tin_arrowheads', skill: 'smithing', station: 'basin', level: 1, xp: 6, inputs: [{ item: 'tin_ore', qty: 1 }], output: { item: 'tin_arrowheads', qty: 15 } },
+  { key: 'sow_potato_seed', skill: 'farming', station: 'soil_bed', level: 1, xp: 1, inputs: [{ item: 'potato', qty: 6 }], output: { item: 'potato_seed', qty: 1 } },
+  { key: 'sow_cabbage_seed', skill: 'farming', station: 'soil_bed', level: 10, xp: 1, inputs: [{ item: 'cabbage', qty: 6 }], output: { item: 'cabbage_seed', qty: 1 } },
+  { key: 'planer_ironwood_shafts', skill: 'fletching', station: 'planer', level: 29, xp: 34, inputs: [{ item: 'ironwood_logs', qty: 1 }], output: { item: 'ironwood_shafts', qty: 18 }, tool: 'knife' },
+  { key: 'planer_silverbark_shafts', skill: 'fletching', station: 'planer', level: 39, xp: 42, inputs: [{ item: 'silverbark_logs', qty: 1 }], output: { item: 'silverbark_shafts', qty: 18 }, tool: 'knife' },
+  { key: 'planer_ghostwood_shafts', skill: 'fletching', station: 'planer', level: 49, xp: 50, inputs: [{ item: 'ghostwood_logs', qty: 1 }], output: { item: 'ghostwood_shafts', qty: 18 }, tool: 'knife' },
+  { key: 'kiln_orbs', skill: 'firemaking', station: 'kiln', level: 20, xp: 40, inputs: [{ item: 'rough_gem', qty: 1 }, { item: 'coal', qty: 2 }], output: { item: 'blank_orb', qty: 2 } },
+  { key: 'smoke_minnow', skill: 'cooking', station: 'smokehouse', level: 1, xp: 30, inputs: [{ item: 'raw_minnow', qty: 1 }], output: { item: 'minnow', qty: 1 } },
+  { key: 'smoke_pike', skill: 'cooking', station: 'smokehouse', level: 20, xp: 70, inputs: [{ item: 'raw_pike', qty: 1 }], output: { item: 'pike', qty: 1 } },
+  { key: 'melt_tin_dagger', skill: 'smithing', station: 'basin_recycle', level: 1, xp: 1, inputs: [{ item: 'tin_dagger', qty: 2 }], output: { item: 'tin_bar', qty: 1 } },
+  { key: 'melt_tin_shortsword', skill: 'smithing', station: 'basin_recycle', level: 1, xp: 1, inputs: [{ item: 'tin_shortsword', qty: 2 }], output: { item: 'tin_bar', qty: 1 } },
+  { key: 'melt_bronze_dagger', skill: 'smithing', station: 'basin_recycle', level: 10, xp: 1, inputs: [{ item: 'bronze_dagger', qty: 2 }], output: { item: 'bronze_bar', qty: 1 } },
+  { key: 'melt_bronze_shortsword', skill: 'smithing', station: 'basin_recycle', level: 10, xp: 1, inputs: [{ item: 'bronze_shortsword', qty: 2 }], output: { item: 'bronze_bar', qty: 1 } },
+  { key: 'melt_iron_dagger', skill: 'smithing', station: 'basin_recycle', level: 20, xp: 1, inputs: [{ item: 'iron_dagger', qty: 2 }], output: { item: 'iron_bar', qty: 1 } },
+  { key: 'melt_iron_shortsword', skill: 'smithing', station: 'basin_recycle', level: 20, xp: 1, inputs: [{ item: 'iron_shortsword', qty: 2 }], output: { item: 'iron_bar', qty: 1 } },
+  { key: 'burn_charcoal', skill: 'firemaking', station: 'charcoal_kiln', level: 22, xp: 45, inputs: [{ item: 'oak_logs', qty: 4 }], output: { item: 'coal', qty: 1 } },
+  { key: 'grind_iron_arrowheads', skill: 'smithing', station: 'grinder', level: 20, xp: 26, inputs: [{ item: 'iron_ore', qty: 2 }], output: { item: 'iron_arrowheads', qty: 15 } },
+  { key: 'sow_sweetcorn_seed', skill: 'farming', station: 'compost', level: 20, xp: 1, inputs: [{ item: 'sweetcorn', qty: 7 }], output: { item: 'sweetcorn_seed', qty: 1 } },
+  { key: 'sow_pumpkin_seed', skill: 'farming', station: 'compost', level: 35, xp: 1, inputs: [{ item: 'pumpkin', qty: 4 }], output: { item: 'pumpkin_seed', qty: 1 } },
+  { key: 'sow_moonberry_seed', skill: 'farming', station: 'compost', level: 50, xp: 1, inputs: [{ item: 'moonberry', qty: 5 }], output: { item: 'moonberry_seed', qty: 1 } },
+  { key: 'smelt_bellows_blacksteel', skill: 'smithing', station: 'bellows', level: 30, xp: 68, inputs: [{ item: 'iron_ore', qty: 2 }, { item: 'coal', qty: 4 }], output: { item: 'blacksteel_bar', qty: 2 }, tool: 'tongs' },
   ...fishingRecipes,
   ...magicRecipes,
   ...brewRecipes,
+  ...sanctumRecipes,
+  ...wardenRecipes,
 ];
 
 /** Crops for the Farming skill: sow the seed in a patch, wait, harvest. Times are real minutes — farming is the slow skill. */

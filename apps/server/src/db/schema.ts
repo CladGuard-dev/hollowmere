@@ -299,6 +299,18 @@ export const fairPlayers = pgTable('fair_players', {
   candy: boolean('candy').notNull().default(false),
 }, (t) => [check('fair_players_tokens_ck', sql`${t.tokens} >= 0`)]);
 
+/** A character's standing with the Warden Masters. */
+export const characterWardenry = pgTable('character_wardenry', {
+  characterId: integer('character_id').primaryKey().references(() => characters.id, { onDelete: 'cascade' }),
+  contract: jsonb('contract').$type<{ master: string; key: string; total: number; left: number }>(),
+  marks: integer('marks').notNull().default(0),
+  streak: integer('streak').notNull().default(0),
+  done: integer('done').notNull().default(0),
+  blocked: jsonb('blocked').$type<string[]>().notNull().default([]),
+  perks: jsonb('perks').$type<string[]>().notNull().default([]),
+  satchel: jsonb('satchel').$type<Record<string, number>>().notNull().default({}),
+}, (t) => [check('character_wardenry_marks_ck', sql`${t.marks} >= 0`)]);
+
 /** Magic a character carries between visits: the armed spell, Focus, sockets, and what is still burning or coated. */
 export const characterMagic = pgTable('character_magic', {
   characterId: integer('character_id').primaryKey().references(() => characters.id, { onDelete: 'cascade' }),

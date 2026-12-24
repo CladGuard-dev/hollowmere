@@ -2,6 +2,7 @@
 // nobody; everything else is modelled here with the same kit, so the whole pack is lit and outlined alike.
 // Nothing here draws: a model comes back as one geometry already turned to face the camera (which looks down
 // -z), with its bounds. icons.js photographs it. Runs under node for the tests.
+import { relicGeo } from './models/gear/relic.js';
 import { whipStill, partStill, SEGMENTS, TOP } from './models/gear/whip.js';
 import { ARMOUR } from './models/gear/index.js';
 import { meleeGeo, MELEE_PIECES } from './models/gear/melee.js';
@@ -811,6 +812,10 @@ function brewery(piece, material) {
       P.tube([[0, 0.1, 0, 0.065], [0, 0.26, 0, 0.065]], 8, 0xb8ccd0, WET);
       P.tube([[0, 0.25, 0, 0.085], [0, 0.28, 0, 0.085]], 8, 0x9ab4b8, WET);
       P.tube([[0, 0.28, 0, 0.055], [0, 0.37, 0, 0.065]], 7, 0x7a5228, HIDE);
+    } else if (piece === 'tallow') {
+      P.box(0.42, 0.2, 0.26, [-0.03, -0.14, 0], 0xcdb87e, WET, [0, 0.3, 0], 0.85, 0.85);
+      P.box(0.3, 0.16, 0.22, [0.05, 0.05, 0], 0xd8c690, WET, [0, -0.25, 0], 0.82, 0.82);
+      P.tube([[0.05, 0.13, 0, 0.008], [0.09, 0.3, 0.02, 0.006]], 4, 0x2a2018, CLOTH);
     } else if (piece === 'trophy') {
       P.lump([0, 0.02, 0], 0.17, 0.17, 0.14, 0xc4b794, HORN, 0.12, 3);
       for (const s of [-1, 1]) { P.tube([[s * 0.12, 0.12, 0, 0.05], [s * 0.28, 0.2, 0, 0.032], [s * 0.3, 0.36, 0.04, 0.004]], 6, 0x8a7a5a, HORN); P.lump([s * 0.065, 0.02, 0.13], 0.035, 0.04, 0.02, 0x0e0b09, CLOTH, 0, 1); }
@@ -828,6 +833,7 @@ export function iconModel(key, def) {
   if (look) {
     const { family, piece, tier } = look;
     if (['head', 'body', 'legs', 'hands', 'feet', 'offhand', 'back'].includes(piece) && ARMOUR[family]) return armour(look, piece);
+    if (family === 'relic') { const g = relicGeo(piece, look.material), Q = soup().add(g); return frame(Q, piece === 'core' ? [20, 15] : [-12, 10, -45]); }
     if (family === 'fair') return piece === 'tube' ? fairIcon('holly_tube') : fairIcon(key);
     if (family === 'magic') return magicIcon(piece, look.material);
     if (family === 'whip') return piece === 'component' ? whipPart(look.material) : whip(look.material);
@@ -840,7 +846,7 @@ export function iconModel(key, def) {
     if (['logs', 'shafts', 'bar', 'material', 'thread'].includes(piece)) return material(piece, look);
     if (piece === 'ore') return ORE_OF[look.material] ? ore(ORE_OF[look.material]) : null;
     if (piece === 'orb') return orb(look.material);
-    if (piece === 'herb' || piece === 'vial' || piece === 'potion' || piece === 'aether' || piece === 'trophy') return brewery(piece, look.material);
+    if (piece === 'herb' || piece === 'vial' || piece === 'potion' || piece === 'aether' || piece === 'trophy' || piece === 'tallow') return brewery(piece, look.material);
     if (piece === 'produce' || piece === 'seed') return PRODUCE[look.material] ? produce(piece, look.material) : null;
     return null;
   }

@@ -4,6 +4,7 @@
 // `st` is { level(skill), inv: Map(item -> qty), worn: [8 item keys or null], bank: Map | null, belt: [item keys], style }.
 // `find(spec)` says where the nearest of something is: { safe: {x,y} | null, wild: {x,y} | null }.
 import { TICK_MS, GATHER_TICKS, STATION_TICKS, gatherChance, lightChance, burnChance, hitChance, maxHit, defenceRoll, combatXp, teleportXp, TELEPORT_XP_MS, plantXp, round2 } from '@hollowmere/shared';
+import { unlockMap } from '@hollowmere/game-data';
 import { TOOL_SKILL, STYLE_NAME, GATHER_SKILLS, nodeSpec, stationSpec, STATION_NAME } from './skill-guide-data.js';
 
 const HOUR = 3_600_000;
@@ -184,7 +185,7 @@ export function makeAdvisor(data, find) {
 
   function processing(st, skill) {
     const lv = st.level(skill);
-    const recipes = GD.recipes.filter((r) => r.skill === skill && r.level <= lv);
+    const recipes = GD.recipes.filter((r) => r.skill === skill && r.level <= lv && !unlockMap.has(r.station));
     const ready = [], far = [];
     for (const r of recipes) {
       const plan = planRecipe(st, r);
@@ -302,9 +303,15 @@ export function makeAdvisor(data, find) {
   }
   const strongest0 = (list) => [...list].sort((a, b) => b.ammo.rangedStrength - a.ammo.rangedStrength)[0]?.key ?? null;
 
+  function wardenry() {
+    return { title: 'Contracts from the Warden Masters', xp: 'each kill pays its hitpoints', place: placed({ mon: 'field_rat' }),
+      step: { do: 'fight', npc: 'field_rat', text: 'Speak to Warden Garrick in Thistlecombe, take a contract and hunt what he names' } };
+  }
+
   function advise(skill, st) {
     if (GATHER_SKILLS.includes(skill)) return gathering(st, skill);
     if (skill === 'farming') return farming(st);
+    if (skill === 'wardenry') return wardenry();
     if (['attack', 'strength', 'defence', 'hitpoints', 'ranged', 'magic'].includes(skill)) return combat(st, skill);
     return processing(st, skill);
   }

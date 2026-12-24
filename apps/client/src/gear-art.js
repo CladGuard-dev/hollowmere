@@ -16,10 +16,11 @@ const CROWN_COLOURS = {
 };
 const MAGIC_COLOURS = { tide: '#3a8ac8', stone: '#5a8a38', ember: '#d85a1c', gale: '#b8ccd8', astral: '#a070e8', water: '#3a8ac8', earth: '#5a8a38', fire: '#d85a1c', air: '#b8ccd8' };
 const FAIR_COLOURS = { beard: '#5a1a18', cap: '#5a1a18', wintumber: '#17362a', tartan: '#571c1a', lantern: '#8d6a2c', tube: '#a99c78', snow: '#c8d2da', candy: '#8e1c18', wick: '#9ac8d8', cider: '#a85a18', yule: '#8a1f1a', pie: '#a8742c', halfpie: '#a8742c', ale: '#7a4a1a', flour: '#c8bea4', currants: '#3a1c2a', apple: '#7a2a20' };
-const HERB_COL = { marshwort: '#8a7a4a', yarrow: '#d8d2b4', nettle: '#6a3a6a', bloodroot: '#9a2a20', nightcap: '#5a4a9a', wightsbane: '#8fd0c0', glass: '#9ab4b8', aether: '#7a8ae0', trophy: '#c4b794' };
+const HERB_COL = { marshwort: '#8a7a4a', yarrow: '#d8d2b4', nettle: '#6a3a6a', bloodroot: '#9a2a20', nightcap: '#5a4a9a', wightsbane: '#8fd0c0', glass: '#9ab4b8', aether: '#7a8ae0', trophy: '#c4b794', tallow: '#d8c690' };
 /** Colours for a look: { colour, trim, glow }. */
 function matOf(look) {
   if (!look) return { colour: '#9a8a70' };
+  if (look.family === 'relic') { const c = { sun: '#c8962c', shadow: '#5a3a86', storm: '#8ac8e0', key: '#b89a58' }[look.material]; return { colour: c, trim: '#d8c8a0', glow: c }; }
   if (look.family === 'fair') return { colour: FAIR_COLOURS[look.material] || '#6a1c1a' };
   if (look.family === 'magic') return { colour: MAGIC_COLOURS[look.material] || '#8a8a8a', glow: ['shard', 'aether'].includes(look.piece) ? MAGIC_COLOURS[look.material] : null };
   if (look.family === 'chronicle') return { colour: '#1c181a', trim: look.material === 'gilded' ? '#c09a3c' : '#6a6a72' };
@@ -33,7 +34,7 @@ export const hex = (s) => parseInt(String(s).slice(1), 16);
 /** The dyed colours a worn item is modelled in (see figureParts): on the body and in its pack icon. */
 export function wornColours(look, slot, fallback) {
   const m = fallback ? { colour: fallback } : matOf(look), c = hex(m.colour), t = hex(m.trim || m.colour), metal = look.family === 'metal';
-  return { fam: look.family, ...(look.family === 'crown' || look.family === 'fair' || look.family === 'chronicle' ? { kind: look.material } : {}), heavy: !!look.heavy, tier: look.tier || 1, quiver: slot === 'back' && look.family === 'hide' && !look.heavy,
+  return { fam: look.family, ...(['crown', 'fair', 'relic', 'chronicle'].includes(look.family) ? { kind: look.material } : {}), heavy: !!look.heavy, tier: look.tier || 1, quiver: slot === 'back' && look.family === 'hide' && !look.heavy,
     c: dye(c, metal ? 0.74 : 0.76, metal ? 0.66 : 0.72), t: m.trim ? dye(t, 0.8, 0.7) : dye(c, metal ? 1.08 : 1.15, 0.5), glow: m.glow ? hex(m.glow) : 0 };
 }
 
@@ -112,6 +113,10 @@ export function drawGearIcon(g, it) {
   switch (piece) {
     case 'dagger': return blade(11, 2.2, 5, 5, 1.6);
     case 'shortsword': return blade(15, 2.6, 6, 5, 1.8);
+    case 'relicblade': return blade(19, 3.2, 8, 6, 2.4);
+    case 'hilt': return blade(5, 3, 8, 7, 2.4);
+    case 'key': g.strokeStyle = C; g.lineWidth = 3; g.beginPath(); g.arc(11, 11, 5, 0, 7); g.moveTo(14.5, 14.5); g.lineTo(25, 25); g.moveTo(21, 21); g.lineTo(25, 17); g.stroke(); return;
+    case 'core': g.fillStyle = C; g.beginPath(); g.arc(16, 16, 9, 0, 7); g.fill(); g.stroke(); return;
     case 'longsword': return blade(18, 2.8, 7, 6, 2);
     case 'twohander': return blade(19, 3.6, 8, 7, 2.4);
     case 'mace': return hafted(24, () => {
@@ -288,6 +293,7 @@ export function drawGearIcon(g, it) {
     case 'ore': P(g, [[6, 20], [10, 9], [20, 6], [27, 13], [26, 24], [14, 27]], '#55505a'); g.fillStyle = C; for (const [x, y] of [[12, 13], [19, 11], [16, 20], [22, 18], [10, 21]]) g.fillRect(x, y, 3, 3); return;
     case 'herb': g.strokeStyle = '#3f5a34'; g.lineWidth = 2; for (const x of [9, 16, 23]) { g.beginPath(); g.moveTo(16, 28); g.quadraticCurveTo(x, 20, x, 9); g.stroke(); g.fillStyle = C; g.beginPath(); g.arc(x, 8, 4, 0, 7); g.fill(); } return;
     case 'vial': case 'potion': g.strokeStyle = OL; g.lineWidth = 1.5; g.fillStyle = '#c4d4d6'; g.fillRect(13, 4, 6, 8); g.fillStyle = '#7a5228'; g.fillRect(13, 3, 6, 4); g.fillStyle = look.piece === 'potion' ? C : 'rgba(196,212,214,.45)'; g.beginPath(); g.arc(16, 20, 9, 0, 7); g.fill(); g.stroke(); return;
+    case 'tallow': g.fillStyle = C; g.strokeStyle = OL; g.lineWidth = 1.5; g.fillRect(8, 14, 16, 12); g.strokeRect(8, 14, 16, 12); g.fillRect(12, 9, 9, 5); g.strokeRect(12, 9, 9, 5); return;
     case 'aether': case 'trophy': P(g, [[16, 3], [25, 13], [21, 27], [11, 27], [7, 13]], C); return;
     case 'seed': P(g, [[9, 26], [7, 12], [13, 5], [23, 6], [25, 20], [19, 27]], '#7a5c38'); g.fillStyle = C; for (const [x, y] of [[13, 13], [19, 12], [16, 19], [12, 20], [20, 20]]) { g.beginPath(); g.ellipse(x, y, 2.2, 3.2, 0.6, 0, 7); g.fill(); } return;
     case 'produce': g.fillStyle = C; g.strokeStyle = OL; g.beginPath(); g.arc(16, 18, 9.5, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#4a7a34'; g.fillRect(15, 5, 2.4, 5); P(g, [[16, 6], [21, 2], [24, 6], [19, 8]], '#5a8a3a'); g.fillStyle = '#ffffff55'; g.beginPath(); g.arc(12.5, 14, 3, 0, 7); g.fill(); return;

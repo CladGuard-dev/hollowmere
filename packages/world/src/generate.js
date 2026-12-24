@@ -1,3 +1,4 @@
+import { SANCTUM, WINGS, GODS, planSanctum } from './sanctum.js';
 // Deterministic world generator for Hollowmere. The build runs it once and packs the result into
 // world.bin (see codec.ts), which the server and the client both load; generate.d.ts is the contract.
 // Everything here sticks to exactly-specified arithmetic (and our own sine) so that any machine
@@ -46,7 +47,7 @@ function makeAstar(){
 /** Every tile that can be walked to from (sx,sy) without cutting corners. */
 function flood(W,H,tiles,obj,sx,sy){
   const N=W*H,reach=new Uint8Array(N),q=new Int32Array(N),open=new Uint8Array(N);
-  for(let i=0;i<N;i++){const t=tiles[i];open[i]=t!==1&&t!==5&&t!==9&&t!==12&&!obj[i]?1:0}
+  for(let i=0;i<N;i++){const t=tiles[i];open[i]=t!==1&&t!==5&&t!==9&&t!==12&&t<14&&!obj[i]?1:0}
   let head=0,tail=0;const s=sy*W+sx;q[tail++]=s;reach[s]=1;
   const visit=m=>{if(!reach[m]&&open[m]){reach[m]=1;q[tail++]=m}};
   while(head<tail){const c=q[head++];/* four directions cover everything: a diagonal step needs both corners open */
@@ -89,6 +90,8 @@ const ROCKS=['tin','copper','iron','coal','cobalt','gold','gloomstone','void'];
 const TIER_ROCK=['tin','iron','coal','cobalt','cobalt'];
 
 const npcAt=(k,name,home,dx,dy)=>[{t:'npc',k,name},home,dx,dy],works=(k,home,dx,dy)=>[{t:'works',k},home,dx,dy];
+/* the Deepwild begins at row 556: the far beacon stands a few steps south of it, seen from Thistlecombe (row 1310) */
+const GATE_Y=560-1310;
 /* [object, settlement, east, south] from its centre */
 const WORKS=[
   npcAt('miller','Gam the Miller','Thistlecombe',-4,7),works('hopper','Thistlecombe',-6,8),works('crock','Thistlecombe',-9,9),works('cellar','Thistlecombe',-6,3),works('thistle_gap','Thistlecombe',-13,2),
@@ -96,7 +99,12 @@ const WORKS=[
   npcAt('fletcher','Widow Anse','Fernwick',6,4),works('bench','Fernwick',7,6),works('brine_vat','Fernwick',-4,9),
   npcAt('spinner','Mother Tace','Larkhollow',-4,0),works('wheel','Larkhollow',-6,0),npcAt('shepherd','Hob the Shepherd','Larkhollow',4,4),works('larkhollow_stile','Larkhollow',9,4),
   works('kestrel_stile','Kestrelgate',0,-19),
-  npcAt('mason','Berrin the Mason','Pebblecross',-4,-2),works('basin','Pebblecross',-6,-2)];
+  npcAt('mason','Berrin the Mason','Pebblecross',-4,-2),works('basin','Pebblecross',-6,-2),
+  npcAt('boatman','Aud the Boatman','Reedholm',-6,-4),  npcAt('crofter','Widow Perrin','Mossbank',3,-4),  npcAt('watchman','Coll the Watchman','Kestrelgate',-7,3),  npcAt('slagger','Bettany Slag','Cinderlea',5,-4),  npcAt('orchardman','Old Fenwick','Aldermere',-7,4),  npcAt('trapper','Mag the Trapper','Reedholm',5,5),  npcAt('smuggler','Quiet Rell','Duskwater',-8,5),  npcAt('sawyer','Hew the Sawyer','Gorsefield',-4,3),
+  works('reed_dugout','Reedholm',-10,-3),works('moss_dugout','Mossbank',6,-4),works('soil_bed','Mossbank',-5,4),works('kestrel_ladder','Kestrelgate',-19,0),works('bracken_ladder','Brackenford',0,18),works('east_anvil','Cinderlea',13,-4),works('orchard_gate','Aldermere',-19,2),works('orchard_far','Stonereach',0,-19),works('depot','Stonereach',-12,13),works('traps','Reedholm',7,8),works('dusk_crevice','Duskwater',-18,4),works('gorse_crevice','Gorsefield',5,-6),works('planer','Gorsefield',-6,4),works('kiln','Embervale',-6,8),
+  npcAt('bogwife','Sunniva Bog','Mossbank',5,5),  npcAt('salter','Gudge the Salter','Duskwater',7,6),  npcAt('steelman','Osric Scrap','Varnholt',-6,8),  npcAt('rookkeeper','Nan Rook','Kestrelgate',7,4),  npcAt('potter','Ysolde the Potter','Aldermere',7,5),  npcAt('burner','Black Tam','Cinderlea',-5,-4),  npcAt('ostler','Garth the Ostler','Gorsefield',4,4),  npcAt('weaver','Blind Edda','Reedholm',-6,6),  npcAt('mason','Hulda the Mason','Stonereach',6,5),
+  works('bog_cut','Mossbank',6,7),works('smokehouse','Duskwater',9,6),works('basin_recycle','Varnholt',-8,8),works('wall_walk','Kestrelgate',19,0),works('owl_stair','Owlbrook',0,-6),works('clay_pit','Aldermere',9,6),works('charcoal_kiln','Cinderlea',-7,-4),works('strongroom','Gorsefield',6,5),works('sedge_loom','Reedholm',-8,6),works('grinder','Stonereach',8,6),works('compost','Aldermere',-9,5),works('bellows','Embervale',7,7),works('beacon','Thistlecombe',7,-6),
+  works('gate_beacon','Thistlecombe',0,GATE_Y)];
 /* rats come up behind the Thistlecombe tavern */
 export const CELLAR_RATS={home:'Thistlecombe',at:[[-12,9],[-11,10],[-13,8],[-10,11],[-12,11],[-14,10]]};
 
@@ -509,6 +517,11 @@ const SHRINES=[];[['air',-TAU/4],['fire',0],['earth',TAU/4],['water',TAU/2]].for
   at(2,4,{t:'npc',k:'barnaby',name:'Master Barnaby',face:-TAU/4,home:'Hollowmere'});
   /* a short gravel way from the door back to the road */
   for(let x=x0-1;x>x0-20;x--){const t=tl(x,doorY);if(![0,3,8].includes(t)||obj[id(x,doorY)])break;setT(x,doorY,2)}}
+/* ---------- Warden Masters ---------- */
+/* Each stands on open street a few steps from their settlement's middle. No random draw, so nothing else moves. */
+for(const[home,master,who]of[['Thistlecombe','garrick','Warden Garrick'],['Kestrelgate','maren','Warden Maren'],['Mossbank','orin','Warden Orin'],['Pebblecross','vex','Warden Vex'],['Stonereach','high_warden','The High Warden']]){const s=SETT.find(o=>o.name===home);
+  const free=(x,y)=>(tl(x,y)===2||tl(x,y)===11||tl(x,y)===10)&&!obj[id(x,y)]&&DIRS8.every(([a,b])=>!obj[id(x+a,y+b)]);
+  let done=false;for(let d=3;d<=s.r&&!done;d++)for(let j=-d;j<=d&&!done;j++)for(let i=-d;i<=d&&!done;i++){if(Math.max(Math.abs(i),Math.abs(j))!==d||!free(s.x+i,s.y+j))continue;put(s.x+i,s.y+j,{t:'npc',k:'warden',master,name:who,home,face:Math.atan2(-i,-j)});done=true}}
 /* ---------- herbs ---------- */
 /* Wild herbs for Herblore, growing in open ground beyond each settlement by its tier. Laid last and without the
    random stream, and only where every tile round is empty, so nothing moves and nothing is shut in. */
@@ -519,6 +532,17 @@ const SHRINES=[];[['air',-TAU/4],['fire',0],['earth',TAU/4],['water',TAU/2]].for
   grow('marshwort',10,START.x,START.y,14,34,1);grow('yarrow',6,START.x,START.y,30,70,2);grow('nettle',5,START.x,START.y,90,150,3);
   SETT.forEach((s,i)=>{if(s===START)return;const t=Math.max(1,Math.min(5,s.tier));
     grow(HERB[t-1],6,s.x,s.y,s.r+10,s.r+44,10+i*3);grow(HERB[t],5,s.x,s.y,s.r+16,s.r+56,11+i*3)})}
+/* ---------- the Shattered Sanctum ---------- */
+/* Also without the random stream. The dungeon sits on open sea, where nothing else stands; its three
+   breaches take the first clear patch of ground outside their town. */
+{const plan=planSanctum(),{x0,y0,w,h}=SANCTUM;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=id(x0+x,y0+y);if(tiles[i]!==1||obj[i])throw new Error('The sea for the Sanctum is taken at '+(x0+x)+','+(y0+y));tiles[i]=plan.tiles[y*w+x]}
+  for(const t of plan.things)put(t.x,t.y,t.god?{t:'sanct',k:t.k,home:t.god}:{t:'sanct',k:t.k});
+  for(const god of GODS){const s=SETT.find(t=>t.name===WINGS[god].town);let done=false;
+    const clear=(x,y)=>{for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++)if(![0,3,6,8].includes(tl(x+i,y+j))||obj[id(x+i,y+j)])return false;return true};
+    for(let r=s.r+5;r<s.r+60&&!done;r++)for(let j=-r;j<=r&&!done;j++)for(let i=-r;i<=r;i+=Math.abs(j)===r?1:2*r){
+      const x=s.x+i,y=s.y+j;if(!inb(x,y)||y<=deepwildY||!clear(x,y))continue;put(x,y,{t:'sanct',k:'breach',home:god,name:s.name});done=true;break}
+    if(!done)throw new Error('No ground for the '+s.name+' breach')}}
 /* ---------- Wayfarer's Reach ---------- */
 const oldTiles=tiles.slice(),oldObj=obj.slice();
 /* The starter courtyard. Like the hall it is laid last and draws no random numbers, so nothing else moves.

@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 import type { Deed } from './schema.js';
+import { sanctumDeeds } from './sanctum.js';
 
 /** Renown paid by each kind of deed. Only deeds give Renown; tasks, discoveries and achievements give Favour. */
 export const RENOWN_BY_TIER = { errand: 1, tale: 3, saga: 6 } as const;
@@ -229,4 +230,228 @@ export const deeds: z.input<typeof Deed>[] = [
     ],
     reward: { xp: [['mining', 400]], coins: 70 },
   },
+  {
+    id: 'E06', name: 'Reedholm Tether', tier: 'errand', giver: { npc: 'boatman', home: 'Reedholm' },
+    offer: ['My brother tied his dugout to a rotten post. We found the post.', 'Ash will hold where willow did not. Bring me enough for two moorings, one here and one at the far end.'],
+    requires: { skills: [['woodcutting', 8]] },
+    items: [{ tool: 'axe', label: 'An axe' }, { item: 'ash_logs', qty: 10 }],
+    steps: [
+      { text: 'Take 10 ash logs to the boatman in Reedholm', check: { kind: 'deliver', npc: 'boatman', home: 'Reedholm', items: [{ item: 'ash_logs', qty: 10 }] }, lines: ['That will hold. Take the dugout to Mossbank when you need it, and do not look over the side after dusk.'] },
+    ],
+    reward: { xp: [['woodcutting', 300]], coins: 60 },
+  },
+  {
+    id: 'E08', name: 'Muddy Boots', tier: 'errand', giver: { npc: 'crofter', home: 'Mossbank' },
+    offer: ['Mudlings come up through the beds at night and take the seed with them. I have not slept since the first frost.', 'Put four of them back in the ground. Any four. They all look like the one that bit me.'],
+    items: [],
+    steps: [
+      { text: 'Kill 4 mudlings', check: { kind: 'stat', stat: 'kill_mudling', gte: 4 } },
+      { text: 'Tell the crofter in Mossbank', check: { kind: 'talk', npc: 'crofter', home: 'Mossbank' }, lines: ['Four. Good. Use my soil bed: six of a crop in, one seed out. Waste nothing, the ground does not.'] },
+    ],
+    reward: { xp: [['farming', 250]], coins: 40 },
+  },
+  {
+    id: 'E09', name: 'The Watchman\'s Tallow', tier: 'errand', giver: { npc: 'watchman', home: 'Kestrelgate' },
+    offer: ['The night watch burns tallow by the pound and the quartermaster drinks the wick money.', 'Spin me wicks from wool. Six good threads, and the ladder behind the gatehouse never saw you.'],
+    requires: { skills: [['crafting', 12]] },
+    items: [{ item: 'woolweave_thread', qty: 6 }],
+    steps: [
+      { text: 'Take 6 woolweave threads to the watchman in Kestrelgate', check: { kind: 'deliver', npc: 'watchman', home: 'Kestrelgate', items: [{ item: 'woolweave_thread', qty: 6 }] }, lines: ['These will burn. The ladder goes over the wall and a long way further than it should. Brackenford at the bottom of it. Tell nobody.'] },
+    ],
+    reward: { xp: [['crafting', 350]], coins: 60 },
+  },
+  {
+    id: 'E13', name: 'Cinderlea Slag', tier: 'errand', giver: { npc: 'slagger', home: 'Cinderlea' },
+    offer: ['Nothing in Cinderlea has been forged since the big anvil cracked and took Dorran\'s foot with it.', 'I have a smaller one at the East Pit and nothing to patch its face with. Five tin bars.'],
+    requires: { skills: [['smithing', 12]] },
+    items: [{ item: 'tin_bar', qty: 5 }],
+    steps: [
+      { text: 'Take 5 tin bars to the slagger in Cinderlea', check: { kind: 'deliver', npc: 'slagger', home: 'Cinderlea', items: [{ item: 'tin_bar', qty: 5 }] }, lines: ['She will ring again. The East Pit anvil is there for whoever has a hammer, and you first.'] },
+    ],
+    reward: { xp: [['smithing', 350]], coins: 60 },
+  },
+  {
+    id: 'E15', name: 'Bramble Tenders', tier: 'errand', giver: { npc: 'orchardman', home: 'Aldermere' },
+    offer: ['The orchard gate rotted shut the year they hanged the last gardener from it.', 'Twelve oak logs and I hang a new one. The path behind runs further than the city knows.'],
+    requires: { skills: [['woodcutting', 15]] },
+    items: [{ tool: 'axe', label: 'An axe' }, { item: 'oak_logs', qty: 12 }],
+    steps: [
+      { text: 'Take 12 oak logs to the orchardman in Aldermere', check: { kind: 'deliver', npc: 'orchardman', home: 'Aldermere', items: [{ item: 'oak_logs', qty: 12 }] }, lines: ['Swings clean. Through the gate and along the old hedge, and you come out at Stonereach.'] },
+    ],
+    reward: { xp: [['woodcutting', 450]], coins: 70 },
+  },
+  {
+    id: 'E16', name: 'The Stonereach Chisel', tier: 'errand', giver: { npc: 'reeve', home: 'Stonereach' },
+    offer: ['Our masons bank their tools in town and lose half the light walking there and back.', 'The depot at the workings wants new fittings. Copper, fifteen ore, and you may use it too.'],
+    requires: { skills: [['mining', 18]] },
+    items: [{ tool: 'pickaxe', label: 'A pickaxe' }, { item: 'copper_ore', qty: 15 }],
+    steps: [
+      { text: 'Take 15 copper ore to the Reeve in Stonereach', check: { kind: 'deliver', npc: 'reeve', home: 'Stonereach', items: [{ item: 'copper_ore', qty: 15 }] }, lines: ['The depot is fitted. Your strongbox is as safe there as in the bank, which is to say the same men guard it.'] },
+    ],
+    reward: { xp: [['mining', 500]], coins: 80 },
+  },
+  {
+    id: 'E17', name: 'Riverbank Traps', tier: 'errand', giver: { npc: 'trapper', home: 'Reedholm' },
+    offer: ['Something has been emptying my traps and leaving them neatly closed. That is not an otter.', 'Bring me pike so I can bait them heavy and sit up with a gaff.'],
+    requires: { skills: [['fishing', 15]] },
+    items: [{ tool: 'rod', label: 'A rod' }, { item: 'raw_pike', qty: 8 }],
+    steps: [
+      { text: 'Take 8 raw pike to the trapper in Reedholm', check: { kind: 'deliver', npc: 'trapper', home: 'Reedholm', items: [{ item: 'raw_pike', qty: 8 }] }, lines: ['I sat up. I will not say what I saw. The traps are full again, so take your share each day and go before dark.'] },
+    ],
+    reward: { xp: [['fishing', 450]], coins: 70 },
+  },
+  {
+    id: 'E18', name: 'The Smuggler\'s Crevice', tier: 'errand', giver: { npc: 'smuggler', home: 'Duskwater' },
+    offer: ['There is a split in the rock that comes out past Gorsefield. Very useful to a person who dislikes tollgates.', 'Wolves have denned in my end of it. Five dead ones and you can use it as if you were family.'],
+    requires: { combat: 15 },
+    items: [],
+    steps: [
+      { text: 'Kill 5 thornwolves', check: { kind: 'stat', stat: 'kill_thornwolf', gte: 5 } },
+      { text: 'Tell the smuggler in Duskwater', check: { kind: 'talk', npc: 'smuggler', home: 'Duskwater' }, lines: ['Five. The crevice is yours. If you meet my cousin halfway, you have not.'] },
+    ],
+    reward: { xp: [['attack', 150], ['strength', 150], ['defence', 150]], coins: 90 },
+  },
+  {
+    id: 'E20', name: 'The Timber Yard Ledger', tier: 'errand', giver: { npc: 'sawyer', home: 'Gorsefield' },
+    offer: ['The ledger says twenty oak came into this yard. The yard says none did. The man who wrote it has left in a hurry.', 'Make the ledger true and I will let you at my planer.'],
+    requires: { skills: [['woodcutting', 18]] },
+    items: [{ tool: 'axe', label: 'An axe' }, { item: 'oak_logs', qty: 20 }],
+    steps: [
+      { text: 'Take 20 oak logs to the sawyer in Gorsefield', check: { kind: 'deliver', npc: 'sawyer', home: 'Gorsefield', items: [{ item: 'oak_logs', qty: 20 }] }, lines: ['Twenty. The book balances and nobody hangs. The planer takes the hard woods; mind your fingers, it has had a few.'] },
+    ],
+    reward: { xp: [['woodcutting', 550]], coins: 90 },
+  },
+  {
+    id: 'E21', name: 'Embervale Cinders', tier: 'errand', giver: { npc: 'reeve', home: 'Embervale' },
+    offer: ['The kiln has been cold since the potter was found inside it. We do not discuss how.', 'Keep ten fires going about the town until the damp is out of the bricks, then tell me.'],
+    requires: { skills: [['firemaking', 20]] },
+    items: [{ tool: 'tinderbox', label: 'A tinderbox' }, { item: 'oak_logs', qty: 10 }],
+    steps: [
+      { text: 'Light 10 fires', check: { kind: 'stat', stat: 'fires', gte: 10 } },
+      { text: 'Tell the Reeve in Embervale', check: { kind: 'talk', npc: 'reeve', home: 'Embervale' }, lines: ['The bricks are dry. The kiln is yours to fire. Look inside before you light it.'] },
+    ],
+    reward: { xp: [['firemaking', 600]], coins: 80 },
+  },
+  {
+    id: 'E24', name: 'Bog Iron Seams', tier: 'errand', giver: { npc: 'bogwife', home: 'Mossbank' },
+    offer: ['There is iron sweating up through the peat again. My husband dug it, until the bog dug him.', 'Bring me eighteen iron ore to shore the old cut and you can help yourself from it.'],
+    requires: { skills: [['mining', 22]] },
+    items: [{ tool: 'pickaxe', label: 'A pickaxe' }, { item: 'iron_ore', qty: 18 }],
+    steps: [
+      { text: 'Take 18 iron ore to the bogwife in Mossbank', check: { kind: 'deliver', npc: 'bogwife', home: 'Mossbank', items: [{ item: 'iron_ore', qty: 18 }] }, lines: ['The cut will stand. Take what surfaces each day. Leave anything that surfaces wearing a ring.'] },
+    ],
+    reward: { xp: [['mining', 700]], coins: 110 },
+  },
+  {
+    id: 'E25', name: 'Salted Herring', tier: 'errand', giver: { npc: 'salter', home: 'Duskwater' },
+    offer: ['We call them herring. They are not herring. Eat enough and you stop asking.', 'Ten pike for the racks and the smokehouse fire is yours.'],
+    requires: { skills: [['cooking', 20], ['fishing', 20]] },
+    items: [{ tool: 'rod', label: 'A rod' }, { item: 'raw_pike', qty: 10 }],
+    steps: [
+      { text: 'Take 10 raw pike to the salter in Duskwater', check: { kind: 'deliver', npc: 'salter', home: 'Duskwater', items: [{ item: 'raw_pike', qty: 10 }] }, lines: ['Hung and smoking. Use the house when you like; nothing burns in there, not even the things that should.'] },
+    ],
+    reward: { xp: [['cooking', 350], ['fishing', 350]], coins: 100 },
+  },
+  {
+    id: 'E26', name: 'The Varnholt Steelyard', tier: 'errand', giver: { npc: 'steelman', home: 'Varnholt' },
+    offer: ['Half the blades in this city came off dead men and nobody wants them back.', 'Give me eight tin bars for a lining and the basin will melt the dead men down.'],
+    requires: { skills: [['smithing', 20]] },
+    items: [{ item: 'tin_bar', qty: 8 }],
+    steps: [
+      { text: 'Take 8 tin bars to the steelman in Varnholt', check: { kind: 'deliver', npc: 'steelman', home: 'Varnholt', items: [{ item: 'tin_bar', qty: 8 }] }, lines: ['Lined. Two short blades in, one bar out. You lose half. They always lose half.'] },
+    ],
+    reward: { xp: [['smithing', 700]], coins: 110 },
+  },
+  {
+    id: 'E28', name: 'The Rookery Perch', tier: 'errand', giver: { npc: 'rookkeeper', home: 'Kestrelgate' },
+    offer: ['The rooks nest on the upper walk and the walk has not been walked since one of the guard went off it.', 'Build them new perches further along. Sixteen oak. After that the way is clear, mostly.'],
+    requires: { skills: [['woodcutting', 22]] },
+    items: [{ tool: 'axe', label: 'An axe' }, { item: 'oak_logs', qty: 16 }],
+    steps: [
+      { text: 'Take 16 oak logs to the rook keeper in Kestrelgate', check: { kind: 'deliver', npc: 'rookkeeper', home: 'Kestrelgate', items: [{ item: 'oak_logs', qty: 16 }] }, lines: ['They have moved. Along the wall, down the far stair, and you are most of the way to Owlbrook.'] },
+    ],
+    reward: { xp: [['woodcutting', 700]], coins: 100 },
+  },
+  {
+    id: 'E30', name: 'The Clay Basin Shovel', tier: 'errand', giver: { npc: 'potter', home: 'Aldermere' },
+    offer: ['My pit throws up more than clay. Stones. The pretty kind, that people get knifed over.', 'Bring six woolweave threads for sieves and we will share what the sieves catch.'],
+    requires: { skills: [['crafting', 20]] },
+    items: [{ item: 'woolweave_thread', qty: 6 }],
+    steps: [
+      { text: 'Take 6 woolweave threads to the potter in Aldermere', check: { kind: 'deliver', npc: 'potter', home: 'Aldermere', items: [{ item: 'woolweave_thread', qty: 6 }] }, lines: ['Fine mesh. One stone a day is yours from the basin. Do not take two. I count.'] },
+    ],
+    reward: { xp: [['crafting', 700]], coins: 90 },
+  },
+  {
+    id: 'E31', name: 'The Charcoal Burner', tier: 'errand', giver: { npc: 'burner', home: 'Cinderlea' },
+    offer: ['Coal costs more than bread and the burner before me breathed his own smoke to death.', 'Fifteen oak to prime the kilns. Then burn your own and save your purse.'],
+    requires: { skills: [['firemaking', 22]] },
+    items: [{ tool: 'tinderbox', label: 'A tinderbox' }, { item: 'oak_logs', qty: 15 }],
+    steps: [
+      { text: 'Take 15 oak logs to the burner in Cinderlea', check: { kind: 'deliver', npc: 'burner', home: 'Cinderlea', items: [{ item: 'oak_logs', qty: 15 }] }, lines: ['Caught. Four logs in, one coal out. Stand upwind.'] },
+    ],
+    reward: { xp: [['firemaking', 700]], coins: 90 },
+  },
+  {
+    id: 'E33', name: 'The Stable Master\'s Halter', tier: 'errand', giver: { npc: 'ostler', home: 'Gorsefield' },
+    offer: ['No horse has stayed in my stable since the wolves learned the latch.', 'Kill eight of them. There is a strongroom behind the stalls doing nothing but keeping oats dry.'],
+    requires: { combat: 20 },
+    items: [],
+    steps: [
+      { text: 'Kill 8 thornwolves', check: { kind: 'stat', stat: 'kill_thornwolf', gte: 8 } },
+      { text: 'Tell the ostler in Gorsefield', check: { kind: 'talk', npc: 'ostler', home: 'Gorsefield' }, lines: ['Eight. The strongroom is yours to use. The oats can get wet.'] },
+    ],
+    reward: { xp: [['attack', 250], ['strength', 250], ['defence', 250]], coins: 120 },
+  },
+  {
+    id: 'E34', name: 'Sedge Weaving', tier: 'errand', giver: { npc: 'weaver', home: 'Reedholm' },
+    offer: ['Every loom between here and the city belongs to someone who charges by the breath.', 'Mine is broken. Eight woolweave threads to restring it and it is free to you for life. Mine or yours, whichever ends first.'],
+    requires: { skills: [['crafting', 24]] },
+    items: [{ item: 'woolweave_thread', qty: 8 }],
+    steps: [
+      { text: 'Take 8 woolweave threads to the weaver in Reedholm', check: { kind: 'deliver', npc: 'weaver', home: 'Reedholm', items: [{ item: 'woolweave_thread', qty: 8 }] }, lines: ['Strung tight. Weave what you like on it.'] },
+    ],
+    reward: { xp: [['crafting', 850]], coins: 110 },
+  },
+  {
+    id: 'E37', name: 'Stonereach Grout', tier: 'errand', giver: { npc: 'mason', home: 'Stonereach' },
+    offer: ['The grinder that made our grout is seized with something that used to be a sleeve.', 'Twelve bronze bars for new teeth. It grinds iron as happily as stone.'],
+    requires: { skills: [['mining', 25]] },
+    items: [{ item: 'bronze_bar', qty: 12 }],
+    steps: [
+      { text: 'Take 12 bronze bars to the mason in Stonereach', check: { kind: 'deliver', npc: 'mason', home: 'Stonereach', items: [{ item: 'bronze_bar', qty: 12 }] }, lines: ['Turning. Two ore in and it spits points. Feed it nothing else.'] },
+    ],
+    reward: { xp: [['mining', 850]], coins: 120 },
+  },
+  {
+    id: 'E38', name: 'Orchard Pruning', tier: 'errand', giver: { npc: 'orchardman', home: 'Aldermere' },
+    offer: ['Blight in the far rows. It goes from the branch to the man who cuts it, the old women say.', 'Bring me twelve sweetcorn to feed the heap and I will teach you what rots into seed.'],
+    requires: { skills: [['farming', 25]] },
+    items: [{ item: 'sweetcorn', qty: 12 }],
+    steps: [
+      { text: 'Take 12 sweetcorn to the orchardman in Aldermere', check: { kind: 'deliver', npc: 'orchardman', home: 'Aldermere', items: [{ item: 'sweetcorn', qty: 12 }] }, lines: ['Smells right. The bin takes your crop and gives back its seed. Do not dig deep in it.'] },
+    ],
+    reward: { xp: [['farming', 900]], coins: 120 },
+  },
+  {
+    id: 'E39', name: 'The Hearthkeeper\'s Iron', tier: 'errand', giver: { npc: 'reeve', home: 'Embervale' },
+    offer: ['The keeper of the town forge burned half the winter coal in one night, trying to warm someone already cold.', 'Twelve iron bars to mend the bellows. With good bellows she takes two bars of black steel at once.'],
+    requires: { skills: [['smithing', 25]] },
+    items: [{ tool: 'hammer', label: 'A hammer' }, { item: 'iron_bar', qty: 12 }],
+    steps: [
+      { text: 'Take 12 iron bars to the Reeve in Embervale', check: { kind: 'deliver', npc: 'reeve', home: 'Embervale', items: [{ item: 'iron_bar', qty: 12 }] }, lines: ['She draws like a young woman. Two bars to a heat.'] },
+    ],
+    reward: { xp: [['smithing', 900]], coins: 130 },
+  },
+  {
+    id: 'E40', name: 'The Deepwild Boundary Ward', tier: 'errand', giver: { npc: 'reeve', home: 'Thistlecombe' },
+    offer: ['The ward stone at the south Deepwild gate has gone dark. Things have been standing at the line, looking.', 'Bring me a fire orb and a water orb to set in it. Then the beacon will carry you there when you are needed.'],
+    requires: { skills: [['magic', 20]] },
+    items: [{ item: 'fire_orb', qty: 1 }, { item: 'water_orb', qty: 1 }],
+    steps: [
+      { text: 'Take a fire orb and a water orb to the Reeve in Thistlecombe', check: { kind: 'deliver', npc: 'reeve', home: 'Thistlecombe', items: [{ item: 'fire_orb', qty: 1 }, { item: 'water_orb', qty: 1 }] }, lines: ['It is lit. The beacon goes to the gate and back. What waits past the gate is your own affair.'] },
+    ],
+    reward: { xp: [['magic', 1000]], coins: 130 },
+  },
+  ...sanctumDeeds,
 ];

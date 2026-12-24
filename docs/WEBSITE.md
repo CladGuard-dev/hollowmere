@@ -17,7 +17,7 @@ In `apps/client/src/site/news.ts`, add to the **top** of `NEWS`:
 
 ## 2. Bring the guide and map up to date
     pnpm build
-    cd apps/client && node scripts/site-data.mjs     # lists, numbers, quests and map places, read from the game
+    cd apps/client && node scripts/site-data.mjs     # lists, numbers, quests, map places and skill count, read from the game
     node e2e/site-icons.mjs                          # only if the guide asks for a new item picture
     node --test test/site-data.test.js               # fails when the pages have gone stale
 

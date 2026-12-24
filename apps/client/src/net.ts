@@ -148,9 +148,11 @@ export const NET = {
   trade(action: 'request' | 'accept' | 'decline' | 'offer' | 'remove' | 'confirm' | 'cancel', opts: { target?: number; slot?: number; qty?: number; index?: number } = {}) { send({ t: 'trade', seq: ++seq, action, ...(opts.target === undefined ? {} : { target: opts.target }), ...(opts.slot === undefined ? {} : { slot: opts.slot }), ...(opts.qty === undefined ? {} : { qty: opts.qty }), ...(opts.index === undefined ? {} : { index: opts.index }) }); },
   plant(objectId: number, seed: string) { send({ t: 'plant', seq: ++seq, objectId, seed }); },
   talk(npc: string, home?: string) { send({ t: 'talk', seq: ++seq, npc, ...(home ? { home } : {}) }); },
+  warden(act: 'open' | 'take' | 'cancel' | 'skip' | 'block' | 'unblock', master?: string, key?: string) { send({ t: 'warden', seq: ++seq, act, ...(master ? { master } : {}), ...(key ? { key } : {}) }); },
   deed(id?: string) { send({ t: 'deed', seq: ++seq, ...(id ? { id } : {}) }); },
   taskswap(slot: number) { send({ t: 'taskswap', seq: ++seq, slot }); },
   attack(npcId: number) { send({ t: 'attack', seq: ++seq, npcId }); },
+  special() { send({ t: 'special', seq: ++seq }); },
   style(style: 'attack' | 'strength' | 'defence') { send({ t: 'style', seq: ++seq, style }); },
 };
 (globalThis as unknown as { HOLLOWMERE_NET: typeof NET }).HOLLOWMERE_NET = NET;

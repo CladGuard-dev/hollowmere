@@ -120,7 +120,8 @@ describe('game data', () => {
   // whatever can be made from those.
   const gathered = new Set([...d.nodes.map((n) => n.product), 'rough_gem']);
   const obtainable = () => {
-    const have = new Set([...gathered, ...d.crops.map((c) => c.produce), ...d.npcs.flatMap((n) => n.drops.map((x) => x.item)), ...d.shops.flatMap((s) => s.stock.map((e) => e.item))]);
+    // a monster trophy is left by contract kills (engine/wardenry.ts), not by any creature's own table
+    const have = new Set([...gathered, 'monster_trophy', ...d.crops.map((c) => c.produce), ...d.npcs.flatMap((n) => n.drops.map((x) => x.item)), ...d.shops.flatMap((s) => s.stock.map((e) => e.item)), ...d.deeds.flatMap((q) => q.reward.items.map(([k]) => k))]);
     for (let size = 0; size !== have.size; ) {
       size = have.size;
       for (const r of d.recipes) if (r.output && r.inputs.every((i) => have.has(i.item))) have.add(r.output.item);
@@ -148,8 +149,10 @@ describe('game data', () => {
   });
 
   it('keeps the average value of a kill where it was when monsters dropped raw materials', () => {
-    // coins' worth per kill before the change, from the item values of the time (docs/DROPS.md)
-    const BEFORE: Record<string, number> = { cellar_rat: 14, mudling: 7.4, thornwolf: 35, cave_grub: 37.7, duskbear: 102.5, stone_warden: 415, sheep: 12, boar: 24.3, weavespider: 82.6, basilisk: 121.5, rune_moth: 118.5, wyvern: 173, aether_wisp: 155.3, shadow_stalker: 207.1, wraith: 214.6, gloomdrake: 369.4, void_beast: 635, courtyard_rat: 3.5 };
+    // coins' worth per kill before the change, from the item values of the time (docs/DROPS.md); contract creatures at what they launched with
+    const BEFORE: Record<string, number> = { mudling: 7.4, thornwolf: 35, cave_grub: 37.7, duskbear: 102.5, stone_warden: 415, sheep: 12, boar: 24.3, weavespider: 82.6, basilisk: 121.5, rune_moth: 118.5, wyvern: 173, aether_wisp: 155.3, shadow_stalker: 207.1, wraith: 214.6, gloomdrake: 369.4, void_beast: 635, field_rat: 5, moss_sprite: 10.4, crypt_shambler: 39.4, quarry_golem: 68.4, crag_falcon: 91, deepwild_poacher: 142.1, courtyard_rat: 3.5, cellar_rat: 14, sporeling: 86.4, bog_leech: 94.4, bog_horror: 137.4, bog_wyrm: 185.4, gloomdrake_hatchling: 238.2, pebblecross_wraith: 957.4, deepwild_gloomdrake: 1687.4, void_ravager: 2124.4,
+      // the Sanctum: guardians pay coins and now and then a hilt or their own armour
+      aurelia: 3556, vaelen: 3556, caelor: 3088, solari_zealot: 80, umbral_zealot: 80, tempest_zealot: 80 };
     for (const n of d.npcs) {
       const value = n.drops.reduce((a, x) => a + x.chance * (x.min + x.max) / 2 * it_(x.item).value, 0);
       // a creature added later has no line here: give it one
@@ -180,5 +183,56 @@ describe('game data', () => {
       expect(cost / whip.value, r.key).toBeLessThan(1.03);
       expect(have.has(whip.key)).toBe(true);
     }
+  });
+});
+
+describe('nothing a quest opens can be looped', () => {
+  const data = loadGameData();
+  const value = (k: string) => data.items.find((i) => i.key === k)!.value;
+  const recipe = (k: string) => data.recipes.find((r) => r.key === k)!;
+
+  it('gives back no more seed than the crop took to grow', () => {
+    const sowing = data.recipes.filter((r) => r.station === 'soil_bed' || r.station === 'compost');
+    expect(sowing).toHaveLength(data.crops.length);
+    for (const r of sowing) {
+      const crop = data.crops.find((c) => c.seed === r.output!.item)!;
+      // one seed grows at most maxYield, which must buy back no more than that one seed
+      expect(r.inputs[0]!.qty, r.key).toBeGreaterThanOrEqual(crop.maxYield * r.output!.qty);
+      expect(r.xp, r.key).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('loses metal every time a blade is forged and melted', () => {
+    for (const r of data.recipes.filter((x) => x.station === 'basin_recycle')) {
+      const forge = recipe(`forge_${r.inputs[0]!.item}`);
+      expect(forge.inputs[0]!.item, r.key).toBe(r.output!.item);
+      expect(r.output!.qty, r.key).toBeLessThan(r.inputs[0]!.qty * forge.inputs[0]!.qty);
+      expect(r.xp, r.key).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('never makes the kiln, charcoal, grinder or forge worth more than what went in', () => {
+    for (const r of data.recipes.filter((x) => ['kiln', 'charcoal_kiln', 'grinder', 'bellows'].includes(x.station))) {
+      expect(value(r.output!.item) * r.output!.qty, r.key).toBeLessThanOrEqual(r.inputs.reduce((a, i) => a + value(i.item) * i.qty, 0));
+    }
+  });
+
+  it('has no chain of recipes and crops that ends with more than it began with', () => {
+    const edges = [
+      ...data.recipes.flatMap((r) => (r.output ? r.inputs.map((i) => ({ from: i.item, to: r.output!.item, gain: r.output!.qty / i.qty })) : [])),
+      ...data.crops.map((c) => ({ from: c.seed, to: c.produce, gain: c.maxYield })),
+    ];
+    const gaining: string[] = [];
+    const walk = (start: string, at: string, gain: number, path: string[]) => {
+      for (const e of edges) {
+        if (e.from !== at) continue;
+        // breaking even is allowed only for farming, where the crop's own wait is the limit
+        const farmed = [...path, e.to].some((x) => data.crops.some((c) => c.seed === x));
+        if (e.to === start) { if (gain * e.gain > 1 + 1e-9 || (!farmed && gain * e.gain > 1 - 1e-9)) gaining.push([...path, e.to].join(' > ')); }
+        else if (!path.includes(e.to) && path.length < 5) walk(start, e.to, gain * e.gain, [...path, e.to]);
+      }
+    };
+    for (const from of new Set(edges.map((e) => e.from))) walk(from, from, 1, [from]);
+    expect(gaining).toEqual([]);
   });
 });

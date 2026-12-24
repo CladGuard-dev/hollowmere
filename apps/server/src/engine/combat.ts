@@ -3,6 +3,7 @@ import type { GameData, Npc } from '@hollowmere/game-data';
 import { AGGRO_RANGE, CHASE_SEARCH, DIRS, LEASH_FROM_SPAWN, WANDER_RANGE, deepwildLevel, hallOf, inDeepwild, inHall, inReach, lineOfSight, spawnMonsters, type Hall, type World } from '@hollowmere/world';
 import type { GameEngine, PlayerState } from './engine.js';
 import type { Gameplay, PlayerData } from './gameplay.js';
+import { BOSS_GOD } from './sanctum.js';
 
 /** Monster ids start here so they never clash with player (account) ids in packets. */
 export const NPC_ID_BASE = 1_000_000_000;
@@ -52,7 +53,12 @@ export interface Monster {
   respawnAt: number;
   target: number | null;
   timer: number;
+  /** Set by the Relicblades: stunned, or its guard broken, until these ticks. */
+  stunUntil?: number;
+  sunderUntil?: number;
   damage: Map<number, number>;
+  /** An Elder that answered a contract kill: gone for good at this tick, or when it falls. */
+  until?: number;
 }
 interface Fighter {
   target: number | null;
@@ -64,6 +70,9 @@ interface Fighter {
 
 export { hitChance };
 
+/** How long an Elder waits to be fought before it wanders off. */
+const ELDER_TICKS = 300;
+
 export class Combat {
   readonly monsters = new Map<number, Monster>();
   readonly fighters = new Map<number, Fighter>();
@@ -72,6 +81,8 @@ export class Combat {
   private readonly cells = new Map<number, Set<Monster>>();
   private readonly dead = new Set<Monster>();
   private readonly engaged = new Set<Monster>();
+  private readonly elders = new Set<number>();
+  private nextElder = NPC_ID_BASE + 1_000_000;
   private hits: [0 | 1, number, number, number, number, number][] = [];
   private swings: [0 | 1, number, 0 | 1, number, number, number][] = [];
   private shots: { from: [0 | 1, number]; to: [0 | 1, number]; look: ShotLook; x: number; y: number }[] = [];
@@ -90,6 +101,24 @@ export class Combat {
       this.occupied.add(s.y * this.world.W + s.x);
       this.file(m);
     });
+  }
+  /** Puts an Elder of a creature down beside a square. False if there is no room. */
+  spawnElder(kind: string, x: number, y: number) {
+    const base = this.game.npcs.find((n) => n.key === kind);
+    const beside = DIRS.find(([dx, dy]) => this.world.passable(x + dx, y + dy) && !this.occupied.has((y + dy) * this.world.W + x + dx) && !this.playerAt(x + dx, y + dy));
+    if (!base || !beside) return false;
+    const def: Npc = {
+      ...base, key: `elder_${kind}`, name: `Elder ${base.name.toLowerCase()}`, combatLevel: Math.ceil(base.combatLevel * 1.3),
+      hitpoints: Math.round(base.hitpoints * 2.5), attack: Math.round(base.attack * 1.2), defence: Math.round(base.defence * 1.2), maxHit: base.maxHit + 2, aggressive: false,
+      drops: base.drops.map((e) => (e.item === 'coins' ? { ...e, min: e.min * 4, max: e.max * 4 } : { ...e, chance: Math.min(1, e.chance * 3) })),
+    };
+    const id = this.nextElder++, i = x + beside[0], j = y + beside[1];
+    const m: Monster = { id, def, x: i, y: j, sx: i, sy: j, hp: def.hitpoints, dead: false, respawnAt: 0, target: null, timer: 0, damage: new Map(), until: this.engine.tick + ELDER_TICKS };
+    this.monsters.set(id, m);
+    this.elders.add(id);
+    this.occupied.add(j * this.world.W + i);
+    this.file(m);
+    return true;
   }
   private get world(): World {
     return this.engine.world;
@@ -221,7 +250,50 @@ export class Combat {
   }
   /** Creatures defend less well against magic. */
   private monsterDefence(m: Monster, style: AttackProfile['style']) {
-    return style === 'magic' ? m.def.defence * 0.8 : m.def.defence;
+    const guard = m.sunderUntil! > this.engine.tick ? m.def.defence * 0.8 : m.def.defence;
+    return style === 'magic' ? guard * 0.8 : guard;
+  }
+
+  /* ----- what the Shattered Sanctum needs (engine/sanctum.ts) ----- */
+  private guardianList: Monster[] | null = null;
+  guardians() {
+    return (this.guardianList ??= [...this.monsters.values()].filter((m) => BOSS_GOD[m.def.key]));
+  }
+  monster(id: number) {
+    return this.monsters.get(id);
+  }
+  /** A blow that no roll softens. */
+  hurt(p: PlayerState, dmg: number, npcId: number) {
+    this.damagePlayer(p, dmg, npcId, null);
+  }
+  heal(p: PlayerState, hp: number) {
+    const d = this.gp.data.get(p.id);
+    if (!d) return;
+    const max = levelForXp(d.xp.hitpoints ?? 0);
+    d.hp = Math.min(max, d.hp + hp);
+    p.send({ t: 'hp', hp: d.hp, max });
+  }
+  mend(m: Monster, hp: number) {
+    m.hp = Math.min(m.def.hitpoints, m.hp + hp);
+  }
+  /** Up to `n` other creatures standing next to this one. */
+  beside(of: Monster, n: number) {
+    const out: Monster[] = [];
+    for (const key of this.cellsAround(of.x, of.y, 1, new Set())) for (const m of this.cells.get(key) ?? []) if (m !== of && !m.dead && this.cheb(m.x, m.y, of.x, of.y) <= 1 && out.length < n) out.push(m);
+    return out;
+  }
+  /** Damage a player does to a creature, with what it earns them. */
+  splash(m: Monster, p: PlayerState, amount: number) {
+    const d = this.gp.data.get(p.id), f = this.fighters.get(p.id);
+    if (!d || !f || m.dead) return;
+    const dmg = Math.min(m.hp, amount);
+    if (m.target === null) this.engage(m, p.id);
+    m.hp -= dmg;
+    m.damage.set(p.id, (m.damage.get(p.id) ?? 0) + dmg);
+    this.hits.push([0, m.id, dmg, m.hp, m.x, m.y]);
+    void this.gp.awardXp(p, d, f.style, combatXp(dmg));
+    void this.gp.awardXp(p, d, 'hitpoints', hitpointsXp(dmg));
+    if (m.hp <= 0) this.kill(m);
   }
   /** Whether a straight shot from a to b is clear. */
   lineOfSight(ax: number, ay: number, bx: number, by: number) {
@@ -265,6 +337,15 @@ export class Combat {
     // Only monsters near a player act. They are gathered first, so one that wanders into the next square is not ticked twice.
     const near = new Set<number>();
     for (const p of this.engine.players.values()) this.cellsAround(p.x, p.y, ACTIVE_RANGE, near);
+    for (const id of this.elders) {
+      const m = this.monsters.get(id);
+      if (m && (m.target !== null || now < m.until!)) continue;
+      this.elders.delete(id);
+      if (!m) continue;
+      this.occupied.delete(m.y * this.world.W + m.x);
+      this.unfile(m);
+      this.monsters.delete(id);
+    }
     const awake = new Set<Monster>(this.engaged);
     for (const key of near) for (const m of this.cells.get(key) ?? []) awake.add(m);
     for (const m of awake) if (!m.dead) this.monsterTick(m);
@@ -305,6 +386,8 @@ export class Combat {
   private reset(m: Monster) {
     this.gp.magic?.forget(m.id);
     this.engaged.delete(m);
+    m.stunUntil = 0;
+    m.sunderUntil = 0;
     m.target = null;
     m.hp = m.def.hitpoints;
     m.damage.clear();
@@ -331,6 +414,8 @@ export class Combat {
       }
       return;
     }
+    // stunned, or winding up a great blow: it stands where it is
+    if (m.stunUntil! > this.engine.tick || this.gp.sanctum?.winding(m.id)) return;
     const dist = this.cheb(m.x, m.y, target.x, target.y);
     if (this.cheb(m.x, m.y, m.sx, m.sy) > LEASH_FROM_SPAWN || dist > LEASH_FROM_TARGET) {
       const f = this.fighters.get(target.id);
@@ -409,15 +494,20 @@ export class Combat {
       this.gp.consumeAmmo(p, d, a.ammoItem);
     }
     const cast = a.style === 'magic' ? this.gp.magic?.cast(p, d, a) ?? null : null;
-    const atk = cast ? { ...cast.profile, accuracy: this.gp.magic!.accuracy(cast, m) } : a;
+    let atk = cast ? { ...cast.profile, accuracy: this.gp.magic!.accuracy(cast, m) } : a;
+    const visor = this.gp.wardenry?.visor(p.id, d, m.def.key) ?? 1;
+    if (visor > 1) atk = { ...atk, accuracy: atk.accuracy * visor, maxHit: Math.round(atk.maxHit * visor) };
     if (cast) f.timer = atk.speed;
     if (atk.shot) this.shots.push({ from: [1, p.id], to: [0, m.id], look: atk.shot, x: p.x, y: p.y });
     this.swings.push([1, p.id, 0, m.id, p.x, p.y]);
-    const dmg = this.strike(atk, m);
-    if (dmg && a.crit && dmg > a.maxHit) this.gp.say(p, 'Critical hit!', 'good');
+    const special = this.gp.sanctum?.strike(p, atk);
+    const blow = special?.a ?? atk;
+    const dmg = this.strike(blow, m);
+    if (dmg && a.crit && dmg > blow.maxHit) this.gp.say(p, 'Critical hit!', 'good');
     if (dmg && atk.element && atk.element === m.def.weakness) this.gp.say(p, `The ${m.def.name.toLowerCase()} reels from the ${atk.element}!`, 'good');
     this.wound(p, d, m, dmg, atk.skill);
     if (cast) this.gp.magic!.landed(p, m, dmg, cast);
+    special?.after(m, dmg);
   }
 
   /** Rolls one player's attack against a creature, without applying it. */
@@ -497,7 +587,8 @@ export class Combat {
     m.respawnAt = this.engine.tick + m.def.respawnTicks;
     this.occupied.delete(m.y * this.world.W + m.x);
     this.unfile(m);
-    this.dead.add(m);
+    if (m.until === undefined) this.dead.add(m);
+    else this.monsters.delete(m.id);
     this.engaged.delete(m);
     for (const f of this.fighters.values()) if (f.target === m.id) f.target = null;
     m.target = null;
@@ -505,8 +596,9 @@ export class Combat {
     const winner = this.engine.players.get(best);
     if (!winner) return;
     this.gp.say(winner, `You defeat the ${m.def.name.toLowerCase()}.`, 'good');
-    this.gp.onKill(winner, m.def.key);
+    this.gp.onKill(winner, m);
     for (const drop of m.def.drops) if (this.rand() < drop.chance) this.gp.spawnGround(drop.item, this.roll(drop.min, drop.max), m.x, m.y, winner.id);
+    this.gp.sanctum?.spoils(m, winner);
   }
 
   /**
