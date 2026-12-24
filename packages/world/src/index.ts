@@ -153,16 +153,15 @@ export class World {
   pathTo(sx: number, sy: number, tx: number, ty: number, limit = 20_000, startMayBeBlocked = false): number[] | null {
     const away = (x: number, y: number) => (x - tx) ** 2 + (y - ty) ** 2;
     let bx = sx, by = sy, best = away(sx, sy);
-    const exact = this.findPath(sx, sy, (x, y) => {
+    // A blocked tile can never be stepped on, so for one of those the first tile beside it is the answer:
+    // searching for the tile itself first would cross the whole area on every tap at a tree or a rock.
+    const blocked = !this.passable(tx, ty);
+    const found = this.findPath(sx, sy, (x, y) => {
       const d = away(x, y);
       if (d < best && Math.max(Math.abs(x - tx), Math.abs(y - ty)) <= NEAR_ENOUGH) (best = d), (bx = x), (by = y);
-      return d === 0;
+      return d === 0 || (blocked && Math.max(Math.abs(x - tx), Math.abs(y - ty)) <= 1);
     }, limit, startMayBeBlocked);
-    if (exact) return exact;
-    if (!this.passable(tx, ty)) {
-      const beside = this.findPath(sx, sy, (x, y) => Math.max(Math.abs(x - tx), Math.abs(y - ty)) <= 1, limit, startMayBeBlocked);
-      if (beside) return beside;
-    }
+    if (found) return found;
     return bx === sx && by === sy ? null : this.findPath(sx, sy, (x, y) => x === bx && y === by, limit, startMayBeBlocked);
   }
 }
