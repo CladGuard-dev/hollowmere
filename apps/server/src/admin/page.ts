@@ -18,11 +18,10 @@ import type { Gameplay } from '../engine/gameplay.js';
 import type { ItemService } from '../items/service.js';
 import * as L from '../items/logic.js';
 import { audit } from '../lib/audit.js';
+import { PERSON_ACTIONS, describe, type LogData } from './history.js';
 import type { Role } from './service.js';
 
 const RANK: Record<string, number> = { player: 0, moderator: 1, admin: 2 };
-/** Actions on a person, logged against their account. Items given by /admin/grant are logged against the character. */
-const HISTORY = ['admin.ban', 'admin.unban', 'admin.role', 'staff.kick', 'staff.give', 'staff.setlevel'];
 
 interface Counted { text: string; count: number }
 export interface AdminPageDeps {
@@ -47,11 +46,15 @@ export function registerAdminPageRoutes(app: FastifyInstance, { db, engine, game
     if (!r.success) throw new AuthError(400, 'invalid_input', r.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '));
     return r.data;
   };
-  const skillName = (id: string) => game.skills.find((s) => s.id === id)?.name ?? id;
-  const itemName = (key: string) => game.itemMap.get(key)?.name ?? key;
   const banned = (until: Date | null) => (until && until.getTime() > Date.now() ? until : null);
   const where = (x: number, y: number) => inCourtyard(courtyardOf(engine.world.data), x, y) ? 'The starter courtyard' : engine.world.settlementAt(x, y)?.name ?? (deepwildLevel(engine.world, x, y) ? 'The Deepwild' : 'Out in the wilds');
 
+  /** One line per kind of item, wherever it is. */
+  const held = (c: L.Containers) => {
+    const totals = new Map<string, number>();
+    for (const s of [...c.inventory, ...c.bank, ...c.equipment]) if (s) totals.set(s.item, (totals.get(s.item) ?? 0) + s.qty);
+    return [...totals].map(([key, qty]) => ({ key, name: game.itemMap.get(key)?.name ?? key, qty })).sort((a, b) => a.name.localeCompare(b.name));
+  };
   const columns = { accountId: accounts.id, name: accounts.displayName, role: accounts.role, bannedUntil: accounts.bannedUntil, characterId: characters.id, x: characters.x, y: characters.y, lastSeen: characters.updatedAt };
   /** One line of the player list. Someone in the world is described from the world, not from their last save. */
   const line = (r: { accountId: number; name: string; role: string; bannedUntil: Date | null; lastSeen: Date | null }) => {
@@ -109,15 +112,8 @@ export function registerAdminPageRoutes(app: FastifyInstance, { db, engine, game
     const [reported] = await db.select({ n: count() }).from(reports).where(eq(reports.targetId, account.id));
     const log = await db.select({ at: auditLog.at, action: auditLog.action, data: auditLog.data, by: accounts.displayName }).from(auditLog)
       .leftJoin(accounts, eq(accounts.id, auditLog.actorAccountId))
-      .where(or(and(inArray(auditLog.action, HISTORY), eq(auditLog.target, String(account.id))), character ? and(eq(auditLog.action, 'admin.grant'), eq(auditLog.target, String(character.id))) : undefined))
+      .where(or(and(inArray(auditLog.action, PERSON_ACTIONS), eq(auditLog.target, String(account.id))), character ? and(eq(auditLog.action, 'admin.grant'), eq(auditLog.target, String(character.id))) : undefined))
       .orderBy(desc(auditLog.id)).limit(20);
-    const text = (action: string, d: { item?: string; qty?: number; skill?: string; level?: number; hours?: number; reason?: string | null; role?: string }) => {
-      if (action === 'staff.give' || action === 'admin.grant') return `Given ${d.qty} × ${itemName(d.item ?? '')}`;
-      if (action === 'staff.setlevel') return `${skillName(d.skill ?? '')} set to ${d.level}`;
-      if (action === 'admin.ban') return `Banned for ${d.hours! % 24 ? `${d.hours} hours` : `${d.hours! / 24} days`}${d.reason ? `: ${d.reason}` : ''}`;
-      if (action === 'admin.role') return `Role changed to ${d.role}`;
-      return action === 'admin.unban' ? 'Unbanned' : 'Kicked';
-    };
     return {
       ...line({ accountId: account.id, name: account.displayName, role: account.role, bannedUntil: account.bannedUntil, lastSeen: character?.updatedAt ?? null }),
       // someone offline has no level or place from the world, so they come from the save
@@ -128,7 +124,14 @@ export function registerAdminPageRoutes(app: FastifyInstance, { db, engine, game
       canAct: me.id !== account.id && RANK[account.role]! < RANK[me.role]!,
       reports: reported?.n ?? 0,
       skills: Object.fromEntries(game.skills.map((s) => [s.id, levelForXp(xp[s.id] ?? 0)])),
-      history: log.map((h) => ({ at: h.at, by: h.by ?? 'staff', text: text(h.action, (h.data ?? {}) as never) })),
+      history: log.map((h) => {
+        const d = (h.data ?? {}) as LogData;
+        // something taken can be given back from where it is written
+        return { at: h.at, by: h.by ?? 'staff', text: describe(game, h.action, d), ...(h.action === 'staff.take' ? { undo: { item: d.item, qty: d.qty } } : {}) };
+      }),
+      mutedUntil: banned(account.mutedUntil),
+      // what they have, for taking back
+      ...(me.role === 'admin' && character ? { items: held(await items.load(character.id)) } : {}),
     };
   });
 

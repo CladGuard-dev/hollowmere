@@ -8,7 +8,7 @@ import { $, api, esc, logOut, problem, ready, session, setSession, when } from '
 interface Line { text: string; count: number }
 interface Overview { role: string; db: boolean; redis: boolean; version: string | null; online: number; peak: number; newAccounts: number; openReports: number; slowTicks: number; tickP95: number; errors?: Line[]; crashes?: Line[]; restarts?: number }
 interface Row { accountId: number; name: string; role: string; online: boolean; level: number | null; where: string | null; lastSeen: string | null; bannedUntil: string | null }
-interface Player extends Row { email?: string; joined: string; verified: boolean; mode: string | null; canAct: boolean; reports: number; skills: Record<string, number>; history: { at: string; by: string; text: string }[] }
+interface Player extends Row { email?: string; joined: string; verified: boolean; mode: string | null; canAct: boolean; reports: number; skills: Record<string, number>; mutedUntil: string | null; items?: { key: string; name: string; qty: number }[]; history: { at: string; by: string; text: string; undo?: { item: string; qty: number } }[] }
 interface Names { items: { key: string; name: string }[]; skills: { id: string; name: string }[] }
 
 const main = $('main');
@@ -155,20 +155,105 @@ async function one(mine: number, id: number) {
   if (admin && !names) names = await get<Names>('/admin/items');
   if (mine !== screen) return;
   const facts = [p.online ? `Online now · combat level ${p.level} · ${p.where}` : `${ago(p.lastSeen)} · combat level ${p.level}`, `joined ${new Date(p.joined).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`, p.role !== 'player' ? p.role : '', p.verified ? '' : 'email not confirmed', `${p.reports} report${p.reports === 1 ? '' : 's'} about them`].filter(Boolean).join(' · ');
+  const talk = !p.canAct ? '' : `<h3>Moderate</h3><div class="grid">
+    <button id="warn">Warn…</button>${p.mutedUntil ? '<button id="unmute">Unmute</button>' : '<button id="mute">Mute…</button>'}
+    <button id="rename">Change name…</button>${admin && p.role !== 'admin' ? `<button id="role">${p.role === 'moderator' ? 'Remove as moderator' : 'Make moderator'}</button>` : ''}</div>`;
+  const move = !p.canAct ? (p.online ? '<h3>Move</h3><div class="grid"><button id="goto" class="wide">Go to them</button></div>' : '')
+    : `<h3>Move</h3><div class="grid">${p.online ? '<button id="bring">Bring to me</button><button id="goto">Go to them</button>' : ''}<button id="home" class="wide">Send home (unstick)</button></div>`;
   const remove = !p.canAct ? '' : `<h3>Remove</h3><div class="grid">
     ${p.online ? '<button id="kick">Kick</button>' : ''}${p.bannedUntil ? '<button id="unban">Unban</button>' : '<button id="ban" class="red">Ban…</button>'}</div>`;
   el.innerHTML = `<a class="back" href="#players">‹ Players</a><h2>${esc(p.name)}</h2>
     <p class="sub">${esc(facts)}</p>${p.email ? `<p class="sub">${esc(p.email)}</p>` : ''}
     ${p.bannedUntil ? `<p class="err">Banned until ${esc(when(p.bannedUntil))}</p>` : ''}
-    ${remove}
-    ${admin ? '<h3>Help them</h3><div class="grid"><button id="give">Give item…</button><button id="level">Set level…</button></div>' : ''}
+    ${p.mutedUntil ? `<p class="err">Muted until ${esc(when(p.mutedUntil))}</p>` : ''}
     <div id="form" class="form"></div>
-    <h3>History</h3>${p.history.length ? p.history.map((h) => card(h.text, `${when(h.at)}, by ${h.by}`)).join('') : '<p class="dim">Nothing yet.</p>'}`;
+    ${talk}
+    ${move}
+    ${remove}
+    ${admin ? `<h3>Their things</h3><div class="grid"><button id="give">Give item…</button><button id="take">Take item…</button><button id="level" class="wide">Set level…</button></div>` : ''}
+    <h3>History</h3>${p.history.length ? p.history.map((h, i) => card(h.text, `${when(h.at)}, by ${h.by}`) + (h.undo && admin ? `<button class="undo" data-undo="${i}">Give back</button>` : '')).join('') : '<p class="dim">Nothing yet.</p>'}`;
 
   /** Says what happened and draws the player again. */
   const done = async (text: string) => { toast(text); if (mine === screen) await Promise.all([one(mine, id), list()]); };
   const button = (bid: string) => document.getElementById(bid) as HTMLButtonElement | null;
   const form = $('form');
+
+  /** A form opens above the buttons, so bring it into view. */
+  const ask = (html: string) => { form.innerHTML = html; form.scrollIntoView({ block: 'nearest' }); };
+
+  const warn = button('warn');
+  if (warn) warn.onclick = () => {
+    ask(`<label for="words">Private warning to ${esc(p.name)}</label><textarea id="words" rows="3" maxlength="200"></textarea><button id="sendwarn" class="gold">Send warning</button>`);
+    twice($<HTMLButtonElement>('sendwarn'), 'Tap again to send', async () => {
+      const text = $<HTMLTextAreaElement>('words').value.trim();
+      if (!text) return toast('Type the warning first.', true);
+      const r = await send<{ seen: boolean }>('/admin/warn', { accountId: id, text });
+      await done(r.seen ? `${p.name} has seen your warning.` : `${p.name} will see it when they next play.`);
+    });
+  };
+  const mute = button('mute');
+  if (mute) mute.onclick = () => {
+    ask(`<p class="dim">Muted players can play, but cannot chat or post.</p><div class="grid">${[['1 hour', 1], ['1 day', 24], ['7 days', 168], ['30 days', 720]].map(([label, hours]) => `<button data-hours="${hours}">Mute ${label}</button>`).join('')}</div>`);
+    form.querySelectorAll<HTMLButtonElement>('[data-hours]').forEach((b) => twice(b, 'Tap again to mute', async () => {
+      await send('/admin/mute', { accountId: id, hours: Number(b.dataset.hours) });
+      await done(`${p.name} is muted.`);
+    }));
+  };
+  const unmute = button('unmute');
+  if (unmute) twice(unmute, 'Tap again to unmute', async () => { await send('/admin/mute', { accountId: id, hours: 0 }); await done(`${p.name} can chat again.`); });
+  const rename = button('rename');
+  if (rename) rename.onclick = () => {
+    ask(`<label for="newname">New name (3 to 12 letters or numbers)</label><input id="newname" maxlength="12" autocapitalize="none" spellcheck="false"><p class="dim">They are signed out of the game and told why when they come back.</p><button id="setname" class="gold">Change name</button>`);
+    twice($<HTMLButtonElement>('setname'), 'Tap again to change it', async () => {
+      const to = $<HTMLInputElement>('newname').value.trim();
+      if (to.length < 3) return toast('Type the new name first.', true);
+      await send('/admin/rename', { accountId: id, name: to });
+      await done(`${p.name} is now ${to}.`);
+    });
+  };
+  const rank = button('role');
+  if (rank) twice(rank, 'Tap again to confirm', async () => {
+    const to = p.role === 'moderator' ? 'player' : 'moderator';
+    await send('/admin/role', { accountId: id, role: to });
+    await done(to === 'moderator' ? `${p.name} is now a moderator.` : `${p.name} is no longer a moderator.`);
+  });
+
+  const moveTo = async (to: 'me' | 'them' | 'home', said: string) => { await send('/admin/move', { accountId: id, to }); await done(said); };
+  const act = (bid: string, to: 'me' | 'them' | 'home', said: string) => {
+    const b = button(bid);
+    if (b) twice(b, 'Tap again to move', () => moveTo(to, said));
+  };
+  act('bring', 'me', `${p.name} is beside you.`);
+  act('goto', 'them', `You are beside ${p.name}.`);
+  act('home', 'home', `${p.name} was sent home.`);
+
+  const takeBack = button('take');
+  if (takeBack) takeBack.onclick = () => {
+    const held = p.items ?? [];
+    ask(held.length ? `<label for="findown">Take which item?</label><input id="findown" type="search" placeholder="Start typing to narrow"><div id="picks" class="picks"></div>` : '<p class="dim">They have nothing to take.</p>');
+    if (!held.length) return;
+    const choose = (key: string) => {
+      const it = held.find((i) => i.key === key)!;
+      ask(`<p><b>${esc(it.name)}</b> <span class="dim">they have ${it.qty}</span></p><label for="qty">How many to take?</label><input id="qty" type="number" inputmode="numeric" min="1" max="${it.qty}" value="1"><button id="seize" class="red">Take</button>`);
+      twice($<HTMLButtonElement>('seize'), 'Tap again to take', async () => {
+        const qty = Number($<HTMLInputElement>('qty').value);
+        if (!Number.isInteger(qty) || qty < 1) return toast('Type how many first.', true);
+        await send('/admin/take', { accountId: id, item: key, qty });
+        await done(`Took ${qty} × ${it.name} from ${p.name}.`);
+      });
+    };
+    const draw = () => {
+      const q = $<HTMLInputElement>('findown').value.trim().toLowerCase();
+      $('picks').innerHTML = held.filter((i) => i.name.toLowerCase().includes(q)).map((i) => `<button data-key="${esc(i.key)}">${esc(i.name)} × ${i.qty}</button>`).join('') || '<p class="dim">They have nothing by that name.</p>';
+      $('picks').querySelectorAll<HTMLButtonElement>('[data-key]').forEach((b) => { b.onclick = () => choose(b.dataset.key!); });
+    };
+    $<HTMLInputElement>('findown').oninput = draw;
+    draw();
+  };
+  el.querySelectorAll<HTMLButtonElement>('[data-undo]').forEach((b) => {
+    const u = p.history[Number(b.dataset.undo)]!.undo!;
+    twice(b, 'Tap again to give it back', async () => { await send('/admin/give', { accountId: id, item: u.item, qty: u.qty }); await done('Given back.'); });
+  });
 
   const kick = button('kick');
   if (kick) twice(kick, 'Tap again to kick', async () => { await send('/admin/kick', { accountId: id }); await done(`${p.name} was kicked.`); });
@@ -234,9 +319,87 @@ function showReports() {
   main.querySelectorAll('#rback,[data-close]').forEach((b) => b.remove());
 }
 
+/* ---------- Chat: what was said lately, and the rules for it ---------- */
+interface Said { id: number; at: number; accountId: number; name: string; channel: string; text: string }
+interface Chat { lines: Said[]; words: string[]; slowSeconds: number }
+const clock = (at: number) => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+const saidRows = (list: Said[]) => (list.length
+  ? [...list].reverse().map((l) => `<a class="said" href="#player-${l.accountId}"><span class="sub">${clock(l.at)} · ${l.channel === 'global' ? 'everyone' : 'nearby'}</span><b>${esc(l.name)}</b><span>${esc(l.text)}</span></a>`).join('')
+  : '<p class="dim">Nothing said in the last 15 minutes.</p>');
+
+async function chat(mine: number) {
+  const d = await get<Chat>('/admin/chat');
+  if (mine !== screen) return;
+  const speeds = [[0, 'Off'], [5, 'One line every 5 seconds'], [10, 'Every 10 seconds'], [30, 'Every 30 seconds'], [60, 'Once a minute']] as const;
+  main.innerHTML = `<h1>Chat</h1><p class="dim">The last 15 minutes, newest first. Tap a line to warn, mute or ban whoever said it.</p>
+    <h3>Rules</h3><label for="slow">Slow mode (players only)</label><select id="slow">${speeds.map(([n, label]) => `<option value="${n}"${n === d.slowSeconds ? ' selected' : ''}>${label}</option>`).join('')}</select>
+    <button id="wordsbtn">Blocked words (${d.words.length})…</button><div id="form" class="form"></div>
+    <h3>Said</h3><div id="said">${saidRows(d.lines)}</div>`;
+  let words = d.words;
+  const save = async (slowSeconds: number) => {
+    const r = await send<{ words: string[] }>('/admin/chat/rules', { words, slowSeconds });
+    words = r.words;
+    $('wordsbtn').textContent = `Blocked words (${words.length})…`;
+  };
+  const slow = $<HTMLSelectElement>('slow');
+  slow.onchange = () => void save(Number(slow.value)).then(() => toast('Saved.'), (e: unknown) => toast(problem(e), true));
+  $('wordsbtn').onclick = () => {
+    $('form').innerHTML = `<label for="list">One word or phrase on each line</label><textarea id="list" rows="6" autocapitalize="none" spellcheck="false">${esc(words.join('\n'))}</textarea><button id="keep" class="gold">Save</button>`;
+    $('keep').onclick = () => {
+      const next = $<HTMLTextAreaElement>('list').value.split('\n').map((w) => w.trim()).filter(Boolean);
+      if (next.some((w) => w.length < 2 || w.length > 30) || next.length > 200) return toast('Each needs 2 to 30 characters, 200 at most.', true);
+      const before = words;
+      words = next;
+      void save(Number(slow.value)).then(() => { $('form').innerHTML = ''; toast('Saved.'); }, (e: unknown) => { words = before; toast(problem(e), true); });
+    };
+  };
+}
+/** New lines arrive while the chat is on screen. */
+setInterval(async () => {
+  if (document.hidden || !session.access || location.hash !== '#chat' || !document.getElementById('said')) return;
+  try {
+    const d = await get<Chat>('/admin/chat');
+    const el = document.getElementById('said');
+    if (el) el.innerHTML = saidRows(d.lines);
+  } catch { /* the next one will do */ }
+}, 4_000);
+
+/* ---------- Forum threads ---------- */
+interface Thread { id: number; title: string; board: string; author: string; locked: boolean; at: string }
+
+async function threads(mine: number) {
+  const d = await get<{ threads: Thread[] }>('/admin/threads');
+  if (mine !== screen) return;
+  main.innerHTML = `<a class="back" href="#more">‹ More</a><h1>Forum threads</h1><p class="dim">The 100 newest. Locked threads take no new replies from players.</p>${d.threads.map((t) => `<div class="thread">
+    <a href="/forum#thread-${t.id}" target="_blank" rel="noopener"><b>${esc(t.title)}</b><span class="sub">${esc(`${t.author} · ${when(t.at)}${t.locked ? ' · locked' : ''}`)}</span></a>
+    <div class="grid"><button data-lock="${t.id}">${t.locked ? 'Unlock' : 'Lock'}</button><button class="red" data-del="${t.id}">Delete</button></div></div>`).join('') || '<p class="dim">No threads yet.</p>'}`;
+  const redraw = async (said: string) => { toast(said); if (mine === screen) await threads(mine); };
+  main.querySelectorAll<HTMLButtonElement>('[data-lock]').forEach((b) => {
+    const t = d.threads.find((x) => x.id === Number(b.dataset.lock))!;
+    b.onclick = () => void send('/admin/threads/lock', { threadId: t.id, locked: !t.locked }).then(() => redraw(t.locked ? 'Unlocked.' : 'Locked.'), (e: unknown) => toast(problem(e), true));
+  });
+  main.querySelectorAll<HTMLButtonElement>('[data-del]').forEach((b) => twice(b, 'Tap again to delete', async () => { await send(`/admin/forum/threads/${b.dataset.del}/delete`, {}); await redraw('Deleted.'); }));
+}
+
+/* ---------- Staff log ---------- */
+interface Entry { id: number; at: string; by: string; who: string | null; text: string }
+
+async function staffLog(mine: number) {
+  main.innerHTML = '<a class="back" href="#more">‹ More</a><h1>Staff log</h1><div id="entries"></div><button id="older" hidden>Older</button>';
+  const page = async (before: number | null) => {
+    const d = await get<{ entries: Entry[]; next: number | null }>(`/admin/log${before ? `?before=${before}` : ''}`);
+    if (mine !== screen) return;
+    $('entries').insertAdjacentHTML('beforeend', d.entries.map((e) => card(e.who ? `${e.who}: ${e.text}` : e.text, `${when(e.at)}, by ${e.by}`)).join('') || (before ? '' : '<p class="dim">Nothing yet.</p>'));
+    $('older').hidden = !d.next;
+    $('older').onclick = () => void page(d.next).catch((e: unknown) => toast(problem(e), true));
+  };
+  await page(null);
+}
+
 /* ---------- More ---------- */
 function more() {
   main.innerHTML = `<h1>More</h1><p class="sub">Signed in as ${esc(session.name)} (${esc(role)}).</p>
+    <h3>Moderate</h3>${card('Forum threads', 'Lock or delete', '›', '', '#threads')}${role === 'admin' ? card('Staff log', 'Everything staff have done', '›', '', '#log') : ''}
     <h3>Go to</h3>${card('Play the game', 'The quick staff panel is under Admin', '›', '', '/play')}${card('Forum', 'Read, post and report', '›', '', '/forum')}${card('Server status', 'What players see', '›', '', '/status')}
     <h3>On your phone</h3><p class="dim">Use your browser's "Add to Home Screen" to open this page like an app.</p>
     <h3>Account</h3><button id="out">Log out</button>`;
@@ -258,10 +421,14 @@ async function route() {
     }
     $('tabs').hidden = false;
     const at = tab === 'player' ? 'players' : tab;
-    document.querySelectorAll('#tabs a').forEach((a) => (a.getAttribute('href') === `#${at}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+    const lit = at === 'threads' || at === 'log' ? 'more' : at;
+    document.querySelectorAll('#tabs a').forEach((a) => (a.getAttribute('href') === `#${lit}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
     if (at !== 'players') main.className = '';
     if (at === 'players') await players(mine, Number(id ?? 0));
+    else if (at === 'chat') await chat(mine);
     else if (at === 'reports') showReports();
+    else if (at === 'threads') await threads(mine);
+    else if (at === 'log') await staffLog(mine);
     else if (at === 'more') more();
     else await today(mine);
     scrollTo(0, 0);
