@@ -21,10 +21,12 @@ export const SYSTEM = [
   'The events listed are the only things that happened. Weather and mood may colour them, but do not invent deeds, wounds, people, places, creatures, items, rewards or outcomes, and name no one and nothing that is not in the list.',
   'Do not explain why the fires fail, who is writing this, or how the story ends. Never mention a book, a chronicle, a game, levels of a game system, or yourself.',
   'Reply with the page only: two to four paragraphs, 120 to 220 words, no title, no lists, no markdown.',
+  'For the cadence only, a page in the right voice (its events are not this traveller\'s, so take none of them): "Rain had been at the walls since before dawn when the gate gave you up to the road. You carried a dagger of your own making, crooked in the blade and cold in the hand, and no name that anyone would trouble to remember. It broke you once, and turned back to its long silence as though a leaf had fallen. But you rose from that dark, and went back along the same road with the taste of iron still in your mouth."',
 ].join('\n');
 
 /* The pre-written voice, for when there is no AI. Each line claims only what its fact says; the rest is weather. */
 const OPENINGS = [
+  'Rain had been at the walls since before dawn, and the light never properly came. It was no day to be abroad, and you were abroad in it.',
   'The days are short now, and the great hearths of Wyrdmere burn lower than any living soul remembers. Still you went out into it.',
   'Frost lay hard along the road and the dark came early, as it does since the old fires began to fail. None of that kept you indoors.',
   'A smell of wet ash hangs over Wyrdmere, and sensible folk bar their doors before dusk. You were not among them.',
@@ -42,6 +44,7 @@ const PROSE: Record<string, Line[]> = {
     (name, home) => `Long after the smoke of ${home} has washed out of your cloak, you will remember ${name}, and that you saw it through to the end.`,
   ],
   boss: [
+    (foe) => `When ${foe} came down at last, the quiet after it was so deep that you could hear your own blood, and you stood a long while in it before you turned for the road.`,
     (foe) => `Then came ${foe}, a name that folk speak low, with their backs to the wall. You stood your ground before it, and when the noise stopped it was you still drawing breath.`,
     (foe) => `Let them argue over it by their dying fires: ${foe} has fallen, and by your hand. The dark is one horror the poorer tonight.`,
   ],
@@ -50,6 +53,7 @@ const PROSE: Record<string, Line[]> = {
     (town) => `${town} rose out of the murk ahead of you, a place you had only heard named. Now your own boots know its ground.`,
   ],
   fell: [
+    (foe) => `${foe} broke you once, and turned back to its own affairs as though a leaf had fallen. But you rose from that dark with the taste of iron still in your mouth.`,
     (foe) => `It was not all triumph. ${foe} put you down in the dirt, and the world went black and very quiet. You woke with the taste of it still in your mouth.`,
     (foe) => `${foe} got the better of you, and you learned again how cheaply a life is spent out here. You rose, colder than before, and did not speak of it.`,
   ],
@@ -63,6 +67,8 @@ const PROSE: Record<string, Line[]> = {
   ],
   finale: [() => 'And then the last great work of Wyrdmere was done, and done by you, when there was hardly light enough left to do it in.'],
 };
+const COURT = 'E00';
+const COURT_LINE = 'The gate of the courtyard gave you up to the road at last. You carried a tin dagger of your own making, crooked in the blade and cold in the hand, and no name that anyone beyond that gate would yet trouble to remember.';
 /** The same words for the same thing every time, different words for different things. */
 const pick = <T>(list: T[], seed: string) => list[[...seed].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % list.length]!;
 
@@ -144,6 +150,8 @@ export class Tales {
       const boss = this.game.npcs.some((n) => n.name === f.subject && (n.quest || n.key === 'stone_warden'));
       x = f.subject ? inSentence(f.subject, !boss) : 'another traveller';
     }
+    // leaving the courtyard is the first page most players will read
+    if (f.kind === 'quest' && f.subject === COURT) return COURT_LINE;
     // a line may open a sentence with a name's "a" or "the"
     return pick(lines, `${f.kind}:${f.subject}`)(x, y).replace(/(^|[.!?] )(\p{Ll})/gu, (_, gap: string, c: string) => gap + c.toUpperCase());
   }
