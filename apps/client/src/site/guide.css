@@ -79,3 +79,4 @@
  .quests td::before{content:attr(data-h) ': ';color:var(--dim)}
 }
 .whips{list-style:none;padding:0;margin:0}.whips li{margin:8px 0}.whips small{color:var(--dim)}
+.all-quests summary{cursor:pointer;color:var(--gold2);font-weight:700;padding:10px 0;min-height:44px}
