@@ -13,6 +13,8 @@ const Env = z.object({
   SMTP_URL: z.string().url(),
   /** Where to write when errors pile up. Unset, nothing is sent. */
   ALERT_EMAIL: z.string().email().optional(),
+  /** Where the website's help form is sent. */
+  SUPPORT_EMAIL: z.string().email().default('support@wyrdmere.co.uk'),
   MAIL_FROM: z.string().default('Wyrdmere <no-reply@wyrdmere.co.uk>'),
   ACCESS_TOKEN_TTL_S: z.coerce.number().int().default(900),
   REFRESH_TOKEN_TTL_S: z.coerce.number().int().default(60 * 60 * 24 * 30),

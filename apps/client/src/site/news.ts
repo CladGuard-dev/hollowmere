@@ -3,6 +3,8 @@
 export interface Post { title: string; kind: string; date: string; image: string; alt: string; text: string; /** Last day it is shown, for events that end. */ until?: string }
 
 export const NEWS: Post[] = [
+  { title: 'Help and support', kind: 'Website', date: '2026-12-24', image: '/site/shot-inn.webp', alt: 'The inside of an inn beside the fire', text: 'A new Help page answers common problems and lets you send us a message, signed in or not.' },
+  { title: 'Guide and wiki in one', kind: 'Website', date: '2026-12-24', image: '/site/shot-capital.webp', alt: 'The walled city of Varnholt', text: 'The guide and the new wiki are one: how to play at the front, then a page for every skill, item, creature, quest, person and place.' },
   { title: 'Your spellbook at a glance', kind: 'Playability update', date: '2026-12-24', image: '/site/news-magic.webp', alt: 'A mage with a fire staff among the trees', text: 'The Spells tab is now one grid of icons, with travel at the top. Tap a place or a spell to cast it. Press and hold, or point with a mouse, to see what it costs and why it is locked.' },
   { title: 'The Wyrdmere Wiki', kind: 'Website', date: '2026-12-24', image: '/site/shot-capital.webp', alt: 'The walled city of Varnholt', text: 'A new wiki on this site has a page for every skill, item, creature, quest, person and place, written from the game itself.' },
   { title: 'A bigger map and a compass', kind: 'Playability update', date: '2026-12-24', image: '/site/news-map.webp', alt: 'The world map of Wyrdmere around Hollowmere', text: 'The Map tab now opens the world map full screen. A compass beside the small map shows which way is north, and pressing it turns your view north.' },
