@@ -153,6 +153,7 @@ try {
   }
   console.log(`✓ bought ${wares.join(', ')}`);
   await close();
+  if (!(await page.isVisible('#fairhud'))) await page.click('#objtoggle'); // a phone folds the fair's card under the objective
   await page.click('#fairhud');
   await shot('phone_7_journal');
   await close();

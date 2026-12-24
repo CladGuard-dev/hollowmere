@@ -37,12 +37,14 @@ try {
   const { spawn: village } = new World();
   execFileSync('psql', [process.env.DATABASE_URL, '-qtAc', `DELETE FROM character_deeds WHERE deed = 'E00'; UPDATE characters SET x = ${village.x}, y = ${village.y}`]);
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
-  const pages = [];
+  const pages = [], t0 = Date.now(), took = () => `${Math.round((Date.now() - t0) / 1000)}s`;
   for (const u of users) {
     const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
     page.setDefaultTimeout(300_000); // slow machines (software rendering) need far longer than the 30s default
     page.setDefaultNavigationTimeout(600_000);
     allPages.push(page);
+    // Kept for the failure report: the longest the page went without drawing, and whether it eased its graphics.
+    await page.addInitScript(() => { const seen = (window.__draw = { longest: 0, at: 0, eased: null }); let last; const f = (t) => { if (last !== undefined && t - last > seen.longest) Object.assign(seen, { longest: Math.round(t - last), at: Math.round(t) }); if (seen.eased === null && document.getElementById('chatlog')?.textContent.includes('Graphics eased')) seen.eased = Math.round(t); last = t; requestAnimationFrame(f); }; requestAnimationFrame(f); });
     page.on('console', (m) => { if (m.type() === 'error') console.error('console:', m.text()); });
     page.on('pageerror', (e) => { console.error('page error:', e.message, (e.stack||'').split('\n').slice(0,4).join(' | ')); failed = true; });
     await page.goto(`http://localhost:${WEB_PORT}/play.html`, { waitUntil: 'domcontentloaded' }); // 'load' can stall for minutes under software rendering once the first page is rendering; DCL is enough — the steps below wait for the game itself
@@ -51,10 +53,13 @@ try {
     await page.click('#do-login');
     await page.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG?.online(), null, { timeout: 300_000 });
     pages.push(page);
+    console.log(`  in the world after ${took()}`);
   }
   const [a, b] = pages;
-  await b.waitForFunction(() => document.getElementById('chatlog').textContent.includes('You play as a Lone Hearth'), null, { timeout: 10_000 });
+  const asked = Date.now();
+  await b.waitForFunction(() => document.getElementById('chatlog').textContent.includes('You play as a Lone Hearth'), null, { timeout: 120_000 });
   console.log('✓ the account mode chosen at sign-up reaches the game');
+  console.log(`  read in ${Date.now() - asked} ms; drawing`, JSON.stringify(await Promise.all(pages.map((pg) => pg.evaluate(() => window.__draw)))));
   await a.waitForFunction((n) => globalThis.HOLLOWMERE_DEBUG.remotes().some((r) => r.name === n), users[1].name, { timeout: 15_000 });
   console.log('✓ player A sees player B');
   const [bx, by] = await b.evaluate(() => globalThis.HOLLOWMERE_DEBUG.pos());
@@ -107,17 +112,24 @@ try {
     await wield(key);
     await inHand(key);
     console.log(`✓ player A sees the ${key} in player B's hand`);
-    const spot = await b.evaluate((t) => globalThis.HOLLOWMERE_DEBUG.nearest(t), thing);
-    // A comes to watch, far enough off not to be in the way
-    const at = [spot % 2560, Math.floor(spot / 2560)];
-    await a.evaluate(([x, y]) => globalThis.HOLLOWMERE_DEBUG.walkTo(x, y + 4), at);
-    await a.waitForFunction(([x, y]) => { const p = globalThis.HOLLOWMERE_DEBUG.pos(); return Math.hypot(p[0] - x, p[1] - y) < 9; }, at, { timeout: 120_000 });
-    // a single blow may use the thing up, so both windows are watching before it starts
-    const seeA = a.waitForFunction(([n, s, k]) => { const w = globalThis.HOLLOWMERE_DEBUG.work(n); return w.skill === s && w.tool === k && w.posed; }, [bree, skill, key], { timeout: 180_000, polling: 100 });
-    const seeB = b.waitForFunction((s) => { const w = globalThis.HOLLOWMERE_DEBUG.work(); return w.skill === s && w.posed; }, skill, { timeout: 180_000, polling: 100 });
-    const shown = seeA.then(() => a.screenshot({ path: `/tmp/t/${shot}` }));
-    await b.evaluate((i) => globalThis.HOLLOWMERE_DEBUG.use(i), spot);
-    await Promise.all([shown, seeB]);
+    // a single blow may use the thing up, and on a slow machine that can be over before A draws it,
+    // so B tries again with whatever is nearest then
+    for (let attempt = 1; ; attempt++) {
+      const spot = await b.evaluate((t) => globalThis.HOLLOWMERE_DEBUG.nearest(t), thing);
+      // A comes to watch, far enough off not to be in the way
+      const at = [spot % 2560, Math.floor(spot / 2560)];
+      await a.evaluate(([x, y]) => globalThis.HOLLOWMERE_DEBUG.walkTo(x, y + 4), at);
+      await a.waitForFunction(([x, y]) => { const p = globalThis.HOLLOWMERE_DEBUG.pos(); return Math.hypot(p[0] - x, p[1] - y) < 9; }, at, { timeout: 120_000 });
+      // both windows are watching before it starts
+      const seeA = a.waitForFunction(([n, s, k]) => { const w = globalThis.HOLLOWMERE_DEBUG.work(n); return w.skill === s && w.tool === k && w.posed; }, [bree, skill, key], { timeout: 60_000, polling: 50 });
+      const seeB = b.waitForFunction((s) => { const w = globalThis.HOLLOWMERE_DEBUG.work(); return w.skill === s && w.posed; }, skill, { timeout: 60_000, polling: 50 });
+      const shown = seeA.then(() => a.screenshot({ path: `/tmp/t/${shot}` }));
+      await b.evaluate((i) => globalThis.HOLLOWMERE_DEBUG.use(i), spot);
+      const caught = (await Promise.allSettled([shown, seeB])).find((r) => r.status === 'rejected');
+      if (!caught) break;
+      if (attempt === 5) throw caught.reason;
+      console.log(`  (the ${skill} was missed, trying again)`);
+    }
     console.log(`✓ both see player B at work: ${skill}`);
     // walking away ends it for both
     const [x, y] = await b.evaluate(() => globalThis.HOLLOWMERE_DEBUG.pos());
@@ -159,7 +171,9 @@ try {
 } catch (e) {
   failed = true;
   console.error('✗', e.message.split('\n')[0]);
-  for (const [i, pg] of allPages.entries()) { try { await pg.screenshot({ path: `/tmp/t/fail${i}.png` }); console.error('state', i, await pg.evaluate(() => ({ online: globalThis.HOLLOWMERE_DEBUG?.online?.(), note: document.querySelector('#login .note')?.textContent, net: document.getElementById('netst')?.textContent, log: document.getElementById('chatlog')?.textContent.slice(-200) }))); } catch (err) { console.error('shot failed', err.message); } }
+  for (const [i, pg] of allPages.entries()) { try { await pg.screenshot({ path: `/tmp/t/fail${i}.png` }); console.error('state', i, await pg.evaluate(() => ({ online: globalThis.HOLLOWMERE_DEBUG?.online?.(), note: document.querySelector('#login .note')?.textContent, net: document.getElementById('netst')?.textContent, log: document.getElementById('chatlog')?.textContent.slice(-200), canvas: document.getElementById('cv')?.width })));
+    // how long this window takes to draw: a slow runner fails here by time alone
+    console.error('frames', i, JSON.stringify(await pg.evaluate(() => new Promise((r) => { const at = []; const f = (t) => { at.push(t); if (at.length < 6) requestAnimationFrame(f); else r(at.slice(1).map((v, k) => Math.round(v - at[k]))); }; requestAnimationFrame(f); })))); } catch (err) { console.error('shot failed', err.message); } }
 } finally {
   cleanup();
 }
