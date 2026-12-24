@@ -33,7 +33,7 @@ export const ClientPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('pickup'), seq, groundId: id }),
   z.object({ t: z.literal('make'), seq, recipe: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40) }),
   /** Player-to-player trading: request/accept/decline, offer a pack slot, remove an offered stack, confirm or cancel. */
-  z.object({ t: z.literal('trade'), seq, action: z.enum(['request', 'accept', 'decline', 'offer', 'remove', 'confirm', 'cancel']), target: id.optional(), slot: z.number().int().min(0).max(27).optional(), qty: z.number().int().min(1).max(2_147_483_647).optional(), index: z.number().int().min(0).max(27).optional() }),
+  z.object({ t: z.literal('trade'), seq, action: z.enum(['request', 'accept', 'decline', 'offer', 'remove', 'confirm', 'cancel']), target: id.optional(), slot: z.number().int().min(0).max(27).optional(), qty: z.number().int().min(1).max(2_147_483_647).optional(), index: z.number().int().min(0).max(27).optional(), rev: z.number().int().min(0).optional() }),
   /** Open a shop (at its anchor), or buy stock / sell a pack slot while one is open. */
   z.object({ t: z.literal('shop'), seq, action: z.enum(['open', 'buy', 'sell']), shop: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40).optional(), item: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40).optional(), slot: z.number().int().min(0).max(27).optional(), qty: z.number().int().min(1).max(10_000).optional() }),
   /** Player listings on the Exchange board: list a pack slot for sale, buy a listing, take a listing down, or collect sale coins. */
@@ -132,7 +132,7 @@ export const ServerPacket = z.discriminatedUnion('t', [
    */
   z.object({ t: z.literal('shots'), list: z.array(z.tuple([z.union([z.literal(0), z.literal(1)]), id, z.union([z.literal(0), z.literal(1)]), id, z.enum(['arrow', 'bolt', 'magic', 'fire', 'water', 'air', 'earth'])])) }),
   /** A trade with another player: both offers as [item, qty] lists and who has confirmed. */
-  z.object({ t: z.literal('trade'), state: z.enum(['requested', 'open', 'done', 'cancelled', 'declined']), partner: z.string(), partnerId: id, you: z.array(z.tuple([z.string(), z.number().int()])), them: z.array(z.tuple([z.string(), z.number().int()])), youOk: z.boolean(), themOk: z.boolean() }),
+  z.object({ t: z.literal('trade'), state: z.enum(['requested', 'open', 'done', 'cancelled', 'declined']), partner: z.string(), partnerId: id, you: z.array(z.tuple([z.string(), z.number().int()])), them: z.array(z.tuple([z.string(), z.number().int()])), youOk: z.boolean(), themOk: z.boolean(), rev: z.number().int().optional(), hold: z.number().int().optional() }),
   /** Server-judged achievements: every unlocked key and the player's Favour. Sent on join and on each unlock. */
   z.object({ t: z.literal('achievements'), unlocked: z.array(z.string()), favour: z.number().int() }),
   /** The deeds this character has taken on or finished, the Renown they add up to, and what the bank holds that a deed might ask for. */

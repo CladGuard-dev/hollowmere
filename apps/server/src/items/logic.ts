@@ -100,6 +100,11 @@ export function takeQty(c: Containers, slot: number, qty: number): Stack {
   return { item: s.item, qty: n };
 }
 
+/** Refuses if a slot no longer holds what the request was checked against. Call it inside the change itself. */
+export function holds(c: Containers, slot: number, item: string) {
+  if (c.inventory[slot]?.item !== item) throw new ItemError('moved', 'That is no longer there.');
+}
+
 export function takeSlot(c: Containers, slot: number): Stack {
   const s = c.inventory[slot];
   if (!s) throw new ItemError('empty_slot', 'There is nothing there.');

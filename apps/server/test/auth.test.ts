@@ -157,4 +157,11 @@ describe('health', () => {
     const r = await ctx.app.inject({ method: 'GET', url: '/healthz' });
     expect(r.json()).toMatchObject({ ok: true, db: true, redis: true });
   });
+  it('counts every wrong password toward the lock', async () => {
+    const u = await registerVerified();
+    const rs = await Promise.all(Array.from({ length: 30 }, () => ctx.app.inject({ method: 'POST', url: '/auth/login', payload: { email: u.email, password: 'wrong password!!' } })));
+    expect(rs.filter((r) => r.statusCode === 401).length).toBeLessThanOrEqual(8);
+    const r = await ctx.app.inject({ method: 'POST', url: '/auth/login', payload: { email: u.email, password: u.password } });
+    expect(r.json()).toMatchObject({ error: 'locked' });
+  });
 });
