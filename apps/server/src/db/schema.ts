@@ -391,3 +391,13 @@ export const worldNews = pgTable('world_news', {
   characterId: integer('character_id').references(() => characters.id, { onDelete: 'set null' }),
   at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index('world_news_at_idx').on(t.at)]);
+
+/** Each day's errands and the reason told for each, the same for everyone. */
+export const dailyErrands = pgTable('daily_errands', {
+  day: text('day').notNull(),
+  slot: integer('slot').notNull(),
+  item: text('item').notNull(),
+  home: text('home').notNull(),
+  story: text('story').notNull(),
+  ai: boolean('ai').notNull().default(false),
+}, (t) => [primaryKey({ columns: [t.day, t.slot] })]);

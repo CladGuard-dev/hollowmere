@@ -12,6 +12,7 @@ import type { Magic } from './magic.js';
 import type { Finale } from './finale.js';
 import type { Tales } from './tales.js';
 import type { News } from './news.js';
+import type { Errands } from './errands.js';
 import { createMemoryProgress, type ProgressService } from './progress.js';
 import { createMemoryFarming, type FarmingService } from './farming.js';
 import { createMemoryDeeds, type DeedRow, type DeedService } from './deeds.js';
@@ -143,6 +144,8 @@ export class Gameplay {
   tales: Tales | null = null;
   /** The town crier (engine/news.ts). Null in tests that do not need it. */
   news: News | null = null;
+  /** The daily errands (engine/errands.ts). */
+  errands: Errands | null = null;
   /** Keeps the ground and the brokers through a restart. Null in tests and offline tooling. */
   worldStore: WorldStore | null = null;
   private pending = new Set<Promise<unknown>>();
@@ -516,6 +519,7 @@ export class Gameplay {
       }
       // off the player's queue: a page can take a while, and nothing else should wait for it
       case 'tale': return void (this.tales && this.bg(p, this.tales.open(p, d)));
+      case 'errands': return this.errands ? this.bg(p, this.queue(p, d, () => pk.hand === undefined ? this.errands!.send(p, d) : this.errands!.hand(p, d, pk.day ?? 0, pk.hand))) : undefined;
       case 'crier': return this.news ? this.bg(p, this.queue(p, d, () => this.news!.setQuiet(p, d, pk.quiet))) : undefined;
       case 'renown': return this.bg(p, this.queue(p, d, async () => {
         await Perks.renownAction(this.perkHost(p, d), p, pk.action);
@@ -1701,7 +1705,19 @@ export class Gameplay {
     p.send({ t: 'deeds', renown: this.renownOf(d), bank: [...bank], list });
   }
 
-  private npcBeside(p: PlayerState, npc: string, home: string) {
+  /** An errand handed in: the goods go, the pay comes and it is marked done, all in one transaction. */
+  async errandReward(p: PlayerState, d: PlayerData, e: { item: string; n: number; coins: number; xp: number; skill: string }, mark: Record<string, number>) {
+    const set = new Map<string, number>();
+    const paid = await this.settle(p, d, { coins: e.coins, items: [], xp: [[e.skill, e.xp]], favour: 1, reason: 'quest', handOver: (c) => L.removeFromInventory(c, e.item, e.n) }, async (tx) => {
+      for (const [key, value] of Object.entries(mark)) set.set(key, await this.progress.addCounter(d.characterId, key, value - (d.counters.get(key) ?? 0), tx));
+    });
+    for (const [key, value] of set) d.counters.set(key, value);
+    await this.announceXp(p, d, paid);
+    this.say(p, `Errand done: +${e.coins} coins, +${e.xp} ${e.skill} xp, +1 Favour.`, 'level');
+    this.sendQuests(p, d);
+  }
+
+  npcBeside(p: PlayerState, npc: string, home: string) {
     for (let y = p.y - 4; y <= p.y + 4; y++) for (let x = p.x - 4; x <= p.x + 4; x++) {
       const o = this.world.object(x, y);
       if (o?.t === 'npc' && o.k === npc && o.home === home) return true;

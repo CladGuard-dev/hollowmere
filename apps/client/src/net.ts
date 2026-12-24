@@ -181,6 +181,7 @@ export const NET = {
   talk(npc: string, home?: string) { send({ t: 'talk', seq: ++seq, npc, ...(home ? { home } : {}) }); },
   warden(act: 'open' | 'take' | 'cancel' | 'skip' | 'block' | 'unblock', master?: string, key?: string) { send({ t: 'warden', seq: ++seq, act, ...(master ? { master } : {}), ...(key ? { key } : {}) }); },
   tale() { send({ t: 'tale', seq: ++seq }); },
+  errands(hand?: number, day?: number) { send({ t: 'errands', seq: ++seq, ...(hand === undefined ? {} : { hand, day }) }); },
   crier(quiet: boolean) { send({ t: 'crier', seq: ++seq, quiet }); },
   deed(id?: string) { send({ t: 'deed', seq: ++seq, ...(id ? { id } : {}) }); },
   inn(action: 'rest' | 'minnow' | 'pike' | 'hearthstone' | 'tome') { send({ t: 'inn', seq: ++seq, action }); },
