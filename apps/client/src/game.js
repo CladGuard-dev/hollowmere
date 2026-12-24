@@ -3020,7 +3020,7 @@ function loginView(view,note){const L=$('login');L.classList.add('open');soundBu
   const n=L.querySelector('.note');
   const run=async(fn,btn)=>{if(loginBusy)return;loginBusy=true;if(btn)btn.disabled=true;n.textContent='One moment…';
     try{await fn()}catch(e){n.textContent=e instanceof TypeError?'Could not reach the server. Check your connection and try again.':e.message;
-      if(e.code==='email_not_verified'){const email=$('le').value,a=document.createElement('button');a.type='button';a.className='lnk';a.id='go-resend';a.textContent='Send the link again';
+      if(e.code==='bad_credentials'){const email=$('le').value,a=document.createElement('button');a.type='button';a.className='lnk';a.id='go-resend';a.textContent='Send the confirmation link again';
         a.onclick=()=>run(async()=>{await NET.resend(email);n.textContent='A new link is on its way. Check your email.'},a);n.append(document.createElement('br'),a)}}
     loginBusy=false;if(btn)btn.disabled=false};
   const go=(id,to)=>{const b=$(id);if(b)b.onclick=()=>{loginView(to);L.querySelector('h2')?.focus()}};

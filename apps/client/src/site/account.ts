@@ -64,8 +64,8 @@ onSubmit('f-signin', async (form) => {
   setSession(r.accessToken);
   $('hello').focus();
 }, (form, e) => {
-  if (e instanceof ApiError && e.code === 'email_not_verified') {
-    const a = Object.assign(document.createElement('a'), { href: '#resend', textContent: 'Send the link again' });
+  if (e instanceof ApiError && e.code === 'bad_credentials') {
+    const a = Object.assign(document.createElement('a'), { href: '#resend', textContent: 'Send the confirmation link again' });
     form.querySelector('.note')!.append(' ', a);
   }
 });
