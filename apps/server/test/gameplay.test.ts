@@ -500,10 +500,10 @@ describe('trading', () => {
     await gp.idle();
     expect(a.has('ash_logs')).toBe(0); // in escrow, out of the pack
     expect(b.last('trade')?.them).toEqual([['ash_logs', 2]]);
-    gp.handle(a.p, { t: 'trade', seq: 3, action: 'confirm' });
+    gp.handle(a.p, { t: 'trade', seq: 3, action: 'confirm', rev: a.last('trade')!.rev });
     await gp.idle();
     expect(a.has('tin_dagger')).toBe(0); // nothing is delivered until both confirm
-    gp.handle(b.p, { t: 'trade', seq: 3, action: 'confirm' });
+    gp.handle(b.p, { t: 'trade', seq: 3, action: 'confirm', rev: b.last('trade')!.rev });
     await gp.idle();
     expect(a.has('tin_dagger')).toBe(1);
     expect(a.has('ash_logs')).toBe(0);

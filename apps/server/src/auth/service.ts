@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql, or, lte } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { COURT_DEED } from '@hollowmere/game-data';
 import { isReservedName, xpForLevel, type AccountMode, type Look } from '@hollowmere/shared';
@@ -110,14 +110,24 @@ export function createAuthService(d: AuthDeps) {
       }
       if (a.lockedUntil && a.lockedUntil > new Date()) throw new AuthError(429, 'locked', 'Too many failed attempts. Try again in a few minutes.');
       if (a.bannedUntil && a.bannedUntil > new Date()) throw new AuthError(403, 'banned', 'This account is banned.');
+      // Each try is counted, in one statement, before the password is looked at.
+      const [counted] = await d.db.update(accounts).set({ failedLogins: sql`${accounts.failedLogins} + 1` })
+        .where(and(eq(accounts.id, a.id), or(isNull(accounts.lockedUntil), lte(accounts.lockedUntil, new Date())))).returning({ tries: accounts.failedLogins });
+      const lock = async () => {
+        const done = await d.db.update(accounts).set({ failedLogins: 0, lockedUntil: new Date(Date.now() + LOCK_MINUTES * 60_000) })
+          .where(and(eq(accounts.id, a.id), or(isNull(accounts.lockedUntil), lte(accounts.lockedUntil, new Date())))).returning({ id: accounts.id });
+        if (done.length) await audit(d.db, 'account.locked', { target: String(a.id), data: { ip: meta.ip } });
+      };
+      if (!counted || counted.tries > MAX_FAILED) {
+        if (counted) await lock();
+        throw new AuthError(429, 'locked', 'Too many failed attempts. Try again in a few minutes.');
+      }
       if (!(await verifyPassword(a.passwordHash, input.password))) {
-        const failed = a.failedLogins + 1;
-        await d.db.update(accounts).set({ failedLogins: failed >= MAX_FAILED ? 0 : failed, lockedUntil: failed >= MAX_FAILED ? new Date(Date.now() + LOCK_MINUTES * 60_000) : null }).where(eq(accounts.id, a.id));
-        if (failed >= MAX_FAILED) await audit(d.db, 'account.locked', { target: String(a.id), data: { ip: meta.ip } });
+        if (counted.tries >= MAX_FAILED) await lock();
         throw new AuthError(401, 'bad_credentials', 'Email or password is wrong.');
       }
+      await d.db.update(accounts).set({ failedLogins: 0, lockedUntil: null }).where(eq(accounts.id, a.id));
       if (!a.emailVerifiedAt) throw new AuthError(403, 'email_not_verified', 'Confirm your email before logging in. We can send the link again.');
-      if (a.failedLogins) await d.db.update(accounts).set({ failedLogins: 0, lockedUntil: null }).where(eq(accounts.id, a.id));
       const r = await issue(a.id, randomUUID(), meta);
       return { accessToken: await access(a.id), refreshToken: r.token, refreshExpiresAt: r.expiresAt };
     },
