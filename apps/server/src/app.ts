@@ -46,6 +46,7 @@ import { createWorldStore } from './engine/worldStore.js';
 import { rateStore } from './ops/rate-store.js';
 import { safeError } from './ops/safe-log.js';
 import { errorAlerts } from './ops/alerts.js';
+import { CLEAN_EVERY_MS, cleanUp } from './ops/cleanup.js';
 import { createItemService } from './items/service.js';
 import { createAccessCheck } from './auth/access.js';
 import { createReportsService } from './forum/reports.js';
@@ -126,6 +127,10 @@ export async function buildApp(cfg: Config) {
   gameplay.tradeLog = createTradeLog(db);
   // a hint on a screen is not worth refusing to start over
   await gameplay.tradeLog.load().catch((err: unknown) => app.log.error({ err }, 'last trade prices unreadable'));
+  const tidy = () => void cleanUp(db).catch((err: unknown) => app.log.error({ err }, 'the daily clean-up failed'));
+  tidy();
+  const tidying = setInterval(tidy, CLEAN_EVERY_MS).unref();
+  app.addHook('onClose', async () => clearInterval(tidying));
   gameplay.worldStore = createWorldStore(db);
   // like the trade prices: worth having, not worth refusing to start over
   await gameplay.restoreWorld().catch((err: unknown) => app.log.error({ err }, 'the saved world could not be read'));
