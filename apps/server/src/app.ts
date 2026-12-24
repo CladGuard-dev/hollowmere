@@ -75,7 +75,7 @@ export async function buildApp(cfg: Config) {
   const app = Fastify({ logger: cfg.NODE_ENV === 'test' ? false : logger as object, trustProxy: false, bodyLimit: 16 * 1024 });
   const { db, close: closeDb } = createDb(cfg.DATABASE_URL);
   // Redis only holds rate-limit counters, so losing it must never take the game down. Commands fail
-  // fast (and the limiter then lets requests through) while ioredis keeps reconnecting.
+  // fast (and the limiter then counts in memory) while ioredis keeps reconnecting.
   const redis = new Redis(cfg.REDIS_URL, { maxRetriesPerRequest: 2, enableOfflineQueue: false, lazyConnect: true, commandTimeout: 1_000, connectTimeout: 5_000 });
   let redisLoggedAt = 0;
   redis.on('error', (err) => {
