@@ -1,4 +1,5 @@
 import type { GameData } from '@hollowmere/game-data';
+import { BALANCE } from '@hollowmere/shared';
 
 /*
  * Pricing for the Grand Trade Exchange broker.
@@ -9,11 +10,11 @@ import type { GameData } from '@hollowmere/game-data';
  * always pays the spread:
  *
  *   buying:  cost of a unit = ceil(value × d × 1.1), then d := min(MAX, d × STEP)
- *   selling: d := max(MIN, d / STEP), then pay for the unit = min(cap, floor(value × d × 0.9))
+ *   selling: d := max(MIN, d / STEP), then pay for the unit = min(cap, floor(value × d × BID_RATE))
  *
- * MIN is above 0.9 / 1.1 on purpose. Drift eases back to par with time, so anything lower
+ * MIN is above BID_RATE / 1.1 on purpose. Drift eases back to par with time, so anything lower
  * would let a player buy in a slump, wait, and sell the same goods back at a profit.
- * With MIN × 1.1 ≥ 0.9 the cheapest the broker ever sells is at least what it pays at par.
+ * With MIN × 1.1 ≥ BID_RATE the cheapest the broker ever sells is at least what it pays at par.
  * Only other players' buying can lift its bid above that.
  *
  * `cap` keeps the broker's bid under the price any fixed-price shop sells the item for,
@@ -23,7 +24,7 @@ export const DRIFT_STEP = 1.004;
 export const DRIFT_MIN = 0.82;
 export const DRIFT_MAX = 2;
 export const ASK_RATE = 1.1;
-export const BID_RATE = 0.9;
+export const BID_RATE = BALANCE.brokerBidRate;
 /** Share of the gap to par closed per minute, and the most closed in one go. */
 const DECAY_PER_MIN = 0.03;
 const DECAY_CAP = 0.6;

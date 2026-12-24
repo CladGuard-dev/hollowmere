@@ -113,13 +113,13 @@ describe('requests that follow a move in the pack', () => {
 describe('places on the board', () => {
   it('are counted one listing at a time', async () => {
     const at = board();
-    const a = await spawn(at.stand, Array.from({ length: 8 }, () => ['tin_bar', 1] as [string, number]));
+    const a = await spawn(at.stand, Array.from({ length: 8 }, () => ['tin_shortsword', 1] as [string, number]));
     await a.h({ t: 'interact', objectId: at.tile, option: 0 });
     for (let slot = 0; slot < 8; slot++) a.send({ t: 'market', action: 'list', slot, qty: 1, price: 10 });
     await settle();
     await settle();
     expect(a.last('listings')!.mine.length).toBe(3);
-    expect(a.count('tin_bar')).toBe(5);
+    expect(a.count('tin_shortsword')).toBe(5);
   });
 });
 

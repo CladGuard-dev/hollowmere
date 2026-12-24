@@ -1,3 +1,4 @@
+import { BALANCE } from '@hollowmere/shared';
 import { magicItems, magicNodes, magicRecipes } from './magic.js';
 import type { z } from 'zod';
 import type { Achievement, Crop, Item, Npc, Quest, ResourceNode, Recipe, Shop, Skill, SkillActivity, TaskTemplate } from './schema.js';
@@ -282,7 +283,7 @@ export const quests: In<typeof Quest>[] = [
     { text: 'Bring the pelts to a Reeve', check: { kind: 'deliver', npc: 'reeve', items: [{ item: 'wolfpelt_hide', qty: 4 }] }, lines: ['The Reeve turns a pelt over in his hands. "Four thornwolves. You will do."', '"The Captain commands the guard in the city. She has been hunting the Warden for weeks. Tell her I sent you — and take this for the road."'], reward: { coins: 250, favour: 2 } },
     { chapter: 'Chapter 3: The Sunken Warden', text: 'Meet a Captain in the city', check: { kind: 'talk', npc: 'captain' }, lines: ['"The Reeve sent you? Good. I need fighters, not farmers."', '"The Stone Warden squats in Warden\'s Hollow with Hollowmere\'s ember burning in its chest."', '"It hits hard. Train up, carry cooked food, wear the best armour you can make. Then take that ember back."', '"And hear me. The Hollow is in the Deepwild. Anyone up there can put a blade in your back, and what you carry is theirs. Bank what you cannot spare."'] },
     { text: 'Defeat the Stone Warden', check: { kind: 'stat', stat: 'kill_stone_warden', gte: 1 } },
-    { text: 'Return to Elder Mabry', check: { kind: 'talk', npc: 'elder' }, lines: ['Mabry: The ember! You brought it home.', 'Mabry: The hearth burns again tonight, and Hollowmere is warm because of you. Whatever Wyrdmere asks of you next, this village is behind you.', "Mabry: I went to write tonight in the keeper's book. There are more gaps in it than there were. If you hear of other fires going cold, ask whose names went out with them."], reward: { coins: 1000, favour: 5 } },
+    { text: 'Return to Elder Mabry', check: { kind: 'talk', npc: 'elder' }, lines: ['Mabry: The ember! You brought it home.', 'Mabry: The hearth burns again tonight, and Hollowmere is warm because of you. Whatever Wyrdmere asks of you next, this village is behind you.', "Mabry: I went to write tonight in the keeper's book. There are more gaps in it than there were. If you hear of other fires going cold, ask whose names went out with them."], reward: { coins: 1000, favour: 5, items: [['wardenfire_blade', 1]] } },
   ] },
 ];
 
@@ -304,7 +305,7 @@ export const taskTemplates: In<typeof TaskTemplate>[] = [
 ];
 
 export const shops: In<typeof Shop>[] = [
-  { key: 'general_store', name: 'General store', buyRate: 0.6, stock: [
+  { key: 'general_store', name: 'General store', buyRate: BALANCE.storeBuyRate, stock: [
     { item: 'tinderbox', price: 5 }, { item: 'small_net', price: 10 }, { item: 'fishing_rod', price: 40 }, { item: 'hammer', price: 15 },
     { item: 'fletching_knife', price: 15 }, { item: 'needle', price: 12 }, { item: 'tallow', price: 8 }, { item: 'tin_axe', price: 30 }, { item: 'tin_pickaxe', price: 30 }, { item: 'tin_harpoon', price: 40 },
     { item: 'chisel', price: 12 }, { item: 'tongs', price: 15 }, { item: 'sickle', price: 15 }, { item: 'minnow', price: 8 }, { item: 'pike', price: 28 },

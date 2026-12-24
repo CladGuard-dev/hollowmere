@@ -8,6 +8,10 @@ import { GameEngine } from '../src/engine/engine.js';
 import { Gameplay, GROUND_PRIVATE_TICKS, GROUND_PUBLIC_TICKS } from '../src/engine/gameplay.js';
 import { createPersistence } from '../src/engine/persistence.js';
 import { createItemService } from '../src/items/service.js';
+import { BALANCE, xpRate } from '@hollowmere/shared';
+
+// making takes time in the game (balance.ts); these tests are about what is made, not how long it takes
+BALANCE.makeTicks = 0;
 
 const data = loadGameData();
 const world = new World();
@@ -265,7 +269,7 @@ describe('whips', () => {
     await gp.idle();
     expect(pl.has('bonespine_whip')).toBe(1);
     expect(pl.has('bonespine_coil') + pl.has('goldplate_bar') + pl.has('ghostwood_logs') + pl.has('wraithsilk_cloth')).toBe(0);
-    expect(pl.got.some((x) => x.t === 'xp' && x.skill === 'crafting' && x.gained === 1500)).toBe(true);
+    expect(pl.got.some((x) => x.t === 'xp' && x.skill === 'crafting' && x.gained === Math.floor(1500 * xpRate('crafting', 55)))).toBe(true);
   });
   it('forges the Stormrune Whip at an anvil and nowhere else', async () => {
     const away = await spawnPlayer(emptyGround(), packFor('make_stormrune_whip'));
@@ -422,8 +426,9 @@ describe('last traded prices at the Exchange', () => {
     expect(pl.last('shop')?.last).toEqual({});
     gp.handle(pl.p, { t: 'shop', seq: 2, action: 'sell', slot: 0, qty: 3 });
     await gp.idle();
-    const gained = pl.has('coins') - (pl.said(/Achievement unlocked/) ? 100 : 0);
-    expect(pl.last('shop')?.last).toEqual({ iron_bar: [Math.round(gained / 3), 'sold', expect.any(Number)] });
+    // the price told is what a unit fetched before the tax
+    const gross = Number(/for (\d+) coins/.exec(pl.got.map((x) => (x.t === 'msg' ? x.text : '')).join(' '))![1]) + Math.floor(3 * data.itemMap.get('iron_bar')!.value * 0.65 * 0.015);
+    expect(pl.last('shop')?.last).toEqual({ iron_bar: [Math.round(gross / 3), 'sold', expect.any(Number)] });
   });
   it('a sale off the players’ board is told at the price it was listed for', async () => {
     const t = besideObject((a) => a === 'board');
@@ -762,5 +767,75 @@ describe('what other players wear', () => {
     await engine.leave(b.p.id);
     await run(1);
     expect(seenGone(a, b.p.id)).toBe(true);
+  });
+});
+
+describe('making things', () => {
+  it('takes time, goes on while the materials last, and stops when the player moves on', async () => {
+    BALANCE.makeTicks = 4;
+    try {
+      const a = besideObject((t) => t === 'anvil');
+      const pl = await spawnPlayer(a.stand, [['hammer', 1], ['tin_bar', 1], ['tin_bar', 1], ['tin_bar', 1]]);
+      const d = gp.data.get(pl.p.id)!;
+      gp.handle(pl.p, { t: 'make', seq: 1, recipe: 'forge_tin_arrowheads' });
+      await gp.idle();
+      expect(pl.has('tin_bar')).toBe(3);
+      await run(6);
+      expect(pl.has('tin_bar')).toBe(2);
+      await run(12);
+      expect(pl.has('tin_bar')).toBe(0);
+      expect(d.action).toBeNull();
+    } finally {
+      BALANCE.makeTicks = 0;
+    }
+  });
+});
+
+describe('where coins go', () => {
+  const exchange = async (inv: [string, number][]) => {
+    const t = besideObject((a) => a === 'booth');
+    const pl = await spawnPlayer(t.stand, inv);
+    gp.handle(pl.p, { t: 'interact', seq: 1, objectId: t.tile, option: 0 });
+    await gp.idle();
+    return pl;
+  };
+
+  it('pays a quarter once a day of full-price selling is done', async () => {
+    const pl = await exchange([['iron_bar', 3]]);
+    const d = gp.data.get(pl.p.id)!;
+    d.counters.set('purse_day', Math.floor(Date.now() / 86_400_000));
+    d.counters.set('purse_sold', gp.fullPurse(d));
+    gp.handle(pl.p, { t: 'shop', seq: 2, action: 'sell', slot: 0, qty: 3 });
+    await gp.idle();
+    expect(pl.said(/merchants now pay 25% of the price/)).toBe(true);
+    expect(pl.last('shop')?.purse).toEqual({ left: 0, share: 0.25 });
+    expect(Number(/for (\d+) coins/.exec(pl.got.map((x) => (x.t === 'msg' ? x.text : '')).join(' '))![1])).toBeLessThan(data.itemMap.get('iron_bar')!.value);
+  });
+
+  it('takes a gift for good and names a rank for it', async () => {
+    const pl = await exchange([['coins', 12_000]]);
+    gp.handle(pl.p, { t: 'shop', seq: 2, action: 'give', coins: 500 });
+    gp.handle(pl.p, { t: 'shop', seq: 3, action: 'give', coins: 10_000 });
+    await gp.idle();
+    expect(pl.has('coins')).toBe(2_000);
+    expect(pl.last('shop')?.patron).toMatchObject({ given: 10_000, rank: 'Almsgiver', next: 50_000 });
+  });
+
+  it('hones only a great weapon, takes the price, and only while the edge holds', async () => {
+    const plain = await exchange([['coins', 20_000]]);
+    gp.handle(plain.p, { t: 'shop', seq: 2, action: 'hone' });
+    await gp.idle();
+    expect(plain.has('coins')).toBe(20_000);
+    const pl = await exchange([['coins', 20_000]]);
+    const d = gp.data.get(pl.p.id)!;
+    d.inv.equipment[0] = { item: 'stormrune_whip', qty: 1 };
+    expect(gp.edge(pl.p.id)).toBe(1);
+    gp.handle(pl.p, { t: 'shop', seq: 2, action: 'hone' });
+    await gp.idle();
+    d.inv.equipment[0] = { item: 'stormrune_whip', qty: 1 }; // the pack is re-read from the store, which this test never wrote to
+    expect(pl.has('coins')).toBe(5_000);
+    expect(gp.edge(pl.p.id)).toBe(1.05);
+    d.counters.set('honed_until', 0);
+    expect(gp.edge(pl.p.id)).toBe(1);
   });
 });

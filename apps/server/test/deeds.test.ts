@@ -12,6 +12,10 @@ import { Gameplay } from '../src/engine/gameplay.js';
 import { createDeedService } from '../src/engine/deeds.js';
 import { createProgressService } from '../src/engine/progress.js';
 import { createItemService } from '../src/items/service.js';
+import { BALANCE } from '@hollowmere/shared';
+
+// making takes time in the game (balance.ts); these tests are about what is made, not how long it takes
+BALANCE.makeTicks = 0;
 
 const data = loadGameData();
 const SKILLS = SkillId.options;
@@ -116,13 +120,13 @@ describe('deeds and renown', () => {
     expect(again.last('deeds')).toMatchObject({ renown: 1, list: [{ id: 'E02', done: true }] });
     expect(again.has('tin_ore')).toBe(0);
     expect(again.has('coins')).toBeGreaterThanOrEqual(coins + 60);
-    expect(xp()).toBe(300);
-    // 300 mining xp can unlock an achievement, which pays Favour; the deed itself pays none.
+    expect(xp()).toBe(150); // quest files say 300, paid at half (balance.ts)
+    // 150 mining xp can unlock an achievement, which pays Favour; the deed itself pays none.
     expect(again.last('quests')!.favour).toBeGreaterThanOrEqual(favour);
     await again.talk('E02');
     await again.talk('E02');
     expect(again.last('deeds')?.renown).toBe(1);
-    expect(xp()).toBe(300);
+    expect(xp()).toBe(150);
     await again.quit();
   });
 
