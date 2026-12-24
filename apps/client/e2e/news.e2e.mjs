@@ -66,7 +66,7 @@ try {
   const check = (ok, what) => { if (!ok) throw new Error(`failed: ${what}`); console.log(`✓ ${what}`); };
 
   // news from somebody else, waiting for whoever arrives next
-  sql(`INSERT INTO world_news (kind, key, subject, at) VALUES ('boss', 'boss:e2e_${id}', 'the Vault Colossus', now()), ('rush', 'rush:e2e_${id}', 'iron bar', now())`);
+  sql(`INSERT INTO world_news (kind, key, subject, at) VALUES ('boss', 'boss:e2e_${id}', 'the Vault Colossus', now()), ('rush', 'rush:e2e_${id}', 'iron bars', now())`);
   page = await open(phone);
   const text = async () => page.evaluate(() => document.body.innerText);
   await page.waitForFunction(() => document.body.innerText.includes('Town Crier:'));

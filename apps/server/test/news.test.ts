@@ -6,7 +6,7 @@ import { createDb } from '../src/db/client.js';
 import { accounts, characterCounters, characterSkills, characters } from '../src/db/schema.js';
 import { GameEngine } from '../src/engine/engine.js';
 import { Gameplay } from '../src/engine/gameplay.js';
-import { CRIER, LINES, News, cry } from '../src/engine/news.js';
+import { CRIER, LINES, News, cry, many } from '../src/engine/news.js';
 import { createNewsStore } from '../src/engine/newsStore.js';
 import { createProgressService } from '../src/engine/progress.js';
 import { createItemService } from '../src/items/service.js';
@@ -76,7 +76,7 @@ describe('town crier', () => {
     expect(hero.got.filter((x) => x.t === 'crier').at(-1)).toEqual({ t: 'crier', quiet: true });
     const later = await traveller();
     expect(naming(hero, later.cried())).toEqual([]);
-    expect(later.cried().join()).toMatch(/[Aa] traveller who would rather not be named/);
+    expect(later.cried().join()).toMatch(/[Oo]ne who would not be named/);
   });
 
   it('forgets news older than a day', async () => {
@@ -100,7 +100,13 @@ describe('town crier', () => {
     then.bought(item.key, 1.7);
     await then.idle();
     expect(listener.cried()).toHaveLength(before + 1);
-    expect(listener.cried().at(-1)!.toLowerCase()).toContain(item.name.toLowerCase());
+    expect(listener.cried().at(-1)!.toLowerCase()).toContain(many(item.name));
+  });
+
+  it('speaks of goods in the plural, and keeps each line short enough for the chat box', () => {
+    expect(['Iron bar', 'Oak Fire Staff', 'Raw pike', 'Iron ore', 'Ash logs', 'Potato', 'Tin Boots', 'Rough gem'].map(many))
+      .toEqual(['iron bars', 'oak fire staves', 'raw pike', 'iron ore', 'ash logs', 'potatoes', 'tin boots', 'rough gems']);
+    for (const line of Object.values(LINES).flat()) expect(line.length).toBeLessThanOrEqual(110);
   });
 
   it('starts every sentence with a capital and fills every gap', () => {

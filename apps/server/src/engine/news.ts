@@ -15,28 +15,40 @@ export const RUSH = 1.5;
 const RUSH_FROM = 20;
 const RECAP = 3;
 const DAY = 24 * 3600_000;
-const UNNAMED = 'a traveller who would rather not be named';
+const UNNAMED = 'one who would not be named';
 
 /* {who} is a name, {what} the boss or the goods. Nothing here says how the story ends. */
 export const LINES: Record<string, string[]> = {
   boss: [
-    'Hear it! {who} has put down {what}, the first ever to do it. Bar your doors a little less tightly tonight.',
-    'News, and grim good news: {what} has fallen for the first time, and it was {who} who felled it.',
-    'Let it be known that {who} stood against {what} and walked away, where none had before.',
-    'Ring nothing, but listen. {who} is the first to bring down {what}. Drink to them quietly.',
+    'Hear it: {who} has laid {what} in the dirt, where all before failed. Bar your doors a little less tonight.',
+    '{what} is down, the first time in any telling. {who} walked back from it. Drink, but quietly.',
+    'Grim good news: {who} has felled {what}, that none had felled before. Something will have noticed.',
+    'Let it be marked that {who} stood against {what}, and only one of them rose again.',
   ],
   cape: [
-    'Hear it! {who} has finished the Chronicle of Wyrdmere, and wears its cape. Stand aside for them.',
-    'Mark this day. {who} has seen the great work through to its end and goes cloaked for it.',
-    'News from Thistlecombe: the Chronicle is finished by {who}, who did not look glad of the telling.',
+    'Hear it: {who} has seen the Chronicle of Wyrdmere to its last line, and wears the cape. Stand aside.',
+    'Mark this night. The great work is done, and {who} goes cloaked for it, and does not look glad.',
+    '{who} has finished what few dared begin, and wears the Chronicle cape. Do not ask the cost.',
   ],
   rush: [
-    'Traders, hear this: the price of {what} has shot up. Everybody wants it and nobody has enough.',
-    'There is a run on the brokers, and the price of {what} is up. Sell what you hoard, or keep your purse shut.',
-    'The Exchange runs hot. The price of {what} is far higher than it ought to be.',
-    'Somebody has been buying without sense, and the price of {what} has bolted.',
+    'Hark, traders: the price of {what} climbs like smoke off a pyre. Somebody is in great need.',
+    'The brokers are smiling, and that is never good. The price of {what} has run wild.',
+    'Coin bleeds at the Exchange. The price of {what} has bolted, and none will say who began it.',
+    'Hoarders, your hour has come. The price of {what} stands far above its wont.',
   ],
 };
+
+/** Goods counted by weight or by the armful, which take no plural. */
+const UNCOUNTED = /(pike|tunny|carp|sturgeon|sweetcorn|coal|ore|leather|cloth|fibre|thread|hide|silk|aether|bloodroot|nightcap|bane|gloomscale)$/;
+/** An item's name as a trader would say it of many: "iron bars", "oak staves", "raw pike". */
+export function many(name: string) {
+  const s = name.toLowerCase();
+  if (s.endsWith('s') || UNCOUNTED.test(s)) return s;
+  if (s.endsWith('staff')) return `${s.slice(0, -2)}ves`;
+  if (/(x|ch|sh)$/.test(s)) return `${s}es`;
+  if (s.endsWith('potato')) return `${s}es`;
+  return `${s}s`;
+}
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -46,7 +58,7 @@ export function cry(news: Pick<Told, 'kind' | 'key' | 'subject' | 'name'>): stri
   if (!lines) return null;
   const line = lines[[...news.key].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % lines.length]!;
   return line.replaceAll('{who}', news.name ?? UNNAMED).replaceAll('{what}', news.subject)
-    .replace(/(^|[.!?:] )(\p{Ll})/gu, (_, gap: string, c: string) => gap + capital(c));
+    .replace(/(^|[.!?] )(\p{Ll})/gu, (_, gap: string, c: string) => gap + capital(c));
 }
 
 export class News {
@@ -92,7 +104,7 @@ export class News {
     const key = `rush:${item}:${new Date(this.now()).toISOString().slice(0, 10)}`;
     if (this.rushed.has(key)) return;
     this.rushed.add(key);
-    this.track(this.publish('rush', key, def.name.toLowerCase(), null));
+    this.track(this.publish('rush', key, many(def.name), null));
   }
 
   /** On arrival: the last day's news, and whether the crier may say this character's name. */
