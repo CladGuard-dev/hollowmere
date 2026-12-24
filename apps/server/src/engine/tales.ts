@@ -20,6 +20,7 @@ export const SYSTEM = [
   'Full, rolling sentences with some weight to them, rich in weather, light, cold, smoke, mud and dread, but always easy to follow. Adult and unsentimental. Never cheerful, never modern, never purple for its own sake.',
   'The events listed are the only things that happened. Weather and mood may colour them, but do not invent deeds, wounds, people, places, creatures, items, rewards or outcomes, and name no one and nothing that is not in the list.',
   'Do not explain why the fires fail, who is writing this, or how the story ends. Never mention a book, a chronicle, a game, levels of a game system, or yourself.',
+  'Where the same foe or place comes up more than once, tell it as one story and do not introduce it twice.',
   'Reply with the page only: two to four paragraphs, 120 to 220 words, no title, no lists, no markdown.',
   'For the cadence only, a page in the right voice (its events are not this traveller\'s, so take none of them): "Rain had been at the walls since before dawn when the gate gave you up to the road. You carried a dagger of your own making, crooked in the blade and cold in the hand, and no name that anyone would trouble to remember. It broke you once, and turned back to its long silence as though a leaf had fallen. But you rose from that dark, and went back along the same road with the taste of iron still in your mouth."',
 ].join('\n');
@@ -45,7 +46,7 @@ const PROSE: Record<string, Line[]> = {
   ],
   boss: [
     (foe) => `When ${foe} came down at last, the quiet after it was so deep that you could hear your own blood, and you stood a long while in it before you turned for the road.`,
-    (foe) => `Then came ${foe}, a name that folk speak low, with their backs to the wall. You stood your ground before it, and when the noise stopped it was you still drawing breath.`,
+    (foe) => `And there was ${foe}, a name that folk speak low, with their backs to the wall. You stood your ground all the same, and when the noise stopped it was you still drawing breath.`,
     (foe) => `Let them argue over it by their dying fires: ${foe} has fallen, and by your hand. The dark is one horror the poorer tonight.`,
   ],
   place: [
@@ -67,6 +68,17 @@ const PROSE: Record<string, Line[]> = {
   ],
   finale: [() => 'And then the last great work of Wyrdmere was done, and done by you, when there was hardly light enough left to do it in.'],
 };
+/* One foe met twice on one page is one story. `foe` reads "the Stone Warden" or "a Field rat". */
+const AGAIN: Record<string, Line> = {
+  /** beaten by it, then it was beaten */
+  revenge: (foe) => `${foe} broke you once, and turned back to its own affairs as though a leaf had fallen. But you rose from that dark, went back with the taste of iron still in your mouth, and did not leave until it was finished.`,
+  /** it was beaten, and another day got the better of you */
+  turned: (foe) => `You had the better of ${foe} once. It was not the end of the matter, for on another day ${foe} put you down in the dirt, and the world went black and very quiet.`,
+  /** never beaten: nearly, and once entirely */
+  hounded: (foe) => `Twice you tested yourself against ${foe}, and it was no kind bargain: once you crept away with scarcely any blood left, and once you did not creep away at all.`,
+};
+const SCRAPE = ' You walked out of it with next to nothing left in you, and you know how near it was.';
+const list = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`);
 const COURT = 'E00';
 const COURT_LINE = 'The gate of the courtyard gave you up to the road at last. You carried a tin dagger of your own making, crooked in the blade and cold in the hand, and no name that anyone beyond that gate would yet trouble to remember.';
 /** The same words for the same thing every time, different words for different things. */
@@ -138,26 +150,60 @@ export class Tales {
       default: return null;
     }
   }
-  /** The same fact as the pre-written page tells it. */
-  private telling(f: Fact): string | null {
-    const lines = PROSE[f.kind];
-    if (!lines || !this.event(f)) return null;
-    let x = f.subject, y = '';
-    if (f.kind === 'quest') { const q = this.game.deedMap.get(f.subject)!; x = q.name; y = q.giver.home; }
-    else if (f.kind === 'level') [x, y] = f.subject.split(' ') as [string, string];
-    else if (f.kind === 'boss') x = inSentence(f.subject, false);
-    else if (f.kind === 'close' || f.kind === 'fell') {
-      const boss = this.game.npcs.some((n) => n.name === f.subject && (n.quest || n.key === 'stone_warden'));
-      x = f.subject ? inSentence(f.subject, !boss) : 'another traveller';
+  private isBoss(name: string) {
+    return this.game.npcs.some((n) => n.name === name && (n.quest || n.key === 'stone_warden'));
+  }
+  /**
+   * The facts as the pre-written page tells them, oldest first. A foe met more than once, several new
+   * places and several level marks are each told once, and no sentence shape is used twice while
+   * another is left.
+   */
+  private telling(facts: Fact[]): string[] {
+    const known = facts.filter((f) => this.event(f));
+    const used = new Set<Line>();
+    const line = (kind: string, seed: string, x = '', y = '') => {
+      const all = PROSE[kind]!, fresh = all.filter((l) => !used.has(l));
+      const chosen = pick(fresh.length ? fresh : all, `${kind}:${seed}`);
+      used.add(chosen);
+      return chosen(x, y);
+    };
+    const told = new Set<Fact>(), out: string[] = [];
+    for (const f of known) {
+      if (told.has(f)) continue;
+      let text: string;
+      if ((f.kind === 'boss' || f.kind === 'fell' || f.kind === 'close') && f.subject) {
+        const same = known.filter((g) => ['boss', 'fell', 'close'].includes(g.kind) && g.subject === f.subject);
+        same.forEach((g) => told.add(g));
+        const foe = inSentence(f.subject, !this.isBoss(f.subject));
+        const at = (kind: string) => same.findIndex((g) => g.kind === kind);
+        const boss = at('boss'), fell = at('fell'), close = at('close');
+        if (boss >= 0 && fell >= 0) text = AGAIN[fell < boss ? 'revenge' : 'turned']!(foe, '') + (close >= 0 ? SCRAPE : '');
+        else if (boss >= 0) text = line('boss', f.subject, foe) + (close >= 0 ? SCRAPE : '');
+        else if (fell >= 0 && close >= 0) text = AGAIN.hounded!(foe, '');
+        else text = line(f.kind, f.subject, foe);
+      } else if (f.kind === 'place' || f.kind === 'level') {
+        const same = known.filter((g) => g.kind === f.kind);
+        same.forEach((g) => told.add(g));
+        if (same.length === 1) {
+          const [x, y] = f.kind === 'level' ? f.subject.split(' ') : [f.subject];
+          text = line(f.kind, f.subject, x, y);
+        } else if (f.kind === 'place') {
+          text = `Your road took you to ${list(same.map((g) => g.subject))}, each for the first time, and each as grudging of its welcome as the last.`;
+        } else {
+          text = `Long, thankless hours have left their mark: ${list(same.map((g) => { const [skill, level] = g.subject.split(' '); return `your ${skill} now stands at ${level}`; }))}.`;
+        }
+      } else if (f.kind === 'quest' && f.subject === COURT) text = COURT_LINE; // the first page most players will read
+      else if (f.kind === 'quest') { const q = this.game.deedMap.get(f.subject)!; text = line('quest', f.subject, q.name, q.giver.home); }
+      else if (f.kind === 'fell') text = line('fell', '', 'another traveller');
+      else text = line(f.kind, f.subject);
+      // a line may open a sentence with a name's "a" or "the"
+      out.push(text.replace(/(^|[.!?:] )(\p{Ll})/gu, (_, gap: string, c: string) => gap + c.toUpperCase()));
     }
-    // leaving the courtyard is the first page most players will read
-    if (f.kind === 'quest' && f.subject === COURT) return COURT_LINE;
-    // a line may open a sentence with a name's "a" or "the"
-    return pick(lines, `${f.kind}:${f.subject}`)(x, y).replace(/(^|[.!?] )(\p{Ll})/gu, (_, gap: string, c: string) => gap + c.toUpperCase());
+    return out;
   }
   /** A whole pre-written page: how the world stood, what happened, and how it was left. */
   plainPage(facts: Fact[]) {
-    const told = facts.flatMap((f) => this.telling(f) ?? []);
+    const told = this.telling(facts);
     if (!told.length) return '';
     const seed = facts.map((f) => f.subject).join();
     // two happenings to a paragraph, so a long day is still readable on a phone

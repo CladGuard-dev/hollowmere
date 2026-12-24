@@ -102,6 +102,24 @@ describe('Your Tale', () => {
     expect(page.body).toBe(tales.plainPage([{ kind: 'boss', subject: 'Stone Warden' }]));
   });
 
+  it('tells one foe, several places and several level marks once each', () => {
+    const tales = new Tales(store, data, null);
+    const page = (...facts: [string, string][]) => tales.plainPage(facts.map(([kind, subject]) => ({ kind, subject })));
+    const times = (text: string, what: RegExp) => text.match(what)?.length ?? 0;
+    const won = page(['fell', 'Stone Warden'], ['boss', 'Stone Warden'], ['close', 'Stone Warden']);
+    expect(times(won, /Stone Warden/g)).toBe(1);
+    expect(won).toContain('The Stone Warden broke you once');
+    expect(won).toContain('next to nothing left');
+    expect(page(['boss', 'Stone Warden'], ['fell', 'Stone Warden'])).toContain('You had the better of the Stone Warden once');
+    expect(times(page(['boss', 'Stone Warden'], ['close', 'Stone Warden']), /Stone Warden/g)).toBe(1);
+    expect(times(page(['close', 'Field rat'], ['fell', 'Field rat']), /Field rat/g)).toBe(1);
+    expect(page(['place', 'Thistlecombe'], ['place', 'Cinderlea'])).toContain('to Thistlecombe and Cinderlea, each for the first time');
+    expect(times(page(['level', 'mining 25'], ['level', 'fishing 50']), /thankless/g)).toBe(1);
+    const rats = page(['fell', 'Field rat'], ['fell', 'Courtyard rat']);
+    expect(times(rats, /broke you once|not all triumph|better of you/g)).toBe(2);
+    expect(new Set(rats.match(/broke you once|not all triumph|better of you/g)).size).toBe(2);
+  });
+
   it('records bosses the first time, close calls, new places and level marks as they happen', async () => {
     const tales = new Tales(store, data, null);
     gp.tales = tales;
