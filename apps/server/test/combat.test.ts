@@ -173,6 +173,40 @@ describe('monsters', () => {
   });
 });
 
+describe('a monster shared by two players', () => {
+  async function twoOnOne() {
+    const { m, stand } = lonely('basilisk');
+    freeze(m);
+    const tough = { hitpoints: 99, defence: 99 };
+    const other = ([[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]] as const)
+      .map(([dx, dy]) => ({ x: m.x + dx, y: m.y + dy })).find((t) => world.passable(t.x, t.y) && (t.x !== stand.x || t.y !== stand.y))!;
+    const first = await spawnPlayer(stand, [], 99, tough);
+    const second = await spawnPlayer(other, [], 99, tough);
+    gp.handle(first.p, { t: 'attack', seq: 1, npcId: m.id });
+    await run(2);
+    gp.handle(second.p, { t: 'attack', seq: 1, npcId: m.id });
+    await run(6);
+    expect(m.target).toBe(first.p.id);
+    expect(m.hp).toBeLessThan(m.def.hitpoints);
+    return { m, first, second };
+  }
+  it('turns on the other attacker, still wounded, when the first one leaves', async () => {
+    const { m, first, second } = await twoOnOne();
+    const hp = m.hp;
+    engine.leave(first.p.id);
+    expect(m.target).toBe(second.p.id);
+    expect(m.hp).toBe(hp);
+    expect(m.damage.has(first.p.id)).toBe(false);
+  });
+  it('heals once nobody is left fighting it', async () => {
+    const { m, first, second } = await twoOnOne();
+    engine.leave(second.p.id);
+    engine.leave(first.p.id);
+    expect(m.target).toBe(null);
+    expect(m.hp).toBe(m.def.hitpoints);
+  });
+});
+
 describe('death', () => {
   it('wakes you in Hollowmere with full health, and half your coins wait where you fell', async () => {
     const { m, stand } = lonely('thornwolf', 6, (x, y) => !inDeepwild(world, x, y));

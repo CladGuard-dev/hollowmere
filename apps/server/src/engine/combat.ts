@@ -166,7 +166,7 @@ export class Combat {
   }
   leave(id: number) {
     this.fighters.delete(id);
-    for (const m of this.engaged) if (m.target === id) this.reset(m);
+    for (const m of this.engaged) if (m.target === id) this.giveUp(m, id);
   }
   /** Walking somewhere else stops the player attacking. */
   stop(id: number) {
@@ -410,9 +410,26 @@ export class Combat {
     if (m.def.quest && !m.dead && !this.playerAt(m.sx, m.sy)) this.moveTo(m, m.sx, m.sy);
   }
 
+  /**
+   * The one it was after is gone. If someone else is still fighting it, it turns on them with its wounds;
+   * with nobody left, it goes back to full health.
+   */
+  private giveUp(m: Monster, gone: number) {
+    for (const [id, f] of this.fighters) {
+      if (id === gone || f.target !== m.id) continue;
+      const p = this.engine.players.get(id);
+      if (!p || (this.gp.data.get(id)?.hp ?? 0) <= 0 || this.cheb(m.x, m.y, p.x, p.y) > LEASH_FROM_TARGET) continue;
+      m.target = id;
+      m.damage.delete(gone);
+      m.warned = undefined;
+      return;
+    }
+    this.reset(m);
+  }
+
   private monsterTick(m: Monster) {
     const target = m.target === null ? undefined : this.engine.players.get(m.target);
-    if (m.target !== null && !target) this.reset(m);
+    if (m.target !== null && !target) this.giveUp(m, m.target);
     if (!target) {
       if (m.def.aggressive) {
         for (const p of this.engine.playersWithin(m.x, m.y, AGGRO_RANGE)) {
@@ -438,7 +455,7 @@ export class Combat {
     if (this.cheb(m.x, m.y, m.sx, m.sy) > LEASH_FROM_SPAWN || dist > LEASH_FROM_TARGET) {
       const f = this.fighters.get(target.id);
       if (f?.target === m.id) f.target = null;
-      return this.reset(m);
+      return this.giveUp(m, target.id);
     }
     const now = this.engine.tick, held = this.gp.magic?.held.get(m.id);
     // a sluggish creature loses every fourth beat of its attack timer
@@ -654,7 +671,7 @@ export class Combat {
     const d = this.gp.data.get(p.id)!;
     const f = this.fighters.get(p.id);
     if (f) f.target = null;
-    for (const m of this.engaged) if (m.target === p.id) this.reset(m);
+    for (const m of this.engaged) if (m.target === p.id) this.giveUp(m, p.id);
     for (const of of this.fighters.values()) if (of.target === p.id) of.target = null;
     const at = { x: p.x, y: p.y };
     const deep = inDeepwild(this.world, at.x, at.y);
