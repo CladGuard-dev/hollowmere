@@ -63,15 +63,18 @@ async function play(who: Awaited<ReturnType<typeof character>>, at: { x: number;
   return { p, got, d, last, talk, go, knock, teleport, owned, quit: async () => { await gp.leave(p.id); engine.leave(p.id); } };
 }
 
+// what a finisher of the first hundred quests holds; errands written since are not part of the finale
+const HUNDRED = 280;
+
 describe('the finale stays out until every other quest is in', () => {
   it('is hidden with one of the ninety-nine missing', () => {
     expect(finaleReady(new Set(BEFORE_FINALE))).toBe(true);
     for (const id of BEFORE_FINALE) expect(finaleReady(new Set(BEFORE_FINALE.filter((q) => q !== id))), id).toBe(false);
   });
-  it('appears with all of them, and the hundred add up to 280 Renown', () => {
+  it('appears with all of them, and the later Hollowmere errands add Renown past the finisher.s 280', () => {
     expect(data.finale).toBe(true);
     expect(BEFORE_FINALE).toHaveLength(99);
-    expect(data.deeds).toHaveLength(100);
+    expect(data.deeds).toHaveLength(103);
     expect(data.deeds.reduce((a, q) => a + RENOWN_BY_TIER[q.tier], 0)).toBe(MAX_RENOWN);
   });
   it('has a real person or creature for every step', () => {
@@ -103,7 +106,7 @@ describe('the last quest, played through', () => {
     for (const [i, [item, qty]] of [...stacks('celestial_logs', 20), ...stacks('voidalloy_bar', 8), ...stacks('voidweave_thread', 10)].entries()) await db.insert(itemSlots).values({ characterId: who.id, container: 'inventory', slot: i, itemKey: item, qty });
 
     const me = await play(who, beside('reeve', 'Thistlecombe'));
-    expect(me.last('deeds')!.renown).toBe(MAX_RENOWN - RENOWN_BY_TIER.saga);
+    expect(me.last('deeds')!.renown).toBe(HUNDRED - RENOWN_BY_TIER.saga);
     await me.talk();
     expect(me.d().deeds.get(FINALE_ID)).toMatchObject({ step: 0, done: false });
     const steps = data.deedMap.get(FINALE_ID)!.steps;
@@ -123,7 +126,7 @@ describe('the last quest, played through', () => {
     me.go(beside('chronicler', 'Thistlecombe'));
     await me.talk();
     expect(me.d().deeds.get(FINALE_ID)!.done).toBe(true);
-    expect(me.last('deeds')!.renown).toBe(MAX_RENOWN);
+    expect(me.last('deeds')!.renown).toBe(HUNDRED);
     expect(me.owned()).toEqual([CAPE_TRIMMED]);
     expect(me.last('finale')!.deeds).toHaveLength(100);
 

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { courtyardOf, inCourtyard,
-  LAIRS, World, decodeWorld, encodeWorld, generateWorld, inDeepwild, deepwildLevel, spawnMonsters, GENTLE_RADIUS, TILE, inSanctum, WORLD_W, WORLD_H,
+  LAIRS, World, decodeWorld, encodeWorld, generateWorld, inDeepwild, deepwildLevel, inHaven, HAVEN_RADIUS, spawnMonsters, GENTLE_RADIUS, TILE, inSanctum, WORLD_W, WORLD_H,
   type GeneratedWorld, type MonsterKind, type MonsterSpawn,
 } from '../src/index.js';
 import { loadWorld, readWorldFile } from '../dist/node.js';
@@ -175,13 +175,18 @@ describe('the Deepwild', () => {
     expect(deepwildLevel(w, x, d.deepwildY - 1)).toBe(1);
     let last = 1;
     for (let y = d.deepwildY - 1; y >= 0; y--) {
+      if (inHaven(w, x, y)) continue;
       const l = deepwildLevel(w, x, y);
       expect(l === last || l === last + 1).toBe(true);
       last = l;
     }
     expect(last).toBeGreaterThanOrEqual(50);
     expect(last).toBeLessThanOrEqual(57);
-    const lair = deepwildLevel(w, ...d.warden!);
+    // the Warden's own ground is safe; how deep it lies is read just outside it
+    expect(deepwildLevel(w, ...d.warden!)).toBe(0);
+    expect(inDeepwild(w, d.warden![0], d.warden![1] + HAVEN_RADIUS)).toBe(false);
+    expect(inDeepwild(w, d.warden![0], d.warden![1] + HAVEN_RADIUS + 1)).toBe(true);
+    const lair = deepwildLevel(w, d.warden![0], d.warden![1] + HAVEN_RADIUS + 1);
     expect(lair).toBeGreaterThanOrEqual(12);
     expect(lair).toBeLessThanOrEqual(18);
   });
