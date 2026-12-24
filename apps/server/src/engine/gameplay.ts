@@ -1850,7 +1850,7 @@ export class Gameplay {
       // 200 Renown: the Master Artificer's quarter off the fee
       r = { ...r, inputs: r.inputs.map((i) => (i.item === 'coins' ? { ...i, qty: assemblyFee(i.qty, this.renownOf(d)) } : i)) };
     }
-    if (r.output.item === 'wardens_visor' && this.wardenry && !this.wardenry.owns(p.id, 'visor')) return this.say(p, "Buy the visor pattern from a Warden Master first.", 'bad');
+    if (r.output?.item === 'wardens_visor' && this.wardenry && !this.wardenry.owns(p.id, 'visor')) return this.say(p, "Buy the visor pattern from a Warden Master first.", 'bad');
     const works = unlockMap.get(r.station);
     if (works) {
       const at = this.nearbyObject(p, 'works', works.key);
