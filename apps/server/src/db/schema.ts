@@ -367,3 +367,13 @@ export const characterTaleFacts = pgTable('character_tale_facts', {
   subject: text('subject').notNull(),
   at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [primaryKey({ columns: [t.characterId, t.kind, t.subject] })]);
+
+/** What the town crier has cried. `key` makes each thing news once; the name is looked up when told. */
+export const worldNews = pgTable('world_news', {
+  id: serial('id').primaryKey(),
+  kind: text('kind').notNull(),
+  key: text('key').notNull().unique(),
+  subject: text('subject').notNull(),
+  characterId: integer('character_id').references(() => characters.id, { onDelete: 'set null' }),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('world_news_at_idx').on(t.at)]);
