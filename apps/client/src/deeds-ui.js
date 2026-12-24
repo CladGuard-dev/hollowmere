@@ -1,7 +1,7 @@
 // The quest half of the journal: what each deed needs, ticked against what you hold, a pin for every
 // step, and the conversation that starts or finishes one. The server decides everything; this only shows
 // it and asks. game.js hands in the few things only it knows (see `host`).
-import { FINALE_ID, MAX_RENOWN, RENOWN_BY_TIER, UNLOCKS, deedNeeds } from '@hollowmere/game-data';
+import { FINALE_ID, MAX_RENOWN, RENOWN_BY_TIER, UNLOCKS, bulkHandOver, deedNeeds } from '@hollowmere/game-data';
 import './deeds.css';
 
 const TIER = { errand: 'Errand', tale: 'Tale', saga: 'Saga' };
@@ -144,8 +144,8 @@ export function makeDeeds(host) {
     const other = '<button data-other>Something else</button>';
     let body, act;
     if (step) {
-      const c = step.check, short = c.kind === 'deliver' && c.items.some((i) => host.carried().reduce((a, [k, n]) => a + (k === i.item ? n : 0), 0) < i.qty);
-      body = `<p class="muted">${esc(q.name)}: ${esc(step.text)}</p>${c.kind === 'deliver' ? `<ul class="dd-ticks">${c.items.map((i) => itemLine(i)).join('')}</ul>` : ''}`;
+      const c = step.check, bulk = c.kind === 'deliver' && bulkHandOver(c.items, (k) => !!GD.itemMap.get(k)?.stackable), short = c.kind === 'deliver' && !bulk && c.items.some((i) => host.carried().reduce((a, [k, n]) => a + (k === i.item ? n : 0), 0) < i.qty);
+      body = `<p class="muted">${esc(q.name)}: ${esc(step.text)}</p>${c.kind === 'deliver' ? `<ul class="dd-ticks">${c.items.map((i) => itemLine(i)).join('')}</ul>${bulk ? '<p class="muted">Too much for one pack, so what is in your bank counts too.</p>' : ''}` : ''}`;
       act = `<button data-deed class="sel"${short ? ' disabled' : ''}>${c.kind === 'deliver' ? 'Hand it over' : 'Tell them'}</button>`;
     } else {
       const ok = state(q) === 'ready';

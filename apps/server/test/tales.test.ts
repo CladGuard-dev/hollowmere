@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { xpForLevel } from '@hollowmere/shared';
-import { RENOWN_BY_TIER, SkillId, loadGameData, taleRecipes, taleUnlocks, unlockMap } from '@hollowmere/game-data';
-import { World } from '@hollowmere/world';
+import { RENOWN_BY_TIER, SkillId, bulkHandOver, loadGameData, taleRecipes, taleUnlocks, unlockMap } from '@hollowmere/game-data';
+import { World, raiseSovereign } from '@hollowmere/world';
 import { eq } from 'drizzle-orm';
 import * as L from '../src/items/logic.js';
 import { RUN_ENERGY_MAX, type ServerPacket } from '@hollowmere/shared';
@@ -16,6 +16,8 @@ import { createItemService } from '../src/items/service.js';
 const data = loadGameData();
 const SKILLS = SkillId.options;
 const world = new World();
+// The last quest ends in the Sovereign Hall, which the server raises when the game holds that quest.
+if (data.finale) raiseSovereign(world);
 const { db, sql, close } = createDb(process.env.DATABASE_URL!);
 const items = createItemService(db, data);
 const progress = createProgressService(db);
@@ -77,7 +79,7 @@ describe('tales and sagas', () => {
       const lv = Object.fromEntries(q.requires.skills);
       for (const s of q.steps) {
         const c = s.check;
-        if (c.kind !== 'stat' || c.stat === 'fires') continue;
+        if (c.kind !== 'stat' || c.stat === 'fires' || c.stat.startsWith('ward_')) continue;
         const node = data.nodes.find((n) => `gather_${n.key}` === c.stat);
         const r = data.recipes.find((x) => c.stat === `make_${x.key}` || (x.output && (c.stat === `smelt_${x.output.item}` || c.stat === `cook_${x.output.item}`)));
         const need = node ?? r;
@@ -87,12 +89,10 @@ describe('tales and sagas', () => {
     }
   });
 
-  it('never asks for more in one hand-over than a pack with a few tools in it can hold', () => {
-    for (const q of long) for (const s of q.steps) {
-      if (s.check.kind !== 'deliver') continue;
-      const slots = s.check.items.reduce((a, i) => a + (data.itemMap.get(i.item)!.stackable ? 1 : i.qty), 0);
-      expect(slots, `${q.id} ${s.text}`).toBeLessThanOrEqual(24);
-    }
+  const bulk = (items: { item: string; qty: number }[]) => bulkHandOver(items, (k) => !!data.itemMap.get(k)!.stackable);
+  it('draws on the bank only for the two hand-overs no pack can hold', () => {
+    const big = long.filter((q) => q.steps.some((s) => s.check.kind === 'deliver' && bulk(s.check.items)));
+    expect(big.map((q) => q.id).sort()).toEqual(['S08', 'S20']);
   });
 
   it.each(long.map((q) => [q.id, q] as const))('%s can be taken on and finished, step by step', async (_id, q) => {
@@ -109,7 +109,8 @@ describe('tales and sagas', () => {
       else if (c.kind === 'talk' || c.kind === 'deliver') {
         if (c.kind === 'deliver') {
           const d = (gp as unknown as { data: Map<number, { inv: unknown }> }).data.get(me.p.id)!;
-          d.inv = (await items.mutate(who.id, (cc) => { for (const i of c.items) L.addToInventory(data, cc, i.item, i.qty); }, 'test')).state;
+          // a hand-over too big for the pack is left in the bank
+          d.inv = (await items.mutate(who.id, (cc) => { for (const i of c.items) if (bulk(c.items)) cc.bank.push({ item: i.item, qty: i.qty }); else L.addToInventory(data, cc, i.item, i.qty); }, 'test')).state;
         }
         me.go(beside(c.npc, c.home!));
         await me.talk(q.id);

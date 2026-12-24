@@ -69,6 +69,26 @@ export function removeFromInventory(c: Containers, key: string, qty: number) {
   }
 }
 
+/** How many of an item the pack and the bank hold between them. */
+export const countStored = (c: Containers, key: string) => countOf(c, key) + c.bank.reduce((a, s) => a + (s?.item === key ? s.qty : 0), 0);
+
+/** Takes from the pack first and the rest from the bank. */
+export function removeFromStores(c: Containers, key: string, qty: number) {
+  checkQty(qty);
+  if (countStored(c, key) < qty) throw new ItemError('not_enough', "You don't have enough of that.");
+  const carried = Math.min(qty, countOf(c, key));
+  if (carried) removeFromInventory(c, key, carried);
+  let left = qty - carried;
+  for (let i = 0; i < c.bank.length && left > 0; i++) {
+    const s = c.bank[i];
+    if (s?.item !== key) continue;
+    const take = Math.min(left, s.qty);
+    s.qty -= take;
+    left -= take;
+    if (s.qty === 0) c.bank[i] = null;
+  }
+}
+
 /** Takes up to `qty` from a pack slot (the whole stack if it holds less). Returns what was taken. */
 export function takeQty(c: Containers, slot: number, qty: number): Stack {
   const s = c.inventory[slot];

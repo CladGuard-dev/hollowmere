@@ -1,5 +1,5 @@
 import { VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
-import { COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, rawGoods, potionText, BOOST_MINUTES, standingRule, unlockMap, UNLOCKS, type Deed, type GameData, type PotionEffect, type Unlock } from '@hollowmere/game-data';
+import { COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, bulkHandOver, rawGoods, potionText, BOOST_MINUTES, standingRule, unlockMap, UNLOCKS, type Deed, type GameData, type PotionEffect, type Unlock } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
 import { SOVEREIGN_NAME, DEEPWILD_NAME, DIRS, courtyardOf, deepwildLevel, inCourtyard, resourceNodeKey, wardedGround, WARDED, type Courtyard, type World, type WorldObject } from '@hollowmere/world';
 import type { ItemService } from '../items/service.js';
@@ -1420,9 +1420,14 @@ export class Gameplay {
     const c = row.done ? undefined : def.steps[row.step]?.check;
     if (!c || (c.kind !== 'talk' && c.kind !== 'deliver') || !this.npcBeside(p, c.npc, c.home!)) return;
     if (c.kind === 'deliver') {
-      for (const i of c.items) if (L.countOf(d.inv, i.item) < i.qty) return this.say(p, `You need ${i.qty} × ${this.game.itemMap.get(i.item)?.name.toLowerCase()} in your pack.`, 'bad');
+      const bulk = this.bulk(c.items), count = bulk ? L.countStored : L.countOf;
+      for (const i of c.items) if (count(d.inv, i.item) < i.qty) return this.say(p, `You need ${i.qty} × ${this.game.itemMap.get(i.item)?.name.toLowerCase()} in your pack${bulk ? ' or bank' : ''}.`, 'bad');
     }
     await this.advanceDeed(p, d, def, row);
+  }
+
+  private bulk(items: readonly { item: string; qty: number }[]) {
+    return bulkHandOver(items, (k) => !!this.game.itemMap.get(k)?.stackable);
   }
 
   private stepBase(d: PlayerData, def: Deed, step: number) {
@@ -1438,8 +1443,8 @@ export class Gameplay {
     const done = next >= def.steps.length;
     const after: DeedRow = { deed: row.deed, step: next, base: this.stepBase(d, def, next), done };
     if (step.check.kind === 'deliver') {
-      const goods = step.check.items;
-      const { state } = await this.items.mutate(d.characterId, (cc) => { for (const i of goods) L.removeFromInventory(cc, i.item, i.qty); }, 'deed', (tx) => this.deedStore.save(d.characterId, after, tx));
+      const goods = step.check.items, take = this.bulk(goods) ? L.removeFromStores : L.removeFromInventory;
+      const { state } = await this.items.mutate(d.characterId, (cc) => { for (const i of goods) take(cc, i.item, i.qty); }, 'deed', (tx) => this.deedStore.save(d.characterId, after, tx));
       d.inv = state;
       this.sendItems(p, d);
     } else await this.deedStore.save(d.characterId, after);

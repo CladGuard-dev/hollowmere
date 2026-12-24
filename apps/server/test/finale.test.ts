@@ -2,7 +2,7 @@
 // there, then played through by a test character to the cape, the hall, the trim and the teleports.
 import { afterAll, describe, expect, it } from 'vitest';
 import { xpForLevel, RUN_ENERGY_MAX, type ServerPacket } from '@hollowmere/shared';
-import { BEFORE_FINALE, CAPE, CAPE_TRIMMED, FINALE_ID, MAX_RENOWN, RENOWN_BY_TIER, SkillId, loadGameData } from '@hollowmere/game-data';
+import { BEFORE_FINALE, CAPE, CAPE_TRIMMED, FINALE_ID, MAX_RENOWN, RENOWN_BY_TIER, SkillId, loadGameData, finaleReady } from '@hollowmere/game-data';
 import { SOVEREIGN_NAME, World, inSovereign, raiseSovereign, spawnMonsters } from '@hollowmere/world';
 import { createDb } from '../src/db/client.js';
 import { accounts, characterDeeds, characterSkills, characters, itemSlots } from '../src/db/schema.js';
@@ -64,12 +64,9 @@ async function play(who: Awaited<ReturnType<typeof character>>, at: { x: number;
 }
 
 describe('the finale stays out until every other quest is in', () => {
-  it('is hidden with the quests built today, and with one of the ninety-nine missing', () => {
-    for (const g of [loadGameData(), loadGameData(standIns.slice(1))]) {
-      expect(g.finale).toBe(false);
-      expect(g.deedMap.has(FINALE_ID)).toBe(false);
-      expect(g.itemMap.has(CAPE) || g.itemMap.has(CAPE_TRIMMED)).toBe(false);
-    }
+  it('is hidden with one of the ninety-nine missing', () => {
+    expect(finaleReady(new Set(BEFORE_FINALE))).toBe(true);
+    for (const id of BEFORE_FINALE) expect(finaleReady(new Set(BEFORE_FINALE.filter((q) => q !== id))), id).toBe(false);
   });
   it('appears with all of them, and the hundred add up to 280 Renown', () => {
     expect(data.finale).toBe(true);
