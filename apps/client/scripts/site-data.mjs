@@ -295,7 +295,7 @@ export function guideBlocks() {
 
   const boss = map.monsters.find((m) => m.key === 'stone_warden');
   const first = map.monsters.filter((m) => !m.aggressive);
-  const beasts = `<p>${list(first.map((m) => `${m.name.toLowerCase()} (level ${m.level})`)).replace(/^./, (c) => c.toUpperCase())} never attack first, so they are good to practise on. The bosses are ${list(map.monsters.filter((m) => m.boss).map((m) => `${m.name.includes(',') ? '' : 'the '}<b>${esc(m.name)}</b> (level ${m.level})`))}. The <a href="/map">world map</a> shows where everything lives.</p>`;
+  const beasts = `<p>${list(first.map((m) => `${m.name.toLowerCase()} (level ${m.level})`)).replace(/^./, (c) => c.toUpperCase())} never attack first, so they are good to practise on. The bosses are ${list(map.monsters.filter((m) => m.boss).map((m) => `${m.name.includes(',') ? '' : 'the '}<b>${esc(m.name)}</b> (level ${m.level})`))}. Some sagas have bosses of their own. The <a href="/map">world map</a> shows where everything else lives.</p>`;
 
   const crops = `<table><thead><tr><th scope="col">Crop</th><th scope="col">Farming level</th><th scope="col">Grows in</th></tr></thead><tbody>${game.crops.map((c) => `<tr><th scope="row">${esc(c.name)}</th><td>${c.level}</td><td>${c.growMs / 60_000} minutes</td></tr>`).join('')}</tbody></table>`;
 
