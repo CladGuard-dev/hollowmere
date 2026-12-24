@@ -21,6 +21,9 @@ import { Gameplay } from './engine/gameplay.js';
 import { Revel } from './engine/revel.js';
 import { Sanctum } from './engine/sanctum.js';
 import { Finale } from './engine/finale.js';
+import { Tales } from './engine/tales.js';
+import { createTaleStore } from './engine/taleStore.js';
+import { createWriter } from './ai/writer.js';
 import { createRevelStore } from './engine/revelStore.js';
 import { Fair } from './engine/fair.js';
 import { createFairStore } from './engine/fairStore.js';
@@ -159,6 +162,9 @@ export async function buildApp(cfg: Config) {
   await gameplay.revel.start();
   gameplay.sanctum = new Sanctum(engine, gameplay);
   if (gameData.finale) gameplay.finale = new Finale(engine, gameplay, items, gameData);
+  const writer = cfg.ANTHROPIC_API_KEY ? createWriter({ apiKey: cfg.ANTHROPIC_API_KEY, model: cfg.AI_MODEL, dailyCalls: cfg.AI_DAILY_CALLS, warn: (detail, message) => app.log.warn(detail, message) }) : null;
+  const tales = new Tales(createTaleStore(db), gameData, writer, (detail, message) => app.log.warn(detail, message));
+  gameplay.tales = tales;
   gameplay.fair = new Fair(engine, gameplay, items, gameData, createFairStore(db));
   gameplay.wardenry = new Wardenry(engine, gameplay, items, gameData, createWardenStore(db));
   gameplay.magic = new Magic(engine, gameplay, items, gameData, createMagicStore(db));
@@ -237,6 +243,7 @@ export async function buildApp(cfg: Config) {
   app.addHook('onClose', async () => {
     history.stop();
     await engine.stop();
+    await tales.close();
     mailer.close();
     redis.disconnect();
     await closeDb();

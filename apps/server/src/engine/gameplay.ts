@@ -10,6 +10,7 @@ import type { Fair } from './fair.js';
 import type { Wardenry } from './wardenry.js';
 import type { Magic } from './magic.js';
 import type { Finale } from './finale.js';
+import type { Tales } from './tales.js';
 import { createMemoryProgress, type ProgressService } from './progress.js';
 import { createMemoryFarming, type FarmingService } from './farming.js';
 import { createMemoryDeeds, type DeedRow, type DeedService } from './deeds.js';
@@ -137,6 +138,8 @@ export class Gameplay {
   magic: Magic | null = null;
   /** The last quest's hall and cape (engine/finale.ts), once every other quest is in the game. */
   finale: Finale | null = null;
+  /** Your Tale (engine/tales.ts). Null in tests that do not need it. */
+  tales: Tales | null = null;
   /** Keeps the ground and the brokers through a restart. Null in tests and offline tooling. */
   worldStore: WorldStore | null = null;
   private pending = new Set<Promise<unknown>>();
@@ -507,6 +510,8 @@ export class Gameplay {
         if (!pk.id && this.onCourtDeed(d)) this.bg(p, this.bump(p, d, 'journal_reads'));
         return this.bg(p, this.queue(p, d, async () => (pk.id ? this.deedTalk(p, d, pk.id) : this.sendDeeds(p, d))));
       }
+      // off the player's queue: a page can take a while, and nothing else should wait for it
+      case 'tale': return void (this.tales && this.bg(p, this.tales.open(p, d)));
       case 'renown': return this.bg(p, this.queue(p, d, async () => {
         await Perks.renownAction(this.perkHost(p, d), p, pk.action);
         this.sendPerks(p, d);
@@ -1473,6 +1478,7 @@ export class Gameplay {
     const after = this.level(d, skill);
     if (after <= before) return;
     this.say(p, `Your ${skill} level is now ${after}.`, 'level');
+    this.tales?.levelled(d, skill, before, after);
     if (['attack', 'strength', 'defence', 'hitpoints'].includes(skill)) this.refreshClevel(p, d);
   }
 
@@ -1753,6 +1759,7 @@ export class Gameplay {
       return def.id === COURT_DEED ? this.sendQuests(p, d) : this.sendDeeds(p, d);
     }
     this.say(p, `Quest complete: ${def.name}! +${RENOWN_BY_TIER[def.tier]} Renown.`, 'level');
+    this.tales?.finished(d, def);
     this.sendDeeds(p, d);
     const bits = [reward.coins ? `${reward.coins} coins` : '', ...reward.items.map(([i, qty]) => `${qty} × ${this.game.itemMap.get(i)?.name.toLowerCase()}`)].filter(Boolean);
     if (bits.length) this.say(p, `Quest reward: +${bits.join(', +')}.`, 'level');
@@ -2384,6 +2391,9 @@ export class Gameplay {
     this.wardenry?.onKill(p, d, m);
     const kind = m.def.key.replace(/^elder_/, '');
     this.sanctum?.onKill(p, kind);
+    // for the tale: the first time each great thing falls, and any fight walked away from barely alive
+    if ((m.def.quest || kind === 'stone_warden') && !d.counters.get(`kill_${kind}`)) this.tales?.note(d, 'boss', m.def.name);
+    if (d.hp <= Math.max(3, levelForXp(d.xp.hitpoints ?? 0) / 10)) this.tales?.note(d, 'close', m.def.name);
     this.bg(p, this.bump(p, d, 'kills'));
     this.bg(p, this.bump(p, d, `kill_${kind}`));
   }
@@ -2454,6 +2464,7 @@ export class Gameplay {
     const key = `seen:${s.name}`;
     if (d.counters.has(key)) return;
     d.counters.set(key, 1); // mark first so a second tick cannot double-pay while the work queues
+    this.tales?.note(d, 'place', s.name);
     this.bg(p, this.queue(p, d, async () => {
       await this.progress.addCounter(d.characterId, key, 1);
       d.counters.set('visits', await this.progress.addCounter(d.characterId, 'visits', 1));

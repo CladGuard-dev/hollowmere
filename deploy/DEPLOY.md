@@ -68,6 +68,7 @@ Fly secrets (`fly secrets list -a hollowmere-server` shows names only; never com
 | `JWT_SECRET` | 32+ random characters; changing it signs everyone's access tokens out |
 | `SMTP_URL`, `MAIL_FROM` | confirmation and password-reset email, and the help form |
 | `SUPPORT_EMAIL` | where the help form is sent; `support@wyrdmere.co.uk` if unset |
+| `ANTHROPIC_API_KEY` | optional: turns on AI writing (Your Tale). Unset, pages are pre-written. See docs/AI_SETUP.md; `AI_MODEL` and `AI_DAILY_CALLS` (500) are optional |
 | `PUBLIC_ORIGIN` | set by the deploy workflow, with `MAIL_FROM`: exactly the client's origin; CORS and email links use it |
 | `EXTRA_ORIGINS` (in fly.toml, not a secret) | other addresses the client is served from, comma separated |
 | `COOKIE_SAMESITE` | leave unset (`strict`) when the client is only played on wyrdmere.co.uk, which shares a site with api.wyrdmere.co.uk. Set `none` only if it is also played from another site, such as the netlify.app address, or those sessions end after 15 minutes |

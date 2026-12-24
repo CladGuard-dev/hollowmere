@@ -361,3 +361,20 @@ export const staffSettings = pgTable('staff_settings', {
   key: text('key').primaryKey(),
   value: jsonb('value').notNull(),
 });
+
+/** Your Tale: the pages written for a character. `ai` says whether the words came from the AI. */
+export const characterTales = pgTable('character_tales', {
+  id: serial('id').primaryKey(),
+  characterId: integer('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  body: text('body').notNull(),
+  ai: boolean('ai').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('character_tales_character_idx').on(t.characterId, t.id)]);
+
+/** Things that happened to a character and are not yet on a page. Emptied as pages are written. */
+export const characterTaleFacts = pgTable('character_tale_facts', {
+  characterId: integer('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  kind: text('kind').notNull(),
+  subject: text('subject').notNull(),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.characterId, t.kind, t.subject] })]);
