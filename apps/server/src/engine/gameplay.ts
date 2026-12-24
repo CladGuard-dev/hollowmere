@@ -1150,13 +1150,13 @@ export class Gameplay {
     else if (q) {
       const past = q.steps.slice(0, d.story.step).map((s) => s.text);
       const step = q.steps[d.story.step];
-      if (d.story.done || !step) story = { name: q.name, chapter: 'Epilogue', text: 'The hearth burns again. Explore Vael, clear your task board and fill your collection log.', c: 1, n: 1, done: true, talk: null, lines: [], past };
+      if (d.story.done || !step) story = { name: q.name, chapter: 'Epilogue', text: 'The hearth burns again. Explore Wyrdmere, clear your task board and fill your collection log.', c: 1, n: 1, done: true, talk: null, lines: [], past };
       else {
         const c = step.check;
         const prog = c.kind === 'stat' ? Math.min(c.gte, Math.max(0, (d.counters.get(c.stat) ?? 0) - d.story.base)) : c.kind === 'have' ? Math.min(c.qty, this.countHeld(d, c.item)) : 0;
         let chapter = '';
         for (let i = 0; i <= d.story.step; i++) if (q.steps[i]?.chapter) chapter = q.steps[i]!.chapter!;
-        story = { name: q.name, chapter, text: step.text, c: prog, n: c.kind === 'stat' ? c.gte : c.kind === 'have' ? c.qty : 1, done: false, talk: c.kind === 'talk' || c.kind === 'deliver' ? c.npc : null, lines: step.lines, past };
+        story = { name: q.name, chapter, text: step.text, c: prog, n: c.kind === 'stat' ? c.gte : c.kind === 'have' ? c.qty : 1, done: false, talk: c.kind === 'talk' || c.kind === 'deliver' ? c.npc : null, lines: step.lines, ...(c.kind === 'deliver' ? { need: c.items.map((i) => ({ item: i.item, qty: i.qty })) } : {}), past };
       }
     }
     p.send({ t: 'quests', story, tasks: d.tasks.map((t) => ({ text: t.text, c: Math.min(t.n, Math.max(0, (d.counters.get(t.stat) ?? 0) - t.base)), n: t.n, coins: t.coins, xp: t.xp, skill: t.skill, favour: t.renown })), tasksDone: d.counters.get('tasks_done') ?? 0, favour: this.favour(d) });
