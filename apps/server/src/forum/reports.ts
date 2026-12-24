@@ -39,7 +39,8 @@ export function createReportsService(db: Db, access: AccessCheck, chatLog: ChatL
   const lastSent = new Map<number, number>();
 
   const findPlayer = async (name: string) => {
-    const [c] = await db.select({ accountId: characters.accountId, name: characters.name }).from(characters).where(sql`lower(${characters.name}) = lower(${name})`).limit(1);
+    // A character whose account was never confirmed has never played, and is nobody to report.
+    const [c] = await db.select({ accountId: characters.accountId, name: characters.name }).from(characters).innerJoin(accounts, eq(accounts.id, characters.accountId)).where(and(sql`lower(${characters.name}) = lower(${name})`, isNotNull(accounts.emailVerifiedAt))).limit(1);
     return c ?? null;
   };
   const playerById = async (accountId: number) => {

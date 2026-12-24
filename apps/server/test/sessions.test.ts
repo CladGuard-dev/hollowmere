@@ -169,4 +169,38 @@ describe('accounts', () => {
     expect((await post('/auth/login', { email: u.email, password }, '10.9.9.9')).json()).toMatchObject({ error: 'locked' });
     expect((await post('/auth/login', { email: u.email, password }, '10.1.1.1')).statusCode).toBe(200);
   });
+
+  it('gives the same answers about an email whether or not it already has an account', async () => {
+    const owner = await member();
+    const probe = async (email: string, ip: string) => {
+      // the one asking does not know the owner's password
+      const name = `P${uniq()}`, password = 'a guess of their own';
+      const made = await post('/auth/register', { email, password, displayName: name }, ip);
+      const again = await post('/auth/register', { email: `n${uniq()}@example.com`, password, displayName: name }, ip);
+      const tries: unknown[] = [];
+      for (let i = 0; i < 10; i++) { const r = await post('/auth/login', { email, password }, ip); tries.push([r.statusCode, r.json()]); }
+      return [made.json(), again.json(), tries];
+    };
+    expect(await probe(owner.email, '10.2.2.2')).toEqual(await probe(`n${uniq()}@example.com`, '10.3.3.3'));
+  });
+
+  it('answers wrong passwords for an email nobody has like any other', async () => {
+    const owner = await member();
+    const guess = async (email: string, ip: string) => {
+      const tries: unknown[] = [];
+      for (let i = 0; i < 10; i++) { const r = await post('/auth/login', { email, password: 'wrong password!!' }, ip); tries.push([r.statusCode, r.json()]); }
+      return tries;
+    };
+    expect(await guess(owner.email, '10.4.4.4')).toEqual(await guess(`n${uniq()}@example.com`, '10.5.5.5'));
+  });
+
+  it('will not take a report against a character who has never been confirmed', async () => {
+    const reporter = await member();
+    const name = `U${uniq()}`;
+    await post('/auth/register', { email: `n${uniq()}@example.com`, password, displayName: name });
+    const c = await play(reporter.token);
+    c.send({ t: 'chat', seq: 1, channel: 'local', text: `/report ${name} rude words` });
+    await until(() => c.msgs.some((m) => m.t === 'msg' && /nobody called/i.test(String(m.text))), 'refusal');
+    c.ws.close();
+  });
 });
