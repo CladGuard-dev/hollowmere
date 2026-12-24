@@ -29,7 +29,7 @@ export function stationSpec(r) {
   return r.station === 'shrine' ? { t: 'shrine', k: r.shrine } : { t: r.station };
 }
 export const STATION_NAME = { furnace: 'a furnace', anvil: 'an anvil', range_or_fire: 'a cooking range or your own fire', ground: 'any open ground', pack: 'anywhere, from your pack', altar: 'an arcane altar', loom: 'a loom', shrine: 'an elemental shrine',
-  ...Object.fromEntries(UNLOCKS.filter((u) => u.kind === 'station').map((u) => [u.key, `${u.label.replace(/^The/, 'the')}, once its quest is done`])) };
+  ...Object.fromEntries(UNLOCKS.filter((u) => u.kind === 'station' || u.kind === 'belt').map((u) => [u.key, `${u.label.replace(/^The/, 'the')}, once its quest is done`])) };
 
 const MATERIALS = { metal: METALS, wood: WOODS, hide: HIDES, fabric: FABRICS };
 /** What a piece is made of, if its name starts with a tier material ("Tin ...", "Black Steel ..."). */

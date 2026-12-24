@@ -199,7 +199,29 @@ export const deeds: z.input<typeof Deed>[] = [
     ],
     reward: { xp: [['cooking', 500]], coins: 80 },
   },
+  {
+    id: 'E19', name: "The Apothecary's Vial", tier: 'errand', giver: { npc: 'apothecary', home: 'Thistlecombe' },
+    offer: ['Three of my patients died of the cure. It was not the herb. It was what was still in the glass from the week before.', 'Brew me draughts that are clean, and I will know you can be trusted near my basin.'],
+    requires: { skills: [['herblore', 12]] },
+    items: [{ item: 'marshwort_draught', qty: 5 }],
+    steps: [
+      { text: 'Brew 5 marshwort draughts', check: { kind: 'stat', stat: 'make_brew_marshwort_draught', gte: 5 } },
+      { text: 'Take 5 marshwort draughts to the apothecary in Thistlecombe', check: { kind: 'deliver', npc: 'apothecary', home: 'Thistlecombe', items: [{ item: 'marshwort_draught', qty: 5 }] }, lines: ['Clear to the bottom. No hair, no grit, no tooth.', 'The rack is washed each dawn. Take your share of glass. Bring none of it back dirty.'] },
+    ],
+    reward: { xp: [['herblore', 350]], coins: 60 },
+  },
   /* ----- Larkhollow ----- */
+  {
+    id: 'E35', name: "The Herbalist's Pestle", tier: 'errand', giver: { npc: 'herbalist', home: 'Larkhollow' },
+    offer: ['My hands will not close round the pestle any more. Forty years of grinding, and they curl like dead spiders.', 'Show me you can brew a gallows ward that would hold, and the old stone goes with you. It wastes nothing.'],
+    requires: { skills: [['herblore', 20]] },
+    items: [{ item: 'gallows_ward', qty: 4 }],
+    steps: [
+      { text: 'Brew 4 gallows wards', check: { kind: 'stat', stat: 'make_brew_gallows_ward', gte: 4 } },
+      { text: 'Take 4 gallows wards to the herbalist in Larkhollow', check: { kind: 'deliver', npc: 'herbalist', home: 'Larkhollow', items: [{ item: 'gallows_ward', qty: 4 }] }, lines: ['Bitter as it should be. Hang the mortar on your belt.', 'Three herbs will do the work of four in it. Do not wash it. The black is the good part.'] },
+    ],
+    reward: { xp: [['herblore', 700]], coins: 100 },
+  },
   {
     id: 'E12', name: 'Larkhollow Spindle', tier: 'errand', giver: { npc: 'spinner', home: 'Larkhollow' },
     offer: ['My daughter span for the whole village. She went to the city with a wool buyer and has not written.', 'The wheel stands idle. Bring me thread and show me your hands are not useless.'],

@@ -47,6 +47,12 @@ export function worksModel(key, { g, addM, Bx, Cy, std }) {
   } else if (key === 'crock') {
     add(Bx(.7, .34, .5), dark, 0, .17, 0); add(Cy(.22, .27, .36, 10), std(0x7a5236, .8), 0, .52, 0);
     add(Cy(.25, .25, .06, 10), pale, 0, .73, 0); add(Bx(.08, .06, .08), wood, 0, .79, 0);
+  } else if (key === 'basin_rack') {
+    add(Bx(.42, .44, .46), stone, -.24, .22, 0); add(Bx(.34, .03, .38), water, -.24, .45, 0);
+    add(Bx(.05, .42, .05), iron, -.24, .66, -.2); add(Bx(.05, .05, .18), iron, -.24, .86, -.12);
+    for (const x of [.12, .5]) add(Bx(.05, .86, .08), dark, x, .43, 0);
+    const glass = std(0x9ab4b8, .15);
+    for (const y of [.34, .7]) { add(Bx(.44, .04, .26), wood, .31, y, 0); for (const x of [.2, .31, .42]) { add(Cy(.042, .048, .12, 6), glass, x, y + .08, .02); add(Cy(.016, .016, .06, 5), glass, x, y + .17, .02); } }
   } else if (key === 'cellar') {
     add(Bx(.94, .2, .82), stone, 0, .1, 0);
     for (const x of [-.21, .21]) { add(Bx(.4, .08, .72), wood, x, .25, 0); for (const z of [-.22, .22]) add(Bx(.41, .02, .07), iron, x, .3, z); add(Bx(.06, .04, .14), iron, x * .25, .31, 0); }

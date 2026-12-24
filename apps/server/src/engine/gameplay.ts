@@ -1099,7 +1099,7 @@ export class Gameplay {
     const o = this.objectAt(tile);
     if (o?.t === 'gate') return this.useGate(p, d);
     const u = o?.t === 'works' ? unlockMap.get(o.k!) : undefined;
-    if (!u) return;
+    if (!u || u.kind === 'belt') return; // a belt tool stands nowhere
     const why = this.shut(d, u);
     if (why) return this.say(p, why, 'bad');
     if (u.kind === 'station') return this.say(p, 'Choose what to make.');
@@ -1852,7 +1852,10 @@ export class Gameplay {
     }
     if (r.output?.item === 'wardens_visor' && this.wardenry && !this.wardenry.owns(p.id, 'visor')) return this.say(p, "Buy the visor pattern from a Warden Master first.", 'bad');
     const works = unlockMap.get(r.station);
-    if (works) {
+    if (works?.kind === 'belt') {
+      const why = this.shut(d, works);
+      if (why) return this.say(p, why, 'bad');
+    } else if (works) {
       const at = this.nearbyObject(p, 'works', works.key);
       if (at === null) return this.say(p, `You need to be at ${works.label.replace(/^The/, 'the')}.`, 'bad');
       const why = this.shut(d, works);
@@ -1874,7 +1877,7 @@ export class Gameplay {
       for (const i of r.inputs) L.removeFromInventory(c, i.item, i.qty);
       L.addToInventory(this.game, c, r.output!.item, r.output!.qty);
     }, () => {
-      const verb = works ? 'make' : r.station === 'anvil' || r.station === 'relicforge' ? 'forge' : r.station === 'altar' ? (r.key.startsWith('inscribe') ? 'inscribe' : r.key.startsWith('socket') ? 'socket the orb and make' : 'split off') : r.station === 'shrine' ? 'charge' : r.station === 'loom' ? 'weave' : r.skill === 'fletching' ? 'carve' : r.output!.item === 'blank_orb' ? 'cut' : 'stitch';
+      const verb = works?.kind === 'belt' ? 'grind' : works ? 'make' : r.station === 'anvil' || r.station === 'relicforge' ? 'forge' : r.station === 'altar' ? (r.key.startsWith('inscribe') ? 'inscribe' : r.key.startsWith('socket') ? 'socket the orb and make' : 'split off') : r.station === 'shrine' ? 'charge' : r.station === 'loom' ? 'weave' : r.skill === 'fletching' ? 'carve' : r.output!.item === 'blank_orb' ? 'cut' : 'stitch';
       this.say(p, `You ${verb} ${/^[aeiou]/i.test(out.name) ? 'an' : 'a'} ${out.name}.`, 'good');
       this.bg(p, this.bump(p, d, `make_${r.key}`));
       return this.grantXp(p, d, r.skill, r.xp);
