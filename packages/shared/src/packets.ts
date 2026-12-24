@@ -164,6 +164,8 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('died'), x: coord, y: coord, dropped: z.number().int() }),
   /** Sent when the player enters or leaves the Deepwild, and whenever their Deepwild level changes (0 outside). */
   z.object({ t: z.literal('zone'), danger: z.boolean(), name: z.string(), level: z.number().int().min(0).max(999) }),
+  /** The places this character has set foot in, open to travel without the Magic level, and how long until it may again. */
+  z.object({ t: z.literal('travel'), seen: z.array(z.string()), ms: z.number().int().min(0) }),
   /** The player's account mode changed (an emberbound ember went out). */
   z.object({ t: z.literal('mode'), mode: z.enum(['wayfarer', 'lone_hearth', 'emberbound']) }),
   /* The Revel Hall. Packets of their own, so a tab from before them ignores them. */

@@ -114,19 +114,50 @@ export function makeDeeds(host) {
   const rewardText = (q) => [`${RENOWN_BY_TIER[q.tier]} Renown`, ...(q.id === FINALE_ID ? ['Wyrdmere Chronicle Cape', 'the Sovereign Hall'] : []), ...q.reward.xp.map(([s, n]) => `${n} ${host.skillName(s)} XP`), q.reward.coins ? `${q.reward.coins} coins` : '', ...q.reward.items.map(([i, n]) => `${n} × ${GD.itemMap.get(i)?.name.toLowerCase()}`)].filter(Boolean).join(' · ');
   const unlockText = (q) => UNLOCKS.filter((x) => x.deed === q.id && x.text).map((x) => `<p class="dd-unlock"><b>${st_done(q) ? 'Opened' : 'Opens'}</b> ${esc(x.text)}</p>`).join('');
   const st_done = (q) => !!mine.get(q.id)?.done;
+  /** How far off the giver is from here, and which way. North is up the map. */
+  const away = (q) => {
+    const at = host.locate({ npc: q.giver.npc, home: q.giver.home }), here = host.where?.();
+    if (!at || !here) return null;
+    const dx = at[0] - here[0], dy = at[1] - here[1], d = Math.round(Math.hypot(dx, dy));
+    const way = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'][(Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 8) % 8];
+    return { d, text: d < 30 ? 'right here' : `${d}m ${way}` };
+  };
+  /** What stands between the character and a locked quest, in a few words. */
+  const short = (n) => n.kind === 'skill' ? `${host.skillName(n.key)} ${n.need} (you ${n.have})` : n.kind === 'combat' ? `Combat ${n.need} (you ${n.have})`
+    : n.kind === 'renown' ? `${n.need} Renown (you ${n.have})` : GD.deedMap.get(n.key)?.name ?? n.key;
+  /** Smaller is nearer to being startable: levels still to gain, with a finished quest counting for a lot. */
+  const gap = (q) => needs(q).filter((n) => !n.met).reduce((a, n) => a + (n.kind === 'deed' ? 100 : n.kind === 'renown' ? (n.need - n.have) * 3 : n.need - n.have), 0);
+  const sorted = (k, list) => {
+    if (k === 'locked') return list.map((q) => [gap(q), q]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+    if (k === 'ready') return list.map((q) => [away(q)?.d ?? 1e9, q]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+    return list;
+  };
+  function cardNote(q, st) {
+    if (st === 'ready') { const a = away(q); return a ? `<em>${esc(a.text)}</em>` : ''; }
+    if (st !== 'locked') return '';
+    const left = needs(q).filter((n) => !n.met);
+    return `<em class="dd-short">Needs ${esc(left.slice(0, 2).map(short).join(', '))}${left.length > 2 ? ` and ${left.length - 2} more` : ''}</em>`;
+  }
+  /** What a deed makes you fight, with its level, so that nobody walks into a boss unawares. */
+  const fights = (q) => [...new Set(q.steps.flatMap((s) => (s.check.kind === 'stat' && s.check.stat.startsWith('kill_') ? [s.check.stat.slice(5)] : [])))]
+    .map((k) => GD.npcs.find((n) => n.key === k)).filter(Boolean);
+  const fightLines = (q) => {
+    const list = fights(q);
+    return list.length ? `<h4>Fights</h4><p>${esc(list.map((n) => `${n.name}, level ${n.combatLevel}`).join(' · '))} <small>(you are level ${host.combat()})</small></p>` : '';
+  };
   const pinButton = (q, step) => {
     const on = pinned && pinned.id === q.id && pinned.step === step;
     return `<button class="dd-pin${on ? ' on' : ''}" data-pin="${q.id}:${step}" aria-label="${on ? 'Remove the pin' : 'Pin on the map'}">${on ? 'Unpin' : 'Pin'}</button>`;
   };
   function card(q) {
     const st = state(q), r = mine.get(q.id), isOpen = open === q.id;
-    const head = `<button class="dd-head" data-open="${q.id}" aria-expanded="${isOpen}"><span><b>${esc(q.name)}</b><small>${TIER[q.tier]} · ${esc(q.giver.home)} · ${RENOWN_BY_TIER[q.tier]} Renown</small>${st === 'active' ? `<em>${esc(q.steps[r.step].text)}${progress(q, r)}</em>` : ''}</span><span class="dd-state">${st === 'done' ? '✓' : isOpen ? '▾' : '▸'}</span></button>`;
+    const head = `<button class="dd-head" data-open="${q.id}" aria-expanded="${isOpen}"><span><b>${esc(q.name)}</b><small>${TIER[q.tier]} · ${esc(q.giver.home)} · ${RENOWN_BY_TIER[q.tier]} Renown</small>${st === 'active' ? `<em>${esc(q.steps[r.step].text)}${progress(q, r)}</em>` : cardNote(q, st)}</span><span class="dd-state">${st === 'done' ? '✓' : isOpen ? '▾' : '▸'}</span></button>`;
     if (!isOpen) return `<div class="dd-card dd-is-${st}">${head}</div>`;
     const steps = q.steps.map((s, n) => {
       const mark = st === 'done' || (r && n < r.step) ? 'done' : r && n === r.step ? 'now' : 'later';
       return `<li class="dd-step dd-${mark}"><i aria-hidden="true">${mark === 'done' ? '✓' : mark === 'now' ? '▸' : '○'}</i><span>${esc(s.text)}${mark === 'now' ? progress(q, r) : ''}</span>${mark === 'done' ? '' : pinButton(q, n)}</li>`;
     }).join('');
-    const want = st === 'done' ? '' : `${needs(q).length ? `<h4>Needs</h4><ul>${needLines(needs(q))}</ul>` : ''}${materialLines(q)}${q.items.length ? `<h4>Bring</h4><ul>${q.items.map(itemLine).join('')}</ul>` : ''}`;
+    const want = st === 'done' ? '' : `${needs(q).length ? `<h4>Needs</h4><ul>${needLines(needs(q))}</ul>` : ''}${fightLines(q)}${materialLines(q)}${q.items.length ? `<h4>Bring</h4><ul>${q.items.map(itemLine).join('')}</ul>` : ''}`;
     const start = st === 'ready' || st === 'locked' ? `<h4>Start</h4><ul><li class="dd-step"><i aria-hidden="true">!</i><span>Speak to ${esc(who(q.giver).replace(/^The/, 'the'))}</span>${pinButton(q, -1)}</li></ul>` : '';
     return `<div class="dd-card dd-is-${st}">${head}<div class="dd-body">${start}${want}<h4>Steps</h4><ul>${steps}</ul><h4>${st === 'done' ? 'Earned' : 'Reward'}</h4><p>${esc(rewardText(q))}</p>${unlockText(q)}</div></div>`;
   }
@@ -135,7 +166,7 @@ export function makeDeeds(host) {
     if (!standingNow || standingNow.trusted) return '';
     const gate = host.gate();
     const line = (label, have, need) => tick(have >= need ? 'yes' : 'no', `${label} ${need}`, `you: ${have}`);
-    return `<div class="dd-standing"><b>Make your name</b><p>Until you do, the wardens shut the richer rocks and trees of Mossbank, Stonereach and the Deepwild to you, and you cannot sell or trade raw goods (bars and cooked fish count) or give coins away. The general store still buys them.</p><ul class="dd-ticks">${line('Renown', standingNow.renown, gate.renown)}${gate.total ? line('Total level', standingNow.total, gate.total) : ''}</ul></div>`;
+    return `<div class="dd-standing"><b>Make your name</b><details><summary>What this unlocks</summary><p>Until you do, the wardens shut the richer rocks and trees of Mossbank, Stonereach and the Deepwild to you, and you cannot sell or trade raw goods (bars and cooked fish count) or give coins away. The general store still buys them.</p></details><ul class="dd-ticks">${line('Renown', standingNow.renown, gate.renown)}${gate.total ? line('Total level', standingNow.total, gate.total) : ''}</ul></div>`;
   }
   function html() {
     if (!host.online()) return '<p class="muted">Quests are played online, where the server judges them.</p>';
@@ -144,7 +175,7 @@ export function makeDeeds(host) {
     return newArrival() + `<div class="dd-renown"><b>${renown}</b><span>Renown<small>${left ? `${left} more to be earned from the quests below` : 'Every quest here is done'} · ${MAX_RENOWN} in all as more arrive</small></span></div>` +
       GROUPS.map(([k, title]) => {
         const list = GD.deeds.filter((q) => state(q) === k);
-        return list.length ? `<h3 class="dd-group">${title}</h3>${list.map(card).join('')}` : '';
+        return list.length ? `<h3 class="dd-group">${title}${k === 'ready' ? ', nearest first' : k === 'locked' ? ', closest to opening first' : ''}</h3>${sorted(k, list).map(card).join('')}` : '';
       }).join('');
   }
   function bind(root) {

@@ -25,7 +25,7 @@ export const COURT_HINTS: readonly string[] = [
   'Open your Journal and choose Quests. It tells you what each job needs, and can pin it on your map.',
 ];
 /** What all hundred deeds in the design add up to. */
-export const MAX_RENOWN = 280;
+export const MAX_RENOWN = 283;
 
 /** What a character has, for judging whether a deed may be started. */
 export interface DeedStanding { level(skill: string): number; combat: number; renown: number; done(id: string): boolean }
@@ -476,6 +476,37 @@ export const deeds: z.input<typeof Deed>[] = [
       { text: 'Take a fire orb and a water orb to the Reeve in Thistlecombe', check: { kind: 'deliver', npc: 'reeve', home: 'Thistlecombe', items: [{ item: 'fire_orb', qty: 1 }, { item: 'water_orb', qty: 1 }] }, lines: ['It is lit. The beacon goes to the gate and back. What waits past the gate is your own affair.', '"The old stone had a warden\'s name cut in it. It is bare now. I would have sworn to that name a week ago."'] },
     ],
     reward: { xp: [['magic', 1000]], coins: 130 },
+  },
+  /* ----- Hollowmere: work for someone who has only just come up through the gate. ----- */
+  {
+    id: 'E41', name: 'Cold Larder', tier: 'errand', giver: { npc: 'inn', home: 'Hollowmere' },
+    offer: ['The hearth went out and took the heat with it. I have a house full of people sleeping in their boots.', 'Cut me six ash logs. I will burn them in the kitchen stove and pretend it is the same thing.'],
+    items: [{ tool: 'axe', label: 'A hatchet' }, { item: 'ash_logs', qty: 6 }],
+    steps: [
+      { text: 'Chop 6 ash logs', check: { kind: 'stat', stat: 'gather_ash_tree', gte: 6 } },
+      { text: 'Carry 6 ash logs to Hesta the innkeeper in Hollowmere', check: { kind: 'deliver', npc: 'inn', home: 'Hollowmere', items: [{ item: 'ash_logs', qty: 6 }] }, lines: ['That will see us to morning. Mabry kept that hearth forty years. Ask him who lit it before him and watch his face.'] },
+    ],
+    reward: { xp: [['woodcutting', 200]], coins: 30 },
+  },
+  {
+    id: 'E42', name: 'Bars on the Shutters', tier: 'errand', giver: { npc: 'smith', home: 'Hollowmere' },
+    offer: ['Folk want their shutters barred and I have nothing to bar them with.', 'Dig me four tin ore, run two bars out of my furnace, and bring me the bars. Do not ask what has been trying the latches.'],
+    items: [{ tool: 'pickaxe', label: 'A pickaxe' }, { item: 'tin_bar', qty: 2 }],
+    steps: [
+      { text: 'Mine 4 tin ore', check: { kind: 'stat', stat: 'gather_tin_rock', gte: 4 } },
+      { text: 'Smelt 2 tin bars', check: { kind: 'stat', stat: 'smelt_tin_bar', gte: 2 } },
+      { text: 'Bring 2 tin bars to Brannoc the Smith', check: { kind: 'deliver', npc: 'smith', home: 'Hollowmere', items: [{ item: 'tin_bar', qty: 2 }] }, lines: ['Good enough to stop a shoulder. Not good enough to stop whatever scored my door that high up.'] },
+    ],
+    reward: { xp: [['smithing', 200]], coins: 40 },
+  },
+  {
+    id: 'E43', name: 'Teeth in the Stores', tier: 'errand', giver: { npc: 'trader', home: 'Hollowmere' },
+    offer: ['Mudlings. They came up out of the wet ground the week the hearth died and they have been into every sack since.', 'Put four of them down. I will not pay for tails. I do not want to see what they have been chewing.'],
+    steps: [
+      { text: 'Kill 4 mudlings', check: { kind: 'stat', stat: 'kill_mudling', gte: 4 } },
+      { text: 'Tell the trader in Hollowmere', check: { kind: 'talk', npc: 'trader', home: 'Hollowmere' }, lines: ['Four fewer. One of them had a button in its mouth. Off a child\'s coat, and there is no child in this village missing one. Is there?'] },
+    ],
+    reward: { xp: [['attack', 80], ['strength', 80], ['defence', 80]], coins: 40 },
   },
   ...tales,
   ...sagas,

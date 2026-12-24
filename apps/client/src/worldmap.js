@@ -151,6 +151,16 @@ export function makeWorldMap({ url, world, where, target }) {
     g.stroke();
   }
 
+  /** Zooms in until the map fills the canvas, round the pin or else round you; returns how to undo it. */
+  function fill() {
+    const was = [zoom, cx, cy];
+    const cover = Math.max(cw / world.W, ch / world.H) / fit();
+    zoom = clamp(Math.max(zoom, cover), 1, MAX_ZOOM);
+    [cx, cy] = pin ?? where();
+    draw();
+    return () => { [zoom, cx, cy] = was; };
+  }
+
   /** Takes over a fresh canvas and its three buttons; the view stays where it was left. */
   function mount(el, buttons) {
     canvas = el;
@@ -214,5 +224,5 @@ export function makeWorldMap({ url, world, where, target }) {
     draw();
   }
 
-  return { mount, draw, centre, zoomBy, show, mark, clear };
+  return { mount, draw, fill, centre, zoomBy, show, mark, clear };
 }
