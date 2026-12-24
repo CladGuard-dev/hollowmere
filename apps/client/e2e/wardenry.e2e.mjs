@@ -75,6 +75,8 @@ try {
   const place = (at) => sql(`UPDATE characters SET x = ${at[0]}, y = ${at[1]} WHERE id = ${cid}`);
   await stopped(() => {
     place(garrick);
+    // new characters start in the courtyard; this one has left it
+    sql(`DELETE FROM character_deeds WHERE deed = 'E00' AND character_id = ${cid}`);
     sql(`UPDATE character_skills SET xp = 40000 WHERE skill IN ('attack','strength','defence','hitpoints') AND character_id = ${cid}`);
   });
 
@@ -112,6 +114,47 @@ try {
   await page.evaluate(() => document.querySelector('#track .tw').click());
   await page.waitForSelector('#panel .wd-card');
   await shot('pc_2_ledger');
+  await page.context().close();
+
+  // the last three masters, and buying their gear
+  const [orin, vex, high] = ['orin', 'vex', 'high_warden'].map((m) => beside((o) => o.k === 'warden' && o.master === m));
+  check(orin && vex && high, 'Orin, Vex and the High Warden stand in the world');
+  await stopped(() => {
+    place(orin);
+    sql(`INSERT INTO renown_gate_passes (account_id) SELECT id FROM accounts WHERE display_name = '${u.name}' ON CONFLICT DO NOTHING`);
+    sql(`UPDATE character_wardenry SET marks = 600, contract = NULL WHERE character_id = ${cid}`);
+    sql(`UPDATE character_skills SET xp = 2000000 WHERE skill IN ('attack','strength','defence','hitpoints','wardenry') AND character_id = ${cid}`);
+  });
+  page = await open(phone);
+  await page.evaluate(() => globalThis.HOLLOWMERE_DEBUG.speak('warden', 'Mossbank'));
+  await page.waitForSelector('#box [data-wd=buy][data-key=satchel]');
+  await shot('phone_7_orin');
+  await page.click('#box [data-wd=buy][data-key=satchel]');
+  await page.waitForSelector('#box [data-wd=stow]');
+  await page.click('#box [data-wd=buy][data-key=hook]');
+  await page.waitForSelector('#box .wd-piece.wd-own >> nth=1');
+  await page.locator('#box .wd-gear').evaluate((e) => e.scrollIntoView({ block: 'end' }));
+  await shot('phone_8_gear');
+  await page.locator('#box [data-wd=take]').evaluate((e) => { e.scrollIntoView({ block: 'start' }); e.click(); });
+  await page.waitForSelector('#box .wd-card .wd-face');
+  await page.locator('#box .wd-card').evaluate((e) => e.scrollIntoView({ block: 'start' }));
+  await shot('phone_9_orin_contract');
+  await page.context().close();
+
+  await stopped(() => place(high));
+  page = await open(pc);
+  await page.evaluate(() => globalThis.HOLLOWMERE_DEBUG.speak('warden', 'Stonereach'));
+  await page.waitForSelector('#box .wd-gear');
+  await shot('pc_3_high_warden');
+  await page.locator('#box .wd-gear').evaluate((e) => e.scrollIntoView({ block: 'end' }));
+  await shot('pc_4_gear');
+  await page.click('#box [data-close]');
+  await page.getByRole('button', { name: 'Open the toolbelt' }).click();
+  await page.waitForSelector('#bt-ledger');
+  await shot('pc_5_belt');
+  await page.click('#bt-ledger');
+  await page.waitForSelector('#panel .wd-gear');
+  check(true, 'the Bounty Ledger opens from the toolbelt');
 } catch (e) {
   console.error('FAILED', e.message);
   failed = true;

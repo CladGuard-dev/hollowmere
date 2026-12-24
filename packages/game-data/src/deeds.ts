@@ -2,6 +2,7 @@ import type { z } from 'zod';
 import type { Deed } from './schema.js';
 import { tales } from './deeds-tales.js';
 import { sagas } from './deeds-sagas.js';
+import { sanctumDeeds } from './sanctum.js';
 
 /** Renown paid by each kind of deed. Only deeds give Renown; tasks, discoveries and achievements give Favour. */
 export const RENOWN_BY_TIER = { errand: 1, tale: 3, saga: 6 } as const;
@@ -457,4 +458,5 @@ export const deeds: z.input<typeof Deed>[] = [
   ...tales,
   ...sagas,
 
+  ...sanctumDeeds,
 ];

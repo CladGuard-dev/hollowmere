@@ -6,7 +6,7 @@ import rateLimit from '@fastify/rate-limit';
 import websocket from '@fastify/websocket';
 import { Redis } from 'ioredis';
 import { sql } from 'drizzle-orm';
-import { loadGameData } from '@hollowmere/game-data';
+import { loadGameData, standingRule } from '@hollowmere/game-data';
 import type { Config } from './config.js';
 import { createDb } from './db/client.js';
 import { createMailer } from './lib/mailer.js';
@@ -19,15 +19,19 @@ import { GameEngine } from './engine/engine.js';
 import { createPersistence } from './engine/persistence.js';
 import { Gameplay } from './engine/gameplay.js';
 import { Revel } from './engine/revel.js';
+import { Sanctum } from './engine/sanctum.js';
+import { Finale } from './engine/finale.js';
 import { createRevelStore } from './engine/revelStore.js';
 import { Fair } from './engine/fair.js';
 import { createFairStore } from './engine/fairStore.js';
 import { createWardenStore } from './engine/wardenStore.js';
 import { Wardenry } from './engine/wardenry.js';
+import { Magic } from './engine/magic.js';
+import { createMagicStore } from './engine/magicStore.js';
 import { createProgressService } from './engine/progress.js';
 import { createFarmingService } from './engine/farming.js';
 import { createQuestService } from './engine/quests.js';
-import { createStandingService } from './engine/standing.js';
+import { createStandingService, openGate } from './engine/standing.js';
 import { createDeedService } from './engine/deeds.js';
 import { createListingsService } from './engine/listings.js';
 import { createPrefsService } from './engine/prefs.js';
@@ -87,6 +91,19 @@ export async function buildApp(cfg: Config) {
   const access = createAccessCheck(db);
   const chatLog = createChatLog();
   const reports = createReportsService(db, access, chatLog);
+  // Before anyone joins: the day enough quests are in for the gate, everyone already playing is let past it.
+  // A database that is not there yet must not stop the server starting, so it tries again until it has.
+  let gateRetry: NodeJS.Timeout | undefined;
+  const open = async () => {
+    try {
+      if (await openGate(db)) app.log.info('the Renown gate is open');
+    } catch (err) {
+      app.log.error({ err }, 'could not open the Renown gate yet');
+      gateRetry = setTimeout(() => void open(), 30_000).unref();
+    }
+  };
+  app.addHook('onClose', async () => clearTimeout(gateRetry));
+  if (standingRule(gameData).open) await open();
   const gameplay = new Gameplay(engine, items, gameData, Math.random, store, createProgressService(db), createFarmingService(db), createQuestService(db), createListingsService(db), reports, (action, actor, target, data) => audit(db, action, { actor, data, ...(target === undefined ? {} : { target }) }), createPrefsService(db), createDeedService(db), createStandingService(db));
   engine.hooks = gameplay;
   gameplay.tradeLog = createTradeLog(db);
@@ -94,8 +111,11 @@ export async function buildApp(cfg: Config) {
   await gameplay.tradeLog.load().catch((err: unknown) => app.log.error({ err }, 'last trade prices unreadable'));
   gameplay.revel = new Revel(engine, gameplay, items, gameData, createRevelStore(db));
   await gameplay.revel.start();
+  gameplay.sanctum = new Sanctum(engine, gameplay);
+  if (gameData.finale) gameplay.finale = new Finale(engine, gameplay, items, gameData);
   gameplay.fair = new Fair(engine, gameplay, items, gameData, createFairStore(db));
-  gameplay.wardenry = new Wardenry(engine, gameplay, gameData, createWardenStore(db));
+  gameplay.wardenry = new Wardenry(engine, gameplay, items, gameData, createWardenStore(db));
+  gameplay.magic = new Magic(engine, gameplay, items, gameData, createMagicStore(db));
   registerAuthRoutes(app, auth, { secureCookies: cfg.NODE_ENV === 'production', loginLimit: cfg.LOGIN_RATE_LIMIT, sameSite: cfg.COOKIE_SAMESITE, clientIp: ipOf });
   gateway = registerGateway(app, tokens, engine, store, WORLD_SEED, gameplay, access, chatLog);
   const { online } = gateway;

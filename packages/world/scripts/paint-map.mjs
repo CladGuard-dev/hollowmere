@@ -30,7 +30,7 @@ export function paintMap(w) {
     const x0 = Math.floor(x * sx), y0 = Math.floor(y * sy), x1 = Math.floor((x + 1) * sx), y1 = Math.floor((y + 1) * sy), k = y * MAP_W + x;
     let water = 0, total = 0;
     for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) {
-      const at = j * w.W + i, t = w.tiles[at], o = w.obj[at];
+      const at = j * w.W + i, raw = w.tiles[at], t = raw >= 13 ? 1 : raw, o = raw >= 13 ? null : w.obj[at]; /* the Sanctum lies underground: the map shows sea over it */
       total++;
       if (t === 1) water++;
       else if (t === 10 || t === 11 || t === 7) road[k] = 1;

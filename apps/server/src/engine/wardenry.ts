@@ -1,5 +1,7 @@
-import { BLOCK_COST, CONTRACT_DROPS, ELDER_ODDS, MASTERS, SKIP_COST, blockSlots, masterOf, streakMultiplier, targetOf, type GameData, type Master } from '@hollowmere/game-data';
-import type { ClientPacket, ServerPacket } from '@hollowmere/shared';
+import { BELL_ODDS, BLOCK_COST, CONTRACT_DROPS, ELDER_ODDS, MANTLE_LEVEL, MASTERS, MASTER_DROPS, SATCHEL_SIZE, SIGNATURE, SKIP_COST, WARDEN_BOSSES, masterOf, streakMultiplier, targetOf, type GameData, type Master, type PerkId } from '@hollowmere/game-data';
+import { SHARDS_PER_AETHER, SHARD_OF, blockSlots, vialOf, type ClientPacket, type ServerPacket } from '@hollowmere/shared';
+import * as L from '../items/logic.js';
+import type { ItemService } from '../items/service.js';
 import type { Monster } from './combat.js';
 import type { GameEngine, PlayerState } from './engine.js';
 import type { Gameplay, PlayerData } from './gameplay.js';
@@ -8,6 +10,15 @@ import type { WardenRow, WardenStore } from './wardenStore.js';
 type WardenPacket = Extract<ClientPacket, { t: 'warden' }>;
 /** How near a Warden Master you must stand to deal with them. */
 const REACH = 4;
+/** How much the Warden's Visor adds to accuracy and damage against the contract creature. */
+const VISOR = 1.15;
+/** Chance of a monster trophy from an ordinary contract kill; an Elder always leaves one. */
+const TROPHY = 1 / 200;
+/** Chance of a blank sigil from an Elder, without and with the Warden's Bell. */
+const ELDER_SIGIL = 0.15, BELL_SIGIL = 0.3;
+const ELDER_MARKS = 2;
+
+const less = (from: Record<string, number>, key: string, n: number) => Object.fromEntries(Object.entries(from).map(([k, v]) => [k, k === key ? v - n : v] as const).filter(([, v]) => v > 0));
 
 interface Mine { row: WardenRow; pass: boolean }
 
@@ -20,7 +31,7 @@ export class Wardenry {
   /** Where each master stands. */
   private readonly posts = new Map<string, [number, number]>();
 
-  constructor(private readonly engine: GameEngine, private readonly gp: Gameplay, private readonly game: GameData, private readonly store: WardenStore, private readonly rand: () => number = Math.random) {
+  constructor(private readonly engine: GameEngine, private readonly gp: Gameplay, private readonly items: ItemService, private readonly game: GameData, private readonly store: WardenStore, private readonly rand: () => number = Math.random) {
     const { obj, W } = engine.world.data;
     obj.forEach((o, i) => { if (o?.t === 'npc' && o.k === 'warden' && o.master) this.posts.set(o.master, [i % W, Math.floor(i / W)]); });
   }
@@ -36,6 +47,16 @@ export class Wardenry {
   }
   state(id: number): WardenRow | undefined {
     return this.mine.get(id)?.row;
+  }
+
+  owns(id: number, perk: PerkId) {
+    return this.mine.get(id)?.row.perks.includes(perk) ?? false;
+  }
+  /** What the visor multiplies an attack by: only while worn, and only against the creature named. */
+  visor(id: number, d: PlayerData, creature: string) {
+    const c = this.mine.get(id)?.row.contract;
+    if (!c || !d.inv.equipment.some((s) => s?.item === 'wardens_visor')) return 1;
+    return targetOf(c.master, c.key)?.kinds.includes(creature.replace(/^elder_/, '')) ? VISOR : 1;
   }
 
   handle(p: PlayerState, d: PlayerData, pk: WardenPacket) {
@@ -112,6 +133,47 @@ export class Wardenry {
         say('Struck from your list. No master will name it to you again until you lift it.');
         break;
       }
+      case 'buy': {
+        const item = SIGNATURE.find((s) => s.id === pk.key && s.cost);
+        if (!item) return;
+        if (!MASTERS.some((m) => this.near(p, m.id))) return say('A Warden Master sells that. Go and stand before one.', 'bad');
+        if (row.perks.includes(item.id)) return say('You have that already.', 'bad');
+        if (row.marks < item.cost!) return say(`${item.name} costs ${item.cost} Bounty Marks.`, 'bad');
+        row.marks -= item.cost!;
+        row.perks = [...row.perks, item.id];
+        say(item.id === 'visor' ? "You buy the visor pattern. Fit a Monster Trophy to a Basic Visor from your pack." : `${item.name} is yours.`, 'good');
+        break;
+      }
+      case 'stow': return this.stow(p, d, row);
+      case 'unstow': return this.unstow(p, d, row, pk.key);
+      case 'coat': {
+        const key = pk.key;
+        if (!row.perks.includes('satchel') || !key || !(row.satchel[key]! > 0)) return;
+        const coated = await this.gp.magic?.coat(p, d, key, async () => {
+          row.satchel = less(row.satchel, key, 1);
+          await this.store.save(d.characterId, row);
+        });
+        if (coated) this.send(p, d);
+        return;
+      }
+      case 'claim': {
+        if (!MASTERS.some((m) => this.near(p, m.id))) return;
+        if (this.gp.levelOf(d, 'wardenry') < MANTLE_LEVEL) return say(`The Trophy Mantle is for Wardenry ${MANTLE_LEVEL}.`, 'bad');
+        const has = [...d.inv.inventory, ...d.inv.bank, ...d.inv.equipment].some((s) => s?.item === 'trophy_mantle');
+        if (has) return say('You have your mantle already.', 'bad');
+        return this.move(p, d, (c) => L.addToInventory(this.game, c, 'trophy_mantle', 1), undefined, 'The Trophy Mantle is yours. Few ever wear it.');
+      }
+      case 'travel': {
+        if (!master) return;
+        if (!d.inv.equipment.some((s) => s?.item === 'trophy_mantle')) return say('Wear the Trophy Mantle to travel to a master.', 'bad');
+        const today = `travel:${new Date().toISOString().slice(0, 10)}`;
+        if (row.perks.includes(today)) return say('The mantle has carried you once today.', 'bad');
+        const at = this.posts.get(master.id);
+        if (!at || !this.gp.warp(p, d, at[0], at[1])) return;
+        row.perks = [...row.perks.filter((k) => !k.startsWith('travel:')), today];
+        say(`The mantle carries you to ${master.name}.`, 'good');
+        break;
+      }
       case 'unblock': {
         if (!pk.key || !row.blocked.includes(pk.key)) return;
         row.blocked = row.blocked.filter((k) => k !== pk.key);
@@ -119,6 +181,45 @@ export class Wardenry {
       }
     }
     await this.store.save(d.characterId, row);
+    this.send(p, d);
+  }
+
+  /** Moves goods between the pack and the satchel in one transaction: both change or neither does. */
+  private async move(p: PlayerState, d: PlayerData, change: (c: L.Containers) => void, row: WardenRow | undefined, done: string) {
+    try {
+      const { state } = await this.items.mutate(d.characterId, change, 'wardenry', row ? (tx) => this.store.save(d.characterId, row, tx) : undefined);
+      d.inv = state;
+      this.gp.sendItems(p, d);
+      this.gp.say(p, done, 'good');
+      return true;
+    } catch (err) {
+      if (!(err instanceof L.ItemError)) throw err;
+      this.gp.say(p, err.message, 'bad');
+      return false;
+    }
+  }
+  private async stow(p: PlayerState, d: PlayerData, row: WardenRow) {
+    if (!row.perks.includes('satchel')) return;
+    let room = SATCHEL_SIZE - Object.values(row.satchel).reduce((a, n) => a + n, 0);
+    const next = { ...row, satchel: { ...row.satchel } };
+    const take: [string, number][] = [];
+    for (const s of d.inv.inventory) {
+      if (!s || !vialOf(s.item) || room <= 0) continue;
+      const n = Math.min(room, s.qty);
+      take.push([s.item, n]);
+      next.satchel[s.item] = (next.satchel[s.item] ?? 0) + n;
+      room -= n;
+    }
+    if (!take.length) return this.gp.say(p, room > 0 ? 'You carry no leyline vials to put away.' : 'The satchel is full.', 'bad');
+    const done = await this.move(p, d, (c) => { for (const [k, n] of take) L.removeFromInventory(c, k, n); }, next, 'You tuck your vials into the satchel.');
+    if (done) row.satchel = next.satchel;
+    this.send(p, d);
+  }
+  private async unstow(p: PlayerState, d: PlayerData, row: WardenRow, key?: string) {
+    if (!key || !(row.satchel[key]! > 0)) return;
+    const next = { ...row, satchel: less(row.satchel, key, 1) };
+    const done = await this.move(p, d, (c) => L.addToInventory(this.game, c, key, 1), next, 'You take a vial from the satchel.');
+    if (done) row.satchel = next.satchel;
     this.send(p, d);
   }
 
@@ -132,12 +233,10 @@ export class Wardenry {
     const t = targetOf(c.master, c.key);
     if (!t?.kinds.includes(kind)) return;
     const at = { x: m.x, y: m.y };
-    for (const drop of CONTRACT_DROPS[kind] ?? []) {
-      // A drop another part of the game has not added yet is simply not there to find.
-      if (!this.game.itemMap.has(drop.item) || this.rand() >= drop.chance * (elder ? 4 : 1)) continue;
-      this.gp.spawnGround(drop.item, drop.min + Math.floor(this.rand() * (drop.max - drop.min + 1)), at.x, at.y, p.id);
-    }
-    if (!elder && this.rand() < 1 / ELDER_ODDS && this.gp.combat.spawnElder(kind, at.x, at.y)) this.gp.say(p, `Something older answers the noise. An Elder ${t.title.toLowerCase().replace(/s$/, '')} has come.`, 'level');
+    this.spoils(p, mine.row, c.master, kind, elder, at);
+    const odds = mine.row.perks.includes('bell') ? BELL_ODDS : ELDER_ODDS;
+    if (!elder && !WARDEN_BOSSES.includes(kind) && kind !== 'stone_warden' && this.rand() < 1 / odds && this.gp.combat.spawnElder(kind, at.x, at.y)) this.gp.say(p, `Something older answers the noise. An Elder ${this.game.npcs.find((n) => n.key === kind)!.name.toLowerCase()} has come.`, 'level');
+    if (elder) mine.row.marks += ELDER_MARKS;
     // Counted at once, so two kills in one tick cannot both be the last.
     c.left--;
     let paid: number | null = null;
@@ -156,6 +255,24 @@ export class Wardenry {
       this.send(p, d);
     }));
     this.gp.awardXp(p, d, 'wardenry', xp);
+  }
+
+  /** What a contract kill leaves on top of the creature's own table. */
+  private spoils(p: PlayerState, row: WardenRow, master: string, kind: string, elder: boolean, at: { x: number; y: number }) {
+    const leave = (item: string, qty: number) => this.gp.spawnGround(item, qty, at.x, at.y, p.id);
+    for (const drop of [...(CONTRACT_DROPS[kind] ?? []), ...(MASTER_DROPS[master as keyof typeof MASTER_DROPS] ?? [])]) {
+      if (this.rand() >= drop.chance * (elder ? 4 : 1)) continue;
+      let item = drop.item, qty = drop.min + Math.floor(this.rand() * (drop.max - drop.min + 1));
+      // The Shard-Cutter Hook cuts aether into the shard the creature is weak to; astral where it is weak to stone.
+      if (item === 'raw_aether' && row.perks.includes('hook')) {
+        const weak = this.game.npcs.find((n) => n.key === kind)?.weakness;
+        item = !weak || weak === 'earth' ? 'astral_shard' : SHARD_OF[weak];
+        qty *= SHARDS_PER_AETHER;
+      }
+      leave(item, qty);
+    }
+    if (elder || this.rand() < TROPHY) leave('monster_trophy', 1);
+    if (elder && this.rand() < (row.perks.includes('bell') ? BELL_SIGIL : ELDER_SIGIL)) leave('sigil_blank', 1);
   }
 
   /** The middle of the nearest ground of a creature, seen from where the player stands. */
@@ -180,6 +297,7 @@ export class Wardenry {
       contract: c && t ? { master: c.master, key: c.key, left: c.left, total: c.total, at: this.ground(p, t.kinds) } : null,
       // What each master would say to this character, so the panel can tell them without asking.
       refusals: MASTERS.flatMap((m) => { const why = this.refusal(d, m, mine.pass); return why ? [[m.id, why] as [string, string]] : []; }),
+      satchel: Object.entries(row.satchel),
     } satisfies ServerPacket);
   }
 }

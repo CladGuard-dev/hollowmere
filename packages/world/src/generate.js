@@ -1,3 +1,4 @@
+import { SANCTUM, WINGS, GODS, planSanctum } from './sanctum.js';
 // Deterministic world generator for Hollowmere. The build runs it once and packs the result into
 // world.bin (see codec.ts), which the server and the client both load; generate.d.ts is the contract.
 // Everything here sticks to exactly-specified arithmetic (and our own sine) so that any machine
@@ -46,7 +47,7 @@ function makeAstar(){
 /** Every tile that can be walked to from (sx,sy) without cutting corners. */
 function flood(W,H,tiles,obj,sx,sy){
   const N=W*H,reach=new Uint8Array(N),q=new Int32Array(N),open=new Uint8Array(N);
-  for(let i=0;i<N;i++){const t=tiles[i];open[i]=t!==1&&t!==5&&t!==9&&t!==12&&!obj[i]?1:0}
+  for(let i=0;i<N;i++){const t=tiles[i];open[i]=t!==1&&t!==5&&t!==9&&t!==12&&t<14&&!obj[i]?1:0}
   let head=0,tail=0;const s=sy*W+sx;q[tail++]=s;reach[s]=1;
   const visit=m=>{if(!reach[m]&&open[m]){reach[m]=1;q[tail++]=m}};
   while(head<tail){const c=q[head++];/* four directions cover everything: a diagonal step needs both corners open */
@@ -255,6 +256,10 @@ function buildSettlement(s){const{x:cx,y:cy,r,type}=s,big=type!=='village',st=bi
 }
 SETT.forEach(buildSettlement);
 put(START.x+1,START.y-2,{t:'npc',k:'wren',face:Math.PI,home:START.name});
+/* the Elderspire shrine (Renown rewards): the first open paving near the well that walls in no doorway */
+{const open=(x,y)=>(tl(x,y)===0||tl(x,y)===2)&&!obj[id(x,y)];
+  const spot=[[-2,2],[-3,2],[-2,3],[3,-2],[-3,-3],[4,2],[-4,1],[2,4]].map(([a,b])=>[START.x+a,START.y+b]).find(([x,y])=>{for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++)if(!open(x+i,y+j))return false;return true});
+  if(spot)put(spot[0],spot[1],{t:'elderspire'})}
 
 /* ---------- roads: a coarse route over 8-tile cells first, then each stretch refined tile by tile ---------- */
 const astar=makeAstar();
@@ -518,6 +523,32 @@ const SHRINES=[];[['air',-TAU/4],['fire',0],['earth',TAU/4],['water',TAU/2]].for
   at(2,4,{t:'npc',k:'barnaby',name:'Master Barnaby',face:-TAU/4,home:'Hollowmere'});
   /* a short gravel way from the door back to the road */
   for(let x=x0-1;x>x0-20;x--){const t=tl(x,doorY);if(![0,3,8].includes(t)||obj[id(x,doorY)])break;setT(x,doorY,2)}}
+/* ---------- Warden Masters ---------- */
+/* Each stands on open street a few steps from their settlement's middle. No random draw, so nothing else moves. */
+for(const[home,master,who]of[['Thistlecombe','garrick','Warden Garrick'],['Kestrelgate','maren','Warden Maren'],['Mossbank','orin','Warden Orin'],['Pebblecross','vex','Warden Vex'],['Stonereach','high_warden','The High Warden']]){const s=SETT.find(o=>o.name===home);
+  const free=(x,y)=>(tl(x,y)===2||tl(x,y)===11||tl(x,y)===10)&&!obj[id(x,y)]&&DIRS8.every(([a,b])=>!obj[id(x+a,y+b)]);
+  let done=false;for(let d=3;d<=s.r&&!done;d++)for(let j=-d;j<=d&&!done;j++)for(let i=-d;i<=d&&!done;i++){if(Math.max(Math.abs(i),Math.abs(j))!==d||!free(s.x+i,s.y+j))continue;put(s.x+i,s.y+j,{t:'npc',k:'warden',master,name:who,home,face:Math.atan2(-i,-j)});done=true}}
+/* ---------- herbs ---------- */
+/* Wild herbs for Herblore, growing in open ground beyond each settlement by its tier. Laid last and without the
+   random stream, and only where every tile round is empty, so nothing moves and nothing is shut in. */
+{const HERB=['marshwort','yarrow','nettle','bloodroot','nightcap','wightsbane'];
+  const clear=(x,y)=>[0,3,8].includes(tl(x,y))&&DIRS8.every(([a,b])=>inb(x+a,y+b)&&!obj[id(x+a,y+b)]&&![1,2,5,7,9,10,11,12].includes(tl(x+a,y+b)))&&!obj[id(x,y)];
+  const grow=(k,n,cx,cy,min,max,seed)=>{for(let tr=0,made=0;tr<900&&made<n;tr++){const a=hash(tr,seed,81)*TAU,d=min+hash(tr,seed,82)*(max-min),x=Math.round(cx+dcos(a)*d),y=Math.round(cy+dsin(a)*d);
+    if(y>deepwildY+2&&clear(x,y)){put(x,y,{t:'herb',k});made++}}};
+  grow('marshwort',10,START.x,START.y,14,34,1);grow('yarrow',6,START.x,START.y,30,70,2);grow('nettle',5,START.x,START.y,90,150,3);
+  SETT.forEach((s,i)=>{if(s===START)return;const t=Math.max(1,Math.min(5,s.tier));
+    grow(HERB[t-1],6,s.x,s.y,s.r+10,s.r+44,10+i*3);grow(HERB[t],5,s.x,s.y,s.r+16,s.r+56,11+i*3)})}
+/* ---------- the Shattered Sanctum ---------- */
+/* Also without the random stream. The dungeon sits on open sea, where nothing else stands; its three
+   breaches take the first clear patch of ground outside their town. */
+{const plan=planSanctum(),{x0,y0,w,h}=SANCTUM;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=id(x0+x,y0+y);if(tiles[i]!==1||obj[i])throw new Error('The sea for the Sanctum is taken at '+(x0+x)+','+(y0+y));tiles[i]=plan.tiles[y*w+x]}
+  for(const t of plan.things)put(t.x,t.y,t.god?{t:'sanct',k:t.k,home:t.god}:{t:'sanct',k:t.k});
+  for(const god of GODS){const s=SETT.find(t=>t.name===WINGS[god].town);let done=false;
+    const clear=(x,y)=>{for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++)if(![0,3,6,8].includes(tl(x+i,y+j))||obj[id(x+i,y+j)])return false;return true};
+    for(let r=s.r+5;r<s.r+60&&!done;r++)for(let j=-r;j<=r&&!done;j++)for(let i=-r;i<=r;i+=Math.abs(j)===r?1:2*r){
+      const x=s.x+i,y=s.y+j;if(!inb(x,y)||y<=deepwildY||!clear(x,y))continue;put(x,y,{t:'sanct',k:'breach',home:god,name:s.name});done=true;break}
+    if(!done)throw new Error('No ground for the '+s.name+' breach')}}
 /* ---------- Wayfarer's Reach ---------- */
 const oldTiles=tiles.slice(),oldObj=obj.slice();
 /* The starter courtyard. Like the hall it is laid last and draws no random numbers, so nothing else moves.
@@ -562,21 +593,6 @@ reach=flood(W,H,tiles,obj,START.x,START.y+2);
 /* what the courtyard was laid over, so that wild creatures can still be placed as if it were not there */
 const oldReach=flood(W,H,oldTiles,oldObj,START.x,START.y+2),beforeCourt=[];
 for(let i=0;i<W*H;i++)if(tiles[i]!==oldTiles[i]||obj[i]!==oldObj[i]||reach[i]!==oldReach[i])beforeCourt.push([i,oldTiles[i],oldObj[i]||null,oldReach[i]]);
-/* ---------- Warden Masters ---------- */
-/* Each stands on open street a few steps from their settlement's middle. No random draw, so nothing else moves. */
-for(const[home,master]of[['Thistlecombe','garrick'],['Kestrelgate','maren']]){const s=SETT.find(o=>o.name===home);
-  const free=(x,y)=>(tl(x,y)===2||tl(x,y)===11||tl(x,y)===10)&&!obj[id(x,y)]&&DIRS8.every(([a,b])=>!obj[id(x+a,y+b)]);
-  let done=false;for(let d=3;d<=s.r&&!done;d++)for(let j=-d;j<=d&&!done;j++)for(let i=-d;i<=d&&!done;i++){if(Math.max(Math.abs(i),Math.abs(j))!==d||!free(s.x+i,s.y+j))continue;put(s.x+i,s.y+j,{t:'npc',k:'warden',master,name:master==='garrick'?'Warden Garrick':'Warden Maren',home,face:Math.atan2(-i,-j)});done=true}}
-/* ---------- herbs ---------- */
-/* Wild herbs for Herblore, growing in open ground beyond each settlement by its tier. Laid last and without the
-   random stream, and only where every tile round is empty, so nothing moves and nothing is shut in. */
-{const HERB=['marshwort','yarrow','nettle','bloodroot','nightcap','wightsbane'];
-  const clear=(x,y)=>[0,3,8].includes(tl(x,y))&&DIRS8.every(([a,b])=>inb(x+a,y+b)&&!obj[id(x+a,y+b)]&&![1,2,5,7,9,10,11,12].includes(tl(x+a,y+b)))&&!obj[id(x,y)];
-  const grow=(k,n,cx,cy,min,max,seed)=>{for(let tr=0,made=0;tr<900&&made<n;tr++){const a=hash(tr,seed,81)*TAU,d=min+hash(tr,seed,82)*(max-min),x=Math.round(cx+dcos(a)*d),y=Math.round(cy+dsin(a)*d);
-    if(y>deepwildY+2&&clear(x,y)){put(x,y,{t:'herb',k});made++}}};
-  grow('marshwort',10,START.x,START.y,14,34,1);grow('yarrow',6,START.x,START.y,30,70,2);grow('nettle',5,START.x,START.y,90,150,3);
-  SETT.forEach((s,i)=>{if(s===START)return;const t=Math.max(1,Math.min(5,s.tier));
-    grow(HERB[t-1],6,s.x,s.y,s.r+10,s.r+44,10+i*3);grow(HERB[t],5,s.x,s.y,s.r+16,s.r+56,11+i*3)})}
 /* ---------- the ground round each quest boss ---------- */
 /* Trees within LAIR_CLEAR tiles of a lair are felled, so the boss can be seen and tapped. These are the tiles the
    bosses stand on (world/src/lairs.ts), from their settlement's middle; a test checks the two agree. The felled

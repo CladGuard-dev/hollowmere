@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { courtyardOf, inCourtyard,
-  LAIRS, World, decodeWorld, encodeWorld, generateWorld, inDeepwild, deepwildLevel, spawnMonsters, GENTLE_RADIUS, TILE, WORLD_W, WORLD_H,
+  LAIRS, World, decodeWorld, encodeWorld, generateWorld, inDeepwild, deepwildLevel, spawnMonsters, GENTLE_RADIUS, TILE, inSanctum, WORLD_W, WORLD_H,
   type GeneratedWorld, type MonsterKind, type MonsterSpawn,
 } from '../src/index.js';
 import { loadWorld, readWorldFile } from '../dist/node.js';
@@ -243,7 +243,7 @@ describe('collision and paths', () => {
 
 describe('monster spawns', () => {
   let m: MonsterSpawn[];
-  const AGGRESSIVE = (k: MonsterKind) => !['mudling', 'sheep', 'boar', 'courtyard_rat', 'cellar_rat', 'field_rat', 'moss_sprite'].includes(k);
+  const AGGRESSIVE = (k: MonsterKind) => !['mudling', 'sheep', 'boar', 'field_rat', 'moss_sprite', 'courtyard_rat', 'cellar_rat'].includes(k);
   beforeAll(() => {
     m = spawnMonsters(w);
   });
@@ -253,7 +253,7 @@ describe('monster spawns', () => {
     expect(m.length).toBeLessThanOrEqual(6000);
     // The courtyard's rats are walled in with the new arrivals, so no road leads to them.
     const court = courtyardOf(d);
-    expect(m.every((s) => w.passable(s.x, s.y) && (s.kind === 'courtyard_rat' ? inCourtyard(court, s.x, s.y) : d.reach[s.y * d.W + s.x]))).toBe(true);
+    expect(m.every((s) => w.passable(s.x, s.y) && (s.kind === 'courtyard_rat' ? inCourtyard(court, s.x, s.y) : inSanctum(s.x, s.y) || d.reach[s.y * d.W + s.x]))).toBe(true);
     expect(m.filter((s) => inCourtyard(court, s.x, s.y)).every((s) => s.kind === 'courtyard_rat')).toBe(true);
     expect(new Set(m.map((s) => s.y * d.W + s.x)).size).toBe(m.length);
     expect(m.filter((s) => s.kind === 'stone_warden')).toHaveLength(1);

@@ -1,10 +1,12 @@
+import { magicItems, magicNodes, magicRecipes } from './magic.js';
 import type { z } from 'zod';
 import type { Achievement, Crop, Item, Npc, Quest, ResourceNode, Recipe, Shop, Skill, SkillActivity, TaskTemplate } from './schema.js';
 import { gearItems, gearRecipes, TIER_LEVELS, WOODS } from './gear.js';
 import { brewItems, brewRecipes, herbItems, herbNodes } from './herblore.js';
+import { WARDEN_CREATURES, wardenItems, wardenRecipes } from './wardenry.js';
 import { taleRecipes } from './unlocks-tales.js';
-import { WARDEN_CREATURES, wardenItems } from './wardenry.js';
 import { fishItems, fishingRecipes, fishNodes, rodItems } from './fishing.js';
+import { sanctumItems, sanctumNpcs, sanctumRecipes } from './sanctum.js';
 
 type In<T extends z.ZodTypeAny> = z.input<T>;
 
@@ -106,7 +108,7 @@ const fair: In<typeof Item>[] = [
 ];
 
 
-export const items: In<typeof Item>[] = [...base, ...gearItems, ...rodItems, ...fishItems, ...errandGoods, ...revel, ...fair, ...herbItems, ...brewItems, ...wardenItems];
+export const items: In<typeof Item>[] = [...base, ...gearItems, ...rodItems, ...fishItems, ...errandGoods, ...revel, ...fair, ...magicItems, ...herbItems, ...brewItems, ...sanctumItems, ...wardenItems];
 
 /** A creature from its level: hitpoints, attack and defence grow with level. */
 const beast = (key: string, name: string, lvl: number, aggressive: boolean, drops: In<typeof Npc>['drops'], speed = 5, extra: Partial<In<typeof Npc>> = {}): In<typeof Npc> => ({
@@ -135,17 +137,36 @@ const WARDEN_DROPS: Record<(typeof WARDEN_CREATURES)[number]['key'], In<typeof N
   quarry_golem: [coins(24, 8), gem()],
   crag_falcon: [coins(30, 6), drop('iron_arrows', 0.25, 3, 8), gem()],
   deepwild_poacher: [coins(44, 20), drop('cobalt_arrows', 0.2, 4, 9), gem()],
+  sporeling: [coins(31, 8), gem()],
+  bog_leech: [coins(34, 9), gem()],
+  bog_horror: [coins(46, 22), gem()],
+  bog_wyrm: [coins(58, 40), gem()],
+  gloomdrake_hatchling: [coins(62, 45), drop('gloomscale_hide', 0.3), gem()],
+  pebblecross_wraith: [coins(78, 600), drop('wraithsilk_thread', 1, 3, 6), gem()],
+  deepwild_gloomdrake: [coins(88, 900), drop('gloomscale_hide', 1, 3, 6), gem()],
+  void_ravager: [coins(96, 1200), drop('voidhide_hide', 1, 3, 6), gem()],
+};
+/** How the High Warden's three differ from anything of their level: far tougher, and not back for two minutes. */
+const BOSS: Partial<In<typeof Npc>> = { respawnTicks: 200, attackSpeedTicks: 5 };
+const WARDEN_FIGHT: Partial<Record<(typeof WARDEN_CREATURES)[number]['key'], Partial<In<typeof Npc>>>> = {
+  quarry_golem: { attackSpeedTicks: 6 },
+  crag_falcon: { attackStyle: 'ranged', range: 5 },
+  bog_wyrm: { attackStyle: 'magic', range: 4 },
+  gloomdrake_hatchling: { attackStyle: 'ranged', range: 4, resist: 'fire' },
+  pebblecross_wraith: { ...BOSS, hitpoints: 320, attackStyle: 'magic', range: 6, resist: 'water' },
+  deepwild_gloomdrake: { ...BOSS, hitpoints: 420, attackStyle: 'ranged', range: 6, resist: 'fire' },
+  void_ravager: { ...BOSS, hitpoints: 520, attackStyle: 'magic', range: 5, resist: 'water' },
 };
 
 export const npcs: In<typeof Npc>[] = [
-  ...WARDEN_CREATURES.map((c) => beast(c.key, c.name, c.level, c.aggressive, WARDEN_DROPS[c.key], c.key === 'quarry_golem' ? 6 : 4, c.key === 'crag_falcon' ? { weakness: c.weakness, attackStyle: 'ranged', range: 5 } : { weakness: c.weakness })),
+  ...WARDEN_CREATURES.map((c) => beast(c.key, c.name, c.level, c.aggressive, WARDEN_DROPS[c.key], 4, { weakness: c.weakness, ...WARDEN_FIGHT[c.key] })),
   { key: 'courtyard_rat', name: 'Courtyard rat', combatLevel: 1, hitpoints: 4, attack: 1, defence: 1, maxHit: 1, attackSpeedTicks: 6, aggressive: false, respawnTicks: 8, drops: [drop('coins', 1, 2, 5)] },
   { key: 'cellar_rat', name: 'Cellar rat', combatLevel: 8, hitpoints: 14, attack: 7, defence: 6, maxHit: 2, attackSpeedTicks: 5, aggressive: false, respawnTicks: 16, drops: [drop('coins', 1, 8, 20)] },
   { key: 'mudling', name: 'Mudling', combatLevel: 3, hitpoints: 6, attack: 2, defence: 1, maxHit: 1, attackSpeedTicks: 5, aggressive: false, respawnTicks: 18, drops: [drop('coins', 1, 4, 9), drop('minnow', 0.1), gem()], weakness: 'fire' },
   { key: 'thornwolf', name: 'Thornwolf', combatLevel: 12, hitpoints: 16, attack: 12, defence: 9, maxHit: 3, attackSpeedTicks: 4, aggressive: true, respawnTicks: 28, drops: [drop('coins', 1, 9, 25), drop('wolfpelt_hide', 0.4), drop('leather_hide', 0.3), drop('bronze_dagger', 1 / 80)], weakness: 'fire' },
   { key: 'cave_grub', name: 'Cave grub', combatLevel: 21, hitpoints: 28, attack: 20, defence: 18, maxHit: 5, attackSpeedTicks: 5, aggressive: true, respawnTicks: 28, drops: [drop('coins', 1, 20, 45), drop('pike', 0.1), drop('iron_longsword', 1 / 50)], weakness: 'fire', resist: 'earth' },
   { key: 'duskbear', name: 'Duskbear', combatLevel: 32, hitpoints: 48, attack: 30, defence: 27, maxHit: 7, attackSpeedTicks: 5, aggressive: true, respawnTicks: 40, drops: [drop('coins', 1, 48, 103), drop('pike', 0.15), drop('leather_hide', 0.5, 1, 2), drop('wolfpelt_hide', 0.3), drop('blacksteel_battleaxe', 1 / 60)], weakness: 'water' },
-  { key: 'stone_warden', name: 'Stone Warden', combatLevel: 38, hitpoints: 90, attack: 34, defence: 32, maxHit: 9, attackSpeedTicks: 5, aggressive: true, respawnTicks: 120, drops: [drop('coins', 1, 150, 300), drop('wardenfire_shield', 1 / 20), drop('fire_orb', 0.25), drop('earth_orb', 0.25), drop('blank_orb', 0.5, 1, 2)], weakness: 'water', resist: 'fire', attackStyle: 'magic', range: 5 },
+  { key: 'stone_warden', name: 'Stone Warden', combatLevel: 38, hitpoints: 90, attack: 34, defence: 32, maxHit: 9, attackSpeedTicks: 5, aggressive: true, respawnTicks: 120, drops: [drop('coins', 1, 150, 300), drop('wardenfire_shield', 1 / 20), drop('fire_orb', 0.25), drop('earth_orb', 0.25), drop('blank_orb', 0.5, 1, 2), drop('sigil_pierce', 1 / 30), drop('sigil_splash', 1 / 40)], weakness: 'water', resist: 'fire', attackStyle: 'magic', range: 5 },
   beast('sheep', 'Sheep', 2, false, [drop('woolweave_thread', 1, 1, 2)]),
   beast('boar', 'Woodland boar', 6, false, [coins(6, 1), drop('leather_hide', 0.8), gem()], 5, { weakness: 'fire' }),
   beast('weavespider', 'Weavespider', 26, true, [coins(26, 2), drop('arcanesilk_thread', 0.7, 1, 2), gem()], 4, { weakness: 'fire', resist: 'earth' }),
@@ -156,7 +177,8 @@ export const npcs: In<typeof Npc>[] = [
   beast('shadow_stalker', 'Shadow stalker', 53, true, [coins(53, 9), drop('shadowpelt_hide', 0.6), drop('tunny', 0.12)], 4, { weakness: 'fire' }),
   beast('wraith', 'Wraith', 57, true, [coins(57, 7), drop('wraithsilk_thread', 0.7, 1, 2), drop('bonespine_coil', 1 / 400), gem()], 5, { weakness: 'fire', resist: 'water', attackStyle: 'magic', range: 5 }),
   beast('gloomdrake', 'Gloomdrake', 65, true, [coins(65, 36), drop('gloomscale_hide', 0.6), drop('gloomweave_thread', 0.5, 1, 2), drop('tunny', 0.2), drop('blightthorn_vine', 1 / 600)], 5, { weakness: 'air', resist: 'fire', attackStyle: 'ranged', range: 5 }),
-  beast('void_beast', 'Void beast', 80, true, [coins(80, 66), drop('voidhide_hide', 0.6), drop('voidweave_thread', 0.5, 1, 2), drop('void_eel', 0.1), drop('voidalloy_arrows', 0.25, 10, 20), drop('riftfang_shard', 1 / 900), drop('stormrune_core', 1 / 2500)], 5, { weakness: 'earth', resist: 'water', attackStyle: 'magic', range: 4 }),
+  beast('void_beast', 'Void beast', 80, true, [coins(80, 66), drop('voidhide_hide', 0.6), drop('voidweave_thread', 0.5, 1, 2), drop('void_eel', 0.1), drop('voidalloy_arrows', 0.25, 10, 20), drop('riftfang_shard', 1 / 900), drop('stormrune_core', 1 / 2500), drop('sigil_leech', 1 / 400), drop('sigil_swift', 1 / 400), drop('sigil_save', 1 / 400)], 5, { weakness: 'earth', resist: 'water', attackStyle: 'magic', range: 4 }),
+  ...sanctumNpcs,
 ];
 
 const TREE_XP = [25, 38, 60, 85, 115, 150, 190, 250];
@@ -176,6 +198,7 @@ export const nodes: In<typeof ResourceNode>[] = [
   { key: 'tunny_run', name: 'Tunny run', skill: 'fishing', level: 30, xp: 65, product: 'raw_tunny', tool: 'harpoon', depleteChance: 0, respawnTicks: 0 },
   { key: 'void_eel_rift', name: 'Void eel rift', skill: 'fishing', level: 60, xp: 130, product: 'raw_void_eel', tool: 'harpoon', depleteChance: 0, respawnTicks: 0 },
   ...fishNodes,
+  ...magicNodes,
   ...herbNodes,
 ];
 
@@ -220,7 +243,10 @@ export const recipes: In<typeof Recipe>[] = [
   { key: 'sow_moonberry_seed', skill: 'farming', station: 'compost', level: 50, xp: 1, inputs: [{ item: 'moonberry', qty: 5 }], output: { item: 'moonberry_seed', qty: 1 } },
   { key: 'smelt_bellows_blacksteel', skill: 'smithing', station: 'bellows', level: 30, xp: 68, inputs: [{ item: 'iron_ore', qty: 2 }, { item: 'coal', qty: 4 }], output: { item: 'blacksteel_bar', qty: 2 }, tool: 'tongs' },
   ...fishingRecipes,
+  ...magicRecipes,
   ...brewRecipes, ...taleRecipes,
+  ...sanctumRecipes,
+  ...wardenRecipes,
 ];
 
 /** Crops for the Farming skill: sow the seed in a patch, wait, harvest. Times are real minutes — farming is the slow skill. */
@@ -279,7 +305,7 @@ export const taskTemplates: In<typeof TaskTemplate>[] = [
 export const shops: In<typeof Shop>[] = [
   { key: 'general_store', name: 'General store', buyRate: 0.6, stock: [
     { item: 'tinderbox', price: 5 }, { item: 'small_net', price: 10 }, { item: 'fishing_rod', price: 40 }, { item: 'hammer', price: 15 },
-    { item: 'fletching_knife', price: 15 }, { item: 'needle', price: 12 }, { item: 'tin_axe', price: 30 }, { item: 'tin_pickaxe', price: 30 }, { item: 'tin_harpoon', price: 40 },
+    { item: 'fletching_knife', price: 15 }, { item: 'needle', price: 12 }, { item: 'tallow', price: 8 }, { item: 'tin_axe', price: 30 }, { item: 'tin_pickaxe', price: 30 }, { item: 'tin_harpoon', price: 40 },
     { item: 'chisel', price: 12 }, { item: 'tongs', price: 15 }, { item: 'sickle', price: 15 }, { item: 'minnow', price: 8 }, { item: 'pike', price: 28 },
     { item: 'tin_shortsword', price: 60 }, { item: 'tin_dagger', price: 40 }, { item: 'ash_shortbow', price: 60 }, { item: 'ash_staff', price: 60 },
     { item: 'tin_arrows', price: 3 }, { item: 'tin_bolts', price: 4 },

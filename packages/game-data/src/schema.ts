@@ -15,7 +15,7 @@ export const ToolKind = z.enum(['axe', 'pickaxe', 'harpoon', 'net', 'rod', 'tind
 /** Elements a staff can be socketed with. New ones (void, astral, blood) are added here and nothing else changes. */
 export const Element = z.enum(['fire', 'water', 'air', 'earth']);
 /** What a piece is made of, so the client can draw it: material family, tier (1-8) and look (light/heavy). */
-export const Look = z.object({ family: z.enum(['metal', 'wood', 'hide', 'fabric', 'orb', 'whip', 'misc', 'crown', 'fair']), material: z.string(), tier: z.number().int().min(1).max(8), piece: z.string(), heavy: z.boolean().default(false) });
+export const Look = z.object({ family: z.enum(['metal', 'wood', 'hide', 'fabric', 'orb', 'whip', 'misc', 'crown', 'fair', 'magic', 'chronicle', 'relic']), material: z.string(), tier: z.number().int().min(1).max(8), piece: z.string(), heavy: z.boolean().default(false) });
 
 export const Skill = z.object({ id: SkillId, name: z.string(), colour: z.string().regex(/^#[0-9a-f]{6}$/i), combat: z.boolean() });
 export const Item = z.object({
@@ -101,7 +101,7 @@ export const Recipe = z.object({
   key: itemKey,
   skill: z.enum(['smithing', 'cooking', 'firemaking', 'fletching', 'crafting', 'magic', 'herblore', 'farming']),
   /** Where it is made: 'pack' needs no station, only the tool. 'altar' is an arcane altar for socketing orbs. */
-  station: z.enum(['furnace', 'anvil', 'range_or_fire', 'ground', 'pack', 'altar', 'loom', 'shrine', 'hopper', 'tannery', 'bench', 'brine_vat', 'wheel', 'basin', 'infernal_basin', 'steam_hammer', 'silk_loom', 'fletch_depot', 'soil_bed', 'planer', 'kiln', 'smokehouse', 'basin_recycle', 'charcoal_kiln', 'grinder', 'compost', 'bellows']),
+  station: z.enum(['furnace', 'anvil', 'range_or_fire', 'ground', 'pack', 'altar', 'loom', 'shrine', 'hopper', 'tannery', 'bench', 'brine_vat', 'wheel', 'basin', 'soil_bed', 'planer', 'kiln', 'smokehouse', 'basin_recycle', 'charcoal_kiln', 'grinder', 'compost', 'bellows', 'relicforge', 'infernal_basin', 'steam_hammer', 'silk_loom', 'fletch_depot']),
   /** For shrine recipes: which elemental shrine charges it. */
   shrine: Element.optional(),
   level,

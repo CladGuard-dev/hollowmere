@@ -45,6 +45,7 @@ export function makeBeltUI(h) {
   let quickbar = null; // the player's choice; null follows the size of the screen
   let presets = [], outcome = null, managing = false, renaming = -1, confirming = '', picked = 'hammer';
 
+  const slotCount = () => h.presetSlots?.() ?? PRESET_SLOTS;
   const local = () => { try { return JSON.parse(localStorage.getItem('hm_quickbar') || 'null'); } catch { return null; } };
   const slots = () => (h.online() ? BELT_ALL.filter((s) => ids?.includes(s.id)) : BELT_ALL);
   /** Whether the belt itself gives this item's use (pack copies are counted by the game). */
@@ -179,10 +180,10 @@ export function makeBeltUI(h) {
   function openLoadouts() {
     h.setCtx('loadouts');
     const online = h.online() && ids;
-    const full = presets.length >= PRESET_SLOTS;
+    const full = presets.length >= slotCount();
     const focused = document.activeElement && h.box.contains(document.activeElement) ? [...document.activeElement.attributes].find((a) => a.name.startsWith('data-') || a.name === 'id') : null;
     h.dialog(`<h2>Loadout presets</h2><p class="bt-sub">Bank quick-swap</p><div class="bt-inner">
-      ${online ? `<ul class="bt-rows">${Array.from({ length: PRESET_SLOTS }, (_, i) => row(i)).join('')}</ul><div class="bt-note" role="status">${note()}</div>
+      ${online ? `<ul class="bt-rows">${Array.from({ length: slotCount() }, (_, i) => row(i)).join('')}</ul><div class="bt-note" role="status">${note()}</div>
       <div class="bt-actions"><button type="button" id="bt-save" ${full ? 'disabled' : ''}>Save current preset</button><button type="button" id="bt-manage" aria-pressed="${managing}">Manage slots</button></div>
       <p class="bt-foot">Swapping banks everything you wear and carry, then takes out what the loadout asks for.</p>`
       : '<p class="bt-foot">Loadouts are kept with your online character. Log in to save and swap them.</p>'}</div>
@@ -199,7 +200,7 @@ export function makeBeltUI(h) {
       const nm = h.box.querySelector('#bt-name');
       if (nm) nm.onkeydown = (e) => { if (e.key === 'Enter') h.box.querySelector('[data-named]').click(); };
       const save = h.box.querySelector('#bt-save');
-      if (save) save.onclick = () => { for (let i = 0; i < PRESET_SLOTS; i++) if (!presets.some((x) => x.slot === i)) return send('save', i); };
+      if (save) save.onclick = () => { for (let i = 0; i < slotCount(); i++) if (!presets.some((x) => x.slot === i)) return send('save', i); };
       const manage = h.box.querySelector('#bt-manage');
       if (manage) manage.onclick = () => { managing = !managing; renaming = -1; confirming = ''; openLoadouts(); h.box.querySelector('#bt-manage').focus(); };
       const back = h.box.querySelector('#bt-back');

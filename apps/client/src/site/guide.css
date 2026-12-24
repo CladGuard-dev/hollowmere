@@ -69,4 +69,14 @@
  .weapons tr{padding:6px 0;border-bottom:1px solid var(--line)}.weapons th,.weapons td{border:0;padding:2px 4px}
 }
 @media(max-width:440px){.chapters .strip{gap:8px}.strip b{font:700 13px/1.15 var(--text);overflow-wrap:anywhere}.strip li+li::before{left:-8px;border-left-width:7px}}
+.steps ol{margin:8px 0;padding-left:1.4em}
+@media(max-width:700px){
+ .quests thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .quests,.quests tbody,.quests tr,.quests th,.quests td{display:block;width:100%}
+ .quests tr{margin:0 0 12px;border:1px solid var(--line);border-radius:5px;background:#1a100799}
+ .chapters .quests th{font-weight:700;color:var(--gold2);border-bottom:1px solid var(--line);padding:6px 12px}
+ .quests td{border:0;padding:3px 12px}
+ .quests td::before{content:attr(data-h) ': ';color:var(--dim)}
+}
 .whips{list-style:none;padding:0;margin:0}.whips li{margin:8px 0}.whips small{color:var(--dim)}
+.all-quests summary{cursor:pointer;color:var(--gold2);font-weight:700;padding:10px 0;min-height:44px}

@@ -6,9 +6,12 @@ export * from './generate.js';
 export * from './codec.js';
 export * from './hall.js';
 export * from './courtyard.js';
+export * from './sovereign.js';
 export * from './reach.js';
 export * from './resources.js';
 export * from './warded.js';
+export * from './sanctum.js';
+import { SANCTUM_SPAWNS } from './sanctum.js';
 import { hallOf, inHall } from './hall.js';
 
 /** Where `new World()` gets its map from. Node registers the built file (see node.ts); browsers pass theirs in. */
@@ -21,8 +24,12 @@ function defaultWorld() {
   return source();
 }
 
-export const TILE = { GRASS: 0, WATER: 1, PATH: 2, SAND: 3, FLOOR: 4, WALL: 5, ROCKY: 6, BRIDGE: 7, MUD: 8, BOULDER: 9, ROAD: 10, PAVING: 11, CITY_WALL: 12 } as const;
-const BLOCKING = new Set<number>([TILE.WATER, TILE.WALL, TILE.BOULDER, TILE.CITY_WALL]);
+import { placeAetherVeins } from './aether.js';
+
+export { placeAetherVeins, aetherVeins } from './aether.js';
+
+export const TILE = { GRASS: 0, WATER: 1, PATH: 2, SAND: 3, FLOOR: 4, WALL: 5, ROCKY: 6, BRIDGE: 7, MUD: 8, BOULDER: 9, ROAD: 10, PAVING: 11, CITY_WALL: 12, SANCTUM_FLOOR: 13, SANCTUM_ROCK: 14, SANCTUM_CHASM: 15, SANCTUM_LAVA: 16 } as const;
+const BLOCKING = new Set<number>([TILE.WATER, TILE.WALL, TILE.BOULDER, TILE.CITY_WALL, TILE.SANCTUM_ROCK, TILE.SANCTUM_CHASM, TILE.SANCTUM_LAVA]);
 
 /** Eight directions; diagonal moves may not cut past a blocked corner. */
 export const DIRS: readonly (readonly [number, number])[] = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
@@ -57,6 +64,7 @@ export class World {
     this.W = data.W;
     this.H = data.H;
     this.window = scratch(Math.min(WINDOW, this.W) * Math.min(WINDOW, this.H));
+    placeAetherVeins(data);
     // Which settlements reach into each cell, so per-tick lookups never scan the whole list.
     for (const t of data.settlements) {
       for (let cy = Math.floor((t.y - t.r) / SETT_CELL); cy <= Math.floor((t.y + t.r) / SETT_CELL); cy++)
@@ -161,13 +169,15 @@ export class World {
 
 export type MonsterKind =
   | 'mudling' | 'sheep' | 'boar' | 'thornwolf' | 'cave_grub' | 'duskbear' | 'weavespider' | 'basilisk' | 'rune_moth'
-  | 'wyvern' | 'aether_wisp' | 'shadow_stalker' | 'wraith' | 'gloomdrake' | 'void_beast' | 'stone_warden' | 'courtyard_rat' | 'cellar_rat' | BossKind
-  | 'field_rat' | 'moss_sprite' | 'crypt_shambler' | 'quarry_golem' | 'crag_falcon' | 'deepwild_poacher';
+  | 'wyvern' | 'aether_wisp' | 'shadow_stalker' | 'wraith' | 'gloomdrake' | 'void_beast' | 'stone_warden'
+  | 'field_rat' | 'moss_sprite' | 'crypt_shambler' | 'quarry_golem' | 'crag_falcon' | 'deepwild_poacher' | 'courtyard_rat'
+  | 'sporeling' | 'bog_leech' | 'bog_horror' | 'bog_wyrm' | 'gloomdrake_hatchling' | 'pebblecross_wraith' | 'deepwild_gloomdrake' | 'void_ravager' | 'cellar_rat' | BossKind
+  | 'aurelia' | 'vaelen' | 'caelor' | 'solari_zealot' | 'umbral_zealot' | 'tempest_zealot';
 export interface MonsterSpawn { kind: MonsterKind; x: number; y: number }
 
 type Pos = { x: number; y: number };
 /** Creatures that attack only when hit first. Mirrors the game data. */
-const PASSIVE = new Set<MonsterKind>(['mudling', 'sheep', 'boar', 'courtyard_rat', 'cellar_rat', 'field_rat', 'moss_sprite']);
+const PASSIVE = new Set<MonsterKind>(['mudling', 'sheep', 'boar', 'field_rat', 'moss_sprite', 'courtyard_rat', 'cellar_rat']);
 /** Aggressive creatures keep this far from roads, so travelling is safe and leaving the road is the risk. */
 const ROAD_BERTH = 8;
 /** How far from a settlement's edge aggressive creatures must stay. */
@@ -319,6 +329,16 @@ function placeMonsters(world: World, seed: number, count: number): MonsterSpawn[
     camps('quarry_golem', at('Stonereach'), at('Stonereach').r + 16, at('Stonereach').r + 70, 36, 5);
     camps('crag_falcon', at('Kestrelgate'), at('Kestrelgate').r + 16, at('Kestrelgate').r + 80, 30, 4);
     camps('deepwild_poacher', { x: at('Kestrelgate').x, y: deepwildY - 40 }, 0, 90, 36, 4, true);
+    const moss = at('Mossbank');
+    camps('sporeling', moss, moss.r + 16, moss.r + 60, 30, 5);
+    camps('bog_leech', moss, moss.r + 20, moss.r + 70, 30, 5);
+    camps('bog_horror', moss, moss.r + 30, moss.r + 90, 30, 4);
+    camps('bog_wyrm', moss, moss.r + 40, moss.r + 110, 24, 3);
+    camps('gloomdrake_hatchling', { x: at('Wyndle').x, y: deepwildY - 45 }, 0, 90, 36, 4, true);
+    // the High Warden's quarry, one of each
+    camps('pebblecross_wraith', at('Pebblecross'), at('Pebblecross').r + 24, at('Pebblecross').r + 70, 1, 1);
+    camps('deepwild_gloomdrake', { x: at('Larkhollow').x, y: at('Larkhollow').y - 60 }, 30, 100, 1, 1, true);
+    camps('void_ravager', at('Thistlecombe'), 120, 200, 1, 1);
   }
 
   // The first creatures a new player meets.
@@ -392,6 +412,8 @@ function placeMonsters(world: World, seed: number, count: number): MonsterSpawn[
   }
   if (warden) out.push({ kind: 'stone_warden', x: warden[0], y: warden[1] });
   wardenCamps();
+  // last, so every creature above keeps its place in the list and therefore its id
+  for (const s of SANCTUM_SPAWNS) out.push({ kind: s.kind as MonsterKind, x: s.x, y: s.y });
   // Quest bosses go last and take no dice, so nothing before them moves. Each wants a clear patch round it.
   const clear = (x: number, y: number) => [-1, 0, 1].every((dy) => [-1, 0, 1].every((dx) => open(x + dx, y + dy) && !obj(x + dx, y + dy)));
   const obj = (x: number, y: number) => world.object(x, y);

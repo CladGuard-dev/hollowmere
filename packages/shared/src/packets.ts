@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { PROTOCOL_VERSION } from './constants.js';
-import { PRESET_SLOTS, lootFilterSchema } from './prefs.js';
+import { PRESET_SLOTS_MAX, lootFilterSchema } from './prefs.js';
 
 /**
  * WebSocket protocol. Messages are JSON objects with a short type tag `t`.
@@ -22,6 +22,8 @@ export const ClientPacket = z.discriminatedUnion('t', [
   /** Attack a monster, or (in the Deepwild) another player, by id. */
   z.object({ t: z.literal('attack'), seq, npcId: id }),
   /** Which skill melee hits train: attack (accuracy), strength (damage) or defence. */
+  /** Arm (or lower) the special attack of the Relicblade in your hands. */
+  z.object({ t: z.literal('special'), seq }),
   z.object({ t: z.literal('style'), seq, style: z.enum(['attack', 'strength', 'defence']) }),
   z.object({ t: z.literal('item'), seq, slot: z.number().int().min(0).max(27), action: z.enum(['eat', 'equip', 'drop', 'light']) }),
   z.object({ t: z.literal('teleport'), seq, to: z.string().min(1).max(40) }),
@@ -40,20 +42,24 @@ export const ClientPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('talk'), seq, npc: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40), home: z.string().max(60).optional() }),
   /** Speak to someone about a deed: take it on, or finish a step that is a conversation or a hand-over. With no id, only asks for the journal again. */
   z.object({ t: z.literal('deed'), seq, id: z.string().regex(/^[ETS]\d\d$/).optional() }),
+  /** Renown rewards (renown.ts): name this spot home, or take the Elderspire shrine's lamp. */
+  z.object({ t: z.literal('renown'), seq, action: z.enum(['home', 'lamp']) }),
   z.object({ t: z.literal('taskswap'), seq, slot: z.number().int().min(0).max(2) }),
   /** The Revel Hall: give to the chest, pull the lever, burst a balloon, or take Barnaby's welcome. */
   z.object({ t: z.literal('revel'), seq, action: z.enum(['give', 'lever', 'burst', 'gift']), item: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40).optional(), qty: z.union([z.number().int().min(1).max(2_147_483_647), z.literal('all')]).optional(), id: id.optional() }),
   /** The Solstice Fair: tap something at the fair, buy at its stall, use a festive item, throw a snowball. */
   z.object({ t: z.literal('fair'), seq, action: z.enum(['tap', 'buy', 'use', 'throw', 'lamp']), key: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40).optional(), target: id.optional() }),
   /** A Warden Master or the Bounty Ledger. */
-  z.object({ t: z.literal('warden'), seq, act: z.enum(['open', 'take', 'cancel', 'skip', 'block', 'unblock']), master: z.string().regex(/^[a-z_]+$/).max(20).optional(), key: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40).optional() }),
+  z.object({ t: z.literal('warden'), seq, act: z.enum(['open', 'take', 'cancel', 'skip', 'block', 'unblock', 'buy', 'stow', 'unstow', 'coat', 'claim', 'travel']), master: z.string().regex(/^[a-z_]+$/).max(20).optional(), key: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40).optional() }),
   /** Ask a player beside you to pull a Revel Cracker, or answer such a request. */
   z.object({ t: z.literal('cracker'), seq, action: z.enum(['request', 'accept', 'decline']), target: id, key: z.enum(['revel_cracker', 'yule_cracker']).optional() }),
+  /** Magic: arm an attack spell (`key` '0' is the free strike), cast a utility spell, use a sigil, wick or vial, or pry a sigil out. */
+  z.object({ t: z.literal('magic'), seq, action: z.enum(['spell', 'cast', 'use', 'unsocket']), key: z.string().regex(/^[a-z0-9_]+$/).max(40).optional(), slot: z.number().int().min(0).max(27).optional(), target: id.optional() }),
   z.object({ t: z.literal('chat'), seq, channel: z.enum(['local', 'global']), text: z.string().min(1).max(120) }),
   /** Set the character's appearance (creation screen, or changing it later). Saved on the account. */
   z.object({ t: z.literal('appearance'), seq, look: lookSchema }),
   /** Loadouts, at a bank only: save what you wear and carry, swap to one, rename it or delete it. */
-  z.object({ t: z.literal('preset'), seq, action: z.enum(['save', 'swap', 'rename', 'delete']), slot: z.number().int().min(0).max(PRESET_SLOTS - 1), name: z.string().max(60).optional() }),
+  z.object({ t: z.literal('preset'), seq, action: z.enum(['save', 'swap', 'rename', 'delete']), slot: z.number().int().min(0).max(PRESET_SLOTS_MAX - 1), name: z.string().max(60).optional() }),
   /** Settings kept with the character: the quick bar (on or off) and the ground loot filter. */
   z.object({ t: z.literal('prefs'), seq, quickbar: z.boolean().optional(), filter: lootFilterSchema.optional() }),
 ]);
@@ -132,12 +138,20 @@ export const ServerPacket = z.discriminatedUnion('t', [
   /** The deeds this character has taken on or finished, the Renown they add up to, and what the bank holds that a deed might ask for. */
   z.object({ t: z.literal('deeds'), renown: z.number().int(), bank: z.array(z.tuple([z.string(), z.number().int()])), list: z.array(z.object({ id: z.string(), step: z.number().int(), c: z.number().int(), done: z.boolean() })) }),
   /** Whether this account is past the new-account limits, and how far along it is (economy.ts). */
+  /** What Renown has given this character: where home is, whether the week's lamp is waiting, and how the new-account gate reads today. */
+  z.object({ t: z.literal('perks'), trusted: z.boolean(), home: z.string().nullable(), lampReady: z.boolean(), gate: z.object({ renown: z.number().int(), total: z.number().int() }) }),
   z.object({ t: z.literal('standing'), trusted: z.boolean(), renown: z.number().int(), total: z.number().int() }),
   z.object({ t: z.literal('patch'), objectId: id }),
   z.object({ t: z.literal('patches'), list: z.array(z.tuple([id, z.string(), z.number(), z.number()])) }),
   z.object({ t: z.literal('quests'), story: z.object({ name: z.string(), chapter: z.string(), text: z.string(), c: z.number().int(), n: z.number().int(), done: z.boolean(), talk: z.string().nullable(), lines: z.array(z.string()), past: z.array(z.string()), court: z.object({ at: z.tuple([z.number().int(), z.number().int()]).nullable() }).optional() }).nullable(), tasks: z.array(z.object({ text: z.string(), c: z.number().int(), n: z.number().int(), coins: z.number().int(), xp: z.number().int(), skill: z.string(), favour: z.number().int() })), tasksDone: z.number().int(), favour: z.number().int() }),
   /** The player's own hitpoints after any change. */
   z.object({ t: z.literal('hp'), hp: z.number().int(), max: z.number().int() }),
+  /** The Sanctum wards this player has lit, as tile indexes. */
+  z.object({ t: z.literal('sanctum'), lit: z.array(z.number().int()) }),
+  /** A guardian winds up: these tiles are struck when `ticks` have passed. */
+  z.object({ t: z.literal('warn'), npc: id, tiles: z.array(z.tuple([coord, coord])), ticks: z.number().int() }),
+  /** The special attack of the weapon in hand (blade null: none), the energy for it, and whether it is armed. */
+  z.object({ t: z.literal('spec'), blade: z.enum(['sun', 'shadow', 'storm']).nullable(), energy: z.number().int(), armed: z.boolean() }),
   /** The player died and woke at (x, y). */
   z.object({ t: z.literal('died'), x: coord, y: coord, dropped: z.number().int() }),
   /** Sent when the player enters or leaves the Deepwild, and whenever their Deepwild level changes (0 outside). */
@@ -146,6 +160,8 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('mode'), mode: z.enum(['wayfarer', 'lone_hearth', 'emberbound']) }),
   /* The Revel Hall. Packets of their own, so a tab from before them ignores them. */
   /** What is in the chest as [item, qty]; `open` brings up the chest's or the lever's screen. */
+  /** The Chronicle is finished: who finished it, and every quest they have done, for the closing scene. */
+  z.object({ t: z.literal('finale'), name: z.string(), deeds: z.array(z.string()) }),
   z.object({ t: z.literal('revelChest'), open: z.enum(['chest', 'lever']).optional(), items: z.array(z.tuple([z.string(), z.number().int()])), value: z.number(), min: z.number().int() }),
   /** How the party stands. `ms` is what is left of a countdown, or of the wait before the next party may start. */
   z.object({ t: z.literal('revelState'), phase: z.enum(['idle', 'countdown', 'party']), ms: z.number().int().min(0), by: z.string() }),
@@ -163,6 +179,8 @@ export const ServerPacket = z.discriminatedUnion('t', [
   /** A cracker: a request to pull one, a refusal, or the snap, seen by everyone near. */
   z.object({ t: z.literal('cracker'), state: z.enum(['requested', 'declined', 'snap']), from: z.string(), fromId: id, toId: id, winnerId: id.optional(), crown: z.string().optional() }),
   z.object({ t: z.literal('kick'), reason: z.string() }),
+  /** Magic as this player has it. Times are milliseconds left; `spell` is the armed tier, 0 for none. */
+  z.object({ t: z.literal('magic'), spell: z.number().int(), focus: z.number().int(), max: z.number().int(), sigils: z.array(z.string()), wick: z.string().nullable(), wickMs: z.number().int(), vial: z.string().nullable(), vialMs: z.number().int(), ward: z.number().int(), linkMs: z.number().int(), homeMs: z.number().int(), recall: z.boolean(), /** What still stands between this player and each utility spell's Renown or deed lock. */ gates: z.record(z.string()) }),
   /*
    * Everything below is additive: a tab from before it existed cannot parse these and drops them.
    * `belt` also tells a new client that this server understands `preset` and `prefs`.
@@ -181,7 +199,7 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('kept'), ids: z.array(id) }),
   /** Draughts at work, as [effect, amount, seconds left]. The whole list each time. */
   /** How the character stands with the Warden Masters. `open` asks the client to show that master. */
-  z.object({ t: z.literal('warden'), open: z.string().optional(), marks: z.number().int(), streak: z.number().int(), done: z.number().int(), renown: z.number().int(), blocked: z.array(z.string()), perks: z.array(z.string()), contract: z.object({ master: z.string(), key: z.string(), left: z.number().int(), total: z.number().int(), at: z.tuple([coord, coord]).nullable() }).nullable(), refusals: z.array(z.tuple([z.string(), z.string()])) }),
+  z.object({ t: z.literal('warden'), open: z.string().optional(), marks: z.number().int(), streak: z.number().int(), done: z.number().int(), renown: z.number().int(), blocked: z.array(z.string()), perks: z.array(z.string()), contract: z.object({ master: z.string(), key: z.string(), left: z.number().int(), total: z.number().int(), at: z.tuple([coord, coord]).nullable() }).nullable(), refusals: z.array(z.tuple([z.string(), z.string()])), satchel: z.array(z.tuple([z.string(), z.number().int()])) }),
   z.object({ t: z.literal('boosts'), list: z.array(z.tuple([z.string(), z.number().int(), z.number().int()])) }),
 ]);
 export type ServerPacket = z.infer<typeof ServerPacket>;

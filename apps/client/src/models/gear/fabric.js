@@ -33,7 +33,7 @@ function worn(hex) {
   const [r, g, b] = c.map((v, i) => Math.round((v + (l * [1.06, 0.98, 0.86][i] - v) * 0.24) * k));
   return r << 16 | g << 8 | b;
 }
-const LOOK = DYES.map((d) => d && Object.fromEntries(Object.entries(d).map(([key, hex]) => [key, key === 'glow' ? hex : worn(hex)])));
+export const LOOK = DYES.map((d) => d && Object.fromEntries(Object.entries(d).map(([key, hex]) => [key, key === 'glow' ? hex : worn(hex)])));
 export const fabricOf = (tier) => LOOK[Math.max(1, Math.min(8, tier || 1))];
 
 export function under(w, part) {

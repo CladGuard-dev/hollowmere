@@ -2,6 +2,7 @@
 // banks and the soil of each country have crisp edges; and the grass that stands on it.
 // Everything follows from the tile's place in the world, so chunks meet without a seam.
 import { rgb, rnd } from './natkit.js';
+import { sanctumPaint } from '../sanctum.js';
 
 const RES = 2; // faces to a tile side
 
@@ -32,6 +33,7 @@ export function makeGround(THREE, { W, H, tl, objAt, regionAt, deepwildY, hFine,
   function paint(x, z, slope, face) {
     const tx = Math.floor(x), tz = Math.floor(z);
     let t = tl(tx, tz);
+    if (t >= 13) return sanctumPaint(t, x, z, hash(face, tx * 31 + tz, 3));
     if (BUILT[t] !== undefined) return [BUILT[t], 1];
     const reg = country(x, z), land = LAND[reg], deep = z < deepwildY ? (deepwildY - z) / deepwildY : -1;
     const big = vn(x * 0.11, z * 0.11, 231), small = vn(x * 0.45, z * 0.45, 233), grain = hash(face, tx * 31 + tz, 3);

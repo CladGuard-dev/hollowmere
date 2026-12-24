@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { loadWorld } from '@hollowmere/world';
-import { GUIDE, MAP_JSON, guideBlocks, guideHtml, mapJson } from '../scripts/site-data.mjs';
+import { GUIDE, INDEX, MAP_JSON, guideBlocks, guideHtml, indexHtml, mapJson } from '../scripts/site-data.mjs';
 
 const stale = 'out of date: run node scripts/site-data.mjs in apps/client';
 
@@ -23,4 +23,10 @@ test('the facts and lists in the new player guide are the game as it is now', ()
 test('every item picture the guide asks for is there', () => {
   const missing = guideBlocks().icons.filter((k) => !existsSync(new URL(`../public/site/items/${k}.webp`, import.meta.url)));
   assert.deepEqual(missing, []);
+});
+
+test('the home page counts the skills the game has', () => {
+  const html = readFileSync(INDEX, 'utf8');
+  assert.ok(/\d+ skills/.test(html), 'index.html no longer says how many skills there are');
+  assert.ok(html === indexHtml(html), `index.html is ${stale}`);
 });
