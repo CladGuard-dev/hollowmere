@@ -113,6 +113,8 @@ export const MASTERS: Master[] = [
 export const masterOf = (id: string) => MASTERS.find((m) => m.id === id);
 export const targetOf = (master: string, key: string) => masterOf(master)?.targets.find((x) => x.kinds[0] === key);
 
+/** A rare void shard, the ore every Relicblade is forged from: only the High Warden's three carry one. */
+const RARE_SHARD = { item: 'void_shard', chance: 1 / 20, min: 1, max: 1 };
 /** Extra spoils, rolled only for the creature named in your contract. Nothing here is on the creature's own table. */
 export const CONTRACT_DROPS: Record<string, { item: string; chance: number; min: number; max: number }[]> = {
   quarry_golem: [{ item: 'raw_aether', chance: 1 / 8, min: 1, max: 2 }],
@@ -123,9 +125,9 @@ export const CONTRACT_DROPS: Record<string, { item: string; chance: number; min:
   bog_wyrm: [{ item: 'herb_wightsbane', chance: 1 / 10, min: 1, max: 1 }],
   gloomdrake_hatchling: [{ item: 'raw_aether', chance: 1 / 6, min: 1, max: 3 }],
   void_beast: [{ item: 'raw_aether', chance: 1 / 4, min: 2, max: 4 }],
-  pebblecross_wraith: [{ item: 'raw_aether', chance: 1, min: 8, max: 15 }],
-  deepwild_gloomdrake: [{ item: 'raw_aether', chance: 1, min: 10, max: 20 }],
-  void_ravager: [{ item: 'raw_aether', chance: 1, min: 15, max: 30 }],
+  pebblecross_wraith: [{ item: 'raw_aether', chance: 1, min: 8, max: 15 }, RARE_SHARD],
+  deepwild_gloomdrake: [{ item: 'raw_aether', chance: 1, min: 10, max: 20 }, RARE_SHARD],
+  void_ravager: [{ item: 'raw_aether', chance: 1, min: 15, max: 30 }, RARE_SHARD],
 };
 /** Vex's contracts turn up blank sigils on anything they name. */
 export const MASTER_DROPS: Partial<Record<MasterId, { item: string; chance: number; min: number; max: number }[]>> = {
