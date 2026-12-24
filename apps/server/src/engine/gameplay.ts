@@ -1,4 +1,4 @@
-import { VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, BALANCE, xpRate, merchantPays, merchantShare, purseFull, patronRank, HONE, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL } from '@hollowmere/shared';
+import { VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, BALANCE, xpRate, merchantPays, merchantShare, purseFull, patronRank, HONE, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL, INN, WELL, tomeXp } from '@hollowmere/shared';
 import { COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, bulkHandOver, rawGoods, potionText, BOOST_MINUTES, standingRule, unlockMap, UNLOCKS, type Deed, type GameData, type PotionEffect, type Unlock } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
 import { SOVEREIGN_NAME, DEEPWILD_NAME, DIRS, courtyardOf, deepwildLevel, inCourtyard, resourceNodeKey, wardedGround, WARDED, type Courtyard, type World, type WorldObject } from '@hollowmere/world';
@@ -501,6 +501,7 @@ export class Gameplay {
       case 'market': return this.bg(p, this.marketAction(p, d, pk));
       case 'plant': return this.plantSeed(p, d, pk.objectId, pk.seed);
       case 'talk': return this.talkTo(p, d, pk.npc, pk.home);
+      case 'inn': return this.inn(p, d, pk.action);
       case 'deed': {
         if (!pk.id && this.onCourtDeed(d)) this.bg(p, this.bump(p, d, 'journal_reads'));
         return this.bg(p, this.queue(p, d, async () => (pk.id ? this.deedTalk(p, d, pk.id) : this.sendDeeds(p, d))));
@@ -603,6 +604,11 @@ export class Gameplay {
       if (this.adjacent(p, tile) && !p.path.length) { d.gateTile = null; this.useTile(p, d, tile); }
     }
     else if (o?.t === 'works') {
+      d.action = null;
+      d.gateTile = tile;
+      if (this.adjacent(p, tile) && !p.path.length) { d.gateTile = null; this.useTile(p, d, tile); }
+    }
+    else if (o?.t === 'well') {
       d.action = null;
       d.gateTile = tile;
       if (this.adjacent(p, tile) && !p.path.length) { d.gateTile = null; this.useTile(p, d, tile); }
@@ -1015,10 +1021,86 @@ export class Gameplay {
     this.bg(p, this.poke(p, d)); // a sale can push the player over a coin achievement
   }
 
+  private readonly drank = new Map<number, number>();
+  private drinkAtWell(p: PlayerState, d: PlayerData) {
+    const max = this.level(d, 'hitpoints');
+    const wait = WELL.everyMs - (Date.now() - (this.drank.get(d.characterId) ?? 0));
+    if (d.hp >= max || wait > 0) return this.say(p, 'Cool, clear water. You feel refreshed.');
+    this.drank.set(d.characterId, Date.now());
+    d.hp = Math.min(max, d.hp + WELL.heal);
+    p.send({ t: 'hp', hp: d.hp, max });
+    this.say(p, 'Cool, clear water. You feel a little better.', 'good');
+  }
+
+  /** The innkeeper's counter. Coins, Favour and goods change in one step, or not at all. */
+  private inn(p: PlayerState, d: PlayerData, action: Extract<ClientPacket, { t: 'inn' }>['action']) {
+    let near = false;
+    for (let y = p.y - 4; y <= p.y + 4 && !near; y++) for (let x = p.x - 4; x <= p.x + 4; x++) {
+      const o = this.world.object(x, y);
+      if (o?.t === 'npc' && o.k === 'inn') { near = true; break; }
+    }
+    if (!near) return this.say(p, 'You need to be at an inn.', 'bad');
+    if (this.engine.tick - d.pvpAt < TELEPORT_COMBAT_TICKS || this.combat.huntersOf(p.id).length) return this.say(p, 'Not while something is after you.', 'bad');
+    return this.bg(p, this.queue(p, d, async () => {
+      const charge = (coins: number) => (c: L.Containers) => { if (L.countOf(c, 'coins') < coins) throw new L.ItemError('broke', "You can't afford that."); L.removeFromInventory(c, 'coins', coins); };
+      const sorry = (err: unknown) => { if (!(err instanceof L.ItemError)) throw err; this.say(p, err.message, 'bad'); return null; };
+      if (action === 'rest' || action === 'minnow' || action === 'pike') {
+        const max = this.level(d, 'hitpoints');
+        if (action === 'rest' && d.hp >= max) return this.say(p, 'You are rested already.');
+        const price = action === 'rest' ? INN.restCoins : this.game.shops.find((s) => s.key === 'general_store')!.stock.find((s) => s.item === action)!.price;
+        const out = await this.items.mutate(d.characterId, (c) => {
+          charge(price)(c);
+          if (action !== 'rest') L.addToInventory(this.game, c, action, 1);
+        }, 'inn').catch(sorry);
+        if (!out) return;
+        d.inv = out.state;
+        this.sendItems(p, d);
+        if (action !== 'rest') return this.say(p, `You buy a ${this.game.itemMap.get(action)!.name.toLowerCase()}.`, 'good');
+        d.hp = max;
+        p.send({ t: 'hp', hp: d.hp, max });
+        return this.say(p, 'You rest by the fire and feel restored.', 'good');
+      }
+      const cost = action === 'hearthstone' ? INN.hearthstoneFavour : INN.tomeFavour;
+      if (this.favour(d) < cost) return this.say(p, `You need ${cost} Favour.`, 'bad');
+      let skill = '';
+      const xp: [string, number][] = [];
+      if (action === 'tome') {
+        skill = this.game.skills.map((s) => s.id).sort((a, b) => (d.xp[a] ?? 0) - (d.xp[b] ?? 0))[0]!;
+        const level = this.level(d, skill);
+        xp.push([skill, Math.max(1, Math.round(tomeXp(level) * xpRate(skill, level)))]);
+      } else {
+        if (L.countStored(d.inv, 'hearthstone') > 0) return this.say(p, 'You have a hearthstone already.');
+        if (!L.freeSlots(d.inv)) return this.say(p, 'Your pack is full.', 'bad');
+      }
+      const paid = await this.settle(p, d, { coins: 0, items: action === 'hearthstone' ? [['hearthstone', 1]] : [], xp, favour: -cost, reason: 'inn' });
+      this.sendAchievements(p, d);
+      this.sendQuests(p, d);
+      if (action === 'hearthstone') return this.say(p, 'The innkeeper hands you a warm, dark stone.', 'good');
+      this.say(p, `You study the tome: +${paid[0]!.gained} ${skill} xp.`, 'level');
+      await this.announceXp(p, d, paid);
+    }));
+  }
+
+  /** Snapping a hearthstone carries you home, where you would wake after a fall. */
+  private snapHearthstone(p: PlayerState, d: PlayerData, slot: number) {
+    if (this.arrival(d)) return this.say(p, 'The stone stays cold here. Finish with Wren first.', 'bad');
+    if (deepwildLevel(this.world, p.x, p.y) > TELEPORT_MAX_LEVEL) return this.say(p, `The Deepwild smothers the stone. Head south to level ${TELEPORT_MAX_LEVEL} or lower.`, 'bad');
+    if (this.engine.tick - d.pvpAt < TELEPORT_COMBAT_TICKS) return this.say(p, "You can't use that while someone is attacking you.", 'bad');
+    return this.bg(p, this.mutate(p, d, (c) => (L.holds(c, slot, 'hearthstone'), L.takeSlot(c, slot)), () => {
+      const home = this.wakeAt(p.id);
+      this.magic?.leftFrom(p);
+      this.combat.stop(p.id);
+      d.action = null;
+      this.engine.teleport(p.id, home.x, home.y);
+      this.say(p, 'The hearthstone flares, and you are home.', 'good');
+    }));
+  }
+
   private itemAction(p: PlayerState, d: PlayerData, slot: number, action: 'eat' | 'equip' | 'drop' | 'light') {
     const s = d.inv.inventory[slot];
     if (!s) return this.say(p, 'There is nothing there.', 'bad');
     if (action === 'eat') {
+      if (s.item === 'hearthstone') return this.snapHearthstone(p, d, slot);
       const def = this.game.itemMap.get(s.item);
       if (def?.potion) return this.drink(p, d, slot, s.item, def.name, def.potion);
       const max = this.level(d, 'hitpoints');
@@ -1162,6 +1244,11 @@ export class Gameplay {
     return d.counters.get('court_visit') ? null : this.onCourtDeed(d);
   }
 
+  /** Whether this is a new character who has not yet left the courtyard. */
+  newArrival(d: PlayerData) {
+    return !!this.arrival(d);
+  }
+
   /** Where this character wakes after a death: a new arrival never leaves the courtyard that way. */
   wakeAt(id: number) {
     const d = this.data.get(id);
@@ -1233,6 +1320,7 @@ export class Gameplay {
   private useTile(p: PlayerState, d: PlayerData, tile: number) {
     const o = this.objectAt(tile);
     if (o?.t === 'gate') return this.useGate(p, d);
+    if (o?.t === 'well') return this.drinkAtWell(p, d);
     const u = o?.t === 'works' ? unlockMap.get(o.k!) : undefined;
     if (!u || u.kind === 'belt') return; // a belt tool stands nowhere
     const why = this.shut(d, u);

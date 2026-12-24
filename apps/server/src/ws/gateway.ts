@@ -15,7 +15,7 @@ const BUCKET_SIZE = 20;
 const REFILL_PER_S = 10;
 
 /** Authenticates sockets, validates every packet, enforces rate limits and hands intents to the tick engine. */
-export function registerGateway(app: FastifyInstance, tokens: TokenService, engine: GameEngine, store: ReturnType<typeof createPersistence>, worldSeed: number, gameplay: Gameplay, access: AccessCheck, chatLog: ChatLog, limits: { ipOf: (req: FastifyRequest) => string; perIp: number }) {
+export function registerGateway(app: FastifyInstance, tokens: TokenService, engine: GameEngine, store: ReturnType<typeof createPersistence>, worldSeed: number, gameplay: Gameplay, access: AccessCheck, chatLog: ChatLog, limits: { ipOf: (req: FastifyRequest) => string; perIp: number; silentMs: number }) {
   /** The socket that currently owns each account, from the moment its hello is accepted. */
   const online = new Map<number, WebSocket>();
   let closing = false;
@@ -71,6 +71,15 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
     let strikes = 0;
     let tokensLeft = BUCKET_SIZE;
     let last = Date.now();
+    // A lost signal or a sleeping phone never says so. The browser answers a ping by itself, even in a tab whose timers are held back.
+    const { silentMs } = limits;
+    let heard = Date.now();
+    socket.on('pong', () => (heard = Date.now()));
+    const beat = setInterval(() => {
+      if (Date.now() - heard >= silentMs) return socket.terminate();
+      if (socket.readyState === socket.OPEN) socket.ping();
+    }, silentMs / 3).unref();
+    socket.once('close', () => clearInterval(beat));
     const helloTimer = setTimeout(() => accountId === null && kick('auth_timeout'), HELLO_TIMEOUT_MS);
 
     // Code 1012 (service restart), with no kick packet, so the client keeps trying to reconnect.
@@ -176,7 +185,10 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
       }
     }
 
-    socket.on('message', (data, isBinary) => void onMessage(data, isBinary).catch(failed));
+    socket.on('message', (data, isBinary) => {
+      heard = Date.now();
+      void onMessage(data, isBinary).catch(failed);
+    });
     // An 'error' with no listener is thrown, which would end the process.
     socket.on('error', (err) => app.log.warn({ err, player: accountId }, 'socket error'));
     socket.on('close', () => {

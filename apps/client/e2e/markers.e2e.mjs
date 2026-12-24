@@ -63,6 +63,7 @@ try {
   async function scene(screen, at, pack, marks = {}) {
     const id = `${Date.now().toString(36).slice(-5)}${n++}`;
     const u = { name: `Mk${id}`, email: `mk${id}@example.com`, password: 'correct horse battery' };
+    execFileSync('redis-cli', ['flushall']); // more sign-ups here than one address is allowed
     const r = await api('/auth/register', { email: u.email, password: u.password, displayName: u.name, mode: 'wayfarer' });
     if (r.error) throw new Error(`sign-up failed: ${JSON.stringify(r)}`);
     await api('/auth/verify-email', { token: await token(u.email) });

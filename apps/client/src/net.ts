@@ -21,6 +21,17 @@ let handlers: NetHandlers | null = null;
 let retry = 0;
 let wantOnline = false;
 
+/** The connection is tried this often, and given up only after this long with nothing at all from the server. */
+const PING_MS = 5_000;
+const SILENCE_MS = 15_000;
+/** Set by the open socket: asks the server for a sign of life now, allowing it this long to answer. */
+let probe: ((grace: number) => void) | null = null;
+/* a phone that has been asleep, or has changed network, may hold a connection that is already dead */
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') probe?.(10_000); });
+  globalThis.addEventListener('online', () => probe?.(10_000));
+}
+
 async function api<T>(path: string, body?: unknown): Promise<T> {
   const r = await fetch(base + path, { method: 'POST', credentials: 'include', headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : null });
   const data = (await r.json().catch(() => ({}))) as T & { message?: string; error?: string };
@@ -56,8 +67,27 @@ function open() {
   const url = (base || location.origin).replace(/^http/, 'ws') + '/ws';
   const sock = new WebSocket(url);
   ws = sock;
+  // A dead connection does not say so: the socket stays "open" and simply goes quiet.
+  let heard = Date.now(), ran = heard;
+  const beat = setInterval(() => {
+    const now = Date.now();
+    // Timers are held back while the screen is off, so a long gap says nothing about the connection.
+    if (now - ran > 2 * PING_MS) heard = now - (SILENCE_MS - 10_000);
+    ran = now;
+    if (ws !== sock) return clearInterval(beat);
+    if (sock.readyState === WebSocket.OPEN) NET.ping();
+    if (now - heard < SILENCE_MS) return;
+    // Closing a dead socket can take minutes to be reported, so do not wait for it.
+    clearInterval(beat);
+    const lost = sock.onclose;
+    sock.onclose = sock.onmessage = null;
+    sock.close();
+    lost?.call(sock, { code: 1006 } as CloseEvent);
+  }, PING_MS);
+  probe = (grace) => { if (ws !== sock || sock.readyState !== WebSocket.OPEN) return; heard = Date.now() - (SILENCE_MS - grace); NET.ping(); };
   sock.onopen = () => sock.send(JSON.stringify({ t: 'hello', v: PROTOCOL_VERSION, token: access }));
   sock.onmessage = (ev) => {
+    heard = Date.now();
     let json: unknown;
     try { json = JSON.parse(String(ev.data)); } catch { return; }
     const r = ServerPacket.safeParse(json);
@@ -72,8 +102,8 @@ function open() {
       // Neither of these should come straight back: another device has the character, or staff sent it away.
       wantOnline = p.reason !== 'logged_in_elsewhere' && p.reason !== 'kicked_by_staff';
       // Nothing more is coming on this socket; letting its close run too would report the same thing twice.
-      if (!wantOnline && ws === sock) { ws = null; NET.online = false; sock.close(); }
-      handlers.closed(p.reason);
+      // Anything else closes the socket and is tried again, so there is nothing to report yet.
+      if (!wantOnline && ws === sock) { ws = null; NET.online = false; sock.close(); handlers.closed(p.reason); }
     }
   };
   sock.onclose = async (ev) => {
@@ -150,6 +180,7 @@ export const NET = {
   talk(npc: string, home?: string) { send({ t: 'talk', seq: ++seq, npc, ...(home ? { home } : {}) }); },
   warden(act: 'open' | 'take' | 'cancel' | 'skip' | 'block' | 'unblock', master?: string, key?: string) { send({ t: 'warden', seq: ++seq, act, ...(master ? { master } : {}), ...(key ? { key } : {}) }); },
   deed(id?: string) { send({ t: 'deed', seq: ++seq, ...(id ? { id } : {}) }); },
+  inn(action: 'rest' | 'minnow' | 'pike' | 'hearthstone' | 'tome') { send({ t: 'inn', seq: ++seq, action }); },
   taskswap(slot: number) { send({ t: 'taskswap', seq: ++seq, slot }); },
   attack(npcId: number) { send({ t: 'attack', seq: ++seq, npcId }); },
   special() { send({ t: 'special', seq: ++seq }); },
