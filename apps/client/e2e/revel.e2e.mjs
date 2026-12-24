@@ -6,7 +6,7 @@ import { mkdirSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { SMTPServer } from 'smtp-server';
 import { chromium } from 'playwright-core';
-import { hallOf, loadWorld } from '@hollowmere/world';
+import { hallOf, loadWorld, World } from '@hollowmere/world';
 
 // Each port can be moved, so that two copies of the repository can run this side by side.
 const SERVER_PORT = Number(process.env.E2E_SERVER_PORT ?? 8092), WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 4192), SMTP_PORT = Number(process.env.E2E_SMTP_PORT ?? 2527);
@@ -36,7 +36,7 @@ try {
   for (const u of users) { const r = await api('/auth/register', { email: u.email, password: u.password, displayName: u.name, mode: 'wayfarer' }); if (r.error) throw new Error(`sign-up failed: ${JSON.stringify(r)}`); await api('/auth/verify-email', { token: await token(u.email) }); }
   // these play as characters from before the starter courtyard, in the village
   // (their rows say the courtyard, which is walled, so move them out to the village as well)
-  const village = loadWorld().spawn;
+  const village = new World(loadWorld()).spawn;
   execFileSync('psql', [process.env.DATABASE_URL, '-qtAc', `DELETE FROM character_deeds WHERE deed = 'E00'; UPDATE characters SET x = ${village.x}, y = ${village.y}`]);
   // Stock the test characters straight in the test database: Cass gets coins to give and crackers to pull.
   const sql = (q) => execFileSync('psql', [process.env.DATABASE_URL, '-v', 'ON_ERROR_STOP=1', '-qtAc', q], { encoding: 'utf8' });
