@@ -107,7 +107,7 @@ export class World {
    * Breadth-first search over walkable tiles from (sx,sy) until `goal` matches.
    * Returns the tile indices to step through (excluding the start), or null if nothing matched within `limit` expansions.
    */
-  findPath(sx: number, sy: number, goal: (x: number, y: number) => boolean, limit = 20_000, startMayBeBlocked = false): number[] | null {
+  findPath(sx: number, sy: number, goal: (x: number, y: number) => boolean, limit = 20_000, startMayBeBlocked = false, otherwise?: () => number): number[] | null {
     if (!this.inBounds(sx, sy) || (!startMayBeBlocked && !this.passable(sx, sy) && !this.object(sx, sy))) return null;
     const W = this.W;
     const whole = limit > this.window.queue.length;
@@ -122,16 +122,17 @@ export class World {
     queue[tail++] = start;
     seen[start] = g;
     prev[start] = start;
+    const trace = (k: number) => {
+      const path: number[] = [];
+      for (; k !== start; k = prev[k]!) path.push((y0 + Math.floor(k / ww)) * W + x0 + (k % ww));
+      return path.reverse();
+    };
     while (head < tail && head < limit) {
       const c = queue[head++]!;
       const lx = c % ww;
       const cx = x0 + lx;
       const cy = y0 + (c - lx) / ww;
-      if (goal(cx, cy)) {
-        const path: number[] = [];
-        for (let k = c; k !== start; k = prev[k]!) path.push((y0 + Math.floor(k / ww)) * W + x0 + (k % ww));
-        return path.reverse();
-      }
+      if (goal(cx, cy)) return trace(c);
       for (const [dx, dy] of DIRS) {
         const nx = cx + dx, ny = cy + dy;
         if (nx < x0 || ny < y0 || nx >= x0 + ww || ny >= y0 + wh || !this.canStep(cx, cy, dx, dy)) continue;
@@ -142,7 +143,9 @@ export class World {
         queue[tail++] = n;
       }
     }
-    return null;
+    // Nothing matched: the caller may name a tile the search passed through (as an index into the map).
+    const t = otherwise?.() ?? -1;
+    return t < 0 ? null : trace((Math.floor(t / W) - y0) * ww + (t % W) - x0);
   }
 
   /**
@@ -153,17 +156,14 @@ export class World {
   pathTo(sx: number, sy: number, tx: number, ty: number, limit = 20_000, startMayBeBlocked = false): number[] | null {
     const away = (x: number, y: number) => (x - tx) ** 2 + (y - ty) ** 2;
     let bx = sx, by = sy, best = away(sx, sy);
-    const exact = this.findPath(sx, sy, (x, y) => {
+    // One search does it all. A blocked tile can never be stepped on, so for one of those the first tile
+    // beside it is the answer and there is no need to look further.
+    const blocked = !this.passable(tx, ty);
+    return this.findPath(sx, sy, (x, y) => {
       const d = away(x, y);
       if (d < best && Math.max(Math.abs(x - tx), Math.abs(y - ty)) <= NEAR_ENOUGH) (best = d), (bx = x), (by = y);
-      return d === 0;
-    }, limit, startMayBeBlocked);
-    if (exact) return exact;
-    if (!this.passable(tx, ty)) {
-      const beside = this.findPath(sx, sy, (x, y) => Math.max(Math.abs(x - tx), Math.abs(y - ty)) <= 1, limit, startMayBeBlocked);
-      if (beside) return beside;
-    }
-    return bx === sx && by === sy ? null : this.findPath(sx, sy, (x, y) => x === bx && y === by, limit, startMayBeBlocked);
+      return d === 0 || (blocked && Math.max(Math.abs(x - tx), Math.abs(y - ty)) <= 1);
+    }, limit, startMayBeBlocked, () => (bx === sx && by === sy ? -1 : by * this.W + bx));
   }
 }
 

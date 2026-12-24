@@ -56,6 +56,7 @@ import { poseStaff, RELEASE } from './models/gear/castpose.js';
 import { makeSpells, spellPreview, strikePreview } from './models/spells.js';
 import { poseCarry, poseSwing, twist, letGo } from './models/gear/twohand.js';
 import { wearCape, doffCape, stillCape } from './models/gear/cape.js';
+import { makeCrowd } from './crowd.js';
 import { gait, step, sling } from './models/gear/stance.js';
 import { TOOL_PIECES } from './models/gear/tools.js';
 import { makeWorkScene } from './workscene.js';
@@ -1257,10 +1258,15 @@ if(!composer){renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.outputEn
 let QMODE='auto';try{QMODE=localStorage.getItem('hm_quality')||'auto'}catch(e){}
 /* fog: how far past the camera's focus the haze closes (nothing beyond it is drawn); box: half-width
    of the shadowed square; lod: where trees and rocks drop to their simple shapes */
-const QT={high:{dpr:2,bloom:true,shadow:4096,box:18,fog:68,lod:40,grass:42,motes:260},medium:{dpr:1.75,bloom:true,shadow:2048,box:15,fog:50,lod:27,grass:30,motes:140},low:{dpr:1.25,bloom:false,shadow:1024,box:12,fog:38,lod:20,grass:22,motes:0}};
+const QT={high:{dpr:2,bloom:true,shadow:4096,box:18,fog:68,lod:40,grass:42,motes:260,full:20},medium:{dpr:1.75,bloom:true,shadow:2048,box:15,fog:50,lod:27,grass:30,motes:140,full:14},low:{dpr:1.25,bloom:false,shadow:1024,box:12,fog:38,lod:20,grass:22,motes:0,full:8}};
 let QMOTES=140,cullNow=true;const useComposer=()=>!!(composer&&Q.bloom);
 let Q=QT.medium;
-function qTier(){if(QMODE!=='auto')return QMODE;const s=Math.min(innerWidth,innerHeight);return s>=760||innerWidth>=1150?'high':s>=420?'medium':'low'}
+function qTier(){if(QMODE!=='auto')return QMODE;const s=Math.min(innerWidth,innerHeight);const t=s>=760||innerWidth>=1150?2:s>=420?1:0;return['low','medium','high'][Math.max(0,t-eased)]}
+/* On automatic only: a device that cannot keep up is stepped down a tier for the rest of the visit. */
+let eased=0,slowMs=0,seenMs=0;
+function pace(ms){if(QMODE!=='auto'||document.hidden||ms<=0||ms>=200||qTier()==='low')return;
+  seenMs+=ms;if(ms>40)slowMs+=ms;if(seenMs<10000)return;const slow=slowMs>seenMs*.6;seenMs=slowMs=0;
+  if(slow){eased++;applyQuality();msg('Graphics eased to keep things smooth. You can choose a quality in the menu.')}}
 function applyQuality(){Q=QT[qTier()]||QT.medium;QMOTES=Q.motes;cullNow=true;
   const sc=sun.shadow.camera;sc.left=sc.bottom=-Q.box;sc.right=sc.top=Q.box;sc.updateProjectionMatrix();renderer.shadowMap.needsUpdate=true;sun.shadow.mapSize.set(Q.shadow,Q.shadow);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}
   [groundTex,stoneTex,roofTex,woodTex].forEach(t=>t.anisotropy=Q.shadow>=4096?8:4);
@@ -1659,8 +1665,9 @@ function figure(c){const g=new THREE.Group(),X=shoulderX(c.female);g.rotation.or
   const f={g,legs,arms,torso,head,female:!!c.female,cape:null,held:null,two:null,bow:null,base:new THREE.Vector3(),slung:false,home:null,gripped:false,twisted:0,
     dress(wear){const e=figGeo(c,wear);if(f.held)figDrop(f.held);f.held=e;for(const[m,k]of skin)m.geometry=e.geo[k];
       if(e.geo.cape){if(!f.cape){f.cape=M(g,CAPE_Y);f.cape.position.z=-.14}f.cape.geometry=e.geo.cape;wearCape(f.cape,legs)}else if(f.cape){doffCape(f.cape);g.remove(f.cape);f.cape=null}},
-    release(){f.whip?.dispose();f.whip=null;doffCape(f.cape);if(f.held){figDrop(f.held);f.held=null}}};
+    release(){crowd.restore(f);f.whip?.dispose();f.whip=null;doffCape(f.cape);if(f.held){figDrop(f.held);f.held=null}}};
   f.dress({});return f}
+const crowd=makeCrowd({THREE,join:joinParts,material:modelMat});
 const npcList=[];
 const NPCLOOK={warden:{outfit:'guard',tunic:0x35281a,hair:0x6a6258,beard:0x6a6258,skin:0xc98d6c,legs:0x221a12,cape:0x4a1810,mailSleeve:1,furCollar:1,sword:1},broker:{outfit:'broker',tunic:0x2c4a38,hair:0x2a1a0c,skin:0xe0b090,legs:0x262228,tallhat:1,vest:0x8a7440,chain:1,scroll:1},
   reeve:{outfit:'reeve',tunic:0x6a2c2c,hair:0x3a2a1a,beard:0x3a2a1a,robe:1,skin:0xd8a888,furCollar:1,chain:1,flatcap:1,hat:0x2a1c1c},
@@ -2078,7 +2085,7 @@ function wornLook(k,slot){
 /* Dresses any figure, yours or another player's, in eight item keys. The armour's geometry is shared and
    counted (see figure), the weapon's is shared for good, so nothing here needs freeing when they leave. */
 function equipFigure(f,eq){
-  works.reset(f);
+  crowd.restore(f);works.reset(f);
   if(f.weapon){f.weapon.parent.remove(f.weapon);f.weapon=null}
   if(f.whip){f.whip.dispose();f.whip=null}
   f.slung=false;
@@ -2297,7 +2304,7 @@ function frame(now){
   /* offlineMons means "the server owns the world": it stays set while reconnecting, when nothing local may run */
   /* nor does the offline game run behind the start screen */
   if(!NET.online&&!offlineMons&&now-lastTick>=TICK&&!$('login').classList.contains('open')){if(now-lastTick>TICK*5)lastTick=now;else lastTick+=TICK;tick();syncObjs()}
-  const ms=Math.max(0,Math.min(250,now-lastNow)),dt=Math.min(.05,ms/1000);lastNow=now;U.uTime.value=now/1000;frameN++;
+  const ms=Math.max(0,Math.min(250,now-lastNow)),dt=Math.min(.05,ms/1000);lastNow=now;U.uTime.value=now/1000;frameN++;pace(ms);
   if(rEx===null){walker.reset(P.x,P.y);rEx=0}
   follow(P,walker,ms);const ex=walker.x,ey=walker.y;
   const py=gh(ex,ey);
@@ -2306,6 +2313,9 @@ function frame(now){
   streamFrame(ex,ey);
   watchLine();dwui.badge(S.danger?S.deepLevel:0,cmb());
   updateGear();updatePet(now,ex,ey);
+  /* who is far enough down the queue to be drawn simply: beyond the nearest few, or a long way off */
+  if(frameN%10===0)[...remotes.values()].map(r=>[cheb(r.x,r.y,P.x,P.y),r]).sort((a,b)=>a[0]-b[0]||a[1].id-b[1].id).forEach(([d,r],i)=>{r.far=i>=Q.full||d>14});
+  let lumps=0;
   for(const r of remotes.values()){const w=follow(r,r.walker||(r.walker=makeFollower(r.x,r.y,TICK)),ms),rx=w.x,ry=w.y,mv=w.moving;
     const rd=r.rx===undefined?0:Math.min(.2,Math.hypot(rx-r.rx,ry-r.ry));r.rx=rx;r.ry=ry;
     r.phase=(r.phase||0)+rd*Math.PI*(1-.26*(r.run||0));r.amt=(r.amt||0)+((mv?1:0)-(r.amt||0))*Math.min(1,dt*10);
@@ -2319,7 +2329,9 @@ function frame(now){
     const atWork=works.update(r.id,r.f,{now,dt,tile:{x:r.x,y:r.y,rot:r.rot},still:!mv&&Math.hypot(rx-r.x,ry-r.y)<.08,calm:!!calmQuery?.matches,busy:recently(r.swingT,2400)||recently(r.hitT,2400)});
     if(atWork)r.rot=r.f.g.rotation.y; /* they turn away from the work, not from where they faced before it */
     if(r.f.weapon&&!r.f.gripped&&!r.f.slung&&!r.f.whip){r.f.weapon.rotation.set(!mv&&k<1.6?r.f.weapon.userData.aim:r.f.weapon.userData.rest,r.f.weapon.userData.roll||0,0)
-      if(r.f.weapon.userData.staff&&!atWork)poseStaff(r.f,r.amt,r.phase,!mv&&k<1.6?k:null,r.run)}}
+      if(r.f.weapon.userData.staff&&!atWork)poseStaff(r.f,r.amt,r.phase,!mv&&k<1.6?k:null,r.run)}
+    if(r.far&&!mv&&k>=1.75&&r.amt<.02&&!atWork&&!r.redress&&!r.f.whip&&now-(r.stopped||0)>900&&!recently(r.hitT,2400)){if(!r.f.lump&&lumps<2&&crowd.merge(r.f))lumps++}
+    else if(r.f.lump)crowd.restore(r.f)}
   /* dress a few newcomers a frame, so a crowd arriving at once never stalls one */
   {let n=0;for(const r of remotes.values())if(r.redress){r.redress=false;equipFigure(r.f,r.eq);if(++n>=3)break}}
   const pdx=ex-pEx,pdy=ey-pEy,pDist=Math.hypot(pdx,pdy);pEx=ex;pEy=ey;

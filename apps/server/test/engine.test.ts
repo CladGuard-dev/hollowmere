@@ -85,11 +85,30 @@ describe('tick engine', () => {
     e.step();
     expect(a.last().add).toEqual([[2, 'Bo', pb.x, pb.y, null, 3]]);
     e.step();
+    // Bo has not moved since, so there is nothing to say about them.
+    expect(a.last().ents).toEqual([]);
+    pb.x += 1;
+    e.step();
     expect(a.last().ents).toEqual([[2, pb.x, pb.y]]);
     pb.x = world.spawn.x + VIEW_DISTANCE + 10;
     e.step();
     expect(a.last().gone).toEqual([2]);
     expect(a.last().ents).toEqual([]);
+  });
+
+  it('says where someone is again when they log out and straight back in between ticks', async () => {
+    const e = new GameEngine(world, store, quiet);
+    const a = inbox();
+    e.join(1, 'Ada', world.spawn.x, world.spawn.y, RUN_ENERGY_MAX, a.send);
+    e.join(2, 'Bo', world.spawn.x, world.spawn.y, RUN_ENERGY_MAX, () => {});
+    e.step();
+    e.step();
+    await e.leave(2);
+    e.join(2, 'Bo', world.spawn.x, world.spawn.y, RUN_ENERGY_MAX, () => {});
+    e.step();
+    // The same tile as before: Ada's client still holds a figure for Bo and ignores the add.
+    expect(a.last().add.map((r) => r[0])).toEqual([2]);
+    expect(a.last().ents).toEqual([[2, world.spawn.x, world.spawn.y]]);
   });
 
   it('saves position on leave', async () => {

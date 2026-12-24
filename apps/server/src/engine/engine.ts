@@ -34,6 +34,9 @@ export interface PlayerState {
   work?: { skill: string; tool: string | null; x: number; y: number } | null;
   /** Players in view who have left the world, to be reported as gone on the next tick. */
   departed?: number[];
+  /** The tile others were last told about, and whether it has changed since (set by `broadcast`). */
+  told?: number;
+  moved?: boolean;
   send: (p: ServerPacket) => void;
 }
 /** Gameplay layer the engine calls into each tick (skills, items, ground items). */
@@ -212,6 +215,12 @@ export class GameEngine {
 
   private broadcast() {
     const R = Math.ceil(VIEW_DISTANCE / REGION_SIZE);
+    // Only those who have changed tile are sent again: a client keeps everyone else where they were.
+    for (const p of this.players.values()) {
+      const at = p.y * this.world.W + p.x;
+      p.moved = at !== p.told;
+      p.told = at;
+    }
     for (const p of this.players.values()) {
       const rx = Math.floor(p.x / REGION_SIZE);
       const ry = Math.floor(p.y / REGION_SIZE);
@@ -230,13 +239,19 @@ export class GameEngine {
       const gone: number[] = [];
       for (const oid of now) {
         const o = this.players.get(oid)!;
-        if (p.visible.has(oid)) ents.push([oid, o.x, o.y]);
-        else add.push([oid, o.name, o.x, o.y, o.look ?? null, o.clevel ?? 3]);
+        if (p.visible.has(oid)) {
+          if (o.moved) ents.push([oid, o.x, o.y]);
+        } else add.push([oid, o.name, o.x, o.y, o.look ?? null, o.clevel ?? 3]);
       }
       for (const oid of p.visible) if (!now.has(oid)) gone.push(oid);
       // Someone who logged out and straight back in is still here: their figure is kept, not dropped.
       const back = new Set<number>();
       for (const oid of p.departed ?? []) if (now.has(oid)) back.add(oid); else gone.push(oid);
+      // The client keeps the figure it has and ignores the add, so say where they are now.
+      for (const oid of back) {
+        const o = this.players.get(oid)!;
+        ents.push([oid, o.x, o.y]);
+      }
       p.departed = [];
       p.visible = now;
       p.send({ t: 'tick', n: this.tick, you: [p.x, p.y, p.energy, p.run], add, ents, gone });
