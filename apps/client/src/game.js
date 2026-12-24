@@ -2492,7 +2492,7 @@ function frame(now){
   markers?.frame(now);updateProjectiles(now);overlay(now,ex,ey,py);drawMini();requestAnimationFrame(frame)}
 
 /* the round buttons and the little map lie over the view: a name that would slip under them stops beside them */
-function keepClear([x,y],w,top=10,bottom=10){for(const k of['orbs','mini']){const e=$(k),l=e.offsetLeft-4,t=e.offsetTop-4;if(x+w/2>l&&x-w/2<l+e.offsetWidth+8&&y+bottom>t&&y-top<t+e.offsetHeight+8)x=l-w/2}return[x,y]}
+function keepClear([x,y],w,top=10,bottom=10){for(const k of['orbs','mini','compass']){const e=$(k),l=e.offsetLeft-4,t=e.offsetTop-4;if(x+w/2>l&&x-w/2<l+e.offsetWidth+8&&y+bottom>t&&y-top<t+e.offsetHeight+8)x=l-w/2}return[x,y]}
 /* the story, task and fair boxes down the left, and the Deepwild badge: an arrow or a number slides below them */
 function belowBoxes(x,y,w,top,bottom){const v=$('view').getBoundingClientRect();for(const e of[...$('track').children,$('fairhud'),document.querySelector('#view .dwbadge')]){const r=e?.getBoundingClientRect();if(!r?.width||!r.height)continue;if(x+w/2>r.left-v.left-4&&x-w/2<r.right-v.left+4&&y+bottom>r.top-v.top-4&&y-top<r.bottom-v.top+4)y=r.bottom-v.top+top+4}return[x,y]}
 /* left of the round buttons first, since that step can carry it in under a left-hand box */
