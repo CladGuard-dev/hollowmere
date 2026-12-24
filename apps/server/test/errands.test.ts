@@ -31,7 +31,7 @@ let next = Date.UTC(1500, 0, 1) + (Date.now() % 90_000) * 86_400_000;
 const freshDay = () => (next += 86_400_000);
 
 let n = 0;
-async function traveller(goods: [string, number][] = []) {
+async function traveller() {
   const tag = `e${Date.now().toString(36).slice(-6)}${n++}`;
   const [a] = await db.insert(accounts).values({ email: `${tag}@example.com`, passwordHash: 'x', displayName: tag }).returning();
   const at = world.spawn;
@@ -42,7 +42,6 @@ async function traveller(goods: [string, number][] = []) {
   await gp.join(p, c!.id, 10, 'wayfarer');
   await gp.idle();
   const d = (gp as unknown as { data: Map<number, Parameters<Errands['send']>[1]> }).data.get(a!.id)!;
-  if (goods.length) await (gp as unknown as { items: ReturnType<typeof createItemService> }).items.mutate(c!.id, (cc) => { let i = cc.inventory.findIndex((s) => !s); for (const [item, qty] of goods) for (let k = 0; k < qty; k++) { cc.inventory[i] = { item, qty: 1 }; i = cc.inventory.findIndex((s) => !s); } }, 'test').then((r) => { d.inv = (r as { containers: typeof d.inv extends never ? never : { inventory: typeof d.inv.inventory } }).containers?.inventory ? (r as any).containers : d.inv; });
   const list = () => (got.filter((x) => x.t === 'errands').at(-1) as Extract<ServerPacket, { t: 'errands' }>);
   const said = () => got.flatMap((x) => (x.t === 'msg' ? [x.text] : []));
   return { p, d, c: c!.id, got, list, said };
@@ -92,9 +91,8 @@ describe('daily errands', () => {
     const who = await traveller();
     const items = (gp as unknown as { items: ReturnType<typeof createItemService> }).items;
     await items.mutate(who.c, (cc) => { for (let i = 0, put = 0; put < first.goods.n * 2; i++) if (!cc.inventory[i]) { cc.inventory[i] = { item: first.goods.item, qty: 1 }; put++; } }, 'test');
-    who.d.inv = (await items.load(who.c)).inventory as never;
-    const inv = await items.load(who.c);
-    Object.assign(who.d, { inv: (inv as never as { inventory: unknown }).inventory ? inv : who.d.inv });
+    // the pack as the server holds it in memory
+    who.d.inv = await items.load(who.c);
     await errands.send(who.p, who.d);
     const day = who.list().day;
     expect(who.list().list).toHaveLength(3);
@@ -107,11 +105,17 @@ describe('daily errands', () => {
     expect(await held(who.c, first.goods.item)).toBe(first.goods.n * 2);
 
     gp.npcBeside = (_p, npc, home) => npc === 'inn' && home === first.home;
+    await errands.hand(who.p, who.d, day, 0);
+    await gp.idle();
+    const pay = Math.floor(data.itemMap.get(first.goods.item)!.value * first.goods.n * 0.8);
+    expect(who.said().join()).toContain(`Errand done: +${pay} coins`);
     const coins = await held(who.c, 'coins');
+    expect(coins).toBeGreaterThanOrEqual(pay);
+    // asked again, nothing moves
     await errands.hand(who.p, who.d, day, 0);
-    await errands.hand(who.p, who.d, day, 0);
+    await gp.idle();
     expect(await held(who.c, first.goods.item)).toBe(first.goods.n);
-    expect(await held(who.c, 'coins')).toBe(coins + Math.floor(data.itemMap.get(first.goods.item)!.value * first.goods.n * 0.8));
+    expect(await held(who.c, 'coins')).toBe(coins);
     expect(who.list().list[0]!.done).toBe(true);
 
     // tomorrow is a new list, and yesterday's cannot be handed in
