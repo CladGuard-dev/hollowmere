@@ -57,7 +57,7 @@ function courtMark() {
 }
 
 /** Quests the website must not mention: the final one is a secret until a player finds it. */
-const SECRET = new Set(['S20']);
+export const SECRET = new Set(['S20']);
 /** Who hands a quest out, in the words the game's own journal uses. */
 function giverNames() {
   const m = /const WHO = (\{.*\});/.exec(readFileSync(new URL('../src/deeds-ui.js', import.meta.url), 'utf8'));
