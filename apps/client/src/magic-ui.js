@@ -1,11 +1,15 @@
-// The Spells tab's magic and the Focus orb. The server decides every cast; this shows what it says and asks
-// for what the player taps.
+// The Spells tab and the Focus orb. The tab is one grid of icons (travel, then combat, then the Wyrd book):
+// a tap casts, and press-and-hold, right-click or hover says what a spell is. The server decides every cast;
+// this shows what it says and asks for what the player taps.
+import { attackIcon, wyrdIcon } from './spell-icons.js';
 import { ATTACK_SPELLS, GILDING_RATE, SHARD_OF, SIGILS, WICKS, WYRD_SPELLS, socketsFor, spellEffect, vialOf } from '@hollowmere/shared';
 
 const EL_NAME = { fire: 'Fire', water: 'Water', air: 'Air', earth: 'Earth' };
 
 export function makeMagicUI(env) {
-  const { net, esc, level, count, staff, icon, itemName, pack, dialog, closeDlg, online, open, rerender } = env;
+  const { net, esc, level, count, staff, icon, itemName, pack, dialog, closeDlg, online, open, rerender, holdForMenu } = env;
+  /* what stands in place of the grid: null, 'staff', or the id of the spell whose card is up */
+  let view = null, book = [], host = null, trip = null, hover = null;
   let state = null, at = 0;
   const orb = env.orbs.appendChild(document.createElement('button'));
   orb.className = 'orb'; orb.id = 'fcs'; orb.hidden = true;
@@ -27,32 +31,55 @@ export function makeMagicUI(env) {
     orb.style.setProperty('--p', state.max ? (state.focus / state.max) * 100 : 0);
   }
 
-  function arcane() {
-    const st = staff(), ml = level('magic'), el = st?.element;
+  /* Every spell on the tab, as one list: what its icon is, what its card says, and what a tap does.
+     `why` is why it cannot be cast now; a tap on such a spell opens its card instead. */
+  function spells(travel) {
+    const out = travel.spells.map((t) => ({ ...t, group: 'travel' }));
+    if (!online()) return out;
+    const st = staff(), el = st?.element, ml = level('magic');
     const shard = el && SHARD_OF[el];
-    const head = !st ? 'Wield a staff with an orb to cast these.'
-      : !el ? 'This staff has no orb. Socket one at an arcane altar to cast these.'
-        : `${EL_NAME[el]} staff · ${esc(itemName(shard).toLowerCase())}s: <b data-shards="${shard}"></b>`;
-    const row = (tier, name, req, right, note) => {
-      const locked = ml < req;
-      return `<button class="sk${state?.spell === tier ? ' on' : ''}" data-spell="${tier}" ${locked ? 'disabled' : ''}><div><span>${name}</span><b>${right}</b></div><div class="muted"><span>${locked ? `Magic ${req} needed` : note}</span></div></button>`;
-    };
-    return `<h3 class="admsec">Arcane book</h3><p class="muted">${head} · Focus <span data-focus></span></p>
-      <div class="skl book">${row(0, 'Staff strike', 1, 'free', 'No shards, no Focus')}${ATTACK_SPELLS.map((s, i) => row(i + 1, el ? `${EL_NAME[el]} ${s.name}` : s.name, s.level, s.level,
-        `${s.shards} shard${s.shards > 1 ? 's' : ''} · ${s.focus} Focus<br>${esc(spellEffect(i + 1, el || 'air'))}`)).join('')}</div>
-      <p class="muted">Mine raw aether from a violet vein, then split it into shards at an elemental shrine.</p>`;
+    const short = (need) => (ml < need ? `You need Magic ${need}. You are ${ml}.` : null);
+    out.push({ id: 'a0', group: 'combat', attr: 'data-spell="0"', icon: attackIcon(0, el), name: 'Staff strike', level: 1, cost: 'No shards, no Focus', text: 'Hit with the staff itself.', why: null, on: state?.spell === 0, act: () => net.magic('spell', { key: '0' }) });
+    ATTACK_SPELLS.forEach((s, i) => {
+      const tier = i + 1;
+      out.push({ id: `a${tier}`, group: 'combat', attr: `data-spell="${tier}"`, icon: attackIcon(tier, el), name: el ? `${EL_NAME[el]} ${s.name}` : s.name, level: s.level,
+        cost: `${s.shards} ${shard ? itemName(shard).toLowerCase() : 'shard'}${s.shards > 1 ? 's' : ''} · ${s.focus} Focus`,
+        text: el ? spellEffect(tier, el) : 'Wield a staff with an orb to cast this.', why: short(s.level), on: state?.spell === tier, act: () => net.magic('spell', { key: String(tier) }) });
+    });
+    for (const s of WYRD_SPELLS) {
+      const why = short(s.level) || state?.gates[s.key] || null;
+      out.push({ id: s.key, group: 'wyrd', attr: `data-wyrd="${s.key}"`, icon: wyrdIcon(s.key), name: s.name, level: s.level,
+        cost: [s.shards ? `${s.shards} astral shard${s.shards > 1 ? 's' : ''}` : 'No shards', s.focus ? `${s.focus} Focus` : ''].filter(Boolean).join(' · '),
+        text: s.text, why, extra: s.key === 'homeward' ? '<span data-home></span>' : '',
+        act: () => (s.key.endsWith('gilding') ? gild(s.key) : net.magic('cast', { key: s.key })) });
+    }
+    return out;
   }
 
-  function wyrd() {
-    const ml = level('magic');
-    const rows = WYRD_SPELLS.map((s) => {
-      const why = ml < s.level ? `Magic ${s.level} needed` : state?.gates[s.key];
-      const price = [s.shards ? `${s.shards} astral` : 'No shards', s.focus ? `${s.focus} Focus` : ''].filter(Boolean).join(' · ');
-      const note = why ? esc(why) : `${price}<br>${esc(s.text)}${s.key === 'homeward' ? ' <span data-home></span>' : ''}`;
-      return `<button class="sk${why ? ' shut' : ''}" data-wyrd="${s.key}" ${why ? 'disabled' : ''}><div><span>${s.name}</span><b>${s.level}</b></div><div class="muted"><span>${note}</span></div></button>`;
-    }).join('');
-    const on = [state?.ward > 0 ? `Ward: ${state.ward} damage` : '', state && left(state.linkMs) > 0 ? 'Soul Link' : ''].filter(Boolean).join(' · ');
-    return `<h3 class="admsec">Wyrd book</h3><p class="muted">Astral shards: <b data-shards="astral_shard"></b>${on ? ` · <b>${on}</b>` : ''}</p><div class="skl book">${rows}</div>`;
+  /** Under the grid: Focus and shards, or the spell the mouse is over. */
+  function status() {
+    if (!online()) return 'Combat and Wyrd spells are cast when playing online.';
+    const el = staff()?.element, shard = el && SHARD_OF[el];
+    const on = [state?.ward > 0 ? `Ward ${state.ward}` : '', state && left(state.linkMs) > 0 ? 'Soul Link' : ''].filter(Boolean).join(' · ');
+    return `Focus <span data-focus></span>${shard ? ` · <b data-shards="${shard}"></b> ${esc(itemName(shard).toLowerCase())}s` : ''} · <b data-shards="astral_shard"></b> astral${on ? ` · <b>${on}</b>` : ''}`;
+  }
+
+  const about = (s) => `<p>${esc(s.cost)}<br>${esc(s.text)} ${s.extra || ''}</p>${s.why ? `<p class="why">${esc(s.why)}</p>` : ''}`;
+
+  function grid() {
+    const tile = (s) => `<button class="sp${s.why ? ' off' : ''}${s.on ? ' on' : ''}" ${s.attr} data-sp="${s.id}" aria-label="${esc(s.name)}"${s.why ? ' aria-disabled="true"' : ''}>${s.icon}${s.group === 'travel' ? `<small>${esc(s.label)}</small>` : ''}</button>`;
+    const block = (group, title) => {
+      const rows = book.filter((s) => s.group === group);
+      return rows.length ? `<h3 class="admsec">${title}</h3><div class="spg spg-${group}">${rows.map(tile).join('')}</div>` : '';
+    };
+    return `<div class="spb">${block('travel', 'Travel')}${block('combat', 'Combat')}${block('wyrd', 'Wyrd')}
+      <div class="spbar"><span>${status()}</span>${trip.hall ? '<button data-hall>Sovereign Hall</button>' : ''}${online() ? '<button data-staff>Staff</button>' : ''}</div>
+      <div class="sptip" data-tip hidden></div></div>`;
+  }
+
+  function card(s) {
+    return `<div class="spcard"><h3><span>${s.icon}${esc(s.name)}</span><b>${s.level}</b></h3>${about(s)}
+      <div class="row">${s.why ? '' : '<button data-cast>Cast</button>'}<button data-back>Back</button></div></div>`;
   }
 
   /** The staff's sockets and the wick on its crown. */
@@ -71,28 +98,50 @@ export function makeMagicUI(env) {
       (box) => box.querySelectorAll('[data-gild]').forEach((b) => { b.onclick = () => { net.magic('cast', { key, slot: +b.dataset.gild }); closeDlg(); }; }));
   }
 
+  /* the mouse's version of press and hold: what the spell under it is, at the foot of the panel */
+  function tip() {
+    const box = host?.querySelector('[data-tip]');
+    if (!box) return;
+    const s = book.find((x) => x.id === hover);
+    box.hidden = !s;
+    const html = s ? `<b>${esc(s.name)}</b> · level ${s.level}${about(s)}` : '';
+    if (box.__html !== html) { box.__html = html; box.innerHTML = html; if (s) paintOrb(); }
+  }
+
   return {
     get state() { return state; },
     left,
-    html() {
-      if (!online()) return '<p class="muted">Spells are cast when playing online.</p>';
-      return arcane() + fittings() + wyrd();
-    },
-    /** Writes the Spells tab into `panel`, leaving it alone when nothing on it has changed, so a tap is never lost to a redraw mid-fight. */
-    show(panel, extra, bindExtra) {
-      const html = this.html() + extra;
+    /** Writes the Spells tab into `panel`, leaving it alone when nothing on it has changed, so a tap is never lost to a redraw mid-fight.
+        `travel` is {spells, hall, goHall}: the roads and teleports, which the game knows about. */
+    show(panel, travel) {
+      if (!panel.querySelector('[data-book]')) { view = null; hover = null; }
+      host = panel; trip = travel; book = spells(travel);
+      const held = view && view !== 'staff' ? book.find((s) => s.id === view) : null;
+      const html = view === 'staff' && online() ? `<div class="spcard">${fittings()}<div class="row"><button data-back>Back</button></div></div>` : held ? card(held) : grid();
       if (panel.__spells !== html || !panel.querySelector('[data-book]')) {
         panel.__spells = html;
         panel.innerHTML = `<div data-book></div>${html}`;
         this.bind(panel);
-        bindExtra(panel);
       }
+      tip();
       paintOrb();
     },
     bind(panel) {
-      panel.querySelectorAll('[data-spell]').forEach((b) => { b.onclick = () => net.magic('spell', { key: b.dataset.spell }); });
+      const go = (v) => { view = v; this.show(host, trip); host.scrollTop = 0; };
+      panel.querySelectorAll('[data-sp]').forEach((b) => {
+        const s = book.find((x) => x.id === b.dataset.sp);
+        b.onclick = () => (s.why ? go(s.id) : s.act());
+        b.oncontextmenu = (e) => { e.preventDefault(); go(s.id); };
+        holdForMenu(b);
+        b.onpointerenter = (e) => { if (e.pointerType === 'mouse') { hover = s.id; tip(); } };
+        b.onpointerleave = () => { hover = null; tip(); };
+      });
+      const on = (sel, f) => { const b = panel.querySelector(sel); if (b) b.onclick = f; };
+      on('[data-back]', () => go(null));
+      on('[data-cast]', () => { const s = book.find((x) => x.id === view); go(null); s?.act(); });
+      on('[data-staff]', () => go('staff'));
+      on('[data-hall]', () => trip.goHall());
       panel.querySelectorAll('[data-unsocket]').forEach((b) => { b.onclick = () => net.magic('unsocket', { key: b.dataset.unsocket }); });
-      panel.querySelectorAll('[data-wyrd]').forEach((b) => { b.onclick = () => (b.dataset.wyrd.endsWith('gilding') ? gild(b.dataset.wyrd) : net.magic('cast', { key: b.dataset.wyrd })); });
     },
     packet(p) {
       if (p.t !== 'magic') return false;
