@@ -54,7 +54,7 @@ function flood(W,H,tiles,obj,sx,sy){
     if(c%W<W-1)visit(c+1);if(c%W>0)visit(c-1);if(c+W<N)visit(c+W);if(c>=W)visit(c-W)}
   return reach}
 
-/* ---------- the plan of Vael, in tiles of the full-size map ---------- */
+/* ---------- the plan of Wyrdmere, in tiles of the full-size map ---------- */
 const KINDN={city:'City',town:'Town',village:'Village'},RAD={village:9,town:13,city:17};
 /* name, kind, place, and the material tier its own countryside yields */
 const PLAN=[
@@ -606,6 +606,31 @@ for(let i=0;i<W*H;i++)if(tiles[i]!==oldTiles[i]||obj[i]!==oldObj[i]||reach[i]!==
   reach=flood(W,H,tiles,obj,START.x,START.y+2);
   const kept=new Set(beforeCourt.map(b=>b[0])),gone=new Map(felled);
   for(let i=0;i<W*H;i++)if(!kept.has(i)&&(gone.has(i)||reach[i]!==was[i]))beforeCourt.push([i,tiles[i],gone.get(i)||obj[i]||null,was[i]])}
+/* The people the quests speak of by name, and one name apiece for everyone who trades or commands.
+   Placed last and without the dice, and listed in beforeCourt, so no creature or resource moves. */
+{const CAST=[['orrin','Orrin One-Leg','Reedholm',0x4a3a2a],['nameless','The Nameless','Fernwick',0x2a2a30],['widow','Widow Hale','Pebblecross',0x2a2630],['gammer','Gammer Sefa','Pebblecross',0x5a4a5a],
+    ['loomwife','Ansa the Weaver','Larkhollow',0x6a3a3a],['seamstress','Bet the Seamstress','Larkhollow',0x3a4a5a],['clerk','Perrot the Clerk','Larkhollow',0x3a3a3a],
+    ['keeperwidow','Widow Maud','Aldermere',0x3a3a4a],['falconheir','Jory Hawke','Aldermere',0x5a4a2a],['turnedpoacher','Rook the Poacher','Aldermere',0x3a5a42],
+    ['mourner','Nessa Tull','Duskwater',0x2f4f4f],['forager','Goodman Tibb','Mossbank',0x3a5a42],['engineer','Wat the Engineer','Cinderlea',0x5a4a3a],['powderman','Hodge the Powderman','Stonereach',0x3a3430],
+    ['carter','Dob the Carter','Kestrelgate',0x7a6a4a],['scout','Ilsa the Scout','Kestrelgate',0x3a4a3a]];
+  const taken=(x,y)=>!inb(x,y)||!!obj[id(x,y)];
+  for(const[k,name,home]of CAST){const s=byName(home);let at=null;
+    for(let d=3;d<=s.r&&!at;d++)for(let j=-d;j<=d&&!at;j++)for(let i=-d;i<=d;i++){if(Math.max(Math.abs(i),Math.abs(j))!==d)continue;const x=s.x+i,y=s.y+j,t=tl(x,y);
+      if((t===2||t===10||t===11)&&!taken(x,y)&&reach[id(x,y)]&&DIRS8.every(([a,b])=>!taken(x+a,y+b)&&[0,2,10,11].includes(tl(x+a,y+b)))){at=[x,y];break}}
+    if(!at)throw new Error(`no room for ${name} in ${home}`);
+    const i=id(at[0],at[1]);obj[i]={t:'npc',k,name,home,face:Math.atan2(s.x-at[0],s.y-at[1])};beforeCourt.push([i,tiles[i],null,reach[i]])}
+  /* the dice gave some names out twice: the first to hold one keeps it, the rest get one of these */
+  const spare=['Osric','Mabel','Corwin','Ysolde','Bertram','Agnes','Leofric','Hawise','Godwin','Isolt','Percival','Maud','Ewart','Clemence','Aldous','Sibyl','Wystan','Annot','Emric','Rohese','Baldwin','Elowen','Cuthbert','Idony','Lambert','Avice','Ranulf','Petra','Oswin','Ermina','Jocelin','Thora','Warin','Ailith','Gervase','Muriel','Hamon','Sunna','Anselm','Linnet'];
+  const titled=/^(Banker |Reeve |Captain )?(\w+)( the (Innkeeper|Trader))?$/,used=new Set(['Orrin','Garrick','Maren','Orin','Vex','Brannoc','Hesta','Wren','Mabry']);
+  const spareName=()=>{const n=spare.find(n=>!used.has(n)&&!(n==='Maud'));if(!n)throw new Error('out of spare names');used.add(n);return n};
+  const posts=[],folk=[];
+  for(let i=0;i<W*H;i++){const o=obj[i];if(!o||o.t!=='npc'||!o.name)continue;
+    if(['inn','trader','banker','reeve','captain'].includes(o.k))posts.push(o);else if(o.k==='villager')folk.push(o)}
+  const order=o=>SETT.findIndex(s=>s.name===o.home)*10+['inn','trader','banker','reeve','captain'].indexOf(o.k);
+  for(const o of posts.sort((a,b)=>order(a)-order(b))){const m=titled.exec(o.name);if(!m||m[2]==='Hesta')continue;
+    const name=used.has(m[2])?spareName():(used.add(m[2]),m[2]);o.name=(m[1]||'')+name+(m[3]||'')}
+  for(const o of folk)if(o.name==='Orrin'||o.name==='Garrick')o.name=o.name==='Orrin'?'Torven':'Marek';
+}
 const regions=[...areas.map(a=>({kind:a.k,name:a.name,x:a.x,y:a.y})),...LABELS.map(([kind,x,y,name])=>({kind,name,x:X(x),y:Y(y)}))];
 const lw=Math.ceil(W/LAND_STEP),lh=Math.ceil(H/LAND_STEP),coarse=new Float32Array(lw*lh);
 for(let y=0;y<lh;y++)for(let x=0;x<lw;x++)coarse[y*lw+x]=Math.round(Math.max(0,Math.min(1,land[id(Math.min(W-1,x*LAND_STEP),Math.min(H-1,y*LAND_STEP))]))*255)/255;

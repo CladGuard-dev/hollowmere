@@ -1,5 +1,5 @@
 import { eq, sql } from 'drizzle-orm';
-import type { Db } from '../db/client.js';
+import type { Db, Tx } from '../db/client.js';
 import { characterAchievements, characterCounters } from '../db/schema.js';
 
 /**
@@ -14,8 +14,8 @@ export function createProgressService(db: Db) {
       return new Map(rows.map((r) => [r.key, r.value]));
     },
     /** Adds `n` to a counter and returns the new total. */
-    async addCounter(characterId: number, key: string, n: number): Promise<number> {
-      const [row] = await db.insert(characterCounters).values({ characterId, key, value: n })
+    async addCounter(characterId: number, key: string, n: number, tx?: Tx): Promise<number> {
+      const [row] = await (tx ?? db).insert(characterCounters).values({ characterId, key, value: n })
         .onConflictDoUpdate({ target: [characterCounters.characterId, characterCounters.key], set: { value: sql`least(${characterCounters.value} + ${n}, 2000000000)` } })
         .returning({ value: characterCounters.value });
       return row?.value ?? n;
@@ -25,8 +25,8 @@ export function createProgressService(db: Db) {
       return new Set(rows.map((r) => r.key));
     },
     /** Records an unlock. Returns true only the first time, so rewards are paid once. */
-    async unlock(characterId: number, key: string): Promise<boolean> {
-      const rows = await db.insert(characterAchievements).values({ characterId, key }).onConflictDoNothing().returning({ key: characterAchievements.key });
+    async unlock(characterId: number, key: string, tx?: Tx): Promise<boolean> {
+      const rows = await (tx ?? db).insert(characterAchievements).values({ characterId, key }).onConflictDoNothing().returning({ key: characterAchievements.key });
       return rows.length > 0;
     },
   };

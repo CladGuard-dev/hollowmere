@@ -22,8 +22,8 @@ export const WARDEN_CREATURES = [
   { key: 'bog_horror', name: 'Bog horror', level: 46, weakness: 'fire', aggressive: true },
   { key: 'bog_wyrm', name: 'Bog wyrm', level: 58, weakness: 'fire', aggressive: true },
   { key: 'gloomdrake_hatchling', name: 'Gloomdrake hatchling', level: 62, weakness: 'air', aggressive: true },
-  { key: 'pebblecross_wraith', name: 'Wraith of Pebblecross', level: 78, weakness: 'fire', aggressive: true },
-  { key: 'deepwild_gloomdrake', name: 'Gloomdrake of the Deepwild', level: 88, weakness: 'air', aggressive: true },
+  { key: 'pebblecross_wraith', name: 'The Grey Cantor', level: 78, weakness: 'fire', aggressive: true },
+  { key: 'deepwild_gloomdrake', name: 'Eldest Daughter of the Drakes', level: 88, weakness: 'air', aggressive: true },
   { key: 'void_ravager', name: 'Void Ravager', level: 96, weakness: 'earth', aggressive: true },
 ] as const satisfies readonly { key: string; name: string; level: number; weakness: Weakness; aggressive: boolean }[];
 
@@ -103,10 +103,10 @@ export const MASTERS: Master[] = [
     id: 'high_warden', name: 'The High Warden', home: 'Stonereach', combat: 80, renown: 30, marks: 40,
     greet: 'I name only things with names of their own. Kill them, and kill them again when they rise.',
     targets: [
-      t('Warden of Stonereach', 'stone_warden', 85, [2, 4], 'Stone and ember. Drench it.'),
-      t('Wraith of Pebblecross', 'pebblecross_wraith', 85, [1, 3], 'It strikes from afar with cold sorcery. Burn it.'),
-      t('Gloomdrake of the Deepwild', 'deepwild_gloomdrake', 90, [1, 2], 'You will not be alone out there. Wind staves, and watch your back.'),
-      t('Void Beast of Thistlecombe', 'void_ravager', 95, [1, 2], 'Bring everything you have. Stone staves wound it.'),
+      t('Stone Warden', 'stone_warden', 85, [2, 4], 'Stone and ember. Drench it.'),
+      t('The Grey Cantor', 'pebblecross_wraith', 85, [1, 3], 'It strikes from afar with cold sorcery. Burn it.'),
+      t('Eldest Daughter of the Drakes', 'deepwild_gloomdrake', 90, [1, 2], 'You will not be alone out there. Wind staves, and watch your back.'),
+      t('Void Ravager', 'void_ravager', 95, [1, 2], 'Bring everything you have. Stone staves wound it.'),
     ],
   },
 ];

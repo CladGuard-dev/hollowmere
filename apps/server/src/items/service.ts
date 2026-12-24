@@ -1,9 +1,9 @@
 import { and, eq, sql } from 'drizzle-orm';
 import type { GameData } from '@hollowmere/game-data';
 import type { Db } from '../db/client.js';
-import { characters, characterSkills, itemSlots } from '../db/schema.js';
+import { characters, characterSkills, itemSlots, tradeHeld } from '../db/schema.js';
 import { audit } from '../lib/audit.js';
-import { clone, emptyContainers, EQUIP_SLOTS, type Containers, type Stack } from './logic.js';
+import { addToInventory, clone, emptyContainers, EQUIP_SLOTS, ItemError, type Containers, type Stack } from './logic.js';
 
 type Name = 'inventory' | 'bank' | 'equipment';
 const NAMES: Name[] = ['inventory', 'bank', 'equipment'];
@@ -69,7 +69,83 @@ export function createItemService(db: Db, data: GameData) {
     return { result, state: after };
   }
 
+  async function held(tx: Tx, characterId: number) {
+    const rows = await tx.select().from(tradeHeld).where(eq(tradeHeld.characterId, characterId));
+    return new Map(rows.map((r) => [r.itemKey, r.qty]));
+  }
+  /** Takes these off the held record and returns what was actually on it. */
+  async function claim(tx: Tx, characterId: number, stacks: Stack[]) {
+    const on = await held(tx, characterId);
+    const got: Stack[] = [];
+    for (const s of stacks) {
+      const have = on.get(s.item) ?? 0;
+      const qty = Math.min(have, s.qty);
+      if (!qty) continue;
+      on.set(s.item, have - qty);
+      got.push({ item: s.item, qty });
+      const row = and(eq(tradeHeld.characterId, characterId), eq(tradeHeld.itemKey, s.item));
+      if (have === qty) await tx.delete(tradeHeld).where(row);
+      else await tx.update(tradeHeld).set({ qty: have - qty }).where(row);
+    }
+    return got;
+  }
+  /** Puts what fits into the pack; the rest comes back to the caller. */
+  function fill(c: Containers, stacks: Stack[]) {
+    const full: Stack[] = [];
+    for (const s of stacks) {
+      try {
+        addToInventory(data, c, s.item, s.qty);
+      } catch (err) {
+        if (!(err instanceof ItemError)) throw err;
+        full.push(s);
+      }
+    }
+    return full;
+  }
+
   return {
+    /** Takes goods out of the pack for a trade offer, recording them in the same transaction. */
+    async hold(characterId: number, change: (c: Containers) => Stack): Promise<{ result: Stack; state: Containers }> {
+      return db.transaction(async (tx) => {
+        await lockCharacter(tx, characterId);
+        const out = await apply(tx, characterId, change, 'trade_offer');
+        await tx.insert(tradeHeld).values({ characterId, itemKey: out.result.item, qty: out.result.qty })
+          .onConflictDoUpdate({ target: [tradeHeld.characterId, tradeHeld.itemKey], set: { qty: sql`${tradeHeld.qty} + ${out.result.qty}` } });
+        return out;
+      });
+    },
+
+    /**
+     * Brings held goods home: the ones named, or all of them. Only what is still on record comes back, so asking
+     * twice cannot pay twice. `full` did not fit; with `keepFull` it stays on record, otherwise the caller has it.
+     */
+    async unhold(characterId: number, stacks: Stack[] | 'all', keepFull = false): Promise<{ state: Containers; full: Stack[] }> {
+      return db.transaction(async (tx) => {
+        await lockCharacter(tx, characterId);
+        const wanted = stacks === 'all' ? [...(await held(tx, characterId))].map(([item, qty]) => ({ item, qty })) : stacks;
+        if (!wanted.length) return { state: await read(tx, characterId), full: [] };
+        const got = await claim(tx, characterId, wanted);
+        const out = await apply(tx, characterId, (c) => fill(c, got), 'trade_return');
+        if (keepFull) for (const s of out.result) await tx.insert(tradeHeld).values({ characterId, itemKey: s.item, qty: s.qty })
+          .onConflictDoUpdate({ target: [tradeHeld.characterId, tradeHeld.itemKey], set: { qty: sql`${tradeHeld.qty} + ${s.qty}` } });
+        return { state: out.state, full: out.result };
+      });
+    },
+
+    /** Finishes a trade: each side gets the other's offer, all in one transaction or not at all. */
+    async swapHeld(a: number, b: number, offerA: Stack[], offerB: Stack[]) {
+      return db.transaction(async (tx) => {
+        for (const id of [a, b].sort((x, y) => x - y)) await lockCharacter(tx, id);
+        for (const [id, offer] of [[a, offerA], [b, offerB]] as const) {
+          const got = await claim(tx, id, offer);
+          if (offer.some((s) => got.find((g) => g.item === s.item)?.qty !== s.qty)) throw new ItemError('moved', 'That offer is no longer there.');
+        }
+        const toA = await apply(tx, a, (c) => fill(c, offerB), 'trade');
+        const toB = await apply(tx, b, (c) => fill(c, offerA), 'trade');
+        return { a: { state: toA.state, full: toA.result }, b: { state: toB.state, full: toB.result } };
+      });
+    },
+
     async load(characterId: number) {
       return read(db, characterId);
     },
@@ -99,10 +175,10 @@ export function createItemService(db: Db, data: GameData) {
       });
     },
 
-    async addXp(characterId: number, skill: string, gained: number) {
+    async addXp(characterId: number, skill: string, gained: number, tx?: Tx) {
       // Upsert, so characters made before a skill existed pick it up the first time they train it.
       const g = Math.min(Math.floor(gained), 50_000_000);
-      const [row] = await db.insert(characterSkills).values({ characterId, skill, xp: g })
+      const [row] = await (tx ?? db).insert(characterSkills).values({ characterId, skill, xp: g })
         .onConflictDoUpdate({ target: [characterSkills.characterId, characterSkills.skill], set: { xp: sql`least(${characterSkills.xp} + ${g}, 50000000)` } })
         .returning({ xp: characterSkills.xp });
       return row?.xp ?? 0;

@@ -2,7 +2,7 @@
 // game.js hands in the few things only it knows (see `host` below); the facts come from game-data by way
 // of skill-guide-data.js, the advice from skill-guide-advice.js, and the on-screen tracker is its own file.
 import './skill-guide.css';
-import { teleportTable, levelForXp, xpForLevel, MAX_LEVEL, TICK_MS, GATHER_TICKS, gatherChance, combatXp, showStat } from '@hollowmere/shared';
+import { xpRate, teleportTable, levelForXp, xpForLevel, MAX_LEVEL, TICK_MS, GATHER_TICKS, gatherChance, combatXp, showStat } from '@hollowmere/shared';
 import { makeGuideData, nodeSpec, stationSpec, STATION_NAME, GATHER_SKILLS, TOOL_SKILL, nextLevel, rowState } from './skill-guide-data.js';
 import { makeAdvisor, makeTitle, an } from './skill-guide-advice.js';
 import { makeFinder, whereWords, drawPatch } from './skill-guide-world.js';
@@ -279,6 +279,7 @@ export function makeSkillGuide(host) {
     return '<span class="sg-state">Locked</span>';
   };
   const picture = (u) => (u.icon ? `<img src="${icon(u.icon)}" alt="" loading="lazy">` : u.sig ? sigil(u.sig, 30) : emblemSVG(skill, 30));
+  const paid = (n) => Math.round(n * xpRate(skill, player().level(skill)) * 10) / 10;
   /** One line under a row's name. */
   function summary(row) {
     if (row.members.length > 1) {
@@ -286,9 +287,9 @@ export function makeSkillGuide(host) {
       return `${row.members.length} ${row.cat === 'orbs' ? 'staves' : 'pieces'}${lv}`;
     }
     const u = row.members[0];
-    if (u.kind === 'node') return `${u.xp} XP`;
-    if (u.kind === 'recipe') return `${u.xp} XP · ${u.recipe.inputs.map((i) => `${i.qty} × ${data.low(i.item)}`).join(', ')}`;
-    if (u.kind === 'teleport') return `${u.xp} XP, once a minute · free to cast`;
+    if (u.kind === 'node') return `${paid(u.xp)} XP`;
+    if (u.kind === 'recipe') return `${paid(u.xp)} XP · ${u.recipe.inputs.map((i) => `${i.qty} × ${data.low(i.item)}`).join(', ')}`;
+    if (u.kind === 'teleport') return `${paid(u.xp)} XP, once a minute · free to cast`;
     if (u.kind === 'contract') return `${u.master.name}, ${u.master.home}`;
     if (u.kind === 'crop') return `${u.xp} XP · grows in ${Math.round(u.crop.growMs / 60_000)} min`;
     if (u.kind === 'tool') return u.item.tool.tier ? `Tier ${u.item.tool.tier} ${u.item.tool.kind}` : 'Tool';
@@ -301,10 +302,10 @@ export function makeSkillGuide(host) {
   function memberFacts(u) {
     const facts = [];
     if (u.kind === 'node') {
-      facts.push(`${u.xp} XP each time. Gives ${data.low(u.node.product)}.`, u.node.tool === 'hands' ? 'Picked by hand.' : `Needs ${u.node.tool === 'net' ? 'a small net' : u.node.tool === 'rod' ? 'a fishing rod' : an(u.node.tool)}.`);
+      facts.push(`${paid(u.xp)} XP each time. Gives ${data.low(u.node.product)}.`, u.node.tool === 'hands' ? 'Picked by hand.' : `Needs ${u.node.tool === 'net' ? 'a small net' : u.node.tool === 'rod' ? 'a fishing rod' : an(u.node.tool)}.`);
     } else if (u.kind === 'recipe') {
       const r = u.recipe;
-      facts.push(`${r.xp} XP. Needs ${[...r.inputs.map((i) => `${i.qty} × ${data.low(i.item)}`), r.tool ? (r.tool === 'needle' ? 'a needle and thread' : an(r.tool === 'knife' ? 'fletching knife' : r.tool)) : null].filter(Boolean).join(', ')}.`);
+      facts.push(`${paid(r.xp)} XP. Needs ${[...r.inputs.map((i) => `${i.qty} × ${data.low(i.item)}`), r.tool ? (r.tool === 'needle' ? 'a needle and thread' : an(r.tool === 'knife' ? 'fletching knife' : r.tool)) : null].filter(Boolean).join(', ')}.`);
       facts.push(r.station === 'pack' ? 'Made from your pack, anywhere.' : `Made at ${r.station === 'shrine' ? `the ${r.shrine} shrine` : STATION_NAME[r.station]}.`);
       if (r.output && r.output.qty > 1) facts.push(`Makes ${r.output.qty}.`);
       if (r.failItem) facts.push(`Can burn below level ${r.stopFailLevel}.`);
@@ -319,7 +320,7 @@ export function makeSkillGuide(host) {
     } else if (u.kind === 'crop') {
       facts.push(`${data.plantXp(u.crop.xp)} XP to plant and ${u.crop.xp} XP to harvest ${u.crop.minYield} to ${u.crop.maxYield}. Ready in ${Math.round(u.crop.growMs / 60_000)} minutes.`);
     } else if (u.kind === 'ammo') facts.push(`Needs Ranged ${u.level}. +${showStat(u.item.ammo.rangedStrength)} ranged strength.`);
-    else facts.push(`${u.xp} XP, paid at most once a minute. Free to cast from the Spells tab. Fails deep in the Deepwild.`);
+    else facts.push(`${paid(u.xp)} XP, paid at most once a minute. Free to cast from the Spells tab. Fails deep in the Deepwild.`);
     return facts.join(' ');
   }
   /** Where to go for it: [sentence, spec, label]. */
@@ -404,8 +405,8 @@ export function makeSkillGuide(host) {
       for (const n of GD.nodes.filter((x) => x.skill === skill)) {
         const tool = n.tool === 'hands' ? { tool: { tier: 1 } } : advisor.toolInUse(st, n.tool);
         const open = n.level <= lv, chance = open && tool ? gatherChance(lv, n.level, tool.tool.tier) : null;
-        const perHour = chance ? (n.xp * chance * 3_600_000) / (GATHER_TICKS[n.skill] * TICK_MS) : 0;
-        out.push([open ? 1e9 + perHour : -n.level, line(img(n.product), n.name, `${n.xp} XP${chance ? ` · ${pct(chance)} a try · up to ~${num(round(perHour))} XP/hr` : ''}`, !open ? `Level ${n.level}` : tool ? 'Ready' : `Needs ${an(n.tool)}`, open ? 'is-unlocked' : 'is-locked')]);
+        const perHour = chance ? (paid(n.xp) * chance * 3_600_000) / (GATHER_TICKS[n.skill] * TICK_MS) : 0;
+        out.push([open ? 1e9 + perHour : -n.level, line(img(n.product), n.name, `${paid(n.xp)} XP${chance ? ` · ${pct(chance)} a try · up to ~${num(round(perHour))} XP/hr` : ''}`, !open ? `Level ${n.level}` : tool ? 'Ready' : `Needs ${an(n.tool)}`, open ? 'is-unlocked' : 'is-locked')]);
       }
     }
     if (skill === 'wardenry') for (const u of data.by.wardenry) out.push([u.level <= lv ? 1e9 - u.level : -u.level, `<li class="${u.level <= lv ? 'is-unlocked' : 'is-locked'}"><div class="sg-row sg-static"><span class="sg-pic">${emblemSVG(skill, 30)}</span><span class="sg-name"><b>${esc(u.name)}</b><small>${esc(u.master.name)} · ${GD.npcs.find((n) => n.key === u.target.kinds[0]).hitpoints} XP a kill</small></span><span class="sg-state">${u.level <= lv ? 'Open' : `Level ${u.level}`}</span></div></li>`]);

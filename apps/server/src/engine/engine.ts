@@ -197,7 +197,10 @@ export class GameEngine {
     this.broadcast();
     if (this.tick % SAVE_EVERY_TICKS === 0) for (const p of this.players.values()) if (p.dirty) {
       p.dirty = false;
-      this.save({ id: p.id, x: p.x, y: p.y, energy: p.energy, hp: this.hooks?.hpOf(p.id) }).catch((err) => this.log.error({ err, player: p.id }, 'autosave failed'));
+      this.save({ id: p.id, x: p.x, y: p.y, energy: p.energy, hp: this.hooks?.hpOf(p.id) }).catch((err) => {
+        p.dirty = true; // try again next round, even if they have not moved since
+        this.log.error({ err, player: p.id }, 'autosave failed');
+      });
     }
     const took = performance.now() - t0;
     this.durations.push(took);

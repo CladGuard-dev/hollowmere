@@ -11,10 +11,14 @@ const Env = z.object({
   REDIS_URL: z.string().url(),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
   SMTP_URL: z.string().url(),
+  /** Where to write when errors pile up. Unset, nothing is sent. */
+  ALERT_EMAIL: z.string().email().optional(),
   MAIL_FROM: z.string().default('Wyrdmere <no-reply@wyrdmere.co.uk>'),
   ACCESS_TOKEN_TTL_S: z.coerce.number().int().default(900),
   REFRESH_TOKEN_TTL_S: z.coerce.number().int().default(60 * 60 * 24 * 30),
   LOGIN_RATE_LIMIT: z.coerce.number().int().default(10),
+  /** Game connections open at once from one address: enough for a household or a school. */
+  WS_MAX_PER_IP: z.coerce.number().int().default(30),
   /** The refresh cookie's SameSite mode. 'strict' works when the client and server share a site
    *  (same domain or subdomains of it). Split hosting on unrelated domains needs 'none' (+ HTTPS). */
   COOKIE_SAMESITE: z.enum(['strict', 'none']).default('strict'),

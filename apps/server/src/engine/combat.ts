@@ -1,4 +1,4 @@
-import { VIEW_DISTANCE, hitChance, maxHit, defenceRoll, round2, combatXp, hitpointsXp, deepwildCanFight, levelForXp, type ServerPacket } from '@hollowmere/shared';
+import { VIEW_DISTANCE, hitChance, maxHit, defenceRoll, round2, combatXp, hitpointsXp, deepwildCanFight, levelForXp, swingScale, type ServerPacket } from '@hollowmere/shared';
 import type { GameData, Npc } from '@hollowmere/game-data';
 import { AGGRO_RANGE, CHASE_SEARCH, DIRS, LEASH_FROM_SPAWN, WANDER_RANGE, deepwildLevel, hallOf, inDeepwild, inHall, inReach, lineOfSight, spawnMonsters, type Hall, type World } from '@hollowmere/world';
 import type { GameEngine, PlayerState } from './engine.js';
@@ -15,8 +15,10 @@ const CELL = 32;
 const ACTIVE_RANGE = 40;
 const HP_REGEN_TICKS = 100;
 /** Weapon traits that make each weapon type play differently. */
-const CRIT = { dagger: 0.15 } as Record<string, number>;
-const PIERCE = { mace: 0.35, crossbow: 0.2 } as Record<string, number>;
+const CRIT = { dagger: 0.05 } as Record<string, number>;
+const PIERCE = { mace: 0.15, crossbow: 0.2 } as Record<string, number>;
+/** A slower weapon lands a bigger blow, so that speed is a choice and not simply better. Tools used as weapons are left as they were. */
+const weaponHit = (hit: number, type: string, speed: number) => (!type || type === 'axe' || type === 'pickaxe' ? hit : Math.round(hit * swingScale(speed)));
 /** Elemental staves against a creature's weakness or resistance. */
 export const ELEMENT_WEAK = 1.3;
 export const ELEMENT_RESIST = 0.7;
@@ -154,6 +156,14 @@ export class Combat {
   join(p: PlayerState) {
     this.fighters.set(p.id, { target: null, timer: 0, style: 'attack', regenAt: this.engine.tick + HP_REGEN_TICKS, seen: new Map() });
   }
+  /** The players who have this one as their target. */
+  huntersOf(id: number) {
+    return this.monsters.has(id) ? [] : [...this.fighters].filter(([, f]) => f.target === id).map(([hunter]) => hunter);
+  }
+  hunt(hunterId: number, targetId: number) {
+    const f = this.fighters.get(hunterId);
+    if (f) f.target = targetId;
+  }
   leave(id: number) {
     this.fighters.delete(id);
     for (const m of this.engaged) if (m.target === id) this.reset(m);
@@ -235,12 +245,12 @@ export class Combat {
         const a = s ? this.game.itemMap.get(s.item)?.ammo : undefined;
         if (a && a.kind === need && a.level <= lv('ranged') && a.rangedStrength >= ammoStr) { ammoItem = s!.item; ammoStr = a.rangedStrength; }
       }
-      return { ...base, style: 'ranged', range: w!.range, skill: 'ranged', accuracy: lv('ranged') + boost('arcane') + boost('accuracy') + this.bonus(p.id, 'rangedAccuracy'), maxHit: maxHit(lv('ranged') + boost('arcane'), round2(this.bonus(p.id, 'rangedStrength') + Math.max(0, ammoStr))), shot: need, needsAmmo: need, ...(ammoItem ? { ammoItem } : {}) };
+      return { ...base, style: 'ranged', range: w!.range, skill: 'ranged', accuracy: lv('ranged') + boost('arcane') + boost('accuracy') + this.bonus(p.id, 'rangedAccuracy'), maxHit: weaponHit(maxHit(lv('ranged') + boost('arcane'), round2(this.bonus(p.id, 'rangedStrength') + Math.max(0, ammoStr))), type, base.speed), shot: need, needsAmmo: need, ...(ammoItem ? { ammoItem } : {}) };
     }
     if (kind === 'magic') return { ...base, style: 'magic', range: w!.range, skill: 'magic', accuracy: lv('magic') + boost('arcane') + this.bonus(p.id, 'magicAccuracy'), maxHit: Math.round(maxHit(lv('magic') + boost('arcane'), this.bonus(p.id, 'magicDamage')) * Math.max(w!.element === 'fire' ? this.gp.fair?.fireBoost(p.id) ?? 1 : 1, this.gp.magic?.vialBoost(p.id, w!.element) ?? 1)), element: w!.element, shot: w!.element ?? 'magic' };
     /* a tube of wrapping paper hurts nobody */
     if (this.gp.data.get(p.id)?.inv.equipment[0]?.item === 'holly_tube') return { ...base, style: 'melee', range: 1, skill: style, accuracy: 0, maxHit: 0 };
-    return { ...base, style: 'melee', range: 1, skill: style, accuracy: lv('attack') + boost('accuracy') + this.bonus(p.id, 'accuracy'), maxHit: maxHit(lv('strength') + boost('strength'), this.bonus(p.id, 'strength')) };
+    return { ...base, style: 'melee', range: 1, skill: style, accuracy: lv('attack') + boost('accuracy') + this.bonus(p.id, 'accuracy'), maxHit: weaponHit(maxHit(lv('strength') + boost('strength'), this.bonus(p.id, 'strength')), type, base.speed) };
   }
   private monsterProfile(m: Monster): AttackProfile {
     const style = m.def.attackStyle;
@@ -525,7 +535,8 @@ export class Combat {
     if (atk.shot) this.shots.push({ from: [1, p.id], to: [0, m.id], look: atk.shot, x: p.x, y: p.y });
     this.swings.push([1, p.id, 0, m.id, p.x, p.y]);
     const special = this.gp.sanctum?.strike(p, atk);
-    const blow = special?.a ?? atk;
+    const struck = special?.a ?? atk, edge = this.gp.edge(p.id);
+    const blow = edge > 1 ? { ...struck, maxHit: Math.round(struck.maxHit * edge) } : struck;
     const dmg = this.strike(blow, m);
     if (dmg && a.crit && dmg > blow.maxHit) this.gp.say(p, 'Critical hit!', 'good');
     if (dmg && atk.element && atk.element === m.def.weakness) this.gp.say(p, `The ${m.def.name.toLowerCase()} reels from the ${atk.element}!`, 'good');
@@ -668,7 +679,7 @@ export class Combat {
       p.send({ t: 'mode', mode: 'wayfarer' });
       this.gp.say(p, 'Your ember has gone out. You carry on as a wayfarer.', 'level');
       const lvl = this.combatLevel(d.xp);
-      for (const o of this.engine.players.values()) o.send({ t: 'chat', from: 'Vael', channel: 'system', text: `${p.name}'s ember has gone out at combat level ${lvl}.` });
+      for (const o of this.engine.players.values()) o.send({ t: 'chat', from: 'Wyrdmere', channel: 'system', text: `${p.name}'s ember has gone out at combat level ${lvl}.` });
       this.gp.modes.emberOut(d.characterId).catch(() => {});
     }
   }

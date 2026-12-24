@@ -263,7 +263,7 @@ export class Fair {
         }, 'fair.bake');
         say(recipe.line, 'good');
         await this.earn(p, d, FAIR.BAKE_TOKENS);
-        return this.gp.grantXp(p, d, 'cooking', FAIR.BAKE_XP);
+        return this.gp.earnXp(p, d, 'cooking', FAIR.BAKE_XP);
       }
       if (key === 'giftstall') return say('Ribbons, candied peel and carved toys, none of them for sale to grown folk.');
       if (key === 'bonfire') return say('The solstice bonfire roars over Varnholt Common.');

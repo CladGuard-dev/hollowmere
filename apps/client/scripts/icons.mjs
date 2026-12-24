@@ -1,4 +1,4 @@
-// Icons and page art ship as base64 text (the repo snapshot flow is
+// Icons ship as base64 text (the repo snapshot flow is
 // text-only) and are decoded from assets-src/ into real images in public/ before Vite builds.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -15,5 +15,4 @@ const decode = (srcDir, outDir, ext) => {
   }
 };
 decode('icons', 'icons', '.png');
-decode('art', 'art', '.jpg');
-console.log('icons and art decoded');
+console.log('icons decoded');

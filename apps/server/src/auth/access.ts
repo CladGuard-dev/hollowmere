@@ -1,6 +1,6 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
-import { accounts } from '../db/schema.js';
+import { accounts, auditLog } from '../db/schema.js';
 import type { Role } from './tokens.js';
 
 /**
@@ -9,9 +9,13 @@ import type { Role } from './tokens.js';
  * takes effect at once.
  */
 export function createAccessCheck(db: Db) {
-  return async (accountId: number): Promise<{ role: Role; banned: boolean } | null> => {
+  /** `issuedAt` (seconds), when given, also asks whether the password has been reset since that pass was signed. */
+  return async (accountId: number, issuedAt?: number): Promise<{ role: Role; banned: boolean; stale?: boolean } | null> => {
     const [a] = await db.select({ role: accounts.role, bannedUntil: accounts.bannedUntil }).from(accounts).where(eq(accounts.id, accountId)).limit(1);
-    return a ? { role: a.role, banned: !!a.bannedUntil && a.bannedUntil > new Date() } : null;
+    if (!a) return null;
+    const [reset] = issuedAt === undefined ? [] : await db.select({ id: auditLog.id }).from(auditLog)
+      .where(and(eq(auditLog.action, 'account.password_reset'), eq(auditLog.target, String(accountId)), sql`date_trunc('second', ${auditLog.at}) > to_timestamp(${issuedAt})`)).limit(1);
+    return { role: a.role, banned: !!a.bannedUntil && a.bannedUntil > new Date(), stale: !!reset };
   };
 }
 export type AccessCheck = ReturnType<typeof createAccessCheck>;

@@ -169,6 +169,13 @@
       "when": 1798737600000,
       "tag": "0025_wardenry",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798900000000,
+      "tag": "0026_saved_world",
+      "breakpoints": true
     }
   ]
 }

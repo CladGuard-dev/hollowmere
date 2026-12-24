@@ -3,7 +3,7 @@
 // test/site-data.test.js runs the same functions and fails when the committed files have gone stale.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { loadGameData, METALS, WOODS, HIDES, FABRICS, TIER_LEVELS, COURT_DEED, RENOWN_BY_TIER, WARDEN_BOSSES, standingRule, potionText, BREWS } from '@hollowmere/game-data';
-import { teleportTable, INVENTORY_SLOTS, BANK_SLOTS, TICK_MS, RUN_TILES_PER_TICK, DEEPWILD_TELEPORT_MAX_LEVEL, xpForLevel, levelForXp, teleportXp, combatXp, hitpointsXp, BELT_ALL, showStat, LISTING_SLOTS, EXCHANGE_TAX_TEXT, STANDING, ATTACK_SPELLS, WYRD_SPELLS, SHARDS_PER_AETHER } from '@hollowmere/shared';
+import { teleportTable, INVENTORY_SLOTS, BANK_SLOTS, TICK_MS, RUN_TILES_PER_TICK, DEEPWILD_TELEPORT_MAX_LEVEL, xpForLevel, levelForXp, teleportXp, combatXp, hitpointsXp, BELT_ALL, showStat, LISTING_SLOTS, EXCHANGE_TAX_TEXT, STANDING, ATTACK_SPELLS, WYRD_SPELLS, SHARDS_PER_AETHER, BALANCE, HONE } from '@hollowmere/shared';
 import { World, spawnMonsters, deepwildLevel, DEEPWILD_BAND, loadWorld, hallOf, courtyardOf, GODS, WINGS, sanctumZone } from '@hollowmere/world';
 
 const source = (path) => readFileSync(new URL(`../../server/src/${path}`, import.meta.url), 'utf8');
@@ -223,6 +223,11 @@ export function guideBlocks() {
 
   const facts = {
     shardsPerAether: SHARDS_PER_AETHER,
+    makeSecs: secs(BALANCE.makeTicks), easeFrom: BALANCE.xpEaseFrom, easeTo: BALANCE.xpEaseTo,
+    gatherShare: `${Math.round(BALANCE.xpRate * 100)}%`, fightShare: `${Math.round(BALANCE.combatXpRate * 100)}%`, questShare: BALANCE.questXpRate === 0.5 ? 'half' : `${Math.round(BALANCE.questXpRate * 100)}%`,
+    brokerShare: `${Math.round(BALANCE.brokerBidRate * 100)}%`, storeShare: `${Math.round(BALANCE.storeBuyRate * 100)}%`,
+    purse: BALANCE.purseFull.toLocaleString('en-GB'), purseFrom: BALANCE.purseFrom,
+    honeLevel: HONE.minLevel, honeBonus: `${Math.round(HONE.bonus * 100)}%`, honeLow: HONE.cost(HONE.minLevel).toLocaleString('en-GB'), honeHigh: HONE.cost(99).toLocaleString('en-GB'), honeMinutes: HONE.minutes,
     errandRenown: RENOWN_BY_TIER.errand, forgeFee: game.recipes.find((r) => r.station === 'relicforge').inputs.find((i) => i.item === 'coins').qty.toLocaleString('en-GB'),
     revelMin: revel('min', /MIN_PARTY_VALUE: ([\d_]+)/).toLocaleString('en-GB'),
     revelCount: Math.round(revel('count', /COUNTDOWN_TICKS: ([\d_]+)/) * TICK_MS / 1000),

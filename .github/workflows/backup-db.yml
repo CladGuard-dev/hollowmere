@@ -2,11 +2,14 @@ name: Back up the database
 
 on:
   workflow_dispatch:
+  workflow_call: # before every server deploy
   schedule:
     - cron: '17 3 * * *' # every night, 03:17 UTC
+    - cron: '47 9 * * *' # again, in case GitHub dropped the night one; it does nothing if a backup is recent
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: backup-db
@@ -16,6 +19,8 @@ jobs:
   backup:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      HEARTBEAT: ${{ secrets.BACKUP_HEARTBEAT_URL }}
     services:
       # A throwaway database, only for the restore test.
       scratch:
@@ -24,14 +29,26 @@ jobs:
         ports: ["5432:5432"]
         options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
     steps:
+      - name: Skip the second run if last night's worked
+        id: recent
+        if: github.event.schedule == '47 9 * * *'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          since="$(date -u -d '-20 hours' +%FT%TZ)"
+          n="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/backup-db.yml/runs?status=success&created=%3E$since" --jq .total_count)"
+          echo "found=$n" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
-      - uses: superfly/flyctl-actions/setup-flyctl@bbcd1a56a152a17ba6a0f72011ea586b7364cbaa # master as of 2026-12-22
+      - if: ${{ steps.recent.outputs.found == '' || steps.recent.outputs.found == '0' }}
+        uses: superfly/flyctl-actions/setup-flyctl@bbcd1a56a152a17ba6a0f72011ea586b7364cbaa # master as of 2026-12-22
       - name: Install the Postgres 18 tools
+        if: ${{ steps.recent.outputs.found == '' || steps.recent.outputs.found == '0' }}
         run: |
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get install -y postgresql-client-18
           echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
       - name: Back up and test the restore
+        if: ${{ steps.recent.outputs.found == '' || steps.recent.outputs.found == '0' }}
         env:
           # FLY_BACKUP_TOKEN is only needed if the deploy token cannot reach the database app.
           FLY_API_TOKEN: ${{ secrets.FLY_BACKUP_TOKEN || secrets.FLY_API_TOKEN }}
@@ -53,3 +70,7 @@ jobs:
           for _ in $(seq 30); do pg_isready -q -h 127.0.0.1 -p 15432 && break; sleep 2; done
           pg_isready -h 127.0.0.1 -p 15432 || { cat /tmp/proxy.log; exit 1; }
           deploy/backup/backup.sh
+      # Optional: an outside monitor that expects to hear from each good backup, and writes if it does not.
+      - name: Tell the monitor the backup worked
+        if: ${{ (steps.recent.outputs.found == '' || steps.recent.outputs.found == '0') && env.HEARTBEAT != '' }}
+        run: curl -fsS --retry 3 "$HEARTBEAT" > /dev/null

@@ -12,6 +12,7 @@ const data = loadGameData();
 const world = new World();
 const items = {
   load: async () => emptyContainers(),
+  unhold: async () => ({ state: emptyContainers(), full: [] }),
   xp: async () => ({ hitpoints: xpForLevel(10) }),
   addXp: async () => 0,
   mutate: async <T>(_: number, change: (c: ReturnType<typeof emptyContainers>, xp: Record<string, number>) => T) => {

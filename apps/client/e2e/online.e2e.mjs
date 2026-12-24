@@ -5,6 +5,8 @@ import { mkdirSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { SMTPServer } from 'smtp-server';
 import { chromium } from 'playwright-core';
+import '../../../packages/world/dist/node.js';
+import { World } from '../../../packages/world/dist/index.js';
 
 // Each port can be moved, so that two copies of the repository can run this side by side.
 const SERVER_PORT = Number(process.env.E2E_SERVER_PORT ?? 8091), WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 4191), SMTP_PORT = Number(process.env.E2E_SMTP_PORT ?? 2526);
@@ -31,7 +33,9 @@ try {
   const users = ['Ash', 'Bree'].map((n) => ({ name: `${n}${id}`, email: `${n.toLowerCase()}${id}@example.com`, password: 'correct horse battery', mode: n === 'Bree' ? 'lone_hearth' : 'wayfarer' }));
   for (const u of users) { const r = await api('/auth/register', { email: u.email, password: u.password, displayName: u.name, mode: u.mode }); if (r.error) throw new Error(`sign-up failed: ${JSON.stringify(r)}`); await api('/auth/verify-email', { token: await token(u.email) }); }
   // these play as characters from before the starter courtyard, in the village
-  execFileSync('psql', [process.env.DATABASE_URL, '-qtAc', "DELETE FROM character_deeds WHERE deed = 'E00'"]);
+  // (their rows say the courtyard, which is walled, so move them out to the village as well)
+  const { spawn: village } = new World();
+  execFileSync('psql', [process.env.DATABASE_URL, '-qtAc', `DELETE FROM character_deeds WHERE deed = 'E00'; UPDATE characters SET x = ${village.x}, y = ${village.y}`]);
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
   const pages = [];
   for (const u of users) {

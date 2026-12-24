@@ -13,6 +13,10 @@ import { createDeedService } from '../src/engine/deeds.js';
 import { Magic } from '../src/engine/magic.js';
 import { createMagicStore } from '../src/engine/magicStore.js';
 import { createProgressService } from '../src/engine/progress.js';
+import { BALANCE } from '@hollowmere/shared';
+
+// making takes time in the game (balance.ts); these tests are about what is made, not how long it takes
+BALANCE.makeTicks = 0;
 
 const data = loadGameData();
 const world = new World();

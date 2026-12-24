@@ -1,5 +1,7 @@
 # The big-map upgrade (started 22 Dec 2026)
 
+> Historical: this records the big-map work of 22 December 2026. It has since been released, and the "not live" and "waiting" notes below no longer apply.
+
 Integration branch: `upgrade/big-map`. Every task below is its own branch off it. **Nothing goes to `main` until John says "merge"** (`main` auto-deploys the live game).
 
 ## What John asked for

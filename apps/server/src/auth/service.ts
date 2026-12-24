@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { COURT_DEED } from '@hollowmere/game-data';
 import { isReservedName, xpForLevel, type AccountMode, type Look } from '@hollowmere/shared';
 import type { Db } from '../db/client.js';
-import { accounts, characters, characterSkills, emailTokens, itemSlots, refreshTokens, characterDeeds } from '../db/schema.js';
+import { accounts, characters, characterSkills, emailTokens, itemSlots, refreshTokens, characterDeeds, auditLog } from '../db/schema.js';
 import { burnPasswordTime, hashPassword, newToken, sha256, verifyPassword } from '../lib/crypto.js';
 import type { Mailer } from '../lib/mailer.js';
 import { audit } from '../lib/audit.js';
@@ -24,7 +24,7 @@ const LOCK_MINUTES = 15;
 const VERIFY_TTL_MS = 24 * 3600_000;
 const RESET_TTL_MS = 3600_000;
 
-export interface AuthDeps { db: Db; mailer: Mailer; tokens: TokenService; publicOrigin: string; refreshTtlS: number; arrival: { x: number; y: number }; onMailError?: (err: unknown, accountId: number) => void }
+export interface AuthDeps { db: Db; mailer: Mailer; tokens: TokenService; publicOrigin: string; refreshTtlS: number; arrival: { x: number; y: number }; onMailError?: (err: unknown, accountId: number) => void; onPasswordReset?: (accountId: number) => void }
 export interface Issued { accessToken: string; refreshToken: string; refreshExpiresAt: Date }
 interface Meta { ip?: string | undefined; userAgent?: string | undefined }
 
@@ -62,6 +62,15 @@ export function createAuthService(d: AuthDeps) {
       return false;
     }
   }
+  async function tryNotice(email: string) {
+    try {
+      await d.mailer.send(email, 'Your Wyrdmere account', `Someone tried to make a new Wyrdmere account with this email address, which already has one.\n\nIf that was you, sign in instead, or reset your password at ${d.publicOrigin}/account. If it was not, you can ignore this.`);
+      return true;
+    } catch (err) {
+      d.onMailError?.(err, 0);
+      return false;
+    }
+  }
   async function consumeEmailToken(token: string, purpose: 'verify' | 'reset') {
     const [row] = await d.db.update(emailTokens).set({ usedAt: new Date() })
       .where(and(eq(emailTokens.tokenHash, sha256(token)), eq(emailTokens.purpose, purpose), isNull(emailTokens.usedAt), sql`${emailTokens.expiresAt} > now()`))
@@ -70,15 +79,38 @@ export function createAuthService(d: AuthDeps) {
     return row.accountId;
   }
 
+  /* Wrong guesses at an email nobody has lock in the same way as at a real one, so the lock says nothing. */
+  const unknown = new Map<string, { tries: number; until: number }>();
+  function countUnknown(email: string) {
+    const key = email.toLowerCase();
+    const g = unknown.get(key) ?? { tries: 0, until: 0 };
+    if (g.until > Date.now()) throw lockedOut();
+    if (++g.tries >= MAX_FAILED) Object.assign(g, { tries: 0, until: Date.now() + LOCK_MINUTES * 60_000 });
+    unknown.delete(key);
+    unknown.set(key, g);
+    if (unknown.size > 10_000) unknown.delete(unknown.keys().next().value!);
+  }
+  const lockedOut = () => new AuthError(429, 'locked', 'Too many failed attempts. Try again in a few minutes.');
+  /* One answer for a wrong password, an email nobody has and an account not yet confirmed. */
+  const refused = () => new AuthError(401, 'bad_credentials', 'Email or password is wrong, or the email is not confirmed yet.');
+
   return {
     async register(input: { email: string; password: string; displayName: string; mode?: AccountMode; appearance?: Look }, meta: Meta) {
       if (isReservedName(input.displayName)) throw new AuthError(409, 'name_taken', 'That name is not available.');
       const passwordHash = await hashPassword(input.password);
       const id = await d.db.transaction(async (tx) => {
-        const clash = await tx.select({ email: accounts.email, name: accounts.displayName }).from(accounts)
-          .where(sql`lower(${accounts.email}) = lower(${input.email}) OR lower(${accounts.displayName}) = lower(${input.displayName})`);
-        if (clash.some((c) => c.email.toLowerCase() === input.email.toLowerCase())) throw new AuthError(409, 'email_taken', 'That email is already registered.');
-        if (clash.length) throw new AuthError(409, 'name_taken', 'That name is taken.');
+        // Names are compared as they look: 0 as o, 1 and i as l, 5 as s, spacing and punctuation ignored.
+        const looks = (v: unknown) => sql`translate(lower(${v}), '01i5 _-.', 'olls')`;
+        const named = await tx.select({ id: accounts.id }).from(accounts).where(sql`${looks(accounts.displayName)} = ${looks(sql`${input.displayName}::text`)}`).limit(1);
+        const held = await tx.select({ id: auditLog.id }).from(auditLog).where(and(eq(auditLog.action, 'account.name_held'), sql`${looks(sql`${auditLog.data}->>'name'`)} = ${looks(sql`${input.displayName}::text`)}`)).limit(1);
+        if (named.length || held.length) throw new AuthError(409, 'name_taken', 'That name is taken.');
+        // A taken email is not said out loud: the answer is the same, and its owner is told by email.
+        const owned = await tx.select({ id: accounts.id }).from(accounts).where(sql`lower(${accounts.email}) = lower(${input.email})`).limit(1);
+        // The name asked for is kept back all the same, as it would have been had an account been made.
+        if (owned.length) {
+          await audit(tx, 'account.name_held', { data: { name: input.displayName } });
+          return null;
+        }
         const [acc] = await tx.insert(accounts).values({ email: input.email, passwordHash, displayName: input.displayName }).returning({ id: accounts.id });
         const [ch] = await tx.insert(characters).values({ accountId: acc!.id, name: input.displayName, x: d.arrival.x, y: d.arrival.y, mode: input.mode ?? 'wayfarer', appearance: input.appearance ?? null }).returning({ id: characters.id });
         await tx.insert(characterSkills).values(SKILLS.map((skill) => ({ characterId: ch!.id, skill, xp: skill === 'hitpoints' ? xpForLevel(10) : 0 })));
@@ -88,7 +120,8 @@ export function createAuthService(d: AuthDeps) {
         await audit(tx, 'account.register', { actor: acc!.id, data: { ip: meta.ip } });
         return acc!.id;
       });
-      return { accountId: id, mailed: await trySendEmailToken(id, input.email, 'verify') };
+      if (id === null) return { mailed: await tryNotice(input.email) };
+      return { mailed: await trySendEmailToken(id, input.email, 'verify') };
     },
 
     async verifyEmail(token: string) {
@@ -105,13 +138,16 @@ export function createAuthService(d: AuthDeps) {
     async login(input: { email: string; password: string }, meta: Meta): Promise<Issued> {
       const a = await d.db.query.accounts.findFirst({ where: sql`lower(${accounts.email}) = lower(${input.email})` });
       if (!a) {
+        countUnknown(input.email);
         await burnPasswordTime(input.password);
-        throw new AuthError(401, 'bad_credentials', 'Email or password is wrong.');
+        throw refused();
       }
-      if (a.lockedUntil && a.lockedUntil > new Date()) throw new AuthError(429, 'locked', 'Too many failed attempts. Try again in a few minutes.');
-      if (a.bannedUntil && a.bannedUntil > new Date()) throw new AuthError(403, 'banned', 'This account is banned.');
+      // A lock set off by guesses from elsewhere does not shut out an address that has signed in before.
+      const locked = !!a.lockedUntil && a.lockedUntil > new Date();
+      const known = locked && !!meta.ip && !!(await d.db.select({ id: refreshTokens.id }).from(refreshTokens).where(and(eq(refreshTokens.accountId, a.id), eq(refreshTokens.ip, meta.ip))).limit(1)).length;
+      if (locked && !known) throw lockedOut();
       // Each try is counted, in one statement, before the password is looked at.
-      const [counted] = await d.db.update(accounts).set({ failedLogins: sql`${accounts.failedLogins} + 1` })
+      const [counted] = known ? [{ tries: 0 }] : await d.db.update(accounts).set({ failedLogins: sql`${accounts.failedLogins} + 1` })
         .where(and(eq(accounts.id, a.id), or(isNull(accounts.lockedUntil), lte(accounts.lockedUntil, new Date())))).returning({ tries: accounts.failedLogins });
       const lock = async () => {
         const done = await d.db.update(accounts).set({ failedLogins: 0, lockedUntil: new Date(Date.now() + LOCK_MINUTES * 60_000) })
@@ -120,14 +156,15 @@ export function createAuthService(d: AuthDeps) {
       };
       if (!counted || counted.tries > MAX_FAILED) {
         if (counted) await lock();
-        throw new AuthError(429, 'locked', 'Too many failed attempts. Try again in a few minutes.');
+        throw lockedOut();
       }
-      if (!(await verifyPassword(a.passwordHash, input.password))) {
+      const right = await verifyPassword(a.passwordHash, input.password);
+      if (!right || !a.emailVerifiedAt) {
         if (counted.tries >= MAX_FAILED) await lock();
-        throw new AuthError(401, 'bad_credentials', 'Email or password is wrong.');
+        throw refused();
       }
-      await d.db.update(accounts).set({ failedLogins: 0, lockedUntil: null }).where(eq(accounts.id, a.id));
-      if (!a.emailVerifiedAt) throw new AuthError(403, 'email_not_verified', 'Confirm your email before logging in. We can send the link again.');
+      if (!known) await d.db.update(accounts).set({ failedLogins: 0, lockedUntil: null }).where(eq(accounts.id, a.id));
+      if (a.bannedUntil && a.bannedUntil > new Date()) throw new AuthError(403, 'banned', 'This account is banned.');
       const r = await issue(a.id, randomUUID(), meta);
       return { accessToken: await access(a.id), refreshToken: r.token, refreshExpiresAt: r.expiresAt };
     },
@@ -171,6 +208,7 @@ export function createAuthService(d: AuthDeps) {
         await tx.update(refreshTokens).set({ revokedAt: new Date() }).where(and(eq(refreshTokens.accountId, accountId), isNull(refreshTokens.revokedAt)));
         await audit(tx, 'account.password_reset', { target: String(accountId) });
       });
+      d.onPasswordReset?.(accountId);
     },
   };
 }

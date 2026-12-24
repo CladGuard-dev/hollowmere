@@ -102,19 +102,19 @@ describe('a new account', () => {
   const raw = rawGoods(data);
 
   it('counts what is unworked as raw, and what has been worked as not', () => {
-    for (const k of ['tin_ore', 'coal', 'void_shard', 'ash_logs', 'ash_shafts', 'raw_minnow', 'raw_gravecarp', 'potato', 'leather_hide', 'arcanesilk_thread', 'rough_gem']) expect(raw.has(k), k).toBe(true);
-    for (const k of ['tin_bar', 'minnow', 'tin_shortsword', 'linen_cloth', 'coins']) expect(raw.has(k), k).toBe(false);
+    for (const k of ['tin_ore', 'coal', 'void_shard', 'ash_logs', 'ash_shafts', 'raw_minnow', 'raw_gravecarp', 'potato', 'leather_hide', 'arcanesilk_thread', 'rough_gem', 'tin_bar', 'minnow']) expect(raw.has(k), k).toBe(true);
+    for (const k of ['tin_shortsword', 'linen_cloth', 'coins']) expect(raw.has(k), k).toBe(false);
   });
 
   it('cannot pass raw goods on by the brokers, the board, a trade or the floor', async () => {
     const b = booth();
-    const pl = await spawn(b.stand, [['tin_ore', 5], ['tin_bar', 1]]);
+    const pl = await spawn(b.stand, [['tin_ore', 5], ['tin_shortsword', 1]]);
     await pl.h({ t: 'interact', objectId: b.tile, option: 0 });
     await pl.h({ t: 'shop', action: 'sell', slot: 0, qty: 5 });
     expect(pl.count('tin_ore')).toBe(5);
     expect(pl.said(/cannot sell the brokers raw goods/)).toBe(true);
     await pl.h({ t: 'shop', action: 'sell', slot: 1, qty: 1 });
-    expect(pl.count('tin_bar')).toBe(0);
+    expect(pl.count('tin_shortsword')).toBe(0);
 
     const at = board();
     const lister = await spawn(at.stand, [['ash_logs', 5]]);
@@ -144,11 +144,11 @@ describe('a new account', () => {
 
   it('gets three places on the board, where a trusted one gets ten', async () => {
     const at = board();
-    const pl = await spawn(at.stand, [['tin_bar', 1], ['tin_bar', 1], ['tin_bar', 1], ['tin_bar', 1]]);
+    const pl = await spawn(at.stand, [['tin_shortsword', 1], ['tin_shortsword', 1], ['tin_shortsword', 1], ['tin_shortsword', 1]]);
     await pl.h({ t: 'interact', objectId: at.tile, option: 0 });
     for (let slot = 0; slot < 4; slot++) await pl.h({ t: 'market', action: 'list', slot, qty: 1, price: 10 });
     expect(pl.last('listings')!.mine.length).toBe(3);
-    expect(pl.count('tin_bar')).toBe(1);
+    expect(pl.count('tin_shortsword')).toBe(1);
   });
 
   it('is kept off the richer rocks and trees of the warded places, but not the starter ones', async () => {

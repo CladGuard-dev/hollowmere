@@ -1,3 +1,4 @@
+import { BALANCE } from '@hollowmere/shared';
 import { z } from 'zod';
 import { Achievement, Crop, Deed, Item, Npc, Quest, ResourceNode, Recipe, Shop, Skill, SkillActivity, TaskTemplate } from './schema.js';
 import * as raw from './data.js';
@@ -21,9 +22,12 @@ export { BASELINE, ELEMENTS, FABRICS, HIDES, METALS, TIER_LEVELS, WOODS, scale }
  * Goods as they come out of the ground, the water or a creature, before anyone has worked them: what bots flood a
  * market with. Arrow shafts count, being logs under another name.
  */
-export function rawGoods(game: { items: { key: string; look?: { family: string; piece: string } | undefined }[]; nodes: { product: string }[]; crops: { produce: string }[] }): ReadonlySet<string> {
+export function rawGoods(game: { items: { key: string; look?: { family: string; piece: string } | undefined }[]; nodes: { product: string }[]; crops: { produce: string }[]; recipes?: { station: string; output?: { item: string } | null | undefined }[] }): ReadonlySet<string> {
   const worked = game.items.filter((i) => i.look && (i.look.piece === 'thread' || i.look.piece === 'shafts' || (i.look.family === 'hide' && i.look.piece === 'material')));
-  return new Set([...game.nodes.map((n) => n.product), ...game.crops.map((c) => c.produce), 'rough_gem', ...worked.map((i) => i.key)]);
+  // Bars and cooked fish are one click from the raw thing, so they count as raw too.
+  const bars = game.items.filter((i) => i.look?.piece === 'bar').map((i) => i.key);
+  const cooked = game.recipes?.filter((r) => r.station === 'range_or_fire').flatMap((r) => (r.output ? [r.output.item] : [])) ?? [];
+  return new Set([...game.nodes.map((n) => n.product), ...game.crops.map((c) => c.produce), 'rough_gem', ...worked.map((i) => i.key), ...bars, ...cooked]);
 }
 export { UNLOCKS, unlockMap, type Unlock } from './unlocks.js';
 
@@ -47,7 +51,9 @@ export function loadGameData(more: z.input<typeof Deed>[] = []) {
   const quests = z.array(Quest).parse(raw.quests);
   const taskTemplates = z.array(TaskTemplate).parse(raw.taskTemplates);
 
-  const deeds = z.array(Deed).parse(finale ? [...allDeeds, finaleDeed] : allDeeds);
+  const deeds = z.array(Deed).parse(finale ? [...allDeeds, finaleDeed] : allDeeds)
+    // Quest files give the full figure; what is paid and shown is scaled here (balance.ts).
+    .map((q) => ({ ...q, reward: { ...q.reward, xp: q.reward.xp.map(([s, x]) => [s, Math.round(x * BALANCE.questXpRate)] as [typeof s, number]) } }));
 
   const itemMap = new Map(items.map((i) => [i.key, i]));
   const problems: string[] = [];
