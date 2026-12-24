@@ -16,7 +16,7 @@ A push to `main` does both:
 - **Server:** `.github/workflows/deploy-server.yml` runs the CI job, takes a backup, then `flyctl deploy`, only when `apps/server/`, `packages/` or that workflow changed. It can also be run by hand from the Actions tab. It needs the `FLY_API_TOKEN` repository secret.
 - **Client:** Netlify builds, runs the client's tests, then **waits for the server** (`apps/client/scripts/wait-for-server.mjs`): `/healthz` must report a `version` that holds the last server change. If the server's tests or deploy fail, the Netlify build fails after 12 minutes and the old website stays. Set `SKIP_SERVER_WAIT=1` in the Netlify environment to publish anyway. If a server deploy succeeds only after Netlify has given up, retry the Netlify deploy.
 
-A server deploy restarts the game: players are disconnected and reconnect. Things on the ground and the brokers' stock are saved and put back; fires, depleted trees and rocks, and boss fights reset. A crash (not a restart) still loses what was on the ground.
+A server deploy restarts the game: players are disconnected and reconnect. Things on the ground and the brokers' stock are saved and put back; fires, depleted trees and rocks, and boss fights reset. A crash (not a restart) still loses what was on the ground. Goods offered in an unfinished trade are not lost either way: they are recorded, and come back at the owner's next sign-in.
 
 By hand, if Actions is down (run the checks first, since nothing gates this):
 
