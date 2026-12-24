@@ -343,3 +343,10 @@ export const brokerState = pgTable('broker_state', {
   stock: bigint('stock', { mode: 'number' }).notNull(),
   drift: doublePrecision('drift').notNull(),
 });
+
+/** Goods offered in a trade that has not finished. They are in no pack, so this is what gets them home if the server dies. */
+export const tradeHeld = pgTable('trade_held', {
+  characterId: integer('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  itemKey: text('item_key').notNull(),
+  qty: bigint('qty', { mode: 'number' }).notNull(),
+}, (t) => [primaryKey({ name: 'trade_held_pk', columns: [t.characterId, t.itemKey] })]);
