@@ -57,6 +57,7 @@ import { createChatLog } from './forum/chat-log.js';
 import { registerReportRoutes } from './forum/report-routes.js';
 import { audit } from './lib/audit.js';
 import { clientIp } from './lib/client-ip.js';
+import { registerSupportRoutes } from './site/support.js';
 import { registerCrashRoutes } from './ops/crash-routes.js';
 import { dailyReport } from './ops/daily.js';
 
@@ -206,6 +207,7 @@ export async function buildApp(cfg: Config) {
     app.addHook('onClose', async () => clearInterval(report));
   }
 
+  registerSupportRoutes(app, tokens, (subject, text, replyTo) => mailer.send(cfg.SUPPORT_EMAIL, subject, text, replyTo));
   registerForumRoutes(app, db, tokens, access, reports, (id, text) => moderation.textRefusal(id, text));
   registerModerationRoutes(app, { db, engine, gameplay, items, game: gameData, access, guard: staffGuard(tokens, access), moderation });
   registerScoreRoutes(app, db, gameData.skills);
