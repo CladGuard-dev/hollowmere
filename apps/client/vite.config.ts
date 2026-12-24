@@ -2,7 +2,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 
 const target = process.env.HOLLOWMERE_SERVER ?? 'http://localhost:8080';
-const proxy = { '/auth': { target, changeOrigin: false }, '/ws': { target, ws: true }, '/healthz': { target }, '/highscores': { target }, '/market': { target }, '/forum/': { target }, '/reports': { target }, '/admin': { target }, '/client-errors': { target } };
+const proxy = { '/auth': { target, changeOrigin: false }, '/ws': { target, ws: true }, '/healthz': { target }, '/highscores': { target }, '/market': { target }, '/forum/': { target }, '/reports': { target }, '/admin': { target }, '/client-errors': { target }, '/support': { target } };
 
 /** Every website page shares its head, header and footer: <!--site:head-->, <!--site:top--> and <!--site:bottom--> pull them in. */
 const part = (name: string) => readFileSync(new URL(`./site/${name}.html`, import.meta.url), 'utf8');
