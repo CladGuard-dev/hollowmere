@@ -1,4 +1,4 @@
-import { and, desc, eq, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, isNull, lt, ne, sql, type SQL } from 'drizzle-orm';
 import { REPORT_NOTE_MAX, REPORT_REASONS, REPORT_TEXT_MAX, REPORT_TEXT_MIN } from '@hollowmere/shared';
 import type { Db } from '../db/client.js';
 import { accounts, characters, forumPosts, reports } from '../db/schema.js';
@@ -35,7 +35,7 @@ const fail = (status: 400 | 401 | 403 | 404 | 409 | 429, message: string) => ({ 
 const RANK: Record<Role, number> = { player: 0, moderator: 1, admin: 2 };
 const PAGE = 30;
 
-export function createReportsService(db: Db, access: AccessCheck, chatLog: ChatLog = createChatLog()) {
+export function createReportsService(db: Db, access: AccessCheck, chatLog: ChatLog = createChatLog(), filed: () => void = () => {}) {
   const lastSent = new Map<number, number>();
 
   const findPlayer = async (name: string) => {
@@ -82,7 +82,7 @@ export function createReportsService(db: Db, access: AccessCheck, chatLog: ChatL
 
     // One open report per reporter and thing reported (a player, or one post). The lock makes two
     // requests arriving together take turns, so both cannot find nothing open.
-    return db.transaction(async (tx): Promise<ReportResult> => {
+    const result = await db.transaction(async (tx): Promise<ReportResult> => {
       await tx.execute(sql`select pg_advisory_xact_lock(${reporterId}::int, ${against.accountId}::int)`);
       const same = post
         ? and(eq(reports.kind, 'post'), eq(reports.postId, post.id))
@@ -110,6 +110,8 @@ export function createReportsService(db: Db, access: AccessCheck, chatLog: ChatL
       }
       return { ok: true, name: against.name };
     });
+    if (result.ok) filed();
+    return result;
   }
 
   /** Staff do not see reports about themselves, except admins, who see everything. */
@@ -119,27 +121,29 @@ export function createReportsService(db: Db, access: AccessCheck, chatLog: ChatL
     findPlayer,
     submit,
     /**
-     * Open reports first, newest first within each half. `cursor` is the `next` of the page before:
-     * "o<id>" carries on down the open ones, "h<id>" down the handled ones.
+     * Open reports first, the most urgent of them first and newest first within each rank; then the
+     * handled ones, newest first. A report not yet sorted stands with the "soon" ones. `cursor` is the
+     * `next` of the page before: "o<rank>.<id>" carries on down the open ones, "h<id>" down the handled.
      */
     async list(viewer: { id: number; role: Role }, cursor?: string, limit = PAGE) {
-      const m = /^([oh])(\d{1,10})$/.exec(cursor ?? '');
-      const from = m ? Math.min(Number(m[2]), 2_147_483_647) : undefined;
-      const half = async (handled: boolean, n: number, before?: number) => db.select({
-        report: reports, reporterName: characters.name, targetRole: accounts.role, bannedUntil: accounts.bannedUntil, postStill: forumPosts.id,
+      const m = /^(?:o([012])\.|(h))(\d{1,10})$/.exec(cursor ?? '');
+      const from = m ? Math.min(Number(m[3]), 2_147_483_647) : undefined;
+      const rank = sql<number>`(case ${reports.urgency} when 'urgent' then 0 when 'low' then 2 else 1 end)`;
+      const half = async (handled: boolean, n: number, after?: SQL) => db.select({
+        report: reports, rank, reporterName: characters.name, targetRole: accounts.role, bannedUntil: accounts.bannedUntil, postStill: forumPosts.id,
       }).from(reports)
         .innerJoin(accounts, eq(accounts.id, reports.targetId))
         .leftJoin(characters, eq(characters.accountId, reports.reporterId))
         .leftJoin(forumPosts, eq(forumPosts.id, reports.postId))
-        .where(and(handled ? isNotNull(reports.handledAt) : isNull(reports.handledAt), before ? lt(reports.id, before) : undefined, visible(viewer)))
-        .orderBy(desc(reports.id)).limit(n);
-      const rows = m?.[1] === 'h' ? [] : await half(false, limit + 1, from);
-      if (rows.length <= limit) rows.push(...await half(true, limit + 1 - rows.length, m?.[1] === 'h' ? from : undefined));
+        .where(and(handled ? isNotNull(reports.handledAt) : isNull(reports.handledAt), after, visible(viewer)))
+        .orderBy(...(handled ? [desc(reports.id)] : [asc(rank), desc(reports.id)])).limit(n);
+      const rows = m?.[2] ? [] : await half(false, limit + 1, m ? sql`(${rank} > ${Number(m[1])} or (${rank} = ${Number(m[1])} and ${reports.id} < ${from}))` : undefined);
+      if (rows.length <= limit) rows.push(...await half(true, limit + 1 - rows.length, m?.[2] ? lt(reports.id, from!) : undefined));
       const page = rows.slice(0, limit);
       const last = page.at(-1);
       const more = rows.length > limit;
       // If the page ends exactly where the open ones do, the next one starts at the top of the handled ones.
-      const next = !more || !last ? null : !last.report.handledAt && rows[limit]!.report.handledAt ? 'h2147483647' : `${last.report.handledAt ? 'h' : 'o'}${last.report.id}`;
+      const next = !more || !last ? null : !last.report.handledAt && rows[limit]!.report.handledAt ? 'h2147483647' : last.report.handledAt ? `h${last.report.id}` : `o${last.rank}.${last.report.id}`;
       return {
         reports: page.map(({ report, reporterName, targetRole, bannedUntil, postStill }) => ({
           ...report,

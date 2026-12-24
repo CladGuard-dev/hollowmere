@@ -58,6 +58,7 @@ import { CLEAN_EVERY_MS, cleanUp } from './ops/cleanup.js';
 import { createItemService } from './items/service.js';
 import { createAccessCheck } from './auth/access.js';
 import { createReportsService } from './forum/reports.js';
+import { createReportSorter } from './forum/report-sorter.js';
 import { createChatLog } from './forum/chat-log.js';
 import { registerReportRoutes } from './forum/report-routes.js';
 import { audit } from './lib/audit.js';
@@ -129,7 +130,12 @@ export async function buildApp(cfg: Config) {
   const items = createItemService(db, gameData);
   const access = createAccessCheck(db);
   const chatLog = createChatLog();
-  const reports = createReportsService(db, access, chatLog);
+  // a count of its own, so that a flood of reports cannot use up the day's pages, nor the other way round
+  const sorter = cfg.ANTHROPIC_API_KEY ? createReportSorter(db, createWriter({ apiKey: cfg.ANTHROPIC_API_KEY, model: cfg.AI_MODEL, dailyCalls: cfg.AI_DAILY_CALLS, warn: (detail, message) => app.log.warn(detail, message) }), (detail, message) => app.log.warn(detail, message)) : null;
+  const reports = createReportsService(db, access, chatLog, () => sorter?.nudge());
+  // anything filed while the server was down, or before there was a key
+  sorter?.nudge();
+  app.addHook('onClose', async () => { await sorter?.close(); });
   const moderation = createModeration(db);
   // mutes and blocked words are worth having, not worth refusing to start over
   await moderation.load().catch((err: unknown) => app.log.error({ err }, 'mutes and chat rules unreadable'));
