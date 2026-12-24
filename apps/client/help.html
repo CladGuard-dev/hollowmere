@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Help and support · Wyrdmere</title>
+<meta name="description" content="Answers to common Wyrdmere problems, and a form to send us a message.">
+<!--site:head-->
+<link rel="stylesheet" href="/src/site/help.css">
+</head>
+<body class="inner helppage stonewall">
+<!--site:top-->
+<main id="main"><div class="wrap">
+  <h1 class="scrollbanner">Help and support</h1>
+
+  <section class="paper" aria-labelledby="h-common">
+    <h2 id="h-common">Common answers</h2>
+    <details><summary>No confirmation email</summary><p>Look in your spam folder, then <a href="/account#resend">have it sent again</a>. The link lasts 24 hours.</p></details>
+    <details><summary>I forgot my password</summary><p><a href="/account#forgot">Ask for a reset link</a>. It lasts one hour, and choosing a new password signs you out everywhere.</p></details>
+    <details><summary>The game will not connect</summary><p>Check the <a href="/status">server status</a>, then reload the page. The server restarts briefly when the game is updated.</p></details>
+    <details><summary>How do I play?</summary><p>Read the <a href="/wiki#guide-first">New player guide</a>, or search the <a href="/wiki">wiki</a>.</p></details>
+    <details><summary>Someone is breaking the rules</summary><p>In the game, press and hold the player (right-click on a computer) and choose <b>Report</b>. The report saves their recent public messages for staff, which a message from here cannot do.</p></details>
+    <details><summary>I want my account deleted, or a copy of my data</summary><p>Email <a href="mailto:support@wyrdmere.co.uk">support@wyrdmere.co.uk</a> from your account's email address, so we know it is you. See the <a href="/privacy">Privacy Policy</a>.</p></details>
+    <p>You can also ask other players on the <a href="/forum">forum</a> or <a href="https://discord.gg/n6xKcRx7W">Discord</a>.</p>
+  </section>
+
+  <section class="panel" id="contact" aria-labelledby="h-contact">
+    <h2 id="h-contact">Send us a message</h2>
+    <form id="f-help" method="post">
+      <label for="h-topic">What is it about?</label>
+      <select id="h-topic" name="topic" required>
+        <option value="">Choose one</option><option value="account">Account or sign-in</option><option value="bug">Bug in the game</option><option value="player">Another player</option><option value="appeal">Ban appeal</option><option value="other">Something else</option>
+      </select>
+      <label for="h-email">Your email</label><input id="h-email" name="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" required>
+      <label for="h-char">Character name (if you have one)</label><input id="h-char" name="character" autocomplete="nickname" autocapitalize="none" spellcheck="false" maxlength="20">
+      <label for="h-msg">Your message</label><textarea id="h-msg" name="message" rows="7" minlength="10" maxlength="3000" required aria-describedby="h-tip"></textarea>
+      <p class="tip" id="h-tip">For a bug, say what you were doing and whether you were on a phone or a computer. Never send your password.</p>
+      <div class="trap" aria-hidden="true"><label for="h-web">Leave this empty</label><input id="h-web" name="website" tabindex="-1" autocomplete="off"></div>
+      <p class="note" role="alert"></p>
+      <button type="submit" class="btn gold wide">Send message</button>
+      <p class="tip">We reply by email. Or write to <a href="mailto:support@wyrdmere.co.uk">support@wyrdmere.co.uk</a>.</p>
+    </form>
+    <div id="sent" hidden tabindex="-1"><p><b>Message sent.</b> We will reply to <span id="sentto"></span>.</p><p><a class="btn" href="/">Back to the home page</a></p></div>
+  </section>
+</div></main>
+<!--site:bottom-->
+<script type="module" src="/src/site/help.ts"></script>
+</body>
+</html>

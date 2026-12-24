@@ -66,7 +66,8 @@ Fly secrets (`fly secrets list -a hollowmere-server` shows names only; never com
 |---|---|
 | `DATABASE_URL`, `REDIS_URL` | the two stores |
 | `JWT_SECRET` | 32+ random characters; changing it signs everyone's access tokens out |
-| `SMTP_URL`, `MAIL_FROM` | confirmation and password-reset email |
+| `SMTP_URL`, `MAIL_FROM` | confirmation and password-reset email, and the help form |
+| `SUPPORT_EMAIL` | where the help form is sent; `support@wyrdmere.co.uk` if unset |
 | `PUBLIC_ORIGIN` | set by the deploy workflow, with `MAIL_FROM`: exactly the client's origin; CORS and email links use it |
 | `EXTRA_ORIGINS` (in fly.toml, not a secret) | other addresses the client is served from, comma separated |
 | `COOKIE_SAMESITE` | leave unset (`strict`) when the client is only played on wyrdmere.co.uk, which shares a site with api.wyrdmere.co.uk. Set `none` only if it is also played from another site, such as the netlify.app address, or those sessions end after 15 minutes |
