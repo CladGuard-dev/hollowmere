@@ -80,3 +80,4 @@
 }
 .whips{list-style:none;padding:0;margin:0}.whips li{margin:8px 0}.whips small{color:var(--dim)}
 .all-quests summary{cursor:pointer;color:var(--gold2);font-weight:700;padding:10px 0;min-height:44px}
+@media(max-width:560px){#magic th,#magic td,#herblore th,#herblore td{padding:8px 5px;white-space:normal;font-size:14px}}
