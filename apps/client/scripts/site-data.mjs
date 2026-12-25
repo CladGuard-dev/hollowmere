@@ -4,7 +4,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { loadGameData, METALS, WOODS, HIDES, FABRICS, TIER_LEVELS, COURT_DEED, RENOWN_BY_TIER, WARDEN_BOSSES, standingRule, potionText, BREWS } from '@hollowmere/game-data';
 import { teleportTable, INVENTORY_SLOTS, BANK_SLOTS, TICK_MS, RUN_TILES_PER_TICK, DEEPWILD_TELEPORT_MAX_LEVEL, xpForLevel, levelForXp, teleportXp, combatXp, hitpointsXp, BELT_ALL, showStat, LISTING_SLOTS, EXCHANGE_TAX_TEXT, STANDING, ATTACK_SPELLS, WYRD_SPELLS, SHARDS_PER_AETHER, BALANCE, HONE, INN, WELL } from '@hollowmere/shared';
-import { World, spawnMonsters, deepwildLevel, DEEPWILD_BAND, loadWorld, hallOf, courtyardOf, GODS, WINGS, sanctumZone } from '@hollowmere/world';
+import { World, spawnMonsters, spawnBeasts, deepwildLevel, DEEPWILD_BAND, loadWorld, hallOf, courtyardOf, GODS, WINGS, sanctumZone } from '@hollowmere/world';
 
 const source = (path) => readFileSync(new URL(`../../server/src/${path}`, import.meta.url), 'utf8');
 /** A number (or other text) that only the server's code holds. Throws when the code no longer reads that way. */
@@ -109,7 +109,7 @@ export function mapData() {
     }),
   }));
 
-  const spawns = spawnMonsters(world);
+  const wild = spawnMonsters(world), spawns = [...wild, ...spawnBeasts(world, new Set(wild.map((s) => s.y * world.W + s.x)))];
   // Quest bosses are left off the public map and guide: you meet them through their quest.
   const ways = breaches();
   const monsters = game.npcs.filter((n) => !n.quest).map((n) => {
@@ -170,6 +170,9 @@ const SKILL_USE = {
   farming: ['pumpkin', 'Sowing seeds in farm patches and coming back to harvest them.'],
   herblore: ['marshwort_draught', 'Picking wild herbs and brewing them into draughts and tonics.'],
   wardenry: ['tallow', 'Taking contracts from the Warden Masters and hunting what they name.'],
+  taming: ['snare_net', 'Wearing a wild beast down and catching it with a tether, then keeping it or crating it for the Exchange.'],
+  riding: ['saddle_tin', 'Riding a tamed mount over open ground, saddled with smithed metal and leather.'],
+  companion: ['hearth_pie', 'Walking with a tamed companion that fetches, lights the way or backs you up.'],
 };
 const TIER_PIECES = [
   ['Melee: metal', (i) => [`${METALS[i].k}_longsword`, `${METALS[i].k}_platebody`], (i) => METALS[i].name],

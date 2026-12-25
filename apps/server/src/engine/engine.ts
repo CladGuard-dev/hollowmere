@@ -1,5 +1,5 @@
 import { RUN_ENERGY_MAX, RUN_TILES_PER_TICK, TICK_MS, TICK_WARN_MS, VIEW_DISTANCE, REGION_SIZE, WALK_TILES_PER_TICK, type Look, type ServerPacket } from '@hollowmere/shared';
-import type { World } from '@hollowmere/world';
+import { TILE, type World } from '@hollowmere/world';
 
 /**
  * Hundredths of a percent of run energy spent per tile run, and regained per tick while not running.
@@ -26,6 +26,10 @@ export interface PlayerState {
   dirty: boolean;
   /** The character's chosen appearance, or null for the default look. */
   look?: Look | null;
+  /** What they ride and what follows them, for those who can see them. */
+  steed?: { mount: string | null; pet: string | null } | null;
+  /** The part of a tile a mount's speed has earned and not yet stepped. */
+  stride?: number;
   /** Combat level, shown above the player's head. Defaults to 3. */
   clevel?: number;
   /** Worn item keys by equipment slot, or null when wearing nothing; shown to whoever has this player in view. */
@@ -40,7 +44,11 @@ export interface PlayerState {
   send: (p: ServerPacket) => void;
 }
 /** Gameplay layer the engine calls into each tick (skills, items, ground items). */
+/** How a mounted player moves this tick: tiles a tick (with a fraction), and whether mud holds it up. */
+export interface Pace { tiles: number; mudproof: boolean }
 export interface EngineHooks {
+  mountPace?(p: PlayerState): Pace | null;
+  rode?(p: PlayerState, tiles: number): void;
   tick(): void;
   onMove(id: number): void;
   leave(id: number): Promise<unknown>;
@@ -176,8 +184,16 @@ export class GameEngine {
     this.tick++;
     const W = this.world.W;
     for (const p of this.players.values()) {
-      const running = p.run && p.energy > 0 && p.path.length > 1;
-      const steps = running ? RUN_TILES_PER_TICK : WALK_TILES_PER_TICK;
+      const pace = p.path.length ? this.hooks?.mountPace?.(p) ?? null : null;
+      // A mount carries its rider without touching their run energy.
+      const running = !pace && p.run && p.energy > 0 && p.path.length > 1;
+      let steps = running ? RUN_TILES_PER_TICK : WALK_TILES_PER_TICK;
+      if (pace) {
+        const due = (p.stride ?? 0) + pace.tiles;
+        steps = Math.floor(due + 1e-9);
+        p.stride = due - steps;
+      }
+      let went = 0;
       for (let i = 0; i < steps && p.path.length; i++) {
         const next = p.path[0]!;
         const nx = next % W;
@@ -186,6 +202,9 @@ export class GameEngine {
           p.path = [];
           break;
         }
+        // mud holds every mount but the Bog-Strider to a wade
+        if (pace && !pace.mudproof && went >= WALK_TILES_PER_TICK && this.world.tile(nx, ny) === TILE.MUD) break;
+        went++;
         p.path.shift();
         p.x = nx;
         p.y = ny;
@@ -194,6 +213,7 @@ export class GameEngine {
       }
       if (!running && p.energy < RUN_ENERGY_MAX) p.energy = Math.min(RUN_ENERGY_MAX, p.energy + ((p.warmUntil ?? 0) > this.tick ? Math.ceil(RUN_REGEN_PER_TICK * 1.05) : RUN_REGEN_PER_TICK));
       if (p.energy === 0) p.run = false;
+      if (pace && went) this.hooks?.rode?.(p, went);
       this.place(p);
     }
     this.hooks?.tick();
@@ -262,6 +282,8 @@ export class GameEngine {
       for (const [oid] of add) {
         const gear = this.players.get(oid)!.gear;
         if (gear || back.has(oid)) p.send({ t: 'gear', id: oid, eq: gear ?? Array<null>(8).fill(null) });
+        const steed = this.players.get(oid)!.steed;
+        if (steed || back.has(oid)) p.send({ t: 'steed', id: oid, ...(steed ?? { mount: null, pet: null }) });
         const work = this.players.get(oid)!.work;
         if (work || back.has(oid)) p.send({ t: 'work', id: oid, ...(work ?? { skill: null, tool: null, x: 0, y: 0 }) });
       }

@@ -15,7 +15,7 @@ import { hideOf } from './models/gear/hide.js';
 import { fabricOf } from './models/gear/fabric.js';
 import { STEEL, EDGE, DEEP, WRAP, RAG, rivet, bevel, faceZ, ngon } from './models/gear/forge.js';
 import { gearContext, trunkRings, shoulderX } from './models/figure.js';
-import { pack, dye, tone, GLOW, HIDE, CLOTH, FUR, HORN, WET } from './models/kit.js';
+import { pack, dye, tone, GLOW, HIDE, CLOTH, FUR, HORN, WET, PLATE } from './models/kit.js';
 import { builder } from './models/natkit.js';
 import { ORE } from './models/rocks.js';
 import { wornColours, hex } from './gear-art.js';
@@ -829,6 +829,59 @@ function brewery(piece, material) {
   }), [0, 8, 0]);
 }
 
+const CRATE_MARK = {
+  pack_mule: [0x8a5a2a, 0x5a4632], ashen_fox: [0xd87a20, 0x8a3a1c], glow_moth: [0xb8e8a0, 0x3a4a2a], thornwolf_pup: [0xffd030, 0x252a18], fernwick_stag: [0xc8b060, 0x3c4a28], bog_strider: [0xb8d040, 0x1d3a2e],
+  cinder_hound: [0xff5a14, 0x6a1c10], gloomdrake_whelp: [0x50e0c0, 0x241a3a], relic_solari: [0xffe070, 0xc89a2a], relic_umbral: [0xb06aff, 0x6a3ab0], relic_tempest: [0x7ad8ff, 0x8ab8d8],
+};
+/** Taming's kit: tethers, bait, saddles and the crates that hold a caught beast. */
+function beastIcon(piece, material, tier) {
+  const rope = { snare_net: 0x8a7a54, leather_tether: 0x6a4628, iron_bridle: 0x4a3020, gloom_bridle: 0x241c2a }[material] ?? 0x8a7a54;
+  return frame(soup().part((P) => {
+    if (piece === 'tether') {
+      const ring = (cy, r, t, col, surf) => { for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, b = (i + 1) / 16 * Math.PI * 2; P.tube([[Math.cos(a) * r, cy + Math.sin(a) * r * 0.62, Math.sin(a) * 0.05, t], [Math.cos(b) * r, cy + Math.sin(b) * r * 0.62, Math.sin(b) * 0.05, t]], 5, col, surf); } };
+      if (material === 'snare_net') for (let i = -2; i <= 2; i++) { P.tube([[i * 0.13, -0.3, 0, 0.016], [i * 0.13 + 0.06, 0.2, 0.02, 0.016]], 4, rope, CLOTH); P.tube([[-0.3, i * 0.11 - 0.04, 0.02, 0.016], [0.32, i * 0.11 - 0.04, 0, 0.016]], 4, rope, CLOTH); }
+      ring(-0.06, 0.32, 0.04, rope, HIDE); ring(-0.02, 0.24, 0.035, tone(rope, 1.3), HIDE);
+      const metal = material === 'gloom_bridle' ? 0x3a4470 : material === 'iron_bridle' ? 0x3a3e48 : 0x9a7a34;
+      P.tube([[0.2, 0.08, 0.08, 0.02], [0.26, 0.24, 0.08, 0.02]], 5, rope, HIDE);
+      for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2, b = (i + 1) / 10 * Math.PI * 2; P.tube([[0.28 + Math.cos(a) * 0.09, 0.32 + Math.sin(a) * 0.09, 0.08, 0.022], [0.28 + Math.cos(b) * 0.09, 0.32 + Math.sin(b) * 0.09, 0.08, 0.022]], 5, metal, PLATE); }
+    } else if (piece === 'saddle') {
+      const m = metalOf(tier).plate, leather = 0x3a2416, dark = 0x22150d;
+      P.tube([[-0.34, 0.02, 0, 0.08, 0.14], [-0.12, -0.06, 0, 0.08, 0.2], [0.14, -0.05, 0, 0.09, 0.21], [0.32, 0.05, 0, 0.07, 0.13]], 9, leather, HIDE);
+      P.tube([[-0.32, 0.04, 0, 0.055], [-0.37, 0.2, 0, 0.04], [-0.36, 0.25, 0, 0.06]], 7, dark, HIDE);
+      P.tube([[0.3, 0.06, 0, 0.07], [0.37, 0.2, 0, 0.05]], 7, dark, HIDE);
+      P.box(0.3, 0.24, 0.04, [0.02, -0.2, 0.2], leather, HIDE, [0.15, 0, 0], 0.8, 1);
+      P.box(0.035, 0.2, 0.03, [0.02, -0.37, 0.23], dark, HIDE);
+      P.tube([[-0.05, -0.45, 0.23, 0.02], [0.02, -0.53, 0.23, 0.02], [0.09, -0.45, 0.23, 0.02], [-0.05, -0.45, 0.23, 0.02]], 5, m, PLATE);
+      for (let i = 0; i < 4; i++) P.lump([-0.1 + i * 0.08, -0.11, 0.23], 0.025, 0.025, 0.02, m, PLATE);
+      P.lump([-0.36, 0.27, 0], 0.045, 0.03, 0.045, m, PLATE); P.lump([0.37, 0.23, 0], 0.04, 0.03, 0.06, m, PLATE);
+    } else if (piece === 'crate') {
+      // each beast's crate is branded its own way: the eyes in the dark and the rag tied to the lid
+      const [eye, rag] = CRATE_MARK[material] ?? [0xffa628, 0x4a1c18];
+      const wood = 0x5a4028, band = 0x8a6a2c;
+      P.box(0.2, 0.03, 0.14, [0.12, 0.27, 0.06], rag, CLOTH, [0, 0.4, 0]);
+      P.box(0.62, 0.48, 0.46, [0, -0.04, 0], wood, HIDE);
+      for (const x of [-0.27, 0.27]) P.box(0.08, 0.52, 0.5, [x, -0.04, 0], band, PLATE);
+      P.box(0.66, 0.07, 0.5, [0, 0.22, 0], tone(wood, 0.75), HIDE);
+      P.box(0.24, 0.17, 0.02, [0, 0.0, 0.235], 0x0e0b09, CLOTH);
+      for (const x of [-0.055, 0.055]) P.lump([x, 0.0, 0.25], 0.025, 0.022, 0.012, eye, GLOW(1.6));
+      for (const x of [-0.07, 0, 0.07]) P.box(0.016, 0.18, 0.016, [x, 0.0, 0.265], 0x3a3e46, PLATE);
+    } else if (material === 'grain') {
+      P.tube([[0, -0.3, 0, 0.2], [0, -0.18, 0, 0.28], [0, 0.04, 0, 0.2], [0, 0.14, 0, 0.09], [0, 0.26, 0, 0.14]], 9, 0x8a744a, CLOTH);
+      P.tube([[0, 0.12, 0, 0.1], [0, 0.16, 0, 0.1]], 9, 0x4a3420, HIDE);
+      for (let i = 0; i < 9; i++) P.lump([(i % 3 - 1) * 0.07, 0.27 + (i % 2) * 0.03, (i % 4 - 1.5) * 0.04], 0.04, 0.032, 0.035, i % 2 ? 0xc8a24a : 0x6a8a3a, CLOTH, 0.3, i);
+    } else if (material === 'pie') {
+      P.tube([[0, -0.14, 0, 0.24], [0, 0.02, 0, 0.34], [0, 0.05, 0, 0.35]], 12, 0x8a5a2a, HIDE);
+      P.tube([[0, 0.05, 0, 0.3], [0, 0.16, 0, 0.18], [0, 0.19, 0, 0.02]], 12, 0xb07a34, HIDE);
+      for (let i = 0; i < 3; i++) P.tube([[-0.1 + i * 0.1, 0.19, -0.02, 0.018], [-0.06 + i * 0.1, 0.17, 0.08, 0.018]], 5, 0x3a1c0e, WET);
+    } else { // the elemental lures: a feathered hook round a shard
+      const col = { tide: 0x4aa8c8, ember: 0xff6a1a, gale: 0xb8d8c8 }[material] ?? 0xb8d8c8;
+      P.lump([0, 0.02, 0], 0.14, 0.2, 0.12, col, GLOW(0.9), 0.3, 6);
+      for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; P.spike([Math.cos(a) * 0.07, -0.12, Math.sin(a) * 0.07], [Math.cos(a) * 0.24, -0.38, Math.sin(a) * 0.24], 0.04, i % 2 ? 0x6a3a22 : 0x2a2622, CLOTH); }
+      P.tube([[0, 0.2, 0, 0.018], [0, 0.34, 0, 0.018], [0.09, 0.38, 0, 0.018], [0.13, 0.29, 0, 0.006]], 5, 0x8a8f94, PLATE);
+    }
+  }), piece === 'crate' ? [28, 22] : piece === 'saddle' ? [-24, 14] : [0, 10]);
+}
+
 /**
  * The model for item `key` (`def` is the client's definition of it), as {geo, min, max, inner, tris},
  * or null if there is no picture for it, in which case the flat icon stands.
@@ -853,6 +906,7 @@ export function iconModel(key, def) {
     if (['logs', 'shafts', 'bar', 'material', 'thread'].includes(piece)) return material(piece, look);
     if (piece === 'ore') return ORE_OF[look.material] ? ore(ORE_OF[look.material]) : null;
     if (piece === 'orb') return orb(look.material);
+    if (piece === 'tether' || piece === 'bait' || piece === 'saddle' || piece === 'crate') return beastIcon(piece, look.material, tier);
     if (piece === 'herb' || piece === 'vial' || piece === 'potion' || piece === 'aether' || piece === 'trophy' || piece === 'tallow' || piece === 'pestle') return brewery(piece, look.material);
     if (piece === 'produce' || piece === 'seed') return PRODUCE[look.material] ? produce(piece, look.material) : null;
     return null;

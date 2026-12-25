@@ -121,7 +121,7 @@ describe('player card', () => {
     expect(c.name).toBe('Cyn');
     expect(c.mode).toBe('emberbound');
     expect(c.total.rank).toBe(3);
-    expect(c.skills).toHaveLength(17);
+    expect(c.skills).toHaveLength(20);
     expect(c.skills.find((s: { id: string }) => s.id === 'mining')).toMatchObject({ level: 50, rank: 2 });
     expect(c.skills.find((s: { id: string }) => s.id === 'hitpoints')).toMatchObject({ level: 10, rank: null });
     expect((await get('/highscores/player?name=Newcomer')).json().total.rank).toBeNull();
@@ -142,7 +142,7 @@ describe('player card', () => {
   it('keeps the first highscores reply in its old shape', async () => {
     const b = (await get('/highscores')).json();
     expect(Object.keys(b)).toEqual(['overall', 'skills']);
-    expect(b.skills).toHaveLength(17);
+    expect(b.skills).toHaveLength(20);
     expect(b.skills.find((s: { id: string }) => s.id === 'mining').top[0]).toEqual({ name: 'Ada', level: 60, xp: xpForLevel(60) });
     expect(b.overall).toHaveLength(5);
   });

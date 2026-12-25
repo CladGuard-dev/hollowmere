@@ -1,6 +1,6 @@
 import { VIEW_DISTANCE, hitChance, maxHit, defenceRoll, round2, combatXp, hitpointsXp, TICK_MS, deepwildCanFight, levelForXp, swingScale, type ServerPacket } from '@hollowmere/shared';
 import type { GameData, Npc } from '@hollowmere/game-data';
-import { AGGRO_RANGE, CHASE_SEARCH, DIRS, LEASH_FROM_SPAWN, WANDER_RANGE, deepwildLevel, hallOf, inDeepwild, inHall, inReach, lineOfSight, spawnMonsters, type Hall, type World } from '@hollowmere/world';
+import { AGGRO_RANGE, CHASE_SEARCH, DIRS, LEASH_FROM_SPAWN, WANDER_RANGE, deepwildLevel, hallOf, inDeepwild, inHall, inReach, lineOfSight, spawnMonsters, spawnBeasts, type Hall, type World } from '@hollowmere/world';
 import type { GameEngine, PlayerState } from './engine.js';
 import type { Gameplay, PlayerData } from './gameplay.js';
 import { BOSS_GOD } from './sanctum.js';
@@ -80,6 +80,8 @@ export interface Monster {
   stunUntil?: number;
   sunderUntil?: number;
   damage: Map<number, number>;
+  /** Who has already held their blow for this beast's Tame Window (engine/beasts.ts). */
+  held?: Set<number>;
   /** An Elder that answered a contract kill, or a creature summoned for an event: gone for good at this tick, or when it falls. */
   until?: number;
   /** Summoned for an event, and whether it leaves anything behind. */
@@ -117,7 +119,9 @@ export class Combat {
   constructor(private readonly engine: GameEngine, private readonly gp: Gameplay, private readonly game: GameData, private readonly rand: () => number = Math.random) {
     this.hall = hallOf(engine.world.data);
     const byKey = new Map(game.npcs.map((n) => [n.key, n]));
-    spawnMonsters(this.world).forEach((s, i) => {
+    const wild = spawnMonsters(this.world);
+    // the tameable herds go on the end, so that no other creature's number changes
+    [...wild, ...spawnBeasts(this.world, new Set(wild.map((s) => s.y * this.world.W + s.x)))].forEach((s, i) => {
       const def = byKey.get(s.kind);
       if (!def) return;
       const id = NPC_ID_BASE + i;
@@ -252,6 +256,7 @@ export class Combat {
     if (this.cheb(p.x, p.y, m.x, m.y) > VIEW_DISTANCE) return this.gp.say(p, "That's too far away.", 'bad');
     if (m.def.quest && !this.gp.data.get(p.id)?.deeds.has(m.def.quest)) return this.gp.say(p, `${m.def.name} takes no notice of you. You have no quarrel with it yet.`, 'bad');
     f.target = npcId;
+    this.gp.beasts?.dismount(p, 'You drop from the saddle to fight.');
     this.gp.cancelAction(p.id);
   }
 
@@ -510,7 +515,7 @@ export class Combat {
       if (m.def.aggressive && strayed <= LEASH_FROM_SPAWN) {
         for (const p of this.engine.playersWithin(m.x, m.y, AGGRO_RANGE)) {
           const d = this.gp.data.get(p.id);
-          if (d && this.combatLevel(d.xp) < m.def.combatLevel * 2) {
+          if (d && this.combatLevel(d.xp) < m.def.combatLevel * 2 && !this.gp.beasts?.slipsPast(p, m)) {
             this.engage(m, p.id);
             m.timer = 1;
             return;
@@ -626,6 +631,7 @@ export class Combat {
 
   /** Applies damage to a player, makes an idle player fight back, and handles death. */
   private damagePlayer(p: PlayerState, dmg: number, attackerId: number, killer: PlayerState | null) {
+    if (dmg > 0) this.gp.beasts?.dismount(p, 'You are knocked from the saddle.');
     const d = this.gp.data.get(p.id);
     if (!d) return;
     dmg = this.gp.magic?.absorb(p.id, dmg) ?? dmg;
@@ -669,6 +675,7 @@ export class Combat {
       m.timer = Math.max(m.timer, 2);
     }
     const d = this.gp.data.get(p.id)!;
+    if (this.gp.beasts?.holds(p, d, m)) return void (f.target = null);
     if (a.needsAmmo) {
       if (!a.ammoItem) { f.target = null; return this.gp.say(p, `You have no ${a.needsAmmo === 'bolt' ? 'bolts' : 'arrows'} for your weapon.`, 'bad'); }
       this.gp.consumeAmmo(p, d, a.ammoItem);
@@ -705,6 +712,7 @@ export class Combat {
       void this.gp.awardXp(p, d, 'hitpoints', hitpointsXp(dmg));
     }
     if (m.hp <= 0) return this.kill(m);
+    if (dmg > 0) (this.gp.beasts?.wounded(m), this.gp.beasts?.stagger(p.id, m));
     // the last quarter of a boss: quicker, harder, and its warned blows come sooner
     if (m.def.slam && !m.enraged && m.hp <= m.def.hitpoints / 4) {
       m.enraged = true;
@@ -773,6 +781,7 @@ export class Combat {
     let best = -1, bestDmg = -1;
     for (const [id, dmg] of m.damage) if (dmg > bestDmg && this.engine.players.has(id)) (best = id), (bestDmg = dmg);
     this.gp.magic?.forget(m.id);
+    this.gp.beasts?.forget(m);
     m.dead = true;
     m.respawnAt = this.engine.tick + m.def.respawnTicks;
     this.occupied.delete(m.y * this.world.W + m.x);
@@ -796,6 +805,14 @@ export class Combat {
     if (m.summoned && !m.summoned.drops) return;
     for (let n = this.gp.events?.dropRolls() ?? 1; n > 0; n--) for (const drop of m.def.drops) if (this.rand() < drop.chance) this.gp.spawnGround(drop.item, this.roll(drop.min, drop.max), m.x, m.y, winner.id);
     this.gp.sanctum?.spoils(m, winner);
+    this.gp.beasts?.spoils(m, winner);
+  }
+
+  /** A beast that has been tamed leaves the wild: no kill and no drops, and another comes in time. */
+  release(m: Monster) {
+    m.damage.clear();
+    m.hp = 0;
+    this.kill(m);
   }
 
   /**

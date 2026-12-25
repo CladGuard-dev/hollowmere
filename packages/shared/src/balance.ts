@@ -30,7 +30,7 @@ export const BALANCE = {
 };
 
 /** Already slow by their nature: crops take real time, and Wardenry is paid per creature on a contract. */
-const FULL_RATE = new Set(['farming', 'wardenry']);
+const FULL_RATE = new Set(['farming', 'wardenry', 'taming', 'riding', 'companion']);
 const COMBAT = new Set(['attack', 'strength', 'defence', 'hitpoints', 'ranged', 'magic']);
 
 /** The share of an action's XP that a character of this level in this skill is paid. */

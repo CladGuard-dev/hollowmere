@@ -9,6 +9,7 @@ import { taleRecipes } from './unlocks-tales.js';
 import { expansionCrops, expansionItems, expansionNodes, expansionRecipes, expansionSowing, expansionStock, withMeat } from './expansion.js';
 import { fishItems, fishingRecipes, fishNodes, rodItems } from './fishing.js';
 import { sanctumItems, sanctumNpcs, sanctumRecipes } from './sanctum.js';
+import { beastItems, beastNpcs, beastRecipes } from './beasts.js';
 
 type In<T extends z.ZodTypeAny> = z.input<T>;
 
@@ -30,6 +31,9 @@ export const skills: In<typeof Skill>[] = [
   { id: 'farming', name: 'Farming', colour: '#7ac74f', combat: false },
   { id: 'herblore', name: 'Herblore', colour: '#4f9a5e', combat: false },
   { id: 'wardenry', name: 'Wardenry', colour: '#a8823c', combat: false },
+  { id: 'taming', name: 'Taming', colour: '#a86a2e', combat: false },
+  { id: 'riding', name: 'Riding', colour: '#8a5a3c', combat: false },
+  { id: 'companion', name: 'Companion', colour: '#6f8a4a', combat: false },
 ];
 
 const base: In<typeof Item>[] = [
@@ -111,7 +115,7 @@ const fair: In<typeof Item>[] = [
 ];
 
 
-export const items: In<typeof Item>[] = [...base, ...gearItems, ...rodItems, ...fishItems, ...errandGoods, ...revel, ...fair, ...magicItems, ...herbItems, ...brewItems, ...sanctumItems, ...wardenItems, ...expansionItems];
+export const items: In<typeof Item>[] = [...base, ...gearItems, ...rodItems, ...fishItems, ...errandGoods, ...revel, ...fair, ...magicItems, ...herbItems, ...brewItems, ...sanctumItems, ...wardenItems, ...expansionItems, ...beastItems];
 
 /** A creature from its level: hitpoints, attack and defence grow with level. */
 const beast = (key: string, name: string, lvl: number, aggressive: boolean, drops: In<typeof Npc>['drops'], speed = 5, extra: Partial<In<typeof Npc>> = {}): In<typeof Npc> => ({
@@ -182,6 +186,7 @@ export const npcs: In<typeof Npc>[] = withMeat([
   beast('gloomdrake', 'Gloomdrake', 65, true, [coins(65, 36), drop('gloomscale_hide', 0.6), drop('gloomweave_thread', 0.5, 1, 2), drop('tunny', 0.2), drop('blightthorn_vine', 1 / 600)], 5, { weakness: 'air', resist: 'fire', attackStyle: 'ranged', range: 5 }),
   beast('void_beast', 'Void beast', 80, true, [coins(80, 66), drop('voidhide_hide', 0.6), drop('voidweave_thread', 0.5, 1, 2), drop('void_eel', 0.1), drop('voidalloy_arrows', 0.25, 10, 20), drop('riftfang_shard', 1 / 900), drop('stormrune_core', 1 / 2500), drop('sigil_leech', 1 / 400), drop('sigil_swift', 1 / 400), drop('sigil_save', 1 / 400)], 5, { weakness: 'earth', resist: 'water', attackStyle: 'magic', range: 4 }),
   ...sanctumNpcs,
+  ...beastNpcs,
 ]);
 
 const TREE_XP = [25, 38, 60, 85, 115, 150, 190, 250];
@@ -250,6 +255,7 @@ export const recipes: In<typeof Recipe>[] = [
   ...magicRecipes,
   ...brewRecipes, ...taleRecipes,
   ...sanctumRecipes,
+  ...beastRecipes,
   ...wardenRecipes,
   ...pestleRecipes,
   ...expansionRecipes, ...expansionSowing,

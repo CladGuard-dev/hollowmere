@@ -51,10 +51,10 @@ test('steady ticks give a steady pace with no stop between them', () => {
 
 test('a teleport is shown at once, and so is a long way behind', () => {
   const f = makeFollower(1, 1, 600), route = routeOn(world);
-  f.aim(8, 8, route);
-  assert.deepEqual([f.x, f.y, f.moving], [8, 8, false]);
-  for (const x of [6, 4, 2, 0]) f.aim(x, 8, route); // ticks with no frames drawn in between
-  assert.deepEqual([f.x, f.moving], [0, false]);
+  f.aim(16, 8, route);
+  assert.deepEqual([f.x, f.y, f.moving], [16, 8, false]);
+  for (const x of [13, 10, 7, 4]) f.aim(x, 8, route); // ticks with no frames drawn in between, at a mount's pace
+  assert.deepEqual([f.x, f.moving], [4, false]);
 });
 
 test('a near miss goes to the closest thing in reach, and nothing further off', () => {

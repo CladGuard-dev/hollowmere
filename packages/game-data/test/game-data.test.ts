@@ -152,7 +152,9 @@ describe('game data', () => {
     // coins' worth per kill before the change, from the item values of the time (docs/DROPS.md); contract creatures at what they launched with
     const BEFORE: Record<string, number> = { mudling: 7.4, thornwolf: 35, cave_grub: 37.7, duskbear: 102.5, stone_warden: 415, sheep: 12, boar: 24.3, weavespider: 82.6, basilisk: 121.5, rune_moth: 118.5, wyvern: 173, aether_wisp: 155.3, shadow_stalker: 207.1, wraith: 214.6, gloomdrake: 369.4, void_beast: 635, field_rat: 5, moss_sprite: 10.4, crypt_shambler: 39.4, quarry_golem: 68.4, crag_falcon: 91, deepwild_poacher: 142.1, courtyard_rat: 3.5, cellar_rat: 14, sporeling: 86.4, bog_leech: 94.4, bog_horror: 137.4, bog_wyrm: 185.4, gloomdrake_hatchling: 238.2, pebblecross_wraith: 957.4, deepwild_gloomdrake: 1687.4, void_ravager: 2124.4,
       // the Sanctum: guardians pay coins and now and then a hilt or their own armour
-      aurelia: 3556, vaelen: 3556, caelor: 3088, solari_zealot: 80, umbral_zealot: 80, tempest_zealot: 80 };
+      aurelia: 3556, vaelen: 3556, caelor: 3088, solari_zealot: 80, umbral_zealot: 80, tempest_zealot: 80,
+      // the tameable herds, at what they launched with
+      moor_mule: 7.5, ashen_fox: 10.5, glow_moth: 13.5, fernwick_stag: 52.5, bog_strider: 72, cinder_hound: 94.8 };
     for (const n of d.npcs) {
       const value = n.drops.reduce((a, x) => a + x.chance * (x.min + x.max) / 2 * it_(x.item).value, 0);
       // A quest boss stays killable once its quest is done, so it may never pay better than the hardest ordinary creature.
