@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { MAX_LEVEL } from '@hollowmere/shared';
 
-export const SkillId = z.enum(['attack', 'strength', 'defence', 'hitpoints', 'ranged', 'magic', 'woodcutting', 'mining', 'fishing', 'cooking', 'firemaking', 'smithing', 'fletching', 'crafting', 'farming', 'herblore', 'wardenry']);
+export const SkillId = z.enum(['attack', 'strength', 'defence', 'hitpoints', 'ranged', 'magic', 'woodcutting', 'mining', 'fishing', 'cooking', 'firemaking', 'smithing', 'fletching', 'crafting', 'farming', 'herblore', 'wardenry', 'taming', 'riding', 'companion']);
 export type SkillId = z.infer<typeof SkillId>;
 const level = z.number().int().min(1).max(MAX_LEVEL);
 const itemKey = z.string().regex(/^[a-z][a-z0-9_]*$/);

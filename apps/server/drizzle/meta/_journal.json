@@ -190,6 +190,13 @@
       "when": 1799100000000,
       "tag": "0028_tales",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1799300000000,
+      "tag": "0029_beasts",
+      "breakpoints": true
     }
   ]
 }

@@ -30,6 +30,8 @@ import { createFairStore } from './engine/fairStore.js';
 import { createWardenStore } from './engine/wardenStore.js';
 import { Wardenry } from './engine/wardenry.js';
 import { Magic } from './engine/magic.js';
+import { Beasts } from './engine/beasts.js';
+import { createBeastStore } from './engine/beastStore.js';
 import { createMagicStore } from './engine/magicStore.js';
 import { createProgressService } from './engine/progress.js';
 import { createFarmingService } from './engine/farming.js';
@@ -168,6 +170,7 @@ export async function buildApp(cfg: Config) {
   gameplay.fair = new Fair(engine, gameplay, items, gameData, createFairStore(db));
   gameplay.wardenry = new Wardenry(engine, gameplay, items, gameData, createWardenStore(db));
   gameplay.magic = new Magic(engine, gameplay, items, gameData, createMagicStore(db));
+  gameplay.beasts = new Beasts(engine, gameplay, items, gameData, createBeastStore(db));
   registerAuthRoutes(app, auth, { secureCookies: cfg.NODE_ENV === 'production', loginLimit: cfg.LOGIN_RATE_LIMIT, sameSite: cfg.COOKIE_SAMESITE, clientIp: ipOf });
   gateway = registerGateway(app, tokens, engine, store, WORLD_SEED, gameplay, access, chatLog, { ipOf, perIp: cfg.WS_MAX_PER_IP, silentMs: cfg.WS_SILENT_MS }, moderation);
   const { online } = gateway;

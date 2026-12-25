@@ -18,6 +18,7 @@ import { makeSkillGuide } from './skill-guide.js';
 import { makeDeeds } from './deeds-ui.js';
 import { makeStoryGoal } from './story-goal.js';
 import { makeWardenry } from './wardenry-ui.js';
+import { makeBeasts } from './beasts.js';
 import { worksModel } from './models/works.js';
 import { unlockMap } from '@hollowmere/game-data';
 import { makeRenown } from './renown-ui.js';
@@ -169,6 +170,12 @@ const NPC={orrin:{n:'Orrin One-Leg'},nameless:{n:'The Nameless'},widow:{n:'Widow
 const MD={
 ...Object.fromEntries([['aurelia','Aurelia, Dawn-Warden',140,420,82,70,10,5,'#c89a2a',100],['vaelen','Vaelen, Eclipse-Keeper',140,420,82,70,10,5,'#6a3ab0',100],['caelor','Caelor, Storm-Caller',140,420,82,70,10,5,'#8ab8d8',100],['solari_zealot','Solari Zealot',80,70,55,45,7,4,'#b0702a',60],['umbral_zealot','Umbral Zealot',80,70,55,45,7,4,'#4a3a6a',60],['tempest_zealot','Tempest Zealot',80,70,55,45,7,4,'#4a6a8a',60]].map(([k,n,lvl,hp,atk,def,max,spd,col,resp])=>[k,{n,lvl,hp,atk,def,max,spd,ag:1,col,drop:[[1,'coins',40,120]],resp}])),
 mudling:{n:'Mudling',lvl:3,hp:6,atk:2,def:1,max:1,spd:5,ag:0,col:'#7a5a3a',drop:[[1,'coins',3,9],[.15,'raw_minnow',1,1]],resp:18},
+moor_mule:{n:'Moor mule',lvl:5,hp:18,atk:4,def:4,max:1,spd:5,ag:0,col:'#4a3d33',drop:[[1,'coins',3,12]],resp:30},
+ashen_fox:{n:'Ashen fox',lvl:7,hp:21,atk:5,def:5,max:1,spd:4,ag:0,col:'#5a504a',drop:[[1,'coins',4,14]],resp:30},
+glow_moth:{n:'Corpse-light moth',lvl:9,hp:24,atk:6,def:6,max:1,spd:5,ag:0,col:'#b8e8a0',drop:[[1,'coins',5,18]],resp:30},
+fernwick_stag:{n:'Fernwick stag',lvl:30,hp:58,atk:21,def:21,max:4,spd:4,ag:0,col:'#54392a',drop:[[1,'coins',30,70]],resp:45},
+bog_strider:{n:'Bog-strider',lvl:48,hp:87,atk:34,def:34,max:5,spd:5,ag:0,col:'#2f3a2e',drop:[[1,'coins',60,130]],resp:60},
+cinder_hound:{n:'Cinder-hound',lvl:62,hp:109,atk:43,def:43,max:7,spd:4,ag:0,col:'#1c1715',drop:[[1,'coins',80,170]],resp:60},
 thornwolf:{n:'Thornwolf',lvl:12,hp:16,atk:12,def:9,max:3,spd:4,ag:1,col:'#7d8a8f',drop:[[1,'coins',8,25],[.15,'rust_ore',1,1],[.1,'pine',1,1],[.4,'pelt',1,1]],resp:28},
 duskbear:{n:'Duskbear',lvl:32,hp:48,atk:30,def:27,max:7,spd:5,ag:1,col:'#3a3430',drop:[[1,'coins',40,95],[.3,'dusk_ore',1,2],[.12,'pike',1,2]],resp:40},
 grub:{n:'Cave grub',lvl:21,hp:28,atk:20,def:18,max:5,spd:5,ag:1,col:'#d8cfa6',drop:[[1,'coins',15,40],[.2,'grey_ore',1,1],[.1,'raw_pike',1,1]],resp:28},
@@ -704,6 +711,7 @@ function itemMenu(i){const s=S.inv[i];if(!s)return;const d=I[s.id];
       const m=magicUI.useLabel(s.id);if(m)o.push([m,()=>NET.magic('use',{slot:i})]);
       if(s.id==='snowball_sack')o.push(['Throw',()=>msg('Tap a Frost Imp to pelt it, or long-press a player and choose Pelt.')])}
     if(s.id==='revel_cracker'||s.id==='yule_cracker')o.push(['Pull with…',()=>{const by=[...remotes.values()].filter(r=>cheb(P.x,P.y,r.x,r.y)<=4).sort((a,b)=>cheb(P.x,P.y,a.x,a.y)-cheb(P.x,P.y,b.x,b.y))[0];if(!by)return msg('A cracker takes two. Stand beside somebody first.','bad');revel.offer(by.id,s.id)}]);
+    o.push(...beasts.itemMenu(s.id,i));
     o.push(['Examine',()=>msg(examine(s))]);o.push(['Drop',()=>{SFX.drop();NET.item(i,'drop')}]);o.push(['Cancel',()=>{}]);return showSheet(d,o)}
   const o=[];if(d.heal)o.push(['Eat',()=>{SFX.eat();eat(i)}]);if(d.tool)o.push(['Add to belt',()=>{if(S.tools[d.tool]>=d.tier)return msg(`Your belt already holds a ${toolName(d.tool).toLowerCase()}.`);S.tools[d.tool]=d.tier;S.inv[i]=null;dirty=true;msg(`You hang the ${d.n.toLowerCase()} on your belt. You'll work faster now.`,'good')}]);if(d.gd?.equip||d.slot)o.push([(d.gd?.equip?.slot==='weapon'||d.slot==='w')?'Wield':'Wear',()=>equip(i)]);if(FIRE[s.id])o.push(['Light',()=>lightFire(i)]);if(s.id==='hearthstone')o.push(['Snap: return home',()=>useHearthstone(i)]);
   o.push(['Examine',()=>msg(examine(s))]);if(s.id!=='ember'&&s.id!=='letter')o.push(['Drop',()=>dropOffline(i)]);o.push(['Cancel',()=>{}]);
@@ -972,6 +980,9 @@ const wardenUI=makeWardenry({GD,esc,msg,icon:k=>icon(k),itemName:k=>ensureItem(k
   locate:t=>deedPlace(t),pin:(p,show)=>setPin(p,show),unpin:()=>{if(deedPin?.warden)setPin(null)},
   dialog:(html,bind,id)=>{dialog(html,bind&&(()=>bind(box)));box.dataset.warden=id},showing:id=>dlg.classList.contains('open')&&box.dataset.warden===id,close:()=>closeDlg(),
   changed:()=>{track();if(tab==='quests'&&jTab==='warden')render()},portrait:(k,size)=>creaturePortrait(k,size)});
+const beasts=makeBeasts({THREE,scene,view:$('view'),esc,icon:k=>icon(k),itemName:k=>ensureItem(k).n,level:k=>L(k),count:k=>count(k),online:()=>NET.online,
+  send:(a,o)=>NET.beast(a,o),changed:()=>{if(tab==='quests'&&jTab==='beasts')render()},portrait:(k,size)=>creaturePortrait(k,size),creature:k=>creature(k,modelMat(),ghostMat()),height:(x,y)=>gh(x,y),
+  monster:sid=>{const m=srvMons.get(sid);return m?{kind:m.k,x:m.x,y:m.y,dead:m.dead}:null},distance:m=>cheb(P.x,P.y,m.x,m.y),caught:sid=>{const m=srvMons.get(sid);if(m){marks.push({x:m.x,y:m.y,t:performance.now(),c:'#f0ad2e'})}}});
 /* one creature, drawn once on its own dark ground for the Bounty Ledger */
 function creaturePortrait(kind,size){const r=creature(kind,modelMat(),ghostMat()),s=new THREE.Scene(),target=new THREE.WebGLRenderTarget(size,size);
   target.texture.encoding=THREE.sRGBEncoding;s.add(r.g,new THREE.HemisphereLight(0xc4ccd8,0x4a3828,1.1));
@@ -1118,9 +1129,10 @@ function track(){const el=$('track');if(NET.online&&srvQuests){const court=!!srv
 $('track').onclick=e=>{if(e.target.closest('.tw'))jTab='warden';if(e.target.closest('.tq')){jTab='quests';if(NET.online)NET.deed()}tab='quests';document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.t==='quests'));render()};
 let jTab='story';
 const taleUI=makeTale({esc,online:()=>NET.online});
-function journal(){const sub=`<div class="btabs">${[['story','Story'],['tale',taleUI.tab()],['quests','Quests'],['warden','Wardenry'],['tasks','Tasks'],['ach','Achievements'],['clog','Collection']].map(([k,n])=>`<button data-j="${k}" class="${jTab===k?'sel':''}">${n}</button>`).join('')}</div>`;let h='';
+function journal(){const sub=`<div class="btabs">${[['story','Story'],['tale',taleUI.tab()],['quests','Quests'],['warden','Wardenry'],['beasts','Beasts'],['tasks','Tasks'],['ach','Achievements'],['clog','Collection']].map(([k,n])=>`<button data-j="${k}" class="${jTab===k?'sel':''}">${n}</button>`).join('')}</div>`;let h='';
   if(jTab==='quests'){h=deedsUI.html()+'<p class="muted">Renown comes only from quests, and opens the rewards below. It is not Favour, which tasks pay.</p>'+renownUI.html()}
   else if(jTab==='warden'){h=wardenUI.html()}
+  else if(jTab==='beasts'){h=beasts.html()}
   else if(jTab==='tale'){h=taleUI.html()}
   else if(jTab==='story'){if(NET.online&&srvQuests&&srvQuests.story){const s=srvQuests.story;h=`<h3 style="margin:10px 0 4px;color:var(--brass)">${esc(s.name)}</h3>`+s.past.map(t=>`<div class="li" style="opacity:.55"><span>✓ ${esc(t)}</span></div>`).join('')+(s.done?`<div class="li"><span>✓ The story is complete.</span></div>`:`<h3 style="margin:10px 0 4px;color:var(--brass)">${esc(s.chapter)}</h3><div class="li"><span>▸ ${esc(s.text)}${s.n>1?` (${s.c}/${s.n})`:''}</span></div>`)}
     else{let ch='';h=STORY.slice(0,S.story.i+1).map((s,i)=>{const head=s.ch&&s.ch!==ch?(ch=s.ch,`<h3 style="margin:10px 0 4px;color:var(--brass)">${esc(s.ch)}</h3>`):'';return head+`<div class="li" style="${i<S.story.i?'opacity:.55':''}"><span>${i<S.story.i?'✓ ':'▸ '}${esc(stT(s))}</span></div>`}).join('')}}
@@ -1131,6 +1143,7 @@ function journal(){const sub=`<div class="btabs">${[['story','Story'],['tale',ta
   panel.innerHTML=sub+h;panel.querySelectorAll('[data-j]').forEach(b=>b.onclick=()=>{jTab=b.dataset.j;if(jTab==='quests'&&NET.online)NET.deed();if(jTab==='tale'&&NET.online)NET.tale();render()});
   if(jTab==='quests'){deedsUI.bind(panel);renownUI.bind(panel)}
   if(jTab==='warden')wardenUI.bind(panel);
+  if(jTab==='beasts')beasts.bind(panel);
   panel.querySelectorAll('[data-rr]').forEach(b=>b.onclick=()=>{if(S.renown<1)return msg('You need 1 Favour to swap a task.','bad');S.renown--;S.tasks.splice(+b.dataset.rr,1,newTask(S.tasks.map(t=>t.ev)));render()});
   panel.querySelectorAll('[data-srvswap]').forEach(b=>b.onclick=()=>{NET.taskswap(+b.dataset.srvswap)});
   panel.querySelectorAll('[data-cl]').forEach(b=>b.onclick=()=>{const k=b.dataset.cl;if(k.startsWith('pet:')&&S.pets.includes(k.slice(4))){S.pet=S.pet===k.slice(4)?null:k.slice(4);msg(S.pet?`${PETS[S.pet].n} follows you.`:'Your pet heads home.');render()}else msg(S.clog[k]?`${clogName(k)}: found ${S.clog[k]}.`:`${clogName(k)}: not found yet.`)})}
@@ -2112,7 +2125,7 @@ function openCreate(){const d={...(myLook||(NET.online?DEFLOOK:(S.look||DEFLOOK)
   },false,true)}
 function openCreate2(d){const keep=myLook;myLook=d;openCreate();myLook=keep}
 function remoteAdd(id,name,x,y,lk,cl){if(remotes.has(id))return;const f=figure(lk?lookToFig(lk):{tunic:RLOOK[id%RLOOK.length],hair:[0x3a2416,0x1a1410,0xb08a50,0x6a4a2a][id%4],legs:0x3b3328,skin:[0xe0b090,0xc98d6c,0x9a6a48,0xf0c8a8][id%4]});scene.add(f.g);const r={id,name,x,y,px:x,py:y,f,rot:0,look:lk||null,clvl:cl||3,eq:null};f.g.userData.rp=r;remotes.set(id,r)}
-function remoteGone(id){const r=remotes.get(id);if(r){works.drop(id);scene.remove(r.f.g);r.f.release();remotes.delete(id)}}
+function remoteGone(id){const r=remotes.get(id);if(r){works.drop(id);beasts.gone(id);scene.remove(r.f.g);r.f.release();remotes.delete(id)}}
 function setBubble(from,text){const until=performance.now()+Math.min(7000,2400+text.length*55);if(myName&&from===myName){myBubble={text,until};return}for(const r of remotes.values())if(r.name===from){r.bubble={text,until};return}}
 function remoteTick(t){for(const r of remotes.values()){r.px=r.x;r.py=r.y}for(const[i,n,x,y,lk,cl]of t.add)remoteAdd(i,n,x,y,lk,cl);for(const[i,x,y]of t.ents){const r=remotes.get(i);if(r){r.x=x;r.y=y}}for(const i of t.gone)remoteGone(i)}
 let petMesh=null,petKey='';const petP=new THREE.Vector3();
@@ -2400,7 +2413,7 @@ function frame(now){
   if(frameN%10===0)[...remotes.values()].map(r=>[cheb(r.x,r.y,P.x,P.y),r]).sort((a,b)=>a[0]-b[0]||a[1].id-b[1].id).forEach(([d,r],i)=>{r.far=i>=Q.full||d>14});
   let lumps=0;
   for(const r of remotes.values()){const w=follow(r,r.walker||(r.walker=makeFollower(r.x,r.y,TICK)),ms),rx=w.x,ry=w.y,mv=w.moving;
-    const rd=r.rx===undefined?0:Math.min(.2,Math.hypot(rx-r.rx,ry-r.ry));r.rx=rx;r.ry=ry;
+    const rd=r.rx===undefined?0:Math.min(.2,Math.hypot(rx-r.rx,ry-r.ry));r.rx=rx;r.ry=ry;r.rd=rd;
     r.phase=(r.phase||0)+rd*Math.PI*(1-.26*(r.run||0));r.amt=(r.amt||0)+((mv?1:0)-(r.amt||0))*Math.min(1,dt*10);
     r.f.g.position.set(rx+.5,gh(rx,ry),ry+.5);
     const k=r.swingT?(now-r.swingT)/r.swingDur:2;
@@ -2413,7 +2426,7 @@ function frame(now){
     if(atWork)r.rot=r.f.g.rotation.y; /* they turn away from the work, not from where they faced before it */
     if(r.f.weapon&&!r.f.gripped&&!r.f.slung&&!r.f.whip){r.f.weapon.rotation.set(!mv&&k<1.6?r.f.weapon.userData.aim:r.f.weapon.userData.rest,r.f.weapon.userData.roll||0,0)
       if(r.f.weapon.userData.staff&&!atWork)poseStaff(r.f,r.amt,r.phase,!mv&&k<1.6?k:null,r.run)}
-    if(r.far&&!mv&&k>=1.75&&r.amt<.02&&!atWork&&!r.redress&&!r.f.whip&&now-(r.stopped||0)>900&&!recently(r.hitT,2400)){if(!r.f.lump&&lumps<2&&crowd.merge(r.f))lumps++}
+    if(r.far&&!mv&&!beasts.mounted(r.id)&&k>=1.75&&r.amt<.02&&!atWork&&!r.redress&&!r.f.whip&&now-(r.stopped||0)>900&&!recently(r.hitT,2400)){if(!r.f.lump&&lumps<2&&crowd.merge(r.f))lumps++}
     else if(r.f.lump)crowd.restore(r.f)}
   /* dress a few newcomers a frame, so a crowd arriving at once never stalls one */
   {let n=0;for(const r of remotes.values())if(r.redress){r.redress=false;equipFigure(r.f,r.eq);if(++n>=3)break}}
@@ -2438,7 +2451,7 @@ function frame(now){
   pl.g.position.set(ex+.5,py,ey+.5);pRot=lerpAng(pRot,P.dir,Math.min(1,dt*14));pl.g.rotation.y=pRot;
   const striking=recently(P.netSwing,P.swDur||0); /* online the server says when you strike */
   if(!works.working('me'))sling(pl,working(striking));
-  poseWalk(pl,walkPhase,walkAmt,false,runAmt);footfall(walkPhase,walkAmt,runAmt);pl.torso.scale.y=1+Math.sin(now/600)*.012;
+  const astride=beasts.mounted(myId);poseWalk(pl,walkPhase,astride?0:walkAmt,false,astride?0:runAmt);if(!astride)footfall(walkPhase,walkAmt,runAmt);pl.torso.scale.y=1+Math.sin(now/600)*.012;
   if(striking&&!P.path.length)poseFight(pl,weaponKind(S.eq8[0]),(now-P.swing)/P.swDur,pRot,S.eq8[6]);
   if(P.act?.type==='fight'&&!P.path.length)poseFight(pl,wb(),P.swing?(now-P.swing)/P.swDur:2,pRot,S.eq8[6]);
   const atWork=poseOwnWork(now,dt,!P.path.length&&pDist<.004&&Math.hypot(ex-P.x,ey-P.y)<.08,striking);
@@ -2493,7 +2506,9 @@ function frame(now){
   fadeRoofs(dt,ex+.5,py,ey+.5);
   if(cullNow||frameN%10===0){cull();cullNow=false}
   placeSun();
+  beasts.frame(now,dt,[[myId,pl,pRot,pDist,beasts.saddle()],...[...remotes.values()].map(r=>[r.id,r.f,r.rot,r.rd||0,null])]);
   const inside=roofAt(P.x,P.y)?1:0;lantern.position.set(ex+.5+Math.sin(yaw)*.9,py+2.5,ey+.5+Math.cos(yaw)*.9);lantern.intensity=Math.max(NIGHT*1.35*(1+.5*gloom),inside*.7);
+  {const b=beasts.light(myId);lantern.distance=b?b.reach:10;if(b){lantern.intensity*=b.k;if(b.at)lantern.position.set(b.at.x,b.at.y+1.3,b.at.z)}}
   sky.position.set(camT.x,0,camT.z);skyDome.position.set(camT.x,0,camT.z);
   horizon.update(camT.x,camT.z,scene.fog.far);ambient.update(camT.x,camT.z,py,now,NIGHT);
   const hurt=S.hp<maxHp()*.3&&S.hp>0?.5+Math.sin(now/250)*.25:(now<P.hitT?0:Math.max(0,1-(now-P.hitT)/350)*.6);
@@ -2530,6 +2545,7 @@ function pointer(now,at,fill,edge,label){const[tx,ty]=at,dd=Math.hypot(tx-P.x,ty
     else if(!on){let vx=sx-cw/2,vy=sy-ch/2;if(behind){vx=-vx;vy=-vy}const a=Math.atan2(vy,vx),r=Math.min(cw,ch)/2-34,[px,py2]=clearSpot(cw/2+Math.cos(a)*Math.min(r*1.4,cw/2-30),Math.min(floor-30,ch/2+Math.sin(a)*Math.min(r,ch/2-30)),48,18,30);
       og.save();og.translate(px,py2);og.rotate(a);og.beginPath();og.moveTo(16,0);og.lineTo(-8,-11);og.lineTo(-3,0);og.lineTo(-8,11);og.closePath();og.fill();og.stroke();og.restore();og.font='800 11px Manrope';og.lineWidth=3;og.strokeText(Math.round(dd)+'m',px,py2+20);og.fillText(Math.round(dd)+'m',px,py2+20)}}
 function overlayRest(now,ex,ey,py){
+  beasts.bars(og,now,sid=>{const m=srvMons.get(sid);if(!m)return null;const w=m.walker||m;return proj(w.x+.5,gh(w.x,w.y)+1.9,w.y+.5)});
   for(const m of marks){const a=1-(now-m.t)/600;if(a<=0)continue;const p=proj(m.x+.5,gh(m.x,m.y)+.05,m.y+.5);if(!p)continue;og.globalAlpha=a;og.strokeStyle=m.c;og.lineWidth=2.5;og.beginPath();og.ellipse(p[0],p[1],14*(1.4-a*.4),7*(1.4-a*.4),0,0,7);og.stroke();og.globalAlpha=1}
   while(marks.length&&now-marks[0].t>600)marks.shift();
   og.font='700 12px Manrope,system-ui';
@@ -2630,7 +2646,7 @@ function openCtx(t,cx,cy){const r=$('view').getBoundingClientRect(),o=[];
   for(const[gid,g]of lying)o.push([`Take <span class="ob">${esc(I[g.k].n)}</span>${g.q>1?' ×'+g.q:''}${g.hidden?' <small>(filtered)</small>':''}`,()=>{if(cheb(P.x,P.y,t.tx,t.ty)<=1)takeGround(gid);else{walkTo(t.tx,t.ty);pendingPick={x:t.tx,y:t.ty,gid}}}]);
   for(const[,g]of lying.slice(0,1))o.push([`Examine <span class="ob">${esc(I[g.k].n)}</span>`,()=>msg(examine({id:g.k,n:g.q}))]);
   if(t.rp){const at=[`Attack <span class="np">${esc(t.rp.name)}</span>`,()=>duel(t.rp)],look=[`Inspect <span class="np">${esc(t.rp.name)}</span>`,()=>inspect(t.rp)];o.push(...(attackable(t.rp)?[at,look]:[look,at]),...magicUI.menu(t.rp));if(NET.online)o.push([`Trade with <span class="np">${esc(t.rp.name)}</span>`,()=>{NET.trade('request',{target:t.rp.id})}],[`Report <span class="np">${esc(t.rp.name)}</span>`,()=>reportPlayer(t.rp.name,t.rp.id)],[`${muted.has(t.rp.name.toLowerCase())?'Unmute':'Mute'} <span class="np">${esc(t.rp.name)}</span>`,()=>setMute(t.rp.name,!muted.has(t.rp.name.toLowerCase()))]);if(NET.online&&count('revel_cracker'))o.splice(o.length-1,0,[`Pull a cracker with <span class="np">${esc(t.rp.name)}</span>`,()=>revel.offer(t.rp.id,'revel_cracker')]);if(NET.online&&count('yule_cracker'))o.splice(o.length-1,0,[`Pull a Yuletide Cracker with <span class="np">${esc(t.rp.name)}</span>`,()=>revel.offer(t.rp.id,'yule_cracker')]);if(fair.open&&count('snowball_sack'))o.splice(o.length-1,0,[`Pelt <span class="np">${esc(t.rp.name)}</span> with a snowball`,()=>NET.fair('throw',{target:t.rp.id})])}
-  else if(t.m){const d=MD[t.m.k];o.push([`Attack <span class="mo">${esc(d.n)}</span> (level ${d.lvl})`,()=>doMon(t.m)],[`Examine <span class="mo">${esc(d.n)}</span>`,()=>msg(MEX[t.m.k]||BOSS_LOOK[t.m.k]?.text)])}
+  else if(t.m){const d=MD[t.m.k];o.push(...beasts.monsterMenu(t.m.srv,t.m.k),[`Attack <span class="mo">${esc(d.n)}</span> (level ${d.lvl})`,()=>doMon(t.m)],[`Examine <span class="mo">${esc(d.n)}</span>`,()=>msg(beasts.examine(t.m.k)||MEX[t.m.k]||BOSS_LOOK[t.m.k]?.text)])}
   else if(t.o){const nm=t.o.t==='npc'?`<span class="np">${esc(npcName(t.o))}</span>`:`<span class="ob">${esc(label(t.o))}</span>`;o.push([t.o.t==='npc'?`Talk to ${nm}`:nm,()=>{setHint(label(t.o));interact(t.tx,t.ty,t.o)}],[`Examine`,()=>msg(t.o.t==='sanct'?SANCTX[t.o.k]||'Old stone.':t.o.t==='npc'?`${npcName(t.o)}, a resident of ${t.o.home||'Hollowmere'}.`:(t.o.t==='revel'?REVEX[t.o.k]:t.o.t==='works'?unlockMap.get(t.o.k)?.examine:OEX[t.o.t])||'Nothing interesting.')])}
   if(doorAt.has(id(t.tx,t.ty)))o.push([`Open the ${doorAt.get(id(t.tx,t.ty)).gate?'gate':'door'}`,()=>doorWalk(doorAt.get(id(t.tx,t.ty)))]);
   o.push(['Walk here',()=>walkTo(t.tx,t.ty)],['Cancel',()=>{}]);
@@ -2683,7 +2699,8 @@ function debugFigure(name){const r=name?[...remotes.values()].find(r=>r.name===n
 /* every shot and spell now in the air or bursting */
 const debugFlights=()=>[...projectiles.map(p=>({look:p.look,spell:false,t0:p.t0,dur:p.dur,from:p.from.toArray(),to:p.to.toArray(),pos:p.g.position.toArray(),who:p.who})),
   ...spells.slots.filter(s=>s.live).map(s=>({look:s.el,spell:true,t0:s.t0,dur:s.dur,from:s.from.toArray(),to:s.to.toArray(),pos:s.g.position.toArray(),bursting:s.burst.visible,who:s.who}))];
-globalThis.HOLLOWMERE_DEBUG={marks:()=>markers?.marked(),drawn:()=>[walker.x,walker.y],screen:(x,y,h)=>proj(x+.5,gh(x,y)+h,y+.5),look:(y,p,d)=>{yaw=y;pitch=p;dist=d},bursts:()=>spells.hits.filter(h=>h.live).map(h=>({kind:h.kind,t0:h.t0,at:h.mesh.position.toArray()})),splats:()=>splats.map(s=>({t:s.t,d:s.d,me:!!s.me})),figure:debugFigure,
+globalThis.HOLLOWMERE_DEBUG={beast:()=>beasts.state(),beastSend:(a,o)=>NET.beast(a,o),
+  wild:k=>[...srvMons].filter(([,m])=>m.k===k&&!m.dead).map(([sid,m])=>({sid,x:m.x,y:m.y,d:cheb(P.x,P.y,m.x,m.y)})).sort((a,b)=>a.d-b.d)[0]??null,attackWild:sid=>{const m=srvMons.get(sid);if(m)doMon(m)},marks:()=>markers?.marked(),drawn:()=>[walker.x,walker.y],screen:(x,y,h)=>proj(x+.5,gh(x,y)+h,y+.5),look:(y,p,d)=>{yaw=y;pitch=p;dist=d},bursts:()=>spells.hits.filter(h=>h.live).map(h=>({kind:h.kind,t0:h.t0,at:h.mesh.position.toArray()})),splats:()=>splats.map(s=>({t:s.t,d:s.d,me:!!s.me})),figure:debugFigure,
   /* what someone is seen to be working at: the server's word, and whether their figure is posed to it */
   work:name=>{const id=name?[...remotes.values()].find(r=>r.name===name)?.id:'me',i=works.info(id);return{skill:i?.skill??null,tool:i?.tool??null,posed:works.working(id)}},slot:k=>S.inv.findIndex(x=>x&&x.id===k),flights:debugFlights,swung:name=>(name?[...remotes.values()].find(r=>r.name===name)?.swingT:P.netSwing)||0,
   swingLength:name=>(name?[...remotes.values()].find(r=>r.name===name)?.swingDur:P.swDur)||0,remotes:()=>[...remotes.values()].map(r=>({name:r.name,x:r.x,y:r.y,id:r.id,level:r.clvl,eq:r.eq,holding:!!r.f.weapon&&r.f.weapon.visible,struck:!!r.swingT,foe:attackable(r)})),zone:()=>({danger:!!S.danger,level:S.deepLevel||0}),
@@ -2916,6 +2933,7 @@ function duel(rp){if(!S.danger){setHint(rp.name);msg(`You can only fight other p
 function onGame(p){
   if(revel.packet(p))return;
   if(fair.packet(p))return;
+  if(beasts.packet(p))return;
   if(magicUI.packet(p))return;
   if(p.t==='travel'){travel={seen:p.seen,until:Date.now()+p.ms};render();return}
   if(p.t==='zone'){setZone(p.danger,p.level);render();return}
@@ -2997,7 +3015,7 @@ function worldOk(w){let done=null;try{done=sessionStorage.getItem('hm_reload')}c
   setTimeout(async()=>{await NET.resume();NET.connect(handlers)},wait*1000);return false}
 let inSession=false;
 const handlers={game:onGame,
-  welcome(w){lostVeil(false);if(!worldOk(w))return;if(!inSession){inSession=true;msgs.length=0;renderChat()}forgetServerView();revel.reset();fair.reset();magicUI.reset();beltUI.reset();deedsUI.reset();renownUI.reset();wardenUI.reset();keptIds.clear();rung.clear();myId=w.playerId;myName=w.name;myRole=w.role||'player';const ab=$('adminbtn');if(ab)ab.style.display=(myRole==='admin'||myRole==='moderator')?'':'none';watchReports(myRole==='admin'||myRole==='moderator');S.mode=w.mode||'wayfarer';S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');goOnlineMons();if(w.y<WG.deepwildY)gate.crossed();lineY0=null;if(S.mode!=='wayfarer')msg(`You play as ${S.mode==='lone_hearth'?'a':'an'} ${MODEN[S.mode]}.`,'lv');NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';const ls=$('lsrv');if(ls){ls.className='srv on';ls.querySelector('b').textContent='Online'}msg(`Connected to the Wyrdmere server as ${w.name}.`,'lv');if(w.look){myLook=w.look;setMyFigure(lookToFig(myLook))}else if(!lookAsked){lookAsked=true;askLook=true/* asked once the story state has arrived */}closeLogin()},
+  welcome(w){lostVeil(false);if(!worldOk(w))return;if(!inSession){inSession=true;msgs.length=0;renderChat()}forgetServerView();revel.reset();fair.reset();magicUI.reset();beltUI.reset();deedsUI.reset();renownUI.reset();wardenUI.reset();beasts.reset();keptIds.clear();rung.clear();myId=w.playerId;myName=w.name;myRole=w.role||'player';const ab=$('adminbtn');if(ab)ab.style.display=(myRole==='admin'||myRole==='moderator')?'':'none';watchReports(myRole==='admin'||myRole==='moderator');S.mode=w.mode||'wayfarer';S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');goOnlineMons();if(w.y<WG.deepwildY)gate.crossed();lineY0=null;if(S.mode!=='wayfarer')msg(`You play as ${S.mode==='lone_hearth'?'a':'an'} ${MODEN[S.mode]}.`,'lv');NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';const ls=$('lsrv');if(ls){ls.className='srv on';ls.querySelector('b').textContent='Online'}msg(`Connected to the Wyrdmere server as ${w.name}.`,'lv');if(w.look){myLook=w.look;setMyFigure(lookToFig(myLook))}else if(!lookAsked){lookAsked=true;askLook=true/* asked once the story state has arrived */}closeLogin()},
   tick(t){const ox=P.x,oy=P.y;P.x=t.you[0];P.y=t.you[1];S.energy=t.you[2]/100;
     if(P.path.length){const here=id(P.x,P.y),k=P.path.indexOf(here);if(k>=0)P.path=P.path.slice(k+1);else if(P.x!==ox||P.y!==oy){}}
     if(P.x!==ox||P.y!==oy)face(P.x,P.y);

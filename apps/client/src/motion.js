@@ -7,9 +7,9 @@
 /** A tick's worth of walking is spread over this much more than a tick, so a late tick finds it still moving. */
 const CUSHION = 1.15;
 /** A jump of more tiles than this in one go is a teleport, not a walk. */
-const JUMP = 2;
+const JUMP = 4;
 /** Further behind than this (a hidden tab, a stalled connection) and it is caught up at once. */
-const BEHIND = 6;
+const BEHIND = 10;
 
 export function makeFollower(x, y, tickMs) {
   let points = [], tx = x, ty = y, speed = 0;
@@ -49,6 +49,6 @@ export function routeOn(world) {
   return (ax, ay, bx, by) => {
     if (Math.max(Math.abs(bx - ax), Math.abs(by - ay)) === 1 && world.canStep(ax, ay, bx - ax, by - ay)) return [[bx, by]];
     const path = world.findPath(ax, ay, (x, y) => x === bx && y === by, 80, true);
-    return path && path.length <= 3 ? path.map((i) => [i % world.W, Math.floor(i / world.W)]) : [[bx, by]];
+    return path && path.length <= 5 ? path.map((i) => [i % world.W, Math.floor(i / world.W)]) : [[bx, by]];
   };
 }

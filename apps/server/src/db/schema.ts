@@ -6,7 +6,7 @@ import { doublePrecision, bigint, bigserial, boolean, check, index, integer, jso
 export const roleEnum = pgEnum('account_role', ['player', 'moderator', 'admin']);
 export const emailPurposeEnum = pgEnum('email_token_purpose', ['verify', 'reset']);
 export const modeEnum = pgEnum('character_mode', ['wayfarer', 'lone_hearth', 'emberbound']);
-export const containerEnum = pgEnum('item_container', ['inventory', 'bank', 'equipment']);
+export const containerEnum = pgEnum('item_container', ['inventory', 'bank', 'equipment', 'mount']);
 
 export const accounts = pgTable('accounts', {
   id: serial('id').primaryKey(),
@@ -378,3 +378,9 @@ export const characterTaleFacts = pgTable('character_tale_facts', {
   subject: text('subject').notNull(),
   at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [primaryKey({ columns: [t.characterId, t.kind, t.subject] })]);
+
+/** Tamed beasts: who a character owns, which is ridden and which follows, and the mount's stamina (engine/beastStore.ts). */
+export const characterBeasts = pgTable('character_beasts', {
+  characterId: integer('character_id').primaryKey().references(() => characters.id, { onDelete: 'cascade' }),
+  data: jsonb('data').$type<Record<string, unknown>>().notNull(),
+});

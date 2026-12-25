@@ -5,8 +5,8 @@ import { characters, characterSkills, itemSlots, tradeHeld } from '../db/schema.
 import { audit } from '../lib/audit.js';
 import { addToInventory, clone, emptyContainers, EQUIP_SLOTS, ItemError, type Containers, type Stack } from './logic.js';
 
-type Name = 'inventory' | 'bank' | 'equipment';
-const NAMES: Name[] = ['inventory', 'bank', 'equipment'];
+type Name = 'inventory' | 'bank' | 'equipment' | 'mount';
+const NAMES: Name[] = ['inventory', 'bank', 'equipment', 'mount'];
 /** Item value above which a single change is written to the audit log. */
 const AUDIT_VALUE = 10_000;
 

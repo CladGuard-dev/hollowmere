@@ -6,8 +6,7 @@
 import { readFileSync } from 'node:fs';
 import {
   loadGameData, BREWS, CAPE, CAPE_TRIMMED, COURT_DEED, RENOWN_BY_TIER, MASTERS, CONTRACT_DROPS, MASTER_DROPS, SIGNATURE,
-  WARDEN_BOSSES, UNLOCKS, unlockMap, bulkHandOver,
-} from '@hollowmere/game-data';
+  WARDEN_BOSSES, UNLOCKS, unlockMap, bulkHandOver,, SPECIES, RELIC_DROPS, crateKey } from '@hollowmere/game-data';
 import {
   BALANCE, FAIR_STALL, FAIR_STEPS, MILESTONES, RENOWN_AT, teleportTable, showStat, TICK_MS, DEEPWILD_TELEPORT_MAX_LEVEL,
 } from '@hollowmere/shared';
@@ -114,6 +113,11 @@ export function wikiData() {
   for (const c of game.crops) {
     source(c.produce, 'Farming', `Grown from ${itemLink(c.seed)}, ${skillLink('farming')} level ${c.level}`);
     use(c.seed, 'Planting', `Grows ${itemLink(c.produce)} at ${skillLink('farming')} level ${c.level}`);
+  }
+  const RELIC_BOSS = Object.fromEntries(Object.entries(RELIC_DROPS).map(([boss, id]) => [id, boss]));
+  for (const s of SPECIES) {
+    if (RELIC_BOSS[s.speciesId]) source(crateKey(s.speciesId), 'Dropped by', `${monsterLink(RELIC_BOSS[s.speciesId])} (very rarely)`);
+    else source(crateKey(s.speciesId), 'Taming', `A tamed ${esc(s.name)}, crated at ${skillLink('taming')} level ${s.tamingLevelReq}`);
   }
   const STATION = {
     furnace: 'a furnace', anvil: 'an anvil', range_or_fire: 'a range or fire', ground: 'the open ground', pack: 'your pack', altar: 'an arcane altar', loom: 'a loom', shrine: 'an elemental shrine', relicforge: 'a Relicforge in the Sanctum', pestle: 'your pestle and mortar',

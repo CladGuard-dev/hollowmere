@@ -53,6 +53,8 @@ export const ClientPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('revel'), seq, action: z.enum(['give', 'lever', 'burst', 'gift']), item: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40).optional(), qty: z.union([z.number().int().min(1).max(2_147_483_647), z.literal('all')]).optional(), id: id.optional() }),
   /** The Solstice Fair: tap something at the fair, buy at its stall, use a festive item, throw a snowball. */
   z.object({ t: z.literal('fair'), seq, action: z.enum(['tap', 'buy', 'use', 'throw', 'lamp']), key: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40).optional(), target: id.optional() }),
+  /** The beasts (engine/beasts.ts). `id` is an owned beast, `target` a wild one, `slot` a pack or saddlebag slot. */
+  z.object({ t: z.literal('beast'), seq, act: z.enum(['open', 'throw', 'mount', 'dismount', 'summon', 'dismiss', 'ride', 'box', 'unbox', 'release', 'saddle', 'unsaddle', 'stow', 'take', 'fetch']), id: z.number().int().min(1).max(1_000_000).optional(), target: id.optional(), slot: z.number().int().min(0).max(27).optional() }),
   /** A Warden Master or the Bounty Ledger. */
   z.object({ t: z.literal('warden'), seq, act: z.enum(['open', 'take', 'cancel', 'skip', 'block', 'unblock', 'buy', 'stow', 'unstow', 'coat', 'claim', 'travel']), master: z.string().regex(/^[a-z_]+$/).max(20).optional(), key: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40).optional() }),
   /** Ask a player beside you to pull a Revel Cracker, or answer such a request. */
@@ -90,6 +92,12 @@ export const ServerPacket = z.discriminatedUnion('t', [
   }),
   /** A player changed their appearance; rebuild their figure with this look. */
   z.object({ t: z.literal('look'), id, look: lookSchema }),
+  /** A player's own beasts and what is on the mount. */
+  z.object({ t: z.literal('beasts'), list: z.array(z.tuple([z.number().int(), z.string()])), mount: z.number().int().nullable(), companion: z.number().int().nullable(), mounted: z.boolean(), stamina: z.number().int(), saddle: z.string().nullable(), cargo: z.array(z.tuple([z.number().int(), z.string(), z.number().int()])), kennel: z.number().int(), fetch: z.boolean() }),
+  /** What a player in view is riding and what follows them, by species id. */
+  z.object({ t: z.literal('steed'), id, mount: z.string().nullable(), pet: z.string().nullable() }),
+  /** A wild beast's Tame Window: open for `ticks` more, or shut at 0. */
+  z.object({ t: z.literal('tamewindow'), npc: id, ticks: z.number().int(), caught: z.boolean().default(false) }),
   z.object({ t: z.literal('clevel'), id, lvl: z.number().int().min(3).max(999) }),
   /**
    * What a player in view is wearing: item keys by equipment slot. Sent when they come into view (if they

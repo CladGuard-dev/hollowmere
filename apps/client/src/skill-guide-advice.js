@@ -4,7 +4,7 @@
 // `st` is { level(skill), inv: Map(item -> qty), worn: [8 item keys or null], bank: Map | null, belt: [item keys], style }.
 // `find(spec)` says where the nearest of something is: { safe: {x,y} | null, wild: {x,y} | null }.
 import { TICK_MS, GATHER_TICKS, STATION_TICKS, gatherChance, lightChance, burnChance, hitChance, maxHit, defenceRoll, combatXp, teleportXp, TELEPORT_XP_MS, plantXp, round2, swingScale, xpRate } from '@hollowmere/shared';
-import { unlockMap } from '@hollowmere/game-data';
+import { unlockMap, SPECIES } from '@hollowmere/game-data';
 import { TOOL_SKILL, STYLE_NAME, GATHER_SKILLS, nodeSpec, stationSpec, STATION_NAME } from './skill-guide-data.js';
 
 const HOUR = 3_600_000;
@@ -310,6 +310,19 @@ export function makeAdvisor(data, find) {
       step: { do: 'fight', npc: 'field_rat', text: 'Speak to Warden Garrick in Thistlecombe, take a contract and hunt what he names' } };
   }
 
+  function beasts(st, skill) {
+    const at = st.level('taming');
+    const s = [...SPECIES].reverse().find((x) => x.npcKey && x.tamingLevelReq <= at && x.tier === 1 && (skill !== 'companion' || x.companionRole)) ?? SPECIES[0];
+    const title = { taming: `Tame a ${s.name}`, riding: 'Ride a tamed mount', companion: 'Walk with a companion' }[skill];
+    const text = {
+      taming: `Carry a tether, wear a ${s.name} below 35% of its health, then throw while its amber bar shows`,
+      riding: 'Tame a Pack Mule, saddle it, then mount it and travel',
+      companion: 'Tame a beast that can be a companion, summon it, then fight or gather beside it',
+    }[skill];
+    const npc = skill === 'riding' ? 'moor_mule' : s.npcKey;
+    return { title, xp: { taming: 'XP for every beast caught', riding: 'XP by the distance ridden', companion: 'XP from what you do together' }[skill], place: placed({ mon: npc }), step: { do: 'fight', npc, text } };
+  }
+
   /** What is really paid at your level: the data gives the full figure and the server scales it (balance.ts). */
   function advise(skill, st) {
     const a = advice(skill, st), rate = xpRate(skill, st.level(skill));
@@ -320,6 +333,7 @@ export function makeAdvisor(data, find) {
     if (GATHER_SKILLS.includes(skill)) return gathering(st, skill);
     if (skill === 'farming') return farming(st);
     if (skill === 'wardenry') return wardenry();
+    if (['taming', 'riding', 'companion'].includes(skill)) return beasts(st, skill);
     if (['attack', 'strength', 'defence', 'hitpoints', 'ranged', 'magic'].includes(skill)) return combat(st, skill);
     return processing(st, skill);
   }
