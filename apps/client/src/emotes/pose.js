@@ -1,7 +1,7 @@
 // What the figure does for each emote. Called after the figure has been stood and posed for the frame, so
 // every joint starts from rest and nothing has to be put back but the few things listed in `release`.
 // Points are in the figure's own space: +z ahead, +y up, the right hand on +x. THREE is the global r128.
-import { HEAD_Y, SHOULDER_Y, shoulderX } from '../models/figure.js';
+import { HEAD_Y, HIP_Y, SHOULDER_Y, shoulderX } from '../models/figure.js';
 import { solveArm, holdAlong, HAND } from '../models/gear/grip.js';
 import { plant } from '../models/gear/stance.js';
 import { PROPS, dropProp } from './props.js';
@@ -115,10 +115,10 @@ const POSES = {
   LANTERN_SWEEP(f, st, t, s, w) {
     const k = ramp(t, 0.16, 0.86) * 2 - 1; // across, from the left to the right
     const x = 0.14 + k * 0.42, z = 0.5 - Math.abs(k) * 0.1;
-    // a lantern already worn is the one that is swung, in the hand that wears it
+    // a lantern already worn is swung in the hand that wears it; it hangs from the fist by its ring
     const i = st.ownLantern ? 0 : 1, hx = st.ownLantern ? -x : x;
     hand(f, i, hx, 1.52 - Math.abs(k) * 0.05, z, w, 1, -1, -0.2);
-    if (!st.ownLantern) aim(f, 1, held(st, f, 'lantern', 1), Math.sin(s * 4.5) * 0.14, 1, Math.cos(s * 3.7) * 0.08);
+    aim(f, i, held(st, f, 'lantern', i), Math.sin(s * 4.5) * 0.14, 1, Math.cos(s * 3.7) * 0.08);
     st.lamp = [hx, 1.34, z + 0.03];
     f.head.rotation.y = k * 0.45 * w;
     f.g.rotation.y += k * 0.3 * w;
@@ -158,6 +158,12 @@ const POSES = {
     hand(f, 1, 0.56 - high * 0.2, 1.5 + high * 0.46, 0.1 + high * 0.1, w, 1, -0.8, -0.3);
     hand(f, 0, -0.56, 1.2, -0.08, w, 1, -1, -0.4);
     f.head.rotation.x -= 0.2 * high * w;
+    if (!f.cape) {
+      const cloak = loose(st, f, 'cloak'), flare = Math.sin(spin * Math.PI) + 0.45 * high;
+      cloak.position.set(0, 1.44 - 0.07 * w, -0.03);
+      cloak.scale.set(1 + flare * 0.5, 1 - flare * 0.08, 0.75 + flare * 0.55);
+      cloak.rotation.x = flare * 0.1;
+    }
     const sigil = loose(st, f, 'sigil');
     sigil.position.set(0, 0.05 + 0.07 * w, 0);
     sigil.rotation.y = -s * 1.7;
@@ -178,11 +184,24 @@ const POSES = {
 };
 
 /** The state of one figure's emote. `bare` is whether the head is uncovered, so a hat may be lent. */
-export function newPose(id, bare, ownLantern = false) { return { id, props: new Map(), hatted: !bare, ownLantern, spark: null, lamp: null }; }
+export function newPose(id, bare, ownLantern = false) { return { id, props: new Map(), hatted: !bare, ownLantern, stowed: false, spark: null, lamp: null }; }
+
+/** Empties the off hand so it covers nothing. A worn lantern goes on the belt instead, still lit. */
+function stow(f, st) {
+  st.stowed = true;
+  const bare = { ...f.wearing };
+  delete bare.offhand;
+  f.dress(bare);
+  if (!st.ownLantern || st.id === 'LANTERN_SWEEP') return; // the sweep takes it in the hand
+  const lamp = loose(st, f, 'lantern');
+  lamp.position.set(-0.23, HIP_Y + 0.09, 0.09);
+  lamp.scale.setScalar(0.72);
+}
 
 export function poseEmote(f, st, t, seconds) {
   init();
   const w = ramp(t, 0, 0.14) * (1 - ramp(t, 0.86, 1));
+  if (!st.stowed && f.wearing?.offhand) stow(f, st);
   if (f.weapon) f.weapon.visible = false;
   if (f.whip) f.whip.mesh.visible = false;
   POSES[st.id]?.(f, st, t, seconds, w, f.g.rotation.y);
@@ -192,6 +211,7 @@ export function poseEmote(f, st, t, seconds) {
 export function releasePose(f, st) {
   for (const p of st.props.values()) dropProp(p);
   st.props.clear();
+  if (st.stowed) { st.stowed = false; f.dress(f.wearing); }
   if (f.weapon) f.weapon.visible = true;
   if (f.whip) f.whip.mesh.visible = true;
   for (let i = 0; i < 2; i++) f.arms[i].sh.position.set((i ? 1 : -1) * shoulderX(f.female), SHOULDER_Y, 0);

@@ -8,9 +8,12 @@ export function makeMotes(scene, tex) {
     s.visible = false; scene.add(s);
     return { s, age: 1, life: 1, v: [0, 0, 0], g: 0, size: 0.1 };
   });
-  let next = 0;
+  let next = 0, seen = 0;
   return {
-    add(at, colour, { size = 0.1, life = 0.8, v = [0, 0, 0], spread = 0, g = 0, strength = 1 } = {}) {
+    /** On the low setting: half as many motes, each larger so it still reads on a small screen. */
+    lite: false,
+    add(at, colour, { size = 0.1, life = 0.8, v = [0, 0, 0], spread = 0, g = 0, strength = 1, keep = false } = {}) {
+      if (this.lite) { if (!keep && seen++ % 2) return; if (!keep) size *= 1.6; }
       const p = pool[next++ % pool.length], r = () => (Math.random() - 0.5) * 2;
       p.age = 0; p.life = life * (0.75 + Math.random() * 0.5); p.g = g; p.size = size; p.strength = strength;
       p.v = v.map((x) => x + r() * spread);
@@ -44,7 +47,7 @@ export const VFX = {
   },
   LANTERN_ARC(m, st, t, at) {
     if (!st.lamp || t < 0.1 || t > 0.9) return;
-    m.add(at(...st.lamp), 0xffb44a, { size: 0.85, life: 0.09, strength: 0.4 });
+    m.add(at(...st.lamp), 0xffb44a, { size: 0.85, life: 0.09, strength: 0.4, keep: true });
     if (Math.random() < 0.35) m.add(at(...st.lamp), 0xffc870, { size: 0.09, life: 0.7, spread: 0.08, strength: 0.7 });
   },
   ELEMENTAL_MOTES(m, st, t, at) {

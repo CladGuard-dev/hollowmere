@@ -4,7 +4,10 @@ import { newPose, poseEmote, releasePose } from './pose.js';
 
 const SIZE = 120, SS = 2;
 /** Where in each emote the picture is taken, and how the figure is turned for it. */
-const MOMENT = { TIP_HAT: [0.5, 0.35], HEARTH_WAVE: [0.4, 0], SHRUG_BOG: [0.5, 0], COIN_FLIP: [0.46, -0.5], CHECK_LEDGER: [0.55, -0.55], WHET_BLADE: [0.5, -0.2], BREW_TOAST: [0.6, -0.25], LANTERN_SWEEP: [0.6, -0.15], CHALK_MARK: [0.72, -1.15], WARDEN_SALUTE: [0.5, -0.3], RELIC_KNEEL: [0.55, -0.85], CHRONICLE_FLOURISH: [0.8, 0.5], SOLSTICE_JINGLE: [0.52, 0] };
+const MOMENT = { TIP_HAT: [0.5, 0.35], HEARTH_WAVE: [0.4, 0], SHRUG_BOG: [0.5, 0], COIN_FLIP: [0.26, -0.5], CHECK_LEDGER: [0.55, -0.55], WHET_BLADE: [0.5, -0.2], BREW_TOAST: [0.6, -0.25], LANTERN_SWEEP: [0.6, -0.15], CHALK_MARK: [0.76, -0.45], WARDEN_SALUTE: [0.5, -0.3], RELIC_KNEEL: [0.55, -0.85], CHRONICLE_FLOURISH: [0.8, 0.5], SOLSTICE_JINGLE: [0.52, 0] };
+
+/** [across, up, half the width seen] */
+const CLOSE = { COIN_FLIP: [-0.02, 1.38, 0.28], CHALK_MARK: [-0.17, 1.05, 0.34] };
 
 export function makeEmoteIcons({ renderer, figure, done }) {
   const made = new Map();
@@ -34,9 +37,12 @@ export function makeEmoteIcons({ renderer, figure, done }) {
     poseEmote(f, st, t, id === 'HEARTH_WAVE' ? 0.15 : id === 'SOLSTICE_JINGLE' ? 0.1 : t * 2.5);
     f.g.rotation.y += turn;
     // coin, sigil and tally at their best; the figure's own head and shoulders fill the frame
-    const low = id === 'CHALK_MARK' || id === 'RELIC_KNEEL' ? 0.34 : id === 'COIN_FLIP' ? -0.1 : id === 'CHRONICLE_FLOURISH' ? 0.06 : 0;
-    s.cam.position.set(0, 1.45 - low + 0.5, 4);
-    s.cam.lookAt(0, 1.45 - low, 0);
+    // the coin and the chalk are shown close up, as in the picture: the hand and what it is doing
+    const close = CLOSE[id], low = id === 'RELIC_KNEEL' ? 0.34 : id === 'CHRONICLE_FLOURISH' ? 0.06 : 0;
+    const [cx, cy, half] = close ?? [0, 1.45 - low, 0.55];
+    s.cam.left = s.cam.bottom = -half; s.cam.right = s.cam.top = half; s.cam.updateProjectionMatrix();
+    s.cam.position.set(cx, cy + 0.5, 4);
+    s.cam.lookAt(cx, cy, 0);
     const meshes = [];
     f.g.traverse((c) => { if (c.isMesh && c.material?.vertexColors) { meshes.push([c, c.material]); c.material = s.mat; } });
     s.scene.add(f.g);

@@ -126,6 +126,19 @@ try {
   check(ids.every((i) => seen.includes(i)), `another player saw all of them (${seen.length})`);
   await watcher.context().close();
 
+  // quickbind: put one in slot 4, then play it with its key
+  const idle = async (p) => { await p.waitForFunction(() => !HOLLOWMERE_DEBUG.emotes().active.some(([k]) => k === 'me'), null, { timeout: 30_000 }); await sleep(1800); };
+  const playing = (p, id) => p.waitForFunction((id) => HOLLOWMERE_DEBUG.emotes().active.some(([k, e]) => k === 'me' && e === id), id, { timeout: 30_000 });
+  await pc.click('.em-grid [data-em=CHRONICLE_FLOURISH]');
+  await idle(pc);
+  await pc.click('.em-binds [data-bind="3"]');
+  check((await pc.locator('.em-info').innerText()).includes('Slot 4'), 'the chosen emote takes quickbind slot 4');
+  await pc.evaluate(() => document.activeElement?.blur());
+  await pc.keyboard.press('Shift+Digit4');
+  await playing(pc, 'CHRONICLE_FLOURISH');
+  check(true, 'Shift+4 plays it');
+  await idle(pc);
+
   // slash commands, and walking cuts an emote short
   await pc.fill('#chatin', '/wave');
   await pc.press('#chatin', 'Enter');
@@ -150,13 +163,29 @@ try {
   await phone.screenshot({ path: `${OUT}/phone_playing.png` });
   await phone.locator('#emotebtn').tap();
   check(!(await phone.locator('.em-grid').count()), 'the button closes the tab again');
+  await idle(phone);
+  const slot = phone.locator('#emoteslots [data-slot="0"]');
+  const sb = await slot.boundingBox();
+  check(sb && sb.width >= 44 && sb.height >= 44, 'the phone has 44 px quickbind slots on screen');
+  await slot.tap();
+  await playing(phone, 'TIP_HAT');
+  check(true, 'tapping a slot plays it with the tab shut');
+  await idle(phone);
+  const clear = () => phone.evaluate(() => {
+    const r = (id) => document.getElementById(id).getBoundingClientRect();
+    const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    const s = r('emoteslots');
+    return !hit(s, r('chat')) && !hit(s, r('emotebtn'));
+  });
   await phone.setViewportSize({ width: 360, height: 640 });
   await phone.locator('#emotebtn').tap();
   await sleep(1500);
   await phone.screenshot({ path: `${OUT}/phone_small.png` });
+  check(await clear(), 'the slots lie clear of the chat and the button (phone_small)');
   await phone.setViewportSize({ width: 844, height: 390 });
   await sleep(2500);
   await phone.screenshot({ path: `${OUT}/phone_sideways.png` });
+  check(await clear(), 'the slots lie clear of the chat and the button (phone_sideways)');
 } catch (e) {
   console.error(e.message ?? e);
   failed = true;

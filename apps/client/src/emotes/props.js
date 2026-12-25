@@ -77,6 +77,15 @@ export const PROPS = {
     for (const x of [-0.09, -0.03, 0.03, 0.09]) part(g, 'box', 0xe8e6de, [0.014, 0.24, 0.006], [x, 0, 0], [0, 0, -0.08], true);
     part(g, 'box', 0xe8e6de, [0.3, 0.014, 0.008], [0, 0, 0.006], [0, 0, 0.45], true);
   }),
+  // a cloak lent for the flourish to someone wearing none: it hangs from 0 and opens to the front
+  cloak: make((g) => {
+    const cloth = new THREE.MeshStandardMaterial({ color: new THREE.Color(0x3a2a1c).convertSRGBToLinear(), roughness: 0.9, flatShading: true, side: THREE.DoubleSide });
+    g.userData.mat = cloth;
+    for (const [top, bottom, h, y, m] of [[0.2, 0.42, 0.95, -0.475, cloth], [0.425, 0.432, 0.04, -0.95, mat(0x9a7428)]]) {
+      const c = new THREE.Mesh(new THREE.CylinderGeometry(top, bottom, h, 12, 1, true, Math.PI * 0.5, Math.PI), m);
+      c.position.y = y; g.add(c);
+    }
+  }),
   // the sigil that flares underfoot
   sigil: make((g) => {
     const gold = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xf0b84a).convertSRGBToLinear(), transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
