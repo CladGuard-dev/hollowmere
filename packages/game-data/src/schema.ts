@@ -82,6 +82,8 @@ export const Npc = z.object({
   quest: z.string().optional(),
   /** Ordinary attacks between warned blows. See bosses.ts. */
   slam: z.number().int().positive().optional(),
+  /** What a boss says as it turns vicious, near the end. */
+  cry: z.string().optional(),
 });
 export type Npc = z.infer<typeof Npc>;
 

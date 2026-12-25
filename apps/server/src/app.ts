@@ -26,6 +26,8 @@ import { createTaleStore } from './engine/taleStore.js';
 import { createWriter } from './ai/writer.js';
 import { News } from './engine/news.js';
 import { createNewsStore } from './engine/newsStore.js';
+import { Errands } from './engine/errands.js';
+import { createErrandStore } from './engine/errandStore.js';
 import { createRevelStore } from './engine/revelStore.js';
 import { Fair } from './engine/fair.js';
 import { createFairStore } from './engine/fairStore.js';
@@ -175,6 +177,13 @@ export async function buildApp(cfg: Config) {
   gameplay.tales = tales;
   const news = new News(engine, gameData, createNewsStore(db), createProgressService(db), (detail, message) => app.log.warn(detail, message));
   gameplay.news = news;
+  const storyteller = cfg.ANTHROPIC_API_KEY ? createWriter({ apiKey: cfg.ANTHROPIC_API_KEY, model: cfg.AI_MODEL, dailyCalls: cfg.AI_DAILY_CALLS, warn: (detail, message) => app.log.warn(detail, message) }) : null;
+  const errands = new Errands(gameplay, gameData, createErrandStore(db), storyteller, (text, facts) => tales.keepsTo(text, facts), (detail, message) => app.log.warn(detail, message));
+  gameplay.errands = errands;
+  // made ahead of the first visitor, so that the stories are written by the time anyone reads them
+  const dawn = () => void errands.today().catch((err: unknown) => app.log.warn({ err }, 'the errands were not made'));
+  dawn();
+  const dawning = setInterval(dawn, 10 * 60_000).unref();
   gameplay.fair = new Fair(engine, gameplay, items, gameData, createFairStore(db));
   gameplay.wardenry = new Wardenry(engine, gameplay, items, gameData, createWardenStore(db));
   gameplay.magic = new Magic(engine, gameplay, items, gameData, createMagicStore(db));
@@ -225,6 +234,10 @@ export async function buildApp(cfg: Config) {
 
   registerSupportRoutes(app, tokens, (subject, text, replyTo) => mailer.send(cfg.SUPPORT_EMAIL, subject, text, replyTo));
   registerForumRoutes(app, db, tokens, access, reports, (id, text) => moderation.textRefusal(id, text));
+  app.get('/admin/errands', async (req) => {
+    await staffGuard(tokens, access)(req, 'moderator');
+    return { errands: (await errands.today()).map((r) => ({ home: r.home, item: gameData.itemMap.get(r.item)?.name ?? r.item, story: r.story, ai: r.ai })) };
+  });
   registerModerationRoutes(app, { db, engine, gameplay, items, game: gameData, access, guard: staffGuard(tokens, access), moderation });
   registerScoreRoutes(app, db, gameData.skills);
   const history = createPriceHistory(db, gameplay.market, app.log);
@@ -254,6 +267,8 @@ export async function buildApp(cfg: Config) {
     history.stop();
     await engine.stop();
     await tales.close();
+    clearInterval(dawning);
+    await errands.close();
     await news.idle();
     mailer.close();
     redis.disconnect();

@@ -241,7 +241,7 @@ export function wikiData() {
       box: [['Combat level', n.combatLevel], ['Hitpoints', n.hitpoints], ['Highest hit', n.maxHit], ['Attacks with', cap(n.attackStyle)], ['Attack speed', secs(n.attackSpeedTicks)], ...(n.weakness ? [['Weak to', `${cap(n.weakness)} magic`]] : []), ...(n.resist ? [['Resists', `${cap(n.resist)} magic`]] : []), ['Comes back after', secs(n.respawnTicks)]],
       spot: m && !m.under && m.spots[0] ? [m.spots[0].x, m.spots[0].y] : null,
       body: section('Where to find it', ul(where))
-        + (n.slam ? '<p>It warns you before its heaviest blow: step off the tile you are standing on and it misses.</p>' : '')
+        + (n.slam ? '<p>It marks the ground before its heaviest blows: get off the marks and they miss. Some cover one tile, some nine. It learns a style you keep to, so change your attack when it says so. Near the end it turns faster and harder.</p>' : '')
         + section('What it drops', table(['Item', 'How many', 'How often'], n.drops.map((d) => [itemLink(d.item), qty(d.min, d.max), chance(d.chance)])))
         + section('Extra spoils on a contract', table(['Item', 'How many', 'How often'], (CONTRACT_DROPS[n.key] ?? []).map((d) => [itemLink(d.item), qty(d.min, d.max), chance(d.chance)])))
         + section('Quests', ul(inQuests.map((q) => questLink(q.id))))

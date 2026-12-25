@@ -396,9 +396,17 @@ async function staffLog(mine: number) {
   await page(null);
 }
 
+/* ---------- Today's errands ---------- */
+async function errands(mine: number) {
+  const d = await get<{ errands: { home: string; item: string; story: string; ai: boolean }[] }>('/admin/errands');
+  if (mine !== screen) return;
+  main.innerHTML = `<a class="back" href="#more">‹ More</a><h1>Today's day work</h1><p class="dim">The same for every player. New ones at midnight UTC.</p>${d.errands.map((e) => `<div class="thread"><b>${esc(e.item)} for ${esc(e.home)}</b><p>${esc(e.story)}</p><p class="dim">${e.ai ? 'Written by AI' : 'Pre-written'}</p></div>`).join('')}`;
+}
+
 /* ---------- More ---------- */
 function more() {
   main.innerHTML = `<h1>More</h1><p class="sub">Signed in as ${esc(session.name)} (${esc(role)}).</p>
+    <h3>The world</h3>${card('Today\'s day work', 'Read what players are told', '›', '', '#errands')}
     <h3>Moderate</h3>${card('Forum threads', 'Lock or delete', '›', '', '#threads')}${role === 'admin' ? card('Staff log', 'Everything staff have done', '›', '', '#log') : ''}
     <h3>Go to</h3>${card('Play the game', 'The quick staff panel is under Admin', '›', '', '/play')}${card('Forum', 'Read, post and report', '›', '', '/forum')}${card('Server status', 'What players see', '›', '', '/status')}
     <h3>On your phone</h3><p class="dim">Use your browser's "Add to Home Screen" to open this page like an app.</p>
@@ -421,7 +429,7 @@ async function route() {
     }
     $('tabs').hidden = false;
     const at = tab === 'player' ? 'players' : tab;
-    const lit = at === 'threads' || at === 'log' ? 'more' : at;
+    const lit = at === 'threads' || at === 'log' || at === 'errands' ? 'more' : at;
     document.querySelectorAll('#tabs a').forEach((a) => (a.getAttribute('href') === `#${lit}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
     if (at !== 'players') main.className = '';
     if (at === 'players') await players(mine, Number(id ?? 0));
@@ -429,6 +437,7 @@ async function route() {
     else if (at === 'reports') showReports();
     else if (at === 'threads') await threads(mine);
     else if (at === 'log') await staffLog(mine);
+    else if (at === 'errands') await errands(mine);
     else if (at === 'more') more();
     else await today(mine);
     scrollTo(0, 0);

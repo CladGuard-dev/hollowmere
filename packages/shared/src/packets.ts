@@ -43,6 +43,8 @@ export const ClientPacket = z.discriminatedUnion('t', [
   /** Speak to someone about a deed: take it on, or finish a step that is a conversation or a hand-over. With no id, only asks for the journal again. */
   /** Open Your Tale: asks for the pages, and for today's to be written if something has earned it. */
   z.object({ t: z.literal('tale'), seq }),
+  /** Today's errands; with `hand`, that one is handed in. `day` is the list the player is looking at. */
+  z.object({ t: z.literal('errands'), seq, hand: z.number().int().min(0).max(2).optional(), day: z.number().int().optional() }),
   /** Whether the town crier may say this character's name. */
   z.object({ t: z.literal('crier'), seq, quiet: z.boolean() }),
   z.object({ t: z.literal('deed'), seq, id: z.string().regex(/^[ETS]\d\d$/).optional() }),
@@ -177,6 +179,7 @@ export const ServerPacket = z.discriminatedUnion('t', [
   /** The Chronicle is finished: who finished it, and every quest they have done, for the closing scene. */
   z.object({ t: z.literal('tale'), title: z.string(), writing: z.boolean(), pages: z.array(z.object({ id: z.number().int(), body: z.string(), ai: z.boolean(), at: z.number() })) }),
   z.object({ t: z.literal('crier'), quiet: z.boolean() }),
+  z.object({ t: z.literal('errands'), day: z.number(), list: z.array(z.object({ slot: z.number(), title: z.string(), story: z.string(), ai: z.boolean(), home: z.string(), item: z.string(), n: z.number(), have: z.number(), coins: z.number(), xp: z.number(), skill: z.string(), done: z.boolean() })) }),
   z.object({ t: z.literal('finale'), name: z.string(), deeds: z.array(z.string()) }),
   z.object({ t: z.literal('revelChest'), open: z.enum(['chest', 'lever']).optional(), items: z.array(z.tuple([z.string(), z.number().int()])), value: z.number(), min: z.number().int() }),
   /** How the party stands. `ms` is what is left of a countdown, or of the wait before the next party may start. */
