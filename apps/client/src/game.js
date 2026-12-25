@@ -36,7 +36,7 @@ import { makeIconArt } from './icons.js';
 import { dropModel, clearDrop, markRare } from './drops.js';
 import { makeBeltUI } from './belt-ui.js';
 import { makeLootFilter, classify } from './loot-filter.js';
-import { modelMat, ghostMat, moonlight, dye, bake, bladeGeo } from './models/kit.js';
+import { modelMat, ghostMat, moonlight, rimlight, dye, bake, bladeGeo } from './models/kit.js';
 import { creature } from './models/creatures.js';
 import { BOSS_LOOK } from './models/bosses.js';
 import { architecture, LANDMARK } from './models/buildings.js';
@@ -71,6 +71,7 @@ import { makeTrees, shapeKey } from './models/trees.js';
 import { makeOres } from './models/rocks.js';
 import { makeWilds } from './models/wilds.js';
 import { makeAmbient, makeHorizon } from './models/sky.js';
+import { installFog, setMist, groundDetail, translucent, surfaceMaps, waterDetail, waterU, makeReflector, makeContacts, makeHalos } from './gfx.js';
 {
 /* the loading screen says plainly why there will be no game, instead of hanging */
 function noGame(title,text){const l=document.getElementById('load');if(l)l.innerHTML=`<div class="ldin" role="alert"><img class="llogo" src="/site/logo.webp" alt="Wyrdmere"><div class="lframe"><h1>${title}</h1><p>${text}</p><button type="button" onclick="location.reload()">Try again</button> <a href="/">Back to the website</a></div></div>`}
@@ -1179,6 +1180,7 @@ const lin=h=>new THREE.Color(h).convertSRGBToLinear();
 let renderer;try{renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,powerPreference:'high-performance'})}
 catch(e){noGame('This device cannot show the game','Wyrdmere needs 3D graphics (WebGL), and this browser cannot provide them. Try turning on hardware acceleration, updating the browser, or another device.');throw e}
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+installFog(); /* before any material is compiled (gfx.js) */
 iconArt=makeIconArt(renderer);
 skillGuide=makeSkillGuide(skillGuideHost);
 const scene=new THREE.Scene();
@@ -1265,7 +1267,7 @@ const starMat=new THREE.PointsMaterial({color:0xcdd8ee,size:1.7,sizeAttenuation:
 const moonMat=new THREE.MeshBasicMaterial({color:0xdfe8f5,transparent:true,opacity:0,fog:false});
 const moon=new THREE.Mesh(new THREE.CircleGeometry(12,24),moonMat);skyDome.add(moon);
 const moonHalo=new THREE.Mesh(new THREE.CircleGeometry(21,24),new THREE.MeshBasicMaterial({color:0x8fa8cc,transparent:true,opacity:0,fog:false,depthWrite:false}));skyDome.add(moonHalo);
-let envAt=0,envNight=-1,lastClockMin=-1,NIGHT=0;
+let envAt=0,envNight=-1,lastClockMin=-1,NIGHT=0,dayHour=12;
 /* without the composer three fogs AFTER tone mapping, so hand it the finished screen colour */
 const onScreen=(c,e)=>{for(const k of['r','g','b']){const x=c[k]*e;c[k]=Math.pow(clamp(x*(2.51*x+.03)/(x*(2.43*x+.59)+.14),0,1),1/2.2)}return c};
 /* how far into the Deepwild the light believes you are (0 outside, 1 deep), eased so it never snaps */
@@ -1297,6 +1299,9 @@ function updateSkyCycle(){
   if(grade)grade.uniforms.uDeep.value=deep;
   moonlight().value.copy(MOONRIM).multiplyScalar(night*(1+.3*deep)*(useComposer()?1:1.2)); /* figures stay readable (models/kit) */
   winMat.emissiveIntensity=.2+night*1.9;glowMat.color.setRGB(1,.56,.24).multiplyScalar(night*(useComposer()?3.4:1.8));
+  rimlight().value.copy(sun.color).multiplyScalar(.3*(1-night));
+  waterU.uSkyRefl.value.copy(FOGRAW).lerp(skyU.uTop.value,.45);waterU.uCaustic.value=1-night*.85;
+  dayHour=h;
   starMat.opacity=night*.9;moonMat.opacity=night;moonHalo.material.opacity=night*.14;
   moon.position.setFromSphericalCoords(385,Math.PI/2-THREE.MathUtils.degToRad(me),THREE.MathUtils.degToRad(mAz));moonHalo.position.copy(moon.position);
   moon.lookAt(skyDome.position);moonHalo.lookAt(skyDome.position);
@@ -1328,7 +1333,8 @@ let QMODE='auto';try{QMODE=localStorage.getItem('hm_quality')||'auto'}catch(e){}
 /* fog: how far past the camera's focus the haze closes (nothing beyond it is drawn); box: half-width
    of the shadowed square; lod: where trees and rocks drop to their simple shapes */
 const QT={high:{dpr:2,bloom:true,shadow:4096,box:18,fog:68,lod:40,grass:42,motes:260,full:20},medium:{dpr:1.75,bloom:true,shadow:2048,box:15,fog:50,lod:27,grass:30,motes:140,full:14},low:{dpr:1.25,bloom:false,shadow:1024,box:12,fog:38,lod:20,grass:22,motes:0,full:8}};
-let QMOTES=140,cullNow=true;const useComposer=()=>!!(composer&&Q.bloom);
+let QMOTES=140,cullNow=true,surfaces=null; /* normal and roughness maps, medium tier and up */
+const useComposer=()=>!!(composer&&Q.bloom);
 let Q=QT.medium;
 function qTier(){if(QMODE!=='auto')return QMODE;const s=Math.min(innerWidth,innerHeight);const t=s>=760||innerWidth>=1150?2:s>=420?1:0;return['low','medium','high'][Math.max(0,t-eased)]}
 /* On automatic only: a device that cannot keep up is stepped down a tier for the rest of the visit. */
@@ -1341,6 +1347,7 @@ function applyQuality(){Q=QT[qTier()]||QT.medium;QMOTES=Q.motes;cullNow=true;
   [groundTex,stoneTex,roofTex,woodTex].forEach(t=>t.anisotropy=Q.shadow>=4096?8:4);
   renderer.toneMapping=useComposer()?THREE.NoToneMapping:THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.95;
   renderer.outputEncoding=useComposer()?THREE.LinearEncoding:THREE.sRGBEncoding;
+  surfaces?.(Q!==QT.low);
   scene.traverse(o=>{if(o.material)o.material.needsUpdate=true});
   if(typeof resize==='function')resize()}
 applyQuality();
@@ -1428,6 +1435,7 @@ const hFine=(wx,wz)=>hW(wx,wz)+(vn(wx*1.7,wz*1.7,77)-.5)*.06;
 /* the ground is painted a face at a time (models/ground.js); a soft grain lies over the paint */
 const terrainMat=VC({roughness:.97,map:groundTex});
 terrainMat.color.setScalar(1.6); /* the grain averages a shade under white */
+groundDetail(terrainMat);
 const objOn=(x,y)=>inb(x,y)?obj[id(x,y)]:null;
 const burn=(x,z)=>scorch(x,z,WG.deepwildY,vn);
 const ground=makeGround(THREE,{burn,W,H,tl,objAt:objOn,regionAt:(x,y)=>WG.region[clampi(Math.floor(y),0,H-1)*W+clampi(Math.floor(x),0,W-1)],deepwildY:WG.deepwildY,hFine,vn});
@@ -1444,6 +1452,8 @@ const leafMat=VC({roughness:1,envMapIntensity:.45});windify(leafMat,.035,1.1);
     diffuseColor.rgb*=mix(side,top,smoothstep(.55,.85,abs(vLeafN.y)))*2.;}`)}}
 cutaway(leafMat,'leaf');
 const LEAFY=new Set(['ash','oak']);
+translucent(vegMat,.3);translucent(leafMat,.34);
+surfaces=surfaceMaps([[terrainMat,groundTex,1.4,0],[stoneMat,stoneTex,2.6,.55],[woodMat,woodTex,1.8,.45],[roofMat,roofTex,2.4,.4],[thatchMat,thatchTex,2,.2]]);surfaces(Q!==QT.low);
 const emberMat=new THREE.MeshBasicMaterial({vertexColors:true});emberMat.color.setScalar(2.4);
 [rockMat,stdVC,woodMat,stoneMat,roofMat,thatchMat,winMat].forEach(m=>cutaway(m));
 /* warm pools on the ground under windows, lamps and fires: they multiply what is there (so they
@@ -1458,6 +1468,8 @@ function buildGlow(ch){const at=[];
     for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]])if(!inHouse(Math.floor(x+a*.3),Math.floor(z+b*.3))){at.push([x+a*.7,z+b*.7,1.7]);break}
   for(const[x,z]of ch.hearths)at.push([x,z,1.7]);
   for(let y=ch.oz;y<Math.min(H,ch.oz+CH);y++)for(let x=ch.ox;x<Math.min(W,ch.ox+CH);x++){const o=obj[id(x,y)],r=o&&(o.t!=='hearth'||o.lit)&&GLOWR[o.t];if(r)at.push([x+.5,y+.5,r])}
+  ch.lamps=[]; /* where the low tier hangs its halos */
+  for(let y=ch.oz;y<Math.min(H,ch.oz+CH);y++)for(let x=ch.ox;x<Math.min(W,ch.ox+CH);x++)if(obj[id(x,y)]?.t==='lamp')ch.lamps.push([x+.5,hW(x+.5,y+.5)+2.36,y+.92]);
   if(ch.glow){dropInst(ch.glow);ch.glow=null}
   if(!at.length)return;const im=new THREE.InstancedMesh(view(glowGeo),glowMat,at.length);
   at.forEach(([x,z,r],n)=>{_m.compose(_v.set(x-ch.ox,hW(x,z)+.11,z-ch.oz),_q.identity(),_s.set(r,1,r));im.setMatrixAt(n,_m)});ch.glow=im;place(ch,im)}
@@ -1465,6 +1477,7 @@ const grassMat=VC({side:THREE.DoubleSide,roughness:1});windify(grassMat,1.1,0);
 /* a blade has one upward normal for both faces; three flips it on the back face, which drew half
    of all grass as black spikes */
 {const wind=grassMat.onBeforeCompile;grassMat.customProgramCacheKey=()=>'grass';grassMat.onBeforeCompile=(s,r)=>{wind.call(grassMat,s,r);s.fragmentShader=s.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n normal=normalize(vNormal);geometryNormal=normal;')}}
+translucent(grassMat,.3);
 function*buildTerrain(ch){
   const geo=yield*ground.mesh(ch.cx*CH,ch.cz*CH,CH);
   /* paint and normals live on the GPU once drawn; positions stay for taps to hit (a lost context rebuilds every chunk) */
@@ -1599,6 +1612,7 @@ water.material.onBeforeCompile=s=>{Object.assign(s.uniforms,shoreU);s.uniforms.u
     float foam=(1.-smoothstep(.0,.05,abs(sd-.17-wob*.045)))*.6+(1.-smoothstep(.0,.03,abs(sd-.36+wob*.07)))*.2;
     diffuseColor.rgb+=foam*diffuseColor.rgb*1.8;`).replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n reflectedLight.directSpecular*=.1; /* a glint, not a white sheet, when you look into a low sun */')};
 
+waterDetail(water.material);
 const emitters=[],roofs=[];
 function buildHouse(ch,hi){const rect=HOUSES[hi],inf=houseInfo[hi],[x0,y0,x1,y1]=rect,door=houseDoors[hi];
   const feast=inf.kind==='hall',built=feast?{...inf,feast:true,kind:'house',style:'town',wallH:2.7,thatch:false}:inf;
@@ -2302,6 +2316,49 @@ scene.add(ambient.group,horizon.mesh);
 const sanctAir=makeSanctumAir({scene,hemi,sun,renderer,outdoors:[water,seabed,sky,skyDome,ambient.group,horizon.mesh]});
 const warnings=makeWarnings({THREE,scene,height:(x,z)=>hW(x,z)+.04});
 const specUI=makeSpecialButton({host:document.body,onTap:()=>NET.special()});
+/* ---------- lighting that follows what is on screen (gfx.js) ---------- */
+const contacts=makeContacts(scene),halos=makeHalos(scene),reflector=makeReflector(renderer,scene,camera,-.14);
+const girth=new WeakMap(),mistSun=new THREE.Vector3(),mistGlow=new THREE.Color(),_box=new THREE.Box3();
+let mistTop=0,mistThick=-1,wetAt='',wet=false;
+/* how thick the mist lies: heaviest at dawn, then by night, thin at noon; marsh and forest hold it */
+const MIST_BY_HOUR=[[0,.045],[4,.052],[6.2,.095],[7.6,.07],[10,.018],[15,.013],[18.5,.036],[21,.045],[24,.045]];
+const MIST_BY_COUNTRY=[1,1.4,2.3,1,1.25,1.7,1.3,1.2];
+function lighting(now,dt,ex,ey,py){
+  const inside=roofAt(P.x,P.y)||sanctumZone(P.x,P.y);
+  let i=0;while(i<MIST_BY_HOUR.length-2&&dayHour>MIST_BY_HOUR[i+1][0])i++;
+  const[h0,a]=MIST_BY_HOUR[i],[h1,b]=MIST_BY_HOUR[i+1],region=WG.region[clampi(Math.floor(P.y),0,H-1)*W+clampi(Math.floor(P.x),0,W-1)];
+  const want=inside?0:(a+(b-a)*clamp((dayHour-h0)/(h1-h0),0,1))*MIST_BY_COUNTRY[region]*(1+.4*gloom);
+  if(mistThick<0)mistThick=want;
+  mistThick+=(want-mistThick)*Math.min(1,dt*(inside?8:.7));mistTop=mistThick<.001?py:mistTop+(py+.15-mistTop)*Math.min(1,dt*2);
+  mistSun.copy(SUN);mistGlow.copy(sun.color).multiplyScalar((1-NIGHT*.7)*(useComposer()?1:.6));
+  setMist({thick:mistThick,top:mistTop,time:now/1000,sunDir:mistSun,glow:.3*clamp(1-SUN.y*1.2,0,1),colour:mistGlow});
+  contacts.begin();
+  const under=(o,size)=>{const p=o.position;contacts.add(p.x,hW(p.x,p.z),p.z,size)};
+  under(pl.g,1.15);
+  for(const r of remotes.values())if(r.f.g.visible)under(r.f.g,1.15);
+  for(const m of mons)if(m.near&&!m.dead&&m.r.g.visible){let s=girth.get(m.r.g);
+    if(s===undefined){_box.setFromObject(m.r.g);s=clamp(Math.max(_box.max.x-_box.min.x,_box.max.z-_box.min.z)*1.15,.6,4);girth.set(m.r.g,s)}under(m.r.g,s)}
+  for(const g of animObjs)if(g.userData.fig&&g.visible&&g.parent.visible)under(g,1.15);
+  contacts.end();
+  halos.begin();
+  if(!useComposer()){const k=.18+NIGHT*.82;
+    for(const g of animObjs){const u=g.userData,p=g.position;if(!g.visible||!g.parent.visible||Math.abs(p.x-ex)+Math.abs(p.z-ey)>40)continue;
+      if(u.orb){const c=u.orb.material.color,m=.32*k/Math.max(1,c.r,c.g,c.b);halos.add(p.x,p.y+u.orb.position.y,p.z,c.r*m,c.g*m,c.b*m)}
+      else if(u.fire&&u.fl)halos.add(p.x,p.y+.75,p.z,.55*k,.24*k,.07*k)}
+    if(NIGHT>.05)for(const ch of stream.live.values())if(ch.g.visible&&ch.lamps)for(const[x,y,z]of ch.lamps)if(Math.abs(x-ex)+Math.abs(z-ey)<30)halos.add(x,y,z,.5*NIGHT,.29*NIGHT,.1*NIGHT)}
+  halos.end()}
+/* the top tier's water shows what stands over it; only worth a second look at the world when water is about */
+function reflect(){
+  if(Q!==QT.high||!useComposer()){waterU.uReflOn.value=0;return}
+  const here=(P.x>>2)+','+(P.y>>2);
+  if(here!==wetAt){wetAt=here;wet=false;for(let j=-12;j<=12&&!wet;j+=2)for(let i=-12;i<=12;i+=2)if(tl(P.x+i,P.y+j)===1){wet=true;break}}
+  if(!wet){waterU.uReflOn.value=0;return}
+  if(frameN%2&&waterU.uReflOn.value)return; /* every other frame is enough, and halves what it costs */
+  const z=CUT.uCutP.value.z;CUT.uCutP.value.z=10; /* the hole cut to show you belongs to your view, not the water's */
+  const hide=[water,seabed,sky,skyDome,horizon.mesh,ambient.group,contacts.mesh,halos.points];for(const ch of stream.live.values())if(ch.grass)hide.push(ch.grass);
+  if(reflector.render(hide))waterU.uReflOn.value=1;
+  CUT.uCutP.value.z=z}
+
 /* camera and main loop */
 /* Draw only what the haze lets you see, and drop parts too small to make out. Layers rather than
    .visible, so this never fights the code that shows and hides things itself. */
@@ -2493,8 +2550,10 @@ function frame(now){
   const inside=roofAt(P.x,P.y)?1:0;lantern.position.set(ex+.5+Math.sin(yaw)*.9,py+2.5,ey+.5+Math.cos(yaw)*.9);lantern.intensity=Math.max(NIGHT*1.35*(1+.5*gloom),inside*.7);
   sky.position.set(camT.x,0,camT.z);skyDome.position.set(camT.x,0,camT.z);
   horizon.update(camT.x,camT.z,scene.fog.far);ambient.update(camT.x,camT.z,py,now,NIGHT);
+  lighting(now,dt,ex,ey,py);
   const hurt=S.hp<maxHp()*.3&&S.hp>0?.5+Math.sin(now/250)*.25:(now<P.hitT?0:Math.max(0,1-(now-P.hitT)/350)*.6);
   const drawT=performance.now();
+  reflect();
   if(useComposer()){grade.uniforms.uHurt.value=hurt;composer.render()}else renderer.render(scene,camera);
   renderMs=performance.now()-drawT;
   markers?.frame(now);updateProjectiles(now);overlay(now,ex,ey,py);drawMini();requestAnimationFrame(frame)}
