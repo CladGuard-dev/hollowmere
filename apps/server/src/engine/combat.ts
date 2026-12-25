@@ -1,4 +1,4 @@
-import { VIEW_DISTANCE, hitChance, maxHit, defenceRoll, round2, combatXp, hitpointsXp, deepwildCanFight, levelForXp, swingScale, type ServerPacket } from '@hollowmere/shared';
+import { VIEW_DISTANCE, hitChance, maxHit, defenceRoll, round2, combatXp, hitpointsXp, TICK_MS, deepwildCanFight, levelForXp, swingScale, type ServerPacket } from '@hollowmere/shared';
 import type { GameData, Npc } from '@hollowmere/game-data';
 import { AGGRO_RANGE, CHASE_SEARCH, DIRS, LEASH_FROM_SPAWN, WANDER_RANGE, deepwildLevel, hallOf, inDeepwild, inHall, inReach, lineOfSight, spawnMonsters, type Hall, type World } from '@hollowmere/world';
 import type { GameEngine, PlayerState } from './engine.js';
@@ -62,8 +62,10 @@ export interface Monster {
   stunUntil?: number;
   sunderUntil?: number;
   damage: Map<number, number>;
-  /** An Elder that answered a contract kill: gone for good at this tick, or when it falls. */
+  /** An Elder that answered a contract kill, or a creature summoned for an event: gone for good at this tick, or when it falls. */
   until?: number;
+  /** Summoned for an event, and whether it leaves anything behind. */
+  summoned?: { drops: boolean };
 }
 interface Fighter {
   target: number | null;
@@ -124,6 +126,53 @@ export class Combat {
     this.occupied.add(j * this.world.W + i);
     this.file(m);
     return true;
+  }
+  /** Creatures put down for an event, round a square. Returns how many found room. */
+  summon(kind: string, x: number, y: number, count: number, opts: { minutes: number; drops: boolean; hostile: boolean }) {
+    const base = this.game.npcs.find((n) => n.key === kind);
+    if (!base) return 0;
+    // its own key, so that it counts towards no quest and sets off nothing that belongs to the real one
+    const def: Npc = { ...base, key: `event_${kind}`, aggressive: opts.hostile, quest: undefined };
+    let put = 0;
+    for (let r = 1; r <= 8 && put < count; r++) {
+      for (let dy = -r; dy <= r && put < count; dy++) {
+        for (let dx = -r; dx <= r && put < count; dx++) {
+          const i = x + dx, j = y + dy;
+          // every other square, so that they can be told apart and walked between
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || (dx + dy) % 2 || !this.world.passable(i, j) || this.occupied.has(j * this.world.W + i) || this.playerAt(i, j)) continue;
+          const id = this.nextElder++;
+          const m: Monster = { id, def, x: i, y: j, sx: i, sy: j, hp: def.hitpoints, dead: false, respawnAt: 0, target: null, timer: 0, damage: new Map(), until: this.engine.tick + Math.round((opts.minutes * 60_000) / TICK_MS), summoned: { drops: opts.drops } };
+          this.monsters.set(id, m);
+          this.elders.add(id);
+          this.occupied.add(j * this.world.W + i);
+          this.file(m);
+          put++;
+        }
+      }
+    }
+    return put;
+  }
+  private remove(m: Monster) {
+    this.elders.delete(m.id);
+    this.engaged.delete(m);
+    this.occupied.delete(m.y * this.world.W + m.x);
+    this.unfile(m);
+    this.monsters.delete(m.id);
+    for (const f of this.fighters.values()) if (f.target === m.id) f.target = null;
+  }
+  summonedCount() {
+    return [...this.elders].filter((id) => this.monsters.get(id)?.summoned).length;
+  }
+  clearSummoned() {
+    let n = 0;
+    for (const id of this.elders) {
+      const m = this.monsters.get(id);
+      if (!m?.summoned) continue;
+      this.gp.magic?.forget(id);
+      this.remove(m);
+      n++;
+    }
+    return n;
   }
   private get world(): World {
     return this.engine.world;
@@ -642,7 +691,8 @@ export class Combat {
     if (!winner) return;
     this.gp.say(winner, `You defeat the ${m.def.name.toLowerCase()}.`, 'good');
     this.gp.onKill(winner, m);
-    for (const drop of m.def.drops) if (this.rand() < drop.chance) this.gp.spawnGround(drop.item, this.roll(drop.min, drop.max), m.x, m.y, winner.id);
+    if (m.summoned && !m.summoned.drops) return;
+    for (let n = this.gp.events?.dropRolls() ?? 1; n > 0; n--) for (const drop of m.def.drops) if (this.rand() < drop.chance) this.gp.spawnGround(drop.item, this.roll(drop.min, drop.max), m.x, m.y, winner.id);
     this.gp.sanctum?.spoils(m, winner);
   }
 

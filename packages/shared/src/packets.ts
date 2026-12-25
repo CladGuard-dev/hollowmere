@@ -9,6 +9,11 @@ import { PRESET_SLOTS_MAX, lootFilterSchema } from './prefs.js';
 const tile = z.object({ x: z.number().int().min(0).max(4095), y: z.number().int().min(0).max(4095) });
 const id = z.number().int().nonnegative().max(2 ** 31 - 1);
 const seq = z.number().int().nonnegative().max(2 ** 31 - 1);
+/** Weather the owner can bring on, and whether the sun is left to itself. */
+export const WEATHERS = ['clear', 'rain', 'fog', 'storm', 'snow', 'bloodmoon'] as const;
+export const SKIES = ['auto', 'day', 'night'] as const;
+export type Weather = (typeof WEATHERS)[number];
+export type Sky = (typeof SKIES)[number];
 const colour = z.number().int().min(0).max(0xff_ff_ff);
 /** A character's chosen appearance: body, skin, hair and tunic, from the creation screen. */
 export const lookSchema = z.object({ female: z.boolean(), skin: colour, hair: colour, tunic: colour, hairStyle: z.number().int().min(0).max(3), beard: z.boolean() });
@@ -133,6 +138,8 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('objects'), changes: z.array(z.tuple([z.number().int(), z.enum(['depleted', 'ready', 'fire', 'none'])])) }),
   /** Monsters entering view ([id, kind, x, y, hp, maxHp]), moving ([id, x, y]) and leaving view or dying. */
   z.object({ t: z.literal('npcs'), add: z.array(z.tuple([id, z.string(), coord, coord, z.number().int(), z.number().int()])), move: z.array(z.tuple([id, coord, coord])), gone: z.array(id) }),
+  /** The weather and sky the owner has set, and any double XP or drops with the time left. */
+  z.object({ t: z.literal('world'), weather: z.enum(WEATHERS), sky: z.enum(SKIES), xpMs: z.number().int().nonnegative(), dropsMs: z.number().int().nonnegative() }),
   /** Damage seen this tick: [0 = monster | 1 = player, id, damage (0 = miss), hp left]. */
   z.object({ t: z.literal('hits'), list: z.array(z.tuple([z.union([z.literal(0), z.literal(1)]), id, z.number().int(), z.number().int()])) }),
   z.object({ t: z.literal('swings'), list: z.array(z.tuple([z.union([z.literal(0), z.literal(1)]), id, z.union([z.literal(0), z.literal(1)]), id])) }),

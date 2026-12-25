@@ -7,6 +7,7 @@ import * as L from '../items/logic.js';
 import type { Revel } from './revel.js';
 import { RELICBLADES, type Sanctum } from './sanctum.js';
 import type { Fair } from './fair.js';
+import type { WorldEvents } from './events.js';
 import type { Wardenry } from './wardenry.js';
 import type { Magic } from './magic.js';
 import type { Finale } from './finale.js';
@@ -134,6 +135,8 @@ export class Gameplay {
   wardenry?: Wardenry;
   /** The Solstice Fair (engine/fair.ts), where the server has one. */
   fair: Fair | null = null;
+  /** What the owner has switched on (engine/events.ts). */
+  events: WorldEvents | null = null;
   /** Spells, Focus and the rest of the magic (engine/magic.ts), where the server has it. */
   magic: Magic | null = null;
   /** The last quest's hall and cape (engine/finale.ts), once every other quest is in the game. */
@@ -280,7 +283,7 @@ export class Gameplay {
   /** XP for something done: scaled by level (balance.ts), with fractions carried so that small blows still count. */
   async earnXp(p: PlayerState, d: PlayerData, skill: string, amount: number) {
     const key = `${d.characterId}:${skill}`;
-    const due = (this.xpOwed.get(key) ?? 0) + amount * xpRate(skill, this.level(d, skill));
+    const due = (this.xpOwed.get(key) ?? 0) + amount * xpRate(skill, this.level(d, skill)) * (this.events?.xpTimes() ?? 1);
     const whole = Math.floor(due + 1e-9);
     this.xpOwed.set(key, due - whole);
     if (whole > 0) return this.grantXp(p, d, skill, whole);
@@ -2363,6 +2366,16 @@ export class Gameplay {
   }
   combatLevelOf(d: PlayerData) {
     return this.combat.combatLevel(d.xp);
+  }
+
+  summon(kind: string, x: number, y: number, count: number, opts: { minutes: number; drops: boolean; hostile: boolean }) {
+    return this.combat.summon(kind, x, y, count, opts);
+  }
+  summoned() {
+    return this.combat.summonedCount();
+  }
+  clearSummoned() {
+    return this.combat.clearSummoned();
   }
 
   /** Grants XP in order with the player's other item work. */

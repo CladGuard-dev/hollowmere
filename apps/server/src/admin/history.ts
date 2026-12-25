@@ -3,7 +3,7 @@ import type { GameData } from '@hollowmere/game-data';
 
 /** Actions on a person, logged against their account. Items given by /admin/grant are logged against the character. */
 export const PERSON_ACTIONS = ['admin.ban', 'admin.unban', 'admin.role', 'staff.kick', 'staff.give', 'staff.take', 'staff.setlevel', 'staff.mute', 'staff.unmute', 'staff.warn', 'staff.rename', 'staff.move'];
-export const STAFF_ACTIONS = [...PERSON_ACTIONS, 'admin.grant', 'staff.announce', 'staff.chat_rules', 'staff.thread_lock', 'admin.forum.delete_post', 'admin.forum.delete_thread', 'admin.report.handle'];
+export const STAFF_ACTIONS = [...PERSON_ACTIONS, 'admin.grant', 'staff.announce', 'staff.event', 'staff.login_message', 'staff.chat_rules', 'staff.thread_lock', 'admin.forum.delete_post', 'admin.forum.delete_thread', 'admin.report.handle'];
 
 export interface LogData { name?: string; item?: string; qty?: number; skill?: string; level?: number; hours?: number; reason?: string | null; role?: string; text?: string; from?: string; to?: string; locked?: boolean; title?: string; body?: string; slowSeconds?: number; words?: string[] }
 
@@ -26,6 +26,8 @@ export function describe(game: GameData, action: string, d: LogData): string {
     case 'staff.rename': return `Renamed from ${d.from} to ${d.to}`;
     case 'staff.move': return d.to === 'home' ? 'Sent home' : d.to === 'me' ? 'Brought to staff' : 'Staff went to them';
     case 'staff.announce': return `Announced: ${short(d.text)}`;
+    case 'staff.event': return `Event: ${short(d.text)}`;
+    case 'staff.login_message': return d.text ? `Login message: ${short(d.text)}` : 'Login message removed';
     case 'staff.chat_rules': return `Chat rules: slow mode ${d.slowSeconds ? `${d.slowSeconds}s` : 'off'}, ${d.words?.length ?? 0} blocked words`;
     case 'staff.thread_lock': return `${d.locked ? 'Locked' : 'Unlocked'} thread: ${short(d.title)}`;
     case 'admin.forum.delete_post': return `Deleted a post: ${short(d.body)}`;
