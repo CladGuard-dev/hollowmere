@@ -141,7 +141,7 @@ try {
     }
 
     if (ONLY.includes('pets')) {
-      for (const kind of ['ashen_fox', 'glow_moth', 'thornwolf_pup', 'relic_solari']) {
+      for (const kind of ['ashen_fox', 'glow_moth', 'thornwolf_pup', 'relic_solari', 'relic_umbral', 'relic_tempest']) {
         if (screen === 'pc' && kind !== 'thornwolf_pup') continue;
         await stopped(() => {
           place(mule.x, mule.y + 3);
@@ -150,8 +150,44 @@ try {
           roster({ nextId: 2, list: [{ id: 1, s: kind }], mount: null, companion: 1, stamina: 100, fetch: true });
         });
         page = await open(screen);
-        await page.evaluate(() => globalThis.HOLLOWMERE_DEBUG.look(2.6, 0.62, 7));
+        await page.evaluate((d) => globalThis.HOLLOWMERE_DEBUG.look(2.6, 0.62, d), kind.startsWith('relic') ? 6.2 : 7);
         await shot(`${screen}_3_pet_${kind}`);
+        await page.context().close();
+      }
+    }
+
+    // Where the Ride and Throw buttons sit at several sizes: nothing on top of anything, and the player uncovered.
+    if (ONLY.includes('layout') && screen === SCREENS[0]) {
+      await stopped(() => {
+        place(mule.x, mule.y + 3);
+        sql(`DELETE FROM character_deeds WHERE deed = 'E00' AND character_id = ${cid}`);
+        give([['mount', 0, 'saddle_tin', 1]]);
+        roster({ nextId: 2, list: [{ id: 1, s: 'pack_mule' }], mount: 1, companion: null, stamina: 100, fetch: true });
+      });
+      for (const [w, h] of [[360, 640], [360, 740], [390, 844], [430, 932], [844, 390], [1366, 768]]) {
+        const touch = w < 900;
+        page = await open(touch ? 'phone' : 'pc');
+        await page.setViewportSize({ width: w, height: h });
+        await near();
+        await page.waitForSelector('#bride:not([hidden])');
+        await sleep(2500);
+        const seen = await page.evaluate(() => {
+          // the throw button only shows in a fight: hold it open to measure it
+          const t = document.getElementById('bthrow');
+          t.hidden = false; t.querySelector('small').textContent = 'Pack Mule · 70%';
+          const box = (id) => { const e = document.querySelector(id), r = e?.getBoundingClientRect(); return r && r.width && !e.hidden ? [r.left, r.top, r.right, r.bottom] : null; };
+          const out = {};
+          for (const id of ['#bthrow', '#bride', '#emotebtn', '#emoteslots', '#orbs', '#track', '#chat', '#mini']) out[id] = box(id);
+          const D = globalThis.HOLLOWMERE_DEBUG, [x, y] = D.drawn(), v = document.getElementById('view').getBoundingClientRect();
+          const feet = D.screen(x, y, 0), head = D.screen(x, y, 1.9);
+          out.player = [v.left + feet[0] - 24, v.top + head[1], v.left + feet[0] + 24, v.top + feet[1]];
+          return out;
+        });
+        const hit = (a, b) => a && b && a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+        const clashes = [];
+        for (const mine of ['#bthrow', '#bride']) for (const [other, r] of Object.entries(seen)) if (other !== mine && !(mine === '#bride' && other === '#bthrow') && hit(seen[mine], r)) clashes.push(`${mine} on ${other}`);
+        await page.screenshot({ path: `${OUT}/layout_${w}x${h}.png` });
+        console.log(`  ${w}x${h}: ${clashes.join(', ') || 'clear'}`, JSON.stringify(Object.fromEntries(Object.entries(seen).map(([k, r]) => [k, r?.map(Math.round) ?? null]))));
         await page.context().close();
       }
     }
