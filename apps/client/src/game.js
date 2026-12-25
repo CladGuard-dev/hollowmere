@@ -661,6 +661,7 @@ function render(){hud();magicUI?.refresh();$('ptn').textContent=TABN[tab];
   else if(tab==='menu'){panel.innerHTML=`<h3 style="color:var(--ink2)">How to play</h3><p class="muted">Tap the ground to walk. Tap trees, rocks, water, monsters and people to use them; you keep working until you stop. Long-press or right-click anything for more options. Drag to turn the camera, pinch or scroll to zoom, and tap the minimap to walk to that spot.</p>
     ${NET.online?'<p class="muted">To report a player, long-press them or tap their name in chat. Forum posts have a Report button.</p>':''}
     <div class="row" style="margin:8px 0"><button id="obelt" style="min-height:44px">Toolbelt</button><button id="oloot" style="min-height:44px">Loot filter</button><button id="omarks" style="min-height:44px">Ground markers</button><label class="row" style="min-height:44px;margin:0"><input type="checkbox" id="oqbar" ${beltUI.shown()?'checked':''} style="width:22px;height:22px"> Quick bar</label></div>
+    ${NET.online?`<label class="row" style="min-height:44px;margin:0"><input type="checkbox" id="ocrier" ${crierQuiet?'':'checked'} style="width:22px;height:22px"> Let the town crier call my name</label>`:''}
     <div class="row" style="margin:8px 0"><button id="lk">Change look</button><button id="fbtn">Forum</button>${NET.online?`<button id="lo2" class="sel">Log out</button>`:''}</div>
     <div style="margin:8px 0">${[['sound','Sound',SFX.muted?0:SFX.soundVolume],['music','Music',SFX.muted||!SFX.musicOn?0:SFX.musicVolume]].map(([k,n,v])=>`<label class="vol">${n}<input type="range" min="0" max="100" step="5" value="${Math.round(v*100)}" data-vol="${k}"><output>${Math.round(v*100)}%</output></label>`).join('')}</div>
     <div class="row" style="margin:8px 0"><label style="flex:1">Graphics quality <select id="qsel"><option value="auto">Auto (recommended)</option><option value="high">High — best looking</option><option value="medium">Medium</option><option value="low">Low — fastest</option></select></label></div>
@@ -668,6 +669,7 @@ function render(){hud();magicUI?.refresh();$('ptn').textContent=TABN[tab];
     :`<div class="row"><button id="sv">Save now</button><button id="rs">Start over</button></div><p class="muted" id="svm">Progress saves in this browser every 15 seconds.</p>`}`;
     $('lk').onclick=()=>openCreate();
     $('obelt').onclick=()=>beltUI.openPanel();$('oloot').onclick=()=>loot.open();$('omarks').onclick=()=>openMarkers();$('oqbar').onchange=e=>beltUI.setBar(e.target.checked);
+    const oc=$('ocrier');if(oc)oc.onchange=e=>{crierQuiet=!e.target.checked;NET.crier(crierQuiet)};
     $('fbtn').onclick=()=>openForum();
     /* moving a slider up switches that side back on */
     panel.querySelectorAll('[data-vol]').forEach(r=>{r.oninput=()=>{const k=r.dataset.vol,v=r.value/100;r.nextElementSibling.textContent=r.value+'%';if(v&&SFX.muted)SFX.toggle();if(v&&k==='music'&&!SFX.musicOn)SFX.toggleMusic();SFX.setVolume(k,v);soundButtons()};r.onchange=()=>{if(r.dataset.vol==='sound')SFX.coin()}});
@@ -1118,6 +1120,8 @@ function track(){const el=$('track');if(NET.online&&srvQuests){const court=!!srv
 $('track').onclick=e=>{if(e.target.closest('.tw'))jTab='warden';if(e.target.closest('.tq')){jTab='quests';if(NET.online)NET.deed()}tab='quests';document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.t==='quests'));render()};
 let jTab='story';
 const taleUI=makeTale({esc,online:()=>NET.online});
+/* Whether the town crier leaves this character's name out; the server keeps it and says on joining. */
+let crierQuiet=false;
 function journal(){const sub=`<div class="btabs">${[['story','Story'],['tale',taleUI.tab()],['quests','Quests'],['warden','Wardenry'],['tasks','Tasks'],['ach','Achievements'],['clog','Collection']].map(([k,n])=>`<button data-j="${k}" class="${jTab===k?'sel':''}">${n}</button>`).join('')}</div>`;let h='';
   if(jTab==='quests'){h=deedsUI.html()+'<p class="muted">Renown comes only from quests, and opens the rewards below. It is not Favour, which tasks pay.</p>'+renownUI.html()}
   else if(jTab==='warden'){h=wardenUI.html()}
@@ -2975,6 +2979,7 @@ function onGame(p){
   else if(p.t==='warden'){wardenUI.packet(p)}
   else if(p.t==='standing'){deedsUI.standing(p);if(tab==='quests'&&jTab==='quests')render()}
   else if(p.t==='finale')closingScene(p);
+  else if(p.t==='crier'){crierQuiet=p.quiet;if(tab==='menu')render()}
   else if(p.t==='tale'){taleUI.packet(p);if(tab==='quests'&&jTab==='tale')render()}
   else if(p.t==='deeds'){deedsUI.packet(p);track();if(tab==='quests'&&jTab==='quests')render()}
   else if(p.t==='belt'||p.t==='prefs'||p.t==='presets'){beltUI.packet(p);if(p.t==='prefs')loot.load(p.filter);if(p.t!=='presets')render()}
