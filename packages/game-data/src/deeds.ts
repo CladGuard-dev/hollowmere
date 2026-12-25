@@ -484,7 +484,7 @@ export const deeds: z.input<typeof Deed>[] = [
     items: [{ tool: 'axe', label: 'A hatchet' }, { item: 'ash_logs', qty: 6 }],
     steps: [
       { text: 'Chop 6 ash logs', check: { kind: 'stat', stat: 'gather_ash_tree', gte: 6 } },
-      { text: 'Carry 6 ash logs to Hesta the innkeeper in Hollowmere', check: { kind: 'deliver', npc: 'inn', home: 'Hollowmere', items: [{ item: 'ash_logs', qty: 6 }] }, lines: ['That will see us to morning. Mabry kept that hearth forty years. Ask him who lit it before him and watch his face.'] },
+      { text: 'Carry 6 ash logs to Hesta the innkeeper in Hollowmere', check: { kind: 'deliver', npc: 'inn', home: 'Hollowmere', items: [{ item: 'ash_logs', qty: 6 }] }, lines: ['That will see us to morning. Ask Mabry who kept that hearth, and watch his face. He knew her forty years.'] },
     ],
     reward: { xp: [['woodcutting', 200]], coins: 30 },
   },
