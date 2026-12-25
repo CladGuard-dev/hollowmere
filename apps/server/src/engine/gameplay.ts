@@ -12,6 +12,7 @@ import type { Magic } from './magic.js';
 import type { Beasts } from './beasts.js';
 import type { Finale } from './finale.js';
 import type { Tales } from './tales.js';
+import type { News } from './news.js';
 import { createMemoryProgress, type ProgressService } from './progress.js';
 import { createMemoryFarming, type FarmingService } from './farming.js';
 import { createMemoryDeeds, type DeedRow, type DeedService } from './deeds.js';
@@ -147,6 +148,8 @@ export class Gameplay {
   finale: Finale | null = null;
   /** Your Tale (engine/tales.ts). Null in tests that do not need it. */
   tales: Tales | null = null;
+  /** The town crier (engine/news.ts). Null in tests that do not need it. */
+  news: News | null = null;
   /** Keeps the ground and the brokers through a restart. Null in tests and offline tooling. */
   worldStore: WorldStore | null = null;
   private pending = new Set<Promise<unknown>>();
@@ -387,6 +390,7 @@ export class Gameplay {
     await this.beasts?.join(p, d);
     this.sendTravel(p, d);
     await this.finale?.join(p, d);
+    await this.news?.join(p, d);
   }
   /** Whether another player has hit this one in the last few seconds. */
   underAttack(id: number) {
@@ -522,6 +526,7 @@ export class Gameplay {
       }
       // off the player's queue: a page can take a while, and nothing else should wait for it
       case 'tale': return void (this.tales && this.bg(p, this.tales.open(p, d)));
+      case 'crier': return this.news ? this.bg(p, this.queue(p, d, () => this.news!.setQuiet(p, d, pk.quiet))) : undefined;
       case 'renown': return this.bg(p, this.queue(p, d, async () => {
         await Perks.renownAction(this.perkHost(p, d), p, pk.action);
         this.sendPerks(p, d);
@@ -824,6 +829,8 @@ export class Gameplay {
       }
       if (paid === null) return;
       this.bg(p, this.tradeLog.record(item, Math.round(paid / qty), 'bought'));
+      const rose = moved as { to: number } | null;
+      if (rose) this.news?.bought(item, rose.to);
       const name = this.game.itemMap.get(item)?.name.toLowerCase();
       this.say(p, qty > 1 ? `You buy ${qty} × ${name} for ${paid} coins.` : `You buy a ${name} for ${paid} coins.`, 'good');
       this.openShop(p, d);
@@ -2412,7 +2419,10 @@ export class Gameplay {
     const kind = m.def.key.replace(/^elder_/, '');
     this.sanctum?.onKill(p, kind);
     // for the tale: the first time each great thing falls, and any fight walked away from barely alive
-    if ((m.def.quest || kind === 'stone_warden') && !d.counters.get(`kill_${kind}`)) this.tales?.note(d, 'boss', m.def.name);
+    if ((m.def.quest || kind === 'stone_warden') && !d.counters.get(`kill_${kind}`)) {
+      this.tales?.note(d, 'boss', m.def.name);
+      this.news?.bossFelled(d, kind, m.def.name);
+    }
     if (d.hp <= Math.max(3, levelForXp(d.xp.hitpoints ?? 0) / 10)) this.tales?.note(d, 'close', m.def.name);
     this.bg(p, this.bump(p, d, 'kills'));
     this.bg(p, this.bump(p, d, `kill_${kind}`));

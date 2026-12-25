@@ -24,6 +24,8 @@ import { Finale } from './engine/finale.js';
 import { Tales } from './engine/tales.js';
 import { createTaleStore } from './engine/taleStore.js';
 import { createWriter } from './ai/writer.js';
+import { News } from './engine/news.js';
+import { createNewsStore } from './engine/newsStore.js';
 import { createRevelStore } from './engine/revelStore.js';
 import { Fair } from './engine/fair.js';
 import { createFairStore } from './engine/fairStore.js';
@@ -58,6 +60,7 @@ import { CLEAN_EVERY_MS, cleanUp } from './ops/cleanup.js';
 import { createItemService } from './items/service.js';
 import { createAccessCheck } from './auth/access.js';
 import { createReportsService } from './forum/reports.js';
+import { createReportSorter } from './forum/report-sorter.js';
 import { createChatLog } from './forum/chat-log.js';
 import { registerReportRoutes } from './forum/report-routes.js';
 import { audit } from './lib/audit.js';
@@ -129,7 +132,12 @@ export async function buildApp(cfg: Config) {
   const items = createItemService(db, gameData);
   const access = createAccessCheck(db);
   const chatLog = createChatLog();
-  const reports = createReportsService(db, access, chatLog);
+  // a count of its own, so that a flood of reports cannot use up the day's pages, nor the other way round
+  const sorter = cfg.ANTHROPIC_API_KEY ? createReportSorter(db, createWriter({ apiKey: cfg.ANTHROPIC_API_KEY, model: cfg.AI_MODEL, dailyCalls: cfg.AI_DAILY_CALLS, warn: (detail, message) => app.log.warn(detail, message) }), (detail, message) => app.log.warn(detail, message)) : null;
+  const reports = createReportsService(db, access, chatLog, () => sorter?.nudge());
+  // anything filed while the server was down, or before there was a key
+  sorter?.nudge();
+  app.addHook('onClose', async () => { await sorter?.close(); });
   const moderation = createModeration(db);
   // mutes and blocked words are worth having, not worth refusing to start over
   await moderation.load().catch((err: unknown) => app.log.error({ err }, 'mutes and chat rules unreadable'));
@@ -167,6 +175,8 @@ export async function buildApp(cfg: Config) {
   const writer = cfg.ANTHROPIC_API_KEY ? createWriter({ apiKey: cfg.ANTHROPIC_API_KEY, model: cfg.AI_MODEL, dailyCalls: cfg.AI_DAILY_CALLS, warn: (detail, message) => app.log.warn(detail, message) }) : null;
   const tales = new Tales(createTaleStore(db), gameData, writer, (detail, message) => app.log.warn(detail, message));
   gameplay.tales = tales;
+  const news = new News(engine, gameData, createNewsStore(db), createProgressService(db), (detail, message) => app.log.warn(detail, message));
+  gameplay.news = news;
   gameplay.fair = new Fair(engine, gameplay, items, gameData, createFairStore(db));
   gameplay.wardenry = new Wardenry(engine, gameplay, items, gameData, createWardenStore(db));
   gameplay.magic = new Magic(engine, gameplay, items, gameData, createMagicStore(db));
@@ -247,6 +257,7 @@ export async function buildApp(cfg: Config) {
     history.stop();
     await engine.stop();
     await tales.close();
+    await news.idle();
     mailer.close();
     redis.disconnect();
     await closeDb();

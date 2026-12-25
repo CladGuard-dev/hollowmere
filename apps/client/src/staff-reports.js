@@ -6,6 +6,11 @@ const when = (ts) => { const d = new Date(ts); return d.toLocaleDateString([], {
 const CSS = `
 .rlist{display:flex;flex-direction:column;gap:9px;margin-top:6px}
 .rcard{background:#140d07;border:1px solid var(--brass2);border-left:4px solid var(--gold);border-radius:9px;padding:9px 11px;overflow-wrap:anywhere;font-size:14px}
+.rcard.urgent{border-left-color:#c0392b}
+.rcard.low{border-left-color:#8a7a55}
+.rcard .rank{margin:5px 0 0;font-size:13px;color:#b7a27a}
+.rcard .rank b{color:var(--ink2);text-transform:uppercase;letter-spacing:.05em;margin-right:6px}
+.rcard.urgent .rank b{color:#ff8a80}
 .rcard.done{border-left-color:#5a4a30;background:#0f0a06}
 .rcard h4{margin:0 0 2px;font:700 15px Cinzel,serif;color:var(--ink2)}
 .rcard .meta{font-size:12px;color:#b7a27a}
@@ -34,11 +39,13 @@ function card(r) {
   if (open) acts.push(act('handle', 'Mark handled', 'class="sel"'));
   const said = (r.evidence || []).map((l) => `<div><time>${when(l.at)}</time>${l.channel === 'global' ? '[World] ' : ''}${esc(l.text)}</div>`).join('');
   const state = [r.online ? 'online now' : '', r.banned ? 'banned' : '', r.kind === 'post' && !r.postExists ? 'post deleted' : ''].filter(Boolean).join(' · ');
-  return `<article class="rcard${open ? '' : ' done'}" data-id="${r.id}">
+  const rank = open && ['urgent', 'soon', 'low'].includes(r.urgency) ? r.urgency : null;
+  return `<article class="rcard${open ? '' : ' done'}${rank ? ' ' + rank : ''}" data-id="${r.id}">
     <h4>${esc(r.targetName)}</h4>
     <div class="meta">${open ? '<b>Open</b>' : `Handled by ${esc(r.handledByName || 'staff')}, ${when(r.handledAt)}`} · ${r.kind === 'post' ? 'Forum post' : 'Player'}${state ? ' · ' + state : ''}</div>
     <div class="meta">Reported by ${esc(r.reporterName)}, ${when(r.createdAt)}</div>
     <p class="why">${esc(r.reason)}</p>
+    ${rank ? `<p class="rank"><b>${rank}</b>AI: ${esc(r.urgencyWhy || '')}</p>` : ''}
     ${r.note ? `<p class="note">Note: ${esc(r.note)}</p>` : ''}
     ${r.excerpt != null ? `<div class="said"><b>The post as reported</b>${esc(r.excerpt)}</div>` : ''}
     <div class="said"><b>Recent chat by ${esc(r.targetName)}</b>${said || 'Nothing in the last few minutes.'}</div>

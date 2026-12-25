@@ -121,6 +121,9 @@ export const reports = pgTable('reports', {
   handledAt: timestamp('handled_at', { withTimezone: true }),
   handledBy: integer('handled_by').references(() => accounts.id, { onDelete: 'set null' }),
   handledByName: text('handled_by_name'),
+  /** How soon the AI thinks staff should look, and why. Null until sorted; it decides nothing. */
+  urgency: text('urgency').$type<'urgent' | 'soon' | 'low'>(),
+  urgencyWhy: text('urgency_why'),
 }, (t) => [index('reports_reporter_post_idx').on(t.reporterId, t.postId), index('reports_open_idx').on(t.id).where(sql`${t.handledAt} IS NULL`), index('reports_reporter_target_idx').on(t.reporterId, t.targetId)]);
 
 /** Player-to-player listings on the Grand Trade Exchange board: items held in escrow
@@ -384,3 +387,13 @@ export const characterBeasts = pgTable('character_beasts', {
   characterId: integer('character_id').primaryKey().references(() => characters.id, { onDelete: 'cascade' }),
   data: jsonb('data').$type<Record<string, unknown>>().notNull(),
 });
+
+/** What the town crier has cried. `key` makes each thing news once; the name is looked up when told. */
+export const worldNews = pgTable('world_news', {
+  id: serial('id').primaryKey(),
+  kind: text('kind').notNull(),
+  key: text('key').notNull().unique(),
+  subject: text('subject').notNull(),
+  characterId: integer('character_id').references(() => characters.id, { onDelete: 'set null' }),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('world_news_at_idx').on(t.at)]);
