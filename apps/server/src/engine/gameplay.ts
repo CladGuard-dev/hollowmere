@@ -2267,7 +2267,7 @@ export class Gameplay {
   }
   /** Whether this may be made here and now; says why, and answers null, when it may not. */
   private makeable(p: PlayerState, d: PlayerData, key: string) {
-    let r = this.game.recipes.find((x) => x.key === key && (['anvil', 'pack', 'altar', 'loom', 'shrine', 'relicforge'].includes(x.station) || unlockMap.has(x.station)));
+    let r = this.game.recipes.find((x) => x.key === key && (['anvil', 'pack', 'altar', 'loom', 'shrine', 'relicforge', 'hearth'].includes(x.station) || unlockMap.has(x.station)));
     if (!r || !r.output) return this.say(p, "You can't make that.", 'bad'), null;
     if (r.station === 'relicforge') {
       const at = this.nearbyObject(p, 'sanct'), god = RELICBLADES[r.output.item];
@@ -2288,6 +2288,7 @@ export class Gameplay {
     }
     if (r.station === 'anvil' && this.nearbyObject(p, 'anvil') === null && !this.standIn(p, d, 'anvil')) return this.say(p, 'You need to be next to an anvil.', 'bad'), null;
     if (r.station === 'altar' && this.nearbyObject(p, 'altar') === null) return this.say(p, 'You need to be at an arcane altar.', 'bad'), null;
+    if (r.station === 'hearth' && !this.byFire(p)) return this.say(p, 'You need to be beside a cooking range or a lit fire.', 'bad'), null;
     if (r.station === 'loom' && this.nearbyObject(p, 'loom') === null && !this.standIn(p, d, 'loom')) return this.say(p, 'You need to be at a loom.', 'bad'), null;
     if (r.station === 'shrine') {
       const at = this.nearbyObject(p, 'shrine');
@@ -2306,11 +2307,20 @@ export class Gameplay {
       for (const i of r.inputs) L.removeFromInventory(c, i.item, i.qty);
       L.addToInventory(this.game, c, r.output!.item, r.output!.qty);
     }, () => {
-      const verb = works?.kind === 'belt' ? 'grind' : works ? 'make' : r.station === 'anvil' || r.station === 'relicforge' ? 'forge' : r.station === 'altar' ? (r.key.startsWith('inscribe') ? 'inscribe' : r.key.startsWith('socket') ? 'socket the orb and make' : 'split off') : r.station === 'shrine' ? 'charge' : r.station === 'loom' ? 'weave' : r.skill === 'fletching' ? 'carve' : r.output!.item === 'blank_orb' ? 'cut' : 'stitch';
+      const verb = works?.kind === 'belt' ? 'grind' : works ? 'make' : r.station === 'anvil' || r.station === 'relicforge' ? 'forge' : r.station === 'altar' ? (r.key.startsWith('inscribe') ? 'inscribe' : r.key.startsWith('socket') ? 'socket the orb and make' : 'split off') : r.station === 'shrine' ? 'charge' : r.station === 'loom' ? 'weave' : r.station === 'hearth' ? (r.skill === 'cooking' ? 'cook' : 'fire') : r.skill === 'herblore' ? 'brew' : r.skill === 'fletching' ? 'carve' : r.output!.item === 'blank_orb' ? 'cut' : 'stitch';
       this.say(p, `You ${verb} ${/^[aeiou]/i.test(out.name) ? 'an' : 'a'} ${out.name}.`, 'good');
       this.bg(p, this.bump(p, d, `make_${r.key}`));
       return this.earnXp(p, d, r.skill, r.xp);
     });
+  }
+  /** Beside (or on) a cooking range or a fire that is burning. */
+  private byFire(p: PlayerState) {
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (!this.world.inBounds(p.x + dx, p.y + dy)) continue;
+      const tile = (p.y + dy) * this.world.W + p.x + dx;
+      if (this.fires.has(tile) || this.objectAt(tile)?.t === 'range') return true;
+    }
+    return false;
   }
   /** A quest's workplace that serves as an ordinary station, beside the player and earned. */
   private standIn(p: PlayerState, d: PlayerData, as: 'anvil' | 'loom') {

@@ -25,10 +25,10 @@ export function nodeSpec(n) {
 export function stationSpec(r) {
   // quest workplaces have no marker to lead to: the journal says where they are
   if (r.station === 'pack' || r.station === 'ground' || unlockMap.has(r.station)) return null;
-  if (r.station === 'range_or_fire') return { t: 'range' };
+  if (r.station === 'range_or_fire' || r.station === 'hearth') return { t: 'range' };
   return r.station === 'shrine' ? { t: 'shrine', k: r.shrine } : { t: r.station };
 }
-export const STATION_NAME = { furnace: 'a furnace', anvil: 'an anvil', range_or_fire: 'a cooking range or your own fire', ground: 'any open ground', pack: 'anywhere, from your pack', altar: 'an arcane altar', loom: 'a loom', shrine: 'an elemental shrine',
+export const STATION_NAME = { furnace: 'a furnace', anvil: 'an anvil', range_or_fire: 'a cooking range or your own fire', hearth: 'a cooking range or a lit fire, from your pack', ground: 'any open ground', pack: 'anywhere, from your pack', altar: 'an arcane altar', loom: 'a loom', shrine: 'an elemental shrine',
   ...Object.fromEntries(UNLOCKS.filter((u) => u.kind === 'station' || u.kind === 'belt').map((u) => [u.key, `${u.label.replace(/^The/, 'the')}, once its quest is done`])) };
 
 const MATERIALS = { metal: METALS, wood: WOODS, hide: HIDES, fabric: FABRICS };
@@ -50,6 +50,7 @@ export function makeGuideData(GD, teleports = []) {
   const recipeName = (r) => {
     const out = r.output?.item;
     if (r.station === 'ground') return `Light ${low(r.inputs[0].item)}`;
+    if (r.station === 'hearth') return `${r.skill === 'cooking' ? 'Cook' : r.key.startsWith('render') ? 'Render' : r.key.startsWith('boil') ? 'Boil' : r.key.startsWith('blow') ? 'Blow' : 'Burn'} ${low(r.key.startsWith('render') ? r.inputs[0].item : out)}`;
     const verb = { furnace: 'Smelt', anvil: 'Forge', range_or_fire: 'Cook', loom: 'Weave', shrine: 'Charge', altar: 'Socket' }[r.station]
       ?? (r.skill === 'fletching' ? 'Fletch' : r.tool === 'chisel' ? 'Cut' : 'Stitch');
     return `${verb} ${low(out)}`;

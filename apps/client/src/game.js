@@ -698,8 +698,8 @@ function itemMenu(i){const s=S.inv[i];if(!s)return;const d=I[s.id];
   if(NET.online){const o=[];const sup=d.gd?.look?.piece==='potion';if(d.gd?.heal||d.heal||d.gd?.potion)o.push([sup?'Drink':'Eat',()=>{SFX.eat();NET.item(i,'eat')}]);
     if(d.gd?.equip)o.push([d.gd.equip.slot==='weapon'?'Wield':'Wear',()=>{SFX.equip();NET.item(i,'equip')}]);
     if(GD.recipes.some(r=>r.station==='ground'&&r.inputs.some(x=>x.item===s.id)))o.push(['Light',()=>NET.item(i,'light')]);
-    const pack=GD.recipes.filter(r=>r.station==='pack'&&r.inputs.some(x=>x.item===s.id));
-    if(pack.length){const skills=new Set(pack.map(r=>r.skill));o.push([skills.has('herblore')?'Brew…':skills.has('fletching')&&skills.has('crafting')?'Craft / Fletch…':skills.has('fletching')?'Fletch…':'Craft…',()=>openPackCraft(s.id)])}
+    const pack=GD.recipes.filter(r=>(r.station==='pack'||r.station==='hearth')&&r.inputs.some(x=>x.item===s.id));
+    if(pack.length){const skills=new Set(pack.map(r=>r.skill));o.push([skills.has('cooking')?'Prepare…':skills.has('herblore')?'Brew…':skills.has('fletching')&&skills.has('crafting')?'Craft / Fletch…':skills.has('fletching')?'Fletch…':'Craft…',()=>openPackCraft(s.id)])}
     {const use=k=>()=>NET.fair('use',{key:k}),F={soul_wick:'Light',cider_vial:'Coat staff orb',candy_wrap:fair.state?.candy?'Unwrap staff':'Wrap staff',frostbeard_hood:'Unhook beard',frostbeard_cap:'Hook on beard'};if(F[s.id])o.push([F[s.id],use(s.id)]);
       const m=magicUI.useLabel(s.id);if(m)o.push([m,()=>NET.magic('use',{slot:i})]);
       if(s.id==='snowball_sack')o.push(['Throw',()=>msg('Tap a Frost Imp to pelt it, or long-press a player and choose Pelt.')])}
@@ -907,10 +907,10 @@ function recipeRow(r){const out=r.output?ensureItem(r.output.item):null,ready=re
 function bindRecipes(){box.querySelectorAll('[data-make]').forEach(b=>b.onclick=()=>{if(!NET.online)return msg('That is available when playing online.','bad');SFX.craft();NET.make(b.dataset.make)})}
 /* a tool a finished quest put on the belt: its recipes are made from the pack like any other */
 function onBelt(key){const u=unlockMap.get(key);return u?.kind==='belt'&&deedsUI.done(u.deed)}
-function openPackCraft(itemKey){const recipes=GD.recipes.filter(r=>(r.station==='pack'||onBelt(r.station))&&r.inputs.some(x=>x.item===itemKey)).sort((a,b)=>a.level-b.level||a.key.localeCompare(b.key));
+function openPackCraft(itemKey){const recipes=GD.recipes.filter(r=>(r.station==='pack'||r.station==='hearth'||onBelt(r.station))&&r.inputs.some(x=>x.item===itemKey)).sort((a,b)=>a.level-b.level||a.key.localeCompare(b.key));
   ctx='packcraft:'+itemKey;const skills=new Set(recipes.map(r=>r.skill));
-  const title=skills.has('herblore')?'Herblore':skills.has('fletching')&&!skills.has('crafting')?'Fletching':skills.has('crafting')&&!skills.has('fletching')?'Crafting':'Crafting and fletching';
-  dialog(`<h2>${title}</h2><p class="muted">Using ${esc(ensureItem(itemKey).n.toLowerCase())}. The server checks your level, tool and materials.</p><div class="list">${recipes.map(recipeRow).join('')||'<p class="muted">Nothing can be made from that here.</p>'}</div>`,bindRecipes,true)}
+  const title=skills.has('cooking')?'Cooking and fire':skills.has('firemaking')?'Fire and craft':skills.has('herblore')?'Herblore':skills.has('fletching')&&!skills.has('crafting')?'Fletching':skills.has('crafting')&&!skills.has('fletching')?'Crafting':'Crafting and fletching';
+  dialog(`<h2>${title}</h2><p class="muted">Using ${esc(ensureItem(itemKey).n.toLowerCase())}. The server checks your level, tool and materials.${recipes.some(r=>r.station==='hearth')?' Dishes and fire work need a range or a lit fire beside you.':''}</p><div class="list">${recipes.map(recipeRow).join('')||'<p class="muted">Nothing can be made from that here.</p>'}</div>`,bindRecipes,true)}
 function openStation(kind,shrineKind){stationKind=shrineKind||null;ctx='station:'+kind+(shrineKind?':'+shrineKind:'');
   let title='',intro='',recipes=[],tabs='';
   if(kind==='anvil'){title='Anvil';recipes=GD.recipes.filter(r=>r.station==='anvil');
