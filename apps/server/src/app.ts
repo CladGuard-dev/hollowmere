@@ -46,6 +46,9 @@ import { createAdminService } from './admin/service.js';
 import { registerAdminRoutes, staffGuard } from './admin/routes.js';
 import { registerAdminPageRoutes } from './admin/page.js';
 import { createModeration } from './admin/moderation.js';
+import { registerEventRoutes } from './admin/event-routes.js';
+import { WorldEvents } from './engine/events.js';
+import { createEventStore } from './engine/eventStore.js';
 import { registerModerationRoutes } from './admin/moderation-routes.js';
 import { registerForumRoutes } from './forum/routes.js';
 import { registerScoreRoutes } from './site/scores.js';
@@ -185,6 +188,13 @@ export async function buildApp(cfg: Config) {
   dawn();
   const dawning = setInterval(dawn, 10 * 60_000).unref();
   gameplay.fair = new Fair(engine, gameplay, items, gameData, createFairStore(db));
+  const events = new WorldEvents(engine, gameplay, gameData, createEventStore(db));
+  gameplay.events = events;
+  // weather is worth having, not worth refusing to start over
+  await events.start().catch((err: unknown) => app.log.error({ err }, 'world events unreadable'));
+  const eventClock = setInterval(() => void events.tick().catch((err: unknown) => app.log.error({ err }, 'world events tick failed')), 1000);
+  eventClock.unref();
+  app.addHook('onClose', async () => clearInterval(eventClock));
   gameplay.wardenry = new Wardenry(engine, gameplay, items, gameData, createWardenStore(db));
   gameplay.magic = new Magic(engine, gameplay, items, gameData, createMagicStore(db));
   registerAuthRoutes(app, auth, { secureCookies: cfg.NODE_ENV === 'production', loginLimit: cfg.LOGIN_RATE_LIMIT, sameSite: cfg.COOKIE_SAMESITE, clientIp: ipOf });
@@ -239,6 +249,7 @@ export async function buildApp(cfg: Config) {
     return { errands: (await errands.today()).map((r) => ({ home: r.home, item: gameData.itemMap.get(r.item)?.name ?? r.item, story: r.story, ai: r.ai })) };
   });
   registerModerationRoutes(app, { db, engine, gameplay, items, game: gameData, access, guard: staffGuard(tokens, access), moderation });
+  registerEventRoutes(app, { db, game: gameData, engine, access, guard: staffGuard(tokens, access), events });
   registerScoreRoutes(app, db, gameData.skills);
   const history = createPriceHistory(db, gameplay.market, app.log);
   registerMarketRoutes(app, db, gameplay.market, gameData);

@@ -403,6 +403,79 @@ async function errands(mine: number) {
   main.innerHTML = `<a class="back" href="#more">‹ More</a><h1>Today's day work</h1><p class="dim">The same for every player. New ones at midnight UTC.</p>${d.errands.map((e) => `<div class="thread"><b>${esc(e.item)} for ${esc(e.home)}</b><p>${esc(e.story)}</p><p class="dim">${e.ai ? 'Written by AI' : 'Pre-written'}</p></div>`).join('')}`;
 }
 
+/* ---------- World: weather, monsters and events. The owner's alone ---------- */
+interface World {
+  weather: string; weatherUntil: number; sky: string; skyUntil: number; xpUntil: number; dropsUntil: number; fair: string; fairOpen: boolean; motd: string; summoned: number; revel: string;
+  booked: { id: number; at: number; action: Record<string, unknown> & { do: string }; say?: string }[];
+  places: string[]; monsters: { key: string; name: string; level: number }[]; online: { id: number; name: string }[];
+}
+const WEATHER: [string, string][] = [['clear', 'Clear'], ['rain', 'Rain'], ['storm', 'Storm'], ['fog', 'Fog'], ['snow', 'Snow'], ['bloodmoon', 'Blood moon']];
+const DURATIONS: [number, string][] = [[10, '10 minutes'], [30, '30 minutes'], [60, '1 hour'], [180, '3 hours'], [1440, '24 hours']];
+const options = (list: readonly (readonly [string | number, string])[], chosen?: string | number) => list.map(([v, label]) => `<option value="${esc(v)}"${v === chosen ? ' selected' : ''}>${esc(label)}</option>`).join('');
+
+async function world(mine: number) {
+  const d = await get<World>('/admin/world');
+  if (mine !== screen) return;
+  const name = (key: string) => d.monsters.find((m) => m.key === key)?.name ?? key;
+  const describe = (a: World['booked'][number]['action']) => {
+    if (a.do === 'weather') return `Weather: ${WEATHER.find(([k]) => k === a.kind)?.[1]} for ${a.minutes} min`;
+    if (a.do === 'sky') return `${a.kind === 'day' ? 'Day' : a.kind === 'night' ? 'Night' : 'Normal sky'} for ${a.minutes} min`;
+    if (a.do === 'boost') return `Double ${a.kind === 'xp' ? 'XP' : 'drops'} for ${a.minutes} min`;
+    if (a.do === 'spawn') return `${a.count} × ${name(String(a.monster))} in ${a.place}`;
+    if (a.do === 'revel') return 'Revel Hall party';
+    if (a.do === 'fair') return `Fair: ${a.mode}`;
+    return a.do === 'say' ? `Announce: ${a.text}` : 'Clear summoned monsters';
+  };
+  const until = (t: number) => (t ? `until ${when(new Date(t).toISOString())}` : '');
+  const now = [d.weather !== 'clear' ? `${WEATHER.find(([k]) => k === d.weather)?.[1]} ${until(d.weatherUntil)}` : '', d.sky !== 'auto' ? `${d.sky === 'day' ? 'Day' : 'Night'} held ${until(d.skyUntil)}` : '', d.xpUntil ? `Double XP ${until(d.xpUntil)}` : '', d.dropsUntil ? `Double drops ${until(d.dropsUntil)}` : '', d.summoned ? `${d.summoned} summoned monsters about` : '', d.revel !== 'idle' ? 'Revel party under way' : ''].filter(Boolean);
+  main.innerHTML = `<h1>World</h1><h3>Happening now</h3>${now.length ? now.map((t) => card(t, '')).join('') : '<p class="dim">Nothing switched on. The world is as normal.</p>'}
+    <h3>When</h3><label for="at">Leave empty to do it now, or pick a time to book it</label><input id="at" type="datetime-local">
+    <label for="tell">Announce it with (optional)</label><input id="tell" maxlength="200" placeholder="e.g. The hearths gutter.">
+    <label for="long">How long it lasts</label><select id="long">${options(DURATIONS, 30)}</select>
+    <h3>Weather</h3><div class="grid three">${WEATHER.map(([k, label]) => `<button data-weather="${k}"${k === d.weather ? ' class="gold"' : ''}>${label}</button>`).join('')}</div>
+    <h3>Sky</h3><div class="grid three">${[['day', 'Day'], ['night', 'Night'], ['auto', 'Normal']].map(([k, label]) => `<button data-sky="${k}"${k === d.sky ? ' class="gold"' : ''}>${label}</button>`).join('')}</div>
+    <h3>Bonuses</h3><div class="grid"><button data-boost="xp">${d.xpUntil ? 'Stop double XP' : 'Double XP'}</button><button data-boost="drops">${d.dropsUntil ? 'Stop double drops' : 'Double drops'}</button></div>
+    <h3>Monsters</h3><label for="monster">Which</label><select id="monster">${options(d.monsters.map((m) => [m.key, `${m.name} (level ${m.level})`] as const))}</select>
+    <label for="place">Where</label><select id="place">${options([...d.places.map((p) => [p, `In ${p}`] as const), ['me', 'Where I am standing'], ...d.online.map((p) => [`p${p.id}`, `Beside ${p.name}`] as const)])}</select>
+    <label for="count">How many (up to 20)</label><input id="count" type="number" inputmode="numeric" min="1" max="20" value="3">
+    <label class="tick"><input id="drops" type="checkbox"> They drop loot</label><label class="tick"><input id="hostile" type="checkbox"> They attack players on sight</label>
+    <p class="dim">They leave after the time above, one hour at most.</p>
+    <div class="grid"><button id="spawn" class="red">Summon</button><button id="clear">Remove all</button></div>
+    <h3>Events</h3><div class="grid"><button id="revel">Start Revel party</button><button id="shout">Announce only</button></div>
+    <label for="fair">Christmas fair (now ${d.fairOpen ? 'open' : 'shut'})</label><select id="fair">${options([['dates', 'Follows its dates'], ['open', 'Open'], ['shut', 'Shut']], d.fair)}</select>
+    <h3>Booked</h3>${d.booked.map((b) => card(describe(b.action), when(new Date(b.at).toISOString())) + `<button class="undo" data-cancel="${b.id}">Cancel this</button>`).join('') || '<p class="dim">Nothing booked.</p>'}
+    <h3>Login message</h3><label for="motd">Every player sees this when they sign in. Empty for none.</label><textarea id="motd" rows="2" maxlength="200">${esc(d.motd)}</textarea><button id="keepmotd">Save message</button>`;
+
+  const value = (id: string) => $<HTMLInputElement>(id).value;
+  const minutes = () => Number(value('long'));
+  const go = async (action: Record<string, unknown>) => {
+    const at = value('at') ? new Date(value('at')).getTime() : undefined;
+    const r = await send<{ done: string }>('/admin/world', { action, say: value('tell').trim() || undefined, at });
+    toast(r.done);
+    if (mine === screen) { const y = scrollY; await world(mine); scrollTo(0, y); }
+  };
+  const tap = (el: HTMLButtonElement, action: () => Record<string, unknown> | null) => twice(el, 'Tap again', async () => { const a = action(); if (a) await go(a); });
+  main.querySelectorAll<HTMLButtonElement>('[data-weather]').forEach((b) => tap(b, () => ({ do: 'weather', kind: b.dataset.weather, minutes: minutes() })));
+  main.querySelectorAll<HTMLButtonElement>('[data-sky]').forEach((b) => tap(b, () => ({ do: 'sky', kind: b.dataset.sky, minutes: minutes() })));
+  main.querySelectorAll<HTMLButtonElement>('[data-boost]').forEach((b) => tap(b, () => ({ do: 'boost', kind: b.dataset.boost, minutes: b.textContent!.startsWith('Stop') || (b.dataset.boost === 'xp' ? d.xpUntil : d.dropsUntil) ? 0 : minutes() })));
+  tap($<HTMLButtonElement>('spawn'), () => {
+    const count = Number(value('count')), place = value('place');
+    if (!Number.isInteger(count) || count < 1 || count > 20) { toast('Pick 1 to 20.', true); return null; }
+    return { do: 'spawn', monster: value('monster'), count, minutes: Math.min(60, minutes()), drops: $<HTMLInputElement>('drops').checked, hostile: $<HTMLInputElement>('hostile').checked, place: /^p\d+$/.test(place) ? Number(place.slice(1)) : place };
+  });
+  tap($<HTMLButtonElement>('clear'), () => ({ do: 'clear' }));
+  tap($<HTMLButtonElement>('revel'), () => ({ do: 'revel' }));
+  tap($<HTMLButtonElement>('shout'), () => {
+    const text = value('tell').trim();
+    if (!text) { toast('Type the announcement in "Announce it with" first.', true); return null; }
+    $<HTMLInputElement>('tell').value = '';
+    return { do: 'say', text };
+  });
+  $<HTMLSelectElement>('fair').onchange = () => void go({ do: 'fair', mode: value('fair') }).catch((e: unknown) => toast(problem(e), true));
+  main.querySelectorAll<HTMLButtonElement>('[data-cancel]').forEach((b) => twice(b, 'Tap again to cancel it', async () => { await send('/admin/world/cancel', { id: Number(b.dataset.cancel) }); toast('Cancelled.'); if (mine === screen) await world(mine); }));
+  $('keepmotd').onclick = () => void send('/admin/world/login-message', { text: $<HTMLTextAreaElement>('motd').value }).then(() => toast('Saved.'), (e: unknown) => toast(problem(e), true));
+}
+
 /* ---------- More ---------- */
 function more() {
   main.innerHTML = `<h1>More</h1><p class="sub">Signed in as ${esc(session.name)} (${esc(role)}).</p>
@@ -428,12 +501,14 @@ async function route() {
       badge(o.openReports);
     }
     $('tabs').hidden = false;
+    $('worldtab').hidden = role !== 'admin';
     const at = tab === 'player' ? 'players' : tab;
     const lit = at === 'threads' || at === 'log' || at === 'errands' ? 'more' : at;
     document.querySelectorAll('#tabs a').forEach((a) => (a.getAttribute('href') === `#${lit}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
     if (at !== 'players') main.className = '';
     if (at === 'players') await players(mine, Number(id ?? 0));
     else if (at === 'chat') await chat(mine);
+    else if (at === 'world' && role === 'admin') await world(mine);
     else if (at === 'reports') showReports();
     else if (at === 'threads') await threads(mine);
     else if (at === 'log') await staffLog(mine);

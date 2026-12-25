@@ -63,8 +63,24 @@ export class Fair {
     this.check();
   }
 
+  private forced: 'dates' | 'open' | 'shut' = 'dates';
+  /** The owner opens or shuts the fair out of season, or hands it back to its dates. */
+  force(mode: 'dates' | 'open' | 'shut') {
+    this.forced = mode;
+    this.turn();
+  }
+
+  /** Opens or packs up as it should be now, and tells everyone if that changed. */
+  private turn() {
+    if (!this.check()) return;
+    for (const p of this.engine.players.values()) {
+      this.send(p);
+      this.gp.say(p, this.open ? 'Snow is falling: the Solstice Fair has opened in Thistlecombe.' : 'The Solstice Fair has packed up.', 'level');
+    }
+  }
+
   private check() {
-    const open = fairOpen(this.clock());
+    const open = this.forced === 'dates' ? fairOpen(this.clock()) : this.forced === 'open';
     if (open === this.open) return false;
     this.open = open;
     this.engine.world.overlay = open ? this.layout.blocked : null;
@@ -407,10 +423,7 @@ export class Fair {
 
   tick() {
     const now = this.engine.tick;
-    if (now % 100 === 0 && this.check()) for (const p of this.engine.players.values()) {
-      this.send(p);
-      this.gp.say(p, this.open ? 'Snow is falling: the Solstice Fair has opened in Thistlecombe.' : 'The Solstice Fair has packed up for the year.', 'level');
-    }
+    if (now % 100 === 0) this.turn();
     if (!this.open) return;
     if (now % FAIR.IMP_HOP_TICKS === 0 && this.engine.playersWithin(this.layout.arena.x, this.layout.arena.y, VIEW_DISTANCE).length) this.hop(this.imps[Math.floor(this.rand() * this.imps.length)]!);
     for (const [pid, key] of this.walking) {

@@ -178,11 +178,24 @@ export class Revel {
     if (wait > 0 && !staff) return this.gp.say(p, `The winch is still being wound. Try again in ${Math.ceil(wait / 60_000)} min.`, 'bad');
     const value = worth(this.game, this.chest);
     if (value < REVEL.MIN_PARTY_VALUE) return this.gp.say(p, `The chest must hold goods worth ${REVEL.MIN_PARTY_VALUE.toLocaleString('en-GB')} coins before the lever will move. It holds ${value.toLocaleString('en-GB')}.`, 'bad');
+    this.begin(p.name);
+  }
+
+  /** The owner starts a party from the admin page. The goods still come out of the chest. Returns why not, or null. */
+  staffStart() {
+    if (!this.ready) return 'The winch is stuck for the moment. Try again shortly.';
+    if (this.phase !== 'idle') return 'A party is already under way.';
+    if (!this.chest.length) return 'The Revel Hall chest is empty. Put goods in it first.';
+    this.begin('The Wyrdmere team');
+    return null;
+  }
+
+  private begin(by: string) {
     this.phase = 'countdown';
     this.endsAt = this.engine.tick + REVEL.COUNTDOWN_TICKS;
-    this.by = p.name;
+    this.by = by;
     this.lastPartyAt = this.clock();
-    const text = `${p.name} has pulled the lever in the Revel Hall at Hollowmere! Balloons fall in one minute.`;
+    const text = `${by === 'The Wyrdmere team' ? 'The Wyrdmere team have' : `${by} has`} pulled the lever in the Revel Hall at Hollowmere! Balloons fall in one minute.`;
     for (const o of this.engine.players.values()) o.send({ t: 'chat', from: 'Wyrdmere', channel: 'system', text });
   }
 

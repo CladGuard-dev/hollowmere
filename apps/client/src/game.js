@@ -73,6 +73,7 @@ import { makeTrees, shapeKey } from './models/trees.js';
 import { makeOres } from './models/rocks.js';
 import { makeWilds } from './models/wilds.js';
 import { makeAmbient, makeHorizon } from './models/sky.js';
+import { makeWeather } from './weather.js';
 {
 /* the loading screen says plainly why there will be no game, instead of hanging */
 function noGame(title,text){const l=document.getElementById('load');if(l)l.innerHTML=`<div class="ldin" role="alert"><img class="llogo" src="/site/logo.webp" alt="Wyrdmere"><div class="lframe"><h1>${title}</h1><p>${text}</p><button type="button" onclick="location.reload()">Try again</button> <a href="/">Back to the website</a></div></div>`}
@@ -1262,7 +1263,8 @@ const fireLight=new THREE.PointLight(lin(0xff8a3a),0,9,2);scene.add(fireLight);
 /* the pinned quest step: a pale column of light standing on the spot */
 const beacon=new THREE.Group();beacon.visible=false;scene.add(beacon);
 for(const[r,o]of[[.34,.2],[.12,.5]]){const c=new THREE.Mesh(new THREE.CylinderGeometry(r,r,14,12,1,true),new THREE.MeshBasicMaterial({color:lin(0x8fd3ff),transparent:true,opacity:o,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false}));c.position.y=7;beacon.add(c)}
-const lantern=new THREE.PointLight(lin(0xffc890),0,10,1.6);scene.add(lantern); /* the player's own pool of light, so night is never a black screen */
+const lantern=new THREE.PointLight(lin(0xffc890),0,10,1.6);scene.add(lantern);
+const weather=makeWeather(THREE,{view:$('view')});scene.add(weather.group); /* the player's own pool of light, so night is never a black screen */
 
 /* ---------- quality pass 3: a living sky — day cycle, stars, moon, sky-lit water ---------- */
 const DAYMS=24*60*1000; // one full day and night = 24 real minutes, shared by every player (wall-clock phase)
@@ -1294,13 +1296,14 @@ function easeGloom(){const now=performance.now(),dt=Math.min(.1,(now-gloomAt)/10
 /* drains a sky colour towards a cold grey of the same brightness, then darkens it */
 const chill=(c,k,dim)=>{const l=c.r*.3+c.g*.59+c.b*.11;return c.lerp(_gl.setRGB(l*.86,l*.9,l*1.12),k).multiplyScalar(1-dim)};
 function updateSkyCycle(){
-  const nowMs=Date.now(),h=((nowMs%DAYMS)+DAYMS)%DAYMS/DAYMS*24;
+  const nowMs=Date.now(),clock=((nowMs%DAYMS)+DAYMS)%DAYMS/DAYMS*24,h=weather.hour(clock);
   let ki=DAYKEYS.length-2;for(let i=0;i<DAYKEYS.length-1;i++)if(h>=DAYKEYS[i][0]&&h<=DAYKEYS[i+1][0]){ki=i;break}
   const a=DAYKEYS[ki],b=DAYKEYS[ki+1],f=(h-a[0])/Math.max(.0001,b[0]-a[0]),L=i=>a[i]+(b[i]-a[i])*f,night=NIGHT=L(7),exp=L(6);
   const mix=(c,j)=>c.copy(KC[ki][j]).lerp(KC[ki+1][j],f);
   mix(FOGRAW,0);mix(skyU.uTop.value,1);mix(hemi.color,2);mix(hemi.groundColor,3);mix(sun.color,4);skyU.uSunC.value.copy(sun.color).multiplyScalar(1-night);
   const deep=easeGloom(),lit=1-night*.75; /* night is dark enough: the drop fades out with it */
   if(deep){chill(FOGRAW,deep,.34*deep*lit);chill(skyU.uTop.value,deep,.4*deep*lit);sun.color.lerp(COLD,.6*deep);hemi.color.lerp(COLD,.5*deep)}
+  if(weather.kind!=='clear'){weather.tint(FOGRAW,1-night*.45);weather.tint(skyU.uTop.value,.8);if(weather.kind==='bloodmoon')weather.tint(hemi.color,.6)}
   skyU.uHor.value.copy(FOGRAW);scene.fog.color.copy(FOGRAW);if(!useComposer())onScreen(scene.fog.color,exp*1.1);
   /* no bloom or grade on the low tier, and phones live there: give it more light and exposure */
   hemi.intensity=L(5)*(useComposer()?1:1.2+night*.15);renderer.toneMappingExposure=useComposer()?exp:exp*.88;if(grade)grade.uniforms.uExp.value=exp;
@@ -1314,15 +1317,18 @@ function updateSkyCycle(){
     /* a phone screen loses a night this dark: more moon and sky fill the further north */
     const lift=night*Math.min(1,deep*2);sun.intensity*=1+.34*lift;hemi.intensity*=1+.34*lift;
     renderer.toneMappingExposure*=1+.16*lift;if(grade)grade.uniforms.uExp.value=exp*(1+.16*lift)}
+  if(weather.kind!=='clear'){const dim=weather.dim();sun.intensity*=dim;hemi.intensity*=.5+dim*.5;if(weather.kind==='bloodmoon')weather.tint(sun.color,.8)}
   if(grade)grade.uniforms.uDeep.value=deep;
   moonlight().value.copy(MOONRIM).multiplyScalar(night*(1+.3*deep)*(useComposer()?1:1.2)); /* figures stay readable (models/kit) */
   winMat.emissiveIntensity=.2+night*1.9;glowMat.color.setRGB(1,.56,.24).multiplyScalar(night*(useComposer()?3.4:1.8));
-  starMat.opacity=night*.9;moonMat.opacity=night;moonHalo.material.opacity=night*.14;
+  const hidden=weather.kind==='rain'||weather.kind==='storm'||weather.kind==='snow'||weather.kind==='fog';
+  moonMat.color.setHex(weather.kind==='bloodmoon'?0xc2301c:0xdfe8f5);moonHalo.material.color.setHex(weather.kind==='bloodmoon'?0x8a1408:0x8fa8cc);
+  starMat.opacity=hidden?0:night*.9;moonMat.opacity=hidden?0:night;moonHalo.material.opacity=hidden?0:night*(weather.kind==='bloodmoon'?.34:.14);
   moon.position.setFromSphericalCoords(385,Math.PI/2-THREE.MathUtils.degToRad(me),THREE.MathUtils.degToRad(mAz));moonHalo.position.copy(moon.position);
   moon.lookAt(skyDome.position);moonHalo.lookAt(skyDome.position);
   water.material.envMapIntensity=.16+(1-night)*.12;water.material.color.copy(WDAY).lerp(WNIGHT,night);
   if(Math.abs(night-envNight)>.12||nowMs-envAt>(Q===QT.high?15000:Q===QT.medium?30000:60000)){envAt=nowMs;envNight=night;refreshEnv()}
-  const mins=Math.floor(h*60);if(mins!==lastClockMin){lastClockMin=mins;const el=$('wclock');if(el)el.textContent=String(Math.floor(h)).padStart(2,'0')+':'+String(mins%60).padStart(2,'0')}
+  const mins=Math.floor(clock*60);if(mins!==lastClockMin){lastClockMin=mins;const el=$('wclock');if(el)el.textContent=String(Math.floor(clock)).padStart(2,'0')+':'+String(mins%60).padStart(2,'0')}
 }
 
 /* post-processing: bloom + filmic grade (falls back to plain ACES) */
@@ -2319,7 +2325,7 @@ function updateProjectiles(now){
 const ambient=makeAmbient(THREE,{wilds,country:ground.country,deepwildY:WG.deepwildY,hW,openAt:(x,y)=>!objOn(x,y)});
 const horizon=makeHorizon(THREE,{regionAt:(x,y)=>WG.region[clampi(Math.floor(y),0,H-1)*W+clampi(Math.floor(x),0,W-1)],seaAt:(x,y)=>tl(Math.floor(x),Math.floor(y))===1,vn,colour:skyU.uHor});
 scene.add(ambient.group,horizon.mesh);
-const sanctAir=makeSanctumAir({scene,hemi,sun,renderer,outdoors:[water,seabed,sky,skyDome,ambient.group,horizon.mesh]});
+const sanctAir=makeSanctumAir({scene,hemi,sun,renderer,outdoors:[water,seabed,sky,skyDome,ambient.group,horizon.mesh,weather.group]});
 const warnings=makeWarnings({THREE,scene,height:(x,z)=>hW(x,z)+.04});
 const specUI=makeSpecialButton({host:document.body,onTap:()=>NET.special()});
 /* camera and main loop */
@@ -2503,7 +2509,7 @@ function frame(now){
   camT.lerp(V.set(ex+.5,py,ey+.5),1-Math.exp(-dt*7.5));
   const cp=Math.cos(pitch);camera.position.set(camT.x+Math.sin(yaw)*cp*dist,camT.y+Math.sin(pitch)*dist+.6,camT.z+Math.cos(yaw)*cp*dist);
   const ground=hW(camera.position.x,camera.position.z)+.6;if(camera.position.y<ground)camera.position.y=ground;camera.lookAt(camT.x,camT.y+1.1,camT.z);
-  scene.fog.near=dist+6;scene.fog.far=dist+Q.fog;
+  scene.fog.near=Math.max(1,dist+weather.near());scene.fog.far=dist+Q.fog*weather.far();
   camera.updateMatrixWorld();
   CUT.uCutP.value.set(ex+.5,py,ey+.5).applyMatrix4(camera.matrixWorldInverse);CUT.uCutUp.value.set(0,1,0).transformDirection(camera.matrixWorldInverse);
   CUT.uCutLo.value+=((works.state('me')?.skill==='woodcutting'?1.15:.3)-CUT.uCutLo.value)*Math.min(1,dt*6);
@@ -2513,6 +2519,7 @@ function frame(now){
   const inside=roofAt(P.x,P.y)?1:0;lantern.position.set(ex+.5+Math.sin(yaw)*.9,py+2.5,ey+.5+Math.cos(yaw)*.9);lantern.intensity=Math.max(NIGHT*1.35*(1+.5*gloom),inside*.7);
   sky.position.set(camT.x,0,camT.z);skyDome.position.set(camT.x,0,camT.z);
   horizon.update(camT.x,camT.z,scene.fog.far);ambient.update(camT.x,camT.z,py,now,NIGHT);
+  {const flash=weather.update(camT,py,now,!!inside||!!sanctumZone(P.x,P.y),Q===QT.low,camera);renderer.toneMappingExposure*=1+flash*3;if(grade)grade.uniforms.uExp.value*=1+flash*3} /* the sky clock sets the exposure afresh every frame, so a flash does not stay */
   const hurt=S.hp<maxHp()*.3&&S.hp>0?.5+Math.sin(now/250)*.25:(now<P.hitT?0:Math.max(0,1-(now-P.hitT)/350)*.6);
   const drawT=performance.now();
   if(useComposer()){grade.uniforms.uHurt.value=hurt;composer.render()}else renderer.render(scene,camera);
@@ -2895,6 +2902,7 @@ $('mko').onclick=()=>openMarkers();$('mko').classList.toggle('on',markers.any())
 function goOnlineMons(){if(offlineMons)return;offlineMons=true;mons.forEach(retire);mons.length=0}
 function goOfflineMons(){if(!offlineMons)return;offlineMons=false;for(const m of mons)scene.remove(m.r.g);mons.length=0;srvMons.clear()}
 function srvMonAdd(sid,kind,x,y,hp){if(srvMons.has(sid))return;let k=SRVK[kind]||kind,base;
+  if(kind.startsWith('event_')){const b=kind.slice(6);k=base=SRVK[b]||b}
   if(kind.startsWith('elder_')){const b=kind.slice(6);base=SRVK[b]||b;if(!MD[base])return;MD[k]??={...MD[base],n:'Elder '+MD[base].n.toLowerCase(),lvl:Math.ceil(MD[base].lvl*1.3),hp:Math.round(MD[base].hp*2.5)}}
   if(!MD[k])return;const m={k,base,x,y,px:x,py:y,sx:x,sy:y,hp,dead:0,resp:0,t:0,ag:0,hitT:0,srv:sid,rot:0};m.r=monModel(m);mons.push(m);srvMons.set(sid,m)}
 /* A new connection is told everything afresh. What an older one left behind would sit there as ghosts, or
@@ -2934,6 +2942,7 @@ function onGame(p){
   if(revel.packet(p))return;
   if(fair.packet(p))return;
   if(magicUI.packet(p))return;
+  if(p.t==='world'){weather.packet(p);return}
   if(p.t==='travel'){travel={seen:p.seen,until:Date.now()+p.ms};render();return}
   if(p.t==='zone'){setZone(p.danger,p.level);render();return}
   if(p.t==='mode'){S.mode=p.mode;render();return}
