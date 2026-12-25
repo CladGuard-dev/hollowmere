@@ -72,7 +72,7 @@ import { makeTrees, shapeKey } from './models/trees.js';
 import { makeOres } from './models/rocks.js';
 import { makeWilds } from './models/wilds.js';
 import { makeAmbient, makeHorizon } from './models/sky.js';
-import { installFog, setMist, groundDetail, footShade, setFootShade, translucent, surfaceMaps, waterDetail, waterU, makeReflector, makeContacts, makeHalos } from './gfx.js';
+import { installFog, setMist, groundDetail, footShade, setFootShade, lamplit, lampU, drawLamps, translucent, surfaceMaps, waterDetail, waterU, makeReflector, makeContacts, makeHalos } from './gfx.js';
 {
 /* the loading screen says plainly why there will be no game, instead of hanging */
 function noGame(title,text){const l=document.getElementById('load');if(l)l.innerHTML=`<div class="ldin" role="alert"><img class="llogo" src="/site/logo.webp" alt="Wyrdmere"><div class="lframe"><h1>${title}</h1><p>${text}</p><button type="button" onclick="location.reload()">Try again</button> <a href="/">Back to the website</a></div></div>`}
@@ -1305,9 +1305,9 @@ function updateSkyCycle(){
     renderer.toneMappingExposure*=1+.16*lift;if(grade)grade.uniforms.uExp.value=exp*(1+.16*lift)}
   if(grade)grade.uniforms.uDeep.value=deep;
   moonlight().value.copy(MOONRIM).multiplyScalar(night*(1+.3*deep)*(useComposer()?1:1.2)); /* figures stay readable (models/kit) */
-  winMat.emissiveIntensity=.2+night*1.9;glowMat.color.setRGB(1,.5,.17).multiplyScalar(night*(useComposer()?4.8:3.2));
+  winMat.emissiveIntensity=.2+night*1.9;
+  lampU.uLampK.value=night>.02?night*(useComposer()?2.1:1.7):0;
   if(bloomPass){bloomPass.strength=.34+.3*night;bloomPass.threshold=1.05-.12*night}
-  glowMat.visible=night>.02; /* black by day, so not worth drawing */
   rimlight().value.copy(sun.color).multiplyScalar(.55*(1-night)).add(_gl.setRGB(.55,.8,1.35).multiplyScalar(night));
   waterU.uSkyRefl.value.copy(FOGRAW).lerp(skyU.uTop.value,.45);waterU.uCaustic.value=1-night*.85;
   dayHour=h;
@@ -1461,15 +1461,13 @@ const leafMat=VC({roughness:1,envMapIntensity:.45});windify(leafMat,.035,1.1);
     diffuseColor.rgb*=mix(side,top,smoothstep(.55,.85,abs(vLeafN.y)))*2.;}`)}}
 cutaway(leafMat,'leaf');
 const LEAFY=new Set(['ash','oak']);
+[terrainMat,stoneMat,woodMat,stdVC,roofMat,thatchMat,rockMat,natMat,modelMat()].forEach(lamplit);
 translucent(vegMat,.3);translucent(leafMat,.34);[stoneMat,woodMat,stdVC].forEach(footShade);
 surfaces=surfaceMaps([[terrainMat,groundTex,1.6,0,true],[stoneMat,stoneTex,4.5,1.1],[woodMat,woodTex,3,.8],[roofMat,roofTex,4.2,.9],[thatchMat,thatchTex,3.2,.35]]);surfaces(Q===QT.high?2:Q===QT.medium?1:0);
 const emberMat=new THREE.MeshBasicMaterial({vertexColors:true});emberMat.color.setScalar(2.4);
 [rockMat,stdVC,woodMat,stoneMat,roofMat,thatchMat,winMat].forEach(m=>cutaway(m));
-/* warm pools on the ground under windows, lamps and fires: they multiply what is there (so they
-   read as light, not paint) and cost one draw per chunk instead of one light per lamp */
-const glowTex=canvasTex(64,(i,j)=>{const d=Math.hypot(i-31.5,j-31.5)/31.5,v=255*Math.pow(Math.max(0,1-d),1.6);return[v,v,v]},false);
-const glowMat=new THREE.MeshBasicMaterial({map:glowTex,transparent:true,depthWrite:false,fog:false,blending:THREE.CustomBlending,blendSrc:THREE.DstColorFactor,blendDst:THREE.OneFactor,polygonOffset:true,polygonOffsetFactor:-2});
-const glowGeo=new THREE.PlaneGeometry(2,2).rotateX(-Math.PI/2);
+/* where windows, lamps and fires throw their light: gathered a chunk at a time and drawn into
+   one small map (gfx.js), which costs one texture look-up instead of one light per lamp */
 const GLOWR={campfire:3.1,lamp:3.3,brazier:4,furnace:2.9,range:2.2,booth:2.2,hearth:3.9,fire:3.1};
 function buildGlow(ch){const at=[];
   for(const[x,z]of ch.windows)
@@ -1479,9 +1477,7 @@ function buildGlow(ch){const at=[];
   for(let y=ch.oz;y<Math.min(H,ch.oz+CH);y++)for(let x=ch.ox;x<Math.min(W,ch.ox+CH);x++){const o=obj[id(x,y)],r=o&&(o.t!=='hearth'||o.lit)&&GLOWR[o.t];if(r)at.push([x+.5,y+.5,r])}
   ch.lamps=[]; /* where the low tier hangs its halos */
   for(let y=ch.oz;y<Math.min(H,ch.oz+CH);y++)for(let x=ch.ox;x<Math.min(W,ch.ox+CH);x++)if(obj[id(x,y)]?.t==='lamp')ch.lamps.push([x+.5,hW(x+.5,y+.5)+2.36,y+.92]);
-  if(ch.glow){dropInst(ch.glow);ch.glow=null}
-  if(!at.length)return;const im=new THREE.InstancedMesh(view(glowGeo),glowMat,at.length);
-  at.forEach(([x,z,r],n)=>{_m.compose(_v.set(x-ch.ox,hW(x,z)+.11,z-ch.oz),_q.identity(),_s.set(r,1,r).multiply(_v.set(Q===QT.low?.86:1,1,Q===QT.low?.86:1)));im.setMatrixAt(n,_m)});ch.glow=im;place(ch,im)}
+  ch.pools=at.map(([x,z,r])=>[x,z,r*1.7,hW(x,z)]);lampsStale=true}
 const grassMat=VC({side:THREE.DoubleSide,roughness:1});windify(grassMat,1.1,0);
 /* a blade has one upward normal for both faces; three flips it on the back face, which drew half
    of all grass as black spikes */
@@ -2045,7 +2041,7 @@ function*chunkSteps(ch){
   bakeRoofs(ch)}
 const roofMap=new Map();const roofAt=(x,y)=>roofMap.get(y*W+x);
 function makeChunk(cx,cz){const ch={cx,cz,key:cz*NCX+cx,ox:cx*CH,oz:cz*CH,g:new THREE.Group(),sph:new THREE.Sphere(new THREE.Vector3(cx*CH+CH/2,1.5,cz*CH+CH/2),CH*.75+4),
-    inst:{},grass:null,terrain:null,glow:null,glowDue:true,far:false,up:false,windows:[],hearths:[],objs:new Map(),baked:new Set(),picks:[],bake:[],flags:[],doors:[],emitters:[],roofGroups:[],roofs:[],npcs:[],millers:[],patches:new Set()};
+    inst:{},grass:null,terrain:null,pools:null,glowDue:true,far:false,up:false,windows:[],hearths:[],objs:new Map(),baked:new Set(),picks:[],bake:[],flags:[],doors:[],emitters:[],roofGroups:[],roofs:[],npcs:[],millers:[],patches:new Set()};
   return{chunk:ch,steps:chunkSteps(ch)}}
 /* what a showing chunk adds to the lists the frame loop walks */
 function addLive(ch,i){const o=obj[i],m=ch.objs.get(i);if(!o)return;
@@ -2336,10 +2332,17 @@ function embers(root){let out=emberCache.get(root);if(out)return out;out=[];
     const at=new THREE.Vector3();let n=0,r=0,g=0,b=0;for(let i=0;i<s.count;i++)if(s.getZ(i)>.6){at.x+=p.getX(i);at.y+=p.getY(i);at.z+=p.getZ(i);r+=c.getX(i);g+=c.getY(i);b+=c.getZ(i);n++}
     if(n){const k=.9/Math.max(.001,r/n,g/n,b/n);out.push([o,at.divideScalar(n),[r/n*k,g/n*k,b/n*k]])}});
   emberCache.set(root,out);return out}
+let lampsStale=true,lampsAt=0,lampsX=1e9,lampsZ=1e9;
+function relight(now,x,z){
+  if(NIGHT<.02||now-lampsAt<400||!(lampsStale||Math.abs(x-lampsX)+Math.abs(z-lampsZ)>12))return;
+  lampsAt=now;lampsStale=false;lampsX=x;lampsZ=z;
+  const list=[];for(const ch of stream.live.values())if(ch.pools)for(const p of ch.pools)list.push(p);
+  drawLamps(x,z,list)}
 /* how thick the mist lies: heaviest at dawn, then by night, thin at noon; marsh and forest hold it */
 const MIST_BY_HOUR=[[0,.055],[4,.065],[6.2,.11],[7.6,.08],[9.5,.004],[15.5,.003],[18.5,.04],[21,.055],[24,.055]];
 const MIST_BY_COUNTRY=[.7,1.45,2.6,.9,1.2,1.8,1.25,1.15],MIST_DAY=[0,.008,.055,0,.005,.018,.01,.008]; /* bog and dark woods keep some all day */
 function lighting(now,dt,ex,ey,py){
+  relight(now,ex,ey);
   const inside=roofAt(P.x,P.y)||sanctumZone(P.x,P.y);
   let i=0;while(i<MIST_BY_HOUR.length-2&&dayHour>MIST_BY_HOUR[i+1][0])i++;
   const[h0,a]=MIST_BY_HOUR[i],[h1,b]=MIST_BY_HOUR[i+1],region=WG.region[clampi(Math.floor(P.y),0,H-1)*W+clampi(Math.floor(P.x),0,W-1)];
@@ -2347,7 +2350,7 @@ function lighting(now,dt,ex,ey,py){
   if(mistThick<0)mistThick=want;
   mistThick+=(want-mistThick)*Math.min(1,dt*(inside?8:.7));mistTop=mistThick<.001?py:mistTop+(py+.15-mistTop)*Math.min(1,dt*2);
   mistSun.copy(SUN);mistGlow.copy(sun.color).multiplyScalar((1-NIGHT*.7)*(useComposer()?1:.6));
-  setMist({thick:mistThick<.006?0:mistThick, /* too thin to see is not worth working out */top:mistTop,time:now/1000,sunDir:mistSun,glow:.3*clamp(1-SUN.y*1.2,0,1),colour:mistGlow});
+  setMist({at:pl.g.position,thick:mistThick<.006?0:mistThick, /* too thin to see is not worth working out */top:mistTop,time:now/1000,sunDir:mistSun,glow:.3*clamp(1-SUN.y*1.2,0,1),colour:mistGlow});
   contacts.begin();
   const under=(o,size)=>{const p=o.position;contacts.add(p.x,hW(p.x,p.z),p.z,size)};
   under(pl.g,1.15);
@@ -2808,7 +2811,7 @@ globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,house
   revel(p){revel.packet(p)},
   /* stand in the Deepwild at a level, as the server would say, with the light already settled */
   /* a fresh scene: no panel, notice or depth left over from the last */
-  calm(){mistThick=-1;closeDlg();setZone(false,0);lineY0=null;crossing=null;dwui.clear();gloom=0;for(const i of[...remotes.keys()])remoteGone(i)},
+  calm(){mistThick=-1;lampsStale=true;lampsAt=0;closeDlg();setZone(false,0);lineY0=null;crossing=null;dwui.clear();gloom=0;for(const i of[...remotes.keys()])remoteGone(i)},
   combat(n){for(const k of['attack','strength','defence','hitpoints'])S.sk[k]=xpFor(n);S.hp=maxHp();render()},
   zone(level){setZone(level>0,level);gloom=level?Math.min(1,.3+.7*level/45):0},
   warn(){askToEnter()},

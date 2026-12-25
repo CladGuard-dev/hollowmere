@@ -9,6 +9,7 @@
 const MIST = new Float32Array(4); // thickness, height it lies at, time, sunward glow
 const MSUN = new Float32Array(4); // direction to the sun or moon (world), unused
 const MCOL = new Float32Array(3); // colour of that glow
+const MAT = new Float32Array(2); // where the player stands: the mist is thin there
 
 export function installFog() {
   const C = THREE.ShaderChunk;
@@ -18,6 +19,7 @@ export function installFog() {
     varying vec3 vFogW;
     uniform vec4 uMist, uMistSun;
     uniform vec3 uMistCol;
+    uniform vec2 uMistAt;
     float mistHash(vec2 p){ return fract(sin(dot(mod(p, 289.), vec2(12.99, 78.23))) * 43758.5453); }
     float mistNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
       return mix(mix(mistHash(i), mistHash(i + vec2(1., 0.)), f.x), mix(mistHash(i + vec2(0., 1.)), mistHash(i + 1.), f.x), f.y); }`);
@@ -32,19 +34,21 @@ export function installFog() {
       /* none close to, so your own feet and whatever you fight stay clear */
       float wisp = smoothstep( .28, .74, bank );
       float mist = ( 1. - exp( - max( len - 5., 0. ) * uMist.x * low * ( .08 + 2.1 * wisp ) ) ) * .76;
+      mist *= .16 + .84 * smoothstep( 2.5, 9.5, distance( vFogW.xz, uMistAt ) );
       float toSun = pow( max( dot( ray / max( len, .001 ), uMistSun.xyz ), 0. ), 6. );
       vec3 air = fogColor * 1.3 + vec3( .014, .018, .024 ) + uMistCol * toSun * uMist.w;
       gl_FragColor.rgb = mix( gl_FragColor.rgb, air, mist );
     }
     gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
   #endif`;
-  const add = (u) => Object.assign(u, { uMist: { value: MIST }, uMistSun: { value: MSUN }, uMistCol: { value: MCOL } });
+  const add = (u) => Object.assign(u, { uMist: { value: MIST }, uMistSun: { value: MSUN }, uMistCol: { value: MCOL }, uMistAt: { value: MAT } });
   add(THREE.UniformsLib.fog);
   for (const k of ['basic', 'lambert', 'phong', 'standard', 'physical', 'points', 'sprite', 'dashed', 'toon', 'matcap']) if (THREE.ShaderLib[k]) add(THREE.ShaderLib[k].uniforms);
 }
 
 /** Sets the mist for this frame. `thick` 0 switches it off. */
-export function setMist({ thick, top, time, sunDir, glow, colour }) {
+export function setMist({ thick, top, time, sunDir, glow, colour, at }) {
+  MAT[0] = at.x; MAT[1] = at.z;
   MIST[0] = thick; MIST[1] = top; MIST[2] = time % 3600; MIST[3] = glow;
   MSUN[0] = sunDir.x; MSUN[1] = sunDir.y; MSUN[2] = sunDir.z;
   MCOL[0] = colour.r; MCOL[1] = colour.g; MCOL[2] = colour.b;
@@ -156,6 +160,52 @@ export function surfaceMaps(list) {
   };
 }
 
+/* ---------- lamplight ----------
+   Windows, lamps and fires light what is near them: walls and people as much as the ground. Their reach is
+   drawn into a small map of the country round the player, where the strongest source wins rather than all of
+   them adding up (ground pools that multiplied one another ran past what a pixel can hold, and showed as
+   multicoloured blobs). Red is strength, green the height of the source. */
+const SPAN = 128, TEXELS = 256;
+const lampData = new Uint8Array(TEXELS * TEXELS * 4);
+const lampTex = new THREE.DataTexture(lampData, TEXELS, TEXELS, THREE.RGBAFormat);
+lampTex.magFilter = lampTex.minFilter = THREE.LinearFilter;
+export const lampU = { uLampMap: { value: lampTex }, uLampAt: { value: new THREE.Vector2() }, uLampK: { value: 0 } };
+
+/** `sources` is a list of [x, z, reach, height]; the map is centred on (cx, cz). */
+export function drawLamps(cx, cz, sources) {
+  const ox = Math.floor(cx) - SPAN / 2, oz = Math.floor(cz) - SPAN / 2, per = TEXELS / SPAN;
+  lampData.fill(0);
+  for (const [x, z, r, y] of sources) {
+    const u = (x - ox) * per, v = (z - oz) * per, R = r * per, high = Math.max(0, Math.min(255, (y + 8) * 8));
+    for (let j = Math.max(0, Math.floor(v - R)); j <= Math.min(TEXELS - 1, Math.ceil(v + R)); j++) {
+      for (let i = Math.max(0, Math.floor(u - R)); i <= Math.min(TEXELS - 1, Math.ceil(u + R)); i++) {
+        const d = Math.hypot(i + 0.5 - u, j + 0.5 - v) / R;
+        if (d >= 1) continue;
+        const k = (j * TEXELS + i) * 4, s = Math.round(255 * Math.pow(1 - d, 1.5));
+        if (s > lampData[k]) { lampData[k] = s; lampData[k + 1] = high; }
+      }
+    }
+  }
+  lampU.uLampAt.value.set(ox, oz);
+  lampTex.needsUpdate = true;
+}
+
+export function lamplit(mat) {
+  return patch(mat, 'lamp', (s) => {
+    Object.assign(s.uniforms, lampU);
+    // its own name for the world position: other patches on the same material declare theirs
+    s.vertexShader = 'varying vec3 vLampW;\n' + s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      vLampW = mvPosition.xyz * mat3( viewMatrix ) + cameraPosition;`);
+    s.fragmentShader = 'uniform sampler2D uLampMap;\nuniform vec2 uLampAt;\nuniform float uLampK;\nvarying vec3 vLampW;\n' + s.fragmentShader
+      .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
+      if (uLampK > 0.) {
+        vec2 lm = texture2D(uLampMap, (vLampW.xz - uLampAt) / ${SPAN}.).rg;
+        float warm = lm.r * (1. - smoothstep(1.6, 4.2, vLampW.y - (lm.g * 31.875 - 8.))) * uLampK;
+        totalEmissiveRadiance += (diffuseColor.rgb * 1.25 + .012) * vec3(1., .5, .17) * warm;
+      }`);
+  });
+}
+
 /* ---------- water: caustics, fresnel and, on the top tier, a true reflection ---------- */
 export const waterU = {
   uCaustic: { value: 1 }, uSkyRefl: { value: new THREE.Color(0, 0, 0) },
@@ -172,22 +222,22 @@ export function waterDetail(mat) {
     s.fragmentShader = 'uniform float uCaustic, uReflOn;\nuniform vec3 uSkyRefl;\nuniform sampler2D uRefl;\nvarying vec4 vReflAt;\n' + s.fragmentShader
       .replace('diffuseColor.rgb+=foam*diffuseColor.rgb*1.8;', `diffuseColor.rgb+=foam*diffuseColor.rgb*1.8;
         /* caustics: two warped wave nets, bright where their ridges cross, only over the shallows */
-        float cShallow = 1. - smoothstep(.22, .85, sd);
+        float cShallow = 1. - smoothstep(.2, .62, sd);
         if (cShallow > 0.) {
           vec2 cp = vW * 2.9;
           cp += vec2(sin(cp.y * .9 + uTime * .8), cos(cp.x * .8 - uTime * .7)) * .9;
           float cA = 1. - abs(sin(cp.x + uTime * .5) + sin(cp.y - uTime * .4)) * .5;
           float cB = 1. - abs(sin((cp.x + cp.y) * .73 - uTime * .6) + sin((cp.x - cp.y) * .81 + uTime * .3)) * .5;
-          float net = pow(max(cA * cB, 0.), 4.);
-          diffuseColor.rgb += vec3(.16, .30, .24) * net * cShallow * uCaustic;
+          float net = pow(max(cA * cB, 0.), 9.);
+          diffuseColor.rgb += vec3(.065, .14, .118) * net * cShallow * uCaustic;
         }
         { /* a bright lip where the water meets the land, breaking as it moves */
           float lip = (1. - smoothstep(.02, .11, abs(sd - .13 - wob * .03))) * (.72 + .28 * sin(uTime * 2. + vW.x * 5. - vW.y * 4.));
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.22, .30, .31) * (.25 + .75 * uCaustic), lip * .8);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.11, .16, .17) * (.25 + .75 * uCaustic), lip * .6);
         }`)
       .replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', `
-        { float fres = .03 + .97 * pow(1. - max(dot(geometry.viewDir, geometry.normal), 0.), 4.);
-          vec3 mirrored = uSkyRefl;
+        { float fres = .02 + .6 * pow(max(1. - max(dot(geometry.viewDir, geometry.normal), 0.), 0.), 4.);
+          vec3 mirrored = uSkyRefl * .6;
           if (uReflOn > .5) {
             vec2 wob = (geometry.normal.xz) * .035;
             vec4 seen = texture2D(uRefl, vReflAt.xy / vReflAt.w + wob);
