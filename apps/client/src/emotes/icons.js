@@ -4,10 +4,10 @@ import { newPose, poseEmote, releasePose } from './pose.js';
 
 const SIZE = 120, SS = 2;
 /** Where in each emote the picture is taken, and how the figure is turned for it. */
-const MOMENT = { TIP_HAT: [0.5, 0.35], HEARTH_WAVE: [0.4, 0], SHRUG_BOG: [0.5, 0], COIN_FLIP: [0.26, -0.5], CHECK_LEDGER: [0.55, -0.55], WHET_BLADE: [0.5, -0.2], BREW_TOAST: [0.6, -0.25], LANTERN_SWEEP: [0.6, -0.15], CHALK_MARK: [0.76, -0.45], WARDEN_SALUTE: [0.5, -0.3], RELIC_KNEEL: [0.55, -0.85], CHRONICLE_FLOURISH: [0.8, 0.5], SOLSTICE_JINGLE: [0.52, 0] };
+const MOMENT = { TIP_HAT: [0.5, 0.35], HEARTH_WAVE: [0.4, 0], SHRUG_BOG: [0.5, 0], COIN_FLIP: [0.236, 1.2], CHECK_LEDGER: [0.55, -0.55], WHET_BLADE: [0.5, -0.2], BREW_TOAST: [0.6, -0.25], LANTERN_SWEEP: [0.6, -0.15], CHALK_MARK: [0.76, -0.45], WARDEN_SALUTE: [0.5, -0.3], RELIC_KNEEL: [0.55, -0.85], CHRONICLE_FLOURISH: [0.8, 0.5], SOLSTICE_JINGLE: [0.52, 0] };
 
 /** [across, up, half the width seen] */
-const CLOSE = { COIN_FLIP: [-0.02, 1.38, 0.28], CHALK_MARK: [-0.17, 1.05, 0.34] };
+const CLOSE = { COIN_FLIP: [0.43, 1.41, 0.21], CHALK_MARK: [-0.17, 1.05, 0.34] };
 
 export function makeEmoteIcons({ renderer, figure, done }) {
   const made = new Map();

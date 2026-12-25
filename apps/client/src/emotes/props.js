@@ -3,6 +3,7 @@
 // +y runs along the thing from the grip. THREE is the global r128.
 let geos = null;
 const mats = new Map();
+let parchment = null;
 const mat = (hex, glow = false) => {
   const k = hex + (glow ? 'g' : '');
   if (!mats.has(k)) {
@@ -35,7 +36,9 @@ export const PROPS = {
   }),
   coin: make((g) => { part(g, 'tube', 0xf0c040, [0.085, 0.014, 0.085], [0, 0, 0], [Math.PI / 2, 0, 0], true); part(g, 'tube', 0x9a7420, [0.045, 0.017, 0.045], [0, 0, 0], [Math.PI / 2, 0, 0], true); }),
   scroll: make((g) => { // held by its two sides, facing the reader
-    part(g, 'box', 0xcdb98a, [0.22, 0.26, 0.008]);
+    // parchment lets the light through, so the side turned away from the reader is not a black slate
+    const sheet = part(g, 'box', 0xcdb98a, [0.22, 0.26, 0.008]);
+    sheet.material = parchment ||= Object.assign(sheet.material.clone(), { emissive: new THREE.Color(0x3a2f1c) });
     for (const y of [0.14, -0.14]) part(g, 'tube', 0xa98f5c, [0.042, 0.25, 0.042], [0, y, 0], [0, 0, Math.PI / 2]);
     for (const [y, w] of [[0.07, 0.15], [0.03, 0.17], [-0.01, 0.12], [-0.05, 0.16]]) part(g, 'box', 0x4a3420, [w, 0.008, 0.004], [-(0.17 - w) / 2, y, -0.007]);
   }),
