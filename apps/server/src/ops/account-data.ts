@@ -42,7 +42,7 @@ export async function exportAccount(db: Db, email: string) {
     forumPosts: await all(sql`select thread_id, body, created_at from forum_posts where author_id = ${id} order by id`),
     reportsYouMade: await all(sql`select kind, target_name, reason, note, created_at, handled_at from reports where reporter_id = ${id} order by id`),
     // Who reported them is another person's data, so only what was reported.
-    reportsAboutYou: await all(sql`select kind, reason, excerpt, evidence, created_at, handled_at from reports where target_id = ${id} order by id`),
+    reportsAboutYou: await all(sql`select kind, reason, excerpt, evidence, urgency, created_at, handled_at from reports where target_id = ${id} order by id`),
     auditLog: await all(sql`select at, action, data from audit_log where actor_account_id = ${id} or target = ${String(id)} order by id`),
   };
 }

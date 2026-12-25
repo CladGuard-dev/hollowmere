@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Redis } from 'ioredis';
 import { DAY_KEY, MAX_LINES, dailyReport, tidyLine } from '../src/ops/daily.js';
+import { reports } from '../src/db/schema.js';
 import { makeApp, startSmtp } from './helpers.js';
 
 let smtp: Awaited<ReturnType<typeof startSmtp>>;
@@ -38,6 +39,8 @@ describe('the daily report', () => {
 
   it('sends once a day after five, then starts counting again', async () => {
     await redis.flushdb();
+    // every test file shares the database, and reports others filed would be in this day's post
+    await server.db.delete(reports);
     const sent: string[] = [];
     let now = Date.parse('2026-12-25T04:00:00Z');
     const daily = make(sent, () => now);

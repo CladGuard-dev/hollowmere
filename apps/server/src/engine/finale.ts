@@ -102,6 +102,8 @@ export class Finale {
     await this.syncCape(p, d);
     if (def.id !== FINALE_ID) return;
     p.send({ t: 'finale', name: p.name, deeds: this.game.deeds.filter((q) => d.deeds.get(q.id)?.done).map((q) => q.name) });
+    // the crier tells it, and keeps the name back if asked
+    if (this.gp.news) return this.gp.news.cape(d);
     for (const o of this.engine.players.values()) o.send({ t: 'chat', from: 'Wyrdmere', channel: 'system', text: `${p.name} has completed the Chronicle of Wyrdmere.` });
   }
 }
