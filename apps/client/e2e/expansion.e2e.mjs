@@ -114,13 +114,14 @@ try {
   /* the high gathering grounds: stand by each, take a picture, tap it and get the goods */
   sql(`INSERT INTO renown_gate_passes (account_id) SELECT id FROM accounts WHERE display_name = '${u.name}'`); // the far north bars new arrivals
   for (const s of ['woodcutting', 'mining', 'fishing']) sql(`INSERT INTO character_skills (character_id, skill, xp) VALUES (${cid}, '${s}', 15000000) ON CONFLICT (character_id, skill) DO UPDATE SET xp = 15000000`);
-  for (const [name, kind, product] of [['4_gallows_oak', 'gallows', 'gallows_logs'], ['5_marrowstone', 'marrow', 'marrowstone'], ['6_lantern_deep', 'lantern', 'raw_lanternjaw']]) {
+  for (const [name, kind, product] of [['4_gallows_oak', 'gallows', 'gallows_logs'], ['5_marrowstone', 'marrow', 'marrowstone'], ['6_lantern_deep', 'lantern', 'raw_lanternjaw']]) { // the southernmost of each, where the creatures are mildest
     await page.context().close();
     await sleep(20_000); // the server writes the character away
-    const at = walkable.data.obj.findIndex((o) => o?.k === kind), x = at % walkable.W, y = (at - x) / walkable.W;
+    const at = walkable.data.obj.findLastIndex((o) => o?.k === kind), x = at % walkable.W, y = (at - x) / walkable.W;
     const by = [[0, 1], [-1, 0], [1, 0], [0, -1]].map(([dx, dy]) => ({ x: x + dx, y: y + dy })).find((p) => walkable.passable(p.x, p.y));
     sql(`UPDATE characters SET x = ${by.x}, y = ${by.y} WHERE id = ${cid}`);
     sql(`DELETE FROM item_slots WHERE character_id = ${cid} AND container = 'inventory'`);
+    give(0, { gallows: 'voidalloy_axe', marrow: 'voidalloy_pickaxe', lantern: 'voidalloy_harpoon' }[kind]); // the belt was emptied above
     page = await open(phone);
     await sleep(6000);
     const to = await page.evaluate(([x, y]) => globalThis.HOLLOWMERE_DEBUG.screen(x, y, 0.4), [x, y]);
