@@ -72,7 +72,7 @@ import { makeTrees, shapeKey } from './models/trees.js';
 import { makeOres } from './models/rocks.js';
 import { makeWilds } from './models/wilds.js';
 import { makeAmbient, makeHorizon } from './models/sky.js';
-import { installFog, setMist, groundDetail, footShade, translucent, surfaceMaps, waterDetail, waterU, makeReflector, makeContacts, makeHalos } from './gfx.js';
+import { installFog, setMist, groundDetail, footShade, setFootShade, translucent, surfaceMaps, waterDetail, waterU, makeReflector, makeContacts, makeHalos } from './gfx.js';
 {
 /* the loading screen says plainly why there will be no game, instead of hanging */
 function noGame(title,text){const l=document.getElementById('load');if(l)l.innerHTML=`<div class="ldin" role="alert"><img class="llogo" src="/site/logo.webp" alt="Wyrdmere"><div class="lframe"><h1>${title}</h1><p>${text}</p><button type="button" onclick="location.reload()">Try again</button> <a href="/">Back to the website</a></div></div>`}
@@ -1352,7 +1352,7 @@ function applyQuality(){Q=QT[qTier()]||QT.medium;QMOTES=Q.motes;cullNow=true;
   [groundTex,stoneTex,roofTex,woodTex].forEach(t=>t.anisotropy=Q.shadow>=4096?8:4);
   renderer.toneMapping=useComposer()?THREE.NoToneMapping:THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.95;
   renderer.outputEncoding=useComposer()?THREE.LinearEncoding:THREE.sRGBEncoding;
-  surfaces?.(Q===QT.high?2:Q===QT.medium?1:0);
+  surfaces?.(Q===QT.high?2:Q===QT.medium?1:0);setFootShade(Q!==QT.low);
   scene.traverse(o=>{if(o.material)o.material.needsUpdate=true});
   if(typeof resize==='function')resize()}
 applyQuality();
@@ -1477,7 +1477,7 @@ function buildGlow(ch){const at=[];
   for(let y=ch.oz;y<Math.min(H,ch.oz+CH);y++)for(let x=ch.ox;x<Math.min(W,ch.ox+CH);x++)if(obj[id(x,y)]?.t==='lamp')ch.lamps.push([x+.5,hW(x+.5,y+.5)+2.36,y+.92]);
   if(ch.glow){dropInst(ch.glow);ch.glow=null}
   if(!at.length)return;const im=new THREE.InstancedMesh(view(glowGeo),glowMat,at.length);
-  at.forEach(([x,z,r],n)=>{_m.compose(_v.set(x-ch.ox,hW(x,z)+.11,z-ch.oz),_q.identity(),_s.set(r,1,r));im.setMatrixAt(n,_m)});ch.glow=im;place(ch,im)}
+  at.forEach(([x,z,r],n)=>{_m.compose(_v.set(x-ch.ox,hW(x,z)+.11,z-ch.oz),_q.identity(),_s.set(r,1,r).multiply(_v.set(Q===QT.low?.86:1,1,Q===QT.low?.86:1)));im.setMatrixAt(n,_m)});ch.glow=im;place(ch,im)}
 const grassMat=VC({side:THREE.DoubleSide,roughness:1});windify(grassMat,1.1,0);
 /* a blade has one upward normal for both faces; three flips it on the back face, which drew half
    of all grass as black spikes */
@@ -2343,7 +2343,7 @@ function lighting(now,dt,ex,ey,py){
   if(mistThick<0)mistThick=want;
   mistThick+=(want-mistThick)*Math.min(1,dt*(inside?8:.7));mistTop=mistThick<.001?py:mistTop+(py+.15-mistTop)*Math.min(1,dt*2);
   mistSun.copy(SUN);mistGlow.copy(sun.color).multiplyScalar((1-NIGHT*.7)*(useComposer()?1:.6));
-  setMist({thick:mistThick,top:mistTop,time:now/1000,sunDir:mistSun,glow:.3*clamp(1-SUN.y*1.2,0,1),colour:mistGlow});
+  setMist({thick:mistThick<.006?0:mistThick, /* too thin to see is not worth working out */top:mistTop,time:now/1000,sunDir:mistSun,glow:.3*clamp(1-SUN.y*1.2,0,1),colour:mistGlow});
   contacts.begin();
   const under=(o,size)=>{const p=o.position;contacts.add(p.x,hW(p.x,p.z),p.z,size)};
   under(pl.g,1.15);

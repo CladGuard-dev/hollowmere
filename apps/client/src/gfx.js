@@ -28,7 +28,7 @@ export function installFog() {
       float len = length( ray );
       float low = exp( - max( vFogW.y - uMist.y, 0. ) * 1.15 );
       vec2 drift = vFogW.xz * .16 + vec2( uMist.z * .045, uMist.z * .021 );
-      float bank = mistNoise( drift ) * .7 + mistNoise( drift * 2.7 - uMist.z * .03 ) * .3;
+      float bank = mistNoise( drift * 1.3 );
       /* none close to, so your own feet and whatever you fight stay clear */
       float wisp = smoothstep( .28, .74, bank );
       float mist = ( 1. - exp( - max( len - 5., 0. ) * uMist.x * low * ( .08 + 2.1 * wisp ) ) ) * .76;
@@ -85,13 +85,21 @@ export function groundDetail(mat) {
 }
 
 /** Occlusion up a wall or a barrel: darkest where it meets the ground (towns stand level, at height nought). */
+let footOn = true;
+/** Off on the low tier, which keeps the shade painted on the ground (it costs nothing to draw). */
+export const setFootShade = (on) => { footOn = on; };
 export function footShade(mat) {
-  return patch(mat, 'foot', (s) => {
+  const prev = mat.onBeforeCompile, base = mat.customProgramCacheKey();
+  mat.customProgramCacheKey = () => `${base}|foot${footOn ? 1 : 0}`;
+  mat.onBeforeCompile = (s, r) => {
+    prev.call(mat, s, r);
+    if (!footOn) return;
     worldVary(s);
     // after the normal is known, so that only what stands upright is shaded: paving and floors lie flat
     s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       diffuseColor.rgb *= mix(.42 + .58 * smoothstep(-.05, .95, vGfxW.y), 1., smoothstep(.45, .85, dot(normal, viewMatrix[1].xyz)));`);
-  });
+  };
+  return mat;
 }
 
 /** Light coming through thin things: it shows where you look towards the sun through a leaf or a blade. */
