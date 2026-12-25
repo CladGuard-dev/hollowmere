@@ -94,7 +94,7 @@ try {
   await page.evaluate(() => globalThis.HOLLOWMERE_DEBUG.speak('elder', 'Hollowmere'));
   await past();
   await page.click('[data-ask="next"]');
-  check(/Eat first/.test(await page.innerText('#dlg')), 'Mabry says what to do next');
+  check(/Find Wren, here in the village/.test(await page.innerText('#dlg')), 'Mabry says what to do next, in his own words');
   await shot('phone_2_mabry');
   await page.context().close();
 } catch (e) {

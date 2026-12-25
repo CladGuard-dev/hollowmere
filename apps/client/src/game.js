@@ -937,9 +937,9 @@ function openStation(kind,shrineKind){stationKind=shrineKind||null;ctx='station:
 function elderOnline(){const s=srvQuests&&srvQuests.story;
   if(!s||s.court||/^Prologue/.test(s.chapter))return 'Ah, a new face. Wren will show you the ropes first; come and find me when she is done with you.';
   if(s.done)return 'The hearth burns warm again, thanks to you. Still, I keep losing names I have known all my life, and I do not care for it. Keep your ears open out there.';
-  return `Still at it? Good. Next for you: ${s.text.charAt(0).toLowerCase()+s.text.slice(1)}.`}
+  return 'Still at it? Good. Sit a moment, if your legs will let you.'}
 /* Things to ask about (topics.js): the answers are written, so this only picks which are open and shows one. */
-function askContext(o){const s=srvQuests&&srvQuests.story,chapter=+(s?.chapter.match(/^Chapter (\d)/)?.[1]??1),ctx={chapter,done:!!s?.done,next:s&&!s.done?s.text:'',hint:s&&!s.done?onlineGoal().hint:'',quests:questsDone};
+function askContext(o){const s=srvQuests&&srvQuests.story,chapter=+(s?.chapter.match(/^Chapter (\d)/)?.[1]??1),ctx={chapter,done:!!s?.done,next:s&&!s.done?s.text:'',quests:questsDone,reeve:S_TOWN.name,captain:S_CITY.name,warden:wd()};
   if(o){const here=SETT.find(x=>x.name===o.home)||START,city=here.type==='city'?here:SETT.filter(x=>x.type==='city').sort((a,b)=>Math.hypot(a.x-here.x,a.y-here.y)-Math.hypot(b.x-here.x,b.y-here.y))[0];Object.assign(ctx,{town:here.name,city:city.name,way:dirFrom(here,city)})}
   return ctx}
 const askHtml=(list,open)=>`<h3 style="margin:12px 0 4px;color:var(--brass)">Ask about</h3><div class="row" style="flex-wrap:wrap">${list.map(t=>`<button data-ask="${t.key}"${t.key===open?' class="sel"':''}>${esc(t.title)}</button>`).join('')}</div>${list.filter(t=>t.key===open).map(t=>`<p>${esc(t.answer)}</p>`).join('')}`;
