@@ -10,7 +10,7 @@
  */
 import type { z } from 'zod';
 import { round2 } from '@hollowmere/shared';
-import type { Crop, Item, Npc, Recipe } from './schema.js';
+import type { Crop, Item, Npc, Recipe, ResourceNode } from './schema.js';
 import { BASELINE, gearItems, scale, TIER_LEVELS, WOODS, xpFor } from './gear.js';
 import { HERBS } from './herblore.js';
 
@@ -76,7 +76,21 @@ WOODS.forEach((w, i) => {
 });
 make('blow_glass_vials', 'firemaking', 'hearth', 18, 40, [['potash', 4]], 'glass_vial', 4, { tool: 'tinderbox' });
 thing('ember_pitch', 'Ember pitch', 220, 'pitch', 'tallow');
-make('boil_ember_pitch', 'firemaking', 'hearth', 85, 420, [['celestial_logs', 3], ['tallow', 4], ['potash', 6]], 'ember_pitch', 1, { tool: 'tinderbox' });
+make('boil_ember_pitch', 'firemaking', 'hearth', 85, 420, [['gallows_logs', 3], ['tallow', 4], ['potash', 6]], 'ember_pitch', 1, { tool: 'tinderbox' });
+
+/* ----- The high gathering grounds, far up the Deepwild (world/src/highground.ts) ----- */
+thing('gallows_logs', 'Gallows oak logs', 95, 'gallows_logs', 'logs');
+thing('marrowstone', 'Marrowstone', 240, 'marrowstone', 'ore');
+thing('raw_lanternjaw', 'Raw lanternjaw', 120, 'raw_lanternjaw', 'fish');
+thing('lanternjaw', 'Lanternjaw', 200, 'lanternjaw', 'fish', { heal: 24 });
+export const expansionNodes: In<typeof ResourceNode>[] = [
+  { key: 'gallows_tree', name: 'Gallows oak', skill: 'woodcutting', level: 85, xp: 320, product: 'gallows_logs', tool: 'axe', depleteChance: 0.07, respawnTicks: 110 },
+  { key: 'marrow_rock', name: 'Marrowstone seam', skill: 'mining', level: 88, xp: 300, product: 'marrowstone', tool: 'pickaxe', depleteChance: 0.9, respawnTicks: 180 },
+  { key: 'lantern_deep', name: 'Lantern deep', skill: 'fishing', level: 82, xp: 190, product: 'raw_lanternjaw', tool: 'harpoon', depleteChance: 0, respawnTicks: 0 },
+];
+make('cook_lanternjaw', 'cooking', 'range_or_fire', 84, 210, [['raw_lanternjaw', 1]], 'lanternjaw', 1, { failItem: 'burnt_fish', stopFailLevel: 96 });
+make('light_gallows', 'firemaking', 'ground', 86, 380, [['gallows_logs', 1]], '', 1, { output: null, tool: 'tinderbox' });
+make('potash_gallows', 'firemaking', 'hearth', 87, 215, [['gallows_logs', 2]], 'potash', 18, { tool: 'tinderbox' });
 
 /* ----- Hot dishes: each takes the work of two or three skills, and heals more than its parts ----- */
 const DISHES: { key: string; name: string; level: number; xp: number; heal: number; value: number; from: Inputs }[] = [
@@ -84,7 +98,7 @@ const DISHES: { key: string; name: string; level: number; xp: number; heal: numb
   { key: 'hunters_broth', name: "Hunter's broth", level: 25, xp: 90, heal: 14, value: 30, from: [['raw_boar', 1], ['cabbage', 1], ['herb_yarrow', 1]] },
   { key: 'drowned_pottage', name: "Drowned man's pottage", level: 45, xp: 150, heal: 19, value: 110, from: [['raw_sturgeon', 1], ['sweetcorn', 1]] },
   { key: 'gravediggers_pie', name: "Gravedigger's pie", level: 62, xp: 220, heal: 23, value: 190, from: [['raw_bear', 1], ['pumpkin', 1], ['gravewheat', 1]] },
-  { key: 'wake_feast', name: 'Wake feast', level: 80, xp: 320, heal: 27, value: 330, from: [['raw_void_eel', 1], ['gravewheat', 1], ['moonberry', 1]] },
+  { key: 'wake_feast', name: 'Wake feast', level: 80, xp: 320, heal: 27, value: 330, from: [['raw_lanternjaw', 1], ['gravewheat', 1], ['moonberry', 1]] },
   { key: 'executioners_supper', name: "Executioner's supper", level: 93, xp: 450, heal: 32, value: 420, from: [['raw_drake', 1], ['blood_beet', 1], ['ember_pepper', 1]] },
 ];
 for (const d of DISHES) {
@@ -148,14 +162,14 @@ gear('riftbone_longbow', 'Riftbone longbow', 'wood', 'celestial', 8, 'longbow',
   [['drake_sinew', 1], ['celestial_logs', 8], ['voidalloy_bar', 4], ['ember_pitch', 2]], 'fletching', 88);
 gear('ossuary_bulwark', 'Ossuary bulwark', 'metal', 'voidalloy', 8, 'offhand',
   { slot: 'offhand', requires: [{ skill: 'defence', level: 85 }], defence: round2(scale(BASELINE.armourDefence * 0.6, 9)), magicDefence: round2(scale(2, 9)) },
-  [['void_plate', 1], ['voidalloy_bar', 8], ['ember_pitch', 2]], 'smithing', 90);
+  [['void_plate', 1], ['voidalloy_bar', 8], ['marrowstone', 8], ['ember_pitch', 2]], 'smithing', 90);
 gear('marrowbound_grimoire', 'Marrowbound grimoire', 'fabric', 'voidweave', 8, 'offhand',
   { slot: 'offhand', style: 'magic', requires: [{ skill: 'magic', level: 90 }], defence: round2(scale(BASELINE.armourDefence * 0.18, 9)), magicDefence: round2(scale(BASELINE.armourDefence * 0.24, 9)), magicAccuracy: round2(scale(BASELINE.armourDefence * 0.14, 9)), magicDamage: round2(scale(BASELINE.armourDefence * 0.07, 9)) },
   [['wyrm_marrow', 1], ['voidweave_cloth', 6], ['wraith_wick', 3], ['ember_pitch', 1]], 'crafting', 90);
 
 // Riftsteel tools: one step past voidalloy, so each gathering skill has something to reach at 90.
 for (const [kind, name, skill] of [['axe', 'Axe', 'woodcutting'], ['pickaxe', 'Pickaxe', 'mining'], ['harpoon', 'Harpoon', 'fishing']] as const) {
-  const key = `riftsteel_${kind}`, from: Inputs = [['voidalloy_bar', 10], ['void_shard', 4], ['ember_pitch', 2]];
+  const key = `riftsteel_${kind}`, from: Inputs = [['voidalloy_bar', 10], ['void_shard', 4], ['marrowstone', 6], ['ember_pitch', 2]];
   items.push({ key, name: `Riftsteel ${name}`, value: Math.ceil(worth(from) * 1.05), tool: { kind, tier: 9, level: 90 }, look: { family: 'metal', material: 'voidalloy', tier: 8, piece: kind },
     ...(kind === 'harpoon' ? {} : { equip: { slot: 'weapon' as const, style: 'melee' as const, requires: [{ skill, level: 90 }], accuracy: round2(scale(BASELINE.shortsword.accuracy * 0.5, 9)), strength: round2(scale(BASELINE.shortsword.strength * 0.5, 9)), speedTicks: 5, weaponType: kind } }) });
   make(`forge_${key}`, 'smithing', 'anvil', 92, 1400, from, key, 1, { tool: 'hammer' });

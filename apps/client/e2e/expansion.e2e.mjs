@@ -81,6 +81,7 @@ try {
   sql(`UPDATE characters SET x = ${beside.x}, y = ${beside.y}, hitpoints = 60 WHERE id = ${cid}`);
   page = await open(phone);
   await page.evaluate(() => document.querySelector('#tabs [data-t=pack]').click());
+  await wait(() => !document.querySelector('#panel img[src*="#ic-"]'), null, 240_000);
   await shot('1_pack');
 
   /* tap the boar, ask what can be made of it, make the stew */
@@ -109,6 +110,26 @@ try {
   await sleep(1500);
   await page.locator('#sheet_t').screenshot({ path: `${OUT}/0_new_items.png` });
   console.log('  picture: 0_new_items');
+
+  /* the high gathering grounds: stand by each, take a picture, tap it and get the goods */
+  sql(`INSERT INTO renown_gate_passes (account_id) SELECT id FROM accounts WHERE display_name = '${u.name}'`); // the far north bars new arrivals
+  for (const s of ['woodcutting', 'mining', 'fishing']) sql(`INSERT INTO character_skills (character_id, skill, xp) VALUES (${cid}, '${s}', 15000000) ON CONFLICT (character_id, skill) DO UPDATE SET xp = 15000000`);
+  for (const [name, kind, product] of [['4_gallows_oak', 'gallows', 'gallows_logs'], ['5_marrowstone', 'marrow', 'marrowstone'], ['6_lantern_deep', 'lantern', 'raw_lanternjaw']]) {
+    await page.context().close();
+    await sleep(20_000); // the server writes the character away
+    const at = walkable.data.obj.findIndex((o) => o?.k === kind), x = at % walkable.W, y = (at - x) / walkable.W;
+    const by = [[0, 1], [-1, 0], [1, 0], [0, -1]].map(([dx, dy]) => ({ x: x + dx, y: y + dy })).find((p) => walkable.passable(p.x, p.y));
+    sql(`UPDATE characters SET x = ${by.x}, y = ${by.y} WHERE id = ${cid}`);
+    sql(`DELETE FROM item_slots WHERE character_id = ${cid} AND container = 'inventory'`);
+    page = await open(phone);
+    await sleep(6000);
+    const to = await page.evaluate(([x, y]) => globalThis.HOLLOWMERE_DEBUG.screen(x, y, 0.4), [x, y]);
+    await shot(name);
+    await page.touchscreen.tap(to[0], to[1]);
+    await wait((k) => globalThis.HOLLOWMERE_DEBUG.slot(k) >= 0, product, 240_000);
+    await shot(`${name}_got`);
+    console.log(`✓ ${product} gathered by tapping`);
+  }
 } catch (e) {
   failed = true;
   console.error(e);

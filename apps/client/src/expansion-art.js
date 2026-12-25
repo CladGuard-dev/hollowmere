@@ -159,6 +159,31 @@ OWN.riftsteel_axe = [(P) => {
 OWN.riftsteel_pickaxe = [(P) => { haft(P); P.tube([[-0.38, 0.12, 0, 0.004], [-0.2, 0.27, 0, 0.035], [0, 0.32, 0, 0.055], [0.2, 0.27, 0, 0.035], [0.38, 0.12, 0, 0.004]], 6, STEELY, [0.45, 0.25, 0.2]); for (const s of [-1, 1]) P.tube([[s * 0.2, 0.29, 0.02, 0.012], [s * 0.37, 0.13, 0, 0.006]], 4, TEAL, GLOW(1.2)); rift(P, 0.32); }, [-14, 8, -40]];
 OWN.riftsteel_harpoon = [(P) => { haft(P); P.tube([[0, 0.3, 0, 0.045], [0, 0.56, 0, 0.004]], 6, STEELY, [0.45, 0.25, 0.2]); for (const s of [-1, 1]) P.tube([[s * 0.02, 0.3, 0, 0.026], [s * 0.13, 0.4, 0, 0.02], [s * 0.11, 0.52, 0, 0.003]], 5, DARK, HIDE); rift(P, 0.3); P.tube([[0, 0.4, 0.035, 0.01], [0, 0.53, 0.012, 0.005]], 4, TEAL, GLOW(1.3)); }, [-14, 8, -40]];
 
+/* the high gathering grounds' goods */
+const gallowsLogs = (P) => {
+  for (const [y, z] of [[-0.14, 0.04], [0.14, -0.02]]) {
+    P.tube([[-0.34, y - 0.06, z, 0.12], [0.34, y + 0.06, z, 0.11]], 8, 0x2a1e1a, HIDE);
+    P.lump([0.35, y + 0.063, z], 0.035, 0.085, 0.085, 0x8a4a34, HIDE, 0.1, 7);
+  }
+  P.tube([[-0.05, -0.29, 0.1, 0.02], [0.02, 0.28, 0.1, 0.02]], 5, 0x8a7a5a, HIDE);
+};
+const marrowOre = (P) => {
+  P.lump([0, -0.08, 0], 0.34, 0.24, 0.24, 0x4a3e38, HIDE, 0.28, 21);
+  P.lump([-0.08, 0.12, 0.06], 0.17, 0.22, 0.14, 0xbdb29a, HIDE, 0.2, 22);
+  P.lump([0.18, 0.05, 0.1], 0.12, 0.14, 0.1, 0xa89c84, HIDE, 0.2, 23);
+  for (const [x, y] of [[-0.18, -0.1], [0.08, -0.15], [0.22, -0.03]]) P.lump([x, y, 0.22], 0.045, 0.035, 0.03, 0x9a2a22, HIDE, 0.3, x * 90);
+};
+const lanternFish = (cooked) => (P) => {
+  const back = cooked ? 0x6e3c1e : 0x2e3e3a, belly = cooked ? 0xb07a38 : 0x8a9a88;
+  P.lump([0, 0.02, 0], 0.3, 0.17, 0.11, back, HIDE, 0.08, 31);
+  P.lump([-0.03, -0.07, 0.03], 0.22, 0.09, 0.1, belly, HIDE, 0.08, 32);
+  P.tube([[0.26, 0.02, 0, 0.05], [0.4, 0.02, 0, 0.02]], 6, back, HIDE);
+  for (const s of [-1, 1]) P.tube([[0.38, 0.02, 0, 0.035], [0.5, 0.02 + s * 0.16, 0, 0.004]], 4, back, HIDE);
+  for (let k = 0; k < 4; k++) P.tube([[-0.28 + k * 0.05, -0.04, 0.09, 0.016], [-0.27 + k * 0.05, 0.02, 0.1, 0.002]], 4, 0xe8e0c8, HIDE);
+  P.lump([-0.17, 0.08, 0.1], 0.035, 0.035, 0.02, 0x14100c, HIDE, 0, 33);
+  if (!cooked) { P.tube([[-0.14, 0.16, 0, 0.012], [-0.28, 0.33, 0, 0.008], [-0.4, 0.24, 0, 0.008]], 4, back, HIDE); P.lump([-0.4, 0.2, 0.02], 0.05, 0.05, 0.05, 0xf0b040, GLOW(2.2), 0.05, 34); }
+};
+
 /** The draw function and camera turn for one of the expansion's goods, or null. */
 export function expansionArt(key, look) {
   if (OWN[key]) return { draw: OWN[key][0], view: OWN[key][1] };
@@ -167,6 +192,9 @@ export function expansionArt(key, look) {
   if (piece === 'meat') return at(meat(m), [-12, 24]);
   if (piece === 'dish') return at(dish(m), [-14, 34]);
   if (piece === 'powder') return at(potash);
+  if (m === 'gallows_logs') return at(gallowsLogs, [-22, 26]);
+  if (m === 'marrowstone') return at(marrowOre, [-18, 24]);
+  if (m === 'raw_lanternjaw' || m === 'lanternjaw') return at(lanternFish(m === 'lanternjaw'), [-6, 14]);
   if (m === 'pitch') return at(pitch, [-14, 30]);
   if (piece === 'trophy' && PART[m]) return at(PART[m]);
   if (piece === 'seed' && (HERB_SEED[m] ?? CROP[m])) return at(seeds(HERB_SEED[m] ?? CROP[m]), [-18, 24]);

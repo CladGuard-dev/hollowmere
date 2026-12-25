@@ -16,6 +16,7 @@ describe('the skill expansion', () => {
   });
   it('creates no money by the hearth, still or anvil beyond a small markup', () => {
     for (const r of expansionRecipes) {
+      if (!r.output) continue; // lighting a log makes a fire, not goods
       const cost = r.inputs.reduce((a, i) => a + value(i.item) * i.qty, 0);
       const worth = value(r.output!.item) * (r.output!.qty ?? 1);
       // rendering fat is the one thing allowed a little over: tallow is bought at 8 and sold at 3

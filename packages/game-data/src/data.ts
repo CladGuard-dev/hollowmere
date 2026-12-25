@@ -6,7 +6,7 @@ import { gearItems, gearRecipes, TIER_LEVELS, WOODS } from './gear.js';
 import { brewItems, brewRecipes, herbItems, herbNodes, pestleRecipes } from './herblore.js';
 import { WARDEN_CREATURES, wardenItems, wardenRecipes } from './wardenry.js';
 import { taleRecipes } from './unlocks-tales.js';
-import { expansionCrops, expansionItems, expansionRecipes, expansionSowing, expansionStock, withMeat } from './expansion.js';
+import { expansionCrops, expansionItems, expansionNodes, expansionRecipes, expansionSowing, expansionStock, withMeat } from './expansion.js';
 import { fishItems, fishingRecipes, fishNodes, rodItems } from './fishing.js';
 import { sanctumItems, sanctumNpcs, sanctumRecipes } from './sanctum.js';
 
@@ -203,6 +203,7 @@ export const nodes: In<typeof ResourceNode>[] = [
   ...fishNodes,
   ...magicNodes,
   ...herbNodes,
+  ...expansionNodes,
 ];
 
 /** Hands-on gathering at the mid-level resources, levels 12 to 50. One set of figures to tune; see SkillActivity. */

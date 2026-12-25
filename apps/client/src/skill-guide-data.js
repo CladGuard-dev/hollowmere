@@ -8,7 +8,7 @@ export const SHOP_KEY = 'general_store'; // the only stocked shop a player can o
 export const TOOL_SKILL = { axe: 'woodcutting', pickaxe: 'mining', harpoon: 'fishing', rod: 'fishing' };
 /** The skill that the tools nobody levels for belong to. */
 const PLAIN_TOOL_SKILL = { net: 'fishing', tinderbox: 'firemaking', hammer: 'smithing', knife: 'fletching', needle: 'crafting', chisel: 'crafting', tongs: 'smithing', sickle: 'farming' };
-export const SPOT_KIND = { minnow_shoal: 'minnow', pike_pool: 'pike', tunny_run: 'tunny', void_eel_rift: 'voideel', gravecarp_pool: 'gravecarp', sturgeon_run: 'sturgeon' };
+export const SPOT_KIND = { minnow_shoal: 'minnow', pike_pool: 'pike', tunny_run: 'tunny', void_eel_rift: 'voideel', gravecarp_pool: 'gravecarp', sturgeon_run: 'sturgeon', lantern_deep: 'lantern' };
 export const COMBAT_SKILLS = ['attack', 'strength', 'defence', 'hitpoints', 'ranged', 'magic'];
 export const GATHER_SKILLS = ['woodcutting', 'mining', 'fishing'];
 export const STYLE_NAME = { attack: 'Accurate', strength: 'Aggressive', defence: 'Defensive' };

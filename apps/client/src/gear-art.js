@@ -16,7 +16,14 @@ const CROWN_COLOURS = {
 };
 const MAGIC_COLOURS = { tide: '#3a8ac8', stone: '#5a8a38', ember: '#d85a1c', gale: '#b8ccd8', astral: '#a070e8', water: '#3a8ac8', earth: '#5a8a38', fire: '#d85a1c', air: '#b8ccd8' };
 const FAIR_COLOURS = { beard: '#5a1a18', cap: '#5a1a18', wintumber: '#17362a', tartan: '#571c1a', lantern: '#8d6a2c', tube: '#a99c78', snow: '#c8d2da', candy: '#8e1c18', wick: '#9ac8d8', cider: '#a85a18', yule: '#8a1f1a', pie: '#a8742c', halfpie: '#a8742c', ale: '#7a4a1a', flour: '#c8bea4', currants: '#3a1c2a', apple: '#7a2a20' };
-const HERB_COL = { marshwort: '#8a7a4a', yarrow: '#d8d2b4', nettle: '#6a3a6a', bloodroot: '#9a2a20', nightcap: '#5a4a9a', wightsbane: '#8fd0c0', glass: '#9ab4b8', aether: '#7a8ae0', trophy: '#c4b794', tallow: '#d8c690' };
+const HERB_COL = { marshwort: '#8a7a4a', yarrow: '#d8d2b4', nettle: '#6a3a6a', bloodroot: '#9a2a20', nightcap: '#5a4a9a', wightsbane: '#8fd0c0', glass: '#9ab4b8', aether: '#7a8ae0', trophy: '#c4b794', tallow: '#d8c690',
+  // meats, dishes, late crops, elixirs and rare parts (game-data's expansion.ts)
+  raw_boar: '#a8524a', boar_roast: '#8a5228', raw_bear: '#8a3430', bear_steak: '#6e3c1e', raw_drake: '#5a7a5a', drake_steak: '#5c4426', burnt: '#2e2622',
+  poachers_stew: '#8a5a2a', hunters_broth: '#a87a30', drowned_pottage: '#4a7a6a', gravediggers_pie: '#a8742c', wake_feast: '#5a4a7a', executioners_supper: '#7a2420',
+  gravewheat: '#a89a78', blood_beet: '#7a1c2a', ember_pepper: '#c8481c', corpse_lily: '#b8c4a8', potash: '#9a968c', pitch: '#3a2418',
+  corpse_balm: '#8aa878', gravewrought_tonic: '#6a6a8a', ember_philtre: '#c8601c', lily_of_the_grave: '#c4d0b8',
+  gallows_logs: '#3a2420', marrowstone: '#bdb29a', raw_lanternjaw: '#4a5a52', lanternjaw: '#9a6a30',
+  wyrm_marrow: '#d8c8a0', drake_sinew: '#a85a4a', void_plate: '#4a9a9a' };
 /** Colours for a look: { colour, trim, glow }. */
 function matOf(look) {
   if (!look) return { colour: '#9a8a70' };
@@ -285,6 +292,22 @@ export function drawGearIcon(g, it) {
     return;
   }
   switch (piece) {
+    case 'meat': // a joint with the bone showing
+      g.strokeStyle = OL; g.lineWidth = 5; g.beginPath(); g.moveTo(18, 14); g.lineTo(26, 6); g.stroke();
+      g.strokeStyle = '#d8d0ba'; g.lineWidth = 3; g.stroke(); g.lineWidth = 1.6;
+      P(g, [[5, 20], [8, 13], [15, 9], [22, 12], [23, 19], [17, 26], [9, 27]], C);
+      return;
+    case 'dish': // a bowl heaped with it
+      P(g, [[7, 15], [11, 10], [17, 8], [23, 11], [25, 15]], C);
+      P(g, [[4, 15], [28, 15], [24, 24], [19, 27], [13, 27], [8, 24]], '#5a3e2a');
+      return;
+    case 'fish':
+      P(g, [[4, 16], [11, 10], [20, 11], [24, 16], [20, 21], [11, 22]], C);
+      P(g, [[24, 16], [29, 10], [29, 22]], C);
+      return;
+    case 'powder':
+      P(g, [[4, 26], [10, 18], [16, 11], [22, 17], [28, 26]], C);
+      return;
     case 'bar': P(g, [[4, 22], [9, 11], [28, 11], [26, 22]], C); g.fillStyle = '#fff6'; g.fillRect(10, 13, 15, 2); return;
     case 'logs':
       g.save(); g.translate(16, 16); g.rotate(-0.5);
