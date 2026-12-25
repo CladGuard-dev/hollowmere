@@ -400,13 +400,13 @@ async function staffLog(mine: number) {
 async function errands(mine: number) {
   const d = await get<{ errands: { home: string; item: string; story: string; ai: boolean }[] }>('/admin/errands');
   if (mine !== screen) return;
-  main.innerHTML = `<a class="back" href="#more">‹ More</a><h1>Today's errands</h1><p class="dim">The same for every player. New ones at midnight UTC.</p>${d.errands.map((e) => `<div class="thread"><b>${esc(e.item)} for ${esc(e.home)}</b><p>${esc(e.story)}</p><p class="dim">${e.ai ? 'Written by AI' : 'Pre-written'}</p></div>`).join('')}`;
+  main.innerHTML = `<a class="back" href="#more">‹ More</a><h1>Today's day work</h1><p class="dim">The same for every player. New ones at midnight UTC.</p>${d.errands.map((e) => `<div class="thread"><b>${esc(e.item)} for ${esc(e.home)}</b><p>${esc(e.story)}</p><p class="dim">${e.ai ? 'Written by AI' : 'Pre-written'}</p></div>`).join('')}`;
 }
 
 /* ---------- More ---------- */
 function more() {
   main.innerHTML = `<h1>More</h1><p class="sub">Signed in as ${esc(session.name)} (${esc(role)}).</p>
-    <h3>The world</h3>${card('Today\'s errands', 'Read what players are told', '›', '', '#errands')}
+    <h3>The world</h3>${card('Today\'s day work', 'Read what players are told', '›', '', '#errands')}
     <h3>Moderate</h3>${card('Forum threads', 'Lock or delete', '›', '', '#threads')}${role === 'admin' ? card('Staff log', 'Everything staff have done', '›', '', '#log') : ''}
     <h3>Go to</h3>${card('Play the game', 'The quick staff panel is under Admin', '›', '', '/play')}${card('Forum', 'Read, post and report', '›', '', '/forum')}${card('Server status', 'What players see', '›', '', '/status')}
     <h3>On your phone</h3><p class="dim">Use your browser's "Add to Home Screen" to open this page like an app.</p>

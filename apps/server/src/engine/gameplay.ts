@@ -1713,7 +1713,7 @@ export class Gameplay {
     });
     for (const [key, value] of set) d.counters.set(key, value);
     await this.announceXp(p, d, paid);
-    this.say(p, `Errand done: +${e.coins} coins, +${e.xp} ${e.skill} xp, +1 Favour.`, 'level');
+    this.say(p, `Day work done: +${e.coins} coins, +${e.xp} ${e.skill} xp, +1 Favour.`, 'level');
     this.sendQuests(p, d);
   }
 

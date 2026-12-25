@@ -108,7 +108,7 @@ describe('daily errands', () => {
     await errands.hand(who.p, who.d, day, 0);
     await gp.idle();
     const pay = Math.floor(data.itemMap.get(first.goods.item)!.value * first.goods.n * 0.8);
-    expect(who.said().join()).toContain(`Errand done: +${pay} coins`);
+    expect(who.said().join()).toContain(`Day work done: +${pay} coins`);
     const coins = await held(who.c, 'coins');
     expect(coins).toBeGreaterThanOrEqual(pay);
     // asked again, nothing moves

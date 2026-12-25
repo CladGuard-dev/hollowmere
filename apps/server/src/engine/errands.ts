@@ -114,7 +114,7 @@ export class Errands {
     const today = dayOf(this.now());
     const row = (await this.today(today)).find((r) => r.slot === slot), g = row && this.goods(row);
     if (day !== dayNumber(today)) {
-      this.gp.say(p, 'That errand was for another day. Here are today\'s.', 'bad');
+      this.gp.say(p, 'That work was for another day. Here is today\'s.', 'bad');
     } else if (row && g && !(this.done(d, today) & (1 << slot))) {
       const name = this.game.itemMap.get(g.item)!.name.toLowerCase();
       if (!this.gp.npcBeside(p, 'inn', row.home)) this.gp.say(p, `Take them to the innkeeper in ${row.home}.`, 'bad');
