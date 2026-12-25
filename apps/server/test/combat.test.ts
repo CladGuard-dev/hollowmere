@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '@hollowmere/game-data';
 import { RUN_ENERGY_MAX, xpForLevel, type ServerPacket } from '@hollowmere/shared';
-import { DEEPWILD_BAND, World, deepwildLevel, inDeepwild } from '@hollowmere/world';
+import { DEEPWILD_BAND, LEASH_FROM_SPAWN, World, deepwildLevel, inDeepwild } from '@hollowmere/world';
 import { eq } from 'drizzle-orm';
 import { createDb } from '../src/db/client.js';
 import { accounts, characters, characterSkills, itemSlots } from '../src/db/schema.js';
@@ -157,6 +157,21 @@ describe('monsters', () => {
     await run(2);
     expect(m.target).toBeNull();
     expect(m.hp).toBe(m.def.hitpoints);
+  });
+  it('walk home after being led too far, and can be fought again', async () => {
+    const { m } = lonely('mudling');
+    const home = { x: m.sx, y: m.sy };
+    const far = world.findPath(m.x, m.y, (x, y) => cheb(x, y, home.x, home.y) === LEASH_FROM_SPAWN + 1, 5000)!;
+    expect(far).toBeTruthy();
+    const end = far.at(-1)!;
+    (gp.combat as unknown as { moveTo(m: Monster, x: number, y: number): void }).moveTo(m, end % world.W, Math.floor(end / world.W));
+    const stand = ([[1, 0], [-1, 0], [0, 1], [0, -1]] as const).map(([dx, dy]) => ({ x: m.x + dx, y: m.y + dy })).filter((t) => world.passable(t.x, t.y)).sort((a, b) => cheb(b.x, b.y, home.x, home.y) - cheb(a.x, a.y, home.x, home.y))[0]!;
+    const pl = await spawnPlayer(stand, [], 99, { hitpoints: 99, attack: 99, strength: 99, defence: 99 });
+    await run(30);
+    expect(cheb(m.x, m.y, home.x, home.y)).toBeLessThanOrEqual(LEASH_FROM_SPAWN);
+    gp.handle(pl.p, { t: 'attack', seq: 1, npcId: m.id });
+    await run(60);
+    expect(pl.xpIn('attack')).toBeGreaterThan(0);
   });
   it('respawn where they started', async () => {
     const { m, stand } = lonely('mudling');

@@ -431,7 +431,9 @@ export class Combat {
     const target = m.target === null ? undefined : this.engine.players.get(m.target);
     if (m.target !== null && !target) this.giveUp(m, m.target);
     if (!target) {
-      if (m.def.aggressive) {
+      const strayed = this.cheb(m.x, m.y, m.sx, m.sy);
+      // Past its leash it can't hold a fight, so it picks none until it is back.
+      if (m.def.aggressive && strayed <= LEASH_FROM_SPAWN) {
         for (const p of this.engine.playersWithin(m.x, m.y, AGGRO_RANGE)) {
           const d = this.gp.data.get(p.id);
           if (d && this.combatLevel(d.xp) < m.def.combatLevel * 2) {
@@ -441,6 +443,7 @@ export class Combat {
           }
         }
       }
+      if (strayed > WANDER_RANGE) return this.walkHome(m);
       // A quest boss waits in its lair, where the one sent for it can find it.
       if (!m.def.quest && this.rand() < 0.12) {
         const [dx, dy] = DIRS[Math.floor(this.rand() * 8)]!;
@@ -471,6 +474,14 @@ export class Combat {
     const path = this.world.findPath(m.x, m.y, (x, y) => this.inReach(x, y, target.x, target.y, m.def.range), CHASE_SEARCH);
     const next = path?.[0];
     if (next !== undefined && !this.occupied.has(next) && !this.playerAt(next % this.world.W, Math.floor(next / this.world.W))) this.moveTo(m, next % this.world.W, Math.floor(next / this.world.W));
+  }
+
+  /** A creature led away from its ground walks back, or it could never be fought again. */
+  private walkHome(m: Monster) {
+    const next = this.world.findPath(m.x, m.y, (x, y) => this.cheb(x, y, m.sx, m.sy) <= WANDER_RANGE, CHASE_SEARCH)?.[0];
+    const to = next ?? m.sy * this.world.W + m.sx;
+    const x = to % this.world.W, y = Math.floor(to / this.world.W);
+    if (!this.occupied.has(to) && !this.playerAt(x, y)) this.moveTo(m, x, y);
   }
 
   private monsterHits(m: Monster, p: PlayerState) {
