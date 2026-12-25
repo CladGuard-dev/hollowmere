@@ -83,16 +83,16 @@ export function makeGround(THREE, { W, H, tl, objAt, regionAt, deepwildY, hFine,
       }
     }
     // ambient occlusion: the ground is darker where it runs in under a wall or a boulder, which no light quite reaches
-    if (boxedIn(x, z)) k *= 0.7;
+    k *= boxedIn(x, z, 0.45) ? 0.48 : boxedIn(x, z, 0.95) ? 0.72 : 1;
     return [hex, k];
   }
   const STOOD = new Set(['rock', 'rockx', 'furnace', 'range', 'anvil', 'well', 'fountain', 'booth', 'chest', 'stall', 'loom', 'altar', 'stump']);
-  function boxedIn(x, z) {
-    for (const [dx, dz] of [[0.42, 0], [-0.42, 0], [0, 0.42], [0, -0.42]]) {
+  function boxedIn(x, z, r) {
+    for (const [dx, dz] of [[r, 0], [-r, 0], [0, r], [0, -r]]) {
       const i = Math.floor(x + dx), j = Math.floor(z + dz);
       if (BUILT[tl(i, j)] !== undefined) return true;
       const o = objAt(i, j);
-      if (o && STOOD.has(o.t) && Math.hypot(x - i - 0.5, z - j - 0.5) < 0.82) return true;
+      if (o && STOOD.has(o.t) && Math.hypot(x - i - 0.5, z - j - 0.5) < 0.5 + r) return true;
     }
     return false;
   }

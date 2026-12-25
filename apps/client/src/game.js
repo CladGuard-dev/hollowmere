@@ -72,7 +72,7 @@ import { makeTrees, shapeKey } from './models/trees.js';
 import { makeOres } from './models/rocks.js';
 import { makeWilds } from './models/wilds.js';
 import { makeAmbient, makeHorizon } from './models/sky.js';
-import { installFog, setMist, groundDetail, translucent, surfaceMaps, waterDetail, waterU, makeReflector, makeContacts, makeHalos } from './gfx.js';
+import { installFog, setMist, groundDetail, footShade, translucent, surfaceMaps, waterDetail, waterU, makeReflector, makeContacts, makeHalos } from './gfx.js';
 {
 /* the loading screen says plainly why there will be no game, instead of hanging */
 function noGame(title,text){const l=document.getElementById('load');if(l)l.innerHTML=`<div class="ldin" role="alert"><img class="llogo" src="/site/logo.webp" alt="Wyrdmere"><div class="lframe"><h1>${title}</h1><p>${text}</p><button type="button" onclick="location.reload()">Try again</button> <a href="/">Back to the website</a></div></div>`}
@@ -1301,8 +1301,10 @@ function updateSkyCycle(){
     renderer.toneMappingExposure*=1+.16*lift;if(grade)grade.uniforms.uExp.value=exp*(1+.16*lift)}
   if(grade)grade.uniforms.uDeep.value=deep;
   moonlight().value.copy(MOONRIM).multiplyScalar(night*(1+.3*deep)*(useComposer()?1:1.2)); /* figures stay readable (models/kit) */
-  winMat.emissiveIntensity=.2+night*1.9;glowMat.color.setRGB(1,.56,.24).multiplyScalar(night*(useComposer()?3.4:1.8));
-  rimlight().value.copy(sun.color).multiplyScalar(.3*(1-night));
+  winMat.emissiveIntensity=.2+night*1.9;glowMat.color.setRGB(1,.5,.17).multiplyScalar(night*(useComposer()?4.8:3.2));
+  if(bloomPass){bloomPass.strength=.34+.3*night;bloomPass.threshold=1.05-.12*night}
+  glowMat.visible=night>.02; /* black by day, so not worth drawing */
+  rimlight().value.copy(sun.color).multiplyScalar(.55*(1-night)).add(_gl.setRGB(.55,.8,1.35).multiplyScalar(night));
   waterU.uSkyRefl.value.copy(FOGRAW).lerp(skyU.uTop.value,.45);waterU.uCaustic.value=1-night*.85;
   dayHour=h;
   starMat.opacity=night*.9;moonMat.opacity=night;moonHalo.material.opacity=night*.14;
@@ -1314,17 +1316,17 @@ function updateSkyCycle(){
 }
 
 /* post-processing: bloom + filmic grade (falls back to plain ACES) */
-let composer=null,grade=null;
+let composer=null,grade=null,bloomPass=null;
 if(THREE.EffectComposer&&THREE.UnrealBloomPass&&THREE.ShaderPass){try{
   const rt=new THREE.WebGLRenderTarget(4,4,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,format:THREE.RGBAFormat,type:THREE.HalfFloatType});
   composer=new THREE.EffectComposer(renderer,rt);composer.addPass(new THREE.RenderPass(scene,camera));
-  composer.addPass(new THREE.UnrealBloomPass(new THREE.Vector2(256,256),.34,.4,1.05)); /* only real light sources bloom, never sunlit walls */
+  composer.addPass(bloomPass=new THREE.UnrealBloomPass(new THREE.Vector2(256,256),.34,.4,1.05)); /* only real light sources bloom, never sunlit walls */
   grade=new THREE.ShaderPass({uniforms:{tDiffuse:{value:null},uExp:{value:1},uHurt:{value:0},uDeep:{value:0}},
     vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader:`uniform sampler2D tDiffuse;uniform float uExp,uHurt,uDeep;varying vec2 vUv;
       vec3 aces(vec3 x){return clamp(x*(2.51*x+.03)/(x*(2.43*x+.59)+.14),0.,1.);}
       void main(){vec3 c=texture2D(tDiffuse,vUv).rgb*uExp;c=aces(c);c=pow(c,vec3(1./2.2));
-        float l=dot(c,vec3(.299,.587,.114));c=mix(vec3(l),c,.9-.34*uDeep);c=mix(c,c*c*(3.-2.*c),.22);c*=mix(vec3(1.),vec3(.93,.96,1.04),uDeep);
+        float l=dot(c,vec3(.299,.587,.114));c=mix(vec3(l),c,.9-.34*uDeep);c=mix(c,c*c*(3.-2.*c),.3);c*=mix(vec3(1.),vec3(.93,.96,1.04),uDeep);
         c*=mix(vec3(.93,.98,1.08),vec3(1.03,1.,.95),smoothstep(.1,.7,l)); /* cool shadows, warm lights */
         vec2 d=vUv-.5;float v=smoothstep(.95,.3,length(d*vec2(1.,.8)));c*=mix(.66,1.,v);
         c=mix(c,vec3(.55,0.,0.),uHurt*(1.-v)*.8);gl_FragColor=vec4(c,1.);}`});
@@ -1350,7 +1352,7 @@ function applyQuality(){Q=QT[qTier()]||QT.medium;QMOTES=Q.motes;cullNow=true;
   [groundTex,stoneTex,roofTex,woodTex].forEach(t=>t.anisotropy=Q.shadow>=4096?8:4);
   renderer.toneMapping=useComposer()?THREE.NoToneMapping:THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.95;
   renderer.outputEncoding=useComposer()?THREE.LinearEncoding:THREE.sRGBEncoding;
-  surfaces?.(Q!==QT.low);
+  surfaces?.(Q===QT.high?2:Q===QT.medium?1:0);
   scene.traverse(o=>{if(o.material)o.material.needsUpdate=true});
   if(typeof resize==='function')resize()}
 applyQuality();
@@ -1455,8 +1457,8 @@ const leafMat=VC({roughness:1,envMapIntensity:.45});windify(leafMat,.035,1.1);
     diffuseColor.rgb*=mix(side,top,smoothstep(.55,.85,abs(vLeafN.y)))*2.;}`)}}
 cutaway(leafMat,'leaf');
 const LEAFY=new Set(['ash','oak']);
-translucent(vegMat,.3);translucent(leafMat,.34);
-surfaces=surfaceMaps([[terrainMat,groundTex,1.4,0],[stoneMat,stoneTex,2.6,.55],[woodMat,woodTex,1.8,.45],[roofMat,roofTex,2.4,.4],[thatchMat,thatchTex,2,.2]]);surfaces(Q!==QT.low);
+translucent(vegMat,.3);translucent(leafMat,.34);[stoneMat,woodMat,stdVC].forEach(footShade);
+surfaces=surfaceMaps([[terrainMat,groundTex,1.6,0,true],[stoneMat,stoneTex,4.5,1.1],[woodMat,woodTex,3,.8],[roofMat,roofTex,4.2,.9],[thatchMat,thatchTex,3.2,.35]]);surfaces(Q===QT.high?2:Q===QT.medium?1:0);
 const emberMat=new THREE.MeshBasicMaterial({vertexColors:true});emberMat.color.setScalar(2.4);
 [rockMat,stdVC,woodMat,stoneMat,roofMat,thatchMat,winMat].forEach(m=>cutaway(m));
 /* warm pools on the ground under windows, lamps and fires: they multiply what is there (so they
@@ -1464,12 +1466,12 @@ const emberMat=new THREE.MeshBasicMaterial({vertexColors:true});emberMat.color.s
 const glowTex=canvasTex(64,(i,j)=>{const d=Math.hypot(i-31.5,j-31.5)/31.5,v=255*Math.pow(Math.max(0,1-d),1.6);return[v,v,v]},false);
 const glowMat=new THREE.MeshBasicMaterial({map:glowTex,transparent:true,depthWrite:false,fog:false,blending:THREE.CustomBlending,blendSrc:THREE.DstColorFactor,blendDst:THREE.OneFactor,polygonOffset:true,polygonOffsetFactor:-2});
 const glowGeo=new THREE.PlaneGeometry(2,2).rotateX(-Math.PI/2);
-const GLOWR={campfire:2.8,lamp:3,brazier:3.6,furnace:2.6,range:2,booth:2,hearth:3.6,fire:2.8};
+const GLOWR={campfire:3.1,lamp:3.3,brazier:4,furnace:2.9,range:2.2,booth:2.2,hearth:3.9,fire:3.1};
 function buildGlow(ch){const at=[];
   for(const[x,z]of ch.windows)
     /* push the pool out of the wall, to whichever side is not indoors */
-    for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]])if(!inHouse(Math.floor(x+a*.3),Math.floor(z+b*.3))){at.push([x+a*.7,z+b*.7,1.7]);break}
-  for(const[x,z]of ch.hearths)at.push([x,z,1.7]);
+    for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]])if(!inHouse(Math.floor(x+a*.3),Math.floor(z+b*.3))){at.push([x+a*.75,z+b*.75,1.9]);break}
+  for(const[x,z]of ch.hearths)at.push([x,z,1.9]);
   for(let y=ch.oz;y<Math.min(H,ch.oz+CH);y++)for(let x=ch.ox;x<Math.min(W,ch.ox+CH);x++){const o=obj[id(x,y)],r=o&&(o.t!=='hearth'||o.lit)&&GLOWR[o.t];if(r)at.push([x+.5,y+.5,r])}
   ch.lamps=[]; /* where the low tier hangs its halos */
   for(let y=ch.oz;y<Math.min(H,ch.oz+CH);y++)for(let x=ch.ox;x<Math.min(W,ch.ox+CH);x++)if(obj[id(x,y)]?.t==='lamp')ch.lamps.push([x+.5,hW(x+.5,y+.5)+2.36,y+.92]);
@@ -2320,17 +2322,24 @@ const sanctAir=makeSanctumAir({scene,hemi,sun,renderer,outdoors:[water,seabed,sk
 const warnings=makeWarnings({THREE,scene,height:(x,z)=>hW(x,z)+.04});
 const specUI=makeSpecialButton({host:document.body,onTap:()=>NET.special()});
 /* ---------- lighting that follows what is on screen (gfx.js) ---------- */
-const contacts=makeContacts(scene),halos=makeHalos(scene),reflector=makeReflector(renderer,scene,camera,-.14);
+const contacts=makeContacts(scene),halos=makeHalos(scene),sparks=makeHalos(scene,32,1.25),reflector=makeReflector(renderer,scene,camera,-.14);
 const girth=new WeakMap(),mistSun=new THREE.Vector3(),mistGlow=new THREE.Color(),_box=new THREE.Box3();
 let mistTop=0,mistThick=-1,wetAt='',wet=false;
+const emberCache=new WeakMap(),_ember=new THREE.Vector3();
+/* the glowing parts of a creature, read once from its vertices: [mesh, centre, colour] */
+function embers(root){let out=emberCache.get(root);if(out)return out;out=[];
+  root.traverse(o=>{const s=o.isMesh&&o.geometry.attributes.surf,p=s&&o.geometry.attributes.position,c=s&&o.geometry.attributes.color;if(!s||!s.array||!p.array||out.length>3)return;
+    const at=new THREE.Vector3();let n=0,r=0,g=0,b=0;for(let i=0;i<s.count;i++)if(s.getZ(i)>.6){at.x+=p.getX(i);at.y+=p.getY(i);at.z+=p.getZ(i);r+=c.getX(i);g+=c.getY(i);b+=c.getZ(i);n++}
+    if(n){const k=.9/Math.max(.001,r/n,g/n,b/n);out.push([o,at.divideScalar(n),[r/n*k,g/n*k,b/n*k]])}});
+  emberCache.set(root,out);return out}
 /* how thick the mist lies: heaviest at dawn, then by night, thin at noon; marsh and forest hold it */
-const MIST_BY_HOUR=[[0,.045],[4,.052],[6.2,.095],[7.6,.07],[10,.018],[15,.013],[18.5,.036],[21,.045],[24,.045]];
-const MIST_BY_COUNTRY=[1,1.4,2.3,1,1.25,1.7,1.3,1.2];
+const MIST_BY_HOUR=[[0,.055],[4,.065],[6.2,.11],[7.6,.08],[9.5,.004],[15.5,.003],[18.5,.04],[21,.055],[24,.055]];
+const MIST_BY_COUNTRY=[.7,1.45,2.6,.9,1.2,1.8,1.25,1.15],MIST_DAY=[0,.008,.055,0,.005,.018,.01,.008]; /* bog and dark woods keep some all day */
 function lighting(now,dt,ex,ey,py){
   const inside=roofAt(P.x,P.y)||sanctumZone(P.x,P.y);
   let i=0;while(i<MIST_BY_HOUR.length-2&&dayHour>MIST_BY_HOUR[i+1][0])i++;
   const[h0,a]=MIST_BY_HOUR[i],[h1,b]=MIST_BY_HOUR[i+1],region=WG.region[clampi(Math.floor(P.y),0,H-1)*W+clampi(Math.floor(P.x),0,W-1)];
-  const want=inside?0:(a+(b-a)*clamp((dayHour-h0)/(h1-h0),0,1))*MIST_BY_COUNTRY[region]*(1+.4*gloom);
+  const want=inside?0:((a+(b-a)*clamp((dayHour-h0)/(h1-h0),0,1))*MIST_BY_COUNTRY[region]+MIST_DAY[region]*(1-NIGHT))*(1+.4*gloom);
   if(mistThick<0)mistThick=want;
   mistThick+=(want-mistThick)*Math.min(1,dt*(inside?8:.7));mistTop=mistThick<.001?py:mistTop+(py+.15-mistTop)*Math.min(1,dt*2);
   mistSun.copy(SUN);mistGlow.copy(sun.color).multiplyScalar((1-NIGHT*.7)*(useComposer()?1:.6));
@@ -2343,12 +2352,16 @@ function lighting(now,dt,ex,ey,py){
     if(s===undefined){_box.setFromObject(m.r.g);s=clamp(Math.max(_box.max.x-_box.min.x,_box.max.z-_box.min.z)*1.15,.6,4);girth.set(m.r.g,s)}under(m.r.g,s)}
   for(const g of animObjs)if(g.userData.fig&&g.visible&&g.parent.visible)under(g,1.15);
   contacts.end();
+  /* glowing eyes and cores throw a little light of their own after dark */
+  sparks.begin();
+  if(NIGHT>.05)for(const m of mons)if(m.near&&!m.dead&&m.r.g.visible)for(const[part,at,c]of embers(m.r.g)){_ember.copy(at);part.localToWorld(_ember);sparks.add(_ember.x,_ember.y,_ember.z,c[0]*NIGHT,c[1]*NIGHT,c[2]*NIGHT)}
+  sparks.end();
   halos.begin();
-  if(!useComposer()){const k=.18+NIGHT*.82;
+  if(!useComposer()||NIGHT>.05){const k=(.18+NIGHT*.82)*(useComposer()?NIGHT*.6:1); /* bloom does most of it where there is bloom */
     for(const g of animObjs){const u=g.userData,p=g.position;if(!g.visible||!g.parent.visible||Math.abs(p.x-ex)+Math.abs(p.z-ey)>40)continue;
       if(u.orb){const c=u.orb.material.color,m=.32*k/Math.max(1,c.r,c.g,c.b);halos.add(p.x,p.y+u.orb.position.y,p.z,c.r*m,c.g*m,c.b*m)}
-      else if(u.fire&&u.fl)halos.add(p.x,p.y+.75,p.z,.55*k,.24*k,.07*k)}
-    if(NIGHT>.05)for(const ch of stream.live.values())if(ch.g.visible&&ch.lamps)for(const[x,y,z]of ch.lamps)if(Math.abs(x-ex)+Math.abs(z-ey)<30)halos.add(x,y,z,.5*NIGHT,.29*NIGHT,.1*NIGHT)}
+      else if(u.fire&&u.fl)halos.add(p.x,p.y+.75,p.z,.6*k,.27*k,.08*k);else if(u.glow)halos.add(p.x,p.y+.5,p.z,.45*k,.2*k,.05*k)}
+    if(NIGHT>.05)for(const ch of stream.live.values())if(ch.g.visible&&ch.lamps)for(const[x,y,z]of ch.lamps)if(Math.abs(x-ex)+Math.abs(z-ey)<30){const k2=useComposer()?.6:1;halos.add(x,y,z,.62*NIGHT*k2,.36*NIGHT*k2,.12*NIGHT*k2)}}
   halos.end()}
 /* the top tier's water shows what stands over it; only worth a second look at the world when water is about */
 function reflect(){
@@ -2358,7 +2371,7 @@ function reflect(){
   if(!wet){waterU.uReflOn.value=0;return}
   if(frameN%2&&waterU.uReflOn.value)return; /* every other frame is enough, and halves what it costs */
   const z=CUT.uCutP.value.z;CUT.uCutP.value.z=10; /* the hole cut to show you belongs to your view, not the water's */
-  const hide=[water,seabed,sky,skyDome,horizon.mesh,ambient.group,contacts.mesh,halos.points];for(const ch of stream.live.values())if(ch.grass)hide.push(ch.grass);
+  const hide=[water,seabed,sky,skyDome,horizon.mesh,ambient.group,contacts.mesh,halos.points,sparks.points];for(const ch of stream.live.values())if(ch.grass)hide.push(ch.grass);
   if(reflector.render(hide))waterU.uReflOn.value=1;
   CUT.uCutP.value.z=z}
 
@@ -2532,7 +2545,8 @@ function frame(now){
     if(u.fig){const f=u.fig,s=Math.sin(now/900+g.position.x);f.head.rotation.y=Math.sin(now/2300+g.position.z)*.35;f.arms[0].sh.rotation.x=s*.05;f.arms[1].sh.rotation.x=-s*.05;f.torso.scale.y=1+Math.sin(now/650+g.position.z)*.012}
     if(u.bard)revel.playing(u.fig,u.bard,now,g.position.x);
     if(u.fire){const d=Math.hypot(g.position.x-ex-.5,g.position.z-ey-.5);if(d<bd){bd=d;best=g}if(u.fl&&d<16&&Math.random()<dt*3)puff(g.position.x,g.position.y+.7,g.position.z)}}
-  if(best){fireLight.position.set(best.position.x,best.position.y+.9,best.position.z+.3);fireLight.intensity=(1.6+NIGHT*2.4)*(1+Math.sin(now/90)*.14+Math.random()*.08)}else fireLight.intensity=0;
+  if(best){fireLight.position.set(best.position.x,best.position.y+.9,best.position.z+.3);fireLight.intensity=(1.6+NIGHT*3.6)*(1+Math.sin(now/90)*.14+Math.random()*.08)}else{let at=null,near=12;if(NIGHT>.1)for(const ch of stream.live.values())for(const l of ch.lamps||[]){const d=Math.hypot(l[0]-ex-.5,l[2]-ey-.5);if(d<near){near=d;at=l}}
+    if(at){fireLight.position.set(at[0],at[1]-.15,at[2]);fireLight.intensity=NIGHT*3.2}else fireLight.intensity=0}
   for(const[x,y,z,r]of emitters)if(Math.hypot(x-ex,z-ey)<20&&Math.random()<dt*r*3)puff(x,y,z,1);
   for(const p of puffs){if(!p.s.visible)continue;p.age+=dt;if(p.age>p.life){p.s.visible=false;continue}const k=p.age/p.life;p.s.position.y+=dt*(p.big?.7:.45);p.s.position.x+=dt*.25;p.s.scale.setScalar((p.big?.5:.3)+k*(p.big?1.8:1.1));p.s.material.opacity=(k<.15?k/.15:1-k)*(p.big?.55:.4)}
   motes.visible=QMOTES>0;motes.geometry.setDrawRange(0,Math.min(QMOTES,240));if(QMOTES>0){const pa=motes.geometry.attributes.position.array;for(let i=0;i<pa.length;i+=3){pa[i]+=Math.sin(now/1700+i)*dt*.15;pa[i+1]+=Math.sin(now/1300+i*.7)*dt*.08;pa[i+2]+=Math.cos(now/1900+i)*dt*.15;
@@ -2790,7 +2804,7 @@ globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,house
   revel(p){revel.packet(p)},
   /* stand in the Deepwild at a level, as the server would say, with the light already settled */
   /* a fresh scene: no panel, notice or depth left over from the last */
-  calm(){closeDlg();setZone(false,0);lineY0=null;crossing=null;dwui.clear();gloom=0;for(const i of[...remotes.keys()])remoteGone(i)},
+  calm(){mistThick=-1;closeDlg();setZone(false,0);lineY0=null;crossing=null;dwui.clear();gloom=0;for(const i of[...remotes.keys()])remoteGone(i)},
   combat(n){for(const k of['attack','strength','defence','hitpoints'])S.sk[k]=xpFor(n);S.hp=maxHp();render()},
   zone(level){setZone(level>0,level);gloom=level?Math.min(1,.3+.7*level/45):0},
   warn(){askToEnter()},

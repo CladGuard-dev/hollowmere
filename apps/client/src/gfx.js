@@ -30,9 +30,10 @@ export function installFog() {
       vec2 drift = vFogW.xz * .16 + vec2( uMist.z * .045, uMist.z * .021 );
       float bank = mistNoise( drift ) * .7 + mistNoise( drift * 2.7 - uMist.z * .03 ) * .3;
       /* none close to, so your own feet and whatever you fight stay clear */
-      float mist = ( 1. - exp( - max( len - 5., 0. ) * uMist.x * low * ( .15 + 1.7 * bank * bank ) ) ) * .82;
+      float wisp = smoothstep( .28, .74, bank );
+      float mist = ( 1. - exp( - max( len - 5., 0. ) * uMist.x * low * ( .08 + 2.1 * wisp ) ) ) * .76;
       float toSun = pow( max( dot( ray / max( len, .001 ), uMistSun.xyz ), 0. ), 6. );
-      vec3 air = fogColor * 1.12 + uMistCol * toSun * uMist.w;
+      vec3 air = fogColor * 1.3 + vec3( .014, .018, .024 ) + uMistCol * toSun * uMist.w;
       gl_FragColor.rgb = mix( gl_FragColor.rgb, air, mist );
     }
     gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
@@ -74,12 +75,22 @@ export function groundDetail(mat) {
     worldVary(s);
     s.fragmentShader = NOISE + s.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
-        float gxBig = gxNoise(vGfxW.xz * .37), gxMid = gxNoise(vGfxW.xz * 2.3), gxFine = gxNoise(vGfxW.xz * 9.);
-        diffuseColor.rgb *= .76 + .10 * gxBig + .15 * gxMid + .15 * gxFine;
-        float gxWet = smoothstep(.66, .9, gxNoise(vGfxW.xz * .55 + 17.)) * (1. - smoothstep(.25, .9, vGfxW.y));
+        float gxBig = gxNoise(vGfxW.xz * .5), gxFine = gxNoise(vGfxW.xz * 4.2);
+        diffuseColor.rgb *= .74 + .16 * gxBig + .26 * gxFine;
+        float gxWet = smoothstep(.68, .92, gxBig) * (1. - smoothstep(.25, .9, vGfxW.y));
         diffuseColor.rgb *= 1. - .16 * gxWet;`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor *= 1. - .14 * gxWet;`);
+  });
+}
+
+/** Occlusion up a wall or a barrel: darkest where it meets the ground (towns stand level, at height nought). */
+export function footShade(mat) {
+  return patch(mat, 'foot', (s) => {
+    worldVary(s);
+    // after the normal is known, so that only what stands upright is shaded: paving and floors lie flat
+    s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      diffuseColor.rgb *= mix(.42 + .58 * smoothstep(-.05, .95, vGfxW.y), 1., smoothstep(.45, .85, dot(normal, viewMatrix[1].xyz)));`);
   });
 }
 
@@ -118,17 +129,20 @@ function fromTexture(tex, strength, rough) {
   return { normal, roughness };
 }
 
-/** `list` is [material, texture, normal strength, roughness spread]. Returns a switch for the quality tiers. */
+/**
+ * `list` is [material, texture, normal strength, roughness spread, ground]. Returns a switch for the quality tiers:
+ * 0 none, 1 bumps on what stands up (walls, roofs, timber), 2 the ground as well, with the roughness maps.
+ */
 export function surfaceMaps(list) {
-  let maps = null, on = false;
-  return (want) => {
-    if (want === on) return;
-    on = want;
-    if (want && !maps) maps = list.map(([, tex, str, rough]) => fromTexture(tex, str, rough));
-    list.forEach(([mat], i) => {
-      mat.normalMap = want ? maps[i].normal : null;
-      mat.roughnessMap = want ? maps[i].roughness : null;
-      mat.normalScale.set(0.8, 0.8);
+  let maps = null, on = 0;
+  return (level) => {
+    if (level === on) return;
+    on = level;
+    if (level && !maps) maps = list.map(([, tex, str, rough]) => fromTexture(tex, str, rough));
+    list.forEach(([mat, , , , ground], i) => {
+      mat.normalMap = level > (ground ? 1 : 0) ? maps[i].normal : null;
+      mat.roughnessMap = level > 1 ? maps[i].roughness : null;
+      mat.normalScale.set(1.9, 1.9);
       mat.needsUpdate = true;
     });
   };
@@ -150,14 +164,18 @@ export function waterDetail(mat) {
     s.fragmentShader = 'uniform float uCaustic, uReflOn;\nuniform vec3 uSkyRefl;\nuniform sampler2D uRefl;\nvarying vec4 vReflAt;\n' + s.fragmentShader
       .replace('diffuseColor.rgb+=foam*diffuseColor.rgb*1.8;', `diffuseColor.rgb+=foam*diffuseColor.rgb*1.8;
         /* caustics: two warped wave nets, bright where their ridges cross, only over the shallows */
-        float cShallow = 1. - smoothstep(.16, .55, sd);
+        float cShallow = 1. - smoothstep(.22, .85, sd);
         if (cShallow > 0.) {
-          vec2 cp = vW * 2.4;
+          vec2 cp = vW * 2.9;
           cp += vec2(sin(cp.y * .9 + uTime * .8), cos(cp.x * .8 - uTime * .7)) * .9;
           float cA = 1. - abs(sin(cp.x + uTime * .5) + sin(cp.y - uTime * .4)) * .5;
           float cB = 1. - abs(sin((cp.x + cp.y) * .73 - uTime * .6) + sin((cp.x - cp.y) * .81 + uTime * .3)) * .5;
-          float net = pow(max(cA * cB, 0.), 3.);
-          diffuseColor.rgb += vec3(.042, .078, .064) * net * cShallow * uCaustic;
+          float net = pow(max(cA * cB, 0.), 4.);
+          diffuseColor.rgb += vec3(.16, .30, .24) * net * cShallow * uCaustic;
+        }
+        { /* a bright lip where the water meets the land, breaking as it moves */
+          float lip = (1. - smoothstep(.02, .11, abs(sd - .13 - wob * .03))) * (.72 + .28 * sin(uTime * 2. + vW.x * 5. - vW.y * 4.));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.22, .30, .31) * (.25 + .75 * uCaustic), lip * .8);
         }`)
       .replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', `
         { float fres = .03 + .97 * pow(1. - max(dot(geometry.viewDir, geometry.normal), 0.), 4.);
@@ -165,10 +183,10 @@ export function waterDetail(mat) {
           if (uReflOn > .5) {
             vec2 wob = (geometry.normal.xz) * .035;
             vec4 seen = texture2D(uRefl, vReflAt.xy / vReflAt.w + wob);
-            mirrored = mix(uSkyRefl, seen.rgb, seen.a);
-            fres = min(1., fres * 1.6 + .12);
+            mirrored = mix(uSkyRefl, seen.rgb * .9, seen.a);
+            fres = mix(min(1., fres * 2. + .2), .68, seen.a); /* what stands over the water shows clearly */
           }
-          outgoingLight = mix(outgoingLight, mirrored, clamp(fres, 0., .62)); }
+          outgoingLight = mix(outgoingLight, mirrored, clamp(fres, 0., .72)); }
         gl_FragColor = vec4( outgoingLight, diffuseColor.a );`);
   });
 }
@@ -224,7 +242,7 @@ export function makeReflector(renderer, scene, camera, level) {
 export function makeContacts(scene, max = 48) {
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 31);
-  g.addColorStop(0, 'rgba(0,0,0,.72)'); g.addColorStop(0.55, 'rgba(0,0,0,.46)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  g.addColorStop(0, 'rgba(0,0,0,.76)'); g.addColorStop(0.55, 'rgba(0,0,0,.5)'); g.addColorStop(1, 'rgba(0,0,0,0)');
   x.fillStyle = g; x.fillRect(0, 0, 64, 64);
   const mat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, fog: false });
   const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat, max);
@@ -242,7 +260,7 @@ export function makeContacts(scene, max = 48) {
 }
 
 /* ---------- halos: what the low tier shows in place of bloom ---------- */
-export function makeHalos(scene, max = 40) {
+export function makeHalos(scene, max = 40, size = 1.7) {
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
   g.addColorStop(0, 'rgba(255,255,255,.75)'); g.addColorStop(0.25, 'rgba(255,255,255,.28)'); g.addColorStop(1, 'rgba(255,255,255,0)');
@@ -250,7 +268,7 @@ export function makeHalos(scene, max = 40) {
   const pos = new Float32Array(max * 3), col = new Float32Array(max * 3), geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3).setUsage(THREE.DynamicDrawUsage));
-  const mat = new THREE.PointsMaterial({ size: 1.7, map: new THREE.CanvasTexture(c), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+  const mat = new THREE.PointsMaterial({ size, map: new THREE.CanvasTexture(c), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
   const points = new THREE.Points(geo, mat);
   points.frustumCulled = false; points.visible = false;
   scene.add(points);
