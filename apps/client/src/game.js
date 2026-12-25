@@ -980,7 +980,7 @@ const wardenUI=makeWardenry({GD,esc,msg,icon:k=>icon(k),itemName:k=>ensureItem(k
   locate:t=>deedPlace(t),pin:(p,show)=>setPin(p,show),unpin:()=>{if(deedPin?.warden)setPin(null)},
   dialog:(html,bind,id)=>{dialog(html,bind&&(()=>bind(box)));box.dataset.warden=id},showing:id=>dlg.classList.contains('open')&&box.dataset.warden===id,close:()=>closeDlg(),
   changed:()=>{track();if(tab==='quests'&&jTab==='warden')render()},portrait:(k,size)=>creaturePortrait(k,size)});
-const beasts=makeBeasts({THREE,scene,view:$('view'),esc,icon:k=>icon(k),itemName:k=>ensureItem(k).n,level:k=>L(k),count:k=>count(k),online:()=>NET.online,
+const beasts=makeBeasts({THREE,scene:()=>scene,view:$('view'),esc,icon:k=>icon(k),itemName:k=>ensureItem(k).n,level:k=>L(k),count:k=>count(k),online:()=>NET.online,
   send:(a,o)=>NET.beast(a,o),changed:()=>{if(tab==='quests'&&jTab==='beasts')render()},portrait:(k,size)=>creaturePortrait(k,size),creature:k=>creature(k,modelMat(),ghostMat()),height:(x,y)=>gh(x,y),
   monster:sid=>{const m=srvMons.get(sid);return m?{kind:m.k,x:m.x,y:m.y,dead:m.dead}:null},distance:m=>cheb(P.x,P.y,m.x,m.y),caught:sid=>{const m=srvMons.get(sid);if(m){marks.push({x:m.x,y:m.y,t:performance.now(),c:'#f0ad2e'})}}});
 /* one creature, drawn once on its own dark ground for the Bounty Ledger */

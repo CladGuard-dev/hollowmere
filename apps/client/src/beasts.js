@@ -17,7 +17,9 @@ const NAMES = ['Ansel', 'Brannoc', 'Cael', 'Dunna', 'Eska', 'Ferro', 'Gelt', 'Ha
 const answersTo = (id, species) => NAMES[(id * 7 + species.length * 3) % NAMES.length];
 
 export function makeBeasts(host) {
-  const { THREE, scene, esc } = host;
+  const { THREE, esc } = host;
+  // game.js makes this before its scene exists, so the scene is asked for when something is put in it
+  const scene = { add: (o) => host.scene().add(o), remove: (o) => host.scene().remove(o) };
   let mine = null, sent = '';
   const steeds = new Map();   // player id -> { mount, pet }
   const windows = new Map();  // monster sid -> { from, until }

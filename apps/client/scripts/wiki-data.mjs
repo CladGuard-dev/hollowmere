@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import {
   loadGameData, BREWS, CAPE, CAPE_TRIMMED, COURT_DEED, RENOWN_BY_TIER, MASTERS, CONTRACT_DROPS, MASTER_DROPS, SIGNATURE,
-  WARDEN_BOSSES, UNLOCKS, unlockMap, bulkHandOver,, SPECIES, RELIC_DROPS, crateKey } from '@hollowmere/game-data';
+  WARDEN_BOSSES, UNLOCKS, unlockMap, bulkHandOver, SPECIES, RELIC_DROPS, crateKey } from '@hollowmere/game-data';
 import {
   BALANCE, FAIR_STALL, FAIR_STEPS, MILESTONES, RENOWN_AT, teleportTable, showStat, TICK_MS, DEEPWILD_TELEPORT_MAX_LEVEL,
 } from '@hollowmere/shared';
