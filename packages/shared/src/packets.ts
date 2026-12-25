@@ -68,6 +68,8 @@ export const ClientPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('cracker'), seq, action: z.enum(['request', 'accept', 'decline']), target: id, key: z.enum(['revel_cracker', 'yule_cracker']).optional() }),
   /** Magic: arm an attack spell (`key` '0' is the free strike), cast a utility spell, use a sigil, wick or vial, or pry a sigil out. */
   z.object({ t: z.literal('magic'), seq, action: z.enum(['spell', 'cast', 'use', 'unsocket']), key: z.string().regex(/^[a-z0-9_]+$/).max(40).optional(), slot: z.number().int().min(0).max(27).optional(), target: id.optional() }),
+  /** Perform an emote, or with no id ask which ones are open. Only sent once the server has said it knows emotes. */
+  z.object({ t: z.literal('emote'), seq, id: z.string().regex(/^[A-Z_]+$/).max(40).optional() }),
   z.object({ t: z.literal('chat'), seq, channel: z.enum(['local', 'global']), text: z.string().min(1).max(120) }),
   /** Set the character's appearance (creation screen, or changing it later). Saved on the account. */
   z.object({ t: z.literal('appearance'), seq, look: lookSchema }),
@@ -114,6 +116,10 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('work'), id, skill: z.string().max(20).nullable(), tool: z.string().max(64).nullable(), x: coord, y: coord }),
   /** One attempt at the work has just paid off, so the client can land the blow: the tree shakes, the rock chips. */
   z.object({ t: z.literal('worked'), id }),
+  /** The emotes open to this character. */
+  z.object({ t: z.literal('emotes'), open: z.array(z.string().max(40)).max(64) }),
+  /** A player in view (or yourself) performs an emote. */
+  z.object({ t: z.literal('emote'), id, emote: z.string().max(40) }),
   z.object({ t: z.literal('chat'), from: z.string(), channel: z.enum(['local', 'global', 'system']), text: z.string() }),
   /** Full snapshot of the pack and worn items, sent after every change. */
   z.object({ t: z.literal('items'), inv: z.array(z.tuple([z.number().int(), z.string(), z.number().int()])), equip: z.array(z.tuple([z.number().int(), z.string()])) }),

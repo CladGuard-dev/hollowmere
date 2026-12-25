@@ -124,6 +124,10 @@ export class Fair {
 
   /* ----- what others ask of the fair ----- */
 
+  /** Whether the fair's quest has ever been finished: a finished year is kept through later fairs. */
+  finished(id: number) {
+    return (this.mine.get(id)?.row.doneYear ?? null) !== null;
+  }
   wickLit(id: number) {
     return (this.mine.get(id)?.wick ?? 0) > this.engine.tick;
   }
