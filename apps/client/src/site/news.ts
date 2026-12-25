@@ -3,6 +3,7 @@
 export interface Post { title: string; kind: string; date: string; image: string; alt: string; text: string; /** Last day it is shown, for events that end. */ until?: string }
 
 export const NEWS: Post[] = [
+  { title: 'The Town Crier', kind: 'World update', date: '2026-12-25', image: '/site/shot-capital.webp', alt: 'The walled city of Varnholt', text: 'A crier now calls out in chat when a great foe falls for the first time, or when a price at the Exchange runs wild. You can keep your name out of it in Settings.' },
   { title: 'Your Tale', kind: 'Story update', date: '2026-12-24', image: '/site/news-quests.webp', alt: 'A village street with an inn and a smithy', text: 'A new page in your Journal writes up what you have really done: your quests, your falls and the things you put down. A new page comes at most once a day.' },
   { title: 'A safer Wyrdmere', kind: 'Safety update', date: '2026-12-24', image: '/site/shot-windmill.webp', alt: 'A windmill in the open country of Wyrdmere', text: 'Swearing and slurs are now starred out in chat and on the forum, rude names are refused, and you need to be 13 or over to make an account.' },
   { title: 'Help and support', kind: 'Website', date: '2026-12-24', image: '/site/shot-inn.webp', alt: 'The inside of an inn beside the fire', text: 'A new Help page answers common problems and lets you send us a message, signed in or not.' },
