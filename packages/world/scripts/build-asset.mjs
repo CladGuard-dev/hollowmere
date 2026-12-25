@@ -6,7 +6,7 @@ import { writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { generateWorld } from '../dist/generate.js';
 import { decodeWorld, encodeWorld } from '../dist/codec.js';
-import { spawnMonsters, World, WORLD_VERSION } from '../dist/index.js';
+import { spawnMonsters, spawnBeasts, World, WORLD_VERSION } from '../dist/index.js';
 import { paintMap } from './paint-map.mjs';
 
 const out = (name) => new URL(`../dist/${name}`, import.meta.url);
@@ -20,7 +20,9 @@ writeFileSync(out('world.json'), JSON.stringify(meta) + '\n');
 const data = decodeWorld(bytes); // the same decoded world the server spawns from
 const kinds = [];
 const at = [];
-for (const m of spawnMonsters(new World(data))) {
+const world = new World(data), wild = spawnMonsters(world);
+// the herds go on the end, in the server's order, so a creature's place in this list is its number
+for (const m of [...wild, ...spawnBeasts(world, new Set(wild.map((s) => s.y * world.W + s.x)))]) {
   if (!kinds.includes(m.kind)) kinds.push(m.kind);
   at.push(kinds.indexOf(m.kind), m.x, m.y);
 }

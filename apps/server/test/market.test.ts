@@ -184,7 +184,7 @@ describe('exchange pricing', () => {
 describe('gathering tools that can be wielded', () => {
   it('are still listed as tools on the Exchange, not as weapons', () => {
     const wielded = data.items.filter((i) => i.tool && i.equip);
-    expect(wielded).toHaveLength(16);
+    expect(wielded).toHaveLength(18);
     for (const i of wielded) expect(categoryOf(i)).toBe('Tools');
   });
 });

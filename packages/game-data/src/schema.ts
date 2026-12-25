@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { MAX_LEVEL } from '@hollowmere/shared';
 
-export const SkillId = z.enum(['attack', 'strength', 'defence', 'hitpoints', 'ranged', 'magic', 'woodcutting', 'mining', 'fishing', 'cooking', 'firemaking', 'smithing', 'fletching', 'crafting', 'farming', 'herblore', 'wardenry']);
+export const SkillId = z.enum(['attack', 'strength', 'defence', 'hitpoints', 'ranged', 'magic', 'woodcutting', 'mining', 'fishing', 'cooking', 'firemaking', 'smithing', 'fletching', 'crafting', 'farming', 'herblore', 'wardenry', 'taming', 'riding', 'companion']);
 export type SkillId = z.infer<typeof SkillId>;
 const level = z.number().int().min(1).max(MAX_LEVEL);
 const itemKey = z.string().regex(/^[a-z][a-z0-9_]*$/);
@@ -26,7 +26,7 @@ export const Item = z.object({
   tradeable: z.boolean().default(true),
   heal: z.number().int().positive().optional(),
   /** Gathering and crafting tools. `level` is the skill level needed to use it. */
-  tool: z.object({ kind: ToolKind, tier: z.number().int().min(0).max(8), level: level.default(1) }).optional(),
+  tool: z.object({ kind: ToolKind, tier: z.number().int().min(0).max(9), level: level.default(1) }).optional(),
   look: Look.optional(),
   /** A draught that lifts one thing for a while (healing ones use `heal`). */
   potion: z.object({ effect: z.enum(['strength', 'defence', 'accuracy', 'arcane', 'gathering']), amount: z.number().int().positive() }).optional(),
@@ -82,6 +82,8 @@ export const Npc = z.object({
   quest: z.string().optional(),
   /** Ordinary attacks between warned blows. See bosses.ts. */
   slam: z.number().int().positive().optional(),
+  /** What a boss says as it turns vicious, near the end. */
+  cry: z.string().optional(),
 });
 export type Npc = z.infer<typeof Npc>;
 
@@ -101,7 +103,7 @@ export const Recipe = z.object({
   key: itemKey,
   skill: z.enum(['smithing', 'cooking', 'firemaking', 'fletching', 'crafting', 'magic', 'herblore', 'farming']),
   /** Where it is made: 'pack' needs no station, only the tool. 'altar' is an arcane altar for socketing orbs. */
-  station: z.enum(['furnace', 'anvil', 'range_or_fire', 'ground', 'pack', 'altar', 'loom', 'shrine', 'hopper', 'tannery', 'bench', 'brine_vat', 'wheel', 'basin', 'soil_bed', 'planer', 'kiln', 'smokehouse', 'basin_recycle', 'charcoal_kiln', 'grinder', 'compost', 'bellows', 'relicforge', 'infernal_basin', 'steam_hammer', 'silk_loom', 'fletch_depot', 'pestle']),
+  station: z.enum(['furnace', 'anvil', 'range_or_fire', 'hearth', 'ground', 'pack', 'altar', 'loom', 'shrine', 'hopper', 'tannery', 'bench', 'brine_vat', 'wheel', 'basin', 'soil_bed', 'planer', 'kiln', 'smokehouse', 'basin_recycle', 'charcoal_kiln', 'grinder', 'compost', 'bellows', 'relicforge', 'infernal_basin', 'steam_hammer', 'silk_loom', 'fletch_depot', 'pestle']),
   /** For shrine recipes: which elemental shrine charges it. */
   shrine: Element.optional(),
   level,

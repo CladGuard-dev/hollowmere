@@ -99,6 +99,11 @@ export class Magic {
     if (pk.action === 'unsocket') return this.unsocket(p, d, m, String(pk.key));
   }
 
+  /** A crafted wick burning in the staff. */
+  wickBurning(id: number) {
+    return (this.mine.get(id)?.row.wickTicks ?? 0) > 0;
+  }
+
   /* ----- sigils and soul wicks ----- */
 
   /** Sigils that count right now: as many as the staff in hand has sockets for. */

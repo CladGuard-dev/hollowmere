@@ -2,8 +2,8 @@
 // that can be acted on by the player it is given to.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadWorld, spawnMonsters, World } from '@hollowmere/world';
-import { MASTERS, loadGameData } from '@hollowmere/game-data';
+import { loadWorld, spawnMonsters, spawnBeasts, World } from '@hollowmere/world';
+import { MASTERS, SPECIES, loadGameData } from '@hollowmere/game-data';
 import { teleportTable, gatherChance, xpForLevel } from '@hollowmere/shared';
 import { makeGuideData, nextLevel, rowState } from '../src/skill-guide-data.js';
 import { makeAdvisor } from '../src/skill-guide-advice.js';
@@ -14,7 +14,7 @@ const GD = loadGameData();
 const world = new World(loadWorld());
 const teleports = teleportTable(world.data.settlements);
 const data = makeGuideData(GD, teleports);
-const finder = makeFinder(world.data, spawnMonsters(world));
+const finder = makeFinder(world.data, [...spawnMonsters(world), ...spawnBeasts(world, new Set())]);
 const found = new Map();
 const FROM = [world.spawn.x, world.spawn.y];
 const find = (spec) => { const k = JSON.stringify(spec); if (!found.has(k)) found.set(k, finder.find(spec, FROM)); return found.get(k); };
@@ -39,6 +39,11 @@ test('every unlock in the game appears once, in the right skill, at the right le
   }
   for (const c of GD.crops) want.push(`farming|crop:${c.key}|${c.level}`);
   for (const m of MASTERS) for (const t of m.targets) want.push(`wardenry|contract:${t.kinds[0]}|${t.level}`);
+  for (const s of SPECIES.filter((x) => x.npcKey)) {
+    want.push(`taming|beast:${s.speciesId}|${s.tamingLevelReq}`);
+    if (s.ridingLevelReq) want.push(`riding|beast:${s.speciesId}|${s.ridingLevelReq}`);
+    if (s.companionRole) want.push(`companion|beast:${s.speciesId}|${s.companionLevelReq ?? 1}`);
+  }
   for (const t of teleports) want.push(`magic|teleport:${t.name}|${t.level}`);
   const got = SKILLS.flatMap((s) => data.rows(s).flatMap((r) => r.members.map((m) => `${s}|${m.id.replace(/@.*/, '')}|${m.level}`)));
   assert.equal(got.length, new Set(got).size, 'nothing twice');

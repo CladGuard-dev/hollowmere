@@ -261,6 +261,23 @@ const WOOD = {
     skirt(f, 0, top - 0.75, 0, 0.98, 0.9, leaf[0], s, 6, 0.28);
     skirt(f, 0, top - 0.15, 0, 0.6, 1.1, leaf[2], s + 3, 5, 0.14);
   },
+  // gallows oak: a black, knotted trunk, two long crooked boughs with old rope on them, and a thin crown the colour of dried blood.
+  gallows(b, f, v, s) {
+    const bark = 0x241c19, rope = 0x8a7a5a, leaf = [0x4a1c18, 0x5a241a, 0x3a1614];
+    const side = v === 1 ? -1 : 1;
+    b.tube([[0, -0.1, 0], [-0.14 * side, 0.9, 0], [0.1 * side, 1.9, 0], [-0.05 * side, 2.7, 0]], [0.42, 0.26, 0.2, 0.1], 7, bark, 0.5);
+    roots(b, bark, 7, 0.34, 1.1, s);
+    for (const [d, y, reach] of [[side, 1.9, 1.3], [-side, 2.3, 0.95]]) {
+      b.tube([[0, y, 0], [d * reach * 0.5, y + 0.5, 0.08], [d * reach, y + 0.36, 0.12]], [0.14, 0.09, 0.04], 5, bark);
+      const x = d * reach * 0.82;
+      b.tube([[x, y + 0.4, 0.11], [x, y - 0.34 - rnd(s, y * 10 | 0) * 0.2, 0.11]], [0.018, 0.018], 3, rope);
+      mass(b, d * reach, y + 0.55, 0.12, 0.45, 0.32, leaf[d === side ? 0 : 1], s * 17 + (y * 10 | 0));
+    }
+    mass(b, -0.05 * side, 3.05, 0, 0.62, 0.45, leaf[2], s * 23);
+    mass(b, 0.25 * side, 2.75, -0.2, 0.42, 0.3, leaf[0], s * 29);
+    f.tube([[0, 0, 0], [0, 2.4, 0]], [0.34, 0.12], 3, bark);
+    mass(f, 0, 2.8, 0, 1.0, 0.55, leaf[1], s, 6);
+  },
   // celestial bough: one great arched trunk, boughs that rise and weep, and stones that hang above it.
   celestial(b, f, v, s) {
     const bark = 0x243438, rib = 0x50737a, leaf = [0x1d464f, 0x24525b, 0x2d5e64], shard = 0x93aeb0;

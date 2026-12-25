@@ -22,15 +22,21 @@ export const GLOW = (k) => [1, 0, k];
    shader they already use: no lights, passes or draw calls. */
 let moon = null;
 export const moonlight = () => moon || (moon = { value: new THREE.Color(0, 0, 0) });
+/* By day the sun catches the turning edge of a figure the same way (a fresnel rim), and light bleeds a
+   little red through bare skin. Black until the sky sets it. */
+let rim = null;
+export const rimlight = () => rim || (rim = { value: new THREE.Color(0, 0, 0) });
 
 function patch(m) {
   m.onBeforeCompile = (s) => {
     s.uniforms.uMoon = moonlight();
+    s.uniforms.uRim = rimlight();
     s.vertexShader = 'attribute vec3 surf;\nvarying vec3 vSurf;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSurf=surf;');
-    s.fragmentShader = 'uniform vec3 uMoon;\nvarying vec3 vSurf;\n' + s.fragmentShader
+    s.fragmentShader = 'uniform vec3 uMoon, uRim;\nvarying vec3 vSurf;\n' + s.fragmentShader
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vSurf.x;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vSurf.y;')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*vSurf.z;\n  float moonEdge=1.0-abs(dot(normal,normalize(vViewPosition)));\n  totalEmissiveRadiance+=uMoon*((diffuseColor.rgb*0.55+0.022)*(0.65+0.35*dot(normal,viewMatrix[1].xyz))+(diffuseColor.rgb*0.5+0.07)*moonEdge*moonEdge);');
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*vSurf.z;\n  float moonEdge=1.0-abs(dot(normal,normalize(vViewPosition)));\n  totalEmissiveRadiance+=uMoon*((diffuseColor.rgb*0.55+0.022)*(0.65+0.35*dot(normal,viewMatrix[1].xyz))+(diffuseColor.rgb*0.5+0.07)*moonEdge*moonEdge);\n  totalEmissiveRadiance+=uRim*(diffuseColor.rgb*0.8+0.075)*moonEdge*moonEdge*(0.6+0.4*dot(normal,viewMatrix[1].xyz));')
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n#if NUM_DIR_LIGHTS > 0\n  if (abs(vSurf.x - 0.7) < 0.004 && vSurf.y < 0.01) { float thru = max(dot(-geometry.normal, directionalLights[0].direction) * 0.5 + 0.5, 0.0);\n    reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * thru * thru * vec3(0.11, 0.028, 0.018); }\n#endif');
   };
   return m;
 }

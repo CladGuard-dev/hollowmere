@@ -5,6 +5,7 @@
  */
 import type { z } from 'zod';
 import type { Item, Recipe } from './schema.js';
+import { RARE_PARTS } from './expansion.js';
 
 type In<T extends z.ZodTypeAny> = z.input<T>;
 type Weakness = 'fire' | 'water' | 'air' | 'earth';
@@ -129,6 +130,7 @@ export const CONTRACT_DROPS: Record<string, { item: string; chance: number; min:
   deepwild_gloomdrake: [{ item: 'raw_aether', chance: 1, min: 10, max: 20 }, RARE_SHARD],
   void_ravager: [{ item: 'raw_aether', chance: 1, min: 15, max: 30 }, RARE_SHARD],
 };
+for (const p of RARE_PARTS) for (const [kind, chance] of Object.entries(p.from)) (CONTRACT_DROPS[kind] ??= []).push({ item: p.key, chance, min: 1, max: 1 });
 /** Vex's contracts turn up blank sigils on anything they name. */
 export const MASTER_DROPS: Partial<Record<MasterId, { item: string; chance: number; min: number; max: number }[]>> = {
   vex: [{ item: 'sigil_blank', chance: 1 / 40, min: 1, max: 1 }],

@@ -9,6 +9,11 @@ import { PRESET_SLOTS_MAX, lootFilterSchema } from './prefs.js';
 const tile = z.object({ x: z.number().int().min(0).max(4095), y: z.number().int().min(0).max(4095) });
 const id = z.number().int().nonnegative().max(2 ** 31 - 1);
 const seq = z.number().int().nonnegative().max(2 ** 31 - 1);
+/** Weather the owner can bring on, and whether the sun is left to itself. */
+export const WEATHERS = ['clear', 'rain', 'fog', 'storm', 'snow', 'bloodmoon'] as const;
+export const SKIES = ['auto', 'day', 'night'] as const;
+export type Weather = (typeof WEATHERS)[number];
+export type Sky = (typeof SKIES)[number];
 const colour = z.number().int().min(0).max(0xff_ff_ff);
 /** A character's chosen appearance: body, skin, hair and tunic, from the creation screen. */
 export const lookSchema = z.object({ female: z.boolean(), skin: colour, hair: colour, tunic: colour, hairStyle: z.number().int().min(0).max(3), beard: z.boolean() });
@@ -43,6 +48,8 @@ export const ClientPacket = z.discriminatedUnion('t', [
   /** Speak to someone about a deed: take it on, or finish a step that is a conversation or a hand-over. With no id, only asks for the journal again. */
   /** Open Your Tale: asks for the pages, and for today's to be written if something has earned it. */
   z.object({ t: z.literal('tale'), seq }),
+  /** Today's errands; with `hand`, that one is handed in. `day` is the list the player is looking at. */
+  z.object({ t: z.literal('errands'), seq, hand: z.number().int().min(0).max(2).optional(), day: z.number().int().optional() }),
   /** Whether the town crier may say this character's name. */
   z.object({ t: z.literal('crier'), seq, quiet: z.boolean() }),
   z.object({ t: z.literal('deed'), seq, id: z.string().regex(/^[ETS]\d\d$/).optional() }),
@@ -55,12 +62,16 @@ export const ClientPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('revel'), seq, action: z.enum(['give', 'lever', 'burst', 'gift']), item: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40).optional(), qty: z.union([z.number().int().min(1).max(2_147_483_647), z.literal('all')]).optional(), id: id.optional() }),
   /** The Solstice Fair: tap something at the fair, buy at its stall, use a festive item, throw a snowball. */
   z.object({ t: z.literal('fair'), seq, action: z.enum(['tap', 'buy', 'use', 'throw', 'lamp']), key: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40).optional(), target: id.optional() }),
+  /** The beasts (engine/beasts.ts). `id` is an owned beast, `target` a wild one, `slot` a pack or saddlebag slot. */
+  z.object({ t: z.literal('beast'), seq, act: z.enum(['open', 'throw', 'mount', 'dismount', 'summon', 'dismiss', 'ride', 'box', 'unbox', 'release', 'saddle', 'unsaddle', 'stow', 'take', 'fetch']), id: z.number().int().min(1).max(1_000_000).optional(), target: id.optional(), slot: z.number().int().min(0).max(27).optional() }),
   /** A Warden Master or the Bounty Ledger. */
   z.object({ t: z.literal('warden'), seq, act: z.enum(['open', 'take', 'cancel', 'skip', 'block', 'unblock', 'buy', 'stow', 'unstow', 'coat', 'claim', 'travel']), master: z.string().regex(/^[a-z_]+$/).max(20).optional(), key: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40).optional() }),
   /** Ask a player beside you to pull a Revel Cracker, or answer such a request. */
   z.object({ t: z.literal('cracker'), seq, action: z.enum(['request', 'accept', 'decline']), target: id, key: z.enum(['revel_cracker', 'yule_cracker']).optional() }),
   /** Magic: arm an attack spell (`key` '0' is the free strike), cast a utility spell, use a sigil, wick or vial, or pry a sigil out. */
   z.object({ t: z.literal('magic'), seq, action: z.enum(['spell', 'cast', 'use', 'unsocket']), key: z.string().regex(/^[a-z0-9_]+$/).max(40).optional(), slot: z.number().int().min(0).max(27).optional(), target: id.optional() }),
+  /** Perform an emote, or with no id ask which ones are open. Only sent once the server has said it knows emotes. */
+  z.object({ t: z.literal('emote'), seq, id: z.string().regex(/^[A-Z_]+$/).max(40).optional() }),
   z.object({ t: z.literal('chat'), seq, channel: z.enum(['local', 'global']), text: z.string().min(1).max(120) }),
   /** Set the character's appearance (creation screen, or changing it later). Saved on the account. */
   z.object({ t: z.literal('appearance'), seq, look: lookSchema }),
@@ -92,6 +103,12 @@ export const ServerPacket = z.discriminatedUnion('t', [
   }),
   /** A player changed their appearance; rebuild their figure with this look. */
   z.object({ t: z.literal('look'), id, look: lookSchema }),
+  /** A player's own beasts and what is on the mount. */
+  z.object({ t: z.literal('beasts'), list: z.array(z.tuple([z.number().int(), z.string()])), mount: z.number().int().nullable(), companion: z.number().int().nullable(), mounted: z.boolean(), stamina: z.number().int(), saddle: z.string().nullable(), cargo: z.array(z.tuple([z.number().int(), z.string(), z.number().int()])), kennel: z.number().int(), fetch: z.boolean() }),
+  /** What a player in view is riding and what follows them, by species id. */
+  z.object({ t: z.literal('steed'), id, mount: z.string().nullable(), pet: z.string().nullable() }),
+  /** A wild beast's Tame Window: open for `ticks` more, or shut at 0. */
+  z.object({ t: z.literal('tamewindow'), npc: id, ticks: z.number().int(), caught: z.boolean().default(false) }),
   z.object({ t: z.literal('clevel'), id, lvl: z.number().int().min(3).max(999) }),
   /**
    * What a player in view is wearing: item keys by equipment slot. Sent when they come into view (if they
@@ -107,6 +124,10 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('work'), id, skill: z.string().max(20).nullable(), tool: z.string().max(64).nullable(), x: coord, y: coord }),
   /** One attempt at the work has just paid off, so the client can land the blow: the tree shakes, the rock chips. */
   z.object({ t: z.literal('worked'), id }),
+  /** The emotes open to this character. */
+  z.object({ t: z.literal('emotes'), open: z.array(z.string().max(40)).max(64) }),
+  /** A player in view (or yourself) performs an emote. */
+  z.object({ t: z.literal('emote'), id, emote: z.string().max(40) }),
   z.object({ t: z.literal('chat'), from: z.string(), channel: z.enum(['local', 'global', 'system']), text: z.string() }),
   /** Full snapshot of the pack and worn items, sent after every change. */
   z.object({ t: z.literal('items'), inv: z.array(z.tuple([z.number().int(), z.string(), z.number().int()])), equip: z.array(z.tuple([z.number().int(), z.string()])) }),
@@ -135,6 +156,8 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('objects'), changes: z.array(z.tuple([z.number().int(), z.enum(['depleted', 'ready', 'fire', 'none'])])) }),
   /** Monsters entering view ([id, kind, x, y, hp, maxHp]), moving ([id, x, y]) and leaving view or dying. */
   z.object({ t: z.literal('npcs'), add: z.array(z.tuple([id, z.string(), coord, coord, z.number().int(), z.number().int()])), move: z.array(z.tuple([id, coord, coord])), gone: z.array(id) }),
+  /** The weather and sky the owner has set, and any double XP or drops with the time left. */
+  z.object({ t: z.literal('world'), weather: z.enum(WEATHERS), sky: z.enum(SKIES), xpMs: z.number().int().nonnegative(), dropsMs: z.number().int().nonnegative() }),
   /** Damage seen this tick: [0 = monster | 1 = player, id, damage (0 = miss), hp left]. */
   z.object({ t: z.literal('hits'), list: z.array(z.tuple([z.union([z.literal(0), z.literal(1)]), id, z.number().int(), z.number().int()])) }),
   z.object({ t: z.literal('swings'), list: z.array(z.tuple([z.union([z.literal(0), z.literal(1)]), id, z.union([z.literal(0), z.literal(1)]), id])) }),
@@ -177,6 +200,7 @@ export const ServerPacket = z.discriminatedUnion('t', [
   /** The Chronicle is finished: who finished it, and every quest they have done, for the closing scene. */
   z.object({ t: z.literal('tale'), title: z.string(), writing: z.boolean(), pages: z.array(z.object({ id: z.number().int(), body: z.string(), ai: z.boolean(), at: z.number() })) }),
   z.object({ t: z.literal('crier'), quiet: z.boolean() }),
+  z.object({ t: z.literal('errands'), day: z.number(), list: z.array(z.object({ slot: z.number(), title: z.string(), story: z.string(), ai: z.boolean(), home: z.string(), item: z.string(), n: z.number(), have: z.number(), coins: z.number(), xp: z.number(), skill: z.string(), done: z.boolean() })) }),
   z.object({ t: z.literal('finale'), name: z.string(), deeds: z.array(z.string()) }),
   z.object({ t: z.literal('revelChest'), open: z.enum(['chest', 'lever']).optional(), items: z.array(z.tuple([z.string(), z.number().int()])), value: z.number(), min: z.number().int() }),
   /** How the party stands. `ms` is what is left of a countdown, or of the wait before the next party may start. */

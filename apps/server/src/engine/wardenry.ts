@@ -42,6 +42,10 @@ export class Wardenry {
     this.mine.set(p.id, { row, pass });
     this.send(p, d);
   }
+  /** Contracts finished, ever. */
+  contracts(id: number) {
+    return this.mine.get(id)?.row.done ?? 0;
+  }
   leave(id: number) {
     this.mine.delete(id);
   }
