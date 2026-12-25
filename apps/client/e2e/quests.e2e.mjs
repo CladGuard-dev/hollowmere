@@ -32,7 +32,7 @@ try {
   await up();
   const id = Date.now().toString(36).slice(-5);
   const u = { name: `Wen${id}`, email: `wen${id}@example.com`, password: 'correct horse battery' };
-  const r = await api('/auth/register', { email: u.email, password: u.password, displayName: u.name, mode: 'wayfarer' });
+  const r = await api('/auth/register', { email: u.email, password: u.password, displayName: u.name, over13: true, mode: 'wayfarer' });
   if (r.error) throw new Error(`sign-up failed: ${JSON.stringify(r)}`);
   await api('/auth/verify-email', { token: await token(u.email) });
   // these play as characters from before the starter courtyard, in the village

@@ -32,7 +32,7 @@ try {
   await up();
   const id = Date.now().toString(36).slice(-5);
   const u = { name: `Arr${id}`, email: `arr${id}@example.com`, password: 'correct horse battery' };
-  const r = await api('/auth/register', { email: u.email, password: u.password, displayName: u.name, mode: 'wayfarer' });
+  const r = await api('/auth/register', { email: u.email, password: u.password, displayName: u.name, over13: true, mode: 'wayfarer' });
   if (r.error) throw new Error(`sign-up failed: ${JSON.stringify(r)}`);
   await api('/auth/verify-email', { token: await token(u.email) });
 
@@ -159,7 +159,7 @@ try {
 
   // A second new character, only to be looked at on a PC screen.
   u.name = `Pcr${id}`; u.email = `pcr${id}@example.com`;
-  await api('/auth/register', { email: u.email, password: u.password, displayName: u.name, mode: 'wayfarer' });
+  await api('/auth/register', { email: u.email, password: u.password, displayName: u.name, over13: true, mode: 'wayfarer' });
   await api('/auth/verify-email', { token: await token(u.email) });
   page = await open(pc);
   await sleep(8000);
@@ -176,7 +176,7 @@ try {
 
   // A character from before the courtyard: no free Renown, and the yard is theirs to visit if they like.
   u.name = `Old${id}`; u.email = `old${id}@example.com`;
-  await api('/auth/register', { email: u.email, password: u.password, displayName: u.name, mode: 'wayfarer' });
+  await api('/auth/register', { email: u.email, password: u.password, displayName: u.name, over13: true, mode: 'wayfarer' });
   await api('/auth/verify-email', { token: await token(u.email) });
   const cid = `(SELECT c.id FROM characters c JOIN accounts a ON a.id = c.account_id WHERE a.display_name = '${u.name}')`;
   await stopped(() => execFileSync('psql', [env.DATABASE_URL, '-v', 'ON_ERROR_STOP=1', '-qc', `DELETE FROM character_deeds WHERE character_id = ${cid}; UPDATE characters SET x = ${court.outside.x}, y = ${court.outside.y} WHERE id = ${cid}`]));

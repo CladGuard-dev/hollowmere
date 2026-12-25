@@ -21,7 +21,7 @@ async function member() {
   const email = `f${id}@example.com`;
   const password = 'correct horse battery';
   const name = `F${id}`;
-  const r = await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email, password, displayName: name } });
+  const r = await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email, password, displayName: name , over13: true} });
   expect(r.statusCode).toBe(201);
   const mail = smtp.inbox.filter((m) => m.to === email).at(-1);
   expect((await ctx.app.inject({ method: 'POST', url: '/auth/verify-email', payload: { token: tokenFrom(mail) } })).statusCode).toBe(200);
@@ -32,7 +32,7 @@ async function member() {
 const auth = (token: string) => ({ authorization: `Bearer ${token}` });
 
 describe('forum', () => {
-  it('needs the game login to post, then threads and replies flow', async () => {
+  it('needs the game login to post, then threads and replies flow', { timeout: 20_000 }, async () => {
     const anon = await ctx.app.inject({ method: 'POST', url: '/forum/threads', payload: { board: 'general', title: 'Hello world', body: 'First!' } });
     expect(anon.statusCode).toBe(401);
 
@@ -55,6 +55,11 @@ describe('forum', () => {
     expect(reply.statusCode).toBe(200);
     const reread = await ctx.app.inject({ method: 'GET', url: `/forum/threads/${threadId}` });
     expect(reread.json().posts).toHaveLength(2);
+
+    await new Promise((r) => setTimeout(r, 5_100)); // one post at a time
+    await ctx.app.inject({ method: 'POST', url: `/forum/threads/${threadId}/posts`, headers: auth(u.token), payload: { body: 'This rod is shit.' } });
+    const third = await ctx.app.inject({ method: 'GET', url: `/forum/threads/${threadId}` });
+    expect(third.json().posts.at(-1).body).toBe('This rod is ****.');
 
     const boards = await ctx.app.inject({ method: 'GET', url: '/forum/boards' });
     expect(boards.json().boards.find((b: { id: string }) => b.id === 'general').threads).toBeGreaterThanOrEqual(1);
