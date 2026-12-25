@@ -58,6 +58,7 @@ import { rangedEquip, carryRanged, poseShot, muzzle } from './models/gear/bowpos
 import { Whip, poseWhip, CRACK } from './models/gear/whippose.js';
 import { fitStaff } from './models/gear/staves.js';
 import { poseStaff, RELEASE } from './models/gear/castpose.js';
+import { makeEmotes } from './emotes/index.js';
 import { makeSpells, spellPreview, strikePreview } from './models/spells.js';
 import { poseCarry, poseSwing, twist, letGo } from './models/gear/twohand.js';
 import { wearCape, doffCape, stillCape } from './models/gear/cape.js';
@@ -513,10 +514,12 @@ function flatIcon(k){if(icc[k])return icc[k];const d=ensureItem(k),c=document.cr
 /* set from the first welcome until logout: the server owns the world, reconnecting included */
 let offlineMons=false;
 let tab='pack',ctx=null,bankTab='all',bankQ=1,bankFind='';
-const panel=$('panel'),TABN={combat:'Combat',spells:'Spells',skills:'Skills',quests:'Journal',pack:'Pack',gear:'Equipment',map:'World map',menu:'Settings'};
-document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));render();panel.scrollTop=0});
+const panel=$('panel'),TABN={combat:'Combat',spells:'Spells',skills:'Skills',quests:'Journal',pack:'Pack',gear:'Equipment',map:'World map',menu:'Settings',emotes:'Emotes'};
+let emotes=null; /* made once the scene is */
+function showTab(t){tab=t;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.t===t));$('emotebtn')?.classList.toggle('on',t==='emotes');render();panel.scrollTop=0}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>showTab(b.dataset.t));
 function hud(){const m=maxHp();if(S.hp>m)S.hp=m;const h=$('hpo');h.textContent=S.hp;h.style.setProperty('--p',S.hp/m*100);const r=$('runb');r.textContent=Math.floor(S.energy);r.style.setProperty('--p',S.energy);r.style.setProperty('--c',S.run?'#e8c03a':'#6a5a2a');
-  const c=$('cbo');c.textContent=cmb();$('pts').textContent=tab==='pack'?`${count('coins').toLocaleString()} coins · ${free()} free`:tab==='skills'?`Total ${SK.reduce((a,s)=>a+L(s[0]),0)}`:tab==='combat'?`Level ${cmb()}`:tab==='spells'?`Magic ${L('magic')}`:''}
+  const c=$('cbo');c.textContent=cmb();if(tab!=='emotes')$('pts').textContent=tab==='pack'?`${count('coins').toLocaleString()} coins · ${free()} free`:tab==='skills'?`Total ${SK.reduce((a,s)=>a+L(s[0]),0)}`:tab==='combat'?`Level ${cmb()}`:tab==='spells'?`Magic ${L('magic')}`:''}
 $('runb').onclick=()=>{S.run=!S.run&&S.energy>5;try{localStorage.setItem(RUNKEY,S.run?'1':'0')}catch(e){}hud()};
 $('hpo').onclick=()=>msg(`Hitpoints ${S.hp}/${maxHp()}. Eat food from your pack to heal.`);
 $('cbo').onclick=()=>{tab='combat';document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.t==='combat'));render()};
@@ -629,6 +632,7 @@ function render(){hud();magicUI?.refresh();$('ptn').textContent=TABN[tab];
   if(tab==='pack'){panel.innerHTML=`<div class="inv">${S.inv.map((s,i)=>slotHtml(s,i)).join('')}</div><p class="muted">Tap armour, weapons and tools to equip them. Press and hold (or right-click) an item for more options. ${NET.online?'Your toolbelt and the tools in your pack are used automatically.':`Axe and pick: ${toolName('hatchet')}, ${toolName('pick').toLowerCase()}.`}</p><div class="row"><button id="opbelt" style="min-height:44px;flex:1">Toolbelt</button></div>`;$('opbelt').onclick=()=>beltUI.openPanel();
     panel.querySelectorAll('[data-p]').forEach(b=>{b.onclick=()=>tapItem(+b.dataset.p);b.oncontextmenu=e=>{e.preventDefault();itemMenu(+b.dataset.p)};holdForMenu(b)})}
   else if(tab==='spells')magicUI.show(panel,travelSpells());
+  else if(tab==='emotes')emotes?.render();
   else if(tab==='skills'){panel.innerHTML=`<div class="skl">${SK.map(([k,n,c])=>{const l=L(k),a=xpFor(l),b=xpFor(l+1),p=l>=MAXL?100:(S.sk[k]-a)/(b-a)*100;return`<button class="sk" data-g="${k}"><div><span>${n}</span><b>${l}</b></div><div class="muted"><span>${Math.floor(S.sk[k]).toLocaleString()} xp</span><span>${l>=MAXL?'max':(b-Math.floor(S.sk[k])).toLocaleString()+' to go'}</span></div><div class="pb"><i style="width:${p}%"></i></div></button>`}).join('')}</div><p class="muted">Tap a skill for its level guide. Max level ${MAXL}.</p>`;
     panel.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>openGuide(b.dataset.g))}
   else if(tab==='combat'){const w=wb(),wn=S.eq.w?I[S.eq.w].n:'Bare fists',tot=w.tot||gearTotals();
@@ -2092,7 +2096,7 @@ const SKINS=[0xf3d3b3,0xeec39f,0xe0b090,0xd09a78,0xbc7f56,0x9a6a48,0x7c4f30,0x5d
 const DEFLOOK={female:false,skin:0xd09a78,hair:0x3a2416,tunic:0x3d5a80,hairStyle:0,beard:false};
 let myLook=null,lookAsked=false,askLook=false;
 function lookToFig(l){return{tunic:l.tunic,hair:l.hair,legs:0x3b3328,skin:l.skin,female:!!l.female,hairStyle:l.hairStyle,bald:l.hairStyle===3,beard:l.beard?l.hair:0}}
-function setMyFigure(fp){works.reset(pl);const nf=figure(fp);nf.g.position.copy(pl.g.position);nf.g.rotation.copy(pl.g.rotation);scene.remove(pl.g);pl.release();pl=nf;scene.add(pl.g);hand=pl.arms[1].el;gearKey='';updateGear()}
+function setMyFigure(fp){emotes?.stop('me');works.reset(pl);const nf=figure(fp);nf.g.position.copy(pl.g.position);nf.g.rotation.copy(pl.g.rotation);scene.remove(pl.g);pl.release();pl=nf;scene.add(pl.g);hand=pl.arms[1].el;gearKey='';updateGear()}
 function openCreate(){const d={...(myLook||(NET.online?DEFLOOK:(S.look||DEFLOOK)))};
   const sw=(arr,key)=>`<div class="row" style="flex-wrap:wrap;gap:6px">${arr.map(c=>`<button data-sw="${key}:${c}" style="width:36px;height:36px;min-height:36px;border-radius:9px;background:#${c.toString(16).padStart(6,'0')};border:3px solid ${d[key]===c?'#ffd84a':'#00000066'};padding:0" aria-label="Colour"></button>`).join('')}</div>`;
   const seg=(key,opts)=>`<div class="row" style="flex-wrap:wrap;gap:6px">${opts.map(([v,t])=>`<button data-sg="${key}:${v}" class="${String(d[key])===String(v)?'sel':''}" style="min-height:36px">${t}</button>`).join('')}</div>`;
@@ -2112,7 +2116,7 @@ function openCreate(){const d={...(myLook||(NET.online?DEFLOOK:(S.look||DEFLOOK)
   },false,true)}
 function openCreate2(d){const keep=myLook;myLook=d;openCreate();myLook=keep}
 function remoteAdd(id,name,x,y,lk,cl){if(remotes.has(id))return;const f=figure(lk?lookToFig(lk):{tunic:RLOOK[id%RLOOK.length],hair:[0x3a2416,0x1a1410,0xb08a50,0x6a4a2a][id%4],legs:0x3b3328,skin:[0xe0b090,0xc98d6c,0x9a6a48,0xf0c8a8][id%4]});scene.add(f.g);const r={id,name,x,y,px:x,py:y,f,rot:0,look:lk||null,clvl:cl||3,eq:null};f.g.userData.rp=r;remotes.set(id,r)}
-function remoteGone(id){const r=remotes.get(id);if(r){works.drop(id);scene.remove(r.f.g);r.f.release();remotes.delete(id)}}
+function remoteGone(id){const r=remotes.get(id);if(r){emotes.stop(id);works.drop(id);scene.remove(r.f.g);r.f.release();remotes.delete(id)}}
 function setBubble(from,text){const until=performance.now()+Math.min(7000,2400+text.length*55);if(myName&&from===myName){myBubble={text,until};return}for(const r of remotes.values())if(r.name===from){r.bubble={text,until};return}}
 function remoteTick(t){for(const r of remotes.values()){r.px=r.x;r.py=r.y}for(const[i,n,x,y,lk,cl]of t.add)remoteAdd(i,n,x,y,lk,cl);for(const[i,x,y]of t.ents){const r=remotes.get(i);if(r){r.x=x;r.y=y}}for(const i of t.gone)remoteGone(i)}
 let petMesh=null,petKey='';const petP=new THREE.Vector3();
@@ -2167,6 +2171,7 @@ function wornLook(k,slot){
 /* Dresses any figure, yours or another player's, in eight item keys. The armour's geometry is shared and
    counted (see figure), the weapon's is shared for good, so nothing here needs freeing when they leave. */
 function equipFigure(f,eq){
+  emotes?.stop(f===pl?'me':[...remotes.values()].find(r=>r.f===f)?.id);
   crowd.restore(f);works.reset(f);
   if(f.weapon){f.weapon.parent.remove(f.weapon);f.weapon=null}
   if(f.whip){f.whip.dispose();f.whip=null}
@@ -2236,6 +2241,22 @@ const motes=new THREE.Points(new THREE.BufferGeometry(),new THREE.PointsMaterial
 
 /* Projectiles from the server's shots packet. */
 const projectiles=[],spells=makeSpells(scene);
+/* ---------- emotes (emotes/) ---------- */
+let tabBefore='pack';
+const emoteFig=key=>key==='me'?pl:remotes.get(key)?.f;
+emotes=makeEmotes({THREE,scene,view:$('view'),panel,net:NET,renderer,glowTex:glowDot,msg,
+  online:()=>NET.online,myId:()=>myId,figureOf:emoteFig,
+  current:()=>tab,show:()=>{if(tab!=='emotes')tabBefore=tab;showTab('emotes')},back:()=>showTab(tabBefore),title:t=>$('pts').textContent=t,
+  previewFigure:()=>{const f=figure(lookToFig(myLook||S.look||DEFLOOK));f.hatted=false;return f},lookKey:()=>JSON.stringify(myLook||S.look||DEFLOOK),
+  ownLantern:key=>(key==='me'?S.eq8:remotes.get(key)?.eq)?.[6]==='festival_lantern',
+  bareHead:key=>!(key==='me'?S.eq8:remotes.get(key)?.eq)?.[1],
+  loudness:key=>{if(key==='me')return 1;const r=remotes.get(key);return r?loud(r.x,r.y)*.6:0},sfxBus:()=>SFX.bus(),
+  muted:i=>{const r=remotes.get(i);return !!r&&muted.has(r.name.toLowerCase())},
+  plain:()=>Q===QT.low||!!calmQuery?.matches,
+  /* as far as the browser knows, for play with no server: the server has its own records */
+  facts:()=>({level:s=>L(s),renown:deedsUI.renown(),contracts:0,sanctumBoss:false,solsticeDone:false,light:S.eq8[6]==='festival_lantern'||!!fair.state?.wick}),
+  fighting:()=>P.act?.type==='fight',
+  stopWalking:()=>{P.act=null;P.path=[];P.work=null}});
 function shotPos(kind,id){
   if(kind===1){
     if(id===myId)return{x:P.x,y:P.y,h:1.25};
@@ -2413,7 +2434,8 @@ function frame(now){
     if(atWork)r.rot=r.f.g.rotation.y; /* they turn away from the work, not from where they faced before it */
     if(r.f.weapon&&!r.f.gripped&&!r.f.slung&&!r.f.whip){r.f.weapon.rotation.set(!mv&&k<1.6?r.f.weapon.userData.aim:r.f.weapon.userData.rest,r.f.weapon.userData.roll||0,0)
       if(r.f.weapon.userData.staff&&!atWork)poseStaff(r.f,r.amt,r.phase,!mv&&k<1.6?k:null,r.run)}
-    if(r.far&&!mv&&k>=1.75&&r.amt<.02&&!atWork&&!r.redress&&!r.f.whip&&now-(r.stopped||0)>900&&!recently(r.hitT,2400)){if(!r.f.lump&&lumps<2&&crowd.merge(r.f))lumps++}
+    if(emotes.apply(r.id,r.f,now,mv||k<1.6||recently(r.hitT,600)))crowd.restore(r.f);
+    else if(r.far&&!mv&&k>=1.75&&r.amt<.02&&!atWork&&!r.redress&&!r.f.whip&&now-(r.stopped||0)>900&&!recently(r.hitT,2400)){if(!r.f.lump&&lumps<2&&crowd.merge(r.f))lumps++}
     else if(r.f.lump)crowd.restore(r.f)}
   /* dress a few newcomers a frame, so a crowd arriving at once never stalls one */
   {let n=0;for(const r of remotes.values())if(r.redress){r.redress=false;equipFigure(r.f,r.eq);if(++n>=3)break}}
@@ -2447,6 +2469,8 @@ function frame(now){
   /* an archer's aim is held between shots, so the bow does not drop and rise again every time */
   if(pl.bow&&!pl.slung&&!atWork&&!striking&&!P.path.length&&P.act?.type!=='fight'&&recently(P.netSwing,(P.swDur||0)*2))poseFight(pl,weaponKind(S.eq8[0]),2,pRot);
   if(wMesh?.userData.staff&&!atWork)poseStaff(pl,walkAmt,walkPhase,(P.act&&P.act.type==='fight'||striking)&&!P.path.length?(P.swing?(now-P.swing)/P.swDur:2):null,runAmt);
+  emotes.apply('me',pl,now,!!P.path.length||pDist>.004||striking||P.act?.type==='fight'||S.hp<=0||recently(P.hitT,600));
+  emotes.frame(dt);
   workScene.update(dt);
   fair.sit();
   layWhips(now);
@@ -2683,7 +2707,7 @@ function debugFigure(name){const r=name?[...remotes.values()].find(r=>r.name===n
 /* every shot and spell now in the air or bursting */
 const debugFlights=()=>[...projectiles.map(p=>({look:p.look,spell:false,t0:p.t0,dur:p.dur,from:p.from.toArray(),to:p.to.toArray(),pos:p.g.position.toArray(),who:p.who})),
   ...spells.slots.filter(s=>s.live).map(s=>({look:s.el,spell:true,t0:s.t0,dur:s.dur,from:s.from.toArray(),to:s.to.toArray(),pos:s.g.position.toArray(),bursting:s.burst.visible,who:s.who}))];
-globalThis.HOLLOWMERE_DEBUG={marks:()=>markers?.marked(),drawn:()=>[walker.x,walker.y],screen:(x,y,h)=>proj(x+.5,gh(x,y)+h,y+.5),look:(y,p,d)=>{yaw=y;pitch=p;dist=d},bursts:()=>spells.hits.filter(h=>h.live).map(h=>({kind:h.kind,t0:h.t0,at:h.mesh.position.toArray()})),splats:()=>splats.map(s=>({t:s.t,d:s.d,me:!!s.me})),figure:debugFigure,
+globalThis.HOLLOWMERE_DEBUG={emotes:()=>emotes.state(),holdEmote:t=>emotes.hold(t),marks:()=>markers?.marked(),drawn:()=>[walker.x,walker.y],screen:(x,y,h)=>proj(x+.5,gh(x,y)+h,y+.5),look:(y,p,d)=>{yaw=y;pitch=p;dist=d},bursts:()=>spells.hits.filter(h=>h.live).map(h=>({kind:h.kind,t0:h.t0,at:h.mesh.position.toArray()})),splats:()=>splats.map(s=>({t:s.t,d:s.d,me:!!s.me})),figure:debugFigure,
   /* what someone is seen to be working at: the server's word, and whether their figure is posed to it */
   work:name=>{const id=name?[...remotes.values()].find(r=>r.name===name)?.id:'me',i=works.info(id);return{skill:i?.skill??null,tool:i?.tool??null,posed:works.working(id)}},slot:k=>S.inv.findIndex(x=>x&&x.id===k),flights:debugFlights,swung:name=>(name?[...remotes.values()].find(r=>r.name===name)?.swingT:P.netSwing)||0,
   swingLength:name=>(name?[...remotes.values()].find(r=>r.name===name)?.swingDur:P.swDur)||0,remotes:()=>[...remotes.values()].map(r=>({name:r.name,x:r.x,y:r.y,id:r.id,level:r.clvl,eq:r.eq,holding:!!r.f.weapon&&r.f.weapon.visible,struck:!!r.swingT,foe:attackable(r)})),zone:()=>({danger:!!S.danger,level:S.deepLevel||0}),
@@ -2917,6 +2941,7 @@ function onGame(p){
   if(revel.packet(p))return;
   if(fair.packet(p))return;
   if(magicUI.packet(p))return;
+  if(emotes.packet(p))return;
   if(p.t==='travel'){travel={seen:p.seen,until:Date.now()+p.ms};render();return}
   if(p.t==='zone'){setZone(p.danger,p.level);render();return}
   if(p.t==='mode'){S.mode=p.mode;render();return}
@@ -2968,7 +2993,7 @@ function onGame(p){
   else if(p.t==='msg'){if(p.kind==='bad')SFX.error();if(p.text.startsWith('Achievement unlocked'))SFX.ach();else if(/^Your \w+ level is now/.test(p.text))SFX.level();else if(p.text.startsWith('You buy')||p.text.startsWith('You sell'))SFX.coin();else if(p.text.startsWith('Discovered '))SFX.level();msg(p.text,p.kind==='level'?'lv':p.kind==='game'?'':p.kind)}
   else if(p.t==='objects'){for(const[i,st]of p.changes)objState(i,st);syncObjs()}
   else if(p.t==='clevel'){const r=remotes.get(p.id);if(r)r.clvl=p.lvl}
-  else if(p.t==='look'){const r=remotes.get(p.id);if(r&&p.id!==myId){r.look=p.look;const nf=figure(lookToFig(p.look));nf.g.position.copy(r.f.g.position);nf.g.rotation.copy(r.f.g.rotation);scene.remove(r.f.g);r.f.release();r.f=nf;nf.g.userData.rp=r;scene.add(nf.g);r.redress=!!r.eq}}
+  else if(p.t==='look'){const r=remotes.get(p.id);if(r&&p.id!==myId){emotes.stop(p.id);r.look=p.look;const nf=figure(lookToFig(p.look));nf.g.position.copy(r.f.g.position);nf.g.rotation.copy(r.f.g.rotation);scene.remove(r.f.g);r.f.release();r.f=nf;nf.g.userData.rp=r;scene.add(nf.g);r.redress=!!r.eq}}
   else if(p.t==='gear'){const r=remotes.get(p.id);if(r){p.eq.forEach(k=>{if(k)ensureItem(k)});r.eq=p.eq;r.redress=true}}
   else if(p.t==='perks'){renownUI.packet(p);if(tab==='quests'&&jTab==='quests')render()}
   else if(p.t==='boosts'){showBoosts(p.list)}
@@ -2997,7 +3022,7 @@ function worldOk(w){let done=null;try{done=sessionStorage.getItem('hm_reload')}c
   setTimeout(async()=>{await NET.resume();NET.connect(handlers)},wait*1000);return false}
 let inSession=false;
 const handlers={game:onGame,
-  welcome(w){lostVeil(false);if(!worldOk(w))return;if(!inSession){inSession=true;msgs.length=0;renderChat()}forgetServerView();revel.reset();fair.reset();magicUI.reset();beltUI.reset();deedsUI.reset();renownUI.reset();wardenUI.reset();keptIds.clear();rung.clear();myId=w.playerId;myName=w.name;myRole=w.role||'player';const ab=$('adminbtn');if(ab)ab.style.display=(myRole==='admin'||myRole==='moderator')?'':'none';watchReports(myRole==='admin'||myRole==='moderator');S.mode=w.mode||'wayfarer';S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');goOnlineMons();if(w.y<WG.deepwildY)gate.crossed();lineY0=null;if(S.mode!=='wayfarer')msg(`You play as ${S.mode==='lone_hearth'?'a':'an'} ${MODEN[S.mode]}.`,'lv');NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';const ls=$('lsrv');if(ls){ls.className='srv on';ls.querySelector('b').textContent='Online'}msg(`Connected to the Wyrdmere server as ${w.name}.`,'lv');if(w.look){myLook=w.look;setMyFigure(lookToFig(myLook))}else if(!lookAsked){lookAsked=true;askLook=true/* asked once the story state has arrived */}closeLogin()},
+  welcome(w){lostVeil(false);if(!worldOk(w))return;if(!inSession){inSession=true;msgs.length=0;renderChat()}forgetServerView();revel.reset();fair.reset();magicUI.reset();emotes.reset();beltUI.reset();deedsUI.reset();renownUI.reset();wardenUI.reset();keptIds.clear();rung.clear();myId=w.playerId;myName=w.name;myRole=w.role||'player';const ab=$('adminbtn');if(ab)ab.style.display=(myRole==='admin'||myRole==='moderator')?'':'none';watchReports(myRole==='admin'||myRole==='moderator');S.mode=w.mode||'wayfarer';S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');goOnlineMons();if(w.y<WG.deepwildY)gate.crossed();lineY0=null;if(S.mode!=='wayfarer')msg(`You play as ${S.mode==='lone_hearth'?'a':'an'} ${MODEN[S.mode]}.`,'lv');NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';const ls=$('lsrv');if(ls){ls.className='srv on';ls.querySelector('b').textContent='Online'}msg(`Connected to the Wyrdmere server as ${w.name}.`,'lv');if(w.look){myLook=w.look;setMyFigure(lookToFig(myLook))}else if(!lookAsked){lookAsked=true;askLook=true/* asked once the story state has arrived */}closeLogin()},
   tick(t){const ox=P.x,oy=P.y;P.x=t.you[0];P.y=t.you[1];S.energy=t.you[2]/100;
     if(P.path.length){const here=id(P.x,P.y),k=P.path.indexOf(here);if(k>=0)P.path=P.path.slice(k+1);else if(P.x!==ox||P.y!==oy){}}
     if(P.x!==ox||P.y!==oy)face(P.x,P.y);
@@ -3006,7 +3031,7 @@ const handlers={game:onGame,
     tick();P.px=ox;P.py=oy;remoteTick(t);revel.tick();lastTick=performance.now();syncObjs()},
   chat(from,ch,text){if(ch!=='system'&&muted.has(from.toLowerCase()))return;msg(`${ch==='global'?'[World] ':''}${from}: ${text}`,'chat',ch!=='system'&&from!==myName?from:'');if(ch!=='system')setBubble(from,text)},
   error(code,m){if(code==='cannot_move'){P.path=[];P.act=null}msg(m,'bad')},
-  closed(r){lostVeil(r==='reconnecting');if(r!=='reconnecting'){inSession=false;fair.reset();magicUI.reset()}workScene.clear();closeForum();closeReport();watchReports(false);$('netst').textContent=r==='reconnecting'?'Retrying…':'Offline';$('netst').className=r==='reconnecting'?'wait':'';const ab=$('adminbtn');if(ab)ab.style.display='none';myBubble=null;const ls=$('lsrv');if(ls){ls.className='srv';ls.querySelector('b').textContent=r==='reconnecting'?'Reconnecting':'Offline'}if(r!=='reconnecting'){$('chatin').hidden=true;for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();goOfflineMons();beltUI.reset();deedsUI.reset();keptIds.clear();loot.load(null);S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');syncObjs();try{load(JSON.parse(blank));load(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){}render();const why=LOST[r];if(why){closeDlg();msg(why,'bad');loginView('login',why)}}}};
+  closed(r){lostVeil(r==='reconnecting');if(r!=='reconnecting'){inSession=false;fair.reset();magicUI.reset()}workScene.clear();closeForum();closeReport();watchReports(false);$('netst').textContent=r==='reconnecting'?'Retrying…':'Offline';$('netst').className=r==='reconnecting'?'wait':'';const ab=$('adminbtn');if(ab)ab.style.display='none';myBubble=null;const ls=$('lsrv');if(ls){ls.className='srv';ls.querySelector('b').textContent=r==='reconnecting'?'Reconnecting':'Offline'}if(r!=='reconnecting'){$('chatin').hidden=true;for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();goOfflineMons();emotes.reset();beltUI.reset();deedsUI.reset();keptIds.clear();loot.load(null);S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');syncObjs();try{load(JSON.parse(blank));load(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){}render();const why=LOST[r];if(why){closeDlg();msg(why,'bad');loginView('login',why)}}}};
 /* Said on the start screen, so that a lost session can never be mistaken for the game going on. */
 const LOST={logged_in_elsewhere:'You logged in somewhere else, so this screen was signed out.',kicked_by_staff:'Staff have disconnected you. You can log in again unless your account is banned.',session_expired:'Your session has ended. Log in again to carry on.'};
 /* While the connection is being found again nothing can be done, so nothing is let through to the game. */
@@ -3014,7 +3039,7 @@ function lostVeil(on){let v=$('lost');if(!v){if(!on)return;v=document.createElem
 /* Muting is this device's own choice: a muted player's chat and speech bubbles are simply not shown here. */
 const muted=new Set((()=>{try{return JSON.parse(localStorage.getItem('wyrdmere.muted')||'[]')}catch(e){return[]}})());
 function setMute(name,on){const k=name.toLowerCase();if(on)muted.add(k);else muted.delete(k);try{localStorage.setItem('wyrdmere.muted',JSON.stringify([...muted]))}catch(e){}msg(on?`You will not see chat from ${name} on this device. Type /unmute ${name} to undo it.`:`You will see chat from ${name} again.`,'lv')}
-$('chatin').addEventListener('keydown',e=>{if(e.key!=='Enter')return;const v=e.target.value.trim();if(!v)return;if(v==='/give'&&NET.online&&myRole==='admin'){e.target.value='';openAdmin('give');return}const m=/^\/(un)?mute\s+(\S+)$/i.exec(v);if(m){setMute(m[2],!m[1]);e.target.value='';return}const g=v.startsWith('/g ');NET.chat(g?v.slice(3):v,g?'global':'local');e.target.value=''});
+$('chatin').addEventListener('keydown',e=>{if(e.key!=='Enter')return;const v=e.target.value.trim();if(!v)return;if(v==='/give'&&NET.online&&myRole==='admin'){e.target.value='';openAdmin('give');return}const m=/^\/(un)?mute\s+(\S+)$/i.exec(v);if(m){setMute(m[2],!m[1]);e.target.value='';return}if(emotes.command(v)){e.target.value='';e.target.blur();return}const g=v.startsWith('/g ');NET.chat(g?v.slice(3):v,g?'global':'local');e.target.value=''});
 function closeLogin(){$('login').classList.remove('open')}
 function openNews(){dialog(`<h2>Wyrdmere News</h2><p><b style="color:var(--gold)">Wyrdmere is live.</b> The realm is open: create an account, confirm your email, and your character saves on the server — log in on any device and carry on where you left off.</p><p><b>The great widening.</b> The realm is many times larger, with the same towns and villages spread across it, so everyone wakes in Hollowmere. Your items, bank and levels are safe, and anything you had growing is back in your bank as seed.</p><p><b>The Deepwild lies north.</b> Skull signs mark the line. Past it other players can attack you, and it grows deadlier the further you go.</p><p class="muted">Also new: every weapon and suit of armour redrawn, two-handed fighting, furnished buildings, new woods and wilds, pictures of the real items in your pack, and a Report button for players and posts.</p>`,null)}
 const lnb=$('lnews');if(lnb)lnb.onclick=()=>openNews();

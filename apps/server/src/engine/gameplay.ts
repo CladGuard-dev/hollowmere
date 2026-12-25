@@ -1,3 +1,4 @@
+import { Emotes } from './emotes.js';
 import { VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, BALANCE, xpRate, merchantPays, merchantShare, purseFull, patronRank, HONE, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL, INN, WELL, tomeXp, TRAVEL_HOME, TRAVEL_REST_MS } from '@hollowmere/shared';
 import { COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, bulkHandOver, rawGoods, potionText, BOOST_MINUTES, standingRule, unlockMap, UNLOCKS, type Deed, type GameData, type PotionEffect, type Unlock } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
@@ -150,6 +151,18 @@ export class Gameplay {
     this.raw = rawGoods(game);
     this.rule = standingRule(game);
   }
+
+  private readonly emotes = new Emotes({
+    tick: () => this.engine.tick,
+    level: (d, skill) => this.level(d, skill),
+    renown: (d) => this.renownOf(d),
+    contracts: (id) => this.wardenry?.contracts(id) ?? 0,
+    solsticeDone: (id) => !!this.fair?.finished(id),
+    wickAlight: (id) => !!this.fair?.wickLit(id) || !!this.magic?.wickBurning(id),
+    fighting: (id) => this.combat.huntersOf(id).length > 0 || this.underAttack(id),
+    say: (p, text, kind) => this.say(p, text, kind),
+    show: (p, pk) => this.toWatchers(p, pk),
+  });
 
   /** Unworked goods: what a new account may not sell or pass on. */
   private readonly raw: ReadonlySet<string>;
@@ -378,6 +391,7 @@ export class Gameplay {
     await this.magic?.join(p, d);
     this.sendTravel(p, d);
     await this.finale?.join(p, d);
+    this.emotes.send(p, d);
   }
   /** Whether another player has hit this one in the last few seconds. */
   underAttack(id: number) {
@@ -411,6 +425,7 @@ export class Gameplay {
       this.fair?.leave(id);
       this.wardenry?.leave(id);
       this.finale?.leave(id);
+      this.emotes.leave(id);
       // Queued work can queue more (a reward awards XP), so wait until the chain stops growing.
       for (let last: Promise<unknown> | null = null; last !== d.chain;) await (last = d.chain);
       await this.magic?.leave(id, d);
@@ -518,6 +533,7 @@ export class Gameplay {
       }));
       case 'taskswap': return this.bg(p, this.swapTask(p, d, pk.slot));
       case 'trade': return this.trade(p, d, pk);
+      case 'emote': return this.emotes.handle(p, d, pk);
       case 'fair': return this.fair?.handle(p, d, pk);
       case 'warden': return this.wardenry?.handle(p, d, pk);
       case 'magic': return this.magic?.handle(p, d, pk);
