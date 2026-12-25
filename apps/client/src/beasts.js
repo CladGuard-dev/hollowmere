@@ -115,7 +115,7 @@ export function makeBeasts(host) {
       if (!m || m.dead || now >= w.until) continue;
       const p = at(sid);
       if (!p) continue;
-      const width = 132, left = Math.max(0, (w.until - now) / (w.until - w.from)), x = p[0] - width / 2, y = p[1] - 16;
+      const width = 158, left = Math.max(0, (w.until - now) / (w.until - w.from)), x = p[0] - width / 2, y = p[1] - 16;
       g.fillStyle = 'rgba(16,10,4,.88)'; g.fillRect(x - 3, y - 15, width + 6, 27);
       g.strokeStyle = '#d99a2b'; g.lineWidth = 1.5; g.strokeRect(x - 3, y - 15, width + 6, 27);
       g.fillStyle = '#4a3410'; g.fillRect(x, y, width, 8);

@@ -41,8 +41,10 @@ try {
   const sql = (q) => execFileSync('psql', [process.env.DATABASE_URL, '-v', 'ON_ERROR_STOP=1', '-qtAc', q], { encoding: 'utf8' });
   const cid = `(SELECT c.id FROM characters c JOIN accounts a ON a.id = c.account_id WHERE a.display_name = '${u.name}')`;
 
-  browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
+  browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/opt/pw-browsers/chromium', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
   const open = async (screen) => {
+    // many sign-ins in a row would trip the sign-in limit: this database's Redis is the check's own
+    if (process.env.REDIS_URL) execFileSync('redis-cli', ['-u', process.env.REDIS_URL, 'flushdb']);
     const context = await browser.newContext(screen === 'phone' ? { viewport: { width: 412, height: 915 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true } : { viewport: { width: 1366, height: 768 }, deviceScaleFactor: 2 });
     const p = await context.newPage();
     const local = process.env.E2E_THREE_DIR;
@@ -88,7 +90,8 @@ try {
         sql(`DELETE FROM character_deeds WHERE deed = 'E00' AND character_id = ${cid}`);
         sql(`DELETE FROM character_beasts WHERE character_id = ${cid}`);
         xp(['attack', 'strength', 'defence'], 0);
-        xp(['hitpoints'], 3000);
+        xp(['hitpoints'], 2_000_000); // a new character can be kicked to death before the mule tires
+        sql(`UPDATE characters SET hitpoints = 99 WHERE id = ${cid}`); // an earlier fight's wounds are kept in the database
         give([['inventory', 0, 'snare_net', 3], ['inventory', 3, 'grain_mash', 3]]);
       });
       page = await open(screen);
