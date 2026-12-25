@@ -179,7 +179,7 @@ export const NET = {
   trade(action: 'request' | 'accept' | 'decline' | 'offer' | 'remove' | 'confirm' | 'cancel', opts: { target?: number; slot?: number; qty?: number; index?: number; rev?: number } = {}) { send({ t: 'trade', seq: ++seq, action, ...(opts.target === undefined ? {} : { target: opts.target }), ...(opts.slot === undefined ? {} : { slot: opts.slot }), ...(opts.qty === undefined ? {} : { qty: opts.qty }), ...(opts.index === undefined ? {} : { index: opts.index }), ...(opts.rev === undefined ? {} : { rev: opts.rev }) }); },
   plant(objectId: number, seed: string) { send({ t: 'plant', seq: ++seq, objectId, seed }); },
   talk(npc: string, home?: string) { send({ t: 'talk', seq: ++seq, npc, ...(home ? { home } : {}) }); },
-  beast(act: string, opts: { id?: number; target?: number; slot?: number } = {}) { send({ t: 'beast', seq: ++seq, act, ...opts }); },
+  beast(act: Extract<ClientPacket, { t: 'beast' }>['act'], opts: { id?: number; target?: number; slot?: number } = {}) { send({ t: 'beast', seq: ++seq, act, ...opts }); },
   warden(act: 'open' | 'take' | 'cancel' | 'skip' | 'block' | 'unblock', master?: string, key?: string) { send({ t: 'warden', seq: ++seq, act, ...(master ? { master } : {}), ...(key ? { key } : {}) }); },
   tale() { send({ t: 'tale', seq: ++seq }); },
   errands(hand?: number, day?: number) { send({ t: 'errands', seq: ++seq, ...(hand === undefined ? {} : { hand, day }) }); },

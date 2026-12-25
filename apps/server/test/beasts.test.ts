@@ -33,7 +33,7 @@ beforeEach(() => {
 const wild = (kind: string) => [...gp.combat.monsters.values()].find((m) => m.def.key === kind && !m.dead)!;
 
 let n = 0;
-async function spawn(at: { x: number; y: number }, pack: Record<string, number> = {}, levels: Record<string, number> = {}, who?: { a: string; c: string; name: string }) {
+async function spawn(at: { x: number; y: number }, pack: Record<string, number> = {}, levels: Record<string, number> = {}, who?: { a: number; c: number; name: string }) {
   const tag = who?.name ?? `bt${Date.now().toString(36).slice(-6)}${n++}`;
   let a = who?.a, c = who?.c;
   if (!who) {
@@ -181,7 +181,7 @@ describe('Companions', () => {
     expect(pl.roster().companion).not.toBeNull();
     gp.spawnGround('ash_logs', 1, pl.p.x, pl.p.y, pl.p.id);
     gp.spawnGround('potato', 1, pl.p.x, pl.p.y, pl.p.id + 1000);
-    gp.spawnGround('cabbage', 1, pl.p.x, pl.p.y);
+    gp.spawnGround('cabbage', 1, pl.p.x, pl.p.y, pl.p.id + 2000);
     for (let i = 0; i < 24; i++) { (engine as { tick: number }).tick++; gp.beasts!.tick(); await gp.idle(); }
     expect(pl.count('ash_logs')).toBe(1);
     expect(pl.count('potato')).toBe(0);
