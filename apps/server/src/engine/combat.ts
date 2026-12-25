@@ -22,6 +22,16 @@ const weaponHit = (hit: number, type: string, speed: number) => (!type || type =
 /** Elemental staves against a creature's weakness or resistance. */
 export const ELEMENT_WEAK = 1.3;
 export const ELEMENT_RESIST = 0.7;
+/* Quest bosses: after this many attacks of one kind they learn it and defend it this much better; in the last
+   quarter of their strength they hit this much harder (and a tick quicker). */
+export const LEAN = 8;
+export const GUARD_FACTOR = 1.25;
+export const ENRAGE_HIT = 2;
+const READS = {
+  melee: 'reads your swing and turns it.',
+  ranged: 'has the measure of your aim and comes for you.',
+  magic: 'learns the shape of your casting and comes for you.',
+};
 type ShotLook = 'arrow' | 'bolt' | 'magic' | 'fire' | 'water' | 'air' | 'earth';
 type Element = 'fire' | 'water' | 'air' | 'earth';
 /** Everything needed to resolve one attack. */
@@ -44,9 +54,17 @@ export interface AttackProfile {
 
 export type Style = 'attack' | 'strength' | 'defence';
 export interface Monster {
-  /** A boss's warned blow: who it is aimed at and the tile it will fall on. */
-  warned?: { id: number; x: number; y: number };
+  /** A boss's warned blow: who it is aimed at and the tiles it will fall on. */
+  warned?: { id: number; tiles: [number, number][]; wide: boolean };
   swung?: number;
+  /** A boss's warned blows so far (every other one is wide). */
+  blows?: number;
+  /** The style its target has been using, and for how many attacks running. */
+  lean?: { style: AttackProfile['style']; n: number };
+  /** The style it has learnt, and now turns aside. */
+  guard?: AttackProfile['style'];
+  /** A boss near the end of its strength. */
+  enraged?: boolean;
   id: number;
   def: Npc;
   x: number;
@@ -254,7 +272,7 @@ export class Combat {
   }
   private monsterProfile(m: Monster): AttackProfile {
     const style = m.def.attackStyle;
-    return { style, range: m.def.range, speed: m.def.attackSpeedTicks, skill: '', accuracy: m.def.attack, maxHit: m.def.maxHit, crit: 0, pierce: 0, shot: style === 'ranged' ? 'arrow' : style === 'magic' ? 'magic' : undefined };
+    return { style, range: m.def.range, speed: m.def.attackSpeedTicks, skill: '', accuracy: m.def.attack, maxHit: m.def.maxHit + (m.enraged ? ENRAGE_HIT : 0), crit: 0, pierce: 0, shot: style === 'ranged' ? 'arrow' : style === 'magic' ? 'magic' : undefined };
   }
   /** A player's defence against an attack style: magic leans on Magic and magical armour. */
   private playerDefence(id: number, style: AttackProfile['style']) {
@@ -265,7 +283,7 @@ export class Combat {
   /** Creatures defend less well against magic. */
   private monsterDefence(m: Monster, style: AttackProfile['style']) {
     const guard = m.sunderUntil! > this.engine.tick ? m.def.defence * 0.8 : m.def.defence;
-    return style === 'magic' ? guard * 0.8 : guard;
+    return (style === 'magic' ? guard * 0.8 : guard) * (m.guard === style ? GUARD_FACTOR : 1);
   }
 
   /* ----- what the Shattered Sanctum needs (engine/sanctum.ts) ----- */
@@ -307,7 +325,15 @@ export class Combat {
     this.hits.push([0, m.id, dmg, m.hp, m.x, m.y]);
     void this.gp.awardXp(p, d, f.style, combatXp(dmg));
     void this.gp.awardXp(p, d, 'hitpoints', hitpointsXp(dmg));
-    if (m.hp <= 0) this.kill(m);
+    if (m.hp <= 0) return this.kill(m);
+    // the last quarter of a boss: quicker, harder, and its warned blows come sooner
+    if (m.def.slam && !m.enraged && m.hp <= m.def.hitpoints / 4) {
+      m.enraged = true;
+      for (const id of m.damage.keys()) {
+        const q = this.engine.players.get(id);
+        if (q && m.def.cry) this.gp.say(q, m.def.cry, 'bad');
+      }
+    }
   }
   /** Whether a straight shot from a to b is clear. */
   lineOfSight(ax: number, ay: number, bx: number, by: number) {
@@ -404,8 +430,7 @@ export class Combat {
     m.sunderUntil = 0;
     m.target = null;
     m.hp = m.def.hitpoints;
-    m.warned = undefined;
-    m.swung = 0;
+    this.calm(m);
     m.damage.clear();
     if (m.def.quest && !m.dead && !this.playerAt(m.sx, m.sy)) this.moveTo(m, m.sx, m.sy);
   }
@@ -445,7 +470,7 @@ export class Combat {
     if (m.timer > 0 && !(held && held.sluggish > now && now % 4 === 0)) m.timer--;
     if (this.inReach(m.x, m.y, target.x, target.y, m.def.range)) {
       if (m.timer === 0 && !(held && held.silenced > now && m.def.attackStyle === 'magic')) {
-        m.timer = m.def.attackSpeedTicks;
+        m.timer = m.def.attackSpeedTicks - (m.enraged ? 1 : 0);
         this.monsterHits(m, target);
       }
       return;
@@ -466,19 +491,60 @@ export class Combat {
       const warned = m.warned;
       if (warned && warned.id === p.id) {
         m.warned = undefined;
-        // The warned blow lands where they stood: still there, it takes twice the hardest ordinary hit; gone, nothing.
-        if (p.x === warned.x && p.y === warned.y) this.damagePlayer(p, m.def.maxHit * 2, m.id, null);
-        else this.gp.say(p, `${m.def.name} strikes the ground where you stood.`, 'good');
+        // The warned blow lands on the marked ground. Still on it: a narrow blow takes twice the hardest ordinary
+        // hit, a wide one half as much again. Gone: nothing.
+        if (warned.tiles.some(([x, y]) => p.x === x && p.y === y)) this.damagePlayer(p, Math.round(m.def.maxHit * (warned.wide ? 1.5 : 2)), m.id, null);
+        else this.gp.say(p, `${m.def.name} strikes ${warned.wide ? 'the ground all about where' : 'the ground where'} you stood.`, 'good');
         return;
       }
       m.swung = (m.swung ?? 0) + 1;
-      if (m.swung > m.def.slam) {
-        m.swung = 0;
-        m.warned = { id: p.id, x: p.x, y: p.y };
-        this.gp.say(p, `${m.def.name} draws itself up. Move!`, 'bad');
-      }
+      if (m.swung > (m.enraged ? Math.max(2, m.def.slam - 1) : m.def.slam)) this.windUp(m, p);
     }
     this.damagePlayer(p, this.roll1(a, this.playerDefence(p.id, a.style), d.hp), m.id, null);
+  }
+
+  /** Marks the ground a warned blow will fall on, and gives the whole of an ordinary attack to get off it. */
+  private windUp(m: Monster, p: PlayerState) {
+    const wide = (m.blows ?? 0) % 2 === 1, r = wide ? 1 : 0, ticks = m.def.attackSpeedTicks;
+    m.blows = (m.blows ?? 0) + 1;
+    m.swung = 0;
+    const tiles: [number, number][] = [];
+    for (let y = p.y - r; y <= p.y + r; y++) for (let x = p.x - r; x <= p.x + r; x++) if (this.world.passable(x, y)) tiles.push([x, y]);
+    m.warned = { id: p.id, tiles, wide };
+    m.timer = ticks;
+    p.send({ t: 'warn', npc: m.id, tiles, ticks });
+    this.gp.say(p, wide ? `${m.def.name} rears back to sweep the ground. Get well clear!` : `${m.def.name} draws itself up. Move!`, 'bad');
+  }
+
+  /** A boss reads a player who keeps to one kind of attack: it turns that kind aside until they change, and closes on an archer or caster. */
+  private read(m: Monster, p: PlayerState, style: AttackProfile['style']) {
+    if (m.lean?.style !== style) {
+      if (m.guard) this.gp.say(p, `You change your attack, and ${m.def.name} is caught out.`, 'good');
+      m.guard = undefined;
+      m.lean = { style, n: 1 };
+      return;
+    }
+    if (++m.lean.n !== LEAN) return;
+    m.guard = style;
+    this.gp.say(p, `${m.def.name} ${READS[style]} Try another way.`, 'bad');
+    if (style !== 'melee' && this.cheb(m.x, m.y, p.x, p.y) > 2) this.lunge(m, p);
+  }
+
+  private lunge(m: Monster, p: PlayerState) {
+    for (const [dx, dy] of DIRS) {
+      const x = p.x + dx, y = p.y + dy;
+      if (!this.world.passable(x, y) || this.occupied.has(y * this.world.W + x) || this.playerAt(x, y) || inHall(this.hall, x, y, 1) || this.cheb(x, y, m.sx, m.sy) > LEASH_FROM_SPAWN) continue;
+      return this.moveTo(m, x, y);
+    }
+  }
+
+  private calm(m: Monster) {
+    m.warned = undefined;
+    m.swung = 0;
+    m.blows = 0;
+    m.lean = undefined;
+    m.guard = undefined;
+    m.enraged = false;
   }
 
   /** Applies damage to a player, makes an idle player fight back, and handles death. */
@@ -535,6 +601,7 @@ export class Combat {
     const visor = this.gp.wardenry?.visor(p.id, d, m.def.key) ?? 1;
     if (visor > 1) atk = { ...atk, accuracy: atk.accuracy * visor, maxHit: Math.round(atk.maxHit * visor) };
     if (cast) f.timer = atk.speed;
+    if (m.def.slam && m.target === p.id) this.read(m, p, atk.style);
     if (atk.shot) this.shots.push({ from: [1, p.id], to: [0, m.id], look: atk.shot, x: p.x, y: p.y });
     this.swings.push([1, p.id, 0, m.id, p.x, p.y]);
     const special = this.gp.sanctum?.strike(p, atk);
@@ -560,7 +627,15 @@ export class Combat {
       void this.gp.awardXp(p, d, skill, combatXp(dmg));
       void this.gp.awardXp(p, d, 'hitpoints', hitpointsXp(dmg));
     }
-    if (m.hp <= 0) this.kill(m);
+    if (m.hp <= 0) return this.kill(m);
+    // the last quarter of a boss: quicker, harder, and its warned blows come sooner
+    if (m.def.slam && !m.enraged && m.hp <= m.def.hitpoints / 4) {
+      m.enraged = true;
+      for (const id of m.damage.keys()) {
+        const q = this.engine.players.get(id);
+        if (q && m.def.cry) this.gp.say(q, m.def.cry, 'bad');
+      }
+    }
   }
   /** Spell damage on a creature that was not being swung at: a splash, a chain or a burn. `look` draws it arriving. */
   harm(p: PlayerState, m: Monster, dmg: number, look?: ShotLook) {
@@ -636,8 +711,7 @@ export class Combat {
       if (helper) this.gp.onKill(helper, m);
     }
     m.damage.clear();
-    m.warned = undefined;
-    m.swung = 0;
+    this.calm(m);
     const winner = this.engine.players.get(best);
     if (!winner) return;
     this.gp.say(winner, `You defeat the ${m.def.name.toLowerCase()}.`, 'good');
