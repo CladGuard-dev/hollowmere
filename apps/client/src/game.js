@@ -2502,7 +2502,7 @@ function frame(now){
   const inside=roofAt(P.x,P.y)?1:0;lantern.position.set(ex+.5+Math.sin(yaw)*.9,py+2.5,ey+.5+Math.cos(yaw)*.9);lantern.intensity=Math.max(NIGHT*1.35*(1+.5*gloom),inside*.7);
   sky.position.set(camT.x,0,camT.z);skyDome.position.set(camT.x,0,camT.z);
   horizon.update(camT.x,camT.z,scene.fog.far);ambient.update(camT.x,camT.z,py,now,NIGHT);
-  {const flash=weather.update(camT,py,now,!!inside||!!sanctumZone(P.x,P.y),Q===QT.low);renderer.toneMappingExposure*=1+flash*1.4;if(grade)grade.uniforms.uExp.value*=1+flash*1.4} /* the sky clock sets the exposure afresh every frame, so a flash does not stay */
+  {const flash=weather.update(camT,py,now,!!inside||!!sanctumZone(P.x,P.y),Q===QT.low,camera);renderer.toneMappingExposure*=1+flash*3;if(grade)grade.uniforms.uExp.value*=1+flash*3} /* the sky clock sets the exposure afresh every frame, so a flash does not stay */
   const hurt=S.hp<maxHp()*.3&&S.hp>0?.5+Math.sin(now/250)*.25:(now<P.hitT?0:Math.max(0,1-(now-P.hitT)/350)*.6);
   const drawT=performance.now();
   if(useComposer()){grade.uniforms.uHurt.value=hurt;composer.render()}else renderer.render(scene,camera);

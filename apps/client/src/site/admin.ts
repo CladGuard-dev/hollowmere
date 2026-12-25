@@ -423,7 +423,7 @@ async function world(mine: number) {
   const now = [d.weather !== 'clear' ? `${WEATHER.find(([k]) => k === d.weather)?.[1]} ${until(d.weatherUntil)}` : '', d.sky !== 'auto' ? `${d.sky === 'day' ? 'Day' : 'Night'} held ${until(d.skyUntil)}` : '', d.xpUntil ? `Double XP ${until(d.xpUntil)}` : '', d.dropsUntil ? `Double drops ${until(d.dropsUntil)}` : '', d.summoned ? `${d.summoned} summoned monsters about` : '', d.revel !== 'idle' ? 'Revel party under way' : ''].filter(Boolean);
   main.innerHTML = `<h1>World</h1><h3>Happening now</h3>${now.length ? now.map((t) => card(t, '')).join('') : '<p class="dim">Nothing switched on. The world is as normal.</p>'}
     <h3>When</h3><label for="at">Leave empty to do it now, or pick a time to book it</label><input id="at" type="datetime-local">
-    <label for="tell">Announce it with (optional)</label><input id="tell" maxlength="200" placeholder="e.g. The hearths gutter. Something walks out of the Deepwild.">
+    <label for="tell">Announce it with (optional)</label><input id="tell" maxlength="200" placeholder="e.g. The hearths gutter.">
     <label for="long">How long it lasts</label><select id="long">${options(DURATIONS, 30)}</select>
     <h3>Weather</h3><div class="grid three">${WEATHER.map(([k, label]) => `<button data-weather="${k}"${k === d.weather ? ' class="gold"' : ''}>${label}</button>`).join('')}</div>
     <h3>Sky</h3><div class="grid three">${[['day', 'Day'], ['night', 'Night'], ['auto', 'Normal']].map(([k, label]) => `<button data-sky="${k}"${k === d.sky ? ' class="gold"' : ''}>${label}</button>`).join('')}</div>
