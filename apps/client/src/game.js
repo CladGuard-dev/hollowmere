@@ -16,6 +16,7 @@ import { makeWorldMap } from './worldmap.js';
 import { makeBigMap } from './bigmap.js';
 import { makeSkillGuide } from './skill-guide.js';
 import { makeDeeds } from './deeds-ui.js';
+import { topicsFor } from './topics.js';
 import { makeStoryGoal } from './story-goal.js';
 import { makeWardenry } from './wardenry-ui.js';
 import { worksModel } from './models/works.js';
@@ -937,7 +938,13 @@ function elderOnline(){const s=srvQuests&&srvQuests.story;
   if(!s||s.court||/^Prologue/.test(s.chapter))return 'Ah, a new face. Wren will show you the ropes first; come and find me when she is done with you.';
   if(s.done)return 'The hearth burns warm again, thanks to you. Still, I keep losing names I have known all my life, and I do not care for it. Keep your ears open out there.';
   return `Still at it? Good. Next for you: ${s.text.charAt(0).toLowerCase()+s.text.slice(1)}.`}
-function openElder(){if(NET.online)return dialog(`<h2>Elder Mabry</h2><p>${esc(elderOnline())}</p>`);const q=S.q;let t='',btn='';
+/* Things to ask about (topics.js): the answers are written, so this only picks which are open and shows one. */
+function askContext(o){const s=srvQuests&&srvQuests.story,chapter=+(s?.chapter.match(/^Chapter (\d)/)?.[1]??1),ctx={chapter,done:!!s?.done,next:s&&!s.done?s.text:'',hint:s&&!s.done?onlineGoal().hint:'',quests:questsDone};
+  if(o){const here=SETT.find(x=>x.name===o.home)||START,city=here.type==='city'?here:SETT.filter(x=>x.type==='city').sort((a,b)=>Math.hypot(a.x-here.x,a.y-here.y)-Math.hypot(b.x-here.x,b.y-here.y))[0];Object.assign(ctx,{town:here.name,city:city.name,way:dirFrom(here,city)})}
+  return ctx}
+const askHtml=(list,open)=>`<h3 style="margin:12px 0 4px;color:var(--brass)">Ask about</h3><div class="row" style="flex-wrap:wrap">${list.map(t=>`<button data-ask="${t.key}"${t.key===open?' class="sel"':''}>${esc(t.title)}</button>`).join('')}</div>${list.filter(t=>t.key===open).map(t=>`<p>${esc(t.answer)}</p>`).join('')}`;
+function elderTalk(open){const list=topicsFor('elder',askContext());dialog(`<h2>Elder Mabry</h2><p>${esc(elderOnline())}</p>${askHtml(list,open)}`,()=>box.querySelectorAll('[data-ask]').forEach(b=>b.onclick=()=>elderTalk(b.dataset.ask)))}
+function openElder(){if(NET.online)return elderTalk();const q=S.q;let t='',btn='';
   if(q.supper===0)t="Ah, a new face. Wren will show you the ropes first; come back when she sends you.";
   else if(q.supper===1){if(count('pike')>=3&&count('pine')>=5){t='Is that pike I smell? Wonderful!';btn='<button id="qa" class="sel">Hand them over</button>'}else t=`Pike live in the deeper rivers and lakes away from the village. You need Fishing 7, Cooking 7 and a fishing rod. So far you carry ${count('pike')}/3 pike and ${count('pine')}/5 pine logs.`}
   else if(q.ember===0)t=count('letter')?`Please, carry my letter to ${nameOf('reeve',S_TOWN.name)} in ${S_TOWN.name}, to the ${dirFrom(START,S_TOWN)}.`:'Be safe out on the roads, friend.';
@@ -1104,8 +1111,8 @@ function storyTalk(o){if(NET.online&&srvQuests)return false;const s=ST();if(!s||
   const show=()=>dialog(`<h2>${esc(npcName(o))}</h2><p>${esc(lines[i])}</p><div class="row"><button id="nx" class="sel">${i<lines.length-1?'Continue':'Done'}</button></div>`,()=>{$('nx').onclick=()=>{if(++i<lines.length)show();else{closeDlg();s.act&&s.act();advance()}}});show();return true}
 function lightHearth(){const h=nearObj(o=>o.t==='hearth'&&!o.lit,START.x,START.y,8);if(h)put(h[0],h[1],{t:'hearth',lit:true})}
 function discover(z){if(S.seenS.includes(z.name))return;S.seenS.push(z.name);if(NET.online){E('visit');return}const b={village:120,town:300,city:700}[z.type];S.renown+=1;add('coins',b)||bankAdd('coins',b);msg(`Discovered ${z.name}! +${b} coins, +1 Favour.`,'lv');E('visit')}
-let srvQuests=null;
-function srvTalk(o){const s=srvQuests&&srvQuests.story;if(!s||s.done||!(s.talk===o.k||(s.court&&o.k==='wren'))||(!s.court&&o.home===COURTYARD.name))return false;NET.talk(o.k,o.home);/* still short of what the story wants: they can be asked about their quests meanwhile */if(s.need&&s.need.some(n=>count(n.item)<n.qty)){const h=onlineGoal().hint;if(h)msg(`${h}.`);return !deedsUI.has(o)}if(s.lines&&s.lines.length)dialog(`<h2>${esc(npcName(o))}</h2>${s.lines.map(l=>`<p>${esc(l)}</p>`).join('')}`);return true}
+let srvQuests=null,questsDone=0;
+function srvTalk(o){const s=srvQuests&&srvQuests.story;if(!s||s.done||!(s.talk===o.k||(s.court&&o.k==='wren'))||(!s.court&&o.home===COURTYARD.name))return false;NET.talk(o.k,o.home);/* still short of what the story wants: they can be asked about their quests meanwhile */if(s.need&&s.need.some(n=>count(n.item)<n.qty)){const h=onlineGoal().hint;if(h)msg(`${h}.`);/* Mabry still has things to say: his topics open (see everyday) */return o.k!=='elder'&&!deedsUI.has(o)}if(s.lines&&s.lines.length)dialog(`<h2>${esc(npcName(o))}</h2>${s.lines.map(l=>`<p>${esc(l)}</p>`).join('')}`);return true}
 function track(){const el=$('track');if(NET.online&&srvQuests){const court=!!srvQuests.story?.court;/* the fair's sleigh is not for anyone still in the courtyard */$('view').classList.toggle('arriving',court);const q=court?null:deedsUI.tracked(),ql=q?`<div class="tk t2 tq"><small>Quest · ${esc(q.name)}</small>${esc(q.text)}</div>`:'';const s=srvQuests.story,t0=court?null:srvQuests.tasks[0];el.innerHTML=`<div class="tk"><small>${esc(s?s.chapter||s.name:'')}</small><b>${esc(s?s.text:'')}${s&&s.n>1?` (${s.c}/${s.n})`:''}</b><em class="story-how">${esc(onlineGoal().hint)}</em></div>${t0?`<div class="tk t2"><small>Task board</small>${esc(t0.text)} <span>${t0.c}/${t0.n}</span><i style="width:${t0.c/t0.n*100}%"></i></div>`:''}`;el.insertAdjacentHTML('beforeend',ql+(court?'':wardenUI.line()));return}
   $('view').classList.remove('arriving');const s=ST();let ch='';for(let i=S.story.i;i>=0;i--)if(STORY[i].ch){ch=STORY[i].ch;break}
   const t0=S.tasks[0];el.innerHTML=`<div class="tk"><small>${esc(ch)}</small><b>${esc(stT(s))}${s.n?` (${S.story.c}/${s.n})`:s.have?` (${Math.min(count(s.have[0]),s.have[1])}/${s.have[1]})`:''}</b></div>${t0?`<div class="tk t2"><small>Task board</small>${esc(t0.t)} <span>${t0.c}/${t0.n}</span><i style="width:${t0.c/t0.n*100}%"></i></div>`:''}`}
@@ -1145,7 +1152,9 @@ function journal(){const sub=`<div class="btabs">${[['story','Story'],['tale',ta
 /* Online the server keeps the counter: it takes the coins or Favour and hands over what was bought (inn.ts). */
 function openInnOnline(o){const price=k=>GD.shops.find(s=>s.key==='general_store').stock.find(s=>s.item===k).price;
   const R2=[['rest','Rest by the fire (full health)',`${INN.restCoins} coins`],['minnow','Buy a cooked minnow',`${price('minnow')} coins`],['pike','Buy a cooked pike',`${price('pike')} coins`],['hearthstone','Hearthstone (snap it to go home)',`${INN.hearthstoneFavour} Favour`],['tome','Tome of insight (XP in your lowest skill)',`${INN.tomeFavour} Favour`]];
-  const draw=()=>dialog(`<h2>${esc(npcName(o))}</h2><p>Warm food, a fire and a bed. You have ${srvFavour} Favour and ${count('coins')} coins.</p><div class="list">${R2.map(([k,n,c])=>`<div class="li"><span>${n}</span><button data-inn="${k}">${c}</button></div>`).join('')}</div>`,()=>{
+  let open='';
+  const draw=()=>dialog(`<h2>${esc(npcName(o))}</h2><p>Warm food, a fire and a bed. You have ${srvFavour} Favour and ${count('coins')} coins.</p><div class="list">${R2.map(([k,n,c])=>`<div class="li"><span>${n}</span><button data-inn="${k}">${c}</button></div>`).join('')}</div>${askHtml(topicsFor('inn',askContext(o)),open)}`,()=>{
+    box.querySelectorAll('[data-ask]').forEach(b=>b.onclick=()=>{open=b.dataset.ask;draw();box.querySelector('[data-ask].sel')?.parentElement.nextElementSibling?.scrollIntoView({block:'nearest'})});
     box.querySelectorAll('[data-inn]').forEach(b=>b.onclick=()=>{NET.inn(b.dataset.inn);/* show the new purse once the server has answered */setTimeout(()=>{if(dlg.classList.contains('open')&&box.querySelector('[data-inn]'))draw()},900)})});
   draw()}
 function openInn(o){if(NET.online)return openInnOnline(o);const R2=[['Rest by the fire (full health)',15,null,()=>{S.hp=maxHp();msg('You rest by the fire and feel restored.','good')}],['Buy a cooked minnow',8,null,()=>add('minnow')],['Buy a cooked pike',26,null,()=>add('pike')],['Hearthstone (return home)',0,4,()=>add('hearthstone')],['Tome of insight (XP in your lowest skill)',0,10,()=>{const k=SK.map(s=>s[0]).sort((a,b)=>S.sk[a]-S.sk[b])[0];xp(k,L(k)*80+200);msg(`You study the tome. ${SKN[k]} improves!`,'lv')}]];
@@ -2986,7 +2995,7 @@ function onGame(p){
   else if(p.t==='errands'){srvErrands=p;if(tab==='quests'&&jTab==='tasks')render()}
   else if(p.t==='crier'){crierQuiet=p.quiet;if(tab==='menu')render()}
   else if(p.t==='tale'){taleUI.packet(p);if(tab==='quests'&&jTab==='tale')render()}
-  else if(p.t==='deeds'){deedsUI.packet(p);track();if(tab==='quests'&&jTab==='quests')render()}
+  else if(p.t==='deeds'){questsDone=p.list.filter(d=>d.done&&d.id!=='E00').length;deedsUI.packet(p);track();if(tab==='quests'&&jTab==='quests')render()}
   else if(p.t==='belt'||p.t==='prefs'||p.t==='presets'){beltUI.packet(p);if(p.t==='prefs')loot.load(p.filter);if(p.t!=='presets')render()}
   else if(p.t==='kept'){for(const i of p.ids)keptIds.add(i)}
   else if(p.t==='ground'){for(const[gid,k,q,x,y]of p.add)groundAdd(gid,k,q,x,y);for(const gid of p.gone)groundGone(gid)}}
