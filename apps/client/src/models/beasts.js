@@ -122,20 +122,75 @@ export function beastSpecies({ eyes, teeth, coat, legs4, limb, paw, claws, hoof 
       Ta.tube([[0, 1.04, -0.8, 0.045], [0, 1.16, -0.86, 0.065], [0, 1.3, -0.9, 0.003]], 6, ember, GLOW(1.5));
     },
 
-    // Relic motes: a shard of a fallen keeper, turning inside its own light.
-    relic_solari: mote(0xffb040, 0x6a4a18),
-    relic_umbral: mote(0x9a5aff, 0x241838),
-    relic_tempest: mote(0x7ad8ff, 0x1c3040),
+    // Relic companions: each a small shade of the Sanctum keeper it fell from.
+    relic_solari(R) { // a little hooded sun-keeper inside a ring of rays
+      const gold = 0xc4942c, bone = 0xd8d0bc, fire = 0xffa428;
+      const B = R.part('torso', [0, 0.95, 0]);
+      B.tube([[0, 0.58, -0.03, 0.008], [0, 0.72, -0.01, 0.07], [0, 0.9, 0, 0.12, 0.09], [0, 1.02, 0, 0.14, 0.09], [0, 1.08, 0, 0.05]], 8, (i) => (i < 1 ? gold : bone), CLOTH);
+      B.lump([0, 0.95, 0.095], 0.035, 0.045, 0.02, fire, GLOW(2.4), 0.05, 2, 1);
+      for (const s of [-1, 1]) B.tube([[s * 0.13, 1.02, 0, 0.035], [s * 0.19, 0.9, 0.05, 0.028], [s * 0.15, 0.84, 0.11, 0.014]], 5, gold, PLATE);
+      B.lump([0, 1.16, 0], 0.075, 0.085, 0.075, gold, PLATE, 0.03, 4, 1);
+      for (const s of [-1, 1]) B.box(0.026, 0.014, 0.012, [s * 0.028, 1.165, 0.074], 0xfff0b0, GLOW(3));
+      const C = R.part('core', [0, 1.16, -0.07]);
+      for (let i = 0; i < 12; i++) {
+        const t = i / 12 * Math.PI * 2, t2 = (i + 1) / 12 * Math.PI * 2, far = i % 2 ? 0.25 : 0.35;
+        C.tube([[Math.cos(t) * 0.14, 1.16 + Math.sin(t) * 0.14, -0.07, 0.014], [Math.cos(t2) * 0.14, 1.16 + Math.sin(t2) * 0.14, -0.07, 0.014]], 4, gold, GLOW(1.1));
+        C.spike([Math.cos(t) * 0.15, 1.16 + Math.sin(t) * 0.15, -0.07], [Math.cos(t) * far, 1.16 + Math.sin(t) * far, -0.08], 0.026, i % 2 ? gold : fire, GLOW(i % 2 ? 1.2 : 1.9));
+      }
+      const O = R.part('orbit', [0, 0.82, 0]);
+      for (let i = 0; i < 3; i++) { const t = i / 3 * Math.PI * 2; O.lump([Math.cos(t) * 0.25, 0.8, Math.sin(t) * 0.25], 0.022, 0.032, 0.022, fire, GLOW(2.2), 0.3, i + 1); }
+      return { float: 1, scale: 1.15 };
+    },
+    relic_umbral(R) { // a horned shade trailing rags, two violet crescents circling it
+      const black = 0x17121f, iron = 0x3a3048, violet = 0xa050ff;
+      const B = R.part('torso', [0, 0.95, 0]);
+      B.tube([[0, 0.84, 0, 0.08], [0, 0.98, 0, 0.13, 0.09], [0, 1.07, 0, 0.11, 0.08], [0, 1.1, 0, 0.04]], 8, black, CLOTH);
+      for (let i = 0; i < 7; i++) { const t = i / 7 * Math.PI * 2; B.spike([Math.cos(t) * 0.075, 0.88, Math.sin(t) * 0.06], [Math.cos(t) * 0.14, 0.62 - (i % 3) * 0.06, Math.sin(t) * 0.1 - 0.04], 0.045, i % 2 ? black : iron, CLOTH); }
+      B.lump([0, 0.97, 0.095], 0.032, 0.032, 0.02, violet, GLOW(2.8), 0.05, 1, 1);
+      B.lump([0, 1.18, 0], 0.08, 0.085, 0.08, black, CLOTH, 0.06, 5, 1);
+      for (const s of [-1, 1]) {
+        B.box(0.03, 0.013, 0.012, [s * 0.03, 1.19, 0.08], violet, GLOW(3.4), [0, 0, s * 0.35]);
+        B.tube([[s * 0.06, 1.23, 0, 0.032], [s * 0.18, 1.3, -0.02, 0.022], [s * 0.2, 1.43, -0.01, 0.012], [s * 0.14, 1.52, 0.03, 0.002]], 5, 0x6a5a80, HORN);
+        B.spike([s * 0.12, 1.06, 0], [s * 0.24, 1.18, -0.05], 0.045, iron);
+      }
+      const O = R.part('orbit', [0, 0.95, 0]);
+      for (const s of [-1, 1]) {
+        const arc = [];
+        for (let i = 0; i <= 6; i++) { const t = -1.2 + i / 6 * 2.4; arc.push([s * (0.2 + Math.cos(t) * 0.14), 0.95 + Math.sin(t) * 0.17, 0]); }
+        for (let i = 0; i < 6; i++) O.tube([[...arc[i], 0.004 + Math.sin(i / 6 * Math.PI) * 0.022], [...arc[i + 1], 0.004 + Math.sin((i + 1) / 6 * Math.PI) * 0.022]], 4, violet, GLOW(2));
+      }
+      return { float: 1, scale: 1.15 };
+    },
+    relic_tempest(R) { // a storm eaglet, white wings beating, sparks about it
+      const white = 0xd6d8dc, grey = 0x8a94a4, blue = 0x23406c, gold = 0xc89a38, spark = 0x8adcff;
+      const B = R.part('torso', [0, 0.95, 0]);
+      B.tube([[0, 0.9, -0.18, 0.02], [0, 0.93, -0.08, 0.085], [0, 0.97, 0.05, 0.1], [0, 1.03, 0.13, 0.065]], 8, blue, CLOTH);
+      B.lump([0, 0.95, 0.11], 0.04, 0.055, 0.03, spark, GLOW(2.2), 0.05, 1, 1);
+      B.lump([0, 1.1, 0.15], 0.07, 0.072, 0.078, white, CLOTH, 0.08, 6, 1);
+      B.tube([[0, 1.1, 0.2, 0.035, 0.032], [0, 1.09, 0.27, 0.022], [0, 1.05, 0.3, 0.005]], 5, gold, HORN);
+      for (const s of [-1, 1]) {
+        B.box(0.022, 0.018, 0.012, [s * 0.047, 1.125, 0.212], spark, GLOW(3.2), [0, s * 0.6, 0]);
+        B.spike([s * 0.03, 1.15, 0.12], [s * 0.08, 1.23, -0.02], 0.02, white, CLOTH);
+        B.spike([s * 0.04, 0.9, 0.04], [s * 0.05, 0.79, 0.08], 0.016, gold, HORN);
+      }
+      for (let i = -2; i <= 2; i++) B.spike([i * 0.022, 0.92, -0.14], [i * 0.075, 0.84, -0.33], 0.032, i % 2 ? grey : white, CLOTH);
+      for (const s of [-1, 1]) {
+        const W = R.part('wings', [s * 0.07, 1.0, 0]);
+        W.tube([[s * 0.07, 1.0, 0, 0.032], [s * 0.22, 1.12, -0.02, 0.022], [s * 0.42, 1.14, -0.03, 0.008]], 5, white, CLOTH);
+        for (let i = 0; i < 6; i++) {
+          const k = i / 5, x = s * (0.1 + k * 0.31), y = 1.02 + Math.min(1, k * 1.8) * 0.11;
+          W.spike([x, y, -0.01 - k * 0.02], [x + s * k * 0.14, y - 0.2 - Math.sin(k * 2.4) * 0.07, -0.05 - k * 0.03], 0.038, i > 3 ? spark : i % 2 ? grey : white, i > 3 ? GLOW(1.3) : CLOTH);
+        }
+      }
+      const O = R.part('orbit', [0, 0.95, 0]);
+      for (let i = 0; i < 3; i++) {
+        const t = i / 3 * Math.PI * 2, x = Math.cos(t) * 0.33, z = Math.sin(t) * 0.33, y = 0.8 + i * 0.07;
+        O.tube([[x, y + 0.08, z, 0.004], [x + 0.035, y + 0.02, z, 0.011], [x - 0.01, y - 0.01, z, 0.011], [x + 0.025, y - 0.08, z, 0.002]], 3, spark, GLOW(2.6));
+      }
+      return { float: 1, scale: 1.15 };
+    },
   };
 }
-
-const mote = (glow, husk) => (R) => {
-  const C = R.part('core', [0, 0.95, 0]);
-  C.lump([0, 0.95, 0], 0.085, 0.11, 0.085, glow, GLOW(1.8), 0.25, 4);
-  const O = R.part('orbit', [0, 0.95, 0]);
-  for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2, x = Math.cos(a) * 0.2, z = Math.sin(a) * 0.2; O.spike([x, 0.93, z], [x * 1.15, 1.07 - (i % 2) * 0.24, z * 1.15], 0.035, husk, PLATE); }
-  return { float: 1 };
-};
 
 /* ---------- tack ---------- */
 const built = new Map();

@@ -30,6 +30,11 @@ export function makeBeasts(host) {
   hud.id = 'beasthud';
   hud.innerHTML = '<button id="bthrow" hidden><b>Throw tether</b><small></small></button><button id="bride" hidden><span></span><i><u></u></i></button>';
   host.view.appendChild(hud);
+  // On a phone they sit bottom left, under the thumb and clear of the orbs and emote buttons on the right:
+  // just above the chat, however tall it is.
+  const chat = host.view.querySelector('#chat');
+  const foot = () => hud.style.setProperty('--beast-foot', `${host.view.clientHeight - chat.offsetTop + 8}px`);
+  if (chat) { const watch = new ResizeObserver(foot); watch.observe(host.view); watch.observe(chat); }
   const throwBtn = hud.querySelector('#bthrow'), rideBtn = hud.querySelector('#bride');
   rideBtn.onclick = () => host.send('ride');
   throwBtn.onclick = () => { const t = Number(throwBtn.dataset.sid); if (t) host.send('throw', { target: t }); };
