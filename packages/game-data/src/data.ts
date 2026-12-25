@@ -6,6 +6,7 @@ import { gearItems, gearRecipes, TIER_LEVELS, WOODS } from './gear.js';
 import { brewItems, brewRecipes, herbItems, herbNodes, pestleRecipes } from './herblore.js';
 import { WARDEN_CREATURES, wardenItems, wardenRecipes } from './wardenry.js';
 import { taleRecipes } from './unlocks-tales.js';
+import { expansionCrops, expansionItems, expansionNodes, expansionRecipes, expansionSowing, expansionStock, withMeat } from './expansion.js';
 import { fishItems, fishingRecipes, fishNodes, rodItems } from './fishing.js';
 import { sanctumItems, sanctumNpcs, sanctumRecipes } from './sanctum.js';
 
@@ -110,7 +111,7 @@ const fair: In<typeof Item>[] = [
 ];
 
 
-export const items: In<typeof Item>[] = [...base, ...gearItems, ...rodItems, ...fishItems, ...errandGoods, ...revel, ...fair, ...magicItems, ...herbItems, ...brewItems, ...sanctumItems, ...wardenItems];
+export const items: In<typeof Item>[] = [...base, ...gearItems, ...rodItems, ...fishItems, ...errandGoods, ...revel, ...fair, ...magicItems, ...herbItems, ...brewItems, ...sanctumItems, ...wardenItems, ...expansionItems];
 
 /** A creature from its level: hitpoints, attack and defence grow with level. */
 const beast = (key: string, name: string, lvl: number, aggressive: boolean, drops: In<typeof Npc>['drops'], speed = 5, extra: Partial<In<typeof Npc>> = {}): In<typeof Npc> => ({
@@ -160,7 +161,7 @@ const WARDEN_FIGHT: Partial<Record<(typeof WARDEN_CREATURES)[number]['key'], Par
   void_ravager: { ...BOSS, hitpoints: 520, attackStyle: 'magic', range: 5, resist: 'water' },
 };
 
-export const npcs: In<typeof Npc>[] = [
+export const npcs: In<typeof Npc>[] = withMeat([
   ...WARDEN_CREATURES.map((c) => beast(c.key, c.name, c.level, c.aggressive, WARDEN_DROPS[c.key], 4, { weakness: c.weakness, ...WARDEN_FIGHT[c.key] })),
   { key: 'courtyard_rat', name: 'Courtyard rat', combatLevel: 1, hitpoints: 4, attack: 1, defence: 1, maxHit: 1, attackSpeedTicks: 6, aggressive: false, respawnTicks: 8, drops: [drop('coins', 1, 2, 5)] },
   { key: 'cellar_rat', name: 'Cellar rat', combatLevel: 8, hitpoints: 14, attack: 7, defence: 6, maxHit: 2, attackSpeedTicks: 5, aggressive: false, respawnTicks: 16, drops: [drop('coins', 1, 8, 20)] },
@@ -181,7 +182,7 @@ export const npcs: In<typeof Npc>[] = [
   beast('gloomdrake', 'Gloomdrake', 65, true, [coins(65, 36), drop('gloomscale_hide', 0.6), drop('gloomweave_thread', 0.5, 1, 2), drop('tunny', 0.2), drop('blightthorn_vine', 1 / 600)], 5, { weakness: 'air', resist: 'fire', attackStyle: 'ranged', range: 5 }),
   beast('void_beast', 'Void beast', 80, true, [coins(80, 66), drop('voidhide_hide', 0.6), drop('voidweave_thread', 0.5, 1, 2), drop('void_eel', 0.1), drop('voidalloy_arrows', 0.25, 10, 20), drop('riftfang_shard', 1 / 900), drop('stormrune_core', 1 / 2500), drop('sigil_leech', 1 / 400), drop('sigil_swift', 1 / 400), drop('sigil_save', 1 / 400)], 5, { weakness: 'earth', resist: 'water', attackStyle: 'magic', range: 4 }),
   ...sanctumNpcs,
-];
+]);
 
 const TREE_XP = [25, 38, 60, 85, 115, 150, 190, 250];
 export const nodes: In<typeof ResourceNode>[] = [
@@ -202,6 +203,7 @@ export const nodes: In<typeof ResourceNode>[] = [
   ...fishNodes,
   ...magicNodes,
   ...herbNodes,
+  ...expansionNodes,
 ];
 
 /** Hands-on gathering at the mid-level resources, levels 12 to 50. One set of figures to tune; see SkillActivity. */
@@ -250,6 +252,7 @@ export const recipes: In<typeof Recipe>[] = [
   ...sanctumRecipes,
   ...wardenRecipes,
   ...pestleRecipes,
+  ...expansionRecipes, ...expansionSowing,
 ];
 
 /** Crops for the Farming skill: sow the seed in a patch, wait, harvest. Times are real minutes — farming is the slow skill. */
@@ -259,6 +262,7 @@ export const crops: In<typeof Crop>[] = [
   { key: 'sweetcorn', name: 'Sweetcorn', seed: 'sweetcorn_seed', produce: 'sweetcorn', level: 20, growMs: 35 * 60_000, xp: 55, minYield: 4, maxYield: 7 },
   { key: 'pumpkin', name: 'Pumpkin', seed: 'pumpkin_seed', produce: 'pumpkin', level: 35, growMs: 60 * 60_000, xp: 95, minYield: 2, maxYield: 4 },
   { key: 'moonberry', name: 'Moonberry', seed: 'moonberry_seed', produce: 'moonberry', level: 50, growMs: 90 * 60_000, xp: 150, minYield: 3, maxYield: 5 },
+  ...expansionCrops,
 ];
 
 /**
@@ -315,6 +319,7 @@ export const shops: In<typeof Shop>[] = [
     { item: 'potato_seed', price: 10 }, { item: 'cabbage_seed', price: 18 }, { item: 'sweetcorn_seed', price: 30 }, { item: 'pumpkin_seed', price: 55 }, { item: 'moonberry_seed', price: 110 },
     { item: 'glass_vial', price: 4 },
     { item: 'tin_open_helm', price: 40 }, { item: 'tin_buckler', price: 50 }, { item: 'tin_chainbody', price: 90 },
+    ...expansionStock,
   ] },
   { key: 'arcane_emporium', name: 'Arcane emporium', buyRate: 0.5, stock: [
     { item: 'blank_orb', price: 220 }, { item: 'fire_orb', price: 900 }, { item: 'water_orb', price: 900 }, { item: 'air_orb', price: 900 }, { item: 'earth_orb', price: 900 },

@@ -20,7 +20,7 @@ const data = loadWorld();
 const world = new World(data);
 const item = (k) => { const i = game.itemMap.get(k); if (!i) throw new Error(`site-data: no item ${k}`); return i; };
 const nodeByKey = new Map(game.nodes.map((n) => [n.key, n]));
-const SPOTS = { minnow: 'minnow_shoal', pike: 'pike_pool', tunny: 'tunny_run', voideel: 'void_eel_rift', gravecarp: 'gravecarp_pool', sturgeon: 'sturgeon_run' };
+const SPOTS = { minnow: 'minnow_shoal', pike: 'pike_pool', tunny: 'tunny_run', voideel: 'void_eel_rift', gravecarp: 'gravecarp_pool', sturgeon: 'sturgeon_run', lantern: 'lantern_deep' };
 const dist = (a, x, y) => Math.hypot(a.x - x, a.y - y);
 const nearest = (x, y) => data.settlements.reduce((b, s) => (dist(s, x, y) < dist(b, x, y) ? s : b));
 /** The member of a cluster closest to its middle, so a marker always sits on a real tree, rock or creature. */

@@ -26,7 +26,7 @@ export const Item = z.object({
   tradeable: z.boolean().default(true),
   heal: z.number().int().positive().optional(),
   /** Gathering and crafting tools. `level` is the skill level needed to use it. */
-  tool: z.object({ kind: ToolKind, tier: z.number().int().min(0).max(8), level: level.default(1) }).optional(),
+  tool: z.object({ kind: ToolKind, tier: z.number().int().min(0).max(9), level: level.default(1) }).optional(),
   look: Look.optional(),
   /** A draught that lifts one thing for a while (healing ones use `heal`). */
   potion: z.object({ effect: z.enum(['strength', 'defence', 'accuracy', 'arcane', 'gathering']), amount: z.number().int().positive() }).optional(),
@@ -103,7 +103,7 @@ export const Recipe = z.object({
   key: itemKey,
   skill: z.enum(['smithing', 'cooking', 'firemaking', 'fletching', 'crafting', 'magic', 'herblore', 'farming']),
   /** Where it is made: 'pack' needs no station, only the tool. 'altar' is an arcane altar for socketing orbs. */
-  station: z.enum(['furnace', 'anvil', 'range_or_fire', 'ground', 'pack', 'altar', 'loom', 'shrine', 'hopper', 'tannery', 'bench', 'brine_vat', 'wheel', 'basin', 'soil_bed', 'planer', 'kiln', 'smokehouse', 'basin_recycle', 'charcoal_kiln', 'grinder', 'compost', 'bellows', 'relicforge', 'infernal_basin', 'steam_hammer', 'silk_loom', 'fletch_depot', 'pestle']),
+  station: z.enum(['furnace', 'anvil', 'range_or_fire', 'hearth', 'ground', 'pack', 'altar', 'loom', 'shrine', 'hopper', 'tannery', 'bench', 'brine_vat', 'wheel', 'basin', 'soil_bed', 'planer', 'kiln', 'smokehouse', 'basin_recycle', 'charcoal_kiln', 'grinder', 'compost', 'bellows', 'relicforge', 'infernal_basin', 'steam_hammer', 'silk_loom', 'fletch_depot', 'pestle']),
   /** For shrine recipes: which elemental shrine charges it. */
   shrine: Element.optional(),
   level,

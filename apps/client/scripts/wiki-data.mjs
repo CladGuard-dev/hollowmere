@@ -116,7 +116,7 @@ export function wikiData() {
     use(c.seed, 'Planting', `Grows ${itemLink(c.produce)} at ${skillLink('farming')} level ${c.level}`);
   }
   const STATION = {
-    furnace: 'a furnace', anvil: 'an anvil', range_or_fire: 'a range or fire', ground: 'the open ground', pack: 'your pack', altar: 'an arcane altar', loom: 'a loom', shrine: 'an elemental shrine', relicforge: 'a Relicforge in the Sanctum', pestle: 'your pestle and mortar',
+    furnace: 'a furnace', anvil: 'an anvil', range_or_fire: 'a range or fire', ground: 'the open ground', pack: 'your pack', altar: 'an arcane altar', loom: 'a loom', shrine: 'an elemental shrine', hearth: 'a range or a lit fire', relicforge: 'a Relicforge in the Sanctum', pestle: 'your pestle and mortar',
   };
   const stationName = (s) => {
     const u = unlocks.find((x) => x.key === s);

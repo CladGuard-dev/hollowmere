@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadGameData } from '../src/index.js';
+import { loadGameData, CONTRACT_DROPS } from '../src/index.js';
 import { BASELINE, FABRICS, HIDES, METALS, TIER_LEVELS, WOODS, scale } from '../src/gear.js';
 import { showStat , maxHit, swingScale, BALANCE } from '@hollowmere/shared';
 
@@ -121,7 +121,7 @@ describe('game data', () => {
   const gathered = new Set([...d.nodes.map((n) => n.product), 'rough_gem']);
   const obtainable = () => {
     // a monster trophy is left by contract kills (engine/wardenry.ts), not by any creature's own table
-    const have = new Set([...gathered, 'monster_trophy', ...d.crops.map((c) => c.produce), ...d.npcs.flatMap((n) => n.drops.map((x) => x.item)), ...d.shops.flatMap((s) => s.stock.map((e) => e.item)), ...d.deeds.flatMap((q) => q.reward.items.map(([k]) => k))]);
+    const have = new Set([...gathered, 'monster_trophy', ...Object.values(CONTRACT_DROPS).flatMap((l) => l.map((x) => x.item)), ...d.crops.map((c) => c.produce), ...d.npcs.flatMap((n) => n.drops.map((x) => x.item)), ...d.shops.flatMap((s) => s.stock.map((e) => e.item)), ...d.deeds.flatMap((q) => q.reward.items.map(([k]) => k))]);
     for (let size = 0; size !== have.size; ) {
       size = have.size;
       for (const r of d.recipes) if (r.output && r.inputs.every((i) => have.has(i.item))) have.add(r.output.item);

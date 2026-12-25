@@ -338,11 +338,11 @@ function fight(m){P.act={type:'fight',m};P.path=[];marks.push({x:m.x,y:m.y,t:per
 function deplete(x,y,o,to,r){workScene.usedUp(id(x,y),o.t,()=>setObj(id(x,y),{t:to,k:o.k}));res.push({i:id(x,y),o,r:tickN+r})}
 
 /* Offline play keeps the old local skill tables; new world kinds fold onto them. */
-const TREE_KINDS=['ash','oak','yew','ironwood','silverbark','ghostwood','starwood','celestial'];
-const ROCK_KINDS=['tin','copper','iron','coal','cobalt','gold','gloomstone','void','aether'];
-const TREE_N={ash:'Ash tree',oak:'Oak tree',yew:'Yew tree',ironwood:'Ironwood tree',silverbark:'Silverbark tree',ghostwood:'Ghostwood tree',starwood:'Starwood tree',celestial:'Celestial Bough tree',pine:'Pine tree'};
-const ROCK_N={aether:'Aether vein',tin:'Tin rock',copper:'Copper rock',iron:'Iron rock',coal:'Coal rock',cobalt:'Cobalt rock',gold:'Gold rock',gloomstone:'Gloomstone rock',void:'Void-touched rock',rust:'Rustite rock',grey:'Greystone rock',dusk:'Duskiron rock'};
-const SPOT_N={minnow:'Minnow shoal',pike:'Pike pool',tunny:'Tunny run',voideel:'Void eel rift',gravecarp:'Gravecarp pool',sturgeon:'Sturgeon run'};
+const TREE_KINDS=['ash','oak','yew','ironwood','silverbark','ghostwood','starwood','celestial','gallows'];
+const ROCK_KINDS=['tin','copper','iron','coal','cobalt','gold','gloomstone','void','aether','marrow'];
+const TREE_N={ash:'Ash tree',oak:'Oak tree',yew:'Yew tree',ironwood:'Ironwood tree',silverbark:'Silverbark tree',ghostwood:'Ghostwood tree',starwood:'Starwood tree',celestial:'Celestial Bough tree',gallows:'Gallows oak',pine:'Pine tree'};
+const ROCK_N={aether:'Aether vein',marrow:'Marrowstone seam',tin:'Tin rock',copper:'Copper rock',iron:'Iron rock',coal:'Coal rock',cobalt:'Cobalt rock',gold:'Gold rock',gloomstone:'Gloomstone rock',void:'Void-touched rock',rust:'Rustite rock',grey:'Greystone rock',dusk:'Duskiron rock'};
+const SPOT_N={minnow:'Minnow shoal',pike:'Pike pool',tunny:'Tunny run',voideel:'Void eel rift',gravecarp:'Gravecarp pool',sturgeon:'Sturgeon run',lantern:'Lantern deep'};
 const legacyTreeKind=k=>k==='ash'||k==='oak'||k==='pine'?'pine':'ash';
 const legacyRockKind=k=>k==='tin'||k==='copper'||k==='rust'?'rust':k==='iron'||k==='coal'||k==='grey'?'grey':'dusk';
 const legacySpotKind=k=>k==='minnow'?k:'pike';
@@ -706,8 +706,8 @@ function itemMenu(i){const s=S.inv[i];if(!s)return;const d=I[s.id];
   if(NET.online){const o=[];const sup=d.gd?.look?.piece==='potion';if(d.gd?.heal||d.heal||d.gd?.potion)o.push([sup?'Drink':'Eat',()=>{SFX.eat();NET.item(i,'eat')}]);
     if(d.gd?.equip)o.push([d.gd.equip.slot==='weapon'?'Wield':'Wear',()=>{SFX.equip();NET.item(i,'equip')}]);
     if(GD.recipes.some(r=>r.station==='ground'&&r.inputs.some(x=>x.item===s.id)))o.push(['Light',()=>NET.item(i,'light')]);
-    const pack=GD.recipes.filter(r=>r.station==='pack'&&r.inputs.some(x=>x.item===s.id));
-    if(pack.length){const skills=new Set(pack.map(r=>r.skill));o.push([skills.has('herblore')?'Brew…':skills.has('fletching')&&skills.has('crafting')?'Craft / Fletch…':skills.has('fletching')?'Fletch…':'Craft…',()=>openPackCraft(s.id)])}
+    const pack=GD.recipes.filter(r=>(r.station==='pack'||r.station==='hearth')&&r.inputs.some(x=>x.item===s.id));
+    if(pack.length){const skills=new Set(pack.map(r=>r.skill));o.push([skills.has('cooking')?'Prepare…':skills.has('herblore')?'Brew…':skills.has('fletching')&&skills.has('crafting')?'Craft / Fletch…':skills.has('fletching')?'Fletch…':'Craft…',()=>openPackCraft(s.id)])}
     {const use=k=>()=>NET.fair('use',{key:k}),F={soul_wick:'Light',cider_vial:'Coat staff orb',candy_wrap:fair.state?.candy?'Unwrap staff':'Wrap staff',frostbeard_hood:'Unhook beard',frostbeard_cap:'Hook on beard'};if(F[s.id])o.push([F[s.id],use(s.id)]);
       const m=magicUI.useLabel(s.id);if(m)o.push([m,()=>NET.magic('use',{slot:i})]);
       if(s.id==='snowball_sack')o.push(['Throw',()=>msg('Tap a Frost Imp to pelt it, or long-press a player and choose Pelt.')])}
@@ -915,10 +915,10 @@ function recipeRow(r){const out=r.output?ensureItem(r.output.item):null,ready=re
 function bindRecipes(){box.querySelectorAll('[data-make]').forEach(b=>b.onclick=()=>{if(!NET.online)return msg('That is available when playing online.','bad');SFX.craft();NET.make(b.dataset.make)})}
 /* a tool a finished quest put on the belt: its recipes are made from the pack like any other */
 function onBelt(key){const u=unlockMap.get(key);return u?.kind==='belt'&&deedsUI.done(u.deed)}
-function openPackCraft(itemKey){const recipes=GD.recipes.filter(r=>(r.station==='pack'||onBelt(r.station))&&r.inputs.some(x=>x.item===itemKey)).sort((a,b)=>a.level-b.level||a.key.localeCompare(b.key));
+function openPackCraft(itemKey){const recipes=GD.recipes.filter(r=>(r.station==='pack'||r.station==='hearth'||onBelt(r.station))&&r.inputs.some(x=>x.item===itemKey)).sort((a,b)=>a.level-b.level||a.key.localeCompare(b.key));
   ctx='packcraft:'+itemKey;const skills=new Set(recipes.map(r=>r.skill));
-  const title=skills.has('herblore')?'Herblore':skills.has('fletching')&&!skills.has('crafting')?'Fletching':skills.has('crafting')&&!skills.has('fletching')?'Crafting':'Crafting and fletching';
-  dialog(`<h2>${title}</h2><p class="muted">Using ${esc(ensureItem(itemKey).n.toLowerCase())}. The server checks your level, tool and materials.</p><div class="list">${recipes.map(recipeRow).join('')||'<p class="muted">Nothing can be made from that here.</p>'}</div>`,bindRecipes,true)}
+  const title=skills.has('cooking')?'Cooking and fire':skills.has('firemaking')?'Fire and craft':skills.has('herblore')?'Herblore':skills.has('fletching')&&!skills.has('crafting')?'Fletching':skills.has('crafting')&&!skills.has('fletching')?'Crafting':'Crafting and fletching';
+  dialog(`<h2>${title}</h2><p class="muted">Using ${esc(ensureItem(itemKey).n.toLowerCase())}. Each asks for its skill, its tool and every ingredient.${recipes.some(r=>r.station==='hearth')?' Dishes and fire work want a range or a lit fire at your side.':''}</p><div class="list">${recipes.map(recipeRow).join('')||'<p class="muted">Nothing can be made from that here.</p>'}</div>`,bindRecipes,true)}
 function openStation(kind,shrineKind){stationKind=shrineKind||null;ctx='station:'+kind+(shrineKind?':'+shrineKind:'');
   let title='',intro='',recipes=[],tabs='';
   if(kind==='anvil'){title='Anvil';recipes=GD.recipes.filter(r=>r.station==='anvil');
@@ -1854,7 +1854,7 @@ function boardTexture(name){if(boardTexCache[name])return boardTexCache[name];co
   const t=new THREE.CanvasTexture(cv);t.encoding=THREE.sRGBEncoding;boardTexCache[name]=t;return t}
 function makeObj(o,i){const x=i%W,y=(i/W)|0,g=new THREE.Group();g.position.set(x+.5,o.t==='spot'?-.12:gh(x,y),y+.5);const u=g.userData;
   if(o.t==='spot'){u.rings=[0,1,2].map(()=>{const r=addM(g,new THREE.RingGeometry(.18,.22,24).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.5,depthWrite:false}),0,0,0);return r});
-    u.fish=addM(g,Sp(.05,8,6),o.k==='voideel'?glow(0x3fe0e0,2.4):std(o.k==='tunny'?0x6a9ab8:o.k==='gravecarp'?0x6a6a52:o.k==='sturgeon'?0x4a5460:o.k==='pike'?0x8a9a70:0x9aaab0,.3,.4),0,0,0);u.fish.scale.set(.6,.5,1.6);u.anim=1}
+    u.fish=addM(g,Sp(.05,8,6),o.k==='voideel'?glow(0x3fe0e0,2.4):o.k==='lantern'?glow(0xd8a040,2.6):std(o.k==='tunny'?0x6a9ab8:o.k==='gravecarp'?0x6a6a52:o.k==='sturgeon'?0x4a5460:o.k==='pike'?0x8a9a70:0x9aaab0,.3,.4),0,0,0);u.fish.scale.set(.6,.5,1.6);u.anim=1}
   else if(o.t==='fire'){g.add(new THREE.Mesh(mk([[Cy(.06,.07,.65,7),0x3e2a1c,0,.07,0,1,1,1,0,0,Math.PI/2,.3],[Cy(.06,.07,.65,7),0x2e1e14,0,.13,0,1,1,1,Math.PI/2,0,Math.PI/2,.3],...Array.from({length:8},(_,k)=>[disp(Ic(.08,0),3,.3,k),0x6a6660,Math.cos(k*.785)*.38,.04,Math.sin(k*.785)*.38,1,.7,1,k])]),VC({roughness:.9})));
     u.fl=[[0xff3a0a,.22,.6,5],[0xff8a1a,.15,.48,6],[0xffd060,.08,.32,8]].map(([c,r,h,k])=>{const m=addM(g,Co(r,h,8),new THREE.MeshBasicMaterial({color:lin(c).multiplyScalar(k),transparent:true,opacity:.85,blending:THREE.AdditiveBlending,depthWrite:false}),0,.14+h/2,0);return m});u.anim=1;u.fire=1}
   else if(o.t==='campfire'){g.add(new THREE.Mesh(mk([...[0,1,2].map(k=>[Cy(.05,.065,.7,6),k%2?0x3e2a1c:0x2e1e14,Math.cos(k*2.1)*.13,.11,Math.sin(k*2.1)*.13,1,1,1,-k*2.1,0,1.25,.2]),...Array.from({length:9},(_,k)=>[disp(Ic(.11,0),3,.3,k),k%2?0x66625c:0x57534d,Math.cos(k*.7)*.48,.05,Math.sin(k*.7)*.48,1,.7,1,k,0,0,.12]),

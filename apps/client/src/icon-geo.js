@@ -2,6 +2,7 @@
 // nobody; everything else is modelled here with the same kit, so the whole pack is lit and outlined alike.
 // Nothing here draws: a model comes back as one geometry already turned to face the camera (which looks down
 // -z), with its bounds. icons.js photographs it. Runs under node for the tests.
+import { expansionArt } from './expansion-art.js';
 import { relicGeo } from './models/gear/relic.js';
 import { whipStill, partStill, SEGMENTS, TOP } from './models/gear/whip.js';
 import { ARMOUR } from './models/gear/index.js';
@@ -797,7 +798,7 @@ const OLD_TIER = { rust: 2, grey: 3, dusk: 5 }, OLD_PIECE = { sword: 'longsword'
 
 /** Herbs, vials and what Wardenry's creatures leave behind. */
 function brewery(piece, material) {
-  const col = { marshwort: 0x8a7a4a, yarrow: 0xd8d2b4, nettle: 0x6a3a6a, bloodroot: 0x9a2a20, nightcap: 0x4a3a8a, wightsbane: 0x8fd0c0, glass: 0x9ab4b8 }[material] ?? 0x7a8ae0;
+  const col = { marshwort: 0x8a7a4a, yarrow: 0xd8d2b4, nettle: 0x6a3a6a, bloodroot: 0x9a2a20, nightcap: 0x4a3a8a, wightsbane: 0x8fd0c0, glass: 0x9ab4b8, corpse_balm: 0x8a2838, gravewrought_tonic: 0x6a7a5a, ember_philtre: 0xd8681c, lily_of_the_grave: 0xc8c0e0 }[material] ?? 0x7a8ae0;
   return frame(soup().part((P) => {
     if (piece === 'pestle') {
       P.tube([[0, -0.3, 0, 0.13], [0, -0.24, 0, 0.17], [0, -0.06, 0, 0.26], [0, 0.04, 0, 0.27]], 9, 0x6a655d, HIDE);
@@ -836,6 +837,8 @@ export function iconModel(key, def) {
   const look = def?.look, kind = def?.gd?.tool?.kind;
   if (look) {
     const { family, piece, tier } = look;
+    const extra = expansionArt(key, look);
+    if (extra) return frame(soup().part(extra.draw), extra.view);
     if (['head', 'body', 'legs', 'hands', 'feet', 'offhand', 'back'].includes(piece) && ARMOUR[family]) return armour(look, piece);
     if (family === 'relic') { const g = relicGeo(piece, look.material), Q = soup().add(g); return frame(Q, piece === 'core' ? [20, 15] : [-12, 10, -45]); }
     if (family === 'fair') return piece === 'tube' ? fairIcon('holly_tube') : fairIcon(key);
