@@ -82,22 +82,26 @@ export function makeWeather(THREE, { view }) {
       snow.visible = !indoors && look.snow > 0;
       const wrap = (v) => ((v % TALL) + TALL) % TALL;
       if (rain.visible) {
-        const n = low ? look.rain >> 2 : look.rain, a = rainGeo.attributes.position.array;
+        const n = low ? look.rain >> 2 : look.rain >> 1, a = rainGeo.attributes.position.array;
         // the strip's width lies across the screen whichever way the camera has turned
-        const e = camera.matrixWorld.elements, wx = e[0] * 0.016, wz = e[2] * 0.016, lean = kind === 'storm' ? 0.35 : 0.08;
+        const e = camera.matrixWorld.elements, half = low ? 0.016 : 0.009, wx = e[0] * half, wz = e[2] * half, lean = kind === 'storm' ? 0.35 : 0.08;
         for (let i = 0; i < n; i++) {
           const [x, y, z, s] = seeds[i], h = wrap(y - t * 17 * s), top = h + 0.95, tx = x + lean, o = i * 18;
           a.set([x - wx, h, z - wz, x + wx, h, z + wz, tx + wx, top, z + wz, x - wx, h, z - wz, tx + wx, top, z + wz, tx - wx, top, z - wz], o);
         }
         rainGeo.setDrawRange(0, n * 6);
+        rain.material.opacity = low ? 0.5 : 0.28;
         rainGeo.attributes.position.needsUpdate = true;
       }
       if (snow.visible) {
-        const n = low ? look.snow >> 2 : look.snow, a = snowGeo.attributes.position.array;
+        const n = look.snow >> 2, a = snowGeo.attributes.position.array;
+        // a larger screen with glow on top: fewer, smaller and dimmer flakes, or the whole view goes white
+        snow.material.size = low ? 0.3 : 0.13;
+        snow.material.color.setHex(low ? 0xf4f7fc : 0x9aa2ae);
         for (let i = 0; i < n; i++) {
           const [x, y, z, s] = seeds[i], o = i * 3;
           // a lower, tighter box than the rain's: more of it on screen, and none right against the lens
-          a[o] = x * 0.7 + Math.sin(t * s + i) * 0.5; a[o + 1] = (((y - t * 1.3 * s) % 7) + 7) % 7; a[o + 2] = z * 0.7 + Math.cos(t * 0.7 * s + i) * 0.5;
+          a[o] = x * 0.7 + Math.sin(t * s + i) * 0.5; a[o + 1] = (((y - t * 1.3 * s) % (low ? 7 : 4.5)) + (low ? 7 : 4.5)) % (low ? 7 : 4.5); a[o + 2] = z * 0.7 + Math.cos(t * 0.7 * s + i) * 0.5;
         }
         snowGeo.setDrawRange(0, n);
         snowGeo.attributes.position.needsUpdate = true;
