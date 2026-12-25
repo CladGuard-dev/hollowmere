@@ -26,9 +26,9 @@ export const LINES: Record<string, string[]> = {
     'Let it be marked that {who} stood against {what}, and only one of them rose again.',
   ],
   cape: [
-    'Hear it: {who} has seen the Chronicle of Wyrdmere to its last line, and wears the cape. Stand aside.',
-    'Mark this night. The great work is done, and {who} goes cloaked for it, and does not look glad.',
-    '{who} has finished what few dared begin, and wears the Chronicle cape. Do not ask the cost.',
+    'Hear it: {who} has finished what few dared begin, and walks cloaked for it. Nobody will say what was seen.',
+    'Mark this night. {who} goes by in a cloak none have worn so dearly, and does not look glad.',
+    'Stand aside for {who}, who has come to the end of a very long road. Do not ask what waited there.',
   ],
   rush: [
     'Hark, traders: the price of {what} climbs like smoke off a pyre. Somebody is in great need.',
