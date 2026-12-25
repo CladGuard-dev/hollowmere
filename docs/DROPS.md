@@ -22,6 +22,12 @@ Tables live in `packages/game-data/src/data.ts` (monsters) and `gear.ts` (whips 
 `packages/game-data/test/game-data.test.ts` checks rules 1, 3 and 5, and holds each existing creature's value per
 kill within 3% of its old figure. A new creature needs a line in that test.
 
+## Raw meat
+
+Boars, duskbears and gloomdrakes also leave raw meat (`packages/game-data/src/expansion.ts`). Meat is a creature
+material like a hide: it must be cooked before it can be eaten. Its worth is taken off that creature's coins, so a
+kill still pays what the table below says.
+
 ## Monsters, before and after
 
 Level in brackets. "Value" is the average per kill in coins' worth; a chance of 100% is not written.

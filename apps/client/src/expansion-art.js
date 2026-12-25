@@ -1,5 +1,6 @@
 // Pack pictures for the skill expansion (game-data/src/expansion.ts), drawn with the same kit as icon-geo.js.
 // Each answer is a draw function for soup().part(), or null when the older pictures already serve.
+import { bevel, faceZ } from './models/gear/forge.js';
 import { dye, tone, GLOW, HIDE, CLOTH, HORN, WET } from './models/kit.js';
 
 const BONE = 0xc4b794, FAT = 0xd8c690, IRON = 0x3c3a40, WOOD = 0x5a3a24, LEAF = 0x4a5a30;
@@ -149,7 +150,12 @@ const OWN = {
 };
 const haft = (P) => P.tube([[0, -0.44, 0, 0.032], [0, 0.34, 0, 0.028]], 7, 0x2a1c18, HIDE);
 const rift = (P, y) => P.lump([0, y, 0.05], 0.045, 0.045, 0.025, TEAL, GLOW(1.8), 0.1, 4, 1);
-OWN.riftsteel_axe = [(P) => { haft(P); for (const s of [-1, 1]) { P.tube([[0, 0.24, 0, 0.05], [s * 0.15, 0.24, 0, 0.1, 0.025], [s * 0.25, 0.24, 0, 0.17, 0.008]], 6, DARK, [0.45, 0.25, 0.2]); P.tube([[s * 0.245, 0.08, 0, 0.012], [s * 0.285, 0.24, 0, 0.014], [s * 0.245, 0.4, 0, 0.012]], 5, TEAL, GLOW(1.1)); } rift(P, 0.24); }, [-14, 8, -40]];
+OWN.riftsteel_axe = [(P) => {
+  haft(P);
+  bevel(P, [[0, 0.14], [0.14, 0.12], [0.27, -0.02], [0.33, 0.22], [0.27, 0.46], [0.14, 0.34], [0, 0.33]], faceZ(0, 0, 0), 0.05, { face: DARK, edge: TEAL });
+  bevel(P, [[0, 0.2], [-0.13, 0.235], [0, 0.29]], faceZ(0, 0, 0), 0.045, { face: DARK, edge: STEELY });
+  rift(P, 0.235);
+}, [-14, 8, -40]];
 OWN.riftsteel_pickaxe = [(P) => { haft(P); P.tube([[-0.38, 0.12, 0, 0.004], [-0.2, 0.27, 0, 0.035], [0, 0.32, 0, 0.055], [0.2, 0.27, 0, 0.035], [0.38, 0.12, 0, 0.004]], 6, STEELY, [0.45, 0.25, 0.2]); for (const s of [-1, 1]) P.tube([[s * 0.2, 0.29, 0.02, 0.012], [s * 0.37, 0.13, 0, 0.006]], 4, TEAL, GLOW(1.2)); rift(P, 0.32); }, [-14, 8, -40]];
 OWN.riftsteel_harpoon = [(P) => { haft(P); P.tube([[0, 0.3, 0, 0.045], [0, 0.56, 0, 0.004]], 6, STEELY, [0.45, 0.25, 0.2]); for (const s of [-1, 1]) P.tube([[s * 0.02, 0.3, 0, 0.026], [s * 0.13, 0.4, 0, 0.02], [s * 0.11, 0.52, 0, 0.003]], 5, DARK, HIDE); rift(P, 0.3); P.tube([[0, 0.4, 0.035, 0.01], [0, 0.53, 0.012, 0.005]], 4, TEAL, GLOW(1.3)); }, [-14, 8, -40]];
 
