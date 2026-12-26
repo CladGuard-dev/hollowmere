@@ -26,7 +26,7 @@ export type JewelSource =
   | { kind: 'make'; skill: 'smithing' | 'crafting' | 'fletching'; level: number; from: Inputs; saga?: string; mould?: 'neck_mould' | 'ring_mould' }
   | { kind: 'drop'; npc: string; chance: number }
   | { kind: 'start'; price: number };
-export type JewelShape = 'band' | 'signet' | 'stone' | 'twist' | 'claw' | 'cord' | 'chain' | 'torc' | 'locket' | 'beads' | 'coin' | 'bell' | 'cloak' | 'quiver';
+export type JewelShape = 'band' | 'signet' | 'stone' | 'twist' | 'claw' | 'cord' | 'chain' | 'torc' | 'locket' | 'beads' | 'coin' | 'bell' | 'cloak' | 'quiver' | 'drop' | 'wheel' | 'gorget' | 'blacktorc' | 'crystal' | 'seal' | 'lantern' | 'collar' | 'hearth' | 'thorn' | 'square' | 'wild' | 'fury' | 'fang' | 'teeth' | 'noose' | 'nails' | 'headstone' | 'bone' | 'foot' | 'eye' | 'drake' | 'candle' | 'moth' | 'choir' | 'spade' | 'choker' | 'knots' | 'pouch' | 'lodestone' | 'spine' | 'splinter' | 'herbbag' | 'tag' | 'quill' | 'anvil' | 'thimble' | 'eyering' | 'thumb' | 'cabochon';
 export interface Jewel {
   key: string; name: string; slot: Slot; /** From John's picture; the rest were added after it. */ john?: boolean; group: 'melee' | 'ranged' | 'magic' | 'guard' | 'skill';
   wear: Wear; renown?: number; stats: Stats; effect?: string; perk?: { kind: PerkKind; skill: SkillId; amount: number };
@@ -93,26 +93,26 @@ const neck = (level: number, from: Inputs) => cast('neck_mould', level, from);
 const band = (level: number, from: Inputs) => cast('ring_mould', level, from);
 const worn: Wear = [['defence', 1]];
 
-add('neck', 'guard', 'tin_cord_pendulum', 'Tin Cord Pendulum', worn, all(0.5, 0, 0.5), neck(5, [['tin_bar', 1]]), ['cord', HIDE, TIN], 'A dull weight on a string. The first errands go easier in it.', { effect: 'starter_deed' });
-add('neck', 'melee', 'bronze_wayfarer_amulet', 'Bronze Wayfarer Amulet', worn, { ...all(0.8), strength: 0.5, rangedStrength: 0.5 }, neck(12, [['bronze_bar', 2]]), ['chain', BRONZE, GOLD], 'For long roads. You tire a little slower.', { effect: 'wayfarer_stride' });
-add('neck', 'guard', 'iron_wardens_gorget', "Iron Warden's Gorget", worn, all(1.2, 0, 2), neck(25, [['iron_bar', 3]]), ['torc', IRON, BLACK], 'Stamped with a warrant seal. Your contracts feel it.', { effect: 'wardens_edge' });
-add('neck', 'melee', 'black_steel_torc', 'Black Steel Torc', worn, { ...all(1.8), strength: 1.2 }, neck(40, [['blacksteel_bar', 3]]), ['torc', BLACK, BLOOD], 'Barbed on the inside of every blow you land.', { effect: 'bleed' });
-add('neck', 'magic', 'cobalt_leyline_pendant', 'Cobalt Leyline Pendant', worn, { ...all(2.4), magicDamage: 1.6 }, neck(55, [['cobalt_bar', 3], ['drowned_pearl', 1]]), ['chain', COBALT, ASTRAL], 'It hums over old lines in the ground.', { effect: 'shard_save', renown: 25 });
-add('neck', 'skill', 'goldplate_merchants_seal', "Gold-Plate Merchant's Seal", worn, all(2), neck(65, [['goldplate_bar', 3], ['rough_gem', 2]]), ['coin', GOLD, BLOOD], 'The Exchange knows the mark, and so do the old roads.', { effect: 'merchant', renown: 50 });
-add('neck', 'melee', 'gloomstone_lantern_torc', 'Gloomstone Lantern-Torc', worn, all(3, 2), neck(78, [['gloomstone_bar', 3], ['ember_garnet', 1]]), ['torc', GLOOM, EMBER], 'A coal set in the clasp. It lights your own feet, wherever you are.', { effect: 'lantern_light', renown: 75 });
-add('neck', 'melee', 'voidalloy_sovereign_collar', 'Voidalloy Sovereign Collar', worn, all(4, 2.8), neck(90, [['voidalloy_bar', 4], ['gravesteel_ingot', 2], ['gilded_thread', 1]]), ['torc', VOID, 0x8a5ac0], 'The great ones flinch.', { effect: 'slam_delay', renown: 150 });
+add('neck', 'guard', 'tin_cord_pendulum', 'Tin Cord Pendulum', worn, all(0.5, 0, 0.5), neck(5, [['tin_bar', 1]]), ['drop', HIDE, 0xb0b8c0], 'A dull weight on a string. The first errands go easier in it.', { effect: 'starter_deed' });
+add('neck', 'melee', 'bronze_wayfarer_amulet', 'Bronze Wayfarer Amulet', worn, { ...all(0.8), strength: 0.5, rangedStrength: 0.5 }, neck(12, [['bronze_bar', 2]]), ['wheel', 0xa86a34, HIDE], 'For long roads. You tire a little slower.', { effect: 'wayfarer_stride' });
+add('neck', 'guard', 'iron_wardens_gorget', "Iron Warden's Gorget", worn, all(1.2, 0, 2), neck(25, [['iron_bar', 3]]), ['gorget', 0x565c62, BLACK], 'Stamped with a warrant seal. Your contracts feel it.', { effect: 'wardens_edge' });
+add('neck', 'melee', 'black_steel_torc', 'Black Steel Torc', worn, { ...all(1.8), strength: 1.2 }, neck(40, [['blacksteel_bar', 3]]), ['blacktorc', 0x44474e, BLOOD], 'Barbed on the inside of every blow you land.', { effect: 'bleed' });
+add('neck', 'magic', 'cobalt_leyline_pendant', 'Cobalt Leyline Pendant', worn, { ...all(2.4), magicDamage: 1.6 }, neck(55, [['cobalt_bar', 3], ['drowned_pearl', 1]]), ['crystal', COBALT, 0x4aa0f0], 'It hums over old lines in the ground.', { effect: 'shard_save', renown: 25 });
+add('neck', 'skill', 'goldplate_merchants_seal', "Gold-Plate Merchant's Seal", worn, all(2), neck(65, [['goldplate_bar', 3], ['rough_gem', 2]]), ['seal', 0xc49a2c, HIDE], 'The Exchange knows the mark, and so do the old roads.', { effect: 'merchant', renown: 50 });
+add('neck', 'melee', 'gloomstone_lantern_torc', 'Gloomstone Lantern-Torc', worn, all(3, 2), neck(78, [['gloomstone_bar', 3], ['ember_garnet', 1]]), ['lantern', GLOOM, 0xb050f0], 'A coal set in the clasp. It lights your own feet, wherever you are.', { effect: 'lantern_light', renown: 75 });
+add('neck', 'melee', 'voidalloy_sovereign_collar', 'Voidalloy Sovereign Collar', worn, all(4, 2.8), neck(90, [['voidalloy_bar', 4], ['gravesteel_ingot', 2], ['gilded_thread', 1]]), ['collar', 0x32294a, 0x66409a], 'The great ones flinch.', { effect: 'slam_delay', renown: 150 });
 
 add('ring', 'skill', 'copper_coin_band', 'Copper Coin-Band', worn, {}, band(1, [['copper_ore', 2]]), ['band', 0xa85a30, 0xd8a060], 'Money finds money, a little.', { effect: 'coin_gleaner' });
 add('ring', 'skill', 'iron_reclaim_band', 'Iron Reclaim Band', worn, {}, band(22, [['iron_bar', 1]]), ['band', IRON, 0x8a8278], 'What you loose comes back a little more often.', { effect: 'reclaim_10' });
-add('ring', 'guard', 'hearth_warmth_signet', 'Hearth-Warmth Signet', worn, all(0, 0, 1), band(35, [['blacksteel_bar', 1], ['tallow', 4]]), ['signet', BRONZE, EMBER], 'By a fire it is warm all the way to the bone.', { effect: 'hearth_warmth', renown: 15 });
-add('ring', 'melee', 'cobalt_thornback_ring', 'Cobalt Thornback Ring', worn, all(0.8), band(50, [['cobalt_bar', 2], ['flint', 6]]), ['claw', COBALT, 0x6aa0e0], 'Bites back a hundred times, then crumbles.', { effect: 'thornback' });
-add('ring', 'guard', 'goldplate_waystone_ring', 'Gold-Plate Waystone Ring', worn, all(0, 0, 2), band(60, [['goldplate_bar', 2], ['astral_shard', 8]]), ['stone', GOLD, 0xf0d060], 'Five times a day, any town is a step away.', { effect: 'waystone', renown: 60 });
-add('ring', 'melee', 'wardens_bounty_ring', "Warden's Bounty Ring", [['wardenry', 70]], { ...all(1.6), strength: 1.2 }, band(70, [['goldplate_bar', 1], ['wardens_seal', 2]]), ['stone', 0x6c727c, 0x2a9a9a], 'The Masters pay its wearer better.', { perk: { kind: 'marks', skill: 'wardenry', amount: 15 }, renown: 100 });
-add('ring', 'skill', 'wild_tamer_ring', 'Ring of the Wild Tamer', [['taming', 55]], all(0, 0, 2), band(55, [['cobalt_bar', 1], ['snare_cord', 3]]), ['stone', IRON, 0x3a9a4a], 'Beasts trust the hand that wears it.', { perk: { kind: 'tame', skill: 'taming', amount: 12 }, effect: 'wild_rider', renown: 40 });
+add('ring', 'guard', 'hearth_warmth_signet', 'Hearth-Warmth Signet', worn, all(0, 0, 1), band(35, [['blacksteel_bar', 1], ['tallow', 4]]), ['hearth', BRONZE, EMBER], 'By a fire it is warm all the way to the bone.', { effect: 'hearth_warmth', renown: 15 });
+add('ring', 'melee', 'cobalt_thornback_ring', 'Cobalt Thornback Ring', worn, all(0.8), band(50, [['cobalt_bar', 2], ['flint', 6]]), ['thorn', COBALT, 0x6aa0e0], 'Bites back a hundred times, then crumbles.', { effect: 'thornback' });
+add('ring', 'guard', 'goldplate_waystone_ring', 'Gold-Plate Waystone Ring', worn, all(0, 0, 2), band(60, [['goldplate_bar', 2], ['astral_shard', 8]]), ['square', GOLD, 0xf0d060], 'Five times a day, any town is a step away.', { effect: 'waystone', renown: 60 });
+add('ring', 'melee', 'wardens_bounty_ring', "Warden's Bounty Ring", [['wardenry', 70]], { ...all(1.6), strength: 1.2 }, band(70, [['goldplate_bar', 1], ['wardens_seal', 2]]), ['cabochon', 0x8a9096, 0x2a9a9a], 'The Masters pay its wearer better.', { perk: { kind: 'marks', skill: 'wardenry', amount: 15 }, renown: 100 });
+add('ring', 'skill', 'wild_tamer_ring', 'Ring of the Wild Tamer', [['taming', 55]], all(0, 0, 2), band(55, [['cobalt_bar', 1], ['snare_cord', 3]]), ['wild', IRON, 0x3a9a4a], 'Beasts trust the hand that wears it.', { perk: { kind: 'tame', skill: 'taming', amount: 12 }, effect: 'wild_rider', renown: 40 });
 add('ring', 'guard', 'solari_signet', 'Solari Signet', [['defence', 75]], all(2.4), band(75, [['goldplate_bar', 1], ['ember_shard', 20]]), ['signet', GOLD, EMBER], 'The Sun zealots take you for one of theirs.', { effect: 'sun_guise' });
 add('ring', 'guard', 'umbral_signet', 'Umbral Signet', [['defence', 75]], all(2.4), band(75, [['goldplate_bar', 1], ['astral_shard', 15]]), ['signet', VOID, 0x8a5ac0], 'The Shadow zealots take you for one of theirs.', { effect: 'shadow_guise' });
 add('ring', 'guard', 'tempest_signet', 'Tempest Signet', [['defence', 75]], all(2.4), band(75, [['goldplate_bar', 1], ['gale_shard', 20]]), ['signet', 0x8a9096, 0x6ac0d0], 'The Storm zealots take you for one of theirs.', { effect: 'storm_guise' });
-add('ring', 'melee', 'ring_of_reckless_fury', 'Ring of Reckless Fury', worn, all(0, 3.6, -8), band(82, [['gloomstone_bar', 2], ['ember_garnet', 2], ['gilded_thread', 1]]), ['stone', VOID, 0xd01c14], 'Hit harder. Be hit harder.', { effect: 'fury', renown: 120 });
+add('ring', 'melee', 'ring_of_reckless_fury', 'Ring of Reckless Fury', worn, all(0, 3.6, -8), band(82, [['gloomstone_bar', 2], ['ember_garnet', 2], ['gilded_thread', 1]]), ['fury', VOID, 0xd01c14], 'Hit harder. Be hit harder.', { effect: 'fury', renown: 120 });
 
 add('back', 'guard', 'worn_wayfarer_cloak', 'Worn Wayfarer Cloak', worn, { accuracy: 0.2, rangedAccuracy: 0.2, magicAccuracy: 0.2, defence: 1 }, { kind: 'start', price: 20 }, ['cloak', 0x5a4a3a, 0x2a2018], 'Somebody walked a long way in it before you.');
 add('back', 'ranged', 'gale_quiver', 'Kestrelgate Gale Quiver', [['ranged', 40]], { rangedAccuracy: 0.6, defence: 1.6 }, { kind: 'make', skill: 'fletching', level: 55, from: [['basilisk_hide', 3], ['waxed_cord', 4]] }, ['quiver', 0x2c4d7d, 0xc4b794], 'Cut for the wind off the walls.', { effect: 'reclaim_15' });
@@ -123,54 +123,54 @@ johns = false;
 
 /* ================================ necklaces: melee ================================ */
 add('neck', 'melee', 'flint_fang_cord', 'Flint fang cord', [['attack', 5]], { accuracy: 0.4, strength: 0.2 },
-  craft(8, [['flint', 2], ['waxed_cord', 1]]), ['cord', HIDE, 0x9a958c], 'A shard on a string. Every fighter starts with something.');
+  craft(8, [['flint', 2], ['waxed_cord', 1]]), ['fang', HIDE, 0x9a958c], 'A shard on a string. Every fighter starts with something.');
 add('neck', 'melee', 'butchers_tooth_chain', "Butcher's tooth chain", [['attack', 40]], { accuracy: 0.9, strength: 0.8 },
-  smith(48, [['cobalt_bar', 2], ['monster_trophy', 2]]), ['chain', COBALT, BONE], 'One tooth for each thing that stopped moving.', { effect: 'blood_price' });
+  smith(48, [['cobalt_bar', 2], ['monster_trophy', 2]]), ['teeth', COBALT, BONE], 'One tooth for each thing that stopped moving.', { effect: 'blood_price' });
 add('neck', 'melee', 'hangmans_knot', "Hangman's knot", [['strength', 60]], { accuracy: 0.8, strength: 1.4 },
-  craft(66, [['gloomstone_bar', 2], ['waxed_cord', 6], ['heartwood', 1]]), ['cord', HIDE, GLOOM], 'Tied by someone who knew how. The first blow lands clean.', { effect: 'first_strike' });
+  craft(66, [['gloomstone_bar', 2], ['waxed_cord', 6], ['heartwood', 1]]), ['noose', HIDE, GLOOM], 'Tied by someone who knew how. The first blow lands clean.', { effect: 'first_strike' });
 add('neck', 'melee', 'sextons_bell', "Sexton's bell pendant", [['strength', 82]], { accuracy: 1.6, strength: 1.7 },
   smith(86, [['gravesteel_ingot', 2], ['ember_garnet', 2]], 'S04'), ['bell', GRAVE, PALE], 'It rings on its own when you are nearly dead.', { effect: 'last_stand' });
 
 /* ================================ necklaces: guard ================================ */
 add('neck', 'guard', 'coffin_nail_necklace', 'Coffin-nail necklace', [['defence', 15]], { defence: 1.2 },
-  smith(14, [['bronze_bar', 1], ['black_rivets', 4]]), ['beads', BRONZE, IRON], 'Pulled from a lid that did not need them any more.');
+  smith(14, [['bronze_bar', 1], ['black_rivets', 4]]), ['nails', BRONZE, IRON], 'Pulled from a lid that did not need them any more.');
 add('neck', 'guard', 'gravestone_gorget', 'Gravestone gorget', [['defence', 50]], { defence: 2.6, magicDefence: 0.6 },
-  smith(55, [['goldplate_bar', 2], ['grave_salt', 4]]), ['torc', GRAVE, 0x9a958c], 'What bites it regrets it.', { effect: 'thorns' });
+  smith(55, [['goldplate_bar', 2], ['grave_salt', 4]]), ['headstone', GRAVE, 0x9a958c], 'What bites it regrets it.', { effect: 'thorns' });
 add('neck', 'guard', 'warding_knuckle', 'Warding knuckle', [['hitpoints', 65], ['defence', 60]], { defence: 2.5, magicDefence: 2.2 },
-  craft(70, [['marrowstone', 2], ['witch_knot', 2], ['gloomweave_thread', 2]]), ['cord', BLACK, BONE], 'A saint’s knuckle, or somebody’s. Great blows glance.', { effect: 'steady', renown: 40 });
+  craft(70, [['marrowstone', 2], ['witch_knot', 2], ['gloomweave_thread', 2]]), ['bone', BLACK, BONE], 'A saint’s knuckle, or somebody’s. Great blows glance.', { effect: 'steady', renown: 40 });
 add('neck', 'guard', 'oathkeepers_torc', "Oathkeeper's torc", [['defence', 85]], { defence: 4, magicDefence: 2.2 },
   smith(92, [['voidalloy_bar', 3], ['gravesteel_ingot', 2], ['gilded_thread', 1]], 'S09'), ['torc', VOID, PALE], 'Given to those who did not run. Wounds close under it.', { effect: 'mend', renown: 150 });
 
 /* ================================ necklaces: ranged ================================ */
 add('neck', 'ranged', 'crowfoot_charm', 'Crowfoot charm', [['ranged', 10]], { rangedAccuracy: 0.5, rangedStrength: 0.1 },
-  craft(12, [['fish_bones', 4], ['waxed_cord', 1]]), ['cord', HIDE, 0x14141c], 'For luck. Not the crow’s.');
+  craft(12, [['fish_bones', 4], ['waxed_cord', 1]]), ['foot', HIDE, 0x14141c], 'For luck. Not the crow’s.');
 add('neck', 'ranged', 'fletchers_eye', "Fletcher's eye", [['ranged', 45]], { rangedAccuracy: 1.4, rangedStrength: 0.4 },
-  craft(52, [['drowned_pearl', 2], ['cobalt_bar', 1]]), ['chain', COBALT, PEARL], 'It watches where your arrows fall.', { effect: 'arrow_luck' });
+  craft(52, [['drowned_pearl', 2], ['cobalt_bar', 1]]), ['eye', COBALT, PEARL], 'It watches where your arrows fall.', { effect: 'arrow_luck' });
 add('neck', 'ranged', 'drake_tooth_string', 'Drake-tooth string', [['ranged', 72]], { rangedAccuracy: 1.8, rangedStrength: 1 },
-  craft(76, [['drake_sinew', 1], ['monster_trophy', 3]]), ['beads', HIDE, BONE], 'The bigger they are, the truer it flies.', { effect: 'giant_slayer' });
+  craft(76, [['drake_sinew', 1], ['monster_trophy', 3]]), ['drake', HIDE, BONE], 'The bigger they are, the truer it flies.', { effect: 'giant_slayer' });
 
 /* ================================ necklaces: magic ================================ */
 add('neck', 'magic', 'wick_locket', 'Wick locket', [['magic', 10]], { magicAccuracy: 0.5, magicDefence: 0.5 },
-  craft(14, [['bronze_bar', 1], ['tallow', 4]]), ['locket', BRONZE, EMBER], 'A stub of candle that was lit for someone.');
+  craft(14, [['bronze_bar', 1], ['tallow', 4]]), ['candle', BRONZE, EMBER], 'A stub of candle that was lit for someone.');
 add('neck', 'magic', 'moth_glass_pendant', 'Moth-glass pendant', [['magic', 50]], { magicAccuracy: 1.4, magicDamage: 0.6 },
-  craft(58, [['goldplate_bar', 1], ['astral_shard', 10]]), ['chain', GOLD, ASTRAL], 'Something inside still beats at the glass.', { effect: 'ember_thrift' });
+  craft(58, [['goldplate_bar', 1], ['astral_shard', 10]]), ['moth', GOLD, ASTRAL], 'Something inside still beats at the glass.', { effect: 'ember_thrift' });
 add('neck', 'magic', 'choir_of_teeth', 'Choir of teeth', [['magic', 80]], { magicAccuracy: 1.8, magicDamage: 1.1, magicDefence: 2 },
-  craft(84, [['wyrm_marrow', 1], ['astral_shard', 20], ['gilded_thread', 1]], 'S18'), ['beads', BLACK, BONE], 'They whisper the words with you, and sometimes for you.', { effect: 'choir' });
+  craft(84, [['wyrm_marrow', 1], ['astral_shard', 20], ['gilded_thread', 1]], 'S18'), ['choir', BLACK, BONE], 'They whisper the words with you, and sometimes for you.', { effect: 'choir' });
 
 /* ================================ necklaces: left by creatures ================================ */
 add('neck', 'guard', 'gravediggers_rosary', "Gravedigger's rosary", [['defence', 5]], { defence: 0.8, magicDefence: 0.4 },
-  left('crypt_shambler', 1 / 400), ['beads', 0x3a2a1c, BONE], 'Worn smooth by a nervous thumb.', { value: 40 });
+  left('crypt_shambler', 1 / 400), ['spade', 0x3a2a1c, BONE], 'Worn smooth by a nervous thumb.', { value: 40 });
 add('neck', 'magic', 'drowned_bride_choker', "Drowned bride's choker", [['magic', 45]], { magicAccuracy: 1.2, magicDamage: 0.9, magicDefence: 1.5 },
-  left('wraith', 1 / 500), ['torc', 0x3a5250, PEARL], 'Still wet. It never dries.', { value: 600 });
+  left('wraith', 1 / 500), ['choker', 0x3a5250, PEARL], 'Still wet. It never dries.', { value: 600 });
 
 /* ================================ necklaces: skills and the road ================================ */
-skillNeck('tallow_prayer_cord', 'Tallow prayer cord', 'firemaking', 30, 'light', 5, craft(28, [['tallow', 6], ['waxed_cord', 2]]), ['cord', 0xd8c690, EMBER], 'Knotted once for every cold night.');
-skillNeck('salt_pouch_necklace', 'Salt pouch necklace', 'cooking', 35, 'burn', 10, craft(33, [['grave_salt', 3], ['waxed_cord', 2]]), ['locket', HIDE, 0xbdb8aa], 'A pinch over the shoulder, a pinch in the pot.');
-skillNeck('delvers_lodestone', "Delver's lodestone", 'mining', 55, 'gather', 3, smith(57, [['cobalt_bar', 2], ['flint', 6], ['rough_gem', 1]]), ['cord', HIDE, IRON], 'It leans toward the seam.');
-skillNeck('eelbone_collar', 'Eel-bone collar', 'fishing', 55, 'gather', 3, craft(56, [['fish_bones', 12], ['bone_glue', 3], ['drowned_pearl', 1]]), ['beads', MOSS, 0xd8d2b4], 'Cold on the throat. The line twitches sooner.');
-skillNeck('hanging_tree_splinter', 'Hanging-tree splinter', 'woodcutting', 55, 'gather', 3, craft(54, [['heartwood', 1], ['black_resin', 4], ['waxed_cord', 3]]), ['cord', 0x3a1c14, 0x6a4424], 'The tree remembers where it is weakest.');
-skillNeck('witchs_herb_bag', "Witch's herb bag", 'herblore', 58, 'gather', 3, craft(60, [['witch_knot', 2], ['grave_moss', 8], ['waxed_cord', 2]]), ['locket', MOSS, 0x8a5a9a], 'Do not open it. Do not smell it.');
-skillNeck('houndsmans_tag', "Houndsman's tag", 'companion', 35, 'bond', 6, smith(30, [['iron_bar', 1], ['waxed_cord', 2]]), ['coin', IRON, BRONZE], 'A name scratched on it, and not yours.');
+skillNeck('tallow_prayer_cord', 'Tallow prayer cord', 'firemaking', 30, 'light', 5, craft(28, [['tallow', 6], ['waxed_cord', 2]]), ['knots', 0xd8c690, EMBER], 'Knotted once for every cold night.');
+skillNeck('salt_pouch_necklace', 'Salt pouch necklace', 'cooking', 35, 'burn', 10, craft(33, [['grave_salt', 3], ['waxed_cord', 2]]), ['pouch', HIDE, 0xbdb8aa], 'A pinch over the shoulder, a pinch in the pot.');
+skillNeck('delvers_lodestone', "Delver's lodestone", 'mining', 55, 'gather', 3, smith(57, [['cobalt_bar', 2], ['flint', 6], ['rough_gem', 1]]), ['lodestone', HIDE, IRON], 'It leans toward the seam.');
+skillNeck('eelbone_collar', 'Eel-bone collar', 'fishing', 55, 'gather', 3, craft(56, [['fish_bones', 12], ['bone_glue', 3], ['drowned_pearl', 1]]), ['spine', MOSS, 0xa8a084], 'Cold on the throat. The line twitches sooner.');
+skillNeck('hanging_tree_splinter', 'Hanging-tree splinter', 'woodcutting', 55, 'gather', 3, craft(54, [['heartwood', 1], ['black_resin', 4], ['waxed_cord', 3]]), ['splinter', 0x3a1c14, 0x6a4424], 'The tree remembers where it is weakest.');
+skillNeck('witchs_herb_bag', "Witch's herb bag", 'herblore', 58, 'gather', 3, craft(60, [['witch_knot', 2], ['grave_moss', 8], ['waxed_cord', 2]]), ['herbbag', MOSS, 0x8a5a9a], 'Do not open it. Do not smell it.');
+skillNeck('houndsmans_tag', "Houndsman's tag", 'companion', 35, 'bond', 6, smith(30, [['iron_bar', 1], ['waxed_cord', 2]]), ['tag', IRON, BRONZE], 'A name scratched on it, and not yours.');
 add('neck', 'skill', 'ferrymans_coin', "Ferryman's coin", [['hitpoints', 10]], {},
   smith(52, [['gold_ore', 2], ['grave_salt', 2]]), ['coin', GOLD, BLACK], 'Paid in advance. Your legs tire less on the way.', { effect: 'light_step', renown: 20 });
 
@@ -200,7 +200,7 @@ add('ring', 'guard', 'millers_wedding_ring', "Miller's wedding ring", [['hitpoin
 add('ring', 'ranged', 'horn_ring', 'Horn ring', [['ranged', 20]], { rangedAccuracy: 0.5 },
   craft(22, [['oak_logs', 2], ['bone_glue', 1]]), ['band', 0x7a6a44, BONE], 'Saves the thumb.');
 add('ring', 'ranged', 'archers_thumbring', "Yeoman's thumb ring", [['ranged', 50]], { rangedAccuracy: 1.1, rangedStrength: 0.3 },
-  craft(54, [['shadowpelt_hide', 1], ['fish_bones', 6], ['rough_gem', 1]]), ['twist', HIDE, PEARL], 'The string slips off it like water.', { effect: 'arrow_luck' });
+  craft(54, [['shadowpelt_hide', 1], ['fish_bones', 6], ['rough_gem', 1]]), ['thumb', HIDE, 0x8a7448], 'The string slips off it like water.', { effect: 'arrow_luck' });
 add('ring', 'ranged', 'nightjar_ring', 'Nightjar ring', [['ranged', 85]], { rangedAccuracy: 1.2, rangedStrength: 0.8 },
   craft(88, [['drake_sinew', 1], ['drowned_pearl', 3], ['gilded_thread', 1]]), ['stone', VOID, 0x6aa880], 'It sits still and sees far.', { effect: 'marksman' });
 
@@ -210,7 +210,7 @@ add('ring', 'magic', 'soot_band', 'Soot band', [['magic', 25]], { magicAccuracy:
 add('ring', 'magic', 'astral_loop', 'Astral loop', [['magic', 55]], { magicAccuracy: 1.2, magicDamage: 0.4 },
   craft(61, [['goldplate_bar', 1], ['astral_shard', 6]]), ['stone', GOLD, ASTRAL], 'A little sky, held still.', { effect: 'ember_thrift' });
 add('ring', 'magic', 'hollow_eye_ring', 'Hollow eye ring', [['magic', 86]], { magicAccuracy: 1.2, magicDamage: 0.8 },
-  craft(89, [['lanternjaw', 1], ['wyrm_marrow', 1], ['gilded_thread', 1]]), ['signet', VOID, 0xf0b040], 'It looks straight through hide and bone.', { effect: 'hollow_eye' });
+  craft(89, [['lanternjaw', 1], ['wyrm_marrow', 1], ['gilded_thread', 1]]), ['eyering', VOID, 0xf0b040], 'It looks straight through hide and bone.', { effect: 'hollow_eye' });
 
 /* ================================ rings: skills ================================ */
 skillRing('pitmans_ring', "Pit-man's ring", 'mining', 30, 'gather', 2, smith(32, [['iron_bar', 1], ['flint', 3]]), ['band', IRON, 0x9a958c], 'Never take it off underground.');
@@ -220,9 +220,9 @@ skillRing('stillroom_ring', 'Stillroom ring', 'herblore', 30, 'gather', 2, craft
 skillRing('burnt_band', "Cook's burnt band", 'cooking', 15, 'burn', 10, smith(12, [['bronze_bar', 1], ['ash_logs', 1]]), ['band', BRONZE, 0x2a0e0c], 'Has been in more fires than you.');
 skillRing('stokers_ring', "Stoker's ring", 'firemaking', 45, 'light', 5, smith(45, [['blacksteel_bar', 1], ['ember_salt', 1]]), ['stone', BLACK, EMBER], 'Warm when nothing else is.');
 skillRing('seedkeepers_ring', "Seedkeeper's ring", 'farming', 40, 'yield', 5, craft(43, [['mandrake', 2], ['straw_sheaf', 6]]), ['twist', 0xb0903a, MOSS], 'Twisted from last year’s best stalk.');
-skillRing('anvil_band', 'Anvil band', 'smithing', 50, 'spare', 2, smith(53, [['cobalt_bar', 2], ['bone_char', 3]]), ['signet', COBALT, IRON], 'The hammer finds its mark, and wastes less.');
-skillRing('quiver_pinch', 'Quill ring', 'fletching', 40, 'spare', 2, craft(41, [['yew_logs', 2], ['crow_fletchings', 5]]), ['claw', 0x3a4030, 0x14141c], 'Nothing falls from fingers that wear it.');
-skillRing('tinkers_thimble_ring', "Tinker's thimble ring", 'crafting', 50, 'spare', 2, smith(46, [['iron_bar', 2], ['waxed_cord', 3]]), ['band', 0x6c727c, BRONZE], 'Dented all over, never pierced.');
+skillRing('anvil_band', 'Anvil band', 'smithing', 50, 'spare', 2, smith(53, [['cobalt_bar', 2], ['bone_char', 3]]), ['anvil', COBALT, IRON], 'The hammer finds its mark, and wastes less.');
+skillRing('quiver_pinch', 'Quill ring', 'fletching', 40, 'spare', 2, craft(41, [['yew_logs', 2], ['crow_fletchings', 5]]), ['quill', 0x3a4030, 0x14141c], 'Nothing falls from fingers that wear it.');
+skillRing('tinkers_thimble_ring', "Tinker's thimble ring", 'crafting', 50, 'spare', 2, smith(46, [['iron_bar', 2], ['waxed_cord', 3]]), ['thimble', 0x6c727c, BRONZE], 'Dented all over, never pierced.');
 skillRing('warrant_signet', 'Warrant signet', 'wardenry', 50, 'marks', 4, smith(63, [['goldplate_bar', 1], ['wardens_seal', 1], ['monster_trophy', 1]]), ['signet', GOLD, BLOOD], 'Press it in wax and the reeve pays.');
 skillRing('snarers_loop', "Snarer's loop", 'taming', 35, 'tame', 2, craft(38, [['snare_cord', 3], ['witch_knot', 1]]), ['twist', 0x4a5a30, 0x9a8a50], 'Smells of nothing at all.');
 skillRing('spur_ring', 'Spur ring', 'riding', 40, 'stamina', 8, smith(42, [['spur_irons', 4], ['iron_bar', 1]]), ['claw', IRON, 0x8a8278], 'The beast hears it and saves its breath.');
