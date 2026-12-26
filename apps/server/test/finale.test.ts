@@ -12,6 +12,7 @@ import { Finale } from '../src/engine/finale.js';
 import { createDeedService } from '../src/engine/deeds.js';
 import { createProgressService } from '../src/engine/progress.js';
 import { createItemService } from '../src/items/service.js';
+import * as L from '../src/items/logic.js';
 
 const built = new Set(loadGameData().deeds.map((q) => q.id));
 const TIERS = { E: 'errand', T: 'tale', S: 'saga' } as const;
@@ -65,9 +66,6 @@ async function play(who: Awaited<ReturnType<typeof character>>, at: { x: number;
 
 // what a finisher of the first hundred quests holds; errands written since are not part of the finale
 const HUNDRED = 280;
-/** Sagas written since the finale: the cape is only gilded once these are done too. */
-const LATER_SAGAS = loadGameData().deeds.filter((q) => q.tier === 'saga' && q.id !== FINALE_ID && !BEFORE_FINALE.includes(q.id)).map((q) => q.id);
-
 describe('the finale stays out until every other quest is in', () => {
   it('is hidden with one of the ninety-nine missing', () => {
     expect(finaleReady(new Set(BEFORE_FINALE))).toBe(true);
@@ -129,8 +127,8 @@ describe('the last quest, played through', () => {
     await me.talk();
     expect(me.d().deeds.get(FINALE_ID)!.done).toBe(true);
     expect(me.last('deeds')!.renown).toBe(HUNDRED);
-    // Palehythe's sagas are still to do, so the cape comes plain
-    expect(me.owned()).toEqual([CAPE]);
+    // gilded at once: Palehythe's sagas are still to do, and take nothing from it
+    expect(me.owned()).toEqual([CAPE_TRIMMED]);
     expect(me.last('finale')!.deeds).toHaveLength(100);
 
     // wearing it, Magic 1 goes anywhere; without it, no
@@ -138,7 +136,7 @@ describe('the last quest, played through', () => {
     me.go(world.spawn);
     await me.teleport(far);
     expect({ x: me.p.x, y: me.p.y }).toEqual({ x: world.spawn.x, y: world.spawn.y });
-    const slot = me.d().inv.inventory.findIndex((s) => s?.item === CAPE);
+    const slot = me.d().inv.inventory.findIndex((s) => s?.item === CAPE_TRIMMED);
     gp.handle(me.p, { t: 'item', seq: 1, action: 'equip', slot } as never);
     await gp.idle();
     expect(finale.wearsCape(me.d())).toBe(true);
@@ -148,28 +146,29 @@ describe('the last quest, played through', () => {
     expect(inSovereign(hall, me.p.x, me.p.y)).toBe(true);
     await me.quit();
 
-    // with the island's sagas done the gold comes in
-    for (const deed of LATER_SAGAS) await db.insert(characterDeeds).values({ characterId: who.id, deed, step: 1, base: 0, done: true, completedAt: new Date() });
-    const gilded = await play(who, world.spawn);
-    expect(gilded.owned()).toEqual([CAPE_TRIMMED]);
-    await gilded.quit();
+  });
 
-    // a new saga arrives: the gold goes until it is done, then comes back
+  it('leaves a cape already worn exactly as it was when new sagas arrive, perks and all', async () => {
+    const who = await character([...BEFORE_FINALE, FINALE_ID]);
+    await db.insert(itemSlots).values({ characterId: who.id, container: 'equipment', slot: L.EQUIP_SLOTS.indexOf('back'), itemKey: CAPE_TRIMMED, qty: 1 });
     data.deeds.push({ ...data.deedMap.get('S19')!, id: 'S90', name: 'A newer saga' });
     data.deedMap.set('S90', data.deeds.at(-1)!);
-    const again = await play(who, world.spawn);
-    expect(again.owned()).toEqual([CAPE]);
-    await db.insert(characterDeeds).values({ characterId: who.id, deed: 'S90', step: 1, base: 0, done: true, completedAt: new Date() });
-    await again.quit();
-    const after = await play(who, world.spawn);
-    expect(after.owned()).toEqual([CAPE_TRIMMED]);
-    await after.quit();
+    const me = await play(who, world.spawn);
+    expect(me.d().inv.equipment[L.EQUIP_SLOTS.indexOf('back')]?.item).toBe(CAPE_TRIMMED);
+    expect(me.owned()).toEqual([CAPE_TRIMMED]);
+    expect(me.got.filter((m) => m.t === 'chat' && /Chronicle Cape/.test(m.text))).toEqual([]);
+    expect(finale.wearsCape(me.d())).toBe(true);
+    await me.teleport('Brackenford');
+    expect({ x: me.p.x, y: me.p.y }).not.toEqual({ x: world.spawn.x, y: world.spawn.y });
+    await me.teleport(SOVEREIGN_NAME);
+    expect(inSovereign(hall, me.p.x, me.p.y)).toBe(true);
+    await me.quit();
     data.deeds.pop();
     data.deedMap.delete('S90');
   });
 
   it('gives a finisher the cape again if it is gone, and puts others found in the hall back outside', async () => {
-    const who = await character([...BEFORE_FINALE, FINALE_ID, ...LATER_SAGAS]);
+    const who = await character([...BEFORE_FINALE, FINALE_ID]);
     const me = await play(who, world.spawn);
     expect(me.owned()).toEqual([CAPE_TRIMMED]);
     await me.quit();

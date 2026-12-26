@@ -12,7 +12,7 @@ export * from './schema.js';
 export const bulkHandOver = (items: readonly { item: string; qty: number }[], stackable: (key: string) => boolean) =>
   items.reduce((a, i) => a + (stackable(i.item) ? 1 : i.qty), 0) > 24;
 
-export { BEFORE_FINALE, CAPE, CAPE_TRIMMED, FINALE_ID, capeFor, finaleReady } from './finale.js';
+export { BEFORE_FINALE, CAPE, CAPE_TRIMMED, FINALE_ID, finaleReady } from './finale.js';
 export { CHAPTER_END } from './palehythe.js';
 export { BOOST_MINUTES, BREWS, HERBS, potionText, type PotionEffect } from './herblore.js';
 export { COURT_DEED, COURT_GUIDE, COURT_HINTS, MAX_RENOWN, RENOWN_BY_TIER, deedNeeds, type DeedNeed, type DeedStanding } from './deeds.js';

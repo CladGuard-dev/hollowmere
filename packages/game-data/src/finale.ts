@@ -13,11 +13,8 @@ export const BEFORE_FINALE: readonly string[] = [...run('E', 0, 40).filter((id) 
 
 export const finaleReady = (built: ReadonlySet<string>) => BEFORE_FINALE.every((id) => built.has(id));
 
-/** The cape a finisher wears: trimmed while every saga in the game is done, plain once a new one arrives. */
-export function capeFor(deeds: readonly { id: string; tier: string }[], done: (id: string) => boolean) {
-  return deeds.every((q) => q.tier !== 'saga' || done(q.id)) ? CAPE_TRIMMED : CAPE;
-}
-
+/* A finisher's cape is the gilded one, for good: it is earned by the hundred, and quests written since take nothing back.
+   The plain one is only still listed so that any already in a save can be read, and swapped for the gilded. */
 const cape = (key: string, name: string, material: 'plain' | 'gilded'): z.input<typeof Item> => ({
   key, name, value: 0, tradeable: false,
   look: { family: 'chronicle', material, tier: 8, piece: 'back' },
