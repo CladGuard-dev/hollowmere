@@ -10,7 +10,8 @@ The server refuses to start with a live Stripe key. Without both secrets nothing
 1. In the Stripe dashboard, in test mode, copy the secret key (`sk_test_…`).
 2. Add a webhook endpoint `https://api.wyrdmere.co.uk/charter/stripe` for: `checkout.session.completed`,
    `invoice.paid`, `customer.subscription.deleted`, `charge.refunded`, `charge.dispute.created`,
-   `charge.dispute.closed`. Use API version `2025-03-31.basil`. Copy its signing secret (`whsec_…`).
+   `charge.dispute.closed`. Payload style "Snapshot", not "Thin"; either API version the dashboard offers. Copy its
+   signing secret (`whsec_…`).
 3. Turn on the customer billing portal (test mode), so that "Manage or cancel" works.
 4. Set them as Fly secrets: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`. Never commit them or paste them in chat.
 
