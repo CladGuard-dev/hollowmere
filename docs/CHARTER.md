@@ -1,6 +1,11 @@
 # The Wyrdmere Charter
 
-Off unless `CHARTER` is `staff` or `on`. While off, everyone has everything and nothing about it is shown.
+The live game runs `CHARTER=free` (set in `apps/server/fly.toml`): everyone holds the Charter, its screens are shown,
+nothing is stored against any account, every payment route refuses and no Writs exist. To start charging, set it to `on`,
+add the Stripe secrets below, update the public wording, and check the level gates on content added since the Charter was
+written.
+
+`off` (the default elsewhere) gives everyone everything and shows nothing about it.
 
 `CHARTER=staff` is a preview for testing on the live game: admins and moderators see it, can pay with a test card and
 live under the free limits until they do. For everyone else it is off. Writs cannot go on the Exchange and can only be
