@@ -3,6 +3,7 @@
 export interface Post { title: string; kind: string; date: string; image: string; alt: string; text: string; /** Last day it is shown, for events that end. */ until?: string }
 
 export const NEWS: Post[] = [
+  { title: 'The next chapter: Palehythe', kind: 'World update', date: '2026-12-26', image: '/site/news-palehythe.webp', alt: 'A tall figure with a staff and bell in a roofless town', text: 'A new island of drowned shore and empty houses, with three masters, new gear and ten tales and sagas. It is the next chapter, for Charter members, and it is not open yet.' },
   { title: 'The beasts remade', kind: 'World update', date: '2026-12-26', image: '/site/news-monsters.webp', alt: 'Wolves, a bear and other creatures of Wyrdmere standing on open ground', text: 'Every monster and boss has a new sculpted body that walks, strikes and falls, and they now stop short of you in a fight instead of walking through.' },
   { title: 'Know who is staff', kind: 'Safety update', date: '2026-12-26', image: '/site/news-badges.webp', alt: 'Admin and Mod badges before two names', text: 'Staff now wear a red Admin or blue Mod badge before their name, in the world and in chat, and nobody else can pose as one.' },
   { title: 'Steadier when it is busy', kind: 'Performance update', date: '2026-12-26', image: '/site/news-crowds.webp', alt: 'A crowd of armoured adventurers in the village street', text: 'The server now copes better when many people are playing at once, so a busy Wyrdmere answers your taps sooner.' },
@@ -39,5 +40,4 @@ export const NEWS: Post[] = [
 
 /** Written ahead for releases that are not live yet. Nothing here is shown: a release moves its posts to the top of NEWS. */
 export const UPCOMING: Post[] = [
-  { title: 'Palehythe', kind: 'World update', date: '2026-12-26', image: '/site/news-palehythe.webp', alt: 'A tall figure with a staff and bell in a roofless town', text: 'A new island off the south-west coast, by boat from near Fernwick at combat level 50. Three masters, new gear, and ten tales and sagas among its empty houses.' },
 ];
