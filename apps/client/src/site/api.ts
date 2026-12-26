@@ -39,7 +39,7 @@ function renew() {
 /** A request to the game server. A signed-in player's short-lived token is renewed once if it has run out. */
 export async function api<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
   try { return await once<T>(method, path, body); }
-  catch (e) { if (!(e instanceof ApiError) || e.status !== 401 || !session.access || path.startsWith('/auth') || !await renew()) throw e; return once<T>(method, path, body); }
+  catch (e) { if (!(e instanceof ApiError) || e.status !== 401 || !session.access || (path.startsWith('/auth') && !path.startsWith('/auth/account')) || !await renew()) throw e; return once<T>(method, path, body); }
 }
 /** Settles once we know whether this visitor is already signed in. */
 export const ready = renew();

@@ -281,7 +281,7 @@ export function createRevel(env) {
   function cracker(p) {
     if (p.state === 'requested') {
       stop();
-      dialog(`<div data-revel="ask">${head('A cracker')}<p><b>${esc(p.from)}</b> holds out the other end of a Revel Cracker.</p>
+      dialog(`<div data-revel="ask">${head('A cracker')}<p><b>${badgeHTML(player(p.fromId)?.staff)}${esc(p.from)}</b> holds out the other end of a Revel Cracker.</p>
         <div class="row" style="margin-top:10px"><button id="rv-yes" class="sel" style="min-height:52px;flex:1">Pull!</button><button id="rv-no" style="min-height:52px">No thanks</button></div></div>`, () => {
         box.querySelector('#rv-yes').onclick = () => { net.cracker('accept', p.fromId); closeDlg(); };
         box.querySelector('#rv-no').onclick = () => { net.cracker('decline', p.fromId); closeDlg(); };

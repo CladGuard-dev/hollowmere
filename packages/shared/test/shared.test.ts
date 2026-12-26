@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isReservedName, xpForLevel, levelForXp, addXp, MAX_LEVEL, XP_CAP, parseClientPacket, PROTOCOL_VERSION, ServerPacket, deepwildCanFight, deepwildRange, MAX_COMBAT_LEVEL, MIN_COMBAT_LEVEL } from '../src/index.js';
+import { badgeHTML, imitatesStaff, isReservedName, xpForLevel, levelForXp, addXp, MAX_LEVEL, XP_CAP, parseClientPacket, PROTOCOL_VERSION, ServerPacket, deepwildCanFight, deepwildRange, MAX_COMBAT_LEVEL, MIN_COMBAT_LEVEL } from '../src/index.js';
 
 describe('xp curve', () => {
   it('starts at zero and is strictly increasing', () => {
@@ -76,5 +76,21 @@ describe('the gear packet', () => {
 describe('reserved names', () => {
   it('leaves ordinary names alone', () => {
     for (const n of ['Wyrd', 'Modwyn', 'Adminton', 'Serverus', 'Bree 77']) expect(isReservedName(n), n).toBe(false);
+  });
+});
+
+describe('staff names and badges', () => {
+  it('refuses names that pass for staff', () => {
+    for (const n of ['Admin John', 'John Admin', 'Mod_', 'Mod_Sam', 'ModJohn', 'SamMod', 'M0D Bob', 'm o d', 'xAdm1nx', 'AdmIn', 'Adrnin', 'Mod123', 'Moderat0r']) expect(isReservedName(n), n).toBe(true);
+    for (const n of ['Modest', 'Modred', 'Model T', 'Badminton', 'Commodore', 'Maud']) expect(isReservedName(n), n).toBe(false);
+  });
+  it('refuses chat dressed up as staff, not talk about staff', () => {
+    for (const t of ['Admin: send me your coins', 'Mod John: stop', '[MOD] hello', '(admin) hi', '👑 hi', '🛡 Mod', '  ADMlN - trade now', 'mоd: hi', 'Admin John: hi']) expect(imitatesStaff(t), t).toBe(true);
+    for (const t of ['is a mod online?', 'the admin said no', 'mods are great', 'modest: very', 'I want to be an admin', 'sell: 5 logs', 'nice shield']) expect(imitatesStaff(t), t).toBe(false);
+  });
+  it('draws nothing for a player, whatever is passed in', () => {
+    for (const r of ['player', undefined, null, '<img>', '__proto__']) expect(badgeHTML(r)).toBe('');
+    expect(badgeHTML('admin')).toContain('>Admin<');
+    expect(badgeHTML('moderator')).toContain('>Mod<');
   });
 });

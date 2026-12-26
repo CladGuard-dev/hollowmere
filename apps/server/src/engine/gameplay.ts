@@ -1,5 +1,5 @@
 import { Emotes } from './emotes.js';
-import { CHARTER, WRIT_TRADE_RENOWN, isWrit, waxSealFee, writOf, isPatron, levelOpenTo, type Entitlement, VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, BALANCE, xpRate, merchantPays, merchantShare, purseFull, patronRank, HONE, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL, INN, WELL, tomeXp, TRAVEL_HOME, TRAVEL_REST_MS } from '@hollowmere/shared';
+import { CHARTER, WRIT_TRADE_RENOWN, isWrit, waxSealFee, staffRole, writOf, isPatron, levelOpenTo, type Entitlement, VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, BALANCE, xpRate, merchantPays, merchantShare, purseFull, patronRank, HONE, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL, INN, WELL, tomeXp, TRAVEL_HOME, TRAVEL_REST_MS } from '@hollowmere/shared';
 import { deedOpen, itemOpen, levelsOpen, COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, bulkHandOver, rawGoods, potionText, BOOST_MINUTES, standingRule, unlockMap, UNLOCKS, type Deed, type GameData, type PotionEffect, type Unlock } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
 import { SOVEREIGN_NAME, DEEPWILD_NAME, DIRS, courtyardOf, deepwildLevel, inCourtyard, inHaven, resourceNodeKey, wardedGround, WARDED, type Courtyard, type World, type WorldObject } from '@hollowmere/world';
@@ -210,6 +210,16 @@ export class Gameplay {
     p.send({ t: 'items', inv: d.inv.inventory.flatMap((s, i) => (s ? [[i, s.item, s.qty] as [number, string, number]] : [])), equip: d.inv.equipment.flatMap((s, i) => (s ? [[i, s.item] as [number, string]] : [])) });
     this.showGear(p, d);
   }
+  /** A role given or taken while they are playing: theirs, and the badge everyone in view sees. */
+  setRole(accountId: number, role: string) {
+    const d = this.data.get(accountId), p = this.engine.players.get(accountId);
+    if (d) d.role = role;
+    if (!p) return;
+    p.staff = staffRole(role);
+    const packet = { t: 'staff' as const, id: p.id, role: p.staff };
+    for (const o of this.engine.players.values()) if (o === p || o.visible.has(p.id)) o.send(packet);
+  }
+
   /** Every change to what is worn goes through sendItems, so this is where others learn of it. */
   private showGear(p: PlayerState, d: PlayerData) {
     const eq = d.inv.equipment.map((s) => s?.item ?? null);

@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { eq, inArray, sql } from 'drizzle-orm';
 import { BANK_SLOTS } from '@hollowmere/shared';
 import { loadConfig } from '../src/config.js';
+import { deleteAccount, exportAccount } from '../src/ops/account-data.js';
 import { accounts, characters, charterPurchases, itemSlots } from '../src/db/schema.js';
 import { makeApp, startSmtp, tokenFrom, uniq } from './helpers.js';
 
@@ -111,6 +112,20 @@ describe('paying for the Charter', () => {
     ]);
     expect((await hook('checkout.session.completed', bought(a.id))).statusCode).toBe(200);
     expect(await a.has('royal_writ_30d')).toBe(1);
+  });
+
+  it('will not delete a paying account until the payment is stopped, and then keeps only the record of sales', async () => {
+    const a = await account();
+    await hook('invoice.paid', invoice(a.id));
+    const [row] = await ctx.db.select().from(accounts).where(eq(accounts.id, a.id));
+    const held = await exportAccount(ctx.db, row!.email, { forPlayer: true });
+    expect([held.charter.monthly.length, held.charter.purchases.length]).toEqual([1, 1]);
+    await expect(deleteAccount(ctx.db, row!.email)).rejects.toThrow(/still pays/);
+    await ctx.gameplay.payments!.cancelFor(a.id);
+    expect(sent.at(-1)!.method).toBe('DELETE');
+    await deleteAccount(ctx.db, row!.email);
+    expect(await until(a.id)).toBe(0);
+    expect(await ctx.db.select().from(charterPurchases).where(eq(charterPurchases.accountId, a.id))).toHaveLength(1);
   });
 
   it('adds a month for each paid invoice, once, and refuses a second subscription', async () => {

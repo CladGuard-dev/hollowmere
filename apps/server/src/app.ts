@@ -68,6 +68,8 @@ import { errorAlerts } from './ops/alerts.js';
 import { CLEAN_EVERY_MS, cleanUp } from './ops/cleanup.js';
 import { createItemService } from './items/service.js';
 import { createAccessCheck } from './auth/access.js';
+import { createAccountService } from './account/service.js';
+import { registerAccountRoutes } from './account/routes.js';
 import { createReportsService } from './forum/reports.js';
 import { createReportSorter } from './forum/report-sorter.js';
 import { createChatLog } from './forum/chat-log.js';
@@ -216,10 +218,11 @@ export async function buildApp(cfg: Config) {
   registerAuthRoutes(app, auth, { secureCookies: cfg.NODE_ENV === 'production', loginLimit: cfg.LOGIN_RATE_LIMIT, sameSite: cfg.COOKIE_SAMESITE, clientIp: ipOf });
   gateway = registerGateway(app, tokens, engine, store, WORLD_SEED, gameplay, access, chatLog, { ipOf, perIp: cfg.WS_MAX_PER_IP, silentMs: cfg.WS_SILENT_MS }, moderation);
   const { online } = gateway;
+  const account = createAccountService({ db, mailer, tokens, secret: cfg.JWT_SECRET, publicOrigin: cfg.PUBLIC_ORIGIN, refreshTtlS: cfg.REFRESH_TOKEN_TTL_S, eject: gateway.eject, beforeDelete: async (id) => { await gameplay.payments?.cancelFor(id); }, onMailError: (err, accountId) => app.log.error({ err, accountId }, 'could not send mail') });
+  registerAccountRoutes(app, account, tokens, access, { secureCookies: cfg.NODE_ENV === 'production', limit: cfg.LOGIN_RATE_LIMIT, sameSite: cfg.COOKIE_SAMESITE, clientIp: ipOf });
   registerAdminRoutes(app, tokens, access, createAdminService(db, items, gameData), reports, (accountId, role) => {
     // A role change reaches a player who is already in the world.
-    const d = gameplay.data.get(accountId);
-    if (d) d.role = role;
+    gameplay.setRole(accountId, role);
   }, (accountId) => {
     const s = online.get(accountId);
     if (s) {

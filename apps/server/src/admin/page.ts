@@ -20,6 +20,7 @@ import * as L from '../items/logic.js';
 import { audit } from '../lib/audit.js';
 import { PERSON_ACTIONS, describe, type LogData } from './history.js';
 import type { Role } from './service.js';
+import { isReservedName } from '@hollowmere/shared';
 
 const RANK: Record<string, number> = { player: 0, moderator: 1, admin: 2 };
 
@@ -70,7 +71,11 @@ export function registerAdminPageRoutes(app: FastifyInstance, { db, engine, game
     const [fresh] = await db.select({ n: count() }).from(accounts).where(gte(accounts.createdAt, since));
     const waiting = await db.query.reports.findMany({ columns: { targetId: true }, where: (r, { isNull }) => isNull(r.handledAt) });
     const stats = engine.stats();
+    const lookalikes = me.role === 'admin'
+      ? (await db.select({ accountId: accounts.id, name: accounts.displayName }).from(accounts).where(eq(accounts.role, 'player'))).filter((a) => isReservedName(a.name))
+      : undefined;
     return {
+      ...(lookalikes ? { lookalikes } : {}),
       role: me.role, ...checks, version: process.env.GIT_SHA ?? null, online: engine.players.size, peak: counted.peak,
       newAccounts: fresh?.n ?? 0, openReports: waiting.filter((r) => me.role === 'admin' || r.targetId !== me.id).length,
       slowTicks: counted.slow, tickP95: stats.p95,

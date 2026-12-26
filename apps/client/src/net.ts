@@ -6,7 +6,8 @@ type Welcome = Extract<ServerPacket, { t: 'welcome' }>;
 export interface NetHandlers {
   welcome(w: Welcome): void;
   tick(t: Tick): void;
-  chat(from: string, channel: string, text: string): void;
+  chat(from: string, channel: string, text: string, staff?: string): void;
+  staff(id: number, role: string | null): void;
   error(code: string, message: string): void;
   closed(reason: string): void;
   /** Item, skill, bank, ground and object updates. */
@@ -96,7 +97,8 @@ function open() {
     const p = r.data;
     if (p.t === 'welcome') { retry = 0; NET.online = true; handlers.welcome(p); }
     else if (p.t === 'tick') handlers.tick(p);
-    else if (p.t === 'chat') handlers.chat(p.from, p.channel, p.text);
+    else if (p.t === 'chat') handlers.chat(p.from, p.channel, p.text, p.staff);
+    else if (p.t === 'staff') handlers.staff(p.id, p.role);
     else if (p.t === 'error') handlers.error(p.code, p.message);
     else if (handlers.game && p.t !== 'pong') handlers.game(p);
     if (p.t === 'kick') {

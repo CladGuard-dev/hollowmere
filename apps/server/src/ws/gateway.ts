@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Socket } from 'node:net';
 import type { WebSocket } from 'ws';
 import { WORLD_VERSION, worldHash } from '@hollowmere/world';
-import { MAX_CLIENT_PACKET_BYTES, PROTOCOL_VERSION, TICK_MS, parseClientPacket, type ClientPacket, type ServerPacket } from '@hollowmere/shared';
+import { staffRole, MAX_CLIENT_PACKET_BYTES, PROTOCOL_VERSION, TICK_MS, parseClientPacket, type ClientPacket, type ServerPacket } from '@hollowmere/shared';
 import type { TokenService } from '../auth/tokens.js';
 import type { AccessCheck } from '../auth/access.js';
 import type { GameEngine } from '../engine/engine.js';
@@ -130,6 +130,7 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
         if (!open()) return;
         if (closing) return restarting();
         const p = engine.join(id, ch.name, ch.x, ch.y, ch.energy, send);
+        p.staff = staffRole(now.role); // before the next tick, so whoever sees them arrive sees the badge
         playerId = id;
         characterId = ch.characterId;
         send({ t: 'welcome', v: PROTOCOL_VERSION, tickMs: TICK_MS, playerId: id, name: ch.name, x: p.x, y: p.y, energy: p.energy, worldSeed, mode: ch.mode, role: now.role, look: ch.appearance ?? null, worldHash: worldHash(), worldVersion: WORLD_VERSION });
@@ -188,7 +189,7 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
         case 'chat': {
           const me = engine.players.get(playerId);
           if (!me) return;
-          const text = packet.text.replace(/[\u0000-\u001f]/g, '').trim();
+          const text = packet.text.replace(/[\u0000-\u001f]/g, '').replace(/\s{2,}/g, ' ').trim(); // padding could fake a new line
           if (!text) return;
           if (text.startsWith('/') && gameplay.chatCommand(me, text)) return;
           const no = moderation.chatRefusal(me.id, gameplay.data.get(me.id)?.role ?? 'player', text);
@@ -200,7 +201,7 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
           moderation.heard(me.id, me.name, packet.channel, text);
           const targets = packet.channel === 'global' ? engine.players.values() : [me, ...[...me.visible].map((o) => engine.players.get(o)!).filter(Boolean)];
           const said = maskLanguage(text);
-          for (const o of targets) o.send({ t: 'chat', from: me.name, channel: packet.channel, text: said });
+          for (const o of targets) o.send({ t: 'chat', from: me.name, channel: packet.channel, text: said, ...(me.staff ? { staff: me.staff } : {}) });
           chatLog.record(me.id, packet.channel, text); // as typed: kept briefly, in memory, as evidence for reports
           return;
         }
@@ -251,5 +252,21 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
     await gameplay.saveWorld().catch((err: unknown) => app.log.error({ err }, 'the world could not be saved'));
   }
 
-  return { online, shutdown };
+  /**
+   * The player's own account page: a password change, a sign-out or a deletion. Closes their socket and waits
+   * until the character is saved and out of the world.
+   */
+  async function eject(accountId: number) {
+    await inTurn(accountId, async () => {
+      const s = online.get(accountId);
+      if (s) {
+        try { s.send(JSON.stringify({ t: 'kick', reason: 'auth_failed' })); } catch { /* already closing */ }
+        s.close(4000, 'auth_failed');
+        online.delete(accountId);
+      }
+      await engine.leave(accountId);
+    });
+  }
+
+  return { online, shutdown, eject };
 }

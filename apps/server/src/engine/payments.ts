@@ -253,7 +253,8 @@ export class Payments {
     });
   }
 
-  private async cancelFor(accountId: number) {
+  /** Stops the monthly payment at Stripe: after a chargeback, and before an account is deleted. */
+  async cancelFor(accountId: number) {
     const sub = await this.subscription(accountId);
     if (!sub) return;
     await this.stripe('DELETE', `subscriptions/${sub.subscription}`);

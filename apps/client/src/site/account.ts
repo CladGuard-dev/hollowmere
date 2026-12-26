@@ -2,6 +2,7 @@
 // a session made here is the same refresh cookie the game resumes from.
 import './shell.js';
 import { mountCharter } from './account-charter.js';
+import { account } from './account-member.js';
 import { $, ApiError, api, logOut, onSession, problem, ready, session, setSession } from './api.js';
 
 const VIEWS = { signin: 'Sign in', new: 'Create account', forgot: 'Forgot password', resend: 'Confirmation email' } as const;
@@ -16,8 +17,19 @@ function show(moveFocus = false) {
   $('formtitle').textContent = VIEWS[v];
   if (moveFocus && !session.access) $('formtitle').focus({ preventScroll: false });
 }
+let known = false;
+/** Which of the three faces of the page to wear: an emailed link to confirm, the sign-in forms or your account. */
+function face() {
+  if (!known) return;
+  const asked = account.confirming();
+  const inside = !!session.access;
+  $('confirm').hidden = !asked; $('guest').hidden = asked || inside; $('member').hidden = asked || !inside;
+  $('heading').textContent = asked ? 'Your account' : inside ? 'My account' : 'Join or sign in';
+}
 addEventListener('hashchange', (e) => {
   if (location.hash === '#main') return; // the skip link
+  face();
+  if (session.access || account.confirming()) return;
   // carry the address typed on one form to the next
   const from = document.querySelector<HTMLInputElement>(`#f-${new URL(e.oldURL).hash.slice(1) || 'signin'} input[type=email]`);
   const to = document.querySelector<HTMLInputElement>(`#f-${view()} input[type=email]`);
@@ -104,7 +116,6 @@ onSubmit('f-new', async (form) => {
 
 const reset = (email: string) => api<{ message: string }>('POST', '/auth/request-reset', { email });
 onSubmit('f-forgot', async (form) => say(form, (await reset(field('g-email').value)).message, 'good'));
-onSubmit('f-change', async (form) => say(form, (await reset(field('c-email').value)).message, 'good'));
 onSubmit('f-resend', async (form) => {
   await api('POST', '/auth/resend-verification', { email: field('r-email').value });
   say(form, 'If that address has an account still waiting to be confirmed, a new link is on its way.', 'good');
@@ -116,18 +127,11 @@ $('signout').onclick = async () => {
   show(true);
 };
 
+account.start(face);
 mountCharter($('charter-mount'));
-
-const RANK: Record<string, string> = { player: 'Adventurer', moderator: 'Moderator', admin: 'Administrator' };
 void ready.then(() => {
+  known = true;
   $('loading').hidden = true;
-  onSession(() => {
-    const inside = !!session.access;
-    $('guest').hidden = inside; $('member').hidden = !inside;
-    $('heading').textContent = inside ? 'Your account' : 'Join or sign in';
-    $('myname').textContent = session.name; $('d-name').textContent = session.name;
-    $('d-mail').textContent = 'Confirmed'; // nobody can sign in without confirming it
-    $('d-role').textContent = RANK[session.role] ?? session.role;
-  });
+  onSession(() => { face(); void account.load(); });
   show();
 });

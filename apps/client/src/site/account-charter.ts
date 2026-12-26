@@ -56,12 +56,21 @@ export function mountCharter(at: HTMLElement) {
   // coming back with the browser's Back button must not find the buttons still greyed
   addEventListener('pageshow', () => { for (const b of [...payButtons, $<HTMLButtonElement>('ch-manage')]) b.disabled = false; });
 
+  /* The page has a place and a jump link for this; both stay away while there is nothing to show. */
+  const reveal = (on: boolean) => {
+    $('charter').hidden = !on;
+    at.hidden = !on;
+    const jump = document.getElementById('jump-charter');
+    if (jump) jump.hidden = !on;
+  };
+  reveal(false);
+
   /** Asks the server where this account stands. With the Charter switched off there is no such address, and nothing shows. */
   async function showCharter() {
     const mine = ++asked;
     let c: Charter;
     try { c = await api<Charter>('GET', '/charter/me'); }
-    catch { if (mine === asked) $('charter').hidden = true; return; }
+    catch { if (mine === asked) reveal(false); return; }
     if (mine !== asked || !session.access || typeof c?.until !== 'number') return;
     const active = c.until > Date.now();
     $('ch-state').textContent = active ? `Your Charter is active until ${date(c.until)}.` : c.until ? `Your Charter ran out on ${date(c.until)}. Nothing you earned is lost.` : 'You are a Wayfarer: the Charter is not active.';
@@ -74,11 +83,11 @@ export function mountCharter(at: HTMLElement) {
     document.querySelector<HTMLElement>('.chwrits')!.hidden = c.barred;
     $('ch-note').className = 'note center';
     if (c.barred) $('ch-note').textContent = 'A payment on this account was returned. Write to support before buying again.';
-    $('charter').hidden = false;
+    reveal(true);
   }
 
   onSession(() => {
-    if (!session.access) { asked++; $('charter').hidden = true; $('paidnote').hidden = true; return; }
+    if (!session.access) { asked++; reveal(false); $('paidnote').hidden = true; return; }
     void showCharter();
     if (paid) {
       $('paidnote').hidden = false;
