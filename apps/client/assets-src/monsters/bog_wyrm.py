@@ -10,9 +10,9 @@ def model():
     m = Model('bog_wyrm', voxel=0.016, tris=5600, seed=50)
     m.height = 2.0
     common(m)
-    m.mat('skin', 0x050c04, 0x1e3818, 0x567c3c, 'leather', mottle=0x1c1c08)
+    m.mat('skin', 0x050a04, 0x1a2a14, 0x42562e, 'leather', mottle=0x1c1c08)
     m.mat('back', 0x030602, 0x0e1c0a, 0x2c4420, 'leather')
-    m.mat('belly', 0x241c0a, 0x70602c, 0xb4a060, 'horn')
+    m.mat('belly', 0x1a1408, 0x524622, 0x8a7a4a, 'horn')
     m.mat('fin', 0x1a0604, 0x5c180e, 0xa84428, 'cloth')
     m.mat('mouth', 0x200404, 0x5a100c, 0x902820, 'skin')
     m.mat('eye', 0x8a7a00, 0xffe018, 0xfff8a0, 'skin', glow=1.0)

@@ -6,7 +6,7 @@ from bodies import Quad
 from kit import Model, noise, sheet, v
 
 
-def model(name='basilisk', colours=((0x04100e, 0x1e4a42, 0x5a9a80), (0x020806, 0x0e2620, 0x2e5a4a), (0x2a2a14, 0x86824a, 0xd0c884)), height=1.0, spikes='bone'):
+def model(name='basilisk', colours=((0x040c0a, 0x17322c, 0x446658), (0x020605, 0x0b1a16, 0x233e34), (0x1c1c0e, 0x5c5832, 0x969066)), height=1.0, spikes='bone'):
     m = Model(name, voxel=0.012, tris=4600, seed=41)
     m.height = height
     m.mat('skin', *colours[0], 'leather', mottle=0x20300c)
