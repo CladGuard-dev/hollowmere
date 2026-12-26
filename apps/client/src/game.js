@@ -1377,7 +1377,7 @@ if(!composer){renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.outputEn
 let QMODE='auto';try{QMODE=localStorage.getItem('hm_quality')||'auto'}catch(e){}
 /* fog: how far past the camera's focus the haze closes (nothing beyond it is drawn); box: half-width
    of the shadowed square; lod: where trees and rocks drop to their simple shapes */
-const QT={high:{dpr:2,bloom:true,shadow:4096,box:18,fog:68,lod:40,grass:42,motes:260,full:20,fine:10},medium:{dpr:1.75,bloom:true,shadow:2048,box:15,fog:50,lod:27,grass:30,motes:140,full:14,fine:6},low:{dpr:1.25,bloom:false,shadow:1024,box:12,fog:38,lod:20,grass:22,motes:0,full:8,fine:3}};
+const QT={high:{dpr:2,bloom:true,shadow:4096,box:18,fog:68,lod:40,grass:42,motes:260,full:20,fine:10},medium:{dpr:1.75,bloom:true,shadow:2048,box:15,fog:50,lod:27,grass:30,motes:140,full:14,fine:4},low:{dpr:1.25,bloom:false,shadow:1024,box:12,fog:38,lod:20,grass:22,motes:0,full:8,fine:2}};
 let QMOTES=140,cullNow=true,surfaces=null; /* normal and roughness maps, medium tier and up */
 const useComposer=()=>!!(composer&&Q.bloom);
 let Q=QT.medium;

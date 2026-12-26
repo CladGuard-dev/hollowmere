@@ -106,6 +106,7 @@ class Part:
         self.solids, self.cuts, self.disps, self.painters = [], [], [], []
         self.extra = []
         self.decals = []
+        self.keep, self.far = 0.65, 0.5      # shares of `tris` and `lite` kept in the close-up and crowd meshes
 
     def decal(self, zone, pts, shade, lift=0.0006, far=0.22):
         """A crisp painted patch laid on the front of the surface. pts is [rows][columns] of (x, y)."""
@@ -159,7 +160,7 @@ class Part:
             if np.linalg.norm(q[0] - c) < 0.05:
                 seated.append((zone, q[0] + normal(q)[0] * r.min() * 0.15, r, t))
         self.extra = seated
-        meshes = [self._mesh(verts, faces, sample, n) for n in (int(self.tris * 0.65), self.lite // 2)]
+        meshes = [self._mesh(verts, faces, sample, n) for n in (int(self.tris * self.keep), int(self.lite * self.far))]
         return [self._lay(m, sample, normal, step) for m, step in zip(meshes, (1, 2))]
 
     def _lay(self, mesh, sample, normal, step):
@@ -200,7 +201,7 @@ class Part:
 
 
     def _mesh(self, verts, faces, sample, target):
-        V, F = fast_simplification.simplify(verts, faces, max(0.0, 1 - target / len(faces)), agg=4 if target > self.lite // 2 else 8)
+        V, F = fast_simplification.simplify(verts, faces, max(0.0, 1 - target / len(faces)), agg=4 if target > int(self.lite * self.far) else 8)
         V = V.astype(np.float64)
         e = self.voxel
         N = unit(np.stack([sample(V + d) - sample(V - d) for d in np.eye(3) * e], 1))
@@ -760,6 +761,8 @@ def main():
     parts.update(tiers.parts())
     out = {}
     for name, (P, lo, hi) in parts.items():
+        if not name.startswith(('head', 'hair')):
+            P.keep, P.far = 0.42, 0.3     # faces and hair keep their detail; a crowd cannot afford it on every limb and plate
         full, lite = P.build(lo, hi)
         out[name] = [pack(full, P.extra, 1), pack(lite, P.extra, 0)]
         print(f'{name}: {len(full[2])} / {len(lite[2])} triangles')
