@@ -9,7 +9,7 @@ import { studioScenes } from './studio.mjs';
 
 const [out = '/tmp/shots', ...only] = process.argv.slice(2);
 const PORT = Number(process.env.PORT ?? 5199), QUALITY = process.env.QUALITY ?? 'medium';
-const viewport = process.env.SIZE === 'big' ? { width: 1400, height: 1000 } : process.env.SIZE === 'desktop' ? { width: 1280, height: 720 } : process.env.SIZE === 'phone' ? { width: 412, height: 780 } : process.env.SIZE === 'narrow' ? { width: 360, height: 740 } : process.env.SIZE === 'landscape' ? { width: 780, height: 360 } : process.env.SIZE === 'wide' ? { width: 915, height: 412 } : { width: 640, height: 640 };
+const viewport = process.env.SIZE === 'strip' ? { width: 2200, height: 720 } : process.env.SIZE === 'big' ? { width: 1400, height: 1000 } : process.env.SIZE === 'desktop' ? { width: 1280, height: 720 } : process.env.SIZE === 'phone' ? { width: 412, height: 780 } : process.env.SIZE === 'narrow' ? { width: 360, height: 740 } : process.env.SIZE === 'landscape' ? { width: 780, height: 360 } : process.env.SIZE === 'wide' ? { width: 915, height: 412 } : { width: 640, height: 640 };
 mkdirSync(out, { recursive: true });
 // `at` runs in the page with HM_SHOT as its argument and returns {x, y}.
 const S = (name) => `(h)=>{const s=h.settlements.find(q=>q.name===${JSON.stringify(name)});return{x:s.x,y:s.y+4}}`;

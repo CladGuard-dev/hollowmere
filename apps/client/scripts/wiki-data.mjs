@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import {
   loadGameData, BREWS, CAPE, CAPE_TRIMMED, COURT_DEED, RENOWN_BY_TIER, MASTERS, CONTRACT_DROPS, MASTER_DROPS, SIGNATURE,
-  WARDEN_BOSSES, UNLOCKS, unlockMap, bulkHandOver, SPECIES, RELIC_DROPS, crateKey } from '@hollowmere/game-data';
+  WARDEN_BOSSES, UNLOCKS, unlockMap, bulkHandOver, SPECIES, RELIC_DROPS, crateKey, FINDS, WORK_SETS, EFFECT_TEXT, perkText, potionText } from '@hollowmere/game-data';
 import {
   BALANCE, FAIR_STALL, FAIR_STEPS, MILESTONES, RENOWN_AT, teleportTable, showStat, TICK_MS, DEEPWILD_TELEPORT_MAX_LEVEL,
 } from '@hollowmere/shared';
@@ -109,6 +109,7 @@ export function wikiData() {
 
   const gemOdds = +inCode('../../server/src/engine/gameplay.ts', /GEM_CHANCE = 1 \/ (\d+)/);
   source('rough_gem', 'Mining', `Now and then while ${skillLink('mining')} (about 1 in ${gemOdds})`);
+  for (const f of FINDS) source(f.item, 'Gathering', `A lucky find while working at ${skillLink(f.skill)} level ${f.level} or higher (about 1 in ${Math.round(1 / f.chance)})`);
   for (const n of game.nodes) source(n.product, 'Gathering', `${link(id('resource', n.key), n.name)}, ${skillLink(n.skill)} level ${n.level}`);
   for (const c of game.crops) {
     source(c.produce, 'Farming', `Grown from ${itemLink(c.seed)}, ${skillLink('farming')} level ${c.level}`);
@@ -130,7 +131,7 @@ export function wikiData() {
   };
   for (const r of game.recipes) {
     const inputs = list(r.inputs.map((i) => stack(i.item, i.qty)));
-    const how = `${skillLink(r.skill)} level ${r.level}${r.shrine ? `, ${r.shrine} shrine` : `, at ${stationName(r.station)}`}`;
+    const how = `${skillLink(r.skill)} level ${r.level}${r.shrine ? `, ${r.shrine} shrine` : `, at ${stationName(r.station)}`}${r.deed ? `, after ${questLink(r.deed)}` : ''}`;
     if (r.output) source(r.output.item, 'Making', `${inputs} → ${stack(r.output.item, r.output.qty)}: ${how}`);
     if (r.failItem) source(r.failItem, 'Making', `A dish burnt while cooking`);
     for (const i of r.inputs) use(i.item, 'Making', `${r.output ? stack(r.output.item, r.output.qty) : esc(r.key.startsWith('light_') ? 'A fire' : r.key)}: ${how}`);
@@ -188,10 +189,21 @@ export function wikiData() {
       ['Stacks', i.stackable ? 'Yes' : 'No'],
     ];
     const potion = BREWS.find((b) => b.key === i.key);
+    const set = i.set && WORK_SETS.find((w) => w.id === i.set);
+    const does = [
+      ...(i.note ? [esc(i.note)] : []),
+      ...(i.perk ? [`${perkText(i.perk)}.`] : []),
+      ...(i.effect ? [`Worn: ${EFFECT_TEXT[i.effect]}.`] : []),
+      ...(set ? [`Part of the ${esc(set.name)}. All four worn: ${EFFECT_TEXT[set.effect]}.`] : []),
+      ...(!potion && i.potion ? [`${potionText(i.potion)}.`] : []),
+      ...(i.feed ? [`Gives your mount ${i.feed} stamina.`] : []),
+      ...(i.calm ? [`Used up with a tether throw: +${Math.round(i.calm * 100)}% to tame.`] : []),
+      ...(i.treat ? [`Fed to your companion: ${i.treat} Companion XP.`] : []),
+    ];
     const summary = `<b>${esc(i.name)}</b> is ${kindText[group]} in Wyrdmere.${i.heal ? ` Eating or drinking it heals ${i.heal} Hitpoints.` : ''}${potion?.effect ? ` It gives +${potion.amount} ${potion.effect === 'arcane' ? 'Ranged and Magic' : potion.effect === 'accuracy' ? 'to hit' : potion.effect === 'gathering' ? 'per cent to gathering' : cap(potion.effect)} for ten minutes.` : ''}${requires && e ? ` Wearing it needs ${requires}.` : ''}`;
     const groups = (m) => [...(m.get(i.key) ?? [])].map(([g, lines]) => `<h3>${g}</h3>${ul([...lines])}`).join('');
     add({ id: id('item', i.key), title: i.name, cat: 'items', group, icon: i.key, box, summary,
-      body: section('Where to get it', groups(from)) + section('Used for', groups(used)) });
+      body: (does.length ? section('What it does', ul(does)) : '') + section('Where to get it', groups(from)) + section('Used for', groups(used)) });
   }
 
   /* ------------------------------------------------ resources ------------------------------------------------ */

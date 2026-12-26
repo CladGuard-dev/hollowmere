@@ -58,16 +58,16 @@ test('rows are in level order, a tier of gear is one row, and empty tabs are lef
   }
   assert.equal(data.rows('attack').find((r) => r.name === 'Tin weapons').members.length, 6);
   assert.equal(data.rows('ranged').find((r) => r.name === 'Ash bows').members.length, 3);
-  assert.deepEqual(data.tabs('woodcutting').map((t) => t[1]), ['All unlocks', 'Trees & logs', 'Axes', 'Training']);
-  assert.ok(data.rows('smithing').length < 62, 'two hundred recipes read as a short list');
+  assert.deepEqual(data.tabs('woodcutting').map((t) => t[1]), ['All unlocks', 'Trees & logs', 'Axes', 'Gear', 'Training']);
+  assert.ok(data.rows('smithing').length < 110, 'three hundred recipes read as a short list'); // about forty hearthwares are forged, each its own row
 });
 
 test('unlocked, next and locked', () => {
   const rows = data.rows('woodcutting'), next = nextLevel(rows, 42);
-  assert.equal(next, 50);
+  assert.equal(next, 44);
   const by = Object.fromEntries(rows.map((r) => [r.name, rowState(r, 42, next)]));
   assert.equal(by['Silverbark tree'], 'unlocked');
-  assert.equal(by['Ghostwood tree'], 'next');
+  assert.equal(by['Ghostwood tree'], 'locked');
   assert.equal(by['Starwood tree'], 'locked');
   assert.equal(nextLevel(rows, 99), Infinity);
 });

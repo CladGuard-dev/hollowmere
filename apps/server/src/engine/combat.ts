@@ -448,7 +448,7 @@ export class Combat {
       const d = this.gp.data.get(p.id);
       if (!f || !d) continue;
       if (now >= f.regenAt) {
-        f.regenAt = now + HP_REGEN_TICKS;
+        f.regenAt = now + (this.gp.atPeace(d) && (this.gp.has(d, 'mend') || this.gp.boost(p.id, 'mending')) ? HP_REGEN_TICKS / 2 : HP_REGEN_TICKS);
         const max = levelForXp(d.xp.hitpoints ?? 0);
         if (d.hp < max) {
           d.hp++;
@@ -515,7 +515,8 @@ export class Combat {
       if (m.def.aggressive && strayed <= LEASH_FROM_SPAWN) {
         for (const p of this.engine.playersWithin(m.x, m.y, AGGRO_RANGE)) {
           const d = this.gp.data.get(p.id);
-          if (d && this.combatLevel(d.xp) < m.def.combatLevel * 2 && !this.gp.beasts?.slipsPast(p, m)) {
+          const unseen = d && this.combatLevel(d.xp) > m.def.combatLevel && this.gp.has(d, 'unseen');
+          if (d && !unseen && this.combatLevel(d.xp) < m.def.combatLevel * 2 && !this.gp.beasts?.slipsPast(p, m)) {
             this.engage(m, p.id);
             m.timer = 1;
             return;
@@ -575,7 +576,8 @@ export class Combat {
         m.warned = undefined;
         // The warned blow lands on the marked ground. Still on it: a narrow blow takes twice the hardest ordinary
         // hit, a wide one half as much again. Gone: nothing.
-        if (warned.tiles.some(([x, y]) => p.x === x && p.y === y)) this.damagePlayer(p, Math.round(m.def.maxHit * (warned.wide ? 1.5 : 2)), m.id, null);
+        const braced = Math.max(this.gp.boost(p.id, 'braced'), this.gp.has(d, 'braced_wall') ? 30 : 0);
+        if (warned.tiles.some(([x, y]) => p.x === x && p.y === y)) this.damagePlayer(p, Math.round(m.def.maxHit * (warned.wide ? 1.5 : 2) * (1 - braced / 100)), m.id, null);
         else this.gp.say(p, `${m.def.name} strikes ${warned.wide ? 'the ground all about where' : 'the ground where'} you stood.`, 'good');
         return;
       }
@@ -678,12 +680,17 @@ export class Combat {
     if (this.gp.beasts?.holds(p, d, m)) return void (f.target = null);
     if (a.needsAmmo) {
       if (!a.ammoItem) { f.target = null; return this.gp.say(p, `You have no ${a.needsAmmo === 'bolt' ? 'bolts' : 'arrows'} for your weapon.`, 'bad'); }
-      this.gp.consumeAmmo(p, d, a.ammoItem);
+      // PvE only: the other call, against a player, always spends the shot
+      if (!(this.gp.has(d, 'keen_quiver') && this.rand() < 0.2)) this.gp.consumeAmmo(p, d, a.ammoItem);
     }
     const cast = a.style === 'magic' ? this.gp.magic?.cast(p, d, a) ?? null : null;
     let atk = cast ? { ...cast.profile, accuracy: this.gp.magic!.accuracy(cast, m) } : a;
     const visor = this.gp.wardenry?.visor(p.id, d, m.def.key) ?? 1;
     if (visor > 1) atk = { ...atk, accuracy: atk.accuracy * visor, maxHit: Math.round(atk.maxHit * visor) };
+    if (atk.style === 'ranged' && this.gp.has(d, 'long_shot')) atk = { ...atk, accuracy: atk.accuracy * 1.08 };
+    if (this.gp.has(d, 'mercy') && m.hp < m.def.hitpoints / 4) atk = { ...atk, accuracy: atk.accuracy * 1.15 };
+    if (atk.maxHit && this.gp.has(d, 'grave_blow') && m.def.slam) atk = { ...atk, maxHit: atk.maxHit + 2 };
+    if (atk.maxHit && this.gp.has(d, 'hooked') && this.gp.wardenry?.onWarrant(p.id, m.def.key)) atk = { ...atk, maxHit: atk.maxHit + 1 };
     if (cast) f.timer = atk.speed;
     if (m.def.slam && m.target === p.id) this.read(m, p, atk.style);
     if (atk.shot) this.shots.push({ from: [1, p.id], to: [0, m.id], look: atk.shot, x: p.x, y: p.y });
@@ -800,6 +807,12 @@ export class Combat {
     this.calm(m);
     const winner = this.engine.players.get(best);
     if (!winner) return;
+    const heal = this.gp.boost(winner.id, 'bloodlust'), wd = this.gp.data.get(winner.id);
+    if (heal && wd && wd.hp > 0 && this.gp.atPeace(wd)) {
+      const max = levelForXp(wd.xp.hitpoints ?? 0);
+      wd.hp = Math.max(wd.hp, Math.min(max, wd.hp + heal));
+      winner.send({ t: 'hp', hp: wd.hp, max });
+    }
     this.gp.say(winner, `You defeat the ${m.def.name.toLowerCase()}.`, 'good');
     this.gp.onKill(winner, m);
     if (m.summoned && !m.summoned.drops) return;

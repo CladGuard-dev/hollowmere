@@ -11,6 +11,7 @@ import { fishItems, fishingRecipes, fishNodes, rodItems } from './fishing.js';
 import { sanctumItems, sanctumNpcs, sanctumRecipes } from './sanctum.js';
 import { beastItems, beastNpcs, beastRecipes } from './beasts.js';
 import { palehytheItems, palehytheNodes, palehytheNpcs, palehytheRecipes } from './palehythe.js';
+import { wareItems, wareRecipes } from './wares.js';
 
 type In<T extends z.ZodTypeAny> = z.input<T>;
 
@@ -116,7 +117,7 @@ const fair: In<typeof Item>[] = [
 ];
 
 
-export const items: In<typeof Item>[] = [...palehytheItems, ...base, ...gearItems, ...rodItems, ...fishItems, ...errandGoods, ...revel, ...fair, ...magicItems, ...herbItems, ...brewItems, ...sanctumItems, ...wardenItems, ...expansionItems, ...beastItems];
+export const items: In<typeof Item>[] = [...palehytheItems, ...base, ...gearItems, ...rodItems, ...fishItems, ...errandGoods, ...revel, ...fair, ...magicItems, ...herbItems, ...brewItems, ...sanctumItems, ...wardenItems, ...expansionItems, ...beastItems, ...wareItems];
 
 /** A creature from its level: hitpoints, attack and defence grow with level. */
 const beast = (key: string, name: string, lvl: number, aggressive: boolean, drops: In<typeof Npc>['drops'], speed = 5, extra: Partial<In<typeof Npc>> = {}): In<typeof Npc> => ({
@@ -262,6 +263,7 @@ export const recipes: In<typeof Recipe>[] = [
   ...wardenRecipes,
   ...pestleRecipes,
   ...expansionRecipes, ...expansionSowing, ...palehytheRecipes,
+  ...wareRecipes,
 ];
 
 /** Crops for the Farming skill: sow the seed in a patch, wait, harvest. Times are real minutes — farming is the slow skill. */

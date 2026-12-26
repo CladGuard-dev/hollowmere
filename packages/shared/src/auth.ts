@@ -1,3 +1,4 @@
+import { isWandererName } from './wanderers.js';
 import { z } from 'zod';
 import { lookSchema } from './packets.js';
 
@@ -17,6 +18,7 @@ const STAFF_WORD = /^(admins?|administrator|moderator|mods?)$/;
  */
 export function isReservedName(name: string): boolean {
   const n = readsAs(name.replace(/[ _-]/g, ''));
+  if (isWandererName(name)) return true;
   if (/^(wyrdmere|hollowmere)/.test(n) || /^(system|server|staff|support|official)$/.test(n)) return true;
   // "admin" or "moderator" anywhere, also written with l for i or rn for m
   if ([n, n.replace(/l/g, 'i'), n.replace(/rn/g, 'm')].some((v) => /admin(?!ton)|moderator|administrator/.test(v))) return true;

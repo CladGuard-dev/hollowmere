@@ -15,6 +15,7 @@ import { meleeGeo, scraperKnifeGeo } from './melee.js';
 import { toolGeo } from './tools.js';
 import * as hide from './hide.js';
 import * as fabric from './fabric.js';
+import * as work from './work.js';
 import * as crown from './crowns.js';
 import * as fair from './fair.js';
 import * as chronicle from './chronicle.js';
@@ -24,7 +25,7 @@ import { whipGeo } from './whip.js';
 import { relicGeo } from './relic.js';
 import * as relicArmour from './relic-armour.js';
 
-export const ARMOUR = { metal, hide, fabric, crown, fair, chronicle, relic: relicArmour }; /* crowns have only a head */
+export const ARMOUR = { metal, hide, fabric, work, crown, fair, chronicle, relic: relicArmour }; /* crowns have only a head */
 /* wood makes staves, bows and crossbows: each module answers only for its own pieces */
 export const WEAPONS = { metal: (piece, tier, material, dye) => (dye && piece === 'dagger' ? scraperKnifeGeo() : meleeGeo(piece, tier) || toolGeo(piece, tier)) /* a dyed blade is the Scraper's */, wood: (piece, tier) => staffGeo(piece, tier) || rangedGeo(piece, tier), whip: (piece, tier, material) => whipGeo(material), fair: (piece) => fair.weapon(piece), relic: (piece, tier, god) => relicGeo(piece, god) };
 export const weaponGeo = (look) => (look && WEAPONS[look.family]?.(look.piece, look.tier, look.material, look.dye)) || null;

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { CONTRACT_DROPS, loadGameData, rawGoods } from '../src/index.js';
+import { CONTRACT_DROPS, loadGameData, rawGoods, wareItems } from '../src/index.js';
 import { expansionRecipes, MEATS, RARE_PARTS } from '../src/expansion.js';
 
 const d = loadGameData();
+const wares = new Set(wareItems.map((i) => i.key)); // the hearthwares have their own tests (server/test/wares.test.ts)
 const value = (k: string) => d.items.find((i) => i.key === k)!.value;
 
 describe('the skill expansion', () => {
@@ -10,7 +11,7 @@ describe('the skill expansion', () => {
     expect(d.skills.filter((s) => !['taming', 'riding', 'companion'].includes(s.id))).toHaveLength(17);
   });
   it('gives Hitpoints and Wardenry things of their own to reach for', () => {
-    const asks = (skill: string) => d.items.filter((i) => i.equip?.requires.some((r) => r.skill === skill)).length;
+    const asks = (skill: string) => d.items.filter((i) => !wares.has(i.key) && i.equip?.requires.some((r) => r.skill === skill)).length;
     expect(asks('hitpoints')).toBe(4);
     expect(asks('wardenry')).toBeGreaterThanOrEqual(4);
   });

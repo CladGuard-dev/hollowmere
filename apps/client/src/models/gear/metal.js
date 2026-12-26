@@ -410,10 +410,35 @@ function back(P, m, w, x) {
   else { for (const s of SIDES) plate([[s * 0.018, 0.16], [s * 0.19, 0.11], [s * 0.09, -0.03], [s * 0.018, -0.17]], 1.3, 0.05, m.plate, 0.014, { centre: [s * 0.07, 0.04] }); P.tube([1.14, 1.25, 1.36, 1.46].map((y, i) => [i % 2 ? 0.006 : -0.006, y, at(y, 0.056), 0.006]), 3, m.glow, GLOW(2.2), { capA: false, capB: false }); }
 }
 
+/* ---------- the two highest light kits: more on the chest, light in the joints, and a cloak in rags ---------- */
+const VIOLET = 0x7442e0; // gloomstone's own light
+function regalia(P, m, w, x) {
+  const t = w.tier, top = t === 8, k = x.female ? 0.9 : 1, glow = top ? m.glow : VIOLET;
+  const front = (y, g) => x.front(x.tbl, y, g), back = (y, g) => x.girth(x.tbl, y)[2] - x.girth(x.tbl, y)[1] - g;
+  for (const s of SIDES) {
+    // a keeled breastplate in two halves, and a high collar fin
+    bevel(P, [[s * 0.012, 1.47], [s * 0.17 * k, 1.49], [s * 0.19 * k, 1.36], [s * 0.09, 1.22], [s * 0.012, 1.17]], (u, v, q) => [u, v, front(v, 0.05) + 0.022 - Math.abs(u) * 0.3 + q], 0.016, { face: m.plate, edge: m.edge, centre: [s * 0.09 * k, 1.36] });
+    bevel(P, [[s * 0.06, 1.47], [s * 0.17 * k, 1.49], [s * (top ? 0.2 : 0.17), top ? 1.68 : 1.61], [s * 0.1, 1.54]], (u, v, q) => [u, v, -0.085 - Math.abs(u) * 0.12 + q], 0.014, { face: m.plate, edge: m.edge });
+    seam(P, [[s * 0.028, 1.45], [s * 0.075, 1.36], [s * 0.04, 1.24]].map(([u, v]) => [u, v, front(v, 0.078) + 0.02 - Math.abs(u) * 0.3]), glow, top ? 0.008 : 0.006);
+  }
+  bevel(P, ngon(top ? 6 : 4, 0.036, 0.048), faceZ(0, 1.33, front(1.33, 0.08) + 0.018), 0.018, { face: glow, edge: m.edge, surf: GLOW(2.2), dome: 0.014 });
+  if (top) for (const s of SIDES) for (const [bx, by, tx, ty] of [[0.12, 1.5, 0.2, 1.8], [0.18, 1.46, 0.33, 1.68]]) P.spike([s * bx * k, by, -0.12], [s * tx * k, ty, -0.19], 0.032, m.plate);
+  if (x.wear?.back) return; // a cape of their own hangs there
+  // the torn cloak: a band across the shoulders and rags of uneven length
+  P.tube([[-0.17 * k, 1.46, back(1.46, 0.02), 0.035], [0, 1.47, back(1.47, 0.045), 0.04], [0.17 * k, 1.46, back(1.46, 0.02), 0.035]], 6, m.cloth, CLOTH);
+  (top ? [0.55, 0.36, 0.62, 0.4, 0.5] : [0.72, 0.56, 0.8, 0.6, 0.68]).forEach((end, i) => {
+    const u = (i - 2) * 0.078 * k, sway = (i - 2) * 0.022, mid = (1.46 + end) / 2;
+    const path = [[u, 1.46, back(1.46, 0.035), 0.046, 0.009], [u + sway, mid, back(1.2, 0.09), 0.052, 0.009], [u + sway * 2.2, end, back(1.0, 0.11) - 0.05, 0.004, 0.004]];
+    P.tube(path, 4, i % 2 ? m.cloth : tone(m.cloth, 1.35), CLOTH);
+    if (top && i % 2 === 0) seam(P, [[path[1][0], mid - 0.04, path[1][2] - 0.016], [path[2][0] - sway * 0.3, end + 0.08, path[2][2] - 0.006]], glow, 0.005);
+  });
+}
+
 export function body(P, w, x) {
   const m = metalOf(w.tier);
   (w.heavy ? HEAVY_BODY : LIGHT_BODY)[w.tier](P, m, w, x);
   if (w.heavy) return back(P, m, w, x);
+  if (w.tier >= 7) regalia(P, m, w, x);
   // the light builds' backs: the rest of whatever is strapped on in front
   const at = (y, g) => x.girth(x.tbl, y)[2] - x.girth(x.tbl, y)[1] - g;
   if (w.tier === 1 || w.tier === 3 || w.tier === 7) baldric(P, x, m.strap, 0.024, w.tier === 7 ? -1 : 1, -1);
@@ -522,6 +547,13 @@ export function arm(U, F, w, s, ax, x, gloved) {
   else if (t === 7 && s > 0) { U.lump([ax + 0.03, Y + 0.04, 0], 0.085 * k, 0.058, 0.085, m.plate, STEEL, 0.28, 2); roof([[0.0, -0.06], [0.13, -0.03], [0.09, 0.06]], m.patch, Y + 0.09, -0.1, 0.02); }
   else if (t === 8 && s < 0) { cap(0.012, -0.008, 0.076 * k, m.plate, 6); flat([[0.0, 0.065], [0.075, 0.1], [0.11, 0.215], [0.15, 0.08], [0.11, 0.035]], 0.013, m.plate, Y, -0.02, { centre: [0.09, 0.08] }); }
   // vambrace strips on the forearm when nothing covers the hands
+  if (!w.heavy && t >= 7) { // full shoulders on both sides, over whatever is already there
+    const top = t === 8, g = top ? 1.14 : 1;
+    roof([[-0.06, -0.11], [0.12, -0.125], [0.21, -0.02], [0.14, 0.11], [-0.05, 0.1]].map(([u, v]) => [u * g, v * g]), m.plate, Y + 0.1, top ? 0.28 : 0.05, 0.026, { centre: [0.04, 0] });
+    roof([[0.02, -0.1], [0.2, -0.09], [0.21, 0.08], [0.03, 0.09]], m.patch, Y + 0.035, -0.4, 0.018);
+    for (const [u, rise, z] of top ? [[0.07, 0.17, -0.05], [0.14, 0.2, 0], [0.2, 0.15, 0.04]] : [[0.11, 0.1, -0.03], [0.17, 0.09, 0.04]]) U.spike([ax + s * u * k, Y + 0.11 + (top ? u * 0.25 : 0), z], [ax + s * (u + 0.07) * k, Y + 0.11 + rise + (top ? u * 0.3 : 0), z * 1.4], 0.026, m.plate);
+    seam(U, [[ax + s * 0.0, Y + 0.13, 0.1], [ax + s * 0.1 * k, Y + 0.15, 0.112], [ax + s * 0.19 * k, Y + 0.13 + (top ? 0.03 : 0), 0.06]], top ? m.glow : VIOLET, top ? 0.008 : 0.0055);
+  }
   if (!gloved && t > 1) loft(F, [[E - 0.2, 0.042 * k, 0.044 * k, 0.004, ax], [E - 0.07, 0.056 * k, 0.058 * k, 0, ax]], t === 7 ? m.deep : m.strap, WRAP);
 }
 

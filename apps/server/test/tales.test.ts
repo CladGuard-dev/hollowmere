@@ -32,6 +32,7 @@ let n = 0;
 function boot() {
   engine = new GameEngine(world, { save: async () => {} } as never, { warn: () => {}, error: () => {} });
   gp = new Gameplay(engine, items, data, () => 0.5, undefined, progress, undefined, undefined, undefined, undefined, undefined, undefined, createDeedService(db));
+  gp.islandAccess = 'open'; // the island's tales are played here too; who may go there is palehythe.test.ts's business
 }
 beforeAll(boot);
 afterAll(async () => { await gp.idle(); await close(); });
