@@ -20,7 +20,7 @@ const TRADES = {
   crafting: { cloth: 0x34262e, trim: 0x6e5a36, lea: 0x2a1c24, hat: 'cap', wear: ['apron', 'spools'] },
   wardenry: { cloth: 0x1e1d21, trim: 0x5e1c18, lea: 0x16120f, hat: 'brim', wear: ['coat', 'strap', 'badge'] },
   taming: { cloth: 0x45311f, trim: 0x7e7058, lea: 0x2c1e10, hat: 'ears', wear: ['fur', 'cord'] },
-  riding: { cloth: 0x30201d, trim: 0x56595e, lea: 0x1e140e, hat: 'brim', wear: ['coat', 'braces'] },
+  riding: { cloth: 0x30201d, trim: 0x56595e, lea: 0x1e140e, hat: 'earcap', wear: ['coat', 'braces'] },
   companion: { cloth: 0x2c3638, trim: 0x7a6034, lea: 0x2e2216, hat: 'hood', wear: ['sack', 'cord', 'badge'] },
 };
 const trade = (w) => TRADES[w.kind] ?? TRADES.woodcutting;
@@ -64,6 +64,14 @@ const HATS = {
   },
   brim: (P, t, H) => brim(P, H, 0.215, 0.205, t.lea, tone(t.lea, 0.7), t.kind === 'fishing' ? 0.09 : 0.035),
   straw: (P, t, H) => { brim(P, H, 0.215, 0.25, t.cloth, tone(t.cloth, 0.7)); for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; P.spike([Math.sin(a) * 0.24, H + 0.218, Math.cos(a) * 0.24], [Math.sin(a) * 0.3, H + 0.2, Math.cos(a) * 0.3], 0.012, t.cloth, CL); } },
+  earcap: (P, t, H, x) => { // a close leather riding cap, ear flaps lashed down and tied under the chin
+    x.shell(P, x.edge(0.215, 0.08, 0.05), 0.032, t.cloth, HID, { top: 0.31, n: 12 });
+    band(P, H + 0.215, 0.022, 0.13, 0.133, t.trim, { z: -0.006, surf: HID, sides: 10 });
+    for (const d of SIDES) {
+      P.tube([[d * 0.128, H + 0.17, -0.005, 0.014, 0.062], [d * 0.132, H + 0.08, 0.005, 0.014, 0.05], [d * 0.116, H + 0.02, 0.025, 0.012, 0.028]], 6, t.cloth, HID);
+      strip(P, [[d * 0.116, H + 0.025, 0.035, 0.009], [d * 0.025, H - 0.02, 0.112, 0.007]], t.trim);
+    }
+  },
   coif: (P, t, H, x) => { // a close linen coif, tied under the chin, the colour of old washing
     x.shell(P, x.edge(0.215, 0.05, 0.06), 0.022, tone(t.cloth, 0.85), CL, { top: 0.3, n: 12 });
     for (const d of SIDES) strip(P, [[d * 0.105, H + 0.06, 0.07, 0.014], [d * 0.04, H - 0.015, 0.11, 0.008]], tone(t.cloth, 0.6), CL);
