@@ -148,6 +148,19 @@ SCENES.townstreet = { at: AT('Duskwater', -5, 0), hour: 11, yaw: 1.5708, pitch: 
 SCENES.towndusk = { at: S('Duskwater'), hour: 18.7, yaw: 2.4, pitch: 0.4, dist: 14 };
 SCENES.gate = { at: AT('Varnholt', 0, 22), hour: 15, yaw: 0.25, pitch: 0.55, dist: 18 };
 SCENES.exchange = { at: AT('Varnholt', 0, 7), hour: 16, yaw: 0.3, pitch: 0.42, dist: 14 };
+// Palehythe, the island off the south-west coast: its town, the Scraping House, the Tallow Shore and the three bosses
+const PALE = (x, y) => `(h)=>({x:${56 + x},y:${1696 + y}})`;
+for (const [n, x, y, hour, yaw, pitch, dist] of [['pale_landing', 159, 92, 16, 1.57, 0.5, 14], ['pale_high', 95, 75, 12, 0.6, 0.95, 60], ['pale_town', 70, 80, 15, 0.6, 0.55, 18],
+  ['pale_house', 91, 40, 17, 0.0, 0.6, 20], ['pale_wreck', 148, 92, 15, 1.2, 0.5, 13], ['pale_street', 70, 80, 15, 0.0, 0.42, 16], ['pale_shore', 122, 114, 18.3, 0.5, 0.45, 15]]) SCENES[n] = { at: PALE(x, y), hour, yaw, pitch, dist };
+for (const [n, x, y, hour] of [['pale_wick', 122, 122, 17], ['pale_bailiff', 70, 80, 15], ['pale_scraper', 91, 33, 15]]) SCENES[n] = { at: PALE(x, y), hour, yaw: 0, pitch: 0.42, dist: 9.5 };
+for (const [n, mons, hour] of [['pale_bosses', ['wick_mother', 'bailiff_of_none', 'the_scraper'], 12], ['pale_bosses_night', ['wick_mother', 'bailiff_of_none', 'the_scraper'], 21],
+  ])
+  SCENES[n] = st({ items: mons.map((mon) => ({ mon, yaw: 0.4 })), cols: 3, dx: 3.2, dz: 4, pitch: 0.18, hour, ground: 0x4a463c });
+SCENES.pale_folk = st({ items: ['tallow_drowned', 'wick_crawler', 'blank_townsman', 'ledger_hound', 'pumice_scribe', 'erased_shade'].map((mon) => ({ mon, yaw: 0.45 })), cols: 2, dx: 1.9, dz: 3, pitch: 0.22, ground: 0x3e3a34 });
+for (const [n, eq] of [['pale_set_magic', [null, 'greythread_cowl', null, null, null, null, 'wickmans_lantern', null]],
+  ['pale_set_ranged', [null, null, 'bailiffs_coat', null, null, 'waxed_wreckers_boots', null, null]], ['pale_set_melee', ['scrapers_knife', null, null, null, null, null, 'chalkbone_buckler', null]]])
+  SCENES[n] = st({ items: [{ eq, yaw: -0.15 }, { eq, yaw: 1.15 }], cols: 2, dx: 1.05, pitch: 0.1, pad: 1.0, sun: [-5, 7, 8], ground: 0x2e2c28 });
+SCENES.pale_knife = st({ items: [{ weapon: 'scrapers_knife', yaw: 0.2 }], cols: 1, pitch: 0, pad: 1.1, sun: [-5, 7, 8], ground: 0x2e2c28 });
 /* Hollowmere to Varnholt, Kestrelgate, deep into the north and home again, a third of a tile a frame
    (six times running pace at 60 frames a second), drawing now and then so the GPU really holds what is built. */
 async function journey(page) {

@@ -23,7 +23,7 @@ const PEAT = [0x17160f, 0x1f1d14];
 /* open ground, whose colours run into one another: grass, rock, mud and the foot of a boulder */
 const NATURAL = new Set([0, 6, 8, 9]);
 
-export function makeGround(THREE, { W, H, tl, objAt, regionAt, deepwildY, hFine, vn, burn = () => 0 }) {
+export function makeGround(THREE, { W, H, tl, objAt, regionAt, deepwildY, hFine, vn, burn = () => 0, dim = () => 1 }) {
   const hash = (x, y, s) => rnd(x, y, s);
 
   /** The country at a point, its edges ragged so two soils never meet along a ruled line. */
@@ -84,7 +84,9 @@ export function makeGround(THREE, { W, H, tl, objAt, regionAt, deepwildY, hFine,
     }
     // ambient occlusion: the ground is darker where it runs in under a wall or a boulder, which no light quite reaches
     k *= boxedIn(x, z, 0.45) ? 0.48 : boxedIn(x, z, 0.95) ? 0.72 : 1;
-    return [hex, k];
+    // somewhere dimmed (Palehythe) loses its warmth as well as its light
+    const dull = dim(x, z);
+    return dull < 1 ? [drain(hex, 0.65), k * dull] : [hex, k];
   }
   const STOOD = new Set(['rock', 'rockx', 'furnace', 'range', 'anvil', 'well', 'fountain', 'booth', 'chest', 'stall', 'loom', 'altar', 'stump']);
   function boxedIn(x, z, r) {

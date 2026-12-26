@@ -10,6 +10,7 @@ import { expansionCrops, expansionItems, expansionNodes, expansionRecipes, expan
 import { fishItems, fishingRecipes, fishNodes, rodItems } from './fishing.js';
 import { sanctumItems, sanctumNpcs, sanctumRecipes } from './sanctum.js';
 import { beastItems, beastNpcs, beastRecipes } from './beasts.js';
+import { palehytheItems, palehytheNodes, palehytheNpcs, palehytheRecipes } from './palehythe.js';
 
 type In<T extends z.ZodTypeAny> = z.input<T>;
 
@@ -115,7 +116,7 @@ const fair: In<typeof Item>[] = [
 ];
 
 
-export const items: In<typeof Item>[] = [...base, ...gearItems, ...rodItems, ...fishItems, ...errandGoods, ...revel, ...fair, ...magicItems, ...herbItems, ...brewItems, ...sanctumItems, ...wardenItems, ...expansionItems, ...beastItems];
+export const items: In<typeof Item>[] = [...palehytheItems, ...base, ...gearItems, ...rodItems, ...fishItems, ...errandGoods, ...revel, ...fair, ...magicItems, ...herbItems, ...brewItems, ...sanctumItems, ...wardenItems, ...expansionItems, ...beastItems];
 
 /** A creature from its level: hitpoints, attack and defence grow with level. */
 const beast = (key: string, name: string, lvl: number, aggressive: boolean, drops: In<typeof Npc>['drops'], speed = 5, extra: Partial<In<typeof Npc>> = {}): In<typeof Npc> => ({
@@ -187,6 +188,7 @@ export const npcs: In<typeof Npc>[] = withMeat([
   beast('void_beast', 'Void beast', 80, true, [coins(80, 66), drop('voidhide_hide', 0.6), drop('voidweave_thread', 0.5, 1, 2), drop('void_eel', 0.1), drop('voidalloy_arrows', 0.25, 10, 20), drop('riftfang_shard', 1 / 900), drop('stormrune_core', 1 / 2500), drop('sigil_leech', 1 / 400), drop('sigil_swift', 1 / 400), drop('sigil_save', 1 / 400)], 5, { weakness: 'earth', resist: 'water', attackStyle: 'magic', range: 4 }),
   ...sanctumNpcs,
   ...beastNpcs,
+  ...palehytheNpcs,
 ]);
 
 const TREE_XP = [25, 38, 60, 85, 115, 150, 190, 250];
@@ -209,6 +211,7 @@ export const nodes: In<typeof ResourceNode>[] = [
   ...magicNodes,
   ...herbNodes,
   ...expansionNodes,
+  ...palehytheNodes,
 ];
 
 /** Hands-on gathering at the mid-level resources, levels 12 to 50. One set of figures to tune; see SkillActivity. */
@@ -258,7 +261,7 @@ export const recipes: In<typeof Recipe>[] = [
   ...beastRecipes,
   ...wardenRecipes,
   ...pestleRecipes,
-  ...expansionRecipes, ...expansionSowing,
+  ...expansionRecipes, ...expansionSowing, ...palehytheRecipes,
 ];
 
 /** Crops for the Farming skill: sow the seed in a patch, wait, harvest. Times are real minutes — farming is the slow skill. */

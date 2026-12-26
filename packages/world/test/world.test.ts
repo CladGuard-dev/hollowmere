@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { courtyardOf, inCourtyard,
-  LAIRS, World, decodeWorld, encodeWorld, generateWorld, inDeepwild, deepwildLevel, inHaven, HAVEN_RADIUS, spawnBeasts, spawnMonsters, GENTLE_RADIUS, TILE, inSanctum, WORLD_W, WORLD_H,
+  LAIRS, World, decodeWorld, encodeWorld, generateWorld, inDeepwild, deepwildLevel, inHaven, HAVEN_RADIUS, spawnBeasts, spawnMonsters, GENTLE_RADIUS, TILE, inSanctum, inPalehythe, PALEHYTHE_LANDING, PALEHYTHE_LAIRS, WORLD_W, WORLD_H,
   type GeneratedWorld, type MonsterKind, type MonsterSpawn,
 } from '../src/index.js';
 import { loadWorld, readWorldFile } from '../dist/node.js';
@@ -253,13 +253,13 @@ describe('monster spawns', () => {
   beforeAll(() => {
     m = spawnMonsters(w);
   });
-  it('are deterministic, walkable, reachable and about five and a half thousand strong', () => {
+  it('are deterministic, walkable, reachable and about about six thousand strong', () => {
     expect(spawnMonsters(w)).toEqual(m);
     expect(m.length).toBeGreaterThanOrEqual(5000);
-    expect(m.length).toBeLessThanOrEqual(6000);
+    expect(m.length).toBeLessThanOrEqual(6100);
     // The courtyard's rats are walled in with the new arrivals, so no road leads to them.
     const court = courtyardOf(d);
-    expect(m.every((s) => w.passable(s.x, s.y) && (s.kind === 'courtyard_rat' ? inCourtyard(court, s.x, s.y) : inSanctum(s.x, s.y) || d.reach[s.y * d.W + s.x]))).toBe(true);
+    expect(m.every((s) => w.passable(s.x, s.y) && (s.kind === 'courtyard_rat' ? inCourtyard(court, s.x, s.y) : inSanctum(s.x, s.y) || inPalehythe(s.x, s.y) || d.reach[s.y * d.W + s.x]))).toBe(true);
     expect(m.filter((s) => inCourtyard(court, s.x, s.y)).every((s) => s.kind === 'courtyard_rat')).toBe(true);
     expect(new Set(m.map((s) => s.y * d.W + s.x)).size).toBe(m.length);
     expect(m.filter((s) => s.kind === 'stone_warden')).toHaveLength(1);
@@ -276,7 +276,8 @@ describe('monster spawns', () => {
     expect(near.filter((s) => s.kind === 'mudling').length).toBeGreaterThanOrEqual(8);
     expect(near.some((s) => s.kind === 'sheep')).toBe(true);
     expect(near.filter((s) => AGGRESSIVE(s.kind))).toEqual([]);
-    for (const s of m) if (AGGRESSIVE(s.kind) && s.kind !== 'stone_warden') {
+    // Palehythe is a dangerous island behind a level gate: its trodden ways are not the realm's roads
+    for (const s of m) if (AGGRESSIVE(s.kind) && s.kind !== 'stone_warden' && !inPalehythe(s.x, s.y)) {
       for (let y = s.y - 8; y <= s.y + 8; y++) for (let x = s.x - 8; x <= s.x + 8; x++) if (isWay(w.tile(x, y))) throw new Error(`${s.kind} at ${s.x},${s.y} is beside a road`);
       expect(d.settlements.every((t) => Math.hypot(t.x - s.x, t.y - s.y) >= t.r + 14)).toBe(true);
     }
@@ -320,6 +321,10 @@ describe('settlement dressing', () => {
     const inside = courtyardOf(d).spawn;
     reach[inside.y * d.W + inside.x] = 1;
     q.push(inside.y * d.W + inside.x);
+    // Palehythe is reached by boat: what stands there is walked up to from where the boat sets you down.
+    const { x: lx, y: ly } = PALEHYTHE_LANDING;
+    reach[ly * d.W + lx] = 1;
+    q.push(ly * d.W + lx);
     for (let i = 0; i < q.length; i++) for (const [a, b] of sides) {
       const x = q[i]! % d.W + a, y = Math.floor(q[i]! / d.W) + b;
       if (x >= 0 && y >= 0 && x < d.W && y < d.H && !reach[y * d.W + x] && w.passable(x, y)) { reach[y * d.W + x] = 1; q.push(y * d.W + x); }
@@ -335,6 +340,32 @@ describe('settlement dressing', () => {
       if (!ok) shut.push(`${o.t}${'k' in o ? `:${o.k}` : ''} ${x},${y}`);
     }
     expect(shut).toEqual([]);
+  });
+});
+
+describe('Palehythe', () => {
+  const walk = (from: { x: number; y: number }) => {
+    const seen = new Uint8Array(d.W * d.H), q = [from.y * d.W + from.x];
+    seen[q[0]!] = 1;
+    for (let i = 0; i < q.length; i++) for (const [a, b] of [[1, 0], [0, 1], [-1, 0], [0, -1]] as const) {
+      const x = q[i]! % d.W + a, y = Math.floor(q[i]! / d.W) + b;
+      if (x >= 0 && y >= 0 && x < d.W && y < d.H && !seen[y * d.W + x] && w.passable(x, y)) { seen[y * d.W + x] = 1; q.push(y * d.W + x); }
+    }
+    return seen;
+  };
+  let m: ReturnType<typeof spawnMonsters>;
+  beforeAll(() => { m = spawnMonsters(w); });
+  it('can be walked all over from the landing, masters and all, and not at all from the mainland', () => {
+    const island = walk(PALEHYTHE_LANDING), mainland = walk(w.spawn);
+    const there = m.filter((s) => inPalehythe(s.x, s.y));
+    expect(there.length).toBeGreaterThan(60);
+    expect(there.filter((s) => !island[s.y * d.W + s.x])).toEqual([]);
+    for (const { x, y } of PALEHYTHE_LAIRS) expect(island[y * d.W + x]).toBe(1);
+    expect(there.filter((s) => mainland[s.y * d.W + s.x])).toEqual([]);
+  });
+  it('leaves the landing quiet', () => {
+    const { x, y } = PALEHYTHE_LANDING;
+    expect(m.filter((s) => Math.hypot(s.x - x, s.y - y) < 12)).toEqual([]);
   });
 });
 

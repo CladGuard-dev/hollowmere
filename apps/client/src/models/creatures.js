@@ -8,6 +8,7 @@ import { BOSS_BODIES } from './boss-figures.js';
 import { SANCTUM_SPECIES } from './sanctum-creatures.js';
 import { wardenSpecies } from './warden-creatures.js';
 import { beastSpecies } from './beasts.js';
+import { palehytheSpecies } from './palehythe-creatures.js';
 
 const LISTS = { legs: 1, arms: 1, wings: 1, segs: 1 };
 
@@ -595,6 +596,7 @@ function bossSpecies(look) {
 Object.assign(SPECIES, SANCTUM_SPECIES);
 Object.assign(SPECIES, wardenSpecies({ eyes, teeth, coat, legs4, limb, paw, claws }));
 Object.assign(SPECIES, beastSpecies({ eyes, teeth, coat, legs4, limb, paw, claws, hoof }));
+Object.assign(SPECIES, palehytheSpecies({ eyes, teeth, legs4, limb, claws }));
 // The great ones are the same beasts grown, or not yet grown.
 for (const [kind, of, scale] of [['gloomdrake_hatchling', 'gloomdrake', 0.55], ['pebblecross_wraith', 'wraith', 1.5], ['deepwild_gloomdrake', 'gloomdrake', 1.45], ['void_ravager', 'void_beast', 1.5]]) SPECIES[kind] = (R) => ({ ...SPECIES[of](R), scale });
 

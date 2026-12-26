@@ -12,7 +12,9 @@ export * from './resources.js';
 export * from './warded.js';
 export * from './sanctum.js';
 export * from './beasts.js';
+export * from './palehythe.js';
 import { SANCTUM_SPAWNS } from './sanctum.js';
+import { PALEHYTHE, PALEHYTHE_LAIRS, planPalehythe, type PalehytheCreature } from './palehythe.js';
 import { hallOf, inHall } from './hall.js';
 
 /** Where `new World()` gets its map from. Node registers the built file (see node.ts); browsers pass theirs in. */
@@ -171,7 +173,7 @@ export type MonsterKind =
   | 'mudling' | 'sheep' | 'boar' | 'thornwolf' | 'cave_grub' | 'duskbear' | 'weavespider' | 'basilisk' | 'rune_moth'
   | 'wyvern' | 'aether_wisp' | 'shadow_stalker' | 'wraith' | 'gloomdrake' | 'void_beast' | 'stone_warden'
   | 'field_rat' | 'moss_sprite' | 'crypt_shambler' | 'quarry_golem' | 'crag_falcon' | 'deepwild_poacher' | 'courtyard_rat'
-  | 'sporeling' | 'bog_leech' | 'bog_horror' | 'bog_wyrm' | 'gloomdrake_hatchling' | 'pebblecross_wraith' | 'deepwild_gloomdrake' | 'void_ravager' | 'cellar_rat' | BossKind
+  | 'sporeling' | 'bog_leech' | 'bog_horror' | 'bog_wyrm' | 'gloomdrake_hatchling' | 'pebblecross_wraith' | 'deepwild_gloomdrake' | 'void_ravager' | 'cellar_rat' | BossKind | PalehytheCreature | (typeof PALEHYTHE_LAIRS)[number]['kind']
   | 'moor_mule' | 'ashen_fox' | 'glow_moth' | 'fernwick_stag' | 'bog_strider' | 'cinder_hound'
   | 'aurelia' | 'vaelen' | 'caelor' | 'solari_zealot' | 'umbral_zealot' | 'tempest_zealot';
 export interface MonsterSpawn { kind: MonsterKind; x: number; y: number }
@@ -223,6 +225,8 @@ function withoutCourt(world: World): World {
   // real copies: in Node the decoded layers can be Buffers, whose slice() is a view of the live map
   const tiles = new Uint8Array(d.tiles), reach = new Uint8Array(d.reach), obj = d.obj.slice();
   for (const [i, t, o, r] of d.beforeCourt) (tiles[i] = t), (obj[i] = o), (reach[i] = r);
+  // and with Palehythe still under the sea, or its ways would draw the roadside creatures to other places
+  for (let y = PALEHYTHE.y0; y < PALEHYTHE.y0 + PALEHYTHE.h; y++) for (let x = PALEHYTHE.x0; x < PALEHYTHE.x0 + PALEHYTHE.w; x++) (tiles[y * d.W + x] = TILE.WATER), (obj[y * d.W + x] = null);
   return new World({ ...d, tiles, reach, obj });
 }
 
@@ -437,7 +441,12 @@ function intoCourt(world: World, out: MonsterSpawn[]): MonsterSpawn[] {
   const court = courtyardOf(world.data);
   // nor does anything stand where a quest's workplace or quest giver has since been put
   const built = new Set(world.data.beforeCourt.filter(([i, , o]) => !o && world.data.obj[i]).map(([i]) => i));
-  return [...out.filter((m) => !inCourtyard(court, m.x, m.y, 2) && !built.has(m.y * world.data.W + m.x)), ...court.rats.map((r) => ({ kind: 'courtyard_rat' as const, x: r.x, y: r.y })), ...cellarRats(world)];
+  return [...out.filter((m) => !inCourtyard(court, m.x, m.y, 2) && !built.has(m.y * world.data.W + m.x)), ...court.rats.map((r) => ({ kind: 'courtyard_rat' as const, x: r.x, y: r.y })), ...cellarRats(world), ...palehytheSpawns()];
+}
+
+/** The island's creatures and its three masters, after every other so that no older id changes. */
+function palehytheSpawns(): MonsterSpawn[] {
+  return [...planPalehythe().creatures, ...PALEHYTHE_LAIRS.map(({ kind, x, y }) => ({ kind, x, y }))];
 }
 
 export const DEEPWILD_NAME = 'the Deepwild';

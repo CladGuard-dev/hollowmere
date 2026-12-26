@@ -3,6 +3,7 @@ import type { Deed } from './schema.js';
 import { tales } from './deeds-tales.js';
 import { sagas } from './deeds-sagas.js';
 import { sanctumDeeds } from './sanctum.js';
+import { palehytheDeeds } from './palehythe.js';
 
 /** Renown paid by each kind of deed. Only deeds give Renown; tasks, discoveries and achievements give Favour. */
 export const RENOWN_BY_TIER = { errand: 1, tale: 3, saga: 6 } as const;
@@ -24,8 +25,8 @@ export const COURT_HINTS: readonly string[] = [
   'The chest is up by the gate. Tap it, then tap something in your pack to put it away.',
   'Open your Journal and choose Quests. It tells you what each job needs, and can pin it on your map.',
 ];
-/** What all hundred deeds in the design add up to. */
-export const MAX_RENOWN = 283;
+/** What all hundred deeds in the design add up to (283), and Palehythe's ten after them. */
+export const MAX_RENOWN = 325;
 
 /** What a character has, for judging whether a deed may be started. */
 export interface DeedStanding { level(skill: string): number; combat: number; renown: number; done(id: string): boolean }
@@ -511,5 +512,5 @@ export const deeds: z.input<typeof Deed>[] = [
   ...tales,
   ...sagas,
 
-  ...sanctumDeeds,
+  ...sanctumDeeds, ...palehytheDeeds,
 ];

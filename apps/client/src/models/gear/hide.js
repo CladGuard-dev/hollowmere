@@ -4,7 +4,7 @@
 // Same interface as metal.js: each function writes into the bone's geometry that figure.js hands it, with `x`
 // the shared figure context. w = { heavy, tier }; colours come from the table here, not from the item dye.
 import { bevel, loft, band, rivet, faceZ, faceX, ngon } from './forge.js';
-import { GLOW, tone } from '../kit.js';
+import { GLOW, tone, recolour } from '../kit.js';
 import { drape, capeCollar, hang } from './cape.js';
 
 /* Base tones are lifted well above the material swatch, so hide, straps and horn separate even for the dark ones. */
@@ -19,7 +19,7 @@ export const HIDE_LOOK = [
   { hide: 0x2f2640, alt: 0x241d32, edge: 0x4d4262, deep: 0x161321, strap: 0x131119, cloth: 0x24202c, trim: 0x625876 },
   { hide: 0x2b303b, alt: 0x20242e, edge: 0x4e596a, deep: 0x15171d, strap: 0x181a20, cloth: 0x22262f, trim: 0x576473, glow: 0x2fbdbd },
 ];
-export const hideOf = (tier) => HIDE_LOOK[Math.max(1, Math.min(8, tier || 1))];
+export const hideOf = (tier, dyed) => recolour(HIDE_LOOK[Math.max(1, Math.min(8, tier || 1))], dyed);
 
 /* surfaces: [roughness, metalness, floor of light, wear] (see forge.js) */
 const TAN = [0.8, 0, 0.19, 2], LIP = [0.68, 0.04, 0.2, 1], HARD = [0.55, 0.02, 0.13, 1], IRONS = [0.55, 0.4, 0.14, 1], RAGS = [0.95, 0, 0.13], PELT = [0.96, 0, 0.13], SLIT = 0x0d0a09;
@@ -68,11 +68,11 @@ function ruff(P, m, n, rx, rz, y, size, z = 0) {
 const tongue = (P, at, w0, w1, len, col, edge, th = 0.007) => piece(P, [[-w0, 0], [w0, 0], [w1, -len * 0.75], [w1 * 0.1, -len], [-w1, -len * 0.82]], at, th, col, edge, { surf: RAGS, edgeSurf: RAGS, centre: [0, -len * 0.4] });
 
 export function under(w, part) {
-  const m = hideOf(w.tier);
+  const m = hideOf(w.tier, w.dye);
   if (part === 'leg') return { col: tone(m.cloth, 1.12), surf: [0.95, 0, 0.24] };
   return { col: w.heavy ? m.alt : m.cloth, surf: RAGS };
 }
-export const handTone = (g) => tone(hideOf(g.tier).strap, 1.25);
+export const handTone = (g) => tone(hideOf(g.tier, g.dye).strap, 1.25);
 
 /* ---------- heads ---------- */
 /** The soft hood or coif most heads start from. */
@@ -247,7 +247,7 @@ const HEAVY_HEAD = [null,
 ];
 function slitEyes(P, H, m, y) { for (const s of SIDES) P.box(0.058, 0.022, 0.014, [s * 0.042, H + y, 0.14], SLIT, TAN, [0, s * 0.42, s * 0.2]); }
 
-export function head(P, w, x) { (w.heavy ? HEAVY_HEAD : LIGHT_HEAD)[w.tier](P, hideOf(w.tier), x.H, x); }
+export function head(P, w, x) { (w.heavy ? HEAVY_HEAD : LIGHT_HEAD)[w.tier](P, hideOf(w.tier, w.dye), x.H, x); }
 
 /* ---------- trunk ---------- */
 /** A lacing up the middle of the chest. */
@@ -439,7 +439,7 @@ const HEAVY_BODY = [null,
   },
 ];
 
-export function body(P, w, x) { (w.heavy ? HEAVY_BODY : LIGHT_BODY)[w.tier](P, hideOf(w.tier), w, x); }
+export function body(P, w, x) { (w.heavy ? HEAVY_BODY : LIGHT_BODY)[w.tier](P, hideOf(w.tier, w.dye), w, x); }
 
 /* ---------- hips: tails and tassets ride the thighs, so they part with the stride ---------- */
 /* The hanging piece on each leg, [u, y] with +u outwards: the second thing that tells the kits apart from afar. */
@@ -454,7 +454,7 @@ const TAIL = [null,
   [[-0.068, 0.99], [0.085, 0.99], [0.15, 0.6], [0.04, 0.78], [-0.055, 0.86]],
 ];
 export function hips(T, w, s, x) {
-  const m = hideOf(w.tier), cx = s * 0.095, t = w.tier, pts = TAIL[t].map(([u, v]) => [u * s, v]), soft = !w.heavy && (t === 3 || t === 6);
+  const m = hideOf(w.tier, w.dye), cx = s * 0.095, t = w.tier, pts = TAIL[t].map(([u, v]) => [u * s, v]), soft = !w.heavy && (t === 3 || t === 6);
   const front = (u, v, q) => [cx + u, v, (w.heavy ? 0.135 : 0.118) - Math.abs(u) * 0.28 + (0.99 - v) * 0.11 + q];
   const rear = (u, v, q) => [cx + u, v, -0.112 + Math.abs(u) * 0.25 - (0.99 - v) * 0.11 - q];
   const col = t === 3 ? (w.heavy ? m.fur2 : m.fur) : w.heavy ? m.hide : m.alt;
@@ -471,7 +471,7 @@ export function hips(T, w, s, x) {
 
 /* ---------- shoulders and arms ---------- */
 export function arm(U, F, w, s, ax, x, gloved) {
-  const m = hideOf(w.tier), Y = x.SHOULDER_Y, E = Y - x.ELBOW, t = w.tier, k = x.female ? 0.9 : 1;
+  const m = hideOf(w.tier, w.dye), Y = x.SHOULDER_Y, E = Y - x.ELBOW, t = w.tier, k = x.female ? 0.9 : 1;
   const flat = (pts, th, col, y, z, o = {}) => piece(U, pts.map(([u, v]) => [u * s * k, v]), (u, v, q) => [ax + u, y + v, z + q], th, col, m.edge, o);
   /* a flap lying over the top of the shoulder, rising (lift > 0) or falling towards the outside */
   const roof = (pts, col, y, lift, th = 0.016, o = {}) => piece(U, pts.map(([u, v]) => [u * s * k, v * k]), (u, v, q) => [ax + u, y + u * s * lift + q - v * v * 1.4, v], th, col, m.edge, { ...o, centre: o.centre && [o.centre[0] * s * k, o.centre[1] * k] });
@@ -541,7 +541,7 @@ export function arm(U, F, w, s, ax, x, gloved) {
 
 /** Vambraces. Light ones go over the bare glove figure.js has drawn; heavy ones bring their own fist. */
 export function hands(F, g, s, ax, x) {
-  const m = hideOf(g.tier), t = g.tier, E = x.SHOULDER_Y - x.ELBOW, k = x.female ? 0.9 : 1;
+  const m = hideOf(g.tier, g.dye), t = g.tier, E = x.SHOULDER_Y - x.ELBOW, k = x.female ? 0.9 : 1;
   const r = g.heavy ? 0.066 : 0.055;
   loft(F, [[E - 0.232, 0.038 * k, 0.04 * k, 0.004, ax], [E - 0.06, r * k, (r + 0.003) * k, 0, ax]], t === 3 ? m.hide : m.alt, TAN, 8);
   for (const y of [-0.085, -0.195]) loft(F, [[E + y - 0.012, (r + (y + 0.06) * 0.11 + 0.005) * k, (r + (y + 0.06) * 0.11 + 0.008) * k, 0, ax], [E + y + 0.012, (r + (y + 0.06) * 0.11 + 0.006) * k, (r + (y + 0.06) * 0.11 + 0.009) * k, 0, ax]], m.strap, [0.9, 0, 0.06], 8);
@@ -566,7 +566,7 @@ export function hands(F, g, s, ax, x) {
 
 /* ---------- legs and feet ---------- */
 export function legs(T, S, w, s, x, k) {
-  const m = hideOf(w.tier), t = w.tier, cx = s * 0.095, Y = x.HIP_Y, K = x.HIP_Y - x.KNEE, g = w.heavy ? 0.012 : 0;
+  const m = hideOf(w.tier, w.dye), t = w.tier, cx = s * 0.095, Y = x.HIP_Y, K = x.HIP_Y - x.KNEE, g = w.heavy ? 0.012 : 0;
   const hideCol = t === 3 ? m.hide : w.heavy ? m.hide : m.alt, legSurf = w.heavy ? TAN : [0.82, 0, 0.26, 2];
   // chaps: the outer thigh and the front, bound above and below
   T.tube([[cx, Y - 0.05, 0.004, 0.087 * k + g], [cx, Y - 0.22, 0.005, 0.082 * k + g], [cx, K + 0.04, 0.003, 0.064 * k + g]], 8, hideCol, legSurf);
@@ -599,7 +599,7 @@ export function legs(T, S, w, s, x, k) {
   if (t === 4 || t === 5) S.spike([cx, K + 0.02, 0.08], [cx, K + 0.065, 0.135], 0.024, m.trim);
 }
 export function feet(S, w, s, x, k) {
-  const m = hideOf(w.tier), t = w.tier, cx = s * 0.095, K = x.HIP_Y - x.KNEE, g = w.heavy ? 0.014 : 0.002, high = w.heavy ? 0.14 : 0.2;
+  const m = hideOf(w.tier, w.dye), t = w.tier, cx = s * 0.095, K = x.HIP_Y - x.KNEE, g = w.heavy ? 0.014 : 0.002, high = w.heavy ? 0.14 : 0.2;
   const col = t === 3 ? m.hide : m.alt;
   S.tube([[cx, K - high, -0.002, 0.066 * k + g], [cx, K - 0.34, 0, 0.05 * k + g], [cx, K - 0.43, 0, 0.054 * k + g]], 8, col, TAN);
   S.box(0.102 * k + g * 2, 0.064, 0.2 + g, [cx, K - 0.437, 0.04], col, TAN, null, 0.86, 0.8);
@@ -632,7 +632,7 @@ const BUCKLER = [null,
   [[0, 0.21], [0.07, 0.07], [0.15, 0.05], [0.07, -0.07], [0.02, -0.21], [-0.11, -0.04], [-0.14, 0.1], [-0.05, 0.08]],
 ];
 export function shield(P, w, ax, x) {
-  const m = hideOf(w.tier), t = w.tier, E = x.SHOULDER_Y - x.ELBOW, cx = ax - 0.09, cy = E - 0.13, z = 0.03, heavy = w.heavy;
+  const m = hideOf(w.tier, w.dye), t = w.tier, E = x.SHOULDER_Y - x.ELBOW, cx = ax - 0.09, cy = E - 0.13, z = 0.03, heavy = w.heavy;
   const k = heavy ? 1.3 : 1, tall = heavy ? 1.3 : 1, o = BUCKLER[t].map(([u, v]) => [u * k * 0.95, v * tall]);
   const at = (d) => (u, v, q) => [cx - d - q + Math.abs(u) * (heavy ? 0.22 : 0.08), cy + v, z + u];
   piece(P, o, at(0), 0.014, m.deep, m.strap, { rim: 0.01 });
@@ -662,7 +662,7 @@ const CLOAK = [null,
   { w: 0.34, len: 1.0, hem: [0.14, 0.02, -0.14, -0.42, -0.14, 0.02, 0.14] },
 ];
 export function cape(P, w, x) {
-  const m = hideOf(w.tier), t = w.tier, c = CLOAK[t], Y = x.CAPE_Y, cols = 6, rows = 5;
+  const m = hideOf(w.tier, w.dye), t = w.tier, c = CLOAK[t], Y = x.CAPE_Y, cols = 6, rows = 5;
   const at = (i, j, out = 0) => {
     const u = i / cols - 0.5, v = j / rows, half = 0.19 + v * (c.w - 0.19), f = Math.floor(i), hem = c.hem[f] + ((c.hem[f + 1] ?? c.hem[f]) - c.hem[f]) * (i - f), drop = v * (c.len + hem * v * v * v);
     return [u * half * 2, Y + 0.012 - drop, hang(u, v, i, c.len) - out];
