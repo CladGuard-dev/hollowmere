@@ -7,7 +7,7 @@ from kit import Model, keys, sheet, tube, v, wave
 
 
 def model():
-    m = Model('tallow_drowned', voxel=0.012, tris=3600, tex=512, seed=11)
+    m = Model('tallow_drowned', voxel=0.012, tris=3000, tex=512, seed=11)
     m.mat('skin', 0x0e1c1a, 0x55685a, 0xa8b898, 'skin', mottle=0x4a2c3c)
     m.mat('belly', 0x202826, 0x727c62, 0xbcc098, 'skin', mottle=0x56303c)
     m.mat('coat', 0x07100f, 0x1c2e30, 0x4a666a, 'cloth')

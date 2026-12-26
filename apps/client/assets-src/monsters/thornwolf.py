@@ -7,7 +7,7 @@ from kit import Model, keys, mirror, sheet, tube, v, wave
 
 
 def model():
-    m = Model('thornwolf', voxel=0.012, tris=3200, tex=512)
+    m = Model('thornwolf', voxel=0.012, tris=2600, tex=512)
     m.mat('fur', 0x17120f, 0x4a3d33, 0x8a765e, 'fur', flow=(0, -0.35, -1))
     m.mat('back', 0x08070a, 0x1c181d, 0x4e4454, 'fur', flow=(0, -0.3, -1))
     m.mat('belly', 0x3a2e20, 0x8a775a, 0xd0bc92, 'fur', flow=(0, -0.8, -0.5))
@@ -93,7 +93,7 @@ def model():
         way = way / np.linalg.norm(way)
         tip = at + way * length + v(0, -length * 0.3, 0)
         m.add(tube([at - way * width * 0.6, at + way * length * 0.45 + v(0, length * 0.06, 0), tip],
-                   [width * 1.8, width * 1.25, 0.002], 4, 2, flat=0.6), bone, mat, lie=True)
+                   [width * 1.8, width * 1.25, 0.002], 4, 1, flat=0.6), bone, mat, lie=True)
 
     def ring(bone, mat, centre, rx, ry, n, a0, a1, back, length, width, out=0.5):
         for i in range(n):
@@ -123,12 +123,12 @@ def model():
 
     # ---- ears: tall, cupped, torn
     for s in (-1, 1):
-        m.add(tube([(s * 0.09, 1.19, 0.6), (s * 0.135, 1.31, 0.55), (s * 0.165, 1.42, 0.47)], [0.062, 0.04, 0.003], 7, 3, flat=0.42), 'head', 'back')
-        m.add(tube([(s * 0.092, 1.2, 0.622), (s * 0.133, 1.3, 0.574), (s * 0.158, 1.385, 0.5)], [0.034, 0.022, 0.002], 6, 2, flat=0.3), 'head', 'mouth')
+        m.add(tube([(s * 0.09, 1.19, 0.6), (s * 0.135, 1.31, 0.55), (s * 0.165, 1.42, 0.47)], [0.062, 0.04, 0.003], 6, 2, flat=0.42), 'head', 'back')
+        m.add(tube([(s * 0.092, 1.2, 0.622), (s * 0.133, 1.3, 0.574), (s * 0.158, 1.385, 0.5)], [0.034, 0.022, 0.002], 4, 1, flat=0.3), 'head', 'mouth')
 
     # ---- eyes, fangs and teeth
     for s in (-1, 1):
-        m.add(tube([(s * 0.052, 1.118, 0.772), (s * 0.08, 1.134, 0.783), (s * 0.108, 1.148, 0.763)], [0.006, 0.022, 0.004], 6, 3), 'head', 'eye')
+        m.add(tube([(s * 0.052, 1.118, 0.772), (s * 0.08, 1.134, 0.783), (s * 0.108, 1.148, 0.763)], [0.006, 0.022, 0.004], 5, 2), 'head', 'eye')
         m.spike('head', 'tooth', (s * 0.047, 1.015, 0.935), (s * 0.056, 0.915, 0.958), 0.019, bend=(0, 0, 0.022))
         m.spike('jaw', 'tooth', (s * 0.033, 0.89, 0.91), (s * 0.038, 0.975, 0.93), 0.015, bend=(0, 0, 0.018))
         for i in range(5):
@@ -146,14 +146,14 @@ def model():
             x = s * (0.05 + (i % 3) * 0.028)
             h = stations[i][3] * (1.0 if (i + (s > 0)) % 3 else 0.62)
             m.add(tube([(x * 0.6, y - 0.08, z), (x * 1.7, y + h * 0.55, z - 0.03), (x * 2.3, y + h * 0.9, z - h * 0.55), (x * 2.2, y + h * 0.8, z - h * 0.95)],
-                       [0.034, 0.024, 0.012, 0.001], 4, 2), bone, 'thorn')
+                       [0.034, 0.024, 0.012, 0.001], 4, 1), bone, 'thorn')
             m.spike(bone, 'thorn', (x * 1.7, y + h * 0.55, z - 0.03), (x * 2.6, y + h * 0.66, z + 0.05), 0.011)
             if (i + (s > 0)) % 2 == 0:
                 a, b = v(x * 1.5, y + 0.02, z - 0.03), v(x * 4.4, y + 0.07, z - 0.17)
                 side = v(0, 0.012, 0.055)
                 m.add(sheet([[a, a], [(a + b) / 2 - side, (a + b) / 2 + side], [b, b + v(0.001, 0, 0)]]), bone, 'leafy')
     for s in (-1, 1):
-        m.add(tube([(s * 0.19, 1.0, 0.3), (s * 0.3, 0.96, 0.12), (s * 0.31, 0.83, -0.02), (s * 0.22, 0.74, -0.14)], [0.02, 0.017, 0.012, 0.004], 4, 2), 'chest', 'thorn')
+        m.add(tube([(s * 0.19, 1.0, 0.3), (s * 0.3, 0.96, 0.12), (s * 0.31, 0.83, -0.02), (s * 0.22, 0.74, -0.14)], [0.02, 0.017, 0.012, 0.004], 4, 1), 'chest', 'thorn')
         for i, (y, z) in enumerate(((0.99, 0.18), (0.92, 0.07), (0.84, -0.01))):
             m.spike('chest', 'thorn', (s * 0.3, y, z), (s * 0.41, y + 0.04 - i * 0.02, z - 0.04), 0.012)
 

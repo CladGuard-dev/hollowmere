@@ -59,7 +59,9 @@ function animate(root, clips) {
     const a = actions[clip.name] = mixer.clipAction(clip);
     if (ONCE[clip.name]) { a.loop = THREE.LoopOnce; a.clampWhenFinished = true; }
   }
-  let now = null, struck = 0;
+  const meshes = [];
+  root.traverse((o) => { if (o.isMesh) meshes.push(o); });
+  let now = null, struck = 0, throwing = true;
   function play(name, fade = 0.18) {
     if (now === name) return;
     const next = actions[name], last = actions[now];
@@ -81,6 +83,9 @@ function animate(root, clips) {
       }
       mixer.update(dt);
     },
+    /* a boned shadow is skinned a second time, so only those close to you throw one; the rest keep
+       the soft patch every figure stands on */
+    shadow(on) { if (on !== throwing) { throwing = on; for (const m of meshes) m.castShadow = on; } },
     stop() { mixer.stopAllAction(); mixer.uncacheRoot(root); },
   };
 }
