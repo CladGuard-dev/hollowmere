@@ -875,9 +875,15 @@ export class Combat {
         if (this.cheb(m.x, m.y, p.x, p.y) > VIEW_DISTANCE) continue;
         now.add(m.id);
         const was = f.seen.get(m.id);
-        if (!was) add.push([m.id, m.def.key, m.x, m.y, m.hp, m.def.hitpoints]);
-        else if (was[0] !== m.x || was[1] !== m.y) move.push([m.id, m.x, m.y]);
-        f.seen.set(m.id, [m.x, m.y]);
+        // Written only on a change: this runs for every creature in view of every player, every tick.
+        if (!was) {
+          add.push([m.id, m.def.key, m.x, m.y, m.hp, m.def.hitpoints]);
+          f.seen.set(m.id, [m.x, m.y]);
+        } else if (was[0] !== m.x || was[1] !== m.y) {
+          move.push([m.id, m.x, m.y]);
+          was[0] = m.x;
+          was[1] = m.y;
+        }
       }
       for (const id of f.seen.keys()) if (!now.has(id)) {
         gone.push(id);
