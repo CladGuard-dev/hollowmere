@@ -22,5 +22,5 @@ export const BOSS_LOOK = {
   trench_regent: own(1.75, 4.3, 'It was crowned before the city sank, and it has not been told.'),
   wick_mother: own(1.45, 3.9, 'She keeps them sitting close, so nobody has to be out in the dark.'),
   bailiff_of_none: own(1.3, 3.9, 'He has a writ for every door, and he means to serve them all again.'),
-  the_scraper: own(1.3, 3.6, 'Very patient hands. He has never once cut through.'),
+  the_scraper: own(1.3, 4.3, 'Very patient hands. He has never once cut through.'),
 };
