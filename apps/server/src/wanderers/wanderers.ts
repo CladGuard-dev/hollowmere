@@ -20,6 +20,8 @@ const CROWDED = 20;
 export const TAPER_AT = 30;
 /** Farther than this from every real player and a wanderer is put away. */
 const PARK = VIEW_DISTANCE + 22;
+/** Ticks between one path search and the next. */
+const SEARCH_EVERY = 3;
 /** The director looks round this often, in ticks (about five seconds). */
 const EVERY = 8;
 
@@ -95,8 +97,8 @@ export class Wanderers {
   private readonly rng: () => number;
   private ticks = 0;
   private curve = 0;
-  /** One path search a tick at most: the only part of this that costs more than a sum. */
-  private searched = false;
+  /** Path searches are the only part of this that costs more than a sum, so no more than one every few ticks. */
+  private searchedAt = -SEARCH_EVERY;
 
   constructor(private readonly engine: GameEngine, private readonly world: World, private readonly opts: WandererOptions) {
     this.roads = new Roads(world);
@@ -115,7 +117,6 @@ export class Wanderers {
 
   step() {
     this.ticks++;
-    this.searched = false;
     if (!this.engine.players.size) {
       for (const s of this.sessions) s.body = null;
       return;
@@ -270,14 +271,14 @@ export class Wanderers {
       const hub = this.world.data.settlements.find((h) => h.name === b.hub);
       const doors = hub ? this.thingsAt(hub).doors : [];
       if (this.unseen(b.x, b.y) || doors.some((d) => d.x === b.x && d.y === b.y)) return this.end(s);
-      if (this.searched) return;
+      if (!this.maySearch()) return;
       const door = doors.length ? doors.reduce((a, c) => (dist(a, b) <= dist(c, b) ? a : c)) : null;
       const path = door && this.search(b, (x, y) => x === door.x && y === door.y);
       if (path?.length) b.path = path;
       else this.end(s);
       return;
     }
-    if (!this.searched) this.choose(s, b);
+    if (this.maySearch()) this.choose(s, b);
   }
 
   private walk(s: Session, b: Body) {
@@ -310,9 +311,12 @@ export class Wanderers {
     return best;
   }
 
+  private maySearch() {
+    return this.ticks - this.searchedAt >= SEARCH_EVERY;
+  }
   private search(from: Spot, goal: (x: number, y: number) => boolean) {
-    this.searched = true;
-    return this.world.findPath(from.x, from.y, goal, 5_000);
+    this.searchedAt = this.ticks;
+    return this.world.findPath(from.x, from.y, goal, 3_000);
   }
 
   private between(a: number, b: number) {
