@@ -3,6 +3,7 @@
 export interface Post { title: string; kind: string; date: string; image: string; alt: string; text: string; /** Last day it is shown, for events that end. */ until?: string }
 
 export const NEWS: Post[] = [
+  { title: 'A clearer sign and a kinder phone', kind: 'Fixes update', date: '2026-12-26', image: '/site/news-map.webp', alt: 'The world map of Wyrdmere around Hollowmere', text: 'The world map page shows again. A phone held sideways now keeps your pack beside the world, and on small phones the emote buttons stay clear of the chat. Our sign now reads Dark Fantasy MMORPG.' },
   { title: 'Taming, Riding and Companion', kind: 'Skills update', date: '2026-12-25', image: '/site/news-beasts.webp', alt: 'A rider on a winged drake', text: 'Three new skills. Wear a wild beast down, catch it with a tether, then saddle it and ride, or keep it at your side to fetch, light the way or fight beside you.' },
   { title: 'More to make, more to find', kind: 'Skills update', date: '2026-12-25', image: '/site/news-skills.webp', alt: 'A woodcutter beside dark trees in the Deepwild', text: 'Creatures now leave meat to cook, farms grow herbs, and there are new foods, elixirs and gear. The best trees, rocks and fishing spots are far into the Deepwild, where other players can attack you.' },
   { title: 'Emotes', kind: 'Playability update', date: '2026-12-25', image: '/site/news-emotes.webp', alt: 'An adventurer holding up a lantern', text: 'Thirteen emotes, from a tip of the hat to a lantern swept through the dark. Some are open from the start and others you earn.' },
