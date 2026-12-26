@@ -82,7 +82,7 @@ gear('bailiffs_coat', "Bailiff's coat", 'hide', 'voidhide', 'body',
 const dagger = BASELINE.shortsword;
 gear('scrapers_knife', "Scraper's knife", 'metal', 'voidalloy', 'dagger',
   { slot: 'weapon', style: 'melee', requires: [{ skill: 'attack', level: 85 }, { skill: 'strength', level: 80 }], accuracy: at(dagger.accuracy * 1.3), strength: at(dagger.strength * 0.72), speedTicks: 3, weaponType: 'dagger' },
-  [['scraper_edge', 1], ['pumice_stone', 10], ['voidalloy_bar', 6]], 'smithing', 88, 32_000);
+  [['scraper_edge', 1], ['pumice_stone', 10], ['voidalloy_bar', 6]], 'smithing', 88, 32_000, '#9aa2ac');
 
 export const palehytheItems = items;
 export const palehytheRecipes = recipes;

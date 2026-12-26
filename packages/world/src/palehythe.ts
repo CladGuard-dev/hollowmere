@@ -24,7 +24,7 @@ export const PALEHYTHE_LAIRS = [
 ] as const;
 
 export type PalehytheNpc = 'ferrywoman' | 'chandler' | 'bellman' | 'limner';
-export interface PalehytheThing { x: number; y: number; t: string; k?: string; name?: string; face?: number; home?: string }
+export interface PalehytheThing { x: number; y: number; t: string; k?: string; name?: string; face?: number; home?: string; d?: string; s?: number; low?: number; roof?: number }
 
 export type PalehytheCreature = 'tallow_drowned' | 'wick_crawler' | 'blank_townsman' | 'ledger_hound' | 'pumice_scribe' | 'erased_shade';
 
@@ -89,8 +89,9 @@ export function planPalehythe(): { tiles: Uint8Array; things: PalehytheThing[]; 
     // a breach in one side wall, so none is a trap to fight in
     set(hash(seed, 1, 7) > 0.5 ? x0 : x1, y0 + 2, T.FLOOR);
     put(mid + 1, dy + step, 'hythe', { k: 'board' });
-    // what is left of the back gable, two empty windows looking down on the street
-    put(mid, door === 's' ? y0 : y1, 'hythe', { k: 'gable' });
+    // the standing shell of the house, drawn as one piece from its middle; the two beside the square's south
+    // side are kept low, so they never stand between the player and the Bailiff
+    put(mid, y0 + 3, 'hythe', { k: 'shell', d: door, s: hash(seed, 1, 7) > 0.5 ? -1 : 1, low: door === 'n' && (x0 === 58 || x0 === 78) ? 1 : 0, roof: seed % 3 });
     if (hash(seed, 2, 7) > 0.4) put(x0 + 1, y0 + 1, hash(seed, 3, 7) > 0.5 ? 'crates' : 'barrels');
   };
   for (const [i, x] of [38, 48, 58, 78, 88].entries()) house(x, 68, 7, 6, 's', i);
@@ -133,6 +134,8 @@ export function planPalehythe(): { tiles: Uint8Array; things: PalehytheThing[]; 
   shoreThing(116, 110, 'hulk', 0.5);
   shoreThing(129, 112, 'hulk', 2.4);
   shoreThing(134, 122, 'hulk', 1.1);
+  shoreThing(150, 97, 'hulk', 0.7);
+  shoreThing(145, 87, 'hulk', 2.0);
   for (const [x, y, f] of [[113, 119, 0.3], [130, 118, -0.4], [119, 106, 0], [126, 107, 0.2], [110, 108, 1.2]] as const) shoreThing(x, y, 'rack', f);
   for (const [x, y] of [[117, 115], [127, 116], [122, 108]] as const) shoreThing(x, y, 'vat');
   for (const [x, y] of [[118, 121], [126, 121], [116, 117], [128, 119], [120, 111], [125, 111]] as const) shoreThing(x, y, 'candle');

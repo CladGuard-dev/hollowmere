@@ -891,9 +891,21 @@ const SIGIL = [null,
       for (const side of [-0.011, 0.091]) P.tube([[cx + side - 0.04, cy + a[1], 0.04 + a[0], 0.0035], [cx + side - 0.04, cy + b[1], 0.04 + b[0], 0.0015]], 3, m.glow, GLOW(0.8));
   },
 ];
+/** The Wickman's lantern, hung by its ring from the left hand: a smoked iron cage round a tall wick-flame. */
+function lantern(P, x, y) {
+  const iron = 0x2c2824, brass = 0x8a6a2c, IRON = [0.55, 0.4, 0.14];
+  P.tube([[x, y + 0.34, 0.03, 0.012], [x, y + 0.24, 0.03, 0.012]], 5, iron, IRON);
+  P.tube([[x, y + 0.25, 0.03, 0.035], [x, y + 0.2, 0.03, 0.105], [x, y + 0.17, 0.03, 0.115]], 6, brass, IRON);
+  for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2, px = x + Math.cos(a) * 0.095, pz = 0.03 + Math.sin(a) * 0.095; P.tube([[px, y + 0.18, pz, 0.01], [px, y - 0.09, pz, 0.01]], 4, iron, IRON); }
+  P.tube([[x, y - 0.08, 0.03, 0.115], [x, y - 0.14, 0.03, 0.08]], 6, brass, IRON);
+  P.tube([[x, y - 0.08, 0.03, 0.04], [x, y + 0.02, 0.03, 0.035]], 6, 0xc4b488, [0.6, 0, 0.1]);
+  P.tube([[x, y + 0.02, 0.03, 0.045], [x, y + 0.07, 0.03, 0.055], [x, y + 0.17, 0.03, 0.003]], 6, 0xffa030, GLOW(3));
+}
+
 export function shield(P, w, ax, x) {
   const E = x.SHOULDER_Y - x.ELBOW, m = fabricOf(w.tier, w.dye);
-  if (w.heavy) SIGIL[w.tier](P, m, ax - 0.115, E - 0.17);
+  if (w.dye) lantern(P, ax - 0.15, E - 0.34);
+  else if (w.heavy) SIGIL[w.tier](P, m, ax - 0.115, E - 0.17);
   else BOOK[w.tier](P, m, ax - 0.085, E - 0.22);
 }
 

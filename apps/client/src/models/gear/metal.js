@@ -5,7 +5,7 @@
 // head height, body table, helpers). w = { heavy, tier }; colours come from tiers.js, not from the item dye.
 import { metalOf } from './tiers.js';
 import { STEEL, EDGE, DEEP, WRAP, RAG, OCT, rivet, loft, band, bevel, faceZ, faceX, faceY, ngon } from './forge.js';
-import { CLOTH, HIDE, MAIL, GLOW, tone } from '../kit.js';
+import { CLOTH, HIDE, MAIL, GLOW, tone, recolour } from '../kit.js';
 import { drape, capeCollar, hang } from './cape.js';
 
 const SLIT = 0x0c0a09;
@@ -735,7 +735,7 @@ const BUCKLER = [null,
 
 /** `ax` is the forearm's centre line (the left arm's x). */
 export function shield(P, w, ax, x) {
-  const E = x.SHOULDER_Y - x.ELBOW, cx = ax - (w.heavy ? 0.112 : 0.095), cy = E - 0.14, m = metalOf(w.tier); // heavy boards sit clear of the cuffs
+  const E = x.SHOULDER_Y - x.ELBOW, cx = ax - (w.heavy ? 0.112 : 0.095), cy = E - 0.14, m = recolour(metalOf(w.tier), w.dye); // heavy boards sit clear of the cuffs
   (w.heavy ? KITE : BUCKLER)[w.tier](P, m, cx, cy);
 }
 

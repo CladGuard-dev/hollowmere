@@ -17,7 +17,7 @@ export const tone = (hex, k) => dye(hex, k, 1);
 const light = (h) => 0.3 * ((h >> 16) & 255) + 0.59 * ((h >> 8) & 255) + 0.11 * (h & 255);
 export function recolour(look, to) {
   if (!to) return look;
-  const out = {}, mid = light(look.hide ?? look.cloth ?? to) || 1;
+  const out = {}, mid = light(look.hide ?? look.cloth ?? look.plate ?? to) || 1;
   for (const [k, v] of Object.entries(look)) out[k] = typeof v !== 'number' ? v : k === 'trim' || k === 'edge' ? 0x7a6434 : (k === 'glow' && v ? tone(to, 1.5) : tone(to, Math.max(0.35, Math.min(1.5, light(v) / mid))));
   return out;
 }

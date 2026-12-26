@@ -13,6 +13,7 @@ const EXAMINE: Record<string, string> = {
   desk: 'A sloped desk, a curved knife, and shavings ankle deep.',
   gable: 'The end of a house. The windows look out on the street and in on nothing.',
   rack: 'Wicks hung in a row to set. Some of them are plaited from something like hair.',
+  shell: 'A house with no roof left to speak of. The boards beside the door are bare.',
   table: 'A long table worn pale in the middle, and tools laid out in order.',
 };
 

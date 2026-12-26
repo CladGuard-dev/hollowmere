@@ -3,7 +3,7 @@ import './crash-report.js'; // first, so that it also hears the others fail
 import{makeFollower,routeOn}from'./motion.js';
 import{AIM,DOOR_AIM,nearestOnScreen,reachAt}from'./tap-assist.js';
 import { courtyardOf, inCourtyard, World, deepwildLevel, WORLD_W, WORLD_H, WORLD_VERSION, fairLayout } from '@hollowmere/world';
-import { raiseSovereign, SOVEREIGN_NAME } from '@hollowmere/world';
+import { raiseSovereign, SOVEREIGN_NAME, inPalehythe } from '@hollowmere/world';
 import { sovereignModels } from './models/sovereign.js';
 import { showFinale } from './finale-ui.js';
 import worldUrl from '@hollowmere/world/world.bin?url';
@@ -1485,7 +1485,8 @@ terrainMat.color.setScalar(1.6); /* the grain averages a shade under white */
 groundDetail(terrainMat);
 const objOn=(x,y)=>inb(x,y)?obj[id(x,y)]:null;
 const burn=(x,z)=>scorch(x,z,WG.deepwildY,vn);
-const ground=makeGround(THREE,{burn,W,H,tl,objAt:objOn,regionAt:(x,y)=>WG.region[clampi(Math.floor(y),0,H-1)*W+clampi(Math.floor(x),0,W-1)],deepwildY:WG.deepwildY,hFine,vn});
+const ground=makeGround(THREE,{burn,W,H,tl,objAt:objOn,/* Palehythe is painted and grassed as ash country, grey and cold, whatever country it counts as */
+  regionAt:(x,y)=>inPalehythe(x,y)?6:WG.region[clampi(Math.floor(y),0,H-1)*W+clampi(Math.floor(x),0,W-1)],deepwildY:WG.deepwildY,hFine,vn});
 /* everything that grows or lies about, baked a chunk at a time */
 const natMat=VC({roughness:.95,flatShading:true,side:THREE.DoubleSide});cutaway(natMat);
 const winMat=new THREE.MeshStandardMaterial({color:lin(0x20160c),emissive:lin(0xffa24a),emissiveIntensity:.9,roughness:.2,metalness:.3});
@@ -1602,7 +1603,7 @@ const props=townProps({mats:{plain:stdVC},hash,hW,tl,obj,W,pigment,barrel:arch.b
 const hallArt=hallModels({mats:{plain:stdVC,ember:emberMat},hash,tl,obj,W,houses:HOUSES});
 /* the Sovereign Hall (models/sovereign.js) and the closing scene of the last quest (finale-ui.js) */
 const sovereignArt=sovereignModels({THREE,std,glow,addM,lin});
-const paleArt=palehytheModels({THREE,std,glow,addM,lin});
+const paleArt=palehytheModels({THREE,std,glow,addM,lin,mk,woodMat,stoneMat});
 if(sovereign)scene.add(sovereignArt.floor(sovereign,hW));
 let finaleScene=null;
 function closingScene(p){
@@ -2714,7 +2715,7 @@ function drawMini(){needle.style.transform=`rotate(${yaw}rad)`;mg.clearRect(0,0,
 /* input: tap to act, drag to orbit, pinch or wheel to zoom */
 const hint=$('hint');let hintT=0;
 function setHint(t){hint.textContent=t;clearTimeout(hintT);hintT=setTimeout(()=>hint.textContent='',1800)}
-function label(o){if(o.t==='sanct')return{breach:`Climb down the ${o.name} breach`,ascend:'Climb back up',ward:'Light the ward',door:'Pass the warded door',forge:'Forge a Relicblade'}[o.k]||'Examine';if(o.t==='hythe')return{out:'Take the boat to Palehythe',back:'Take the boat back',board:'Read the name board',hulk:'Examine the wreck',candle:'Examine the candle',vat:'Examine the vat',frame:'Examine the frame',desk:'Examine the desk',gable:'Examine the gable',rack:'Examine the rack',table:'Examine the work table'}[o.k];if(o.t==='sovereign')return{door:'Pass through the great door',lectern:'Read the lectern',pillar:'Examine the pillar',brazier:'Examine the brazier'}[o.k];if(o.t==='revel')return{chest:'Open the Revel Chest',lever:'The party lever',stage:'The bards\' stage',table:'A feast table',keg:'A keg of cider'}[o.k]||'Examine';if(o.t==='tree')return`Chop ${TREE_N[o.k]||o.k}`;if(o.t==='rock')return`Mine ${ROCK_N[o.k]||o.k}`;if(o.t==='spot')return`Fish ${SPOT_N[o.k]||o.k}`;if(o.t==='npc')return`Talk to ${npcName(o)}`;
+function label(o){if(o.t==='sanct')return{breach:`Climb down the ${o.name} breach`,ascend:'Climb back up',ward:'Light the ward',door:'Pass the warded door',forge:'Forge a Relicblade'}[o.k]||'Examine';if(o.t==='hythe')return{out:'Take the boat to Palehythe',back:'Take the boat back',board:'Read the name board',hulk:'Examine the wreck',candle:'Examine the candle',vat:'Examine the vat',frame:'Examine the frame',desk:'Examine the desk',gable:'Examine the gable',rack:'Examine the rack',table:'Examine the work table',shell:'Examine the house'}[o.k];if(o.t==='sovereign')return{door:'Pass through the great door',lectern:'Read the lectern',pillar:'Examine the pillar',brazier:'Examine the brazier'}[o.k];if(o.t==='revel')return{chest:'Open the Revel Chest',lever:'The party lever',stage:'The bards\' stage',table:'A feast table',keg:'A keg of cider'}[o.k]||'Examine';if(o.t==='tree')return`Chop ${TREE_N[o.k]||o.k}`;if(o.t==='rock')return`Mine ${ROCK_N[o.k]||o.k}`;if(o.t==='spot')return`Fish ${SPOT_N[o.k]||o.k}`;if(o.t==='npc')return`Talk to ${npcName(o)}`;
   if(o.t==='shrine')return`Use ${o.k} shrine`;
   if(o.t==='herb')return`Pick ${NODES.get(o.k+'_herb')?.name.toLowerCase()||'herbs'}`;
   if(o.t==='works'){const u=unlockMap.get(o.k);return u?({station:'Use',bank:'Open',passage:'Go through',claim:'Take from'})[u.kind]+u.label.replace(/^The/,' the'):'Examine'}

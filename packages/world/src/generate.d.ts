@@ -15,7 +15,7 @@ export interface Settlement {
  * (only `t` and `k`) are single frozen instances shared by every tile holding that kind: replace an
  * entry, never edit it.
  */
-export interface WorldObject { t: string; k?: string; name?: string; home?: string; face?: number; lit?: boolean; look?: number; core?: number; ex?: number; master?: string }
+export interface WorldObject { t: string; k?: string; name?: string; home?: string; face?: number; lit?: boolean; look?: number; core?: number; ex?: number; master?: string; d?: string; s?: number; low?: number; roof?: number }
 /** [x0, y0, x1, y1, roofColour, kind] */
 export type House = [number, number, number, number, number, string];
 export interface GeneratedWorld {

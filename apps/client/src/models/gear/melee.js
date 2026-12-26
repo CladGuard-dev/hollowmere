@@ -265,6 +265,27 @@ const AXE = [null,
 ];
 
 export const MELEE_PIECES = ['dagger', 'shortsword', 'longsword', 'mace', 'battleaxe', 'twohander'];
+/** The Scraper's knife: a long hooked flaying blade, far broader than any dagger, on a wrapped two-grip haft. */
+export function scraperKnifeGeo() {
+  const P = pack([0, 0, 0], 0.07), wood = 0x241810, brass = 0x8a7030, dark = 0x6a7078, steel = 0x9aa2ac, edge = 0xdce0e6;
+  P.tube([[0, -0.14, 0, 0.028], [0, 0.07, 0, 0.026]], 7, wood, [0.9, 0, 0.06]);
+  for (const y of [-0.14, -0.04, 0.07]) P.tube([[0, y - 0.012, 0, 0.036], [0, y + 0.012, 0, 0.036]], 7, brass, [0.45, 0.45, 0.15]);
+  // spine and belly of the blade in the x-y plane, sweeping out and hooking back
+  const spine = [[-0.02, 0.09], [-0.035, 0.26], [-0.025, 0.43], [0.03, 0.57], [0.13, 0.66], [0.25, 0.64]];
+  const belly = [[0.05, 0.09], [0.13, 0.22], [0.17, 0.37], [0.19, 0.49], [0.22, 0.57], [0.25, 0.64]];
+  for (let i = 0; i < 5; i++) for (const z of [-1, 1]) {
+    const a = [...spine[i], z * 0.014], b = [...belly[i], 0.002 * z], c = [...belly[i + 1], 0.002 * z], d = [...spine[i + 1], z * 0.014];
+    const col = i % 2 ? steel : dark;
+    if (z > 0) { P.tri(a, b, c, col, [0.5, 0.42, 0.14]); P.tri(a, c, d, col, [0.5, 0.42, 0.14]); }
+    else { P.tri(a, c, b, col, [0.5, 0.42, 0.14]); P.tri(a, d, c, col, [0.5, 0.42, 0.14]); }
+  }
+  for (let i = 0; i < 5; i++) {
+    P.tube([[...belly[i], 0, 0.011], [...belly[i + 1], 0, 0.009]], 4, edge, [0.35, 0.5, 0.25]);
+    P.tube([[...spine[i], 0, 0.018], [...spine[i + 1], 0, 0.012]], 4, dark, [0.5, 0.42, 0.14]);
+  }
+  return P.build();
+}
+
 /** The geometry of a melee weapon, or null if `piece` is not one. */
 export function meleeGeo(piece, tier) {
   if (!MELEE_PIECES.includes(piece)) return null;
