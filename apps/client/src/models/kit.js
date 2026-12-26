@@ -67,7 +67,7 @@ const PAINT = `#include <color_fragment>
     float skin = abs(vSurf.x - 0.7) < 0.004 && vSurf.y < 0.01 ? 0.35 : 1.0, metal = step(0.1, vSurf.y);
     float cloth = step(0.9, vSurf.x) * (1.0 - metal);
     float broad = hmNoise(vPaint * vec3(24.0, 15.0, 24.0)) - 0.5, fine = hmNoise(vPaint * vec3(80.0, 34.0, 80.0)) - 0.5;
-    diffuseColor.rgb *= 1.0 + (broad * mix(0.6, 0.22, cloth) + fine * 0.36) * (skin < 1.0 ? 0.2 : 1.0);
+    diffuseColor.rgb *= 1.0 + (broad * mix(0.6, 0.22, cloth) + fine * 0.36) * (skin < 1.0 ? 0.07 : 1.0);
     float grime = smoothstep(0.55, 0.8, hmNoise(vPaint * 9.0 + 3.7)) * (skin < 1.0 ? 0.0 : mix(0.5, 0.3, cloth));
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.55, 0.42, 0.3), grime);
     float nick = smoothstep(0.85, 0.94, hmNoise(vPaint * vec3(110.0, 44.0, 110.0))) * metal;

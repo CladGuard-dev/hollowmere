@@ -81,8 +81,9 @@ def helm():
     P.add('edge', shell(jaw, 0.0, 0.008, band(0.018, 0.038)), 0.003)
     for s in (-1, 1):
         P.cut(ell((s * 0.047, 0.165, 0.108), (0.038, 0.0095, 0.036), (0, s * 0.3, s * 0.12)), 0.002, 'deep')
-        for x in (0.02, 0.042):
-            P.cut(ell((s * x, 0.078, 0.118), (0.0055, 0.022, 0.04)), 0.001, 'deep')
+        for x in (0.018, 0.033):
+            xs = s * x + np.array([-0.0032, 0.0, 0.0032])
+            P.decal('deep', np.stack([np.broadcast_to(xs, (5, 3)), np.broadcast_to(np.linspace(0.062, 0.096, 5)[:, None], (5, 3))], 2), np.full((5, 3), 0.3), 0.001)
         rivet(P, (s * 0.106, 0.165, 0.028), 0.017, 'edge')
         for y, z in ((0.24, 0.075), (0.205, -0.1), (0.07, 0.072)):
             rivet(P, (s * 0.07, y, z), 0.0085)
@@ -103,16 +104,24 @@ def cuirass(female):
             b = np.minimum(b, d(p))
         ridge = np.exp(-(p[:, 0] / 0.022) ** 2) * 0.014 * smooth(1.06, 1.16, p[:, 1])
         swell = 0.012 * np.exp(-((p[:, 1] - 1.31) / 0.09) ** 2)
+        for sx in (-1, 1):
+            b = np.minimum(b, cone((sx * 0.045, 1.53, -0.03), 0.04, (sx * 0.17, 1.462, -0.014), 0.036)(p))
         return b - ridge - swell
 
     holes = [ell((s * (0.245 if not female else 0.205), 1.405, 0.0), (0.078, 0.102, 0.11)) for s in (-1, 1)]
     armholes = lambda p: -np.minimum(holes[0](p), holes[1](p))
-    plate(P, keel, 0.008, 0.016, both(band(1.075, 1.485), armholes))
+    throat = lambda p: (0.066 if female else 0.075) - np.hypot(p[:, 0], p[:, 2])
+    plate(P, keel, 0.008, 0.016, both(band(1.075, 1.515), armholes, throat))
     # gorget
-    neck = cone((0, 1.44, -0.008), 0.095 if not female else 0.08, (0, 1.6, -0.008), 0.056 if not female else 0.048)
-    plate(P, neck, 0.004, 0.012, band(1.475, 1.575))
+    neck = cone((0, 1.44, -0.008), 0.11 if not female else 0.094, (0, 1.6, -0.008), 0.052 if not female else 0.045)
+    plate(P, neck, 0.004, 0.012, band(1.455, 1.575))
+    P.add('plate', shell(keel, -0.008, 0.02, band(1.02, 1.13)), 0.002)
     # waist: a broad belt plate and three lames, each lapping the one below
     waist = tbl[1]
+    under = rings([[0.86, waist[1] + 0.05, waist[2] + 0.042, 0], [1.1, waist[1] + 0.006, waist[2] + 0.006, 0]])
+    P.add('plate', shell(under, -0.006, 0.014, band(0.9, 1.09)), 0.002)
+    seat = rings([[0.8, waist[1] + 0.05, waist[2] + 0.05, 0], [0.93, waist[1] + 0.056, waist[2] + 0.05, 0]])
+    plate(P, seat, 0.012, 0.011, both(band(0.83, 0.915), side(2, 1, -0.02)))
     for i in range(3):
         y1 = 1.085 - i * 0.063
         base = rings([[0.86, waist[1] + 0.052, waist[2] + 0.044, 0], [1.1, waist[1] + 0.008, waist[2] + 0.008, 0]])
@@ -185,7 +194,7 @@ def cuisse():
     """Thigh plate, with a pointed tasset hanging over the front of the hip."""
     P = Part(0.0048, 1400, 240)
     thigh = cone((0, HIP + 0.01, 0), 0.075, (0, KNEE_Y, 0.002), 0.056)
-    plate(P, thigh, 0.006, 0.013, band(0.525, 0.82))
+    plate(P, thigh, 0.006, 0.013, band(0.525, 0.875))
     hang = cone((0, 0.99, 0.0), 0.096, (0, 0.6, 0.008), 0.078)
     shield = lambda p: np.maximum(p[:, 1] - 0.92, (0.71 + np.abs(p[:, 0] - 0.012) * 0.9) - p[:, 1])
     plate(P, hang, 0.004, 0.012, shield, lip=side(2, -1, 0.005))

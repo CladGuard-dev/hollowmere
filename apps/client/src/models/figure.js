@@ -52,7 +52,7 @@ const edge = (f, s, b) => (a) => { const t = Math.abs(a) / (Math.PI / 2); return
 function paints(c, over = {}) {
   const skin = dye(c.skin ?? 0xc98d6c, 0.89, 0.92), hair = dye(c.hair ?? 0x3a2416, 0.78, 0.75);
   const flush = ((Math.min(255, ((skin >> 16) & 255) * 0.99) & 255) << 16) | ((((skin >> 8) & 255) * 0.9) << 8) | ((skin & 255) * 0.89);
-  const rose = (Math.min(255, ((skin >> 16) & 255) * 0.96) << 16) | (((((skin >> 8) & 255) * 0.79) | 0) << 8) | (((skin & 255) * 0.8) | 0);
+  const rose = (Math.min(255, ((skin >> 16) & 255) * 0.93) << 16) | (((((skin >> 8) & 255) * 0.76) | 0) << 8) | (((skin & 255) * 0.76) | 0);
   const base = {
     skin: [skin, SKIN], flush: [flush, SKIN], lip: [c.female ? rose : tone(flush, 0.86), SKIN], brow: [tone(hair, 0.7), FUR], white: [0x8f8880, SKIN], iris: [0x3a2414, HORN],
     hair: [hair, FUR], boot: [BOOT, HIDE], trim: [tone(BOOT, 1.45), HIDE], sole: [DARK, HIDE], ...over,
@@ -191,14 +191,15 @@ function trunk(P, c, tbl, cloth, W, x) {
   if (!b) {
     const hem = tone(cloth, 0.68), longer = c.robe ? 0.82 : female && !c.pants ? 0.74 : 0.79;
     const dressed = c.cloak || c.furCollar || c.pack || c.tabard;
+    const townsfolk = !!c.outfit; // the shoulder piece is the player's: townsfolk keep a plain collar
     if (c.detail) {
       sculpt(P, `skirt_${sex}`, paints(c, { shirt: [cloth, CLOTH], trim: [tone(cloth, 1.18), CLOTH] }), { lite });
-      if (!dressed) sculpt(P, `yoke_${sex}`, paints(c, { leather: [tone(LEATHER, 0.72), HIDE], trim: [0x54402e, HIDE] }), { lite });
+      if (!dressed && !townsfolk) sculpt(P, `yoke_${sex}`, paints(c, { leather: [tone(LEATHER, 0.72), HIDE], trim: [0x54402e, HIDE] }), { lite });
     } else skirt(P, tbl, cloth, CLOTH, longer, female ? 0.045 : 0.03, 0, hem);
     // open collar and lacing
     if (!c.detail) P.tri([-0.036, 1.512, front(tbl, 1.512) + 0.006], [0.036, 1.512, front(tbl, 1.512) + 0.006], [0, 1.415, front(tbl, 1.415) + 0.006], tone(skin, 0.82), SKIN, [0, 1.45, 0]);
     if (!c.detail) for (const s of [-1, 1]) P.box(0.022, 0.12, 0.014, [s * 0.026, 1.465, front(tbl, 1.465) + (c.detail ? 0.011 : 0.006)], hem, CLOTH, [-0.3, 0, -s * 0.38]);
-    if (!c.detail || dressed) P.tube([[0, 1.515, -0.004, 0.092, 0.078], [0, 1.555, -0.004, 0.066, 0.066]], OCT, hem, CLOTH, { capA: false, capB: false });
+    if (!c.detail || dressed || townsfolk) P.tube([[0, 1.515, -0.004, 0.092, 0.078], [0, 1.555, -0.004, 0.066, 0.066]], OCT, hem, CLOTH, { capA: false, capB: false });
     belt(P, tbl, LEATHER, 0);
     P.box(0.07, 0.085, 0.055, [female ? 0.135 : 0.13, 0.93, 0.085], tone(LEATHER, 1.15), HIDE, [0, 0.55, 0]);
     if (c.outfit !== 'smith' && !c.apron && !c.robe) strap(P, tbl, tone(LEATHER, 0.9), 0);

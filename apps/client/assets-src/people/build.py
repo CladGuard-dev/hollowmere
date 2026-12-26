@@ -105,6 +105,11 @@ class Part:
         self.voxel, self.tris, self.lite = voxel, tris, lite
         self.solids, self.cuts, self.disps, self.painters = [], [], [], []
         self.extra = []
+        self.decals = []
+
+    def decal(self, zone, pts, shade, lift=0.0006, far=0.22):
+        """A crisp painted patch laid on the front of the surface. pts is [rows][columns] of (x, y)."""
+        self.decals.append((Z[zone], np.asarray(pts, float), np.asarray(shade, float), lift, far))
 
     def add(self, zone, shape, k=0.012):
         self.solids.append((Z[zone], shape, k))
@@ -143,7 +148,56 @@ class Part:
         def sample(p):
             return map_coordinates(field, ((p - lo) / h).T, order=1, mode='nearest')
 
-        return [self._mesh(verts, faces, sample, n) for n in (int(self.tris * 0.65), self.lite // 2)]
+        def normal(p):
+            return unit(np.stack([sample(p + d) - sample(p - d) for d in np.eye(3) * h], 1))
+
+        seated = []                                   # rivets and studs are pressed into whatever they are fixed to
+        for zone, c, r, t in self.extra:
+            q = c[None, :].copy()
+            for _ in range(10):
+                q -= normal(q) * np.clip(sample(q), -0.006, 0.006)[:, None]
+            if np.linalg.norm(q[0] - c) < 0.05:
+                seated.append((zone, q[0] + normal(q)[0] * r.min() * 0.15, r, t))
+        self.extra = seated
+        meshes = [self._mesh(verts, faces, sample, n) for n in (int(self.tris * 0.65), self.lite // 2)]
+        return [self._lay(m, sample, normal, step) for m, step in zip(meshes, (1, 2))]
+
+    def _lay(self, mesh, sample, normal, step):
+        V, N, F, zones, shade = [[a] for a in mesh]
+        off = len(mesh[0])
+        for zone, pts, sh, lift, far in self.decals:
+            cols = list(range(0, pts.shape[1], step))
+            if cols[-1] != pts.shape[1] - 1:
+                cols.append(pts.shape[1] - 1)
+            pts, sh = pts[:, cols], sh[:, cols]
+            rows, n = pts.shape[:2]
+            flat = pts.reshape(-1, 2)
+            z = np.full(len(flat), far)
+            todo = np.ones(len(flat), bool)
+            for _ in range(int(far * 2 / 0.001)):
+                if not todo.any():
+                    break
+                d = sample(np.column_stack([flat[todo], z[todo]]))
+                idx = np.flatnonzero(todo)
+                z[idx] -= np.clip(d * 0.5, 0, 0.004) + 0.0002
+                todo[idx[d <= 0.0002]] = False
+                todo[z < -0.05] = False
+            P3 = np.column_stack([flat, z])
+            nrm = normal(P3)
+            P3 = P3 + nrm * lift
+            tris = []
+            for r in range(rows - 1):
+                for c in range(n - 1):
+                    a, b, d, e = r * n + c, r * n + c + 1, (r + 1) * n + c, (r + 1) * n + c + 1
+                    tris += [(a, b, e), (a, e, d)]
+            tris = np.array(tris)
+            face = np.cross(P3[tris[:, 1]] - P3[tris[:, 0]], P3[tris[:, 2]] - P3[tris[:, 0]])
+            wrong = np.sum(face * nrm[tris[:, 0]], 1) < 0
+            tris[wrong] = tris[wrong][:, ::-1]
+            V.append(P3), N.append(nrm), F.append(tris + off), zones.append(np.full(len(P3), zone)), shade.append(sh.reshape(-1))
+            off += len(P3)
+        return tuple(map(np.concatenate, (V, N, F, zones, shade)))
+
 
     def _mesh(self, verts, faces, sample, target):
         V, F = fast_simplification.simplify(verts, faces, max(0.0, 1 - target / len(faces)), agg=4)
@@ -203,72 +257,108 @@ def icosphere(c, r, sub):
 
 
 # ---------------------------------------------------------------- the head
+def patch(x, lo, hi, rows=3):
+    """[rows][columns] of (x, y) between a lower and an upper edge."""
+    t = np.linspace(0, 1, rows)[:, None]
+    return np.stack([np.broadcast_to(x, (rows, len(x))), lo[None, :] * (1 - t) + hi[None, :] * t], 2)
+
+
+def face(P, female):
+    """Eyes, brows and lips, painted as clean shapes on the surface so they stay sharp at any mesh size."""
+    u = np.linspace(-1, 1, 13)
+    for s in (-1, 1):
+        cx, cy, w = 0.033, 0.1565, 0.0152 if female else 0.0137
+        ht, hb, tilt = (0.0066, 0.0042, 0.0012) if female else (0.0047, 0.0034, 0.0002)
+        x = cx + u * w
+        top = cy + ht * np.clip(1 - u * u, 0, 1) ** 0.7 + tilt * u
+        bot = cy - hb * np.clip(1 - u * u, 0, 1) ** 0.9 + tilt * u
+        P.decal('white', patch(s * x, bot, top, 4), np.stack([0.86 - 0.04 * np.abs(u), 0.8 - 0.05 * np.abs(u), 0.68 - 0.08 * np.abs(u), 0.46 + 0 * u]), 0.0007)
+        for zone, r, sh, lift in (('iris', 0.0058 if female else 0.0052, 0.8, 0.001), ('iris', 0.0027, 0.24, 0.0013)):
+            ix = np.linspace(cx - 0.0008 - r, cx - 0.0008 + r, 9)
+            half = np.sqrt(np.clip(r * r - (ix - cx + 0.0008) ** 2, 0, None))
+            uu = (ix - cx) / w
+            hi = np.minimum(cy + 0.0005 + half, cy + ht * np.clip(1 - uu * uu, 0, 1) ** 0.7 + tilt * uu)
+            lo = np.maximum(cy + 0.0005 - half, cy - hb * np.clip(1 - uu * uu, 0, 1) ** 0.9 + tilt * uu)
+            P.decal(zone, patch(s * ix, np.minimum(lo, hi), hi, 4), np.tile(np.array([sh * 1.25, sh * 1.05, sh * 0.85, sh * 0.6])[:, None], (1, 9)), lift)
+        # the lash line along the upper lid, a lid crease above it and a lit lower lid
+        lash = (0.0021 if female else 0.0015) * (0.55 + 0.45 * u)
+        flick = np.where(u > 0.99, 0.0008 if female else 0.0, 0.0)
+        P.decal('brow', patch(s * x, top - 0.0004, top + lash + flick), np.full((3, 13), 0.55), 0.0015)
+        P.decal('skin', patch(s * (cx + u * w * 1.05), top + lash + 0.0022, top + lash + 0.0022 + 0.0014 * (1 - u * u)), np.full((3, 13), 0.74), 0.0008)
+        P.decal('skin', patch(s * x, bot - 0.0017 * (1 - u * u), bot + 0.0002), np.tile(np.array([1.0, 1.1, 0.8])[:, None], (1, 13)), 0.0006)
+        # brows: level and hard, never worried
+        t = np.linspace(0, 1, 13)
+        bx = 0.012 + t * 0.045
+        line = (0.1745 + t * 0.012 - np.clip(t - 0.5, 0, 1) ** 2 * 0.052) if female else (0.1695 + t * 0.0095 - np.clip(t - 0.6, 0, 1) ** 2 * 0.012)
+        half = (0.0021 if female else 0.0046) * (1.1 - t * 0.75) * np.clip(t * 6 + 0.5, 0, 1)
+        sh = (0.85 if female else 0.72) + (noise(np.column_stack([bx * 900, t * 0, t * 0]), 1.0) - 0.5) * 0.25
+        P.decal('brow', patch(s * bx, line - half, line + half), np.stack([sh * 0.9, sh, sh * 1.15]), 0.0008)
+    # lips: a bowed upper one in shade, a fuller lower one that catches the light, one clean line between
+    w, hu, hl = (0.0178, 0.0052, 0.0066) if female else (0.0188, 0.0026, 0.0042)
+    u = np.linspace(-1, 1, 15)
+    x = u * w
+    seam = 0.0812 + 0.0009 * np.cos(u * 4.7) * (1 - u * u) - 0.0005 * u * u
+    top = seam + hu * np.clip(1 - u * u, 0, 1) ** 0.8 * (1 - 0.3 * np.exp(-(u / 0.18) ** 2))
+    low = seam - hl * np.clip(1 - u * u, 0, 1) ** 0.75
+    P.decal('lip', patch(x, seam, top, 4), np.stack([0.66 + 0 * u, 0.82 + 0 * u, 0.9 + 0 * u, 0.94 + 0 * u]), 0.0007)
+    P.decal('lip', patch(x, low, seam, 4), np.stack([0.92 + 0 * u, 1.14 - 0.14 * np.abs(u), 1.04 - 0.08 * np.abs(u), 0.8 + 0 * u]), 0.0007)
+    P.decal('lip', patch(x * 1.06, seam - 0.00075, seam + 0.00075), np.full((3, 15), 0.42), 0.0012)
+
+
 def head(female):
-    P = Part(0.0036, 3400, 700)
-    jaw = 0.76 if female else 1.0
-    P.add('skin', cone((0, -0.06, -0.006), 0.037 if female else 0.056, (0, 0.085, -0.004), 0.034 if female else 0.05), 0.02)
+    P = Part(0.0034, 3600, 700)
+    jaw = 0.72 if female else 1.0
+    P.add('skin', cone((0, -0.06, -0.006), 0.034 if female else 0.056, (0, 0.085, -0.004), 0.031 if female else 0.05), 0.022)
     # skull, then the face laid on it: brow, cheekbones, muzzle, jaw and chin
     P.add('skin', ell((0, 0.172, -0.012), (0.09, 0.104, 0.098)), 0.02)
-    P.add('skin', ell((0, 0.122, 0.018), (0.076 * jaw, 0.072, 0.072)), 0.024)
     if female:
+        # one smooth taper from the cheekbones to a small chin: no hollows or lumps beside the mouth
+        P.add('skin', rings([[0.052, 0.019, 0.019, 0.063], [0.064, 0.035, 0.034, 0.05], [0.082, 0.047, 0.05, 0.036], [0.103, 0.056, 0.064, 0.024],
+                             [0.132, 0.068, 0.076, 0.014], [0.168, 0.074, 0.076, 0.008]], 2.2), 0.024)
         for s in (-1, 1):
-            P.add('skin', ell((s * 0.036, 0.103, 0.043), (0.034, 0.04, 0.036)), 0.035)     # full cheeks: no hollows
+            P.add('skin', cone((s * 0.008, 0.183, 0.082), 0.006, (s * 0.062, 0.179, 0.062), 0.005), 0.018)
+    else:
+        P.add('skin', ell((0, 0.123, 0.018), (0.076, 0.072, 0.07)), 0.028)
+        for s in (-1, 1):
+            P.add('skin', cone((s * 0.062, 0.092, -0.004), 0.016, (s * 0.022, 0.054, 0.066), 0.018), 0.034)
+            P.add('skin', ell((s * 0.047, 0.128, 0.062), (0.024, 0.017, 0.022)), 0.022)
+            P.add('skin', cone((s * 0.008, 0.183, 0.082), 0.0125, (s * 0.062, 0.179, 0.062), 0.009), 0.018)
+        P.add('skin', ell((0, 0.055, 0.07), (0.028, 0.022, 0.022)), 0.022)
+    # eye sockets: shallow, so the painted eyes sit under the brow without a pit round them
     for s in (-1, 1):
-        P.add('skin', cone((s * 0.064 * jaw, 0.09, -0.004), 0.016 if not female else 0.01, (s * 0.022 * jaw, 0.052 if not female else 0.056, 0.068), 0.01 if female else 0.018), 0.022)
-        P.add('flush', ell((s * (0.05 if female else 0.047), 0.133 if female else 0.128, 0.062), (0.024, 0.017, 0.022)), 0.018)
-        P.add('skin', cone((s * 0.008, 0.183, 0.082), 0.006 if female else 0.0125, (s * 0.062, 0.179, 0.062), 0.005 if female else 0.009), 0.016)
-    P.add('skin', ell((0, 0.057 if female else 0.055, 0.069 if female else 0.07), (0.017 if female else 0.028, 0.017 if female else 0.022, 0.019 if female else 0.022)), 0.016)
-    # eye sockets
-    for s in (-1, 1):
-        P.cut(ell((s * 0.033, 0.157, 0.098), (0.024, 0.017, 0.022)), 0.009)
+        P.cut(ell((s * 0.033, 0.157, 0.103), (0.021, 0.013, 0.021)), 0.014)
     # nose: bridge, tip and wings
-    P.add('skin', cone((0, 0.171, 0.081), 0.0055 if female else 0.0075, (0, 0.124, 0.103 if female else 0.112), 0.007 if female else 0.010), 0.008)
-    P.add('flush', ell((0, 0.119 if female else 0.117, 0.1 if female else 0.108), (0.0082, 0.0075, 0.0085) if female else (0.011, 0.0095, 0.011)), 0.006)
+    if female:
+        P.add('skin', cone((0, 0.167, 0.079), 0.0042, (0, 0.125, 0.0985), 0.0058), 0.014)
+        P.add('skin', ell((0, 0.12, 0.0975), (0.0072, 0.0068, 0.0075)), 0.008)
+    else:
+        P.add('skin', cone((0, 0.171, 0.081), 0.0075, (0, 0.124, 0.11), 0.0095), 0.012)
+        P.add('skin', ell((0, 0.117, 0.107), (0.0105, 0.009, 0.0105)), 0.007)
     for s in (-1, 1):
-        P.add('flush', ell((s * (0.0085 if female else 0.0115), 0.116 if female else 0.113, 0.092 if female else 0.094), (0.0062, 0.0052, 0.0068) if female else (0.0085, 0.007, 0.009)), 0.005)
-    # lips and the line between them
-    P.add('lip', ell((0, 0.0875, 0.087 if female else 0.089), (0.0175 if female else 0.025, 0.0036 if female else 0.0028, 0.0072 if female else 0.0075)), 0.006)
-    P.add('lip', ell((0, 0.0745, 0.0845 if female else 0.087), (0.0145 if female else 0.018, 0.0048 if female else 0.0046, 0.0082)), 0.006)
-    P.cut(ell((0, 0.0812, 0.1005), (0.026, 0.0015, 0.0085)), 0.002, 'lip')
-    # lids over the eyes, and the eyes themselves
-    for s in (-1, 1):
-        P.add('skin', cone((s * 0.015, 0.1615, 0.0855), 0.0058, (s * 0.051, 0.164, 0.079), 0.005), 0.004)
-        P.add('skin', cone((s * 0.019, 0.1495, 0.0835), 0.0038, (s * 0.049, 0.1515, 0.079), 0.0036), 0.004)
-        ball(P, 'white', (s * 0.033, 0.156, 0.0755), (0.0142, 0.0102, 0.0105) if female else (0.0135, 0.0085, 0.0105))
-        ball(P, 'iris', (s * 0.032, 0.156, 0.0852), (0.0058, 0.0056, 0.0022))
+        P.add('skin', ell((s * (0.0075 if female else 0.0112), 0.117 if female else 0.114, 0.0905 if female else 0.094), (0.0052, 0.0045, 0.0058) if female else (0.008, 0.0065, 0.0085)), 0.007)
+    # the mouth: only a gentle swell under the painted lips
+    if not female:
+        P.add('skin', ell((0, 0.0862, 0.0835), (0.016, 0.0045, 0.0075)), 0.012)
+        P.add('skin', ell((0, 0.0755, 0.0815), (0.0135, 0.0052, 0.008)), 0.012)
     # ears
     for s in (-1, 1):
-        P.add('flush', ell((s * 0.091, 0.142, -0.008), (0.011, 0.028, 0.019), (-0.25, s * 0.35, 0)), 0.006)
-        P.cut(ell((s * 0.103, 0.146, -0.003), (0.008, 0.014, 0.008)), 0.004)
+        P.add('flush', ell((s * 0.089, 0.142, -0.008), (0.01, 0.026, 0.018), (-0.25, s * 0.35, 0)), 0.006)
+        P.cut(ell((s * 0.101, 0.146, -0.003), (0.008, 0.014, 0.008)), 0.004)
+    face(P, female)
 
     def paint(p, n, shade, zones):
         x, y, z = p[:, 0], p[:, 1], p[:, 2]
         front = smooth(0.04, 0.07, z)
-        # brows painted on, low over the nose: level and hard, never worried
-        for s in (-1, 1):
-            u = (x * s - 0.012) / 0.046
-            line = (0.175 + u * 0.007 - (u - 0.62) ** 2 * 0.016) if female else (0.1705 + u * 0.0095 - (u - 0.6) ** 2 * 0.004)
-            brow = (np.abs(y - line) < (0.0033 if female else 0.0075) * (1.1 - u * 0.45)) & (u > 0) & (u < 1) & (z > 0.055)
-            zones[brow] = Z['brow']
-            shade[brow] = (0.75 if female else 0.6) + (noise(p[brow], 160) - 0.5) * 0.6
-        # warm and cold patches as a painter lays them: shade under the brow, cheeks, jaw and nostrils
-        socket = np.exp(-(((np.abs(x) - 0.034) / 0.022) ** 2 + ((y - 0.157) / 0.016) ** 2)) * front
-        shade *= 1 - (0.18 if female else 0.34) * socket * (zones == Z['skin'])
-        shade *= 1 - 0.1 * smooth(0.175, 0.21, y)
-        shade *= 1 + 0.14 * np.exp(-(((np.abs(x) - 0.046) / 0.018) ** 2 + ((y - 0.133) / 0.01) ** 2)) * front
-        shade *= 1 + 0.12 * np.exp(-((x / 0.008) ** 2 + ((y - 0.142) / 0.03) ** 2)) * front
-        shade *= 1 - 0.2 * smooth(0.045, 0.0, y)          # under the chin
-        mouth = np.exp(-((x / 0.04) ** 2 + ((y - 0.082) / 0.026) ** 2)) * front * (zones != Z['lip'])
-        shade[:] = shade + (np.maximum(shade, 0.98) - shade) * np.clip(mouth * 1.6, 0, 1)   # no shadow round the mouth
-        white = zones == Z['white']
-        lips = zones == Z['lip']
-        shade[lips] *= 0.95
-        seam = (np.abs(y - 0.0812) < 0.0018) & (np.abs(x) < 0.022)
-        shade[seam] *= 1 - 0.4 * front[seam]
-        shade *= 1 - 0.2 * np.exp(-((y - 0.19) / 0.011) ** 2) * front
-        shade[white] = 0.72 - 0.45 * smooth(0.155, 0.163, y[white])
-        iris = zones == Z['iris']
-        shade[iris] = np.where(np.hypot(np.abs(x[iris]) - 0.0325, y[iris] - 0.156) < 0.0028, 0.25, 0.85)
+        shade[:] = 1.0 + (shade - 1.0) * 0.38              # skin is smooth: no mottling or deep creases
+        # then the few shadows a painter puts in: under the brow, nose, lip and chin
+        socket = np.exp(-(((np.abs(x) - 0.034) / 0.02) ** 2 + ((y - 0.162) / 0.011) ** 2)) * front
+        shade *= 1 - (0.1 if female else 0.22) * socket
+        shade *= 1 - 0.14 * np.exp(-((x / 0.011) ** 2 + ((y - 0.104) / 0.0055) ** 2)) * front
+        shade *= 1 - 0.1 * np.exp(-((x / 0.014) ** 2 + ((y - 0.0655) / 0.0045) ** 2)) * front
+        shade *= 1 + 0.08 * np.exp(-(((np.abs(x) - 0.046) / 0.02) ** 2 + ((y - 0.134) / 0.013) ** 2)) * front
+        shade *= 1 + 0.07 * np.exp(-((x / 0.008) ** 2 + ((y - 0.142) / 0.03) ** 2)) * front
+        shade *= 1 - 0.24 * smooth(0.048, 0.01, y)
+        shade *= 1 - 0.08 * smooth(0.185, 0.22, y)
     P.paint(paint)
     return P, (-0.13, -0.09, -0.14), (0.13, 0.3, 0.14)
 
@@ -339,6 +429,10 @@ def trunk(female):
                           ((np.abs(z) < 0.006) & (np.abs(x) > rx * 0.85) & (y < 1.3), (np.abs(z - 0.012) < 0.005) & (np.abs(x) > rx * 0.85) & (y < 1.3))):
             shade[line] *= 0.5
             shade[lit] *= 1.28
+        back = smooth(0.02, -0.05, z)
+        shade *= 1 + back * 0.3 * np.exp(-(((np.abs(x) - 0.085) / 0.04) ** 2 + ((y - 1.335) / 0.055) ** 2))   # shoulder blades
+        shade *= 1 - back * 0.34 * np.exp(-((x / 0.022) ** 2)) * smooth(1.42, 1.34, y)                         # the channel of the spine
+        shade *= 1 - back * 0.3 * np.exp(-((y - 1.13) / 0.05) ** 2)                                             # the small of the back
         vee = (z > 0.03) & (y > 1.415 + np.abs(x) * 2.6) & (y < 1.53)
         zones[vee] = Z['vee']
         shade[vee] *= 0.8
@@ -409,12 +503,13 @@ def yoke(female):
         x, y, z = p[:, 0], p[:, 1], p[:, 2]
         low = np.where(z < 0, 1.345 + np.abs(x) * 0.3 - 0.07 * np.exp(-(x / 0.05) ** 2), 1.462 + np.abs(x) * 0.06)
         neck = 0.052 * w - np.hypot(x, z)                    # leave the neck clear
-        front = np.where((z > 0) & (y > 1.415 + np.abs(x) * 2.6), 1.0, -1.0) * 0.01
-        return np.maximum(np.maximum(np.maximum(low - y, np.abs(x) - 0.185 * w), neck), front)
-    P.add('leather', shell(base, 0.007, 0.012, cut), 0.002)
-    P.add('trim', shell(base, 0.012, 0.011, lambda p: np.maximum(cut(p), -(cut(p) + 0.014))), 0.002)
-    collar = cone((0, 1.47, -0.006), 0.07 * w, (0, 1.58, -0.006), 0.052 * w)
-    P.add('leather', shell(collar, 0.0, 0.009, lambda p: np.maximum(band(1.49, 1.562)(p), p[:, 2] - 0.04)), 0.003)
+        front = z + 0.008 + (noise(p, 60) - 0.5) * 0.008       # stops at the top of the shoulder
+        wear = (noise(p, 60) - 0.5) * 0.012                  # a worn, soft edge
+        return np.maximum(np.maximum(np.maximum(low - y + wear, np.abs(x) - 0.182 * w + wear), neck), front)
+    P.add('leather', shell(base, 0.006, 0.01, cut), 0.005)
+    P.add('trim', shell(base, 0.008, 0.01, lambda p: np.maximum(cut(p), -(cut(p) + 0.009))), 0.004)
+    collar = cone((0, 1.47, -0.006), 0.066 * w, (0, 1.56, -0.006), 0.05 * w)
+    P.add('leather', shell(collar, -0.002, 0.011, lambda p: np.maximum(band(1.488, 1.528)(p), p[:, 2] - 0.035)), 0.012)
     for s in (-1, 1):
         for x, y, z in ((0.14, 1.42, -0.108), (0.07, 1.385, -0.125)):
             ball(P, 'trim', (s * x * w, y, z * w), (0.008, 0.008, 0.006))
@@ -451,7 +546,7 @@ def upper_arm(bare):
             shade[line] *= 0.45
             shade[(np.abs(p[:, 1] - (1.395 - p[:, 0] * 0.35)) < 0.004)] *= 1.3
         P.paint(seam)
-    P.paint(lambda p, n, s, zn: s.__imul__((1 - 0.28 * smooth(0.0, -0.05, p[:, 0]) * smooth(1.38, 1.3, p[:, 1]))))
+    P.paint(lambda p, n, s, zn: s.__imul__((1 - 0.38 * smooth(0.0, -0.05, p[:, 0]) * smooth(1.38, 1.3, p[:, 1])) * (1 + 0.24 * smooth(0.02, 0.055, p[:, 0]) * smooth(1.2, 1.3, p[:, 1]) + 0.16 * smooth(0.7, 1.0, n[:, 1])) * (1 - 0.14 * smooth(1.22, 1.13, p[:, 1]))))
     return P, (-0.1, 1.06, -0.11), (0.11, 1.52, 0.11)
 
 
@@ -512,7 +607,7 @@ def thigh():
     P.add('legs', ell((-0.004, 0.6, 0.014), (0.048, 0.09, 0.05)), 0.02)
     P.disp(lambda p: (np.exp(-((p[:, 1] - 0.89) / 0.05) ** 2) * (noise(p, 24, (0.8, 2.6, 0.8)) - 0.5) * 0.013
                       + np.exp(-((p[:, 1] - 0.51) / 0.04) ** 2) * (noise(p, 36, (0.6, 2.6, 0.6)) - 0.5) * 0.013))
-    P.paint(lambda p, n, s, zn: s.__imul__((1 - 0.25 * smooth(0.0, -0.06, p[:, 0])) * (1 - 0.18 * smooth(0.86, 0.93, p[:, 1]))))
+    P.paint(lambda p, n, s, zn: s.__imul__((1 - 0.34 * smooth(0.0, -0.05, p[:, 0])) * (1 - 0.26 * smooth(0.84, 0.93, p[:, 1])) * (1 + 0.2 * smooth(0.02, 0.06, p[:, 0])) * (1 - 0.2 * np.exp(-((p[:, 1] - 0.48) / 0.04) ** 2) * (p[:, 2] < 0))))
     return P, (-0.13, 0.4, -0.13), (0.13, 1.03, 0.13)
 
 
@@ -549,22 +644,30 @@ def skull_cap(grow):
 
 def hairdo(style, female):
     """style 0: short and swept, 1: long, 2: tied up."""
-    P = Part(0.0045, 1400 if style == 1 else 1100, 240)
+    P = Part(0.0038, 3000 if style == 1 else 1800, 240)
     rng = np.random.default_rng(5 + style + 10 * female)
-    P.add('hair', skull_cap(0.013), 0.01)
 
     def low(a):
         """The hairline: how far down the hair reaches at angle a (0 = face)."""
-        f, s, b = {0: (0.232, 0.15, 0.085), 1: (0.234, 0.04, -0.06), 2: (0.238, 0.19, 0.13)}[style]
+        f, sd, b = {0: (0.232, 0.15, 0.085), 1: (0.228, 0.05, -0.06), 2: (0.228, 0.17, 0.12)}[style]
         if female:
-            s, b = s - 0.06, b - 0.05
+            sd, b = sd - 0.05, b - 0.05
         t = np.abs(a) / (math.pi / 2)
-        return np.where(t < 1, f + (s - f) * np.clip(t * 1.25 - 0.25, 0, 1) ** 0.8, s + (b - s) * (t - 1))
+        return np.where(t < 1, f + (sd - f) * smooth(0.25, 1.05, t), sd + (b - sd) * (t - 1))
+
+    cap = skull_cap(0.012)
 
     def under(p):
-        a = np.arctan2(p[:, 0], p[:, 2] + 0.012)
-        jag = (noise(np.stack([a * 3, a * 0, a * 0], 1), 3.5) - 0.5) * 0.02
-        return p[:, 1] - (low(a) + jag)                    # negative below the hairline
+        return p[:, 1] - low(np.arctan2(p[:, 0], p[:, 2] + 0.012))     # negative below the hairline
+    P.add('hair', lambda p: np.maximum(cap(p), -under(p)), 0.01)
+
+    def on_cap(a):
+        y = float(low(math.atan2(math.sin(a), math.cos(a)))) + 0.004
+        k = math.sqrt(max(0.04, 1 - ((y - 0.174) / 0.12) ** 2))
+        return (math.sin(a) * 0.098 * k, y, -0.012 + math.cos(a) * 0.106 * k)
+    edge = np.linspace(-2.0, 2.0, 33)
+    for a0, a1 in zip(edge[:-1], edge[1:]):
+        P.add('hair', cone(on_cap(a0), 0.0052, on_cap(a1), 0.0052), 0.007)
 
     def lock(a0, y0, a1, y1, r0, r1, lift=0.016):
         def at(a, y, out):
@@ -573,10 +676,8 @@ def hairdo(style, female):
         m = at((a0 + a1) / 2, (y0 + y1) / 2 + 0.012, lift + 0.006)
         s = at(a0, y0, lift * 0.6)
         e = at(a1, y1, lift)
-        P.add('hair', cone(s, r0, m, (r0 + r1) / 2), 0.006)
-        P.add('hair', cone(m, (r0 + r1) / 2, e, r1), 0.006)
-
-    P.cut(lambda p: np.where((p[:, 1] > -0.03) | (np.abs(p[:, 2]) < 0.2), under(p), 1.0), 0.004)
+        P.add('hair', cone(s, r0, m, (r0 + r1) / 2), 0.011)
+        P.add('hair', cone(m, (r0 + r1) / 2, e, r1), 0.011)
     if style == 0:
         # a side parting, the fringe swept across the brow
         for i in range(8):
@@ -588,19 +689,27 @@ def hairdo(style, female):
                 continue
             lock(a * 0.9, 0.285, a + 0.15, float(low(math.atan2(math.sin(a), math.cos(a)))) + 0.012, 0.018, 0.005, 0.008)
     elif style == 1:
-        for i in range(20):
-            a = 0.75 + i / 19 * (2 * math.pi - 1.5)
+        for i in range(30):
+            a = 1.05 + i / 29 * (2 * math.pi - 2.1)
             aa = math.atan2(math.sin(a), math.cos(a))
-            end = float(low(aa)) - 0.01 - rng.random() * 0.025 - (0.1 if female and abs(aa) > 1.3 else 0)
-            out = 0.014 + max(0, 0.12 - end) * 0.14
-            lock(a * 0.92, 0.27, a + rng.random() * 0.14 - 0.07, end, 0.028, 0.012, out * 0.8)
-        for i in range(13):
-            a = 1.6 + i / 12 * (2 * math.pi - 3.2)
+            end = float(low(aa)) - 0.012 - rng.random() * 0.012 - (0.1 if female and abs(aa) > 1.3 else 0)
+            out = 0.012 + max(0, 0.12 - end) * 0.13
+            tip = i in (0, 1, 28, 29)          # the locks that hang in front thin away instead of stopping dead
+            lock(a * (1.0 if tip else 0.94), 0.272, a + (rng.random() * 0.08 - 0.04) + (0.2 if i < 2 else -0.2 if i > 27 else 0), end + (0.035 if tip else 0) + rng.random() * 0.03, 0.021, 0.0025, out * 0.8)
+        # one body of hair behind, so the locks are its surface and not separate tails
+        P.add('hair', cone((0, 0.19, -0.05), 0.085, (0, 0.02 if female else 0.09, -0.074), 0.074, (1.05, 1, 0.55)), 0.02)
+        for i in range(15):
+            a = 1.75 + i / 14 * (2 * math.pi - 3.5)
             aa = math.atan2(math.sin(a), math.cos(a))
-            lock(a, 0.2, a, float(low(aa)) - (0.08 if female else 0.0), 0.03, 0.016, 0.01)
+            side = i in (0, 1, 13, 14)
+            lock(a, 0.2, a + (0.25 if i < 2 else -0.25 if i > 12 else 0), float(low(aa)) - (0.07 if female else 0.0) + (0.04 if side else 0), 0.024, 0.003 if side else 0.006, 0.008)
         for s in (-1, 1):
-            lock(s * 0.08, 0.29, s * 0.95, 0.19, 0.02, 0.008, 0.014)
-            lock(s * 0.5, 0.27, s * 1.15, 0.07 if female else 0.11, 0.015, 0.004, 0.018)
+            # swept from a parting, off the brow and down behind the cheek
+            lock(s * 0.06, 0.29, s * 0.85, 0.232, 0.014, 0.01, 0.008)
+            lock(s * 0.85, 0.232, s * 1.3, 0.11, 0.016, 0.014, 0.012)
+            lock(s * 1.3, 0.11, s * 1.85, 0.035 if female else 0.075, 0.017, 0.004, 0.016)
+            lock(s * 1.15, 0.17, s * 1.75, 0.0 if female else 0.08, 0.018, 0.005, 0.012)
+            lock(s * 0.3, 0.285, s * 1.2, 0.17, 0.017, 0.01, 0.012)
     else:
         for i in range(18):
             a = i / 18 * 2 * math.pi
@@ -609,12 +718,12 @@ def hairdo(style, female):
         P.add('hair', ell((0, 0.296, -0.06), (0.042, 0.037, 0.045)), 0.008)
         P.add('trim', cone((0, 0.268, -0.048), 0.028, (0, 0.28, -0.055), 0.027), 0.003)
     # strands: fine grooves running down the fall of the hair
-    P.disp(lambda p: (noise(np.stack([np.arctan2(p[:, 0], p[:, 2]) * 14, p[:, 1] * 9, p[:, 2] * 0], 1), 1.0) - 0.5) * 0.006)
+    P.disp(lambda p: (noise(np.stack([np.arctan2(p[:, 0], p[:, 2]) * 14, p[:, 1] * 5, p[:, 2] * 0], 1), 1.0) - 0.5) * 0.0032)
 
     def paint(p, n, shade, zones):
         a = np.arctan2(p[:, 0], p[:, 2])
         strand = noise(np.stack([a * 30, p[:, 1] * 14, a * 0], 1), 1.0) - 0.5
-        shade += strand * 0.5 + 0.22 * np.exp(-((p[:, 1] - 0.262) / 0.016) ** 2)
+        shade[:] = 1.0 + (shade - 1.0) * 0.7 + strand * 0.34 + 0.24 * np.exp(-((p[:, 1] - 0.262) / 0.016) ** 2)
     P.paint(paint)
     return P, (-0.18, -0.19, -0.2), (0.18, 0.35, 0.16)
 
@@ -634,12 +743,6 @@ def pack(mesh, extra, sub):
         shade.append(0.95 + en[:, 1] * 0.35)
         off += len(ev)
     V, N, F, zones, shade = map(np.concatenate, (V, N, F, zones, shade))
-    for zone, c, r, _t in extra:        # the eyes are painted like the rest of the head
-        on = zones == Z[zone]
-        if zone == 'white':
-            shade[on] = 0.72 - 0.45 * smooth(c[1] - 0.002, c[1] + 0.007, V[on, 1])
-        elif zone == 'iris':
-            shade[on] = np.where(np.hypot(np.abs(V[on, 0]) - abs(c[0]), V[on, 1] - c[1]) < 0.0028, 0.3, 0.8 + 0.5 * smooth(c[1], c[1] - 0.006, V[on, 1]))
     assert len(V) < 65536
     return {'p': b64(np.round(V * 10000).astype('<i2')), 'n': b64(np.round(N * 127).astype(np.int8)),
             'c': b64(np.stack([zones, np.round(shade * 160)], 1).astype(np.uint8)), 'i': b64(F.astype('<u2'))}
