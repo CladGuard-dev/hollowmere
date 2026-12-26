@@ -171,7 +171,7 @@ export const itemSlots = pgTable('item_slots', {
   slot: integer('slot').notNull(),
   itemKey: text('item_key').notNull(),
   qty: bigint('qty', { mode: 'number' }).notNull(),
-}, (t) => [primaryKey({ columns: [t.characterId, t.container, t.slot] }), check('item_slots_qty_ck', sql`${t.qty} > 0 AND ${t.qty} <= 2147483647`), check('item_slots_slot_ck', sql`${t.slot} >= 0 AND ${t.slot} < 800`)]);
+}, (t) => [primaryKey({ columns: [t.characterId, t.container, t.slot] }), check('item_slots_qty_ck', sql`${t.qty} > 0 AND ${t.qty} <= 2147483647`), check('item_slots_slot_ck', sql`${t.slot} >= 0 AND ${t.slot} < 1200`)]);
 
 /** Lifetime counters the server keeps per character (kills, logs chopped, fires lit, renown, settlements seen…). */
 export const characterCounters = pgTable('character_counters', {
@@ -407,3 +407,45 @@ export const dailyErrands = pgTable('daily_errands', {
   story: text('story').notNull(),
   ai: boolean('ai').notNull().default(false),
 }, (t) => [primaryKey({ columns: [t.day, t.slot] })]);
+
+/** The Charter, by the account: paid until when, and what the account had when the Charter opened. */
+export const accountCharter = pgTable('account_charter', {
+  accountId: integer('account_id').primaryKey().references(() => accounts.id, { onDelete: 'cascade' }),
+  until: timestamp('until', { withTimezone: true }),
+  kept: jsonb('kept').$type<Record<string, unknown>>(),
+});
+
+/** Every grant of Charter days, once each: `ref` names the payment, Writ or staff act that paid for it. */
+export const charterGrants = pgTable('charter_grants', {
+  ref: text('ref').primaryKey(),
+  accountId: integer('account_id').notNull().references(() => accounts.id, { onDelete: 'cascade' }),
+  days: integer('days').notNull(),
+  source: text('source').notNull(),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('charter_grants_account_idx').on(t.accountId)]);
+
+/** One row, written when the Charter first opens and what each account keeps is noted. */
+export const charterLaunch = pgTable('charter_launch', {
+  id: integer('id').primaryKey(),
+  openedAt: timestamp('opened_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Money taken for the Charter. Kept after an account is deleted: it is the record of a sale. */
+export const charterPurchases = pgTable('charter_purchases', {
+  ref: text('ref').primaryKey(),
+  accountId: integer('account_id').notNull(),
+  product: text('product').notNull(),
+  days: integer('days').notNull(),
+  paymentIntent: text('payment_intent'),
+  status: text('status').notNull().default('paid'),
+  /** The money went back and what it bought could not be taken: no Writ dealing or buying until staff lift it. */
+  short: boolean('short').notNull().default(false),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('charter_purchases_account_idx').on(t.accountId), index('charter_purchases_intent_idx').on(t.paymentIntent)]);
+
+export const charterSubscriptions = pgTable('charter_subscriptions', {
+  subscription: text('subscription').primaryKey(),
+  accountId: integer('account_id').notNull(),
+  customer: text('customer').notNull(),
+  active: boolean('active').notNull().default(true),
+}, (t) => [index('charter_subscriptions_account_idx').on(t.accountId)]);

@@ -1,0 +1,11 @@
+/* The Charter and Royal Writs, on the account page. */
+.charter{max-width:none;margin:0}
+#charter-mount[hidden]{display:none}
+.charter h2{font-size:clamp(23px,3vw,30px);text-align:center;margin-bottom:8px}
+.charter [hidden]{display:none}
+.chstate{margin:6px 0;font:700 20px var(--title);color:var(--gold2)}
+.charter ul{margin:14px 0;padding-left:20px}.charter li{margin:5px 0}
+.chwrits{margin-top:20px;border-top:1px solid var(--line);padding-top:12px}.chwrits h3{font-size:18px;margin-bottom:6px}
+.chwrits div{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}.chwrits .btn{justify-content:center;width:100%;margin:0}
+.chtest{font-weight:700;color:var(--gold)}
+.paidnote{margin:0 0 14px}

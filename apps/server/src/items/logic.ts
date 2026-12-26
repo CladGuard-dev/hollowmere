@@ -1,4 +1,4 @@
-import { INVENTORY_SLOTS, BANK_SLOTS, MOUNT_SLOTS, levelForXp, RENOWN_AT } from '@hollowmere/shared';
+import { writOf, INVENTORY_SLOTS, BANK_SLOTS, MOUNT_SLOTS, levelForXp, RENOWN_AT } from '@hollowmere/shared';
 import type { GameData, Item } from '@hollowmere/game-data';
 
 /** Pure item rules. Every function works on a copy and throws ItemError instead of half-applying. */
@@ -12,7 +12,7 @@ const RING = 9;
 /** The second ring slot. It opens at RENOWN_AT.seasoned. */
 export const UTILITY_RING = 10;
 export const MAX_STACK = 2_147_483_647;
-export interface Containers { inventory: (Stack | null)[]; bank: (Stack | null)[]; equipment: (Stack | null)[]; /** The saddle (slot 0) and the saddlebags after it. */ mount: (Stack | null)[] }
+export interface Containers { inventory: (Stack | null)[]; bank: (Stack | null)[]; equipment: (Stack | null)[]; /** The saddle (slot 0) and the saddlebags after it. */ mount: (Stack | null)[]; /** Bank places, where the account has more than the usual. */ bankCap?: number }
 export class ItemError extends Error {
   constructor(public code: string, message: string) {
     super(message);
@@ -20,7 +20,7 @@ export class ItemError extends Error {
 }
 
 export const emptyContainers = (): Containers => ({ inventory: Array(INVENTORY_SLOTS).fill(null), bank: [], equipment: Array(EQUIP_SLOTS.length).fill(null), mount: Array(MOUNT_SLOTS).fill(null) });
-export const clone = (c: Containers): Containers => ({ inventory: c.inventory.map((s) => (s ? { ...s } : null)), bank: c.bank.map((s) => (s ? { ...s } : null)), equipment: c.equipment.map((s) => (s ? { ...s } : null)), mount: c.mount.map((s) => (s ? { ...s } : null)) });
+export const clone = (c: Containers): Containers => ({ inventory: c.inventory.map((s) => (s ? { ...s } : null)), bank: c.bank.map((s) => (s ? { ...s } : null)), equipment: c.equipment.map((s) => (s ? { ...s } : null)), mount: c.mount.map((s) => (s ? { ...s } : null)), ...(c.bankCap ? { bankCap: c.bankCap } : {}) });
 
 function def(data: GameData, key: string): Item {
   const d = data.itemMap.get(key);
@@ -196,7 +196,7 @@ export function deposit(data: GameData, c: Containers, slot: number, qty: number
     if (b.qty + n > MAX_STACK) throw new ItemError('stack_full', 'Your bank cannot hold any more of that.');
     b.qty += n;
   } else {
-    if (c.bank.filter(Boolean).length >= BANK_SLOTS) throw new ItemError('bank_full', 'Your bank is full.');
+    if (c.bank.filter(Boolean).length >= (c.bankCap ?? BANK_SLOTS)) throw new ItemError('bank_full', 'Your bank is full.');
     const gap = c.bank.indexOf(null);
     if (gap >= 0) c.bank[gap] = { item: key, qty: n };
     else c.bank.push({ item: key, qty: n });
@@ -247,7 +247,7 @@ export function sellToShop(data: GameData, c: Containers, shop: ShopDef, slot: n
   if (!s) throw new ItemError('empty_slot', 'There is nothing there.');
   const d = def(data, s.item);
   if (s.item === 'coins') throw new ItemError('not_sellable', "You can't sell coins.");
-  if (d.tradeable === false) throw new ItemError('not_sellable', "The shop won't buy that.");
+  if (d.tradeable === false || writOf(s.item)) throw new ItemError('not_sellable', "The shop won't buy that.");
   const n = Math.min(qty, s.qty);
   checkQty(n);
   const gain = pays(sellPrice(data, shop, s.item) * n);

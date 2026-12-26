@@ -8,7 +8,7 @@ import {
   loadGameData, BREWS, CAPE, CAPE_TRIMMED, COURT_DEED, RENOWN_BY_TIER, MASTERS, CONTRACT_DROPS, MASTER_DROPS, SIGNATURE,
   WARDEN_BOSSES, UNLOCKS, unlockMap, bulkHandOver, SPECIES, RELIC_DROPS, crateKey, FINDS, WORK_SETS, EFFECT_TEXT, perkText, potionText } from '@hollowmere/game-data';
 import {
-  BALANCE, FAIR_STALL, FAIR_STEPS, MILESTONES, RENOWN_AT, teleportTable, showStat, TICK_MS, DEEPWILD_TELEPORT_MAX_LEVEL,
+  writOf, BALANCE, FAIR_STALL, FAIR_STEPS, MILESTONES, RENOWN_AT, teleportTable, showStat, TICK_MS, DEEPWILD_TELEPORT_MAX_LEVEL,
 } from '@hollowmere/shared';
 import { loadWorld, deepwildLevel, World, courtyardOf } from '@hollowmere/world';
 import { mapData, guideHtml, esc, GUIDE, SECRET } from './site-data.mjs';
@@ -35,7 +35,7 @@ export function wikiData() {
   const world = new World(data);
   const map = mapData();
   const deeds = game.deeds.filter((q) => !SECRET.has(q.id));
-  const items = game.items.filter((i) => !HIDDEN_ITEMS.has(i.key));
+  const items = game.items.filter((i) => !HIDDEN_ITEMS.has(i.key) && !writOf(i.key)); // Writs stay off public pages until the Charter opens
   const unlocks = unlockMap ? UNLOCKS : [];
   const itemOf = (k) => game.itemMap.get(k);
   const skillName = (id) => game.skills.find((s) => s.id === id)?.name ?? cap(id);

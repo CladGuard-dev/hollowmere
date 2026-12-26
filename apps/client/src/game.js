@@ -39,6 +39,7 @@ import { makeStaffPanel } from './staff-panel.js';
 import { potionText, perkText, EFFECT_TEXT, WORK_SETS, WARE_ART, JEWEL_ART } from '@hollowmere/game-data';
 import { GD, itemDef, drawGearIcon, hex, wornColours } from './gear-art.js';
 import { makeIconArt } from './icons.js';
+import { makeCharter } from './charter-ui.js';
 import { dropModel, clearDrop, markRare } from './drops.js';
 import { makeBeltUI } from './belt-ui.js';
 import { makeLootFilter, classify } from './loot-filter.js';
@@ -691,6 +692,7 @@ function render(){hud();magicUI?.refresh();$('ptn').textContent=TABN[tab];
     <div class="q"><h3>Ember of the Warden ${st(S.q.ember,2)}</h3><p class="muted">${S.q.supper<2?"Finish Mabry's Supper first.":S.q.ember===0?'Elder Mabry has another request.':S.q.ember===1?(count('ember')?'Bring the ember back to Mabry.':`Defeat the Stone Warden in Warden's Hollow, far to the ${WARDEN?dirName(...WARDEN):'wilds'} of Hollowmere, and take its ember. It is marked on your Map.`):'The Wardenfire blade is yours.'}</p></div>`}
   else if(tab==='menu'){panel.innerHTML=`${isStaff()?`<div class="row" style="margin:0 0 10px"><button id="staffbtn" class="sel" style="flex:1;min-height:48px">${staffLabel()}</button></div>`:''}<h3 style="color:var(--ink2)">How to play</h3><p class="muted">Tap the ground to walk. Tap trees, rocks, water, monsters and people to use them; you keep working until you stop. Long-press or right-click anything for more options. Drag to turn the camera, pinch or scroll to zoom, and tap the minimap to walk to that spot.</p>
     ${NET.online?'<p class="muted">To report a player, long-press them or tap their name in chat. Forum posts have a Report button.</p>':''}
+    ${NET.online&&charterUI.on?'<div class="row" style="margin:8px 0"><button id="ocharter" class="sel" style="min-height:44px;flex:1">'+(charterUI.state.free?'The Charter':'The Charter &amp; Royal Writs')+'</button></div>':''}
     <div class="row" style="margin:8px 0"><button id="obelt" style="min-height:44px">Toolbelt</button><button id="oloot" style="min-height:44px">Loot filter</button><button id="omarks" style="min-height:44px">Ground markers</button><label class="row" style="min-height:44px;margin:0"><input type="checkbox" id="oqbar" ${beltUI.shown()?'checked':''} style="width:22px;height:22px"> Quick bar</label></div>
     ${NET.online?`<label class="row" style="min-height:44px;margin:0"><input type="checkbox" id="ocrier" ${crierQuiet?'':'checked'} style="width:22px;height:22px"> Let the town crier call my name</label>`:''}
     <div class="row" style="margin:8px 0"><button id="lk">Change look</button><button id="fbtn">Forum</button>${NET.online?`<button id="lo2" class="sel">Log out</button>`:`<button id="li2" class="sel">Log in</button>`}</div>
@@ -700,6 +702,7 @@ function render(){hud();magicUI?.refresh();$('ptn').textContent=TABN[tab];
     :`<div class="row"><button id="sv">Save now</button><button id="rs">Start over</button></div><p class="muted" id="svm">Progress saves in this browser every 15 seconds.</p>`}`;
     if(isStaff())$('staffbtn').onclick=()=>staffPanel.open();
     $('lk').onclick=()=>openCreate();
+    const och=$('ocharter');if(och)och.onclick=()=>charterUI.open();
     $('obelt').onclick=()=>beltUI.openPanel();$('oloot').onclick=()=>loot.open();$('omarks').onclick=()=>openMarkers();$('oqbar').onchange=e=>beltUI.setBar(e.target.checked);
     const oc=$('ocrier');if(oc)oc.onchange=e=>{crierQuiet=!e.target.checked;NET.crier(crierQuiet)};
     $('fbtn').onclick=()=>openForum();
@@ -762,7 +765,9 @@ function itemMenu(i){const s=S.inv[i];if(!s)return;const d=I[s.id];
       if(s.id==='snowball_sack')o.push(['Throw',()=>msg('Tap a Frost Imp to pelt it, or long-press a player and choose Pelt.')])}
     if(s.id==='revel_cracker'||s.id==='yule_cracker')o.push(['Pull with…',()=>{const by=[...remotes.values()].filter(r=>!r.wanderer&&cheb(P.x,P.y,r.x,r.y)<=4).sort((a,b)=>cheb(P.x,P.y,a.x,a.y)-cheb(P.x,P.y,b.x,b.y))[0];if(!by)return msg('A cracker takes two. Stand beside somebody first.','bad');revel.offer(by.id,s.id)}]);
     o.push(...beasts.itemMenu(s.id,i));
-    o.push(['Examine',()=>msg(examine(s))]);o.push(['Drop',()=>{SFX.drop();NET.item(i,'drop')}]);o.push(['Cancel',()=>{}]);return showSheet(d,o)}
+    if(charterUI.on&&(s.id==='royal_writ_14d'||s.id==='royal_writ_30d'))o.push(['Redeem…',()=>charterUI.open()],['Gift…',()=>charterUI.open(true)],['Exchange',()=>msg('List it on an Exchange board in a market town. A 10% wax seal is taken from the sale.')]);
+    if(charterUI.on&&s.id==='writ_shard')o.push(['Seal a Writ…',()=>charterUI.open()]);
+    o.push(['Examine',()=>msg(examine(s))]);if(!/^(royal_writ_|writ_shard)/.test(s.id))o.push(['Drop',()=>{SFX.drop();NET.item(i,'drop')}]);o.push(['Cancel',()=>{}]);return showSheet(d,o)}
   const o=[];if(d.heal)o.push(['Eat',()=>{SFX.eat();eat(i)}]);if(d.tool)o.push(['Add to belt',()=>{if(S.tools[d.tool]>=d.tier)return msg(`Your belt already holds a ${toolName(d.tool).toLowerCase()}.`);S.tools[d.tool]=d.tier;S.inv[i]=null;dirty=true;msg(`You hang the ${d.n.toLowerCase()} on your belt. You'll work faster now.`,'good')}]);if(d.gd?.equip||d.slot)o.push([(d.gd?.equip?.slot==='weapon'||d.slot==='w')?'Wield':'Wear',()=>equip(i)]);if(FIRE[s.id])o.push(['Light',()=>lightFire(i)]);if(s.id==='hearthstone')o.push(['Snap: return home',()=>useHearthstone(i)]);
   o.push(['Examine',()=>msg(examine(s))]);if(s.id!=='ember'&&s.id!=='letter')o.push(['Drop',()=>dropOffline(i)]);o.push(['Cancel',()=>{}]);
   showSheet(d,o)}
@@ -844,7 +849,7 @@ const catOf=k=>{const d=ensureItem(k);if(d.gd?.tool||d.tool)return'tools';if(d.g
 function openBank(){ctx='bank';const shown=S.bank.map((b,i)=>[b,i]).filter(([b])=>(bankTab==='all'||catOf(b.id)===bankTab)&&I[b.id].n.toLowerCase().includes(bankFind));
   dialog(`<h2>Bank of ${esc(zone?zone.name:'the realm')}</h2>
   <div class="btabs">${Object.entries(BCAT).map(([k,n])=>`<button data-bt="${k}" class="${bankTab===k?'sel':''}">${n}</button>`).join('')}</div>
-  <div class="row" style="margin:4px 0"><input id="bsearch" placeholder="Search the bank" value="${esc(bankFind)}" aria-label="Search the bank"><span class="muted">${S.bank.length} kinds</span><button id="bload" style="min-height:44px">Loadouts</button></div>
+  <div class="row" style="margin:4px 0"><input id="bsearch" placeholder="Search the bank" value="${esc(bankFind)}" aria-label="Search the bank"><span class="muted">${S.bank.length}${charterUI.on?` of ${charterUI.state.bankSlots} places`:' kinds'}</span><button id="bload" style="min-height:44px">Loadouts</button></div>
   <div class="bcols"><div><div class="bgrid">${shown.length?shown.map(([b,i])=>slotHtml(b,i,'b')).join(''):'<p class="muted" style="grid-column:1/-1">Nothing here.</p>'}</div>
     <div class="row"><span class="muted">Amount:</span>${[1,5,10,'All'].map(q=>`<button data-q="${q}" class="${bankQ===q?'sel':''}" style="min-height:32px;padding:2px 10px">${q}</button>`).join('')}</div></div>
   <div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">Your pack</b><button id="da" style="min-height:32px">Deposit pack</button><button id="dw" style="min-height:32px">Deposit worn</button></div>${packGrid()}</div></div>`,()=>{bindPack();
@@ -908,7 +913,7 @@ function openListings(){if(!listingsState)return;if(ctx!=='listings')prices.clos
   const buyRows=st.listings.filter(r=>!mineIds.has(r[0])).map(([id,k,q,price,seller])=>{ensureItem(k);return`<div class="li"><img src="${icon(k)}" alt=""><span>${esc(I[k].n)}${q>1?' ×'+q:''}<br><small class="muted">${price} coins each · sold by ${esc(seller)}</small><br>${prices.hint(k)}</span><button data-lbuy="${id}" data-q="1">Buy 1</button>${q>1?`<button data-lbuy="${id}" data-q="${q}">Buy all</button>`:''}</div>`}).join('');
   const mineRows=st.mine.map(([id,k,q,price])=>{ensureItem(k);return`<div class="li"><img src="${icon(k)}" alt=""><span>${esc(I[k].n)}${q>1?' ×'+q:''}<br><small class="muted">${price} coins each</small><br>${prices.hint(k)}</span><button data-lcancel="${id}">Take down</button></div>`}).join('');
   const sellRows=S.inv.map((s,sl)=>{if(!s||s.id==='coins')return'';ensureItem(s.id);const d=I[s.id];if(d.gd&&d.gd.tradeable===false)return'';return`<div class="li" style="flex-wrap:wrap"><img src="${icon(s.id)}" alt=""><span>${esc(d.n)}${s.n>1?' ×'+s.n:''}<br><small class="muted">worth ${d.v||0} coins</small><br>${prices.hint(s.id)}</span><span style="flex:1 1 100%;display:flex;gap:6px;align-items:center;justify-content:flex-end"><small class="muted">Qty</small><input type="number" min="1" max="${s.n}" value="${typed['lq'+sl]??s.n}" id="lq${sl}" style="width:56px" aria-label="How many to list"><small class="muted">Coins each</small><input type="number" min="1" value="${typed['lp'+sl]??Math.max(1,d.v||1)}" id="lp${sl}" style="width:76px" aria-label="Price per item in coins"><button data-llist="${sl}">List</button></span></div>`}).join('');
-  dialog(`<h2>The Exchange — the board</h2>${prices.html()}<p class="muted">Players sell to players here, and the Exchange keeps ${taxText()} of every sale.${arrivalNote(`You have ${LISTING_SLOTS.fresh} places on the board and cannot list raw goods, bars or cooked fish.`)} Listed items are held by the Exchange until they sell or you take them down; sale coins wait here for you to collect. You carry ${count('coins')} coins.</p>${st.pending>0?`<div class="row" style="margin-top:0"><b style="color:var(--ink2)">${st.pending} coins from your sales are waiting.</b><button data-lcollect="1" class="sel">Collect</button></div>`:''}<div class="bcols"><div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">For sale</b></div><div class="list">${buyRows||'<p class="muted">Nothing is listed right now.</p>'}</div><div class="row"><b style="color:var(--ink2)">Your listings</b></div><div class="list">${mineRows||'<p class="muted">You have nothing listed.</p>'}</div></div><div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">Sell from your pack</b></div><div class="list">${sellRows||'<p class="muted">Nothing to sell.</p>'}</div></div></div>`,()=>{
+  dialog(`<h2>The Exchange — the board</h2>${prices.html()}<p class="muted">Players sell to players here, and the Exchange keeps ${taxText()} of every sale.${charterUI.on?` You have ${charterUI.state.listingSlots} places on the board. A Royal Writ pays a 10% wax seal in place of the usual share.`:''}${arrivalNote(`You have ${LISTING_SLOTS.fresh} places on the board and cannot list raw goods, bars or cooked fish.`)} Listed items are held by the Exchange until they sell or you take them down; sale coins wait here for you to collect. You carry ${count('coins')} coins.</p>${st.pending>0?`<div class="row" style="margin-top:0"><b style="color:var(--ink2)">${st.pending} coins from your sales are waiting.</b><button data-lcollect="1" class="sel">Collect</button></div>`:''}<div class="bcols"><div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">For sale</b></div><div class="list">${buyRows||'<p class="muted">Nothing is listed right now.</p>'}</div><div class="row"><b style="color:var(--ink2)">Your listings</b></div><div class="list">${mineRows||'<p class="muted">You have nothing listed.</p>'}</div></div><div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">Sell from your pack</b></div><div class="list">${sellRows||'<p class="muted">Nothing to sell.</p>'}</div></div></div>`,()=>{
   box.querySelectorAll('[data-lbuy]').forEach(b=>b.onclick=()=>NET.market('buy',{id:+b.dataset.lbuy,qty:+b.dataset.q}));
   box.querySelectorAll('[data-lcancel]').forEach(b=>b.onclick=()=>NET.market('cancel',{id:+b.dataset.lcancel}));
   box.querySelectorAll('[data-lcollect]').forEach(b=>b.onclick=()=>NET.market('collect'));
@@ -1016,6 +1021,9 @@ const wardenUI=makeWardenry({GD,esc,msg,icon:k=>icon(k),itemName:k=>ensureItem(k
   locate:t=>deedPlace(t),pin:(p,show)=>setPin(p,show),unpin:()=>{if(deedPin?.warden)setPin(null)},
   dialog:(html,bind,id)=>{dialog(html,bind&&(()=>bind(box)));box.dataset.warden=id},showing:id=>dlg.classList.contains('open')&&box.dataset.warden===id,close:()=>closeDlg(),
   changed:()=>{track();if(tab==='quests'&&jTab==='warden')render()},portrait:(k,size)=>creaturePortrait(k,size)});
+const charterUI=makeCharter({esc,msg,icon:k=>(ensureItem(k),icon(k)),count:k=>count(k),slotOf:k=>S.inv.findIndex(s=>s?.id===k),renown:()=>charterRenown,
+  send:(a,sl,to)=>NET.writ(a,sl,to),pay:async product=>{location.assign(await NET.charterPay(product))},box:()=>box,dialog:(html,bind)=>{ctx='charter';dialog(html,bind&&(()=>bind(box)),true)},showing:()=>dlg.classList.contains('open')&&!!box.querySelector('.ch')});
+let charterRenown=0;
 const beasts=makeBeasts({THREE,scene:()=>scene,view:$('view'),esc,icon:k=>icon(k),itemName:k=>ensureItem(k).n,level:k=>L(k),count:k=>count(k),online:()=>NET.online,worn:e=>wornEffect(e),
   send:(a,o)=>NET.beast(a,o),changed:()=>{if(tab==='quests'&&jTab==='beasts')render()},portrait:(k,size)=>creaturePortrait(k,size),creature:k=>creature(k,modelMat(),ghostMat()),height:(x,y)=>gh(x,y),
   monster:sid=>{const m=srvMons.get(sid);return m?{kind:m.k,x:m.x,y:m.y,dead:m.dead}:null},distance:m=>cheb(P.x,P.y,m.x,m.y),caught:sid=>{const m=srvMons.get(sid);if(m){marks.push({x:m.x,y:m.y,t:performance.now(),c:'#f0ad2e'})}}});
@@ -3151,8 +3159,10 @@ function onGame(p){
     else if(ctx==='shopon')openShopOnline();
     else if(ctx==='listings'){if(!box.querySelector('input:focus'))openListings()}
     else if(ctx==='trade')openTrade();
+    else if(ctx==='charter')charterUI.refresh();
     else if(ctx&&ctx.startsWith('station:')){const[,kind,shrine]=ctx.split(':');openStation(kind,shrine)}
     else if(ctx&&ctx.startsWith('packcraft:'))openPackCraft(ctx.slice(10))}
+  else if(p.t==='charter'){charterUI.told(p);if(tab==='menu')render()}
   else if(p.t==='bank'){S.bank=p.slots.map(([sl,k,q])=>{ensureItem(k);return{id:k,n:q,slot:sl}});if(p.open||ctx==='bank')openBank()}
   else if(p.t==='shop'){shopState={key:p.shop,name:p.name,stock:p.stock,buyRate:p.buyRate,quote:p.quote,purse:p.purse,patron:p.patron,hone:p.hone};if(p.quote)prices.told(p.last);openShopOnline()}
   else if(p.t==='listings'){if(typeof lastPending==='number'&&p.pending>lastPending)SFX.sold();lastPending=p.pending;listingsState=p;prices.told(p.last);openListings()}
@@ -3176,7 +3186,7 @@ function onGame(p){
   else if(p.t==='perks'){renownUI.packet(p);if(tab==='quests'&&jTab==='quests')render()}
   else if(p.t==='boosts'){showBoosts(p.list)}
   else if(p.t==='warden'){wardenUI.packet(p)}
-  else if(p.t==='standing'){deedsUI.standing(p);if(tab==='quests'&&jTab==='quests')render()}
+  else if(p.t==='standing'){charterRenown=p.renown;deedsUI.standing(p);if(tab==='quests'&&jTab==='quests')render()}
   else if(p.t==='finale')closingScene(p);
   else if(p.t==='errands'){srvErrands=p;if(tab==='quests'&&jTab==='tasks')render()}
   else if(p.t==='crier'){crierQuiet=p.quiet;if(tab==='menu')render()}

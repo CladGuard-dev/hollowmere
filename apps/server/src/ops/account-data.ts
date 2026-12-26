@@ -22,7 +22,11 @@ async function findAccount(db: Pick<Db, 'execute'>, email: string) {
   return a;
 }
 
-export async function exportAccount(db: Db, email: string) {
+/**
+ * `forPlayer` is the download a signed-in player takes without staff looking it over first, so it leaves out what
+ * other people wrote or did: the chat lines kept with a report about them, and staff's own log entries.
+ */
+export async function exportAccount(db: Db, email: string, opts: { forPlayer?: boolean } = {}) {
   const account = await findAccount(db, email);
   const id = Number(account.id);
   const characters = await db.execute(sql`select * from characters where account_id = ${id}`);
@@ -42,24 +46,33 @@ export async function exportAccount(db: Db, email: string) {
     forumPosts: await all(sql`select thread_id, body, created_at from forum_posts where author_id = ${id} order by id`),
     reportsYouMade: await all(sql`select kind, target_name, reason, note, created_at, handled_at from reports where reporter_id = ${id} order by id`),
     // Who reported them is another person's data, so only what was reported.
-    reportsAboutYou: await all(sql`select kind, reason, excerpt, evidence, urgency, created_at, handled_at from reports where target_id = ${id} order by id`),
-    auditLog: await all(sql`select at, action, data from audit_log where actor_account_id = ${id} or target = ${String(id)} order by id`),
+    reportsAboutYou: await all(opts.forPlayer ? sql`select kind, reason, created_at, handled_at from reports where target_id = ${id} order by id` : sql`select kind, reason, excerpt, evidence, urgency, created_at, handled_at from reports where target_id = ${id} order by id`),
+    charter: {
+      held: await all(sql`select until, kept from account_charter where account_id = ${id}`),
+      days: await all(sql`select days, source from charter_grants where account_id = ${id}`),
+      purchases: await all(sql`select product, days, status from charter_purchases where account_id = ${id}`),
+      monthly: await all(sql`select subscription, active from charter_subscriptions where account_id = ${id}`),
+    },
+    auditLog: await all(opts.forPlayer ? sql`select at, action, data from audit_log where actor_account_id = ${id} order by id` : sql`select at, action, data from audit_log where actor_account_id = ${id} or target = ${String(id)} order by id`),
   };
 }
 
 /**
  * Removes a player: their character and everything it owns, their sessions, their posts and their
  * email address. What stays is a nameless account row, so that reports, ban and audit records (which
- * the privacy policy keeps) and other people's replies still make sense.
+ * the privacy policy keeps) and other people's replies still make sense. Records of what was paid stay too,
+ * against the nameless row, since accounts and refunds need them.
  */
 export async function deleteAccount(db: Db, email: string) {
   const account = await findAccount(db, email);
   const id = Number(account.id);
   if (account.role !== 'player') throw new Error('this is a staff account: make it a player first');
+  const paying = await db.execute(sql`select 1 from charter_subscriptions where account_id = ${id} and active`);
+  if (paying.length) throw new Error('this account still pays for the Charter: cancel that at Stripe first');
   const unusable = await hashPassword(randomBytes(32).toString('base64'));
   await db.transaction(async (tx) => {
     await tx.execute(sql`delete from characters where account_id = ${id}`);
-    for (const table of ['refresh_tokens', 'email_tokens', 'idempotency_keys', 'renown_gate_passes']) await tx.execute(sql`delete from ${sql.identifier(table)} where account_id = ${id}`);
+    for (const table of ['refresh_tokens', 'email_tokens', 'idempotency_keys', 'renown_gate_passes', 'account_charter']) await tx.execute(sql`delete from ${sql.identifier(table)} where account_id = ${id}`);
     await tx.execute(sql`delete from saved_ground where owner = ${id} or kept = ${id}`);
     // A thread of theirs that others replied to stays, with their own words taken out of it.
     const shared = sql`select t.id from forum_threads t where t.author_id = ${id} and exists (select 1 from forum_posts p where p.thread_id = t.id and p.author_id <> ${id})`;

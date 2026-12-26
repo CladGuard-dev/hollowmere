@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <title>Your account · Wyrdmere</title>
-<meta name="description" content="Make a Wyrdmere account, sign in, or get back into one.">
+<meta name="description" content="Make a Wyrdmere account, sign in, and manage your account.">
 <!--site:head-->
 <link rel="stylesheet" href="/src/site/account.css">
 </head>
@@ -76,32 +76,89 @@
     </aside>
   </div>
 
-  <div class="acols" id="member" hidden>
-    <section class="panel" aria-labelledby="hello">
-      <h2 id="hello" tabindex="-1">Welcome back</h2>
-      <p class="who-name" id="myname"></p>
-      <p class="center">You are signed in. The game will open on your character.</p>
-      <a class="btn gold wide" href="/play">Play</a>
-      <button type="button" class="btn wide" id="signout">Log out</button>
-      <p class="note center" id="outnote" role="alert"></p>
-    </section>
-    <aside class="panel" aria-labelledby="sumtitle">
-      <h2 id="sumtitle">Keeping it safe</h2>
-      <section class="sub"><h3>Standing</h3><dl>
-        <div><dt>Character</dt><dd id="d-name"></dd></div>
-        <div><dt>Email</dt><dd id="d-mail"></dd></div>
-        <div><dt>Rank</dt><dd id="d-role"></dd></div></dl></section>
-      <section class="sub"><h3>Change your password</h3>
-        <p>We email you a link. Choosing the new password signs you out everywhere.</p>
-        <form id="f-change" method="post">
-          <label for="c-email">Account email</label><input id="c-email" name="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+  <section class="panel narrow" id="confirm" hidden aria-labelledby="confirmtitle">
+    <h2 id="confirmtitle" tabindex="-1">Confirm</h2>
+    <p class="center" id="confirmtext"></p>
+    <p class="note center" role="alert"></p>
+    <button type="button" class="btn gold wide" id="confirmgo"></button>
+    <a class="btn wide" id="confirmback" href="/account">Back to your account</a>
+  </section>
+
+  <div id="member" hidden>
+    <nav class="jump" aria-label="On this page"><a href="#my-character">Character</a><a href="#charter-mount" id="jump-charter" hidden>Charter</a><a href="#my-email">Email</a><a href="#my-password">Password</a><a href="#my-devices">Devices</a><a href="#my-data">Your data</a></nav>
+    <div class="mgrid">
+      <section class="panel wideset" id="my-character" aria-labelledby="hello">
+        <h2 id="hello" tabindex="-1">Welcome back</h2>
+        <p class="who-name" id="myname"></p>
+        <div class="herogrid">
+          <dl id="facts"><div><dt>Email</dt><dd id="d-mail"></dd></div><div><dt>Rank</dt><dd id="d-role"></dd></div><div><dt>Way of play</dt><dd id="d-mode"></dd></div><div><dt>Total level</dt><dd id="d-total"></dd></div><div><dt>Joined</dt><dd id="d-joined"></dd></div><div><dt>Last played</dt><dd id="d-seen"></dd></div></dl>
+          <div><h3 class="small-head">Best skills</h3><ul class="skills" id="d-best"></ul></div>
+        </div>
+        <p class="note center" id="loadnote" role="alert"></p>
+        <div class="pair"><a class="btn gold" href="/play">Play</a><button type="button" class="btn" id="signout">Log out</button></div>
+        <p class="note center" id="outnote" role="alert"></p>
+      </section>
+
+      <div id="charter-mount" class="wideset"></div>
+
+      <section class="panel" id="my-email" aria-labelledby="t-email">
+        <h2 id="t-email">Change email</h2>
+        <form id="f-email" method="post">
+          <p>We send a link to the new address and a warning to the old one. Nothing changes until you open the link.</p>
+          <label for="em-new">New email</label><input id="em-new" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" required>
+          <label for="em-pass">Current password</label><input id="em-pass" type="password" autocomplete="current-password" maxlength="128" required>
           <p class="note" role="alert"></p>
-          <button type="submit" class="btn wide">Send reset link</button>
-        </form></section>
-      <section class="sub"><h3>Go to</h3><ul class="links">
-        <li><a href="/scores">Highscores</a></li><li><a href="/forum">Forum</a></li><li><a href="/exchange">The Exchange</a></li><li><a href="/wiki#guide-first">New player guide</a></li></ul>
-        <p class="dim">To have your account deleted, email <a href="mailto:support@wyrdmere.co.uk">support@wyrdmere.co.uk</a> from its address.</p></section>
-    </aside>
+          <button type="submit" class="btn wide">Change email</button>
+        </form>
+      </section>
+
+      <section class="panel" id="my-password" aria-labelledby="t-pass">
+        <h2 id="t-pass">Change password</h2>
+        <form id="f-pass" method="post">
+          <input type="email" id="p-user" autocomplete="username" hidden>
+          <label for="p-old">Current password</label><input id="p-old" type="password" autocomplete="current-password" maxlength="128" required>
+          <label for="p-new">New password</label><span class="pw"><input id="p-new" type="password" autocomplete="new-password" minlength="10" maxlength="128" required><button type="button" class="peek" aria-controls="p-new p-new2" aria-pressed="false">Show</button></span>
+          <p class="help">At least 10 characters. Your other devices are signed out.</p>
+          <label for="p-new2">New password again</label><input id="p-new2" type="password" autocomplete="new-password" minlength="10" maxlength="128" required>
+          <p class="note" role="alert"></p>
+          <button type="submit" class="btn wide">Change password</button>
+          <p class="under"><button type="button" class="linky" id="forgot-mine">Forgot it? Email me a reset link</button></p>
+        </form>
+      </section>
+
+      <section class="panel wideset" id="my-devices" aria-labelledby="t-dev">
+        <h2 id="t-dev">Where you are signed in</h2>
+        <ul class="devices" id="devices"></ul>
+        <p class="note center" id="devnote" role="alert"></p>
+        <div class="pair"><button type="button" class="btn" id="end-others">Sign out other devices</button><button type="button" class="btn" id="end-all">Sign out everywhere</button></div>
+      </section>
+
+      <section class="panel" id="my-data" aria-labelledby="t-data">
+        <h2 id="t-data">Your data</h2>
+        <form id="f-export" method="post" class="sub">
+          <h3>Download a copy</h3>
+          <p>What we hold about you, as a file.</p>
+          <label for="x-pass">Current password</label><input id="x-pass" type="password" autocomplete="current-password" maxlength="128" required>
+          <p class="note" role="alert"></p>
+          <button type="submit" class="btn wide">Download my data</button>
+        </form>
+        <details class="sub danger">
+          <summary>Delete my account</summary>
+          <form id="f-delete" method="post">
+            <p>Your character, everything it owns and your email address are removed for good. We email you a link first, and nothing happens until you open it and press the button.</p>
+            <label for="k-pass">Current password</label><input id="k-pass" type="password" autocomplete="current-password" maxlength="128" required>
+            <p class="note" role="alert"></p>
+            <button type="submit" class="btn wide">Email me the delete link</button>
+          </form>
+        </details>
+      </section>
+
+      <section class="panel" aria-labelledby="t-help">
+        <h2 id="t-help">Help</h2>
+        <ul class="links"><li><a href="/help">Help and contact</a></li><li><a href="/wiki#guide-first">New player guide</a></li><li><a href="/scores">Highscores</a></li><li><a href="/forum">Forum</a></li><li><a href="/exchange">The Exchange</a></li><li><a href="/status">Server status</a></li><li><a href="/terms">Terms of Use</a></li><li><a href="/privacy">Privacy Policy</a></li></ul>
+        <p class="dim">Use a password you use nowhere else. Staff never ask for it.</p>
+      </section>
+    </div>
   </div>
 </div></main>
 <!--site:bottom-->
