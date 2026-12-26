@@ -20,7 +20,7 @@ const SHAPES = {
   signet: (P, a, b) => { loop(P, 0, -0.07, 0, 0.25, 0.06, a, METAL, 0.9, 9); P.tube([[0, 0.17, -0.02, 0.13], [0, 0.17, 0.1, 0.12]], 8, a, METAL); stone(P, 0, 0.17, 0.12, 0.075, b); },
   stone: (P, a, b) => { loop(P, 0, -0.08, 0, 0.25, 0.048, a, METAL, 0.9, 8); for (const s of [-1, 1]) P.tube([[s * 0.11, 0.12, 0.03, 0.035], [s * 0.09, 0.28, 0.06, 0.012]], 5, a, METAL); P.tube([[0, 0.12, 0.02, 0.05], [0, 0.22, 0.05, 0.13], [0, 0.31, 0.04, 0.09], [0, 0.37, 0.02, 0.004]], 7, b, GEM); },
   twist: (P, a, b) => { for (const [c, off] of [[a, 0], [b, Math.PI]]) P.tube(Array.from({ length: 49 }, (_, i) => { const t = i / 48 * Math.PI * 2, r = 0.27 + Math.cos(t * 6 + off) * 0.035; return [Math.cos(t) * r, Math.sin(t) * r * 0.84, Math.sin(t * 6 + off) * 0.035, 0.038]; }), 6, c, METAL); },
-  claw: (P, a, b) => { neck(P, a, HIDE); loop(P, 0, -0.14, 0.02, 0.055, 0.016, a, METAL); P.tube([[-0.03, -0.18, 0.04, 0.085], [0.02, -0.3, 0.05, 0.065], [0.1, -0.4, 0.05, 0.032], [0.2, -0.45, 0.05, 0.004]], 7, b, HORN); },
+  claw: (P, a, b) => { loop(P, 0, -0.06, 0, 0.26, 0.058, a, METAL, 0.86, 9); for (const [x, lean] of [[-0.15, -0.14], [0, 0], [0.15, 0.14]]) P.spike([x, 0.12 - Math.abs(x) * 0.35, 0.02], [x + lean, 0.36 - Math.abs(x) * 0.6, 0.06], 0.06, b, HORN); },
   cord: (P, a, b) => { neck(P, a, CLOTH, 0.016); P.lump([0, -0.2, 0.03], 0.12, 0.14, 0.07, b, HORN, 0.14, 7, 1); loop(P, 0, -0.09, 0.03, 0.04, 0.014, a, CLOTH); },
   chain: (P, a, b) => { strung(P, a, METAL, 0.042, 22); P.tube([[0, -0.2, -0.02, 0.14], [0, -0.2, 0.05, 0.13]], 6, a, METAL); stone(P, 0, -0.2, 0.07, 0.075, b); },
   torc: (P, a, b) => { P.tube(Array.from({ length: 23 }, (_, i) => { const t = -Math.PI * 0.33 + i / 22 * Math.PI * 1.66; return [Math.cos(t) * 0.32, 0.06 + Math.sin(t) * 0.3, 0, 0.06]; }), 8, a, METAL); for (const s of [-1, 1]) P.lump([s * 0.165, -0.2, 0], 0.085, 0.085, 0.07, a, METAL, 0.1, 3 + s, 1); stone(P, 0, -0.3, 0.04, 0.1, b); loop(P, 0, -0.3, 0.03, 0.11, 0.022, a, METAL); },
@@ -38,5 +38,5 @@ export function jewelArt(key) {
   const a = JEWEL_ART[key];
   if (!a) return null;
   const [shape, main, trim] = a;
-  return { draw: (P) => SHAPES[shape](P, main, trim), view: ['band', 'signet', 'stone', 'twist'].includes(shape) ? [-24, 30] : [-12, 10] };
+  return { draw: (P) => SHAPES[shape](P, main, trim), view: ['band', 'signet', 'stone', 'twist', 'claw'].includes(shape) ? [-24, 30] : [-12, 10] };
 }

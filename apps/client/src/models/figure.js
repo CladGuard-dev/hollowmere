@@ -301,7 +301,8 @@ export function figureParts(c, wear = {}) {
   const at = { torso: [0, HIP_Y, 0], head: [0, HEAD_Y, 0], shL: [-X, SHOULDER_Y, 0], shR: [X, SHOULDER_Y, 0], elL: [-X, SHOULDER_Y - ELBOW, 0], elR: [X, SHOULDER_Y - ELBOW, 0], hipL: [-0.095, HIP_Y, 0], hipR: [0.095, HIP_Y, 0], knL: [-0.095, HIP_Y - KNEE, 0], knR: [0.095, HIP_Y - KNEE, 0] };
   const P = {};
   for (const k in at) P[k] = pack(at[k]);
-  const W = wear;
+  // An item with no model of its own (a tool or charm) is simply not drawn; it must never stop the figure being built.
+  const W = Object.fromEntries(Object.entries(wear).filter(([slot, w]) => slot === 'ranged' || ARMOUR[w.fam]));
   const ctx = gearContext(W, female);
   trunk(P.torso, c, tbl, cloth, W, ctx);
   head(P.head, c);

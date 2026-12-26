@@ -67,7 +67,8 @@ function add(slot: Slot, group: Jewel['group'], key: string, name: string, wear:
   const top = Math.max(...wear.map(([, l]) => l));
   items.push({
     key, name, value, note,
-    look: { family: 'misc', material: key, tier: Math.min(8, 1 + Math.floor(top / 13)), piece: slot },
+    // Back items are worn on the body: a quiver takes the hide family's quiver, a cloak the cloth cape, in its own colours.
+    look: { family: slot !== 'back' ? 'misc' : art[0] === 'quiver' ? 'hide' : 'fabric', material: key, tier: Math.min(8, 1 + Math.floor(top / 13)), piece: slot },
     ...(more.effect ? { effect: more.effect } : {}), ...(more.perk ? { perk: more.perk } : {}),
     equip: { slot, requires: wear.map(([skill, level]) => ({ skill, level })), ...(group === 'ranged' ? { style: 'ranged' as const } : group === 'magic' ? { style: 'magic' as const } : {}), ...(more.renown ? { renown: more.renown } : {}), ...stats },
   });

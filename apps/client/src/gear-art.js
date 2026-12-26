@@ -1,7 +1,7 @@
 // Gear art for the 8-tier progression: the item registry from @hollowmere/game-data and the pack icons.
 // Shapes and colours follow the design sheets (Tin through Voidalloy, Ash through Celestial Bough,
 // Leather through Voidhide, Linen through Voidweave), drawn in Hollowmere's own style.
-import { loadGameData, METALS, WOODS, HIDES, FABRICS, ELEMENTS } from '@hollowmere/game-data';
+import { loadGameData, METALS, WOODS, HIDES, FABRICS, ELEMENTS, JEWEL_ART } from '@hollowmere/game-data';
 import { dye } from './models/kit.js';
 
 export const GD = loadGameData();
@@ -27,6 +27,8 @@ const HERB_COL = { marshwort: '#8a7a4a', yarrow: '#d8d2b4', nettle: '#6a3a6a', b
 /** Colours for a look: { colour, trim, glow }. */
 function matOf(look) {
   if (!look) return { colour: '#9a8a70' };
+  const jewel = JEWEL_ART[look.material];
+  if (jewel) return { colour: `#${jewel[1].toString(16).padStart(6, '0')}`, trim: `#${jewel[2].toString(16).padStart(6, '0')}` };
   if (look.family === 'relic') { const c = { sun: '#c8962c', shadow: '#5a3a86', storm: '#8ac8e0', key: '#b89a58' }[look.material]; return { colour: c, trim: '#d8c8a0', glow: c }; }
   if (look.family === 'fair') return { colour: FAIR_COLOURS[look.material] || '#6a1c1a' };
   if (look.family === 'magic') return { colour: MAGIC_COLOURS[look.material] || '#8a8a8a', glow: ['shard', 'aether'].includes(look.piece) ? MAGIC_COLOURS[look.material] : null };

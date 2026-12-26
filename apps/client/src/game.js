@@ -33,7 +33,7 @@ import { borderGeo, scorch } from './border.js';
 import { NET } from './net.ts';
 import { openReport, closeReport } from './report-ui.js';
 import { openStaffReports } from './staff-reports.js';
-import { potionText, perkText, EFFECT_TEXT, WORK_SETS, WARE_ART } from '@hollowmere/game-data';
+import { potionText, perkText, EFFECT_TEXT, WORK_SETS, WARE_ART, JEWEL_ART } from '@hollowmere/game-data';
 import { GD, itemDef, drawGearIcon, hex, wornColours } from './gear-art.js';
 import { makeIconArt } from './icons.js';
 import { dropModel, clearDrop, markRare } from './drops.js';
@@ -341,7 +341,7 @@ function walkTo(x,y){P.act=null;const p=world.pathTo(P.x,P.y,x,y,20000,true);if(
 /* the Exchange hall covers several tiles and a tap may land on one in its middle, which nobody can stand beside */
 function hallEdge(x,y){let best=[x,y],bd=1e9;for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++){const a=x+i,b=y+j;
   if(obj[id(a,b)]?.t!=='pavilion'||![-1,0,1].some(u=>[-1,0,1].some(v=>(u||v)&&passable(a+u,b+v))))continue;const d=Math.hypot(a-P.x,b-P.y);if(d<bd){bd=d;best=[a,b]}}return best}
-function interact(x,y,o){if(o.t==='pavilion')[x,y]=hallEdge(x,y);P.work=WORK_AT.has(o.t)?{o,x,y,at:null,t:performance.now()}:null;const p=bfs(P.x,P.y,(a,b)=>cheb(a,b,x,y)===1&&!(o.t==='spot'&&a!==x&&b!==y));if(!p){msg("You can't reach that.",'bad');return}if(holdAtLine(p,()=>interact(x,y,o)))return;P.path=p;if(NET.online&&ON_SRV(o)&&!(o.t==='npc'&&deedsUI.mark(o))){NET.interact(id(x,y));P.act=null;marks.push({x,y,t:performance.now(),c:'#ff5c5c'});return}if(NET.online&&p.length){const k=p[p.length-1];NET.move(k%W,(k/W)|0,S.run)}P.act={type:'obj',x,y,o,t:0};marks.push({x,y,t:performance.now(),c:'#ff5c5c'})}
+function interact(x,y,o){if(o.t==='pavilion')[x,y]=hallEdge(x,y);P.work=WORK_AT.has(o.t)?{o,x,y,at:null,t:performance.now()}:null;const p=bfs(P.x,P.y,(a,b)=>cheb(a,b,x,y)===1&&!(o.t==='spot'&&a!==x&&b!==y));if(!p){msg("You can't reach that.",'bad');return}if(holdAtLine(p,()=>interact(x,y,o)))return;P.path=p;if(NET.online&&ON_SRV(o)&&!(o.t==='npc'&&deedsUI.mark(o))&&!(o.t==='furnace'&&hasMould())){NET.interact(id(x,y));P.act=null;marks.push({x,y,t:performance.now(),c:'#ff5c5c'});return}if(NET.online&&p.length){const k=p[p.length-1];NET.move(k%W,(k/W)|0,S.run)}P.act={type:'obj',x,y,o,t:0};marks.push({x,y,t:performance.now(),c:'#ff5c5c'})}
 function netFollow(p){if(NET.online&&p.length){const k=p[p.length-1];NET.move(k%W,(k/W)|0,S.run)}return p}
 function fight(m){P.act={type:'fight',m};P.path=[];marks.push({x:m.x,y:m.y,t:performance.now(),c:'#ff5c5c'})}
 function deplete(x,y,o,to,r){workScene.usedUp(id(x,y),o.t,()=>setObj(id(x,y),{t:to,k:o.k}));res.push({i:id(x,y),o,r:tickN+r})}
@@ -373,7 +373,7 @@ spot(o,a){const lk=legacySpotKind(o.k),d=SPOT[lk],need=lk==='pike'?'rod':'net';i
     if(Math.random()<.05){const c=[];for(let j=-6;j<=6;j++)for(let i=-6;i<=6;i++){const x=a.x+i,y=a.y+j;if(tl(x,y)!==1||obj[id(x,y)])continue;if([[1,0],[-1,0],[0,1],[0,-1]].some(([p,q])=>{const t=tl(x+p,y+q);return t!==1&&t!==7&&t!==9}))c.push([x,y])}
       if(c.length){const[nx,ny]=c[R(0,c.length-1)];setObj(id(a.x,a.y),null);put(nx,ny,o);msg('The shoal darts away to a new spot nearby.');stop()}}}},
 range(o,a){cook(a,0)},fire(o,a){cook(a,1)},
-furnace(o,a){const sm=L('smithing'),opts=[['dusk_bar',30,[['dusk_ore',2]],30],['grey_bar',15,[['grey_ore',1],['rust_ore',1]],14],['rust_bar',1,[['rust_ore',1]],6]];
+furnace(o,a){if(NET.online){stop();furnaceAt=id(a.x,a.y);return openStation('furnace')}const sm=L('smithing'),opts=[['dusk_bar',30,[['dusk_ore',2]],30],['grey_bar',15,[['grey_ore',1],['rust_ore',1]],14],['rust_bar',1,[['rust_ore',1]],6]];
   const pick=opts.find(([,lv,need])=>sm>=lv&&need.every(([k,n])=>count(k)>=n));
   if(!pick){msg(count('dusk_ore')&&sm<30?'You need Smithing 30 to smelt duskiron.':count('grey_ore')?(sm<15?'You need Smithing 15 to smelt greystone.':'Greystone needs one rustite ore as flux.'):count('dusk_ore')?'Duskiron needs two ores per bar.':'You have no ore to smelt.','bad');return stop()}
   if(a.t===1)msg('You load the furnace.');
@@ -674,6 +674,8 @@ function render(){hud();magicUI?.refresh();$('ptn').textContent=TABN[tab];
       ${effects.length?`<div class="list">${[...new Set(effects)].map(e=>`<div class="li">${esc(EFFECT_TEXT[e][0].toUpperCase()+EFFECT_TEXT[e].slice(1))}.</div>`).join('')}</div>`:''}
       <div class="list">${EQ8.map((sl,i)=>i===6&&held?`<div class="li"><span>${eqName(i)}</span><b class="muted">${esc(held.short)}</b></div>`:S.eq8[i]?`<div class="li"><span>${eqName(i)}</span><b>${esc(I[S.eq8[i]].n)}</b></div>`:'').join('')}
       ${[['Hatchet',toolName('hatchet')],['Pickaxe',toolName('pick')]].map(([a,b])=>`<div class="li"><span>${a}</span><b>${b}</b></div>`).join('')}</div><p class="muted">Tap a worn item to take it off.${NET.online?' Tools in your pack are used automatically.':''}</p>`;
+    /* a narrow panel shrinks the whole picture, so the lines still end on the figure */
+    const doll=panel.querySelector('.doll'),dw=doll.clientWidth;if(dw&&dw<336){doll.style.width='340px';doll.style.maxWidth='none';doll.style.margin='2px 0 10px';doll.style.zoom=dw/340}
     panel.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{const i=+b.dataset.u;if(NET.online){SFX.equip();return NET.unequip(i)}if(!free())return msg('Your pack is full.','bad');SFX.equip();add(S.eq8[i]);msg(`You take off the ${I[S.eq8[i]].n.toLowerCase()}.`);S.eq8[i]=null;syncEqMirror();dirty=true;render()})}
   else if(tab==='quests')journal();
   else if(tab==='questsOLD'){const st=(v,d)=>v>=d?'<span class="tag done">Complete</span>':v>0?'<span class="tag go">In progress</span>':'<span class="tag">Not started</span>';
@@ -957,7 +959,9 @@ function openShopOnline(){if(!shopState)return;if(ctx!=='shopon')prices.close();
 function openAnvil(){if(NET.online)return openStation('anvil');dialog(`<h2>Anvil</h2><p class="muted">Smithing ${L('smithing')}. Bars: ${count('rust_bar')} rustite, ${count('grey_bar')} greystone.</p><div class="list">${SMITH.map(([k,bar,n,req],i)=>`<div class="li"><img src="${icon(k)}" alt=""><span>${esc(I[k].n)}<br><small class="muted">${n} ${I[bar].n.toLowerCase()}s · level ${req}</small></span><button data-sm="${i}">Forge</button></div>`).join('')}</div>`,()=>{
   box.querySelectorAll('[data-sm]').forEach(b=>b.onclick=()=>{const[k,bar,n,req,x]=SMITH[+b.dataset.sm];if(L('smithing')<req)return msg(`You need Smithing ${req}.`,'bad');if(count(bar)<n)return msg(`You need ${n} ${I[bar].n.toLowerCase()}s.`,'bad');remove(bar,n);add(k);xp('smithing',x);E('forge_'+k);msg(`You hammer out a ${I[k].n.toLowerCase()}.`,'good');openAnvil()})})}
 /* Online crafting dialogs. The server still checks the station, tool, level and materials. */
-let stationTab=null,stationKind=null;
+let stationTab=null,stationKind=null,furnaceAt=0;
+/* with a mould in the pack, a furnace asks whether to cast or to smelt */
+const hasMould=()=>count('neck_mould')>0||count('ring_mould')>0;
 const TOOL_ITEM={tongs:'tongs',sickle:'sickle',hammer:'hammer',tinderbox:'tinderbox',knife:'fletching_knife',needle:'needle',chisel:'chisel',neck_mould:'neck_mould',ring_mould:'ring_mould'};
 const TOOL_N={tongs:'forge tongs',sickle:'farming sickle',hammer:'hammer',tinderbox:'tinderbox',knife:'fletching knife',needle:'needle and thread',chisel:'chisel',neck_mould:'necklace mould',ring_mould:'ring mould'};
 function recipeReady(r){return L(r.skill)>=r.level&&r.inputs.every(x=>count(x.item)>=x.qty)&&(!r.tool||hasTool(TOOL_ITEM[r.tool]))}
@@ -975,7 +979,7 @@ function openStation(kind,shrineKind){stationKind=shrineKind||null;ctx='station:
   let title='',intro='',recipes=[],tabs='';
   if(kind==='anvil'){title='Anvil';recipes=GD.recipes.filter(r=>r.station==='anvil');
     const whip=r=>ensureItem(r.output.item).look?.family==='whip';
-    const bars=new Set(GD.items.map(i=>i.key)),metalOf=r=>{const m=ensureItem(r.output.item).look?.material;return !WARE_ART[r.output.item]&&m&&bars.has(m+'_bar')?m:WARE_ART[r.output.item]?'wares':'tools'};
+    const bars=new Set(GD.items.map(i=>i.key)),metalOf=r=>{const m=ensureItem(r.output.item).look?.material;return JEWEL_ART[r.output.item]?'wares':!WARE_ART[r.output.item]&&m&&bars.has(m+'_bar')?m:WARE_ART[r.output.item]?'wares':'tools'};
     const metals=[...new Map(recipes.filter(r=>!whip(r)&&!['tools','wares'].includes(metalOf(r))).map(r=>[metalOf(r),ensureItem(r.output.item).look.tier])).entries()].sort((a,b)=>a[1]-b[1]).map(([m])=>m);
     for(const extra of ['tools','wares'])if(recipes.some(r=>!whip(r)&&metalOf(r)===extra))metals.push(extra);
     if(stationTab!=='whips'&&!metals.includes(stationTab))stationTab=metals.find(m=>count(m+'_bar')>0)||metals[0];
@@ -984,12 +988,13 @@ function openStation(kind,shrineKind){stationKind=shrineKind||null;ctx='station:
     intro=stationTab==='whips'?`Smithing ${L('smithing')}. A whip takes its component, bars, logs, cloth and orbs.`:stationTab==='wares'?`Smithing ${L('smithing')}. Fittings, work clothes and other hearthwares.`:stationTab==='tools'?`Smithing ${L('smithing')}. Spare tools, to use or to sell. Your toolbelt already holds one of each.`:`Smithing ${L('smithing')}. You carry ${count(stationTab+'_bar')} ${esc(ensureItem(stationTab+'_bar').n.toLowerCase())}s.`}
   else if(kind==='loom'){title='Loom';recipes=GD.recipes.filter(r=>r.station==='loom');intro=`Crafting ${L('crafting')}. Two threads weave into one cloth.`}
   else if(unlockMap.has(kind)){const u=unlockMap.get(kind);title=u.label;recipes=GD.recipes.filter(r=>r.station===kind);intro=`${SKN[u.skill]||u.skill} ${L(u.skill)}. ${u.text.split(': ')[1]?.replace(/^./,c=>c.toUpperCase())||''}.`}
+  else if(kind==='furnace'){title='Furnace';recipes=GD.recipes.filter(r=>r.station==='furnace'&&r.tool?.endsWith('_mould')&&count(r.tool)>0);intro=`Crafting ${L('crafting')}. Necklaces and rings are cast in a mould.`}
   else if(kind==='altar'){title='Arcane altar';recipes=GD.recipes.filter(r=>r.station==='altar');intro=`Magic ${L('magic')}. Socket an elemental orb into a basic staff, split astral shards or inscribe a sigil.`}
   else if(kind==='shrine'){const el=shrineKind||'fire';title=el[0].toUpperCase()+el.slice(1)+' shrine';recipes=GD.recipes.filter(r=>r.station==='shrine'&&r.shrine===el);intro=`Magic ${L('magic')}. Charge a blank orb with ${el}.`}
   recipes.sort((a,b)=>a.level-b.level||a.key.localeCompare(b.key));
-  const extra=kind==='altar'?`<div class="list"><div class="li"><span><b>Arcane emporium</b><br><small class="muted">The arcanist here sells blank and elemental orbs.</small></span><button data-emporium="1">Trade</button></div></div>`:'';
-  dialog(`<h2>${title}</h2><p class="muted">${intro}</p>${tabs}<div class="list">${recipes.map(recipeRow).join('')||'<p class="muted">Nothing to make here.</p>'}</div>${extra}`,()=>{
-    bindRecipes();box.querySelectorAll('[data-stab]').forEach(b=>b.onclick=()=>{stationTab=b.dataset.stab;openStation(kind,shrineKind)});box.querySelectorAll('[data-emporium]').forEach(b=>b.onclick=()=>NET.shop('open',{shop:'arcane_emporium'}))},true)}
+  const extra=kind==='furnace'?`<div class="list"><div class="li"><span><b>Smelt ore</b><br><small class="muted">Turn the ore in your pack into bars, as usual.</small></span><button data-smelt="1">Smelt</button></div></div>`:kind==='altar'?`<div class="list"><div class="li"><span><b>Arcane emporium</b><br><small class="muted">The arcanist here sells blank and elemental orbs.</small></span><button data-emporium="1">Trade</button></div></div>`:'';
+  dialog(`<h2>${title}</h2><p class="muted">${intro}</p>${tabs}${kind==='furnace'?extra:''}<div class="list">${recipes.map(recipeRow).join('')||'<p class="muted">Nothing to make here.</p>'}</div>${kind==='furnace'?'':extra}`,()=>{
+    bindRecipes();box.querySelectorAll('[data-stab]').forEach(b=>b.onclick=()=>{stationTab=b.dataset.stab;openStation(kind,shrineKind)});box.querySelectorAll('[data-smelt]').forEach(b=>b.onclick=()=>{closeDlg();NET.interact(furnaceAt)});box.querySelectorAll('[data-emporium]').forEach(b=>b.onclick=()=>NET.shop('open',{shop:'arcane_emporium'}))},true)}
 
 /* online the server holds the story, so Mabry answers from what it last said, not from the offline copy */
 function elderOnline(){const s=srvQuests&&srvQuests.story;

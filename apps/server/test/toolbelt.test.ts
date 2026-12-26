@@ -119,7 +119,7 @@ describe('the toolbelt', () => {
   it('smelts with the tongs on the belt', async () => {
     const f = besideObject((t) => t === 'furnace');
     const pl = await enter(await makeCharacter(), f.stand);
-    for (const r of data.recipes.filter((x) => x.station === 'furnace')) {
+    for (const r of data.recipes.filter((x) => x.station === 'furnace' && x.tool === 'tongs')) { /* necklaces and rings are cast by name, not smelted */
       await pl.carry(packFor(r.inputs));
       await pl.send({ t: 'interact', objectId: f.tile, option: 0 });
       await run(6);
