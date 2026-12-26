@@ -387,7 +387,9 @@ export function figureParts(look, wear = {}, detail = null, grip = [true, true])
   const at = { torso: [0, HIP_Y, 0], head: [0, HEAD_Y, 0], shL: [-X, SHOULDER_Y, 0], shR: [X, SHOULDER_Y, 0], elL: [-X, SHOULDER_Y - ELBOW, 0], elR: [X, SHOULDER_Y - ELBOW, 0], hipL: [-0.095, HIP_Y, 0], hipR: [0.095, HIP_Y, 0], knL: [-0.095, HIP_Y - KNEE, 0], knR: [0.095, HIP_Y - KNEE, 0] };
   const P = {};
   for (const k in at) P[k] = pack(at[k], finish ? 0.03 : 0.09, finish);
-  const W = wear;
+  /* an item whose family has no armour model (a wooden charm, say) is simply not seen on the body: it must never stop
+     the figure being built. 'ranged' is the bow in hand and its quiver, which is not a family at all. */
+  const W = Object.fromEntries(Object.entries(wear).filter(([slot, w]) => slot === 'ranged' || ARMOUR[w.fam]));
   const ctx = gearContext(W, female);
   trunk(P.torso, c, tbl, cloth, W, ctx);
   const helmed = forged(c, W.head);
