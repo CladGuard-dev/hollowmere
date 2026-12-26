@@ -4,6 +4,7 @@ import { Achievement, Crop, Deed, Item, Npc, Quest, ResourceNode, Recipe, Shop, 
 import * as raw from './data.js';
 import { deeds as rawDeeds } from './deeds.js';
 import { bosses } from './bosses.js';
+import { JEWEL_UPGRADES } from './jewels.js';
 import { UNLOCKS } from './unlocks.js';
 import { finaleDeed, finaleItems, finaleReady } from './finale.js';
 
@@ -18,6 +19,7 @@ export { COURT_DEED, COURT_GUIDE, COURT_HINTS, MAX_RENOWN, RENOWN_BY_TIER, deedN
 export { standingRule, starterRenown } from './gate.js';
 export * from './beasts.js';
 export { EFFECT_TEXT, FINDS, PERK_CAPS, WORK_SETS, type WorkSet, WARE_ART, WARE_SKILL, perkText, wareItems, type Find, type PerkKind } from './wares.js';
+export { JEWELS, JEWEL_ART, JEWEL_DROPS, JEWEL_SKILL, type Jewel, type JewelShape, type JewelSource } from './jewels.js';
 export { BASELINE, ELEMENTS, FABRICS, HIDES, METALS, TIER_LEVELS, WOODS, scale } from './gear.js';
 
 /**
@@ -44,6 +46,12 @@ export function loadGameData(more: z.input<typeof Deed>[] = []) {
   /* the last quest and its cape are only in the game once every other quest is */
   const finale = finaleReady(new Set(allDeeds.map((q) => q.id)));
   const items = z.array(Item).parse(finale ? [...raw.items, ...finaleItems] : raw.items);
+  for (const i of items) {
+    const up = JEWEL_UPGRADES[i.key];
+    if (!up) continue;
+    if (up.effect) i.effect = up.effect;
+    if (up.stats && i.equip) Object.assign(i.equip, up.stats);
+  }
   const npcs = z.array(Npc).parse([...raw.npcs, ...bosses]);
   const nodes = z.array(ResourceNode).parse(raw.nodes);
   const recipes = z.array(Recipe).parse(raw.recipes);

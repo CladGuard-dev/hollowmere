@@ -147,7 +147,8 @@ export class Magic {
   }
   private coated(p: PlayerState, m: Mine, key: string, vial: NonNullable<ReturnType<typeof vialOf>>) {
     m.row.vial = key;
-    m.row.vialTicks = VIAL_TICKS;
+    const worn = this.gp.data.get(p.id);
+    m.row.vialTicks = worn && this.gp.has(worn, 'long_vial') ? Math.round(VIAL_TICKS * 1.1) : VIAL_TICKS;
     this.gp.say(p, `You coat the orb: ${vial.element} magic hits ${Math.round(vial.bonus * 100)}% harder for ten minutes.`, 'good');
   }
   private use(p: PlayerState, d: PlayerData, m: Mine, slot: number) {
@@ -467,9 +468,11 @@ export class Magic {
       return null;
     }
     m.short = null;
-    m.focus -= spell.focus;
+    if (!(this.gp.has(d, 'choir') && this.rand() < 0.1)) m.focus -= spell.focus;
     const sigils = this.sigils(d, m), save = this.shardSave(p, m, sigils);
-    const kept = this.gp.has(d, 'kept_flame') && this.rand() < 0.15;
+    /* the best saving worn counts; they never add up */
+    const odds = this.gp.has(d, 'kept_flame') ? 0.15 : this.gp.has(d, 'shard_save') || this.gp.has(d, 'aether_quiver') ? 0.1 : this.gp.has(d, 'ember_thrift') ? 0.07 : 0;
+    const kept = odds > 0 && this.rand() < odds;
     if (!kept && (!save || this.rand() >= save)) this.spend(p, d, m, shard, spell.shards);
     this.send(p);
     const tier = m.row.spell, el = staff.element;
@@ -579,7 +582,8 @@ export class Magic {
     if (!m || !d) return;
     const max = focusMax(this.level(d, 'magic'));
     const lit = m.row.wickTicks > 0 || !!this.gp.fair?.wickLit(p.id);
-    const gain = (now % FOCUS_TICKS === 0 ? 1 : 0) + (lit && now % FOCUS_WICK_TICKS === 0 ? 1 : 0);
+    const warm = this.gp.has(d, 'hearth_warmth') && this.gp.atPeace(d) && this.gp.byFire(p);
+    const gain = (now % FOCUS_TICKS === 0 ? (warm ? 2 : 1) : 0) + (lit && now % FOCUS_WICK_TICKS === 0 ? 1 : 0);
     if (gain && m.focus < max) {
       m.focus = Math.min(max, m.focus + gain);
       this.send(p);

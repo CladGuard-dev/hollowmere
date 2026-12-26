@@ -7,7 +7,7 @@ import { teleportXp, plantXp, combatXp } from '@hollowmere/shared';
 export const SHOP_KEY = 'general_store'; // the only stocked shop a player can open: the Trader in each settlement
 export const TOOL_SKILL = { axe: 'woodcutting', pickaxe: 'mining', harpoon: 'fishing', rod: 'fishing' };
 /** The skill that the tools nobody levels for belong to. */
-const PLAIN_TOOL_SKILL = { net: 'fishing', tinderbox: 'firemaking', hammer: 'smithing', knife: 'fletching', needle: 'crafting', chisel: 'crafting', tongs: 'smithing', sickle: 'farming' };
+const PLAIN_TOOL_SKILL = { net: 'fishing', tinderbox: 'firemaking', hammer: 'smithing', knife: 'fletching', needle: 'crafting', chisel: 'crafting', neck_mould: 'crafting', ring_mould: 'crafting', tongs: 'smithing', sickle: 'farming' };
 export const SPOT_KIND = { minnow_shoal: 'minnow', pike_pool: 'pike', tunny_run: 'tunny', void_eel_rift: 'voideel', gravecarp_pool: 'gravecarp', sturgeon_run: 'sturgeon', lantern_deep: 'lantern' };
 export const COMBAT_SKILLS = ['attack', 'strength', 'defence', 'hitpoints', 'ranged', 'magic'];
 export const GATHER_SKILLS = ['woodcutting', 'mining', 'fishing'];
@@ -51,7 +51,7 @@ export function makeGuideData(GD, teleports = []) {
     const out = r.output?.item;
     if (r.station === 'ground') return `Light ${low(r.inputs[0].item)}`;
     if (r.station === 'hearth') return `${r.skill === 'cooking' ? 'Cook' : r.key.startsWith('render') ? 'Render' : r.key.startsWith('boil') ? 'Boil' : r.key.startsWith('blow') ? 'Blow' : 'Burn'} ${low(r.key.startsWith('render') ? r.inputs[0].item : out)}`;
-    const verb = { furnace: 'Smelt', anvil: 'Forge', range_or_fire: 'Cook', loom: 'Weave', shrine: 'Charge', altar: 'Socket' }[r.station]
+    const verb = r.tool?.endsWith('_mould') ? 'Cast' : { furnace: 'Smelt', anvil: 'Forge', range_or_fire: 'Cook', loom: 'Weave', shrine: 'Charge', altar: 'Socket' }[r.station]
       ?? (r.skill === 'cooking' ? 'Mix' : r.skill === 'fletching' ? 'Fletch' : r.tool === 'chisel' ? 'Cut' : 'Stitch');
     return `${verb} ${low(out)}`;
   };

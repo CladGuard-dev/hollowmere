@@ -32,7 +32,7 @@ export const ClientPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('style'), seq, style: z.enum(['attack', 'strength', 'defence']) }),
   z.object({ t: z.literal('item'), seq, slot: z.number().int().min(0).max(27), action: z.enum(['eat', 'equip', 'drop', 'light']) }),
   z.object({ t: z.literal('teleport'), seq, to: z.string().min(1).max(40) }),
-  z.object({ t: z.literal('unequip'), seq, slot: z.number().int().min(0).max(7) }),
+  z.object({ t: z.literal('unequip'), seq, slot: z.number().int().min(0).max(10) }),
   z.object({ t: z.literal('swap'), seq, from: z.number().int().min(0).max(27), to: z.number().int().min(0).max(27) }),
   z.object({ t: z.literal('bank'), seq, action: z.enum(['open', 'deposit', 'withdraw', 'deposit_all']), slot: z.number().int().min(0).max(799).optional(), qty: z.union([z.number().int().min(1).max(2_147_483_647), z.literal('all')]).optional() }),
   z.object({ t: z.literal('pickup'), seq, groundId: id }),
@@ -115,7 +115,7 @@ export const ServerPacket = z.discriminatedUnion('t', [
    * wear anything) and whenever it changes. A packet of its own, so that a client tab from before it
    * existed simply ignores it; widening the `add` tuple would have broken such a tab's tick.
    */
-  z.object({ t: z.literal('gear'), id, eq: z.array(z.string().max(64).nullable()).length(8) }),
+  z.object({ t: z.literal('gear'), id, eq: z.array(z.string().max(64).nullable()).length(11) }),
   /**
    * What a player is busy with, sent to them and to everyone who can see them when they get to work, change what
    * they are at, or stop (`skill` null). `tool` is the item doing the work, for the figure's hands; x, y is the

@@ -25,7 +25,7 @@ type Make = [Craft, In<typeof Recipe>['station'], number, Inputs, number?];
 export type PerkKind = 'gather' | 'burn' | 'light' | 'yield' | 'spare' | 'marks' | 'tame' | 'stamina' | 'bond';
 
 /** The most a full outfit can give, in percent. */
-export const PERK_CAPS: Record<PerkKind, number> = { gather: 15, burn: 60, light: 25, yield: 25, spare: 10, marks: 15, tame: 12, stamina: 36, bond: 25 };
+export const PERK_CAPS: Record<PerkKind, number> = { gather: 15, burn: 60, light: 25, yield: 25, spare: 10, marks: 20, tame: 12, stamina: 36, bond: 25 };
 
 const items: In<typeof Item>[] = [];
 const recipes: In<typeof Recipe>[] = [];
@@ -476,6 +476,12 @@ export const EFFECT_TEXT: Record<string, string> = {
   sieve: 'smelting sometimes leaves a flint', quick_forge: 'you make things by hand faster', keen_quiver: '20% chance an arrow or bolt loosed at a beast is not used up', long_shot: 'your aim: +8% ranged accuracy against beasts', gem_cut: '10% chance of a second blank orb',
   loomless: 'weave cloth without a loom', elder_call: 'Elders answer contracts more often', hooked: '+1 max hit against your contract creature', far_throw: 'tethers reach 2 tiles further', keep_tether: 'half of failed throws keep the tether',
   sure_footed: 'harsh ground does not tire your mount faster', swift_mount: 'your mount is 8% faster', eager: 'a retrieving companion fetches more often', far_fetch: 'a retrieving companion fetches from 3 tiles further', old_pack: 'your companion staggers twice as often',
+  blood_price: 'each beast you fell heals 1, out of player fights', first_strike: '+12% accuracy against beasts that are unhurt', last_stand: '+15% accuracy against beasts while you are under a third of your health',
+  thorns: 'a beast that strikes you sometimes takes 2 damage', steady: "a boss's great blows do 10% less", arrow_luck: '10% chance an arrow or bolt loosed at a beast is not used up', ember_thrift: '7% chance a spell at a beast costs no shards', light_step: 'running tires you 15% less', deep_sip: '10% chance a draught is not used up, out of player fights',
+  giant_slayer: '+12% accuracy against beasts of a higher combat level than yours', choir: '10% chance a spell at a beast costs no Focus', red_oath: '+1 max hit against beasts while you are under half health', finisher: '+2 max hit against beasts below a quarter health', turn_aside: "10% chance a beast's ordinary blow does no harm", marksman: '+12% ranged accuracy against beasts four or more tiles away', hollow_eye: 'your spells pass 10% of a beast\'s defence', tale_teller: '5% more XP from finished quests',
+  starter_deed: '5% more XP from errands', wayfarer_stride: 'running tires you 5% less', wardens_edge: '10% more damage to your contract creature', bleed: '10% chance a hit makes a beast bleed', shard_save: '10% chance a spell at a beast costs no shards', merchant: 'Exchange tax 0.25% lower, and old roads rest half as long', lantern_light: 'you carry your own light', slam_delay: "15% chance a hit holds back a boss's next great blow",
+  coin_gleaner: '5% more coins from beasts', reclaim_10: '10% chance an arrow or bolt loosed at a beast is not used up', hearth_warmth: 'beside a fire, Focus and health return twice as fast, out of player fights', thornback: 'returns a tenth of melee damage to beasts, 100 times, then crumbles', waystone: 'five teleports a day to any town at any Magic level, with no rest', wild_rider: 'your mount tires 15% less', sun_guise: 'Solari Zealots leave you alone', shadow_guise: 'Umbral Zealots leave you alone', storm_guise: 'Tempest Zealots leave you alone', fury: '8% more damage dealt, 12% more taken',
+  reclaim_15: '15% chance an arrow or bolt loosed at a beast is not used up', long_vial: 'leyline vials last 10% longer', all_guise: 'no Sanctum zealot starts on you', aether_quiver: '15% chance an arrow is not used up, and 10% chance a spell costs no shards, against beasts',
   mercy: '+15% accuracy against beasts below a quarter health', grave_blow: '+2 max hit against bosses', braced_wall: "a boss's great blows do 30% less", mend: 'health returns twice as fast out of player fights', unseen: 'weaker beasts do not attack first', kept_flame: '15% chance a spell at a beast costs no shards',
 };
 /** Which skill each of these belongs to. */

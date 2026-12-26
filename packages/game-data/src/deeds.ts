@@ -67,7 +67,7 @@ export const deeds: z.input<typeof Deed>[] = [
       { text: 'Open your Journal and look at Quests', check: { kind: 'stat', stat: 'journal_reads', gte: 1 } },
       { text: "Tell Wren you're ready", check: { kind: 'talk', ...COURT_GUIDE }, lines: ["Wren: You can feed yourself, arm yourself and hold your own. That'll do.", 'Wren: One thing before you go. The Ember Hearths are failing across Wyrdmere. Hollowmere\'s went cold a month ago, and the wild grows bolder every night.', 'Wren: And an odd thing. The carter who brought you in: I have known him for years, and this morning I cannot think of his name.', 'Wren: Take this for the road. The gate is yours: go up to Hollowmere and find Elder Mabry, in the south-east of the village.'] },
     ],
-    reward: { coins: 100, items: [['tin_open_helm', 1], ['tin_buckler', 1], ['minnow', 5]] },
+    reward: { coins: 100, items: [['tin_open_helm', 1], ['tin_buckler', 1], ['worn_wayfarer_cloak', 1], ['minnow', 5]] },
   },
   {
     id: 'E02', name: 'Copper and Grit', tier: 'errand', giver: { npc: 'inn', home: 'Cinderlea' },

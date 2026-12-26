@@ -162,8 +162,9 @@ function ensureItem(key){
   return I[key];
 }
 GD.items.forEach(it=>ensureItem(it.key));
-const EQ8=['weapon','head','body','legs','hands','feet','offhand','back'];
-const EQ8N={weapon:'Weapon',head:'Head',body:'Body',legs:'Legs',hands:'Hands',feet:'Feet',offhand:'Offhand',back:'Back'};
+const EQ8=['weapon','head','body','legs','hands','feet','offhand','back','neck','ring','ring'];
+const EQ8N={weapon:'Weapon',head:'Head',body:'Body',legs:'Legs',hands:'Hands',feet:'Feet',offhand:'Offhand',back:'Back',neck:'Necklace',ring:'Ring'};
+const eqName=i=>i===10?'Utility ring':EQ8N[EQ8[i]];
 function syncEqMirror(){S.eq.w=S.eq8[0]||null;S.eq.h=S.eq8[1]||null;S.eq.a=S.eq8[2]||null;S.eq.s=S.eq8[6]||null}
 function gearTotals(){const t={accuracy:0,strength:0,rangedAccuracy:0,rangedStrength:0,magicAccuracy:0,magicDamage:0,defence:0,magicDefence:0};
   for(const k of S.eq8){if(!k)continue;const d=ensureItem(k),e=d.gd?.equip;if(e)for(const f in t)t[f]+=e[f]||0;else if(d.def)t.defence+=d.def}
@@ -258,7 +259,7 @@ SPAWN=[world.spawn.x,world.spawn.y];
 /* ---------- state ---------- */
 /* running is on unless this device has been told otherwise */
 const RUNKEY='hm_run',readRun=()=>{try{return localStorage.getItem(RUNKEY)!=='0'}catch(e){return true}};
-const S={sk:{},inv:Array(28).fill(null),bank:[],eq:{w:null,a:null,h:null,s:null},eq8:Array(8).fill(null),tools:{hatchet:-1,pick:-1},q:{supper:0,ember:0},style:'attack',x:0,y:0,hp:10,run:readRun(),energy:100,look:null};
+const S={sk:{},inv:Array(28).fill(null),bank:[],eq:{w:null,a:null,h:null,s:null},eq8:Array(EQ8.length).fill(null),tools:{hatchet:-1,pick:-1},q:{supper:0,ember:0},style:'attack',x:0,y:0,hp:10,run:readRun(),energy:100,look:null};
 SK.forEach(s=>S.sk[s[0]]=0);S.sk.hitpoints=xpFor(10);
 S.inv[0]={id:'coins',n:25};
 const L=k=>lvlOf(S.sk[k]);
@@ -526,7 +527,7 @@ let offlineMons=false;
 let tab='pack',ctx=null,bankTab='all',bankQ=1,bankFind='';
 const panel=$('panel'),TABN={combat:'Combat',spells:'Spells',skills:'Skills',quests:'Journal',pack:'Pack',gear:'Equipment',map:'World map',menu:'Settings',emotes:'Emotes'};
 let emotes=null; /* made once the scene is */
-function showTab(t){tab=t;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.t===t));$('emotebtn')?.classList.toggle('on',t==='emotes');render();panel.scrollTop=0}
+function showTab(t){tab=t;$('app').classList.toggle('gearopen',t==='gear');document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.t===t));$('emotebtn')?.classList.toggle('on',t==='emotes');render();panel.scrollTop=0}
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>showTab(b.dataset.t));
 function hud(){const m=maxHp();if(S.hp>m)S.hp=m;const h=$('hpo');h.textContent=S.hp;h.style.setProperty('--p',S.hp/m*100);const r=$('runb');r.textContent=Math.floor(S.energy);r.style.setProperty('--p',S.energy);r.style.setProperty('--c',S.run?'#e8c03a':'#6a5a2a');
   const c=$('cbo');c.textContent=cmb();if(tab!=='emotes')$('pts').textContent=tab==='pack'?`${count('coins').toLocaleString()} coins · ${free()} free`:tab==='skills'?`Total ${SK.reduce((a,s)=>a+L(s[0]),0)}`:tab==='combat'?`Level ${cmb()}`:tab==='spells'?`Magic ${L('magic')}`:''}
@@ -662,11 +663,17 @@ function render(){hud();magicUI?.refresh();$('ptn').textContent=TABN[tab];
       panel.innerHTML=`<button id="mbig" style="width:100%;min-height:44px;margin-bottom:8px">⤢ Big map</button><div style="position:relative"><canvas id="wmap" style="width:100%;height:clamp(180px,25vh,320px);border-radius:10px;display:block;border:1px solid var(--brass2)" aria-label="World map"></canvas><button id="mzi" aria-label="Zoom in" style="${mb};top:6px">+</button><button id="mzo" aria-label="Zoom out" style="${mb};top:50px">−</button><button id="mme" aria-label="Find me" style="${mb};top:94px">◎</button></div><p class="muted">Drag to move, pinch to zoom. Gold dots are cities and towns, pale ones villages. The red line is the edge of the Deepwild.</p>`;
       $('mbig').onclick=()=>bigMap.open();
       if(!bigMap.isOpen())mountMap()}}
-  else if(tab==='gear'){const held=heldBy(S.eq8),cell=i=>{const k=S.eq8[i];if(i===6&&held)return`<button class="slot held" data-u="0" aria-label="${esc(held.label)}" title="${esc(held.label)}"><img src="${icon(S.eq8[0])}" alt=""></button>`;return k?`<button class="slot" data-u="${i}" aria-label="Remove ${esc(I[k].n)}" title="${esc(I[k].n)}"><img src="${icon(k)}" alt=""></button>`:`<div class="slot"><i>${EQ8N[EQ8[i]]}</i></div>`};
-    const tot=gearTotals();
-    panel.innerHTML=`<div class="doll"><div></div>${cell(1)}${cell(7)}${cell(0)}${cell(2)}${cell(6)}${cell(4)}${cell(3)}${cell(5)}</div>
-      <div class="list">${EQ8.map((sl,i)=>`<div class="li"><span>${EQ8N[sl]}</span>${i===6&&held?`<b class="muted">${esc(held.short)}</b>`:`<b>${S.eq8[i]?esc(I[S.eq8[i]].n):'—'}</b>`}</div>`).join('')}
-      ${[['Accuracy','+'+showStat(tot.accuracy)],['Strength','+'+showStat(tot.strength)],['Ranged','+'+showStat(tot.rangedAccuracy)+' / +'+showStat(tot.rangedStrength)],['Magic','+'+showStat(tot.magicAccuracy)+' / +'+showStat(tot.magicDamage)],['Defence','+'+showStat(tot.defence)],['Magic defence','+'+showStat(tot.magicDefence)],['Hatchet',toolName('hatchet')],['Pickaxe',toolName('pick')]].map(([a,b])=>`<div class="li"><span>${a}</span><b>${b}</b></div>`).join('')}</div><p class="muted">Tap a worn item to take it off.${NET.online?' Tools in your pack are used automatically.':''}</p>`;
+  else if(tab==='gear'){const held=heldBy(S.eq8),renown=deedsUI.renown(),cell=i=>{const k=S.eq8[i],name=eqName(i),at=dollAt(i),jw=i>=7?' jw':'';
+      if(i===6&&held)return`<div class="eqc" ${at}><button class="slot held" data-u="0" aria-label="${esc(held.label)}" title="${esc(held.label)}"><img src="${icon(S.eq8[0])}" alt=""></button><span>${name}</span></div>`;
+      if(i===10&&!k&&renown<RENOWN_AT.seasoned)return`<div class="eqc" ${at}><div class="slot locked jw" title="Opens at ${RENOWN_AT.seasoned} Renown"><b aria-hidden="true">🔒</b></div><span>${RENOWN_AT.seasoned} Renown</span></div>`;
+      return`<div class="eqc" ${at}>${k?`<button class="slot on${jw}" data-u="${i}" aria-label="Remove ${esc(I[k].n)}" title="${esc(I[k].n)}"><img src="${icon(k)}" alt=""></button>`:`<div class="slot${jw}"></div>`}<span>${name}</span></div>`};
+    const tot=gearTotals(),adds=[['Melee accuracy',tot.accuracy],['Strength',tot.strength],['Ranged accuracy',tot.rangedAccuracy],['Ranged strength',tot.rangedStrength],['Magic accuracy',tot.magicAccuracy],['Magic damage',tot.magicDamage],['Defence',tot.defence],['Magic defence',tot.magicDefence]];
+    const effects=S.eq8.map(k=>k&&ensureItem(k).gd?.effect).filter(Boolean);
+    panel.innerHTML=`<div class="doll"><img class="dollme" src="${dollFigure()}" alt="Your character in what you are wearing">${DOLL_LINES}${DOLL_SLOTS.map((_,i)=>cell(i)).join('')}</div>
+      <div class="eqstats">${adds.map(([a,v])=>`<div><span>${a}</span><b>+${showStat(v)}</b></div>`).join('')}</div>
+      ${effects.length?`<div class="list">${[...new Set(effects)].map(e=>`<div class="li">${esc(EFFECT_TEXT[e][0].toUpperCase()+EFFECT_TEXT[e].slice(1))}.</div>`).join('')}</div>`:''}
+      <div class="list">${EQ8.map((sl,i)=>i===6&&held?`<div class="li"><span>${eqName(i)}</span><b class="muted">${esc(held.short)}</b></div>`:S.eq8[i]?`<div class="li"><span>${eqName(i)}</span><b>${esc(I[S.eq8[i]].n)}</b></div>`:'').join('')}
+      ${[['Hatchet',toolName('hatchet')],['Pickaxe',toolName('pick')]].map(([a,b])=>`<div class="li"><span>${a}</span><b>${b}</b></div>`).join('')}</div><p class="muted">Tap a worn item to take it off.${NET.online?' Tools in your pack are used automatically.':''}</p>`;
     panel.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{const i=+b.dataset.u;if(NET.online){SFX.equip();return NET.unequip(i)}if(!free())return msg('Your pack is full.','bad');SFX.equip();add(S.eq8[i]);msg(`You take off the ${I[S.eq8[i]].n.toLowerCase()}.`);S.eq8[i]=null;syncEqMirror();dirty=true;render()})}
   else if(tab==='quests')journal();
   else if(tab==='questsOLD'){const st=(v,d)=>v>=d?'<span class="tag done">Complete</span>':v>0?'<span class="tag go">In progress</span>':'<span class="tag">Not started</span>';
@@ -693,6 +700,27 @@ function render(){hud();magicUI?.refresh();$('ptn').textContent=TABN[tab];
     $('rs').onclick=()=>dialog('<h2>Start over?</h2><p>This wipes your skills, pack and bank.</p><div class="row"><button id="yes" style="background:var(--red)">Wipe and restart</button><button data-close>Keep playing</button></div>',()=>{$('yes').onclick=()=>{try{localStorage.removeItem(KEY)}catch(e){}wiped=true;location.reload()}})}}
 }
 const sheet=$('sheet');
+/* the shape of a body behind the worn slots, with a thread from the back, the neck and each ring to where it sits */
+/* The worn-gear screen: the player's own character in the middle, five slots down each side and the head above.
+   Each entry is [column (0 left, 1 middle, 2 right), row, the point on the figure its line runs to], by equipment slot. */
+const DOLL_SLOTS=[[2,2,[222,236]],[1,0,[170,97]],[2,1,[181,170]],[0,3,[154,248]],[0,2,[126,208]],[0,4,[152,313]],[0,1,[122,176]],[0,0,[144,152]],[2,0,[169,148]],[2,3,[209,208]],[2,4,[204,218]]];
+function dollAt(i){const[c,r]=DOLL_SLOTS[i];return`style="${c===1?'left:calc(50% - 28px)':c?'right:0':'left:0'};top:${r*66}px"`}
+const DOLL_LINES=`<svg class="dolllines" viewBox="0 0 340 330" preserveAspectRatio="none" aria-hidden="true">${DOLL_SLOTS.map(([c,r,[x,y]])=>{const from=c===1?[170,54]:c?[284,r*66+26]:[56,r*66+26],bend=c===1?'':`L${c?268:72} ${from[1]}`;return`<path d="M${from}${bend}L${x} ${y}"/><circle cx="${x}" cy="${y}" r="2.6"/>`}).join('')}</svg>`;
+/* drawn once for each change of clothes, so it costs the phone nothing while it stands there */
+let dollShot={key:'',url:''};
+function dollFigure(){const look=myLook||S.look||DEFLOOK,key=JSON.stringify([look,S.eq8]);if(dollShot.key===key)return dollShot.url;
+  S.eq8.forEach(k=>{if(k)ensureItem(k)});
+  const w=540,h=660,f=figure(lookToFig(look));equipFigure(f,[...S.eq8]);f.g.rotation.y=.22;
+  const scene2=new THREE.Scene(),target=new THREE.WebGLRenderTarget(w,h);target.texture.encoding=THREE.sRGBEncoding;
+  const sun=new THREE.DirectionalLight(0xffe2bc,1.5);sun.position.set(-.5,.8,.9);const rim=new THREE.DirectionalLight(0xc9a25a,1.3);rim.position.set(.9,.5,-.6);
+  scene2.add(f.g,new THREE.HemisphereLight(0xc4ccd8,0x4a3828,1.15),sun,rim);
+  const half=1.08,cam=new THREE.OrthographicCamera(-half*w/h,half*w/h,half,-half,.1,30);cam.position.set(0,1,8);cam.lookAt(0,1,0);
+  const was=renderer.getRenderTarget(),alpha=renderer.getClearAlpha(),clear=renderer.getClearColor(new THREE.Color()),pix=new Uint8Array(w*h*4);
+  renderer.setRenderTarget(target);renderer.setClearColor(0,0);renderer.clear();renderer.render(scene2,cam);renderer.readRenderTargetPixels(target,0,0,w,h,pix);
+  renderer.setRenderTarget(was);renderer.setClearColor(clear,alpha);target.dispose();f.release();
+  const cv2=document.createElement('canvas');cv2.width=w;cv2.height=h;const g=cv2.getContext('2d'),img=g.createImageData(w,h);
+  for(let y=0;y<h;y++)img.data.set(pix.subarray((h-1-y)*w*4,(h-y)*w*4),y*w*4);g.putImageData(img,0,0);
+  dollShot={key,url:cv2.toDataURL()};return dollShot.url}
 /* what the offhand slot says while a two-handed weapon has it */
 function heldBy(eq){if(!twoHanded(eq[0]))return null;const short=`held by ${ensureItem(eq[0]).n} (two-handed)`;return{short,label:`${EQ8N.offhand}: ${short}`}}
 // Safari on a phone never sends contextmenu for a long press, so the press is timed here.
@@ -930,8 +958,8 @@ function openAnvil(){if(NET.online)return openStation('anvil');dialog(`<h2>Anvil
   box.querySelectorAll('[data-sm]').forEach(b=>b.onclick=()=>{const[k,bar,n,req,x]=SMITH[+b.dataset.sm];if(L('smithing')<req)return msg(`You need Smithing ${req}.`,'bad');if(count(bar)<n)return msg(`You need ${n} ${I[bar].n.toLowerCase()}s.`,'bad');remove(bar,n);add(k);xp('smithing',x);E('forge_'+k);msg(`You hammer out a ${I[k].n.toLowerCase()}.`,'good');openAnvil()})})}
 /* Online crafting dialogs. The server still checks the station, tool, level and materials. */
 let stationTab=null,stationKind=null;
-const TOOL_ITEM={tongs:'tongs',sickle:'sickle',hammer:'hammer',tinderbox:'tinderbox',knife:'fletching_knife',needle:'needle',chisel:'chisel'};
-const TOOL_N={tongs:'forge tongs',sickle:'farming sickle',hammer:'hammer',tinderbox:'tinderbox',knife:'fletching knife',needle:'needle and thread',chisel:'chisel'};
+const TOOL_ITEM={tongs:'tongs',sickle:'sickle',hammer:'hammer',tinderbox:'tinderbox',knife:'fletching_knife',needle:'needle',chisel:'chisel',neck_mould:'neck_mould',ring_mould:'ring_mould'};
+const TOOL_N={tongs:'forge tongs',sickle:'farming sickle',hammer:'hammer',tinderbox:'tinderbox',knife:'fletching knife',needle:'needle and thread',chisel:'chisel',neck_mould:'necklace mould',ring_mould:'ring mould'};
 function recipeReady(r){return L(r.skill)>=r.level&&r.inputs.every(x=>count(x.item)>=x.qty)&&(!r.tool||hasTool(TOOL_ITEM[r.tool]))}
 function recipeRow(r){const out=r.output?ensureItem(r.output.item):null,ready=recipeReady(r);
   const inputs=r.inputs.map(x=>`${count(x.item)}/${x.qty} ${esc(ensureItem(x.item).n.toLowerCase())}`).join(', ');
@@ -1220,7 +1248,7 @@ function intro(then){const el=$('intro'),cards=['The realm of Wyrdmere was kept 
 const KEY='hollowmere-v1';let wiped=false;
 const snap=()=>({v:4,story:S.story,stats:S.stats,ach:S.ach,clog:S.clog,pets:S.pets,pet:S.pet,renown:S.renown,seenS:S.seenS,tasks:S.tasks,tasksDone:S.tasksDone,tools:S.tools,sk:S.sk,inv:S.inv,bank:S.bank,eq:S.eq,eq8:S.eq8,q:S.q,style:S.style,x:P.x,y:P.y,hp:S.hp,energy:S.energy,look:S.look});
 function save(){if(wiped||NET.online||offlineMons)return;try{localStorage.setItem(KEY,JSON.stringify(snap()))}catch(e){}}
-function load(d){if(!d||!d.sk)return;Object.assign(S.sk,d.sk);if(Array.isArray(d.inv)){S.inv=d.inv.map(s=>s&&I[s.id]?s:null).slice(0,28);while(S.inv.length<28)S.inv.push(null)}if(Array.isArray(d.bank))S.bank=d.bank.filter(b=>I[b.id]);S.eq8=Array(8).fill(null);if(Array.isArray(d.eq8))d.eq8.slice(0,8).forEach((k,i)=>{if(k&&I[k])S.eq8[i]=k});else if(d.eq){if(I[d.eq.w])S.eq8[0]=d.eq.w;if(I[d.eq.h])S.eq8[1]=d.eq.h;if(I[d.eq.a])S.eq8[2]=d.eq.a;if(I[d.eq.s])S.eq8[6]=d.eq.s}syncEqMirror();if(d.q)Object.assign(S.q,d.q);if(d.style)S.style=d.style;S.hp=d.hp||maxHp();S.energy=d.energy??100;
+function load(d){if(!d||!d.sk)return;Object.assign(S.sk,d.sk);if(Array.isArray(d.inv)){S.inv=d.inv.map(s=>s&&I[s.id]?s:null).slice(0,28);while(S.inv.length<28)S.inv.push(null)}if(Array.isArray(d.bank))S.bank=d.bank.filter(b=>I[b.id]);S.eq8=Array(EQ8.length).fill(null);if(Array.isArray(d.eq8))d.eq8.slice(0,8).forEach((k,i)=>{if(k&&I[k])S.eq8[i]=k});else if(d.eq){if(I[d.eq.w])S.eq8[0]=d.eq.w;if(I[d.eq.h])S.eq8[1]=d.eq.h;if(I[d.eq.a])S.eq8[2]=d.eq.a;if(I[d.eq.s])S.eq8[6]=d.eq.s}syncEqMirror();if(d.q)Object.assign(S.q,d.q);if(d.style)S.style=d.style;S.hp=d.hp||maxHp();S.energy=d.energy??100;
   if(d.tools)Object.assign(S.tools,d.tools);for(const k of['story','stats','ach','clog','pets','pet','renown','seenS','tasks','tasksDone'])if(d[k]!==undefined)S[k]=d[k];
   if(!d.v||d.v<3){for(const k of['tinderbox','net','hammer'])bankAdd(k,1);msg('The world has been rebuilt. Your skills and items are safe, and a tinderbox, net and hammer wait in your bank.','lv')}
   if(d.v===3)msg('The realm has grown far wider. You find yourself back in Hollowmere.','lv');
@@ -2312,7 +2340,7 @@ emotes=makeEmotes({THREE,scene,view:$('view'),panel,net:NET,renderer,glowTex:glo
   online:()=>NET.online,myId:()=>myId,figureOf:emoteFig,
   current:()=>tab,show:()=>{if(tab!=='emotes')tabBefore=tab;showTab('emotes')},back:()=>showTab(tabBefore),title:t=>$('pts').innerHTML=t,
   previewFigure:()=>{const f=figure(lookToFig(myLook||S.look||DEFLOOK));f.hatted=false;return f},lookKey:()=>JSON.stringify(myLook||S.look||DEFLOOK),
-  ownLantern:key=>(key==='me'?S.eq8:remotes.get(key)?.eq)?.[6]==='festival_lantern',
+  ownLantern:key=>{const eq=key==='me'?S.eq8:remotes.get(key)?.eq;return eq?.[6]==='festival_lantern'||eq?.[8]==='gloomstone_lantern_torc'},
   bareHead:key=>!(key==='me'?S.eq8:remotes.get(key)?.eq)?.[1],
   loudness:key=>{if(key==='me')return 1;const r=remotes.get(key);return r?loud(r.x,r.y)*.6:0},sfxBus:()=>SFX.bus(),
   muted:i=>{const r=remotes.get(i);return !!r&&muted.has(r.name.toLowerCase())},
@@ -2867,7 +2895,7 @@ function studioModel(it){
   if(it.strike)return strikePreview(it.strike,it.at);
   let f;
   if(it.npc)f=figure(typeof it.npc==='string'?NPCLOOK[it.npc]:it.npc);
-  else{const l={...DEFLOOK,...(it.look||{})};S.look=l;S.eq8=Array(8).fill(null);(it.eq||[]).forEach((k,i)=>{if(k){ensureItem(k);S.eq8[i]=k}});setMyFigure(lookToFig(l));f=pl}
+  else{const l={...DEFLOOK,...(it.look||{})};S.look=l;S.eq8=Array(EQ8.length).fill(null);(it.eq||[]).forEach((k,i)=>{if(k){ensureItem(k);S.eq8[i]=k}});setMyFigure(lookToFig(l));f=pl}
   f.base.set(0,0,0);f.g.position.set(0,0,0);f.g.rotation.set(0,0,0);if(it.sling)sling(f,true);
   poseWalk(f,it.walk||0,it.walk!==undefined?1:0,false,it.run||0);
   if(it.aim&&wMesh&&!f.two)wMesh.rotation.x=wMesh.userData.aim;
@@ -2903,7 +2931,7 @@ globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,house
   /* a full pack and bank, and the screens that show them, for the icon pictures */
   stock(inv,bank){S.inv=Array.from({length:28},(_,i)=>inv[i]?{id:ensureItem(inv[i]).gd?.key??inv[i],n:1}:null);S.bank=bank.map((id,i)=>(ensureItem(id),{id,n:i%3?1:25}));render()},
   icon:k=>icon(k),iconsBusy:()=>!!iconArt?.busy(),iconStats:()=>iconArt?.stats(),openBank(){openBank()},openShop(){openShop()},tab(t){document.querySelector(`#tabs [data-t=${t}]`).click()},itemKeys:()=>Object.keys(I),
-  wear(list){S.eq8=Array(8).fill(null);list.forEach((k,i)=>{if(k){ensureItem(k);S.eq8[i]=k}});syncEqMirror();updateGear();render()},
+  wear(list){S.eq8=Array(EQ8.length).fill(null);list.forEach((k,i)=>{if(k){ensureItem(k);S.eq8[i]=k}});syncEqMirror();updateGear();render()},
   /* work, for the pictures and the churn check: what you are told to be at (undefined: whatever you are doing) */
   job(info){staged=info},
   works,fx:workScene.fx,
@@ -2976,8 +3004,8 @@ globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,house
   /* makes and removes a hundred creatures and outfits, drawing each so it really reaches the GPU */
   churn(kinds,sets){const draw=o=>{o.traverse(c=>c.frustumCulled=false);scene.add(o);renderer.render(scene,camera);scene.remove(o)};
     const mon=k=>{const r=monModel({k});scene.remove(r.g);draw(r.g)},look=i=>{const f=figure(lookToFig({...DEFLOOK,tunic:TUNICS[i%TUNICS.length],hair:HAIRCOLS[i%7],skin:SKINS[i%5]}));draw(f.g);f.release()};
-    kinds.forEach(mon);S.eq8=Array(8).fill(null);setMyFigure(lookToFig(DEFLOOK));
-    const wear=i=>{S.eq8=Array(8).fill(null);sets[i%sets.length].forEach((k,n)=>{if(k){ensureItem(k);S.eq8[n]=k}});updateGear()};
+    kinds.forEach(mon);S.eq8=Array(EQ8.length).fill(null);setMyFigure(lookToFig(DEFLOOK));
+    const wear=i=>{S.eq8=Array(EQ8.length).fill(null);sets[i%sets.length].forEach((k,n)=>{if(k){ensureItem(k);S.eq8[n]=k}});updateGear()};
     sets.forEach((_,i)=>{wear(i);renderer.render(scene,camera)});wear(0);renderer.render(scene,camera);const before=renderer.info.memory.geometries;
     for(let i=0;i<100;i++){mon(kinds[i%kinds.length]);look(i);wear(i);renderer.render(scene,camera)}
     wear(0);renderer.render(scene,camera);return{before,after:renderer.info.memory.geometries}},
@@ -3063,7 +3091,7 @@ const MODEN={wayfarer:'Wayfarer',lone_hearth:'Lone Hearth',emberbound:'Emberboun
 /* may they and you fight, standing where you both are? (the server decides; this mirrors its rule) */
 function attackable(r){return deepwildCanFight(cmb(),S.danger?S.deepLevel:0,r.clvl??3,deepwildLevel(world,r.x,r.y))}
 function inspect(r){
-  const held=heldBy(r.eq||[]),rows=EQ8.map((sl,i)=>{const k=r.eq?.[i];if(i===6&&held)return`<div class="li held"><img src="${icon(r.eq[0])}" alt=""><span>${EQ8N[sl]}</span><b class="muted">${esc(held.short)}</b></div>`;return k?`<div class="li"><img src="${icon(k)}" alt=""><span>${EQ8N[sl]}</span><b>${esc(ensureItem(k).n)}</b></div>`:''}).join('');
+  const held=heldBy(r.eq||[]),rows=EQ8.map((sl,i)=>{const k=r.eq?.[i];if(i===6&&held)return`<div class="li held"><img src="${icon(r.eq[0])}" alt=""><span>${EQ8N[sl]}</span><b class="muted">${esc(held.short)}</b></div>`;return k?`<div class="li"><img src="${icon(k)}" alt=""><span>${eqName(i)}</span><b>${esc(ensureItem(k).n)}</b></div>`:''}).join('');
   const risk=attackable(r)?'<p style="color:#ff8a72"><b>Can attack you, and you them.</b></p>':S.danger&&deepwildLevel(world,r.x,r.y)?'<p class="muted">Too far from your combat level to fight here.</p>':'';
   dialog(`<h2>${esc(r.name)}</h2>
     <p>Combat level <b>${r.clvl??3}</b></p>${risk}<h3 class="admsec">Wearing</h3><div class="list">${rows||'<p class="muted">Nothing worth naming.</p>'}</div>
@@ -3107,7 +3135,7 @@ function onGame(p){
   if(p.t==='hp'){S.hp=p.hp;render();return}
   if(p.t==='died'){SFX.die();works.tell('me',null);P.path=[];P.act=null;P.x=P.px=p.x;P.y=P.py=p.y;return}
   if(p.t==='items'){S.inv=Array(28).fill(null);for(const[sl,k,q]of p.inv){ensureItem(k);S.inv[sl]={id:k,n:q}}
-    S.eq8=Array(8).fill(null);for(const[sl,k]of p.equip){ensureItem(k);if(sl>=0&&sl<8)S.eq8[sl]=k}syncEqMirror();
+    S.eq8=Array(EQ8.length).fill(null);for(const[sl,k]of p.equip){ensureItem(k);if(sl>=0&&sl<EQ8.length)S.eq8[sl]=k}syncEqMirror();
     S.tools={hatchet:-1,pick:-1};render();
     if(ctx==='bank')openBank();
     else if(ctx==='shopon')openShopOnline();

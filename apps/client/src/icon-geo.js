@@ -4,6 +4,7 @@
 // -z), with its bounds. icons.js photographs it. Runs under node for the tests.
 import { expansionArt } from './expansion-art.js';
 import { wareArt } from './ware-art.js';
+import { jewelArt } from './jewel-art.js';
 import { relicGeo } from './models/gear/relic.js';
 import { whipStill, partStill, SEGMENTS, TOP } from './models/gear/whip.js';
 import { ARMOUR } from './models/gear/index.js';
@@ -888,7 +889,8 @@ function beastIcon(piece, material, tier) {
  * or null if there is no picture for it, in which case the flat icon stands.
  */
 export function iconModel(key, def) {
-  const look = def?.look, kind = def?.gd?.tool?.kind;
+  const look = def?.look, kind = def?.gd?.tool?.kind, jewel = jewelArt(key);
+  if (jewel) return frame(soup().part(jewel.draw), jewel.view);
   if (look) {
     const { family, piece, tier } = look;
     const extra = wareArt(key) ?? expansionArt(key, look);
