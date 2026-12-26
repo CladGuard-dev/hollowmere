@@ -7,7 +7,7 @@ import type { FastifyInstance } from 'fastify';
 import { and, count, desc, eq, gte, ilike, inArray, notInArray, or } from 'drizzle-orm';
 import { z } from 'zod';
 import type { GameData } from '@hollowmere/game-data';
-import { levelForXp, xpForLevel } from '@hollowmere/shared';
+import { writOf, levelForXp, xpForLevel } from '@hollowmere/shared';
 import { courtyardOf, deepwildLevel, inCourtyard } from '@hollowmere/world';
 import type { AccessCheck } from '../auth/access.js';
 import { AuthError } from '../auth/service.js';
@@ -145,6 +145,7 @@ export function registerAdminPageRoutes(app: FastifyInstance, { db, engine, game
     const me = await viewer(req, 'admin');
     const b = body(z.object({ accountId: z.number().int().positive(), item: z.string().min(1).max(80), qty: z.number().int().min(1).max(1_000_000) }), req.body);
     if (!game.itemMap.get(b.item)) throw new AuthError(400, 'no_item', `No item called ${b.item}.`);
+    if (writOf(b.item)) throw new AuthError(409, 'no_writ', 'Writs and shards cannot be given out by staff.');
     const { account, character } = await find(b.accountId);
     if (!character) throw new AuthError(404, 'no_character', 'No such character.');
     try {

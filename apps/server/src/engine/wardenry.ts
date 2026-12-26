@@ -245,19 +245,23 @@ export class Wardenry {
     if (elder) mine.row.marks += ELDER_MARKS;
     // Counted at once, so two kills in one tick cannot both be the last.
     c.left--;
-    let paid: number | null = null;
+    let paid: number | null = null, streak = 0;
     if (c.left <= 0) {
       const row = mine.row;
       row.contract = null;
       row.streak++;
       row.done++;
+      streak = row.streak;
       paid = masterOf(c.master)!.marks * streakMultiplier(row.streak);
       row.marks += paid;
     }
     const xp = m.def.hitpoints;
     this.gp.bg(p, this.gp.queue(p, d, async () => {
       await this.store.save(d.characterId, mine.row);
-      if (paid !== null) this.gp.say(p, `Contract complete! +${paid} Bounty Marks. Streak: ${mine.row.streak}.`, 'good');
+      if (paid !== null) {
+        this.gp.say(p, `Contract complete! +${paid} Bounty Marks. Streak: ${mine.row.streak}.`, 'good');
+        await this.gp.writs?.contractDone(p, d, c.master, streak);
+      }
       this.send(p, d);
     }));
     this.gp.awardXp(p, d, 'wardenry', xp);

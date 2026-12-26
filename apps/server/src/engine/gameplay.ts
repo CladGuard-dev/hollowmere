@@ -1,5 +1,5 @@
 import { Emotes } from './emotes.js';
-import { CHARTER, isPatron, levelOpenTo, type Entitlement, VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, BALANCE, xpRate, merchantPays, merchantShare, purseFull, patronRank, HONE, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL, INN, WELL, tomeXp, TRAVEL_HOME, TRAVEL_REST_MS } from '@hollowmere/shared';
+import { CHARTER, WRIT_TRADE_RENOWN, isWrit, waxSealFee, writOf, isPatron, levelOpenTo, type Entitlement, VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, BALANCE, xpRate, merchantPays, merchantShare, purseFull, patronRank, HONE, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL, INN, WELL, tomeXp, TRAVEL_HOME, TRAVEL_REST_MS } from '@hollowmere/shared';
 import { deedOpen, itemOpen, levelsOpen, COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, bulkHandOver, rawGoods, potionText, BOOST_MINUTES, standingRule, unlockMap, UNLOCKS, type Deed, type GameData, type PotionEffect, type Unlock } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
 import { SOVEREIGN_NAME, DEEPWILD_NAME, DIRS, courtyardOf, deepwildLevel, inCourtyard, inHaven, resourceNodeKey, wardedGround, WARDED, type Courtyard, type World, type WorldObject } from '@hollowmere/world';
@@ -32,6 +32,7 @@ import { beltTools } from './belt.js';
 import { checkedFilter, createMemoryPrefs, type PrefsService } from './prefs.js';
 import * as Perks from './perks.js';
 import type { CharterService } from './charter.js';
+import type { Writs } from './writs.js';
 import { createMemoryStanding, type StandingService } from './standing.js';
 import { createPace, createTax, priceCeiling, runSink } from './economy.js';
 import { applyPreset, presetName, snapshot, type Missing, type Preset } from '../items/presets.js';
@@ -237,6 +238,22 @@ export class Gameplay {
   private sendBank(p: PlayerState, d: PlayerData, open = false) {
     p.send({ t: 'bank', ...(open ? { open } : {}), slots: d.inv.bank.flatMap((s, i) => (s ? [[i, s.item, s.qty] as [number, string, number]] : [])) });
   }
+  get gameData() {
+    return this.game;
+  }
+  /** Someone in the world, by character rather than by account. */
+  present(characterId: number) {
+    for (const [id, d] of this.data) {
+      const p = d.characterId === characterId ? this.engine.players.get(id) : undefined;
+      if (p) return { p, d };
+    }
+    return null;
+  }
+  /** Pack, gear and any open bank, sent again. */
+  showStores(p: PlayerState, d: PlayerData) {
+    this.sendItems(p, d);
+    if (d.bankTile !== null) this.sendBank(p, d);
+  }
   /** Runs item work for one player strictly in order, and tracks it so tests and shutdown can wait for it. */
   queue<T>(p: PlayerState, d: PlayerData, work: () => Promise<T>) {
     const run = d.chain.then(work).catch((err: unknown) => {
@@ -418,6 +435,8 @@ export class Gameplay {
     this.emotes.send(p, d);
     await this.news?.join(p, d);
   }
+  /** Royal Writs (engine/writs.ts). Unset while the Charter is off. */
+  writs?: Writs;
   /** Set when the Charter is switched on (config CHARTER). Unset, everyone has everything. */
   get charter() {
     return this.charterService;
@@ -591,6 +610,7 @@ export class Gameplay {
       case 'bank': return this.bank(p, d, pk.action, pk.slot, pk.qty);
       case 'shop': return this.shop(p, d, pk);
       case 'market': return this.bg(p, this.marketAction(p, d, pk));
+      case 'writ': return this.writs ? this.bg(p, this.writs.act(p, d, pk)) : undefined;
       case 'plant': return this.plantSeed(p, d, pk.objectId, pk.seed);
       case 'talk': return this.talkTo(p, d, pk.npc, pk.home);
       case 'inn': return this.inn(p, d, pk.action);
@@ -1000,8 +1020,8 @@ export class Gameplay {
       const def = this.game.itemMap.get(held.item);
       if (!def || def.tradeable === false) return this.say(p, 'That cannot be traded.', 'bad');
       if (pk.qty > held.qty) return this.say(p, `You only have ${held.qty} of those.`, 'bad');
-      if (this.rawHeldBack(p, d, held.item, 'list')) return;
-      const ceiling = priceCeiling(def.value);
+      if (this.rawHeldBack(p, d, held.item, 'list') || this.writHeldBack(p, d, held.item)) return;
+      const ceiling = isWrit(held.item) ? ECONOMY_LIMITS.writCeiling : priceCeiling(def.value);
       if (pk.price > ceiling) return this.say(p, `The board will not take more than ${ceiling} coins each for that.`, 'bad');
       if (pk.price * pk.qty > L.MAX_STACK) return this.say(p, 'That comes to more coins than anyone can carry.', 'bad');
       const slot = pk.slot, qty = pk.qty, price = pk.price;
@@ -1009,7 +1029,8 @@ export class Gameplay {
       return this.listingTurn(d.characterId, async () => {
       const mine = await this.listings.mine(d.characterId);
       // the Charter sets its own number of places, and never past the new-account gate
-      const slots = !d.charter ? (d.trusted ? LISTING_SLOTS.trusted : LISTING_SLOTS.fresh) : d.trusted && this.patron(d) ? CHARTER.listingSlots.patron : CHARTER.listingSlots.free;
+      const slots = !d.charter ? (d.trusted ? LISTING_SLOTS.trusted : LISTING_SLOTS.fresh) : !d.trusted ? CHARTER.listingSlots.free
+        : Math.max(d.charter.kept?.places ?? 0, this.patron(d) ? CHARTER.listingSlots.patron : CHARTER.listingSlots.free);
       if (mine.length >= slots) return this.say(p, `You already have ${slots} listings on the board. Take one down first.${d.trusted ? '' : ' New arrivals get fewer places until they have made their name.'}`, 'bad');
       // One transaction: the items leave the pack and the listing appears, or neither happens.
       let moving: L.Stack | null = null;
@@ -1030,6 +1051,7 @@ export class Gameplay {
       const row = await this.listings.get(pk.id);
       if (!row) { this.say(p, 'That listing has gone.', 'bad'); return this.openListings(p, d); }
       if (row.sellerId === d.characterId) return this.say(p, 'That is your own listing — take it down if you want it back.', 'bad');
+      if (this.writHeldBack(p, d, row.item)) return;
       // or else a new account could hand its coins on by buying junk at a silly price
       if (!d.trusted && row.price > Math.max(10, (this.game.itemMap.get(row.item)?.value ?? 0) * 3)) return void this.say(p, `New arrivals cannot pay more than three times an item's worth. You need ${this.standingNeeded(d)}.`, 'bad');
       const taken = Math.min(pk.qty ?? row.qty, row.qty);
@@ -1043,14 +1065,16 @@ export class Gameplay {
         return this.say(p, 'Your pack cannot hold that.', 'bad');
       }
       // the seller's own rate, whether or not they are here to see it
-      const tax = this.tax.take(row.sellerId, cost, exchangeTaxBp(await this.renownOfCharacter(row.sellerId)));
+      // a Writ's sale pays the wax seal in place of the tax, and those coins are gone for good
+      const seal = isWrit(row.item) ? waxSealFee(cost) : 0;
+      const tax = seal || this.tax.take(row.sellerId, cost, exchangeTaxBp(await this.renownOfCharacter(row.sellerId)));
       // The buyer's coins and goods, the listing and the seller's takings all move in one transaction.
       const paid = await this.tryMutate(p, d, (c) => { L.removeFromInventory(c, 'coins', cost); L.addToInventory(this.game, c, row.item, taken); return cost; }, async (tx) => {
         if ((await this.listings.take(row.id, taken, tx)) !== taken) throw new L.ItemError('gone', 'That listing has just gone.');
         await this.listings.addProceeds(row.sellerId, cost - tax, tx);
       });
       if (paid === null) return this.openListings(p, d);
-      this.sinkFund += tax;
+      if (!seal) this.sinkFund += tax;
       this.bg(p, this.tradeLog.record(row.item, row.price, 'board'));
       this.say(p, `You buy ${taken > 1 ? `${taken} × ` : ''}${name} for ${cost} coins.`, 'good');
       return this.openListings(p, d);
@@ -1239,7 +1263,7 @@ export class Gameplay {
     if (action === 'equip') return this.bg(p, this.mutate(p, d, (c, xp) => L.equip(this.game, c, slot, xp), () => { if (this.onCourtDeed(d)) this.bg(p, this.poke(p, d)); }));
     if (action === 'drop') {
       const def = this.game.itemMap.get(s.item);
-      if (def && !def.tradeable) return this.say(p, 'You should keep that.', 'bad');
+      if (def && (!def.tradeable || isWrit(s.item))) return this.say(p, 'You should keep that.', 'bad');
       const at = { x: p.x, y: p.y };
       return this.bg(p, this.mutate(p, d, (c) => (L.holds(c, slot, s.item), L.takeSlot(c, slot)), (stack) => {
         this.spawnGround(stack.item, stack.qty, at.x, at.y, p.id, p.id);
@@ -1260,6 +1284,12 @@ export class Gameplay {
   boost(playerId: number, effect: PotionEffect) {
     const b = this.data.get(playerId)?.boosts.get(effect);
     return b && b.until > this.engine.tick ? b.amount : 0;
+  }
+  /** The 10-Renown rule for Writs: the Renown itself, not a pass from before the gate. */
+  private writHeldBack(p: PlayerState, d: PlayerData, item: string) {
+    if (!writOf(item) || this.renownOf(d) >= WRIT_TRADE_RENOWN) return false;
+    this.say(p, `Dealing in Royal Writs needs ${WRIT_TRADE_RENOWN} Renown.`, 'bad');
+    return true;
   }
   private sendBoosts(p: PlayerState, d: PlayerData) {
     p.send({ t: 'boosts', list: [...d.boosts].map(([effect, b]) => [effect, b.amount, Math.ceil(((b.until - this.engine.tick) * TICK_MS) / 1000)]) });
@@ -1716,7 +1746,7 @@ export class Gameplay {
     return n;
   }
 
-  private async renownOfCharacter(characterId: number) {
+  async renownOfCharacter(characterId: number) {
     for (const d of this.data.values()) if (d.characterId === characterId) return this.renownOf(d);
     const rows = await this.deedStore.load(characterId);
     return rows.reduce((n, r) => { const def = this.game.deedMap.get(r.deed); return r.done && def ? n + RENOWN_BY_TIER[def.tier] : n; }, 0);
@@ -1753,6 +1783,7 @@ export class Gameplay {
   }
   /** Lifts the limits, once and for good, when the milestone is reached. */
   private async checkStanding(p: PlayerState, d: PlayerData) {
+    await this.writs?.renownShards(p, d);
     if (d.trusted || this.renownOf(d) < this.rule.renown || this.totalLevel(d) < this.rule.totalLevel) return;
     d.trusted = true;
     await this.standing.grant(p.id);
@@ -1771,7 +1802,7 @@ export class Gameplay {
     return true;
   }
   /** Too many of one thing in a minute. */
-  private tooFast(p: PlayerState, d: PlayerData, what: 'listings' | 'deals' | 'requests') {
+  tooFast(p: PlayerState, d: PlayerData, what: 'listings' | 'deals' | 'requests') {
     const max = what === 'listings' ? ECONOMY_LIMITS.listingsPerMinute : what === 'deals' ? ECONOMY_LIMITS.dealsPerMinute : ECONOMY_LIMITS.tradeRequestsPerMinute;
     if (this.pace(`${what}:${d.characterId}`, max)) return false;
     this.say(p, 'Slow down. Try that again in a moment.', 'bad');
@@ -2022,6 +2053,7 @@ export class Gameplay {
       const qty = Math.max(1, Math.min(1_000_000, Math.floor(Number(parts[3] ?? 1)) || 1));
       if (!t || !this.data.has(t.id)) { this.say(p, 'Give to who? They must be online.', 'bad'); return true; }
       if (!this.game.itemMap.get(item)) { this.say(p, `No item called ${item}.`, 'bad'); return true; }
+      if (writOf(item)) { this.say(p, 'Writs and shards cannot be given out by staff.', 'bad'); return true; }
       this.bg(p, this.staffGive(t.id, item, qty)!.then(() => {
         this.record(p, 'staff.give', t.id, { name: t.name, item, qty });
         this.say(p, `Gave ${qty} × ${item} to ${t.name}.`, 'good');
@@ -2278,6 +2310,7 @@ export class Gameplay {
       const held = d.inv.inventory[slot];
       if (!held) return this.say(p, 'There is nothing there.', 'bad');
       if (this.game.itemMap.get(held.item)?.tradeable === false) return this.say(p, "You can't trade that.", 'bad');
+      if (isWrit(held.item)) return this.say(p, 'A Royal Writ passes only by the Exchange board, or as a gift from your pack.', 'bad');
       const mine = p.id === s.a ? s.offerA : s.offerB;
       if (this.rawHeldBack(p, d, held.item, 'trade away')) return;
       if (!d.trusted && held.item === 'coins') return this.say(p, `New arrivals cannot give coins away yet. You need ${this.standingNeeded(d)}.`, 'bad');
@@ -2285,7 +2318,7 @@ export class Gameplay {
         const { result: taken, state } = await this.items.hold(d.characterId, (c) => {
           // Checked against what is in the slot now: a swap may have landed since the request arrived.
           const st = c.inventory[slot];
-          if (st && this.game.itemMap.get(st.item)?.tradeable === false) throw new L.ItemError('not_tradeable', "You can't trade that.");
+          if (st && (this.game.itemMap.get(st.item)?.tradeable === false || isWrit(st.item))) throw new L.ItemError('not_tradeable', "You can't trade that.");
           if (st && !d.trusted && (this.raw.has(st.item) || st.item === 'coins')) throw new L.ItemError('not_sellable', 'New arrivals cannot trade that away yet.');
           return L.takeQty(c, slot, pk.qty ?? 1);
         });
@@ -2653,16 +2686,16 @@ export class Gameplay {
   /** Empties the whole pack onto the ground where the player fell (the Deepwild rule). */
   dropPack(p: PlayerState, d: PlayerData, x: number, y: number, owner: number) {
     this.bg(p, this.mutate(p, d, (c) => {
-      // Untradeable keepsakes stay with you; everything else falls.
+      // Untradeable keepsakes and Writs stay with you; everything else falls.
       const out: { item: string; qty: number }[] = [];
       c.inventory = c.inventory.map((s) => {
-        if (!s || this.game.itemMap.get(s.item)?.tradeable === false) return s;
+        if (!s || this.game.itemMap.get(s.item)?.tradeable === false || isWrit(s.item)) return s;
         out.push({ item: s.item, qty: s.qty });
         return null;
       });
       c.mount.forEach((s, i) => {
         // the saddle stays on the beast, as worn things do; the saddlebags spill
-        if (!i || !s || this.game.itemMap.get(s.item)?.tradeable === false) return;
+        if (!i || !s || this.game.itemMap.get(s.item)?.tradeable === false || isWrit(s.item)) return;
         out.push({ item: s.item, qty: s.qty });
         c.mount[i] = null;
       });

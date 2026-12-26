@@ -1,14 +1,14 @@
 import { eq, sql } from 'drizzle-orm';
 import { CHARTER_ITEMS, isFreeDeed, type GameData } from '@hollowmere/game-data';
 import { CHARTER, extendedUntil, levelForXp, type CharterKept, type Entitlement } from '@hollowmere/shared';
-import type { Db } from '../db/client.js';
+import type { Db, Tx } from '../db/client.js';
 import { accountCharter, charterGrants, charterLaunch } from '../db/schema.js';
 
 /** Who holds the Charter. Days are only ever added with a `ref`, and the same `ref` adds them once. */
 export interface CharterService {
   of(accountId: number): Promise<Entitlement>;
   /** Adds days, in one transaction with the record of why. False if this `ref` was already spent. */
-  grant(accountId: number, days: number, source: 'payment' | 'writ' | 'staff', ref: string): Promise<boolean>;
+  grant(accountId: number, days: number, source: 'payment' | 'writ' | 'staff', ref: string, tx?: Tx): Promise<boolean>;
 }
 
 export function createCharterService(db: Db): CharterService {
@@ -17,9 +17,9 @@ export function createCharterService(db: Db): CharterService {
       const [row] = await db.select().from(accountCharter).where(eq(accountCharter.accountId, accountId));
       return { until: row?.until?.getTime() ?? 0, kept: (row?.kept as CharterKept | null | undefined) ?? null };
     },
-    async grant(accountId, days, source, ref) {
+    async grant(accountId, days, source, ref, outer) {
       if (!Number.isInteger(days) || days <= 0) throw new Error('days must be a positive whole number');
-      return db.transaction(async (tx) => {
+      const work = async (tx: Tx) => {
         const first = await tx.insert(charterGrants).values({ ref, accountId, days, source }).onConflictDoNothing().returning({ ref: charterGrants.ref });
         if (!first.length) return false;
         // the row is made first so that there is something to lock: two grants at once must add up
@@ -27,7 +27,8 @@ export function createCharterService(db: Db): CharterService {
         const [row] = await tx.select().from(accountCharter).where(eq(accountCharter.accountId, accountId)).for('update');
         await tx.update(accountCharter).set({ until: new Date(extendedUntil(row?.until?.getTime() ?? 0, days)) }).where(eq(accountCharter.accountId, accountId));
         return true;
-      });
+      };
+      return outer ? work(outer) : db.transaction(work);
     },
   };
 }
@@ -74,6 +75,8 @@ export async function keptByAccount(db: Pick<Db, 'execute'>, game: GameData): Pr
     const n = (r.data.list ?? []).length;
     if (n > 0) of(Number(r.account_id)).kennel = n;
   }
+  // established accounts had more board places than a Wayfarer now gets: theirs stay
+  for (const r of await db.execute<{ account_id: number }>(sql`select account_id from renown_gate_passes`)) of(Number(r.account_id)).places = CHARTER.oldListingSlots;
   return out;
 }
 

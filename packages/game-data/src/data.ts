@@ -1,4 +1,4 @@
-import { BALANCE } from '@hollowmere/shared';
+import { WRITS, BALANCE } from '@hollowmere/shared';
 import { magicItems, magicNodes, magicRecipes } from './magic.js';
 import type { z } from 'zod';
 import type { Achievement, Crop, Item, Npc, Quest, ResourceNode, Recipe, Shop, Skill, SkillActivity, TaskTemplate } from './schema.js';
@@ -115,7 +115,10 @@ const fair: In<typeof Item>[] = [
 ];
 
 
-export const items: In<typeof Item>[] = [...base, ...gearItems, ...rodItems, ...fishItems, ...errandGoods, ...revel, ...fair, ...magicItems, ...herbItems, ...brewItems, ...sanctumItems, ...wardenItems, ...expansionItems, ...beastItems];
+/** Royal Writs and their shards (shared/charter.ts). Value 0: no broker or shop will pay a coin for one. */
+const writs: In<typeof Item>[] = WRITS.map((w) => ({ key: w.itemId, name: w.name, value: 0, stackable: true, tradeable: w.isTradeable }));
+
+export const items: In<typeof Item>[] = [...writs,...base, ...gearItems, ...rodItems, ...fishItems, ...errandGoods, ...revel, ...fair, ...magicItems, ...herbItems, ...brewItems, ...sanctumItems, ...wardenItems, ...expansionItems, ...beastItems];
 
 /** A creature from its level: hitpoints, attack and defence grow with level. */
 const beast = (key: string, name: string, lvl: number, aggressive: boolean, drops: In<typeof Npc>['drops'], speed = 5, extra: Partial<In<typeof Npc>> = {}): In<typeof Npc> => ({

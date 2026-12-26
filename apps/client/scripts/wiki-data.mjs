@@ -138,6 +138,9 @@ export function wikiData() {
   for (const n of game.npcs) for (const d of n.drops) source(d.item, 'Dropped by', `${monsterLink(n.key)} (${chance(d.chance).toLowerCase()})`);
   for (const [k, drops] of Object.entries(CONTRACT_DROPS)) for (const d of drops) source(d.item, 'Warden contracts', `${monsterLink(k)}, while it is your contract (${chance(d.chance).toLowerCase()})`);
   for (const [master, drops] of Object.entries(MASTER_DROPS)) for (const d of drops) source(d.item, 'Warden contracts', `Any creature named by ${esc(MASTERS.find((m) => m.id === master).name)} (${chance(d.chance).toLowerCase()})`);
+  for (const k of ['royal_writ_14d', 'royal_writ_30d']) source(k, 'The Charter', `Bought for money, or from another player on the Exchange or as a gift`);
+  source('royal_writ_30d', 'The Charter', `Made from ten Writ Shards`);
+  source('writ_shard', 'The Charter', `Every tenth Warden contract in a row with Vex or the High Warden, and once each at 200, 240, 280 and 320 Renown`);
   source('monster_trophy', 'Warden contracts', `A rare find from a contract kill, and always from an Elder`);
   for (const s of game.shops) {
     const sn = s.key === 'arcane_emporium' ? 'The Arcane emporium' : 'Traders (general store)';

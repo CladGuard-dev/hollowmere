@@ -31,6 +31,8 @@ export const ClientPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('special'), seq }),
   z.object({ t: z.literal('style'), seq, style: z.enum(['attack', 'strength', 'defence']) }),
   z.object({ t: z.literal('item'), seq, slot: z.number().int().min(0).max(27), action: z.enum(['eat', 'equip', 'drop', 'light']) }),
+  /** A Royal Writ in this pack slot: redeem it or send it to someone by name. With shards, make one. */
+  z.object({ t: z.literal('writ'), seq, action: z.enum(['redeem', 'gift', 'craft']), slot: z.number().int().min(0).max(27), to: z.string().min(1).max(20).optional() }),
   z.object({ t: z.literal('teleport'), seq, to: z.string().min(1).max(40) }),
   z.object({ t: z.literal('unequip'), seq, slot: z.number().int().min(0).max(7) }),
   z.object({ t: z.literal('swap'), seq, from: z.number().int().min(0).max(27), to: z.number().int().min(0).max(27) }),

@@ -1,4 +1,4 @@
-import { INVENTORY_SLOTS, BANK_SLOTS, MOUNT_SLOTS, levelForXp } from '@hollowmere/shared';
+import { writOf, INVENTORY_SLOTS, BANK_SLOTS, MOUNT_SLOTS, levelForXp } from '@hollowmere/shared';
 import type { GameData, Item } from '@hollowmere/game-data';
 
 /** Pure item rules. Every function works on a copy and throws ItemError instead of half-applying. */
@@ -234,7 +234,7 @@ export function sellToShop(data: GameData, c: Containers, shop: ShopDef, slot: n
   if (!s) throw new ItemError('empty_slot', 'There is nothing there.');
   const d = def(data, s.item);
   if (s.item === 'coins') throw new ItemError('not_sellable', "You can't sell coins.");
-  if (d.tradeable === false) throw new ItemError('not_sellable', "The shop won't buy that.");
+  if (d.tradeable === false || writOf(s.item)) throw new ItemError('not_sellable', "The shop won't buy that.");
   const n = Math.min(qty, s.qty);
   checkQty(n);
   const gain = pays(sellPrice(data, shop, s.item) * n);

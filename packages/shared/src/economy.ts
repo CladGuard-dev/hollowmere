@@ -33,6 +33,8 @@ export const ECONOMY_LIMITS = {
   tradeRequestsPerMinute: 6,
   /** The most that may be asked for one item: this many times its worth, or `priceFloor` if that is more. */
   priceMultiple: 100,
+  /** Most that may be asked for a Royal Writ, which has no shop worth to measure by. */
+  writCeiling: 10_000_000,
   priceFloor: 1000,
   /** One click gathers for this long at most. */
   gatherMinutes: 10,

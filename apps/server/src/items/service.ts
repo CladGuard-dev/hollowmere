@@ -150,6 +150,11 @@ export function createItemService(db: Db, data: GameData) {
       });
     },
 
+    /** A further change inside a transaction that already holds this character's lock. */
+    async changeIn(tx: Tx, characterId: number, change: (c: Containers) => void, reason = 'item') {
+      await apply(tx, characterId, change, reason);
+    },
+
     async load(characterId: number) {
       return read(db, characterId);
     },

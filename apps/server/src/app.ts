@@ -42,6 +42,7 @@ import { createFarmingService } from './engine/farming.js';
 import { createQuestService } from './engine/quests.js';
 import { createStandingService, openGate } from './engine/standing.js';
 import { createCharterService, openCharter } from './engine/charter.js';
+import { Writs } from './engine/writs.js';
 import { createDeedService } from './engine/deeds.js';
 import { createListingsService } from './engine/listings.js';
 import { createPrefsService } from './engine/prefs.js';
@@ -166,6 +167,7 @@ export async function buildApp(cfg: Config) {
   if (cfg.CHARTER === 'on') {
     if (await openCharter(db, gameData)) app.log.info('the Charter is open: what each account had is noted');
     gameplay.charter = createCharterService(db);
+    gameplay.writs = new Writs(gameplay, db, items, gameplay.charter);
   }
   gameplay.tradeLog = createTradeLog(db);
   // a hint on a screen is not worth refusing to start over

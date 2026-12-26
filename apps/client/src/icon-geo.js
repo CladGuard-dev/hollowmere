@@ -660,6 +660,13 @@ function pie(P, whole) {
 }
 
 /* ---------- odds and ends ---------- */
+function writRoll(P, band) {
+  P.tube([[-0.34, 0, 0, 0.12], [0.34, 0, 0, 0.12]], 10, PARCH, CLOTH);
+  for (const s of SIDES) P.tube([[s * 0.34, 0, 0, 0.075], [s * 0.39, 0, 0, 0.07]], 8, 0x8a744c, CLOTH);
+  P.tube([[-0.055, 0, 0, 0.128], [0.055, 0, 0, 0.128]], 10, band, [0.45, 0.4, 0.2]);
+  P.lump([0, -0.02, 0.135], 0.085, 0.085, 0.035, 0x8a2a22, WET, 0.25, 3, 1);
+  for (const s of SIDES) P.box(0.04, 0.2, 0.015, [s * 0.04, -0.17, 0.11], 0x7a1f18, CLOTH, [0, 0, s * 0.3]);
+}
 const MISC = {
   /* a Revel Cracker: red foil pinched at both ends with gilt ties and a green paper badge */
   revel_cracker(P) {
@@ -685,6 +692,14 @@ const MISC = {
     P.lump([0, -0.14, 0], 0.22, 0.09, 0.18, 0x4a4640, HIDE, 0.4, 7);
     for (const [x, z, lx, h, r, col] of [[0, 0, 0.02, 0.3, 0.1, 0x2a6e62], [-0.13, 0.04, -0.12, 0.14, 0.07, 0x367e70], [0.13, 0.03, 0.11, 0.18, 0.065, 0x1f5850]])
       P.tube([[x, -0.14, z, r * 0.7], [x + lx * 0.6, h * 0.55, z, r], [x + lx, h, z, 0.004]], 5, col, [0.25, 0.25, 0.28]);
+  },
+  /* Royal Writs: rolled vellum under red wax. Thirty days carries a gilt band where fourteen has plain cord. */
+  royal_writ_14d(P) { writRoll(P, 0x5a3a22); },
+  royal_writ_30d(P) { writRoll(P, 0xc09a3c); },
+  writ_shard(P) {
+    P.lump([-0.05, 0, 0], 0.2, 0.22, 0.07, 0x7a1f18, WET, 0.5, 11, 1);
+    P.lump([0.17, -0.12, 0.03], 0.08, 0.07, 0.05, 0x8a2a22, WET, 0.5, 4, 1);
+    P.tube([[-0.14, 0.02, 0.075, 0.016], [-0.05, 0.11, 0.08, 0.016], [0.04, 0.01, 0.075, 0.016]], 4, 0xc09a3c, [0.45, 0.4, 0.2]);
   },
   letter(P) {
     P.box(0.62, 0.4, 0.04, [0, 0, 0], PARCH, CLOTH);

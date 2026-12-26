@@ -22,6 +22,8 @@ export const CHARTER = {
   freeErrandMax: 40,
   /** Exchange board places. */
   listingSlots: { free: 3, patron: 8 },
+  /** What a trusted account had before the Charter: kept by those who had it. */
+  oldListingSlots: 10,
   /** Bank places: everyone keeps today's; the Charter adds half again. */
   bankSlots: { free: 800, patron: 1200 },
   /** Kennel: a Wayfarer has one; a member has what their Renown gives and this many more. */
@@ -44,6 +46,8 @@ export interface CharterKept {
   deeds: string[];
   /** Companions that were in the kennel. */
   kennel: number;
+  /** Exchange board places, for those who already had more than the Charter's numbers give a Wayfarer. */
+  places?: number;
 }
 
 export interface Entitlement {
@@ -61,3 +65,28 @@ export const levelOpenTo = (e: Entitlement, skill: string, now = Date.now()) =>
 
 /** The new end of a Charter given `days` more: time already paid for is never lost. */
 export const extendedUntil = (until: number, days: number, now = Date.now()) => Math.max(until, now) + days * 86_400_000;
+
+/* ----- Royal Writs ----- */
+
+export const WRIT_TRADE_RENOWN = 10;
+export const WRIT_SHARDS = 10;
+/** Taken from what a Writ sells for on the Exchange, in place of the ordinary tax, and destroyed. */
+export const WAX_SEAL = 0.1;
+
+export const WRITS: readonly RoyalWritDef[] = [
+  { itemId: 'royal_writ_14d', name: 'Royal Writ (14 days)', durationDays: 14, isTradeable: true, gteWaxSealFeePercent: WAX_SEAL, requiresRenownToTrade: WRIT_TRADE_RENOWN, grantsRenown: false },
+  { itemId: 'royal_writ_30d', name: 'Royal Writ (30 days)', durationDays: 30, isTradeable: true, gteWaxSealFeePercent: WAX_SEAL, requiresRenownToTrade: WRIT_TRADE_RENOWN, shardsRequiredForCraft: WRIT_SHARDS, grantsRenown: false },
+  { itemId: 'writ_shard', name: 'Writ Shard', durationDays: 0, isTradeable: false, gteWaxSealFeePercent: 0, requiresRenownToTrade: WRIT_TRADE_RENOWN, grantsRenown: false },
+];
+export const writOf = (item: string) => WRITS.find((w) => w.itemId === item);
+export const isWrit = (item: string) => (writOf(item)?.durationDays ?? 0) > 0;
+export const waxSealFee = (price: number) => Math.ceil(price * WAX_SEAL);
+
+/** How Writ Shards are earned: never bought, never traded. */
+export const SHARD_RULES = {
+  /** A shard for every this many Warden contracts in a row, from the Masters named. */
+  streak: 10,
+  masters: ['vex', 'high_warden'] as readonly string[],
+  /** One shard, once, on reaching each of these Renown. */
+  renown: [200, 240, 280, 320] as readonly number[],
+} as const;
