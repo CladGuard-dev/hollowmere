@@ -147,7 +147,7 @@ add('woodcutting', 'resin_tap', "Resin tap", { family: 'wood', material: 'oak', 
 add('woodcutting', 'gibbet_charm', "Gibbet-oak charm", { family: 'wood', material: 'ghostwood', tier: 6, piece: 'back' }, ['seal', 0x3a1c14, 0xc4824a], "A splinter of the hanging tree. Now and then one stroke brings down two logs.",
   ['fletching', 'pack', 82, [['heartwood', 4], ['gallows_logs', 4], ['gilded_thread', 1]]], { effect: 'two_logs', equip: { slot: 'back', requires: [{ skill: 'woodcutting', level: 80 }] } });
 stuff('woodcutting', 'heartwood_stock', 'Heartwood stock', ['fletching', 'pack', 72, [['heartwood', 2], ['ghostwood_logs', 4], ['black_resin', 3]]], ['plank', 0x6a2a1c, 0xc4824a], 'A stock that will not split, whatever it throws.');
-outfit('woodcutting', 'gather', false, 0x4a5a30, 0x8a5a2a, "Feller's set", 'lasting', [
+outfit('woodcutting', 'gather', false, 0x343a26, 0x6a4424, "Feller's set", 'lasting', [
   ["Feller's cowl", "Keeps the sawdust out and the whispers muffled.", 8, 6, [['black_resin', 2]]],
   ["Feller's jerkin", "Stiff with old sap. An axe glances off it.", 26, 30, [['owlbark', 2]]],
   ["Splinter gloves", "The last owner counted his fingers each night.", 44, 47, [['owlbark', 3], ['black_resin', 4]]],
@@ -163,7 +163,7 @@ add('mining', 'splitting_wedge', "Splitting wedge", { family: 'metal', material:
   ['smithing', 'anvil', 36, [['iron_bar', 3], ['flint', 4]]], { effect: 'two_ore', equip: { slot: 'offhand', requires: [{ skill: 'mining', level: 32 }] } });
 add('mining', 'wardstone_lamp', "Wardstone lamp", { family: 'metal', material: 'gloomstone', tier: 7, piece: 'offhand' }, ['lantern', 0x46355f, 0xe0702a], "Its light finds what the rock is hiding: by-products come twice as often.",
   ['smithing', 'anvil', 84, [['gravesteel_ingot', 2], ['ember_garnet', 3], ['marrowstone', 4]]], { effect: 'finds_mining', equip: { slot: 'offhand', requires: [{ skill: 'mining', level: 82 }] } });
-outfit('mining', 'gather', false, 0x6a5a4a, 0xc8922e, "Delver's set", 'gem_eye', [
+outfit('mining', 'gather', false, 0x453c33, 0x8a6a2a, "Delver's set", 'gem_eye', [
   ["Delver's candle cap", "A stub of tallow is all the daylight down there.", 10, 8, [['tallow', 2]]],
   ["Delver's harness", "Rope loops for a body you may have to haul.", 32, 33, [['flint', 4]]],
   ["Knuckle wraps", "Crusted white with salt and old blood.", 46, 50, [['grave_salt', 4]]],
@@ -179,7 +179,7 @@ add('fishing', 'drowners_lamp', "Drowner's lamp", { family: 'metal', material: '
   ['smithing', 'anvil', 46, [['cobalt_bar', 2], ['drowned_pearl', 2], ['tallow', 4]]], { effect: 'finds_fishing', equip: { slot: 'offhand', requires: [{ skill: 'fishing', level: 42 }] } });
 add('fishing', 'lanternjaw_lure', "Lanternjaw lure", { family: 'wood', material: 'starwood', tier: 7, piece: 'offhand' }, ['lantern', 0x101418, 0xf0b040], "Something follows it up from the dark, and brings rough gems with it.",
   ['crafting', 'pack', 82, [['oil_gland', 3], ['lanternjaw', 1], ['gilded_thread', 1]]], { effect: 'deep_gems', equip: { slot: 'offhand', requires: [{ skill: 'fishing', level: 80 }] } });
-outfit('fishing', 'gather', false, 0x2e5458, 0x9ab0a0, "Drowner's set", 'two_fish', [
+outfit('fishing', 'gather', false, 0x263436, 0x5e6c62, "Drowner's set", 'two_fish', [
   ["Drowner's cap", "Taken off a man who had no more use for it.", 6, 5, [['fish_bones', 3]]],
   ["Eelskin coat", "Sheds water like it was never wet.", 30, 34, [['drowned_pearl', 2]]],
   ["Netmender's mitts", "Fingertips bare, for feeling the line move.", 48, 52, [['fish_bones', 6], ['drowned_pearl', 1]]],
@@ -195,7 +195,7 @@ add('farming', 'strawman_mantle', "Strawman mantle", { family: 'fabric', materia
 food('farming', 'root_poultice', 'Root poultice', 16, ['herblore', 'pack', 40, [['mandrake', 1], ['herb_marshwort', 2], ['straw_sheaf', 1]]], ['wrap', 0x7a6a44, 0x4a5a30], 'Bind it on. Do not ask what moves.');
 add('farming', 'barrow_sickle', "Barrow sickle", { family: 'metal', material: 'voidalloy', tier: 8, piece: 'offhand' }, ['hook', 0x23252e, 0x7ac74f], "Buried with a reaper, and dug up again. Some harvests give one more.",
   ['smithing', 'anvil', 83, [['voidalloy_bar', 3], ['mandrake', 6], ['gilded_thread', 1]]], { effect: 'reap_more', equip: { slot: 'offhand', requires: [{ skill: 'farming', level: 82 }] } });
-outfit('farming', 'yield', true, 0x8a7038, 0x4a6a30, "Reaper's set", 'quick_soil', [
+outfit('farming', 'yield', true, 0x554728, 0x3a4424, "Reaper's set", 'quick_soil', [
   ["Reaper's brim", "Wide enough to hide a face from crows.", 9, 7, [['straw_sheaf', 3]]],
   ["Sackcloth smock", "Still says whose grain it held.", 24, 28, [['straw_sheaf', 6]]],
   ["Thorn gloves", "For the plants that fight back.", 40, 45, [['mandrake', 2]]],
@@ -211,7 +211,7 @@ drink('herblore', 'wakeful_draught', 'Wakeful draught', 'tireless', 50, ['herblo
 drink('herblore', 'hexward_philtre', 'Hexward philtre', 'braced', 25, ['herblore', 'pack', 68, [['witch_knot', 2], ['grave_salt', 1], ['glass_vial', 1]]], 0x3a5a5a, "The great blows land softer while it lasts.");
 add('herblore', 'nightmother_censer', "Nightmother's censer", { family: 'fabric', material: 'voidweave', tier: 8, piece: 'offhand' }, ['lantern', 0x2a1a3a, 0x8a5a9a], "Its smoke sweetens every draught: drinking one also closes your wounds a little.",
   ['smithing', 'anvil', 86, [['gravesteel_ingot', 2], ['witch_knot', 4], ['wyrm_marrow', 1]]], { effect: 'sweet_draught', equip: { slot: 'offhand', requires: [{ skill: 'herblore', level: 85 }] } });
-outfit('herblore', 'gather', true, 0x2e4a34, 0x8a5a8a, "Hedgewitch set", 'long_draught', [
+outfit('herblore', 'gather', true, 0x243025, 0x56405a, "Hedgewitch set", 'long_draught', [
   ["Hedgewitch hood", "Smells of every pot it has leaned over.", 12, 10, [['grave_moss', 3]]],
   ["Stillroom apron", "Stained in colours that have no names.", 28, 31, [['grave_moss', 6]]],
   ["Nettle gloves", "Stings stop at the wrist.", 42, 48, [['witch_knot', 2]]],
@@ -227,7 +227,7 @@ food('cooking', 'keepers_seedcake', "Keeper's seedcake", 24, ['cooking', 'range_
 add('cooking', 'keepers_ladle', "Hearthkeeper's ladle", { family: 'wood', material: 'celestial', tier: 8, piece: 'offhand' }, ['horn', 0xa87030, 0x41366a], "Held by every keeper who fed a village through winter. Food heals you for more.",
   ['fletching', 'pack', 86, [['celestial_logs', 3], ['gravewheat', 6], ['gilded_thread', 1]]], { effect: 'hearty', equip: { slot: 'offhand', requires: [{ skill: 'cooking', level: 85 }] } });
 food('cooking', 'hearthwake_banquet', 'Hearthwake banquet', 32, ['cooking', 'hearth', 99, [['raw_drake', 1], ['raw_lanternjaw', 1], ['corpse_lily', 1], ['ember_pepper', 1]]], ['board', 0x5a1c14, 0xb0903a], 'What a hearth is lit for.');
-outfit('cooking', 'burn', true, 0xb8ac94, 0x8a2a20, "Scullion's set", 'hearth_hand', [
+outfit('cooking', 'burn', true, 0x7a705c, 0x5a2018, "Scullion's set", 'hearth_hand', [
   ["Scullion's coif", "Every kitchen boy in Wyrdmere starts under one.", 5, 4, [['straw_sheaf', 2]]],
   ["Grease apron", "It would burn for a week if it caught.", 22, 26, [['tallow', 4]]],
   ["Singed mitts", "Each scorch is a supper remembered.", 38, 42, [['grave_salt', 3]]],
@@ -243,7 +243,7 @@ add('firemaking', 'vigil_candle', 'Vigil candle', { family: 'fabric', material: 
 food('firemaking', 'cinder_potato', 'Cinder potato', 8, ['firemaking', 'hearth', 6, [['potato', 1], ['ash_logs', 1]]], ['loaf', 0x3a2a1c, 0xb89a5a], 'Black outside. Still potato inside.');
 add('firemaking', 'walking_hearth', "Walking hearth", { family: 'metal', material: 'goldplate', tier: 6, piece: 'back' }, ['lantern', 0x9c7a24, 0xd86a1c], "A hearth you carry. Make hearth dishes and fire work anywhere, with no fire by you.",
   ['smithing', 'anvil', 90, [['gravesteel_ingot', 3], ['ember_pitch', 3], ['ember_salt', 6]]], { effect: 'walking_hearth', equip: { slot: 'back', requires: [{ skill: 'firemaking', level: 88 }] } });
-outfit('firemaking', 'light', true, 0x5a241a, 0xe0701c, "Tallowman's set", 'long_fire', [
+outfit('firemaking', 'light', true, 0x33201a, 0x8a451a, "Tallowman's set", 'long_fire', [
   ["Ashen hood", "Grey so the ash does not show.", 11, 9, [['black_resin', 2]]],
   ["Tallowman's coat", "Candle-makers wear them until they stand up alone.", 27, 32, [['tallow', 6]]],
   ["Cinder gauntlets", "You can turn a burning log by hand.", 49, 54, [['ember_salt', 2]]],
@@ -259,7 +259,7 @@ add('smithing', 'slag_sieve', "Slag sieve", { family: 'metal', material: 'blacks
   ['smithing', 'anvil', 38, [['blacksteel_bar', 2], ['black_rivets', 6]]], { effect: 'sieve', equip: { slot: 'offhand', requires: [{ skill: 'smithing', level: 30 }] } });
 add('smithing', 'emberheart_tongs', "Emberheart tongs", { family: 'metal', material: 'voidalloy', tier: 8, piece: 'offhand' }, ['hook', 0x2a2624, 0xe0702a], "The metal stays hot in their grip, and the work goes quicker.",
   ['smithing', 'anvil', 87, [['gravesteel_ingot', 3], ['ember_garnet', 2], ['ember_pitch', 2]]], { effect: 'quick_forge', equip: { slot: 'offhand', requires: [{ skill: 'smithing', level: 85 }] } });
-outfit('smithing', 'spare', false, 0x3a3634, 0xd86a1c, "Forgeborn set", 'field_anvil', [
+outfit('smithing', 'spare', false, 0x2c2826, 0x86481a, "Forgeborn set", 'field_anvil', [
   ["Soot hood", "Only the eyes come out clean.", 7, 8, [['black_rivets', 4]]],
   ["Forge apron", "Three hides thick and pocked like the moon.", 29, 35, [['black_rivets', 8]]],
   ["Anvilgrip gloves", "The hammer does not slip, however long the night.", 47, 55, [['black_rivets', 8], ['bone_char', 4]]],
@@ -275,7 +275,7 @@ shot('fletching', 'crow_arrows', 'Crow arrows', 'arrow', 6, ['fletching', 'pack'
 add('fletching', 'owlsight_loop', "Owlsight loop", { family: 'wood', material: 'silverbark', tier: 5, piece: 'offhand' }, ['seal', 0x9aa4a8, 0xf0b040], "Sight down it: your arrows find beasts more often.",
   ['fletching', 'pack', 85, [['heartwood', 3], ['drowned_pearl', 4], ['gilded_thread', 1]]], { effect: 'long_shot', equip: { slot: 'offhand', requires: [{ skill: 'fletching', level: 84 }] } });
 shot('fletching', 'riftwood_bolts', 'Heartwood bolts', 'bolt', 7, ['fletching', 'pack', 76, [['heartwood', 1], ['gloomstone_bolts', 15]], 15], 0x6a2a1c, 'Red wood, and it always flies true.');
-outfit('fletching', 'spare', false, 0x54603a, 0xc8b888, "Bowyer's set", 'extra_shafts', [
+outfit('fletching', 'spare', false, 0x3a4030, 0x7a6e54, "Bowyer's set", 'extra_shafts', [
   ["Bowyer's band", "Holds hair and shavings out of the eyes.", 13, 11, [['scarecrow_twine', 2]]],
   ["Quillwork vest", "A feather for every bow finished.", 33, 37, [['crow_fletchings', 20]]],
   ["Sinew fingerguards", "Three fingers, polished by the string.", 51, 56, [['bone_glue', 4]]],
@@ -291,7 +291,7 @@ add('crafting', 'loomwife_frame', "Loomwife's hand frame", { family: 'wood', mat
   ['fletching', 'pack', 80, [['starwood_logs', 4], ['gilded_thread', 2], ['bone_glue', 4]]], { effect: 'loomless', equip: { slot: 'offhand', requires: [{ skill: 'crafting', level: 78 }] } });
 food('crafting', 'field_dressing', 'Field dressing', 11, ['crafting', 'pack', 20, [['linen_cloth', 1], ['grave_moss', 1]], 2], ['wrap', 0xa2937a, 0x7a1c18], 'Tie it tight and keep walking.');
 stuff('crafting', 'gilded_thread', 'Gilded thread', ['crafting', 'pack', 84, [['gold_ore', 2], ['gloomweave_thread', 2]], 3], ['cord', 0xb0903a, 0xe8d080], 'The finest work is closed with it.');
-outfit('crafting', 'spare', true, 0x4a2e52, 0xc0a860, "Stitcher's set", 'quick_hands', [
+outfit('crafting', 'spare', true, 0x34262e, 0x6e5a36, "Stitcher's set", 'quick_hands', [
   ["Stitcher's hood", "Needles stuck round the brim, always in reach.", 14, 14, [['waxed_cord', 3]]],
   ["Awlhung vest", "It clinks when its owner breathes.", 31, 36, [['waxed_cord', 6], ['padded_lining', 1]]],
   ["Thimbled gloves", "Ten thimbles and not one pricked finger.", 53, 58, [['black_rivets', 6]]],
@@ -307,7 +307,7 @@ add('wardenry', 'warrant_lantern', 'Warrant lantern', { family: 'metal', materia
   ['smithing', 'anvil', 56, [['cobalt_bar', 3], ['wardens_seal', 1], ['oil_gland', 1]]], { effect: 'elder_call', equip: { slot: 'offhand', requires: [{ skill: 'wardenry', level: 45 }, { skill: 'defence', level: 40 }], ...mix('melee', 'offhand', 5, 0.7) } });
 weapon('wardenry', 'gibbet_hook', 'Gibbet hook', { family: 'metal', material: 'gloomstone', tier: 7, piece: 'longsword' }, { accuracy: st(10 * 1.05, 7), strength: st(8 * 1.15, 7), speedTicks: 5, weaponType: 'longsword' }, 80,
   ['smithing', 'anvil', 78, [['gloomstone_bar', 3], ['wardens_seal', 2], ['monster_trophy', 3]]], ['hook', 0x46355f, 0x8a8278], 'It drags the quarry back to be counted. Bites deeper into the creature on your warrant.');
-outfit('wardenry', 'marks', false, 0x26262c, 0x9a2a22, "Warrant set", 'cheap_skip', [
+outfit('wardenry', 'marks', false, 0x1e1d21, 0x5e1c18, "Warrant set", 'cheap_skip', [
   ["Bounty hood", "Folk stop talking when it comes through the door.", 15, 13, [['monster_trophy', 1]]],
   ["Warrant coat", "The seal on the collar opens most doors.", 34, 40, [['wardens_seal', 1], ['monster_trophy', 1]]],
   ["Trackmaster gloves", "Good for turning over what a beast leaves behind.", 52, 57, [['waxed_cord', 6], ['monster_trophy', 1]]],
@@ -323,7 +323,7 @@ add('taming', 'beastwarden_collar', "Beastwarden's collar", { family: 'hide', ma
 stuff('taming', 'snare_cord', 'Snare cord', ['crafting', 'pack', 14, [['scarecrow_twine', 2], ['bone_glue', 1]], 2], ['cord', 0x4a5a30, 0x9a8a50], 'Snarers knot it into everything they wear.');
 add('taming', 'callers_horn', "Caller's horn", { family: 'hide', material: 'basilisk', tier: 4, piece: 'offhand' }, ['horn', 0xc4b794, 0x6a2a22], 'One low note and the woods go still. You can throw a tether from further off.',
   ['crafting', 'pack', 48, [['wyvern_hide', 1], ['fish_bones', 8], ['snare_cord', 3]]], { effect: 'far_throw', perk: { kind: 'tame', skill: 'taming', amount: 2 }, equip: { slot: 'offhand', requires: [{ skill: 'taming', level: 40 }], defence: st(1.5, 4) } });
-outfit('taming', 'tame', false, 0x6a4a2a, 0xc4b48e, "Snarer's set", 'long_window', [
+outfit('taming', 'tame', false, 0x45311f, 0x7e7058, "Snarer's set", 'long_window', [
   ["Snarer's hood", "Leaves and twine, and a very still head.", 10, 12, [['snare_cord', 2]]],
   ["Scentmasked coat", "Rubbed with moss until you smell of nobody.", 30, 33, [['scent_pouch', 4], ['snare_cord', 2]]],
   ["Biteproof mitts", "Covered in teeth marks. None went through.", 45, 49, [['padded_lining', 2]]],
@@ -339,7 +339,7 @@ add('riding', 'nightmare_spurs', "Nightmare spurs", { family: 'metal', material:
 stuff('riding', 'farriers_nails', "Farrier's nails", ['smithing', 'anvil', 18, [['iron_bar', 1]], 12], ['nails', 0x5f6468, 0x8a8278], 'Riding gear is shod with them.');
 add('riding', 'saddle_blanket_cloak', 'Saddleblanket cloak', { family: 'fabric', material: 'woolweave', tier: 2, piece: 'back' }, ['cloak', 0x6a2a22, 0x5c735c], 'Smells of horse. Your mount no longer tires faster on ash, dead wood or the Deepwild.',
   ['crafting', 'pack', 26, [['padded_lining', 2], ['woolweave_cloth', 3]]], { effect: 'sure_footed', perk: { kind: 'stamina', skill: 'riding', amount: 6 }, equip: { slot: 'back', requires: [{ skill: 'riding', level: 20 }], defence: st(0.8, 2) } });
-outfit('riding', 'stamina', false, 0x4a2a26, 0x8a8f98, "Outrider's set", 'second_wind', [
+outfit('riding', 'stamina', false, 0x30201d, 0x56595e, "Outrider's set", 'second_wind', [
   ["Outrider's hood", "Lashed down hard against the wind.", 9, 10, [['farriers_nails', 4]]],
   ["Longroad coat", "Split to the waist, to sit a saddle for days.", 25, 29, [['padded_lining', 2]]],
   ["Rein gloves", "The reins have worn two grooves in the palms.", 43, 46, [['waxed_cord', 6], ['farriers_nails', 4]]],
@@ -356,7 +356,7 @@ add('companion', 'braided_leash', 'Braided leash', { family: 'hide', material: '
   ['crafting', 'pack', 10, [['leather_hide', 2], ['waxed_cord', 3]]], { effect: 'eager', perk: { kind: 'bond', skill: 'companion', amount: 3 }, equip: { slot: 'hands', requires: [{ skill: 'companion', level: 5 }], defence: st(0.6, 1) } });
 add('companion', 'bone_whistle', 'Bone whistle', { family: 'hide', material: 'wolfpelt', tier: 3, piece: 'offhand' }, ['whistle', 0xd8d2b4, 0x6a2a22], 'Too high for you to hear. A retrieving companion hears it from much further off.',
   ['fletching', 'pack', 36, [['fish_bones', 6], ['owlbark', 2], ['waxed_cord', 1]]], { effect: 'far_fetch', perk: { kind: 'bond', skill: 'companion', amount: 5 }, equip: { slot: 'offhand', requires: [{ skill: 'companion', level: 30 }], defence: st(1.2, 3) } });
-outfit('companion', 'bond', true, 0x3a5060, 0xd0a050, "Kennelmaster's set", 'rich_treats', [
+outfit('companion', 'bond', true, 0x2c3638, 0x7a6034, "Kennelmaster's set", 'rich_treats', [
   ["Kennel hood", "Has been slept on by better dogs than most.", 6, 6, [['waxed_cord', 3]]],
   ["Whistlehung coat", "Every whistle calls something different.", 28, 31, [['fish_bones', 10]]],
   ["Feeding gloves", "The pockets never quite empty of crumbs.", 54, 59, [['bear_jerky', 2]]],
@@ -444,6 +444,21 @@ const EFFECT_OF: Record<string, string> = { mercy_estoc: 'mercy', sextons_maul: 
 const SAGA_OF: Record<string, string> = { gibbet_charm: 'S13', wardstone_lamp: 'S04', lanternjaw_lure: 'S19', barrow_sickle: 'S03', nightmother_censer: 'S11', keepers_ladle: 'S09', walking_hearth: 'S10', emberheart_tongs: 'S17', owlsight_loop: 'S15', loomwife_frame: 'S16', gibbet_hook: 'S02', beastwarden_collar: 'S12', nightmare_spurs: 'S05', old_pack_collar: 'S14', mercy_estoc: 'S01', sextons_maul: 'S04', vigil_wall: 'S17', keepers_crook: 'S18' };
 for (const i of items) if (EFFECT_OF[i.key]) i.effect = EFFECT_OF[i.key];
 for (const r of recipes) if (r.output && SAGA_OF[r.output.item]) r.deed = SAGA_OF[r.output.item];
+
+/* Pack pictures that must show their own thing: the outfits' hats and bodies as they are worn, and the odd shapes. */
+const SET_ART: Record<string, [string, string]> = {
+  woodcutting: ['hood', 'vest'], mining: ['candlecap', 'vest'], fishing: ['felthat', 'robecoat'], farming: ['strawhat', 'apron'], herblore: ['pointhood', 'robecoat'], cooking: ['coif', 'apron'], firemaking: ['hood', 'vest'],
+  smithing: ['visor', 'apron'], fletching: ['cap', 'vest'], crafting: ['cap', 'apron'], wardenry: ['felthat', 'robecoat'], taming: ['earhood', 'vest'], riding: ['earcap', 'robecoat'], companion: ['hood', 'vest'],
+};
+const OWN_ART: Record<string, string> = {
+  coffinlid_shield: 'coffin', vigil_wall: 'tower', keepers_ladle: 'ladle', loomwife_frame: 'frame', slag_sieve: 'sieve', splitting_wedge: 'wedge', beastwarden_collar: 'collar', emberheart_tongs: 'tongs', tinkers_spool: 'spool',
+  mourners_helm: 'helm', skullcrown: 'skull', crowfeather_cowl: 'pointhood', fencers_hauberk: 'plate', oxyoke_harness: 'plate', pallbearers_plate: 'plate', poachers_jerkin: 'vest', tallowstained_robe: 'robecoat',
+};
+for (const i of items) {
+  const a = art[i.key]!, set = i.set ? SET_ART[i.set] : undefined, slot = i.equip?.slot;
+  const shape = OWN_ART[i.key] ?? (set && slot === 'head' ? set[0] : set && slot === 'body' ? set[1] : undefined);
+  if (shape) art[i.key] = [shape, a[1], a[2]];
+}
 
 export const wareItems = items;
 export const wareRecipes = recipes;

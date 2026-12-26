@@ -1,27 +1,27 @@
 // The work outfits of the hearthwares: clothes for a trade, not armour. Head, body, hands and feet only; each
 // skill has its own colours, its own hat and its own thing worn on the body. Same interface as metal.js.
 import { loft, band, ngon, bevel, faceZ, faceX, OCT } from './forge.js';
-import { GLOW, tone } from '../kit.js';
+import { GLOW, tone, hash3 } from '../kit.js';
 
 const CL = [0.95, 0, 0.14, 2], HID = [0.85, 0, 0.14, 2], FUR = [1, 0, 0.14, 2], PL = [0.6, 0.3, 0.1, 2], LEG = [0.95, 0, 0.22, 2];
 const SIDES = [-1, 1], STEEL_C = 0x6a6e76, BONE = 0xb7a98a, FLAME = 0xffa434;
 
 /* cloth, trim, leather, hat, what is worn on the body */
 const TRADES = {
-  woodcutting: { cloth: 0x4a5a30, trim: 0x8a5a2a, lea: 0x4a3018, hat: 'hood', wear: ['fur', 'strap', 'axeloop'] },
-  mining: { cloth: 0x6a5a4a, trim: 0xc8922e, lea: 0x3a2a1c, hat: 'candle', wear: ['braces', 'coil'] },
-  fishing: { cloth: 0x2e5458, trim: 0x9ab0a0, lea: 0x263a3a, hat: 'brim', wear: ['coat', 'net'] },
-  farming: { cloth: 0x8a7038, trim: 0x4a6a30, lea: 0x5a4020, hat: 'straw', wear: ['apron', 'sack'] },
-  herblore: { cloth: 0x2e4a34, trim: 0x8a5a8a, lea: 0x3a2c22, hat: 'point', wear: ['coat', 'bunches'] },
-  cooking: { cloth: 0xb8ac94, trim: 0x8a2a20, lea: 0x5a3a2a, hat: 'coif', wear: ['apron', 'cloth'] },
-  firemaking: { cloth: 0x5a241a, trim: 0xe0701c, lea: 0x2a1a14, hat: 'hood', wear: ['strap', 'embers'] },
-  smithing: { cloth: 0x3a3634, trim: 0xd86a1c, lea: 0x5a3418, hat: 'visor', wear: ['apron', 'braces', 'tongs'] },
-  fletching: { cloth: 0x54603a, trim: 0xc8b888, lea: 0x4a3420, hat: 'cap', wear: ['feathers', 'strap'] },
-  crafting: { cloth: 0x4a2e52, trim: 0xc0a860, lea: 0x3a2630, hat: 'cap', wear: ['apron', 'spools'] },
-  wardenry: { cloth: 0x26262c, trim: 0x9a2a22, lea: 0x1c1814, hat: 'brim', wear: ['coat', 'strap', 'badge'] },
-  taming: { cloth: 0x6a4a2a, trim: 0xc4b48e, lea: 0x3e2a18, hat: 'ears', wear: ['fur', 'cord'] },
-  riding: { cloth: 0x4a2a26, trim: 0x8a8f98, lea: 0x2a1c14, hat: 'brim', wear: ['coat', 'braces'] },
-  companion: { cloth: 0x3a5060, trim: 0xd0a050, lea: 0x443020, hat: 'hood', wear: ['sack', 'cord', 'badge'] },
+  woodcutting: { cloth: 0x343a26, trim: 0x6a4424, lea: 0x2e2010, hat: 'hood', wear: ['fur', 'strap', 'axeloop'] },
+  mining: { cloth: 0x453c33, trim: 0x8a6a2a, lea: 0x2c2118, hat: 'candle', wear: ['braces', 'coil'] },
+  fishing: { cloth: 0x263436, trim: 0x5e6c62, lea: 0x1e2a28, hat: 'brim', wear: ['coat', 'net'] },
+  farming: { cloth: 0x554728, trim: 0x3a4424, lea: 0x3c2c16, hat: 'straw', wear: ['apron', 'sack'] },
+  herblore: { cloth: 0x243025, trim: 0x56405a, lea: 0x2a2018, hat: 'point', wear: ['coat', 'bunches'] },
+  cooking: { cloth: 0x7a705c, trim: 0x5a2018, lea: 0x3e2a1e, hat: 'coif', wear: ['apron', 'cloth'] },
+  firemaking: { cloth: 0x33201a, trim: 0x8a451a, lea: 0x1e140e, hat: 'hood', wear: ['strap', 'embers'] },
+  smithing: { cloth: 0x2c2826, trim: 0x86481a, lea: 0x3a2410, hat: 'visor', wear: ['apron', 'braces', 'tongs'] },
+  fletching: { cloth: 0x3a4030, trim: 0x7a6e54, lea: 0x342416, hat: 'cap', wear: ['feathers', 'strap'] },
+  crafting: { cloth: 0x34262e, trim: 0x6e5a36, lea: 0x2a1c24, hat: 'cap', wear: ['apron', 'spools'] },
+  wardenry: { cloth: 0x1e1d21, trim: 0x5e1c18, lea: 0x16120f, hat: 'brim', wear: ['coat', 'strap', 'badge'] },
+  taming: { cloth: 0x45311f, trim: 0x7e7058, lea: 0x2c1e10, hat: 'ears', wear: ['fur', 'cord'] },
+  riding: { cloth: 0x30201d, trim: 0x56595e, lea: 0x1e140e, hat: 'brim', wear: ['coat', 'braces'] },
+  companion: { cloth: 0x2c3638, trim: 0x7a6034, lea: 0x2e2216, hat: 'hood', wear: ['sack', 'cord', 'badge'] },
 };
 const trade = (w) => TRADES[w.kind] ?? TRADES.woodcutting;
 
@@ -40,11 +40,16 @@ const hood = (P, x, col, trim) => {
   x.shell(P, x.edge(-0.01, 0.1, 0.02), 0.04, col, CL, { top: 0.33, n: 12 });
   x.shell(P, x.edge(-0.01, 0.1, 0.02), 0.046, trim, CL, { top: 0.04, n: 12 });
 };
-const brim = (P, H, y, r, col, edge) => {
-  P.tube([[0, H + y, -0.006, r], [0, H + y + 0.022, -0.006, 0.11]], 12, col, HID);
-  P.tube([[0, H + y - 0.004, -0.006, r + 0.006], [0, H + y + 0.008, -0.006, r - 0.008]], 12, edge, HID, { capA: false, capB: false });
-  P.tube([[0, H + y + 0.02, -0.006, 0.112], [0, H + y + 0.11, -0.012, 0.096], [0, H + y + 0.13, -0.014, 0.05]], 10, col, HID);
-  P.tube([[0, H + y + 0.025, -0.006, 0.116], [0, H + y + 0.055, -0.008, 0.112]], 10, edge, HID, { capA: false, capB: false });
+/* a battered hat: the brim sags unevenly (`back` drops it further behind) and the crown has slumped */
+const brim = (P, H, y, r, col, edge, back = 0.03) => {
+  const n = 14, ring = (rad, dy, k) => Array.from({ length: n }, (_, i) => {
+    const a = i / n * Math.PI * 2, j = 1 + (hash3(i, 5, 3) - 0.5) * 0.24 * k, sag = k * (0.022 * Math.sin(a * 3 + 1) + back * Math.max(0, -Math.cos(a)) + hash3(i, 9, 2) * 0.018);
+    return [Math.sin(a) * rad * j, H + y + dy - sag, Math.cos(a) * rad * j - 0.006];
+  });
+  P.skin([ring(0.11, 0.022, 0), ring(r, 0, 1)], col, HID, { capA: false, capB: false });
+  P.skin([ring(r * 0.93, 0.004, 1), ring(r * 1.02, -0.008, 1)], edge, HID, { capA: false, capB: false });
+  P.tube([[0, H + y + 0.015, -0.006, 0.114], [0.006, H + y + 0.085, -0.014, 0.102], [-0.025, H + y + 0.13, -0.035, 0.055]], 9, col, HID);
+  P.tube([[0, H + y + 0.022, -0.006, 0.117], [0.002, H + y + 0.046, -0.008, 0.113]], 9, tone(col, 0.55), HID, { capA: false, capB: false });
 };
 const HATS = {
   hood: (P, t, H, x) => hood(P, x, t.cloth, t.trim),
@@ -56,12 +61,12 @@ const HATS = {
     P.tube([[0, H + 0.24, 0.135, 0.022], [0, H + 0.31, 0.135, 0.02]], 7, BONE, CL);
     P.lump([0, H + 0.345, 0.135], 0.022, 0.04, 0.022, FLAME, GLOW(2), 0.15, 4, 1);
   },
-  brim: (P, t, H) => brim(P, H, 0.215, 0.215, t.lea, t.trim),
-  straw: (P, t, H) => { brim(P, H, 0.215, 0.26, t.cloth, t.trim); for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; P.spike([Math.sin(a) * 0.24, H + 0.218, Math.cos(a) * 0.24], [Math.sin(a) * 0.3, H + 0.2, Math.cos(a) * 0.3], 0.012, t.cloth, CL); } },
-  coif: (P, t, H, x) => {
-    x.shell(P, x.edge(0.14, 0.04, 0.02), 0.026, t.cloth, CL, { top: 0.31, n: 12 });
-    P.tube([[0, H + 0.24, -0.01, 0.11], [0, H + 0.34, -0.03, 0.145], [0, H + 0.39, -0.035, 0.09]], 10, t.cloth, CL);
-    band(P, H + 0.235, 0.028, 0.118, 0.122, t.trim, { z: -0.008, surf: CL, sides: 10 });
+  brim: (P, t, H) => brim(P, H, 0.215, 0.205, t.lea, tone(t.lea, 0.7), t.kind === 'fishing' ? 0.09 : 0.035),
+  straw: (P, t, H) => { brim(P, H, 0.215, 0.25, t.cloth, tone(t.cloth, 0.7)); for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; P.spike([Math.sin(a) * 0.24, H + 0.218, Math.cos(a) * 0.24], [Math.sin(a) * 0.3, H + 0.2, Math.cos(a) * 0.3], 0.012, t.cloth, CL); } },
+  coif: (P, t, H, x) => { // a close linen coif, tied under the chin, the colour of old washing
+    x.shell(P, x.edge(-0.01, 0.13, 0.04), 0.022, tone(t.cloth, 0.85), CL, { top: 0.3, n: 12 });
+    for (const d of SIDES) strip(P, [[d * 0.105, H + 0.06, 0.07, 0.014], [d * 0.04, H - 0.015, 0.11, 0.008]], tone(t.cloth, 0.6), CL);
+    for (const [u, y, z] of [[0.07, 0.27, 0.07], [-0.09, 0.2, -0.09], [0.02, 0.29, -0.06]]) P.lump([u, H + y, z], 0.03, 0.012, 0.03, tone(t.cloth, 0.55), CL, 0.5, u * 50 + 9);
   },
   cap: (P, t, H, x) => {
     x.shell(P, x.edge(0.18, 0.12, 0.08), 0.028, t.cloth, CL, { top: 0.31, n: 12 });
@@ -78,11 +83,17 @@ export function head(P, w, x) { const t = trade(w); HATS[t.hat](P, t, x.H, x); }
 
 /* ---------- body ---------- */
 const WORN = {
-  apron: (P, t, x) => {
-    const at = (u, v, w) => [u, v, x.front(x.tbl, Math.max(v, 0.99), 0.04) + (v < 0.99 ? (0.99 - v) * 0.12 : 0) + w];
-    const col = t.hat === 'coif' ? tone(t.cloth, 0.8) : t.lea;
-    bevel(P, [[-0.085, 1.36], [0.085, 1.36], [0.13, 1.0], [0.15, 0.66], [-0.15, 0.66], [-0.13, 1.0]], at, 0.008, { face: col, edge: tone(col, 0.7), surf: HID, edgeSurf: HID, centre: [0, 1.02] });
-    for (const s of SIDES) strip(P, [[...chest(x, 1.36, 0.04, s * 0.075), 0.012], [s * 0.08, 1.52, 0.02, 0.012]], col);
+  apron: (P, t, x) => { // follows the chest and belly, then hangs close over the thighs
+    const col = t.hat === 'coif' ? tone(t.cloth, 0.62) : tone(t.lea, 1.15);
+    const rows = [[1.36, 0.075], [1.25, 0.092], [1.12, 0.1], [1.0, 0.125], [0.86, 0.13], [0.72, 0.135], [0.62, 0.128]];
+    const zAt = (y) => (y >= 0.99 ? x.front(x.tbl, y, 0.036) : x.front(x.tbl, 0.99, 0.036) - (0.99 - y) * 0.06);
+    const sheet = rows.map(([y, w], i) => {
+      const face = [-1, -0.5, 0, 0.5, 1].map((k) => [k * w, y - (i === rows.length - 1 ? hash3(k * 2 + 3, 1, 4) * 0.035 : 0), zAt(y) - Math.abs(k) * w * 0.3]);
+      return [...face, ...face.map(([a, b, c]) => [a, b, c - 0.012]).reverse()];
+    });
+    P.skin(sheet, col, HID);
+    for (const [u, y, r] of [[-0.05, 1.18, 0.03], [0.06, 0.9, 0.042], [-0.03, 0.74, 0.026], [0.02, 1.04, 0.02]]) P.lump([u, y, zAt(y) - Math.abs(u) * 0.3 + 0.002], r, r * 1.3, 0.004, tone(col, 0.6), HID, 0.55, u * 70 + y * 9);
+    for (const d of SIDES) strip(P, [[...chest(x, 1.36, 0.036, d * 0.072), 0.01], [d * 0.08, 1.52, 0.02, 0.01]], tone(col, 0.7));
   },
   coat: (P, t, x) => { // long skirts of the coat, open at the front
     const [, rx, rz] = over(x, 0.99, 0.03);
@@ -116,6 +127,9 @@ export function body(P, w, x) {
   const [, rx, rz, z] = over(x, 1.0, 0.03);
   loft(P, [[0.965, rx + 0.004, rz + 0.004, z], [1.015, rx, rz, z]], t.lea, HID, 10);
   if (!t.wear.includes('coat')) loft(P, [[0.84, rx + 0.03, rz + 0.032, z], [0.97, rx, rz, z]], tone(t.cloth, 0.88), CL, 10);
+  // old stains and a patch or two: nothing here is new
+  for (const [u, y, r, k] of [[0.09, 1.3, 0.035, 0.6], [-0.1, 1.1, 0.045, 0.66], [0.05, 1.05, 0.026, 0.5]]) P.lump(chest(x, y, 0.026, u), r, r * 1.2, 0.004, tone(t.cloth, k), CL, 0.6, u * 60 + y * 7);
+  bevel(P, [[-0.03, -0.028], [0.032, -0.022], [0.026, 0.03], [-0.026, 0.024]], faceZ(-0.075, 1.22, x.front(x.tbl, 1.22, 0.022) - 0.012), 0.008, { face: tone(t.lea, 1.3), edge: tone(t.cloth, 0.7), surf: CL, edgeSurf: CL });
   for (const k of t.wear) WORN[k](P, t, x);
 }
 export function hips() {}

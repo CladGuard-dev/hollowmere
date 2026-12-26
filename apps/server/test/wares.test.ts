@@ -105,14 +105,14 @@ describe('the hearthwares', () => {
     const r = data.recipes.find((x) => x.deed && x.station === 'anvil' && WARE_SKILL[x.output!.item])!;
     const anvil = world.data.obj.findIndex((o) => o?.t === 'anvil'), x = anvil % world.W, y = Math.floor(anvil / world.W);
     const [dx, dy] = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([a, b]) => world.passable(x + a!, y + b!))!;
-    const s = await spawn({ x: x + dx!, y: y + dy! }, [['coins', 1]], { levels: 99 });
+    const s = await spawn({ x: x + dx!, y: y + dy! }, [['coins', 1]]);
     await s.h({ t: 'make', recipe: r.key });
     expect(s.said(/Only someone who has finished/)).toBe(true);
     expect(s.count(r.output!.item)).toBe(0);
   });
   it('counts a set only when all four are on', async () => {
     const set = WORK_SETS.find((w) => w.effect === 'field_anvil')!, keys = data.items.filter((i) => i.set === set.id).map((i) => i.key);
-    const s = await spawn({ x: world.spawn.x, y: world.spawn.y }, [], { levels: 99 });
+    const s = await spawn({ x: world.spawn.x, y: world.spawn.y }, []);
     await wear(s, keys.slice(0, 3));
     expect(gp.has(s.d, 'field_anvil')).toBe(false);
     await wear(s, keys.slice(3));
@@ -120,7 +120,7 @@ describe('the hearthwares', () => {
   });
   it('adds up a worn perk, and only for its own skill', async () => {
     const worn = data.items.filter((i) => i.set === 'woodcutting');
-    const s = await spawn({ x: world.spawn.x, y: world.spawn.y }, [], { levels: 99 });
+    const s = await spawn({ x: world.spawn.x, y: world.spawn.y }, []);
     await wear(s, worn.map((i) => i.key));
     expect(gp.perk(s.d, 'gather', 'woodcutting')).toBe(15);
     expect(gp.perk(s.d, 'gather', 'mining')).toBe(0);
