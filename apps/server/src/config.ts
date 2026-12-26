@@ -31,6 +31,8 @@ const Env = z.object({
   AI_MODEL: z.string().default('claude-haiku-5-5'),
   /** Most calls in one day, as a backstop. The limit on money is set in the Anthropic console. */
   AI_DAILY_CALLS: z.coerce.number().int().min(0).default(500),
+  /** The Wyrdmere Charter. 'off' leaves every account with everything. The first start with it 'on' notes what each account keeps. */
+  CHARTER: z.enum(['off', 'on']).default('off'),
 });
 export type Config = z.infer<typeof Env>;
 

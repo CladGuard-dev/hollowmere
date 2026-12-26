@@ -218,6 +218,13 @@
       "when": 1799500000000,
       "tag": "0032_beasts",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1799600000000,
+      "tag": "0033_charter",
+      "breakpoints": true
     }
   ]
 }

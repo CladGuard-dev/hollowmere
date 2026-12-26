@@ -1,6 +1,6 @@
 import { Emotes } from './emotes.js';
-import { VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, BALANCE, xpRate, merchantPays, merchantShare, purseFull, patronRank, HONE, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL, INN, WELL, tomeXp, TRAVEL_HOME, TRAVEL_REST_MS } from '@hollowmere/shared';
-import { COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, bulkHandOver, rawGoods, potionText, BOOST_MINUTES, standingRule, unlockMap, UNLOCKS, type Deed, type GameData, type PotionEffect, type Unlock } from '@hollowmere/game-data';
+import { isPatron, type Entitlement, VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, BALANCE, xpRate, merchantPays, merchantShare, purseFull, patronRank, HONE, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL, INN, WELL, tomeXp, TRAVEL_HOME, TRAVEL_REST_MS } from '@hollowmere/shared';
+import { deedOpen, itemOpen, levelsOpen, COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, bulkHandOver, rawGoods, potionText, BOOST_MINUTES, standingRule, unlockMap, UNLOCKS, type Deed, type GameData, type PotionEffect, type Unlock } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
 import { SOVEREIGN_NAME, DEEPWILD_NAME, DIRS, courtyardOf, deepwildLevel, inCourtyard, inHaven, resourceNodeKey, wardedGround, WARDED, type Courtyard, type World, type WorldObject } from '@hollowmere/world';
 import type { ItemService } from '../items/service.js';
@@ -31,6 +31,7 @@ import { Combat, type Style, type Monster } from './combat.js';
 import { beltTools } from './belt.js';
 import { checkedFilter, createMemoryPrefs, type PrefsService } from './prefs.js';
 import * as Perks from './perks.js';
+import type { CharterService } from './charter.js';
 import { createMemoryStanding, type StandingService } from './standing.js';
 import { createPace, createTax, priceCeiling, runSink } from './economy.js';
 import { applyPreset, presetName, snapshot, type Missing, type Preset } from '../items/presets.js';
@@ -65,6 +66,8 @@ export interface PlayerData {
   role: string;
   /** Past the new-account limits. Once true it stays true. */
   trusted: boolean;
+  /** The account's Charter, or null while the Charter is switched off. */
+  charter?: Entitlement | null;
   danger: boolean;
   /** The Deepwild level last told to the client (0 outside). */
   zoneLevel: number;
@@ -371,6 +374,7 @@ export class Gameplay {
     const story: StoryState = storyRow ?? { quest: 'hollowmere_story', step: 0, base: 0, done: false };
     if (!storyRow) await this.quests.saveStory(characterId, story);
     const d: PlayerData = { characterId, mode, role, trusted, danger: false, zoneLevel: 0, pvpAt: -TELEPORT_COMBAT_TICKS, inv, xp, hp: Math.max(1, Math.min(hp, levelForXp(xp.hitpoints ?? 0))), action: null, bankTile: null, bankPending: false, shopTile: null, shopKey: null, shopPending: false, listTile: null, listPending: false, lastTpXp: 0, patchTile: null, patchPending: false, story, tasks: taskRows, deeds: new Map(deedRows.map((r) => [r.deed, r])), inEval: false, counters, ach, belt: beltTools(this.game, prefs.belt), atSett: this.world.settlementAt(p.x, p.y)?.name ?? null, groundSeen: new Set(), chain: Promise.resolve(), leaving: false, boosts: new Map() };
+    d.charter = this.charter ? await this.charter.of(p.id) : null;
     this.data.set(p.id, d);
     if (this.arrival(d) && !inCourtyard(this.court, p.x, p.y)) this.engine.teleport(p.id, this.court.spawn.x, this.court.spawn.y);
     p.clevel = this.combat.combatLevel(d.xp);
@@ -411,6 +415,28 @@ export class Gameplay {
     await this.finale?.join(p, d);
     this.emotes.send(p, d);
     await this.news?.join(p, d);
+  }
+  /** Set when the Charter is switched on (config CHARTER). Unset, everyone has everything. */
+  charter?: CharterService;
+  /** After days are added, by whatever means: the player, if here, has them at once. */
+  async charterChanged(accountId: number) {
+    const d = this.data.get(accountId);
+    if (d && this.charter) d.charter = await this.charter.of(accountId);
+  }
+  /** Whether this player may use what asks for these levels. */
+  levelsOpen(d: PlayerData, requires: readonly { skill: string; level: number }[]) {
+    return !d.charter || levelsOpen(d.charter, requires);
+  }
+  itemOpen(d: PlayerData, key: string) {
+    const item = this.game.itemMap.get(key);
+    return !d.charter || !item || itemOpen(d.charter, item);
+  }
+  deedOpen(d: PlayerData, id: string) {
+    return !d.charter || deedOpen(d.charter, id);
+  }
+  /** Whether this player has a member's extras (more slots and room), which nobody is owed. */
+  patron(d: PlayerData) {
+    return !!d.charter && isPatron(d.charter);
   }
   /** Whether another player has hit this one in the last few seconds. */
   underAttack(id: number) {

@@ -407,3 +407,25 @@ export const dailyErrands = pgTable('daily_errands', {
   story: text('story').notNull(),
   ai: boolean('ai').notNull().default(false),
 }, (t) => [primaryKey({ columns: [t.day, t.slot] })]);
+
+/** The Charter, by the account: paid until when, and what the account had when the Charter opened. */
+export const accountCharter = pgTable('account_charter', {
+  accountId: integer('account_id').primaryKey().references(() => accounts.id, { onDelete: 'cascade' }),
+  until: timestamp('until', { withTimezone: true }),
+  kept: jsonb('kept').$type<Record<string, unknown>>(),
+});
+
+/** Every grant of Charter days, once each: `ref` names the payment, Writ or staff act that paid for it. */
+export const charterGrants = pgTable('charter_grants', {
+  ref: text('ref').primaryKey(),
+  accountId: integer('account_id').notNull().references(() => accounts.id, { onDelete: 'cascade' }),
+  days: integer('days').notNull(),
+  source: text('source').notNull(),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('charter_grants_account_idx').on(t.accountId)]);
+
+/** One row, written when the Charter first opens and what each account keeps is noted. */
+export const charterLaunch = pgTable('charter_launch', {
+  id: integer('id').primaryKey(),
+  openedAt: timestamp('opened_at', { withTimezone: true }).notNull().defaultNow(),
+});

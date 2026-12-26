@@ -41,6 +41,7 @@ import { createProgressService } from './engine/progress.js';
 import { createFarmingService } from './engine/farming.js';
 import { createQuestService } from './engine/quests.js';
 import { createStandingService, openGate } from './engine/standing.js';
+import { createCharterService, openCharter } from './engine/charter.js';
 import { createDeedService } from './engine/deeds.js';
 import { createListingsService } from './engine/listings.js';
 import { createPrefsService } from './engine/prefs.js';
@@ -161,6 +162,11 @@ export async function buildApp(cfg: Config) {
   if (standingRule(gameData).open) await open();
   const gameplay = new Gameplay(engine, items, gameData, Math.random, store, createProgressService(db), createFarmingService(db), createQuestService(db), createListingsService(db), reports, (action, actor, target, data) => audit(db, action, { actor, data, ...(target === undefined ? {} : { target }) }), createPrefsService(db), createDeedService(db), createStandingService(db));
   engine.hooks = gameplay;
+  // Nobody is let in before what they keep has been noted, so a failure here stops the start.
+  if (cfg.CHARTER === 'on') {
+    if (await openCharter(db, gameData)) app.log.info('the Charter is open: what each account had is noted');
+    gameplay.charter = createCharterService(db);
+  }
   gameplay.tradeLog = createTradeLog(db);
   // a hint on a screen is not worth refusing to start over
   await gameplay.tradeLog.load().catch((err: unknown) => app.log.error({ err }, 'last trade prices unreadable'));
