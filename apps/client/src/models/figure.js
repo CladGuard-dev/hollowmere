@@ -4,6 +4,7 @@
 import { ARMOUR } from './gear/index.js';
 import { quiver } from './gear/ranged.js';
 import { fit } from './gear/cape.js';
+import { sculpt } from './body.js';
 import { pack, dye, tone, CLOTH, SKIN, HIDE, FUR, PLATE, MAIL, HORN, GLOW } from './kit.js';
 
 export const HEAD_SCALE = 1.1, HEAD_Y = 1.545, HIP_Y = 0.92, KNEE = 0.44, ELBOW = 0.3, SHOULDER_Y = 1.42, CAPE_Y = 1.47;
@@ -45,13 +46,27 @@ function shell(P, low, grow, col, surf, { top = 0.3, z = 0, flare = 0, n = 12, a
 /** Interpolates a low() edge from front, side and back heights. */
 const edge = (f, s, b) => (a) => { const t = Math.abs(a) / (Math.PI / 2); return t < 1 ? f + (s - f) * t * t : s + (b - s) * (t - 1); };
 
+/* ---------- sculpted flesh ---------- */
+/** What each zone of a sculpted part is painted: the character's own colours, then whatever this part wears. */
+function paints(c, over = {}) {
+  const skin = dye(c.skin ?? 0xc98d6c, 0.89, 0.92), hair = dye(c.hair ?? 0x3a2416, 0.78, 0.75);
+  const flush = ((Math.min(255, ((skin >> 16) & 255) * 0.99) & 255) << 16) | ((((skin >> 8) & 255) * 0.9) << 8) | ((skin & 255) * 0.89);
+  const base = {
+    skin: [skin, SKIN], flush: [flush, SKIN], lip: [tone(flush, c.female ? 0.78 : 0.72), SKIN], brow: [tone(hair, 0.7), FUR], white: [0x8f8880, SKIN], iris: [0x3a2414, HORN],
+    hair: [hair, FUR], boot: [BOOT, HIDE], trim: [tone(BOOT, 1.45), HIDE], sole: [DARK, HIDE], ...over,
+  };
+  return (zone) => base[zone] || base.skin;
+}
+
 /* ---------- head ---------- */
 function head(P, c) {
   const H = HEAD_Y, skin = dye(c.skin ?? 0xc98d6c, 0.89, 0.92), shade = tone(skin, 0.8), hair = dye(c.hair ?? 0x3a2416, 0.78, 0.75);
+  const f = (y) => { const [, rz, z] = skull(y); return z + rz * 0.924; };
+  if (c.detail) sculpt(P, c.female ? 'head_f' : 'head_m', paints(c), { at: [0, H, 0], lite: c.detail === 'lite' });
+  else {
   P.tube([[0, H - 0.04, -0.008, c.female ? 0.043 : 0.056], [0, H + 0.085, -0.004, c.female ? 0.04 : 0.05]], OCT, shade, SKIN);
   const jaw = c.female ? 0.9 : 1;
   P.tube(SKULL.map(([y, rx, rz, z]) => [0, H + y, z, y < 0.1 ? rx * jaw : rx, rz]), OCT, skin, SKIN);
-  const f = (y) => { const [, rz, z] = skull(y); return z + rz * 0.924; };
   // brow ridge, sunk eyes, nose, mouth: big enough planes to read on a phone
   P.box(0.138, 0.022, 0.03, [0, H + 0.178, f(0.178) - 0.008], tone(skin, 0.9), SKIN, [-0.12, 0, 0]);
   for (const s of [-1, 1]) {
@@ -63,7 +78,9 @@ function head(P, c) {
   const top = [0, H + 0.172, f(0.172) + 0.002], tip = [0, H + 0.11, f(0.11) + 0.03], l = [-0.021, H + 0.103, f(0.103)], r = [0.021, H + 0.103, f(0.103)], inside = [0, H + 0.13, 0.05];
   P.tri(top, l, tip, skin, SKIN, inside); P.tri(top, tip, r, tone(skin, 0.93), SKIN, inside); P.tri(l, r, tip, tone(skin, 0.68), SKIN, inside);
   P.box(c.female ? 0.036 : 0.044, 0.011, 0.01, [0, H + 0.075, f(0.075) + 0.001], tone(skin, c.female ? 0.66 : 0.58), SKIN);
-  if (c.beard) {
+  }
+  if (c.detail && c.beard) sculpt(P, c.longBeard ? 'beard_long' : 'beard', paints(c, { hair: [dye(c.beard, 0.76, 0.7), FUR] }), { at: [0, H, 0], lite: c.detail === 'lite' });
+  else if (c.beard) {
     const b = dye(c.beard, 0.76, 0.7), yTop = edge(0.062, 0.12, 0.12), n = 8;
     const ring = (lvl) => Array.from({ length: n + 1 }, (_, k) => {
       const a = -1.75 + 3.5 * k / n, hi = yTop(a), lo = 0.012 + Math.abs(a) * 0.028 + (k % 2) * 0.008, y = lo + (hi - lo) * lvl;
@@ -73,12 +90,13 @@ function head(P, c) {
     P.skin([ring(0), ring(0.5), ring(1)], b, FUR, { capA: false, capB: false, loop: false });
     P.tube([[0, H + 0.052, 0.088, 0.05, 0.028], [0, H + (c.longBeard ? -0.06 : 0.005), c.longBeard ? 0.11 : 0.085, 0.044, 0.022], [0, H + (c.longBeard ? -0.17 : -0.025), c.longBeard ? 0.125 : 0.075, 0.008]], 5, b, FUR);
   }
-  if (c.moustache || c.beard) for (const s of [-1, 1]) P.box(0.042, 0.017, 0.022, [s * 0.025, H + 0.09, f(0.09) + 0.006], dye(c.beard || c.hair, 0.7, 0.7), FUR, [0, s * 0.3, s * 0.32]);
+  if (c.moustache ? !(c.detail && c.beard) : c.beard && !c.detail) for (const s of [-1, 1]) P.box(0.042, 0.017, 0.022, [s * 0.025, H + 0.09, f(0.09) + 0.006], dye(c.beard || c.hair, 0.7, 0.7), FUR, [0, s * 0.3, s * 0.32]);
 }
 
 function hairdo(P, c, under) {
   const H = HEAD_Y, hair = dye(c.hair ?? 0x3a2416, 0.78, 0.75), st = c.bald ? 3 : c.hairStyle ?? (Math.abs((c.tunic ^ c.hair) % 5) % 3);
   if (st === 3) return;
+  if (c.detail && !under) return sculpt(P, `hair${st}_${c.female ? 'f' : 'm'}`, paints(c, { trim: [LEATHER, HIDE] }), { at: [0, H, 0], lite: c.detail === 'lite' });
   const jag = (e, amt) => (a) => e(a) + (Math.abs(a) < 1 ? Math.sin(a * 9) * amt : 0);
   if (under) { // only what shows beneath a hat or helm
     if (st === 1 || c.female) shell(P, edge(0.09, 0.0, -0.09), 0.014, hair, FUR, { a0: 1.45, a1: 4.83, top: 0.12, flare: 0.05 });
@@ -150,15 +168,22 @@ function mantle(P, col, surf, drop, r, hem) {
 function trunk(P, c, tbl, cloth, W, x) {
   const b = W.body, female = !!c.female, skin = dye(c.skin ?? 0xc98d6c, 0.89, 0.92);
   const G = b && ARMOUR[b.fam], u = G && G.under(b, 'body');
+  const trouser = dye(c.legs ?? 0x3b3328, 0.85, 0.65), sex = female ? 'f' : 'm', lite = c.detail === 'lite';
+  if (c.detail) {
+    const shirt = [u ? u.col : cloth, u ? u.surf : CLOTH];
+    sculpt(P, `trunk_${sex}`, paints(c, { shirt, vee: b ? shirt : [tone(skin, 0.86), SKIN] }), { lite });
+    sculpt(P, `pelvis_${sex}`, paints(c, { legs: [trouser, CLOTH] }), { lite });
+  } else {
   P.tube(rings(tbl), OCT, u ? u.col : cloth, u ? u.surf : CLOTH);
   // hips, so there is never daylight between the legs and the trunk
-  P.tube([[0, 0.9, 0, female ? 0.162 : 0.142, 0.1], [0, 0.83, 0, female ? 0.14 : 0.12, 0.085]], OCT, dye(c.legs ?? 0x3b3328, 0.85, 0.65), CLOTH);
+  P.tube([[0, 0.9, 0, female ? 0.162 : 0.142, 0.1], [0, 0.83, 0, female ? 0.14 : 0.12, 0.085]], OCT, trouser, CLOTH);
+  }
   if (!b) {
     const hem = tone(cloth, 0.68), longer = c.robe ? 0.82 : female && !c.pants ? 0.74 : 0.79;
-    skirt(P, tbl, cloth, CLOTH, longer, female ? 0.045 : 0.03, 0, hem);
+    skirt(P, tbl, cloth, CLOTH, longer, female ? 0.045 : 0.03, c.detail ? 0.008 : 0, hem);
     // open collar and lacing
-    P.tri([-0.036, 1.512, front(tbl, 1.512) + 0.006], [0.036, 1.512, front(tbl, 1.512) + 0.006], [0, 1.415, front(tbl, 1.415) + 0.006], tone(skin, 0.82), SKIN, [0, 1.45, 0]);
-    for (const s of [-1, 1]) P.box(0.022, 0.12, 0.014, [s * 0.026, 1.465, front(tbl, 1.465) + 0.006], hem, CLOTH, [-0.3, 0, -s * 0.38]);
+    if (!c.detail) P.tri([-0.036, 1.512, front(tbl, 1.512) + 0.006], [0.036, 1.512, front(tbl, 1.512) + 0.006], [0, 1.415, front(tbl, 1.415) + 0.006], tone(skin, 0.82), SKIN, [0, 1.45, 0]);
+    for (const s of [-1, 1]) P.box(0.022, 0.12, 0.014, [s * 0.026, 1.465, front(tbl, 1.465) + (c.detail ? 0.011 : 0.006)], hem, CLOTH, [-0.3, 0, -s * 0.38]);
     P.tube([[0, 1.515, -0.004, 0.092, 0.078], [0, 1.555, -0.004, 0.066, 0.066]], OCT, hem, CLOTH, { capA: false, capB: false });
     belt(P, tbl, LEATHER, 0);
     P.box(0.07, 0.085, 0.055, [female ? 0.135 : 0.13, 0.93, 0.085], tone(LEATHER, 1.15), HIDE, [0, 0.55, 0]);
@@ -203,16 +228,22 @@ function arm(U, F, c, s, cloth, W, ctx) {
   const sSurf = u ? u.surf : CLOTH;
   if (u?.grain) U.grain = F.grain = u.grain;
   // a domed, near-vertical upper arm: its cap is the round of the shoulder
-  U.tube([[x - s * 0.034, Y + 0.05, 0, 0.022 * k, 0.03 * k], [x - s * 0.016, Y + 0.031, 0, 0.05 * k, 0.058 * k], [x, Y - 0.008, 0, 0.066 * k, 0.07 * k], [x + s * 0.004, Y - 0.11, 0, 0.059 * k], [x, E - 0.012, 0, 0.047 * k]], OCT, (i) => (bare && i > 2 ? skin : sleeve), bare ? SKIN : sSurf);
+  const flesh = { mirror: s, k, at: [x, 0, 0], lite: c.detail === 'lite' }, tint = paints(c, { shirt: [sleeve, sSurf], trim: [tone(cloth, 0.65), CLOTH] });
+  if (c.detail) sculpt(U, bare ? 'uparm_bare' : 'uparm', tint, flesh);
+  else U.tube([[x - s * 0.034, Y + 0.05, 0, 0.022 * k, 0.03 * k], [x - s * 0.016, Y + 0.031, 0, 0.05 * k, 0.058 * k], [x, Y - 0.008, 0, 0.066 * k, 0.07 * k], [x + s * 0.004, Y - 0.11, 0, 0.059 * k], [x, E - 0.012, 0, 0.047 * k]], OCT, (i) => (bare && i > 2 ? skin : sleeve), bare ? SKIN : sSurf);
   if (bare) U.tube([[x, Y - 0.008, 0, 0.07 * k, 0.074 * k], [x + s * 0.004, Y - 0.11, 0, 0.066 * k]], OCT, cloth, CLOTH, { capB: false });
   const rolled = c.rolled && !b;
-  F.tube([[x, E + 0.025, 0, 0.046 * k], [x, E - 0.07, 0, 0.052 * k], [x, E - 0.235, 0.004, 0.032 * k]], OCT, bare || rolled ? skin : sleeve, bare || rolled ? SKIN : sSurf);
+  if (c.detail) sculpt(F, bare || rolled ? 'forearm_bare' : 'forearm', bare || rolled || g ? paints(c, { shirt: [sleeve, sSurf], trim: [sleeve, sSurf] }) : tint, flesh);
+  else F.tube([[x, E + 0.025, 0, 0.046 * k], [x, E - 0.07, 0, 0.052 * k], [x, E - 0.235, 0.004, 0.032 * k]], OCT, bare || rolled ? skin : sleeve, bare || rolled ? SKIN : sSurf);
   U.grain = F.grain = 0.09;
   if (rolled) F.tube([[x, E + 0.015, 0, 0.061], [x, E - 0.045, 0, 0.058]], OCT, tone(cloth, 1.1), CLOTH);
-  else if (!b && !bare && !g) F.tube([[x, E - 0.17, 0.003, 0.046 * k], [x, E - 0.228, 0.004, 0.042 * k]], OCT, tone(cloth, 0.65), CLOTH);
+  else if (!b && !bare && !g && !c.detail) F.tube([[x, E - 0.17, 0.003, 0.046 * k], [x, E - 0.228, 0.004, 0.042 * k]], OCT, tone(cloth, 0.65), CLOTH);
   // hand: palm, curled fingers and a thumb; a heavy gauntlet replaces it whole, a light one is laid over it
   if (g?.heavy) G.hands(F, g, s, x, ctx);
-  else {
+  else if (c.detail) {
+    sculpt(F, 'hand', g ? () => [G.handTone(g), HIDE] : paints(c), { at: [x, 0, 0], mirror: s, grow: g ? 1.12 : 1.06, about: [0, E - 0.24, 0], lite: c.detail === 'lite' });
+    if (g) G.hands(F, g, s, x, ctx);
+  } else {
     const hc = g ? G.handTone(g) : skin, hs = g ? HIDE : SKIN, hk = g ? 1.1 : 1;
     F.box(0.042 * hk, 0.068 * hk, 0.062 * hk, [x, E - 0.268, 0.008], hc, hs, null, 1.0, 0.85);
     F.box(0.04 * hk, 0.04 * hk, 0.042 * hk, [x - s * 0.006, E - 0.315, 0.02], tone(hc, 0.86), hs, [-0.35, 0, 0]);
@@ -228,11 +259,18 @@ function leg(T, S, c, s, cloth, W, ctx) {
   const trouser = dye(c.legs ?? 0x3b3328, 0.85, 0.65), LG = L && ARMOUR[L.fam], FG = F && ARMOUR[F.fam], u = LG && LG.under(L, 'leg'), B = W.body && ARMOUR[W.body.fam];
   const col = u ? u.col : trouser, surf = u ? u.surf : CLOTH;
   B?.hips(T, W.body, s, ctx);
+  if (c.detail) {
+    const opt = { mirror: s, k, at: [x, 0, 0], lite: c.detail === 'lite' }, tint = paints(c, { legs: [col, surf] });
+    sculpt(T, 'thigh', tint, opt);
+    sculpt(S, 'shin', tint, opt);
+  } else {
   T.tube([[x, Y + 0.02, 0, 0.082 * k], [x, Y - 0.2, 0.004, 0.077 * k], [x, K - 0.01, 0, 0.056 * k]], OCT, col, surf);
   S.tube([[x, K + 0.02, 0, 0.056 * k], [x, K - 0.1, -0.006, 0.064 * k], [x, K - 0.25, -0.003, 0.047 * k], [x, K - 0.4, 0, 0.038 * k]], OCT, col, surf);
+  }
   T.grain = S.grain = 0.09;
 
   if (FG) FG.feet(S, F, s, ctx, k);
+  else if (c.detail) sculpt(S, 'boot', paints(c), { mirror: s, k, at: [x, 0, 0], lite: c.detail === 'lite' });
   else boot(S, s, K, k);
   if (LG) LG.legs(T, S, L, s, ctx, k);
   else robe(T, S, c, s, cloth, female, K);
@@ -296,11 +334,13 @@ export const trunkRings = () => rings(MALE, 0, 0.88, 1.5);
  * Builds the geometry of one figure. `c` is the appearance (see NPCLOOK and lookToFig), `wear` the worn
  * looks by slot: { fam, heavy, tier, c, t, glow } as dyed colours.
  */
-export function figureParts(c, wear = {}) {
+export function figureParts(look, wear = {}, detail = null) {
+  /* 'full' or 'lite' gives sculpted, painted flesh; without it the plain faceted figure is built (bosses) */
+  const c = detail ? { ...look, detail } : look, finish = detail === 'full';
   const female = !!c.female, tbl = female ? FEMALE : MALE, cloth = dye(c.tunic, 0.8, 0.68), X = shoulderX(female);
   const at = { torso: [0, HIP_Y, 0], head: [0, HEAD_Y, 0], shL: [-X, SHOULDER_Y, 0], shR: [X, SHOULDER_Y, 0], elL: [-X, SHOULDER_Y - ELBOW, 0], elR: [X, SHOULDER_Y - ELBOW, 0], hipL: [-0.095, HIP_Y, 0], hipR: [0.095, HIP_Y, 0], knL: [-0.095, HIP_Y - KNEE, 0], knR: [0.095, HIP_Y - KNEE, 0] };
   const P = {};
-  for (const k in at) P[k] = pack(at[k]);
+  for (const k in at) P[k] = pack(at[k], finish ? 0.03 : 0.09, finish);
   const W = wear;
   const ctx = gearContext(W, female);
   trunk(P.torso, c, tbl, cloth, W, ctx);
@@ -315,9 +355,15 @@ export function figureParts(c, wear = {}) {
   const out = {};
   for (const k in P) out[k] = P[k].build();
   out.head.scale(HEAD_SCALE, HEAD_SCALE, HEAD_SCALE); // a touch over life size, so faces read on a phone
+  if (detail) { // heroic proportions: armoured shoulders, gauntlets and boots stand bigger than the body under them
+    const swell = (keys, k) => { for (const id of keys) out[id].scale(k, 1, k); };
+    if (W.body) swell(['shL', 'shR'], W.body.heavy ? 1.2 : 1.12);
+    swell(['elL', 'elR'], W.hands ? 1.16 : 1.04);
+    swell(['knL', 'knR'], W.feet ? 1.14 : 1.04);
+  }
   const cp = W.back && !W.back.quiver ? W.back : c.cape ? { fam: 'fabric', heavy: false, tier: 3, c: dye(c.cape, 0.75, 0.7), t: BRASS } : null;
   if (cp) {
-    const q = pack([0, CAPE_Y, -0.14]);
+    const q = pack([0, CAPE_Y, -0.14], finish ? 0.03 : 0.09, finish);
     ARMOUR[cp.fam].cape(q, cp, ctx);
     out.cape = fit(q.build(), [[out.hipL, out.knL], [out.hipR, out.knR]], !!W.ranged && W.ranged.piece !== 'crossbow', female);
   }

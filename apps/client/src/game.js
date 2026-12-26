@@ -39,7 +39,7 @@ import { makeIconArt } from './icons.js';
 import { dropModel, clearDrop, markRare } from './drops.js';
 import { makeBeltUI } from './belt-ui.js';
 import { makeLootFilter, classify } from './loot-filter.js';
-import { modelMat, ghostMat, moonlight, rimlight, dye, bake, bladeGeo } from './models/kit.js';
+import { modelMat, figureMat, ghostMat, moonlight, rimlight, dye, bake, bladeGeo } from './models/kit.js';
 import { creature } from './models/creatures.js';
 import { BOSS_LOOK } from './models/bosses.js';
 import { architecture, LANDMARK } from './models/buildings.js';
@@ -1377,7 +1377,7 @@ if(!composer){renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.outputEn
 let QMODE='auto';try{QMODE=localStorage.getItem('hm_quality')||'auto'}catch(e){}
 /* fog: how far past the camera's focus the haze closes (nothing beyond it is drawn); box: half-width
    of the shadowed square; lod: where trees and rocks drop to their simple shapes */
-const QT={high:{dpr:2,bloom:true,shadow:4096,box:18,fog:68,lod:40,grass:42,motes:260,full:20},medium:{dpr:1.75,bloom:true,shadow:2048,box:15,fog:50,lod:27,grass:30,motes:140,full:14},low:{dpr:1.25,bloom:false,shadow:1024,box:12,fog:38,lod:20,grass:22,motes:0,full:8}};
+const QT={high:{dpr:2,bloom:true,shadow:4096,box:18,fog:68,lod:40,grass:42,motes:260,full:20,fine:10},medium:{dpr:1.75,bloom:true,shadow:2048,box:15,fog:50,lod:27,grass:30,motes:140,full:14,fine:6},low:{dpr:1.25,bloom:false,shadow:1024,box:12,fog:38,lod:20,grass:22,motes:0,full:8,fine:3}};
 let QMOTES=140,cullNow=true,surfaces=null; /* normal and roughness maps, medium tier and up */
 const useComposer=()=>!!(composer&&Q.bloom);
 let Q=QT.medium;
@@ -1766,7 +1766,7 @@ function propAt(i){const ch=stream.live.get(chunkKey(i%W,(i/W)|0));if(!ch)return
    player's old outfit is freed when the last figure wearing it is gone. */
 const metal=c=>std(c,.32,.85);
 const figCache=new Map();
-function figGeo(c,wear){const key=JSON.stringify([c,wear]);let e=figCache.get(key);if(!e){e={key,geo:figureParts(c,wear),n:0};figCache.set(key,e)}e.n++;return e}
+function figGeo(c,wear,detail){const key=JSON.stringify([c,wear,detail]);let e=figCache.get(key);if(!e){e={key,geo:figureParts(c,wear,detail),n:0};figCache.set(key,e)}e.n++;return e}
 function figDrop(e){if(--e.n>0)return;for(const k in e.geo)e.geo[k].dispose();if(e.still)e.still.forEach(g=>g.dispose());figCache.delete(e.key)}
 /* several of a model's parts as one geometry, in the space of `root` */
 function joinParts(root,meshes){root.updateWorldMatrix(true,true);const inv=root.matrixWorld.clone().invert(),m=new THREE.Matrix4(),n3m=new THREE.Matrix3(),v=new THREE.Vector3(),out={position:[],normal:[],color:[],surf:[]};
@@ -1777,21 +1777,21 @@ function joinParts(root,meshes){root.updateWorldMatrix(true,true);const inv=root
 function settle(f){const meshOf=p=>p.children.find(c=>c.isMesh),e=f.held,elbows=f.arms.map(a=>a.sh.children.find(c=>c.isGroup));
   const legs=f.legs.flatMap(l=>[meshOf(l.hip),meshOf(l.knee)]);
   if(!e.still)e.still=[joinParts(f.g,legs),...f.arms.map((a,i)=>joinParts(a.sh,[meshOf(a.sh),meshOf(elbows[i])]))];
-  const lm=new THREE.Mesh(e.still[0],modelMat());lm.castShadow=lm.receiveShadow=true;f.g.add(lm);for(const l of f.legs)f.g.remove(l.hip);
+  const lm=new THREE.Mesh(e.still[0],figureMat());lm.castShadow=lm.receiveShadow=true;f.g.add(lm);for(const l of f.legs)f.g.remove(l.hip);
   f.arms.forEach((a,i)=>{meshOf(a.sh).geometry=e.still[i+1];a.sh.remove(elbows[i])})}
 function figure(c){const g=new THREE.Group(),X=shoulderX(c.female);g.rotation.order='YXZ'; /* so a lean is always the way it faces */
-  const M=(par,y=0)=>{const m=new THREE.Mesh(undefined,modelMat());m.position.y=y;m.castShadow=m.receiveShadow=true;par.add(m);return m};
+  const M=(par,y=0)=>{const m=new THREE.Mesh(undefined,figureMat());m.position.y=y;m.castShadow=m.receiveShadow=true;par.add(m);return m};
   const Pv=(x,y,par=g)=>{const p=new THREE.Group();p.position.set(x,y,0);par.add(p);return p};
   const torso=M(g,HIP_Y),head=M(g,HEAD_Y),skin=[];
   const legs=[-1,1].map(s=>{const hip=Pv(s*.095,HIP_Y),knee=Pv(0,-KNEE,hip);skin.push([M(hip),s<0?'hipL':'hipR'],[M(knee),s<0?'knL':'knR']);return{hip,knee}});
   const arms=[-1,1].map(s=>{const sh=Pv(s*X,SHOULDER_Y),el=Pv(0,-ELBOW,sh);skin.push([M(sh),s<0?'shL':'shR'],[M(el),s<0?'elL':'elR']);sh.rotation.z=s*.07;el.rotation.x=-.25;return{sh,el}});
   skin.push([torso,'torso'],[head,'head']);
-  const f={g,legs,arms,torso,head,female:!!c.female,cape:null,held:null,two:null,bow:null,base:new THREE.Vector3(),slung:false,home:null,gripped:false,twisted:0,
-    dress(wear){const e=figGeo(c,wear);if(f.held)figDrop(f.held);f.held=e;for(const[m,k]of skin)m.geometry=e.geo[k];
+  const f={g,legs,arms,torso,head,female:!!c.female,cape:null,held:null,two:null,bow:null,detail:'full',base:new THREE.Vector3(),slung:false,home:null,gripped:false,twisted:0,
+    dress(wear){const e=figGeo(c,wear,f.detail);if(f.held)figDrop(f.held);f.held=e;for(const[m,k]of skin)m.geometry=e.geo[k];
       if(e.geo.cape){if(!f.cape){f.cape=M(g,CAPE_Y);f.cape.position.z=-.14}f.cape.geometry=e.geo.cape;wearCape(f.cape,legs)}else if(f.cape){doffCape(f.cape);g.remove(f.cape);f.cape=null}},
     release(){crowd.restore(f);f.whip?.dispose();f.whip=null;doffCape(f.cape);if(f.held){figDrop(f.held);f.held=null}}};
   f.dress({});return f}
-const crowd=makeCrowd({THREE,join:joinParts,material:modelMat});
+const crowd=makeCrowd({THREE,join:joinParts,material:figureMat});
 const npcList=[];
 const NPCLOOK={warden:{outfit:'guard',tunic:0x35281a,hair:0x6a6258,beard:0x6a6258,skin:0xc98d6c,legs:0x221a12,cape:0x4a1810,mailSleeve:1,furCollar:1,sword:1},broker:{outfit:'broker',tunic:0x2c4a38,hair:0x2a1a0c,skin:0xe0b090,legs:0x262228,tallhat:1,vest:0x8a7440,chain:1,scroll:1},
   reeve:{outfit:'reeve',tunic:0x6a2c2c,hair:0x3a2a1a,beard:0x3a2a1a,robe:1,skin:0xd8a888,furCollar:1,chain:1,flatcap:1,hat:0x2a1c1c},
@@ -2163,7 +2163,7 @@ function openCreate(){const d={...(myLook||(NET.online?DEFLOOK:(S.look||DEFLOOK)
   $('cc-done').onclick=()=>{myLook={...d};if(NET.online)NET.appearance(myLook);else{S.look=myLook;save()}closeDlg();msg('Looking good.','good')};
   },false,true)}
 function openCreate2(d){const keep=myLook;myLook=d;openCreate();myLook=keep}
-function remoteAdd(id,name,x,y,lk,cl){if(remotes.has(id))return;const f=figure(lk?lookToFig(lk):{tunic:RLOOK[id%RLOOK.length],hair:[0x3a2416,0x1a1410,0xb08a50,0x6a4a2a][id%4],legs:0x3b3328,skin:[0xe0b090,0xc98d6c,0x9a6a48,0xf0c8a8][id%4]});scene.add(f.g);const r={id,name,x,y,px:x,py:y,f,rot:0,look:lk||null,clvl:cl||3,eq:null};f.g.userData.rp=r;remotes.set(id,r)}
+function remoteAdd(id,name,x,y,lk,cl){if(remotes.has(id))return;const f=figure(lk?lookToFig(lk):{tunic:RLOOK[id%RLOOK.length],hair:[0x3a2416,0x1a1410,0xb08a50,0x6a4a2a][id%4],legs:0x3b3328,skin:[0xe0b090,0xc98d6c,0x9a6a48,0xf0c8a8][id%4]});scene.add(f.g);f.detail='lite';f.dress({});const r={id,name,x,y,px:x,py:y,f,rot:0,look:lk||null,clvl:cl||3,eq:null};f.g.userData.rp=r;remotes.set(id,r)}
 function remoteGone(id){const r=remotes.get(id);if(r){emotes.stop(id);works.drop(id);beasts.gone(id);scene.remove(r.f.g);r.f.release();remotes.delete(id)}}
 function setBubble(from,text){const until=performance.now()+Math.min(7000,2400+text.length*55);if(myName&&from===myName){myBubble={text,until};return}for(const r of remotes.values())if(r.name===from){r.bubble={text,until};return}}
 function remoteTick(t){for(const r of remotes.values()){r.px=r.x;r.py=r.y}for(const[i,n,x,y,lk,cl]of t.add)remoteAdd(i,n,x,y,lk,cl);for(const[i,x,y]of t.ents){const r=remotes.get(i);if(r){r.x=x;r.y=y}}for(const i of t.gone)remoteGone(i)}
@@ -2528,7 +2528,7 @@ function frame(now){
   watchLine();dwui.badge(S.danger?S.deepLevel:0,cmb());
   updateGear();updatePet(now,ex,ey);
   /* who is far enough down the queue to be drawn simply: beyond the nearest few, or a long way off */
-  if(frameN%10===0)[...remotes.values()].map(r=>[cheb(r.x,r.y,P.x,P.y),r]).sort((a,b)=>a[0]-b[0]||a[1].id-b[1].id).forEach(([d,r],i)=>{r.far=i>=Q.full||d>14});
+  if(frameN%10===0)[...remotes.values()].map(r=>[cheb(r.x,r.y,P.x,P.y),r]).sort((a,b)=>a[0]-b[0]||a[1].id-b[1].id).forEach(([d,r],i)=>{r.far=i>=Q.full||d>14;const want=i<Q.fine&&!r.far?'full':'lite'; /* only the nearest few are sculpted in full */if(r.f.detail!==want){r.f.detail=want;r.redress=true}});
   let lumps=0;
   for(const r of remotes.values()){const w=follow(r,r.walker||(r.walker=makeFollower(r.x,r.y,TICK)),ms),rx=w.x,ry=w.y,mv=w.moving;
     const rd=r.rx===undefined?0:Math.min(.2,Math.hypot(rx-r.rx,ry-r.ry));r.rx=rx;r.ry=ry;r.rd=rd;
@@ -2548,7 +2548,7 @@ function frame(now){
     else if(r.far&&!mv&&!beasts.mounted(r.id)&&k>=1.75&&r.amt<.02&&!atWork&&!r.redress&&!r.f.whip&&now-(r.stopped||0)>900&&!recently(r.hitT,2400)){if(!r.f.lump&&lumps<2&&crowd.merge(r.f))lumps++}
     else if(r.f.lump)crowd.restore(r.f)}
   /* dress a few newcomers a frame, so a crowd arriving at once never stalls one */
-  {let n=0;for(const r of remotes.values())if(r.redress){r.redress=false;equipFigure(r.f,r.eq);if(++n>=3)break}}
+  {let n=0;for(const r of remotes.values())if(r.redress){r.redress=false;if(r.eq)equipFigure(r.f,r.eq);else{crowd.restore(r.f);r.f.dress({})}if(++n>=3)break}}
   const pdx=ex-pEx,pdy=ey-pEy,pDist=Math.hypot(pdx,pdy);pEx=ex;pEy=ey;
   for(const g of grounds.values())if(g.y0!==undefined)g.m.position.y=g.y0+(1+Math.sin(now/700+g.x*2+g.y))*0.01;
   for(const fl of flags){fl.m.rotation.y=Math.sin(now/340+fl.ph)*.16;fl.m.rotation.z=Math.sin(now/520+fl.ph*1.7)*.045}

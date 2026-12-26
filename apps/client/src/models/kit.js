@@ -53,9 +53,43 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const mid = (pts) => { const c = [0, 0, 0]; for (const p of pts) { c[0] += p[0] / pts.length; c[1] += p[1] / pts.length; c[2] += p[2] / pts.length; } return c; };
 
-/** A geometry being written. `o` shifts everything added, so parts can be authored in model space. */
-export function pack(o = [0, 0, 0], grain = 0.09) {
-  const pos = [], col = [], srf = [], cache = new Map();
+/* Sculpted people are lit smoothly (everything else keeps its hard facets) and painted pixel by pixel as they
+   are drawn: brush strokes over everything, grime in patches, and bright nicks on metal. The strokes are tied to
+   the bone, so they move with the limb; no textures to fetch and nothing to unwrap. */
+const STROKES = `varying vec3 vPaint;
+float hmHash(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float hmNoise(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(hmHash(i), hmHash(i + vec3(1,0,0)), f.x), mix(hmHash(i + vec3(0,1,0)), hmHash(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(hmHash(i + vec3(0,0,1)), hmHash(i + vec3(1,0,1)), f.x), mix(hmHash(i + vec3(0,1,1)), hmHash(i + vec3(1,1,1)), f.x), f.y), f.z); }
+`;
+const PAINT = `#include <color_fragment>
+  if (vSurf.z < 0.5) {
+    float skin = abs(vSurf.x - 0.7) < 0.004 && vSurf.y < 0.01 ? 0.35 : 1.0, metal = step(0.1, vSurf.y);
+    float broad = hmNoise(vPaint * vec3(24.0, 15.0, 24.0)) - 0.5, fine = hmNoise(vPaint * vec3(80.0, 34.0, 80.0)) - 0.5;
+    diffuseColor.rgb *= 1.0 + (broad * 0.6 + fine * 0.36) * skin;
+    float grime = smoothstep(0.55, 0.8, hmNoise(vPaint * 9.0 + 3.7)) * (skin < 1.0 ? 0.15 : 0.5);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.55, 0.42, 0.3), grime);
+    float nick = smoothstep(0.79, 0.9, hmNoise(vPaint * vec3(110.0, 44.0, 110.0))) * metal;
+    diffuseColor.rgb = diffuseColor.rgb * (1.0 + nick * 0.8);
+  }`;
+let smooth = null;
+export const figureMat = () => {
+  if (smooth) return smooth;
+  smooth = patch(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  const base = smooth.onBeforeCompile;
+  smooth.onBeforeCompile = (s) => {
+    base(s);
+    s.vertexShader = 'varying vec3 vPaint;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPaint=position;');
+    s.fragmentShader = STROKES + s.fragmentShader.replace('#include <color_fragment>', PAINT);
+  };
+  smooth.customProgramCacheKey = () => 'figure';
+  return smooth;
+};
+
+/** A geometry being written. `o` shifts everything added, so parts can be authored in model space. `finish`
+    paints it by hand-painter's rules as it is built (see brushwork), for people seen close. */
+export function pack(o = [0, 0, 0], grain = 0.09, finish = false) {
+  const pos = [], col = [], srf = [], nrm = [], cache = new Map(); /* nrm: a sculpted corner's own normal, else null */
   const colour = (h) => cache.get(h) || (cache.set(h, lin(h)), cache.get(h));
   const api = {
     grain,
@@ -64,19 +98,26 @@ export function pack(o = [0, 0, 0], grain = 0.09) {
     tri(a, b, c, h, s = CLOTH, inside) {
       if (inside && dot(cross(sub(b, a), sub(c, a)), sub(mid([a, b, c]), inside)) < 0) { const t = b; b = c; c = t; }
       const m = mid([a, b, c]);
-      let k = s[2] > 0.5 ? 1 : 1 + (hash3(m[0] * 9, m[1] * 9, m[2] * 9) - 0.5) * api.grain * 2, q = colour(h);
+      let k = s[2] > 0.5 ? 1 : 1 + (hash3(m[0] * 9, m[1] * 9, m[2] * 9) - 0.5) * api.grain * (finish ? 0.3 : 2), q = colour(h); /* painted figures take their variation from brushwork, not from facet to facet */
       if (s[3]) { // forged surfaces (see gear/forge.js) wear unevenly
         const n = hash3(m[0] * 31, m[1] * 37, m[2] * 41);
         if (s[3] === 1) { // an edge: bright where it faces the sky and gets knocked, nearly gone underneath, broken along its length
           const up = norm(cross(sub(b, a), sub(c, a)))[1];
           k *= (up > 0.3 ? 1 : up > -0.25 ? 0.66 : 0.36) * (n < 0.3 ? 0.55 : 0.8 + n * 0.28);
-        } else k *= n < 0.22 ? 0.74 : 0.9 + n * 0.14; // a plate: blotched and tarnished
+        } else k *= finish ? 0.96 + n * 0.05 : n < 0.22 ? 0.74 : 0.9 + n * 0.14; // a plate: blotched and tarnished
       }
       if (m[1] < api.mud) { // road dirt, thickest at the ground
         const t = Math.min(1, (api.mud - m[1]) / api.mud * 1.7) * (0.45 + hash3(m[0] * 23, m[1] * 19, m[2] * 29) * 0.5), dirt = colour(0x2e2418);
         q = { r: q.r + (dirt.r - q.r) * t, g: q.g + (dirt.g - q.g) * t, b: q.b + (dirt.b - q.b) * t };
       }
-      for (const p of [a, b, c]) { pos.push(p[0] - o[0], p[1] - o[1], p[2] - o[2]); col.push(q.r * k, q.g * k, q.b * k); srf.push(s[0], s[1], s[2]); }
+      for (const p of [a, b, c]) { pos.push(p[0] - o[0], p[1] - o[1], p[2] - o[2]); col.push(q.r * k, q.g * k, q.b * k); srf.push(s[0], s[1], s[2]); nrm.push(null); }
+    },
+    /** A triangle of a sculpted part: each corner brings its own colour, shade and normal. */
+    painted(...corners) {
+      for (const { p, n, hex, surf, shade } of corners) {
+        const q = colour(hex);
+        pos.push(p[0] - o[0], p[1] - o[1], p[2] - o[2]); col.push(q.r * shade, q.g * shade, q.b * shade); srf.push(surf[0], surf[1], surf[2]); nrm.push(n[0] || n[1] || n[2] ? n : [0, 1, 0]);
+      }
     },
     quad(a, b, c, d, h, s, inside) { api.tri(a, b, c, h, s, inside); api.tri(a, c, d, h, s, inside); },
     /** A skin over rings of equal length; `h` may be a function of (segment, side). */
@@ -141,16 +182,75 @@ export function pack(o = [0, 0, 0], grain = 0.09) {
     },
     get empty() { return !pos.length; },
     build() {
+      const out = finish ? brushwork(pos, col, srf, nrm) : { pos, col, srf };
       const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-      g.setAttribute('surf', new THREE.Float32BufferAttribute(srf, 3));
-      g.computeVertexNormals();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(out.pos, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(out.col, 3));
+      g.setAttribute('surf', new THREE.Float32BufferAttribute(out.srf, 3));
+      if (out.nrm) g.setAttribute('normal', new THREE.Float32BufferAttribute(out.nrm, 3));
+      else g.computeVertexNormals();
       g.computeBoundingSphere();
       return g;
     },
   };
   return api;
+}
+
+/* ---------- brushwork ---------- */
+const CREASE = Math.cos(50 * Math.PI / 180);
+const value = (x, y, z) => { /* smooth noise, 0..1 */
+  const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z);
+  let fx = x - i, fy = y - j, fz = z - k, v = 0;
+  fx *= fx * (3 - 2 * fx); fy *= fy * (3 - 2 * fy); fz *= fz * (3 - 2 * fz);
+  for (let c = 0; c < 8; c++) { const a = c & 1, b = (c >> 1) & 1, d = c >> 2; v += (a ? fx : 1 - fx) * (b ? fy : 1 - fy) * (d ? fz : 1 - fz) * hash3(i + a, j + b, k + d); }
+  return v;
+};
+/**
+ * Paints code-built clothes and armour the way the sculpted flesh is painted: gentle curves are smoothed and hard
+ * corners kept, ridges catch a highlight, hollows are shaded, and uneven strokes break up flat fields of colour.
+ * No triangles are added (crowds pay for every one): the fine strokes are painted by figureMat. Sculpted corners
+ * pass through untouched.
+ */
+function brushwork(pos, col, srf, nrm) {
+  const tris = [];
+  const corner = (i) => ({ p: [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]], c: [col[i * 3], col[i * 3 + 1], col[i * 3 + 2]], s: [srf[i * 3], srf[i * 3 + 1], srf[i * 3 + 2]], n: nrm[i] });
+  for (let i = 0; i < nrm.length; i += 3) tris.push([corner(i), corner(i + 1), corner(i + 2)]);
+  /* faces meeting at each point, for smoothing and for telling a ridge from a hollow */
+  const at = new Map(), key = (p) => `${Math.round(p[0] * 4000)},${Math.round(p[1] * 4000)},${Math.round(p[2] * 4000)}`;
+  const faces = tris.map((t) => {
+    if (t[0].n) return null;
+    const f = { n: norm(cross(sub(t[1].p, t[0].p), sub(t[2].p, t[0].p))), m: mid(t.map((v) => v.p)) };
+    for (const v of t) { v.key = key(v.p); (at.get(v.key) || at.set(v.key, []).get(v.key)).push(f); }
+    return f;
+  });
+  const out = { pos: [], col: [], srf: [], nrm: [] };
+  let low = Infinity, high = -Infinity; /* each part is lit from its top and sinks into shade at its foot */
+  for (let i = 1; i < pos.length; i += 3) { low = Math.min(low, pos[i]); high = Math.max(high, pos[i]); }
+  tris.forEach((t, i) => {
+    const f = faces[i];
+    for (const v of t) {
+      let n = v.n, k = 1;
+      if (f) {
+        const sum = [0, 0, 0];
+        let ridge = 0;
+        for (const g of at.get(v.key)) {
+          const d = dot(f.n, g.n);
+          if (d > CREASE) { sum[0] += g.n[0]; sum[1] += g.n[1]; sum[2] += g.n[2]; }
+          if (d < 0.86 && d > -0.6) { const out = dot(sub(g.m, v.p), f.n) < -0.002 ? 1 : dot(sub(g.m, v.p), f.n) > 0.002 ? -1 : 0; if (Math.abs(out) > Math.abs(ridge)) ridge = out; }
+        }
+        n = norm(sum);
+        if (!n[0] && !n[1] && !n[2]) n = [0, 1, 0]; /* a sliver with no facing: a blank normal would black out the glow pass */
+        if (v.s[2] < 0.5) {
+          const [x, y, z] = v.p;
+          const metal = v.s[1] > 0.1;
+          k = (0.84 + 0.28 * (y - low) / Math.max(0.05, high - low)) + (value(x * 11, y * 11, z * 11) - 0.5) * (metal ? 0.4 : 0.28)
+            + (ridge > 0 ? (metal ? 0.55 : 0.28) : ridge < 0 ? -0.3 : 0) + n[1] * 0.14;
+        }
+      }
+      out.pos.push(...v.p); out.col.push(v.c[0] * k, v.c[1] * k, v.c[2] * k); out.srf.push(...v.s); out.nrm.push(...n);
+    }
+  });
+  return out;
 }
 
 /** Merges [geometry, material, x, y, z, rx] parts (the weapon and tool tables) into one model geometry. */
