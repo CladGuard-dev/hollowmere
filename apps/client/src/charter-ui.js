@@ -5,7 +5,7 @@ import './charter.css';
 // what the server charges (shared/charter.ts PRICES)
 const PRICE = { charter: '£3.99', writ30: '£4.99', writ14: '£2.79' };
 const FREE = [
-  'All 15 towns, and errands E00–E40',
+  'Every town, and errands E00–E40',
   'Every skill to level 75, with taming, riding and companions',
   'The Exchange, after 10 Renown: 3 places on the board',
   '800 places in the bank and 1 kennel stall',
