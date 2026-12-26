@@ -5,7 +5,7 @@ import { mkdirSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { SMTPServer } from 'smtp-server';
 import { chromium } from 'playwright-core';
-import { World, inPalehythe } from '@hollowmere/world';
+import { World, inPalehythe, spawnMonsters } from '@hollowmere/world';
 
 const SERVER_PORT = Number(process.env.E2E_SERVER_PORT ?? 8095), WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 4195), SMTP_PORT = Number(process.env.E2E_SMTP_PORT ?? 2530);
 const OUT = process.env.E2E_SHOTS ?? '/tmp/paleshots';
@@ -105,6 +105,18 @@ try {
   check(!inPalehythe(...(await at())), `and back again (${await at()})`);
   await drawn();
   await shot('4_home');
+
+  /* every ordinary thing that lives on the island has to show up: stand beside one of each and look */
+  const spawns = spawnMonsters(world);
+  for (const kind of ['tallow_drowned', 'wick_crawler', 'blank_townsman', 'ledger_hound', 'pumice_scribe', 'erased_shade']) {
+    const at = spawns.find((m) => m.kind === kind);
+    await page.context().close();
+    await stopped(() => sql(`UPDATE characters SET x = ${at.x}, y = ${at.y}, hitpoints = 99 WHERE id = ${cid}`));
+    page = await open(phone);
+    const seen = await wait((k) => globalThis.HOLLOWMERE_DEBUG.mons().some((m) => m.k === k), kind, 20_000).then(() => true, () => false);
+    check(seen, `${kind} is there to be fought`);
+    if (kind === 'blank_townsman') { await drawn(); await shot('5_townsmen'); }
+  }
 } catch (e) {
   failed = true;
   console.error(e);
