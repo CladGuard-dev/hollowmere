@@ -1,12 +1,13 @@
 // The forum. It uses the game account, so people post under their character name.
 // Every view has an address (#board-general, #thread-12), so links can be shared and Back works.
 import './shell.js';
+import { badgeHTML } from '@hollowmere/shared/badges';
 import { closeReport, openReport } from '../report-ui.js';
 import { $, api, esc, logOut, onSession, problem, ready, session, setSession, when } from './api.js';
 
-type Board = { id: string; name: string; desc: string; staffPost?: boolean; threads: number; latest: { id: number; title: string; authorName: string } | null };
-type Thread = { id: number; title: string; author: string; posts: number; lastAt: string };
-type Post = { id: number; author: string; body: string; at: string };
+type Board = { id: string; name: string; desc: string; staffPost?: boolean; threads: number; latest: { id: number; title: string; authorName: string; staff?: string } | null };
+type Thread = { id: number; title: string; author: string; staff?: string; posts: number; lastAt: string };
+type Post = { id: number; author: string; staff?: string; body: string; at: string };
 type ThreadPage = { thread: { title: string; board: string }; posts: Post[]; more?: boolean };
 
 const get = <T>(path: string) => api<T>('GET', '/forum' + path);
@@ -111,7 +112,7 @@ async function boardsView(mine: number) {
   crumbs();
   heading('Forum');
   $('fbody').innerHTML = `<ul class="rows boards">${all.map((x) => `<li${x.staffPost ? ' class="staff"' : ''}><a href="#board-${esc(x.id)}"><span class="ft">${esc(x.name)}</span><span>${esc(x.desc)}</span></a>
-    <p class="fm"><b>${count(x.threads, 'thread')}</b>${x.latest ? `<span>Latest, by ${esc(x.latest.authorName)}</span><a href="#thread-${x.latest.id}">${esc(x.latest.title)}</a>` : '<span>Nothing posted yet</span>'}</p></li>`).join('')}</ul>`;
+    <p class="fm"><b>${count(x.threads, 'thread')}</b>${x.latest ? `<span>Latest, by ${badgeHTML(x.latest.staff)}${esc(x.latest.authorName)}</span><a href="#thread-${x.latest.id}">${esc(x.latest.title)}</a>` : '<span>Nothing posted yet</span>'}</p></li>`).join('')}</ul>`;
 }
 
 async function boardView(id: string, mine: number) {
@@ -129,7 +130,7 @@ async function boardView(id: string, mine: number) {
     + (canStart ? writeBox('Start thread', true) : closed);
   if (d.threads.length) {
     showMore($('flist'), d.threads, !!d.more, THREADS_PAGE,
-      (t) => `<li><a href="#thread-${t.id}"><span class="ft">${esc(t.title)}</span><span>by ${esc(t.author)}</span></a><p class="fm"><b>${count(t.posts, 'post')}</b><span>Last ${when(t.lastAt)}</span></p></li>`,
+      (t) => `<li><a href="#thread-${t.id}"><span class="ft">${esc(t.title)}</span><span>by ${badgeHTML(t.staff)}${esc(t.author)}</span></a><p class="fm"><b>${count(t.posts, 'post')}</b><span>Last ${when(t.lastAt)}</span></p></li>`,
       async (last) => { const p = await get<{ threads: Thread[]; more?: boolean }>(`${url}&before=${last.id}`); return { rows: p.threads, more: p.more }; });
   }
   bindWrite(`board-${id}`, async (title, body) => {
@@ -155,7 +156,7 @@ async function threadView(id: number, mine: number, toEnd: boolean) {
   $('fbody').innerHTML = '<div id="flist" class="posts"></div>' + writeBox('Reply', false);
   const me = session.name.toLowerCase();
   showMore($('flist'), d.posts, !!d.more, POSTS_PAGE,
-    (p) => `<article class="post"><header><b>${esc(p.author)}</b><time datetime="${esc(p.at)}">${when(p.at)}</time></header><div><p>${esc(p.body)}</p>${session.access && p.author.toLowerCase() !== me ? `<button type="button" class="report" data-report="${p.id}" data-by="${esc(p.author)}" aria-label="Report this post by ${esc(p.author)}">Report</button>` : ''}</div></article>`,
+    (p) => `<article class="post"><header><b>${badgeHTML(p.staff)}${esc(p.author)}</b><time datetime="${esc(p.at)}">${when(p.at)}</time></header><div><p>${esc(p.body)}</p>${session.access && p.author.toLowerCase() !== me ? `<button type="button" class="report" data-report="${p.id}" data-by="${esc(p.author)}" aria-label="Report this post by ${esc(p.author)}">Report</button>` : ''}</div></article>`,
     after, toEnd);
   $('flist').onclick = (e) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-report]');

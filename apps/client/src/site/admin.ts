@@ -6,7 +6,7 @@ import { openStaffReports } from '../staff-reports.js';
 import { $, api, esc, logOut, problem, ready, session, setSession, when } from './api.js';
 
 interface Line { text: string; count: number }
-interface Overview { role: string; db: boolean; redis: boolean; version: string | null; online: number; peak: number; newAccounts: number; openReports: number; slowTicks: number; tickP95: number; errors?: Line[]; crashes?: Line[]; restarts?: number }
+interface Overview { role: string; db: boolean; redis: boolean; version: string | null; online: number; peak: number; newAccounts: number; openReports: number; slowTicks: number; tickP95: number; errors?: Line[]; crashes?: Line[]; restarts?: number; lookalikes?: { accountId: number; name: string }[] }
 interface Row { accountId: number; name: string; role: string; online: boolean; level: number | null; where: string | null; lastSeen: string | null; bannedUntil: string | null }
 interface Player extends Row { email?: string; joined: string; verified: boolean; mode: string | null; canAct: boolean; reports: number; skills: Record<string, number>; mutedUntil: string | null; items?: { key: string; name: string; qty: number }[]; history: { at: string; by: string; text: string; undo?: { item: string; qty: number } }[] }
 interface Names { items: { key: string; name: string }[]; skills: { id: string; name: string }[] }
@@ -76,6 +76,8 @@ const lines = (title: string, sub: string, list: Line[]) => {
   return card(title, sub, n, n ? 'alert' : '') + (n ? `<pre class="lines">${list.map((l) => `${l.count} × ${esc(l.text)}`).join('\n')}</pre>` : '');
 };
 
+/* Names taken before the rule that pass for staff. Listed only: nobody is renamed from here. */
+const lookalikes = (l: NonNullable<Overview['lookalikes']>) => (l.length ? `<h3>Names that look like staff</h3><ul>${l.map((a) => `<li>${esc(a.name)}</li>`).join('')}</ul>` : '');
 function todayNumbers(o: Overview) {
   const up = o.db && o.redis;
   const state = [!o.db ? 'Database not answering' : '', !o.redis ? 'Redis not answering' : '', o.slowTicks ? `${o.slowTicks} slow ticks` : 'no slow ticks', o.version ? `version ${o.version.slice(0, 7)}` : ''].filter(Boolean).join(' · ');
@@ -84,7 +86,7 @@ function todayNumbers(o: Overview) {
     ${o.errors ? lines('Server errors', 'Since the last daily email', o.errors) : ''}
     <h3>The game</h3>${card(up ? 'Server healthy' : 'Server trouble', state, up ? '✓' : '!', up ? 'good' : 'alert')}
     ${card('Online now', `Most since the last email: ${o.peak}`, o.online, '', '#players')}
-    ${card('New accounts', 'Last 24 hours', o.newAccounts)}`;
+    ${card('New accounts', 'Last 24 hours', o.newAccounts)}${lookalikes(o.lookalikes ?? [])}`;
 }
 
 async function today(mine: number) {

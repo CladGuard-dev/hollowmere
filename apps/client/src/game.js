@@ -32,6 +32,8 @@ import { makeDeepwildUI } from './deepwild-ui.js';
 import { borderGeo, scorch } from './border.js';
 import { NET } from './net.ts';
 import { openReport, closeReport } from './report-ui.js';
+import { badgeHTML } from '@hollowmere/shared/badges';
+import { drawName, nameWidth } from './nametag.js';
 import { openStaffReports } from './staff-reports.js';
 import { potionText } from '@hollowmere/game-data';
 import { GD, itemDef, drawGearIcon, hex, wornColours } from './gear-art.js';
@@ -286,8 +288,9 @@ function remove(k,n=1){dirty=true;for(let i=0;i<S.inv.length&&n>0;i++){const s=S
 /* ---------- messages / xp ---------- */
 let chatF='all';const msgs=[],chatEl=$('chatlog');
 let skillGuide=null;
-function renderChat(){const f=chatF==='game'?m=>m[1]!=='good':chatF==='loot'?m=>m[1]==='good':()=>true;chatEl.innerHTML=msgs.filter(f).slice(-40).map(m=>m[2]?`<button type="button" class="${m[1]} who" data-who="${esc(m[2])}" aria-label="${esc(m[0])}. Options for ${esc(m[2])}">${esc(m[0])}</button>`:`<div class="${m[1]}">${esc(m[0])}</div>`).join('');chatEl.scrollTop=chatEl.scrollHeight}
-function msg(t,c='',who=''){msgs.push([t,c,who]);if(msgs.length>120)msgs.shift();renderChat()}
+/* m[3] is a staff speaker: {role, at}, where the badge goes into the line. */
+function renderChat(){const f=chatF==='game'?m=>m[1]!=='good':chatF==='loot'?m=>m[1]==='good':()=>true;chatEl.innerHTML=msgs.filter(f).slice(-40).map(m=>{const s=m[3],line=s?esc(m[0].slice(0,s.at))+badgeHTML(s.role)+esc(m[0].slice(s.at)):esc(m[0]),said=s?`${s.role==='admin'?'Admin':'Mod'} ${m[0]}`:m[0];return m[2]?`<button type="button" class="${m[1]} who" data-who="${esc(m[2])}" aria-label="${esc(said)}. Options for ${esc(m[2])}">${line}</button>`:`<div class="${m[1]}">${line}</div>`}).join('');chatEl.scrollTop=chatEl.scrollHeight}
+function msg(t,c='',who='',staff=null){msgs.push([t,c,who,staff]);if(msgs.length>120)msgs.shift();renderChat()}
 /* On a phone the chat starts small, or it covers the lower half of the world; the arrow opens it. */
 function chatSize(small){$('chat').classList.toggle('min',small);const b=document.querySelector('#chat [data-f=min]');b.textContent=small?'▴':'▾';b.setAttribute('aria-label',small?'Open chat':'Shrink chat')}
 if(matchMedia('(max-width:820px),(max-height:520px)').matches)chatSize(true);
@@ -677,7 +680,7 @@ function render(){hud();magicUI?.refresh();$('ptn').textContent=TABN[tab];
     ${NET.online?'<p class="muted">To report a player, long-press them or tap their name in chat. Forum posts have a Report button.</p>':''}
     <div class="row" style="margin:8px 0"><button id="obelt" style="min-height:44px">Toolbelt</button><button id="oloot" style="min-height:44px">Loot filter</button><button id="omarks" style="min-height:44px">Ground markers</button><label class="row" style="min-height:44px;margin:0"><input type="checkbox" id="oqbar" ${beltUI.shown()?'checked':''} style="width:22px;height:22px"> Quick bar</label></div>
     ${NET.online?`<label class="row" style="min-height:44px;margin:0"><input type="checkbox" id="ocrier" ${crierQuiet?'':'checked'} style="width:22px;height:22px"> Let the town crier call my name</label>`:''}
-    <div class="row" style="margin:8px 0"><button id="lk">Change look</button><button id="fbtn">Forum</button>${NET.online?`<button id="lo2" class="sel">Log out</button>`:''}</div>
+    <div class="row" style="margin:8px 0"><button id="lk">Change look</button><button id="fbtn">Forum</button>${NET.online?`<button id="lo2" class="sel">Log out</button>`:`<button id="li2" class="sel">Log in</button>`}</div>
     <div style="margin:8px 0">${[['sound','Sound',SFX.muted?0:SFX.soundVolume],['music','Music',SFX.muted||!SFX.musicOn?0:SFX.musicVolume]].map(([k,n,v])=>`<label class="vol">${n}<input type="range" min="0" max="100" step="5" value="${Math.round(v*100)}" data-vol="${k}"><output>${Math.round(v*100)}%</output></label>`).join('')}</div>
     <div class="row" style="margin:8px 0"><label style="flex:1">Graphics quality <select id="qsel"><option value="auto">Auto (recommended)</option><option value="high">High — best looking</option><option value="medium">Medium</option><option value="low">Low — fastest</option></select></label></div>
     ${NET.online?`<p class="muted">You are playing online. Your progress saves to your account automatically — there is no save button to press. Log out takes you back to the start screen.</p>`
@@ -689,7 +692,7 @@ function render(){hud();magicUI?.refresh();$('ptn').textContent=TABN[tab];
     /* moving a slider up switches that side back on */
     panel.querySelectorAll('[data-vol]').forEach(r=>{r.oninput=()=>{const k=r.dataset.vol,v=r.value/100;r.nextElementSibling.textContent=r.value+'%';if(v&&SFX.muted)SFX.toggle();if(v&&k==='music'&&!SFX.musicOn)SFX.toggleMusic();SFX.setVolume(k,v);soundButtons()};r.onchange=()=>{if(r.dataset.vol==='sound')SFX.coin()}});
     {const qs=$('qsel');qs.value=QMODE;qs.onchange=()=>{QMODE=qs.value;try{localStorage.setItem('hm_quality',QMODE)}catch(e){}applyQuality();msg(`Graphics quality: ${qs.options[qs.selectedIndex].text}.`,'good')}}
-    if(NET.online)$('lo2').onclick=()=>confirmLogout();
+    if(NET.online)$('lo2').onclick=()=>confirmLogout();else $('li2').onclick=()=>loginView('start');
     if(!NET.online){$('sv').onclick=()=>{save();$('svm').textContent='Saved.'};
     $('rs').onclick=()=>dialog('<h2>Start over?</h2><p>This wipes your skills, pack and bank.</p><div class="row"><button id="yes" style="background:var(--red)">Wipe and restart</button><button data-close>Keep playing</button></div>',()=>{$('yes').onclick=()=>{try{localStorage.removeItem(KEY)}catch(e){}wiped=true;location.reload()}})}}
 }
@@ -726,7 +729,7 @@ function itemMenu(i){const s=S.inv[i];if(!s)return;const d=I[s.id];
   const o=[];if(d.heal)o.push(['Eat',()=>{SFX.eat();eat(i)}]);if(d.tool)o.push(['Add to belt',()=>{if(S.tools[d.tool]>=d.tier)return msg(`Your belt already holds a ${toolName(d.tool).toLowerCase()}.`);S.tools[d.tool]=d.tier;S.inv[i]=null;dirty=true;msg(`You hang the ${d.n.toLowerCase()} on your belt. You'll work faster now.`,'good')}]);if(d.gd?.equip||d.slot)o.push([(d.gd?.equip?.slot==='weapon'||d.slot==='w')?'Wield':'Wear',()=>equip(i)]);if(FIRE[s.id])o.push(['Light',()=>lightFire(i)]);if(s.id==='hearthstone')o.push(['Snap: return home',()=>useHearthstone(i)]);
   o.push(['Examine',()=>msg(examine(s))]);if(s.id!=='ember'&&s.id!=='letter')o.push(['Drop',()=>dropOffline(i)]);o.push(['Cancel',()=>{}]);
   showSheet(d,o)}
-function showSheet(d,o){sheet.innerHTML=`<div class="t">${esc(d.n)}</div>`+o.map((x,j)=>`<button data-o="${j}">${x[0]}</button>`).join('');sheet.classList.add('open');
+function showSheet(d,o){sheet.innerHTML=`<div class="t">${badgeHTML(d.staff)}${esc(d.n)}</div>`+o.map((x,j)=>`<button data-o="${j}">${x[0]}</button>`).join('');sheet.classList.add('open');
   sheet.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{sheet.classList.remove('open');o[+b.dataset.o][1]();render()})}
 function examine(s){const d=ensureItem(s.id),gd=d.gd;
   if(s.id==='coins')return`${s.n.toLocaleString()} coins.`;
@@ -862,14 +865,14 @@ let tradeState=null;
 function openTradeRequest(p){
   /* not under the opening story, where it could not be seen */
   if($('intro').classList.contains('open')){setTimeout(()=>{if(tradeState===p)openTradeRequest(p)},500);return}
-  dialog(`<h2>Trade</h2><p>${esc(p.partner)} wants to trade with you.</p><div class="row"><button data-tacc="1" class="sel">Accept</button><button data-tdec="1">Decline</button></div>`,()=>{box.querySelectorAll('[data-tacc]').forEach(b=>b.onclick=()=>NET.trade('accept'));box.querySelectorAll('[data-tdec]').forEach(b=>b.onclick=()=>{NET.trade('decline');closeDlg()})})}
+  dialog(`<h2>Trade</h2><p>${staffBadge(p.partnerId)}${esc(p.partner)} wants to trade with you.</p><div class="row"><button data-tacc="1" class="sel">Accept</button><button data-tdec="1">Decline</button></div>`,()=>{box.querySelectorAll('[data-tacc]').forEach(b=>b.onclick=()=>NET.trade('accept'));box.querySelectorAll('[data-tdec]').forEach(b=>b.onclick=()=>{NET.trade('decline');closeDlg()})})}
 function openTrade(){const st=tradeState;if(!st)return;ctx='trade';
   /* just after something is taken back the server will not take a confirm, so neither does the button */
   if(st.hold>0&&!st.until){st.until=Date.now()+st.hold;setTimeout(()=>{if(tradeState===st&&ctx==='trade')openTrade()},st.hold+50)}
   const held=Date.now()<(st.until||0);
   const offerRows=S.inv.map((s,sl)=>{if(!s)return'';ensureItem(s.id);const d=I[s.id];if(d.gd&&d.gd.tradeable===false)return'';return`<div class="li"><img src="${icon(s.id)}" alt=""><span>${esc(d.n)}${s.n>1?' ×'+s.n:''}</span><button data-toffer="${sl}">Offer 1</button>${s.n>1?`<button data-tofferall="${sl}">Offer all</button>`:''}</div>`}).join('');
   const list=(arr,rem)=>arr.map(([k,q],i)=>{ensureItem(k);return`<div class="li"><img src="${icon(k)}" alt=""><span>${esc(I[k].n)}${q>1?' ×'+q:''}</span>${rem?`<button data-trem="${i}">Take back</button>`:''}</div>`}).join('')||'<p class="muted">Nothing yet.</p>';
-  dialog(`<h2>Trading with ${esc(st.partner)}</h2><p class="muted">Offered items leave your pack until the trade finishes or is cancelled. Changing an offer clears both confirmations.</p><div class="bcols"><div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">You offer ${st.youOk?'· confirmed ✓':''}</b></div><div class="list">${list(st.you,1)}</div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">Your pack</b></div><div class="list">${offerRows||'<p class="muted">Nothing to offer.</p>'}</div></div><div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">${esc(st.partner)} offers ${st.themOk?'· confirmed ✓':''}</b></div><div class="list">${list(st.them,0)}</div></div></div><div class="row"><button data-tconfirm="1" class="sel" ${st.youOk||held?'disabled':''}>${st.youOk?'Waiting for '+esc(st.partner)+'…':held?'Offer changed, check it…':'Confirm trade'}</button><button data-tcancel="1">Cancel trade</button></div>`,()=>{
+  dialog(`<h2>Trading with ${staffBadge(st.partnerId)}${esc(st.partner)}</h2><p class="muted">Offered items leave your pack until the trade finishes or is cancelled. Changing an offer clears both confirmations.</p><div class="bcols"><div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">You offer ${st.youOk?'· confirmed ✓':''}</b></div><div class="list">${list(st.you,1)}</div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">Your pack</b></div><div class="list">${offerRows||'<p class="muted">Nothing to offer.</p>'}</div></div><div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">${esc(st.partner)} offers ${st.themOk?'· confirmed ✓':''}</b></div><div class="list">${list(st.them,0)}</div></div></div><div class="row"><button data-tconfirm="1" class="sel" ${st.youOk||held?'disabled':''}>${st.youOk?'Waiting for '+esc(st.partner)+'…':held?'Offer changed, check it…':'Confirm trade'}</button><button data-tcancel="1">Cancel trade</button></div>`,()=>{
   box.querySelectorAll('[data-toffer]').forEach(b=>b.onclick=()=>NET.trade('offer',{slot:+b.dataset.toffer,qty:1}));
   box.querySelectorAll('[data-tofferall]').forEach(b=>b.onclick=()=>{const s=S.inv[+b.dataset.tofferall];if(s)NET.trade('offer',{slot:+b.dataset.tofferall,qty:s.n})});
   box.querySelectorAll('[data-trem]').forEach(b=>b.onclick=()=>NET.trade('remove',{index:+b.dataset.trem}));
@@ -2687,10 +2690,10 @@ function overlayRest(now,ex,ey,py){
   og.font='700 12px Manrope,system-ui';
   fair.labels(og);
   /* someone who may attack you where you both stand gets a red plate */
-  const plate=(at,name,lvl,foe)=>{const p=keepClear(at,Math.max(og.measureText(name).width,54)+12,10,20);if(foe){const w=Math.max(og.measureText(name).width,54)+12;og.fillStyle='rgba(96,8,4,.86)';og.strokeStyle='#ff5a44';og.lineWidth=1.5;og.beginPath();og.roundRect(p[0]-w/2,p[1]-9,w,28,6);og.fill();og.stroke()}
-    og.lineWidth=3;og.strokeStyle='#000c';og.strokeText(name,p[0],p[1]);og.fillStyle=foe?'#ffd2c8':'#eaf6ff';og.fillText(name,p[0],p[1]);og.font='700 10px Manrope,system-ui';const lt=`Level ${lvl}`;og.strokeText(lt,p[0],p[1]+12);og.fillStyle=foe?'#ff8a72':'#ffd24a';og.fillText(lt,p[0],p[1]+12);og.font='700 12px Manrope,system-ui'};
-  for(const r of remotes.values()){const rx=r.rx??r.x,ry=r.ry??r.y;if(Math.abs(rx-ex)+Math.abs(ry-ey)>40)continue;const p=proj(rx+.5,gh(rx,ry)+2.15+(beasts.mounted(r.id)?.35:0),ry+.5);if(!p)continue;plate(p,r.name,r.clvl??3,attackable(r));if(r.bubble){if(now<r.bubble.until)drawBubble([p[0],p[1]-14],r.bubble.text);else r.bubble=null}}
-  if(myName){const p=proj(ex+.5,py+2.15+(beasts.mounted(myId)?.35:0),ey+.5);if(p)plate(p,myName,cmb())}
+  const plate=(at,name,lvl,foe,staff)=>{const nw=nameWidth(og,name,staff),p=keepClear(at,Math.max(nw,54)+12,10,20);if(foe){const w=Math.max(nw,54)+12;og.fillStyle='rgba(96,8,4,.86)';og.strokeStyle='#ff5a44';og.lineWidth=1.5;og.beginPath();og.roundRect(p[0]-w/2,p[1]-9,w,28,6);og.fill();og.stroke()}
+    og.lineWidth=3;og.strokeStyle='#000c';og.fillStyle=foe?'#ffd2c8':'#eaf6ff';drawName(og,p[0],p[1],name,staff);og.font='700 10px Manrope,system-ui';const lt=`Level ${lvl}`;og.strokeText(lt,p[0],p[1]+12);og.fillStyle=foe?'#ff8a72':'#ffd24a';og.fillText(lt,p[0],p[1]+12);og.font='700 12px Manrope,system-ui'};
+  for(const r of remotes.values()){const rx=r.rx??r.x,ry=r.ry??r.y;if(Math.abs(rx-ex)+Math.abs(ry-ey)>40)continue;const p=proj(rx+.5,gh(rx,ry)+2.15+(beasts.mounted(r.id)?.35:0),ry+.5);if(!p)continue;plate(p,r.name,r.clvl??3,attackable(r),r.staff);if(r.bubble){if(now<r.bubble.until)drawBubble([p[0],p[1]-14],r.bubble.text);else r.bubble=null}}
+  if(myName){const p=proj(ex+.5,py+2.15+(beasts.mounted(myId)?.35:0),ey+.5);if(p)plate(p,myName,cmb(),false,NET.online?myRole:null)}
   if(myBubble){if(now<myBubble.until){const p=proj(ex+.5,py+2.35,ey+.5);if(p)drawBubble(p,myBubble.text)}else myBubble=null}
   og.font='600 12px Manrope,system-ui';
   for(const n of npcList){const mm=millers.find(m=>m.i===n.i);const x=n.i%W,y=(n.i/W)|0;const px=mm?mm.g.position.x-.5:x,py=mm?mm.g.position.z-.5:y;if(cheb(px,py,P.x,P.y)>9)continue;const r=roofAt(x,y);if(r&&r.fade<.5)continue;const p=mm?proj(mm.g.position.x,mm.g.position.y+2,mm.g.position.z):proj(x+.5,gh(x,y)+2,y+.5);if(!p)continue;
@@ -2784,7 +2787,7 @@ function openCtx(t,cx,cy){const r=$('view').getBoundingClientRect(),o=[];
   const lying=[...grounds].filter(([,g])=>g.x===t.tx&&g.y===t.ty).sort((a,b)=>a[1].hidden-b[1].hidden).slice(0,6);
   for(const[gid,g]of lying)o.push([`Take <span class="ob">${esc(I[g.k].n)}</span>${g.q>1?' ×'+g.q:''}${g.hidden?' <small>(filtered)</small>':''}`,()=>{if(cheb(P.x,P.y,t.tx,t.ty)<=1)takeGround(gid);else{walkTo(t.tx,t.ty);pendingPick={x:t.tx,y:t.ty,gid}}}]);
   for(const[,g]of lying.slice(0,1))o.push([`Examine <span class="ob">${esc(I[g.k].n)}</span>`,()=>msg(examine({id:g.k,n:g.q}))]);
-  if(t.rp){const at=[`Attack <span class="np">${esc(t.rp.name)}</span>`,()=>duel(t.rp)],look=[`Inspect <span class="np">${esc(t.rp.name)}</span>`,()=>inspect(t.rp)];o.push(...(attackable(t.rp)?[at,look]:[look,at]),...magicUI.menu(t.rp));if(NET.online)o.push([`Trade with <span class="np">${esc(t.rp.name)}</span>`,()=>{NET.trade('request',{target:t.rp.id})}],[`Report <span class="np">${esc(t.rp.name)}</span>`,()=>reportPlayer(t.rp.name,t.rp.id)],[`${muted.has(t.rp.name.toLowerCase())?'Unmute':'Mute'} <span class="np">${esc(t.rp.name)}</span>`,()=>setMute(t.rp.name,!muted.has(t.rp.name.toLowerCase()))]);if(NET.online&&count('revel_cracker'))o.splice(o.length-1,0,[`Pull a cracker with <span class="np">${esc(t.rp.name)}</span>`,()=>revel.offer(t.rp.id,'revel_cracker')]);if(NET.online&&count('yule_cracker'))o.splice(o.length-1,0,[`Pull a Yuletide Cracker with <span class="np">${esc(t.rp.name)}</span>`,()=>revel.offer(t.rp.id,'yule_cracker')]);if(fair.open&&count('snowball_sack'))o.splice(o.length-1,0,[`Pelt <span class="np">${esc(t.rp.name)}</span> with a snowball`,()=>NET.fair('throw',{target:t.rp.id})])}
+  if(t.rp){const at=[`Attack <span class="np">${badgeHTML(t.rp.staff)}${esc(t.rp.name)}</span>`,()=>duel(t.rp)],look=[`Inspect <span class="np">${badgeHTML(t.rp.staff)}${esc(t.rp.name)}</span>`,()=>inspect(t.rp)];o.push(...(attackable(t.rp)?[at,look]:[look,at]),...magicUI.menu(t.rp));if(NET.online)o.push([`Trade with <span class="np">${badgeHTML(t.rp.staff)}${esc(t.rp.name)}</span>`,()=>{NET.trade('request',{target:t.rp.id})}],[`Report <span class="np">${badgeHTML(t.rp.staff)}${esc(t.rp.name)}</span>`,()=>reportPlayer(t.rp.name,t.rp.id)],[`${muted.has(t.rp.name.toLowerCase())?'Unmute':'Mute'} <span class="np">${badgeHTML(t.rp.staff)}${esc(t.rp.name)}</span>`,()=>setMute(t.rp.name,!muted.has(t.rp.name.toLowerCase()))]);if(NET.online&&count('revel_cracker'))o.splice(o.length-1,0,[`Pull a cracker with <span class="np">${badgeHTML(t.rp.staff)}${esc(t.rp.name)}</span>`,()=>revel.offer(t.rp.id,'revel_cracker')]);if(NET.online&&count('yule_cracker'))o.splice(o.length-1,0,[`Pull a Yuletide Cracker with <span class="np">${badgeHTML(t.rp.staff)}${esc(t.rp.name)}</span>`,()=>revel.offer(t.rp.id,'yule_cracker')]);if(fair.open&&count('snowball_sack'))o.splice(o.length-1,0,[`Pelt <span class="np">${badgeHTML(t.rp.staff)}${esc(t.rp.name)}</span> with a snowball`,()=>NET.fair('throw',{target:t.rp.id})])}
   else if(t.m){const d=MD[t.m.k];o.push(...beasts.monsterMenu(t.m.srv,t.m.k),[`Attack <span class="mo">${esc(d.n)}</span> (level ${d.lvl})`,()=>doMon(t.m)],[`Examine <span class="mo">${esc(d.n)}</span>`,()=>msg(beasts.examine(t.m.k)||MEX[t.m.k]||BOSS_LOOK[t.m.k]?.text)])}
   else if(t.o){const nm=t.o.t==='npc'?`<span class="np">${esc(npcName(t.o))}</span>`:`<span class="ob">${esc(label(t.o))}</span>`;o.push([t.o.t==='npc'?`Talk to ${nm}`:nm,()=>{setHint(label(t.o));interact(t.tx,t.ty,t.o)}],[`Examine`,()=>msg(t.o.t==='sanct'?SANCTX[t.o.k]||'Old stone.':t.o.t==='npc'?`${npcName(t.o)}, a resident of ${t.o.home||'Hollowmere'}.`:(t.o.t==='revel'?REVEX[t.o.k]:t.o.t==='works'?unlockMap.get(t.o.k)?.examine:OEX[t.o.t])||'Nothing interesting.')])}
   if(doorAt.has(id(t.tx,t.ty)))o.push([`Open the ${doorAt.get(id(t.tx,t.ty)).gate?'gate':'door'}`,()=>doorWalk(doorAt.get(id(t.tx,t.ty)))]);
@@ -3069,14 +3072,16 @@ function attackable(r){return deepwildCanFight(cmb(),S.danger?S.deepLevel:0,r.cl
 function inspect(r){
   const held=heldBy(r.eq||[]),rows=EQ8.map((sl,i)=>{const k=r.eq?.[i];if(i===6&&held)return`<div class="li held"><img src="${icon(r.eq[0])}" alt=""><span>${EQ8N[sl]}</span><b class="muted">${esc(held.short)}</b></div>`;return k?`<div class="li"><img src="${icon(k)}" alt=""><span>${EQ8N[sl]}</span><b>${esc(ensureItem(k).n)}</b></div>`:''}).join('');
   const risk=attackable(r)?'<p style="color:#ff8a72"><b>Can attack you, and you them.</b></p>':S.danger&&deepwildLevel(world,r.x,r.y)?'<p class="muted">Too far from your combat level to fight here.</p>':'';
-  dialog(`<h2>${esc(r.name)}</h2>
+  dialog(`<h2>${badgeHTML(r.staff)}${esc(r.name)}</h2>
     <p>Combat level <b>${r.clvl??3}</b></p>${risk}<h3 class="admsec">Wearing</h3><div class="list">${rows||'<p class="muted">Nothing worth naming.</p>'}</div>
     ${NET.online?'<div class="row"><button id="insp-report" style="min-height:44px">Report player</button></div>':''}`,()=>{const b=$('insp-report');if(b)b.onclick=()=>{closeDlg();reportPlayer(r.name,r.id)}})}
+/* The badge for somebody in view, by their id. */
+function staffBadge(id){return badgeHTML(remotes.get(id)?.staff)}
 /* Reporting. The server takes the evidence from its own record; only a reason and note are sent. */
 function reportPlayer(name,accountId){openReport({title:`Report ${name}`,send:b=>NET.authed('POST','/reports',{...(accountId?{accountId}:{name}),...b})})}
 function reportPost(post,author){openReport({title:`Report a post by ${author}`,send:b=>NET.authed('POST',`/forum/posts/${post}/report`,b)})}
 $('chatlog').addEventListener('click',e=>{const b=e.target.closest('[data-who]');if(!b||!NET.online)return;const name=b.dataset.who,near=[...remotes.values()].find(r=>r.name===name);
-  showSheet({n:name},[...(near?[['Inspect',()=>inspect(near)]]:[]),['Report',()=>reportPlayer(name,near?.id)],['Cancel',()=>{}]])});
+  showSheet({n:name,staff:near?.staff},[...(near?[['Inspect',()=>inspect(near)]]:[]),['Report',()=>reportPlayer(name,near?.id)],['Cancel',()=>{}]])});
 function duel(rp){if(!S.danger){setHint(rp.name);msg(`You can only fight other players in the Deepwild.`);return walkTo(rp.x,rp.y)}setHint(`Attack ${rp.name}`);P.act=null;P.path=[];NET.attack(rp.id);marks.push({x:rp.x,y:rp.y,t:performance.now(),c:'#ff5c5c'})}
 function onGame(p){
   if(revel.packet(p))return;
@@ -3174,7 +3179,8 @@ const handlers={game:onGame,
     if(pendingPick&&cheb(P.x,P.y,pendingPick.x,pendingPick.y)<=1){const g=grounds.has(pendingPick.gid)?pendingPick.gid:groundAt(pendingPick.x,pendingPick.y);pendingPick=null;if(g!==null)NET.pickup(g)}
     for(const m of mons)if(!movedNow.has(m)){m.px=m.x;m.py=m.y}movedNow.clear();
     tick();P.px=ox;P.py=oy;remoteTick(t);revel.tick();lastTick=performance.now();syncObjs()},
-  chat(from,ch,text){if(ch!=='system'&&muted.has(from.toLowerCase()))return;msg(`${ch==='global'?'[World] ':''}${from}: ${text}`,'chat',ch!=='system'&&from!==myName?from:'');if(ch!=='system')setBubble(from,text)},
+  staff(id,role){if(id===myId){myRole=role||'player';return}const r=remotes.get(id);if(r)r.staff=role},
+  chat(from,ch,text,staff){if(ch!=='system'&&muted.has(from.toLowerCase()))return;const pre=ch==='global'?'[World] ':'';msg(`${pre}${from}: ${text}`,'chat',ch!=='system'&&from!==myName?from:'',staff?{role:staff,at:pre.length}:null);if(ch!=='system')setBubble(from,text)},
   error(code,m){if(code==='cannot_move'){P.path=[];P.act=null}msg(m,'bad')},
   closed(r){lostVeil(r==='reconnecting');if(r!=='reconnecting'){inSession=false;fair.reset();magicUI.reset()}workScene.clear();closeForum();closeReport();watchReports(false);$('netst').textContent=r==='reconnecting'?'Retrying…':'Offline';$('netst').className=r==='reconnecting'?'wait':'';const ab=$('adminbtn');if(ab)ab.style.display='none';myBubble=null;const ls=$('lsrv');if(ls){ls.className='srv';ls.querySelector('b').textContent=r==='reconnecting'?'Reconnecting':'Offline'}if(r!=='reconnecting'){$('chatin').hidden=true;for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();goOfflineMons();emotes.reset();beltUI.reset();deedsUI.reset();keptIds.clear();loot.load(null);S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');syncObjs();try{load(JSON.parse(blank));load(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){}render();const why=LOST[r];if(why){closeDlg();msg(why,'bad');loginView('login',why)}}}};
 /* Said on the start screen, so that a lost session can never be mistaken for the game going on. */
@@ -3204,7 +3210,7 @@ $('fclose').onclick=closeForum;$('fback').onclick=()=>forumBoards();
 const fPostBox=(label)=>NET.hasSession()?`<textarea id="ftext" maxlength="2000" placeholder="Write as ${esc(myName||'your character')}…"></textarea><div class="row"><button id="fpost" class="sel">${label}</button><span class="fnote" id="fnote"></span></div>`:`<p class="fnote">You are reading as a guest. <button id="flogin" class="lnk">Log in with your game account</button> to post — the forum uses the same login as the game.</p>`;
 function fBindLogin(){const b=$('flogin');if(b)b.onclick=()=>{closeForum();loginView('login')}}
 async function forumBoards(){$('ftitle').textContent='Forum';$('fback').hidden=true;const b=$('fbody');b.innerHTML='<p class="fnote">Loading…</p>';
-  try{const d=await NET.forumGet('/boards');b.innerHTML=d.boards.map(x=>`<button class="frow" data-b="${x.id}"><span class="ft">${esc(x.name)}</span><span>${esc(x.desc)}</span><span class="fm">${x.threads} thread${x.threads===1?'':'s'}${x.latest?` · latest “${esc(x.latest.title)}” by ${esc(x.latest.authorName)}`:''}</span></button>`).join('');
+  try{const d=await NET.forumGet('/boards');b.innerHTML=d.boards.map(x=>`<button class="frow" data-b="${x.id}"><span class="ft">${esc(x.name)}</span><span>${esc(x.desc)}</span><span class="fm">${x.threads} thread${x.threads===1?'':'s'}${x.latest?` · latest “${esc(x.latest.title)}” by ${badgeHTML(x.latest.staff)}${esc(x.latest.authorName)}`:''}</span></button>`).join('');
     b.querySelectorAll('[data-b]').forEach(el=>el.onclick=()=>forumThreads(el.dataset.b,d.boards.find(x=>x.id===el.dataset.b)))}catch(e){b.innerHTML=`<p class="fnote bad">${esc(e.message)}</p>`}}
 async function forumThreads(boardId,board){$('ftitle').textContent=board?board.name:'Board';$('fback').hidden=false;$('fback').onclick=()=>forumBoards();const b=$('fbody');b.innerHTML='<p class="fnote">Loading…</p>';
   try{const url=`/threads?board=${encodeURIComponent(boardId)}&limit=${THREADS_PAGE}`,d=await NET.forumGet(url);
@@ -3212,7 +3218,7 @@ async function forumThreads(boardId,board){$('ftitle').textContent=board?board.n
     b.innerHTML=(NET.hasSession()&&canStart?`<input id="ftitle2" class="ftext" maxlength="80" placeholder="New thread title…">${fPostBox('Start thread')}`:board?.staffPost?'<p class="fnote">Announcements are posted by the Wyrdmere team. You can still reply to them.</p>':fPostBox('Start thread'))+(d.threads.length?'<div id="flist" style="display:flex;flex-direction:column;gap:6px"></div>':'<p class="fnote">No threads yet. Start the first one.</p>');
     if(!NET.hasSession())fBindLogin();
     if(d.threads.length){const list=$('flist');list.onclick=e=>{const el=e.target.closest('[data-t]');if(el)forumThread(+el.dataset.t,boardId,board)};
-      showMore(list,d.threads,!!d.more,THREADS_PAGE,t=>`<button class="frow" data-t="${t.id}"><span class="ft">${esc(t.title)}</span><span class="fm">by ${esc(t.author)} · ${t.posts} post${t.posts===1?'':'s'} · last ${fwhen(t.lastAt)}</span></button>`,async last=>{const p=await NET.forumGet(`${url}&before=${last.id}`);return{rows:p.threads,more:p.more}})}
+      showMore(list,d.threads,!!d.more,THREADS_PAGE,t=>`<button class="frow" data-t="${t.id}"><span class="ft">${esc(t.title)}</span><span class="fm">by ${badgeHTML(t.staff)}${esc(t.author)} · ${t.posts} post${t.posts===1?'':'s'} · last ${fwhen(t.lastAt)}</span></button>`,async last=>{const p=await NET.forumGet(`${url}&before=${last.id}`);return{rows:p.threads,more:p.more}})}
     const pb=$('fpost');if(pb)pb.onclick=async()=>{const note=$('fnote');try{const r=await NET.forumPost('/threads',{board:boardId,title:$('ftitle2').value,body:$('ftext').value});forumThread(r.id,boardId,board)}catch(e){note.textContent=e.message;note.classList.add('bad')}}}
   catch(e){b.innerHTML=`<p class="fnote bad">${esc(e.message)}</p>`}}
 /* toEnd follows every page, so that a reply just posted is on screen. */
@@ -3220,7 +3226,7 @@ async function forumThread(id,boardId,board,toEnd,focus){$('fback').hidden=false
   try{const url=`/threads/${id}?limit=${toEnd?200:POSTS_PAGE}`,after=async last=>{const p=await NET.forumGet(`${url}&after=${last.id}`);return{rows:p.posts,more:p.more}},d=await NET.forumGet(url);$('ftitle').textContent=d.thread.title;
     while(toEnd&&d.more&&d.posts.length){const p=await after(d.posts[d.posts.length-1]);d.posts.push(...p.rows);d.more=!!p.more&&p.rows.length>0}
     b.innerHTML='<div id="flist" style="display:flex;flex-direction:column;gap:6px"></div>'+fPostBox('Reply');
-    showMore($('flist'),d.posts,!!d.more,POSTS_PAGE,p=>`<div class="fpost" data-post="${p.id}"><div class="fh"><b>${esc(p.author)}</b><span>${fwhen(p.at)}</span></div><p>${esc(p.body)}</p>${NET.online&&NET.hasSession()&&p.author.toLowerCase()!==myName.toLowerCase()?`<div class="fa"><button type="button" class="freport" data-report="${p.id}" data-by="${esc(p.author)}" aria-label="Report this post by ${esc(p.author)}">Report</button></div>`:''}</div>`,after,toEnd);
+    showMore($('flist'),d.posts,!!d.more,POSTS_PAGE,p=>`<div class="fpost" data-post="${p.id}"><div class="fh"><b>${badgeHTML(p.staff)}${esc(p.author)}</b><span>${fwhen(p.at)}</span></div><p>${esc(p.body)}</p>${NET.online&&NET.hasSession()&&p.author.toLowerCase()!==myName.toLowerCase()?`<div class="fa"><button type="button" class="freport" data-report="${p.id}" data-by="${esc(p.author)}" aria-label="Report this post by ${esc(p.author)}">Report</button></div>`:''}</div>`,after,toEnd);
     $('flist').onclick=e=>{const r=e.target.closest('[data-report]');if(r)reportPost(+r.dataset.report,r.dataset.by)};
     if(focus){const el=$('flist').querySelector(`[data-post="${focus}"]`);if(el){el.classList.add('found');el.scrollIntoView({block:'center'})}}
     else if(toEnd)$('flist').lastElementChild?.scrollIntoView({block:'nearest'});
@@ -3274,7 +3280,6 @@ function loginView(view,note){const L=$('login');L.classList.add('open');soundBu
     'do-reset':async()=>{await NET.resetPassword(new URLSearchParams(location.search).get('token')||'',$('np').value);history.replaceState(null,'','/play');loginView('login','Password changed. Log in with your new password.')}};
   fitLogin();
   const fm=$('lform');fm.onsubmit=e=>{e.preventDefault();run(act[fm.dataset.go],$(fm.dataset.go))}}
-$('netst').onclick=()=>{if(!NET.online)loginView('start');else if(confirmLogout())0};
 function confirmLogout(){dialog('<h2>Log out?</h2><p>Your character is saved on the server.</p><div class="row"><button id="lo" class="sel">Log out</button></div>',()=>{$('lo').onclick=async()=>{await NET.logout();closeDlg();loginView('start','Logged out.')}})}
 (async()=>{const q=new URLSearchParams(location.search),tok=q.get('token');
   if(tok&&location.pathname.endsWith('/verify')){try{await NET.verify(tok);loginView('login','Email confirmed. You can log in now.')}catch(e){loginView('login',e.message)}history.replaceState(null,'','/play');return}

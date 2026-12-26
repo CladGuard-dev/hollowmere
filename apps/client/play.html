@@ -50,7 +50,7 @@ h1,h2,h3{font-family:Cinzel,system-ui,sans-serif;margin:0;line-height:1.05}
 #chat{position:absolute;left:10px;bottom:10px;width:min(460px,calc(100% - 20px));border-radius:10px;overflow:hidden;font-size:13px;border:2px solid var(--brass2)}
 #chat .bar2{display:flex;gap:4px;padding:4px 6px}
 #chat .bar2 button{min-height:26px;padding:1px 10px;font:700 12px Manrope;border-radius:6px;background:#1d140d;border-color:var(--brass2);color:var(--ink2)}
-#chat .bar2 button{white-space:nowrap}#netst{flex-shrink:0}
+#chat .bar2 button{white-space:nowrap}#netst{flex-shrink:0;display:inline-block;line-height:22px}#netst:not(.wait){display:none}
 .ico{width:15px;height:15px;vertical-align:-3px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .vol{display:grid;grid-template-columns:5.5em 1fr 3em;align-items:center;gap:8px;min-height:40px}.vol input{width:100%;min-height:32px;accent-color:var(--brass)}.vol output{text-align:right}
 #chat .bar2 button.on{background:var(--brass);color:#22160a}
@@ -108,7 +108,7 @@ h1,h2,h3{font-family:Cinzel,system-ui,sans-serif;margin:0;line-height:1.05}
 .doll .slot i{font-size:11px!important;color:#c3ad85!important}
 #lost{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:20px;background:#060505a8;text-align:center}#lost[hidden]{display:none}#lost .wood{max-width:320px;padding:16px 18px;border-radius:12px;border:2px solid var(--brass2)}#lost b{font:700 20px Cinzel,serif;color:var(--brass)}#lost p{margin:8px 0 0}
 #netst{min-height:26px;padding:1px 10px;font:700 12px Manrope;border-radius:6px;background:#3a1a14;border:1px solid #7a3a2a;color:#ffb0a0}
-#netst.on{background:#14321c;border-color:#2f7a44;color:#a8f0b8}#netst.wait{background:#3a3214;color:#f0d890}
+#netst.wait{background:#3a3214;color:#f0d890}
 #wclock{font:700 12px Manrope;color:var(--ink2);padding:2px 2px;min-width:36px;text-align:center}
 body.deepwild #view::after{content:'';position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 80px rgba(120,14,8,var(--dw,.3));z-index:3}
 #side{display:flex;min-height:0}
@@ -210,7 +210,7 @@ input[type=checkbox]{appearance:none;flex:none;width:24px;height:24px;margin:0;b
     <div id="track"></div>
     <div id="intro"></div>
     <div id="xpd"></div>
-    <div id="chat" class="wood"><div class="bar2"><button id="netst" title="Connection">Offline</button><span id="wclock" title="World time">--:--</span><button data-f="all" class="on">All</button><button data-f="game">Game</button><button data-f="loot">Loot</button><button data-f="min" style="margin-left:auto" aria-label="Resize chat">▾</button></div><div id="chatlog"></div><input id="chatin" hidden maxlength="120" placeholder="Say something (start with /g for world chat)" aria-label="Chat message"></div>
+    <div id="chat" class="wood"><div class="bar2"><span id="netst" role="status" title="Connection">Offline</span><span id="wclock" title="World time">--:--</span><button data-f="all" class="on">All</button><button data-f="game">Game</button><button data-f="loot">Loot</button><button data-f="min" style="margin-left:auto" aria-label="Resize chat">▾</button></div><div id="chatlog"></div><input id="chatin" hidden maxlength="120" placeholder="Say something (start with /g for world chat)" aria-label="Chat message"></div>
     <div id="load"><div class="ldin"><img class="llogo" src="/site/logo.webp" width="661" height="298" alt="Wyrdmere"><div class="lframe"><div class="ldgem" aria-hidden="true">◆</div><p role="status">Building the world…</p></div></div></div>
     <div id="ctx"></div>
     <div id="login">
