@@ -7,7 +7,10 @@ import { lamplit } from '../gfx.js';
 const FILES = import.meta.glob('./rigged/*.glb', { eager: true, query: '?url', import: 'default' });
 const URLS = Object.fromEntries(Object.entries(FILES).map(([path, url]) => [path.slice('./rigged/'.length, -'.glb'.length), url]));
 
-export const isRigged = (kind) => kind in URLS;
+/* the same beast at another size shares its file, as it shares the code-built shape (creatures.js) */
+const ALIAS = { cellar_rat: ['courtyard_rat', 1.25] };
+const fileOf = (kind) => ALIAS[kind]?.[0] ?? kind;
+export const isRigged = (kind) => fileOf(kind) in URLS;
 
 const ready = new Map(), loading = new Map();
 let loader = null;
@@ -42,7 +45,8 @@ function thin(full) {
   full.userData.light = light;
 }
 
-export function load(kind) {
+export function load(wanted) {
+  const kind = fileOf(wanted);
   let p = loading.get(kind);
   if (p) return p;
   loader ||= new THREE.GLTFLoader();
@@ -64,7 +68,7 @@ export function load(kind) {
   return p;
 }
 
-const ONCE = { attack: true, die: true };
+const ONCE = { attack: true, attack2: true, hurt: true, die: true };
 
 /** One monster's bones and clips. */
 function animate(root, clips) {
@@ -76,7 +80,7 @@ function animate(root, clips) {
   }
   const meshes = [];
   root.traverse((o) => { if (o.isMesh) meshes.push([o, o.geometry, o.geometry.userData.light ?? o.geometry]); });
-  let now = null, struck = 0, fine = true, owed = 0, turn = Math.floor(Math.random() * 3);
+  let now = null, struck = 0, stung = 0, blows = 0, fine = true, owed = 0, turn = Math.floor(Math.random() * 3);
   function play(name, fade = 0.18) {
     if (now === name) return;
     const next = actions[name], last = actions[now];
@@ -87,14 +91,23 @@ function animate(root, clips) {
   play('idle', 0);
   mixer.update(Math.random() * actions.idle.getClip().duration); /* so a pack never breathes in step */
   return {
-    /** s: {dead, moving, winding, attacked: the time of its last blow} */
+    /** s: {dead, moving, winding, attacked: the time of its last blow, hurt: when yours last reached it} */
     update(dt, s) {
       if (s.dead) play('die', 0.08);
       else {
         if (now === 'die') { mixer.stopAllAction(); now = null; play('idle', 0); }
-        if (s.attacked && s.attacked !== struck) { struck = s.attacked; if (now === 'attack') now = null; play('attack', 0.08); }
+        const busy = (now === 'attack' || now === 'attack2' || now === 'hurt') && actions[now].isRunning();
+        const flinch = s.hurt && s.hurt !== stung;
+        if (flinch) stung = s.hurt;
+        if (s.attacked && s.attacked !== struck) {
+          struck = s.attacked;
+          const blow = actions.attack2 && ++blows % 2 === 0 ? 'attack2' : 'attack';
+          if (now === blow) now = null;
+          play(blow, 0.06);
+        }
         else if (s.winding) play('wind', 0.25);
-        else if (now !== 'attack' || !actions.attack.isRunning()) play(s.moving ? 'walk' : 'idle');
+        else if (flinch && actions.hurt && (!busy || now === 'hurt')) { if (now === 'hurt') now = null; play('hurt', 0.05); }
+        else if (!busy) play(s.moving ? 'walk' : 'idle');
       }
       /* one that is not in full detail moves its bones every third frame, for all the time since */
       owed += dt;
@@ -122,6 +135,7 @@ export function riggedCreature(kind, standIn, changed) {
     if (gone) return;
     const body = THREE.SkeletonUtils.clone(gltf.scene);
     const owner = g.userData.m;
+    body.scale.multiplyScalar(ALIAS[kind]?.[1] ?? 1);
     body.traverse((o) => { o.userData.m = owner; if (o.isSkinnedMesh) skin = o.skeleton; });
     for (const k of Object.keys(r)) if (k !== 'g') delete r[k];
     g.clear();
@@ -132,7 +146,7 @@ export function riggedCreature(kind, standIn, changed) {
   /* each monster has its own bone texture on the graphics card; the shape and paint are shared */
   function release() { gone = true; r.rig?.stop(); skin?.dispose(); }
   r.release = release;
-  if (ready.has(kind)) put(ready.get(kind));
+  if (ready.has(fileOf(kind))) put(ready.get(fileOf(kind)));
   else {
     const { g: temp, ...parts } = standIn();
     Object.assign(r, parts);

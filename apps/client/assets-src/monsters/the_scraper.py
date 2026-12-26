@@ -3,6 +3,7 @@ import math
 
 import numpy as np
 
+import moves
 from kit import Model, keys, sheet, tube, unit, v, wave
 
 
@@ -286,19 +287,6 @@ def model():
         fidget(pose, t, 2.0)
         return pose
 
-    def attack(t):
-        up = keys(t, (0, 0), (0.34, 1), (0.52, 0.0), (1, 0))
-        cut = keys(t, (0, 0), (0.34, 0), (0.52, 1), (0.7, 0.85), (1, 0))
-        pose = {'@root': (0, 0, 0.3 * cut), 'spine': (-0.14 * up + 0.3 * cut, 0, 0), 'chest': (-0.18 * up + 0.24 * cut, 0, 0),
-                'neck': (-0.2 * up - 0.3 * cut, 0, 0), 'head': (-0.15 * cut, 0, 0.25 * up), 'frame': (0.14 * up - 0.16 * cut, 0, 0),
-                'thighL': (-0.4 * cut, 0, 0), 'shinL': (0.45 * cut, 0, 0), 'thighR': (0.15 * cut, 0, 0)}
-        for s, side in ((-1, 'L'), (1, 'R')):
-            pose[f'armU{side}'] = (-1.7 * up - 0.75 * cut, -s * 0.45 * cut, s * (0.35 * up - 0.2 * cut))
-            pose[f'armL{side}'] = (-0.55 * up - 0.1 * cut, -s * 0.3 * cut, 0)
-            pose[f'hand{side}'] = (-0.3 * up + 0.35 * cut, 0, 0)
-        fidget(pose, t, 2.0, 0.3 * cut)
-        return pose
-
     def wind(t):
         shake = wave(t, 4)
         pose = {'spine': (-0.16, 0, 0), 'chest': (-0.2, 0, 0.012 * shake), 'neck': (-0.1, 0, 0), 'head': (0.12, 0, 0.1 * wave(t, 2)), 'frame': (0.14, 0, 0.02 * shake)}
@@ -324,9 +312,9 @@ def model():
         fidget(pose, t * (1 - t), 4.0, 0.2 * knees)
         return pose
 
+    moves.biped(m, 'claw', heavy=1.15)
     m.clip('idle', 4.2, idle, frames=28)
     m.clip('walk', 1.5, walk, frames=24)
-    m.clip('attack', 0.9, attack, frames=20)
     m.clip('wind', 0.8, wind, frames=12)
     m.clip('die', 0.9, die)
     return m

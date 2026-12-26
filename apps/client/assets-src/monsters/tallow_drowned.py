@@ -3,6 +3,7 @@ import math
 
 import numpy as np
 
+import moves
 from kit import Model, keys, sheet, tube, v, wave
 
 
@@ -183,14 +184,6 @@ def model():
         arms(pose, (0.34 * wave(t, 1, 0.5), 0, -0.06), (0.16 * wave(t, 1, -0.12), 0, 0.06), -0.3, -0.12)
         return pose
 
-    def attack(t):
-        up = keys(t, (0, 0), (0.36, 1), (0.55, 0.1), (1, 0))
-        down = keys(t, (0, 0), (0.36, 0), (0.55, 1), (0.72, 0.8), (1, 0))
-        pose = {'@root': (0, 0, 0.2 * down), 'spine': (-0.18 * up + 0.3 * down, 0.3 * up - 0.3 * down, 0), 'chest': (-0.12 * up + 0.2 * down, 0, 0),
-                'head': (-0.15 * up - 0.1 * down, 0, 0.12), 'jaw': (0.5 * max(up, down), 0, 0), 'thighL': (-0.3 * down, 0, 0), 'shinL': (0.3 * down, 0, 0)}
-        arms(pose, (-0.6 * up + 0.3 * down, 0, -0.1), (-2.55 * up - 0.95 * down, 0, 0.18 * up), -0.4 * up, -0.55 * up)
-        return pose
-
     def wind(t):
         pose = {'spine': (-0.16, 0.25, 0), 'chest': (-0.14, 0, 0), 'head': (-0.16, 0, 0.1 + 0.04 * wave(t, 3)), 'jaw': (0.55, 0, 0)}
         arms(pose, (-1.5, 0, -0.45), (-2.5, 0, 0.45), -0.5, -0.45)
@@ -206,9 +199,9 @@ def model():
         arms(pose, (-1.8 * fall, 0, -0.35 * fall), (-1.5 * fall, 0, 0.45 * fall), -0.3 * knees, -0.3 * knees)
         return pose
 
+    moves.biped(m, 'claw', heavy=1.05)
     m.clip('idle', 3.4, idle)
     m.clip('walk', 1.25, walk, frames=20)
-    m.clip('attack', 0.78, attack)
     m.clip('wind', 0.6, wind, frames=8)
     m.clip('die', 0.88, die)
     return m

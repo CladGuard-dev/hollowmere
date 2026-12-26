@@ -196,6 +196,8 @@ class Model:
         self.clips = []
         self.crisp = False   # hard-edged paint: clothes, wounds and wax read apart, with a dark line between
         self.far = 0.25      # share of the triangles kept for crowds and distance
+        self.size = 1.0      # the finished monster is scaled by this, so big ones are sculpted at the same detail
+        self.height = None    # or give the height it should stand in the game, and size follows
         self.rng = np.random.default_rng(seed)
 
     # -- description
@@ -255,7 +257,7 @@ class Model:
 
     def clip(self, name, seconds, fn, frames=16):
         """fn(t in 0..1) -> {bone: (rx, ry, rz)} and, under '@bone', an offset in units."""
-        self.clips.append((name, seconds, frames, fn))
+        self.clips = [c for c in self.clips if c[0] != name] + [(name, seconds, frames, fn)]
 
     # -- sculpting
     def _field(self):
@@ -385,6 +387,8 @@ class Model:
             V.append(hv), F.append(hf + off), N.append(own), BW.append(w), MW.append(m), ED.append(he), SOFT.append(np.zeros(len(hv)))
             off += len(hv)
         V, F, N, BW, MW, ED, SOFT = (np.concatenate(x) for x in (V, F, N, BW, MW, ED, SOFT))
+        if self.height:
+            self.size = self.height / V[:, 1].max()
 
         # four bones a vertex
         top = np.argsort(-BW, 1)[:, :4]
@@ -537,7 +541,7 @@ class Model:
         w8 = np.round(weights * 255).astype(np.int64)
         w8[:, 0] += 255 - w8.sum(1)
         attrs = {
-            'POSITION': accessor(V, np.float32, 5126, 'VEC3', target=34962, minmax=True),
+            'POSITION': accessor(V * self.size, np.float32, 5126, 'VEC3', target=34962, minmax=True),
             'NORMAL': accessor(nb, np.int8, 5120, 'VEC3', True, 34962, stride=4),
             'TEXCOORD_0': accessor(np.round(np.clip(uv, 0, 1) * 65535), np.uint16, 5123, 'VEC2', True, 34962),
             'JOINTS_0': accessor(joints, np.uint8, 5121, 'VEC4', target=34962),
@@ -563,7 +567,7 @@ class Model:
         for name in self.order:
             _i, at, parent = self.bones[name]
             base = self.bones[parent][1] if parent else v(0, 0, 0)
-            nodes.append({'name': name, 'translation': (at - base).tolist()})
+            nodes.append({'name': name, 'translation': ((at - base) * self.size).tolist()})
         for i, name in enumerate(self.order):
             parent = self.bones[name][2]
             if parent:
@@ -571,7 +575,7 @@ class Model:
         ibm = []
         for name in self.order:
             m = np.eye(4)
-            m[:3, 3] = -self.bones[name][1]
+            m[:3, 3] = -self.bones[name][1] * self.size
             ibm.append(m.T.reshape(-1))
         ibm = accessor(np.array(ibm), np.float32, 5126, 'MAT4')
         roots = [i for i, n in enumerate(self.order) if not self.bones[n][2]]
@@ -583,13 +587,13 @@ class Model:
             poses = [fn(k / frames) for k in range(frames + 1)]
             times = accessor(np.array([seconds * k / frames for k in range(frames + 1)])[:, None], np.float32, 5126, 'SCALAR', minmax=True)
             samplers, channels = [], []
-            for bone in sorted({b for p in poses for b in p}):
+            for bone in sorted({b for p in poses for b in p if b.lstrip('@') in self.bones}):
                 move = bone.startswith('@')
                 real = bone.lstrip('@')
                 i, at, parent = self.bones[real]
                 if move:
                     base = at - (self.bones[parent][1] if parent else 0)
-                    data = np.array([base + v(p.get(bone, (0, 0, 0))) for p in poses])
+                    data = np.array([base + v(p.get(bone, (0, 0, 0))) for p in poses]) * self.size
                     out = accessor(data, np.float32, 5126, 'VEC3')
                 else:
                     quats = np.array([quat(*p.get(bone, (0, 0, 0))) for p in poses])

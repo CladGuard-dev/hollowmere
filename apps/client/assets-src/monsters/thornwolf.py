@@ -3,6 +3,7 @@ import math
 
 import numpy as np
 
+import moves
 from kit import Model, keys, mirror, sheet, tube, v, wave
 
 
@@ -186,19 +187,6 @@ def model():
             pose[f'foot{side}'] = (-0.45 * lift + 0.15 * swing, 0, 0)
         return pose
 
-    def attack(t):
-        rear = keys(t, (0, 0), (0.28, 1), (0.5, -0.6), (1, 0))
-        bite = keys(t, (0, 0.1), (0.3, 0.85), (0.5, 0.0), (0.7, 0.2), (1, 0.1))
-        lunge = keys(t, (0, 0), (0.28, -0.1), (0.5, 0.26), (1, 0))
-        pose = {'@root': (0, 0, lunge), 'chest': (-0.16 * rear, 0, 0), 'neck': (-0.28 * rear, 0, 0),
-                'head': (-0.22 * rear, 0.12 * keys(t, (0, 0), (0.55, 1), (0.7, -1), (1, 0)), 0), 'jaw': (bite, 0, 0),
-                'tail1': (-0.3 * rear, 0, 0)}
-        for side in 'LR':
-            pose[f'armU{side}'] = (-0.35 * rear, 0, 0)
-            pose[f'armL{side}'] = (0.45 * max(0, rear), 0, 0)
-            pose[f'thigh{side}'] = (0.18 * rear, 0, 0)
-        return pose
-
     def wind(t):
         return {'@root': (0, -0.07, -0.05), 'chest': (0.1, 0, 0), 'neck': (0.2, 0, 0), 'head': (-0.18 + 0.03 * wave(t, 3), 0, 0),
                 'jaw': (0.55, 0, 0), 'armUL': (-0.25, 0, -0.05), 'armUR': (-0.25, 0, 0.05), 'armLL': (0.35, 0, 0), 'armLR': (0.35, 0, 0)}
@@ -215,9 +203,9 @@ def model():
             pose[f'shin{side}'] = (0.3 * sag, 0, 0)
         return pose
 
+    moves.quad(m)
     m.clip('idle', 3.0, idle)
     m.clip('walk', 0.72, walk)
-    m.clip('attack', 0.62, attack)
     m.clip('wind', 0.5, wind, frames=8)
     m.clip('die', 0.85, die)
     return m

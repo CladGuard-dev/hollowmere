@@ -2598,7 +2598,7 @@ function frame(now){
   workScene.update(dt);
   fair.sit();
   layWhips(now);
-  for(const m of mons){const g=m.r.g,dying=m.dead&&m.deadAt&&now-m.deadAt<900;g.visible=(!m.dead||dying)&&m.near!==false;if(!g.visible)continue;const rig=m.r.rig;if(rig)rig.update(dt,{dead:m.dead,moving:m.walker?.moving,winding:m.windUntil>now,attacked:m.lungeT||m.hitAt});if(dying&&rig){g.position.y=gh(m.x,m.y);continue}if(dying){const k=Math.max(0,(now-m.deadAt)/900);g.rotation.z=k*1.4;g.position.y=gh(m.x,m.y)-k*.6;continue}g.rotation.z=0;const w=follow(m,m.walker||(m.walker=makeFollower(m.x,m.y,TICK)),ms),mx=w.x,my=w.y;const lung=m.lungeT&&now-m.lungeT<280?Math.sin((now-m.lungeT)/280*Math.PI)*.16:0;g.position.set(mx+.5+Math.sin(m.rot||0)*lung,gh(mx,my),my+.5+Math.cos(m.rot||0)*lung);const mv=w.moving;
+  for(const m of mons){const g=m.r.g,dying=m.dead&&m.deadAt&&now-m.deadAt<900;g.visible=(!m.dead||dying)&&m.near!==false;if(!g.visible)continue;const rig=m.r.rig;if(rig)rig.update(dt,{dead:m.dead,moving:m.walker?.moving,winding:m.windUntil>now,attacked:m.lungeT||m.hitAt,hurt:(m.hurtAt||m.hitT)<=now?(m.hurtAt||m.hitT):0});if(dying&&rig){g.position.y=gh(m.x,m.y);continue}if(dying){const k=Math.max(0,(now-m.deadAt)/900);g.rotation.z=k*1.4;g.position.y=gh(m.x,m.y)-k*.6;continue}g.rotation.z=0;const w=follow(m,m.walker||(m.walker=makeFollower(m.x,m.y,TICK)),ms),mx=w.x,my=w.y;const lung=m.lungeT&&now-m.lungeT<280?Math.sin((now-m.lungeT)/280*Math.PI)*.16:0;g.position.set(mx+.5+Math.sin(m.rot||0)*lung,gh(mx,my),my+.5+Math.cos(m.rot||0)*lung);const mv=w.moving;
     const tr=m.ag?Math.atan2(P.x-m.x,P.y-m.y):mv?Math.atan2(w.dx,w.dy):m.rot;m.rot=lerpAng(m.rot,tr,.15);g.rotation.y=m.rot;
     const lg=m.hitAt&&now-m.hitAt<300?Math.sin((now-m.hitAt)/300*Math.PI):0;g.position.x+=Math.sin(m.rot)*lg*.28;g.position.z+=Math.cos(m.rot)*lg*.28;const r=m.r,ph=now/110+m.sx;
     if(r.body){r.body.scale.set(1+Math.sin(now/260+m.sx)*.04,1+Math.sin(now/260+m.sx+1.6)*.07,1)}
@@ -2949,7 +2949,9 @@ globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,house
   /* where one kind of creature lives, for timing a crowd of them */
   homesOf:k=>spawned.filter(m=>m.k===k).map(m=>[m.x,m.y]),
   /* creatures at given tiles from you, as the server would add them: for timing a crowd */
-  crowd(k,at){at.forEach(([dx,dy],i)=>srvMonAdd('crowd'+i,k,P.x+dx,P.y+dy,MD[k].hp));cullNow=true},
+  crowd(k,at){MD[k]??={n:k,hp:100,lvl:1};at.forEach(([dx,dy],i)=>srvMonAdd('crowd'+i,k,P.x+dx,P.y+dy,MD[k].hp));cullNow=true},
+  /* one of the crowd strikes, is struck, winds up or falls at frame time `t`: for filming a fight */
+  clash(i,what,t){const m=srvMons.get('crowd'+i);if(what==='face'){m.ag=1;P.dir=pRot=Math.atan2(m.x-P.x,m.y-P.y)}else if(what==='hit')m.lungeT=t;else if(what==='hurt'){m.hitT=t;m.hurtAt=t}else if(what==='wind')m.windUntil=t+700;else if(what==='die'){m.dead=1;m.deadAt=t}},
   /* fetch the sculpted models before judging or timing them */
   models:kinds=>Promise.all(kinds.filter(isRigged).map(loadRigged)),
   lineup(kinds,gap=2,turn=0){kinds.forEach((k,i)=>{const r=monModel({k}),x=P.x+(i-(kinds.length-1)/2)*gap,z=P.y-2;r.g.position.set(x+.5,gh(x+.5,z+.5),z+.5);r.g.rotation.y=turn;scene.add(r.g)})},
@@ -3103,7 +3105,7 @@ function onGame(p){
   if(p.t==='hits'){const now=performance.now();for(const[kind,hid,dmg,left]of p.list){
       const blow=landing.get(kind+':'+hid)?.shift(),at=now+(blow?.land??190);
       if(blow?.fx&&dmg>0){const a=shotPos(...blow.from),b=shotPos(kind===0?0:1,hid);if(a&&b)spells.hit(blow.fx,hitPoint(a,b,_hit),at,Math.atan2(b.x-a.x,b.y-a.y))}
-      if(kind===0){const m=srvMons.get(hid);if(!m)continue;splat(m.x,m.y,dmg,0,at);m.hp=left;m.ag=1;m.hitT=now;if(left<=0){m.dead=1;m.deadAt=at;if(isBoss(m))bossUntil=0;setTimeout(()=>monsterCry(m,true),Math.max(0,at-now))}} /* it falls when the blow gets there */
+      if(kind===0){const m=srvMons.get(hid);if(!m)continue;splat(m.x,m.y,dmg,0,at);m.hp=left;m.ag=1;m.hitT=now;m.hurtAt=at;if(left<=0){m.dead=1;m.deadAt=at;if(isBoss(m))bossUntil=0;setTimeout(()=>monsterCry(m,true),Math.max(0,at-now))}} /* it falls when the blow gets there */
       else if(hid===myId){splat(P.x,P.y,dmg,1,at);P.hitT=at;S.hp=left;dirty=true}else{const r=remotes.get(hid);if(r){splat(r.x,r.y,dmg,1,at);r.hitT=now}}}return}
   if(p.t==='shots'){for(const[fromKind,fromId,toKind,toId,look]of p.list)spawnShot(fromKind,fromId,toKind,toId,look);return}
   if(p.t==='work'){works.tell(p.id===myId?'me':p.id,p.skill?p:null);return}

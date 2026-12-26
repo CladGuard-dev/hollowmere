@@ -21,7 +21,7 @@ if '--sheets' in args:
     i = args.index('--sheets')
     sheets = Path(args[i + 1])
     del args[i:i + 2]
-names = args or sorted(p.stem for p in HERE.glob('*.py') if p.stem not in ('kit', 'build'))
+names = args or sorted(p.stem for p in HERE.glob('*.py') if p.stem not in ('kit', 'build', 'moves', 'bodies'))
 OUT.mkdir(parents=True, exist_ok=True)
 for name in names:
     model = importlib.import_module(name).model()
