@@ -34,7 +34,7 @@ import { NET } from './net.ts';
 import { openReport, closeReport } from './report-ui.js';
 import { badgeHTML } from '@hollowmere/shared/badges';
 import { drawName, nameWidth } from './nametag.js';
-import { openStaffReports } from './staff-reports.js';
+import { makeStaffPanel } from './staff-panel.js';
 import { potionText } from '@hollowmere/game-data';
 import { GD, itemDef, drawGearIcon, hex, wornColours } from './gear-art.js';
 import { makeIconArt } from './icons.js';
@@ -676,7 +676,7 @@ function render(){hud();magicUI?.refresh();$('ptn').textContent=TABN[tab];
   else if(tab==='questsOLD'){const st=(v,d)=>v>=d?'<span class="tag done">Complete</span>':v>0?'<span class="tag go">In progress</span>':'<span class="tag">Not started</span>';
     panel.innerHTML=`<div class="q"><h3>Mabry's Supper ${st(S.q.supper,2)}</h3><p class="muted">${S.q.supper===0?'Speak to Elder Mabry in his house in Hollowmere.':S.q.supper===1?`Bring Mabry 3 cooked pike (${count('pike')}/3) and 5 pine logs (${count('pine')}/5).`:'Mabry ate well. Reward collected.'}</p></div>
     <div class="q"><h3>Ember of the Warden ${st(S.q.ember,2)}</h3><p class="muted">${S.q.supper<2?"Finish Mabry's Supper first.":S.q.ember===0?'Elder Mabry has another request.':S.q.ember===1?(count('ember')?'Bring the ember back to Mabry.':`Defeat the Stone Warden in Warden's Hollow, far to the ${WARDEN?dirName(...WARDEN):'wilds'} of Hollowmere, and take its ember. It is marked on your Map.`):'The Wardenfire blade is yours.'}</p></div>`}
-  else if(tab==='menu'){panel.innerHTML=`<h3 style="color:var(--ink2)">How to play</h3><p class="muted">Tap the ground to walk. Tap trees, rocks, water, monsters and people to use them; you keep working until you stop. Long-press or right-click anything for more options. Drag to turn the camera, pinch or scroll to zoom, and tap the minimap to walk to that spot.</p>
+  else if(tab==='menu'){panel.innerHTML=`${isStaff()?`<div class="row" style="margin:0 0 10px"><button id="staffbtn" class="sel" style="flex:1;min-height:48px">${staffLabel()}</button></div>`:''}<h3 style="color:var(--ink2)">How to play</h3><p class="muted">Tap the ground to walk. Tap trees, rocks, water, monsters and people to use them; you keep working until you stop. Long-press or right-click anything for more options. Drag to turn the camera, pinch or scroll to zoom, and tap the minimap to walk to that spot.</p>
     ${NET.online?'<p class="muted">To report a player, long-press them or tap their name in chat. Forum posts have a Report button.</p>':''}
     <div class="row" style="margin:8px 0"><button id="obelt" style="min-height:44px">Toolbelt</button><button id="oloot" style="min-height:44px">Loot filter</button><button id="omarks" style="min-height:44px">Ground markers</button><label class="row" style="min-height:44px;margin:0"><input type="checkbox" id="oqbar" ${beltUI.shown()?'checked':''} style="width:22px;height:22px"> Quick bar</label></div>
     ${NET.online?`<label class="row" style="min-height:44px;margin:0"><input type="checkbox" id="ocrier" ${crierQuiet?'':'checked'} style="width:22px;height:22px"> Let the town crier call my name</label>`:''}
@@ -685,6 +685,7 @@ function render(){hud();magicUI?.refresh();$('ptn').textContent=TABN[tab];
     <div class="row" style="margin:8px 0"><label style="flex:1">Graphics quality <select id="qsel"><option value="auto">Auto (recommended)</option><option value="high">High — best looking</option><option value="medium">Medium</option><option value="low">Low — fastest</option></select></label></div>
     ${NET.online?`<p class="muted">You are playing online. Your progress saves to your account automatically — there is no save button to press. Log out takes you back to the start screen.</p>`
     :`<div class="row"><button id="sv">Save now</button><button id="rs">Start over</button></div><p class="muted" id="svm">Progress saves in this browser every 15 seconds.</p>`}`;
+    if(isStaff())$('staffbtn').onclick=()=>staffPanel.open();
     $('lk').onclick=()=>openCreate();
     $('obelt').onclick=()=>beltUI.openPanel();$('oloot').onclick=()=>loot.open();$('omarks').onclick=()=>openMarkers();$('oqbar').onchange=e=>beltUI.setBar(e.target.checked);
     const oc=$('ocrier');if(oc)oc.onchange=e=>{crierQuiet=!e.target.checked;NET.crier(crierQuiet)};
@@ -809,55 +810,18 @@ function withdraw(i){const b=S.bank[i];if(NET.online)return NET.bank('withdraw',
 function openShop(){if(NET.online)return msg('Tap a trader to trade.','bad');ctx='shop';const LIST=zone&&zone.type==='city'?SHOP.concat(SHOP_CITY):SHOP;dialog(`<h2>${esc(zone?zone.name:'Hollowmere')} trading post</h2><p class="muted">The trader buys anything at about half of its worth. Tap your items to sell one.</p><div class="bcols"><div class="list">${LIST.map(([k,p],i)=>`<div class="li"><img src="${icon(k)}" alt=""><span>${esc(I[k].n)}</span><button data-buy="${i}">${p} coins</button></div>`).join('')}</div><div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">Your pack</b><span class="muted">${count('coins')} coins</span></div>${packGrid()}</div></div>`,()=>{bindPack();
   box.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>{const[k,p]=LIST[+b.dataset.buy];if(count('coins')<p)return msg("You can't afford that.",'bad');if(!free()&&count('coins')!==p)return msg('Your pack is full.','bad');remove('coins',p);add(k);msg(`You buy a ${I[k].n.toLowerCase()}.`);openShop()})},true)}
 function sell(i){const s=S.inv[i];if(s.id==='coins'||s.id==='ember'||s.id==='letter')return;const p=Math.floor(I[s.id].v*.6);S.inv[i]=null;if(p)add('coins',p);msg(`You sell the ${I[s.id].n.toLowerCase()} for ${p} coins.`);openShop()}
-/* Staff panel and /give popup. The server enforces the staff role on every
-   command; the client only shows these to accounts the welcome packet
+/* Staff panel and /give popup (staff-panel.js). The server enforces the staff role on every
+   call; the client only shows these to accounts the welcome packet
    flagged as moderator or admin. */
-function admCatalogue(){const q=admFind.trim().toLowerCase();return Object.keys(I).filter(k=>!q||I[k].n.toLowerCase().includes(q)||k.includes(q)).sort((a,b)=>I[a].n.localeCompare(I[b].n))}
-function renderAdminList(){const list=$('adm-list');if(!list)return;const keys=admCatalogue(),cap=200;
-  list.innerHTML=(keys.length?keys.slice(0,cap).map(k=>`<div class="li"><img src="${icon(k)}" alt=""><span>${esc(I[k].n)}</span><button data-add="${k}">Add</button></div>`).join(''):'<p class="muted">No items match.</p>')+(keys.length>cap?`<p class="muted">${keys.length-cap} more — keep typing to narrow it down.</p>`:'');
-  list.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{const k=b.dataset.add;if(!admSel.some(s=>s.k===k))admSel.push({k,qty:1});renderAdminSel()});
-  const c=$('adm-count');if(c)c.textContent=Object.keys(I).length+' items in the game'}
-function renderAdminSel(){const el=$('adm-sel');if(!el)return;
-  el.innerHTML=admSel.length?admSel.map(s=>`<div class="li"><img src="${icon(s.k)}" alt=""><span>${esc(I[s.k].n)}</span><input type="number" min="1" max="1000000" value="${s.qty}" data-qty="${s.k}" style="width:76px" aria-label="Amount"><button data-del="${s.k}">Remove</button></div>`).join(''):'<p class="muted">Nothing selected yet — tap Add on items below.</p>';
-  el.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{admSel=admSel.filter(s=>s.k!==b.dataset.del);renderAdminSel()});
-  el.querySelectorAll('[data-qty]').forEach(inp=>inp.onchange=()=>{const s=admSel.find(x=>x.k===inp.dataset.qty);if(s)s.qty=Math.max(1,Math.min(1000000,Math.floor(+inp.value)||1))})}
-function openAdmin(focus){if(!NET.online)return;ctx='admin';
-  const near=[...new Set([myName,...[...remotes.values()].map(r=>r.name)])].filter(Boolean);
-  const full=myRole==='admin';/* giving items and setting levels are admin only */
-  dialog(`<div class="row" style="justify-content:space-between;margin:0 0 2px"><h2 style="margin:0">${focus==='give'?'Give items':full?'Admin panel':'Staff panel'}</h2><button data-close class="xbtn" aria-label="Close">✕</button></div>
-  ${focus==='give'?'':`<div class="row"><button id="adm-reports" class="sel" style="flex:1;min-height:44px">Reports${openReports?` (${openReports} open)`:''}</button></div>
-  <p class="muted" style="margin:6px 0"><a href="/admin" target="_blank" rel="noopener" style="color:var(--ink2)">Open the full admin page</a> to find players, ban and see how the game is doing.</p>`}
-  <h3 class="admsec">Player</h3>
-  <div class="row" style="margin:4px 0"><input id="adm-name" placeholder="Player name (must be online)" value="${esc(admTarget)}" aria-label="Player name" style="flex:1"></div>
-  ${near.length?`<div class="row" style="margin:2px 0">${near.map(n=>`<button data-near="${esc(n)}" style="min-height:30px">${esc(n)}</button>`).join('')}</div>`:''}
-  ${full?`<h3 class="admsec">Give items <span class="muted" id="adm-count" style="font-family:Manrope;font-size:12px;letter-spacing:0"></span></h3>
-  <div id="adm-sel"></div>
-  <div class="row" style="margin:6px 0"><input id="adm-find" placeholder="Search every item in the game" value="${esc(admFind)}" aria-label="Search items" style="flex:1"></div>
-  <div class="list" id="adm-list" style="max-height:190px;overflow-y:auto"></div>
-  <div class="row" style="margin-top:8px"><button id="adm-give" class="sel">Give selected items</button></div>`:''}
-  ${focus==='give'?'':`${full?`<h3 class="admsec">Set a level</h3>
-  <div class="row" style="margin:4px 0"><select id="adm-skill" aria-label="Skill" style="flex:1">${SK.map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select><input id="adm-lvl" type="number" min="1" max="99" value="99" aria-label="Level" style="width:76px"><button id="adm-setlvl" class="sel">Set level</button></div>`:''}
-  <h3 class="admsec">Announce</h3>
-  <div class="row" style="margin:4px 0"><input id="adm-ann" placeholder="Message to every player" aria-label="Announcement" style="flex:1"><button id="adm-annb">Announce</button></div>
-  <h3 class="admsec">Kick</h3>
-  <div class="row" style="margin:4px 0"><button id="adm-kick">Kick the named player</button></div>`}`,()=>{
-  box.querySelectorAll('[data-near]').forEach(b=>b.onclick=()=>{$('adm-name').value=b.dataset.near;admTarget=b.dataset.near});
-  $('adm-name').oninput=e=>admTarget=e.target.value;
-  const se=$('adm-find');if(se)se.oninput=()=>{admFind=se.value;renderAdminList()};
-  renderAdminList();renderAdminSel();
-  const rb=$('adm-reports');if(rb)rb.onclick=()=>openStaffReports({dialog,api:(m,p,b)=>NET.authed(m,p,b),myName:()=>myName,changed:showReportCount,back:()=>openAdmin(),
-    viewPost:(thread,post)=>{$('forum').classList.add('open');$('fback').onclick=()=>forumBoards();forumThread(thread,null,null,true,post)}});
-  const gv=$('adm-give');if(gv)gv.onclick=()=>{const name=$('adm-name').value.trim();if(!name)return msg('Type the player name first.','bad');if(!admSel.length)return msg('Add at least one item first.','bad');
-    for(const s of admSel)NET.chat(`/give ${name} ${s.k} ${s.qty}`,'local');
-    admSel=[];closeDlg()};
-  const sl=$('adm-setlvl');if(sl)sl.onclick=()=>{const name=$('adm-name').value.trim();if(!name)return msg('Type the player name first.','bad');const lvl=Math.max(1,Math.min(99,Math.floor(+$('adm-lvl').value)||1));NET.chat(`/setlevel ${name} ${$('adm-skill').value} ${lvl}`,'local')};
-  const ab=$('adm-annb');if(ab)ab.onclick=()=>{const v=$('adm-ann').value.trim();if(!v)return;NET.chat('/announce '+v,'local');$('adm-ann').value=''};
-  const kb=$('adm-kick');if(kb)kb.onclick=()=>{const name=$('adm-name').value.trim();if(!name)return msg('Type the player name first.','bad');NET.chat('/kick '+name,'local');closeDlg()};
-  },true)}
-/* How many reports are waiting, shown to staff on the Admin button. */
+const staffPanel=makeStaffPanel({dialog:(html,bind,wide)=>{ctx='admin';dialog(html,bind,wide)},api:(m,p,b)=>NET.authed(m,p,b),role:()=>NET.online?myRole:'player',me:()=>({id:myId,name:myName}),
+  reports:()=>openReports,changed:n=>showReportCount(n),close:()=>closeDlg(),skills:SK,items:()=>Object.keys(I).map(k=>({key:k,name:I[k].n,icon:()=>icon(k)})),
+  viewPost:(thread,post)=>{$('forum').classList.add('open');$('fback').onclick=()=>forumBoards();forumThread(thread,null,null,true,post)}});
+const isStaff=()=>NET.online&&(myRole==='admin'||myRole==='moderator');
+const staffLabel=()=>(myRole==='admin'?'Admin panel':'Staff panel')+(openReports?` (${openReports} open report${openReports===1?'':'s'})`:'');
+/* How many reports are waiting, shown to staff on the Settings tab and on the panel. */
 let openReports=0,reportPoll=0;
-function showReportCount(n){openReports=n;const b=$('adminbtn');if(b){if(n)b.dataset.n=n>99?'99+':n;else delete b.dataset.n;b.setAttribute('aria-label',n?`Admin panel, ${n} open report${n===1?'':'s'}`:'Admin panel')}
-  const r=$('adm-reports');if(r)r.textContent=n?`Reports (${n} open)`:'Reports'}
+function showReportCount(n){openReports=n;const t=document.querySelector('#tabs [data-t=menu]');if(t){if(n)t.dataset.n=n>99?'99+':n;else delete t.dataset.n;t.setAttribute('aria-label',n?`Settings, ${n} open report${n===1?'':'s'}`:'Settings')}
+  const b=$('staffbtn');if(b)b.textContent=staffLabel();const r=$('adm-reports');if(r)r.textContent=n?`Reports (${n} open)`:'Reports'}
 function watchReports(on){clearInterval(reportPoll);showReportCount(0);if(!on)return;
   const ask=()=>NET.authed('GET','/admin/reports/count').then(d=>showReportCount(d.open),()=>{});ask();reportPoll=setInterval(ask,60_000)}
 /* Online trading: the server holds offers in escrow; both sides must confirm. */
@@ -3008,7 +2972,6 @@ function footfall(phase,amt,run){const half=Math.floor(phase/Math.PI);if(half===
 const ICON={on:'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l6-5v16l-6-5H4z" fill="currentColor"/><path d="M17 8.5a5 5 0 0 1 0 7M19.6 6a9 9 0 0 1 0 12"/></svg>',off:'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l6-5v16l-6-5H4z" fill="currentColor"/><path d="M17 9l5 6M22 9l-5 6"/></svg>',music:'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><ellipse cx="6" cy="18" rx="3" ry="2.6" fill="currentColor"/><ellipse cx="17" cy="16" rx="3" ry="2.6" fill="currentColor"/></svg>'};
 {const b=document.createElement('button');b.id='sfxbtn';b.title='Sound on or off';b.setAttribute('aria-label',b.title);b.innerHTML=SFX.muted?ICON.off:ICON.on;b.onclick=()=>{SFX.toggle();soundButtons()};const anchor=$('netst');if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(b,anchor.nextSibling)}
 {const b=document.createElement('button');b.id='musicbtn';b.title='Music on or off';b.setAttribute('aria-label',b.title);b.innerHTML=ICON.music;b.style.opacity=SFX.musicOn?'1':'.35';b.onclick=()=>{SFX.toggleMusic();soundButtons()};const anchor=$('sfxbtn');if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(b,anchor.nextSibling)}
-{const b=document.createElement('button');b.id='adminbtn';b.title='Admin panel';b.textContent='Admin';b.style.display='none';b.onclick=()=>openAdmin();const anchor=$('netst');if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(b,anchor.nextSibling)}
 /* draughts at work: a small chip each, counting down */
 let boosts=[],boostT=0;
 function showBoosts(list){const now=performance.now();boosts=list.map(([effect,amount,secs])=>({effect,amount,ends:now+secs*1000}));paintBoosts();clearInterval(boostT);boostT=boosts.length?setInterval(paintBoosts,1000):0}
@@ -3026,7 +2989,7 @@ function objState(i,st){const o=obj[i];markTick++;
   else if(st==='none'&&o&&o.t==='fire'){setObj(i,srvObj.has(i)?srvObj.get(i):null);srvObj.delete(i)}}
 const grounds=new Map();
 /* monsters online come from the server; the offline ones are put away and woken again on disconnect */
-let myId=0,myName='',myBubble=null,myRole='player',admFind='',admTarget='',admSel=[];const movedNow=new Set(),srvMons=new Map();
+let myId=0,myName='',myBubble=null,myRole='player';const movedNow=new Set(),srvMons=new Map();
 /* ---------- ground markers: what is true this moment, for markers.js to draw ---------- */
 const NODES=new Map(GD.nodes.map(n=>[n.key,n])),NPCS=new Map(GD.npcs.map(n=>[n.key,n]));
 function markTool(kind){for(const s of[{id:S.eq8[0]},...S.inv]){const t=s?.id&&ensureItem(s.id).gd?.tool;if(t&&t.kind===kind&&L(kind==='axe'?'woodcutting':kind==='pickaxe'?'mining':'fishing')>=t.level)return true}
@@ -3172,7 +3135,7 @@ function worldOk(w){let done=null;try{done=sessionStorage.getItem('hm_reload')}c
   setTimeout(async()=>{await NET.resume();NET.connect(handlers)},wait*1000);return false}
 let inSession=false;
 const handlers={game:onGame,
-  welcome(w){lostVeil(false);if(!worldOk(w))return;if(!inSession){inSession=true;msgs.length=0;renderChat()}forgetServerView();revel.reset();fair.reset();magicUI.reset();emotes.reset();beltUI.reset();deedsUI.reset();renownUI.reset();wardenUI.reset();beasts.reset();keptIds.clear();rung.clear();myId=w.playerId;myName=w.name;myRole=w.role||'player';const ab=$('adminbtn');if(ab)ab.style.display=(myRole==='admin'||myRole==='moderator')?'':'none';watchReports(myRole==='admin'||myRole==='moderator');S.mode=w.mode||'wayfarer';S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');goOnlineMons();if(w.y<WG.deepwildY)gate.crossed();lineY0=null;if(S.mode!=='wayfarer')msg(`You play as ${S.mode==='lone_hearth'?'a':'an'} ${MODEN[S.mode]}.`,'lv');NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';const ls=$('lsrv');if(ls){ls.className='srv on';ls.querySelector('b').textContent='Online'}msg(`Connected to the Wyrdmere server as ${w.name}.`,'lv');if(w.look){myLook=w.look;setMyFigure(lookToFig(myLook))}else if(!lookAsked){lookAsked=true;askLook=true/* asked once the story state has arrived */}closeLogin()},
+  welcome(w){lostVeil(false);if(!worldOk(w))return;if(!inSession){inSession=true;msgs.length=0;renderChat()}forgetServerView();revel.reset();fair.reset();magicUI.reset();emotes.reset();beltUI.reset();deedsUI.reset();renownUI.reset();wardenUI.reset();beasts.reset();keptIds.clear();rung.clear();myId=w.playerId;myName=w.name;myRole=w.role||'player';if(tab==='menu')render();watchReports(myRole==='admin'||myRole==='moderator');S.mode=w.mode||'wayfarer';S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');goOnlineMons();if(w.y<WG.deepwildY)gate.crossed();lineY0=null;if(S.mode!=='wayfarer')msg(`You play as ${S.mode==='lone_hearth'?'a':'an'} ${MODEN[S.mode]}.`,'lv');NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';const ls=$('lsrv');if(ls){ls.className='srv on';ls.querySelector('b').textContent='Online'}msg(`Connected to the Wyrdmere server as ${w.name}.`,'lv');if(w.look){myLook=w.look;setMyFigure(lookToFig(myLook))}else if(!lookAsked){lookAsked=true;askLook=true/* asked once the story state has arrived */}closeLogin()},
   tick(t){const ox=P.x,oy=P.y;P.x=t.you[0];P.y=t.you[1];S.energy=t.you[2]/100;
     if(P.path.length){const here=id(P.x,P.y),k=P.path.indexOf(here);if(k>=0)P.path=P.path.slice(k+1);else if(P.x!==ox||P.y!==oy){}}
     if(P.x!==ox||P.y!==oy)face(P.x,P.y);
@@ -3182,7 +3145,7 @@ const handlers={game:onGame,
   staff(id,role){if(id===myId){myRole=role||'player';return}const r=remotes.get(id);if(r)r.staff=role},
   chat(from,ch,text,staff){if(ch!=='system'&&muted.has(from.toLowerCase()))return;const pre=ch==='global'?'[World] ':'';msg(`${pre}${from}: ${text}`,'chat',ch!=='system'&&from!==myName?from:'',staff?{role:staff,at:pre.length}:null);if(ch!=='system')setBubble(from,text)},
   error(code,m){if(code==='cannot_move'){P.path=[];P.act=null}msg(m,'bad')},
-  closed(r){lostVeil(r==='reconnecting');if(r!=='reconnecting'){inSession=false;fair.reset();magicUI.reset()}workScene.clear();closeForum();closeReport();watchReports(false);$('netst').textContent=r==='reconnecting'?'Retrying…':'Offline';$('netst').className=r==='reconnecting'?'wait':'';const ab=$('adminbtn');if(ab)ab.style.display='none';myBubble=null;const ls=$('lsrv');if(ls){ls.className='srv';ls.querySelector('b').textContent=r==='reconnecting'?'Reconnecting':'Offline'}if(r!=='reconnecting'){$('chatin').hidden=true;for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();goOfflineMons();emotes.reset();beltUI.reset();deedsUI.reset();keptIds.clear();loot.load(null);S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');syncObjs();try{load(JSON.parse(blank));load(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){}render();const why=LOST[r];if(why){closeDlg();msg(why,'bad');loginView('login',why)}}}};
+  closed(r){lostVeil(r==='reconnecting');if(r!=='reconnecting'){inSession=false;fair.reset();magicUI.reset()}workScene.clear();closeForum();closeReport();watchReports(false);if(r!=='reconnecting'){myRole='player';if(tab==='menu')render()}$('netst').textContent=r==='reconnecting'?'Retrying…':'Offline';$('netst').className=r==='reconnecting'?'wait':'';myBubble=null;const ls=$('lsrv');if(ls){ls.className='srv';ls.querySelector('b').textContent=r==='reconnecting'?'Reconnecting':'Offline'}if(r!=='reconnecting'){$('chatin').hidden=true;for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();goOfflineMons();emotes.reset();beltUI.reset();deedsUI.reset();keptIds.clear();loot.load(null);S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');syncObjs();try{load(JSON.parse(blank));load(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){}render();const why=LOST[r];if(why){closeDlg();msg(why,'bad');loginView('login',why)}}}};
 /* Said on the start screen, so that a lost session can never be mistaken for the game going on. */
 const LOST={logged_in_elsewhere:'You logged in somewhere else, so this screen was signed out.',kicked_by_staff:'Staff have disconnected you. You can log in again unless your account is banned.',session_expired:'Your session has ended. Log in again to carry on.'};
 /* While the connection is being found again nothing can be done, so nothing is let through to the game. */
@@ -3190,7 +3153,7 @@ function lostVeil(on){let v=$('lost');if(!v){if(!on)return;v=document.createElem
 /* Muting is this device's own choice: a muted player's chat and speech bubbles are simply not shown here. */
 const muted=new Set((()=>{try{return JSON.parse(localStorage.getItem('wyrdmere.muted')||'[]')}catch(e){return[]}})());
 function setMute(name,on){const k=name.toLowerCase();if(on)muted.add(k);else muted.delete(k);try{localStorage.setItem('wyrdmere.muted',JSON.stringify([...muted]))}catch(e){}msg(on?`You will not see chat from ${name} on this device. Type /unmute ${name} to undo it.`:`You will see chat from ${name} again.`,'lv')}
-$('chatin').addEventListener('keydown',e=>{if(e.key!=='Enter')return;const v=e.target.value.trim();if(!v)return;if(v==='/give'&&NET.online&&myRole==='admin'){e.target.value='';openAdmin('give');return}const m=/^\/(un)?mute\s+(\S+)$/i.exec(v);if(m){setMute(m[2],!m[1]);e.target.value='';return}if(emotes.command(v)){e.target.value='';e.target.blur();return}const g=v.startsWith('/g ');NET.chat(g?v.slice(3):v,g?'global':'local');e.target.value=''});
+$('chatin').addEventListener('keydown',e=>{if(e.key!=='Enter')return;const v=e.target.value.trim();if(!v)return;if(v==='/give'&&NET.online&&myRole==='admin'){e.target.value='';staffPanel.give();return}const m=/^\/(un)?mute\s+(\S+)$/i.exec(v);if(m){setMute(m[2],!m[1]);e.target.value='';return}if(emotes.command(v)){e.target.value='';e.target.blur();return}const g=v.startsWith('/g ');NET.chat(g?v.slice(3):v,g?'global':'local');e.target.value=''});
 function closeLogin(){$('login').classList.remove('open')}
 function openNews(){dialog(`<h2>Wyrdmere News</h2><p><b style="color:var(--gold)">Wyrdmere is live.</b> The realm is open: create an account, confirm your email, and your character saves on the server — log in on any device and carry on where you left off.</p><p><b>The great widening.</b> The realm is many times larger, with the same towns and villages spread across it, so everyone wakes in Hollowmere. Your items, bank and levels are safe, and anything you had growing is back in your bank as seed.</p><p><b>The Deepwild lies north.</b> Skull signs mark the line. Past it other players can attack you, and it grows deadlier the further you go.</p><p class="muted">Also new: every weapon and suit of armour redrawn, two-handed fighting, furnished buildings, new woods and wilds, pictures of the real items in your pack, and a Report button for players and posts.</p>`,null)}
 const lnb=$('lnews');if(lnb)lnb.onclick=()=>openNews();

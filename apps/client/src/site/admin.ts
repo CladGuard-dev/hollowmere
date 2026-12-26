@@ -483,7 +483,7 @@ function more() {
   main.innerHTML = `<h1>More</h1><p class="sub">Signed in as ${esc(session.name)} (${esc(role)}).</p>
     <h3>The world</h3>${card('Today\'s day work', 'Read what players are told', '›', '', '#errands')}
     <h3>Moderate</h3>${card('Forum threads', 'Lock or delete', '›', '', '#threads')}${role === 'admin' ? card('Staff log', 'Everything staff have done', '›', '', '#log') : ''}
-    <h3>Go to</h3>${card('Play the game', 'The quick staff panel is under Admin', '›', '', '/play')}${card('Forum', 'Read, post and report', '›', '', '/forum')}${card('Server status', 'What players see', '›', '', '/status')}
+    <h3>Go to</h3>${card('Play the game', 'The quick staff panel is in the Settings tab', '›', '', '/play')}${card('Forum', 'Read, post and report', '›', '', '/forum')}${card('Server status', 'What players see', '›', '', '/status')}
     <h3>On your phone</h3><p class="dim">Use your browser's "Add to Home Screen" to open this page like an app.</p>
     <h3>Account</h3><button id="out">Log out</button>`;
   $('out').onclick = () => void signOut();
