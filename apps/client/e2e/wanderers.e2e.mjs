@@ -1,6 +1,7 @@
 // Wanderers on a phone and a PC against the real server: who they are on screen, what one says when spoken to,
 // and what they cost to draw. Needs the packages and server built, the client built, PostgreSQL and Redis
 // (DATABASE_URL, REDIS_URL), psql and Chrome. E2E_THREE_DIR serves three.js where the CDN cannot be reached.
+// E2E_COST=1 also measures drawing with and without them (on the development site, which has the counters).
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -28,7 +29,7 @@ try {
     for (let i = 0; ; i++) { try { if ((await fetch(`http://127.0.0.1:${SERVER_PORT}/healthz`)).ok) break; } catch {} if (i > 300) throw new Error('the server did not start'); await sleep(200); }
   };
   await serve(16);
-  web = spawn('pnpm', ['exec', 'vite', 'preview', '--port', String(WEB_PORT), '--strictPort'], { env: { ...process.env, HOLLOWMERE_SERVER: `http://127.0.0.1:${SERVER_PORT}` }, stdio: 'ignore', detached: true });
+  web = spawn('pnpm', ['exec', 'vite', ...(process.env.E2E_COST ? [] : ['preview']), '--port', String(WEB_PORT), '--strictPort'], { env: { ...process.env, HOLLOWMERE_SERVER: `http://127.0.0.1:${SERVER_PORT}` }, stdio: 'ignore', detached: true });
   for (let i = 0; ; i++) { try { if ((await fetch(`http://localhost:${WEB_PORT}/play.html`)).ok) break; } catch {} if (i > 300) throw new Error('the site did not start'); await sleep(200); }
   const api = async (path, body) => (await fetch(`http://127.0.0.1:${SERVER_PORT}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
   const sql = (q) => execFileSync('psql', [process.env.DATABASE_URL, '-v', 'ON_ERROR_STOP=1', '-qtAc', q], { encoding: 'utf8' });
@@ -75,9 +76,9 @@ try {
   const wanderers = (p) => p.evaluate((base) => HOLLOWMERE_DEBUG.remotes().filter((o) => o.id >= base).map((o) => ({ name: o.name, x: o.x, y: o.y })), BASE);
   const cost = async (p) => p.evaluate(() => {
     const times = [];
-    for (let i = 0; i < 12; i++) times.push(HOLLOWMERE_DEBUG.frame(performance.now()));
+    for (let i = 0; i < 12; i++) times.push(HM_SHOT.frame(performance.now()));
     times.sort((a, b) => a - b);
-    const { calls, tris } = HOLLOWMERE_DEBUG.info();
+    const { calls, tris } = HM_SHOT.info();
     return { calls, tris, cpuMs: Math.round(times[6] * 10) / 10 };
   });
 
