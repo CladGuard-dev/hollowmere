@@ -1,6 +1,11 @@
 # The Wyrdmere Charter
 
-Off unless `CHARTER=on`. While off, everyone has everything and nothing about it is shown. The first start with it on
+Off unless `CHARTER` is `staff` or `on`. While off, everyone has everything and nothing about it is shown.
+
+`CHARTER=staff` is a preview for testing on the live game: admins and moderators see it, can pay with a test card and
+live under the free limits until they do. For everyone else it is off. Writs cannot go on the Exchange and can only be
+sent to staff. A role given during the preview shows after logging in again. Days staff buy in the preview stay on their
+accounts when it opens. The public wiki leaves Writs out; undo that in `scripts/wiki-data.mjs` and its test at launch. The first start with it on
 notes once what each account keeps (`charter_launch`); that note is not redone by switching off and on again.
 
 ## Payments (test mode only)

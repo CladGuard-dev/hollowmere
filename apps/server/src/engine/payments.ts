@@ -1,8 +1,8 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
-import { PRICES, writOf, type Product } from '@hollowmere/shared';
+import { PRICES, staffRole, writOf, type Product } from '@hollowmere/shared';
 import type { Db, Tx } from '../db/client.js';
-import { charterPurchases, charterSubscriptions, characters, exchangeListings } from '../db/schema.js';
+import { accounts, charterPurchases, charterSubscriptions, characters, exchangeListings } from '../db/schema.js';
 import * as L from '../items/logic.js';
 import type { ItemService } from '../items/service.js';
 import { audit } from '../lib/audit.js';
@@ -14,7 +14,7 @@ import type { ListingsService } from './listings.js';
 export type PaidFrom = 'game' | 'site';
 
 /** Money, through Stripe. Nothing is given for anything but a signed message from Stripe saying it was paid. */
-export interface PaymentsConfig { secret: string; webhookSecret: string; origin: string }
+export interface PaymentsConfig { secret: string; webhookSecret: string; origin: string; /** The preview: only staff may see or buy. */ staffOnly?: boolean }
 export class PaymentError extends Error {
   constructor(public status: number, message: string) {
     super(message);
@@ -53,8 +53,16 @@ export class Payments {
     return body;
   }
 
+  /** During the preview, anyone who is not staff is answered as though none of this existed. */
+  private async shut(accountId: number) {
+    if (!this.cfg.staffOnly) return;
+    const [a] = await this.db.select({ role: accounts.role }).from(accounts).where(eq(accounts.id, accountId));
+    if (!staffRole(a?.role)) throw new PaymentError(404, 'Nothing is for sale.');
+  }
+
   /** Where to send someone to pay. Stripe takes the card; this server never sees it. */
   async checkout(accountId: number, product: Product, from: PaidFrom = 'game'): Promise<string> {
+    await this.shut(accountId);
     const back = `${this.cfg.origin}/${from === 'site' ? 'account' : 'play.html'}`;
     if (await this.barred(accountId)) throw new PaymentError(403, 'A payment on this account was returned. Write to support before buying again.');
     const sub = product === 'charter';
@@ -82,6 +90,7 @@ export class Payments {
 
   /** Stripe's own page for changing the card or cancelling. */
   async portal(accountId: number, from: PaidFrom = 'game'): Promise<string> {
+    await this.shut(accountId);
     const sub = await this.subscription(accountId);
     if (!sub) throw new PaymentError(404, 'This account has no Charter payment to manage.');
     return String((await this.stripe('POST', 'billing_portal/sessions', { customer: sub.customer, return_url: `${this.cfg.origin}/${from === 'site' ? 'account' : 'play.html'}` })).url);
@@ -92,6 +101,7 @@ export class Payments {
    * cancellation before it takes effect; if Stripe cannot be reached it is left out rather than guessed.
    */
   async status(accountId: number) {
+    await this.shut(accountId);
     const [sub, held, barred] = await Promise.all([this.subscription(accountId), this.charter.of(accountId), this.barred(accountId)]);
     let renews: number | null = null, ends: number | null = null;
     if (sub) {

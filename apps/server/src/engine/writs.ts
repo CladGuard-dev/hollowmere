@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
-import { BANK_SLOTS, SHARD_RULES, WRIT_SHARDS, WRIT_TRADE_RENOWN, writOf, type ClientPacket } from '@hollowmere/shared';
+import { staffRole, BANK_SLOTS, SHARD_RULES, WRIT_SHARDS, WRIT_TRADE_RENOWN, writOf, type ClientPacket } from '@hollowmere/shared';
 import type { Db } from '../db/client.js';
 import { characterCounters } from '../db/schema.js';
 import * as L from '../items/logic.js';
@@ -60,6 +60,10 @@ export class Writs {
     const [other] = await this.db.execute<{ id: number; name: string; mode: string }>(sql`select id, name, mode from characters where lower(name) = lower(${to.trim()})`);
     if (!other) return this.gp.say(p, 'There is nobody by that name.', 'bad');
     const otherId = Number(other.id);
+    if (this.gp.charterStaffOnly) {
+      const [a] = await this.db.execute<{ role: string }>(sql`select a.role from accounts a join characters c on c.account_id = a.id where c.id = ${otherId}`);
+      if (!staffRole(a?.role)) return this.gp.say(p, 'During the preview a Writ can only go to staff.', 'bad');
+    }
     if (otherId === d.characterId) return this.gp.say(p, 'You cannot send a Writ to yourself.', 'bad');
     if (other.mode === 'lone_hearth') return this.gp.say(p, 'A Lone Hearth takes nothing from anyone.', 'bad');
     if (await this.gp.renownOfCharacter(otherId) < WRIT_TRADE_RENOWN) return this.gp.say(p, `${other.name} needs ${WRIT_TRADE_RENOWN} Renown before a Writ can reach them.`, 'bad');

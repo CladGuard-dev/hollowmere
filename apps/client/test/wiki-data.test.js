@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CAPE, CAPE_TRIMMED, loadGameData } from '@hollowmere/game-data';
+import { writOf } from '@hollowmere/shared';
 import { wikiData } from '../scripts/wiki-data.mjs';
 
 const game = loadGameData();
@@ -12,9 +13,14 @@ const titles = (cat) => new Set(articles.filter((a) => a.cat === cat).map((a) =>
 
 test('every skill, item, creature, quest and settlement has its page', () => {
   for (const s of game.skills) assert.ok(titles('skills').has(s.name), s.name);
-  for (const i of game.items) if (i.key !== CAPE && i.key !== CAPE_TRIMMED) assert.ok(titles('items').has(i.name), i.name);
+  for (const i of game.items) if (i.key !== CAPE && i.key !== CAPE_TRIMMED && !writOf(i.key)) assert.ok(titles('items').has(i.name), i.name);
   for (const n of game.npcs) assert.ok(titles('monsters').has(n.name), n.name);
   for (const q of game.deeds) if (q.id !== 'S20') assert.ok(titles('quests').has(q.name), q.name);
+});
+
+// the Charter is not open yet (config CHARTER), and the wiki is public; take this out when it is
+test('nothing public shows the Royal Writs before the Charter opens', () => {
+  for (const i of game.items) if (writOf(i.key)) assert.ok(!titles('items').has(i.name), i.name);
 });
 
 test('every item says where it comes from', () => {

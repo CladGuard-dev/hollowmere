@@ -168,12 +168,15 @@ export async function buildApp(cfg: Config) {
   const gameplay = new Gameplay(engine, items, gameData, Math.random, store, createProgressService(db), createFarmingService(db), createQuestService(db), createListingsService(db), reports, (action, actor, target, data) => audit(db, action, { actor, data, ...(target === undefined ? {} : { target }) }), createPrefsService(db), createDeedService(db), createStandingService(db));
   engine.hooks = gameplay;
   // Nobody is let in before what they keep has been noted, so a failure here stops the start.
-  if (cfg.CHARTER === 'on') {
-    if (await openCharter(db, gameData)) app.log.info('the Charter is open: what each account had is noted');
-    gameplay.charter = createCharterService(db);
+  if (cfg.CHARTER !== 'off') {
+    const preview = cfg.CHARTER === 'staff';
+    // the once-only note of what everyone has belongs to the real opening, never to a preview
+    if (!preview && (await openCharter(db, gameData))) app.log.info('the Charter is open: what each account had is noted');
+    gameplay.charterStaffOnly = preview;
+    gameplay.charter = createCharterService(db, preview ? gameData : undefined);
     gameplay.writs = new Writs(gameplay, db, items, gameplay.charter);
     if (cfg.STRIPE_SECRET_KEY && cfg.STRIPE_WEBHOOK_SECRET) {
-      gameplay.payments = new Payments({ secret: cfg.STRIPE_SECRET_KEY, webhookSecret: cfg.STRIPE_WEBHOOK_SECRET, origin: cfg.PUBLIC_ORIGIN }, db, items, gameplay.charter, createListingsService(db), gameplay);
+      gameplay.payments = new Payments({ secret: cfg.STRIPE_SECRET_KEY, webhookSecret: cfg.STRIPE_WEBHOOK_SECRET, origin: cfg.PUBLIC_ORIGIN, staffOnly: preview }, db, items, gameplay.charter, createListingsService(db), gameplay);
     }
   }
   gameplay.tradeLog = createTradeLog(db);

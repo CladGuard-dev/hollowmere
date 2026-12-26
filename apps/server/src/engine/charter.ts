@@ -13,11 +13,13 @@ export interface CharterService {
   revoke(accountId: number, days: number, tx: Tx): Promise<void>;
 }
 
-export function createCharterService(db: Db): CharterService {
+/** `preview`: nothing has been noted yet, so what an account would keep is worked out as it is asked for, never saved. */
+export function createCharterService(db: Db, preview?: GameData): CharterService {
   return {
     async of(accountId) {
       const [row] = await db.select().from(accountCharter).where(eq(accountCharter.accountId, accountId));
-      return { until: row?.until?.getTime() ?? 0, kept: (row?.kept as CharterKept | null | undefined) ?? null };
+      const noted = (row?.kept as CharterKept | null | undefined) ?? null;
+      return { until: row?.until?.getTime() ?? 0, kept: noted ?? (preview ? ((await keptByAccount(db, preview)).get(accountId) ?? null) : null) };
     },
     async grant(accountId, days, source, ref, outer) {
       if (!Number.isInteger(days) || days <= 0) throw new Error('days must be a positive whole number');
