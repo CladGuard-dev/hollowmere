@@ -252,5 +252,21 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
     await gameplay.saveWorld().catch((err: unknown) => app.log.error({ err }, 'the world could not be saved'));
   }
 
-  return { online, shutdown };
+  /**
+   * The player's own account page: a password change, a sign-out or a deletion. Closes their socket and waits
+   * until the character is saved and out of the world.
+   */
+  async function eject(accountId: number) {
+    await inTurn(accountId, async () => {
+      const s = online.get(accountId);
+      if (s) {
+        try { s.send(JSON.stringify({ t: 'kick', reason: 'auth_failed' })); } catch { /* already closing */ }
+        s.close(4000, 'auth_failed');
+        online.delete(accountId);
+      }
+      await engine.leave(accountId);
+    });
+  }
+
+  return { online, shutdown, eject };
 }

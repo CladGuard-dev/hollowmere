@@ -22,7 +22,11 @@ async function findAccount(db: Pick<Db, 'execute'>, email: string) {
   return a;
 }
 
-export async function exportAccount(db: Db, email: string) {
+/**
+ * `forPlayer` is the download a signed-in player takes without staff looking it over first, so it leaves out what
+ * other people wrote or did: the chat lines kept with a report about them, and staff's own log entries.
+ */
+export async function exportAccount(db: Db, email: string, opts: { forPlayer?: boolean } = {}) {
   const account = await findAccount(db, email);
   const id = Number(account.id);
   const characters = await db.execute(sql`select * from characters where account_id = ${id}`);
@@ -42,8 +46,8 @@ export async function exportAccount(db: Db, email: string) {
     forumPosts: await all(sql`select thread_id, body, created_at from forum_posts where author_id = ${id} order by id`),
     reportsYouMade: await all(sql`select kind, target_name, reason, note, created_at, handled_at from reports where reporter_id = ${id} order by id`),
     // Who reported them is another person's data, so only what was reported.
-    reportsAboutYou: await all(sql`select kind, reason, excerpt, evidence, urgency, created_at, handled_at from reports where target_id = ${id} order by id`),
-    auditLog: await all(sql`select at, action, data from audit_log where actor_account_id = ${id} or target = ${String(id)} order by id`),
+    reportsAboutYou: await all(opts.forPlayer ? sql`select kind, reason, created_at, handled_at from reports where target_id = ${id} order by id` : sql`select kind, reason, excerpt, evidence, urgency, created_at, handled_at from reports where target_id = ${id} order by id`),
+    auditLog: await all(opts.forPlayer ? sql`select at, action, data from audit_log where actor_account_id = ${id} order by id` : sql`select at, action, data from audit_log where actor_account_id = ${id} or target = ${String(id)} order by id`),
   };
 }
 
