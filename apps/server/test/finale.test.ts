@@ -156,7 +156,7 @@ describe('the last quest, played through', () => {
     const me = await play(who, world.spawn);
     expect(me.d().inv.equipment[L.EQUIP_SLOTS.indexOf('back')]?.item).toBe(CAPE_TRIMMED);
     expect(me.owned()).toEqual([CAPE_TRIMMED]);
-    expect(me.got.filter((m) => m.t === 'chat' && /Chronicle Cape/.test(m.text))).toEqual([]);
+    expect(me.got.filter((m) => m.t === 'msg' && /Chronicle Cape/.test(m.text))).toEqual([]);
     expect(finale.wearsCape(me.d())).toBe(true);
     await me.teleport('Brackenford');
     expect({ x: me.p.x, y: me.p.y }).not.toEqual({ x: world.spawn.x, y: world.spawn.y });

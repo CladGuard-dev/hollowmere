@@ -14,6 +14,7 @@ import type { Magic } from './magic.js';
 import type { Beasts } from './beasts.js';
 import type { Finale } from './finale.js';
 import { Boat } from './boat.js';
+import { ISLAND_CLOSED, mayLand, onIsland, type IslandAccess } from './island.js';
 import type { Tales } from './tales.js';
 import type { News } from './news.js';
 import type { Errands } from './errands.js';
@@ -64,6 +65,8 @@ export interface PlayerData {
   characterId: number;
   mode: AccountMode;
   role: string;
+  /** Holds a membership (see Gameplay.membership). */
+  member: boolean;
   /** Past the new-account limits. Once true it stays true. */
   trusted: boolean;
   danger: boolean;
@@ -169,6 +172,10 @@ export class Gameplay {
 
   constructor(private readonly engine: GameEngine, private readonly items: ItemService, private readonly game: GameData, private readonly rand: () => number = Math.random, readonly modes: { emberOut(characterId: number): Promise<void>; takeLandShift?(characterId: number): boolean } = { emberOut: async () => {} }, private readonly progress: ProgressService = createMemoryProgress(), private readonly farming: FarmingService = createMemoryFarming(), private readonly quests: QuestService = createMemoryQuests(), private readonly listings: ListingsService = createMemoryListings(), private readonly reports: ReportsService = createMemoryReports(), private readonly audit: (action: string, actor: number, target: string | undefined, data: object) => Promise<void> = async () => {}, private readonly prefs: PrefsService = createMemoryPrefs(), private readonly deedStore: DeedService = createMemoryDeeds(), private readonly standing: StandingService = createMemoryStanding()) {
     this.combat = new Combat(engine, this, game, rand);
+    engine.barred = (id, x, y) => {
+      const d = this.data.get(id);
+      return d && onIsland(x, y) && this.islandShut(d) ? this.boat.mainland : null;
+    };
     this.market = new Market(game);
     this.raw = rawGoods(game);
     this.rule = standingRule(game);
@@ -209,6 +216,25 @@ export class Gameplay {
     this.showGear(p, d);
   }
   /** A role given or taken while they are playing: theirs, and the badge everyone in view sees. */
+  /** Who may go to Palehythe; app.ts sets it from PALEHYTHE_ACCESS. */
+  islandAccess: IslandAccess = 'members';
+  /** Whether an account holds a membership. There is none to hold until the Charter is merged and plugs in here. */
+  membership: (accountId: number) => Promise<boolean> = async () => false;
+
+  /** What to tell someone the crossing is closed to, or null if they may go. */
+  islandShut(d: PlayerData) {
+    return this.islandAccess === 'open' || mayLand(this.islandAccess, d.role, d.member) ? null : ISLAND_CLOSED[this.islandAccess];
+  }
+  /** The island's own door: whoever is on it and may not be is put down on the mainland. */
+  private offIsland(id: number) {
+    const p = this.engine.players.get(id), d = this.data.get(id);
+    if (!p || !d || !onIsland(p.x, p.y)) return;
+    const shut = this.islandShut(d);
+    if (!shut) return;
+    this.engine.teleport(id, this.boat.mainland.x, this.boat.mainland.y);
+    this.say(p, shut, 'bad');
+  }
+
   setRole(accountId: number, role: string) {
     const d = this.data.get(accountId), p = this.engine.players.get(accountId);
     if (d) d.role = role;
@@ -216,6 +242,7 @@ export class Gameplay {
     p.staff = staffRole(role);
     const packet = { t: 'staff' as const, id: p.id, role: p.staff };
     for (const o of this.engine.players.values()) if (o === p || o.visible.has(p.id)) o.send(packet);
+    this.offIsland(accountId);
   }
 
   /** Every change to what is worn goes through sendItems, so this is where others learn of it. */
@@ -386,8 +413,9 @@ export class Gameplay {
     const [inv, xp, counters, ach, storyRow, taskRows, prefs, presets, deedRows] = await Promise.all([this.items.load(characterId), this.items.xp(characterId), this.progress.loadCounters(characterId), this.progress.loadAchievements(characterId), this.quests.loadStory(characterId), this.quests.loadTasks(characterId), this.prefs.load(characterId), this.prefs.presets(characterId), this.deedStore.load(characterId)]);
     const story: StoryState = storyRow ?? { quest: 'hollowmere_story', step: 0, base: 0, done: false };
     if (!storyRow) await this.quests.saveStory(characterId, story);
-    const d: PlayerData = { characterId, mode, role, trusted, danger: false, zoneLevel: 0, pvpAt: -TELEPORT_COMBAT_TICKS, inv, xp, hp: Math.max(1, Math.min(hp, levelForXp(xp.hitpoints ?? 0))), action: null, bankTile: null, bankPending: false, shopTile: null, shopKey: null, shopPending: false, listTile: null, listPending: false, lastTpXp: 0, patchTile: null, patchPending: false, story, tasks: taskRows, deeds: new Map(deedRows.map((r) => [r.deed, r])), inEval: false, counters, ach, belt: beltTools(this.game, prefs.belt), atSett: this.world.settlementAt(p.x, p.y)?.name ?? null, groundSeen: new Set(), chain: Promise.resolve(), leaving: false, boosts: new Map() };
+    const d: PlayerData = { characterId, mode, role, member: await this.membership(p.id), trusted, danger: false, zoneLevel: 0, pvpAt: -TELEPORT_COMBAT_TICKS, inv, xp, hp: Math.max(1, Math.min(hp, levelForXp(xp.hitpoints ?? 0))), action: null, bankTile: null, bankPending: false, shopTile: null, shopKey: null, shopPending: false, listTile: null, listPending: false, lastTpXp: 0, patchTile: null, patchPending: false, story, tasks: taskRows, deeds: new Map(deedRows.map((r) => [r.deed, r])), inEval: false, counters, ach, belt: beltTools(this.game, prefs.belt), atSett: this.world.settlementAt(p.x, p.y)?.name ?? null, groundSeen: new Set(), chain: Promise.resolve(), leaving: false, boosts: new Map() };
     this.data.set(p.id, d);
+    this.offIsland(p.id);
     if (this.arrival(d) && !inCourtyard(this.court, p.x, p.y)) this.engine.teleport(p.id, this.court.spawn.x, this.court.spawn.y);
     p.clevel = this.combat.combatLevel(d.xp);
     this.combat.join(p);

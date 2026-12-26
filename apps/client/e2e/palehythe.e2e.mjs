@@ -89,6 +89,15 @@ try {
   const at = () => page.evaluate(() => globalThis.HOLLOWMERE_DEBUG.pos());
   await drawn();
   await shot('1_jetty');
+  /* members only, and there is no membership to hold yet: an ordinary player is turned away */
+  await page.evaluate((n) => globalThis.HOLLOWMERE_DEBUG.use(n), i);
+  await sleep(8000);
+  check(!inPalehythe(...(await at())), 'an ordinary player is not rowed out');
+  await shot('1b_closed');
+  await page.context().close();
+  await stopped(() => sql(`UPDATE accounts SET role = 'admin' WHERE id = (SELECT account_id FROM characters WHERE id = ${cid})`));
+  page = await open(phone);
+  await drawn();
   await page.evaluate((n) => globalThis.HOLLOWMERE_DEBUG.use(n), i);
   await wait(() => globalThis.HOLLOWMERE_DEBUG.pos()[1] > 1696 && globalThis.HOLLOWMERE_DEBUG.pos()[0] < 244);
   check(inPalehythe(...(await at())), `the boat rows out to the island (${await at()})`);

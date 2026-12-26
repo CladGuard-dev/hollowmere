@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { xpForLevel } from '@hollowmere/shared';
 import { SkillId, loadGameData } from '@hollowmere/game-data';
-import { PALEHYTHE_COMBAT, World, inPalehythe, raiseSovereign } from '@hollowmere/world';
+import { PALEHYTHE_COMBAT, PALEHYTHE_LANDING, World, inPalehythe, raiseSovereign } from '@hollowmere/world';
 import { eq } from 'drizzle-orm';
 import { RUN_ENERGY_MAX, type ServerPacket } from '@hollowmere/shared';
 import { createDb } from '../src/db/client.js';
@@ -15,6 +15,7 @@ import { createItemService } from '../src/items/service.js';
 const data = loadGameData();
 const SKILLS = SkillId.options;
 const world = new World();
+const PALEHYTHE_LANDED = { ...PALEHYTHE_LANDING };
 // The last quest ends in the Sovereign Hall, which the server raises when the game holds that quest.
 if (data.finale) raiseSovereign(world);
 const { db, close } = createDb(process.env.DATABASE_URL!);
@@ -39,10 +40,10 @@ async function character(skills: Partial<Record<string, number>> = {}, inv: [str
   for (const [i, [item, qty]] of inv.entries()) await db.insert(itemSlots).values({ characterId: c!.id, container: 'inventory', slot: i, itemKey: item, qty });
   return { account: a!.id, id: c!.id, tag };
 }
-async function play(who: Awaited<ReturnType<typeof character>>, at: { x: number; y: number }) {
+async function play(who: Awaited<ReturnType<typeof character>>, at: { x: number; y: number }, role = 'player') {
   const got: ServerPacket[] = [];
   const p = engine.join(who.account, who.tag, at.x, at.y, RUN_ENERGY_MAX, (pk) => void got.push(pk));
-  await gp.join(p, who.id, 10, 'wayfarer');
+  await gp.join(p, who.id, 10, 'wayfarer', role);
   await gp.idle();
   const last = <T extends ServerPacket['t']>(t: T) => got.filter((x) => x.t === t).at(-1) as Extract<ServerPacket, { t: T }> | undefined;
   const talk = async (id?: string) => { gp.handle(p, { t: 'deed', seq: 1, ...(id ? { id } : {}) }); await gp.idle(); };
@@ -59,6 +60,7 @@ function boat(way: 'out' | 'back') {
 }
 
 describe('the Palehythe boat', () => {
+  beforeAll(() => { gp.islandAccess = 'open'; });
   const made: number[] = [];
   afterAll(async () => {
     await gp.idle();
@@ -90,5 +92,54 @@ describe('the Palehythe boat', () => {
     expect(inPalehythe(home.p.x, home.p.y)).toBe(false);
     expect(world.passable(home.p.x, home.p.y)).toBe(true);
     await home.quit();
+  });
+});
+
+describe('who may go to Palehythe', () => {
+  const FIGHTER = { attack: 70, strength: 70, defence: 70, hitpoints: 70 };
+  let members = new Set<number>();
+  beforeAll(() => { gp.membership = async (id) => members.has(id); });
+  afterAll(async () => { gp.membership = async () => false; members = new Set(); });
+
+  const b = () => boat('out');
+  const jetty = () => ({ x: b().x + 1, y: b().y });
+  const row = async (me: Awaited<ReturnType<typeof play>>) => { gp.handle(me.p, { t: 'interact', seq: 1, objectId: b().id, option: 0 }); await gp.idle(); };
+  const said = (me: Awaited<ReturnType<typeof play>>, words: RegExp) => me.got.some((m) => m.t === 'msg' && words.test(m.text));
+  const cases = [
+    ['members', 'player', false, false], ['members', 'player', true, true], ['members', 'moderator', false, true], ['members', 'admin', false, true],
+    ['staff', 'player', true, false], ['staff', 'admin', false, true], ['open', 'player', false, true],
+  ] as const;
+
+  it.each(cases)('%s: a %s (member: %s) may cross: %s, by boat, by being moved there and by logging in there', async (access, role, member, may) => {
+    gp.islandAccess = access;
+    const who = await character(FIGHTER);
+    if (member) members.add(who.account);
+
+    const me = await play(who, jetty(), role);
+    await row(me);
+    expect(inPalehythe(me.p.x, me.p.y)).toBe(may);
+    expect(said(me, /ferrywoman does not lift her oars/)).toBe(!may);
+    me.go(jetty());
+    me.go(PALEHYTHE_LANDED);
+    expect(inPalehythe(me.p.x, me.p.y)).toBe(may);
+    await me.quit();
+
+    const back = await play(who, PALEHYTHE_LANDED, role);
+    expect(inPalehythe(back.p.x, back.p.y)).toBe(may);
+    expect(world.passable(back.p.x, back.p.y)).toBe(true);
+    await back.quit();
+  });
+
+  it('is shut until there is a membership to hold, and staff need no combat level', async () => {
+    boot();
+    expect(gp.islandAccess).toBe('members');
+    const who = await character();
+    const me = await play(who, jetty(), 'admin');
+    await row(me);
+    expect(inPalehythe(me.p.x, me.p.y)).toBe(true);
+    // a role taken away while standing there puts them ashore on the mainland
+    gp.setRole(who.account, 'player');
+    expect(inPalehythe(me.p.x, me.p.y)).toBe(false);
+    await me.quit();
   });
 });

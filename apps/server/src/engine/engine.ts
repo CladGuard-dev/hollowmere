@@ -106,10 +106,13 @@ export class GameEngine {
   }
 
   /** Moves a player instantly (death, teleports). */
+  /** Somewhere else to put a player who may not stand on the square they were being moved to. */
+  barred: ((id: number, x: number, y: number) => { x: number; y: number } | null) | null = null;
+
   teleport(id: number, x: number, y: number) {
     const p = this.players.get(id);
     if (!p) return;
-    const spot = this.world.passable(x, y) ? { x, y } : this.world.spawn;
+    const spot = this.barred?.(id, x, y) ?? (this.world.passable(x, y) ? { x, y } : this.world.spawn);
     p.x = spot.x;
     p.y = spot.y;
     p.path = [];

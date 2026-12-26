@@ -20,7 +20,7 @@ const EXAMINE: Record<string, string> = {
 export class Boat {
   private readonly walking = new Map<number, number>();
   /** Where the boat to the mainland sets you down: the foot of the jetty by Fernwick. */
-  private readonly mainland: { x: number; y: number };
+  readonly mainland: { x: number; y: number };
 
   constructor(private readonly engine: GameEngine, private readonly gp: Gameplay) {
     this.mainland = findMainland(engine.world);
@@ -58,7 +58,10 @@ export class Boat {
 
   private row(p: PlayerState, d: PlayerData, way: string) {
     const out = way === 'out';
-    if (out && this.gp.combat.combatLevel(d.xp) < PALEHYTHE_COMBAT) return this.gp.say(p, `The ferrywoman looks you over and shakes her head. "Come back at combat level ${PALEHYTHE_COMBAT}. I will not row you out to die."`, 'bad');
+    const shut = out ? this.gp.islandShut(d) : null;
+    if (shut) return this.gp.say(p, shut, 'bad');
+    // staff are let across whatever their level, to look the place over
+    if (out && d.role === 'player' && this.gp.combat.combatLevel(d.xp) < PALEHYTHE_COMBAT) return this.gp.say(p, `The ferrywoman looks you over and shakes her head. "Come back at combat level ${PALEHYTHE_COMBAT}. I will not row you out to die."`, 'bad');
     const to = out ? PALEHYTHE_LANDING : this.mainland;
     this.gp.combat.stop(p.id);
     d.action = null;
