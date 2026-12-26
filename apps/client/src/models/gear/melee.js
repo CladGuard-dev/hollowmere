@@ -267,7 +267,7 @@ const AXE = [null,
 export const MELEE_PIECES = ['dagger', 'shortsword', 'longsword', 'mace', 'battleaxe', 'twohander'];
 /** The Scraper's knife: a long hooked flaying blade, far broader than any dagger, on a wrapped two-grip haft. */
 export function scraperKnifeGeo() {
-  const P = pack([0, 0, 0], 0.07), wood = 0x241810, brass = 0x8a7030, dark = 0x6a7078, steel = 0x9aa2ac, edge = 0xdce0e6;
+  const P = pack([0, 0, 0], 0.07), wood = 0x241810, brass = 0x7a6028, dark = 0x2e333a, steel = 0x4a525a, edge = 0x8e969e;
   P.tube([[0, -0.14, 0, 0.028], [0, 0.07, 0, 0.026]], 7, wood, [0.9, 0, 0.06]);
   for (const y of [-0.14, -0.04, 0.07]) P.tube([[0, y - 0.012, 0, 0.036], [0, y + 0.012, 0, 0.036]], 7, brass, [0.45, 0.45, 0.15]);
   // spine and belly of the blade in the x-y plane, sweeping out and hooking back

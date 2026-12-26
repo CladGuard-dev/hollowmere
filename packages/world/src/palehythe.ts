@@ -75,9 +75,9 @@ export function planPalehythe(): { tiles: Uint8Array; things: PalehytheThing[]; 
   way([[90, 70], [90, 50]]);
 
   /* the Blank Town: a square and two streets of roofless houses, every board over every door bare */
-  fill(66, 71, 76, 81, T.ROAD);
-  fill(34, 75, 98, 77, T.ROAD);
-  fill(69, 52, 71, 98, T.ROAD);
+  fill(66, 71, 76, 81, T.PATH);
+  fill(34, 75, 98, 77, T.PATH);
+  fill(69, 52, 71, 98, T.PATH);
   const house = (x0: number, y0: number, bw: number, bh: number, door: 'n' | 's', seed: number) => {
     const x1 = x0 + bw - 1, y1 = y0 + bh - 1, mid = x0 + (bw >> 1);
     fill(x0 - 1, y0 - 1, x1 + 1, y1 + 1, T.MUD);

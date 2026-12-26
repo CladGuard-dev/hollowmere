@@ -1486,7 +1486,7 @@ groundDetail(terrainMat);
 const objOn=(x,y)=>inb(x,y)?obj[id(x,y)]:null;
 const burn=(x,z)=>scorch(x,z,WG.deepwildY,vn);
 const ground=makeGround(THREE,{burn,W,H,tl,objAt:objOn,/* Palehythe is painted and grassed as ash country, grey and cold, whatever country it counts as */
-  regionAt:(x,y)=>inPalehythe(x,y)?6:WG.region[clampi(Math.floor(y),0,H-1)*W+clampi(Math.floor(x),0,W-1)],deepwildY:WG.deepwildY,hFine,vn});
+  regionAt:(x,y)=>inPalehythe(x,y)?6:WG.region[clampi(Math.floor(y),0,H-1)*W+clampi(Math.floor(x),0,W-1)],deepwildY:WG.deepwildY,hFine,vn,dim:(x,y)=>inPalehythe(x,y)?.72:1});
 /* everything that grows or lies about, baked a chunk at a time */
 const natMat=VC({roughness:.95,flatShading:true,side:THREE.DoubleSide});cutaway(natMat);
 const winMat=new THREE.MeshStandardMaterial({color:lin(0x20160c),emissive:lin(0xffa24a),emissiveIntensity:.9,roughness:.2,metalness:.3});

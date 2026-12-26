@@ -71,7 +71,7 @@ gear('waxed_wreckers_boots', "Waxed wrecker's boots", 'hide', 'voidhide', 'feet'
   [['corpse_wax', 8], ['voidhide_hide', 2]], 'crafting', 76, 5200, '#453418');
 gear('chalkbone_buckler', 'Chalkbone buckler', 'metal', 'voidalloy', 'offhand',
   { slot: 'offhand', requires: [{ skill: 'attack', level: 75 }, { skill: 'defence', level: 75 }], accuracy: at(D * 0.1), strength: at(D * 0.07), defence: at(D * 0.4) },
-  [['grave_iron', 6], ['bone_chalk', 8], ['drownwood_logs', 4]], 'smithing', 80, 6800, '#8c846e');
+  [['grave_iron', 6], ['bone_chalk', 8], ['drownwood_logs', 4]], 'smithing', 80, 6800, '#5e5848');
 /* and one built round each master's own */
 gear('wickmans_lantern', "Wickman's lantern", 'fabric', 'voidweave', 'offhand',
   { slot: 'offhand', style: 'magic', requires: [{ skill: 'magic', level: 82 }], magicDamage: at(D * 0.14), magicAccuracy: at(D * 0.1), defence: at(D * 0.08) },
