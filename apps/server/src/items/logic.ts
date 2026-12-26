@@ -1,15 +1,18 @@
-import { INVENTORY_SLOTS, BANK_SLOTS, MOUNT_SLOTS, levelForXp } from '@hollowmere/shared';
-import type { GameData, Item } from '@hollowmere/game-data';
+import { writOf, INVENTORY_SLOTS, BANK_SLOTS, MOUNT_SLOTS, levelForXp, RENOWN_AT } from '@hollowmere/shared';
+import { baseKey, partUsed, type GameData, type Item } from '@hollowmere/game-data';
 
 /** Pure item rules. Every function works on a copy and throws ItemError instead of half-applying. */
 export interface Stack { item: string; qty: number }
-export type EquipSlot = 'weapon' | 'head' | 'body' | 'legs' | 'hands' | 'feet' | 'offhand' | 'back';
-/** Equipment container order. Index 0 is the weapon, 6 the offhand. */
-export const EQUIP_SLOTS: readonly EquipSlot[] = ['weapon', 'head', 'body', 'legs', 'hands', 'feet', 'offhand', 'back'];
+export type EquipSlot = 'weapon' | 'head' | 'body' | 'legs' | 'hands' | 'feet' | 'offhand' | 'back' | 'neck' | 'ring';
+/** Equipment container order. Index 0 is the weapon, 6 the offhand, 8 the necklace, 9 and 10 the two rings. */
+export const EQUIP_SLOTS: readonly EquipSlot[] = ['weapon', 'head', 'body', 'legs', 'hands', 'feet', 'offhand', 'back', 'neck', 'ring', 'ring'];
 const WEAPON = 0;
 const OFFHAND = 6;
+const RING = 9;
+/** The second ring slot. It opens at RENOWN_AT.seasoned. */
+export const UTILITY_RING = 10;
 export const MAX_STACK = 2_147_483_647;
-export interface Containers { inventory: (Stack | null)[]; bank: (Stack | null)[]; equipment: (Stack | null)[]; /** The saddle (slot 0) and the saddlebags after it. */ mount: (Stack | null)[] }
+export interface Containers { inventory: (Stack | null)[]; bank: (Stack | null)[]; equipment: (Stack | null)[]; /** The saddle (slot 0) and the saddlebags after it. */ mount: (Stack | null)[]; /** Bank places, where the account has more than the usual. */ bankCap?: number }
 export class ItemError extends Error {
   constructor(public code: string, message: string) {
     super(message);
@@ -17,7 +20,7 @@ export class ItemError extends Error {
 }
 
 export const emptyContainers = (): Containers => ({ inventory: Array(INVENTORY_SLOTS).fill(null), bank: [], equipment: Array(EQUIP_SLOTS.length).fill(null), mount: Array(MOUNT_SLOTS).fill(null) });
-export const clone = (c: Containers): Containers => ({ inventory: c.inventory.map((s) => (s ? { ...s } : null)), bank: c.bank.map((s) => (s ? { ...s } : null)), equipment: c.equipment.map((s) => (s ? { ...s } : null)), mount: c.mount.map((s) => (s ? { ...s } : null)) });
+export const clone = (c: Containers): Containers => ({ inventory: c.inventory.map((s) => (s ? { ...s } : null)), bank: c.bank.map((s) => (s ? { ...s } : null)), equipment: c.equipment.map((s) => (s ? { ...s } : null)), mount: c.mount.map((s) => (s ? { ...s } : null)), ...(c.bankCap ? { bankCap: c.bankCap } : {}) });
 
 function def(data: GameData, key: string): Item {
   const d = data.itemMap.get(key);
@@ -133,14 +136,24 @@ export function moveSlot(c: Containers, from: number, to: number) {
   [c.inventory[from], c.inventory[to]] = [c.inventory[to] ?? null, c.inventory[from] ?? null];
 }
 
-export function equip(data: GameData, c: Containers, slot: number, xp: Record<string, number>) {
+/** The utility hand takes no ring that helps in an attack, so two sets of figures are never worn together. */
+export const utilityRing = (e: NonNullable<Item['equip']>) => ![e.accuracy, e.strength, e.rangedAccuracy, e.rangedStrength, e.magicAccuracy, e.magicDamage].some((n) => n > 0);
+
+export function equip(data: GameData, c: Containers, slot: number, xp: Record<string, number>, renown = 0) {
   const s = c.inventory[slot];
   if (!s) throw new ItemError('empty_slot', 'There is nothing there.');
   const d = def(data, s.item);
   if (!d.equip) throw new ItemError('not_equipable', "You can't wear that.");
   const short = d.equip.requires.filter((r) => levelForXp(xp[r.skill] ?? 0) < r.level);
   if (short.length) throw new ItemError('level_too_low', `You need ${short.map((r) => `${r.skill[0]!.toUpperCase()}${r.skill.slice(1)} ${r.level}`).join(' and ')} to use that.`);
-  const at = EQUIP_SLOTS.indexOf(d.equip.slot);
+  if (d.equip.renown && renown < d.equip.renown) throw new ItemError('renown_too_low', `You need ${d.equip.renown} Renown to wear that.`);
+  let at = EQUIP_SLOTS.indexOf(d.equip.slot);
+  // A second ring goes on the other hand. Two of the same are never worn: the new one takes the old one's place.
+  if (d.equip.slot === 'ring' && renown >= RENOWN_AT.seasoned) {
+    const worn = c.equipment[RING];
+    if (c.equipment[UTILITY_RING] && baseKey(c.equipment[UTILITY_RING].item) === baseKey(s.item)) at = UTILITY_RING;
+    else if (worn && baseKey(worn.item) !== baseKey(s.item) && utilityRing(d.equip)) at = c.equipment[UTILITY_RING] && !utilityRing(def(data, worn.item).equip!) ? UTILITY_RING : c.equipment[UTILITY_RING] ? RING : UTILITY_RING;
+  }
   const out: Stack[] = [];
   if (c.equipment[at]) out.push(c.equipment[at]!);
   const weapon = c.equipment[WEAPON] ? def(data, c.equipment[WEAPON].item) : null;
@@ -183,7 +196,7 @@ export function deposit(data: GameData, c: Containers, slot: number, qty: number
     if (b.qty + n > MAX_STACK) throw new ItemError('stack_full', 'Your bank cannot hold any more of that.');
     b.qty += n;
   } else {
-    if (c.bank.filter(Boolean).length >= BANK_SLOTS) throw new ItemError('bank_full', 'Your bank is full.');
+    if (c.bank.filter(Boolean).length >= (c.bankCap ?? BANK_SLOTS)) throw new ItemError('bank_full', 'Your bank is full.');
     const gap = c.bank.indexOf(null);
     if (gap >= 0) c.bank[gap] = { item: key, qty: n };
     else c.bank.push({ item: key, qty: n });
@@ -234,7 +247,8 @@ export function sellToShop(data: GameData, c: Containers, shop: ShopDef, slot: n
   if (!s) throw new ItemError('empty_slot', 'There is nothing there.');
   const d = def(data, s.item);
   if (s.item === 'coins') throw new ItemError('not_sellable', "You can't sell coins.");
-  if (d.tradeable === false) throw new ItemError('not_sellable', "The shop won't buy that.");
+  if (d.tradeable === false || writOf(s.item)) throw new ItemError('not_sellable', "The shop won't buy that.");
+  if (partUsed(s.item)) throw new ItemError('not_sellable', 'Only a full piece can be sold. That one is part used.');
   const n = Math.min(qty, s.qty);
   checkQty(n);
   const gain = pays(sellPrice(data, shop, s.item) * n);

@@ -6,7 +6,7 @@ import rateLimit from '@fastify/rate-limit';
 import websocket from '@fastify/websocket';
 import { Redis } from 'ioredis';
 import { inArray, sql } from 'drizzle-orm';
-import { WANDERERS } from '@hollowmere/shared';
+import { WANDERERS, isPatron } from '@hollowmere/shared';
 import { accounts } from './db/schema.js';
 import { Wanderers } from './wanderers/wanderers.js';
 import { loadGameData, standingRule } from '@hollowmere/game-data';
@@ -44,6 +44,10 @@ import { createProgressService } from './engine/progress.js';
 import { createFarmingService } from './engine/farming.js';
 import { createQuestService } from './engine/quests.js';
 import { createStandingService, openGate } from './engine/standing.js';
+import { createCharterService, createFreeCharter, openCharter } from './engine/charter.js';
+import { Writs } from './engine/writs.js';
+import { Payments } from './engine/payments.js';
+import { registerCharterRoutes, registerFreeCharterRoutes } from './site/charter-routes.js';
 import { createDeedService } from './engine/deeds.js';
 import { createListingsService } from './engine/listings.js';
 import { createPrefsService } from './engine/prefs.js';
@@ -67,6 +71,8 @@ import { errorAlerts } from './ops/alerts.js';
 import { CLEAN_EVERY_MS, cleanUp } from './ops/cleanup.js';
 import { createItemService } from './items/service.js';
 import { createAccessCheck } from './auth/access.js';
+import { createAccountService } from './account/service.js';
+import { registerAccountRoutes } from './account/routes.js';
 import { createReportsService } from './forum/reports.js';
 import { createReportSorter } from './forum/report-sorter.js';
 import { createChatLog } from './forum/chat-log.js';
@@ -165,6 +171,24 @@ export async function buildApp(cfg: Config) {
   const gameplay = new Gameplay(engine, items, gameData, Math.random, store, createProgressService(db), createFarmingService(db), createQuestService(db), createListingsService(db), reports, (action, actor, target, data) => audit(db, action, { actor, data, ...(target === undefined ? {} : { target }) }), createPrefsService(db), createDeedService(db), createStandingService(db));
   engine.hooks = gameplay;
   gameplay.islandAccess = cfg.PALEHYTHE_ACCESS;
+  // Nobody is let in before what they keep has been noted, so a failure here stops the start.
+  if (cfg.CHARTER === 'free') {
+    // Everyone holds the Charter. No Writs, no payments, and nothing noted, so switching to 'on' later starts clean.
+    gameplay.charterFree = true;
+    gameplay.charter = createFreeCharter();
+  } else if (cfg.CHARTER !== 'off') {
+    const preview = cfg.CHARTER === 'staff';
+    // the once-only note of what everyone has belongs to the real opening, never to a preview
+    if (!preview && (await openCharter(db, gameData))) app.log.info('the Charter is open: what each account had is noted');
+    gameplay.charterStaffOnly = preview;
+    gameplay.charter = createCharterService(db, preview ? gameData : undefined);
+    gameplay.writs = new Writs(gameplay, db, items, gameplay.charter);
+    if (cfg.STRIPE_SECRET_KEY && cfg.STRIPE_WEBHOOK_SECRET) {
+      gameplay.payments = new Payments({ secret: cfg.STRIPE_SECRET_KEY, webhookSecret: cfg.STRIPE_WEBHOOK_SECRET, origin: cfg.PUBLIC_ORIGIN, staffOnly: preview }, db, items, gameplay.charter, createListingsService(db), gameplay);
+    }
+  }
+  const charter = gameplay.charter;
+  if (charter) gameplay.membership = async (accountId) => isPatron(await charter.of(accountId));
   gameplay.tradeLog = createTradeLog(db);
   // a hint on a screen is not worth refusing to start over
   await gameplay.tradeLog.load().catch((err: unknown) => app.log.error({ err }, 'last trade prices unreadable'));
@@ -219,6 +243,8 @@ export async function buildApp(cfg: Config) {
   registerAuthRoutes(app, auth, { secureCookies: cfg.NODE_ENV === 'production', loginLimit: cfg.LOGIN_RATE_LIMIT, sameSite: cfg.COOKIE_SAMESITE, clientIp: ipOf });
   gateway = registerGateway(app, tokens, engine, store, WORLD_SEED, gameplay, access, chatLog, { ipOf, perIp: cfg.WS_MAX_PER_IP, silentMs: cfg.WS_SILENT_MS }, moderation);
   const { online } = gateway;
+  const account = createAccountService({ db, mailer, tokens, secret: cfg.JWT_SECRET, publicOrigin: cfg.PUBLIC_ORIGIN, refreshTtlS: cfg.REFRESH_TOKEN_TTL_S, eject: gateway.eject, beforeDelete: async (id) => { await gameplay.payments?.cancelFor(id); }, onMailError: (err, accountId) => app.log.error({ err, accountId }, 'could not send mail') });
+  registerAccountRoutes(app, account, tokens, access, { secureCookies: cfg.NODE_ENV === 'production', limit: cfg.LOGIN_RATE_LIMIT, sameSite: cfg.COOKIE_SAMESITE, clientIp: ipOf });
   registerAdminRoutes(app, tokens, access, createAdminService(db, items, gameData), reports, (accountId, role) => {
     // A role change reaches a player who is already in the world.
     gameplay.setRole(accountId, role);
@@ -268,6 +294,8 @@ export async function buildApp(cfg: Config) {
   });
   registerModerationRoutes(app, { db, engine, gameplay, items, game: gameData, access, guard: staffGuard(tokens, access), moderation });
   registerEventRoutes(app, { db, game: gameData, engine, access, guard: staffGuard(tokens, access), events });
+  if (gameplay.payments) await registerCharterRoutes(app, tokens, gameplay.payments, cfg.STRIPE_WEBHOOK_SECRET);
+  else if (gameplay.charterFree) await registerFreeCharterRoutes(app, tokens);
   registerScoreRoutes(app, db, gameData.skills);
   const history = createPriceHistory(db, gameplay.market, app.log);
   registerMarketRoutes(app, db, gameplay.market, gameData);

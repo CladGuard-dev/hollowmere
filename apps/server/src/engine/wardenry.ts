@@ -1,5 +1,5 @@
 import { BELL_ODDS, BLOCK_COST, CONTRACT_DROPS, ELDER_ODDS, MANTLE_LEVEL, MASTERS, MASTER_DROPS, SATCHEL_SIZE, SIGNATURE, SKIP_COST, WARDEN_BOSSES, masterOf, streakMultiplier, targetOf, type GameData, type Master, type PerkId } from '@hollowmere/game-data';
-import { SHARDS_PER_AETHER, SHARD_OF, blockSlots, vialOf, type ClientPacket, type ServerPacket } from '@hollowmere/shared';
+import { CHARTER, SHARDS_PER_AETHER, SHARD_OF, blockSlots, vialOf, type ClientPacket, type ServerPacket } from '@hollowmere/shared';
 import * as L from '../items/logic.js';
 import type { ItemService } from '../items/service.js';
 import type { Monster } from './combat.js';
@@ -104,6 +104,8 @@ export class Wardenry {
         return this.send(p, d, master.id);
       }
       case 'take': {
+        // the High Warden's contracts are the Charter's
+        if (master?.id === CHARTER.highWarden && d.charter && !this.gp.patron(d)) return say(`${master.name} takes on only those who hold the Charter.`, 'bad');
         if (!master || !this.near(p, master.id)) return say('You need to speak to a Warden Master.', 'bad');
         const why = this.refusal(d, master, mine.pass);
         if (why) return say(why, 'bad');
@@ -135,7 +137,7 @@ export class Wardenry {
       }
       case 'block': {
         if (!row.contract) return say('You can only strike the creature you are contracted for.', 'bad');
-        const slots = blockSlots(this.gp.renownOf(d));
+        const slots = blockSlots(this.gp.renownOf(d)) + (this.gp.patron(d) ? CHARTER.extraBlocks : 0);
         if (row.blocked.length >= slots) return say(slots ? 'Every block slot is full.' : 'Block slots open at 15 Renown.', 'bad');
         if (row.marks < BLOCK_COST) return say(`Striking a creature from your list costs ${BLOCK_COST} Bounty Marks.`, 'bad');
         row.marks -= BLOCK_COST;
@@ -250,12 +252,13 @@ export class Wardenry {
     if (elder) mine.row.marks += ELDER_MARKS;
     // Counted at once, so two kills in one tick cannot both be the last.
     c.left--;
-    let paid: number | null = null;
+    let paid: number | null = null, streak = 0;
     if (c.left <= 0) {
       const row = mine.row;
       row.contract = null;
       row.streak++;
       row.done++;
+      streak = row.streak;
       // Warden's clothes add a share, with any part of a mark left to chance
       const due = masterOf(c.master)!.marks * streakMultiplier(row.streak) * (1 + this.gp.perk(d, 'marks') / 100);
       paid = Math.floor(due) + (due % 1 > 1e-6 && this.rand() < due % 1 ? 1 : 0);
@@ -264,7 +267,10 @@ export class Wardenry {
     const xp = m.def.hitpoints;
     this.gp.bg(p, this.gp.queue(p, d, async () => {
       await this.store.save(d.characterId, mine.row);
-      if (paid !== null) this.gp.say(p, `Contract complete! +${paid} Bounty Marks. Streak: ${mine.row.streak}.`, 'good');
+      if (paid !== null) {
+        this.gp.say(p, `Contract complete! +${paid} Bounty Marks. Streak: ${mine.row.streak}.`, 'good');
+        if (d.charter) await this.gp.writs?.contractDone(p, d, c.master, streak);
+      }
       this.send(p, d);
     }));
     this.gp.awardXp(p, d, 'wardenry', xp);

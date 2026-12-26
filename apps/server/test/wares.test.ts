@@ -79,7 +79,8 @@ describe('the hearthwares', () => {
   });
   it('never lets worn bonuses of one kind pass their limit, one thing to a slot', () => {
     const best: Record<string, Record<string, number>> = {};
-    for (const i of data.items) if (i.perk && i.equip) {
+    // jewellery may overlap with work clothes: the server holds the total to PERK_CAPS
+    for (const i of data.items) if (i.perk && i.equip && !['neck', 'ring'].includes(i.equip.slot)) {
       const kind = `${i.perk.kind}:${i.perk.skill}`, slots = (best[kind] ??= {});
       slots[i.equip.slot] = Math.max(slots[i.equip.slot] ?? 0, i.perk.amount);
     }

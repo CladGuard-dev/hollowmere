@@ -1,3 +1,4 @@
+import { partUsed } from '@hollowmere/game-data';
 /**
  * Attack spells and Focus. The server decides every part of it: what is armed, whether the shards and Focus
  * are there, what a spell does to a creature, and what comes back. A staff's own strike stays free; a spell
@@ -147,7 +148,8 @@ export class Magic {
   }
   private coated(p: PlayerState, m: Mine, key: string, vial: NonNullable<ReturnType<typeof vialOf>>) {
     m.row.vial = key;
-    m.row.vialTicks = VIAL_TICKS;
+    const worn = this.gp.data.get(p.id);
+    m.row.vialTicks = worn && this.gp.has(worn, 'long_vial') ? Math.round(VIAL_TICKS * 1.1) : VIAL_TICKS;
     this.gp.say(p, `You coat the orb: ${vial.element} magic hits ${Math.round(vial.bonus * 100)}% harder for ten minutes.`, 'good');
   }
   private use(p: PlayerState, d: PlayerData, m: Mine, slot: number) {
@@ -227,7 +229,7 @@ export class Magic {
 
   private ready(p: PlayerState, d: PlayerData, m: Mine, s: WyrdSpell) {
     const no = (why: string) => (this.gp.say(p, why, 'bad'), false);
-    if (this.level(d, 'magic') < s.level) return no(`You need Magic level ${s.level} for ${s.name}.`);
+    if (this.gp.reach(d, 'magic') < s.level) return no(this.gp.needs(d, 'magic', s.level));
     const gate = this.gates(d)[s.key];
     if (gate) return no(`${s.name}: ${gate}.`);
     if (L.countOf(d.inv, 'astral_shard') < s.shards) return no(`${s.name} takes ${s.shards} astral shard${s.shards > 1 ? 's' : ''}.`);
@@ -273,7 +275,7 @@ export class Magic {
       const item = stack && this.game.itemMap.get(stack.item);
       if (!item) return no('Choose something in your pack to gild.');
       const worth = Math.floor(item.value * GILDING_RATE[key]);
-      if (item.key === 'coins' || !item.tradeable || worth < 1 || merchantPays(this.gp.soldToday(d), worth, this.gp.fullPurse(d)) < 1) return no(`The ${item.name.toLowerCase()} will not turn to gold.`);
+      if (item.key === 'coins' || partUsed(item.key) || !item.tradeable || worth < 1 || merchantPays(this.gp.soldToday(d), worth, this.gp.fullPurse(d)) < 1) return no(`The ${item.name.toLowerCase()} will not turn to gold.`);
       let purse: ReturnType<Gameplay['merchantSale']> | null = null;
       return this.pay(p, d, m, s, (c) => {
         if (c.inventory[pk.slot!]?.item !== item.key) throw new L.ItemError('moved', 'That is no longer there.');
@@ -322,7 +324,7 @@ export class Magic {
       const stack = d.inv.inventory.find((x) => x?.item.endsWith('_logs'));
       if (!stack) return no('You carry no logs.');
       const recipe = this.game.recipes.find((r) => r.key === `fletch_${stack.item.replace('_logs', '')}_shafts`)!;
-      if (this.level(d, 'fletching') < recipe.level) return no(`You need Fletching ${recipe.level} to make shafts of that wood.`);
+      if (this.gp.reach(d, 'fletching') < recipe.level) return no(this.gp.needs(d, 'fletching', recipe.level));
       const n = Math.min(TIMBER_LOGS, L.countOf(d.inv, stack.item));
       return this.pay(p, d, m, s, (c) => {
         L.removeFromInventory(c, stack.item, n);
@@ -439,7 +441,7 @@ export class Magic {
   private arm(p: PlayerState, d: PlayerData, m: Mine, tier: number) {
     const spell = ATTACK_SPELLS[tier - 1];
     if (tier !== 0 && !spell) return;
-    if (spell && this.level(d, 'magic') < spell.level) return this.gp.say(p, `You need Magic level ${spell.level} for ${spell.name}.`, 'bad');
+    if (spell && this.gp.reach(d, 'magic') < spell.level) return this.gp.say(p, this.gp.needs(d, 'magic', spell.level), 'bad');
     m.row.spell = tier;
     m.short = null;
     this.save(p, d, m);
@@ -458,7 +460,7 @@ export class Magic {
     const m = this.mine.get(p.id);
     const staff = this.staff(d);
     const spell = m && ATTACK_SPELLS[m.row.spell - 1];
-    if (!m || !spell || !staff?.element || this.level(d, 'magic') < spell.level) return null;
+    if (!m || !spell || !staff?.element || this.gp.reach(d, 'magic') < spell.level) return null;
     const shard = SHARD_OF[staff.element];
     const why = L.countOf(d.inv, shard) < spell.shards ? `${this.game.itemMap.get(shard)!.name.toLowerCase()}s` : m.focus < spell.focus ? 'Focus' : null;
     if (why) {
@@ -467,9 +469,12 @@ export class Magic {
       return null;
     }
     m.short = null;
-    m.focus -= spell.focus;
+    if (!(this.gp.has(d, 'choir') && this.rand() < 0.1)) m.focus -= spell.focus;
     const sigils = this.sigils(d, m), save = this.shardSave(p, m, sigils);
-    const kept = this.gp.has(d, 'kept_flame') && this.rand() < 0.15;
+    /* the best saving worn counts; they never add up */
+    const odds = this.gp.has(d, 'kept_flame') ? 0.15 : this.gp.has(d, 'shard_save') || this.gp.has(d, 'aether_quiver') ? 0.1 : this.gp.has(d, 'ember_thrift') ? 0.07 : 0;
+    const kept = odds > 0 && this.rand() < odds;
+    if (kept && odds === 0.1 && !this.gp.has(d, 'aether_quiver')) this.gp.wearOut(p, d, 'shard_save');
     if (!kept && (!save || this.rand() >= save)) this.spend(p, d, m, shard, spell.shards);
     this.send(p);
     const tier = m.row.spell, el = staff.element;
@@ -579,7 +584,8 @@ export class Magic {
     if (!m || !d) return;
     const max = focusMax(this.level(d, 'magic'));
     const lit = m.row.wickTicks > 0 || !!this.gp.fair?.wickLit(p.id);
-    const gain = (now % FOCUS_TICKS === 0 ? 1 : 0) + (lit && now % FOCUS_WICK_TICKS === 0 ? 1 : 0);
+    const warm = this.gp.has(d, 'hearth_warmth') && this.gp.atPeace(d) && this.gp.byFire(p);
+    const gain = (now % FOCUS_TICKS === 0 ? (warm ? 2 : 1) : 0) + (lit && now % FOCUS_WICK_TICKS === 0 ? 1 : 0);
     if (gain && m.focus < max) {
       m.focus = Math.min(max, m.focus + gain);
       this.send(p);

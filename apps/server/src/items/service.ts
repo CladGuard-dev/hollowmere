@@ -33,6 +33,8 @@ export function createItemService(db: Db, data: GameData) {
       while (r.container === 'bank' && arr.length <= r.slot) arr.push(null);
       arr[r.slot] = { item: r.itemKey, qty: r.qty };
     }
+    const room = service.bankRoom?.(characterId);
+    if (room) c.bankCap = room;
     return c;
   }
   async function readXp(tx: Pick<Db, 'select'>, characterId: number) {
@@ -103,7 +105,9 @@ export function createItemService(db: Db, data: GameData) {
     return full;
   }
 
-  return {
+  const service = {
+    /** Set by the game where some accounts have more bank places than the rest. */
+    bankRoom: undefined as ((characterId: number) => number | undefined) | undefined,
     /** Takes goods out of the pack for a trade offer, recording them in the same transaction. */
     async hold(characterId: number, change: (c: Containers) => Stack): Promise<{ result: Stack; state: Containers }> {
       return db.transaction(async (tx) => {
@@ -144,6 +148,11 @@ export function createItemService(db: Db, data: GameData) {
         const toB = await apply(tx, b, (c) => fill(c, offerA), 'trade');
         return { a: { state: toA.state, full: toA.result }, b: { state: toB.state, full: toB.result } };
       });
+    },
+
+    /** A further change inside a transaction that already holds this character's lock. */
+    async changeIn(tx: Tx, characterId: number, change: (c: Containers) => void, reason = 'item') {
+      await apply(tx, characterId, change, reason);
     },
 
     async load(characterId: number) {
@@ -196,6 +205,7 @@ export function createItemService(db: Db, data: GameData) {
       return readXp(db, characterId);
     },
   };
+  return service;
 }
 export type ItemService = ReturnType<typeof createItemService>;
 export { EQUIP_SLOTS };

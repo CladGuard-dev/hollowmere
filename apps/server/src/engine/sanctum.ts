@@ -12,6 +12,8 @@ export const SANCTUM_DEEDS = ['S06', 'S07', 'S08'];
 /** How often a felled skirmisher of the crossfire drops a Sanctum Key. */
 export const KEY_CHANCE = 1 / 40;
 export const SPECIAL_COST = 50, REGEN_TICKS = 50, REGEN_AMOUNT = 10;
+/** The saga that leads to each inner vault. */
+const VAULT_DEEDS: Record<God, string> = { sun: 'S06', shadow: 'S07', storm: 'S08' };
 export const RELICBLADES: Record<string, God> = { sun_relicblade: 'sun', shadow_relicblade: 'shadow', storm_relicblade: 'storm' };
 export const BOSS_GOD: Record<string, God> = { aurelia: 'sun', vaelen: 'shadow', caelor: 'storm' };
 /** How long a guardian winds up, and how long from one wind-up to the next, in ticks of 600 ms. */
@@ -99,7 +101,8 @@ export class Sanctum {
     const god = o.home as God, wing = WINGS[god];
     if (!wing) return;
     if (o.k === 'breach') {
-      if (!SANCTUM_DEEDS.some((id) => d.deeds.has(id))) return this.gp.say(p, 'The breach is sealed. Take on one of the three Relic sagas to pass: ask the reeve of Embervale or Duskwater, or the captain of Kestrelgate.', 'bad');
+      // with the Charter on, a Wayfarer may walk the outer halls: only the vaults are shut to them
+      if (!SANCTUM_DEEDS.some((id) => d.deeds.has(id)) && !(d.charter && !this.gp.patron(d))) return this.gp.say(p, 'The breach is sealed. Take on one of the three Relic sagas to pass: ask the reeve of Embervale or Duskwater, or the captain of Kestrelgate.', 'bad');
       this.go(p, wing.arrive);
       return this.gp.say(p, 'You climb down into the Shattered Sanctum.', 'level');
     }
@@ -119,6 +122,8 @@ export class Sanctum {
       // the side you stand on says which way you are going
       const within = (p.x - wing.door.x) * (wing.inside.x - wing.door.x) + (p.y - wing.door.y) * (wing.inside.y - wing.door.y) > 0;
       if (within) return this.go(p, wing.outside);
+      // the inner vaults are the Charter's, and stay open to whoever had taken up their saga before it
+      if (d.charter && !this.gp.patron(d) && !d.charter.kept?.deeds.includes(VAULT_DEEDS[god])) return this.gp.say(p, 'The inner vault opens only to those who hold the Charter.', 'bad');
       const n = wing.wards.filter((s) => v.lit.has(this.tile(s))).length;
       if (n < 3) return this.useKey(p, d, v, tile, wing.inside, n);
       this.go(p, wing.inside);
@@ -265,7 +270,8 @@ export class Sanctum {
     return e;
   }
   private blade(d: PlayerData): God | null {
-    return RELICBLADES[d.inv.equipment[0]?.item ?? ''] ?? null;
+    const worn = d.inv.equipment[0]?.item ?? '';
+    return this.gp.itemOpen(d, worn) ? RELICBLADES[worn] ?? null : null;
   }
   /** The player tapped the special attack button. */
   arm(p: PlayerState, d: PlayerData) {

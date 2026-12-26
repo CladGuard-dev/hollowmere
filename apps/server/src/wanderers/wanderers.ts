@@ -2,6 +2,7 @@ import { TICK_MS, VIEW_DISTANCE, WANDERERS, WANDERER_ID_BASE, type AmbientAdvent
 import { courtyardOf, inCourtyard, resourceNodeKey, DIRS, type Settlement, type World } from '@hollowmere/world';
 import type { GameEngine, PlayerState } from '../engine/engine.js';
 import { gearOf, lookOf, toolMetal } from './kit.js';
+import { EQUIP_SLOTS } from '../items/logic.js';
 import { LINES, type Approach } from './lines.js';
 import { Roads, type Route } from './roads.js';
 
@@ -495,7 +496,8 @@ export class Wanderers {
       this.seen.set(p, now);
       if (add.length || ents.length || gone.length) p.send({ t: 'wander', add, ents, gone });
       for (const s of fresh) {
-        p.send({ t: 'gear', id: s.id, eq: gearOf(s.def) });
+        const kit = gearOf(s.def); // a wanderer wears no jewellery: the other places are sent empty
+        p.send({ t: 'gear', id: s.id, eq: EQUIP_SLOTS.map((_, i) => kit[i] ?? null) });
         if (s.def.mountSpeciesId || s.def.companionSpeciesId) p.send({ t: 'steed', id: s.id, mount: s.def.mountSpeciesId ?? null, pet: s.def.companionSpeciesId ?? null });
         if (s.body!.work) p.send({ t: 'work', id: s.id, ...s.body!.work });
       }

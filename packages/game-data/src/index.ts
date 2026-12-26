@@ -4,10 +4,13 @@ import { Achievement, Crop, Deed, Item, Npc, Quest, ResourceNode, Recipe, Shop, 
 import * as raw from './data.js';
 import { deeds as rawDeeds } from './deeds.js';
 import { bosses } from './bosses.js';
+import { JEWEL_UPGRADES } from './jewels.js';
+import { baseKey, partUsed, usesLeft, validUses } from './uses.js';
 import { UNLOCKS } from './unlocks.js';
 import { finaleDeed, finaleItems, finaleReady } from './finale.js';
 
 export * from './schema.js';
+export { JEWEL_USES, baseKey, keyWithUses, partUsed, usesLeft, usesText, type JewelUses } from './uses.js';
 /** A hand-over too big to carry at once (more slots than a pack with tools in it has): what is in the bank counts too. */
 export const bulkHandOver = (items: readonly { item: string; qty: number }[], stackable: (key: string) => boolean) =>
   items.reduce((a, i) => a + (stackable(i.item) ? 1 : i.qty), 0) > 24;
@@ -19,6 +22,7 @@ export { COURT_DEED, COURT_GUIDE, COURT_HINTS, MAX_RENOWN, RENOWN_BY_TIER, deedN
 export { standingRule, starterRenown } from './gate.js';
 export * from './beasts.js';
 export { EFFECT_TEXT, FINDS, PERK_CAPS, WORK_SETS, type WorkSet, WARE_ART, WARE_SKILL, perkText, wareItems, type Find, type PerkKind } from './wares.js';
+export { JEWELS, JEWEL_ART, JEWEL_DROPS, JEWEL_SKILL, type Jewel, type JewelShape, type JewelSource } from './jewels.js';
 export { BASELINE, ELEMENTS, FABRICS, HIDES, METALS, TIER_LEVELS, WOODS, scale } from './gear.js';
 
 /**
@@ -45,6 +49,12 @@ export function loadGameData(more: z.input<typeof Deed>[] = []) {
   /* the last quest and its cape are only in the game once every other quest is */
   const finale = finaleReady(new Set(allDeeds.map((q) => q.id)));
   const items = z.array(Item).parse(finale ? [...raw.items, ...finaleItems] : raw.items);
+  for (const i of items) {
+    const up = JEWEL_UPGRADES[i.key];
+    if (!up) continue;
+    if (up.effect) i.effect = up.effect;
+    if (up.stats && i.equip) Object.assign(i.equip, up.stats);
+  }
   const npcs = z.array(Npc).parse([...raw.npcs, ...bosses]);
   const nodes = z.array(ResourceNode).parse(raw.nodes);
   const recipes = z.array(Recipe).parse(raw.recipes);
@@ -60,6 +70,17 @@ export function loadGameData(more: z.input<typeof Deed>[] = []) {
     .map((q) => ({ ...q, reward: { ...q.reward, xp: q.reward.xp.map(([s, x]) => [s, Math.round(x * BALANCE.questXpRate)] as [typeof s, number]) } }));
 
   const itemMap = new Map(items.map((i) => [i.key, i]));
+  // A part-used piece of jewellery (`key~37`, uses.ts) is the same item under its own key; a dull one has no effect.
+  const plain = itemMap.get.bind(itemMap), used = new Map<string, (typeof items)[number]>();
+  itemMap.get = (key: string) => {
+    const direct = plain(key) ?? used.get(key);
+    if (direct || typeof key !== 'string' || !partUsed(key) || !validUses(key)) return direct;
+    const base = plain(baseKey(key))!, left = usesLeft(key)!;
+    const piece = { ...base, key, name: left ? `${base.name} (${left} left)` : `${base.name} (dull)`, ...(left ? {} : { effect: undefined, perk: undefined }) };
+    used.set(key, piece);
+    return piece;
+  };
+  itemMap.has = (key: string) => itemMap.get(key) !== undefined;
   const problems: string[] = [];
   const dupes = (list: { key: string }[], what: string) => {
     const seen = new Set<string>();
@@ -130,3 +151,4 @@ export function loadGameData(more: z.input<typeof Deed>[] = []) {
 export type GameData = ReturnType<typeof loadGameData>;
 export { BELL_ODDS, BLOCK_COST, CONTRACT_DROPS, ELDER_ODDS, MANTLE_LEVEL, MASTERS, MASTER_DROPS, SATCHEL_SIZE, SIGNATURE, SKIP_COST, WARDEN_BOSSES, WARDEN_CREATURES, masterOf, streakMultiplier, targetOf, type Master, type MasterId, type PerkId, type Target } from './wardenry.js';
 export { taleUnlocks, taleRecipes } from './unlocks-tales.js';
+export * from './charter.js';

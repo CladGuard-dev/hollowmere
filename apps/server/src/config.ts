@@ -36,6 +36,16 @@ const Env = z.object({
   AI_MODEL: z.string().default('claude-haiku-5-5'),
   /** Most calls in one day, as a backstop. The limit on money is set in the Anthropic console. */
   AI_DAILY_CALLS: z.coerce.number().int().min(0).default(500),
+  /**
+   * The Wyrdmere Charter. 'free' is how the live game starts (apps/server/fly.toml): everyone holds the full Charter,
+   * nothing is stored against any account, nothing can be bought and no Writs exist. 'on' is the paid Charter.
+   * 'off' leaves every account with everything and shows nothing about it. 'staff' is a preview: staff see it, buy it and
+   * live under its limits, and for everyone else it is off. The first start with it 'on' notes what each account keeps.
+   */
+  CHARTER: z.enum(['off', 'free', 'staff', 'on']).default('off'),
+  /** Stripe's TEST keys, set as secrets and never committed. A live key stops the server: no real money is taken. */
+  STRIPE_SECRET_KEY: z.string().default('').transform((s) => s.trim()).refine((s) => !s || /^(sk|rk)_test_/.test(s), 'only a Stripe test key (sk_test_…) is accepted'),
+  STRIPE_WEBHOOK_SECRET: z.string().default('').transform((s) => s.trim()),
 });
 export type Config = z.infer<typeof Env>;
 

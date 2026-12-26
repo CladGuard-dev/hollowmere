@@ -99,8 +99,9 @@ describe('the toolbelt', () => {
   });
   it('covers every recipe that needs a tool', async () => {
     const needing = data.recipes.filter((r) => r.tool);
-    for (const r of needing) expect(BELT_ALL.some((s) => s.kind === r.tool), r.key).toBe(true);
-    expect(new Set(needing.map((r) => r.tool))).toEqual(new Set(['hammer', 'tongs', 'knife', 'needle', 'chisel', 'tinderbox']));
+    // casting moulds are carried in the pack, not worn on the belt
+    for (const r of needing.filter((r) => !r.tool!.endsWith('_mould'))) expect(BELT_ALL.some((s) => s.kind === r.tool), r.key).toBe(true);
+    expect(new Set(needing.map((r) => r.tool))).toEqual(new Set(['hammer', 'tongs', 'knife', 'needle', 'chisel', 'tinderbox', 'neck_mould', 'ring_mould']));
   });
   it('makes every anvil and pack recipe that needs a tool from the belt alone', async () => {
     const anvil = besideObject((t) => t === 'anvil');
@@ -118,7 +119,7 @@ describe('the toolbelt', () => {
   it('smelts with the tongs on the belt', async () => {
     const f = besideObject((t) => t === 'furnace');
     const pl = await enter(await makeCharacter(), f.stand);
-    for (const r of data.recipes.filter((x) => x.station === 'furnace')) {
+    for (const r of data.recipes.filter((x) => x.station === 'furnace' && x.tool === 'tongs')) { /* necklaces and rings are cast by name, not smelted */
       await pl.carry(packFor(r.inputs));
       await pl.send({ t: 'interact', objectId: f.tile, option: 0 });
       await run(6);
@@ -334,7 +335,7 @@ describe('loadout swaps', () => {
     expect(pl.said(/need to be at a bank/)).toBe(true);
     await pl.send({ t: 'interact', objectId: bank.tile, option: 0 });
     await pl.send({ t: 'preset', action: 'save', slot: 0, name: '  Gathering\u202e\u0000   kit  ' });
-    expect(pl.last('presets')!.list).toEqual([{ slot: 0, name: 'Gathering kit', worn: Array(8).fill(null), pack: [[0, 'pike', 1], [1, 'coins', 90], [2, 'tin_axe', 1]] }]);
+    expect(pl.last('presets')!.list).toEqual([{ slot: 0, name: 'Gathering kit', worn: Array(11).fill(null), pack: [[0, 'pike', 1], [1, 'coins', 90], [2, 'tin_axe', 1]] }]);
     const all = totals(pl.d.inv);
     await pl.send({ t: 'bank', action: 'deposit_all' });
     // two swaps sent together

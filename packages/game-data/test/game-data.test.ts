@@ -93,7 +93,7 @@ describe('game data', () => {
     for (const i of d.items.filter((i) => i.equip?.slot === 'weapon')) expect(i.equip!.speedTicks && i.equip!.weaponType).toBeTruthy();
     for (const r of d.recipes.filter((r) => r.station === 'anvil')) expect(r.tool).toBe('hammer');
     for (const r of d.recipes.filter((r) => r.skill === 'fletching')) expect(r.tool).toBe('knife');
-    for (const r of d.recipes.filter((r) => r.skill === 'crafting' && r.station === 'pack' && r.output!.item !== 'blank_orb')) expect(r.tool).toBe('needle');
+    for (const r of d.recipes.filter((r) => r.skill === 'crafting' && r.station === 'pack' && r.output!.item !== 'blank_orb')) expect(r.tool).toBe(['neck', 'ring'].includes(it_(r.output!.item).equip?.slot ?? '') ? 'chisel' : 'needle');
   });
   it('tiers gathering tools on the same metals and levels', () => {
     METALS.forEach((m, i) => {
@@ -132,7 +132,7 @@ describe('game data', () => {
   it('gives every material a source in the game', () => {
     const have = obtainable();
     for (const i of d.items.filter((i) => i.look && ['logs', 'bar', 'ore', 'material', 'thread', 'orb', 'component'].includes(i.look.piece))) expect(have.has(i.key), i.key).toBe(true);
-    for (const r of d.recipes) for (const i of r.inputs) expect(have.has(i.item), `${r.key}: ${i.item}`).toBe(true);
+    for (const r of d.recipes) for (const i of r.inputs) expect(have.has(i.item.replace('~0', '')), `${r.key}: ${i.item}`).toBe(true);
     // and every ore and wood has a node to gather from
     for (const k of [...WOODS.map((w) => `${w.k}_logs`), 'tin_ore', 'copper_ore', 'iron_ore', 'coal', 'cobalt_ore', 'gold_ore', 'gloomstone_ore', 'void_shard', 'linen_thread']) expect(gathered.has(k), k).toBe(true);
   });

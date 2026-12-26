@@ -22,14 +22,14 @@ const advisor = makeAdvisor(data, find);
 const SKILLS = GD.skills.map((s) => s.id);
 const state = ({ levels = {}, inv = {}, worn = [], bank = null, belt = [], style = 'attack' } = {}) => ({
   belt,
-  level: (s) => levels[s] ?? (s === 'hitpoints' ? 10 : 1), inv: new Map(Object.entries(inv)), worn: Array.from({ length: 8 }, (_, i) => worn[i] ?? null), bank: bank && new Map(Object.entries(bank)), style,
+  level: (s) => levels[s] ?? (s === 'hitpoints' ? 10 : 1), inv: new Map(Object.entries(inv)), worn: Array.from({ length: 11 }, (_, i) => worn[i] ?? null), bank: bank && new Map(Object.entries(bank)), style,
 });
 
 test('every unlock in the game appears once, in the right skill, at the right level', () => {
   const want = [];
   for (const n of GD.nodes) want.push(`${n.skill}|node:${n.key}|${n.level}`);
   for (const r of GD.recipes) want.push(`${r.skill}|recipe:${r.key}|${r.level}`);
-  const toolSkill = { axe: 'woodcutting', pickaxe: 'mining', harpoon: 'fishing', net: 'fishing', rod: 'fishing', tinderbox: 'firemaking', hammer: 'smithing', knife: 'fletching', needle: 'crafting', chisel: 'crafting', tongs: 'smithing', sickle: 'farming' };
+  const toolSkill = { axe: 'woodcutting', pickaxe: 'mining', harpoon: 'fishing', net: 'fishing', rod: 'fishing', tinderbox: 'firemaking', hammer: 'smithing', knife: 'fletching', needle: 'crafting', chisel: 'crafting', neck_mould: 'crafting', ring_mould: 'crafting', tongs: 'smithing', sickle: 'farming' };
   for (const i of GD.items) {
     const at = new Map();
     for (const r of i.equip?.requires ?? []) at.set(r.skill, r.level);
@@ -59,7 +59,7 @@ test('rows are in level order, a tier of gear is one row, and empty tabs are lef
   assert.equal(data.rows('attack').find((r) => r.name === 'Tin weapons').members.length, 6);
   assert.equal(data.rows('ranged').find((r) => r.name === 'Ash bows').members.length, 3);
   assert.deepEqual(data.tabs('woodcutting').map((t) => t[1]), ['All unlocks', 'Trees & logs', 'Axes', 'Gear', 'Training']);
-  assert.ok(data.rows('smithing').length < 110, 'three hundred recipes read as a short list'); // about forty hearthwares are forged, each its own row
+  assert.ok(data.rows('smithing').length < 130, 'three hundred recipes read as a short list'); // about forty hearthwares and a few rings are forged, each its own row
 });
 
 test('unlocked, next and locked', () => {

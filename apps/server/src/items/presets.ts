@@ -1,6 +1,7 @@
-import { BANK_SLOTS, INVENTORY_SLOTS, PRESET_NAME_MAX, levelForXp } from '@hollowmere/shared';
+import { JEWEL_USES, baseKey, usesLeft } from '@hollowmere/game-data';
+import { BANK_SLOTS, INVENTORY_SLOTS, PRESET_NAME_MAX, levelForXp, RENOWN_AT } from '@hollowmere/shared';
 import type { GameData } from '@hollowmere/game-data';
-import { EQUIP_SLOTS, ItemError, MAX_STACK, type Containers, type Stack } from './logic.js';
+import { EQUIP_SLOTS, UTILITY_RING, utilityRing, ItemError, MAX_STACK, type Containers, type Stack } from './logic.js';
 
 /** A saved loadout: what is worn, by equipment slot, and the pack, by pack slot. */
 export interface Preset {
@@ -26,7 +27,7 @@ export function snapshot(c: Containers, slot: number, name: string): Preset {
  * for is taken back out. What cannot be had or worn is left in the bank and listed. It only ever moves
  * items between the three containers, and throws (before anything is written) rather than half-apply.
  */
-export function applyPreset(data: GameData, c: Containers, xp: Record<string, number>, preset: Preset): Missing[] {
+export function applyPreset(data: GameData, c: Containers, xp: Record<string, number>, preset: Preset, renown = 0, open?: (item: string) => boolean): Missing[] {
   const def = (key: string) => data.itemMap.get(key);
   const missing = new Map<string, Missing>();
   const miss = (item: string, qty: number, why: string) => {
@@ -35,6 +36,8 @@ export function applyPreset(data: GameData, c: Containers, xp: Record<string, nu
     else missing.set(k, [item, qty, why]);
   };
 
+  // whatever it already holds stays where it is, even if the account has since lost places
+  const room = Math.max(c.bankCap ?? BANK_SLOTS, c.bank.length);
   // The bank may be briefly over its size in here; it is checked once everything has settled.
   const bank = c.bank;
   const put = (s: Stack) => {
@@ -64,6 +67,13 @@ export function applyPreset(data: GameData, c: Containers, xp: Record<string, nu
     return got;
   };
 
+  /** A loadout names a piece of jewellery, not its count: failing the very one, the fullest of the same. */
+  const takeAlike = (key: string) => {
+    if (!JEWEL_USES[baseKey(key)]) return null;
+    const alike = bank.flatMap((b) => (b && baseKey(b.item) === baseKey(key) ? [b.item] : [])).sort((a, b) => usesLeft(b)! - usesLeft(a)!)[0];
+    return alike && take(alike, 1) ? alike : null;
+  };
+
   for (const container of [c.equipment, c.inventory]) for (let i = 0; i < container.length; i++) {
     const s = container[i];
     if (!s) continue;
@@ -80,8 +90,14 @@ export function applyPreset(data: GameData, c: Containers, xp: Record<string, nu
     if (slot === 'offhand' && twoHanded) return miss(key, 1, 'your weapon needs both hands');
     const short = e.requires.find((r) => levelForXp(xp[r.skill] ?? 0) < r.level);
     if (short) return miss(key, 1, `needs ${short.skill[0]!.toUpperCase()}${short.skill.slice(1)} ${short.level}`);
-    if (!take(key, 1)) return miss(key, 1, 'not in your bank');
-    c.equipment[i] = { item: key, qty: 1 };
+    if (open && !open(key)) return miss(key, 1, 'needs the Charter');
+    if (e.renown && renown < e.renown) return miss(key, 1, `needs ${e.renown} Renown`);
+    if (i === UTILITY_RING && renown < RENOWN_AT.seasoned) return miss(key, 1, `the second ring takes ${RENOWN_AT.seasoned} Renown`);
+    if (i === UTILITY_RING && baseKey(c.equipment[UTILITY_RING - 1]?.item ?? '') === baseKey(key)) return miss(key, 1, 'you cannot wear two the same');
+    if (i === UTILITY_RING && !utilityRing(e)) return miss(key, 1, 'the utility hand takes no fighting ring');
+    const got = take(key, 1) ? key : takeAlike(key);
+    if (!got) return miss(key, 1, 'not in your bank');
+    c.equipment[i] = { item: got, qty: 1 };
     if (slot === 'weapon' && e.twoHanded) twoHanded = true;
   });
 
@@ -92,20 +108,24 @@ export function applyPreset(data: GameData, c: Containers, xp: Record<string, nu
     // One stack per stackable item, as the pack always keeps them.
     if (d.stackable && c.inventory.some((s) => s?.item === key)) continue;
     const want = d.stackable ? Math.min(qty, MAX_STACK) : 1;
-    const got = take(key, want);
-    if (got) c.inventory[i] = { item: key, qty: got };
+    let got = take(key, want), came = key;
+    if (!got) {
+      const alike = takeAlike(key);
+      if (alike) (got = 1), (came = alike);
+    }
+    if (got) c.inventory[i] = { item: came, qty: got };
     if (got < want) miss(key, want - got, 'not in your bank');
   }
 
   // Anything left past the end of the bank moves into a gap; if there is none, the bank is full.
-  for (let i = BANK_SLOTS; i < bank.length; i++) {
+  for (let i = room; i < bank.length; i++) {
     const s = bank[i];
     if (!s) continue;
     const gap = bank.indexOf(null);
-    if (gap < 0 || gap >= BANK_SLOTS) throw new ItemError('bank_full', 'Your bank is too full to swap. Nothing was changed.');
+    if (gap < 0 || gap >= room) throw new ItemError('bank_full', 'Your bank is too full to swap. Nothing was changed.');
     bank[gap] = s;
     bank[i] = null;
   }
-  bank.length = Math.min(bank.length, BANK_SLOTS);
+  bank.length = Math.min(bank.length, room);
   return [...missing.values()];
 }

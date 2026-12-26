@@ -1,5 +1,5 @@
 import type { GameData } from '@hollowmere/game-data';
-import { VIEW_DISTANCE, type ClientPacket, type ServerPacket } from '@hollowmere/shared';
+import { isWrit, VIEW_DISTANCE, type ClientPacket, type ServerPacket } from '@hollowmere/shared';
 import { hallOf, inHall, type Hall, type WorldObject } from '@hollowmere/world';
 import * as L from '../items/logic.js';
 import type { ItemService } from '../items/service.js';
@@ -134,7 +134,7 @@ export class Revel {
     if (!this.near(p, this.hall.chest)) return this.gp.say(p, 'Stand by the chest to put something in it.', 'bad');
     const def = this.game.itemMap.get(item);
     if (!def) return;
-    if (!def.tradeable) return this.gp.say(p, `The ${def.name.toLowerCase()} is yours alone. It cannot be given away.`, 'bad');
+    if (!def.tradeable || isWrit(def.key)) return this.gp.say(p, `The ${def.name.toLowerCase()} is yours alone. It cannot be given away.`, 'bad');
     const last = this.gaveAt.get(p.id) ?? -Infinity;
     if (this.clock() - last < REVEL.GIVE_EVERY_MS) return this.gp.say(p, 'One thing at a time.', 'bad');
     this.gaveAt.set(p.id, this.clock());

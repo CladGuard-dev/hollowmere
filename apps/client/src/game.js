@@ -36,9 +36,10 @@ import { openReport, closeReport } from './report-ui.js';
 import { badgeHTML } from '@hollowmere/shared/badges';
 import { drawName, nameWidth } from './nametag.js';
 import { makeStaffPanel } from './staff-panel.js';
-import { potionText, perkText, EFFECT_TEXT, WORK_SETS, WARE_ART } from '@hollowmere/game-data';
+import { potionText, perkText, EFFECT_TEXT, WORK_SETS, WARE_ART, JEWEL_ART, usesLeft } from '@hollowmere/game-data';
 import { GD, itemDef, drawGearIcon, hex, wornColours } from './gear-art.js';
 import { makeIconArt } from './icons.js';
+import { makeCharter } from './charter-ui.js';
 import { dropModel, clearDrop, markRare } from './drops.js';
 import { makeBeltUI } from './belt-ui.js';
 import { makeLootFilter, classify } from './loot-filter.js';
@@ -167,8 +168,9 @@ function ensureItem(key){
   return I[key];
 }
 GD.items.forEach(it=>ensureItem(it.key));
-const EQ8=['weapon','head','body','legs','hands','feet','offhand','back'];
-const EQ8N={weapon:'Weapon',head:'Head',body:'Body',legs:'Legs',hands:'Hands',feet:'Feet',offhand:'Offhand',back:'Back'};
+const EQ8=['weapon','head','body','legs','hands','feet','offhand','back','neck','ring','ring'];
+const EQ8N={weapon:'Weapon',head:'Head',body:'Body',legs:'Legs',hands:'Hands',feet:'Feet',offhand:'Offhand',back:'Back',neck:'Necklace',ring:'Ring'};
+const eqName=i=>i===10?'Utility ring':EQ8N[EQ8[i]];
 function syncEqMirror(){S.eq.w=S.eq8[0]||null;S.eq.h=S.eq8[1]||null;S.eq.a=S.eq8[2]||null;S.eq.s=S.eq8[6]||null}
 function gearTotals(){const t={accuracy:0,strength:0,rangedAccuracy:0,rangedStrength:0,magicAccuracy:0,magicDamage:0,defence:0,magicDefence:0};
   for(const k of S.eq8){if(!k)continue;const d=ensureItem(k),e=d.gd?.equip;if(e)for(const f in t)t[f]+=e[f]||0;else if(d.def)t.defence+=d.def}
@@ -264,7 +266,7 @@ SPAWN=[world.spawn.x,world.spawn.y];
 /* ---------- state ---------- */
 /* running is on unless this device has been told otherwise */
 const RUNKEY='hm_run',readRun=()=>{try{return localStorage.getItem(RUNKEY)!=='0'}catch(e){return true}};
-const S={sk:{},inv:Array(28).fill(null),bank:[],eq:{w:null,a:null,h:null,s:null},eq8:Array(8).fill(null),tools:{hatchet:-1,pick:-1},q:{supper:0,ember:0},style:'attack',x:0,y:0,hp:10,run:readRun(),energy:100,look:null};
+const S={sk:{},inv:Array(28).fill(null),bank:[],eq:{w:null,a:null,h:null,s:null},eq8:Array(EQ8.length).fill(null),tools:{hatchet:-1,pick:-1},q:{supper:0,ember:0},style:'attack',x:0,y:0,hp:10,run:readRun(),energy:100,look:null};
 SK.forEach(s=>S.sk[s[0]]=0);S.sk.hitpoints=xpFor(10);
 S.inv[0]={id:'coins',n:25};
 const L=k=>lvlOf(S.sk[k]);
@@ -347,7 +349,7 @@ function walkTo(x,y){P.act=null;const p=world.pathTo(P.x,P.y,x,y,20000,true);if(
 /* the Exchange hall covers several tiles and a tap may land on one in its middle, which nobody can stand beside */
 function hallEdge(x,y){let best=[x,y],bd=1e9;for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++){const a=x+i,b=y+j;
   if(obj[id(a,b)]?.t!=='pavilion'||![-1,0,1].some(u=>[-1,0,1].some(v=>(u||v)&&passable(a+u,b+v))))continue;const d=Math.hypot(a-P.x,b-P.y);if(d<bd){bd=d;best=[a,b]}}return best}
-function interact(x,y,o){if(o.t==='pavilion')[x,y]=hallEdge(x,y);P.work=WORK_AT.has(o.t)?{o,x,y,at:null,t:performance.now()}:null;const p=bfs(P.x,P.y,(a,b)=>cheb(a,b,x,y)===1&&!(o.t==='spot'&&a!==x&&b!==y));if(!p){msg("You can't reach that.",'bad');return}if(holdAtLine(p,()=>interact(x,y,o)))return;P.path=p;if(NET.online&&ON_SRV(o)&&!(o.t==='npc'&&deedsUI.mark(o))){NET.interact(id(x,y));P.act=null;marks.push({x,y,t:performance.now(),c:'#ff5c5c'});return}if(NET.online&&p.length){const k=p[p.length-1];NET.move(k%W,(k/W)|0,S.run)}P.act={type:'obj',x,y,o,t:0};marks.push({x,y,t:performance.now(),c:'#ff5c5c'})}
+function interact(x,y,o){if(o.t==='pavilion')[x,y]=hallEdge(x,y);P.work=WORK_AT.has(o.t)?{o,x,y,at:null,t:performance.now()}:null;const p=bfs(P.x,P.y,(a,b)=>cheb(a,b,x,y)===1&&!(o.t==='spot'&&a!==x&&b!==y));if(!p){msg("You can't reach that.",'bad');return}if(holdAtLine(p,()=>interact(x,y,o)))return;P.path=p;if(NET.online&&ON_SRV(o)&&!(o.t==='npc'&&deedsUI.mark(o))&&!(o.t==='furnace'&&hasMould())){NET.interact(id(x,y));P.act=null;marks.push({x,y,t:performance.now(),c:'#ff5c5c'});return}if(NET.online&&p.length){const k=p[p.length-1];NET.move(k%W,(k/W)|0,S.run)}P.act={type:'obj',x,y,o,t:0};marks.push({x,y,t:performance.now(),c:'#ff5c5c'})}
 function netFollow(p){if(NET.online&&p.length){const k=p[p.length-1];NET.move(k%W,(k/W)|0,S.run)}return p}
 function fight(m){P.act={type:'fight',m};P.path=[];marks.push({x:m.x,y:m.y,t:performance.now(),c:'#ff5c5c'})}
 function deplete(x,y,o,to,r){workScene.usedUp(id(x,y),o.t,()=>setObj(id(x,y),{t:to,k:o.k}));res.push({i:id(x,y),o,r:tickN+r})}
@@ -379,7 +381,7 @@ spot(o,a){const lk=legacySpotKind(o.k),d=SPOT[lk],need=lk==='pike'?'rod':'net';i
     if(Math.random()<.05){const c=[];for(let j=-6;j<=6;j++)for(let i=-6;i<=6;i++){const x=a.x+i,y=a.y+j;if(tl(x,y)!==1||obj[id(x,y)])continue;if([[1,0],[-1,0],[0,1],[0,-1]].some(([p,q])=>{const t=tl(x+p,y+q);return t!==1&&t!==7&&t!==9}))c.push([x,y])}
       if(c.length){const[nx,ny]=c[R(0,c.length-1)];setObj(id(a.x,a.y),null);put(nx,ny,o);msg('The shoal darts away to a new spot nearby.');stop()}}}},
 range(o,a){cook(a,0)},fire(o,a){cook(a,1)},
-furnace(o,a){const sm=L('smithing'),opts=[['dusk_bar',30,[['dusk_ore',2]],30],['grey_bar',15,[['grey_ore',1],['rust_ore',1]],14],['rust_bar',1,[['rust_ore',1]],6]];
+furnace(o,a){if(NET.online){stop();furnaceAt=id(a.x,a.y);return openStation('furnace')}const sm=L('smithing'),opts=[['dusk_bar',30,[['dusk_ore',2]],30],['grey_bar',15,[['grey_ore',1],['rust_ore',1]],14],['rust_bar',1,[['rust_ore',1]],6]];
   const pick=opts.find(([,lv,need])=>sm>=lv&&need.every(([k,n])=>count(k)>=n));
   if(!pick){msg(count('dusk_ore')&&sm<30?'You need Smithing 30 to smelt duskiron.':count('grey_ore')?(sm<15?'You need Smithing 15 to smelt greystone.':'Greystone needs one rustite ore as flux.'):count('dusk_ore')?'Duskiron needs two ores per bar.':'You have no ore to smelt.','bad');return stop()}
   if(a.t===1)msg('You load the furnace.');
@@ -534,7 +536,7 @@ let offlineMons=false;
 let tab='pack',ctx=null,bankTab='all',bankQ=1,bankFind='';
 const panel=$('panel'),TABN={combat:'Combat',spells:'Spells',skills:'Skills',quests:'Journal',pack:'Pack',gear:'Equipment',map:'World map',menu:'Settings',emotes:'Emotes'};
 let emotes=null; /* made once the scene is */
-function showTab(t){tab=t;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.t===t));$('emotebtn')?.classList.toggle('on',t==='emotes');render();panel.scrollTop=0}
+function showTab(t){tab=t;$('app').classList.toggle('gearopen',t==='gear');document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.t===t));$('emotebtn')?.classList.toggle('on',t==='emotes');render();panel.scrollTop=0}
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>showTab(b.dataset.t));
 function hud(){const m=maxHp();if(S.hp>m)S.hp=m;const h=$('hpo');h.textContent=S.hp;h.style.setProperty('--p',S.hp/m*100);const r=$('runb');r.textContent=Math.floor(S.energy);r.style.setProperty('--p',S.energy);r.style.setProperty('--c',S.run?'#e8c03a':'#6a5a2a');
   const c=$('cbo');c.textContent=cmb();if(tab!=='emotes')$('pts').textContent=tab==='pack'?`${count('coins').toLocaleString()} coins · ${free()} free`:tab==='skills'?`Total ${SK.reduce((a,s)=>a+L(s[0]),0)}`:tab==='combat'?`Level ${cmb()}`:tab==='spells'?`Magic ${L('magic')}`:''}
@@ -543,7 +545,9 @@ $('hpo').onclick=()=>msg(`Hitpoints ${S.hp}/${maxHp()}. Eat food from your pack 
 $('cbo').onclick=()=>{tab='combat';document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.t==='combat'));render()};
 /* cut off, never rounded up: 1,029,000 coins reads 1.02M */
 const qty=n=>n>=1e7?Math.floor(n/1e5)/10+'M':n>=1e6?Math.floor(n/1e4)/100+'M':n>=1e5?Math.floor(n/1e3)+'K':n;
-const slotHtml=(s,i,pre='p')=>s?`<button class="slot" data-${pre}="${i}" aria-label="${esc(I[s.id].n)}"><img src="${icon(s.id)}" alt="">${s.n>1||I[s.id].st?`<b>${qty(s.n)}</b>`:''}</button>`:`<div class="slot"></div>`;
+/* how many uses a limited piece of jewellery has left (game-data/uses.ts) */
+const usesTag=k=>{const n=usesLeft(k);return n===null?'':`<b>${n}</b>`};
+const slotHtml=(s,i,pre='p')=>s?`<button class="slot" data-${pre}="${i}" aria-label="${esc(I[s.id].n)}"><img src="${icon(s.id)}" alt="">${s.n>1||I[s.id].st?`<b>${qty(s.n)}</b>`:usesTag(s.id)}</button>`:`<div class="slot"></div>`;
 /* Every settlement has its own sigil: a glyph and two heraldic colours. The same sigil shows
    on its teleport in the Spells tab, on the world map, and on a real flag flying in the place. */
 const GLYPHS={
@@ -670,11 +674,19 @@ function render(){hud();magicUI?.refresh();$('ptn').textContent=TABN[tab];
       panel.innerHTML=`<button id="mbig" style="width:100%;min-height:44px;margin-bottom:8px">⤢ Big map</button><div style="position:relative"><canvas id="wmap" style="width:100%;height:clamp(180px,25vh,320px);border-radius:10px;display:block;border:1px solid var(--brass2)" aria-label="World map"></canvas><button id="mzi" aria-label="Zoom in" style="${mb};top:6px">+</button><button id="mzo" aria-label="Zoom out" style="${mb};top:50px">−</button><button id="mme" aria-label="Find me" style="${mb};top:94px">◎</button></div><p class="muted">Drag to move, pinch to zoom. Gold dots are cities and towns, pale ones villages. The red line is the edge of the Deepwild.</p>`;
       $('mbig').onclick=()=>bigMap.open();
       if(!bigMap.isOpen())mountMap()}}
-  else if(tab==='gear'){const held=heldBy(S.eq8),cell=i=>{const k=S.eq8[i];if(i===6&&held)return`<button class="slot held" data-u="0" aria-label="${esc(held.label)}" title="${esc(held.label)}"><img src="${icon(S.eq8[0])}" alt=""></button>`;return k?`<button class="slot" data-u="${i}" aria-label="Remove ${esc(I[k].n)}" title="${esc(I[k].n)}"><img src="${icon(k)}" alt=""></button>`:`<div class="slot"><i>${EQ8N[EQ8[i]]}</i></div>`};
-    const tot=gearTotals();
-    panel.innerHTML=`<div class="doll"><div></div>${cell(1)}${cell(7)}${cell(0)}${cell(2)}${cell(6)}${cell(4)}${cell(3)}${cell(5)}</div>
-      <div class="list">${EQ8.map((sl,i)=>`<div class="li"><span>${EQ8N[sl]}</span>${i===6&&held?`<b class="muted">${esc(held.short)}</b>`:`<b>${S.eq8[i]?esc(I[S.eq8[i]].n):'—'}</b>`}</div>`).join('')}
-      ${[['Accuracy','+'+showStat(tot.accuracy)],['Strength','+'+showStat(tot.strength)],['Ranged','+'+showStat(tot.rangedAccuracy)+' / +'+showStat(tot.rangedStrength)],['Magic','+'+showStat(tot.magicAccuracy)+' / +'+showStat(tot.magicDamage)],['Defence','+'+showStat(tot.defence)],['Magic defence','+'+showStat(tot.magicDefence)],['Hatchet',toolName('hatchet')],['Pickaxe',toolName('pick')]].map(([a,b])=>`<div class="li"><span>${a}</span><b>${b}</b></div>`).join('')}</div><p class="muted">Tap a worn item to take it off.${NET.online?' Tools in your pack are used automatically.':''}</p>`;
+  else if(tab==='gear'){const held=heldBy(S.eq8),renown=deedsUI.renown(),cell=i=>{const k=S.eq8[i],name=eqName(i),at=dollAt(i),jw=i>=7?' jw':'';
+      if(i===6&&held)return`<div class="eqc" ${at}><button class="slot held" data-u="0" aria-label="${esc(held.label)}" title="${esc(held.label)}"><img src="${icon(S.eq8[0])}" alt=""></button><span>${name}</span></div>`;
+      if(i===10&&!k&&renown<RENOWN_AT.seasoned)return`<div class="eqc" ${at}><div class="slot locked jw" title="Opens at ${RENOWN_AT.seasoned} Renown"><b aria-hidden="true">🔒</b></div><span>${RENOWN_AT.seasoned} Renown</span></div>`;
+      return`<div class="eqc" ${at}>${k?`<button class="slot on${jw}" data-u="${i}" aria-label="Remove ${esc(I[k].n)}" title="${esc(I[k].n)}"><img src="${icon(k)}" alt="">${usesTag(k)}</button>`:`<div class="slot${jw}"></div>`}<span>${name}</span></div>`};
+    const tot=gearTotals(),adds=[['Melee accuracy',tot.accuracy],['Strength',tot.strength],['Ranged accuracy',tot.rangedAccuracy],['Ranged strength',tot.rangedStrength],['Magic accuracy',tot.magicAccuracy],['Magic damage',tot.magicDamage],['Defence',tot.defence],['Magic defence',tot.magicDefence]];
+    const effects=S.eq8.map(k=>k&&ensureItem(k).gd?.effect).filter(Boolean);
+    panel.innerHTML=`<div class="doll"><img class="dollme" src="${dollFigure()}" alt="Your character in what you are wearing">${DOLL_LINES}${DOLL_SLOTS.map((_,i)=>cell(i)).join('')}</div>
+      <div class="eqstats">${adds.map(([a,v])=>`<div><span>${a}</span><b>+${showStat(v)}</b></div>`).join('')}</div>
+      ${effects.length?`<div class="list">${[...new Set(effects)].map(e=>`<div class="li">${esc(EFFECT_TEXT[e][0].toUpperCase()+EFFECT_TEXT[e].slice(1))}.</div>`).join('')}</div>`:''}
+      <div class="list">${EQ8.map((sl,i)=>i===6&&held?`<div class="li"><span>${eqName(i)}</span><b class="muted">${esc(held.short)}</b></div>`:S.eq8[i]?`<div class="li"><span>${eqName(i)}</span><b>${esc(I[S.eq8[i]].n)}</b></div>`:'').join('')}
+      ${[['Hatchet',toolName('hatchet')],['Pickaxe',toolName('pick')]].map(([a,b])=>`<div class="li"><span>${a}</span><b>${b}</b></div>`).join('')}</div><p class="muted">Tap a worn item to take it off.${NET.online?' Tools in your pack are used automatically.':''}</p>`;
+    /* a narrow panel shrinks the whole picture, so the lines still end on the figure */
+    const doll=panel.querySelector('.doll'),dw=doll.clientWidth;if(dw&&dw<336){doll.style.width='340px';doll.style.maxWidth='none';doll.style.margin='2px 0 10px';doll.style.zoom=dw/340}
     panel.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{const i=+b.dataset.u;if(NET.online){SFX.equip();return NET.unequip(i)}if(!free())return msg('Your pack is full.','bad');SFX.equip();add(S.eq8[i]);msg(`You take off the ${I[S.eq8[i]].n.toLowerCase()}.`);S.eq8[i]=null;syncEqMirror();dirty=true;render()})}
   else if(tab==='quests')journal();
   else if(tab==='questsOLD'){const st=(v,d)=>v>=d?'<span class="tag done">Complete</span>':v>0?'<span class="tag go">In progress</span>':'<span class="tag">Not started</span>';
@@ -682,6 +694,7 @@ function render(){hud();magicUI?.refresh();$('ptn').textContent=TABN[tab];
     <div class="q"><h3>Ember of the Warden ${st(S.q.ember,2)}</h3><p class="muted">${S.q.supper<2?"Finish Mabry's Supper first.":S.q.ember===0?'Elder Mabry has another request.':S.q.ember===1?(count('ember')?'Bring the ember back to Mabry.':`Defeat the Stone Warden in Warden's Hollow, far to the ${WARDEN?dirName(...WARDEN):'wilds'} of Hollowmere, and take its ember. It is marked on your Map.`):'The Wardenfire blade is yours.'}</p></div>`}
   else if(tab==='menu'){panel.innerHTML=`${isStaff()?`<div class="row" style="margin:0 0 10px"><button id="staffbtn" class="sel" style="flex:1;min-height:48px">${staffLabel()}</button></div>`:''}<h3 style="color:var(--ink2)">How to play</h3><p class="muted">Tap the ground to walk. Tap trees, rocks, water, monsters and people to use them; you keep working until you stop. Long-press or right-click anything for more options. Drag to turn the camera, pinch or scroll to zoom, and tap the minimap to walk to that spot.</p>
     ${NET.online?'<p class="muted">To report a player, long-press them or tap their name in chat. Forum posts have a Report button.</p>':''}
+    ${NET.online&&charterUI.on?'<div class="row" style="margin:8px 0"><button id="ocharter" class="sel" style="min-height:44px;flex:1">'+(charterUI.state.free?'The Charter':'The Charter &amp; Royal Writs')+'</button></div>':''}
     <div class="row" style="margin:8px 0"><button id="obelt" style="min-height:44px">Toolbelt</button><button id="oloot" style="min-height:44px">Loot filter</button><button id="omarks" style="min-height:44px">Ground markers</button><label class="row" style="min-height:44px;margin:0"><input type="checkbox" id="oqbar" ${beltUI.shown()?'checked':''} style="width:22px;height:22px"> Quick bar</label></div>
     ${NET.online?`<label class="row" style="min-height:44px;margin:0"><input type="checkbox" id="ocrier" ${crierQuiet?'':'checked'} style="width:22px;height:22px"> Let the town crier call my name</label>`:''}
     <div class="row" style="margin:8px 0"><button id="lk">Change look</button><button id="fbtn">Forum</button>${NET.online?`<button id="lo2" class="sel">Log out</button>`:`<button id="li2" class="sel">Log in</button>`}</div>
@@ -691,6 +704,7 @@ function render(){hud();magicUI?.refresh();$('ptn').textContent=TABN[tab];
     :`<div class="row"><button id="sv">Save now</button><button id="rs">Start over</button></div><p class="muted" id="svm">Progress saves in this browser every 15 seconds.</p>`}`;
     if(isStaff())$('staffbtn').onclick=()=>staffPanel.open();
     $('lk').onclick=()=>openCreate();
+    const och=$('ocharter');if(och)och.onclick=()=>charterUI.open();
     $('obelt').onclick=()=>beltUI.openPanel();$('oloot').onclick=()=>loot.open();$('omarks').onclick=()=>openMarkers();$('oqbar').onchange=e=>beltUI.setBar(e.target.checked);
     const oc=$('ocrier');if(oc)oc.onchange=e=>{crierQuiet=!e.target.checked;NET.crier(crierQuiet)};
     $('fbtn').onclick=()=>openForum();
@@ -702,6 +716,27 @@ function render(){hud();magicUI?.refresh();$('ptn').textContent=TABN[tab];
     $('rs').onclick=()=>dialog('<h2>Start over?</h2><p>This wipes your skills, pack and bank.</p><div class="row"><button id="yes" style="background:var(--red)">Wipe and restart</button><button data-close>Keep playing</button></div>',()=>{$('yes').onclick=()=>{try{localStorage.removeItem(KEY)}catch(e){}wiped=true;location.reload()}})}}
 }
 const sheet=$('sheet');
+/* the shape of a body behind the worn slots, with a thread from the back, the neck and each ring to where it sits */
+/* The worn-gear screen: the player's own character in the middle, five slots down each side and the head above.
+   Each entry is [column (0 left, 1 middle, 2 right), row, the point on the figure its line runs to], by equipment slot. */
+const DOLL_SLOTS=[[2,2,[222,236]],[1,0,[170,97]],[2,1,[181,170]],[0,3,[154,248]],[0,2,[126,208]],[0,4,[152,313]],[0,1,[122,176]],[0,0,[144,152]],[2,0,[169,148]],[2,3,[209,208]],[2,4,[204,218]]];
+function dollAt(i){const[c,r]=DOLL_SLOTS[i];return`style="${c===1?'left:calc(50% - 28px)':c?'right:0':'left:0'};top:${r*66}px"`}
+const DOLL_LINES=`<svg class="dolllines" viewBox="0 0 340 330" preserveAspectRatio="none" aria-hidden="true">${DOLL_SLOTS.map(([c,r,[x,y]])=>{const from=c===1?[170,54]:c?[284,r*66+26]:[56,r*66+26],bend=c===1?'':`L${c?268:72} ${from[1]}`;return`<path d="M${from}${bend}L${x} ${y}"/><circle cx="${x}" cy="${y}" r="2.6"/>`}).join('')}</svg>`;
+/* drawn once for each change of clothes, so it costs the phone nothing while it stands there */
+let dollShot={key:'',url:''};
+function dollFigure(){const look=myLook||S.look||DEFLOOK,key=JSON.stringify([look,S.eq8]);if(dollShot.key===key)return dollShot.url;
+  S.eq8.forEach(k=>{if(k)ensureItem(k)});
+  const w=540,h=660,f=figure(lookToFig(look));equipFigure(f,[...S.eq8]);f.g.rotation.y=.22;
+  const scene2=new THREE.Scene(),target=new THREE.WebGLRenderTarget(w,h);target.texture.encoding=THREE.sRGBEncoding;
+  const sun=new THREE.DirectionalLight(0xffe2bc,1.5);sun.position.set(-.5,.8,.9);const rim=new THREE.DirectionalLight(0xc9a25a,1.3);rim.position.set(.9,.5,-.6);
+  scene2.add(f.g,new THREE.HemisphereLight(0xc4ccd8,0x4a3828,1.15),sun,rim);
+  const half=1.08,cam=new THREE.OrthographicCamera(-half*w/h,half*w/h,half,-half,.1,30);cam.position.set(0,1,8);cam.lookAt(0,1,0);
+  const was=renderer.getRenderTarget(),alpha=renderer.getClearAlpha(),clear=renderer.getClearColor(new THREE.Color()),pix=new Uint8Array(w*h*4);
+  renderer.setRenderTarget(target);renderer.setClearColor(0,0);renderer.clear();renderer.render(scene2,cam);renderer.readRenderTargetPixels(target,0,0,w,h,pix);
+  renderer.setRenderTarget(was);renderer.setClearColor(clear,alpha);target.dispose();f.release();
+  const cv2=document.createElement('canvas');cv2.width=w;cv2.height=h;const g=cv2.getContext('2d'),img=g.createImageData(w,h);
+  for(let y=0;y<h;y++)img.data.set(pix.subarray((h-1-y)*w*4,(h-y)*w*4),y*w*4);g.putImageData(img,0,0);
+  dollShot={key,url:cv2.toDataURL()};return dollShot.url}
 /* what the offhand slot says while a two-handed weapon has it */
 function heldBy(eq){if(!twoHanded(eq[0]))return null;const short=`held by ${ensureItem(eq[0]).n} (two-handed)`;return{short,label:`${EQ8N.offhand}: ${short}`}}
 // Safari on a phone never sends contextmenu for a long press, so the press is timed here.
@@ -732,7 +767,9 @@ function itemMenu(i){const s=S.inv[i];if(!s)return;const d=I[s.id];
       if(s.id==='snowball_sack')o.push(['Throw',()=>msg('Tap a Frost Imp to pelt it, or long-press a player and choose Pelt.')])}
     if(s.id==='revel_cracker'||s.id==='yule_cracker')o.push(['Pull with…',()=>{const by=[...remotes.values()].filter(r=>!r.wanderer&&cheb(P.x,P.y,r.x,r.y)<=4).sort((a,b)=>cheb(P.x,P.y,a.x,a.y)-cheb(P.x,P.y,b.x,b.y))[0];if(!by)return msg('A cracker takes two. Stand beside somebody first.','bad');revel.offer(by.id,s.id)}]);
     o.push(...beasts.itemMenu(s.id,i));
-    o.push(['Examine',()=>msg(examine(s))]);o.push(['Drop',()=>{SFX.drop();NET.item(i,'drop')}]);o.push(['Cancel',()=>{}]);return showSheet(d,o)}
+    if(charterUI.on&&(s.id==='royal_writ_14d'||s.id==='royal_writ_30d'))o.push(['Redeem…',()=>charterUI.open()],['Gift…',()=>charterUI.open(true)],['Exchange',()=>msg('List it on an Exchange board in a market town. A 10% wax seal is taken from the sale.')]);
+    if(charterUI.on&&s.id==='writ_shard')o.push(['Seal a Writ…',()=>charterUI.open()]);
+    o.push(['Examine',()=>msg(examine(s))]);if(!/^(royal_writ_|writ_shard)/.test(s.id))o.push(['Drop',()=>{SFX.drop();NET.item(i,'drop')}]);o.push(['Cancel',()=>{}]);return showSheet(d,o)}
   const o=[];if(d.heal)o.push(['Eat',()=>{SFX.eat();eat(i)}]);if(d.tool)o.push(['Add to belt',()=>{if(S.tools[d.tool]>=d.tier)return msg(`Your belt already holds a ${toolName(d.tool).toLowerCase()}.`);S.tools[d.tool]=d.tier;S.inv[i]=null;dirty=true;msg(`You hang the ${d.n.toLowerCase()} on your belt. You'll work faster now.`,'good')}]);if(d.gd?.equip||d.slot)o.push([(d.gd?.equip?.slot==='weapon'||d.slot==='w')?'Wield':'Wear',()=>equip(i)]);if(FIRE[s.id])o.push(['Light',()=>lightFire(i)]);if(s.id==='hearthstone')o.push(['Snap: return home',()=>useHearthstone(i)]);
   o.push(['Examine',()=>msg(examine(s))]);if(s.id!=='ember'&&s.id!=='letter')o.push(['Drop',()=>dropOffline(i)]);o.push(['Cancel',()=>{}]);
   showSheet(d,o)}
@@ -814,7 +851,7 @@ const catOf=k=>{const d=ensureItem(k);if(d.gd?.tool||d.tool)return'tools';if(d.g
 function openBank(){ctx='bank';const shown=S.bank.map((b,i)=>[b,i]).filter(([b])=>(bankTab==='all'||catOf(b.id)===bankTab)&&I[b.id].n.toLowerCase().includes(bankFind));
   dialog(`<h2>Bank of ${esc(zone?zone.name:'the realm')}</h2>
   <div class="btabs">${Object.entries(BCAT).map(([k,n])=>`<button data-bt="${k}" class="${bankTab===k?'sel':''}">${n}</button>`).join('')}</div>
-  <div class="row" style="margin:4px 0"><input id="bsearch" placeholder="Search the bank" value="${esc(bankFind)}" aria-label="Search the bank"><span class="muted">${S.bank.length} kinds</span><button id="bload" style="min-height:44px">Loadouts</button></div>
+  <div class="row" style="margin:4px 0"><input id="bsearch" placeholder="Search the bank" value="${esc(bankFind)}" aria-label="Search the bank"><span class="muted">${S.bank.length}${charterUI.on?` of ${charterUI.state.bankSlots} places`:' kinds'}</span><button id="bload" style="min-height:44px">Loadouts</button></div>
   <div class="bcols"><div><div class="bgrid">${shown.length?shown.map(([b,i])=>slotHtml(b,i,'b')).join(''):'<p class="muted" style="grid-column:1/-1">Nothing here.</p>'}</div>
     <div class="row"><span class="muted">Amount:</span>${[1,5,10,'All'].map(q=>`<button data-q="${q}" class="${bankQ===q?'sel':''}" style="min-height:32px;padding:2px 10px">${q}</button>`).join('')}</div></div>
   <div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">Your pack</b><button id="da" style="min-height:32px">Deposit pack</button><button id="dw" style="min-height:32px">Deposit worn</button></div>${packGrid()}</div></div>`,()=>{bindPack();
@@ -878,7 +915,7 @@ function openListings(){if(!listingsState)return;if(ctx!=='listings')prices.clos
   const buyRows=st.listings.filter(r=>!mineIds.has(r[0])).map(([id,k,q,price,seller])=>{ensureItem(k);return`<div class="li"><img src="${icon(k)}" alt=""><span>${esc(I[k].n)}${q>1?' ×'+q:''}<br><small class="muted">${price} coins each · sold by ${esc(seller)}</small><br>${prices.hint(k)}</span><button data-lbuy="${id}" data-q="1">Buy 1</button>${q>1?`<button data-lbuy="${id}" data-q="${q}">Buy all</button>`:''}</div>`}).join('');
   const mineRows=st.mine.map(([id,k,q,price])=>{ensureItem(k);return`<div class="li"><img src="${icon(k)}" alt=""><span>${esc(I[k].n)}${q>1?' ×'+q:''}<br><small class="muted">${price} coins each</small><br>${prices.hint(k)}</span><button data-lcancel="${id}">Take down</button></div>`}).join('');
   const sellRows=S.inv.map((s,sl)=>{if(!s||s.id==='coins')return'';ensureItem(s.id);const d=I[s.id];if(d.gd&&d.gd.tradeable===false)return'';return`<div class="li" style="flex-wrap:wrap"><img src="${icon(s.id)}" alt=""><span>${esc(d.n)}${s.n>1?' ×'+s.n:''}<br><small class="muted">worth ${d.v||0} coins</small><br>${prices.hint(s.id)}</span><span style="flex:1 1 100%;display:flex;gap:6px;align-items:center;justify-content:flex-end"><small class="muted">Qty</small><input type="number" min="1" max="${s.n}" value="${typed['lq'+sl]??s.n}" id="lq${sl}" style="width:56px" aria-label="How many to list"><small class="muted">Coins each</small><input type="number" min="1" value="${typed['lp'+sl]??Math.max(1,d.v||1)}" id="lp${sl}" style="width:76px" aria-label="Price per item in coins"><button data-llist="${sl}">List</button></span></div>`}).join('');
-  dialog(`<h2>The Exchange — the board</h2>${prices.html()}<p class="muted">Players sell to players here, and the Exchange keeps ${taxText()} of every sale.${arrivalNote(`You have ${LISTING_SLOTS.fresh} places on the board and cannot list raw goods, bars or cooked fish.`)} Listed items are held by the Exchange until they sell or you take them down; sale coins wait here for you to collect. You carry ${count('coins')} coins.</p>${st.pending>0?`<div class="row" style="margin-top:0"><b style="color:var(--ink2)">${st.pending} coins from your sales are waiting.</b><button data-lcollect="1" class="sel">Collect</button></div>`:''}<div class="bcols"><div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">For sale</b></div><div class="list">${buyRows||'<p class="muted">Nothing is listed right now.</p>'}</div><div class="row"><b style="color:var(--ink2)">Your listings</b></div><div class="list">${mineRows||'<p class="muted">You have nothing listed.</p>'}</div></div><div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">Sell from your pack</b></div><div class="list">${sellRows||'<p class="muted">Nothing to sell.</p>'}</div></div></div>`,()=>{
+  dialog(`<h2>The Exchange — the board</h2>${prices.html()}<p class="muted">Players sell to players here, and the Exchange keeps ${taxText()} of every sale.${charterUI.on?` You have ${charterUI.state.listingSlots} places on the board. A Royal Writ pays a 10% wax seal in place of the usual share.`:''}${arrivalNote(`You have ${LISTING_SLOTS.fresh} places on the board and cannot list raw goods, bars or cooked fish.`)} Listed items are held by the Exchange until they sell or you take them down; sale coins wait here for you to collect. You carry ${count('coins')} coins.</p>${st.pending>0?`<div class="row" style="margin-top:0"><b style="color:var(--ink2)">${st.pending} coins from your sales are waiting.</b><button data-lcollect="1" class="sel">Collect</button></div>`:''}<div class="bcols"><div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">For sale</b></div><div class="list">${buyRows||'<p class="muted">Nothing is listed right now.</p>'}</div><div class="row"><b style="color:var(--ink2)">Your listings</b></div><div class="list">${mineRows||'<p class="muted">You have nothing listed.</p>'}</div></div><div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">Sell from your pack</b></div><div class="list">${sellRows||'<p class="muted">Nothing to sell.</p>'}</div></div></div>`,()=>{
   box.querySelectorAll('[data-lbuy]').forEach(b=>b.onclick=()=>NET.market('buy',{id:+b.dataset.lbuy,qty:+b.dataset.q}));
   box.querySelectorAll('[data-lcancel]').forEach(b=>b.onclick=()=>NET.market('cancel',{id:+b.dataset.lcancel}));
   box.querySelectorAll('[data-lcollect]').forEach(b=>b.onclick=()=>NET.market('collect'));
@@ -901,13 +938,15 @@ function openShopOnline(){if(!shopState)return;if(ctx!=='shopon')prices.close();
 function openAnvil(){if(NET.online)return openStation('anvil');dialog(`<h2>Anvil</h2><p class="muted">Smithing ${L('smithing')}. Bars: ${count('rust_bar')} rustite, ${count('grey_bar')} greystone.</p><div class="list">${SMITH.map(([k,bar,n,req],i)=>`<div class="li"><img src="${icon(k)}" alt=""><span>${esc(I[k].n)}<br><small class="muted">${n} ${I[bar].n.toLowerCase()}s · level ${req}</small></span><button data-sm="${i}">Forge</button></div>`).join('')}</div>`,()=>{
   box.querySelectorAll('[data-sm]').forEach(b=>b.onclick=()=>{const[k,bar,n,req,x]=SMITH[+b.dataset.sm];if(L('smithing')<req)return msg(`You need Smithing ${req}.`,'bad');if(count(bar)<n)return msg(`You need ${n} ${I[bar].n.toLowerCase()}s.`,'bad');remove(bar,n);add(k);xp('smithing',x);E('forge_'+k);msg(`You hammer out a ${I[k].n.toLowerCase()}.`,'good');openAnvil()})})}
 /* Online crafting dialogs. The server still checks the station, tool, level and materials. */
-let stationTab=null,stationKind=null;
-const TOOL_ITEM={tongs:'tongs',sickle:'sickle',hammer:'hammer',tinderbox:'tinderbox',knife:'fletching_knife',needle:'needle',chisel:'chisel'};
-const TOOL_N={tongs:'forge tongs',sickle:'farming sickle',hammer:'hammer',tinderbox:'tinderbox',knife:'fletching knife',needle:'needle and thread',chisel:'chisel'};
+let stationTab=null,stationKind=null,furnaceAt=0;
+/* with a mould in the pack, a furnace asks whether to cast or to smelt */
+const hasMould=()=>count('neck_mould')>0||count('ring_mould')>0||GD.recipes.some(r=>r.key.startsWith('recharge_')&&count(r.inputs[0].item)>0); /* a dull piece in the pack wants the furnace's list too */
+const TOOL_ITEM={tongs:'tongs',sickle:'sickle',hammer:'hammer',tinderbox:'tinderbox',knife:'fletching_knife',needle:'needle',chisel:'chisel',neck_mould:'neck_mould',ring_mould:'ring_mould'};
+const TOOL_N={tongs:'forge tongs',sickle:'farming sickle',hammer:'hammer',tinderbox:'tinderbox',knife:'fletching knife',needle:'needle and thread',chisel:'chisel',neck_mould:'necklace mould',ring_mould:'ring mould'};
 function recipeReady(r){return L(r.skill)>=r.level&&r.inputs.every(x=>count(x.item)>=x.qty)&&(!r.tool||hasTool(TOOL_ITEM[r.tool]))}
 function recipeRow(r){const out=r.output?ensureItem(r.output.item):null,ready=recipeReady(r);
   const inputs=r.inputs.map(x=>`${count(x.item)}/${x.qty} ${esc(ensureItem(x.item).n.toLowerCase())}`).join(', ');
-  return`<div class="li"><img src="${icon(r.output?r.output.item:r.inputs[0].item)}" alt=""><span><b>${esc(out?out.n:'Light a fire')}</b>${r.output&&r.output.qty>1?' ×'+r.output.qty:''}<br><small class="muted">${inputs} · ${SKN[r.skill]} ${r.level} (you ${L(r.skill)})${r.tool?' · '+TOOL_N[r.tool]:''} · ${r.xp} xp</small></span><button data-make="${r.key}" ${ready?'':'disabled'}>Make</button></div>`}
+  return`<div class="li"><img src="${icon(r.output?r.output.item:r.inputs[0].item)}" alt=""><span><b>${r.key.startsWith('recharge_')?'Recharge ':''}${esc(out?out.n:'Light a fire')}</b>${r.output&&r.output.qty>1?' ×'+r.output.qty:''}<br><small class="muted">${inputs} · ${SKN[r.skill]} ${r.level} (you ${L(r.skill)})${r.tool?' · '+TOOL_N[r.tool]:''} · ${r.xp} xp</small></span><button data-make="${r.key}" ${ready?'':'disabled'}>${r.key.startsWith('recharge_')?'Recharge':'Make'}</button></div>`}
 function bindRecipes(){box.querySelectorAll('[data-make]').forEach(b=>b.onclick=()=>{if(!NET.online)return msg('That is available when playing online.','bad');SFX.craft();NET.make(b.dataset.make)})}
 /* a tool a finished quest put on the belt: its recipes are made from the pack like any other */
 function onBelt(key){const u=unlockMap.get(key);return u?.kind==='belt'&&deedsUI.done(u.deed)}
@@ -919,7 +958,7 @@ function openStation(kind,shrineKind){stationKind=shrineKind||null;ctx='station:
   let title='',intro='',recipes=[],tabs='';
   if(kind==='anvil'){title='Anvil';recipes=GD.recipes.filter(r=>r.station==='anvil');
     const whip=r=>ensureItem(r.output.item).look?.family==='whip';
-    const bars=new Set(GD.items.map(i=>i.key)),metalOf=r=>{const m=ensureItem(r.output.item).look?.material;return !WARE_ART[r.output.item]&&m&&bars.has(m+'_bar')?m:WARE_ART[r.output.item]?'wares':'tools'};
+    const bars=new Set(GD.items.map(i=>i.key)),metalOf=r=>{const m=ensureItem(r.output.item).look?.material;return JEWEL_ART[r.output.item]?'wares':!WARE_ART[r.output.item]&&m&&bars.has(m+'_bar')?m:WARE_ART[r.output.item]?'wares':'tools'};
     const metals=[...new Map(recipes.filter(r=>!whip(r)&&!['tools','wares'].includes(metalOf(r))).map(r=>[metalOf(r),ensureItem(r.output.item).look.tier])).entries()].sort((a,b)=>a[1]-b[1]).map(([m])=>m);
     for(const extra of ['tools','wares'])if(recipes.some(r=>!whip(r)&&metalOf(r)===extra))metals.push(extra);
     if(stationTab!=='whips'&&!metals.includes(stationTab))stationTab=metals.find(m=>count(m+'_bar')>0)||metals[0];
@@ -928,12 +967,13 @@ function openStation(kind,shrineKind){stationKind=shrineKind||null;ctx='station:
     intro=stationTab==='whips'?`Smithing ${L('smithing')}. A whip takes its component, bars, logs, cloth and orbs.`:stationTab==='wares'?`Smithing ${L('smithing')}. Fittings, work clothes and other hearthwares.`:stationTab==='tools'?`Smithing ${L('smithing')}. Spare tools, to use or to sell. Your toolbelt already holds one of each.`:`Smithing ${L('smithing')}. You carry ${count(stationTab+'_bar')} ${esc(ensureItem(stationTab+'_bar').n.toLowerCase())}s.`}
   else if(kind==='loom'){title='Loom';recipes=GD.recipes.filter(r=>r.station==='loom');intro=`Crafting ${L('crafting')}. Two threads weave into one cloth.`}
   else if(unlockMap.has(kind)){const u=unlockMap.get(kind);title=u.label;recipes=GD.recipes.filter(r=>r.station===kind);intro=`${SKN[u.skill]||u.skill} ${L(u.skill)}. ${u.text.split(': ')[1]?.replace(/^./,c=>c.toUpperCase())||''}.`}
+  else if(kind==='furnace'){title='Furnace';recipes=GD.recipes.filter(r=>r.station==='furnace'&&(r.tool?.endsWith('_mould')&&count(r.tool)>0||r.key.startsWith('recharge_')&&count(r.inputs[0].item)>0));intro=`Crafting ${L('crafting')}. Necklaces and rings are cast in a mould, and dull pieces are recharged here (with a chisel).`}
   else if(kind==='altar'){title='Arcane altar';recipes=GD.recipes.filter(r=>r.station==='altar');intro=`Magic ${L('magic')}. Socket an elemental orb into a basic staff, split astral shards or inscribe a sigil.`}
   else if(kind==='shrine'){const el=shrineKind||'fire';title=el[0].toUpperCase()+el.slice(1)+' shrine';recipes=GD.recipes.filter(r=>r.station==='shrine'&&r.shrine===el);intro=`Magic ${L('magic')}. Charge a blank orb with ${el}.`}
   recipes.sort((a,b)=>a.level-b.level||a.key.localeCompare(b.key));
-  const extra=kind==='altar'?`<div class="list"><div class="li"><span><b>Arcane emporium</b><br><small class="muted">The arcanist here sells blank and elemental orbs.</small></span><button data-emporium="1">Trade</button></div></div>`:'';
-  dialog(`<h2>${title}</h2><p class="muted">${intro}</p>${tabs}<div class="list">${recipes.map(recipeRow).join('')||'<p class="muted">Nothing to make here.</p>'}</div>${extra}`,()=>{
-    bindRecipes();box.querySelectorAll('[data-stab]').forEach(b=>b.onclick=()=>{stationTab=b.dataset.stab;openStation(kind,shrineKind)});box.querySelectorAll('[data-emporium]').forEach(b=>b.onclick=()=>NET.shop('open',{shop:'arcane_emporium'}))},true)}
+  const extra=kind==='furnace'?`<div class="list"><div class="li"><span><b>Smelt ore</b><br><small class="muted">Turn the ore in your pack into bars, as usual.</small></span><button data-smelt="1">Smelt</button></div></div>`:kind==='altar'?`<div class="list"><div class="li"><span><b>Arcane emporium</b><br><small class="muted">The arcanist here sells blank and elemental orbs.</small></span><button data-emporium="1">Trade</button></div></div>`:'';
+  dialog(`<h2>${title}</h2><p class="muted">${intro}</p>${tabs}${kind==='furnace'?extra:''}<div class="list">${recipes.map(recipeRow).join('')||'<p class="muted">Nothing to make here.</p>'}</div>${kind==='furnace'?'':extra}`,()=>{
+    bindRecipes();box.querySelectorAll('[data-stab]').forEach(b=>b.onclick=()=>{stationTab=b.dataset.stab;openStation(kind,shrineKind)});box.querySelectorAll('[data-smelt]').forEach(b=>b.onclick=()=>{closeDlg();NET.interact(furnaceAt)});box.querySelectorAll('[data-emporium]').forEach(b=>b.onclick=()=>NET.shop('open',{shop:'arcane_emporium'}))},true)}
 
 /* online the server holds the story, so Mabry answers from what it last said, not from the offline copy */
 function elderOnline(){const s=srvQuests&&srvQuests.story;
@@ -983,6 +1023,9 @@ const wardenUI=makeWardenry({GD,esc,msg,icon:k=>icon(k),itemName:k=>ensureItem(k
   locate:t=>deedPlace(t),pin:(p,show)=>setPin(p,show),unpin:()=>{if(deedPin?.warden)setPin(null)},
   dialog:(html,bind,id)=>{dialog(html,bind&&(()=>bind(box)));box.dataset.warden=id},showing:id=>dlg.classList.contains('open')&&box.dataset.warden===id,close:()=>closeDlg(),
   changed:()=>{track();if(tab==='quests'&&jTab==='warden')render()},portrait:(k,size)=>creaturePortrait(k,size)});
+const charterUI=makeCharter({esc,msg,icon:k=>(ensureItem(k),icon(k)),count:k=>count(k),slotOf:k=>S.inv.findIndex(s=>s?.id===k),renown:()=>charterRenown,
+  send:(a,sl,to)=>NET.writ(a,sl,to),pay:async product=>{location.assign(await NET.charterPay(product))},box:()=>box,dialog:(html,bind)=>{ctx='charter';dialog(html,bind&&(()=>bind(box)),true)},showing:()=>dlg.classList.contains('open')&&!!box.querySelector('.ch')});
+let charterRenown=0;
 const beasts=makeBeasts({THREE,scene:()=>scene,view:$('view'),esc,icon:k=>icon(k),itemName:k=>ensureItem(k).n,level:k=>L(k),count:k=>count(k),online:()=>NET.online,worn:e=>wornEffect(e),
   send:(a,o)=>NET.beast(a,o),changed:()=>{if(tab==='quests'&&jTab==='beasts')render()},portrait:(k,size)=>creaturePortrait(k,size),creature:k=>creature(k,modelMat(),ghostMat()),height:(x,y)=>gh(x,y),
   monster:sid=>{const m=srvMons.get(sid);return m?{kind:m.k,x:m.x,y:m.y,dead:m.dead}:null},distance:m=>cheb(P.x,P.y,m.x,m.y),caught:sid=>{const m=srvMons.get(sid);if(m){marks.push({x:m.x,y:m.y,t:performance.now(),c:'#f0ad2e'})}}});
@@ -1194,7 +1237,7 @@ function intro(then){const el=$('intro'),cards=['The realm of Wyrdmere was kept 
 const KEY='hollowmere-v1';let wiped=false;
 const snap=()=>({v:4,story:S.story,stats:S.stats,ach:S.ach,clog:S.clog,pets:S.pets,pet:S.pet,renown:S.renown,seenS:S.seenS,tasks:S.tasks,tasksDone:S.tasksDone,tools:S.tools,sk:S.sk,inv:S.inv,bank:S.bank,eq:S.eq,eq8:S.eq8,q:S.q,style:S.style,x:P.x,y:P.y,hp:S.hp,energy:S.energy,look:S.look});
 function save(){if(wiped||NET.online||offlineMons)return;try{localStorage.setItem(KEY,JSON.stringify(snap()))}catch(e){}}
-function load(d){if(!d||!d.sk)return;Object.assign(S.sk,d.sk);if(Array.isArray(d.inv)){S.inv=d.inv.map(s=>s&&I[s.id]?s:null).slice(0,28);while(S.inv.length<28)S.inv.push(null)}if(Array.isArray(d.bank))S.bank=d.bank.filter(b=>I[b.id]);S.eq8=Array(8).fill(null);if(Array.isArray(d.eq8))d.eq8.slice(0,8).forEach((k,i)=>{if(k&&I[k])S.eq8[i]=k});else if(d.eq){if(I[d.eq.w])S.eq8[0]=d.eq.w;if(I[d.eq.h])S.eq8[1]=d.eq.h;if(I[d.eq.a])S.eq8[2]=d.eq.a;if(I[d.eq.s])S.eq8[6]=d.eq.s}syncEqMirror();if(d.q)Object.assign(S.q,d.q);if(d.style)S.style=d.style;S.hp=d.hp||maxHp();S.energy=d.energy??100;
+function load(d){if(!d||!d.sk)return;Object.assign(S.sk,d.sk);if(Array.isArray(d.inv)){S.inv=d.inv.map(s=>s&&I[s.id]?s:null).slice(0,28);while(S.inv.length<28)S.inv.push(null)}if(Array.isArray(d.bank))S.bank=d.bank.filter(b=>I[b.id]);S.eq8=Array(EQ8.length).fill(null);if(Array.isArray(d.eq8))d.eq8.slice(0,8).forEach((k,i)=>{if(k&&I[k])S.eq8[i]=k});else if(d.eq){if(I[d.eq.w])S.eq8[0]=d.eq.w;if(I[d.eq.h])S.eq8[1]=d.eq.h;if(I[d.eq.a])S.eq8[2]=d.eq.a;if(I[d.eq.s])S.eq8[6]=d.eq.s}syncEqMirror();if(d.q)Object.assign(S.q,d.q);if(d.style)S.style=d.style;S.hp=d.hp||maxHp();S.energy=d.energy??100;
   if(d.tools)Object.assign(S.tools,d.tools);for(const k of['story','stats','ach','clog','pets','pet','renown','seenS','tasks','tasksDone'])if(d[k]!==undefined)S[k]=d[k];
   if(!d.v||d.v<3){for(const k of['tinderbox','net','hammer'])bankAdd(k,1);msg('The world has been rebuilt. Your skills and items are safe, and a tinderbox, net and hammer wait in your bank.','lv')}
   if(d.v===3)msg('The realm has grown far wider. You find yourself back in Hollowmere.','lv');
@@ -2300,7 +2343,7 @@ emotes=makeEmotes({THREE,scene,view:$('view'),panel,net:NET,renderer,glowTex:glo
   online:()=>NET.online,myId:()=>myId,figureOf:emoteFig,
   current:()=>tab,show:()=>{if(tab!=='emotes')tabBefore=tab;showTab('emotes')},back:()=>showTab(tabBefore),title:t=>$('pts').innerHTML=t,
   previewFigure:()=>{const f=figure(lookToFig(myLook||S.look||DEFLOOK));f.hatted=false;return f},lookKey:()=>JSON.stringify(myLook||S.look||DEFLOOK),
-  ownLantern:key=>(key==='me'?S.eq8:remotes.get(key)?.eq)?.[6]==='festival_lantern',
+  ownLantern:key=>{const eq=key==='me'?S.eq8:remotes.get(key)?.eq;return eq?.[6]==='festival_lantern'||eq?.[8]==='gloomstone_lantern_torc'},
   bareHead:key=>!(key==='me'?S.eq8:remotes.get(key)?.eq)?.[1],
   loudness:key=>{if(key==='me')return 1;const r=remotes.get(key);return r?loud(r.x,r.y)*.6:0},sfxBus:()=>SFX.bus(),
   muted:i=>{const r=remotes.get(i);return !!r&&muted.has(r.name.toLowerCase())},
@@ -2863,7 +2906,7 @@ function studioModel(it){
   if(it.strike)return strikePreview(it.strike,it.at);
   let f;
   if(it.npc)f=figure(typeof it.npc==='string'?NPCLOOK[it.npc]:it.npc);
-  else{const l={...DEFLOOK,...(it.look||{})};S.look=l;S.eq8=Array(8).fill(null);(it.eq||[]).forEach((k,i)=>{if(k){ensureItem(k);S.eq8[i]=k}});setMyFigure(lookToFig(l));f=pl}
+  else{const l={...DEFLOOK,...(it.look||{})};S.look=l;S.eq8=Array(EQ8.length).fill(null);(it.eq||[]).forEach((k,i)=>{if(k){ensureItem(k);S.eq8[i]=k}});setMyFigure(lookToFig(l));f=pl}
   f.base.set(0,0,0);f.g.position.set(0,0,0);f.g.rotation.set(0,0,0);if(it.sling)sling(f,true);
   poseWalk(f,it.walk||0,it.walk!==undefined?1:0,false,it.run||0);
   if(it.aim&&wMesh&&!f.two)wMesh.rotation.x=wMesh.userData.aim;
@@ -2899,7 +2942,7 @@ globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,house
   /* a full pack and bank, and the screens that show them, for the icon pictures */
   stock(inv,bank){S.inv=Array.from({length:28},(_,i)=>inv[i]?{id:ensureItem(inv[i]).gd?.key??inv[i],n:1}:null);S.bank=bank.map((id,i)=>(ensureItem(id),{id,n:i%3?1:25}));render()},
   icon:k=>icon(k),iconsBusy:()=>!!iconArt?.busy(),iconStats:()=>iconArt?.stats(),openBank(){openBank()},openShop(){openShop()},tab(t){document.querySelector(`#tabs [data-t=${t}]`).click()},itemKeys:()=>Object.keys(I),
-  wear(list){S.eq8=Array(8).fill(null);list.forEach((k,i)=>{if(k){ensureItem(k);S.eq8[i]=k}});syncEqMirror();updateGear();render()},
+  wear(list){S.eq8=Array(EQ8.length).fill(null);list.forEach((k,i)=>{if(k){ensureItem(k);S.eq8[i]=k}});syncEqMirror();updateGear();render()},
   /* work, for the pictures and the churn check: what you are told to be at (undefined: whatever you are doing) */
   job(info){staged=info},
   works,fx:workScene.fx,
@@ -2980,8 +3023,8 @@ globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,house
   /* makes and removes a hundred creatures and outfits, drawing each so it really reaches the GPU */
   churn(kinds,sets){const draw=o=>{o.traverse(c=>c.frustumCulled=false);scene.add(o);renderer.render(scene,camera);scene.remove(o)};
     const mon=k=>{const r=monModel({k});scene.remove(r.g);draw(r.g);r.release?.()},look=i=>{const f=figure(lookToFig({...DEFLOOK,tunic:TUNICS[i%TUNICS.length],hair:HAIRCOLS[i%7],skin:SKINS[i%5]}));draw(f.g);f.release()};
-    kinds.forEach(mon);S.eq8=Array(8).fill(null);setMyFigure(lookToFig(DEFLOOK));
-    const wear=i=>{S.eq8=Array(8).fill(null);sets[i%sets.length].forEach((k,n)=>{if(k){ensureItem(k);S.eq8[n]=k}});updateGear()};
+    kinds.forEach(mon);S.eq8=Array(EQ8.length).fill(null);setMyFigure(lookToFig(DEFLOOK));
+    const wear=i=>{S.eq8=Array(EQ8.length).fill(null);sets[i%sets.length].forEach((k,n)=>{if(k){ensureItem(k);S.eq8[n]=k}});updateGear()};
     sets.forEach((_,i)=>{wear(i);renderer.render(scene,camera)});wear(0);renderer.render(scene,camera);const before=renderer.info.memory.geometries;
     for(let i=0;i<100;i++){mon(kinds[i%kinds.length]);look(i);wear(i);renderer.render(scene,camera)}
     wear(0);renderer.render(scene,camera);return{before,after:renderer.info.memory.geometries}},
@@ -3066,7 +3109,7 @@ const MODEN={wayfarer:'Wayfarer',lone_hearth:'Lone Hearth',emberbound:'Emberboun
 /* may they and you fight, standing where you both are? (the server decides; this mirrors its rule) */
 function attackable(r){return deepwildCanFight(cmb(),S.danger?S.deepLevel:0,r.clvl??3,deepwildLevel(world,r.x,r.y))}
 function inspect(r){
-  const held=heldBy(r.eq||[]),rows=EQ8.map((sl,i)=>{const k=r.eq?.[i];if(i===6&&held)return`<div class="li held"><img src="${icon(r.eq[0])}" alt=""><span>${EQ8N[sl]}</span><b class="muted">${esc(held.short)}</b></div>`;return k?`<div class="li"><img src="${icon(k)}" alt=""><span>${EQ8N[sl]}</span><b>${esc(ensureItem(k).n)}</b></div>`:''}).join('');
+  const held=heldBy(r.eq||[]),rows=EQ8.map((sl,i)=>{const k=r.eq?.[i];if(i===6&&held)return`<div class="li held"><img src="${icon(r.eq[0])}" alt=""><span>${eqName(i)}</span><b class="muted">${esc(held.short)}</b></div>`;return k?`<div class="li"><img src="${icon(k)}" alt=""><span>${eqName(i)}</span><b>${esc(ensureItem(k).n)}</b></div>`:''}).join('');
   const risk=attackable(r)?'<p style="color:#ff8a72"><b>Can attack you, and you them.</b></p>':S.danger&&deepwildLevel(world,r.x,r.y)?'<p class="muted">Too far from your combat level to fight here.</p>':'';
   dialog(`<h2>${badgeHTML(r.staff)}${esc(r.name)}</h2>${r.wanderer?`<p class="muted"><b style="color:#a3b878">${WANDERER_TITLE}.</b> A character of the game, not another player.</p>`:''}
     <p>Combat level <b>${r.clvl??3}</b></p>${risk}<h3 class="admsec">Wearing</h3><div class="list">${rows||'<p class="muted">Nothing worth naming.</p>'}</div>
@@ -3112,14 +3155,16 @@ function onGame(p){
   if(p.t==='hp'){S.hp=p.hp;render();return}
   if(p.t==='died'){SFX.die();works.tell('me',null);P.path=[];P.act=null;P.x=P.px=p.x;P.y=P.py=p.y;return}
   if(p.t==='items'){S.inv=Array(28).fill(null);for(const[sl,k,q]of p.inv){ensureItem(k);S.inv[sl]={id:k,n:q}}
-    S.eq8=Array(8).fill(null);for(const[sl,k]of p.equip){ensureItem(k);if(sl>=0&&sl<8)S.eq8[sl]=k}syncEqMirror();
+    S.eq8=Array(EQ8.length).fill(null);for(const[sl,k]of p.equip){ensureItem(k);if(sl>=0&&sl<EQ8.length)S.eq8[sl]=k}syncEqMirror();
     S.tools={hatchet:-1,pick:-1};render();
     if(ctx==='bank')openBank();
     else if(ctx==='shopon')openShopOnline();
     else if(ctx==='listings'){if(!box.querySelector('input:focus'))openListings()}
     else if(ctx==='trade')openTrade();
+    else if(ctx==='charter')charterUI.refresh();
     else if(ctx&&ctx.startsWith('station:')){const[,kind,shrine]=ctx.split(':');openStation(kind,shrine)}
     else if(ctx&&ctx.startsWith('packcraft:'))openPackCraft(ctx.slice(10))}
+  else if(p.t==='charter'){charterUI.told(p);if(tab==='menu')render()}
   else if(p.t==='bank'){S.bank=p.slots.map(([sl,k,q])=>{ensureItem(k);return{id:k,n:q,slot:sl}});if(p.open||ctx==='bank')openBank()}
   else if(p.t==='shop'){shopState={key:p.shop,name:p.name,stock:p.stock,buyRate:p.buyRate,quote:p.quote,purse:p.purse,patron:p.patron,hone:p.hone};if(p.quote)prices.told(p.last);openShopOnline()}
   else if(p.t==='listings'){if(typeof lastPending==='number'&&p.pending>lastPending)SFX.sold();lastPending=p.pending;listingsState=p;prices.told(p.last);openListings()}
@@ -3143,7 +3188,7 @@ function onGame(p){
   else if(p.t==='perks'){renownUI.packet(p);if(tab==='quests'&&jTab==='quests')render()}
   else if(p.t==='boosts'){showBoosts(p.list)}
   else if(p.t==='warden'){wardenUI.packet(p)}
-  else if(p.t==='standing'){deedsUI.standing(p);if(tab==='quests'&&jTab==='quests')render()}
+  else if(p.t==='standing'){charterRenown=p.renown;deedsUI.standing(p);if(tab==='quests'&&jTab==='quests')render()}
   else if(p.t==='finale')closingScene(p);
   else if(p.t==='errands'){srvErrands=p;if(tab==='quests'&&jTab==='tasks')render()}
   else if(p.t==='crier'){crierQuiet=p.quiet;if(tab==='menu')render()}

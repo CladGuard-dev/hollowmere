@@ -1,3 +1,4 @@
+import { writOf } from '@hollowmere/shared';
 import { eq, ilike, or } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { accounts, characters, forumPosts, forumThreads, refreshTokens } from '../db/schema.js';
@@ -78,6 +79,7 @@ export function createAdminService(db: Db, items: ItemService, game: GameData) {
     },
     async grant(actor: number, characterId: number, item: string, qty: number) {
       if (!game.itemMap.get(item)) throw new AuthError(400, 'no_item', `No item called ${item}.`);
+      if (writOf(item)) throw new AuthError(409, 'no_writ', 'Writs and shards cannot be given out by staff.');
       const ch = await db.query.characters.findFirst({ where: eq(characters.id, characterId) });
       if (!ch) throw new AuthError(404, 'no_character', 'No such character.');
       await items.mutate(characterId, (c) => L.addToInventory(game, c, item, qty), 'admin_grant');
