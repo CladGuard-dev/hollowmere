@@ -4,8 +4,12 @@
  */
 import { CHARTER, isPatron, levelOpenTo, type Entitlement } from '@hollowmere/shared';
 
-/** The Sanctum's prizes (the Relicblades and the god armour) and the cape of the last deed. */
+/**
+ * What John's Charter names: the Sanctum's prizes (the Relicblades and the god armour), the cape of the last deed,
+ * the best crossbow (his "Aether-Vane Arbalest") and the void whips (his "Voidlash", also above the free level).
+ */
 export const CHARTER_ITEMS: ReadonlySet<string> = new Set([
+  'celestial_crossbow', 'riftfang_whip', 'stormrune_whip',
   'sun_relicblade', 'shadow_relicblade', 'storm_relicblade',
   'sun_forged_helm', 'sun_forged_platebody', 'sun_forged_platelegs',
   'dusk_woven_hood', 'dusk_woven_robe_top', 'dusk_woven_robe_bottoms', 'gale_step_boots',

@@ -1,5 +1,5 @@
 import { Emotes } from './emotes.js';
-import { isPatron, type Entitlement, VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, BALANCE, xpRate, merchantPays, merchantShare, purseFull, patronRank, HONE, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL, INN, WELL, tomeXp, TRAVEL_HOME, TRAVEL_REST_MS } from '@hollowmere/shared';
+import { CHARTER, isPatron, levelOpenTo, type Entitlement, VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, BALANCE, xpRate, merchantPays, merchantShare, purseFull, patronRank, HONE, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL, INN, WELL, tomeXp, TRAVEL_HOME, TRAVEL_REST_MS } from '@hollowmere/shared';
 import { deedOpen, itemOpen, levelsOpen, COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, bulkHandOver, rawGoods, potionText, BOOST_MINUTES, standingRule, unlockMap, UNLOCKS, type Deed, type GameData, type PotionEffect, type Unlock } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
 import { SOVEREIGN_NAME, DEEPWILD_NAME, DIRS, courtyardOf, deepwildLevel, inCourtyard, inHaven, resourceNodeKey, wardedGround, WARDED, type Courtyard, type World, type WorldObject } from '@hollowmere/world';
@@ -303,6 +303,8 @@ export class Gameplay {
   }
   async grantXp(p: PlayerState, d: PlayerData, skill: string, gained: number) {
     const before = this.level(d, skill);
+    gained = this.xpRoom(d, skill, gained);
+    if (!gained) return this.evaluate(p, d);
     const total = await this.items.addXp(d.characterId, skill, gained);
     d.xp[skill] = total;
     p.send({ t: 'xp', skill, gained, total });
@@ -417,11 +419,36 @@ export class Gameplay {
     await this.news?.join(p, d);
   }
   /** Set when the Charter is switched on (config CHARTER). Unset, everyone has everything. */
-  charter?: CharterService;
+  get charter() {
+    return this.charterService;
+  }
+  set charter(service: CharterService | undefined) {
+    this.charterService = service;
+    this.items.bankRoom = (characterId) => {
+      for (const d of this.data.values()) if (d.characterId === characterId) return this.patron(d) ? CHARTER.bankSlots.patron : undefined;
+      return undefined;
+    };
+  }
+  private charterService?: CharterService;
   /** After days are added, by whatever means: the player, if here, has them at once. */
   async charterChanged(accountId: number) {
     const d = this.data.get(accountId);
     if (d && this.charter) d.charter = await this.charter.of(accountId);
+  }
+  /** The level that counts for using content: the player's own, held at what their account may use. */
+  reach(d: PlayerData, skill: string) {
+    const own = this.level(d, skill);
+    return d.charter ? Math.min(own, levelOpenTo(d.charter, skill)) : own;
+  }
+  /** Why something asking this level is shut: too low, or the Charter's. */
+  needs(d: PlayerData, skill: string, level: number) {
+    const name = `${skill[0]!.toUpperCase()}${skill.slice(1)}`;
+    return this.level(d, skill) >= level ? `That asks ${name} ${level}, which is Charter work.` : `You need ${name} level ${level}.`;
+  }
+  /** XP that may still be paid: a Wayfarer stops at the top of the free level. Nothing already earned is taken. */
+  private xpRoom(d: PlayerData, skill: string, gained: number) {
+    if (!d.charter || isPatron(d.charter)) return gained;
+    return Math.max(0, Math.min(gained, xpForLevel(CHARTER.freeLevel + 1) - 1 - (d.xp[skill] ?? 0)));
   }
   /** Whether this player may use what asks for these levels. */
   levelsOpen(d: PlayerData, requires: readonly { skill: string; level: number }[]) {
@@ -533,7 +560,7 @@ export class Gameplay {
     const skill = SKILL_OF_TOOL[kind];
     for (const s of [d.inv.equipment[0], ...d.inv.inventory]) {
       const t = s && this.game.itemMap.get(s.item)?.tool;
-      if (t && t.kind === kind && (!skill || this.level(d, skill) >= t.level) && t.tier > best) { best = t.tier; key = s!.item; }
+      if (t && t.kind === kind && (!skill || this.reach(d, skill) >= t.level) && this.itemOpen(d, s!.item) && t.tier > best) { best = t.tier; key = s!.item; }
     }
     return key ?? d.belt.get(kind) ?? null;
   }
@@ -542,7 +569,7 @@ export class Gameplay {
     const skill = SKILL_OF_TOOL[kind];
     for (const s of d.inv.inventory) {
       const t = s && this.game.itemMap.get(s.item)?.tool;
-      if (t && t.kind === kind && skill && this.level(d, skill) < t.level) return { name: this.game.itemMap.get(s!.item)!.name, skill, level: t.level };
+      if (t && t.kind === kind && skill && this.reach(d, skill) < t.level) return { name: this.game.itemMap.get(s!.item)!.name, skill, level: t.level };
     }
     return null;
   }
@@ -981,7 +1008,8 @@ export class Gameplay {
       // One at a time for each character, so each listing counts the places the last one left.
       return this.listingTurn(d.characterId, async () => {
       const mine = await this.listings.mine(d.characterId);
-      const slots = d.trusted ? LISTING_SLOTS.trusted : LISTING_SLOTS.fresh;
+      // the Charter sets its own number of places, and never past the new-account gate
+      const slots = !d.charter ? (d.trusted ? LISTING_SLOTS.trusted : LISTING_SLOTS.fresh) : d.trusted && this.patron(d) ? CHARTER.listingSlots.patron : CHARTER.listingSlots.free;
       if (mine.length >= slots) return this.say(p, `You already have ${slots} listings on the board. Take one down first.${d.trusted ? '' : ' New arrivals get fewer places until they have made their name.'}`, 'bad');
       // One transaction: the items leave the pack and the listing appears, or neither happens.
       let moving: L.Stack | null = null;
@@ -1188,6 +1216,7 @@ export class Gameplay {
   private itemAction(p: PlayerState, d: PlayerData, slot: number, action: 'eat' | 'equip' | 'drop' | 'light') {
     const s = d.inv.inventory[slot];
     if (!s) return this.say(p, 'There is nothing there.', 'bad');
+    if ((action === 'eat' || action === 'equip') && !this.itemOpen(d, s.item)) return this.say(p, `The ${this.game.itemMap.get(s.item)!.name.toLowerCase()} is Charter gear. You can keep or sell it.`, 'bad');
     if (action === 'eat') {
       if (s.item === 'hearthstone') return this.snapHearthstone(p, d, slot);
       const def = this.game.itemMap.get(s.item);
@@ -1298,7 +1327,7 @@ export class Gameplay {
         return send();
       }
       if (this.trades.has(p.id)) return this.say(p, 'Finish your trade before changing loadout.', 'bad');
-      const { result: missing, state } = await this.items.mutate(d.characterId, (c, xp) => applyPreset(this.game, c, xp, saved), 'preset');
+      const { result: missing, state } = await this.items.mutate(d.characterId, (c, xp) => applyPreset(this.game, c, xp, saved, (key) => this.itemOpen(d, key)), 'preset');
       d.inv = state;
       this.sendItems(p, d);
       this.sendBank(p, d);
@@ -1508,7 +1537,10 @@ export class Gameplay {
       totals = [];
       await progress?.(tx);
       if (r.favour) favour = await this.progress.addCounter(d.characterId, 'renown', r.favour, tx);
-      for (const [skill, gained] of r.xp) totals.push({ skill, gained, total: await this.items.addXp(d.characterId, skill, gained, tx), before: this.level(d, skill) });
+      for (const [skill, full] of r.xp) {
+        const gained = this.xpRoom(d, skill, full);
+        if (gained) totals.push({ skill, gained, total: await this.items.addXp(d.characterId, skill, gained, tx), before: this.level(d, skill) });
+      }
     };
     const goods = (c: L.Containers) => {
       if (r.coins > 0) L.addToInventory(this.game, c, 'coins', r.coins);
@@ -1584,7 +1616,7 @@ export class Gameplay {
   }
 
   private canTask(d: PlayerData, stat: string): boolean {
-    const has = (skill: string, level: number) => this.level(d, skill) >= level;
+    const has = (skill: string, level: number) => this.reach(d, skill) >= level;
     if (stat.startsWith('kill_')) {
       const npc = this.game.npcs.find((n) => `kill_${n.key}` === stat);
       return !npc || npc.combatLevel <= this.combat.combatLevel(d.xp) * 2;
@@ -1786,6 +1818,7 @@ export class Gameplay {
     const def = this.game.deedMap.get(id);
     if (!def) return;
     const row = d.deeds.get(id);
+    if (!this.deedOpen(d, id)) return this.npcBeside(p, def.giver.npc, def.giver.home) ? this.say(p, `${def.name} is a Charter deed.`, 'bad') : undefined;
     if (!row) {
       if (!this.npcBeside(p, def.giver.npc, def.giver.home)) return;
       const standing = { level: (skill: string) => this.level(d, skill), combat: this.combat.combatLevel(d.xp), renown: this.renownOf(d), done: (q: string) => !!d.deeds.get(q)?.done };
@@ -1821,6 +1854,7 @@ export class Gameplay {
 
   /** Finishes the current step. Handed-over goods and the new step are saved in one transaction. */
   private async advanceDeed(p: PlayerState, d: PlayerData, def: Deed, row: DeedRow) {
+    if (!this.deedOpen(d, def.id)) return;
     if (this.finale && !this.finale.canFinish(p, d, def, row.step)) return;
     const step = def.steps[row.step]!;
     const next = row.step + 1;
@@ -1920,7 +1954,7 @@ export class Gameplay {
     const crop = this.game.crops.find((c) => c.seed === seedKey);
     if (!crop) return this.say(p, "That isn't a seed.", 'bad');
     if (d.patchTile !== objectId || !this.adjacent(p, objectId, BANK_REACH)) return this.say(p, 'You need to be at the patch.', 'bad');
-    if (this.level(d, 'farming') < crop.level) return this.say(p, `You need Farming level ${crop.level} to grow ${crop.name.toLowerCase()}.`, 'bad');
+    if (this.reach(d, 'farming') < crop.level) return this.say(p, this.needs(d, 'farming', crop.level), 'bad');
     const slot = d.inv.inventory.findIndex((s) => s?.item === seedKey);
     if (slot < 0) return this.say(p, `You have no ${this.game.itemMap.get(seedKey)?.name.toLowerCase()}.`, 'bad');
     return this.bg(p, (async () => {
@@ -2380,7 +2414,7 @@ export class Gameplay {
       if (at === null || this.objectAt(at)?.k !== r.shrine) return this.say(p, `You need to be at the ${r.shrine} shrine.`, 'bad'), null;
     }
     if (r.tool && this.hasTool(d, r.tool) < 0) return this.say(p, `You need ${TOOL_NAME[r.tool]}.`, 'bad'), null;
-    if (this.level(d, r.skill) < r.level) return this.say(p, `You need ${r.skill[0]!.toUpperCase()}${r.skill.slice(1)} level ${r.level}.`, 'bad'), null;
+    if (this.reach(d, r.skill) < r.level) return this.say(p, this.needs(d, r.skill, r.level), 'bad'), null;
     const missing = r.inputs.find((i) => L.countOf(d.inv, i.item) < i.qty);
     if (missing) return this.say(p, `You need ${missing.qty} × ${this.game.itemMap.get(missing.item)?.name.toLowerCase()}.`, 'bad'), null;
     return r;
@@ -2770,7 +2804,7 @@ export class Gameplay {
       const s = d.inv.inventory[a.slot];
       const r = s && this.game.recipes.find((x) => x.station === 'ground' && x.inputs[0]!.item === s.item);
       if (!s || !r) return void (d.action = null);
-      if (this.level(d, 'firemaking') < r.level) return (d.action = null), this.say(p, `You need Firemaking level ${r.level}.`, 'bad');
+      if (this.reach(d, 'firemaking') < r.level) return (d.action = null), this.say(p, this.needs(d, 'firemaking', r.level), 'bad');
       if (this.rand() > lightChance(this.level(d, 'firemaking'), r.level)) return;
       d.action = null;
       const tile = p.y * this.world.W + p.x;
@@ -2807,7 +2841,7 @@ export class Gameplay {
         return this.say(p, hard ? `You need ${hard.skill[0]!.toUpperCase()}${hard.skill.slice(1)} ${hard.level} to use your ${hard.name.toLowerCase()}.` : `You need ${TOOL_NAME[node.tool]} for that.`, 'bad');
       }
       const lv = this.level(d, node.skill);
-      if (lv < node.level) return (d.action = null), this.say(p, `You need ${node.skill} level ${node.level}.`, 'bad');
+      if (this.reach(d, node.skill) < node.level) return (d.action = null), this.say(p, this.needs(d, node.skill, node.level), 'bad');
       if (!a.announced) (a.announced = true), this.say(p, node.skill === 'fishing' ? 'You start fishing.' : node.skill === 'mining' ? 'You swing your pickaxe at the rock.' : node.skill === 'crafting' ? 'You start picking flax.' : node.skill === 'herblore' ? `You start picking ${node.name.toLowerCase()}.` : 'You swing your axe at the tree.');
       const every = GATHER_TICKS[node.skill];
       // Hands-on gathering. Nothing sets `focused` yet, so every action runs on the plain figures.
@@ -2849,7 +2883,7 @@ export class Gameplay {
     if (a.kind === 'cook' || a.kind === 'smelt') {
       if (a.busy || age === 0 || age % STATION_TICKS) return;
       if (a.kind === 'cook' && this.objectAt(a.tile)?.t !== 'range' && !this.fires.has(a.tile)) return (d.action = null), this.say(p, 'The fire has gone out.');
-      const lv = (s: string) => this.level(d, s);
+      const lv = (s: string) => this.reach(d, s);
       const candidates = this.game.recipes.filter((r) => (a.kind === 'cook' ? r.station === 'range_or_fire' : r.station === 'furnace') && lv(r.skill) >= r.level && r.inputs.every((i) => L.countOf(d.inv, i.item) >= i.qty));
       if (a.kind === 'smelt' && this.hasTool(d, 'tongs') < 0) return (d.action = null), this.say(p, `You need ${TOOL_NAME.tongs}.`, 'bad');
       const r = a.kind === 'smelt' ? candidates.sort((x, y) => y.level - x.level)[0] : candidates[0];

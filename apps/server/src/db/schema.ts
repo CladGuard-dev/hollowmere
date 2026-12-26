@@ -171,7 +171,7 @@ export const itemSlots = pgTable('item_slots', {
   slot: integer('slot').notNull(),
   itemKey: text('item_key').notNull(),
   qty: bigint('qty', { mode: 'number' }).notNull(),
-}, (t) => [primaryKey({ columns: [t.characterId, t.container, t.slot] }), check('item_slots_qty_ck', sql`${t.qty} > 0 AND ${t.qty} <= 2147483647`), check('item_slots_slot_ck', sql`${t.slot} >= 0 AND ${t.slot} < 800`)]);
+}, (t) => [primaryKey({ columns: [t.characterId, t.container, t.slot] }), check('item_slots_qty_ck', sql`${t.qty} > 0 AND ${t.qty} <= 2147483647`), check('item_slots_slot_ck', sql`${t.slot} >= 0 AND ${t.slot} < 1200`)]);
 
 /** Lifetime counters the server keeps per character (kills, logs chopped, fires lit, renown, settlements seen…). */
 export const characterCounters = pgTable('character_counters', {

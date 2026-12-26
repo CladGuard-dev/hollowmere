@@ -2,7 +2,7 @@
  * The Beast Triad: Taming, Riding and Companion. Every throw, tile ridden, stagger and fetched drop is decided here.
  * Items and the roster change in one transaction, so a beast is never both in a crate and in the kennel.
  */
-import { CARGO_SLOTS, STABLE_SLOTS, STAMINA, TAME, levelForXp, kennelSlots, tameChance, type ClientPacket } from '@hollowmere/shared';
+import { CHARTER, CARGO_SLOTS, STABLE_SLOTS, STAMINA, TAME, levelForXp, kennelSlots, tameChance, type ClientPacket } from '@hollowmere/shared';
 import { CALMING_ITEM, RELIC_DROPS, RELIC_ODDS, SPECIES_BY_ID, SPECIES_BY_NPC, TETHERS, crateKey, saddleTier, speciesOfCrate, type GameData, type Species } from '@hollowmere/game-data';
 import { REGION, TILE, deepwildLevel, inSanctum } from '@hollowmere/world';
 import * as L from '../items/logic.js';
@@ -86,7 +86,7 @@ export class Beasts {
     const packet = {
       t: 'beasts' as const, list: m.row.list.map((b) => [b.id, b.s] as [number, string]), mount: m.row.mount, companion: m.row.companion, mounted: m.mounted,
       stamina: Math.ceil(m.row.stamina), saddle, cargo: d.inv.mount.slice(1).flatMap((s, i) => (s ? [[i, s.item, s.qty] as [number, string, number]] : [])),
-      kennel: kennelSlots(this.gp.renownOf(d)), fetch: m.row.fetch,
+      kennel: this.kennel(d), fetch: m.row.fetch,
     };
     const key = JSON.stringify(packet);
     if (key === m.sent) return;
@@ -157,7 +157,7 @@ export class Beasts {
   private mount(p: PlayerState, d: PlayerData, m: Mine) {
     const s = this.species(m, m.row.mount);
     if (!s) return this.gp.say(p, 'Choose a mount from your stable first.', 'bad');
-    if (this.level(d, 'riding') < s.ridingLevelReq!) return this.gp.say(p, `You need Riding level ${s.ridingLevelReq} to ride the ${s.name}.`, 'bad');
+    if (this.gp.reach(d, 'riding') < s.ridingLevelReq!) return this.gp.say(p, this.gp.needs(d, 'riding', s.ridingLevelReq!), 'bad');
     if (saddleTier(d.inv.mount[0]?.item) < s.saddleTier!) return this.gp.say(p, `The ${s.name} needs ${this.saddleName(s)} or better.`, 'bad');
     const why = this.noRiding(p, d);
     if (why) return this.gp.say(p, why, 'bad');
@@ -230,7 +230,7 @@ export class Beasts {
    */
   holds(p: PlayerState, d: PlayerData, m: Monster) {
     const s = this.wild(m);
-    if (!s || !this.windows.has(m.id) || this.level(d, 'taming') < s.tamingLevelReq || !this.tetherFor(d, s)) return false;
+    if (!s || !this.windows.has(m.id) || this.gp.reach(d, 'taming') < s.tamingLevelReq || !this.tetherFor(d, s)) return false;
     if (m.held?.has(p.id)) return false;
     (m.held ??= new Set()).add(p.id);
     this.gp.say(p, `The ${m.def.name.toLowerCase()} falters. Throw your tether now, or tap it again to finish it.`, 'level');
@@ -245,7 +245,7 @@ export class Beasts {
     const beast = this.gp.combat.monsters.get(target), s = beast && this.wild(beast);
     if (!beast || beast.dead || !s) return this.gp.say(p, 'There is nothing there to tame.', 'bad');
     if (this.engine.tick < m.nextThrow) return;
-    if (this.level(d, 'taming') < s.tamingLevelReq) return this.gp.say(p, `You need Taming level ${s.tamingLevelReq} to tame the ${s.name}.`, 'bad');
+    if (this.gp.reach(d, 'taming') < s.tamingLevelReq) return this.gp.say(p, this.gp.needs(d, 'taming', s.tamingLevelReq), 'bad');
     if (beast.hp > beast.def.hitpoints * s.tameHpThreshold) return this.gp.say(p, 'It is still too strong. Wear it down first.', 'bad');
     if (!this.windows.has(beast.id)) return this.gp.say(p, 'The moment has passed. It will not be taken now.', 'bad');
     if (Math.max(Math.abs(beast.x - p.x), Math.abs(beast.y - p.y)) > TAME.range) return this.gp.say(p, 'Get closer to throw.', 'bad');
@@ -288,13 +288,21 @@ export class Beasts {
 
   /* ----- the roster ----- */
 
+  /** Companions this player has room for. A Wayfarer has one place, or as many as were filled when the Charter opened. */
+  private kennel(d: PlayerData) {
+    const earned = kennelSlots(this.gp.renownOf(d));
+    if (!d.charter) return earned;
+    return this.gp.patron(d) ? earned + CHARTER.extraKennel : Math.max(1, d.charter.kept?.kennel ?? 0);
+  }
+
   private stabled(row: BeastRow) {
     return row.list.filter((b) => SPECIES_BY_ID.get(b.s)?.role !== 'COMPANION').length;
   }
   private fullFor(d: PlayerData, row: BeastRow, s: Species) {
     if (s.role === 'COMPANION') {
-      const slots = kennelSlots(this.gp.renownOf(d));
-      return row.list.length - this.stabled(row) >= slots ? `Your kennel is full (${slots}). More room comes at 15, 60 and 150 Renown.` : null;
+      const slots = this.kennel(d);
+      const more = !d.charter ? 'More room comes at 15, 60 and 150 Renown.' : this.gp.patron(d) ? 'Release a companion first.' : 'The Charter gives more room.';
+      return row.list.length - this.stabled(row) >= slots ? `Your kennel is full (${slots}). ${more}` : null;
     }
     return this.stabled(row) >= STABLE_SLOTS ? `Your stable is full (${STABLE_SLOTS}). Crate or release a mount first.` : null;
   }
@@ -375,7 +383,7 @@ export class Beasts {
         const it = this.owned(p, m, pk.id);
         if (!it) return;
         if (it.s.role === 'MOUNT') return this.gp.say(p, 'That one is for riding.', 'bad');
-        if (this.level(d, 'companion') < it.s.companionLevelReq!) return this.gp.say(p, `You need Companion level ${it.s.companionLevelReq} for the ${it.s.name} to heed you.`, 'bad');
+        if (this.gp.reach(d, 'companion') < it.s.companionLevelReq!) return this.gp.say(p, this.gp.needs(d, 'companion', it.s.companionLevelReq!), 'bad');
         if (m.row.mount === it.b.id) {
           if (this.laden(d)) return this.gp.say(p, 'Empty the saddlebags first.', 'bad');
           m.row.mount = null;

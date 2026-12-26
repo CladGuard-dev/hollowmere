@@ -20,6 +20,15 @@ export const CHARTER = {
   freeLevel: 75,
   /** A Wayfarer's deeds are the errands E00 to E<this>. */
   freeErrandMax: 40,
+  /** Exchange board places. */
+  listingSlots: { free: 3, patron: 8 },
+  /** Bank places: everyone keeps today's; the Charter adds half again. */
+  bankSlots: { free: 800, patron: 1200 },
+  /** Kennel: a Wayfarer has one; a member has what their Renown gives and this many more. */
+  extraKennel: 2,
+  extraBlocks: 1,
+  /** The Warden Master whose contracts are the Charter's. */
+  highWarden: 'high_warden',
 } as const;
 
 /**

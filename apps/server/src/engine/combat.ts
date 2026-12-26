@@ -291,13 +291,13 @@ export class Combat {
   private weapon(id: number) {
     const d = this.gp.data.get(id);
     const w = d?.inv.equipment[0];
-    return w ? this.game.itemMap.get(w.item)?.equip : undefined;
+    return w && this.gp.itemOpen(d!, w.item) ? this.game.itemMap.get(w.item)?.equip : undefined;
   }
   /** Sum of a stat across everything the player wears, weapon included. */
   bonus(id: number, stat: 'accuracy' | 'strength' | 'rangedAccuracy' | 'rangedStrength' | 'magicAccuracy' | 'magicDamage' | 'defence' | 'magicDefence') {
     const d = this.gp.data.get(id);
     let n = 0;
-    for (const s of d?.inv.equipment ?? []) if (s) n += this.game.itemMap.get(s.item)?.equip?.[stat] ?? 0;
+    for (const s of d?.inv.equipment ?? []) if (s && this.gp.itemOpen(d!, s.item)) n += this.game.itemMap.get(s.item)?.equip?.[stat] ?? 0;
     return round2(n);
   }
   /** How this player attacks right now, from their weapon, worn bonuses and levels. */
@@ -315,7 +315,7 @@ export class Combat {
       let ammoStr = -1;
       for (const s of d.inv.inventory) {
         const a = s ? this.game.itemMap.get(s.item)?.ammo : undefined;
-        if (a && a.kind === need && a.level <= lv('ranged') && a.rangedStrength >= ammoStr) { ammoItem = s!.item; ammoStr = a.rangedStrength; }
+        if (a && a.kind === need && a.level <= this.gp.reach(d, 'ranged') && a.rangedStrength >= ammoStr) { ammoItem = s!.item; ammoStr = a.rangedStrength; }
       }
       return { ...base, style: 'ranged', range: w!.range, skill: 'ranged', accuracy: lv('ranged') + boost('arcane') + boost('accuracy') + this.bonus(p.id, 'rangedAccuracy'), maxHit: weaponHit(maxHit(lv('ranged') + boost('arcane'), round2(this.bonus(p.id, 'rangedStrength') + Math.max(0, ammoStr))), type, base.speed), shot: need, needsAmmo: need, ...(ammoItem ? { ammoItem } : {}) };
     }

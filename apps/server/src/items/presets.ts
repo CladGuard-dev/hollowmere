@@ -26,7 +26,7 @@ export function snapshot(c: Containers, slot: number, name: string): Preset {
  * for is taken back out. What cannot be had or worn is left in the bank and listed. It only ever moves
  * items between the three containers, and throws (before anything is written) rather than half-apply.
  */
-export function applyPreset(data: GameData, c: Containers, xp: Record<string, number>, preset: Preset): Missing[] {
+export function applyPreset(data: GameData, c: Containers, xp: Record<string, number>, preset: Preset, open?: (item: string) => boolean): Missing[] {
   const def = (key: string) => data.itemMap.get(key);
   const missing = new Map<string, Missing>();
   const miss = (item: string, qty: number, why: string) => {
@@ -35,6 +35,8 @@ export function applyPreset(data: GameData, c: Containers, xp: Record<string, nu
     else missing.set(k, [item, qty, why]);
   };
 
+  // whatever it already holds stays where it is, even if the account has since lost places
+  const room = Math.max(c.bankCap ?? BANK_SLOTS, c.bank.length);
   // The bank may be briefly over its size in here; it is checked once everything has settled.
   const bank = c.bank;
   const put = (s: Stack) => {
@@ -80,6 +82,7 @@ export function applyPreset(data: GameData, c: Containers, xp: Record<string, nu
     if (slot === 'offhand' && twoHanded) return miss(key, 1, 'your weapon needs both hands');
     const short = e.requires.find((r) => levelForXp(xp[r.skill] ?? 0) < r.level);
     if (short) return miss(key, 1, `needs ${short.skill[0]!.toUpperCase()}${short.skill.slice(1)} ${short.level}`);
+    if (open && !open(key)) return miss(key, 1, 'needs the Charter');
     if (!take(key, 1)) return miss(key, 1, 'not in your bank');
     c.equipment[i] = { item: key, qty: 1 };
     if (slot === 'weapon' && e.twoHanded) twoHanded = true;
@@ -98,14 +101,14 @@ export function applyPreset(data: GameData, c: Containers, xp: Record<string, nu
   }
 
   // Anything left past the end of the bank moves into a gap; if there is none, the bank is full.
-  for (let i = BANK_SLOTS; i < bank.length; i++) {
+  for (let i = room; i < bank.length; i++) {
     const s = bank[i];
     if (!s) continue;
     const gap = bank.indexOf(null);
-    if (gap < 0 || gap >= BANK_SLOTS) throw new ItemError('bank_full', 'Your bank is too full to swap. Nothing was changed.');
+    if (gap < 0 || gap >= room) throw new ItemError('bank_full', 'Your bank is too full to swap. Nothing was changed.');
     bank[gap] = s;
     bank[i] = null;
   }
-  bank.length = Math.min(bank.length, BANK_SLOTS);
+  bank.length = Math.min(bank.length, room);
   return [...missing.values()];
 }

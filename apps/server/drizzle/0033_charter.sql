@@ -19,3 +19,8 @@ CREATE TABLE "charter_launch" (
 	"id" integer PRIMARY KEY NOT NULL,
 	"opened_at" timestamp with time zone DEFAULT now() NOT NULL
 );
+--> statement-breakpoint
+-- Charter members have 1,200 bank places (packages/shared/src/charter.ts).
+ALTER TABLE "item_slots" DROP CONSTRAINT "item_slots_slot_ck";
+--> statement-breakpoint
+ALTER TABLE "item_slots" ADD CONSTRAINT "item_slots_slot_ck" CHECK ("slot" >= 0 AND "slot" < 1200);

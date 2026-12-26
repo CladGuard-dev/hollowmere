@@ -9,7 +9,7 @@ export const EQUIP_SLOTS: readonly EquipSlot[] = ['weapon', 'head', 'body', 'leg
 const WEAPON = 0;
 const OFFHAND = 6;
 export const MAX_STACK = 2_147_483_647;
-export interface Containers { inventory: (Stack | null)[]; bank: (Stack | null)[]; equipment: (Stack | null)[]; /** The saddle (slot 0) and the saddlebags after it. */ mount: (Stack | null)[] }
+export interface Containers { inventory: (Stack | null)[]; bank: (Stack | null)[]; equipment: (Stack | null)[]; /** The saddle (slot 0) and the saddlebags after it. */ mount: (Stack | null)[]; /** Bank places, where the account has more than the usual. */ bankCap?: number }
 export class ItemError extends Error {
   constructor(public code: string, message: string) {
     super(message);
@@ -17,7 +17,7 @@ export class ItemError extends Error {
 }
 
 export const emptyContainers = (): Containers => ({ inventory: Array(INVENTORY_SLOTS).fill(null), bank: [], equipment: Array(EQUIP_SLOTS.length).fill(null), mount: Array(MOUNT_SLOTS).fill(null) });
-export const clone = (c: Containers): Containers => ({ inventory: c.inventory.map((s) => (s ? { ...s } : null)), bank: c.bank.map((s) => (s ? { ...s } : null)), equipment: c.equipment.map((s) => (s ? { ...s } : null)), mount: c.mount.map((s) => (s ? { ...s } : null)) });
+export const clone = (c: Containers): Containers => ({ inventory: c.inventory.map((s) => (s ? { ...s } : null)), bank: c.bank.map((s) => (s ? { ...s } : null)), equipment: c.equipment.map((s) => (s ? { ...s } : null)), mount: c.mount.map((s) => (s ? { ...s } : null)), ...(c.bankCap ? { bankCap: c.bankCap } : {}) });
 
 function def(data: GameData, key: string): Item {
   const d = data.itemMap.get(key);
@@ -183,7 +183,7 @@ export function deposit(data: GameData, c: Containers, slot: number, qty: number
     if (b.qty + n > MAX_STACK) throw new ItemError('stack_full', 'Your bank cannot hold any more of that.');
     b.qty += n;
   } else {
-    if (c.bank.filter(Boolean).length >= BANK_SLOTS) throw new ItemError('bank_full', 'Your bank is full.');
+    if (c.bank.filter(Boolean).length >= (c.bankCap ?? BANK_SLOTS)) throw new ItemError('bank_full', 'Your bank is full.');
     const gap = c.bank.indexOf(null);
     if (gap >= 0) c.bank[gap] = { item: key, qty: n };
     else c.bank.push({ item: key, qty: n });

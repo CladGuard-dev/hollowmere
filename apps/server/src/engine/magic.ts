@@ -227,7 +227,7 @@ export class Magic {
 
   private ready(p: PlayerState, d: PlayerData, m: Mine, s: WyrdSpell) {
     const no = (why: string) => (this.gp.say(p, why, 'bad'), false);
-    if (this.level(d, 'magic') < s.level) return no(`You need Magic level ${s.level} for ${s.name}.`);
+    if (this.gp.reach(d, 'magic') < s.level) return no(this.gp.needs(d, 'magic', s.level));
     const gate = this.gates(d)[s.key];
     if (gate) return no(`${s.name}: ${gate}.`);
     if (L.countOf(d.inv, 'astral_shard') < s.shards) return no(`${s.name} takes ${s.shards} astral shard${s.shards > 1 ? 's' : ''}.`);
@@ -322,7 +322,7 @@ export class Magic {
       const stack = d.inv.inventory.find((x) => x?.item.endsWith('_logs'));
       if (!stack) return no('You carry no logs.');
       const recipe = this.game.recipes.find((r) => r.key === `fletch_${stack.item.replace('_logs', '')}_shafts`)!;
-      if (this.level(d, 'fletching') < recipe.level) return no(`You need Fletching ${recipe.level} to make shafts of that wood.`);
+      if (this.gp.reach(d, 'fletching') < recipe.level) return no(this.gp.needs(d, 'fletching', recipe.level));
       const n = Math.min(TIMBER_LOGS, L.countOf(d.inv, stack.item));
       return this.pay(p, d, m, s, (c) => {
         L.removeFromInventory(c, stack.item, n);
@@ -439,7 +439,7 @@ export class Magic {
   private arm(p: PlayerState, d: PlayerData, m: Mine, tier: number) {
     const spell = ATTACK_SPELLS[tier - 1];
     if (tier !== 0 && !spell) return;
-    if (spell && this.level(d, 'magic') < spell.level) return this.gp.say(p, `You need Magic level ${spell.level} for ${spell.name}.`, 'bad');
+    if (spell && this.gp.reach(d, 'magic') < spell.level) return this.gp.say(p, this.gp.needs(d, 'magic', spell.level), 'bad');
     m.row.spell = tier;
     m.short = null;
     this.save(p, d, m);
@@ -458,7 +458,7 @@ export class Magic {
     const m = this.mine.get(p.id);
     const staff = this.staff(d);
     const spell = m && ATTACK_SPELLS[m.row.spell - 1];
-    if (!m || !spell || !staff?.element || this.level(d, 'magic') < spell.level) return null;
+    if (!m || !spell || !staff?.element || this.gp.reach(d, 'magic') < spell.level) return null;
     const shard = SHARD_OF[staff.element];
     const why = L.countOf(d.inv, shard) < spell.shards ? `${this.game.itemMap.get(shard)!.name.toLowerCase()}s` : m.focus < spell.focus ? 'Focus' : null;
     if (why) {
