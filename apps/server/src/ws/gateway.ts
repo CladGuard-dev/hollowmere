@@ -1,5 +1,6 @@
 import type { Moderation } from '../admin/moderation.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { Socket } from 'node:net';
 import type { WebSocket } from 'ws';
 import { WORLD_VERSION, worldHash } from '@hollowmere/world';
 import { MAX_CLIENT_PACKET_BYTES, PROTOCOL_VERSION, TICK_MS, parseClientPacket, type ClientPacket, type ServerPacket } from '@hollowmere/shared';
@@ -60,7 +61,23 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
       if (left) fromIp.set(ip, left);
       else fromIp.delete(ip);
     });
-    const send = (p: ServerPacket) => socket.readyState === socket.OPEN && socket.send(JSON.stringify(p));
+    // A tick has several things to say to one player. Holding the connection until the current work is
+    // done puts them in one network write instead of one each, which was the largest cost of a crowd.
+    const wire = (socket as unknown as { _socket?: Socket })._socket;
+    let held = false;
+    const release = () => {
+      held = false;
+      wire?.uncork();
+    };
+    const send = (p: ServerPacket) => {
+      if (socket.readyState !== socket.OPEN) return;
+      if (wire && !held) {
+        held = true;
+        wire.cork();
+        process.nextTick(release);
+      }
+      socket.send(JSON.stringify(p));
+    };
     const kick = (reason: string) => {
       send({ t: 'kick', reason });
       socket.close(4000, reason);

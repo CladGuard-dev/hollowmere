@@ -134,9 +134,10 @@ export class World {
       }
       for (const [dx, dy] of DIRS) {
         const nx = cx + dx, ny = cy + dy;
-        if (nx < x0 || ny < y0 || nx >= x0 + ww || ny >= y0 + wh || !this.canStep(cx, cy, dx, dy)) continue;
+        if (nx < x0 || ny < y0 || nx >= x0 + ww || ny >= y0 + wh) continue;
         const n = (ny - y0) * ww + nx - x0;
-        if (seen[n] === g) continue;
+        // Most neighbours have been reached already, so ask that before the dearer question of whether the step is legal.
+        if (seen[n] === g || !this.canStep(cx, cy, dx, dy)) continue;
         seen[n] = g;
         prev[n] = c;
         queue[tail++] = n;
