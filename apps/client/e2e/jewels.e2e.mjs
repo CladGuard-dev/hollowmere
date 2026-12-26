@@ -94,7 +94,7 @@ try {
   /* what the panel says, and what the server itself would add up from what it has stored */
   const panelTotals = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.eqstats div')].map((d) => [d.querySelector('span').textContent, Number(d.querySelector('b').textContent.replace(/[+,]/g, ''))])));
   const serverTotals = () => {
-    const self = { gp: { data: new Map([[1, { inv: { equipment: stored('equipment').map((s) => ({ item: s.item, qty: 1 })) } }]]) }, game: GD };
+    const self = { gp: { itemOpen: () => true, data: new Map([[1, { inv: { equipment: stored('equipment').map((s) => ({ item: s.item, qty: 1 })) } }]]) }, game: GD };
     const b = (stat) => Combat.prototype.bonus.call(self, 1, stat);
     return { 'Melee accuracy': b('accuracy'), Strength: b('strength'), 'Ranged accuracy': b('rangedAccuracy'), 'Ranged strength': b('rangedStrength'), 'Magic accuracy': b('magicAccuracy'), 'Magic damage': b('magicDamage'), Defence: b('defence'), 'Magic defence': b('magicDefence') };
   };
