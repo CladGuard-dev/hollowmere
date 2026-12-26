@@ -1,6 +1,6 @@
 // What each skill unlocks and how it is done, read from @hollowmere/game-data as it stands, so the guide
 // can never fall behind the game. Pure: no page, no world. (Advice on what to do now is skill-guide-advice.js.)
-import { MASTERS, SPECIES } from '@hollowmere/game-data';
+import { MASTERS, SPECIES, FINDS, WORK_SETS, WARE_ART } from '@hollowmere/game-data';
 import { METALS, WOODS, HIDES, FABRICS, UNLOCKS, unlockMap } from '@hollowmere/game-data';
 import { teleportXp, plantXp, combatXp } from '@hollowmere/shared';
 
@@ -79,7 +79,7 @@ export function makeGuideData(GD, teleports = []) {
       if (had.has(req.skill)) continue;
       const e = i.equip, weapon = e.slot === 'weapon';
       const cat = req.skill === 'defence' ? `armour-${e.style}` : req.skill === 'ranged' ? (weapon ? 'bows' : 'armour') : req.skill === 'magic' ? (weapon ? 'staves' : 'armour')
-        : req.skill === 'attack' || req.skill === 'strength' ? (weapon ? 'weapons' : 'armour') : 'tools';
+        : req.skill === 'attack' || req.skill === 'strength' ? (weapon ? 'weapons' : 'armour') : WARE_ART[i.key] ? 'gear' : 'tools';
       add(req.skill, { id: `item:${i.key}@${req.skill}`, kind: 'equip', level: req.level, cat, name: i.name, icon: i.key, item: i });
     }
     if (i.ammo) add('ranged', { id: `item:${i.key}@ranged`, kind: 'ammo', level: i.ammo.level, cat: 'ammo', name: i.name, icon: i.key, item: i });
@@ -95,7 +95,7 @@ export function makeGuideData(GD, teleports = []) {
   }
   for (const t of teleports) add('magic', { id: `teleport:${t.name}`, kind: 'teleport', level: t.level, cat: 'teleports', name: `${t.name} teleport`, icon: null, sig: t.name, xp: teleportXp(t.level), teleport: t });
 
-  const CAT_ORDER = ['trees', 'rocks', 'fish', 'bars', 'materials', 'herbs', 'draughts', 'food', 'fires', 'crops', 'arrows', 'bows', 'staves', 'weapons', 'armour', 'armour-melee', 'armour-ranged', 'armour-magic', 'ammo', 'toolsammo', 'tools', 'orbs', 'contracts', 'beasts', 'teleports'];
+  const CAT_ORDER = ['trees', 'rocks', 'fish', 'bars', 'materials', 'herbs', 'draughts', 'food', 'fires', 'crops', 'arrows', 'bows', 'staves', 'weapons', 'armour', 'armour-melee', 'armour-ranged', 'armour-magic', 'ammo', 'toolsammo', 'tools', 'gear', 'orbs', 'contracts', 'beasts', 'teleports'];
   const GROUPED = { weapons: 'weapons', armour: 'armour', 'armour-melee': 'armour', 'armour-ranged': 'armour', 'armour-magic': 'armour', bows: 'bows', staves: 'staves', ammo: 'arrows and bolts', toolsammo: 'tools and ammunition', orbs: 'elemental staves' };
 
   /** Unlocks as rows: a tier's worth of like pieces is one row that opens. */
@@ -105,20 +105,23 @@ export function makeGuideData(GD, teleports = []) {
     const groups = new Map();
     for (const u of by[skill]) {
       let key = u.id, mat = null;
-      if (GROUPED[u.cat]) {
+      // the four pieces of a work outfit are one row, under the outfit's name
+      const worn = u.recipe ? item(u.recipe.output?.item) : u.item, outfit = worn?.set && WORK_SETS.find((w) => w.id === worn.set);
+      if (outfit) key = `${u.cat}|set|${outfit.id}`;
+      else if (GROUPED[u.cat] && !WARE_ART[worn?.key]) {
         const made = u.recipe ? item(u.recipe.output.item) : u.item;
         // smithed tools and ammunition group under their bar; an elemental staff under its wood
         mat = u.cat === 'orbs' ? (u.recipe.station === 'altar' ? materialOf(item(u.recipe.inputs[0].item)) : null) : materialOf(made);
         if (mat) key = `${u.cat}|${mat.k}`;
       }
       let g = groups.get(key);
-      if (!g) groups.set(key, (g = { id: key, cat: u.cat, material: mat, members: [] }));
+      if (!g) groups.set(key, (g = { id: key, cat: u.cat, material: mat, outfit: outfit || null, members: [] }));
       g.members.push(u);
     }
     const out = [...groups.values()].map((g) => {
       g.members.sort((a, b) => a.level - b.level || (a.xp ?? 0) - (b.xp ?? 0) || a.name.localeCompare(b.name));
       const first = g.members[0], many = g.members.length > 1;
-      return { ...g, level: first.level, top: g.members.at(-1).level, name: many ? `${g.material.name} ${GROUPED[g.cat]}` : first.name, icon: first.icon, sig: first.sig };
+      return { ...g, level: first.level, top: g.members.at(-1).level, name: many ? (g.outfit ? g.outfit.name : `${g.material.name} ${GROUPED[g.cat]}`) : first.name, icon: first.icon, sig: first.sig };
     }).sort((a, b) => a.level - b.level || CAT_ORDER.indexOf(a.cat) - CAT_ORDER.indexOf(b.cat) || (a.material?.k ?? '').localeCompare(b.material?.k ?? '') || a.top - b.top);
     rowCache.set(skill, out);
     return out;
@@ -127,7 +130,7 @@ export function makeGuideData(GD, teleports = []) {
   const TAB_NAME = {
     trees: 'Trees & logs', rocks: 'Rocks & ores', fish: 'Fish', bars: 'Bars', materials: 'Materials', herbs: 'Herbs', draughts: 'Draughts', food: 'Food', fires: 'Fires', crops: 'Crops', arrows: 'Arrows',
     bows: 'Bows', staves: 'Staves', weapons: 'Weapons', armour: 'Armour', 'armour-melee': 'Melee armour', 'armour-ranged': 'Ranged armour', 'armour-magic': 'Mage armour', ammo: 'Ammunition',
-    toolsammo: 'Tools & ammo', tools: 'Tools', orbs: 'Orbs', contracts: 'Contracts', beasts: 'Beasts', teleports: 'Teleports',
+    toolsammo: 'Tools & ammo', tools: 'Tools', gear: 'Gear', orbs: 'Orbs', contracts: 'Contracts', beasts: 'Beasts', teleports: 'Teleports',
   };
   const TOOL_TAB = { woodcutting: 'Axes', mining: 'Pickaxes', fishing: 'Tackle' };
   /** [id, label] pairs; only tabs with something in them. */
@@ -151,6 +154,7 @@ export function makeGuideData(GD, teleports = []) {
     const out = [];
     const n = nodeFor.get(k);
     if (n) out.push({ text: `Gathered from ${n.name.toLowerCase()} (${n.skill[0].toUpperCase()}${n.skill.slice(1)} ${n.level})`, spec: nodeSpec(n) });
+    for (const f of FINDS) if (f.item === k) out.push({ text: `A lucky find while working at ${f.skill[0].toUpperCase()}${f.skill.slice(1)} ${f.level} (${odds(f.chance).replace(' of kills', ' of the time')})`, spec: null });
     if (k === 'rough_gem') out.push({ text: 'Turns up now and then while mining', spec: null });
     const r = madeBy.get(k)?.[0];
     if (r) out.push({ text: `Made with ${r.skill[0].toUpperCase()}${r.skill.slice(1)} ${r.level} ${r.station === 'pack' ? 'from your pack' : `at ${STATION_NAME[r.station]}`}`, spec: stationSpec(r) });

@@ -33,7 +33,7 @@ import { borderGeo, scorch } from './border.js';
 import { NET } from './net.ts';
 import { openReport, closeReport } from './report-ui.js';
 import { openStaffReports } from './staff-reports.js';
-import { potionText } from '@hollowmere/game-data';
+import { potionText, perkText, EFFECT_TEXT, WORK_SETS, WARE_ART } from '@hollowmere/game-data';
 import { GD, itemDef, drawGearIcon, hex, wornColours } from './gear-art.js';
 import { makeIconArt } from './icons.js';
 import { dropModel, clearDrop, markRare } from './drops.js';
@@ -712,9 +712,11 @@ function tapItem(i){const s=S.inv[i];if(!s)return itemMenu(i);const d=ensureItem
 function itemMenu(i){const s=S.inv[i];if(!s)return;const d=I[s.id];
   if(ctx==='bank'){deposit(i);return}if(ctx==='shop'){sell(i);return}
   if(NET.online){const o=[];const sup=d.gd?.look?.piece==='potion';if(d.gd?.heal||d.heal||d.gd?.potion)o.push([sup?'Drink':'Eat',()=>{SFX.eat();NET.item(i,'eat')}]);
+    if(d.gd?.feed)o.push(['Feed your mount',()=>NET.item(i,'eat')]);if(d.gd?.treat)o.push(['Give to your companion',()=>NET.item(i,'eat')]);
+    if(d.gd?.effect==='field_anvil'||d.gd?.set&&wornEffect('field_anvil'))o.push(['Smith at this fire',()=>openStation('anvil')]);
     if(d.gd?.equip)o.push([d.gd.equip.slot==='weapon'?'Wield':'Wear',()=>{SFX.equip();NET.item(i,'equip')}]);
     if(GD.recipes.some(r=>r.station==='ground'&&r.inputs.some(x=>x.item===s.id)))o.push(['Light',()=>NET.item(i,'light')]);
-    const pack=GD.recipes.filter(r=>(r.station==='pack'||r.station==='hearth')&&r.inputs.some(x=>x.item===s.id));
+    const pack=GD.recipes.filter(r=>(r.station==='pack'||r.station==='hearth'||r.station==='loom'&&wornEffect('loomless'))&&r.inputs.some(x=>x.item===s.id));
     if(pack.length){const skills=new Set(pack.map(r=>r.skill));o.push([skills.has('cooking')?'Prepare…':skills.has('herblore')?'Brew…':skills.has('fletching')&&skills.has('crafting')?'Craft / Fletch…':skills.has('fletching')?'Fletch…':'Craft…',()=>openPackCraft(s.id)])}
     {const use=k=>()=>NET.fair('use',{key:k}),F={soul_wick:'Light',cider_vial:'Coat staff orb',candy_wrap:fair.state?.candy?'Unwrap staff':'Wrap staff',frostbeard_hood:'Unhook beard',frostbeard_cap:'Hook on beard'};if(F[s.id])o.push([F[s.id],use(s.id)]);
       const m=magicUI.useLabel(s.id);if(m)o.push([m,()=>NET.magic('use',{slot:i})]);
@@ -727,11 +729,24 @@ function itemMenu(i){const s=S.inv[i];if(!s)return;const d=I[s.id];
   showSheet(d,o)}
 function showSheet(d,o){sheet.innerHTML=`<div class="t">${esc(d.n)}</div>`+o.map((x,j)=>`<button data-o="${j}">${x[0]}</button>`).join('');sheet.classList.add('open');
   sheet.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{sheet.classList.remove('open');o[+b.dataset.o][1]();render()})}
+/* the same rule the server uses: one worn thing with the effect, or all four of a work outfit */
+function wornEffect(effect){const sets={};for(const k of S.eq8){const g=k&&ensureItem(k).gd;if(!g)continue;if(g.effect===effect)return true;if(g.set)sets[g.set]=(sets[g.set]||0)+1}return WORK_SETS.some(w=>w.effect===effect&&sets[w.id]===4)}
+/* what a hearthware does, beyond its plain figures */
+function wareText(k,gd){const out=[];if(gd.note)out.push(gd.note);
+  if(gd.perk)out.push(`${perkText(gd.perk)}.`);
+  if(gd.effect)out.push(`Worn: ${EFFECT_TEXT[gd.effect]}.`);
+  const set=gd.set&&WORK_SETS.find(w=>w.id===gd.set);if(set)out.push(`Part of the ${set.name}. All four worn: ${EFFECT_TEXT[set.effect]}.`);
+  if(gd.feed)out.push(`Gives your mount ${gd.feed} stamina.`);
+  if(gd.calm)out.push(`Used up with a tether throw: +${Math.round(gd.calm*100)}% to tame.`);
+  if(gd.treat)out.push(`Fed to your companion: ${gd.treat} Companion XP.`);
+  const r=GD.recipes.find(r=>r.deed&&r.output?.item===k);if(r)out.push(`Making it takes the saga ${GD.deedMap.get(r.deed).name}.`);
+  return out}
 function examine(s){const d=ensureItem(s.id),gd=d.gd;
   if(s.id==='coins')return`${s.n.toLocaleString()} coins.`;
   if(gd){const parts=[`${d.n}.`];
     if(gd.heal)parts.push(`Heals ${gd.heal} hitpoints.`);
     if(gd.potion)parts.push(`${potionText(gd.potion)}.`);
+    parts.push(...wareText(s.id,gd));
     if(gd.tool)parts.push(`${gd.tool.kind[0].toUpperCase()+gd.tool.kind.slice(1)} tool, tier ${gd.tool.tier}${gd.tool.level>1?`, needs level ${gd.tool.level}`:''}.`);
     if(gd.equip){const e=gd.equip,stats=[['accuracy','Accuracy'],['strength','Strength'],['rangedAccuracy','Ranged accuracy'],['rangedStrength','Ranged strength'],['magicAccuracy','Magic accuracy'],['magicDamage','Magic damage'],['defence','Defence'],['magicDefence','Magic defence']].filter(([k])=>e[k]).map(([k,n])=>`${n} +${showStat(e[k])}`);
       parts.push(`Needs ${e.requires.map(r=>`${SKN[r.skill]} ${r.level}`).join(', ')}.`);
@@ -924,7 +939,7 @@ function recipeRow(r){const out=r.output?ensureItem(r.output.item):null,ready=re
 function bindRecipes(){box.querySelectorAll('[data-make]').forEach(b=>b.onclick=()=>{if(!NET.online)return msg('That is available when playing online.','bad');SFX.craft();NET.make(b.dataset.make)})}
 /* a tool a finished quest put on the belt: its recipes are made from the pack like any other */
 function onBelt(key){const u=unlockMap.get(key);return u?.kind==='belt'&&deedsUI.done(u.deed)}
-function openPackCraft(itemKey){const recipes=GD.recipes.filter(r=>(r.station==='pack'||r.station==='hearth'||onBelt(r.station))&&r.inputs.some(x=>x.item===itemKey)).sort((a,b)=>a.level-b.level||a.key.localeCompare(b.key));
+function openPackCraft(itemKey){const recipes=GD.recipes.filter(r=>(r.station==='pack'||r.station==='hearth'||r.station==='loom'&&wornEffect('loomless')||onBelt(r.station))&&r.inputs.some(x=>x.item===itemKey)).sort((a,b)=>a.level-b.level||a.key.localeCompare(b.key));
   ctx='packcraft:'+itemKey;const skills=new Set(recipes.map(r=>r.skill));
   const title=skills.has('cooking')?'Cooking and fire':skills.has('firemaking')?'Fire and craft':skills.has('herblore')?'Herblore':skills.has('fletching')&&!skills.has('crafting')?'Fletching':skills.has('crafting')&&!skills.has('fletching')?'Crafting':'Crafting and fletching';
   dialog(`<h2>${title}</h2><p class="muted">Using ${esc(ensureItem(itemKey).n.toLowerCase())}. Each asks for its skill, its tool and every ingredient.${recipes.some(r=>r.station==='hearth')?' Dishes and fire work want a range or a lit fire at your side.':''}</p><div class="list">${recipes.map(recipeRow).join('')||'<p class="muted">Nothing can be made from that here.</p>'}</div>`,bindRecipes,true)}
@@ -932,12 +947,13 @@ function openStation(kind,shrineKind){stationKind=shrineKind||null;ctx='station:
   let title='',intro='',recipes=[],tabs='';
   if(kind==='anvil'){title='Anvil';recipes=GD.recipes.filter(r=>r.station==='anvil');
     const whip=r=>ensureItem(r.output.item).look?.family==='whip';
-    const metals=[...new Map(recipes.filter(r=>!whip(r)).map(r=>[ensureItem(r.output.item).look?.material,ensureItem(r.output.item).look?.tier])).entries()].filter(([m])=>m).sort((a,b)=>a[1]-b[1]).map(([m])=>m);
-    if(recipes.some(r=>!whip(r)&&!ensureItem(r.output.item).look?.material))metals.push('tools');
+    const bars=new Set(GD.items.map(i=>i.key)),metalOf=r=>{const m=ensureItem(r.output.item).look?.material;return !WARE_ART[r.output.item]&&m&&bars.has(m+'_bar')?m:WARE_ART[r.output.item]?'wares':'tools'};
+    const metals=[...new Map(recipes.filter(r=>!whip(r)&&!['tools','wares'].includes(metalOf(r))).map(r=>[metalOf(r),ensureItem(r.output.item).look.tier])).entries()].sort((a,b)=>a[1]-b[1]).map(([m])=>m);
+    for(const extra of ['tools','wares'])if(recipes.some(r=>!whip(r)&&metalOf(r)===extra))metals.push(extra);
     if(stationTab!=='whips'&&!metals.includes(stationTab))stationTab=metals.find(m=>count(m+'_bar')>0)||metals[0];
-    tabs=`<div class="btabs">${[...metals,'whips'].map(m=>`<button data-stab="${m}" class="${stationTab===m?'sel':''}">${m==='whips'?'Whips':m==='tools'?'Tools':esc(ensureItem(m+'_bar').n.replace(/ bar$/,''))}</button>`).join('')}</div>`;
-    recipes=recipes.filter(r=>stationTab==='whips'?whip(r):!whip(r)&&(ensureItem(r.output.item).look?.material||'tools')===stationTab);
-    intro=stationTab==='whips'?`Smithing ${L('smithing')}. A whip takes its component, bars, logs, cloth and orbs.`:stationTab==='tools'?`Smithing ${L('smithing')}. Spare tools, to use or to sell. Your toolbelt already holds one of each.`:`Smithing ${L('smithing')}. You carry ${count(stationTab+'_bar')} ${esc(ensureItem(stationTab+'_bar').n.toLowerCase())}s.`}
+    tabs=`<div class="btabs">${[...metals,'whips'].map(m=>`<button data-stab="${m}" class="${stationTab===m?'sel':''}">${m==='whips'?'Whips':m==='tools'?'Tools':m==='wares'?'Wares':esc(ensureItem(m+'_bar').n.replace(/ bar$/,''))}</button>`).join('')}</div>`;
+    recipes=recipes.filter(r=>stationTab==='whips'?whip(r):!whip(r)&&metalOf(r)===stationTab);
+    intro=stationTab==='whips'?`Smithing ${L('smithing')}. A whip takes its component, bars, logs, cloth and orbs.`:stationTab==='wares'?`Smithing ${L('smithing')}. Fittings, work clothes and other hearthwares.`:stationTab==='tools'?`Smithing ${L('smithing')}. Spare tools, to use or to sell. Your toolbelt already holds one of each.`:`Smithing ${L('smithing')}. You carry ${count(stationTab+'_bar')} ${esc(ensureItem(stationTab+'_bar').n.toLowerCase())}s.`}
   else if(kind==='loom'){title='Loom';recipes=GD.recipes.filter(r=>r.station==='loom');intro=`Crafting ${L('crafting')}. Two threads weave into one cloth.`}
   else if(unlockMap.has(kind)){const u=unlockMap.get(kind);title=u.label;recipes=GD.recipes.filter(r=>r.station===kind);intro=`${SKN[u.skill]||u.skill} ${L(u.skill)}. ${u.text.split(': ')[1]?.replace(/^./,c=>c.toUpperCase())||''}.`}
   else if(kind==='altar'){title='Arcane altar';recipes=GD.recipes.filter(r=>r.station==='altar');intro=`Magic ${L('magic')}. Socket an elemental orb into a basic staff, split astral shards or inscribe a sigil.`}
@@ -995,7 +1011,7 @@ const wardenUI=makeWardenry({GD,esc,msg,icon:k=>icon(k),itemName:k=>ensureItem(k
   locate:t=>deedPlace(t),pin:(p,show)=>setPin(p,show),unpin:()=>{if(deedPin?.warden)setPin(null)},
   dialog:(html,bind,id)=>{dialog(html,bind&&(()=>bind(box)));box.dataset.warden=id},showing:id=>dlg.classList.contains('open')&&box.dataset.warden===id,close:()=>closeDlg(),
   changed:()=>{track();if(tab==='quests'&&jTab==='warden')render()},portrait:(k,size)=>creaturePortrait(k,size)});
-const beasts=makeBeasts({THREE,scene:()=>scene,view:$('view'),esc,icon:k=>icon(k),itemName:k=>ensureItem(k).n,level:k=>L(k),count:k=>count(k),online:()=>NET.online,
+const beasts=makeBeasts({THREE,scene:()=>scene,view:$('view'),esc,icon:k=>icon(k),itemName:k=>ensureItem(k).n,level:k=>L(k),count:k=>count(k),online:()=>NET.online,worn:e=>wornEffect(e),
   send:(a,o)=>NET.beast(a,o),changed:()=>{if(tab==='quests'&&jTab==='beasts')render()},portrait:(k,size)=>creaturePortrait(k,size),creature:k=>creature(k,modelMat(),ghostMat()),height:(x,y)=>gh(x,y),
   monster:sid=>{const m=srvMons.get(sid);return m?{kind:m.k,x:m.x,y:m.y,dead:m.dead}:null},distance:m=>cheb(P.x,P.y,m.x,m.y),caught:sid=>{const m=srvMons.get(sid);if(m){marks.push({x:m.x,y:m.y,t:performance.now(),c:'#f0ad2e'})}}});
 /* one creature, drawn once on its own dark ground for the Bounty Ledger */
@@ -2990,8 +3006,8 @@ const ICON={on:'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d=
 let boosts=[],boostT=0;
 function showBoosts(list){const now=performance.now();boosts=list.map(([effect,amount,secs])=>({effect,amount,ends:now+secs*1000}));paintBoosts();clearInterval(boostT);boostT=boosts.length?setInterval(paintBoosts,1000):0}
 function paintBoosts(){let el=$('boosts');if(!el){el=document.createElement('div');el.id='boosts';el.style.cssText='position:absolute;right:8px;bottom:8px;z-index:3;display:grid;gap:3px;pointer-events:none;font:700 11px Manrope,system-ui';$('view').appendChild(el)}
-  const now=performance.now(),N={strength:'Strength',defence:'Defence',accuracy:'Aim',arcane:'Ranged & Magic',gathering:'Gathering'};
-  el.innerHTML=NET.online?boosts.filter(b=>b.ends>now).map(b=>{const s=Math.ceil((b.ends-now)/1000);return`<div style="background:#120c08d9;border:1px solid #7a5a24;border-radius:7px;padding:2px 8px;color:#f0c869">${N[b.effect]||b.effect} +${b.amount}${b.effect==='gathering'?'%':''} · ${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}</div>`}).join(''):''}
+  const now=performance.now(),N={strength:'Strength',defence:'Defence',accuracy:'Aim',arcane:'Ranged & Magic',gathering:'Gathering',tireless:'Easy running',braced:'Braced',bloodlust:'Bloodlust',mending:'Mending',luck:'Luck'};
+  el.innerHTML=NET.online?boosts.filter(b=>b.ends>now).map(b=>{const s=Math.ceil((b.ends-now)/1000);return`<div style="background:#120c08d9;border:1px solid #7a5a24;border-radius:7px;padding:2px 8px;color:#f0c869">${N[b.effect]||b.effect} ${b.effect==='mending'||b.effect==='luck'?'':' +'+b.amount}${b.effect==='gathering'||b.effect==='tireless'||b.effect==='braced'?'%':''} · ${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}</div>`}).join(''):''}
 
 /* online: the server owns items, skills, banks and world objects */
 const ON_SRV=o=>['sovereign','tree','rock','spot','flax','herb','furnace','range','fire','chest','patch','pavilion','booth','board','gate'].includes(o.t)||o.t==='well'||(o.t==='npc'&&(o.k==='banker'||o.k==='trader'||o.k==='broker'))||(o.t==='revel'&&(o.k==='chest'||o.k==='lever'))||(o.t==='works'&&unlockMap.get(o.k)?.kind!=='station')||o.t==='sanct';
