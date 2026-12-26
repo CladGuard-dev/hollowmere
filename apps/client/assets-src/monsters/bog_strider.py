@@ -9,10 +9,10 @@ from kit import Model, noise, sheet, v
 def model():
     m = Model('bog_strider', voxel=0.012, tris=3600, seed=39)
     m.height = 1.65
-    m.mat('skin', 0x060c06, 0x26381e, 0x627a40, 'skin', mottle=0x3a3410)
-    m.mat('back', 0x040704, 0x141e10, 0x3a4c28, 'skin')
-    m.mat('belly', 0x2a2814, 0x7a7444, 0xbcb47c, 'skin')
-    m.mat('wart', 0x0c1004, 0x46521c, 0x92a044, 'leather')
+    m.mat('skin', 0x060806, 0x222a1f, 0x545f44, 'skin', mottle=0x2c2919)
+    m.mat('back', 0x030503, 0x121610, 0x323a2a, 'skin')
+    m.mat('belly', 0x212017, 0x605d48, 0x959278, 'skin')
+    m.mat('wart', 0x0a0c06, 0x3a3f27, 0x777d54, 'leather')
     m.mat('eye', 0x4a6a00, 0xc8e030, 0xfaffa0, 'skin', glow=1.0)
     q = Quad(m, tall=1.15, girth=0.82, long=0.95, wide=1.1, neck=0.85, lift=0.24, leg=0.52, sprawl=0.08, coat='skin', back='back', under='belly')
     q.skull(k=0.95, muzzle=0.34, thick=0.72, top='back', nose='back', jaw=1.0, brow=1.6, cheek=0.8)

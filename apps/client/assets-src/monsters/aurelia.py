@@ -7,10 +7,11 @@ from kit import Model, sheet, tube, v
 
 
 def model():
-    m = Model('aurelia', voxel=0.011, tris=6400, tex=1024, seed=51)
+    m = Model('aurelia', voxel=0.011, tris=7800, tex=1024, seed=51)
     m.height = 3.2
-    m.mat('gold', 0x1e1002, 0x7c5812, 0xdcb044, 'metal')
-    m.mat('white', 0x342c20, 0x8a8068, 0xd0c6aa, 'cloth', mottle=0x4a3420)
+    m.mat('gold', 0x100800, 0x5c3e0a, 0xc89830, 'metal')
+    m.mat('trim', 0x0a0604, 0x2c1a08, 0x8a6424, 'metal')
+    m.mat('white', 0x14100c, 0x665c48, 0xbcb094, 'cloth', mottle=0x341e10)
     m.mat('rust', 0x140402, 0x501808, 0x902c10, 'cloth')
     m.mat('fire', 0x9a2800, 0xffa418, 0xfff0a0, 'skin', glow=1.0)
     m.mat('skin', 0x2a140a, 0x9a6a50, 0xd4a488, 'skin')
@@ -26,7 +27,8 @@ def model():
         m.add(tube([c + d * 0.17, c + d * long], [0.028, 0.002], 4, 1, flat=0.4), 'head', 'gold' if i % 2 else 'fire')
     loop(m, 'head', 'gold', (0, y + 0.02, z - 0.14), 0.17, 0.001, 0.016, tilt=0.0)
     m.add(tube([v(math.cos(a) * 0.17, y + 0.02 + math.sin(a) * 0.17, z - 0.14) for a in [i / 16 * 6.283 for i in range(17)]], [0.018] * 17, 5, 1), 'head', 'gold')
-    b.pauldrons('gold', k=1.2, spikes=2, spike='gold')
+    b.pauldrons('gold', k=1.45, spikes=3, spike='gold')
+    b.harness('gold', 'trim')
     b.skirt('white', hem=0.3, ragged=0.04, flare=1.45)
     b.tabard('white', hem=0.34, w=0.1)
     b.belt('gold', r=0.03, buckle='gold')

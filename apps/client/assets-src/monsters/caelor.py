@@ -7,13 +7,13 @@ from kit import Model, sheet, tube, unit, v
 
 
 def model():
-    m = Model('caelor', voxel=0.012, tris=6600, tex=1024, seed=55)
+    m = Model('caelor', voxel=0.012, tris=7800, tex=1024, seed=55)
     m.height = 3.9
-    m.mat('plate', 0x14181e, 0x5a646e, 0xb0bac4, 'metal')
+    m.mat('plate', 0x05070c, 0x2c3644, 0x8c98a8, 'metal')
     m.mat('blue', 0x040a18, 0x142a50, 0x325890, 'cloth')
     m.mat('gold', 0x1e1002, 0x7c5812, 0xd8ac40, 'metal')
-    m.mat('feather', 0x3a4048, 0x969ca6, 0xe2e6ec, 'horn')
-    m.mat('down', 0x4a4e54, 0xaab0b8, 0xe8ecf0, 'fur', flow=(0, -1, -0.3))
+    m.mat('feather', 0x1a1e28, 0x727a88, 0xd6dce4, 'horn')
+    m.mat('down', 0x262a32, 0x848c98, 0xdce2ea, 'fur', flow=(0, -1, -0.3))
     m.mat('skin', 0x2a1c08, 0x7a5a24, 0xc09c54, 'leather')
     m.mat('spark', 0x1870a0, 0x8adcff, 0xf0fcff, 'skin', glow=1.0)
     b = Biped(m, hunch=0.04, broad=1.15, chest=1.15, waist=0.85, arm=1.05, leg=1.0, torso='plate', upper='plate', fore='skin', legs='skin', boot='skin', claws=True)
@@ -44,7 +44,8 @@ def model():
             tip = a + v(s * l * t * 0.45, -l, -0.04 - 0.01 * (i % 2))
             m.add(tube([a, (a + tip) / 2 + v(s * 0.02, 0, 0.015), tip], [0.035, 0.07, 0.003], 5, 3, flat=0.16), bone, 'feather' if i % 3 else 'down')
             m.add(tube([a + v(0, 0, 0.03), a + (tip - a) * 0.42 + v(0, 0, 0.04)], [0.06, 0.012], 5, 2, flat=0.2), bone, 'down')
-    b.pauldrons('gold', k=1.0)
+    b.pauldrons('gold', k=1.35, spikes=3, spike='gold')
+    b.harness('plate', 'gold')
     b.skirt('blue', hem=0.42, ragged=0.08, flare=1.35)
     b.tabard('blue', hem=0.46, w=0.1)
     b.belt('gold', r=0.03, buckle='gold')

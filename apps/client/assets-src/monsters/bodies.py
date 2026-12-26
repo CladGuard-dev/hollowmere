@@ -299,6 +299,33 @@ class Biped:
                 b = c + v(s * (0.0 + 0.045 * i), 0.1 - 0.02 * i, 0.03 - 0.03 * i) * k
                 m.spike(f'armU{side}', spike, b, b + v(s * (0.05 + 0.04 * i), 0.13 - 0.02 * i, -0.02) * k, 0.028 * k)
 
+    def harness(self, plate, trim):
+        """Full war plate over the bare shape: gorget, ribbed breast, waist lames, tassets, knee and elbow cops,
+        greaves and vambraces, each edged in the trim so it reads from across a field."""
+        m, f = self.m, self.fwd
+        k, b = self.chest_k, self.broad
+        loop(m, 'chest', trim, (0, 1.47, f(1.47)), 0.11 * b, 0.11, 0.028)
+        for s in (-1, 1):
+            m.add(tube([(0, 1.25, f(1.25) + 0.165 * k), (s * 0.11 * b, 1.31, f(1.31) + 0.165 * k), (s * 0.2 * b, 1.42, f(1.42) + 0.1)], [0.014, 0.018, 0.01], 5, 4), 'chest', trim)
+        m.add(tube([(0, 1.46, f(1.46) + 0.12), (0, 1.33, f(1.33) + 0.165 * k), (0, 1.2, f(1.2) + 0.135)], [0.012, 0.02, 0.012], 5, 4), 'chest', trim)
+        for i, y in enumerate((1.15, 1.08, 1.01)):
+            loop(m, 'hips' if y < 1.1 else 'chest', trim if i == 2 else plate, (0, y, f(y) - 0.02), 0.15 * self.waist_k + 0.008 * i, 0.135 * self.waist_k + 0.008 * i, 0.022)
+        for s, side in SIDES:
+            for i in range(3):
+                top = v(s * (0.17 + 0.012 * i), 0.98 - 0.1 * i, 0.08 - 0.004 * i)
+                m.add(tube([top, top + v(s * 0.02, -0.13, 0.015)], [0.085 - 0.008 * i, 0.07 - 0.008 * i], 7, 2, flat=0.3), f'thigh{side}', plate)
+                m.add(tube([top + v(s * 0.02 - 0.07, -0.13, 0.03), top + v(s * 0.02 + 0.07, -0.13, 0.03)], [0.012, 0.012], 4, 2), f'thigh{side}', trim)
+            knee, ankle = m.bones[f'shin{side}'][1], m.bones[f'foot{side}'][1]
+            m.add(tube([knee + v(0, 0.07, 0.04), knee + v(0, 0.0, 0.085), knee + v(0, -0.07, 0.04)], [0.03, 0.065, 0.02], 7, 3), f'shin{side}', trim)
+            m.spike(f'shin{side}', trim, knee + v(0, 0.01, 0.1), knee + v(0, 0.09, 0.19), 0.028)
+            m.add(tube([knee + v(0, -0.07, 0.01), knee + (ankle - knee) * 0.5 + v(0, 0, 0.012), ankle + v(0, 0.02, 0)], [0.078, 0.072, 0.06], 8, 3), f'shin{side}', plate)
+            m.add(tube([knee + v(0, -0.09, 0.09), ankle + v(0, 0.04, 0.072)], [0.014, 0.01], 5, 2), f'shin{side}', trim)
+            el, wr = m.bones[f'armL{side}'][1], self.wrist[side]
+            self.forearm_guard(plate, side, r=0.072)
+            for u in (0.18, 0.92):
+                loop(m, f'armL{side}', trim, el + (wr - el) * u, 0.07 - 0.02 * u, 0.07 - 0.02 * u, 0.012)
+            m.spike(f'armL{side}', trim, el + v(0, 0.02, -0.04), el + v(s * 0.05, 0.09, -0.17), 0.032)
+
     def wraps(self, mat, bone, a, b, r, turns=3):
         a, b = v(a), v(b)
         for i in range(turns):
@@ -481,7 +508,7 @@ class Quad:
                     m.blob(bone, limb, (x, 0.04, tz), (0.025 * leg, 0.03 * leg, 0.038 * leg), k=0.008)
                     m.spike(bone, 'claw', (x, 0.045, tz + 0.02), (x + i * 0.007, 0.0, tz + 0.085), 0.015 * leg, bend=(0, 0.024, 0.008))
 
-    def skull(self, k=1.0, muzzle=0.3, thick=1.0, mat=None, top=None, jaw=1.0, eye='eye', nose='black', teeth=True, brow=1.0, cheek=1.0, tusk=False, gape=0.0):
+    def skull(self, k=1.0, muzzle=0.3, thick=1.0, mat=None, top=None, jaw=1.0, eye='eye', nose='black', teeth=True, brow=1.0, cheek=1.0, tusk=False, gape=0.0, shut=False):
         """Head with a muzzle of length `muzzle`, a hinged jaw and two rows of teeth."""
         m, h = self.m, self.head
         mat, top = mat or self.coat, top or mat or self.coat
@@ -495,6 +522,10 @@ class Quad:
             m.blob('head', mat, (s * 0.11 * k * cheek, y - 0.03 * k, z + 0.07 * k), (0.072 * k * cheek, 0.085 * k, 0.09 * k), k=0.035)
         eyes(m, 'head', eye, (0, y + 0.052 * k, z + 0.195 * k), 0.082 * k, 0.022 * k, slant=0.5, socket=nose)
         m.blob('head', nose, (0, y - 0.015 * k, tip + 0.045 * k * thick), (0.05 * k * thick, 0.04 * k * thick, 0.036 * k), k=0.012)
+        if shut:   # a grazer: lips together, no red showing
+            m.limb('jaw', mat, [((0, y - 0.08 * k, z + 0.1 * k), 0.06 * k * jaw), ((0, y - 0.085 * k, tip - 0.035), 0.036 * k * jaw)], k=0.03)
+            self.tip = v(0, y - 0.035 * k, tip)
+            return
         m.blob('head', 'mouth', (0, y - 0.074 * k, z + 0.08 * k + muzzle * 0.55), (0.05 * k * thick, 0.028 * k, muzzle * 0.45), k=0.012)
         m.blob('jaw', mat, (0, y - 0.135 * k, z + 0.11 * k), (0.09 * k * jaw, 0.05 * k * jaw, 0.11 * k), k=0.02, tilt=0.18)
         m.limb('jaw', mat, [((0, y - 0.135 * k, z + 0.1 * k), 0.06 * k * jaw), ((0, y - 0.19 * k - gape, tip - 0.04), 0.034 * k * jaw)], k=0.02)

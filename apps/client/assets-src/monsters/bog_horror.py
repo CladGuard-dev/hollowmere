@@ -9,9 +9,9 @@ from kit import Model, noise, tube, v
 def model():
     m = Model('bog_horror', voxel=0.016, tris=6000, seed=51)
     m.height = 2.2
-    m.mat('skin', 0x080a04, 0x262e14, 0x566030, 'wax', mottle=0x1c1406)
-    m.mat('moss', 0x060a02, 0x1c2a0a, 0x445420, 'fur', flow=(0, -1, 0))
-    m.mat('weed', 0x040602, 0x141c08, 0x34441a, 'leather')
+    m.mat('skin', 0x060705, 0x202318, 0x474b36, 'wax', mottle=0x14100a)
+    m.mat('moss', 0x050703, 0x191f11, 0x394029, 'fur', flow=(0, -1, 0))
+    m.mat('weed', 0x030402, 0x11150c, 0x2d3421, 'leather')
     m.mat('wet', 0x040402, 0x141408, 0x383418, 'wax')
     b = Biped(m, hunch=0.34, broad=1.5, chest=1.4, waist=1.15, belly=0.7, arm=1.55, reach=1.5, hand=1.75, leg=1.35, head=1.1, neck=1.3, skin='skin', torso='skin', upper='skin', fore='wet', legs='wet', boot='wet')
     y, z = b.hy, b.hz

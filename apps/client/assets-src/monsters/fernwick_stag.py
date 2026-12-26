@@ -15,7 +15,7 @@ def model():
     m.mat('antler', 0x24180c, 0x6e5636, 0xbca878, 'horn')
     m.mat('velvet', 0x140606, 0x4a1c16, 0x8a3c2c, 'cloth')
     q = Quad(m, tall=1.08, girth=0.9, long=1.02, chest=1.12, rump=0.9, neck=0.72, lift=0.36, leg=0.66, paw='hoof', coat='coat', under='pale')
-    q.skull(k=0.92, muzzle=0.28, thick=0.82, top='coat', nose='black', teeth=False, brow=0.8, cheek=0.85)
+    q.skull(k=0.92, muzzle=0.28, thick=0.82, top='coat', nose='black', teeth=False, shut=True, brow=0.8, cheek=0.85)
     q.ears('coat', h=0.22, w=0.06, spread=0.12, droop=0.3)
     h = q.head
     for s in (-1, 1):

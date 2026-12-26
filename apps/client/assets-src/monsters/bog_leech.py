@@ -12,10 +12,10 @@ def model():
     m = Model('bog_leech', voxel=0.01, tris=4200, seed=49)
     m.height = 0.52
     common(m)
-    m.mat('flesh', 0x040802, 0x1c2810, 0x546434, 'skin', mottle=0x241c08)
-    m.mat('belly', 0x181004, 0x4a3814, 0x8c7030, 'skin', mottle=0x281006)
+    m.mat('flesh', 0x040503, 0x191e13, 0x474e38, 'skin', mottle=0x1a170e)
+    m.mat('belly', 0x110d08, 0x362e1e, 0x685c3f, 'skin', mottle=0x1a0f0a)
     m.mat('mouth', 0x140202, 0x520c0c, 0xa02820, 'skin')
-    m.mat('slime', 0x243008, 0x68802c, 0xc0d478, 'horn')
+    m.mat('slime', 0x1e2412, 0x58623d, 0x9ea77e, 'horn')
     m.mat('eye', 0x6a7a00, 0xd8f030, 0xf8ffb0, 'skin', glow=0.8)
     spine = [(0.22, 0.17, 0.13), (0.06, 0.16, 0.155), (-0.12, 0.155, 0.165), (-0.31, 0.14, 0.145), (-0.49, 0.115, 0.115), (-0.66, 0.08, 0.075), (-0.79, 0.05, 0.045)]
     m.bone('root', (0, 0, 0))
