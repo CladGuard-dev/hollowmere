@@ -32,6 +32,8 @@ export interface PlayerState {
   stride?: number;
   /** Combat level, shown above the player's head. Defaults to 3. */
   clevel?: number;
+  /** Staff rank from the account, shown in front of their name. */
+  staff?: 'moderator' | 'admin' | null;
   /** Worn item keys by equipment slot, or null when wearing nothing; shown to whoever has this player in view. */
   gear?: (string | null)[] | null;
   /** What they are busy with, for those who can see them; null or absent when idle. */
@@ -280,6 +282,8 @@ export class GameEngine {
       p.send({ t: 'tick', n: this.tick, you: [p.x, p.y, p.energy, p.run], add, ents, gone });
       // After the tick, so that the client has the figure to dress.
       for (const [oid] of add) {
+        const staff = this.players.get(oid)!.staff;
+        if (staff || back.has(oid)) p.send({ t: 'staff', id: oid, role: staff ?? null });
         const gear = this.players.get(oid)!.gear;
         if (gear || back.has(oid)) p.send({ t: 'gear', id: oid, eq: gear ?? Array<null>(8).fill(null) });
         const steed = this.players.get(oid)!.steed;

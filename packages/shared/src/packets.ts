@@ -128,7 +128,9 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('emotes'), open: z.array(z.string().max(40)).max(64) }),
   /** A player in view (or yourself) performs an emote. */
   z.object({ t: z.literal('emote'), id, emote: z.string().max(40) }),
-  z.object({ t: z.literal('chat'), from: z.string(), channel: z.enum(['local', 'global', 'system']), text: z.string() }),
+  z.object({ t: z.literal('chat'), from: z.string(), channel: z.enum(['local', 'global', 'system']), text: z.string(), /** Set when the speaker is staff, from their account. */ staff: z.enum(['moderator', 'admin']).optional() }),
+  /** A player in view (or you) is staff, or has stopped being: the badge in front of their name. */
+  z.object({ t: z.literal('staff'), id, role: z.enum(['moderator', 'admin']).nullable() }),
   /** Full snapshot of the pack and worn items, sent after every change. */
   z.object({ t: z.literal('items'), inv: z.array(z.tuple([z.number().int(), z.string(), z.number().int()])), equip: z.array(z.tuple([z.number().int(), z.string()])) }),
   z.object({ t: z.literal('bank'), open: z.boolean().optional(), slots: z.array(z.tuple([z.number().int(), z.string(), z.number().int()])) }),

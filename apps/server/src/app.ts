@@ -205,8 +205,7 @@ export async function buildApp(cfg: Config) {
   const { online } = gateway;
   registerAdminRoutes(app, tokens, access, createAdminService(db, items, gameData), reports, (accountId, role) => {
     // A role change reaches a player who is already in the world.
-    const d = gameplay.data.get(accountId);
-    if (d) d.role = role;
+    gameplay.setRole(accountId, role);
   }, (accountId) => {
     const s = online.get(accountId);
     if (s) {

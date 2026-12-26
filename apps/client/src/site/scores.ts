@@ -1,4 +1,5 @@
 import './shell.js';
+import { badgeHTML } from '@hollowmere/shared/badges';
 import { $, api, ApiError, esc, onSession, ready, session } from './api.js';
 import { skillIcon } from './skill-icons.js';
 
@@ -117,7 +118,7 @@ async function standing() {
   $('mine').hidden = !session.access;
   if (!session.access) { el.innerHTML = '<p>Log in to see your own rank.</p><a class="btn small" href="/account">Log in</a><p class="dim">No account yet? <a href="/account#new">Create one</a>, then earn some experience to be ranked.</p>'; return; }
   const name = session.name;
-  if (session.role !== 'player') { $('mine').hidden = true; el.innerHTML = `<p class="you-name">${esc(name)}</p><p class="dim">Staff accounts are not ranked.</p>`; return; }
+  if (session.role !== 'player') { $('mine').hidden = true; el.innerHTML = `<p class="you-name">${badgeHTML(session.role)}${esc(name)}</p><p class="dim">Staff accounts are not ranked.</p>`; return; }
   try {
     const c = await api<Card>('GET', `/highscores/player?name=${encodeURIComponent(name)}`);
     const best = c.skills.filter((s) => s.rank !== null).sort((a, b) => a.rank! - b.rank! || b.xp - a.xp)[0];

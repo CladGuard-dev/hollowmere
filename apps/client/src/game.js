@@ -32,7 +32,9 @@ import { makeDeepwildUI } from './deepwild-ui.js';
 import { borderGeo, scorch } from './border.js';
 import { NET } from './net.ts';
 import { openReport, closeReport } from './report-ui.js';
-import { openStaffReports } from './staff-reports.js';
+import { badgeHTML } from '@hollowmere/shared/badges';
+import { drawName, nameWidth } from './nametag.js';
+import { makeStaffPanel } from './staff-panel.js';
 import { potionText } from '@hollowmere/game-data';
 import { GD, itemDef, drawGearIcon, hex, wornColours } from './gear-art.js';
 import { makeIconArt } from './icons.js';
@@ -41,6 +43,7 @@ import { makeBeltUI } from './belt-ui.js';
 import { makeLootFilter, classify } from './loot-filter.js';
 import { modelMat, ghostMat, moonlight, rimlight, dye, bake, bladeGeo } from './models/kit.js';
 import { creature } from './models/creatures.js';
+import { isRigged, riggedCreature, load as loadRigged } from './models/rigged.js';
 import { BOSS_LOOK } from './models/bosses.js';
 import { architecture, LANDMARK } from './models/buildings.js';
 import { interiors } from './models/interiors.js';
@@ -285,8 +288,9 @@ function remove(k,n=1){dirty=true;for(let i=0;i<S.inv.length&&n>0;i++){const s=S
 /* ---------- messages / xp ---------- */
 let chatF='all';const msgs=[],chatEl=$('chatlog');
 let skillGuide=null;
-function renderChat(){const f=chatF==='game'?m=>m[1]!=='good':chatF==='loot'?m=>m[1]==='good':()=>true;chatEl.innerHTML=msgs.filter(f).slice(-40).map(m=>m[2]?`<button type="button" class="${m[1]} who" data-who="${esc(m[2])}" aria-label="${esc(m[0])}. Options for ${esc(m[2])}">${esc(m[0])}</button>`:`<div class="${m[1]}">${esc(m[0])}</div>`).join('');chatEl.scrollTop=chatEl.scrollHeight}
-function msg(t,c='',who=''){msgs.push([t,c,who]);if(msgs.length>120)msgs.shift();renderChat()}
+/* m[3] is a staff speaker: {role, at}, where the badge goes into the line. */
+function renderChat(){const f=chatF==='game'?m=>m[1]!=='good':chatF==='loot'?m=>m[1]==='good':()=>true;chatEl.innerHTML=msgs.filter(f).slice(-40).map(m=>{const s=m[3],line=s?esc(m[0].slice(0,s.at))+badgeHTML(s.role)+esc(m[0].slice(s.at)):esc(m[0]),said=s?`${s.role==='admin'?'Admin':'Mod'} ${m[0]}`:m[0];return m[2]?`<button type="button" class="${m[1]} who" data-who="${esc(m[2])}" aria-label="${esc(said)}. Options for ${esc(m[2])}">${line}</button>`:`<div class="${m[1]}">${line}</div>`}).join('');chatEl.scrollTop=chatEl.scrollHeight}
+function msg(t,c='',who='',staff=null){msgs.push([t,c,who,staff]);if(msgs.length>120)msgs.shift();renderChat()}
 /* On a phone the chat starts small, or it covers the lower half of the world; the arrow opens it. */
 function chatSize(small){$('chat').classList.toggle('min',small);const b=document.querySelector('#chat [data-f=min]');b.textContent=small?'▴':'▾';b.setAttribute('aria-label',small?'Open chat':'Shrink chat')}
 if(matchMedia('(max-width:820px),(max-height:520px)').matches)chatSize(true);
@@ -672,15 +676,16 @@ function render(){hud();magicUI?.refresh();$('ptn').textContent=TABN[tab];
   else if(tab==='questsOLD'){const st=(v,d)=>v>=d?'<span class="tag done">Complete</span>':v>0?'<span class="tag go">In progress</span>':'<span class="tag">Not started</span>';
     panel.innerHTML=`<div class="q"><h3>Mabry's Supper ${st(S.q.supper,2)}</h3><p class="muted">${S.q.supper===0?'Speak to Elder Mabry in his house in Hollowmere.':S.q.supper===1?`Bring Mabry 3 cooked pike (${count('pike')}/3) and 5 pine logs (${count('pine')}/5).`:'Mabry ate well. Reward collected.'}</p></div>
     <div class="q"><h3>Ember of the Warden ${st(S.q.ember,2)}</h3><p class="muted">${S.q.supper<2?"Finish Mabry's Supper first.":S.q.ember===0?'Elder Mabry has another request.':S.q.ember===1?(count('ember')?'Bring the ember back to Mabry.':`Defeat the Stone Warden in Warden's Hollow, far to the ${WARDEN?dirName(...WARDEN):'wilds'} of Hollowmere, and take its ember. It is marked on your Map.`):'The Wardenfire blade is yours.'}</p></div>`}
-  else if(tab==='menu'){panel.innerHTML=`<h3 style="color:var(--ink2)">How to play</h3><p class="muted">Tap the ground to walk. Tap trees, rocks, water, monsters and people to use them; you keep working until you stop. Long-press or right-click anything for more options. Drag to turn the camera, pinch or scroll to zoom, and tap the minimap to walk to that spot.</p>
+  else if(tab==='menu'){panel.innerHTML=`${isStaff()?`<div class="row" style="margin:0 0 10px"><button id="staffbtn" class="sel" style="flex:1;min-height:48px">${staffLabel()}</button></div>`:''}<h3 style="color:var(--ink2)">How to play</h3><p class="muted">Tap the ground to walk. Tap trees, rocks, water, monsters and people to use them; you keep working until you stop. Long-press or right-click anything for more options. Drag to turn the camera, pinch or scroll to zoom, and tap the minimap to walk to that spot.</p>
     ${NET.online?'<p class="muted">To report a player, long-press them or tap their name in chat. Forum posts have a Report button.</p>':''}
     <div class="row" style="margin:8px 0"><button id="obelt" style="min-height:44px">Toolbelt</button><button id="oloot" style="min-height:44px">Loot filter</button><button id="omarks" style="min-height:44px">Ground markers</button><label class="row" style="min-height:44px;margin:0"><input type="checkbox" id="oqbar" ${beltUI.shown()?'checked':''} style="width:22px;height:22px"> Quick bar</label></div>
     ${NET.online?`<label class="row" style="min-height:44px;margin:0"><input type="checkbox" id="ocrier" ${crierQuiet?'':'checked'} style="width:22px;height:22px"> Let the town crier call my name</label>`:''}
-    <div class="row" style="margin:8px 0"><button id="lk">Change look</button><button id="fbtn">Forum</button>${NET.online?`<button id="lo2" class="sel">Log out</button>`:''}</div>
+    <div class="row" style="margin:8px 0"><button id="lk">Change look</button><button id="fbtn">Forum</button>${NET.online?`<button id="lo2" class="sel">Log out</button>`:`<button id="li2" class="sel">Log in</button>`}</div>
     <div style="margin:8px 0">${[['sound','Sound',SFX.muted?0:SFX.soundVolume],['music','Music',SFX.muted||!SFX.musicOn?0:SFX.musicVolume]].map(([k,n,v])=>`<label class="vol">${n}<input type="range" min="0" max="100" step="5" value="${Math.round(v*100)}" data-vol="${k}"><output>${Math.round(v*100)}%</output></label>`).join('')}</div>
     <div class="row" style="margin:8px 0"><label style="flex:1">Graphics quality <select id="qsel"><option value="auto">Auto (recommended)</option><option value="high">High — best looking</option><option value="medium">Medium</option><option value="low">Low — fastest</option></select></label></div>
     ${NET.online?`<p class="muted">You are playing online. Your progress saves to your account automatically — there is no save button to press. Log out takes you back to the start screen.</p>`
     :`<div class="row"><button id="sv">Save now</button><button id="rs">Start over</button></div><p class="muted" id="svm">Progress saves in this browser every 15 seconds.</p>`}`;
+    if(isStaff())$('staffbtn').onclick=()=>staffPanel.open();
     $('lk').onclick=()=>openCreate();
     $('obelt').onclick=()=>beltUI.openPanel();$('oloot').onclick=()=>loot.open();$('omarks').onclick=()=>openMarkers();$('oqbar').onchange=e=>beltUI.setBar(e.target.checked);
     const oc=$('ocrier');if(oc)oc.onchange=e=>{crierQuiet=!e.target.checked;NET.crier(crierQuiet)};
@@ -688,7 +693,7 @@ function render(){hud();magicUI?.refresh();$('ptn').textContent=TABN[tab];
     /* moving a slider up switches that side back on */
     panel.querySelectorAll('[data-vol]').forEach(r=>{r.oninput=()=>{const k=r.dataset.vol,v=r.value/100;r.nextElementSibling.textContent=r.value+'%';if(v&&SFX.muted)SFX.toggle();if(v&&k==='music'&&!SFX.musicOn)SFX.toggleMusic();SFX.setVolume(k,v);soundButtons()};r.onchange=()=>{if(r.dataset.vol==='sound')SFX.coin()}});
     {const qs=$('qsel');qs.value=QMODE;qs.onchange=()=>{QMODE=qs.value;try{localStorage.setItem('hm_quality',QMODE)}catch(e){}applyQuality();msg(`Graphics quality: ${qs.options[qs.selectedIndex].text}.`,'good')}}
-    if(NET.online)$('lo2').onclick=()=>confirmLogout();
+    if(NET.online)$('lo2').onclick=()=>confirmLogout();else $('li2').onclick=()=>loginView('start');
     if(!NET.online){$('sv').onclick=()=>{save();$('svm').textContent='Saved.'};
     $('rs').onclick=()=>dialog('<h2>Start over?</h2><p>This wipes your skills, pack and bank.</p><div class="row"><button id="yes" style="background:var(--red)">Wipe and restart</button><button data-close>Keep playing</button></div>',()=>{$('yes').onclick=()=>{try{localStorage.removeItem(KEY)}catch(e){}wiped=true;location.reload()}})}}
 }
@@ -725,7 +730,7 @@ function itemMenu(i){const s=S.inv[i];if(!s)return;const d=I[s.id];
   const o=[];if(d.heal)o.push(['Eat',()=>{SFX.eat();eat(i)}]);if(d.tool)o.push(['Add to belt',()=>{if(S.tools[d.tool]>=d.tier)return msg(`Your belt already holds a ${toolName(d.tool).toLowerCase()}.`);S.tools[d.tool]=d.tier;S.inv[i]=null;dirty=true;msg(`You hang the ${d.n.toLowerCase()} on your belt. You'll work faster now.`,'good')}]);if(d.gd?.equip||d.slot)o.push([(d.gd?.equip?.slot==='weapon'||d.slot==='w')?'Wield':'Wear',()=>equip(i)]);if(FIRE[s.id])o.push(['Light',()=>lightFire(i)]);if(s.id==='hearthstone')o.push(['Snap: return home',()=>useHearthstone(i)]);
   o.push(['Examine',()=>msg(examine(s))]);if(s.id!=='ember'&&s.id!=='letter')o.push(['Drop',()=>dropOffline(i)]);o.push(['Cancel',()=>{}]);
   showSheet(d,o)}
-function showSheet(d,o){sheet.innerHTML=`<div class="t">${esc(d.n)}</div>`+o.map((x,j)=>`<button data-o="${j}">${x[0]}</button>`).join('');sheet.classList.add('open');
+function showSheet(d,o){sheet.innerHTML=`<div class="t">${badgeHTML(d.staff)}${esc(d.n)}</div>`+o.map((x,j)=>`<button data-o="${j}">${x[0]}</button>`).join('');sheet.classList.add('open');
   sheet.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{sheet.classList.remove('open');o[+b.dataset.o][1]();render()})}
 function examine(s){const d=ensureItem(s.id),gd=d.gd;
   if(s.id==='coins')return`${s.n.toLocaleString()} coins.`;
@@ -805,55 +810,18 @@ function withdraw(i){const b=S.bank[i];if(NET.online)return NET.bank('withdraw',
 function openShop(){if(NET.online)return msg('Tap a trader to trade.','bad');ctx='shop';const LIST=zone&&zone.type==='city'?SHOP.concat(SHOP_CITY):SHOP;dialog(`<h2>${esc(zone?zone.name:'Hollowmere')} trading post</h2><p class="muted">The trader buys anything at about half of its worth. Tap your items to sell one.</p><div class="bcols"><div class="list">${LIST.map(([k,p],i)=>`<div class="li"><img src="${icon(k)}" alt=""><span>${esc(I[k].n)}</span><button data-buy="${i}">${p} coins</button></div>`).join('')}</div><div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">Your pack</b><span class="muted">${count('coins')} coins</span></div>${packGrid()}</div></div>`,()=>{bindPack();
   box.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>{const[k,p]=LIST[+b.dataset.buy];if(count('coins')<p)return msg("You can't afford that.",'bad');if(!free()&&count('coins')!==p)return msg('Your pack is full.','bad');remove('coins',p);add(k);msg(`You buy a ${I[k].n.toLowerCase()}.`);openShop()})},true)}
 function sell(i){const s=S.inv[i];if(s.id==='coins'||s.id==='ember'||s.id==='letter')return;const p=Math.floor(I[s.id].v*.6);S.inv[i]=null;if(p)add('coins',p);msg(`You sell the ${I[s.id].n.toLowerCase()} for ${p} coins.`);openShop()}
-/* Staff panel and /give popup. The server enforces the staff role on every
-   command; the client only shows these to accounts the welcome packet
+/* Staff panel and /give popup (staff-panel.js). The server enforces the staff role on every
+   call; the client only shows these to accounts the welcome packet
    flagged as moderator or admin. */
-function admCatalogue(){const q=admFind.trim().toLowerCase();return Object.keys(I).filter(k=>!q||I[k].n.toLowerCase().includes(q)||k.includes(q)).sort((a,b)=>I[a].n.localeCompare(I[b].n))}
-function renderAdminList(){const list=$('adm-list');if(!list)return;const keys=admCatalogue(),cap=200;
-  list.innerHTML=(keys.length?keys.slice(0,cap).map(k=>`<div class="li"><img src="${icon(k)}" alt=""><span>${esc(I[k].n)}</span><button data-add="${k}">Add</button></div>`).join(''):'<p class="muted">No items match.</p>')+(keys.length>cap?`<p class="muted">${keys.length-cap} more — keep typing to narrow it down.</p>`:'');
-  list.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{const k=b.dataset.add;if(!admSel.some(s=>s.k===k))admSel.push({k,qty:1});renderAdminSel()});
-  const c=$('adm-count');if(c)c.textContent=Object.keys(I).length+' items in the game'}
-function renderAdminSel(){const el=$('adm-sel');if(!el)return;
-  el.innerHTML=admSel.length?admSel.map(s=>`<div class="li"><img src="${icon(s.k)}" alt=""><span>${esc(I[s.k].n)}</span><input type="number" min="1" max="1000000" value="${s.qty}" data-qty="${s.k}" style="width:76px" aria-label="Amount"><button data-del="${s.k}">Remove</button></div>`).join(''):'<p class="muted">Nothing selected yet — tap Add on items below.</p>';
-  el.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{admSel=admSel.filter(s=>s.k!==b.dataset.del);renderAdminSel()});
-  el.querySelectorAll('[data-qty]').forEach(inp=>inp.onchange=()=>{const s=admSel.find(x=>x.k===inp.dataset.qty);if(s)s.qty=Math.max(1,Math.min(1000000,Math.floor(+inp.value)||1))})}
-function openAdmin(focus){if(!NET.online)return;ctx='admin';
-  const near=[...new Set([myName,...[...remotes.values()].map(r=>r.name)])].filter(Boolean);
-  const full=myRole==='admin';/* giving items and setting levels are admin only */
-  dialog(`<div class="row" style="justify-content:space-between;margin:0 0 2px"><h2 style="margin:0">${focus==='give'?'Give items':full?'Admin panel':'Staff panel'}</h2><button data-close class="xbtn" aria-label="Close">✕</button></div>
-  ${focus==='give'?'':`<div class="row"><button id="adm-reports" class="sel" style="flex:1;min-height:44px">Reports${openReports?` (${openReports} open)`:''}</button></div>
-  <p class="muted" style="margin:6px 0"><a href="/admin" target="_blank" rel="noopener" style="color:var(--ink2)">Open the full admin page</a> to find players, ban and see how the game is doing.</p>`}
-  <h3 class="admsec">Player</h3>
-  <div class="row" style="margin:4px 0"><input id="adm-name" placeholder="Player name (must be online)" value="${esc(admTarget)}" aria-label="Player name" style="flex:1"></div>
-  ${near.length?`<div class="row" style="margin:2px 0">${near.map(n=>`<button data-near="${esc(n)}" style="min-height:30px">${esc(n)}</button>`).join('')}</div>`:''}
-  ${full?`<h3 class="admsec">Give items <span class="muted" id="adm-count" style="font-family:Manrope;font-size:12px;letter-spacing:0"></span></h3>
-  <div id="adm-sel"></div>
-  <div class="row" style="margin:6px 0"><input id="adm-find" placeholder="Search every item in the game" value="${esc(admFind)}" aria-label="Search items" style="flex:1"></div>
-  <div class="list" id="adm-list" style="max-height:190px;overflow-y:auto"></div>
-  <div class="row" style="margin-top:8px"><button id="adm-give" class="sel">Give selected items</button></div>`:''}
-  ${focus==='give'?'':`${full?`<h3 class="admsec">Set a level</h3>
-  <div class="row" style="margin:4px 0"><select id="adm-skill" aria-label="Skill" style="flex:1">${SK.map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select><input id="adm-lvl" type="number" min="1" max="99" value="99" aria-label="Level" style="width:76px"><button id="adm-setlvl" class="sel">Set level</button></div>`:''}
-  <h3 class="admsec">Announce</h3>
-  <div class="row" style="margin:4px 0"><input id="adm-ann" placeholder="Message to every player" aria-label="Announcement" style="flex:1"><button id="adm-annb">Announce</button></div>
-  <h3 class="admsec">Kick</h3>
-  <div class="row" style="margin:4px 0"><button id="adm-kick">Kick the named player</button></div>`}`,()=>{
-  box.querySelectorAll('[data-near]').forEach(b=>b.onclick=()=>{$('adm-name').value=b.dataset.near;admTarget=b.dataset.near});
-  $('adm-name').oninput=e=>admTarget=e.target.value;
-  const se=$('adm-find');if(se)se.oninput=()=>{admFind=se.value;renderAdminList()};
-  renderAdminList();renderAdminSel();
-  const rb=$('adm-reports');if(rb)rb.onclick=()=>openStaffReports({dialog,api:(m,p,b)=>NET.authed(m,p,b),myName:()=>myName,changed:showReportCount,back:()=>openAdmin(),
-    viewPost:(thread,post)=>{$('forum').classList.add('open');$('fback').onclick=()=>forumBoards();forumThread(thread,null,null,true,post)}});
-  const gv=$('adm-give');if(gv)gv.onclick=()=>{const name=$('adm-name').value.trim();if(!name)return msg('Type the player name first.','bad');if(!admSel.length)return msg('Add at least one item first.','bad');
-    for(const s of admSel)NET.chat(`/give ${name} ${s.k} ${s.qty}`,'local');
-    admSel=[];closeDlg()};
-  const sl=$('adm-setlvl');if(sl)sl.onclick=()=>{const name=$('adm-name').value.trim();if(!name)return msg('Type the player name first.','bad');const lvl=Math.max(1,Math.min(99,Math.floor(+$('adm-lvl').value)||1));NET.chat(`/setlevel ${name} ${$('adm-skill').value} ${lvl}`,'local')};
-  const ab=$('adm-annb');if(ab)ab.onclick=()=>{const v=$('adm-ann').value.trim();if(!v)return;NET.chat('/announce '+v,'local');$('adm-ann').value=''};
-  const kb=$('adm-kick');if(kb)kb.onclick=()=>{const name=$('adm-name').value.trim();if(!name)return msg('Type the player name first.','bad');NET.chat('/kick '+name,'local');closeDlg()};
-  },true)}
-/* How many reports are waiting, shown to staff on the Admin button. */
+const staffPanel=makeStaffPanel({dialog:(html,bind,wide)=>{ctx='admin';dialog(html,bind,wide)},api:(m,p,b)=>NET.authed(m,p,b),role:()=>NET.online?myRole:'player',me:()=>({id:myId,name:myName}),
+  reports:()=>openReports,changed:n=>showReportCount(n),close:()=>closeDlg(),skills:SK,items:()=>Object.keys(I).map(k=>({key:k,name:I[k].n,icon:()=>icon(k)})),
+  viewPost:(thread,post)=>{$('forum').classList.add('open');$('fback').onclick=()=>forumBoards();forumThread(thread,null,null,true,post)}});
+const isStaff=()=>NET.online&&(myRole==='admin'||myRole==='moderator');
+const staffLabel=()=>(myRole==='admin'?'Admin panel':'Staff panel')+(openReports?` (${openReports} open report${openReports===1?'':'s'})`:'');
+/* How many reports are waiting, shown to staff on the Settings tab and on the panel. */
 let openReports=0,reportPoll=0;
-function showReportCount(n){openReports=n;const b=$('adminbtn');if(b){if(n)b.dataset.n=n>99?'99+':n;else delete b.dataset.n;b.setAttribute('aria-label',n?`Admin panel, ${n} open report${n===1?'':'s'}`:'Admin panel')}
-  const r=$('adm-reports');if(r)r.textContent=n?`Reports (${n} open)`:'Reports'}
+function showReportCount(n){openReports=n;const t=document.querySelector('#tabs [data-t=menu]');if(t){if(n)t.dataset.n=n>99?'99+':n;else delete t.dataset.n;t.setAttribute('aria-label',n?`Settings, ${n} open report${n===1?'':'s'}`:'Settings')}
+  const b=$('staffbtn');if(b)b.textContent=staffLabel();const r=$('adm-reports');if(r)r.textContent=n?`Reports (${n} open)`:'Reports'}
 function watchReports(on){clearInterval(reportPoll);showReportCount(0);if(!on)return;
   const ask=()=>NET.authed('GET','/admin/reports/count').then(d=>showReportCount(d.open),()=>{});ask();reportPoll=setInterval(ask,60_000)}
 /* Online trading: the server holds offers in escrow; both sides must confirm. */
@@ -861,14 +829,14 @@ let tradeState=null;
 function openTradeRequest(p){
   /* not under the opening story, where it could not be seen */
   if($('intro').classList.contains('open')){setTimeout(()=>{if(tradeState===p)openTradeRequest(p)},500);return}
-  dialog(`<h2>Trade</h2><p>${esc(p.partner)} wants to trade with you.</p><div class="row"><button data-tacc="1" class="sel">Accept</button><button data-tdec="1">Decline</button></div>`,()=>{box.querySelectorAll('[data-tacc]').forEach(b=>b.onclick=()=>NET.trade('accept'));box.querySelectorAll('[data-tdec]').forEach(b=>b.onclick=()=>{NET.trade('decline');closeDlg()})})}
+  dialog(`<h2>Trade</h2><p>${staffBadge(p.partnerId)}${esc(p.partner)} wants to trade with you.</p><div class="row"><button data-tacc="1" class="sel">Accept</button><button data-tdec="1">Decline</button></div>`,()=>{box.querySelectorAll('[data-tacc]').forEach(b=>b.onclick=()=>NET.trade('accept'));box.querySelectorAll('[data-tdec]').forEach(b=>b.onclick=()=>{NET.trade('decline');closeDlg()})})}
 function openTrade(){const st=tradeState;if(!st)return;ctx='trade';
   /* just after something is taken back the server will not take a confirm, so neither does the button */
   if(st.hold>0&&!st.until){st.until=Date.now()+st.hold;setTimeout(()=>{if(tradeState===st&&ctx==='trade')openTrade()},st.hold+50)}
   const held=Date.now()<(st.until||0);
   const offerRows=S.inv.map((s,sl)=>{if(!s)return'';ensureItem(s.id);const d=I[s.id];if(d.gd&&d.gd.tradeable===false)return'';return`<div class="li"><img src="${icon(s.id)}" alt=""><span>${esc(d.n)}${s.n>1?' ×'+s.n:''}</span><button data-toffer="${sl}">Offer 1</button>${s.n>1?`<button data-tofferall="${sl}">Offer all</button>`:''}</div>`}).join('');
   const list=(arr,rem)=>arr.map(([k,q],i)=>{ensureItem(k);return`<div class="li"><img src="${icon(k)}" alt=""><span>${esc(I[k].n)}${q>1?' ×'+q:''}</span>${rem?`<button data-trem="${i}">Take back</button>`:''}</div>`}).join('')||'<p class="muted">Nothing yet.</p>';
-  dialog(`<h2>Trading with ${esc(st.partner)}</h2><p class="muted">Offered items leave your pack until the trade finishes or is cancelled. Changing an offer clears both confirmations.</p><div class="bcols"><div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">You offer ${st.youOk?'· confirmed ✓':''}</b></div><div class="list">${list(st.you,1)}</div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">Your pack</b></div><div class="list">${offerRows||'<p class="muted">Nothing to offer.</p>'}</div></div><div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">${esc(st.partner)} offers ${st.themOk?'· confirmed ✓':''}</b></div><div class="list">${list(st.them,0)}</div></div></div><div class="row"><button data-tconfirm="1" class="sel" ${st.youOk||held?'disabled':''}>${st.youOk?'Waiting for '+esc(st.partner)+'…':held?'Offer changed, check it…':'Confirm trade'}</button><button data-tcancel="1">Cancel trade</button></div>`,()=>{
+  dialog(`<h2>Trading with ${staffBadge(st.partnerId)}${esc(st.partner)}</h2><p class="muted">Offered items leave your pack until the trade finishes or is cancelled. Changing an offer clears both confirmations.</p><div class="bcols"><div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">You offer ${st.youOk?'· confirmed ✓':''}</b></div><div class="list">${list(st.you,1)}</div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">Your pack</b></div><div class="list">${offerRows||'<p class="muted">Nothing to offer.</p>'}</div></div><div><div class="row" style="margin-top:0"><b style="color:var(--ink2)">${esc(st.partner)} offers ${st.themOk?'· confirmed ✓':''}</b></div><div class="list">${list(st.them,0)}</div></div></div><div class="row"><button data-tconfirm="1" class="sel" ${st.youOk||held?'disabled':''}>${st.youOk?'Waiting for '+esc(st.partner)+'…':held?'Offer changed, check it…':'Confirm trade'}</button><button data-tcancel="1">Cancel trade</button></div>`,()=>{
   box.querySelectorAll('[data-toffer]').forEach(b=>b.onclick=()=>NET.trade('offer',{slot:+b.dataset.toffer,qty:1}));
   box.querySelectorAll('[data-tofferall]').forEach(b=>b.onclick=()=>{const s=S.inv[+b.dataset.tofferall];if(s)NET.trade('offer',{slot:+b.dataset.tofferall,qty:s.n})});
   box.querySelectorAll('[data-trem]').forEach(b=>b.onclick=()=>NET.trade('remove',{index:+b.dataset.trem}));
@@ -2267,11 +2235,18 @@ function poseFight(f,w,k,rot,shield){
 
 /* monsters */
 /* creatures are built in ./models/creatures.js; every one of a kind shares its geometry */
-function monModel(m){const r=creature(m.base??m.k,modelMat(),ghostMat());if(m.base)r.g.scale.multiplyScalar(1.35);r.g.traverse(c=>c.userData.m=m);scene.add(r.g);return r}
+/* those with a sculpted model (models/rigged.js) show their code-built selves only until it has arrived */
+function monBody(k){const build=()=>creature(k,modelMat(),ghostMat());return isRigged(k)?riggedCreature(k,build,r=>{girth.delete(r.g);emberCache.delete(r.g)}):build()}
+/* A sculpted monster's blows stop at your body: in a fight it is drawn as far off you as it reaches, though it
+   stands where the server has it. */
+function standOff(m,g,rig,dt){const dx=g.position.x-pl.g.position.x,dz=g.position.z-pl.g.position.z,d=Math.hypot(dx,dz),
+  want=m.ag&&d>.05&&d<4?Math.max(0,rig.reach*g.scale.x*.88+.1-d):0;m.off=(m.off||0)+(want-(m.off||0))*Math.min(1,dt*8);
+  if(d>.05){g.position.x+=dx/d*m.off;g.position.z+=dz/d*m.off}}
+function monModel(m){const r=monBody(m.base??m.k);if(m.base)r.g.scale.multiplyScalar(1.35);r.g.traverse(c=>c.userData.m=m);scene.add(r.g);return r}
 /* Offline, only the creatures near you are alive: models are lent from a pool by kind, and made a
    few at a time so that arriving somewhere new never stalls a frame. */
 const monPool=new Map();
-function retire(m){scene.remove(m.r.g);let p=monPool.get(m.k);if(!p)monPool.set(m.k,p=[]);if(p.length<3)p.push(m.r);/* geometry is shared by the whole kind, so there is nothing to free */m.r=null;m.live=0}
+function retire(m){scene.remove(m.r.g);let p=monPool.get(m.k);if(!p)monPool.set(m.k,p=[]);if(p.length<3)p.push(m.r);else m.r.release?.();/* geometry is shared by the whole kind, so there is nothing to free */m.r=null;m.live=0}
 function monWake(all){if(offlineMons)return;let made=0;
   for(const m of monGrid.near(P.x,P.y,48)){if(m.live)continue;
     const p=monPool.get(m.k);if(p&&p.length){m.r=p.pop();m.r.g.traverse(c=>c.userData.m=m);m.r.g.rotation.set(0,0,0);scene.add(m.r.g)}
@@ -2451,7 +2426,11 @@ function cull(){camera.getWorldDirection(_fwd);const far=scene.fog.far;
     const lod=d>Q.lod;if(lod!==!!ch.far){ch.far=lod;for(const k in ch.inst){const im=ch.inst[k];if(im&&im.userData.far){const[n,f]=im.userData.far;im.geometry.setDrawRange(lod?n:0,lod?f:n)}}}
     if(d<40&&ch.glowDue!==false){ch.glowDue=false;buildGlow(ch)}
     if(d<far+12)for(const o of ch.g.children)if(o.userData.i!==undefined){o.getWorldPosition(_wp);const q=camera.position.distanceTo(_wp);o.visible=q<far-6;if(o.visible)trim(o,q)}}
-  for(const m of mons){const q=Math.hypot(m.x-camT.x,m.y-camT.z);m.near=q<far-8;if(m.near)trim(m.r.g,camera.position.distanceTo(m.r.g.position))}}
+  for(const m of mons){const q=Math.hypot(m.x-camT.x,m.y-camT.z);m.near=q<far-8;if(m.near)trim(m.r.g,camera.position.distanceTo(m.r.g.position))}
+  detailMonsters()}
+/* only the nearest few sculpted monsters, and any boss, are drawn in full: a crowd costs little more than a few */
+function detailMonsters(){const by=mons.filter(m=>m.r.rig&&m.near&&!m.dead).map(m=>[Math.hypot(m.x-P.x,m.y-P.y),m]).sort((a,b)=>a[0]-b[0]),most=Q===QT.low?4:Q===QT.medium?8:14;
+  by.forEach(([d,m],i)=>m.r.rig.detail(isBoss(m)||(i<most&&d<9)))}
 const shadowAt=new THREE.Vector3(),_sr=new THREE.Vector3(),_su=new THREE.Vector3(),_sp=new THREE.Vector3(),UP=new THREE.Vector3(0,1,0);
 /* move the shadow box in whole texels, so edges don't shimmer as you walk */
 function placeSun(){_sr.crossVectors(UP,SUN).normalize();_su.crossVectors(SUN,_sr);const tx=2*Q.box/Q.shadow,r=camT.dot(_sr),u=camT.dot(_su);
@@ -2584,9 +2563,9 @@ function frame(now){
   workScene.update(dt);
   fair.sit();
   layWhips(now);
-  for(const m of mons){const g=m.r.g,dying=m.dead&&m.deadAt&&now-m.deadAt<900;g.visible=(!m.dead||dying)&&m.near!==false;if(!g.visible)continue;if(dying){const k=Math.max(0,(now-m.deadAt)/900);g.rotation.z=k*1.4;g.position.y=gh(m.x,m.y)-k*.6;continue}g.rotation.z=0;const w=follow(m,m.walker||(m.walker=makeFollower(m.x,m.y,TICK)),ms),mx=w.x,my=w.y;const lung=m.lungeT&&now-m.lungeT<280?Math.sin((now-m.lungeT)/280*Math.PI)*.16:0;g.position.set(mx+.5+Math.sin(m.rot||0)*lung,gh(mx,my),my+.5+Math.cos(m.rot||0)*lung);const mv=w.moving;
+  for(const m of mons){const g=m.r.g,dying=m.dead&&m.deadAt&&now-m.deadAt<900;g.visible=(!m.dead||dying)&&m.near!==false;if(!g.visible)continue;const rig=m.r.rig;if(rig)rig.update(dt,{dead:m.dead,moving:m.walker?.moving,winding:m.windUntil>now,attacked:m.lungeT||m.hitAt,hurt:(m.hurtAt||m.hitT)<=now?(m.hurtAt||m.hitT):0});if(dying&&rig){g.position.y=gh(m.x,m.y);continue}if(dying){const k=Math.max(0,(now-m.deadAt)/900);g.rotation.z=k*1.4;g.position.y=gh(m.x,m.y)-k*.6;continue}g.rotation.z=0;const w=follow(m,m.walker||(m.walker=makeFollower(m.x,m.y,TICK)),ms),mx=w.x,my=w.y;const lung=!rig&&m.lungeT&&now-m.lungeT<280?Math.sin((now-m.lungeT)/280*Math.PI)*.16:0;g.position.set(mx+.5+Math.sin(m.rot||0)*lung,gh(mx,my),my+.5+Math.cos(m.rot||0)*lung);const mv=w.moving;
     const tr=m.ag?Math.atan2(P.x-m.x,P.y-m.y):mv?Math.atan2(w.dx,w.dy):m.rot;m.rot=lerpAng(m.rot,tr,.15);g.rotation.y=m.rot;
-    const lg=m.hitAt&&now-m.hitAt<300?Math.sin((now-m.hitAt)/300*Math.PI):0;g.position.x+=Math.sin(m.rot)*lg*.28;g.position.z+=Math.cos(m.rot)*lg*.28;const r=m.r,ph=now/110+m.sx;
+    const lg=!rig&&m.hitAt&&now-m.hitAt<300?Math.sin((now-m.hitAt)/300*Math.PI):0;g.position.x+=Math.sin(m.rot)*lg*.28;g.position.z+=Math.cos(m.rot)*lg*.28;if(rig)standOff(m,g,rig,dt);const r=m.r,ph=now/110+m.sx;
     if(r.body){r.body.scale.set(1+Math.sin(now/260+m.sx)*.04,1+Math.sin(now/260+m.sx+1.6)*.07,1)}
     if(r.legs&&r.legs.length===4)r.legs.forEach((l,i)=>l.rotation.x=mv?Math.sin(ph+(i===0||i===3?0:Math.PI))*.55:0);
     if(r.legs&&r.legs.length===2)r.legs.forEach((l,i)=>l.rotation.x=mv?Math.sin(now/220+i*Math.PI)*.35:0);
@@ -2675,10 +2654,10 @@ function overlayRest(now,ex,ey,py){
   og.font='700 12px Manrope,system-ui';
   fair.labels(og);
   /* someone who may attack you where you both stand gets a red plate */
-  const plate=(at,name,lvl,foe)=>{const p=keepClear(at,Math.max(og.measureText(name).width,54)+12,10,20);if(foe){const w=Math.max(og.measureText(name).width,54)+12;og.fillStyle='rgba(96,8,4,.86)';og.strokeStyle='#ff5a44';og.lineWidth=1.5;og.beginPath();og.roundRect(p[0]-w/2,p[1]-9,w,28,6);og.fill();og.stroke()}
-    og.lineWidth=3;og.strokeStyle='#000c';og.strokeText(name,p[0],p[1]);og.fillStyle=foe?'#ffd2c8':'#eaf6ff';og.fillText(name,p[0],p[1]);og.font='700 10px Manrope,system-ui';const lt=`Level ${lvl}`;og.strokeText(lt,p[0],p[1]+12);og.fillStyle=foe?'#ff8a72':'#ffd24a';og.fillText(lt,p[0],p[1]+12);og.font='700 12px Manrope,system-ui'};
-  for(const r of remotes.values()){const rx=r.rx??r.x,ry=r.ry??r.y;if(Math.abs(rx-ex)+Math.abs(ry-ey)>40)continue;const p=proj(rx+.5,gh(rx,ry)+2.15+(beasts.mounted(r.id)?.35:0),ry+.5);if(!p)continue;plate(p,r.name,r.clvl??3,attackable(r));if(r.bubble){if(now<r.bubble.until)drawBubble([p[0],p[1]-14],r.bubble.text);else r.bubble=null}}
-  if(myName){const p=proj(ex+.5,py+2.15+(beasts.mounted(myId)?.35:0),ey+.5);if(p)plate(p,myName,cmb())}
+  const plate=(at,name,lvl,foe,staff)=>{const nw=nameWidth(og,name,staff),p=keepClear(at,Math.max(nw,54)+12,10,20);if(foe){const w=Math.max(nw,54)+12;og.fillStyle='rgba(96,8,4,.86)';og.strokeStyle='#ff5a44';og.lineWidth=1.5;og.beginPath();og.roundRect(p[0]-w/2,p[1]-9,w,28,6);og.fill();og.stroke()}
+    og.lineWidth=3;og.strokeStyle='#000c';og.fillStyle=foe?'#ffd2c8':'#eaf6ff';drawName(og,p[0],p[1],name,staff);og.font='700 10px Manrope,system-ui';const lt=`Level ${lvl}`;og.strokeText(lt,p[0],p[1]+12);og.fillStyle=foe?'#ff8a72':'#ffd24a';og.fillText(lt,p[0],p[1]+12);og.font='700 12px Manrope,system-ui'};
+  for(const r of remotes.values()){const rx=r.rx??r.x,ry=r.ry??r.y;if(Math.abs(rx-ex)+Math.abs(ry-ey)>40)continue;const p=proj(rx+.5,gh(rx,ry)+2.15+(beasts.mounted(r.id)?.35:0),ry+.5);if(!p)continue;plate(p,r.name,r.clvl??3,attackable(r),r.staff);if(r.bubble){if(now<r.bubble.until)drawBubble([p[0],p[1]-14],r.bubble.text);else r.bubble=null}}
+  if(myName){const p=proj(ex+.5,py+2.15+(beasts.mounted(myId)?.35:0),ey+.5);if(p)plate(p,myName,cmb(),false,NET.online?myRole:null)}
   if(myBubble){if(now<myBubble.until){const p=proj(ex+.5,py+2.35,ey+.5);if(p)drawBubble(p,myBubble.text)}else myBubble=null}
   og.font='600 12px Manrope,system-ui';
   for(const n of npcList){const mm=millers.find(m=>m.i===n.i);const x=n.i%W,y=(n.i/W)|0;const px=mm?mm.g.position.x-.5:x,py=mm?mm.g.position.z-.5:y;if(cheb(px,py,P.x,P.y)>9)continue;const r=roofAt(x,y);if(r&&r.fade<.5)continue;const p=mm?proj(mm.g.position.x,mm.g.position.y+2,mm.g.position.z):proj(x+.5,gh(x,y)+2,y+.5);if(!p)continue;
@@ -2772,7 +2751,7 @@ function openCtx(t,cx,cy){const r=$('view').getBoundingClientRect(),o=[];
   const lying=[...grounds].filter(([,g])=>g.x===t.tx&&g.y===t.ty).sort((a,b)=>a[1].hidden-b[1].hidden).slice(0,6);
   for(const[gid,g]of lying)o.push([`Take <span class="ob">${esc(I[g.k].n)}</span>${g.q>1?' ×'+g.q:''}${g.hidden?' <small>(filtered)</small>':''}`,()=>{if(cheb(P.x,P.y,t.tx,t.ty)<=1)takeGround(gid);else{walkTo(t.tx,t.ty);pendingPick={x:t.tx,y:t.ty,gid}}}]);
   for(const[,g]of lying.slice(0,1))o.push([`Examine <span class="ob">${esc(I[g.k].n)}</span>`,()=>msg(examine({id:g.k,n:g.q}))]);
-  if(t.rp){const at=[`Attack <span class="np">${esc(t.rp.name)}</span>`,()=>duel(t.rp)],look=[`Inspect <span class="np">${esc(t.rp.name)}</span>`,()=>inspect(t.rp)];o.push(...(attackable(t.rp)?[at,look]:[look,at]),...magicUI.menu(t.rp));if(NET.online)o.push([`Trade with <span class="np">${esc(t.rp.name)}</span>`,()=>{NET.trade('request',{target:t.rp.id})}],[`Report <span class="np">${esc(t.rp.name)}</span>`,()=>reportPlayer(t.rp.name,t.rp.id)],[`${muted.has(t.rp.name.toLowerCase())?'Unmute':'Mute'} <span class="np">${esc(t.rp.name)}</span>`,()=>setMute(t.rp.name,!muted.has(t.rp.name.toLowerCase()))]);if(NET.online&&count('revel_cracker'))o.splice(o.length-1,0,[`Pull a cracker with <span class="np">${esc(t.rp.name)}</span>`,()=>revel.offer(t.rp.id,'revel_cracker')]);if(NET.online&&count('yule_cracker'))o.splice(o.length-1,0,[`Pull a Yuletide Cracker with <span class="np">${esc(t.rp.name)}</span>`,()=>revel.offer(t.rp.id,'yule_cracker')]);if(fair.open&&count('snowball_sack'))o.splice(o.length-1,0,[`Pelt <span class="np">${esc(t.rp.name)}</span> with a snowball`,()=>NET.fair('throw',{target:t.rp.id})])}
+  if(t.rp){const at=[`Attack <span class="np">${badgeHTML(t.rp.staff)}${esc(t.rp.name)}</span>`,()=>duel(t.rp)],look=[`Inspect <span class="np">${badgeHTML(t.rp.staff)}${esc(t.rp.name)}</span>`,()=>inspect(t.rp)];o.push(...(attackable(t.rp)?[at,look]:[look,at]),...magicUI.menu(t.rp));if(NET.online)o.push([`Trade with <span class="np">${badgeHTML(t.rp.staff)}${esc(t.rp.name)}</span>`,()=>{NET.trade('request',{target:t.rp.id})}],[`Report <span class="np">${badgeHTML(t.rp.staff)}${esc(t.rp.name)}</span>`,()=>reportPlayer(t.rp.name,t.rp.id)],[`${muted.has(t.rp.name.toLowerCase())?'Unmute':'Mute'} <span class="np">${badgeHTML(t.rp.staff)}${esc(t.rp.name)}</span>`,()=>setMute(t.rp.name,!muted.has(t.rp.name.toLowerCase()))]);if(NET.online&&count('revel_cracker'))o.splice(o.length-1,0,[`Pull a cracker with <span class="np">${badgeHTML(t.rp.staff)}${esc(t.rp.name)}</span>`,()=>revel.offer(t.rp.id,'revel_cracker')]);if(NET.online&&count('yule_cracker'))o.splice(o.length-1,0,[`Pull a Yuletide Cracker with <span class="np">${badgeHTML(t.rp.staff)}${esc(t.rp.name)}</span>`,()=>revel.offer(t.rp.id,'yule_cracker')]);if(fair.open&&count('snowball_sack'))o.splice(o.length-1,0,[`Pelt <span class="np">${badgeHTML(t.rp.staff)}${esc(t.rp.name)}</span> with a snowball`,()=>NET.fair('throw',{target:t.rp.id})])}
   else if(t.m){const d=MD[t.m.k];o.push(...beasts.monsterMenu(t.m.srv,t.m.k),[`Attack <span class="mo">${esc(d.n)}</span> (level ${d.lvl})`,()=>doMon(t.m)],[`Examine <span class="mo">${esc(d.n)}</span>`,()=>msg(beasts.examine(t.m.k)||MEX[t.m.k]||BOSS_LOOK[t.m.k]?.text)])}
   else if(t.o){const nm=t.o.t==='npc'?`<span class="np">${esc(npcName(t.o))}</span>`:`<span class="ob">${esc(label(t.o))}</span>`;o.push([t.o.t==='npc'?`Talk to ${nm}`:nm,()=>{setHint(label(t.o));interact(t.tx,t.ty,t.o)}],[`Examine`,()=>msg(t.o.t==='sanct'?SANCTX[t.o.k]||'Old stone.':t.o.t==='npc'?`${npcName(t.o)}, a resident of ${t.o.home||'Hollowmere'}.`:(t.o.t==='revel'?REVEX[t.o.k]:t.o.t==='works'?unlockMap.get(t.o.k)?.examine:OEX[t.o.t])||'Nothing interesting.')])}
   if(doorAt.has(id(t.tx,t.ty)))o.push([`Open the ${doorAt.get(id(t.tx,t.ty)).gate?'gate':'door'}`,()=>doorWalk(doorAt.get(id(t.tx,t.ty)))]);
@@ -2932,7 +2911,15 @@ globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,house
   resetStats(){Object.assign(stream.stats,{built:0,dropped:0,maxStepMs:0,totalMs:0,maxChunkMs:0})},
   frame:t=>{renderer.info.autoReset=false;renderer.info.reset();frameN&=~1;frameN++;const t0=performance.now();frame(t);return performance.now()-t0-renderMs}, /* odd→even: count the dearer frame, with its shadow pass */ /* so info() counts every pass of the last frame */
   /* stand one of each named creature in a row in front of the player */
-  lineup(kinds,gap=2){kinds.forEach((k,i)=>{const r=monModel({k}),x=P.x+(i-(kinds.length-1)/2)*gap,z=P.y-2;r.g.position.set(x+.5,gh(x+.5,z+.5),z+.5);scene.add(r.g)})},
+  /* where one kind of creature lives, for timing a crowd of them */
+  homesOf:k=>spawned.filter(m=>m.k===k).map(m=>[m.x,m.y]),
+  /* creatures at given tiles from you, as the server would add them: for timing a crowd */
+  crowd(k,at){MD[k]??={n:k,hp:100,lvl:1};at.forEach(([dx,dy],i)=>srvMonAdd('crowd'+i,k,P.x+dx,P.y+dy,MD[k].hp));cullNow=true},
+  /* one of the crowd strikes, is struck, winds up or falls at frame time `t`: for filming a fight */
+  clash(i,what,t){const m=srvMons.get('crowd'+i);if(what==='face'){m.ag=1;P.dir=pRot=Math.atan2(m.x-P.x,m.y-P.y)}else if(what==='hit')m.lungeT=t;else if(what==='hurt'){m.hitT=t;m.hurtAt=t}else if(what==='wind')m.windUntil=t+700;else if(what==='die'){m.dead=1;m.deadAt=t}},
+  /* fetch the sculpted models before judging or timing them */
+  models:kinds=>Promise.all(kinds.filter(isRigged).map(loadRigged)),
+  lineup(kinds,gap=2,turn=0){kinds.forEach((k,i)=>{const r=monModel({k}),x=P.x+(i-(kinds.length-1)/2)*gap,z=P.y-2;r.g.position.set(x+.5,gh(x+.5,z+.5),z+.5);r.g.rotation.y=turn;scene.add(r.g)})},
   /* A bare stage for judging models: everything but the lights is hidden, the items are stood in a grid on flat
      ground, and one extra frame is rendered from a camera fitted to them. */
   studio(sp){const root=new THREE.Group(),hidden=[],gy=gh(P.x,P.y),cx=P.x+.5,cz=P.y+.5,box=new THREE.Box3(),tmp=new THREE.Box3();
@@ -2959,7 +2946,7 @@ globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,house
   meshes(it){const o=studioModel(it);let n=0;o.traverse(c=>{if(c.isMesh&&c.visible&&c.geometry.attributes.position)n++});return n},
   /* makes and removes a hundred creatures and outfits, drawing each so it really reaches the GPU */
   churn(kinds,sets){const draw=o=>{o.traverse(c=>c.frustumCulled=false);scene.add(o);renderer.render(scene,camera);scene.remove(o)};
-    const mon=k=>{const r=monModel({k});scene.remove(r.g);draw(r.g)},look=i=>{const f=figure(lookToFig({...DEFLOOK,tunic:TUNICS[i%TUNICS.length],hair:HAIRCOLS[i%7],skin:SKINS[i%5]}));draw(f.g);f.release()};
+    const mon=k=>{const r=monModel({k});scene.remove(r.g);draw(r.g);r.release?.()},look=i=>{const f=figure(lookToFig({...DEFLOOK,tunic:TUNICS[i%TUNICS.length],hair:HAIRCOLS[i%7],skin:SKINS[i%5]}));draw(f.g);f.release()};
     kinds.forEach(mon);S.eq8=Array(8).fill(null);setMyFigure(lookToFig(DEFLOOK));
     const wear=i=>{S.eq8=Array(8).fill(null);sets[i%sets.length].forEach((k,n)=>{if(k){ensureItem(k);S.eq8[n]=k}});updateGear()};
     sets.forEach((_,i)=>{wear(i);renderer.render(scene,camera)});wear(0);renderer.render(scene,camera);const before=renderer.info.memory.geometries;
@@ -2985,7 +2972,6 @@ function footfall(phase,amt,run){const half=Math.floor(phase/Math.PI);if(half===
 const ICON={on:'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l6-5v16l-6-5H4z" fill="currentColor"/><path d="M17 8.5a5 5 0 0 1 0 7M19.6 6a9 9 0 0 1 0 12"/></svg>',off:'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l6-5v16l-6-5H4z" fill="currentColor"/><path d="M17 9l5 6M22 9l-5 6"/></svg>',music:'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><ellipse cx="6" cy="18" rx="3" ry="2.6" fill="currentColor"/><ellipse cx="17" cy="16" rx="3" ry="2.6" fill="currentColor"/></svg>'};
 {const b=document.createElement('button');b.id='sfxbtn';b.title='Sound on or off';b.setAttribute('aria-label',b.title);b.innerHTML=SFX.muted?ICON.off:ICON.on;b.onclick=()=>{SFX.toggle();soundButtons()};const anchor=$('netst');if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(b,anchor.nextSibling)}
 {const b=document.createElement('button');b.id='musicbtn';b.title='Music on or off';b.setAttribute('aria-label',b.title);b.innerHTML=ICON.music;b.style.opacity=SFX.musicOn?'1':'.35';b.onclick=()=>{SFX.toggleMusic();soundButtons()};const anchor=$('sfxbtn');if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(b,anchor.nextSibling)}
-{const b=document.createElement('button');b.id='adminbtn';b.title='Admin panel';b.textContent='Admin';b.style.display='none';b.onclick=()=>openAdmin();const anchor=$('netst');if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(b,anchor.nextSibling)}
 /* draughts at work: a small chip each, counting down */
 let boosts=[],boostT=0;
 function showBoosts(list){const now=performance.now();boosts=list.map(([effect,amount,secs])=>({effect,amount,ends:now+secs*1000}));paintBoosts();clearInterval(boostT);boostT=boosts.length?setInterval(paintBoosts,1000):0}
@@ -3003,7 +2989,7 @@ function objState(i,st){const o=obj[i];markTick++;
   else if(st==='none'&&o&&o.t==='fire'){setObj(i,srvObj.has(i)?srvObj.get(i):null);srvObj.delete(i)}}
 const grounds=new Map();
 /* monsters online come from the server; the offline ones are put away and woken again on disconnect */
-let myId=0,myName='',myBubble=null,myRole='player',admFind='',admTarget='',admSel=[];const movedNow=new Set(),srvMons=new Map();
+let myId=0,myName='',myBubble=null,myRole='player';const movedNow=new Set(),srvMons=new Map();
 /* ---------- ground markers: what is true this moment, for markers.js to draw ---------- */
 const NODES=new Map(GD.nodes.map(n=>[n.key,n])),NPCS=new Map(GD.npcs.map(n=>[n.key,n]));
 function markTool(kind){for(const s of[{id:S.eq8[0]},...S.inv]){const t=s?.id&&ensureItem(s.id).gd?.tool;if(t&&t.kind===kind&&L(kind==='axe'?'woodcutting':kind==='pickaxe'?'mining':'fishing')>=t.level)return true}
@@ -3020,16 +3006,16 @@ function openMarkers(){ctx='markers';const armed=markLook().range>1;
     box.querySelectorAll('[data-mark]').forEach(c=>c.onchange=()=>{markers.set(c.dataset.mark,c.checked);$('mko').classList.toggle('on',markers.any())})},false,true)}
 $('mko').onclick=()=>openMarkers();$('mko').classList.toggle('on',markers.any());
 function goOnlineMons(){if(offlineMons)return;offlineMons=true;mons.forEach(retire);mons.length=0}
-function goOfflineMons(){if(!offlineMons)return;offlineMons=false;for(const m of mons)scene.remove(m.r.g);mons.length=0;srvMons.clear()}
+function goOfflineMons(){if(!offlineMons)return;offlineMons=false;for(const m of mons){scene.remove(m.r.g);m.r.release?.()}mons.length=0;srvMons.clear()}
 function srvMonAdd(sid,kind,x,y,hp){if(srvMons.has(sid))return;let k=SRVK[kind]||kind,base;
   if(kind.startsWith('event_')){const b=kind.slice(6);k=base=SRVK[b]||b}
   if(kind.startsWith('elder_')){const b=kind.slice(6);base=SRVK[b]||b;if(!MD[base])return;MD[k]??={...MD[base],n:'Elder '+MD[base].n.toLowerCase(),lvl:Math.ceil(MD[base].lvl*1.3),hp:Math.round(MD[base].hp*2.5)}}
   if(!MD[k])return;const m={k,base,x,y,px:x,py:y,sx:x,sy:y,hp,dead:0,resp:0,t:0,ag:0,hitT:0,srv:sid,rot:0};m.r=monModel(m);mons.push(m);srvMons.set(sid,m)}
 /* A new connection is told everything afresh. What an older one left behind would sit there as ghosts, or
    stand in the way of the new news about the same creature or player. */
-function forgetServerView(){for(const m of[...srvMons.values()]){scene.remove(m.r.g);const i=mons.indexOf(m);if(i>=0)mons.splice(i,1)}srvMons.clear();
+function forgetServerView(){for(const m of[...srvMons.values()]){scene.remove(m.r.g);m.r.release?.();const i=mons.indexOf(m);if(i>=0)mons.splice(i,1)}srvMons.clear();
   workScene.clear();for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();syncObjs()}
-function srvMonGone(sid){const m=srvMons.get(sid);if(!m)return;srvMons.delete(sid);const rm=()=>{scene.remove(m.r.g);const i=mons.indexOf(m);if(i>=0)mons.splice(i,1)};if(m.dead)setTimeout(rm,950);else rm()}
+function srvMonGone(sid){const m=srvMons.get(sid);if(!m)return;srvMons.delete(sid);const rm=()=>{scene.remove(m.r.g);m.r.release?.();const i=mons.indexOf(m);if(i>=0)mons.splice(i,1)};if(m.dead)setTimeout(rm,950);else rm()}
 function groundAdd(gid,k,q,x,y){if(grounds.has(gid))return;const m=dropModel(k,ensureItem(k),((x*7+y*13)%7-3)*.12);const y0=hW(x+.5,y+.5)+(tl(x,y)===4?.14:.015); /* boards lie a hand above the earth indoors */m.position.set(x+.5,y0,y+.5);scene.add(m);const g={k,q,x,y,m,y0,hidden:false};grounds.set(gid,g);showDrop(gid,g,true)}
 /* Display only: a hidden thing keeps its place in the list, so a long press still finds it. */
 function showDrop(gid,g,fresh){const d=ensureItem(g.k),f=loot.get();
@@ -3049,14 +3035,16 @@ function attackable(r){return deepwildCanFight(cmb(),S.danger?S.deepLevel:0,r.cl
 function inspect(r){
   const held=heldBy(r.eq||[]),rows=EQ8.map((sl,i)=>{const k=r.eq?.[i];if(i===6&&held)return`<div class="li held"><img src="${icon(r.eq[0])}" alt=""><span>${EQ8N[sl]}</span><b class="muted">${esc(held.short)}</b></div>`;return k?`<div class="li"><img src="${icon(k)}" alt=""><span>${EQ8N[sl]}</span><b>${esc(ensureItem(k).n)}</b></div>`:''}).join('');
   const risk=attackable(r)?'<p style="color:#ff8a72"><b>Can attack you, and you them.</b></p>':S.danger&&deepwildLevel(world,r.x,r.y)?'<p class="muted">Too far from your combat level to fight here.</p>':'';
-  dialog(`<h2>${esc(r.name)}</h2>
+  dialog(`<h2>${badgeHTML(r.staff)}${esc(r.name)}</h2>
     <p>Combat level <b>${r.clvl??3}</b></p>${risk}<h3 class="admsec">Wearing</h3><div class="list">${rows||'<p class="muted">Nothing worth naming.</p>'}</div>
     ${NET.online?'<div class="row"><button id="insp-report" style="min-height:44px">Report player</button></div>':''}`,()=>{const b=$('insp-report');if(b)b.onclick=()=>{closeDlg();reportPlayer(r.name,r.id)}})}
+/* The badge for somebody in view, by their id. */
+function staffBadge(id){return badgeHTML(remotes.get(id)?.staff)}
 /* Reporting. The server takes the evidence from its own record; only a reason and note are sent. */
 function reportPlayer(name,accountId){openReport({title:`Report ${name}`,send:b=>NET.authed('POST','/reports',{...(accountId?{accountId}:{name}),...b})})}
 function reportPost(post,author){openReport({title:`Report a post by ${author}`,send:b=>NET.authed('POST',`/forum/posts/${post}/report`,b)})}
 $('chatlog').addEventListener('click',e=>{const b=e.target.closest('[data-who]');if(!b||!NET.online)return;const name=b.dataset.who,near=[...remotes.values()].find(r=>r.name===name);
-  showSheet({n:name},[...(near?[['Inspect',()=>inspect(near)]]:[]),['Report',()=>reportPlayer(name,near?.id)],['Cancel',()=>{}]])});
+  showSheet({n:name,staff:near?.staff},[...(near?[['Inspect',()=>inspect(near)]]:[]),['Report',()=>reportPlayer(name,near?.id)],['Cancel',()=>{}]])});
 function duel(rp){if(!S.danger){setHint(rp.name);msg(`You can only fight other players in the Deepwild.`);return walkTo(rp.x,rp.y)}setHint(`Attack ${rp.name}`);P.act=null;P.path=[];NET.attack(rp.id);marks.push({x:rp.x,y:rp.y,t:performance.now(),c:'#ff5c5c'})}
 function onGame(p){
   if(revel.packet(p))return;
@@ -3083,7 +3071,7 @@ function onGame(p){
   if(p.t==='hits'){const now=performance.now();for(const[kind,hid,dmg,left]of p.list){
       const blow=landing.get(kind+':'+hid)?.shift(),at=now+(blow?.land??190);
       if(blow?.fx&&dmg>0){const a=shotPos(...blow.from),b=shotPos(kind===0?0:1,hid);if(a&&b)spells.hit(blow.fx,hitPoint(a,b,_hit),at,Math.atan2(b.x-a.x,b.y-a.y))}
-      if(kind===0){const m=srvMons.get(hid);if(!m)continue;splat(m.x,m.y,dmg,0,at);m.hp=left;m.ag=1;m.hitT=now;if(left<=0){m.dead=1;m.deadAt=at;if(isBoss(m))bossUntil=0;setTimeout(()=>monsterCry(m,true),Math.max(0,at-now))}} /* it falls when the blow gets there */
+      if(kind===0){const m=srvMons.get(hid);if(!m)continue;splat(m.x,m.y,dmg,0,at);m.hp=left;m.ag=1;m.hitT=now;m.hurtAt=at;if(left<=0){m.dead=1;m.deadAt=at;if(isBoss(m))bossUntil=0;setTimeout(()=>monsterCry(m,true),Math.max(0,at-now))}} /* it falls when the blow gets there */
       else if(hid===myId){splat(P.x,P.y,dmg,1,at);P.hitT=at;S.hp=left;dirty=true}else{const r=remotes.get(hid);if(r){splat(r.x,r.y,dmg,1,at);r.hitT=now}}}return}
   if(p.t==='shots'){for(const[fromKind,fromId,toKind,toId,look]of p.list)spawnShot(fromKind,fromId,toKind,toId,look);return}
   if(p.t==='work'){works.tell(p.id===myId?'me':p.id,p.skill?p:null);return}
@@ -3147,16 +3135,17 @@ function worldOk(w){let done=null;try{done=sessionStorage.getItem('hm_reload')}c
   setTimeout(async()=>{await NET.resume();NET.connect(handlers)},wait*1000);return false}
 let inSession=false;
 const handlers={game:onGame,
-  welcome(w){lostVeil(false);if(!worldOk(w))return;if(!inSession){inSession=true;msgs.length=0;renderChat()}forgetServerView();revel.reset();fair.reset();magicUI.reset();emotes.reset();beltUI.reset();deedsUI.reset();renownUI.reset();wardenUI.reset();beasts.reset();keptIds.clear();rung.clear();myId=w.playerId;myName=w.name;myRole=w.role||'player';const ab=$('adminbtn');if(ab)ab.style.display=(myRole==='admin'||myRole==='moderator')?'':'none';watchReports(myRole==='admin'||myRole==='moderator');S.mode=w.mode||'wayfarer';S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');goOnlineMons();if(w.y<WG.deepwildY)gate.crossed();lineY0=null;if(S.mode!=='wayfarer')msg(`You play as ${S.mode==='lone_hearth'?'a':'an'} ${MODEN[S.mode]}.`,'lv');NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';const ls=$('lsrv');if(ls){ls.className='srv on';ls.querySelector('b').textContent='Online'}msg(`Connected to the Wyrdmere server as ${w.name}.`,'lv');if(w.look){myLook=w.look;setMyFigure(lookToFig(myLook))}else if(!lookAsked){lookAsked=true;askLook=true/* asked once the story state has arrived */}closeLogin()},
+  welcome(w){lostVeil(false);if(!worldOk(w))return;if(!inSession){inSession=true;msgs.length=0;renderChat()}forgetServerView();revel.reset();fair.reset();magicUI.reset();emotes.reset();beltUI.reset();deedsUI.reset();renownUI.reset();wardenUI.reset();beasts.reset();keptIds.clear();rung.clear();myId=w.playerId;myName=w.name;myRole=w.role||'player';if(tab==='menu')render();watchReports(myRole==='admin'||myRole==='moderator');S.mode=w.mode||'wayfarer';S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');goOnlineMons();if(w.y<WG.deepwildY)gate.crossed();lineY0=null;if(S.mode!=='wayfarer')msg(`You play as ${S.mode==='lone_hearth'?'a':'an'} ${MODEN[S.mode]}.`,'lv');NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';const ls=$('lsrv');if(ls){ls.className='srv on';ls.querySelector('b').textContent='Online'}msg(`Connected to the Wyrdmere server as ${w.name}.`,'lv');if(w.look){myLook=w.look;setMyFigure(lookToFig(myLook))}else if(!lookAsked){lookAsked=true;askLook=true/* asked once the story state has arrived */}closeLogin()},
   tick(t){const ox=P.x,oy=P.y;P.x=t.you[0];P.y=t.you[1];S.energy=t.you[2]/100;
     if(P.path.length){const here=id(P.x,P.y),k=P.path.indexOf(here);if(k>=0)P.path=P.path.slice(k+1);else if(P.x!==ox||P.y!==oy){}}
     if(P.x!==ox||P.y!==oy)face(P.x,P.y);
     if(pendingPick&&cheb(P.x,P.y,pendingPick.x,pendingPick.y)<=1){const g=grounds.has(pendingPick.gid)?pendingPick.gid:groundAt(pendingPick.x,pendingPick.y);pendingPick=null;if(g!==null)NET.pickup(g)}
     for(const m of mons)if(!movedNow.has(m)){m.px=m.x;m.py=m.y}movedNow.clear();
     tick();P.px=ox;P.py=oy;remoteTick(t);revel.tick();lastTick=performance.now();syncObjs()},
-  chat(from,ch,text){if(ch!=='system'&&muted.has(from.toLowerCase()))return;msg(`${ch==='global'?'[World] ':''}${from}: ${text}`,'chat',ch!=='system'&&from!==myName?from:'');if(ch!=='system')setBubble(from,text)},
+  staff(id,role){if(id===myId){myRole=role||'player';return}const r=remotes.get(id);if(r)r.staff=role},
+  chat(from,ch,text,staff){if(ch!=='system'&&muted.has(from.toLowerCase()))return;const pre=ch==='global'?'[World] ':'';msg(`${pre}${from}: ${text}`,'chat',ch!=='system'&&from!==myName?from:'',staff?{role:staff,at:pre.length}:null);if(ch!=='system')setBubble(from,text)},
   error(code,m){if(code==='cannot_move'){P.path=[];P.act=null}msg(m,'bad')},
-  closed(r){lostVeil(r==='reconnecting');if(r!=='reconnecting'){inSession=false;fair.reset();magicUI.reset()}workScene.clear();closeForum();closeReport();watchReports(false);$('netst').textContent=r==='reconnecting'?'Retrying…':'Offline';$('netst').className=r==='reconnecting'?'wait':'';const ab=$('adminbtn');if(ab)ab.style.display='none';myBubble=null;const ls=$('lsrv');if(ls){ls.className='srv';ls.querySelector('b').textContent=r==='reconnecting'?'Reconnecting':'Offline'}if(r!=='reconnecting'){$('chatin').hidden=true;for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();goOfflineMons();emotes.reset();beltUI.reset();deedsUI.reset();keptIds.clear();loot.load(null);S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');syncObjs();try{load(JSON.parse(blank));load(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){}render();const why=LOST[r];if(why){closeDlg();msg(why,'bad');loginView('login',why)}}}};
+  closed(r){lostVeil(r==='reconnecting');if(r!=='reconnecting'){inSession=false;fair.reset();magicUI.reset()}workScene.clear();closeForum();closeReport();watchReports(false);if(r!=='reconnecting'){myRole='player';if(tab==='menu')render()}$('netst').textContent=r==='reconnecting'?'Retrying…':'Offline';$('netst').className=r==='reconnecting'?'wait':'';myBubble=null;const ls=$('lsrv');if(ls){ls.className='srv';ls.querySelector('b').textContent=r==='reconnecting'?'Reconnecting':'Offline'}if(r!=='reconnecting'){$('chatin').hidden=true;for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();goOfflineMons();emotes.reset();beltUI.reset();deedsUI.reset();keptIds.clear();loot.load(null);S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');syncObjs();try{load(JSON.parse(blank));load(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){}render();const why=LOST[r];if(why){closeDlg();msg(why,'bad');loginView('login',why)}}}};
 /* Said on the start screen, so that a lost session can never be mistaken for the game going on. */
 const LOST={logged_in_elsewhere:'You logged in somewhere else, so this screen was signed out.',kicked_by_staff:'Staff have disconnected you. You can log in again unless your account is banned.',session_expired:'Your session has ended. Log in again to carry on.'};
 /* While the connection is being found again nothing can be done, so nothing is let through to the game. */
@@ -3164,7 +3153,7 @@ function lostVeil(on){let v=$('lost');if(!v){if(!on)return;v=document.createElem
 /* Muting is this device's own choice: a muted player's chat and speech bubbles are simply not shown here. */
 const muted=new Set((()=>{try{return JSON.parse(localStorage.getItem('wyrdmere.muted')||'[]')}catch(e){return[]}})());
 function setMute(name,on){const k=name.toLowerCase();if(on)muted.add(k);else muted.delete(k);try{localStorage.setItem('wyrdmere.muted',JSON.stringify([...muted]))}catch(e){}msg(on?`You will not see chat from ${name} on this device. Type /unmute ${name} to undo it.`:`You will see chat from ${name} again.`,'lv')}
-$('chatin').addEventListener('keydown',e=>{if(e.key!=='Enter')return;const v=e.target.value.trim();if(!v)return;if(v==='/give'&&NET.online&&myRole==='admin'){e.target.value='';openAdmin('give');return}const m=/^\/(un)?mute\s+(\S+)$/i.exec(v);if(m){setMute(m[2],!m[1]);e.target.value='';return}if(emotes.command(v)){e.target.value='';e.target.blur();return}const g=v.startsWith('/g ');NET.chat(g?v.slice(3):v,g?'global':'local');e.target.value=''});
+$('chatin').addEventListener('keydown',e=>{if(e.key!=='Enter')return;const v=e.target.value.trim();if(!v)return;if(v==='/give'&&NET.online&&myRole==='admin'){e.target.value='';staffPanel.give();return}const m=/^\/(un)?mute\s+(\S+)$/i.exec(v);if(m){setMute(m[2],!m[1]);e.target.value='';return}if(emotes.command(v)){e.target.value='';e.target.blur();return}const g=v.startsWith('/g ');NET.chat(g?v.slice(3):v,g?'global':'local');e.target.value=''});
 function closeLogin(){$('login').classList.remove('open')}
 function openNews(){dialog(`<h2>Wyrdmere News</h2><p><b style="color:var(--gold)">Wyrdmere is live.</b> The realm is open: create an account, confirm your email, and your character saves on the server — log in on any device and carry on where you left off.</p><p><b>The great widening.</b> The realm is many times larger, with the same towns and villages spread across it, so everyone wakes in Hollowmere. Your items, bank and levels are safe, and anything you had growing is back in your bank as seed.</p><p><b>The Deepwild lies north.</b> Skull signs mark the line. Past it other players can attack you, and it grows deadlier the further you go.</p><p class="muted">Also new: every weapon and suit of armour redrawn, two-handed fighting, furnished buildings, new woods and wilds, pictures of the real items in your pack, and a Report button for players and posts.</p>`,null)}
 const lnb=$('lnews');if(lnb)lnb.onclick=()=>openNews();
@@ -3184,7 +3173,7 @@ $('fclose').onclick=closeForum;$('fback').onclick=()=>forumBoards();
 const fPostBox=(label)=>NET.hasSession()?`<textarea id="ftext" maxlength="2000" placeholder="Write as ${esc(myName||'your character')}…"></textarea><div class="row"><button id="fpost" class="sel">${label}</button><span class="fnote" id="fnote"></span></div>`:`<p class="fnote">You are reading as a guest. <button id="flogin" class="lnk">Log in with your game account</button> to post — the forum uses the same login as the game.</p>`;
 function fBindLogin(){const b=$('flogin');if(b)b.onclick=()=>{closeForum();loginView('login')}}
 async function forumBoards(){$('ftitle').textContent='Forum';$('fback').hidden=true;const b=$('fbody');b.innerHTML='<p class="fnote">Loading…</p>';
-  try{const d=await NET.forumGet('/boards');b.innerHTML=d.boards.map(x=>`<button class="frow" data-b="${x.id}"><span class="ft">${esc(x.name)}</span><span>${esc(x.desc)}</span><span class="fm">${x.threads} thread${x.threads===1?'':'s'}${x.latest?` · latest “${esc(x.latest.title)}” by ${esc(x.latest.authorName)}`:''}</span></button>`).join('');
+  try{const d=await NET.forumGet('/boards');b.innerHTML=d.boards.map(x=>`<button class="frow" data-b="${x.id}"><span class="ft">${esc(x.name)}</span><span>${esc(x.desc)}</span><span class="fm">${x.threads} thread${x.threads===1?'':'s'}${x.latest?` · latest “${esc(x.latest.title)}” by ${badgeHTML(x.latest.staff)}${esc(x.latest.authorName)}`:''}</span></button>`).join('');
     b.querySelectorAll('[data-b]').forEach(el=>el.onclick=()=>forumThreads(el.dataset.b,d.boards.find(x=>x.id===el.dataset.b)))}catch(e){b.innerHTML=`<p class="fnote bad">${esc(e.message)}</p>`}}
 async function forumThreads(boardId,board){$('ftitle').textContent=board?board.name:'Board';$('fback').hidden=false;$('fback').onclick=()=>forumBoards();const b=$('fbody');b.innerHTML='<p class="fnote">Loading…</p>';
   try{const url=`/threads?board=${encodeURIComponent(boardId)}&limit=${THREADS_PAGE}`,d=await NET.forumGet(url);
@@ -3192,7 +3181,7 @@ async function forumThreads(boardId,board){$('ftitle').textContent=board?board.n
     b.innerHTML=(NET.hasSession()&&canStart?`<input id="ftitle2" class="ftext" maxlength="80" placeholder="New thread title…">${fPostBox('Start thread')}`:board?.staffPost?'<p class="fnote">Announcements are posted by the Wyrdmere team. You can still reply to them.</p>':fPostBox('Start thread'))+(d.threads.length?'<div id="flist" style="display:flex;flex-direction:column;gap:6px"></div>':'<p class="fnote">No threads yet. Start the first one.</p>');
     if(!NET.hasSession())fBindLogin();
     if(d.threads.length){const list=$('flist');list.onclick=e=>{const el=e.target.closest('[data-t]');if(el)forumThread(+el.dataset.t,boardId,board)};
-      showMore(list,d.threads,!!d.more,THREADS_PAGE,t=>`<button class="frow" data-t="${t.id}"><span class="ft">${esc(t.title)}</span><span class="fm">by ${esc(t.author)} · ${t.posts} post${t.posts===1?'':'s'} · last ${fwhen(t.lastAt)}</span></button>`,async last=>{const p=await NET.forumGet(`${url}&before=${last.id}`);return{rows:p.threads,more:p.more}})}
+      showMore(list,d.threads,!!d.more,THREADS_PAGE,t=>`<button class="frow" data-t="${t.id}"><span class="ft">${esc(t.title)}</span><span class="fm">by ${badgeHTML(t.staff)}${esc(t.author)} · ${t.posts} post${t.posts===1?'':'s'} · last ${fwhen(t.lastAt)}</span></button>`,async last=>{const p=await NET.forumGet(`${url}&before=${last.id}`);return{rows:p.threads,more:p.more}})}
     const pb=$('fpost');if(pb)pb.onclick=async()=>{const note=$('fnote');try{const r=await NET.forumPost('/threads',{board:boardId,title:$('ftitle2').value,body:$('ftext').value});forumThread(r.id,boardId,board)}catch(e){note.textContent=e.message;note.classList.add('bad')}}}
   catch(e){b.innerHTML=`<p class="fnote bad">${esc(e.message)}</p>`}}
 /* toEnd follows every page, so that a reply just posted is on screen. */
@@ -3200,7 +3189,7 @@ async function forumThread(id,boardId,board,toEnd,focus){$('fback').hidden=false
   try{const url=`/threads/${id}?limit=${toEnd?200:POSTS_PAGE}`,after=async last=>{const p=await NET.forumGet(`${url}&after=${last.id}`);return{rows:p.posts,more:p.more}},d=await NET.forumGet(url);$('ftitle').textContent=d.thread.title;
     while(toEnd&&d.more&&d.posts.length){const p=await after(d.posts[d.posts.length-1]);d.posts.push(...p.rows);d.more=!!p.more&&p.rows.length>0}
     b.innerHTML='<div id="flist" style="display:flex;flex-direction:column;gap:6px"></div>'+fPostBox('Reply');
-    showMore($('flist'),d.posts,!!d.more,POSTS_PAGE,p=>`<div class="fpost" data-post="${p.id}"><div class="fh"><b>${esc(p.author)}</b><span>${fwhen(p.at)}</span></div><p>${esc(p.body)}</p>${NET.online&&NET.hasSession()&&p.author.toLowerCase()!==myName.toLowerCase()?`<div class="fa"><button type="button" class="freport" data-report="${p.id}" data-by="${esc(p.author)}" aria-label="Report this post by ${esc(p.author)}">Report</button></div>`:''}</div>`,after,toEnd);
+    showMore($('flist'),d.posts,!!d.more,POSTS_PAGE,p=>`<div class="fpost" data-post="${p.id}"><div class="fh"><b>${badgeHTML(p.staff)}${esc(p.author)}</b><span>${fwhen(p.at)}</span></div><p>${esc(p.body)}</p>${NET.online&&NET.hasSession()&&p.author.toLowerCase()!==myName.toLowerCase()?`<div class="fa"><button type="button" class="freport" data-report="${p.id}" data-by="${esc(p.author)}" aria-label="Report this post by ${esc(p.author)}">Report</button></div>`:''}</div>`,after,toEnd);
     $('flist').onclick=e=>{const r=e.target.closest('[data-report]');if(r)reportPost(+r.dataset.report,r.dataset.by)};
     if(focus){const el=$('flist').querySelector(`[data-post="${focus}"]`);if(el){el.classList.add('found');el.scrollIntoView({block:'center'})}}
     else if(toEnd)$('flist').lastElementChild?.scrollIntoView({block:'nearest'});
@@ -3254,7 +3243,6 @@ function loginView(view,note){const L=$('login');L.classList.add('open');soundBu
     'do-reset':async()=>{await NET.resetPassword(new URLSearchParams(location.search).get('token')||'',$('np').value);history.replaceState(null,'','/play');loginView('login','Password changed. Log in with your new password.')}};
   fitLogin();
   const fm=$('lform');fm.onsubmit=e=>{e.preventDefault();run(act[fm.dataset.go],$(fm.dataset.go))}}
-$('netst').onclick=()=>{if(!NET.online)loginView('start');else if(confirmLogout())0};
 function confirmLogout(){dialog('<h2>Log out?</h2><p>Your character is saved on the server.</p><div class="row"><button id="lo" class="sel">Log out</button></div>',()=>{$('lo').onclick=async()=>{await NET.logout();closeDlg();loginView('start','Logged out.')}})}
 (async()=>{const q=new URLSearchParams(location.search),tok=q.get('token');
   if(tok&&location.pathname.endsWith('/verify')){try{await NET.verify(tok);loginView('login','Email confirmed. You can log in now.')}catch(e){loginView('login',e.message)}history.replaceState(null,'','/play');return}
