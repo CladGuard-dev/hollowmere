@@ -60,10 +60,12 @@ function paints(c, over = {}) {
   return (zone) => base[zone] || base.skin;
 }
 
-/* The iron harness is sculpted plate (assets-src/people/plate.py); every other set is still smithed in gear/. */
-const forged = (c, w) => !!(c.detail && w && w.fam === 'metal' && w.heavy && w.tier === 3);
+/* Heavy metal is sculpted plate: iron in assets-src/people/plate.py, the other tiers' own helms, shoulders,
+   chests and knees in tiers.py. Everything else is still smithed in gear/. */
+const forged = (c, w) => !!(c.detail && w && w.fam === 'metal' && w.heavy);
+const part = (w, piece, iron) => (w.tier === 3 ? iron : `t${w.tier}_${piece}`);
 function harness(P, name, w, opt) {
-  const m = metalOf(w.tier), tint = { plate: [m.plate, PLATE], edge: [tone(m.edge, 0.68), PLATE], deep: [m.deep, HIDE], strap: [m.strap, HIDE], accent: [m.accent, PLATE] };
+  const m = metalOf(w.tier), tint = { plate: [m.plate, PLATE], edge: [tone(m.edge, 0.68), PLATE], deep: [m.deep, HIDE], strap: [m.strap, HIDE], accent: [m.accent, PLATE], cloth: [m.cloth, CLOTH], patch: [m.patch, PLATE], glow: [m.glow || m.accent, GLOW(1.6)] };
   sculpt(P, name, (zone) => tint[zone] || tint.plate, opt);
 }
 
@@ -182,7 +184,7 @@ function trunk(P, c, tbl, cloth, W, x) {
     const shirt = [u ? u.col : cloth, u ? u.surf : CLOTH];
     sculpt(P, `trunk_${sex}`, paints(c, { shirt, vee: shirt }), { lite });
     sculpt(P, `pelvis_${sex}`, paints(c, { legs: [trouser, CLOTH] }), { lite });
-    if (forged(c, b)) harness(P, `iron_cuirass_${sex}`, b, { lite });
+    if (forged(c, b)) harness(P, part(b, 'chest', `iron_cuirass_${sex}`), b, { lite, k: female && b.tier !== 3 ? 0.9 : 1 });
   } else {
   P.tube(rings(tbl), OCT, u ? u.col : cloth, u ? u.surf : CLOTH);
   // hips, so there is never daylight between the legs and the trunk
@@ -268,7 +270,7 @@ function arm(U, F, c, s, cloth, W, ctx, gripping) {
   }
   if (forged(c, b)) {
     const opt = { at: [x, 0, 0], mirror: s, lite: c.detail === 'lite' };
-    harness(U, 'iron_pauldron', b, opt);
+    harness(U, part(b, 'shoulder', 'iron_pauldron'), b, opt);
     harness(F, 'iron_vambrace', b, opt);
   } else if (B) B.arm(U, F, b, s, x, ctx, !!g);
   if (c.mailSleeve && !b) U.tube([[x, Y + 0.02, 0, 0.08], [x + s * 0.004, Y - 0.08, 0, 0.068]], OCT, IRON, MAIL, { capA: false, capB: false });
@@ -297,6 +299,7 @@ function leg(T, S, c, s, cloth, W, ctx) {
     const opt = { at: [x, 0, 0], mirror: s, lite: c.detail === 'lite' };
     harness(T, 'iron_cuisse', L, opt);
     harness(S, 'iron_greave', L, opt);
+    if (L.tier !== 3 && L.tier > 1) harness(S, `t${L.tier}_knee`, L, opt);
   } else if (LG) LG.legs(T, S, L, s, ctx, k);
   else robe(T, S, c, s, cloth, female, K);
 }
@@ -373,7 +376,7 @@ export function figureParts(look, wear = {}, detail = null, grip = [true, true])
   if (!helmed) head(P.head, c); /* a closed helm hides all of the face, so none is built */
   const hatted = (W.head && W.head.fam !== 'crown') || c.hood || c.helm || c.flatcap || c.strawhat || c.broadhat || c.tallhat;
   if (!helmed) hairdo(P.head, c, !!hatted);
-  if (helmed) harness(P.head, 'iron_helm', W.head, { at: [0, HEAD_Y, 0], lite: c.detail === 'lite' });
+  if (helmed) harness(P.head, part(W.head, 'helm', 'iron_helm'), W.head, { at: [0, HEAD_Y, 0], lite: c.detail === 'lite' });
   else if (W.head) ARMOUR[W.head.fam].head(P.head, W.head, ctx); else hat(P.head, c);
   arm(P.shL, P.elL, c, -1, cloth, W, ctx, grip[0] || c.shield || c.book); arm(P.shR, P.elR, c, 1, cloth, W, ctx, grip[1] || c.sword || c.hammer || c.fork || c.staff || c.tankard || c.scroll);
   leg(P.hipL, P.knL, c, -1, cloth, W, ctx); leg(P.hipR, P.knR, c, 1, cloth, W, ctx);
