@@ -1,0 +1,116 @@
+/* The sculpted monsters: a painted, boned .glb each (built by assets-src/monsters). Whichever kinds have a
+   file in ./rigged/ use it; every other creature is still built in code (creatures.js). A file is fetched the
+   first time its monster is near, and the code-built one stands in until it arrives, so nothing waits. */
+import { moonlight, rimlight } from './kit.js';
+import { lamplit } from '../gfx.js';
+
+const FILES = import.meta.glob('./rigged/*.glb', { eager: true, query: '?url', import: 'default' });
+const URLS = Object.fromEntries(Object.entries(FILES).map(([path, url]) => [path.slice('./rigged/'.length, -'.glb'.length), url]));
+
+export const isRigged = (kind) => kind in URLS;
+
+const ready = new Map(), loading = new Map();
+let loader = null;
+
+/* the same night outline and lamp light every other figure takes (kit.js, gfx.js) */
+function dress(material) {
+  material.envMapIntensity = 0.7;
+  material.emissiveIntensity = 1.8;
+  material.onBeforeCompile = (s) => {
+    s.uniforms.uMoon = moonlight();
+    s.uniforms.uRim = rimlight();
+    s.fragmentShader = 'uniform vec3 uMoon, uRim;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  float moonEdge=1.0-abs(dot(normal,normalize(vViewPosition)));
+  totalEmissiveRadiance+=uMoon*((diffuseColor.rgb*0.55+0.022)*(0.65+0.35*dot(normal,viewMatrix[1].xyz))+(diffuseColor.rgb*0.5+0.07)*moonEdge*moonEdge);
+  totalEmissiveRadiance+=uRim*(diffuseColor.rgb*0.8+0.075)*moonEdge*moonEdge*(0.6+0.4*dot(normal,viewMatrix[1].xyz));`);
+  };
+  lamplit(material);
+}
+
+export function load(kind) {
+  let p = loading.get(kind);
+  if (p) return p;
+  loader ||= new THREE.GLTFLoader();
+  p = new Promise((resolve, reject) => loader.load(URLS[kind], (gltf) => {
+    gltf.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = o.receiveShadow = true;
+      /* culled by the pose it was built in, so leave room for a lunge or a fall */
+      o.geometry.computeBoundingSphere();
+      o.geometry.boundingSphere.radius *= 1.6;
+      dress(o.material);
+    });
+    ready.set(kind, gltf);
+    resolve(gltf);
+  }, undefined, reject));
+  p.catch(() => loading.delete(kind)); /* a dropped connection: try again when the next one is wanted */
+  loading.set(kind, p);
+  return p;
+}
+
+const ONCE = { attack: true, die: true };
+
+/** One monster's bones and clips. */
+function animate(root, clips) {
+  const mixer = new THREE.AnimationMixer(root);
+  const actions = {};
+  for (const clip of clips) {
+    const a = actions[clip.name] = mixer.clipAction(clip);
+    if (ONCE[clip.name]) { a.loop = THREE.LoopOnce; a.clampWhenFinished = true; }
+  }
+  let now = null, struck = 0;
+  function play(name, fade = 0.18) {
+    if (now === name) return;
+    const next = actions[name], last = actions[now];
+    next.reset().play();
+    if (last) { if (fade) next.crossFadeFrom(last, fade, false); else last.stop(); }
+    now = name;
+  }
+  play('idle', 0);
+  mixer.update(Math.random() * actions.idle.getClip().duration); /* so a pack never breathes in step */
+  return {
+    /** s: {dead, moving, winding, attacked: the time of its last blow} */
+    update(dt, s) {
+      if (s.dead) play('die', 0.08);
+      else {
+        if (now === 'die') { mixer.stopAllAction(); now = null; play('idle', 0); }
+        if (s.attacked && s.attacked !== struck) { struck = s.attacked; if (now === 'attack') now = null; play('attack', 0.08); }
+        else if (s.winding) play('wind', 0.25);
+        else if (now !== 'attack' || !actions.attack.isRunning()) play(s.moving ? 'walk' : 'idle');
+      }
+      mixer.update(dt);
+    },
+    stop() { mixer.stopAllAction(); mixer.uncacheRoot(root); },
+  };
+}
+
+/**
+ * A monster of a kind that has a model. `standIn` builds the code-made creature (same shape as creature()),
+ * shown until the file is here. `changed(r)` is called when the model replaces it.
+ */
+export function riggedCreature(kind, standIn, changed) {
+  const g = new THREE.Group(), r = { g };
+  let skin = null, gone = false;
+  function put(gltf) {
+    if (gone) return;
+    const body = THREE.SkeletonUtils.clone(gltf.scene);
+    const owner = g.userData.m;
+    body.traverse((o) => { o.userData.m = owner; if (o.isSkinnedMesh) skin = o.skeleton; });
+    for (const k of Object.keys(r)) if (k !== 'g') delete r[k];
+    g.clear();
+    g.add(body);
+    r.rig = animate(body, gltf.animations);
+    r.release = release;
+  }
+  /* each monster has its own bone texture on the graphics card; the shape and paint are shared */
+  function release() { gone = true; r.rig?.stop(); skin?.dispose(); }
+  r.release = release;
+  if (ready.has(kind)) put(ready.get(kind));
+  else {
+    const { g: temp, ...parts } = standIn();
+    Object.assign(r, parts);
+    g.add(temp);
+    load(kind).then((gltf) => { put(gltf); if (!gone) changed?.(r); }, () => {});
+  }
+  return r;
+}
