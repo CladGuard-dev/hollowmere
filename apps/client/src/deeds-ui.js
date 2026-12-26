@@ -1,17 +1,19 @@
 // The quest half of the journal: what each deed needs, ticked against what you hold, a pin for every
 // step, and the conversation that starts or finishes one. The server decides everything; this only shows
 // it and asks. game.js hands in the few things only it knows (see `host`).
-import { FINALE_ID, MAX_RENOWN, RENOWN_BY_TIER, UNLOCKS, bulkHandOver, deedNeeds } from '@hollowmere/game-data';
+import { CHAPTER_END, FINALE_ID, MAX_RENOWN, RENOWN_BY_TIER, UNLOCKS, bulkHandOver, deedNeeds } from '@hollowmere/game-data';
+import { PALEHYTHE_NAME } from '@hollowmere/world';
 import './deeds.css';
 
 const TIER = { errand: 'Errand', tale: 'Tale', saga: 'Saga' };
-const WHO = { orrin: 'Orrin One-Leg', nameless: 'the Nameless', widow: 'Widow Hale', gammer: 'Gammer Sefa', loomwife: 'Ansa the Weaver', seamstress: 'Bet the Seamstress', clerk: 'Perrot the Clerk', keeperwidow: 'Widow Maud', falconheir: 'Jory Hawke', turnedpoacher: 'Rook the Poacher', mourner: 'Nessa Tull', forager: 'Goodman Tibb', engineer: 'Wat the Engineer', powderman: 'Hodge the Powderman', carter: 'Dob the Carter', scout: 'Ilsa the Scout', apothecary: 'the apothecary', herbalist: 'the herbalist', villager: 'a villager', trader: 'the trader', banker: 'the banker', broker: 'the broker', inn: 'the innkeeper', captain: 'the captain', reeve: 'the Reeve', elder: 'Elder Mabry', smith: 'Brannoc the Smith', wren: 'Wren the Guide', miller: 'the miller', courier: 'the courier', tanner: 'the tanner', fletcher: 'the fletcher', spinner: 'the spinner', shepherd: 'the shepherd', mason: 'the mason', bogwife: 'the bogwife', salter: 'the salter', steelman: 'the steelman', rookkeeper: 'the rook keeper', potter: 'the potter', burner: 'the burner', ostler: 'the ostler', weaver: 'the weaver', boatman: 'the boatman', crofter: 'the crofter', watchman: 'the watchman', slagger: 'the slagger', orchardman: 'the orchardman', trapper: 'the trapper', smuggler: 'the smuggler', sawyer: 'the sawyer', chronicler: 'the Chronicler' };
+const WHO = { ferrywoman: 'Ketta the Ferrywoman', chandler: 'Jutta the Chandler', bellman: 'the Last Bellman', limner: 'Corin the Limner', orrin: 'Orrin One-Leg', nameless: 'the Nameless', widow: 'Widow Hale', gammer: 'Gammer Sefa', loomwife: 'Ansa the Weaver', seamstress: 'Bet the Seamstress', clerk: 'Perrot the Clerk', keeperwidow: 'Widow Maud', falconheir: 'Jory Hawke', turnedpoacher: 'Rook the Poacher', mourner: 'Nessa Tull', forager: 'Goodman Tibb', engineer: 'Wat the Engineer', powderman: 'Hodge the Powderman', carter: 'Dob the Carter', scout: 'Ilsa the Scout', apothecary: 'the apothecary', herbalist: 'the herbalist', villager: 'a villager', trader: 'the trader', banker: 'the banker', broker: 'the broker', inn: 'the innkeeper', captain: 'the captain', reeve: 'the Reeve', elder: 'Elder Mabry', smith: 'Brannoc the Smith', wren: 'Wren the Guide', miller: 'the miller', courier: 'the courier', tanner: 'the tanner', fletcher: 'the fletcher', spinner: 'the spinner', shepherd: 'the shepherd', mason: 'the mason', bogwife: 'the bogwife', salter: 'the salter', steelman: 'the steelman', rookkeeper: 'the rook keeper', potter: 'the potter', burner: 'the burner', ostler: 'the ostler', weaver: 'the weaver', boatman: 'the boatman', crofter: 'the crofter', watchman: 'the watchman', slagger: 'the slagger', orchardman: 'the orchardman', trapper: 'the trapper', smuggler: 'the smuggler', sawyer: 'the sawyer', chronicler: 'the Chronicler' };
 const GROUPS = [['active', 'In progress'], ['ready', 'Ready to start'], ['locked', 'Locked'], ['done', 'Completed']];
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function makeDeeds(host) {
   const { GD, esc } = host;
   let mine = new Map(), bank = new Map(), renown = 0, open = null, pinned = null, heard = false, standingNow = null;
+  let shut = false;
 
   const who = (w) => `${cap(WHO[w.npc] ?? w.npc)} in ${w.home}`;
   const standing = () => ({ level: host.level, combat: host.combat(), renown, done: (id) => !!mine.get(id)?.done });
@@ -168,13 +170,16 @@ export function makeDeeds(host) {
     const line = (label, have, need) => tick(have >= need ? 'yes' : 'no', `${label} ${need}`, `you: ${have}`);
     return `<div class="dd-standing"><b>Make your name</b><details><summary>What this unlocks</summary><p>Until you do, the wardens shut the richer rocks and trees of Mossbank, Stonereach and the Deepwild to you, and you cannot sell or trade raw goods (bars and cooked fish count) or give coins away. The general store still buys them.</p></details><ul class="dd-ticks">${line('Renown', standingNow.renown, gate.renown)}${gate.total ? line('Total level', standingNow.total, gate.total) : ''}</ul></div>`;
   }
+  /** The quests this player may know of: Palehythe's last page stays unnamed until the last quest is done. */
+  /* The last page waits for the final quest; and nobody is shown island work while the crossing is closed to them. */
+  const listed = () => GD.deeds.filter((q) => (q.id !== CHAPTER_END || mine.get(FINALE_ID)?.done) && !(shut && q.giver.home === PALEHYTHE_NAME));
   function html() {
     if (!host.online()) return '<p class="muted">Quests are played online, where the server judges them.</p>';
     if (!heard) return '<p class="muted">Opening your journal…</p>';
-    const left = GD.deeds.reduce((a, q) => a + (mine.get(q.id)?.done ? 0 : RENOWN_BY_TIER[q.tier]), 0);
+    const left = GD.deeds.filter((q) => !(shut && q.giver.home === PALEHYTHE_NAME)).reduce((a, q) => a + (mine.get(q.id)?.done ? 0 : RENOWN_BY_TIER[q.tier]), 0);
     return newArrival() + `<div class="dd-renown"><b>${renown}</b><span>Renown<small>${left ? `${left} more to be earned from the quests below` : 'Every quest here is done'} · ${MAX_RENOWN} in all as more arrive</small></span></div>` +
       GROUPS.map(([k, title]) => {
-        const list = GD.deeds.filter((q) => state(q) === k);
+        const list = listed().filter((q) => state(q) === k);
         return list.length ? `<h3 class="dd-group">${title}${k === 'ready' ? ', nearest first' : k === 'locked' ? ', closest to opening first' : ''}</h3>${sorted(k, list).map(card).join('')}` : '';
       }).join('');
   }
@@ -192,11 +197,11 @@ export function makeDeeds(host) {
   /** What this person has for you: a step to finish with them, else a deed they can offer. */
   function business(o) {
     if (!host.online() || !heard) return null;
-    for (const q of GD.deeds) {
+    for (const q of listed()) {
       const r = mine.get(q.id), c = r && !r.done ? q.steps[r.step]?.check : null;
       if (c && (c.kind === 'talk' || c.kind === 'deliver') && sameNpc({ npc: c.npc, home: c.home }, o)) return { q, step: q.steps[r.step] };
     }
-    const offer = GD.deeds.filter((q) => !mine.has(q.id) && sameNpc(q.giver, o));
+    const offer = listed().filter((q) => !mine.has(q.id) && sameNpc(q.giver, o));
     const q = offer.find((x) => state(x) === 'ready') ?? offer[0];
     return q ? { q } : null;
   }
@@ -249,6 +254,7 @@ export function makeDeeds(host) {
       mine = new Map(p.list.map((r) => [r.id, r]));
       bank = new Map(p.bank);
       renown = p.renown;
+      shut = !!p.shut;
       heard = true;
       // A pin follows its quest on to the next step, and goes when the quest is finished.
       if (!pinned) return;

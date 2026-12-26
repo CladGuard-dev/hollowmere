@@ -14,7 +14,7 @@ test('every skill, item, creature, quest and settlement has its page', () => {
   for (const s of game.skills) assert.ok(titles('skills').has(s.name), s.name);
   for (const i of game.items) if (i.key !== CAPE && i.key !== CAPE_TRIMMED) assert.ok(titles('items').has(i.name), i.name);
   for (const n of game.npcs) assert.ok(titles('monsters').has(n.name), n.name);
-  for (const q of game.deeds) if (q.id !== 'S20') assert.ok(titles('quests').has(q.name), q.name);
+  for (const q of game.deeds) if (q.id !== 'S20' && q.id !== 'S24') assert.ok(titles('quests').has(q.name), q.name);
 });
 
 test('every item says where it comes from', () => {
@@ -27,7 +27,7 @@ test('every link in the wiki lands on a page', () => {
 });
 
 test('the final quest stays a secret', () => {
-  const told = articles.filter((a) => /chronicle|chronicler|sovereign hall|\bS20\b/i.test(JSON.stringify(a))).map((a) => a.id);
+  const told = articles.filter((a) => /chronicle|chronicler|sovereign hall|keeper of hollowmere|annis thorne|\bS2[04]\b/i.test(JSON.stringify(a))).map((a) => a.id);
   assert.deepEqual(told, []);
 });
 

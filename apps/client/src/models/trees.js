@@ -278,6 +278,21 @@ const WOOD = {
     f.tube([[0, 0, 0], [0, 2.4, 0]], [0.34, 0.12], 3, bark);
     mass(f, 0, 2.8, 0, 1.0, 0.55, leaf[1], s, 6);
   },
+  // drownwood: bleached and black by turns, bent the way the tide left it, hung with weed, with no leaf at all.
+  drown(b, f, v, s) {
+    const bark = 0x2a2e2c, pale = 0x7a7a6e, weed = 0x2c3a26;
+    const side = v === 1 ? -1 : 1;
+    b.tube([[0, -0.1, 0], [0.22 * side, 0.8, 0], [-0.08 * side, 1.6, 0.05], [0.14 * side, 2.3, 0]], [0.34, 0.2, 0.15, 0.07], 6, bark, 0.5);
+    roots(b, pale, 7, 0.3, 1.0, s);
+    for (let k = 0; k < 5; k++) {
+      const a = k * 2.4 + s, e = limb(b, k % 2 ? pale : bark, [0, 0.95 + k * 0.3, 0], a, 0.95 - k * 0.1, 0.3, 0.09 - k * 0.012);
+      b.spike(e[0], e[1], e[2], e[0] + 0.06, e[1] - 0.45 - rnd(s, k) * 0.35, e[2], 0.07, 3, weed, a);
+      if (k < 3) limb(b, pale, e, a + 1.2, 0.34, 0.5, 0.025);
+    }
+    f.tube([[0, 0, 0], [0.2 * side, 1.1, 0], [0, 2.2, 0]], [0.26, 0.14, 0.04], 3, bark);
+    f.tube([[0.1, 1.2, 0], [0.8 * side, 1.7, 0.2]], [0.08, 0.02], 3, pale);
+    f.tube([[0, 1.5, 0], [-0.7 * side, 2.0, -0.2]], [0.07, 0.02], 3, bark);
+  },
   // celestial bough: one great arched trunk, boughs that rise and weep, and stones that hang above it.
   celestial(b, f, v, s) {
     const bark = 0x243438, rib = 0x50737a, leaf = [0x1d464f, 0x24525b, 0x2d5e64], shard = 0x93aeb0;

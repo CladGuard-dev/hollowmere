@@ -1,4 +1,5 @@
 import { SANCTUM, WINGS, GODS, planSanctum } from './sanctum.js';
+import { PALEHYTHE, PALEHYTHE_NAME, planPalehythe } from './palehythe.js';
 // Deterministic world generator for Hollowmere. The build runs it once and packs the result into
 // world.bin (see codec.ts), which the server and the client both load; generate.d.ts is the contract.
 // Everything here sticks to exactly-specified arithmetic (and our own sine) so that any machine
@@ -630,6 +631,21 @@ for(let i=0;i<W*H;i++)if(tiles[i]!==oldTiles[i]||obj[i]!==oldObj[i]||reach[i]!==
   for(const o of posts.sort((a,b)=>order(a)-order(b))){const m=titled.exec(o.name);if(!m||m[2]==='Hesta')continue;
     const name=used.has(m[2])?spareName():(used.add(m[2]),m[2]);o.name=(m[1]||'')+name+(m[3]||'')}
   for(const o of folk)if(o.name==='Orrin'||o.name==='Garrick')o.name=o.name==='Orrin'?'Torven':'Marek';
+}
+/* ---------- Palehythe ---------- */
+/* Last of all, and without the random stream: the island goes on open sea, unreached on foot, and the jetty
+   for it takes the nearest open shore to Fernwick that faces the water. */
+{const plan=planPalehythe(),{x0,y0,w,h}=PALEHYTHE;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=id(x0+x,y0+y);if(tiles[i]!==1||obj[i])throw new Error('The sea for '+PALEHYTHE_NAME+' is taken at '+(x0+x)+','+(y0+y));tiles[i]=plan.tiles[y*w+x];region[i]=REGION.DEADWOOD}
+  for(const{x,y,...o}of plan.things)put(x,y,o);
+  const f=byName('Fernwick'),shore=(x,y)=>{if(!inb(x,y)||!reach[id(x,y)]||obj[id(x,y)]||![0,3,6,8].includes(tl(x,y))||DIRS8.some(([a,b])=>obj[id(x+a,y+b)]))return false;
+    for(let i=1;i<=14;i++)if(tl(x-i,y)!==1||obj[id(x-i,y)]||inPale(x-i,y))return false;return true};
+  const inPale=(x,y)=>x>=x0&&x<x0+w&&y>=y0&&y<y0+h;
+  let at=null;for(let r=1;r<300&&!at;r++)for(let j=-r;j<=r&&!at;j++)for(let i=-r;i<=r;i+=Math.abs(j)===r?1:2*r){if(shore(f.x+i,f.y+j)){at=[f.x+i,f.y+j];break}}
+  if(!at)throw new Error('No shore near Fernwick for the Palehythe boat');
+  /* three boards out, and the boat at the end of them */
+  for(let i=1;i<=3;i++){const k=id(at[0]-i,at[1]);beforeCourt.push([k,tiles[k],null,reach[k]]);tiles[k]=7}
+  const k=id(at[0]-4,at[1]);beforeCourt.push([k,tiles[k],null,reach[k]]);obj[k]={t:'hythe',k:'out',home:'Fernwick'};
 }
 const regions=[...areas.map(a=>({kind:a.k,name:a.name,x:a.x,y:a.y})),...LABELS.map(([kind,x,y,name])=>({kind,name,x:X(x),y:Y(y)}))];
 const lw=Math.ceil(W/LAND_STEP),lh=Math.ceil(H/LAND_STEP),coarse=new Float32Array(lw*lh);

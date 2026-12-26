@@ -12,6 +12,16 @@ export function dye(hex, k = 0.82, s = 0.7) {
 }
 export const tone = (hex, k) => dye(hex, k, 1);
 
+/* One unique piece in its own colour: every shade of a tier's palette (but its trim and glow) is moved onto
+   the dye, keeping how light or dark it was against the others. */
+const light = (h) => 0.3 * ((h >> 16) & 255) + 0.59 * ((h >> 8) & 255) + 0.11 * (h & 255);
+export function recolour(look, to) {
+  if (!to) return look;
+  const out = {}, mid = light(look.hide ?? look.cloth ?? look.plate ?? to) || 1;
+  for (const [k, v] of Object.entries(look)) out[k] = typeof v !== 'number' ? v : k === 'trim' || k === 'edge' ? 0x7a6434 : (k === 'glow' && v ? tone(to, 0.3) : tone(to, Math.max(0.35, Math.min(1.5, light(v) / mid))));
+  return out;
+}
+
 /* Surfaces: [roughness, metalness, emissive]. */
 export const CLOTH = [0.95, 0, 0], SKIN = [0.7, 0, 0], HIDE = [0.82, 0, 0], FUR = [0.96, 0, 0], PLATE = [0.5, 0.42, 0], MAIL = [0.65, 0.32, 0], HORN = [0.55, 0, 0], WET = [0.62, 0, 0];
 export const GLOW = (k) => [1, 0, k];

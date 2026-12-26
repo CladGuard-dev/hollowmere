@@ -164,6 +164,7 @@ export async function buildApp(cfg: Config) {
   if (standingRule(gameData).open) await open();
   const gameplay = new Gameplay(engine, items, gameData, Math.random, store, createProgressService(db), createFarmingService(db), createQuestService(db), createListingsService(db), reports, (action, actor, target, data) => audit(db, action, { actor, data, ...(target === undefined ? {} : { target }) }), createPrefsService(db), createDeedService(db), createStandingService(db));
   engine.hooks = gameplay;
+  gameplay.islandAccess = cfg.PALEHYTHE_ACCESS;
   gameplay.tradeLog = createTradeLog(db);
   // a hint on a screen is not worth refusing to start over
   await gameplay.tradeLog.load().catch((err: unknown) => app.log.error({ err }, 'last trade prices unreadable'));

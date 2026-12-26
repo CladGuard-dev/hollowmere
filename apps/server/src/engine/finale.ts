@@ -1,6 +1,6 @@
 // The last quest's own rules: who may pass the Sovereign Hall's door, the cape and its trim, and what
 // happens when the Chronicle is finished. Only made when the finale is in the game (game-data `finale`).
-import { CAPE, CAPE_TRIMMED, FINALE_ID, capeFor, type Deed, type GameData } from '@hollowmere/game-data';
+import { CAPE, CAPE_TRIMMED, FINALE_ID, type Deed, type GameData } from '@hollowmere/game-data';
 import { SOVEREIGN_NAME, inSovereign, raiseSovereign, type Sovereign, type WorldObject } from '@hollowmere/world';
 import type { GameEngine, PlayerState } from './engine.js';
 import type { Gameplay, PlayerData } from './gameplay.js';
@@ -77,27 +77,25 @@ export class Finale {
   }
 
   /**
-   * Keeps a finisher's cape right: one is given if they have none anywhere, and every one they have is
-   * swapped to the trim they have earned.
+   * Keeps a finisher's cape right: one is given if they have none anywhere, and a plain one is made gilded.
    */
   async syncCape(p: PlayerState, d: PlayerData) {
     if (!this.done(d)) return;
-    const want = capeFor(this.game.deeds, (id) => !!d.deeds.get(id)?.done), other = want === CAPE ? CAPE_TRIMMED : CAPE;
     const stacks = (c: L.Containers) => [...c.inventory, ...c.bank, ...c.equipment];
-    const owns = stacks(d.inv).some((s) => s?.item === want), stale = stacks(d.inv).some((s) => s?.item === other);
+    const owns = stacks(d.inv).some((s) => s?.item === CAPE_TRIMMED), stale = stacks(d.inv).some((s) => s?.item === CAPE);
     if (owns && !stale) return;
     const { state } = await this.items.mutate(d.characterId, (c) => {
-      for (const s of stacks(c)) if (s?.item === other) s.item = want;
-      if (stacks(c).some((s) => s?.item === want)) return;
-      if (L.freeSlots(c)) L.addToInventory(this.game, c, want, 1);
-      else c.bank.push({ item: want, qty: 1 });
+      for (const s of stacks(c)) if (s?.item === CAPE) s.item = CAPE_TRIMMED;
+      if (stacks(c).some((s) => s?.item === CAPE_TRIMMED)) return;
+      if (L.freeSlots(c)) L.addToInventory(this.game, c, CAPE_TRIMMED, 1);
+      else c.bank.push({ item: CAPE_TRIMMED, qty: 1 });
     }, 'finale.cape');
     d.inv = state;
     this.gp.sendItems(p, d);
-    if (stale) this.gp.say(p, want === CAPE ? 'A new saga has been written. The gold fades from your Chronicle Cape until you finish it.' : 'Gold returns to the edges of your Chronicle Cape.', 'level');
+    if (stale) this.gp.say(p, 'Gold returns to the edges of your Chronicle Cape.', 'level');
   }
 
-  /** A quest was just finished: the trim may change, and the last one is news for everyone. */
+  /** A quest was just finished: the last one brings the cape, and is news for everyone. */
   async finished(p: PlayerState, d: PlayerData, def: Deed) {
     await this.syncCape(p, d);
     if (def.id !== FINALE_ID) return;

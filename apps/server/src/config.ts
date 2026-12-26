@@ -28,6 +28,9 @@ const Env = z.object({
   /** The refresh cookie's SameSite mode. 'strict' works when the client and server share a site
    *  (same domain or subdomains of it). Split hosting on unrelated domains needs 'none' (+ HTTPS). */
   COOKIE_SAMESITE: z.enum(['strict', 'none']).default('strict'),
+  /** Who may go to Palehythe: admins and moderators always may; 'members' adds Charter holders, 'open' everyone.
+   *  Open for now: membership is free while the game is new. Set 'members' once it is charged for. */
+  PALEHYTHE_ACCESS: z.enum(['staff', 'members', 'open']).default('open'),
   /** The password for Anthropic's API. Unset, every AI feature uses its pre-written words. Never commit it. */
   ANTHROPIC_API_KEY: z.string().default('').transform((s) => s.trim()),
   AI_MODEL: z.string().default('claude-haiku-5-5'),

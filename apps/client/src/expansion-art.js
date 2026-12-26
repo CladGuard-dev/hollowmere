@@ -184,6 +184,36 @@ const lanternFish = (cooked) => (P) => {
   if (!cooked) { P.tube([[-0.14, 0.16, 0, 0.012], [-0.28, 0.33, 0, 0.008], [-0.4, 0.24, 0, 0.008]], 4, back, HIDE); P.lump([-0.4, 0.2, 0.02], 0.05, 0.05, 0.05, 0xf0b040, GLOW(2.2), 0.05, 34); }
 };
 
+/* ---------- Palehythe's goods ---------- */
+const STEELISH = [0.45, 0.25, 0.2];
+const lumpOf = (col, surf, seed, bits, bitCol) => (P) => {
+  P.lump([0, -0.04, 0], 0.3, 0.2, 0.22, col, surf, 0.3, seed);
+  for (let i = 0; i < bits; i++) P.lump([((i * 7) % 9 - 4) * 0.055, ((i * 5) % 5 - 2) * 0.05, 0.2], 0.05, 0.04, 0.03, bitCol, surf, 0.3, seed + i + 1);
+};
+const palefin = (cooked) => (P) => {
+  const back = cooked ? 0x7a4a26 : 0x9aa4a0, belly = cooked ? 0xc08a48 : 0xd0d4c8;
+  P.tube([[-0.36, 0, 0, 0.004], [-0.22, 0.02, 0, 0.11, 0.07], [0.08, 0.02, 0, 0.13, 0.08], [0.3, 0.01, 0, 0.035]], 8, back, HIDE);
+  P.lump([-0.04, -0.07, 0.03], 0.22, 0.06, 0.07, belly, HIDE, 0.06, 3);
+  for (const s of [-1, 1]) P.tube([[0.27, 0.01, 0, 0.03], [0.46, s * 0.15, 0, 0.004]], 4, back, HIDE);
+  P.tube([[-0.08, 0.1, 0, 0.035], [0.06, 0.24, 0, 0.004]], 4, back, HIDE);
+  P.lump([-0.22, 0.05, 0.08], 0.032, 0.032, 0.018, cooked ? 0x2a1c10 : 0x3a1410, HIDE, 0, 4);
+};
+Object.assign(OWN, {
+  corpse_wax: [lumpOf(0xc4b488, [0.3, 0.2, 0.1], 61, 4, 0x8a7a58), [-14, 26]],
+  grave_iron: [(P) => { for (const [a, b, r] of [[[-0.34, -0.24], [0.26, 0.2], 0.05], [[-0.2, 0.24], [0.3, -0.22], 0.042]]) { P.tube([[...a, 0, r], [...b, 0.04, r]], 5, 0x4a3a34, HIDE); P.lump([b[0], b[1], 0.04], 0.09, 0.09, 0.06, 0x5a3424, HIDE, 0.3, r * 900); } P.tube([[-0.04, -0.3, 0.09, 0.03], [0.12, -0.12, 0.11, 0.03], [0.04, -0.02, 0.1, 0.03]], 5, 0x3a3a40, STEELISH); }, [-10, 20]],
+  grey_thread: [(P) => { for (let i = 0; i < 4; i++) { const r = 0.3 - i * 0.05; P.tube(Array.from({ length: 13 }, (_, k) => { const a = k / 12 * Math.PI * 2; return [Math.cos(a) * r, Math.sin(a) * r * 0.62 + i * 0.012, i * 0.04, 0.03]; }), 5, i % 2 ? 0x9a988e : 0x6e6c66, CLOTH); } P.tube([[0.24, -0.1, 0.14, 0.022], [0.3, -0.34, 0.14, 0.014]], 4, 0x9a988e, CLOTH); }, [-12, 24]],
+  pumice_stone: [lumpOf(0x8e8a82, HIDE, 71, 9, 0x4e4a46), [-18, 24]],
+  shade_gall: [(P) => { P.lump([0, -0.05, 0], 0.22, 0.26, 0.19, 0x2a2430, [0.3, 0.3, 0.1], 0.14, 81); P.lump([-0.07, 0.02, 0.17], 0.07, 0.09, 0.04, 0x9ac8c0, GLOW(1.2), 0.2, 82); P.tube([[0, 0.2, 0, 0.05], [0.09, 0.35, 0, 0.008]], 5, 0x4a3a50, HIDE); }, [-14, 18]],
+  bone_chalk: [(P) => { for (const [x, y, h, lean] of [[-0.16, -0.28, 0.5, -0.06], [0.04, -0.28, 0.64, 0.04], [0.2, -0.28, 0.38, 0.1]]) P.tube([[x, y, 0, 0.09], [x + lean, y + h, 0, 0.055]], 5, 0xd8d0bc, CLOTH); P.lump([0, -0.27, 0.05], 0.34, 0.07, 0.18, 0x8a8478, HIDE, 0.3, 91); }, [-18, 20]],
+  drownwood_logs: [(P) => { for (const [y, z] of [[-0.14, 0.05], [0.14, -0.04]]) { P.tube([[-0.34, y - 0.04, z, 0.12], [0.34, y + 0.04, z, 0.105]], 7, 0x3c4038, WET); P.lump([0.35, y + 0.043, z], 0.03, 0.08, 0.08, 0x8a9080, HIDE, 0.1, 7); } for (const x of [-0.18, 0.04, 0.2]) P.tube([[x, 0.2, 0.06, 0.016], [x + 0.03, -0.02, 0.13, 0.006]], 4, 0x4a6a4a, WET); }, [-22, 26]],
+  raw_palefin: [palefin(false), [-6, 14]],
+  palefin: [palefin(true), [-6, 14]],
+  wick_heart: [(P) => { P.lump([0, -0.08, 0], 0.22, 0.2, 0.17, 0xc4b488, [0.3, 0.2, 0.1], 0.2, 101); P.lump([0, -0.06, 0.15], 0.09, 0.09, 0.05, 0x7a2a1c, WET, 0.2, 102); P.tube([[0, 0.1, 0, 0.02], [0.02, 0.2, 0, 0.014]], 4, 0x1a1210, CLOTH); P.tube([[0.02, 0.19, 0, 0.05], [0.02, 0.27, 0, 0.055], [0, 0.42, 0, 0.003]], 6, 0xffa030, GLOW(2.4)); }, [-12, 18]],
+  bailiff_seal: [(P) => { P.tube([[0, -0.2, 0, 0.23], [0, -0.12, 0, 0.21]], 10, 0x8a7030, STEELISH); P.tube([[0, -0.12, 0, 0.09], [0, 0.16, 0, 0.055], [0, 0.24, 0, 0.1], [0, 0.34, 0, 0.04]], 8, 0x2a1a10, HIDE); P.lump([0.24, -0.24, 0.1], 0.13, 0.05, 0.11, 0x7a1410, WET, 0.3, 103); }, [-18, 30]],
+  scraper_edge: [(P) => { const rim = Array.from({ length: 9 }, (_, i) => { const a = Math.PI * (1 + i / 8); return [Math.cos(a) * 0.38, 0.14 + Math.sin(a) * 0.34, 0]; }); for (let i = 0; i < 8; i++) { P.tri([0, 0.14, 0], rim[i], rim[i + 1], i % 2 ? 0x9aa0a8 : 0x6e747e, STEELISH); P.tube([[...rim[i], 0.022], [...rim[i + 1], 0.022]], 4, 0xd0d4da, STEELISH); } P.tube([[0, 0.14, 0, 0.04], [0, 0.34, 0, 0.035]], 6, 0x2a1a10, HIDE); }, [-10, 12]],
+  scrapers_knife: [(P) => { P.tube([[-0.34, -0.34, 0, 0.055], [-0.1, -0.12, 0, 0.05]], 7, 0x2a1a10, HIDE); P.tube([[-0.1, -0.12, 0, 0.075], [-0.06, -0.08, 0, 0.07]], 7, 0x8a7030, STEELISH); P.tube([[-0.06, -0.08, 0, 0.09, 0.02], [0.14, 0.18, 0, 0.11, 0.018], [0.38, 0.26, 0, 0.06, 0.012], [0.46, 0.14, 0, 0.004]], 4, 0xaab0b8, STEELISH); }, [-10, 14]],
+});
+
 /** The draw function and camera turn for one of the expansion's goods, or null. */
 export function expansionArt(key, look) {
   if (OWN[key]) return { draw: OWN[key][0], view: OWN[key][1] };

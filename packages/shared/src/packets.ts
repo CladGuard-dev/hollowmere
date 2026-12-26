@@ -185,7 +185,7 @@ export const ServerPacket = z.discriminatedUnion('t', [
   /** Server-judged achievements: every unlocked key and the player's Favour. Sent on join and on each unlock. */
   z.object({ t: z.literal('achievements'), unlocked: z.array(z.string()), favour: z.number().int() }),
   /** The deeds this character has taken on or finished, the Renown they add up to, and what the bank holds that a deed might ask for. */
-  z.object({ t: z.literal('deeds'), renown: z.number().int(), bank: z.array(z.tuple([z.string(), z.number().int()])), list: z.array(z.object({ id: z.string(), step: z.number().int(), c: z.number().int(), done: z.boolean() })) }),
+  z.object({ t: z.literal('deeds'), /** Palehythe is closed to this player, so its quests are not listed. */ shut: z.boolean().optional(), renown: z.number().int(), bank: z.array(z.tuple([z.string(), z.number().int()])), list: z.array(z.object({ id: z.string(), step: z.number().int(), c: z.number().int(), done: z.boolean() })) }),
   /** Whether this account is past the new-account limits, and how far along it is (economy.ts). */
   /** What Renown has given this character: where home is, whether the week's lamp is waiting, and how the new-account gate reads today. */
   z.object({ t: z.literal('perks'), trusted: z.boolean(), home: z.string().nullable(), lampReady: z.boolean(), gate: z.object({ renown: z.number().int(), total: z.number().int() }) }),
