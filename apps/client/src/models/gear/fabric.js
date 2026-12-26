@@ -23,8 +23,8 @@ const DYES = [
   { cloth: 0x2b3f63, fold: 0x1f2f4c, trim: 0x838a96, under: 0x3a3440, leather: 0x2a2024, accent: 0x6a2f2c, plate: 0x59626f, edge: 0x929baa },
   { cloth: 0x1d4b4a, fold: 0x143737, trim: 0x93793f, under: 0x3a2a2a, leather: 0x2e2018, accent: 0x54222a, plate: 0x6a5730, edge: 0xa58c4c },
   { cloth: 0x521f1d, fold: 0x3b1515, trim: 0x9a7b36, under: 0x2c2428, leather: 0x2a1a14, accent: 0x2a2226, plate: 0x7a6130, edge: 0xb0924a },
-  { cloth: 0x514d60, fold: 0x393646, trim: 0x8a8fa0, under: 0x2c2a34, leather: 0x262228, accent: 0x6c6c7e, plate: 0x6e6a66, edge: 0xa49e90 },
-  { cloth: 0x3a2c52, fold: 0x291f3c, trim: 0x74609a, under: 0x231e2c, leather: 0x211a22, accent: 0x4a2c4c, plate: 0x454056, edge: 0x78709a },
+  { cloth: 0x3a3848, fold: 0x282633, trim: 0x7a7f92, under: 0x2c2a34, leather: 0x262228, accent: 0x6c6c7e, plate: 0x55525a, edge: 0x928d86 },
+  { cloth: 0x2a1f3e, fold: 0x1d152d, trim: 0x6a5690, under: 0x231e2c, leather: 0x211a22, accent: 0x4a2c4c, plate: 0x454056, edge: 0x78709a },
   { cloth: 0x282b3a, fold: 0x1c1f2c, trim: 0x555c74, under: 0x3a3f52, leather: 0x1e1d26, accent: 0x30354a, plate: 0x383d4e, edge: 0x666f8a, glow: 0x25a6a6 },
 ];
 /** Every dye is dulled toward old grime and dimmed, the pale ones most: nothing here is new cloth. */
@@ -51,8 +51,7 @@ const onBack = (x, y, g, u = 0) => { const [, rz, z] = x.girth(x.tbl, y); return
 const glowLine = (P, pts, col, r = 0.0065) => {
   for (let i = 0; i + 1 < pts.length; i++) {
     const at = (t) => [...pts[i].map((v, k) => v + (pts[i + 1][k] - v) * t), r * 0.5];
-    const [a, b] = [[0.06, 0.42], [0.5, 0.68], [0.3, 0.55]][(i + (pts[i][0] < 0 ? 1 : 0)) % 3];
-    P.tube([at(a), at(b)], 3, col, GLOW(0.85), { capA: false, capB: false });
+    P.tube([at(0.04), at(0.96)], 3, col, GLOW(1.7), { capA: false, capB: false });
   }
 };
 /** A closed cloth body over the trunk. */
@@ -478,9 +477,20 @@ const HEAVY_BODY = [null,
   },
 ];
 
+/** Voidweave only: shards rising off the back of the shoulders, so the top tier is known by its outline. */
+function blades(P, m, x, size) {
+  const k = x.female ? 0.9 : 1;
+  for (const s of SIDES) for (const [bx, by, tx, ty] of [[0.13, 1.5, 0.22, 1.82], [0.18, 1.47, 0.34, 1.7], [0.21, 1.42, 0.39, 1.55]]) {
+    const a = [s * bx * k, by, -0.12], b = [s * tx * k * size, by + (ty - by) * size, -0.19];
+    P.spike(a, b, 0.032 * size, m.plate);
+    glowLine(P, [[a[0], a[1], a[2] - 0.034], [a[0] + (b[0] - a[0]) * 0.7, a[1] + (b[1] - a[1]) * 0.7, a[2] + (b[2] - a[2]) * 0.7 - 0.012]], m.glow, 0.006);
+  }
+}
+
 export function body(P, w, x) {
   const m = fabricOf(w.tier);
   (w.heavy ? HEAVY_BODY : LIGHT_BODY)[w.tier](P, m, x);
+  if (w.tier === 8) blades(P, m, x, w.heavy ? 1.15 : 1);
   // without a robe below, the top still has a tail over the hips
   if (x.wear?.legs?.fam !== 'fabric') {
     const [, rx, rz] = over(x, 0.99, 0.03);

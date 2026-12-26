@@ -5,9 +5,12 @@ import * as fabric from './fabric.js';
 import * as hide from './hide.js';
 import { METAL_LOOK } from './tiers.js';
 
+/** Sun-forged plate: the colours its sculpted parts take for people seen close (see figure.js). */
+export const SUN = { plate: 0x8a5a1c, edge: 0xd09a3a, deep: 0x2a1406, patch: 0x6e3a10, under: 0x3a1c10, cloth: 0x4a140c, strap: 0x24140c, accent: 0xb8701c, glow: 0xff7a1a };
+
 const SETS = {
   // Sun-forged: burnt gold plate over ember-red cloth, with fire in the seams
-  sun: { base: metal, table: METAL_LOOK, tier: 8, paint: { plate: 0x8a5a1c, edge: 0xd09a3a, deep: 0x2a1406, patch: 0x6e3a10, under: 0x3a1c10, cloth: 0x4a140c, strap: 0x24140c, accent: 0xb8701c, glow: 0xff7a1a } },
+  sun: { base: metal, table: METAL_LOOK, tier: 8, paint: SUN },
   // Dusk-woven: near-black violet cloth, with a cold purple thread of light
   shadow: { base: fabric, table: fabric.LOOK, tier: 8, paint: { cloth: 0x2a1c3e, fold: 0x1a1128, trim: 0x6a4a96, under: 0x17121f, leather: 0x16111c, accent: 0x3e1e52, plate: 0x302844, edge: 0x7a5cb0, glow: 0x8a3cf0 } },
   // Gale-step: pale storm-grey hide with a line of blue light

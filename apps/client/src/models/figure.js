@@ -4,6 +4,7 @@
 import { ARMOUR } from './gear/index.js';
 import { quiver } from './gear/ranged.js';
 import { fit } from './gear/cape.js';
+import { SUN } from './gear/relic-armour.js';
 import { sculpt } from './body.js';
 import { metalOf } from './gear/tiers.js';
 import { pack, dye, tone, CLOTH, SKIN, HIDE, FUR, PLATE, MAIL, HORN, GLOW } from './kit.js';
@@ -62,11 +63,22 @@ function paints(c, over = {}) {
 
 /* Heavy metal is sculpted plate: iron in assets-src/people/plate.py, the other tiers' own helms, shoulders,
    chests and knees in tiers.py. Everything else is still smithed in gear/. */
-const forged = (c, w) => !!(c.detail && w && w.fam === 'metal' && w.heavy);
+/* the sun god's plate is the top tier's sculpt in burnt gold, with fire where the void's light runs */
+const forged = (c, w) => !!(c.detail && w && w.heavy && (w.fam === 'metal' || (w.fam === 'relic' && w.kind === 'sun')));
 const part = (w, piece, iron) => (w.tier === 3 ? iron : `t${w.tier}_${piece}`);
 function harness(P, name, w, opt) {
-  const m = metalOf(w.tier), tint = { plate: [m.plate, PLATE], edge: [tone(m.edge, 0.68), PLATE], deep: [m.deep, HIDE], strap: [m.strap, HIDE], accent: [m.accent, PLATE], cloth: [m.cloth, CLOTH], patch: [m.patch, PLATE], glow: [m.glow || m.accent, GLOW(1.6)] };
+  const m = w.fam === 'relic' ? SUN : metalOf(w.tier), tint = { plate: [m.plate, PLATE], edge: [tone(m.edge, 0.68), PLATE], deep: [m.deep, HIDE], strap: [m.strap, HIDE], accent: [m.accent, PLATE], cloth: [m.cloth, CLOTH], patch: [m.patch, PLATE], glow: [m.glow || m.accent, GLOW(1.6)] };
   sculpt(P, name, (zone) => tint[zone] || tint.plate, opt);
+}
+
+/** What no forged metal has: a crown of rays standing behind the sun-forged helm. */
+function sunburst(P) {
+  const Y = HEAD_Y + 0.15;
+  for (let i = -4; i <= 4; i++) {
+    const a = i * 0.34, len = i % 2 ? 0.25 : 0.33, at = (r) => [Math.sin(a) * r, Y + Math.cos(a) * r, -0.15];
+    P.spike(at(0.12), at(len), 0.018, SUN.edge);
+    P.tube([[...at(0.15), 0.006], [...at(len * 0.82), 0.002]].map(([x, y, z, r]) => [x, y, z - 0.016, r]), 3, SUN.glow, GLOW(1.7), { capA: false, capB: false });
+  }
 }
 
 /* ---------- head ---------- */
@@ -384,6 +396,7 @@ export function figureParts(look, wear = {}, detail = null, grip = [true, true])
   if (!helmed) hairdo(P.head, c, !!hatted);
   if (helmed) harness(P.head, part(W.head, 'helm', 'iron_helm'), W.head, { at: [0, HEAD_Y, 0], lite: c.detail === 'lite' });
   else if (W.head) ARMOUR[W.head.fam].head(P.head, W.head, ctx); else hat(P.head, c);
+  if (helmed && W.head.fam === 'relic') sunburst(P.head);
   arm(P.shL, P.elL, c, -1, cloth, W, ctx, grip[0] || c.shield || c.book); arm(P.shR, P.elR, c, 1, cloth, W, ctx, grip[1] || c.sword || c.hammer || c.fork || c.staff || c.tankard || c.scroll);
   leg(P.hipL, P.knL, c, -1, cloth, W, ctx); leg(P.hipR, P.knR, c, 1, cloth, W, ctx);
   props(P.elL, P.elR, c);
