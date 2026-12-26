@@ -253,7 +253,7 @@ export class Gameplay {
   }
   /** A role given or taken while they are playing: theirs, and the badge everyone in view sees. */
   /** Who may go to Palehythe; app.ts sets it from PALEHYTHE_ACCESS. */
-  islandAccess: IslandAccess = 'members';
+  islandAccess: IslandAccess = 'open';
   /** Whether an account holds a membership. There is none to hold until the Charter is merged and plugs in here. */
   membership: (accountId: number) => Promise<boolean> = async () => false;
 

@@ -131,9 +131,10 @@ describe('who may go to Palehythe', () => {
     await back.quit();
   });
 
-  it('is shut until there is a membership to hold, and staff need no combat level', async () => {
+  it('is open to all while membership is free; shut, it lets staff across at any level and puts ashore whoever loses the role', async () => {
     boot();
-    expect(gp.islandAccess).toBe('members');
+    expect(gp.islandAccess).toBe('open');
+    gp.islandAccess = 'members';
     const who = await character();
     const me = await play(who, jetty(), 'admin');
     await row(me);
@@ -200,5 +201,7 @@ describe('the chapter, played from the first quest to the last', () => {
       expect(d().deeds.get(id)!.done, `${id} done`).toBe(true);
     }
     await me.quit();
+    // the test files share one database, and a ninety-nine in everything would crowd the highscores another of them reads
+    await db.delete(characterSkills).where(eq(characterSkills.characterId, who.id));
   });
 });
