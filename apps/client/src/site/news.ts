@@ -35,4 +35,5 @@ export const NEWS: Post[] = [
 
 /** Written ahead for releases that are not live yet. Nothing here is shown: a release moves its posts to the top of NEWS. */
 export const UPCOMING: Post[] = [
+  { title: 'Palehythe', kind: 'World update', date: '2026-12-26', image: '/site/news-palehythe.webp', alt: 'A tall figure with a staff and bell in a roofless town', text: 'A new island off the south-west coast, by boat from near Fernwick at combat level 50. Three masters, new gear, and ten tales and sagas among its empty houses.' },
 ];

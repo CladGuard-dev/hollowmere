@@ -3,7 +3,7 @@ import './crash-report.js'; // first, so that it also hears the others fail
 import{makeFollower,routeOn}from'./motion.js';
 import{AIM,DOOR_AIM,nearestOnScreen,reachAt}from'./tap-assist.js';
 import { courtyardOf, inCourtyard, World, deepwildLevel, WORLD_W, WORLD_H, WORLD_VERSION, fairLayout } from '@hollowmere/world';
-import { raiseSovereign, SOVEREIGN_NAME, inPalehythe } from '@hollowmere/world';
+import { raiseSovereign, SOVEREIGN_NAME, PALEHYTHE, PALEHYTHE_NAME, inPalehythe } from '@hollowmere/world';
 import { sovereignModels } from './models/sovereign.js';
 import { showFinale } from './finale-ui.js';
 import worldUrl from '@hollowmere/world/world.bin?url';
@@ -1073,10 +1073,12 @@ const nearSett=type=>SETT.filter(s=>s.type===type).sort((a,b)=>Math.hypot(a.x-ST
 const S_TOWN=nearSett('town')||START,S_CITY=nearSett('city')||START;
 function nearObj(pred,cx,cy,rad){let best=null,bd=1e9;for(let y=Math.max(0,cy-rad);y<Math.min(H,cy+rad);y++)for(let x=Math.max(0,cx-rad);x<Math.min(W,cx+rad);x++){const o=obj[id(x,y)];if(o&&pred(o)){const d=(x-cx)**2+(y-cy)**2;if(d<bd){bd=d;best=[x,y]}}}return best}
 /* people live in settlements, so only their ground is searched */
+/* Palehythe is no settlement, but its people have it for a home: they are looked for round the island's middle. */
+const NPC_HOMES=[...SETT,{name:PALEHYTHE_NAME,x:PALEHYTHE.x0+(PALEHYTHE.w>>1),y:PALEHYTHE.y0+(PALEHYTHE.h>>1),r:PALEHYTHE.w>>1}];
 const NPCP={};function npcPos(k,home){if(home===COURTYARD.name){const[x,y]=COURTYARD.marks.guide;return[x,y,obj[id(x,y)]]}
-  if(!home&&NET.online){let best=null,bd=1e9;for(const s of SETT){const at=npcPos(k,s.name);if(at){const d=(at[0]-P.x)**2+(at[1]-P.y)**2;if(d<bd){bd=d;best=at}}}return best}
+  if(!home&&NET.online){let best=null,bd=1e9;for(const s of NPC_HOMES){const at=npcPos(k,s.name);if(at){const d=(at[0]-P.x)**2+(at[1]-P.y)**2;if(d<bd){bd=d;best=at}}}return best}
   const key=k+'|'+(home||'');if(!(key in NPCP)){NPCP[key]=null;
-  for(const s of SETT){if(home&&s.name!==home)continue;const m=nearObj(o=>o.t==='npc'&&o.k===k&&(!home||o.home===home),s.x,s.y,s.r+4);if(m){NPCP[key]=[m[0],m[1],obj[id(m[0],m[1])]];break}}}return NPCP[key]}
+  for(const s of NPC_HOMES){if(home&&s.name!==home)continue;const m=nearObj(o=>o.t==='npc'&&o.k===k&&(!home||o.home===home),s.x,s.y,s.r+4);if(m){NPCP[key]=[m[0],m[1],obj[id(m[0],m[1])]];break}}}return NPCP[key]}
 const nameOf=(k,home)=>{const p=npcPos(k,home);return p?npcName(p[2]):'the '+k};
 const SMITHY={furnace:nearObj(o=>o.t==='furnace',START.x,START.y,24),anvil:nearObj(o=>o.t==='anvil',START.x,START.y,24),range:nearObj(o=>o.t==='range',START.x,START.y,24)};
 const nearP=(pred,r=50)=>nearObj(pred,P.x,P.y,r);

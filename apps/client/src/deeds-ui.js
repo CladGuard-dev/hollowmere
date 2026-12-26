@@ -1,7 +1,7 @@
 // The quest half of the journal: what each deed needs, ticked against what you hold, a pin for every
 // step, and the conversation that starts or finishes one. The server decides everything; this only shows
 // it and asks. game.js hands in the few things only it knows (see `host`).
-import { FINALE_ID, MAX_RENOWN, RENOWN_BY_TIER, UNLOCKS, bulkHandOver, deedNeeds } from '@hollowmere/game-data';
+import { CHAPTER_END, FINALE_ID, MAX_RENOWN, RENOWN_BY_TIER, UNLOCKS, bulkHandOver, deedNeeds } from '@hollowmere/game-data';
 import './deeds.css';
 
 const TIER = { errand: 'Errand', tale: 'Tale', saga: 'Saga' };
@@ -168,13 +168,15 @@ export function makeDeeds(host) {
     const line = (label, have, need) => tick(have >= need ? 'yes' : 'no', `${label} ${need}`, `you: ${have}`);
     return `<div class="dd-standing"><b>Make your name</b><details><summary>What this unlocks</summary><p>Until you do, the wardens shut the richer rocks and trees of Mossbank, Stonereach and the Deepwild to you, and you cannot sell or trade raw goods (bars and cooked fish count) or give coins away. The general store still buys them.</p></details><ul class="dd-ticks">${line('Renown', standingNow.renown, gate.renown)}${gate.total ? line('Total level', standingNow.total, gate.total) : ''}</ul></div>`;
   }
+  /** The quests this player may know of: Palehythe's last page stays unnamed until the last quest is done. */
+  const listed = () => (mine.get(FINALE_ID)?.done ? GD.deeds : GD.deeds.filter((q) => q.id !== CHAPTER_END));
   function html() {
     if (!host.online()) return '<p class="muted">Quests are played online, where the server judges them.</p>';
     if (!heard) return '<p class="muted">Opening your journal…</p>';
     const left = GD.deeds.reduce((a, q) => a + (mine.get(q.id)?.done ? 0 : RENOWN_BY_TIER[q.tier]), 0);
     return newArrival() + `<div class="dd-renown"><b>${renown}</b><span>Renown<small>${left ? `${left} more to be earned from the quests below` : 'Every quest here is done'} · ${MAX_RENOWN} in all as more arrive</small></span></div>` +
       GROUPS.map(([k, title]) => {
-        const list = GD.deeds.filter((q) => state(q) === k);
+        const list = listed().filter((q) => state(q) === k);
         return list.length ? `<h3 class="dd-group">${title}${k === 'ready' ? ', nearest first' : k === 'locked' ? ', closest to opening first' : ''}</h3>${sorted(k, list).map(card).join('')}` : '';
       }).join('');
   }
@@ -192,11 +194,11 @@ export function makeDeeds(host) {
   /** What this person has for you: a step to finish with them, else a deed they can offer. */
   function business(o) {
     if (!host.online() || !heard) return null;
-    for (const q of GD.deeds) {
+    for (const q of listed()) {
       const r = mine.get(q.id), c = r && !r.done ? q.steps[r.step]?.check : null;
       if (c && (c.kind === 'talk' || c.kind === 'deliver') && sameNpc({ npc: c.npc, home: c.home }, o)) return { q, step: q.steps[r.step] };
     }
-    const offer = GD.deeds.filter((q) => !mine.has(q.id) && sameNpc(q.giver, o));
+    const offer = listed().filter((q) => !mine.has(q.id) && sameNpc(q.giver, o));
     const q = offer.find((x) => state(x) === 'ready') ?? offer[0];
     return q ? { q } : null;
   }
