@@ -93,7 +93,7 @@ describe('game data', () => {
     for (const i of d.items.filter((i) => i.equip?.slot === 'weapon')) expect(i.equip!.speedTicks && i.equip!.weaponType).toBeTruthy();
     for (const r of d.recipes.filter((r) => r.station === 'anvil')) expect(r.tool).toBe('hammer');
     for (const r of d.recipes.filter((r) => r.skill === 'fletching')) expect(r.tool).toBe('knife');
-    for (const r of d.recipes.filter((r) => r.skill === 'crafting' && r.station === 'pack' && r.output!.item !== 'blank_orb')) expect(r.tool).toBe('needle');
+    for (const r of d.recipes.filter((r) => r.skill === 'crafting' && r.station === 'pack' && r.output!.item !== 'blank_orb')) expect(r.tool).toBe(['neck', 'ring'].includes(it_(r.output!.item).equip?.slot ?? '') ? 'chisel' : 'needle');
   });
   it('tiers gathering tools on the same metals and levels', () => {
     METALS.forEach((m, i) => {

@@ -12,6 +12,7 @@ import { sanctumItems, sanctumNpcs, sanctumRecipes } from './sanctum.js';
 import { beastItems, beastNpcs, beastRecipes } from './beasts.js';
 import { palehytheItems, palehytheNodes, palehytheNpcs, palehytheRecipes } from './palehythe.js';
 import { wareItems, wareRecipes } from './wares.js';
+import { JEWEL_DROPS, jewelItems, jewelRecipes } from './jewels.js';
 
 type In<T extends z.ZodTypeAny> = z.input<T>;
 
@@ -69,6 +70,8 @@ const base: In<typeof Item>[] = [
   { key: 'needle', name: 'Needle and thread', value: 6, tool: { kind: 'needle', tier: 0 } },
   { key: 'chisel', name: 'Carving chisel', value: 8, tool: { kind: 'chisel', tier: 0 } },
   { key: 'tongs', name: 'Forge tongs', value: 8, tool: { kind: 'tongs', tier: 0 } },
+  { key: 'neck_mould', name: 'Necklace mould', value: 10, tool: { kind: 'neck_mould', tier: 0 } },
+  { key: 'ring_mould', name: 'Ring mould', value: 10, tool: { kind: 'ring_mould', tier: 0 } },
   { key: 'sickle', name: 'Farming sickle', value: 8, tool: { kind: 'sickle', tier: 0 } },
   { key: 'wardenfire_blade', name: 'Wardenfire blade', value: 1500, tradeable: false, look: { family: 'metal', material: 'cobalt', tier: 5, piece: 'longsword' }, equip: { slot: 'weapon', requires: [{ skill: 'attack', level: 35 }, { skill: 'strength', level: 35 }], accuracy: 18, strength: 16, speedTicks: 4, weaponType: 'shortsword' } },
   { key: 'wardenfire_shield', name: 'Wardenfire shield', value: 1400, look: { family: 'metal', material: 'cobalt', tier: 5, piece: 'offhand', heavy: true }, equip: { slot: 'offhand', requires: [{ skill: 'defence', level: 35 }], defence: 12, magicDefence: 6 } },
@@ -117,7 +120,7 @@ const fair: In<typeof Item>[] = [
 ];
 
 
-export const items: In<typeof Item>[] = [...palehytheItems, ...base, ...gearItems, ...rodItems, ...fishItems, ...errandGoods, ...revel, ...fair, ...magicItems, ...herbItems, ...brewItems, ...sanctumItems, ...wardenItems, ...expansionItems, ...beastItems, ...wareItems];
+export const items: In<typeof Item>[] = [...palehytheItems, ...base, ...gearItems, ...rodItems, ...fishItems, ...errandGoods, ...revel, ...fair, ...magicItems, ...herbItems, ...brewItems, ...sanctumItems, ...wardenItems, ...expansionItems, ...beastItems, ...wareItems, ...jewelItems];
 
 /** A creature from its level: hitpoints, attack and defence grow with level. */
 const beast = (key: string, name: string, lvl: number, aggressive: boolean, drops: In<typeof Npc>['drops'], speed = 5, extra: Partial<In<typeof Npc>> = {}): In<typeof Npc> => ({
@@ -191,6 +194,8 @@ export const npcs: In<typeof Npc>[] = withMeat([
   ...beastNpcs,
   ...palehytheNpcs,
 ]);
+/* the few pieces of jewellery that only a creature gives up (jewels.ts) */
+for (const d of JEWEL_DROPS) npcs.find((n) => n.key === d.npc)!.drops!.push({ item: d.item, chance: d.chance, min: 1, max: 1 });
 
 const TREE_XP = [25, 38, 60, 85, 115, 150, 190, 250];
 export const nodes: In<typeof ResourceNode>[] = [
@@ -264,6 +269,7 @@ export const recipes: In<typeof Recipe>[] = [
   ...pestleRecipes,
   ...expansionRecipes, ...expansionSowing, ...palehytheRecipes,
   ...wareRecipes,
+  ...jewelRecipes,
 ];
 
 /** Crops for the Farming skill: sow the seed in a patch, wait, harvest. Times are real minutes — farming is the slow skill. */
@@ -324,7 +330,7 @@ export const shops: In<typeof Shop>[] = [
   { key: 'general_store', name: 'General store', buyRate: BALANCE.storeBuyRate, stock: [
     { item: 'tinderbox', price: 5 }, { item: 'small_net', price: 10 }, { item: 'fishing_rod', price: 40 }, { item: 'hammer', price: 15 },
     { item: 'fletching_knife', price: 15 }, { item: 'needle', price: 12 }, { item: 'tallow', price: 8 }, { item: 'tin_axe', price: 30 }, { item: 'tin_pickaxe', price: 30 }, { item: 'tin_harpoon', price: 40 },
-    { item: 'chisel', price: 12 }, { item: 'tongs', price: 15 }, { item: 'sickle', price: 15 }, { item: 'minnow', price: 8 }, { item: 'pike', price: 28 },
+    { item: 'chisel', price: 12 }, { item: 'neck_mould', price: 15 }, { item: 'ring_mould', price: 15 }, { item: 'worn_wayfarer_cloak', price: 40 }, { item: 'tongs', price: 15 }, { item: 'sickle', price: 15 }, { item: 'minnow', price: 8 }, { item: 'pike', price: 28 },
     { item: 'tin_shortsword', price: 60 }, { item: 'tin_dagger', price: 40 }, { item: 'ash_shortbow', price: 60 }, { item: 'ash_staff', price: 60 },
     { item: 'tin_arrows', price: 3 }, { item: 'tin_bolts', price: 4 },
     { item: 'potato_seed', price: 10 }, { item: 'cabbage_seed', price: 18 }, { item: 'sweetcorn_seed', price: 30 }, { item: 'pumpkin_seed', price: 55 }, { item: 'moonberry_seed', price: 110 },

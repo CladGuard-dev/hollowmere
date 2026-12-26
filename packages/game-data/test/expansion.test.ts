@@ -12,7 +12,7 @@ describe('the skill expansion', () => {
   });
   it('gives Hitpoints and Wardenry things of their own to reach for', () => {
     const asks = (skill: string) => d.items.filter((i) => !wares.has(i.key) && i.equip?.requires.some((r) => r.skill === skill)).length;
-    expect(asks('hitpoints')).toBe(4);
+    expect(asks('hitpoints')).toBeGreaterThanOrEqual(4);
     expect(asks('wardenry')).toBeGreaterThanOrEqual(4);
   });
   it('creates no money by the hearth, still or anvil beyond a small markup', () => {

@@ -79,6 +79,8 @@ export interface Monster {
   /** Set by the Relicblades: stunned, or its guard broken, until these ticks. */
   stunUntil?: number;
   sunderUntil?: number;
+  /** Drops of damage still to come from a bleeding torc. */
+  bleed?: { left: number; at: number } | undefined;
   damage: Map<number, number>;
   /** Who has already held their blow for this beast's Tame Window (engine/beasts.ts). */
   held?: Set<number>;
@@ -302,6 +304,10 @@ export class Combat {
   }
   /** How this player attacks right now, from their weapon, worn bonuses and levels. */
   profile(p: PlayerState, style: Style = 'attack'): AttackProfile {
+    const a = this.bare(p, style);
+    return this.gp.has(this.gp.data.get(p.id)!, 'fury') ? { ...a, maxHit: Math.round(a.maxHit * 1.08) } : a;
+  }
+  private bare(p: PlayerState, style: Style): AttackProfile {
     const d = this.gp.data.get(p.id)!;
     const lv = (k: string) => levelForXp(d.xp[k] ?? 0);
     const boost = (e: Parameters<Gameplay['boost']>[1]) => this.gp.boost(p.id, e);
@@ -448,7 +454,7 @@ export class Combat {
       const d = this.gp.data.get(p.id);
       if (!f || !d) continue;
       if (now >= f.regenAt) {
-        f.regenAt = now + (this.gp.atPeace(d) && (this.gp.has(d, 'mend') || this.gp.boost(p.id, 'mending')) ? HP_REGEN_TICKS / 2 : HP_REGEN_TICKS);
+        f.regenAt = now + (this.gp.atPeace(d) && (this.gp.has(d, 'mend') || this.gp.boost(p.id, 'mending') || (this.gp.has(d, 'hearth_warmth') && this.gp.byFire(p))) ? HP_REGEN_TICKS / 2 : HP_REGEN_TICKS);
         const max = levelForXp(d.xp.hitpoints ?? 0);
         if (d.hp < max) {
           d.hp++;
@@ -482,6 +488,7 @@ export class Combat {
     this.engaged.delete(m);
     m.stunUntil = 0;
     m.sunderUntil = 0;
+    m.bleed = undefined;
     m.target = null;
     m.hp = m.def.hitpoints;
     this.calm(m);
@@ -506,7 +513,25 @@ export class Combat {
     this.reset(m);
   }
 
+  /** Dressed or ringed as one of a Sanctum faction's own, so its zealots do not start on you. */
+  private guised(d: PlayerData, key: string) {
+    const faction = key === 'solari_zealot' ? 'sun_guise' : key === 'umbral_zealot' ? 'shadow_guise' : key === 'tempest_zealot' ? 'storm_guise' : null;
+    return !!faction && (this.gp.has(d, faction) || this.gp.has(d, 'all_guise'));
+  }
+  /** Damage from jewellery: it gives no XP and no claim on the kill, and never finishes a beast by itself. */
+  private nick(m: Monster, dmg: number) {
+    const n = Math.min(m.hp - 1, dmg);
+    if (n <= 0) return false;
+    m.hp -= n;
+    this.hits.push([0, m.id, n, m.hp, m.x, m.y]);
+    return true;
+  }
+
   private monsterTick(m: Monster) {
+    if (m.bleed && this.engine.tick >= m.bleed.at) {
+      this.nick(m, 1);
+      m.bleed = --m.bleed.left > 0 ? { left: m.bleed.left, at: this.engine.tick + 2 } : undefined;
+    }
     const target = m.target === null ? undefined : this.engine.players.get(m.target);
     if (m.target !== null && !target) this.giveUp(m, m.target);
     if (!target) {
@@ -516,7 +541,7 @@ export class Combat {
         for (const p of this.engine.playersWithin(m.x, m.y, AGGRO_RANGE)) {
           const d = this.gp.data.get(p.id);
           const unseen = d && this.combatLevel(d.xp) > m.def.combatLevel && this.gp.has(d, 'unseen');
-          if (d && !unseen && this.combatLevel(d.xp) < m.def.combatLevel * 2 && !this.gp.beasts?.slipsPast(p, m)) {
+          if (d && !unseen && !this.guised(d, m.def.key) && this.combatLevel(d.xp) < m.def.combatLevel * 2 && !this.gp.beasts?.slipsPast(p, m)) {
             this.engage(m, p.id);
             m.timer = 1;
             return;
@@ -576,7 +601,7 @@ export class Combat {
         m.warned = undefined;
         // The warned blow lands on the marked ground. Still on it: a narrow blow takes twice the hardest ordinary
         // hit, a wide one half as much again. Gone: nothing.
-        const braced = Math.max(this.gp.boost(p.id, 'braced'), this.gp.has(d, 'braced_wall') ? 30 : 0);
+        const braced = Math.max(this.gp.boost(p.id, 'braced'), this.gp.has(d, 'braced_wall') ? 30 : this.gp.has(d, 'steady') ? 10 : 0);
         if (warned.tiles.some(([x, y]) => p.x === x && p.y === y)) this.damagePlayer(p, Math.round(m.def.maxHit * (warned.wide ? 1.5 : 2) * (1 - braced / 100)), m.id, null);
         else this.gp.say(p, `${m.def.name} strikes ${warned.wide ? 'the ground all about where' : 'the ground where'} you stood.`, 'good');
         return;
@@ -584,7 +609,11 @@ export class Combat {
       m.swung = (m.swung ?? 0) + 1;
       if (m.swung > (m.enraged ? Math.max(2, m.def.slam - 1) : m.def.slam)) this.windUp(m, p);
     }
-    this.damagePlayer(p, this.roll1(a, this.playerDefence(p.id, a.style), d.hp), m.id, null);
+    const taken = this.gp.has(d, 'turn_aside') && this.rand() < 0.1 ? 0 : this.roll1(a, this.playerDefence(p.id, a.style), d.hp);
+    this.damagePlayer(p, taken, m.id, null);
+    if (taken <= 0 || !this.gp.atPeace(d)) return;
+    if (a.style === 'melee' && this.gp.has(d, 'thornback') && this.nick(m, Math.max(1, Math.round(taken * 0.1)))) this.gp.thorned(p, d);
+    if (this.gp.has(d, 'thorns') && this.rand() < 0.15) this.nick(m, 2);
   }
 
   /** Marks the ground a warned blow will fall on, and gives the whole of an ordinary attack to get off it. */
@@ -636,6 +665,7 @@ export class Combat {
     if (dmg > 0) this.gp.beasts?.dismount(p, 'You are knocked from the saddle.');
     const d = this.gp.data.get(p.id);
     if (!d) return;
+    if (dmg > 0 && this.gp.has(d, 'fury')) dmg = Math.min(d.hp, Math.round(dmg * 1.12));
     dmg = this.gp.magic?.absorb(p.id, dmg) ?? dmg;
     d.hp -= dmg;
     this.hits.push([1, p.id, dmg, d.hp, p.x, p.y]);
@@ -681,7 +711,9 @@ export class Combat {
     if (a.needsAmmo) {
       if (!a.ammoItem) { f.target = null; return this.gp.say(p, `You have no ${a.needsAmmo === 'bolt' ? 'bolts' : 'arrows'} for your weapon.`, 'bad'); }
       // PvE only: the other call, against a player, always spends the shot
-      if (!(this.gp.has(d, 'keen_quiver') && this.rand() < 0.2)) this.gp.consumeAmmo(p, d, a.ammoItem);
+      /* the best reclaim worn counts; they never add up */
+      const back = this.gp.has(d, 'keen_quiver') ? 0.2 : this.gp.has(d, 'reclaim_15') || this.gp.has(d, 'aether_quiver') ? 0.15 : this.gp.has(d, 'reclaim_10') || this.gp.has(d, 'arrow_luck') ? 0.1 : 0;
+      if (!(back && this.rand() < back)) this.gp.consumeAmmo(p, d, a.ammoItem);
     }
     const cast = a.style === 'magic' ? this.gp.magic?.cast(p, d, a) ?? null : null;
     let atk = cast ? { ...cast.profile, accuracy: this.gp.magic!.accuracy(cast, m) } : a;
@@ -691,6 +723,14 @@ export class Combat {
     if (this.gp.has(d, 'mercy') && m.hp < m.def.hitpoints / 4) atk = { ...atk, accuracy: atk.accuracy * 1.15 };
     if (atk.maxHit && this.gp.has(d, 'grave_blow') && m.def.slam) atk = { ...atk, maxHit: atk.maxHit + 2 };
     if (atk.maxHit && this.gp.has(d, 'hooked') && this.gp.wardenry?.onWarrant(p.id, m.def.key)) atk = { ...atk, maxHit: atk.maxHit + 1 };
+    const max = levelForXp(d.xp.hitpoints ?? 0);
+    const aim = (this.gp.has(d, 'first_strike') && m.hp === m.def.hitpoints ? 1.12 : 1) * (this.gp.has(d, 'last_stand') && d.hp < max / 3 ? 1.15 : 1)
+      * (this.gp.has(d, 'giant_slayer') && m.def.combatLevel > this.combatLevel(d.xp) ? 1.12 : 1) * (atk.style === 'ranged' && this.gp.has(d, 'marksman') && this.cheb(p.x, p.y, m.x, m.y) >= 4 ? 1.12 : 1);
+    if (aim !== 1) atk = { ...atk, accuracy: atk.accuracy * aim };
+    if (atk.maxHit && this.gp.has(d, 'red_oath') && d.hp < max / 2) atk = { ...atk, maxHit: atk.maxHit + 1 };
+    if (atk.maxHit && this.gp.has(d, 'finisher') && m.hp < m.def.hitpoints / 4) atk = { ...atk, maxHit: atk.maxHit + 2 };
+    if (atk.maxHit && this.gp.has(d, 'wardens_edge') && this.gp.wardenry?.onWarrant(p.id, m.def.key)) atk = { ...atk, maxHit: Math.round(atk.maxHit * 1.1) };
+    if (atk.style === 'magic' && this.gp.has(d, 'hollow_eye')) atk = { ...atk, pierce: 1 - (1 - atk.pierce) * 0.9 };
     if (cast) f.timer = atk.speed;
     if (m.def.slam && m.target === p.id) this.read(m, p, atk.style);
     if (atk.shot) this.shots.push({ from: [1, p.id], to: [0, m.id], look: atk.shot, x: p.x, y: p.y });
@@ -720,6 +760,8 @@ export class Combat {
     }
     if (m.hp <= 0) return this.kill(m);
     if (dmg > 0) (this.gp.beasts?.wounded(m), this.gp.beasts?.stagger(p.id, m));
+    if (dmg > 0 && !m.bleed && this.gp.has(d, 'bleed') && this.rand() < 0.1) m.bleed = { left: 3, at: this.engine.tick + 2 };
+    if (dmg > 0 && m.def.slam && m.swung && this.gp.has(d, 'slam_delay') && this.rand() < 0.15) m.swung--;
     // the last quarter of a boss: quicker, harder, and its warned blows come sooner
     if (m.def.slam && !m.enraged && m.hp <= m.def.hitpoints / 4) {
       m.enraged = true;
@@ -807,7 +849,7 @@ export class Combat {
     this.calm(m);
     const winner = this.engine.players.get(best);
     if (!winner) return;
-    const heal = this.gp.boost(winner.id, 'bloodlust'), wd = this.gp.data.get(winner.id);
+    const wd = this.gp.data.get(winner.id), heal = this.gp.boost(winner.id, 'bloodlust') + (wd && this.gp.has(wd, 'blood_price') ? 1 : 0);
     if (heal && wd && wd.hp > 0 && this.gp.atPeace(wd)) {
       const max = levelForXp(wd.xp.hitpoints ?? 0);
       wd.hp = Math.max(wd.hp, Math.min(max, wd.hp + heal));
@@ -816,7 +858,7 @@ export class Combat {
     this.gp.say(winner, `You defeat the ${m.def.name.toLowerCase()}.`, 'good');
     this.gp.onKill(winner, m);
     if (m.summoned && !m.summoned.drops) return;
-    for (let n = this.gp.events?.dropRolls() ?? 1; n > 0; n--) for (const drop of m.def.drops) if (this.rand() < drop.chance) this.gp.spawnGround(drop.item, this.roll(drop.min, drop.max), m.x, m.y, winner.id);
+    for (let n = this.gp.events?.dropRolls() ?? 1; n > 0; n--) for (const drop of m.def.drops) if (this.rand() < drop.chance) this.gp.spawnGround(drop.item, drop.item === 'coins' ? this.gp.coins(winner, this.roll(drop.min, drop.max)) : this.roll(drop.min, drop.max), m.x, m.y, winner.id);
     this.gp.sanctum?.spoils(m, winner);
     this.gp.beasts?.spoils(m, winner);
   }

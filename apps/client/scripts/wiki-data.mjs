@@ -169,7 +169,7 @@ export function wikiData() {
   source('hearthstone', 'Inns', 'Bought with Favour from an innkeeper');
 
   const STAT = { accuracy: 'Accuracy', strength: 'Strength', defence: 'Defence', magicDefence: 'Magic defence', rangedAccuracy: 'Ranged accuracy', rangedStrength: 'Ranged strength', magicAccuracy: 'Magic accuracy', magicDamage: 'Magic damage' };
-  const SLOT = { weapon: 'Weapon', head: 'Head', body: 'Body', legs: 'Legs', hands: 'Hands', feet: 'Feet', offhand: 'Shield hand', back: 'Back' };
+  const SLOT = { weapon: 'Weapon', head: 'Head', body: 'Body', legs: 'Legs', hands: 'Hands', feet: 'Feet', offhand: 'Shield hand', back: 'Back', neck: 'Necklace', ring: 'Ring' };
   const groupOf = (i) => (i.equip?.slot === 'weapon' ? 'Weapons' : i.equip ? 'Armour and clothing' : i.ammo ? 'Ammunition' : i.tool ? 'Tools' : i.potion || /_(draught|salve)$/.test(i.key) ? 'Draughts' : i.heal ? 'Food' : 'Materials and other');
   const kindText = { Weapons: 'a weapon', 'Armour and clothing': 'a piece of equipment', Ammunition: 'ammunition', Tools: 'a tool', Draughts: 'a draught', Food: 'food', 'Materials and other': 'an item' };
 

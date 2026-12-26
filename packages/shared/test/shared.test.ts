@@ -61,8 +61,8 @@ describe('the Deepwild fighting rule', () => {
 });
 
 describe('the gear packet', () => {
-  const eq = ['tin_shortsword', null, null, null, null, null, null, null];
-  it('carries the eight equipment slots', () => {
+  const eq = ['tin_shortsword', ...Array<string | null>(10).fill(null)];
+  it('carries the eleven equipment slots', () => {
     expect(ServerPacket.safeParse({ t: 'gear', id: 7, eq }).success).toBe(true);
     expect(ServerPacket.safeParse({ t: 'gear', id: 7, eq: eq.slice(1) }).success).toBe(false);
     expect(ServerPacket.safeParse({ t: 'gear', id: 7, eq: [...eq.slice(1), 3] }).success).toBe(false);

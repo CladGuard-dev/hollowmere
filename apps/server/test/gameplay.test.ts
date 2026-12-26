@@ -711,7 +711,7 @@ describe('ground items', () => {
 describe('what other players wear', () => {
   const gearOf = (pl: { got: ServerPacket[] }, id: number) => pl.got.flatMap((x) => (x.t === 'gear' && x.id === id ? [x.eq] : []));
   const seenGone = (pl: { got: ServerPacket[] }, id: number) => pl.got.some((x) => x.t === 'tick' && x.gone.includes(id));
-  const SWORD = ['tin_shortsword', null, null, null, null, null, null, null];
+  const SWORD = ['tin_shortsword', ...Array<string | null>(10).fill(null)];
   const equip = async (pl: Awaited<ReturnType<typeof spawnPlayer>>) => {
     gp.handle(pl.p, { t: 'item', seq: 1, slot: 0, action: 'equip' });
     await gp.idle();
@@ -735,7 +735,7 @@ describe('what other players wear', () => {
     expect(gearOf(a, b.p.id)).toHaveLength(1);
     gp.handle(b.p, { t: 'unequip', seq: 2, slot: 0 });
     await gp.idle();
-    expect(gearOf(a, b.p.id).at(-1)).toEqual(Array(8).fill(null));
+    expect(gearOf(a, b.p.id).at(-1)).toEqual(Array(11).fill(null));
     expect(gearOf(away, b.p.id)).toEqual([]);
     expect(gearOf(b, b.p.id)).toEqual([]);
   });

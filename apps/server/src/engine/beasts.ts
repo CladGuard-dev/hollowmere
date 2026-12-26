@@ -142,7 +142,7 @@ export class Beasts {
   rode(p: PlayerState, tiles: number) {
     const m = this.mine.get(p.id), d = this.gp.data.get(p.id), s = this.riding(p.id);
     if (!m || !d || !s) return;
-    const spare = (1 - STAMINA.saddleSaving * Math.max(0, saddleTier(d.inv.mount[0]?.item) - 1)) * (1 - this.gp.perk(d, 'stamina') / 100);
+    const spare = (1 - STAMINA.saddleSaving * Math.max(0, saddleTier(d.inv.mount[0]?.item) - 1)) * (1 - this.gp.perk(d, 'stamina') / 100) * (this.gp.has(d, 'wild_rider') ? 0.85 : 1);
     const before = m.row.stamina;
     m.row.stamina = Math.max(0, before - tiles * STAMINA.perTile * spare * (this.harsh(s, p.x, p.y) && !this.gp.has(d, 'sure_footed') ? STAMINA.harshDrain : 1));
     m.dirty = true;

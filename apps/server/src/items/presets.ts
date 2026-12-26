@@ -1,6 +1,6 @@
-import { BANK_SLOTS, INVENTORY_SLOTS, PRESET_NAME_MAX, levelForXp } from '@hollowmere/shared';
+import { BANK_SLOTS, INVENTORY_SLOTS, PRESET_NAME_MAX, levelForXp, RENOWN_AT } from '@hollowmere/shared';
 import type { GameData } from '@hollowmere/game-data';
-import { EQUIP_SLOTS, ItemError, MAX_STACK, type Containers, type Stack } from './logic.js';
+import { EQUIP_SLOTS, UTILITY_RING, utilityRing, ItemError, MAX_STACK, type Containers, type Stack } from './logic.js';
 
 /** A saved loadout: what is worn, by equipment slot, and the pack, by pack slot. */
 export interface Preset {
@@ -26,7 +26,7 @@ export function snapshot(c: Containers, slot: number, name: string): Preset {
  * for is taken back out. What cannot be had or worn is left in the bank and listed. It only ever moves
  * items between the three containers, and throws (before anything is written) rather than half-apply.
  */
-export function applyPreset(data: GameData, c: Containers, xp: Record<string, number>, preset: Preset): Missing[] {
+export function applyPreset(data: GameData, c: Containers, xp: Record<string, number>, preset: Preset, renown = 0): Missing[] {
   const def = (key: string) => data.itemMap.get(key);
   const missing = new Map<string, Missing>();
   const miss = (item: string, qty: number, why: string) => {
@@ -80,6 +80,10 @@ export function applyPreset(data: GameData, c: Containers, xp: Record<string, nu
     if (slot === 'offhand' && twoHanded) return miss(key, 1, 'your weapon needs both hands');
     const short = e.requires.find((r) => levelForXp(xp[r.skill] ?? 0) < r.level);
     if (short) return miss(key, 1, `needs ${short.skill[0]!.toUpperCase()}${short.skill.slice(1)} ${short.level}`);
+    if (e.renown && renown < e.renown) return miss(key, 1, `needs ${e.renown} Renown`);
+    if (i === UTILITY_RING && renown < RENOWN_AT.seasoned) return miss(key, 1, `the second ring takes ${RENOWN_AT.seasoned} Renown`);
+    if (i === UTILITY_RING && c.equipment[UTILITY_RING - 1]?.item === key) return miss(key, 1, 'you cannot wear two the same');
+    if (i === UTILITY_RING && !utilityRing(e)) return miss(key, 1, 'the utility hand takes no fighting ring');
     if (!take(key, 1)) return miss(key, 1, 'not in your bank');
     c.equipment[i] = { item: key, qty: 1 };
     if (slot === 'weapon' && e.twoHanded) twoHanded = true;
