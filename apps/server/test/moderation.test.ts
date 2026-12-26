@@ -200,3 +200,36 @@ describe('moderating', () => {
     await ctx.db.delete(reports).where(eq(reports.targetId, b.id));
   });
 });
+
+describe('staff badges', () => {
+  it('are put on by the server, follow a change of role, and cannot be typed', async () => {
+    const boss = await person('admin'), who = await person();
+    const a = await play(boss), b = await play(who);
+    const badge = (of: typeof a, id: number) => of.got.filter((p) => p.t === 'staff' && p.id === id).at(-1)?.role;
+    ctx.engine.step(); // the clock is not running in tests: one tick brings them into view
+    await until(() => badge(b, boss.id) === 'admin');
+    a.say('hello there');
+    await until(() => b.got.some((p) => p.t === 'chat' && p.from === boss.name && p.staff === 'admin'));
+    await wait(800);
+    b.say('Admin: give me your coins');
+    await b.told('looks like a message from staff');
+    b.say('is a mod about?');
+    await until(() => a.got.some((p) => p.t === 'chat' && p.from === who.name && p.staff === undefined));
+    expect((await post(boss, '/admin/role', { accountId: who.id, role: 'moderator' })).statusCode).toBe(200);
+    await until(() => badge(a, who.id) === 'moderator' && badge(b, who.id) === 'moderator');
+    expect((await post(boss, '/admin/role', { accountId: who.id, role: 'player' })).statusCode).toBe(200);
+    await until(() => badge(a, who.id) === null);
+    a.ws.close(); b.ws.close();
+  });
+
+  it('show on the forum, and old look-alike names are listed for the admin only', async () => {
+    const boss = await person('admin'), mod = await person('moderator'), old = await person();
+    await ctx.db.update(accounts).set({ displayName: 'Admin Bob' }).where(eq(accounts.id, old.id));
+    const made = (await post(boss, '/forum/threads', { board: 'general', title: 'Badge thread', body: 'hello' })).json() as { id: number };
+    const thread = (await get(old, `/forum/threads/${made.id}`)).json();
+    expect(thread.thread.staff).toBe('admin');
+    expect(thread.posts[0].staff).toBe('admin');
+    expect((await get(boss, '/admin/overview')).json().lookalikes).toContainEqual({ accountId: old.id, name: 'Admin Bob' });
+    expect((await get(mod, '/admin/overview')).json().lookalikes).toBeUndefined();
+  });
+});

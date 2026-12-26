@@ -5,6 +5,7 @@
  */
 import { and, eq, gt, isNotNull, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
+import { imitatesStaff } from '@hollowmere/shared';
 import { accounts, staffSettings } from '../db/schema.js';
 import { isOffensiveName } from '../lib/language.js';
 
@@ -64,7 +65,7 @@ export function createModeration(db: Db, now: () => number = Date.now) {
     },
     /** As textRefusal, plus slow mode, which holds players back and not staff. */
     chatRefusal(accountId: number, role: string, text: string) {
-      const no = textRefusal(accountId, text);
+      const no = textRefusal(accountId, text) ?? (role === 'player' && imitatesStaff(text) ? 'That was not sent: it looks like a message from staff.' : null);
       if (no || role !== 'player' || !rules.slowSeconds) return no;
       const wait = (spoke.get(accountId) ?? 0) + rules.slowSeconds * 1000 - now();
       if (wait > 0) return `Slow mode is on. You can speak again in ${Math.ceil(wait / 1000)} seconds.`;

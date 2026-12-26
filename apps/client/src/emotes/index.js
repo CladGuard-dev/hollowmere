@@ -100,11 +100,20 @@ export function makeEmotes(env) {
     }
     place();
   }
-  /** On a narrow screen the four sit in a square: under the round button, or beside it if the chat is in the way. */
+  /** On a narrow screen the four sit in a square: under the round button, or beside it if the chat is in the way,
+      or in one row beside it where the screen is too short for a square (a small iPhone). Where an opened chat
+      reaches up to the button, both give way, so that they never lie over the chat's own buttons. */
   function place() {
+    bar.removeAttribute('data-row');
+    const chatTop = view.clientHeight - env.chat.offsetHeight - 8;
+    // held sideways the chat stands beside them, not under them
+    const covered = !!round.offsetWidth && !matchMedia('(max-height: 520px)').matches && round.offsetTop + round.offsetHeight > chatTop + 8;
+    round.classList.toggle('under', covered);
+    bar.classList.toggle('under', covered);
     if (bar.hidden || !round.offsetWidth) return bar.removeAttribute('data-beside');
-    const below = round.offsetTop + round.offsetHeight + 8 + 96;
-    bar.toggleAttribute('data-beside', below > view.clientHeight - env.chat.offsetHeight - 8);
+    const beside = round.offsetTop + round.offsetHeight + 8 + 96 > chatTop;
+    bar.toggleAttribute('data-beside', beside);
+    bar.toggleAttribute('data-row', beside && round.offsetTop + 92 > chatTop);
   }
   const watch = new ResizeObserver(() => { paintBar(); place(); });
   watch.observe(view);

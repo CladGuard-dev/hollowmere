@@ -1,8 +1,9 @@
 import type { Moderation } from '../admin/moderation.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { Socket } from 'node:net';
 import type { WebSocket } from 'ws';
 import { WORLD_VERSION, worldHash } from '@hollowmere/world';
-import { MAX_CLIENT_PACKET_BYTES, PROTOCOL_VERSION, TICK_MS, parseClientPacket, type ClientPacket, type ServerPacket } from '@hollowmere/shared';
+import { staffRole, MAX_CLIENT_PACKET_BYTES, PROTOCOL_VERSION, TICK_MS, parseClientPacket, type ClientPacket, type ServerPacket } from '@hollowmere/shared';
 import type { TokenService } from '../auth/tokens.js';
 import type { AccessCheck } from '../auth/access.js';
 import type { GameEngine } from '../engine/engine.js';
@@ -60,7 +61,23 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
       if (left) fromIp.set(ip, left);
       else fromIp.delete(ip);
     });
-    const send = (p: ServerPacket) => socket.readyState === socket.OPEN && socket.send(JSON.stringify(p));
+    // A tick has several things to say to one player. Holding the connection until the current work is
+    // done puts them in one network write instead of one each, which was the largest cost of a crowd.
+    const wire = (socket as unknown as { _socket?: Socket })._socket;
+    let held = false;
+    const release = () => {
+      held = false;
+      wire?.uncork();
+    };
+    const send = (p: ServerPacket) => {
+      if (socket.readyState !== socket.OPEN) return;
+      if (wire && !held) {
+        held = true;
+        wire.cork();
+        process.nextTick(release);
+      }
+      socket.send(JSON.stringify(p));
+    };
     const kick = (reason: string) => {
       send({ t: 'kick', reason });
       socket.close(4000, reason);
@@ -113,6 +130,7 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
         if (!open()) return;
         if (closing) return restarting();
         const p = engine.join(id, ch.name, ch.x, ch.y, ch.energy, send);
+        p.staff = staffRole(now.role); // before the next tick, so whoever sees them arrive sees the badge
         playerId = id;
         characterId = ch.characterId;
         send({ t: 'welcome', v: PROTOCOL_VERSION, tickMs: TICK_MS, playerId: id, name: ch.name, x: p.x, y: p.y, energy: p.energy, worldSeed, mode: ch.mode, role: now.role, look: ch.appearance ?? null, worldHash: worldHash(), worldVersion: WORLD_VERSION });
@@ -171,7 +189,7 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
         case 'chat': {
           const me = engine.players.get(playerId);
           if (!me) return;
-          const text = packet.text.replace(/[\u0000-\u001f]/g, '').trim();
+          const text = packet.text.replace(/[\u0000-\u001f]/g, '').replace(/\s{2,}/g, ' ').trim(); // padding could fake a new line
           if (!text) return;
           if (text.startsWith('/') && gameplay.chatCommand(me, text)) return;
           const no = moderation.chatRefusal(me.id, gameplay.data.get(me.id)?.role ?? 'player', text);
@@ -183,7 +201,7 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
           moderation.heard(me.id, me.name, packet.channel, text);
           const targets = packet.channel === 'global' ? engine.players.values() : [me, ...[...me.visible].map((o) => engine.players.get(o)!).filter(Boolean)];
           const said = maskLanguage(text);
-          for (const o of targets) o.send({ t: 'chat', from: me.name, channel: packet.channel, text: said });
+          for (const o of targets) o.send({ t: 'chat', from: me.name, channel: packet.channel, text: said, ...(me.staff ? { staff: me.staff } : {}) });
           chatLog.record(me.id, packet.channel, text); // as typed: kept briefly, in memory, as evidence for reports
           return;
         }
