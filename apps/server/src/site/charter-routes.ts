@@ -3,7 +3,9 @@ import { z } from 'zod';
 import type { TokenService } from '../auth/tokens.js';
 import { PaymentError, signedByStripe, type Payments } from '../engine/payments.js';
 
-const Buy = z.object({ product: z.enum(['charter', 'writ30', 'writ14']) });
+const From = z.enum(['game', 'site']).default('game');
+const Buy = z.object({ product: z.enum(['charter', 'writ30', 'writ14']), from: From });
+const Manage = z.object({ from: From });
 
 /** Paying for the Charter: signed-in players start a payment, and Stripe tells us, signed, what was paid. */
 export async function registerCharterRoutes(app: FastifyInstance, tokens: TokenService, payments: Payments, webhookSecret: string) {
@@ -22,9 +24,13 @@ export async function registerCharterRoutes(app: FastifyInstance, tokens: TokenS
     scope.post('/charter/checkout', { config: { rateLimit: { max: 10, timeWindow: '10 minutes' } } }, async (req) => {
       const account = await accountOf(req), body = Buy.safeParse(req.body);
       if (!body.success) throw new PaymentError(400, 'Nothing by that name is for sale.');
-      return { url: await payments.checkout(account, body.data.product) };
+      return { url: await payments.checkout(account, body.data.product, body.data.from) };
     });
-    scope.post('/charter/portal', { config: { rateLimit: { max: 10, timeWindow: '10 minutes' } } }, async (req) => ({ url: await payments.portal(await accountOf(req)) }));
+    scope.post('/charter/portal', { config: { rateLimit: { max: 10, timeWindow: '10 minutes' } } }, async (req) => {
+      const account = await accountOf(req), body = Manage.safeParse(req.body ?? {});
+      return { url: await payments.portal(account, body.success ? body.data.from : 'game') };
+    });
+    scope.get('/charter/me', { config: { rateLimit: { max: 60, timeWindow: '10 minutes' } } }, async (req) => payments.status(await accountOf(req)));
 
     // the signature is over the bytes as sent, so this one route reads them untouched
     await scope.register(async (raw) => {

@@ -148,6 +148,38 @@ try {
     check(true, `${tag}: redeeming turns a Wayfarer into a Patron on screen`);
     await shot(p, `${tag}-patron`);
     await p.context().close();
+
+    // the same account on the website's account page
+    const w = await (await browser.newContext(screen)).newPage();
+    w.setDefaultTimeout(120_000);
+    w.on('pageerror', (e) => { console.error('page error:', e.message); failed = true; });
+    await w.goto(`http://localhost:${WEB_PORT}/account`);
+    await w.fill('#s-email', `${name.toLowerCase()}@example.com`);
+    await w.fill('#s-pass', 'correct horse battery');
+    await w.click('#f-signin [type=submit]');
+    await w.waitForSelector('#charter:not([hidden])');
+    const card = () => w.textContent('#charter');
+    check(/not active/.test(await card()) && /Take up the Charter · £3\.99/.test(await card()) && /Test payments only/.test(await card()), `${tag}: the website sells the Charter, and says it is a test`);
+    check(/30-day Writ · £4\.99/.test(await card()) && /14-day Writ · £2\.79/.test(await card()) && (await card()).includes(`goes to the bank of ${name}`), `${tag}: both Writs are for sale there, naming who receives them`);
+    check(!(await w.isVisible('#ch-manage')), `${tag}: nothing to manage before paying`);
+    // Stripe's own page is stood in for: what is checked is that the button asks for the right thing and goes there
+    let asked = null;
+    await w.route('**/charter/checkout', (route) => { asked = route.request().postDataJSON(); return route.fulfill({ json: { url: `http://localhost:${WEB_PORT}/account?paid=1` } }); });
+    await shot(w, `${tag}-site-charter`);
+    await w.locator('#charter').screenshot({ path: `${OUT}/${tag}-site-charter-card.png` });
+    await w.click('#ch-join');
+    await w.waitForSelector('#paidnote:not([hidden])');
+    check(asked?.product === 'charter' && asked?.from === 'site', `${tag}: the button asks for the Charter from the website, and Stripe sends the buyer back`);
+    // a month paid, as the signed message would record it
+    const account = `(SELECT id FROM accounts WHERE display_name = '${name}')`;
+    sql(`INSERT INTO account_charter (account_id, until) VALUES (${account}, now() + interval '31 days') ON CONFLICT (account_id) DO UPDATE SET until = excluded.until`);
+    sql(`INSERT INTO charter_subscriptions (subscription, account_id, customer) VALUES ('sub_e2e_${name}', ${account}, 'cus_e2e')`);
+    await w.reload();
+    await w.waitForSelector('#ch-manage:not([hidden])');
+    check(/active until/.test(await card()) && /renews/.test(await card()) && !(await w.isVisible('#ch-join')), `${tag}: a paying account sees it is active, renews, and can cancel`);
+    check(await w.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${tag}: the account page does not spill off the side`);
+    await w.locator('#charter').screenshot({ path: `${OUT}/${tag}-site-patron-card.png` });
+    await w.context().close();
   }
 } catch (e) {
   failed = true;

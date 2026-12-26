@@ -1,23 +1,8 @@
 // The Wyrdmere Charter and Royal Writs: the screen John drew. It only shows what the server says and asks
 // for things; every rule is the server's. Nothing here appears while the Charter is switched off.
 import './charter.css';
+import { FREE, PATRON, PRICE } from './charter-copy.js';
 
-// what the server charges (shared/charter.ts PRICES)
-const PRICE = { charter: '£3.99', writ30: '£4.99', writ14: '£2.79' };
-const FREE = [
-  'Every town, and errands E00–E40',
-  'Every skill to level 75, with taming, riding and companions',
-  'The Exchange, after 10 Renown: 3 places on the board',
-  '800 places in the bank and 1 kennel stall',
-];
-const PATRON = [
-  'The inner vaults of the Shattered Sanctum and High Warden contracts',
-  'Levels 76–99: Aether-Vane Arbalest, Voidlash, Relicblades and the Chronicle Cape',
-  'Every errand, tale and saga',
-  '8 places on the Exchange board',
-  '1,200 places in the bank and 2 more kennel stalls',
-  '1 more Wardenry block',
-];
 const WRITS = ['royal_writ_14d', 'royal_writ_30d'];
 const DAYS = { royal_writ_14d: 14, royal_writ_30d: 30 };
 

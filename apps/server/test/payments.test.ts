@@ -2,6 +2,7 @@
 import { createHmac } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { eq, inArray, sql } from 'drizzle-orm';
+import { BANK_SLOTS } from '@hollowmere/shared';
 import { loadConfig } from '../src/config.js';
 import { accounts, characters, charterPurchases, itemSlots } from '../src/db/schema.js';
 import { makeApp, startSmtp, tokenFrom, uniq } from './helpers.js';
@@ -11,6 +12,7 @@ const SECRET = 'whsec_test_only';
 const sent: { method: string; path: string; form: URLSearchParams }[] = [];
 const invoiceOf = new Map<string, string>();
 const real = globalThis.fetch;
+const PERIOD_END = 1_900_000_000, ending = new Set<string>();
 
 let ctx: Awaited<ReturnType<typeof makeApp>>;
 let smtp: Awaited<ReturnType<typeof startSmtp>>;
@@ -20,7 +22,7 @@ beforeAll(async () => {
     if (!String(input).startsWith('https://api.stripe.com/')) return real(input, init);
     const url = new URL(String(input)), path = url.pathname.slice(4);
     sent.push({ method: init?.method ?? 'GET', path, form: new URLSearchParams(String(init?.body ?? '')) });
-    const body = path === 'invoice_payments' ? { data: invoiceOf.has(url.searchParams.get('payment[payment_intent]')!) ? [{ invoice: invoiceOf.get(url.searchParams.get('payment[payment_intent]')!) }] : [] } : { url: 'https://checkout.stripe.test/go' };
+    const body = path.startsWith('subscriptions/') && (init?.method ?? 'GET') === 'GET' ? { items: { data: [{ current_period_end: PERIOD_END }] }, cancel_at_period_end: ending.has(path.slice(14)) } : path === 'invoice_payments' ? { data: invoiceOf.has(url.searchParams.get('payment[payment_intent]')!) ? [{ invoice: invoiceOf.get(url.searchParams.get('payment[payment_intent]')!) }] : [] } : { url: 'https://checkout.stripe.test/go' };
     return new Response(JSON.stringify(body), { status: 200 });
   });
   smtp = await startSmtp();
@@ -100,6 +102,17 @@ describe('paying for the Charter', () => {
     expect(await a.has('royal_writ_30d')).toBe(1);
   });
 
+  it('delivers a paid Writ to the bank even when the pack and the bank are both full', async () => {
+    const a = await account();
+    await ctx.db.delete(itemSlots).where(eq(itemSlots.characterId, a.characterId));
+    await ctx.db.insert(itemSlots).values([
+      ...Array.from({ length: 28 }, (_, slot) => ({ characterId: a.characterId, container: 'inventory' as const, slot, itemKey: 'bronze_sword', qty: 1 })),
+      ...Array.from({ length: BANK_SLOTS }, (_, slot) => ({ characterId: a.characterId, container: 'bank' as const, slot, itemKey: 'bronze_sword', qty: 1 })),
+    ]);
+    expect((await hook('checkout.session.completed', bought(a.id))).statusCode).toBe(200);
+    expect(await a.has('royal_writ_30d')).toBe(1);
+  });
+
   it('adds a month for each paid invoice, once, and refuses a second subscription', async () => {
     const a = await account(), first = invoice(a.id), start = Date.now();
     await hook('invoice.paid', first);
@@ -110,6 +123,30 @@ describe('paying for the Charter', () => {
     expect((await until(a.id)) - one).toBe(30 * DAY);
     expect((await post('/charter/checkout', { product: 'charter' }, { authorization: `Bearer ${a.token}` })).statusCode).toBe(409);
     expect((await post('/charter/portal', {}, { authorization: `Bearer ${a.token}` })).statusCode).toBe(200);
+  });
+
+  it('sends a website buyer back to the account page, and tells it where the account stands', async () => {
+    const a = await account(), auth = { authorization: `Bearer ${a.token}` };
+    const me = async () => (await ctx.app.inject({ method: 'GET', url: '/charter/me', headers: auth })).json();
+    expect((await ctx.app.inject({ method: 'GET', url: '/charter/me' })).statusCode).toBe(401);
+    expect(await me()).toEqual({ until: 0, subscribed: false, renews: null, ends: null, barred: false, character: expect.stringMatching(/^P/) });
+    await post('/charter/checkout', { product: 'charter', from: 'site' }, auth);
+    expect(sent.at(-1)!.form.get('success_url')).toMatch(/\/account\?paid=1$/);
+    expect(sent.at(-1)!.form.get('cancel_url')).toMatch(/\/account$/);
+    await post('/charter/checkout', { product: 'writ14' }, auth);
+    expect(sent.at(-1)!.form.get('success_url')).toMatch(/\/play\.html\?paid=1$/);
+    expect((await post('/charter/checkout', { product: 'charter', from: 'https://elsewhere.example' }, auth)).statusCode).toBe(400);
+
+    const inv = invoice(a.id);
+    await hook('invoice.paid', inv);
+    const paying = await me();
+    expect([paying.subscribed, paying.renews, paying.ends, paying.until > Date.now()]).toEqual([true, PERIOD_END * 1000, null, true]);
+    await post('/charter/portal', { from: 'site' }, auth);
+    expect(sent.at(-1)!.form.get('return_url')).toMatch(/\/account$/);
+    const sub = sent.filter((x) => x.path.startsWith('subscriptions/')).at(-1)!.path.slice(14);
+    ending.add(sub);
+    const cancelled = await me();
+    expect([cancelled.renews, cancelled.ends]).toEqual([null, PERIOD_END * 1000]);
   });
 
   it('takes a refunded month\'s days back', async () => {

@@ -1,6 +1,7 @@
 // Sign in, sign up and account help. Everything here goes through the game server's own /auth routes;
 // a session made here is the same refresh cookie the game resumes from.
 import './shell.js';
+import { mountCharter } from './account-charter.js';
 import { $, ApiError, api, logOut, onSession, problem, ready, session, setSession } from './api.js';
 
 const VIEWS = { signin: 'Sign in', new: 'Create account', forgot: 'Forgot password', resend: 'Confirmation email' } as const;
@@ -114,6 +115,8 @@ $('signout').onclick = async () => {
   location.hash = 'signin';
   show(true);
 };
+
+mountCharter($('charter-mount'));
 
 const RANK: Record<string, string> = { player: 'Adventurer', moderator: 'Moderator', admin: 'Administrator' };
 void ready.then(() => {

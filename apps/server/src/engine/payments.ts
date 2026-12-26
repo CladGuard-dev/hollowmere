@@ -10,6 +10,9 @@ import type { CharterService } from './charter.js';
 import type { Gameplay } from './gameplay.js';
 import type { ListingsService } from './listings.js';
 
+/** Where Stripe sends someone back to: the game, or the account page on the website. */
+export type PaidFrom = 'game' | 'site';
+
 /** Money, through Stripe. Nothing is given for anything but a signed message from Stripe saying it was paid. */
 export interface PaymentsConfig { secret: string; webhookSecret: string; origin: string }
 export class PaymentError extends Error {
@@ -51,7 +54,8 @@ export class Payments {
   }
 
   /** Where to send someone to pay. Stripe takes the card; this server never sees it. */
-  async checkout(accountId: number, product: Product): Promise<string> {
+  async checkout(accountId: number, product: Product, from: PaidFrom = 'game'): Promise<string> {
+    const back = `${this.cfg.origin}/${from === 'site' ? 'account' : 'play.html'}`;
     if (await this.barred(accountId)) throw new PaymentError(403, 'A payment on this account was returned. Write to support before buying again.');
     const sub = product === 'charter';
     if (sub && (await this.subscription(accountId))) throw new PaymentError(409, 'This account already pays for the Charter.');
@@ -65,8 +69,8 @@ export class Payments {
       client_reference_id: String(accountId),
       'metadata[account]': String(accountId),
       'metadata[product]': product,
-      success_url: `${this.cfg.origin}/play.html?paid=1`,
-      cancel_url: `${this.cfg.origin}/play.html`,
+      success_url: `${back}?paid=1`,
+      cancel_url: back,
     };
     if (sub) {
       form['line_items[0][price_data][recurring][interval]'] = 'month';
@@ -77,10 +81,31 @@ export class Payments {
   }
 
   /** Stripe's own page for changing the card or cancelling. */
-  async portal(accountId: number): Promise<string> {
+  async portal(accountId: number, from: PaidFrom = 'game'): Promise<string> {
     const sub = await this.subscription(accountId);
     if (!sub) throw new PaymentError(404, 'This account has no Charter payment to manage.');
-    return String((await this.stripe('POST', 'billing_portal/sessions', { customer: sub.customer, return_url: `${this.cfg.origin}/play.html` })).url);
+    return String((await this.stripe('POST', 'billing_portal/sessions', { customer: sub.customer, return_url: `${this.cfg.origin}/${from === 'site' ? 'account' : 'play.html'}` })).url);
+  }
+
+  /**
+   * What the account page shows. The renewal date is asked of Stripe, which is the only one that knows about a
+   * cancellation before it takes effect; if Stripe cannot be reached it is left out rather than guessed.
+   */
+  async status(accountId: number) {
+    const [sub, held, barred] = await Promise.all([this.subscription(accountId), this.charter.of(accountId), this.barred(accountId)]);
+    let renews: number | null = null, ends: number | null = null;
+    if (sub) {
+      try {
+        const s = await this.stripe('GET', `subscriptions/${sub.subscription}`);
+        const period = Number(s.items?.data?.[0]?.current_period_end ?? s.current_period_end) || 0;
+        if (s.cancel_at || s.cancel_at_period_end) ends = (Number(s.cancel_at) || period) * 1000 || null;
+        else renews = period * 1000 || null;
+      } catch (err) {
+        if (!(err instanceof PaymentError) && !(err instanceof Error && /abort|timeout|fetch/i.test(`${err.name} ${err.message}`))) throw err;
+      }
+    }
+    const [ch] = await this.db.select({ name: characters.name }).from(characters).where(eq(characters.accountId, accountId));
+    return { until: held.until, subscribed: !!sub, renews, ends, barred, character: ch?.name ?? null };
   }
 
   async subscription(accountId: number) {
@@ -120,7 +145,7 @@ export class Payments {
     const item = WRIT[product], ref = String(s.id);
     const twice = new Error('already delivered');
     try {
-      await this.items.mutate(ch.id, (c) => stow(this.gp, c, item), 'writ_bought', async (tx) => {
+      await this.items.mutate(ch.id, (c) => stow(c, item), 'writ_bought', async (tx) => {
         const first = await tx.insert(charterPurchases).values({ ref, accountId: account, product, days: writOf(item)!.durationDays, paymentIntent: s.payment_intent ? String(s.payment_intent) : null }).onConflictDoNothing().returning({ ref: charterPurchases.ref });
         if (!first.length) throw twice;
         await audit(tx, 'writ.bought', { actor: account, target: String(ch.id), data: { item, ref } });
@@ -241,12 +266,14 @@ export class Payments {
   }
 }
 
-/** Into the bank, or the pack if the bank has no room. */
-export function stow(gp: Gameplay, c: L.Containers, item: string) {
-  L.addToInventory(gp.gameData, c, item, 1);
-  try {
-    L.deposit(gp.gameData, c, c.inventory.findIndex((s) => s?.item === item), 1);
-  } catch (err) {
-    if (!(err instanceof L.ItemError)) throw err;
-  }
+/**
+ * Something paid for goes to the bank, and always fits: a full pack or a full bank must never leave a buyer with
+ * nothing. A full bank holds it one place over, as it already does for a Patron whose Charter has run out.
+ */
+export function stow(c: L.Containers, item: string) {
+  const held = c.bank.find((s) => s?.item === item);
+  if (held) return void (held.qty += 1);
+  const gap = c.bank.indexOf(null);
+  if (gap >= 0) c.bank[gap] = { item, qty: 1 };
+  else c.bank.push({ item, qty: 1 });
 }
