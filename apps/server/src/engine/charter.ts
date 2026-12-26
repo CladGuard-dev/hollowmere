@@ -9,6 +9,8 @@ export interface CharterService {
   of(accountId: number): Promise<Entitlement>;
   /** Adds days, in one transaction with the record of why. False if this `ref` was already spent. */
   grant(accountId: number, days: number, source: 'payment' | 'writ' | 'staff', ref: string, tx?: Tx): Promise<boolean>;
+  /** Takes days back after a payment is returned. Never earlier than now: what was enjoyed is not undone. */
+  revoke(accountId: number, days: number, tx: Tx): Promise<void>;
 }
 
 export function createCharterService(db: Db): CharterService {
@@ -30,6 +32,12 @@ export function createCharterService(db: Db): CharterService {
       };
       return outer ? work(outer) : db.transaction(work);
     },
+    async revoke(accountId, days, tx) {
+      const [row] = await tx.select().from(accountCharter).where(eq(accountCharter.accountId, accountId)).for('update');
+      const until = row?.until?.getTime() ?? 0, now = Date.now();
+      if (until <= now) return;
+      await tx.update(accountCharter).set({ until: new Date(Math.max(now, until - days * 86_400_000)) }).where(eq(accountCharter.accountId, accountId));
+    },
   };
 }
 
@@ -42,6 +50,9 @@ export function createMemoryCharter(): CharterService {
       spent.add(ref);
       held.set(accountId, extendedUntil(held.get(accountId) ?? 0, days));
       return true;
+    },
+    async revoke(accountId, days) {
+      held.set(accountId, Math.max(Date.now(), (held.get(accountId) ?? 0) - days * 86_400_000));
     },
   };
 }

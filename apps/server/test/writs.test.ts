@@ -5,7 +5,7 @@ import { RENOWN_BY_TIER, loadGameData } from '@hollowmere/game-data';
 import { RUN_ENERGY_MAX, waxSealFee, type ServerPacket } from '@hollowmere/shared';
 import { World } from '@hollowmere/world';
 import { createDb } from '../src/db/client.js';
-import { accounts, characterDeeds, characters, itemSlots } from '../src/db/schema.js';
+import { accounts, auditLog, characterDeeds, characters, itemSlots } from '../src/db/schema.js';
 import { createCharterService } from '../src/engine/charter.js';
 import { createDeedService } from '../src/engine/deeds.js';
 import { GameEngine } from '../src/engine/engine.js';
@@ -112,6 +112,15 @@ describe('Royal Writs', () => {
     await buyer.h({ t: 'market', action: 'buy', id: listing!.id });
     expect([await buyer.has('royal_writ_30d'), await buyer.has('coins')]).toEqual([1, 10_000]);
     expect(await listings.pendingOf(seller.d.characterId)).toBe(45_000);
+  });
+
+  it('writes down, for staff, a pair who pass both a Writ and coins', async () => {
+    const a = await play({ renown: 10, pack: [['royal_writ_30d', 1]] }), b = await play({ renown: 10 });
+    await a.h({ t: 'writ', action: 'gift', slot: 0, to: b.name });
+    const flags = async () => (await db.select().from(auditLog).where(eq(auditLog.action, 'writ.gift_and_coins'))).filter((r) => r.target!.split(':').includes(String(a.d.characterId))).length;
+    expect(await flags()).toBe(0);
+    await gp.writs!.noteCoinTrade(a.d.characterId, b.d.characterId, [], [{ item: 'coins', qty: 9000 }]);
+    expect(await flags()).toBe(1);
   });
 
   it('cannot be dropped', async () => {

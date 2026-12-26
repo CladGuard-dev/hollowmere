@@ -33,6 +33,9 @@ const Env = z.object({
   AI_DAILY_CALLS: z.coerce.number().int().min(0).default(500),
   /** The Wyrdmere Charter. 'off' leaves every account with everything. The first start with it 'on' notes what each account keeps. */
   CHARTER: z.enum(['off', 'on']).default('off'),
+  /** Stripe's TEST keys, set as secrets and never committed. A live key stops the server: no real money is taken. */
+  STRIPE_SECRET_KEY: z.string().default('').transform((s) => s.trim()).refine((s) => !s || /^(sk|rk)_test_/.test(s), 'only a Stripe test key (sk_test_…) is accepted'),
+  STRIPE_WEBHOOK_SECRET: z.string().default('').transform((s) => s.trim()),
 });
 export type Config = z.infer<typeof Env>;
 

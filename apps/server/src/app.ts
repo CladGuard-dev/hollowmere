@@ -43,6 +43,8 @@ import { createQuestService } from './engine/quests.js';
 import { createStandingService, openGate } from './engine/standing.js';
 import { createCharterService, openCharter } from './engine/charter.js';
 import { Writs } from './engine/writs.js';
+import { Payments } from './engine/payments.js';
+import { registerCharterRoutes } from './site/charter-routes.js';
 import { createDeedService } from './engine/deeds.js';
 import { createListingsService } from './engine/listings.js';
 import { createPrefsService } from './engine/prefs.js';
@@ -168,6 +170,9 @@ export async function buildApp(cfg: Config) {
     if (await openCharter(db, gameData)) app.log.info('the Charter is open: what each account had is noted');
     gameplay.charter = createCharterService(db);
     gameplay.writs = new Writs(gameplay, db, items, gameplay.charter);
+    if (cfg.STRIPE_SECRET_KEY && cfg.STRIPE_WEBHOOK_SECRET) {
+      gameplay.payments = new Payments({ secret: cfg.STRIPE_SECRET_KEY, webhookSecret: cfg.STRIPE_WEBHOOK_SECRET, origin: cfg.PUBLIC_ORIGIN }, db, items, gameplay.charter, createListingsService(db), gameplay);
+    }
   }
   gameplay.tradeLog = createTradeLog(db);
   // a hint on a screen is not worth refusing to start over
@@ -261,6 +266,7 @@ export async function buildApp(cfg: Config) {
   });
   registerModerationRoutes(app, { db, engine, gameplay, items, game: gameData, access, guard: staffGuard(tokens, access), moderation });
   registerEventRoutes(app, { db, game: gameData, engine, access, guard: staffGuard(tokens, access), events });
+  if (gameplay.payments) await registerCharterRoutes(app, tokens, gameplay.payments, cfg.STRIPE_WEBHOOK_SECRET);
   registerScoreRoutes(app, db, gameData.skills);
   const history = createPriceHistory(db, gameplay.market, app.log);
   registerMarketRoutes(app, db, gameplay.market, gameData);

@@ -33,6 +33,7 @@ import { checkedFilter, createMemoryPrefs, type PrefsService } from './prefs.js'
 import * as Perks from './perks.js';
 import type { CharterService } from './charter.js';
 import type { Writs } from './writs.js';
+import type { Payments } from './payments.js';
 import { createMemoryStanding, type StandingService } from './standing.js';
 import { createPace, createTax, priceCeiling, runSink } from './economy.js';
 import { applyPreset, presetName, snapshot, type Missing, type Preset } from '../items/presets.js';
@@ -69,6 +70,9 @@ export interface PlayerData {
   trusted: boolean;
   /** The account's Charter, or null while the Charter is switched off. */
   charter?: Entitlement | null;
+  /** From payments: a returned payment left this account short, and whether it pays monthly. */
+  writsBarred?: boolean;
+  subscribed?: boolean;
   danger: boolean;
   /** The Deepwild level last told to the client (0 outside). */
   zoneLevel: number;
@@ -394,12 +398,14 @@ export class Gameplay {
     if (!storyRow) await this.quests.saveStory(characterId, story);
     const d: PlayerData = { characterId, mode, role, trusted, danger: false, zoneLevel: 0, pvpAt: -TELEPORT_COMBAT_TICKS, inv, xp, hp: Math.max(1, Math.min(hp, levelForXp(xp.hitpoints ?? 0))), action: null, bankTile: null, bankPending: false, shopTile: null, shopKey: null, shopPending: false, listTile: null, listPending: false, lastTpXp: 0, patchTile: null, patchPending: false, story, tasks: taskRows, deeds: new Map(deedRows.map((r) => [r.deed, r])), inEval: false, counters, ach, belt: beltTools(this.game, prefs.belt), atSett: this.world.settlementAt(p.x, p.y)?.name ?? null, groundSeen: new Set(), chain: Promise.resolve(), leaving: false, boosts: new Map() };
     d.charter = this.charter ? await this.charter.of(p.id) : null;
+    await this.payState(p.id, d);
     this.data.set(p.id, d);
     if (this.arrival(d) && !inCourtyard(this.court, p.x, p.y)) this.engine.teleport(p.id, this.court.spawn.x, this.court.spawn.y);
     p.clevel = this.combat.combatLevel(d.xp);
     this.combat.join(p);
     if (this.modes.takeLandShift?.(characterId)) this.say(p, 'The land has shifted beneath your feet. You wake in Hollowmere, and any crops you had growing are back in your bank as seed.', 'level');
     this.sendItems(p, d);
+    this.sendCharter(p, d);
     p.send({ t: 'belt', slots: beltSlots(prefs.belt).map((s) => s.id) });
     p.send({ t: 'prefs', quickbar: prefs.quickbar, filter: prefs.filter });
     p.send({ t: 'presets', list: presets });
@@ -435,6 +441,18 @@ export class Gameplay {
     this.emotes.send(p, d);
     await this.news?.join(p, d);
   }
+  /** Money (engine/payments.ts). Unset without test keys: nothing is for sale. */
+  payments?: Payments;
+  /** Something outside the game changed what a character holds: show it, if they are here. */
+  async storesChanged(characterId: number, note: string) {
+    const there = this.present(characterId);
+    if (!there) return;
+    await this.queue(there.p, there.d, async () => {
+      there.d.inv = await this.items.load(characterId);
+      this.showStores(there.p, there.d);
+      this.say(there.p, note, 'good');
+    });
+  }
   /** Royal Writs (engine/writs.ts). Unset while the Charter is off. */
   writs?: Writs;
   /** Set when the Charter is switched on (config CHARTER). Unset, everyone has everything. */
@@ -452,7 +470,25 @@ export class Gameplay {
   /** After days are added, by whatever means: the player, if here, has them at once. */
   async charterChanged(accountId: number) {
     const d = this.data.get(accountId);
-    if (d && this.charter) d.charter = await this.charter.of(accountId);
+    if (!d || !this.charter) return;
+    d.charter = await this.charter.of(accountId);
+    await this.payState(accountId, d);
+    const p = this.engine.players.get(accountId);
+    if (p) this.sendCharter(p, d);
+  }
+  private async payState(accountId: number, d: PlayerData) {
+    if (!this.payments) return;
+    d.writsBarred = await this.payments.barred(accountId);
+    d.subscribed = !!(await this.payments.subscription(accountId));
+  }
+  private sendCharter(p: PlayerState, d: PlayerData) {
+    if (d.charter) p.send({ t: 'charter', until: d.charter.until, listingSlots: this.listingSlots(d), bankSlots: this.patron(d) ? CHARTER.bankSlots.patron : CHARTER.bankSlots.free, pay: !!this.payments, subscribed: !!d.subscribed });
+  }
+  /** Places on the Exchange board. */
+  private listingSlots(d: PlayerData) {
+    if (!d.charter) return d.trusted ? LISTING_SLOTS.trusted : LISTING_SLOTS.fresh;
+    if (!d.trusted) return CHARTER.listingSlots.free;
+    return Math.max(d.charter.kept?.places ?? 0, this.patron(d) ? CHARTER.listingSlots.patron : CHARTER.listingSlots.free);
   }
   /** The level that counts for using content: the player's own, held at what their account may use. */
   reach(d: PlayerData, skill: string) {
@@ -1029,8 +1065,7 @@ export class Gameplay {
       return this.listingTurn(d.characterId, async () => {
       const mine = await this.listings.mine(d.characterId);
       // the Charter sets its own number of places, and never past the new-account gate
-      const slots = !d.charter ? (d.trusted ? LISTING_SLOTS.trusted : LISTING_SLOTS.fresh) : !d.trusted ? CHARTER.listingSlots.free
-        : Math.max(d.charter.kept?.places ?? 0, this.patron(d) ? CHARTER.listingSlots.patron : CHARTER.listingSlots.free);
+      const slots = this.listingSlots(d);
       if (mine.length >= slots) return this.say(p, `You already have ${slots} listings on the board. Take one down first.${d.trusted ? '' : ' New arrivals get fewer places until they have made their name.'}`, 'bad');
       // One transaction: the items leave the pack and the listing appears, or neither happens.
       let moving: L.Stack | null = null;
@@ -1287,7 +1322,12 @@ export class Gameplay {
   }
   /** The 10-Renown rule for Writs: the Renown itself, not a pass from before the gate. */
   private writHeldBack(p: PlayerState, d: PlayerData, item: string) {
-    if (!writOf(item) || this.renownOf(d) >= WRIT_TRADE_RENOWN) return false;
+    if (!writOf(item)) return false;
+    if (d.writsBarred) {
+      this.say(p, 'A payment on this account was returned: you cannot deal in Writs. Write to support.', 'bad');
+      return true;
+    }
+    if (this.renownOf(d) >= WRIT_TRADE_RENOWN) return false;
     this.say(p, `Dealing in Royal Writs needs ${WRIT_TRADE_RENOWN} Renown.`, 'bad');
     return true;
   }
@@ -2027,8 +2067,8 @@ export class Gameplay {
     }
     const admin = d.role === 'admin';
     if (!admin && d.role !== 'moderator') return false;
-    const help = `Staff commands: /kick <name>, /announce <text>, ${admin ? '/give <name> <item> [qty], /setlevel <name> <skill> <level>, ' : ''}/report <name> <reason>.`;
-    if (!admin && (cmd === 'give' || cmd === 'setlevel')) { this.say(p, `Only an admin can do that. ${help}`, 'bad'); return true; }
+    const help = `Staff commands: /kick <name>, /announce <text>, ${admin ? `/give <name> <item> [qty], /setlevel <name> <skill> <level>, ${this.payments ? '/writs <name>, ' : ''}` : ''}/report <name> <reason>.`;
+    if (!admin && (cmd === 'give' || cmd === 'setlevel' || cmd === 'writs')) { this.say(p, `Only an admin can do that. ${help}`, 'bad'); return true; }
     const byName = (name?: string) => [...this.engine.players.values()].find((o) => o.name.toLowerCase() === (name ?? '').toLowerCase());
     if (cmd === 'kick') {
       const t = byName(parts[1]);
@@ -2058,6 +2098,17 @@ export class Gameplay {
         this.record(p, 'staff.give', t.id, { name: t.name, item, qty });
         this.say(p, `Gave ${qty} × ${item} to ${t.name}.`, 'good');
       }).catch((err: unknown) => this.refused(p, err)));
+      return true;
+    }
+    if (cmd === 'writs' && this.payments) {
+      const t = byName(parts[1]);
+      const td = t && this.data.get(t.id);
+      if (!t || !td) { this.say(p, 'Lift whose Writ bar? They must be online.', 'bad'); return true; }
+      this.bg(p, this.payments.lift(t.id).then(async () => {
+        await this.charterChanged(t.id);
+        this.record(p, 'staff.writs_lift', t.id, { name: t.name });
+        this.say(p, `${t.name} may deal in Writs again.`, 'good');
+      }));
       return true;
     }
     if (cmd === 'setlevel') {
@@ -2216,6 +2267,7 @@ export class Gameplay {
         return;
       }
       this.bothTrade(s, 'done');
+      if (this.writs) this.bg(a.p, this.writs.noteCoinTrade(a.d.characterId, b.d.characterId, s.offerA, s.offerB));
       for (const [{ p, d }, got] of [[a, done.a], [b, done.b]] as const) {
         d.inv = got.state;
         for (const x of got.full) this.spawnGround(x.item, x.qty, p.x, p.y, p.id, p.id);

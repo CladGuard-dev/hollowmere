@@ -429,3 +429,23 @@ export const charterLaunch = pgTable('charter_launch', {
   id: integer('id').primaryKey(),
   openedAt: timestamp('opened_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Money taken for the Charter. Kept after an account is deleted: it is the record of a sale. */
+export const charterPurchases = pgTable('charter_purchases', {
+  ref: text('ref').primaryKey(),
+  accountId: integer('account_id').notNull(),
+  product: text('product').notNull(),
+  days: integer('days').notNull(),
+  paymentIntent: text('payment_intent'),
+  status: text('status').notNull().default('paid'),
+  /** The money went back and what it bought could not be taken: no Writ dealing or buying until staff lift it. */
+  short: boolean('short').notNull().default(false),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('charter_purchases_account_idx').on(t.accountId), index('charter_purchases_intent_idx').on(t.paymentIntent)]);
+
+export const charterSubscriptions = pgTable('charter_subscriptions', {
+  subscription: text('subscription').primaryKey(),
+  accountId: integer('account_id').notNull(),
+  customer: text('customer').notNull(),
+  active: boolean('active').notNull().default(true),
+}, (t) => [index('charter_subscriptions_account_idx').on(t.accountId)]);

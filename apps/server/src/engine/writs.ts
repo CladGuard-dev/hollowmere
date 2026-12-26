@@ -54,6 +54,7 @@ export class Writs {
     const writ = item ? writOf(item) : undefined;
     if (!writ?.durationDays) return this.gp.say(p, 'Only a Royal Writ can be sent this way.', 'bad');
     if (d.mode === 'lone_hearth') return this.gp.say(p, 'A Lone Hearth sends nothing to anyone.', 'bad');
+    if (d.writsBarred) return this.gp.say(p, 'A payment on this account was returned: you cannot deal in Writs. Write to support.', 'bad');
     if (this.gp.renownOf(d) < WRIT_TRADE_RENOWN) return this.gp.say(p, `Dealing in Royal Writs needs ${WRIT_TRADE_RENOWN} Renown.`, 'bad');
     if (this.gp.tooFast(p, d, 'requests')) return;
     const [other] = await this.db.execute<{ id: number; name: string; mode: string }>(sql`select id, name, mode from characters where lower(name) = lower(${to.trim()})`);
@@ -68,6 +69,7 @@ export class Writs {
       this.stow(theirs, writ.itemId);
     }, 'writ_gift');
     await audit(this.db, 'writ.gift', { actor: p.id, target: String(otherId), data: { item: writ.itemId, from: d.characterId } });
+    await this.flagPaidGift(d.characterId, otherId);
     await this.refresh(p, d);
     this.gp.say(p, `Your ${writ.name} is sent to ${other.name}.`, 'good');
     const there = this.gp.present(otherId);
@@ -84,6 +86,31 @@ export class Writs {
     }, 'writ_craft', (tx) => audit(tx, 'writ.craft', { actor: p.id, target: String(d.characterId), data: { shards: WRIT_SHARDS } }));
     await this.refresh(p, d);
     this.gp.say(p, 'Ten shards under one seal: a Royal Writ of thirty days.', 'level');
+  }
+
+  /*
+   * A gift pays no wax seal, so two players could pass coins one way and a Writ the other. That cannot be
+   * stopped, only seen: each coin trade is written down, and a pair who do both within a week is flagged for
+   * staff. It does not catch coins that go round by a third person or by junk sold dear on the board.
+   */
+  private pair(a: number, b: number) {
+    return a < b ? `${a}:${b}` : `${b}:${a}`;
+  }
+
+  async noteCoinTrade(a: number, b: number, offerA: { item: string; qty: number }[], offerB: { item: string; qty: number }[]) {
+    const coins = (o: { item: string; qty: number }[]) => o.reduce((n, s) => n + (s.item === 'coins' ? s.qty : 0), 0);
+    const paid = { [a]: coins(offerA), [b]: coins(offerB) };
+    if (!paid[a] && !paid[b]) return;
+    await audit(this.db, 'trade.coins', { target: this.pair(a, b), data: paid });
+    await this.flagPaidGift(a, b);
+  }
+
+  private async flagPaidGift(a: number, b: number) {
+    const [hit] = await this.db.execute<{ both: boolean }>(sql`select
+      exists(select 1 from audit_log where action = 'trade.coins' and target = ${this.pair(a, b)} and at > now() - interval '7 days')
+      and exists(select 1 from audit_log where action = 'writ.gift' and at > now() - interval '7 days'
+        and ((data->>'from' = ${String(a)} and target = ${String(b)}) or (data->>'from' = ${String(b)} and target = ${String(a)}))) as both`);
+    if (hit?.both) await audit(this.db, 'writ.gift_and_coins', { target: this.pair(a, b), data: { days: 7 } });
   }
 
   /** Into the bank, or the pack if the bank has no room. */

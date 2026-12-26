@@ -1,0 +1,43 @@
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import type { TokenService } from '../auth/tokens.js';
+import { PaymentError, signedByStripe, type Payments } from '../engine/payments.js';
+
+const Buy = z.object({ product: z.enum(['charter', 'writ30', 'writ14']) });
+
+/** Paying for the Charter: signed-in players start a payment, and Stripe tells us, signed, what was paid. */
+export async function registerCharterRoutes(app: FastifyInstance, tokens: TokenService, payments: Payments, webhookSecret: string) {
+  const accountOf = async (req: FastifyRequest) => {
+    const h = req.headers.authorization;
+    const claims = h?.startsWith('Bearer ') ? await tokens.verifyAccess(h.slice(7)) : null;
+    if (!claims) throw new PaymentError(401, 'Sign in first.');
+    return Number(claims.sub);
+  };
+  await app.register(async (scope) => {
+    scope.setErrorHandler((err, req, reply) => {
+      if (err instanceof PaymentError) return reply.status(err.status).send({ error: 'charter', message: err.message });
+      req.log.error({ err }, 'charter payment failed');
+      return reply.status((err as { statusCode?: number }).statusCode ?? 500).send({ error: 'charter', message: 'That did not go through. Nothing was taken here.' });
+    });
+    scope.post('/charter/checkout', { config: { rateLimit: { max: 10, timeWindow: '10 minutes' } } }, async (req) => {
+      const account = await accountOf(req), body = Buy.safeParse(req.body);
+      if (!body.success) throw new PaymentError(400, 'Nothing by that name is for sale.');
+      return { url: await payments.checkout(account, body.data.product) };
+    });
+    scope.post('/charter/portal', { config: { rateLimit: { max: 10, timeWindow: '10 minutes' } } }, async (req) => ({ url: await payments.portal(await accountOf(req)) }));
+
+    // the signature is over the bytes as sent, so this one route reads them untouched
+    await scope.register(async (raw) => {
+      raw.removeAllContentTypeParsers();
+      raw.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => done(null, body));
+      raw.post('/charter/stripe', { bodyLimit: 256 * 1024, config: { rateLimit: false } }, async (req) => {
+        const body = String(req.body ?? '');
+        if (!signedByStripe(body, String(req.headers['stripe-signature'] ?? ''), webhookSecret)) throw new PaymentError(400, 'Not signed by Stripe.');
+        const event = JSON.parse(body) as { type: string; livemode?: boolean; data: { object: Record<string, unknown> } };
+        if (event.livemode) throw new PaymentError(400, 'Live payments are not switched on.');
+        await payments.event(event.type, event.data.object);
+        return { received: true };
+      });
+    });
+  });
+}

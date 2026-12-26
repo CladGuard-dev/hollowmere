@@ -36,7 +36,7 @@ export const ClientPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('teleport'), seq, to: z.string().min(1).max(40) }),
   z.object({ t: z.literal('unequip'), seq, slot: z.number().int().min(0).max(7) }),
   z.object({ t: z.literal('swap'), seq, from: z.number().int().min(0).max(27), to: z.number().int().min(0).max(27) }),
-  z.object({ t: z.literal('bank'), seq, action: z.enum(['open', 'deposit', 'withdraw', 'deposit_all']), slot: z.number().int().min(0).max(799).optional(), qty: z.union([z.number().int().min(1).max(2_147_483_647), z.literal('all')]).optional() }),
+  z.object({ t: z.literal('bank'), seq, action: z.enum(['open', 'deposit', 'withdraw', 'deposit_all']), slot: z.number().int().min(0).max(1199).optional(), qty: z.union([z.number().int().min(1).max(2_147_483_647), z.literal('all')]).optional() }),
   z.object({ t: z.literal('pickup'), seq, groundId: id }),
   z.object({ t: z.literal('make'), seq, recipe: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40) }),
   /** Player-to-player trading: request/accept/decline, offer a pack slot, remove an offered stack, confirm or cancel. */
@@ -134,6 +134,10 @@ export const ServerPacket = z.discriminatedUnion('t', [
   /** Full snapshot of the pack and worn items, sent after every change. */
   z.object({ t: z.literal('items'), inv: z.array(z.tuple([z.number().int(), z.string(), z.number().int()])), equip: z.array(z.tuple([z.number().int(), z.string()])) }),
   z.object({ t: z.literal('bank'), open: z.boolean().optional(), slots: z.array(z.tuple([z.number().int(), z.string(), z.number().int()])) }),
+  /** Sent only while the Charter is on. `until` is when it runs out (0: never held). */
+  z.object({ t: z.literal('charter'), until: z.number(), listingSlots: z.number().int(), bankSlots: z.number().int(),
+    /** Whether anything is for sale (test mode), and whether this account pays monthly. */
+    pay: z.boolean(), subscribed: z.boolean() }),
   /** A shop the player has opened: its stock as [item, price] pairs and the rate it buys pack items at. */
   z.object({ t: z.literal('shop'), shop: z.string(), name: z.string(), stock: z.array(z.tuple([z.string(), z.number().int()])), buyRate: z.number(),
     /** Exchange only, where prices move with each unit: the cost of ten of each stocked item, and what each pack

@@ -90,3 +90,7 @@ export const SHARD_RULES = {
   /** One shard, once, on reaching each of these Renown. */
   renown: [200, 240, 280, 320] as readonly number[],
 } as const;
+
+/** What is sold, in pence. The Charter's price is John's; the Writ prices are a suggestion until he sets them. */
+export const PRICES = { charter: 399, writ30: 499, writ14: 279 } as const;
+export type Product = keyof typeof PRICES;
