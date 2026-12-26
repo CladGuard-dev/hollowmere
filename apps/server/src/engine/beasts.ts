@@ -136,14 +136,15 @@ export class Beasts {
     const m = this.mine.get(p.id), s = this.riding(p.id);
     if (!m || !s || m.row.stamina <= 0) return null;
     // the speed is over a runner's: two tiles a tick, and the mount's share on top
-    return { tiles: 2 * (1 + s.speedBonusPercent!), mudproof: s.terrainPerk === 'BOG_STRIDER' };
+    const d = this.gp.data.get(p.id);
+    return { tiles: 2 * (1 + s.speedBonusPercent!) * (d && this.gp.has(d, 'swift_mount') ? 1.08 : 1), mudproof: s.terrainPerk === 'BOG_STRIDER' };
   }
   rode(p: PlayerState, tiles: number) {
     const m = this.mine.get(p.id), d = this.gp.data.get(p.id), s = this.riding(p.id);
     if (!m || !d || !s) return;
-    const spare = 1 - STAMINA.saddleSaving * Math.max(0, saddleTier(d.inv.mount[0]?.item) - 1);
+    const spare = (1 - STAMINA.saddleSaving * Math.max(0, saddleTier(d.inv.mount[0]?.item) - 1)) * (1 - this.gp.perk(d, 'stamina') / 100);
     const before = m.row.stamina;
-    m.row.stamina = Math.max(0, before - tiles * STAMINA.perTile * spare * (this.harsh(s, p.x, p.y) ? STAMINA.harshDrain : 1));
+    m.row.stamina = Math.max(0, before - tiles * STAMINA.perTile * spare * (this.harsh(s, p.x, p.y) && !this.gp.has(d, 'sure_footed') ? STAMINA.harshDrain : 1));
     m.dirty = true;
     if (before > 0 && m.row.stamina === 0) this.gp.say(p, 'Your mount is spent. Rest it by a fire or a well, or eat.', 'bad');
     m.ridden += tiles;
@@ -186,6 +187,37 @@ export class Beasts {
     const t = this.engine.world.tile(p.x, p.y);
     return t === TILE.ROAD || t === TILE.PATH || t === TILE.BRIDGE || t === TILE.PAVING;
   }
+  private calming(d: PlayerData) {
+    let best: { item: string; bonus: number } | null = null;
+    for (const s of d.inv.inventory) {
+      if (!s) continue;
+      const bonus = s.item === CALMING_ITEM ? TAME.calmBonus : this.game.itemMap.get(s.item)?.calm ?? 0;
+      if (bonus > (best?.bonus ?? 0)) best = { item: s.item, bonus };
+    }
+    return best;
+  }
+
+  /** Why mount feed would be wasted now, or null. */
+  cannotFeed(p: PlayerState) {
+    const m = this.mine.get(p.id);
+    if (!m || !this.species(m, m.row.mount)) return 'You have no mount to feed.';
+    return m.row.stamina >= STAMINA.max ? 'Your mount is not tired.' : null;
+  }
+  feed(p: PlayerState, d: PlayerData, stamina: number) {
+    const m = this.mine.get(p.id);
+    if (!m) return;
+    m.row.stamina = Math.min(STAMINA.max, m.row.stamina + stamina);
+    m.dirty = true;
+    this.send(p, d);
+  }
+  cannotTreat(p: PlayerState) {
+    const s = this.follower(p.id);
+    return !s ? 'You need your companion at your side for that.' : s.companionRole === 'PRESTIGE' ? 'A mote does not eat.' : null;
+  }
+  treat(p: PlayerState, d: PlayerData, xp: number) {
+    this.assisted(p, d, xp * (this.gp.has(d, 'rich_treats') ? 1.5 : 1));
+  }
+
   /** A meal puts heart back into the mount too. */
   ate(p: PlayerState) {
     const m = this.mine.get(p.id), d = this.gp.data.get(p.id);
@@ -218,8 +250,10 @@ export class Beasts {
   wounded(m: Monster) {
     const s = this.wild(m);
     if (!s || m.hp <= 0 || m.hp > m.def.hitpoints * s.tameHpThreshold || this.windows.has(m.id) || this.spent.has(m.id)) return;
-    this.windows.set(m.id, { until: this.engine.tick + TAME.windowTicks });
-    this.tell(m, TAME.windowTicks);
+    const patient = [...m.damage.keys()].some((id) => { const d = this.gp.data.get(id); return !!d && this.gp.has(d, 'long_window'); });
+    const ticks = patient ? Math.round(TAME.windowTicks * 1.5) : TAME.windowTicks;
+    this.windows.set(m.id, { until: this.engine.tick + ticks });
+    this.tell(m, ticks);
   }
   private tell(m: Monster, ticks: number, caught = false) {
     for (const p of this.engine.playersWithin(m.x, m.y, 20)) p.send({ t: 'tamewindow', npc: m.id, ticks, caught });
@@ -248,7 +282,7 @@ export class Beasts {
     if (this.level(d, 'taming') < s.tamingLevelReq) return this.gp.say(p, `You need Taming level ${s.tamingLevelReq} to tame the ${s.name}.`, 'bad');
     if (beast.hp > beast.def.hitpoints * s.tameHpThreshold) return this.gp.say(p, 'It is still too strong. Wear it down first.', 'bad');
     if (!this.windows.has(beast.id)) return this.gp.say(p, 'The moment has passed. It will not be taken now.', 'bad');
-    if (Math.max(Math.abs(beast.x - p.x), Math.abs(beast.y - p.y)) > TAME.range) return this.gp.say(p, 'Get closer to throw.', 'bad');
+    if (Math.max(Math.abs(beast.x - p.x), Math.abs(beast.y - p.y)) > TAME.range + (this.gp.has(d, 'far_throw') ? 2 : 0)) return this.gp.say(p, 'Get closer to throw.', 'bad');
     const mine = beast.damage.get(p.id) ?? 0;
     if (!mine || [...beast.damage].some(([id, dmg]) => id !== p.id && dmg > mine)) return this.gp.say(p, 'Someone else has the better claim on it.', 'bad');
     const tether = this.tetherFor(d, s);
@@ -256,15 +290,18 @@ export class Beasts {
       const need = TETHERS.find((t) => t.tier >= s.tier)!;
       return this.gp.say(p, `You need a ${need.name.toLowerCase()} or better.`, 'bad');
     }
-    const baited = L.countOf(d.inv, s.preferredBaitItemId) > 0, calmed = L.countOf(d.inv, CALMING_ITEM) > 0;
+    const baited = L.countOf(d.inv, s.preferredBaitItemId) > 0;
+    // the strongest calming thing in the pack is the one used
+    const calm = this.calming(d);
     if (!baited && s.tier >= 3) return this.gp.say(p, `The ${s.name} will not be taken without ${this.name(s.preferredBaitItemId)}.`, 'bad');
     const full = this.fullFor(d, m.row, s);
     if (full) return this.gp.say(p, full, 'bad');
 
     m.nextThrow = this.engine.tick + TAME.cooldown;
     this.gp.stopFighting(p.id);
-    const chance = tameChance(this.level(d, 'taming'), s.tamingLevelReq, baited, calmed);
+    const chance = Math.min(TAME.maxChance, tameChance(this.level(d, 'taming'), s.tamingLevelReq, baited, false) + (calm?.bonus ?? 0) + this.gp.perk(d, 'tame') / 100);
     const held = this.rand() < chance;
+    const kept = !held && this.gp.has(d, 'keep_tether') && this.rand() < 0.5;
     // Taken off the world at once, so that no blow or second throw can reach it while the pack is written.
     if (held) {
       this.windows.delete(beast.id);
@@ -272,9 +309,9 @@ export class Beasts {
       this.gp.combat.release(beast);
     }
     this.gp.bg(p, this.change(p, d, (c) => {
-      L.removeFromInventory(c, tether.key, 1);
+      if (!kept) L.removeFromInventory(c, tether.key, 1);
       if (baited) L.removeFromInventory(c, s.preferredBaitItemId, 1);
-      if (calmed) L.removeFromInventory(c, CALMING_ITEM, 1);
+      if (calm) L.removeFromInventory(c, calm.item, 1);
     }, held ? (row) => this.add(d, row, s) : undefined, async () => {
       if (!held) {
         this.gp.say(p, `The ${s.name} throws off your ${tether.name.toLowerCase()}.`, 'bad');
@@ -461,20 +498,22 @@ export class Beasts {
   /** XP for the companion at your side while you work or fight. */
   assisted(p: PlayerState, d: PlayerData, amount: number) {
     const s = this.follower(p.id);
-    if (s && s.companionRole !== 'PRESTIGE' && amount >= 1) this.gp.awardXp(p, d, 'companion', amount);
+    if (s && s.companionRole !== 'PRESTIGE' && amount >= 1) this.gp.awardXp(p, d, 'companion', amount * (1 + this.gp.perk(d, 'bond') / 100));
   }
   /** A Combat Support beast may knock a foe off its stride. */
   stagger(playerId: number, m: Monster) {
-    if (this.follower(playerId)?.companionRole === 'COMBAT_SUPPORT' && this.rand() < STAGGER_ODDS) m.timer += 1;
+    const d = this.gp.data.get(playerId);
+    if (this.follower(playerId)?.companionRole === 'COMBAT_SUPPORT' && this.rand() < STAGGER_ODDS * (d && this.gp.has(d, 'old_pack') ? 2 : 1)) m.timer += 1;
   }
   /** By a fire, a Combat Support beast now and then saves the materials of what was just made. */
   spares(p: PlayerState) {
     return this.follower(p.id)?.companionRole === 'COMBAT_SUPPORT' && this.nearHearth(p) && this.rand() < SPARE_ODDS;
   }
   private fetch(p: PlayerState, d: PlayerData) {
+    const reach = FETCH_REACH + (this.gp.has(d, 'far_fetch') ? 3 : 0);
     for (const g of this.gp.ground.values()) {
       // Only what your own kill dropped: never anything a player let fall or lost, which carries whose it was.
-      if (g.owner !== p.id || g.kept !== undefined || Math.max(Math.abs(g.x - p.x), Math.abs(g.y - p.y)) > FETCH_REACH) continue;
+      if (g.owner !== p.id || g.kept !== undefined || Math.max(Math.abs(g.x - p.x), Math.abs(g.y - p.y)) > reach) continue;
       const stacked = this.game.itemMap.get(g.item)?.stackable && d.inv.inventory.some((s) => s?.item === g.item);
       if (!stacked && L.freeSlots(d.inv) === 0) continue;
       this.gp.collect(p, d, g);
@@ -514,7 +553,7 @@ export class Beasts {
       }
       if (m.row.stamina < STAMINA.max && !(m.mounted && p.path.length)) {
         const before = Math.ceil(m.row.stamina);
-        m.row.stamina = Math.min(STAMINA.max, m.row.stamina + (this.nearHearth(p) ? STAMINA.atHearth : STAMINA.resting));
+        m.row.stamina = Math.min(STAMINA.max, m.row.stamina + (this.nearHearth(p) ? STAMINA.atHearth : STAMINA.resting) * (this.gp.has(d, 'second_wind') ? 3 : 1));
         m.dirty = true;
         // told in steps, so that resting does not send a packet every tick
         if (Math.ceil(m.row.stamina) !== before && (Math.ceil(m.row.stamina) % 5 === 0 || m.row.stamina === STAMINA.max)) this.send(p, d);
@@ -522,7 +561,7 @@ export class Beasts {
       const pet = this.follower(p.id);
       if (!pet) continue;
       if (pet.companionRole === 'COMBAT_SUPPORT' && now % FOCUS_EVERY === 0) this.gp.magic?.restore(p, 1);
-      if (pet.companionRole === 'PACK_RETRIEVER' && m.row.fetch && now % FETCH_EVERY === 0) this.fetch(p, d);
+      if (pet.companionRole === 'PACK_RETRIEVER' && m.row.fetch && now % (this.gp.has(d, 'eager') ? FETCH_EVERY - 1 : FETCH_EVERY) === 0) this.fetch(p, d);
     }
   }
 }

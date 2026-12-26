@@ -3,6 +3,7 @@
 // Nothing here draws: a model comes back as one geometry already turned to face the camera (which looks down
 // -z), with its bounds. icons.js photographs it. Runs under node for the tests.
 import { expansionArt } from './expansion-art.js';
+import { wareArt } from './ware-art.js';
 import { relicGeo } from './models/gear/relic.js';
 import { whipStill, partStill, SEGMENTS, TOP } from './models/gear/whip.js';
 import { ARMOUR } from './models/gear/index.js';
@@ -890,7 +891,7 @@ export function iconModel(key, def) {
   const look = def?.look, kind = def?.gd?.tool?.kind;
   if (look) {
     const { family, piece, tier } = look;
-    const extra = expansionArt(key, look);
+    const extra = wareArt(key) ?? expansionArt(key, look);
     if (extra) return frame(soup().part(extra.draw), extra.view);
     if (['head', 'body', 'legs', 'hands', 'feet', 'offhand', 'back'].includes(piece) && ARMOUR[family]) return armour(look, piece);
     if (family === 'relic') { const g = relicGeo(piece, look.material), Q = soup().add(g); return frame(Q, piece === 'core' ? [20, 15] : [-12, 10, -45]); }

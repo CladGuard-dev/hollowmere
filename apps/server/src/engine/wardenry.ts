@@ -63,6 +63,12 @@ export class Wardenry {
     return targetOf(c.master, c.key)?.kinds.includes(creature.replace(/^elder_/, '')) ? VISOR : 1;
   }
 
+  /** Whether this creature is the one on this player's warrant. */
+  onWarrant(id: number, creature: string) {
+    const c = this.mine.get(id)?.row.contract;
+    return !!c && !!targetOf(c.master, c.key)?.kinds.includes(creature.replace(/^elder_/, ''));
+  }
+
   handle(p: PlayerState, d: PlayerData, pk: WardenPacket) {
     this.gp.bg(p, this.gp.queue(p, d, async () => this.act(p, d, pk)));
   }
@@ -120,8 +126,9 @@ export class Wardenry {
       }
       case 'skip': {
         if (!row.contract) return;
-        if (row.marks < SKIP_COST) return say(`It costs ${SKIP_COST} Bounty Marks to pass a contract on.`, 'bad');
-        row.marks -= SKIP_COST;
+        const cost = this.gp.has(d, 'cheap_skip') ? Math.ceil(SKIP_COST / 2) : SKIP_COST;
+        if (row.marks < cost) return say(`It costs ${cost} Bounty Marks to pass a contract on.`, 'bad');
+        row.marks -= cost;
         row.contract = null;
         say('The contract is passed on. Your streak holds.');
         break;
@@ -238,7 +245,7 @@ export class Wardenry {
     if (!t?.kinds.includes(kind)) return;
     const at = { x: m.x, y: m.y };
     this.spoils(p, mine.row, c.master, kind, elder, at);
-    const odds = mine.row.perks.includes('bell') ? BELL_ODDS : ELDER_ODDS;
+    const odds = mine.row.perks.includes('bell') || this.gp.has(d, 'elder_call') ? BELL_ODDS : ELDER_ODDS;
     if (!elder && !WARDEN_BOSSES.includes(kind) && kind !== 'stone_warden' && this.rand() < 1 / odds && this.gp.combat.spawnElder(kind, at.x, at.y)) this.gp.say(p, `Something older answers the noise. An Elder ${this.game.npcs.find((n) => n.key === kind)!.name.toLowerCase()} has come.`, 'level');
     if (elder) mine.row.marks += ELDER_MARKS;
     // Counted at once, so two kills in one tick cannot both be the last.
@@ -249,7 +256,9 @@ export class Wardenry {
       row.contract = null;
       row.streak++;
       row.done++;
-      paid = masterOf(c.master)!.marks * streakMultiplier(row.streak);
+      // Warden's clothes add a share, with any part of a mark left to chance
+      const due = masterOf(c.master)!.marks * streakMultiplier(row.streak) * (1 + this.gp.perk(d, 'marks') / 100);
+      paid = Math.floor(due) + (due % 1 > 1e-6 && this.rand() < due % 1 ? 1 : 0);
       row.marks += paid;
     }
     const xp = m.def.hitpoints;

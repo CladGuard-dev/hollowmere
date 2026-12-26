@@ -25,7 +25,7 @@ export const herbItems: In<typeof Item>[] = [
 
 export const herbNodes: In<typeof ResourceNode>[] = HERBS.map(([k, name, level, xp]) => ({ key: `${k}_herb`, name, skill: 'herblore', level, xp, product: `herb_${k}`, tool: 'hands', depleteChance: 0.45, respawnTicks: 30 + level }));
 
-export type PotionEffect = 'strength' | 'defence' | 'accuracy' | 'arcane' | 'gathering';
+export type PotionEffect = 'strength' | 'defence' | 'accuracy' | 'arcane' | 'gathering' | 'tireless' | 'braced' | 'bloodlust' | 'breath' | 'mending' | 'luck' | 'focus';
 export const BOOST_MINUTES = 10;
 
 interface Brew { key: string; name: string; herb: HerbKind; level: number; xp: number; value: number; extra?: [string, number]; heal?: number; effect?: PotionEffect; amount?: number }
@@ -42,8 +42,13 @@ export const BREWS: Brew[] = [
 
 /** What a draught does, in words, for the pack and the skill guide. */
 export function potionText(p: { effect: PotionEffect; amount: number }) {
-  const what = { strength: `+${p.amount} Strength`, defence: `+${p.amount} Defence`, accuracy: `+${p.amount} to hit in melee and with bows`, arcane: `+${p.amount} Ranged and Magic`, gathering: `${p.amount}% faster gathering` }[p.effect];
-  return `${what} for ${BOOST_MINUTES} minutes`;
+  const lasting = {
+    strength: `+${p.amount} Strength`, defence: `+${p.amount} Defence`, accuracy: `+${p.amount} to hit in melee and with bows`, arcane: `+${p.amount} Ranged and Magic`, gathering: `${p.amount}% faster gathering`,
+    tireless: `running tires you ${p.amount}% less`, braced: `a boss's great blows do ${p.amount}% less`, bloodlust: `each beast you fell heals ${p.amount}`, mending: 'health returns twice as fast, out of player fights', luck: 'by-products turn up twice as often',
+  };
+  if (p.effect === 'breath') return `gives back ${p.amount}% of your run energy`;
+  if (p.effect === 'focus') return 'fills your Focus';
+  return `${lasting[p.effect]} for ${BOOST_MINUTES} minutes`;
 }
 
 export const brewItems: In<typeof Item>[] = BREWS.map((b) => ({
