@@ -58,7 +58,7 @@ export class Boat {
 
   private row(p: PlayerState, d: PlayerData, way: string) {
     const out = way === 'out';
-    if (out && this.gp.combat.combatLevel(d.xp) < PALEHYTHE_COMBAT) return this.gp.say(p, `The boatman looks you over and shakes her head. "Come back at combat level ${PALEHYTHE_COMBAT}. I will not row you out to die."`, 'bad');
+    if (out && this.gp.combat.combatLevel(d.xp) < PALEHYTHE_COMBAT) return this.gp.say(p, `The ferrywoman looks you over and shakes her head. "Come back at combat level ${PALEHYTHE_COMBAT}. I will not row you out to die."`, 'bad');
     const to = out ? PALEHYTHE_LANDING : this.mainland;
     this.gp.combat.stop(p.id);
     d.action = null;

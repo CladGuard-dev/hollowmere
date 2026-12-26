@@ -333,7 +333,7 @@ export function wikiData() {
     box: [['Element', cap(sh.element)], ['Near', placeLink(sh.near)]], spot: [sh.x, sh.y], body: '' });
 
   /* ------------------------------------------------ the guide's chapters, as they stand ------------------------------------------------ */
-  const GROUPS = { first: 'Getting started', controls: 'Getting started', tools: 'Getting started', ways: 'Getting started', deepwild: 'The world', sanctum: 'The world', revel: 'The world', fair: 'The world', teleports: 'The world' };
+  const GROUPS = { first: 'Getting started', controls: 'Getting started', tools: 'Getting started', ways: 'Getting started', deepwild: 'The world', sanctum: 'The world', palehythe: 'The world', revel: 'The world', fair: 'The world', teleports: 'The world' };
   const guide = guideHtml(read(GUIDE));
   for (const [, chapter, inner] of guide.matchAll(/<section class="panel" id="(\w+)"[^>]*>([\s\S]*?)<\/section>/g)) {
     const h = /<h2 id="h-\w+">([\s\S]*?)<\/h2>/.exec(inner);

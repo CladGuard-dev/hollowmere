@@ -151,7 +151,7 @@ SCENES.exchange = { at: AT('Varnholt', 0, 7), hour: 16, yaw: 0.3, pitch: 0.42, d
 // Palehythe, the island off the south-west coast: its town, the Scraping House, the Tallow Shore and the three bosses
 const PALE = (x, y) => `(h)=>({x:${56 + x},y:${1696 + y}})`;
 for (const [n, x, y, hour, yaw, pitch, dist] of [['pale_landing', 159, 92, 16, 1.57, 0.5, 14], ['pale_high', 95, 75, 12, 0.6, 0.95, 60], ['pale_town', 70, 80, 15, 0.6, 0.55, 18],
-  ['pale_house', 91, 40, 17, 0.0, 0.6, 20], ['pale_wreck', 148, 92, 15, 1.2, 0.5, 13], ['pale_street', 70, 80, 15, 0.0, 0.42, 16], ['pale_shore', 122, 114, 18.3, 0.5, 0.45, 15]]) SCENES[n] = { at: PALE(x, y), hour, yaw, pitch, dist };
+  ['pale_house', 91, 40, 17, 0.0, 0.6, 20], ['pale_wreck', 148, 92, 15, 1.2, 0.5, 13], ['pale_news', 70, 79, 15, 0.0, 0.36, 11], ['pale_street', 70, 80, 15, 0.0, 0.42, 16], ['pale_shore', 122, 114, 18.3, 0.5, 0.45, 15]]) SCENES[n] = { at: PALE(x, y), hour, yaw, pitch, dist };
 for (const [n, x, y, hour] of [['pale_wick', 122, 122, 17], ['pale_bailiff', 70, 80, 15], ['pale_scraper', 91, 33, 15]]) SCENES[n] = { at: PALE(x, y), hour, yaw: 0, pitch: 0.42, dist: 9.5 };
 for (const [n, mons, hour] of [['pale_bosses', ['wick_mother', 'bailiff_of_none', 'the_scraper'], 12], ['pale_bosses_night', ['wick_mother', 'bailiff_of_none', 'the_scraper'], 21],
   ])
