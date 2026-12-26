@@ -36,7 +36,7 @@ const piece = (P, pts, at, th, face, edge, o = {}) => {
   return bevel(P, pts, at, th, { face, edge: lip, surf: TAN, edgeSurf: LIP, inset: 0.18, ...o });
 };
 const strapTube = (P, pts, col, w = 0.02, t = 0.009) => P.tube(pts.map(([a, b, c]) => [a, b, c, w, t]), 4, col, [0.9, 0, 0.06]);
-const seam = (P, pts, col, r = 0.006) => P.tube(pts.map(([a, b, c]) => [a, b, c, r * 0.8]), 3, col, GLOW(1.1), { capA: false, capB: false });
+const seam = (P, pts, col, r = 0.006) => P.tube(pts.map(([a, b, c]) => [a, b, c, r * 0.8]), 3, col, GLOW(1.9), { capA: false, capB: false });
 const horn = (P, pts, col, sides = 5) => P.tube(pts, sides, col, HARD);
 /** A scale: square at the top, pointed at the foot. */
 const scale = (w, h) => [[-w, h], [w, h], [w * 0.85, -h * 0.15], [0, -h], [-w * 0.85, -h * 0.15]];
@@ -439,7 +439,18 @@ const HEAVY_BODY = [null,
   },
 ];
 
-export function body(P, w, x) { (w.heavy ? HEAVY_BODY : LIGHT_BODY)[w.tier](P, hideOf(w.tier), w, x); }
+export function body(P, w, x) {
+  const m = hideOf(w.tier);
+  (w.heavy ? HEAVY_BODY : LIGHT_BODY)[w.tier](P, m, w, x);
+  if (w.tier !== 8) return;
+  // voidhide only: horns sweeping up off the back of the shoulders, cracked with the same light
+  const k = x.female ? 0.9 : 1, size = w.heavy ? 1.15 : 1;
+  for (const s of SIDES) for (const [bx, by, mx, my, tx, ty, r] of [[0.13, 1.49, 0.25, 1.64, 0.23, 1.83, 0.036], [0.19, 1.45, 0.33, 1.54, 0.39, 1.68, 0.03]]) {
+    const a = [s * bx * k, by, -0.12, r * size], b = [s * mx * k * size, by + (my - by) * size, -0.19, r * 0.65 * size], c = [s * tx * k * size, by + (ty - by) * size, -0.17, 0.002];
+    horn(P, [a, b, c], m.alt, 4);
+    seam(P, [[a[0], a[1], a[2] - r], [b[0], b[1], b[2] - r * 0.7]], m.glow, 0.0055);
+  }
+}
 
 /* ---------- hips: tails and tassets ride the thighs, so they part with the stride ---------- */
 /* The hanging piece on each leg, [u, y] with +u outwards: the second thing that tells the kits apart from afar. */
