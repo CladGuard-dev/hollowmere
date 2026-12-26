@@ -1,6 +1,6 @@
 """Builds the monster models into apps/client/src/models/rigged/.
 
-    python -m venv env && env/bin/pip install numpy scipy scikit-image fast-simplification xatlas pillow
+    python -m venv env && env/bin/pip install numpy scipy scikit-image fast-simplification meshoptimizer xatlas pillow
     env/bin/python build.py                 every model
     env/bin/python build.py thornwolf       one
     env/bin/python build.py --sheets DIR    also save each painted texture, to look at

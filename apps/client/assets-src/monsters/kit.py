@@ -9,7 +9,7 @@ A monster is described in code (see thornwolf.py):
   * bones and clips: idle, walk, attack, wind and die.
 Everything is in game units: feet on y = 0, facing +z.
 
-Build:  python build.py [name ...]      needs: numpy scipy scikit-image fast-simplification xatlas pillow
+Build:  python build.py [name ...]      needs: numpy scipy scikit-image fast-simplification meshoptimizer xatlas pillow
 """
 import io
 import json
@@ -17,6 +17,7 @@ import math
 import struct
 
 import fast_simplification
+import meshoptimizer
 import numpy as np
 import xatlas
 from PIL import Image
@@ -193,6 +194,8 @@ class Model:
         self.bones, self.order = {}, []
         self.soft, self.cuts, self.hard, self.disps = [], [], [], []
         self.clips = []
+        self.crisp = False   # hard-edged paint: clothes, wounds and wax read apart, with a dark line between
+        self.far = 0.25      # share of the triangles kept for crowds and distance
         self.rng = np.random.default_rng(seed)
 
     # -- description
@@ -401,8 +404,12 @@ class Model:
         V, N, ED, SOFT, MW, top, wt = V[vmap], N[vmap], ED[vmap], SOFT[vmap], MW[vmap], top[vmap], wt[vmap]
         F2 = F2.astype(np.int64)
         colour, emit = self._paint(V, N, F2, uv, MW, ED, SOFT)
-        self.stats = {'tris': len(F2), 'verts': len(V), 'bones': len(self.order)}
-        return self._write(V, N, uv, F2, top, wt, colour, emit)
+        far = np.zeros(F2.size, np.uint32)
+        count = meshoptimizer.simplify(far, F2.reshape(-1).astype(np.uint32), V.astype(np.float32),
+                                       target_index_count=int(len(F2) * self.far) * 3, target_error=0.06)
+        F3 = far[:count].reshape(-1, 3).astype(np.int64)
+        self.stats = {'tris': len(F2), 'far': len(F3), 'verts': len(V), 'bones': len(self.order)}
+        return self._write(V, N, uv, F2, F3, top, wt, colour, emit)
 
     # -- painting
     def _paint(self, V, N, F, uv, MW, ED, SOFT):
@@ -436,6 +443,15 @@ class Model:
             have[yy, xx] = True
         p, n, w = P[have], unit(Nn[have]), W[have]
         edge, soft = E[have][:, 0], E[have][:, 1] > 0.5
+        line = np.ones(len(p))
+        if self.crisp:
+            # ask the shapes themselves at every texel, so edges are as fine as the paint, not the mesh
+            at = np.nonzero(soft)[0]
+            for part in np.array_split(at, max(1, len(at) // 20000)):
+                m = self._skin(p[part] + (noise(p[part], 38)[:, None] - 0.5) * 0.014)[1] ** 8
+                m /= m.sum(1, keepdims=True)
+                line[part] = 0.42 + 0.58 * smooth(0.55, 0.97, m.max(1))
+                w[part] = m
 
         # shade in the creases, from how close the rest of the body is along the normal
         occ = np.zeros(len(p))
@@ -475,6 +491,10 @@ class Model:
         # creases go towards a cold dark rather than plain black, as a painter would
         shade = np.clip(0.34 + 0.72 * ao, 0, 1.06)[:, None]
         col = col * shade + (1 - shade) * np.array([0.035, 0.02, 0.05])
+        col *= line[:, None]
+        if self.crisp:
+            grime = smooth(0.5, 0.75, noise(p, 7) * 0.6 + noise(p, 23) * 0.4 + (0.55 - height) * 0.25)
+            col *= (1 - grime * 0.45 * (emit.max(1) <= 0))[:, None]
 
         def finish(vals):
             img = np.zeros((size, size, 3), np.float32)
@@ -485,7 +505,7 @@ class Model:
         return finish(col), finish(emit) if emit.max() > 0 else None
 
     # -- writing
-    def _write(self, V, N, uv, F, joints, weights, colour, emit):
+    def _write(self, V, N, uv, F, Far, joints, weights, colour, emit):
         blob = bytearray()
         views, acc = [], []
 
@@ -523,7 +543,7 @@ class Model:
             'JOINTS_0': accessor(joints, np.uint8, 5121, 'VEC4', target=34962),
             'WEIGHTS_0': accessor(w8, np.uint8, 5121, 'VEC4', True, 34962),
         }
-        index = accessor(F.reshape(-1), np.uint16, 5123, 'SCALAR', target=34963)
+        index = accessor(np.concatenate([F, Far]).reshape(-1), np.uint16, 5123, 'SCALAR', target=34963)
 
         images, textures = [], []
 
@@ -583,7 +603,7 @@ class Model:
             'extensionsUsed': ['KHR_mesh_quantization', 'EXT_texture_webp'],
             'extensionsRequired': ['KHR_mesh_quantization', 'EXT_texture_webp'],
             'scene': 0, 'scenes': [{'nodes': roots + [mesh_node]}], 'nodes': nodes,
-            'meshes': [{'primitives': [{'attributes': attrs, 'indices': index, 'material': 0}]}],
+            'meshes': [{'primitives': [{'attributes': attrs, 'indices': index, 'material': 0, 'extras': {'near': int(F.size), 'far': int(Far.size)}}]}],
             'skins': [{'joints': list(range(len(self.order))), 'inverseBindMatrices': ibm}],
             'materials': [material], 'images': images, 'textures': textures,
             'samplers': [{'magFilter': 9729, 'minFilter': 9987, 'wrapS': 33071, 'wrapT': 33071}],

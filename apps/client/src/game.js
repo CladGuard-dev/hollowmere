@@ -2461,7 +2461,11 @@ function cull(){camera.getWorldDirection(_fwd);const far=scene.fog.far;
     const lod=d>Q.lod;if(lod!==!!ch.far){ch.far=lod;for(const k in ch.inst){const im=ch.inst[k];if(im&&im.userData.far){const[n,f]=im.userData.far;im.geometry.setDrawRange(lod?n:0,lod?f:n)}}}
     if(d<40&&ch.glowDue!==false){ch.glowDue=false;buildGlow(ch)}
     if(d<far+12)for(const o of ch.g.children)if(o.userData.i!==undefined){o.getWorldPosition(_wp);const q=camera.position.distanceTo(_wp);o.visible=q<far-6;if(o.visible)trim(o,q)}}
-  for(const m of mons){const q=Math.hypot(m.x-camT.x,m.y-camT.z);m.near=q<far-8;m.r.rig?.shadow(q<9);if(m.near)trim(m.r.g,camera.position.distanceTo(m.r.g.position))}}
+  for(const m of mons){const q=Math.hypot(m.x-camT.x,m.y-camT.z);m.near=q<far-8;if(m.near)trim(m.r.g,camera.position.distanceTo(m.r.g.position))}
+  detailMonsters()}
+/* only the nearest few sculpted monsters, and any boss, are drawn in full: a crowd costs little more than a few */
+function detailMonsters(){const by=mons.filter(m=>m.r.rig&&m.near&&!m.dead).map(m=>[Math.hypot(m.x-P.x,m.y-P.y),m]).sort((a,b)=>a[0]-b[0]),most=Q===QT.low?4:Q===QT.medium?8:14;
+  by.forEach(([d,m],i)=>m.r.rig.detail(isBoss(m)||(i<most&&d<9)))}
 const shadowAt=new THREE.Vector3(),_sr=new THREE.Vector3(),_su=new THREE.Vector3(),_sp=new THREE.Vector3(),UP=new THREE.Vector3(0,1,0);
 /* move the shadow box in whole texels, so edges don't shimmer as you walk */
 function placeSun(){_sr.crossVectors(UP,SUN).normalize();_su.crossVectors(SUN,_sr);const tx=2*Q.box/Q.shadow,r=camT.dot(_sr),u=camT.dot(_su);
@@ -2944,6 +2948,8 @@ globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,house
   /* stand one of each named creature in a row in front of the player */
   /* where one kind of creature lives, for timing a crowd of them */
   homesOf:k=>spawned.filter(m=>m.k===k).map(m=>[m.x,m.y]),
+  /* creatures at given tiles from you, as the server would add them: for timing a crowd */
+  crowd(k,at){at.forEach(([dx,dy],i)=>srvMonAdd('crowd'+i,k,P.x+dx,P.y+dy,MD[k].hp));cullNow=true},
   /* fetch the sculpted models before judging or timing them */
   models:kinds=>Promise.all(kinds.filter(isRigged).map(loadRigged)),
   lineup(kinds,gap=2,turn=0){kinds.forEach((k,i)=>{const r=monModel({k}),x=P.x+(i-(kinds.length-1)/2)*gap,z=P.y-2;r.g.position.set(x+.5,gh(x+.5,z+.5),z+.5);r.g.rotation.y=turn;scene.add(r.g)})},

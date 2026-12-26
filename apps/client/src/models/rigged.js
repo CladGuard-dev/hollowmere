@@ -28,6 +28,20 @@ function dress(material) {
   lamplit(material);
 }
 
+/* The file lists every triangle and then a quarter as many again, over the same points (kit.py). The
+   two share their data on the graphics card, so a far monster costs a quarter and the light copy nothing. */
+function thin(full) {
+  const { near, far } = full.userData;
+  if (!far) return;
+  const light = new THREE.BufferGeometry();
+  for (const name in full.attributes) light.setAttribute(name, full.attributes[name]);
+  light.setIndex(full.index);
+  light.boundingSphere = full.boundingSphere;
+  light.setDrawRange(near, far);
+  full.setDrawRange(0, near);
+  full.userData.light = light;
+}
+
 export function load(kind) {
   let p = loading.get(kind);
   if (p) return p;
@@ -40,6 +54,7 @@ export function load(kind) {
       o.geometry.computeBoundingSphere();
       o.geometry.boundingSphere.radius *= 1.6;
       dress(o.material);
+      thin(o.geometry);
     });
     ready.set(kind, gltf);
     resolve(gltf);
@@ -60,8 +75,8 @@ function animate(root, clips) {
     if (ONCE[clip.name]) { a.loop = THREE.LoopOnce; a.clampWhenFinished = true; }
   }
   const meshes = [];
-  root.traverse((o) => { if (o.isMesh) meshes.push(o); });
-  let now = null, struck = 0, throwing = true;
+  root.traverse((o) => { if (o.isMesh) meshes.push([o, o.geometry, o.geometry.userData.light ?? o.geometry]); });
+  let now = null, struck = 0, fine = true, owed = 0, turn = Math.floor(Math.random() * 3);
   function play(name, fade = 0.18) {
     if (now === name) return;
     const next = actions[name], last = actions[now];
@@ -81,11 +96,17 @@ function animate(root, clips) {
         else if (s.winding) play('wind', 0.25);
         else if (now !== 'attack' || !actions.attack.isRunning()) play(s.moving ? 'walk' : 'idle');
       }
-      mixer.update(dt);
+      /* one that is not in full detail moves its bones every third frame, for all the time since */
+      owed += dt;
+      if (fine || ++turn % 3 === 0) { mixer.update(owed); owed = 0; }
     },
-    /* a boned shadow is skinned a second time, so only those close to you throw one; the rest keep
-       the soft patch every figure stands on */
-    shadow(on) { if (on !== throwing) { throwing = on; for (const m of meshes) m.castShadow = on; } },
+    /* Full detail for those close to you. The rest are drawn light, throw no boned shadow (it would be
+       skinned a second time; the soft patch every figure stands on stays) and move less often. */
+    detail(on) {
+      if (on === fine) return;
+      fine = on;
+      for (const [mesh, full, light] of meshes) { mesh.geometry = on ? full : light; mesh.castShadow = on; }
+    },
     stop() { mixer.stopAllAction(); mixer.uncacheRoot(root); },
   };
 }

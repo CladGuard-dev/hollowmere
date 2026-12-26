@@ -8,13 +8,14 @@ from kit import Model, keys, sheet, tube, v, wave
 
 def model():
     m = Model('tallow_drowned', voxel=0.012, tris=3000, tex=512, seed=11)
-    m.mat('skin', 0x0e1c1a, 0x55685a, 0xa8b898, 'skin', mottle=0x4a2c3c)
-    m.mat('belly', 0x202826, 0x727c62, 0xbcc098, 'skin', mottle=0x56303c)
-    m.mat('coat', 0x07100f, 0x1c2e30, 0x4a666a, 'cloth')
-    m.mat('rope', 0x140e08, 0x4a3820, 0x9a8250, 'leather')
-    m.mat('leg', 0x070a0a, 0x182022, 0x404e4e, 'cloth')
-    m.mat('boot', 0x0a0706, 0x241a14, 0x66503a, 'leather')
-    m.mat('wax', 0x4a3010, 0xa47c36, 0xe8cc84, 'wax')
+    m.mat('skin', 0x080a06, 0x3a4230, 0x7e8464, 'skin', mottle=0x2c1016)
+    m.mat('belly', 0x100e08, 0x57523a, 0x9c9068, 'skin', mottle=0x3a1418)
+    m.mat('coat', 0x050303, 0x221a13, 0x5c4a3a, 'cloth')
+    m.mat('rope', 0x100a04, 0x52401e, 0x9c8452, 'leather')
+    m.mat('leg', 0x030303, 0x100e0c, 0x2a241e, 'cloth')
+    m.mat('boot', 0x040302, 0x150f0a, 0x3e3022, 'leather')
+    m.mat('wax', 0x140c04, 0x4c3a1a, 0x94804c, 'wax', mottle=0x2a1808)
+    m.mat('wound', 0x120101, 0x3e0806, 0x7e2418, 'skin')
     m.mat('mouth', 0x040202, 0x1a0808, 0x4a2020, 'skin')
     m.mat('tooth', 0x4a4022, 0x9a8c58, 0xd8cc98, 'horn')
     m.mat('nail', 0x0c0a08, 0x342c1c, 0x8a7a4c, 'horn')
@@ -39,6 +40,14 @@ def model():
     # the gut shows through the open coat
     m.blob('spine', 'belly', (0, 1.03, 0.2), (0.13, 0.2, 0.11), k=0.05)
     m.blob('chest', 'skin', (0, 1.28, 0.16), (0.14, 0.14, 0.08), k=0.04)
+
+    m.crisp = True
+    # ragged slashes, not holes: a line of small bites
+    for p, q, r in (((0.14, 1.11, 0.3), (0.02, 0.99, 0.32), 0.02), ((-0.16, 1.33, 0.22), (-0.07, 1.26, 0.25), 0.017),
+                    ((-0.47, 1.06, 0.1), (-0.48, 0.96, 0.13), 0.016), ((-0.11, 1.74, 0.38), (-0.06, 1.7, 0.41), 0.01)):
+        for i in range(6):
+            u = i / 5
+            m.cut(tuple(a + (b - a) * u for a, b in zip(p, q)), r * (0.6 + 0.6 * math.sin(math.pi * (0.1 + 0.8 * u))), k=0.006, mat='wound')
 
     # ---- head: swollen, hairless, mouth hanging open
     m.blob('head', 'skin', (0, 1.66, 0.28), (0.135, 0.145, 0.135), k=0.04)
