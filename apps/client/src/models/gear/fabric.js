@@ -4,7 +4,7 @@
 // Same interface as metal.js. Colours live here, not in the item dye, so every tier stays readable.
 // Robe skirts are written into the thigh and shin bones, one half each, so they open with the stride.
 import { loft, band, bevel as solid, faceZ, faceX, faceY, ngon, rivet, OCT } from './forge.js';
-import { GLOW, tone, hash3 } from '../kit.js';
+import { GLOW, tone, hash3, recolour } from '../kit.js';
 import { oneFaced } from './cape.js';
 
 /* [roughness, metalness, emissive floor, wear]: the floor keeps dark cloth from crushing to black at night. */
@@ -34,13 +34,13 @@ function worn(hex) {
   return r << 16 | g << 8 | b;
 }
 export const LOOK = DYES.map((d) => d && Object.fromEntries(Object.entries(d).map(([key, hex]) => [key, key === 'glow' ? hex : worn(hex)])));
-export const fabricOf = (tier) => LOOK[Math.max(1, Math.min(8, tier || 1))];
+export const fabricOf = (tier, dyed) => recolour(LOOK[Math.max(1, Math.min(8, tier || 1))], dyed);
 
 export function under(w, part) {
-  const m = fabricOf(w.tier);
+  const m = fabricOf(w.tier, w.dye);
   return { col: part === 'leg' ? tone(m.under, 1.12) : w.heavy ? m.under : m.cloth, surf: part === 'leg' ? LEG : CL };
 }
-export const handTone = (g) => { const m = fabricOf(g.tier); return g.heavy ? m.plate : tone(m.leather, 1.35); };
+export const handTone = (g) => { const m = fabricOf(g.tier, g.dye); return g.heavy ? m.plate : tone(m.leather, 1.35); };
 
 /* ---------- shared cloth shapes ---------- */
 /** Half width and depth of the trunk plus a margin, as a loft row. */
@@ -254,7 +254,7 @@ const HEAVY_HEAD = [null,
 ];
 
 export function head(P, w, x) {
-  (w.heavy ? HEAVY_HEAD : LIGHT_HEAD)[w.tier](P, fabricOf(w.tier), x.H, x);
+  (w.heavy ? HEAVY_HEAD : LIGHT_HEAD)[w.tier](P, fabricOf(w.tier, w.dye), x.H, x);
 }
 
 /* ---------- trunk: the caster ---------- */
@@ -479,7 +479,7 @@ const HEAVY_BODY = [null,
 ];
 
 export function body(P, w, x) {
-  const m = fabricOf(w.tier);
+  const m = fabricOf(w.tier, w.dye);
   (w.heavy ? HEAVY_BODY : LIGHT_BODY)[w.tier](P, m, x);
   // without a robe below, the top still has a tail over the hips
   if (x.wear?.legs?.fam !== 'fabric') {
@@ -580,7 +580,7 @@ const GREAVE = [null,
 ];
 
 export function legs(T, S, w, s, x, k) {
-  const m = fabricOf(w.tier), K = x.HIP_Y - x.KNEE, cx = s * 0.095, t = w.tier;
+  const m = fabricOf(w.tier, w.dye), K = x.HIP_Y - x.KNEE, cx = s * 0.095, t = w.tier;
   T.mud = S.mud = 0.5;
   if (!w.heavy) { LIGHT_LEGS[t](T, S, m, s, K, k); return; }
   const [knee, shin, hem, flare] = GREAVE[t];
@@ -606,7 +606,7 @@ const TASSET = [null,
 ];
 export function hips(T, w, s, x) {
   if (!w.heavy) return;
-  const m = fabricOf(w.tier), [, rx] = over(x, 0.99, 0);
+  const m = fabricOf(w.tier, w.dye), [, rx] = over(x, 0.99, 0);
   bevel(T, TASSET[w.tier].map(([u, v]) => [u * s, v]), (u, v, t) => [s * (rx + 0.05 + (0.99 - v) * 0.22 + t), v, u + 0.01], 0.011, { face: m.plate, edge: m.edge, surf: PL, centre: [0, 0.89] });
   rivet(T, [s * (rx + 0.072), 0.94, 0.01], 0.016, m.edge, [s, 0, 0], ED);
   if (w.tier === 8) glowLine(T, [[s * (rx + 0.068), 0.96, 0.02], [s * (rx + 0.1), 0.8, 0.075]], m.glow, 0.004);
@@ -721,7 +721,7 @@ function heavyArm(U, F, m, t, s, ax, E, Y, k, gloved) {
 }
 
 export function arm(U, F, w, s, ax, x, gloved) {
-  const m = fabricOf(w.tier), Y = x.SHOULDER_Y, E = Y - x.ELBOW, k = x.female ? 0.88 : 1;
+  const m = fabricOf(w.tier, w.dye), Y = x.SHOULDER_Y, E = Y - x.ELBOW, k = x.female ? 0.88 : 1;
   if (w.heavy) heavyArm(U, F, m, w.tier, s, ax, E, Y, k, gloved);
   else LIGHT_ARM[w.tier](U, F, m, s, ax, E, Y, k);
 }
@@ -729,7 +729,7 @@ export function arm(U, F, w, s, ax, x, gloved) {
 /* ---------- hands ---------- */
 const CUFF = [null, [0.05, 0.052], [0.055, 0.064], [0.05, 0.06], [0.06, 0.066], [0.062, 0.07], [0.048, 0.054], [0.058, 0.064], [0.056, 0.06]];
 export function hands(F, g, s, ax, x) {
-  const m = fabricOf(g.tier), E = x.SHOULDER_Y - x.ELBOW, t = g.tier, k = x.female ? 0.9 : 1;
+  const m = fabricOf(g.tier, g.dye), E = x.SHOULDER_Y - x.ELBOW, t = g.tier, k = x.female ? 0.9 : 1;
   if (!g.heavy) { // a soft glove: cuff, and each cloth its own wrapping
     const [, r] = CUFF[t];
     loft(F, [[E - 0.232, 0.038 * k, 0.038 * k, 0.004, ax], [E - 0.13, r * k, r * k, 0, ax]], t === 1 ? m.accent : m.leather, HID);
@@ -752,7 +752,7 @@ export function hands(F, g, s, ax, x) {
 /* ---------- feet ---------- */
 export function feet(S, F, s, x, k) {
   S.mud = 0.45;
-  const m = fabricOf(F.tier), K = x.HIP_Y - x.KNEE, t = F.tier, cx = s * 0.095, floor = K - 0.48, hv = F.heavy;
+  const m = fabricOf(F.tier, F.dye), K = x.HIP_Y - x.KNEE, t = F.tier, cx = s * 0.095, floor = K - 0.48, hv = F.heavy;
   const lea = t === 1 ? m.plate : t === 8 ? m.plate : m.leather, high = hv ? 0.2 : [0, 0.31, 0.24, 0.26, 0.23, 0.22, 0.3, 0.25, 0.21][t], g = hv ? 0.012 : 0;
   S.tube([[cx, K - high, -0.002, 0.064 * k + g], [cx, K - 0.34, 0, 0.052 * k + g], [cx, K - 0.43, 0, 0.056 * k + g]], OCT, tone(lea, 1.2), HID);
   loft(S, [[K - high - 0.03, 0.07 * k + g, 0.072 * k + g, -0.002, cx], [K - high + 0.016, 0.076 * k + g, 0.078 * k + g, -0.002, cx]], hv ? m.plate : t === 1 || t === 2 ? m.cloth : m.trim, hv ? PL : CL, t >= 7 ? 6 : 8);
@@ -892,7 +892,7 @@ const SIGIL = [null,
   },
 ];
 export function shield(P, w, ax, x) {
-  const E = x.SHOULDER_Y - x.ELBOW, m = fabricOf(w.tier);
+  const E = x.SHOULDER_Y - x.ELBOW, m = fabricOf(w.tier, w.dye);
   if (w.heavy) SIGIL[w.tier](P, m, ax - 0.115, E - 0.17);
   else BOOK[w.tier](P, m, ax - 0.085, E - 0.22);
 }
@@ -904,7 +904,7 @@ const CUT = [null,
   [0.11, 0.0, -0.04, 0.0, 0.11, 0.0, -0.04, 0.0, 0.11], [0.14, -0.12, 0.08, -0.04, 0.17, -0.1, 0.05, -0.14, 0.12], [-0.02, -0.06, -0.1, -0.02, 0.08, 0.14, 0.04, -0.04, -0.08], [0.13, 0.09, 0.02, -0.1, -0.3, -0.1, 0.02, 0.09, 0.13],
 ];
 export function cape(P, w, x) {
-  const m = fabricOf(w.tier), hv = w.heavy, t = w.tier, len = hv ? 1.08 : 0.86, cols = 8, rows = 5, Y = x.CAPE_Y, TH = 0.02;
+  const m = fabricOf(w.tier, w.dye), hv = w.heavy, t = w.tier, len = hv ? 1.08 : 0.86, cols = 8, rows = 5, Y = x.CAPE_Y, TH = 0.02;
   const lerp = (f, i) => { const a = f(Math.floor(i)); return a + (f(Math.ceil(i)) - a) * (i % 1); };
   const cut = (i) => lerp((n) => CUT[t][n], i);
   // deep standing folds, alternate columns pushed back, closing up toward the shoulders

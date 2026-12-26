@@ -154,6 +154,8 @@ describe('game data', () => {
       // the Sanctum: guardians pay coins and now and then a hilt or their own armour
       aurelia: 3556, vaelen: 3556, caelor: 3088, solari_zealot: 80, umbral_zealot: 80, tempest_zealot: 80,
       // the tameable herds, at what they launched with
+      // Palehythe, at what it launched with
+      tallow_drowned: 192, wick_crawler: 259.5, blank_townsman: 228, ledger_hound: 266, pumice_scribe: 288, erased_shade: 320,
       moor_mule: 7.5, ashen_fox: 10.5, glow_moth: 13.5, fernwick_stag: 52.5, bog_strider: 72, cinder_hound: 94.8 };
     for (const n of d.npcs) {
       const value = n.drops.reduce((a, x) => a + x.chance * (x.min + x.max) / 2 * it_(x.item).value, 0);

@@ -13,6 +13,7 @@ import type { Wardenry } from './wardenry.js';
 import type { Magic } from './magic.js';
 import type { Beasts } from './beasts.js';
 import type { Finale } from './finale.js';
+import { Boat } from './boat.js';
 import type { Tales } from './tales.js';
 import type { News } from './news.js';
 import type { Errands } from './errands.js';
@@ -151,6 +152,11 @@ export class Gameplay {
   beasts: Beasts | null = null;
   /** The last quest's hall and cape (engine/finale.ts), once every other quest is in the game. */
   finale: Finale | null = null;
+  /** The boat to Palehythe (engine/boat.ts). */
+  private boatRuns: Boat | null = null;
+  private get boat() {
+    return (this.boatRuns ??= new Boat(this.engine, this));
+  }
   /** Your Tale (engine/tales.ts). Null in tests that do not need it. */
   tales: Tales | null = null;
   /** The town crier (engine/news.ts). Null in tests that do not need it. */
@@ -444,6 +450,7 @@ export class Gameplay {
       this.fair?.leave(id);
       this.wardenry?.leave(id);
       this.finale?.leave(id);
+      this.boat.leave(id);
       this.emotes.leave(id);
       // Queued work can queue more (a reward awards XP), so wait until the chain stops growing.
       for (let last: Promise<unknown> | null = null; last !== d.chain;) await (last = d.chain);
@@ -463,6 +470,7 @@ export class Gameplay {
     this.fair?.onMove(id);
     this.magic?.onMove(id);
     this.finale?.onMove(id);
+    this.boat.onMove(id);
     if (this.trades.has(id)) this.cancelTrade(id);
     const d = this.data.get(id);
     if (d) {
@@ -631,6 +639,7 @@ export class Gameplay {
     if (o && this.revel?.interact(p, d, tile, o)) return;
     if (o && this.sanctum?.interact(p, d, tile, o)) return;
     if (o && this.finale?.interact(p, d, tile, o)) return;
+    if (o && this.boat.interact(p, d, tile, o)) return;
     const rich = o && !d.trusted && (o.t === 'tree' || o.t === 'rock') ? this.game.nodes.find((n) => n.key === resourceNodeKey(o)) : undefined;
     if (rich && rich.level >= WARDED.minLevel && wardedGround(this.world.data, tile % this.world.W, Math.floor(tile / this.world.W))) {
       return this.say(p, `A border warden bars your way: this ground is not for new arrivals. You need ${this.standingNeeded(d)}.`, 'bad');
@@ -2696,6 +2705,7 @@ export class Gameplay {
     this.magic?.tick();
     this.beasts?.tick();
     this.finale?.tick();
+    this.boat.tick();
   }
 
   /** The item sink's round (economy.ts), on the clock. What it destroys goes in the audit log. */

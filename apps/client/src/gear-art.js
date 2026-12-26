@@ -27,6 +27,7 @@ const HERB_COL = { marshwort: '#8a7a4a', yarrow: '#d8d2b4', nettle: '#6a3a6a', b
 /** Colours for a look: { colour, trim, glow }. */
 function matOf(look) {
   if (!look) return { colour: '#9a8a70' };
+  if (look.dye) return { colour: look.dye, trim: '#b09a5a' };
   if (look.family === 'relic') { const c = { sun: '#c8962c', shadow: '#5a3a86', storm: '#8ac8e0', key: '#b89a58' }[look.material]; return { colour: c, trim: '#d8c8a0', glow: c }; }
   if (look.family === 'fair') return { colour: FAIR_COLOURS[look.material] || '#6a1c1a' };
   if (look.family === 'magic') return { colour: MAGIC_COLOURS[look.material] || '#8a8a8a', glow: ['shard', 'aether'].includes(look.piece) ? MAGIC_COLOURS[look.material] : null };
@@ -41,7 +42,7 @@ export const hex = (s) => parseInt(String(s).slice(1), 16);
 /** The dyed colours a worn item is modelled in (see figureParts): on the body and in its pack icon. */
 export function wornColours(look, slot, fallback) {
   const m = fallback ? { colour: fallback } : matOf(look), c = hex(m.colour), t = hex(m.trim || m.colour), metal = look.family === 'metal';
-  return { fam: look.family, ...(['crown', 'fair', 'relic', 'chronicle'].includes(look.family) ? { kind: look.material } : {}), heavy: !!look.heavy, tier: look.tier || 1, quiver: slot === 'back' && look.family === 'hide' && !look.heavy,
+  return { fam: look.family, ...(['crown', 'fair', 'relic', 'chronicle'].includes(look.family) ? { kind: look.material } : {}), heavy: !!look.heavy, tier: look.tier || 1, ...(look.dye ? { dye: hex(look.dye) } : {}), quiver: slot === 'back' && look.family === 'hide' && !look.heavy,
     c: dye(c, metal ? 0.74 : 0.76, metal ? 0.66 : 0.72), t: m.trim ? dye(t, 0.8, 0.7) : dye(c, metal ? 1.08 : 1.15, 0.5), glow: m.glow ? hex(m.glow) : 0 };
 }
 

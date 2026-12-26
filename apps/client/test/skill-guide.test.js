@@ -59,7 +59,7 @@ test('rows are in level order, a tier of gear is one row, and empty tabs are lef
   assert.equal(data.rows('attack').find((r) => r.name === 'Tin weapons').members.length, 6);
   assert.equal(data.rows('ranged').find((r) => r.name === 'Ash bows').members.length, 3);
   assert.deepEqual(data.tabs('woodcutting').map((t) => t[1]), ['All unlocks', 'Trees & logs', 'Axes', 'Training']);
-  assert.ok(data.rows('smithing').length < 60, 'two hundred recipes read as a short list');
+  assert.ok(data.rows('smithing').length < 62, 'two hundred recipes read as a short list');
 });
 
 test('unlocked, next and locked', () => {

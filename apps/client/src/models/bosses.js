@@ -20,4 +20,7 @@ export const BOSS_LOOK = {
   riftfang_maw: own(1.4, 4.0, 'Mostly teeth. The rest of it is still coming through.'),
   ancient_wyrm: look('basilisk', 0x4a5a1a, 2.6, null, 3, 'Older than the village, and the village is built on its back.'),
   trench_regent: own(1.75, 4.3, 'It was crowned before the city sank, and it has not been told.'),
+  wick_mother: own(1.45, 3.9, 'She keeps them sitting close, so nobody has to be out in the dark.'),
+  bailiff_of_none: own(1.3, 3.9, 'He has a writ for every door, and he means to serve them all again.'),
+  the_scraper: own(1.3, 3.6, 'Very patient hands. He has never once cut through.'),
 };
