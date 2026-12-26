@@ -72,6 +72,7 @@ export function registerAdminPageRoutes(app: FastifyInstance, { db, engine, game
     const stats = engine.stats();
     return {
       role: me.role, ...checks, version: process.env.GIT_SHA ?? null, online: engine.players.size, peak: counted.peak,
+      wanderers: engine.ambient?.snapshot().activeAmbientSessions ?? 0,
       newAccounts: fresh?.n ?? 0, openReports: waiting.filter((r) => me.role === 'admin' || r.targetId !== me.id).length,
       slowTicks: counted.slow, tickP95: stats.p95,
       ...(me.role === 'admin' ? { errors: counted.errors, crashes: counted.crashes, restarts: counted.starts } : {}),

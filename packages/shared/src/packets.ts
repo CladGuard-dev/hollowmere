@@ -72,6 +72,8 @@ export const ClientPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('magic'), seq, action: z.enum(['spell', 'cast', 'use', 'unsocket']), key: z.string().regex(/^[a-z0-9_]+$/).max(40).optional(), slot: z.number().int().min(0).max(27).optional(), target: id.optional() }),
   /** Perform an emote, or with no id ask which ones are open. Only sent once the server has said it knows emotes. */
   z.object({ t: z.literal('emote'), seq, id: z.string().regex(/^[A-Z_]+$/).max(40).optional() }),
+  /** A word with a wanderer (wanderers.ts). */
+  z.object({ t: z.literal('wanderer'), seq, target: id }),
   z.object({ t: z.literal('chat'), seq, channel: z.enum(['local', 'global']), text: z.string().min(1).max(120) }),
   /** Set the character's appearance (creation screen, or changing it later). Saved on the account. */
   z.object({ t: z.literal('appearance'), seq, look: lookSchema }),
@@ -97,6 +99,16 @@ export const ServerPacket = z.discriminatedUnion('t', [
     t: z.literal('tick'),
     n: z.number().int(),
     you: z.tuple([coord, coord, z.number().int(), z.boolean()]),
+    add: z.array(z.tuple([id, z.string(), coord, coord, lookSchema.nullable(), z.number().int().min(3).max(999)])),
+    ents: z.array(z.tuple([id, coord, coord])),
+    gone: z.array(id),
+  }),
+  /**
+   * Wanderers in view (wanderers.ts), shaped as the player lists of `tick` are. A packet of its own, so that
+   * the list of real players stays only that, and a tab from before them ignores it.
+   */
+  z.object({
+    t: z.literal('wander'),
     add: z.array(z.tuple([id, z.string(), coord, coord, lookSchema.nullable(), z.number().int().min(3).max(999)])),
     ents: z.array(z.tuple([id, coord, coord])),
     gone: z.array(id),

@@ -2,7 +2,7 @@ import type { Moderation } from '../admin/moderation.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { WebSocket } from 'ws';
 import { WORLD_VERSION, worldHash } from '@hollowmere/world';
-import { MAX_CLIENT_PACKET_BYTES, PROTOCOL_VERSION, TICK_MS, parseClientPacket, type ClientPacket, type ServerPacket } from '@hollowmere/shared';
+import { MAX_CLIENT_PACKET_BYTES, PROTOCOL_VERSION, TICK_MS, isWandererId, parseClientPacket, type ClientPacket, type ServerPacket } from '@hollowmere/shared';
 import type { TokenService } from '../auth/tokens.js';
 import type { AccessCheck } from '../auth/access.js';
 import type { GameEngine } from '../engine/engine.js';
@@ -185,11 +185,17 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
           const said = maskLanguage(text);
           for (const o of targets) o.send({ t: 'chat', from: me.name, channel: packet.channel, text: said });
           chatLog.record(me.id, packet.channel, text); // as typed: kept briefly, in memory, as evidence for reports
+          if (packet.channel === 'local') engine.ambient?.heard(me, text);
           return;
         }
         default: {
           const me = engine.players.get(playerId);
-          if (me) gameplay.handle(me, packet);
+          if (!me) return;
+          // A trade, a fight or a spell aimed at a wanderer gets their answer, and goes no further.
+          const aim = packet.t === 'attack' ? packet.npcId : 'target' in packet ? packet.target : undefined;
+          if (aim !== undefined && isWandererId(aim)) return engine.ambient?.approach(me, aim, packet.t === 'attack' ? 'duel' : packet.t === 'trade' ? 'trade' : 'talk');
+          if (packet.t === 'wanderer') return;
+          gameplay.handle(me, packet);
         }
       }
     }

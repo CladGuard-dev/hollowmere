@@ -1,4 +1,4 @@
-import { RUN_ENERGY_MAX, RUN_TILES_PER_TICK, TICK_MS, TICK_WARN_MS, VIEW_DISTANCE, REGION_SIZE, WALK_TILES_PER_TICK, type Look, type ServerPacket } from '@hollowmere/shared';
+import { RUN_ENERGY_MAX, RUN_TILES_PER_TICK, TICK_MS, TICK_WARN_MS, VIEW_DISTANCE, REGION_SIZE, WALK_TILES_PER_TICK, type Look, type PresenceSnapshot, type ServerPacket } from '@hollowmere/shared';
 import { TILE, type World } from '@hollowmere/world';
 
 /**
@@ -54,6 +54,12 @@ export interface EngineHooks {
   leave(id: number): Promise<unknown>;
   hpOf(id: number): number | undefined;
 }
+export interface Ambient {
+  snapshot(): PresenceSnapshot;
+  step(): void;
+  approach(p: PlayerState, id: number, how: 'talk' | 'trade' | 'duel'): void;
+  heard(p: PlayerState, text: string): void;
+}
 export interface Persistence {
   save(p: Pick<PlayerState, 'id' | 'x' | 'y' | 'energy'> & { hp?: number | undefined }): Promise<void>;
 }
@@ -68,6 +74,8 @@ export class GameEngine {
   tick = 0;
   slowTicks = 0;
   hooks: EngineHooks | null = null;
+  /** The wanderers (wanderers/): moved after the players, and never counted among them. */
+  ambient: Ambient | null = null;
   /** Set by the gateway: drops a player's connection (staff kicks). The socket close then runs the normal leave path. */
   disconnect: ((id: number) => void) | null = null;
   private readonly leaving = new Map<number, Promise<void>>();
@@ -218,6 +226,11 @@ export class GameEngine {
     }
     this.hooks?.tick();
     this.broadcast();
+    try {
+      this.ambient?.step();
+    } catch (err) {
+      this.log.error({ err }, 'wanderers failed');
+    }
     if (this.tick % SAVE_EVERY_TICKS === 0) for (const p of this.players.values()) if (p.dirty) {
       p.dirty = false;
       this.save({ id: p.id, x: p.x, y: p.y, energy: p.energy, hp: this.hooks?.hpOf(p.id) }).catch((err) => {

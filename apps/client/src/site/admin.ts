@@ -6,7 +6,7 @@ import { openStaffReports } from '../staff-reports.js';
 import { $, api, esc, logOut, problem, ready, session, setSession, when } from './api.js';
 
 interface Line { text: string; count: number }
-interface Overview { role: string; db: boolean; redis: boolean; version: string | null; online: number; peak: number; newAccounts: number; openReports: number; slowTicks: number; tickP95: number; errors?: Line[]; crashes?: Line[]; restarts?: number }
+interface Overview { role: string; db: boolean; redis: boolean; version: string | null; online: number; wanderers?: number; peak: number; newAccounts: number; openReports: number; slowTicks: number; tickP95: number; errors?: Line[]; crashes?: Line[]; restarts?: number }
 interface Row { accountId: number; name: string; role: string; online: boolean; level: number | null; where: string | null; lastSeen: string | null; bannedUntil: string | null }
 interface Player extends Row { email?: string; joined: string; verified: boolean; mode: string | null; canAct: boolean; reports: number; skills: Record<string, number>; mutedUntil: string | null; items?: { key: string; name: string; qty: number }[]; history: { at: string; by: string; text: string; undo?: { item: string; qty: number } }[] }
 interface Names { items: { key: string; name: string }[]; skills: { id: string; name: string }[] }
@@ -84,6 +84,7 @@ function todayNumbers(o: Overview) {
     ${o.errors ? lines('Server errors', 'Since the last daily email', o.errors) : ''}
     <h3>The game</h3>${card(up ? 'Server healthy' : 'Server trouble', state, up ? '✓' : '!', up ? 'good' : 'alert')}
     ${card('Online now', `Most since the last email: ${o.peak}`, o.online, '', '#players')}
+    ${card('Wanderers out', 'Characters of the game, never counted as players', o.wanderers ?? 0)}
     ${card('New accounts', 'Last 24 hours', o.newAccounts)}`;
 }
 

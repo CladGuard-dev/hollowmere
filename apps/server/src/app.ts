@@ -5,7 +5,10 @@ import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import websocket from '@fastify/websocket';
 import { Redis } from 'ioredis';
-import { sql } from 'drizzle-orm';
+import { inArray, sql } from 'drizzle-orm';
+import { WANDERERS } from '@hollowmere/shared';
+import { accounts } from './db/schema.js';
+import { Wanderers } from './wanderers/wanderers.js';
 import { loadGameData, standingRule } from '@hollowmere/game-data';
 import type { Config } from './config.js';
 import { createDb } from './db/client.js';
@@ -200,6 +203,18 @@ export async function buildApp(cfg: Config) {
   gameplay.wardenry = new Wardenry(engine, gameplay, items, gameData, createWardenStore(db));
   gameplay.magic = new Magic(engine, gameplay, items, gameData, createMagicStore(db));
   gameplay.beasts = new Beasts(engine, gameplay, items, gameData, createBeastStore(db));
+  const wanderersMax = cfg.WANDERERS_MAX ?? (cfg.NODE_ENV === 'production' ? 16 : 0);
+  let wanderers: Wanderers | undefined;
+  if (wanderersMax) {
+    // An account made before the names were set aside keeps its name, and that wanderer stays at home.
+    const names = WANDERERS.map((w) => w.username.toLowerCase());
+    const benched = new Set<string>();
+    await db.select({ name: accounts.displayName }).from(accounts).where(inArray(sql`lower(${accounts.displayName})`, names))
+      .then((rows) => { for (const r of rows) benched.add(r.name.toLowerCase()); })
+      .catch((err: unknown) => app.log.error({ err }, 'wanderer names not checked'));
+    wanderers = new Wanderers(engine, world, { max: wanderersMax, nodes: gameData.nodes, usedUp: (tile) => gameplay.depleted.has(tile), benched });
+    engine.ambient = wanderers;
+  }
   registerAuthRoutes(app, auth, { secureCookies: cfg.NODE_ENV === 'production', loginLimit: cfg.LOGIN_RATE_LIMIT, sameSite: cfg.COOKIE_SAMESITE, clientIp: ipOf });
   gateway = registerGateway(app, tokens, engine, store, WORLD_SEED, gameplay, access, chatLog, { ipOf, perIp: cfg.WS_MAX_PER_IP, silentMs: cfg.WS_SILENT_MS }, moderation);
   const { online } = gateway;

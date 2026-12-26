@@ -188,6 +188,8 @@ export const NET = {
   deed(id?: string) { send({ t: 'deed', seq: ++seq, ...(id ? { id } : {}) }); },
   inn(action: 'rest' | 'minnow' | 'pike' | 'hearthstone' | 'tome') { send({ t: 'inn', seq: ++seq, action }); },
   taskswap(slot: number) { send({ t: 'taskswap', seq: ++seq, slot }); },
+  /** A word with a wanderer. */
+  wanderer(target: number) { send({ t: 'wanderer', seq: ++seq, target }); },
   attack(npcId: number) { send({ t: 'attack', seq: ++seq, npcId }); },
   special() { send({ t: 'special', seq: ++seq }); },
   style(style: 'attack' | 'strength' | 'defence') { send({ t: 'style', seq: ++seq, style }); },
