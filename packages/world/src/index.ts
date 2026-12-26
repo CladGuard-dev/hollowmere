@@ -11,6 +11,7 @@ export * from './reach.js';
 export * from './resources.js';
 export * from './warded.js';
 export * from './sanctum.js';
+export * from './beasts.js';
 import { SANCTUM_SPAWNS } from './sanctum.js';
 import { hallOf, inHall } from './hall.js';
 
@@ -172,12 +173,13 @@ export type MonsterKind =
   | 'wyvern' | 'aether_wisp' | 'shadow_stalker' | 'wraith' | 'gloomdrake' | 'void_beast' | 'stone_warden'
   | 'field_rat' | 'moss_sprite' | 'crypt_shambler' | 'quarry_golem' | 'crag_falcon' | 'deepwild_poacher' | 'courtyard_rat'
   | 'sporeling' | 'bog_leech' | 'bog_horror' | 'bog_wyrm' | 'gloomdrake_hatchling' | 'pebblecross_wraith' | 'deepwild_gloomdrake' | 'void_ravager' | 'cellar_rat' | BossKind
+  | 'moor_mule' | 'ashen_fox' | 'glow_moth' | 'fernwick_stag' | 'bog_strider' | 'cinder_hound'
   | 'aurelia' | 'vaelen' | 'caelor' | 'solari_zealot' | 'umbral_zealot' | 'tempest_zealot';
 export interface MonsterSpawn { kind: MonsterKind; x: number; y: number }
 
 type Pos = { x: number; y: number };
 /** Creatures that attack only when hit first. Mirrors the game data. */
-const PASSIVE = new Set<MonsterKind>(['mudling', 'sheep', 'boar', 'field_rat', 'moss_sprite', 'courtyard_rat', 'cellar_rat']);
+const PASSIVE = new Set<MonsterKind>(['moor_mule', 'ashen_fox', 'glow_moth', 'fernwick_stag', 'bog_strider', 'cinder_hound', 'mudling', 'sheep', 'boar', 'field_rat', 'moss_sprite', 'courtyard_rat', 'cellar_rat']);
 /** Aggressive creatures keep this far from roads, so travelling is safe and leaving the road is the risk. */
 const ROAD_BERTH = 8;
 /** How far from a settlement's edge aggressive creatures must stay. */

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { courtyardOf, inCourtyard,
-  LAIRS, World, decodeWorld, encodeWorld, generateWorld, inDeepwild, deepwildLevel, inHaven, HAVEN_RADIUS, spawnMonsters, GENTLE_RADIUS, TILE, inSanctum, WORLD_W, WORLD_H,
+  LAIRS, World, decodeWorld, encodeWorld, generateWorld, inDeepwild, deepwildLevel, inHaven, HAVEN_RADIUS, spawnBeasts, spawnMonsters, GENTLE_RADIUS, TILE, inSanctum, WORLD_W, WORLD_H,
   type GeneratedWorld, type MonsterKind, type MonsterSpawn,
 } from '../src/index.js';
 import { loadWorld, readWorldFile } from '../dist/node.js';
@@ -67,7 +67,8 @@ describe('the built world file', () => {
     const { kinds, at } = JSON.parse(file('spawns.json').toString()) as { kinds: MonsterKind[]; at: number[] };
     const spawns: MonsterSpawn[] = [];
     for (let i = 0; i < at.length; i += 3) spawns.push({ kind: kinds[at[i]!]!, x: at[i + 1]!, y: at[i + 2]! });
-    expect(spawns).toEqual(spawnMonsters(w));
+    const wild = spawnMonsters(w);
+    expect(spawns).toEqual([...wild, ...spawnBeasts(w, new Set(wild.map((s) => s.y * w.W + s.x)))]);
     const png = file('map.png');
     expect(png.subarray(1, 4).toString()).toBe('PNG');
     expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1024, 768]);

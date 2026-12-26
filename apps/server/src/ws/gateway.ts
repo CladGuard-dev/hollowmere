@@ -136,6 +136,7 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
         try {
           await gameplay.join(p, ch.characterId, ch.hp, ch.mode, now.role, ch.appearance ?? null);
           if (fight) gameplay.resumeFight(id, fight);
+          gameplay.events?.join(id);
           const notice = await moderation.takeNotice(id);
           if (notice) send({ t: 'msg', text: notice, kind: 'bad' });
         } catch (err) {

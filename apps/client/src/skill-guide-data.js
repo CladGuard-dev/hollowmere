@@ -1,6 +1,6 @@
 // What each skill unlocks and how it is done, read from @hollowmere/game-data as it stands, so the guide
 // can never fall behind the game. Pure: no page, no world. (Advice on what to do now is skill-guide-advice.js.)
-import { MASTERS } from '@hollowmere/game-data';
+import { MASTERS, SPECIES } from '@hollowmere/game-data';
 import { METALS, WOODS, HIDES, FABRICS, UNLOCKS, unlockMap } from '@hollowmere/game-data';
 import { teleportXp, plantXp, combatXp } from '@hollowmere/shared';
 
@@ -8,7 +8,7 @@ export const SHOP_KEY = 'general_store'; // the only stocked shop a player can o
 export const TOOL_SKILL = { axe: 'woodcutting', pickaxe: 'mining', harpoon: 'fishing', rod: 'fishing' };
 /** The skill that the tools nobody levels for belong to. */
 const PLAIN_TOOL_SKILL = { net: 'fishing', tinderbox: 'firemaking', hammer: 'smithing', knife: 'fletching', needle: 'crafting', chisel: 'crafting', tongs: 'smithing', sickle: 'farming' };
-export const SPOT_KIND = { minnow_shoal: 'minnow', pike_pool: 'pike', tunny_run: 'tunny', void_eel_rift: 'voideel', gravecarp_pool: 'gravecarp', sturgeon_run: 'sturgeon' };
+export const SPOT_KIND = { minnow_shoal: 'minnow', pike_pool: 'pike', tunny_run: 'tunny', void_eel_rift: 'voideel', gravecarp_pool: 'gravecarp', sturgeon_run: 'sturgeon', lantern_deep: 'lantern' };
 export const COMBAT_SKILLS = ['attack', 'strength', 'defence', 'hitpoints', 'ranged', 'magic'];
 export const GATHER_SKILLS = ['woodcutting', 'mining', 'fishing'];
 export const STYLE_NAME = { attack: 'Accurate', strength: 'Aggressive', defence: 'Defensive' };
@@ -25,10 +25,10 @@ export function nodeSpec(n) {
 export function stationSpec(r) {
   // quest workplaces have no marker to lead to: the journal says where they are
   if (r.station === 'pack' || r.station === 'ground' || unlockMap.has(r.station)) return null;
-  if (r.station === 'range_or_fire') return { t: 'range' };
+  if (r.station === 'range_or_fire' || r.station === 'hearth') return { t: 'range' };
   return r.station === 'shrine' ? { t: 'shrine', k: r.shrine } : { t: r.station };
 }
-export const STATION_NAME = { furnace: 'a furnace', anvil: 'an anvil', range_or_fire: 'a cooking range or your own fire', ground: 'any open ground', pack: 'anywhere, from your pack', altar: 'an arcane altar', loom: 'a loom', shrine: 'an elemental shrine',
+export const STATION_NAME = { furnace: 'a furnace', anvil: 'an anvil', range_or_fire: 'a cooking range or your own fire', hearth: 'a cooking range or a lit fire, from your pack', ground: 'any open ground', pack: 'anywhere, from your pack', altar: 'an arcane altar', loom: 'a loom', shrine: 'an elemental shrine',
   ...Object.fromEntries(UNLOCKS.filter((u) => u.kind === 'station' || u.kind === 'belt').map((u) => [u.key, `${u.label.replace(/^The/, 'the')}, once its quest is done`])) };
 
 const MATERIALS = { metal: METALS, wood: WOODS, hide: HIDES, fabric: FABRICS };
@@ -50,8 +50,9 @@ export function makeGuideData(GD, teleports = []) {
   const recipeName = (r) => {
     const out = r.output?.item;
     if (r.station === 'ground') return `Light ${low(r.inputs[0].item)}`;
+    if (r.station === 'hearth') return `${r.skill === 'cooking' ? 'Cook' : r.key.startsWith('render') ? 'Render' : r.key.startsWith('boil') ? 'Boil' : r.key.startsWith('blow') ? 'Blow' : 'Burn'} ${low(r.key.startsWith('render') ? r.inputs[0].item : out)}`;
     const verb = { furnace: 'Smelt', anvil: 'Forge', range_or_fire: 'Cook', loom: 'Weave', shrine: 'Charge', altar: 'Socket' }[r.station]
-      ?? (r.skill === 'fletching' ? 'Fletch' : r.tool === 'chisel' ? 'Cut' : 'Stitch');
+      ?? (r.skill === 'cooking' ? 'Mix' : r.skill === 'fletching' ? 'Fletch' : r.tool === 'chisel' ? 'Cut' : 'Stitch');
     return `${verb} ${low(out)}`;
   };
   const recipeCat = (r) => {
@@ -85,9 +86,16 @@ export function makeGuideData(GD, teleports = []) {
   }
   for (const c of GD.crops) add('farming', { id: `crop:${c.key}`, kind: 'crop', level: c.level, cat: 'crops', name: `${c.name} crop`, icon: c.produce, xp: c.xp, crop: c });
   for (const master of MASTERS) for (const t of master.targets) add('wardenry', { id: `contract:${t.kinds[0]}`, kind: 'contract', level: t.level, cat: 'contracts', name: t.title, icon: null, sig: t.title, target: t, master });
+  for (const s of SPECIES) {
+    if (!s.npcKey) continue; // relic motes are dropped, not learnt
+    const beast = (skill, level) => add(skill, { id: `beast:${s.speciesId}@${skill}`, kind: 'beast', level, cat: 'beasts', name: s.name, icon: null, species: s });
+    beast('taming', s.tamingLevelReq);
+    if (s.ridingLevelReq) beast('riding', s.ridingLevelReq);
+    if (s.companionRole) beast('companion', s.companionLevelReq ?? 1);
+  }
   for (const t of teleports) add('magic', { id: `teleport:${t.name}`, kind: 'teleport', level: t.level, cat: 'teleports', name: `${t.name} teleport`, icon: null, sig: t.name, xp: teleportXp(t.level), teleport: t });
 
-  const CAT_ORDER = ['trees', 'rocks', 'fish', 'bars', 'materials', 'herbs', 'draughts', 'food', 'fires', 'crops', 'arrows', 'bows', 'staves', 'weapons', 'armour', 'armour-melee', 'armour-ranged', 'armour-magic', 'ammo', 'toolsammo', 'tools', 'orbs', 'contracts', 'teleports'];
+  const CAT_ORDER = ['trees', 'rocks', 'fish', 'bars', 'materials', 'herbs', 'draughts', 'food', 'fires', 'crops', 'arrows', 'bows', 'staves', 'weapons', 'armour', 'armour-melee', 'armour-ranged', 'armour-magic', 'ammo', 'toolsammo', 'tools', 'orbs', 'contracts', 'beasts', 'teleports'];
   const GROUPED = { weapons: 'weapons', armour: 'armour', 'armour-melee': 'armour', 'armour-ranged': 'armour', 'armour-magic': 'armour', bows: 'bows', staves: 'staves', ammo: 'arrows and bolts', toolsammo: 'tools and ammunition', orbs: 'elemental staves' };
 
   /** Unlocks as rows: a tier's worth of like pieces is one row that opens. */
@@ -119,7 +127,7 @@ export function makeGuideData(GD, teleports = []) {
   const TAB_NAME = {
     trees: 'Trees & logs', rocks: 'Rocks & ores', fish: 'Fish', bars: 'Bars', materials: 'Materials', herbs: 'Herbs', draughts: 'Draughts', food: 'Food', fires: 'Fires', crops: 'Crops', arrows: 'Arrows',
     bows: 'Bows', staves: 'Staves', weapons: 'Weapons', armour: 'Armour', 'armour-melee': 'Melee armour', 'armour-ranged': 'Ranged armour', 'armour-magic': 'Mage armour', ammo: 'Ammunition',
-    toolsammo: 'Tools & ammo', tools: 'Tools', orbs: 'Orbs', contracts: 'Contracts', teleports: 'Teleports',
+    toolsammo: 'Tools & ammo', tools: 'Tools', orbs: 'Orbs', contracts: 'Contracts', beasts: 'Beasts', teleports: 'Teleports',
   };
   const TOOL_TAB = { woodcutting: 'Axes', mining: 'Pickaxes', fishing: 'Tackle' };
   /** [id, label] pairs; only tabs with something in them. */

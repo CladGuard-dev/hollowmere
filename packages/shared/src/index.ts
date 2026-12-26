@@ -14,3 +14,5 @@ export * from './magic.js';
 export * from './economy.js';
 export * from './inn.js';
 export * from './renown.js';
+export * from './emotes.js';
+export * from './beasts.js';

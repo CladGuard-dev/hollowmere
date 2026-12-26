@@ -1,14 +1,15 @@
 // The website's item pictures: every tradeable item, photographed from the game's own icon models and saved
 // as a small webp under public/site/items. Run again when an item is added or redrawn.
-//   node e2e/site-items.mjs      PORT=5421
+//   node e2e/site-items.mjs      PORT=5421; ONLY_NEW=1 adds only the items that have no picture yet
 import { spawn } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 import { loadGameData } from '@hollowmere/game-data';
 
 const PORT = Number(process.env.PORT ?? 5421), OUT = new URL('../public/site/items/', import.meta.url);
 const SIZE = 64;
-const keys = loadGameData().items.filter((i) => i.key !== 'coins' && i.tradeable !== false && i.value > 0).map((i) => i.key);
+const fresh = (k) => !existsSync(new URL(`${k}.webp`, OUT));
+const keys = loadGameData().items.filter((i) => i.key !== 'coins' && i.tradeable !== false && i.value > 0).map((i) => i.key).filter((k) => !process.env.ONLY_NEW || fresh(k));
 const web = spawn(new URL('../node_modules/.bin/vite', import.meta.url).pathname, ['--port', String(PORT), '--strictPort'], { stdio: 'ignore' });
 let browser, failed = false;
 try {
@@ -40,7 +41,7 @@ try {
     }
     return out;
   }, [keys, SIZE]);
-  rmSync(OUT, { recursive: true, force: true });
+  if (!process.env.ONLY_NEW) rmSync(OUT, { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });
   let bytes = 0;
   for (const [k, data] of made) { const b = Buffer.from(data, 'base64'); bytes += b.length; writeFileSync(new URL(`${k}.webp`, OUT), b); }

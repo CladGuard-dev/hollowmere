@@ -26,12 +26,16 @@ import { createTaleStore } from './engine/taleStore.js';
 import { createWriter } from './ai/writer.js';
 import { News } from './engine/news.js';
 import { createNewsStore } from './engine/newsStore.js';
+import { Errands } from './engine/errands.js';
+import { createErrandStore } from './engine/errandStore.js';
 import { createRevelStore } from './engine/revelStore.js';
 import { Fair } from './engine/fair.js';
 import { createFairStore } from './engine/fairStore.js';
 import { createWardenStore } from './engine/wardenStore.js';
 import { Wardenry } from './engine/wardenry.js';
 import { Magic } from './engine/magic.js';
+import { Beasts } from './engine/beasts.js';
+import { createBeastStore } from './engine/beastStore.js';
 import { createMagicStore } from './engine/magicStore.js';
 import { createProgressService } from './engine/progress.js';
 import { createFarmingService } from './engine/farming.js';
@@ -44,6 +48,9 @@ import { createAdminService } from './admin/service.js';
 import { registerAdminRoutes, staffGuard } from './admin/routes.js';
 import { registerAdminPageRoutes } from './admin/page.js';
 import { createModeration } from './admin/moderation.js';
+import { registerEventRoutes } from './admin/event-routes.js';
+import { WorldEvents } from './engine/events.js';
+import { createEventStore } from './engine/eventStore.js';
 import { registerModerationRoutes } from './admin/moderation-routes.js';
 import { registerForumRoutes } from './forum/routes.js';
 import { registerScoreRoutes } from './site/scores.js';
@@ -175,9 +182,24 @@ export async function buildApp(cfg: Config) {
   gameplay.tales = tales;
   const news = new News(engine, gameData, createNewsStore(db), createProgressService(db), (detail, message) => app.log.warn(detail, message));
   gameplay.news = news;
+  const storyteller = cfg.ANTHROPIC_API_KEY ? createWriter({ apiKey: cfg.ANTHROPIC_API_KEY, model: cfg.AI_MODEL, dailyCalls: cfg.AI_DAILY_CALLS, warn: (detail, message) => app.log.warn(detail, message) }) : null;
+  const errands = new Errands(gameplay, gameData, createErrandStore(db), storyteller, (text, facts) => tales.keepsTo(text, facts), (detail, message) => app.log.warn(detail, message));
+  gameplay.errands = errands;
+  // made ahead of the first visitor, so that the stories are written by the time anyone reads them
+  const dawn = () => void errands.today().catch((err: unknown) => app.log.warn({ err }, 'the errands were not made'));
+  dawn();
+  const dawning = setInterval(dawn, 10 * 60_000).unref();
   gameplay.fair = new Fair(engine, gameplay, items, gameData, createFairStore(db));
+  const events = new WorldEvents(engine, gameplay, gameData, createEventStore(db));
+  gameplay.events = events;
+  // weather is worth having, not worth refusing to start over
+  await events.start().catch((err: unknown) => app.log.error({ err }, 'world events unreadable'));
+  const eventClock = setInterval(() => void events.tick().catch((err: unknown) => app.log.error({ err }, 'world events tick failed')), 1000);
+  eventClock.unref();
+  app.addHook('onClose', async () => clearInterval(eventClock));
   gameplay.wardenry = new Wardenry(engine, gameplay, items, gameData, createWardenStore(db));
   gameplay.magic = new Magic(engine, gameplay, items, gameData, createMagicStore(db));
+  gameplay.beasts = new Beasts(engine, gameplay, items, gameData, createBeastStore(db));
   registerAuthRoutes(app, auth, { secureCookies: cfg.NODE_ENV === 'production', loginLimit: cfg.LOGIN_RATE_LIMIT, sameSite: cfg.COOKIE_SAMESITE, clientIp: ipOf });
   gateway = registerGateway(app, tokens, engine, store, WORLD_SEED, gameplay, access, chatLog, { ipOf, perIp: cfg.WS_MAX_PER_IP, silentMs: cfg.WS_SILENT_MS }, moderation);
   const { online } = gateway;
@@ -225,7 +247,12 @@ export async function buildApp(cfg: Config) {
 
   registerSupportRoutes(app, tokens, (subject, text, replyTo) => mailer.send(cfg.SUPPORT_EMAIL, subject, text, replyTo));
   registerForumRoutes(app, db, tokens, access, reports, (id, text) => moderation.textRefusal(id, text));
+  app.get('/admin/errands', async (req) => {
+    await staffGuard(tokens, access)(req, 'moderator');
+    return { errands: (await errands.today()).map((r) => ({ home: r.home, item: gameData.itemMap.get(r.item)?.name ?? r.item, story: r.story, ai: r.ai })) };
+  });
   registerModerationRoutes(app, { db, engine, gameplay, items, game: gameData, access, guard: staffGuard(tokens, access), moderation });
+  registerEventRoutes(app, { db, game: gameData, engine, access, guard: staffGuard(tokens, access), events });
   registerScoreRoutes(app, db, gameData.skills);
   const history = createPriceHistory(db, gameplay.market, app.log);
   registerMarketRoutes(app, db, gameplay.market, gameData);
@@ -254,6 +281,8 @@ export async function buildApp(cfg: Config) {
     history.stop();
     await engine.stop();
     await tales.close();
+    clearInterval(dawning);
+    await errands.close();
     await news.idle();
     mailer.close();
     redis.disconnect();

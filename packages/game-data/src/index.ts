@@ -16,6 +16,7 @@ export { BEFORE_FINALE, CAPE, CAPE_TRIMMED, FINALE_ID, capeFor, finaleReady } fr
 export { BOOST_MINUTES, BREWS, HERBS, potionText, type PotionEffect } from './herblore.js';
 export { COURT_DEED, COURT_GUIDE, COURT_HINTS, MAX_RENOWN, RENOWN_BY_TIER, deedNeeds, type DeedNeed, type DeedStanding } from './deeds.js';
 export { standingRule, starterRenown } from './gate.js';
+export * from './beasts.js';
 export { BASELINE, ELEMENTS, FABRICS, HIDES, METALS, TIER_LEVELS, WOODS, scale } from './gear.js';
 
 /**
@@ -23,11 +24,12 @@ export { BASELINE, ELEMENTS, FABRICS, HIDES, METALS, TIER_LEVELS, WOODS, scale }
  * market with. Arrow shafts count, being logs under another name.
  */
 export function rawGoods(game: { items: { key: string; look?: { family: string; piece: string } | undefined }[]; nodes: { product: string }[]; crops: { produce: string }[]; recipes?: { station: string; output?: { item: string } | null | undefined }[] }): ReadonlySet<string> {
-  const worked = game.items.filter((i) => i.look && (i.look.piece === 'thread' || i.look.piece === 'shafts' || (i.look.family === 'hide' && i.look.piece === 'material')));
+  const worked = game.items.filter((i) => i.look && (i.look.piece === 'thread' || i.look.piece === 'shafts' || (i.look.family === 'hide' && i.look.piece === 'material') || i.look.piece === 'meat'));
   // Bars and cooked fish are one click from the raw thing, so they count as raw too.
   const bars = game.items.filter((i) => i.look?.piece === 'bar').map((i) => i.key);
-  const cooked = game.recipes?.filter((r) => r.station === 'range_or_fire').flatMap((r) => (r.output ? [r.output.item] : [])) ?? [];
-  return new Set([...game.nodes.map((n) => n.product), ...game.crops.map((c) => c.produce), 'rough_gem', ...worked.map((i) => i.key), ...bars, ...cooked]);
+  const cooked = game.recipes?.filter((r) => r.station === 'range_or_fire' || r.station === 'hearth').flatMap((r) => (r.output ? [r.output.item] : [])) ?? [];
+  // tamed beasts too: catching them is gathering, and a new account may not pass them on
+  return new Set([...game.items.filter((i) => i.look?.piece === 'crate').map((i) => i.key), ...game.nodes.map((n) => n.product), ...game.crops.map((c) => c.produce), 'rough_gem', ...worked.map((i) => i.key), ...bars, ...cooked]);
 }
 export { UNLOCKS, unlockMap, type Unlock } from './unlocks.js';
 

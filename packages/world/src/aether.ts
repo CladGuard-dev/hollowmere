@@ -4,6 +4,7 @@
  * stay as they are. Placing is worked out from the map alone, so no coordinate is sent or saved.
  */
 import type { GeneratedWorld } from './generate.js';
+import { placeHighGround } from './highground.js';
 
 const placed = new WeakMap<object, number[]>();
 const OPEN = new Set([0, 3, 6, 8, 11]);
@@ -15,6 +16,7 @@ export function aetherVeins(data: GeneratedWorld): number[] {
 export function placeAetherVeins(data: GeneratedWorld): void {
   const { W, H, tiles, obj } = data;
   if (placed.has(obj) || W < 600) return;
+  placeHighGround(data);
   const at: number[] = [];
   placed.set(obj, at);
   // A copy of a map that already has its veins (the client's ground markers make one).

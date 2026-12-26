@@ -1,4 +1,4 @@
-import { INVENTORY_SLOTS, BANK_SLOTS, levelForXp } from '@hollowmere/shared';
+import { INVENTORY_SLOTS, BANK_SLOTS, MOUNT_SLOTS, levelForXp } from '@hollowmere/shared';
 import type { GameData, Item } from '@hollowmere/game-data';
 
 /** Pure item rules. Every function works on a copy and throws ItemError instead of half-applying. */
@@ -9,15 +9,15 @@ export const EQUIP_SLOTS: readonly EquipSlot[] = ['weapon', 'head', 'body', 'leg
 const WEAPON = 0;
 const OFFHAND = 6;
 export const MAX_STACK = 2_147_483_647;
-export interface Containers { inventory: (Stack | null)[]; bank: (Stack | null)[]; equipment: (Stack | null)[] }
+export interface Containers { inventory: (Stack | null)[]; bank: (Stack | null)[]; equipment: (Stack | null)[]; /** The saddle (slot 0) and the saddlebags after it. */ mount: (Stack | null)[] }
 export class ItemError extends Error {
   constructor(public code: string, message: string) {
     super(message);
   }
 }
 
-export const emptyContainers = (): Containers => ({ inventory: Array(INVENTORY_SLOTS).fill(null), bank: [], equipment: Array(EQUIP_SLOTS.length).fill(null) });
-export const clone = (c: Containers): Containers => ({ inventory: c.inventory.map((s) => (s ? { ...s } : null)), bank: c.bank.map((s) => (s ? { ...s } : null)), equipment: c.equipment.map((s) => (s ? { ...s } : null)) });
+export const emptyContainers = (): Containers => ({ inventory: Array(INVENTORY_SLOTS).fill(null), bank: [], equipment: Array(EQUIP_SLOTS.length).fill(null), mount: Array(MOUNT_SLOTS).fill(null) });
+export const clone = (c: Containers): Containers => ({ inventory: c.inventory.map((s) => (s ? { ...s } : null)), bank: c.bank.map((s) => (s ? { ...s } : null)), equipment: c.equipment.map((s) => (s ? { ...s } : null)), mount: c.mount.map((s) => (s ? { ...s } : null)) });
 
 function def(data: GameData, key: string): Item {
   const d = data.itemMap.get(key);
@@ -58,10 +58,10 @@ export function addToInventory(data: GameData, c: Containers, key: string, qty: 
 /** Staff taking something back: from the pack first, then the bank, then what is worn. All or nothing. */
 export function takeAnywhere(c: Containers, key: string, qty: number) {
   checkQty(qty);
-  const have = [...c.inventory, ...c.bank, ...c.equipment].reduce((n, s) => n + (s?.item === key ? s.qty : 0), 0);
+  const have = [...c.inventory, ...c.bank, ...c.equipment, ...c.mount].reduce((n, s) => n + (s?.item === key ? s.qty : 0), 0);
   if (have < qty) throw new ItemError('not_enough', `They only have ${have}.`);
   let left = qty;
-  for (const list of [c.inventory, c.bank, c.equipment]) {
+  for (const list of [c.inventory, c.bank, c.equipment, c.mount]) {
     list.forEach((s, i) => {
       if (!left || s?.item !== key) return;
       const n = Math.min(left, s.qty);
