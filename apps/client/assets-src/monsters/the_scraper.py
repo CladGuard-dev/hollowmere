@@ -8,7 +8,7 @@ from kit import Model, keys, sheet, tube, unit, v, wave
 
 def model():
     m = Model('the_scraper', voxel=0.018, tris=7000, tex=1024, seed=23)
-    m.mat('flesh', 0x140c0c, 0x55463e, 0x968470, 'skin', mottle=0x5a2c28)
+    m.mat('flesh', 0x1c1210, 0x6e5c50, 0xb8a48c, 'skin', mottle=0x5a2c28)
     m.mat('pale', 0x2a1e1a, 0x7c6a58, 0xbcac90, 'skin')
     m.mat('seam', 0x1a0606, 0x4a1c18, 0x8a463a, 'skin')
     m.mat('apron', 0x120604, 0x3c180e, 0x80442a, 'leather', mottle=0x140404)
@@ -19,7 +19,7 @@ def model():
     m.mat('hide', 0x3e2c18, 0x9a7e56, 0xdcc498, 'leather', mottle=0x6a3820)
     m.mat('page', 0x5a4a30, 0xb8a880, 0xeee2bc, 'cloth', mottle=0x8a6c40)
     m.mat('iron', 0x0a0a0c, 0x3a3a42, 0x8a8c98, 'metal')
-    m.mat('steel', 0x14161c, 0x646c78, 0xdfe8f2, 'metal', mottle=0x3a2014)
+    m.mat('steel', 0x2a2c32, 0x8a929c, 0xf4faff, 'metal', mottle=0x3a2014)
     m.mat('brass', 0x1e1204, 0x7a5a20, 0xe8c870, 'metal')
     m.mat('bone', 0x4a3c24, 0xb0a078, 0xece0bc, 'horn')
     m.mat('black', 0x030202, 0x100a0a, 0x2a2020, 'skin')

@@ -14,7 +14,8 @@ let loader = null;
 
 /* the same night outline and lamp light every other figure takes (kit.js, gfx.js) */
 function dress(material) {
-  material.envMapIntensity = 0.7;
+  material.envMapIntensity = 0.9;
+  material.color.setScalar(1.3); /* painted shade is already in the texture, so lift it off the dark ground */
   material.emissiveIntensity = 1.8;
   material.onBeforeCompile = (s) => {
     s.uniforms.uMoon = moonlight();
