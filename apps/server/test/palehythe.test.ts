@@ -119,6 +119,7 @@ describe('who may go to Palehythe', () => {
     await row(me);
     expect(inPalehythe(me.p.x, me.p.y)).toBe(may);
     expect(said(me, /ferrywoman does not lift her oars/)).toBe(!may);
+    expect(!!me.last('deeds')!.shut).toBe(!may);
     me.go(jetty());
     me.go(PALEHYTHE_LANDED);
     expect(inPalehythe(me.p.x, me.p.y)).toBe(may);

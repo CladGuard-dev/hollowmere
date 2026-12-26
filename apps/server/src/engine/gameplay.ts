@@ -1780,7 +1780,7 @@ export class Gameplay {
     const asked = new Set(this.game.deeds.flatMap((q) => q.items.map((i) => ('item' in i ? i.item : i.tool))));
     const bank = new Map<string, number>();
     for (const s of d.inv.bank) if (s && (asked.has(s.item) || asked.has(this.game.itemMap.get(s.item)?.tool?.kind ?? ''))) bank.set(s.item, (bank.get(s.item) ?? 0) + s.qty);
-    p.send({ t: 'deeds', renown: this.renownOf(d), bank: [...bank], list });
+    p.send({ t: 'deeds', renown: this.renownOf(d), bank: [...bank], list, ...(this.islandShut(d) ? { shut: true } : {}) });
   }
 
   /** An errand handed in: the goods go, the pay comes and it is marked done, all in one transaction. */
