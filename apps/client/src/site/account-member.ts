@@ -119,7 +119,7 @@ function confirming() {
 
 function start(changed: () => void) {
   form('f-email', async (f) => {
-    const r = await api<{ message: string }>('POST', '/auth/account/email', { email: field('e-new').value, password: field('e-pass').value });
+    const r = await api<{ message: string }>('POST', '/auth/account/email', { email: field('em-new').value, password: field('em-pass').value });
     f.reset();
     say(f, r.message, 'good');
   });

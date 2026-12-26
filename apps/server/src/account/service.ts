@@ -52,7 +52,8 @@ export function createAccountService(d: AccountDeps) {
 
   async function find(accountId: number) {
     const a = await d.db.query.accounts.findFirst({ where: eq(accounts.id, accountId) });
-    if (!a) throw new AuthError(401, 'invalid_session', 'Session is no longer valid.');
+    // a deleted account leaves a nameless, unconfirmed row behind; a pass signed just before opens nothing
+    if (!a || !a.emailVerifiedAt) throw new AuthError(401, 'invalid_session', 'Session is no longer valid.');
     return a;
   }
   type Account = Awaited<ReturnType<typeof find>>;
