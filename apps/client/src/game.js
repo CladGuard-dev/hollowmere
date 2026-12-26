@@ -41,6 +41,7 @@ import { makeBeltUI } from './belt-ui.js';
 import { makeLootFilter, classify } from './loot-filter.js';
 import { modelMat, ghostMat, moonlight, rimlight, dye, bake, bladeGeo } from './models/kit.js';
 import { creature } from './models/creatures.js';
+import { isRigged, riggedCreature, load as loadRigged } from './models/rigged.js';
 import { BOSS_LOOK } from './models/bosses.js';
 import { architecture, LANDMARK } from './models/buildings.js';
 import { interiors } from './models/interiors.js';
@@ -2267,11 +2268,18 @@ function poseFight(f,w,k,rot,shield){
 
 /* monsters */
 /* creatures are built in ./models/creatures.js; every one of a kind shares its geometry */
-function monModel(m){const r=creature(m.base??m.k,modelMat(),ghostMat());if(m.base)r.g.scale.multiplyScalar(1.35);r.g.traverse(c=>c.userData.m=m);scene.add(r.g);return r}
+/* those with a sculpted model (models/rigged.js) show their code-built selves only until it has arrived */
+function monBody(k){const build=()=>creature(k,modelMat(),ghostMat());return isRigged(k)?riggedCreature(k,build,r=>{girth.delete(r.g);emberCache.delete(r.g)}):build()}
+/* A sculpted monster's blows stop at your body: in a fight it is drawn as far off you as it reaches, though it
+   stands where the server has it. */
+function standOff(m,g,rig,dt){const dx=g.position.x-pl.g.position.x,dz=g.position.z-pl.g.position.z,d=Math.hypot(dx,dz),
+  want=m.ag&&d>.05&&d<4?Math.max(0,rig.reach*g.scale.x*.88+.1-d):0;m.off=(m.off||0)+(want-(m.off||0))*Math.min(1,dt*8);
+  if(d>.05){g.position.x+=dx/d*m.off;g.position.z+=dz/d*m.off}}
+function monModel(m){const r=monBody(m.base??m.k);if(m.base)r.g.scale.multiplyScalar(1.35);r.g.traverse(c=>c.userData.m=m);scene.add(r.g);return r}
 /* Offline, only the creatures near you are alive: models are lent from a pool by kind, and made a
    few at a time so that arriving somewhere new never stalls a frame. */
 const monPool=new Map();
-function retire(m){scene.remove(m.r.g);let p=monPool.get(m.k);if(!p)monPool.set(m.k,p=[]);if(p.length<3)p.push(m.r);/* geometry is shared by the whole kind, so there is nothing to free */m.r=null;m.live=0}
+function retire(m){scene.remove(m.r.g);let p=monPool.get(m.k);if(!p)monPool.set(m.k,p=[]);if(p.length<3)p.push(m.r);else m.r.release?.();/* geometry is shared by the whole kind, so there is nothing to free */m.r=null;m.live=0}
 function monWake(all){if(offlineMons)return;let made=0;
   for(const m of monGrid.near(P.x,P.y,48)){if(m.live)continue;
     const p=monPool.get(m.k);if(p&&p.length){m.r=p.pop();m.r.g.traverse(c=>c.userData.m=m);m.r.g.rotation.set(0,0,0);scene.add(m.r.g)}
@@ -2451,7 +2459,11 @@ function cull(){camera.getWorldDirection(_fwd);const far=scene.fog.far;
     const lod=d>Q.lod;if(lod!==!!ch.far){ch.far=lod;for(const k in ch.inst){const im=ch.inst[k];if(im&&im.userData.far){const[n,f]=im.userData.far;im.geometry.setDrawRange(lod?n:0,lod?f:n)}}}
     if(d<40&&ch.glowDue!==false){ch.glowDue=false;buildGlow(ch)}
     if(d<far+12)for(const o of ch.g.children)if(o.userData.i!==undefined){o.getWorldPosition(_wp);const q=camera.position.distanceTo(_wp);o.visible=q<far-6;if(o.visible)trim(o,q)}}
-  for(const m of mons){const q=Math.hypot(m.x-camT.x,m.y-camT.z);m.near=q<far-8;if(m.near)trim(m.r.g,camera.position.distanceTo(m.r.g.position))}}
+  for(const m of mons){const q=Math.hypot(m.x-camT.x,m.y-camT.z);m.near=q<far-8;if(m.near)trim(m.r.g,camera.position.distanceTo(m.r.g.position))}
+  detailMonsters()}
+/* only the nearest few sculpted monsters, and any boss, are drawn in full: a crowd costs little more than a few */
+function detailMonsters(){const by=mons.filter(m=>m.r.rig&&m.near&&!m.dead).map(m=>[Math.hypot(m.x-P.x,m.y-P.y),m]).sort((a,b)=>a[0]-b[0]),most=Q===QT.low?4:Q===QT.medium?8:14;
+  by.forEach(([d,m],i)=>m.r.rig.detail(isBoss(m)||(i<most&&d<9)))}
 const shadowAt=new THREE.Vector3(),_sr=new THREE.Vector3(),_su=new THREE.Vector3(),_sp=new THREE.Vector3(),UP=new THREE.Vector3(0,1,0);
 /* move the shadow box in whole texels, so edges don't shimmer as you walk */
 function placeSun(){_sr.crossVectors(UP,SUN).normalize();_su.crossVectors(SUN,_sr);const tx=2*Q.box/Q.shadow,r=camT.dot(_sr),u=camT.dot(_su);
@@ -2584,9 +2596,9 @@ function frame(now){
   workScene.update(dt);
   fair.sit();
   layWhips(now);
-  for(const m of mons){const g=m.r.g,dying=m.dead&&m.deadAt&&now-m.deadAt<900;g.visible=(!m.dead||dying)&&m.near!==false;if(!g.visible)continue;if(dying){const k=Math.max(0,(now-m.deadAt)/900);g.rotation.z=k*1.4;g.position.y=gh(m.x,m.y)-k*.6;continue}g.rotation.z=0;const w=follow(m,m.walker||(m.walker=makeFollower(m.x,m.y,TICK)),ms),mx=w.x,my=w.y;const lung=m.lungeT&&now-m.lungeT<280?Math.sin((now-m.lungeT)/280*Math.PI)*.16:0;g.position.set(mx+.5+Math.sin(m.rot||0)*lung,gh(mx,my),my+.5+Math.cos(m.rot||0)*lung);const mv=w.moving;
+  for(const m of mons){const g=m.r.g,dying=m.dead&&m.deadAt&&now-m.deadAt<900;g.visible=(!m.dead||dying)&&m.near!==false;if(!g.visible)continue;const rig=m.r.rig;if(rig)rig.update(dt,{dead:m.dead,moving:m.walker?.moving,winding:m.windUntil>now,attacked:m.lungeT||m.hitAt,hurt:(m.hurtAt||m.hitT)<=now?(m.hurtAt||m.hitT):0});if(dying&&rig){g.position.y=gh(m.x,m.y);continue}if(dying){const k=Math.max(0,(now-m.deadAt)/900);g.rotation.z=k*1.4;g.position.y=gh(m.x,m.y)-k*.6;continue}g.rotation.z=0;const w=follow(m,m.walker||(m.walker=makeFollower(m.x,m.y,TICK)),ms),mx=w.x,my=w.y;const lung=!rig&&m.lungeT&&now-m.lungeT<280?Math.sin((now-m.lungeT)/280*Math.PI)*.16:0;g.position.set(mx+.5+Math.sin(m.rot||0)*lung,gh(mx,my),my+.5+Math.cos(m.rot||0)*lung);const mv=w.moving;
     const tr=m.ag?Math.atan2(P.x-m.x,P.y-m.y):mv?Math.atan2(w.dx,w.dy):m.rot;m.rot=lerpAng(m.rot,tr,.15);g.rotation.y=m.rot;
-    const lg=m.hitAt&&now-m.hitAt<300?Math.sin((now-m.hitAt)/300*Math.PI):0;g.position.x+=Math.sin(m.rot)*lg*.28;g.position.z+=Math.cos(m.rot)*lg*.28;const r=m.r,ph=now/110+m.sx;
+    const lg=!rig&&m.hitAt&&now-m.hitAt<300?Math.sin((now-m.hitAt)/300*Math.PI):0;g.position.x+=Math.sin(m.rot)*lg*.28;g.position.z+=Math.cos(m.rot)*lg*.28;if(rig)standOff(m,g,rig,dt);const r=m.r,ph=now/110+m.sx;
     if(r.body){r.body.scale.set(1+Math.sin(now/260+m.sx)*.04,1+Math.sin(now/260+m.sx+1.6)*.07,1)}
     if(r.legs&&r.legs.length===4)r.legs.forEach((l,i)=>l.rotation.x=mv?Math.sin(ph+(i===0||i===3?0:Math.PI))*.55:0);
     if(r.legs&&r.legs.length===2)r.legs.forEach((l,i)=>l.rotation.x=mv?Math.sin(now/220+i*Math.PI)*.35:0);
@@ -2932,7 +2944,15 @@ globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,house
   resetStats(){Object.assign(stream.stats,{built:0,dropped:0,maxStepMs:0,totalMs:0,maxChunkMs:0})},
   frame:t=>{renderer.info.autoReset=false;renderer.info.reset();frameN&=~1;frameN++;const t0=performance.now();frame(t);return performance.now()-t0-renderMs}, /* odd→even: count the dearer frame, with its shadow pass */ /* so info() counts every pass of the last frame */
   /* stand one of each named creature in a row in front of the player */
-  lineup(kinds,gap=2){kinds.forEach((k,i)=>{const r=monModel({k}),x=P.x+(i-(kinds.length-1)/2)*gap,z=P.y-2;r.g.position.set(x+.5,gh(x+.5,z+.5),z+.5);scene.add(r.g)})},
+  /* where one kind of creature lives, for timing a crowd of them */
+  homesOf:k=>spawned.filter(m=>m.k===k).map(m=>[m.x,m.y]),
+  /* creatures at given tiles from you, as the server would add them: for timing a crowd */
+  crowd(k,at){MD[k]??={n:k,hp:100,lvl:1};at.forEach(([dx,dy],i)=>srvMonAdd('crowd'+i,k,P.x+dx,P.y+dy,MD[k].hp));cullNow=true},
+  /* one of the crowd strikes, is struck, winds up or falls at frame time `t`: for filming a fight */
+  clash(i,what,t){const m=srvMons.get('crowd'+i);if(what==='face'){m.ag=1;P.dir=pRot=Math.atan2(m.x-P.x,m.y-P.y)}else if(what==='hit')m.lungeT=t;else if(what==='hurt'){m.hitT=t;m.hurtAt=t}else if(what==='wind')m.windUntil=t+700;else if(what==='die'){m.dead=1;m.deadAt=t}},
+  /* fetch the sculpted models before judging or timing them */
+  models:kinds=>Promise.all(kinds.filter(isRigged).map(loadRigged)),
+  lineup(kinds,gap=2,turn=0){kinds.forEach((k,i)=>{const r=monModel({k}),x=P.x+(i-(kinds.length-1)/2)*gap,z=P.y-2;r.g.position.set(x+.5,gh(x+.5,z+.5),z+.5);r.g.rotation.y=turn;scene.add(r.g)})},
   /* A bare stage for judging models: everything but the lights is hidden, the items are stood in a grid on flat
      ground, and one extra frame is rendered from a camera fitted to them. */
   studio(sp){const root=new THREE.Group(),hidden=[],gy=gh(P.x,P.y),cx=P.x+.5,cz=P.y+.5,box=new THREE.Box3(),tmp=new THREE.Box3();
@@ -2959,7 +2979,7 @@ globalThis.HM_SHOT={W,H,dayMs:DAYMS,settlements:SETT,start:START,obj,tiles,house
   meshes(it){const o=studioModel(it);let n=0;o.traverse(c=>{if(c.isMesh&&c.visible&&c.geometry.attributes.position)n++});return n},
   /* makes and removes a hundred creatures and outfits, drawing each so it really reaches the GPU */
   churn(kinds,sets){const draw=o=>{o.traverse(c=>c.frustumCulled=false);scene.add(o);renderer.render(scene,camera);scene.remove(o)};
-    const mon=k=>{const r=monModel({k});scene.remove(r.g);draw(r.g)},look=i=>{const f=figure(lookToFig({...DEFLOOK,tunic:TUNICS[i%TUNICS.length],hair:HAIRCOLS[i%7],skin:SKINS[i%5]}));draw(f.g);f.release()};
+    const mon=k=>{const r=monModel({k});scene.remove(r.g);draw(r.g);r.release?.()},look=i=>{const f=figure(lookToFig({...DEFLOOK,tunic:TUNICS[i%TUNICS.length],hair:HAIRCOLS[i%7],skin:SKINS[i%5]}));draw(f.g);f.release()};
     kinds.forEach(mon);S.eq8=Array(8).fill(null);setMyFigure(lookToFig(DEFLOOK));
     const wear=i=>{S.eq8=Array(8).fill(null);sets[i%sets.length].forEach((k,n)=>{if(k){ensureItem(k);S.eq8[n]=k}});updateGear()};
     sets.forEach((_,i)=>{wear(i);renderer.render(scene,camera)});wear(0);renderer.render(scene,camera);const before=renderer.info.memory.geometries;
@@ -3020,16 +3040,16 @@ function openMarkers(){ctx='markers';const armed=markLook().range>1;
     box.querySelectorAll('[data-mark]').forEach(c=>c.onchange=()=>{markers.set(c.dataset.mark,c.checked);$('mko').classList.toggle('on',markers.any())})},false,true)}
 $('mko').onclick=()=>openMarkers();$('mko').classList.toggle('on',markers.any());
 function goOnlineMons(){if(offlineMons)return;offlineMons=true;mons.forEach(retire);mons.length=0}
-function goOfflineMons(){if(!offlineMons)return;offlineMons=false;for(const m of mons)scene.remove(m.r.g);mons.length=0;srvMons.clear()}
+function goOfflineMons(){if(!offlineMons)return;offlineMons=false;for(const m of mons){scene.remove(m.r.g);m.r.release?.()}mons.length=0;srvMons.clear()}
 function srvMonAdd(sid,kind,x,y,hp){if(srvMons.has(sid))return;let k=SRVK[kind]||kind,base;
   if(kind.startsWith('event_')){const b=kind.slice(6);k=base=SRVK[b]||b}
   if(kind.startsWith('elder_')){const b=kind.slice(6);base=SRVK[b]||b;if(!MD[base])return;MD[k]??={...MD[base],n:'Elder '+MD[base].n.toLowerCase(),lvl:Math.ceil(MD[base].lvl*1.3),hp:Math.round(MD[base].hp*2.5)}}
   if(!MD[k])return;const m={k,base,x,y,px:x,py:y,sx:x,sy:y,hp,dead:0,resp:0,t:0,ag:0,hitT:0,srv:sid,rot:0};m.r=monModel(m);mons.push(m);srvMons.set(sid,m)}
 /* A new connection is told everything afresh. What an older one left behind would sit there as ghosts, or
    stand in the way of the new news about the same creature or player. */
-function forgetServerView(){for(const m of[...srvMons.values()]){scene.remove(m.r.g);const i=mons.indexOf(m);if(i>=0)mons.splice(i,1)}srvMons.clear();
+function forgetServerView(){for(const m of[...srvMons.values()]){scene.remove(m.r.g);m.r.release?.();const i=mons.indexOf(m);if(i>=0)mons.splice(i,1)}srvMons.clear();
   workScene.clear();for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();syncObjs()}
-function srvMonGone(sid){const m=srvMons.get(sid);if(!m)return;srvMons.delete(sid);const rm=()=>{scene.remove(m.r.g);const i=mons.indexOf(m);if(i>=0)mons.splice(i,1)};if(m.dead)setTimeout(rm,950);else rm()}
+function srvMonGone(sid){const m=srvMons.get(sid);if(!m)return;srvMons.delete(sid);const rm=()=>{scene.remove(m.r.g);m.r.release?.();const i=mons.indexOf(m);if(i>=0)mons.splice(i,1)};if(m.dead)setTimeout(rm,950);else rm()}
 function groundAdd(gid,k,q,x,y){if(grounds.has(gid))return;const m=dropModel(k,ensureItem(k),((x*7+y*13)%7-3)*.12);const y0=hW(x+.5,y+.5)+(tl(x,y)===4?.14:.015); /* boards lie a hand above the earth indoors */m.position.set(x+.5,y0,y+.5);scene.add(m);const g={k,q,x,y,m,y0,hidden:false};grounds.set(gid,g);showDrop(gid,g,true)}
 /* Display only: a hidden thing keeps its place in the list, so a long press still finds it. */
 function showDrop(gid,g,fresh){const d=ensureItem(g.k),f=loot.get();
@@ -3083,7 +3103,7 @@ function onGame(p){
   if(p.t==='hits'){const now=performance.now();for(const[kind,hid,dmg,left]of p.list){
       const blow=landing.get(kind+':'+hid)?.shift(),at=now+(blow?.land??190);
       if(blow?.fx&&dmg>0){const a=shotPos(...blow.from),b=shotPos(kind===0?0:1,hid);if(a&&b)spells.hit(blow.fx,hitPoint(a,b,_hit),at,Math.atan2(b.x-a.x,b.y-a.y))}
-      if(kind===0){const m=srvMons.get(hid);if(!m)continue;splat(m.x,m.y,dmg,0,at);m.hp=left;m.ag=1;m.hitT=now;if(left<=0){m.dead=1;m.deadAt=at;if(isBoss(m))bossUntil=0;setTimeout(()=>monsterCry(m,true),Math.max(0,at-now))}} /* it falls when the blow gets there */
+      if(kind===0){const m=srvMons.get(hid);if(!m)continue;splat(m.x,m.y,dmg,0,at);m.hp=left;m.ag=1;m.hitT=now;m.hurtAt=at;if(left<=0){m.dead=1;m.deadAt=at;if(isBoss(m))bossUntil=0;setTimeout(()=>monsterCry(m,true),Math.max(0,at-now))}} /* it falls when the blow gets there */
       else if(hid===myId){splat(P.x,P.y,dmg,1,at);P.hitT=at;S.hp=left;dirty=true}else{const r=remotes.get(hid);if(r){splat(r.x,r.y,dmg,1,at);r.hitT=now}}}return}
   if(p.t==='shots'){for(const[fromKind,fromId,toKind,toId,look]of p.list)spawnShot(fromKind,fromId,toKind,toId,look);return}
   if(p.t==='work'){works.tell(p.id===myId?'me':p.id,p.skill?p:null);return}
