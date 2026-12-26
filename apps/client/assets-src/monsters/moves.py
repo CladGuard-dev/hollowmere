@@ -163,7 +163,7 @@ def quad(m, style='bite', speed=1.0, stride=0.46, sprawl=0.0):
                  'neck': (-0.3 * back + 0.22 * hit, 0, 0), 'head': (-0.25 * back + 0.1 * hit, 0.2 * wave(t, 2) * hit, 0),
                  'jaw': (keys(t, (0, 0.1), (0.2, 1.0), (0.32, 0.02), (0.5, 0.3), (1, 0.1)), 0, 0), 'tail1': (-0.3 * back - 0.45 * hit, 0, 0)}
             legs(p, -0.95 * hit + 0.2 * back, 0.3 * back, 0.55 * hit - 0.2 * back, 0.4 * back)
-        add(p, 'wingL', 0, 0, 0.7 * back - 0.45 * hit), add(p, 'wingR', 0, 0, -0.7 * back + 0.45 * hit)
+        add(p, 'wingL', 0, 0, -0.55 * back + 0.35 * hit), add(p, 'wingR', 0, 0, 0.55 * back - 0.35 * hit)
         return p
 
     def second(t):
@@ -177,12 +177,12 @@ def quad(m, style='bite', speed=1.0, stride=0.46, sprawl=0.0):
                  'neck': (0.1 * back + 0.12 * hit, 0.3 * back - 0.3 * hit, 0), 'head': (0.2 * back, 0, -0.2 * hit), 'jaw': (0.7 * max(back, hit), 0, 0),
                  'armUR': (-1.7 * back - 0.55 * hit, 0, 0.55 * back - 0.45 * hit), 'armLR': (0.9 * back - 0.25 * hit, 0, 0), 'pawR': (0.6 * back - 0.3 * hit, 0, 0),
                  'armUL': (-0.3 * back, 0, 0), 'armLL': (0.6 * back, 0, 0), 'thighL': (0.28 * back, 0, 0), 'thighR': (0.28 * back, 0, 0), 'tail1': (-0.4 * back, 0.3 * hit, 0)}
-        add(p, 'wingL', 0, 0, 0.55 * back - 0.6 * hit), add(p, 'wingR', 0, 0, -0.55 * back + 0.6 * hit)
+        add(p, 'wingL', 0, 0, -0.5 * back + 0.4 * hit), add(p, 'wingR', 0, 0, 0.5 * back - 0.4 * hit)
         return p
 
     def wind(t):
         p = {'@root': (0, -0.08, -0.08), 'chest': (0.08, 0, 0.012 * wave(t, 4)), 'neck': (0.22, 0, 0), 'head': (-0.2 + 0.04 * wave(t, 3), 0, 0),
-             'jaw': (0.65, 0, 0), 'tail1': (-0.5, 0.2 * wave(t, 3), 0), 'wingL': (0, 0, 0.6), 'wingR': (0, 0, -0.6)}
+             'jaw': (0.65, 0, 0), 'tail1': (-0.5, 0.2 * wave(t, 3), 0), 'wingL': (0, 0, -0.5), 'wingR': (0, 0, 0.5)}
         legs(p, -0.28, 0.45, -0.2, 0.35)
         return p
 
@@ -198,7 +198,7 @@ def quad(m, style='bite', speed=1.0, stride=0.46, sprawl=0.0):
         sag = keys(t, (0, 0), (0.45, 1), (1, 1))
         p = {'@root': (0, 0, 0), 'root': (0, 0, 1.4 * roll), '@hips': (0, -0.12 * sag, 0), '@chest': (0, -0.12 * sag, 0), 'neck': (0.3 * sag, 0.2 * sag, 0),
              'head': (-0.45 * keys(t, (0, 0), (0.2, 1), (0.6, -0.4), (1, -0.4)), 0, 0), 'jaw': (0.45 * sag, 0, 0), 'tail1': (-0.3 * sag, 0, 0),
-             'wingL': (0, 0, -0.5 * sag), 'wingR': (0, 0, 0.9 * sag)}
+             'wingL': (0, 0, 0.5 * sag), 'wingR': (0, 0, -0.9 * sag)}
         legs(p, -0.5 * sag, 0.7 * sag, 0.45 * sag, 0.3 * sag)
         return p
 

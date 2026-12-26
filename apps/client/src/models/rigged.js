@@ -8,7 +8,7 @@ const FILES = import.meta.glob('./rigged/*.glb', { eager: true, query: '?url', i
 const URLS = Object.fromEntries(Object.entries(FILES).map(([path, url]) => [path.slice('./rigged/'.length, -'.glb'.length), url]));
 
 /* the same beast at another size shares its file, as it shares the code-built shape (creatures.js) */
-const ALIAS = { cellar_rat: ['courtyard_rat', 1.25] };
+const ALIAS = { cellar_rat:['courtyard_rat',1.25],gloomdrake_hatchling:['gloomdrake',.55],pebblecross_wraith:['wraith',1.5],deepwild_gloomdrake:['gloomdrake',1.45],void_ravager:['void_beast',1.5] };
 const fileOf = (kind) => ALIAS[kind]?.[0] ?? kind;
 export const isRigged = (kind) => fileOf(kind) in URLS;
 

@@ -9,9 +9,9 @@ from kit import Model, noise, sheet, tube, unit, v
 def model():
     m = Model('moss_sprite', voxel=0.012, tris=3000, seed=21)
     m.height = 0.98
-    m.mat('moss', 0x040802, 0x1a2a0a, 0x485e1a, 'fur', flow=(0, -1, 0))
-    m.mat('deep', 0x040802, 0x142408, 0x3a5416, 'fur', flow=(0, -1, 0))
-    m.mat('leaf', 0x070e03, 0x1e3009, 0x4a601c, 'leather')
+    m.mat('moss', 0x040603, 0x171d0e, 0x343c1e, 'fur', flow=(0, -1, 0))
+    m.mat('deep', 0x030502, 0x0e1308, 0x232a14, 'fur', flow=(0, -1, 0))
+    m.mat('leaf', 0x060803, 0x1a200c, 0x3a4220, 'leather')
     m.mat('dead', 0x100803, 0x342008, 0x604016, 'leather')
     m.mat('root', 0x0a0603, 0x2a1a0a, 0x72522e, 'horn')
     m.mat('eye', 0x3a6a00, 0xc8ff40, 0xf8ffc0, 'skin', glow=1.0)
