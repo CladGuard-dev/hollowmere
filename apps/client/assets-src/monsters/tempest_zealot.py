@@ -31,6 +31,6 @@ def model():
     bolt = [v(0.02, 1.4, 0.2), v(-0.03, 1.3, 0.21), v(0.025, 1.28, 0.215), v(-0.02, 1.16, 0.2)]
     m.add(tube(bolt, [0.004, 0.014, 0.014, 0.003], 4, 1), 'chest', 'spark')
     b.shield('L', r=0.27, mat='blue', rim='steel')
-    b.spear('R', length=2.0)
+    b.spear('R', length=2.0, aim=(0, 1, 0.1))
     moves.biped(m, 'blade', speed=1.0)
     return m

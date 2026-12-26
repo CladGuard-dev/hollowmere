@@ -11,10 +11,13 @@ FORE = [(0.1, 0.12), (0.45, 0.36), (0.94, 0.44), (1.08, 0.26), (0.86, 0.14), (0.
 HIND = [(0.1, -0.02), (0.56, -0.12), (0.76, -0.34), (0.58, -0.42), (0.52, -0.66), (0.36, -0.46), (0.16, -0.42)]
 
 
-def model(name='rune_moth', k=1.0, height=1.95, palette=((0x0c0810, 0x32223e, 0x6a5478), (0x0a0810, 0x241c30, 0x4c3c60), (0x5a2ab0, 0xb98cff, 0xe8d8ff)), tris=2600):
-    Y = 1.2
+def model(name='rune_moth', k=1.0, height=1.95, palette=((0x0c0810, 0x32223e, 0x6a5478), (0x0a0810, 0x241c30, 0x4c3c60), (0x5a2ab0, 0xb98cff, 0xe8d8ff)), tris=2600, hover=1.2, size=None):
+    Y = hover
     m = Model(name, voxel=0.012, tris=tris, seed=43)
-    m.height = height
+    if size:
+        m.size = size
+    else:
+        m.height = height
     m.mat('fur', 0x0e0a08, 0x362c26, 0x7a6a5a, 'fur', flow=(0, -0.3, -1))
     m.mat('dark', 0x08060a, 0x1c161e, 0x4a3c4c, 'horn')
     m.mat('wing', *palette[0], 'cloth')

@@ -375,9 +375,9 @@ class Biped:
             for s in (-1, 1):
                 m.add(tube([c + v(s * 0.03, 0.005, 0.055), c + v(s * 0.028, 0.005, 0.072)], [0.016, 0.006], 6, 1), h, glow)
 
-    def spear(self, side='R', length=1.7):
+    def spear(self, side='R', length=1.7, aim=(0, 0.32, 0.95)):
         m, g, h = self.m, self.grip(side), f'hand{side}'
-        d = unit(v(0, 0.32, 0.95))
+        d = unit(v(*aim))
         m.add(tube([g - d * length * 0.42, g + d * length * 0.5], [0.02, 0.018], 6, 2), h, 'wood')
         t = g + d * length * 0.5
         m.add(tube([t, t + d * 0.07, t + d * 0.24], [0.02, 0.05, 0.002], 6, 3, flat=0.3), h, 'steel')
