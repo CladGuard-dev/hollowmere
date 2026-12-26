@@ -21,6 +21,8 @@ const Env = z.object({
   LOGIN_RATE_LIMIT: z.coerce.number().int().default(10),
   /** Game connections open at once from one address: enough for a household or a school. */
   WS_MAX_PER_IP: z.coerce.number().int().default(30),
+  /** Most wanderers out at once (wanderers/). 0 turns them off. Unset: 16 on the live server, none elsewhere. */
+  WANDERERS_MAX: z.coerce.number().int().min(0).max(30).optional(),
   /** A game connection that has said nothing for this long is closed. */
   WS_SILENT_MS: z.coerce.number().int().default(30_000),
   /** The refresh cookie's SameSite mode. 'strict' works when the client and server share a site
