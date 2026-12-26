@@ -22,8 +22,10 @@
 .ch-btn small{font:600 11px Manrope,system-ui;color:#c9b795}
 #box .ch button:disabled{opacity:.45}
 .ch-gift{display:flex;flex-wrap:wrap;gap:6px}
-.ch-gift input{flex:1 1 100%;min-height:44px;box-sizing:border-box;font-size:16px}
-.ch-gift button{flex:1}
+.ch-gift input{flex:1 1 100%;min-width:0;min-height:44px;box-sizing:border-box;font:16px Manrope,system-ui;padding:6px 10px;border-radius:8px;border:1px solid var(--brass2);background:#120c08;color:var(--ink2)}
+.ch-gift input:focus,.ch-gift input:focus-visible{outline:2px solid var(--brass);outline-offset:0}
+#box .ch .ch-gift button{flex:1;white-space:nowrap;padding:0 8px}
+#box .ch .ch-gift button[data-nogift]{flex:0 0 auto;padding:0 16px}
 .ch-seal{margin:0;text-align:center;font:800 11px Manrope,system-ui;letter-spacing:.5px;text-transform:uppercase;color:#e3a070}
 .ch-shards,.ch-guard{border:1px solid var(--brass2);border-radius:8px;padding:8px 10px;background:#0f0a06aa;text-align:center}
 .ch-shards b,.ch-guard b{display:block;font:700 13px Cinzel,Georgia,serif;color:#f0c869}

@@ -102,6 +102,7 @@ try {
   const interact = (p, i) => p.evaluate((x) => globalThis.HOLLOWMERE_NET.interact(x), i);
   const here = beside(world.spawn.x, world.spawn.y);
   for (const [screen, tag] of [[PHONE, 'phone'], [PC, 'pc']]) {
+    if (ONLY && !ONLY.includes(tag)) continue;
     const friend = await scene(screen, here, [], { renown: 12 });
     const name = friend.who;
     await friend.context().close();
@@ -132,6 +133,7 @@ try {
     await shot(p, `${tag}-writ-menu`);
     await p.click('#sheet button:has-text("Gift")');
     await p.fill('#ch-to', name);
+    await p.locator('#box [data-nogift]').scrollIntoViewIfNeeded();
     await shot(p, `${tag}-gift`);
     await p.click('#box [data-giftdays="royal_writ_30d"]');
     check(await said(p, /is sent to/), `${tag}: the Writ is sent`);
