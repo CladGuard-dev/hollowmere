@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { xpForLevel } from '@hollowmere/shared';
-import { SkillId, loadGameData } from '@hollowmere/game-data';
-import { PALEHYTHE_COMBAT, PALEHYTHE_LANDING, World, inPalehythe, raiseSovereign } from '@hollowmere/world';
+import { BEFORE_FINALE, FINALE_ID, SkillId, loadGameData } from '@hollowmere/game-data';
+import { PALEHYTHE_COMBAT, PALEHYTHE_LANDING, World, inPalehythe, raiseSovereign, resourceNodeKey, spawnMonsters } from '@hollowmere/world';
 import { eq } from 'drizzle-orm';
 import { RUN_ENERGY_MAX, type ServerPacket } from '@hollowmere/shared';
 import { createDb } from '../src/db/client.js';
-import { accounts, characterSkills, characters, itemSlots } from '../src/db/schema.js';
+import { accounts, characterDeeds, characterSkills, characters, itemSlots } from '../src/db/schema.js';
 import { GameEngine } from '../src/engine/engine.js';
 import { Gameplay } from '../src/engine/gameplay.js';
 import { createDeedService } from '../src/engine/deeds.js';
@@ -140,6 +140,64 @@ describe('who may go to Palehythe', () => {
     // a role taken away while standing there puts them ashore on the mainland
     gp.setRole(who.account, 'player');
     expect(inPalehythe(me.p.x, me.p.y)).toBe(false);
+    await me.quit();
+  });
+});
+
+describe('the chapter, played from the first quest to the last', () => {
+  const CHAPTER = ['T41', 'T42', 'T43', 'T44', 'T45', 'T46', 'S21', 'S22', 'S23', 'S24'];
+  /** A free square beside one of the island's people, or a quest giver anywhere. */
+  function beside(npc: string, home: string) {
+    for (let y = 0; y < world.H; y++) for (let x = 0; x < world.W; x++) {
+      const o = world.object(x, y);
+      if (o?.t !== 'npc' || o.k !== npc || o.home !== home) continue;
+      for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1]]) if (world.passable(x + dx!, y + dy!)) return { x: x + dx!, y: y + dy! };
+    }
+    throw new Error(`no ${npc} in ${home}`);
+  }
+
+  it('has, on the island, everything its quests ask to be killed or gathered', () => {
+    const living = new Set(spawnMonsters(world).filter((m) => inPalehythe(m.x, m.y)).map((m) => m.kind));
+    const growing = new Set(world.data.obj.flatMap((o, i) => (o && inPalehythe(i % world.W, Math.floor(i / world.W)) ? [resourceNodeKey(o as { t: string; k?: string }) ?? ''] : [])));
+    for (const id of CHAPTER) for (const s of data.deedMap.get(id)!.steps) {
+      if (s.check.kind !== 'stat') continue;
+      const [verb, ...rest] = s.check.stat.split('_'), what = rest.join('_');
+      if (verb === 'kill') expect(living, `${id} ${what}`).toContain(what);
+      if (verb === 'gather') expect(growing, `${id} ${what}`).toContain(what);
+    }
+  });
+
+  it('can be finished in order, each quest offered, taken through every step and marked done', async () => {
+    gp.islandAccess = 'open';
+    const who = await character(Object.fromEntries(SKILLS.map((k) => [k, 99])));
+    for (const deed of [...BEFORE_FINALE, FINALE_ID]) await db.insert(characterDeeds).values({ characterId: who.id, deed, step: 1, base: 0, done: true, completedAt: new Date() });
+    const me = await play(who, PALEHYTHE_LANDED);
+    const d = () => (gp as unknown as { data: Map<number, import('../src/engine/gameplay.js').PlayerData> }).data.get(me.p.id)!;
+    for (const id of CHAPTER) {
+      const def = data.deedMap.get(id)!;
+      for (const [i, step] of def.steps.entries()) {
+        const c = step.check;
+        if (c.kind === 'deliver') {
+          let slot = 0;
+          await db.delete(itemSlots).where(eq(itemSlots.characterId, who.id));
+          for (const { item, qty } of c.items) for (let k = 0; k < (data.itemMap.get(item)!.stackable ? 1 : qty); k++) await db.insert(itemSlots).values({ characterId: who.id, container: 'inventory', slot: slot++, itemKey: item, qty: data.itemMap.get(item)!.stackable ? qty : 1 });
+          d().inv = await items.load(who.id);
+        }
+        if (i === 0 && !d().deeds.has(id)) {
+          const g = def.giver as { npc: string; home: string };
+          me.go(beside(g.npc, g.home));
+          await me.talk(id);
+          expect(d().deeds.get(id), `${id} is offered`).toBeTruthy();
+          // handing it out can be the first step too
+          if (d().deeds.get(id)!.step > 0) continue;
+        }
+        if (c.kind === 'talk' || c.kind === 'deliver') { me.go(beside(c.npc, c.home!)); await me.talk(id); }
+        else if (c.kind === 'stat') await me.count(c.stat, c.gte);
+        const row = d().deeds.get(id)!;
+        expect(row.done || row.step > i, `${id} step ${i + 1}: ${step.text}`).toBe(true);
+      }
+      expect(d().deeds.get(id)!.done, `${id} done`).toBe(true);
+    }
     await me.quit();
   });
 });
