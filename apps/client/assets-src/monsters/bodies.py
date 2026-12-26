@@ -284,7 +284,7 @@ class Biped:
 
         m.add(sheet(rows, edge), 'chest', mat, weights=weights)
         for s in (-1, 1):
-            m.add(tube([(s * 0.04, 1.47, self.fwd(1.47) + 0.09), (s * 0.2 * self.broad, 1.53, self.fwd(1.5) + 0.02), (s * 0.29 * self.broad, 1.48, -0.1)], [0.022, 0.032, 0.028], 5, 3), 'chest', mat)
+            m.add(tube([(s * 0.04, 1.47, self.fwd(1.47) + 0.08), (s * 0.14 * self.broad, 1.5, self.fwd(1.5) + 0.01), (s * 0.19 * self.broad, 1.47, self.fwd(1.47) - 0.1)], [0.018, 0.022, 0.016], 5, 3), 'chest', mat)
 
     def pauldrons(self, mat='iron', k=1.0, spikes=0, spike='bone', both=True):
         m = self.m
@@ -422,7 +422,7 @@ class Quad:
     """Bones: root hips chest neck head jaw, tail1 2 3, armU/armL/paw L R (front), thigh/shin/foot L R (hind)."""
 
     def __init__(self, m, tall=1.0, girth=1.0, long=1.0, wide=1.0, chest=1.0, rump=1.0, hump=0.0, belly=0.0, neck=1.0, lift=0.0,
-                 leg=1.0, paw='claw', coat='fur', back=None, under=None, limb=None, sprawl=0.0, hock=True):
+                 leg=1.0, hind=1.0, paw='claw', coat='fur', back=None, under=None, limb=None, sprawl=0.0, hock=True):
         common(m)
         back, under, limb = back or coat, under or coat, limb or coat
         self.m, self.coat = m, coat
@@ -463,11 +463,11 @@ class Quad:
             m.blob(fu, coat, sh + v(0, 0.02, -0.02), (0.13 * g * leg, 0.22 * g, 0.17 * g), k=0.055)
             m.limb(fu, coat, [(sh + v(0, -0.07, -0.01), 0.108 * leg), (el, 0.064 * leg)], k=0.045)
             m.limb(fl, limb, [(el, 0.066 * leg), ((el + wr) / 2 + v(0, 0.02, 0.008), 0.068 * leg), (wr, 0.047 * leg)], k=0.02)
-            m.blob(hu, coat, hip + v(0, -0.1, 0.02), (0.11 * g * leg, 0.2 * g, 0.165 * g * rump), k=0.055, tilt=0.45)
-            m.limb(hu, coat, [(hip + v(s * 0.02, -0.11, 0.06), 0.105 * leg), (knee, 0.068 * leg)], k=0.04)
-            m.limb(hl, limb, [(knee, 0.068 * leg), (ank, 0.04 * leg)], k=0.025)
+            m.blob(hu, coat, hip + v(0, -0.1, 0.02), (0.11 * g * leg * hind, 0.2 * g, 0.165 * g * rump), k=0.055, tilt=0.45)
+            m.limb(hu, coat, [(hip + v(s * 0.02, -0.11, 0.06), 0.105 * leg * hind), (knee, 0.068 * leg * hind)], k=0.04)
+            m.limb(hl, limb, [(knee, 0.068 * leg * hind), (ank, 0.047 * leg * hind)], k=0.025)
             toe = v(ank[0], 0.09, ank[2] + 0.09)
-            m.limb(hf, limb, [(ank, 0.043 * leg), (toe, 0.042 * leg)], k=0.015)
+            m.limb(hf, limb, [(ank, 0.049 * leg * hind), (toe, 0.047 * leg * hind)], k=0.015)
             for bone, at in ((fp, wr), (hf, toe)):
                 z = at[2] + 0.05
                 if paw == 'hoof':

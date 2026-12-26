@@ -13,7 +13,7 @@ def model():
     m.mat('muzzle', 0x1a100a, 0x58402c, 0x9a7854, 'fur', flow=(0, -0.3, -1))
     m.mat('scar', 0x2a1410, 0x7a4a40, 0xb88478, 'skin')
     m.mat('eye', 0x7a3000, 0xff8c10, 0xffd880, 'skin', glow=1.0)
-    q = Quad(m, tall=0.9, girth=1.45, long=1.05, wide=1.1, chest=1.05, rump=1.0, hump=1.1, belly=0.7, neck=0.62, lift=-0.05, leg=1.42, coat='fur', back='back', hock=False)
+    q = Quad(m, tall=0.9, girth=1.45, long=1.05, wide=1.1, chest=1.05, rump=1.0, hump=1.1, belly=0.7, neck=0.62, lift=-0.05, leg=1.42, hind=1.25, coat='fur', back='back', hock=False)
     q.skull(k=1.35, muzzle=0.17, thick=1.1, mat='fur', top='back', nose='black', jaw=1.1, cheek=1.1)
     m.limb('head', 'muzzle', [(q.head + v(0, -0.02, 0.18), 0.1), (q.tip + v(0, 0.01, -0.01), 0.072)], k=0.015)
     for s in (-1, 1):

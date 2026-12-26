@@ -415,6 +415,31 @@ class Model:
         self.stats = {'tris': len(F2), 'far': len(F3), 'verts': len(V), 'bones': len(self.order)}
         return self._write(V, N, uv, F2, F3, top, wt, colour, emit)
 
+    def _reach(self, V, joints, weights):
+        """How far in front of its feet any part gets while striking: the game stands it that far off you."""
+        V, joints, weights = V[::3], joints[::3], weights[::3]
+        best = float(V[:, 2].max())
+        for name, _s, frames, fn in self.clips:
+            if not name.startswith('attack'):
+                continue
+            for i in range(frames + 1):
+                pose, world = fn(i / frames), []
+                for bone in self.order:
+                    _j, at, parent = self.bones[bone]
+                    base = at - (self.bones[parent][1] if parent else 0)
+                    x, y, z, w = quat(*pose.get(bone, (0, 0, 0)))
+                    m = np.eye(4)
+                    m[:3, :3] = [[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                                 [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                                 [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]]
+                    m[:3, 3] = base + v(pose.get('@' + bone, (0, 0, 0)))
+                    world.append(world[self.bones[parent][0]] @ m if parent else m)
+                skin = np.stack([w_ @ np.block([[np.eye(3), -self.bones[b][1][:, None]], [np.zeros((1, 3)), np.ones((1, 1))]]) for w_, b in zip(world, self.order)])
+                p = np.concatenate([V, np.ones((len(V), 1))], 1)
+                z = sum(weights[:, c] * np.einsum('nj,nj->n', skin[joints[:, c], 2], p) for c in range(4))
+                best = max(best, float(z.max()))
+        return best
+
     # -- painting
     def _paint(self, V, N, F, uv, MW, ED, SOFT):
         size = self.tex
@@ -607,7 +632,7 @@ class Model:
             'extensionsUsed': ['KHR_mesh_quantization', 'EXT_texture_webp'],
             'extensionsRequired': ['KHR_mesh_quantization', 'EXT_texture_webp'],
             'scene': 0, 'scenes': [{'nodes': roots + [mesh_node]}], 'nodes': nodes,
-            'meshes': [{'primitives': [{'attributes': attrs, 'indices': index, 'material': 0, 'extras': {'near': int(F.size), 'far': int(Far.size)}}]}],
+            'meshes': [{'primitives': [{'attributes': attrs, 'indices': index, 'material': 0, 'extras': {'near': int(F.size), 'far': int(Far.size), 'reach': round(self._reach(V, joints, weights) * self.size, 3)}}]}],
             'skins': [{'joints': list(range(len(self.order))), 'inverseBindMatrices': ibm}],
             'materials': [material], 'images': images, 'textures': textures,
             'samplers': [{'magFilter': 9729, 'minFilter': 9987, 'wrapS': 33071, 'wrapT': 33071}],

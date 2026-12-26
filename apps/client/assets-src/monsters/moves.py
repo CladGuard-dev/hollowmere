@@ -41,6 +41,7 @@ def biped(m, style='claw', stoop=0.08, speed=1.0, stride=0.45, heavy=1.0):
              'head': (0.04 * wave(t, 1, 0.3), 0.18 * wave(t, 1, 0.6), 0), 'jaw': (0.08 + 0.08 * max(0, wave(t, 2)), 0, 0)}
         arms(p, 0.03 * b, 0.03 * wave(t, 1, 0.2), -0.1 - 0.03 * b, -0.1, 0.02 + 0.02 * b)
         add(p, 'tail1', 0, 0.2 * b), add(p, 'tail2', 0, 0.25 * wave(t, 1, -0.2))
+        add(p, 'wingL', 0, 0.12 * b, 0.05 * b), add(p, 'wingR', 0, -0.12 * b, -0.05 * b)
         return p
 
     def walk(t):
@@ -60,7 +61,8 @@ def biped(m, style='claw', stoop=0.08, speed=1.0, stride=0.45, heavy=1.0):
 
     def strike_over(t):   # the main blow: draw back over the shoulder, chop down through the target
         back, hit = beats(t)
-        p = {'@root': (0, 0, -0.08 * back + 0.14 * hit), '@hips': (0, -0.07 * hit, 0),
+        wings = (0.55 * back - 0.3 * hit)
+        p = {'wingL': (0, wings, wings * 0.6), 'wingR': (0, -wings, -wings * 0.6), '@root': (0, 0, -0.08 * back + 0.14 * hit), '@hips': (0, -0.07 * hit, 0),
              'hips': (0, 0.25 * back - 0.25 * hit, 0), 'chest': (-0.3 * back + 0.45 * hit, 0.45 * back - 0.5 * hit, 0),
              'head': (-0.1 * back - 0.25 * hit, -0.3 * back + 0.25 * hit, 0), 'jaw': (0.6 * max(back, hit), 0, 0),
              'thighL': (-0.55 * hit, 0, 0), 'shinL': (0.55 * hit, 0, 0), 'thighR': (0.3 * hit, 0, 0), 'tail1': (-0.4 * hit, 0, 0)}
@@ -74,7 +76,7 @@ def biped(m, style='claw', stoop=0.08, speed=1.0, stride=0.45, heavy=1.0):
 
     def strike_side(t):   # the second: wind the body round and sweep across
         back, hit = beats(t)
-        p = {'@root': (0, 0, -0.05 * back + 0.12 * hit), '@hips': (0, -0.05 * hit, 0),
+        p = {'wingL': (0, -0.5 * hit + 0.3 * back, 0), 'wingR': (0, 0.5 * hit - 0.3 * back, 0), '@root': (0, 0, -0.05 * back + 0.12 * hit), '@hips': (0, -0.05 * hit, 0),
              'hips': (0, -0.45 * back + 0.4 * hit, 0), 'chest': (0.05 * back + 0.2 * hit, -0.75 * back + 0.8 * hit, 0),
              'head': (-0.1 * hit, 0.55 * back - 0.5 * hit, 0), 'jaw': (0.55 * max(back, hit), 0, 0),
              'thighR': (-0.5 * hit, 0, 0), 'shinR': (0.45 * hit, 0, 0), 'thighL': (0.25 * hit, 0, 0), 'tail1': (0, -0.8 * back + 0.9 * hit, 0)}

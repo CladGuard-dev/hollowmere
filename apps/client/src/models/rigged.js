@@ -78,8 +78,9 @@ function animate(root, clips) {
     const a = actions[clip.name] = mixer.clipAction(clip);
     if (ONCE[clip.name]) { a.loop = THREE.LoopOnce; a.clampWhenFinished = true; }
   }
+  let reach = 0;
   const meshes = [];
-  root.traverse((o) => { if (o.isMesh) meshes.push([o, o.geometry, o.geometry.userData.light ?? o.geometry]); });
+  root.traverse((o) => { if (o.isMesh) reach = Math.max(reach, o.geometry.userData.reach ?? 0); if (o.isMesh) meshes.push([o, o.geometry, o.geometry.userData.light ?? o.geometry]); });
   let now = null, struck = 0, stung = 0, blows = 0, fine = true, owed = 0, turn = Math.floor(Math.random() * 3);
   function play(name, fade = 0.18) {
     if (now === name) return;
@@ -91,6 +92,7 @@ function animate(root, clips) {
   play('idle', 0);
   mixer.update(Math.random() * actions.idle.getClip().duration); /* so a pack never breathes in step */
   return {
+    reach, /* how far ahead of its feet a blow goes */
     /** s: {dead, moving, winding, attacked: the time of its last blow, hurt: when yours last reached it} */
     update(dt, s) {
       if (s.dead) play('die', 0.08);
@@ -141,6 +143,7 @@ export function riggedCreature(kind, standIn, changed) {
     g.clear();
     g.add(body);
     r.rig = animate(body, gltf.animations);
+    r.rig.reach *= ALIAS[kind]?.[1] ?? 1;
     r.release = release;
   }
   /* each monster has its own bone texture on the graphics card; the shape and paint are shared */
