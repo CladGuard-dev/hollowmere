@@ -8,8 +8,9 @@ def model():
     m = Model('guild_knife', voxel=0.012, tris=5000, seed=66)
     m.height = 2.95
     m.mat('skin', 0x2a140a, 0x80543a, 0xbc8c68, 'skin')
-    m.mat('leather', 0x080a04, 0x1c2614, 0x46542c, 'leather')
+    m.mat('leather', 0x040503, 0x121810, 0x2c3420, 'leather')
     m.mat('hood', 0x040602, 0x101808, 0x2c381c, 'cloth')
+    m.mat('cloak', 0x03060e, 0x10203c, 0x28446c, 'cloth')
     m.mat('leg', 0x060504, 0x1a1612, 0x44382c, 'cloth')
     m.mat('boot', 0x050302, 0x180e06, 0x402c18, 'leather')
     m.mat('beard', 0x1c1814, 0x5c544a, 0xa49c90, 'fur', flow=(0, -1, 0))
@@ -17,9 +18,11 @@ def model():
     b = Biped(m, hunch=0.2, broad=1.06, chest=1.0, waist=0.9, arm=1.0, hand=1.15, leg=1.0, head=1.08, torso='leather', upper='leather', fore='leather', legs='leg', boot='boot', claws=False)
     y, z, f = b.hy, b.hz, b.fwd
     b.face(k=1.04, gap=0.04, brow=1.35, jaw=1.05, eye='eye')
-    b.beard('beard', length=0.19, n=9)
+    # the cloth over mouth and nose
+    m.blob('head', 'hood', (0, y - 0.085, z + 0.045), (0.1, 0.075, 0.095), k=0.012)
+    m.add(tube([(-0.11, y - 0.035, z + 0.04), (0, y - 0.04, z + 0.15), (0.11, y - 0.035, z + 0.04)], [0.02, 0.028, 0.02], 6, 5, flat=0.5), 'head', 'hood')
     b.hood('hood', deep=0.02)
-    b.cloak('hood', length=0.3, w=0.3, ragged=0.16)
+    b.cloak('cloak', length=0.3, w=0.3, ragged=0.16)
     b.skirt('leather', hem=0.56, ragged=0.1, flare=1.3)
     b.belt('strap', r=0.032)
     for side in 'LR':

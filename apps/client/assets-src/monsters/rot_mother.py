@@ -8,9 +8,9 @@ def model():
     m = Model('rot_mother', voxel=0.016, tris=3800, seed=61)
     m.height = 2.45
     weavespider.mats(m)
-    m.mat('skin', 0x080a02, 0x242c0a, 0x525c1c, 'leather', mottle=0x1a1004)
-    m.mat('dark', 0x040502, 0x14180a, 0x38401c, 'horn')
-    m.mat('band', 0x141002, 0x48400a, 0x8a7c20, 'leather')
+    m.mat('skin', 0x040305, 0x17121a, 0x403646, 'leather', mottle=0x10140a)
+    m.mat('dark', 0x030204, 0x0e0b10, 0x2c2630, 'horn')
+    m.mat('band', 0x0c0c02, 0x2e340a, 0x64701c, 'leather')
     m.mat('eye', 0x4a7a04, 0xb8f020, 0xf0ffa0, 'skin', glow=1.0)
     m.mat('sac', 0x202408, 0x626c2c, 0xaab460, 'wax', mottle=0x3a2808)
     m.mat('egg', 0x3a5a04, 0x8ab820, 0xd0f060, 'skin', glow=0.6)

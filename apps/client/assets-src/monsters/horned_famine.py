@@ -11,7 +11,7 @@ def model():
     m.mat('dark', 0x080402, 0x22140a, 0x4c321c, 'fur', flow=(0, -0.8, -0.6))
     m.mat('skin', 0x1c100a, 0x5a3c2a, 0x9a7458, 'leather', mottle=0x3a1a12)
     m.mat('horn', 0x1c140a, 0x64523a, 0xc0ac84, 'horn')
-    q = Quad(m, tall=1.14, girth=0.86, long=1.06, wide=1.08, chest=1.2, rump=0.72, hump=1.1, neck=0.9, lift=-0.04, leg=1.0, coat='fur', back='dark', under='skin', limb='dark')
+    q = Quad(m, tall=1.14, girth=1.04, long=1.06, wide=1.18, chest=1.36, rump=0.78, hump=1.45, neck=0.9, lift=-0.04, leg=1.3, coat='fur', back='dark', under='skin', limb='dark')
     q.skull(k=1.12, muzzle=0.3, thick=0.92, top='dark', jaw=1.2, brow=1.5, cheek=0.7, gape=0.02)
     q.ears('dark', h=0.14, w=0.06, spread=0.12)
     H, h = q.H, q.head

@@ -13,6 +13,7 @@ def model():
     m.mat('leg', 0x0e0302, 0x36100c, 0x6c2c20, 'leather')
     m.mat('tabard', 0x100202, 0x42100e, 0x7c2820, 'cloth')
     m.mat('plate', 0x0c0e10, 0x363a40, 0x848a92, 'leather', mottle=0x2a1408)
+    m.mat('blade', 0x20242a, 0x767e88, 0xd0d8e0, 'metal')
     m.mat('rust', 0x140704, 0x48220e, 0x8a4c24, 'leather')
     m.mat('eye', 0x8a5a00, 0xffb040, 0xffe8a8, 'skin', glow=1.0)
     b = Biped(m, hunch=0.14, broad=1.2, chest=1.1, waist=0.9, arm=1.12, hand=1.2, leg=1.08, head=1.05, torso='skin', upper='skin', fore='skin', legs='leg', boot='plate', claws=False)
@@ -44,7 +45,10 @@ def model():
     m.add(tube([g - d * 0.25, g - d * 0.2], [0.045, 0.03], 7, 1), 'handR', 'rust')
     c = g + d * 0.11
     m.add(tube([c + v(-0.17, 0, 0), c, c + v(0.17, 0, 0)], [0.016, 0.038, 0.016], 6, 2), 'handR', 'rust')
-    m.add(tube([c, c + d * 0.45, c + d * 0.62 - up * 0.03, c + d * 0.7, c + d * 1.0, c + d * 1.18 + up * 0.05], [0.075, 0.078, 0.045, 0.072, 0.052, 0.002], 6, 4, flat=0.16), 'handR', 'plate')
+    m.add(tube([c, c + d * 0.45, c + d * 0.62 - up * 0.03, c + d * 0.7, c + d * 1.0, c + d * 1.18 + up * 0.05], [0.1, 0.105, 0.065, 0.098, 0.074, 0.002], 6, 4, flat=0.16), 'handR', 'blade')
+    for i in range(9):   # saw teeth down the cutting edge
+        p = c + d * (0.1 + i * 0.11) - up * 0.012
+        m.spike('handR', 'blade', p, p - up * 0.085 + d * 0.06, 0.042, sides=4, flat=0.3)
     m.add(tube([c + d * 0.05, c + d * 0.95], [0.02, 0.01], 4, 1, flat=1.0), 'handR', 'tabard')
     m.disp(lambda p: (noise(p, 34, (1, 0.35, 1)) - 0.5) * 0.016)
     moves.biped(m, 'blade', stoop=0.1, speed=0.8, stride=0.36, heavy=1.2)
