@@ -121,7 +121,8 @@ export const Recipe = z.object({
   shrine: Element.optional(),
   level,
   xp: z.number().positive(),
-  inputs: z.array(z.object({ item: itemKey, qty: z.number().int().positive() })).min(1),
+  // `key~0` is a dull piece of jewellery, on its way to be recharged (uses.ts)
+  inputs: z.array(z.object({ item: z.string().regex(/^[a-z][a-z0-9_]*(~0)?$/), qty: z.number().int().positive() })).min(1),
   output: z.object({ item: itemKey, qty: z.number().int().positive() }).nullable(),
   tool: z.enum(['hammer', 'tinderbox', 'knife', 'needle', 'chisel', 'tongs', 'sickle', 'neck_mould', 'ring_mould']).optional(),
   /** A saga that must be finished before this can be made. */

@@ -1,5 +1,5 @@
 import { writOf, INVENTORY_SLOTS, BANK_SLOTS, MOUNT_SLOTS, levelForXp, RENOWN_AT } from '@hollowmere/shared';
-import type { GameData, Item } from '@hollowmere/game-data';
+import { baseKey, partUsed, type GameData, type Item } from '@hollowmere/game-data';
 
 /** Pure item rules. Every function works on a copy and throws ItemError instead of half-applying. */
 export interface Stack { item: string; qty: number }
@@ -151,8 +151,8 @@ export function equip(data: GameData, c: Containers, slot: number, xp: Record<st
   // A second ring goes on the other hand. Two of the same are never worn: the new one takes the old one's place.
   if (d.equip.slot === 'ring' && renown >= RENOWN_AT.seasoned) {
     const worn = c.equipment[RING];
-    if (c.equipment[UTILITY_RING]?.item === s.item) at = UTILITY_RING;
-    else if (worn && worn.item !== s.item && utilityRing(d.equip)) at = c.equipment[UTILITY_RING] && !utilityRing(def(data, worn.item).equip!) ? UTILITY_RING : c.equipment[UTILITY_RING] ? RING : UTILITY_RING;
+    if (c.equipment[UTILITY_RING] && baseKey(c.equipment[UTILITY_RING].item) === baseKey(s.item)) at = UTILITY_RING;
+    else if (worn && baseKey(worn.item) !== baseKey(s.item) && utilityRing(d.equip)) at = c.equipment[UTILITY_RING] && !utilityRing(def(data, worn.item).equip!) ? UTILITY_RING : c.equipment[UTILITY_RING] ? RING : UTILITY_RING;
   }
   const out: Stack[] = [];
   if (c.equipment[at]) out.push(c.equipment[at]!);
@@ -248,6 +248,7 @@ export function sellToShop(data: GameData, c: Containers, shop: ShopDef, slot: n
   const d = def(data, s.item);
   if (s.item === 'coins') throw new ItemError('not_sellable', "You can't sell coins.");
   if (d.tradeable === false || writOf(s.item)) throw new ItemError('not_sellable', "The shop won't buy that.");
+  if (partUsed(s.item)) throw new ItemError('not_sellable', 'Only a full piece can be sold. That one is part used.');
   const n = Math.min(qty, s.qty);
   checkQty(n);
   const gain = pays(sellPrice(data, shop, s.item) * n);

@@ -1,3 +1,4 @@
+import { JEWEL_USES, baseKey, usesLeft } from '@hollowmere/game-data';
 import { BANK_SLOTS, INVENTORY_SLOTS, PRESET_NAME_MAX, levelForXp, RENOWN_AT } from '@hollowmere/shared';
 import type { GameData } from '@hollowmere/game-data';
 import { EQUIP_SLOTS, UTILITY_RING, utilityRing, ItemError, MAX_STACK, type Containers, type Stack } from './logic.js';
@@ -66,6 +67,13 @@ export function applyPreset(data: GameData, c: Containers, xp: Record<string, nu
     return got;
   };
 
+  /** A loadout names a piece of jewellery, not its count: failing the very one, the fullest of the same. */
+  const takeAlike = (key: string) => {
+    if (!JEWEL_USES[baseKey(key)]) return null;
+    const alike = bank.flatMap((b) => (b && baseKey(b.item) === baseKey(key) ? [b.item] : [])).sort((a, b) => usesLeft(b)! - usesLeft(a)!)[0];
+    return alike && take(alike, 1) ? alike : null;
+  };
+
   for (const container of [c.equipment, c.inventory]) for (let i = 0; i < container.length; i++) {
     const s = container[i];
     if (!s) continue;
@@ -85,10 +93,11 @@ export function applyPreset(data: GameData, c: Containers, xp: Record<string, nu
     if (open && !open(key)) return miss(key, 1, 'needs the Charter');
     if (e.renown && renown < e.renown) return miss(key, 1, `needs ${e.renown} Renown`);
     if (i === UTILITY_RING && renown < RENOWN_AT.seasoned) return miss(key, 1, `the second ring takes ${RENOWN_AT.seasoned} Renown`);
-    if (i === UTILITY_RING && c.equipment[UTILITY_RING - 1]?.item === key) return miss(key, 1, 'you cannot wear two the same');
+    if (i === UTILITY_RING && baseKey(c.equipment[UTILITY_RING - 1]?.item ?? '') === baseKey(key)) return miss(key, 1, 'you cannot wear two the same');
     if (i === UTILITY_RING && !utilityRing(e)) return miss(key, 1, 'the utility hand takes no fighting ring');
-    if (!take(key, 1)) return miss(key, 1, 'not in your bank');
-    c.equipment[i] = { item: key, qty: 1 };
+    const got = take(key, 1) ? key : takeAlike(key);
+    if (!got) return miss(key, 1, 'not in your bank');
+    c.equipment[i] = { item: got, qty: 1 };
     if (slot === 'weapon' && e.twoHanded) twoHanded = true;
   });
 
@@ -99,8 +108,12 @@ export function applyPreset(data: GameData, c: Containers, xp: Record<string, nu
     // One stack per stackable item, as the pack always keeps them.
     if (d.stackable && c.inventory.some((s) => s?.item === key)) continue;
     const want = d.stackable ? Math.min(qty, MAX_STACK) : 1;
-    const got = take(key, want);
-    if (got) c.inventory[i] = { item: key, qty: got };
+    let got = take(key, want), came = key;
+    if (!got) {
+      const alike = takeAlike(key);
+      if (alike) (got = 1), (came = alike);
+    }
+    if (got) c.inventory[i] = { item: came, qty: got };
     if (got < want) miss(key, want - got, 'not in your bank');
   }
 

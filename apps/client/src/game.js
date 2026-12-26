@@ -36,7 +36,7 @@ import { openReport, closeReport } from './report-ui.js';
 import { badgeHTML } from '@hollowmere/shared/badges';
 import { drawName, nameWidth } from './nametag.js';
 import { makeStaffPanel } from './staff-panel.js';
-import { potionText, perkText, EFFECT_TEXT, WORK_SETS, WARE_ART, JEWEL_ART } from '@hollowmere/game-data';
+import { potionText, perkText, EFFECT_TEXT, WORK_SETS, WARE_ART, JEWEL_ART, usesLeft } from '@hollowmere/game-data';
 import { GD, itemDef, drawGearIcon, hex, wornColours } from './gear-art.js';
 import { makeIconArt } from './icons.js';
 import { makeCharter } from './charter-ui.js';
@@ -545,7 +545,9 @@ $('hpo').onclick=()=>msg(`Hitpoints ${S.hp}/${maxHp()}. Eat food from your pack 
 $('cbo').onclick=()=>{tab='combat';document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.t==='combat'));render()};
 /* cut off, never rounded up: 1,029,000 coins reads 1.02M */
 const qty=n=>n>=1e7?Math.floor(n/1e5)/10+'M':n>=1e6?Math.floor(n/1e4)/100+'M':n>=1e5?Math.floor(n/1e3)+'K':n;
-const slotHtml=(s,i,pre='p')=>s?`<button class="slot" data-${pre}="${i}" aria-label="${esc(I[s.id].n)}"><img src="${icon(s.id)}" alt="">${s.n>1||I[s.id].st?`<b>${qty(s.n)}</b>`:''}</button>`:`<div class="slot"></div>`;
+/* how many uses a limited piece of jewellery has left (game-data/uses.ts) */
+const usesTag=k=>{const n=usesLeft(k);return n===null?'':`<b>${n}</b>`};
+const slotHtml=(s,i,pre='p')=>s?`<button class="slot" data-${pre}="${i}" aria-label="${esc(I[s.id].n)}"><img src="${icon(s.id)}" alt="">${s.n>1||I[s.id].st?`<b>${qty(s.n)}</b>`:usesTag(s.id)}</button>`:`<div class="slot"></div>`;
 /* Every settlement has its own sigil: a glyph and two heraldic colours. The same sigil shows
    on its teleport in the Spells tab, on the world map, and on a real flag flying in the place. */
 const GLYPHS={
@@ -675,7 +677,7 @@ function render(){hud();magicUI?.refresh();$('ptn').textContent=TABN[tab];
   else if(tab==='gear'){const held=heldBy(S.eq8),renown=deedsUI.renown(),cell=i=>{const k=S.eq8[i],name=eqName(i),at=dollAt(i),jw=i>=7?' jw':'';
       if(i===6&&held)return`<div class="eqc" ${at}><button class="slot held" data-u="0" aria-label="${esc(held.label)}" title="${esc(held.label)}"><img src="${icon(S.eq8[0])}" alt=""></button><span>${name}</span></div>`;
       if(i===10&&!k&&renown<RENOWN_AT.seasoned)return`<div class="eqc" ${at}><div class="slot locked jw" title="Opens at ${RENOWN_AT.seasoned} Renown"><b aria-hidden="true">🔒</b></div><span>${RENOWN_AT.seasoned} Renown</span></div>`;
-      return`<div class="eqc" ${at}>${k?`<button class="slot on${jw}" data-u="${i}" aria-label="Remove ${esc(I[k].n)}" title="${esc(I[k].n)}"><img src="${icon(k)}" alt=""></button>`:`<div class="slot${jw}"></div>`}<span>${name}</span></div>`};
+      return`<div class="eqc" ${at}>${k?`<button class="slot on${jw}" data-u="${i}" aria-label="Remove ${esc(I[k].n)}" title="${esc(I[k].n)}"><img src="${icon(k)}" alt="">${usesTag(k)}</button>`:`<div class="slot${jw}"></div>`}<span>${name}</span></div>`};
     const tot=gearTotals(),adds=[['Melee accuracy',tot.accuracy],['Strength',tot.strength],['Ranged accuracy',tot.rangedAccuracy],['Ranged strength',tot.rangedStrength],['Magic accuracy',tot.magicAccuracy],['Magic damage',tot.magicDamage],['Defence',tot.defence],['Magic defence',tot.magicDefence]];
     const effects=S.eq8.map(k=>k&&ensureItem(k).gd?.effect).filter(Boolean);
     panel.innerHTML=`<div class="doll"><img class="dollme" src="${dollFigure()}" alt="Your character in what you are wearing">${DOLL_LINES}${DOLL_SLOTS.map((_,i)=>cell(i)).join('')}</div>
@@ -938,13 +940,13 @@ function openAnvil(){if(NET.online)return openStation('anvil');dialog(`<h2>Anvil
 /* Online crafting dialogs. The server still checks the station, tool, level and materials. */
 let stationTab=null,stationKind=null,furnaceAt=0;
 /* with a mould in the pack, a furnace asks whether to cast or to smelt */
-const hasMould=()=>count('neck_mould')>0||count('ring_mould')>0;
+const hasMould=()=>count('neck_mould')>0||count('ring_mould')>0||GD.recipes.some(r=>r.key.startsWith('recharge_')&&count(r.inputs[0].item)>0); /* a dull piece in the pack wants the furnace's list too */
 const TOOL_ITEM={tongs:'tongs',sickle:'sickle',hammer:'hammer',tinderbox:'tinderbox',knife:'fletching_knife',needle:'needle',chisel:'chisel',neck_mould:'neck_mould',ring_mould:'ring_mould'};
 const TOOL_N={tongs:'forge tongs',sickle:'farming sickle',hammer:'hammer',tinderbox:'tinderbox',knife:'fletching knife',needle:'needle and thread',chisel:'chisel',neck_mould:'necklace mould',ring_mould:'ring mould'};
 function recipeReady(r){return L(r.skill)>=r.level&&r.inputs.every(x=>count(x.item)>=x.qty)&&(!r.tool||hasTool(TOOL_ITEM[r.tool]))}
 function recipeRow(r){const out=r.output?ensureItem(r.output.item):null,ready=recipeReady(r);
   const inputs=r.inputs.map(x=>`${count(x.item)}/${x.qty} ${esc(ensureItem(x.item).n.toLowerCase())}`).join(', ');
-  return`<div class="li"><img src="${icon(r.output?r.output.item:r.inputs[0].item)}" alt=""><span><b>${esc(out?out.n:'Light a fire')}</b>${r.output&&r.output.qty>1?' ×'+r.output.qty:''}<br><small class="muted">${inputs} · ${SKN[r.skill]} ${r.level} (you ${L(r.skill)})${r.tool?' · '+TOOL_N[r.tool]:''} · ${r.xp} xp</small></span><button data-make="${r.key}" ${ready?'':'disabled'}>Make</button></div>`}
+  return`<div class="li"><img src="${icon(r.output?r.output.item:r.inputs[0].item)}" alt=""><span><b>${r.key.startsWith('recharge_')?'Recharge ':''}${esc(out?out.n:'Light a fire')}</b>${r.output&&r.output.qty>1?' ×'+r.output.qty:''}<br><small class="muted">${inputs} · ${SKN[r.skill]} ${r.level} (you ${L(r.skill)})${r.tool?' · '+TOOL_N[r.tool]:''} · ${r.xp} xp</small></span><button data-make="${r.key}" ${ready?'':'disabled'}>${r.key.startsWith('recharge_')?'Recharge':'Make'}</button></div>`}
 function bindRecipes(){box.querySelectorAll('[data-make]').forEach(b=>b.onclick=()=>{if(!NET.online)return msg('That is available when playing online.','bad');SFX.craft();NET.make(b.dataset.make)})}
 /* a tool a finished quest put on the belt: its recipes are made from the pack like any other */
 function onBelt(key){const u=unlockMap.get(key);return u?.kind==='belt'&&deedsUI.done(u.deed)}
@@ -965,7 +967,7 @@ function openStation(kind,shrineKind){stationKind=shrineKind||null;ctx='station:
     intro=stationTab==='whips'?`Smithing ${L('smithing')}. A whip takes its component, bars, logs, cloth and orbs.`:stationTab==='wares'?`Smithing ${L('smithing')}. Fittings, work clothes and other hearthwares.`:stationTab==='tools'?`Smithing ${L('smithing')}. Spare tools, to use or to sell. Your toolbelt already holds one of each.`:`Smithing ${L('smithing')}. You carry ${count(stationTab+'_bar')} ${esc(ensureItem(stationTab+'_bar').n.toLowerCase())}s.`}
   else if(kind==='loom'){title='Loom';recipes=GD.recipes.filter(r=>r.station==='loom');intro=`Crafting ${L('crafting')}. Two threads weave into one cloth.`}
   else if(unlockMap.has(kind)){const u=unlockMap.get(kind);title=u.label;recipes=GD.recipes.filter(r=>r.station===kind);intro=`${SKN[u.skill]||u.skill} ${L(u.skill)}. ${u.text.split(': ')[1]?.replace(/^./,c=>c.toUpperCase())||''}.`}
-  else if(kind==='furnace'){title='Furnace';recipes=GD.recipes.filter(r=>r.station==='furnace'&&r.tool?.endsWith('_mould')&&count(r.tool)>0);intro=`Crafting ${L('crafting')}. Necklaces and rings are cast in a mould.`}
+  else if(kind==='furnace'){title='Furnace';recipes=GD.recipes.filter(r=>r.station==='furnace'&&(r.tool?.endsWith('_mould')&&count(r.tool)>0||r.key.startsWith('recharge_')&&count(r.inputs[0].item)>0));intro=`Crafting ${L('crafting')}. Necklaces and rings are cast in a mould, and dull pieces are recharged here (with a chisel).`}
   else if(kind==='altar'){title='Arcane altar';recipes=GD.recipes.filter(r=>r.station==='altar');intro=`Magic ${L('magic')}. Socket an elemental orb into a basic staff, split astral shards or inscribe a sigil.`}
   else if(kind==='shrine'){const el=shrineKind||'fire';title=el[0].toUpperCase()+el.slice(1)+' shrine';recipes=GD.recipes.filter(r=>r.station==='shrine'&&r.shrine===el);intro=`Magic ${L('magic')}. Charge a blank orb with ${el}.`}
   recipes.sort((a,b)=>a.level-b.level||a.key.localeCompare(b.key));

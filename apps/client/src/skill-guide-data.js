@@ -49,6 +49,7 @@ export function makeGuideData(GD, teleports = []) {
 
   const recipeName = (r) => {
     const out = r.output?.item;
+    if (r.key.startsWith('recharge_')) return `Recharge ${low(out)}`;
     if (r.station === 'ground') return `Light ${low(r.inputs[0].item)}`;
     if (r.station === 'hearth') return `${r.skill === 'cooking' ? 'Cook' : r.key.startsWith('render') ? 'Render' : r.key.startsWith('boil') ? 'Boil' : r.key.startsWith('blow') ? 'Blow' : 'Burn'} ${low(r.key.startsWith('render') ? r.inputs[0].item : out)}`;
     const verb = r.tool?.endsWith('_mould') ? 'Cast' : { furnace: 'Smelt', anvil: 'Forge', range_or_fire: 'Cook', loom: 'Weave', shrine: 'Charge', altar: 'Socket' }[r.station]
@@ -144,7 +145,7 @@ export function makeGuideData(GD, teleports = []) {
   const shop = GD.shops.find((s) => s.key === SHOP_KEY);
   const price = (k) => shop?.stock.find((e) => e.item === k)?.price ?? null;
   const madeBy = new Map(), droppedBy = new Map(), nodeFor = new Map();
-  for (const r of GD.recipes) if (r.output) (madeBy.get(r.output.item) ?? madeBy.set(r.output.item, []).get(r.output.item)).push(r);
+  for (const r of GD.recipes) if (r.output && !r.key.startsWith('recharge_')) (madeBy.get(r.output.item) ?? madeBy.set(r.output.item, []).get(r.output.item)).push(r);
   for (const n of GD.npcs.filter((x) => !x.quest)) for (const d of n.drops) (droppedBy.get(d.item) ?? droppedBy.set(d.item, []).get(d.item)).push({ npc: n, ...d });
   for (const n of GD.nodes) nodeFor.set(n.product, n);
   nodeFor.set('rough_gem', null);

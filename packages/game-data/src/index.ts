@@ -5,10 +5,12 @@ import * as raw from './data.js';
 import { deeds as rawDeeds } from './deeds.js';
 import { bosses } from './bosses.js';
 import { JEWEL_UPGRADES } from './jewels.js';
+import { baseKey, partUsed, usesLeft, validUses } from './uses.js';
 import { UNLOCKS } from './unlocks.js';
 import { finaleDeed, finaleItems, finaleReady } from './finale.js';
 
 export * from './schema.js';
+export { JEWEL_USES, baseKey, keyWithUses, partUsed, usesLeft, usesText, type JewelUses } from './uses.js';
 /** A hand-over too big to carry at once (more slots than a pack with tools in it has): what is in the bank counts too. */
 export const bulkHandOver = (items: readonly { item: string; qty: number }[], stackable: (key: string) => boolean) =>
   items.reduce((a, i) => a + (stackable(i.item) ? 1 : i.qty), 0) > 24;
@@ -68,6 +70,17 @@ export function loadGameData(more: z.input<typeof Deed>[] = []) {
     .map((q) => ({ ...q, reward: { ...q.reward, xp: q.reward.xp.map(([s, x]) => [s, Math.round(x * BALANCE.questXpRate)] as [typeof s, number]) } }));
 
   const itemMap = new Map(items.map((i) => [i.key, i]));
+  // A part-used piece of jewellery (`key~37`, uses.ts) is the same item under its own key; a dull one has no effect.
+  const plain = itemMap.get.bind(itemMap), used = new Map<string, (typeof items)[number]>();
+  itemMap.get = (key: string) => {
+    const direct = plain(key) ?? used.get(key);
+    if (direct || typeof key !== 'string' || !partUsed(key) || !validUses(key)) return direct;
+    const base = plain(baseKey(key))!, left = usesLeft(key)!;
+    const piece = { ...base, key, name: left ? `${base.name} (${left} left)` : `${base.name} (dull)`, ...(left ? {} : { effect: undefined, perk: undefined }) };
+    used.set(key, piece);
+    return piece;
+  };
+  itemMap.has = (key: string) => itemMap.get(key) !== undefined;
   const problems: string[] = [];
   const dupes = (list: { key: string }[], what: string) => {
     const seen = new Set<string>();
