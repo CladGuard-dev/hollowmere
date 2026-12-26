@@ -3,7 +3,7 @@
  * Kept apart from data.ts, which spreads these in. No new skill, map node or database table.
  *
  *  - creatures leave raw meat (their coins are lowered to match), for Cooking and Firemaking
- *  - Farming grows herbs for Herblore, and four late crops for the hearth and the still
+ *  - Farming grows herbs for Draughtcraft, and four late crops for the hearth and the still
  *  - Firemaking makes potash, rendered tallow and ember pitch, which other skills use
  *  - 'hearth' recipes are made from the pack while standing by a range or a fire
  *  - gear for Hitpoints and Wardenry, and a few hard-won pieces for levels 85 and up, built from several skills
@@ -12,7 +12,7 @@ import type { z } from 'zod';
 import { round2 } from '@hollowmere/shared';
 import type { Crop, Item, Npc, Recipe, ResourceNode } from './schema.js';
 import { BASELINE, gearItems, scale, TIER_LEVELS, WOODS, xpFor } from './gear.js';
-import { HERBS } from './herblore.js';
+import { HERBS } from './draughtcraft.js';
 
 type In<T extends z.ZodTypeAny> = z.input<T>;
 
@@ -106,7 +106,7 @@ for (const d of DISHES) {
   make(`cook_${d.key}`, 'cooking', 'hearth', d.level, d.xp, d.from, d.key);
 }
 
-/* ----- Herblore past 66: draughts that need the late crops ----- */
+/* ----- Draughtcraft past 66: draughts that need the late crops ----- */
 const ELIXIRS: { key: string; name: string; level: number; xp: number; value: number; from: Inputs; heal?: number; effect?: 'strength' | 'defence' | 'accuracy'; amount?: number }[] = [
   { key: 'corpse_balm', name: 'Corpse balm', level: 74, xp: 240, value: 240, heal: 30, from: [['herb_wightsbane', 1], ['blood_beet', 1]] },
   { key: 'gravewrought_tonic', name: 'Gravewrought tonic', level: 80, xp: 280, value: 200, effect: 'defence', amount: 11, from: [['herb_wightsbane', 1], ['gravewheat', 1], ['potash', 2]] },
@@ -115,7 +115,7 @@ const ELIXIRS: { key: string; name: string; level: number; xp: number; value: nu
 ];
 for (const e of ELIXIRS) {
   thing(e.key, e.name, e.value, e.key, 'potion', { ...(e.heal ? { heal: e.heal } : {}), ...(e.effect ? { potion: { effect: e.effect, amount: e.amount! } } : {}) });
-  make(`brew_${e.key}`, 'herblore', 'pack', e.level, e.xp, [...e.from, ['glass_vial', 1]], e.key);
+  make(`brew_${e.key}`, 'draughtcraft', 'pack', e.level, e.xp, [...e.from, ['glass_vial', 1]], e.key);
 }
 
 /* ----- Gear: Hitpoints, Wardenry and the high levels ----- */

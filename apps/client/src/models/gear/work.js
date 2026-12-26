@@ -12,7 +12,7 @@ const TRADES = {
   mining: { cloth: 0x453c33, trim: 0x8a6a2a, lea: 0x2c2118, hat: 'candle', wear: ['braces', 'coil'] },
   fishing: { cloth: 0x263436, trim: 0x5e6c62, lea: 0x1e2a28, hat: 'brim', wear: ['coat', 'net'] },
   farming: { cloth: 0x554728, trim: 0x3a4424, lea: 0x3c2c16, hat: 'straw', wear: ['apron', 'sack'] },
-  herblore: { cloth: 0x243025, trim: 0x56405a, lea: 0x2a2018, hat: 'point', wear: ['coat', 'bunches'] },
+  draughtcraft: { cloth: 0x243025, trim: 0x56405a, lea: 0x2a2018, hat: 'point', wear: ['coat', 'bunches'] },
   cooking: { cloth: 0x7a705c, trim: 0x5a2018, lea: 0x3e2a1e, hat: 'coif', wear: ['apron', 'cloth'] },
   firemaking: { cloth: 0x33201a, trim: 0x8a451a, lea: 0x1e140e, hat: 'hood', wear: ['strap', 'embers'] },
   smithing: { cloth: 0x2c2826, trim: 0x86481a, lea: 0x3a2410, hat: 'visor', wear: ['apron', 'braces', 'tongs'] },

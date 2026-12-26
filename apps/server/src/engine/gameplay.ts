@@ -135,7 +135,7 @@ const TOOL_NAME: Record<string, string> = { axe: 'an axe', pickaxe: 'a pickaxe',
 const SKILL_OF_TOOL: Record<string, string> = { axe: 'woodcutting', pickaxe: 'mining', harpoon: 'fishing', rod: 'fishing' };
 
 /** Gathering and fighting: what a companion learns from, and how much of it. */
-const COMPANY_SKILLS: ReadonlySet<string> = new Set(['woodcutting', 'mining', 'fishing', 'herblore', 'farming', 'hitpoints']);
+const COMPANY_SKILLS: ReadonlySet<string> = new Set(['woodcutting', 'mining', 'fishing', 'draughtcraft', 'farming', 'hitpoints']);
 const COMPANY_SHARE = 0.2;
 const rankOf = (role: string | undefined) => (role === 'admin' ? 2 : role === 'moderator' ? 1 : 0);
 
@@ -952,14 +952,14 @@ export class Gameplay {
     else if (o?.t === 'altar') this.say(p, 'Choose a staff and an orb to socket together.');
     else if (o?.t === 'loom') this.say(p, 'Choose a thread to weave into cloth.');
     else if (o?.t === 'shrine') this.say(p, `The ${o.k} shrine hums. Bring a blank orb to charge it.`);
-    else this.say(p, 'Nothing interesting happens.');
+    else this.say(p, 'Nothing comes of it.');
   }
 
   private openBank(p: PlayerState, d: PlayerData) {
     this.sendBank(p, d, true);
   }
 
-  /* The Grand Trade Exchange: a living market kept by the brokers of Varnholt. Stock is
+  /* The Exchange: a living market kept by the brokers of Varnholt. Stock is
      finite, prices move with every unit traded and ease back toward par over time (the
      rules are in market.ts). State is in-memory, so a restart re-seeds the floor. */
   readonly market: Market;
@@ -2716,7 +2716,7 @@ export class Gameplay {
       if (r.output!.item === 'blank_orb' && r.key === 'craft_blank_orb' && this.has(d, 'gem_cut') && this.rand() < 0.1) qty++;
       L.addToInventory(this.game, c, r.output!.item, qty);
     }, () => {
-      const verb = works?.kind === 'belt' ? 'grind' : works ? 'make' : r.station === 'anvil' || r.station === 'relicforge' ? 'forge' : r.station === 'altar' ? (r.key.startsWith('inscribe') ? 'inscribe' : r.key.startsWith('socket') ? 'socket the orb and make' : 'split off') : r.station === 'shrine' ? 'charge' : r.station === 'loom' ? 'weave' : r.station === 'furnace' ? 'cast' : r.station === 'hearth' ? (r.skill === 'cooking' ? 'cook' : 'fire') : r.skill === 'herblore' ? 'brew' : r.skill === 'fletching' ? 'carve' : r.output!.item === 'blank_orb' ? 'cut' : 'stitch';
+      const verb = works?.kind === 'belt' ? 'grind' : works ? 'make' : r.station === 'anvil' || r.station === 'relicforge' ? 'forge' : r.station === 'altar' ? (r.key.startsWith('inscribe') ? 'inscribe' : r.key.startsWith('socket') ? 'socket the orb and make' : 'split off') : r.station === 'shrine' ? 'charge' : r.station === 'loom' ? 'weave' : r.station === 'furnace' ? 'cast' : r.station === 'hearth' ? (r.skill === 'cooking' ? 'cook' : 'fire') : r.skill === 'draughtcraft' ? 'brew' : r.skill === 'fletching' ? 'carve' : r.output!.item === 'blank_orb' ? 'cut' : 'stitch';
       this.say(p, `You ${verb} ${/^[aeiou]/i.test(out.name) ? 'an' : 'a'} ${out.name}.`, 'good');
       if (spared) this.say(p, SPARED, 'good');
       this.bg(p, this.bump(p, d, `make_${r.key}`));
@@ -3134,7 +3134,7 @@ export class Gameplay {
       }
       const lv = this.level(d, node.skill);
       if (this.reach(d, node.skill) < node.level) return (d.action = null), this.say(p, this.needs(d, node.skill, node.level), 'bad');
-      if (!a.announced) (a.announced = true), this.say(p, node.skill === 'fishing' ? 'You start fishing.' : node.skill === 'mining' ? 'You swing your pickaxe at the rock.' : node.skill === 'crafting' ? 'You start picking flax.' : node.skill === 'herblore' ? `You start picking ${node.name.toLowerCase()}.` : 'You swing your axe at the tree.');
+      if (!a.announced) (a.announced = true), this.say(p, node.skill === 'fishing' ? 'You start fishing.' : node.skill === 'mining' ? 'You swing your pickaxe at the rock.' : node.skill === 'crafting' ? 'You start picking flax.' : node.skill === 'draughtcraft' ? `You start picking ${node.name.toLowerCase()}.` : 'You swing your axe at the tree.');
       const every = GATHER_TICKS[node.skill];
       // Hands-on gathering. Nothing sets `focused` yet, so every action runs on the plain figures.
       const hands = a.focused ? this.game.activities.find((x) => x.node === node.key) : undefined;

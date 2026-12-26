@@ -85,7 +85,7 @@ export const beastRecipes: In<typeof Recipe>[] = [
   make('mix_tide_lure', 'cooking', 'pack', 35, 110, [['raw_pike', 1], ['tide_shard', 3]], {}, 'tide_lure'),
   make('mix_ember_lure', 'cooking', 'pack', 50, 170, [['raw_tunny', 1], ['ember_shard', 4]], {}, 'ember_lure'),
   make('mix_gale_lure', 'cooking', 'pack', 62, 240, [['raw_void_eel', 1], ['gale_shard', 5]], {}, 'gale_lure'),
-  make('brew_calming_draught', 'herblore', 'pack', 12, 45, [['herb_yarrow', 1], ['herb_marshwort', 1], ['glass_vial', 1]], {}, 'calming_draught'),
+  make('brew_calming_draught', 'draughtcraft', 'pack', 12, 45, [['herb_yarrow', 1], ['herb_marshwort', 1], ['glass_vial', 1]], {}, 'calming_draught'),
 ];
 
 /** The wild beasts that exist to be tamed. Thornwolves and gloomdrake hatchlings were here already. */

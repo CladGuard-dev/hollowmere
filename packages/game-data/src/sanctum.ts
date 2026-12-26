@@ -67,8 +67,7 @@ export const sanctumNpcs: z.input<typeof Npc>[] = [
   { key: 'tempest_zealot', name: 'Tempest Zealot', ...follower, weakness: 'earth', drops: [coins(40, 120)] },
 ];
 
-/* The design asks for Prayer, Thieving and Agility, which the game does not have: Defence, Crafting and
-   Ranged stand in for them. Each saga pays its relic core once. */
+/* Each saga pays its relic core once. */
 const stat = (s: string, gte: number) => ({ kind: 'stat' as const, stat: s, gte });
 export const sanctumDeeds: z.input<typeof Deed>[] = [
   {
