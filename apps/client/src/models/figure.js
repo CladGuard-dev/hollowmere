@@ -272,6 +272,7 @@ function arm(U, F, c, s, cloth, W, ctx, gripping) {
     const opt = { at: [x, 0, 0], mirror: s, lite: c.detail === 'lite' };
     harness(U, part(b, 'shoulder', 'iron_pauldron'), b, opt);
     harness(F, 'iron_vambrace', b, opt);
+    if (b.tier > 3) harness(F, `t${b.tier}_fore`, b, opt);
   } else if (B) B.arm(U, F, b, s, x, ctx, !!g);
   if (c.mailSleeve && !b) U.tube([[x, Y + 0.02, 0, 0.08], [x + s * 0.004, Y - 0.08, 0, 0.068]], OCT, IRON, MAIL, { capA: false, capB: false });
 }
@@ -291,7 +292,11 @@ function leg(T, S, c, s, cloth, W, ctx) {
   }
   T.grain = S.grain = 0.09;
 
-  if (forged(c, F)) harness(S, 'iron_sabaton', F, { at: [x, 0, 0], mirror: s, lite: c.detail === 'lite' });
+  if (forged(c, F)) {
+    const opt = { at: [x, 0, 0], mirror: s, lite: c.detail === 'lite' };
+    harness(S, 'iron_sabaton', F, opt);
+    if (F.tier > 3) harness(S, `t${F.tier}_shin`, F, opt);
+  }
   else if (FG) FG.feet(S, F, s, ctx, k);
   else if (c.detail) sculpt(S, 'boot', paints(c), { mirror: s, k, at: [x, 0, 0], lite: c.detail === 'lite' });
   else boot(S, s, K, k);
@@ -299,6 +304,7 @@ function leg(T, S, c, s, cloth, W, ctx) {
     const opt = { at: [x, 0, 0], mirror: s, lite: c.detail === 'lite' };
     harness(T, 'iron_cuisse', L, opt);
     harness(S, 'iron_greave', L, opt);
+    if (L.tier > 3) harness(T, `t${L.tier}_thigh`, L, opt);
     if (L.tier !== 3 && L.tier > 1) harness(S, `t${L.tier}_knee`, L, opt);
   } else if (LG) LG.legs(T, S, L, s, ctx, k);
   else robe(T, S, c, s, cloth, female, K);

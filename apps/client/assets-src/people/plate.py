@@ -161,7 +161,7 @@ def pauldron():
 
 
 def vambrace():
-    P = Part(0.0042, 1300, 220)
+    P = Part(0.0045, 950, 160)
     arm = cone((0, 1.12, -0.002), 0.052, (0, 0.89, 0.004), 0.038)
     plate(P, arm, 0.002, 0.012, band(0.935, 1.085))
     cop = ell((0, 1.125, -0.01), (0.062, 0.062, 0.064))
@@ -207,7 +207,7 @@ def cuisse():
 
 def greave():
     """Knee cop with its wing, a keeled shin plate and a sabaton of overlapping lames."""
-    P = Part(0.0045, 2400, 380)
+    P = Part(0.0048, 1500, 240)
     K = KNEE_Y
     cop = ell((0, K + 0.005, 0.012), (0.066, 0.072, 0.07))
     plate(P, cop, 0.002, 0.013, band(K - 0.055, K + 0.07), lip=side(2, -1, -0.012))
@@ -218,8 +218,8 @@ def greave():
 
     def keel(p):
         return leg(p) - np.exp(-(p[:, 0] / 0.014) ** 2) * 0.01 * (p[:, 2] > 0)
-    plate(P, keel, 0.004, 0.013, band(0.105, K - 0.06))
-    for y in (0.14, K - 0.09):
+    plate(P, keel, 0.004, 0.013, band(0.105, K - 0.06), lip=lambda p: 0.17 - p[:, 1])
+    for y in (K - 0.09,):
         for s in (-1, 1):
             rivet(P, (s * 0.052, y, 0.036), 0.0085)
     finish(P)
@@ -228,16 +228,15 @@ def greave():
 
 def sabaton():
     """Lames over the foot to a blunt steel toe, with a cuff at the ankle."""
-    P = Part(0.0042, 1100, 200)
-    plate(P, cone((0, 0.19, -0.002), 0.052, (0, 0.07, -0.002), 0.05), 0.002, 0.012, band(0.07, 0.165))
+    P = Part(0.0045, 750, 140)
+    plate(P, cone((0, 0.19, -0.002), 0.052, (0, 0.07, -0.002), 0.05), 0.002, 0.012, band(0.07, 0.165), rim=False)
+    P.add('strap', cone((0, 0.146, -0.002), 0.067, (0, 0.122, -0.002), 0.067), 0.002)
     P.add('plate', ell((0, 0.055, 0.012), (0.064, 0.056, 0.082)), 0.012)
     for i in range(3):
         P.add('plate', ell((0, 0.047 - i * 0.006, 0.068 + i * 0.034), (0.062 - i * 0.004, 0.044 - i * 0.004, 0.034)), 0.002)
     P.add('edge', ell((0, 0.028, 0.162), (0.036, 0.022, 0.03)), 0.003)
     P.add('deep', rings([[0.0, 0.064, 0.128, 0.04], [0.02, 0.064, 0.128, 0.04]], 2.8), 0.002)
     P.cut(rings([[-0.05, 0.2, 0.3, 0.03], [0.0, 0.2, 0.3, 0.03]]), 0.002)
-    for s in (-1, 1):
-        rivet(P, (s * 0.062, 0.135, 0.012), 0.009)
     finish(P, 0.0022)
     return P, (-0.11, -0.02, -0.12), (0.12, 0.25, 0.22)
 

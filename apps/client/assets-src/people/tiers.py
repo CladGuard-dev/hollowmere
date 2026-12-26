@@ -143,6 +143,7 @@ def helm(t):
         horn(P, 'edge', [(0, 0.28, 0.06), (0, 0.37, 0.02), (0, 0.43, -0.07)], [0.014, 0.01, 0.002])
         P.cut(box((0, 0.07, 0.11), (0.0035, 0.07, 0.04)), 0.002, 'deep')
         slit(P, 0.19, 0.245, -0.004, 0.004, 'glow', 1.2)
+    P.add('deep', cone((0, -0.075, -0.006), 0.062, (0, 0.06, -0.004), 0.066), 0.004)     # mail up the neck: no daylight under the helm
     finish(P)
     return P, (-0.27, -0.08, -0.24), (0.27, 0.53, 0.22)
 
@@ -250,7 +251,9 @@ def chest(t):
 
     if t == 1:            # sheets of scrap riveted and strapped over a padded coat
         plate(P, body, 0.008, 0.012, both(band(1.08, 1.45), armholes), rim=False)
-        backing(0.96)
+        neck(1.575, 0.1)
+        backing(0.88)
+        fauld(2, 0.072)
         for x, y, w, h, a, z in ((-0.07, 1.36, 0.075, 0.07, 0.22, 'patch'), (0.08, 1.19, 0.085, 0.062, -0.15, 'patch'), (0.07, 1.4, 0.055, 0.045, -0.4, 'edge')):
             P.add(z, shell(body, 0.018, 0.012, box((x, y, 0.12), (w, h, 0.1), (0, 0, a))), 0.001)
             for dx, dy in ((-0.7, -0.7), (0.7, 0.7), (-0.7, 0.7), (0.7, -0.7)):
@@ -321,19 +324,25 @@ def chest(t):
                 P.add('edge', box((x * (1 if s > 0 else 1.3), 0.76, zz + s * 0.004), (0.01, 0.25, 0.01), (-0.05 * s, 0, 0), 0.004), 0.002)
             P.add('edge', box((0, 0.52, zz + s * 0.016), (0.095 if s > 0 else 0.12, 0.018, 0.012), (0, 0, 0), 0.004), 0.002)
         belt('accent')
-    elif t == 7:          # slabs of broken stone, none matched, with a violet stone sunk among them
-        P.add('deep', shell(round_, 0.0, 0.014, both(band(1.08, 1.49), armholes, throat)), 0.002)
-        for x, y, w, h, a, z in ((-0.11, 1.39, 0.1, 0.085, 0.3, 'plate'), (0.11, 1.41, 0.095, 0.065, -0.2, 'patch'), (0.09, 1.23, 0.085, 0.085, 0.45, 'plate'),
-                                 (-0.09, 1.19, 0.085, 0.075, -0.3, 'patch'), (0.0, 1.11, 0.11, 0.035, 0.08, 'plate')):
-            for s in (1, -1):
-                P.add(z, shell(round_, 0.016, 0.022, both(box((x, y, s * 0.12), (w, h, 0.11), (0, 0, a)), armholes, throat)), 0.001)
-        ball(P, 'glow', (0.005, 1.31, front(1.31) + 0.028), (0.026, 0.036, 0.018))
-        backing()
-        for i, (x, y, w) in enumerate(((-0.1, 0.99, 0.07), (0.09, 0.97, 0.08), (0.0, 1.02, 0.06))):
-            P.add('plate', box((x, y, 0.13 - abs(x) * 0.2), (w, 0.075, 0.022), (0, x * 3, 0.2 - i * 0.2), 0.006), 0.002)
-            P.add('patch', box((-x, y - 0.02, -0.125 + abs(x) * 0.2), (w, 0.08, 0.022), (0, x * 3, i * 0.2), 0.006), 0.002)
+    elif t == 7:          # thick plates of carved stone that fit together, a violet stone set where they meet
+        keel = lambda p: round_(p) - np.maximum(0.03 - np.abs(p[:, 0]) * 0.22, 0) * smooth(1.12, 1.3, p[:, 1]) * (p[:, 2] > 0)
+
+        def grooves(p):
+            x, y = np.abs(p[:, 0]), p[:, 1]
+            seams = np.minimum.reduce([x + np.where((y > 1.33) | (y < 1.26), 0, 1), np.abs(y - (1.385 - x * 0.55)), np.abs(y - (1.235 + x * 0.3)), np.abs(y - 1.14) + np.where(x < 0.2, 0, 1)])
+            return 0.0055 - seams
+        plate(P, keel, 0.012, 0.022, both(band(1.08, 1.5), armholes, throat, grooves), rim=False)
+        P.add('deep', shell(keel, 0.004, 0.012, both(band(1.08, 1.5), armholes, throat)), 0.001)
+        for s in (-1, 1):
+            horn(P, 'edge', [(s * 0.03, 1.4, front(1.4) + 0.05), (s * 0.1, 1.36, front(1.36) + 0.03), (s * 0.15, 1.3, front(1.3))], [0.009, 0.007, 0.003], 0.001)
+            for y, x in ((1.45, 0.14), (1.19, 0.12), (1.11, 0.15)):
+                rivet(P, (s * x, y, front(y)), 0.016, 'patch')
+        ball(P, 'glow', (0.0, 1.31, front(1.31) + 0.05), (0.026, 0.036, 0.018))
+        neck(1.58, 0.12)
+        backing(0.88)
+        fauld(3, 0.062, 'patch')
         belt()
-        P.disp(lambda p: (np.abs(noise(p, 24) - 0.5) - 0.12) * 0.01)
+        P.disp(lambda p: (noise(p, 40) - 0.5) * 0.006)
     else:                 # a breastplate split down the middle, light in the gap, blades standing off the collar
         gap = lambda p: (0.006 + 0.02 * np.exp(-((p[:, 1] - 1.31) / 0.05) ** 2)) - np.abs(p[:, 0] + 0.006 * np.sin(p[:, 1] * 50)) * np.where(p[:, 2] > 0, 1, 10)
         P.add('deep', shell(round_, -0.002, 0.012, both(band(1.08, 1.49), armholes, throat)), 0.002)
@@ -346,9 +355,22 @@ def chest(t):
         horn(P, 'glow', [(x, y, front(y) + 0.022) for x, y in seam], [0.008, 0.008, 0.01, 0.008, 0.006], 0.001)
         ball(P, 'glow', (0.0, 1.31, front(1.31) + 0.034), (0.03, 0.042, 0.022))
         for s in (-1, 1):
+            for path in (((0.02, 1.32), (0.07, 1.36), (0.11, 1.43), (0.17, 1.44)), ((0.03, 1.3), (0.09, 1.27), (0.12, 1.21)), ((0.015, 1.22), (0.06, 1.14), (0.1, 1.12))):
+                horn(P, 'glow', [(s * x, y, front(y) * np.sqrt(max(0.2, 1 - (x / 0.22) ** 2)) + 0.032) for x, y in path], [0.0058] * (len(path) - 1) + [0.002], 0.001)
+        for s in (-1, 1):
             horn(P, 'edge', [(s * 0.018, 1.31, front(1.31) + 0.04), (s * 0.05, 1.37, front(1.37) + 0.038), (s * 0.02, 1.4, front(1.4) + 0.03)], [0.01, 0.007, 0.002])
             horn(P, 'plate', [(s * 0.07, 1.47, -0.05), (s * 0.13, 1.57, -0.07), (s * 0.15, 1.68, -0.08)], [0.026, 0.016, 0.002])
-        backing()
+        neck(1.59, 0.11)
+        backing(0.88)
+        fauld(2, 0.055, 'patch')
+        # a skirt torn to ribbons behind and at the sides, with light caught in its hem
+        for i in range(9):
+            a = np.pi * 0.42 + i / 8 * np.pi * 1.16
+            drop = 0.34 + 0.16 * ((i * 7) % 5) / 4
+            mid = (np.sin(a) * 0.2, 0.94 - drop * 0.55, np.cos(a) * 0.175)
+            horn(P, 'cloth', [(np.sin(a) * 0.165, 0.98, np.cos(a) * 0.13), mid, (np.sin(a) * 0.235, 0.94 - drop, np.cos(a) * 0.21)], [0.036, 0.03, 0.003])
+            if i % 2 == 0:
+                horn(P, 'glow', [(np.sin(a) * 0.228, 1.0 - drop * 0.6 - 0.04, np.cos(a) * 0.205), mid], [0.006, 0.004], 0.001)
         for i in range(9):
             a = (i + 0.5) / 9 * 2 * np.pi
             horn(P, 'plate', [(np.sin(a) * 0.15, 1.01, np.cos(a) * 0.11), (np.sin(a) * 0.205, 0.89, np.cos(a) * 0.158), (np.sin(a) * 0.215, 0.76, np.cos(a) * 0.17)], [0.034, 0.028, 0.002])
@@ -386,10 +408,93 @@ def knee(t):
     return P, (-0.1, 0.34, -0.08), (0.19, 0.68, 0.2)
 
 
+# ---------------------------------------------------------------- over the arms, legs and boots (black steel up)
+def forearm(t):
+    """+x is away from the body; the elbow is at y 1.12."""
+    P = Part(0.0045, 260, 50)
+    if t == 4:          # a long elbow spike and a ridged bracer
+        horn(P, 'edge', [(0.05, 1.12, -0.02), (0.11, 1.17, -0.07), (0.14, 1.24, -0.09)], [0.024, 0.013, 0.002])
+        P.add('edge', box((0.052, 1.0, 0), (0.012, 0.085, 0.02), round_=0.006), 0.002)
+    elif t == 5:        # a fluted, flaring cuff bound in brass
+        P.add('accent', cone((0, 0.965, 0.004), 0.085, (0, 0.92, 0.004), 0.05), 0.003)
+        P.cut(cone((0, 1.0, 0.004), 0.06, (0, 0.9, 0.004), 0.048), 0.002)
+        horn(P, 'accent', [(0.04, 1.12, -0.01), (0.12, 1.15, -0.03)], [0.034, 0.004])
+    elif t == 6:        # three gilded feathers along the forearm
+        for i, y in enumerate((1.09, 1.03, 0.975)):
+            horn(P, 'edge', [(0.045, y - 0.03, 0), (0.09, y + 0.02, -0.02), (0.125 - i * 0.012, y + 0.085 - i * 0.012, -0.03)], [0.022, 0.015, 0.002])
+    elif t == 7:        # a slab of stone lashed to the arm, a tooth at the elbow
+        P.add('patch', box((0.055, 1.01, 0), (0.028, 0.085, 0.052), (0, 0, -0.08), 0.008), 0.002)
+        horn(P, 'deep', [(0.05, 1.11, -0.02), (0.13, 1.2, -0.06)], [0.032, 0.003])
+    else:               # hooked blades and a line of light
+        for i, y in enumerate((1.12, 1.05, 0.98)):
+            horn(P, 'edge', [(0.042, y - 0.02, -0.01), (0.105 - i * 0.012, y + 0.035, -0.05), (0.13 - i * 0.02, y + 0.13 - i * 0.02, -0.075)], [0.022, 0.013, 0.002])
+        horn(P, 'glow', [(0.056, 1.1, 0.012), (0.05, 1.0, 0.022), (0.044, 0.93, 0.02)], [0.0065, 0.0065, 0.004], 0.001)
+    finish(P, 0.0012)
+    return P, (-0.11, 0.86, -0.14), (0.2, 1.3, 0.11)
+
+
+def thigh(t):
+    """+x is away from the body; the hip is at y .92, the knee at .48."""
+    P = Part(0.0048, 300, 60)
+    if t == 4:          # a stepped tasset of three blackened points
+        for i in range(3):
+            P.add('edge' if i == 2 else 'plate', box((0.078 + i * 0.008, 0.86 - i * 0.075, 0), (0.014, 0.05, 0.07 - i * 0.012), (0, 0, 0.22), 0.006), 0.001)
+        horn(P, 'edge', [(0.09, 0.72, 0), (0.12, 0.64, 0)], [0.02, 0.002])
+    elif t == 5:        # broad rounded lames down the outside, rimmed in brass
+        for i in range(3):
+            P.add('plate', ell((0.07 + i * 0.002, 0.85 - i * 0.085, 0), (0.03, 0.062, 0.085 - i * 0.01), (0, 0, 0.12)), 0.001)
+            P.add('accent', ell((0.09 + i * 0.002, 0.81 - i * 0.085, 0), (0.012, 0.012, 0.08 - i * 0.01)), 0.001)
+    elif t == 6:        # long hanging plates like folded wings
+        for z, ln in ((0.0, 1.0), (0.055, 0.78), (-0.055, 0.78)):
+            horn(P, 'edge', [(0.08, 0.9, z), (0.115, 0.9 - 0.14 * ln, z * 1.2), (0.12, 0.9 - 0.3 * ln, z * 1.3)], [0.034, 0.028, 0.002])
+        ball(P, 'cloth', (0.11, 0.875, 0), (0.02, 0.022, 0.022))
+    elif t == 7:        # two squared blocks of dressed stone
+        P.add('plate', box((0.075, 0.82, 0), (0.028, 0.07, 0.072), (0, 0, 0.14), 0.008), 0.001)
+        P.add('patch', box((0.082, 0.68, 0), (0.024, 0.055, 0.056), (0, 0, 0.06), 0.008), 0.001)
+    else:               # swept blades from the hip and a vein of light down the thigh
+        for i, (y, ln) in enumerate(((0.9, 1.0), (0.8, 0.8), (0.7, 0.6))):
+            horn(P, 'plate', [(0.07, y, -0.01), (0.07 + 0.11 * ln, y - 0.03, -0.05), (0.08 + 0.14 * ln, y - 0.14 * ln, -0.08)], [0.03, 0.02, 0.002])
+        horn(P, 'glow', [(0.02, 0.86, 0.094), (0.035, 0.74, 0.09), (0.01, 0.62, 0.078), (0.014, 0.55, 0.07)], [0.007, 0.007, 0.006, 0.003], 0.001)
+    finish(P, 0.0012)
+    return P, (-0.06, 0.5, -0.14), (0.25, 0.97, 0.13)
+
+
+def shin(t):
+    """Over the greave and the foot: the ankle is near y .09."""
+    P = Part(0.0045, 300, 60)
+    if t == 4:          # a bladed shin and a spur
+        horn(P, 'edge', [(0, 0.38, 0.062), (0, 0.27, 0.1), (0, 0.15, 0.056)], [0.008, 0.014, 0.006])
+        horn(P, 'edge', [(0, 0.09, -0.05), (0, 0.11, -0.12)], [0.018, 0.002])
+        horn(P, 'edge', [(0, 0.035, 0.16), (0, 0.055, 0.225)], [0.022, 0.002])
+    elif t == 5:        # a flared, brass-bound boot top and a winged heel
+        P.add('accent', cone((0, 0.25, 0), 0.085, (0, 0.215, 0), 0.066), 0.003)
+        P.cut(cone((0, 0.3, 0), 0.064, (0, 0.18, 0), 0.058), 0.002)
+        for s in (-1, 1):
+            horn(P, 'accent', [(s * 0.052, 0.12, -0.02), (s * 0.085, 0.2, -0.085)], [0.026, 0.002])
+    elif t == 6:        # sun-rayed boot tops and gilded toe caps
+        for i in range(5):
+            a = (i - 2) * 0.55
+            horn(P, 'edge', [(np.sin(a) * 0.062, 0.2, np.cos(a) * 0.062), (np.sin(a) * 0.095, 0.3 - abs(i - 2) * 0.02, np.cos(a) * 0.095)], [0.022, 0.002])
+        P.add('edge', ell((0, 0.045, 0.158), (0.05, 0.034, 0.04)), 0.003)
+    elif t == 7:        # a stone block on the shin and a square stone toe
+        P.add('patch', box((0, 0.24, 0.056), (0.042, 0.1, 0.022), (-0.05, 0, 0), 0.008), 0.001)
+        P.add('plate', box((0, 0.04, 0.13), (0.07, 0.04, 0.058), round_=0.012), 0.001)
+    else:               # greaves that rise into fins, clawed toes, light along the shin
+        for s in (-1, 1):
+            horn(P, 'plate', [(s * 0.05, 0.12, -0.02), (s * 0.1, 0.24, -0.07), (s * 0.12, 0.4, -0.1)], [0.03, 0.019, 0.002])
+            horn(P, 'edge', [(s * 0.035, 0.035, 0.13), (s * 0.055, 0.03, 0.205)], [0.022, 0.002])
+        horn(P, 'edge', [(0, 0.04, 0.14), (0, 0.035, 0.235)], [0.026, 0.002])
+        horn(P, 'glow', [(0, 0.42, 0.074), (0, 0.3, 0.076), (0.008, 0.2, 0.068), (0, 0.13, 0.062)], [0.007, 0.007, 0.006, 0.003], 0.001)
+    finish(P, 0.0012)
+    return P, (-0.16, -0.01, -0.16), (0.16, 0.46, 0.27)
+
+
 def parts():
     out = {}
     for t in (1, 2, 4, 5, 6, 7, 8):
         out[f't{t}_helm'], out[f't{t}_shoulder'], out[f't{t}_chest'] = helm(t), shoulder(t), chest(t)
         if t > 1:
             out[f't{t}_knee'] = knee(t)
+        if t > 3:
+            out[f't{t}_fore'], out[f't{t}_thigh'], out[f't{t}_shin'] = forearm(t), thigh(t), shin(t)
     return out
