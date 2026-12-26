@@ -1766,7 +1766,7 @@ function propAt(i){const ch=stream.live.get(chunkKey(i%W,(i/W)|0));if(!ch)return
    player's old outfit is freed when the last figure wearing it is gone. */
 const metal=c=>std(c,.32,.85);
 const figCache=new Map();
-function figGeo(c,wear,detail){const key=JSON.stringify([c,wear,detail]);let e=figCache.get(key);if(!e){e={key,geo:figureParts(c,wear,detail),n:0};figCache.set(key,e)}e.n++;return e}
+function figGeo(c,wear,detail,grip){const key=JSON.stringify([c,wear,detail,grip]);let e=figCache.get(key);if(!e){e={key,geo:figureParts(c,wear,detail,grip),n:0};figCache.set(key,e)}e.n++;return e}
 function figDrop(e){if(--e.n>0)return;for(const k in e.geo)e.geo[k].dispose();if(e.still)e.still.forEach(g=>g.dispose());figCache.delete(e.key)}
 /* several of a model's parts as one geometry, in the space of `root` */
 function joinParts(root,meshes){root.updateWorldMatrix(true,true);const inv=root.matrixWorld.clone().invert(),m=new THREE.Matrix4(),n3m=new THREE.Matrix3(),v=new THREE.Vector3(),out={position:[],normal:[],color:[],surf:[]};
@@ -1786,8 +1786,8 @@ function figure(c){const g=new THREE.Group(),X=shoulderX(c.female);g.rotation.or
   const legs=[-1,1].map(s=>{const hip=Pv(s*.095,HIP_Y),knee=Pv(0,-KNEE,hip);skin.push([M(hip),s<0?'hipL':'hipR'],[M(knee),s<0?'knL':'knR']);return{hip,knee}});
   const arms=[-1,1].map(s=>{const sh=Pv(s*X,SHOULDER_Y),el=Pv(0,-ELBOW,sh);skin.push([M(sh),s<0?'shL':'shR'],[M(el),s<0?'elL':'elR']);sh.rotation.z=s*.07;el.rotation.x=-.25;return{sh,el}});
   skin.push([torso,'torso'],[head,'head']);
-  const f={g,legs,arms,torso,head,female:!!c.female,cape:null,held:null,two:null,bow:null,detail:'full',base:new THREE.Vector3(),slung:false,home:null,gripped:false,twisted:0,
-    dress(wear){const e=figGeo(c,wear,f.detail);if(f.held)figDrop(f.held);f.held=e;for(const[m,k]of skin)m.geometry=e.geo[k];
+  const f={g,legs,arms,torso,head,female:!!c.female,cape:null,held:null,two:null,bow:null,detail:'full',grip:[false,false],base:new THREE.Vector3(),slung:false,home:null,gripped:false,twisted:0,
+    dress(wear){const e=figGeo(c,wear,f.detail,f.grip);if(f.held)figDrop(f.held);f.held=e;for(const[m,k]of skin)m.geometry=e.geo[k];
       if(e.geo.cape){if(!f.cape){f.cape=M(g,CAPE_Y);f.cape.position.z=-.14}f.cape.geometry=e.geo.cape;wearCape(f.cape,legs)}else if(f.cape){doffCape(f.cape);g.remove(f.cape);f.cape=null}},
     release(){crowd.restore(f);f.whip?.dispose();f.whip=null;doffCape(f.cape);if(f.held){figDrop(f.held);f.held=null}}};
   f.dress({});return f}
@@ -2229,6 +2229,8 @@ function equipFigure(f,eq){
   const both=twoHanded(eq[0]),wear={};WEARSLOT.forEach((slot,i)=>{if(slot&&eq[i]&&!(both&&slot==='offhand'))wear[slot]=wornLook(eq[i],slot)}); /* no hand is left for a shield */
   /* a bow or crossbow is refitted to the hand that holds it, and brings a quiver */
   const rw=rangedEquip(f,eq[0]&&ensureItem(eq[0]).look,wear);if(rw)wear.ranged=rw;
+  /* a hand closes on what it holds: the bow or shield arm too */
+  f.grip=[!!(eq[6]||eq[0]&&(twoHanded(eq[0])||f.bow||wear.ranged)),!!eq[0]];
   f.dress(wear);f.wearing=wear;f.weaponKey=eq[0]||null;f.worn=Object.keys(wear);
   const kind=both?weaponKind(eq[0]):null;f.two=kind&&kind.style==='melee'?(/axe/.test(kind.wt)?'chop':'sweep'):null;
   f.head.rotation.y=0;if(f.gripped)letGo(f);if(f.two)poseCarry(f);else if(f.bow)carryRanged(f);

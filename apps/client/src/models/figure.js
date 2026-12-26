@@ -5,6 +5,7 @@ import { ARMOUR } from './gear/index.js';
 import { quiver } from './gear/ranged.js';
 import { fit } from './gear/cape.js';
 import { sculpt } from './body.js';
+import { metalOf } from './gear/tiers.js';
 import { pack, dye, tone, CLOTH, SKIN, HIDE, FUR, PLATE, MAIL, HORN, GLOW } from './kit.js';
 
 export const HEAD_SCALE = 1.1, HEAD_Y = 1.545, HIP_Y = 0.92, KNEE = 0.44, ELBOW = 0.3, SHOULDER_Y = 1.42, CAPE_Y = 1.47;
@@ -51,11 +52,19 @@ const edge = (f, s, b) => (a) => { const t = Math.abs(a) / (Math.PI / 2); return
 function paints(c, over = {}) {
   const skin = dye(c.skin ?? 0xc98d6c, 0.89, 0.92), hair = dye(c.hair ?? 0x3a2416, 0.78, 0.75);
   const flush = ((Math.min(255, ((skin >> 16) & 255) * 0.99) & 255) << 16) | ((((skin >> 8) & 255) * 0.9) << 8) | ((skin & 255) * 0.89);
+  const rose = (Math.min(255, ((skin >> 16) & 255) * 0.96) << 16) | (((((skin >> 8) & 255) * 0.79) | 0) << 8) | (((skin & 255) * 0.8) | 0);
   const base = {
-    skin: [skin, SKIN], flush: [flush, SKIN], lip: [tone(flush, c.female ? 0.78 : 0.72), SKIN], brow: [tone(hair, 0.7), FUR], white: [0x8f8880, SKIN], iris: [0x3a2414, HORN],
+    skin: [skin, SKIN], flush: [flush, SKIN], lip: [c.female ? rose : tone(flush, 0.86), SKIN], brow: [tone(hair, 0.7), FUR], white: [0x8f8880, SKIN], iris: [0x3a2414, HORN],
     hair: [hair, FUR], boot: [BOOT, HIDE], trim: [tone(BOOT, 1.45), HIDE], sole: [DARK, HIDE], ...over,
   };
   return (zone) => base[zone] || base.skin;
+}
+
+/* The iron harness is sculpted plate (assets-src/people/plate.py); every other set is still smithed in gear/. */
+const forged = (c, w) => !!(c.detail && w && w.fam === 'metal' && w.heavy && w.tier === 3);
+function harness(P, name, w, opt) {
+  const m = metalOf(w.tier), tint = { plate: [m.plate, PLATE], edge: [tone(m.edge, 0.68), PLATE], deep: [m.deep, HIDE], strap: [m.strap, HIDE], accent: [m.accent, PLATE] };
+  sculpt(P, name, (zone) => tint[zone] || tint.plate, opt);
 }
 
 /* ---------- head ---------- */
@@ -171,8 +180,9 @@ function trunk(P, c, tbl, cloth, W, x) {
   const trouser = dye(c.legs ?? 0x3b3328, 0.85, 0.65), sex = female ? 'f' : 'm', lite = c.detail === 'lite';
   if (c.detail) {
     const shirt = [u ? u.col : cloth, u ? u.surf : CLOTH];
-    sculpt(P, `trunk_${sex}`, paints(c, { shirt, vee: b ? shirt : [tone(skin, 0.86), SKIN] }), { lite });
+    sculpt(P, `trunk_${sex}`, paints(c, { shirt, vee: shirt }), { lite });
     sculpt(P, `pelvis_${sex}`, paints(c, { legs: [trouser, CLOTH] }), { lite });
+    if (forged(c, b)) harness(P, `iron_cuirass_${sex}`, b, { lite });
   } else {
   P.tube(rings(tbl), OCT, u ? u.col : cloth, u ? u.surf : CLOTH);
   // hips, so there is never daylight between the legs and the trunk
@@ -180,15 +190,19 @@ function trunk(P, c, tbl, cloth, W, x) {
   }
   if (!b) {
     const hem = tone(cloth, 0.68), longer = c.robe ? 0.82 : female && !c.pants ? 0.74 : 0.79;
-    skirt(P, tbl, cloth, CLOTH, longer, female ? 0.045 : 0.03, c.detail ? 0.008 : 0, hem);
+    const dressed = c.cloak || c.furCollar || c.pack || c.tabard;
+    if (c.detail) {
+      sculpt(P, `skirt_${sex}`, paints(c, { shirt: [cloth, CLOTH], trim: [tone(cloth, 1.18), CLOTH] }), { lite });
+      if (!dressed) sculpt(P, `yoke_${sex}`, paints(c, { leather: [tone(LEATHER, 0.72), HIDE], trim: [0x54402e, HIDE] }), { lite });
+    } else skirt(P, tbl, cloth, CLOTH, longer, female ? 0.045 : 0.03, 0, hem);
     // open collar and lacing
     if (!c.detail) P.tri([-0.036, 1.512, front(tbl, 1.512) + 0.006], [0.036, 1.512, front(tbl, 1.512) + 0.006], [0, 1.415, front(tbl, 1.415) + 0.006], tone(skin, 0.82), SKIN, [0, 1.45, 0]);
-    for (const s of [-1, 1]) P.box(0.022, 0.12, 0.014, [s * 0.026, 1.465, front(tbl, 1.465) + (c.detail ? 0.011 : 0.006)], hem, CLOTH, [-0.3, 0, -s * 0.38]);
-    P.tube([[0, 1.515, -0.004, 0.092, 0.078], [0, 1.555, -0.004, 0.066, 0.066]], OCT, hem, CLOTH, { capA: false, capB: false });
+    if (!c.detail) for (const s of [-1, 1]) P.box(0.022, 0.12, 0.014, [s * 0.026, 1.465, front(tbl, 1.465) + (c.detail ? 0.011 : 0.006)], hem, CLOTH, [-0.3, 0, -s * 0.38]);
+    if (!c.detail || dressed) P.tube([[0, 1.515, -0.004, 0.092, 0.078], [0, 1.555, -0.004, 0.066, 0.066]], OCT, hem, CLOTH, { capA: false, capB: false });
     belt(P, tbl, LEATHER, 0);
     P.box(0.07, 0.085, 0.055, [female ? 0.135 : 0.13, 0.93, 0.085], tone(LEATHER, 1.15), HIDE, [0, 0.55, 0]);
     if (c.outfit !== 'smith' && !c.apron && !c.robe) strap(P, tbl, tone(LEATHER, 0.9), 0);
-  } else G.body(P, b, x);
+  } else if (!forged(c, b)) G.body(P, b, x);
 
   /* townsfolk dressing */
   if (c.apron) {
@@ -221,14 +235,14 @@ function trunk(P, c, tbl, cloth, W, x) {
 }
 
 /* ---------- arms ---------- */
-function arm(U, F, c, s, cloth, W, ctx) {
+function arm(U, F, c, s, cloth, W, ctx, gripping) {
   const female = !!c.female, x = s * shoulderX(female), Y = SHOULDER_Y, E = SHOULDER_Y - ELBOW, k = female ? 0.86 : c.outfit === 'smith' ? 1.14 : 1;
   const b = W.body, g = W.hands, skin = dye(c.skin ?? 0xc98d6c, 0.89, 0.92), B = b && ARMOUR[b.fam], G = g && ARMOUR[g.fam], u = B && B.under(b, 'arm');
   const bare = c.bareArms && !b, sleeve = u ? u.col : cloth;
   const sSurf = u ? u.surf : CLOTH;
   if (u?.grain) U.grain = F.grain = u.grain;
   // a domed, near-vertical upper arm: its cap is the round of the shoulder
-  const flesh = { mirror: s, k, at: [x, 0, 0], lite: c.detail === 'lite' }, tint = paints(c, { shirt: [sleeve, sSurf], trim: [tone(cloth, 0.65), CLOTH] });
+  const flesh = { mirror: s, k, at: [x, 0, 0], lite: c.detail === 'lite' }, tint = paints(c, { shirt: [sleeve, sSurf], trim: [tone(cloth, 0.65), CLOTH], leather: [u ? sleeve : LEATHER, u ? sSurf : HIDE] });
   if (c.detail) sculpt(U, bare ? 'uparm_bare' : 'uparm', tint, flesh);
   else U.tube([[x - s * 0.034, Y + 0.05, 0, 0.022 * k, 0.03 * k], [x - s * 0.016, Y + 0.031, 0, 0.05 * k, 0.058 * k], [x, Y - 0.008, 0, 0.066 * k, 0.07 * k], [x + s * 0.004, Y - 0.11, 0, 0.059 * k], [x, E - 0.012, 0, 0.047 * k]], OCT, (i) => (bare && i > 2 ? skin : sleeve), bare ? SKIN : sSurf);
   if (bare) U.tube([[x, Y - 0.008, 0, 0.07 * k, 0.074 * k], [x + s * 0.004, Y - 0.11, 0, 0.066 * k]], OCT, cloth, CLOTH, { capB: false });
@@ -239,9 +253,10 @@ function arm(U, F, c, s, cloth, W, ctx) {
   if (rolled) F.tube([[x, E + 0.015, 0, 0.061], [x, E - 0.045, 0, 0.058]], OCT, tone(cloth, 1.1), CLOTH);
   else if (!b && !bare && !g && !c.detail) F.tube([[x, E - 0.17, 0.003, 0.046 * k], [x, E - 0.228, 0.004, 0.042 * k]], OCT, tone(cloth, 0.65), CLOTH);
   // hand: palm, curled fingers and a thumb; a heavy gauntlet replaces it whole, a light one is laid over it
-  if (g?.heavy) G.hands(F, g, s, x, ctx);
+  if (forged(c, g)) harness(F, 'iron_gauntlet', g, { at: [x, 0, 0], mirror: s, lite: c.detail === 'lite' });
+  else if (g?.heavy) G.hands(F, g, s, x, ctx);
   else if (c.detail) {
-    sculpt(F, 'hand', g ? () => [G.handTone(g), HIDE] : paints(c), { at: [x, 0, 0], mirror: s, grow: g ? 1.12 : 1.06, about: [0, E - 0.24, 0], lite: c.detail === 'lite' });
+    sculpt(F, gripping ? 'hand' : 'hand_rest', g ? () => [G.handTone(g), HIDE] : paints(c), { at: [x, 0, 0], mirror: s, grow: g ? 1.12 : 1.06, about: [0, E - 0.24, 0], lite: c.detail === 'lite' });
     if (g) G.hands(F, g, s, x, ctx);
   } else {
     const hc = g ? G.handTone(g) : skin, hs = g ? HIDE : SKIN, hk = g ? 1.1 : 1;
@@ -250,7 +265,11 @@ function arm(U, F, c, s, cloth, W, ctx) {
     F.box(0.022 * hk, 0.052 * hk, 0.024 * hk, [x - s * 0.02, E - 0.272, 0.042], hc, hs, [0.35, 0, -s * 0.2]);
     if (g) G.hands(F, g, s, x, ctx);
   }
-  if (B) B.arm(U, F, b, s, x, ctx, !!g);
+  if (forged(c, b)) {
+    const opt = { at: [x, 0, 0], mirror: s, lite: c.detail === 'lite' };
+    harness(U, 'iron_pauldron', b, opt);
+    harness(F, 'iron_vambrace', b, opt);
+  } else if (B) B.arm(U, F, b, s, x, ctx, !!g);
   if (c.mailSleeve && !b) U.tube([[x, Y + 0.02, 0, 0.08], [x + s * 0.004, Y - 0.08, 0, 0.068]], OCT, IRON, MAIL, { capA: false, capB: false });
 }
 /* ---------- legs ---------- */
@@ -258,7 +277,7 @@ function leg(T, S, c, s, cloth, W, ctx) {
   const female = !!c.female, x = s * 0.095, Y = HIP_Y, K = HIP_Y - KNEE, L = W.legs, F = W.feet, k = female ? 0.93 : 1;
   const trouser = dye(c.legs ?? 0x3b3328, 0.85, 0.65), LG = L && ARMOUR[L.fam], FG = F && ARMOUR[F.fam], u = LG && LG.under(L, 'leg'), B = W.body && ARMOUR[W.body.fam];
   const col = u ? u.col : trouser, surf = u ? u.surf : CLOTH;
-  B?.hips(T, W.body, s, ctx);
+  if (!forged(c, W.body)) B?.hips(T, W.body, s, ctx);
   if (c.detail) {
     const opt = { mirror: s, k, at: [x, 0, 0], lite: c.detail === 'lite' }, tint = paints(c, { legs: [col, surf] });
     sculpt(T, 'thigh', tint, opt);
@@ -269,10 +288,15 @@ function leg(T, S, c, s, cloth, W, ctx) {
   }
   T.grain = S.grain = 0.09;
 
-  if (FG) FG.feet(S, F, s, ctx, k);
+  if (forged(c, F)) harness(S, 'iron_sabaton', F, { at: [x, 0, 0], mirror: s, lite: c.detail === 'lite' });
+  else if (FG) FG.feet(S, F, s, ctx, k);
   else if (c.detail) sculpt(S, 'boot', paints(c), { mirror: s, k, at: [x, 0, 0], lite: c.detail === 'lite' });
   else boot(S, s, K, k);
-  if (LG) LG.legs(T, S, L, s, ctx, k);
+  if (forged(c, L)) {
+    const opt = { at: [x, 0, 0], mirror: s, lite: c.detail === 'lite' };
+    harness(T, 'iron_cuisse', L, opt);
+    harness(S, 'iron_greave', L, opt);
+  } else if (LG) LG.legs(T, S, L, s, ctx, k);
   else robe(T, S, c, s, cloth, female, K);
 }
 function boot(S, s, K, k) {
@@ -334,7 +358,7 @@ export const trunkRings = () => rings(MALE, 0, 0.88, 1.5);
  * Builds the geometry of one figure. `c` is the appearance (see NPCLOOK and lookToFig), `wear` the worn
  * looks by slot: { fam, heavy, tier, c, t, glow } as dyed colours.
  */
-export function figureParts(look, wear = {}, detail = null) {
+export function figureParts(look, wear = {}, detail = null, grip = [true, true]) {
   /* 'full' or 'lite' gives sculpted, painted flesh; without it the plain faceted figure is built (bosses) */
   const c = detail ? { ...look, detail } : look, finish = detail === 'full';
   const female = !!c.female, tbl = female ? FEMALE : MALE, cloth = dye(c.tunic, 0.8, 0.68), X = shoulderX(female);
@@ -344,11 +368,13 @@ export function figureParts(look, wear = {}, detail = null) {
   const W = wear;
   const ctx = gearContext(W, female);
   trunk(P.torso, c, tbl, cloth, W, ctx);
-  head(P.head, c);
+  const helmed = forged(c, W.head);
+  if (!helmed) head(P.head, c); /* a closed helm hides all of the face, so none is built */
   const hatted = (W.head && W.head.fam !== 'crown') || c.hood || c.helm || c.flatcap || c.strawhat || c.broadhat || c.tallhat;
-  hairdo(P.head, c, !!hatted);
-  if (W.head) ARMOUR[W.head.fam].head(P.head, W.head, ctx); else hat(P.head, c);
-  arm(P.shL, P.elL, c, -1, cloth, W, ctx); arm(P.shR, P.elR, c, 1, cloth, W, ctx);
+  if (!helmed) hairdo(P.head, c, !!hatted);
+  if (helmed) harness(P.head, 'iron_helm', W.head, { at: [0, HEAD_Y, 0], lite: c.detail === 'lite' });
+  else if (W.head) ARMOUR[W.head.fam].head(P.head, W.head, ctx); else hat(P.head, c);
+  arm(P.shL, P.elL, c, -1, cloth, W, ctx, grip[0] || c.shield || c.book); arm(P.shR, P.elR, c, 1, cloth, W, ctx, grip[1] || c.sword || c.hammer || c.fork || c.staff || c.tankard || c.scroll);
   leg(P.hipL, P.knL, c, -1, cloth, W, ctx); leg(P.hipR, P.knR, c, 1, cloth, W, ctx);
   props(P.elL, P.elR, c);
   if (W.offhand) ARMOUR[W.offhand.fam].shield(P.elL, W.offhand, -X, ctx);
@@ -357,9 +383,10 @@ export function figureParts(look, wear = {}, detail = null) {
   out.head.scale(HEAD_SCALE, HEAD_SCALE, HEAD_SCALE); // a touch over life size, so faces read on a phone
   if (detail) { // heroic proportions: armoured shoulders, gauntlets and boots stand bigger than the body under them
     const swell = (keys, k) => { for (const id of keys) out[id].scale(k, 1, k); };
-    if (W.body) swell(['shL', 'shR'], W.body.heavy ? 1.2 : 1.12);
-    swell(['elL', 'elR'], W.hands ? 1.16 : 1.04);
-    swell(['knL', 'knR'], W.feet ? 1.14 : 1.04);
+    /* sculpted plate is already made to size */
+    if (W.body && !forged(c, W.body)) swell(['shL', 'shR'], W.body.heavy ? 1.2 : 1.12);
+    if (!forged(c, W.body)) swell(['elL', 'elR'], W.hands ? 1.16 : 1.04);
+    if (!forged(c, W.legs)) swell(['knL', 'knR'], W.feet ? 1.14 : 1.04);
   }
   const cp = W.back && !W.back.quiver ? W.back : c.cape ? { fam: 'fabric', heavy: false, tier: 3, c: dye(c.cape, 0.75, 0.7), t: BRASS } : null;
   if (cp) {

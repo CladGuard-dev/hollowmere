@@ -22,7 +22,7 @@ from scipy.ndimage import map_coordinates
 from skimage.measure import marching_cubes
 
 OUT = Path(__file__).resolve().parent.parent.parent / 'src' / 'models' / 'body-parts.js'
-ZONES = ['skin', 'shirt', 'legs', 'boot', 'trim', 'hair', 'white', 'iris', 'lip', 'flush', 'sole', 'brow', 'vee']
+ZONES = ['skin', 'shirt', 'legs', 'boot', 'trim', 'hair', 'white', 'iris', 'lip', 'flush', 'sole', 'brow', 'vee', 'plate', 'edge', 'deep', 'strap', 'accent', 'leather']
 Z = {n: i for i, n in enumerate(ZONES)}
 HIP, KNEE_Y, SHOULDER, ELBOW_Y = 0.92, 0.48, 1.42, 1.12
 
@@ -205,33 +205,36 @@ def icosphere(c, r, sub):
 # ---------------------------------------------------------------- the head
 def head(female):
     P = Part(0.0036, 3400, 700)
-    jaw = 0.9 if female else 1.0
-    P.add('skin', cone((0, -0.06, -0.006), 0.043 if female else 0.056, (0, 0.085, -0.004), 0.04 if female else 0.05), 0.02)
+    jaw = 0.76 if female else 1.0
+    P.add('skin', cone((0, -0.06, -0.006), 0.037 if female else 0.056, (0, 0.085, -0.004), 0.034 if female else 0.05), 0.02)
     # skull, then the face laid on it: brow, cheekbones, muzzle, jaw and chin
     P.add('skin', ell((0, 0.172, -0.012), (0.09, 0.104, 0.098)), 0.02)
     P.add('skin', ell((0, 0.122, 0.018), (0.076 * jaw, 0.072, 0.072)), 0.024)
+    if female:
+        for s in (-1, 1):
+            P.add('skin', ell((s * 0.036, 0.103, 0.043), (0.034, 0.04, 0.036)), 0.035)     # full cheeks: no hollows
     for s in (-1, 1):
-        P.add('skin', cone((s * 0.064 * jaw, 0.09, -0.004), 0.016, (s * 0.022 * jaw, 0.052, 0.068), 0.014 if female else 0.018), 0.022)
-        P.add('flush', ell((s * 0.047, 0.128, 0.062), (0.024, 0.018, 0.022)), 0.018)
-        P.add('skin', cone((s * 0.008, 0.183, 0.082), 0.0095 if female else 0.0125, (s * 0.062, 0.179, 0.062), 0.007 if female else 0.009), 0.016)
-    P.add('skin', ell((0, 0.055, 0.07), (0.028 * jaw, 0.022, 0.022)), 0.016)
+        P.add('skin', cone((s * 0.064 * jaw, 0.09, -0.004), 0.016 if not female else 0.01, (s * 0.022 * jaw, 0.052 if not female else 0.056, 0.068), 0.01 if female else 0.018), 0.022)
+        P.add('flush', ell((s * (0.05 if female else 0.047), 0.133 if female else 0.128, 0.062), (0.024, 0.017, 0.022)), 0.018)
+        P.add('skin', cone((s * 0.008, 0.183, 0.082), 0.006 if female else 0.0125, (s * 0.062, 0.179, 0.062), 0.005 if female else 0.009), 0.016)
+    P.add('skin', ell((0, 0.057 if female else 0.055, 0.069 if female else 0.07), (0.017 if female else 0.028, 0.017 if female else 0.022, 0.019 if female else 0.022)), 0.016)
     # eye sockets
     for s in (-1, 1):
         P.cut(ell((s * 0.033, 0.157, 0.098), (0.024, 0.017, 0.022)), 0.009)
     # nose: bridge, tip and wings
-    P.add('skin', cone((0, 0.171, 0.082), 0.0075, (0, 0.122, 0.108 if female else 0.112), 0.010), 0.008)
-    P.add('flush', ell((0, 0.117, 0.104 if female else 0.108), (0.011, 0.0095, 0.011)), 0.006)
+    P.add('skin', cone((0, 0.171, 0.081), 0.0055 if female else 0.0075, (0, 0.124, 0.103 if female else 0.112), 0.007 if female else 0.010), 0.008)
+    P.add('flush', ell((0, 0.119 if female else 0.117, 0.1 if female else 0.108), (0.0082, 0.0075, 0.0085) if female else (0.011, 0.0095, 0.011)), 0.006)
     for s in (-1, 1):
-        P.add('flush', ell((s * 0.0115, 0.113, 0.094), (0.0085, 0.007, 0.009)), 0.005)
+        P.add('flush', ell((s * (0.0085 if female else 0.0115), 0.116 if female else 0.113, 0.092 if female else 0.094), (0.0062, 0.0052, 0.0068) if female else (0.0085, 0.007, 0.009)), 0.005)
     # lips and the line between them
-    P.add('lip', ell((0, 0.0875, 0.089), (0.022 if female else 0.025, 0.0042 if female else 0.0028, 0.0075)), 0.006)
-    P.add('lip', ell((0, 0.0745, 0.087), (0.018, 0.0064 if female else 0.0046, 0.0085)), 0.006)
+    P.add('lip', ell((0, 0.0875, 0.087 if female else 0.089), (0.0175 if female else 0.025, 0.0036 if female else 0.0028, 0.0072 if female else 0.0075)), 0.006)
+    P.add('lip', ell((0, 0.0745, 0.0845 if female else 0.087), (0.0145 if female else 0.018, 0.0048 if female else 0.0046, 0.0082)), 0.006)
     P.cut(ell((0, 0.0812, 0.1005), (0.026, 0.0015, 0.0085)), 0.002, 'lip')
     # lids over the eyes, and the eyes themselves
     for s in (-1, 1):
         P.add('skin', cone((s * 0.015, 0.1615, 0.0855), 0.0058, (s * 0.051, 0.164, 0.079), 0.005), 0.004)
         P.add('skin', cone((s * 0.019, 0.1495, 0.0835), 0.0038, (s * 0.049, 0.1515, 0.079), 0.0036), 0.004)
-        ball(P, 'white', (s * 0.033, 0.156, 0.0755), (0.0135, 0.0085, 0.0105))
+        ball(P, 'white', (s * 0.033, 0.156, 0.0755), (0.0142, 0.0102, 0.0105) if female else (0.0135, 0.0085, 0.0105))
         ball(P, 'iris', (s * 0.032, 0.156, 0.0852), (0.0058, 0.0056, 0.0022))
     # ears
     for s in (-1, 1):
@@ -244,22 +247,24 @@ def head(female):
         # brows painted on, low over the nose: level and hard, never worried
         for s in (-1, 1):
             u = (x * s - 0.012) / 0.046
-            line = 0.1705 + u * 0.0095 - (u - 0.6) ** 2 * (0.008 if female else 0.004)
-            brow = (np.abs(y - line) < (0.005 if female else 0.0075) * (1.1 - u * 0.45)) & (u > 0) & (u < 1) & (z > 0.055)
+            line = (0.175 + u * 0.007 - (u - 0.62) ** 2 * 0.016) if female else (0.1705 + u * 0.0095 - (u - 0.6) ** 2 * 0.004)
+            brow = (np.abs(y - line) < (0.0033 if female else 0.0075) * (1.1 - u * 0.45)) & (u > 0) & (u < 1) & (z > 0.055)
             zones[brow] = Z['brow']
-            shade[brow] = 0.6 + (noise(p[brow], 160) - 0.5) * 0.6
+            shade[brow] = (0.75 if female else 0.6) + (noise(p[brow], 160) - 0.5) * 0.6
         # warm and cold patches as a painter lays them: shade under the brow, cheeks, jaw and nostrils
         socket = np.exp(-(((np.abs(x) - 0.034) / 0.022) ** 2 + ((y - 0.157) / 0.016) ** 2)) * front
-        shade *= 1 - 0.34 * socket * (zones == Z['skin'])
+        shade *= 1 - (0.18 if female else 0.34) * socket * (zones == Z['skin'])
         shade *= 1 - 0.1 * smooth(0.175, 0.21, y)
-        shade *= 1 - 0.13 * np.exp(-(((np.abs(x) - 0.05) / 0.018) ** 2 + ((y - 0.09) / 0.022) ** 2)) * front
         shade *= 1 + 0.14 * np.exp(-(((np.abs(x) - 0.046) / 0.018) ** 2 + ((y - 0.133) / 0.01) ** 2)) * front
         shade *= 1 + 0.12 * np.exp(-((x / 0.008) ** 2 + ((y - 0.142) / 0.03) ** 2)) * front
-        shade *= 1 - 0.3 * smooth(0.045, 0.0, y)          # under the chin
+        shade *= 1 - 0.2 * smooth(0.045, 0.0, y)          # under the chin
+        mouth = np.exp(-((x / 0.04) ** 2 + ((y - 0.082) / 0.026) ** 2)) * front * (zones != Z['lip'])
+        shade[:] = shade + (np.maximum(shade, 0.98) - shade) * np.clip(mouth * 1.6, 0, 1)   # no shadow round the mouth
         white = zones == Z['white']
         lips = zones == Z['lip']
         shade[lips] *= 0.95
-        shade[np.abs(y - 0.0812) < 0.0022] *= 1 - 0.45 * front[np.abs(y - 0.0812) < 0.0022]
+        seam = (np.abs(y - 0.0812) < 0.0018) & (np.abs(x) < 0.022)
+        shade[seam] *= 1 - 0.4 * front[seam]
         shade *= 1 - 0.2 * np.exp(-((y - 0.19) / 0.011) ** 2) * front
         shade[white] = 0.72 - 0.45 * smooth(0.155, 0.163, y[white])
         iris = zones == Z['iris']
@@ -305,7 +310,7 @@ def trunk(female):
             P.add('shirt', ell((s * 0.068, 1.285, 0.072), (0.062, 0.058, 0.06)), 0.035)
     else:
         for s in (-1, 1):
-            P.add('shirt', ell((s * 0.086, 1.335, 0.075), (0.098, 0.064, 0.05), (0, s * 0.3, s * 0.18)), 0.035)
+            P.add('shirt', ell((s * 0.086, 1.335, 0.075), (0.085, 0.055, 0.032), (0, s * 0.3, s * 0.18)), 0.05)
         P.cut(cone((0, 1.27, 0.152), 0.006, (0, 1.42, 0.14), 0.01), 0.02)
     for s in (-1, 1):
         P.add('shirt', cone((s * 0.045, 1.53, -0.03), 0.038, (s * 0.175, 1.462, -0.014), 0.034), 0.035)   # the slope of the neck to the shoulder
@@ -314,7 +319,10 @@ def trunk(female):
 
     def folds(p):
         waist = np.exp(-((p[:, 1] - 1.07) / 0.06) ** 2)
-        return waist * (noise(p, 24, (0.5, 2.4, 0.5)) - 0.5) * 0.024 + (noise(p, 14, (1.8, 0.6, 1.8)) - 0.5) * 0.011
+        a = np.arctan2(p[:, 0], p[:, 2])
+        gather = waist * np.sin(a * 17 + noise(p, 9) * 5) * 0.0055                      # pleats pulled in by the belt
+        drag = np.exp(-((p[:, 1] - (1.22 + np.abs(p[:, 0]) * 0.75)) / 0.022) ** 2) * 0.006 * (np.abs(p[:, 0]) > 0.05)  # pull from the armpits
+        return gather - drag + (noise(p, 14, (1.8, 0.6, 1.8)) - 0.5) * 0.006
     P.disp(folds)
 
     def paint(p, n, shade, zones):
@@ -325,8 +333,15 @@ def trunk(female):
         if not female:
             shade *= 1 - 0.16 * np.exp(-((y - (1.275 + np.abs(x) * 0.12)) / 0.016) ** 2) * smooth(0.05, 0.09, z) * smooth(0.2, 0.14, np.abs(x))
         shade *= 1 - 0.1 * np.exp(-(x / 0.012) ** 2) * smooth(1.33, 1.2, y)
+        rx = np.interp(y, [r[0] for r in (FEMALE if female else MALE)], [r[1] for r in (FEMALE if female else MALE)])
+        for line, lit in (((np.abs(x) < 0.0045) & (z < -0.05), (np.abs(x - 0.011) < 0.004) & (z < -0.05)),          # down the back
+                          ((np.abs(y - 1.335 - 0.9 * x * x) < 0.0045) & (z < -0.03), (np.abs(y - 1.323 - 0.9 * x * x) < 0.004) & (z < -0.03)),  # yoke
+                          ((np.abs(z) < 0.006) & (np.abs(x) > rx * 0.85) & (y < 1.3), (np.abs(z - 0.012) < 0.005) & (np.abs(x) > rx * 0.85) & (y < 1.3))):
+            shade[line] *= 0.5
+            shade[lit] *= 1.28
         vee = (z > 0.03) & (y > 1.415 + np.abs(x) * 2.6) & (y < 1.53)
         zones[vee] = Z['vee']
+        shade[vee] *= 0.8
     P.paint(paint)
     return P, (-0.27, 0.83, -0.17), (0.27, 1.59, 0.19)
 
@@ -339,18 +354,103 @@ def pelvis(female):
     return P, (-0.2, 0.8, -0.14), (0.2, 1.01, 0.14)
 
 
+def shell(base, off, thick, clip):
+    """A layer of cloth, leather or metal lying `off` outside `base`, kept where clip(p) < 0."""
+    def d(p):
+        b = base(p)
+        return np.maximum(np.maximum(b - off - thick, off - b), clip(p))
+    return d
+
+
+def band(y0, y1):
+    return lambda p: np.maximum(y0 - p[:, 1], p[:, 1] - y1)
+
+
+def skirt(female):
+    """The skirt of the tunic, hanging in folds from the belt to a worn, uneven hem."""
+    P = Part(0.0048, 1100, 200)
+    f = 0.016 if female else 0.0
+    top = (0.155, 0.105) if female else (0.138, 0.1)
+    base = rings([[0.76, 0.186 + f, 0.132 + f, 0], [0.9, 0.172 + f, 0.124, 0], [1.01, top[0] if not female else 0.12, top[1] if not female else 0.09, 0]])
+
+    def folded(p):
+        a = np.arctan2(p[:, 0], p[:, 2])
+        depth = smooth(0.99, 0.82, p[:, 1])
+        return base(p) - depth * (np.sin(a * 11 + 1.3) * 0.0075 + np.sin(a * 5) * 0.004)
+
+    def hem(p):
+        a = np.arctan2(p[:, 0], p[:, 2])
+        ragged = (noise(np.stack([a * 9, a * 0, a * 0], 1), 1.0) - 0.5) * 0.03
+        slit = 0.05 * np.exp(-((np.abs(a) - 1.57) / 0.07) ** 2)
+        return np.maximum(0.792 + ragged + slit - p[:, 1], p[:, 1] - 1.0)
+    P.add('shirt', shell(folded, 0.0, 0.011, hem), 0.002)
+    P.add('trim', shell(folded, 0.004, 0.011, lambda p: np.maximum(hem(p), p[:, 1] - 0.828)), 0.002)
+
+    def paint(p, n, shade, zones):
+        a = np.arctan2(p[:, 0], p[:, 2])
+        shade *= 1 + (np.sin(a * 11 + 1.3) * 0.22 + np.sin(a * 5) * 0.1) * smooth(0.99, 0.85, p[:, 1])
+        stitch = (np.abs(p[:, 1] - 0.842) < 0.004) & (np.sin(a * 60) > -0.2)
+        shade[stitch] *= 1.4
+    P.paint(paint)
+    return P, (-0.24, 0.73, -0.18), (0.24, 1.03, 0.18)
+
+
+def yoke(female):
+    """A leather piece over the shoulders and upper back with a standing collar: the shape seen from behind."""
+    P = Part(0.0048, 1100, 200)
+    tbl = rings(FEMALE if female else MALE)
+    slopes = [cone((s * 0.045, 1.53, -0.03), 0.038, (s * 0.175, 1.462, -0.014), 0.034) for s in (-1, 1)]
+
+    def base(p):
+        return np.minimum(np.minimum(tbl(p), slopes[0](p)), slopes[1](p))
+    w = 0.86 if female else 1.0
+
+    def cut(p):
+        x, y, z = p[:, 0], p[:, 1], p[:, 2]
+        low = np.where(z < 0, 1.345 + np.abs(x) * 0.3 - 0.07 * np.exp(-(x / 0.05) ** 2), 1.462 + np.abs(x) * 0.06)
+        neck = 0.052 * w - np.hypot(x, z)                    # leave the neck clear
+        front = np.where((z > 0) & (y > 1.415 + np.abs(x) * 2.6), 1.0, -1.0) * 0.01
+        return np.maximum(np.maximum(np.maximum(low - y, np.abs(x) - 0.185 * w), neck), front)
+    P.add('leather', shell(base, 0.007, 0.012, cut), 0.002)
+    P.add('trim', shell(base, 0.012, 0.011, lambda p: np.maximum(cut(p), -(cut(p) + 0.014))), 0.002)
+    collar = cone((0, 1.47, -0.006), 0.07 * w, (0, 1.58, -0.006), 0.052 * w)
+    P.add('leather', shell(collar, 0.0, 0.009, lambda p: np.maximum(band(1.49, 1.562)(p), p[:, 2] - 0.04)), 0.003)
+    for s in (-1, 1):
+        for x, y, z in ((0.14, 1.42, -0.108), (0.07, 1.385, -0.125)):
+            ball(P, 'trim', (s * x * w, y, z * w), (0.008, 0.008, 0.006))
+    P.paint(lambda p, n, s, zn: s.__imul__(1 + 0.3 * smooth(1.45, 1.52, p[:, 1]) + (noise(p, 38) - 0.5) * 0.35))
+    return P, (-0.23, 1.28, -0.17), (0.23, 1.6, 0.17)
+
+
 # ---------------------------------------------------------------- arms
 def upper_arm(bare):
     """+x is away from the body. The shoulder is a full round deltoid, then bicep and tricep."""
     P = Part(0.0048, 700, 150)
     z = 'skin' if bare else 'shirt'
-    P.add(z, ell((0.0, 1.40, 0), (0.064, 0.068, 0.068), (0, 0, -0.25)), 0.025)
-    P.add(z, cone((-0.03, 1.46, 0), 0.026, (0.006, 1.40, 0), 0.058), 0.025)
-    P.add(z, cone((0.002, 1.38, 0), 0.053, (0.0, 1.10, 0), 0.042), 0.025)
-    P.add(z, ell((0.0, 1.25, 0.012), (0.049 if bare else 0.046, 0.084, 0.05)), 0.02)
-    P.add(z, ell((0.002, 1.28, -0.018), (0.046, 0.09, 0.047)), 0.02)
-    if not bare:
-        P.disp(lambda p: np.exp(-((p[:, 1] - 1.145) / 0.04) ** 2) * (noise(p, 34, (0.6, 2.2, 0.6)) - 0.5) * 0.017 + (noise(p, 16, (1, 0.5, 1)) - 0.5) * 0.004)
+    if bare:
+        P.add(z, ell((0.0, 1.40, 0), (0.064, 0.068, 0.068), (0, 0, -0.25)), 0.025)
+        P.add(z, cone((-0.03, 1.46, 0), 0.026, (0.006, 1.40, 0), 0.058), 0.025)
+        P.add(z, cone((0.002, 1.38, 0), 0.053, (0.0, 1.10, 0), 0.042), 0.025)
+        P.add(z, ell((0.0, 1.25, 0.012), (0.049, 0.084, 0.05)), 0.02)
+        P.add(z, ell((0.002, 1.28, -0.018), (0.046, 0.09, 0.047)), 0.02)
+    else:
+        # a sleeve hangs from the shoulder seam and gathers at the elbow
+        P.add(z, cone((-0.028, 1.455, 0), 0.03, (0.002, 1.39, 0), 0.058), 0.025)
+        P.add(z, cone((0.002, 1.39, 0), 0.058, (0.0, 1.17, 0), 0.046), 0.02)
+        P.add(z, cone((0.0, 1.17, 0), 0.048, (0.0, 1.10, 0), 0.047), 0.015)
+
+        def folds(p):
+            a = np.arctan2(p[:, 0], p[:, 2])
+            gather = np.exp(-((p[:, 1] - 1.17) / 0.045) ** 2) * np.sin(p[:, 1] * 170 + np.sin(a * 2) * 2.2) * 0.0028
+            hang = np.sin(a * 5 + p[:, 1] * 22) * 0.0028 * smooth(1.42, 1.34, p[:, 1])
+            return gather + hang
+        P.disp(folds)
+
+        def seam(p, n, shade, zones):
+            line = (np.abs(p[:, 1] - (1.405 - p[:, 0] * 0.35)) < 0.0045)
+            shade[line] *= 0.45
+            shade[(np.abs(p[:, 1] - (1.395 - p[:, 0] * 0.35)) < 0.004)] *= 1.3
+        P.paint(seam)
     P.paint(lambda p, n, s, zn: s.__imul__((1 - 0.28 * smooth(0.0, -0.05, p[:, 0]) * smooth(1.38, 1.3, p[:, 1]))))
     return P, (-0.1, 1.06, -0.11), (0.11, 1.52, 0.11)
 
@@ -362,6 +462,8 @@ def forearm(bare):
     P.add(z, cone((0, 1.055, -0.002), 0.048, (0, 0.885, 0.004), 0.029), 0.02)
     P.add(z, ell((0.008, 1.06, 0.004), (0.044, 0.07, 0.046)), 0.02)
     if not bare:
+        P.add('leather', cone((0, 0.985, 0.004), 0.046, (0, 0.89, 0.004), 0.039), 0.003)       # a laced leather cuff
+        P.add('trim', cone((0, 0.987, 0.003), 0.049, (0, 0.975, 0.003), 0.048), 0.002)
         P.add('trim', cone((0, 0.925, 0.004), 0.041, (0, 0.885, 0.004), 0.039), 0.004)
         P.disp(lambda p: np.exp(-((p[:, 1] - 1.11) / 0.035) ** 2) * (noise(p, 38, (0.6, 2.4, 0.6)) - 0.5) * 0.016)
     return P, (-0.09, 0.85, -0.09), (0.09, 1.21, 0.09)
@@ -383,6 +485,22 @@ def hand():
         P.add('skin', cone(c, 0.0088, d, 0.0078), 0.003)
     P.add('skin', cone((-0.006, E - 0.245, 0.028), 0.017, (-0.024, E - 0.285, 0.046), 0.012), 0.008)
     P.add('skin', cone((-0.024, E - 0.285, 0.046), 0.012, (-0.032, E - 0.318, 0.04), 0.009), 0.004)
+    return P, (-0.06, 0.73, -0.06), (0.06, 0.93, 0.08)
+
+
+def hand_rest():
+    """An empty hand: fingers together and hanging, a little bent, the thumb lying along them."""
+    P = Part(0.0026, 800, 150)
+    E = ELBOW_Y
+    P.add('skin', cone((0, E - 0.225, 0.004), 0.028, (0.001, E - 0.268, 0.008), 0.025, (0.72, 1, 1.2)), 0.01)
+    P.add('skin', ell((0.0, E - 0.275, 0.008), (0.016, 0.036, 0.034)), 0.012)
+    for z, ln in ((0.03, 0.95), (0.013, 1.06), (-0.004, 1.0), (-0.02, 0.8)):
+        a, b = (0.002, E - 0.3, z), (-0.003, E - 0.3 - 0.028 * ln, z)
+        c = (-0.014, E - 0.3 - 0.048 * ln, z)
+        P.add('skin', cone(a, 0.0098, b, 0.009), 0.005)
+        P.add('skin', cone(b, 0.009, c, 0.0076), 0.004)
+    P.add('skin', cone((-0.004, E - 0.25, 0.028), 0.014, (-0.01, E - 0.29, 0.042), 0.01), 0.008)
+    P.add('skin', cone((-0.01, E - 0.29, 0.042), 0.01, (-0.014, E - 0.318, 0.04), 0.0082), 0.004)
     return P, (-0.06, 0.73, -0.06), (0.06, 0.93, 0.08)
 
 
@@ -513,14 +631,14 @@ def pack(mesh, extra, sub):
     for zone, c, r, _t in extra:
         ev, en, ef = icosphere(c, r, sub)
         V.append(ev), N.append(en), F.append(ef + off), zones.append(np.full(len(ev), Z[zone]))
-        shade.append(np.ones(len(ev)))
+        shade.append(0.95 + en[:, 1] * 0.35)
         off += len(ev)
     V, N, F, zones, shade = map(np.concatenate, (V, N, F, zones, shade))
     for zone, c, r, _t in extra:        # the eyes are painted like the rest of the head
         on = zones == Z[zone]
         if zone == 'white':
             shade[on] = 0.72 - 0.45 * smooth(c[1] - 0.002, c[1] + 0.007, V[on, 1])
-        else:
+        elif zone == 'iris':
             shade[on] = np.where(np.hypot(np.abs(V[on, 0]) - abs(c[0]), V[on, 1] - c[1]) < 0.0028, 0.3, 0.8 + 0.5 * smooth(c[1], c[1] - 0.006, V[on, 1]))
     assert len(V) < 65536
     return {'p': b64(np.round(V * 10000).astype('<i2')), 'n': b64(np.round(N * 127).astype(np.int8)),
@@ -533,11 +651,17 @@ def main():
         parts[f'head_{s}'] = head(f)
         parts[f'trunk_{s}'] = trunk(f)
         parts[f'pelvis_{s}'] = pelvis(f)
+        parts[f'skirt_{s}'] = skirt(f)
+        parts[f'yoke_{s}'] = yoke(f)
         for style in (0, 1, 2):
             parts[f'hair{style}_{s}'] = hairdo(style, f)
     parts.update(beard=beard(False), beard_long=beard(True))
     parts.update(uparm=upper_arm(False), uparm_bare=upper_arm(True), forearm=forearm(False), forearm_bare=forearm(True),
-                 hand=hand(), thigh=thigh(), shin=shin(), boot=boot())
+                 hand=hand(), hand_rest=hand_rest(), thigh=thigh(), shin=shin(), boot=boot())
+    import sys
+    sys.modules.setdefault('build', sys.modules[__name__])
+    import plate
+    parts.update(plate.parts())
     out = {}
     for name, (P, lo, hi) in parts.items():
         full, lite = P.build(lo, hi)

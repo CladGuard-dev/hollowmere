@@ -65,12 +65,13 @@ float hmNoise(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 *
 const PAINT = `#include <color_fragment>
   if (vSurf.z < 0.5) {
     float skin = abs(vSurf.x - 0.7) < 0.004 && vSurf.y < 0.01 ? 0.35 : 1.0, metal = step(0.1, vSurf.y);
+    float cloth = step(0.9, vSurf.x) * (1.0 - metal);
     float broad = hmNoise(vPaint * vec3(24.0, 15.0, 24.0)) - 0.5, fine = hmNoise(vPaint * vec3(80.0, 34.0, 80.0)) - 0.5;
-    diffuseColor.rgb *= 1.0 + (broad * 0.6 + fine * 0.36) * skin;
-    float grime = smoothstep(0.55, 0.8, hmNoise(vPaint * 9.0 + 3.7)) * (skin < 1.0 ? 0.15 : 0.5);
+    diffuseColor.rgb *= 1.0 + (broad * mix(0.6, 0.22, cloth) + fine * 0.36) * (skin < 1.0 ? 0.2 : 1.0);
+    float grime = smoothstep(0.55, 0.8, hmNoise(vPaint * 9.0 + 3.7)) * (skin < 1.0 ? 0.0 : mix(0.5, 0.3, cloth));
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.55, 0.42, 0.3), grime);
-    float nick = smoothstep(0.79, 0.9, hmNoise(vPaint * vec3(110.0, 44.0, 110.0))) * metal;
-    diffuseColor.rgb = diffuseColor.rgb * (1.0 + nick * 0.8);
+    float nick = smoothstep(0.85, 0.94, hmNoise(vPaint * vec3(110.0, 44.0, 110.0))) * metal;
+    diffuseColor.rgb = diffuseColor.rgb * (1.0 + nick * 0.4);
   }`;
 let smooth = null;
 export const figureMat = () => {
@@ -80,7 +81,9 @@ export const figureMat = () => {
   smooth.onBeforeCompile = (s) => {
     base(s);
     s.vertexShader = 'varying vec3 vPaint;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPaint=position;');
-    s.fragmentShader = STROKES + s.fragmentShader.replace('#include <color_fragment>', PAINT);
+    s.fragmentShader = STROKES + s.fragmentShader.replace('#include <color_fragment>', PAINT)
+      /* a painted outline: surfaces turning away are inked in, so shapes separate at a glance on a small screen */
+      .replace('moonEdge=1.0-abs(dot(normal,normalize(vViewPosition)));', 'moonEdge=1.0-abs(dot(normal,normalize(vViewPosition)));\n  diffuseColor.rgb*=1.0-0.6*smoothstep(0.55,0.92,moonEdge);');
   };
   smooth.customProgramCacheKey = () => 'figure';
   return smooth;
