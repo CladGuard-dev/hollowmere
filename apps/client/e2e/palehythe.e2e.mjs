@@ -89,13 +89,17 @@ try {
   const at = () => page.evaluate(() => globalThis.HOLLOWMERE_DEBUG.pos());
   await drawn();
   await shot('1_jetty');
-  /* members only, and there is no membership to hold yet: an ordinary player is turned away */
+  /* membership is free for now: an ordinary player below combat level 50 is turned away, and one above it is not */
+  await page.context().close();
+  await stopped(() => sql(`UPDATE character_skills SET xp = 0 WHERE character_id = ${cid} AND skill <> 'hitpoints'`));
+  page = await open(phone);
+  await drawn();
   await page.evaluate((n) => globalThis.HOLLOWMERE_DEBUG.use(n), i);
   await sleep(8000);
-  check(!inPalehythe(...(await at())), 'an ordinary player is not rowed out');
+  check(!inPalehythe(...(await at())), 'a player below combat level 50 is not rowed out');
   await shot('1b_closed');
   await page.context().close();
-  await stopped(() => sql(`UPDATE accounts SET role = 'admin' WHERE id = (SELECT account_id FROM characters WHERE id = ${cid})`));
+  await stopped(() => sql(`UPDATE character_skills SET xp = 1500000 WHERE character_id = ${cid}`));
   page = await open(phone);
   await drawn();
   await page.evaluate((n) => globalThis.HOLLOWMERE_DEBUG.use(n), i);
