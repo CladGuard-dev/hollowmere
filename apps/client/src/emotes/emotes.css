@@ -31,6 +31,8 @@
 #panel .em-binds button{flex:1;min-height:36px;min-width:0;padding:0;display:grid;place-items:center;font:700 13px Manrope}
 #panel .em-binds button[aria-pressed=true]{border-color:#f3d48a;background:var(--brass);color:#24170a}
 #panel .em-binds button:disabled{opacity:.4}
+/* an opened chat on a small phone takes this room */
+#emotebtn.under,#emoteslots.under{visibility:hidden}
 /* quickbind slots over the world: a column on a computer, a square of four on a phone */
 #emoteslots{position:absolute;right:10px;top:200px;display:grid;gap:4px;z-index:4}
 #emoteslots[hidden]{display:none}
@@ -44,6 +46,7 @@
   #emoteslots button{width:44px;height:44px}
   #emoteslots[data-beside]{top:164px;right:62px}
 }
+@media(max-width:820px) and (min-height:521px){#emoteslots[data-row]{grid-template-columns:repeat(4,44px)}}
 /* a phone held sideways: above the round button, clear of the chat beside it */
 @media(max-height:520px){#emoteslots,#emoteslots[data-beside]{top:auto;bottom:64px;right:10px}}
 /* a phone's panel is short: the chosen emote sits above the pictures, without the long lines */
