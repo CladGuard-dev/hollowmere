@@ -12,7 +12,7 @@ const MARKUP = `
   <p class="center dim" id="ch-when"></p>
   <ul id="ch-perks"></ul>
   <button type="button" class="btn gold wide" id="ch-join" data-pay="charter"></button>
-  <button type="button" class="btn wide" id="ch-manage">Manage or cancel your monthly payment</button>
+  <button type="button" class="btn wide" id="ch-manage">Manage or cancel</button>
   <div class="chwrits">
     <h3>Royal Writs</h3>
     <p>A sealed Writ carries Charter time. You can keep it, give it or sell it.</p>
@@ -37,7 +37,7 @@ export function mountCharter(at: HTMLElement) {
   $('ch-perks').replaceChildren(...PATRON.map((line) => Object.assign(document.createElement('li'), { textContent: line })));
   for (const b of payButtons) {
     const product = b.dataset.pay as keyof typeof PRICE;
-    b.textContent = product === 'charter' ? `Take up the Charter · ${PRICE.charter} a month` : `${product === 'writ30' ? '30' : '14'}-day Writ · ${PRICE[product]}`;
+    b.textContent = product === 'charter' ? `Join · ${PRICE.charter} a month` : `${product === 'writ30' ? '30' : '14'}-day Writ · ${PRICE[product]}`;
   }
 
   async function leave(button: HTMLButtonElement, path: '/charter/checkout' | '/charter/portal', body: object) {

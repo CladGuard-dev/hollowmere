@@ -103,8 +103,15 @@ try {
   const here = beside(world.spawn.x, world.spawn.y);
   for (const [screen, tag] of [[PHONE, 'phone'], [PC, 'pc']]) {
     if (ONLY && !ONLY.includes(tag)) continue;
+    let name;
+    if (process.env.E2E_SITE) { // only the website's account page, which needs no game screen
+      name = `Ew${Date.now().toString(36).slice(-6)}${n++}`;
+      const email = `${name.toLowerCase()}@example.com`;
+      await api('/auth/register', { email, password: 'correct horse battery', displayName: name, over13: true });
+      await api('/auth/verify-email', { token: await token(email) });
+    } else {
     const friend = await scene(screen, here, [], { renown: 12 });
-    const name = friend.who;
+    name = friend.who;
     await friend.context().close();
     const p = await scene(screen, here, [['inventory', 'royal_writ_30d', 2], ['inventory', 'royal_writ_14d', 1], ['inventory', 'writ_shard', 10]], { renown: 12 });
     const open = async () => {
@@ -148,6 +155,7 @@ try {
     check(true, `${tag}: redeeming turns a Wayfarer into a Patron on screen`);
     await shot(p, `${tag}-patron`);
     await p.context().close();
+    }
 
     // the same account on the website's account page
     const w = await (await browser.newContext(screen)).newPage();
@@ -159,7 +167,7 @@ try {
     await w.click('#f-signin [type=submit]');
     await w.waitForSelector('#charter:not([hidden])');
     const card = () => w.textContent('#charter');
-    check(/not active/.test(await card()) && /Take up the Charter · £3\.99/.test(await card()) && /Test payments only/.test(await card()), `${tag}: the website sells the Charter, and says it is a test`);
+    check(/not active/.test(await card()) && /Join · £3\.99/.test(await card()) && /Test payments only/.test(await card()), `${tag}: the website sells the Charter, and says it is a test`);
     check(/30-day Writ · £4\.99/.test(await card()) && /14-day Writ · £2\.79/.test(await card()) && (await card()).includes(`goes to the bank of ${name}`), `${tag}: both Writs are for sale there, naming who receives them`);
     check(!(await w.isVisible('#ch-manage')), `${tag}: nothing to manage before paying`);
     // Stripe's own page is stood in for: what is checked is that the button asks for the right thing and goes there
@@ -179,6 +187,7 @@ try {
     check(/active until/.test(await card()) && /renews/.test(await card()) && !(await w.isVisible('#ch-join')), `${tag}: a paying account sees it is active, renews, and can cancel`);
     check(await w.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${tag}: the account page does not spill off the side`);
     await w.locator('#charter').screenshot({ path: `${OUT}/${tag}-site-patron-card.png` });
+    await w.screenshot({ path: `${OUT}/${tag}-site-account-whole.png`, fullPage: true });
     await w.context().close();
   }
 } catch (e) {
