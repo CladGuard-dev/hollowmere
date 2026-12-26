@@ -1,6 +1,7 @@
 // The Spells tab and the Focus orb. The tab is one grid of icons (travel, then combat, then the Wyrd book):
 // a tap casts, and press-and-hold, right-click or hover says what a spell is. The server decides every cast;
 // this shows what it says and asks for what the player taps.
+import { badgeHTML } from '@hollowmere/shared/badges';
 import { attackIcon, wyrdIcon } from './spell-icons.js';
 import { ATTACK_SPELLS, GILDING_RATE, SHARD_OF, SIGILS, WICKS, WYRD_SPELLS, socketsFor, spellEffect, vialOf } from '@hollowmere/shared';
 
@@ -160,7 +161,7 @@ export function makeMagicUI(env) {
     /** The "Mend" line for a tap on another player, once the spell is within reach. */
     menu(player) {
       const s = WYRD_SPELLS.find((x) => x.key === 'mend');
-      return state && level('magic') >= s.level ? [[`Mend <span class="np">${esc(player.name)}</span>`, () => net.magic('cast', { key: 'mend', target: player.id })]] : [];
+      return state && level('magic') >= s.level ? [[`Mend <span class="np">${badgeHTML(player.staff)}${esc(player.name)}</span>`, () => net.magic('cast', { key: 'mend', target: player.id })]] : [];
     },
     reset() { state = null; orb.hidden = true; },
   };

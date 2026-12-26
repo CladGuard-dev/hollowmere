@@ -1,7 +1,8 @@
-import { and, desc, eq, gt, inArray, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, lt, ne, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Db } from '../db/client.js';
-import { characters, forumPosts, forumThreads } from '../db/schema.js';
+import { imitatesStaff } from '@hollowmere/shared';
+import { accounts, characters, forumPosts, forumThreads } from '../db/schema.js';
 import type { TokenService, AccessClaims } from '../auth/tokens.js';
 import type { AccessCheck } from '../auth/access.js';
 import type { ReportsService } from './reports.js';
@@ -51,13 +52,21 @@ export function registerForumRoutes(app: FastifyInstance, db: Db, tokens: TokenS
     return false;
   };
 
+  /** Which of these authors are staff now, so that their names carry the badge. */
+  const staffOf = async (ids: (number | null)[]) => {
+    const wanted = [...new Set(ids.filter((n): n is number => n !== null))];
+    const rows = wanted.length ? await db.select({ id: accounts.id, role: accounts.role }).from(accounts).where(and(inArray(accounts.id, wanted), ne(accounts.role, 'player'))) : [];
+    return new Map(rows.map((r) => [r.id, r.role]));
+  };
+
   app.get('/forum/boards', async (_req, reply) => {
     const counts = await db.select({ board: forumThreads.board, n: sql<number>`count(*)::int` }).from(forumThreads).groupBy(forumThreads.board);
     const out = [];
     for (const b of BOARDS) {
-      const latest = await db.select({ id: forumThreads.id, title: forumThreads.title, authorName: forumThreads.authorName, createdAt: forumThreads.createdAt })
+      const latest = await db.select({ id: forumThreads.id, title: forumThreads.title, authorId: forumThreads.authorId, authorName: forumThreads.authorName, createdAt: forumThreads.createdAt })
         .from(forumThreads).where(eq(forumThreads.board, b.id)).orderBy(desc(forumThreads.id)).limit(1);
-      out.push({ ...b, threads: counts.find((c) => c.board === b.id)?.n ?? 0, latest: latest[0] ?? null });
+      const one = latest[0], by = one ? await staffOf([one.authorId]) : null;
+      out.push({ ...b, threads: counts.find((c) => c.board === b.id)?.n ?? 0, latest: one ? { id: one.id, title: one.title, authorName: one.authorName, createdAt: one.createdAt, staff: by!.get(one.authorId!) } : null });
     }
     return reply.send({ boards: out });
   });
@@ -76,8 +85,9 @@ export function registerForumRoutes(app: FastifyInstance, db: Db, tokens: TokenS
     const counts = await db.select({ threadId: forumPosts.threadId, n: sql<number>`count(*)::int`, last: sql<string>`max(${forumPosts.createdAt})` })
       .from(forumPosts).where(inArray(forumPosts.threadId, ids)).groupBy(forumPosts.threadId);
     const byId = new Map(counts.map((c) => [c.threadId, c]));
+    const staff = await staffOf(threads.map((t) => t.authorId));
     return reply.send({
-      threads: threads.map((t) => ({ id: t.id, title: t.title, author: t.authorName, at: t.createdAt, posts: byId.get(t.id)?.n ?? 0, lastAt: byId.get(t.id)?.last ?? t.createdAt })),
+      threads: threads.map((t) => ({ id: t.id, title: t.title, author: t.authorName, staff: staff.get(t.authorId!), at: t.createdAt, posts: byId.get(t.id)?.n ?? 0, lastAt: byId.get(t.id)?.last ?? t.createdAt })),
       more,
     });
   });
@@ -92,9 +102,10 @@ export function registerForumRoutes(app: FastifyInstance, db: Db, tokens: TokenS
     const limit = num(query.limit, 50, 200);
     const rows = await db.select().from(forumPosts).where(and(eq(forumPosts.threadId, id), gt(forumPosts.id, after))).orderBy(forumPosts.id).limit(limit + 1);
     const posts = rows.slice(0, limit);
+    const staff = await staffOf([thread.authorId, ...posts.map((p) => p.authorId)]);
     return reply.send({
-      thread: { id: thread.id, board: thread.board, title: thread.title, author: thread.authorName, at: thread.createdAt },
-      posts: posts.map((p) => ({ id: p.id, author: p.authorName, body: p.body, at: p.createdAt })),
+      thread: { id: thread.id, board: thread.board, title: thread.title, author: thread.authorName, staff: staff.get(thread.authorId!), at: thread.createdAt },
+      posts: posts.map((p) => ({ id: p.id, author: p.authorName, staff: staff.get(p.authorId!), body: p.body, at: p.createdAt })),
       more: rows.length > limit,
     });
   });
@@ -112,7 +123,7 @@ export function registerForumRoutes(app: FastifyInstance, db: Db, tokens: TokenS
     const text = String(body.body ?? '').trim();
     if (title.length < 3 || title.length > 80) return fail(reply, 400, 'Give the thread a title of 3 to 80 characters.');
     if (text.length < 1 || text.length > 2000) return fail(reply, 400, 'Posts can be up to 2,000 characters.');
-    const no = refusal(Number(claims.sub), `${title} ${text}`);
+    const no = refusal(Number(claims.sub), `${title} ${text}`) ?? (claims.role === 'player' && imitatesStaff(title) ? 'That title looks like a message from staff. Please word it another way.' : null);
     if (no) return fail(reply, 403, no);
     if (await overCap(claims)) return fail(reply, 429, 'That is enough posts for one hour. Try again later.');
     if (cooldown(claims, 'thread')) return fail(reply, 429, 'One post at a time — wait a few seconds.');
