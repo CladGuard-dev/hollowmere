@@ -43,10 +43,10 @@ def model():
             m.add(tube([(s * 0.135, yy, f(yy) + 0.15), (s * 0.14, yy, f(yy) + 0.175)], [0.022, 0.014], 8, 1), 'chest', 'brass')
         loop(m, f'armL{"L" if s < 0 else "R"}', 'facing', b.wrist['L' if s < 0 else 'R'] + v(0, 0.07, -0.022), 0.052, 0.052, 0.026)
     b.belt('black', y=1.0, rx=0.15, rz=0.13, r=0.036, buckle='brass')
-    for i in range(6):   # writs pinned to him
-        x, yy = -0.16 + i * 0.065, 0.94 - (i % 2) * 0.09
-        zz = 0.2 + (i % 3) * 0.015
-        m.add(sheet([[(x - 0.04, yy, zz - 0.02), (x + 0.04, yy, zz - 0.02)], [(x - 0.04 + (i - 3) * 0.012, yy - 0.13, zz + 0.03), (x + 0.04 + (i - 3) * 0.012, yy - 0.14, zz + 0.03)]]), 'hips', 'page')
+    for i, x in enumerate((-0.165, -0.055, 0.055, 0.165)):   # writs pinned to him: separate square slips, hung straight
+        yy, zz = 0.95 - (0.05 if i in (1, 2) else 0), 0.235
+        m.add(sheet([[(x - 0.033, yy, zz), (x + 0.033, yy, zz)], [(x - 0.033, yy - 0.12, zz + 0.012), (x + 0.033, yy - 0.12, zz + 0.012)]]), 'hips', 'page')
+        m.add(tube([(x, yy - 0.012, zz), (x, yy - 0.012, zz + 0.016)], [0.014, 0.01], 7, 1), 'hips', 'facing')
     # the staff of office
     g = b.grip('R')
     bot, top = g + v(0.02, -g[1] + 0.12, 0.02), g + v(0.02, 0.95, 0.06)
