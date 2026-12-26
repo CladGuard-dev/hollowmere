@@ -37,8 +37,9 @@ const strip = (P, pts, col, surf = HID, th = 0.01) => P.tube(pts.map(([a, b, c, 
 
 /* ---------- heads ---------- */
 const hood = (P, x, col, trim) => {
-  x.shell(P, x.edge(-0.01, 0.1, 0.02), 0.04, col, CL, { top: 0.33, n: 12 });
-  x.shell(P, x.edge(-0.01, 0.1, 0.02), 0.046, trim, CL, { top: 0.04, n: 12 });
+  // edge(front, side, back) is how low it comes: the brow stays clear so there is a face under it
+  x.shell(P, x.edge(0.215, 0.05, 0.01), 0.038, col, CL, { top: 0.33, n: 14 });
+  x.shell(P, x.edge(0.215, 0.05, 0.01), 0.043, trim, CL, { top: 0.065, a0: Math.PI * 0.55, a1: Math.PI * 1.45, n: 8 });
 };
 /* a battered hat: the brim sags unevenly (`back` drops it further behind) and the crown has slumped */
 const brim = (P, H, y, r, col, edge, back = 0.03) => {
@@ -64,7 +65,7 @@ const HATS = {
   brim: (P, t, H) => brim(P, H, 0.215, 0.205, t.lea, tone(t.lea, 0.7), t.kind === 'fishing' ? 0.09 : 0.035),
   straw: (P, t, H) => { brim(P, H, 0.215, 0.25, t.cloth, tone(t.cloth, 0.7)); for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; P.spike([Math.sin(a) * 0.24, H + 0.218, Math.cos(a) * 0.24], [Math.sin(a) * 0.3, H + 0.2, Math.cos(a) * 0.3], 0.012, t.cloth, CL); } },
   coif: (P, t, H, x) => { // a close linen coif, tied under the chin, the colour of old washing
-    x.shell(P, x.edge(-0.01, 0.13, 0.04), 0.022, tone(t.cloth, 0.85), CL, { top: 0.3, n: 12 });
+    x.shell(P, x.edge(0.215, 0.05, 0.06), 0.022, tone(t.cloth, 0.85), CL, { top: 0.3, n: 12 });
     for (const d of SIDES) strip(P, [[d * 0.105, H + 0.06, 0.07, 0.014], [d * 0.04, H - 0.015, 0.11, 0.008]], tone(t.cloth, 0.6), CL);
     for (const [u, y, z] of [[0.07, 0.27, 0.07], [-0.09, 0.2, -0.09], [0.02, 0.29, -0.06]]) P.lump([u, H + y, z], 0.03, 0.012, 0.03, tone(t.cloth, 0.55), CL, 0.5, u * 50 + 9);
   },
@@ -84,16 +85,16 @@ export function head(P, w, x) { const t = trade(w); HATS[t.hat](P, t, x.H, x); }
 /* ---------- body ---------- */
 const WORN = {
   apron: (P, t, x) => { // follows the chest and belly, then hangs close over the thighs
-    const col = t.hat === 'coif' ? tone(t.cloth, 0.62) : tone(t.lea, 1.15);
+    const col = t.hat === 'coif' ? tone(t.cloth, 0.55) : tone(t.lea, 1.4);
     const rows = [[1.36, 0.075], [1.25, 0.092], [1.12, 0.1], [1.0, 0.125], [0.86, 0.13], [0.72, 0.135], [0.62, 0.128]];
-    const zAt = (y) => (y >= 0.99 ? x.front(x.tbl, y, 0.036) : x.front(x.tbl, 0.99, 0.036) - (0.99 - y) * 0.06);
+    const zAt = (y) => (y >= 0.99 ? x.front(x.tbl, y, 0.068) : x.front(x.tbl, 0.99, 0.068) - (0.99 - y) * 0.05);
     const sheet = rows.map(([y, w], i) => {
       const face = [-1, -0.5, 0, 0.5, 1].map((k) => [k * w, y - (i === rows.length - 1 ? hash3(k * 2 + 3, 1, 4) * 0.035 : 0), zAt(y) - Math.abs(k) * w * 0.3]);
       return [...face, ...face.map(([a, b, c]) => [a, b, c - 0.012]).reverse()];
     });
     P.skin(sheet, col, HID);
-    for (const [u, y, r] of [[-0.05, 1.18, 0.03], [0.06, 0.9, 0.042], [-0.03, 0.74, 0.026], [0.02, 1.04, 0.02]]) P.lump([u, y, zAt(y) - Math.abs(u) * 0.3 + 0.002], r, r * 1.3, 0.004, tone(col, 0.6), HID, 0.55, u * 70 + y * 9);
-    for (const d of SIDES) strip(P, [[...chest(x, 1.36, 0.036, d * 0.072), 0.01], [d * 0.08, 1.52, 0.02, 0.01]], tone(col, 0.7));
+    for (const [u, y, r] of [[0.05, 0.86, 0.045], [-0.04, 0.72, 0.03]]) P.lump([u, y, zAt(y) - Math.abs(u) * 0.3], r, r * 1.3, 0.003, tone(col, 0.82), HID, 0.55, u * 70 + y * 9);
+    for (const d of SIDES) strip(P, [[...chest(x, 1.36, 0.068, d * 0.072), 0.012], [...chest(x, 1.47, 0.062, d * 0.085), 0.012], [d * 0.085, 1.54, 0.04, 0.012]], tone(col, 0.7));
   },
   coat: (P, t, x) => { // long skirts of the coat, open at the front
     const [, rx, rz] = over(x, 0.99, 0.03);
@@ -127,9 +128,8 @@ export function body(P, w, x) {
   const [, rx, rz, z] = over(x, 1.0, 0.03);
   loft(P, [[0.965, rx + 0.004, rz + 0.004, z], [1.015, rx, rz, z]], t.lea, HID, 10);
   if (!t.wear.includes('coat')) loft(P, [[0.84, rx + 0.03, rz + 0.032, z], [0.97, rx, rz, z]], tone(t.cloth, 0.88), CL, 10);
-  // old stains and a patch or two: nothing here is new
-  for (const [u, y, r, k] of [[0.09, 1.3, 0.035, 0.6], [-0.1, 1.1, 0.045, 0.66], [0.05, 1.05, 0.026, 0.5]]) P.lump(chest(x, y, 0.026, u), r, r * 1.2, 0.004, tone(t.cloth, k), CL, 0.6, u * 60 + y * 7);
-  bevel(P, [[-0.03, -0.028], [0.032, -0.022], [0.026, 0.03], [-0.026, 0.024]], faceZ(-0.075, 1.22, x.front(x.tbl, 1.22, 0.022) - 0.012), 0.008, { face: tone(t.lea, 1.3), edge: tone(t.cloth, 0.7), surf: CL, edgeSurf: CL });
+  // a patch sewn on at the hip: nothing here is new. (Dark spots on the chest read as holes torn in it.)
+  bevel(P, [[-0.03, -0.028], [0.032, -0.022], [0.026, 0.03], [-0.026, 0.024]], faceZ(-0.075, 1.07, x.front(x.tbl, 1.07, 0.024) - 0.012), 0.008, { face: tone(t.cloth, 0.82), edge: tone(t.cloth, 1.25), surf: CL, edgeSurf: CL });
   for (const k of t.wear) WORN[k](P, t, x);
 }
 export function hips() {}
