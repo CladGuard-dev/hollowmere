@@ -20,6 +20,8 @@ export interface PlayerState {
   run: boolean;
   path: number[];
   visible: Set<number>;
+  /** Running costs half as much until this tick (a tireless draught). */
+  easeUntil?: number;
   /** Run energy comes back a little faster until this tick (a festive meal). */
   warmUntil?: number;
   region: number;
@@ -209,7 +211,7 @@ export class GameEngine {
         p.x = nx;
         p.y = ny;
         p.dirty = true;
-        if (running) p.energy = Math.max(0, p.energy - RUN_COST_PER_TILE);
+        if (running) p.energy = Math.max(0, p.energy - ((p.easeUntil ?? 0) > this.tick ? Math.ceil(RUN_COST_PER_TILE / 2) : RUN_COST_PER_TILE));
       }
       if (!running && p.energy < RUN_ENERGY_MAX) p.energy = Math.min(RUN_ENERGY_MAX, p.energy + ((p.warmUntil ?? 0) > this.tick ? Math.ceil(RUN_REGEN_PER_TICK * 1.05) : RUN_REGEN_PER_TICK));
       if (p.energy === 0) p.run = false;

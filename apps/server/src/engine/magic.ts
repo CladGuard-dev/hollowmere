@@ -469,7 +469,8 @@ export class Magic {
     m.short = null;
     m.focus -= spell.focus;
     const sigils = this.sigils(d, m), save = this.shardSave(p, m, sigils);
-    if (!save || this.rand() >= save) this.spend(p, d, m, shard, spell.shards);
+    const kept = this.gp.has(d, 'kept_flame') && this.rand() < 0.15;
+    if (!kept && (!save || this.rand() >= save)) this.spend(p, d, m, shard, spell.shards);
     this.send(p);
     const tier = m.row.spell, el = staff.element;
     const profile: AttackProfile = {

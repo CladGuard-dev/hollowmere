@@ -1,6 +1,6 @@
 import { Emotes } from './emotes.js';
-import { VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, BALANCE, xpRate, merchantPays, merchantShare, purseFull, patronRank, HONE, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL, INN, WELL, tomeXp, TRAVEL_HOME, TRAVEL_REST_MS } from '@hollowmere/shared';
-import { COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, bulkHandOver, rawGoods, potionText, BOOST_MINUTES, standingRule, unlockMap, UNLOCKS, type Deed, type GameData, type PotionEffect, type Unlock } from '@hollowmere/game-data';
+import { VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, BALANCE, xpRate, merchantPays, merchantShare, purseFull, patronRank, HONE, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, RUN_ENERGY_MAX, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL, INN, WELL, tomeXp, TRAVEL_HOME, TRAVEL_REST_MS } from '@hollowmere/shared';
+import { COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, bulkHandOver, rawGoods, WORK_SETS, FINDS, PERK_CAPS, type PerkKind, potionText, BOOST_MINUTES, standingRule, unlockMap, UNLOCKS, type Deed, type GameData, type PotionEffect, type Unlock } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
 import { SOVEREIGN_NAME, DEEPWILD_NAME, DIRS, courtyardOf, deepwildLevel, inCourtyard, inHaven, resourceNodeKey, wardedGround, WARDED, type Courtyard, type World, type WorldObject } from '@hollowmere/world';
 import type { ItemService } from '../items/service.js';
@@ -194,6 +194,42 @@ export class Gameplay {
   }
   say(p: PlayerState, text: string, kind: 'game' | 'good' | 'bad' | 'level' = 'game') {
     p.send({ t: 'msg', text, kind });
+  }
+  /** Whether something worn, or a whole work set, gives this effect (wares.ts). */
+  has(d: PlayerData, effect: string) {
+    const worn: Record<string, number> = {};
+    for (const s of d.inv.equipment) {
+      const def = s && this.game.itemMap.get(s.item);
+      if (def?.effect === effect) return true;
+      if (def?.set) worn[def.set] = (worn[def.set] ?? 0) + 1;
+    }
+    return WORK_SETS.some((w) => w.effect === effect && worn[w.id] === 4);
+  }
+  /** Whether nobody has been at this player lately: what would tip a fight between players waits for this. */
+  atPeace(d: PlayerData) {
+    return this.engine.tick - d.pvpAt >= TELEPORT_COMBAT_TICKS;
+  }
+  /** What the work clothes being worn add, in percent (wares.ts). */
+  perk(d: PlayerData, kind: PerkKind, skill?: string) {
+    let n = 0;
+    for (const s of d.inv.equipment) {
+      const perk = s && this.game.itemMap.get(s.item)?.perk;
+      if (perk && perk.kind === kind && (!skill || perk.skill === skill)) n += perk.amount;
+    }
+    return Math.min(PERK_CAPS[kind], n);
+  }
+  /** Whether a worn outfit keeps the materials this once. Never where anything going in is dear. */
+  private keeps(d: PlayerData, r: { skill: string; station: string; inputs: { item: string }[] }) {
+    const odds = this.perk(d, 'spare', r.skill);
+    if (!odds || r.station === 'relicforge' || unlockMap.has(r.station)) return false;
+    if (r.inputs.some((i) => (this.game.itemMap.get(i.item)?.value ?? 0) >= 1000)) return false;
+    return this.rand() < odds / 100;
+  }
+  /** A by-product turned up while gathering, or none. `from` is the level of what was being worked. */
+  private findFor(d: PlayerData, skill: string, from: number) {
+    const lv = this.level(d, skill);
+    const twice = this.has(d, `finds_${skill}`) || (d.boosts.get('luck')?.until ?? 0) > this.engine.tick ? 2 : 1;
+    return FINDS.find((f) => f.skill === skill && lv >= f.level && from >= Math.floor(f.level / 2) && this.rand() < f.chance * twice)?.item ?? null;
   }
   private level(d: PlayerData, skill: string) {
     return levelForXp(d.xp[skill] ?? 0);
@@ -1166,18 +1202,22 @@ export class Gameplay {
       if (s.item === 'hearthstone') return this.snapHearthstone(p, d, slot);
       const def = this.game.itemMap.get(s.item);
       if (def?.potion) return this.drink(p, d, slot, s.item, def.name, def.potion);
+      if (def?.feed || def?.treat) return this.giveBeast(p, d, slot, s.item, def);
       const max = this.level(d, 'hitpoints');
       if (d.hp >= max) return this.say(p, "You're not hungry.");
+      const calm = this.atPeace(d), hearty = calm && this.has(d, 'hearty') ? 3 : 0;
+      const again = calm && !!def?.heal && this.has(d, 'second_helping') && this.rand() < 0.05;
       return this.bg(p, this.mutate(p, d, (c) => {
         L.holds(c, slot, s.item);
-        const healed = L.eat(this.game, c, slot);
+        const healed = again ? def!.heal! : L.eat(this.game, c, slot);
         if (s.item === 'mince_pie') L.addToInventory(this.game, c, 'half_mince_pie', 1);
         return healed;
       }, (heal) => {
         this.fair?.ate(p, s.item);
         this.beasts?.ate(p);
-        d.hp = Math.min(max, d.hp + heal);
+        d.hp = Math.min(max, d.hp + heal + hearty);
         p.send({ t: 'hp', hp: d.hp, max });
+        if (again) this.say(p, 'There is enough left for another helping.', 'good');
         this.say(p, `You ${def?.look?.piece === 'potion' ? 'drink' : 'eat'} the ${def?.name.toLowerCase()}.`, 'good');
       }));
     }
@@ -1209,11 +1249,31 @@ export class Gameplay {
   private sendBoosts(p: PlayerState, d: PlayerData) {
     p.send({ t: 'boosts', list: [...d.boosts].map(([effect, b]) => [effect, b.amount, Math.ceil(((b.until - this.engine.tick) * TICK_MS) / 1000)]) });
   }
+  private giveBeast(p: PlayerState, d: PlayerData, slot: number, item: string, def: { name: string; feed?: number | undefined; treat?: number | undefined }) {
+    const why = def.feed ? this.beasts?.cannotFeed(p) : this.beasts?.cannotTreat(p);
+    if (!this.beasts || why) return this.say(p, why ?? 'You have no beast to give that to.', 'bad');
+    return this.bg(p, this.mutate(p, d, (c) => (L.holds(c, slot, item), L.takeQty(c, slot, 1)), () => {
+      if (def.feed) this.beasts!.feed(p, d, def.feed);
+      else this.beasts!.treat(p, d, def.treat!);
+      this.say(p, `You give your ${def.feed ? 'mount' : 'companion'} the ${def.name.toLowerCase()}.`, 'good');
+    }));
+  }
   private drink(p: PlayerState, d: PlayerData, slot: number, item: string, name: string, potion: { effect: PotionEffect; amount: number }) {
     return this.bg(p, this.mutate(p, d, (c) => (L.holds(c, slot, item), L.takeSlot(c, slot)), () => {
       // A second draught of a kind starts its ten minutes again; they never add up.
-      d.boosts.set(potion.effect, { amount: potion.amount, until: this.engine.tick + Math.ceil((BOOST_MINUTES * 60_000) / TICK_MS) });
-      this.sendBoosts(p, d);
+      if (potion.effect === 'breath') p.energy = Math.min(RUN_ENERGY_MAX, p.energy + Math.round((RUN_ENERGY_MAX * potion.amount) / 100));
+      else if (potion.effect === 'focus') this.magic?.restore(p, 100_000);
+      else {
+        const until = this.engine.tick + Math.ceil((BOOST_MINUTES * (this.has(d, 'long_draught') ? 1.5 : 1) * 60_000) / TICK_MS);
+        d.boosts.set(potion.effect, { amount: potion.amount, until });
+        if (potion.effect === 'tireless') p.easeUntil = until;
+        this.sendBoosts(p, d);
+      }
+      if (this.has(d, 'sweet_draught') && this.atPeace(d)) {
+        const max = this.level(d, 'hitpoints');
+        d.hp = Math.min(max, d.hp + 6);
+        p.send({ t: 'hp', hp: d.hp, max });
+      }
       this.say(p, `You drink the ${name.toLowerCase()}: ${potionText(potion)}.`, 'good');
     }));
   }
@@ -1875,7 +1935,10 @@ export class Gameplay {
     // Ready: claim the crop atomically — if two opens race, only one gets the row.
     const claimed = await this.farming.claim(d.characterId, tile);
     if (!claimed) return;
-    const qty = crop.minYield + Math.floor(this.rand() * (crop.maxYield - crop.minYield + 1));
+    let qty = crop.minYield + Math.floor(this.rand() * (crop.maxYield - crop.minYield + 1));
+    const more = this.perk(d, 'yield') + (this.has(d, 'reap_more') ? 10 : 0);
+    if (more && this.rand() < more / 100) qty++;
+    const by = this.findFor(d, 'farming', crop.level);
     await this.queue(p, d, async () => {
       try {
         const { state } = await this.items.mutate(d.characterId, (c) => L.addToInventory(this.game, c, crop.produce, qty), 'harvest');
@@ -1883,6 +1946,14 @@ export class Gameplay {
         this.sendItems(p, d);
       } catch {
         this.spawnGround(crop.produce, qty, p.x, p.y, p.id, p.id);
+      }
+      if (by) {
+        try {
+          const { state } = await this.items.mutate(d.characterId, (c) => L.addToInventory(this.game, c, by, 1), 'harvest');
+          d.inv = state;
+          this.sendItems(p, d);
+          this.say(p, `You also come away with ${this.game.itemMap.get(by)!.name.toLowerCase()}.`, 'good');
+        } catch { /* no room: the by-product is left in the soil */ }
       }
       await this.earnXp(p, d, 'farming', crop.xp);
       this.say(p, `You harvest ${qty} × ${this.game.itemMap.get(crop.produce)?.name.toLowerCase()}.`, 'good');
@@ -1910,7 +1981,7 @@ export class Gameplay {
         const now = Date.now();
         this.bg(p, (async () => {
           try {
-            await this.farming.plant(d.characterId, objectId, crop.key, now, now + crop.growMs);
+            await this.farming.plant(d.characterId, objectId, crop.key, now, now + Math.round(crop.growMs * (this.has(d, 'quick_soil') ? 0.9 : 1)));
           } catch (err) {
             await this.giveBack(p, d, [taken], 'plant_return');
             throw err;
@@ -2345,10 +2416,11 @@ export class Gameplay {
       const why = this.shut(d, works);
       if (why) return this.say(p, why, 'bad'), null;
     }
-    if (r.station === 'anvil' && this.nearbyObject(p, 'anvil') === null && !this.standIn(p, d, 'anvil')) return this.say(p, 'You need to be next to an anvil.', 'bad'), null;
+    if (r.deed && !d.deeds.get(r.deed)?.done) return this.say(p, `Only someone who has finished "${this.game.deedMap.get(r.deed)?.name}" knows how to make that.`, 'bad'), null;
+    if (r.station === 'anvil' && this.nearbyObject(p, 'anvil') === null && !(this.has(d, 'field_anvil') && this.byFire(p)) && !this.standIn(p, d, 'anvil')) return this.say(p, 'You need to be next to an anvil.', 'bad'), null;
     if (r.station === 'altar' && this.nearbyObject(p, 'altar') === null) return this.say(p, 'You need to be at an arcane altar.', 'bad'), null;
-    if (r.station === 'hearth' && !this.byFire(p)) return this.say(p, 'You need to be beside a cooking range or a lit fire.', 'bad'), null;
-    if (r.station === 'loom' && this.nearbyObject(p, 'loom') === null && !this.standIn(p, d, 'loom')) return this.say(p, 'You need to be at a loom.', 'bad'), null;
+    if (r.station === 'hearth' && !this.byFire(p) && !this.has(d, 'walking_hearth')) return this.say(p, 'You need to be beside a cooking range or a lit fire.', 'bad'), null;
+    if (r.station === 'loom' && this.nearbyObject(p, 'loom') === null && !this.has(d, 'loomless') && !this.standIn(p, d, 'loom')) return this.say(p, 'You need to be at a loom.', 'bad'), null;
     if (r.station === 'shrine') {
       const at = this.nearbyObject(p, 'shrine');
       if (at === null || this.objectAt(at)?.k !== r.shrine) return this.say(p, `You need to be at the ${r.shrine} shrine.`, 'bad'), null;
@@ -2363,10 +2435,13 @@ export class Gameplay {
     const works = unlockMap.get(r.station);
     const out = this.game.itemMap.get(r.output!.item)!;
     // never a Relicblade or a quest workplace's goods: those are worth far more than 3% of anything
-    const spared = r.station !== 'relicforge' && !works && !!this.beasts?.spares(p);
+    const spared = (r.station !== 'relicforge' && !works && !!this.beasts?.spares(p)) || this.keeps(d, r);
     return this.mutate(p, d, (c) => {
       if (!spared) for (const i of r.inputs) L.removeFromInventory(c, i.item, i.qty);
-      L.addToInventory(this.game, c, r.output!.item, r.output!.qty);
+      let qty = r.output!.qty;
+      if (r.output!.item.endsWith('_shafts') && r.skill === 'fletching' && r.station === 'pack' && this.has(d, 'extra_shafts') && r.inputs.length === 1) qty += 3;
+      if (r.output!.item === 'blank_orb' && r.key === 'craft_blank_orb' && this.has(d, 'gem_cut') && this.rand() < 0.1) qty++;
+      L.addToInventory(this.game, c, r.output!.item, qty);
     }, () => {
       const verb = works?.kind === 'belt' ? 'grind' : works ? 'make' : r.station === 'anvil' || r.station === 'relicforge' ? 'forge' : r.station === 'altar' ? (r.key.startsWith('inscribe') ? 'inscribe' : r.key.startsWith('socket') ? 'socket the orb and make' : 'split off') : r.station === 'shrine' ? 'charge' : r.station === 'loom' ? 'weave' : r.station === 'hearth' ? (r.skill === 'cooking' ? 'cook' : 'fire') : r.skill === 'herblore' ? 'brew' : r.skill === 'fletching' ? 'carve' : r.output!.item === 'blank_orb' ? 'cut' : 'stitch';
       this.say(p, `You ${verb} ${/^[aeiou]/i.test(out.name) ? 'an' : 'a'} ${out.name}.`, 'good');
@@ -2745,11 +2820,12 @@ export class Gameplay {
       const r = s && this.game.recipes.find((x) => x.station === 'ground' && x.inputs[0]!.item === s.item);
       if (!s || !r) return void (d.action = null);
       if (this.level(d, 'firemaking') < r.level) return (d.action = null), this.say(p, `You need Firemaking level ${r.level}.`, 'bad');
-      if (this.rand() > lightChance(this.level(d, 'firemaking'), r.level)) return;
+      if (this.rand() > Math.min(0.95, lightChance(this.level(d, 'firemaking'), r.level) * (1 + this.perk(d, 'light') / 100))) return;
       d.action = null;
       const tile = p.y * this.world.W + p.x;
       this.bg(p, this.mutate(p, d, (c) => L.removeFromInventory(c, s.item, 1), () => {
-        this.fires.set(tile, this.engine.tick + 60 + this.level(d, 'firemaking') * 2);
+        this.fires.set(tile, this.engine.tick + (60 + this.level(d, 'firemaking') * 2) * (this.has(d, 'long_fire') ? 2 : 1));
+        if (this.has(d, 'ash_gift') && this.rand() < 0.15) this.bg(p, this.mutate(p, d, (c2) => { if (L.freeSlots(c2) > 0 || c2.inventory.some((x) => x?.item === 'potash')) L.addToInventory(this.game, c2, 'potash', 1); }));
         this.broadcastObject(tile, 'fire');
         this.say(p, 'The fire catches and the logs begin to burn.', 'good');
         this.bg(p, this.bump(p, d, 'fires'));
@@ -2758,7 +2834,9 @@ export class Gameplay {
       return;
     }
     if (a.kind === 'make') {
-      if (a.busy || age === 0 || age % BALANCE.makeTicks) return;
+      const hands = this.game.recipes.find((x) => x.key === a.recipe)?.skill;
+      const quick = (hands === 'crafting' && this.has(d, 'quick_hands')) || (hands === 'smithing' && this.has(d, 'quick_forge')) ? 1 : 0;
+      if (a.busy || age === 0 || age % Math.max(1, BALANCE.makeTicks - quick)) return;
       const r = this.makeable(p, d, a.recipe);
       if (!r) return void (d.action = null);
       // Materials are made one after another until they run out; a finished thing to wear or use is made once.
@@ -2786,14 +2864,17 @@ export class Gameplay {
       const every = GATHER_TICKS[node.skill];
       // Hands-on gathering. Nothing sets `focused` yet, so every action runs on the plain figures.
       const hands = a.focused ? this.game.activities.find((x) => x.node === node.key) : undefined;
-      const quick = 1 + this.boost(p.id, 'gathering') / 100;
+      const quick = (1 + this.boost(p.id, 'gathering') / 100) * (1 + this.perk(d, 'gather', node.skill) / 100);
       const base = this.chance(lv, node.level, tier) * Perks.gatherBoost(node.skill, this.renownOf(d));
       const chance = Math.min(0.95, base * (hands?.chanceMultiplier ?? 1) * quick);
       if (age >= GATHER_LIMIT_TICKS) return (d.action = null), this.say(p, 'Your arms grow heavy and you stop to rest. Click again to carry on.');
       if (a.busy || age === 0 || age % every || this.rand() > chance) return;
-      const deplete = this.rand() < node.depleteChance && !inCourtyard(this.court, p.x, p.y);
-      const gem = node.skill === 'mining' && this.rand() < GEM_CHANCE;
-      const extra = !!hands && this.rand() < hands.extraYieldChance;
+      const deplete = this.rand() < node.depleteChance * (node.skill === 'woodcutting' && this.has(d, 'lasting') ? 0.5 : 1) && !inCourtyard(this.court, p.x, p.y);
+      const gem = (node.skill === 'mining' && this.rand() < GEM_CHANCE * (this.has(d, 'gem_eye') ? 2 : 1))
+        || (node.skill === 'fishing' && this.has(d, 'deep_gems') && this.rand() < 1 / 80);
+      const twin = node.skill === 'woodcutting' && this.has(d, 'two_logs') ? 0.08 : node.skill === 'mining' && this.has(d, 'two_ore') ? 0.06 : node.skill === 'fishing' && this.has(d, 'two_fish') ? 0.08 : 0;
+      const extra = (!!hands && this.rand() < hands.extraYieldChance) || (twin > 0 && this.rand() < twin);
+      const by = inCourtyard(this.court, p.x, p.y) ? null : this.findFor(d, node.skill, node.level);
       this.repeat(p, d, a, (c) => {
         L.addToInventory(this.game, c, node.product, 1);
         // Like the gem, the second item is a bonus and is missed when there is no room for it.
@@ -2801,10 +2882,14 @@ export class Gameplay {
         // A gem is a bonus: with no room for it, the find is missed, not the whole swing.
         const found = gem && L.freeSlots(c) > 0;
         if (found) L.addToInventory(this.game, c, 'rough_gem', 1);
-        return { gem: found };
-      }, ({ gem }) => {
+        // A by-product is a bonus too.
+        const kept = by && (L.freeSlots(c) > 0 || (this.game.itemMap.get(by)!.stackable && c.inventory.some((s) => s?.item === by))) ? by : null;
+        if (kept) L.addToInventory(this.game, c, kept, 1);
+        return { gem: found, by: kept };
+      }, ({ gem, by }) => {
+        if (by) this.say(p, `You also come away with ${this.game.itemMap.get(by)!.name.toLowerCase()}.`, 'good');
         this.toWatchers(p, { t: 'worked', id: p.id });
-        if (gem) this.say(p, 'You find a rough gem in the rock!', 'good');
+        if (gem) this.say(p, node.skill === 'mining' ? 'You find a rough gem in the rock!' : 'A rough gem comes up on the line!', 'good');
         if (node.product.endsWith('_logs')) this.bg(p, this.bump(p, d, 'logs'));
         if (gem) this.bg(p, this.bump(p, d, 'gems'));
         this.bg(p, this.bump(p, d, `gather_${node.key}`));
@@ -2828,8 +2913,8 @@ export class Gameplay {
       if (a.kind === 'smelt' && this.hasTool(d, 'tongs') < 0) return (d.action = null), this.say(p, `You need ${TOOL_NAME.tongs}.`, 'bad');
       const r = a.kind === 'smelt' ? candidates.sort((x, y) => y.level - x.level)[0] : candidates[0];
       if (!r) return (d.action = null), this.say(p, a.kind === 'cook' ? 'You have nothing you can cook.' : 'You have no ore you can smelt.', 'bad');
-      const burnt = !inCourtyard(this.court, p.x, p.y) && !!r.failItem && !!r.stopFailLevel && lv(r.skill) < r.stopFailLevel && this.rand() < burnChance(lv(r.skill), r.level, r.stopFailLevel, this.fires.has(a.tile));
-      const spared = !burnt && !!this.beasts?.spares(p);
+      const burnt = !inCourtyard(this.court, p.x, p.y) && !!r.failItem && !!r.stopFailLevel && lv(r.skill) < r.stopFailLevel && this.rand() < burnChance(lv(r.skill), r.level, r.stopFailLevel, this.fires.has(a.tile) && !this.has(d, 'hearth_hand')) * (1 - this.perk(d, 'burn') / 100);
+      const spared = !burnt && (!!this.beasts?.spares(p) || this.keeps(d, r));
       this.repeat(p, d, a, (c) => {
         if (!spared) for (const i of r.inputs) L.removeFromInventory(c, i.item, i.qty);
         if (burnt) L.addToInventory(this.game, c, r.failItem!, 1);
@@ -2840,6 +2925,7 @@ export class Gameplay {
         const made = this.game.itemMap.get(r.output!.item)?.name.toLowerCase();
         this.say(p, a.kind === 'cook' ? `You cook the ${made}.` : `You smelt a ${made}.`);
         if (spared) this.say(p, SPARED, 'good');
+        if (a.kind === 'smelt' && this.has(d, 'sieve') && this.rand() < 0.08) this.bg(p, this.mutate(p, d, (c2) => { if (L.freeSlots(c2) > 0) L.addToInventory(this.game, c2, 'flint', 1); }));
         if (r.output) this.bg(p, this.bump(p, d, `${a.kind === 'cook' ? 'cook' : 'smelt'}_${r.output.item}`));
         return this.earnXp(p, d, r.skill, r.xp);
       });

@@ -28,8 +28,19 @@ export const Item = z.object({
   /** Gathering and crafting tools. `level` is the skill level needed to use it. */
   tool: z.object({ kind: ToolKind, tier: z.number().int().min(0).max(9), level: level.default(1) }).optional(),
   look: Look.optional(),
+  /** A line about it, shown when it is examined. */
+  note: z.string().optional(),
+  /** A worn piece's own effect, and the work set it belongs to (wares.ts). */
+  effect: z.string().optional(),
+  set: SkillId.optional(),
+  /** What a worn piece does for a skill (wares.ts). */
+  perk: z.object({ kind: z.enum(['gather', 'burn', 'light', 'yield', 'spare', 'marks', 'tame', 'stamina', 'bond']), skill: SkillId, amount: z.number().positive() }).optional(),
+  /** Mount stamina given back when used; how much it helps a tether hold; Companion XP when fed. */
+  feed: z.number().int().positive().optional(),
+  calm: z.number().positive().optional(),
+  treat: z.number().int().positive().optional(),
   /** A draught that lifts one thing for a while (healing ones use `heal`). */
-  potion: z.object({ effect: z.enum(['strength', 'defence', 'accuracy', 'arcane', 'gathering']), amount: z.number().int().positive() }).optional(),
+  potion: z.object({ effect: z.enum(['strength', 'defence', 'accuracy', 'arcane', 'gathering', 'tireless', 'braced', 'bloodlust', 'breath', 'mending', 'luck', 'focus']), amount: z.number().int().positive() }).optional(),
   equip: z
     .object({
       slot: EquipSlot,
@@ -111,6 +122,8 @@ export const Recipe = z.object({
   inputs: z.array(z.object({ item: itemKey, qty: z.number().int().positive() })).min(1),
   output: z.object({ item: itemKey, qty: z.number().int().positive() }).nullable(),
   tool: z.enum(['hammer', 'tinderbox', 'knife', 'needle', 'chisel', 'tongs', 'sickle']).optional(),
+  /** A saga that must be finished before this can be made. */
+  deed: z.string().optional(),
   failItem: itemKey.optional(),
   stopFailLevel: level.optional(),
 });

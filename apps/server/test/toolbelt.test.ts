@@ -105,7 +105,8 @@ describe('the toolbelt', () => {
   it('makes every anvil and pack recipe that needs a tool from the belt alone', async () => {
     const anvil = besideObject((t) => t === 'anvil');
     const pl = await enter(await makeCharacter(), anvil.stand);
-    const list = data.recipes.filter((r) => r.tool && (r.station === 'anvil' || r.station === 'pack'));
+    // a saga-gated recipe needs more than a tool: see wares.test.ts
+    const list = data.recipes.filter((r) => r.tool && !r.deed && (r.station === 'anvil' || r.station === 'pack'));
     expect(list.length).toBeGreaterThan(300);
     for (const r of list) {
       await pl.carry(packFor(r.inputs));
