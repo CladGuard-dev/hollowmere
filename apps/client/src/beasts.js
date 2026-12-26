@@ -93,6 +93,7 @@ export function makeBeasts(host) {
     return null;
   }
   let lastThrow = '';
+  const reach = () => TAME.range + (host.worn?.('far_throw') ? 2 : 0);
   function paintThrow(now) {
     let best = null;
     for (const [sid, w] of windows) {
@@ -100,9 +101,9 @@ export function makeBeasts(host) {
       const m = host.monster(sid), s = m && SPECIES_BY_NPC.get(m.kind);
       if (!s || m.dead) continue;
       const d = host.distance(m);
-      if (d <= TAME.range + 2 && (!best || d < best.d)) best = { sid, s, d };
+      if (d <= reach() + 2 && (!best || d < best.d)) best = { sid, s, d };
     }
-    const key = best ? `${best.sid}|${lacking(best.s) ?? Math.round(odds(best.s) * 100)}|${best.d > TAME.range}` : '';
+    const key = best ? `${best.sid}|${lacking(best.s) ?? Math.round(odds(best.s) * 100)}|${best.d > reach()}` : '';
     if (key === lastThrow) return;
     lastThrow = key;
     throwBtn.hidden = !best;
@@ -110,7 +111,7 @@ export function makeBeasts(host) {
     const why = lacking(best.s);
     throwBtn.dataset.sid = best.sid;
     throwBtn.classList.toggle('cant', !!why);
-    throwBtn.querySelector('small').textContent = why ?? (best.d > TAME.range ? 'Get closer' : `${best.s.name} · ${Math.round(odds(best.s) * 100)}%`);
+    throwBtn.querySelector('small').textContent = why ?? (best.d > reach() ? 'Get closer' : `${best.s.name} · ${Math.round(odds(best.s) * 100)}%`);
   }
 
   /** The amber bar over each beast whose window is open, drawn on the game's overlay. */
