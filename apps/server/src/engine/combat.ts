@@ -602,18 +602,22 @@ export class Combat {
         // The warned blow lands on the marked ground. Still on it: a narrow blow takes twice the hardest ordinary
         // hit, a wide one half as much again. Gone: nothing.
         const braced = Math.max(this.gp.boost(p.id, 'braced'), this.gp.has(d, 'braced_wall') ? 30 : this.gp.has(d, 'steady') ? 10 : 0);
-        if (warned.tiles.some(([x, y]) => p.x === x && p.y === y)) this.damagePlayer(p, Math.round(m.def.maxHit * (warned.wide ? 1.5 : 2) * (1 - braced / 100)), m.id, null);
+        const hit = warned.tiles.some(([x, y]) => p.x === x && p.y === y);
+        if (hit && braced === 10 && this.gp.has(d, 'steady')) this.gp.wearOut(p, d, 'steady');
+        if (hit) this.damagePlayer(p, Math.round(m.def.maxHit * (warned.wide ? 1.5 : 2) * (1 - braced / 100)), m.id, null);
         else this.gp.say(p, `${m.def.name} strikes ${warned.wide ? 'the ground all about where' : 'the ground where'} you stood.`, 'good');
         return;
       }
       m.swung = (m.swung ?? 0) + 1;
       if (m.swung > (m.enraged ? Math.max(2, m.def.slam - 1) : m.def.slam)) this.windUp(m, p);
     }
-    const taken = this.gp.has(d, 'turn_aside') && this.rand() < 0.1 ? 0 : this.roll1(a, this.playerDefence(p.id, a.style), d.hp);
+    const aside = this.gp.has(d, 'turn_aside') && this.rand() < 0.1;
+    if (aside) this.gp.wearOut(p, d, 'turn_aside');
+    const taken = aside ? 0 : this.roll1(a, this.playerDefence(p.id, a.style), d.hp);
     this.damagePlayer(p, taken, m.id, null);
     if (taken <= 0 || !this.gp.atPeace(d)) return;
-    if (a.style === 'melee' && this.gp.has(d, 'thornback') && this.nick(m, Math.max(1, Math.round(taken * 0.1)))) this.gp.thorned(p, d);
-    if (this.gp.has(d, 'thorns') && this.rand() < 0.15) this.nick(m, 2);
+    if (a.style === 'melee' && this.gp.has(d, 'thornback') && this.nick(m, Math.max(1, Math.round(taken * 0.1)))) this.gp.wearOut(p, d, 'thornback');
+    if (this.gp.has(d, 'thorns') && this.rand() < 0.15 && this.nick(m, 2)) this.gp.wearOut(p, d, 'thorns');
   }
 
   /** Marks the ground a warned blow will fall on, and gives the whole of an ordinary attack to get off it. */
@@ -714,6 +718,7 @@ export class Combat {
       /* the best reclaim worn counts; they never add up */
       const back = this.gp.has(d, 'keen_quiver') ? 0.2 : this.gp.has(d, 'reclaim_15') || this.gp.has(d, 'aether_quiver') ? 0.15 : this.gp.has(d, 'reclaim_10') || this.gp.has(d, 'arrow_luck') ? 0.1 : 0;
       if (!(back && this.rand() < back)) this.gp.consumeAmmo(p, d, a.ammoItem);
+      else if (back === 0.1) this.gp.wearOut(p, d, 'reclaim_10', 'arrow_luck');
     }
     const cast = a.style === 'magic' ? this.gp.magic?.cast(p, d, a) ?? null : null;
     let atk = cast ? { ...cast.profile, accuracy: this.gp.magic!.accuracy(cast, m) } : a;
@@ -724,6 +729,7 @@ export class Combat {
     if (atk.maxHit && this.gp.has(d, 'grave_blow') && m.def.slam) atk = { ...atk, maxHit: atk.maxHit + 2 };
     if (atk.maxHit && this.gp.has(d, 'hooked') && this.gp.wardenry?.onWarrant(p.id, m.def.key)) atk = { ...atk, maxHit: atk.maxHit + 1 };
     const max = levelForXp(d.xp.hitpoints ?? 0);
+    if (this.gp.has(d, 'first_strike') && m.hp === m.def.hitpoints) this.gp.wearOut(p, d, 'first_strike');
     const aim = (this.gp.has(d, 'first_strike') && m.hp === m.def.hitpoints ? 1.12 : 1) * (this.gp.has(d, 'last_stand') && d.hp < max / 3 ? 1.15 : 1)
       * (this.gp.has(d, 'giant_slayer') && m.def.combatLevel > this.combatLevel(d.xp) ? 1.12 : 1) * (atk.style === 'ranged' && this.gp.has(d, 'marksman') && this.cheb(p.x, p.y, m.x, m.y) >= 4 ? 1.12 : 1);
     if (aim !== 1) atk = { ...atk, accuracy: atk.accuracy * aim };
@@ -760,8 +766,14 @@ export class Combat {
     }
     if (m.hp <= 0) return this.kill(m);
     if (dmg > 0) (this.gp.beasts?.wounded(m), this.gp.beasts?.stagger(p.id, m));
-    if (dmg > 0 && !m.bleed && this.gp.has(d, 'bleed') && this.rand() < 0.1) m.bleed = { left: 3, at: this.engine.tick + 2 };
-    if (dmg > 0 && m.def.slam && m.swung && this.gp.has(d, 'slam_delay') && this.rand() < 0.15) m.swung--;
+    if (dmg > 0 && !m.bleed && this.gp.has(d, 'bleed') && this.rand() < 0.1) {
+      m.bleed = { left: 3, at: this.engine.tick + 2 };
+      this.gp.wearOut(p, d, 'bleed');
+    }
+    if (dmg > 0 && m.def.slam && m.swung && this.gp.has(d, 'slam_delay') && this.rand() < 0.15) {
+      m.swung--;
+      this.gp.wearOut(p, d, 'slam_delay');
+    }
     // the last quarter of a boss: quicker, harder, and its warned blows come sooner
     if (m.def.slam && !m.enraged && m.hp <= m.def.hitpoints / 4) {
       m.enraged = true;
@@ -852,6 +864,8 @@ export class Combat {
     const wd = this.gp.data.get(winner.id), heal = this.gp.boost(winner.id, 'bloodlust') + (wd && this.gp.has(wd, 'blood_price') ? 1 : 0);
     if (heal && wd && wd.hp > 0 && this.gp.atPeace(wd)) {
       const max = levelForXp(wd.xp.hitpoints ?? 0);
+      // the chain is spent only when its point of health was one that was missing
+      if (max - wd.hp > this.gp.boost(winner.id, 'bloodlust') && this.gp.has(wd, 'blood_price')) this.gp.wearOut(winner, wd, 'blood_price');
       wd.hp = Math.max(wd.hp, Math.min(max, wd.hp + heal));
       winner.send({ t: 'hp', hp: wd.hp, max });
     }

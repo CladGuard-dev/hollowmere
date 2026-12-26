@@ -106,6 +106,25 @@ try {
 
   for (const [size, opts] of Object.entries(sizes).filter(([n]) => !process.env.E2E_ONLY || process.env.E2E_ONLY === n)) {
     console.log(`--- ${size}`);
+    /* limited uses: the count shows, a part-used piece is not bought, a dull one is recharged at the furnace */
+    skills(15_000_000);
+    wearing({ ring: 'cobalt_thornback_ring~7' });
+    pack(['black_steel_torc~0'], ['blacksteel_bar'], ['chisel'], ['black_steel_torc~40']);
+    at(furnace.x, furnace.y);
+    page = await open(opts);
+    await sleep(3000);
+    await tab('gear');
+    ok(/7 left/.test(await page.evaluate(() => document.getElementById('panel').textContent)), 'the gear panel says how many uses are left');
+    await wait(() => !document.querySelector('#panel img[src*="#ic-"]'), null, 240_000);
+    await shot(`${size}_uses_gear`);
+    await page.evaluate((i) => globalThis.HOLLOWMERE_DEBUG.use(i), furnace.i);
+    await page.waitForSelector('#dlg.open [data-make=recharge_black_steel_torc]', { timeout: 60_000 });
+    await shot(`${size}_recharge`);
+    await page.click('#dlg [data-make=recharge_black_steel_torc]');
+    ok(await until(() => stored('inventory').some((s) => s.item === 'black_steel_torc') && !stored('inventory').some((s) => s.item === 'blacksteel_bar')), 'recharged the dull torc for a bar, and the part-used one was left alone');
+    ok(stored('inventory').some((s) => s.item === 'black_steel_torc~40'), 'the part-used torc still has 40');
+    await leave();
+    if (process.env.E2E_USES) continue;
     /* make, wear, remove */
     skills(15_000_000);
     wearing({});

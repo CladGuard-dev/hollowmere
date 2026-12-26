@@ -1,5 +1,5 @@
 // Pack pictures for the necklaces, rings and back items (game-data/src/jewels.ts): one drawing per shape, in each thing's own two colours.
-import { JEWEL_ART } from '@hollowmere/game-data';
+import { JEWEL_ART, baseKey } from '@hollowmere/game-data';
 import { tone, GLOW, HIDE, CLOTH, HORN } from './models/kit.js';
 
 const METAL = [0.45, 0.25, 0.2], GEM = [0.2, 0.6, 0.35], BONE_CAP = 0x6a4424;
@@ -89,7 +89,8 @@ const SHAPES = {
 };
 
 /** The draw function and camera turn for one of the jewels, or null. */
-export function jewelArt(key) {
+export function jewelArt(itemKey) {
+  const key = baseKey(itemKey); // a part-used piece looks the same
   if (key === 'neck_mould' || key === 'ring_mould') return { draw: mould(key.slice(0, 4)), view: [-14, 24] };
   const a = JEWEL_ART[key];
   if (!a) return null;

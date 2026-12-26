@@ -1,6 +1,6 @@
 import { Emotes } from './emotes.js';
 import { VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, BALANCE, xpRate, merchantPays, merchantShare, purseFull, patronRank, HONE, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, RUN_ENERGY_MAX, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL, INN, WELL, tomeXp, TRAVEL_HOME, TRAVEL_REST_MS } from '@hollowmere/shared';
-import { COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, bulkHandOver, rawGoods, WORK_SETS, FINDS, PERK_CAPS, type PerkKind, potionText, BOOST_MINUTES, standingRule, unlockMap, UNLOCKS, type Deed, type GameData, type PotionEffect, type Unlock } from '@hollowmere/game-data';
+import { COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, bulkHandOver, rawGoods, WORK_SETS, FINDS, PERK_CAPS, type PerkKind, potionText, BOOST_MINUTES, standingRule, unlockMap, UNLOCKS, type Deed, type GameData, type PotionEffect, type Unlock, JEWEL_USES, baseKey, keyWithUses, partUsed, usesLeft } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
 import { SOVEREIGN_NAME, DEEPWILD_NAME, DIRS, courtyardOf, deepwildLevel, inCourtyard, inHaven, resourceNodeKey, wardedGround, WARDED, type Courtyard, type World, type WorldObject } from '@hollowmere/world';
 import type { ItemService } from '../items/service.js';
@@ -117,6 +117,7 @@ const TRADE_HOLD_MS = 3_000;
 /** Which resource node each world object is: the world places every tier, named by its kind. */
 /** Mining sometimes turns up a rough gem as well, the start of every orb. */
 const GEM_CHANCE = 1 / 60;
+const PART_USED = 'Only a full piece can be sold. That one is part used.';
 const SPARED = 'Your companion noses the offcuts back to you: nothing was used up.';
 const TOOL_NAME: Record<string, string> = { axe: 'an axe', pickaxe: 'a pickaxe', harpoon: 'a harpoon', net: 'a small net', rod: 'a fishing rod', hammer: 'a hammer', knife: 'a fletching knife', needle: 'a needle and thread', tinderbox: 'a tinderbox', neck_mould: 'a necklace mould', ring_mould: 'a ring mould', chisel: 'a chisel', tongs: 'forge tongs', sickle: 'a farming sickle' };
 const SKILL_OF_TOOL: Record<string, string> = { axe: 'woodcutting', pickaxe: 'mining', harpoon: 'fishing', rod: 'fishing' };
@@ -199,15 +200,39 @@ export class Gameplay {
   /** Coins a beast leaves, with the coin band's twentieth more: the odd part is left to chance. */
   coins(p: PlayerState, qty: number) {
     const d = this.data.get(p.id);
-    return d && this.has(d, 'coin_gleaner') ? Math.floor(qty * 1.05 + this.rand()) : qty;
+    if (!d || !this.has(d, 'coin_gleaner')) return qty;
+    const paid = Math.floor(qty * 1.05 + this.rand());
+    if (paid > qty) this.wearOut(p, d, 'coin_gleaner');
+    return paid;
   }
-  /** One of the Thornback ring's hundred returns. The last one breaks it. */
-  thorned(p: PlayerState, d: PlayerData) {
-    const used = (d.counters.get('thornback') ?? 0) + 1, last = used >= 100;
-    d.counters.set('thornback', last ? 0 : used);
-    this.bg(p, this.queue(p, d, async () => { await this.progress.addCounter(d.characterId, 'thornback', last ? -99 : 1); }));
-    if (!last) return;
-    this.bg(p, this.mutate(p, d, (c) => { const i = c.equipment.findIndex((s) => s?.item === 'cobalt_thornback_ring'); if (i >= 0) c.equipment[i] = null; }, () => this.say(p, 'Your Thornback ring has bitten its last, and crumbles.', 'bad')));
+  /**
+   * One use of a limited piece (uses.ts), called only when its effect has just happened. Nothing is spent while
+   * something that never runs out gives the same effect.
+   */
+  wearOut(p: PlayerState, d: PlayerData, ...effects: string[]) {
+    const gives = d.inv.equipment.flatMap((s, i) => {
+      const effect = s && this.game.itemMap.get(s.item)?.effect;
+      return effect && effects.includes(effect) ? [{ i, key: baseKey(s.item) }] : [];
+    });
+    if (gives.some((g) => !JEWEL_USES[g.key])) return;
+    if (gives[0]) this.useUp(p, d, gives[0].i, gives[0].key);
+  }
+  private useUp(p: PlayerState, d: PlayerData, at: number, base: string) {
+    // counted down inside the change itself, so uses that land together are each taken off what is really there
+    this.bg(p, this.mutate(p, d, (c) => {
+      const s = c.equipment[at];
+      if (!s || baseKey(s.item) !== base) return null;
+      const left = usesLeft(s.item)! - 1;
+      if (left < 0) return null;
+      if (left === 0 && !JEWEL_USES[base]!.recharge) c.equipment[at] = null;
+      else s.item = keyWithUses(base, left);
+      return left;
+    }, (left) => {
+      if (left === null) return;
+      const name = this.game.itemMap.get(base)!.name, u = JEWEL_USES[base]!;
+      if (left === 0) this.say(p, u.recharge ? `Your ${name} has gone dull. Recharge it at a furnace.` : `Your ${name} is used up, and breaks.`, 'bad');
+      else if (left === Math.ceil(u.uses / 10)) this.say(p, `Your ${name} is running low: ${left} uses left.`, 'bad');
+    }));
   }
   say(p: PlayerState, text: string, kind: 'game' | 'good' | 'bad' | 'level' = 'game') {
     p.send({ t: 'msg', text, kind });
@@ -236,11 +261,16 @@ export class Gameplay {
     return Math.min(PERK_CAPS[kind], n);
   }
   /** Whether a worn outfit keeps the materials this once. Never where anything going in is dear. */
-  private keeps(d: PlayerData, r: { skill: string; station: string; inputs: { item: string }[] }) {
+  private keeps(p: PlayerState, d: PlayerData, r: { skill: string; station: string; inputs: { item: string }[] }) {
     const odds = this.perk(d, 'spare', r.skill);
     if (!odds || r.station === 'relicforge' || unlockMap.has(r.station)) return false;
     if (r.inputs.some((i) => (this.game.itemMap.get(i.item)?.value ?? 0) >= 1000)) return false;
-    return this.rand() < odds / 100;
+    const roll = this.rand() * 100;
+    if (roll >= odds) return false;
+    // a limited ring's share of the chance is the bottom of the roll
+    const at = d.inv.equipment.findIndex((s) => !!s && !!JEWEL_USES[baseKey(s.item)] && this.game.itemMap.get(s.item)?.perk?.kind === 'spare' && this.game.itemMap.get(s.item)?.perk?.skill === r.skill);
+    if (at >= 0 && roll < this.game.itemMap.get(d.inv.equipment[at]!.item)!.perk!.amount) this.useUp(p, d, at, baseKey(d.inv.equipment[at]!.item));
+    return true;
   }
   /** A by-product turned up while gathering, or none. `from` is the level of what was being worked. */
   private findFor(d: PlayerData, skill: string, from: number) {
@@ -667,6 +697,7 @@ export class Gameplay {
     d.action = null;
     this.engine.teleport(p.id, tx, ty);
     if (ring) {
+      this.wearOut(p, d, 'waystone');
       d.counters.set(today, (d.counters.get(today) ?? 0) + 1);
       this.bg(p, this.queue(p, d, async () => { await this.progress.addCounter(d.characterId, today, 1); }));
     }
@@ -940,6 +971,7 @@ export class Gameplay {
           const item = st.item;
           // Checked again on what actually moves, in case the pack was rearranged since.
           if (!d.trusted && this.raw.has(item)) throw new L.ItemError('not_sellable', 'New arrivals cannot sell the brokers raw goods yet.');
+          if (partUsed(item)) throw new L.ItemError('not_sellable', PART_USED);
           const e = this.market.entry(item);
           if (!e) throw new L.ItemError('not_sellable', "The brokers won't buy that.");
           const n = Math.min(wantQty, st.qty);
@@ -1025,6 +1057,7 @@ export class Gameplay {
         L.holds(c, slot, held.item);
         const st = c.inventory[slot];
         if (st && !d.trusted && this.raw.has(st.item)) throw new L.ItemError('not_sellable', 'New arrivals cannot list raw goods yet.');
+        if (st && partUsed(st.item)) throw new L.ItemError('not_sellable', PART_USED);
         moving = L.takeQty(c, slot, qty);
         return moving;
       }, (tx) => this.listings.create(d.characterId, p.name, moving!.item, moving!.qty, price, tx));
@@ -1286,6 +1319,7 @@ export class Gameplay {
   }
   private drink(p: PlayerState, d: PlayerData, slot: number, item: string, name: string, potion: { effect: PotionEffect; amount: number }) {
     const spared = this.atPeace(d) && this.has(d, 'deep_sip') && this.rand() < 0.1;
+    if (spared) this.wearOut(p, d, 'deep_sip');
     return this.bg(p, this.mutate(p, d, (c) => (L.holds(c, slot, item), spared ? undefined : L.takeSlot(c, slot)), () => {
       // A second draught of a kind starts its ten minutes again; they never add up.
       if (potion.effect === 'breath') p.energy = Math.min(RUN_ENERGY_MAX, p.energy + Math.round((RUN_ENERGY_MAX * potion.amount) / 100));
@@ -1894,6 +1928,7 @@ export class Gameplay {
     }
     const reward = done ? def.reward : { coins: 0, items: [], xp: [] };
     const lift = this.has(d, 'tale_teller') || (def.tier === 'errand' && this.has(d, 'starter_deed')) ? 1.05 : 1;
+    if (done && def.tier === 'errand' && !this.has(d, 'tale_teller')) this.wearOut(p, d, 'starter_deed');
     const xp = await this.settle(p, d, { coins: reward.coins, items: reward.items, xp: reward.xp.map(([s, x]) => [s, Math.round(x * lift)] as [typeof s, number]), favour: 0, reason: 'deed', ...(handOver ? { handOver } : {}) }, (tx) => this.deedStore.save(d.characterId, after, tx));
     d.deeds.set(row.deed, after);
     if (!done) {
@@ -2425,7 +2460,7 @@ export class Gameplay {
   }
   /** Whether this may be made here and now; says why, and answers null, when it may not. */
   private makeable(p: PlayerState, d: PlayerData, key: string) {
-    let r = this.game.recipes.find((x) => x.key === key && (['anvil', 'pack', 'altar', 'loom', 'shrine', 'relicforge', 'hearth'].includes(x.station) || (x.station === 'furnace' && !!x.tool?.endsWith('_mould')) || unlockMap.has(x.station)));
+    let r = this.game.recipes.find((x) => x.key === key && (['anvil', 'pack', 'altar', 'loom', 'shrine', 'relicforge', 'hearth'].includes(x.station) || (x.station === 'furnace' && (!!x.tool?.endsWith('_mould') || x.key.startsWith('recharge_'))) || unlockMap.has(x.station)));
     if (!r || !r.output) return this.say(p, "You can't make that.", 'bad'), null;
     if (r.station === 'relicforge') {
       const at = this.nearbyObject(p, 'sanct'), god = RELICBLADES[r.output.item];
@@ -2464,7 +2499,7 @@ export class Gameplay {
     const works = unlockMap.get(r.station);
     const out = this.game.itemMap.get(r.output!.item)!;
     // never a Relicblade or a quest workplace's goods: those are worth far more than 3% of anything
-    const spared = (r.station !== 'relicforge' && !works && !!this.beasts?.spares(p)) || this.keeps(d, r);
+    const spared = (r.station !== 'relicforge' && !works && !!this.beasts?.spares(p)) || this.keeps(p, d, r);
     return this.mutate(p, d, (c) => {
       if (!spared) for (const i of r.inputs) L.removeFromInventory(c, i.item, i.qty);
       let qty = r.output!.qty;
@@ -2938,12 +2973,12 @@ export class Gameplay {
       if (a.busy || age === 0 || age % STATION_TICKS) return;
       if (a.kind === 'cook' && this.objectAt(a.tile)?.t !== 'range' && !this.fires.has(a.tile)) return (d.action = null), this.say(p, 'The fire has gone out.');
       const lv = (s: string) => this.level(d, s);
-      const candidates = this.game.recipes.filter((r) => (a.kind === 'cook' ? r.station === 'range_or_fire' : r.station === 'furnace' && !r.tool?.endsWith('_mould')) && lv(r.skill) >= r.level && r.inputs.every((i) => L.countOf(d.inv, i.item) >= i.qty));
+      const candidates = this.game.recipes.filter((r) => (a.kind === 'cook' ? r.station === 'range_or_fire' : r.station === 'furnace' && !r.tool?.endsWith('_mould') && !r.key.startsWith('recharge_')) && lv(r.skill) >= r.level && r.inputs.every((i) => L.countOf(d.inv, i.item) >= i.qty));
       if (a.kind === 'smelt' && this.hasTool(d, 'tongs') < 0) return (d.action = null), this.say(p, `You need ${TOOL_NAME.tongs}.`, 'bad');
       const r = a.kind === 'smelt' ? candidates.sort((x, y) => y.level - x.level)[0] : candidates[0];
       if (!r) return (d.action = null), this.say(p, a.kind === 'cook' ? 'You have nothing you can cook.' : 'You have no ore you can smelt.', 'bad');
       const burnt = !inCourtyard(this.court, p.x, p.y) && !!r.failItem && !!r.stopFailLevel && lv(r.skill) < r.stopFailLevel && this.rand() < burnChance(lv(r.skill), r.level, r.stopFailLevel, this.fires.has(a.tile) && !this.has(d, 'hearth_hand')) * (1 - this.perk(d, 'burn') / 100);
-      const spared = !burnt && (!!this.beasts?.spares(p) || this.keeps(d, r));
+      const spared = !burnt && (!!this.beasts?.spares(p) || this.keeps(p, d, r));
       this.repeat(p, d, a, (c) => {
         if (!spared) for (const i of r.inputs) L.removeFromInventory(c, i.item, i.qty);
         if (burnt) L.addToInventory(this.game, c, r.failItem!, 1);

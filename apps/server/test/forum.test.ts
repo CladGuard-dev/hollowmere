@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { xpForLevel } from '@hollowmere/shared';
 import { characters, characterSkills } from '../src/db/schema.js';
 import { makeApp, startSmtp, tokenFrom, uniq } from './helpers.js';
 
@@ -68,12 +67,13 @@ describe('forum', () => {
   it('highscores list the top five per skill from real xp', async () => {
     const u = await member();
     const ch = (await ctx.db.select().from(characters).where(eq(characters.name, u.name)))[0]!;
-    await ctx.db.insert(characterSkills).values({ characterId: ch.id, skill: 'farming', xp: xpForLevel(50) })
-      .onConflictDoUpdate({ target: [characterSkills.characterId, characterSkills.skill], set: { xp: xpForLevel(50) } });
+    // more than any other test's character, whichever files ran first
+    await ctx.db.insert(characterSkills).values({ characterId: ch.id, skill: 'farming', xp: 50_000_000 })
+      .onConflictDoUpdate({ target: [characterSkills.characterId, characterSkills.skill], set: { xp: 50_000_000 } });
     const r = await ctx.app.inject({ method: 'GET', url: '/highscores' });
     expect(r.statusCode).toBe(200);
     const farming = r.json().skills.find((s: { id: string }) => s.id === 'farming');
-    expect(farming.top.some((row: { name: string; level: number }) => row.name === u.name && row.level === 50)).toBe(true);
+    expect(farming.top.some((row: { name: string; level: number }) => row.name === u.name && row.level === 99)).toBe(true);
     expect(r.json().overall.length).toBeGreaterThanOrEqual(1);
   });
 });

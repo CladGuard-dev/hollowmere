@@ -9,6 +9,7 @@
  */
 import type { z } from 'zod';
 import type { Item, Recipe, SkillId } from './schema.js';
+import { JEWEL_USES, usesText } from './uses.js';
 import { gearItems } from './gear.js';
 import { magicItems } from './magic.js';
 import { wardenItems } from './wardenry.js';
@@ -232,6 +233,12 @@ add('ring', 'skill', 'apothecary_band', "Apothecary's band", [['herblore', 65]],
 add('ring', 'guard', 'storytellers_ring', "Storyteller's ring", [['hitpoints', 70]], { defence: 1.5, magicDefence: 1.5 },
   smith(78, [['gravesteel_ingot', 1], ['ember_garnet', 2], ['drowned_pearl', 2]]), ['signet', GRAVE, GOLD], 'For those the Elderspire has written down.', { effect: 'tale_teller', renown: 200 });
 
+/* ---- limited uses (uses.ts): the warning goes on the item, and a dull piece has a recharge recipe at the furnace ---- */
+for (const [key, u] of Object.entries(JEWEL_USES)) {
+  const item = items.find((i) => i.key === key)!;
+  item.note = `${item.note} ${usesText(key)}`;
+  if (u.recharge) recipes.push({ key: `recharge_${key}`, skill: 'crafting', station: 'furnace', level: u.recharge.level, xp: Math.round(8 + u.recharge.level * 0.4), inputs: [{ item: `${key}~0`, qty: 1 }, ...u.recharge.from.map(([i, qty]) => ({ item: i, qty }))], output: { item: key, qty: 1 }, tool: 'chisel' });
+}
 export const jewelItems = items;
 export const jewelRecipes = recipes;
 export const JEWELS: readonly Jewel[] = list;

@@ -1,3 +1,4 @@
+import { partUsed } from '@hollowmere/game-data';
 /**
  * Attack spells and Focus. The server decides every part of it: what is armed, whether the shards and Focus
  * are there, what a spell does to a creature, and what comes back. A staff's own strike stays free; a spell
@@ -274,7 +275,7 @@ export class Magic {
       const item = stack && this.game.itemMap.get(stack.item);
       if (!item) return no('Choose something in your pack to gild.');
       const worth = Math.floor(item.value * GILDING_RATE[key]);
-      if (item.key === 'coins' || !item.tradeable || worth < 1 || merchantPays(this.gp.soldToday(d), worth, this.gp.fullPurse(d)) < 1) return no(`The ${item.name.toLowerCase()} will not turn to gold.`);
+      if (item.key === 'coins' || partUsed(item.key) || !item.tradeable || worth < 1 || merchantPays(this.gp.soldToday(d), worth, this.gp.fullPurse(d)) < 1) return no(`The ${item.name.toLowerCase()} will not turn to gold.`);
       let purse: ReturnType<Gameplay['merchantSale']> | null = null;
       return this.pay(p, d, m, s, (c) => {
         if (c.inventory[pk.slot!]?.item !== item.key) throw new L.ItemError('moved', 'That is no longer there.');
@@ -473,6 +474,7 @@ export class Magic {
     /* the best saving worn counts; they never add up */
     const odds = this.gp.has(d, 'kept_flame') ? 0.15 : this.gp.has(d, 'shard_save') || this.gp.has(d, 'aether_quiver') ? 0.1 : this.gp.has(d, 'ember_thrift') ? 0.07 : 0;
     const kept = odds > 0 && this.rand() < odds;
+    if (kept && odds === 0.1 && !this.gp.has(d, 'aether_quiver')) this.gp.wearOut(p, d, 'shard_save');
     if (!kept && (!save || this.rand() >= save)) this.spend(p, d, m, shard, spell.shards);
     this.send(p);
     const tier = m.row.spell, el = staff.element;

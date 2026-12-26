@@ -5,7 +5,7 @@
 // (test/wiki-data.test.js holds that).
 import { readFileSync } from 'node:fs';
 import {
-  loadGameData, BREWS, CAPE, CAPE_TRIMMED, COURT_DEED, RENOWN_BY_TIER, MASTERS, CONTRACT_DROPS, MASTER_DROPS, SIGNATURE,
+  JEWEL_USES, loadGameData, BREWS, CAPE, CAPE_TRIMMED, COURT_DEED, RENOWN_BY_TIER, MASTERS, CONTRACT_DROPS, MASTER_DROPS, SIGNATURE,
   WARDEN_BOSSES, UNLOCKS, unlockMap, bulkHandOver, SPECIES, RELIC_DROPS, crateKey, FINDS, WORK_SETS, EFFECT_TEXT, perkText, potionText } from '@hollowmere/game-data';
 import {
   BALANCE, FAIR_STALL, FAIR_STEPS, MILESTONES, RENOWN_AT, teleportTable, showStat, TICK_MS, DEEPWILD_TELEPORT_MAX_LEVEL,
@@ -132,6 +132,11 @@ export function wikiData() {
   for (const r of game.recipes) {
     const inputs = list(r.inputs.map((i) => stack(i.item, i.qty)));
     const how = `${skillLink(r.skill)} level ${r.level}${r.shrine ? `, ${r.shrine} shrine` : `, at ${stationName(r.station)}`}${r.deed ? `, after ${questLink(r.deed)}` : ''}`;
+    // a recharge gives back the piece it is given: it belongs under the materials, not as a way to get one
+    if (r.key.startsWith('recharge_')) {
+      for (const i of r.inputs.slice(1)) use(i.item, 'Recharging', `${stack(r.output.item)}: ${how}`);
+      continue;
+    }
     if (r.output) source(r.output.item, 'Making', `${inputs} → ${stack(r.output.item, r.output.qty)}: ${how}`);
     if (r.failItem) source(r.failItem, 'Making', `A dish burnt while cooking`);
     for (const i of r.inputs) use(i.item, 'Making', `${r.output ? stack(r.output.item, r.output.qty) : esc(r.key.startsWith('light_') ? 'A fire' : r.key)}: ${how}`);
@@ -194,6 +199,7 @@ export function wikiData() {
       ...(i.note ? [esc(i.note)] : []),
       ...(i.perk ? [`${perkText(i.perk)}.`] : []),
       ...(i.effect ? [`Worn: ${EFFECT_TEXT[i.effect]}.`] : []),
+      ...(JEWEL_USES[i.key]?.recharge ? [`Recharged at a furnace, with a chisel, at Crafting ${JEWEL_USES[i.key].recharge.level}: ${list(JEWEL_USES[i.key].recharge.from.map(([k, n]) => stack(k, n)))}. The dull piece must be in your pack.`] : []),
       ...(set ? [`Part of the ${esc(set.name)}. All four worn: ${EFFECT_TEXT[set.effect]}.`] : []),
       ...(!potion && i.potion ? [`${potionText(i.potion)}.`] : []),
       ...(i.feed ? [`Gives your mount ${i.feed} stamina.`] : []),
@@ -224,7 +230,7 @@ export function wikiData() {
   for (const s of game.skills) {
     if (!useOf[s.id]) throw new Error(`wiki-data: no description for skill ${s.id}`);
     const nodes = game.nodes.filter((n) => n.skill === s.id).sort((a, b) => a.level - b.level);
-    const recipes = game.recipes.filter((r) => r.skill === s.id && r.output).sort((a, b) => a.level - b.level);
+    const recipes = game.recipes.filter((r) => r.skill === s.id && r.output && !r.key.startsWith('recharge_')).sort((a, b) => a.level - b.level);
     const fires = s.id === 'firemaking' ? game.recipes.filter((r) => r.key.startsWith('light_')) : [];
     const gear = items.filter((i) => i.equip?.requires.some((r) => r.skill === s.id && r.level > 1)).sort((a, b) => a.equip.requires[0].level - b.equip.requires[0].level);
     const needing = deeds.filter((q) => q.requires.skills.some(([k]) => k === s.id));
