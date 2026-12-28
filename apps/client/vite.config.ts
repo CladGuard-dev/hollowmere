@@ -19,7 +19,7 @@ const siteParts: Plugin = {
 function pretty(req: { url?: string }, res: { writeHead(status: number, headers: Record<string, string>): unknown; end(): void }, next: () => void) {
   // the old guide's addresses, as netlify.toml sends them on to the wiki
   if (/^\/guide(\.html)?(\?.*)?$/.test(req.url ?? '')) { res.writeHead(301, { Location: '/wiki' }); res.end(); return; }
-  const m = /^\/([a-z]+)(\?.*)?$/.exec(req.url ?? '');
+  const m = /^\/([a-z-]+)(\?.*)?$/.exec(req.url ?? '');
   if (m && (m[1] === 'verify' || m[1] === 'reset')) req.url = `/play.html${m[2] ?? ''}`; // the emailed links, as netlify.toml serves them
   else if (m && existsSync(new URL(`./${m[1]}.html`, import.meta.url))) req.url = `/${m[1]}.html${m[2] ?? ''}`;
   next();
