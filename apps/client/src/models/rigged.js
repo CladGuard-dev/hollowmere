@@ -31,6 +31,17 @@ function dress(material) {
   lamplit(material);
 }
 
+/* The files pack the bone weights into bytes. The graphics card unpacks them; this three.js does not when it
+   works out where a press falls, so it looked for every one of these bodies 255 times too far away and no press
+   ever landed on one. Unpack them once. */
+function unpack(geometry) {
+  const packed = geometry.attributes.skinWeight;
+  if (!packed?.normalized) return;
+  const most = (packed.array ?? packed.data.array) instanceof Uint8Array ? 255 : 65535, out = new Float32Array(packed.count * 4);
+  for (let i = 0; i < packed.count; i++) out.set([packed.getX(i) / most, packed.getY(i) / most, packed.getZ(i) / most, packed.getW(i) / most], i * 4);
+  geometry.setAttribute('skinWeight', new THREE.BufferAttribute(out, 4));
+}
+
 /* The file lists every triangle and then a quarter as many again, over the same points (kit.py). The
    two share their data on the graphics card, so a far monster costs a quarter and the light copy nothing. */
 function thin(full) {
@@ -58,6 +69,7 @@ export function load(wanted) {
       o.geometry.computeBoundingSphere();
       o.geometry.boundingSphere.radius *= 1.6;
       dress(o.material);
+      unpack(o.geometry);
       thin(o.geometry);
     });
     ready.set(kind, gltf);
