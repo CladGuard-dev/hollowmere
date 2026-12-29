@@ -1,7 +1,9 @@
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { loadGameData } from '@hollowmere/game-data';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { COURT_DEED, loadGameData } from '@hollowmere/game-data';
 import { RUN_ENERGY_MAX, VIEW_DISTANCE, xpForLevel, type ServerPacket } from '@hollowmere/shared';
-import { World } from '@hollowmere/world';
+import { World, courtyardOf } from '@hollowmere/world';
+import { eq } from 'drizzle-orm';
+import * as L from '../src/items/logic.js';
 import { createDb } from '../src/db/client.js';
 import { accounts, characters, characterSkills, itemSlots } from '../src/db/schema.js';
 import { GameEngine } from '../src/engine/engine.js';
@@ -837,5 +839,72 @@ describe('where coins go', () => {
     expect(gp.edge(pl.p.id)).toBe(1.05);
     d.counters.set('honed_until', 0);
     expect(gp.edge(pl.p.id)).toBe(1);
+  });
+});
+
+describe('hand-outs and hand-ins happen once', () => {
+  const court = courtyardOf(world.data);
+  const count = async (characterId: number, item: string) => (await db.select().from(itemSlots).where(eq(itemSlots.characterId, characterId))).filter((s) => s.itemKey === item).reduce((a, s) => a + s.qty, 0);
+
+  it('does not lend a new arrival a tool they still have somewhere', async () => {
+    const pl = await spawnPlayer(court.spawn);
+    const d = gp.data.get(pl.p.id)!;
+    d.deeds.set(COURT_DEED, { deed: COURT_DEED, step: 0, base: 0, done: false });
+    const lend = () => (gp as unknown as { lendTools(p: typeof pl.p, x: typeof d): Promise<void> }).lendTools(pl.p, d);
+    await lend();
+    expect(await count(d.characterId, 'tin_axe')).toBe(1);
+    d.inv = (await items.mutate(d.characterId, (c) => { c.inventory.forEach((s, i) => { if (s) L.deposit(data, c, i, s.qty); }); })).state;
+    await lend();
+    expect(await count(d.characterId, 'tin_axe')).toBe(1);
+    // nor may they let it fall for someone else to take
+    d.inv = (await items.mutate(d.characterId, (c) => { L.withdraw(data, c, c.bank.findIndex((s) => s?.item === 'tin_axe'), 1); })).state;
+    gp.handle(pl.p, { t: 'item', seq: 1, action: 'drop', slot: d.inv.inventory.findIndex((s) => s?.item === 'tin_axe') });
+    await gp.idle();
+    expect(await count(d.characterId, 'tin_axe')).toBe(1);
+    // and one lying where it fell (a death) is not missing either
+    d.inv = (await items.mutate(d.characterId, (c) => { c.bank = []; L.removeFromInventory(c, 'tin_axe', 1); })).state;
+    gp.spawnGround('tin_axe', 1, pl.p.x, pl.p.y, pl.p.id, pl.p.id);
+    await lend();
+    expect(await count(d.characterId, 'tin_axe')).toBe(0);
+  });
+
+  it('does not let a new arrival trade a lent tool away', async () => {
+    const a = await spawnPlayer(court.spawn, [['tin_axe', 1]]), b = await spawnPlayer(court.spawn);
+    gp.data.get(a.p.id)!.deeds.set(COURT_DEED, { deed: COURT_DEED, step: 0, base: 0, done: false });
+    run(1);
+    gp.handle(a.p, { t: 'trade', seq: 1, action: 'request', target: b.p.id });
+    await gp.idle();
+    gp.handle(b.p, { t: 'trade', seq: 1, action: 'accept' });
+    await gp.idle();
+    expect(gp.trades.has(a.p.id)).toBe(true);
+    gp.handle(a.p, { t: 'trade', seq: 2, action: 'offer', slot: 0, qty: 1 });
+    await gp.idle();
+    expect(await count(gp.data.get(a.p.id)!.characterId, 'tin_axe')).toBe(1);
+  });
+
+  it('takes a delivery once, however many times it is asked', async () => {
+    let at: { x: number; y: number } | undefined;
+    for (let i = 0; i < world.data.obj.length && !at; i++) {
+      const o = world.data.obj[i];
+      if (o?.t === 'npc' && o.k === 'reeve' && world.passable(i % world.W, Math.floor(i / world.W) + 1)) at = { x: i % world.W, y: Math.floor(i / world.W) + 1 };
+    }
+    const pl = await spawnPlayer(at!, [['wolfpelt_hide', 1], ['wolfpelt_hide', 1], ['wolfpelt_hide', 1], ['wolfpelt_hide', 1], ['wolfpelt_hide', 1], ['wolfpelt_hide', 1], ['wolfpelt_hide', 1], ['wolfpelt_hide', 1]]);
+    const d = gp.data.get(pl.p.id)!;
+    d.story = { quest: 'hollowmere_story', step: 14, base: 0, done: false };
+    gp.handle(pl.p, { t: 'talk', seq: 1, npc: 'reeve' });
+    gp.handle(pl.p, { t: 'talk', seq: 2, npc: 'reeve' });
+    await gp.idle();
+    expect(d.story.step).toBe(15);
+    expect(await count(d.characterId, 'wolfpelt_hide')).toBe(4);
+  });
+
+  it('does not give a daily share unless the day is written with it', async () => {
+    const pl = await spawnPlayer(world.spawn);
+    const d = gp.data.get(pl.p.id)!;
+    const progress = (gp as unknown as { progress: { addCounter(...a: unknown[]): Promise<number> } }).progress;
+    vi.spyOn(progress, 'addCounter').mockRejectedValue(new Error('database gone'));
+    const claim = (gp as unknown as { claim(p: typeof pl.p, x: typeof d, u: unknown): Promise<void> }).claim.bind(gp);
+    await expect(claim(pl.p, d, { key: 'test', item: 'tin_ore', qty: 2 })).rejects.toThrow('database gone');
+    expect(await count(d.characterId, 'tin_ore')).toBe(0);
   });
 });

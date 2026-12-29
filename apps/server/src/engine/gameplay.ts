@@ -118,6 +118,9 @@ export interface PlayerData {
   /** Draughts at work: how much each lifts, and the tick it wears off. Not kept past logging out. */
   boosts: Map<PotionEffect, { amount: number; until: number }>;
 }
+/** What the courtyard guide lends a new arrival. */
+const LENT_TOOLS = [['axe', 'tin_axe'], ['pickaxe', 'tin_pickaxe'], ['net', 'small_net'], ['tinderbox', 'tinderbox'], ['hammer', 'hammer'], ['tongs', 'tongs']] as const;
+const LENT = new Set<string>(LENT_TOOLS.map(([, item]) => item));
 interface GroundItem { id: number; item: string; qty: number; x: number; y: number; owner: number; publicAt: number; goneAt: number; /** Whose own things these are, if anyone's: their loot filter must never hide them. */ kept?: number }
 /** An open trade between two players. Offered items are out of both packs, and recorded in trade_held, until the trade settles or is cancelled. */
 interface TradeSession { a: number; b: number; offerA: L.Stack[]; offerB: L.Stack[]; confA: boolean; confB: boolean;
@@ -1459,7 +1462,7 @@ export class Gameplay {
     if (action === 'equip') return this.bg(p, this.mutate(p, d, (c, xp) => L.equip(this.game, c, slot, xp, this.renownOf(d)), () => { if (this.onCourtDeed(d)) this.bg(p, this.poke(p, d)); }));
     if (action === 'drop') {
       const def = this.game.itemMap.get(s.item);
-      if (def && (!def.tradeable || isWrit(s.item))) return this.say(p, 'You should keep that.', 'bad');
+      if (def && (!def.tradeable || isWrit(s.item) || (LENT.has(s.item) && this.arrival(d)))) return this.say(p, 'You should keep that.', 'bad');
       const at = { x: p.x, y: p.y };
       return this.bg(p, this.mutate(p, d, (c) => (L.holds(c, slot, s.item), L.takeSlot(c, slot)), (stack) => {
         this.spawnGround(stack.item, stack.qty, at.x, at.y, p.id, p.id);
@@ -1652,7 +1655,9 @@ export class Gameplay {
 
   /** The guide hands out any tool gone missing, so that nobody can be stuck behind the gate. */
   private async lendTools(p: PlayerState, d: PlayerData) {
-    const lost = ([['axe', 'tin_axe'], ['pickaxe', 'tin_pickaxe'], ['net', 'small_net'], ['tinderbox', 'tinderbox'], ['hammer', 'hammer'], ['tongs', 'tongs']] as const).filter(([kind]) => this.hasTool(d, kind) < 0);
+    // One put away in the chest, or lying where it fell, is not missing.
+    const stored = (item: string) => [...d.inv.inventory, ...d.inv.bank, ...d.inv.equipment, ...d.inv.mount].some((s) => s?.item === item) || [...this.ground.values()].some((g) => g.kept === p.id && g.item === item);
+    const lost = LENT_TOOLS.filter(([kind, item]) => this.hasTool(d, kind) < 0 && !stored(item));
     if (lost.length) {
       const { state } = await this.items.mutate(d.characterId, (cc) => { for (const [, item] of lost) if (L.freeSlots(cc) > 0) L.addToInventory(this.game, cc, item, 1); }, 'deed');
       d.inv = state;
@@ -1730,14 +1735,17 @@ export class Gameplay {
     return this.works.get(key);
   }
 
-  /** Once a day (UTC). The day is written only after the goods are in the pack. */
+  /** Once a day (UTC). The goods and the day are written together. */
   private async claim(p: PlayerState, d: PlayerData, u: Unlock & { kind: 'claim' }) {
     const stat = `claim_${u.key}`;
     const today = Math.floor(Date.now() / 86_400_000);
     if ((d.counters.get(stat) ?? 0) >= today) return this.say(p, 'You have had today\'s share. Come back after midnight.', 'bad');
-    const { state } = await this.items.mutate(d.characterId, (c) => L.addToInventory(this.game, c, u.item, u.qty), 'deed');
+    let day = today;
+    const { state } = await this.items.mutate(d.characterId, (c) => L.addToInventory(this.game, c, u.item, u.qty), 'deed', async (tx) => {
+      day = await this.progress.addCounter(d.characterId, stat, today - (d.counters.get(stat) ?? 0), tx);
+    });
     d.inv = state;
-    d.counters.set(stat, await this.progress.addCounter(d.characterId, stat, today - (d.counters.get(stat) ?? 0)));
+    d.counters.set(stat, day);
     this.sendItems(p, d);
     this.say(p, `You take ${u.qty} × ${this.game.itemMap.get(u.item)?.name.toLowerCase()}.`, 'good');
   }
@@ -1944,7 +1952,12 @@ export class Gameplay {
     if (c.kind === 'deliver') {
       for (const i of c.items) if (L.countOf(d.inv, i.item) < i.qty) return this.say(p, `You need ${i.qty} × ${this.game.itemMap.get(i.item)?.name.toLowerCase()}.`, 'bad');
       const at = d.story.step;
-      return this.bg(p, this.mutate(p, d, (cc) => { for (const i of c.items) L.removeFromInventory(cc, i.item, i.qty); }, () => this.bg(p, this.completeStep(p, d).catch(async (err) => {
+      return this.bg(p, this.mutate(p, d, (cc) => {
+        // Asked twice before the first was done: the goods are taken once.
+        if (d.story.step !== at) return false;
+        for (const i of c.items) L.removeFromInventory(cc, i.item, i.qty);
+        return true;
+      }, (taken) => taken && this.bg(p, this.completeStep(p, d).catch(async (err) => {
         // The step was not recorded, so the delivery did not happen: hand the goods back.
         if (d.story.step === at) await this.giveBack(p, d, c.items.map((i) => ({ item: i.item, qty: i.qty })), 'delivery_failed');
         throw err;
@@ -2762,13 +2775,14 @@ export class Gameplay {
       if (this.game.itemMap.get(held.item)?.tradeable === false) return this.say(p, "You can't trade that.", 'bad');
       if (isWrit(held.item)) return this.say(p, 'A Royal Writ passes only by the Exchange board, or as a gift from your pack.', 'bad');
       const mine = p.id === s.a ? s.offerA : s.offerB;
+      if (LENT.has(held.item) && this.arrival(d)) return this.say(p, 'You should keep that.', 'bad');
       if (this.rawHeldBack(p, d, held.item, 'trade away')) return;
       if (!d.trusted && held.item === 'coins') return this.say(p, `New arrivals cannot give coins away yet. You need ${this.standingNeeded(d)}.`, 'bad');
       return this.bg(p, this.queue(p, d, async () => {
         const { result: taken, state } = await this.items.hold(d.characterId, (c) => {
           // Checked against what is in the slot now: a swap may have landed since the request arrived.
           const st = c.inventory[slot];
-          if (st && (this.game.itemMap.get(st.item)?.tradeable === false || isWrit(st.item))) throw new L.ItemError('not_tradeable', "You can't trade that.");
+          if (st && (this.game.itemMap.get(st.item)?.tradeable === false || isWrit(st.item) || (LENT.has(st.item) && this.arrival(d)))) throw new L.ItemError('not_tradeable', "You can't trade that.");
           if (st && !d.trusted && (this.raw.has(st.item) || st.item === 'coins')) throw new L.ItemError('not_sellable', 'New arrivals cannot trade that away yet.');
           return L.takeQty(c, slot, pk.qty ?? 1);
         });
