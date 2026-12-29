@@ -46,13 +46,13 @@ export const palehytheNodes: In<typeof ResourceNode>[] = [
   { key: 'drown_tree', name: 'Drownwood', skill: 'woodcutting', level: 72, xp: 230, product: 'drownwood_logs', tool: 'axe', depleteChance: 0.1, respawnTicks: 90 },
   { key: 'chalk_rock', name: 'Bone chalk bed', skill: 'mining', level: 70, xp: 200, product: 'bone_chalk', tool: 'pickaxe', depleteChance: 0.8, respawnTicks: 100 },
   { key: 'pallid_spot', name: 'Pallid shallows', skill: 'fishing', level: 68, xp: 150, product: 'raw_palefin', tool: 'harpoon', depleteChance: 0, respawnTicks: 0 },
-  { key: 'inkcap_herb', name: 'Inkcap', skill: 'herblore', level: 68, xp: 135, product: 'herb_inkcap', tool: 'hands', depleteChance: 0.45, respawnTicks: 100 },
+  { key: 'inkcap_herb', name: 'Inkcap', skill: 'draughtcraft', level: 68, xp: 135, product: 'herb_inkcap', tool: 'hands', depleteChance: 0.45, respawnTicks: 100 },
 ];
 
 make_('cook_palefin', 'cooking', 'range_or_fire', 70, 170, [['raw_palefin', 1]], 'palefin', 1, { failItem: 'burnt_fish', stopFailLevel: 86 });
 make_('light_drownwood', 'firemaking', 'ground', 72, 290, [['drownwood_logs', 1]], '', 1, { tool: 'tinderbox' });
 make_('render_corpse_wax', 'firemaking', 'hearth', 66, 90, [['corpse_wax', 1]], 'tallow', 6, { tool: 'tinderbox' });
-make_('brew_nightwatch_draught', 'herblore', 'pack', 72, 230, [['herb_inkcap', 1], ['shade_gall', 1], ['glass_vial', 1]], 'nightwatch_draught');
+make_('brew_nightwatch_draught', 'draughtcraft', 'pack', 72, 230, [['herb_inkcap', 1], ['shade_gall', 1], ['glass_vial', 1]], 'nightwatch_draught');
 
 /* ----- gear: level with the best metal, hide and weave, and stronger in one thing each ----- */
 type Wear = NonNullable<In<typeof Item>['equip']>;
@@ -159,7 +159,7 @@ export const palehytheDeeds: DeedIn[] = [
     xp: [['strength', 8000], ['attack', 5000]], coins: 1300,
   }),
   tale({
-    id: 'T45', name: 'The Limner\'s Chalk', giver: LIMNER, skills: [['mining', 70], ['herblore', 68]],
+    id: 'T45', name: 'The Limner\'s Chalk', giver: LIMNER, skills: [['mining', 70], ['draughtcraft', 68]],
     offer: ['I paint name boards. Fifty doors, fifty boards, and the paint will not stay.', 'Bone chalk underneath and inkcap on top. That ought to bite.'],
     tools: [['pickaxe', 'A pickaxe']],
     steps: [
@@ -167,7 +167,7 @@ export const palehytheDeeds: DeedIn[] = [
       mine('inkcap_herb', 6, 'Pick 6 inkcaps'),
       give(LIMNER, [['bone_chalk', 10], ['herb_inkcap', 6]], 'Bring Corin 10 bone chalk and 6 inkcaps', 'Watch. There. It holds... it holds... no. Longer than yesterday, though.'),
     ],
-    xp: [['mining', 7000], ['herblore', 6000]], coins: 1200,
+    xp: [['mining', 7000], ['draughtcraft', 6000]], coins: 1200,
   }),
   tale({
     id: 'T46', name: 'Salt Fish for the Watch', giver: BELLMAN, skills: [['fishing', 68], ['cooking', 70]], after: ['T44'],

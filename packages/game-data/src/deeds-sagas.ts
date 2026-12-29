@@ -213,7 +213,7 @@ export const sagas: DeedIn[] = [
     xp: [['wardenry', 70000], ['attack', 50000]], coins: 10000, loot: [['riftfang_shard', 1]],
   }),
   saga({
-    id: 'S11', name: 'Heart of the Great Bog', giver: 'forager@Mossbank', skills: [['wardenry', 78], ['herblore', 75], ['defence', 70]], combat: 80, after: ['T22'],
+    id: 'S11', name: 'Heart of the Great Bog', giver: 'forager@Mossbank', skills: [['wardenry', 78], ['draughtcraft', 75], ['defence', 70]], combat: 80, after: ['T22'],
     offer: ['The blight was never in the water. It was in what the water sits on.', 'The bog has a heartbeat. You can feel it in your teeth at night. Stop it.'],
     steps: [
       kill('crypt_shambler', 30, 'Lay 30 crypt shamblers back down'),
@@ -223,6 +223,6 @@ export const sagas: DeedIn[] = [
       kill('ancient_wyrm', 1, 'Kill the Ancient Bog Wyrm'),
       talk('forager@Mossbank', 'Come back and sit down', 'It has stopped. I keep waking to listen for it.'),
     ],
-    xp: [['wardenry', 75000], ['herblore', 55000]], coins: 9000, loot: [['wightsbane_elixir', 4]],
+    xp: [['wardenry', 75000], ['draughtcraft', 55000]], coins: 9000, loot: [['wightsbane_elixir', 4]],
   }),
 ];

@@ -5,7 +5,7 @@
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
-  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" }, "./badges": { "types": "./dist/badges.d.ts", "import": "./dist/badges.js" }, "./reports": { "types": "./dist/reports.d.ts", "import": "./dist/reports.js" } },
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" }, "./badges": { "types": "./dist/badges.d.ts", "import": "./dist/badges.js" }, "./reports": { "types": "./dist/reports.d.ts", "import": "./dist/reports.js" }, "./skill-aliases": { "types": "./dist/skill-aliases.d.ts", "import": "./dist/skill-aliases.js" } },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",

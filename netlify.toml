@@ -99,9 +99,15 @@
   status = 200
 
 [[redirects]]
-  from = "/old-school-browser-rpg"
-  to = "/old-school-browser-rpg.html"
+  from = "/dark-fantasy-browser-rpg"
+  to = "/dark-fantasy-browser-rpg.html"
   status = 200
+
+# the page's first address
+[[redirects]]
+  from = "/old-school-browser-rpg"
+  to = "/dark-fantasy-browser-rpg"
+  status = 301
 
 [[redirects]]
   from = "/browser-mmorpg-on-phone"

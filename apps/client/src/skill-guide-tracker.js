@@ -1,5 +1,6 @@
 // "Track on screen": a small tag for up to two skills, kept on this device. It sits in the game view under
 // the quest box, on the left, clear of the small map and round buttons (right) and the chat (bottom).
+import { skillKey } from '@hollowmere/shared/skill-aliases';
 import { formatTime } from './xp-rate.js';
 import { emblemSVG } from './skill-guide-emblems.js';
 
@@ -9,7 +10,7 @@ const short = (n) => (n >= 10_000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${
 
 export function makeTracker({ view, stats, name, open, hidden }) {
   let list = [];
-  try { list = JSON.parse(localStorage.getItem(KEY) || '[]').filter((k) => name(k)).slice(0, MAX_TRACKED); } catch {}
+  try { list = JSON.parse(localStorage.getItem(KEY) || '[]').map(skillKey).filter((k) => name(k)).slice(0, MAX_TRACKED); } catch {}
   const el = document.createElement('div');
   el.id = 'sgt';
   el.setAttribute('role', 'group');
