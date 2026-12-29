@@ -1,4 +1,5 @@
 // Wyrdmere game client. Ported from the single-file game; networking hooks call into net.ts.
+import { staggerBars } from './stagger.js';
 import './crash-report.js'; // first, so that it also hears the others fail
 import{makeFollower,routeOn}from'./motion.js';
 import{AIM,DOOR_AIM,nearestOnScreen,reachAt}from'./tap-assist.js';
@@ -18,6 +19,9 @@ import { makeSkillGuide } from './skill-guide.js';
 import { makeDeeds } from './deeds-ui.js';
 import { topicsFor } from './topics.js';
 import { makeStoryGoal } from './story-goal.js';
+import { chevron } from './guide-path.js';
+import { makeGuideLine } from './guide-line.js';
+import { makeSentries } from './sentries.js';
 import { makeWardenry } from './wardenry-ui.js';
 import { makeBeasts } from './beasts.js';
 import { worksModel } from './models/works.js';
@@ -36,7 +40,7 @@ import { NET } from './net.ts';
 import { openReport, closeReport } from './report-ui.js';
 import { badgeHTML } from '@hollowmere/shared/badges';
 import { drawName, nameWidth } from './nametag.js';
-import { makeStaffPanel } from './staff-panel.js';
+import { makeAdminFrame } from './admin-frame.js';
 import { potionText, perkText, EFFECT_TEXT, WORK_SETS, WARE_ART, JEWEL_ART, usesLeft } from '@hollowmere/game-data';
 import { GD, itemDef, drawGearIcon, hex, wornColours } from './gear-art.js';
 import { makeIconArt } from './icons.js';
@@ -55,13 +59,14 @@ import { hallModels } from './models/hall.js';
 import { createRevel } from './revel.js';
 import { sanctumZone } from '@hollowmere/world';
 import { makeSFX } from './sfx.js';
-import { makeSanctumArt, makeSanctumAir, makeWarnings, makeSpecialButton } from './sanctum.js';
+import { makeSanctumArt, makeSanctumAir, makeWarnings, makeSpecialButton, specialName } from './sanctum.js';
 import './sanctum.css';
 import { createFair } from './fair.js';
 import { makeMagicUI } from './magic-ui.js';
 import { townProps } from './models/townprops.js';
 import { paints, painter, mute } from './models/paint.js';
 import { weaponGeo, shieldPreview } from './models/gear/index.js';
+import { thrownGeo } from './models/gear/melee.js';
 import { shotGeo } from './models/gear/ranged.js';
 import { rangedEquip, carryRanged, poseShot, muzzle } from './models/gear/bowpose.js';
 import { Whip, poseWhip, CRACK } from './models/gear/whippose.js';
@@ -69,6 +74,7 @@ import { fitStaff } from './models/gear/staves.js';
 import { poseStaff, RELEASE } from './models/gear/castpose.js';
 import { makeEmotes } from './emotes/index.js';
 import { makeSpells, spellPreview, strikePreview } from './models/spells.js';
+import { makeWhipFx } from './models/whipfx.js';
 import { poseCarry, poseSwing, twist, letGo } from './models/gear/twohand.js';
 import { wearCape, doffCape, stillCape } from './models/gear/cape.js';
 import { makeCrowd } from './crowd.js';
@@ -662,12 +668,12 @@ function render(){hud();magicUI?.refresh();$('ptn').textContent=TABN[tab];
     const styleName=w.style==='ranged'?'Ranged':w.style==='magic'?'Magic':'Melee';
     const info=!S.eq.w?'4-tick punches.':I[S.eq.w].gd?.tool?'A working tool: a poor weapon, but it stays in your hand at your work.':w.wt==='whip'?'Whip: quick, accurate blows with one hand, so a shield can go beside it.':I[S.eq.w].gd?.equip?`${styleName} weapon${w.range>1?`, range ${w.range} tiles`:''}${w.element?`, ${w.element} element`:''}${w.two?', two-handed':''}. ${w.crit?'5% chance of double-damage criticals.':w.pierce?`Pierces ${Math.round(w.pierce*100)}% of defence.`:''}`:(WT[w.wt]?.info||'');
     const mainLv=w.style==='ranged'?L('ranged'):w.style==='magic'?L('magic'):L('strength');
-    const rows=[['Max hit',Math.round((1+Math.floor((mainLv+w.str)/4))*(w.scale||1))],['Accuracy bonus','+'+showStat(w.acc)],['Strength bonus','+'+showStat(w.str)],['Ranged accuracy','+'+showStat(tot.rangedAccuracy)],['Ranged strength','+'+showStat(tot.rangedStrength)],['Magic accuracy','+'+showStat(tot.magicAccuracy)],['Magic damage','+'+showStat(tot.magicDamage)],['Defence bonus','+'+showStat(tot.defence)],['Magic defence','+'+showStat(tot.magicDefence)],['Attack speed',`${w.spd} ticks (${(w.spd*.6).toFixed(1)}s)`],['Range',w.range>1?w.range+' tiles':'Adjacent'],['Special',w.element?`${w.element[0].toUpperCase()+w.element.slice(1)} element`:w.crit?'5% critical hits':w.pierce?`Ignores ${Math.round(w.pierce*100)}% defence`:w.two?'Two-handed':'None']];
+    const rows=[['Max hit',Math.round((1+Math.floor((mainLv+w.str)/4))*(w.scale||1))],['Accuracy bonus','+'+showStat(w.acc)],['Strength bonus','+'+showStat(w.str)],['Ranged accuracy','+'+showStat(tot.rangedAccuracy)],['Ranged strength','+'+showStat(tot.rangedStrength)],['Magic accuracy','+'+showStat(tot.magicAccuracy)],['Magic damage','+'+showStat(tot.magicDamage)],['Defence bonus','+'+showStat(tot.defence)],['Magic defence','+'+showStat(tot.magicDefence)],['Attack speed',`${w.spd} ticks (${(w.spd*.6).toFixed(1)}s)`],['Range',w.range>1?w.range+' tiles':'Adjacent'],['Special',specialName(S.eq.w)??(w.element?`${w.element[0].toUpperCase()+w.element.slice(1)} element`:w.crit?'5% critical hits':w.pierce?`Ignores ${Math.round(w.pierce*100)}% defence`:w.two?'Two-handed':'None')]];
     panel.innerHTML=`<div class="li"><img src="${S.eq.w?icon(S.eq.w):icon('coins')}" alt="" style="${S.eq.w?'':'opacity:0'}"><span><b>${esc(wn)}</b><br><small class="muted">${esc(info)}</small></span></div>
-      <h3 style="margin:12px 0 4px;color:var(--ink2)">Training style</h3><div class="row">${[['attack','Accurate','Attack XP'],['strength','Aggressive','Strength XP'],['defence','Defensive','Defence XP']].map(([s,n,d])=>`<button data-s="${s}" class="${S.style===s?'sel':''}" style="flex:1;min-width:90px"><b>${n}</b><br><small>${d}</small></button>`).join('')}</div>
-      ${w.style!=='melee'?`<p class="muted">${styleName} weapons train ${styleName} and Hitpoints.</p>`:''}
+      <h3 style="margin:12px 0 4px;color:var(--ink2)">Training style</h3>${w.style!=='melee'?`<div class="li"><span><b>${styleName} XP</b><br><small class="muted">A ${w.style==='ranged'?'ranged':'magic'} weapon trains ${styleName} and Hitpoints. The choice of style is for melee weapons.</small></span></div>`:`<div class="row">${[['attack','Accurate','Attack XP'],['strength','Aggressive','Strength XP'],['defence','Defensive','Defence XP']].map(([s,n,d])=>`<button data-s="${s}" class="${S.style===s?'sel':''}" style="flex:1;min-width:90px"><b>${n}</b><br><small>${d}</small></button>`).join('')}</div>`}
       <div class="list" style="margin-top:8px">${rows.map(([a,b])=>`<div class="li"><span>${a}</span><b>${b}</b></div>`).join('')}</div>
       <p class="muted">Hitpoints always gain a share of combat XP. Combat level ${cmb()}.</p>`;
+    panel.querySelector('.li').after(specUI.el); /* under the weapon, above the training style */
     panel.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{S.style=b.dataset.s;if(NET.online)NET.style(S.style);render()})}
   else if(tab==='map'){ /* kept as it is while open, so a redraw never interrupts a drag */
     if($('wmap')){if(!bigMap.isOpen())worldMap.draw()}
@@ -693,7 +699,7 @@ function render(){hud();magicUI?.refresh();$('ptn').textContent=TABN[tab];
   else if(tab==='questsOLD'){const st=(v,d)=>v>=d?'<span class="tag done">Complete</span>':v>0?'<span class="tag go">In progress</span>':'<span class="tag">Not started</span>';
     panel.innerHTML=`<div class="q"><h3>Mabry's Supper ${st(S.q.supper,2)}</h3><p class="muted">${S.q.supper===0?'Speak to Elder Mabry in his house in Hollowmere.':S.q.supper===1?`Bring Mabry 3 cooked pike (${count('pike')}/3) and 5 pine logs (${count('pine')}/5).`:'Mabry ate well. Reward collected.'}</p></div>
     <div class="q"><h3>Ember of the Warden ${st(S.q.ember,2)}</h3><p class="muted">${S.q.supper<2?"Finish Mabry's Supper first.":S.q.ember===0?'Elder Mabry has another request.':S.q.ember===1?(count('ember')?'Bring the ember back to Mabry.':`Defeat the Stone Warden in Warden's Hollow, far to the ${WARDEN?dirName(...WARDEN):'wilds'} of Hollowmere, and take its ember. It is marked on your Map.`):'The Wardenfire blade is yours.'}</p></div>`}
-  else if(tab==='menu'){panel.innerHTML=`${isStaff()?`<div class="row" style="margin:0 0 10px"><button id="staffbtn" class="sel" style="flex:1;min-height:48px">${staffLabel()}</button></div>`:''}<h3 style="color:var(--ink2)">How to play</h3><p class="muted">Tap the ground to walk. Tap trees, rocks, water, monsters and people to use them; you keep working until you stop. Long-press or right-click anything for more options. Drag to turn the camera, pinch or scroll to zoom, and tap the minimap to walk to that spot.</p>
+  else if(tab==='menu'){panel.innerHTML=`${isStaff()?`<div class="row" style="margin:0 0 10px"><button id="staffbtn" class="sel" style="flex:1;min-height:48px">${staffLabel()}</button></div>`:''}<h3 style="color:var(--ink2)">How to play</h3><p class="muted">Tap the ground to walk. Tap trees, rocks, water, monsters and people to use them; you keep working until you stop. Long-press or right-click anything for more options. Drag to turn the camera, pinch or scroll to zoom, and tap the minimap to walk to that spot.</p><div class="row" style="margin:0 0 10px"><button id="pathbtn" aria-pressed="${pathOn}">Lit path on the ground: ${pathOn?'on':'off'}</button></div>
     ${NET.online?'<p class="muted">To report a player, long-press them or tap their name in chat. Forum posts have a Report button.</p>':''}
     ${NET.online&&charterUI.on?'<div class="row" style="margin:8px 0"><button id="ocharter" class="sel" style="min-height:44px;flex:1">'+(charterUI.state.free?'The Charter':'The Charter &amp; Royal Writs')+'</button></div>':''}
     <div class="row" style="margin:8px 0"><button id="obelt" style="min-height:44px">Toolbelt</button><button id="oloot" style="min-height:44px">Loot filter</button><button id="omarks" style="min-height:44px">Ground markers</button><label class="row" style="min-height:44px;margin:0"><input type="checkbox" id="oqbar" ${beltUI.shown()?'checked':''} style="width:22px;height:22px"> Quick bar</label></div>
@@ -704,6 +710,7 @@ function render(){hud();magicUI?.refresh();$('ptn').textContent=TABN[tab];
     ${NET.online?`<p class="muted">You are playing online. Your progress saves to your account automatically — there is no save button to press. Log out takes you back to the start screen.</p>`
     :`<div class="row"><button id="sv">Save now</button><button id="rs">Start over</button></div><p class="muted" id="svm">Progress saves in this browser every 15 seconds.</p>`}`;
     if(isStaff())$('staffbtn').onclick=()=>staffPanel.open();
+    $('pathbtn').onclick=()=>{pathOn=!pathOn;try{localStorage.setItem(NOPATH,pathOn?'0':'1')}catch(e){}guideLine.stale();render()};
     $('lk').onclick=()=>openCreate();
     const och=$('ocharter');if(och)och.onclick=()=>charterUI.open();
     $('obelt').onclick=()=>beltUI.openPanel();$('oloot').onclick=()=>loot.open();$('omarks').onclick=()=>openMarkers();$('oqbar').onchange=e=>beltUI.setBar(e.target.checked);
@@ -786,7 +793,7 @@ function wareText(k,gd){const out=[];if(gd.note)out.push(gd.note);
   if(gd.feed)out.push(`Gives your mount ${gd.feed} stamina.`);
   if(gd.calm)out.push(`Used up with a tether throw: +${Math.round(gd.calm*100)}% to tame.`);
   if(gd.treat)out.push(`Fed to your companion: ${gd.treat} Companion XP.`);
-  const r=GD.recipes.find(r=>r.deed&&r.output?.item===k);if(r)out.push(`Making it takes the saga ${GD.deedMap.get(r.deed).name}.`);
+  const r=GD.recipes.find(r=>r.deed&&r.output?.item===k);if(r)out.push(`Making it takes ${[r.deed,r.also].filter(Boolean).map(i=>GD.deedMap.get(i).name).join(' and ')} finished.`);
   return out}
 function examine(s){const d=ensureItem(s.id),gd=d.gd;
   if(s.id==='coins')return`${s.n.toLocaleString()} coins.`;
@@ -870,15 +877,13 @@ function sell(i){const s=S.inv[i];if(s.id==='coins'||s.id==='ember'||s.id==='let
 /* Staff panel and /give popup (staff-panel.js). The server enforces the staff role on every
    call; the client only shows these to accounts the welcome packet
    flagged as moderator or admin. */
-const staffPanel=makeStaffPanel({dialog:(html,bind,wide)=>{ctx='admin';dialog(html,bind,wide)},api:(m,p,b)=>NET.authed(m,p,b),role:()=>NET.online?myRole:'player',me:()=>({id:myId,name:myName}),
-  reports:()=>openReports,changed:n=>showReportCount(n),close:()=>closeDlg(),skills:SK,items:()=>Object.keys(I).map(k=>({key:k,name:I[k].n,icon:()=>icon(k)})),
-  viewPost:(thread,post)=>{$('forum').classList.add('open');$('fback').onclick=()=>forumBoards();forumThread(thread,null,null,true,post)}});
+const staffPanel=makeAdminFrame({api:(m,p,b)=>NET.authed(m,p,b),name:()=>myName});
 const isStaff=()=>NET.online&&(myRole==='admin'||myRole==='moderator');
 const staffLabel=()=>(myRole==='admin'?'Admin panel':'Staff panel')+(openReports?` (${openReports} open report${openReports===1?'':'s'})`:'');
 /* How many reports are waiting, shown to staff on the Settings tab and on the panel. */
 let openReports=0,reportPoll=0;
 function showReportCount(n){openReports=n;const t=document.querySelector('#tabs [data-t=menu]');if(t){if(n)t.dataset.n=n>99?'99+':n;else delete t.dataset.n;t.setAttribute('aria-label',n?`Settings, ${n} open report${n===1?'':'s'}`:'Settings')}
-  const b=$('staffbtn');if(b)b.textContent=staffLabel();const r=$('adm-reports');if(r)r.textContent=n?`Reports (${n} open)`:'Reports'}
+  const b=$('staffbtn');if(b)b.textContent=staffLabel();}
 function watchReports(on){clearInterval(reportPoll);showReportCount(0);if(!on)return;
   const ask=()=>NET.authed('GET','/admin/reports/count').then(d=>showReportCount(d.open),()=>{});ask();reportPoll=setInterval(ask,60_000)}
 /* Online trading: the server holds offers in escrow; both sides must confirm. */
@@ -1019,9 +1024,13 @@ const teleOk=s=>travelFree(s)||(NET.online&&travel.seen.includes(s.name)&&!trave
 const renownUI=makeRenown({esc,msg,online:()=>NET.online,renown:()=>deedsUI.renown(),send:a=>NET.renown(a),dialog:(h,bind)=>{dialog(h,()=>bind&&bind(box))},close:()=>closeDlg()});
 const deedsUI=makeDeeds({gate:()=>renownUI.gate(),GD,esc,msg,online:()=>NET.online,level:k=>L(k),combat:()=>cmb(),skillName:k=>SKN[k]||k,npcName:o=>npcName(o),send:id=>NET.deed(id),
   carried:()=>[...S.inv.filter(Boolean).map(x=>[x.id,x.n]),...S.eq8.filter(Boolean).map(k=>[k,1])],belt:()=>NET.online?beltUI.items():[],
-  dialog:(html,bind)=>dialog(html,bind&&(()=>bind(box))),close:()=>closeDlg(),rerender:()=>render(),where:()=>[P.x,P.y],locate:t=>deedPlace(t),pinned:(p,show)=>setPin(p,show)});
+  dialog:(html,bind)=>dialog(html,bind&&(()=>bind(box))),close:()=>closeDlg(),rerender:()=>render(),where:()=>[P.x,P.y],locate:t=>deedPlace(t),pinned:(p,show)=>setPin(p,show),
+  bank:()=>({at:nearObj(o=>o.t==='chest'||o.t==='pavilion'||(o.t==='npc'&&o.k==='banker'),P.x,P.y,200),label:'Your bank'}),
+  bench:s=>({at:nearObj(o=>(BENCH[s]||[s]).includes(o.t),P.x,P.y,200),label:BENCH_NAME[s]||`The ${s.replaceAll('_',' ')}`,hint:''}),
+  source:(item,qty)=>({label:GD.itemMap.get(item)?.name,...storyGoal.source(item,qty)}),train:(skill,have)=>storyGoal.train(skill,have)});
+const BENCH={range_or_fire:['fire','range']},BENCH_NAME={anvil:'An anvil',furnace:'A furnace',range_or_fire:'A fire or range',loom:'A loom',altar:'An arcane altar'};
 const wardenUI=makeWardenry({GD,esc,msg,icon:k=>icon(k),itemName:k=>ensureItem(k).n,level:k=>L(k),wearing:k=>S.eq8.includes(k),has:k=>S.eq8.includes(k)||S.inv.some(x=>x?.id===k)||S.bank.some(x=>x.id===k),online:()=>NET.online,send:(a,m,k)=>NET.warden(a,m,k),
-  locate:t=>deedPlace(t),pin:(p,show)=>setPin(p,show),unpin:()=>{if(deedPin?.warden)setPin(null)},
+  locate:t=>deedPlace(t),pin:(p,show)=>setPin(p,show),unpin:()=>{wardPin=null;setPin(deedPin)},needs:{state:(...a)=>deedsUI.needs.state(...a),spot:(...a)=>deedsUI.needs.spot(...a)},follow:go=>deedsUI.follow(go),
   dialog:(html,bind,id)=>{dialog(html,bind&&(()=>bind(box)));box.dataset.warden=id},showing:id=>dlg.classList.contains('open')&&box.dataset.warden===id,close:()=>closeDlg(),
   changed:()=>{track();if(tab==='quests'&&jTab==='warden')render()},portrait:(k,size)=>creaturePortrait(k,size)});
 const charterUI=makeCharter({esc,msg,icon:k=>(ensureItem(k),icon(k)),count:k=>count(k),slotOf:k=>S.inv.findIndex(s=>s?.id===k),renown:()=>charterRenown,
@@ -1056,9 +1065,11 @@ function makeGuideRing(){const[x,y]=COURTYARD.marks.guide,m=new THREE.MeshBasicM
   for(let k=0;k<8;k++){const q=new THREE.Mesh(new THREE.PlaneGeometry(.05,.22).rotateX(-Math.PI/2),m);q.position.set(Math.cos(k*Math.PI/4)*1.04,0,Math.sin(k*Math.PI/4)*1.04);q.rotation.y=Math.PI/2-k*Math.PI/4;g.add(q)}
   scene.add(g);return{g,x,y}}
 function showGuideRing(on){if(!guideRing){if(!on)return;guideRing=makeGuideRing()}guideRing.g.visible=on;if(on)guideRing.g.position.set(guideRing.x+.5,gh(guideRing.x,guideRing.y)+.07,guideRing.y+.5)}
-let deedPin=null;
-function setPin(p,show){deedPin=p;beacon.visible=!!p;if(!p)return worldMap.clear();
-  beacon.position.set(p.x+.5,gh(p.x,p.y),p.y+.5);
+let deedPin=null,wardPin=null;
+/* the quest pin and the contract pin stand side by side; each is put away on its own */
+function setPin(p,show){if(p?.warden)wardPin=p;else deedPin=p;
+  for(const[b,at]of[[beacon,deedPin],[wardBeacon,wardPin]]){b.visible=!!at;if(at)b.position.set(at.x+.5,gh(at.x,at.y),at.y+.5)}
+  if(!p){const left=deedPin||wardPin;return left?worldMap.mark(left.x,left.y,left.label):worldMap.clear()}
   if(show){document.querySelector('#tabs [data-t=map]').click();worldMap.show(p.x,p.y,p.label)}else worldMap.mark(p.x,p.y,p.label)}
 const worldMap=makeWorldMap({url:mapUrl,world:WG,where:()=>[P.x+.5,P.y+.5],target:()=>storyTgt});
 function mountMap(){if($('wmap'))worldMap.mount($('wmap'),{in:$('mzi'),out:$('mzo'),me:$('mme')})}
@@ -1156,7 +1167,7 @@ function onlineGoal(){const q=srvQuests&&srvQuests.story;if(!q||q.done||q.court)
   const step=GD.quests.find(x=>x.name===q.name)?.steps[q.past.length];
   const key=[q.past.length,P.x>>5,P.y>>5,L('fishing'),L('cooking'),S.inv.map(x=>x?x.id+x.n:'').join(),S.bank.length,beltUI.items().length].join('|');
   if(key!==goalKey){goalKey=key;goalNow=storyGoal(step)}return goalNow}
-function storyTick(){if(NET.online){const g=onlineGoal();storyTgt=g.at;const el=$('track').querySelector('.story-how');if(el&&el.textContent!==g.hint)track();return}const s=ST();if(!s||s.end){storyTgt=null;return}if((s.have&&count(s.have[0])>=s.have[1])||(s.cond&&s.cond()))return advance();
+function storyTick(){deedsUI.tick();if(NET.online){const g=onlineGoal();storyTgt=g.at;const el=$('track').querySelector('.story-how');if(el&&el.textContent!==g.hint)track();return}const s=ST();if(!s||s.end){storyTgt=null;return}if((s.have&&count(s.have[0])>=s.have[1])||(s.cond&&s.cond()))return advance();
   storyTgt=s.to?s.to():s.talk?npcPos(s.talk,s.home):null}
 function storyTalk(o){if(NET.online&&srvQuests)return false;const s=ST();if(!s||!s.talk||s.talk!==o.k||(s.home&&o.home!==s.home))return false;const lines=s.say();let i=0;
   const show=()=>dialog(`<h2>${esc(npcName(o))}</h2><p>${esc(lines[i])}</p><div class="row"><button id="nx" class="sel">${i<lines.length-1?'Continue':'Done'}</button></div>`,()=>{$('nx').onclick=()=>{if(++i<lines.length)show();else{closeDlg();s.act&&s.act();advance()}}});show();return true}
@@ -1315,8 +1326,9 @@ Object.assign(sun.shadow.camera,{left:-15,right:15,top:15,bottom:-15,near:1,far:
 renderer.shadowMap.autoUpdate=false; /* we decide when the shadow map is worth redrawing */
 const fireLight=new THREE.PointLight(lin(0xff8a3a),0,9,2);scene.add(fireLight);
 /* the pinned quest step: a pale column of light standing on the spot */
-const beacon=new THREE.Group();beacon.visible=false;scene.add(beacon);
-for(const[r,o]of[[.34,.2],[.12,.5]]){const c=new THREE.Mesh(new THREE.CylinderGeometry(r,r,14,12,1,true),new THREE.MeshBasicMaterial({color:lin(0x8fd3ff),transparent:true,opacity:o,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false}));c.position.y=7;beacon.add(c)}
+const beaconOf=colour=>{const g=new THREE.Group();g.visible=false;scene.add(g);
+  for(const[r,o]of[[.34,.2],[.12,.5]]){const c=new THREE.Mesh(new THREE.CylinderGeometry(r,r,14,12,1,true),new THREE.MeshBasicMaterial({color:lin(colour),transparent:true,opacity:o,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false}));c.position.y=7;g.add(c)}return g};
+const beacon=beaconOf(0x8fd3ff),wardBeacon=beaconOf(0xff9a5a);
 const lantern=new THREE.PointLight(lin(0xffc890),0,10,1.6);scene.add(lantern);
 const weather=makeWeather(THREE,{view:$('view')});scene.add(weather.group); /* the player's own pool of light, so night is never a black screen */
 
@@ -2344,7 +2356,8 @@ const motes=new THREE.Points(new THREE.BufferGeometry(),new THREE.PointsMaterial
 
 
 /* Projectiles from the server's shots packet. */
-const projectiles=[],spells=makeSpells(scene);
+const projectiles=[],spells=makeSpells(scene),whipFx=makeWhipFx(scene);
+let holdShots=false; /* pictures only: a shot is held half way */
 /* ---------- emotes (emotes/) ---------- */
 let tabBefore='pack';
 const emoteFig=key=>key==='me'?pl:remotes.get(key)?.f;
@@ -2385,6 +2398,12 @@ function whipStrike(fromId,toKind,toId){
   const {land}=strikeTiming(1,fromId,toKind,toId),kind=f.whip.kind;
   if(Math.hypot(a.x-P.x,a.y-P.y)<14)SFX.crack(land/1000);
   if((kind==='riftfang'||kind==='stormrune')&&Q!==QT.low&&!calmQuery?.matches)spells.hit('sweep_'+kind,hitPoint(a,b,_hit),performance.now()+land-70,Math.atan2(b.x-a.x,b.y-a.y))}
+/* A whip's special, let loose as the lash arrives. */
+function whipSpecial({kind,by,npc,also}){
+  const a=shotPos(1,by),b=shotPos(0,npc);if(!a||!b)return;
+  const chest=(p,h)=>new THREE.Vector3(p.x+.5,gh(p.x,p.y)+h,p.y+.5);
+  whipFx.play(kind,chest(a,1.1),chest(b,b.h+.25),also.map(sid=>shotPos(0,sid)).filter(Boolean).map(o=>chest(o,o.h+.2)),
+    performance.now()+strikeTiming(1,by,0,npc).land-90,Q===QT.low||!!calmQuery?.matches)}
 function strikeTiming(fromKind,fromId,toKind,toId){
   const a=shotPos(fromKind,fromId),b=shotPos(toKind,toId);
   if(fromKind!==1){const m=srvMons.get(fromId),d=m&&GD.npcs.find(n=>(SRVK[n.key]||n.key)===m.k),style=d?.attackStyle||'melee';
@@ -2401,8 +2420,9 @@ function spawnShot(fromKind,fromId,toKind,toId,look){
   const g=new THREE.Group();
   const from=new THREE.Vector3(a.x+.5,gh(a.x,a.y)+a.h,a.y+.5);
   /* an archer's shot leaves from the bow itself and wears its tier */
-  const missile=look==='arrow'||look==='bolt';let tier=1;
+  const missile=look==='arrow'||look==='bolt';let tier=1,blade=null;
   if(missile&&fromKind===1){const eq=fromId===myId?S.eq8:remotes.get(fromId)?.eq,held=eq?.[0]&&ensureItem(eq[0]).look;
+    if(held?.family==='metal')blade=thrownGeo(held.piece,held.tier); /* a knife or dart is what flies */
     if(held?.family==='wood'){tier=held.tier||1;const m=muzzle([0,0,0],held.piece,Math.atan2(b.x-a.x,b.y-a.y));from.set(a.x+.5+m[0],gh(a.x,a.y)+m[1],a.y+.5+m[2])}}
   const to=hitPoint(a,b,new THREE.Vector3());
   const timing=strikeTiming(fromKind,fromId,toKind,toId);
@@ -2410,14 +2430,16 @@ function spawnShot(fromKind,fromId,toKind,toId,look){
   if(!missile){ /* a spell leaves the head of the caster's staff as the thrust lands */
     const f=fromKind===1?(fromId===myId?pl:remotes.get(fromId)?.f):null,staff=f?.weapon?.userData.staff?f.weapon:null;
     spells.cast(look,from,to,performance.now(),staff?timing.release||0:0,staff,timing.flight);return}
-  g.add(new THREE.Mesh(shotGeo(look,tier),modelMat())); /* shared geometry: never disposed */
-  g.position.copy(from);g.lookAt(to);scene.add(g);
-  projectiles.push({g,from,to,t0:performance.now(),dur:timing.flight||flightMs(a,b),look});
+  const m=new THREE.Mesh(blade||shotGeo(look,tier),modelMat()); /* shared geometry: never disposed (a thrown blade's is made per throw) */
+  if(blade){m.rotation.x=Math.PI/2;m.scale.setScalar(1.5)}
+  g.add(m);g.position.copy(from);g.lookAt(to);scene.add(g);
+  projectiles.push({g,from,to,t0:performance.now(),dur:timing.flight||flightMs(a,b),look,blade:blade?m:null,tumble:blade&&/^knife/.test(ensureItem((fromId===myId?S.eq8:remotes.get(fromId).eq)[0]).look.piece)});
 }
 function updateProjectiles(now){
-  spells.update(now);
-  for(let i=projectiles.length-1;i>=0;i--){const p=projectiles[i],k=(now-p.t0)/p.dur;
-    if(k>=1){scene.remove(p.g);projectiles.splice(i,1);continue}
+  spells.update(now);whipFx.update(now);
+  for(let i=projectiles.length-1;i>=0;i--){const p=projectiles[i],k=holdShots&&now-p.t0>0?.55:(now-p.t0)/p.dur;
+    if(k>=1){scene.remove(p.g);p.blade?.geometry.dispose();projectiles.splice(i,1);continue}
+    if(p.tumble)p.blade.rotation.x=Math.PI/2+k*Math.PI*4; /* a knife turns over as it goes */
     p.g.position.lerpVectors(p.from,p.to,k);
     p.g.position.y+=Math.sin(k*Math.PI)*(p.look==='arrow'||p.look==='bolt'?.18:.32);
     if(p.look!=='arrow'&&p.look!=='bolt')p.g.scale.setScalar(1+Math.sin(now/45)*.16);
@@ -2430,7 +2452,7 @@ const horizon=makeHorizon(THREE,{regionAt:(x,y)=>WG.region[clampi(Math.floor(y),
 scene.add(ambient.group,horizon.mesh);
 const sanctAir=makeSanctumAir({scene,hemi,sun,renderer,outdoors:[water,seabed,sky,skyDome,ambient.group,horizon.mesh,weather.group]});
 const warnings=makeWarnings({THREE,scene,height:(x,z)=>hW(x,z)+.04});
-const specUI=makeSpecialButton({host:document.body,onTap:()=>NET.special()});
+const specUI=makeSpecialButton({onTap:()=>NET.special()});
 /* ---------- lighting that follows what is on screen (gfx.js) ---------- */
 const contacts=makeContacts(scene),halos=makeHalos(scene),sparks=makeHalos(scene,32,1.25),reflector=makeReflector(renderer,scene,camera,-.14);
 const girth=new WeakMap(),mistSun=new THREE.Vector3(),mistGlow=new THREE.Color(),_box=new THREE.Box3();
@@ -2468,6 +2490,7 @@ function lighting(now,dt,ex,ey,py){
   for(const m of mons)if(m.near&&!m.dead&&m.r.g.visible){let s=girth.get(m.r.g);
     if(s===undefined){_box.setFromObject(m.r.g);s=clamp(Math.max(_box.max.x-_box.min.x,_box.max.z-_box.min.z)*1.15,.6,4);girth.set(m.r.g,s)}under(m.r.g,s)}
   for(const g of animObjs)if(g.userData.fig&&g.visible&&g.parent.visible)under(g,1.15);
+  for(const s of sentries.list())under(s.g,1.15);
   contacts.end();
   /* glowing eyes and cores throw a little light of their own after dark */
   sparks.begin();
@@ -2702,7 +2725,7 @@ function frame(now){
   reflect();
   if(useComposer()){grade.uniforms.uHurt.value=hurt;composer.render()}else renderer.render(scene,camera);
   renderMs=performance.now()-drawT;
-  markers?.frame(now);updateProjectiles(now);overlay(now,ex,ey,py);drawMini()}
+  markers?.frame(now);updateProjectiles(now);guide(now);sentries.update(P,now);overlay(now,ex,ey,py);drawMini()}
 
 /* the round buttons and the little map lie over the view: a name that would slip under them stops beside them */
 function keepClear([x,y],w,top=10,bottom=10){for(const k of['orbs','mini','compass']){const e=$(k),l=e.offsetLeft-4,t=e.offsetTop-4;if(x+w/2>l&&x-w/2<l+e.offsetWidth+8&&y+bottom>t&&y-top<t+e.offsetHeight+8)x=l-w/2}return[x,y]}
@@ -2723,7 +2746,7 @@ function drawBubble(p,text){og.font='600 12px Manrope,system-ui';const words=tex
   og.fillStyle='#fff';shown.forEach((l,i)=>og.fillText(l,x,y-h/2+11+i*15))}
 function overlay(now,ex,ey,py){og.setTransform(dpr,0,0,dpr,0,0);og.clearRect(0,0,cw,ch);og.textAlign='center';og.textBaseline='middle';
   markLevels(); /* first, so an arrow or its distance lies over a number, never under it */
-  if(!$('intro').classList.contains('open')){if(storyTgt)pointer(now,storyTgt,'#ffd24a','#3a2408','');if(deedPin)pointer(now,[deedPin.x,deedPin.y],'#8fd3ff','#0b2434',deedPin.label)}
+  if(!$('intro').classList.contains('open')){if(storyTgt)pointer(now,storyTgt,'#ffd24a','#3a2408','');if(deedPin)pointer(now,[deedPin.x,deedPin.y],'#8fd3ff','#0b2434',deedPin.label);if(wardPin)pointer(now,[wardPin.x,wardPin.y],'#ff9a5a','#341505',wardPin.label)}
   overlayRest(now,ex,ey,py)}
 /* an arrow over a marked spot, or at the edge of the screen pointing to it, with how far it is */
 function pointer(now,at,fill,edge,label){const[tx,ty]=at,dd=Math.hypot(tx-P.x,ty-P.y);V.set(tx+.5,gh(tx,ty)+2.4+Math.sin(now/250)*.15,ty+.5).project(camera);let sx=(V.x+1)/2*cw,sy=(1-V.y)/2*ch;const floor=$('chat').offsetTop||ch,behind=V.z>1,on=!behind&&sx>20&&sx<cw-20&&sy>20&&sy<floor-20; /* the chat lies over the foot of the view */
@@ -2746,10 +2769,11 @@ function overlayRest(now,ex,ey,py){
   if(myName){const p=proj(ex+.5,py+2.15+(beasts.mounted(myId)?.35:0),ey+.5);if(p)plate(p,myName,cmb(),false,NET.online?myRole:null)}
   if(myBubble){if(now<myBubble.until){const p=proj(ex+.5,py+2.35,ey+.5);if(p)drawBubble(p,myBubble.text)}else myBubble=null}
   og.font='600 12px Manrope,system-ui';
+  for(const s of sentries.list()){if(cheb(s.x,s.y,P.x,P.y)>9)continue;const p=proj(s.x+.5,gh(s.x,s.y)+2,s.y+.5);if(!p)continue;const w=og.measureText('Sentry').width+14;[p[0],p[1]]=keepClear(p,w);og.fillStyle='rgba(10,12,18,.62)';og.beginPath();og.roundRect(p[0]-w/2,p[1]-10,w,20,10);og.fill();og.fillStyle='#f3e7c8';og.fillText('Sentry',p[0],p[1]+1)}
   for(const n of npcList){const mm=millers.find(m=>m.i===n.i);const x=n.i%W,y=(n.i/W)|0;const px=mm?mm.g.position.x-.5:x,py=mm?mm.g.position.z-.5:y;if(cheb(px,py,P.x,P.y)>9)continue;const r=roofAt(x,y);if(r&&r.fade<.5)continue;const p=mm?proj(mm.g.position.x,mm.g.position.y+2,mm.g.position.z):proj(x+.5,gh(x,y)+2,y+.5);if(!p)continue;
     const w=og.measureText(n.name).width+14;[p[0],p[1]]=keepClear(p,w);og.fillStyle='rgba(10,12,18,.62)';og.beginPath();og.roundRect(p[0]-w/2,p[1]-10,w,20,10);og.fill();og.fillStyle='#f3e7c8';og.fillText(n.name,p[0],p[1]+1);const mk=deedsUI.mark(obj[n.i]);if(mk){og.font='800 22px Cinzel,serif';og.lineWidth=4;og.strokeStyle='#1a1006';og.strokeText(mk,p[0],p[1]-23);og.fillStyle='#ffd24a';og.fillText(mk,p[0],p[1]-23);og.font='600 12px Manrope,system-ui'}}
   const bar=(x,y,f)=>{const w=46;og.fillStyle='rgba(8,8,12,.7)';og.beginPath();og.roundRect(x-w/2-1,y-1,w+2,7,3.5);og.fill();og.fillStyle=f>.5?'#4ed06a':f>.25?'#e8c04a':'#e0524a';og.beginPath();og.roundRect(x-w/2,y,Math.max(2,w*f),5,2.5);og.fill()};
-  for(const m of mons){if(m.dead)continue;const d=MD[m.k];if(!(m.ag||m.hp<d.hp))continue;const{x:mx,y:my}=m.walker||m,hh={tallow_drowned:2.05,wick_crawler:1.2,blank_townsman:2.3,ledger_hound:1.5,pumice_scribe:2,erased_shade:2.2,courtyard_rat:.75,cellar_rat:.9,mudling:1.2,thornwolf:1.45,duskbear:2,grub:.95,warden:3.2,sheep:1.15,boar:1.2,weavespider:1.35,basilisk:1.05,rune_moth:1.9,wyvern:2.75,aether_wisp:1.9,shadow_stalker:1.75,wraith:2.45,gloomdrake:3.2,void_beast:2.7,aurelia:3.2,vaelen:3.5,caelor:3.4,solari_zealot:2.15,umbral_zealot:2.15,tempest_zealot:2.15,field_rat:.75,moss_sprite:1.2,crypt_shambler:1.85,quarry_golem:2.1,crag_falcon:2,deepwild_poacher:2.05,sporeling:1.35,bog_leech:.85,bog_horror:2.2,bog_wyrm:2.3,gloomdrake_hatchling:2,pebblecross_wraith:3.5,deepwild_gloomdrake:4.5,void_ravager:4}[m.base??m.k]??BOSS_LOOK[m.k]?.high??1.4;const p=proj(mx+.5,gh(mx,my)+hh,my+.5);if(p)bar(p[0],p[1],m.hp/d.hp)}
+  for(const m of mons){if(m.dead)continue;const d=MD[m.k];if(!(m.ag||m.hp<d.hp||m.cast?.until>now))continue;const{x:mx,y:my}=m.walker||m,hh={tallow_drowned:2.05,wick_crawler:1.2,blank_townsman:2.3,ledger_hound:1.5,pumice_scribe:2,erased_shade:2.2,courtyard_rat:.75,cellar_rat:.9,mudling:1.2,thornwolf:1.45,duskbear:2,grub:.95,warden:3.2,sheep:1.15,boar:1.2,weavespider:1.35,basilisk:1.05,rune_moth:1.9,wyvern:2.75,aether_wisp:1.9,shadow_stalker:1.75,wraith:2.45,gloomdrake:3.2,void_beast:2.7,aurelia:3.2,vaelen:3.5,caelor:3.4,solari_zealot:2.15,umbral_zealot:2.15,tempest_zealot:2.15,field_rat:.75,moss_sprite:1.2,crypt_shambler:1.85,quarry_golem:2.1,crag_falcon:2,deepwild_poacher:2.05,sporeling:1.35,bog_leech:.85,bog_horror:2.2,bog_wyrm:2.3,gloomdrake_hatchling:2,pebblecross_wraith:3.5,deepwild_gloomdrake:4.5,void_ravager:4}[m.base??m.k]??BOSS_LOOK[m.k]?.high??1.4;const p=proj(mx+.5,gh(mx,my)+hh,my+.5);if(p)bar(p[0],p[1],m.hp/d.hp);staggerBars(og,m,p,now)}
   if(now-P.hitT<4000){const p=proj(ex+.5,py+2.05,ey+.5);if(p)bar(p[0],p[1],S.hp/maxHp())}
   for(let i=splats.length-1;i>=0;i--){const s=splats[i],a=(now-s.t)/1000;if(a>1){splats.splice(i,1);continue}if(a<0)continue;const p=proj(s.x+.5,gh(s.x,s.y)+(s.me?1.5:1)+a*.5,s.y+.5);if(!p)continue;
     const sc=a<.12?1+(1-a/.12)*.6:1;og.globalAlpha=a>.7?(1-a)/.3:1;og.font=`800 ${Math.round(20*sc)}px Manrope,system-ui`;og.lineWidth=4;og.strokeStyle='rgba(0,0,0,.75)';const tx=s.d?String(s.d):'miss',x=p[0]+(s.me?-10:10);
@@ -2766,10 +2790,22 @@ let miniX=-1e9,miniY=-1e9;
 function paintMini(){miniX=P.x-MW/2;miniY=P.y-MW/2;const d=miniImg.data;
   for(let j=0;j<MW;j++)for(let i=0;i<MW;i++){const x=miniX+i,y=miniY+j,o=inb(x,y)?obj[id(x,y)]:null,c=!inb(x,y)?OUTC:o&&(o.t==='tree'||o.t==='deadtree')?TREEC:MCR[tl(x,y)],k=(j*MW+i)*4;d[k]=c[0];d[k+1]=c[1];d[k+2]=c[2];d[k+3]=255}
   bg.putImageData(miniImg,0,0)}
+/* what is marked, the one the lit path follows first: your own pin, then the contract, then the story */
+const aims=()=>[deedPin&&[deedPin.x,deedPin.y,'#8fd3ff'],wardPin&&[wardPin.x,wardPin.y,'#ff9a5a'],storyTgt&&[storyTgt[0],storyTgt[1],'#ffd24a']].filter(Boolean);
+const NOPATH='hm_nopath',stillness=matchMedia('(prefers-reduced-motion: reduce)');
+let pathOn=(()=>{try{return localStorage.getItem(NOPATH)!=='1'}catch(e){return true}})();
+const sentries=makeSentries({THREE,world,figure,scene,ground:gh,equip:f=>equipFigure(f,['grey_spear'])});
+const guideLine=makeGuideLine(THREE,scene,{walk:(x,y)=>world.passable(x,y),height:(x,z)=>gh(Math.floor(x),Math.floor(z)),colour:lin(0xffc45a)});
+function guide(now){let t=aims()[0];
+  /* the courtyard is walled: anything beyond it is reached by its gate */
+  if(t&&inCourtyard(COURTYARD,P.x,P.y)&&!inCourtyard(COURTYARD,t[0],t[1]))t=COURTYARD.marks.gate;
+  guideLine.update([P.x,P.y],pathOn&&!$('intro').classList.contains('open')&&t?[t[0],t[1]]:null,now,stillness.matches)}
 function drawMini(){needle.style.transform=`rotate(${yaw}rad)`;mg.clearRect(0,0,80,80);mg.save();mg.beginPath();mg.arc(40,40,40,0,7);mg.clip();mg.translate(40,40);mg.rotate(yaw);mg.scale(2,2);mg.translate(-P.x-.5,-P.y-.5);mg.imageSmoothingEnabled=false;
   if(Math.abs(P.x-miniX-MW/2)>32||Math.abs(P.y-miniY-MW/2)>32)paintMini();mg.drawImage(base,miniX,miniY);
   if(P.y<WG.deepwildY+40){mg.strokeStyle='#c2452e';mg.lineWidth=.7;mg.beginPath();mg.moveTo(P.x-40,WG.deepwildY);mg.lineTo(P.x+40,WG.deepwildY);mg.stroke()}
-  /* a dark-edged diamond: a red speck on grass or road is all but invisible to the colour-blind */mg.fillStyle='#ff6a5c';mg.strokeStyle='#140604';mg.lineWidth=.6;for(const m of mons)if(!m.dead&&m.ag){mg.beginPath();mg.moveTo(m.x+.5,m.y-.6);mg.lineTo(m.x+1.6,m.y+.5);mg.lineTo(m.x+.5,m.y+1.6);mg.lineTo(m.x-.6,m.y+.5);mg.closePath();mg.stroke();mg.fill()}mg.fillStyle='#ffd866';for(const n of npcList)mg.fillRect(n.i%W,(n.i/W)|0,1,1);if(storyTgt){mg.fillStyle='#ffb020';mg.beginPath();mg.arc(storyTgt[0]+.5,storyTgt[1]+.5,1.6,0,7);mg.fill()}if(deedPin){mg.fillStyle='#8fd3ff';mg.beginPath();mg.arc(deedPin.x+.5,deedPin.y+.5,2,0,7);mg.fill()}mg.restore();
+  /* a dark-edged diamond: a red speck on grass or road is all but invisible to the colour-blind */mg.fillStyle='#ff6a5c';mg.strokeStyle='#140604';mg.lineWidth=.6;for(const m of mons)if(!m.dead&&m.ag){mg.beginPath();mg.moveTo(m.x+.5,m.y-.6);mg.lineTo(m.x+1.6,m.y+.5);mg.lineTo(m.x+.5,m.y+1.6);mg.lineTo(m.x-.6,m.y+.5);mg.closePath();mg.stroke();mg.fill()}mg.fillStyle='#ffd866';for(const n of npcList)mg.fillRect(n.i%W,(n.i/W)|0,1,1);if(storyTgt){mg.fillStyle='#ffb020';mg.beginPath();mg.arc(storyTgt[0]+.5,storyTgt[1]+.5,1.6,0,7);mg.fill()}for(const[at,colour]of[[deedPin,'#8fd3ff'],[wardPin,'#ff9a5a']])if(at){mg.fillStyle=colour;mg.beginPath();mg.arc(at.x+.5,at.y+.5,2,0,7);mg.fill()}mg.restore();
+  /* what is off the little map gets a chevron on its rim, pointing the way */
+  for(const[tx,ty,colour]of aims()){const c=chevron(tx-P.x,ty-P.y,yaw,2,33);if(!c)continue;mg.save();mg.translate(40+c.x,40+c.y);mg.rotate(c.angle);mg.beginPath();mg.moveTo(6,0);mg.lineTo(-3,-6);mg.lineTo(-.5,0);mg.lineTo(-3,6);mg.closePath();mg.fillStyle=colour;mg.strokeStyle='#140a04';mg.lineWidth=1.5;mg.stroke();mg.fill();mg.restore()}
   mg.fillStyle='#fff';mg.beginPath();mg.arc(40,40,2.5,0,7);mg.fill()}
 
 /* input: tap to act, drag to orbit, pinch or wheel to zoom */
@@ -2900,10 +2936,10 @@ globalThis.HOLLOWMERE_DEBUG={emotes:()=>emotes.state(),holdEmote:t=>emotes.hold(
   /* what a zone packet does, so tests need not walk to the far north */
   setZone:level=>setZone(level>0,level),
   /* what tapping a person does, wherever they are on the map */
-  speak:(k,home)=>{const m=npcPos(k,home);if(m)interact(m[0],m[1],m[2])},npcAt:(k,home)=>npcPos(k,home)?.slice(0,2),pin:()=>deedPin,inspect:name=>{const r=[...remotes.values()].find(r=>r.name===name);if(r)inspect(r)},walkTo:(x,y)=>walkTo(x,y),deepwildY:()=>WG.deepwildY,pos:()=>[P.x,P.y],online:()=>NET.online,hp:()=>S.hp,mons:()=>mons.map(m=>({k:m.k,x:m.x,y:m.y,hp:m.hp,srv:m.srv||0,dead:m.dead})),attackNearest:k=>{let b=null,bd=1e9;for(const m of mons)if(m.k===k&&m.srv&&!m.dead){const d=Math.max(Math.abs(m.x-P.x),Math.abs(m.y-P.y));if(d<bd){bd=d;b=m}}if(b)doMon(b);return b?b.srv:0},inv:()=>S.inv.filter(Boolean).map(x=>x.id+'x'+x.n),xp:k=>S.sk[k],icon:k=>icon(k),eq8:()=>[...S.eq8],skills:()=>SK.map(s=>s[0]),
+  speak:(k,home)=>{const m=npcPos(k,home);if(m)interact(m[0],m[1],m[2])},npcAt:(k,home)=>npcPos(k,home)?.slice(0,2),pin:()=>deedPin??wardPin,pins:()=>[deedPin,wardPin],path:()=>guideLine.length(),sentries:()=>sentries.list().map(s=>[s.x,s.y]),inspect:name=>{const r=[...remotes.values()].find(r=>r.name===name);if(r)inspect(r)},walkTo:(x,y)=>walkTo(x,y),deepwildY:()=>WG.deepwildY,pos:()=>[P.x,P.y],online:()=>NET.online,hp:()=>S.hp,mons:()=>mons.map(m=>({k:m.k,x:m.x,y:m.y,hp:m.hp,srv:m.srv||0,dead:m.dead})),attackNearest:k=>{let b=null,bd=1e9;for(const m of mons)if(m.k===k&&m.srv&&!m.dead){const d=Math.max(Math.abs(m.x-P.x),Math.abs(m.y-P.y));if(d<bd){bd=d;b=m}}if(b)doMon(b);return b?b.srv:0},inv:()=>S.inv.filter(Boolean).map(x=>x.id+'x'+x.n),xp:k=>S.sk[k],icon:k=>icon(k),eq8:()=>[...S.eq8],skills:()=>SK.map(s=>s[0]),
   /* rings outward, a few hundred paces at most */
   nearest:t=>{let best=-1,bd=1e9;for(let r=0;r<=Math.min(bd,400);r++)for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i+=Math.abs(j)===r?1:2*r||1){const x=P.x+i,y=P.y+j;if(!inb(x,y))continue;const o=obj[id(x,y)];if(o&&o.t===t&&(!o.k||o.k==='ash'||o.k==='oak'||t!=='tree')){const d=Math.abs(i)+Math.abs(j);if(d<bd){bd=d;best=id(x,y)}}}return best},
-  magic:()=>magicUI.state,foe:()=>[...srvMons.values()].filter(m=>!m.dead).sort((a,b)=>Math.hypot(a.x-P.x,a.y-P.y)-Math.hypot(b.x-P.x,b.y-P.y))[0]?.srv,revel:()=>revel.debug(),fair:()=>fair.debug(),fairNet:(a,o)=>NET.fair(a,o),fairJournal:()=>fair.journal(),use:i=>interact(i%W,(i/W)|0,obj[i]),warnings:()=>warnings.count(),
+  magic:()=>magicUI.state,foe:()=>[...srvMons.values()].filter(m=>!m.dead).sort((a,b)=>Math.hypot(a.x-P.x,a.y-P.y)-Math.hypot(b.x-P.x,b.y-P.y))[0]?.srv,revel:()=>revel.debug(),fair:()=>fair.debug(),fairNet:(a,o)=>NET.fair(a,o),fairJournal:()=>fair.journal(),use:i=>interact(i%W,(i/W)|0,obj[i]),warnings:()=>warnings.count(),holdShots:on=>{holdShots=on},shotsUp:()=>projectiles.length,reading:()=>mons.filter(m=>!m.dead&&(m.cast||m.poise)).map(m=>({k:m.k,cast:!!m.cast&&m.cast.until>performance.now(),broken:!!m.poise&&m.poise.broken>performance.now(),name:m.cast&&m.cast.until>performance.now()?m.cast.name:''})),
   fightNearest:()=>{let best=null,bd=1e9;for(const m of mons){const d=cheb(P.x,P.y,m.x,m.y);if(!m.dead&&d<bd){bd=d;best=m}}if(best)doMon(best);return best?.k}};
 /* Dev-only camera rig for e2e/shots.mjs. Vite strips this whole block from the production build. */
 if(import.meta.env.DEV){
@@ -3143,9 +3179,11 @@ function onGame(p){
   if(p.t==='travel'){travel={seen:p.seen,until:Date.now()+p.ms};render();return}
   if(p.t==='zone'){setZone(p.danger,p.level);render();return}
   if(p.t==='mode'){S.mode=p.mode;render();return}
-  if(p.t==='warn'){warnings.add(p.npc,p.tiles,p.ticks*600);SFX.warn();bossUntil=performance.now()+12000;const m=srvMons.get(p.npc);if(m)m.windUntil=performance.now()+p.ticks*600;return}
+  if(p.t==='warn'){warnings.add(p.npc,p.tiles,p.ticks*600);SFX.warn();bossUntil=performance.now()+12000;const m=srvMons.get(p.npc);if(m){m.windUntil=performance.now()+p.ticks*600;if(p.name)m.cast={name:p.name,from:performance.now(),until:m.windUntil}}return}
   if(p.t==='sanctum'){const before=new Set(sanctLit);sanctLit.clear();for(const i of p.lit)sanctLit.add(i);for(const i of new Set([...before,...sanctLit])){const g=objMesh.get(i);if(g?.userData.ward)for(const f of g.userData.ward)f.visible=sanctLit.has(i)}return}
   if(p.t==='spec'){specUI.set(p);return}
+  if(p.t==='specfx'){whipSpecial(p);return}
+  if(p.t==='poise'){const now=performance.now();for(const[sid,left,max,ticks]of p.list){const m=srvMons.get(sid);if(!m)continue;m.poise={left,max,at:now,broken:ticks?now+ticks*600:0};if(ticks){m.cast=null;m.windUntil=0}}return}
   if(p.t==='npcs'){for(const[sid,k,x,y,hp]of p.add)srvMonAdd(sid,k,x,y,hp);for(const[sid,x,y]of p.move){const m=srvMons.get(sid);if(m){m.px=m.x;m.py=m.y;m.x=x;m.y=y;movedNow.add(m)}}for(const sid of p.gone)srvMonGone(sid);return}
   if(p.t==='swings'){const now=performance.now();landing.clear();for(const[ak,aid,tk,tid]of p.list){
     const on=tk+':'+tid;if(!landing.has(on))landing.set(on,[]);landing.get(on).push({...strikeTiming(ak,aid,tk,tid),from:[ak,aid]});
@@ -3190,6 +3228,7 @@ function onGame(p){
   else if(p.t==='patches'){patchState=new Map(p.list.map(([i,c,pa,ra])=>[i,{crop:c,plantedAt:pa,readyAt:ra}]));paintPatches()}
   else if(p.t==='skills'){for(const k in p.xp)S.sk[k]=p.xp[k];S.hp=p.hp;render()}
   else if(p.t==='xp'){S.sk[p.skill]=p.total;if(p.gained<=0){render();return}skillGuide?.gain(p.skill,p.gained);const d=document.createElement('div');d.textContent=`+${p.gained} ${SKN[p.skill]||p.skill}`;$('xpd').appendChild(d);setTimeout(()=>d.remove(),1600);render()}
+  else if(p.t==='sentry'){sentries.halt(p.x,p.y,P,performance.now());return}
   else if(p.t==='msg'){if(p.kind==='bad')SFX.error();if(p.text.startsWith('Achievement unlocked'))SFX.ach();else if(/^Your \w+ level is now/.test(p.text))SFX.level();else if(p.text.startsWith('You buy')||p.text.startsWith('You sell'))SFX.coin();else if(p.text.startsWith('Discovered '))SFX.level();msg(p.text,p.kind==='level'?'lv':p.kind==='game'?'':p.kind)}
   else if(p.t==='objects'){for(const[i,st]of p.changes)objState(i,st);syncObjs()}
   else if(p.t==='clevel'){const r=remotes.get(p.id);if(r)r.clvl=p.lvl}
@@ -3235,7 +3274,7 @@ const handlers={game:onGame,
   staff(id,role){if(id===myId){myRole=role||'player';return}const r=remotes.get(id);if(r)r.staff=role},
   chat(from,ch,text,staff){if(ch!=='system'&&muted.has(from.toLowerCase()))return;const pre=ch==='global'?'[World] ':'';msg(`${pre}${from}: ${text}`,'chat',ch!=='system'&&from!==myName?from:'',staff?{role:staff,at:pre.length}:null);if(ch!=='system')setBubble(from,text)},
   error(code,m){if(code==='cannot_move'){P.path=[];P.act=null}msg(m,'bad')},
-  closed(r){lostVeil(r==='reconnecting');if(r!=='reconnecting'){inSession=false;fair.reset();magicUI.reset()}workScene.clear();closeForum();closeReport();watchReports(false);if(r!=='reconnecting'){myRole='player';if(tab==='menu')render()}$('netst').textContent=r==='reconnecting'?'Retrying…':'Offline';$('netst').className=r==='reconnecting'?'wait':'';myBubble=null;const ls=$('lsrv');if(ls){ls.className='srv';ls.querySelector('b').textContent=r==='reconnecting'?'Reconnecting':'Offline'}if(r!=='reconnecting'){$('chatin').hidden=true;for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();goOfflineMons();emotes.reset();beltUI.reset();deedsUI.reset();keptIds.clear();loot.load(null);S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');syncObjs();try{load(JSON.parse(blank));load(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){}render();const why=LOST[r];if(why){closeDlg();msg(why,'bad');loginView('login',why)}}}};
+  closed(r){lostVeil(r==='reconnecting');if(r!=='reconnecting'){inSession=false;fair.reset();magicUI.reset()}workScene.clear();closeForum();closeReport();watchReports(false);if(r!=='reconnecting')staffPanel.close();if(r!=='reconnecting'){myRole='player';if(tab==='menu')render()}$('netst').textContent=r==='reconnecting'?'Retrying…':'Offline';$('netst').className=r==='reconnecting'?'wait':'';myBubble=null;const ls=$('lsrv');if(ls){ls.className='srv';ls.querySelector('b').textContent=r==='reconnecting'?'Reconnecting':'Offline'}if(r!=='reconnecting'){$('chatin').hidden=true;for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();goOfflineMons();emotes.reset();beltUI.reset();deedsUI.reset();keptIds.clear();loot.load(null);S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');syncObjs();try{load(JSON.parse(blank));load(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){}render();const why=LOST[r];if(why){closeDlg();msg(why,'bad');loginView('login',why)}}}};
 /* Said on the start screen, so that a lost session can never be mistaken for the game going on. */
 const LOST={logged_in_elsewhere:'You logged in somewhere else, so this screen was signed out.',kicked_by_staff:'Staff have disconnected you. You can log in again unless your account is banned.',session_expired:'Your session has ended. Log in again to carry on.'};
 /* While the connection is being found again nothing can be done, so nothing is let through to the game. */
@@ -3243,7 +3282,7 @@ function lostVeil(on){let v=$('lost');if(!v){if(!on)return;v=document.createElem
 /* Muting is this device's own choice: a muted player's chat and speech bubbles are simply not shown here. */
 const muted=new Set((()=>{try{return JSON.parse(localStorage.getItem('wyrdmere.muted')||'[]')}catch(e){return[]}})());
 function setMute(name,on){const k=name.toLowerCase();if(on)muted.add(k);else muted.delete(k);try{localStorage.setItem('wyrdmere.muted',JSON.stringify([...muted]))}catch(e){}msg(on?`You will not see chat from ${name} on this device. Type /unmute ${name} to undo it.`:`You will see chat from ${name} again.`,'lv')}
-$('chatin').addEventListener('keydown',e=>{if(e.key!=='Enter')return;const v=e.target.value.trim();if(!v)return;if(v==='/give'&&NET.online&&myRole==='admin'){e.target.value='';staffPanel.give();return}const m=/^\/(un)?mute\s+(\S+)$/i.exec(v);if(m){setMute(m[2],!m[1]);e.target.value='';return}if(emotes.command(v)){e.target.value='';e.target.blur();return}const g=v.startsWith('/g ');NET.chat(g?v.slice(3):v,g?'global':'local');e.target.value=''});
+$('chatin').addEventListener('keydown',e=>{if(e.key!=='Enter')return;const v=e.target.value.trim();if(!v)return;if(v==='/give'&&NET.online&&myRole==='admin'){e.preventDefault()/* or this Enter presses the panel's Close button */;e.target.value='';e.target.blur();staffPanel.open(`player-${myId}`);return}const m=/^\/(un)?mute\s+(\S+)$/i.exec(v);if(m){setMute(m[2],!m[1]);e.target.value='';return}if(emotes.command(v)){e.target.value='';e.target.blur();return}const g=v.startsWith('/g ');NET.chat(g?v.slice(3):v,g?'global':'local');e.target.value=''});
 function closeLogin(){$('login').classList.remove('open')}
 function openNews(){dialog(`<h2>Wyrdmere News</h2><p><b style="color:var(--gold)">Wyrdmere is live.</b> The realm is open: create an account, confirm your email, and your character saves on the server — log in on any device and carry on where you left off.</p><p><b>The great widening.</b> The realm is many times larger, with the same towns and villages spread across it, so everyone wakes in Hollowmere. Your items, bank and levels are safe, and anything you had growing is back in your bank as seed.</p><p><b>The Deepwild lies north.</b> Skull signs mark the line. Past it other players can attack you, and it grows deadlier the further you go.</p><p class="muted">Also new: every weapon and suit of armour redrawn, two-handed fighting, furnished buildings, new woods and wilds, pictures of the real items in your pack, and a Report button for players and posts.</p>`,null)}
 const lnb=$('lnews');if(lnb)lnb.onclick=()=>openNews();

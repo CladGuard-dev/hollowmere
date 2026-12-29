@@ -1,6 +1,6 @@
-/* The Relicblade's special attack button: stands clear of the thumb's side of the screen. */
-#specbtn { position: fixed; right: 10px; top: 46%; z-index: 6; width: 132px; min-height: 52px; padding: 7px 10px; overflow: hidden;
-  border: 1px solid #6a5a3c; border-radius: 8px; background: rgba(14, 10, 8, .86); color: #f0e2c0; font: 700 13px Manrope, system-ui, sans-serif;
+/* The special attack button of a Relicblade or whip: in the combat tab, under the weapon. */
+#specbtn { position: relative; width: 100%; min-height: 56px; margin-top: 8px; padding: 8px 10px 11px; overflow: hidden;
+  border: 1px solid #6a5a3c; border-radius: 8px; background: rgba(14, 10, 8, .86); color: #f0e2c0; font: 700 14px Manrope, system-ui, sans-serif;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer; touch-action: manipulation; }
 #specbtn[hidden] { display: none; }
 #specbtn span { position: relative; z-index: 1; pointer-events: none; }
@@ -8,8 +8,10 @@
 #specbtn[data-god="sun"] .specfill { background: #e8901a; }
 #specbtn[data-god="shadow"] .specfill { background: #8a3cf0; }
 #specbtn[data-god="storm"] .specfill { background: #3aa8ff; }
+#specbtn[data-god="bonespine"] .specfill { background: #d8ceb2; }
+#specbtn[data-god="blightthorn"] .specfill { background: #7fa832; }
+#specbtn[data-god="riftfang"] .specfill { background: #3fc8c0; }
+#specbtn[data-god="stormrune"] .specfill { background: #f0c058; }
 #specbtn.armed { border-color: #ffd870; box-shadow: 0 0 0 2px #ffd870, 0 0 18px rgba(255, 180, 60, .55); }
 #specbtn.spent { color: #8a8070; }
-#specbtn .specpct { font-size: 11px; font-weight: 600; opacity: .8; }
-/* a phone: up under the round buttons, clear of the chat */
-@media (max-width: 700px) { #specbtn { top: 176px; width: 112px; min-height: 46px; font-size: 12px; } }
+#specbtn .specpct, #specbtn .specdesc { font-size: 11px; font-weight: 600; opacity: .8; }

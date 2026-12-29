@@ -323,3 +323,59 @@ for (const [tool, a, b] of BELT_TOOLS) recipes.push({ key: `make_${tool}`, skill
 
 export const gearItems = items;
 export const gearRecipes = recipes;
+
+/* ---------- thrown weapons and the three great bows (living world Phase 2) ---------- */
+
+// Knives and darts are one-handed, so a shield or lantern stays on the other arm. A stack of them is its own
+// ammunition: one is in the hand, the rest in the pack, and three in five come back after a throw.
+export const THROWN = [
+  { k: 'knife', plural: 'knives', name: 'throwing knives', speed: 3, range: 5, acc: 0.95, str: 1.05 },
+  { k: 'dart', plural: 'darts', name: 'throwing darts', speed: 2, range: 4, acc: 0.9, str: 0.9 },
+] as const;
+const thrownStats = (t: (typeof THROWN)[number], step: number) => ({
+  rangedAccuracy: st(BASELINE.shortbow.rangedAccuracy * t.acc, step),
+  // a bow has its arrow's strength to add; a thrown blade has only its own
+  rangedStrength: st((BASELINE.shortbow.rangedStrength + 5) * t.str, step),
+  range: t.range, speedTicks: t.speed, weaponType: t.k,
+});
+METALS.forEach((m, i) => {
+  const n = i + 1, lv = TIER_LEVELS[i]!, bar = `${m.k}_bar`;
+  const each = Math.max(r(7, n), Math.ceil(BALANCE.forgeMarkup * items.find((x) => x.key === bar)!.value! / 15));
+  for (const t of THROWN) {
+    const key = `${m.k}_${t.plural}`;
+    items.push({ key, name: `${m.name} ${t.name}`, value: each, stackable: true, look: { family: 'metal', material: m.k, tier: n, piece: t.k }, equip: { slot: 'weapon', style: 'ranged', requires: [{ skill: 'ranged', level: lv }], ...thrownStats(t, n) } });
+    recipes.push({ key: `forge_${key}`, skill: 'smithing', station: 'anvil', level: makeLevel(lv, t.k === 'dart' ? 0 : 1), xp: xpFor(1, lv), inputs: [{ item: bar, qty: 1 }], output: { item: key, qty: 15 }, tool: 'hammer' });
+  }
+});
+// The three finer kinds, each a plain stack worked up with an element's shard.
+for (const v of [
+  { key: 'gale_feather_darts', name: 'Gale-feather darts', t: THROWN[1], from: 'goldplate_darts', metal: 6, level: 60, step: 7, shard: 'gale_shard', make: 55 },
+  { key: 'cinder_edge_knives', name: 'Cinder-edge knives', t: THROWN[0], from: 'voidalloy_knives', metal: 8, level: 75, step: 8, shard: 'ember_shard', make: 77 },
+  { key: 'aether_needle_darts', name: 'Aether-needle darts', t: THROWN[1], from: 'voidalloy_darts', metal: 8, level: 90, step: 9, shard: 'astral_shard', make: 88 },
+] as const) {
+  const value = items.find((x) => x.key === v.from)!.value! + 60;
+  items.push({ key: v.key, name: v.name, value, stackable: true, look: { family: 'metal', material: METALS[v.metal - 1]!.k, tier: v.metal, piece: `${v.t.k}_fine` }, equip: { slot: 'weapon', style: 'ranged', requires: [{ skill: 'ranged', level: v.level }], ...thrownStats(v.t, v.step) } });
+  recipes.push({ key: `fletch_${v.key}`, skill: 'fletching', station: 'pack', level: v.make, xp: xpFor(4, v.level), inputs: [{ item: v.from, qty: 30 }, { item: v.shard, qty: 1 }], output: { item: v.key, qty: 30 }, tool: 'knife' });
+}
+
+// The three great bows. Each needs one part that only the hardest creatures carry, as the whips do.
+export const GREAT_BOWS = [
+  { key: 'gale_string_longbow', name: 'Gale-String Longbow', piece: 'longbow', great: 'gale', level: 60, step: 7, acc: 1.15, str: 1.25, speed: 4, range: 9, two: true, value: 14000,
+    part: null, make: { deed: 'T24', skill: 'fletching', station: 'pack', tool: 'knife', level: 55, xp: 1800, inputs: [['ghostwood_logs', 8], ['goldplate_bar', 2], ['gale_shard', 6], ['sigil_blank', 2]] } },
+  { key: 'cinder_coil_crossbow', name: 'Cinder-Coil Crossbow', piece: 'crossbow', great: 'cinder', level: 75, step: 8, acc: 1.2, str: 1.35, speed: 5, range: 7, two: false, value: 45000,
+    part: { key: 'molten_crank', name: 'Molten crank', value: 3000 }, make: { deed: 'S10', skill: 'smithing', station: 'anvil', tool: 'hammer', level: 70, xp: 4000, inputs: [['gloomstone_bar', 8], ['starwood_logs', 4], ['ember_shard', 8]] } },
+  { key: 'aether_vane_arbalest', name: 'Aether-Vane Arbalest', piece: 'crossbow', great: 'aether', level: 90, step: 9, acc: 1.3, str: 1.6, speed: 5, range: 9, two: true, value: 150000,
+    part: { key: 'sanctum_tension_core', name: 'Sanctum tension core', value: 15000 }, make: { deed: 'S08', also: 'S18', skill: 'fletching', station: 'pack', tool: 'knife', level: 82, xp: 8000, inputs: [['celestial_logs', 8], ['voidalloy_bar', 6], ['astral_shard', 6]] } },
+] as const;
+for (const b of GREAT_BOWS) {
+  const tier = Math.min(8, b.step);
+  items.push({
+    key: b.key, name: b.name, value: b.value,
+    look: { family: 'wood', material: WOODS[tier - 1]!.k, tier, piece: b.piece, great: b.great },
+    equip: { slot: 'weapon', style: 'ranged', requires: [{ skill: 'ranged', level: b.level }], rangedAccuracy: st(BASELINE.shortbow.rangedAccuracy * b.acc, b.step), rangedStrength: st(BASELINE.shortbow.rangedStrength * b.str, b.step), range: b.range, speedTicks: b.speed, weaponType: b.piece, twoHanded: b.two },
+  });
+  const { inputs, ...make } = b.make;
+  const parts: [string, number][] = [...inputs.map(([item, qty]) => [item, qty] as [string, number]), ...(b.part ? [[b.part.key, 1] as [string, number]] : [])];
+  if (b.part) items.push({ key: b.part.key, name: b.part.name, value: b.part.value, look: { family: 'metal', material: METALS[tier - 1]!.k, tier, piece: 'bar' } });
+  recipes.push({ key: `${b.make.skill === 'fletching' ? 'fletch' : 'forge'}_${b.key}`, ...make, inputs: parts.map(([item, qty]) => ({ item, qty })), output: { item: b.key, qty: 1 } });
+}

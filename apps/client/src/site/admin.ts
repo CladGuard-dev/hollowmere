@@ -3,12 +3,13 @@
  * Nothing here is trusted: the server asks who you are, and what your rank allows, on every request.
  */
 import { openStaffReports } from '../staff-reports.js';
-import { $, api, esc, logOut, problem, ready, session, setSession, when } from './api.js';
+import { $, api, esc, host, logOut, problem, ready, session, setSession, when } from './api.js';
+import { toolsFor } from './admin-tools.js';
 
 interface Line { text: string; count: number }
 interface Overview { role: string; db: boolean; redis: boolean; version: string | null; online: number; wanderers?: number; peak: number; newAccounts: number; openReports: number; slowTicks: number; tickP95: number; errors?: Line[]; crashes?: Line[]; restarts?: number; lookalikes?: { accountId: number; name: string }[] }
 interface Row { accountId: number; name: string; role: string; online: boolean; level: number | null; where: string | null; lastSeen: string | null; bannedUntil: string | null }
-interface Player extends Row { email?: string; joined: string; verified: boolean; mode: string | null; canAct: boolean; reports: number; skills: Record<string, number>; mutedUntil: string | null; items?: { key: string; name: string; qty: number }[]; history: { at: string; by: string; text: string; undo?: { item: string; qty: number } }[] }
+interface Player extends Row { email?: string; joined: string; verified: boolean; mode: string | null; canAct: boolean; reports: number; skills: Record<string, number>; mutedUntil: string | null; history: { at: string; by: string; text: string; undo?: { item: string; qty: number } }[] }
 interface Names { items: { key: string; name: string }[]; skills: { id: string; name: string }[] }
 
 const main = $('main');
@@ -173,7 +174,7 @@ async function one(mine: number, id: number) {
     ${talk}
     ${move}
     ${remove}
-    ${admin ? `<h3>Their things</h3><div class="grid"><button id="give">Give item…</button><button id="take">Take item…</button><button id="level" class="wide">Set level…</button></div>` : ''}
+    ${admin ? `<h3>Their things</h3><div class="grid">${toolsFor(role, 'player').map((t) => `<a class="btn" href="#${t.id}-${id}">${esc(t.label)}</a>`).join('')}<button id="give">Give item…</button><button id="level">Set level…</button></div>` : ''}
     <h3>History</h3>${p.history.length ? p.history.map((h, i) => card(h.text, `${when(h.at)}, by ${h.by}`) + (h.undo && admin ? `<button class="undo" data-undo="${i}">Give back</button>` : '')).join('') : '<p class="dim">Nothing yet.</p>'}`;
 
   /** Says what happened and draws the player again. */
@@ -221,7 +222,7 @@ async function one(mine: number, id: number) {
     await done(to === 'moderator' ? `${p.name} is now a moderator.` : `${p.name} is no longer a moderator.`);
   });
 
-  const moveTo = async (to: 'me' | 'them' | 'home', said: string) => { await send('/admin/move', { accountId: id, to }); await done(said); };
+  const moveTo = async (to: 'me' | 'them' | 'home', said: string) => { await send('/admin/move', { accountId: id, to }); await done(said); if (to === 'them') host?.close(); };
   const act = (bid: string, to: 'me' | 'them' | 'home', said: string) => {
     const b = button(bid);
     if (b) twice(b, 'Tap again to move', () => moveTo(to, said));
@@ -230,29 +231,6 @@ async function one(mine: number, id: number) {
   act('goto', 'them', `You are beside ${p.name}.`);
   act('home', 'home', `${p.name} was sent home.`);
 
-  const takeBack = button('take');
-  if (takeBack) takeBack.onclick = () => {
-    const held = p.items ?? [];
-    ask(held.length ? `<label for="findown">Take which item?</label><input id="findown" type="search" placeholder="Start typing to narrow"><div id="picks" class="picks"></div>` : '<p class="dim">They have nothing to take.</p>');
-    if (!held.length) return;
-    const choose = (key: string) => {
-      const it = held.find((i) => i.key === key)!;
-      ask(`<p><b>${esc(it.name)}</b> <span class="dim">they have ${it.qty}</span></p><label for="qty">How many to take?</label><input id="qty" type="number" inputmode="numeric" min="1" max="${it.qty}" value="1"><button id="seize" class="red">Take</button>`);
-      twice($<HTMLButtonElement>('seize'), 'Tap again to take', async () => {
-        const qty = Number($<HTMLInputElement>('qty').value);
-        if (!Number.isInteger(qty) || qty < 1) return toast('Type how many first.', true);
-        await send('/admin/take', { accountId: id, item: key, qty });
-        await done(`Took ${qty} × ${it.name} from ${p.name}.`);
-      });
-    };
-    const draw = () => {
-      const q = $<HTMLInputElement>('findown').value.trim().toLowerCase();
-      $('picks').innerHTML = held.filter((i) => i.name.toLowerCase().includes(q)).map((i) => `<button data-key="${esc(i.key)}">${esc(i.name)} × ${i.qty}</button>`).join('') || '<p class="dim">They have nothing by that name.</p>';
-      $('picks').querySelectorAll<HTMLButtonElement>('[data-key]').forEach((b) => { b.onclick = () => choose(b.dataset.key!); });
-    };
-    $<HTMLInputElement>('findown').oninput = draw;
-    draw();
-  };
   el.querySelectorAll<HTMLButtonElement>('[data-undo]').forEach((b) => {
     const u = p.history[Number(b.dataset.undo)]!.undo!;
     twice(b, 'Tap again to give it back', async () => { await send('/admin/give', { accountId: id, item: u.item, qty: u.qty }); await done('Given back.'); });
@@ -307,6 +285,95 @@ async function one(mine: number, id: number) {
       await done(`${p.name}: ${names!.skills.find((s) => s.id === skill.value)!.name} is now ${r.level}.`);
     });
   };
+}
+
+/* ---------- One player's things, and their quests. The owner's alone ---------- */
+interface Stack { slot: number; item: string; qty: number; name: string }
+type Stores = Record<'inventory' | 'bank' | 'equipment' | 'mount', Stack[]>;
+const back = (id: number, name: string) => `<a class="back" href="#player-${id}">‹ ${esc(name)}</a>`;
+
+async function bags(mine: number, id: number) {
+  const [p, d] = await Promise.all([get<Player>(`/admin/players/${id}`), get<Stores>(`/admin/players/${id}/stores`)]);
+  if (mine !== screen) return;
+  const places = [['inventory', 'Pack'], ['equipment', 'Wearing'], ['bank', 'Bank'], ['mount', 'Saddlebags']] as const;
+  main.innerHTML = `${back(id, p.name)}<h1>Bag and bank</h1><p class="dim">${esc(p.name)} · ${p.online ? 'online' : 'offline'}. Tap a thing to take it away. Anything offered in a trade, listed on the Exchange or lying on the ground is not shown.</p>
+    <input id="q" type="search" aria-label="Search their things" placeholder="Search their things">
+    <div id="stores"></div>`;
+  const draw = () => {
+    const q = $<HTMLInputElement>('q').value.trim().toLowerCase();
+    $('stores').innerHTML = places.map(([key, title]) => {
+      const list = d[key].filter((s) => s.name.toLowerCase().includes(q));
+      if (key === 'mount' && !d.mount.length) return '';
+      return `<h3>${title} (${d[key].length})</h3>${list.length ? list.map((s) => `<div class="thread"><button class="stack" data-place="${key}" data-slot="${s.slot}"><b>${esc(s.name)}</b><span>× ${s.qty.toLocaleString('en-GB')}</span></button><div class="form"></div></div>`).join('') : `<p class="dim">${d[key].length ? 'Nothing by that name here.' : 'Empty.'}</p>`}`;
+    }).join('');
+    $('stores').querySelectorAll<HTMLButtonElement>('.stack').forEach((b) => {
+      b.onclick = () => {
+        const place = b.dataset.place as keyof Stores, s = d[place].find((x) => x.slot === Number(b.dataset.slot))!, form = b.nextElementSibling as HTMLElement;
+        if (form.innerHTML) { form.innerHTML = ''; return; }
+        $('stores').querySelectorAll('.form').forEach((f) => { f.innerHTML = ''; });
+        form.innerHTML = `<label for="qty">How many to take? They have ${s.qty}.</label><input id="qty" type="number" inputmode="numeric" min="1" max="${s.qty}" value="${s.qty}"><button id="seize" class="red wide">Take from them…</button>`;
+        twice($<HTMLButtonElement>('seize'), 'Tap again to take it', async () => {
+          const qty = Number($<HTMLInputElement>('qty').value);
+          if (!Number.isInteger(qty) || qty < 1 || qty > s.qty) return toast(`Type a number from 1 to ${s.qty}.`, true);
+          try {
+            await send('/admin/stores/take', { accountId: id, container: place, slot: s.slot, item: s.item, qty });
+            toast(`Took ${qty} × ${s.name}.`);
+          } finally {
+            if (mine === screen) { const y = scrollY; await bags(mine, id); scrollTo(0, y); }
+          }
+        });
+      };
+    });
+  };
+  $<HTMLInputElement>('q').oninput = draw;
+  draw();
+}
+
+interface Quest { id: string; name: string; tier: string; renown: number; done: boolean; started: boolean; step: number; of: number; byStaff: boolean }
+interface Quests { renown: number; fromQuests: number; story: { id: string; name: string; done: boolean; step: number; of: number } | null; deeds: Quest[] }
+
+async function quests(mine: number, id: number) {
+  const [p, d] = await Promise.all([get<Player>(`/admin/players/${id}`), get<Quests>(`/admin/players/${id}/quests`)]);
+  if (mine !== screen) return;
+  const extra = d.renown - d.fromQuests;
+  main.innerHTML = `${back(id, p.name)}<h1>Quests and Renown</h1>
+    ${card('Renown', `${d.fromQuests} from quests${extra ? `, ${extra > 0 ? '+' : ''}${extra} by staff` : ''}`, d.renown)}
+    <label for="points">How much Renown to add or take</label><input id="points" type="number" inputmode="numeric" min="1" max="999" value="1">
+    <div class="grid"><button id="more-renown">Add</button><button id="less-renown">Take away</button></div>
+    <h3>Quests</h3><p class="dim">Ticking pays no XP, coins or items. Unticking your tick puts them back where they were. Unticking a quest they finished starts it over, without paying its reward again.</p>
+    <input id="q" type="search" aria-label="Search quests" placeholder="Search quests">
+    <select id="which" aria-label="Which quests to show"><option value="all">All quests</option><option value="done">Complete</option><option value="doing">Started</option><option value="new">Not started</option></select>
+    <div id="quests"></div>`;
+  const redraw = async () => { if (mine !== screen) return; const q = $<HTMLInputElement>('q').value, w = $<HTMLSelectElement>('which').value, y = scrollY; await quests(mine, id); if (mine !== screen) return; $<HTMLInputElement>('q').value = q; $<HTMLSelectElement>('which').value = w; $<HTMLInputElement>('q').dispatchEvent(new Event('input')); scrollTo(0, y); };
+  for (const [bid, sign, ask] of [['more-renown', 1, 'Tap again to add'], ['less-renown', -1, 'Tap again to take it']] as const) {
+    twice($<HTMLButtonElement>(bid), ask, async () => {
+      const n = Number($<HTMLInputElement>('points').value);
+      if (!Number.isInteger(n) || n < 1 || n > 999) return toast('Type a number from 1 to 999.', true);
+      const r = await send<{ from: number; to: number }>('/admin/renown', { accountId: id, change: sign * n });
+      toast(`Renown ${r.from} → ${r.to}.`);
+      await redraw();
+    });
+  }
+  const all = [
+    ...(d.story ? [{ id: d.story.id, name: d.story.name, done: d.story.done, state: d.story.done ? 'done' : 'doing', sub: `Main story · ${d.story.done ? 'complete' : `on step ${d.story.step + 1} of ${d.story.of}`}` }] : []),
+    ...d.deeds.map((x) => ({ id: x.id, name: x.name, done: x.done, state: x.done ? 'done' : x.started ? 'doing' : 'new', sub: `${x.tier} · ${x.renown} Renown · ${x.done ? (x.byStaff ? 'ticked by staff' : 'complete') : x.started ? `on step ${x.step + 1} of ${x.of}` : 'not started'}` })),
+  ];
+  const draw = () => {
+    const q = $<HTMLInputElement>('q').value.trim().toLowerCase(), which = $<HTMLSelectElement>('which').value;
+    const list = all.filter((x) => (which === 'all' || x.state === which) && x.name.toLowerCase().includes(q));
+    $('quests').innerHTML = list.map((x) => `<div class="thread quest"><b>${x.done ? '✓ ' : ''}${esc(x.name)}</b><p class="sub">${esc(x.sub)}</p><button data-quest="${x.id}" class="wide">${x.done ? 'Mark not complete' : 'Mark complete'}</button></div>`).join('') || '<p class="dim">None.</p>';
+    $('quests').querySelectorAll<HTMLButtonElement>('[data-quest]').forEach((b) => {
+      const x = all.find((y) => y.id === b.dataset.quest)!;
+      twice(b, `Tap again: ${x.done ? 'not complete' : 'complete'}`, async () => {
+        await send('/admin/quests/set', { accountId: id, quest: x.id, done: !x.done });
+        toast(`${x.name}: ${x.done ? 'not complete' : 'complete'}.`);
+        await redraw();
+      });
+    });
+  };
+  $<HTMLInputElement>('q').oninput = draw;
+  $<HTMLSelectElement>('which').onchange = draw;
+  draw();
 }
 
 /* ---------- Reports: the same list the game shows staff ---------- */
@@ -484,10 +551,11 @@ function more() {
   main.innerHTML = `<h1>More</h1><p class="sub">Signed in as ${esc(session.name)} (${esc(role)}).</p>
     <h3>The world</h3>${card('Today\'s day work', 'Read what players are told', '›', '', '#errands')}
     <h3>Moderate</h3>${card('Forum threads', 'Lock or delete', '›', '', '#threads')}${role === 'admin' ? card('Staff log', 'Everything staff have done', '›', '', '#log') : ''}
-    <h3>Go to</h3>${card('Play the game', 'The quick staff panel is in the Settings tab', '›', '', '/play')}${card('Forum', 'Read, post and report', '›', '', '/forum')}${card('Server status', 'What players see', '›', '', '/status')}
+    ${host ? '' : `<h3>Go to</h3>${card('Play the game', 'This page is also in the game, in the Settings tab', '›', '', '/play')}${card('Forum', 'Read, post and report', '›', '', '/forum')}${card('Server status', 'What players see', '›', '', '/status')}
     <h3>On your phone</h3><p class="dim">Use your browser's "Add to Home Screen" to open this page like an app.</p>
-    <h3>Account</h3><button id="out">Log out</button>`;
-  $('out').onclick = () => void signOut();
+    <h3>Account</h3><button id="out">Log out</button>`}`;
+  const out = document.getElementById('out');
+  if (out) out.onclick = () => void signOut();
 }
 
 /* ---------- which screen ---------- */
@@ -505,11 +573,13 @@ async function route() {
     }
     $('tabs').hidden = false;
     $('worldtab').hidden = role !== 'admin';
-    const at = tab === 'player' ? 'players' : tab;
+    const at = tab === 'player' || tab === 'things' || tab === 'quests' ? 'players' : tab;
     const lit = at === 'threads' || at === 'log' || at === 'errands' ? 'more' : at;
     document.querySelectorAll('#tabs a').forEach((a) => (a.getAttribute('href') === `#${lit}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
     if (at !== 'players') main.className = '';
-    if (at === 'players') await players(mine, Number(id ?? 0));
+    if (tab === 'things' && role === 'admin') { main.className = ''; await bags(mine, Number(id ?? 0)); }
+    else if (tab === 'quests' && role === 'admin') { main.className = ''; await quests(mine, Number(id ?? 0)); }
+    else if (at === 'players') await players(mine, Number(id ?? 0));
     else if (at === 'chat') await chat(mine);
     else if (at === 'world' && role === 'admin') await world(mine);
     else if (at === 'reports') showReports();
@@ -530,4 +600,5 @@ async function route() {
   }
 }
 addEventListener('hashchange', () => void route());
+if (host) addEventListener('keydown', (e) => { if (e.key === 'Escape') host?.close(); });
 void ready.then(route);
