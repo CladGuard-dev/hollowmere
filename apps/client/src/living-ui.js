@@ -39,22 +39,36 @@ export function makeLiving({ THREE, scene, view, camera, ground, std, addM, Bx, 
 
   /* ----- wagons and ferries ----- */
   const wood = std(0x5a4026, 0.9), dark = std(0x2e2016, 0.95), canvas = std(0x8a7a60, 1), sail = std(0xa89878, 1),
-    iron = std(0x2c2e33, 0.6), hide = std(0x6a4c34, 0.9), red = std(0x4a1612, 0.95), lamp = glow(0xffa850, 2.2);
+    iron = std(0x2c2e33, 0.6), hide = std(0x6e665c, 0.9), red = std(0x4a1612, 0.95), lamp = glow(0xffa850, 2.2);
+  // an open-ended canvas tilt over the bed, seen from both sides
+  const tilt = canvas.clone(); tilt.side = THREE.DoubleSide;
   function wagon(body) {
     const add = (geo, mat, x, y, z) => addM(body, geo, mat, x, y, z);
-    add(Bx(0.9, 0.12, 1.5), wood, 0, 0.55, -0.2);
-    for (const x of [-0.46, 0.46]) add(Bx(0.06, 0.28, 1.5), dark, x, 0.72, -0.2);
-    for (const x of [-0.52, 0.52]) for (const z of [-0.75, 0.3]) { add(Cy(0.3, 0.3, 0.08, 12), dark, x, 0.3, z).rotation.z = Math.PI / 2; add(Cy(0.07, 0.07, 0.12, 8), iron, x, 0.3, z).rotation.z = Math.PI / 2; }
-    add(Cy(0.5, 0.5, 1.1, 10, 1), canvas, 0, 0.9, -0.35).rotation.x = Math.PI / 2;
-    for (const z of [-0.9, -0.35, 0.2]) add(Cy(0.515, 0.515, 0.05, 10), dark, 0, 0.9, z).rotation.x = Math.PI / 2;
-    for (const x of [-0.22, 0.22]) add(Bx(0.04, 0.04, 0.9), dark, x, 0.55, 0.95);
+    add(Bx(1.0, 0.12, 1.7), wood, 0, 0.66, -0.25);
+    for (const x of [-0.52, 0.52]) { add(Bx(0.07, 0.34, 1.7), wood, x, 0.88, -0.25); add(Bx(0.09, 0.06, 1.74), dark, x, 1.07, -0.25); }
+    add(Bx(1.0, 0.34, 0.07), wood, 0, 0.88, -1.07);
+    // spoked wheels, the hind pair the larger
+    for (const x of [-0.62, 0.62]) for (const [z, r] of [[-0.8, 0.46], [0.4, 0.36]]) {
+      add(new THREE.TorusGeometry(r, 0.05, 5, 16), dark, x, r + 0.04, z).rotation.y = Math.PI / 2;
+      for (let k = 0; k < 4; k++) add(Bx(0.04, r * 2, 0.045), wood, x, r + 0.04, z).rotation.x = k * Math.PI / 4;
+      add(Cy(0.08, 0.08, 0.14, 8), iron, x, r + 0.04, z).rotation.z = Math.PI / 2;
+    }
+    // the tilt covers the back of the bed, leaving the load and the driver's board to be seen
+    add(new THREE.CylinderGeometry(0.54, 0.54, 1.05, 12, 1, true, Math.PI / 2, Math.PI), tilt, 0, 1.08, -0.55).rotation.x = Math.PI / 2;
+    for (const z of [-1.07, -0.55, -0.03]) add(new THREE.TorusGeometry(0.55, 0.028, 4, 14, Math.PI), dark, 0, 1.08, z);
+    add(Bx(0.34, 0.3, 0.34), dark, -0.2, 0.87, 0.12); add(Cy(0.17, 0.17, 0.36, 8), wood, 0.24, 0.9, 0.14);
+    add(Bx(0.95, 0.07, 0.24), dark, 0, 1.02, 0.46);
+    for (const x of [-0.24, 0.24]) add(Bx(0.05, 0.05, 1.2), dark, x, 0.72, 1.15);
     // the horse between the shafts
-    add(Bx(0.36, 0.4, 0.8), hide, 0, 0.75, 1.35);
-    for (const x of [-0.13, 0.13]) for (const z of [1.05, 1.65]) add(Bx(0.09, 0.55, 0.09), hide, x, 0.28, z);
-    add(Bx(0.18, 0.5, 0.22), hide, 0, 1.12, 1.74).rotation.x = 0.5;
-    add(Bx(0.2, 0.2, 0.4), hide, 0, 1.36, 1.96);
-    add(Bx(0.4, 0.07, 0.3), red, 0, 0.98, 1.3);
-    add(Bx(0.1, 0.14, 0.1), lamp, 0.5, 1.15, 0.45);
+    add(Bx(0.42, 0.48, 0.95), hide, 0, 0.92, 1.6);
+    for (const x of [-0.15, 0.15]) for (const z of [1.22, 1.98]) { add(Bx(0.11, 0.7, 0.12), hide, x, 0.36, z); add(Bx(0.12, 0.1, 0.15), dark, x, 0.05, z); }
+    add(Bx(0.22, 0.65, 0.28), hide, 0, 1.38, 2.08).rotation.x = 0.55;
+    add(Bx(0.23, 0.24, 0.5), hide, 0, 1.66, 2.36).rotation.x = 0.25;
+    for (const x of [-0.07, 0.07]) add(Bx(0.05, 0.14, 0.05), hide, x, 1.86, 2.22);
+    add(Bx(0.07, 0.5, 0.34), dark, 0, 1.46, 1.96).rotation.x = 0.55;
+    add(Bx(0.1, 0.55, 0.1), dark, 0, 0.82, 1.08).rotation.x = -0.25;
+    add(Bx(0.46, 0.09, 0.34), red, 0, 1.19, 1.55);
+    add(Bx(0.12, 0.16, 0.12), lamp, 0.56, 1.34, 0.45);
   }
   function ship(body) {
     const add = (geo, mat, x, y, z) => addM(body, geo, mat, x, y, z);
