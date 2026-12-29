@@ -2574,6 +2574,8 @@ function poseOwnWork(now,dt,still,striking){
 /* The server does not say what others are doing; one standing idle by a station is taken to be using it. */
 function atStation(x,y){for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const o=inb(x+i,y+j)&&obj[id(x+i,y+j)];if(o&&STATIONS.has(o.t))return true}return false}
 function frame(now){
+  /* asked for first: one fault further down must never stop the screen for good */
+  requestAnimationFrame(frame);
   /* offlineMons means "the server owns the world": it stays set while reconnecting, when nothing local may run */
   /* nor does the offline game run behind the start screen */
   if(!NET.online&&!offlineMons&&now-lastTick>=TICK&&!$('login').classList.contains('open')){if(now-lastTick>TICK*5)lastTick=now;else lastTick+=TICK;tick();syncObjs()}
@@ -2699,7 +2701,7 @@ function frame(now){
   reflect();
   if(useComposer()){grade.uniforms.uHurt.value=hurt;composer.render()}else renderer.render(scene,camera);
   renderMs=performance.now()-drawT;
-  markers?.frame(now);updateProjectiles(now);overlay(now,ex,ey,py);drawMini();requestAnimationFrame(frame)}
+  markers?.frame(now);updateProjectiles(now);overlay(now,ex,ey,py);drawMini()}
 
 /* the round buttons and the little map lie over the view: a name that would slip under them stops beside them */
 function keepClear([x,y],w,top=10,bottom=10){for(const k of['orbs','mini','compass']){const e=$(k),l=e.offsetLeft-4,t=e.offsetTop-4;if(x+w/2>l&&x-w/2<l+e.offsetWidth+8&&y+bottom>t&&y-top<t+e.offsetHeight+8)x=l-w/2}return[x,y]}

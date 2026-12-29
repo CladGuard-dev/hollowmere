@@ -100,7 +100,7 @@ test('a shield goes on the back for two-handed work and comes back after', () =>
   const { works, step } = work(), f = figure({ shield: true });
   works.tell('me', CHOP);
   step(f);
-  assert.equal(f.dressed.at(-1).offhand, undefined);
+  assert.ok(!('offhand' in f.dressed.at(-1)), 'the slot is left out, not left empty');
   works.tell('me', null);
   step(f);
   assert.equal(f.dressed.at(-1), f.wearing);
