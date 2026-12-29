@@ -1,4 +1,5 @@
 // Wyrdmere game client. Ported from the single-file game; networking hooks call into net.ts.
+import { staggerBars } from './stagger.js';
 import './crash-report.js'; // first, so that it also hears the others fail
 import{makeFollower,routeOn}from'./motion.js';
 import{AIM,DOOR_AIM,nearestOnScreen,reachAt}from'./tap-assist.js';
@@ -58,13 +59,14 @@ import { hallModels } from './models/hall.js';
 import { createRevel } from './revel.js';
 import { sanctumZone } from '@hollowmere/world';
 import { makeSFX } from './sfx.js';
-import { makeSanctumArt, makeSanctumAir, makeWarnings, makeSpecialButton } from './sanctum.js';
+import { makeSanctumArt, makeSanctumAir, makeWarnings, makeSpecialButton, specialName } from './sanctum.js';
 import './sanctum.css';
 import { createFair } from './fair.js';
 import { makeMagicUI } from './magic-ui.js';
 import { townProps } from './models/townprops.js';
 import { paints, painter, mute } from './models/paint.js';
 import { weaponGeo, shieldPreview } from './models/gear/index.js';
+import { thrownGeo } from './models/gear/melee.js';
 import { shotGeo } from './models/gear/ranged.js';
 import { rangedEquip, carryRanged, poseShot, muzzle } from './models/gear/bowpose.js';
 import { Whip, poseWhip, CRACK } from './models/gear/whippose.js';
@@ -665,12 +667,12 @@ function render(){hud();magicUI?.refresh();$('ptn').textContent=TABN[tab];
     const styleName=w.style==='ranged'?'Ranged':w.style==='magic'?'Magic':'Melee';
     const info=!S.eq.w?'4-tick punches.':I[S.eq.w].gd?.tool?'A working tool: a poor weapon, but it stays in your hand at your work.':w.wt==='whip'?'Whip: quick, accurate blows with one hand, so a shield can go beside it.':I[S.eq.w].gd?.equip?`${styleName} weapon${w.range>1?`, range ${w.range} tiles`:''}${w.element?`, ${w.element} element`:''}${w.two?', two-handed':''}. ${w.crit?'5% chance of double-damage criticals.':w.pierce?`Pierces ${Math.round(w.pierce*100)}% of defence.`:''}`:(WT[w.wt]?.info||'');
     const mainLv=w.style==='ranged'?L('ranged'):w.style==='magic'?L('magic'):L('strength');
-    const rows=[['Max hit',Math.round((1+Math.floor((mainLv+w.str)/4))*(w.scale||1))],['Accuracy bonus','+'+showStat(w.acc)],['Strength bonus','+'+showStat(w.str)],['Ranged accuracy','+'+showStat(tot.rangedAccuracy)],['Ranged strength','+'+showStat(tot.rangedStrength)],['Magic accuracy','+'+showStat(tot.magicAccuracy)],['Magic damage','+'+showStat(tot.magicDamage)],['Defence bonus','+'+showStat(tot.defence)],['Magic defence','+'+showStat(tot.magicDefence)],['Attack speed',`${w.spd} ticks (${(w.spd*.6).toFixed(1)}s)`],['Range',w.range>1?w.range+' tiles':'Adjacent'],['Special',w.element?`${w.element[0].toUpperCase()+w.element.slice(1)} element`:w.crit?'5% critical hits':w.pierce?`Ignores ${Math.round(w.pierce*100)}% defence`:w.two?'Two-handed':'None']];
+    const rows=[['Max hit',Math.round((1+Math.floor((mainLv+w.str)/4))*(w.scale||1))],['Accuracy bonus','+'+showStat(w.acc)],['Strength bonus','+'+showStat(w.str)],['Ranged accuracy','+'+showStat(tot.rangedAccuracy)],['Ranged strength','+'+showStat(tot.rangedStrength)],['Magic accuracy','+'+showStat(tot.magicAccuracy)],['Magic damage','+'+showStat(tot.magicDamage)],['Defence bonus','+'+showStat(tot.defence)],['Magic defence','+'+showStat(tot.magicDefence)],['Attack speed',`${w.spd} ticks (${(w.spd*.6).toFixed(1)}s)`],['Range',w.range>1?w.range+' tiles':'Adjacent'],['Special',specialName(S.eq.w)??(w.element?`${w.element[0].toUpperCase()+w.element.slice(1)} element`:w.crit?'5% critical hits':w.pierce?`Ignores ${Math.round(w.pierce*100)}% defence`:w.two?'Two-handed':'None')]];
     panel.innerHTML=`<div class="li"><img src="${S.eq.w?icon(S.eq.w):icon('coins')}" alt="" style="${S.eq.w?'':'opacity:0'}"><span><b>${esc(wn)}</b><br><small class="muted">${esc(info)}</small></span></div>
-      <h3 style="margin:12px 0 4px;color:var(--ink2)">Training style</h3><div class="row">${[['attack','Accurate','Attack XP'],['strength','Aggressive','Strength XP'],['defence','Defensive','Defence XP']].map(([s,n,d])=>`<button data-s="${s}" class="${S.style===s?'sel':''}" style="flex:1;min-width:90px"><b>${n}</b><br><small>${d}</small></button>`).join('')}</div>
-      ${w.style!=='melee'?`<p class="muted">${styleName} weapons train ${styleName} and Hitpoints.</p>`:''}
+      <h3 style="margin:12px 0 4px;color:var(--ink2)">Training style</h3>${w.style!=='melee'?`<div class="li"><span><b>${styleName} XP</b><br><small class="muted">A ${w.style==='ranged'?'ranged':'magic'} weapon trains ${styleName} and Hitpoints. The choice of style is for melee weapons.</small></span></div>`:`<div class="row">${[['attack','Accurate','Attack XP'],['strength','Aggressive','Strength XP'],['defence','Defensive','Defence XP']].map(([s,n,d])=>`<button data-s="${s}" class="${S.style===s?'sel':''}" style="flex:1;min-width:90px"><b>${n}</b><br><small>${d}</small></button>`).join('')}</div>`}
       <div class="list" style="margin-top:8px">${rows.map(([a,b])=>`<div class="li"><span>${a}</span><b>${b}</b></div>`).join('')}</div>
       <p class="muted">Hitpoints always gain a share of combat XP. Combat level ${cmb()}.</p>`;
+    panel.querySelector('.li').after(specUI.el); /* under the weapon, above the training style */
     panel.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{S.style=b.dataset.s;if(NET.online)NET.style(S.style);render()})}
   else if(tab==='map'){ /* kept as it is while open, so a redraw never interrupts a drag */
     if($('wmap')){if(!bigMap.isOpen())worldMap.draw()}
@@ -790,7 +792,7 @@ function wareText(k,gd){const out=[];if(gd.note)out.push(gd.note);
   if(gd.feed)out.push(`Gives your mount ${gd.feed} stamina.`);
   if(gd.calm)out.push(`Used up with a tether throw: +${Math.round(gd.calm*100)}% to tame.`);
   if(gd.treat)out.push(`Fed to your companion: ${gd.treat} Companion XP.`);
-  const r=GD.recipes.find(r=>r.deed&&r.output?.item===k);if(r)out.push(`Making it takes the saga ${GD.deedMap.get(r.deed).name}.`);
+  const r=GD.recipes.find(r=>r.deed&&r.output?.item===k);if(r)out.push(`Making it takes ${[r.deed,r.also].filter(Boolean).map(i=>GD.deedMap.get(i).name).join(' and ')} finished.`);
   return out}
 function examine(s){const d=ensureItem(s.id),gd=d.gd;
   if(s.id==='coins')return`${s.n.toLocaleString()} coins.`;
@@ -2356,6 +2358,7 @@ const motes=new THREE.Points(new THREE.BufferGeometry(),new THREE.PointsMaterial
 
 /* Projectiles from the server's shots packet. */
 const projectiles=[],spells=makeSpells(scene);
+let holdShots=false; /* pictures only: a shot is held half way */
 /* ---------- emotes (emotes/) ---------- */
 let tabBefore='pack';
 const emoteFig=key=>key==='me'?pl:remotes.get(key)?.f;
@@ -2396,6 +2399,17 @@ function whipStrike(fromId,toKind,toId){
   const {land}=strikeTiming(1,fromId,toKind,toId),kind=f.whip.kind;
   if(Math.hypot(a.x-P.x,a.y-P.y)<14)SFX.crack(land/1000);
   if((kind==='riftfang'||kind==='stormrune')&&Q!==QT.low&&!calmQuery?.matches)spells.hit('sweep_'+kind,hitPoint(a,b,_hit),performance.now()+land-70,Math.atan2(b.x-a.x,b.y-a.y))}
+/* A whip's special, drawn as the lash arrives: a rake, a draught, a flurry or a ring round everything caught. */
+function whipSpecial({kind,by,npc,also}){
+  const a=shotPos(1,by),b=shotPos(0,npc);if(!a||!b)return;
+  const at=performance.now()+strikeTiming(1,by,0,npc).land,yaw=Math.atan2(b.x-a.x,b.y-a.y),calm=Q===QT.low||calmQuery?.matches;
+  const draw=(fx,pos,late,turn)=>spells.hit(fx,hitPoint(a,pos,_hit),at+late,turn);
+  if(kind==='bonespine')for(let i=0;i<(calm?1:3);i++)draw('whip_bonespine',b,i*110,yaw+(i-1)*.7);
+  else if(kind==='blightthorn'){draw('whip_blightthorn',b,0,yaw);spells.hit('whip_blightthorn',hitPoint(b,a,_hit),at+220,yaw+Math.PI)}
+  else if(kind==='riftfang')for(let i=0;i<(calm?1:3);i++){draw('whip_riftfang',b,i*130,yaw+[0,-.8,.8][i]); /* the slash reads from behind, the sweep from the side */
+    if(!calm)draw('sweep_riftfang',b,i*130,yaw+[1.2,-1.2,0][i])}
+  else{for(let i=0;i<(calm?1:4);i++)draw(calm?'whip_stormrune':'sweep_stormrune',b,i*60,yaw+i*Math.PI/2);
+    for(const sid of also){const o=shotPos(0,sid);if(o)draw('whip_stormrune',o,180,yaw)}}}
 function strikeTiming(fromKind,fromId,toKind,toId){
   const a=shotPos(fromKind,fromId),b=shotPos(toKind,toId);
   if(fromKind!==1){const m=srvMons.get(fromId),d=m&&GD.npcs.find(n=>(SRVK[n.key]||n.key)===m.k),style=d?.attackStyle||'melee';
@@ -2412,8 +2426,9 @@ function spawnShot(fromKind,fromId,toKind,toId,look){
   const g=new THREE.Group();
   const from=new THREE.Vector3(a.x+.5,gh(a.x,a.y)+a.h,a.y+.5);
   /* an archer's shot leaves from the bow itself and wears its tier */
-  const missile=look==='arrow'||look==='bolt';let tier=1;
+  const missile=look==='arrow'||look==='bolt';let tier=1,blade=null;
   if(missile&&fromKind===1){const eq=fromId===myId?S.eq8:remotes.get(fromId)?.eq,held=eq?.[0]&&ensureItem(eq[0]).look;
+    if(held?.family==='metal')blade=thrownGeo(held.piece,held.tier); /* a knife or dart is what flies */
     if(held?.family==='wood'){tier=held.tier||1;const m=muzzle([0,0,0],held.piece,Math.atan2(b.x-a.x,b.y-a.y));from.set(a.x+.5+m[0],gh(a.x,a.y)+m[1],a.y+.5+m[2])}}
   const to=hitPoint(a,b,new THREE.Vector3());
   const timing=strikeTiming(fromKind,fromId,toKind,toId);
@@ -2421,14 +2436,16 @@ function spawnShot(fromKind,fromId,toKind,toId,look){
   if(!missile){ /* a spell leaves the head of the caster's staff as the thrust lands */
     const f=fromKind===1?(fromId===myId?pl:remotes.get(fromId)?.f):null,staff=f?.weapon?.userData.staff?f.weapon:null;
     spells.cast(look,from,to,performance.now(),staff?timing.release||0:0,staff,timing.flight);return}
-  g.add(new THREE.Mesh(shotGeo(look,tier),modelMat())); /* shared geometry: never disposed */
-  g.position.copy(from);g.lookAt(to);scene.add(g);
-  projectiles.push({g,from,to,t0:performance.now(),dur:timing.flight||flightMs(a,b),look});
+  const m=new THREE.Mesh(blade||shotGeo(look,tier),modelMat()); /* shared geometry: never disposed (a thrown blade's is made per throw) */
+  if(blade){m.rotation.x=Math.PI/2;m.scale.setScalar(1.5)}
+  g.add(m);g.position.copy(from);g.lookAt(to);scene.add(g);
+  projectiles.push({g,from,to,t0:performance.now(),dur:timing.flight||flightMs(a,b),look,blade:blade?m:null,tumble:blade&&/^knife/.test(ensureItem((fromId===myId?S.eq8:remotes.get(fromId).eq)[0]).look.piece)});
 }
 function updateProjectiles(now){
   spells.update(now);
-  for(let i=projectiles.length-1;i>=0;i--){const p=projectiles[i],k=(now-p.t0)/p.dur;
-    if(k>=1){scene.remove(p.g);projectiles.splice(i,1);continue}
+  for(let i=projectiles.length-1;i>=0;i--){const p=projectiles[i],k=holdShots&&now-p.t0>0?.55:(now-p.t0)/p.dur;
+    if(k>=1){scene.remove(p.g);p.blade?.geometry.dispose();projectiles.splice(i,1);continue}
+    if(p.tumble)p.blade.rotation.x=Math.PI/2+k*Math.PI*4; /* a knife turns over as it goes */
     p.g.position.lerpVectors(p.from,p.to,k);
     p.g.position.y+=Math.sin(k*Math.PI)*(p.look==='arrow'||p.look==='bolt'?.18:.32);
     if(p.look!=='arrow'&&p.look!=='bolt')p.g.scale.setScalar(1+Math.sin(now/45)*.16);
@@ -2441,7 +2458,7 @@ const horizon=makeHorizon(THREE,{regionAt:(x,y)=>WG.region[clampi(Math.floor(y),
 scene.add(ambient.group,horizon.mesh);
 const sanctAir=makeSanctumAir({scene,hemi,sun,renderer,outdoors:[water,seabed,sky,skyDome,ambient.group,horizon.mesh,weather.group]});
 const warnings=makeWarnings({THREE,scene,height:(x,z)=>hW(x,z)+.04});
-const specUI=makeSpecialButton({host:document.body,onTap:()=>NET.special()});
+const specUI=makeSpecialButton({onTap:()=>NET.special()});
 /* ---------- lighting that follows what is on screen (gfx.js) ---------- */
 const contacts=makeContacts(scene),halos=makeHalos(scene),sparks=makeHalos(scene,32,1.25),reflector=makeReflector(renderer,scene,camera,-.14);
 const girth=new WeakMap(),mistSun=new THREE.Vector3(),mistGlow=new THREE.Color(),_box=new THREE.Box3();
@@ -2762,7 +2779,7 @@ function overlayRest(now,ex,ey,py){
   for(const n of npcList){const mm=millers.find(m=>m.i===n.i);const x=n.i%W,y=(n.i/W)|0;const px=mm?mm.g.position.x-.5:x,py=mm?mm.g.position.z-.5:y;if(cheb(px,py,P.x,P.y)>9)continue;const r=roofAt(x,y);if(r&&r.fade<.5)continue;const p=mm?proj(mm.g.position.x,mm.g.position.y+2,mm.g.position.z):proj(x+.5,gh(x,y)+2,y+.5);if(!p)continue;
     const w=og.measureText(n.name).width+14;[p[0],p[1]]=keepClear(p,w);og.fillStyle='rgba(10,12,18,.62)';og.beginPath();og.roundRect(p[0]-w/2,p[1]-10,w,20,10);og.fill();og.fillStyle='#f3e7c8';og.fillText(n.name,p[0],p[1]+1);const mk=deedsUI.mark(obj[n.i]);if(mk){og.font='800 22px Cinzel,serif';og.lineWidth=4;og.strokeStyle='#1a1006';og.strokeText(mk,p[0],p[1]-23);og.fillStyle='#ffd24a';og.fillText(mk,p[0],p[1]-23);og.font='600 12px Manrope,system-ui'}}
   const bar=(x,y,f)=>{const w=46;og.fillStyle='rgba(8,8,12,.7)';og.beginPath();og.roundRect(x-w/2-1,y-1,w+2,7,3.5);og.fill();og.fillStyle=f>.5?'#4ed06a':f>.25?'#e8c04a':'#e0524a';og.beginPath();og.roundRect(x-w/2,y,Math.max(2,w*f),5,2.5);og.fill()};
-  for(const m of mons){if(m.dead)continue;const d=MD[m.k];if(!(m.ag||m.hp<d.hp))continue;const{x:mx,y:my}=m.walker||m,hh={tallow_drowned:2.05,wick_crawler:1.2,blank_townsman:2.3,ledger_hound:1.5,pumice_scribe:2,erased_shade:2.2,courtyard_rat:.75,cellar_rat:.9,mudling:1.2,thornwolf:1.45,duskbear:2,grub:.95,warden:3.2,sheep:1.15,boar:1.2,weavespider:1.35,basilisk:1.05,rune_moth:1.9,wyvern:2.75,aether_wisp:1.9,shadow_stalker:1.75,wraith:2.45,gloomdrake:3.2,void_beast:2.7,aurelia:3.2,vaelen:3.5,caelor:3.4,solari_zealot:2.15,umbral_zealot:2.15,tempest_zealot:2.15,field_rat:.75,moss_sprite:1.2,crypt_shambler:1.85,quarry_golem:2.1,crag_falcon:2,deepwild_poacher:2.05,sporeling:1.35,bog_leech:.85,bog_horror:2.2,bog_wyrm:2.3,gloomdrake_hatchling:2,pebblecross_wraith:3.5,deepwild_gloomdrake:4.5,void_ravager:4}[m.base??m.k]??BOSS_LOOK[m.k]?.high??1.4;const p=proj(mx+.5,gh(mx,my)+hh,my+.5);if(p)bar(p[0],p[1],m.hp/d.hp)}
+  for(const m of mons){if(m.dead)continue;const d=MD[m.k];if(!(m.ag||m.hp<d.hp||m.cast?.until>now))continue;const{x:mx,y:my}=m.walker||m,hh={tallow_drowned:2.05,wick_crawler:1.2,blank_townsman:2.3,ledger_hound:1.5,pumice_scribe:2,erased_shade:2.2,courtyard_rat:.75,cellar_rat:.9,mudling:1.2,thornwolf:1.45,duskbear:2,grub:.95,warden:3.2,sheep:1.15,boar:1.2,weavespider:1.35,basilisk:1.05,rune_moth:1.9,wyvern:2.75,aether_wisp:1.9,shadow_stalker:1.75,wraith:2.45,gloomdrake:3.2,void_beast:2.7,aurelia:3.2,vaelen:3.5,caelor:3.4,solari_zealot:2.15,umbral_zealot:2.15,tempest_zealot:2.15,field_rat:.75,moss_sprite:1.2,crypt_shambler:1.85,quarry_golem:2.1,crag_falcon:2,deepwild_poacher:2.05,sporeling:1.35,bog_leech:.85,bog_horror:2.2,bog_wyrm:2.3,gloomdrake_hatchling:2,pebblecross_wraith:3.5,deepwild_gloomdrake:4.5,void_ravager:4}[m.base??m.k]??BOSS_LOOK[m.k]?.high??1.4;const p=proj(mx+.5,gh(mx,my)+hh,my+.5);if(p)bar(p[0],p[1],m.hp/d.hp);staggerBars(og,m,p,now)}
   if(now-P.hitT<4000){const p=proj(ex+.5,py+2.05,ey+.5);if(p)bar(p[0],p[1],S.hp/maxHp())}
   for(let i=splats.length-1;i>=0;i--){const s=splats[i],a=(now-s.t)/1000;if(a>1){splats.splice(i,1);continue}if(a<0)continue;const p=proj(s.x+.5,gh(s.x,s.y)+(s.me?1.5:1)+a*.5,s.y+.5);if(!p)continue;
     const sc=a<.12?1+(1-a/.12)*.6:1;og.globalAlpha=a>.7?(1-a)/.3:1;og.font=`800 ${Math.round(20*sc)}px Manrope,system-ui`;og.lineWidth=4;og.strokeStyle='rgba(0,0,0,.75)';const tx=s.d?String(s.d):'miss',x=p[0]+(s.me?-10:10);
@@ -2928,7 +2945,7 @@ globalThis.HOLLOWMERE_DEBUG={emotes:()=>emotes.state(),holdEmote:t=>emotes.hold(
   speak:(k,home)=>{const m=npcPos(k,home);if(m)interact(m[0],m[1],m[2])},npcAt:(k,home)=>npcPos(k,home)?.slice(0,2),pin:()=>deedPin??wardPin,pins:()=>[deedPin,wardPin],path:()=>guideLine.length(),sentries:()=>sentries.list().map(s=>[s.x,s.y]),inspect:name=>{const r=[...remotes.values()].find(r=>r.name===name);if(r)inspect(r)},walkTo:(x,y)=>walkTo(x,y),deepwildY:()=>WG.deepwildY,pos:()=>[P.x,P.y],online:()=>NET.online,hp:()=>S.hp,mons:()=>mons.map(m=>({k:m.k,x:m.x,y:m.y,hp:m.hp,srv:m.srv||0,dead:m.dead})),attackNearest:k=>{let b=null,bd=1e9;for(const m of mons)if(m.k===k&&m.srv&&!m.dead){const d=Math.max(Math.abs(m.x-P.x),Math.abs(m.y-P.y));if(d<bd){bd=d;b=m}}if(b)doMon(b);return b?b.srv:0},inv:()=>S.inv.filter(Boolean).map(x=>x.id+'x'+x.n),xp:k=>S.sk[k],icon:k=>icon(k),eq8:()=>[...S.eq8],skills:()=>SK.map(s=>s[0]),
   /* rings outward, a few hundred paces at most */
   nearest:t=>{let best=-1,bd=1e9;for(let r=0;r<=Math.min(bd,400);r++)for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i+=Math.abs(j)===r?1:2*r||1){const x=P.x+i,y=P.y+j;if(!inb(x,y))continue;const o=obj[id(x,y)];if(o&&o.t===t&&(!o.k||o.k==='ash'||o.k==='oak'||t!=='tree')){const d=Math.abs(i)+Math.abs(j);if(d<bd){bd=d;best=id(x,y)}}}return best},
-  magic:()=>magicUI.state,foe:()=>[...srvMons.values()].filter(m=>!m.dead).sort((a,b)=>Math.hypot(a.x-P.x,a.y-P.y)-Math.hypot(b.x-P.x,b.y-P.y))[0]?.srv,revel:()=>revel.debug(),fair:()=>fair.debug(),fairNet:(a,o)=>NET.fair(a,o),fairJournal:()=>fair.journal(),use:i=>interact(i%W,(i/W)|0,obj[i]),warnings:()=>warnings.count(),
+  magic:()=>magicUI.state,foe:()=>[...srvMons.values()].filter(m=>!m.dead).sort((a,b)=>Math.hypot(a.x-P.x,a.y-P.y)-Math.hypot(b.x-P.x,b.y-P.y))[0]?.srv,revel:()=>revel.debug(),fair:()=>fair.debug(),fairNet:(a,o)=>NET.fair(a,o),fairJournal:()=>fair.journal(),use:i=>interact(i%W,(i/W)|0,obj[i]),warnings:()=>warnings.count(),holdShots:on=>{holdShots=on},shotsUp:()=>projectiles.length,reading:()=>mons.filter(m=>!m.dead&&(m.cast||m.poise)).map(m=>({k:m.k,cast:!!m.cast&&m.cast.until>performance.now(),broken:!!m.poise&&m.poise.broken>performance.now(),name:m.cast&&m.cast.until>performance.now()?m.cast.name:''})),
   fightNearest:()=>{let best=null,bd=1e9;for(const m of mons){const d=cheb(P.x,P.y,m.x,m.y);if(!m.dead&&d<bd){bd=d;best=m}}if(best)doMon(best);return best?.k}};
 /* Dev-only camera rig for e2e/shots.mjs. Vite strips this whole block from the production build. */
 if(import.meta.env.DEV){
@@ -3168,9 +3185,11 @@ function onGame(p){
   if(p.t==='travel'){travel={seen:p.seen,until:Date.now()+p.ms};render();return}
   if(p.t==='zone'){setZone(p.danger,p.level);render();return}
   if(p.t==='mode'){S.mode=p.mode;render();return}
-  if(p.t==='warn'){warnings.add(p.npc,p.tiles,p.ticks*600);SFX.warn();bossUntil=performance.now()+12000;const m=srvMons.get(p.npc);if(m)m.windUntil=performance.now()+p.ticks*600;return}
+  if(p.t==='warn'){warnings.add(p.npc,p.tiles,p.ticks*600);SFX.warn();bossUntil=performance.now()+12000;const m=srvMons.get(p.npc);if(m){m.windUntil=performance.now()+p.ticks*600;if(p.name)m.cast={name:p.name,from:performance.now(),until:m.windUntil}}return}
   if(p.t==='sanctum'){const before=new Set(sanctLit);sanctLit.clear();for(const i of p.lit)sanctLit.add(i);for(const i of new Set([...before,...sanctLit])){const g=objMesh.get(i);if(g?.userData.ward)for(const f of g.userData.ward)f.visible=sanctLit.has(i)}return}
   if(p.t==='spec'){specUI.set(p);return}
+  if(p.t==='specfx'){whipSpecial(p);return}
+  if(p.t==='poise'){const now=performance.now();for(const[sid,left,max,ticks]of p.list){const m=srvMons.get(sid);if(!m)continue;m.poise={left,max,at:now,broken:ticks?now+ticks*600:0};if(ticks){m.cast=null;m.windUntil=0}}return}
   if(p.t==='npcs'){for(const[sid,k,x,y,hp]of p.add)srvMonAdd(sid,k,x,y,hp);for(const[sid,x,y]of p.move){const m=srvMons.get(sid);if(m){m.px=m.x;m.py=m.y;m.x=x;m.y=y;movedNow.add(m)}}for(const sid of p.gone)srvMonGone(sid);return}
   if(p.t==='swings'){const now=performance.now();landing.clear();for(const[ak,aid,tk,tid]of p.list){
     const on=tk+':'+tid;if(!landing.has(on))landing.set(on,[]);landing.get(on).push({...strikeTiming(ak,aid,tk,tid),from:[ak,aid]});

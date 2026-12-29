@@ -180,6 +180,23 @@ export function drawGearIcon(g, it) {
       g.restore();
       return;
     }
+    case 'knife': case 'dart': {
+      g.save();
+      g.translate(16, 16);
+      g.rotate(-Math.PI / 4);
+      for (const dx of [-7, 0, 7]) {
+        if (piece === 'knife') {
+          P(g, [[dx - 2.4, 1], [dx - 1.6, -8], [dx, -13], [dx + 1.6, -8], [dx + 2.4, 1]], C);
+          P(g, [[dx - 1.2, 1], [dx + 1.2, 1], [dx + 1.2, 10], [dx - 1.2, 10]], '#4a3220');
+        } else {
+          P(g, [[dx - 1.6, -5], [dx, -14], [dx + 1.6, -5]], C);
+          P(g, [[dx - 0.7, -5], [dx + 0.7, -5], [dx + 0.7, 7], [dx - 0.7, 7]], '#8a6a44');
+          P(g, [[dx - 3, 12], [dx, 5], [dx + 3, 12], [dx, 9]], '#7a2a24');
+        }
+      }
+      g.restore();
+      return;
+    }
     case 'arrows': case 'bolts': {
       g.save();
       g.translate(16, 16);

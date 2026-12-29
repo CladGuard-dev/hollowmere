@@ -201,6 +201,55 @@ describe('the Shattered Sanctum', () => {
     expect(restored[0]).toBeGreaterThan(0);
   });
 
+  const lash = async (kind: string) => {
+    const m = boss('aurelia');
+    const who = await spawnPlayer(WINGS.sun.arrive, { wear: `${kind}_whip` });
+    await run(1);
+    expect(who.all('spec').at(-1)).toEqual({ t: 'spec', blade: kind, energy: 100, armed: false });
+    who.data().hp = 40;
+    gp.handle(who.p, { t: 'special', seq: 1 });
+    await run(1);
+    const before = m.hp;
+    Object.assign(who.p, { x: m.x, y: m.y + 1, path: [] });
+    attack(who, m.id);
+    await run(2);
+    expect(who.all('spec').at(-1)).toMatchObject({ energy: 50, armed: false });
+    expect(who.all('specfx').at(-1)).toMatchObject({ kind, by: who.p.id, npc: m.id });
+    return { m, who, before };
+  };
+
+  it('bleeds the foe with the Bonespine whip', async () => {
+    const { m, who } = await lash('bonespine');
+    expect(who.said()).toContain('Marrow Rake');
+    const after = m.hp;
+    who.p.path = [];
+    await run(3);
+    expect(m.hp).toBeLessThan(after);
+  });
+
+  it('heals the wielder with the Blightthorn whip', async () => {
+    // the guardian hits back in the same ticks, so count the mending itself
+    const mended: number[] = [];
+    const heal = gp.combat.heal.bind(gp.combat);
+    gp.combat.heal = (p, n) => (mended.push(n), heal(p, n));
+    const { who } = await lash('blightthorn');
+    expect(who.said()).toContain('Sap Thirst');
+    expect(mended).toHaveLength(1);
+    expect(mended[0]).toBeGreaterThan(0);
+  });
+
+  it('lashes three times with the Riftfang whip', async () => {
+    const { m, who, before } = await lash('riftfang');
+    expect(who.said()).toContain('Rift Flurry');
+    expect(before - m.hp).toBeGreaterThan(0);
+  });
+
+  it('stuns with the Stormrune whip', async () => {
+    const { m, who } = await lash('stormrune');
+    expect(who.said()).toContain('Tempest Sweep');
+    expect(m.stunUntil).toBeGreaterThan(0);
+  });
+
   it('offers no special from any other weapon', async () => {
     const who = await spawnPlayer(WINGS.sun.arrive, { wear: 'tin_twohander' });
     gp.handle(who.p, { t: 'special', seq: 1 });
