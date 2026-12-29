@@ -273,7 +273,7 @@ export class Wardenry {
       await this.store.save(d.characterId, mine.row);
       if (paid !== null) {
         this.gp.say(p, `Contract complete! +${paid} Bounty Marks. Streak: ${mine.row.streak}.`, 'good');
-        if (d.charter) await this.gp.writs?.contractDone(p, d, c.master, streak);
+        if (d.charter && !d.charter.free) await this.gp.writs?.contractDone(p, d, c.master, streak);
       }
       this.send(p, d);
     }));

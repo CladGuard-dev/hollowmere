@@ -1,8 +1,9 @@
-/** CHARTER=staff: staff try the Charter on the live game, and for everyone else it is switched off. */
+/** CHARTER=staff: players keep the live game's free Charter exactly, while staff try the paid one with test payments. */
+import { createHmac } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { eq, inArray, sql } from 'drizzle-orm';
-import { LISTING_SLOTS, RUN_ENERGY_MAX, type ServerPacket } from '@hollowmere/shared';
-import { accounts, characters, charterLaunch, characterSkills, itemSlots } from '../src/db/schema.js';
+import { CHARTER, LISTING_SLOTS, RUN_ENERGY_MAX, type ServerPacket } from '@hollowmere/shared';
+import { accountCharter, accounts, characters, charterGrants, charterLaunch, characterSkills, itemSlots } from '../src/db/schema.js';
 import { makeApp, startSmtp, tokenFrom, uniq } from './helpers.js';
 
 const real = globalThis.fetch;
@@ -31,7 +32,7 @@ let ip = 0;
 const post = (url: string, payload: object, headers: Record<string, string> = {}) => ctx.app.inject({ method: 'POST', url, remoteAddress: `10.4.0.${++ip % 250}`, headers: { 'content-type': 'application/json', ...headers }, payload });
 
 async function player(role: 'player' | 'admin', pack: string[] = []) {
-  const tag = uniq(), email = `v${tag}@example.com`, password = 'correct horse battery';
+  const tag = uniq(), email = `pv${tag}@example.com`, password = 'correct horse battery';
   await post('/auth/register', { email, password, displayName: `V${tag}`, over13: true });
   await post('/auth/verify-email', { token: tokenFrom(smtp.inbox.filter((m) => m.to === email).at(-1)) });
   const [a] = await ctx.db.select().from(accounts).where(sql`lower(${accounts.email}) = ${email.toLowerCase()}`);
@@ -55,24 +56,53 @@ async function player(role: 'player' | 'admin', pack: string[] = []) {
 }
 const me = (auth: Record<string, string>) => ctx.app.inject({ method: 'GET', url: '/charter/me', headers: auth });
 
+type Insides = { listingSlots(d: unknown): number; patron(d: unknown): boolean; reach(d: unknown, s: string): number; writHeldBack(p: unknown, d: unknown, item: string): boolean };
+const inside = () => ctx.gameplay as unknown as Insides;
+const rows = async (id: number) => (await Promise.all([accountCharter, charterGrants].map(async (t) => (await ctx.db.select().from(t)).filter((r) => r.accountId === id)))).flat();
+
 describe('the staff-only preview', () => {
-  it('leaves a player exactly as with the Charter off: nothing shown, nothing for sale, no new limits, no Writs', async () => {
-    const p = await player('player', ['royal_writ_30d']);
-    expect((await me(p.auth)).statusCode).toBe(404);
-    for (const url of ['/charter/checkout', '/charter/portal']) expect((await post(url, { product: 'charter' }, p.auth)).statusCode).toBe(404);
-    expect(p.got.some((x) => x.t === 'charter')).toBe(false);
-    expect(p.d.charter).toBeNull();
-    expect((ctx.gameplay as unknown as { listingSlots(d: unknown): number }).listingSlots(p.d)).toBe(p.d.trusted ? LISTING_SLOTS.trusted : LISTING_SLOTS.fresh);
-    await p.h({ t: 'writ', action: 'redeem', slot: 0 });
-    expect(await p.has('royal_writ_30d')).toBe(1);
+  it('leaves a player exactly as the free game does: whole Charter, Palehythe open, nothing stored', async () => {
+    const p = await player('player');
+    expect((await me(p.auth)).json()).toEqual({ free: true });
+    expect(p.got.find((x) => x.t === 'charter')).toMatchObject({ free: true, pay: false, subscribed: false, bankSlots: CHARTER.bankSlots.patron });
+    expect(p.d.member).toBe(true);
+    expect(inside().patron(p.d)).toBe(true);
+    expect(inside().listingSlots(p.d)).toBe(p.d.trusted ? LISTING_SLOTS.trusted : LISTING_SLOTS.fresh);
+    expect(inside().reach(p.d, 'mining')).toBeGreaterThan(CHARTER.freeLevel);
+    expect(ctx.gameplay.islandAccess).toBe('open');
+    expect(await rows(p.id)).toEqual([]);
   });
 
-  it('lets staff see it, check out and hold it, under the free limits until then, keeping what they earned', async () => {
+  it('sells a player nothing and lets them deal in no Writs', async () => {
+    const p = await player('player', ['royal_writ_30d']);
+    for (const url of ['/charter/checkout', '/charter/portal']) {
+      const r = await post(url, { product: 'writ30' }, p.auth);
+      expect([r.statusCode, r.json().message]).toEqual([403, 'Membership is free for everyone at the moment. There is nothing to pay for.']);
+    }
+    await p.h({ t: 'writ', action: 'redeem', slot: 0 });
+    expect(await p.has('royal_writ_30d')).toBe(1);
+    expect(await p.has('writ_shard')).toBe(0);
+  });
+
+  it('lets staff see the paid Charter and check out all three, keeping what they earned', async () => {
     const s = await player('admin');
-    expect(s.got.some((x) => x.t === 'charter')).toBe(true);
+    expect(s.got.find((x) => x.t === 'charter')).toMatchObject({ free: false, pay: true });
     expect((await me(s.auth)).json()).toMatchObject({ until: 0, subscribed: false });
     for (const product of ['charter', 'writ30', 'writ14']) expect((await post('/charter/checkout', { product, from: 'site' }, s.auth)).json()).toEqual({ url: 'https://checkout.stripe.test/go' });
-    expect(s.d.charter!.kept!.skills.mining).toBeGreaterThan(75);
+    expect(inside().patron(s.d)).toBe(false);
+    expect(s.d.charter!.kept!.skills.mining).toBeGreaterThan(CHARTER.freeLevel);
+  });
+
+  it('gives staff the Charter once Stripe says a test month is paid', async () => {
+    const s = await player('admin');
+    const body = JSON.stringify({ type: 'invoice.paid', data: { object: { id: `in_pv_${s.id}`, amount_paid: 399, customer: 'cus_pv', billing_reason: 'subscription_create', subscription: `sub_pv_${s.id}`, subscription_details: { subscription: `sub_pv_${s.id}`, metadata: { account: String(s.id) } }, lines: { data: [{ period: { start: 0, end: 30 * 86_400 } }] } } } });
+    const t = Math.floor(Date.now() / 1000);
+    const signature = `t=${t},v1=${createHmac('sha256', 'whsec_test_only').update(`${t}.${body}`).digest('hex')}`;
+    const r = await ctx.app.inject({ method: 'POST', url: '/charter/stripe', headers: { 'content-type': 'application/json', 'stripe-signature': signature }, payload: body });
+    expect(r.statusCode).toBe(200);
+    await ctx.gameplay.idle();
+    expect(inside().patron(s.d)).toBe(true);
+    expect(s.d.member).toBe(true);
   });
 
   it('never notes what accounts keep, which waits for the real opening', async () => {
@@ -83,14 +113,21 @@ describe('the staff-only preview', () => {
     const p = await player('player'), s = await player('admin', ['royal_writ_30d']);
     await s.h({ t: 'writ', action: 'gift', slot: 0, to: p.name });
     expect(await s.has('royal_writ_30d')).toBe(1);
-    expect((ctx.gameplay as unknown as { writHeldBack(a: unknown, b: unknown, c: string): boolean }).writHeldBack(ctx.engine.players.get(s.id), s.d, 'royal_writ_30d')).toBe(true);
+    expect(inside().writHeldBack(ctx.engine.players.get(s.id), s.d, 'royal_writ_30d')).toBe(true);
   });
 
-  it('takes it all away the moment someone stops being staff', async () => {
+  it('gives back the free Charter the moment someone leaves the staff', async () => {
     const s = await player('admin');
     await ctx.db.update(accounts).set({ role: 'player' }).where(eq(accounts.id, s.id));
     ctx.gameplay.setRole(s.id, 'player');
-    expect(s.d.charter).toBeNull();
-    expect((await me(s.auth)).statusCode).toBe(404);
+    await vi.waitFor(() => expect(s.d.charter?.free).toBe(true));
+    expect((await me(s.auth)).json()).toEqual({ free: true });
+  });
+
+  it('starts with no Stripe keys, players and website still on the free Charter', async () => {
+    const bare = await makeApp(smtp.url, { CHARTER: 'staff' });
+    await bare.app.ready();
+    expect((await bare.app.inject({ method: 'GET', url: '/charter/me' })).statusCode).toBe(401);
+    await bare.app.close();
   });
 });

@@ -5,8 +5,8 @@ import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import websocket from '@fastify/websocket';
 import { Redis } from 'ioredis';
-import { inArray, sql } from 'drizzle-orm';
-import { WANDERERS, isPatron } from '@hollowmere/shared';
+import { eq, inArray, sql } from 'drizzle-orm';
+import { WANDERERS, isPatron, staffRole } from '@hollowmere/shared';
 import { accounts } from './db/schema.js';
 import { Wanderers } from './wanderers/wanderers.js';
 import { loadGameData, standingRule } from '@hollowmere/game-data';
@@ -44,7 +44,7 @@ import { createProgressService } from './engine/progress.js';
 import { createFarmingService } from './engine/farming.js';
 import { createQuestService } from './engine/quests.js';
 import { createStandingService, openGate } from './engine/standing.js';
-import { createCharterService, createFreeCharter, openCharter } from './engine/charter.js';
+import { createCharterService, createFreeCharter, openCharter, createPreviewCharter } from './engine/charter.js';
 import { Writs } from './engine/writs.js';
 import { Payments } from './engine/payments.js';
 import { registerCharterRoutes, registerFreeCharterRoutes } from './site/charter-routes.js';
@@ -173,16 +173,19 @@ export async function buildApp(cfg: Config) {
   engine.hooks = gameplay;
   gameplay.islandAccess = cfg.PALEHYTHE_ACCESS;
   // Nobody is let in before what they keep has been noted, so a failure here stops the start.
+  let preview = false;
   if (cfg.CHARTER === 'free') {
     // Everyone holds the Charter. No Writs, no payments, and nothing noted, so switching to 'on' later starts clean.
     gameplay.charterFree = true;
     gameplay.charter = createFreeCharter();
   } else if (cfg.CHARTER !== 'off') {
-    const preview = cfg.CHARTER === 'staff';
+    preview = cfg.CHARTER === 'staff';
     // the once-only note of what everyone has belongs to the real opening, never to a preview
     if (!preview && (await openCharter(db, gameData))) app.log.info('the Charter is open: what each account had is noted');
     gameplay.charterStaffOnly = preview;
-    gameplay.charter = createCharterService(db, preview ? gameData : undefined);
+    gameplay.charter = preview
+      ? createPreviewCharter(createCharterService(db, gameData), async (id) => !!staffRole((await db.select({ role: accounts.role }).from(accounts).where(eq(accounts.id, id)))[0]?.role))
+      : createCharterService(db);
     gameplay.writs = new Writs(gameplay, db, items, gameplay.charter);
     if (cfg.STRIPE_SECRET_KEY && cfg.STRIPE_WEBHOOK_SECRET) {
       gameplay.payments = new Payments({ secret: cfg.STRIPE_SECRET_KEY, webhookSecret: cfg.STRIPE_WEBHOOK_SECRET, origin: cfg.PUBLIC_ORIGIN, staffOnly: preview }, db, items, gameplay.charter, createListingsService(db), gameplay);
@@ -297,7 +300,7 @@ export async function buildApp(cfg: Config) {
   registerPlayerToolRoutes(app, { db, gameplay, items, game: gameData, guard: staffGuard(tokens, access) });
   registerEventRoutes(app, { db, game: gameData, engine, access, guard: staffGuard(tokens, access), events });
   if (gameplay.payments) await registerCharterRoutes(app, tokens, gameplay.payments, cfg.STRIPE_WEBHOOK_SECRET);
-  else if (gameplay.charterFree) await registerFreeCharterRoutes(app, tokens);
+  else if (gameplay.charterFree || preview) await registerFreeCharterRoutes(app, tokens);
   registerScoreRoutes(app, db, gameData.skills);
   const history = createPriceHistory(db, gameplay.market, app.log);
   registerMarketRoutes(app, db, gameplay.market, gameData);

@@ -10,6 +10,9 @@ import type { CharterService } from './charter.js';
 import type { Gameplay } from './gameplay.js';
 import type { ListingsService } from './listings.js';
 
+/** What anyone holding the free Charter is told if they try to pay. */
+export const FREE_REFUSAL = 'Membership is free for everyone at the moment. There is nothing to pay for.';
+
 /** Where Stripe sends someone back to: the game, or the account page on the website. */
 export type PaidFrom = 'game' | 'site';
 
@@ -53,11 +56,14 @@ export class Payments {
     return body;
   }
 
-  /** During the preview, anyone who is not staff is answered as though none of this existed. */
-  private async shut(accountId: number) {
-    if (!this.cfg.staffOnly) return;
+  /** During the preview, anyone who is not staff has the free Charter, exactly as before it: nothing to pay for. */
+  private async freeFor(accountId: number) {
+    if (!this.cfg.staffOnly) return false;
     const [a] = await this.db.select({ role: accounts.role }).from(accounts).where(eq(accounts.id, accountId));
-    if (!staffRole(a?.role)) throw new PaymentError(404, 'Nothing is for sale.');
+    return !staffRole(a?.role);
+  }
+  private async shut(accountId: number) {
+    if (await this.freeFor(accountId)) throw new PaymentError(403, FREE_REFUSAL);
   }
 
   /** Where to send someone to pay. Stripe takes the card; this server never sees it. */
@@ -101,7 +107,7 @@ export class Payments {
    * cancellation before it takes effect; if Stripe cannot be reached it is left out rather than guessed.
    */
   async status(accountId: number) {
-    await this.shut(accountId);
+    if (await this.freeFor(accountId)) return { free: true as const };
     const [sub, held, barred] = await Promise.all([this.subscription(accountId), this.charter.of(accountId), this.barred(accountId)]);
     let renews: number | null = null, ends: number | null = null;
     if (sub) {
