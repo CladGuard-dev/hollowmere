@@ -92,6 +92,28 @@
   to = "/status.html"
   status = 200
 
+# SEO landing pages (static, in apps/client alongside the other pages)
+[[redirects]]
+  from = "/free-browser-mmorpg"
+  to = "/free-browser-mmorpg.html"
+  status = 200
+
+[[redirects]]
+  from = "/old-school-browser-rpg"
+  to = "/old-school-browser-rpg.html"
+  status = 200
+
+[[redirects]]
+  from = "/browser-mmorpg-on-phone"
+  to = "/browser-mmorpg-on-phone.html"
+  status = 200
+
+# /robots.txt and /sitemap.xml are real files in the publish directory
+# (apps/client/public, copied into dist by the build). Netlify serves real
+# files before any redirect that is not forced, so they reach crawlers as
+# themselves and are NOT swallowed by the /* fallback below. Do not add
+# force = true to the fallback, or that stops being true.
+
 # file names under /assets carry a hash of their contents, so a copy never goes stale
 [[headers]]
   for = "/assets/*"
