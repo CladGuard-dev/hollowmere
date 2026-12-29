@@ -39,7 +39,7 @@ export function makeLiving({ THREE, scene, view, camera, ground, std, addM, Bx, 
 
   /* ----- wagons and ferries ----- */
   const wood = std(0x5a4026, 0.9), dark = std(0x2e2016, 0.95), canvas = std(0x8a7a60, 1), sail = std(0xa89878, 1),
-    iron = std(0x2c2e33, 0.6), hide = std(0x3a2a1c, 0.9), red = std(0x4a1612, 0.95), lamp = glow(0xffa850, 2.2);
+    iron = std(0x2c2e33, 0.6), hide = std(0x6a4c34, 0.9), red = std(0x4a1612, 0.95), lamp = glow(0xffa850, 2.2);
   function wagon(body) {
     const add = (geo, mat, x, y, z) => addM(body, geo, mat, x, y, z);
     add(Bx(0.9, 0.12, 1.5), wood, 0, 0.55, -0.2);

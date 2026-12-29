@@ -1651,7 +1651,7 @@ const hallArt=hallModels({mats:{plain:stdVC,ember:emberMat},hash,tl,obj,W,houses
 /* the Sovereign Hall (models/sovereign.js) and the closing scene of the last quest (finale-ui.js) */
 const sovereignArt=sovereignModels({THREE,std,glow,addM,lin});
 const paleArt=palehytheModels({THREE,std,glow,addM,lin,mk,woodMat,stoneMat});
-const living=makeLiving({THREE,scene,view:$('view'),camera,ground:(x,y)=>gh(x,y),std,addM,Bx,Cy,glow,dialog:(h,b)=>dialog(h,b),closeDlg:()=>closeDlg(),msg:(t,c)=>msg(t,c),esc:t=>esc(t),send:(a,to)=>NET.living(a,to),names:k=>(GD.itemMap.get(k)?.name||k).toLowerCase()});
+const living=makeLiving({THREE,scene,view:$('view'),camera,ground:(x,y)=>gh(x,y),std,addM,Bx,Cy,glow,dialog:(h,b)=>dialog(h,()=>b(box)),closeDlg:()=>closeDlg(),msg:(t,c)=>msg(t,c),esc:t=>esc(t),send:(a,to)=>NET.living(a,to),names:k=>(GD.itemMap.get(k)?.name||k).toLowerCase()});
 if(sovereign)scene.add(sovereignArt.floor(sovereign,hW));
 let finaleScene=null;
 function closingScene(p){
