@@ -3,6 +3,7 @@ import { staggerBars } from './stagger.js';
 import './crash-report.js'; // first, so that it also hears the others fail
 import{makeFollower,routeOn}from'./motion.js';
 import{AIM,DOOR_AIM,nearestOnScreen,reachAt}from'./tap-assist.js';
+import{GRACE,TRAIL_MS,outline,figureAt}from'./body-aim.js';
 import { courtyardOf, inCourtyard, World, deepwildLevel, WORLD_W, WORLD_H, WORLD_VERSION, fairLayout } from '@hollowmere/world';
 import { raiseSovereign, SOVEREIGN_NAME, PALEHYTHE, PALEHYTHE_NAME, inPalehythe } from '@hollowmere/world';
 import { sovereignModels } from './models/sovereign.js';
@@ -2686,6 +2687,7 @@ function frame(now){
     if(r.arms)r.arms.forEach((ar,i)=>ar.rotation.x=lg?-lg*1.8:Math.sin(now/700+i*3)*.08);
     if(r.core)r.core.scale.setScalar(1+Math.sin(now/170)*.15);
     if(m.windUntil>now){/* both arms raised, leaning back, until the blow lands */if(r.arms)for(const ar of r.arms)ar.rotation.x=-2.3;if(r.wings)r.wings.forEach((w,i)=>w.rotation.z=(i?-1:1)*.45)}}
+  for(const m of mons)if(m.r.g.visible)leaveTrail(m.r.g,now);for(const r of remotes.values())leaveTrail(r.f.g,now);
   let best=null,bd=10;
   for(const g of animObjs){const u=g.userData;if(!g.parent.visible||!g.visible||Math.abs(g.position.x-ex)+Math.abs(g.position.z-ey)>50)continue;if(u.jet)u.jet.scale.y=1+Math.sin(now/120)*.08;if(u.orb){u.orb.position.y=1.14+Math.sin(now/450+g.position.x)*.06;u.orb.rotation.y=now/900}if(u.ring){u.ring.position.y=u.orb?u.orb.position.y:1.12;u.ring.rotation.z=now/1200}
     if(u.rings){u.rings.forEach((rg,k)=>{const p=(now/1400+k/3)%1;rg.scale.setScalar(.5+p*2.2);rg.material.opacity=.45*(1-p)});const j=(now/1600+g.position.x)%1;u.fish.position.set(Math.sin(g.position.z)*.2,j<.25?Math.sin(j*4*Math.PI)*.25:-.2,0);u.fish.rotation.x=j*6}
@@ -2818,27 +2820,48 @@ function label(o){if(o.t==='sanct')return{breach:`Climb down the ${o.name} breac
   return({fire:'Cook on fire',range:'Cook on range',furnace:'Smelt at furnace',anvil:'Use anvil',loom:'Weave at loom',altar:'Use arcane altar',flax:'Pick flax',flaxx:'Picked flax',chest:'Open bank chest',hearth:'The village hearth',well:'A village well',fountain:'A city fountain',stall:'A market stall',bench:'A bench',crates:'Crates',barrels:'Barrels',signpost:'A signpost',pavilion:'The Exchange',brazier:'A brazier',board:'Exchange price board',lamp:'A lamppost',booth:'Broker booth',arch:'Exchange archway',archpost:'Exchange archway',stump:'Tree stump',rockx:'Empty rock',patch:'Farming patch',gate:'Go through the gate',elderspire:'Elderspire shrine',fence:'A rat pen',dummy:'A training dummy',logpile:'A log pile'})[o.t]||'Examine'}
 const ray=new THREE.Raycaster(),NDC=new THREE.Vector2();
 function doMon(m){const d=MD[m.k];setHint(`Attack ${d.n} (level ${d.lvl})`);{const p=bfs(P.x,P.y,(a,b)=>cheb(a,b,m.x,m.y)<=1);if(p&&holdAtLine(p,()=>doMon(m)))return}if(NET.online&&m.srv){P.act=null;P.path=[];NET.attack(m.srv);marks.push({x:m.x,y:m.y,t:performance.now(),c:'#ff5c5c'});return}fight(m)}
-/* what a near miss could have meant: creatures and people, then things and doors round the tile hit */
+/* the box round a creature, in its own frame, measured once for each shape it wears; people are all of a size */
+const boxes=new WeakMap(),PERSON=new THREE.Box3(new THREE.Vector3(-.3,0,-.22),new THREE.Vector3(.3,1.75,.22));
+function monBox(g){const worn=g.children[0]||g;let b=boxes.get(worn);if(b)return b;b=new THREE.Box3();g.updateWorldMatrix(true,true);const back=new THREE.Matrix4().copy(g.matrixWorld).invert(),m4=new THREE.Matrix4(),part=new THREE.Box3();
+  g.traverseVisible(o=>{if(!o.isMesh||o.material.transparent||!o.geometry.attributes.position)return;if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();b.union(part.copy(o.geometry.boundingBox).applyMatrix4(m4.multiplyMatrices(back,o.matrixWorld)))});
+  if(b.isEmpty())b.copy(PERSON);else{/* a little in from the tips of horns and tail */const dx=(b.max.x-b.min.x)*.06,dz=(b.max.z-b.min.z)*.06;b.min.x+=dx;b.max.x-=dx;b.min.z+=dz;b.max.z-=dz}
+  boxes.set(worn,b);return b}
+/* where each figure has lately been drawn, for a press that lands just behind one on the move */
+function leaveTrail(g,now){const t=g.userData.trail||(g.userData.trail=[]);t.push([now,g.position.x,g.position.y,g.position.z]);while(t.length>2&&now-t[1][0]>TRAIL_MS)t.shift()} /* never less than the frame before: on a slow phone that is what was on screen */
+/* every creature and person on screen, as the outline a press is tried against; with `past`, also where they were */
+function figuresOnScreen(past){const out=[],v=new THREE.Vector3(),now=performance.now();
+  const add=(g,box,what)=>{const pts=[];g.updateWorldMatrix(true,false);for(let i=0;i<8;i++){v.set(i&1?box.max.x:box.min.x,i&2?box.max.y:box.min.y,i&4?box.max.z:box.min.z).applyMatrix4(g.matrixWorld);const p=proj(v.x,v.y,v.z);if(!p)return;pts.push(p)}
+    box.getCenter(v).applyMatrix4(g.matrixWorld);const depth=v.distanceTo(camera.position),mid=proj(v.x,v.y,v.z);if(!mid)return;const f={...what,hull:outline(pts),mid,depth};
+    if(!past){out.push(f);return}
+    const h=(box.min.y+box.max.y)/2*g.scale.y,at=proj(g.position.x,g.position.y+h,g.position.z);if(!at)return;
+    const trail=g.userData.trail||[];for(let k=0;k<trail.length;k++){const[t,x,y,z]=trail[k];if(now-t>TRAIL_MS&&k<trail.length-2)continue;const was=proj(x,y+h,z);if(was&&Math.hypot(was[0]-at[0],was[1]-at[1])>3)out.push({...f,shift:[was[0]-at[0],was[1]-at[1]]})}};
+  for(const m of mons)if(!m.dead&&m.near!==false&&m.r.g.visible)add(m.r.g,monBox(m.r.g),{m});
+  for(const r of remotes.values()){const rp=r.f.g.userData.rp;if(rp)add(r.f.g,PERSON,{rp})}
+  return out}
+/* whether something at a world point is in the hole cut round you (CUT's shader): drawn see-through, so a press goes through it too */
+function seenThrough(point,leaves){const v=point.applyMatrix4(camera.matrixWorldInverse),c=CUT.uCutP.value,u=CUT.uCutUp.value,dz=-v.z,pz=-c.z;const high=v.clone().sub(c).dot(u);if(leaves&&dz<pz*.56&&high>.45)return true; /* leaves close to the eye go altogether */
+  if(!(dz<pz-.55))return false;
+  const s=pz/Math.max(dz,.1),qx=(v.x*s-c.x-u.x*.95)/1.45,qy=(v.y*s-c.y-u.y*.95)/1.8;return Math.hypot(qx,qy)<.85&&v.sub(c).dot(u)>CUT.uCutLo.value+.15}
+/* what a near miss could have meant: things and doors round the tile hit */
 function tapNear(lx,ly,at){const list=[],up=(x,z,hs)=>{const y=gh(x,z);return hs.map(h=>proj(x+.5,y+h,z+.5))};
-  for(const m of mons)if(!m.dead&&m.near!==false&&m.r.g.visible){const w=m.walker||m;list.push({m,tx:m.x,ty:m.y,points:up(w.x,w.y,[.25,.7])})}
-  for(const r of remotes.values()){const w=r.walker||r;list.push({rp:r.f.g.userData.rp,tx:r.x,ty:r.y,points:up(w.x,w.y,[.4,1,1.5])})}
   const[cx,cy]=at||[P.x,P.y],R_=5;
   for(let y=Math.max(0,cy-R_);y<=Math.min(H-1,cy+R_);y++)for(let x=Math.max(0,cx-R_);x<=Math.min(W-1,cx+R_);x++){
     const o=obj[id(x,y)],dr=doorAt.get(id(x,y));
     if(o&&AIM[o.t])list.push({o,tx:x,ty:y,points:up(x,y,AIM[o.t])});else if(dr)list.push({door:dr,tx:x,ty:y,points:up(x,y,DOOR_AIM)})}
-  return nearestOnScreen(lx,ly,list.filter(c=>!('rp'in c)||c.rp),reachAt(finger,dist))}
+  return nearestOnScreen(lx,ly,list,reachAt(finger,dist))}
 /* how far a tap is from the nearest person standing near by, if it is on them at all */
 function personAt(lx,ly){let best=1e9;for(let y=P.y-8;y<=P.y+8;y++)for(let x=P.x-8;x<=P.x+8;x++){if(!inb(x,y)||obj[id(x,y)]?.t!=='npc')continue;const g=gh(x,y);for(const h of[.5,1,1.5]){const p=proj(x+.5,g+h,y+.5);if(p)best=Math.min(best,Math.hypot(p[0]-lx,p[1]-ly))}}return best<30?best:1e9}
 let finger=false; /* whether the last press on the world was a finger rather than a mouse */
-function tap(cx,cy,menu){if(sheet.classList.contains('open'))sheet.classList.remove('open');closeCtx();
+function tap(cx,cy,menu,dry){if(!dry){if(sheet.classList.contains('open'))sheet.classList.remove('open');closeCtx()}
   { // ground items are small: forgive aim — a tap near one on screen counts as a tap on it
     const rr=cv.getBoundingClientRect(),lx=cx-rr.left,ly=cy-rr.top;
-    if(!menu&&NET.online&&revel.tap(lx,ly))return;
-    if(!menu&&NET.online&&fair.tap(lx,ly,personAt(lx,ly)))return;
-    let bestG=null,bd=54;for(const[gid,g]of grounds){if(g.hidden||Math.abs(g.x-P.x)+Math.abs(g.y-P.y)>12)continue;const p=proj(g.x+.5,(g.y0??0)+.25,g.y+.5);if(!p)continue;const d=Math.hypot(p[0]-lx,p[1]-ly);if(d<bd){bd=d;bestG=gid}}
+    if(!dry&&!menu&&NET.online&&revel.tap(lx,ly))return;
+    if(!dry&&!menu&&NET.online&&fair.tap(lx,ly,personAt(lx,ly)))return;
+    let bestG=null,bd=figureAt(lx,ly,figuresOnScreen())?16:54;for(const[gid,g]of grounds){if(g.hidden||Math.abs(g.x-P.x)+Math.abs(g.y-P.y)>12)continue;const p=proj(g.x+.5,(g.y0??0)+.25,g.y+.5);if(!p)continue;const d=Math.hypot(p[0]-lx,p[1]-ly);if(d<bd){bd=d;bestG=gid}}
+    if(bestG!==null&&dry)return{item:bestG};
     if(bestG!==null){const g=grounds.get(bestG);if(menu)return openCtx({tx:g.x,ty:g.y},cx,cy);setHint('Take '+I[g.k].n.toLowerCase());if(cheb(P.x,P.y,g.x,g.y)<=1)takeGround(bestG);else{walkTo(g.x,g.y);pendingPick={x:g.x,y:g.y}}return}
   }
-  const go=t=>t.rp&&!menu?(attackable(t.rp)?duel(t.rp):inspect(t.rp)):!menu&&!t.m&&groundAt(t.tx,t.ty)!==null?(setHint('Take '+I[grounds.get(groundAt(t.tx,t.ty)).k].n.toLowerCase()),cheb(P.x,P.y,t.tx,t.ty)<=1?takeGround(groundAt(t.tx,t.ty)):(walkTo(t.tx,t.ty),pendingPick={x:t.tx,y:t.ty})):menu?openCtx(t,cx,cy):t.m?doMon(t.m):t.o?(setHint(label(t.o)),interact(t.tx,t.ty,t.o)):(setHint('Go here'),walkTo(t.tx,t.ty));const r=cv.getBoundingClientRect();NDC.set((cx-r.left)/r.width*2-1,-((cy-r.top)/r.height)*2+1);ray.setFromCamera(NDC,camera);
+  const go=t=>dry?t:t.rp&&!menu?(attackable(t.rp)?duel(t.rp):inspect(t.rp)):!menu&&!t.m&&groundAt(t.tx,t.ty)!==null?(setHint('Take '+I[grounds.get(groundAt(t.tx,t.ty)).k].n.toLowerCase()),cheb(P.x,P.y,t.tx,t.ty)<=1?takeGround(groundAt(t.tx,t.ty)):(walkTo(t.tx,t.ty),pendingPick={x:t.tx,y:t.ty})):menu?openCtx(t,cx,cy):t.m?doMon(t.m):t.o?(setHint(label(t.o)),interact(t.tx,t.ty,t.o)):(setHint('Go here'),walkTo(t.tx,t.ty));const r=cv.getBoundingClientRect();NDC.set((cx-r.left)/r.width*2-1,-((cy-r.top)/r.height)*2+1);ray.setFromCamera(NDC,camera);
   const near=(o,r=40)=>Math.abs(o.position.x-P.x)+Math.abs(o.position.z-P.y)<r*2;
   const close=[...stream.live.values()].filter(c=>c.g.visible&&Math.hypot(c.sph.center.x-camT.x,c.sph.center.z-camT.z)<60);
   const hits=ray.intersectObjects([...close.map(c=>c.terrain),...[...objMesh.values()].filter(o=>o.parent&&o.parent.visible&&near(o)),...mons.filter(m=>!m.dead&&m.near!==false).map(m=>m.r.g),...[...remotes.values()].map(r=>r.f.g)],true);
@@ -2847,21 +2870,36 @@ function tap(cx,cy,menu){if(sheet.classList.contains('open'))sheet.classList.rem
   for(let y=Math.max(0,P.y-30);y<Math.min(H,P.y+30);y++)for(let x=Math.max(0,P.x-30);x<Math.min(W,P.x+30);x++){const k=instKey(obj[id(x,y)],id(x,y));if(!k)continue;const tall=isTreeK(k)&&k!=='stump',rad=tall?.55:.5,ht=tall?3.6:.8,cx=x+.5,cz=y+.5;
     const dd=d3.x*d3.x+d3.z*d3.z,t=((cx-o3.x)*d3.x+(cz-o3.z)*d3.z)/dd;if(t<=0||t>=pd)continue;const qx=o3.x+d3.x*t-cx,qz=o3.z+d3.z*t-cz,qy=o3.y+d3.y*t-gh(x,y);if(qx*qx+qz*qz<rad*rad&&qy>-.2&&qy<ht){pd=t;pk=id(x,y)}}
   const rpOf=o=>{while(o){if(o.userData.rp)return o.userData.rp;o=o.parent}return null};
-  const assist=(at)=>{const t=tapNear(cx-r.left,cy-r.top,at);if(!t)return false;if(t.door&&!menu)doorWalk(t.door);else go(t);return true};
-  if(!hits.length&&pk==null){assist(null);return}
-  const rh=hits.find(h=>rpOf(h.object)&&h.distance<=pd+2);if(rh){const rp=rpOf(rh.object);return go({rp,tx:rp.x,ty:rp.y})}
-  const mh=hits.find(h=>h.object.userData.m&&h.distance<=pd+2);if(mh)return go({m:mh.object.userData.m,tx:mh.object.userData.m.x,ty:mh.object.userData.m.y});
+  let got;const assist=(at)=>{const t=tapNear(cx-r.left,cy-r.top,at);if(!t)return false;if(dry)got=t;else if(t.door&&!menu)doorWalk(t.door);else go(t);return true};
+  if(!hits.length&&pk==null){const lx=cx-r.left,ly=cy-r.top,grace=GRACE[finger?'touch':'mouse'],f=figureAt(lx,ly,figuresOnScreen().filter(f=>menu||!f.rp||!attackable(f.rp)),grace);if(f)return go(f.m?{m:f.m,tx:f.m.x,ty:f.m.y}:{rp:f.rp,tx:f.rp.x,ty:f.rp.y});assist(null);return got}
+  /* a tree seen through does not stand in front of anyone */
+  const front=(hits.length||pk!=null)&&seenThrough(ray.ray.at(pd,new THREE.Vector3()),pk!=null&&/tree/.test(obj[pk]?.t))?1e9:pd;
+  const mh=hits.find(h=>h.object.userData.m&&h.distance<=front+2),rh=hits.find(h=>rpOf(h.object)&&h.distance<=front+2);
+  /* whichever of a creature and a person is in front */
+  if(rh&&!(mh&&mh.distance<rh.distance)){const rp=rpOf(rh.object);return go({rp,tx:rp.x,ty:rp.y})}
+  if(mh)return go({m:mh.object.userData.m,tx:mh.object.userData.m.x,ty:mh.object.userData.m.y});
   /* a quest boss is tall and full of gaps: a finger anywhere down its middle is on it */
   const bm=mons.find(m=>{if(m.dead||!BOSS_LOOK[m.k]||m.near===false||!m.r||!m.r.g.visible)return false;const w=m.walker||m,y=gh(w.x,w.y),a=proj(w.x+.5,y+.3,w.y+.5),b=proj(w.x+.5,y+BOSS_LOOK[m.k].high*.8,w.y+.5);if(!a||!b)return false;const ux=b[0]-a[0],uy=b[1]-a[1],t=Math.max(0,Math.min(1,((cx-r.left-a[0])*ux+(cy-r.top-a[1])*uy)/(ux*ux+uy*uy||1)));return Math.hypot(cx-r.left-a[0]-ux*t,cy-r.top-a[1]-uy*t)<30});
   if(bm)return go({m:bm,tx:bm.x,ty:bm.y});
-  const h=pk!=null?null:hits[0];let i=pk!=null?pk:h.object.userData.i;
+  const lx=cx-r.left,ly=cy-r.top,grace=GRACE[finger?'touch':'mouse'];
+  /* on a figure's outline, gaps and all: it is theirs, unless something of use stands in front */
+  const onFig=(list,o)=>{const f=figureAt(lx,ly,list.filter(f=>f.depth<=front+1.5),o);if(!f)return false;const t=f.m?{m:f.m,tx:f.m.x,ty:f.m.y}:{rp:f.rp,tx:f.rp.x,ty:f.rp.y};got=go(t);return true};
+  /* a person who was there a moment ago is weighed alongside whatever stands there now, nearest middle winning */
+  /* but a townsperson or a thing of use whose own shape is under the press is not lost to the empty room round a
+     creature standing nearer: its body would have been hit above */
+  const under=front===pd&&pk==null?obj[hits[0]?.object.userData.i]:null;
+  const now_=figuresOnScreen();if(!(under&&AIM[under.t])&&onFig([...now_,...figuresOnScreen(true).filter(f=>f.rp&&(menu||!attackable(f.rp)))]))return got;
+  const h=pk!=null?null:hits[0];let i=pk!=null?pk:h?.object.userData.i;
   let tx,ty;if(i!=null){tx=i%W;ty=(i/W)|0}else{tx=Math.floor(h.point.x);ty=Math.floor(h.point.z)}if(!inb(tx,ty))return;
   const m=mons.find(m=>!m.dead&&m.x===tx&&m.y===ty);if(m)return go({m,tx,ty});
-  const dr=doorAt.get(id(tx,ty));if(dr&&!menu){doorWalk(dr);return}
-  const o=obj[id(tx,ty)];
+  const dr=doorAt.get(id(tx,ty)),o=obj[id(tx,ty)];
+  /* just beside one, or where it was a moment ago. Never for someone who could be fought: nobody starts a duel by missing */
+  if(!(dr||o&&AIM[o.t])){const safe=f=>menu||!f.rp||!attackable(f.rp);
+    if(onFig(now_.filter(safe),grace))return got;if(onFig(figuresOnScreen(true).filter(safe),grace))return got}
+  if(dr&&!menu){if(dry)return{};doorWalk(dr);return}
   /* nothing of use under the finger: take the nearest thing beside it */
-  if(!(o&&AIM[o.t])&&groundAt(tx,ty)===null&&assist([tx,ty]))return;
-  go(o?{o,tx,ty}:{tx,ty})}
+  if(!(o&&AIM[o.t])&&groundAt(tx,ty)===null&&assist([tx,ty]))return got;
+  return go(o?{o,tx,ty}:{tx,ty})}
 const ctxEl=$('ctx');function closeCtx(){ctxEl.classList.remove('open')}
 const SANCTX={breach:'A rent in the ground with a stair cut into it. Warm air rises from below.',ascend:'The stair back to the surface.',ward:'A cold ward stone. Light all three in a hall to open its great door.',door:'Iron and old stone, sealed by three wards.',forge:'A god\'s own forge. Bring a hilt, a relic core, a void shard and the fee.',obelisk:'A cracked obelisk, carved by all three faiths and defaced by each.',torch:'A torch that has not gone out in an age.',brazier:'A bowl of fire in its god\'s colour.',anvil:'A great anvil, still warm.',tomb:'A stone coffin. The lid has moved.',tower:'A round tower over a long drop.',rod:'A rod of iron that drinks the lightning.'};
 const MEX={tallow_drowned:'Drowned, then dipped. The wax has not let the water out.',wick_crawler:'It carries its own light, and goes looking for more.',blank_townsman:'Someone from Blank Town. There is no asking who.',ledger_hound:'It still has a warrant in its teeth.',pumice_scribe:'Scraping at a page that is already bare.',erased_shade:'What is left when the name has gone.',sporeling:'A walking toadstool that sheds bad dreams.',bog_leech:'Longer than your arm and hungrier than it looks.',bog_horror:'The bog stood up and took offence.',bog_wyrm:'Old, patient and coiled where the path narrows.',gloomdrake_hatchling:'Young, which is not the same as harmless.',pebblecross_wraith:'It sings the burial service backwards, and the village bars its shutters.',deepwild_gloomdrake:'The matriarch\'s eldest daughter. She has not slept in a long while.',void_ravager:'It came through something that should have stayed shut.',field_rat:'A grain-fat rat with a bald tail and no fear of boots.',moss_sprite:'A knot of moss and root that walks when it thinks no one watches.',crypt_shambler:'Whoever this was, they were not buried deep enough.',quarry_golem:'Quarried stone that got up and kept walking. Something glows in its seams.',crag_falcon:'A falcon big enough to carry off a lamb, and bold enough to try a traveller.',deepwild_poacher:'A hunter who stopped caring what, or who, they hunt.',aurelia:'Aurelia, Dawn-Warden. Her shield carries a sun that hurts to look at. Water troubles her.',vaelen:'Vaelen, Eclipse-Keeper. The light bends towards him and does not come back. Fire troubles him.',caelor:'Caelor, Storm-Caller. Wings, talons and a trident full of thunder. Earth troubles him.',solari_zealot:'A keeper of the Solari flame.',umbral_zealot:'A hooded servant of the eclipse.',tempest_zealot:'A spire guard, sworn to the storm.',mudling:'A wobbling heap of living swamp mud.',thornwolf:'A lean wolf with thorny growths along its spine.',duskbear:'A huge bear, black as a coal seam.',grub:'A pale, slimy grub the size of a dog.',warden:'An ancient stone guardian with a burning core.',
@@ -2882,12 +2920,15 @@ function openCtx(t,cx,cy){const r=$('view').getBoundingClientRect(),o=[];
   ctxEl.innerHTML='<div class="h">Choose option</div>'+o.map((x,i)=>`<button data-c="${i}">${x[0]}</button>`).join('');ctxEl.classList.add('open');
   const w=ctxEl.offsetWidth,h=ctxEl.offsetHeight;ctxEl.style.left=clamp(cx-r.left-w/2,4,r.width-w-4)+'px';ctxEl.style.top=clamp(cy-r.top-12,4,r.height-h-4)+'px';
   ctxEl.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{closeCtx();o[+b.dataset.c][1]()})}
-const ptrs=new Map();let drag=false,pinch0=0,dist0=0,downX=0,downY=0;
+const ptrs=new Map();let drag=false,pressed=null,pinch0=0,dist0=0,downX=0,downY=0;
 let lpT=0,lpFired=false;cv.addEventListener('contextmenu',e=>{e.preventDefault();tap(e.clientX,e.clientY,true)});
-cv.addEventListener('pointerdown',e=>{finger=e.pointerType!=='mouse';if(e.button===2)return;try{cv.setPointerCapture(e.pointerId)}catch(_){}ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});clearTimeout(lpT);lpFired=false;if(ptrs.size===1){drag=false;downX=e.clientX;downY=e.clientY;if(e.pointerType==='touch')lpT=setTimeout(()=>{if(!drag&&ptrs.size===1){lpFired=true;tap(downX,downY,true)}},480)}else if(ptrs.size===2){const[a,b]=[...ptrs.values()];pinch0=Math.hypot(a.x-b.x,a.y-b.y)||1;dist0=dist;drag=true}});
+cv.addEventListener('pointerdown',e=>{finger=e.pointerType!=='mouse';if(e.button===2)return;try{cv.setPointerCapture(e.pointerId)}catch(_){}ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});clearTimeout(lpT);lpFired=false;if(ptrs.size===1){drag=false;downX=e.clientX;downY=e.clientY;{const t=tap(downX,downY,false,true);pressed=t&&(t.m||t.rp)?t:null}if(e.pointerType==='touch')lpT=setTimeout(()=>{if(!drag&&ptrs.size===1){lpFired=true;tap(downX,downY,true)}},480)}else if(ptrs.size===2){const[a,b]=[...ptrs.values()];pinch0=Math.hypot(a.x-b.x,a.y-b.y)||1;dist0=dist;drag=true}});
 cv.addEventListener('pointermove',e=>{const p=ptrs.get(e.pointerId);if(!p)return;const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
-  if(ptrs.size===2){const[a,b]=[...ptrs.values()];dist=clamp(dist0*pinch0/(Math.hypot(a.x-b.x,a.y-b.y)||1),5,22)}else{if(Math.hypot(e.clientX-downX,e.clientY-downY)>9){drag=true;clearTimeout(lpT)}if(drag){yaw-=dx*.009;pitch=clamp(pitch+dy*.006,.22,1.35)}}});
-const upH=e=>{clearTimeout(lpT);const had=ptrs.delete(e.pointerId);if(had&&e.type==='pointerup'&&!drag&&!lpFired&&ptrs.size===0)tap(e.clientX,e.clientY)};
+  if(ptrs.size===2){const[a,b]=[...ptrs.values()];dist=clamp(dist0*pinch0/(Math.hypot(a.x-b.x,a.y-b.y)||1),5,22)}else{/* a mouse slides a few pixels while chasing something that moves: that is still a click */if(Math.hypot(e.clientX-downX,e.clientY-downY)>(pressed?20:9)){drag=true;clearTimeout(lpT)}if(drag){yaw-=dx*.009;pitch=clamp(pitch+dy*.006,.22,1.35)}}});
+const upH=e=>{clearTimeout(lpT);const had=ptrs.delete(e.pointerId);if(had&&e.type==='pointerup'&&!drag&&!lpFired&&ptrs.size===0)release(e.clientX,e.clientY)};
+/* what was under the pointer when it went down is what was meant, even if it has stepped away by the time it lifts */
+function release(x,y){const was=pressed;pressed=null;if(was&&!(was.m&&was.m.dead)){const t=tap(x,y,false,true);if(!t||!(t.m||t.rp)){closeCtx();sheet.classList.remove('open');
+  if(was.m)doMon(was.m);else if(remotes.get(was.rp.id)===was.rp)attackable(was.rp)?duel(was.rp):inspect(was.rp);return}}tap(x,y)}
 cv.addEventListener('pointerup',upH);cv.addEventListener('pointercancel',upH);
 // The game acts on pointerup, so the click a phone makes afterwards must not exist: it would land on
 // whatever the tap just opened and shut it again (or press a button in it).
@@ -2928,7 +2969,17 @@ function debugFigure(name){const r=name?[...remotes.values()].find(r=>r.name===n
 /* every shot and spell now in the air or bursting */
 const debugFlights=()=>[...projectiles.map(p=>({look:p.look,spell:false,t0:p.t0,dur:p.dur,from:p.from.toArray(),to:p.to.toArray(),pos:p.g.position.toArray(),who:p.who})),
   ...spells.slots.filter(s=>s.live).map(s=>({look:s.el,spell:true,t0:s.t0,dur:s.dur,from:s.from.toArray(),to:s.to.toArray(),pos:s.g.position.toArray(),bursting:s.burst.visible,who:s.who}))];
-globalThis.HOLLOWMERE_DEBUG={emotes:()=>emotes.state(),holdEmote:t=>emotes.hold(t),beast:()=>beasts.state(),beastSend:(a,o)=>NET.beast(a,o),
+globalThis.HOLLOWMERE_DEBUG={
+  /* what a press at a point on the page would act on, without acting; and points on the surface of every figure drawn, for measuring missed clicks */
+  pickAt:(x,y)=>{const t=tap(x,y,false,true);return t?t.m?'m'+t.m.srv:t.rp?'p'+t.rp.id:t.o?'o:'+t.o.t:t.item?'item':'walk':'none'},
+  aim(n=12,all){const out=[],r=cv.getBoundingClientRect(),v=new THREE.Vector3();
+    const sample=(id,g,moving)=>{const pts=[];g.updateWorldMatrix(true,true);g.traverseVisible(o=>{if(!o.isMesh||!o.geometry.attributes.position||o.material.transparent||o.layers.mask!==1)return;const a=o.geometry.attributes.position,ix=o.geometry.index,d=o.geometry.drawRange,c=Math.min(ix?ix.count:a.count,d.start+d.count);for(let k=d.start;k+2<c;k+=3){const P3=[0,0,0].map((_,j)=>{const i=ix?ix.getX(k+j):k+j;v.fromBufferAttribute(a,i);if(o.isSkinnedMesh)o.boneTransform(i,v);return v.clone().applyMatrix4(o.matrixWorld)});const a2=P3.map(q=>{q.project(camera);return[(q.x+1)/2*r.width,(1-q.y)/2*r.height]});const area=Math.abs((a2[1][0]-a2[0][0])*(a2[2][1]-a2[0][1])-(a2[2][0]-a2[0][0])*(a2[1][1]-a2[0][1]))/2;pts.push([(a2[0][0]+a2[1][0]+a2[2][0])/3,(a2[0][1]+a2[1][1]+a2[2][1])/3,area])}});
+      const tot=pts.reduce((s,p)=>s+p[2],0);if(!tot)return;const pick=[];let acc=0,k=0;for(let i=0;i<n;i++){const want=(i+.5)/n*tot;while(acc+pts[k][2]<want&&k<pts.length-1)acc+=pts[k++][2];pick.push([pts[k][0]+r.left,pts[k][1]+r.top])}
+      if(all||pick.every(([x,y])=>x>r.left+20&&x<r.right-20&&y>r.top+20&&y<r.bottom-20))out.push({id,pts:all?pick:pick.filter(([x,y])=>document.elementFromPoint(x,y)===cv),moving})};
+    for(const m of mons)if(!m.dead&&m.near!==false&&m.r.g.visible)sample('m'+m.srv,m.r.g,!!m.walker?.moving);
+    for(const q of remotes.values())sample('p'+q.id,q.f.g,!!q.walker?.moving);return out},
+  view(d,y){dist=d;if(y!==undefined)yaw=y},
+  emotes:()=>emotes.state(),holdEmote:t=>emotes.hold(t),beast:()=>beasts.state(),beastSend:(a,o)=>NET.beast(a,o),
   wild:k=>[...srvMons].filter(([,m])=>m.k===k&&!m.dead).map(([sid,m])=>({sid,x:m.x,y:m.y,d:cheb(P.x,P.y,m.x,m.y)})).sort((a,b)=>a.d-b.d)[0]??null,attackWild:sid=>{const m=srvMons.get(sid);if(m)doMon(m)},marks:()=>markers?.marked(),drawn:()=>[walker.x,walker.y],screen:(x,y,h)=>proj(x+.5,gh(x,y)+h,y+.5),look:(y,p,d)=>{yaw=y;pitch=p;dist=d},bursts:()=>spells.hits.filter(h=>h.live).map(h=>({kind:h.kind,t0:h.t0,at:h.mesh.position.toArray()})),splats:()=>splats.map(s=>({t:s.t,d:s.d,me:!!s.me})),figure:debugFigure,
   /* what someone is seen to be working at: the server's word, and whether their figure is posed to it */
   work:name=>{const id=name?[...remotes.values()].find(r=>r.name===name)?.id:'me',i=works.info(id);return{skill:i?.skill??null,tool:i?.tool??null,posed:works.working(id)}},slot:k=>S.inv.findIndex(x=>x&&x.id===k),flights:debugFlights,swung:name=>(name?[...remotes.values()].find(r=>r.name===name)?.swingT:P.netSwing)||0,
