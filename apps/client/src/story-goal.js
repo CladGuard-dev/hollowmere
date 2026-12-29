@@ -42,7 +42,19 @@ export function makeStoryGoal(host) {
     if (spot) return node(spot);
     const droppers = GD.npcs.filter((n) => n.drops.some((d) => d.item === item)).sort((a, b) => a.combatLevel - b.combatLevel);
     if (droppers.length) return { at: host.spawn(droppers[0].key), hint: `Dropped by the ${droppers[0].name.toLowerCase()} (level ${droppers[0].combatLevel})` };
+    if (GD.shops.some((s) => s.stock.some((i) => i.item === item))) return { at: host.npc('trader'), hint: 'The general store sells them' };
+    const other = lowest(GD.recipes.filter((r) => r.output?.item === item));
+    if (other) return { at: null, hint: `Made with ${host.skillName(other.skill)} ${other.level} from ${other.inputs.map((i) => name(i.item)).join(' and ')}` };
     return { at: null, hint: '' };
+  }
+
+  /** How to raise a skill from `have`: the best thing to gather at that level, or the thing to make. */
+  function train(skill, have) {
+    const best = GD.nodes.filter((n) => n.skill === skill && n.level <= have).sort((a, b) => b.level - a.level)[0];
+    if (best) return { at: host.node(best.key), label: best.name, hint: `Train at the ${best.name.toLowerCase()}` };
+    const make = GD.recipes.filter((r) => r.skill === skill && r.level <= have && r.output).sort((a, b) => b.level - a.level)[0];
+    if (make) return { at: null, hint: `Train by making ${name(make.output.item)}` };
+    return { at: null, hint: ['attack', 'strength', 'defence', 'hitpoints', 'ranged', 'combat'].includes(skill) ? 'Fight creatures near your own level' : '' };
   }
 
   function talk(check) {
@@ -51,7 +63,7 @@ export function makeStoryGoal(host) {
   }
 
   /** The goal of `step` (a quest step from the game data), or nothing to add. */
-  return function goal(step) {
+  function goal(step) {
     const c = step?.check;
     if (!c) return { at: null, hint: '' };
     if (c.kind === 'talk') return talk(c);
@@ -68,5 +80,8 @@ export function makeStoryGoal(host) {
     if (verb === 'smelt') return { at: host.thing('furnace'), hint: '' };
     if (verb === 'make' && key.startsWith('forge_')) return { at: host.thing('anvil'), hint: '' };
     return { at: null, hint: '' };
-  };
+  }
+  goal.source = source;
+  goal.train = train;
+  return goal;
 }

@@ -18,6 +18,8 @@ import { makeSkillGuide } from './skill-guide.js';
 import { makeDeeds } from './deeds-ui.js';
 import { topicsFor } from './topics.js';
 import { makeStoryGoal } from './story-goal.js';
+import { chevron } from './guide-path.js';
+import { makeGuideLine } from './guide-line.js';
 import { makeWardenry } from './wardenry-ui.js';
 import { makeBeasts } from './beasts.js';
 import { worksModel } from './models/works.js';
@@ -692,7 +694,7 @@ function render(){hud();magicUI?.refresh();$('ptn').textContent=TABN[tab];
   else if(tab==='questsOLD'){const st=(v,d)=>v>=d?'<span class="tag done">Complete</span>':v>0?'<span class="tag go">In progress</span>':'<span class="tag">Not started</span>';
     panel.innerHTML=`<div class="q"><h3>Mabry's Supper ${st(S.q.supper,2)}</h3><p class="muted">${S.q.supper===0?'Speak to Elder Mabry in his house in Hollowmere.':S.q.supper===1?`Bring Mabry 3 cooked pike (${count('pike')}/3) and 5 pine logs (${count('pine')}/5).`:'Mabry ate well. Reward collected.'}</p></div>
     <div class="q"><h3>Ember of the Warden ${st(S.q.ember,2)}</h3><p class="muted">${S.q.supper<2?"Finish Mabry's Supper first.":S.q.ember===0?'Elder Mabry has another request.':S.q.ember===1?(count('ember')?'Bring the ember back to Mabry.':`Defeat the Stone Warden in Warden's Hollow, far to the ${WARDEN?dirName(...WARDEN):'wilds'} of Hollowmere, and take its ember. It is marked on your Map.`):'The Wardenfire blade is yours.'}</p></div>`}
-  else if(tab==='menu'){panel.innerHTML=`${isStaff()?`<div class="row" style="margin:0 0 10px"><button id="staffbtn" class="sel" style="flex:1;min-height:48px">${staffLabel()}</button></div>`:''}<h3 style="color:var(--ink2)">How to play</h3><p class="muted">Tap the ground to walk. Tap trees, rocks, water, monsters and people to use them; you keep working until you stop. Long-press or right-click anything for more options. Drag to turn the camera, pinch or scroll to zoom, and tap the minimap to walk to that spot.</p>
+  else if(tab==='menu'){panel.innerHTML=`${isStaff()?`<div class="row" style="margin:0 0 10px"><button id="staffbtn" class="sel" style="flex:1;min-height:48px">${staffLabel()}</button></div>`:''}<h3 style="color:var(--ink2)">How to play</h3><p class="muted">Tap the ground to walk. Tap trees, rocks, water, monsters and people to use them; you keep working until you stop. Long-press or right-click anything for more options. Drag to turn the camera, pinch or scroll to zoom, and tap the minimap to walk to that spot.</p><div class="row" style="margin:0 0 10px"><button id="pathbtn" aria-pressed="${pathOn}">Lit path on the ground: ${pathOn?'on':'off'}</button></div>
     ${NET.online?'<p class="muted">To report a player, long-press them or tap their name in chat. Forum posts have a Report button.</p>':''}
     ${NET.online&&charterUI.on?'<div class="row" style="margin:8px 0"><button id="ocharter" class="sel" style="min-height:44px;flex:1">'+(charterUI.state.free?'The Charter':'The Charter &amp; Royal Writs')+'</button></div>':''}
     <div class="row" style="margin:8px 0"><button id="obelt" style="min-height:44px">Toolbelt</button><button id="oloot" style="min-height:44px">Loot filter</button><button id="omarks" style="min-height:44px">Ground markers</button><label class="row" style="min-height:44px;margin:0"><input type="checkbox" id="oqbar" ${beltUI.shown()?'checked':''} style="width:22px;height:22px"> Quick bar</label></div>
@@ -703,6 +705,7 @@ function render(){hud();magicUI?.refresh();$('ptn').textContent=TABN[tab];
     ${NET.online?`<p class="muted">You are playing online. Your progress saves to your account automatically — there is no save button to press. Log out takes you back to the start screen.</p>`
     :`<div class="row"><button id="sv">Save now</button><button id="rs">Start over</button></div><p class="muted" id="svm">Progress saves in this browser every 15 seconds.</p>`}`;
     if(isStaff())$('staffbtn').onclick=()=>staffPanel.open();
+    $('pathbtn').onclick=()=>{pathOn=!pathOn;try{localStorage.setItem(NOPATH,pathOn?'0':'1')}catch(e){}guideLine.stale();render()};
     $('lk').onclick=()=>openCreate();
     const och=$('ocharter');if(och)och.onclick=()=>charterUI.open();
     $('obelt').onclick=()=>beltUI.openPanel();$('oloot').onclick=()=>loot.open();$('omarks').onclick=()=>openMarkers();$('oqbar').onchange=e=>beltUI.setBar(e.target.checked);
@@ -1018,9 +1021,13 @@ const teleOk=s=>travelFree(s)||(NET.online&&travel.seen.includes(s.name)&&!trave
 const renownUI=makeRenown({esc,msg,online:()=>NET.online,renown:()=>deedsUI.renown(),send:a=>NET.renown(a),dialog:(h,bind)=>{dialog(h,()=>bind&&bind(box))},close:()=>closeDlg()});
 const deedsUI=makeDeeds({gate:()=>renownUI.gate(),GD,esc,msg,online:()=>NET.online,level:k=>L(k),combat:()=>cmb(),skillName:k=>SKN[k]||k,npcName:o=>npcName(o),send:id=>NET.deed(id),
   carried:()=>[...S.inv.filter(Boolean).map(x=>[x.id,x.n]),...S.eq8.filter(Boolean).map(k=>[k,1])],belt:()=>NET.online?beltUI.items():[],
-  dialog:(html,bind)=>dialog(html,bind&&(()=>bind(box))),close:()=>closeDlg(),rerender:()=>render(),where:()=>[P.x,P.y],locate:t=>deedPlace(t),pinned:(p,show)=>setPin(p,show)});
+  dialog:(html,bind)=>dialog(html,bind&&(()=>bind(box))),close:()=>closeDlg(),rerender:()=>render(),where:()=>[P.x,P.y],locate:t=>deedPlace(t),pinned:(p,show)=>setPin(p,show),
+  bank:()=>({at:nearObj(o=>o.t==='chest'||o.t==='pavilion'||(o.t==='npc'&&o.k==='banker'),P.x,P.y,200),label:'Your bank'}),
+  bench:s=>({at:nearObj(o=>(BENCH[s]||[s]).includes(o.t),P.x,P.y,200),label:BENCH_NAME[s]||`The ${s.replaceAll('_',' ')}`,hint:''}),
+  source:(item,qty)=>({label:GD.itemMap.get(item)?.name,...storyGoal.source(item,qty)}),train:(skill,have)=>storyGoal.train(skill,have)});
+const BENCH={range_or_fire:['fire','range']},BENCH_NAME={anvil:'An anvil',furnace:'A furnace',range_or_fire:'A fire or range',loom:'A loom',altar:'An arcane altar'};
 const wardenUI=makeWardenry({GD,esc,msg,icon:k=>icon(k),itemName:k=>ensureItem(k).n,level:k=>L(k),wearing:k=>S.eq8.includes(k),has:k=>S.eq8.includes(k)||S.inv.some(x=>x?.id===k)||S.bank.some(x=>x.id===k),online:()=>NET.online,send:(a,m,k)=>NET.warden(a,m,k),
-  locate:t=>deedPlace(t),pin:(p,show)=>setPin(p,show),unpin:()=>{if(deedPin?.warden)setPin(null)},
+  locate:t=>deedPlace(t),pin:(p,show)=>setPin(p,show),unpin:()=>{wardPin=null;setPin(deedPin)},needs:{state:(...a)=>deedsUI.needs.state(...a),spot:(...a)=>deedsUI.needs.spot(...a)},follow:go=>deedsUI.follow(go),
   dialog:(html,bind,id)=>{dialog(html,bind&&(()=>bind(box)));box.dataset.warden=id},showing:id=>dlg.classList.contains('open')&&box.dataset.warden===id,close:()=>closeDlg(),
   changed:()=>{track();if(tab==='quests'&&jTab==='warden')render()},portrait:(k,size)=>creaturePortrait(k,size)});
 const charterUI=makeCharter({esc,msg,icon:k=>(ensureItem(k),icon(k)),count:k=>count(k),slotOf:k=>S.inv.findIndex(s=>s?.id===k),renown:()=>charterRenown,
@@ -1055,9 +1062,11 @@ function makeGuideRing(){const[x,y]=COURTYARD.marks.guide,m=new THREE.MeshBasicM
   for(let k=0;k<8;k++){const q=new THREE.Mesh(new THREE.PlaneGeometry(.05,.22).rotateX(-Math.PI/2),m);q.position.set(Math.cos(k*Math.PI/4)*1.04,0,Math.sin(k*Math.PI/4)*1.04);q.rotation.y=Math.PI/2-k*Math.PI/4;g.add(q)}
   scene.add(g);return{g,x,y}}
 function showGuideRing(on){if(!guideRing){if(!on)return;guideRing=makeGuideRing()}guideRing.g.visible=on;if(on)guideRing.g.position.set(guideRing.x+.5,gh(guideRing.x,guideRing.y)+.07,guideRing.y+.5)}
-let deedPin=null;
-function setPin(p,show){deedPin=p;beacon.visible=!!p;if(!p)return worldMap.clear();
-  beacon.position.set(p.x+.5,gh(p.x,p.y),p.y+.5);
+let deedPin=null,wardPin=null;
+/* the quest pin and the contract pin stand side by side; each is put away on its own */
+function setPin(p,show){if(p?.warden)wardPin=p;else deedPin=p;
+  for(const[b,at]of[[beacon,deedPin],[wardBeacon,wardPin]]){b.visible=!!at;if(at)b.position.set(at.x+.5,gh(at.x,at.y),at.y+.5)}
+  if(!p){const left=deedPin||wardPin;return left?worldMap.mark(left.x,left.y,left.label):worldMap.clear()}
   if(show){document.querySelector('#tabs [data-t=map]').click();worldMap.show(p.x,p.y,p.label)}else worldMap.mark(p.x,p.y,p.label)}
 const worldMap=makeWorldMap({url:mapUrl,world:WG,where:()=>[P.x+.5,P.y+.5],target:()=>storyTgt});
 function mountMap(){if($('wmap'))worldMap.mount($('wmap'),{in:$('mzi'),out:$('mzo'),me:$('mme')})}
@@ -1155,7 +1164,7 @@ function onlineGoal(){const q=srvQuests&&srvQuests.story;if(!q||q.done||q.court)
   const step=GD.quests.find(x=>x.name===q.name)?.steps[q.past.length];
   const key=[q.past.length,P.x>>5,P.y>>5,L('fishing'),L('cooking'),S.inv.map(x=>x?x.id+x.n:'').join(),S.bank.length,beltUI.items().length].join('|');
   if(key!==goalKey){goalKey=key;goalNow=storyGoal(step)}return goalNow}
-function storyTick(){if(NET.online){const g=onlineGoal();storyTgt=g.at;const el=$('track').querySelector('.story-how');if(el&&el.textContent!==g.hint)track();return}const s=ST();if(!s||s.end){storyTgt=null;return}if((s.have&&count(s.have[0])>=s.have[1])||(s.cond&&s.cond()))return advance();
+function storyTick(){deedsUI.tick();if(NET.online){const g=onlineGoal();storyTgt=g.at;const el=$('track').querySelector('.story-how');if(el&&el.textContent!==g.hint)track();return}const s=ST();if(!s||s.end){storyTgt=null;return}if((s.have&&count(s.have[0])>=s.have[1])||(s.cond&&s.cond()))return advance();
   storyTgt=s.to?s.to():s.talk?npcPos(s.talk,s.home):null}
 function storyTalk(o){if(NET.online&&srvQuests)return false;const s=ST();if(!s||!s.talk||s.talk!==o.k||(s.home&&o.home!==s.home))return false;const lines=s.say();let i=0;
   const show=()=>dialog(`<h2>${esc(npcName(o))}</h2><p>${esc(lines[i])}</p><div class="row"><button id="nx" class="sel">${i<lines.length-1?'Continue':'Done'}</button></div>`,()=>{$('nx').onclick=()=>{if(++i<lines.length)show();else{closeDlg();s.act&&s.act();advance()}}});show();return true}
@@ -1313,8 +1322,9 @@ Object.assign(sun.shadow.camera,{left:-15,right:15,top:15,bottom:-15,near:1,far:
 renderer.shadowMap.autoUpdate=false; /* we decide when the shadow map is worth redrawing */
 const fireLight=new THREE.PointLight(lin(0xff8a3a),0,9,2);scene.add(fireLight);
 /* the pinned quest step: a pale column of light standing on the spot */
-const beacon=new THREE.Group();beacon.visible=false;scene.add(beacon);
-for(const[r,o]of[[.34,.2],[.12,.5]]){const c=new THREE.Mesh(new THREE.CylinderGeometry(r,r,14,12,1,true),new THREE.MeshBasicMaterial({color:lin(0x8fd3ff),transparent:true,opacity:o,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false}));c.position.y=7;beacon.add(c)}
+const beaconOf=colour=>{const g=new THREE.Group();g.visible=false;scene.add(g);
+  for(const[r,o]of[[.34,.2],[.12,.5]]){const c=new THREE.Mesh(new THREE.CylinderGeometry(r,r,14,12,1,true),new THREE.MeshBasicMaterial({color:lin(colour),transparent:true,opacity:o,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false}));c.position.y=7;g.add(c)}return g};
+const beacon=beaconOf(0x8fd3ff),wardBeacon=beaconOf(0xff9a5a);
 const lantern=new THREE.PointLight(lin(0xffc890),0,10,1.6);scene.add(lantern);
 const weather=makeWeather(THREE,{view:$('view')});scene.add(weather.group); /* the player's own pool of light, so night is never a black screen */
 
@@ -2691,7 +2701,7 @@ function frame(now){
   reflect();
   if(useComposer()){grade.uniforms.uHurt.value=hurt;composer.render()}else renderer.render(scene,camera);
   renderMs=performance.now()-drawT;
-  markers?.frame(now);updateProjectiles(now);overlay(now,ex,ey,py);drawMini();requestAnimationFrame(frame)}
+  markers?.frame(now);updateProjectiles(now);guide(now);overlay(now,ex,ey,py);drawMini();requestAnimationFrame(frame)}
 
 /* the round buttons and the little map lie over the view: a name that would slip under them stops beside them */
 function keepClear([x,y],w,top=10,bottom=10){for(const k of['orbs','mini','compass']){const e=$(k),l=e.offsetLeft-4,t=e.offsetTop-4;if(x+w/2>l&&x-w/2<l+e.offsetWidth+8&&y+bottom>t&&y-top<t+e.offsetHeight+8)x=l-w/2}return[x,y]}
@@ -2712,7 +2722,7 @@ function drawBubble(p,text){og.font='600 12px Manrope,system-ui';const words=tex
   og.fillStyle='#fff';shown.forEach((l,i)=>og.fillText(l,x,y-h/2+11+i*15))}
 function overlay(now,ex,ey,py){og.setTransform(dpr,0,0,dpr,0,0);og.clearRect(0,0,cw,ch);og.textAlign='center';og.textBaseline='middle';
   markLevels(); /* first, so an arrow or its distance lies over a number, never under it */
-  if(!$('intro').classList.contains('open')){if(storyTgt)pointer(now,storyTgt,'#ffd24a','#3a2408','');if(deedPin)pointer(now,[deedPin.x,deedPin.y],'#8fd3ff','#0b2434',deedPin.label)}
+  if(!$('intro').classList.contains('open')){if(storyTgt)pointer(now,storyTgt,'#ffd24a','#3a2408','');if(deedPin)pointer(now,[deedPin.x,deedPin.y],'#8fd3ff','#0b2434',deedPin.label);if(wardPin)pointer(now,[wardPin.x,wardPin.y],'#ff9a5a','#341505',wardPin.label)}
   overlayRest(now,ex,ey,py)}
 /* an arrow over a marked spot, or at the edge of the screen pointing to it, with how far it is */
 function pointer(now,at,fill,edge,label){const[tx,ty]=at,dd=Math.hypot(tx-P.x,ty-P.y);V.set(tx+.5,gh(tx,ty)+2.4+Math.sin(now/250)*.15,ty+.5).project(camera);let sx=(V.x+1)/2*cw,sy=(1-V.y)/2*ch;const floor=$('chat').offsetTop||ch,behind=V.z>1,on=!behind&&sx>20&&sx<cw-20&&sy>20&&sy<floor-20; /* the chat lies over the foot of the view */
@@ -2755,10 +2765,18 @@ let miniX=-1e9,miniY=-1e9;
 function paintMini(){miniX=P.x-MW/2;miniY=P.y-MW/2;const d=miniImg.data;
   for(let j=0;j<MW;j++)for(let i=0;i<MW;i++){const x=miniX+i,y=miniY+j,o=inb(x,y)?obj[id(x,y)]:null,c=!inb(x,y)?OUTC:o&&(o.t==='tree'||o.t==='deadtree')?TREEC:MCR[tl(x,y)],k=(j*MW+i)*4;d[k]=c[0];d[k+1]=c[1];d[k+2]=c[2];d[k+3]=255}
   bg.putImageData(miniImg,0,0)}
+/* what is marked, the one the lit path follows first: your own pin, then the contract, then the story */
+const marked=()=>[deedPin&&[deedPin.x,deedPin.y,'#8fd3ff'],wardPin&&[wardPin.x,wardPin.y,'#ff9a5a'],storyTgt&&[storyTgt[0],storyTgt[1],'#ffd24a']].filter(Boolean);
+const NOPATH='hm_nopath',stillness=matchMedia('(prefers-reduced-motion: reduce)');
+let pathOn=(()=>{try{return localStorage.getItem(NOPATH)!=='1'}catch(e){return true}})();
+const guideLine=makeGuideLine(THREE,scene,{walk:(x,y)=>world.passable(x,y),height:(x,z)=>gh(Math.floor(x),Math.floor(z)),colour:lin(0xffc45a)});
+function guide(now){const t=marked()[0];guideLine.update([P.x,P.y],pathOn&&!$('intro').classList.contains('open')&&t?[t[0],t[1]]:null,now,stillness.matches)}
 function drawMini(){needle.style.transform=`rotate(${yaw}rad)`;mg.clearRect(0,0,80,80);mg.save();mg.beginPath();mg.arc(40,40,40,0,7);mg.clip();mg.translate(40,40);mg.rotate(yaw);mg.scale(2,2);mg.translate(-P.x-.5,-P.y-.5);mg.imageSmoothingEnabled=false;
   if(Math.abs(P.x-miniX-MW/2)>32||Math.abs(P.y-miniY-MW/2)>32)paintMini();mg.drawImage(base,miniX,miniY);
   if(P.y<WG.deepwildY+40){mg.strokeStyle='#c2452e';mg.lineWidth=.7;mg.beginPath();mg.moveTo(P.x-40,WG.deepwildY);mg.lineTo(P.x+40,WG.deepwildY);mg.stroke()}
-  /* a dark-edged diamond: a red speck on grass or road is all but invisible to the colour-blind */mg.fillStyle='#ff6a5c';mg.strokeStyle='#140604';mg.lineWidth=.6;for(const m of mons)if(!m.dead&&m.ag){mg.beginPath();mg.moveTo(m.x+.5,m.y-.6);mg.lineTo(m.x+1.6,m.y+.5);mg.lineTo(m.x+.5,m.y+1.6);mg.lineTo(m.x-.6,m.y+.5);mg.closePath();mg.stroke();mg.fill()}mg.fillStyle='#ffd866';for(const n of npcList)mg.fillRect(n.i%W,(n.i/W)|0,1,1);if(storyTgt){mg.fillStyle='#ffb020';mg.beginPath();mg.arc(storyTgt[0]+.5,storyTgt[1]+.5,1.6,0,7);mg.fill()}if(deedPin){mg.fillStyle='#8fd3ff';mg.beginPath();mg.arc(deedPin.x+.5,deedPin.y+.5,2,0,7);mg.fill()}mg.restore();
+  /* a dark-edged diamond: a red speck on grass or road is all but invisible to the colour-blind */mg.fillStyle='#ff6a5c';mg.strokeStyle='#140604';mg.lineWidth=.6;for(const m of mons)if(!m.dead&&m.ag){mg.beginPath();mg.moveTo(m.x+.5,m.y-.6);mg.lineTo(m.x+1.6,m.y+.5);mg.lineTo(m.x+.5,m.y+1.6);mg.lineTo(m.x-.6,m.y+.5);mg.closePath();mg.stroke();mg.fill()}mg.fillStyle='#ffd866';for(const n of npcList)mg.fillRect(n.i%W,(n.i/W)|0,1,1);if(storyTgt){mg.fillStyle='#ffb020';mg.beginPath();mg.arc(storyTgt[0]+.5,storyTgt[1]+.5,1.6,0,7);mg.fill()}for(const[at,colour]of[[deedPin,'#8fd3ff'],[wardPin,'#ff9a5a']])if(at){mg.fillStyle=colour;mg.beginPath();mg.arc(at.x+.5,at.y+.5,2,0,7);mg.fill()}mg.restore();
+  /* what is off the little map gets a chevron on its rim, pointing the way */
+  for(const[tx,ty,colour]of marked()){const c=chevron(tx-P.x,ty-P.y,yaw,2,33);if(!c)continue;mg.save();mg.translate(40+c.x,40+c.y);mg.rotate(c.angle);mg.beginPath();mg.moveTo(6,0);mg.lineTo(-3,-6);mg.lineTo(-.5,0);mg.lineTo(-3,6);mg.closePath();mg.fillStyle=colour;mg.strokeStyle='#140a04';mg.lineWidth=1.5;mg.stroke();mg.fill();mg.restore()}
   mg.fillStyle='#fff';mg.beginPath();mg.arc(40,40,2.5,0,7);mg.fill()}
 
 /* input: tap to act, drag to orbit, pinch or wheel to zoom */
@@ -2889,7 +2907,7 @@ globalThis.HOLLOWMERE_DEBUG={emotes:()=>emotes.state(),holdEmote:t=>emotes.hold(
   /* what a zone packet does, so tests need not walk to the far north */
   setZone:level=>setZone(level>0,level),
   /* what tapping a person does, wherever they are on the map */
-  speak:(k,home)=>{const m=npcPos(k,home);if(m)interact(m[0],m[1],m[2])},npcAt:(k,home)=>npcPos(k,home)?.slice(0,2),pin:()=>deedPin,inspect:name=>{const r=[...remotes.values()].find(r=>r.name===name);if(r)inspect(r)},walkTo:(x,y)=>walkTo(x,y),deepwildY:()=>WG.deepwildY,pos:()=>[P.x,P.y],online:()=>NET.online,hp:()=>S.hp,mons:()=>mons.map(m=>({k:m.k,x:m.x,y:m.y,hp:m.hp,srv:m.srv||0,dead:m.dead})),attackNearest:k=>{let b=null,bd=1e9;for(const m of mons)if(m.k===k&&m.srv&&!m.dead){const d=Math.max(Math.abs(m.x-P.x),Math.abs(m.y-P.y));if(d<bd){bd=d;b=m}}if(b)doMon(b);return b?b.srv:0},inv:()=>S.inv.filter(Boolean).map(x=>x.id+'x'+x.n),xp:k=>S.sk[k],icon:k=>icon(k),eq8:()=>[...S.eq8],skills:()=>SK.map(s=>s[0]),
+  speak:(k,home)=>{const m=npcPos(k,home);if(m)interact(m[0],m[1],m[2])},npcAt:(k,home)=>npcPos(k,home)?.slice(0,2),pin:()=>deedPin??wardPin,pins:()=>[deedPin,wardPin],path:()=>guideLine.length(),inspect:name=>{const r=[...remotes.values()].find(r=>r.name===name);if(r)inspect(r)},walkTo:(x,y)=>walkTo(x,y),deepwildY:()=>WG.deepwildY,pos:()=>[P.x,P.y],online:()=>NET.online,hp:()=>S.hp,mons:()=>mons.map(m=>({k:m.k,x:m.x,y:m.y,hp:m.hp,srv:m.srv||0,dead:m.dead})),attackNearest:k=>{let b=null,bd=1e9;for(const m of mons)if(m.k===k&&m.srv&&!m.dead){const d=Math.max(Math.abs(m.x-P.x),Math.abs(m.y-P.y));if(d<bd){bd=d;b=m}}if(b)doMon(b);return b?b.srv:0},inv:()=>S.inv.filter(Boolean).map(x=>x.id+'x'+x.n),xp:k=>S.sk[k],icon:k=>icon(k),eq8:()=>[...S.eq8],skills:()=>SK.map(s=>s[0]),
   /* rings outward, a few hundred paces at most */
   nearest:t=>{let best=-1,bd=1e9;for(let r=0;r<=Math.min(bd,400);r++)for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i+=Math.abs(j)===r?1:2*r||1){const x=P.x+i,y=P.y+j;if(!inb(x,y))continue;const o=obj[id(x,y)];if(o&&o.t===t&&(!o.k||o.k==='ash'||o.k==='oak'||t!=='tree')){const d=Math.abs(i)+Math.abs(j);if(d<bd){bd=d;best=id(x,y)}}}return best},
   magic:()=>magicUI.state,foe:()=>[...srvMons.values()].filter(m=>!m.dead).sort((a,b)=>Math.hypot(a.x-P.x,a.y-P.y)-Math.hypot(b.x-P.x,b.y-P.y))[0]?.srv,revel:()=>revel.debug(),fair:()=>fair.debug(),fairNet:(a,o)=>NET.fair(a,o),fairJournal:()=>fair.journal(),use:i=>interact(i%W,(i/W)|0,obj[i]),warnings:()=>warnings.count(),
