@@ -93,7 +93,9 @@ export function makeWork({ aim, lookOf, shield, strike }) {
       const key = JSON.stringify(off);
       let geo = shields.get(key);
       if (geo === undefined) shields.set(key, (geo = shield(off)));
-      f.dress({ ...f.wearing, offhand: undefined });
+      const bare = { ...f.wearing };
+      delete bare.offhand;
+      f.dress(bare);
       if (geo) {
         on.shield = new THREE.Mesh(geo, modelMat());
         on.shield.position.set(0, 1.2, f.cape ? -0.27 : -0.17);

@@ -2704,13 +2704,18 @@ export class Gameplay {
     if (missing) return this.say(p, `You need ${missing.qty} × ${this.game.itemMap.get(missing.item)?.name.toLowerCase()}.`, 'bad'), null;
     return r;
   }
+  private isGear(key: string) {
+    const item = this.game.itemMap.get(key);
+    return !!(item?.equip || item?.tool);
+  }
   private makeOne(p: PlayerState, d: PlayerData, r: NonNullable<ReturnType<Gameplay['makeable']>>) {
     const works = unlockMap.get(r.station);
     const out = this.game.itemMap.get(r.output!.item)!;
     // never a Relicblade or a quest workplace's goods: those are worth far more than 3% of anything
     const spared = (r.station !== 'relicforge' && !works && !!this.beasts?.spares(p)) || this.keeps(p, d, r);
     return this.mutate(p, d, (c) => {
-      if (!spared) for (const i of r.inputs) L.removeFromInventory(c, i.item, i.qty);
+      // Materials may be saved, never a piece of gear that becomes the new one.
+      for (const i of r.inputs) if (!spared || this.isGear(i.item)) L.removeFromInventory(c, i.item, i.qty);
       let qty = r.output!.qty;
       if (r.output!.item.endsWith('_shafts') && r.skill === 'fletching' && r.station === 'pack' && this.has(d, 'extra_shafts') && r.inputs.length === 1) qty += 3;
       if (r.output!.item === 'blank_orb' && r.key === 'craft_blank_orb' && this.has(d, 'gem_cut') && this.rand() < 0.1) qty++;

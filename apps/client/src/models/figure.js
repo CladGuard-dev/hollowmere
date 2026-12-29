@@ -389,7 +389,7 @@ export function figureParts(look, wear = {}, detail = null, grip = [true, true])
   for (const k in at) P[k] = pack(at[k], finish ? 0.03 : 0.09, finish);
   /* an item whose family has no armour model (a wooden charm, say) is simply not seen on the body: it must never stop
      the figure being built. 'ranged' is the bow in hand and its quiver, which is not a family at all. */
-  const W = Object.fromEntries(Object.entries(wear).filter(([slot, w]) => slot === 'ranged' || ARMOUR[w.fam]));
+  const W = Object.fromEntries(Object.entries(wear).filter(([slot, w]) => w && (slot === 'ranged' || ARMOUR[w.fam])));
   const ctx = gearContext(W, female);
   trunk(P.torso, c, tbl, cloth, W, ctx);
   const helmed = forged(c, W.head);
