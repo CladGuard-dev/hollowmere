@@ -1,7 +1,7 @@
 import { and, eq, sql } from 'drizzle-orm';
 import type { GameData } from '@hollowmere/game-data';
 import type { Db } from '../db/client.js';
-import { characters, characterSkills, itemSlots, tradeHeld } from '../db/schema.js';
+import { characters, characterSkills, itemHistory, itemSlots, tradeHeld } from '../db/schema.js';
 import { audit } from '../lib/audit.js';
 import { addToInventory, clone, emptyContainers, EQUIP_SLOTS, ItemError, type Containers, type Stack } from './logic.js';
 
@@ -23,6 +23,16 @@ function toRows(c: Containers) {
  * never interleave, so items cannot be duplicated or lost by racing requests.
  */
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+/** Who was on the other side of a change, when someone was: by account or by character. */
+export type With = { account?: number; character?: number };
+export const HISTORY_DAYS = 90;
+
+function totals(c: Containers) {
+  const m = new Map<string, number>();
+  for (const s of toRows(c).values()) m.set(s.item, (m.get(s.item) ?? 0) + s.qty);
+  return m;
+}
 
 export function createItemService(db: Db, data: GameData) {
   async function read(tx: Pick<Db, 'select'>, characterId: number): Promise<Containers> {
@@ -46,8 +56,22 @@ export function createItemService(db: Db, data: GameData) {
     const locked = await tx.select({ id: characters.id }).from(characters).where(eq(characters.id, characterId)).for('update');
     if (!locked.length) throw new Error(`character ${characterId} not found`);
   }
+  /** Notes what this change added to or took from what the character has, in the same transaction. */
+  async function note(tx: Tx, characterId: number, before: Containers, after: Containers, reason: string, other?: With) {
+    const had = totals(before), has = totals(after), now = new Date();
+    const changed = [...new Set([...had.keys(), ...has.keys()])].map((item) => [item, (has.get(item) ?? 0) - (had.get(item) ?? 0)] as const).filter(([, n]) => n !== 0);
+    if (!changed.length) return;
+    let otherAccountId = other?.account ?? 0;
+    if (other?.character) otherAccountId = (await tx.select({ a: characters.accountId }).from(characters).where(eq(characters.id, other.character)))[0]?.a ?? 0;
+    const hour = new Date(now.getTime() - (now.getTime() % 3600_000));
+    await tx.insert(itemHistory).values(changed.map(([itemKey, delta]) => ({ characterId, itemKey, delta, gain: delta > 0, reason, otherAccountId, hour, at: now })))
+      .onConflictDoUpdate({
+        target: [itemHistory.characterId, itemHistory.hour, itemHistory.itemKey, itemHistory.reason, itemHistory.otherAccountId, itemHistory.gain],
+        set: { delta: sql`${itemHistory.delta} + excluded.delta`, at: now },
+      });
+  }
   /** Applies a change to one locked character and writes the difference. */
-  async function apply<T>(tx: Tx, characterId: number, change: (c: Containers, xp: Record<string, number>) => T, reason: string): Promise<{ result: T; state: Containers }> {
+  async function apply<T>(tx: Tx, characterId: number, change: (c: Containers, xp: Record<string, number>) => T, reason: string, other?: With): Promise<{ result: T; state: Containers }> {
     const before = await read(tx, characterId);
     const after = clone(before);
     const result = change(after, await readXp(tx, characterId));
@@ -66,6 +90,7 @@ export function createItemService(db: Db, data: GameData) {
         .onConflictDoUpdate({ target: [itemSlots.characterId, itemSlots.container, itemSlots.slot], set: { itemKey: s.item, qty: s.qty } });
       moved += Math.abs(s.qty - (old?.item === s.item ? old.qty : 0)) * (data.itemMap.get(s.item)?.value ?? 0);
     }
+    await note(tx, characterId, before, after, reason, other);
     if (moved >= AUDIT_VALUE) await audit(tx, 'items.large_change', { target: String(characterId), data: { reason, value: moved } });
     await tx.update(characters).set({ version: sql`${characters.version} + 1`, updatedAt: new Date() }).where(eq(characters.id, characterId));
     return { result, state: after };
@@ -144,8 +169,8 @@ export function createItemService(db: Db, data: GameData) {
           const got = await claim(tx, id, offer);
           if (offer.some((s) => got.find((g) => g.item === s.item)?.qty !== s.qty)) throw new ItemError('moved', 'That offer is no longer there.');
         }
-        const toA = await apply(tx, a, (c) => fill(c, offerB), 'trade');
-        const toB = await apply(tx, b, (c) => fill(c, offerA), 'trade');
+        const toA = await apply(tx, a, (c) => fill(c, offerB), 'trade', { character: b });
+        const toB = await apply(tx, b, (c) => fill(c, offerA), 'trade', { character: a });
         return { a: { state: toA.state, full: toA.result }, b: { state: toB.state, full: toB.result } };
       });
     },
@@ -160,10 +185,10 @@ export function createItemService(db: Db, data: GameData) {
     },
 
     /** `within` runs in the same transaction, for goods leaving the pack for somewhere else in the database. */
-    async mutate<T>(characterId: number, change: (c: Containers, xp: Record<string, number>) => T, reason = 'item', within?: (tx: Tx) => Promise<unknown>): Promise<{ result: T; state: Containers }> {
+    async mutate<T>(characterId: number, change: (c: Containers, xp: Record<string, number>) => T, reason = 'item', within?: (tx: Tx) => Promise<unknown>, other?: With): Promise<{ result: T; state: Containers }> {
       return db.transaction(async (tx) => {
         await lockCharacter(tx, characterId);
-        const out = await apply(tx, characterId, change, reason);
+        const out = await apply(tx, characterId, change, reason, other);
         await within?.(tx);
         return out;
       });
@@ -178,8 +203,8 @@ export function createItemService(db: Db, data: GameData) {
       return db.transaction(async (tx) => {
         for (const id of [a, b].sort((x, y) => x - y)) await lockCharacter(tx, id);
         const theirs = clone(await read(tx, b));
-        const mine = await apply(tx, a, (c) => change(c, theirs), reason);
-        const other = await apply(tx, b, (c) => void Object.assign(c, theirs), reason);
+        const mine = await apply(tx, a, (c) => change(c, theirs), reason, { character: b });
+        const other = await apply(tx, b, (c) => void Object.assign(c, theirs), reason, { character: a });
         return { result: mine.result, a: mine.state, b: other.state };
       });
     },

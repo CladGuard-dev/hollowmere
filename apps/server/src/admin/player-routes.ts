@@ -3,12 +3,12 @@
  * Renown, and ticking quests. Admin only, checked on every call; every change is logged in its own transaction.
  */
 import type { FastifyInstance } from 'fastify';
-import { eq } from 'drizzle-orm';
+import { and, desc, eq, inArray, lt, or } from 'drizzle-orm';
 import { z } from 'zod';
 import type { GameData } from '@hollowmere/game-data';
 import { AuthError } from '../auth/service.js';
 import type { Db } from '../db/client.js';
-import { accounts, characters } from '../db/schema.js';
+import { accounts, characters, itemHistory } from '../db/schema.js';
 import type { Gameplay } from '../engine/gameplay.js';
 import type { ItemService } from '../items/service.js';
 import * as L from '../items/logic.js';
@@ -26,6 +26,8 @@ export interface PlayerToolDeps {
 
 const CONTAINERS = ['inventory', 'bank', 'equipment', 'mount'] as const;
 const PLACE = { inventory: 'pack', bank: 'bank', equipment: 'worn gear', mount: 'saddlebags' } as const;
+
+const HISTORY_PAGE = 100;
 
 export function registerPlayerToolRoutes(app: FastifyInstance, { db, gameplay, items, game, guard }: PlayerToolDeps) {
   const owner = (req: { headers: Record<string, unknown> }) => guard(req, 'admin');
@@ -63,6 +65,28 @@ export function registerPlayerToolRoutes(app: FastifyInstance, { db, gameplay, i
     const held = await items.load(character.id);
     const list = (name: (typeof CONTAINERS)[number]) => held[name].flatMap((s, slot) => (s ? [{ slot, item: s.item, qty: s.qty, name: game.itemMap.get(s.item)?.name ?? s.item }] : []));
     return Object.fromEntries(CONTAINERS.map((c) => [c, list(c)]));
+  });
+
+  /* Their own gains and losses, and lines of other players where they were on the other side, newest first. */
+  app.get('/admin/players/:id/history', async (req) => {
+    await owner(req);
+    const { account, character } = await find(idOf(req));
+    const q = body(z.object({ before: z.coerce.date().optional(), item: z.string().trim().max(60).optional() }), req.query);
+    const wanted = q.item ? [...game.itemMap.values()].filter((i) => i.name.toLowerCase().includes(q.item!.toLowerCase())).map((i) => i.key) : null;
+    if (wanted && !wanted.length) return { lines: [], older: null };
+    const rows = await db.select().from(itemHistory)
+      .where(and(or(eq(itemHistory.characterId, character.id), eq(itemHistory.otherAccountId, account.id)), q.before && lt(itemHistory.at, q.before), wanted ? inArray(itemHistory.itemKey, wanted) : undefined))
+      .orderBy(desc(itemHistory.at), desc(itemHistory.id)).limit(HISTORY_PAGE);
+    const who = rows.length ? await db.select({ character: characters.id, account: accounts.id, name: accounts.displayName }).from(characters).innerJoin(accounts, eq(accounts.id, characters.accountId))
+      .where(or(inArray(characters.id, rows.map((r) => r.characterId)), inArray(accounts.id, rows.map((r) => r.otherAccountId)))) : [];
+    return {
+      lines: rows.map((r) => {
+        const theirs = r.characterId !== character.id;
+        const other = theirs ? who.find((w) => w.character === r.characterId) : who.find((w) => w.account === r.otherAccountId);
+        return { at: r.at, item: r.itemKey, name: game.itemMap.get(r.itemKey)?.name ?? r.itemKey, qty: Math.abs(r.delta), gain: r.gain, reason: r.reason, theirs, other: other ? { id: other.account, name: other.name } : null };
+      }),
+      older: rows.length === HISTORY_PAGE ? rows.at(-1)!.at : null,
+    };
   });
 
   app.post('/admin/stores/take', async (req) => {

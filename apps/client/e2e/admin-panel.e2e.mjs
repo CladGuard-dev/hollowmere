@@ -90,6 +90,11 @@ try {
     await f.getByText(/Renown/).first().waitFor();
     await sleep(500);
     await page.screenshot({ path: `${shots}/${device}-quests.png` });
+    await f.locator(`a[href="#player-${breeAccount}"]`).first().click();
+    await f.locator(`a[href="#history-${breeAccount}"]`).click();
+    await f.locator('#lines .thread').first().waitFor();
+    check(await f.locator('#lines').getByText('Taken by staff').count() > 0, `${device}: the history shows what staff took`);
+    await page.screenshot({ path: `${shots}/${device}-history.png` });
     await page.click('#adm .adm-top button');
     check(await page.locator('#adm').count() === 0, `${device}: Close puts the game back`);
     if (device === 'computer') {

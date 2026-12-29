@@ -22,6 +22,7 @@ import { createMemoryProgress, type ProgressService } from './progress.js';
 import { createMemoryFarming, type FarmingService } from './farming.js';
 import { createMemoryDeeds, type DeedRow, type DeedService } from './deeds.js';
 import { createMemoryQuests, type QuestService, type StoryState, type TaskRow } from './quests.js';
+import type { With } from '../items/service.js';
 import { createMemoryListings, type ListingsService } from './listings.js';
 import type { GameEngine, PlayerState } from './engine.js';
 import { BID_RATE, DRIFT_MAX, DRIFT_MIN, Market, type MarketEntry } from './market.js';
@@ -421,9 +422,9 @@ export class Gameplay {
       this.engine.log.error({ err, ...what }, 'could not undo a half-finished action');
     }
   }
-  private mutate<T>(p: PlayerState, d: PlayerData, change: (c: L.Containers, xp: Record<string, number>) => T, after?: (r: T) => unknown) {
+  private mutate<T>(p: PlayerState, d: PlayerData, change: (c: L.Containers, xp: Record<string, number>) => T, after?: (r: T) => unknown, reason = 'item') {
     return this.queue(p, d, async () => {
-      const { result, state } = await this.items.mutate(d.characterId, change);
+      const { result, state } = await this.items.mutate(d.characterId, change, reason);
       d.inv = state;
       this.sendItems(p, d);
       if (d.bankTile !== null) this.sendBank(p, d);
@@ -438,10 +439,10 @@ export class Gameplay {
    * escrow, reservations, proceeds — where mutate's fire-and-forget shape would lose
    * or duplicate things.
    */
-  private async tryMutate<T>(p: PlayerState, d: PlayerData, change: (c: L.Containers, xp: Record<string, number>) => T, within?: (tx: Tx) => Promise<unknown>): Promise<T | null> {
+  private async tryMutate<T>(p: PlayerState, d: PlayerData, change: (c: L.Containers, xp: Record<string, number>) => T, within?: (tx: Tx) => Promise<unknown>, reason = 'item', other?: With): Promise<T | null> {
     const r = await this.queue(p, d, async () => {
       try {
-        const { result, state } = await this.items.mutate(d.characterId, change, 'item', within);
+        const { result, state } = await this.items.mutate(d.characterId, change, reason, within, other);
         d.inv = state;
         this.sendItems(p, d);
         if (d.bankTile !== null) this.sendBank(p, d);
@@ -1230,7 +1231,7 @@ export class Gameplay {
         if (st && partUsed(st.item)) throw new L.ItemError('not_sellable', PART_USED);
         moving = L.takeQty(c, slot, qty);
         return moving;
-      }, (tx) => this.listings.create(d.characterId, p.name, moving!.item, moving!.qty, price, tx));
+      }, (tx) => this.listings.create(d.characterId, p.name, moving!.item, moving!.qty, price, tx), 'exchange_list');
       if (!taken) return;
       this.say(p, `You list ${taken.qty > 1 ? `${taken.qty} × ` : ''}${def.name.toLowerCase()} at ${price} coins each.`, 'good');
       return this.openListings(p, d);
@@ -1262,7 +1263,7 @@ export class Gameplay {
       const paid = await this.tryMutate(p, d, (c) => { L.removeFromInventory(c, 'coins', cost); L.addToInventory(this.game, c, row.item, taken); return cost; }, async (tx) => {
         if ((await this.listings.take(row.id, taken, tx)) !== taken) throw new L.ItemError('gone', 'That listing has just gone.');
         await this.listings.addProceeds(row.sellerId, cost - tax, tx);
-      });
+      }, 'exchange_buy', { character: row.sellerId });
       if (paid === null) return this.openListings(p, d);
       if (!seal) this.sinkFund += tax;
       this.bg(p, this.tradeLog.record(row.item, row.price, 'board'));
@@ -1283,7 +1284,7 @@ export class Gameplay {
       const back = await this.tryMutate(p, d, (c) => { L.addToInventory(this.game, c, row.item, row.qty); return true; }, async (tx) => {
         const gone = await this.listings.remove(row.id, d.characterId, tx);
         if (gone?.qty !== row.qty) throw new L.ItemError('gone', 'That listing has just changed. Try again.');
-      });
+      }, 'exchange_cancel');
       if (back === null) return this.openListings(p, d);
       const name = this.game.itemMap.get(row.item)?.name.toLowerCase() ?? 'item';
       this.say(p, `You take down your listing and recover ${row.qty > 1 ? `${row.qty} × ` : ''}${name}.`, 'good');
@@ -1298,7 +1299,7 @@ export class Gameplay {
       const n = Math.min(await this.listings.pendingOf(d.characterId), room);
       const got = await this.tryMutate(p, d, (c) => { L.addToInventory(this.game, c, 'coins', n); return true; }, async (tx) => {
         if ((await this.listings.takeProceeds(d.characterId, n, tx)) !== n) throw new L.ItemError('changed', 'Your takings changed. Try again.');
-      });
+      }, 'exchange_takings');
       if (got === null) return this.openListings(p, d);
       const left = await this.listings.pendingOf(d.characterId);
       this.say(p, `You collect ${n} coins from your Exchange sales.${left ? ` ${left} more are still waiting.` : ''}`, 'good');
@@ -1338,7 +1339,7 @@ export class Gameplay {
     const qty = Math.min(pk.qty ?? 1, held.qty);
     this.bg(p, this.queue(p, d, async () => {
       let purse: ReturnType<Gameplay['merchantSale']> | null = null;
-      const done = await this.items.mutate(d.characterId, (c) => L.sellToShop(this.game, c, shop, slot, pk.qty ?? 1, (gross) => (purse = this.merchantSale(d, gross)).paid), 'item',
+      const done = await this.items.mutate(d.characterId, (c) => L.sellToShop(this.game, c, shop, slot, pk.qty ?? 1, (gross) => (purse = this.merchantSale(d, gross)).paid), 'shop_sell',
         async (tx) => (purse as ReturnType<Gameplay['merchantSale']> | null)?.save(tx)).catch((err: unknown) => {
         (purse as ReturnType<Gameplay['merchantSale']> | null)?.undo();
         throw err;
@@ -1461,7 +1462,7 @@ export class Gameplay {
       const at = { x: p.x, y: p.y };
       return this.bg(p, this.mutate(p, d, (c) => (L.holds(c, slot, s.item), L.takeSlot(c, slot)), (stack) => {
         this.spawnGround(stack.item, stack.qty, at.x, at.y, p.id, p.id);
-      }));
+      }, 'drop'));
     }
     if (action === 'light') {
       if (!this.game.recipes.some((r) => r.station === 'ground' && r.inputs[0]!.item === s.item)) return this.say(p, "You can't light that.", 'bad');
@@ -2794,7 +2795,7 @@ export class Gameplay {
     this.ground.delete(id);
     this.bg(p, this.queue(p, d, async () => {
       try {
-        const { state } = await this.items.mutate(d.characterId, (c) => L.addToInventory(this.game, c, g.item, g.qty));
+        const { state } = await this.items.mutate(d.characterId, (c) => L.addToInventory(this.game, c, g.item, g.qty), 'pickup', undefined, { account: g.kept === p.id ? 0 : g.kept });
         d.inv = state;
       } catch (err) {
         // Only when the item never reached the pack: putting it back after that would copy it.
@@ -3113,10 +3114,10 @@ export class Gameplay {
       return out;
     }, (stacks) => {
       for (const s of stacks) this.spawnGround(s.item, s.qty, x, y, owner, p.id); // fallen: the victim's own
-    }));
+    }, 'fallen'));
   }
   loseCoins(p: PlayerState, d: PlayerData, qty: number, x: number, y: number) {
-    this.bg(p, this.mutate(p, d, (c) => L.removeFromInventory(c, 'coins', qty), () => this.spawnGround('coins', qty, x, y, p.id, p.id)));
+    this.bg(p, this.mutate(p, d, (c) => L.removeFromInventory(c, 'coins', qty), () => this.spawnGround('coins', qty, x, y, p.id, p.id), 'fallen'));
   }
 
   mountPace(p: PlayerState) {
@@ -3370,7 +3371,7 @@ export class Gameplay {
   private repeat<T extends object | boolean>(p: PlayerState, d: PlayerData, a: Extract<Action, { busy?: boolean }>, change: (c: L.Containers) => T, after: (r: T) => unknown) {
     a.busy = true;
     const stop = () => { if (d.action === a) d.action = null; };
-    this.bg(p, this.mutate(p, d, change, after).then(
+    this.bg(p, this.mutate(p, d, change, after, 'work').then(
       (r) => { if (r === undefined) stop(); },
       (err: unknown) => { stop(); throw err; },
     ).finally(() => { a.busy = false; }));

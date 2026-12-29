@@ -2,8 +2,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq, sql } from 'drizzle-orm';
 import { WebSocket } from 'ws';
+import type { GameData } from '@hollowmere/game-data';
 import { PROTOCOL_VERSION } from '@hollowmere/shared';
 import { accounts, auditLog, characterDeeds, characters, itemSlots } from '../src/db/schema.js';
+import { createItemService } from '../src/items/service.js';
 import { makeApp, startSmtp, tokenFrom, uniq } from './helpers.js';
 
 let smtp: Awaited<ReturnType<typeof startSmtp>>;
@@ -36,6 +38,8 @@ async function person(role: 'player' | 'moderator' | 'admin' = 'player') {
 type Person = Awaited<ReturnType<typeof person>>;
 const get = (who: Person, url: string) => ctx.app.inject({ method: 'GET', url, headers: { authorization: `Bearer ${who.token}` } });
 const post = (who: Person, url: string, payload: object) => ctx.app.inject({ method: 'POST', url, headers: { authorization: `Bearer ${who.token}` }, payload });
+
+const game = () => (ctx.gameplay as unknown as { game: GameData }).game;
 
 async function play(who: Person) {
   const ws = new WebSocket(`ws://${origin}/ws`, { headers: { origin: 'http://localhost:5173' } });
@@ -121,7 +125,7 @@ describe('the owner and one player', () => {
     await ctx.db.insert(characterDeeds).values({ characterId: them.characterId, deed: 'E02', step: 0 });
     const { ws } = await play(them);
     const d = ctx.gameplay.data.get(them.id)!, p = ctx.engine.players.get(them.id)!;
-    const run = () => ctx.gameplay.queue(p, d, () => (ctx.gameplay as unknown as { advanceDeed: (...a: unknown[]) => Promise<void> }).advanceDeed(p, d, ctx.gameplay.game.deedMap.get('E02'), d.deeds.get('E02')));
+    const run = () => ctx.gameplay.queue(p, d, () => (ctx.gameplay as unknown as { advanceDeed: (...a: unknown[]) => Promise<void> }).advanceDeed(p, d, game().deedMap.get('E02'), d.deeds.get('E02')));
     const coins = async () => (await slots(them)).filter((s) => s.itemKey === 'coins').reduce((n, s) => n + s.qty, 0);
     const had = await coins(), xp = d.xp.mining ?? 0;
     await run();
@@ -160,5 +164,25 @@ describe('the owner and one player', () => {
     expect((await quests(boss, them)).story).toMatchObject({ done: false, step: 0 });
     expect(await slots(them)).toEqual(before);
     expect((await post(boss, '/admin/quests/set', { accountId: them.id, quest: 'E99', done: true })).statusCode).toBe(409);
+  });
+
+  it('keeps a history of what came and went, by whom, without counting moves between pack and bank', async () => {
+    const boss = await person('admin'), a = await person(), b = await person();
+    const L = await import('../src/items/logic.js');
+    const items = createItemService(ctx.db, game());
+    const history = async (who: Person, query = '') => (await get(boss, `/admin/players/${who.id}/history${query}`)).json() as { lines: { item: string; qty: number; gain: boolean; reason: string; theirs: boolean; other: { id: number } | null }[] };
+    await items.mutate(a.characterId, (c) => L.addToInventory(game(), c, 'tin_ore', 1), 'work');
+    await items.mutate(a.characterId, (c) => L.addToInventory(game(), c, 'tin_ore', 1), 'work');
+    // one line for the hour, not one for each
+    expect((await history(a)).lines).toEqual([expect.objectContaining({ item: 'tin_ore', qty: 2, gain: true, reason: 'work' })]);
+    const slot = (await items.load(a.characterId)).inventory.findIndex((s) => s?.item === 'tin_ore');
+    await items.mutate(a.characterId, (c) => L.deposit(game(), c, slot, 1));
+    expect((await history(a)).lines).toHaveLength(1);
+    await items.mutatePair(a.characterId, b.characterId, (mine, theirs) => { L.removeFromInventory(mine, 'coins', 5); L.addToInventory(game(), theirs, 'coins', 5); }, 'trade');
+    const gave = (await history(a, '?item=coin')).lines;
+    expect(gave).toContainEqual(expect.objectContaining({ gain: false, qty: 5, theirs: false, other: expect.objectContaining({ id: b.id }) }));
+    expect(gave).toContainEqual(expect.objectContaining({ gain: true, qty: 5, theirs: true, other: expect.objectContaining({ id: b.id }) }));
+    expect((await history(a, '?item=nothinglikeit')).lines).toEqual([]);
+    expect((await get(b, `/admin/players/${a.id}/history`)).statusCode).toBe(403);
   });
 });

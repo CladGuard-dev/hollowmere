@@ -329,6 +329,45 @@ async function bags(mine: number, id: number) {
   draw();
 }
 
+interface Line { at: string; name: string; qty: number; gain: boolean; reason: string; theirs: boolean; other: { id: number; name: string } | null }
+/** How a line reads, by whether the thing came or went. [came, went] */
+const HOW: Record<string, [string, string]> = {
+  trade: ['Received in a trade', 'Traded away'], trade_offer: ['Back from a trade offer', 'Offered in a trade'], trade_return: ['Back from a cancelled trade', 'Returned'],
+  exchange_buy: ['Bought on the Exchange', 'Paid on the Exchange'], exchange_list: ['Came back from listing', 'Listed on the Exchange'], exchange_cancel: ['Took back a listing', 'Took back a listing'], exchange_takings: ['Collected Exchange takings', 'Collected Exchange takings'],
+  shop_sell: ['Paid by a shop', 'Sold to a shop'], pickup: ['Picked up', 'Picked up'], drop: ['Dropped', 'Dropped'], fallen: ['Fell', 'Lost on death'], work: ['Gathered or made', 'Used up in work'],
+  admin_give: ['Given by staff', 'Taken by staff'], admin_grant: ['Given by staff', 'Taken by staff'], admin_take: ['Given by staff', 'Taken by staff'],
+};
+
+/** Where their things came from and went, and who was on the other side. */
+async function history(mine: number, id: number) {
+  const p = await get<Player>(`/admin/players/${id}`);
+  if (mine !== screen) return;
+  main.innerHTML = `${back(id, p.name)}<h1>Item and trade history</h1><p class="dim">${esc(p.name)}. Changes are gathered by the hour and kept 90 days. Recording starts when this goes live, so nothing from before then is here.</p>
+    <input id="q" type="search" aria-label="Search by item" placeholder="Search by item, such as coins">
+    <div id="lines"></div><button id="older" class="wide" hidden>Older</button>`;
+  let older: string | null = null, asked = 0;
+  const load = async (more: boolean) => {
+    const n = ++asked, q = $<HTMLInputElement>('q').value.trim();
+    const d = await get<{ lines: Line[]; older: string | null }>(`/admin/players/${id}/history?${new URLSearchParams({ ...(q ? { item: q } : {}), ...(more && older ? { before: older } : {}) })}`);
+    if (mine !== screen || n !== asked) return;
+    older = d.older;
+    const html = d.lines.map((l) => {
+      const how = HOW[l.reason]?.[l.gain ? 0 : 1] ?? (l.gain ? 'Gained' : 'Used or lost');
+      // a line of another player's, shown here because this one was on the other side of it
+      const what = l.theirs ? `<a href="#player-${l.other?.id ?? 0}">${esc(l.other?.name ?? 'Someone')}</a> ${l.gain ? 'got' : 'gave up'} ${l.qty.toLocaleString('en-GB')} × ${esc(l.name)}` : `${l.gain ? '+' : '−'}${l.qty.toLocaleString('en-GB')} × ${esc(l.name)}`;
+      const who = l.theirs ? `${esc(how)}, with ${esc(p.name)} on the other side` : `${esc(how)}${l.other ? ` · other player: <a href="#player-${l.other.id}">${esc(l.other.name)}</a>` : ''}`;
+      return `<div class="thread"><b>${what}</b><p class="dim">${who} · ${esc(when(l.at))}</p></div>`;
+    }).join('');
+    if (more) $('lines').insertAdjacentHTML('beforeend', html);
+    else $('lines').innerHTML = html || `<p class="dim">${q ? 'Nothing by that name.' : 'Nothing recorded yet.'}</p>`;
+    $('older').hidden = !older;
+  };
+  let wait = 0;
+  $<HTMLInputElement>('q').oninput = () => { clearTimeout(wait); wait = window.setTimeout(() => void load(false).catch((e: unknown) => toast(problem(e), true)), 300); };
+  $('older').onclick = () => void load(true).catch((e: unknown) => toast(problem(e), true));
+  await load(false);
+}
+
 interface Quest { id: string; name: string; tier: string; renown: number; done: boolean; started: boolean; step: number; of: number; byStaff: boolean }
 interface Quests { renown: number; fromQuests: number; story: { id: string; name: string; done: boolean; step: number; of: number } | null; deeds: Quest[] }
 
@@ -573,12 +612,13 @@ async function route() {
     }
     $('tabs').hidden = false;
     $('worldtab').hidden = role !== 'admin';
-    const at = tab === 'player' || tab === 'things' || tab === 'quests' ? 'players' : tab;
+    const at = tab === 'player' || tab === 'things' || tab === 'quests' || tab === 'history' ? 'players' : tab;
     const lit = at === 'threads' || at === 'log' || at === 'errands' ? 'more' : at;
     document.querySelectorAll('#tabs a').forEach((a) => (a.getAttribute('href') === `#${lit}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
     if (at !== 'players') main.className = '';
     if (tab === 'things' && role === 'admin') { main.className = ''; await bags(mine, Number(id ?? 0)); }
     else if (tab === 'quests' && role === 'admin') { main.className = ''; await quests(mine, Number(id ?? 0)); }
+    else if (tab === 'history' && role === 'admin') { main.className = ''; await history(mine, Number(id ?? 0)); }
     else if (at === 'players') await players(mine, Number(id ?? 0));
     else if (at === 'chat') await chat(mine);
     else if (at === 'world' && role === 'admin') await world(mine);

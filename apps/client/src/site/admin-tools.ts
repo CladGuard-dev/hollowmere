@@ -24,6 +24,7 @@ export const TOOLS: readonly Tool[] = [
   { id: 'log', label: 'Staff log', role: 'admin', at: 'more' },
   { id: 'things', label: 'Bag and bank', role: 'admin', at: 'player' },
   { id: 'quests', label: 'Quests and Renown', role: 'admin', at: 'player' },
+  { id: 'history', label: 'Item and trade history', role: 'admin', at: 'player' },
 ];
 
 export const toolsFor = (role: string, at: Tool['at']) => TOOLS.filter((t) => t.at === at && (role === 'admin' || (role === 'moderator' && t.role === 'moderator')));
