@@ -121,7 +121,7 @@ describe('the owner and one player', () => {
     await ctx.db.insert(characterDeeds).values({ characterId: them.characterId, deed: 'E02', step: 0 });
     const { ws } = await play(them);
     const d = ctx.gameplay.data.get(them.id)!, p = ctx.engine.players.get(them.id)!;
-    const run = () => ctx.gameplay.queue(p, d, () => (ctx.gameplay as unknown as { advanceDeed: (...a: unknown[]) => Promise<void> }).advanceDeed(p, d, ctx.gameplay.game.deedMap.get('E02'), d.deeds.get('E02')));
+    const run = () => ctx.gameplay.queue(p, d, () => (ctx.gameplay as unknown as { advanceDeed: (...a: unknown[]) => Promise<void> }).advanceDeed(p, d, (ctx.gameplay as unknown as { game: { deedMap: Map<string, unknown> } }).game.deedMap.get('E02'), d.deeds.get('E02')));
     const coins = async () => (await slots(them)).filter((s) => s.itemKey === 'coins').reduce((n, s) => n + s.qty, 0);
     const had = await coins(), xp = d.xp.mining ?? 0;
     await run();
