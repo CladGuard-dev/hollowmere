@@ -1,5 +1,5 @@
 /**
- * Herblore: wild herbs picked by hand, and draughts brewed from one herb and one glass vial. Kept apart from
+ * Draughtcraft: wild herbs picked by hand, and draughts brewed from one herb and one glass vial. Kept apart from
  * data.ts, which spreads these in. A draught either heals at once, or lifts one thing for ten minutes.
  */
 import type { z } from 'zod';
@@ -7,7 +7,7 @@ import type { Item, Recipe, ResourceNode } from './schema.js';
 
 type In<T extends z.ZodTypeAny> = z.input<T>;
 
-/** Key, name, Herblore level to pick, XP a picking, coin value. Also the world's herb kinds (generate.js). */
+/** Key, name, Draughtcraft level to pick, XP a picking, coin value. Also the world's herb kinds (generate.js). */
 export const HERBS = [
   ['marshwort', 'Marshwort', 1, 10, 4],
   ['yarrow', 'Yarrow', 10, 22, 9],
@@ -23,7 +23,7 @@ export const herbItems: In<typeof Item>[] = [
   { key: 'glass_vial', name: 'Glass vial', value: 2, stackable: true, look: { family: 'misc', material: 'glass', tier: 1, piece: 'vial' } },
 ];
 
-export const herbNodes: In<typeof ResourceNode>[] = HERBS.map(([k, name, level, xp]) => ({ key: `${k}_herb`, name, skill: 'herblore', level, xp, product: `herb_${k}`, tool: 'hands', depleteChance: 0.45, respawnTicks: 30 + level }));
+export const herbNodes: In<typeof ResourceNode>[] = HERBS.map(([k, name, level, xp]) => ({ key: `${k}_herb`, name, skill: 'draughtcraft', level, xp, product: `herb_${k}`, tool: 'hands', depleteChance: 0.45, respawnTicks: 30 + level }));
 
 export type PotionEffect = 'strength' | 'defence' | 'accuracy' | 'arcane' | 'gathering' | 'tireless' | 'braced' | 'bloodlust' | 'breath' | 'mending' | 'luck' | 'focus';
 export const BOOST_MINUTES = 10;
@@ -57,17 +57,17 @@ export const brewItems: In<typeof Item>[] = BREWS.map((b) => ({
 }));
 
 export const brewRecipes: In<typeof Recipe>[] = BREWS.map((b) => ({
-  key: `brew_${b.key}`, skill: 'herblore', station: 'pack', level: b.level, xp: b.xp,
+  key: `brew_${b.key}`, skill: 'draughtcraft', station: 'pack', level: b.level, xp: b.xp,
   inputs: [{ item: `herb_${b.herb}`, qty: 1 }, { item: 'glass_vial', qty: 1 }, ...(b.extra ? [{ item: b.extra[0], qty: b.extra[1] }] : [])],
   output: { item: b.key, qty: 1 },
 }));
 
 /**
  * With the pestle and mortar (quest E35) three herbs stretch to four draughts. The XP is that of the three
- * herbs, so grinding saves herbs and gives no more Herblore for them.
+ * herbs, so grinding saves herbs and gives no more Draughtcraft for them.
  */
 export const pestleRecipes: In<typeof Recipe>[] = BREWS.filter((b) => !b.extra).map((b) => ({
-  key: `grind_${b.key}`, skill: 'herblore', station: 'pestle', level: b.level, xp: b.xp * 3,
+  key: `grind_${b.key}`, skill: 'draughtcraft', station: 'pestle', level: b.level, xp: b.xp * 3,
   inputs: [{ item: `herb_${b.herb}`, qty: 3 }, { item: 'glass_vial', qty: 4 }],
   output: { item: b.key, qty: 4 },
 }));

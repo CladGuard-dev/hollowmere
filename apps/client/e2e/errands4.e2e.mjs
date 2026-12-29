@@ -1,4 +1,4 @@
-// The two Herblore short quests: their people and workplaces against the real server, on a phone-sized screen and then a PC
+// The two Draughtcraft short quests: their people and workplaces against the real server, on a phone-sized screen and then a PC
 // one: an offer, a locked workplace, then each thing opened and used. Needs what quests.e2e.mjs needs.
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -87,7 +87,7 @@ try {
   const view = (y = 0.6, p = 0.95, d = 13) => page.evaluate(([y, p, d]) => globalThis.HOLLOWMERE_DEBUG.look(y, p, d), [y, p, d]);
 
   const settle = () => { sql(`DELETE FROM character_deeds WHERE deed = 'E00' AND character_id = ${cid}`); sql(`UPDATE character_skills SET xp = 40000 WHERE skill <> 'magic' AND character_id = ${cid}`);
-    sql(`INSERT INTO character_skills (character_id, skill, xp) VALUES (${cid}, 'herblore', 40000) ON CONFLICT (character_id, skill) DO UPDATE SET xp = 40000`); };
+    sql(`INSERT INTO character_skills (character_id, skill, xp) VALUES (${cid}, 'draughtcraft', 40000) ON CONFLICT (character_id, skill) DO UPDATE SET xp = 40000`); };
   const apothecary = person('apothecary', 'Thistlecombe');
   await at(near(apothecary), phone, settle);
   await view();

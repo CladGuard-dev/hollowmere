@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { MAX_LEVEL } from '@hollowmere/shared';
 
-export const SkillId = z.enum(['attack', 'strength', 'defence', 'hitpoints', 'ranged', 'magic', 'woodcutting', 'mining', 'fishing', 'cooking', 'firemaking', 'smithing', 'fletching', 'crafting', 'farming', 'herblore', 'wardenry', 'taming', 'riding', 'companion']);
+export const SkillId = z.enum(['attack', 'strength', 'defence', 'hitpoints', 'ranged', 'magic', 'woodcutting', 'mining', 'fishing', 'cooking', 'firemaking', 'smithing', 'fletching', 'crafting', 'farming', 'draughtcraft', 'wardenry', 'taming', 'riding', 'companion']);
 export type SkillId = z.infer<typeof SkillId>;
 const level = z.number().int().min(1).max(MAX_LEVEL);
 const itemKey = z.string().regex(/^[a-z][a-z0-9_]*$/);
@@ -103,7 +103,7 @@ export type Npc = z.infer<typeof Npc>;
 export const ResourceNode = z.object({
   key: itemKey,
   name: z.string(),
-  skill: z.enum(['woodcutting', 'mining', 'fishing', 'crafting', 'herblore']),
+  skill: z.enum(['woodcutting', 'mining', 'fishing', 'crafting', 'draughtcraft']),
   level,
   xp: z.number().positive(),
   product: itemKey,
@@ -114,7 +114,7 @@ export const ResourceNode = z.object({
 });
 export const Recipe = z.object({
   key: itemKey,
-  skill: z.enum(['smithing', 'cooking', 'firemaking', 'fletching', 'crafting', 'magic', 'herblore', 'farming']),
+  skill: z.enum(['smithing', 'cooking', 'firemaking', 'fletching', 'crafting', 'magic', 'draughtcraft', 'farming']),
   /** Where it is made: 'pack' needs no station, only the tool. 'altar' is an arcane altar for socketing orbs. */
   station: z.enum(['furnace', 'anvil', 'range_or_fire', 'hearth', 'ground', 'pack', 'altar', 'loom', 'shrine', 'hopper', 'tannery', 'bench', 'brine_vat', 'wheel', 'basin', 'soil_bed', 'planer', 'kiln', 'smokehouse', 'basin_recycle', 'charcoal_kiln', 'grinder', 'compost', 'bellows', 'relicforge', 'infernal_basin', 'steam_hammer', 'silk_loom', 'fletch_depot', 'pestle']),
   /** For shrine recipes: which elemental shrine charges it. */

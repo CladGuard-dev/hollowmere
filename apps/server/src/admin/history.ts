@@ -1,4 +1,5 @@
 /* What staff did, read back out of the audit log in words. */
+import { skillKey } from '@hollowmere/shared';
 import type { GameData } from '@hollowmere/game-data';
 
 /** Actions on a person, logged against their account. Items given by /admin/grant are logged against the character. */
@@ -15,7 +16,7 @@ export function describe(game: GameData, action: string, d: LogData): string {
   switch (action) {
     case 'staff.give': case 'admin.grant': return `Given ${d.qty} × ${item()}`;
     case 'staff.take': return `Took ${d.qty} × ${item()}`;
-    case 'staff.setlevel': return `${game.skills.find((s) => s.id === d.skill)?.name ?? d.skill} set to ${d.level}`;
+    case 'staff.setlevel': return `${game.skills.find((s) => s.id === skillKey(String(d.skill)))?.name ?? d.skill} set to ${d.level}`;
     case 'admin.ban': return `Banned for ${span(d.hours!)}${d.reason ? `: ${d.reason}` : ''}`;
     case 'admin.unban': return 'Unbanned';
     case 'admin.role': return `Role changed to ${d.role}`;

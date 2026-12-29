@@ -2,7 +2,7 @@ import type { GameData } from '@hollowmere/game-data';
 import { BALANCE } from '@hollowmere/shared';
 
 /*
- * Pricing for the Grand Trade Exchange broker.
+ * Pricing for the Exchange broker.
  *
  * Every item has a drift (a price multiplier) that walks a fixed curve: each unit bought
  * multiplies it by STEP, each unit sold divides it by STEP again. Both directions price
