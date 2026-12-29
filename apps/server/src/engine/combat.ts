@@ -981,7 +981,7 @@ export class Combat {
       wd.hp = Math.max(wd.hp, Math.min(max, wd.hp + heal));
       winner.send({ t: 'hp', hp: wd.hp, max });
     }
-    this.gp.say(winner, `You defeat the ${m.def.name.toLowerCase()}.`, 'good');
+    this.gp.say(winner, `You defeat the ${m.def.name.toLowerCase().replace(/^the /, '')}.`, 'good');
     this.gp.onKill(winner, m);
     if (m.summoned && !m.summoned.drops) return;
     for (const to of [winner, ...sharers]) for (let n = this.gp.events?.dropRolls() ?? 1; n > 0; n--) for (const drop of m.def.drops) if (this.rand() < drop.chance) this.gp.spawnGround(drop.item, drop.item === 'coins' ? this.gp.coins(to, this.roll(drop.min, drop.max)) : this.roll(drop.min, drop.max), m.x, m.y, to.id);
