@@ -4,8 +4,9 @@ import { and, eq, sql } from 'drizzle-orm';
 import { WebSocket } from 'ws';
 import type { GameData } from '@hollowmere/game-data';
 import { PROTOCOL_VERSION } from '@hollowmere/shared';
-import { accounts, auditLog, characterDeeds, characters, itemSlots } from '../src/db/schema.js';
+import { accounts, auditLog, characterDeeds, characters, itemSlots, tradeHeld } from '../src/db/schema.js';
 import { createItemService } from '../src/items/service.js';
+import { takeSnapshots } from '../src/ops/snapshots.js';
 import { makeApp, startSmtp, tokenFrom, uniq } from './helpers.js';
 
 let smtp: Awaited<ReturnType<typeof startSmtp>>;
@@ -184,5 +185,41 @@ describe('the owner and one player', () => {
     expect(gave).toContainEqual(expect.objectContaining({ gain: true, qty: 5, theirs: true, other: expect.objectContaining({ id: b.id }) }));
     expect((await history(a, '?item=nothinglikeit')).lines).toEqual([]);
     expect((await get(b, `/admin/players/${a.id}/history`)).statusCode).toBe(403);
+  });
+
+  it('undoes a removal once, however often it is asked', async () => {
+    const boss = await person('admin'), them = await person();
+    await ctx.db.insert(itemSlots).values({ characterId: them.characterId, container: 'bank', slot: 0, itemKey: 'coins', qty: 100 });
+    await post(boss, '/admin/stores/take', { accountId: them.id, container: 'bank', slot: 0, item: 'coins', qty: 40 });
+    const entry = async () => ((await get(boss, `/admin/players/${them.id}`)).json() as { history: { undo?: { id: number } }[] }).history.find((h) => h.undo)?.undo?.id;
+    const id = (await entry())!;
+    const coins = async () => (await slots(them)).filter((s) => s.itemKey === 'coins').reduce((n, s) => n + s.qty, 0);
+    const had = await coins();
+    const both = await Promise.all([post(boss, '/admin/undo', { entry: id }), post(boss, '/admin/undo', { entry: id })]);
+    expect(both.map((r) => r.statusCode).sort()).toEqual([200, 409]);
+    expect(await coins()).toBe(had + 40);
+    expect(await entry()).toBeUndefined();
+  });
+
+  it('puts back from a daily copy only what is missing, never more, and counts listings and offers as theirs', async () => {
+    const boss = await person('admin'), them = await person();
+    await ctx.db.insert(itemSlots).values({ characterId: them.characterId, container: 'bank', slot: 0, itemKey: 'tin_ore', qty: 10 });
+    await takeSnapshots(ctx.db);
+    const day = new Date().toISOString().slice(0, 10);
+    const lost = async () => ((await get(boss, `/admin/players/${them.id}/backups/${day}`)).json() as { lost: { item: string; missing: number }[] }).lost.find((l) => l.item === 'tin_ore')?.missing ?? 0;
+    expect(await lost()).toBe(0);
+    // held for a trade is still theirs
+    await ctx.db.update(itemSlots).set({ qty: 6 }).where(and(eq(itemSlots.characterId, them.characterId), eq(itemSlots.itemKey, 'tin_ore')));
+    await ctx.db.insert(tradeHeld).values({ characterId: them.characterId, itemKey: 'tin_ore', qty: 1 });
+    expect(await lost()).toBe(3);
+    const back = (qty: number) => post(boss, '/admin/restore', { accountId: them.id, day, item: 'tin_ore', qty });
+    expect((await back(4)).statusCode).toBe(409);
+    const both = await Promise.all([back(3), back(3)]);
+    expect(both.map((r) => r.statusCode).sort()).toEqual([200, 409]);
+    expect(await lost()).toBe(0);
+    // gone again afterwards: only what that day's copy has not already given back
+    await ctx.db.delete(itemSlots).where(and(eq(itemSlots.characterId, them.characterId), eq(itemSlots.itemKey, 'tin_ore')));
+    expect(await lost()).toBe(7);
+    expect((await back(8)).statusCode).toBe(409);
   });
 });

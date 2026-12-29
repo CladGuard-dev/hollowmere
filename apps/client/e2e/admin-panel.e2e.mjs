@@ -95,6 +95,16 @@ try {
     await f.locator('#lines .thread').first().waitFor();
     check(await f.locator('#lines').getByText('Taken by staff').count() > 0, `${device}: the history shows what staff took`);
     await page.screenshot({ path: `${shots}/${device}-history.png` });
+    // as the daily copy would have it: 500 more coins than now, and an item since gone
+    sql(`DELETE FROM character_snapshots WHERE character_id = ${breeChar}; INSERT INTO character_snapshots (character_id, day, items, at) SELECT ${breeChar}, to_char(now() AT TIME ZONE 'utc', 'YYYY-MM-DD'), jsonb_agg(jsonb_build_object('item', item_key, 'qty', CASE WHEN item_key = 'coins' AND container = 'bank' THEN qty + 500 ELSE qty END)), now() - interval '2 hours' FROM item_slots WHERE character_id = ${breeChar}`);
+    await f.locator(`a[href="#player-${breeAccount}"]`).first().click();
+    await f.locator(`a[href="#restore-${breeAccount}"]`).click();
+    const give = f.locator('#lost [data-back]').first();
+    await give.waitFor();
+    await page.screenshot({ path: `${shots}/${device}-restore.png` });
+    await give.evaluate((b) => { b.click(); b.click(); });
+    await f.getByText('They have everything they had then.').waitFor();
+    check(true, `${device}: what was missing is given back, once`);
     await page.click('#adm .adm-top button');
     check(await page.locator('#adm').count() === 0, `${device}: Close puts the game back`);
     if (device === 'computer') {

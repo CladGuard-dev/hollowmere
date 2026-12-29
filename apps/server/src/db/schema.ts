@@ -195,6 +195,14 @@ export const itemHistory = pgTable('item_history', {
   index('item_history_at_idx').on(t.at),
 ]);
 
+/** One copy a day of what each character has (`ops/snapshots.ts`), read when staff put something back. */
+export const characterSnapshots = pgTable('character_snapshots', {
+  characterId: integer('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  day: text('day').notNull(),
+  items: jsonb('items').$type<{ item: string; qty: number }[]>().notNull(),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.characterId, t.day] })]);
+
 /** Lifetime counters the server keeps per character (kills, logs chopped, fires lit, renown, settlements seen…). */
 export const characterCounters = pgTable('character_counters', {
   characterId: integer('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),

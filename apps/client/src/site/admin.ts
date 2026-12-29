@@ -9,7 +9,7 @@ import { toolsFor } from './admin-tools.js';
 interface Line { text: string; count: number }
 interface Overview { role: string; db: boolean; redis: boolean; version: string | null; online: number; wanderers?: number; peak: number; newAccounts: number; openReports: number; slowTicks: number; tickP95: number; errors?: Line[]; crashes?: Line[]; restarts?: number; lookalikes?: { accountId: number; name: string }[] }
 interface Row { accountId: number; name: string; role: string; online: boolean; level: number | null; where: string | null; lastSeen: string | null; bannedUntil: string | null }
-interface Player extends Row { email?: string; joined: string; verified: boolean; mode: string | null; canAct: boolean; reports: number; skills: Record<string, number>; mutedUntil: string | null; history: { at: string; by: string; text: string; undo?: { item: string; qty: number } }[] }
+interface Player extends Row { email?: string; joined: string; verified: boolean; mode: string | null; canAct: boolean; reports: number; skills: Record<string, number>; mutedUntil: string | null; history: { at: string; by: string; text: string; undo?: { id: number } }[] }
 interface Names { items: { key: string; name: string }[]; skills: { id: string; name: string }[] }
 
 const main = $('main');
@@ -232,8 +232,8 @@ async function one(mine: number, id: number) {
   act('home', 'home', `${p.name} was sent home.`);
 
   el.querySelectorAll<HTMLButtonElement>('[data-undo]').forEach((b) => {
-    const u = p.history[Number(b.dataset.undo)]!.undo!;
-    twice(b, 'Tap again to give it back', async () => { await send('/admin/give', { accountId: id, item: u.item, qty: u.qty }); await done('Given back.'); });
+    const entry = p.history[Number(b.dataset.undo)]!.undo!.id;
+    twice(b, 'Tap again to give it back', async () => { await send('/admin/undo', { entry }); await done('Given back.'); });
   });
 
   const kick = button('kick');
@@ -366,6 +366,43 @@ async function history(mine: number, id: number) {
   $<HTMLInputElement>('q').oninput = () => { clearTimeout(wait); wait = window.setTimeout(() => void load(false).catch((e: unknown) => toast(problem(e), true)), 300); };
   $('older').onclick = () => void load(true).catch((e: unknown) => toast(problem(e), true));
   await load(false);
+}
+
+interface Lost { item: string; name: string; then: number; now: number; missing: number; went: { reason: string; qty: number; other: string | null }[] }
+
+/** What they had on an earlier day and no longer have, to put back one thing at a time. */
+async function restore(mine: number, id: number) {
+  const [p, d] = await Promise.all([get<Player>(`/admin/players/${id}`), get<{ days: { day: string; at: string }[] }>(`/admin/players/${id}/backups`)]);
+  if (mine !== screen) return;
+  main.innerHTML = `${back(id, p.name)}<h1>Put things back</h1><p class="dim">${esc(p.name)}. A copy of their things is taken each day and kept for a week. Nothing is overwritten: you give back only what you choose. Skill levels and quests are not part of this.</p>
+    ${d.days.length ? `<label for="day">Compare with</label><select id="day">${d.days.map((x) => `<option value="${x.day}">${esc(when(x.at))}</option>`).join('')}</select><div id="lost"></div>` : '<p class="dim">No copy yet. The first is taken within an hour of this going live.</p>'}`;
+  if (!d.days.length) return;
+  const show = async () => {
+    const day = $<HTMLSelectElement>('day').value;
+    const c = await get<{ lost: Lost[] }>(`/admin/players/${id}/backups/${day}`);
+    if (mine !== screen || day !== $<HTMLSelectElement>('day').value) return;
+    const n = (v: number) => v.toLocaleString('en-GB');
+    $('lost').innerHTML = c.lost.map((l, i) => {
+      const went = l.went.map((w) => `${n(w.qty)} ${(HOW[w.reason]?.[1] ?? 'used or lost').toLowerCase()}${w.other ? ` (${w.other})` : ''}`).join(', ');
+      // anything another player may now be holding would exist twice once it is given back
+      const copies = l.went.some((w) => w.other || ['drop', 'exchange_list', 'trade_offer', 'shop_sell'].includes(w.reason));
+      return `<div class="thread"><b>${esc(l.name)} × ${n(l.missing)}</b><p class="dim">Had ${n(l.then)}, has ${n(l.now)}. ${went ? `Since then: ${esc(went)}.` : 'The history does not say where it went.'}</p>
+        ${copies ? '<p class="err">They gave, sold or dropped some of this. Giving it back may make a second copy.</p>' : ''}<button class="wide" data-back="${i}">Give back ${n(l.missing)}</button></div>`;
+    }).join('') || '<p class="dim">They have everything they had then.</p>';
+    $('lost').querySelectorAll<HTMLButtonElement>('[data-back]').forEach((b) => {
+      const l = c.lost[Number(b.dataset.back)]!;
+      twice(b, 'Tap again to give it back', async () => {
+        try {
+          await send('/admin/restore', { accountId: id, day, item: l.item, qty: l.missing });
+          toast(`Gave back ${l.missing} × ${l.name}.`);
+        } finally {
+          if (mine === screen) await show();
+        }
+      });
+    });
+  };
+  $<HTMLSelectElement>('day').onchange = () => void show().catch((e: unknown) => toast(problem(e), true));
+  await show();
 }
 
 interface Quest { id: string; name: string; tier: string; renown: number; done: boolean; started: boolean; step: number; of: number; byStaff: boolean }
@@ -612,13 +649,14 @@ async function route() {
     }
     $('tabs').hidden = false;
     $('worldtab').hidden = role !== 'admin';
-    const at = tab === 'player' || tab === 'things' || tab === 'quests' || tab === 'history' ? 'players' : tab;
+    const at = tab === 'player' || tab === 'things' || tab === 'quests' || tab === 'history' || tab === 'restore' ? 'players' : tab;
     const lit = at === 'threads' || at === 'log' || at === 'errands' ? 'more' : at;
     document.querySelectorAll('#tabs a').forEach((a) => (a.getAttribute('href') === `#${lit}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
     if (at !== 'players') main.className = '';
     if (tab === 'things' && role === 'admin') { main.className = ''; await bags(mine, Number(id ?? 0)); }
     else if (tab === 'quests' && role === 'admin') { main.className = ''; await quests(mine, Number(id ?? 0)); }
     else if (tab === 'history' && role === 'admin') { main.className = ''; await history(mine, Number(id ?? 0)); }
+    else if (tab === 'restore' && role === 'admin') { main.className = ''; await restore(mine, Number(id ?? 0)); }
     else if (at === 'players') await players(mine, Number(id ?? 0));
     else if (at === 'chat') await chat(mine);
     else if (at === 'world' && role === 'admin') await world(mine);

@@ -70,6 +70,7 @@ import { rateStore } from './ops/rate-store.js';
 import { safeError } from './ops/safe-log.js';
 import { errorAlerts } from './ops/alerts.js';
 import { CLEAN_EVERY_MS, cleanUp } from './ops/cleanup.js';
+import { SNAPSHOT_EVERY_MS, takeSnapshots } from './ops/snapshots.js';
 import { createItemService } from './items/service.js';
 import { createAccessCheck } from './auth/access.js';
 import { createAccountService } from './account/service.js';
@@ -197,6 +198,10 @@ export async function buildApp(cfg: Config) {
   tidy();
   const tidying = setInterval(tidy, CLEAN_EVERY_MS).unref();
   app.addHook('onClose', async () => clearInterval(tidying));
+  const copy = () => void takeSnapshots(db).catch((err: unknown) => app.log.error({ err }, 'the daily copy of items failed'));
+  copy();
+  const copying = setInterval(copy, SNAPSHOT_EVERY_MS).unref();
+  app.addHook('onClose', async () => clearInterval(copying));
   gameplay.worldStore = createWorldStore(db);
   // like the trade prices: worth having, not worth refusing to start over
   await gameplay.restoreWorld().catch((err: unknown) => app.log.error({ err }, 'the saved world could not be read'));
