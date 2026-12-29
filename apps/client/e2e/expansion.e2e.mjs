@@ -72,7 +72,7 @@ try {
   const shot = async (name) => { await sleep(2500); await page.screenshot({ path: `${OUT}/${name}.png` }); console.log(`  picture: ${name}`); };
   const give = (slot, item, qty = 1) => sql(`INSERT INTO item_slots (character_id, container, slot, item_key, qty) VALUES (${cid}, 'inventory', ${slot}, '${item}', ${qty})`);
   sql(`DELETE FROM item_slots WHERE character_id = ${cid}`);
-  for (const s of ['cooking', 'firemaking', 'farming', 'herblore', 'hitpoints']) sql(`INSERT INTO character_skills (character_id, skill, xp) VALUES (${cid}, '${s}', 15000000) ON CONFLICT (character_id, skill) DO UPDATE SET xp = 15000000`);
+  for (const s of ['cooking', 'firemaking', 'farming', 'draughtcraft', 'hitpoints']) sql(`INSERT INTO character_skills (character_id, skill, xp) VALUES (${cid}, '${s}', 15000000) ON CONFLICT (character_id, skill) DO UPDATE SET xp = 15000000`);
   ['raw_boar', 'potato', 'raw_bear', 'pumpkin', 'gravewheat', 'raw_drake', 'blood_beet', 'ember_pepper', 'ash_logs', 'ash_logs', 'boar_roast', 'drake_steak', 'potash', 'ember_pitch', 'corpse_balm', 'lily_of_the_grave', 'corpse_lily', 'seed_nightcap', 'corpse_lily_seed', 'wyrm_marrow', 'drake_sinew', 'void_plate'].forEach((k, i) => give(i, k));
 
   const walkable = new World(world);

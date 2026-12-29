@@ -3,7 +3,7 @@ import { magicItems, magicNodes, magicRecipes } from './magic.js';
 import type { z } from 'zod';
 import type { Achievement, Crop, Item, Npc, Quest, ResourceNode, Recipe, Shop, Skill, SkillActivity, TaskTemplate } from './schema.js';
 import { gearItems, gearRecipes, TIER_LEVELS, WOODS } from './gear.js';
-import { brewItems, brewRecipes, herbItems, herbNodes, pestleRecipes } from './herblore.js';
+import { brewItems, brewRecipes, herbItems, herbNodes, pestleRecipes } from './draughtcraft.js';
 import { WARDEN_CREATURES, wardenItems, wardenRecipes } from './wardenry.js';
 import { taleRecipes } from './unlocks-tales.js';
 import { expansionCrops, expansionItems, expansionNodes, expansionRecipes, expansionSowing, expansionStock, withMeat } from './expansion.js';
@@ -32,7 +32,7 @@ export const skills: In<typeof Skill>[] = [
   { id: 'fletching', name: 'Fletching', colour: '#3a9a8a', combat: false },
   { id: 'crafting', name: 'Crafting', colour: '#b07a5a', combat: false },
   { id: 'farming', name: 'Farming', colour: '#7ac74f', combat: false },
-  { id: 'herblore', name: 'Herblore', colour: '#4f9a5e', combat: false },
+  { id: 'draughtcraft', name: 'Draughtcraft', colour: '#4f9a5e', combat: false },
   { id: 'wardenry', name: 'Wardenry', colour: '#a8823c', combat: false },
   { id: 'taming', name: 'Taming', colour: '#a86a2e', combat: false },
   { id: 'riding', name: 'Riding', colour: '#8a5a3c', combat: false },

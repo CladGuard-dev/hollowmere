@@ -45,7 +45,7 @@ export const POOL: Goods[][] = [
       'The door of the inn at {home} has deep marks on the outside, at about the height of a man. The innkeeper wants oak for a new one, and soon.',
       'The bridge planks by {home} are soft as old bread, and a carter has already gone through. The innkeeper is paying for oak, since nobody else will.',
     ] },
-    { item: 'herb_marshwort', n: 6, title: 'Bitter leaves', skill: 'herblore', xp: 60, why: [
+    { item: 'herb_marshwort', n: 6, title: 'Bitter leaves', skill: 'draughtcraft', xp: 60, why: [
       'A lodger at {home} has lain sweating for three days and talks to people who are not there. The innkeeper has heard that marshwort quiets it.',
       'The well water at {home} has turned sour in the mouth. The innkeeper steeps marshwort in it and calls it ale, but the marshwort has run out.',
     ] },

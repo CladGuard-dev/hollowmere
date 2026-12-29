@@ -3,6 +3,7 @@ export * from './xp.js';
 export * from './packets.js';
 export * from './auth.js';
 export * from './badges.js';
+export * from './skill-aliases.js';
 export * from './balance.js';
 export * from './teleports.js';
 export * from './deepwild.js';

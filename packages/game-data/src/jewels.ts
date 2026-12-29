@@ -170,7 +170,7 @@ skillNeck('salt_pouch_necklace', 'Salt pouch necklace', 'cooking', 35, 'burn', 1
 skillNeck('delvers_lodestone', "Delver's lodestone", 'mining', 55, 'gather', 3, smith(57, [['cobalt_bar', 2], ['flint', 6], ['rough_gem', 1]]), ['lodestone', HIDE, IRON], 'It leans toward the seam.');
 skillNeck('eelbone_collar', 'Eel-bone collar', 'fishing', 55, 'gather', 3, craft(56, [['fish_bones', 12], ['bone_glue', 3], ['drowned_pearl', 1]]), ['spine', MOSS, 0xa8a084], 'Cold on the throat. The line twitches sooner.');
 skillNeck('hanging_tree_splinter', 'Hanging-tree splinter', 'woodcutting', 55, 'gather', 3, craft(54, [['heartwood', 1], ['black_resin', 4], ['waxed_cord', 3]]), ['splinter', 0x3a1c14, 0x6a4424], 'The tree remembers where it is weakest.');
-skillNeck('witchs_herb_bag', "Witch's herb bag", 'herblore', 58, 'gather', 3, craft(60, [['witch_knot', 2], ['grave_moss', 8], ['waxed_cord', 2]]), ['herbbag', MOSS, 0x8a5a9a], 'Do not open it. Do not smell it.');
+skillNeck('witchs_herb_bag', "Witch's herb bag", 'draughtcraft', 58, 'gather', 3, craft(60, [['witch_knot', 2], ['grave_moss', 8], ['waxed_cord', 2]]), ['herbbag', MOSS, 0x8a5a9a], 'Do not open it. Do not smell it.');
 skillNeck('houndsmans_tag', "Houndsman's tag", 'companion', 35, 'bond', 6, smith(30, [['iron_bar', 1], ['waxed_cord', 2]]), ['tag', IRON, BRONZE], 'A name scratched on it, and not yours.');
 add('neck', 'skill', 'ferrymans_coin', "Ferryman's coin", [['hitpoints', 10]], {},
   smith(52, [['gold_ore', 2], ['grave_salt', 2]]), ['coin', GOLD, BLACK], 'Paid in advance. Your legs tire less on the way.', { effect: 'light_step', renown: 20 });
@@ -217,7 +217,7 @@ add('ring', 'magic', 'hollow_eye_ring', 'Hollow eye ring', [['magic', 86]], { ma
 skillRing('pitmans_ring', "Pit-man's ring", 'mining', 30, 'gather', 2, smith(32, [['iron_bar', 1], ['flint', 3]]), ['band', IRON, 0x9a958c], 'Never take it off underground.');
 skillRing('sawyers_ring', "Sawyer's ring", 'woodcutting', 30, 'gather', 2, craft(31, [['oak_logs', 3], ['black_resin', 3]]), ['band', 0x7a5228, 0xc4824a], 'Turned from the first tree you were proud of.');
 skillRing('tide_ring', 'Tide ring', 'fishing', 30, 'gather', 2, craft(34, [['fish_bones', 8], ['drowned_pearl', 1]]), ['stone', 0x3a5250, PEARL], 'It tightens when the water moves.');
-skillRing('stillroom_ring', 'Stillroom ring', 'herblore', 30, 'gather', 2, craft(35, [['grave_moss', 6], ['witch_knot', 1]]), ['twist', MOSS, 0x8a5a9a], 'Green stain, no cure.');
+skillRing('stillroom_ring', 'Stillroom ring', 'draughtcraft', 30, 'gather', 2, craft(35, [['grave_moss', 6], ['witch_knot', 1]]), ['twist', MOSS, 0x8a5a9a], 'Green stain, no cure.');
 skillRing('burnt_band', "Cook's burnt band", 'cooking', 15, 'burn', 10, smith(12, [['bronze_bar', 1], ['ash_logs', 1]]), ['band', BRONZE, 0x2a0e0c], 'Has been in more fires than you.');
 skillRing('stokers_ring', "Stoker's ring", 'firemaking', 45, 'light', 5, smith(45, [['blacksteel_bar', 1], ['ember_salt', 1]]), ['stone', BLACK, EMBER], 'Warm when nothing else is.');
 skillRing('seedkeepers_ring', "Seedkeeper's ring", 'farming', 40, 'yield', 5, craft(43, [['mandrake', 2], ['straw_sheaf', 6]]), ['twist', 0xb0903a, MOSS], 'Twisted from last year’s best stalk.');
@@ -228,7 +228,7 @@ skillRing('warrant_signet', 'Warrant signet', 'wardenry', 50, 'marks', 4, smith(
 skillRing('snarers_loop', "Snarer's loop", 'taming', 35, 'tame', 2, craft(38, [['snare_cord', 3], ['witch_knot', 1]]), ['twist', 0x4a5a30, 0x9a8a50], 'Smells of nothing at all.');
 skillRing('spur_ring', 'Spur ring', 'riding', 40, 'stamina', 8, smith(42, [['spur_irons', 4], ['iron_bar', 1]]), ['claw', IRON, 0x8a8278], 'The beast hears it and saves its breath.');
 skillRing('kennel_ring', 'Kennel ring', 'companion', 45, 'bond', 4, craft(44, [['bear_jerky', 1], ['fish_bones', 6], ['waxed_cord', 2]]), ['band', HIDE, BONE], 'It tastes of supper. So the beast thinks.');
-add('ring', 'skill', 'apothecary_band', "Apothecary's band", [['herblore', 65]], {},
+add('ring', 'skill', 'apothecary_band', "Apothecary's band", [['draughtcraft', 65]], {},
   smith(68, [['gloomstone_bar', 1], ['glass_vial', 3], ['drowned_pearl', 1]]), ['stone', GLOOM, 0x6aa880], 'Now and then a vial is not empty after all.', { effect: 'deep_sip' });
 add('ring', 'guard', 'storytellers_ring', "Storyteller's ring", [['hitpoints', 70]], { defence: 1.5, magicDefence: 1.5 },
   smith(78, [['gravesteel_ingot', 1], ['ember_garnet', 2], ['drowned_pearl', 2]]), ['signet', GRAVE, GOLD], 'For those the Elderspire has written down.', { effect: 'tale_teller', renown: 200 });

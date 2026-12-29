@@ -18,7 +18,7 @@ export function nodeSpec(n) {
   if (n.skill === 'woodcutting') return { t: 'tree', k: n.key.replace(/_tree$/, '') };
   if (n.skill === 'mining') return { t: 'rock', k: n.key.replace(/_rock$/, '') };
   if (n.skill === 'fishing') return { t: 'spot', k: SPOT_KIND[n.key] };
-  if (n.skill === 'herblore') return { t: 'herb', k: n.key.replace(/_herb$/, '') };
+  if (n.skill === 'draughtcraft') return { t: 'herb', k: n.key.replace(/_herb$/, '') };
   return { t: 'flax' };
 }
 /** The world object a recipe needs you to stand at, or null if it can be done anywhere. */
@@ -45,7 +45,7 @@ export function makeGuideData(GD, teleports = []) {
   const by = Object.fromEntries(GD.skills.map((s) => [s.id, []]));
   const add = (skill, u) => by[skill].push(u);
 
-  for (const n of GD.nodes) add(n.skill, { id: `node:${n.key}`, kind: 'node', level: n.level, cat: { woodcutting: 'trees', mining: 'rocks', fishing: 'fish', crafting: 'materials', herblore: 'herbs' }[n.skill], name: n.name, icon: n.product, xp: n.xp, node: n });
+  for (const n of GD.nodes) add(n.skill, { id: `node:${n.key}`, kind: 'node', level: n.level, cat: { woodcutting: 'trees', mining: 'rocks', fishing: 'fish', crafting: 'materials', draughtcraft: 'herbs' }[n.skill], name: n.name, icon: n.product, xp: n.xp, node: n });
 
   const recipeName = (r) => {
     const out = r.output?.item;
@@ -64,7 +64,7 @@ export function makeGuideData(GD, teleports = []) {
       case 'firemaking': return 'fires';
       case 'fletching': return !eq ? 'arrows' : eq.weaponType === 'staff' ? 'staves' : 'bows';
       case 'crafting': return !eq ? 'materials' : eq.slot === 'weapon' ? 'weapons' : 'armour';
-      case 'herblore': return 'draughts';
+      case 'draughtcraft': return 'draughts';
       default: return 'orbs';
     }
   };

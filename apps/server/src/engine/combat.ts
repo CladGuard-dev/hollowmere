@@ -912,7 +912,7 @@ export class Combat {
       if (killer) this.gp.say(killer, `You defeat ${p.name}. Their pack is yours for 30 seconds.`, 'good');
       void this.gp.dropPack(p, d, at.x, at.y, killer?.id ?? p.id);
     } else {
-      this.gp.say(p, lost ? `Oh dear, you are dead! ${lost} coins fell where you died. Hurry back for them.` : 'Oh dear, you are dead! You wake in Hollowmere.', 'bad');
+      this.gp.say(p, lost ? `You have fallen. ${lost} coins fell where you died. Hurry back for them.` : 'You have fallen. You wake in Hollowmere.', 'bad');
       if (lost) void this.gp.loseCoins(p, d, lost, at.x, at.y);
     }
     if (d.mode === 'emberbound') {

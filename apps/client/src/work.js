@@ -93,7 +93,9 @@ export function makeWork({ aim, lookOf, shield, strike }) {
       const key = JSON.stringify(off);
       let geo = shields.get(key);
       if (geo === undefined) shields.set(key, (geo = shield(off)));
-      f.dress({ ...f.wearing, offhand: undefined });
+      const bare = { ...f.wearing };
+      delete bare.offhand;
+      f.dress(bare);
       if (geo) {
         on.shield = new THREE.Mesh(geo, modelMat());
         on.shield.position.set(0, 1.2, f.cape ? -0.27 : -0.17);
@@ -165,7 +167,7 @@ export function makeWork({ aim, lookOf, shield, strike }) {
       for (const e of all.values()) {
         const at = e.seen;
         if (!at || at.x !== x || at.y !== y || now - e.seenAt > 1500) continue;
-        const due = e.on && e.st && (at.skill === 'woodcutting' || at.skill === 'mining' || at.skill === 'crafting' || at.skill === 'herblore') ? Math.min(0.8, untilStrike(e.st)) : 0;
+        const due = e.on && e.st && (at.skill === 'woodcutting' || at.skill === 'mining' || at.skill === 'crafting' || at.skill === 'draughtcraft') ? Math.min(0.8, untilStrike(e.st)) : 0;
         e.linger = now + (due + 0.14) * 1000;
         e.lingerInfo = at;
         e.seen = null;
