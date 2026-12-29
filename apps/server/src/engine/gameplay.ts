@@ -1,8 +1,8 @@
 import { Emotes } from './emotes.js';
 import { CHARTER, WRIT_TRADE_RENOWN, isWrit, waxSealFee, staffRole, writOf, isPatron, levelOpenTo, type Entitlement, VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, BALANCE, xpRate, merchantPays, merchantShare, purseFull, patronRank, HONE, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, RUN_ENERGY_MAX, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL, INN, WELL, tomeXp, TRAVEL_HOME, TRAVEL_REST_MS } from '@hollowmere/shared';
-import { deedOpen, itemOpen, levelsOpen, COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, bulkHandOver, rawGoods, WORK_SETS, FINDS, PERK_CAPS, type PerkKind, potionText, BOOST_MINUTES, standingRule, unlockMap, UNLOCKS, type Deed, type GameData, type PotionEffect, type Unlock, JEWEL_USES, baseKey, keyWithUses, partUsed, usesLeft } from '@hollowmere/game-data';
+import { deedOpen, itemOpen, levelsOpen, COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, masterOf, bulkHandOver, rawGoods, WORK_SETS, FINDS, PERK_CAPS, type PerkKind, potionText, BOOST_MINUTES, standingRule, unlockMap, UNLOCKS, type Deed, type GameData, type PotionEffect, type Unlock, JEWEL_USES, baseKey, keyWithUses, partUsed, usesLeft } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
-import { SOVEREIGN_NAME, DEEPWILD_NAME, DIRS, courtyardOf, deepwildLevel, inCourtyard, inHaven, resourceNodeKey, wardedGround, WARDED, type Courtyard, type World, type WorldObject } from '@hollowmere/world';
+import { SOVEREIGN_NAME, DEEPWILD_NAME, DIRS, courtyardOf, deepwildLevel, inCourtyard, inHaven, resourceNodeKey, wardedGround, wardName, WARDED, type Courtyard, type WardName, type World, type WorldObject } from '@hollowmere/world';
 import type { ItemService } from '../items/service.js';
 import * as L from '../items/logic.js';
 import type { Revel } from './revel.js';
@@ -28,6 +28,7 @@ import { BID_RATE, DRIFT_MAX, DRIFT_MIN, Market, type MarketEntry } from './mark
 import { createTradeLog, type TradeLog } from './trades.js';
 import type { Tx } from '../db/client.js';
 import type { WorldStore } from './worldStore.js';
+import { makeSentry } from './sentry.js';
 import { createMemoryReports, type ReportsService } from '../forum/reports.js';
 import { Combat, type Style, type Monster } from './combat.js';
 import { beltTools } from './belt.js';
@@ -859,6 +860,7 @@ export class Gameplay {
         if (this.world.passable(s.x + dx, s.y + dy)) { tx = s.x + dx; ty = s.y + dy; found = true; break; }
       if (!found) return this.say(p, 'The spell fizzles — there is nowhere to land.', 'bad');
     }
+    if (this.sentryStops(p, d, tx, ty)) return;
     this.magic?.leftFrom(p);
     this.combat.stop(p.id);
     d.action = null;
@@ -2031,6 +2033,51 @@ export class Gameplay {
     const max = what === 'listings' ? ECONOMY_LIMITS.listingsPerMinute : what === 'deals' ? ECONOMY_LIMITS.dealsPerMinute : ECONOMY_LIMITS.tradeRequestsPerMinute;
     if (this.pace(`${what}:${d.characterId}`, max)) return false;
     this.say(p, 'Slow down. Try that again in a moment.', 'bad');
+    return true;
+  }
+
+  /* ----- Border sentries. Anyone without a trade pass is turned back from Mossbank, Stonereach and the Deepwild,
+     unless something of theirs leads there. Only the way in is held: whoever is inside moves and leaves freely. ----- */
+
+  private sentryRules: ReturnType<typeof makeSentry> | null = null;
+  private sentryWarned = new Map<number, number>();
+  private get sentry() {
+    return (this.sentryRules ??= makeSentry(this.game, this.world, () => this.combat.spawns()));
+  }
+  /** Whether a quest, the story, a task or a contract of theirs takes this player into that place. */
+  private hasBusiness(p: PlayerState, d: PlayerData, zone: WardName) {
+    const s = this.sentry;
+    const standing = { level: (skill: string) => this.level(d, skill), combat: this.combat.combatLevel(d.xp), renown: this.renownOf(d), done: (q: string) => !!d.deeds.get(q)?.done };
+    for (const q of this.game.deeds) {
+      const row = d.deeds.get(q.id);
+      if (row?.done) continue;
+      if (row) { if (s.deedZones(q).has(zone)) return true; }
+      // not taken yet: they may go to whoever offers it, once they are ready for it
+      else if (s.homeZone(q.giver.home) === zone && this.deedOpen(d, q.id) && deedNeeds(q, standing).every((n) => n.met)) return true;
+    }
+    const step = d.story.done ? undefined : this.game.questMap.get(d.story.quest)?.steps[d.story.step];
+    if (step && s.stepZones(step.check).includes(zone)) return true;
+    if (d.tasks.some((t) => s.statZones(t.stat).includes(zone))) return true;
+    const c = this.wardenry?.contractOf(p.id);
+    return !!c && (s.creatureZones(c.key).includes(zone) || s.homeZone(masterOf(c.master)?.home) === zone);
+  }
+  /** Turns them back, saying why, if this square is past a sentry they may not pass. */
+  private sentryStops(p: PlayerState, d: PlayerData, x: number, y: number) {
+    const zone = wardName(this.world.data, x, y);
+    if (!zone || d.trusted || zone === wardName(this.world.data, p.x, p.y) || this.hasBusiness(p, d, zone)) return false;
+    if (this.engine.tick - (this.sentryWarned.get(p.id) ?? -1000) >= 8) {
+      this.sentryWarned.set(p.id, this.engine.tick);
+      const place = zone === 'Deepwild' ? 'the Deepwild' : zone;
+      this.say(p, `A sentry halts you at the border of ${place}. Pass with a quest that leads there, or earn ${this.standingNeeded(d)}.`, 'bad');
+    }
+    return true;
+  }
+  halts(p: PlayerState, x: number, y: number) {
+    const d = this.data.get(p.id);
+    if (!d || !this.sentryStops(p, d, x, y)) return false;
+    // or whatever they were doing would walk them back into the sentry every tick
+    d.action = null;
+    this.combat.stop(p.id);
     return true;
   }
 

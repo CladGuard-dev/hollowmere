@@ -6,15 +6,15 @@ const MAX_POINTS = 160;
 
 export function makeGuideLine(THREE, scene, { walk, height, colour }) {
   const geo = new THREE.BufferGeometry();
-  const pos = new Float32Array(MAX_POINTS * 3 * 3), col = new Float32Array(MAX_POINTS * 3 * 3), idx = [];
+  const pos = new Float32Array(MAX_POINTS * 3 * 3), col = new Float32Array(MAX_POINTS * 3 * 4), idx = [];
   for (let i = 0; i < MAX_POINTS - 1; i++) {
     const a = i * 3, b = a + 3;
     idx.push(a, b, a + 1, a + 1, b, b + 1, a + 1, b + 1, a + 2, a + 2, b + 1, b + 2);
   }
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
   geo.setIndex(idx);
-  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
+  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false;
   mesh.visible = false;
@@ -33,9 +33,12 @@ export function makeGuideLine(THREE, scene, { walk, height, colour }) {
         pos[v] = px;
         pos[v + 1] = height(px, pz) + 0.07;
         pos[v + 2] = pz;
-        col[v] = colour.r * k;
-        col[v + 1] = colour.g * k;
-        col[v + 2] = colour.b * k;
+        // a solid gold thread that thins to nothing at its edges, so it reads on snow as well as on soil
+        const c = (i * 3 + s) * 4;
+        col[c] = colour.r;
+        col[c + 1] = colour.g;
+        col[c + 2] = colour.b;
+        col[c + 3] = k;
       }
     }
     geo.setDrawRange(0, Math.max(0, shown - 1) * 12);

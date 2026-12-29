@@ -104,6 +104,10 @@ const ELDER_TICKS = 300;
 
 export class Combat {
   readonly monsters = new Map<number, Monster>();
+  /** Where each creature of the realm lives, leaving out whatever an event has called up. */
+  *spawns() {
+    for (const m of this.monsters.values()) if (!m.def.key.startsWith('event_')) yield { key: m.def.key, x: m.sx, y: m.sy };
+  }
   readonly fighters = new Map<number, Fighter>();
   private readonly occupied = new Set<number>();
   /** Living monsters by the square they stand in, the fallen awaiting respawn, and those with a target. */

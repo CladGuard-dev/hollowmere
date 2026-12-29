@@ -58,3 +58,10 @@ li.dd-step>i{color:var(--brass)}
 .wd .dd-ticks li{display:flex;align-items:center;gap:7px;min-height:30px}
 .wd .dd-ticks li>i{flex:0 0 16px;text-align:center;font-style:normal;font-weight:800}
 .wd .dd-ticks li>span{flex:1;min-width:0}
+/* the ledger is parchment, so its lines are written in ink */
+.wd-card h4.wd-h{color:#6a4a1c}
+.wd-card .dd-ticks li>span{color:#2a1a0a}
+.wd-card .dd-ticks li>span .dd-hint{color:#5a4428}
+.wd-card .dd-ticks li>small,.wd-card li.dd-no>small,.wd-card li.dd-stored>small{color:#7a3a20}
+.wd-card li.dd-yes>i{color:#2e7a1c}
+.wd-card li.dd-stored>i{color:#9a5c06}

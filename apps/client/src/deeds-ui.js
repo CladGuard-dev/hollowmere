@@ -211,7 +211,7 @@ export function makeDeeds(host) {
     if (!standingNow || standingNow.trusted) return '';
     const gate = host.gate();
     const line = (label, have, need) => tick(have >= need ? 'yes' : 'no', `${label} ${need}`, `you: ${have}`);
-    return `<div class="dd-standing"><b>Make your name</b><details><summary>What this unlocks</summary><p>Until you do, the wardens shut the richer rocks and trees of Mossbank, Stonereach and the Deepwild to you, and you cannot sell or trade raw goods (bars and cooked fish count) or give coins away. The general store still buys them.</p></details><ul class="dd-ticks">${line('Renown', standingNow.renown, gate.renown)}${gate.total ? line('Total level', standingNow.total, gate.total) : ''}</ul></div>`;
+    return `<div class="dd-standing"><b>Make your name</b><details><summary>What this unlocks</summary><p>Until you do, sentries turn you back from Mossbank, Stonereach and the Deepwild unless a quest, task or contract takes you there, the richer rocks and trees there are shut to you, and you cannot sell or trade raw goods (bars and cooked fish count) or give coins away. The general store still buys them.</p></details><ul class="dd-ticks">${line('Renown', standingNow.renown, gate.renown)}${gate.total ? line('Total level', standingNow.total, gate.total) : ''}</ul></div>`;
   }
   /** The quests this player may know of: Palehythe's last page stays unnamed until the last quest is done. */
   /* The last page waits for the final quest; and nobody is shown island work while the crossing is closed to them. */
