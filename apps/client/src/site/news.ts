@@ -3,6 +3,7 @@
 export interface Post { title: string; kind: string; date: string; image: string; alt: string; text: string; /** Last day it is shown, for events that end. */ until?: string }
 
 export const NEWS: Post[] = [
+  { title: 'A lighter front page', kind: 'Website', date: '2026-12-29', image: '/site/shot-square.webp', alt: 'The market at Varnholt', text: 'The home page is shorter and easier to read on a phone, and a new Watch trailer button plays a short cinematic film (not gameplay footage).' },
   { title: 'Meet Draughtcraft', kind: 'Skills update', date: '2026-12-29', image: '/site/news-skills.webp', alt: 'Adventurers of Wyrdmere at work', text: 'The brewing skill is now called Draughtcraft. Your level and experience carry over exactly as they were, and herbs, draughts and recipes work as before.' },
   { title: 'The screen no longer freezes', kind: 'Fixes update', date: '2026-12-29', image: '/site/news-skills.webp', alt: 'A woodcutter beside dark trees in the Deepwild', text: 'The game could stop drawing when someone carrying a shield or lantern set to work near you, or when you did. That is fixed.' },
   { title: 'The Charter, free for everyone', kind: 'World update', date: '2026-12-26', image: '/site/news-charter.webp', alt: 'The Charter screen in the game', text: 'Membership is free for everyone while the game is new: every quest, every level, more bank space and more. Royal Writs are not available yet.' },
