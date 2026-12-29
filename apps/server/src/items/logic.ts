@@ -74,6 +74,16 @@ export function takeAnywhere(c: Containers, key: string, qty: number) {
   }
 }
 
+/** Staff taking back from one slot. Refused if the slot no longer holds what they were looking at. */
+export function takeFromSlot(c: Containers, container: keyof Containers & ('inventory' | 'bank' | 'equipment' | 'mount'), slot: number, key: string, qty: number) {
+  checkQty(qty);
+  const s = c[container][slot];
+  if (s?.item !== key) throw new ItemError('moved', 'That has moved since you looked. Look again.');
+  if (qty > s.qty) throw new ItemError('not_enough', `There are only ${s.qty} there now.`);
+  c[container][slot] = qty === s.qty ? null : { item: key, qty: s.qty - qty };
+  return { before: s.qty, after: s.qty - qty };
+}
+
 export function removeFromInventory(c: Containers, key: string, qty: number) {
   checkQty(qty);
   if (countOf(c, key) < qty) throw new ItemError('not_enough', "You don't have enough of that.");

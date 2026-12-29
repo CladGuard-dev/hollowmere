@@ -34,6 +34,7 @@ import { Combat, type Style, type Monster } from './combat.js';
 import { beltTools } from './belt.js';
 import { checkedFilter, createMemoryPrefs, type PrefsService } from './prefs.js';
 import * as Perks from './perks.js';
+import { PAID_STORY, RENOWN_MINUS, RENOWN_PLUS, STAFF_RENOWN_MAX, STAFF_STORY, STORY_ID, paidMark, questRenown, staffMark, totalRenown } from './staff-marks.js';
 import type { CharterService } from './charter.js';
 import type { Writs } from './writs.js';
 import type { Payments } from './payments.js';
@@ -1851,7 +1852,8 @@ export class Gameplay {
     const after = { quest: d.story.quest, step: next, base: nstep?.check.kind === 'stat' ? (d.counters.get(nstep.check.stat) ?? 0) : 0, done };
     d.story = after;
     try {
-      await this.payReward(p, d, step.reward, 'Quest reward', (tx) => this.quests.saveStory(d.characterId, after, tx), () => {
+      const paid = next <= (d.counters.get(PAID_STORY) ?? 0);
+      await this.payReward(p, d, paid ? undefined : step.reward, 'Quest reward', (tx) => this.quests.saveStory(d.characterId, after, tx), () => {
         this.say(p, done ? `Quest complete: ${q.name}!` : `Objective complete: ${step.text}`, 'level');
         if (!done && nstep) this.say(p, `New objective: ${nstep.text}`, 'level');
       });
@@ -1963,20 +1965,168 @@ export class Gameplay {
   private async addFavour(d: PlayerData, n: number) {
     d.counters.set('renown', Math.max(0, await this.progress.addCounter(d.characterId, 'renown', n)));
   }
-  /** Renown comes from finished deeds and nothing else, so it is added up from them and never stored. */
+  /** Renown comes from finished deeds, so it is added up from them and never stored, plus whatever staff have added or taken. */
   renownOf(d: PlayerData) {
-    let n = 0;
-    for (const r of d.deeds.values()) {
-      const def = this.game.deedMap.get(r.deed);
-      if (r.done && def) n += RENOWN_BY_TIER[def.tier];
-    }
-    return n;
+    return totalRenown(this.game, d.deeds.values(), d.counters);
+  }
+  /** Renown the player's own quests brought: what staff tick or add does not count, so it can never pay out items. */
+  earnedRenown(d: PlayerData) {
+    return questRenown(this.game, [...d.deeds.values()].filter((r) => !d.counters.get(staffMark(r.deed))));
   }
 
   async renownOfCharacter(characterId: number) {
     for (const d of this.data.values()) if (d.characterId === characterId) return this.renownOf(d);
-    const rows = await this.deedStore.load(characterId);
-    return rows.reduce((n, r) => { const def = this.game.deedMap.get(r.deed); return r.done && def ? n + RENOWN_BY_TIER[def.tier] : n; }, 0);
+    const [rows, counters] = await Promise.all([this.deedStore.load(characterId), this.progress.loadCounters(characterId)]);
+    return totalRenown(this.game, rows, counters);
+  }
+
+  /* ----- Staff: quests and Renown. The rules are in docs/RENOWN.md. ----- */
+
+  /** One character's quests and Renown, as staff see them. */
+  async staffProgressView(accountId: number, characterId: number) {
+    return this.staffProgress(accountId, characterId, async (s) => {
+      const q = this.game.questMap.get(s.story.quest);
+      return {
+        renown: totalRenown(this.game, s.deeds.values(), s.counters),
+        fromQuests: questRenown(this.game, [...s.deeds.values()]),
+        story: q ? { id: STORY_ID, name: q.name, done: s.story.done, step: s.story.step, of: q.steps.length } : null,
+        deeds: this.game.deeds.map((def) => {
+          const r = s.deeds.get(def.id);
+          return { id: def.id, name: def.name, tier: def.tier, renown: RENOWN_BY_TIER[def.tier], done: !!r?.done, started: !!r, step: r?.step ?? 0, of: def.steps.length, byStaff: !!s.counters.get(staffMark(def.id)) };
+        }),
+      };
+    });
+  }
+
+  /**
+   * Ticks a quest (a deed, or STORY_ID for the main story) complete or not. No XP, coins or items are paid either way.
+   * Unticking a staff tick puts them back where they were; unticking a quest they finished themselves starts it
+   * over, and it never pays its reward again.
+   */
+  async staffQuest(accountId: number, characterId: number, id: string, done: boolean, log: (tx: Tx, change: { quest: string; from: string; to: string }) => Promise<unknown>) {
+    const def = this.game.deedMap.get(id);
+    if (!def && id !== STORY_ID) throw new L.ItemError('no_quest', 'No such quest.');
+    return this.staffProgress(accountId, characterId, async (s) => {
+      const q = this.game.questMap.get(s.story.quest)!;
+      const row = s.deeds.get(id);
+      const isDone = def ? !!row?.done : s.story.done;
+      const name = def?.name ?? q.name;
+      if (isDone === done) throw new L.ItemError('unchanged', `${name} is already ${done ? 'complete' : 'not complete'}.`);
+      const words = (complete: boolean, step: number | null) => (complete ? 'complete' : step === null ? 'not started' : `on step ${step + 1}`);
+      const counts = new Map<string, number>();
+      const mark = (key: string, value: number) => counts.set(key, value);
+      let next: DeedRow | null = null, story: StoryState | null = null;
+      let change: { quest: string; from: string; to: string };
+      const stepBase = (check: { kind: string; stat?: string } | undefined) => (check?.kind === 'stat' ? (s.counters.get(check.stat!) ?? 0) : 0);
+      if (def) {
+        if (done) {
+          // 1: had not taken it up. 2 and up: was on step (mark - 2).
+          mark(staffMark(id), row ? row.step + 2 : 1);
+          next = { deed: id, step: def.steps.length, base: 0, done: true };
+        } else {
+          const was = s.counters.get(staffMark(id)) ?? 0;
+          if (!was) mark(paidMark(id), 1);
+          mark(staffMark(id), 0);
+          if (was >= 2) next = { deed: id, step: was - 2, base: stepBase(def.steps[was - 2]?.check), done: false };
+        }
+        change = { quest: name, from: words(!!row?.done, row ? row.step : null), to: words(!!next?.done, next ? next.step : null) };
+      } else {
+        const was = s.counters.get(STAFF_STORY) ?? 0;
+        if (done) {
+          mark(STAFF_STORY, s.story.step + 1);
+          story = { quest: q.key, step: q.steps.length, base: 0, done: true };
+        } else {
+          if (!was) mark(PAID_STORY, q.steps.length);
+          mark(STAFF_STORY, 0);
+          const step = was ? was - 1 : 0;
+          story = { quest: q.key, step, base: stepBase(q.steps[step]?.check), done: false };
+        }
+        change = { quest: name, from: words(s.story.done, s.story.step), to: words(story.done, story.step) };
+      }
+      // Wren's yard: a new arrival ticked through it is moved on to the village story, as if they had walked out.
+      if (id === COURT_DEED && done && !s.counters.get('court_visit')) {
+        const chapter = q.steps.findIndex((x) => x.chapter?.startsWith('Chapter 1'));
+        if (chapter > s.story.step) story = { quest: q.key, step: chapter, base: 0, done: false };
+      }
+      const set = new Map<string, number>();
+      await this.items.mutate(characterId, () => {}, 'staff_quest', async (tx) => {
+        for (const [key, value] of counts) set.set(key, await this.progress.addCounter(characterId, key, value - (s.counters.get(key) ?? 0), tx));
+        if (def) await (next ? this.deedStore.save(characterId, next, tx) : this.deedStore.remove(characterId, id, tx));
+        if (story) await this.quests.saveStory(characterId, story, tx);
+        await log(tx, change);
+      });
+      for (const [key, value] of set) s.counters.set(key, value);
+      if (def) { if (next) s.deeds.set(id, next); else s.deeds.delete(id); }
+      if (story) Object.assign(s.story, story);
+      return change;
+    }, `Staff have changed your quests.`);
+  }
+
+  /** Adds Renown, or takes it away with a negative number. It never goes below nothing. */
+  async staffRenown(accountId: number, characterId: number, change: number, log: (tx: Tx, change: { from: number; to: number }) => Promise<unknown>) {
+    return this.staffProgress(accountId, characterId, async (s) => {
+      const from = totalRenown(this.game, s.deeds.values(), s.counters);
+      const to = Math.max(0, Math.min(STAFF_RENOWN_MAX, from + change));
+      if (to === from) throw new L.ItemError('unchanged', from ? `Renown cannot go above ${STAFF_RENOWN_MAX}.` : 'They have no Renown to take.');
+      const net = to - questRenown(this.game, [...s.deeds.values()]);
+      const set = new Map<string, number>();
+      await this.items.mutate(characterId, () => {}, 'staff_renown', async (tx) => {
+        for (const [key, value] of [[RENOWN_PLUS, Math.max(0, net)], [RENOWN_MINUS, Math.max(0, -net)]] as const) {
+          set.set(key, await this.progress.addCounter(characterId, key, value - (s.counters.get(key) ?? 0), tx));
+        }
+        await log(tx, { from, to });
+      });
+      for (const [key, value] of set) s.counters.set(key, value);
+      return { from, to };
+    }, `Staff have changed your Renown.`);
+  }
+
+  /**
+   * Runs staff work on a character's quests and counters. For someone in the world it takes its turn with their own
+   * progress and works on what the server holds for them, so neither can undo the other; otherwise on what is saved.
+   */
+  private async staffProgress<T>(accountId: number, characterId: number, work: (s: { deeds: Map<string, DeedRow>; counters: Map<string, number>; story: StoryState }) => Promise<T>, said?: string): Promise<T> {
+    const saved = async () => {
+      const [rows, counters, story] = await Promise.all([this.deedStore.load(characterId), this.progress.loadCounters(characterId), this.quests.loadStory(characterId)]);
+      return { deeds: new Map(rows.map((r) => [r.deed, r])), counters, story: story ?? { quest: 'hollowmere_story', step: 0, base: 0, done: false } };
+    };
+    const p = this.engine.players.get(accountId), d = this.data.get(accountId);
+    if (p && d && d.characterId === characterId) {
+      let out: T | undefined, no: L.ItemError | undefined;
+      await this.queue(p, d, async () => {
+        try { out = await work(d); } catch (err) {
+          if (!(err instanceof L.ItemError)) throw err;
+          no = err; // for the staff member to read, not the player
+          return;
+        }
+        if (said) await this.showProgress(p, d, said);
+      });
+      if (no) throw no;
+      return out as T;
+    }
+    const out = await work(await saved());
+    // they came in while it was being written: read it again for them
+    const late = this.engine.players.get(accountId), held = this.data.get(accountId);
+    if (said && late && held) await this.queue(late, held, async () => {
+      const now = await saved();
+      held.deeds = now.deeds;
+      held.story = now.story;
+      for (const [key, value] of now.counters) held.counters.set(key, value);
+      await this.showProgress(late, held, said);
+    });
+    return out;
+  }
+
+  /** After staff change quests or Renown: the journal, unlocks and doors are brought up to date. Nothing is paid. */
+  private async showProgress(p: PlayerState, d: PlayerData, said: string) {
+    // an unticked quest can shut a door they are standing behind
+    if (this.arrival(d) && !inCourtyard(this.court, p.x, p.y)) this.engine.teleport(p.id, this.court.spawn.x, this.court.spawn.y);
+    this.finale?.expel(p, d);
+    this.sendQuests(p, d);
+    await this.checkStanding(p, d);
+    this.sendStanding(p, d);
+    this.sendPerks(p, d);
+    this.say(p, said, 'good');
   }
 
   private perkHost(p: PlayerState, d: PlayerData): Perks.PerkHost {
@@ -2170,7 +2320,8 @@ export class Gameplay {
       const goods = step.check.items, take = this.bulk(goods) ? L.removeFromStores : L.removeFromInventory;
       handOver = (cc) => { for (const i of goods) take(cc, i.item, i.qty); };
     }
-    const reward = done ? def.reward : { coins: 0, items: [], xp: [] };
+    // a quest staff unticked after they finished it has had its reward already
+    const reward = done && !d.counters.get(paidMark(def.id)) ? def.reward : { coins: 0, items: [], xp: [] };
     const lift = this.has(d, 'tale_teller') || (def.tier === 'errand' && this.has(d, 'starter_deed')) ? 1.05 : 1;
     if (done && def.tier === 'errand' && !this.has(d, 'tale_teller')) this.wearOut(p, d, 'starter_deed');
     const xp = await this.settle(p, d, { coins: reward.coins, items: reward.items, xp: reward.xp.map(([s, x]) => [s, Math.round(x * lift)] as [typeof s, number]), favour: 0, reason: 'deed', ...(handOver ? { handOver } : {}) }, (tx) => this.deedStore.save(d.characterId, after, tx));
@@ -2392,13 +2543,13 @@ export class Gameplay {
    * Changes what someone in the world is carrying, banking or wearing, in turn with their own item
    * work. Null if they are not in the world. `said` is told to them once it has happened.
    */
-  staffItems(id: number, change: (c: L.Containers) => void, reason: string, said: string): Promise<true> | null {
+  staffItems(id: number, change: (c: L.Containers) => void, reason: string, said: string, within?: (tx: Tx) => Promise<unknown>): Promise<true> | null {
     const t = this.engine.players.get(id), td = this.data.get(id);
     if (!t || !td) return null;
     let no: L.ItemError | undefined;
     return this.queue(t, td, async () => {
       try {
-        const { state } = await this.items.mutate(td.characterId, change, reason);
+        const { state } = await this.items.mutate(td.characterId, change, reason, within);
         td.inv = state;
       } catch (err) {
         if (!(err instanceof L.ItemError)) throw err;

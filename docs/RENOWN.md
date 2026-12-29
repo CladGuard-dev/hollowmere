@@ -27,4 +27,12 @@ Without a pass, walking or teleporting into Mossbank, Stonereach or the Deepwild
 way, a quest its giver there would offer now, the current story step, a task, or a Wardenry contract. What leads
 where is read from the game data and the map, so a new quest needs no extra list. A kill or gather counts only when
 there is nowhere outside the warded places to do it. Only entry is held: anyone already inside, logging in there,
-respawning, or arriving by hearthstone, waystone or boat is never stopped or moved. No sentry figure is drawn yet.
+respawning, or arriving by hearthstone, waystone or boat is never stopped or moved. Posts stand where the roads cross in (`sentry-posts.js`).
+
+## Staff changes
+
+The owner can tick quests and add or take Renown from the admin page (`engine/staff-marks.ts`). Every change is in the staff log.
+
+- A staff tick pays no XP, coins or items. Unticking it puts the player back where they were.
+- Unticking a quest the player finished themselves starts it over; its reward is never paid a second time.
+- Renown follows ticks. Renown from staff ticks or adjustments never earns Writ Shards.
