@@ -39,8 +39,9 @@ const Env = z.object({
   /**
    * The Wyrdmere Charter. 'free' is how the live game starts (apps/server/fly.toml): everyone holds the full Charter,
    * nothing is stored against any account, nothing can be bought and no Writs exist. 'on' is the paid Charter.
-   * 'off' leaves every account with everything and shows nothing about it. 'staff' is a preview: staff see it, buy it and
-   * live under its limits, and for everyone else it is off. The first start with it 'on' notes what each account keeps.
+   * 'off' leaves every account with everything and shows nothing about it. 'staff' is a preview: players are exactly as with
+   * 'free', while staff can buy it and live under its limits until they do. The first start with it 'on' notes what each
+   * account keeps.
    */
   CHARTER: z.enum(['off', 'free', 'staff', 'on']).default('off'),
   /** Stripe's TEST keys, set as secrets and never committed. A live key stops the server: no real money is taken. */

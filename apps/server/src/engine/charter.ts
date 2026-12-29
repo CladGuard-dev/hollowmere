@@ -49,9 +49,22 @@ const ALWAYS = Date.UTC(9999, 0, 1);
 /** The free Charter (config CHARTER=free): everyone holds it, and nothing is ever written down, so nothing is owed. */
 export function createFreeCharter(): CharterService {
   return {
-    async of() { return { until: ALWAYS, kept: null }; },
+    async of() { return { until: ALWAYS, kept: null, free: true }; },
     async grant() { return false; },
     async revoke() {},
+  };
+}
+
+/**
+ * CHARTER=staff: the live game's free Charter for players, and the paid one, to be tried out, for staff. Days paid for
+ * are always written down, so a refund still comes off the right account if its owner has since left the staff.
+ */
+export function createPreviewCharter(paid: CharterService, isStaff: (accountId: number) => Promise<boolean>): CharterService {
+  const free = createFreeCharter();
+  return {
+    of: async (accountId) => ((await isStaff(accountId)) ? paid : free).of(accountId),
+    grant: paid.grant,
+    revoke: paid.revoke,
   };
 }
 

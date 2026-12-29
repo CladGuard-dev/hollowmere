@@ -5,7 +5,6 @@ import { EVERYONE, FREE_NOW, NO_WRITS, PATRON, PRICE } from '../charter-copy.js'
 import './account-charter.css';
 
 const MARKUP = `
-<p class="note center paidnote" id="paidnote" role="status" hidden></p>
 <section class="panel charter" id="charter" aria-labelledby="chartertitle" hidden>
   <h2 id="chartertitle">The Wyrdmere Charter</h2>
   <p class="chstate center" id="ch-state"></p>
@@ -32,13 +31,7 @@ let asked = 0;
 
 /** Puts the section into `at`, and keeps it in step with whoever is signed in. Empty while the Charter is off. */
 export function mountCharter(at: HTMLElement) {
-  at.innerHTML = MARKUP;
-  const payButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-pay]')];
-  $('ch-perks').replaceChildren(...PATRON.map((line) => Object.assign(document.createElement('li'), { textContent: line })));
-  for (const b of payButtons) {
-    const product = b.dataset.pay as keyof typeof PRICE;
-    b.textContent = product === 'charter' ? `Join · ${PRICE.charter} a month` : `${product === 'writ30' ? '30' : '14'}-day Writ · ${PRICE[product]}`;
-  }
+  at.innerHTML = '<p class="note center paidnote" id="paidnote" role="status" hidden></p><div id="ch-box"></div>';
 
   async function leave(button: HTMLButtonElement, path: '/charter/checkout' | '/charter/portal', body: object) {
     button.disabled = true;
@@ -51,10 +44,21 @@ export function mountCharter(at: HTMLElement) {
       $('ch-note').textContent = problem(e);
     }
   }
-  for (const b of payButtons) b.onclick = () => void leave(b, '/charter/checkout', { product: b.dataset.pay });
-  $<HTMLButtonElement>('ch-manage').onclick = () => void leave($<HTMLButtonElement>('ch-manage'), '/charter/portal', {});
+  /* Drawn afresh for every answer: the free view takes parts out, and the next person to sign in here may need them. */
+  function fresh() {
+    $('ch-box').innerHTML = MARKUP;
+    const payButtons = [...$('ch-box').querySelectorAll<HTMLButtonElement>('[data-pay]')];
+    $('ch-perks').replaceChildren(...PATRON.map((line) => Object.assign(document.createElement('li'), { textContent: line })));
+    for (const b of payButtons) {
+      const product = b.dataset.pay as keyof typeof PRICE;
+      b.textContent = product === 'charter' ? `Join · ${PRICE.charter} a month` : `${product === 'writ30' ? '30' : '14'}-day Writ · ${PRICE[product]}`;
+      b.onclick = () => void leave(b, '/charter/checkout', { product });
+    }
+    $<HTMLButtonElement>('ch-manage').onclick = () => void leave($<HTMLButtonElement>('ch-manage'), '/charter/portal', {});
+  }
+  fresh();
   // coming back with the browser's Back button must not find the buttons still greyed
-  addEventListener('pageshow', () => { for (const b of [...payButtons, $<HTMLButtonElement>('ch-manage')]) b.disabled = false; });
+  addEventListener('pageshow', () => { for (const b of $('ch-box').querySelectorAll('button')) b.disabled = false; });
 
   /* The page has a place and a jump link for this; both stay away while there is nothing to show. */
   const reveal = (on: boolean) => {
@@ -83,8 +87,9 @@ export function mountCharter(at: HTMLElement) {
     let c: Charter;
     try { c = await api<Charter>('GET', '/charter/me'); }
     catch { if (mine === asked) reveal(false); return; }
-    if (mine === asked && session.access && c?.free) return showFree();
+    if (mine === asked && session.access && c?.free) { fresh(); return showFree(); }
     if (mine !== asked || !session.access || typeof c?.until !== 'number') return;
+    fresh();
     const active = c.until > Date.now();
     $('ch-state').textContent = active ? `Your Charter is active until ${date(c.until)}.` : c.until ? `Your Charter ran out on ${date(c.until)}. Nothing you earned is lost.` : 'You are a Wayfarer: the Charter is not active.';
     $('ch-when').textContent = !c.subscribed ? (active ? 'There is no monthly payment, so it will not renew.' : '')
