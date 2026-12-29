@@ -14,7 +14,9 @@ function fill(og, x, y, h, part, colour) {
   og.roundRect(x - W / 2, y, Math.max(2, W * Math.min(1, part)), h, h / 2);
   og.fill();
 }
-export function staggerBars(og, m, [x, y], now) {
+export function staggerBars(og, m, at, now) {
+  if (!at) return; // behind the camera
+  const [x, y] = at;
   const s = m.poise;
   if (s) {
     const reeling = s.broken > now;
