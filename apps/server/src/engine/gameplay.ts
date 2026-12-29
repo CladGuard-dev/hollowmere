@@ -334,9 +334,8 @@ export class Gameplay {
   setRole(accountId: number, role: string) {
     const d = this.data.get(accountId), p = this.engine.players.get(accountId);
     if (d) d.role = role;
-    // taken off the staff during the preview: the Charter's limits and Writs go with it at once
-    if (d && !this.inCharter(role)) d.charter = null;
-    else if (d) void this.charterChanged(accountId).catch(() => {});
+    // during the preview a role decides which Charter is theirs, so it is read again at once
+    if (d) void this.charterChanged(accountId).catch(() => {});
     if (!p) return;
     p.staff = staffRole(role);
     const packet = { t: 'staff' as const, id: p.id, role: p.staff };
@@ -532,7 +531,7 @@ export class Gameplay {
     const story: StoryState = storyRow ?? { quest: 'hollowmere_story', step: 0, base: 0, done: false };
     if (!storyRow) await this.quests.saveStory(characterId, story);
     const d: PlayerData = { characterId, mode, role, member: await this.membership(p.id), trusted, danger: false, zoneLevel: 0, pvpAt: -TELEPORT_COMBAT_TICKS, inv, xp, hp: Math.max(1, Math.min(hp, levelForXp(xp.hitpoints ?? 0))), action: null, bankTile: null, bankPending: false, shopTile: null, shopKey: null, shopPending: false, listTile: null, listPending: false, lastTpXp: 0, patchTile: null, patchPending: false, story, tasks: taskRows, deeds: new Map(deedRows.map((r) => [r.deed, r])), inEval: false, counters, ach, belt: beltTools(this.game, prefs.belt), atSett: this.world.settlementAt(p.x, p.y)?.name ?? null, groundSeen: new Set(), chain: Promise.resolve(), leaving: false, boosts: new Map() };
-    d.charter = this.charter && this.inCharter(role) ? await this.charter.of(p.id) : null;
+    d.charter = this.charter ? await this.charter.of(p.id) : null;
     if (d.charter) await this.payState(p.id, d);
     this.data.set(p.id, d);
     this.offIsland(p.id);
@@ -603,17 +602,14 @@ export class Gameplay {
     };
   }
   private charterService?: CharterService;
-  /** The preview (config CHARTER=staff): for anyone who is not staff, the Charter is switched off. */
+  /** The preview (config CHARTER=staff): staff try the paid Charter, and everyone else keeps the free one. */
   charterStaffOnly = false;
   /** The free Charter (config CHARTER=free): everyone holds it and nothing can be bought. */
   charterFree = false;
-  private inCharter(role: string) {
-    return !this.charterStaffOnly || !!staffRole(role);
-  }
   /** After days are added, by whatever means: the player, if here, has them at once. */
   async charterChanged(accountId: number) {
     const d = this.data.get(accountId);
-    if (!d || !this.charter || !this.inCharter(d.role)) return;
+    if (!d || !this.charter) return;
     d.charter = await this.charter.of(accountId);
     d.member = isPatron(d.charter);
     await this.payState(accountId, d);
@@ -621,17 +617,17 @@ export class Gameplay {
     if (p) this.sendCharter(p, d);
   }
   private async payState(accountId: number, d: PlayerData) {
-    if (!this.payments) return;
+    if (!this.payments || d.charter?.free) return;
     d.writsBarred = await this.payments.barred(accountId);
     d.subscribed = !!(await this.payments.subscription(accountId));
   }
   private sendCharter(p: PlayerState, d: PlayerData) {
-    if (d.charter) p.send({ t: 'charter', until: d.charter.until, listingSlots: this.listingSlots(d), bankSlots: this.patron(d) ? CHARTER.bankSlots.patron : CHARTER.bankSlots.free, pay: !!this.payments, free: this.charterFree, subscribed: !!d.subscribed });
+    if (d.charter) p.send({ t: 'charter', until: d.charter.until, listingSlots: this.listingSlots(d), bankSlots: this.patron(d) ? CHARTER.bankSlots.patron : CHARTER.bankSlots.free, pay: !!this.payments && !d.charter.free, free: !!d.charter.free, subscribed: !!d.subscribed });
   }
   /** Places on the Exchange board. */
   private listingSlots(d: PlayerData) {
     // while the Charter is free nobody gets fewer board places than before it
-    if (!d.charter || this.charterFree) return d.trusted ? LISTING_SLOTS.trusted : LISTING_SLOTS.fresh;
+    if (!d.charter || d.charter.free) return d.trusted ? LISTING_SLOTS.trusted : LISTING_SLOTS.fresh;
     if (!d.trusted) return CHARTER.listingSlots.free;
     return Math.max(d.charter.kept?.places ?? 0, this.patron(d) ? CHARTER.listingSlots.patron : CHARTER.listingSlots.free);
   }
@@ -793,7 +789,7 @@ export class Gameplay {
       case 'bank': return this.bank(p, d, pk.action, pk.slot, pk.qty);
       case 'shop': return this.shop(p, d, pk);
       case 'market': return this.bg(p, this.marketAction(p, d, pk));
-      case 'writ': return this.writs && d.charter ? this.bg(p, this.writs.act(p, d, pk)) : undefined;
+      case 'writ': return this.writs && d.charter && !d.charter.free ? this.bg(p, this.writs.act(p, d, pk)) : undefined;
       case 'plant': return this.plantSeed(p, d, pk.objectId, pk.seed);
       case 'talk': return this.talkTo(p, d, pk.npc, pk.home);
       case 'inn': return this.inn(p, d, pk.action);
@@ -2173,7 +2169,7 @@ export class Gameplay {
   }
   /** Lifts the limits, once and for good, when the milestone is reached. */
   private async checkStanding(p: PlayerState, d: PlayerData) {
-    if (d.charter) await this.writs?.renownShards(p, d);
+    if (d.charter && !d.charter.free) await this.writs?.renownShards(p, d);
     if (d.trusted || this.renownOf(d) < this.rule.renown || this.totalLevel(d) < this.rule.totalLevel) return;
     d.trusted = true;
     await this.standing.grant(p.id);

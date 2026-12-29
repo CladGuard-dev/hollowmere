@@ -17,7 +17,7 @@ mkdirSync(OUT, { recursive: true });
 const inbox = [];
 const smtp = new SMTPServer({ authOptional: true, disabledCommands: ['STARTTLS'], onData(stream, session, cb) { let b = ''; stream.on('data', (c) => (b += c)); stream.on('end', () => { inbox.push({ to: session.envelope.rcptTo[0].address, body: b }); cb(); }); } });
 await new Promise((r) => smtp.listen(SMTP_PORT, '127.0.0.1', r));
-const env = { ...process.env, NODE_ENV: 'development', CHARTER: 'on', STRIPE_SECRET_KEY: 'sk_test_not_a_real_key', STRIPE_WEBHOOK_SECRET: 'whsec_test_only', PORT: String(SERVER_PORT), HOST: '127.0.0.1', PUBLIC_ORIGIN: `http://localhost:${WEB_PORT}`, JWT_SECRET: 'e2e-secret-that-is-definitely-long-enough-0123', SMTP_URL: `smtp://127.0.0.1:${SMTP_PORT}` };
+const env = { ...process.env, NODE_ENV: 'development', CHARTER: process.env.E2E_CHARTER ?? 'on', STRIPE_SECRET_KEY: 'sk_test_not_a_real_key', STRIPE_WEBHOOK_SECRET: 'whsec_test_only', PORT: String(SERVER_PORT), HOST: '127.0.0.1', PUBLIC_ORIGIN: `http://localhost:${WEB_PORT}`, JWT_SECRET: 'e2e-secret-that-is-definitely-long-enough-0123', SMTP_URL: `smtp://127.0.0.1:${SMTP_PORT}` };
 execFileSync('node', ['../server/dist/db/migrate.js'], { env, stdio: 'inherit' });
 const server = spawn('node', ['../server/dist/main.js'], { env, stdio: ['ignore', 'ignore', 'inherit'] });
 const web = spawn('pnpm', ['exec', 'vite', 'preview', '--port', String(WEB_PORT), '--strictPort'], { env: { ...process.env, HOLLOWMERE_SERVER: `http://127.0.0.1:${SERVER_PORT}` }, stdio: 'ignore', detached: true });
@@ -109,6 +109,21 @@ try {
       const email = `${name.toLowerCase()}@example.com`;
       await api('/auth/register', { email, password: 'correct horse battery', displayName: name, over13: true });
       await api('/auth/verify-email', { token: await token(email) });
+      if (env.CHARTER === 'staff') { // first as a player, who must see the free Charter and nothing to buy; then as staff
+        const q = await (await browser.newContext(screen)).newPage();
+        q.setDefaultTimeout(120_000);
+        q.on('pageerror', (e) => { console.error('page error:', e.message); failed = true; });
+        await q.goto(`http://localhost:${WEB_PORT}/account`);
+        await q.fill('#s-email', email);
+        await q.fill('#s-pass', 'correct horse battery');
+        await q.click('#f-signin [type=submit]');
+        await q.waitForSelector('#charter:not([hidden])');
+        const text = await q.textContent('#charter');
+        check(!/£/.test(text) && (await q.locator('#charter button').count()) === 0, `${tag}: a player on the website sees the free Charter and nothing to buy`);
+        await q.locator('#charter').screenshot({ path: `${OUT}/${tag}-site-player-card.png` });
+        await q.context().close();
+        sql(`UPDATE accounts SET role = 'admin' WHERE display_name = '${name}'`);
+      }
     } else {
     const friend = await scene(screen, here, [], { renown: 12 });
     name = friend.who;
