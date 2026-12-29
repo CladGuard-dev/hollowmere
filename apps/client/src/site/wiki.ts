@@ -1,5 +1,6 @@
 // The Wyrdmere Wiki. Every article is written from the game's own data as the site is built
 // (scripts/wiki-data.mjs), so this page only finds, lays out and links them. The address after # says which.
+import { skillKey } from '@hollowmere/shared/skill-aliases';
 import './wiki.css';
 import './shell.js';
 import { $, esc } from './api.js';
@@ -21,7 +22,11 @@ const CATEGORIES: [string, string, string][] = [
 ];
 const byId = new Map(articles.map((a) => [a.id, a]));
 // the New player guide used to be a page of its own, with #first, #revel and the like: those addresses still arrive
-const oldChapter = (at: string) => (!byId.has(at) && byId.has(`guide-${at}`) ? `guide-${at}` : at);
+const oldChapter = (old: string) => {
+  // a renamed skill's chapter or page, by its old address
+  const at = old.replace(/^(guide-|skill-)?([a-z]+)$/, (_, kind: string | undefined, key: string) => (kind ?? '') + skillKey(key));
+  return !byId.has(at) && byId.has(`guide-${at}`) ? `guide-${at}` : at;
+};
 const catName = (c: string) => CATEGORIES.find((x) => x[0] === c)![1];
 const inCat = (c: string) => articles.filter((a) => a.cat === c);
 const plain = (html: string) => html.replace(/<[^>]*>/g, '');

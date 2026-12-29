@@ -5,7 +5,7 @@ import { exchangeAccounts, exchangeListings } from '../db/schema.js';
 export interface ListingRow { id: number; sellerId: number; sellerName: string; item: string; qty: number; price: number }
 
 /**
- * Player-to-player trade at the Grand Trade Exchange: listings hold the seller's items in
+ * Player-to-player trade at the Exchange: listings hold the seller's items in
  * escrow until they sell or are taken down, and sale proceeds wait here as pending coins
  * until the seller collects them at the board.
  */

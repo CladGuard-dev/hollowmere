@@ -92,7 +92,7 @@ export function mapData() {
   const ORDER = ['bank', 'exchange', 'trader', 'furnace', 'anvil', 'range', 'inn', 'loom', 'altar', 'patch'];
   const places = data.settlements.map((s) => ({ name: s.name, type: s.type, x: s.x, y: s.y, capital: !!s.capital, start: s === data.start || s.name === data.start.name, has: ORDER.filter((w) => fitted.get(s.name).has(w)), tp: tp.find((t) => t.name === s.name).level }));
 
-  const gather = ['woodcutting', 'mining', 'fishing', 'crafting', 'herblore'].map((skill) => ({
+  const gather = ['woodcutting', 'mining', 'fishing', 'crafting', 'draughtcraft'].map((skill) => ({
     skill,
     nodes: game.nodes.filter((n) => n.skill === skill).map((n) => {
       const all = objects.get(n.key) ?? [];
@@ -168,7 +168,7 @@ const SKILL_USE = {
   fletching: ['ash_shortbow', 'Carving arrow shafts, arrows, bows and staves with a fletching knife.'],
   crafting: ['linen_cloth', 'Stitching hide armour, weaving cloth at a loom, picking flax and cutting orbs.'],
   farming: ['pumpkin', 'Sowing seeds in farm patches and coming back to harvest them.'],
-  herblore: ['marshwort_draught', 'Picking wild herbs and brewing them into draughts and tonics.'],
+  draughtcraft: ['marshwort_draught', 'Picking wild herbs and brewing them into draughts and tonics.'],
   wardenry: ['tallow', 'Taking contracts from the Warden Masters and hunting what they name.'],
   taming: ['snare_net', 'Wearing a wild beast down and catching it with a tether, then keeping it or crating it for the Exchange.'],
   riding: ['saddle_tin', 'Riding a tamed mount over open ground, saddled with smithed metal and leather.'],
@@ -222,7 +222,7 @@ export function guideBlocks() {
   const spells = table(['Spell', 'Magic level', 'Shards a cast'], ATTACK_SPELLS.map((s) => [s.name, s.level, s.shards]));
   const wyrdNeeds = (s) => (s.deed && game.deedMap.has(s.deed) ? `The quest ${game.deedMap.get(s.deed).name}` : s.renown ? `${s.renown} Renown` : 'Nothing');
   const wyrd = table(['Utility spell', 'Magic level', 'Also needs'], WYRD_SPELLS.map((s) => [s.name, s.level, wyrdNeeds(s)]));
-  const brews = table(['Draught', 'Herblore level', 'What it does'], BREWS.map((b) => [b.name, b.level, b.heal ? `Heals ${b.heal}` : potionText(b)]));
+  const brews = table(['Draught', 'Draughtcraft level', 'What it does'], BREWS.map((b) => [b.name, b.level, b.heal ? `Heals ${b.heal}` : potionText(b)]));
 
   const facts = {
     shardsPerAether: SHARDS_PER_AETHER,

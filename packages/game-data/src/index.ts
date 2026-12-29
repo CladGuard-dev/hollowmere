@@ -17,7 +17,7 @@ export const bulkHandOver = (items: readonly { item: string; qty: number }[], st
 
 export { BEFORE_FINALE, CAPE, CAPE_TRIMMED, FINALE_ID, finaleReady } from './finale.js';
 export { CHAPTER_END } from './palehythe.js';
-export { BOOST_MINUTES, BREWS, HERBS, potionText, type PotionEffect } from './herblore.js';
+export { BOOST_MINUTES, BREWS, HERBS, potionText, type PotionEffect } from './draughtcraft.js';
 export { COURT_DEED, COURT_GUIDE, COURT_HINTS, MAX_RENOWN, RENOWN_BY_TIER, deedNeeds, type DeedNeed, type DeedStanding } from './deeds.js';
 export { standingRule, starterRenown } from './gate.js';
 export * from './beasts.js';
