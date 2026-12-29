@@ -54,6 +54,8 @@ export const emailTokens = pgTable('email_tokens', {
 
 /** One character per account. `version` is bumped on every save for optimistic checks. */
 export const characters = pgTable('characters', {
+  /** Set by staff while an account is looked into: no trading, listing, buying or dropping. */
+  frozen: boolean('frozen').notNull().default(false),
   id: serial('id').primaryKey(),
   accountId: integer('account_id').notNull().references(() => accounts.id, { onDelete: 'cascade' }),
   name: text('name').notNull(),
@@ -172,6 +174,36 @@ export const itemSlots = pgTable('item_slots', {
   itemKey: text('item_key').notNull(),
   qty: bigint('qty', { mode: 'number' }).notNull(),
 }, (t) => [primaryKey({ columns: [t.characterId, t.container, t.slot] }), check('item_slots_qty_ck', sql`${t.qty} > 0 AND ${t.qty} <= 2147483647`), check('item_slots_slot_ck', sql`${t.slot} >= 0 AND ${t.slot} < 1200`)]);
+
+/**
+ * Where each character's things came from and went to, for the owner to look into. One line per character, item,
+ * reason and other player in each hour; moves between pack, bank and worn are not changes. Kept 90 days.
+ */
+export const itemHistory = pgTable('item_history', {
+  id: bigserial('id', { mode: 'number' }).primaryKey(),
+  characterId: integer('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  itemKey: text('item_key').notNull(),
+  delta: bigint('delta', { mode: 'number' }).notNull(),
+  gain: boolean('gain').notNull(),
+  reason: text('reason').notNull(),
+  /** The account on the other side, or 0 when there was none. */
+  otherAccountId: integer('other_account_id').notNull().default(0),
+  hour: timestamp('hour', { withTimezone: true }).notNull(),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex('item_history_line_uq').on(t.characterId, t.hour, t.itemKey, t.reason, t.otherAccountId, t.gain),
+  index('item_history_character_idx').on(t.characterId, t.at),
+  index('item_history_other_idx').on(t.otherAccountId, t.at),
+  index('item_history_at_idx').on(t.at),
+]);
+
+/** One copy a day of what each character has (`ops/snapshots.ts`), read when staff put something back. */
+export const characterSnapshots = pgTable('character_snapshots', {
+  characterId: integer('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  day: text('day').notNull(),
+  items: jsonb('items').$type<{ item: string; qty: number }[]>().notNull(),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.characterId, t.day] })]);
 
 /** Lifetime counters the server keeps per character (kills, logs chopped, fires lit, renown, settlements seen…). */
 export const characterCounters = pgTable('character_counters', {

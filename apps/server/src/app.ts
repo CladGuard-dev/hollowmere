@@ -60,6 +60,7 @@ import { WorldEvents } from './engine/events.js';
 import { createEventStore } from './engine/eventStore.js';
 import { registerModerationRoutes } from './admin/moderation-routes.js';
 import { registerPlayerToolRoutes } from './admin/player-routes.js';
+import { registerSafetyRoutes } from './admin/safety-routes.js';
 import { registerForumRoutes } from './forum/routes.js';
 import { registerScoreRoutes } from './site/scores.js';
 import { registerMarketRoutes } from './site/market-routes.js';
@@ -70,6 +71,7 @@ import { rateStore } from './ops/rate-store.js';
 import { safeError } from './ops/safe-log.js';
 import { errorAlerts } from './ops/alerts.js';
 import { CLEAN_EVERY_MS, cleanUp } from './ops/cleanup.js';
+import { SNAPSHOT_EVERY_MS, takeSnapshots } from './ops/snapshots.js';
 import { createItemService } from './items/service.js';
 import { createAccessCheck } from './auth/access.js';
 import { createAccountService } from './account/service.js';
@@ -200,6 +202,10 @@ export async function buildApp(cfg: Config) {
   tidy();
   const tidying = setInterval(tidy, CLEAN_EVERY_MS).unref();
   app.addHook('onClose', async () => clearInterval(tidying));
+  const copy = () => void takeSnapshots(db).catch((err: unknown) => app.log.error({ err }, 'the daily copy of items failed'));
+  copy();
+  const copying = setInterval(copy, SNAPSHOT_EVERY_MS).unref();
+  app.addHook('onClose', async () => clearInterval(copying));
   gameplay.worldStore = createWorldStore(db);
   // like the trade prices: worth having, not worth refusing to start over
   await gameplay.restoreWorld().catch((err: unknown) => app.log.error({ err }, 'the saved world could not be read'));
@@ -298,6 +304,7 @@ export async function buildApp(cfg: Config) {
   });
   registerModerationRoutes(app, { db, engine, gameplay, items, game: gameData, access, guard: staffGuard(tokens, access), moderation });
   registerPlayerToolRoutes(app, { db, gameplay, items, game: gameData, guard: staffGuard(tokens, access) });
+  registerSafetyRoutes(app, { db, gameplay, game: gameData, guard: staffGuard(tokens, access) });
   registerEventRoutes(app, { db, game: gameData, engine, access, guard: staffGuard(tokens, access), events });
   if (gameplay.payments) await registerCharterRoutes(app, tokens, gameplay.payments, cfg.STRIPE_WEBHOOK_SECRET);
   else if (gameplay.charterFree || preview) await registerFreeCharterRoutes(app, tokens);

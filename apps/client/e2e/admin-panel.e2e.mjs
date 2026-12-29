@@ -90,6 +90,46 @@ try {
     await f.getByText(/Renown/).first().waitFor();
     await sleep(500);
     await page.screenshot({ path: `${shots}/${device}-quests.png` });
+    await f.locator(`a[href="#player-${breeAccount}"]`).first().click();
+    await f.locator(`a[href="#history-${breeAccount}"]`).click();
+    await f.locator('#lines .thread').first().waitFor();
+    check(await f.locator('#lines').getByText('Taken by staff').count() > 0, `${device}: the history shows what staff took`);
+    await page.screenshot({ path: `${shots}/${device}-history.png` });
+    // as the daily copy would have it: 500 more coins than now, and an item since gone
+    sql(`DELETE FROM character_snapshots WHERE character_id = ${breeChar}; INSERT INTO character_snapshots (character_id, day, items, at) SELECT ${breeChar}, to_char(now() AT TIME ZONE 'utc', 'YYYY-MM-DD'), jsonb_agg(jsonb_build_object('item', item_key, 'qty', CASE WHEN item_key = 'coins' AND container = 'bank' THEN qty + 500 ELSE qty END)), now() - interval '2 hours' FROM item_slots WHERE character_id = ${breeChar}`);
+    await f.locator(`a[href="#player-${breeAccount}"]`).first().click();
+    await f.locator(`a[href="#restore-${breeAccount}"]`).click();
+    const give = f.locator('#lost [data-back]').first();
+    await give.waitFor();
+    await page.screenshot({ path: `${shots}/${device}-restore.png` });
+    await give.evaluate((b) => { b.click(); b.click(); });
+    await f.getByText('They have everything they had then.').waitFor();
+    check(true, `${device}: what was missing is given back, once`);
+    await f.locator(`a[href="#player-${breeAccount}"]`).first().click();
+    const freeze = f.locator('#freeze');
+    await freeze.waitFor();
+    await freeze.evaluate((b) => { b.click(); b.click(); });
+    await f.getByText('they cannot trade, list, buy or drop').waitFor();
+    check(sql(`SELECT frozen FROM characters WHERE id = ${breeChar}`) === 't', `${device}: the account is frozen`);
+    await freeze.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${shots}/${device}-freeze.png` });
+    await f.locator('#freeze').evaluate((b) => { b.click(); b.click(); });
+    await f.getByRole('button', { name: 'Freeze trading' }).waitFor();
+    // a windfall, as the history would record it
+    sql(`INSERT INTO item_history (character_id, item_key, delta, gain, reason, hour) VALUES (${breeChar}, 'coins', 250000, true, 'work', date_trunc('hour', now())) ON CONFLICT DO NOTHING`);
+    await f.locator('#tabs a[href="#today"]').click();
+    await f.locator('#watch .said').first().waitFor();
+    check(await f.locator('#watch').getByText(bree.name).count() > 0, `${device}: the windfall is flagged on Today`);
+    await f.locator('#restart').click();
+    await f.locator('#count').waitFor();
+    await f.locator('#count').evaluate((b) => { b.click(); b.click(); });
+    await f.getByText('Countdown started.').waitFor();
+    check(true, `${device}: the restart warning starts`);
+    await f.locator('#restart').click();
+    await f.locator('#calloff').waitFor();
+    await page.screenshot({ path: `${shots}/${device}-today-safety.png` });
+    await f.locator('#calloff').evaluate((b) => { b.click(); b.click(); });
+    await f.getByText('Called off.').waitFor();
     await page.click('#adm .adm-top button');
     check(await page.locator('#adm').count() === 0, `${device}: Close puts the game back`);
     if (device === 'computer') {

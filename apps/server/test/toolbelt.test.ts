@@ -429,7 +429,8 @@ describe('migration 0015 from the live schema', () => {
       const [a] = await conn`insert into accounts (email, password_hash, display_name) values ('old@example.com', 'x', 'Old') returning id`;
       const [c] = await conn`insert into characters (account_id, name, x, y) values (${a!.id}, 'Old', 1, 2) returning id`;
       await conn`insert into item_slots (character_id, container, slot, item_key, qty) values (${c!.id}, 'inventory', 0, 'needle', 1)`;
-      const rows = async () => ({ c: await conn`select * from characters`, i: await conn`select * from item_slots` });
+      // a column added since (frozen) is not a change to what was there
+      const rows = async () => ({ c: (await conn`select * from characters`).map(({ frozen: _added, ...c }) => c), i: await conn`select * from item_slots` });
       const before = await rows();
       await migrate(drizzle(conn), { migrationsFolder });
       await migrate(drizzle(conn), { migrationsFolder }); // a second run has nothing to do
