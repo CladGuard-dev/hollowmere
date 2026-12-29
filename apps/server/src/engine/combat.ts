@@ -1,6 +1,6 @@
 import { VIEW_DISTANCE, hitChance, maxHit, defenceRoll, round2, combatXp, hitpointsXp, TICK_MS, deepwildCanFight, levelForXp, swingScale, type ServerPacket } from '@hollowmere/shared';
 import type { GameData, Npc } from '@hollowmere/game-data';
-import { AGGRO_RANGE, CHASE_SEARCH, DIRS, LEASH_FROM_SPAWN, WANDER_RANGE, deepwildLevel, hallOf, inDeepwild, inHall, inReach, lineOfSight, spawnMonsters, spawnBeasts, type Hall, type World } from '@hollowmere/world';
+import { AGGRO_RANGE, CHASE_SEARCH, DIRS, LEASH_FROM_SPAWN, WANDER_RANGE, deepwildLevel, hallOf, inDeepwild, inHall, inReach, lineOfSight, spawnMonsters, spawnBeasts, onTownGround, isWayTile, type Hall, type World } from '@hollowmere/world';
 import type { GameEngine, PlayerState } from './engine.js';
 import type { Gameplay, PlayerData } from './gameplay.js';
 import { BOSS_GOD } from './sanctum.js';
@@ -518,6 +518,14 @@ export class Combat {
   private playerAt(x: number, y: number) {
     return this.engine.playersWithin(x, y, 0).length > 0;
   }
+  /** A creature of the wild never steps into a town. Those put down inside one go where they like. */
+  private barred(m: Monster, x: number, y: number) {
+    return onTownGround(this.world, x, y) && !onTownGround(this.world, m.sx, m.sy);
+  }
+  /** Nothing starts a fight with someone in a town, or on a road short of the Deepwild. */
+  private sheltered(m: Monster, p: PlayerState) {
+    return this.barred(m, p.x, p.y) || (p.y >= this.world.data.deepwildY && isWayTile(this.world.tile(p.x, p.y)));
+  }
   private engage(m: Monster, id: number) {
     m.target = id;
     this.engaged.add(m);
@@ -580,7 +588,7 @@ export class Combat {
         for (const p of this.engine.playersWithin(m.x, m.y, AGGRO_RANGE)) {
           const d = this.gp.data.get(p.id);
           const unseen = d && this.combatLevel(d.xp) > m.def.combatLevel && this.gp.has(d, 'unseen');
-          if (d && !unseen && !this.guised(d, m.def.key) && this.combatLevel(d.xp) < m.def.combatLevel * 2 && !this.gp.beasts?.slipsPast(p, m)) {
+          if (d && !unseen && !this.sheltered(m, p) && !this.guised(d, m.def.key) && this.combatLevel(d.xp) < m.def.combatLevel * 2 && !this.gp.beasts?.slipsPast(p, m)) {
             this.engage(m, p.id);
             m.timer = 1;
             return;
@@ -592,7 +600,7 @@ export class Combat {
       if (!m.def.quest && this.rand() < 0.12) {
         const [dx, dy] = DIRS[Math.floor(this.rand() * 8)]!;
         const nx = m.x + dx, ny = m.y + dy;
-        if (this.world.canStep(m.x, m.y, dx, dy) && this.cheb(nx, ny, m.sx, m.sy) <= WANDER_RANGE && !inHall(this.hall, nx, ny, 1) && !this.occupied.has(ny * this.world.W + nx) && !this.playerAt(nx, ny)) this.moveTo(m, nx, ny);
+        if (this.world.canStep(m.x, m.y, dx, dy) && this.cheb(nx, ny, m.sx, m.sy) <= WANDER_RANGE && !this.barred(m, nx, ny) && !inHall(this.hall, nx, ny, 1) && !this.occupied.has(ny * this.world.W + nx) && !this.playerAt(nx, ny)) this.moveTo(m, nx, ny);
       }
       return;
     }
@@ -617,13 +625,23 @@ export class Combat {
     if (m.rootUntil! > now || (held && (held.rooted > now || (held.chilled > now && now % 2 === 0)))) return;
     const path = this.world.findPath(m.x, m.y, (x, y) => this.inReach(x, y, target.x, target.y, m.def.range), CHASE_SEARCH);
     const next = path?.[0];
-    if (next !== undefined && !this.occupied.has(next) && !this.playerAt(next % this.world.W, Math.floor(next / this.world.W))) this.moveTo(m, next % this.world.W, Math.floor(next / this.world.W));
+    if (next === undefined) return;
+    const nx = next % this.world.W, ny = Math.floor(next / this.world.W);
+    // It will not follow into a town. It gives the fight up and heals, so nobody can shoot it from safety.
+    if (this.barred(m, nx, ny)) {
+      const f = this.fighters.get(target.id);
+      if (f?.target === m.id) f.target = null;
+      return this.giveUp(m, target.id);
+    }
+    if (!this.occupied.has(next) && !this.playerAt(nx, ny)) this.moveTo(m, nx, ny);
   }
 
   /** A creature led away from its ground walks back, or it could never be fought again. */
   private walkHome(m: Monster) {
     const next = this.world.findPath(m.x, m.y, (x, y) => this.cheb(x, y, m.sx, m.sy) <= WANDER_RANGE, CHASE_SEARCH)?.[0];
-    const to = next ?? m.sy * this.world.W + m.sx;
+    let to = next ?? m.sy * this.world.W + m.sx;
+    // if the only way back lies through a town, it goes straight home
+    if (this.barred(m, to % this.world.W, Math.floor(to / this.world.W))) to = m.sy * this.world.W + m.sx;
     const x = to % this.world.W, y = Math.floor(to / this.world.W);
     if (!this.occupied.has(to) && !this.playerAt(x, y)) this.moveTo(m, x, y);
   }
@@ -699,7 +717,7 @@ export class Combat {
   private lunge(m: Monster, p: PlayerState) {
     for (const [dx, dy] of DIRS) {
       const x = p.x + dx, y = p.y + dy;
-      if (!this.world.passable(x, y) || this.occupied.has(y * this.world.W + x) || this.playerAt(x, y) || inHall(this.hall, x, y, 1) || this.cheb(x, y, m.sx, m.sy) > LEASH_FROM_SPAWN) continue;
+      if (!this.world.passable(x, y) || this.occupied.has(y * this.world.W + x) || this.playerAt(x, y) || inHall(this.hall, x, y, 1) || this.barred(m, x, y) || this.cheb(x, y, m.sx, m.sy) > LEASH_FROM_SPAWN) continue;
       return this.moveTo(m, x, y);
     }
   }
