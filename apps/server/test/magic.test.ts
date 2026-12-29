@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { loadGameData } from '@hollowmere/game-data';
 import { ATTACK_SPELLS, RUN_ENERGY_MAX, parseClientPacket, type ServerPacket } from '@hollowmere/shared';
@@ -277,6 +277,17 @@ describe('sigils and soul wicks', () => {
 });
 
 describe('leyline vials', () => {
+  it('coat a bundle of fifty thrown blades, lending them the element and leaving staves alone', async () => {
+    const pl = await spawn({ inv: [['fierce_fire_vial', 1], ['iron_knives', 48]], weapon: 'iron_knives' });
+    await send(pl, { t: 'magic', action: 'use', slot: 0 });
+    expect(await pl.has('fierce_fire_vial')).toBe(1); // 49 with the one in hand: not a bundle
+    expect(magic.dipElement(pl.p.id, 'iron_knives')).toBeUndefined();
+    const full = await spawn({ inv: [['fierce_fire_vial', 1], ['iron_knives', 49]], weapon: 'iron_knives' });
+    await send(full, { t: 'magic', action: 'use', slot: 0 });
+    expect(await full.has('fierce_fire_vial')).toBe(0);
+    expect(magic.dipElement(full.p.id, 'iron_knives')).toBe('fire');
+    expect(magic.vialBoost(full.p.id, 'fire')).toBe(1);
+  });
   it('coat an orb of the same element for harder hits', async () => {
     const pl = await spawn({ inv: [['fierce_water_vial', 1], ['fierce_fire_vial', 1]], weapon: 'ash_staff_fire' });
     await send(pl, { t: 'magic', action: 'use', slot: 0 });
@@ -285,5 +296,25 @@ describe('leyline vials', () => {
     expect(pl.state().vial).toBe('fierce_fire_vial');
     expect(magic.vialBoost(pl.p.id, 'fire')).toBe(1.25);
     expect(magic.vialBoost(pl.p.id, 'water')).toBe(1);
+  });
+});
+
+describe('sigils and returned shards are all or nothing', () => {
+  it('keeps the sigil in the staff if the staff cannot be saved', async () => {
+    const pl = await spawn({ inv: [['sigil_swift', 1]], weapon: 'yew_staff_fire' });
+    await send(pl, { t: 'magic', action: 'use', slot: 0 });
+    const store = (magic as unknown as { store: { save: (...a: unknown[]) => Promise<void> } }).store;
+    vi.spyOn(store, 'save').mockRejectedValue(new Error('database gone'));
+    await send(pl, { t: 'magic', action: 'unsocket', key: 'sigil_swift' });
+    expect(await pl.has('sigil_swift')).toBe(0);
+    expect(pl.state().sigils).toEqual(['sigil_swift']);
+  });
+  it('owes nothing back for shards that were never taken', async () => {
+    const pl = await spawn({ weapon: 'ash_staff_fire' });
+    const m = (magic as unknown as { mine: Map<number, { linkUntil: number; linkSpent: Map<string, number> }> }).mine.get(pl.p.id)!;
+    m.linkUntil = engine.tick + 100;
+    (magic as unknown as { spend(...a: unknown[]): void }).spend(pl.p, pl.d(), m, 'ember_shard', 4);
+    await gp.idle();
+    expect([...m.linkSpent]).toEqual([]);
   });
 });

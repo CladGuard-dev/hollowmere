@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import type { Db } from '../db/client.js';
+import type { Db, Tx } from '../db/client.js';
 import { characterMagic } from '../db/schema.js';
 
 export interface MagicRow {
@@ -17,7 +17,7 @@ export const freshMagic = (): MagicRow => ({ spell: 0, focus: null, sigils: [], 
 
 export interface MagicStore {
   load(characterId: number): Promise<MagicRow>;
-  save(characterId: number, row: MagicRow): Promise<void>;
+  save(characterId: number, row: MagicRow, tx?: Tx): Promise<void>;
 }
 export function createMemoryMagic(): MagicStore {
   const rows = new Map<number, MagicRow>();
@@ -34,8 +34,8 @@ export function createMagicStore(db: Db): MagicStore {
       const { characterId: _, ...rest } = row;
       return rest;
     },
-    async save(characterId, row) {
-      await db.insert(characterMagic).values({ characterId, ...row }).onConflictDoUpdate({ target: characterMagic.characterId, set: row });
+    async save(characterId, row, tx) {
+      await (tx ?? db).insert(characterMagic).values({ characterId, ...row }).onConflictDoUpdate({ target: characterMagic.characterId, set: row });
     },
   };
 }

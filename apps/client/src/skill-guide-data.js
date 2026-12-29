@@ -18,7 +18,7 @@ export function nodeSpec(n) {
   if (n.skill === 'woodcutting') return { t: 'tree', k: n.key.replace(/_tree$/, '') };
   if (n.skill === 'mining') return { t: 'rock', k: n.key.replace(/_rock$/, '') };
   if (n.skill === 'fishing') return { t: 'spot', k: SPOT_KIND[n.key] };
-  if (n.skill === 'herblore') return { t: 'herb', k: n.key.replace(/_herb$/, '') };
+  if (n.skill === 'draughtcraft') return { t: 'herb', k: n.key.replace(/_herb$/, '') };
   return { t: 'flax' };
 }
 /** The world object a recipe needs you to stand at, or null if it can be done anywhere. */
@@ -45,7 +45,7 @@ export function makeGuideData(GD, teleports = []) {
   const by = Object.fromEntries(GD.skills.map((s) => [s.id, []]));
   const add = (skill, u) => by[skill].push(u);
 
-  for (const n of GD.nodes) add(n.skill, { id: `node:${n.key}`, kind: 'node', level: n.level, cat: { woodcutting: 'trees', mining: 'rocks', fishing: 'fish', crafting: 'materials', herblore: 'herbs' }[n.skill], name: n.name, icon: n.product, xp: n.xp, node: n });
+  for (const n of GD.nodes) add(n.skill, { id: `node:${n.key}`, kind: 'node', level: n.level, cat: { woodcutting: 'trees', mining: 'rocks', fishing: 'fish', crafting: 'materials', draughtcraft: 'herbs' }[n.skill], name: n.name, icon: n.product, xp: n.xp, node: n });
 
   const recipeName = (r) => {
     const out = r.output?.item;
@@ -56,15 +56,16 @@ export function makeGuideData(GD, teleports = []) {
       ?? (r.skill === 'cooking' ? 'Mix' : r.skill === 'fletching' ? 'Fletch' : r.tool === 'chisel' ? 'Cut' : 'Stitch');
     return `${verb} ${low(out)}`;
   };
+  const thrownKind = (eq) => eq?.weaponType === 'knife' || eq?.weaponType === 'dart';
   const recipeCat = (r) => {
     const out = r.output && item(r.output.item), eq = out?.equip;
     switch (r.skill) {
-      case 'smithing': return r.station === 'furnace' ? 'bars' : eq && !out.tool ? (eq.slot === 'weapon' ? 'weapons' : 'armour') : 'toolsammo';
+      case 'smithing': if (thrownKind(eq)) return 'toolsammo'; return r.station === 'furnace' ? 'bars' : eq && !out.tool ? (eq.slot === 'weapon' ? 'weapons' : 'armour') : 'toolsammo';
       case 'cooking': return 'food';
       case 'firemaking': return 'fires';
-      case 'fletching': return !eq ? 'arrows' : eq.weaponType === 'staff' ? 'staves' : 'bows';
+      case 'fletching': return !eq || thrownKind(eq) ? 'arrows' : eq.weaponType === 'staff' ? 'staves' : 'bows';
       case 'crafting': return !eq ? 'materials' : eq.slot === 'weapon' ? 'weapons' : 'armour';
-      case 'herblore': return 'draughts';
+      case 'draughtcraft': return 'draughts';
       default: return 'orbs';
     }
   };
@@ -79,7 +80,7 @@ export function makeGuideData(GD, teleports = []) {
     for (const req of i.equip?.requires ?? []) {
       if (had.has(req.skill)) continue;
       const e = i.equip, weapon = e.slot === 'weapon';
-      const cat = req.skill === 'defence' ? `armour-${e.style}` : req.skill === 'ranged' ? (weapon ? 'bows' : 'armour') : req.skill === 'magic' ? (weapon ? 'staves' : 'armour')
+      const cat = thrownKind(e) ? 'ammo' : req.skill === 'defence' ? `armour-${e.style}` : req.skill === 'ranged' ? (weapon ? 'bows' : 'armour') : req.skill === 'magic' ? (weapon ? 'staves' : 'armour')
         : req.skill === 'attack' || req.skill === 'strength' ? (weapon ? 'weapons' : 'armour') : WARE_ART[i.key] ? 'gear' : 'tools';
       add(req.skill, { id: `item:${i.key}@${req.skill}`, kind: 'equip', level: req.level, cat, name: i.name, icon: i.key, item: i });
     }

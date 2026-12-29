@@ -55,6 +55,8 @@ export interface Pace { tiles: number; mudproof: boolean }
 export interface EngineHooks {
   mountPace?(p: PlayerState): Pace | null;
   rode?(p: PlayerState, tiles: number): void;
+  /** True if a border sentry turns this player back from the next square of their walk. */
+  halts?(p: PlayerState, x: number, y: number): boolean;
   tick(): void;
   onMove(id: number): void;
   leave(id: number): Promise<unknown>;
@@ -216,6 +218,10 @@ export class GameEngine {
         const nx = next % W;
         const ny = (next - nx) / W;
         if (!this.world.canStep(p.x, p.y, nx - p.x, ny - p.y)) {
+          p.path = [];
+          break;
+        }
+        if (this.hooks?.halts?.(p, nx, ny)) {
           p.path = [];
           break;
         }

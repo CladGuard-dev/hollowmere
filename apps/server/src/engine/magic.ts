@@ -32,6 +32,8 @@ const TIMBER_LOGS = 5;
 /** Creatures too great to be rooted. */
 const BOSSES = new Set(['stone_warden']);
 
+/** How many knives, darts or bolts one vial coats. */
+const DIP_BUNDLE = 50;
 interface Mine {
   row: MagicRow; focus: number; short: string | null; linkUntil: number; linkSpent: Map<ShardKey, number>;
   wardHp: number; wardUntil: number; nextMend: number; channel: number | null; from: { x: number; y: number } | null; gates: string; busy: boolean;
@@ -136,6 +138,14 @@ export class Magic {
   async coat(p: PlayerState, d: PlayerData, key: string, spend: () => Promise<void>) {
     const m = this.mine.get(p.id), vial = vialOf(key);
     if (!m || !vial) return false;
+    if (this.missile(d)) {
+      if (!this.dips(p, d, vial)) return false;
+      await spend();
+      this.dipped(p, m, key, vial);
+      this.save(p, d, m);
+      this.send(p);
+      return true;
+    }
     if (this.staff(d)?.element !== vial.element) {
       this.gp.say(p, `Wield a staff with a ${vial.element} orb to coat.`, 'bad');
       return false;
@@ -152,6 +162,41 @@ export class Magic {
     m.row.vialTicks = worn && this.gp.has(worn, 'long_vial') ? Math.round(VIAL_TICKS * 1.1) : VIAL_TICKS;
     this.gp.say(p, `You coat the orb: ${vial.element} magic hits ${Math.round(vial.bonus * 100)}% harder for ten minutes.`, 'good');
   }
+  /** What is in the hand, if it is something a vial can be poured over: thrown blades, or the great crossbow. */
+  private missile(d: PlayerData) {
+    const key = d.inv.equipment[0]?.item;
+    const type = key ? this.game.itemMap.get(key)?.equip?.weaponType : undefined;
+    if (type === 'knife' || type === 'dart') return { key: key!, type, ammo: key! };
+    return key === 'cinder_coil_crossbow' ? { key, type: 'crossbow' as const, ammo: null } : null;
+  }
+  /** A vial coats a bundle: fifty knives or darts, or fifty bolts (fire or earth only). Says why it cannot. */
+  private dips(p: PlayerState, d: PlayerData, vial: NonNullable<ReturnType<typeof vialOf>>) {
+    const w = this.missile(d)!;
+    const no = (why: string) => (this.gp.say(p, why, 'bad'), false);
+    if (w.ammo) {
+      if (L.countOf(d.inv, w.ammo) + 1 < DIP_BUNDLE) return no(`A vial coats a bundle of ${DIP_BUNDLE}: carry more of what you are throwing.`);
+      return true;
+    }
+    if (vial.element !== 'fire' && vial.element !== 'earth') return no('Only fire or earth will take on a bolt.');
+    const bolts = d.inv.inventory.reduce((n, s) => n + (s && this.game.itemMap.get(s.item)?.ammo?.kind === 'bolt' ? s.qty : 0), 0);
+    return bolts >= DIP_BUNDLE || no(`A vial coats a bundle of ${DIP_BUNDLE} bolts: carry more.`);
+  }
+  private dipped(p: PlayerState, m: Mine, key: string, vial: NonNullable<ReturnType<typeof vialOf>>) {
+    // kept apart from an orb's coating by the prefix, which no staff reads
+    m.row.vial = `dip:${key}`;
+    const worn = this.gp.data.get(p.id);
+    m.row.vialTicks = worn && this.gp.has(worn, 'long_vial') ? Math.round(VIAL_TICKS * 1.1) : VIAL_TICKS;
+    this.gp.say(p, `You coat your weapon: it strikes as ${vial.element} for ten minutes.`, 'good');
+  }
+  /** The element a coating lends to a thrown blade or the great crossbow, if one is on it. */
+  dipElement(id: number, weapon: string) {
+    const m = this.mine.get(id);
+    const vial = m && m.row.vialTicks > 0 && m.row.vial?.startsWith('dip:') ? vialOf(m.row.vial.slice(4)) : null;
+    if (!vial) return undefined;
+    const type = this.game.itemMap.get(weapon)?.equip?.weaponType;
+    if (type === 'knife' || type === 'dart') return vial.element;
+    return weapon === 'cinder_coil_crossbow' && (vial.element === 'fire' || vial.element === 'earth') ? vial.element : undefined;
+  }
   private use(p: PlayerState, d: PlayerData, m: Mine, slot: number) {
     const key = d.inv.inventory[slot]?.item;
     if (m.busy || !key) return;
@@ -159,6 +204,7 @@ export class Magic {
     const name = this.game.itemMap.get(key)!.name.toLowerCase();
     const vial = vialOf(key);
     if (vial) {
+      if (this.missile(d)) return this.dips(p, d, vial) ? this.consume(p, d, m, slot, key, () => this.dipped(p, m, key, vial)) : undefined;
       if (this.staff(d)?.element !== vial.element) return this.gp.say(p, `Wield a staff with a ${vial.element} orb to coat.`, 'bad');
       return this.consume(p, d, m, slot, key, () => this.coated(p, m, key, vial));
     }
@@ -185,10 +231,11 @@ export class Magic {
     if (d.inv.inventory.every((s) => s)) return this.gp.say(p, 'Your pack is full.', 'bad');
     m.busy = true;
     this.gp.bg(p, this.gp.queue(p, d, async () => {
-      const { state } = await this.items.mutate(d.characterId, (c) => L.addToInventory(this.game, c, key, 1), 'magic.unsocket');
+      const sigils = m.row.sigils.filter((k) => k !== key);
+      const { state } = await this.items.mutate(d.characterId, (c) => L.addToInventory(this.game, c, key, 1), 'magic.unsocket',
+        (tx) => this.store.save(d.characterId, { ...m.row, focus: m.focus, sigils }, tx));
       d.inv = state;
-      m.row.sigils = m.row.sigils.filter((k) => k !== key);
-      this.save(p, d, m);
+      m.row.sigils = sigils;
       this.gp.sendItems(p, d);
       this.send(p);
     }).finally(() => { m.busy = false; }));
@@ -201,7 +248,7 @@ export class Magic {
   }
   private dryVial(p: PlayerState, m: Mine) {
     if (m.row.vialTicks <= 0 || --m.row.vialTicks > 0) return;
-    this.gp.say(p, 'The vial on your orb has dried away.');
+    this.gp.say(p, m.row.vial?.startsWith('dip:') ? 'The vial on your weapon has dried away.' : 'The vial on your orb has dried away.');
     m.row.vial = null;
     this.send(p);
   }
@@ -491,9 +538,11 @@ export class Magic {
 
   /** Takes shards from the pack. */
   protected spend(p: PlayerState, d: PlayerData, m: Mine, shard: ShardKey, qty: number) {
-    if (m.linkUntil > this.engine.tick) m.linkSpent.set(shard, (m.linkSpent.get(shard) ?? 0) + qty);
+    const linked = m.linkUntil > this.engine.tick;
     this.gp.bg(p, this.gp.queue(p, d, async () => {
       const { state } = await this.items.mutate(d.characterId, (c) => L.removeFromInventory(c, shard, qty));
+      // Only what left the pack is owed back.
+      if (linked) m.linkSpent.set(shard, (m.linkSpent.get(shard) ?? 0) + qty);
       d.inv = state;
       this.gp.sendItems(p, d);
     }));

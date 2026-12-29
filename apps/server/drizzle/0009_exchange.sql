@@ -1,4 +1,4 @@
--- Grand Trade Exchange player listings: escrowed items for sale, and sellers' uncollected coins.
+-- Exchange player listings: escrowed items for sale, and sellers' uncollected coins.
 CREATE TABLE IF NOT EXISTS "exchange_listings" (
   "id" serial PRIMARY KEY,
   "seller_id" integer NOT NULL REFERENCES "characters"("id") ON DELETE CASCADE,

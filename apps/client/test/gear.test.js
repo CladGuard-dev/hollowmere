@@ -19,7 +19,7 @@ const finite = (g) => ['position', 'color', 'surf'].every((k) => g.attributes[k]
 /** A fingerprint of shape alone: corner positions to the millimetre, colour left out. */
 const shape = (geos) => geos.map((g) => Array.from(g.attributes.position.array, (v) => Math.round(v * 1000)).join()).join('|');
 /** What is drawn in the hand rather than worn on the figure. Axes and pickaxes can be wielded too. */
-const HELD = [...MELEE_PIECES, ...TOOL_PIECES];
+const HELD = [...MELEE_PIECES, ...TOOL_PIECES, 'knife', 'dart', 'knife_fine', 'dart_fine'];
 const geometry = (item) => {
   if (HELD.includes(item.look.piece)) return [weaponGeo(item.look)];
   return Object.values(figureParts(LOOK, { [item.equip.slot]: worn(item.look) }));
@@ -50,7 +50,8 @@ test('a full metal set keeps the figure under 9,000 triangles and adds no meshes
 test('no two metal items share a shape', () => {
   const seen = new Map();
   const distinct = new Map(items.map((i) => [`${i.look.tier} ${i.look.piece} ${!!i.look.heavy}`, i])); // named blades borrow their tier's shape
-  assert.equal(distinct.size, METALS.length * 22); // the twenty pieces of kit, and the axe and pickaxe that can be wielded
+  // the twenty pieces of kit, the axe and pickaxe that can be wielded, throwing knives and darts, and three finer kinds of those
+  assert.equal(distinct.size, METALS.length * 24 + 3);
   for (const item of distinct.values()) {
     const key = shape(geometry(item));
     assert.ok(!seen.has(key), `${item.key} has the same shape as ${seen.get(key)}`);

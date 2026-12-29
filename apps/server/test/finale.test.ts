@@ -177,3 +177,14 @@ describe('the last quest, played through', () => {
     await stray.quit();
   });
 });
+
+describe('the cape', () => {
+  it('is not given again while one sits in the saddlebags', async () => {
+    const who = await character([FINALE_ID]);
+    await db.insert(itemSlots).values({ characterId: who.id, container: 'mount', slot: 1, itemKey: CAPE_TRIMMED, qty: 1 });
+    const w = await play(who, world.spawn);
+    expect(w.owned()).toEqual([]);
+    expect(w.d().inv.mount[1]?.item).toBe(CAPE_TRIMMED);
+    await w.quit();
+  });
+});

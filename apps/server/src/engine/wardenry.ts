@@ -28,6 +28,10 @@ interface Mine { row: WardenRow; pass: boolean }
  */
 export class Wardenry {
   private readonly mine = new Map<number, Mine>();
+  /** The contract a player carries, if any. */
+  contractOf(id: number) {
+    return this.mine.get(id)?.row.contract ?? null;
+  }
   /** Where each master stands. */
   private readonly posts = new Map<string, [number, number]>();
 
@@ -172,7 +176,7 @@ export class Wardenry {
       case 'claim': {
         if (!MASTERS.some((m) => this.near(p, m.id))) return;
         if (this.gp.levelOf(d, 'wardenry') < MANTLE_LEVEL) return say(`The Trophy Mantle is for Wardenry ${MANTLE_LEVEL}.`, 'bad');
-        const has = [...d.inv.inventory, ...d.inv.bank, ...d.inv.equipment].some((s) => s?.item === 'trophy_mantle');
+        const has = [...d.inv.inventory, ...d.inv.bank, ...d.inv.equipment, ...d.inv.mount].some((s) => s?.item === 'trophy_mantle');
         if (has) return say('You have your mantle already.', 'bad');
         return this.move(p, d, (c) => L.addToInventory(this.game, c, 'trophy_mantle', 1), undefined, 'The Trophy Mantle is yours. Few ever wear it.');
       }

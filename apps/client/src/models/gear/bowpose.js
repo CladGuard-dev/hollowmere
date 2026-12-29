@@ -78,7 +78,7 @@ function shootBow(s, f, k) {
   if (k >= 0.14 && k < 0.5) reach(s, f, RIGHT, s.T, -1, -0.1, -0.2);
   else reach(s, f, RIGHT, s.T, -0.8, 0.2, -0.55);
   lay(s, f, LEFT);
-  f.weapon.geometry = rangedFrame(piece, tier, frame);
+  f.weapon.geometry = rangedFrame(piece, tier, frame, f.bow.great);
 }
 
 function shootCross(s, f, k) {
@@ -105,7 +105,7 @@ function shootCross(s, f, k) {
   else reach(s, f, RIGHT, s.T, -0.7, -0.7, -0.2);
   reach(s, f, LEFT, onWeapon(s, s.A, 0, -0.035, 0.17), 0.55, -0.85, -0.1);
   seat(s, f);
-  f.weapon.geometry = rangedFrame('crossbow', tier, frame);
+  f.weapon.geometry = rangedFrame('crossbow', tier, frame, f.bow.great);
 }
 
 /* ---------- the game's side ---------- */
@@ -115,7 +115,7 @@ function shootCross(s, f, k) {
  */
 export function rangedEquip(f, look, wear) {
   if (!f.weapon || look?.family !== 'wood' || !RANGED_PIECES.includes(look.piece)) return (f.bow = null);
-  const r = { piece: look.piece, tier: look.tier || 1 };
+  const r = { piece: look.piece, tier: look.tier || 1, great: look.great };
   f.arms[r.piece === 'crossbow' ? RIGHT : LEFT].el.add(f.weapon);
   f.weapon.scale.setScalar(1); // the hands are placed on it to the centimetre
   f.weapon.position.set(0, -0.3, 0.01);
@@ -143,7 +143,7 @@ export function carryRanged(f, ph = 0, amt = 0, run = 0) {
     reach(s, f, LEFT, s.G, 0.4, 0, -1);
     lay(s, f, LEFT);
   }
-  f.weapon.geometry = rangedFrame(piece, tier, piece === 'crossbow' ? 2 : 0);
+  f.weapon.geometry = rangedFrame(piece, tier, piece === 'crossbow' ? 2 : 0, f.bow.great);
   f.gripped = true;
 }
 

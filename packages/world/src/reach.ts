@@ -44,7 +44,7 @@ export function strikeTiles(world: World, x: number, y: number, range: number, i
 /** How much ground a monster searches for a way to its target before it gives up and stands still. */
 export const CHASE_SEARCH = 900;
 /** How near a player must come before an aggressive monster starts on them, and how far it wanders from its spawn. */
-export const AGGRO_RANGE = 3;
+export const AGGRO_RANGE = 5;
 export const WANDER_RANGE = 4;
 
 export interface Hunter { x: number; y: number; range: number }
