@@ -1,4 +1,5 @@
 // Wyrdmere game client. Ported from the single-file game; networking hooks call into net.ts.
+import { staggerBars } from './stagger.js';
 import './crash-report.js'; // first, so that it also hears the others fail
 import{makeFollower,routeOn}from'./motion.js';
 import{AIM,DOOR_AIM,nearestOnScreen,reachAt}from'./tap-assist.js';
@@ -2760,7 +2761,7 @@ function overlayRest(now,ex,ey,py){
   for(const n of npcList){const mm=millers.find(m=>m.i===n.i);const x=n.i%W,y=(n.i/W)|0;const px=mm?mm.g.position.x-.5:x,py=mm?mm.g.position.z-.5:y;if(cheb(px,py,P.x,P.y)>9)continue;const r=roofAt(x,y);if(r&&r.fade<.5)continue;const p=mm?proj(mm.g.position.x,mm.g.position.y+2,mm.g.position.z):proj(x+.5,gh(x,y)+2,y+.5);if(!p)continue;
     const w=og.measureText(n.name).width+14;[p[0],p[1]]=keepClear(p,w);og.fillStyle='rgba(10,12,18,.62)';og.beginPath();og.roundRect(p[0]-w/2,p[1]-10,w,20,10);og.fill();og.fillStyle='#f3e7c8';og.fillText(n.name,p[0],p[1]+1);const mk=deedsUI.mark(obj[n.i]);if(mk){og.font='800 22px Cinzel,serif';og.lineWidth=4;og.strokeStyle='#1a1006';og.strokeText(mk,p[0],p[1]-23);og.fillStyle='#ffd24a';og.fillText(mk,p[0],p[1]-23);og.font='600 12px Manrope,system-ui'}}
   const bar=(x,y,f)=>{const w=46;og.fillStyle='rgba(8,8,12,.7)';og.beginPath();og.roundRect(x-w/2-1,y-1,w+2,7,3.5);og.fill();og.fillStyle=f>.5?'#4ed06a':f>.25?'#e8c04a':'#e0524a';og.beginPath();og.roundRect(x-w/2,y,Math.max(2,w*f),5,2.5);og.fill()};
-  for(const m of mons){if(m.dead)continue;const d=MD[m.k];if(!(m.ag||m.hp<d.hp))continue;const{x:mx,y:my}=m.walker||m,hh={tallow_drowned:2.05,wick_crawler:1.2,blank_townsman:2.3,ledger_hound:1.5,pumice_scribe:2,erased_shade:2.2,courtyard_rat:.75,cellar_rat:.9,mudling:1.2,thornwolf:1.45,duskbear:2,grub:.95,warden:3.2,sheep:1.15,boar:1.2,weavespider:1.35,basilisk:1.05,rune_moth:1.9,wyvern:2.75,aether_wisp:1.9,shadow_stalker:1.75,wraith:2.45,gloomdrake:3.2,void_beast:2.7,aurelia:3.2,vaelen:3.5,caelor:3.4,solari_zealot:2.15,umbral_zealot:2.15,tempest_zealot:2.15,field_rat:.75,moss_sprite:1.2,crypt_shambler:1.85,quarry_golem:2.1,crag_falcon:2,deepwild_poacher:2.05,sporeling:1.35,bog_leech:.85,bog_horror:2.2,bog_wyrm:2.3,gloomdrake_hatchling:2,pebblecross_wraith:3.5,deepwild_gloomdrake:4.5,void_ravager:4}[m.base??m.k]??BOSS_LOOK[m.k]?.high??1.4;const p=proj(mx+.5,gh(mx,my)+hh,my+.5);if(p)bar(p[0],p[1],m.hp/d.hp)}
+  for(const m of mons){if(m.dead)continue;const d=MD[m.k];if(!(m.ag||m.hp<d.hp||m.cast?.until>now))continue;const{x:mx,y:my}=m.walker||m,hh={tallow_drowned:2.05,wick_crawler:1.2,blank_townsman:2.3,ledger_hound:1.5,pumice_scribe:2,erased_shade:2.2,courtyard_rat:.75,cellar_rat:.9,mudling:1.2,thornwolf:1.45,duskbear:2,grub:.95,warden:3.2,sheep:1.15,boar:1.2,weavespider:1.35,basilisk:1.05,rune_moth:1.9,wyvern:2.75,aether_wisp:1.9,shadow_stalker:1.75,wraith:2.45,gloomdrake:3.2,void_beast:2.7,aurelia:3.2,vaelen:3.5,caelor:3.4,solari_zealot:2.15,umbral_zealot:2.15,tempest_zealot:2.15,field_rat:.75,moss_sprite:1.2,crypt_shambler:1.85,quarry_golem:2.1,crag_falcon:2,deepwild_poacher:2.05,sporeling:1.35,bog_leech:.85,bog_horror:2.2,bog_wyrm:2.3,gloomdrake_hatchling:2,pebblecross_wraith:3.5,deepwild_gloomdrake:4.5,void_ravager:4}[m.base??m.k]??BOSS_LOOK[m.k]?.high??1.4;const p=proj(mx+.5,gh(mx,my)+hh,my+.5);if(p)bar(p[0],p[1],m.hp/d.hp);staggerBars(og,m,p,now)}
   if(now-P.hitT<4000){const p=proj(ex+.5,py+2.05,ey+.5);if(p)bar(p[0],p[1],S.hp/maxHp())}
   for(let i=splats.length-1;i>=0;i--){const s=splats[i],a=(now-s.t)/1000;if(a>1){splats.splice(i,1);continue}if(a<0)continue;const p=proj(s.x+.5,gh(s.x,s.y)+(s.me?1.5:1)+a*.5,s.y+.5);if(!p)continue;
     const sc=a<.12?1+(1-a/.12)*.6:1;og.globalAlpha=a>.7?(1-a)/.3:1;og.font=`800 ${Math.round(20*sc)}px Manrope,system-ui`;og.lineWidth=4;og.strokeStyle='rgba(0,0,0,.75)';const tx=s.d?String(s.d):'miss',x=p[0]+(s.me?-10:10);
@@ -3154,10 +3155,11 @@ function onGame(p){
   if(p.t==='travel'){travel={seen:p.seen,until:Date.now()+p.ms};render();return}
   if(p.t==='zone'){setZone(p.danger,p.level);render();return}
   if(p.t==='mode'){S.mode=p.mode;render();return}
-  if(p.t==='warn'){warnings.add(p.npc,p.tiles,p.ticks*600);SFX.warn();bossUntil=performance.now()+12000;const m=srvMons.get(p.npc);if(m)m.windUntil=performance.now()+p.ticks*600;return}
+  if(p.t==='warn'){warnings.add(p.npc,p.tiles,p.ticks*600);SFX.warn();bossUntil=performance.now()+12000;const m=srvMons.get(p.npc);if(m){m.windUntil=performance.now()+p.ticks*600;if(p.name)m.cast={name:p.name,from:performance.now(),until:m.windUntil}}return}
   if(p.t==='sanctum'){const before=new Set(sanctLit);sanctLit.clear();for(const i of p.lit)sanctLit.add(i);for(const i of new Set([...before,...sanctLit])){const g=objMesh.get(i);if(g?.userData.ward)for(const f of g.userData.ward)f.visible=sanctLit.has(i)}return}
   if(p.t==='spec'){specUI.set(p);return}
   if(p.t==='specfx'){whipSpecial(p);return}
+  if(p.t==='poise'){const now=performance.now();for(const[sid,left,max,ticks]of p.list){const m=srvMons.get(sid);if(!m)continue;m.poise={left,max,at:now,broken:ticks?now+ticks*600:0};if(ticks){m.cast=null;m.windUntil=0}}return}
   if(p.t==='npcs'){for(const[sid,k,x,y,hp]of p.add)srvMonAdd(sid,k,x,y,hp);for(const[sid,x,y]of p.move){const m=srvMons.get(sid);if(m){m.px=m.x;m.py=m.y;m.x=x;m.y=y;movedNow.add(m)}}for(const sid of p.gone)srvMonGone(sid);return}
   if(p.t==='swings'){const now=performance.now();landing.clear();for(const[ak,aid,tk,tid]of p.list){
     const on=tk+':'+tid;if(!landing.has(on))landing.set(on,[]);landing.get(on).push({...strikeTiming(ak,aid,tk,tid),from:[ak,aid]});

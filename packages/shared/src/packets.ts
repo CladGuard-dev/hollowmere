@@ -180,6 +180,8 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('world'), weather: z.enum(WEATHERS), sky: z.enum(SKIES), xpMs: z.number().int().nonnegative(), dropsMs: z.number().int().nonnegative() }),
   /** Damage seen this tick: [0 = monster | 1 = player, id, damage (0 = miss), hp left]. */
   z.object({ t: z.literal('hits'), list: z.array(z.tuple([z.union([z.literal(0), z.literal(1)]), id, z.number().int(), z.number().int()])) }),
+  /** Stagger bars that moved this tick: [monster id, poise left, poise whole, ticks it reels for (0 = still standing)]. */
+  z.object({ t: z.literal('poise'), list: z.array(z.tuple([id, z.number().int().nonnegative(), z.number().int().positive(), z.number().int().nonnegative()])) }),
   z.object({ t: z.literal('swings'), list: z.array(z.tuple([z.union([z.literal(0), z.literal(1)]), id, z.union([z.literal(0), z.literal(1)]), id])) }),
   /**
    * Projectiles fired this tick, for the client to draw: [from kind, from id, to kind, to id, look],
@@ -204,7 +206,7 @@ export const ServerPacket = z.discriminatedUnion('t', [
   /** The Sanctum wards this player has lit, as tile indexes. */
   z.object({ t: z.literal('sanctum'), lit: z.array(z.number().int()) }),
   /** A guardian winds up: these tiles are struck when `ticks` have passed. */
-  z.object({ t: z.literal('warn'), npc: id, tiles: z.array(z.tuple([coord, coord])), ticks: z.number().int() }),
+  z.object({ t: z.literal('warn'), name: z.string().optional(), npc: id, tiles: z.array(z.tuple([coord, coord])), ticks: z.number().int() }),
   /** The special attack of the weapon in hand (blade null: none), the energy for it, and whether it is armed. */
   z.object({ t: z.literal('spec'), blade: z.enum(['sun', 'shadow', 'storm', 'bonespine', 'blightthorn', 'riftfang', 'stormrune']).nullable(), energy: z.number().int(), armed: z.boolean() }),
   /** A whip's special attack was let loose by player `by` on creature `npc`; `also` are the others it caught. */

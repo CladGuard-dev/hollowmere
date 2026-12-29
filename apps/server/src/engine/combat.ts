@@ -27,6 +27,19 @@ export const ELEMENT_RESIST = 0.7;
 export const LEAN = 8;
 export const GUARD_FACTOR = 1.25;
 export const ENRAGE_HIT = 2;
+/* Stagger. A boss, or a creature with a weakness, has poise: blows wear it down, the element it fears three times as
+   fast, and when it gives way the creature reels: it cannot strike, any blow it was drawing up is lost, and it is
+   easier to hurt. It then keeps its feet for a while. */
+export const POISE = { boss: 0.35, other: 0.6, least: 10, counter: 3, relic: 1.5, ticks: 5, steady: 30, regain: 12, relicBonus: 1.35, bonus: 1.2, rift: 0.15 };
+export const poiseOf = (def: Npc) => (def.slam || def.weakness ? Math.max(POISE.least, Math.round(def.hitpoints * (def.slam ? POISE.boss : POISE.other))) : 0);
+/** A creature's weakness struck leaves it open to everyone for this long: its defence down a tenth. */
+const EXPOSED_TICKS = 10;
+/** A whip opens a wound now and then, up to this many at once, and drinks a little of what it takes. */
+export const WHIP = { bleed: 0.2, stacks: 3, leech: 0.08 };
+/** A boss takes a helper as having earned the kill who dealt this much of its strength. */
+export const SHARE = 0.1;
+/** How far a lane sweep reaches past the one it is aimed at. */
+const LANE = 4;
 const READS = {
   melee: 'reads your swing and turns it.',
   ranged: 'has the measure of your aim and comes for you.',
@@ -56,6 +69,12 @@ export type Style = 'attack' | 'strength' | 'defence';
 export interface Monster {
   /** A boss's warned blow: who it is aimed at and the tiles it will fall on. */
   warned?: { id: number; tiles: [number, number][]; wide: boolean };
+  /** Poise left (undefined is full), when it was last struck, and until when it reels, is open, or keeps its feet. */
+  poise?: number;
+  struckAt?: number;
+  staggerUntil?: number;
+  steadyUntil?: number;
+  exposedUntil?: number;
   swung?: number;
   /** A boss's warned blows so far (every other one is wide). */
   blows?: number;
@@ -80,7 +99,7 @@ export interface Monster {
   stunUntil?: number;
   sunderUntil?: number;
   /** Drops of damage still to come from a bleeding torc. */
-  bleed?: { left: number; at: number } | undefined;
+  bleed?: { left: number; at: number; deep?: number } | undefined;
   damage: Map<number, number>;
   /** Who has already held their blow for this beast's Tame Window (engine/beasts.ts). */
   held?: Set<number>;
@@ -113,6 +132,7 @@ export class Combat {
   private readonly elders = new Set<number>();
   private nextElder = NPC_ID_BASE + 1_000_000;
   private hits: [0 | 1, number, number, number, number, number][] = [];
+  private poises: [number, number, number, number, number, number][] = [];
   private swings: [0 | 1, number, 0 | 1, number, number, number][] = [];
   private shots: { from: [0 | 1, number]; to: [0 | 1, number]; look: ShotLook; x: number; y: number }[] = [];
 
@@ -343,7 +363,7 @@ export class Combat {
   /** Creatures defend less well against magic. */
   private monsterDefence(m: Monster, style: AttackProfile['style']) {
     const guard = m.sunderUntil! > this.engine.tick ? m.def.defence * 0.8 : m.def.defence;
-    return (style === 'magic' ? guard * 0.8 : guard) * (m.guard === style ? GUARD_FACTOR : 1);
+    return (style === 'magic' ? guard * 0.8 : guard) * (m.guard === style ? GUARD_FACTOR : 1) * (m.exposedUntil! > this.engine.tick ? 0.9 : 1);
   }
 
   /* ----- what the Shattered Sanctum needs (engine/sanctum.ts) ----- */
@@ -529,8 +549,8 @@ export class Combat {
 
   private monsterTick(m: Monster) {
     if (m.bleed && this.engine.tick >= m.bleed.at) {
-      this.nick(m, 1);
-      m.bleed = --m.bleed.left > 0 ? { left: m.bleed.left, at: this.engine.tick + 2 } : undefined;
+      this.nick(m, m.bleed.deep ?? 1);
+      m.bleed = --m.bleed.left > 0 ? { ...m.bleed, at: this.engine.tick + 2 } : undefined;
     }
     const target = m.target === null ? undefined : this.engine.players.get(m.target);
     if (m.target !== null && !target) this.giveUp(m, m.target);
@@ -622,15 +642,23 @@ export class Combat {
 
   /** Marks the ground a warned blow will fall on, and gives the whole of an ordinary attack to get off it. */
   private windUp(m: Monster, p: PlayerState) {
-    const wide = (m.blows ?? 0) % 2 === 1, r = wide ? 1 : 0, ticks = m.def.attackSpeedTicks;
+    // in turn: a narrow blow, a wide sweep, and (from a distance) a lane driven along the ground
+    const nth = (m.blows ?? 0) % 3, dx = Math.sign(p.x - m.x), dy = Math.sign(p.y - m.y);
+    const lane = nth === 2 && (dx !== 0 || dy !== 0), wide = nth === 1, r = wide ? 1 : 0, ticks = m.def.attackSpeedTicks;
     m.blows = (m.blows ?? 0) + 1;
     m.swung = 0;
     const tiles: [number, number][] = [];
-    for (let y = p.y - r; y <= p.y + r; y++) for (let x = p.x - r; x <= p.x + r; x++) if (this.world.passable(x, y)) tiles.push([x, y]);
+    if (lane) {
+      // from the creature, through its target and on past them
+      const far = this.cheb(m.x, m.y, p.x, p.y) + LANE;
+      for (let i = 1; i <= far; i++) if (this.world.passable(m.x + dx * i, m.y + dy * i)) tiles.push([m.x + dx * i, m.y + dy * i]);
+      if (!tiles.some(([x, y]) => x === p.x && y === p.y)) tiles.push([p.x, p.y]);
+    } else for (let y = p.y - r; y <= p.y + r; y++) for (let x = p.x - r; x <= p.x + r; x++) if (this.world.passable(x, y)) tiles.push([x, y]);
     m.warned = { id: p.id, tiles, wide };
     m.timer = ticks;
-    p.send({ t: 'warn', npc: m.id, tiles, ticks });
-    this.gp.say(p, wide ? `${m.def.name} rears back to sweep the ground. Get well clear!` : `${m.def.name} draws itself up. Move!`, 'bad');
+    const name = lane ? 'Rending lane' : wide ? 'Ground sweep' : 'Heavy blow';
+    p.send({ t: 'warn', npc: m.id, tiles, ticks, name });
+    this.gp.say(p, lane ? `${m.def.name} takes aim along the ground. Step aside!` : wide ? `${m.def.name} rears back to sweep the ground. Get well clear!` : `${m.def.name} draws itself up. Move!`, 'bad');
   }
 
   /** A boss reads a player who keeps to one kind of attack: it turns that kind aside until they change, and closes on an archer or caster. */
@@ -662,6 +690,30 @@ export class Combat {
     m.lean = undefined;
     m.guard = undefined;
     m.enraged = false;
+    m.poise = undefined;
+    m.staggerUntil = 0;
+    m.steadyUntil = 0;
+    m.exposedUntil = 0;
+  }
+
+  /** Wears a creature's poise down. When it gives way, the creature reels and whatever it was drawing up is lost. */
+  unsteady(p: PlayerState, m: Monster, amount: number) {
+    const max = poiseOf(m.def), now = this.engine.tick;
+    if (!max || m.dead || amount <= 0 || m.steadyUntil! > now) return;
+    if (m.poise === undefined || now - (m.struckAt ?? now) > POISE.regain) m.poise = max;
+    m.struckAt = now;
+    m.poise = Math.max(0, m.poise - Math.round(amount));
+    const broken = m.poise === 0;
+    if (broken) {
+      m.staggerUntil = now + POISE.ticks;
+      m.steadyUntil = now + POISE.ticks + POISE.steady;
+      m.stunUntil = Math.max(m.stunUntil ?? 0, m.staggerUntil);
+      const cut = !!m.warned;
+      m.warned = undefined;
+      m.poise = undefined;
+      this.gp.say(p, cut ? `You break ${m.def.name}'s stance: the blow never falls!` : `${m.def.name} staggers. Press the attack!`, 'good');
+    }
+    this.poises.push([m.id, broken ? 0 : m.poise!, max, broken ? POISE.ticks : 0, m.x, m.y]);
   }
 
   /** Applies damage to a player, makes an idle player fight back, and handles death. */
@@ -742,12 +794,24 @@ export class Combat {
     if (atk.shot) this.shots.push({ from: [1, p.id], to: [0, m.id], look: atk.shot, x: p.x, y: p.y });
     this.swings.push([1, p.id, 0, m.id, p.x, p.y]);
     const special = this.gp.sanctum?.strike(p, atk);
-    const struck = special?.a ?? atk, edge = this.gp.edge(p.id);
+    const struck = special?.a ?? atk, held = d.inv.equipment[0]?.item ?? '';
+    const relic = held.endsWith('_relicblade'), whip = atk.style === 'melee' && this.weapon(p.id)?.weaponType === 'whip';
+    const reeling = m.staggerUntil! > this.engine.tick ? (relic ? POISE.relicBonus : POISE.bonus) : 1;
+    const edge = this.gp.edge(p.id) * reeling;
     const blow = edge > 1 ? { ...struck, maxHit: Math.round(struck.maxHit * edge) } : struck;
     const dmg = this.strike(blow, m);
     if (dmg && a.crit && dmg > blow.maxHit) this.gp.say(p, 'Critical hit!', 'good');
     if (dmg && atk.element && atk.element === m.def.weakness) this.gp.say(p, `The ${m.def.name.toLowerCase()} reels from the ${atk.element}!`, 'good');
+    const countered = !!atk.element && atk.element === m.def.weakness;
     this.wound(p, d, m, dmg, atk.skill);
+    if (dmg && !m.dead) {
+      // what each way of fighting is for: the right element opens a creature up, a Relicblade breaks it, a whip bleeds it and feeds
+      if (countered) m.exposedUntil = this.engine.tick + EXPOSED_TICKS;
+      this.unsteady(p, m, dmg * (countered ? POISE.counter : relic ? POISE.relic : 1) + (special && held === 'riftfang_whip' ? poiseOf(m.def) * POISE.rift : 0));
+      if (whip && this.rand() < WHIP.bleed) m.bleed = { left: 3, at: this.engine.tick + 2, deep: Math.min(WHIP.stacks, (m.bleed?.deep ?? 0) + 1) };
+    }
+    const sip = whip && this.gp.atPeace(d) ? Math.floor(dmg * WHIP.leech) : 0;
+    if (sip) this.heal(p, sip);
     if (cast) this.gp.magic!.landed(p, m, dmg, cast);
     special?.after(m, dmg);
   }
@@ -853,9 +917,14 @@ export class Combat {
     for (const f of this.fighters.values()) if (f.target === m.id) f.target = null;
     m.target = null;
     // A boss counts for everyone who helped bring it down, so a stronger stranger cannot take the kill from a quest.
-    if (m.def.quest) for (const id of m.damage.keys()) {
+    // Whoever did a fair share of the work also has a roll of their own at what it leaves.
+    const sharers: PlayerState[] = [];
+    if (m.def.quest || m.def.slam) for (const [id, dmg] of m.damage) {
       const helper = id !== best && this.engine.players.get(id);
-      if (helper) this.gp.onKill(helper, m);
+      if (!helper) continue;
+      const earned = dmg >= m.def.hitpoints * SHARE;
+      if (m.def.quest || earned) this.gp.onKill(helper, m);
+      if (earned && m.def.slam) sharers.push(helper);
     }
     m.damage.clear();
     this.calm(m);
@@ -872,7 +941,8 @@ export class Combat {
     this.gp.say(winner, `You defeat the ${m.def.name.toLowerCase()}.`, 'good');
     this.gp.onKill(winner, m);
     if (m.summoned && !m.summoned.drops) return;
-    for (let n = this.gp.events?.dropRolls() ?? 1; n > 0; n--) for (const drop of m.def.drops) if (this.rand() < drop.chance) this.gp.spawnGround(drop.item, drop.item === 'coins' ? this.gp.coins(winner, this.roll(drop.min, drop.max)) : this.roll(drop.min, drop.max), m.x, m.y, winner.id);
+    for (const to of [winner, ...sharers]) for (let n = this.gp.events?.dropRolls() ?? 1; n > 0; n--) for (const drop of m.def.drops) if (this.rand() < drop.chance) this.gp.spawnGround(drop.item, drop.item === 'coins' ? this.gp.coins(to, this.roll(drop.min, drop.max)) : this.roll(drop.min, drop.max), m.x, m.y, to.id);
+    for (const q of sharers) this.gp.say(q, `You earned your share of ${m.def.name}. Your own spoils lie where it fell.`, 'good');
     this.gp.sanctum?.spoils(m, winner);
     this.gp.beasts?.spoils(m, winner);
   }
@@ -933,6 +1003,8 @@ export class Combat {
     this.swings = [];
     const shots = this.shots;
     this.shots = [];
+    const poises = this.poises;
+    this.poises = [];
     for (const p of this.engine.players.values()) {
       const f = this.fighters.get(p.id);
       if (!f) continue;
@@ -963,6 +1035,8 @@ export class Combat {
       if (seenSwings.length) p.send({ t: 'swings', list: seenSwings } satisfies ServerPacket);
       const mine = hits.filter((h) => this.cheb(h[4], h[5], p.x, p.y) <= VIEW_DISTANCE).map((h) => [h[0], h[1], h[2], h[3]] as [0 | 1, number, number, number]);
       if (mine.length) p.send({ t: 'hits', list: mine } satisfies ServerPacket);
+      const seenPoise = poises.filter((h) => this.cheb(h[4], h[5], p.x, p.y) <= VIEW_DISTANCE).map((h) => [h[0], h[1], h[2], h[3]] as [number, number, number, number]);
+      if (seenPoise.length) p.send({ t: 'poise', list: seenPoise } satisfies ServerPacket);
       const seenShots = shots.filter((x) => this.cheb(x.x, x.y, p.x, p.y) <= VIEW_DISTANCE).map((x) => [x.from[0], x.from[1], x.to[0], x.to[1], x.look] as [0 | 1, number, 0 | 1, number, ShotLook]);
       if (seenShots.length) p.send({ t: 'shots', list: seenShots });
     }
