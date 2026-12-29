@@ -81,7 +81,7 @@ export class Finale {
    */
   async syncCape(p: PlayerState, d: PlayerData) {
     if (!this.done(d)) return;
-    const stacks = (c: L.Containers) => [...c.inventory, ...c.bank, ...c.equipment];
+    const stacks = (c: L.Containers) => [...c.inventory, ...c.bank, ...c.equipment, ...c.mount];
     const owns = stacks(d.inv).some((s) => s?.item === CAPE_TRIMMED), stale = stacks(d.inv).some((s) => s?.item === CAPE);
     if (owns && !stale) return;
     const { state } = await this.items.mutate(d.characterId, (c) => {

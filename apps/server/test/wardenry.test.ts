@@ -198,3 +198,13 @@ describe('Wardenry', () => {
     expect(pl.state().contract!.left).toBe(2);
   });
 });
+
+describe('the Trophy Mantle', () => {
+  it('is not given again while one sits in the saddlebags', async () => {
+    const pl = await spawn('garrick', { wardenry: 99 });
+    const d = pl.data();
+    d.inv = (await items.mutate(d.characterId, (c) => { c.mount[1] = { item: 'trophy_mantle', qty: 1 }; })).state;
+    await pl.send({ act: 'claim' });
+    expect(d.inv.inventory.some((s) => s?.item === 'trophy_mantle')).toBe(false);
+  });
+});
