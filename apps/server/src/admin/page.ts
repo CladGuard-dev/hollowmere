@@ -116,10 +116,11 @@ export function registerAdminPageRoutes(app: FastifyInstance, { db, engine, game
     const p = engine.players.get(account.id);
     const xp = gameplay.data.get(account.id)?.xp ?? (character ? await items.xp(character.id) : {});
     const [reported] = await db.select({ n: count() }).from(reports).where(eq(reports.targetId, account.id));
-    const log = await db.select({ at: auditLog.at, action: auditLog.action, data: auditLog.data, by: accounts.displayName }).from(auditLog)
+    const log = await db.select({ id: auditLog.id, at: auditLog.at, action: auditLog.action, data: auditLog.data, by: accounts.displayName }).from(auditLog)
       .leftJoin(accounts, eq(accounts.id, auditLog.actorAccountId))
       .where(or(and(inArray(auditLog.action, PERSON_ACTIONS), eq(auditLog.target, String(account.id))), character ? and(eq(auditLog.action, 'admin.grant'), eq(auditLog.target, String(character.id))) : undefined))
       .orderBy(desc(auditLog.id)).limit(20);
+    const undone = new Set(log.filter((h) => h.action === 'staff.undo').map((h) => (h.data as { entry: number }).entry));
     return {
       ...line({ accountId: account.id, name: account.displayName, role: account.role, bannedUntil: account.bannedUntil, lastSeen: character?.updatedAt ?? null }),
       // someone offline has no level or place from the world, so they come from the save
@@ -133,9 +134,10 @@ export function registerAdminPageRoutes(app: FastifyInstance, { db, engine, game
       history: log.map((h) => {
         const d = (h.data ?? {}) as LogData;
         // something taken can be given back from where it is written
-        return { at: h.at, by: h.by ?? 'staff', text: describe(game, h.action, d), ...(h.action === 'staff.take' ? { undo: { item: d.item, qty: d.qty } } : {}) };
+        return { at: h.at, by: h.by ?? 'staff', text: describe(game, h.action, d), ...(h.action === 'staff.take' && !undone.has(h.id) ? { undo: { id: h.id, item: d.item, qty: d.qty } } : {}) };
       }),
       mutedUntil: banned(account.mutedUntil),
+      frozen: character?.frozen ?? false,
       // what they have, for taking back
       ...(me.role === 'admin' && character ? { items: held(await items.load(character.id)) } : {}),
     };

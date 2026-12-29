@@ -9,7 +9,7 @@ import { toolsFor } from './admin-tools.js';
 interface Line { text: string; count: number }
 interface Overview { role: string; db: boolean; redis: boolean; version: string | null; online: number; wanderers?: number; peak: number; newAccounts: number; openReports: number; slowTicks: number; tickP95: number; errors?: Line[]; crashes?: Line[]; restarts?: number; lookalikes?: { accountId: number; name: string }[] }
 interface Row { accountId: number; name: string; role: string; online: boolean; level: number | null; where: string | null; lastSeen: string | null; bannedUntil: string | null }
-interface Player extends Row { email?: string; joined: string; verified: boolean; mode: string | null; canAct: boolean; reports: number; skills: Record<string, number>; mutedUntil: string | null; history: { at: string; by: string; text: string; undo?: { item: string; qty: number } }[] }
+interface Player extends Row { email?: string; joined: string; verified: boolean; mode: string | null; canAct: boolean; reports: number; skills: Record<string, number>; mutedUntil: string | null; frozen: boolean; history: { at: string; by: string; text: string; undo?: { id: number } }[] }
 interface Names { items: { key: string; name: string }[]; skills: { id: string; name: string }[] }
 
 const main = $('main');
@@ -97,7 +97,9 @@ async function today(mine: number) {
   role = o.role;
   badge(o.openReports);
   main.innerHTML = `<h1>Today</h1><div id="numbers">${todayNumbers(o)}</div>
-    <h3>Quick actions</h3><div class="grid"><button id="say" class="gold">Announce</button><a class="btn" href="#players">Find a player</a></div><div id="form" class="form"></div>`;
+    <h3>Quick actions</h3><div class="grid"><button id="say" class="gold">Announce</button><a class="btn" href="#players">Find a player</a>${role === 'admin' ? '<button id="restart" class="wide">Restart warning…</button>' : ''}</div><div id="form" class="form"></div>
+    <div id="watch"></div>`;
+  if (role === 'admin') { restartWarning(); void windfalls(mine); }
   $('say').onclick = () => {
     $('form').innerHTML = `<label for="text">Message to everyone playing</label><textarea id="text" rows="3" maxlength="200"></textarea><button id="shout" class="gold">Send to everyone</button>`;
     const text = $<HTMLTextAreaElement>('text');
@@ -110,6 +112,33 @@ async function today(mine: number) {
     });
   };
 }
+/** A countdown everyone playing hears before an update goes live. It does not restart anything itself. */
+function restartWarning() {
+  $('restart').onclick = async () => {
+    const { ends } = await get<{ ends: number | null }>('/admin/countdown');
+    const left = ends ? Math.ceil((ends - Date.now()) / 60_000) : 0;
+    $('form').innerHTML = `<p class="dim">${ends ? `A warning is running: about ${left} minute${left === 1 ? '' : 's'} left.` : 'Warns everyone playing as the time runs down. It does not restart the game itself.'}</p>
+      <label for="mins">Minutes until the restart</label><select id="mins"><option>1</option><option>2</option><option selected>5</option><option>10</option><option>15</option></select>
+      <button id="count" class="gold wide">Start the countdown</button>${ends ? '<button id="calloff" class="wide">Call it off</button>' : ''}`;
+    twice($<HTMLButtonElement>('count'), 'Tap again to warn everyone', async () => {
+      await send('/admin/countdown', { minutes: Number($<HTMLSelectElement>('mins').value) });
+      $('form').innerHTML = '';
+      toast('Countdown started.');
+    });
+    const off = document.getElementById('calloff') as HTMLButtonElement | null;
+    if (off) twice(off, 'Tap again to call it off', async () => { await send('/admin/countdown/cancel', {}); $('form').innerHTML = ''; toast('Called off.'); });
+  };
+}
+
+/** Who has come into a lot in the last day. */
+async function windfalls(mine: number) {
+  const d = await get<{ alerts: { accountId: number; name: string; gained: number; fromPlayers: number; top: { name: string; qty: number }[] }[] }>('/admin/alerts');
+  const el = document.getElementById('watch');
+  if (mine !== screen || !el || !d.alerts.length) return;
+  const n = (v: number) => v.toLocaleString('en-GB');
+  el.innerHTML = `<h3>Worth a look</h3>${d.alerts.map((a) => `<a class="said" href="#history-${a.accountId}"><span class="sub">Last 24 hours · about ${n(a.gained)} coins' worth gained${a.fromPlayers ? `, ${n(a.fromPlayers)} from other players` : ''}</span><b>${esc(a.name)}</b><span>${esc(a.top.map((t) => `${n(t.qty)} × ${t.name}`).join(', '))}</span></a>`).join('')}`;
+}
+
 /** Keeps the numbers fresh while they are on screen, without touching a half-typed announcement. */
 async function refreshToday() {
   if (document.hidden || !session.access || location.hash.replace('#', '') > 'today' || !document.getElementById('numbers')) return;
@@ -165,11 +194,12 @@ async function one(mine: number, id: number) {
   const move = !p.canAct ? (p.online ? '<h3>Move</h3><div class="grid"><button id="goto" class="wide">Go to them</button></div>' : '')
     : `<h3>Move</h3><div class="grid">${p.online ? '<button id="bring">Bring to me</button><button id="goto">Go to them</button>' : ''}<button id="home" class="wide">Send home (unstick)</button></div>`;
   const remove = !p.canAct ? '' : `<h3>Remove</h3><div class="grid">
-    ${p.online ? '<button id="kick">Kick</button>' : ''}${p.bannedUntil ? '<button id="unban">Unban</button>' : '<button id="ban" class="red">Ban…</button>'}</div>`;
+    ${admin ? `<button id="freeze">${p.frozen ? 'Unfreeze' : 'Freeze trading'}</button>` : ''}${p.online ? '<button id="kick">Kick</button>' : ''}${p.bannedUntil ? '<button id="unban">Unban</button>' : '<button id="ban" class="red">Ban…</button>'}</div>`;
   el.innerHTML = `<a class="back" href="#players">‹ Players</a><h2>${esc(p.name)}</h2>
     <p class="sub">${esc(facts)}</p>${p.email ? `<p class="sub">${esc(p.email)}</p>` : ''}
     ${p.bannedUntil ? `<p class="err">Banned until ${esc(when(p.bannedUntil))}</p>` : ''}
     ${p.mutedUntil ? `<p class="err">Muted until ${esc(when(p.mutedUntil))}</p>` : ''}
+    ${p.frozen ? '<p class="err">Frozen: they cannot trade, list, buy or drop.</p>' : ''}
     <div id="form" class="form"></div>
     ${talk}
     ${move}
@@ -232,10 +262,12 @@ async function one(mine: number, id: number) {
   act('home', 'home', `${p.name} was sent home.`);
 
   el.querySelectorAll<HTMLButtonElement>('[data-undo]').forEach((b) => {
-    const u = p.history[Number(b.dataset.undo)]!.undo!;
-    twice(b, 'Tap again to give it back', async () => { await send('/admin/give', { accountId: id, item: u.item, qty: u.qty }); await done('Given back.'); });
+    const entry = p.history[Number(b.dataset.undo)]!.undo!.id;
+    twice(b, 'Tap again to give it back', async () => { await send('/admin/undo', { entry }); await done('Given back.'); });
   });
 
+  const freeze = button('freeze');
+  if (freeze) twice(freeze, p.frozen ? 'Tap again to unfreeze' : 'Tap again to freeze', async () => { await send('/admin/freeze', { accountId: id, frozen: !p.frozen }); await done(p.frozen ? `${p.name} can trade again.` : `${p.name} is frozen.`); });
   const kick = button('kick');
   if (kick) twice(kick, 'Tap again to kick', async () => { await send('/admin/kick', { accountId: id }); await done(`${p.name} was kicked.`); });
   const unban = button('unban');
@@ -327,6 +359,82 @@ async function bags(mine: number, id: number) {
   };
   $<HTMLInputElement>('q').oninput = draw;
   draw();
+}
+
+interface Line { at: string; name: string; qty: number; gain: boolean; reason: string; theirs: boolean; other: { id: number; name: string } | null }
+/** How a line reads, by whether the thing came or went. [came, went] */
+const HOW: Record<string, [string, string]> = {
+  trade: ['Received in a trade', 'Traded away'], trade_offer: ['Back from a trade offer', 'Offered in a trade'], trade_return: ['Back from a cancelled trade', 'Returned'],
+  exchange_buy: ['Bought on the Exchange', 'Paid on the Exchange'], exchange_list: ['Came back from listing', 'Listed on the Exchange'], exchange_cancel: ['Took back a listing', 'Took back a listing'], exchange_takings: ['Collected Exchange takings', 'Collected Exchange takings'],
+  shop_sell: ['Paid by a shop', 'Sold to a shop'], pickup: ['Picked up', 'Picked up'], drop: ['Dropped', 'Dropped'], fallen: ['Fell', 'Lost on death'], work: ['Gathered or made', 'Used up in work'],
+  admin_give: ['Given by staff', 'Taken by staff'], admin_grant: ['Given by staff', 'Taken by staff'], admin_take: ['Given by staff', 'Taken by staff'],
+};
+
+/** Where their things came from and went, and who was on the other side. */
+async function history(mine: number, id: number) {
+  const p = await get<Player>(`/admin/players/${id}`);
+  if (mine !== screen) return;
+  main.innerHTML = `${back(id, p.name)}<h1>Item and trade history</h1><p class="dim">${esc(p.name)}. Changes are gathered by the hour and kept 90 days. Recording starts when this goes live, so nothing from before then is here.</p>
+    <input id="q" type="search" aria-label="Search by item" placeholder="Search by item, such as coins">
+    <div id="lines"></div><button id="older" class="wide" hidden>Older</button>`;
+  let older: string | null = null, asked = 0;
+  const load = async (more: boolean) => {
+    const n = ++asked, q = $<HTMLInputElement>('q').value.trim();
+    const d = await get<{ lines: Line[]; older: string | null }>(`/admin/players/${id}/history?${new URLSearchParams({ ...(q ? { item: q } : {}), ...(more && older ? { before: older } : {}) })}`);
+    if (mine !== screen || n !== asked) return;
+    older = d.older;
+    const html = d.lines.map((l) => {
+      const how = HOW[l.reason]?.[l.gain ? 0 : 1] ?? (l.gain ? 'Gained' : 'Used or lost');
+      // a line of another player's, shown here because this one was on the other side of it
+      const what = l.theirs ? `<a href="#player-${l.other?.id ?? 0}">${esc(l.other?.name ?? 'Someone')}</a> ${l.gain ? 'got' : 'gave up'} ${l.qty.toLocaleString('en-GB')} × ${esc(l.name)}` : `${l.gain ? '+' : '−'}${l.qty.toLocaleString('en-GB')} × ${esc(l.name)}`;
+      const who = l.theirs ? `${esc(how)}, with ${esc(p.name)} on the other side` : `${esc(how)}${l.other ? ` · other player: <a href="#player-${l.other.id}">${esc(l.other.name)}</a>` : ''}`;
+      return `<div class="thread"><b>${what}</b><p class="dim">${who} · ${esc(when(l.at))}</p></div>`;
+    }).join('');
+    if (more) $('lines').insertAdjacentHTML('beforeend', html);
+    else $('lines').innerHTML = html || `<p class="dim">${q ? 'Nothing by that name.' : 'Nothing recorded yet.'}</p>`;
+    $('older').hidden = !older;
+  };
+  let wait = 0;
+  $<HTMLInputElement>('q').oninput = () => { clearTimeout(wait); wait = window.setTimeout(() => void load(false).catch((e: unknown) => toast(problem(e), true)), 300); };
+  $('older').onclick = () => void load(true).catch((e: unknown) => toast(problem(e), true));
+  await load(false);
+}
+
+interface Lost { item: string; name: string; then: number; now: number; missing: number; went: { reason: string; qty: number; other: string | null }[] }
+
+/** What they had on an earlier day and no longer have, to put back one thing at a time. */
+async function restore(mine: number, id: number) {
+  const [p, d] = await Promise.all([get<Player>(`/admin/players/${id}`), get<{ days: { day: string; at: string }[] }>(`/admin/players/${id}/backups`)]);
+  if (mine !== screen) return;
+  main.innerHTML = `${back(id, p.name)}<h1>Put things back</h1><p class="dim">${esc(p.name)}. A copy of their things is taken each day and kept for a week. Nothing is overwritten: you give back only what you choose. Skill levels and quests are not part of this.</p>
+    ${d.days.length ? `<label for="day">Compare with</label><select id="day">${d.days.map((x) => `<option value="${x.day}">${esc(when(x.at))}</option>`).join('')}</select><div id="lost"></div>` : '<p class="dim">No copy yet. The first is taken within an hour of this going live.</p>'}`;
+  if (!d.days.length) return;
+  const show = async () => {
+    const day = $<HTMLSelectElement>('day').value;
+    const c = await get<{ lost: Lost[] }>(`/admin/players/${id}/backups/${day}`);
+    if (mine !== screen || day !== $<HTMLSelectElement>('day').value) return;
+    const n = (v: number) => v.toLocaleString('en-GB');
+    $('lost').innerHTML = c.lost.map((l, i) => {
+      const went = l.went.map((w) => `${n(w.qty)} ${(HOW[w.reason]?.[1] ?? 'used or lost').toLowerCase()}${w.other ? ` (${w.other})` : ''}`).join(', ');
+      // anything another player may now be holding would exist twice once it is given back
+      const copies = l.went.some((w) => w.other || ['drop', 'exchange_list', 'trade_offer', 'shop_sell'].includes(w.reason));
+      return `<div class="thread"><b>${esc(l.name)} × ${n(l.missing)}</b><p class="dim">Had ${n(l.then)}, has ${n(l.now)}. ${went ? `Since then: ${esc(went)}.` : 'The history does not say where it went.'}</p>
+        ${copies ? '<p class="err">They gave, sold or dropped some of this. Giving it back may make a second copy.</p>' : ''}<button class="wide" data-back="${i}">Give back ${n(l.missing)}</button></div>`;
+    }).join('') || '<p class="dim">They have everything they had then.</p>';
+    $('lost').querySelectorAll<HTMLButtonElement>('[data-back]').forEach((b) => {
+      const l = c.lost[Number(b.dataset.back)]!;
+      twice(b, 'Tap again to give it back', async () => {
+        try {
+          await send('/admin/restore', { accountId: id, day, item: l.item, qty: l.missing });
+          toast(`Gave back ${l.missing} × ${l.name}.`);
+        } finally {
+          if (mine === screen) await show();
+        }
+      });
+    });
+  };
+  $<HTMLSelectElement>('day').onchange = () => void show().catch((e: unknown) => toast(problem(e), true));
+  await show();
 }
 
 interface Quest { id: string; name: string; tier: string; renown: number; done: boolean; started: boolean; step: number; of: number; byStaff: boolean }
@@ -573,12 +681,14 @@ async function route() {
     }
     $('tabs').hidden = false;
     $('worldtab').hidden = role !== 'admin';
-    const at = tab === 'player' || tab === 'things' || tab === 'quests' ? 'players' : tab;
+    const at = tab === 'player' || tab === 'things' || tab === 'quests' || tab === 'history' || tab === 'restore' ? 'players' : tab;
     const lit = at === 'threads' || at === 'log' || at === 'errands' ? 'more' : at;
     document.querySelectorAll('#tabs a').forEach((a) => (a.getAttribute('href') === `#${lit}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
     if (at !== 'players') main.className = '';
     if (tab === 'things' && role === 'admin') { main.className = ''; await bags(mine, Number(id ?? 0)); }
     else if (tab === 'quests' && role === 'admin') { main.className = ''; await quests(mine, Number(id ?? 0)); }
+    else if (tab === 'history' && role === 'admin') { main.className = ''; await history(mine, Number(id ?? 0)); }
+    else if (tab === 'restore' && role === 'admin') { main.className = ''; await restore(mine, Number(id ?? 0)); }
     else if (at === 'players') await players(mine, Number(id ?? 0));
     else if (at === 'chat') await chat(mine);
     else if (at === 'world' && role === 'admin') await world(mine);
