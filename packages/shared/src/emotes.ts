@@ -45,7 +45,7 @@ export const emoteByCommand = (text: string) => WYRDMERE_EMOTES.find((e) => e.sl
 /** The boss kills, any one of which opens a SAGA_BOSS emote, and the sagas that hold them. */
 export const SANCTUM_BOSSES = ['aurelia', 'vaelen', 'caelor'] as const;
 /** Lights that are worn. A soul wick that is alight counts as well. */
-export const WORN_LIGHTS: readonly string[] = ['festival_lantern'];
+export const WORN_LIGHTS: readonly string[] = ['festival_lantern', 'tallow_lantern'];
 
 /** What is true of a character, as far as emotes care. */
 export interface EmoteFacts {

@@ -2365,14 +2365,14 @@ emotes=makeEmotes({THREE,scene,view:$('view'),panel,net:NET,renderer,glowTex:glo
   online:()=>NET.online,myId:()=>myId,figureOf:emoteFig,
   current:()=>tab,show:()=>{if(tab!=='emotes')tabBefore=tab;showTab('emotes')},back:()=>showTab(tabBefore),title:t=>$('pts').innerHTML=t,
   previewFigure:()=>{const f=figure(lookToFig(myLook||S.look||DEFLOOK));f.hatted=false;return f},lookKey:()=>JSON.stringify(myLook||S.look||DEFLOOK),
-  ownLantern:key=>{const eq=key==='me'?S.eq8:remotes.get(key)?.eq;return eq?.[6]==='festival_lantern'||eq?.[8]==='gloomstone_lantern_torc'},
+  ownLantern:key=>{const eq=key==='me'?S.eq8:remotes.get(key)?.eq;return eq?.[6]==='festival_lantern'||eq?.[6]==='tallow_lantern'||eq?.[8]==='gloomstone_lantern_torc'},
   bareHead:key=>!(key==='me'?S.eq8:remotes.get(key)?.eq)?.[1],
   loudness:key=>{if(key==='me')return 1;const r=remotes.get(key);return r?loud(r.x,r.y)*.6:0},sfxBus:()=>SFX.bus(),
   muted:i=>{const r=remotes.get(i);return !!r&&muted.has(r.name.toLowerCase())},
   low:()=>Q===QT.low,calm:()=>!!calmQuery?.matches,chat:$('chat'),
   blocked:()=>dlg.classList.contains('open')||$('login').classList.contains('open'),
   /* as far as the browser knows, for play with no server: the server has its own records */
-  facts:()=>({level:s=>L(s),renown:deedsUI.renown(),contracts:0,sanctumBoss:false,solsticeDone:false,light:S.eq8[6]==='festival_lantern'||!!fair.state?.wick}),
+  facts:()=>({level:s=>L(s),renown:deedsUI.renown(),contracts:0,sanctumBoss:false,solsticeDone:false,light:S.eq8[6]==='festival_lantern'||S.eq8[6]==='tallow_lantern'||!!fair.state?.wick}),
   fighting:()=>P.act?.type==='fight',
   stopWalking:()=>{P.act=null;P.path=[];P.work=null}});
 function shotPos(kind,id){

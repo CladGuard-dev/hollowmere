@@ -58,6 +58,7 @@ export const ClientPacket = z.discriminatedUnion('t', [
   /** Renown rewards (renown.ts): name this spot home, or take the Elderspire shrine's lamp. */
   z.object({ t: z.literal('renown'), seq, action: z.enum(['home', 'lamp']) }),
   /** At an innkeeper's: a rest, a meal, a hearthstone or a tome (inn.ts). */
+  z.object({ t: z.literal('living'), seq, a: z.enum(['board', 'deliver', 'ride']), to: z.string().regex(/^[A-Za-z]+$/).max(20).optional() }),
   z.object({ t: z.literal('inn'), seq, action: z.enum(['rest', 'minnow', 'pike', 'hearthstone', 'tome']) }),
   z.object({ t: z.literal('taskswap'), seq, slot: z.number().int().min(0).max(2) }),
   /** The Revel Hall: give to the chest, pull the lever, burst a balloon, or take Barnaby's welcome. */
@@ -153,6 +154,10 @@ export const ServerPacket = z.discriminatedUnion('t', [
     /** Whether anything is for sale (test mode), and whether this account pays monthly. */
     pay: z.boolean(), subscribed: z.boolean() }),
   /** A shop the player has opened: its stock as [item, price] pairs and the rate it buys pack items at. */
+  z.object({ t: z.literal('notices'), here: z.string().nullable(), towns: z.array(z.object({ name: z.string(), rush: z.string().optional(), rushMs: z.number().int().optional(), alertMs: z.number().int().optional() })), order: z.object({ item: z.string(), qty: z.number().int(), coins: z.number().int(), done: z.boolean(), have: z.number().int() }).optional() }),
+  z.object({ t: z.literal('exposure'), kind: z.enum(['dark', 'cold', 'mire']).nullable(), shielded: z.boolean() }),
+  z.object({ t: z.literal('stop'), tile: z.number().int(), kind: z.enum(['wagon', 'ferry']), home: z.string(), line: z.string(), leavesMs: z.number().int(), dests: z.array(z.object({ to: z.string(), fare: z.number().int(), why: z.string().nullable() })), booked: z.string().optional() }),
+  z.object({ t: z.literal('ride'), to: z.string().nullable(), kind: z.enum(['wagon', 'ferry']).optional(), leavesMs: z.number().int().optional(), fare: z.number().int().optional(), arrived: z.string().optional() }),
   z.object({ t: z.literal('shop'), shop: z.string(), name: z.string(), stock: z.array(z.tuple([z.string(), z.number().int()])), buyRate: z.number(),
     /** Exchange only, where prices move with each unit: the cost of ten of each stocked item, and what each pack
      *  stack (keyed `item:qty`) would fetch for [one, the whole stack]. */

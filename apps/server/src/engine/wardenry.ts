@@ -264,7 +264,7 @@ export class Wardenry {
       row.done++;
       streak = row.streak;
       // Warden's clothes add a share, with any part of a mark left to chance
-      const due = masterOf(c.master)!.marks * streakMultiplier(row.streak) * (1 + this.gp.perk(d, 'marks') / 100);
+      const due = masterOf(c.master)!.marks * streakMultiplier(row.streak) * (1 + this.gp.perk(d, 'marks') / 100) * this.gp.living.marksFactor(p);
       paid = Math.floor(due) + (due % 1 > 1e-6 && this.rand() < due % 1 ? 1 : 0);
       row.marks += paid;
     }

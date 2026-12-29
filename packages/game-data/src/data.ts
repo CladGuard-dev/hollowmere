@@ -79,6 +79,8 @@ const base: In<typeof Item>[] = [
 
 /** What the short quests' workplaces make, and the baker's loaves. */
 const errandGoods: In<typeof Item>[] = [
+  // light enough for the Deepwild (docs/LIVING_WORLD.md): sold in any general store, or made at an anvil
+  { key: 'tallow_lantern', name: 'Tallow lantern', value: 30, look: { family: 'fair', material: 'lantern', tier: 1, piece: 'offhand' }, equip: { slot: 'offhand', requires: [{ skill: 'defence', level: 1 }] } },
   { key: 'millers_loaf', name: "Miller's loaf", value: 14, heal: 10, look: { family: 'fair', material: 'pie', tier: 1, piece: 'pie' } },
   { key: 'sourdough', name: 'Sourdough', value: 0, heal: 6, tradeable: false, look: { family: 'fair', material: 'pie', tier: 1, piece: 'pie' } },
   { key: 'pickled_cabbage', name: 'Pickled cabbage', value: 16, heal: 9, look: { family: 'misc', material: 'cabbage', tier: 1, piece: 'produce' } },
@@ -242,6 +244,7 @@ export const recipes: In<typeof Recipe>[] = [
   ...WOODS.slice(0, 3).map((w, i) => ({ key: `bench_${w.k}_shafts`, skill: 'fletching' as const, station: 'bench' as const, level: TIER_LEVELS[i]!, xp: Math.round(10 + TIER_LEVELS[i]! * 0.8), inputs: [{ item: `${w.k}_logs`, qty: 1 }], output: { item: `${w.k}_shafts`, qty: 18 }, tool: 'knife' as const })),
   { key: 'spin_linen', skill: 'crafting', station: 'wheel', level: 1, xp: 33, inputs: [{ item: 'linen_thread', qty: 3 }], output: { item: 'linen_cloth', qty: 2 } },
   { key: 'spin_woolweave', skill: 'crafting', station: 'wheel', level: 10, xp: 54, inputs: [{ item: 'woolweave_thread', qty: 3 }], output: { item: 'woolweave_cloth', qty: 2 } },
+  { key: 'forge_tallow_lantern', skill: 'smithing', station: 'anvil', tool: 'hammer', level: 3, xp: 14, inputs: [{ item: 'tin_bar', qty: 1 }, { item: 'tallow', qty: 1 }], output: { item: 'tallow_lantern', qty: 1 } },
   { key: 'crush_tin_arrowheads', skill: 'smithing', station: 'basin', level: 1, xp: 6, inputs: [{ item: 'tin_ore', qty: 1 }], output: { item: 'tin_arrowheads', qty: 15 } },
   { key: 'sow_potato_seed', skill: 'farming', station: 'soil_bed', level: 1, xp: 1, inputs: [{ item: 'potato', qty: 6 }], output: { item: 'potato_seed', qty: 1 } },
   { key: 'sow_cabbage_seed', skill: 'farming', station: 'soil_bed', level: 10, xp: 1, inputs: [{ item: 'cabbage', qty: 6 }], output: { item: 'cabbage_seed', qty: 1 } },
@@ -331,7 +334,7 @@ export const taskTemplates: In<typeof TaskTemplate>[] = [
 
 export const shops: In<typeof Shop>[] = [
   { key: 'general_store', name: 'General store', buyRate: BALANCE.storeBuyRate, stock: [
-    { item: 'tinderbox', price: 5 }, { item: 'small_net', price: 10 }, { item: 'fishing_rod', price: 40 }, { item: 'hammer', price: 15 },
+    { item: 'tinderbox', price: 5 }, { item: 'tallow_lantern', price: 60 }, { item: 'small_net', price: 10 }, { item: 'fishing_rod', price: 40 }, { item: 'hammer', price: 15 },
     { item: 'fletching_knife', price: 15 }, { item: 'needle', price: 12 }, { item: 'tallow', price: 8 }, { item: 'tin_axe', price: 30 }, { item: 'tin_pickaxe', price: 30 }, { item: 'tin_harpoon', price: 40 },
     { item: 'chisel', price: 12 }, { item: 'neck_mould', price: 15 }, { item: 'ring_mould', price: 15 }, { item: 'worn_wayfarer_cloak', price: 40 }, { item: 'tongs', price: 15 }, { item: 'sickle', price: 15 }, { item: 'minnow', price: 8 }, { item: 'pike', price: 28 },
     { item: 'tin_shortsword', price: 60 }, { item: 'tin_dagger', price: 40 }, { item: 'ash_shortbow', price: 60 }, { item: 'ash_staff', price: 60 },

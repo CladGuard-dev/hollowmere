@@ -14,6 +14,7 @@ export * from './warded.js';
 export * from './sanctum.js';
 export * from './beasts.js';
 export * from './palehythe.js';
+export * from './living.js';
 import { SANCTUM_SPAWNS } from './sanctum.js';
 import { PALEHYTHE, PALEHYTHE_LAIRS, inPalehythe, planPalehythe, type PalehytheCreature } from './palehythe.js';
 import { hallOf, inHall } from './hall.js';
