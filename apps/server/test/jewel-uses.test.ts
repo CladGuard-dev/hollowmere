@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { JEWEL_USES, loadGameData, partUsed, usesLeft } from '@hollowmere/game-data';
 import { INVENTORY_SLOTS, BALANCE, RUN_ENERGY_MAX, xpForLevel, type ClientPacket, type ServerPacket } from '@hollowmere/shared';
@@ -154,6 +154,27 @@ describe('jewellery with limited uses', () => {
     expect([pl.has('black_steel_torc'), pl.has('black_steel_torc~0'), pl.has('blacksteel_bar')]).toEqual([1, 0, 0]);
     expect(partUsed('black_steel_torc')).toBe(false);
     expect(usesLeft('black_steel_torc')).toBe(150);
+  });
+  it('always uses up the dull piece, even when the materials are spared', async () => {
+    const f = besideObject((t) => t === 'furnace');
+    const pl = await enter(await makeCharacter(99), f.stand);
+    await items.mutate(pl.c.id, (k) => { k.equipment[RING] = { item: 'tinkers_thimble_ring', qty: 1 }; }).then((r) => { pl.d.inv = r.state; });
+    await pl.carry([['black_steel_torc~0', 1], ['blacksteel_bar', 1], ['chisel', 1]]);
+    roll = 0;
+    await pl.send({ t: 'make', recipe: 'recharge_black_steel_torc', qty: 1 });
+    await run(8);
+    expect([pl.has('black_steel_torc'), pl.has('black_steel_torc~0'), pl.has('blacksteel_bar')]).toEqual([1, 0, 1]);
+  });
+  it('always uses up gear that goes into making other gear', async () => {
+    const f = besideObject((t) => t === 'altar');
+    const pl = await enter(await makeCharacter(99), f.stand);
+    const r = data.recipes.find((x) => x.key === 'socket_ash_staff_fire')!;
+    await pl.carry([['ash_staff', 1], ['fire_orb', 1]]);
+    vi.spyOn(gp as unknown as { keeps: () => boolean }, 'keeps').mockReturnValue(true);
+    vi.spyOn(gp as unknown as { makeable: () => unknown }, 'makeable').mockReturnValue(r);
+    await pl.send({ t: 'make', recipe: r.key, qty: 1 });
+    await run(8);
+    expect([pl.has('ash_staff_fire'), pl.has('ash_staff'), pl.has('fire_orb')]).toEqual([1, 0, 1]);
   });
   it('will not buy a part-used piece', () => {
     const c = L.emptyContainers();
