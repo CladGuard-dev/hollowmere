@@ -1,0 +1,8 @@
+# Wyrdmere — everyone is welcome to crawl the public site.
+# The game itself (/play) and account/admin screens hold nothing a search
+# engine can usefully index beyond their descriptions, so they stay open too;
+# nothing here is behind a login wall for crawlers.
+User-agent: *
+Allow: /
+
+Sitemap: https://wyrdmere.co.uk/sitemap.xml

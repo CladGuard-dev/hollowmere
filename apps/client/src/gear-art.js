@@ -81,7 +81,12 @@ const P = (g, pts, fill, stroke = OL) => {
 };
 /** Draws the icon for a gear item into a 32×32 context. */
 export function drawGearIcon(g, it) {
-  const look = it.look, m = matOf(look), C = m.colour, T = m.trim ?? shade(C, 1.35), D = shade(C, 0.7);
+  // An item without a gear look has no gear icon to draw. Without this guard the code
+  // below dereferences look.piece / look.family on undefined and throws — the crash the
+  // daily report records in the icons script (TypeError reading 'fam').
+  const look = it?.look;
+  if (!look) return;
+  const m = matOf(look), C = m.colour, T = m.trim ?? shade(C, 1.35), D = shade(C, 0.7);
   g.lineJoin = 'round';
   g.lineWidth = 1.6;
   const piece = look.piece, heavy = look.heavy;
