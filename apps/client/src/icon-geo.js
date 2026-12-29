@@ -238,14 +238,14 @@ function thrown(piece, tier) {
   g.dispose();
   return frame(Q, [16, 8, -45]);
 }
-function ranged(piece, tier) {
+function ranged(piece, tier, great) {
   const Q = soup();
   if (piece === 'crossbow') {
-    Q.add(rangedGeo(piece, tier)); // cached by the game: not ours to dispose
+    Q.add(rangedGeo(piece, tier, great)); // cached by the game: not ours to dispose
     return frame(Q, [0, 68, 136]);
   }
   const stout = piece === 'shortbow';
-  Q.add(rangedGeo(piece, tier), (x, y, z) => [x * (stout ? 3 : 2.9), y, z * (stout ? 1.75 : 1.4)]);
+  Q.add(rangedGeo(piece, tier, great), (x, y, z) => [x * (stout ? 3 : 2.9), y, z * (stout ? 1.75 : 1.4)]);
   return frame(Q, [64, 4, -45], 1, stout ? 0.83 : 1);
 }
 function staff(piece, tier) {
@@ -926,7 +926,7 @@ export function iconModel(key, def) {
     if (family === 'magic') return magicIcon(piece, look.material);
     if (family === 'whip') return piece === 'component' ? whipPart(look.material) : whip(look.material);
     if (family === 'metal' && MELEE_PIECES.includes(piece)) return melee(piece, tier);
-    if (family === 'wood' && RANGED_PIECES.includes(piece)) return ranged(piece, tier);
+    if (family === 'wood' && RANGED_PIECES.includes(piece)) return ranged(piece, tier, look.great);
     if (family === 'wood' && piece === 'rod') return tierRod(tier);
     if (family === 'wood' && piece.startsWith('staff')) return staff(piece, tier);
     if (piece === 'arrows' || piece === 'bolts' || piece === 'arrowheads') return ammo(piece, tier);

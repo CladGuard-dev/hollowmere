@@ -277,7 +277,17 @@ export function thrownGeo(piece, tier) {
   const k = THROWN_SIZE[piece];
   if (!k) return null;
   const t = Math.max(1, Math.min(8, tier || 1)), P = pack([0, 0, 0], 0.07);
-  SWORD[t](P, metalOf(t), k);
+  // the Cinder-edge burns where the other fine blades shine cold
+  const m = piece === 'knife_fine' ? { ...metalOf(t), plate: 0x2a1d1a, patch: 0x4a2a20, edge: 0xd8702a, glow: 0xff6a1e } : metalOf(t);
+  SWORD[t](P, m, k);
+  // a dart is flighted, where a knife is not; the finer ones wear long vanes (pale for the Gale-feather)
+  if (piece.startsWith('dart')) {
+    const fine = piece === 'dart_fine', long = fine ? 0.11 : 0.06, wide = fine ? 0.06 : 0.035, col = !fine ? 0x7a2a22 : t === 6 ? 0xcfc8b4 : 0x3a6ea8;
+    for (let i = 0; i < 3; i++) {
+      const at = i / 3 * Math.PI * 2, x = Math.sin(at), z = Math.cos(at), y = -k.grip;
+      for (const [a, b, c] of [[0, 1, 2], [0, 2, 1]].map((o) => o.map((n) => [[x * 0.006, y + 0.01, z * 0.006], [x * wide, y - long * 0.7, z * wide], [x * 0.006, y - long * 0.35, z * 0.006]][n]))) P.tri(a, b, c, col, [0.8, 0, 0.1]);
+    }
+  }
   return P.build();
 }
 /** The Scraper's knife: a long hooked flaying blade, far broader than any dagger, on a wrapped two-grip haft. */

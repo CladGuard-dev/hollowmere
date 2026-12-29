@@ -360,18 +360,18 @@ for (const v of [
 
 // The three great bows. Each needs one part that only the hardest creatures carry, as the whips do.
 export const GREAT_BOWS = [
-  { key: 'gale_string_longbow', name: 'Gale-String Longbow', piece: 'longbow', level: 60, step: 7, acc: 1.15, str: 1.25, speed: 4, range: 9, two: true, value: 14000,
-    part: null, make: { skill: 'fletching', station: 'pack', tool: 'knife', level: 55, xp: 1800, inputs: [['ghostwood_logs', 8], ['goldplate_bar', 2], ['gale_shard', 6], ['sigil_blank', 2]] } },
-  { key: 'cinder_coil_crossbow', name: 'Cinder-Coil Crossbow', piece: 'crossbow', level: 75, step: 8, acc: 1.2, str: 1.35, speed: 5, range: 7, two: false, value: 45000,
-    part: { key: 'molten_crank', name: 'Molten crank', value: 30000 }, make: { skill: 'smithing', station: 'anvil', tool: 'hammer', level: 70, xp: 4000, inputs: [['gloomstone_bar', 8], ['starwood_logs', 4], ['ember_shard', 8]] } },
-  { key: 'aether_vane_arbalest', name: 'Aether-Vane Arbalest', piece: 'crossbow', level: 90, step: 9, acc: 1.3, str: 1.6, speed: 5, range: 9, two: true, value: 150000,
-    part: { key: 'sanctum_tension_core', name: 'Sanctum tension core', value: 90000 }, make: { skill: 'fletching', station: 'pack', tool: 'knife', level: 82, xp: 8000, inputs: [['celestial_logs', 8], ['voidalloy_bar', 6], ['astral_shard', 6]] } },
+  { key: 'gale_string_longbow', name: 'Gale-String Longbow', piece: 'longbow', great: 'gale', level: 60, step: 7, acc: 1.15, str: 1.25, speed: 4, range: 9, two: true, value: 14000,
+    part: null, make: { deed: 'T24', skill: 'fletching', station: 'pack', tool: 'knife', level: 55, xp: 1800, inputs: [['ghostwood_logs', 8], ['goldplate_bar', 2], ['gale_shard', 6], ['sigil_blank', 2]] } },
+  { key: 'cinder_coil_crossbow', name: 'Cinder-Coil Crossbow', piece: 'crossbow', great: 'cinder', level: 75, step: 8, acc: 1.2, str: 1.35, speed: 5, range: 7, two: false, value: 45000,
+    part: { key: 'molten_crank', name: 'Molten crank', value: 30000 }, make: { deed: 'S10', skill: 'smithing', station: 'anvil', tool: 'hammer', level: 70, xp: 4000, inputs: [['gloomstone_bar', 8], ['starwood_logs', 4], ['ember_shard', 8]] } },
+  { key: 'aether_vane_arbalest', name: 'Aether-Vane Arbalest', piece: 'crossbow', great: 'aether', level: 90, step: 9, acc: 1.3, str: 1.6, speed: 5, range: 9, two: true, value: 150000,
+    part: { key: 'sanctum_tension_core', name: 'Sanctum tension core', value: 90000 }, make: { deed: 'S08', also: 'S18', skill: 'fletching', station: 'pack', tool: 'knife', level: 82, xp: 8000, inputs: [['celestial_logs', 8], ['voidalloy_bar', 6], ['astral_shard', 6]] } },
 ] as const;
 for (const b of GREAT_BOWS) {
   const tier = Math.min(8, b.step);
   items.push({
     key: b.key, name: b.name, value: b.value,
-    look: { family: 'wood', material: WOODS[tier - 1]!.k, tier, piece: b.piece },
+    look: { family: 'wood', material: WOODS[tier - 1]!.k, tier, piece: b.piece, great: b.great },
     equip: { slot: 'weapon', style: 'ranged', requires: [{ skill: 'ranged', level: b.level }], rangedAccuracy: st(BASELINE.shortbow.rangedAccuracy * b.acc, b.step), rangedStrength: st(BASELINE.shortbow.rangedStrength * b.str, b.step), range: b.range, speedTicks: b.speed, weaponType: b.piece, twoHanded: b.two },
   });
   const { inputs, ...make } = b.make;

@@ -348,7 +348,7 @@ export class Combat {
       if (type === 'knife' || type === 'dart') {
         const held = d.inv.equipment[0]!.item;
         const left = d.inv.inventory.some((s) => s?.item === held);
-        return { ...base, style: 'ranged', range: w!.range, skill: 'ranged', accuracy: lv('ranged') + boost('arcane') + boost('accuracy') + this.bonus(p.id, 'rangedAccuracy'), maxHit: weaponHit(maxHit(lv('ranged') + boost('arcane'), round2(this.bonus(p.id, 'rangedStrength'))), type, base.speed), shot: 'bolt', needsAmmo: 'thrown', ...(left ? { ammoItem: held } : {}) };
+        return { ...base, element: this.gp.magic?.dipElement(p.id, held), style: 'ranged', range: w!.range, skill: 'ranged', accuracy: lv('ranged') + boost('arcane') + boost('accuracy') + this.bonus(p.id, 'rangedAccuracy'), maxHit: weaponHit(maxHit(lv('ranged') + boost('arcane'), round2(this.bonus(p.id, 'rangedStrength'))), type, base.speed), shot: 'bolt', needsAmmo: 'thrown', ...(left ? { ammoItem: held } : {}) };
       }
       const need = type === 'crossbow' ? 'bolt' : 'arrow';
       let ammoItem: string | undefined;
@@ -357,7 +357,7 @@ export class Combat {
         const a = s ? this.game.itemMap.get(s.item)?.ammo : undefined;
         if (a && a.kind === need && a.level <= this.gp.reach(d, 'ranged') && a.rangedStrength >= ammoStr) { ammoItem = s!.item; ammoStr = a.rangedStrength; }
       }
-      return { ...base, style: 'ranged', range: w!.range, skill: 'ranged', accuracy: lv('ranged') + boost('arcane') + boost('accuracy') + this.bonus(p.id, 'rangedAccuracy'), maxHit: weaponHit(maxHit(lv('ranged') + boost('arcane'), round2(this.bonus(p.id, 'rangedStrength') + Math.max(0, ammoStr))), type, base.speed), shot: need, needsAmmo: need, ...(ammoItem ? { ammoItem } : {}) };
+      return { ...base, element: this.gp.magic?.dipElement(p.id, d.inv.equipment[0]!.item), style: 'ranged', range: w!.range, skill: 'ranged', accuracy: lv('ranged') + boost('arcane') + boost('accuracy') + this.bonus(p.id, 'rangedAccuracy'), maxHit: weaponHit(maxHit(lv('ranged') + boost('arcane'), round2(this.bonus(p.id, 'rangedStrength') + Math.max(0, ammoStr))), type, base.speed), shot: need, needsAmmo: need, ...(ammoItem ? { ammoItem } : {}) };
     }
     if (kind === 'magic') return { ...base, style: 'magic', range: w!.range, skill: 'magic', accuracy: lv('magic') + boost('arcane') + this.bonus(p.id, 'magicAccuracy'), maxHit: Math.round(maxHit(lv('magic') + boost('arcane'), this.bonus(p.id, 'magicDamage')) * Math.max(w!.element === 'fire' ? this.gp.fair?.fireBoost(p.id) ?? 1 : 1, this.gp.magic?.vialBoost(p.id, w!.element) ?? 1)), element: w!.element, shot: w!.element ?? 'magic' };
     /* a tube of wrapping paper hurts nobody */
@@ -417,7 +417,8 @@ export class Combat {
     m.hp -= dmg;
     m.damage.set(p.id, (m.damage.get(p.id) ?? 0) + dmg);
     this.hits.push([0, m.id, dmg, m.hp, m.x, m.y]);
-    void this.gp.awardXp(p, d, f.style, combatXp(dmg));
+    // what the weapon in the hand trains: a bow's special is Ranged, whatever melee style is set
+    void this.gp.awardXp(p, d, this.profile(p, f.style).skill, combatXp(dmg));
     void this.gp.awardXp(p, d, 'hitpoints', hitpointsXp(dmg));
     if (m.hp <= 0) return this.kill(m);
     // the last quarter of a boss: quicker, harder, and its warned blows come sooner
@@ -663,10 +664,12 @@ export class Combat {
     m.swung = 0;
     const tiles: [number, number][] = [];
     if (lane) {
-      // from the creature, through its target and on past them
-      const far = this.cheb(m.x, m.y, p.x, p.y) + LANE;
-      for (let i = 1; i <= far; i++) if (this.world.passable(m.x + dx * i, m.y + dy * i)) tiles.push([m.x + dx * i, m.y + dy * i]);
-      if (!tiles.some(([x, y]) => x === p.x && y === p.y)) tiles.push([p.x, p.y]);
+      // one unbroken line from under the creature, through its target and on past them, at whatever angle they stand
+      const near = this.cheb(m.x, m.y, p.x, p.y), sx = (p.x - m.x) / near, sy = (p.y - m.y) / near;
+      for (let i = 0; i <= near + LANE; i++) {
+        const x = Math.round(m.x + sx * i), y = Math.round(m.y + sy * i);
+        if (i === 0 || this.world.passable(x, y)) tiles.push([x, y]);
+      }
     } else for (let y = p.y - r; y <= p.y + r; y++) for (let x = p.x - r; x <= p.x + r; x++) if (this.world.passable(x, y)) tiles.push([x, y]);
     m.warned = { id: p.id, tiles, wide };
     m.timer = ticks;

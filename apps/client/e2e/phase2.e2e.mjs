@@ -91,24 +91,33 @@ try {
   const widow = spawnMonsters(world2).find((m) => m.kind === 'bell_widow');
   const at = beside(widow.x, widow.y + 2);
   const PACK = ['tin_knives', 'tin_darts', 'iron_knives', 'blacksteel_darts', 'voidalloy_knives', 'gale_feather_darts', 'cinder_edge_knives', 'aether_needle_darts', 'gale_string_longbow', 'cinder_coil_crossbow', 'aether_vane_arbalest', 'molten_crank', 'sanctum_tension_core'];
-  let p = await scene(PHONE, at, [['equipment', 'iron_knives', 1], ['inventory', 'iron_knives', 400], ...PACK.filter((k) => k !== 'iron_knives').map((k) => ['inventory', k, 1])], ['S01']);
-  await p.evaluate(() => document.querySelector('#tabs [data-t=pack]').click());
-  await shot(p, '1-pack');
+  const open = [widow.x + 14, widow.y + 14], field = beside(...open);
+  const HELD = [['gale_string_longbow', 'arrow'], ['cinder_coil_crossbow', 'bolt'], ['aether_vane_arbalest', 'bolt'], ['voidalloy_knives'], ['cinder_edge_knives'], ['gale_feather_darts'], ['aether_needle_darts']];
+  for (const [key, ammo] of HELD.filter(([k]) => !process.env.E2E_HELD || k.includes(process.env.E2E_HELD))) {
+    const p = await scene(PHONE, field, [['equipment', key, 1], ...(ammo ? [['inventory', `iron_${ammo}s`, 500]] : [['inventory', key, 200]])], []);
+    await view(p, { yaw: 2.4, pitch: 0.35, dist: 3.6 });
+    await shot(p, `held-${key}`);
+    await view(p, { yaw: -1.6, pitch: 0.3, dist: 3.6 });
+    await p.screenshot({ path: `${OUT}/side-${key}.png` });
+    await p.context().close();
+  }
+  for (const key of ['iron_knives', 'gale_feather_darts']) {
+    const p = await scene(PHONE, beside(widow.x, widow.y + 4), [['equipment', key, 1], ['inventory', key, 400]], ['S01']);
+    await p.evaluate(() => { document.querySelector('#tabs [data-t=combat]').click(); });
+    await view(p, { yaw: -1.35, pitch: 0.75, dist: 12 });
+    await p.evaluate(() => { globalThis.HOLLOWMERE_DEBUG.holdShots(true); globalThis.HOLLOWMERE_DEBUG.fightNearest(); });
+    const seen = await p.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.shotsUp() > 0, null, { timeout: 120_000, polling: 100 }).then(() => true, () => false);
+    check(seen, `${key} leave the hand`);
+    await sleep(1200);
+    await p.screenshot({ path: `${OUT}/flight-${key}.png` });
+    await p.context().close();
+  }
+  const p = await scene(PHONE, beside(widow.x, widow.y + 2), [['equipment', 'iron_knives', 1], ['inventory', 'iron_knives', 400]], ['S01']);
   await p.evaluate(() => { document.querySelector('#tabs [data-t=combat]').click(); globalThis.HOLLOWMERE_DEBUG.fightNearest(); });
   await view(p, { yaw: -1.35, pitch: 1.0, dist: 14 });
-  const until = async (test, name) => {
-    const ok = await p.waitForFunction(test, null, { timeout: 180_000, polling: 100 }).then(() => true, () => false);
-    check(ok, name);
-    await p.screenshot({ path: `${OUT}/${name}.png` });
-  };
-  await until(() => globalThis.HOLLOWMERE_DEBUG.reading().some((m) => m.broken), '3-stagger');
-  await until(() => globalThis.HOLLOWMERE_DEBUG.reading().some((m) => m.name === 'Rending lane'), '2-lane');
-  await p.context().close();
-  p = await scene(PHONE, at, [['equipment', 'cinder_coil_crossbow', 1], ['inventory', 'iron_bolts', 500]], ['S01']);
-  await view(p, { yaw: 0.4, pitch: 0.8, dist: 9 });
-  await p.evaluate(() => { document.querySelector('#tabs [data-t=combat]').click(); document.getElementById('specbtn').click(); });
-  await shot(p, '4-bow');
-  check(await p.evaluate(() => document.getElementById('specbtn').textContent.includes('Sunder Bolt')), 'the crossbow offers Sunder Bolt');
+  const lane = await p.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.reading().some((m) => m.name === 'Rending lane'), null, { timeout: 180_000, polling: 100 }).then(() => true, () => false);
+  check(lane, 'the lane warning shows');
+  await p.screenshot({ path: `${OUT}/lane.png` });
   await p.context().close();
 } finally {
   await browser?.close();

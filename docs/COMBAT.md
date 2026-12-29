@@ -22,5 +22,8 @@ the pack; a throw spends one from the pack two times in five.
 
 **Great bows.** Gale-String Longbow (60), Cinder-Coil Crossbow (75, one-handed, needs a Molten crank from gloomdrake
 hatchlings) and Aether-Vane Arbalest (90, needs a tension core from the Sanctum's guardians; every fourth bolt burns a
-shard from the pack). Specials: Pinning Volley, Sunder Bolt, Tempest Lance. Not built from the spec: dipping thrown
-weapons in Leyline vials, the quest locks on making them, and their own bow models (they use their tier's bow shape).
+shard from the pack). Specials: Pinning Volley, Sunder Bolt, Tempest Lance. Each has its own look. Making them takes a finished quest: the longbow The Raptor's Eyrie, the crossbow The Cinderlea
+Molten Core, the arbalest both the Storm Blade and Secrets of the Elderspire.
+
+**Vials.** A Leyline vial coats a bundle of 50 knives or darts (any element) or 50 bolts for the Cinder-Coil (fire or
+earth) for ten minutes: the hit counts as that element, so it bites a weakness and breaks stagger faster.

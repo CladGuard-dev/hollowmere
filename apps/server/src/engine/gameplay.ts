@@ -2688,7 +2688,7 @@ export class Gameplay {
       const why = this.shut(d, works);
       if (why) return this.say(p, why, 'bad'), null;
     }
-    if (r.deed && !d.deeds.get(r.deed)?.done) return this.say(p, `Only someone who has finished "${this.game.deedMap.get(r.deed)?.name}" knows how to make that.`, 'bad'), null;
+    for (const deed of [r.deed, r.also]) if (deed && !d.deeds.get(deed)?.done) return this.say(p, `Only someone who has finished "${this.game.deedMap.get(deed)?.name}" knows how to make that.`, 'bad'), null;
     if (r.station === 'anvil' && this.nearbyObject(p, 'anvil') === null && !(this.has(d, 'field_anvil') && this.byFire(p)) && !this.standIn(p, d, 'anvil')) return this.say(p, 'You need to be next to an anvil.', 'bad'), null;
     if (r.station === 'furnace' && this.nearbyObject(p, 'furnace') === null) return this.say(p, 'You need to be at a furnace.', 'bad'), null;
     if (r.station === 'altar' && this.nearbyObject(p, 'altar') === null) return this.say(p, 'You need to be at an arcane altar.', 'bad'), null;

@@ -62,6 +62,7 @@ import { makeMagicUI } from './magic-ui.js';
 import { townProps } from './models/townprops.js';
 import { paints, painter, mute } from './models/paint.js';
 import { weaponGeo, shieldPreview } from './models/gear/index.js';
+import { thrownGeo } from './models/gear/melee.js';
 import { shotGeo } from './models/gear/ranged.js';
 import { rangedEquip, carryRanged, poseShot, muzzle } from './models/gear/bowpose.js';
 import { Whip, poseWhip, CRACK } from './models/gear/whippose.js';
@@ -664,8 +665,7 @@ function render(){hud();magicUI?.refresh();$('ptn').textContent=TABN[tab];
     const mainLv=w.style==='ranged'?L('ranged'):w.style==='magic'?L('magic'):L('strength');
     const rows=[['Max hit',Math.round((1+Math.floor((mainLv+w.str)/4))*(w.scale||1))],['Accuracy bonus','+'+showStat(w.acc)],['Strength bonus','+'+showStat(w.str)],['Ranged accuracy','+'+showStat(tot.rangedAccuracy)],['Ranged strength','+'+showStat(tot.rangedStrength)],['Magic accuracy','+'+showStat(tot.magicAccuracy)],['Magic damage','+'+showStat(tot.magicDamage)],['Defence bonus','+'+showStat(tot.defence)],['Magic defence','+'+showStat(tot.magicDefence)],['Attack speed',`${w.spd} ticks (${(w.spd*.6).toFixed(1)}s)`],['Range',w.range>1?w.range+' tiles':'Adjacent'],['Special',specialName(S.eq.w)??(w.element?`${w.element[0].toUpperCase()+w.element.slice(1)} element`:w.crit?'5% critical hits':w.pierce?`Ignores ${Math.round(w.pierce*100)}% defence`:w.two?'Two-handed':'None')]];
     panel.innerHTML=`<div class="li"><img src="${S.eq.w?icon(S.eq.w):icon('coins')}" alt="" style="${S.eq.w?'':'opacity:0'}"><span><b>${esc(wn)}</b><br><small class="muted">${esc(info)}</small></span></div>
-      <h3 style="margin:12px 0 4px;color:var(--ink2)">Training style</h3><div class="row">${[['attack','Accurate','Attack XP'],['strength','Aggressive','Strength XP'],['defence','Defensive','Defence XP']].map(([s,n,d])=>`<button data-s="${s}" class="${S.style===s?'sel':''}" style="flex:1;min-width:90px"><b>${n}</b><br><small>${d}</small></button>`).join('')}</div>
-      ${w.style!=='melee'?`<p class="muted">${styleName} weapons train ${styleName} and Hitpoints.</p>`:''}
+      <h3 style="margin:12px 0 4px;color:var(--ink2)">Training style</h3>${w.style!=='melee'?`<div class="li"><span><b>${styleName} XP</b><br><small class="muted">A ${w.style==='ranged'?'ranged':'magic'} weapon trains ${styleName} and Hitpoints. The choice of style is for melee weapons.</small></span></div>`:`<div class="row">${[['attack','Accurate','Attack XP'],['strength','Aggressive','Strength XP'],['defence','Defensive','Defence XP']].map(([s,n,d])=>`<button data-s="${s}" class="${S.style===s?'sel':''}" style="flex:1;min-width:90px"><b>${n}</b><br><small>${d}</small></button>`).join('')}</div>`}
       <div class="list" style="margin-top:8px">${rows.map(([a,b])=>`<div class="li"><span>${a}</span><b>${b}</b></div>`).join('')}</div>
       <p class="muted">Hitpoints always gain a share of combat XP. Combat level ${cmb()}.</p>`;
     panel.querySelector('.li').after(specUI.el); /* under the weapon, above the training style */
@@ -787,7 +787,7 @@ function wareText(k,gd){const out=[];if(gd.note)out.push(gd.note);
   if(gd.feed)out.push(`Gives your mount ${gd.feed} stamina.`);
   if(gd.calm)out.push(`Used up with a tether throw: +${Math.round(gd.calm*100)}% to tame.`);
   if(gd.treat)out.push(`Fed to your companion: ${gd.treat} Companion XP.`);
-  const r=GD.recipes.find(r=>r.deed&&r.output?.item===k);if(r)out.push(`Making it takes the saga ${GD.deedMap.get(r.deed).name}.`);
+  const r=GD.recipes.find(r=>r.deed&&r.output?.item===k);if(r)out.push(`Making it takes ${[r.deed,r.also].filter(Boolean).map(i=>GD.deedMap.get(i).name).join(' and ')} finished.`);
   return out}
 function examine(s){const d=ensureItem(s.id),gd=d.gd;
   if(s.id==='coins')return`${s.n.toLocaleString()} coins.`;
@@ -2346,6 +2346,7 @@ const motes=new THREE.Points(new THREE.BufferGeometry(),new THREE.PointsMaterial
 
 /* Projectiles from the server's shots packet. */
 const projectiles=[],spells=makeSpells(scene);
+let holdShots=false; /* pictures only: a shot is held half way */
 /* ---------- emotes (emotes/) ---------- */
 let tabBefore='pack';
 const emoteFig=key=>key==='me'?pl:remotes.get(key)?.f;
@@ -2413,8 +2414,9 @@ function spawnShot(fromKind,fromId,toKind,toId,look){
   const g=new THREE.Group();
   const from=new THREE.Vector3(a.x+.5,gh(a.x,a.y)+a.h,a.y+.5);
   /* an archer's shot leaves from the bow itself and wears its tier */
-  const missile=look==='arrow'||look==='bolt';let tier=1;
+  const missile=look==='arrow'||look==='bolt';let tier=1,blade=null;
   if(missile&&fromKind===1){const eq=fromId===myId?S.eq8:remotes.get(fromId)?.eq,held=eq?.[0]&&ensureItem(eq[0]).look;
+    if(held?.family==='metal')blade=thrownGeo(held.piece,held.tier); /* a knife or dart is what flies */
     if(held?.family==='wood'){tier=held.tier||1;const m=muzzle([0,0,0],held.piece,Math.atan2(b.x-a.x,b.y-a.y));from.set(a.x+.5+m[0],gh(a.x,a.y)+m[1],a.y+.5+m[2])}}
   const to=hitPoint(a,b,new THREE.Vector3());
   const timing=strikeTiming(fromKind,fromId,toKind,toId);
@@ -2422,14 +2424,16 @@ function spawnShot(fromKind,fromId,toKind,toId,look){
   if(!missile){ /* a spell leaves the head of the caster's staff as the thrust lands */
     const f=fromKind===1?(fromId===myId?pl:remotes.get(fromId)?.f):null,staff=f?.weapon?.userData.staff?f.weapon:null;
     spells.cast(look,from,to,performance.now(),staff?timing.release||0:0,staff,timing.flight);return}
-  g.add(new THREE.Mesh(shotGeo(look,tier),modelMat())); /* shared geometry: never disposed */
-  g.position.copy(from);g.lookAt(to);scene.add(g);
-  projectiles.push({g,from,to,t0:performance.now(),dur:timing.flight||flightMs(a,b),look});
+  const m=new THREE.Mesh(blade||shotGeo(look,tier),modelMat()); /* shared geometry: never disposed (a thrown blade's is made per throw) */
+  if(blade){m.rotation.x=Math.PI/2;m.scale.setScalar(1.5)}
+  g.add(m);g.position.copy(from);g.lookAt(to);scene.add(g);
+  projectiles.push({g,from,to,t0:performance.now(),dur:timing.flight||flightMs(a,b),look,blade:blade?m:null,tumble:blade&&/^knife/.test(ensureItem((fromId===myId?S.eq8:remotes.get(fromId).eq)[0]).look.piece)});
 }
 function updateProjectiles(now){
   spells.update(now);
-  for(let i=projectiles.length-1;i>=0;i--){const p=projectiles[i],k=(now-p.t0)/p.dur;
-    if(k>=1){scene.remove(p.g);projectiles.splice(i,1);continue}
+  for(let i=projectiles.length-1;i>=0;i--){const p=projectiles[i],k=holdShots&&now-p.t0>0?.55:(now-p.t0)/p.dur;
+    if(k>=1){scene.remove(p.g);p.blade?.geometry.dispose();projectiles.splice(i,1);continue}
+    if(p.tumble)p.blade.rotation.x=Math.PI/2+k*Math.PI*4; /* a knife turns over as it goes */
     p.g.position.lerpVectors(p.from,p.to,k);
     p.g.position.y+=Math.sin(k*Math.PI)*(p.look==='arrow'||p.look==='bolt'?.18:.32);
     if(p.look!=='arrow'&&p.look!=='bolt')p.g.scale.setScalar(1+Math.sin(now/45)*.16);
@@ -2915,7 +2919,7 @@ globalThis.HOLLOWMERE_DEBUG={emotes:()=>emotes.state(),holdEmote:t=>emotes.hold(
   speak:(k,home)=>{const m=npcPos(k,home);if(m)interact(m[0],m[1],m[2])},npcAt:(k,home)=>npcPos(k,home)?.slice(0,2),pin:()=>deedPin,inspect:name=>{const r=[...remotes.values()].find(r=>r.name===name);if(r)inspect(r)},walkTo:(x,y)=>walkTo(x,y),deepwildY:()=>WG.deepwildY,pos:()=>[P.x,P.y],online:()=>NET.online,hp:()=>S.hp,mons:()=>mons.map(m=>({k:m.k,x:m.x,y:m.y,hp:m.hp,srv:m.srv||0,dead:m.dead})),attackNearest:k=>{let b=null,bd=1e9;for(const m of mons)if(m.k===k&&m.srv&&!m.dead){const d=Math.max(Math.abs(m.x-P.x),Math.abs(m.y-P.y));if(d<bd){bd=d;b=m}}if(b)doMon(b);return b?b.srv:0},inv:()=>S.inv.filter(Boolean).map(x=>x.id+'x'+x.n),xp:k=>S.sk[k],icon:k=>icon(k),eq8:()=>[...S.eq8],skills:()=>SK.map(s=>s[0]),
   /* rings outward, a few hundred paces at most */
   nearest:t=>{let best=-1,bd=1e9;for(let r=0;r<=Math.min(bd,400);r++)for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i+=Math.abs(j)===r?1:2*r||1){const x=P.x+i,y=P.y+j;if(!inb(x,y))continue;const o=obj[id(x,y)];if(o&&o.t===t&&(!o.k||o.k==='ash'||o.k==='oak'||t!=='tree')){const d=Math.abs(i)+Math.abs(j);if(d<bd){bd=d;best=id(x,y)}}}return best},
-  magic:()=>magicUI.state,foe:()=>[...srvMons.values()].filter(m=>!m.dead).sort((a,b)=>Math.hypot(a.x-P.x,a.y-P.y)-Math.hypot(b.x-P.x,b.y-P.y))[0]?.srv,revel:()=>revel.debug(),fair:()=>fair.debug(),fairNet:(a,o)=>NET.fair(a,o),fairJournal:()=>fair.journal(),use:i=>interact(i%W,(i/W)|0,obj[i]),warnings:()=>warnings.count(),reading:()=>mons.filter(m=>!m.dead&&(m.cast||m.poise)).map(m=>({k:m.k,cast:!!m.cast&&m.cast.until>performance.now(),broken:!!m.poise&&m.poise.broken>performance.now(),name:m.cast&&m.cast.until>performance.now()?m.cast.name:''})),
+  magic:()=>magicUI.state,foe:()=>[...srvMons.values()].filter(m=>!m.dead).sort((a,b)=>Math.hypot(a.x-P.x,a.y-P.y)-Math.hypot(b.x-P.x,b.y-P.y))[0]?.srv,revel:()=>revel.debug(),fair:()=>fair.debug(),fairNet:(a,o)=>NET.fair(a,o),fairJournal:()=>fair.journal(),use:i=>interact(i%W,(i/W)|0,obj[i]),warnings:()=>warnings.count(),holdShots:on=>{holdShots=on},shotsUp:()=>projectiles.length,reading:()=>mons.filter(m=>!m.dead&&(m.cast||m.poise)).map(m=>({k:m.k,cast:!!m.cast&&m.cast.until>performance.now(),broken:!!m.poise&&m.poise.broken>performance.now(),name:m.cast&&m.cast.until>performance.now()?m.cast.name:''})),
   fightNearest:()=>{let best=null,bd=1e9;for(const m of mons){const d=cheb(P.x,P.y,m.x,m.y);if(!m.dead&&d<bd){bd=d;best=m}}if(best)doMon(best);return best?.k}};
 /* Dev-only camera rig for e2e/shots.mjs. Vite strips this whole block from the production build. */
 if(import.meta.env.DEV){
