@@ -68,6 +68,7 @@ import { fitStaff } from './models/gear/staves.js';
 import { poseStaff, RELEASE } from './models/gear/castpose.js';
 import { makeEmotes } from './emotes/index.js';
 import { makeSpells, spellPreview, strikePreview } from './models/spells.js';
+import { makeWhipFx } from './models/whipfx.js';
 import { poseCarry, poseSwing, twist, letGo } from './models/gear/twohand.js';
 import { wearCape, doffCape, stillCape } from './models/gear/cape.js';
 import { makeCrowd } from './crowd.js';
@@ -2344,7 +2345,7 @@ const motes=new THREE.Points(new THREE.BufferGeometry(),new THREE.PointsMaterial
 
 
 /* Projectiles from the server's shots packet. */
-const projectiles=[],spells=makeSpells(scene);
+const projectiles=[],spells=makeSpells(scene),whipFx=makeWhipFx(scene);
 /* ---------- emotes (emotes/) ---------- */
 let tabBefore='pack';
 const emoteFig=key=>key==='me'?pl:remotes.get(key)?.f;
@@ -2385,17 +2386,12 @@ function whipStrike(fromId,toKind,toId){
   const {land}=strikeTiming(1,fromId,toKind,toId),kind=f.whip.kind;
   if(Math.hypot(a.x-P.x,a.y-P.y)<14)SFX.crack(land/1000);
   if((kind==='riftfang'||kind==='stormrune')&&Q!==QT.low&&!calmQuery?.matches)spells.hit('sweep_'+kind,hitPoint(a,b,_hit),performance.now()+land-70,Math.atan2(b.x-a.x,b.y-a.y))}
-/* A whip's special, drawn as the lash arrives: a rake, a draught, a flurry or a ring round everything caught. */
+/* A whip's special, let loose as the lash arrives. */
 function whipSpecial({kind,by,npc,also}){
   const a=shotPos(1,by),b=shotPos(0,npc);if(!a||!b)return;
-  const at=performance.now()+strikeTiming(1,by,0,npc).land,yaw=Math.atan2(b.x-a.x,b.y-a.y),calm=Q===QT.low||calmQuery?.matches;
-  const draw=(fx,pos,late,turn)=>spells.hit(fx,hitPoint(a,pos,_hit),at+late,turn);
-  if(kind==='bonespine')for(let i=0;i<(calm?1:3);i++)draw('whip_bonespine',b,i*110,yaw+(i-1)*.7);
-  else if(kind==='blightthorn'){draw('whip_blightthorn',b,0,yaw);spells.hit('whip_blightthorn',hitPoint(b,a,_hit),at+220,yaw+Math.PI)}
-  else if(kind==='riftfang')for(let i=0;i<(calm?1:3);i++){draw('whip_riftfang',b,i*130,yaw+[0,-.8,.8][i]); /* the slash reads from behind, the sweep from the side */
-    if(!calm)draw('sweep_riftfang',b,i*130,yaw+[1.2,-1.2,0][i])}
-  else{for(let i=0;i<(calm?1:4);i++)draw(calm?'whip_stormrune':'sweep_stormrune',b,i*60,yaw+i*Math.PI/2);
-    for(const sid of also){const o=shotPos(0,sid);if(o)draw('whip_stormrune',o,180,yaw)}}}
+  const chest=(p,h)=>new THREE.Vector3(p.x+.5,gh(p.x,p.y)+h,p.y+.5);
+  whipFx.play(kind,chest(a,1.1),chest(b,b.h+.25),also.map(sid=>shotPos(0,sid)).filter(Boolean).map(o=>chest(o,o.h+.2)),
+    performance.now()+strikeTiming(1,by,0,npc).land-90,Q===QT.low||!!calmQuery?.matches)}
 function strikeTiming(fromKind,fromId,toKind,toId){
   const a=shotPos(fromKind,fromId),b=shotPos(toKind,toId);
   if(fromKind!==1){const m=srvMons.get(fromId),d=m&&GD.npcs.find(n=>(SRVK[n.key]||n.key)===m.k),style=d?.attackStyle||'melee';
@@ -2426,7 +2422,7 @@ function spawnShot(fromKind,fromId,toKind,toId,look){
   projectiles.push({g,from,to,t0:performance.now(),dur:timing.flight||flightMs(a,b),look});
 }
 function updateProjectiles(now){
-  spells.update(now);
+  spells.update(now);whipFx.update(now);
   for(let i=projectiles.length-1;i>=0;i--){const p=projectiles[i],k=(now-p.t0)/p.dur;
     if(k>=1){scene.remove(p.g);projectiles.splice(i,1);continue}
     p.g.position.lerpVectors(p.from,p.to,k);
