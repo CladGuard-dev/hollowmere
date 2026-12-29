@@ -277,6 +277,17 @@ describe('sigils and soul wicks', () => {
 });
 
 describe('leyline vials', () => {
+  it('coat a bundle of fifty thrown blades, lending them the element and leaving staves alone', async () => {
+    const pl = await spawn({ inv: [['fierce_fire_vial', 1], ['iron_knives', 48]], weapon: 'iron_knives' });
+    await send(pl, { t: 'magic', action: 'use', slot: 0 });
+    expect(await pl.has('fierce_fire_vial')).toBe(1); // 49 with the one in hand: not a bundle
+    expect(magic.dipElement(pl.p.id, 'iron_knives')).toBeUndefined();
+    const full = await spawn({ inv: [['fierce_fire_vial', 1], ['iron_knives', 49]], weapon: 'iron_knives' });
+    await send(full, { t: 'magic', action: 'use', slot: 0 });
+    expect(await full.has('fierce_fire_vial')).toBe(0);
+    expect(magic.dipElement(full.p.id, 'iron_knives')).toBe('fire');
+    expect(magic.vialBoost(full.p.id, 'fire')).toBe(1);
+  });
   it('coat an orb of the same element for harder hits', async () => {
     const pl = await spawn({ inv: [['fierce_water_vial', 1], ['fierce_fire_vial', 1]], weapon: 'ash_staff_fire' });
     await send(pl, { t: 'magic', action: 'use', slot: 0 });

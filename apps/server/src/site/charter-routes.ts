@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { TokenService } from '../auth/tokens.js';
-import { PaymentError, signedByStripe, type Payments } from '../engine/payments.js';
+import { FREE_REFUSAL, PaymentError, signedByStripe, type Payments } from '../engine/payments.js';
 
 const From = z.enum(['game', 'site']).default('game');
 const Buy = z.object({ product: z.enum(['charter', 'writ30', 'writ14']), from: From });
@@ -57,6 +57,6 @@ export async function registerFreeCharterRoutes(app: FastifyInstance, tokens: To
   const limit = { config: { rateLimit: { max: 60, timeWindow: '10 minutes' } } };
   app.get('/charter/me', limit, async (req, reply) => ((await signedIn(req)) ? { free: true } : reply.status(401).send({ error: 'charter', message: 'Sign in first.' })));
   for (const path of ['/charter/checkout', '/charter/portal']) {
-    app.post(path, limit, async (_req, reply) => reply.status(403).send({ error: 'charter', message: 'Membership is free for everyone at the moment. There is nothing to pay for.' }));
+    app.post(path, limit, async (_req, reply) => reply.status(403).send({ error: 'charter', message: FREE_REFUSAL }));
   }
 }

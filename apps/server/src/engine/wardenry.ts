@@ -28,6 +28,10 @@ interface Mine { row: WardenRow; pass: boolean }
  */
 export class Wardenry {
   private readonly mine = new Map<number, Mine>();
+  /** The contract a player carries, if any. */
+  contractOf(id: number) {
+    return this.mine.get(id)?.row.contract ?? null;
+  }
   /** Where each master stands. */
   private readonly posts = new Map<string, [number, number]>();
 
@@ -269,7 +273,7 @@ export class Wardenry {
       await this.store.save(d.characterId, mine.row);
       if (paid !== null) {
         this.gp.say(p, `Contract complete! +${paid} Bounty Marks. Streak: ${mine.row.streak}.`, 'good');
-        if (d.charter) await this.gp.writs?.contractDone(p, d, c.master, streak);
+        if (d.charter && !d.charter.free) await this.gp.writs?.contractDone(p, d, c.master, streak);
       }
       this.send(p, d);
     }));

@@ -10,12 +10,12 @@ const itemKey = z.string().regex(/^[a-z][a-z0-9_]*$/);
 export const EquipSlot = z.enum(['weapon', 'head', 'body', 'legs', 'hands', 'feet', 'offhand', 'back', 'neck', 'ring']);
 export type EquipSlot = z.infer<typeof EquipSlot>;
 export const CombatStyle = z.enum(['melee', 'ranged', 'magic']);
-export const WeaponType = z.enum(['dagger', 'shortsword', 'longsword', 'mace', 'battleaxe', 'twohander', 'whip', 'axe', 'pickaxe', 'shortbow', 'longbow', 'crossbow', 'staff']);
+export const WeaponType = z.enum(['dagger', 'shortsword', 'longsword', 'mace', 'battleaxe', 'twohander', 'whip', 'axe', 'pickaxe', 'shortbow', 'longbow', 'crossbow', 'staff', 'knife', 'dart']);
 export const ToolKind = z.enum(['axe', 'pickaxe', 'harpoon', 'net', 'rod', 'tinderbox', 'hammer', 'knife', 'needle', 'chisel', 'tongs', 'sickle', 'neck_mould', 'ring_mould']);
 /** Elements a staff can be socketed with. New ones (void, astral, blood) are added here and nothing else changes. */
 export const Element = z.enum(['fire', 'water', 'air', 'earth']);
 /** What a piece is made of, so the client can draw it: material family, tier (1-8) and look (light/heavy). */
-export const Look = z.object({ family: z.enum(['metal', 'wood', 'hide', 'fabric', 'orb', 'whip', 'misc', 'crown', 'fair', 'magic', 'chronicle', 'relic', 'work']), material: z.string(), tier: z.number().int().min(1).max(8), piece: z.string(), heavy: z.boolean().default(false), dye: z.string().regex(/^#[0-9a-f]{6}$/i).optional() });
+export const Look = z.object({ family: z.enum(['metal', 'wood', 'hide', 'fabric', 'orb', 'whip', 'misc', 'crown', 'fair', 'magic', 'chronicle', 'relic', 'work']), material: z.string(), tier: z.number().int().min(1).max(8), piece: z.string(), heavy: z.boolean().default(false), great: z.enum(['gale', 'cinder', 'aether']).optional(), dye: z.string().regex(/^#[0-9a-f]{6}$/i).optional() });
 
 export const Skill = z.object({ id: SkillId, name: z.string(), colour: z.string().regex(/^#[0-9a-f]{6}$/i), combat: z.boolean() });
 export const Item = z.object({
@@ -127,6 +127,8 @@ export const Recipe = z.object({
   tool: z.enum(['hammer', 'tinderbox', 'knife', 'needle', 'chisel', 'tongs', 'sickle', 'neck_mould', 'ring_mould']).optional(),
   /** A saga that must be finished before this can be made. */
   deed: z.string().optional(),
+  /** A second saga, where one is not enough. */
+  also: z.string().optional(),
   failItem: itemKey.optional(),
   stopFailLevel: level.optional(),
 });

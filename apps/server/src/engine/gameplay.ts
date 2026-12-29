@@ -1,8 +1,8 @@
 import { Emotes } from './emotes.js';
 import { CHARTER, WRIT_TRADE_RENOWN, isWrit, waxSealFee, staffRole, writOf, isPatron, levelOpenTo, type Entitlement, VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, BALANCE, xpRate, merchantPays, merchantShare, purseFull, patronRank, HONE, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, RUN_ENERGY_MAX, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL, INN, WELL, tomeXp, TRAVEL_HOME, TRAVEL_REST_MS } from '@hollowmere/shared';
-import { deedOpen, itemOpen, levelsOpen, COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, bulkHandOver, rawGoods, WORK_SETS, FINDS, PERK_CAPS, type PerkKind, potionText, BOOST_MINUTES, standingRule, unlockMap, UNLOCKS, type Deed, type GameData, type PotionEffect, type Unlock, JEWEL_USES, baseKey, keyWithUses, partUsed, usesLeft } from '@hollowmere/game-data';
+import { deedOpen, itemOpen, levelsOpen, COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, masterOf, bulkHandOver, rawGoods, WORK_SETS, FINDS, PERK_CAPS, type PerkKind, potionText, BOOST_MINUTES, standingRule, unlockMap, UNLOCKS, type Deed, type GameData, type PotionEffect, type Unlock, JEWEL_USES, baseKey, keyWithUses, partUsed, usesLeft } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
-import { SOVEREIGN_NAME, DEEPWILD_NAME, DIRS, courtyardOf, deepwildLevel, inCourtyard, inHaven, resourceNodeKey, wardedGround, WARDED, type Courtyard, type World, type WorldObject } from '@hollowmere/world';
+import { SOVEREIGN_NAME, DEEPWILD_NAME, DIRS, courtyardOf, deepwildLevel, inCourtyard, inHaven, resourceNodeKey, wardedGround, wardName, WARDED, type Courtyard, type WardName, type World, type WorldObject } from '@hollowmere/world';
 import type { ItemService } from '../items/service.js';
 import * as L from '../items/logic.js';
 import type { Revel } from './revel.js';
@@ -29,6 +29,7 @@ import { BID_RATE, DRIFT_MAX, DRIFT_MIN, Market, type MarketEntry } from './mark
 import { createTradeLog, type TradeLog } from './trades.js';
 import type { Tx } from '../db/client.js';
 import type { WorldStore } from './worldStore.js';
+import { makeSentry } from './sentry.js';
 import { createMemoryReports, type ReportsService } from '../forum/reports.js';
 import { Combat, type Style, type Monster } from './combat.js';
 import { beltTools } from './belt.js';
@@ -334,9 +335,8 @@ export class Gameplay {
   setRole(accountId: number, role: string) {
     const d = this.data.get(accountId), p = this.engine.players.get(accountId);
     if (d) d.role = role;
-    // taken off the staff during the preview: the Charter's limits and Writs go with it at once
-    if (d && !this.inCharter(role)) d.charter = null;
-    else if (d) void this.charterChanged(accountId).catch(() => {});
+    // during the preview a role decides which Charter is theirs, so it is read again at once
+    if (d) void this.charterChanged(accountId).catch(() => {});
     if (!p) return;
     p.staff = staffRole(role);
     const packet = { t: 'staff' as const, id: p.id, role: p.staff };
@@ -533,7 +533,7 @@ export class Gameplay {
     const story: StoryState = storyRow ?? { quest: 'hollowmere_story', step: 0, base: 0, done: false };
     if (!storyRow) await this.quests.saveStory(characterId, story);
     const d: PlayerData = { characterId, mode, role, member: await this.membership(p.id), trusted, danger: false, zoneLevel: 0, pvpAt: -TELEPORT_COMBAT_TICKS, inv, xp, hp: Math.max(1, Math.min(hp, levelForXp(xp.hitpoints ?? 0))), action: null, bankTile: null, bankPending: false, shopTile: null, shopKey: null, shopPending: false, listTile: null, listPending: false, lastTpXp: 0, patchTile: null, patchPending: false, story, tasks: taskRows, deeds: new Map(deedRows.map((r) => [r.deed, r])), inEval: false, counters, ach, belt: beltTools(this.game, prefs.belt), atSett: this.world.settlementAt(p.x, p.y)?.name ?? null, groundSeen: new Set(), chain: Promise.resolve(), leaving: false, boosts: new Map() };
-    d.charter = this.charter && this.inCharter(role) ? await this.charter.of(p.id) : null;
+    d.charter = this.charter ? await this.charter.of(p.id) : null;
     if (d.charter) await this.payState(p.id, d);
     this.data.set(p.id, d);
     this.offIsland(p.id);
@@ -604,17 +604,14 @@ export class Gameplay {
     };
   }
   private charterService?: CharterService;
-  /** The preview (config CHARTER=staff): for anyone who is not staff, the Charter is switched off. */
+  /** The preview (config CHARTER=staff): staff try the paid Charter, and everyone else keeps the free one. */
   charterStaffOnly = false;
   /** The free Charter (config CHARTER=free): everyone holds it and nothing can be bought. */
   charterFree = false;
-  private inCharter(role: string) {
-    return !this.charterStaffOnly || !!staffRole(role);
-  }
   /** After days are added, by whatever means: the player, if here, has them at once. */
   async charterChanged(accountId: number) {
     const d = this.data.get(accountId);
-    if (!d || !this.charter || !this.inCharter(d.role)) return;
+    if (!d || !this.charter) return;
     d.charter = await this.charter.of(accountId);
     d.member = isPatron(d.charter);
     await this.payState(accountId, d);
@@ -622,17 +619,17 @@ export class Gameplay {
     if (p) this.sendCharter(p, d);
   }
   private async payState(accountId: number, d: PlayerData) {
-    if (!this.payments) return;
+    if (!this.payments || d.charter?.free) return;
     d.writsBarred = await this.payments.barred(accountId);
     d.subscribed = !!(await this.payments.subscription(accountId));
   }
   private sendCharter(p: PlayerState, d: PlayerData) {
-    if (d.charter) p.send({ t: 'charter', until: d.charter.until, listingSlots: this.listingSlots(d), bankSlots: this.patron(d) ? CHARTER.bankSlots.patron : CHARTER.bankSlots.free, pay: !!this.payments, free: this.charterFree, subscribed: !!d.subscribed });
+    if (d.charter) p.send({ t: 'charter', until: d.charter.until, listingSlots: this.listingSlots(d), bankSlots: this.patron(d) ? CHARTER.bankSlots.patron : CHARTER.bankSlots.free, pay: !!this.payments && !d.charter.free, free: !!d.charter.free, subscribed: !!d.subscribed });
   }
   /** Places on the Exchange board. */
   private listingSlots(d: PlayerData) {
     // while the Charter is free nobody gets fewer board places than before it
-    if (!d.charter || this.charterFree) return d.trusted ? LISTING_SLOTS.trusted : LISTING_SLOTS.fresh;
+    if (!d.charter || d.charter.free) return d.trusted ? LISTING_SLOTS.trusted : LISTING_SLOTS.fresh;
     if (!d.trusted) return CHARTER.listingSlots.free;
     return Math.max(d.charter.kept?.places ?? 0, this.patron(d) ? CHARTER.listingSlots.patron : CHARTER.listingSlots.free);
   }
@@ -789,12 +786,12 @@ export class Gameplay {
       case 'interact': return this.interact(p, d, pk.objectId);
       case 'item': return this.itemAction(p, d, pk.slot, pk.action);
       case 'teleport': return this.teleportTo(p, d, pk.to);
-      case 'unequip': return this.bg(p, this.mutate(p, d, (c) => L.unequip(c, pk.slot)));
+      case 'unequip': return this.bg(p, this.mutate(p, d, (c) => L.unequip(this.game, c, pk.slot)));
       case 'swap': return this.bg(p, this.mutate(p, d, (c) => L.moveSlot(c, pk.from, pk.to)));
       case 'bank': return this.bank(p, d, pk.action, pk.slot, pk.qty);
       case 'shop': return this.shop(p, d, pk);
       case 'market': return this.bg(p, this.marketAction(p, d, pk));
-      case 'writ': return this.writs && d.charter ? this.bg(p, this.writs.act(p, d, pk)) : undefined;
+      case 'writ': return this.writs && d.charter && !d.charter.free ? this.bg(p, this.writs.act(p, d, pk)) : undefined;
       case 'plant': return this.plantSeed(p, d, pk.objectId, pk.seed);
       case 'talk': return this.talkTo(p, d, pk.npc, pk.home);
       case 'inn': return this.inn(p, d, pk.action);
@@ -865,6 +862,7 @@ export class Gameplay {
         if (this.world.passable(s.x + dx, s.y + dy)) { tx = s.x + dx; ty = s.y + dy; found = true; break; }
       if (!found) return this.say(p, 'The spell fizzles — there is nowhere to land.', 'bad');
     }
+    if (this.sentryStops(p, d, tx, ty)) return;
     this.magic?.leftFrom(p);
     this.combat.stop(p.id);
     d.action = null;
@@ -2175,7 +2173,7 @@ export class Gameplay {
   }
   /** Lifts the limits, once and for good, when the milestone is reached. */
   private async checkStanding(p: PlayerState, d: PlayerData) {
-    if (d.charter) await this.writs?.renownShards(p, d);
+    if (d.charter && !d.charter.free) await this.writs?.renownShards(p, d);
     if (d.trusted || this.renownOf(d) < this.rule.renown || this.totalLevel(d) < this.rule.totalLevel) return;
     d.trusted = true;
     await this.standing.grant(p.id);
@@ -2198,6 +2196,53 @@ export class Gameplay {
     const max = what === 'listings' ? ECONOMY_LIMITS.listingsPerMinute : what === 'deals' ? ECONOMY_LIMITS.dealsPerMinute : ECONOMY_LIMITS.tradeRequestsPerMinute;
     if (this.pace(`${what}:${d.characterId}`, max)) return false;
     this.say(p, 'Slow down. Try that again in a moment.', 'bad');
+    return true;
+  }
+
+  /* ----- Border sentries. Anyone without a trade pass is turned back from Mossbank, Stonereach and the Deepwild,
+     unless something of theirs leads there. Only the way in is held: whoever is inside moves and leaves freely. ----- */
+
+  private sentryRules: ReturnType<typeof makeSentry> | null = null;
+  private sentryWarned = new Map<number, number>();
+  private get sentry() {
+    return (this.sentryRules ??= makeSentry(this.game, this.world, () => this.combat.spawns()));
+  }
+  /** Whether a quest, the story, a task or a contract of theirs takes this player into that place. */
+  private hasBusiness(p: PlayerState, d: PlayerData, zone: WardName) {
+    const s = this.sentry;
+    const standing = { level: (skill: string) => this.level(d, skill), combat: this.combat.combatLevel(d.xp), renown: this.renownOf(d), done: (q: string) => !!d.deeds.get(q)?.done };
+    for (const q of this.game.deeds) {
+      const row = d.deeds.get(q.id);
+      if (row?.done) continue;
+      if (row) { if (s.deedZones(q).has(zone)) return true; }
+      // not taken yet: they may go to whoever offers it, once they are ready for it
+      else if (s.homeZone(q.giver.home) === zone && this.deedOpen(d, q.id) && deedNeeds(q, standing).every((n) => n.met)) return true;
+    }
+    const step = d.story.done ? undefined : this.game.questMap.get(d.story.quest)?.steps[d.story.step];
+    if (step && s.stepZones(step.check).includes(zone)) return true;
+    if (d.tasks.some((t) => s.statZones(t.stat).includes(zone))) return true;
+    const c = this.wardenry?.contractOf(p.id);
+    return !!c && (s.creatureZones(c.key).includes(zone) || s.homeZone(masterOf(c.master)?.home) === zone);
+  }
+  /** Turns them back, saying why, if this square is past a sentry they may not pass. */
+  private sentryStops(p: PlayerState, d: PlayerData, x: number, y: number) {
+    const zone = wardName(this.world.data, x, y);
+    if (!zone || d.trusted || zone === wardName(this.world.data, p.x, p.y) || this.hasBusiness(p, d, zone)) return false;
+    if (this.engine.tick - (this.sentryWarned.get(p.id) ?? -1000) >= 8) {
+      this.sentryWarned.set(p.id, this.engine.tick);
+      const place = zone === 'Deepwild' ? 'the Deepwild' : zone;
+      this.say(p, `A sentry halts you at the border of ${place}. Pass with a quest that leads there, or earn ${this.standingNeeded(d)}.`, 'bad');
+    }
+    return true;
+  }
+  halts(p: PlayerState, x: number, y: number) {
+    const d = this.data.get(p.id);
+    if (!d || !this.sentryStops(p, d, x, y)) return false;
+    // somebody to see, where the message is new
+    if (this.sentryWarned.get(p.id) === this.engine.tick) p.send({ t: 'sentry', x, y });
+    // or whatever they were doing would walk them back into the sentry every tick
+    d.action = null;
+    this.combat.stop(p.id);
     return true;
   }
 
@@ -2872,7 +2917,7 @@ export class Gameplay {
       const why = this.shut(d, works);
       if (why) return this.say(p, why, 'bad'), null;
     }
-    if (r.deed && !d.deeds.get(r.deed)?.done) return this.say(p, `Only someone who has finished "${this.game.deedMap.get(r.deed)?.name}" knows how to make that.`, 'bad'), null;
+    for (const deed of [r.deed, r.also]) if (deed && !d.deeds.get(deed)?.done) return this.say(p, `Only someone who has finished "${this.game.deedMap.get(deed)?.name}" knows how to make that.`, 'bad'), null;
     if (r.station === 'anvil' && this.nearbyObject(p, 'anvil') === null && !(this.has(d, 'field_anvil') && this.byFire(p)) && !this.standIn(p, d, 'anvil')) return this.say(p, 'You need to be next to an anvil.', 'bad'), null;
     if (r.station === 'furnace' && this.nearbyObject(p, 'furnace') === null) return this.say(p, 'You need to be at a furnace.', 'bad'), null;
     if (r.station === 'altar' && this.nearbyObject(p, 'altar') === null) return this.say(p, 'You need to be at an arcane altar.', 'bad'), null;

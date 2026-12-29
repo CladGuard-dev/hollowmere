@@ -22,6 +22,13 @@ export const WOOD_LOOK = [
   { wood: 0x44291f, belly: 0x2a1b15, tip: 0x45597c, wrap: 0x181e2a, flight: 0x3a5074, glow: 0x5d8cc4 },
 ];
 const woodOf = (tier) => WOOD_LOOK[Math.max(1, Math.min(8, tier || 1))];
+/* The three great weapons keep their tier's frame, so hands and string sit where they should, and are told apart
+   by their own colours and by what is built on to them. */
+const GREAT = {
+  gale: { wood: 0xa29c88, belly: 0x34423f, tip: 0xc6bfa8, wrap: 0x1f3230, flight: 0x8d9690, glow: 0x6fd0b8 },
+  cinder: { wood: 0x342a27, belly: 0x1b1514, tip: 0xa8542a, wrap: 0x4a1d10, flight: 0x6a3a26, glow: 0xff7a28 },
+  aether: { wood: 0x262c48, belly: 0x141726, tip: 0x9aa3b8, wrap: 0x1c2446, flight: 0x56699a, glow: 0x66b4ff },
+};
 const GRAINED = [0.74, 0, 0.09, 2], RUBBED = [0.6, 0, 0.14, 1], STRING = 0x857e6b, SHAFT = 0x8a6c44;
 const SIDES = [-1, 1];
 
@@ -130,8 +137,54 @@ const TIP = [null,
   },
 ];
 
-function bowFrame(piece, tier, draw, nocked) {
-  const b = BOW[piece], w = woodOf(tier), m = metalOf(tier), P = pack([0, 0, 0], 0.07);
+/* The Gale-String: a fan of long pale feathers swept back from each nock, and a windlit seam down both limbs. */
+function galeFittings(P, w, m, flex, b) {
+  for (const s of SIDES) {
+    const [ty, tz] = flex(1), y = s * ty;
+    for (let i = 0; i < 4; i++) {
+      const from = [0, y - s * i * 0.045, tz + i * 0.012], to = [0, y + s * (0.11 - i * 0.045), tz - 0.13 - i * 0.045];
+      P.tube([[...from, 0.012, 0.03], [0, (from[1] + to[1]) / 2 + s * 0.02, (from[2] + to[2]) / 2, 0.01, 0.042], [...to, 0.002, 0.004]], 4, i % 2 ? w.belly : w.tip, GRAINED);
+    }
+    for (const [u, v] of [[0.14, 0.42], [0.46, 0.72], [0.76, 0.96]]) { const [y0, z0] = flex(u), [y1, z1] = flex(v); line(P, [0, s * y0, z0 + b.t * 1.7], [0, s * y1, z1 + b.t * 1.4], 0.008, w.glow, GLOW(1.8)); }
+  }
+  P.spike([0, 0.085, 0.035], [0, 0.15, 0.035], 0.026, w.glow, GLOW(1.2), 4);
+}
+/* The Cinder-Coil: a toothed crank on the flank, a firebox under the nose and iron jaws ahead of the prod. */
+function cinderFittings(P, w, m) {
+  const hub = [0.075, -0.02, 0.15];
+  P.tube([[0.04, hub[1], hub[2], 0.022], [0.11, hub[1], hub[2], 0.022]], 6, m.edge, EDGE);
+  for (let i = 0; i < 6; i++) {
+    const a = i / 6 * Math.PI * 2, c = (r) => [0.1, hub[1] + Math.sin(a) * r, hub[2] + Math.cos(a) * r];
+    P.spike(c(0.07), c(0.122), 0.02, m.plate, DEEP, 4);
+    const q = (i + 1) / 6 * Math.PI * 2;
+    line(P, c(0.075), [0.1, hub[1] + Math.sin(q) * 0.075, hub[2] + Math.cos(q) * 0.075], 0.017, 0x57504b, EDGE);
+    if (i % 3 === 0) line(P, [0.1, hub[1], hub[2]], c(0.07), 0.01, m.plate, DEEP);
+  }
+  line(P, [0.11, hub[1], hub[2]], [0.17, hub[1] + 0.09, hub[2] - 0.03], 0.012, m.edge, EDGE);
+  P.box(0.045, 0.045, 0.045, [0.175, hub[1] + 0.1, hub[2] - 0.035], w.wrap, WRAP);
+  P.box(0.13, 0.085, 0.14, [0, -0.085, 0.3], 0x231b19, DEEP);
+  for (const s of SIDES) for (const dy of [-0.065, -0.1]) line(P, [s * 0.069, dy, 0.25], [s * 0.069, dy, 0.35], 0.009, w.glow, GLOW(2.2));
+  for (const s of SIDES) {
+    P.spike([s * 0.05, -0.02, NOSE], [s * 0.1, 0.05, NOSE + 0.19], 0.038, 0x2e2826, DEEP, 4);
+    line(P, [s * 0.07, 0.026, NOSE - 0.04], [s * 0.3, 0.02, NOSE - 0.06], 0.008, w.glow, GLOW(1.6));
+  }
+}
+/* The Aether-Vane: a second prod behind the first, tall vanes along the back and a shard caged over the chamber. */
+function aetherFittings(P, w, m) {
+  for (const s of SIDES) {
+    const path = [[0, -0.02, 0.22], [s * 0.14, -0.02, 0.24], [s * 0.27, -0.02, 0.17], [s * 0.34, -0.02, 0.06]];
+    sweep(P, path, [0, s, 0], [0.042, 0.036, 0.028, 0.012], [0.026, 0.022, 0.018, 0.008], m.plate, w.wood, [0.62, 0.3, 0.1, 2], [0.58, 0.32, 0.2, 1]);
+    line(P, path[3], [0, 0.04, 0.09], 0.0055, w.glow, GLOW(1.4));
+    for (const [z, h] of [[-0.06, 0.17], [0.04, 0.13], [-0.16, 0.12]]) P.tri([s * 0.03, 0.02, z + 0.07], [s * 0.03, 0.02, z - 0.03], [s * 0.11, h, z - 0.11], w.tip, EDGE, [0, 0, z]);
+    line(P, [s * 0.05, 0.03, 0.12], [s * 0.035, 0.14, 0.2], 0.01, m.edge, EDGE);
+    line(P, [s * 0.035, 0.14, 0.2], [s * 0.05, 0.03, 0.3], 0.01, m.edge, EDGE);
+  }
+  P.spike([0, 0.125, 0.2], [0, 0.21, 0.2], 0.038, w.glow, GLOW(2.4), 4);
+  P.spike([0, 0.125, 0.2], [0, 0.06, 0.2], 0.038, w.glow, GLOW(2.4), 4);
+}
+
+function bowFrame(piece, tier, draw, nocked, great) {
+  const b = BOW[piece], w = GREAT[great] || woodOf(tier), m = metalOf(tier), P = pack([0, 0, 0], 0.07);
   const heavy = [1, 1, 1.3, 1.03, 1.32, 1.42, 1.36, 1.52, 1.62][tier];
   const flex = (u) => [b.half * u * (1 - draw * 0.085 * u), sample(LIMB[tier], u) * b.bend - draw * 0.13 * u * u];
   const us = [0, 0.1, ...LIMB[tier].slice(1, -1).map(([u]) => u), 0.92, 1].filter((u, i, a) => a.indexOf(u) === i).sort((p, q) => p - q);
@@ -140,7 +193,7 @@ function bowFrame(piece, tier, draw, nocked) {
     const fat = us.map((u) => (tier === 6 && (u === 0.32 || u === 0.68) ? 1.35 : 1) * (1 - u * 0.4) * heavy);
     sweep(P, path, [s, 0, 0], fat.map((k) => b.w * k), fat.map((k) => b.t * k), s > 0 ? w.wood : w.belly, s > 0 ? w.belly : w.wood);
     const end = path[path.length - 1], d = unit(sub(end, path[path.length - 2]));
-    TIP[tier](P, w, end, d, s);
+    TIP[great ? 2 : tier](P, w, end, d, s);
     const at = (u) => { const [y, z] = flex(u); return [0, s * y, z]; };
     // bindings and fittings along the limb
     const band = (u, col, grow = 1.35, len = 0.022) => { const p = at(u), q = at(u + len / b.half), k = (1 - u * 0.42) * heavy * grow; P.tube([[...p, b.w * k, b.t * k], [...q, b.w * k, b.t * k]], 6, col, WRAP); };
@@ -148,20 +201,21 @@ function bowFrame(piece, tier, draw, nocked) {
     if (tier === 3) band(0.72, w.tip);
     if (tier === 4) { band(0.64, m.plate, 1.5, 0.05); rivet(P, [0, at(0.66)[1], at(0.66)[2] + b.t * 1.8], 0.014, m.edge); }
     if (tier === 5) { band(0.45, w.tip); band(0.5, w.wrap); }
-    if (tier === 6) for (const u of [0.32, 0.68]) { const p = at(u); P.lump(p, b.w * 1.25, 0.035, b.t * 1.7, w.tip, GRAINED, 0.3, u * 10 | 0); line(P, [0, p[1] - 0.02, p[2] + b.t * 1.75], [0, p[1] + 0.02, p[2] + b.t * 1.75], 0.005, w.glow, GLOW(0.8)); }
-    if (tier === 7) { // star spurs standing off the back of each limb
+    if (tier === 6 && !great) for (const u of [0.32, 0.68]) { const p = at(u); P.lump(p, b.w * 1.25, 0.035, b.t * 1.7, w.tip, GRAINED, 0.3, u * 10 | 0); line(P, [0, p[1] - 0.02, p[2] + b.t * 1.75], [0, p[1] + 0.02, p[2] + b.t * 1.75], 0.005, w.glow, GLOW(0.8)); }
+    if (tier === 7 && !great) { // star spurs standing off the back of each limb
       const p = at(0.55);
       P.spike(p, [0, p[1] + s * 0.035, p[2] + 0.11], 0.026, w.tip, EDGE, 4);
       P.spike(p, [0, p[1] - s * 0.075, p[2] + 0.045], 0.018, w.tip, EDGE, 4);
       rivet(P, [b.w * 1.1, p[1], p[2]], 0.017, w.glow, [1, 0, 0], [0.7, 0, 0.6]);
     }
-    if (tier === 8) { // a shoot growing off each limb and a thin seam of light down the back
+    if (tier === 8 && !great) { // a shoot growing off each limb and a thin seam of light down the back
       const p = at(0.42);
       P.tube([[...p, 0.02], [0, p[1] + s * 0.045, p[2] + 0.07, 0.012], [0, p[1] + s * 0.12, p[2] + 0.085, 0.002]], 4, w.wood, GRAINED);
       P.lump([0, p[1] + s * 0.05, p[2] + 0.075], 0.018, 0.022, 0.018, w.tip, RUBBED, 0.2, 5);
       for (const [u, v] of [[0.16, 0.34], [0.5, 0.64], [0.7, 0.82]]) line(P, at(u).map((c, i) => c + (i === 2 ? b.t * 1.05 : 0)), at(v).map((c, i) => c + (i === 2 ? b.t * 0.95 : 0)), 0.006, w.glow, GLOW(1.6));
     }
   }
+  if (great === 'gale') galeFittings(P, w, m, flex, b);
   // grip: a fat wrapped handle with a raised arrow shelf
   P.tube([[0, -0.085, 0, b.w * 1.18, b.t * 1.35], [0, -0.03, 0.006, b.w * 1.32, b.t * 1.6], [0, 0.03, 0, b.w * 1.15, b.t * 1.3], [0, 0.065, 0, b.w * 0.9, b.t]], 6, w.wrap, WRAP);
   for (const y of [-0.072, -0.045, -0.018, 0.009]) P.tube([[0, y, 0.002, b.w * 1.36, b.t * 1.66], [0, y + 0.01, 0.002, b.w * 1.36, b.t * 1.66]], 6, tone(w.wrap, 1.45), WRAP, { capA: false, capB: false });
@@ -199,8 +253,9 @@ const NOSE = 0.4;
 /** Where the string sits along the stock: forward when spent, back on the catch when spanned. */
 export const stringZ = (tier, cock) => { const slack = NOSE + PROD[tier].pts.at(-1)[1] - 0.015; return slack + (0.07 - slack) * cock; };
 
-function crossbowFrame(tier, cock, loaded) {
-  const w = woodOf(tier), m = metalOf(tier), pr = PROD[tier], st = STOCK[tier], P = pack([0, 0, 0], 0.07);
+function crossbowFrame(tier, cock, loaded, great) {
+  const w = GREAT[great] || woodOf(tier), m = metalOf(tier), pr = PROD[tier], st = STOCK[tier], P = pack([0, 0, 0], 0.07);
+  const deco = great ? 1 : tier; // a great weapon wears its own fittings, not its wood's
   const stock = tone(w.wood, 0.68), grain = tone(w.wood, 0.4);
   P.tube(st.map(([z, a, b, y]) => [0, y - 0.01, z, a * 1.3, b * 1.3]), 4, stock, GRAINED);
   // grain: dark streaks along both cheeks and the top of the butt
@@ -223,12 +278,12 @@ function crossbowFrame(tier, cock, loaded) {
     sweep(P, path, [0, s, 0], us.map((u) => pr.h * 1.3 * (1 - u * 0.4)), us.map((u) => pr.t * 1.5 * (1 - u * 0.35)), limbCol, limbBack, [0.62, 0.3, 0.1, 2], [0.58, 0.32, 0.2, 1]);
     const [tx, tz] = flex(1), end = [s * tx, -0.005, tz];
     const horn = (dx, dz, r, col = m.edge) => P.spike(end, [s * (tx + dx), -0.005, tz + dz], r, col, EDGE, 4);
-    if (tier === 1 || tier === 2) P.box(0.03, pr.h * 1.6, 0.03, end, w.tip, GRAINED);
-    else if (tier === 3) horn(0.035, 0.055, 0.022, w.tip);
-    else if (tier === 4) { P.box(0.045, pr.h * 2, 0.05, end, m.edge, EDGE); horn(0.03, -0.075, 0.022); }
-    else if (tier === 5) P.tube([[...end, 0.018], [s * (tx + 0.05), -0.005, tz + 0.035, 0.014], [s * (tx + 0.035), -0.005, tz + 0.1, 0.003]], 4, w.tip, RUBBED);
-    else if (tier === 6) { horn(0.06, -0.05, 0.022, w.tip); horn(0.035, 0.08, 0.02, w.tip); }
-    else if (tier === 7) { horn(0.045, -0.105, 0.028); const [mx, mz] = flex(0.62); P.spike([s * mx, -0.005, mz], [s * (mx + 0.05), -0.005, mz + 0.11], 0.026, w.tip, EDGE, 4); }
+    if (deco === 1 || deco === 2) P.box(0.03, pr.h * 1.6, 0.03, end, w.tip, GRAINED);
+    else if (deco === 3) horn(0.035, 0.055, 0.022, w.tip);
+    else if (deco === 4) { P.box(0.045, pr.h * 2, 0.05, end, m.edge, EDGE); horn(0.03, -0.075, 0.022); }
+    else if (deco === 5) P.tube([[...end, 0.018], [s * (tx + 0.05), -0.005, tz + 0.035, 0.014], [s * (tx + 0.035), -0.005, tz + 0.1, 0.003]], 4, w.tip, RUBBED);
+    else if (deco === 6) { horn(0.06, -0.05, 0.022, w.tip); horn(0.035, 0.08, 0.02, w.tip); }
+    else if (deco === 7) { horn(0.045, -0.105, 0.028); const [mx, mz] = flex(0.62); P.spike([s * mx, -0.005, mz], [s * (mx + 0.05), -0.005, mz + 0.11], 0.026, w.tip, EDGE, 4); }
     else { horn(0.07, 0.07, 0.024, w.tip); horn(-0.005, -0.1, 0.02, w.wood); const [mx, mz] = flex(0.5); P.spike([s * mx, -0.005, mz], [s * (mx + 0.02), -0.005, mz + 0.1], 0.022, w.wood, GRAINED, 4); line(P, [s * 0.06, 0.02 + pr.h * 0.6, flex(0.18)[1]], [s * pr.half * 0.7, 0.012, flex(0.72)[1]], 0.006, w.glow, GLOW(1.6)); }
     line(P, [s * tx, 0.02, tz], [s * 0.012, 0.043, stringZ(tier, cock)], 0.0065, STRING);
   }
@@ -237,10 +292,12 @@ function crossbowFrame(tier, cock, loaded) {
   for (const s of SIDES) rivet(P, [s * 0.046, -0.008, NOSE], 0.013, m.edge, [s, 0, 0]);
   const ring = tier === 4 || tier === 2 ? [[-0.05, 0.43], [-0.05, 0.53], [0.05, 0.53], [0.05, 0.43]] : tier >= 7 ? [[-0.035, 0.43], [-0.07, 0.5], [0, 0.57], [0.07, 0.5], [0.035, 0.43]] : [[-0.035, 0.43], [-0.055, 0.5], [-0.02, 0.54], [0.02, 0.54], [0.055, 0.5], [0.035, 0.43]];
   for (let i = 0; i < ring.length - 1; i++) line(P, [ring[i][0], -0.015, ring[i][1]], [ring[i + 1][0], -0.015, ring[i + 1][1]], 0.012, m.edge, EDGE);
-  if (tier === 2 || tier === 7) P.box(0.06, 0.05, 0.11, [0, -0.035, -0.19], w.tip, GRAINED); // cheek riser
-  if (tier === 6) for (const z of [-0.2, -0.13]) rivet(P, [0.032, -0.05, z], 0.018, w.glow, [1, 0, 0], [0.7, 0, 0.5]);
-  if (tier >= 5) for (const z of [0.16, 0.3]) P.box(0.07, 0.074, 0.022, [0, -0.012, z], tier === 7 ? w.tip : m.plate, DEEP);
-  if (tier === 8) for (const s of SIDES) line(P, [s * 0.042, -0.008, 0.1], [s * 0.04, -0.008, 0.33], 0.005, w.glow, GLOW(1.6));
+  if (deco === 2 || deco === 7) P.box(0.06, 0.05, 0.11, [0, -0.035, -0.19], w.tip, GRAINED); // cheek riser
+  if (deco === 6) for (const z of [-0.2, -0.13]) rivet(P, [0.032, -0.05, z], 0.018, w.glow, [1, 0, 0], [0.7, 0, 0.5]);
+  if (deco >= 5) for (const z of [0.16, 0.3]) P.box(0.07, 0.074, 0.022, [0, -0.012, z], tier === 7 ? w.tip : m.plate, DEEP);
+  if (deco === 8) for (const s of SIDES) line(P, [s * 0.042, -0.008, 0.1], [s * 0.04, -0.008, 0.33], 0.005, w.glow, GLOW(1.6));
+  if (great === 'cinder') cinderFittings(P, w, m);
+  if (great === 'aether') aetherFittings(P, w, m);
   if (loaded) shaft(P, tier, stringZ(tier, cock), stringZ(tier, cock) + 0.43, { y: 0.052, bolt: true, vanes: 2 });
   return P.build();
 }
@@ -252,14 +309,14 @@ export const BOW_DRAWS = [0, 0, 0.25, 0.5, 0.75, 1];
 export const CROSS_STATES = [[0, false], [1, false], [1, true], [0.5, false]];
 const cache = { shortbow: [], longbow: [], crossbow: [] };
 /** One shape of a ranged weapon, made the first time it is needed and kept for good. Called every frame: no garbage. */
-export function rangedFrame(piece, tier, i) {
-  const t = Math.max(1, Math.min(8, tier || 1)), at = t * 8 + i;
+export function rangedFrame(piece, tier, i, great) {
+  const t = Math.max(1, Math.min(8, tier || 1)), at = great ? `${great}${i}` : t * 8 + i;
   let g = cache[piece][at];
-  if (!g) g = cache[piece][at] = piece === 'crossbow' ? crossbowFrame(t, ...CROSS_STATES[i]) : bowFrame(piece, t, BOW_DRAWS[i], i > 0);
+  if (!g) g = cache[piece][at] = piece === 'crossbow' ? crossbowFrame(t, ...CROSS_STATES[i], great) : bowFrame(piece, t, BOW_DRAWS[i], i > 0, great);
   return g;
 }
 /** The resting geometry of a ranged weapon, or null if `piece` is not one. */
-export const rangedGeo = (piece, tier) => (RANGED_PIECES.includes(piece) ? rangedFrame(piece, tier, 0) : null);
+export const rangedGeo = (piece, tier, great) => (RANGED_PIECES.includes(piece) ? rangedFrame(piece, tier, 0, great) : null);
 
 /* ---------- quivers and bolt cases ---------- */
 /* The colours a quiver takes: the hide it was sewn from, or, with no quiver worn, a plain one matched to the wood. */

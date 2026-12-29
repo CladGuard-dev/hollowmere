@@ -54,6 +54,8 @@ export interface Entitlement {
   /** Paid up to this moment (ms), or 0 for never. */
   until: number;
   kept: CharterKept | null;
+  /** Held because membership is free, not because anyone paid: nothing to buy, manage or deal in. */
+  free?: true;
 }
 
 export const isPatron = (e: Entitlement, now = Date.now()) => e.until > now;

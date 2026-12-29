@@ -131,7 +131,7 @@ export function wikiData() {
   };
   for (const r of game.recipes) {
     const inputs = list(r.inputs.map((i) => stack(i.item, i.qty)));
-    const how = `${skillLink(r.skill)} level ${r.level}${r.shrine ? `, ${r.shrine} shrine` : `, at ${stationName(r.station)}`}${r.deed ? `, after ${questLink(r.deed)}` : ''}`;
+    const how = `${skillLink(r.skill)} level ${r.level}${r.shrine ? `, ${r.shrine} shrine` : `, at ${stationName(r.station)}`}${r.deed ? `, after ${questLink(r.deed)}${r.also ? ` and ${questLink(r.also)}` : ''}` : ''}`;
     // a recharge gives back the piece it is given: it belongs under the materials, not as a way to get one
     if (r.key.startsWith('recharge_')) {
       for (const i of r.inputs.slice(1)) use(i.item, 'Recharging', `${stack(r.output.item)}: ${how}`);

@@ -156,7 +156,7 @@ const WARDEN_DROPS: Record<(typeof WARDEN_CREATURES)[number]['key'], In<typeof N
   bog_leech: [coins(34, 9), gem()],
   bog_horror: [coins(46, 22), gem()],
   bog_wyrm: [coins(58, 40), gem()],
-  gloomdrake_hatchling: [coins(62, 45), drop('gloomscale_hide', 0.3), gem()],
+  gloomdrake_hatchling: [coins(62, 45), drop('gloomscale_hide', 0.3), drop('molten_crank', 1 / 500), gem()],
   pebblecross_wraith: [coins(78, 600), drop('wraithsilk_thread', 1, 3, 6), gem()],
   deepwild_gloomdrake: [coins(88, 900), drop('gloomscale_hide', 1, 3, 6), gem()],
   void_ravager: [coins(96, 1200), drop('voidhide_hide', 1, 3, 6), gem()],

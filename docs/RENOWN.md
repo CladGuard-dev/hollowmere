@@ -21,6 +21,14 @@ The spec's two teleport rewards (15 and 60) were changed because teleports are f
 game add up to less than 10 Renown, then switches to 10 Renown by itself. The first time the server starts with the
 gate open, `openGate()` gives every account that has played a pass for good (table `renown_gate`, migration 0022).
 
+## Border sentries
+Without a pass, walking or teleporting into Mossbank, Stonereach or the Deepwild is refused (`engine/sentry.ts`,
+`halts()` and `teleportTo()` in `gameplay.ts`). The way in is let through when something leads there: a quest under
+way, a quest its giver there would offer now, the current story step, a task, or a Wardenry contract. What leads
+where is read from the game data and the map, so a new quest needs no extra list. A kill or gather counts only when
+there is nowhere outside the warded places to do it. Only entry is held: anyone already inside, logging in there,
+respawning, or arriving by hearthstone, waystone or boat is never stopped or moved. Posts stand where the roads cross in (`sentry-posts.js`).
+
 ## Staff changes
 
 The owner can tick quests and add or take Renown from the admin page (`engine/staff-marks.ts`). Every change is in the staff log.
