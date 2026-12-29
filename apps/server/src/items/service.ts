@@ -27,6 +27,8 @@ type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 /** Who was on the other side of a change, when someone was: by account or by character. */
 export type With = { account?: number; character?: number };
 export const HISTORY_DAYS = 90;
+/** The ways goods pass out of a character's hands: what a frozen one may not do. */
+const LEAVES = new Set(['drop', 'fallen', 'exchange_list', 'exchange_buy', 'broker']);
 
 function totals(c: Containers) {
   const m = new Map<string, number>();
@@ -53,9 +55,11 @@ export function createItemService(db: Db, data: GameData) {
   }
 
   async function lockCharacter(tx: Tx, characterId: number) {
-    const locked = await tx.select({ id: characters.id }).from(characters).where(eq(characters.id, characterId)).for('update');
+    const locked = await tx.select({ id: characters.id, frozen: characters.frozen }).from(characters).where(eq(characters.id, characterId)).for('update');
     if (!locked.length) throw new Error(`character ${characterId} not found`);
+    return locked[0]!;
   }
+  const refuse = () => new ItemError('frozen', 'Your account is frozen while staff look into it. You cannot trade or drop things for now.');
   /** Notes what this change added to or took from what the character has, in the same transaction. */
   async function note(tx: Tx, characterId: number, before: Containers, after: Containers, reason: string, other?: With) {
     const had = totals(before), has = totals(after), now = new Date();
@@ -136,7 +140,7 @@ export function createItemService(db: Db, data: GameData) {
     /** Takes goods out of the pack for a trade offer, recording them in the same transaction. */
     async hold(characterId: number, change: (c: Containers) => Stack): Promise<{ result: Stack; state: Containers }> {
       return db.transaction(async (tx) => {
-        await lockCharacter(tx, characterId);
+        if ((await lockCharacter(tx, characterId)).frozen) throw refuse();
         const out = await apply(tx, characterId, change, 'trade_offer');
         await tx.insert(tradeHeld).values({ characterId, itemKey: out.result.item, qty: out.result.qty })
           .onConflictDoUpdate({ target: [tradeHeld.characterId, tradeHeld.itemKey], set: { qty: sql`${tradeHeld.qty} + ${out.result.qty}` } });
@@ -164,7 +168,7 @@ export function createItemService(db: Db, data: GameData) {
     /** Finishes a trade: each side gets the other's offer, all in one transaction or not at all. */
     async swapHeld(a: number, b: number, offerA: Stack[], offerB: Stack[]) {
       return db.transaction(async (tx) => {
-        for (const id of [a, b].sort((x, y) => x - y)) await lockCharacter(tx, id);
+        for (const id of [a, b].sort((x, y) => x - y)) if ((await lockCharacter(tx, id)).frozen) throw new ItemError('frozen', 'That trade cannot go ahead.');
         for (const [id, offer] of [[a, offerA], [b, offerB]] as const) {
           const got = await claim(tx, id, offer);
           if (offer.some((s) => got.find((g) => g.item === s.item)?.qty !== s.qty)) throw new ItemError('moved', 'That offer is no longer there.');
@@ -180,6 +184,10 @@ export function createItemService(db: Db, data: GameData) {
       await apply(tx, characterId, change, reason);
     },
 
+    async isFrozen(characterId: number, tx?: Tx) {
+      return (await (tx ?? db).select({ f: characters.frozen }).from(characters).where(eq(characters.id, characterId)))[0]?.f ?? false;
+    },
+
     async load(characterId: number) {
       return read(db, characterId);
     },
@@ -187,7 +195,8 @@ export function createItemService(db: Db, data: GameData) {
     /** `within` runs in the same transaction, for goods leaving the pack for somewhere else in the database. */
     async mutate<T>(characterId: number, change: (c: Containers, xp: Record<string, number>) => T, reason = 'item', within?: (tx: Tx) => Promise<unknown>, other?: With): Promise<{ result: T; state: Containers }> {
       return db.transaction(async (tx) => {
-        await lockCharacter(tx, characterId);
+        const { frozen } = await lockCharacter(tx, characterId);
+        if (frozen && LEAVES.has(reason)) throw refuse();
         const out = await apply(tx, characterId, change, reason, other);
         await within?.(tx);
         return out;
@@ -201,7 +210,7 @@ export function createItemService(db: Db, data: GameData) {
     async mutatePair<T>(a: number, b: number, change: (ca: Containers, cb: Containers) => T, reason = 'item'): Promise<{ result: T; a: Containers; b: Containers }> {
       if (a === b) throw new Error('mutatePair needs two characters');
       return db.transaction(async (tx) => {
-        for (const id of [a, b].sort((x, y) => x - y)) await lockCharacter(tx, id);
+        for (const id of [a, b].sort((x, y) => x - y)) if ((await lockCharacter(tx, id)).frozen) throw refuse();
         const theirs = clone(await read(tx, b));
         const mine = await apply(tx, a, (c) => change(c, theirs), reason, { character: b });
         const other = await apply(tx, b, (c) => void Object.assign(c, theirs), reason, { character: a });

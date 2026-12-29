@@ -105,6 +105,31 @@ try {
     await give.evaluate((b) => { b.click(); b.click(); });
     await f.getByText('They have everything they had then.').waitFor();
     check(true, `${device}: what was missing is given back, once`);
+    await f.locator(`a[href="#player-${breeAccount}"]`).first().click();
+    const freeze = f.locator('#freeze');
+    await freeze.waitFor();
+    await freeze.evaluate((b) => { b.click(); b.click(); });
+    await f.getByText('they cannot trade, list, buy or drop').waitFor();
+    check(sql(`SELECT frozen FROM characters WHERE id = ${breeChar}`) === 't', `${device}: the account is frozen`);
+    await freeze.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${shots}/${device}-freeze.png` });
+    await f.locator('#freeze').evaluate((b) => { b.click(); b.click(); });
+    await f.getByRole('button', { name: 'Freeze trading' }).waitFor();
+    // a windfall, as the history would record it
+    sql(`INSERT INTO item_history (character_id, item_key, delta, gain, reason, hour) VALUES (${breeChar}, 'coins', 250000, true, 'work', date_trunc('hour', now())) ON CONFLICT DO NOTHING`);
+    await f.locator('#tabs a[href="#today"]').click();
+    await f.locator('#watch .said').first().waitFor();
+    check(await f.locator('#watch').getByText(bree.name).count() > 0, `${device}: the windfall is flagged on Today`);
+    await f.locator('#restart').click();
+    await f.locator('#count').waitFor();
+    await f.locator('#count').evaluate((b) => { b.click(); b.click(); });
+    await f.getByText('Countdown started.').waitFor();
+    check(true, `${device}: the restart warning starts`);
+    await f.locator('#restart').click();
+    await f.locator('#calloff').waitFor();
+    await page.screenshot({ path: `${shots}/${device}-today-safety.png` });
+    await f.locator('#calloff').evaluate((b) => { b.click(); b.click(); });
+    await f.getByText('Called off.').waitFor();
     await page.click('#adm .adm-top button');
     check(await page.locator('#adm').count() === 0, `${device}: Close puts the game back`);
     if (device === 'computer') {

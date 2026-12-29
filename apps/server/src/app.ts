@@ -60,6 +60,7 @@ import { WorldEvents } from './engine/events.js';
 import { createEventStore } from './engine/eventStore.js';
 import { registerModerationRoutes } from './admin/moderation-routes.js';
 import { registerPlayerToolRoutes } from './admin/player-routes.js';
+import { registerSafetyRoutes } from './admin/safety-routes.js';
 import { registerForumRoutes } from './forum/routes.js';
 import { registerScoreRoutes } from './site/scores.js';
 import { registerMarketRoutes } from './site/market-routes.js';
@@ -300,6 +301,7 @@ export async function buildApp(cfg: Config) {
   });
   registerModerationRoutes(app, { db, engine, gameplay, items, game: gameData, access, guard: staffGuard(tokens, access), moderation });
   registerPlayerToolRoutes(app, { db, gameplay, items, game: gameData, guard: staffGuard(tokens, access) });
+  registerSafetyRoutes(app, { db, gameplay, game: gameData, guard: staffGuard(tokens, access) });
   registerEventRoutes(app, { db, game: gameData, engine, access, guard: staffGuard(tokens, access), events });
   if (gameplay.payments) await registerCharterRoutes(app, tokens, gameplay.payments, cfg.STRIPE_WEBHOOK_SECRET);
   else if (gameplay.charterFree) await registerFreeCharterRoutes(app, tokens);

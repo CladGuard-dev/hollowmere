@@ -137,6 +137,7 @@ export function registerAdminPageRoutes(app: FastifyInstance, { db, engine, game
         return { at: h.at, by: h.by ?? 'staff', text: describe(game, h.action, d), ...(h.action === 'staff.take' && !undone.has(h.id) ? { undo: { id: h.id, item: d.item, qty: d.qty } } : {}) };
       }),
       mutedUntil: banned(account.mutedUntil),
+      frozen: character?.frozen ?? false,
       // what they have, for taking back
       ...(me.role === 'admin' && character ? { items: held(await items.load(character.id)) } : {}),
     };

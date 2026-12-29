@@ -9,7 +9,7 @@ import { toolsFor } from './admin-tools.js';
 interface Line { text: string; count: number }
 interface Overview { role: string; db: boolean; redis: boolean; version: string | null; online: number; wanderers?: number; peak: number; newAccounts: number; openReports: number; slowTicks: number; tickP95: number; errors?: Line[]; crashes?: Line[]; restarts?: number; lookalikes?: { accountId: number; name: string }[] }
 interface Row { accountId: number; name: string; role: string; online: boolean; level: number | null; where: string | null; lastSeen: string | null; bannedUntil: string | null }
-interface Player extends Row { email?: string; joined: string; verified: boolean; mode: string | null; canAct: boolean; reports: number; skills: Record<string, number>; mutedUntil: string | null; history: { at: string; by: string; text: string; undo?: { id: number } }[] }
+interface Player extends Row { email?: string; joined: string; verified: boolean; mode: string | null; canAct: boolean; reports: number; skills: Record<string, number>; mutedUntil: string | null; frozen: boolean; history: { at: string; by: string; text: string; undo?: { id: number } }[] }
 interface Names { items: { key: string; name: string }[]; skills: { id: string; name: string }[] }
 
 const main = $('main');
@@ -97,7 +97,9 @@ async function today(mine: number) {
   role = o.role;
   badge(o.openReports);
   main.innerHTML = `<h1>Today</h1><div id="numbers">${todayNumbers(o)}</div>
-    <h3>Quick actions</h3><div class="grid"><button id="say" class="gold">Announce</button><a class="btn" href="#players">Find a player</a></div><div id="form" class="form"></div>`;
+    <h3>Quick actions</h3><div class="grid"><button id="say" class="gold">Announce</button><a class="btn" href="#players">Find a player</a>${role === 'admin' ? '<button id="restart" class="wide">Restart warning…</button>' : ''}</div><div id="form" class="form"></div>
+    <div id="watch"></div>`;
+  if (role === 'admin') { restartWarning(); void windfalls(mine); }
   $('say').onclick = () => {
     $('form').innerHTML = `<label for="text">Message to everyone playing</label><textarea id="text" rows="3" maxlength="200"></textarea><button id="shout" class="gold">Send to everyone</button>`;
     const text = $<HTMLTextAreaElement>('text');
@@ -110,6 +112,33 @@ async function today(mine: number) {
     });
   };
 }
+/** A countdown everyone playing hears before an update goes live. It does not restart anything itself. */
+function restartWarning() {
+  $('restart').onclick = async () => {
+    const { ends } = await get<{ ends: number | null }>('/admin/countdown');
+    const left = ends ? Math.ceil((ends - Date.now()) / 60_000) : 0;
+    $('form').innerHTML = `<p class="dim">${ends ? `A warning is running: about ${left} minute${left === 1 ? '' : 's'} left.` : 'Warns everyone playing as the time runs down. It does not restart the game itself.'}</p>
+      <label for="mins">Minutes until the restart</label><select id="mins"><option>1</option><option>2</option><option selected>5</option><option>10</option><option>15</option></select>
+      <button id="count" class="gold wide">Start the countdown</button>${ends ? '<button id="calloff" class="wide">Call it off</button>' : ''}`;
+    twice($<HTMLButtonElement>('count'), 'Tap again to warn everyone', async () => {
+      await send('/admin/countdown', { minutes: Number($<HTMLSelectElement>('mins').value) });
+      $('form').innerHTML = '';
+      toast('Countdown started.');
+    });
+    const off = document.getElementById('calloff') as HTMLButtonElement | null;
+    if (off) twice(off, 'Tap again to call it off', async () => { await send('/admin/countdown/cancel', {}); $('form').innerHTML = ''; toast('Called off.'); });
+  };
+}
+
+/** Who has come into a lot in the last day. */
+async function windfalls(mine: number) {
+  const d = await get<{ alerts: { accountId: number; name: string; gained: number; fromPlayers: number; top: { name: string; qty: number }[] }[] }>('/admin/alerts');
+  const el = document.getElementById('watch');
+  if (mine !== screen || !el || !d.alerts.length) return;
+  const n = (v: number) => v.toLocaleString('en-GB');
+  el.innerHTML = `<h3>Worth a look</h3>${d.alerts.map((a) => `<a class="said" href="#history-${a.accountId}"><span class="sub">Last 24 hours · about ${n(a.gained)} coins' worth gained${a.fromPlayers ? `, ${n(a.fromPlayers)} from other players` : ''}</span><b>${esc(a.name)}</b><span>${esc(a.top.map((t) => `${n(t.qty)} × ${t.name}`).join(', '))}</span></a>`).join('')}`;
+}
+
 /** Keeps the numbers fresh while they are on screen, without touching a half-typed announcement. */
 async function refreshToday() {
   if (document.hidden || !session.access || location.hash.replace('#', '') > 'today' || !document.getElementById('numbers')) return;
@@ -165,11 +194,12 @@ async function one(mine: number, id: number) {
   const move = !p.canAct ? (p.online ? '<h3>Move</h3><div class="grid"><button id="goto" class="wide">Go to them</button></div>' : '')
     : `<h3>Move</h3><div class="grid">${p.online ? '<button id="bring">Bring to me</button><button id="goto">Go to them</button>' : ''}<button id="home" class="wide">Send home (unstick)</button></div>`;
   const remove = !p.canAct ? '' : `<h3>Remove</h3><div class="grid">
-    ${p.online ? '<button id="kick">Kick</button>' : ''}${p.bannedUntil ? '<button id="unban">Unban</button>' : '<button id="ban" class="red">Ban…</button>'}</div>`;
+    ${admin ? `<button id="freeze">${p.frozen ? 'Unfreeze' : 'Freeze trading'}</button>` : ''}${p.online ? '<button id="kick">Kick</button>' : ''}${p.bannedUntil ? '<button id="unban">Unban</button>' : '<button id="ban" class="red">Ban…</button>'}</div>`;
   el.innerHTML = `<a class="back" href="#players">‹ Players</a><h2>${esc(p.name)}</h2>
     <p class="sub">${esc(facts)}</p>${p.email ? `<p class="sub">${esc(p.email)}</p>` : ''}
     ${p.bannedUntil ? `<p class="err">Banned until ${esc(when(p.bannedUntil))}</p>` : ''}
     ${p.mutedUntil ? `<p class="err">Muted until ${esc(when(p.mutedUntil))}</p>` : ''}
+    ${p.frozen ? '<p class="err">Frozen: they cannot trade, list, buy or drop.</p>' : ''}
     <div id="form" class="form"></div>
     ${talk}
     ${move}
@@ -236,6 +266,8 @@ async function one(mine: number, id: number) {
     twice(b, 'Tap again to give it back', async () => { await send('/admin/undo', { entry }); await done('Given back.'); });
   });
 
+  const freeze = button('freeze');
+  if (freeze) twice(freeze, p.frozen ? 'Tap again to unfreeze' : 'Tap again to freeze', async () => { await send('/admin/freeze', { accountId: id, frozen: !p.frozen }); await done(p.frozen ? `${p.name} can trade again.` : `${p.name} is frozen.`); });
   const kick = button('kick');
   if (kick) twice(kick, 'Tap again to kick', async () => { await send('/admin/kick', { accountId: id }); await done(`${p.name} was kicked.`); });
   const unban = button('unban');

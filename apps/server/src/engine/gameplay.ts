@@ -409,6 +409,7 @@ export class Gameplay {
   bg(p: PlayerState | null, work: unknown) {
     if (!(work instanceof Promise)) return;
     const safe: Promise<unknown> = work.catch((err: unknown) => {
+      if (p && err instanceof L.ItemError && err.code === 'frozen') return this.say(p, err.message, 'bad');
       this.engine.log.error({ err, player: p?.id }, 'background work failed');
       if (p) this.say(p, 'Something went wrong. Try that again in a moment.', 'bad');
     }).finally(() => this.pending.delete(safe));
@@ -1107,7 +1108,7 @@ export class Gameplay {
           e.stock -= qty;
           e.drift = q.drift;
           return q.cost;
-        });
+        }, undefined, 'broker');
       } catch (err) {
         const m = moved as { e: MarketEntry; from: number; to: number } | null;
         if (m) { m.e.stock += qty; m.e.drift = Math.max(DRIFT_MIN, m.e.drift * (m.from / m.to)); }
@@ -1154,7 +1155,7 @@ export class Gameplay {
           moved = { item, qty: n, gain: purse.paid, tax, e, from: e.drift, to: q.drift };
           e.drift = q.drift;
           return moved;
-        }, async (tx) => (purse as ReturnType<Gameplay['merchantSale']> | null)?.save(tx));
+        }, async (tx) => (purse as ReturnType<Gameplay['merchantSale']> | null)?.save(tx), 'broker');
       } catch (err) {
         const m = moved as Sold | null;
         if (m) m.e.drift = Math.min(DRIFT_MAX, m.e.drift * (m.from / m.to));
@@ -1262,6 +1263,8 @@ export class Gameplay {
       // The buyer's coins and goods, the listing and the seller's takings all move in one transaction.
       const paid = await this.tryMutate(p, d, (c) => { L.removeFromInventory(c, 'coins', cost); L.addToInventory(this.game, c, row.item, taken); return cost; }, async (tx) => {
         if ((await this.listings.take(row.id, taken, tx)) !== taken) throw new L.ItemError('gone', 'That listing has just gone.');
+        // nothing leaves a frozen seller either
+        if (await this.items.isFrozen(row.sellerId, tx)) throw new L.ItemError('gone', 'That listing is not for sale just now.');
         await this.listings.addProceeds(row.sellerId, cost - tax, tx);
       }, 'exchange_buy', { character: row.sellerId });
       if (paid === null) return this.openListings(p, d);
@@ -2486,6 +2489,21 @@ export class Gameplay {
   }
 
   /** A message from the game to everyone playing. Says how many heard it. */
+  /** A line only owners who are playing see. False if none is. */
+  tellOwners(text: string) {
+    let heard = false;
+    for (const o of this.engine.players.values()) if (this.data.get(o.id)?.role === 'admin') { this.say(o, text, 'bad'); heard = true; }
+    return heard;
+  }
+
+  /** Freezing ends any trade they are in; either way they are told. */
+  frozenChanged(accountId: number, frozen: boolean) {
+    const p = this.engine.players.get(accountId);
+    if (!p) return;
+    if (frozen) this.cancelTrade(accountId);
+    this.say(p, frozen ? 'Your account is frozen while staff look into it. You cannot trade or drop things for now.' : 'Your account is no longer frozen.', frozen ? 'bad' : 'good');
+  }
+
   announce(text: string) {
     for (const o of this.engine.players.values()) o.send({ t: 'chat', from: 'Wyrdmere', channel: 'system', text });
     return this.engine.players.size;

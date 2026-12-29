@@ -2,8 +2,8 @@
 import type { GameData } from '@hollowmere/game-data';
 
 /** Actions on a person, logged against their account. Items given by /admin/grant are logged against the character. */
-export const PERSON_ACTIONS = ['admin.ban', 'admin.unban', 'admin.role', 'staff.kick', 'staff.give', 'staff.take', 'staff.setlevel', 'staff.mute', 'staff.unmute', 'staff.warn', 'staff.rename', 'staff.move', 'staff.quest', 'staff.renown', 'staff.restore', 'staff.undo'];
-export const STAFF_ACTIONS = [...PERSON_ACTIONS, 'admin.grant', 'staff.announce', 'staff.event', 'staff.login_message', 'staff.chat_rules', 'staff.thread_lock', 'admin.forum.delete_post', 'admin.forum.delete_thread', 'admin.report.handle'];
+export const PERSON_ACTIONS = ['admin.ban', 'admin.unban', 'admin.role', 'staff.kick', 'staff.give', 'staff.take', 'staff.setlevel', 'staff.mute', 'staff.unmute', 'staff.warn', 'staff.rename', 'staff.move', 'staff.quest', 'staff.renown', 'staff.restore', 'staff.undo', 'staff.freeze', 'staff.unfreeze'];
+export const STAFF_ACTIONS = [...PERSON_ACTIONS, 'admin.grant', 'staff.announce', 'staff.countdown', 'staff.event', 'staff.login_message', 'staff.chat_rules', 'staff.thread_lock', 'admin.forum.delete_post', 'admin.forum.delete_thread', 'admin.report.handle'];
 
 export interface LogData { name?: string; item?: string; qty?: number; skill?: string; level?: number; hours?: number; reason?: string | null; role?: string; text?: string; from?: string | number; to?: string | number; place?: string; before?: number; after?: number; quest?: string; locked?: boolean; title?: string; body?: string; day?: string; slowSeconds?: number; words?: string[] }
 
@@ -17,6 +17,9 @@ export function describe(game: GameData, action: string, d: LogData): string {
     case 'staff.take': return `Took ${d.qty} × ${item()}${d.place ? ` from ${d.place} (had ${d.before}, now ${d.after})` : ''}`;
     case 'staff.restore': return `Put back ${d.qty} × ${item()} from the ${d.day} copy`;
     case 'staff.undo': return `Gave back ${d.qty} × ${item()} that had been taken`;
+    case 'staff.freeze': return 'Account frozen';
+    case 'staff.unfreeze': return 'Account unfrozen';
+    case 'staff.countdown': return d.text ?? 'Restart warning';
     case 'staff.quest': return `${d.quest}: ${d.from} → ${d.to}`;
     case 'staff.renown': return `Renown ${d.from} → ${d.to}`;
     case 'staff.setlevel': return `${game.skills.find((s) => s.id === d.skill)?.name ?? d.skill} set to ${d.level}`;

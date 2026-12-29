@@ -222,4 +222,62 @@ describe('the owner and one player', () => {
     expect(await lost()).toBe(7);
     expect((await back(8)).statusCode).toBe(409);
   });
+
+  it('freezes an account: nothing leaves it until it is unfrozen', async () => {
+    const boss = await person('admin'), mod = await person('moderator'), them = await person(), friend = await person();
+    const L = await import('../src/items/logic.js');
+    const items = createItemService(ctx.db, game());
+    expect((await post(mod, '/admin/freeze', { accountId: them.id, frozen: true })).statusCode).toBe(403);
+    expect((await post(boss, '/admin/freeze', { accountId: boss.id, frozen: true })).statusCode).toBe(409);
+    const { ws, got } = await play(them);
+    expect((await post(boss, '/admin/freeze', { accountId: them.id, frozen: true })).statusCode).toBe(200);
+    await until(() => got.some((p) => String(p.text ?? '').includes('frozen')));
+    const take = (c: Parameters<typeof L.takeSlot>[0]) => { L.takeSlot(c, 0); };
+    for (const reason of ['drop', 'fallen', 'exchange_list', 'exchange_buy', 'broker']) await expect(items.mutate(them.characterId, take, reason)).rejects.toThrow('frozen');
+    await expect(items.hold(them.characterId, (c) => L.takeQty(c, 0, 1))).rejects.toThrow('frozen');
+    await expect(items.mutatePair(friend.characterId, them.characterId, () => {})).rejects.toThrow('frozen');
+    // they can still use their own things
+    await items.mutate(them.characterId, (c) => L.addToInventory(game(), c, 'tin_ore', 1), 'work');
+    // dropping in the game is refused, and said so
+    got.length = 0;
+    const before = await slots(them);
+    ws.send(JSON.stringify({ t: 'item', seq: 1, slot: 0, action: 'drop' }));
+    await until(() => got.some((p) => String(p.text ?? '').includes('frozen')));
+    expect(await slots(them)).toEqual(before);
+    expect((await get(boss, `/admin/players/${them.id}`)).json().frozen).toBe(true);
+    await post(boss, '/admin/freeze', { accountId: them.id, frozen: false });
+    await items.mutate(them.characterId, take, 'drop');
+    expect(await logged(them, 'staff.freeze')).toHaveLength(1);
+    ws.close();
+  });
+
+  it('flags a sudden windfall, and not the owner\'s own gifts or goods moved out and back', async () => {
+    const boss = await person('admin'), rich = await person(), gifted = await person(), mover = await person();
+    const L = await import('../src/items/logic.js');
+    const items = createItemService(ctx.db, game());
+    await items.mutate(rich.characterId, (c) => L.addToInventory(game(), c, 'coins', 80_000), 'work');
+    await items.mutate(gifted.characterId, (c) => L.addToInventory(game(), c, 'coins', 80_000), 'admin_give');
+    await items.mutate(mover.characterId, (c) => L.addToInventory(game(), c, 'coins', 80_000), 'admin_give');
+    await items.mutate(mover.characterId, (c) => L.removeFromInventory(c, 'coins', 70_000), 'exchange_list');
+    await items.mutate(mover.characterId, (c) => L.addToInventory(game(), c, 'coins', 70_000), 'exchange_cancel');
+    const found = ((await get(boss, '/admin/alerts')).json() as { alerts: { accountId: number; gained: number }[] }).alerts.map((a) => a.accountId);
+    expect(found).toContain(rich.id);
+    expect(found).not.toContain(gifted.id);
+    expect(found).not.toContain(mover.id);
+    expect((await get(rich, '/admin/alerts')).statusCode).toBe(403);
+  });
+
+  it('counts down to a restart for everyone playing, and can be called off', async () => {
+    const boss = await person('admin'), them = await person();
+    const { ws, got } = await play(them);
+    expect((await post(them, '/admin/countdown', { minutes: 5 })).statusCode).toBe(403);
+    expect((await post(boss, '/admin/countdown/cancel', {})).statusCode).toBe(409);
+    expect((await post(boss, '/admin/countdown', { minutes: 5 })).statusCode).toBe(200);
+    await until(() => got.some((p) => String(p.text ?? '').includes('restarts for an update in 5 minutes')));
+    expect(((await get(boss, '/admin/countdown')).json() as { ends: number }).ends).toBeGreaterThan(Date.now());
+    expect((await post(boss, '/admin/countdown/cancel', {})).statusCode).toBe(200);
+    await until(() => got.some((p) => String(p.text ?? '').includes('called off')));
+    expect((await get(boss, '/admin/countdown')).json()).toEqual({ ends: null });
+    ws.close();
+  });
 });

@@ -54,6 +54,8 @@ export const emailTokens = pgTable('email_tokens', {
 
 /** One character per account. `version` is bumped on every save for optimistic checks. */
 export const characters = pgTable('characters', {
+  /** Set by staff while an account is looked into: no trading, listing, buying or dropping. */
+  frozen: boolean('frozen').notNull().default(false),
   id: serial('id').primaryKey(),
   accountId: integer('account_id').notNull().references(() => accounts.id, { onDelete: 'cascade' }),
   name: text('name').notNull(),
