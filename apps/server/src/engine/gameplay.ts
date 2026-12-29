@@ -2075,6 +2075,8 @@ export class Gameplay {
   halts(p: PlayerState, x: number, y: number) {
     const d = this.data.get(p.id);
     if (!d || !this.sentryStops(p, d, x, y)) return false;
+    // somebody to see, where the message is new
+    if (this.sentryWarned.get(p.id) === this.engine.tick) p.send({ t: 'sentry', x, y });
     // or whatever they were doing would walk them back into the sentry every tick
     d.action = null;
     this.combat.stop(p.id);

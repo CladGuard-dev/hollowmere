@@ -20,6 +20,7 @@ import { topicsFor } from './topics.js';
 import { makeStoryGoal } from './story-goal.js';
 import { chevron } from './guide-path.js';
 import { makeGuideLine } from './guide-line.js';
+import { makeSentries } from './sentries.js';
 import { makeWardenry } from './wardenry-ui.js';
 import { makeBeasts } from './beasts.js';
 import { worksModel } from './models/works.js';
@@ -2477,6 +2478,7 @@ function lighting(now,dt,ex,ey,py){
   for(const m of mons)if(m.near&&!m.dead&&m.r.g.visible){let s=girth.get(m.r.g);
     if(s===undefined){_box.setFromObject(m.r.g);s=clamp(Math.max(_box.max.x-_box.min.x,_box.max.z-_box.min.z)*1.15,.6,4);girth.set(m.r.g,s)}under(m.r.g,s)}
   for(const g of animObjs)if(g.userData.fig&&g.visible&&g.parent.visible)under(g,1.15);
+  for(const s of sentries.list())under(s.g,1.15);
   contacts.end();
   /* glowing eyes and cores throw a little light of their own after dark */
   sparks.begin();
@@ -2711,7 +2713,7 @@ function frame(now){
   reflect();
   if(useComposer()){grade.uniforms.uHurt.value=hurt;composer.render()}else renderer.render(scene,camera);
   renderMs=performance.now()-drawT;
-  markers?.frame(now);updateProjectiles(now);guide(now);overlay(now,ex,ey,py);drawMini()}
+  markers?.frame(now);updateProjectiles(now);guide(now);sentries.update(P,now);overlay(now,ex,ey,py);drawMini()}
 
 /* the round buttons and the little map lie over the view: a name that would slip under them stops beside them */
 function keepClear([x,y],w,top=10,bottom=10){for(const k of['orbs','mini','compass']){const e=$(k),l=e.offsetLeft-4,t=e.offsetTop-4;if(x+w/2>l&&x-w/2<l+e.offsetWidth+8&&y+bottom>t&&y-top<t+e.offsetHeight+8)x=l-w/2}return[x,y]}
@@ -2755,6 +2757,7 @@ function overlayRest(now,ex,ey,py){
   if(myName){const p=proj(ex+.5,py+2.15+(beasts.mounted(myId)?.35:0),ey+.5);if(p)plate(p,myName,cmb(),false,NET.online?myRole:null)}
   if(myBubble){if(now<myBubble.until){const p=proj(ex+.5,py+2.35,ey+.5);if(p)drawBubble(p,myBubble.text)}else myBubble=null}
   og.font='600 12px Manrope,system-ui';
+  for(const s of sentries.list()){if(cheb(s.x,s.y,P.x,P.y)>9)continue;const p=proj(s.x+.5,gh(s.x,s.y)+2,s.y+.5);if(!p)continue;const w=og.measureText('Sentry').width+14;[p[0],p[1]]=keepClear(p,w);og.fillStyle='rgba(10,12,18,.62)';og.beginPath();og.roundRect(p[0]-w/2,p[1]-10,w,20,10);og.fill();og.fillStyle='#f3e7c8';og.fillText('Sentry',p[0],p[1]+1)}
   for(const n of npcList){const mm=millers.find(m=>m.i===n.i);const x=n.i%W,y=(n.i/W)|0;const px=mm?mm.g.position.x-.5:x,py=mm?mm.g.position.z-.5:y;if(cheb(px,py,P.x,P.y)>9)continue;const r=roofAt(x,y);if(r&&r.fade<.5)continue;const p=mm?proj(mm.g.position.x,mm.g.position.y+2,mm.g.position.z):proj(x+.5,gh(x,y)+2,y+.5);if(!p)continue;
     const w=og.measureText(n.name).width+14;[p[0],p[1]]=keepClear(p,w);og.fillStyle='rgba(10,12,18,.62)';og.beginPath();og.roundRect(p[0]-w/2,p[1]-10,w,20,10);og.fill();og.fillStyle='#f3e7c8';og.fillText(n.name,p[0],p[1]+1);const mk=deedsUI.mark(obj[n.i]);if(mk){og.font='800 22px Cinzel,serif';og.lineWidth=4;og.strokeStyle='#1a1006';og.strokeText(mk,p[0],p[1]-23);og.fillStyle='#ffd24a';og.fillText(mk,p[0],p[1]-23);og.font='600 12px Manrope,system-ui'}}
   const bar=(x,y,f)=>{const w=46;og.fillStyle='rgba(8,8,12,.7)';og.beginPath();og.roundRect(x-w/2-1,y-1,w+2,7,3.5);og.fill();og.fillStyle=f>.5?'#4ed06a':f>.25?'#e8c04a':'#e0524a';og.beginPath();og.roundRect(x-w/2,y,Math.max(2,w*f),5,2.5);og.fill()};
@@ -2779,6 +2782,7 @@ function paintMini(){miniX=P.x-MW/2;miniY=P.y-MW/2;const d=miniImg.data;
 const aims=()=>[deedPin&&[deedPin.x,deedPin.y,'#8fd3ff'],wardPin&&[wardPin.x,wardPin.y,'#ff9a5a'],storyTgt&&[storyTgt[0],storyTgt[1],'#ffd24a']].filter(Boolean);
 const NOPATH='hm_nopath',stillness=matchMedia('(prefers-reduced-motion: reduce)');
 let pathOn=(()=>{try{return localStorage.getItem(NOPATH)!=='1'}catch(e){return true}})();
+const sentries=makeSentries({THREE,world,figure,scene,ground:gh,equip:f=>equipFigure(f,['grey_spear'])});
 const guideLine=makeGuideLine(THREE,scene,{walk:(x,y)=>world.passable(x,y),height:(x,z)=>gh(Math.floor(x),Math.floor(z)),colour:lin(0xffc45a)});
 function guide(now){let t=aims()[0];
   /* the courtyard is walled: anything beyond it is reached by its gate */
@@ -2920,7 +2924,7 @@ globalThis.HOLLOWMERE_DEBUG={emotes:()=>emotes.state(),holdEmote:t=>emotes.hold(
   /* what a zone packet does, so tests need not walk to the far north */
   setZone:level=>setZone(level>0,level),
   /* what tapping a person does, wherever they are on the map */
-  speak:(k,home)=>{const m=npcPos(k,home);if(m)interact(m[0],m[1],m[2])},npcAt:(k,home)=>npcPos(k,home)?.slice(0,2),pin:()=>deedPin??wardPin,pins:()=>[deedPin,wardPin],path:()=>guideLine.length(),inspect:name=>{const r=[...remotes.values()].find(r=>r.name===name);if(r)inspect(r)},walkTo:(x,y)=>walkTo(x,y),deepwildY:()=>WG.deepwildY,pos:()=>[P.x,P.y],online:()=>NET.online,hp:()=>S.hp,mons:()=>mons.map(m=>({k:m.k,x:m.x,y:m.y,hp:m.hp,srv:m.srv||0,dead:m.dead})),attackNearest:k=>{let b=null,bd=1e9;for(const m of mons)if(m.k===k&&m.srv&&!m.dead){const d=Math.max(Math.abs(m.x-P.x),Math.abs(m.y-P.y));if(d<bd){bd=d;b=m}}if(b)doMon(b);return b?b.srv:0},inv:()=>S.inv.filter(Boolean).map(x=>x.id+'x'+x.n),xp:k=>S.sk[k],icon:k=>icon(k),eq8:()=>[...S.eq8],skills:()=>SK.map(s=>s[0]),
+  speak:(k,home)=>{const m=npcPos(k,home);if(m)interact(m[0],m[1],m[2])},npcAt:(k,home)=>npcPos(k,home)?.slice(0,2),pin:()=>deedPin??wardPin,pins:()=>[deedPin,wardPin],path:()=>guideLine.length(),sentries:()=>sentries.list().map(s=>[s.x,s.y]),inspect:name=>{const r=[...remotes.values()].find(r=>r.name===name);if(r)inspect(r)},walkTo:(x,y)=>walkTo(x,y),deepwildY:()=>WG.deepwildY,pos:()=>[P.x,P.y],online:()=>NET.online,hp:()=>S.hp,mons:()=>mons.map(m=>({k:m.k,x:m.x,y:m.y,hp:m.hp,srv:m.srv||0,dead:m.dead})),attackNearest:k=>{let b=null,bd=1e9;for(const m of mons)if(m.k===k&&m.srv&&!m.dead){const d=Math.max(Math.abs(m.x-P.x),Math.abs(m.y-P.y));if(d<bd){bd=d;b=m}}if(b)doMon(b);return b?b.srv:0},inv:()=>S.inv.filter(Boolean).map(x=>x.id+'x'+x.n),xp:k=>S.sk[k],icon:k=>icon(k),eq8:()=>[...S.eq8],skills:()=>SK.map(s=>s[0]),
   /* rings outward, a few hundred paces at most */
   nearest:t=>{let best=-1,bd=1e9;for(let r=0;r<=Math.min(bd,400);r++)for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i+=Math.abs(j)===r?1:2*r||1){const x=P.x+i,y=P.y+j;if(!inb(x,y))continue;const o=obj[id(x,y)];if(o&&o.t===t&&(!o.k||o.k==='ash'||o.k==='oak'||t!=='tree')){const d=Math.abs(i)+Math.abs(j);if(d<bd){bd=d;best=id(x,y)}}}return best},
   magic:()=>magicUI.state,foe:()=>[...srvMons.values()].filter(m=>!m.dead).sort((a,b)=>Math.hypot(a.x-P.x,a.y-P.y)-Math.hypot(b.x-P.x,b.y-P.y))[0]?.srv,revel:()=>revel.debug(),fair:()=>fair.debug(),fairNet:(a,o)=>NET.fair(a,o),fairJournal:()=>fair.journal(),use:i=>interact(i%W,(i/W)|0,obj[i]),warnings:()=>warnings.count(),
@@ -3210,6 +3214,7 @@ function onGame(p){
   else if(p.t==='patches'){patchState=new Map(p.list.map(([i,c,pa,ra])=>[i,{crop:c,plantedAt:pa,readyAt:ra}]));paintPatches()}
   else if(p.t==='skills'){for(const k in p.xp)S.sk[k]=p.xp[k];S.hp=p.hp;render()}
   else if(p.t==='xp'){S.sk[p.skill]=p.total;if(p.gained<=0){render();return}skillGuide?.gain(p.skill,p.gained);const d=document.createElement('div');d.textContent=`+${p.gained} ${SKN[p.skill]||p.skill}`;$('xpd').appendChild(d);setTimeout(()=>d.remove(),1600);render()}
+  else if(p.t==='sentry'){sentries.halt(p.x,p.y,P,performance.now());return}
   else if(p.t==='msg'){if(p.kind==='bad')SFX.error();if(p.text.startsWith('Achievement unlocked'))SFX.ach();else if(/^Your \w+ level is now/.test(p.text))SFX.level();else if(p.text.startsWith('You buy')||p.text.startsWith('You sell'))SFX.coin();else if(p.text.startsWith('Discovered '))SFX.level();msg(p.text,p.kind==='level'?'lv':p.kind==='game'?'':p.kind)}
   else if(p.t==='objects'){for(const[i,st]of p.changes)objState(i,st);syncObjs()}
   else if(p.t==='clevel'){const r=remotes.get(p.id);if(r)r.clvl=p.lvl}

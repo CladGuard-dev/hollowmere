@@ -6,7 +6,8 @@ import { mkdirSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { SMTPServer } from 'smtp-server';
 import { chromium } from 'playwright-core';
-import { World, wardName } from '@hollowmere/world';
+import { TILE, World, wardName } from '@hollowmere/world';
+import { sentryPosts } from '../src/sentry-posts.js';
 
 const SERVER_PORT = Number(process.env.E2E_SERVER_PORT ?? 8097), WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 4197), SMTP_PORT = Number(process.env.E2E_SMTP_PORT ?? 2532);
 const OUT = process.env.E2E_SHOTS ?? '/tmp/waysshots';
@@ -142,23 +143,58 @@ try {
   await shot('7_ledger');
   await page.context().close();
 
-  // A border sentry: a new arrival with nothing taking them to Stonereach is turned back at its edge.
+  // A border sentry: a new arrival with nothing taking them to Stonereach is turned back at its edge, first on the
+  // road, where the posts stand, then off it, where one steps out.
+  const posts = sentryPosts(world).filter((p) => p.zone === 'Stonereach' && p.x < 2030);
   const town = world.data.settlements.find((s) => s.name === 'Stonereach');
-  let edge;
-  for (let y = town.y - 8; y <= town.y + 8 && !edge; y++) for (let x = town.x - 70; x < town.x - 45; x++) {
-    if (!wardName(world.data, x, y) && wardName(world.data, x + 1, y) && world.passable(x, y) && world.passable(x + 1, y) && world.canStep(x, y, 1, 0)) { edge = [x, y]; break; }
-  }
-  await stopped(() => sql(`UPDATE characters SET x = ${edge[0]}, y = ${edge[1]} WHERE id = ${cid}`));
-  page = await open(phone);
-  await toWorld();
-  await debug(`walkTo(${edge[0] + 1},${edge[1]})`);
-  await wait(() => document.body.textContent.includes('A sentry halts you'));
-  await sleep(2500);
-  await shot('8_sentry');
+  const edgeNear = (from, onRoad) => {
+    let best, far = 1e9;
+    for (let y = town.y - 62; y <= town.y + 62; y++) for (let x = town.x - 62; x <= town.x + 62; x++) {
+      if (wardName(world.data, x, y) || !wardName(world.data, x + 1, y) || !world.passable(x, y) || !world.passable(x + 1, y) || !world.canStep(x, y, 1, 0)) continue;
+      if (onRoad !== [TILE.PATH, TILE.ROAD, TILE.PAVING, TILE.BRIDGE].includes(world.tile(x, y))) continue;
+      const d = Math.hypot(x - from[0], y - from[1]);
+      if (d < far && (onRoad || d > 14)) { far = d; best = [x, y]; }
+    }
+    return best;
+  };
   const saved = async () => { let at; await stopped(() => { at = sql(`SELECT x || ',' || y FROM characters WHERE id = ${cid}`).trim(); }); return at; };
-  await page.context().close();
-  const at = await saved();
-  check(at === `${edge[0]},${edge[1]}`, `a sentry turns a new arrival back from Stonereach (saved at ${at})`);
+  const road = edgeNear([posts[0].x, posts[0].y], true);
+  for (const [name, edge] of [['8_sentry_road', road], ['9_sentry_off_road', edgeNear(road, false)]]) {
+    await stopped(() => sql(`UPDATE characters SET x = ${edge[0]}, y = ${edge[1]} WHERE id = ${cid}`));
+    page = await open(phone);
+    await toWorld();
+    await wait(() => true);
+    await sleep(3000);
+    await debug(`walkTo(${edge[0] + 1},${edge[1]})`);
+    await wait(() => document.body.textContent.includes('A sentry halts you'));
+    await sleep(1000);
+    check((await debug('sentries()')).some(([x, y]) => Math.hypot(x - edge[0], y - edge[1]) <= 4), `a sentry can be seen beside them (${name})`);
+    await shot(name);
+    await page.context().close();
+    const at = await saved();
+    check(at === `${edge[0]},${edge[1]}`, `and they are turned back (saved at ${at})`);
+  }
+
+  // Speed on a phone-sized screen, lit path on against off, turn and turn about on the same spot.
+  await stopped(() => sql(`UPDATE characters SET x = ${stand[0]}, y = ${stand[1]} WHERE id = ${cid}`));
+  page = await open(phone);
+  await journal();
+  await card('E07');
+  await page.locator('.dd-card li.dd-stored [data-go]').click();
+  await toWorld();
+  await sleep(8000);
+  const frames = () => page.evaluate(() => new Promise((done) => { const gaps = []; let last; const tick = (t) => { if (last) gaps.push(t - last); last = t; if (gaps.length < 80) requestAnimationFrame(tick); else done(gaps); }; requestAnimationFrame(tick); }));
+  const all = { on: [], off: [] };
+  for (let round = 0; round < 8; round++) {
+    const which = round % 2 ? 'off' : 'on';
+    check((await debug('path()') > 2) === (which === 'on'), `path ${which}`);
+    all[which].push(...await frames());
+    await page.click('#tabs [data-t=menu]');
+    await page.click('#pathbtn');
+    await toWorld();
+    await sleep(2500);
+  }
+  for (const [k, v] of Object.entries(all)) { v.sort((a, b) => a - b); console.log(`speed: path ${k}: median frame ${v[v.length >> 1].toFixed(1)} ms, 90th ${v[Math.floor(v.length * 0.9)].toFixed(1)} ms, ${v.length} frames`); }
 } catch (e) {
   failed = true;
   console.error(e);

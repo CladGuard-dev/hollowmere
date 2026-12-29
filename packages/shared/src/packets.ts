@@ -170,6 +170,8 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('skills'), xp: z.record(z.number().int()), hp: z.number().int() }),
   z.object({ t: z.literal('xp'), skill: z.string(), gained: z.number(), total: z.number().int() }),
   z.object({ t: z.literal('msg'), text: z.string(), kind: z.enum(['game', 'good', 'bad', 'level']) }),
+  /** A border sentry has just turned this player back from that square. */
+  z.object({ t: z.literal('sentry'), x: z.number().int(), y: z.number().int() }),
   /** Ground items entering ([id, item, qty, x, y]) and leaving this player's view. */
   z.object({ t: z.literal('ground'), add: z.array(z.tuple([id, z.string(), z.number().int(), coord, coord])), gone: z.array(id) }),
   /** World objects that changed: [tile index, state] where state is 'depleted', 'ready', 'fire' or 'none'. */
