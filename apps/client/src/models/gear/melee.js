@@ -265,6 +265,21 @@ const AXE = [null,
 ];
 
 export const MELEE_PIECES = ['dagger', 'shortsword', 'longsword', 'mace', 'battleaxe', 'twohander'];
+/* Throwing blades: the tier's own sword shape made small, a knife broad and short, a dart long in the neck and thin. */
+const THROWN_SIZE = {
+  knife: { len: 0.22, w: 0.05, th: 0.012, grip: 0.1, g: 0.03, two: false },
+  dart: { len: 0.26, w: 0.02, th: 0.01, grip: 0.12, g: 0.022, two: false },
+  // the three finer kinds: longer, with a wider guard
+  knife_fine: { len: 0.27, w: 0.056, th: 0.013, grip: 0.11, g: 0.05, two: false },
+  dart_fine: { len: 0.33, w: 0.022, th: 0.011, grip: 0.13, g: 0.04, two: false },
+};
+export function thrownGeo(piece, tier) {
+  const k = THROWN_SIZE[piece];
+  if (!k) return null;
+  const t = Math.max(1, Math.min(8, tier || 1)), P = pack([0, 0, 0], 0.07);
+  SWORD[t](P, metalOf(t), k);
+  return P.build();
+}
 /** The Scraper's knife: a long hooked flaying blade, far broader than any dagger, on a wrapped two-grip haft. */
 export function scraperKnifeGeo() {
   const P = pack([0, 0, 0], 0.07), wood = 0x241810, brass = 0x7a6028, dark = 0x2e333a, steel = 0x4a525a, edge = 0x8e969e;

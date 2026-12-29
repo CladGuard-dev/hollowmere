@@ -208,7 +208,7 @@ export const ServerPacket = z.discriminatedUnion('t', [
   /** A guardian winds up: these tiles are struck when `ticks` have passed. */
   z.object({ t: z.literal('warn'), name: z.string().optional(), npc: id, tiles: z.array(z.tuple([coord, coord])), ticks: z.number().int() }),
   /** The special attack of the weapon in hand (blade null: none), the energy for it, and whether it is armed. */
-  z.object({ t: z.literal('spec'), blade: z.enum(['sun', 'shadow', 'storm', 'bonespine', 'blightthorn', 'riftfang', 'stormrune']).nullable(), energy: z.number().int(), armed: z.boolean() }),
+  z.object({ t: z.literal('spec'), blade: z.enum(['sun', 'shadow', 'storm', 'bonespine', 'blightthorn', 'riftfang', 'stormrune', 'pinning', 'sunder', 'lance']).nullable(), energy: z.number().int(), armed: z.boolean() }),
   /** A whip's special attack was let loose by player `by` on creature `npc`; `also` are the others it caught. */
   z.object({ t: z.literal('specfx'), kind: z.enum(['bonespine', 'blightthorn', 'riftfang', 'stormrune']), by: id, npc: id, also: z.array(id) }),
   /** The player died and woke at (x, y). */

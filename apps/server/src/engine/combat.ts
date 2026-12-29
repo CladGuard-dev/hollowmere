@@ -17,6 +17,10 @@ const HP_REGEN_TICKS = 100;
 /** Weapon traits that make each weapon type play differently. */
 const CRIT = { dagger: 0.05 } as Record<string, number>;
 const PIERCE = { mace: 0.15, crossbow: 0.2 } as Record<string, number>;
+/** Thrown blades: how often one is recovered, how often a knife opens a wound, and the shards an Aether-Vane burns. */
+export const THROWN_BACK = 0.6;
+const KNIFE_BLEED = 0.15;
+const SHARDS = [['tide_shard', 'water'], ['stone_shard', 'earth'], ['ember_shard', 'fire'], ['gale_shard', 'air']] as const;
 /** A slower weapon lands a bigger blow, so that speed is a choice and not simply better. Tools used as weapons are left as they were. */
 const weaponHit = (hit: number, type: string, speed: number) => (!type || type === 'axe' || type === 'pickaxe' ? hit : Math.round(hit * swingScale(speed)));
 /** Elemental staves against a creature's weakness or resistance. */
@@ -61,7 +65,7 @@ export interface AttackProfile {
   element?: Element;
   shot?: ShotLook;
   /** Player bows and crossbows need ammunition: which kind, and the stack this shot will use. */
-  needsAmmo?: 'arrow' | 'bolt';
+  needsAmmo?: 'arrow' | 'bolt' | 'thrown';
   ammoItem?: string;
 }
 
@@ -95,6 +99,8 @@ export interface Monster {
   respawnAt: number;
   target: number | null;
   timer: number;
+  /** Held to the spot (it can still strike) until this tick. */
+  rootUntil?: number;
   /** Set by the Relicblades: stunned, or its guard broken, until these ticks. */
   stunUntil?: number;
   sunderUntil?: number;
@@ -112,6 +118,8 @@ interface Fighter {
   target: number | null;
   timer: number;
   style: Style;
+  /** Shots loosed, for the bows that do something every few. */
+  loosed?: number;
   regenAt: number;
   seen: Map<number, [number, number]>;
 }
@@ -336,6 +344,12 @@ export class Combat {
     const type = w?.weaponType ?? '';
     const base = { speed: w?.speedTicks ?? UNARMED_SPEED, crit: CRIT[type] ?? 0, pierce: PIERCE[type] ?? 0 };
     if (kind === 'ranged') {
+      // a thrown blade is its own ammunition, and has its strength already
+      if (type === 'knife' || type === 'dart') {
+        const held = d.inv.equipment[0]!.item;
+        const left = d.inv.inventory.some((s) => s?.item === held);
+        return { ...base, style: 'ranged', range: w!.range, skill: 'ranged', accuracy: lv('ranged') + boost('arcane') + boost('accuracy') + this.bonus(p.id, 'rangedAccuracy'), maxHit: weaponHit(maxHit(lv('ranged') + boost('arcane'), round2(this.bonus(p.id, 'rangedStrength'))), type, base.speed), shot: 'bolt', needsAmmo: 'thrown', ...(left ? { ammoItem: held } : {}) };
+      }
       const need = type === 'crossbow' ? 'bolt' : 'arrow';
       let ammoItem: string | undefined;
       let ammoStr = -1;
@@ -595,7 +609,7 @@ export class Combat {
       }
       return;
     }
-    if (held && (held.rooted > now || (held.chilled > now && now % 2 === 0))) return;
+    if (m.rootUntil! > now || (held && (held.rooted > now || (held.chilled > now && now % 2 === 0)))) return;
     const path = this.world.findPath(m.x, m.y, (x, y) => this.inReach(x, y, target.x, target.y, m.def.range), CHASE_SEARCH);
     const next = path?.[0];
     if (next !== undefined && !this.occupied.has(next) && !this.playerAt(next % this.world.W, Math.floor(next / this.world.W))) this.moveTo(m, next % this.world.W, Math.floor(next / this.world.W));
@@ -765,11 +779,13 @@ export class Combat {
     const d = this.gp.data.get(p.id)!;
     if (this.gp.beasts?.holds(p, d, m)) return void (f.target = null);
     if (a.needsAmmo) {
-      if (!a.ammoItem) { f.target = null; return this.gp.say(p, `You have no ${a.needsAmmo === 'bolt' ? 'bolts' : 'arrows'} for your weapon.`, 'bad'); }
+      if (!a.ammoItem) { f.target = null; return this.gp.say(p, this.noAmmo(a), 'bad'); }
       // PvE only: the other call, against a player, always spends the shot
       /* the best reclaim worn counts; they never add up */
       const back = this.gp.has(d, 'keen_quiver') ? 0.2 : this.gp.has(d, 'reclaim_15') || this.gp.has(d, 'aether_quiver') ? 0.15 : this.gp.has(d, 'reclaim_10') || this.gp.has(d, 'arrow_luck') ? 0.1 : 0;
-      if (!(back && this.rand() < back)) this.gp.consumeAmmo(p, d, a.ammoItem);
+      // gale-feather darts come back oftener still
+      const thrown = a.needsAmmo === 'thrown' ? THROWN_BACK + (a.ammoItem === 'gale_feather_darts' ? 0.2 : 0) : 0;
+      if (!(Math.max(back, thrown) && this.rand() < Math.max(back, thrown))) this.gp.consumeAmmo(p, d, a.ammoItem);
       else if (back === 0.1) this.gp.wearOut(p, d, 'reclaim_10', 'arrow_luck');
     }
     const cast = a.style === 'magic' ? this.gp.magic?.cast(p, d, a) ?? null : null;
@@ -793,6 +809,19 @@ export class Combat {
     if (m.def.slam && m.target === p.id) this.read(m, p, atk.style);
     if (atk.shot) this.shots.push({ from: [1, p.id], to: [0, m.id], look: atk.shot, x: p.x, y: p.y });
     this.swings.push([1, p.id, 0, m.id, p.x, p.y]);
+    const bow = d.inv.equipment[0]?.item ?? '';
+    if (bow === 'gale_string_longbow' || bow === 'aether_vane_arbalest') f.loosed = (f.loosed ?? 0) + 1;
+    if (bow === 'gale_string_longbow' && f.loosed! % 3 === 0) f.timer = Math.max(1, f.timer - 1);
+    // every fourth bolt of an Aether-Vane takes a shard from the pack, and the creature's weakness first
+    if (bow === 'aether_vane_arbalest' && f.loosed! % 4 === 0) {
+      const have = SHARDS.filter(([item]) => d.inv.inventory.some((s) => s?.item === item));
+      const shard = have.find(([, element]) => element === m.def.weakness) ?? have[0];
+      if (shard) {
+        this.gp.consumeAmmo(p, d, shard[0]);
+        atk = { ...atk, element: shard[1], shot: shard[1], pierce: 0.35 };
+      }
+    }
+    if (bow === 'cinder_coil_crossbow') atk = { ...atk, pierce: 0.3 };
     const special = this.gp.sanctum?.strike(p, atk);
     const struck = special?.a ?? atk, held = d.inv.equipment[0]?.item ?? '';
     const relic = held.endsWith('_relicblade'), whip = atk.style === 'melee' && this.weapon(p.id)?.weaponType === 'whip';
@@ -807,13 +836,27 @@ export class Combat {
     if (dmg && !m.dead) {
       // what each way of fighting is for: the right element opens a creature up, a Relicblade breaks it, a whip bleeds it and feeds
       if (countered) m.exposedUntil = this.engine.tick + EXPOSED_TICKS;
-      this.unsteady(p, m, dmg * (countered ? POISE.counter : relic ? POISE.relic : 1) + (special && held === 'riftfang_whip' ? poiseOf(m.def) * POISE.rift : 0));
-      if (whip && this.rand() < WHIP.bleed) m.bleed = { left: 3, at: this.engine.tick + 2, deep: Math.min(WHIP.stacks, (m.bleed?.deep ?? 0) + 1) };
+      this.unsteady(p, m, dmg * (countered ? POISE.counter : relic || held === 'aether_needle_darts' ? POISE.relic : 1) + (special && held === 'riftfang_whip' ? poiseOf(m.def) * POISE.rift : 0));
+      const knife = this.weapon(p.id)?.weaponType === 'knife' && this.rand() < (held === 'cinder_edge_knives' ? KNIFE_BLEED * 2 : KNIFE_BLEED);
+      if (knife || (whip && this.rand() < WHIP.bleed)) m.bleed = { left: 3, at: this.engine.tick + 2, deep: Math.min(WHIP.stacks, (m.bleed?.deep ?? 0) + 1) };
     }
     const sip = whip && this.gp.atPeace(d) ? Math.floor(dmg * WHIP.leech) : 0;
     if (sip) this.heal(p, sip);
     if (cast) this.gp.magic!.landed(p, m, dmg, cast);
     special?.after(m, dmg);
+  }
+
+  private noAmmo(a: AttackProfile) {
+    return a.needsAmmo === 'thrown' ? 'That is the last one, and it stays in your hand. Carry more in your pack.' : `You have no ${a.needsAmmo === 'bolt' ? 'bolts' : 'arrows'} for your weapon.`;
+  }
+
+  /** The living creatures standing in the line a shot would carry on along, past its target. */
+  behind(m: Monster, from: PlayerState, far: number) {
+    const dx = Math.sign(m.x - from.x), dy = Math.sign(m.y - from.y);
+    return this.around(m, far).filter((o) => {
+      const k = Math.max(Math.abs(o.x - m.x), Math.abs(o.y - m.y));
+      return o.x === m.x + dx * k && o.y === m.y + dy * k;
+    });
   }
 
   /** Rolls one player's attack against a creature, without applying it. */
@@ -888,7 +931,7 @@ export class Combat {
     const d = this.gp.data.get(p.id)!;
     const od = this.gp.data.get(o.id)!;
     if (a.needsAmmo) {
-      if (!a.ammoItem) { f.target = null; return this.gp.say(p, `You have no ${a.needsAmmo === 'bolt' ? 'bolts' : 'arrows'} for your weapon.`, 'bad'); }
+      if (!a.ammoItem) { f.target = null; return this.gp.say(p, this.noAmmo(a), 'bad'); }
       this.gp.consumeAmmo(p, d, a.ammoItem);
     }
     od.pvpAt = this.engine.tick;

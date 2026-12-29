@@ -318,9 +318,13 @@ const SPECIALS = {
   blightthorn: ['Sap Thirst', 'A heavier lash that heals you for part of it.'],
   riftfang: ['Rift Flurry', 'Two extra lashes at half strength.'],
   stormrune: ['Tempest Sweep', 'Stuns your foe and up to three beside it, and hurts them.'],
+  pinning: ['Pinning Volley', 'Two arrows at once, and a lesser foe is pinned where it stands.'],
+  sunder: ['Sunder Bolt', 'Splits armour and knocks a quarter off the stagger bar.'],
+  lance: ['Tempest Lance', 'Drives through everything in a line and breaks what it was drawing up.'],
 };
+const BOW_NAMES = { gale_string_longbow: 'pinning', cinder_coil_crossbow: 'sunder', aether_vane_arbalest: 'lance' };
 /** The name of the special a weapon carries, by the weapon's key, for the combat tab's list. */
-export const specialName = (item) => SPECIALS[/^(\w+)_(relicblade|whip)$/.exec(item || '')?.[1]]?.[0];
+export const specialName = (item) => SPECIALS[BOW_NAMES[item] ?? /^(\w+)_(relicblade|whip)$/.exec(item || '')?.[1]]?.[0];
 /** The button is made once and lives in the combat tab, which puts `el` back each time it draws. */
 export function makeSpecialButton({ onTap }) {
   const el = document.createElement('button');
@@ -337,10 +341,11 @@ export function makeSpecialButton({ onTap }) {
       if (!blade) return;
       el.dataset.god = blade;
       el.classList.toggle('armed', armed);
-      el.classList.toggle('spent', energy < 50);
+      const cost = blade === 'lance' ? 55 : 50;
+      el.classList.toggle('spent', energy < cost);
       fill.style.width = `${energy}%`;
       name.textContent = armed ? `${SPECIALS[blade][0]} ready` : SPECIALS[blade][0];
-      pct.textContent = `${energy}% energy, uses 50%`;
+      pct.textContent = `${energy}% energy, uses ${cost}%`;
       desc.textContent = SPECIALS[blade][1];
       el.setAttribute('aria-pressed', String(armed));
     },

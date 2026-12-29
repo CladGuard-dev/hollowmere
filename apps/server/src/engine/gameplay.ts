@@ -783,7 +783,7 @@ export class Gameplay {
       case 'interact': return this.interact(p, d, pk.objectId);
       case 'item': return this.itemAction(p, d, pk.slot, pk.action);
       case 'teleport': return this.teleportTo(p, d, pk.to);
-      case 'unequip': return this.bg(p, this.mutate(p, d, (c) => L.unequip(c, pk.slot)));
+      case 'unequip': return this.bg(p, this.mutate(p, d, (c) => L.unequip(this.game, c, pk.slot)));
       case 'swap': return this.bg(p, this.mutate(p, d, (c) => L.moveSlot(c, pk.from, pk.to)));
       case 'bank': return this.bank(p, d, pk.action, pk.slot, pk.qty);
       case 'shop': return this.shop(p, d, pk);

@@ -15,3 +15,12 @@ staggered creature hardest.
 
 **Shared bosses.** Anyone who dealt a tenth of a boss's health earns the kill, and their own drop roll if it is a
 boss that gives warned blows.
+
+**Knives and darts.** Eight metals of each, smithed 15 to a bar, and three finer kinds (gale-feather darts 60,
+cinder-edge knives 75, aether-needle darts 90). One-handed. Equipping takes one into the hand and leaves the stack in
+the pack; a throw spends one from the pack two times in five.
+
+**Great bows.** Gale-String Longbow (60), Cinder-Coil Crossbow (75, one-handed, needs a Molten crank from gloomdrake
+hatchlings) and Aether-Vane Arbalest (90, needs a tension core from the Sanctum's guardians; every fourth bolt burns a
+shard from the pack). Specials: Pinning Volley, Sunder Bolt, Tempest Lance. Not built from the spec: dipping thrown
+weapons in Leyline vials, the quest locks on making them, and their own bow models (they use their tier's bow shape).

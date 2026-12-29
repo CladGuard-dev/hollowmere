@@ -8,7 +8,7 @@ import { jewelArt } from './jewel-art.js';
 import { relicGeo } from './models/gear/relic.js';
 import { whipStill, partStill, SEGMENTS, TOP } from './models/gear/whip.js';
 import { ARMOUR } from './models/gear/index.js';
-import { meleeGeo, MELEE_PIECES } from './models/gear/melee.js';
+import { meleeGeo, thrownGeo, MELEE_PIECES } from './models/gear/melee.js';
 import { rangedGeo, shaft, quiver, WOOD_LOOK, RANGED_PIECES } from './models/gear/ranged.js';
 import { staffGeo, orbGeo } from './models/gear/staves.js';
 import { weapon as fairWeapon, candy, star } from './models/gear/fair.js';
@@ -227,6 +227,16 @@ function melee(piece, tier, tint) {
   g.dispose();
   if (tint) dyeSoup(Q, tint);
   return frame(Q, [piece === 'battleaxe' || piece === 'mace' ? 24 : 16, 8, -45], 1, BLADE[piece]?.[1]);
+}
+/* three blades fanned, as a pack of them is carried */
+function thrown(piece, tier) {
+  const Q = soup(), g = thrownGeo(piece, tier), wide = piece.startsWith('dart') ? 2.2 : 1.5;
+  [-1, 0, 1].forEach((i) => Q.add(g, (x, y, z) => {
+    const a = i * -0.34, u = x * wide, v = y + 0.16;
+    return [u * Math.cos(a) - v * Math.sin(a), u * Math.sin(a) + v * Math.cos(a), z * wide + i * 0.012];
+  }));
+  g.dispose();
+  return frame(Q, [16, 8, -45]);
 }
 function ranged(piece, tier) {
   const Q = soup();
@@ -920,6 +930,7 @@ export function iconModel(key, def) {
     if (family === 'wood' && piece === 'rod') return tierRod(tier);
     if (family === 'wood' && piece.startsWith('staff')) return staff(piece, tier);
     if (piece === 'arrows' || piece === 'bolts' || piece === 'arrowheads') return ammo(piece, tier);
+    if (/^(knife|dart)(_fine)?$/.test(piece)) return thrown(piece, tier);
     if (piece === 'axe' || piece === 'pickaxe' || piece === 'harpoon') return tool(piece, tier);
     if (['logs', 'shafts', 'bar', 'material', 'thread'].includes(piece)) return material(piece, look);
     if (piece === 'ore') return ORE_OF[look.material] ? ore(ORE_OF[look.material]) : null;

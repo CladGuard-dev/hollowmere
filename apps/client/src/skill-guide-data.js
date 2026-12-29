@@ -56,13 +56,14 @@ export function makeGuideData(GD, teleports = []) {
       ?? (r.skill === 'cooking' ? 'Mix' : r.skill === 'fletching' ? 'Fletch' : r.tool === 'chisel' ? 'Cut' : 'Stitch');
     return `${verb} ${low(out)}`;
   };
+  const thrownKind = (eq) => eq?.weaponType === 'knife' || eq?.weaponType === 'dart';
   const recipeCat = (r) => {
     const out = r.output && item(r.output.item), eq = out?.equip;
     switch (r.skill) {
-      case 'smithing': return r.station === 'furnace' ? 'bars' : eq && !out.tool ? (eq.slot === 'weapon' ? 'weapons' : 'armour') : 'toolsammo';
+      case 'smithing': if (thrownKind(eq)) return 'toolsammo'; return r.station === 'furnace' ? 'bars' : eq && !out.tool ? (eq.slot === 'weapon' ? 'weapons' : 'armour') : 'toolsammo';
       case 'cooking': return 'food';
       case 'firemaking': return 'fires';
-      case 'fletching': return !eq ? 'arrows' : eq.weaponType === 'staff' ? 'staves' : 'bows';
+      case 'fletching': return !eq || thrownKind(eq) ? 'arrows' : eq.weaponType === 'staff' ? 'staves' : 'bows';
       case 'crafting': return !eq ? 'materials' : eq.slot === 'weapon' ? 'weapons' : 'armour';
       case 'herblore': return 'draughts';
       default: return 'orbs';
@@ -79,7 +80,7 @@ export function makeGuideData(GD, teleports = []) {
     for (const req of i.equip?.requires ?? []) {
       if (had.has(req.skill)) continue;
       const e = i.equip, weapon = e.slot === 'weapon';
-      const cat = req.skill === 'defence' ? `armour-${e.style}` : req.skill === 'ranged' ? (weapon ? 'bows' : 'armour') : req.skill === 'magic' ? (weapon ? 'staves' : 'armour')
+      const cat = thrownKind(e) ? 'ammo' : req.skill === 'defence' ? `armour-${e.style}` : req.skill === 'ranged' ? (weapon ? 'bows' : 'armour') : req.skill === 'magic' ? (weapon ? 'staves' : 'armour')
         : req.skill === 'attack' || req.skill === 'strength' ? (weapon ? 'weapons' : 'armour') : WARE_ART[i.key] ? 'gear' : 'tools';
       add(req.skill, { id: `item:${i.key}@${req.skill}`, kind: 'equip', level: req.level, cat, name: i.name, icon: i.key, item: i });
     }

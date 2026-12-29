@@ -159,26 +159,35 @@ export function equip(data: GameData, c: Containers, slot: number, xp: Record<st
   const weapon = c.equipment[WEAPON] ? def(data, c.equipment[WEAPON].item) : null;
   if (d.equip.slot === 'weapon' && d.equip.twoHanded && c.equipment[OFFHAND]) out.push(c.equipment[OFFHAND]!);
   if (d.equip.slot === 'offhand' && weapon?.equip?.twoHanded) out.push(c.equipment[WEAPON]!);
-  c.inventory[slot] = null;
-  if (out.length > freeSlots(c) + 0) {
+  // One of a stack goes into the hand (thrown weapons): the rest stay in the pack.
+  const rest = s.qty > 1 ? { item: s.item, qty: s.qty - 1 } : null;
+  if (rest && c.equipment[at]?.item === s.item) return;
+  c.inventory[slot] = rest;
+  // what comes off joins a pile of its own kind if there is one, and otherwise needs a square
+  const piled = (o: Stack) => (def(data, o.item).stackable ? c.inventory.find((x) => x?.item === o.item) : undefined);
+  if (out.filter((o) => !piled(o)).length > freeSlots(c)) {
     c.inventory[slot] = s;
     throw new ItemError('inventory_full', 'Make room in your pack first.');
   }
   c.equipment[at] = { item: s.item, qty: 1 };
   if (d.equip.slot === 'weapon' && d.equip.twoHanded) c.equipment[OFFHAND] = null;
   if (d.equip.slot === 'offhand' && weapon?.equip?.twoHanded) c.equipment[WEAPON] = null;
-  const [first, ...rest] = out;
-  if (first) c.inventory[slot] = first;
-  for (const o of rest) c.inventory[c.inventory.indexOf(null)] = o;
+  for (const o of out) {
+    const pile = piled(o);
+    if (pile) pile.qty += o.qty;
+    else c.inventory[c.inventory[slot] ? c.inventory.indexOf(null) : slot] = o;
+  }
 }
 
-export function unequip(c: Containers, at: number) {
+export function unequip(data: GameData, c: Containers, at: number) {
   const s = c.equipment[at];
   if (!s) throw new ItemError('empty_slot', 'Nothing is worn there.');
+  const pile = def(data, s.item).stackable ? c.inventory.find((x) => x?.item === s.item) : undefined;
   const i = c.inventory.indexOf(null);
-  if (i < 0) throw new ItemError('inventory_full', 'Your pack is full.');
+  if (!pile && i < 0) throw new ItemError('inventory_full', 'Your pack is full.');
   c.equipment[at] = null;
-  c.inventory[i] = s;
+  if (pile) pile.qty += s.qty;
+  else c.inventory[i] = s;
 }
 
 /** Moves `qty` of the item in an inventory slot into the bank (all of it when qty is 'all'). */

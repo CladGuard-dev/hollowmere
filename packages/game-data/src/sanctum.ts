@@ -59,9 +59,9 @@ const guardian = { combatLevel: 140, hitpoints: 420, attack: 82, defence: 70, ma
 const follower = { combatLevel: 80, hitpoints: 70, attack: 55, defence: 45, maxHit: 7, attackSpeedTicks: 4, aggressive: true, respawnTicks: 60 };
 
 export const sanctumNpcs: z.input<typeof Npc>[] = [
-  { key: 'aurelia', name: 'Aurelia, Dawn-Warden', ...guardian, weakness: 'water', drops: [coins(600, 1200), piece('dawn_hilt', 1 / 32), piece('sun_forged_helm', 1 / 64), piece('sun_forged_platebody', 1 / 64), piece('sun_forged_platelegs', 1 / 64)] },
-  { key: 'vaelen', name: 'Vaelen, Eclipse-Keeper', ...guardian, weakness: 'fire', drops: [coins(600, 1200), piece('umbral_hilt', 1 / 32), piece('dusk_woven_hood', 1 / 64), piece('dusk_woven_robe_top', 1 / 64), piece('dusk_woven_robe_bottoms', 1 / 64)] },
-  { key: 'caelor', name: 'Caelor, Storm-Caller', ...guardian, weakness: 'earth', drops: [coins(600, 1200), piece('storm_hilt', 1 / 32), piece('gale_step_boots', 1 / 32)] },
+  { key: 'aurelia', name: 'Aurelia, Dawn-Warden', ...guardian, weakness: 'water', drops: [coins(600, 1200), piece('dawn_hilt', 1 / 32), piece('sanctum_tension_core', 1 / 200), piece('sun_forged_helm', 1 / 64), piece('sun_forged_platebody', 1 / 64), piece('sun_forged_platelegs', 1 / 64)] },
+  { key: 'vaelen', name: 'Vaelen, Eclipse-Keeper', ...guardian, weakness: 'fire', drops: [coins(600, 1200), piece('umbral_hilt', 1 / 32), piece('sanctum_tension_core', 1 / 200), piece('dusk_woven_hood', 1 / 64), piece('dusk_woven_robe_top', 1 / 64), piece('dusk_woven_robe_bottoms', 1 / 64)] },
+  { key: 'caelor', name: 'Caelor, Storm-Caller', ...guardian, weakness: 'earth', drops: [coins(600, 1200), piece('storm_hilt', 1 / 32), piece('sanctum_tension_core', 1 / 200), piece('gale_step_boots', 1 / 32)] },
   { key: 'solari_zealot', name: 'Solari Zealot', ...follower, weakness: 'water', drops: [coins(40, 120)] },
   { key: 'umbral_zealot', name: 'Umbral Zealot', ...follower, weakness: 'fire', drops: [coins(40, 120)] },
   { key: 'tempest_zealot', name: 'Tempest Zealot', ...follower, weakness: 'earth', drops: [coins(40, 120)] },
