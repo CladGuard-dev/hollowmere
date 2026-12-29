@@ -2847,7 +2847,8 @@ function tap(cx,cy,menu,dry){if(!dry){if(sheet.classList.contains('open'))sheet.
   const lx=cx-r.left,ly=cy-r.top,grace=GRACE[finger?'touch':'mouse'];
   /* on a figure's outline, gaps and all: it is theirs, unless something of use stands in front */
   const onFig=(list,o)=>{const f=figureAt(lx,ly,list.filter(f=>f.depth<=front+1.5),o);if(!f)return false;const t=f.m?{m:f.m,tx:f.m.x,ty:f.m.y}:{rp:f.rp,tx:f.rp.x,ty:f.rp.y};got=go(t);return true};
-  const now_=figuresOnScreen();if(onFig(now_))return got;
+  /* a person who was there a moment ago is weighed alongside whatever stands there now, nearest middle winning */
+  const now_=figuresOnScreen();if(onFig([...now_,...figuresOnScreen(true).filter(f=>f.rp&&(menu||!attackable(f.rp)))]))return got;
   const h=pk!=null?null:hits[0];let i=pk!=null?pk:h?.object.userData.i;
   let tx,ty;if(i!=null){tx=i%W;ty=(i/W)|0}else{tx=Math.floor(h.point.x);ty=Math.floor(h.point.z)}if(!inb(tx,ty))return;
   const m=mons.find(m=>!m.dead&&m.x===tx&&m.y===ty);if(m)return go({m,tx,ty});
