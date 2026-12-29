@@ -248,7 +248,9 @@ describe('recovery and visibility', () => {
     expect(pl.data().hp).toBe(6);
   });
   it('players only hear about monsters in view', async () => {
-    const pl = await spawnPlayer(world.spawn);
+    // beside a creature of the wild: none stands within sight of a town's middle
+    const near = [...gp.combat.monsters.values()].find((m) => !m.def.aggressive && world.passable(m.x + 2, m.y))!;
+    const pl = await spawnPlayer({ x: near.x + 2, y: near.y });
     await run(1);
     const seen = pl.all('npcs').flatMap((x) => x.add);
     expect(seen.length).toBeGreaterThan(0);

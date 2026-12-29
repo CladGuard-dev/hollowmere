@@ -1,7 +1,7 @@
 // The Sovereign Hall: a walled, open-roofed court outside Thistlecombe where the last quest ends. It is not
 // part of the built map. The server and the client each raise it when the finale is in the game, on open
 // ground where nothing lives, so the rest of the map and every creature on it stay exactly where they were.
-import { spawnMonsters, type World } from './index.js';
+import { rawSpawns, type World } from './index.js';
 
 export interface Sovereign {
   /** The outer walls, inclusive. */
@@ -26,7 +26,7 @@ export const inSovereign = (h: Sovereign | null, x: number, y: number) => !!h &&
 function findGround(world: World) {
   const { settlements, obj, reach } = world.data, W = world.W;
   const town = settlements.find((s) => s.name === 'Thistlecombe')!;
-  const spawns = spawnMonsters(world), lived = new Set(spawns.map((m) => m.y * W + m.x)), fierce = spawns.filter((m) => !GENTLE.has(m.kind));
+  const spawns = rawSpawns(world), lived = new Set(spawns.map((m) => m.y * W + m.x)), fierce = spawns.filter((m) => !GENTLE.has(m.kind));
   const free = (x0: number, y0: number) => {
     if (fierce.some((m) => m.x >= x0 - BERTH && m.x < x0 + WIDTH + BERTH && m.y >= y0 - BERTH && m.y < y0 + HEIGHT + BERTH)) return false;
     for (let y = y0 - MARGIN; y < y0 + HEIGHT + MARGIN; y++) for (let x = x0 - MARGIN; x < x0 + WIDTH + MARGIN; x++) {
@@ -43,7 +43,18 @@ function findGround(world: World) {
   throw new Error('No open ground near Thistlecombe for the Sovereign Hall.');
 }
 
+export interface Footprint { x0: number; y0: number; x1: number; y1: number }
 const raised = new WeakMap<object, Sovereign>();
+const sited = new WeakMap<object, Footprint>();
+/** The ground the hall stands on, or will once raised: creatures that are moved keep off it either way. */
+export function sovereignGround(world: World): Footprint {
+  const had = raised.get(world.data) ?? sited.get(world.data);
+  if (had) return had;
+  const { x0, y0 } = findGround(world);
+  const rect = { x0, y0, x1: x0 + WIDTH - 1, y1: y0 + HEIGHT - 1 };
+  sited.set(world.data, rect);
+  return rect;
+}
 /** The hall on this world, raising it the first time. Writes into the world's tiles and objects. */
 export function raiseSovereign(world: World): Sovereign {
   const had = raised.get(world.data);
