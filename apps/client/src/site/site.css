@@ -103,5 +103,11 @@ input[type=checkbox]:checked{background:var(--gold)}
 input[type=checkbox]:checked::after{content:'';width:6px;height:12px;margin-top:-3px;border:solid #2a1a0c;border-width:0 3px 3px 0;transform:rotate(45deg)}
 input[type=radio]:checked::after{content:'';width:12px;height:12px;border-radius:50%;background:var(--gold)}
 .paper .features{margin:12px 0 22px;padding-left:20px;line-height:1.7}
+.home .acts{grid-template-columns:repeat(2,minmax(0,1fr))}
+.more summary{min-height:44px;padding:9px 0;cursor:pointer;font:700 19px var(--title);color:var(--pink2)}.more .features{margin-top:4px}
+.news:not(.all) article:nth-child(n+4){display:none}.morenews{text-align:center;margin:18px 0 0}
 .wikisearch{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}.wikisearch input{flex:1 1 220px;width:auto}
 .wikilinks a{display:inline-block;padding:8px 2px}
+/* a phone: two buttons side by side, and the screenshots swipe sideways */
+@media(max-width:900px){.homegrid>*{min-width:0}}
+@media(max-width:560px){.home .acts .btn{border-width:0 14px;padding-inline:0;font-size:15px}.shots{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;padding-bottom:8px}.shots figure{flex:0 0 78%;scroll-snap-align:start}}

@@ -16,17 +16,12 @@
     <h2>Account</h2><ul><li><a href="/account#new"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l3 7 7 .6-5.4 4.6L18.300 21 12 17.200 5.700 21l1.700-6.800L2 9.600 9 9z"/></svg>Create account</a></li><li><a href="/account"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 10a5 5 0 10-3 3l2 2h3v3h3v-4z"/></svg>Log in</a></li></ul>
   </aside>
   <div>
-    <div class="acts"><a class="btn gold" href="/play">Play free</a><a class="btn" href="/account#new">Create account</a><a class="btn" href="/scores">Highscores</a><a class="btn" href="https://discord.gg/n6xKcRx7W">Join the Discord</a></div>
+    <div class="acts"><a class="btn" href="/account#new">Create account</a><a class="btn" href="https://discord.gg/n6xKcRx7W">Join the Discord</a></div>
     <section class="hero"><h1>Enter the realm of Wyrdmere</h1><p>Hearths are going cold and the wild is creeping south. Pick up a tin axe and make your name.</p><a class="btn gold" href="/play">Play now</a></section>
-    <section class="paper" style="margin-top:46px" aria-labelledby="h-wiki">
-      <h2 id="h-wiki">Guide &amp; Wiki</h2>
-      <p>How to play, and every item, creature, quest, person and place in the game. New here? Start with <a href="/wiki#guide-first">First steps</a>.</p>
-      <form class="wikisearch" action="/wiki" role="search"><input type="search" name="q" placeholder="Search the wiki" aria-label="Search the wiki" autocomplete="off"><button class="btn gold" type="submit">Search</button></form>
-      <p class="wikilinks"><a href="/wiki">Open the wiki</a> · <a href="/wiki#category-guide">How to play</a> · <a href="/wiki#category-skills">Skills</a> · <a href="/wiki#category-items">Items</a> · <a href="/wiki#category-monsters">Monsters</a> · <a href="/wiki#category-quests">Quests</a> · <a href="/wiki#category-places">Places</a></p>
-    </section>
     <section class="paper" style="margin-top:46px" id="news">
       <h2>Welcome to Wyrdmere</h2>
       <p>A fantasy MMORPG that runs in your browser, on a phone or a computer, with nothing to download. Learn the ropes in a walled yard with Wren the Guide, then make your own way across the land. Your character is saved on the server, so you can carry on from any device.</p>
+      <details class="more"><summary>What's in the game</summary>
       <ul class="features">
         <li><b>20 skills</b> to train, from woodcutting and smithing to magic, Herblore and Wardenry.</li>
         <li><b>113 quests</b>, from small errands to long sagas with bosses of their own. They earn Renown, and Renown opens rewards for good.</li>
@@ -39,13 +34,17 @@
         <li><b>Trade</b> with other players and at the Exchange, or go it alone.</li>
         <li><b>The Deepwild</b>, far to the north, where other players can attack you.</li>
       </ul>
+      </details>
       <h2>News and updates</h2>
       <div class="news" id="newslist"></div>
+      <p class="morenews"><button class="btn small" type="button" id="morenews" hidden>Show more news</button></p>
     </section>
-    <section class="paper" style="margin-top:46px" aria-labelledby="h-help">
-      <h2 id="h-help">Help and support</h2>
-      <p>Trouble signing in, found a bug, or want to appeal a ban? Read the common answers or send us a message.</p>
-      <p><a class="btn gold" href="/help">Get help</a></p>
+    <section class="paper" style="margin-top:46px" aria-labelledby="h-wiki">
+      <h2 id="h-wiki">Guide, wiki and help</h2>
+      <p>How to play, and every item, creature, quest, person and place in the game. New here? Start with <a href="/wiki#guide-first">First steps</a>.</p>
+      <form class="wikisearch" action="/wiki" role="search"><input type="search" name="q" placeholder="Search the wiki" aria-label="Search the wiki" autocomplete="off"><button class="btn gold" type="submit">Search</button></form>
+      <p class="wikilinks"><a href="/wiki">Open the wiki</a> · <a href="/wiki#category-guide">How to play</a> · <a href="/wiki#category-skills">Skills</a> · <a href="/wiki#category-items">Items</a> · <a href="/wiki#category-monsters">Monsters</a> · <a href="/wiki#category-quests">Quests</a> · <a href="/wiki#category-places">Places</a></p>
+      <p class="helpline">Trouble signing in, found a bug, or want to appeal a ban? <a href="/help">Get help</a></p>
     </section>
     <section style="margin-top:40px"><h2 style="text-align:center;font-size:28px;margin-bottom:18px">From the game</h2>
       <div class="shots">
