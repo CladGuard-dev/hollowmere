@@ -1,5 +1,6 @@
 import { LAIRS, type BossKind } from './lairs.js';
 import { courtyardOf, inCourtyard } from './courtyard.js';
+import { sovereignGround, type Footprint } from './sovereign.js';
 import { CELLAR_RATS, dcos, dsin, REGION, type GeneratedWorld, type Settlement } from './generate.js';
 
 export * from './generate.js';
@@ -14,7 +15,7 @@ export * from './sanctum.js';
 export * from './beasts.js';
 export * from './palehythe.js';
 import { SANCTUM_SPAWNS } from './sanctum.js';
-import { PALEHYTHE, PALEHYTHE_LAIRS, planPalehythe, type PalehytheCreature } from './palehythe.js';
+import { PALEHYTHE, PALEHYTHE_LAIRS, inPalehythe, planPalehythe, type PalehytheCreature } from './palehythe.js';
 import { hallOf, inHall } from './hall.js';
 
 /** Where `new World()` gets its map from. Node registers the built file (see node.ts); browsers pass theirs in. */
@@ -186,6 +187,20 @@ const PASSIVE = new Set<MonsterKind>(['moor_mule', 'ashen_fox', 'glow_moth', 'fe
 const ROAD_BERTH = 8;
 /** How far from a settlement's edge aggressive creatures must stay. */
 const TOWN_BERTH = 14;
+/**
+ * A settlement's footprint is measured square, as its city walls are built: tiles beyond `r`, east or south.
+ * No creature of the wild lives nearer than SPAWN_CLEAR, or ever steps nearer than TOWN_GROUND.
+ */
+export const SPAWN_CLEAR = 12;
+/** Those that attack on sight stand further out still, so their wandering and their eye stop well short of town. */
+export const FIERCE_CLEAR = 20;
+export const TOWN_GROUND = 6;
+export const townGap = (world: World, x: number, y: number) =>
+  world.data.settlements.reduce((best, t) => Math.min(best, Math.max(Math.abs(x - t.x), Math.abs(y - t.y)) - t.r), Infinity);
+export const onTownGround = (world: World, x: number, y: number) => townGap(world, x, y) <= TOWN_GROUND;
+export const isWayTile = (t: number) => t === TILE.PATH || t === TILE.BRIDGE || t === TILE.ROAD || t === TILE.PAVING;
+/** These live in town on purpose: the rats of the courtyard pen and of the Thistlecombe cellar. */
+const TOWN_DWELLERS = new Set<MonsterKind>(['courtyard_rat', 'cellar_rat']);
 /** Within this of Hollowmere only the gentle creatures live. */
 export const GENTLE_RADIUS = 90;
 /** The creatures of each settlement's countryside, by its tier. */
@@ -232,8 +247,54 @@ function withoutCourt(world: World): World {
 }
 
 export function spawnMonsters(world: World, seed = 777, count = 5500): MonsterSpawn[] {
+  return clearOfTowns(world, rawSpawns(world, seed, count), sovereignGround(world));
+}
+
+/** The creatures as first drawn, before any is moved back from a town. The Sovereign Hall is sited by these. */
+export function rawSpawns(world: World, seed = 777, count = 5500): MonsterSpawn[] {
   // Placed on the map without the courtyard, so that building it moves no creature elsewhere.
   return intoCourt(world, placeMonsters(withoutCourt(world), seed, count));
+}
+
+/**
+ * Moves every creature that was drawn too near a settlement further out, away from its middle. It keeps its
+ * place in the list, and so its number; no dice are thrown and the map is not touched.
+ */
+function clearOfTowns(world: World, out: MonsterSpawn[], sovereign: Footprint): MonsterSpawn[] {
+  const { settlements, reach, deepwildY, start, warden } = world.data;
+  const W = world.W;
+  const court = courtyardOf(world.data), hall = hallOf(world.data);
+  const taken = new Set(out.map((m) => m.y * W + m.x));
+  const wayNear = (x: number, y: number) => {
+    for (let j = y - ROAD_BERTH; j <= y + ROAD_BERTH; j++) for (let i = x - ROAD_BERTH; i <= x + ROAD_BERTH; i++) if (world.inBounds(i, j) && isWayTile(world.tile(i, j))) return true;
+    return false;
+  };
+  const inRect = (x: number, y: number, r: Footprint, pad: number) => x >= r.x0 - pad && x <= r.x1 + pad && y >= r.y0 - pad && y <= r.y1 + pad;
+  const clearance = (kind: MonsterKind) => (PASSIVE.has(kind) ? SPAWN_CLEAR : FIERCE_CLEAR);
+  const fits = (kind: MonsterKind, x: number, y: number, deep: boolean) => {
+    if (!world.passable(x, y) || y < deepwildY !== deep || reach[y * W + x] !== 1 || taken.has(y * W + x)) return false;
+    const t = world.tile(x, y);
+    if (isWayTile(t) || t === TILE.FLOOR || townGap(world, x, y) < clearance(kind)) return false;
+    if (inHall(hall, x, y, 2) || inCourtyard(court, x, y, 2) || inPalehythe(x, y)) return false;
+    if (warden && Math.max(Math.abs(x - warden[0]), Math.abs(y - warden[1])) <= 16) return false;
+    if (PASSIVE.has(kind)) return !inRect(x, y, sovereign, 2) && !(deep && kind === 'sheep');
+    return !inRect(x, y, sovereign, TOWN_BERTH) && !wayNear(x, y) && !(y >= deepwildY && (x - start.x) ** 2 + (y - start.y) ** 2 <= GENTLE_RADIUS ** 2);
+  };
+  return out.map((m) => {
+    if (TOWN_DWELLERS.has(m.kind) || townGap(world, m.x, m.y) >= clearance(m.kind)) return m;
+    const from = settlements.reduce((a, b) => (Math.max(Math.abs(m.x - b.x), Math.abs(m.y - b.y)) - b.r < Math.max(Math.abs(m.x - a.x), Math.abs(m.y - a.y)) - a.r ? b : a));
+    const dx = m.x - from.x, dy = m.y - from.y, len = Math.max(Math.abs(dx), Math.abs(dy), 1);
+    // spread over a band, so that they do not stand in a line round the town
+    const to = from.r + clearance(m.kind) + 1 + ((m.x * 7 + m.y * 13) % 14);
+    const cx = from.x + Math.round((dx * to) / len), cy = from.y + Math.round((dy * to) / len);
+    const deep = m.y < deepwildY;
+    for (let r = 0; r < 120; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i += Math.abs(j) === r ? 1 : 2 * r || 1) {
+      if (!fits(m.kind, cx + i, cy + j, deep)) continue;
+      taken.add((cy + j) * W + cx + i);
+      return { kind: m.kind, x: cx + i, y: cy + j };
+    }
+    return m;
+  });
 }
 
 function placeMonsters(world: World, seed: number, count: number): MonsterSpawn[] {
@@ -248,7 +309,7 @@ function placeMonsters(world: World, seed: number, count: number): MonsterSpawn[
   const pick = <T>(list: readonly T[]) => list[Math.floor(rng() * list.length)]!;
   const { start, warden, reach, tiles, settlements, deepwildY } = world.data;
   const W = world.W, H = world.H;
-  const isWay = (t: number) => t === TILE.PATH || t === TILE.BRIDGE || t === TILE.ROAD || t === TILE.PAVING;
+  const isWay = isWayTile;
 
   // Mark everything too close to a road once, rather than searching round each candidate.
   const nearWay = new Uint8Array(W * H);

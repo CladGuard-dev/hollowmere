@@ -1,0 +1,164 @@
+// The owner's tools on one player: what they hold, taking from it, ticking quests and Renown.
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { and, eq, sql } from 'drizzle-orm';
+import { WebSocket } from 'ws';
+import { PROTOCOL_VERSION } from '@hollowmere/shared';
+import { accounts, auditLog, characterDeeds, characters, itemSlots } from '../src/db/schema.js';
+import { makeApp, startSmtp, tokenFrom, uniq } from './helpers.js';
+
+let smtp: Awaited<ReturnType<typeof startSmtp>>;
+let ctx: Awaited<ReturnType<typeof makeApp>>;
+let origin = '';
+
+beforeAll(async () => {
+  smtp = await startSmtp();
+  ctx = await makeApp(smtp.url, { LOGIN_RATE_LIMIT: '100' });
+  await ctx.app.listen({ port: 0, host: '127.0.0.1' });
+  origin = `127.0.0.1:${(ctx.app.server.address() as { port: number }).port}`;
+});
+afterAll(async () => {
+  await ctx.app.close();
+  await smtp.close();
+});
+
+async function person(role: 'player' | 'moderator' | 'admin' = 'player') {
+  const id = uniq();
+  const email = `t${id}@example.com`, password = 'correct horse battery', name = `T${id}`;
+  await ctx.app.inject({ method: 'POST', url: '/auth/register', payload: { email, password, displayName: name, over13: true } });
+  const mail = smtp.inbox.filter((m) => m.to === email).at(-1);
+  await ctx.app.inject({ method: 'POST', url: '/auth/verify-email', payload: { token: tokenFrom(mail) } });
+  const [a] = await ctx.db.select().from(accounts).where(sql`lower(${accounts.email}) = ${email}`);
+  if (role !== 'player') await ctx.db.update(accounts).set({ role }).where(eq(accounts.id, a!.id));
+  const login = await ctx.app.inject({ method: 'POST', url: '/auth/login', payload: { email, password } });
+  const [c] = await ctx.db.select().from(characters).where(eq(characters.accountId, a!.id));
+  return { id: a!.id, characterId: c!.id, name, token: (login.json() as { accessToken: string }).accessToken };
+}
+type Person = Awaited<ReturnType<typeof person>>;
+const get = (who: Person, url: string) => ctx.app.inject({ method: 'GET', url, headers: { authorization: `Bearer ${who.token}` } });
+const post = (who: Person, url: string, payload: object) => ctx.app.inject({ method: 'POST', url, headers: { authorization: `Bearer ${who.token}` }, payload });
+
+async function play(who: Person) {
+  const ws = new WebSocket(`ws://${origin}/ws`, { headers: { origin: 'http://localhost:5173' } });
+  const got: { t: string; [k: string]: unknown }[] = [];
+  ws.on('message', (m) => got.push(JSON.parse(String(m))));
+  await new Promise((r) => ws.once('open', r));
+  ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL_VERSION, token: who.token }));
+  await until(() => got.some((p) => p.t === 'welcome') && got.some((p) => p.t === 'deeds') && ctx.gameplay.data.has(who.id));
+  return { ws, got };
+}
+async function until(ok: () => boolean) {
+  for (let i = 0; i < 300 && !ok(); i++) await new Promise((r) => setTimeout(r, 20));
+  expect(ok()).toBe(true);
+}
+const slots = async (who: Person) => ctx.db.select().from(itemSlots).where(eq(itemSlots.characterId, who.characterId));
+const banked = async (who: Person, item: string) => (await slots(who)).filter((s) => s.container === 'bank' && s.itemKey === item).reduce((n, s) => n + s.qty, 0);
+const logged = async (who: Person, action: string) => (await ctx.db.select().from(auditLog).where(and(eq(auditLog.action, action), eq(auditLog.target, String(who.id))))).map((r) => r.data as Record<string, unknown>);
+const quests = async (boss: Person, who: Person) => (await get(boss, `/admin/players/${who.id}/quests`)).json() as { renown: number; fromQuests: number; story: { done: boolean; step: number }; deeds: { id: string; done: boolean; started: boolean; step: number; byStaff: boolean }[] };
+const quest = async (boss: Person, who: Person, id: string) => (await quests(boss, who)).deeds.find((d) => d.id === id)!;
+
+describe('the owner and one player', () => {
+  it('is for the owner alone: moderators and players are refused on every call', async () => {
+    const mod = await person('moderator'), player = await person();
+    for (const who of [mod, player]) {
+      expect((await get(who, `/admin/players/${player.id}/stores`)).statusCode).toBe(403);
+      expect((await get(who, `/admin/players/${player.id}/quests`)).statusCode).toBe(403);
+      expect((await post(who, '/admin/stores/take', { accountId: player.id, container: 'inventory', slot: 0, item: 'coins', qty: 1 })).statusCode).toBe(403);
+      expect((await post(who, '/admin/quests/set', { accountId: player.id, quest: 'E02', done: true })).statusCode).toBe(403);
+      expect((await post(who, '/admin/renown', { accountId: player.id, change: 5 })).statusCode).toBe(403);
+    }
+  });
+
+  it('shows the bank and takes from it, offline and online, and never the wrong thing', async () => {
+    const boss = await person('admin'), them = await person();
+    await ctx.db.insert(itemSlots).values({ characterId: them.characterId, container: 'bank', slot: 3, itemKey: 'coins', qty: 100 });
+    const held = (await get(boss, `/admin/players/${them.id}/stores`)).json();
+    expect(held.bank).toContainEqual(expect.objectContaining({ slot: 3, item: 'coins', qty: 100 }));
+    const take = (item: string, qty: number) => post(boss, '/admin/stores/take', { accountId: them.id, container: 'bank', slot: 3, item, qty });
+    expect((await take('tin_ore', 1)).statusCode).toBe(409);
+    expect((await take('coins', 101)).statusCode).toBe(409);
+    expect((await take('coins', 30)).json()).toMatchObject({ before: 100, after: 70 });
+    expect(await banked(them, 'coins')).toBe(70);
+
+    const { ws, got } = await play(them);
+    got.length = 0;
+    expect((await take('coins', 20)).statusCode).toBe(200);
+    expect(await banked(them, 'coins')).toBe(50);
+    await until(() => got.some((p) => p.t === 'items'));
+    expect(ctx.gameplay.data.get(them.id)!.inv.bank[3]).toEqual({ item: 'coins', qty: 50 });
+    // two at once cannot take the same coins twice
+    const both = await Promise.all([take('coins', 50), take('coins', 50)]);
+    expect(both.map((r) => r.statusCode).sort()).toEqual([200, 409]);
+    expect(await banked(them, 'coins')).toBe(0);
+    expect(await logged(them, 'staff.take')).toContainEqual(expect.objectContaining({ item: 'coins', qty: 30, place: 'bank', before: 100, after: 70 }));
+    expect(await logged(them, 'staff.take')).toHaveLength(3);
+    ws.close();
+  });
+
+  it('ticks a quest without paying, and unticking it puts them back where they were', async () => {
+    const boss = await person('admin'), them = await person();
+    await ctx.db.insert(characterDeeds).values({ characterId: them.characterId, deed: 'E02', step: 1 });
+    const before = await slots(them);
+    expect((await post(boss, '/admin/quests/set', { accountId: them.id, quest: 'E02', done: true })).statusCode).toBe(200);
+    expect(await quest(boss, them, 'E02')).toMatchObject({ done: true, byStaff: true });
+    expect((await quests(boss, them)).renown).toBe(1);
+    expect(await slots(them)).toEqual(before);
+    expect((await post(boss, '/admin/quests/set', { accountId: them.id, quest: 'E02', done: true })).statusCode).toBe(409);
+    expect((await post(boss, '/admin/quests/set', { accountId: them.id, quest: 'E02', done: false })).statusCode).toBe(200);
+    expect(await quest(boss, them, 'E02')).toMatchObject({ done: false, started: true, step: 1 });
+    // one they had never taken up goes back to never taken up
+    await post(boss, '/admin/quests/set', { accountId: them.id, quest: 'E03', done: true });
+    await post(boss, '/admin/quests/set', { accountId: them.id, quest: 'E03', done: false });
+    expect(await quest(boss, them, 'E03')).toMatchObject({ done: false, started: false });
+    expect(await logged(them, 'staff.quest')).toHaveLength(4);
+  });
+
+  it('never pays a quest twice: one they finished, unticked, starts over with its reward spent', async () => {
+    const boss = await person('admin'), them = await person();
+    await ctx.db.insert(characterDeeds).values({ characterId: them.characterId, deed: 'E02', step: 2, done: true });
+    expect((await post(boss, '/admin/quests/set', { accountId: them.id, quest: 'E02', done: false })).statusCode).toBe(200);
+    expect(await quest(boss, them, 'E02')).toMatchObject({ done: false, started: false });
+    // they take it up and hand it in again
+    await ctx.db.insert(characterDeeds).values({ characterId: them.characterId, deed: 'E02', step: 0 });
+    const { ws } = await play(them);
+    const d = ctx.gameplay.data.get(them.id)!, p = ctx.engine.players.get(them.id)!;
+    const run = () => ctx.gameplay.queue(p, d, () => (ctx.gameplay as unknown as { advanceDeed: (...a: unknown[]) => Promise<void> }).advanceDeed(p, d, (ctx.gameplay as unknown as { game: { deedMap: Map<string, unknown> } }).game.deedMap.get('E02'), d.deeds.get('E02')));
+    const coins = async () => (await slots(them)).filter((s) => s.itemKey === 'coins').reduce((n, s) => n + s.qty, 0);
+    const had = await coins(), xp = d.xp.mining ?? 0;
+    await run();
+    await ctx.db.insert(itemSlots).values({ characterId: them.characterId, container: 'inventory', slot: 20, itemKey: 'tin_ore', qty: 6 });
+    await run();
+    expect(d.deeds.get('E02')!.done).toBe(true);
+    expect(await coins()).toBe(had);
+    expect(d.xp.mining ?? 0).toBe(xp);
+    ws.close();
+  });
+
+  it('adds and takes Renown, online and off, and it never goes below nothing', async () => {
+    const boss = await person('admin'), them = await person();
+    const change = (n: number) => post(boss, '/admin/renown', { accountId: them.id, change: n });
+    expect((await change(-1)).statusCode).toBe(409);
+    expect((await change(20)).json()).toMatchObject({ from: 0, to: 20 });
+    const { ws, got } = await play(them);
+    expect(ctx.gameplay.renownOf(ctx.gameplay.data.get(them.id)!)).toBe(20);
+    got.length = 0;
+    expect((await change(-50)).json()).toMatchObject({ from: 20, to: 0 });
+    await until(() => got.some((p) => p.t === 'deeds' && p.renown === 0));
+    expect((await change(7)).json()).toMatchObject({ from: 0, to: 7 });
+    expect((await quests(boss, them)).renown).toBe(7);
+    // Renown staff handed out earns no Writ Shard
+    expect(ctx.gameplay.earnedRenown(ctx.gameplay.data.get(them.id)!)).toBe(0);
+    expect(await logged(them, 'staff.renown')).toContainEqual(expect.objectContaining({ from: 20, to: 0 }));
+    ws.close();
+  });
+
+  it('ticks and unticks the main story without paying for any of it', async () => {
+    const boss = await person('admin'), them = await person();
+    const before = await slots(them);
+    await post(boss, '/admin/quests/set', { accountId: them.id, quest: 'story', done: true });
+    expect((await quests(boss, them)).story.done).toBe(true);
+    await post(boss, '/admin/quests/set', { accountId: them.id, quest: 'story', done: false });
+    expect((await quests(boss, them)).story).toMatchObject({ done: false, step: 0 });
+    expect(await slots(them)).toEqual(before);
+    expect((await post(boss, '/admin/quests/set', { accountId: them.id, quest: 'E99', done: true })).statusCode).toBe(409);
+  });
+});

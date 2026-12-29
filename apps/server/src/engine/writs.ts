@@ -140,7 +140,7 @@ export class Writs {
   async renownShards(p: PlayerState, d: PlayerData) {
     for (const at of SHARD_RULES.renown) {
       const key = `writ_ms_${at}`;
-      if (this.gp.renownOf(d) < at || d.counters.get(key)) continue;
+      if (this.gp.earnedRenown(d) < at || d.counters.get(key)) continue;
       let paid = false;
       await this.items.mutate(d.characterId, () => {}, 'writ_shard_renown', async (tx) => {
         const first = await tx.insert(characterCounters).values({ characterId: d.characterId, key, value: 1 }).onConflictDoNothing().returning({ key: characterCounters.key });

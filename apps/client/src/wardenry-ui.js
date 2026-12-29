@@ -2,6 +2,7 @@
 // part of it; this draws what it says and asks for things. game.js hands in the few things only it knows.
 import { BLOCK_COST, MASTERS, SATCHEL_SIZE, SIGNATURE, SKIP_COST, masterOf, streakMultiplier, targetOf } from '@hollowmere/game-data';
 import { RENOWN_AT, blockSlots } from '@hollowmere/shared';
+import { TONE, needRow } from './needs.js';
 import './wardenry.css';
 
 const SIZE = 192;
@@ -55,6 +56,17 @@ export function makeWardenry(host) {
   }
 
   /* ----- the panel ----- */
+  /** What answers the target's weakness: a staff with that orb, wherever it is. */
+  function bring(weak) {
+    if (!weak || !host.needs) return '';
+    const keys = GD.items.filter((i) => i.equip?.weaponType === 'staff' && i.equip.element === weak).map((i) => i.key);
+    if (!keys.length) return '';
+    const r = host.needs.state(keys, 1), at = r.state === 'have' ? null : host.needs.spot(r, keys, 1);
+    const note = r.state === 'have' ? 'carried' : r.state === 'bank' ? 'in your bank' : r.state === 'craft' ? 'can be made' : 'optional';
+    const hint = r.state === 'none' ? `Put a ${weak} orb in a staff at an arcane altar` : at?.hint ?? '';
+    return `<h4 class="wd-h">Bring</h4><ul class="dd-ticks">${needRow(TONE[r.state], `A ${weak} staff`, { note, hint, go: at?.at ? 0 : null })}</ul>`;
+  }
+
   function contractCard() {
     const c = mine.contract;
     if (!c) return `<div class="wd-card wd-none"><p>You carry no contract. ${mine.done ? 'A Warden Master will have another.' : 'Warden Garrick in Thistlecombe will start you off.'}</p></div>`;
@@ -70,6 +82,7 @@ export function makeWardenry(host) {
         <dt>Streak</dt><dd><b>${mine.streak}</b></dd>
         <dt>Assigned by</dt><dd>${esc(m.name.replace('Warden ', ''))} (${esc(m.home)})</dd>
       </dl>
+      ${bring(weak)}
       <button class="wd-go" data-wd="pin">Pin on minimap</button>
       <div class="wd-row"><button data-wd="skip"${mine.marks < SKIP_COST ? ' disabled' : ''}>Pass on · ${SKIP_COST} marks</button><button data-wd="cancel">Throw back · ends streak</button></div>
     </div>`;
@@ -123,6 +136,14 @@ export function makeWardenry(host) {
   }
 
   function bind(el) {
+    el.querySelectorAll('[data-go]').forEach((b) => {
+      b.onclick = () => {
+        const weak = weakness(mine.contract?.key);
+        const keys = GD.items.filter((i) => i.equip?.weaponType === 'staff' && i.equip.element === weak).map((i) => i.key);
+        if (visiting) host.close();
+        host.follow({ keys, qty: 1 });
+      };
+    });
     el.querySelectorAll('[data-wd]').forEach((b) => {
       b.onclick = () => {
         const act = b.dataset.wd;

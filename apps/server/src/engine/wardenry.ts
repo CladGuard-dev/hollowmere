@@ -28,6 +28,10 @@ interface Mine { row: WardenRow; pass: boolean }
  */
 export class Wardenry {
   private readonly mine = new Map<number, Mine>();
+  /** The contract a player carries, if any. */
+  contractOf(id: number) {
+    return this.mine.get(id)?.row.contract ?? null;
+  }
   /** Where each master stands. */
   private readonly posts = new Map<string, [number, number]>();
 

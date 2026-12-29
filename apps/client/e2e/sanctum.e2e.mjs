@@ -119,7 +119,7 @@ try {
         const p = await scene(screen, [wing.boss.x, wing.boss.y + 4], BLADE(god));
         await view(p, { yaw: 0, pitch: 0.55, dist: near - 5 });
         await shot(p, `${tag}-${god}-boss`);
-        await p.evaluate(() => document.getElementById('specbtn').click());
+        await p.evaluate(() => { document.querySelector('#tabs [data-t=combat]').click(); document.getElementById('specbtn').click(); });
         await view(p, { yaw: 0.5, pitch: 1.0, dist: near });
         await p.evaluate(() => globalThis.HOLLOWMERE_DEBUG.fightNearest());
         await p.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.warnings() > 0, null, { timeout: 60_000 }).catch(() => check(false, `${tag} ${god}: no wind-up seen`));
