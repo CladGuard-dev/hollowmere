@@ -245,7 +245,7 @@ function buildSettlement(s){const{x:cx,y:cy,r,type}=s,big=type!=='village',st=bi
   dress(()=>({t:'bench'}),type==='city'?3:type==='town'?2:1,2,true);
   dress(()=>({t:'crates'}),type==='city'?3:2,2,true);
   dress(()=>({t:'barrels'}),2,2,true);
-  if(s.capital){ /* the Grand Trade Exchange: pavilion at the heart, ringed by stalls, braziers and lamps */
+  if(s.capital){ /* the Exchange: pavilion at the heart, ringed by stalls, braziers and lamps */
     put(cx,cy,{t:'pavilion',core:1,home:s.name});
     for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]])put(cx+a,cy+b,{t:'pavilion',home:s.name});
     const free=(x,y)=>(tl(x,y)===st||tl(x,y)===pv)&&!obj[id(x,y)];
@@ -531,7 +531,7 @@ for(const[home,master,who]of[['Thistlecombe','garrick','Warden Garrick'],['Kestr
   const free=(x,y)=>(tl(x,y)===2||tl(x,y)===11||tl(x,y)===10)&&!obj[id(x,y)]&&DIRS8.every(([a,b])=>!obj[id(x+a,y+b)]);
   let done=false;for(let d=3;d<=s.r&&!done;d++)for(let j=-d;j<=d&&!done;j++)for(let i=-d;i<=d&&!done;i++){if(Math.max(Math.abs(i),Math.abs(j))!==d||!free(s.x+i,s.y+j))continue;put(s.x+i,s.y+j,{t:'npc',k:'warden',master,name:who,home,face:Math.atan2(-i,-j)});done=true}}
 /* ---------- herbs ---------- */
-/* Wild herbs for Herblore, growing in open ground beyond each settlement by its tier. Laid last and without the
+/* Wild herbs for Draughtcraft, growing in open ground beyond each settlement by its tier. Laid last and without the
    random stream, and only where every tile round is empty, so nothing moves and nothing is shut in. */
 {const HERB=['marshwort','yarrow','nettle','bloodroot','nightcap','wightsbane'];
   const clear=(x,y)=>[0,3,8].includes(tl(x,y))&&DIRS8.every(([a,b])=>inb(x+a,y+b)&&!obj[id(x+a,y+b)]&&![1,2,5,7,9,10,11,12].includes(tl(x+a,y+b)))&&!obj[id(x,y)];

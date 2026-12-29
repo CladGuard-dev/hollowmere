@@ -64,7 +64,9 @@ table{width:100%;border-collapse:collapse}th{text-align:left;font:700 17px var(-
 th.r,td.r{text-align:right}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:30px}
 main{flex:1;padding:34px 0 50px}
-.foot{background:url(/site/wood.webp) center/1000px auto;border-top:3px solid var(--bronze);text-align:center;padding:16px 16px 22px;color:var(--dim)}.foot a{display:inline-block;padding:9px 8px}
+.foot{background:url(/site/wood.webp) center/1000px auto;border-top:3px solid var(--bronze);text-align:center;padding:16px 16px 22px;color:var(--dim)}
+.foot a{display:inline-block;padding:9px 8px}
+.foot p{max-width:560px;margin:10px auto 0;font-size:14px}
 
 /* home */
 .homegrid{display:grid;grid-template-columns:270px minmax(0,1fr);gap:34px;align-items:start}
@@ -84,6 +86,8 @@ main{flex:1;padding:34px 0 50px}
 .paper .news{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px}
 .news article img,.shots img{display:block;width:100%;aspect-ratio:3/2;object-fit:cover;border:4px solid #4a2f18;box-shadow:0 3px 8px #0006}
 .news h3{font-size:19px;margin:10px 0 2px}.news p{margin:4px 0}
+.hero .watch{margin:12px auto 0}
+.trailerbox{width:min(960px,calc(100% - 20px));max-width:none;padding:10px;text-align:center;color:var(--ink);background:#1a1007;border:3px solid #4a2f18;box-shadow:0 12px 40px #000c}.trailerbox::backdrop{background:#000d}.trailerbox video{display:block;width:100%;height:auto;aspect-ratio:16/9;max-height:calc(100vh - 130px);background:#000}.trailerbox p{margin:8px 0}
 .shots{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}.shots figure{margin:0}.shots figcaption{padding-top:6px;color:var(--dim);text-align:center}
 .paper h1,.paper h2{font-size:clamp(24px,3vw,32px);margin:14px 0 6px}
 
@@ -101,5 +105,11 @@ input[type=checkbox]:checked{background:var(--gold)}
 input[type=checkbox]:checked::after{content:'';width:6px;height:12px;margin-top:-3px;border:solid #2a1a0c;border-width:0 3px 3px 0;transform:rotate(45deg)}
 input[type=radio]:checked::after{content:'';width:12px;height:12px;border-radius:50%;background:var(--gold)}
 .paper .features{margin:12px 0 22px;padding-left:20px;line-height:1.7}
+.home .acts{grid-template-columns:repeat(2,minmax(0,1fr))}
+.more summary{min-height:44px;padding:9px 0;cursor:pointer;font:700 19px var(--title);color:var(--pink2)}.more .features{margin-top:4px}
+.news:not(.all) article:nth-child(n+4){display:none}.morenews{text-align:center;margin:18px 0 0}
 .wikisearch{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}.wikisearch input{flex:1 1 220px;width:auto}
 .wikilinks a{display:inline-block;padding:8px 2px}
+/* a phone: two buttons side by side, and the screenshots swipe sideways */
+@media(max-width:900px){.homegrid>*{min-width:0}}
+@media(max-width:560px){.home .acts .btn{border-width:0 14px;padding-inline:0;font-size:15px}.shots{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;padding-bottom:8px}.shots figure{flex:0 0 78%;scroll-snap-align:start}}

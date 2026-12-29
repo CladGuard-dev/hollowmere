@@ -128,7 +128,7 @@ export const reports = pgTable('reports', {
   urgencyWhy: text('urgency_why'),
 }, (t) => [index('reports_reporter_post_idx').on(t.reporterId, t.postId), index('reports_open_idx').on(t.id).where(sql`${t.handledAt} IS NULL`), index('reports_reporter_target_idx').on(t.reporterId, t.targetId)]);
 
-/** Player-to-player listings on the Grand Trade Exchange board: items held in escrow
+/** Player-to-player listings on the Exchange board: items held in escrow
  *  until they sell or the seller takes the listing down. */
 export const exchangeListings = pgTable('exchange_listings', {
   id: serial('id').primaryKey(),

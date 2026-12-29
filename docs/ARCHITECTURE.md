@@ -1,6 +1,6 @@
 # Hollowmere architecture
 
-Hollowmere is an original old-school fantasy RPG. It began as a single-file browser game and became a server-authoritative multiplayer game in six phases. The phase notes below are kept as a record of the design; current operations are in `deploy/DEPLOY.md` and `docs/HANDOFF.md`.
+Hollowmere is an original dark fantasy MMORPG. It began as a single-file browser game and became a server-authoritative multiplayer game in six phases. The phase notes below are kept as a record of the design; current operations are in `deploy/DEPLOY.md` and `docs/HANDOFF.md`.
 
 **Content stays Hollowmere's own.** The engineering follows the brief. The game content keeps Hollowmere's own world of Vael, its own skill roster, its own experience curve and its own names for every system. Where the brief describes a feature from another game (a fixed skill list, an XP table, capes, a trading exchange, account modes, a PvP zone), Hollowmere builds its own version with its own rules.
 
@@ -78,7 +78,7 @@ Rules enforced by the gateway now:
 2. **Core engine and 3D world:** 600 ms tick loop, tile collision and pathfinding on the server, region-based interest management, port of the current Three.js renderer into `apps/client` with interpolation and the existing mobile controls.
 3. **Items and skills:** server-side inventory, bank, equipment and ground items backed by `item_slots`; Hollowmere's skills driven by `game-data`.
 4. **Combat and the Sunken Warden:** tick-based combat with weapon types, NPC AI, the Warden encounter, death rules, and Hollowmere's own account challenge modes and danger zone.
-5. **Economy, social and quests:** trade window, Hollowmere's own market, chat, friends, hiscores, the story engine, sound.
+5. **Economy, social and quests:** trade window, Hollowmere's own market, chat, friends, highscores, the story engine, sound.
 6. **Hardening and launch:** staff tools, dupe tests, load test, legal pages, deployment guide. (No admin web panel or metrics were built; backups are an open item in `deploy/DEPLOY.md`.)
 
 ## Phase 2 notes

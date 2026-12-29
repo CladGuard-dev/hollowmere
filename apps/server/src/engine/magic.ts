@@ -185,10 +185,11 @@ export class Magic {
     if (d.inv.inventory.every((s) => s)) return this.gp.say(p, 'Your pack is full.', 'bad');
     m.busy = true;
     this.gp.bg(p, this.gp.queue(p, d, async () => {
-      const { state } = await this.items.mutate(d.characterId, (c) => L.addToInventory(this.game, c, key, 1), 'magic.unsocket');
+      const sigils = m.row.sigils.filter((k) => k !== key);
+      const { state } = await this.items.mutate(d.characterId, (c) => L.addToInventory(this.game, c, key, 1), 'magic.unsocket',
+        (tx) => this.store.save(d.characterId, { ...m.row, focus: m.focus, sigils }, tx));
       d.inv = state;
-      m.row.sigils = m.row.sigils.filter((k) => k !== key);
-      this.save(p, d, m);
+      m.row.sigils = sigils;
       this.gp.sendItems(p, d);
       this.send(p);
     }).finally(() => { m.busy = false; }));
@@ -491,9 +492,11 @@ export class Magic {
 
   /** Takes shards from the pack. */
   protected spend(p: PlayerState, d: PlayerData, m: Mine, shard: ShardKey, qty: number) {
-    if (m.linkUntil > this.engine.tick) m.linkSpent.set(shard, (m.linkSpent.get(shard) ?? 0) + qty);
+    const linked = m.linkUntil > this.engine.tick;
     this.gp.bg(p, this.gp.queue(p, d, async () => {
       const { state } = await this.items.mutate(d.characterId, (c) => L.removeFromInventory(c, shard, qty));
+      // Only what left the pack is owed back.
+      if (linked) m.linkSpent.set(shard, (m.linkSpent.get(shard) ?? 0) + qty);
       d.inv = state;
       this.gp.sendItems(p, d);
     }));

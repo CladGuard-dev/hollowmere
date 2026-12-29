@@ -237,21 +237,28 @@
       "idx": 33,
       "version": "7",
       "when": 1799700000000,
-      "tag": "0035_item_history",
+      "tag": "0035_draughtcraft",
       "breakpoints": true
     },
     {
       "idx": 34,
       "version": "7",
       "when": 1799700100000,
-      "tag": "0036_character_snapshots",
+      "tag": "0036_item_history",
       "breakpoints": true
     },
     {
       "idx": 35,
       "version": "7",
       "when": 1799700200000,
-      "tag": "0037_frozen",
+      "tag": "0037_character_snapshots",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1799700300000,
+      "tag": "0038_frozen",
       "breakpoints": true
     }
   ]
