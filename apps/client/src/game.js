@@ -1258,7 +1258,8 @@ const cv=$('cv'),ov=$('ov'),og=ov.getContext('2d');let cw=1,ch=1,dpr=1;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),clampi=clamp;
 const lin=h=>new THREE.Color(h).convertSRGBToLinear();
 let renderer;try{renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,powerPreference:'high-performance'})}
-catch(e){noGame('This device cannot show the game','Wyrdmere needs 3D graphics (WebGL), and this browser cannot provide them. Try turning on hardware acceleration, updating the browser, or another device.');throw e}
+catch(e){try{renderer=new THREE.WebGLRenderer({canvas:cv,antialias:false,stencil:false,powerPreference:'default'})}
+catch(e2){noGame('This device cannot show the game','Wyrdmere needs 3D graphics (WebGL), and this browser cannot provide them. Try turning on hardware acceleration, updating the browser, or another device.');throw e2}}
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 installFog(); /* before any material is compiled (gfx.js) */
 iconArt=makeIconArt(renderer);
@@ -2149,7 +2150,14 @@ function chunkDrop(ch){
   freeTree(ch.g);for(const root of ch.bake)freeTree(root);for(const r of ch.roofGroups)freeTree(r.grp);
   heights.drop(ch.cx,ch.cz)}
 const stream=makeStreamer({size:CH,ncx:NCX,ncz:NCZ,hysteresis:16,make:makeChunk,ready:chunkReady,drop:chunkDrop,now:()=>performance.now()});
-cv.addEventListener('webglcontextrestored',()=>{stream.clear();planX=-1e9;veil(true)});
+/* If the GPU context is lost mid-game (driver reset, GPU memory pressure), the canvas
+   freezes on its last frame and only a manual refresh recovers it. preventDefault lets
+   the browser restore the context; if it is not back within 8 seconds, reload once
+   (guarded by a timestamp so it cannot loop) instead of leaving a frozen screen. */
+let ctxReloadT=0;
+function ctxOverlay(show,text){let el=document.getElementById('ctxlost');if(show&&!el){el=document.createElement('div');el.id='ctxlost';el.style.cssText='position:fixed;inset:0;z-index:30;display:grid;place-items:center;background:rgba(12,14,19,.92);color:#ece7dc;font:600 16px Manrope,system-ui,sans-serif;text-align:center;padding:24px';document.body.appendChild(el)}if(el){el.style.display=show?'grid':'none';if(text)el.textContent=text}}
+cv.addEventListener('webglcontextlost',e=>{e.preventDefault();ctxOverlay(true,'Graphics context lost — restoring…');clearTimeout(ctxReloadT);ctxReloadT=setTimeout(()=>{let last=0;try{last=+sessionStorage.getItem('hm_ctx_reload')||0}catch(_){}if(Date.now()-last>60000){try{sessionStorage.setItem('hm_ctx_reload',String(Date.now()))}catch(_){}location.reload()}else ctxOverlay(true,'Graphics context lost and could not be restored. Please refresh the page.')},8000)});
+cv.addEventListener('webglcontextrestored',()=>{clearTimeout(ctxReloadT);ctxOverlay(false);scene.traverse(o=>{if(o.material)o.material.needsUpdate=true});resize();stream.clear();planX=-1e9;veil(true)});
 /* apply what has changed since the last call: only the chunks concerned do any work */
 function syncObjs(){if(!objDirty.size)return;const redo=new Set();
   for(const i of objDirty){const k=chunkKey(i%W,(i/W)|0),o=obj[i];
