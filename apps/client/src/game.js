@@ -35,7 +35,7 @@ import { NET } from './net.ts';
 import { openReport, closeReport } from './report-ui.js';
 import { badgeHTML } from '@hollowmere/shared/badges';
 import { drawName, nameWidth } from './nametag.js';
-import { makeStaffPanel } from './staff-panel.js';
+import { makeAdminFrame } from './admin-frame.js';
 import { potionText, perkText, EFFECT_TEXT, WORK_SETS, WARE_ART, JEWEL_ART, usesLeft } from '@hollowmere/game-data';
 import { GD, itemDef, drawGearIcon, hex, wornColours } from './gear-art.js';
 import { makeIconArt } from './icons.js';
@@ -869,15 +869,13 @@ function sell(i){const s=S.inv[i];if(s.id==='coins'||s.id==='ember'||s.id==='let
 /* Staff panel and /give popup (staff-panel.js). The server enforces the staff role on every
    call; the client only shows these to accounts the welcome packet
    flagged as moderator or admin. */
-const staffPanel=makeStaffPanel({dialog:(html,bind,wide)=>{ctx='admin';dialog(html,bind,wide)},api:(m,p,b)=>NET.authed(m,p,b),role:()=>NET.online?myRole:'player',me:()=>({id:myId,name:myName}),
-  reports:()=>openReports,changed:n=>showReportCount(n),close:()=>closeDlg(),skills:SK,items:()=>Object.keys(I).map(k=>({key:k,name:I[k].n,icon:()=>icon(k)})),
-  viewPost:(thread,post)=>{$('forum').classList.add('open');$('fback').onclick=()=>forumBoards();forumThread(thread,null,null,true,post)}});
+const staffPanel=makeAdminFrame({api:(m,p,b)=>NET.authed(m,p,b),name:()=>myName});
 const isStaff=()=>NET.online&&(myRole==='admin'||myRole==='moderator');
 const staffLabel=()=>(myRole==='admin'?'Admin panel':'Staff panel')+(openReports?` (${openReports} open report${openReports===1?'':'s'})`:'');
 /* How many reports are waiting, shown to staff on the Settings tab and on the panel. */
 let openReports=0,reportPoll=0;
 function showReportCount(n){openReports=n;const t=document.querySelector('#tabs [data-t=menu]');if(t){if(n)t.dataset.n=n>99?'99+':n;else delete t.dataset.n;t.setAttribute('aria-label',n?`Settings, ${n} open report${n===1?'':'s'}`:'Settings')}
-  const b=$('staffbtn');if(b)b.textContent=staffLabel();const r=$('adm-reports');if(r)r.textContent=n?`Reports (${n} open)`:'Reports'}
+  const b=$('staffbtn');if(b)b.textContent=staffLabel();}
 function watchReports(on){clearInterval(reportPoll);showReportCount(0);if(!on)return;
   const ask=()=>NET.authed('GET','/admin/reports/count').then(d=>showReportCount(d.open),()=>{});ask();reportPoll=setInterval(ask,60_000)}
 /* Online trading: the server holds offers in escrow; both sides must confirm. */
@@ -3234,7 +3232,7 @@ const handlers={game:onGame,
   staff(id,role){if(id===myId){myRole=role||'player';return}const r=remotes.get(id);if(r)r.staff=role},
   chat(from,ch,text,staff){if(ch!=='system'&&muted.has(from.toLowerCase()))return;const pre=ch==='global'?'[World] ':'';msg(`${pre}${from}: ${text}`,'chat',ch!=='system'&&from!==myName?from:'',staff?{role:staff,at:pre.length}:null);if(ch!=='system')setBubble(from,text)},
   error(code,m){if(code==='cannot_move'){P.path=[];P.act=null}msg(m,'bad')},
-  closed(r){lostVeil(r==='reconnecting');if(r!=='reconnecting'){inSession=false;fair.reset();magicUI.reset()}workScene.clear();closeForum();closeReport();watchReports(false);if(r!=='reconnecting'){myRole='player';if(tab==='menu')render()}$('netst').textContent=r==='reconnecting'?'Retrying…':'Offline';$('netst').className=r==='reconnecting'?'wait':'';myBubble=null;const ls=$('lsrv');if(ls){ls.className='srv';ls.querySelector('b').textContent=r==='reconnecting'?'Reconnecting':'Offline'}if(r!=='reconnecting'){$('chatin').hidden=true;for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();goOfflineMons();emotes.reset();beltUI.reset();deedsUI.reset();keptIds.clear();loot.load(null);S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');syncObjs();try{load(JSON.parse(blank));load(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){}render();const why=LOST[r];if(why){closeDlg();msg(why,'bad');loginView('login',why)}}}};
+  closed(r){lostVeil(r==='reconnecting');if(r!=='reconnecting'){inSession=false;fair.reset();magicUI.reset()}workScene.clear();closeForum();closeReport();watchReports(false);if(r!=='reconnecting')staffPanel.close();if(r!=='reconnecting'){myRole='player';if(tab==='menu')render()}$('netst').textContent=r==='reconnecting'?'Retrying…':'Offline';$('netst').className=r==='reconnecting'?'wait':'';myBubble=null;const ls=$('lsrv');if(ls){ls.className='srv';ls.querySelector('b').textContent=r==='reconnecting'?'Reconnecting':'Offline'}if(r!=='reconnecting'){$('chatin').hidden=true;for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();goOfflineMons();emotes.reset();beltUI.reset();deedsUI.reset();keptIds.clear();loot.load(null);S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');syncObjs();try{load(JSON.parse(blank));load(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){}render();const why=LOST[r];if(why){closeDlg();msg(why,'bad');loginView('login',why)}}}};
 /* Said on the start screen, so that a lost session can never be mistaken for the game going on. */
 const LOST={logged_in_elsewhere:'You logged in somewhere else, so this screen was signed out.',kicked_by_staff:'Staff have disconnected you. You can log in again unless your account is banned.',session_expired:'Your session has ended. Log in again to carry on.'};
 /* While the connection is being found again nothing can be done, so nothing is let through to the game. */
@@ -3242,7 +3240,7 @@ function lostVeil(on){let v=$('lost');if(!v){if(!on)return;v=document.createElem
 /* Muting is this device's own choice: a muted player's chat and speech bubbles are simply not shown here. */
 const muted=new Set((()=>{try{return JSON.parse(localStorage.getItem('wyrdmere.muted')||'[]')}catch(e){return[]}})());
 function setMute(name,on){const k=name.toLowerCase();if(on)muted.add(k);else muted.delete(k);try{localStorage.setItem('wyrdmere.muted',JSON.stringify([...muted]))}catch(e){}msg(on?`You will not see chat from ${name} on this device. Type /unmute ${name} to undo it.`:`You will see chat from ${name} again.`,'lv')}
-$('chatin').addEventListener('keydown',e=>{if(e.key!=='Enter')return;const v=e.target.value.trim();if(!v)return;if(v==='/give'&&NET.online&&myRole==='admin'){e.target.value='';staffPanel.give();return}const m=/^\/(un)?mute\s+(\S+)$/i.exec(v);if(m){setMute(m[2],!m[1]);e.target.value='';return}if(emotes.command(v)){e.target.value='';e.target.blur();return}const g=v.startsWith('/g ');NET.chat(g?v.slice(3):v,g?'global':'local');e.target.value=''});
+$('chatin').addEventListener('keydown',e=>{if(e.key!=='Enter')return;const v=e.target.value.trim();if(!v)return;if(v==='/give'&&NET.online&&myRole==='admin'){e.preventDefault()/* or this Enter presses the panel's Close button */;e.target.value='';e.target.blur();staffPanel.open(`player-${myId}`);return}const m=/^\/(un)?mute\s+(\S+)$/i.exec(v);if(m){setMute(m[2],!m[1]);e.target.value='';return}if(emotes.command(v)){e.target.value='';e.target.blur();return}const g=v.startsWith('/g ');NET.chat(g?v.slice(3):v,g?'global':'local');e.target.value=''});
 function closeLogin(){$('login').classList.remove('open')}
 function openNews(){dialog(`<h2>Wyrdmere News</h2><p><b style="color:var(--gold)">Wyrdmere is live.</b> The realm is open: create an account, confirm your email, and your character saves on the server — log in on any device and carry on where you left off.</p><p><b>The great widening.</b> The realm is many times larger, with the same towns and villages spread across it, so everyone wakes in Hollowmere. Your items, bank and levels are safe, and anything you had growing is back in your bank as seed.</p><p><b>The Deepwild lies north.</b> Skull signs mark the line. Past it other players can attack you, and it grows deadlier the further you go.</p><p class="muted">Also new: every weapon and suit of armour redrawn, two-handed fighting, furnished buildings, new woods and wilds, pictures of the real items in your pack, and a Report button for players and posts.</p>`,null)}
 const lnb=$('lnews');if(lnb)lnb.onclick=()=>openNews();

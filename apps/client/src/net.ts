@@ -56,7 +56,7 @@ async function authed<T>(method: 'GET' | 'POST', path: string, body?: unknown): 
     r = await go();
   }
   const d = (await r.json().catch(() => ({}))) as T & { message?: string };
-  if (!r.ok) throw new Error(r.status === 429 && !d.message ? 'Too many requests. Wait a moment.' : d.message ?? 'Request failed');
+  if (!r.ok) throw Object.assign(new Error(r.status === 429 && !d.message ? 'Too many requests. Wait a moment.' : d.message ?? 'Request failed'), { status: r.status });
   return d;
 }
 

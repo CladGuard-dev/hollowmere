@@ -20,3 +20,11 @@ The spec's two teleport rewards (15 and 60) were changed because teleports are f
 `standingRule()` (game-data `gate.ts`) keeps the first rule (3 Renown and total level 75) while the errands in the
 game add up to less than 10 Renown, then switches to 10 Renown by itself. The first time the server starts with the
 gate open, `openGate()` gives every account that has played a pass for good (table `renown_gate`, migration 0022).
+
+## Staff changes
+
+The owner can tick quests and add or take Renown from the admin page (`engine/staff-marks.ts`). Every change is in the staff log.
+
+- A staff tick pays no XP, coins or items. Unticking it puts the player back where they were.
+- Unticking a quest the player finished themselves starts it over; its reward is never paid a second time.
+- Renown follows ticks. Renown from staff ticks or adjustments never earns Writ Shards.

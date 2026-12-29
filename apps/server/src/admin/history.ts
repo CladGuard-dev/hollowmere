@@ -2,10 +2,10 @@
 import type { GameData } from '@hollowmere/game-data';
 
 /** Actions on a person, logged against their account. Items given by /admin/grant are logged against the character. */
-export const PERSON_ACTIONS = ['admin.ban', 'admin.unban', 'admin.role', 'staff.kick', 'staff.give', 'staff.take', 'staff.setlevel', 'staff.mute', 'staff.unmute', 'staff.warn', 'staff.rename', 'staff.move'];
+export const PERSON_ACTIONS = ['admin.ban', 'admin.unban', 'admin.role', 'staff.kick', 'staff.give', 'staff.take', 'staff.setlevel', 'staff.mute', 'staff.unmute', 'staff.warn', 'staff.rename', 'staff.move', 'staff.quest', 'staff.renown'];
 export const STAFF_ACTIONS = [...PERSON_ACTIONS, 'admin.grant', 'staff.announce', 'staff.event', 'staff.login_message', 'staff.chat_rules', 'staff.thread_lock', 'admin.forum.delete_post', 'admin.forum.delete_thread', 'admin.report.handle'];
 
-export interface LogData { name?: string; item?: string; qty?: number; skill?: string; level?: number; hours?: number; reason?: string | null; role?: string; text?: string; from?: string; to?: string; locked?: boolean; title?: string; body?: string; slowSeconds?: number; words?: string[] }
+export interface LogData { name?: string; item?: string; qty?: number; skill?: string; level?: number; hours?: number; reason?: string | null; role?: string; text?: string; from?: string | number; to?: string | number; place?: string; before?: number; after?: number; quest?: string; locked?: boolean; title?: string; body?: string; slowSeconds?: number; words?: string[] }
 
 const span = (hours: number) => (hours % 24 ? `${hours} hour${hours === 1 ? '' : 's'}` : `${hours / 24} day${hours === 24 ? '' : 's'}`);
 const short = (s = '') => (s.length > 80 ? `${s.slice(0, 79)}…` : s);
@@ -14,7 +14,9 @@ export function describe(game: GameData, action: string, d: LogData): string {
   const item = () => game.itemMap.get(d.item ?? '')?.name ?? d.item ?? '';
   switch (action) {
     case 'staff.give': case 'admin.grant': return `Given ${d.qty} × ${item()}`;
-    case 'staff.take': return `Took ${d.qty} × ${item()}`;
+    case 'staff.take': return `Took ${d.qty} × ${item()}${d.place ? ` from ${d.place} (had ${d.before}, now ${d.after})` : ''}`;
+    case 'staff.quest': return `${d.quest}: ${d.from} → ${d.to}`;
+    case 'staff.renown': return `Renown ${d.from} → ${d.to}`;
     case 'staff.setlevel': return `${game.skills.find((s) => s.id === d.skill)?.name ?? d.skill} set to ${d.level}`;
     case 'admin.ban': return `Banned for ${span(d.hours!)}${d.reason ? `: ${d.reason}` : ''}`;
     case 'admin.unban': return 'Unbanned';

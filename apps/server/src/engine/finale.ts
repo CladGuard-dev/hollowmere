@@ -23,6 +23,10 @@ export class Finale {
     const row = d.deeds.get(FINALE_ID);
     return !!row && (row.done || row.step === this.game.deedMap.get(FINALE_ID)!.steps.length - 1);
   }
+  /** Staff unticked the last quest: nobody stays in a hall whose door would not open for them. */
+  expel(p: PlayerState, d: PlayerData) {
+    if (inSovereign(this.hall, p.x, p.y) && !this.mayEnter(d)) this.engine.teleport(p.id, this.hall.outside.x, this.hall.outside.y);
+  }
   wearsCape(d: PlayerData) {
     const worn = d.inv.equipment[L.EQUIP_SLOTS.indexOf('back')]?.item;
     return worn === CAPE || worn === CAPE_TRIMMED;

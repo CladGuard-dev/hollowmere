@@ -125,9 +125,9 @@
   [headers.values]
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "same-origin"
-    # no other site may put ours in a frame, and pages run only the code we serve
-    X-Frame-Options = "DENY"
-    Content-Security-Policy = "script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+    # no other site may put ours in a frame (the game itself frames /admin for staff), and pages run only the code we serve
+    X-Frame-Options = "SAMEORIGIN"
+    Content-Security-Policy = "script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'"
 
 [[redirects]]
   from = "/*"
