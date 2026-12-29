@@ -1,5 +1,5 @@
 // The Shattered Sanctum: the breaches down into it, the wards and warded doors, the three god-guardians
-// and their wound-up blows, and the Relicblades' special attacks. The plan of the place is in the world
+// and their wound-up blows, and the special attacks of the Relicblades and the four whips. The plan of the place is in the world
 // package (sanctum.ts); everything that happens in it is decided here.
 import { WINGS, inRect, inSanctum, isSkirmisher, type God, type WorldObject } from '@hollowmere/world';
 import type { PlayerState, GameEngine } from './engine.js';
@@ -15,6 +15,9 @@ export const SPECIAL_COST = 50, REGEN_TICKS = 50, REGEN_AMOUNT = 10;
 /** The saga that leads to each inner vault. */
 const VAULT_DEEDS: Record<God, string> = { sun: 'S06', shadow: 'S07', storm: 'S08' };
 export const RELICBLADES: Record<string, God> = { sun_relicblade: 'sun', shadow_relicblade: 'shadow', storm_relicblade: 'storm' };
+/** The four whips' specials, one for each of a whip's roles: bleeding, leeching, tempo and crowd control. */
+export type WhipSpecial = 'bonespine' | 'blightthorn' | 'riftfang' | 'stormrune';
+export const WHIP_SPECIALS: Record<string, WhipSpecial> = { bonespine_whip: 'bonespine', blightthorn_whip: 'blightthorn', riftfang_whip: 'riftfang', stormrune_whip: 'stormrune' };
 export const BOSS_GOD: Record<string, God> = { aurelia: 'sun', vaelen: 'shadow', caelor: 'storm' };
 /** How long a guardian winds up, and how long from one wind-up to the next, in ticks of 600 ms. */
 export const WIND_TICKS = 4, BETWEEN_TICKS = 11;
@@ -39,7 +42,7 @@ export class Sanctum {
   private visitors = new Map<number, Visitor>();
   /** Kept by character, so logging out and back in does not refill it. */
   private energy = new Map<number, { value: number; at: number }>();
-  private burns: { npc: number; by: number; dmg: number; left: number }[] = [];
+  private burns: { npc: number; by: number; dmg: number; left: number; bleed?: boolean }[] = [];
 
   constructor(private readonly engine: GameEngine, private readonly gp: Gameplay, private readonly rand: () => number = Math.random) {}
 
@@ -269,9 +272,9 @@ export class Sanctum {
     else while (now - e.at >= REGEN_TICKS && e.value < 100) e.value = Math.min(100, e.value + REGEN_AMOUNT), (e.at += REGEN_TICKS);
     return e;
   }
-  private blade(d: PlayerData): God | null {
+  private blade(d: PlayerData): God | WhipSpecial | null {
     const worn = d.inv.equipment[0]?.item ?? '';
-    return this.gp.itemOpen(d, worn) ? RELICBLADES[worn] ?? null : null;
+    return this.gp.itemOpen(d, worn) ? RELICBLADES[worn] ?? WHIP_SPECIALS[worn] ?? null : null;
   }
   /** The player tapped the special attack button. */
   arm(p: PlayerState, d: PlayerData) {
@@ -295,7 +298,7 @@ export class Sanctum {
       after: (m, dmg) => {
         if (!dmg) return;
         m.sunderUntil = now + 50; // Defence down a fifth for thirty seconds
-        this.burns = this.burns.filter((b) => b.npc !== m.id);
+        this.burns = this.burns.filter((b) => b.npc !== m.id || b.bleed);
         this.burns.push({ npc: m.id, by: p.id, dmg: Math.max(2, Math.round(dmg * 0.12)), left: 4 });
         this.gp.say(p, 'Solar Flare! Your foe burns, and its guard buckles.', 'good');
       },
@@ -310,6 +313,7 @@ export class Sanctum {
         this.gp.say(p, 'Shadow Eclipse! The blade drinks, and you mend.', 'good');
       },
     };
+    if (god !== 'storm') return this.lash(god, p, a, now);
     return {
       a,
       after: (m, dmg) => {
@@ -317,6 +321,55 @@ export class Sanctum {
         m.stunUntil = now + 5; // three seconds
         for (const o of this.gp.combat.beside(m, 2)) this.gp.combat.splash(o, p, Math.max(1, Math.round(dmg * 0.15)));
         this.gp.say(p, 'Thunderstrike! Your foe is stunned and the shock leaps on.', 'good');
+      },
+    };
+  }
+
+  /** A whip's special. They are lighter than a Relicblade's: the whip itself already strikes faster. */
+  private lash(kind: WhipSpecial, p: PlayerState, a: AttackProfile, now: number): { a: AttackProfile; after(m: Monster, dmg: number): void } {
+    const show = (m: Monster, also: Monster[] = []) => {
+      for (const q of this.engine.playersWithin(m.x, m.y, 24)) q.send({ t: 'specfx', kind, by: p.id, npc: m.id, also: also.map((o) => o.id) });
+    };
+    if (kind === 'bonespine') return {
+      a: { ...a, maxHit: Math.round(a.maxHit * 1.2) },
+      after: (m, dmg) => {
+        show(m);
+        if (!dmg) return;
+        // bleeds stack: a second rake opens a second wound
+        this.burns.push({ npc: m.id, by: p.id, dmg: Math.max(2, Math.round(dmg * 0.08)), left: 6, bleed: true });
+        this.gp.say(p, 'Marrow Rake! The wound stays open.', 'good');
+      },
+    };
+    if (kind === 'blightthorn') return {
+      a: { ...a, maxHit: Math.round(a.maxHit * 1.25) },
+      after: (m, dmg) => {
+        show(m);
+        if (!dmg) return;
+        this.gp.combat.heal(p, Math.max(1, Math.round(dmg * 0.4)));
+        this.gp.say(p, 'Sap Thirst! The thorns drink, and you mend.', 'good');
+      },
+    };
+    if (kind === 'riftfang') return {
+      a,
+      after: (m) => {
+        show(m);
+        // two more lashes, each with its own chance to land
+        for (let k = 0; k < 2 && !m.dead; k++) this.gp.combat.splash(m, p, this.gp.combat.strike({ ...a, maxHit: Math.max(1, Math.round(a.maxHit * 0.5)) }, m));
+        this.gp.say(p, 'Rift Flurry! The lash comes back twice.', 'good');
+      },
+    };
+    return {
+      a,
+      after: (m, dmg) => {
+        const caught = this.gp.combat.beside(m, 3);
+        show(m, caught);
+        if (!dmg) return;
+        m.stunUntil = now + 3; // under two seconds, but it catches more than the Storm blade
+        for (const o of caught) {
+          o.stunUntil = now + 3;
+          this.gp.combat.splash(o, p, Math.max(1, Math.round(dmg * 0.3)));
+        }
+        this.gp.say(p, 'Tempest Sweep! Everything close is struck still.', 'good');
       },
     };
   }

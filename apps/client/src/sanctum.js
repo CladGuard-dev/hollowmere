@@ -1,5 +1,5 @@
 // The Shattered Sanctum as the player sees it: stone, molten rock and drop, the things standing in it,
-// its own air and light, the marked ground of a guardian's wind-up, and the special attack button.
+// its own air and light, the marked ground of a guardian's wind-up, and the special attack button of the Relicblades and whips.
 // Everything that happens is the server's (engine/sanctum.ts); this only shows it.
 import { sanctumZone, CROSSFIRE } from '@hollowmere/world';
 import { pack, modelMat, lin, tone, PLATE, CLOTH, HIDE, HORN, GLOW } from './models/kit.js';
@@ -310,17 +310,28 @@ export function makeWarnings({ THREE, scene, height }) {
 }
 
 /* ---------- the special attack button ---------- */
-const NAMES = { sun: 'Solar Flare', shadow: 'Shadow Eclipse', storm: 'Thunderstrike' };
-export function makeSpecialButton({ host, onTap }) {
+const SPECIALS = {
+  sun: ['Solar Flare', 'A heavier blow that burns and lowers Defence.'],
+  shadow: ['Shadow Eclipse', 'A piercing blow that heals you.'],
+  storm: ['Thunderstrike', 'Stuns your foe and shocks two beside it.'],
+  bonespine: ['Marrow Rake', 'A heavier lash that leaves a bleed. Bleeds stack.'],
+  blightthorn: ['Sap Thirst', 'A heavier lash that heals you for part of it.'],
+  riftfang: ['Rift Flurry', 'Two extra lashes at half strength.'],
+  stormrune: ['Tempest Sweep', 'Stuns your foe and up to three beside it, and hurts them.'],
+};
+/** The name of the special a weapon carries, by the weapon's key, for the combat tab's list. */
+export const specialName = (item) => SPECIALS[/^(\w+)_(relicblade|whip)$/.exec(item || '')?.[1]]?.[0];
+/** The button is made once and lives in the combat tab, which puts `el` back each time it draws. */
+export function makeSpecialButton({ onTap }) {
   const el = document.createElement('button');
   el.type = 'button';
   el.id = 'specbtn';
   el.hidden = true;
-  el.innerHTML = '<span class="specfill"></span><span class="specname"></span><span class="specpct"></span>';
+  el.innerHTML = '<span class="specfill"></span><span class="specname"></span><span class="specpct"></span><span class="specdesc"></span>';
   el.addEventListener('click', onTap);
-  host.appendChild(el);
-  const [fill, name, pct] = el.children;
+  const [fill, name, pct, desc] = el.children;
   return {
+    el,
     set({ blade, energy, armed }) {
       el.hidden = !blade;
       if (!blade) return;
@@ -328,8 +339,9 @@ export function makeSpecialButton({ host, onTap }) {
       el.classList.toggle('armed', armed);
       el.classList.toggle('spent', energy < 50);
       fill.style.width = `${energy}%`;
-      name.textContent = armed ? `${NAMES[blade]} ready` : NAMES[blade];
-      pct.textContent = `${energy}%`;
+      name.textContent = armed ? `${SPECIALS[blade][0]} ready` : SPECIALS[blade][0];
+      pct.textContent = `${energy}% energy, uses 50%`;
+      desc.textContent = SPECIALS[blade][1];
       el.setAttribute('aria-pressed', String(armed));
     },
   };

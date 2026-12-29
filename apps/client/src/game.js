@@ -54,7 +54,7 @@ import { hallModels } from './models/hall.js';
 import { createRevel } from './revel.js';
 import { sanctumZone } from '@hollowmere/world';
 import { makeSFX } from './sfx.js';
-import { makeSanctumArt, makeSanctumAir, makeWarnings, makeSpecialButton } from './sanctum.js';
+import { makeSanctumArt, makeSanctumAir, makeWarnings, makeSpecialButton, specialName } from './sanctum.js';
 import './sanctum.css';
 import { createFair } from './fair.js';
 import { makeMagicUI } from './magic-ui.js';
@@ -661,12 +661,13 @@ function render(){hud();magicUI?.refresh();$('ptn').textContent=TABN[tab];
     const styleName=w.style==='ranged'?'Ranged':w.style==='magic'?'Magic':'Melee';
     const info=!S.eq.w?'4-tick punches.':I[S.eq.w].gd?.tool?'A working tool: a poor weapon, but it stays in your hand at your work.':w.wt==='whip'?'Whip: quick, accurate blows with one hand, so a shield can go beside it.':I[S.eq.w].gd?.equip?`${styleName} weapon${w.range>1?`, range ${w.range} tiles`:''}${w.element?`, ${w.element} element`:''}${w.two?', two-handed':''}. ${w.crit?'5% chance of double-damage criticals.':w.pierce?`Pierces ${Math.round(w.pierce*100)}% of defence.`:''}`:(WT[w.wt]?.info||'');
     const mainLv=w.style==='ranged'?L('ranged'):w.style==='magic'?L('magic'):L('strength');
-    const rows=[['Max hit',Math.round((1+Math.floor((mainLv+w.str)/4))*(w.scale||1))],['Accuracy bonus','+'+showStat(w.acc)],['Strength bonus','+'+showStat(w.str)],['Ranged accuracy','+'+showStat(tot.rangedAccuracy)],['Ranged strength','+'+showStat(tot.rangedStrength)],['Magic accuracy','+'+showStat(tot.magicAccuracy)],['Magic damage','+'+showStat(tot.magicDamage)],['Defence bonus','+'+showStat(tot.defence)],['Magic defence','+'+showStat(tot.magicDefence)],['Attack speed',`${w.spd} ticks (${(w.spd*.6).toFixed(1)}s)`],['Range',w.range>1?w.range+' tiles':'Adjacent'],['Special',w.element?`${w.element[0].toUpperCase()+w.element.slice(1)} element`:w.crit?'5% critical hits':w.pierce?`Ignores ${Math.round(w.pierce*100)}% defence`:w.two?'Two-handed':'None']];
+    const rows=[['Max hit',Math.round((1+Math.floor((mainLv+w.str)/4))*(w.scale||1))],['Accuracy bonus','+'+showStat(w.acc)],['Strength bonus','+'+showStat(w.str)],['Ranged accuracy','+'+showStat(tot.rangedAccuracy)],['Ranged strength','+'+showStat(tot.rangedStrength)],['Magic accuracy','+'+showStat(tot.magicAccuracy)],['Magic damage','+'+showStat(tot.magicDamage)],['Defence bonus','+'+showStat(tot.defence)],['Magic defence','+'+showStat(tot.magicDefence)],['Attack speed',`${w.spd} ticks (${(w.spd*.6).toFixed(1)}s)`],['Range',w.range>1?w.range+' tiles':'Adjacent'],['Special',specialName(S.eq.w)??(w.element?`${w.element[0].toUpperCase()+w.element.slice(1)} element`:w.crit?'5% critical hits':w.pierce?`Ignores ${Math.round(w.pierce*100)}% defence`:w.two?'Two-handed':'None')]];
     panel.innerHTML=`<div class="li"><img src="${S.eq.w?icon(S.eq.w):icon('coins')}" alt="" style="${S.eq.w?'':'opacity:0'}"><span><b>${esc(wn)}</b><br><small class="muted">${esc(info)}</small></span></div>
       <h3 style="margin:12px 0 4px;color:var(--ink2)">Training style</h3><div class="row">${[['attack','Accurate','Attack XP'],['strength','Aggressive','Strength XP'],['defence','Defensive','Defence XP']].map(([s,n,d])=>`<button data-s="${s}" class="${S.style===s?'sel':''}" style="flex:1;min-width:90px"><b>${n}</b><br><small>${d}</small></button>`).join('')}</div>
       ${w.style!=='melee'?`<p class="muted">${styleName} weapons train ${styleName} and Hitpoints.</p>`:''}
       <div class="list" style="margin-top:8px">${rows.map(([a,b])=>`<div class="li"><span>${a}</span><b>${b}</b></div>`).join('')}</div>
       <p class="muted">Hitpoints always gain a share of combat XP. Combat level ${cmb()}.</p>`;
+    panel.querySelector('.li').after(specUI.el); /* under the weapon, above the training style */
     panel.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{S.style=b.dataset.s;if(NET.online)NET.style(S.style);render()})}
   else if(tab==='map'){ /* kept as it is while open, so a redraw never interrupts a drag */
     if($('wmap')){if(!bigMap.isOpen())worldMap.draw()}
@@ -2384,6 +2385,17 @@ function whipStrike(fromId,toKind,toId){
   const {land}=strikeTiming(1,fromId,toKind,toId),kind=f.whip.kind;
   if(Math.hypot(a.x-P.x,a.y-P.y)<14)SFX.crack(land/1000);
   if((kind==='riftfang'||kind==='stormrune')&&Q!==QT.low&&!calmQuery?.matches)spells.hit('sweep_'+kind,hitPoint(a,b,_hit),performance.now()+land-70,Math.atan2(b.x-a.x,b.y-a.y))}
+/* A whip's special, drawn as the lash arrives: a rake, a draught, a flurry or a ring round everything caught. */
+function whipSpecial({kind,by,npc,also}){
+  const a=shotPos(1,by),b=shotPos(0,npc);if(!a||!b)return;
+  const at=performance.now()+strikeTiming(1,by,0,npc).land,yaw=Math.atan2(b.x-a.x,b.y-a.y),calm=Q===QT.low||calmQuery?.matches;
+  const draw=(fx,pos,late,turn)=>spells.hit(fx,hitPoint(a,pos,_hit),at+late,turn);
+  if(kind==='bonespine')for(let i=0;i<(calm?1:3);i++)draw('whip_bonespine',b,i*110,yaw+(i-1)*.7);
+  else if(kind==='blightthorn'){draw('whip_blightthorn',b,0,yaw);spells.hit('whip_blightthorn',hitPoint(b,a,_hit),at+220,yaw+Math.PI)}
+  else if(kind==='riftfang')for(let i=0;i<(calm?1:3);i++){draw('whip_riftfang',b,i*130,yaw+[0,-.8,.8][i]); /* the slash reads from behind, the sweep from the side */
+    if(!calm)draw('sweep_riftfang',b,i*130,yaw+[1.2,-1.2,0][i])}
+  else{for(let i=0;i<(calm?1:4);i++)draw(calm?'whip_stormrune':'sweep_stormrune',b,i*60,yaw+i*Math.PI/2);
+    for(const sid of also){const o=shotPos(0,sid);if(o)draw('whip_stormrune',o,180,yaw)}}}
 function strikeTiming(fromKind,fromId,toKind,toId){
   const a=shotPos(fromKind,fromId),b=shotPos(toKind,toId);
   if(fromKind!==1){const m=srvMons.get(fromId),d=m&&GD.npcs.find(n=>(SRVK[n.key]||n.key)===m.k),style=d?.attackStyle||'melee';
@@ -2429,7 +2441,7 @@ const horizon=makeHorizon(THREE,{regionAt:(x,y)=>WG.region[clampi(Math.floor(y),
 scene.add(ambient.group,horizon.mesh);
 const sanctAir=makeSanctumAir({scene,hemi,sun,renderer,outdoors:[water,seabed,sky,skyDome,ambient.group,horizon.mesh,weather.group]});
 const warnings=makeWarnings({THREE,scene,height:(x,z)=>hW(x,z)+.04});
-const specUI=makeSpecialButton({host:document.body,onTap:()=>NET.special()});
+const specUI=makeSpecialButton({onTap:()=>NET.special()});
 /* ---------- lighting that follows what is on screen (gfx.js) ---------- */
 const contacts=makeContacts(scene),halos=makeHalos(scene),sparks=makeHalos(scene,32,1.25),reflector=makeReflector(renderer,scene,camera,-.14);
 const girth=new WeakMap(),mistSun=new THREE.Vector3(),mistGlow=new THREE.Color(),_box=new THREE.Box3();
@@ -3145,6 +3157,7 @@ function onGame(p){
   if(p.t==='warn'){warnings.add(p.npc,p.tiles,p.ticks*600);SFX.warn();bossUntil=performance.now()+12000;const m=srvMons.get(p.npc);if(m)m.windUntil=performance.now()+p.ticks*600;return}
   if(p.t==='sanctum'){const before=new Set(sanctLit);sanctLit.clear();for(const i of p.lit)sanctLit.add(i);for(const i of new Set([...before,...sanctLit])){const g=objMesh.get(i);if(g?.userData.ward)for(const f of g.userData.ward)f.visible=sanctLit.has(i)}return}
   if(p.t==='spec'){specUI.set(p);return}
+  if(p.t==='specfx'){whipSpecial(p);return}
   if(p.t==='npcs'){for(const[sid,k,x,y,hp]of p.add)srvMonAdd(sid,k,x,y,hp);for(const[sid,x,y]of p.move){const m=srvMons.get(sid);if(m){m.px=m.x;m.py=m.y;m.x=x;m.y=y;movedNow.add(m)}}for(const sid of p.gone)srvMonGone(sid);return}
   if(p.t==='swings'){const now=performance.now();landing.clear();for(const[ak,aid,tk,tid]of p.list){
     const on=tk+':'+tid;if(!landing.has(on))landing.set(on,[]);landing.get(on).push({...strikeTiming(ak,aid,tk,tid),from:[ak,aid]});
