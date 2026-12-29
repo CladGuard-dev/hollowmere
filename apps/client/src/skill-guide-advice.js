@@ -199,7 +199,7 @@ export function makeAdvisor(data, find) {
       } else far.push({ r, ok, plan, score: (r.xp * ok) / plan.effort });
     }
     // flax is picked by hand, and is Crafting's way in
-    if (skill === 'crafting' || skill === 'herblore') for (const n of GD.nodes.filter((x) => x.skill === skill && x.level <= lv)) {
+    if (skill === 'crafting' || skill === 'draughtcraft') for (const n of GD.nodes.filter((x) => x.skill === skill && x.level <= lv)) {
       const chance = gatherChance(lv, n.level, 1);
       far.push({ node: n, score: n.xp * chance, chance });
     }
@@ -349,4 +349,4 @@ export function makeTitle(r) {
   return s[0].toUpperCase() + s.slice(1);
 }
 export const an = (s) => (/s$/.test(s) ? s : /^[aeiou]/.test(s) ? `an ${s}` : `a ${s}`);
-export const gatherVerb = (n) => ({ woodcutting: 'Chop', mining: 'Mine', fishing: 'Fish at', crafting: 'Pick', herblore: 'Pick' })[n.skill];
+export const gatherVerb = (n) => ({ woodcutting: 'Chop', mining: 'Mine', fishing: 'Fish at', crafting: 'Pick', draughtcraft: 'Pick' })[n.skill];

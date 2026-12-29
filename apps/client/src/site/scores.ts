@@ -1,12 +1,13 @@
 import './shell.js';
 import { badgeHTML } from '@hollowmere/shared/badges';
+import { skillKey } from '@hollowmere/shared/skill-aliases';
 import { $, api, ApiError, esc, onSession, ready, session } from './api.js';
 import { skillIcon } from './skill-icons.js';
 
 const GROUPS: { id: string; name: string; skills: string[] }[] = [
   { id: 'combat', name: 'Combat', skills: ['attack', 'strength', 'defence', 'hitpoints', 'ranged', 'magic', 'wardenry'] },
   { id: 'gathering', name: 'Gathering', skills: ['woodcutting', 'mining', 'fishing', 'farming'] },
-  { id: 'artisan', name: 'Artisan', skills: ['cooking', 'firemaking', 'smithing', 'fletching', 'crafting', 'herblore'] },
+  { id: 'artisan', name: 'Artisan', skills: ['cooking', 'firemaking', 'smithing', 'fletching', 'crafting', 'draughtcraft'] },
 ];
 const SKILLS = ['overall', ...GROUPS.flatMap((g) => g.skills)];
 const MODES: [string, string, string][] = [['all', 'All adventurers', 'Everyone together'], ['wayfarer', 'Wayfarer', 'The open road'], ['lone_hearth', 'Lone Hearth', 'Self-reliant'], ['emberbound', 'Emberbound', 'One life']];
@@ -21,7 +22,7 @@ interface Card { name: string; mode: string; combat: number; total: { level: num
 const state = { skill: 'overall', mode: 'all', page: 1, player: '', mark: '' };
 
 function readAddress() {
-  const q = new URLSearchParams(location.search), hash = location.hash.slice(1);
+  const q = new URLSearchParams(location.search), hash = skillKey(location.hash.slice(1));
   state.skill = SKILLS.includes(hash) ? hash : 'overall';
   state.mode = MODES.some((m) => m[0] === q.get('mode')) ? q.get('mode')! : 'all';
   state.page = Math.max(1, Math.min(100_000, Math.floor(Number(q.get('page'))) || 1));
@@ -159,7 +160,7 @@ $('search').addEventListener('submit', (e) => {
 });
 const fromAddress = () => { readAddress(); state.mark = state.player; controls(); void loadTable(); void loadCard(); };
 addEventListener('popstate', fromAddress);
-addEventListener('hashchange', () => { const h = location.hash.slice(1); if ((SKILLS.includes(h) ? h : 'overall') !== state.skill) fromAddress(); });
+addEventListener('hashchange', () => { const h = skillKey(location.hash.slice(1)); if ((SKILLS.includes(h) ? h : 'overall') !== state.skill) fromAddress(); });
 
 fromAddress();
 void ready.then(() => onSession(() => void standing()));

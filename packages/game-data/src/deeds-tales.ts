@@ -2,9 +2,7 @@ import { cook, fires, give, kill, make, mine, smelt, talk, tale, type DeedIn } f
 
 /*
  * The medium quests (tales) of the design spec. Where the spec asks for a skill the game does not have, the
- * requirement here uses one it does: Thieving, Agility and Hunter became Ranged, Woodcutting or Crafting,
- * Prayer and Runecraft became Magic or Hitpoints, Sailing became Fishing, Construction became Woodcutting or
- * Crafting, and Survival became Hitpoints.
+ * requirement here uses one it does.
  */
 
 /* ----- batch 1 ----- */
@@ -406,10 +404,10 @@ const third: DeedIn[] = [
   }),
 ];
 
-/* ----- the Herblore tales ----- */
+/* ----- the Draughtcraft tales ----- */
 const herbal: DeedIn[] = [
   tale({
-    id: 'T08', name: 'Aldermere Apiary', giver: 'keeperwidow@Aldermere', skills: [['farming', 35], ['herblore', 34], ['woodcutting', 20]],
+    id: 'T08', name: 'Aldermere Apiary', giver: 'keeperwidow@Aldermere', skills: [['farming', 35], ['draughtcraft', 34], ['woodcutting', 20]],
     offer: ['The hives went quiet, then they went savage. My husband is still lying among them and I cannot get near him.', 'Smoke them, dose them, and bring me back his ring.'],
     steps: [
       mine('yew_tree', 12, 'Cut 12 yew logs for new hive boxes'),
@@ -417,10 +415,10 @@ const herbal: DeedIn[] = [
       make('brew_bloodroot_draught', 2, 'Brew 2 bloodroot draughts against the stings'),
       give('keeperwidow@Aldermere', [['yew_logs', 12], ['bloodroot_draught', 2], ['sweetcorn', 6]], 'Bring the widow the timber, the draughts and 6 sweetcorn to feed the swarm', 'They are feeding. There. The ring. He kept it on his little finger so it would not snag.'),
     ],
-    xp: [['farming', 3500], ['herblore', 3000]], coins: 500,
+    xp: [['farming', 3500], ['draughtcraft', 3000]], coins: 500,
   }),
   tale({
-    id: 'T11', name: 'Mossbank Fungiculture', giver: 'forager@Mossbank', skills: [['herblore', 40], ['farming', 35], ['cooking', 20]],
+    id: 'T11', name: 'Mossbank Fungiculture', giver: 'forager@Mossbank', skills: [['draughtcraft', 40], ['farming', 35], ['cooking', 20]],
     offer: ['There is a cave under Mossbank that grows food in the dark. It also grew my uncle.', 'We burn out what is wrong and keep what is good. You will know which by the smell.'],
     steps: [
       kill('cave_grub', 15, 'Kill 15 cave grubs in the mushroom beds'),
@@ -428,10 +426,10 @@ const herbal: DeedIn[] = [
       make('brew_bloodroot_draught', 3, 'Brew 3 bloodroot draughts to treat the sick spores'),
       give('forager@Mossbank', [['bloodroot_draught', 3], ['potato', 10]], 'Bring Goodman Tibb the draughts and 10 potatoes to seed the beds', 'White and firm, by tomorrow. Do not eat the first ones. Or the grey ones.'),
     ],
-    xp: [['herblore', 4500], ['farming', 2500]], coins: 550,
+    xp: [['draughtcraft', 4500], ['farming', 2500]], coins: 550,
   }),
   tale({
-    id: 'T19', name: 'Fernwick Distilleries', giver: 'inn@Fernwick', skills: [['herblore', 48], ['farming', 42]],
+    id: 'T19', name: 'Fernwick Distilleries', giver: 'inn@Fernwick', skills: [['draughtcraft', 48], ['farming', 42]],
     offer: ['Half of what we sell in Fernwick is coloured water. The other half kills.', 'I want something in between, bottled, and the same twice running.'],
     steps: [
       mine('nightcap_herb', 8, 'Pick 8 nightcap'),
@@ -439,10 +437,10 @@ const herbal: DeedIn[] = [
       give('inn@Fernwick', [['nightcap_tincture', 6], ['pumpkin', 4]], 'Deliver the tinctures and 4 pumpkins to the innkeeper', 'Six the same. Nobody will believe it. We charge double.'),
       talk('nameless@Fernwick', 'Ask the Nameless to move the first crate', 'It is moved. A third is mine. It was always going to be.'),
     ],
-    xp: [['herblore', 7000], ['farming', 3000]], coins: 800,
+    xp: [['draughtcraft', 7000], ['farming', 3000]], coins: 800,
   }),
   tale({
-    id: 'T34', name: 'Mossbank Leech Beds', giver: 'inn@Mossbank', skills: [['fishing', 52], ['herblore', 54]], combat: 40,
+    id: 'T34', name: 'Mossbank Leech Beds', giver: 'inn@Mossbank', skills: [['fishing', 52], ['draughtcraft', 54]], combat: 40,
     offer: ['The surgeon is out of leeches and the fever is not out of anything.', 'The beds are fouled. Something big and wet is eating them before we can.'],
     tools: [['harpoon', 'A harpoon']],
     steps: [
@@ -451,24 +449,24 @@ const herbal: DeedIn[] = [
       make('brew_bloodroot_salve', 6, 'Make 6 bloodroot salves for the fevered'),
       give('inn@Mossbank', [['bloodroot_salve', 6]], 'Take the salves to the innkeeper in Mossbank', 'The surgeon can bleed them now. I do not say it helps. It is what there is.'),
     ],
-    xp: [['fishing', 7500], ['herblore', 7500]], coins: 1100,
+    xp: [['fishing', 7500], ['draughtcraft', 7500]], coins: 1100,
   }),
   tale({
-    id: 'T40', name: 'The Aldermere Conservatory', giver: 'banker@Aldermere', skills: [['farming', 58], ['herblore', 60], ['woodcutting', 50]], after: ['T08'],
+    id: 'T40', name: 'The Aldermere Conservatory', giver: 'banker@Aldermere', skills: [['farming', 58], ['draughtcraft', 60], ['woodcutting', 50]], after: ['T08'],
     offer: ['My late wife kept a glasshouse where nothing ever sickened. I broke every pane the week she died.', 'I would like it back. I will pay. I will not go in.'],
     steps: [
       mine('ghostwood_tree', 14, 'Cut 14 ghostwood logs for the frame'),
       mine('wightsbane_herb', 6, 'Pick 6 wight\'s bane, the last thing she planted'),
       give('banker@Aldermere', [['ghostwood_logs', 14], ['herb_wightsbane', 6], ['moonberry', 4]], 'Bring the frame timber, the herbs and 4 moonberry harvests', 'You planted them where she did? How did you know? No. Do not tell me.'),
     ],
-    xp: [['farming', 9000], ['herblore', 8000]], coins: 1300,
+    xp: [['farming', 9000], ['draughtcraft', 8000]], coins: 1300,
   }),
 ];
 
 /* The three that needed Wardenry. Whips are never locked away: these hand over the rare part instead. */
 const warded: DeedIn[] = [
   tale({
-    id: 'T22', name: 'Blight in the Bog', giver: 'forager@Mossbank', skills: [['herblore', 48], ['wardenry', 40]],
+    id: 'T22', name: 'Blight in the Bog', giver: 'forager@Mossbank', skills: [['draughtcraft', 48], ['wardenry', 40]],
     offer: ['The bog has started giving its dead back, and they are coming up green.', 'Whatever is in them is in the water. I want it named and I want something in a bottle against it.'],
     steps: [
       kill('crypt_shambler', 15, 'Put down 15 crypt shamblers carrying the blight'),
@@ -477,7 +475,7 @@ const warded: DeedIn[] = [
       give('forager@Mossbank', [['nightcap_tincture', 6]], 'Take the tinctures to Goodman Tibb in Mossbank', 'Six bottles and nineteen mouths. I will choose. Do not ask me how.'),
       talk('inn@Mossbank', 'Tell the innkeeper the wells are safe to open', 'Safe. You would swear to it? Drink first, then.'),
     ],
-    xp: [['herblore', 6000], ['wardenry', 5000]], coins: 1000, loot: [['nightcap_tincture', 2]],
+    xp: [['draughtcraft', 6000], ['wardenry', 5000]], coins: 1000, loot: [['nightcap_tincture', 2]],
   }),
   tale({
     id: 'T33', name: 'The Spine of the Abyss', giver: 'captain@Kestrelgate', skills: [['wardenry', 55], ['attack', 50], ['crafting', 40]],

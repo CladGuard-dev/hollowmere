@@ -11,7 +11,7 @@ import { round2 } from '@hollowmere/shared';
 import type { Item, Recipe, SkillId } from './schema.js';
 import { BASELINE, gearItems, scale, TIER_LEVELS, FABRICS, HIDES, METALS } from './gear.js';
 import { fishItems } from './fishing.js';
-import { herbItems, brewItems } from './herblore.js';
+import { herbItems, brewItems } from './draughtcraft.js';
 import { magicItems } from './magic.js';
 import { wardenItems } from './wardenry.js';
 import { expansionItems } from './expansion.js';
@@ -47,7 +47,7 @@ function add(skill: SkillId, key: string, name: string, look: In<typeof Item>['l
   if (make) {
     const [craft, station, level, from, qty = 1] = make;
     value ??= Math.max(2, Math.floor((worth(from) * 1.05) / qty)); // at 1 coin the Exchange would pay nothing for it
-    const verb = { smithing: 'forge', fletching: 'fletch', crafting: 'craft', cooking: 'cook', firemaking: 'fire', herblore: 'brew', magic: 'inscribe', farming: 'sow' }[craft];
+    const verb = { smithing: 'forge', fletching: 'fletch', crafting: 'craft', cooking: 'cook', firemaking: 'fire', draughtcraft: 'brew', magic: 'inscribe', farming: 'sow' }[craft];
     const tool = station === 'range_or_fire' || station === 'loom' || station === 'altar' ? undefined : TOOL[craft];
     recipes.push({ key: `${verb}_${key}`, skill: craft, station, level, xp: xpOf(level, from.reduce((a, [, n]) => a + n, 0)), inputs: from.map(([item, n]) => ({ item, qty: n })), output: { item: key, qty }, ...(tool ? { tool } : {}) });
   }
@@ -192,7 +192,7 @@ find('farming', 'mandrake', 'Mandrake root', 35, 1 / 8, 60, ['root', 0x8a6a4a, 0
 stuff('farming', 'scarecrow_twine', 'Scarecrow twine', ['crafting', 'pack', 6, [['straw_sheaf', 3]], 2], ['cord', 0xb0903a, 0x6a5a30], 'Straw twisted hard. Snares are tied with it.');
 add('farming', 'strawman_mantle', "Strawman mantle", { family: 'fabric', material: 'linen', tier: 1, piece: 'back' }, ['cloak', 0xb0903a, 0x3a2a1c], "The crows leave you be, and the field gives up its by-products twice as often.",
   ['crafting', 'pack', 24, [['straw_sheaf', 10], ['scarecrow_twine', 4]]], { effect: 'finds_farming', equip: { slot: 'back', requires: [{ skill: 'farming', level: 20 }] } });
-food('farming', 'root_poultice', 'Root poultice', 16, ['herblore', 'pack', 40, [['mandrake', 1], ['herb_marshwort', 2], ['straw_sheaf', 1]]], ['wrap', 0x7a6a44, 0x4a5a30], 'Bind it on. Do not ask what moves.');
+food('farming', 'root_poultice', 'Root poultice', 16, ['draughtcraft', 'pack', 40, [['mandrake', 1], ['herb_marshwort', 2], ['straw_sheaf', 1]]], ['wrap', 0x7a6a44, 0x4a5a30], 'Bind it on. Do not ask what moves.');
 add('farming', 'barrow_sickle', "Barrow sickle", { family: 'metal', material: 'voidalloy', tier: 8, piece: 'offhand' }, ['hook', 0x23252e, 0x7ac74f], "Buried with a reaper, and dug up again. Some harvests give one more.",
   ['smithing', 'anvil', 83, [['voidalloy_bar', 3], ['mandrake', 6], ['gilded_thread', 1]]], { effect: 'reap_more', equip: { slot: 'offhand', requires: [{ skill: 'farming', level: 82 }] } });
 outfit('farming', 'yield', true, 0x554728, 0x3a4424, "Reaper's set", 'quick_soil', [
@@ -202,16 +202,16 @@ outfit('farming', 'yield', true, 0x554728, 0x3a4424, "Reaper's set", 'quick_soil
   ["Furrow clogs", "Carved to leave a sowing mark in every step.", 62, 66, [['heartwood', 1], ['straw_sheaf', 8]]],
 ]);
 
-/* ===================================================================== Herblore */
-find('herblore', 'grave_moss', 'Grave moss', 1, 1 / 12, 6, ['herb', 0x4a6a3a, 0x7a7a70], 'Grows on the north face of headstones.');
-find('herblore', 'witch_knot', "Witch's knot", 30, 1 / 25, 50, ['root', 0x3a2a3a, 0x8a5a9a], 'A root tied by no hand you know of.');
-add('herblore', 'forager_satchel', "Forager's satchel", { family: 'hide', material: 'studded', tier: 2, piece: 'back' }, ['pouch', 0x4a6a3a, 0x8a5a30], "Pockets within pockets. By-products of picking come twice as often.",
-  ['crafting', 'pack', 22, [['studded_hide', 3], ['grave_moss', 6]]], { effect: 'finds_herblore', equip: { slot: 'back', requires: [{ skill: 'herblore', level: 18 }] } });
-drink('herblore', 'wakeful_draught', 'Wakeful draught', 'tireless', 50, ['herblore', 'pack', 56, [['witch_knot', 1], ['herb_nightcap', 1], ['glass_vial', 1]]], 0x4a3a8a, "No sleep, and no tiring either.");
-drink('herblore', 'hexward_philtre', 'Hexward philtre', 'braced', 25, ['herblore', 'pack', 68, [['witch_knot', 2], ['grave_salt', 1], ['glass_vial', 1]]], 0x3a5a5a, "The great blows land softer while it lasts.");
-add('herblore', 'nightmother_censer', "Nightmother's censer", { family: 'fabric', material: 'voidweave', tier: 8, piece: 'offhand' }, ['lantern', 0x2a1a3a, 0x8a5a9a], "Its smoke sweetens every draught: drinking one also closes your wounds a little.",
-  ['smithing', 'anvil', 86, [['gravesteel_ingot', 2], ['witch_knot', 4], ['wyrm_marrow', 1]]], { effect: 'sweet_draught', equip: { slot: 'offhand', requires: [{ skill: 'herblore', level: 85 }] } });
-outfit('herblore', 'gather', true, 0x243025, 0x56405a, "Hedgewitch set", 'long_draught', [
+/* ===================================================================== Draughtcraft */
+find('draughtcraft', 'grave_moss', 'Grave moss', 1, 1 / 12, 6, ['herb', 0x4a6a3a, 0x7a7a70], 'Grows on the north face of headstones.');
+find('draughtcraft', 'witch_knot', "Witch's knot", 30, 1 / 25, 50, ['root', 0x3a2a3a, 0x8a5a9a], 'A root tied by no hand you know of.');
+add('draughtcraft', 'forager_satchel', "Forager's satchel", { family: 'hide', material: 'studded', tier: 2, piece: 'back' }, ['pouch', 0x4a6a3a, 0x8a5a30], "Pockets within pockets. By-products of picking come twice as often.",
+  ['crafting', 'pack', 22, [['studded_hide', 3], ['grave_moss', 6]]], { effect: 'finds_draughtcraft', equip: { slot: 'back', requires: [{ skill: 'draughtcraft', level: 18 }] } });
+drink('draughtcraft', 'wakeful_draught', 'Wakeful draught', 'tireless', 50, ['draughtcraft', 'pack', 56, [['witch_knot', 1], ['herb_nightcap', 1], ['glass_vial', 1]]], 0x4a3a8a, "No sleep, and no tiring either.");
+drink('draughtcraft', 'hexward_philtre', 'Hexward philtre', 'braced', 25, ['draughtcraft', 'pack', 68, [['witch_knot', 2], ['grave_salt', 1], ['glass_vial', 1]]], 0x3a5a5a, "The great blows land softer while it lasts.");
+add('draughtcraft', 'nightmother_censer', "Nightmother's censer", { family: 'fabric', material: 'voidweave', tier: 8, piece: 'offhand' }, ['lantern', 0x2a1a3a, 0x8a5a9a], "Its smoke sweetens every draught: drinking one also closes your wounds a little.",
+  ['smithing', 'anvil', 86, [['gravesteel_ingot', 2], ['witch_knot', 4], ['wyrm_marrow', 1]]], { effect: 'sweet_draught', equip: { slot: 'offhand', requires: [{ skill: 'draughtcraft', level: 85 }] } });
+outfit('draughtcraft', 'gather', true, 0x243025, 0x56405a, "Hedgewitch set", 'long_draught', [
   ["Hedgewitch hood", "Smells of every pot it has leaned over.", 12, 10, [['grave_moss', 3]]],
   ["Stillroom apron", "Stained in colours that have no names.", 28, 31, [['grave_moss', 6]]],
   ["Nettle gloves", "Stings stop at the wrist.", 42, 48, [['witch_knot', 2]]],
@@ -299,8 +299,8 @@ outfit('crafting', 'spare', true, 0x34262e, 0x6e5a36, "Stitcher's set", 'quick_h
 ]);
 
 /* ===================================================================== Wardenry */
-drink('wardenry', 'hunters_oil', "Hunter's oil", 'accuracy', 6, ['herblore', 'pack', 36, [['monster_trophy', 1], ['black_resin', 2], ['glass_vial', 1]], 2], 0x55501c, 'Rubbed on the blade before a contract.');
-drink('wardenry', 'bane_draught', 'Bane draught', 'defence', 7, ['herblore', 'pack', 50, [['monster_trophy', 1], ['herb_nightcap', 1], ['glass_vial', 1]], 2], 0x2a4a2a, "A little of the beast, against the beast.");
+drink('wardenry', 'hunters_oil', "Hunter's oil", 'accuracy', 6, ['draughtcraft', 'pack', 36, [['monster_trophy', 1], ['black_resin', 2], ['glass_vial', 1]], 2], 0x55501c, 'Rubbed on the blade before a contract.');
+drink('wardenry', 'bane_draught', 'Bane draught', 'defence', 7, ['draughtcraft', 'pack', 50, [['monster_trophy', 1], ['herb_nightcap', 1], ['glass_vial', 1]], 2], 0x2a4a2a, "A little of the beast, against the beast.");
 food('wardenry', 'trail_ration', 'Trail ration', 13, ['cooking', 'range_or_fire', 32, [['raw_boar', 1], ['gravewheat', 1], ['grave_salt', 1]], 2], ['wrap', 0x6a4a2a, 0x3a2a1c], 'What a warden eats on the third night.');
 shot('wardenry', 'bane_bolts', 'Banebolts', 'bolt', 6, ['smithing', 'anvil', 60, [['goldplate_bar', 1], ['monster_trophy', 1]], 25], 0x9c7a24, 'Each one notched for a name on a warrant.');
 add('wardenry', 'warrant_lantern', 'Warrant lantern', { family: 'metal', material: 'cobalt', tier: 5, piece: 'offhand', heavy: true }, ['lantern', 0x2c4d7d, 0xe0a040], "Its light draws the old ones out: Elders answer your contracts more often.",
@@ -372,9 +372,9 @@ armour('attack', 'bloodrite_cape', 'Bloodrite cape', 'back', 60, 'melee', 0.3, [
 weapon('attack', 'mercy_estoc', 'Mercy estoc', { family: 'metal', material: 'voidalloy', tier: 8, piece: 'longsword' }, { accuracy: st(10 * 1.14, 8), strength: st(8 * 1.02, 8), speedTicks: 4, weaponType: 'shortsword' }, 82,
   ['smithing', 'anvil', 90, [['gravesteel_ingot', 3], ['voidalloy_bar', 6], ['ember_garnet', 2], ['gilded_thread', 2]]], ['blade', 0x23252e, 0x8fd0c0], 'Long, thin and patient. It strikes truer at a beast near death.');
 food('attack', 'sparring_bread', 'Sparring bread', 8, ['cooking', 'range_or_fire', 9, [['potato', 1], ['cabbage', 1]]], ['loaf', 0xa87030, 0x6a4a1c], 'Heavy loaf from the practice yard.');
-drink('attack', 'keen_oil', 'Keen oil', 'accuracy', 4, ['herblore', 'pack', 16, [['whetstone', 1], ['herb_yarrow', 1], ['glass_vial', 1]], 2], 0x8a8a50, 'A thin oil for a thin edge.');
-drink('attack', 'duellists_tonic', "Duellist's tonic", 'accuracy', 8, ['herblore', 'pack', 72, [['ember_garnet', 1], ['herb_wightsbane', 1], ['glass_vial', 1]]], 0x9a2a20, 'The hand stops shaking.');
-drink('attack', 'red_mist', 'Red mist', 'bloodlust', 2, ['herblore', 'pack', 94, [['mandrake', 2], ['ember_salt', 2], ['glass_vial', 1]], 2], 0xc4141c, "Each thing that falls puts a little back into you.");
+drink('attack', 'keen_oil', 'Keen oil', 'accuracy', 4, ['draughtcraft', 'pack', 16, [['whetstone', 1], ['herb_yarrow', 1], ['glass_vial', 1]], 2], 0x8a8a50, 'A thin oil for a thin edge.');
+drink('attack', 'duellists_tonic', "Duellist's tonic", 'accuracy', 8, ['draughtcraft', 'pack', 72, [['ember_garnet', 1], ['herb_wightsbane', 1], ['glass_vial', 1]]], 0x9a2a20, 'The hand stops shaking.');
+drink('attack', 'red_mist', 'Red mist', 'bloodlust', 2, ['draughtcraft', 'pack', 94, [['mandrake', 2], ['ember_salt', 2], ['glass_vial', 1]], 2], 0xc4141c, "Each thing that falls puts a little back into you.");
 
 /* ===================================================================== Strength */
 armour('strength', 'brawlers_wraps', "Brawler's wraps", 'hands', 10, 'melee', 0.2, [['scarecrow_twine', 2]], 12, 0x8a5a30, 0x7a1c18, 'Knuckles first.');
@@ -385,9 +385,9 @@ armour('strength', 'sinew_greaves', 'Sinew greaves', 'legs', 75, 'melee', 0.3, [
 weapon('strength', 'sextons_maul', "Sexton's maul", { family: 'metal', material: 'voidalloy', tier: 8, piece: 'twohander' }, { accuracy: st(10 * 0.8, 8), strength: st(8 * 1.9, 8), speedTicks: 6, weaponType: 'twohander', twoHanded: true }, 85,
   ['smithing', 'anvil', 93, [['gravesteel_ingot', 4], ['voidalloy_bar', 8], ['marrowstone', 8]]], ['maul', 0x2e3034, 0x8a8278], 'He used it to close the lids. It hits bosses harder.');
 food('strength', 'bull_stew', 'Bull stew', 14, ['cooking', 'hearth', 30, [['raw_boar', 1], ['pumpkin', 1]]], ['bowl', 0x6a2a1c, 0xb89a5a], 'Meat, marrow and no manners.');
-drink('strength', 'marrow_ale', 'Marrow ale', 'breath', 60, ['herblore', 'pack', 24, [['fish_bones', 3], ['herb_nettle', 1], ['glass_vial', 1]]], 0x8a5a1c, "One swallow and your legs are under you again.");
-drink('strength', 'oxblood_tonic', 'Oxblood tonic', 'mending', 1, ['herblore', 'pack', 52, [['raw_bear', 1], ['herb_bloodroot', 2], ['glass_vial', 1]], 2], 0x6a0e0c, "Cuts close while you watch. Do not watch.");
-drink('strength', 'berserk_root', 'Berserk root', 'strength', 12, ['herblore', 'pack', 98, [['mandrake', 3], ['witch_knot', 2], ['ember_salt', 2], ['glass_vial', 1]]], 0x8a1c3a, 'The strongest thing a hedge witch will sell you.');
+drink('strength', 'marrow_ale', 'Marrow ale', 'breath', 60, ['draughtcraft', 'pack', 24, [['fish_bones', 3], ['herb_nettle', 1], ['glass_vial', 1]]], 0x8a5a1c, "One swallow and your legs are under you again.");
+drink('strength', 'oxblood_tonic', 'Oxblood tonic', 'mending', 1, ['draughtcraft', 'pack', 52, [['raw_bear', 1], ['herb_bloodroot', 2], ['glass_vial', 1]], 2], 0x6a0e0c, "Cuts close while you watch. Do not watch.");
+drink('strength', 'berserk_root', 'Berserk root', 'strength', 12, ['draughtcraft', 'pack', 98, [['mandrake', 3], ['witch_knot', 2], ['ember_salt', 2], ['glass_vial', 1]]], 0x8a1c3a, 'The strongest thing a hedge witch will sell you.');
 
 /* ===================================================================== Defence */
 armour('defence', 'mourners_helm', "Mourner's helm", 'head', 10, 'melee', 0.85, [['lampblack', 1]], 16, 0x23201c, 0x7a7a70, 'Blacked for the funeral, kept for the war.');
@@ -397,9 +397,9 @@ armour('defence', 'headstone_greaves', 'Headstone greaves', 'legs', 60, 'melee',
 armour('defence', 'sextons_sabatons', "Sexton's sabatons", 'feet', 75, 'melee', 0.8, [['gravesteel_ingot', 1]], 85, 0x23252e, 0x8fd0c0, 'Stand where you are told and no further back.');
 armour('defence', 'vigil_wall', 'Vigil wall', 'offhand', 75, 'melee', 0.95, [['gravesteel_ingot', 3], ['void_plate', 1], ['gilded_thread', 1]], 95, 0x23252e, 0xc4b794, 'The shield of those who kept the last watch. A boss\'s great blows land softer on it.');
 food('defence', 'sentry_dumpling', 'Sentry dumpling', 9, ['cooking', 'range_or_fire', 12, [['cabbage', 1], ['straw_sheaf', 1]]], ['loaf', 0xc0b8a0, 0x6a5a30], 'Cold, dense and sticks to the ribs.');
-drink('defence', 'ironbark_tea', 'Ironbark tea', 'defence', 5, ['herblore', 'pack', 28, [['owlbark', 1], ['herb_nettle', 1], ['glass_vial', 1]]], 0x5a4a2a, 'Bitter as a winter watch.');
-drink('defence', 'tomb_dust_ward', 'Tombdust ward', 'defence', 8, ['herblore', 'pack', 62, [['grave_salt', 2], ['herb_wightsbane', 1], ['glass_vial', 1]]], 0x9a958c, 'You drink it grit and all.');
-drink('defence', 'stoneskin_draught', 'Stoneskin draught', 'defence', 11, ['herblore', 'pack', 95, [['ember_garnet', 2], ['witch_knot', 2], ['marrowstone', 1], ['glass_vial', 1]]], 0x6a6a64, 'For a while, blows feel far away.');
+drink('defence', 'ironbark_tea', 'Ironbark tea', 'defence', 5, ['draughtcraft', 'pack', 28, [['owlbark', 1], ['herb_nettle', 1], ['glass_vial', 1]]], 0x5a4a2a, 'Bitter as a winter watch.');
+drink('defence', 'tomb_dust_ward', 'Tombdust ward', 'defence', 8, ['draughtcraft', 'pack', 62, [['grave_salt', 2], ['herb_wightsbane', 1], ['glass_vial', 1]]], 0x9a958c, 'You drink it grit and all.');
+drink('defence', 'stoneskin_draught', 'Stoneskin draught', 'defence', 11, ['draughtcraft', 'pack', 95, [['ember_garnet', 2], ['witch_knot', 2], ['marrowstone', 1], ['glass_vial', 1]]], 0x6a6a64, 'For a while, blows feel far away.');
 
 /* ===================================================================== Hitpoints */
 armour('hitpoints', 'surgeons_hood', "Surgeon's hood", 'head', 20, 'ranged', 0.6, [['field_dressing', 2]], 24, 0x8a8278, 0x7a1c18, 'Worn by people who see a lot of blood and stay standing.');
@@ -409,7 +409,7 @@ armour('hitpoints', 'bonesetters_gloves', "Bonesetter's gloves", 'hands', 50, 'r
 armour('hitpoints', 'leechwalker_boots', 'Leechwalker boots', 'feet', 60, 'ranged', 0.6, [['grave_moss', 6], ['oil_gland', 1]], 66, 0x23322a, 0x9a2a22, 'Waded in worse than this and lived.');
 armour('hitpoints', 'lifebinder_cloak', 'Lifebinder cloak', 'back', 75, 'ranged', 0.8, [['gilded_thread', 2], ['corpse_lily', 2], ['wyrm_marrow', 1]], 91, 0x1c2430, 0x9a2a22, 'Stitched closed by someone who refused to die. Wounds heal twice as fast.');
 food('hitpoints', 'barrow_broth', 'Barrow broth', 18, ['cooking', 'hearth', 46, [['raw_sturgeon', 1], ['grave_salt', 1], ['cabbage', 1]]], ['bowl', 0x3a4a3a, 0xc4b794], 'Fish from the barrow water. Restores a surprising amount.');
-food('hitpoints', 'red_poultice', 'Red poultice', 20, ['herblore', 'pack', 60, [['herb_bloodroot', 2], ['field_dressing', 2]]], ['wrap', 0x7a1c18, 0xa2937a], 'Slapped on mid-fight.');
+food('hitpoints', 'red_poultice', 'Red poultice', 20, ['draughtcraft', 'pack', 60, [['herb_bloodroot', 2], ['field_dressing', 2]]], ['wrap', 0x7a1c18, 0xa2937a], 'Slapped on mid-fight.');
 food('hitpoints', 'gravetide_loaf', 'Gravetide loaf', 25, ['cooking', 'range_or_fire', 78, [['gravewheat', 2], ['blood_beet', 1]]], ['loaf', 0x5a1430, 0xb8a878], 'Dark red bread for dark red days.');
 food('hitpoints', 'heartmeat_roast', 'Heartmeat roast', 30, ['cooking', 'range_or_fire', 96, [['raw_drake', 2], ['ember_salt', 1], ['mandrake', 1]]], ['meat', 0x3a1c14, 0x9a2a22], 'One bite and the wound forgets itself.');
 
@@ -424,7 +424,7 @@ armour('ranged', 'gloamcloak', 'Gloam cloak', 'back', 75, 'ranged', 0.2, [['gild
 shot('ranged', 'barbed_arrows', 'Barbed arrows', 'arrow', 4, ['fletching', 'pack', 36, [['glued_shafts', 15], ['blacksteel_arrowheads', 15], ['flint', 2]], 15], 0x3c3a40, 'Flint barbs behind a steel point.');
 shot('ranged', 'salted_arrows', 'Grave-salted arrows', 'arrow', 7, ['fletching', 'pack', 68, [['glued_shafts', 15], ['gloomstone_arrowheads', 15], ['grave_salt', 3]], 15], 0xbdb8aa, 'Salt in the wound, to start with.');
 food('ranged', 'poachers_pasty', "Poacher's pasty", 17, ['cooking', 'range_or_fire', 42, [['raw_bear', 1], ['gravewheat', 1]], 2], ['loaf', 0x8a5a2a, 0x2e3a22], 'Eaten cold, in a hedge, quietly.');
-drink('ranged', 'owl_drops', 'Owl drops', 'accuracy', 5, ['herblore', 'pack', 30, [['drowned_pearl', 1], ['owlbark', 1], ['glass_vial', 1]], 2], 0xb8a86a, 'Two drops in each eye.');
+drink('ranged', 'owl_drops', 'Owl drops', 'accuracy', 5, ['draughtcraft', 'pack', 30, [['drowned_pearl', 1], ['owlbark', 1], ['glass_vial', 1]], 2], 0xb8a86a, 'Two drops in each eye.');
 
 /* ===================================================================== Magic */
 armour('magic', 'vigil_cowl', 'Vigil cowl', 'head', 20, 'magic', 0.5, [['lampblack', 1], ['tallow_wick', 1]], 27, 0x2a2438, 0xd8c690, 'For reading by a guttering flame.');
@@ -435,9 +435,9 @@ armour('magic', 'mothwing_gloves', 'Mothwing gloves', 'hands', 60, 'magic', 0.3,
 weapon('magic', 'keepers_crook', "Keeper's crook", { family: 'wood', material: 'celestial', tier: 8, piece: 'staff' }, { style: 'magic', magicAccuracy: st(10, 8), magicDamage: st(6, 8), range: 10, speedTicks: 5, weaponType: 'staff' }, 80,
   ['fletching', 'pack', 87, [['celestial_logs', 4], ['wraithsilk_cloth', 4], ['astral_shard', 20], ['ember_garnet', 1]]], ['crook', 0x3a231c, 0x5d8cc4], 'The hearth keepers carried one. Now and then a spell costs no shards against a beast.');
 food('magic', 'aether_cake', 'Aether cake', 16, ['cooking', 'range_or_fire', 44, [['gravewheat', 1], ['raw_aether', 2]]], ['loaf', 0x41366a, 0x8fd0c0], 'It hums while you chew.');
-drink('magic', 'moth_cordial', 'Moth cordial', 'luck', 2, ['herblore', 'pack', 18, [['grave_moss', 2], ['herb_marshwort', 1], ['glass_vial', 1]]], 0x8a80a0, "Small things catch the eye that you would have walked past.");
-drink('magic', 'astral_draught', 'Astral draught', 'focus', 100, ['herblore', 'pack', 60, [['astral_shard', 6], ['herb_nightcap', 1], ['glass_vial', 1]]], 0x2a3a8a, "Cold as the sky between stars, and the mind clears.");
-drink('magic', 'witchfire_philtre', 'Witchfire philtre', 'arcane', 6, ['herblore', 'pack', 76, [['ember_salt', 1], ['witch_knot', 1], ['glass_vial', 1]], 2], 0x2fbd6a, 'Green fire behind the eyes.');
+drink('magic', 'moth_cordial', 'Moth cordial', 'luck', 2, ['draughtcraft', 'pack', 18, [['grave_moss', 2], ['herb_marshwort', 1], ['glass_vial', 1]]], 0x8a80a0, "Small things catch the eye that you would have walked past.");
+drink('magic', 'astral_draught', 'Astral draught', 'focus', 100, ['draughtcraft', 'pack', 60, [['astral_shard', 6], ['herb_nightcap', 1], ['glass_vial', 1]]], 0x2a3a8a, "Cold as the sky between stars, and the mind clears.");
+drink('magic', 'witchfire_philtre', 'Witchfire philtre', 'arcane', 6, ['draughtcraft', 'pack', 76, [['ember_salt', 1], ['witch_knot', 1], ['glass_vial', 1]], 2], 0x2fbd6a, 'Green fire behind the eyes.');
 
 /* ---------- what the finest pieces do, and the saga each asks of whoever makes it ---------- */
 const EFFECT_OF: Record<string, string> = { mercy_estoc: 'mercy', sextons_maul: 'grave_blow', vigil_wall: 'braced_wall', lifebinder_cloak: 'mend', gloamcloak: 'unseen', keepers_crook: 'kept_flame', gibbet_hook: 'hooked' };
@@ -447,7 +447,7 @@ for (const r of recipes) if (r.output && SAGA_OF[r.output.item]) r.deed = SAGA_O
 
 /* Pack pictures that must show their own thing: the outfits' hats and bodies as they are worn, and the odd shapes. */
 const SET_ART: Record<string, [string, string]> = {
-  woodcutting: ['hood', 'vest'], mining: ['candlecap', 'vest'], fishing: ['felthat', 'robecoat'], farming: ['strawhat', 'apron'], herblore: ['pointhood', 'robecoat'], cooking: ['coif', 'apron'], firemaking: ['hood', 'vest'],
+  woodcutting: ['hood', 'vest'], mining: ['candlecap', 'vest'], fishing: ['felthat', 'robecoat'], farming: ['strawhat', 'apron'], draughtcraft: ['pointhood', 'robecoat'], cooking: ['coif', 'apron'], firemaking: ['hood', 'vest'],
   smithing: ['visor', 'apron'], fletching: ['cap', 'vest'], crafting: ['cap', 'apron'], wardenry: ['felthat', 'robecoat'], taming: ['earhood', 'vest'], riding: ['earcap', 'robecoat'], companion: ['hood', 'vest'],
 };
 const OWN_ART: Record<string, string> = {
@@ -470,7 +470,7 @@ export const EFFECT_TEXT: Record<string, string> = {
   long_draught: 'your draughts last 15 minutes', hearth_hand: 'an open fire burns no more food than a range', long_fire: 'your fires burn twice as long', field_anvil: 'you can work at any lit fire as if at an anvil',
   extra_shafts: 'three more arrow shafts from each log', quick_hands: 'you make things by hand faster', cheap_skip: 'passing a contract costs half the marks', long_window: 'a brought-low beast stays tameable half as long again',
   second_wind: 'your mount recovers three times as fast at rest', rich_treats: 'treats give half as much Companion XP again',
-  finds_woodcutting: 'woodcutting by-products twice as often', finds_mining: 'mining by-products twice as often', finds_fishing: 'fishing by-products twice as often', finds_farming: 'harvest by-products twice as often', finds_herblore: 'picking by-products twice as often',
+  finds_woodcutting: 'woodcutting by-products twice as often', finds_mining: 'mining by-products twice as often', finds_fishing: 'fishing by-products twice as often', finds_farming: 'harvest by-products twice as often', finds_draughtcraft: 'picking by-products twice as often',
   two_logs: '8% chance of two logs', two_ore: '6% chance of two ores', deep_gems: 'fishing sometimes brings up a rough gem', reap_more: 'another 10% chance of one more at harvest', sweet_draught: 'a draught also heals 6, out of player fights',
   second_helping: '5% chance food is not used up, out of player fights', hearty: 'food heals 3 more, out of player fights', ash_gift: 'lighting a fire sometimes leaves potash', walking_hearth: 'make hearth dishes and fire work anywhere',
   sieve: 'smelting sometimes leaves a flint', quick_forge: 'you make things by hand faster', keen_quiver: '20% chance an arrow or bolt loosed at a beast is not used up', long_shot: 'your aim: +8% ranged accuracy against beasts', gem_cut: '10% chance of a second blank orb',
