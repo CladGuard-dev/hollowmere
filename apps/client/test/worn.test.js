@@ -15,3 +15,9 @@ test('every armour, shield and back item can be put on a figure', () => {
   }
   assert.deepEqual(broken, []);
 });
+
+// An off hand emptied for work or an emote must not stop the figure being built: it throws in the middle of a
+// frame, and the screen stays still until the page is refreshed.
+test('a slot with nothing in it is passed over', () => {
+  assert.doesNotThrow(() => figureParts({ tunic: 0x554433, hair: 0x221100, skin: 0xc98d6c }, { offhand: undefined }));
+});
