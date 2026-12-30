@@ -275,22 +275,27 @@ function clearOfTowns(world: World, out: MonsterSpawn[], sovereign: Footprint): 
   };
   const inRect = (x: number, y: number, r: Footprint, pad: number) => x >= r.x0 - pad && x <= r.x1 + pad && y >= r.y0 - pad && y <= r.y1 + pad;
   const clearance = (kind: MonsterKind) => (PASSIVE.has(kind) ? SPAWN_CLEAR : FIERCE_CLEAR);
+  // nothing that bites waits by the Ferryman's skiff: newcomers to the Crucible may be of any level
+  const at = world.data.obj.findIndex((o) => o?.t === 'npc' && o.k === 'cael');
+  const byCamp = (kind: MonsterKind, x: number, y: number) => at >= 0 && !PASSIVE.has(kind) && Math.max(Math.abs(x - (at % W)), Math.abs(y - Math.floor(at / W))) <= 24;
   const fits = (kind: MonsterKind, x: number, y: number, deep: boolean) => {
     if (!world.passable(x, y) || y < deepwildY !== deep || reach[y * W + x] !== 1 || taken.has(y * W + x)) return false;
     const t = world.tile(x, y);
     if (isWayTile(t) || t === TILE.FLOOR || townGap(world, x, y) < clearance(kind)) return false;
-    if (inHall(hall, x, y, 2) || inCourtyard(court, x, y, 2) || inPalehythe(x, y) || inCrucible(x, y)) return false;
+    if (inHall(hall, x, y, 2) || inCourtyard(court, x, y, 2) || inPalehythe(x, y) || inCrucible(x, y) || byCamp(kind, x, y)) return false;
     if (warden && Math.max(Math.abs(x - warden[0]), Math.abs(y - warden[1])) <= 16) return false;
     if (PASSIVE.has(kind)) return !inRect(x, y, sovereign, 2) && !(deep && kind === 'sheep');
     return !inRect(x, y, sovereign, TOWN_BERTH) && !wayNear(x, y) && !(y >= deepwildY && (x - start.x) ** 2 + (y - start.y) ** 2 <= GENTLE_RADIUS ** 2);
   };
   return out.map((m) => {
-    if (TOWN_DWELLERS.has(m.kind) || townGap(world, m.x, m.y) >= clearance(m.kind)) return m;
+    const camped = byCamp(m.kind, m.x, m.y);
+    if (TOWN_DWELLERS.has(m.kind) || (!camped && townGap(world, m.x, m.y) >= clearance(m.kind))) return m;
     const from = settlements.reduce((a, b) => (Math.max(Math.abs(m.x - b.x), Math.abs(m.y - b.y)) - b.r < Math.max(Math.abs(m.x - a.x), Math.abs(m.y - a.y)) - a.r ? b : a));
     const dx = m.x - from.x, dy = m.y - from.y, len = Math.max(Math.abs(dx), Math.abs(dy), 1);
     // spread over a band, so that they do not stand in a line round the town
     const to = from.r + clearance(m.kind) + 1 + ((m.x * 7 + m.y * 13) % 14);
-    const cx = from.x + Math.round((dx * to) / len), cy = from.y + Math.round((dy * to) / len);
+    // one moved for the camp's sake looks for ground round where it stood
+    const cx = camped ? m.x : from.x + Math.round((dx * to) / len), cy = camped ? m.y : from.y + Math.round((dy * to) / len);
     const deep = m.y < deepwildY;
     for (let r = 0; r < 120; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i += Math.abs(j) === r ? 1 : 2 * r || 1) {
       if (!fits(m.kind, cx + i, cy + j, deep)) continue;

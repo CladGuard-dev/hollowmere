@@ -72,7 +72,7 @@ export const CRUCIBLE_SHOP: readonly CrucibleShopEntry[] = [
   { id: 'ember_cloak', name: 'Emberfall Cloak', marks: 300, kind: 'cloak', line: 'A cloak for looks. No defence.' },
   { id: 'ashflame_lantern', name: 'Ashflame Lantern', marks: 90, kind: 'lantern', line: 'A lantern burning pale ash-green.' },
   { id: 'gloomfire_lantern', name: 'Gloomfire Lantern', marks: 140, kind: 'lantern', line: 'A lantern burning violet.' },
-  { id: 'ferry_salute', name: "Ferryman's Salute", marks: 60, kind: 'emote', line: 'An emote: /salute' },
+  { id: 'ferry_salute', name: "Ferryman's Salute", marks: 60, kind: 'emote', line: 'An emote: /ferry' },
   { id: 'ash_scatter', name: 'Scatter the Ash', marks: 90, kind: 'emote', line: 'An emote: /ash' },
   { id: 'repair_token', name: 'Repair token', marks: 25, kind: 'repair', line: 'Puts one worn weapon or tool right.' },
 ];
