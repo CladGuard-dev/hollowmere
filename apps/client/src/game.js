@@ -3166,6 +3166,8 @@ const ICON={on:'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d=
 let boosts=[],boostT=0;
 function showBoosts(list){const now=performance.now();boosts=list.map(([effect,amount,secs])=>({effect,amount,ends:now+secs*1000}));paintBoosts();clearInterval(boostT);boostT=boosts.length?setInterval(paintBoosts,1000):0}
 function paintBoosts(){let el=$('boosts');if(!el){el=document.createElement('div');el.id='boosts';el.style.cssText='position:absolute;right:8px;bottom:8px;z-index:3;display:grid;gap:3px;pointer-events:none;font:700 11px Manrope,system-ui';$('view').appendChild(el)}
+  /* above the chat (and the weather warning, when one shows), so neither is written over */
+  {const v=$('view').getBoundingClientRect(),tops=['chat','exposure'].map(i=>$(i)?.getBoundingClientRect()).filter(r=>r&&r.height).map(r=>r.top);el.style.bottom=(tops.length?v.bottom-Math.min(...tops)+6:8)+'px'}
   const now=performance.now(),N={strength:'Strength',defence:'Defence',accuracy:'Aim',arcane:'Ranged & Magic',gathering:'Gathering',tireless:'Easy running',braced:'Braced',bloodlust:'Bloodlust',mending:'Mending',luck:'Luck'};
   el.innerHTML=NET.online?boosts.filter(b=>b.ends>now).map(b=>{const s=Math.ceil((b.ends-now)/1000);return`<div style="background:#120c08d9;border:1px solid #7a5a24;border-radius:7px;padding:2px 8px;color:#f0c869">${N[b.effect]||b.effect} ${b.effect==='mending'||b.effect==='luck'?'':' +'+b.amount}${b.effect==='gathering'||b.effect==='tireless'||b.effect==='braced'?'%':''} · ${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}</div>`}).join('')+(hearthN?`<div style="background:#120c08d9;border:1px solid #7a5a24;border-radius:7px;padding:2px 8px;color:#f0c869">By the hearth · healing and Focus +${hearthN*5}%</div>`:''):''}
 
@@ -3173,7 +3175,7 @@ function paintBoosts(){let el=$('boosts');if(!el){el=document.createElement('div
 const ON_SRV=o=>['transit','hythe','sovereign','tree','rock','spot','flax','herb','furnace','range','fire','chest','patch','pavilion','booth','board','gate'].includes(o.t)||o.t==='well'||(o.t==='npc'&&(o.k==='banker'||o.k==='trader'||o.k==='broker'))||(o.t==='revel'&&(o.k==='chest'||o.k==='lever'))||(o.t==='works'&&unlockMap.get(o.k)?.kind!=='station')||o.t==='sanct';
 const srvObj=new Map();let pendingPick=null,pendingTend=null;
 /* what the server says of worn gear (by item) and of the company at a hearth */
-let wear={},hearthN=0;
+let wear={},hearthN=0,hearthT=0;
 const wornNote=k=>wear[k]?` · ${wear[k].pct>=100?'worn out':wear[k].pct+'% worn'}`:'';
 const holdsItem=k=>count(k)>0||S.eq8.includes(k);
 function repairRows(){const list=Object.entries(wear).filter(([k])=>holdsItem(k)).sort((a,b)=>b[1].pct-a[1].pct);
@@ -3305,7 +3307,7 @@ function onGame(p){
   else if(p.t==='patches'){patchState=new Map(p.list.map(([i,c,pa,ra])=>[i,{crop:c,plantedAt:pa,readyAt:ra}]));paintPatches()}
   else if(p.t==='skills'){for(const k in p.xp)S.sk[k]=p.xp[k];S.hp=p.hp;render()}
   else if(p.t==='xp'){S.sk[p.skill]=p.total;if(p.gained<=0){render();return}skillGuide?.gain(p.skill,p.gained);const d=document.createElement('div');d.textContent=`+${p.gained} ${SKN[p.skill]||p.skill}`;$('xpd').appendChild(d);setTimeout(()=>d.remove(),1600);render()}
-  else if(p.t==='exposure'){living.exposed(p);return}
+  else if(p.t==='exposure'){living.exposed(p);if(hearthN||boosts.length)paintBoosts();return}
   else if(p.t==='notices'){wardAlert=p.towns.some(t=>t.alertMs&&t.name===p.here);living.openNotices(p);return}
   else if(p.t==='stop'){living.openStop(p);return}
   else if(p.t==='ride'){living.rode(p);return}
@@ -3319,7 +3321,7 @@ function onGame(p){
   else if(p.t==='perks'){renownUI.packet(p);if(tab==='quests'&&jTab==='quests')render()}
   else if(p.t==='boosts'){showBoosts(p.list)}
   else if(p.t==='wear'){wear=p.items;render();if(ctx==='station:anvil'&&dlg.classList.contains('open'))openStation('anvil')}
-  else if(p.t==='hearth'){hearthN=p.n;paintBoosts()}
+  else if(p.t==='hearth'){hearthN=p.n;paintBoosts();clearInterval(hearthT);hearthT=hearthN?setInterval(paintBoosts,1000):0}
   else if(p.t==='warden'){wardenUI.packet(p)}
   else if(p.t==='standing'){charterRenown=p.renown;deedsUI.standing(p);if(tab==='quests'&&jTab==='quests')render()}
   else if(p.t==='finale')closingScene(p);

@@ -26,3 +26,14 @@ All rules are the server's (`apps/server/src/engine/living.ts`); the figures the
 ## Not from the plan, on purpose
 - Hidden gathering nodes shown by a light: not built (it would add to the economy).
 - Drawbridges and sluices are how the existing quest shortcuts now look; no new crossings were cut into the map.
+
+## Hearth company, wear and gilding (Phase 4)
+
+Numbers: `HEARTH` in packages/shared/src/magic.ts and `WEAR` in packages/game-data/src/wear.ts.
+
+- A hearth is a player-lit fire (reach 2, plus 1 for each further tender, at most 5) or a player within 2 whose Soul Wick is alight. Cooking or making there joins its company for 100 ticks; walking off ends it.
+- Each of the company (at most 4) adds 5% to health and Focus recovery. Anyone in it has a 3% chance to keep a batch's ingredients (not at relic forges or quest workplaces, nor for ingredients worth 1,000 or more).
+- `care tend` puts one log on a fire: 50 more ticks, 600 at most.
+- Wear: non-stacking tools of level 60+ and weapons requiring 60+. 5,000 swings or 3,000 gathers, then 0.85 on accuracy, max hit or gathering chance. Repair at an anvil for 5% of value in coins (200 to 8,000) and bars, logs or voidalloy, scaled by how worn it is, less the Renown fee discount.
+- Wear is kept per character and item kind (`wear:<item>` counters), so no migration was needed.
+- Low Gilding pays 40% of base value and High Gilding 60%.
