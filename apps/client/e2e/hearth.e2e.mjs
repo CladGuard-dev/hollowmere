@@ -125,8 +125,9 @@ try {
   for (const p of others) { await p.evaluate((i) => globalThis.HOLLOWMERE_DEBUG.use(i), fire); await sleep(1200); }
   await sleep(2000);
   await toWorld();
-  await debug('look(0.6, 0.85, 9)');
-  await sleep(2500);
+  await debug(`walkTo(${stand[1][0]}, ${stand[1][1]})`); // off the flames, to see them
+  await debug('look(0.6, 0.7, 8)');
+  await sleep(3500);
   await shot('8_fire_company');
   for (const p of others) await p.context().close();
   await toWorld();
