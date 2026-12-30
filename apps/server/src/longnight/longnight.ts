@@ -1,10 +1,9 @@
 // The Long Night: the company at Sexton Morrow's plot, the crossing to a ruined chapel, the waves out of the
 // dark, the fires and the barred doors, and the way home. The server decides all of it.
 //
-// Safe-keeping is the Ashen Crucible's: while a player is in the chapel they are taken out of the ordinary
+// Safe-keeping is every minigame's (minigame/safekeeping.ts): while a player is in the chapel they are taken out of the ordinary
 // game altogether (Gameplay.leave), so nothing of theirs is loaded and nothing of theirs can be lost. They
 // fight with the chapel's own arms, which live here and die with the night.
-import { randomUUID } from 'node:crypto';
 import type { GameData } from '@hollowmere/game-data';
 import {
   LONGNIGHT_DOORS, LONGNIGHT_DOOR_MAX, LONGNIGHT_FIRES, LONGNIGHT_FUEL_MAX, LONGNIGHT_HOURS, LONGNIGHT_HP, LONGNIGHT_MAX_PLAYERS, LONGNIGHT_NPC, LONGNIGHT_SHOP,
@@ -15,7 +14,9 @@ import * as L from '../items/logic.js';
 import { EQUIP_SLOTS } from '../items/logic.js';
 import type { GameEngine, PlayerState } from '../engine/engine.js';
 import type { Gameplay, PlayerData } from '../engine/gameplay.js';
-import type { CrucibleStore, VaultReturn } from '../crucible/store.js';
+import type { CrucibleStore } from '../crucible/store.js';
+import type { Minigame } from '../minigame/registry.js';
+import { SafeKeeping, type Away } from '../minigame/safekeeping.js';
 
 const ticks = (seconds: number) => Math.round((seconds * 1000) / TICK_MS);
 const CAMP_REACH = 14;
@@ -66,10 +67,8 @@ interface Warden {
   id: number;
   characterId: number;
   name: string;
-  mode: PlayerData['mode'];
-  role: string;
-  back: VaultReturn;
-  boosts: [string, { amount: number; left: number }][];
+  /** What safe-keeping holds for them until they are home. */
+  away: Away;
   hp: number; down: boolean; riseAt: number; timber: number; bow: boolean; bandages: number; bandageAt: number;
   specialAt: number; wait: number; target: number | null; job: Job | null; workAt: number;
   kills: number; fed: number; barred: number; raised: number;
@@ -96,7 +95,9 @@ export interface Night {
 
 type How = 'dawn' | 'fallen' | 'dark' | 'quit';
 
-export class LongNight {
+export class LongNight implements Minigame {
+  readonly name = 'Last Chapel';
+  private readonly keeping: SafeKeeping;
   private readonly company = new Map<number, PlayerState>();
   private countdownAt: number | null = null;
   readonly nights: (Night | null)[];
@@ -110,10 +111,11 @@ export class LongNight {
   private swings: [Night, [0 | 1, number, 0 | 1, number]][] = [];
   private shots: [Night, [0 | 1, number, 0 | 1, number, 'arrow']][] = [];
 
-  constructor(private readonly engine: GameEngine, private readonly gp: Gameplay, private readonly game: GameData, private readonly store: CrucibleStore,
+  constructor(private readonly engine: GameEngine, private readonly gp: Gameplay, private readonly game: GameData, store: CrucibleStore,
     private readonly counters: { addCounter(characterId: number, key: string, n: number): Promise<number>; loadCounters(characterId: number): Promise<Map<string, number>> },
     private readonly rand: () => number = Math.random, private readonly log: (err: unknown, what: string) => void = (err, what) => console.error(what, err)) {
     this.nights = this.plan.chapels.map(() => null);
+    this.keeping = new SafeKeeping(engine, gp, store);
     const W = engine.world.W;
     const i = engine.world.data.obj.findIndex((o) => o?.t === 'npc' && o.k === LONGNIGHT_NPC.key);
     this.camp = { x: i % W, y: Math.floor(i / W) };
@@ -132,8 +134,10 @@ export class LongNight {
 
   /* ----- the Sexton's plot ----- */
 
-  talk(p: PlayerState, d: PlayerData) {
-    this.sendCamp(p, d, true);
+  talk(p: PlayerState, d: PlayerData, npc: string) {
+    if (npc !== LONGNIGHT_NPC.key) return false;
+    if (this.gp.npcBeside(p, npc, LONGNIGHT_NPC.hub)) this.sendCamp(p, d, true);
+    return true;
   }
   private sendCamp(p: PlayerState, d: PlayerData, open = false) {
     const c = (k: string) => d.counters.get(k) ?? 0;
@@ -156,7 +160,12 @@ export class LongNight {
   }
 
   /** A packet from a player in the ordinary world. */
-  handle(p: PlayerState, d: PlayerData, pk: Extract<ClientPacket, { t: 'vigil' }>) {
+  handle(p: PlayerState, d: PlayerData, pk: ClientPacket) {
+    if (pk.t !== 'vigil') return false;
+    this.atPlot(p, d, pk);
+    return true;
+  }
+  private atPlot(p: PlayerState, d: PlayerData, pk: Extract<ClientPacket, { t: 'vigil' }>) {
     if (pk.a === 'open') return this.sendCamp(p, d);
     if (pk.a === 'leave') {
       this.drop(p.id);
@@ -212,7 +221,7 @@ export class LongNight {
 
   private begin(who: PlayerState[]) {
     const slot = this.freeSlot();
-    const going = who.filter((p) => this.engine.players.get(p.id) === p && this.gp.data.has(p.id) && !this.holds(p.id) && this.atCamp(p) && !this.gp.underAttack(p.id));
+    const going = who.filter((p) => this.engine.players.get(p.id) === p && this.gp.data.has(p.id) && !this.gp.minigames.of(p.id) && this.atCamp(p) && !this.gp.underAttack(p.id));
     if (slot < 0 || !going.length) return;
     const n: Night = {
       slot, chapel: this.plan.chapels[slot]!, wardens: new Map(), mobs: new Map(), wave: 0, fighting: false, nextAt: this.engine.tick + FIRST_LULL,
@@ -236,38 +245,27 @@ export class LongNight {
   }
 
   private async cross(n: Night, p: PlayerState, to: { x: number; y: number }) {
-    const d = this.gp.data.get(p.id);
-    if (!d || d.leaving || this.engine.players.get(p.id) !== p) return this.givenUp(n, p.id);
-    p.path = [];
-    const back: VaultReturn = { x: p.x, y: p.y, hp: d.hp, energy: p.energy };
+    let warden: Warden | null = null;
+    let away: Away | null;
     try {
-      await this.store.vault(d.characterId, { returnTo: back, snapshotId: randomUUID(), for: 'longnight' });
+      away = await this.keeping.takeAway(p, (held) => {
+        warden = {
+          p, id: p.id, characterId: held.characterId, name: held.name, away: held,
+          hp: LONGNIGHT_HP, down: false, riseAt: 0, timber: 0, bow: false, bandages: START_BANDAGES, bandageAt: 0, specialAt: 0, wait: 0, target: null, job: null, workAt: 0,
+          kills: 0, fed: 0, barred: 0, raised: 0, seen: new Map(), sent: '',
+        };
+        n.wardens.set(p.id, warden);
+      });
     } catch (err) {
       // nothing is written down, so nobody is taken anywhere
       this.givenUp(n, p.id);
       this.gp.say(p, 'The Sexton cannot enter your name in the parish book. You stay; try again.', 'bad');
       throw err;
     }
-    // from here on only the plot is ever saved for them
-    p.away = back;
-    const w: Warden = {
-      p, id: p.id, characterId: d.characterId, name: p.name, mode: d.mode, role: d.role, back, boosts: [...d.boosts].map(([k, b]) => [k, { amount: b.amount, left: b.until - this.engine.tick }]),
-      hp: LONGNIGHT_HP, down: false, riseAt: 0, timber: 0, bow: false, bandages: START_BANDAGES, bandageAt: 0, specialAt: 0, wait: 0, target: null, job: null, workAt: 0,
-      kills: 0, fed: 0, barred: 0, raised: 0, seen: new Map(), sent: '',
-    };
-    n.wardens.set(p.id, w);
-    await this.gp.leave(p.id);
+    if (!away || !warden) return this.givenUp(n, p.id);
     if (this.engine.players.get(p.id) !== p) return;
-    p.run = false;
-    p.work = null;
-    p.steed = null;
-    p.rootUntil = p.slowUntil = 0;
-    p.gait = p.strain = 1;
-    p.easeUntil = p.warmUntil = 0;
-    p.energy = 10_000;
     this.engine.teleport(p.id, to.x, to.y);
-    this.dress(w);
-    for (const o of this.engine.players.values()) if (o === p || o.visible.has(p.id)) o.send({ t: 'steed', id: p.id, mount: null, pet: null }), o.send({ t: 'work', id: p.id, skill: null, tool: null, x: 0, y: 0 });
+    this.dress(warden);
     this.gp.say(p, 'You stand in the Last Chapel as the light goes. Your own things are held safe until you return.', 'level');
     this.gp.say(p, 'Take timber from the woodpile. Tap a fire to feed it, or a door to board it up.', 'game');
   }
@@ -726,22 +724,8 @@ export class LongNight {
     const best = (await this.counters.loadCounters(w.characterId)).get('vigil_best') ?? 0;
     if (held > best) await this.counters.addCounter(w.characterId, 'vigil_best', held - best);
     this.byPlayer.delete(w.id);
-    // gone already: the engine saves the plot as their place, from `away`
-    if (this.engine.players.get(w.id) !== p) return void (await this.store.release(w.characterId));
-    p.send({ t: 'vigil', on: false });
-    p.path = [];
-    p.gear = null;
-    p.rootUntil = p.slowUntil = 0;
-    p.energy = w.back.energy;
-    this.engine.teleport(w.id, w.back.x, w.back.y);
-    for (const o of this.engine.players.values()) if (o === p || o.visible.has(p.id)) o.send({ t: 'gear', id: p.id, eq: Array<null>(EQUIP_SLOTS.length).fill(null) });
-    await this.gp.join(p, w.characterId, w.back.hp, w.mode, w.role, p.look ?? null);
-    const d = this.gp.data.get(w.id);
-    if (d) for (const [k, b] of w.boosts) if (b.left > 0) d.boosts.set(k as never, { amount: b.amount, until: this.engine.tick + b.left });
-    if (d && w.boosts.length) this.gp.sendBoosts(p, d);
-    p.away = null;
-    p.dirty = true;
-    await this.store.release(w.characterId);
+    if (this.engine.players.get(w.id) === p) p.send({ t: 'vigil', on: false });
+    if (!(await this.keeping.bringBack(w.away))) return;
     this.gp.say(p, marks ? `You are back with the Sexton, and your own things. ${marks} Vigil Marks are yours.` : 'You are back with the Sexton, and your own things.', 'level');
   }
 
@@ -759,7 +743,7 @@ export class LongNight {
     n.wardens.delete(id);
     n.total--;
     if (!n.wardens.size && this.nights[n.slot] === n) this.nights[n.slot] = null;
-    await this.store.release(w.characterId).catch((err: unknown) => this.log(err, 'vault not released'));
+    await this.keeping.release(w.away).catch((err: unknown) => this.log(err, 'vault not released'));
   }
 }
 

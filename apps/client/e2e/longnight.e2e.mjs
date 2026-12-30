@@ -88,16 +88,15 @@ try {
   await shot(a, '1_sexton_plot');
   for (const p of pages) {
     await p.evaluate((i) => globalThis.HOLLOWMERE_DEBUG.use(i), at);
-    await p.waitForSelector('#vig-camp.open [data-go]');
+    await p.waitForSelector('#vig-camp.open [data-press]');
   }
   await shot(a, '2_panel');
   await a.evaluate(() => { const c = document.querySelector('#vig-camp .cru-card'); c.scrollTop = c.scrollHeight; });
   await shot(a, '2b_chest');
   await a.evaluate(() => { document.querySelector('#vig-camp .cru-card').scrollTop = 0; });
   const before = users.map(owns);
-  for (const p of pages) await p.click('#vig-camp [data-go="join"]');
-  await a.waitForSelector('#vig-camp [data-go="begin"]');
-  await a.click('#vig-camp [data-go="begin"]');
+  for (const p of pages) await p.click('#vig-camp button:has-text("Gather friends")');
+  await a.click('#vig-camp button:has-text("Set out together")');
   const state = (p) => p.evaluate(() => globalThis.HOLLOWMERE_DEBUG.longNight());
   for (const p of pages) await p.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.longNight(), null, { polling: 500 });
   console.log('✓ both are in the chapel');

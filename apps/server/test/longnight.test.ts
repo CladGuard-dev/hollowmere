@@ -33,8 +33,8 @@ beforeEach(() => {
   gp = new Gameplay(engine, items, data, () => 0.01, store, progress);
   engine.hooks = gp;
   night = new LongNight(engine, gp, data, vault, progress, () => 0.3, (err) => { throw err; });
-  gp.longNight = night;
-  engine.onQuit = (id) => night.quit(id);
+  gp.minigames.add(night);
+  engine.onQuit = (id) => gp.minigames.quit(id);
   for (const m of gp.combat.monsters.values()) m.dead = true;
   gp.combat.monsters.clear();
   (gp.combat as unknown as { cells: Map<unknown, unknown> }).cells.clear();

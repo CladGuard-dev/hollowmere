@@ -1,10 +1,11 @@
 /**
  * The Long Night on screen: Sexton Morrow's panel, the chapel (walls, doors, fires, graves), the counters worn
  * through the night and the page that closes it. The panel and the page are the Ashen Crucible's own
- * (crucible-ui.js lays their styles). The server decides everything; this only shows what it says and asks.
+ * (minigame-ui.js). The server decides everything; this only shows what it says and asks.
  */
 import { LONGNIGHT_DOORS, LONGNIGHT_FIRES, LONGNIGHT_FUEL_MAX, LONGNIGHT_HOURS, LONGNIGHT_HP, LONGNIGHT_MAX_PLAYERS, LONGNIGHT_NPC, LONGNIGHT_SHOP, LONGNIGHT_TIMBER_MAX, LONGNIGHT_WAVES } from '@hollowmere/shared';
 import { LONGNIGHT } from '@hollowmere/world';
+import { showCamp, showResult, veil } from './minigame-ui.js';
 
 const url = (body) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">${body}</svg>`)}`;
 /* a Vigil Mark: a tarnished silver coin with a lit candle */
@@ -54,9 +55,9 @@ export function createLongNightUI({ THREE, net, view, esc, icon, stoneMap, fire,
   const note = make(view, 'div', 'vig-note');
   const quit = make(view, 'button', 'vig-quit', 'cru-btn red');
   quit.textContent = 'Flee';
-  const camp = make(document.body, 'div', 'vig-camp', 'cru-veil');
-  const card = make(document.body, 'div', 'vig-end', 'cru-veil');
-  const sure = make(document.body, 'div', 'vig-sure', 'cru-veil');
+  const camp = veil('vig-camp');
+  const card = veil('vig-end');
+  const sure = veil('vig-sure');
   sure.innerHTML = `<div class="cru-card cru-wood" role="alertdialog" aria-modal="true"><h2>Flee the chapel?</h2>
     <p>You go back to the Sexton with your own things. You keep the marks for each wave already seen off.</p>
     <div class="cru-btns"><button class="cru-btn" data-no>Stand fast</button><button class="cru-btn red" data-yes>Flee</button></div></div>`;
@@ -77,26 +78,21 @@ export function createLongNightUI({ THREE, net, view, esc, icon, stoneMap, fire,
   function drawCamp() {
     const c = campState;
     if (!c) return;
-    const row = (s) => {
-      const owned = c.owned.includes(s.id);
-      return `<div class="cru-row"><img class="cru-art" src="${icon(s.id)}" alt=""><span><b>${esc(s.name)}</b><small>${esc(s.line)}</small></span><button class="cru-btn" data-buy="${s.id}"${!owned && c.marks < s.marks ? ' disabled' : ''}>${owned ? 'Replace' : `${coin}${s.marks}`}</button></div>`;
-    };
-    const company = c.company.length ? `<p><b>Company (${c.company.length} of ${LONGNIGHT_MAX_PLAYERS}):</b> ${c.company.map(esc).join(', ')}</p>` : '<p class="cru-sub">No company is gathering.</p>';
-    const wait = c.countdown ? `<p><b>Setting out in ${c.countdown}…</b></p>` : c.full ? '<p>Every chapel is taken. Wait a little.</p>' : '';
-    camp.innerHTML = `<div class="cru-card cru-wood" role="dialog" aria-modal="true" aria-label="The Long Night">
-      <h2>The Long Night</h2><div class="cru-sub">${esc(LONGNIGHT_NPC.name)}, ${esc(LONGNIGHT_NPC.title)}</div>
-      <p>"Hold my chapel until dawn. Feed the fires, board the doors, and do not let the dark have it. I will lend you arms."</p>
-      ${company}${wait}
-      <div class="cru-btns"><button class="cru-btn on" data-go="alone">Go alone</button>${c.joined ? '<button class="cru-btn on" data-go="begin">Set out together</button>' : '<button class="cru-btn" data-go="join">Gather friends</button>'}</div>
-      <div class="cru-btns">${c.joined ? '<button class="cru-btn" data-go="leave">Leave company</button>' : ''}<button class="cru-btn" data-close>Close</button></div>
-      <p class="cru-sub">Your pack, gear, bank and coin are never at risk.</p>
-      <div class="cru-marks">${coin} ${c.marks} Vigil Marks</div>
-      <p class="cru-sub">Best: ${c.best} of ${LONGNIGHT_WAVES} waves • Dawns seen: ${c.dawns}</p>
-      <h3>The Sexton's chest</h3>${LONGNIGHT_SHOP.map(row).join('')}
-    </div>`;
-    camp.querySelector('[data-close]').onclick = () => camp.classList.remove('open');
-    camp.querySelectorAll('[data-go]').forEach((b) => (b.onclick = () => net.longNight(b.dataset.go)));
-    camp.querySelectorAll('[data-buy]').forEach((b) => (b.onclick = () => net.longNight('buy', { arg: b.dataset.buy })));
+    const go = (a) => () => net.longNight(a);
+    const company = c.company.length ? `<b>Company (${c.company.length} of ${LONGNIGHT_MAX_PLAYERS}):</b> ${c.company.map(esc).join(', ')}` : 'No company is gathering.';
+    showCamp(camp, {
+      name: 'The Long Night', sub: [`${esc(LONGNIGHT_NPC.name)}, ${esc(LONGNIGHT_NPC.title)}`],
+      say: 'Hold my chapel until dawn. Feed the fires, board the doors, and do not let the dark have it. I will lend you arms.',
+      note: `${company}${c.countdown ? `<br><b>Setting out in ${c.countdown}…</b>` : c.full ? '<br>Every chapel is taken. Wait a little.' : ''}<br>Best: ${c.best} of ${LONGNIGHT_WAVES} waves • Dawns seen: ${c.dawns}`,
+      under: 'Your pack, gear, bank and coin are never at risk.',
+      buttons: [{ label: 'Go alone', on: true, press: go('alone') },
+        ...(c.joined ? [{ label: 'Set out together', on: true, press: go('begin') }, { label: 'Leave company', press: go('leave') }] : [{ label: 'Gather friends', press: go('join') }])],
+      purse: { icon: MARK, text: `${c.marks} Vigil Marks` },
+      sections: [{ title: "The Sexton's chest", rows: LONGNIGHT_SHOP.map((s) => {
+        const owned = c.owned.includes(s.id);
+        return { icon: icon(s.id), name: s.name, line: s.line, button: { label: owned ? 'Replace' : `${coin}${s.marks}`, off: !owned && c.marks < s.marks, press: () => net.longNight('buy', { arg: s.id }) } };
+      }) }],
+    });
   }
 
   /* ----- through the night ----- */
@@ -308,14 +304,11 @@ export function createLongNightUI({ THREE, net, view, esc, icon, stoneMap, fire,
     const head = p.how === 'dawn' ? 'DAWN' : p.how === 'dark' ? 'THE DARK TOOK IT' : p.how === 'quit' ? 'YOU FLED' : 'OVERRUN';
     const title = p.how === 'dawn' ? 'The chapel held' : `${p.waves} of ${LONGNIGHT_WAVES} waves held`;
     const rows = [['Slain', p.kills], ['Logs on the fires', p.fed], ['Doors boarded', p.barred], ['Friends raised', p.raised], ['Vigil Marks', `${coin}+${p.marks}`]];
-    card.innerHTML = `<div class="cru-page" role="dialog" aria-modal="true" aria-label="The night's end">
-      <img class="seal" src="${SEAL}" alt=""><div class="over">CHRONICLE OF THE LONG NIGHT</div>
-      <h2><small>${head}</small>${title}</h2>
-      <div class="of">${p.how === 'dawn' ? `${p.fires} ${p.fires === 1 ? 'fire' : 'fires'} still burning` : 'The Sexton will open it again'}</div>
-      ${rows.map(([k, v]) => `<div class="row"><span>${k}</span><i class="dots"></i><b>${v}</b></div>`).join('')}
-      <button class="cru-btn on">Back to the Sexton</button></div>`;
-    card.querySelector('button').onclick = () => card.classList.remove('open');
-    card.classList.add('open');
+    showResult(card, {
+      seal: SEAL, over: 'Chronicle of the Long Night', headline: head, title, rows,
+      of: p.how === 'dawn' ? `${p.fires} ${p.fires === 1 ? 'fire' : 'fires'} still burning` : 'The Sexton will open it again',
+      button: 'Back to the Sexton',
+    });
   }
 
   return {
