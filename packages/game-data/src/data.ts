@@ -125,6 +125,10 @@ const fair: In<typeof Item>[] = [
   keepsake('ember_cloak', 'Emberfall Cloak', 'cloak_ember', 'back', 'back'),
   keepsake('ashflame_lantern', 'Ashflame Lantern', 'lantern_ash', 'offhand', 'offhand'),
   keepsake('gloomfire_lantern', 'Gloomfire Lantern', 'lantern_gloom', 'offhand', 'offhand'),
+  // Bought with Vigil Marks from Sexton Morrow (the Long Night): for looks only.
+  keepsake('dawnwatch_lantern', 'Dawnwatch Lantern', 'lantern_dawn', 'offhand', 'offhand'),
+  keepsake('vigil_cloak', 'Vigil Cloak', 'cloak_vigil', 'back', 'back'),
+  keepsake('gravewarden_cloak', "Gravewarden's Shroud", 'cloak_grave', 'back', 'back'),
 ];
 
 

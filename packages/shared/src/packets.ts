@@ -36,6 +36,11 @@ export const ClientPacket = z.discriminatedUnion('t', [
    * swap to weapon `n`; heavy blow, interrupt, or arm the special; buy from the camp stall or mend worn gear.
    */
   z.object({ t: z.literal('cru'), seq, a: z.enum(['open', 'join', 'leave', 'forfeit', 'loot', 'use', 'swap', 'heavy', 'interrupt', 'special', 'buy', 'mend']), arg: z.string().max(40).optional(), n: z.number().int().min(0).max(10_000_000).optional() }),
+  /**
+   * The Long Night. join/leave the company at the Sexton; alone or begin to start; quit the chapel; take timber,
+   * feed the fire or bar the door numbered `n`, raise the fallen player `n`; swap arms, special, bandage; buy `arg`.
+   */
+  z.object({ t: z.literal('vigil'), seq, a: z.enum(['open', 'join', 'leave', 'alone', 'begin', 'quit', 'take', 'feed', 'bar', 'raise', 'swap', 'special', 'bandage', 'buy']), arg: z.string().max(40).optional(), n: z.number().int().min(0).max(2_000_000_000).optional() }),
   z.object({ t: z.literal('style'), seq, style: z.enum(['attack', 'strength', 'defence']) }),
   z.object({ t: z.literal('item'), seq, slot: z.number().int().min(0).max(27), action: z.enum(['eat', 'equip', 'drop', 'light']) }),
   /** A Royal Writ in this pack slot: redeem it or send it to someone by name. With shards, make one. */
@@ -304,6 +309,15 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('crumap'), opened: z.array(z.number().int()), piles: z.array(z.number().int()) }),
   /** The Chronicle Moment: how a match went for this player. */
   z.object({ t: z.literal('cruend'), rank: z.number().int(), total: z.number().int(), kills: z.number().int(), damage: z.number().int(), seconds: z.number().int(), weapon: z.string(), marks: z.number().int(), how: z.enum(['victory', 'eliminated', 'forfeit', 'timeout']), by: z.string().nullable() }),
+  /** Sexton Morrow's panel. `open` asks the client to show it. */
+  z.object({ t: z.literal('vigilcamp'), open: z.boolean().optional(), joined: z.boolean(), company: z.array(z.string()), countdown: z.number().int(), full: z.boolean(), marks: z.number().int(), best: z.number().int(), dawns: z.number().int(), owned: z.array(z.string()) }),
+  /** A player in the chapel, as things stand; `on` false when they are back. Seconds are what is left. */
+  z.object({ t: z.literal('vigil'), on: z.boolean(), dawn: z.boolean().optional(), wave: z.number().int().optional(), lull: z.number().int().optional(), left: z.number().int().optional(),
+    hp: z.number().int().optional(), timber: z.number().int().optional(), bow: z.boolean().optional(), specialS: z.number().int().optional(), bandages: z.number().int().optional(), down: z.boolean().optional(), kills: z.number().int().optional(),
+    fires: z.array(z.number().int()).optional(), doors: z.array(z.number().int()).optional(), dark: z.number().int().optional(),
+    fallen: z.array(z.tuple([z.number().int(), z.string()])).optional(), origin: z.tuple([z.number().int(), z.number().int()]).optional() }),
+  /** How the night went for this player. */
+  z.object({ t: z.literal('vigilend'), how: z.enum(['dawn', 'fallen', 'dark', 'quit']), waves: z.number().int(), kills: z.number().int(), fed: z.number().int(), barred: z.number().int(), raised: z.number().int(), fires: z.number().int(), marks: z.number().int() }),
   z.object({ t: z.literal('boosts'), list: z.array(z.tuple([z.string(), z.number().int(), z.number().int()])) }),
 ]);
 export type ServerPacket = z.infer<typeof ServerPacket>;

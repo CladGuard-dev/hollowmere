@@ -21,3 +21,4 @@ export * from './beasts.js';
 export * from './wanderers.js';
 export * from './charter.js';
 export * from './crucible.js';
+export * from './longnight.js';
