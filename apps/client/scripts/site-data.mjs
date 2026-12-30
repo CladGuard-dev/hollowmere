@@ -134,7 +134,10 @@ export function mapData() {
     places, gather, monsters,
     hall: hallMark(),
     court: courtMark(),
-    minigames: data.obj.flatMap((o, i) => (o?.t === 'npc' && o.k === 'cael' ? [{ name: 'Ashen Crucible', x: i % data.W, y: Math.floor(i / data.W), near: o.home }] : [])),
+    minigames: data.obj.flatMap((o, i) => {
+      const game = o?.t === 'npc' && { cael: { key: 'crucible', name: 'Ashen Crucible' }, hesk: { key: 'convoy', name: 'Black Convoy' } }[o.k];
+      return game ? [{ ...game, x: i % data.W, y: Math.floor(i / data.W), near: o.home }] : [];
+    }),
     shrines: data.shrines.map(([x, y, element]) => ({ x, y, element, near: nearest(x, y).name })),
   };
 }
