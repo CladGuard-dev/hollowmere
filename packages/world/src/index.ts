@@ -15,6 +15,7 @@ export * from './sanctum.js';
 export * from './beasts.js';
 export * from './palehythe.js';
 export * from './living.js';
+export * from './drowned.js';
 import { SANCTUM_SPAWNS } from './sanctum.js';
 import { CRUCIBLE, inCrucible } from './crucible.js';
 import { PALEHYTHE, PALEHYTHE_LAIRS, inPalehythe, planPalehythe, type PalehytheCreature } from './palehythe.js';
