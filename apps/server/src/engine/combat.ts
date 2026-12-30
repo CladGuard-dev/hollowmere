@@ -193,6 +193,16 @@ export class Combat {
     this.file(m);
     return m;
   }
+  /** Moves a placed creature's post and takes it a step that way (the Deepwild's patrol). */
+  march(m: Monster, x: number, y: number) {
+    if (!this.world.passable(x, y)) return;
+    m.sx = x;
+    m.sy = y;
+    const to = this.world.pathTo(m.x, m.y, x, y, 900)?.[0];
+    if (to === undefined) return;
+    const tx = to % this.world.W, ty = Math.floor(to / this.world.W);
+    if (!this.occupied.has(to) && !this.playerAt(tx, ty)) this.moveTo(m, tx, ty);
+  }
   /** One creature's blow on another. */
   private clash(m: Monster, foe: Monster) {
     const a = this.monsterProfile(m);

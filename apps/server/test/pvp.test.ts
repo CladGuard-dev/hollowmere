@@ -118,11 +118,17 @@ describe('marks', () => {
     expect(gp.pvp.skullOf(y.data())).toBe('NONE');
     expect(y.got.some((q) => q.t === 'skull' && q.id === x.p.id && q.state === 'SKULLED')).toBe(true);
   });
-  it('will not let someone without a trade pass start a fight', async () => {
+  it('keeps someone without a trade pass out of player fighting, both ways', async () => {
     const [a, b] = spot(10);
     const x = await spawn(a!, { trusted: false }), y = await spawn(b!);
     attack(x, y);
     expect(x.said(/trade pass/)).toBe(true);
+    attack(y, x);
+    expect(y.said(/passing through/)).toBe(true);
+    await run(12);
+    expect(x.data().hp).toBe(40);
+    expect(gp.pvp.skullOf(y.data())).toBe('NONE');
+    expect(y.got.some((q) => q.t === 'skull' && q.id === x.p.id && q.safe)).toBe(true);
   });
   it('swears the Red Oath only outside the Deepwild', async () => {
     const [a] = spot(10);
@@ -231,5 +237,58 @@ describe('snares and teleports', () => {
     gp.pvp.drank(y.p, 'gallows_ward');
     expect(y.p.rootUntil).toBe(0);
     void x;
+  });
+});
+
+describe('specials against players', () => {
+  const arm = (kind: string) => { (gp as { sanctum: unknown }).sanctum = { spend: () => kind, blade: () => null }; };
+  const profile = { style: 'melee', level: 40, strength: 40, accuracy: 50, power: 50, speed: 4, maxHit: 10, range: 1 } as never;
+  it.each([['bonespine', 'slow'], ['pinning', 'root'], ['sunder', 'stagger'], ['riftfang', 'stagger']])('%s lands a %s that everyone nearby is told of', async (kind, what) => {
+    const [a, b] = spot(10);
+    const x = await spawn(a!), y = await spawn(b!);
+    await run(2);
+    const real = gp.sanctum;
+    arm(kind);
+    gp.pvp.strike(x.p, profile)!.after(y.p, 5);
+    (gp as { sanctum: unknown }).sanctum = real;
+    expect(x.got.some((q) => q.t === 'snare' && q.id === y.p.id && q.kind === what)).toBe(true);
+  });
+  it('will not let a staggered player draw a teleport for a moment', async () => {
+    const [a, b] = spot(20);
+    const x = await spawn(a!), y = await spawn(b!);
+    await run(2);
+    const real = gp.sanctum;
+    arm('lance');
+    gp.pvp.strike(x.p, profile)!.after(y.p, 5);
+    (gp as { sanctum: unknown }).sanctum = real;
+    expect(gp.pvp.teleport(y.p, y.data(), () => {})).toBe(false);
+    await run(10);
+    expect(gp.pvp.teleport(y.p, y.data(), () => {})).toBe(true);
+  });
+});
+
+describe('moving risks', () => {
+  it('lays a sigil cache, calls a mutated bounty and sends a patrol, only for a trade pass', async () => {
+    const at = gp.pvp.hot.ruin();
+    // the test world is emptied of creatures: the bounty is whatever hunts that ground
+    gp.combat.place(data.npcs.find((n) => n.key === 'thornwolf')!, at.x + 6, at.y + 6, 5000);
+    const stranger = await spawn({ x: at.x, y: at.y }, { trusted: false, hp: 40 });
+    await run(4);
+    const mutants = () => [...gp.combat.monsters.values()].filter((m) => m.def.key.startsWith('mutant_'));
+    expect(gp.pvp.hot.spoils.size).toBe(0);
+    expect(mutants()).toHaveLength(0);
+    const holder = await spawn({ x: at.x, y: at.y });
+    await run(4);
+    expect(gp.pvp.hot.spoils.size).toBe(1);
+    expect(mutants()).toHaveLength(1);
+    const id = [...gp.pvp.hot.spoils][0]!;
+    gp.handle(stranger.p, { t: 'pickup', seq: 1, groundId: id });
+    expect(gp.onGround(id)).toBe(true);
+    void holder;
+    const walk = gp.pvp.hot.ruin(2);
+    await spawn({ x: walk.x, y: walk.y });
+    await run(4);
+    expect([...gp.combat.monsters.values()].filter((m) => m.def.key.startsWith('champion_'))).toHaveLength(1);
+    expect(gp.pvp.hot.vein()).not.toBeNull();
   });
 });
