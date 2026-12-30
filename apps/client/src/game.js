@@ -332,7 +332,7 @@ const dwui=makeDeepwildUI(document.getElementById('view'));
 let crossing=null,lineY0=null; /* what to carry on with on Enter; the row last looked at */
 const recently=(t,ms)=>t!==undefined&&performance.now()-t<ms;
 const threatened=()=>recently(P.threatT,8000)||recently(P.hitT||undefined,8000)||(P.act?.type==='fight'&&!P.act.m.dead)||mons.some(m=>m.ag&&!m.dead&&!m.srv);
-function halt(){P.act=null;P.path=[];pendingPick=null;if(NET.online)NET.move(P.x,P.y,false)}
+function halt(){P.act=null;P.path=[];pendingPick=null;pendingTend=null;if(NET.online)NET.move(P.x,P.y,false)}
 function askToEnter(){if(dwui.open)return;gate.asked();dwui.ask((enter,never)=>{gate.answer(enter,never);const go=crossing;crossing=null;if(enter)go?.();else halt()})}
 /* Given the path a tap would take: true if it has been stopped short of the line to ask first. */
 function holdAtLine(path,resume){
@@ -693,7 +693,7 @@ function render(){hud();magicUI?.refresh();$('ptn').textContent=TABN[tab];
     panel.innerHTML=`<div class="doll"><img class="dollme" src="${dollFigure()}" alt="Your character in what you are wearing">${DOLL_LINES}${DOLL_SLOTS.map((_,i)=>cell(i)).join('')}</div>
       <div class="eqstats">${adds.map(([a,v])=>`<div><span>${a}</span><b>+${showStat(v)}</b></div>`).join('')}</div>
       ${effects.length?`<div class="list">${[...new Set(effects)].map(e=>`<div class="li">${esc(EFFECT_TEXT[e][0].toUpperCase()+EFFECT_TEXT[e].slice(1))}.</div>`).join('')}</div>`:''}
-      <div class="list">${EQ8.map((sl,i)=>i===6&&held?`<div class="li"><span>${eqName(i)}</span><b class="muted">${esc(held.short)}</b></div>`:S.eq8[i]?`<div class="li"><span>${eqName(i)}</span><b>${esc(I[S.eq8[i]].n)}</b></div>`:'').join('')}
+      <div class="list">${EQ8.map((sl,i)=>i===6&&held?`<div class="li"><span>${eqName(i)}</span><b class="muted">${esc(held.short)}</b></div>`:S.eq8[i]?`<div class="li"><span>${eqName(i)}</span><b>${esc(I[S.eq8[i]].n)}<small class="muted">${NET.online?wornNote(S.eq8[i]):''}</small></b></div>`:'').join('')}
       ${[['Hatchet',toolName('hatchet')],['Pickaxe',toolName('pick')]].map(([a,b])=>`<div class="li"><span>${a}</span><b>${b}</b></div>`).join('')}</div><p class="muted">Tap a worn item to take it off.${NET.online?' Tools in your pack are used automatically.':''}</p>`;
     /* a narrow panel shrinks the whole picture, so the lines still end on the figure */
     const doll=panel.querySelector('.doll'),dw=doll.clientWidth;if(dw&&dw<336){doll.style.width='340px';doll.style.maxWidth='none';doll.style.margin='2px 0 10px';doll.style.zoom=dw/340}
@@ -798,7 +798,8 @@ function wareText(k,gd){const out=[];if(gd.note)out.push(gd.note);
   if(gd.treat)out.push(`Fed to your companion: ${gd.treat} Companion XP.`);
   const r=GD.recipes.find(r=>r.deed&&r.output?.item===k);if(r)out.push(`Making it takes ${[r.deed,r.also].filter(Boolean).map(i=>GD.deedMap.get(i).name).join(' and ')} finished.`);
   return out}
-function examine(s){const d=ensureItem(s.id),gd=d.gd;
+function examine(s){const w=NET.online&&wear[s.id];return examineItem(s)+(w?` ${w.pct>=100?'It is worn out and works worse':'It is '+w.pct+'% worn'}: an anvil puts it right for ${w.coins.toLocaleString('en-GB')} coins and ${w.qty} × ${ensureItem(w.material).n.toLowerCase()}.`:'')}
+function examineItem(s){const d=ensureItem(s.id),gd=d.gd;
   if(s.id==='coins')return`${s.n.toLocaleString()} coins.`;
   if(gd){const parts=[`${d.n}.`];
     if(gd.heal)parts.push(`Heals ${gd.heal} hitpoints.`);
@@ -981,8 +982,8 @@ function openStation(kind,shrineKind){stationKind=shrineKind||null;ctx='station:
   else if(kind==='shrine'){const el=shrineKind||'fire';title=el[0].toUpperCase()+el.slice(1)+' shrine';recipes=GD.recipes.filter(r=>r.station==='shrine'&&r.shrine===el);intro=`Magic ${L('magic')}. Charge a blank orb with ${el}.`}
   recipes.sort((a,b)=>a.level-b.level||a.key.localeCompare(b.key));
   const extra=kind==='furnace'?`<div class="list"><div class="li"><span><b>Smelt ore</b><br><small class="muted">Turn the ore in your pack into bars, as usual.</small></span><button data-smelt="1">Smelt</button></div></div>`:kind==='altar'?`<div class="list"><div class="li"><span><b>Arcane emporium</b><br><small class="muted">The arcanist here sells blank and elemental orbs.</small></span><button data-emporium="1">Trade</button></div></div>`:'';
-  dialog(`<h2>${title}</h2><p class="muted">${intro}</p>${tabs}${kind==='furnace'?extra:''}<div class="list">${recipes.map(recipeRow).join('')||'<p class="muted">Nothing to make here.</p>'}</div>${kind==='furnace'?'':extra}`,()=>{
-    bindRecipes();box.querySelectorAll('[data-stab]').forEach(b=>b.onclick=()=>{stationTab=b.dataset.stab;openStation(kind,shrineKind)});box.querySelectorAll('[data-smelt]').forEach(b=>b.onclick=()=>{closeDlg();NET.interact(furnaceAt)});box.querySelectorAll('[data-emporium]').forEach(b=>b.onclick=()=>NET.shop('open',{shop:'arcane_emporium'}))},true)}
+  dialog(`<h2>${title}</h2><p class="muted">${intro}</p>${kind==='anvil'&&NET.online?repairRows():''}${tabs}${kind==='furnace'?extra:''}<div class="list">${recipes.map(recipeRow).join('')||'<p class="muted">Nothing to make here.</p>'}</div>${kind==='furnace'?'':extra}`,()=>{
+    bindRecipes();box.querySelectorAll('[data-stab]').forEach(b=>b.onclick=()=>{stationTab=b.dataset.stab;openStation(kind,shrineKind)});box.querySelectorAll('[data-fix]').forEach(b=>b.onclick=()=>{b.disabled=true;SFX.craft();NET.care('repair',b.dataset.fix)});box.querySelectorAll('[data-smelt]').forEach(b=>b.onclick=()=>{closeDlg();NET.interact(furnaceAt)});box.querySelectorAll('[data-emporium]').forEach(b=>b.onclick=()=>NET.shop('open',{shop:'arcane_emporium'}))},true)}
 
 /* online the server holds the story, so Mabry answers from what it last said, not from the offline copy */
 function elderOnline(){const s=srvQuests&&srvQuests.story;
@@ -2929,7 +2930,7 @@ function openCtx(t,cx,cy){const r=$('view').getBoundingClientRect(),o=[];
   if(t.rp?.wanderer){const nm=`<span class="np" style="color:#a3b878">${esc(t.rp.name)}</span>`;o.push([`Talk to ${nm}`,()=>NET.wanderer(t.rp.id)],[`Inspect ${nm}`,()=>inspect(t.rp)],[`Trade with ${nm}`,()=>NET.trade('request',{target:t.rp.id})])}
   else if(t.rp){const at=[`Attack <span class="np">${badgeHTML(t.rp.staff)}${esc(t.rp.name)}</span>`,()=>duel(t.rp)],look=[`Inspect <span class="np">${badgeHTML(t.rp.staff)}${esc(t.rp.name)}</span>`,()=>inspect(t.rp)];o.push(...(attackable(t.rp)?[at,look]:[look,at]),...magicUI.menu(t.rp));if(NET.online)o.push([`Trade with <span class="np">${badgeHTML(t.rp.staff)}${esc(t.rp.name)}</span>`,()=>{NET.trade('request',{target:t.rp.id})}],[`Report <span class="np">${badgeHTML(t.rp.staff)}${esc(t.rp.name)}</span>`,()=>reportPlayer(t.rp.name,t.rp.id)],[`${muted.has(t.rp.name.toLowerCase())?'Unmute':'Mute'} <span class="np">${badgeHTML(t.rp.staff)}${esc(t.rp.name)}</span>`,()=>setMute(t.rp.name,!muted.has(t.rp.name.toLowerCase()))]);if(NET.online&&count('revel_cracker'))o.splice(o.length-1,0,[`Pull a cracker with <span class="np">${badgeHTML(t.rp.staff)}${esc(t.rp.name)}</span>`,()=>revel.offer(t.rp.id,'revel_cracker')]);if(NET.online&&count('yule_cracker'))o.splice(o.length-1,0,[`Pull a Yuletide Cracker with <span class="np">${badgeHTML(t.rp.staff)}${esc(t.rp.name)}</span>`,()=>revel.offer(t.rp.id,'yule_cracker')]);if(fair.open&&count('snowball_sack'))o.splice(o.length-1,0,[`Pelt <span class="np">${badgeHTML(t.rp.staff)}${esc(t.rp.name)}</span> with a snowball`,()=>NET.fair('throw',{target:t.rp.id})])}
   else if(t.m){const d=MD[t.m.k];o.push(...beasts.monsterMenu(t.m.srv,t.m.k),[`Attack <span class="mo">${esc(d.n)}</span> (level ${d.lvl})`,()=>doMon(t.m)],[`Examine <span class="mo">${esc(d.n)}</span>`,()=>msg(beasts.examine(t.m.k)||MEX[t.m.k]||BOSS_LOOK[t.m.k]?.text)])}
-  else if(t.o){const nm=t.o.t==='npc'?`<span class="np">${esc(npcName(t.o))}</span>`:`<span class="ob">${esc(label(t.o))}</span>`;o.push([t.o.t==='npc'?`Talk to ${nm}`:nm,()=>{setHint(label(t.o));interact(t.tx,t.ty,t.o)}],[`Examine`,()=>msg(t.o.t==='sanct'?SANCTX[t.o.k]||'Old stone.':t.o.t==='npc'?`${npcName(t.o)}, a resident of ${t.o.home||'Hollowmere'}.`:(t.o.t==='revel'?REVEX[t.o.k]:t.o.t==='works'?unlockMap.get(t.o.k)?.examine:OEX[t.o.t])||'Nothing comes of it.')])}
+  else if(t.o){const nm=t.o.t==='npc'?`<span class="np">${esc(npcName(t.o))}</span>`:`<span class="ob">${esc(label(t.o))}</span>`;o.push([t.o.t==='npc'?`Talk to ${nm}`:nm,()=>{setHint(label(t.o));interact(t.tx,t.ty,t.o)}],...(NET.online&&t.o.t==='fire'?[[`Add a log to <span class="ob">the fire</span>`,()=>tendFire(t.tx,t.ty)]]:[]),[`Examine`,()=>msg(t.o.t==='sanct'?SANCTX[t.o.k]||'Old stone.':t.o.t==='npc'?`${npcName(t.o)}, a resident of ${t.o.home||'Hollowmere'}.`:(t.o.t==='revel'?REVEX[t.o.k]:t.o.t==='works'?unlockMap.get(t.o.k)?.examine:OEX[t.o.t])||'Nothing comes of it.')])}
   if(doorAt.has(id(t.tx,t.ty)))o.push([`Open the ${doorAt.get(id(t.tx,t.ty)).gate?'gate':'door'}`,()=>doorWalk(doorAt.get(id(t.tx,t.ty)))]);
   o.push(['Go here',()=>walkTo(t.tx,t.ty)],['Cancel',()=>{}]);
   ctxEl.innerHTML='<div class="h">Choose option</div>'+o.map((x,i)=>`<button data-c="${i}">${x[0]}</button>`).join('');ctxEl.classList.add('open');
@@ -3166,11 +3167,21 @@ let boosts=[],boostT=0;
 function showBoosts(list){const now=performance.now();boosts=list.map(([effect,amount,secs])=>({effect,amount,ends:now+secs*1000}));paintBoosts();clearInterval(boostT);boostT=boosts.length?setInterval(paintBoosts,1000):0}
 function paintBoosts(){let el=$('boosts');if(!el){el=document.createElement('div');el.id='boosts';el.style.cssText='position:absolute;right:8px;bottom:8px;z-index:3;display:grid;gap:3px;pointer-events:none;font:700 11px Manrope,system-ui';$('view').appendChild(el)}
   const now=performance.now(),N={strength:'Strength',defence:'Defence',accuracy:'Aim',arcane:'Ranged & Magic',gathering:'Gathering',tireless:'Easy running',braced:'Braced',bloodlust:'Bloodlust',mending:'Mending',luck:'Luck'};
-  el.innerHTML=NET.online?boosts.filter(b=>b.ends>now).map(b=>{const s=Math.ceil((b.ends-now)/1000);return`<div style="background:#120c08d9;border:1px solid #7a5a24;border-radius:7px;padding:2px 8px;color:#f0c869">${N[b.effect]||b.effect} ${b.effect==='mending'||b.effect==='luck'?'':' +'+b.amount}${b.effect==='gathering'||b.effect==='tireless'||b.effect==='braced'?'%':''} · ${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}</div>`}).join(''):''}
+  el.innerHTML=NET.online?boosts.filter(b=>b.ends>now).map(b=>{const s=Math.ceil((b.ends-now)/1000);return`<div style="background:#120c08d9;border:1px solid #7a5a24;border-radius:7px;padding:2px 8px;color:#f0c869">${N[b.effect]||b.effect} ${b.effect==='mending'||b.effect==='luck'?'':' +'+b.amount}${b.effect==='gathering'||b.effect==='tireless'||b.effect==='braced'?'%':''} · ${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}</div>`}).join('')+(hearthN?`<div style="background:#120c08d9;border:1px solid #7a5a24;border-radius:7px;padding:2px 8px;color:#f0c869">By the hearth · healing and Focus +${hearthN*5}%</div>`:''):''}
 
 /* online: the server owns items, skills, banks and world objects */
 const ON_SRV=o=>['transit','hythe','sovereign','tree','rock','spot','flax','herb','furnace','range','fire','chest','patch','pavilion','booth','board','gate'].includes(o.t)||o.t==='well'||(o.t==='npc'&&(o.k==='banker'||o.k==='trader'||o.k==='broker'))||(o.t==='revel'&&(o.k==='chest'||o.k==='lever'))||(o.t==='works'&&unlockMap.get(o.k)?.kind!=='station')||o.t==='sanct';
-const srvObj=new Map();let pendingPick=null;
+const srvObj=new Map();let pendingPick=null,pendingTend=null;
+/* what the server says of worn gear (by item) and of the company at a hearth */
+let wear={},hearthN=0;
+const wornNote=k=>wear[k]?` · ${wear[k].pct>=100?'worn out':wear[k].pct+'% worn'}`:'';
+const holdsItem=k=>count(k)>0||S.eq8.includes(k);
+function repairRows(){const list=Object.entries(wear).filter(([k])=>holdsItem(k)).sort((a,b)=>b[1].pct-a[1].pct);
+  if(!list.length)return'';
+  return`<h3 style="margin:4px 0;color:var(--brass)">Repairs</h3><div class="list">${list.map(([k,w])=>{const mat=ensureItem(w.material).n.toLowerCase(),ok=count('coins')>=w.coins&&count(w.material)>=w.qty;
+    return`<div class="li"><img src="${icon(k)}" alt=""><span><b>${esc(ensureItem(k).n)}</b><br><small class="muted">${w.pct>=100?'Worn out: works worse':w.pct+'% worn'} · ${w.coins.toLocaleString('en-GB')} coins (you have ${count('coins').toLocaleString('en-GB')}) · ${count(w.material)}/${w.qty} ${esc(mat)}</small></span><button data-fix="${k}" ${ok?'':'disabled'}>Repair</button></div>`}).join('')}</div>`}
+/* a log goes on once the player is close enough */
+function tendFire(x,y){if(cheb(P.x,P.y,x,y)<=2)return NET.care('tend',undefined,id(x,y));walkTo(x,y);pendingTend={x,y}}
 function objState(i,st){const o=obj[i];markTick++;
   if(st==='depleted'){if(!srvObj.has(i))srvObj.set(i,o);const b=srvObj.get(i);workScene.usedUp(i,o?.t,()=>setObj(i,b&&b.t==='tree'?{t:'stump'}:b&&b.t==='rock'?{t:'rockx'}:null))}
   else if(st==='ready'){if(srvObj.has(i)){const was=srvObj.get(i);srvObj.delete(i);workScene.grown(i,()=>setObj(i,was))}}
@@ -3307,6 +3318,8 @@ function onGame(p){
   else if(p.t==='gear'){const r=remotes.get(p.id);if(r){p.eq.forEach(k=>{if(k)ensureItem(k)});r.eq=p.eq;r.redress=true}}
   else if(p.t==='perks'){renownUI.packet(p);if(tab==='quests'&&jTab==='quests')render()}
   else if(p.t==='boosts'){showBoosts(p.list)}
+  else if(p.t==='wear'){wear=p.items;render();if(ctx==='station:anvil'&&dlg.classList.contains('open'))openStation('anvil')}
+  else if(p.t==='hearth'){hearthN=p.n;paintBoosts()}
   else if(p.t==='warden'){wardenUI.packet(p)}
   else if(p.t==='standing'){charterRenown=p.renown;deedsUI.standing(p);if(tab==='quests'&&jTab==='quests')render()}
   else if(p.t==='finale')closingScene(p);
@@ -3334,11 +3347,12 @@ function worldOk(w){let done=null;try{done=sessionStorage.getItem('hm_reload')}c
   setTimeout(async()=>{await NET.resume();NET.connect(handlers)},wait*1000);return false}
 let inSession=false;
 const handlers={game:onGame,
-  welcome(w){lostVeil(false);if(!worldOk(w))return;if(!inSession){inSession=true;msgs.length=0;renderChat()}forgetServerView();revel.reset();fair.reset();magicUI.reset();emotes.reset();beltUI.reset();deedsUI.reset();renownUI.reset();wardenUI.reset();beasts.reset();keptIds.clear();rung.clear();myId=w.playerId;myName=w.name;myRole=w.role||'player';if(tab==='menu')render();watchReports(myRole==='admin'||myRole==='moderator');S.mode=w.mode||'wayfarer';S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');goOnlineMons();if(w.y<WG.deepwildY)gate.crossed();lineY0=null;if(S.mode!=='wayfarer')msg(`You play as ${S.mode==='lone_hearth'?'a':'an'} ${MODEN[S.mode]}.`,'lv');NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';const ls=$('lsrv');if(ls){ls.className='srv on';ls.querySelector('b').textContent='Online'}msg(`Connected to the Wyrdmere server as ${w.name}.`,'lv');if(w.look){myLook=w.look;setMyFigure(lookToFig(myLook))}else if(!lookAsked){lookAsked=true;askLook=true/* asked once the story state has arrived */}closeLogin()},
+  welcome(w){lostVeil(false);if(!worldOk(w))return;wear={};hearthN=0;pendingTend=null;if(!inSession){inSession=true;msgs.length=0;renderChat()}forgetServerView();revel.reset();fair.reset();magicUI.reset();emotes.reset();beltUI.reset();deedsUI.reset();renownUI.reset();wardenUI.reset();beasts.reset();keptIds.clear();rung.clear();myId=w.playerId;myName=w.name;myRole=w.role||'player';if(tab==='menu')render();watchReports(myRole==='admin'||myRole==='moderator');S.mode=w.mode||'wayfarer';S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');goOnlineMons();if(w.y<WG.deepwildY)gate.crossed();lineY0=null;if(S.mode!=='wayfarer')msg(`You play as ${S.mode==='lone_hearth'?'a':'an'} ${MODEN[S.mode]}.`,'lv');NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';const ls=$('lsrv');if(ls){ls.className='srv on';ls.querySelector('b').textContent='Online'}msg(`Connected to the Wyrdmere server as ${w.name}.`,'lv');if(w.look){myLook=w.look;setMyFigure(lookToFig(myLook))}else if(!lookAsked){lookAsked=true;askLook=true/* asked once the story state has arrived */}closeLogin()},
   tick(t){const ox=P.x,oy=P.y;P.x=t.you[0];P.y=t.you[1];S.energy=t.you[2]/100;
     if(P.path.length){const here=id(P.x,P.y),k=P.path.indexOf(here);if(k>=0)P.path=P.path.slice(k+1);else if(P.x!==ox||P.y!==oy){}}
     if(P.x!==ox||P.y!==oy)face(P.x,P.y);
     if(pendingPick&&cheb(P.x,P.y,pendingPick.x,pendingPick.y)<=1){const g=grounds.has(pendingPick.gid)?pendingPick.gid:groundAt(pendingPick.x,pendingPick.y);pendingPick=null;if(g!==null)NET.pickup(g)}
+    if(pendingTend&&cheb(P.x,P.y,pendingTend.x,pendingTend.y)<=2){const f=pendingTend;pendingTend=null;NET.care('tend',undefined,id(f.x,f.y))}
     for(const m of mons)if(!movedNow.has(m)){m.px=m.x;m.py=m.y}movedNow.clear();
     tick();P.px=ox;P.py=oy;remoteTick(t);revel.tick();lastTick=performance.now();syncObjs()},
   staff(id,role){if(id===myId){myRole=role||'player';return}const r=remotes.get(id);if(r)r.staff=role},

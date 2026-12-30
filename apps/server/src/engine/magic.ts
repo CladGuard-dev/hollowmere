@@ -632,13 +632,18 @@ export class Magic {
     m.focus = Math.min(max, m.focus + amount);
     this.send(p);
   }
+  private readonly hearthOwed = new Map<number, number>();
   protected regen(p: PlayerState, now: number) {
     const m = this.mine.get(p.id), d = this.gp.data.get(p.id);
     if (!m || !d) return;
     const max = focusMax(this.level(d, 'magic'));
     const lit = m.row.wickTicks > 0 || !!this.gp.fair?.wickLit(p.id);
     const warm = this.gp.has(d, 'hearth_warmth') && this.gp.atPeace(d) && this.gp.byFire(p);
-    const gain = (now % FOCUS_TICKS === 0 ? (warm ? 2 : 1) : 0) + (lit && now % FOCUS_WICK_TICKS === 0 ? 1 : 0);
+    let gain = (now % FOCUS_TICKS === 0 ? (warm ? 2 : 1) : 0) + (lit && now % FOCUS_WICK_TICKS === 0 ? 1 : 0);
+    // the hearth's few per cent add up until they make a whole point
+    const extra = gain * (this.gp.hearth.recovery(p.id) - 1) + (this.hearthOwed.get(p.id) ?? 0);
+    this.hearthOwed.set(p.id, extra % 1);
+    gain += Math.floor(extra);
     if (gain && m.focus < max) {
       m.focus = Math.min(max, m.focus + gain);
       this.send(p);

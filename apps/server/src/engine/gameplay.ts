@@ -1,5 +1,5 @@
 import { Emotes } from './emotes.js';
-import { CHARTER, WRIT_TRADE_RENOWN, isWrit, waxSealFee, staffRole, writOf, isPatron, levelOpenTo, type Entitlement, VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, BALANCE, xpRate, merchantPays, merchantShare, purseFull, patronRank, HONE, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, RUN_ENERGY_MAX, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL, INN, WELL, tomeXp, TRAVEL_HOME, TRAVEL_REST_MS } from '@hollowmere/shared';
+import { CHARTER, WRIT_TRADE_RENOWN, isWrit, waxSealFee, staffRole, writOf, isPatron, levelOpenTo, type Entitlement, VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, BALANCE, xpRate, merchantPays, merchantShare, purseFull, patronRank, HONE, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, RUN_ENERGY_MAX, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL, INN, WELL, tomeXp, TRAVEL_HOME, TRAVEL_REST_MS, HEARTH } from '@hollowmere/shared';
 import { deedOpen, itemOpen, levelsOpen, COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, masterOf, bulkHandOver, rawGoods, WORK_SETS, FINDS, PERK_CAPS, type PerkKind, potionText, BOOST_MINUTES, standingRule, unlockMap, UNLOCKS, type Deed, type GameData, type PotionEffect, type Unlock, JEWEL_USES, baseKey, keyWithUses, partUsed, usesLeft } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
 import { SOVEREIGN_NAME, DEEPWILD_NAME, DIRS, courtyardOf, deepwildLevel, inCourtyard, inHaven, resourceNodeKey, wardedGround, wardName, WARDED, type Courtyard, type WardName, type World, type WorldObject } from '@hollowmere/world';
@@ -14,6 +14,8 @@ import type { Magic } from './magic.js';
 import type { Beasts } from './beasts.js';
 import type { Finale } from './finale.js';
 import { Living } from './living.js';
+import { Wear } from './wear.js';
+import { Hearth } from './hearth.js';
 import { Boat } from './boat.js';
 import { ISLAND_CLOSED, mayLand, onIsland, type IslandAccess } from './island.js';
 import type { Tales } from './tales.js';
@@ -175,6 +177,39 @@ export class Gameplay {
   private livingRuns: Living | null = null;
   get living() {
     return (this.livingRuns ??= new Living(this.engine, this, this.game));
+  }
+  private wearRuns: Wear | null = null;
+  get wear() {
+    return (this.wearRuns ??= new Wear(this, this.game));
+  }
+  private hearthRuns: Hearth | null = null;
+  get hearth() {
+    return (this.hearthRuns ??= new Hearth(this.engine, this));
+  }
+  /** Whether they may use an anvil from where they stand. */
+  atAnvil(p: PlayerState, d: PlayerData) {
+    return this.nearbyObject(p, 'anvil') !== null || (this.has(d, 'field_anvil') && this.byFire(p)) || !!this.standIn(p, d, 'anvil');
+  }
+  /** Whether a piece is on them: worn, packed or on the tool belt. */
+  holds(d: PlayerData, key: string) {
+    return d.inv.equipment.some((s) => s?.item === key) || d.inv.inventory.some((s) => s?.item === key) || [...d.belt.values()].includes(key);
+  }
+  /** A change to the pack and, if given, to one of their counters in the same transaction. */
+  async pay(p: PlayerState, d: PlayerData, change: (c: L.Containers) => void, counter?: string, by = 0) {
+    const { state } = await this.items.mutate(d.characterId, change, 'care', counter ? async (tx) => { await this.progress.addCounter(d.characterId, counter, by, tx); } : undefined);
+    d.inv = state;
+    this.sendItems(p, d);
+  }
+  addCounter(d: PlayerData, key: string, n: number) {
+    return this.progress.addCounter(d.characterId, key, n);
+  }
+  wickAlight(id: number) {
+    return !!this.fair?.wickLit(id) || !!this.magic?.wickBurning(id);
+  }
+  private care(p: PlayerState, d: PlayerData, pk: Extract<ClientPacket, { t: 'care' }>) {
+    if (pk.a === 'repair') return pk.item ? this.wear.repair(p, d, pk.item) : undefined;
+    if (pk.a === 'tend') return pk.tile === undefined ? undefined : this.hearth.tend(p, d, pk.tile);
+    return this.wear.send(p, d);
   }
   /** The boat to Palehythe (engine/boat.ts). */
   private boatRuns: Boat | null = null;
@@ -542,6 +577,7 @@ export class Gameplay {
     d.charter = this.charter ? await this.charter.of(p.id) : null;
     if (d.charter) await this.payState(p.id, d);
     this.data.set(p.id, d);
+    this.wear.send(p, d);
     this.offIsland(p.id);
     if (this.arrival(d) && !inCourtyard(this.court, p.x, p.y)) this.engine.teleport(p.id, this.court.spawn.x, this.court.spawn.y);
     p.clevel = this.combat.combatLevel(d.xp);
@@ -691,6 +727,10 @@ export class Gameplay {
 
   async leave(id: number) {
     this.living.leave(id);
+    this.hearth.leave(id);
+    const leaving = this.data.get(id);
+    // not waited for: everything else about leaving has to happen at once
+    if (leaving) this.bg(null, this.wear.flush(leaving));
     this.cancelTrade(id, true);
     const d = this.data.get(id);
     if (d) {
@@ -827,6 +867,7 @@ export class Gameplay {
       case 'cracker': return this.revel?.handle(p, d, pk);
       case 'pickup': return this.pickup(p, d, pk.groundId);
       case 'make': return this.make(p, d, pk.recipe);
+      case 'care': return this.care(p, d, pk);
       case 'special': return this.sanctum?.arm(p, d);
       case 'attack': return this.combat.attack(p, pk.npcId);
       case 'style': return this.combat.setStyle(p.id, pk.style as Style);
@@ -2967,11 +3008,17 @@ export class Gameplay {
     const item = this.game.itemMap.get(key);
     return !!(item?.equip || item?.tool);
   }
+  /** Company at a hearth counts for whatever is made there, and now and then saves the makings. */
+  private hearthSpares(p: PlayerState, r: { station: string; inputs: { item: string }[] }) {
+    if (!this.hearth.worked(p) || r.station === 'relicforge' || unlockMap.has(r.station)) return false;
+    if (r.inputs.some((i) => (this.game.itemMap.get(i.item)?.value ?? 0) >= 1000)) return false;
+    return this.rand() < HEARTH.spare;
+  }
   private makeOne(p: PlayerState, d: PlayerData, r: NonNullable<ReturnType<Gameplay['makeable']>>) {
     const works = unlockMap.get(r.station);
     const out = this.game.itemMap.get(r.output!.item)!;
     // never a Relicblade or a quest workplace's goods: those are worth far more than 3% of anything
-    const spared = (r.station !== 'relicforge' && !works && !!this.beasts?.spares(p)) || this.keeps(p, d, r);
+    const spared = (r.station !== 'relicforge' && !works && !!this.beasts?.spares(p)) || this.keeps(p, d, r) || this.hearthSpares(p, r);
     return this.mutate(p, d, (c) => {
       // Materials may be saved, never a piece of gear that becomes the new one.
       for (const i of r.inputs) if (!spared || this.isGear(i.item)) L.removeFromInventory(c, i.item, i.qty);
@@ -3245,6 +3292,7 @@ export class Gameplay {
     }
     for (const [tile, at] of this.fires) if (now >= at) {
       this.fires.delete(tile);
+      this.hearth.out(tile);
       this.broadcastObject(tile, 'none');
     }
     for (const [id, g] of this.ground) if (now >= g.goneAt) this.ground.delete(id);
@@ -3311,6 +3359,7 @@ export class Gameplay {
     this.finale?.tick();
     this.boat.tick();
     this.living.tick();
+    this.hearth.tick();
   }
 
   /** The item sink's round (economy.ts), on the clock. What it destroys goes in the audit log. */
@@ -3365,6 +3414,7 @@ export class Gameplay {
       const tile = p.y * this.world.W + p.x;
       this.bg(p, this.mutate(p, d, (c) => L.removeFromInventory(c, s.item, 1), () => {
         this.fires.set(tile, this.engine.tick + (60 + this.level(d, 'firemaking') * 2) * (this.has(d, 'long_fire') ? 2 : 1));
+        this.hearth.lit(tile, d.characterId);
         if (this.has(d, 'ash_gift') && this.rand() < 0.15) this.bg(p, this.mutate(p, d, (c2) => { if (L.freeSlots(c2) > 0 || c2.inventory.some((x) => x?.item === 'potash')) L.addToInventory(this.game, c2, 'potash', 1); }));
         this.broadcastObject(tile, 'fire');
         this.say(p, 'The fire catches and the logs begin to burn.', 'good');
@@ -3406,7 +3456,8 @@ export class Gameplay {
       const hands = a.focused ? this.game.activities.find((x) => x.node === node.key) : undefined;
       const quick = (1 + this.boost(p.id, 'gathering') / 100) * (1 + this.perk(d, 'gather', node.skill) / 100);
       const base = this.chance(lv, node.level, tier) * Perks.gatherBoost(node.skill, this.renownOf(d));
-      const chance = Math.min(0.95, base * (hands?.chanceMultiplier ?? 1) * quick);
+      const tool = node.tool === 'hands' ? null : this.toolInUse(d, node.tool);
+      const chance = Math.min(0.95, base * (hands?.chanceMultiplier ?? 1) * quick * this.wear.factor(d, tool));
       if (age >= GATHER_LIMIT_TICKS) return (d.action = null), this.say(p, 'Your arms grow heavy and you stop to rest. Click again to carry on.');
       if (a.busy || age === 0 || age % every || this.rand() > chance) return;
       const deplete = this.rand() < node.depleteChance * (node.skill === 'woodcutting' && this.has(d, 'lasting') ? 0.5 : 1) && !inCourtyard(this.court, p.x, p.y);
@@ -3434,6 +3485,7 @@ export class Gameplay {
         if (gem) this.bg(p, this.bump(p, d, 'gems'));
         this.bg(p, this.bump(p, d, `gather_${node.key}`));
         this.living.gathered(p, node.skill, node.product);
+        this.wear.use(p, d, tool);
         this.say(p, `You get some ${this.game.itemMap.get(node.product)?.name.toLowerCase()}.`);
         // Nothing runs out in the courtyard, so gathering there stops at one and cannot be left running.
         if (inCourtyard(this.court, p.x, p.y) && d.action === a) d.action = null;
@@ -3453,9 +3505,11 @@ export class Gameplay {
       const candidates = this.game.recipes.filter((r) => (a.kind === 'cook' ? r.station === 'range_or_fire' : r.station === 'furnace' && !r.tool?.endsWith('_mould') && !r.key.startsWith('recharge_')) && lv(r.skill) >= r.level && r.inputs.every((i) => L.countOf(d.inv, i.item) >= i.qty));
       if (a.kind === 'smelt' && this.hasTool(d, 'tongs') < 0) return (d.action = null), this.say(p, `You need ${TOOL_NAME.tongs}.`, 'bad');
       const r = a.kind === 'smelt' ? candidates.sort((x, y) => y.level - x.level)[0] : candidates[0];
+      // nothing to cook at someone's fire, but logs in the pack: put one on it
+      if (!r && a.kind === 'cook' && this.fires.has(a.tile) && d.inv.inventory.some((s) => s?.item.endsWith('_logs'))) return (d.action = null), this.bg(p, this.hearth.tend(p, d, a.tile));
       if (!r) return (d.action = null), this.say(p, a.kind === 'cook' ? 'You have nothing you can cook.' : 'You have no ore you can smelt.', 'bad');
       const burnt = !inCourtyard(this.court, p.x, p.y) && !!r.failItem && !!r.stopFailLevel && lv(r.skill) < r.stopFailLevel && this.rand() < burnChance(lv(r.skill), r.level, r.stopFailLevel, this.fires.has(a.tile) && !this.has(d, 'hearth_hand')) * (1 - this.perk(d, 'burn') / 100);
-      const spared = !burnt && (!!this.beasts?.spares(p) || this.keeps(p, d, r));
+      const spared = !burnt && (!!this.beasts?.spares(p) || this.keeps(p, d, r) || (a.kind === 'cook' && this.hearthSpares(p, r)));
       this.repeat(p, d, a, (c) => {
         if (!spared) for (const i of r.inputs) L.removeFromInventory(c, i.item, i.qty);
         if (burnt) L.addToInventory(this.game, c, r.failItem!, 1);

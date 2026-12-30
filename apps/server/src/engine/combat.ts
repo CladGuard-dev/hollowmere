@@ -336,8 +336,10 @@ export class Combat {
   }
   /** How this player attacks right now, from their weapon, worn bonuses and levels. */
   profile(p: PlayerState, style: Style = 'attack'): AttackProfile {
-    const a = this.bare(p, style);
-    return this.gp.has(this.gp.data.get(p.id)!, 'fury') ? { ...a, maxHit: Math.round(a.maxHit * 1.08) } : a;
+    let a = this.bare(p, style);
+    const d = this.gp.data.get(p.id)!, dull = this.gp.wear.factor(d, d.inv.equipment[0]?.item);
+    if (dull !== 1) a = { ...a, accuracy: a.accuracy * dull, maxHit: Math.floor(a.maxHit * dull) };
+    return this.gp.has(d, 'fury') ? { ...a, maxHit: Math.round(a.maxHit * 1.08) } : a;
   }
   private bare(p: PlayerState, style: Style): AttackProfile {
     const d = this.gp.data.get(p.id)!;
@@ -493,7 +495,7 @@ export class Combat {
       const d = this.gp.data.get(p.id);
       if (!f || !d) continue;
       if (now >= f.regenAt) {
-        f.regenAt = now + (this.gp.atPeace(d) && (this.gp.has(d, 'mend') || this.gp.boost(p.id, 'mending') || (this.gp.has(d, 'hearth_warmth') && this.gp.byFire(p))) ? HP_REGEN_TICKS / 2 : HP_REGEN_TICKS);
+        f.regenAt = now + Math.round((this.gp.atPeace(d) && (this.gp.has(d, 'mend') || this.gp.boost(p.id, 'mending') || (this.gp.has(d, 'hearth_warmth') && this.gp.byFire(p))) ? HP_REGEN_TICKS / 2 : HP_REGEN_TICKS) / this.gp.hearth.recovery(p.id));
         const max = levelForXp(d.xp.hitpoints ?? 0);
         if (d.hp < max) {
           d.hp++;
@@ -805,6 +807,7 @@ export class Combat {
     }
     const d = this.gp.data.get(p.id)!;
     if (this.gp.beasts?.holds(p, d, m)) return void (f.target = null);
+    this.gp.wear.use(p, d, d.inv.equipment[0]?.item);
     if (a.needsAmmo) {
       if (!a.ammoItem) { f.target = null; return this.gp.say(p, this.noAmmo(a), 'bad'); }
       // PvE only: the other call, against a player, always spends the shot
