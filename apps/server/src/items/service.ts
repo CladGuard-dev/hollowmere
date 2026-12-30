@@ -207,13 +207,14 @@ export function createItemService(db: Db, data: GameData) {
      * One change across two characters' goods, all or nothing. The rows are locked in id order, so two such
      * changes can never wait on each other.
      */
-    async mutatePair<T>(a: number, b: number, change: (ca: Containers, cb: Containers) => T, reason = 'item'): Promise<{ result: T; a: Containers; b: Containers }> {
+    async mutatePair<T>(a: number, b: number, change: (ca: Containers, cb: Containers) => T, reason = 'item', within?: (tx: Tx) => Promise<unknown>): Promise<{ result: T; a: Containers; b: Containers }> {
       if (a === b) throw new Error('mutatePair needs two characters');
       return db.transaction(async (tx) => {
         for (const id of [a, b].sort((x, y) => x - y)) if ((await lockCharacter(tx, id)).frozen) throw refuse();
         const theirs = clone(await read(tx, b));
         const mine = await apply(tx, a, (c) => change(c, theirs), reason, { character: b });
         const other = await apply(tx, b, (c) => void Object.assign(c, theirs), reason, { character: a });
+        await within?.(tx);
         return { result: mine.result, a: mine.state, b: other.state };
       });
     },

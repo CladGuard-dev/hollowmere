@@ -291,6 +291,17 @@ export class Sanctum {
     v.armed = !v.armed;
   }
 
+  /** Takes the energy for an armed special and says which it was; null if none is armed or there is not enough. */
+  spend(p: PlayerState) {
+    const v = this.visitors.get(p.id), d = this.gp.data.get(p.id);
+    if (!v?.armed || !d) return null;
+    const kind = this.blade(d), e = this.energyOf(d.characterId);
+    v.armed = false;
+    if (!kind || e.value < costOf(kind)) return null;
+    e.value -= costOf(kind);
+    return kind;
+  }
+
   /** Called as a player strikes a creature: changes the blow if a special is armed. */
   strike(p: PlayerState, a: AttackProfile): { a: AttackProfile; after(m: Monster, dmg: number): void } | null {
     const v = this.visitors.get(p.id), d = this.gp.data.get(p.id);

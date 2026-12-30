@@ -481,3 +481,14 @@ export const charterSubscriptions = pgTable('charter_subscriptions', {
   customer: text('customer').notNull(),
   active: boolean('active').notNull().default(true),
 }, (t) => [index('charter_subscriptions_account_idx').on(t.accountId)]);
+
+/** What each Spoil Key holds (engine/lootKeyStore.ts). The key itself is an ordinary item, `spoil_key~<id>`. */
+export const lootKeys = pgTable('loot_keys', {
+  id: integer('id').primaryKey(),
+  ownerId: integer('owner_character_id').notNull(),
+  victimId: integer('victim_character_id').notNull(),
+  items: jsonb('items').notNull(),
+  value: bigint('value', { mode: 'number' }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+});

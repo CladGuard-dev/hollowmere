@@ -3,7 +3,7 @@
 // test/site-data.test.js runs the same functions and fails when the committed files have gone stale.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { loadGameData, METALS, WOODS, HIDES, FABRICS, TIER_LEVELS, COURT_DEED, RENOWN_BY_TIER, WARDEN_BOSSES, standingRule, potionText, BREWS } from '@hollowmere/game-data';
-import { teleportTable, INVENTORY_SLOTS, BANK_SLOTS, TICK_MS, RUN_TILES_PER_TICK, DEEPWILD_TELEPORT_MAX_LEVEL, xpForLevel, levelForXp, teleportXp, combatXp, hitpointsXp, BELT_ALL, showStat, LISTING_SLOTS, EXCHANGE_TAX_TEXT, STANDING, ATTACK_SPELLS, WYRD_SPELLS, SHARDS_PER_AETHER, BALANCE, HONE, INN, WELL } from '@hollowmere/shared';
+import { teleportTable, INVENTORY_SLOTS, BANK_SLOTS, TICK_MS, RUN_TILES_PER_TICK, TIER_FROM, xpForLevel, levelForXp, teleportXp, combatXp, hitpointsXp, BELT_ALL, showStat, LISTING_SLOTS, EXCHANGE_TAX_TEXT, STANDING, ATTACK_SPELLS, WYRD_SPELLS, SHARDS_PER_AETHER, BALANCE, HONE, INN, WELL } from '@hollowmere/shared';
 import { World, spawnMonsters, spawnBeasts, deepwildLevel, DEEPWILD_BAND, loadWorld, hallOf, courtyardOf, GODS, WINGS, sanctumZone } from '@hollowmere/world';
 
 const source = (path) => readFileSync(new URL(`../../server/src/${path}`, import.meta.url), 'utf8');
@@ -129,7 +129,7 @@ export function mapData() {
   }).filter(Boolean).sort((a, b) => a.level - b.level);
 
   return {
-    W: data.W, H: data.H, deepwildY: data.deepwildY, band: DEEPWILD_BAND, teleportMax: DEEPWILD_TELEPORT_MAX_LEVEL,
+    W: data.W, H: data.H, deepwildY: data.deepwildY, band: DEEPWILD_BAND, teleportMax: TIER_FROM[4] - 1,
     deepest: 1 + Math.floor((data.deepwildY - 1) / DEEPWILD_BAND),
     places, gather, monsters,
     hall: hallMark(),
@@ -239,7 +239,7 @@ export function guideBlocks() {
     hpStart, inv: INVENTORY_SLOTS, bank: BANK_SLOTS.toLocaleString('en-GB'), skills: game.skills.length,
     coins: kit.find((k) => k[0] === 'coins')[1], settlements: map.places.length, quest: quest.name,
     run: RUN_TILES_PER_TICK === 2 ? 'twice' : `${RUN_TILES_PER_TICK} times`,
-    gem, private: secs(priv), public: secs(pub), fight: Math.round(fight * TICK_MS / 1000), tpMax: DEEPWILD_TELEPORT_MAX_LEVEL,
+    gem, private: secs(priv), public: secs(pub), fight: Math.round(fight * TICK_MS / 1000), tpMax: TIER_FROM[4] - 1,
     band: DEEPWILD_BAND, deepest: map.deepest, tradeReach, listings, newListings: LISTING_SLOTS.fresh, tax: EXCHANGE_TAX_TEXT, standingNeed: rule.totalLevel ? `${rule.renown} Renown and a total level of ${rule.totalLevel}` : `${rule.renown} Renown`, tpXp, styleXp, hpXp,
     crit: Math.round(crit * 100), pierceMace: Math.round(pierceMace * 100), pierceBolt: Math.round(pierceBolt * 100),
     weak: Math.round((weak - 1) * 100), resist: Math.round((1 - resist) * 100),

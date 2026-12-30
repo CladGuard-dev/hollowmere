@@ -77,6 +77,12 @@ export function loadGameData(more: z.input<typeof Deed>[] = []) {
   itemMap.get = (key: string) => {
     const direct = plain(key) ?? used.get(key);
     if (direct || typeof key !== 'string' || !partUsed(key)) return direct;
+    // A Spoil Key carries the number of what it holds (engine/lootKeyStore.ts).
+    if (/^spoil_key~[1-9]\d{0,9}$/.test(key)) {
+      const held = { ...plain('spoil_key')!, key };
+      used.set(key, held);
+      return held;
+    }
     const pct = wornPct(key);
     if (pct) {
       const whole = plain(baseKey(key));

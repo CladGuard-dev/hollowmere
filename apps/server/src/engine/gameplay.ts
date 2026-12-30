@@ -1,8 +1,10 @@
+import { Pvp } from './pvp.js';
+import { createMemoryLootKeys, type LootKeys } from './lootKeyStore.js';
 import { Emotes } from './emotes.js';
-import { CHARTER, WRIT_TRADE_RENOWN, isWrit, waxSealFee, staffRole, writOf, isPatron, levelOpenTo, type Entitlement, VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, BALANCE, xpRate, merchantPays, merchantShare, purseFull, patronRank, HONE, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, RUN_ENERGY_MAX, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL, INN, WELL, tomeXp, TRAVEL_HOME, TRAVEL_REST_MS, HEARTH } from '@hollowmere/shared';
+import { CHARTER, WRIT_TRADE_RENOWN, depthTier, BANK_SLOTS, isWrit, waxSealFee, staffRole, writOf, isPatron, levelOpenTo, type Entitlement, VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, BALANCE, xpRate, merchantPays, merchantShare, purseFull, patronRank, HONE, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, RUN_ENERGY_MAX, type ClientPacket, type Look, type ServerPacket, INN, WELL, tomeXp, TRAVEL_HOME, TRAVEL_REST_MS, HEARTH } from '@hollowmere/shared';
 import { deedOpen, itemOpen, levelsOpen, COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, masterOf, bulkHandOver, rawGoods, WORK_SETS, FINDS, PERK_CAPS, type PerkKind, potionText, BOOST_MINUTES, standingRule, unlockMap, UNLOCKS, type Deed, type GameData, type PotionEffect, type Unlock, JEWEL_USES, baseKey, keyWithUses, partUsed, usesLeft } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
-import { SOVEREIGN_NAME, DEEPWILD_NAME, DIRS, courtyardOf, deepwildLevel, inCourtyard, inHaven, resourceNodeKey, wardedGround, wardName, WARDED, type Courtyard, type WardName, type World, type WorldObject, HIDDEN } from '@hollowmere/world';
+import { SOVEREIGN_NAME, DEEPWILD_NAME, DIRS, courtyardOf, deepwildLevel, inDeepwild, inCourtyard, inHaven, resourceNodeKey, wardedGround, wardName, WARDED, type Courtyard, type WardName, type World, type WorldObject, HIDDEN } from '@hollowmere/world';
 import type { ItemService } from '../items/service.js';
 import * as L from '../items/logic.js';
 import type { Revel } from './revel.js';
@@ -51,8 +53,6 @@ import { applyPreset, presetName, snapshot, type Missing, type Preset } from '..
 export const GROUND_PRIVATE_TICKS = 50; // 30 seconds at the 600ms tick: only the dropper can pick it up
 export const GROUND_PUBLIC_TICKS = 100; // then 60 seconds where anyone can, then it vanishes
 const BANK_REACH = 2;
-/** Deeper than this Deepwild level, teleport spells fail. */
-export const TELEPORT_MAX_LEVEL = DEEPWILD_TELEPORT_MAX_LEVEL;
 /** How long after another player attacks you before you can teleport away (about 10 seconds). */
 export const TELEPORT_COMBAT_TICKS = 17;
 /** The largest quantity a shop packet can carry (see the protocol schema). */
@@ -237,8 +237,16 @@ export class Gameplay {
       return d && onIsland(x, y) && this.islandShut(d) ? this.boat.mainland : null;
     };
     this.market = new Market(game);
+    this.pvp = new Pvp(this, engine, items, game, rand, createMemoryLootKeys(), audit);
     this.raw = rawGoods(game);
     this.rule = standingRule(game);
+  }
+
+  /** Player fighting (engine/pvp.ts). */
+  readonly pvp: Pvp;
+  /** Kept in the database in the running game; in memory in tests that do not ask. */
+  set lootKeys(store: LootKeys) {
+    Object.assign(this.pvp, { keys: store });
   }
 
   private readonly emotes = new Emotes({
@@ -414,7 +422,7 @@ export class Gameplay {
     p.work = next;
     this.toWatchers(p, { t: 'work', id: p.id, ...(next ?? { skill: null, tool: null, x: 0, y: 0 }) });
   }
-  private toWatchers(p: PlayerState, pk: ServerPacket) {
+  toWatchers(p: PlayerState, pk: ServerPacket) {
     p.send(pk);
     for (const o of this.engine.players.values()) if (o.visible.has(p.id)) o.send(pk);
   }
@@ -730,6 +738,7 @@ export class Gameplay {
   }
 
   async leave(id: number) {
+    this.pvp.leave(id);
     this.living.leave(id);
     this.hearth.leave(id);
     const leaving = this.data.get(id);
@@ -760,6 +769,7 @@ export class Gameplay {
     return this.data.get(id)?.hp;
   }
   onMove(id: number) {
+    this.pvp.cancel(id, 'You move, and the spell is lost.');
     this.living.onMove(id);
     this.combat.stop(id);
     this.revel?.onMove(id);
@@ -873,6 +883,7 @@ export class Gameplay {
       case 'make': return this.make(p, d, pk.recipe);
       case 'care': return this.care(p, d, pk);
       case 'special': return this.sanctum?.arm(p, d);
+      case 'dwset': return this.pvp.set(p, d, pk.grip, pk.oath);
       case 'attack': return this.combat.attack(p, pk.npcId);
       case 'style': return this.combat.setStyle(p.id, pk.style as Style);
       case 'preset': return this.preset(p, d, pk);
@@ -906,9 +917,6 @@ export class Gameplay {
     const rest = free ? 0 : this.travelRest(d);
     if (rest > 0) return this.say(p, `The road is still resting: ${Math.ceil(rest / 60_000)} min.`, 'bad');
     if (this.arrival(d)) return this.say(p, 'The spell will not take hold here. Finish with Wren first.', 'bad');
-    const depth = deepwildLevel(this.world, p.x, p.y);
-    if (depth > TELEPORT_MAX_LEVEL) return this.say(p, `The Deepwild's grip tears the spell apart at level ${depth}. Head south to level ${TELEPORT_MAX_LEVEL} or lower to teleport.`, 'bad');
-    if (this.engine.tick - d.pvpAt < TELEPORT_COMBAT_TICKS) return this.say(p, "You can't teleport while someone is attacking you. Get clear for a few seconds first.", 'bad');
     let tx = s.x, ty = s.y;
     if (!this.world.passable(tx, ty)) {
       let found = false;
@@ -917,6 +925,9 @@ export class Gameplay {
       if (!found) return this.say(p, 'The spell fizzles — there is nowhere to land.', 'bad');
     }
     if (this.sentryStops(p, d, tx, ty)) return;
+    this.pvp.teleport(p, d, () => this.arriveBySpell(p, d, s.name, tx, ty, { free, ring: !!ring, today, able, req }));
+  }
+  private arriveBySpell(p: PlayerState, d: PlayerData, name: string, tx: number, ty: number, { free, ring, today, able, req }: { free: boolean; ring: boolean; today: string; able: boolean; req: number }) {
     this.magic?.leftFrom(p);
     this.combat.stop(p.id);
     d.action = null;
@@ -926,7 +937,7 @@ export class Gameplay {
       d.counters.set(today, (d.counters.get(today) ?? 0) + 1);
       this.bg(p, this.queue(p, d, async () => { await this.progress.addCounter(d.characterId, today, 1); }));
     }
-    this.say(p, free ? `You cast the ${s.name} teleport.` : `You take the old road to ${s.name}. It rests for ${TRAVEL_REST_MS / 60_000} minutes.`, 'good');
+    this.say(p, free ? `You cast the ${name} teleport.` : `You take the old road to ${name}. It rests for ${TRAVEL_REST_MS / 60_000} minutes.`, 'good');
     if (!free) this.bg(p, this.queue(p, d, async () => {
       const next = Math.ceil((Date.now() + TRAVEL_REST_MS * (this.has(d, 'merchant') ? 0.5 : 1)) / 1000);
       d.counters.set('travel_ready', await this.progress.addCounter(d.characterId, 'travel_ready', next - (d.counters.get('travel_ready') ?? 0)));
@@ -1481,9 +1492,10 @@ export class Gameplay {
   /** Snapping a hearthstone carries you home, where you would wake after a fall. */
   private snapHearthstone(p: PlayerState, d: PlayerData, slot: number) {
     if (this.arrival(d)) return this.say(p, 'The stone stays cold here. Finish with Wren first.', 'bad');
-    if (deepwildLevel(this.world, p.x, p.y) > TELEPORT_MAX_LEVEL) return this.say(p, `The Deepwild smothers the stone. Head south to level ${TELEPORT_MAX_LEVEL} or lower.`, 'bad');
-    if (this.engine.tick - d.pvpAt < TELEPORT_COMBAT_TICKS) return this.say(p, "You can't use that while someone is attacking you.", 'bad');
-    return this.bg(p, this.mutate(p, d, (c) => (L.holds(c, slot, 'hearthstone'), L.takeSlot(c, slot)), () => {
+    return void this.pvp.teleport(p, d, () => this.breakStone(p, d, slot));
+  }
+  private breakStone(p: PlayerState, d: PlayerData, slot: number) {
+    this.bg(p, this.mutate(p, d, (c) => (L.holds(c, slot, 'hearthstone'), L.takeSlot(c, slot)), () => {
       const home = this.wakeAt(p.id);
       this.magic?.leftFrom(p);
       this.combat.stop(p.id);
@@ -1499,6 +1511,7 @@ export class Gameplay {
     if ((action === 'eat' || action === 'equip') && !this.itemOpen(d, s.item)) return this.say(p, `The ${this.game.itemMap.get(s.item)!.name.toLowerCase()} is Charter gear. You can keep or sell it.`, 'bad');
     if (action === 'eat') {
       if (s.item === 'hearthstone') return this.snapHearthstone(p, d, slot);
+      if (baseKey(s.item) === 'spoil_key') return this.pvp.open(p, d, slot, s.item);
       const def = this.game.itemMap.get(s.item);
       if (def?.potion) return this.drink(p, d, slot, s.item, def.name, def.potion);
       if (def?.feed || def?.treat) return this.giveBeast(p, d, slot, s.item, def);
@@ -1592,6 +1605,7 @@ export class Gameplay {
         p.send({ t: 'hp', hp: d.hp, max });
       }
       this.say(p, `You drink the ${name.toLowerCase()}: ${potionText(potion)}.`, 'good');
+      this.pvp.drank(p, item);
     }));
   }
 
@@ -2932,6 +2946,8 @@ export class Gameplay {
   private pickup(p: PlayerState, d: PlayerData, id: number) {
     const g = this.ground.get(id);
     if (!g || (g.owner !== p.id && this.engine.tick < g.publicAt)) return this.say(p, 'That is gone.', 'bad');
+    if (this.pvp.hot.spoils.has(g.id) && !d.trusted) return this.say(p, 'That is bounty ground: it asks a trade pass (10 Renown).', 'bad');
+    if (g.kept !== undefined && g.kept !== p.id && !d.trusted && inDeepwild(this.world, g.x, g.y)) return this.say(p, 'Taking what another player dropped in the Deepwild asks a trade pass (10 Renown).', 'bad');
     if (g.owner !== p.id && d.mode === 'lone_hearth') return this.say(p, 'A Lone Hearth only takes what they earned themselves.', 'bad');
     if (Math.max(Math.abs(p.x - g.x), Math.abs(p.y - g.y)) > 1) {
       const path = this.world.findPath(p.x, p.y, (x, y) => Math.max(Math.abs(x - g.x), Math.abs(y - g.y)) <= 1, 20_000);
@@ -3066,6 +3082,10 @@ export class Gameplay {
   stopFighting(id: number) {
     this.combat.stop(id);
   }
+  /** At a bank: one open, or a chest or banker right beside them. */
+  atBank(p: PlayerState, d: PlayerData) {
+    return d.bankTile !== null || this.nearbyObject(p, 'chest') !== null || this.nearbyObject(p, 'pavilion') !== null || this.nearbyObject(p, 'npc', 'banker') !== null;
+  }
   private nearbyObject(p: PlayerState, t: string, k?: string) {
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       const tile = (p.y + dy) * this.world.W + p.x + dx;
@@ -3077,7 +3097,7 @@ export class Gameplay {
   /** Carries a player to open ground beside a square, under the same rules as a teleport. Says why if it will not. */
   warp(p: PlayerState, d: PlayerData, x: number, y: number) {
     const refuse = this.arrival(d) ? 'Finish with Wren first.'
-      : deepwildLevel(this.world, p.x, p.y) > TELEPORT_MAX_LEVEL ? `The Deepwild holds you. Head south to level ${TELEPORT_MAX_LEVEL} or lower first.`
+      : depthTier(deepwildLevel(this.world, p.x, p.y)) >= 3 ? 'The Deepwild holds you. Head south to the Scrubland first.'
         : this.engine.tick - d.pvpAt < TELEPORT_COMBAT_TICKS ? "You can't leave while someone is attacking you." : null;
     if (refuse) {
       this.say(p, refuse, 'bad');
@@ -3137,6 +3157,7 @@ export class Gameplay {
     this.living.killed(p, m);
     const kind = m.def.key.replace(/^(elder|patrol)_/, '');
     this.sanctum?.onKill(p, kind);
+    this.pvp.hot.onKill(p, m);
     // for the tale: the first time each great thing falls, and any fight walked away from barely alive
     if ((m.def.quest || kind === 'stone_warden') && !d.counters.get(`kill_${kind}`)) {
       this.tales?.note(d, 'boss', m.def.name);
@@ -3253,7 +3274,18 @@ export class Gameplay {
     this.ground.set(id, { id, item, qty, x, y, owner, publicAt: sealed ? Infinity : this.engine.tick + GROUND_PRIVATE_TICKS, goneAt: this.engine.tick + GROUND_PRIVATE_TICKS + GROUND_PUBLIC_TICKS, ...(kept === undefined ? {} : { kept }) });
     return id;
   }
-  /** Takes coins from the pack and drops them where the player fell. */
+  /** On the ground for this one player alone to fetch, for `ticks`. */
+  leaveFor(item: string, qty: number, x: number, y: number, owner: number, ticks: number) {
+    const g = this.ground.get(this.spawnGround(item, qty, x, y, owner, owner))!;
+    g.publicAt = Infinity;
+    g.goneAt = this.engine.tick + ticks;
+  }
+  onGround(id: number) {
+    return this.ground.has(id);
+  }
+  bankRoomOf(d: PlayerData) {
+    return this.patron(d) ? CHARTER.bankSlots.patron : d.charter ? CHARTER.bankSlots.free : BANK_SLOTS;
+  }
   /** Empties the whole pack onto the ground where the player fell (the Deepwild rule). */
   dropPack(p: PlayerState, d: PlayerData, x: number, y: number, owner: number) {
     this.bg(p, this.mutate(p, d, (c) => {
@@ -3290,6 +3322,7 @@ export class Gameplay {
   tick() {
     const now = this.engine.tick;
     this.combat.tick();
+    this.pvp.tick();
     for (const [tile, at] of this.depleted) if (now >= at) {
       this.depleted.delete(tile);
       this.broadcastObject(tile, 'ready');
@@ -3305,12 +3338,13 @@ export class Gameplay {
       if (!d || d.leaving) continue;
       const level = deepwildLevel(this.world, p.x, p.y);
       if (level !== d.zoneLevel) {
+        if (!level) this.pvp.returned(p, d);
         d.zoneLevel = level;
         const danger = level > 0;
         p.send({ t: 'zone', danger, name: danger ? DEEPWILD_NAME : '', level });
         if (danger !== d.danger) {
           d.danger = danger;
-          this.say(p, !danger && inHaven(this.world, p.x, p.y) ? 'The Warden\'s old ward holds here. Nobody can attack you, and falling costs you no pack.' : danger ? 'You enter the Deepwild. Players whose combat level is within the Deepwild level of yours can attack you, the range widening the further north you go, and if you fall you drop your whole pack.' : 'You leave the Deepwild.', danger ? 'bad' : 'good');
+          this.say(p, !danger && inHaven(this.world, p.x, p.y) ? 'The Warden\'s old ward holds here. Nobody can attack you, and falling costs you no pack.' : danger ? 'You enter the Deepwild. Players near your combat level can attack you, and the range widens the further north you go. Fall to one of them and you keep only your three most valuable things, worn or carried.' : 'You leave the Deepwild.', danger ? 'bad' : 'good');
         }
       }
       const here = this.world.settlementAt(p.x, p.y);
@@ -3471,7 +3505,7 @@ export class Gameplay {
       const gem = (node.skill === 'mining' && this.rand() < GEM_CHANCE * (this.has(d, 'gem_eye') ? 2 : 1))
         || (node.skill === 'fishing' && this.has(d, 'deep_gems') && this.rand() < 1 / 80);
       const twin = node.skill === 'woodcutting' && this.has(d, 'two_logs') ? 0.08 : node.skill === 'mining' && this.has(d, 'two_ore') ? 0.06 : node.skill === 'fishing' && this.has(d, 'two_fish') ? 0.08 : 0;
-      const extra = (!!hands && this.rand() < hands.extraYieldChance) || (twin > 0 && this.rand() < twin);
+      const extra = (!!hands && this.rand() < hands.extraYieldChance) || (twin > 0 && this.rand() < twin) || this.pvp.hot.veinBonus(p, d, node.key);
       const by = inCourtyard(this.court, p.x, p.y) ? null : this.findFor(d, node.skill, node.level);
       this.repeat(p, d, a, (c) => {
         L.addToInventory(this.game, c, node.product, 1);
