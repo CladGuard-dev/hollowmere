@@ -2,7 +2,7 @@ import { Emotes } from './emotes.js';
 import { CHARTER, WRIT_TRADE_RENOWN, isWrit, waxSealFee, staffRole, writOf, isPatron, levelOpenTo, type Entitlement, VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, BALANCE, xpRate, merchantPays, merchantShare, purseFull, patronRank, HONE, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, RUN_ENERGY_MAX, type ClientPacket, type Look, type ServerPacket, DEEPWILD_TELEPORT_MAX_LEVEL, INN, WELL, tomeXp, TRAVEL_HOME, TRAVEL_REST_MS, HEARTH } from '@hollowmere/shared';
 import { deedOpen, itemOpen, levelsOpen, COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, masterOf, bulkHandOver, rawGoods, WORK_SETS, FINDS, PERK_CAPS, type PerkKind, potionText, BOOST_MINUTES, standingRule, unlockMap, UNLOCKS, type Deed, type GameData, type PotionEffect, type Unlock, JEWEL_USES, baseKey, keyWithUses, partUsed, usesLeft } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
-import { SOVEREIGN_NAME, DEEPWILD_NAME, DIRS, courtyardOf, deepwildLevel, inCourtyard, inHaven, resourceNodeKey, wardedGround, wardName, WARDED, type Courtyard, type WardName, type World, type WorldObject } from '@hollowmere/world';
+import { SOVEREIGN_NAME, DEEPWILD_NAME, DIRS, courtyardOf, deepwildLevel, inCourtyard, inHaven, resourceNodeKey, wardedGround, wardName, WARDED, type Courtyard, type WardName, type World, type WorldObject, HIDDEN } from '@hollowmere/world';
 import type { ItemService } from '../items/service.js';
 import * as L from '../items/logic.js';
 import type { Revel } from './revel.js';
@@ -3134,8 +3134,8 @@ export class Gameplay {
     const d = this.data.get(p.id);
     if (!d) return;
     this.wardenry?.onKill(p, d, m);
-    this.living.killed(p);
-    const kind = m.def.key.replace(/^elder_/, '');
+    this.living.killed(p, m);
+    const kind = m.def.key.replace(/^(elder|patrol)_/, '');
     this.sanctum?.onKill(p, kind);
     // for the tale: the first time each great thing falls, and any fight walked away from barely alive
     if ((m.def.quest || kind === 'stone_warden') && !d.counters.get(`kill_${kind}`)) {
@@ -3446,6 +3446,8 @@ export class Gameplay {
     if (!this.adjacent(p, a.tile)) return void (d.action = null);
     if (a.kind === 'gather') {
       const node = this.game.nodes.find((n) => n.key === a.node)!;
+      const veiled = !!this.objectAt(a.tile)?.veiled;
+      if (veiled && !this.living.hasLight(p, d)) return (d.action = null), this.say(p, 'It is too dark to find anything here. Carry a light.', 'bad');
       if (this.depleted.has(a.tile)) return (d.action = null), this.say(p, 'There is nothing left here for now.');
       const tier = node.tool === 'hands' ? 1 : this.hasTool(d, node.tool);
       if (tier < 0) {
@@ -3465,7 +3467,7 @@ export class Gameplay {
       const chance = Math.min(0.95, base * (hands?.chanceMultiplier ?? 1) * quick * this.wear.factor(d, tool));
       if (age >= GATHER_LIMIT_TICKS) return (d.action = null), this.say(p, 'Your arms grow heavy and you stop to rest. Click again to carry on.');
       if (a.busy || age === 0 || age % every || this.rand() > chance) return;
-      const deplete = this.rand() < node.depleteChance * (node.skill === 'woodcutting' && this.has(d, 'lasting') ? 0.5 : 1) && !inCourtyard(this.court, p.x, p.y);
+      const deplete = veiled || this.rand() < node.depleteChance * (node.skill === 'woodcutting' && this.has(d, 'lasting') ? 0.5 : 1) && !inCourtyard(this.court, p.x, p.y);
       const gem = (node.skill === 'mining' && this.rand() < GEM_CHANCE * (this.has(d, 'gem_eye') ? 2 : 1))
         || (node.skill === 'fishing' && this.has(d, 'deep_gems') && this.rand() < 1 / 80);
       const twin = node.skill === 'woodcutting' && this.has(d, 'two_logs') ? 0.08 : node.skill === 'mining' && this.has(d, 'two_ore') ? 0.06 : node.skill === 'fishing' && this.has(d, 'two_fish') ? 0.08 : 0;
@@ -3473,6 +3475,7 @@ export class Gameplay {
       const by = inCourtyard(this.court, p.x, p.y) ? null : this.findFor(d, node.skill, node.level);
       this.repeat(p, d, a, (c) => {
         L.addToInventory(this.game, c, node.product, 1);
+        if (veiled) for (let i = 1; i < HIDDEN.yield && L.freeSlots(c) > 0; i++) L.addToInventory(this.game, c, node.product, 1);
         // Like the gem, the second item is a bonus and is missed when there is no room for it.
         if (extra && L.freeSlots(c) > 0) L.addToInventory(this.game, c, node.product, 1);
         // A gem is a bonus: with no room for it, the find is missed, not the whole swing.
@@ -3495,7 +3498,7 @@ export class Gameplay {
         // Nothing runs out in the courtyard, so gathering there stops at one and cannot be left running.
         if (inCourtyard(this.court, p.x, p.y) && d.action === a) d.action = null;
         if (deplete && node.respawnTicks) {
-          this.depleted.set(a.tile, this.engine.tick + node.respawnTicks);
+          this.depleted.set(a.tile, this.engine.tick + (veiled ? HIDDEN.respawnTicks : node.respawnTicks));
           this.broadcastObject(a.tile, 'depleted');
           for (const [, od] of this.data) if (od.action && 'tile' in od.action && od.action.tile === a.tile) od.action = null;
         }

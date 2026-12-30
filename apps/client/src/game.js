@@ -4,7 +4,7 @@ import './crash-report.js'; // first, so that it also hears the others fail
 import{makeFollower,routeOn}from'./motion.js';
 import{AIM,DOOR_AIM,nearestOnScreen,reachAt}from'./tap-assist.js';
 import{GRACE,TRAIL_MS,outline,figureAt}from'./body-aim.js';
-import { courtyardOf, inCourtyard, World, deepwildLevel, WORLD_W, WORLD_H, WORLD_VERSION, fairLayout } from '@hollowmere/world';
+import { LIGHTS, courtyardOf, inCourtyard, World, deepwildLevel, WORLD_W, WORLD_H, WORLD_VERSION, fairLayout } from '@hollowmere/world';
 import { raiseSovereign, SOVEREIGN_NAME, PALEHYTHE, PALEHYTHE_NAME, inPalehythe } from '@hollowmere/world';
 import { sovereignModels } from './models/sovereign.js';
 import { showFinale } from './finale-ui.js';
@@ -2037,7 +2037,10 @@ function makeObj(o,i){const x=i%W,y=(i/W)|0,g=new THREE.Group();g.position.set(x
     for(let k=0;k<9;k++){const a=hash(i,k,91)*6.28,r=hash(k,i,92)*.26,x=Math.cos(a)*r,z=Math.sin(a)*r,h=.2+hash(i,k,93)*.26;
       const st=addM(g,Cy(.008,.016,h,4),leaf,x,h/2,z);st.rotation.z=(hash(k,i,94)-.5)*.5;st.rotation.x=(hash(i,k,95)-.5)*.5;
       const lf=addM(g,Co(.06,.16,4),leaf,x*1.35,.07+h*.2,z*1.35);lf.rotation.z=-Math.cos(a)*1.1;lf.rotation.x=Math.sin(a)*1.1;
-      if(k%2===0)addM(g,o.k==='nightcap'?Co(.05,.08,6):Sp(.038,6,5),bloom,x,h+.025,z)}}
+      if(k%2===0)addM(g,o.k==='nightcap'?Co(.05,.08,6):Sp(.038,6,5),bloom,x,h+.025,z)}
+    /* a hidden patch answers the light: pale motes over it */
+    if(o.veiled){const mote=glow(o.k==='nightcap'?0x9a86ff:0xb8ffe8,1.6);for(let k=0;k<11;k++)addM(g,Sp(.038,6,5),mote,(R()-.5)*.8,.3+R()*.55,(R()-.5)*.8);
+      const hue=o.k==='nightcap'?0x6a50e0:0x58d8b8;for(const[r,a]of[[.72,.16],[.45,.2]]){const d=addM(g,new THREE.CircleGeometry(r,24).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:hue,transparent:true,opacity:a,depthWrite:false,blending:THREE.AdditiveBlending}),0,.07,0);d.userData.dyn=true;d.castShadow=d.receiveShadow=false}}}
   else if(o.t==='patch'){const soil=std(0x4a3220,.95),dark=std(0x38261a,.95);
     addM(g,Bx(.92,.14,.92),soil,0,.07,0);
     for(const dz of[-.3,0,.3])addM(g,Bx(.86,.05,.16),dark,0,.15,dz);
@@ -2127,6 +2130,10 @@ function compact(group,deep=true,skip){const list=[];
   if(list.length<2)return;group.updateWorldMatrix(true,true);const inv=group.matrixWorld.clone().invert();
   for(const e of byLook(list)){const{geo}=mergeMeshes(e.meshes,0,0,inv,e.tints,hasMap(e.mat)),m=lookMesh(e,geo);m.userData.i=group.userData.i;for(const old of e.meshes)old.parent.remove(old);group.add(m)}}
 /* ---------- chunks: built as they come into range, a slice a frame, and let go behind you ---------- */
+/* A hidden patch is there for anyone, but shown and pressed only with a light worn or walking beside you. */
+const darkPatches=new Set();
+const litNow=()=>S.eq8.some(k=>k&&LIGHTS.has(unworn(k)))||living.lit();
+const unseen=o=>!!o?.veiled&&!litNow();
 /* these can change while you watch, so each keeps a group of its own */
 const OWNT=new Set(['spot','fire','patch','herb','flax','flaxx','hearth','npc']);
 function addObject(ch,i,o,live){BUILD=ch;const m=makeObj(o,i);BUILD=null;const u=m.userData;
@@ -2135,6 +2142,7 @@ function addObject(ch,i,o,live){BUILD=ch;const m=makeObj(o,i);BUILD=null;const u
   if(o.t==='revel'&&o.k!=='chest'&&o.k!=='lever')return; /* the stage and tables are part of the room */
   if(u.lever){u.lever.traverse(c=>{c.userData.dyn=true});m.userData.i=i;compact(m);ch.objs.set(i,m);ch.g.add(m);return}
   if(u.fig)m.userData.i=i;
+  if(o.veiled){darkPatches.add(m);m.visible=litNow()}
   else if(o.t==='patch')compact(m,false);
   else if(o.t!=='spot'){
     if(live||OWNT.has(o.t))compact(m);
@@ -2707,6 +2715,7 @@ function frame(now){
   workScene.update(dt);
   fair.sit();
   layWhips(now);
+  if(darkPatches.size){const lit=litNow();for(const v of darkPatches){if(!v.parent)darkPatches.delete(v);else v.visible=lit}}
   for(const m of mons){if(m.ward)wardShow(m,now);const g=m.r.g,dying=m.dead&&m.deadAt&&now-m.deadAt<900;g.visible=(!m.dead||dying)&&m.near!==false;if(!g.visible)continue;const rig=m.r.rig;if(rig)rig.update(dt,{dead:m.dead,moving:m.walker?.moving,winding:m.windUntil>now,attacked:m.lungeT||m.hitAt,hurt:(m.hurtAt||m.hitT)<=now?(m.hurtAt||m.hitT):0});if(dying&&rig){g.position.y=gh(m.x,m.y);continue}if(dying){const k=Math.max(0,(now-m.deadAt)/900);g.rotation.z=k*1.4;g.position.y=gh(m.x,m.y)-k*.6;continue}g.rotation.z=0;const w=follow(m,m.walker||(m.walker=makeFollower(m.x,m.y,TICK)),ms),mx=w.x,my=w.y;const lung=!rig&&m.lungeT&&now-m.lungeT<280?Math.sin((now-m.lungeT)/280*Math.PI)*.16:0;g.position.set(mx+.5+Math.sin(m.rot||0)*lung,gh(mx,my),my+.5+Math.cos(m.rot||0)*lung);const mv=w.moving;
     const tr=m.ag?Math.atan2(P.x-m.x,P.y-m.y):mv?Math.atan2(w.dx,w.dy):m.rot;m.rot=lerpAng(m.rot,tr,.15);g.rotation.y=m.rot;
     const lg=!rig&&m.hitAt&&now-m.hitAt<300?Math.sin((now-m.hitAt)/300*Math.PI):0;g.position.x+=Math.sin(m.rot)*lg*.28;g.position.z+=Math.cos(m.rot)*lg*.28;if(rig)standOff(m,g,rig,dt);const r=m.r,ph=now/110+m.sx;
@@ -2894,7 +2903,7 @@ function tapNear(lx,ly,at){const list=[],up=(x,z,hs)=>{const y=gh(x,z);return hs
   const[cx,cy]=at||[P.x,P.y],R_=5;
   for(let y=Math.max(0,cy-R_);y<=Math.min(H-1,cy+R_);y++)for(let x=Math.max(0,cx-R_);x<=Math.min(W-1,cx+R_);x++){
     const o=obj[id(x,y)],dr=doorAt.get(id(x,y));
-    if(o&&AIM[o.t])list.push({o,tx:x,ty:y,points:up(x,y,AIM[o.t])});else if(dr)list.push({door:dr,tx:x,ty:y,points:up(x,y,DOOR_AIM)})}
+    if(o&&AIM[o.t]&&!unseen(o))list.push({o,tx:x,ty:y,points:up(x,y,AIM[o.t])});else if(dr)list.push({door:dr,tx:x,ty:y,points:up(x,y,DOOR_AIM)})}
   return nearestOnScreen(lx,ly,list,reachAt(finger,dist))}
 /* how far a tap is from the nearest person standing near by, if it is on them at all */
 function personAt(lx,ly){let best=1e9;for(let y=P.y-8;y<=P.y+8;y++)for(let x=P.x-8;x<=P.x+8;x++){if(!inb(x,y)||obj[id(x,y)]?.t!=='npc')continue;const g=gh(x,y);for(const h of[.5,1,1.5]){const p=proj(x+.5,g+h,y+.5);if(p)best=Math.min(best,Math.hypot(p[0]-lx,p[1]-ly))}}return best<30?best:1e9}
@@ -2908,10 +2917,10 @@ function tap(cx,cy,menu,dry){if(!dry){if(sheet.classList.contains('open'))sheet.
     if(bestG!==null&&dry)return{item:bestG};
     if(bestG!==null){const g=grounds.get(bestG);if(menu)return openCtx({tx:g.x,ty:g.y},cx,cy);setHint('Take '+I[g.k].n.toLowerCase());if(cheb(P.x,P.y,g.x,g.y)<=1)takeGround(bestG);else{walkTo(g.x,g.y);pendingPick={x:g.x,y:g.y}}return}
   }
-  const go=t=>dry?t:t.rp&&!menu?(attackable(t.rp)?duel(t.rp):inspect(t.rp)):!menu&&!t.m&&groundAt(t.tx,t.ty)!==null?(setHint('Take '+I[grounds.get(groundAt(t.tx,t.ty)).k].n.toLowerCase()),cheb(P.x,P.y,t.tx,t.ty)<=1?takeGround(groundAt(t.tx,t.ty)):(walkTo(t.tx,t.ty),pendingPick={x:t.tx,y:t.ty})):menu?openCtx(t,cx,cy):t.m?doMon(t.m):t.o?(setHint(label(t.o)),interact(t.tx,t.ty,t.o)):(setHint('Go here'),walkTo(t.tx,t.ty));const r=cv.getBoundingClientRect();NDC.set((cx-r.left)/r.width*2-1,-((cy-r.top)/r.height)*2+1);ray.setFromCamera(NDC,camera);
+  const go=t=>(t.o&&unseen(t.o)&&(t={...t,o:null}),dry)?t:t.rp&&!menu?(attackable(t.rp)?duel(t.rp):inspect(t.rp)):!menu&&!t.m&&groundAt(t.tx,t.ty)!==null?(setHint('Take '+I[grounds.get(groundAt(t.tx,t.ty)).k].n.toLowerCase()),cheb(P.x,P.y,t.tx,t.ty)<=1?takeGround(groundAt(t.tx,t.ty)):(walkTo(t.tx,t.ty),pendingPick={x:t.tx,y:t.ty})):menu?openCtx(t,cx,cy):t.m?doMon(t.m):t.o?(setHint(label(t.o)),interact(t.tx,t.ty,t.o)):(setHint('Go here'),walkTo(t.tx,t.ty));const r=cv.getBoundingClientRect();NDC.set((cx-r.left)/r.width*2-1,-((cy-r.top)/r.height)*2+1);ray.setFromCamera(NDC,camera);
   const near=(o,r=40)=>Math.abs(o.position.x-P.x)+Math.abs(o.position.z-P.y)<r*2;
   const close=[...stream.live.values()].filter(c=>c.g.visible&&Math.hypot(c.sph.center.x-camT.x,c.sph.center.z-camT.z)<60);
-  const hits=ray.intersectObjects([...close.map(c=>c.terrain),...[...objMesh.values()].filter(o=>o.parent&&o.parent.visible&&near(o)),...mons.filter(m=>!m.dead&&m.near!==false).map(m=>m.r.g),...[...remotes.values()].map(r=>r.f.g)],true);
+  const hits=ray.intersectObjects([...close.map(c=>c.terrain),...[...objMesh.values()].filter(o=>o.visible&&o.parent&&o.parent.visible&&near(o)),...mons.filter(m=>!m.dead&&m.near!==false).map(m=>m.r.g),...[...remotes.values()].map(r=>r.f.g)],true);
   const o3=ray.ray.origin,d3=ray.ray.direction;let pk=null,pd=hits.length?hits[0].distance:1e9;
   const boxAt=new THREE.Vector3();for(const c of close)for(const p of c.picks){if(ray.ray.intersectBox(p.box,boxAt)){const d=boxAt.distanceTo(o3);if(d<pd){pd=d;pk=p.i}}}
   for(let y=Math.max(0,P.y-30);y<Math.min(H,P.y+30);y++)for(let x=Math.max(0,P.x-30);x<Math.min(W,P.x+30);x++){const k=instKey(obj[id(x,y)],id(x,y));if(!k)continue;const tall=isTreeK(k)&&k!=='stump',rad=tall?.55:.5,ht=tall?3.6:.8,cx=x+.5,cz=y+.5;
@@ -3231,7 +3240,7 @@ function markTool(kind){for(const s of[{id:S.eq8[0]},...S.inv]){const t=s?.id&&e
 function markLook(){const e=S.eq8[0]?ensureItem(S.eq8[0]).gd?.equip:null,mons=[];
   for(const[sid,m]of srvMons){if(m.dead)continue;const n=(sid-1e9)*3,kind=SPAWNS.kinds[SPAWNS.at[n]],def=NPCS.get(kind);if(def)mons.push({id:sid,kind,x:m.x,y:m.y,range:def.range??1})}
   return{online:NET.online,px:P.x,py:P.y,range:e&&(e.style==='ranged'||e.style==='magic')?e.range:0,mons,
-    open:passable,object:i=>obj[i],spent:i=>{const o=srvObj.get(i);return o&&(o.t==='tree'||o.t==='rock'||o.t==='flax'||o.t==='herb')&&obj[i]?.t!=='fire'?o:null},node:k=>NODES.get(k),level:k=>L(k),hasTool:markTool,
+    open:passable,object:i=>unseen(obj[i])?null:obj[i],spent:i=>{const o=srvObj.get(i);return o&&(o.t==='tree'||o.t==='rock'||o.t==='flax'||o.t==='herb')&&obj[i]?.t!=='fire'?o:null},node:k=>NODES.get(k),level:k=>L(k),hasTool:markTool,
     stamp:`${markTick}|${S.eq8[0]}|${L('woodcutting')},${L('mining')},${L('fishing')}|${S.inv.map(s=>s?.id??'').join()}|${beltUI.has('small_net')},${beltUI.has('fishing_rod')}`}}
 markers=makeMarkers({THREE,scene,world:markWorld,height:hW,water:-.09,look:markLook});
 function openMarkers(){ctx='markers';const armed=markLook().range>1;
@@ -3259,6 +3268,7 @@ function wardShow(m,now){const w=m.ward;if(now>w.until||m.dead){w.o.parent?.remo
 function srvMonAdd(sid,kind,x,y,hp){if(srvMons.has(sid))return;let k=SRVK[kind]||kind,base;
   if(kind.startsWith('event_')){const b=kind.slice(6);k=base=SRVK[b]||b}
   for(const[pre,name,up,more]of[['champion_',b=>b.n.replace(/ zealot$/i,' Champion'),1.3,3],['mutant_',b=>'Mutated '+b.n.toLowerCase(),1.2,2.5]])if(kind.startsWith(pre)){const b=kind.slice(pre.length);base=SRVK[b]||b;if(!MD[base])return;MD[k]??={...MD[base],n:name(MD[base]),lvl:Math.ceil(MD[base].lvl*up),hp:Math.round(MD[base].hp*more)}}
+  if(kind.startsWith('patrol_')){const b=kind.slice(7);base=SRVK[b]||b;if(!MD[base])return;MD[k]??={...MD[base],n:'Armoured '+MD[base].n.toLowerCase(),lvl:Math.ceil(MD[base].lvl*1.25),hp:MD[base].hp*3}}
   if(kind.startsWith('elder_')){const b=kind.slice(6);base=SRVK[b]||b;if(!MD[base])return;MD[k]??={...MD[base],n:'Elder '+MD[base].n.toLowerCase(),lvl:Math.ceil(MD[base].lvl*1.3),hp:Math.round(MD[base].hp*2.5)}}
   if(!MD[k])return;const m={k,base,x,y,px:x,py:y,sx:x,sy:y,hp,dead:0,resp:0,t:0,ag:0,hitT:0,srv:sid,rot:0};m.r=monModel(m);mons.push(m);srvMons.set(sid,m)}
 /* A new connection is told everything afresh. What an older one left behind would sit there as ghosts, or
