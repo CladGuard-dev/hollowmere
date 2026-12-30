@@ -125,6 +125,9 @@ const fair: In<typeof Item>[] = [
   keepsake('ember_cloak', 'Emberfall Cloak', 'cloak_ember', 'back', 'back'),
   keepsake('ashflame_lantern', 'Ashflame Lantern', 'lantern_ash', 'offhand', 'offhand'),
   keepsake('gloomfire_lantern', 'Gloomfire Lantern', 'lantern_gloom', 'offhand', 'offhand'),
+  // Bought with Road Seals at the wagon yard: for looks only.
+  keepsake('roadwarden_cloak', "Roadwarden's Cloak", 'cloak_convoy', 'back', 'back'),
+  keepsake('wagon_lantern', 'Wagon Lantern', 'lantern_convoy', 'offhand', 'offhand'),
 ];
 
 

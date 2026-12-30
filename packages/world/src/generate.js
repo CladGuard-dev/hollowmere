@@ -1,6 +1,7 @@
 import { SANCTUM, WINGS, GODS, planSanctum } from './sanctum.js';
 import { PALEHYTHE, PALEHYTHE_NAME, planPalehythe } from './palehythe.js';
 import { CRUCIBLE, CRUCIBLE_NAME, planCrucible } from './crucible.js';
+import { CONVOY, CONVOY_NAME, planConvoy } from './convoy.js';
 // Deterministic world generator for Hollowmere. The build runs it once and packs the result into
 // world.bin (see codec.ts), which the server and the client both load; generate.d.ts is the contract.
 // Everything here sticks to exactly-specified arithmetic (and our own sine) so that any machine
@@ -668,6 +669,21 @@ for(let i=0;i<W*H;i++)if(tiles[i]!==oldTiles[i]||obj[i]!==oldObj[i]||reach[i]!==
   keep(x+dx*5,y+dy*5,{t:'cru',k:'skiff',face:Math.atan2(dx,dy),home:'Mossbank'});
   keep(x,y,{t:'npc',k:'cael',name:'Marshal Cael',home:'Mossbank',face});
   for(const q of[-1,1])if(open(x+dy*q,y+dx*q))keep(x+dy*q,y+dx*q,{t:'brazier',k:'soft',home:'Mossbank'});
+}
+/* ---------- the Black Convoy ---------- */
+/* The night road, on open sea, and the wagonmaster's yard just outside Hollowmere. Without the dice. */
+{const plan=planConvoy(),{x0,y0,w,h}=CONVOY;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=id(x0+x,y0+y);if(tiles[i]!==1||obj[i])throw new Error('The sea for '+CONVOY_NAME+' is taken at '+(x0+x)+','+(y0+y));tiles[i]=plan.tiles[y*w+x];region[i]=REGION.DEADWOOD}
+  for(const{x,y,...o}of plan.things)put(x,y,o);
+  const m=byName('Hollowmere'),open=(x,y)=>inb(x,y)&&[0,3,6,8].includes(tl(x,y))&&!obj[id(x,y)]&&reach[id(x,y)];
+  const room=(x,y)=>{for(let j=-3;j<=3;j++)for(let i=-3;i<=3;i++)if(!open(x+i,y+j))return false;return true};
+  const keep=(x,y,o)=>{const k=id(x,y);beforeCourt.push([k,tiles[k],null,reach[k]]);obj[k]=o};
+  let at=null;for(let r=m.r+3;r<200&&!at;r++)for(let j=-r;j<=r&&!at;j++)for(let i=-r;i<=r&&!at;i+=Math.abs(j)===r?1:2*r)if(room(m.x+i,m.y+j))at=[m.x+i,m.y+j];
+  if(!at)throw new Error('No open ground near Hollowmere for the wagon yard');
+  const[x,y]=at;
+  keep(x,y,{t:'npc',k:'hesk',name:'Wagonmaster Hesk',home:'Hollowmere',face:0});
+  keep(x+2,y-1,{t:'cvy',k:'wagon',home:'Hollowmere'});
+  keep(x-2,y,{t:'brazier',k:'soft',home:'Hollowmere'});
 }
 /* ---------- ferries and wagons ---------- */
 /* Where the lines call (living.ts). Laid after everything, without the dice, and listed in beforeCourt, so
