@@ -91,8 +91,6 @@ try {
   await shot(a, '2_camp_panel');
   for (const p of pages) await p.click('#cru-camp [data-queue]');
   console.log('✓ both joined');
-  await sleep(50_000);
-  for (const p of pages) console.log(await p.evaluate(() => JSON.stringify({ s: globalThis.HOLLOWMERE_DEBUG.crucible()?.state ?? 'ashore', chat: document.getElementById('chatlog').innerText.slice(-900) })));
   for (const p of pages) await p.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.crucible()?.state === 'ACTIVE', null, { polling: 500 });
   console.log('✓ both are over the water');
   await shot(a, '3_landed');
