@@ -33,7 +33,7 @@ body.vlt #vlt-bar{display:flex}
 #vlt-flood{position:absolute;left:0;right:0;bottom:0;height:0;pointer-events:none;z-index:2;transition:height .6s linear,opacity .6s;background:linear-gradient(#5fd8b400,#1a6a5c38 26px,#06302ab0);border-top:2px solid #9ff0d455}
 #vlt-dark{position:absolute;inset:0;pointer-events:none;z-index:1;display:none;background:radial-gradient(circle at 50% 50%,#0000 34%,#020807b8 74%,#010403ee)}
 body.vlt #vlt-dark{display:block}
-#vlt-note{position:absolute;left:0;right:0;top:27%;z-index:3;padding:8px 48px;text-align:center;pointer-events:none;display:none;background:linear-gradient(90deg,#0000,#04201cee 16%,#04201cee 84%,#0000);font:700 17px/1.3 Cinzel,serif;color:#bff5e2;text-shadow:0 2px 3px #000}
+#vlt-note{position:absolute;left:50px;right:50px;top:max(27%,170px);z-index:3;padding:8px 10px;text-align:center;pointer-events:none;display:none;background:linear-gradient(90deg,#0000,#04201cee 16%,#04201cee 84%,#0000);font:700 17px/1.3 Cinzel,serif;color:#bff5e2;text-shadow:0 2px 3px #000}
 `;
 
 const clock = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
