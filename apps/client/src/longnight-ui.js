@@ -40,7 +40,7 @@ body.vigil #vig-dark{opacity:1}
 @media(max-width:420px){#vig-top{width:184px}#vig-bar button{min-width:52px}}
 `;
 
-export function createLongNightUI({ THREE, net, view, esc, icon, stoneMap, fire, light, figureOf, myId, onEnter, onLeave }) {
+export function createLongNightUI({ THREE, net, view, esc, icon, stoneMap, fire, light, figureOf, myId, lieYaw, onEnter, onLeave }) {
   const make = (parent, tag, id, cls = '') => {
     const el = document.createElement(tag);
     if (id) el.id = id;
@@ -146,7 +146,10 @@ export function createLongNightUI({ THREE, net, view, esc, icon, stoneMap, fire,
 
   function lie(id, down) {
     const g = figureOf(id);
-    if (g) g.rotation.x = down ? -1.45 : 0;
+    if (!g) return;
+    g.rotation.x = down ? -1.5 : 0;
+    // across the screen, or from above a fallen friend looks the same as a standing one
+    if (down) { g.rotation.y = lieYaw(); g.position.y += 0.18; }
   }
   function leave() {
     if (!state) return;

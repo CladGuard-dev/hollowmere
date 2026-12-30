@@ -1974,7 +1974,7 @@ const cru=createCrucibleUI({THREE,scene,net:NET,view:document.getElementById('vi
   onEnter:()=>{closeDlg();closeCtx();sheet.classList.remove('open');P.act=null;pendingPick=null;gearKey='';updateGear();SFX.wildIn()},onLeave:()=>{P.act=null;P.path=[];gearKey='';updateGear();render()}});
 cruRef=cru;
 let vigCam=null;
-const vig=createLongNightUI({THREE,net:NET,stoneMap:stoneTex,view:document.getElementById('view'),esc,icon:k=>{ensureItem(k);return icon(k)},myId:()=>myId,figureOf:i=>i===myId?pl.g:remotes.get(i)?.f.g,
+const vig=createLongNightUI({THREE,net:NET,stoneMap:stoneTex,view:document.getElementById('view'),esc,icon:k=>{ensureItem(k);return icon(k)},myId:()=>myId,figureOf:i=>i===myId?pl.g:remotes.get(i)?.f.g,lieYaw:()=>yaw+Math.PI/2,
   fire:(g,u)=>hearthFire(g,u,1,1),light:(x,y,z)=>BUILD?.emitters.push([x,y,z,.5]),
   /* the chapel is longer east to west than north to south, so a tall screen looks along it; your own view comes back after */
   onEnter:()=>{closeDlg();closeCtx();sheet.classList.remove('open');P.act=null;pendingPick=null;gearKey='';updateGear();vigCam=[yaw,pitch,dist];const tall=innerHeight>innerWidth;yaw=tall?Math.PI/2:0;pitch=1.02;dist=tall?17:14},
