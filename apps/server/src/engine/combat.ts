@@ -823,7 +823,8 @@ export class Combat {
     if (!p.path.length) this.gp.stopSkilling(p.id);
     // Fight back automatically if the player is idle.
     const f = this.fighters.get(p.id);
-    if (f && f.target === null && !p.path.length) {
+    // not while drawing a teleport: swinging back would break it, when only a blow that lands should
+    if (f && f.target === null && !p.path.length && !this.gp.pvp.channelling(p.id)) {
       f.target = attackerId;
       this.gp.cancelAction(p.id);
     }

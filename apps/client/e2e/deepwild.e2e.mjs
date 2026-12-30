@@ -59,8 +59,8 @@ try {
     sql("delete from character_deeds where deed = 'E00'");
     const ch = Number(sql(`select id from characters where name='${u.name}'`));
     sql(`insert into renown_gate_passes(account_id) select account_id from characters where id=${ch} on conflict do nothing`);
-    sql(`update characters set x=${START[who][0]}, y=${START[who][1]}, hitpoints=${who === 'A' ? 99 : 40} where id=${ch}`);
-    for (const skill of ['attack', 'strength', 'defence', 'hitpoints']) sql(`insert into character_skills(character_id,skill,xp) values (${ch},'${skill}',${xpForLevel(who === 'B' && skill === 'defence' ? 80 : 99)}) on conflict (character_id,skill) do update set xp=excluded.xp`);
+    sql(`update characters set x=${START[who][0]}, y=${START[who][1]}, hitpoints=${who === 'A' ? 99 : 80} where id=${ch}`);
+    for (const skill of ['attack', 'strength', 'defence', 'hitpoints']) sql(`insert into character_skills(character_id,skill,xp) values (${ch},'${skill}',${xpForLevel(who === 'B' && skill === 'defence' ? 1 : 99)}) on conflict (character_id,skill) do update set xp=excluded.xp`);
     sql(`delete from item_slots where character_id=${ch}`);
     const inv = who === 'A' ? ['gallows_ward', 'pike'] : ['hearthstone', 'pike', 'pike', 'tin_mace', 'tin_arrows', 'tin_bolts'];
     const worn = who === 'A' ? [[0, 'bonespine_whip']] : [[2, 'leather_reinforced_body'], [3, 'leather_heavy_chaps'], [5, 'leather_heavy_boots']];
@@ -94,12 +94,24 @@ try {
   await sleep(4000);
   await shot('A', '1_ring'); await shot('B', '1_ring');
 
-  // the spell and the blow go together: a picture takes longer than the draw does
-  await b.evaluate(() => globalThis.HOLLOWMERE_NET.item(globalThis.HOLLOWMERE_DEBUG.slot('hearthstone'), 'eat'));
+  // Spine Lash on the first blow that lands: tried again while there is energy, since a blow can miss
+  for (let i = 0; i < 2; i++) {
+    await a.evaluate((t) => { globalThis.HOLLOWMERE_NET.special(); globalThis.HOLLOWMERE_NET.attack(t); }, bid);
+    if (await a.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.snares().some((s) => s.kind === 'slow'), null, { polling: 50, timeout: 8_000 }).then(() => true, () => false)) break;
+  }
+  check(await a.evaluate(() => globalThis.HOLLOWMERE_DEBUG.snares().some((s) => s.kind === 'slow')), 'Spine Lash slows B, and A sees it');
+  await Promise.all([shot('A', '2_slow'), shot('B', '2_slow')]);
+  // hold off and let B eat: slow pictures would otherwise be the death of them
+  await a.evaluate(() => { const [x, y] = globalThis.HOLLOWMERE_DEBUG.pos(); globalThis.HOLLOWMERE_NET.move(x, y, false); });
+  for (let i = 0; i < 2; i++) { await b.evaluate(() => globalThis.HOLLOWMERE_NET.item(globalThis.HOLLOWMERE_DEBUG.slot('pike'), 'eat')); await sleep(2500); }
+  // already under the whip when they draw the spell (a miss does not break it, so one swing would be a coin toss)
   await a.evaluate((t) => globalThis.HOLLOWMERE_NET.attack(t), bid);
+  await sleep(1500);
+  await b.evaluate(() => globalThis.HOLLOWMERE_NET.item(globalThis.HOLLOWMERE_DEBUG.slot('hearthstone'), 'eat'));
   await shot('B', '2_teleport');
   await sleep(5000);
-  check(await b.evaluate(() => globalThis.HOLLOWMERE_DEBUG.pos()[1] < globalThis.HOLLOWMERE_DEBUG.deepwildY() && globalThis.HOLLOWMERE_DEBUG.slot('hearthstone') >= 0), 'the blow broke the teleport: B is still there with the stone');
+  // the stone cannot be traded, so it is still theirs if they fell: gone only if the spell got through
+  check(await b.evaluate(() => globalThis.HOLLOWMERE_DEBUG.slot('hearthstone') >= 0), 'the blows broke the teleport: the stone is unspent');
   await shot('A', '3_fight'); await shot('B', '3_fight');
   await a.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.slot('spoil_key') >= 0 || globalThis.HOLLOWMERE_DEBUG.inv().some((s) => s.startsWith('spoil_key')), null, { polling: 500, timeout: 200_000 });
   check(true, 'B fell and A holds a Spoil Key');

@@ -35,6 +35,7 @@ const CSS = `
 #dwring .past path{stroke:#8a4a22}#dwring .past text{fill:#d8a070}
 #dwring .here path{stroke:#ff8a2a;filter:drop-shadow(0 0 3px #ff6a10)}
 #dwring .here circle{fill:#ff8a2a;stroke:#ffe0a0}#dwring .here text{fill:#1a0c04}
+body.deepwild #compass{right:150px}
 #dwbadge em{display:block;font-style:normal;color:#d8c8a8;font-size:11.5px}
 #dwbadge em.skulled{color:#ffb24a}#dwbadge em.red{color:#ff5a44}
 #dwgrip{pointer-events:auto;position:absolute;right:10px;top:250px;display:none;min-width:110px;min-height:44px;padding:4px 10px;border-radius:8px;z-index:3;
@@ -82,7 +83,7 @@ const CSS = `
 #dwwarn button{flex:1;min-height:48px;border-radius:9px;font:700 16px Cinzel,serif}
 #dw-back{background:linear-gradient(#3b4438,#262d24);border:1px solid #6f7d66;color:#e6eadc}
 #dw-enter{background:linear-gradient(#7a2416,#4a130c);border:1px solid #c0503a;color:#ffe7dc}
-@media(max-width:820px){#dwbadge{top:96px;right:auto;left:10px}#dwring{width:118px;height:118px}#dwgrip{top:172px;right:auto;left:10px}#dwchan{left:40%;width:180px}}
+@media(max-width:820px){#dwbadge{top:96px;right:auto;left:10px}#dwring{width:118px;height:118px}#dwgrip{top:172px;right:auto;left:10px}#dwchan{left:40%;width:180px}body.deepwild #compass{right:126px}}
 @media(max-height:520px){#dwwarn .card{width:min(520px,100%);padding:8px 14px 10px;font-size:13px}#dwwarn svg{display:none}#dwwarn h2{font-size:16px;margin-bottom:6px}
 #dwwarn ul{margin-bottom:4px}#dwwarn li{margin:2px 0}#dwwarn label{min-height:32px}#dwwarn button{min-height:40px}}
 `;
@@ -103,7 +104,8 @@ export function makeDeepwildUI(view, { grip = () => {} } = {}) {
     <ul><li>Other players may attack you here. The further north, the wider the gap in levels.</li>
     <li>If a player brings you down you keep only your <b>three most valuable things</b>. Everything else, <b>worn or carried</b>, is theirs.</li>
     <li>Strike first and you are Blood-marked: you keep nothing you do not grip.</li>
-    <li>From the Ruins inward a teleport takes a moment, and a blow breaks it.</li></ul>
+    <li>From the Ruins inward a teleport takes a moment, and a blow breaks it.</li>
+    <li>Until you hold a trade pass (10 Renown), no player can touch you, nor you them.</li></ul>
     <label><input type="checkbox" id="dw-never">Don't warn me again</label>
     <div class="btns"><button id="dw-back">Turn back</button><button id="dw-enter">Enter</button></div></div>`);
   const ring = add(view, 'div', 'dwring', RING);
@@ -148,7 +150,7 @@ export function makeDeepwildUI(view, { grip = () => {} } = {}) {
       shown = null;
       if (s.channelS && !was) { chan.style.setProperty('--s', `${s.channelS}s`); replay(chan, 'on'); }
       if (!s.channelS) chan.classList.remove('on');
-      hold.classList.toggle('on', s.tier > 0);
+      hold.classList.toggle('on', s.tier > 0 && !s.safe);
       hold.classList.toggle('held', s.grip);
       hold.querySelector('span').textContent = s.grip ? 'Death Grip held' : 'Death Grip';
       hold.style.setProperty('--g', `${s.grit}%`);
@@ -158,7 +160,7 @@ export function makeDeepwildUI(view, { grip = () => {} } = {}) {
     /** Keeps the badge and ring current; cheap enough to call every frame. */
     badge(level, combat) {
       const mark = pk?.skull ?? 'NONE';
-      const key = `${level}:${combat}:${pk?.multi}:${mark}:${pk?.skullS}:${pk?.hot}`;
+      const key = `${level}:${combat}:${pk?.safe}:${pk?.multi}:${mark}:${pk?.skullS}:${pk?.hot}`;
       if (key === shown) return;
       shown = key;
       const r = deepwildRange(combat, level);
@@ -170,10 +172,10 @@ export function makeDeepwildUI(view, { grip = () => {} } = {}) {
       const multi = !!pk?.multi, ground = multi ? 'Open war' : 'Duel ground';
       badge.querySelector('svg').outerHTML = !r ? SKULL : multi ? MULTI : SINGLE;
       title.textContent = r ? TIER_NAMES[tier] : 'Marked';
-      range.textContent = r ? (tier === 5 ? 'Any level' : `Lv ${r.min}-${r.max}`) : '';
+      range.textContent = r && !pk?.safe ? (tier === 5 ? 'Any level' : `Lv ${r.min}-${r.max}`) : '';
       let note2 = badge.querySelector('em');
       if (!note2) { note2 = document.createElement('em'); badge.querySelector('div').appendChild(note2); }
-      note2.textContent = [r ? ground : '', marked].filter(Boolean).join(' · ');
+      note2.textContent = [r ? (pk?.safe ? 'No player fights' : ground) : '', marked].filter(Boolean).join(' · ');
       note2.className = mark === 'RED_SKULLED' ? 'red' : mark === 'SKULLED' ? 'skulled' : '';
       badge.classList.toggle('d2', tier === 3);
       badge.classList.toggle('d3', tier > 3);

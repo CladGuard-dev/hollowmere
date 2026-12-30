@@ -330,9 +330,14 @@ const NOWARN='hm_deepwild_nowarn';
 const gate=makeGate({deepwildY:WG.deepwildY,store:{get:()=>{try{return localStorage.getItem(NOWARN)==='1'}catch(e){return false}},set:()=>{try{localStorage.setItem(NOWARN,'1')}catch(e){}}}});
 const dwui=makeDeepwildUI(document.getElementById('view'),{grip:on=>NET.deepwild({grip:on})});
 /* what the server says of this player in the Deepwild, and the marks worn by those in view */
-let dwState=null;const skulls=new Map(),STREAMER='hm_streamer';
+let dwState=null;const skulls=new Map(),guarded=new Set(),snares=new Map(),STREAMER='hm_streamer';
 let streamer=false;try{streamer=localStorage.getItem(STREAMER)==='1'}catch(e){}
 function drawSkull(x,y,state){const red=state==='RED_SKULLED',c=red?'#ff4a34':'#ffb24a';og.save();og.translate(x,y);og.shadowColor=red?'#ff2010':'#ff8a10';og.shadowBlur=12;og.fillStyle=c;og.beginPath();og.arc(0,-2,8,Math.PI*.8,Math.PI*2.2);og.lineTo(4,7);og.lineTo(-4,7);og.closePath();og.fill();og.shadowBlur=0;og.fillStyle='#160a04';for(const s of[-3.2,3.2]){og.beginPath();og.arc(s,-1,2.2,0,7);og.fill()}og.fillRect(-.7,2,1.4,2.5);og.fillRect(-2.6,5,1,2);og.fillRect(1.6,5,1,2);og.restore()}
+/* a root, slow or heavy blow taken from another player: a ring at the feet and a word over the head */
+const SNARE={root:['ROOTED','#7ee06a'],slow:['SLOWED','#7ec8ff'],stagger:['REELING','#ffb24a']};
+function drawSnare(id,x,y,head){const s=snares.get(id);if(!s)return;const left=s.until-performance.now();if(left<=0){snares.delete(id);return}const[word,c]=SNARE[s.kind],f=proj(x+.5,gh(x,y)+.08,y+.5);og.save();og.strokeStyle=c;og.shadowColor=c;og.shadowBlur=10;og.lineWidth=2.5;
+  if(f){og.beginPath();og.ellipse(f[0],f[1],24,10,0,0,7);og.stroke();for(let k=0;k<8;k++){const a=k*Math.PI/4,cx=f[0]+Math.cos(a)*24,cy=f[1]+Math.sin(a)*10;og.beginPath();og.moveTo(cx,cy);og.lineTo(cx+Math.cos(a)*3,cy-(s.kind==='root'?13:7));og.stroke()}}
+  og.shadowBlur=0;og.font='800 12px Manrope,system-ui';og.textAlign='center';og.lineWidth=3.5;og.strokeStyle='#120804';const t=`${word} ${Math.ceil(left/1000)}s`;og.strokeText(t,head[0],head[1]-34);og.fillStyle=c;og.fillText(t,head[0],head[1]-34);og.restore()}
 let crossing=null,lineY0=null; /* what to carry on with on Enter; the row last looked at */
 const recently=(t,ms)=>t!==undefined&&performance.now()-t<ms;
 const threatened=()=>recently(P.threatT,8000)||recently(P.hitT||undefined,8000)||(P.act?.type==='fight'&&!P.act.m.dead)||mons.some(m=>m.ag&&!m.dead&&!m.srv);
@@ -1085,7 +1090,7 @@ function setPin(p,show){if(p?.warden)wardPin=p;else deedPin=p;
   for(const[b,at]of[[beacon,deedPin],[wardBeacon,wardPin]]){b.visible=!!at;if(at)b.position.set(at.x+.5,gh(at.x,at.y),at.y+.5)}
   if(!p){const left=deedPin||wardPin;return left?worldMap.mark(left.x,left.y,left.label):worldMap.clear()}
   if(show){document.querySelector('#tabs [data-t=map]').click();worldMap.show(p.x,p.y,p.label)}else worldMap.mark(p.x,p.y,p.label)}
-const worldMap=makeWorldMap({url:mapUrl,world:WG,where:()=>[P.x+.5,P.y+.5],target:()=>storyTgt});
+const worldMap=makeWorldMap({url:mapUrl,world:WG,where:()=>[P.x+.5,P.y+.5],target:()=>storyTgt,hidden:()=>streamer&&!!S.danger});
 function mountMap(){if($('wmap'))worldMap.mount($('wmap'),{in:$('mzi'),out:$('mzo'),me:$('mme')})}
 const bigMap=makeBigMap({map:worldMap,small:mountMap});
 function openWren(){dialog(`<h2>Wren the Guide</h2><p>${TIPS[tip++%TIPS.length]}</p><div class="row"><button id="mt">Another tip</button></div>`,()=>{$('mt').onclick=openWren})}
@@ -2260,7 +2265,7 @@ function openCreate(){const d={...(myLook||(NET.online?DEFLOOK:(S.look||DEFLOOK)
   },false,true)}
 function openCreate2(d){const keep=myLook;myLook=d;openCreate();myLook=keep}
 function remoteAdd(id,name,x,y,lk,cl){if(remotes.has(id))return;const f=figure(lk?lookToFig(lk):{tunic:RLOOK[id%RLOOK.length],hair:[0x3a2416,0x1a1410,0xb08a50,0x6a4a2a][id%4],legs:0x3b3328,skin:[0xe0b090,0xc98d6c,0x9a6a48,0xf0c8a8][id%4]});scene.add(f.g);f.detail='lite';f.dress({});const r={id,name,x,y,px:x,py:y,f,rot:0,look:lk||null,clvl:cl||3,eq:null,wanderer:isWandererId(id)};f.g.userData.rp=r;remotes.set(id,r)}
-function remoteGone(id){skulls.delete(id);const r=remotes.get(id);if(r){emotes.stop(id);works.drop(id);beasts.gone(id);scene.remove(r.f.g);r.f.release();remotes.delete(id)}}
+function remoteGone(id){skulls.delete(id);guarded.delete(id);snares.delete(id);const r=remotes.get(id);if(r){emotes.stop(id);works.drop(id);beasts.gone(id);scene.remove(r.f.g);r.f.release();remotes.delete(id)}}
 /* The wanderers in view: drawn as other players are, but told of apart, so that they are never taken for one */
 function wanderTick(t){for(const[i,n,x,y,lk,cl]of t.add){remoteAdd(i,n,x,y,lk,cl)}for(const[i,x,y]of t.ents){const r=remotes.get(i);if(r){r.px=r.x;r.py=r.y;r.x=x;r.y=y}}for(const i of t.gone)remoteGone(i)}
 function setBubble(from,text){const until=performance.now()+Math.min(7000,2400+text.length*55);if(myName&&from===myName){myBubble={text,until};return}for(const r of remotes.values())if(r.name===from){r.bubble={text,until};return}}
@@ -2439,11 +2444,11 @@ function whipStrike(fromId,toKind,toId){
   if(Math.hypot(a.x-P.x,a.y-P.y)<14)SFX.crack(land/1000);
   if((kind==='riftfang'||kind==='stormrune')&&Q!==QT.low&&!calmQuery?.matches)spells.hit('sweep_'+kind,hitPoint(a,b,_hit),performance.now()+land-70,Math.atan2(b.x-a.x,b.y-a.y))}
 /* A whip's special, let loose as the lash arrives. */
-function whipSpecial({kind,by,npc,also}){
-  const a=shotPos(1,by),b=shotPos(0,npc);if(!a||!b)return;
+function whipSpecial({kind,by,npc,also,player}){
+  const at=player?1:0,a=shotPos(1,by),b=shotPos(at,npc);if(!a||!b)return;
   const chest=(p,h)=>new THREE.Vector3(p.x+.5,gh(p.x,p.y)+h,p.y+.5);
   whipFx.play(kind,chest(a,1.1),chest(b,b.h+.25),also.map(sid=>shotPos(0,sid)).filter(Boolean).map(o=>chest(o,o.h+.2)),
-    performance.now()+strikeTiming(1,by,0,npc).land-90,Q===QT.low||!!calmQuery?.matches)}
+    performance.now()+strikeTiming(1,by,at,npc).land-90,Q===QT.low||!!calmQuery?.matches)}
 function strikeTiming(fromKind,fromId,toKind,toId){
   const a=shotPos(fromKind,fromId),b=shotPos(toKind,toId);
   if(fromKind!==1){const m=srvMons.get(fromId),d=m&&GD.npcs.find(n=>(SRVK[n.key]||n.key)===m.k),style=d?.attackStyle||'melee';
@@ -2808,8 +2813,8 @@ function overlayRest(now,ex,ey,py){
     if(wanderer){const x=p[0]-nw/2,tw=og.measureText(title).width;og.textAlign='left';og.strokeText(title+name,x,p[1]);og.fillStyle='#c2a878';og.fillText(title,x,p[1]);og.fillStyle='#a3b878';og.fillText(name,x+tw,p[1]);og.textAlign='center'}
     else{og.fillStyle=foe?'#ffd2c8':'#eaf6ff';drawName(og,p[0],p[1],name,staff)}
     og.font='700 10px Manrope,system-ui';const lt=`Level ${lvl}`;og.strokeText(lt,p[0],p[1]+12);og.fillStyle=foe?'#ff8a72':'#ffd24a';og.fillText(lt,p[0],p[1]+12);og.font='700 12px Manrope,system-ui'};
-  for(const r of remotes.values()){const rx=r.rx??r.x,ry=r.ry??r.y;if(Math.abs(rx-ex)+Math.abs(ry-ey)>40)continue;const p=proj(rx+.5,gh(rx,ry)+2.15+(beasts.mounted(r.id)?.35:0),ry+.5);if(!p)continue;plate(p,r.name,r.clvl??3,attackable(r),r.staff,r.wanderer);if(skulls.has(r.id))drawSkull(p[0],p[1]-20,skulls.get(r.id));if(r.bubble){if(now<r.bubble.until)drawBubble([p[0],p[1]-14],r.bubble.text);else r.bubble=null}}
-  if(myName){const p=proj(ex+.5,py+2.15+(beasts.mounted(myId)?.35:0),ey+.5);if(p){plate(p,myName,cmb(),false,NET.online?myRole:null);if(dwState&&dwState.skull!=='NONE')drawSkull(p[0],p[1]-20,dwState.skull)}}
+  for(const r of remotes.values()){const rx=r.rx??r.x,ry=r.ry??r.y;if(Math.abs(rx-ex)+Math.abs(ry-ey)>40)continue;const p=proj(rx+.5,gh(rx,ry)+2.15+(beasts.mounted(r.id)?.35:0),ry+.5);if(!p)continue;plate(p,r.name,r.clvl??3,attackable(r),r.staff,r.wanderer);if(skulls.has(r.id))drawSkull(p[0],p[1]-20,skulls.get(r.id));drawSnare(r.id,rx,ry,p);if(r.bubble){if(now<r.bubble.until)drawBubble([p[0],p[1]-14],r.bubble.text);else r.bubble=null}}
+  if(myName){const p=proj(ex+.5,py+2.15+(beasts.mounted(myId)?.35:0),ey+.5);if(p){plate(p,myName,cmb(),false,NET.online?myRole:null);if(dwState&&dwState.skull!=='NONE')drawSkull(p[0],p[1]-20,dwState.skull);drawSnare(myId,ex,ey,p)}}
   if(myBubble){if(now<myBubble.until){const p=proj(ex+.5,py+2.35,ey+.5);if(p)drawBubble(p,myBubble.text)}else myBubble=null}
   og.font='600 12px Manrope,system-ui';
   for(const s of sentries.list()){if(cheb(s.x,s.y,P.x,P.y)>9)continue;const p=proj(s.x+.5,gh(s.x,s.y)+2,s.y+.5);if(!p)continue;const w=og.measureText('Sentry').width+14;[p[0],p[1]]=keepClear(p,w);og.fillStyle='rgba(10,12,18,.62)';og.beginPath();og.roundRect(p[0]-w/2,p[1]-10,w,20,10);og.fill();og.fillStyle='#f3e7c8';og.fillText('Sentry',p[0],p[1]+1)}
@@ -2853,7 +2858,7 @@ function guide(now){let t=aims()[0];
 function drawMini(){needle.style.transform=`rotate(${yaw}rad)`;mg.clearRect(0,0,80,80);mg.save();mg.beginPath();mg.arc(40,40,40,0,7);mg.clip();mg.translate(40,40);mg.rotate(yaw);mg.scale(2,2);mg.translate(-P.x-.5,-P.y-.5);mg.imageSmoothingEnabled=false;
   if(streamer&&S.danger){mg.restore();mg.fillStyle='#14100e';mg.beginPath();mg.arc(40,40,40,0,7);mg.fill();mg.fillStyle='#c8b890';mg.font='700 9px Manrope,system-ui';mg.textAlign='center';mg.fillText('Map hidden',40,37);mg.fillText('(streaming)',40,49);return}
   if(Math.abs(P.x-miniX-MW/2)>32||Math.abs(P.y-miniY-MW/2)>32)paintMini();mg.drawImage(base,miniX,miniY);
-  if(S.danger){const sites=pvpSites(world);mg.fillStyle='#7ee0c8';for(const s of sites.shrines)mg.fillRect(s.x-1,s.y-1,3,3);mg.strokeStyle='#ff9a2a';mg.lineWidth=.6;for(const s of sites.ruins)if(s.name===dwState?.hot){mg.beginPath();mg.arc(s.x+.5,s.y+.5,s.r,0,7);mg.stroke()}}
+  if(S.danger){const sites=pvpSites(world);mg.fillStyle='#7ee0c8';for(const s of sites.shrines)mg.fillRect(s.x-1,s.y-1,3,3);mg.strokeStyle='#ff9a2a';mg.lineWidth=.6;for(const s of sites.ruins)if(s.name===dwState?.hot){mg.beginPath();mg.arc(s.x+.5,s.y+.5,s.r,0,7);mg.stroke()}const v=dwState?.vein;if(v&&v[0]){mg.strokeStyle='#c07cff';mg.lineWidth=.8;mg.beginPath();mg.moveTo(v[0],v[1]-6);mg.lineTo(v[0]+6,v[1]);mg.lineTo(v[0],v[1]+6);mg.lineTo(v[0]-6,v[1]);mg.closePath();mg.stroke()}}
   if(P.y<WG.deepwildY+40){mg.strokeStyle='#c2452e';mg.lineWidth=.7;mg.beginPath();mg.moveTo(P.x-40,WG.deepwildY);mg.lineTo(P.x+40,WG.deepwildY);mg.stroke()}
   /* a dark-edged diamond: a red speck on grass or road is all but invisible to the colour-blind */mg.fillStyle='#ff6a5c';mg.strokeStyle='#140604';mg.lineWidth=.6;for(const m of mons)if(!m.dead&&m.ag){mg.beginPath();mg.moveTo(m.x+.5,m.y-.6);mg.lineTo(m.x+1.6,m.y+.5);mg.lineTo(m.x+.5,m.y+1.6);mg.lineTo(m.x-.6,m.y+.5);mg.closePath();mg.stroke();mg.fill()}mg.fillStyle='#ffd866';for(const n of npcList)mg.fillRect(n.i%W,(n.i/W)|0,1,1);if(storyTgt){mg.fillStyle='#ffb020';mg.beginPath();mg.arc(storyTgt[0]+.5,storyTgt[1]+.5,1.6,0,7);mg.fill()}for(const[at,colour]of[[deedPin,'#8fd3ff'],[wardPin,'#ff9a5a']])if(at){mg.fillStyle=colour;mg.beginPath();mg.arc(at.x+.5,at.y+.5,2,0,7);mg.fill()}mg.restore();
   /* what is off the little map gets a chevron on its rim, pointing the way */
@@ -3020,6 +3025,7 @@ function debugFigure(name){const r=name?[...remotes.values()].find(r=>r.name===n
 const debugFlights=()=>[...projectiles.map(p=>({look:p.look,spell:false,t0:p.t0,dur:p.dur,from:p.from.toArray(),to:p.to.toArray(),pos:p.g.position.toArray(),who:p.who})),
   ...spells.slots.filter(s=>s.live).map(s=>({look:s.el,spell:true,t0:s.t0,dur:s.dur,from:s.from.toArray(),to:s.to.toArray(),pos:s.g.position.toArray(),bursting:s.burst.visible,who:s.who}))];
 globalThis.HOLLOWMERE_DEBUG={
+  snares:()=>[...snares].map(([id,s])=>({id,kind:s.kind})),
   /* what a press at a point on the page would act on, without acting; and points on the surface of every figure drawn, for measuring missed clicks */
   pickAt:(x,y)=>{const t=tap(x,y,false,true);return t?t.m?'m'+t.m.srv:t.rp?'p'+t.rp.id:t.o?'o:'+t.o.t:t.item?'item':'walk':'none'},
   aim(n=12,all){const out=[],r=cv.getBoundingClientRect(),v=new THREE.Vector3();
@@ -3269,7 +3275,7 @@ let offGid=-1;
 function dropOffline(i){const s=S.inv[i];if(!s)return;SFX.drop();S.inv[i]=null;dirty=true;const gid=offGid--;keptIds.add(gid);groundAdd(gid,s.id,s.n,P.x,P.y);const g=grounds.get(gid);if(g)g.goneAt=performance.now()+90000;msg(`You drop the ${I[s.id].n.toLowerCase()}.`)}
 const MODEN={wayfarer:'Wayfarer',lone_hearth:'Lone Hearth',emberbound:'Emberbound'};
 /* may they and you fight, standing where you both are? (the server decides; this mirrors its rule) */
-function attackable(r){return deepwildCanFight(cmb(),S.danger?S.deepLevel:0,r.clvl??3,deepwildLevel(world,r.x,r.y))}
+function attackable(r){return !dwState?.safe&&!guarded.has(r.id)&&deepwildCanFight(cmb(),S.danger?S.deepLevel:0,r.clvl??3,deepwildLevel(world,r.x,r.y))}
 function inspect(r){
   const held=heldBy(r.eq||[]),rows=EQ8.map((sl,i)=>{const k=r.eq?.[i];if(i===6&&held)return`<div class="li held"><img src="${icon(r.eq[0])}" alt=""><span>${eqName(i)}</span><b class="muted">${esc(held.short)}</b></div>`;return k?`<div class="li"><img src="${icon(k)}" alt=""><span>${eqName(i)}</span><b>${esc(ensureItem(k).n)}</b></div>`:''}).join('');
   const risk=attackable(r)?'<p style="color:#ff8a72"><b>Can attack you, and you them.</b></p>':S.danger&&deepwildLevel(world,r.x,r.y)?'<p class="muted">Too far from your combat level to fight here.</p>':'';
@@ -3299,7 +3305,8 @@ function onGame(p){
   if(p.t==='sanctum'){const before=new Set(sanctLit);sanctLit.clear();for(const i of p.lit)sanctLit.add(i);for(const i of new Set([...before,...sanctLit])){const g=objMesh.get(i);if(g?.userData.ward)for(const f of g.userData.ward)f.visible=sanctLit.has(i)}return}
   if(p.t==='spec'){specUI.set(p);return}
   if(p.t==='dw'){dwState=p;dwui.state(p);return}
-  if(p.t==='skull'){if(p.state==='NONE')skulls.delete(p.id);else skulls.set(p.id,p.state);return}
+  if(p.t==='skull'){if(p.state==='NONE')skulls.delete(p.id);else skulls.set(p.id,p.state);if(p.safe)guarded.add(p.id);else guarded.delete(p.id);return}
+  if(p.t==='snare'){if(p.kind==='free')snares.delete(p.id);else snares.set(p.id,{kind:p.kind,until:performance.now()+p.ms});return}
   if(p.t==='dwcall'){if(streamer&&p.bounty)return;msg(p.text+(p.value==null?'':streamer?' Its worth is hidden.':` Worth about ${p.value.toLocaleString('en-GB')} coins.`),'lv');return}
   if(p.t==='specfx'){whipSpecial(p);return}
   if(p.t==='poise'){const now=performance.now();for(const[sid,left,max,ticks]of p.list){const m=srvMons.get(sid);if(!m)continue;m.poise={left,max,at:now,broken:ticks?now+ticks*600:0};if(ticks){m.cast=null;m.windUntil=0}}return}
@@ -3389,7 +3396,7 @@ function worldOk(w){let done=null;try{done=sessionStorage.getItem('hm_reload')}c
   setTimeout(async()=>{await NET.resume();NET.connect(handlers)},wait*1000);return false}
 let inSession=false;
 const handlers={game:onGame,
-  welcome(w){lostVeil(false);if(!worldOk(w))return;hearthN=0;pendingTend=null;blaze.clear();if(!inSession){inSession=true;msgs.length=0;renderChat()}forgetServerView();revel.reset();fair.reset();magicUI.reset();emotes.reset();beltUI.reset();deedsUI.reset();renownUI.reset();wardenUI.reset();beasts.reset();keptIds.clear();rung.clear();myId=w.playerId;myName=w.name;myRole=w.role||'player';if(tab==='menu')render();watchReports(myRole==='admin'||myRole==='moderator');S.mode=w.mode||'wayfarer';S.danger=false;S.deepLevel=0;dwState=null;skulls.clear();dwui.reset();document.body.classList.remove('deepwild');goOnlineMons();if(w.y<WG.deepwildY)gate.crossed();lineY0=null;if(S.mode!=='wayfarer')msg(`You play as ${S.mode==='lone_hearth'?'a':'an'} ${MODEN[S.mode]}.`,'lv');NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';const ls=$('lsrv');if(ls){ls.className='srv on';ls.querySelector('b').textContent='Online'}msg(`Connected to the Wyrdmere server as ${w.name}.`,'lv');if(w.look){myLook=w.look;setMyFigure(lookToFig(myLook))}else if(!lookAsked){lookAsked=true;askLook=true/* asked once the story state has arrived */}closeLogin()},
+  welcome(w){lostVeil(false);if(!worldOk(w))return;hearthN=0;pendingTend=null;blaze.clear();if(!inSession){inSession=true;msgs.length=0;renderChat()}forgetServerView();revel.reset();fair.reset();magicUI.reset();emotes.reset();beltUI.reset();deedsUI.reset();renownUI.reset();wardenUI.reset();beasts.reset();keptIds.clear();rung.clear();myId=w.playerId;myName=w.name;myRole=w.role||'player';if(tab==='menu')render();watchReports(myRole==='admin'||myRole==='moderator');S.mode=w.mode||'wayfarer';S.danger=false;S.deepLevel=0;dwState=null;skulls.clear();guarded.clear();snares.clear();dwui.reset();document.body.classList.remove('deepwild');goOnlineMons();if(w.y<WG.deepwildY)gate.crossed();lineY0=null;if(S.mode!=='wayfarer')msg(`You play as ${S.mode==='lone_hearth'?'a':'an'} ${MODEN[S.mode]}.`,'lv');NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';const ls=$('lsrv');if(ls){ls.className='srv on';ls.querySelector('b').textContent='Online'}msg(`Connected to the Wyrdmere server as ${w.name}.`,'lv');if(w.look){myLook=w.look;setMyFigure(lookToFig(myLook))}else if(!lookAsked){lookAsked=true;askLook=true/* asked once the story state has arrived */}closeLogin()},
   tick(t){const ox=P.x,oy=P.y;P.x=t.you[0];P.y=t.you[1];S.energy=t.you[2]/100;
     if(P.path.length){const here=id(P.x,P.y),k=P.path.indexOf(here);if(k>=0)P.path=P.path.slice(k+1);else if(P.x!==ox||P.y!==oy){}}
     if(P.x!==ox||P.y!==oy)face(P.x,P.y);

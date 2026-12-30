@@ -273,6 +273,9 @@ export class Pvp {
     this.gp.say(p, 'You begin to draw the spell. Stand still: a blow will break it.');
     return true;
   }
+  channelling(id: number) {
+    return !!this.mine.get(id)?.channel;
+  }
   cancel(id: number, why: string) {
     const m = this.mine.get(id), p = this.engine.players.get(id);
     if (!m?.channel) return;
