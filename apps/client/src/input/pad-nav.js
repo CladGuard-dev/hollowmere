@@ -30,7 +30,8 @@ export function makeFocus() {
     /** Keeps the choice alive while a panel redraws itself under it. */
     keep(root, first) {
       const list = pressables(root);
-      if (home !== root) { home = root; at = 0; mark((first && root.querySelector(first)) || list.find((b) => !SHUTS.test(b.textContent.trim())) || list[0] || null); }
+      if (home !== root || !el) { home = root; at = 0; // or a panel that opened before its contents came
+        mark((first && root.querySelector(first)) || list.find((b) => !SHUTS.test(b.textContent.trim())) || list[0] || null); }
       else if (!el?.isConnected || !seen(el) || !root.contains(el)) mark(list[Math.min(at, list.length - 1)] ?? null);
       at = Math.max(0, list.indexOf(el));
       el?.classList.add('pad-on');

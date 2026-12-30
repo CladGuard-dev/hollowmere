@@ -39,14 +39,19 @@ body.pad-wheeling #view>:not(canvas,#pad,#orbs,#compass,#cru-top){opacity:0;poin
   body.pad-fours :is(#chat,#emoteslots,#emotebtn,#pad-bar){opacity:0;pointer-events:none}
   body[data-input=GAMEPAD] :is(#emotebtn,#emoteslots){margin-bottom:var(--padbar,44px)}
   #pad.small #pad-four{bottom:22px}
-  #pad-satchel .grid{min-height:0}
-  #pad-satchel .say{flex:none}
+  body.cru[data-input=GAMEPAD] #cru-bar{margin-bottom:var(--padbar,44px)}
+  body>#pad-satchel .grid{min-height:0}
+  body>#pad-satchel .say{flex:none}
 }
+/* upright, the folded chat lies the full width: the Crucible's buttons stand on it, not over it */
+@media(max-width:620px){body.cru[data-input=GAMEPAD] #cru-bar{margin-bottom:calc(var(--padbar,44px) + 88px)}}
 @media(max-height:520px){
-  #pad-satchel .bx{padding:8px 16px}
-  #pad-satchel h2{font-size:18px}
-  #pad-satchel nav{margin:5px 0 6px}
-  #pad-satchel .say{margin:6px 0 5px}
+  #pad>#pad-card{top:50%;max-height:calc(100% - 12px);box-sizing:border-box;padding:8px 16px}
+  #pad>#pad-card canvas{width:min(270px,100%,calc(100dvh - 150px))}
+  body>#pad-satchel .bx{padding:8px 16px}
+  body>#pad-satchel h2{font-size:18px}
+  body>#pad-satchel nav{margin:5px 0 6px}
+  body>#pad-satchel .say{margin:6px 0 5px}
 }
 #pad-wheel::before{content:'';position:absolute;inset:-42%;background:radial-gradient(closest-side,#0a0604d8 52%,#0000);z-index:-1}
 #pad-wheel>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
