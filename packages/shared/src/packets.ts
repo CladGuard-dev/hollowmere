@@ -312,7 +312,7 @@ export const ServerPacket = z.discriminatedUnion('t', [
   /** Sexton Morrow's panel. `open` asks the client to show it. */
   z.object({ t: z.literal('vigilcamp'), open: z.boolean().optional(), joined: z.boolean(), company: z.array(z.string()), countdown: z.number().int(), full: z.boolean(), marks: z.number().int(), best: z.number().int(), dawns: z.number().int(), owned: z.array(z.string()) }),
   /** A player in the chapel, as things stand; `on` false when they are back. Seconds are what is left. */
-  z.object({ t: z.literal('vigil'), on: z.boolean(), wave: z.number().int().optional(), lull: z.number().int().optional(), left: z.number().int().optional(),
+  z.object({ t: z.literal('vigil'), on: z.boolean(), dawn: z.boolean().optional(), wave: z.number().int().optional(), lull: z.number().int().optional(), left: z.number().int().optional(),
     hp: z.number().int().optional(), timber: z.number().int().optional(), bow: z.boolean().optional(), specialS: z.number().int().optional(), bandages: z.number().int().optional(), down: z.boolean().optional(), kills: z.number().int().optional(),
     fires: z.array(z.number().int()).optional(), doors: z.array(z.number().int()).optional(), dark: z.number().int().optional(),
     fallen: z.array(z.tuple([z.number().int(), z.string()])).optional(), origin: z.tuple([z.number().int(), z.number().int()]).optional() }),

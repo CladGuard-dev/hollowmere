@@ -1395,7 +1395,7 @@ function easeGloom(){const now=performance.now(),dt=Math.min(.1,(now-gloomAt)/10
 /* drains a sky colour towards a cold grey of the same brightness, then darkens it */
 const chill=(c,k,dim)=>{const l=c.r*.3+c.g*.59+c.b*.11;return c.lerp(_gl.setRGB(l*.86,l*.9,l*1.12),k).multiplyScalar(1-dim)};
 function updateSkyCycle(){
-  const nowMs=Date.now(),clock=((nowMs%DAYMS)+DAYMS)%DAYMS/DAYMS*24,h=vigRef?.on?0:weather.hour(clock);
+  const nowMs=Date.now(),clock=((nowMs%DAYMS)+DAYMS)%DAYMS/DAYMS*24,h=vigRef?.on?vigRef.hour:weather.hour(clock);
   let ki=DAYKEYS.length-2;for(let i=0;i<DAYKEYS.length-1;i++)if(h>=DAYKEYS[i][0]&&h<=DAYKEYS[i+1][0]){ki=i;break}
   const a=DAYKEYS[ki],b=DAYKEYS[ki+1],f=(h-a[0])/Math.max(.0001,b[0]-a[0]),L=i=>a[i]+(b[i]-a[i])*f,night=NIGHT=L(7),exp=L(6);
   const mix=(c,j)=>c.copy(KC[ki][j]).lerp(KC[ki+1][j],f);

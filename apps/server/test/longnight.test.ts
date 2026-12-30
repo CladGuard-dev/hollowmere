@@ -195,6 +195,7 @@ describe('a night alone', () => {
       await run(1);
     }
     await night.settled();
+    expect(a.got.some((x) => x.t === 'vigil' && x.dawn)).toBe(true);
     expect(seen).toBe(LONGNIGHT_WAVES);
     expect(a.last('vigilend')).toMatchObject({ how: 'dawn', waves: LONGNIGHT_WAVES, marks: longNightMarks(8, true, 3) });
     expect(await marksOf(a.characterId)).toBe(29);

@@ -21,6 +21,10 @@ import { SafeKeeping, type Away } from '../minigame/safekeeping.js';
 const ticks = (seconds: number) => Math.round((seconds * 1000) / TICK_MS);
 const CAMP_REACH = 14;
 const COUNTDOWN = ticks(10);
+/** What a blow does to someone holding the chapel alone, against what it does to one of a company. */
+const LONE_SOFTENING = 0.7;
+/** How long the sun takes to come up before a company that held out is sent home. */
+const DAWN = ticks(10);
 const FIRST_LULL = ticks(14), LULL = ticks(16);
 const DARK_GRACE = ticks(20);
 const BURN = 0.3, BURN_LULL = 0.12, LOG_FUEL = 35, LOG_BOARD = 40, START_FUEL = 70;
@@ -85,6 +89,8 @@ export interface Night {
   mobs: Map<number, Mob>;
   /** The wave under way, or the last one seen off; 0 before the first. */
   wave: number; fighting: boolean; nextAt: number;
+  /** Set once the last wave is seen off: when they go home. */
+  dawnAt: number | null;
   coming: { kind: MobKind; door: number }[]; spawnAt: number;
   fires: number[]; doors: number[]; darkAt: number | null;
   /** A company of one is called back once. */
@@ -224,7 +230,7 @@ export class LongNight implements Minigame {
     const going = who.filter((p) => this.engine.players.get(p.id) === p && this.gp.data.has(p.id) && !this.gp.minigames.of(p.id) && this.atCamp(p) && !this.gp.underAttack(p.id));
     if (slot < 0 || !going.length) return;
     const n: Night = {
-      slot, chapel: this.plan.chapels[slot]!, wardens: new Map(), mobs: new Map(), wave: 0, fighting: false, nextAt: this.engine.tick + FIRST_LULL,
+      slot, chapel: this.plan.chapels[slot]!, wardens: new Map(), mobs: new Map(), wave: 0, fighting: false, nextAt: this.engine.tick + FIRST_LULL, dawnAt: null,
       coming: [], spawnAt: 0, fires: LONGNIGHT_FIRES.map(() => START_FUEL), doors: LONGNIGHT_DOORS.map(() => LONGNIGHT_DOOR_MAX), darkAt: null, lamp: going.length === 1, total: going.length, over: false,
     };
     this.nights[slot] = n;
@@ -305,7 +311,7 @@ export class LongNight implements Minigame {
     const n = this.byPlayer.get(p.id), w = n?.wardens.get(p.id);
     if (!n || !w || n.over) return;
     if (pk.t === 'vigil' && pk.a === 'quit') return this.leaveNight(n, w, 'quit');
-    if (w.down) return;
+    if (w.down || n.dawnAt !== null) return;
     if (pk.t === 'attack') {
       const m = n.mobs.get(pk.npcId);
       if (!m) return;
@@ -561,7 +567,9 @@ export class LongNight implements Minigame {
     if (m.wait > 0) return;
     m.wait = s.speed;
     this.swings.push([n, [0, m.id, 1, w.id]]);
-    this.hurt(n, w, this.rand() < 0.75 ? Math.max(1, Math.round(s.hit * (0.5 + this.rand() * 0.5))) : 0);
+    // someone holding it alone has nobody to share the blows with or to raise them, so each lands lighter
+    const soft = n.total === 1 ? LONE_SOFTENING : 1;
+    this.hurt(n, w, this.rand() < 0.75 ? Math.max(1, Math.round(s.hit * soft * (0.5 + this.rand() * 0.5))) : 0);
   }
 
   /* ----- each tick ----- */
@@ -588,6 +596,7 @@ export class LongNight implements Minigame {
     const now = this.engine.tick;
     // still crossing
     if (n.wardens.size < n.total) return;
+    if (n.dawnAt !== null) return void (now >= n.dawnAt && this.end(n, 'dawn'));
     if (!n.fighting) {
       if (now >= n.nextAt) this.callWave(n);
     } else if (n.coming.length && now >= n.spawnAt) {
@@ -643,7 +652,14 @@ export class LongNight implements Minigame {
     }
 
     if (n.fighting && !n.coming.length && !n.mobs.size) {
-      if (n.wave >= LONGNIGHT_WAVES) return this.end(n, 'dawn');
+      if (n.wave >= LONGNIGHT_WAVES) {
+        n.dawnAt = now + DAWN;
+        for (const w of n.wardens.values()) {
+          if (w.down) this.rise(w, 50);
+          this.gp.say(w.p, 'The sky pales over the broken roof. You have held the chapel until dawn.', 'level');
+        }
+        return;
+      }
       n.fighting = false;
       n.nextAt = now + LULL;
       for (const w of n.wardens.values()) {
@@ -684,7 +700,7 @@ export class LongNight implements Minigame {
           w.p.send({ t: 'npcs', add: [], move: [], gone });
         }
         const pk: ServerPacket = {
-          t: 'vigil', on: true, wave: n.wave, lull: n.fighting ? 0 : secs(n.nextAt), left: n.coming.length + n.mobs.size,
+          t: 'vigil', on: true, ...(n.dawnAt === null ? {} : { dawn: true }), wave: n.wave, lull: n.fighting ? 0 : secs(n.nextAt), left: n.coming.length + n.mobs.size,
           hp: w.hp, timber: w.timber, bow: w.bow, specialS: secs(w.specialAt), bandages: w.bandages, down: w.down, kills: w.kills,
           fires: n.fires.map((f) => Math.ceil(f)), doors: n.doors.map((f) => Math.ceil(f)), dark: n.darkAt === null ? 0 : secs(n.darkAt),
           fallen, origin: [n.chapel.wood.x, n.chapel.wood.y],
@@ -702,8 +718,10 @@ export class LongNight implements Minigame {
   }
 
   /** Out of the chapel for good, and on the way home. Safe to call twice. */
-  private leaveNight(n: Night, w: Warden, how: How) {
+  private leaveNight(n: Night, w: Warden, why: How) {
     if (!n.wardens.delete(w.id)) return;
+    // a night that has been held stays held, however they leave it
+    const how: How = n.dawnAt !== null ? 'dawn' : why;
     n.total--;
     const held = how === 'dawn' ? LONGNIGHT_WAVES : Math.max(0, n.fighting ? n.wave - 1 : n.wave);
     const firesLit = n.fires.filter((f) => f > 0).length;

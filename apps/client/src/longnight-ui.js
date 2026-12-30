@@ -81,7 +81,7 @@ export function createLongNightUI({ THREE, net, view, esc, icon, stoneMap, fire,
     const go = (a) => () => net.longNight(a);
     const company = c.company.length ? `<b>Company (${c.company.length} of ${LONGNIGHT_MAX_PLAYERS}):</b> ${c.company.map(esc).join(', ')}` : 'No company is gathering.';
     showCamp(camp, {
-      name: 'The Long Night', sub: [`${esc(LONGNIGHT_NPC.name)}, ${esc(LONGNIGHT_NPC.title)}`],
+      name: 'The Long Night', sub: ['MINIGAME', `${esc(LONGNIGHT_NPC.name)}, ${esc(LONGNIGHT_NPC.title)}`],
       say: 'Hold my chapel until dawn. Feed the fires, board the doors, and do not let the dark have it. I will lend you arms.',
       note: `${company}${c.countdown ? `<br><b>Setting out in ${c.countdown}…</b>` : c.full ? '<br>Every chapel is taken. Wait a little.' : ''}<br>Best: ${c.best} of ${LONGNIGHT_WAVES} waves • Dawns seen: ${c.dawns}`,
       under: 'Your pack, gear, bank and coin are never at risk.',
@@ -99,11 +99,11 @@ export function createLongNightUI({ THREE, net, view, esc, icon, stoneMap, fire,
 
   function drawTop() {
     const s = state;
-    const key = JSON.stringify([s.wave, s.lull, s.left, s.hp, s.timber, s.fires, s.doors, s.kills]);
+    const key = JSON.stringify([s.dawn, s.wave, s.lull, s.left, s.hp, s.timber, s.fires, s.doors, s.kills]);
     if (key === topKey) return;
     topKey = key;
-    const head = s.wave ? LONGNIGHT_HOURS[s.lull ? s.wave : s.wave - 1] : 'Dusk';
-    const sub = s.lull ? `Wave ${s.wave + 1} of ${LONGNIGHT_WAVES} in ${s.lull}s` : `Wave ${s.wave} of ${LONGNIGHT_WAVES} • ${s.left} left`;
+    const head = s.dawn ? 'Dawn' : s.wave ? LONGNIGHT_HOURS[s.lull ? s.wave : s.wave - 1] : 'Dusk';
+    const sub = s.dawn ? 'You have held the chapel' : s.lull ? `Wave ${s.wave + 1} of ${LONGNIGHT_WAVES} in ${s.lull}s` : `Wave ${s.wave} of ${LONGNIGHT_WAVES} • ${s.left} left`;
     const gauge = (kind, n, value, name) => `<button class="g${value <= 25 || (kind === 'door' && performance.now() - struck[n] < 2500) ? ' low' : ''}" data-${kind}="${n}" aria-label="${kind === 'fire' ? 'Feed the' : 'Board the'} ${name}: ${value}"><i style="height:${Math.min(100, value)}%"></i><span>${name}<br>${value}</span></button>`;
     top.innerHTML = `<b>${head}</b><div class="sub">${sub}</div>
       <div class="cru-meter"><i style="width:${(s.hp / LONGNIGHT_HP) * 100}%"></i><em>${s.hp} / ${LONGNIGHT_HP}</em></div>
@@ -144,6 +144,10 @@ export function createLongNightUI({ THREE, net, view, esc, icon, stoneMap, fire,
   bar.addEventListener('pointerdown', press);
   top.addEventListener('pointerdown', press);
 
+  /* the last hour is over: the sky comes up over a few seconds before they are sent home */
+  let dawnAt = 0;
+  const daylight = () => (dawnAt ? Math.min(1, (performance.now() - dawnAt) / 4500) : 0);
+
   function lie(id, down) {
     const g = figureOf(id);
     if (!g) return;
@@ -153,6 +157,8 @@ export function createLongNightUI({ THREE, net, view, esc, icon, stoneMap, fire,
   }
   function leave() {
     if (!state) return;
+    dawnAt = 0;
+    dark.style.opacity = '';
     state = null;
     gear = null;
     barKey = topKey = '';
@@ -315,6 +321,10 @@ export function createLongNightUI({ THREE, net, view, esc, icon, stoneMap, fire,
   }
 
   return {
+    /** The hour the sky shows in the chapel: the dead of night until the dawn comes up. */
+    get hour() {
+      return dawnAt ? 4.6 + daylight() * 3.6 : 0;
+    },
     get on() { return !!state; },
     get state() { return state; },
     get gear() { return state ? gear : null; },
@@ -357,6 +367,8 @@ export function createLongNightUI({ THREE, net, view, esc, icon, stoneMap, fire,
           document.body.classList.add('vigil');
           onEnter();
         }
+        if (!p.dawn) dawnAt = 0;
+        else if (!dawnAt) dawnAt = performance.now();
         drawTop();
         drawBar();
         const down = new Set(p.fallen.map((f) => f[0]));
@@ -377,6 +389,7 @@ export function createLongNightUI({ THREE, net, view, esc, icon, stoneMap, fire,
       /* the dark stands as close as the fires let it */
       const warmth = state.fires.reduce((a, b) => a + b, 0) / (LONGNIGHT_FUEL_MAX * state.fires.length);
       const near = Math.round(18 + warmth * 34);
+      dark.style.opacity = dawnAt ? String(1 - daylight()) : '';
       if (near !== dark.near) {
         dark.near = near;
         dark.style.background = `radial-gradient(circle at 50% 50%,#0000 ${near + 8}%,#06081655 ${near + 30}%,#020308d8 ${near + 62}%)`;
