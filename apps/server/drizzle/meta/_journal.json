@@ -267,6 +267,13 @@
       "when": 1799700900000,
       "tag": "0039_spoil_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1799701100000,
+      "tag": "0041_crucible",
+      "breakpoints": true
     }
   ]
 }

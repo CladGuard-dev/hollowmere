@@ -31,6 +31,11 @@ export const ClientPacket = z.discriminatedUnion('t', [
   /** Which skill melee hits train: attack (accuracy), strength (damage) or defence. */
   /** Arm (or lower) the special attack of the Relicblade in your hands. */
   z.object({ t: z.literal('special'), seq }),
+  /**
+   * The Ashen Crucible. join/leave the skiff; forfeit; loot the container or pile on tile `n`; use a consumable;
+   * swap to weapon `n`; heavy blow, interrupt, or arm the special; buy from the camp stall or mend worn gear.
+   */
+  z.object({ t: z.literal('cru'), seq, a: z.enum(['open', 'join', 'leave', 'forfeit', 'loot', 'use', 'swap', 'heavy', 'interrupt', 'special', 'buy', 'mend']), arg: z.string().max(40).optional(), n: z.number().int().min(0).max(10_000_000).optional() }),
   z.object({ t: z.literal('style'), seq, style: z.enum(['attack', 'strength', 'defence']) }),
   z.object({ t: z.literal('item'), seq, slot: z.number().int().min(0).max(27), action: z.enum(['eat', 'equip', 'drop', 'light']) }),
   /** A Royal Writ in this pack slot: redeem it or send it to someone by name. With shards, make one. */
@@ -287,6 +292,18 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('snare'), id, kind: z.enum(['root', 'slow', 'stagger', 'free']), ms: z.number().int().min(0) }),
   /** A Deepwild call. `bounty` ones and the `value` estimate are what streamer mode hides. */
   z.object({ t: z.literal('dwcall'), text: z.string(), value: z.number().optional(), bounty: z.boolean().optional() }),
+  /** The staging camp panel. `open` asks the client to show it; `match` says whether a crossing is under way. */
+  z.object({ t: z.literal('crucamp'), open: z.boolean().optional(), queued: z.boolean(), count: z.number().int(), min: z.number().int(), early: z.number().int(), max: z.number().int(), countdown: z.number().int(), match: z.boolean(), marks: z.number().int(), owned: z.array(z.string()), tokens: z.number().int() }),
+  /** A player in the Crucible, as they are now; `on` false when they are back. Seconds are what is left. */
+  z.object({ t: z.literal('cru'), on: z.boolean(), state: z.enum(['STAGING', 'DROPPING', 'ACTIVE', 'SHRINKING', 'FINISHED']).optional(), phase: z.number().int().min(1).max(5).optional(), secs: z.number().int().optional(),
+    ring: z.tuple([z.number(), z.number(), z.number()]).optional(), next: z.tuple([z.number(), z.number(), z.number()]).nullable().optional(),
+    alive: z.number().int().optional(), total: z.number().int().optional(), kills: z.number().int().optional(), hp: z.number().int().optional(), energy: z.number().int().optional(), armed: z.boolean().optional(),
+    weapons: z.array(z.tuple([z.string(), z.number().int().nullable()])).optional(), held: z.number().int().optional(), worn: z.array(z.string()).optional(), cons: z.record(z.number().int()).optional(), dips: z.number().int().optional(),
+    outside: z.boolean().optional(), wardS: z.number().int().optional(), heavyS: z.number().int().optional(), breakS: z.number().int().optional(), casting: z.number().int().optional(), warn: z.string().nullable().optional() }),
+  /** What lies in the arena: containers already emptied (by tile) and the packs of the fallen. */
+  z.object({ t: z.literal('crumap'), opened: z.array(z.number().int()), piles: z.array(z.number().int()) }),
+  /** The Chronicle Moment: how a match went for this player. */
+  z.object({ t: z.literal('cruend'), rank: z.number().int(), total: z.number().int(), kills: z.number().int(), damage: z.number().int(), seconds: z.number().int(), weapon: z.string(), marks: z.number().int(), how: z.enum(['victory', 'eliminated', 'forfeit', 'timeout']), by: z.string().nullable() }),
   z.object({ t: z.literal('boosts'), list: z.array(z.tuple([z.string(), z.number().int(), z.number().int()])) }),
 ]);
 export type ServerPacket = z.infer<typeof ServerPacket>;

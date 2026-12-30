@@ -119,6 +119,12 @@ const fair: In<typeof Item>[] = [
   keepsake('festive_flour', 'Festive Flour', 'flour', 'flour', undefined, true),
   keepsake('dried_currants', 'Dried Currants', 'currants', 'currants', undefined, true),
   keepsake('winter_apple', 'Winter Apple', 'apple', 'apple', undefined, true),
+  // Bought with Crucible Marks at the staging camp: for looks only.
+  keepsake('ashen_cloak', 'Ashen Cloak', 'cloak_ashen', 'back', 'back'),
+  keepsake('gloom_cloak', 'Gloomwalker Cloak', 'cloak_gloom', 'back', 'back'),
+  keepsake('ember_cloak', 'Emberfall Cloak', 'cloak_ember', 'back', 'back'),
+  keepsake('ashflame_lantern', 'Ashflame Lantern', 'lantern_ash', 'offhand', 'offhand'),
+  keepsake('gloomfire_lantern', 'Gloomfire Lantern', 'lantern_gloom', 'offhand', 'offhand'),
 ];
 
 

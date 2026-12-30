@@ -73,18 +73,49 @@ export function legs(T, S, w, s, x) {
   plaid(S, [[lx, K + 0.02, 0, 0.056], [lx, K - 0.1, -0.006, 0.064], [lx, K - 0.25, -0.003, 0.047], [lx, K - 0.38, 0, 0.04]], 12);
 }
 
+/* The Crucible's wares (crucible.ts): lanterns that burn another colour, and ragged cloaks, for looks only. */
+const FLAME = { lantern_ash: [0x9ad8a8, 0x2e3030], lantern_gloom: [0x8a48e8, 0x241c28] };
+const CLOAK = {
+  cloak_ashen: { cloth: 0x4c4844, edge: 0x8a847a, mark: 0x1c1a1a },
+  cloak_gloom: { cloth: 0x241834, edge: 0x6a3a8a, mark: 0xa06ad0 },
+  cloak_ember: { cloth: 0x3a100c, edge: 0xb0481c, mark: 0xe0902c },
+};
+
+/** A hooded man's cloak: torn at the hem, with its own mark on the back. */
+function arenaCloak(P, c, x) {
+  const Y = x.CAPE_Y, cols = 8, rows = 5;
+  const at = (i, j, lift = 0) => {
+    const u = i / cols - 0.5, v = j / rows, len = 1.02 - (j === rows ? (i % 2 ? 0.14 : 0) + (i % 3) * 0.03 : 0);
+    return [u * (0.4 + v * 0.34), Y + 0.015 - v * len, -0.17 - v * 0.11 - (i % 2 ? 0.045 : -0.012) * (0.25 + v) + u * u * 0.16 - lift];
+  };
+  const back = (i, j) => { const p = at(i, j); return [p[0], p[1], p[2] + 0.02]; };
+  P.mud = 0.7;
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    const col = j === rows - 1 ? c.edge : tone(c.cloth, i % 2 ? 1.15 : 0.82);
+    P.quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), col, CLOTH);
+    P.quad(back(i, j), back(i + 1, j), back(i + 1, j + 1), back(i, j + 1), tone(c.cloth, 0.55), CLOTH);
+  }
+  const p = at(4, 2, 0.014);
+  P.box(0.11, 0.11, 0.006, p, c.mark, CLOTH, [0, 0, 0.78]);
+  P.box(0.05, 0.05, 0.01, p, c.cloth, CLOTH, [0, 0, 0.78]);
+  P.box(0.018, 0.19, 0.008, p, c.mark, CLOTH);
+  for (let i = 0; i <= 12; i++) { const a = (i / 12 - 0.5) * 3.3; P.lump([Math.sin(a) * 0.19, Y + 0.04 - Math.abs(Math.sin(a)) * 0.03, -Math.cos(a) * 0.14 - 0.012], 0.055, 0.045, 0.055, i % 2 ? c.cloth : tone(c.cloth, 0.75), CLOTH, 0.35, i); }
+}
+
 /** The lantern hangs from the left fist: brass cage, oak cap, and a flame that lights itself. */
 export function shield(P, w, ax, x) {
   const hy = x.SHOULDER_Y - x.ELBOW - 0.3, cx = ax - 0.02, z = 0.07;
-  P.tube([[cx, hy + 0.01, z, 0.006], [cx, hy - 0.06, z, 0.006]], 4, BRASS, PLATE);
+  const [flame, BRASS_] = FLAME[w.kind] ?? [0xd8902c, BRASS];
+  P.tube([[cx, hy + 0.01, z, 0.006], [cx, hy - 0.06, z, 0.006]], 4, BRASS_, PLATE);
   P.tube([[cx, hy - 0.05, z, 0.008], [cx, hy - 0.085, z, 0.07], [cx, hy - 0.1, z, 0.066]], 8, OAK, HIDE);
-  P.tube([[cx, hy - 0.1, z, 0.038], [cx, hy - 0.2, z, 0.044]], 8, 0xd8902c, GLOW(1.7));
-  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.78; P.box(0.01, 0.12, 0.01, [cx + Math.sin(a) * 0.054, hy - 0.15, z + Math.cos(a) * 0.054], BRASS, PLATE); }
-  P.tube([[cx, hy - 0.2, z, 0.064], [cx, hy - 0.232, z, 0.072]], 8, BRASS, PLATE);
+  P.tube([[cx, hy - 0.1, z, 0.038], [cx, hy - 0.2, z, 0.044]], 8, flame, GLOW(1.7));
+  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.78; P.box(0.01, 0.12, 0.01, [cx + Math.sin(a) * 0.054, hy - 0.15, z + Math.cos(a) * 0.054], BRASS_, PLATE); }
+  P.tube([[cx, hy - 0.2, z, 0.064], [cx, hy - 0.232, z, 0.072]], 8, BRASS_, PLATE);
 }
 
 /** The Wintumber cape: deep pine wool, gilt borders and embroidery, a fur collar. */
 export function cape(P, w, x) {
+  if (CLOAK[w.kind]) return arenaCloak(P, CLOAK[w.kind], x);
   const Y = x.CAPE_Y, cols = 8, rows = 5, len = 1.06;
   const at = (i, j, lift = 0) => {
     const u = i / cols - 0.5, v = j / rows;

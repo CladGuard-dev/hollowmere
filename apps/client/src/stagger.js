@@ -14,7 +14,8 @@ function fill(og, x, y, h, part, colour) {
   og.roundRect(x - W / 2, y, Math.max(2, W * Math.min(1, part)), h, h / 2);
   og.fill();
 }
-export function staggerBars(og, m, at, now) {
+/** `plated`: its stagger is already shown on the locked target's plate, so only the cast bar is drawn. */
+export function staggerBars(og, m, at, now, plated = false) {
   if (!at) return; // behind the camera
   const [x, y] = at;
   const s = m.poise;
@@ -22,7 +23,7 @@ export function staggerBars(og, m, at, now) {
     const reeling = s.broken > now;
     // an untouched bar comes back after a while, as the server's does
     if (!reeling && (s.broken || now - s.at > 7200)) m.poise = null;
-    else {
+    else if (!plated) {
       track(og, x, y + 8, 3);
       fill(og, x, y + 8, 3, reeling ? 1 : s.left / s.max, reeling ? (Math.floor(now / 150) % 2 ? '#fff0b8' : '#e8a22a') : '#b9bfc8');
       if (reeling) label(og, x, y + 20, 'STAGGERED', '#ffd66a');
