@@ -8,7 +8,7 @@ import { accounts, characterSkills, characters } from '../src/db/schema.js';
 import { createDeedService } from '../src/engine/deeds.js';
 import { GameEngine } from '../src/engine/engine.js';
 import { Gameplay } from '../src/engine/gameplay.js';
-import { RUSH } from '../src/engine/living.js';
+import { PATROL, RUSH } from '../src/engine/living.js';
 import { createPersistence } from '../src/engine/persistence.js';
 import { createProgressService } from '../src/engine/progress.js';
 import { createStandingService, openGate } from '../src/engine/standing.js';
@@ -64,6 +64,36 @@ const openGround = (kind: Exposure) => {
   for (let y = 40; y < world.H - 40; y += 7) for (let x = 40; x < world.W - 40; x += 7) if (exposureAt(world.data, x, y) === kind && world.passable(x, y)) return { x, y };
   throw new Error(`no ${kind} ground`);
 };
+
+describe('hidden patches', () => {
+  const patch = () => world.data.obj.findIndex((o) => o?.veiled);
+
+  it('lie in the Deepwild dark, well apart', () => {
+    const at = world.data.obj.flatMap((o, i) => (o?.veiled ? [{ x: i % world.W, y: Math.floor(i / world.W) }] : []));
+    expect(at.length).toBeGreaterThan(20);
+    for (const s of at) expect(exposureAt(world.data, s.x, s.y)).toBe('dark');
+  });
+
+  it('are picked only by someone carrying a light, two at a time', async () => {
+    const tile = patch(), x = tile % world.W, y = Math.floor(tile / world.W);
+    const herb = `herb_${world.data.obj[tile]!.k}`;
+    const a = await newcomer({ x: x - 1, y }, 99);
+    const pick = async () => {
+      gp.handle(a.p, { t: 'interact', seq: ++n, objectId: tile, option: 0 });
+      for (let i = 0; i < 6; i++) { engine.tick++; gp.tick(); await gp.idle(); }
+    };
+    await pick();
+    expect(a.has(herb)).toBe(0);
+    expect(a.said(/Carry a light/)).toBe(true);
+    await a.give('tallow_lantern', 1);
+    a.d.inv.equipment[1] = a.d.inv.inventory.find((s) => s?.item === 'tallow_lantern')!;
+    const dice = gp as unknown as { rand: () => number }, was = dice.rand;
+    dice.rand = () => 0;
+    await pick();
+    dice.rand = was;
+    expect(a.has(herb)).toBe(2);
+  });
+});
 
 describe('wagons and ferries', () => {
   it('has a stop for every place on every line, that can be walked to, with no aggressive creature waiting by it', () => {
@@ -185,10 +215,34 @@ describe('town rushes and the watch', () => {
   it('puts the watch on alert after much killing outside town, and pays contracts more', async () => {
     const town = world.data.settlements.find((s) => s.name === 'Aldermere')!;
     const a = await newcomer({ x: town.x + town.r + 20, y: town.y });
-    for (let i = 0; i < RUSH.kills; i++) gp.living.killed(a.p);
+    const prey = [...gp.combat.monsters.values()].find((m) => m.def.key === 'sporeling')!;
+    for (let i = 0; i < RUSH.kills; i++) gp.living.killed(a.p, { ...prey, x: a.p.x, y: a.p.y });
     expect(gp.living.onAlert('Aldermere')).toBe(true);
     expect(gp.living.marksFactor(a.p)).toBe(RUSH.marks);
+    // and armoured ones of what was hunted come looking
+    const raiders = [...gp.combat.monsters.values()].filter((m) => m.def.key === 'patrol_sporeling');
+    expect(raiders.length).toBeGreaterThan(0);
+    expect(raiders.length).toBeLessThanOrEqual(PATROL.count);
+    expect(raiders[0]!.def.hitpoints).toBe(prey.def.hitpoints * PATROL.hitpoints);
     clock += RUSH.alertFor + 1;
     expect(gp.living.marksFactor(a.p)).toBe(1);
+  });
+
+  it('pays everyone who did their share against a raider, by blood or by breaking its stance', async () => {
+    const town = world.data.settlements.find((s) => s.name === 'Mossbank')!;
+    const at = { x: town.x + town.r + 20, y: town.y };
+    const [first, second, watcher] = [await newcomer(at), await newcomer(at), await newcomer(at)];
+    const base = data.npcs.find((c) => c.key === 'sporeling')!;
+    const m = gp.combat.place({ ...base, key: 'patrol_sporeling', name: 'Armoured sporeling', hitpoints: 100 }, at.x, at.y, 500)!;
+    m.damage.set(first.p.id, 70);
+    m.damage.set(second.p.id, 30);
+    m.damage.set(watcher.p.id, 2);
+    (gp.combat as unknown as { kill(m: object): void }).kill(m);
+    await settle();
+    const thanks = base.combatLevel * PATROL.thanks;
+    const thanked = new RegExp(`thanks you: ${thanks} coins`);
+    expect(first.said(thanked)).toBe(true);
+    expect(second.said(thanked)).toBe(true);
+    expect(watcher.said(/thanks you/)).toBe(false);
   });
 });

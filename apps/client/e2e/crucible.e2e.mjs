@@ -138,8 +138,14 @@ try {
   await meet();
   await shot(a, '4_sanctum');
   // out past the ring once it has closed in, then back
-  await a.evaluate(() => globalThis.HOLLOWMERE_DEBUG.walkTo(30, 716));
-  await a.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.crucible()?.outside, null, { polling: 500, timeout: 300_000 });
+  // in two legs: the server refuses one walk that is too long
+  await a.evaluate(() => globalThis.HOLLOWMERE_DEBUG.walkTo(55, 718));
+  await sleep(20_000);
+  for (let i = 0; i < 20 && !(await state())?.outside; i++) {
+    await a.evaluate(() => globalThis.HOLLOWMERE_DEBUG.walkTo(30, 716));
+    await sleep(15_000);
+  }
+  await a.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.crucible()?.outside, null, { polling: 500, timeout: 30_000 });
   await shot(a, '6_gloom');
   await a.click('#cru-forfeit');
   await shot(a, '7_forfeit_confirm');
