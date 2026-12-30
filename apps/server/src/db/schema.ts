@@ -492,3 +492,12 @@ export const lootKeys = pgTable('loot_keys', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
 });
+
+/** The Phantom Vault (crucible/): one row for each character who is over the water in the Ashen Crucible. Their
+ *  items never leave item_slots; the row records what they held and where to bring them back to. */
+export const phantomVault = pgTable('phantom_vault', {
+  characterId: integer('character_id').primaryKey().references(() => characters.id, { onDelete: 'cascade' }),
+  snapshot: jsonb('snapshot').notNull().$type<Record<string, unknown>>(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+export const crucibleSettings = pgTable('crucible_settings', { key: text('key').primaryKey(), value: integer('value').notNull() });

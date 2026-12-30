@@ -1,6 +1,8 @@
 import { Pvp } from './pvp.js';
 import { createMemoryLootKeys, type LootKeys } from './lootKeyStore.js';
 import { Emotes } from './emotes.js';
+import type { Crucible } from '../crucible/crucible.js';
+import { CRUCIBLE_NPC } from '@hollowmere/shared';
 import { CHARTER, WRIT_TRADE_RENOWN, depthTier, BANK_SLOTS, isWrit, waxSealFee, staffRole, writOf, isPatron, levelOpenTo, type Entitlement, VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, BALANCE, xpRate, merchantPays, merchantShare, purseFull, patronRank, HONE, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, RUN_ENERGY_MAX, type ClientPacket, type Look, type ServerPacket, INN, WELL, tomeXp, TRAVEL_HOME, TRAVEL_REST_MS, HEARTH } from '@hollowmere/shared';
 import { deedOpen, itemOpen, levelsOpen, COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, masterOf, bulkHandOver, rawGoods, WORK_SETS, FINDS, PERK_CAPS, type PerkKind, potionText, BOOST_MINUTES, standingRule, unlockMap, UNLOCKS, type Deed, type GameData, type PotionEffect, type Unlock, JEWEL_USES, baseKey, keyWithUses, partUsed, usesLeft } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
@@ -219,6 +221,8 @@ export class Gameplay {
   tales: Tales | null = null;
   /** The town crier (engine/news.ts). Null in tests that do not need it. */
   news: News | null = null;
+  /** The Ashen Crucible (crucible/). Null in tests that do not need it. */
+  crucible: Crucible | null = null;
   /** The daily errands (engine/errands.ts). */
   errands: Errands | null = null;
   /** Keeps the ground and the brokers through a restart. Null in tests and offline tooling. */
@@ -870,6 +874,7 @@ export class Gameplay {
       case 'fair': return this.fair?.handle(p, d, pk);
       case 'warden': return this.wardenry?.handle(p, d, pk);
       case 'living': return this.living.handle(p, d, pk);
+      case 'cru': return this.crucible?.handle(p, d, pk);
       case 'magic': return this.magic?.handle(p, d, pk);
       case 'beast': return this.beasts?.handle(p, d, pk);
       case 'revel':
@@ -1569,7 +1574,10 @@ export class Gameplay {
     this.say(p, `Dealing in Royal Writs needs ${WRIT_TRADE_RENOWN} Renown.`, 'bad');
     return true;
   }
-  private sendBoosts(p: PlayerState, d: PlayerData) {
+  sendEmotes(p: PlayerState, d: PlayerData) {
+    this.emotes.send(p, d);
+  }
+  sendBoosts(p: PlayerState, d: PlayerData) {
     p.send({ t: 'boosts', list: [...d.boosts].map(([effect, b]) => [effect, b.amount, Math.ceil(((b.until - this.engine.tick) * TICK_MS) / 1000)]) });
   }
   private giveBeast(p: PlayerState, d: PlayerData, slot: number, item: string, def: { name: string; feed?: number | undefined; treat?: number | undefined }) {
@@ -1995,6 +2003,10 @@ export class Gameplay {
   }
 
   private talkTo(p: PlayerState, d: PlayerData, npc: string, home?: string) {
+    if (npc === CRUCIBLE_NPC.key) {
+      if (this.npcBeside(p, npc, CRUCIBLE_NPC.hub)) this.crucible?.talk(p, d);
+      return;
+    }
     if (this.arrival(d)) {
       if (npc === COURT_GUIDE.npc && this.npcBeside(p, npc, COURT_GUIDE.home)) this.bg(p, this.queue(p, d, () => this.courtTalk(p, d)));
       return;
@@ -3310,6 +3322,7 @@ export class Gameplay {
     const now = this.engine.tick;
     this.combat.tick();
     this.pvp.tick();
+    this.crucible?.tick();
     for (const [tile, at] of this.depleted) if (now >= at) {
       this.depleted.delete(tile);
       this.broadcastObject(tile, 'ready');

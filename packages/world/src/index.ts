@@ -16,6 +16,7 @@ export * from './beasts.js';
 export * from './palehythe.js';
 export * from './living.js';
 import { SANCTUM_SPAWNS } from './sanctum.js';
+import { CRUCIBLE, inCrucible } from './crucible.js';
 import { PALEHYTHE, PALEHYTHE_LAIRS, inPalehythe, planPalehythe, type PalehytheCreature } from './palehythe.js';
 import { hallOf, inHall } from './hall.js';
 
@@ -244,6 +245,8 @@ function withoutCourt(world: World): World {
   for (const [i, t, o, r] of d.beforeCourt) (tiles[i] = t), (obj[i] = o), (reach[i] = r);
   // and with Palehythe still under the sea, or its ways would draw the roadside creatures to other places
   for (let y = PALEHYTHE.y0; y < PALEHYTHE.y0 + PALEHYTHE.h; y++) for (let x = PALEHYTHE.x0; x < PALEHYTHE.x0 + PALEHYTHE.w; x++) (tiles[y * d.W + x] = TILE.WATER), (obj[y * d.W + x] = null);
+  // the Crucible's island likewise: nothing of the wild is ever placed on it
+  for (let y = CRUCIBLE.y0; y < CRUCIBLE.y0 + CRUCIBLE.h; y++) for (let x = CRUCIBLE.x0; x < CRUCIBLE.x0 + CRUCIBLE.w; x++) (tiles[y * d.W + x] = TILE.WATER), (obj[y * d.W + x] = null);
   return new World({ ...d, tiles, reach, obj });
 }
 
@@ -276,7 +279,7 @@ function clearOfTowns(world: World, out: MonsterSpawn[], sovereign: Footprint): 
     if (!world.passable(x, y) || y < deepwildY !== deep || reach[y * W + x] !== 1 || taken.has(y * W + x)) return false;
     const t = world.tile(x, y);
     if (isWayTile(t) || t === TILE.FLOOR || townGap(world, x, y) < clearance(kind)) return false;
-    if (inHall(hall, x, y, 2) || inCourtyard(court, x, y, 2) || inPalehythe(x, y)) return false;
+    if (inHall(hall, x, y, 2) || inCourtyard(court, x, y, 2) || inPalehythe(x, y) || inCrucible(x, y)) return false;
     if (warden && Math.max(Math.abs(x - warden[0]), Math.abs(y - warden[1])) <= 16) return false;
     if (PASSIVE.has(kind)) return !inRect(x, y, sovereign, 2) && !(deep && kind === 'sheep');
     return !inRect(x, y, sovereign, TOWN_BERTH) && !wayNear(x, y) && !(y >= deepwildY && (x - start.x) ** 2 + (y - start.y) ** 2 <= GENTLE_RADIUS ** 2);
@@ -537,3 +540,4 @@ export function deepwildLevel(world: World, x: number, y: number) {
 export * from './fair.js';
 export * from './lairs.js';
 export * from './pvp.js';
+export * from './crucible.js';

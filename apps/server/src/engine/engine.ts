@@ -55,6 +55,11 @@ export interface PlayerState {
   told?: number;
   moved?: boolean;
   send: (p: ServerPacket) => void;
+  /**
+   * Set while they are in the Ashen Crucible: what is saved for them instead of where they stand, so that the
+   * database only ever holds the place and the health they left with.
+   */
+  away?: { x: number; y: number; energy: number; hp: number } | null;
 }
 /** Gameplay layer the engine calls into each tick (skills, items, ground items). */
 /** How a mounted player moves this tick: tiles a tick (with a fraction), and whether mud holds it up. */
@@ -93,6 +98,8 @@ export class GameEngine {
   ambient: Ambient | null = null;
   /** Set by the gateway: drops a player's connection (staff kicks). The socket close then runs the normal leave path. */
   disconnect: ((id: number) => void) | null = null;
+  /** Set by the arena: lets it finish whatever it is doing with a player before they are taken out of the world. */
+  onQuit: ((id: number) => Promise<void> | undefined) | null = null;
   private readonly leaving = new Map<number, Promise<void>>();
   private readonly saving = new Map<number, Promise<void>>();
   /** When a tick last ran to the end, for the liveness check. */
@@ -166,6 +173,9 @@ export class GameEngine {
   private async remove(id: number) {
     const p = this.players.get(id)!;
     p.path = [];
+    // only waited for when the arena has something to finish: everyone else leaves at once, as ever
+    const arena = this.onQuit?.(id);
+    if (arena) await arena;
     let hp = this.hooks?.hpOf(id);
     // The hooks may still be finishing work (and the player may still be hit) while we wait,
     // so health and position are read afterwards.
@@ -175,7 +185,7 @@ export class GameEngine {
     this.regions.get(p.region)?.delete(id);
     // Whoever could see them must still be told to drop the figure.
     for (const o of this.players.values()) if (o.visible.delete(id)) (o.departed ??= []).push(id);
-    await this.save({ id: p.id, x: p.x, y: p.y, energy: p.energy, hp });
+    await this.save(p.away ? { id: p.id, ...p.away } : { id: p.id, x: p.x, y: p.y, energy: p.energy, hp });
   }
 
   /** Saves for one player run in the order they were asked for, so an old autosave never lands on top of a newer one. */
@@ -257,7 +267,7 @@ export class GameEngine {
     }
     if (this.tick % SAVE_EVERY_TICKS === 0) for (const p of this.players.values()) if (p.dirty) {
       p.dirty = false;
-      this.save({ id: p.id, x: p.x, y: p.y, energy: p.energy, hp: this.hooks?.hpOf(p.id) }).catch((err) => {
+      this.save(p.away ? { id: p.id, ...p.away } : { id: p.id, x: p.x, y: p.y, energy: p.energy, hp: this.hooks?.hpOf(p.id) }).catch((err) => {
         p.dirty = true; // try again next round, even if they have not moved since
         this.log.error({ err, player: p.id }, 'autosave failed');
       });

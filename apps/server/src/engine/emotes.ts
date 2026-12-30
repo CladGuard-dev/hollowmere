@@ -32,6 +32,7 @@ export class Emotes {
       contracts: this.host.contracts(p.id),
       sanctumBoss: SANCTUM_BOSSES.some((b) => (d.counters.get(`kill_${b}`) ?? 0) > 0) || SANCTUM_DEEDS.some((id) => !!d.deeds.get(id)?.done),
       solsticeDone: this.host.solsticeDone(p.id),
+      bought: (id) => !!d.counters.get(`cru_own:${id}`),
       light: worn.some((s) => !!s && WORN_LIGHTS.includes(s.item)) || this.host.wickAlight(p.id),
     };
   }

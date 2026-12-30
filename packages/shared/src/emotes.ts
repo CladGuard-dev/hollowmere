@@ -11,7 +11,7 @@ export interface EmoteDef {
   category: EmoteCategory;
   durationMs: number;
   unlockRequirement: {
-    type: 'DEFAULT' | 'SKILL_LEVEL' | 'WARDENRY_COUNT' | 'RENOWN' | 'SAGA_BOSS' | 'EVENT' | 'ITEM_EQUIPPED';
+    type: 'DEFAULT' | 'CRUCIBLE' | 'SKILL_LEVEL' | 'WARDENRY_COUNT' | 'RENOWN' | 'SAGA_BOSS' | 'EVENT' | 'ITEM_EQUIPPED';
     value: string | number;
     label: string;
   };
@@ -37,6 +37,8 @@ export const WYRDMERE_EMOTES: readonly EmoteDef[] = [
   { id: 'RELIC_KNEEL', name: 'Relic Kneel', slashCommand: '/kneel', category: 'COMBAT_SANCTUM', durationMs: 3000, unlockRequirement: { type: 'SAGA_BOSS', value: 'S06_S08_ANY', label: 'Defeat any Sanctum boss' }, action: 'Kneel with head bowed as old light rises.', foleyCue: 'sfx_emote_relic_hum', vfxTag: 'ELEMENTAL_MOTES' },
   { id: 'CHRONICLE_FLOURISH', name: 'Chronicle Flourish', slashCommand: '/chronicle', category: 'PRESTIGE', durationMs: 3200, unlockRequirement: { type: 'RENOWN', value: 200, label: '200 Renown' }, action: 'Turn full circle as the sigil flares.', foleyCue: 'sfx_emote_cloak_sigil', vfxTag: 'SIGIL_FLARE' },
   { id: 'SOLSTICE_JINGLE', name: 'Solstice Jingle', slashCommand: '/jingle', category: 'SEASONAL', durationMs: 2600, unlockRequirement: { type: 'EVENT', value: 'E_XMAS', label: 'Solstice Fair (0 Renown)' }, action: 'Shake two brass bells for the season.', foleyCue: 'sfx_emote_solstice_bells', vfxTag: 'FROST_PUFF' },
+  { id: 'FERRY_SALUTE', name: "Ferryman's Salute", slashCommand: '/ferry', category: 'PRESTIGE', durationMs: 2400, unlockRequirement: { type: 'CRUCIBLE', value: 'ferry_salute', label: 'Bought with Crucible Marks' }, action: 'Lift two fingers to the hood, as to the one who rows.', foleyCue: 'sfx_emote_gauntlet_thud' },
+  { id: 'SCATTER_ASH', name: 'Scatter the Ash', slashCommand: '/ash', category: 'PRESTIGE', durationMs: 2800, unlockRequirement: { type: 'CRUCIBLE', value: 'ash_scatter', label: 'Bought with Crucible Marks' }, action: 'Cast a handful of ash across the wind.', foleyCue: 'sfx_emote_chalk_scrape', vfxTag: 'EMBER_SPARK' },
 ];
 
 export const emoteById = (id: string) => WYRDMERE_EMOTES.find((e) => e.id === id);
@@ -55,6 +57,8 @@ export interface EmoteFacts {
   sanctumBoss: boolean;
   solsticeDone: boolean;
   light: boolean;
+  /** Whether they have bought this from the Crucible's camp stall. */
+  bought?(id: string): boolean;
 }
 
 export function emoteUnlocked(e: EmoteDef, f: EmoteFacts): boolean {
@@ -70,5 +74,6 @@ export function emoteUnlocked(e: EmoteDef, f: EmoteFacts): boolean {
     case 'SAGA_BOSS': return f.sanctumBoss;
     case 'EVENT': return f.solsticeDone;
     case 'ITEM_EQUIPPED': return f.light;
+    case 'CRUCIBLE': return !!f.bought?.(String(value));
   }
 }

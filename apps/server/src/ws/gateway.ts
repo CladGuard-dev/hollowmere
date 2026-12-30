@@ -186,13 +186,20 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
           return send({ t: 'pong', seq: packet.seq, serverTick: engine.tick });
         case 'move':
           if (!engine.queueMove(playerId, packet.to.x, packet.to.y, packet.run)) send({ t: 'error', code: 'cannot_move', message: "You can't reach that." });
+          gameplay.crucible?.moved(playerId);
           return;
         case 'chat': {
           const me = engine.players.get(playerId);
           if (!me) return;
           const text = packet.text.replace(/[\u0000-\u001f]/g, '').replace(/\s{2,}/g, ' ').trim(); // padding could fake a new line
           if (!text) return;
-          if (text.startsWith('/') && gameplay.chatCommand(me, text)) return;
+          if (text.startsWith('/')) {
+            const role = gameplay.data.get(me.id)?.role ?? (me.staff === 'admin' ? 'admin' : 'player');
+            if (gameplay.crucible?.command(me, role, text)) return;
+            // over the water there is no other command to give, and it must not be read out as chat
+            if (gameplay.crucible?.holds(me.id)) return send({ t: 'msg', text: 'That cannot be done from the Crucible.', kind: 'bad' });
+            if (gameplay.chatCommand(me, text)) return;
+          }
           const no = moderation.chatRefusal(me.id, gameplay.data.get(me.id)?.role ?? 'player', text);
           if (no) return send({ t: 'msg', text: no, kind: 'bad' });
           const chatNow = Date.now();
@@ -210,6 +217,8 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
         default: {
           const me = engine.players.get(playerId);
           if (!me) return;
+          // In the Crucible, or on the way there or back: nothing of the ordinary game may be reached.
+          if (gameplay.crucible?.holds(me.id)) return gameplay.crucible.act(me, packet);
           // A trade, a fight or a spell aimed at a wanderer gets their answer, and goes no further.
           const aim = packet.t === 'attack' ? packet.npcId : 'target' in packet ? packet.target : undefined;
           if (aim !== undefined && isWandererId(aim)) return engine.ambient?.approach(me, aim, packet.t === 'attack' ? 'duel' : packet.t === 'trade' ? 'trade' : 'talk');

@@ -2,7 +2,8 @@ import { and, eq, sql } from 'drizzle-orm';
 import type { AccountMode, Look } from '@hollowmere/shared';
 import { WORLD_VERSION } from '@hollowmere/world';
 import type { Db } from '../db/client.js';
-import { characterPatches, characters, itemSlots } from '../db/schema.js';
+import { characterPatches, characters, itemSlots, phantomVault } from '../db/schema.js';
+import { bringHome } from '../crucible/store.js';
 import type { Persistence } from './engine.js';
 
 /** What moving a character from an old map needs: where to put them, and which seed grows each crop. */
@@ -60,6 +61,11 @@ export function createPersistence(db: Db, shift?: LandShift): Persistence & { lo
     },
     async load(accountId) {
       let c = await db.query.characters.findFirst({ where: eq(characters.accountId, accountId) });
+      // Still written down in the Phantom Vault: the server stopped, or lost them, while they were in the Crucible.
+      if (c && (await db.query.phantomVault.findFirst({ where: eq(phantomVault.characterId, c.id) }))) {
+        await bringHome(db, c.id);
+        c = await db.query.characters.findFirst({ where: eq(characters.accountId, accountId) });
+      }
       if (c && shift && c.worldVersion !== WORLD_VERSION) {
         if (await relocate(c.id, shift)) shifted.add(c.id);
         c = await db.query.characters.findFirst({ where: eq(characters.accountId, accountId) });

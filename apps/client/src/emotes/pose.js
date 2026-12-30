@@ -142,6 +142,18 @@ const POSES = {
     hand(f, 0, -0.2, 0.98, -0.12, w, 0.4, -0.4, -1);
     f.head.rotation.x += 0.22 * ramp(t, 0.45, 0.6) * (1 - ramp(t, 0.72, 0.86));
   },
+  FERRY_SALUTE(f, st, t, s, w) {
+    const up = ramp(t, 0.08, 0.3) * (1 - ramp(t, 0.78, 0.94));
+    hand(f, 1, 0.13, 1.25 + up * 0.5, 0.18, w, 1, -0.4, 0.1);
+    hand(f, 0, -0.2, 0.98, -0.1, w, 0.4, -0.4, -1);
+    f.head.rotation.x += 0.18 * ramp(t, 0.35, 0.55) * (1 - ramp(t, 0.7, 0.85));
+  },
+  SCATTER_ASH(f, st, t, s, w) {
+    const k = ramp(t, 0.22, 0.7);
+    hand(f, 1, -0.05 + k * 0.55, 1.05 + Math.sin(k * Math.PI) * 0.4, 0.35, w, 1, -0.6, -0.1);
+    f.head.rotation.y = k * 0.4 * w;
+    f.g.rotation.y += (k - 0.5) * 0.35 * w;
+  },
   RELIC_KNEEL(f, st, t, s, w, rot) {
     const down = ramp(t, 0.02, 0.26) * (1 - ramp(t, 0.86, 1));
     kneel(f, rot, down, 0.16);
