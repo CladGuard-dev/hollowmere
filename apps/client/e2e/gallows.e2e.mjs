@@ -5,7 +5,7 @@ import { networkInterfaces } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { SMTPServer } from 'smtp-server';
 import { chromium } from 'playwright-core';
-import { BOGS, FENCES, STONES, World } from '@hollowmere/world';
+import { BOGS, FENCES, GALLOWS, MAIN, SHORTCUTS, STONES, World, pointOn } from '@hollowmere/world';
 
 const SERVER_PORT = Number(process.env.E2E_SERVER_PORT ?? 8099), WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 4199), SMTP_PORT = Number(process.env.E2E_SMTP_PORT ?? 2534);
 // Marks are not paid between two players at one address, so the second one plays from another of this machine's.
@@ -82,12 +82,12 @@ try {
   await tidy(a);
   await a.evaluate(() => globalThis.HOLLOWMERE_DEBUG.view(11, 0.7));
   await shot(a, '1_steward');
-  for (let go = 0; go < 4 && !(await a.$('#gal-camp.open [data-go]')); go++) {
+  for (let go = 0; go < 4 && !(await a.$('#gal-camp.open .cru-card')); go++) {
     const hit = await a.evaluate(() => { const h = []; for (let y = 60; y < 700; y += 5) for (let x = 20; x < 392; x += 5) if (globalThis.HOLLOWMERE_DEBUG.pickAt(x, y) === 'o:npc' && document.elementFromPoint(x, y)?.id === 'cv') h.push([x, y]); if (!h.length) return null; const mx = h.reduce((s, q) => s + q[0], 0) / h.length, my = h.reduce((s, q) => s + q[1], 0) / h.length; return h.sort((p, q) => Math.hypot(p[0] - mx, p[1] - my) - Math.hypot(q[0] - mx, q[1] - my))[0]; });
     if (hit) await a.touchscreen.tap(hit[0], hit[1]);
     await sleep(10_000);
   }
-  await a.waitForSelector('#gal-camp.open [data-go]');
+  await a.waitForSelector('#gal-camp.open .cru-card');
   await shot(a, '2_board_empty');
   // a rider in the page: hold the middle, round the stones, leap what comes, by the same keys a player has
   const pilot = () => a.evaluate(([fences, stones, bogs]) => {
@@ -103,14 +103,14 @@ try {
       for (const b of bogs) if (b.br === r.br && b.u1 - b.u0 < 9 && r.s > b.s0 - 6 && r.s < b.s1) aim = b.u0 < -5 ? b.u1 + 1.2 : b.u0 - 1.2;
       const want = r.u > aim + 0.4 ? 'ArrowLeft' : r.u < aim - 0.4 ? 'ArrowRight' : null;
       if (want !== held) { if (held) key('keyup', held); if (want) key('keydown', want); held = want; }
-      const soon = r.v * 0.22 + 0.5;
+      const soon = 3.6;
       const jumps = [...fences.filter((f) => f.br === r.br && r.u >= f.u0 && r.u <= f.u1).map((f) => f.s), ...bogs.filter((b) => b.br === r.br && b.s1 - b.s0 < 4).map((b) => b.s0)];
       if (!r.air && jumps.some((at) => at > r.s && at - r.s < soon)) key('keydown', ' ');
     }, 25);
   }, [FENCES, STONES, BOGS]);
   const state = () => a.evaluate(() => globalThis.HOLLOWMERE_DEBUG.gallows());
   const until = (s) => a.waitForFunction((s) => (globalThis.HOLLOWMERE_DEBUG.gallows()?.ride.s ?? 0) > s && globalThis.HOLLOWMERE_DEBUG.gallows().ride.br < 0, s, { polling: 60 });
-  await a.click('#gal-camp [data-go]');
+  await a.click('#gal-camp .cru-btn.on:has-text("Ride")');
   await a.waitForFunction(() => !!globalThis.HOLLOWMERE_DEBUG.gallows());
   await sleep(1200);
   await a.screenshot({ path: `${OUT}/3_countdown.png` });
@@ -146,7 +146,8 @@ try {
   await shot(a, '10_page');
   console.log('  page:', (await a.textContent('#gal-end')).replace(/\s+/g, ' ').trim());
   // again, with the ghost of that ride to chase
-  await a.click('#gal-end [data-again]');
+  await a.click('#gal-end button');
+  await a.click('#gal-camp .cru-btn.on:has-text("Ride")');
   await a.waitForFunction(() => !!globalThis.HOLLOWMERE_DEBUG.gallows()?.ghost);
   // hold back a moment so the ghost is out in front
   await a.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.gallows()?.ride.n > 150, null, { polling: 60 });
@@ -155,7 +156,7 @@ try {
   await a.waitForFunction(() => !globalThis.HOLLOWMERE_DEBUG.gallows());
   await sleep(6000);
   await shot(a, '12_back');
-  for (let go = 0; go < 4 && !(await a.$('#gal-camp.open [data-go]')); go++) {
+  for (let go = 0; go < 4 && !(await a.$('#gal-camp.open .cru-card')); go++) {
     const hit = await a.evaluate(() => { const h = []; for (let y = 60; y < 700; y += 5) for (let x = 20; x < 392; x += 5) if (globalThis.HOLLOWMERE_DEBUG.pickAt(x, y) === 'o:npc' && document.elementFromPoint(x, y)?.id === 'cv') h.push([x, y]); return h[h.length >> 1] ?? null; });
     if (hit) await a.touchscreen.tap(hit[0], hit[1]);
     await sleep(10_000);

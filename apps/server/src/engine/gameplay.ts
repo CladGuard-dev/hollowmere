@@ -1,9 +1,8 @@
 import { Pvp } from './pvp.js';
 import { createMemoryLootKeys, type LootKeys } from './lootKeyStore.js';
 import { Emotes } from './emotes.js';
-import type { Crucible } from '../crucible/crucible.js';
-import type { GallowsRun } from '../gallows/gallows.js';
-import { CRUCIBLE_NPC, GALLOWS_NPC } from '@hollowmere/shared';
+import { Minigames } from '../minigame/registry.js';
+import { CRUCIBLE_NPC } from '@hollowmere/shared';
 import { CHARTER, WRIT_TRADE_RENOWN, depthTier, BANK_SLOTS, isWrit, waxSealFee, staffRole, writOf, isPatron, levelOpenTo, type Entitlement, VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, BALANCE, xpRate, merchantPays, merchantShare, purseFull, patronRank, HONE, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, RUN_ENERGY_MAX, type ClientPacket, type Look, type ServerPacket, INN, WELL, tomeXp, TRAVEL_HOME, TRAVEL_REST_MS, HEARTH } from '@hollowmere/shared';
 import { deedOpen, itemOpen, levelsOpen, COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, masterOf, bulkHandOver, rawGoods, WORK_SETS, FINDS, PERK_CAPS, type PerkKind, potionText, BOOST_MINUTES, standingRule, unlockMap, UNLOCKS, type Deed, type GameData, type PotionEffect, type Unlock, JEWEL_USES, baseKey, keyWithUses, partUsed, usesLeft } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
@@ -227,10 +226,8 @@ export class Gameplay {
   tales: Tales | null = null;
   /** The town crier (engine/news.ts). Null in tests that do not need it. */
   news: News | null = null;
-  /** The Ashen Crucible (crucible/). Null in tests that do not need it. */
-  crucible: Crucible | null = null;
-  /** Gallows Run (gallows/). Null in tests that do not need it. */
-  gallows: GallowsRun | null = null;
+  /** The minigames (minigame/registry.ts). Empty in tests that do not need one. */
+  readonly minigames = new Minigames();
   /** The daily errands (engine/errands.ts). */
   errands: Errands | null = null;
   /** Keeps the ground and the brokers through a restart. Null in tests and offline tooling. */
@@ -882,8 +879,7 @@ export class Gameplay {
       case 'fair': return this.fair?.handle(p, d, pk);
       case 'warden': return this.wardenry?.handle(p, d, pk);
       case 'living': return this.living.handle(p, d, pk);
-      case 'cru': return this.crucible?.handle(p, d, pk);
-      case 'gal': return this.gallows?.handle(p, d, pk);
+      case 'cru': return void this.minigames.handle(p, d, pk);
       case 'magic': return this.magic?.handle(p, d, pk);
       case 'beast': return this.beasts?.handle(p, d, pk);
       case 'revel':
@@ -897,7 +893,7 @@ export class Gameplay {
       case 'style': return this.combat.setStyle(p.id, pk.style as Style);
       case 'preset': return this.preset(p, d, pk);
       case 'prefs': return this.savePrefs(p, d, pk);
-      default:
+      default: return void this.minigames.handle(p, d, pk); // a minigame may own it
     }
   }
 
@@ -2012,14 +2008,7 @@ export class Gameplay {
   }
 
   private talkTo(p: PlayerState, d: PlayerData, npc: string, home?: string) {
-    if (npc === GALLOWS_NPC.key) {
-      if (this.npcBeside(p, npc, GALLOWS_NPC.hub)) this.gallows?.talk(p, d);
-      return;
-    }
-    if (npc === CRUCIBLE_NPC.key) {
-      if (this.npcBeside(p, npc, CRUCIBLE_NPC.hub)) this.crucible?.talk(p, d);
-      return;
-    }
+    if (this.minigames.talk(p, d, npc, home)) return;
     if (this.arrival(d)) {
       if (npc === COURT_GUIDE.npc && this.npcBeside(p, npc, COURT_GUIDE.home)) this.bg(p, this.queue(p, d, () => this.courtTalk(p, d)));
       return;
@@ -3343,8 +3332,7 @@ export class Gameplay {
     const now = this.engine.tick;
     this.combat.tick();
     this.pvp.tick();
-    this.crucible?.tick();
-    this.gallows?.tick();
+    this.minigames.tick();
     for (const [tile, at] of this.depleted) if (now >= at) {
       this.depleted.delete(tile);
       this.broadcastObject(tile, 'ready');

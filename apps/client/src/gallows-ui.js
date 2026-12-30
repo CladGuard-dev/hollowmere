@@ -8,6 +8,7 @@ import { SPECIES_BY_ID } from '@hollowmere/game-data';
 import {
   BOGS, FENCES, GALLOWS, MAIN, MAIN_HALF, REINS, SHORTCUTS, STEP_MS, STONES, inGallows, newRide, placeOf, pointOn, progressOf, replay, wayOf,
 } from '@hollowmere/world';
+import { showCamp, showResult, veil } from './minigame-ui.js';
 
 const CSS = `
 body.gal #orbs,body.gal #track,body.gal #dwbadge,body.gal #exposure,body.gal #wardbadge,body.gal #emoteslots,body.gal #emotebtn,body.gal #beasthud,body.gal #chat,body.gal #compass{display:none!important}
@@ -33,16 +34,15 @@ body.gal #gal-top{display:block}
 body.gal #gal-quit{display:block}
 #gal-call{position:absolute;left:0;right:0;top:27%;z-index:4;display:none;text-align:center;pointer-events:none;font:900 66px/1.1 Cinzel,serif;color:#f0cf8e;text-shadow:0 3px 0 #000,0 0 22px #000}
 #gal-call small{display:block;font:700 16px Cinzel,serif;color:#eadfc8;padding:0 20px}
-.gal-board{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
-.gal-board td{padding:4px 2px;border-bottom:1px solid #3a2c1a}.gal-board td:last-child{text-align:right}
-.gal-board tr.you td{color:#ffd27a}
+.gal-line{display:flex;gap:8px;padding:3px 0;border-bottom:1px solid #3a2c1a;text-align:left;font-variant-numeric:tabular-nums}
+.gal-line span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gal-line.you{color:#ffd27a}
 .gal-dot{display:inline-block;width:9px;height:9px;margin-right:5px;border-radius:50%;border:1px solid #000}
-.gal-picks{display:flex;gap:6px;flex-wrap:wrap}.gal-picks .cru-btn{flex:1;min-width:90px;font-size:12px}
-.gal-picks .cru-btn small{display:block;font:600 10.5px Manrope,system-ui,sans-serif;opacity:.8}
 `;
 
 const TRAILS = { none: null, embers: '#ff7a24', gravelight: '#3ad88a', witchfire: '#9a62ff' };
 const GHOST_TINT = '#9adcf0';
+// the gallows pressed in wax at the head of the ride's page
+const SEAL = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="29" fill="#5a1410"/><circle cx="32" cy="32" r="24" fill="none" stroke="#c9a86a" stroke-width="2"/><path d="M18 50h28M23 50V15h24M23 26l11-11M43 15v9" fill="none" stroke="#f0dcae" stroke-width="4" stroke-linecap="round"/><rect x="39" y="24" width="8" height="11" rx="2" fill="#ffb24a"/></svg>')}`;
 
 export function createGallowsUI({ THREE, scene, net, view, esc, groundY, creature, streamer, onEnter, onLeave }) {
   const make = (parent, tag, id, cls = '') => {
@@ -61,8 +61,8 @@ export function createGallowsUI({ THREE, scene, net, view, esc, groundY, creatur
   const quit = make(view, 'button', 'gal-quit', 'cru-btn red');
   quit.textContent = 'Give up';
   quit.onclick = () => net.gallows('quit');
-  const camp = make(document.body, 'div', 'gal-camp', 'cru-veil');
-  const card = make(document.body, 'div', 'gal-end', 'cru-veil');
+  const camp = veil('gal-camp');
+  const card = veil('gal-end');
   const knob = pad.querySelector('i'), hint = pad.querySelector('em');
 
   let run = null;        // the ride under way
@@ -76,26 +76,29 @@ export function createGallowsUI({ THREE, scene, net, view, esc, groundY, creatur
     const c = campState;
     if (!c) return;
     const dot = (rank) => { const m = GALLOWS_MEDALS.find((x) => x.rank === rank); return m ? `<i class="gal-dot" style="background:${m.colour}" title="${m.name}"></i>` : ''; };
-    const rows = c.board.map((r, i) => `<tr class="${r.you ? 'you' : ''}"><td>${i + 1}</td><td>${dot(r.medal)}${esc(streamer() && !r.you ? 'A rider' : r.name)}</td><td>${raceTime(r.ms)}</td></tr>`).join('');
-    const pick = (group, id, label, sub, on, off) => `<button class="cru-btn${on ? ' on' : ''}" data-${group}="${id}"${off ? ' disabled' : ''}>${label}<small>${sub}</small></button>`;
-    const trails = pick('trail', 'none', 'Plain', 'no fire', trail === 'none')
-      + [...GALLOWS_MEDALS].reverse().map((m) => pick('trail', m.trail, `${dot(m.rank)}${m.name}`, `under ${raceTime(m.ms)}`, trail === m.trail, c.medal < m.rank)).join('');
+    const lines = c.board.map((r, i) => `<span class="gal-line${r.you ? ' you' : ''}">${i + 1}.<span>${dot(r.medal)}${esc(streamer() && !r.you ? 'A rider' : r.name)}</span>${raceTime(r.ms)}</span>`).join('');
+    const mine = c.mine ? `Your best: <b>${raceTime(c.mine.ms)}</b>, ${c.mine.rank === 1 ? 'first' : `number ${c.mine.rank}`} on the board.` : 'You have no time this week.';
+    const choice = (name, line, on, off, press) => ({ name, line, button: { label: on ? 'Chosen' : off ? 'Locked' : 'Choose', off: on || off, press: () => { press(); drawCamp(); } } });
     const mount = SPECIES_BY_ID.get(c.mount)?.name ?? 'mount';
-    camp.innerHTML = `<div class="cru-card cru-wood" role="dialog" aria-modal="true" aria-label="Gallows Run">
-      <h2>Gallows Run</h2><div class="cru-sub">${esc(GALLOWS_NPC.name)}, ${esc(GALLOWS_NPC.title)}</div>
-      <p>"Once round the moor. Leap the hurdles, mind the stones, and keep out of the bog. There are two short ways, if your nerve holds."</p>
-      <p class="cru-sub">${c.own ? `You ride your own ${esc(mount)}.` : `You have none saddled, so you borrow a ${esc(mount)}.`} Every mount gallops alike here.</p>
-      <div class="cru-btns"><button class="cru-btn" data-close>Close</button><button class="cru-btn on" data-go>Ride</button></div>
-      <h3>This week's best</h3>
-      ${rows ? `<table class="gal-board">${rows}</table>` : '<p class="cru-sub">Nobody has finished this week. Be the first.</p>'}
-      <p>${c.mine ? `Your best: <b>${raceTime(c.mine.ms)}</b>, ${c.mine.rank === 1 ? 'first' : `number ${c.mine.rank}`} on the board.` : 'You have no time this week.'}</p>
-      <h3>Chase a ghost</h3><div class="gal-picks">${pick('chase', 'best', 'Week\'s best', 'the fastest ride', chase === 'best')}${pick('chase', 'mine', 'Your best', 'beat yourself', chase === 'mine', !c.mine)}${pick('chase', 'none', 'Nobody', 'ride alone', chase === 'none')}</div>
-      <h3>Hoof-fire (looks only)</h3><div class="gal-picks">${trails}</div>
-    </div>`;
-    camp.querySelector('[data-close]').onclick = () => camp.classList.remove('open');
-    camp.querySelector('[data-go]').onclick = () => net.gallows('start', { trail, chase });
-    camp.querySelectorAll('[data-trail]').forEach((b) => (b.onclick = () => { trail = b.dataset.trail; drawCamp(); }));
-    camp.querySelectorAll('[data-chase]').forEach((b) => (b.onclick = () => { chase = b.dataset.chase; drawCamp(); }));
+    showCamp(camp, {
+      name: 'Gallows Run',
+      sub: [`${esc(GALLOWS_NPC.name)}, ${esc(GALLOWS_NPC.title)}`],
+      say: 'Once round the moor. Leap the hurdles, mind the stones, and keep out of the bog. There are two short ways, if your nerve holds.',
+      note: `<b>This week's best</b>${lines || '<span class="gal-line">Nobody has finished this week. Be the first.</span>'}<span class="gal-line"><span>${mine}</span></span>`,
+      under: `${c.own ? `You ride your own ${mount}.` : `You have none saddled, so you borrow a ${mount}.`} Every mount gallops alike here.`,
+      buttons: [{ label: 'Ride', on: true, press: () => net.gallows('start', { trail, chase }) }],
+      sections: [
+        { title: 'Chase a ghost', rows: [
+          choice("The week's best", 'The fastest ride there is.', chase === 'best', false, () => (chase = 'best')),
+          choice('Your own best', 'Beat yourself.', chase === 'mine', !c.mine, () => (chase = 'mine')),
+          choice('Nobody', 'Ride alone.', chase === 'none', false, () => (chase = 'none')),
+        ] },
+        { title: 'Hoof-fire (looks only)', rows: [
+          choice('Plain', 'No fire.', trail === 'none', false, () => (trail = 'none')),
+          ...[...GALLOWS_MEDALS].reverse().map((m) => choice(m.name, `Ride under ${raceTime(m.ms)} to earn it.`, trail === m.trail, c.medal < m.rank, () => (trail = m.trail))),
+        ] },
+      ],
+    });
   }
 
   /* ----- the reins ----- */
@@ -110,7 +113,7 @@ export function createGallowsUI({ THREE, scene, net, view, esc, groundY, creatur
     e.stopPropagation();
     // a second finger while one holds the reins leaps at once
     if (hand.id !== null) return leap();
-    Object.assign(hand, { id: e.pointerId, x: e.clientX, y: e.clientY, at: performance.now(), moved: 0, leapt: false, reins: 0 });
+    Object.assign(hand, { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp, moved: 0, leapt: false, reins: 0 });
     try { pad.setPointerCapture(e.pointerId); } catch { /* a pointer already gone */ }
   });
   pad.addEventListener('pointermove', (e) => {
@@ -128,7 +131,7 @@ export function createGallowsUI({ THREE, scene, net, view, esc, groundY, creatur
   });
   const release = (e) => {
     if (e.pointerId !== hand.id) return;
-    if (e.type === 'pointerup' && hand.moved < 12 && performance.now() - hand.at < 300) leap();
+    if (e.type === 'pointerup' && hand.moved < 12 && e.timeStamp - hand.at < 380) leap();
     hand.id = null;
     hand.reins = 0;
     show(0);
@@ -169,7 +172,7 @@ export function createGallowsUI({ THREE, scene, net, view, esc, groundY, creatur
     oak: solid('#2a1c12'), pale: solid('#5a4630'), iron: solid('#1e1e22', 0.45, 0.7), stone: solid('#55534f', 0.98), dark: solid('#2e2c29', 0.98), rope: solid('#6a5a3a'), bone: solid('#b8ac90'),
     lamp: lit('#ff9a2a', 2.6), wisp: lit('#6ae0a8', 1.8),
   };
-  const water = new THREE.MeshStandardMaterial({ color: col('#0c100c'), roughness: 0.15, metalness: 0.35, transparent: true, opacity: 0.9 });
+  const water = new THREE.MeshStandardMaterial({ color: col('#1c2a28'), roughness: 0.12, metalness: 0.45, transparent: true, opacity: 0.92 });
   const scum = new THREE.MeshBasicMaterial({ color: col('#2a3a1c'), transparent: true, opacity: 0.75 });
 
   let moor = null;   // the course's own things, once it has been near
@@ -216,17 +219,11 @@ export function createGallowsUI({ THREE, scene, net, view, esc, groundY, creatur
     const m = new THREE.Mesh(geo, peat);
     m.receiveShadow = true;
     moor.add(m);
-    // stones and puddles trodden into it
+    // flints trodden into it
     const flint = solid('#4a4640', 0.95);
     for (let i = 0; i < way.length * 0.8; i++) {
       const g = stand(br, (i * 1.618 * 3.1) % way.length, (rough(i, 9) - 0.5) * 2 * way.half);
-      if (i % 9) part(g, new THREE.DodecahedronGeometry(0.04 + rough(i, 3) * 0.08), flint, 0, lift + 0.02, 0).rotation.set(i, i * 2, 0);
-      else {
-        const pool = part(g, new THREE.CircleGeometry(0.25 + rough(i, 4) * 0.35, 9), water, 0, lift + 0.02, 0);
-        pool.rotation.x = -Math.PI / 2;
-        pool.scale.y = 1.6;
-        pool.castShadow = false;
-      }
+      part(g, new THREE.DodecahedronGeometry(0.04 + rough(i, 3) * 0.08), flint, 0, lift + 0.02, 0).rotation.set(i, i * 2, 0);
     }
   }
   function hurdle(f) {
@@ -479,7 +476,7 @@ export function createGallowsUI({ THREE, scene, net, view, esc, groundY, creatur
     if (!run) return null;
     const since = now - run.goAt;
     if (since >= 0) {
-      advance(Math.floor(since / STEP_MS));
+      // the reins first, so a press counts from the last step drawn however slow the screen is
       steer(now);
       advance(Math.floor(since / STEP_MS));
     } else leapAsked = false;
@@ -502,7 +499,7 @@ export function createGallowsUI({ THREE, scene, net, view, esc, groundY, creatur
       if (colour) trailAt(run.x, groundY(run.x, run.y), run.y, colour);
     }
     // a game position is the corner of its square
-    return { x: run.x - 0.5, y: run.y - 0.5, face: Math.atan2(at.tx, at.ty) + (hand.reins / REINS) * -0.18, yaw: run.heading + Math.PI, fx: at.tx, fy: at.ty, lift: run.lift, speed: r.v, riding: since >= 0 };
+    return { x: run.x - 0.5, y: run.y - 0.5, face: Math.atan2(at.tx, at.ty) + (hand.reins / REINS) * -0.18, yaw: run.heading + Math.PI, fx: Math.sin(run.heading), fy: Math.cos(run.heading), lift: run.lift, speed: r.v, riding: since >= 0 };
   }
 
   function frame(now, dt) {
@@ -534,27 +531,28 @@ export function createGallowsUI({ THREE, scene, net, view, esc, groundY, creatur
   function showEnd(p) {
     const medal = GALLOWS_MEDALS.find((m) => m.rank === p.medal);
     const next = [...GALLOWS_MEDALS].reverse().find((m) => m.rank > p.medal);
-    const rows = [['Time', raceTime(p.ms)], ['Your best this week', raceTime(p.best)], ['Leaps cleared', p.leaps], ['Stumbles', p.falls], ['Medal', medal ? medal.name : 'None']];
-    card.innerHTML = `<div class="cru-page" role="dialog" aria-modal="true" aria-label="Your ride">
-      <div class="over">CHRONICLE OF THE GALLOWS RUN</div>
-      <h2><small>${p.newBest ? 'NEW BEST' : 'FINISHED'}</small>${p.rank === 1 ? 'First this week' : `Number ${p.rank} this week`}</h2>
-      <div class="of">${p.newMedal && medal ? `${esc(medal.name)} earned: its hoof-fire is yours.` : next ? `${esc(next.name)} wants under ${raceTime(next.ms)}.` : 'There is no finer medal.'}</div>
-      ${rows.map(([k, v]) => `<div class="row"><span>${k}</span><i class="dots"></i><b>${v}</b></div>`).join('')}
-      <button class="cru-btn on" data-again>Ride again</button><button class="cru-btn" data-close>Done</button></div>`;
-    card.querySelector('[data-again]').onclick = () => { card.classList.remove('open'); net.gallows('start', { trail, chase }); };
-    card.querySelector('[data-close]').onclick = () => card.classList.remove('open');
-    card.classList.add('open');
+    showResult(card, {
+      seal: SEAL,
+      over: 'Chronicle of the Gallows Run',
+      headline: p.newBest ? 'NEW BEST' : 'FINISHED',
+      title: p.rank === 1 ? 'First this week' : `Number ${p.rank} this week`,
+      of: p.newMedal && medal ? `${medal.name} earned: its hoof-fire is yours.` : next ? `${next.name} wants under ${raceTime(next.ms)}.` : 'There is no finer medal.',
+      rows: [['Time', raceTime(p.ms)], ['Your best this week', raceTime(p.best)], ['Leaps cleared', p.leaps], ['Stumbles', p.falls], ['Medal', medal ? medal.name : 'None']],
+      button: 'Back to the Steward',
+    });
+    card.querySelector('button').addEventListener('click', talk);
+  }
+  function talk() {
+    net.gallows('open');
+    camp.classList.add('open');
+    drawCamp();
   }
 
   return {
     get on() { return !!run; },
     /** For the browser check. */
     get state() { return run && { asked: run.reins.filter((r) => r[2]).length, ride: { ...run.ride }, ghost: ghost && { ...ghost.ride }, goIn: run.goAt - performance.now() }; },
-    talk() {
-      net.gallows('open');
-      camp.classList.add('open');
-      drawCamp();
-    },
+    talk,
     /** The gibbet beside the Steward. */
     thing(o, g) {
       const oak = MAT.oak;

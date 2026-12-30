@@ -4,7 +4,7 @@ import { GALLOWS_COUNTDOWN_MS, GALLOWS_LOAN, RUN_ENERGY_MAX, TICK_MS, gallowsWee
 import { MAIN, SHORTCUTS, STEP_MS, World, inGallows, newRide, replay, ride, type Rein } from '@hollowmere/world';
 import { eq } from 'drizzle-orm';
 import { createDb } from '../src/db/client.js';
-import { accounts, characterSkills, characters, gallowsRuns, itemSlots } from '../src/db/schema.js';
+import { accounts, characterSkills, characters, gallowsRuns, itemSlots, phantomVault } from '../src/db/schema.js';
 import { GameEngine } from '../src/engine/engine.js';
 import { Gameplay } from '../src/engine/gameplay.js';
 import { createPersistence } from '../src/engine/persistence.js';
@@ -12,6 +12,7 @@ import { createProgressService } from '../src/engine/progress.js';
 import { createItemService } from '../src/items/service.js';
 import { GallowsRun } from '../src/gallows/gallows.js';
 import { createGallowsStore } from '../src/gallows/store.js';
+import { createCrucibleStore } from '../src/crucible/store.js';
 
 const data = loadGameData();
 const world = new World();
@@ -34,11 +35,11 @@ beforeEach(async () => {
   engine = new GameEngine(world, store, { warn: () => {}, error: () => {} });
   gp = new Gameplay(engine, items, data, () => 0.5, store, progress);
   engine.hooks = gp;
-  gal = new GallowsRun(engine, gp, board, progress, (err) => { throw err; });
+  gal = new GallowsRun(engine, gp, board, createCrucibleStore(db), progress, (err) => { throw err; });
   clock = Date.UTC(2027, 0, 6, 12);
   gal.now = () => clock;
-  gp.gallows = gal;
-  engine.onQuit = (id) => (gal.quit(id), undefined);
+  gp.minigames.add(gal);
+  engine.onQuit = (id) => gp.minigames.quit(id);
 });
 afterAll(() => close());
 
@@ -119,6 +120,8 @@ describe('a ride', () => {
     expect(w.last('galgo')).toMatchObject({ mount: GALLOWS_LOAN, ghost: null });
     expect(inGallows(w.p.x, w.p.y)).toBe(true);
     expect(w.p.away).toMatchObject({ x: w.at.x, y: w.at.y });
+    // their things are put away for the ride, and are theirs again after it
+    expect(gp.data.has(w.p.id)).toBe(false);
     const { reins, ms } = reinsFor();
     await gallop(w, reins, clock + GALLOWS_COUNTDOWN_MS);
     const end = w.last('galend')!;
@@ -152,18 +155,20 @@ describe('a ride', () => {
     const w = await spawn();
     await start(w);
     gal.act(w.p, { t: 'gal', seq: 2, a: 'quit' });
+    await settle();
     expect(w.last('galend')).toMatchObject({ how: 'quit', ms: 0 });
     expect(w.p).toMatchObject({ x: w.at.x, y: w.at.y, away: null });
     expect(await board.top(gallowsWeek(clock), 1, 5)).toHaveLength(0);
   });
   it('saves only the spot by the Steward for someone who drops mid-ride', async () => {
     const w = await spawn();
+    const hp = d(w).hp;
     await start(w);
     clock += 20_000;
     gal.tick();
-    const hp = d(w).hp;
     await engine.leave(w.p.id);
     expect(gal.holds(w.id)).toBe(false);
+    expect(await db.select().from(phantomVault).where(eq(phantomVault.characterId, w.characterId))).toHaveLength(0);
     const [row] = await db.select().from(characters).where(eq(characters.id, w.characterId));
     expect(row).toMatchObject({ x: w.at.x, y: w.at.y, hitpoints: hp });
   });

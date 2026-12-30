@@ -2,8 +2,8 @@
 // ride itself from the changes of rein the rider sends, one fixed step at a time and a little behind the clock,
 // so a time cannot be claimed, only ridden. The same reins played back are the ghost others chase.
 //
-// Nothing a rider owns is touched: while they are on the moor their packets are not heard (except the reins),
-// and only the spot by the Steward is ever saved for them.
+// A minigame (minigame/registry.ts): while they are on the moor the rider is in safe-keeping
+// (minigame/safekeeping.ts), so nothing of theirs can be reached and only the spot by the Steward is saved.
 import {
   GALLOWS_COUNTDOWN_MS, GALLOWS_LIMIT_S, GALLOWS_LOAN, GALLOWS_MEDALS, GALLOWS_NPC, TICK_MS, gallowsWeek, medalFor, raceTime,
   type ClientPacket, type GallowsTrail,
@@ -12,6 +12,9 @@ import { SPECIES_BY_ID } from '@hollowmere/game-data';
 import { COURSE_VERSION, MAIN, STEP_MS, newRide, placeOf, ride, type Rein, type Ride } from '@hollowmere/world';
 import type { GameEngine, PlayerState } from '../engine/engine.js';
 import type { Gameplay, PlayerData } from '../engine/gameplay.js';
+import type { CrucibleStore } from '../crucible/store.js';
+import type { Minigame } from '../minigame/registry.js';
+import { SafeKeeping, type Away } from '../minigame/safekeeping.js';
 import type { GallowsStore } from './store.js';
 
 type Packet = Extract<ClientPacket, { t: 'gal' }>;
@@ -29,7 +32,7 @@ interface Rider {
   id: number;
   characterId: number;
   name: string;
-  back: { x: number; y: number; energy: number; hp: number };
+  away: Away;
   mount: string;
   trail: GallowsTrail;
   /** Server clock at the first step. */
@@ -41,23 +44,37 @@ interface Rider {
   held: number;
 }
 
-export class GallowsRun {
+export class GallowsRun implements Minigame {
+  readonly name = 'Gallows Run';
   private readonly riders = new Map<number, Rider>();
+  /** Players on their way to the moor or back: theirs until it is done. */
+  private readonly moving = new Map<number, Promise<void>>();
+  private readonly keep: SafeKeeping;
   now = () => Date.now();
 
-  constructor(private readonly engine: GameEngine, private readonly gp: Gameplay, private readonly store: GallowsStore,
+  constructor(private readonly engine: GameEngine, private readonly gp: Gameplay, private readonly store: GallowsStore, vault: CrucibleStore,
     private readonly counters: { addCounter(characterId: number, key: string, n: number): Promise<number> },
-    private readonly log: (err: unknown, what: string) => void = (err, what) => console.error(what, err)) {}
+    private readonly log: (err: unknown, what: string) => void = (err, what) => console.error(what, err)) {
+    this.keep = new SafeKeeping(engine, gp, vault, () => this.now());
+  }
 
-  /** True while this player is on the moor. */
+  /** True while this player is on the moor, or going there or back. */
   holds(id: number) {
-    return this.riders.has(id);
+    return this.riders.has(id) || this.moving.has(id);
+  }
+
+  private transit(id: number, work: () => Promise<void>) {
+    const run = (this.moving.get(id) ?? Promise.resolve()).then(work).catch((err: unknown) => this.log(err, 'gallows crossing failed'));
+    this.moving.set(id, run);
+    void run.finally(() => this.moving.get(id) === run && this.moving.delete(id));
   }
 
   /* ----- the Steward ----- */
 
-  talk(p: PlayerState, d: PlayerData) {
-    this.gp.bg(p, this.sendCamp(p, d, true));
+  talk(p: PlayerState, d: PlayerData, npc: string) {
+    if (npc !== GALLOWS_NPC.key) return false;
+    if (this.atSteward(p)) this.gp.bg(p, this.sendCamp(p, d, true));
+    return true;
   }
 
   private mountOf(p: PlayerState): string {
@@ -85,41 +102,44 @@ export class GallowsRun {
   }
 
   /** A packet from a player who is not riding. */
-  handle(p: PlayerState, d: PlayerData, pk: Packet) {
-    if (pk.a !== 'open' && pk.a !== 'start') return;
-    if (!this.atSteward(p)) return this.gp.say(p, `Find ${GALLOWS_NPC.name} by ${GALLOWS_NPC.hub}.`, 'bad');
-    if (pk.a === 'open') return this.gp.bg(p, this.sendCamp(p, d));
-    return this.gp.bg(p, this.start(p, d, pk.trail ?? 'none', pk.chase ?? 'best'));
+  handle(p: PlayerState, d: PlayerData, pk: ClientPacket) {
+    if (pk.t !== 'gal') return false;
+    if (pk.a !== 'open' && pk.a !== 'start') return true;
+    if (!this.atSteward(p)) this.gp.say(p, `Find ${GALLOWS_NPC.name} by ${GALLOWS_NPC.hub}.`, 'bad');
+    else if (pk.a === 'open') this.gp.bg(p, this.sendCamp(p, d));
+    else this.start(p, d, pk.trail ?? 'none', pk.chase ?? 'best');
+    return true;
   }
 
   private readonly starting = new Set<number>();
-  private async start(p: PlayerState, d: PlayerData, trail: GallowsTrail, chase: 'best' | 'mine' | 'none') {
-    if (this.starting.has(p.id) || this.riders.has(p.id)) return;
+  private start(p: PlayerState, d: PlayerData, trail: GallowsTrail, chase: 'best' | 'mine' | 'none') {
+    if (this.starting.has(p.id) || this.gp.minigames.of(p.id)) return;
     if (this.gp.underAttack(p.id) || this.gp.pvp.inCombat(p.id)) return this.gp.say(p, 'Not while you are fighting.', 'bad');
-    if (this.gp.crucible?.holds(p.id)) return;
     const earned = GALLOWS_MEDALS.find((m) => m.trail === trail);
     if (earned && this.medal(d) < earned.rank) trail = 'none';
     this.starting.add(p.id);
-    try {
-      const week = gallowsWeek(this.now());
-      const ghost = chase === 'none' ? null : chase === 'mine' ? (await this.store.mine(week, COURSE_VERSION, d.characterId))?.run ?? null : (await this.store.top(week, COURSE_VERSION, 1))[0] ?? null;
-      if (this.engine.players.get(p.id) !== p || this.gp.data.get(p.id) !== d || d.leaving || !this.atSteward(p)) return;
-      this.gp.dropTrade(p.id);
-      this.gp.beasts?.dismount(p);
-      this.gp.onMove(p.id);
-      const back = { x: p.x, y: p.y, energy: p.energy, hp: d.hp };
-      const mount = this.mountOf(p);
-      const r: Rider = { p, id: p.id, characterId: d.characterId, name: p.name, back, mount, trail, from: this.now() + GALLOWS_COUNTDOWN_MS, ride: newRide(), waiting: [], ridden: [], held: 0 };
+    this.gp.bg(p, this.set(p, d, trail, chase).finally(() => this.starting.delete(p.id)));
+  }
+
+  /** Fetches the ghost, puts them in safe-keeping and stands them on the line. */
+  private async set(p: PlayerState, d: PlayerData, trail: GallowsTrail, chase: 'best' | 'mine' | 'none') {
+    const week = gallowsWeek(this.now());
+    const ghost = chase === 'none' ? null : chase === 'mine' ? (await this.store.mine(week, COURSE_VERSION, d.characterId))?.run ?? null : (await this.store.top(week, COURSE_VERSION, 1))[0] ?? null;
+    if (this.engine.players.get(p.id) !== p || this.gp.data.get(p.id) !== d || d.leaving || !this.atSteward(p) || this.gp.minigames.of(p.id)) return;
+    const mount = this.mountOf(p);
+    this.transit(p.id, async () => {
+      const away = await this.keep.takeAway(p);
+      if (!away) return;
+      // gone while their things were put away: the engine saves the Steward's side, so the row is not wanted
+      if (this.engine.players.get(p.id) !== p) return this.keep.release(away);
+      const r: Rider = { p, id: p.id, characterId: away.characterId, name: away.name, away, mount, trail, from: this.now() + GALLOWS_COUNTDOWN_MS, ride: newRide(), waiting: [], ridden: [], held: 0 };
       this.riders.set(p.id, r);
-      p.away = back;
-      p.path = [];
-      p.work = null;
+      // they are carried by the gallop, not by walking
+      p.rootUntil = Number.MAX_SAFE_INTEGER;
       this.put(r);
       this.seat(p, mount);
       p.send({ t: 'galgo', countdown: GALLOWS_COUNTDOWN_MS, mount, trail, ghost: ghost ? { name: ghost.name, ms: ghost.ms, mount: ghost.mount, trail: ghost.trail as GallowsTrail, reins: ghost.reins } : null });
-    } finally {
-      this.starting.delete(p.id);
-    }
+    });
   }
 
   /** Shows the rider, and everyone watching, what they sit on. */
@@ -178,35 +198,42 @@ export class GallowsRun {
     if (!this.riders.delete(r.id)) return;
     const p = r.p;
     const ms = how === 'finish' && r.ride.ms >= IMPOSSIBLE_MS ? r.ride.ms : 0;
+    // their screen lets go of the gallop before it is told where they stand
     p.send({ t: 'galoff' });
     this.seat(p, null);
-    this.engine.teleport(r.id, r.back.x, r.back.y);
-    p.energy = r.back.energy;
-    p.away = null;
-    p.dirty = true;
-    this.gp.beasts?.redraw(p);
-    const d = this.gp.data.get(r.id);
-    if (!ms || !d) return p.send({ t: 'galend', how: ms ? 'finish' : how === 'finish' ? 'quit' : how, ms: 0, best: 0, rank: 0, medal: 0, newBest: false, newMedal: false, falls: r.ride.falls, leaps: r.ride.leaps, ride: { ...r.ride } });
-    this.gp.bg(p, this.record(r, d, ms));
+    this.transit(r.id, async () => {
+      const home = await this.keep.bringBack(r.away);
+      const done = ms ? await this.record(r, ms) : null;
+      if (!home) return;
+      p.send({ t: 'galend', how: ms || how !== 'finish' ? how : 'quit', ms, best: 0, rank: 0, medal: 0, newBest: false, newMedal: false, falls: r.ride.falls, leaps: r.ride.leaps, ride: { ...r.ride }, ...done });
+      if (done) this.gp.say(p, `Gallows Run: ${raceTime(ms)}. ${done.rank === 1 ? 'The best ride of the week.' : `You stand ${done.rank} on the week's board.`}`, 'level');
+    });
   }
 
-  private async record(r: Rider, d: PlayerData, ms: number) {
-    const week = gallowsWeek(this.now()), medal = medalFor(ms), had = this.medal(d);
+  /** Puts a finished ride on the board and pays its medal. */
+  private async record(r: Rider, ms: number) {
+    const week = gallowsWeek(this.now()), medal = medalFor(ms);
     const before = (await this.store.mine(week, COURSE_VERSION, r.characterId))?.run.ms ?? 0;
     await this.store.record(week, COURSE_VERSION, { characterId: r.characterId, name: r.name, ms, mount: r.mount, trail: r.trail, reins: r.ridden });
-    if (medal > had) {
+    const d = this.gp.data.get(r.id);
+    const had = d ? this.medal(d) : medal;
+    if (d && medal > had) {
       d.counters.set('gal_medal', medal);
       await this.counters.addCounter(r.characterId, 'gal_medal', medal - had);
     }
     const mine = await this.store.mine(week, COURSE_VERSION, r.characterId);
-    r.p.send({ t: 'galend', how: 'finish', ms, best: mine?.run.ms ?? ms, rank: mine?.rank ?? 1, medal, newBest: !before || ms < before, newMedal: medal > had, falls: r.ride.falls, leaps: r.ride.leaps, ride: { ...r.ride } });
-    this.gp.say(r.p, `Gallows Run: ${raceTime(ms)}. ${mine?.rank === 1 ? 'The best ride of the week.' : `You stand ${mine?.rank} on the week's board.`}`, 'level');
+    return { best: mine?.run.ms ?? ms, rank: mine?.rank ?? 1, medal, newBest: !before || ms < before, newMedal: medal > had };
   }
 
-  /** The player is leaving the world: the ride is lost, and the engine saves them by the Steward. */
-  quit(id: number) {
+  /** The player is leaving the world: a ride under way is lost, and the engine saves them by the Steward. */
+  quit(id: number): Promise<void> | undefined {
+    return this.holds(id) ? this.quitting(id) : undefined;
+  }
+  private async quitting(id: number) {
+    await this.moving.get(id);
     const r = this.riders.get(id);
     if (!r) return;
     this.riders.delete(id);
+    await this.keep.release(r.away).catch((err: unknown) => this.log(err, 'vault not released'));
   }
 }
