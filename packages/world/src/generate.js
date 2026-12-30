@@ -687,6 +687,10 @@ for(let i=0;i<W*H;i++)if(tiles[i]!==oldTiles[i]||obj[i]!==oldObj[i]||reach[i]!==
     keep(id(at[0],at[1]),{t:'transit',k:'wagon',home,face:Math.atan2(s.x-at[0],s.y-at[1])})}
   reach=flood(W,H,tiles,obj,START.x,START.y+2);
 }
+/* ---------- Liar's Bones ---------- */
+/* The dice table, on open floor inside Hesta's inn (START_LAYOUT). Without the dice, and listed in beforeCourt. */
+{const i=id(START.x-14,START.y-7);if(tiles[i]!==4||obj[i])throw new Error('No floor for the dice table in the inn');
+  beforeCourt.push([i,tiles[i],null,reach[i]]);obj[i]={t:'bones',home:'Hollowmere'};reach=flood(W,H,tiles,obj,START.x,START.y+2)}
 const regions=[...areas.map(a=>({kind:a.k,name:a.name,x:a.x,y:a.y})),...LABELS.map(([kind,x,y,name])=>({kind,name,x:X(x),y:Y(y)}))];
 const lw=Math.ceil(W/LAND_STEP),lh=Math.ceil(H/LAND_STEP),coarse=new Float32Array(lw*lh);
 for(let y=0;y<lh;y++)for(let x=0;x<lw;x++)coarse[y*lw+x]=Math.round(Math.max(0,Math.min(1,land[id(Math.min(W-1,x*LAND_STEP),Math.min(H-1,y*LAND_STEP))]))*255)/255;

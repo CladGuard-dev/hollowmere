@@ -198,6 +198,7 @@ export const NET = {
   /** A word with a wanderer. */
   wanderer(target: number) { send({ t: 'wanderer', seq: ++seq, target }); },
   /** Marshal Cael's camp, and what is done over the water. */
+  bones(a: Extract<ClientPacket, { t: 'bones' }>['a'], opts: { arg?: string; n?: number; f?: number } = {}) { send({ t: 'bones', seq: ++seq, a, ...opts }); },
   crucible(a: Extract<ClientPacket, { t: 'cru' }>['a'], opts: { arg?: string; n?: number } = {}) { send({ t: 'cru', seq: ++seq, a, ...opts }); },
   attack(npcId: number) { send({ t: 'attack', seq: ++seq, npcId }); },
   deepwild(set: { grip?: boolean; oath?: boolean }) { send({ t: 'dwset', seq: ++seq, ...set }); },

@@ -36,6 +36,11 @@ export const ClientPacket = z.discriminatedUnion('t', [
    * swap to weapon `n`; heavy blow, interrupt, or arm the special; buy from the camp stall or mend worn gear.
    */
   z.object({ t: z.literal('cru'), seq, a: z.enum(['open', 'join', 'leave', 'forfeit', 'loot', 'use', 'swap', 'heavy', 'interrupt', 'special', 'buy', 'mend']), arg: z.string().max(40).optional(), n: z.number().int().min(0).max(10_000_000).optional() }),
+  /**
+   * Liar's Bones. open the table; sit; leave; deal (with `n` regulars); claim `n` dice showing face `f`; call
+   * the last claim a lie; wear the prize `arg`.
+   */
+  z.object({ t: z.literal('bones'), seq, a: z.enum(['open', 'sit', 'leave', 'deal', 'bid', 'call', 'wear']), n: z.number().int().min(0).max(30).optional(), f: z.number().int().min(2).max(6).optional(), arg: z.string().max(20).optional() }),
   z.object({ t: z.literal('style'), seq, style: z.enum(['attack', 'strength', 'defence']) }),
   z.object({ t: z.literal('item'), seq, slot: z.number().int().min(0).max(27), action: z.enum(['eat', 'equip', 'drop', 'light']) }),
   /** A Royal Writ in this pack slot: redeem it or send it to someone by name. With shards, make one. */
@@ -304,6 +309,23 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('crumap'), opened: z.array(z.number().int()), piles: z.array(z.number().int()) }),
   /** The Chronicle Moment: how a match went for this player. */
   z.object({ t: z.literal('cruend'), rank: z.number().int(), total: z.number().int(), kills: z.number().int(), damage: z.number().int(), seconds: z.number().int(), weapon: z.string(), marks: z.number().int(), how: z.enum(['victory', 'eliminated', 'forfeit', 'timeout']), by: z.string().nullable() }),
+  /**
+   * The Liar's Bones table as this player may see it. Only their own dice are ever in `mine`; other cups'
+   * dice travel in `reveal`, once a claim has been called.
+   */
+  z.object({
+    t: z.literal('bones'), open: z.boolean().optional(), points: z.number().int(), wins: z.number().int(), dice: z.string(), title: z.string(),
+    /** 'idle': not seated; `seats` then lists whoever is waiting to be dealt in. */
+    phase: z.enum(['idle', 'gather', 'turn', 'reveal', 'over']),
+    seats: z.array(z.object({ name: z.string(), regular: z.boolean(), count: z.number().int(), title: z.string(), dice: z.string(), gone: z.boolean() })),
+    me: z.number().int(), mine: z.array(z.number().int()), turn: z.number().int(), secs: z.number().int(),
+    bid: z.object({ q: z.number().int(), f: z.number().int(), seat: z.number().int() }).nullable(),
+    log: z.array(z.string()),
+    reveal: z.object({ cups: z.array(z.array(z.number().int())), q: z.number().int(), f: z.number().int(), count: z.number().int(), bidder: z.number().int(), caller: z.number().int(), loser: z.number().int() }).nullable(),
+    result: z.object({ won: z.boolean(), place: z.number().int(), total: z.number().int(), caught: z.number().int(), points: z.number().int() }).nullable(),
+    /** A game is being dealt elsewhere in the room, or a table is waiting: how many sit at it. */
+    waiting: z.number().int(),
+  }),
   z.object({ t: z.literal('boosts'), list: z.array(z.tuple([z.string(), z.number().int(), z.number().int()])) }),
 ]);
 export type ServerPacket = z.infer<typeof ServerPacket>;
