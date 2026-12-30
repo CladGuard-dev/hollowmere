@@ -46,6 +46,8 @@ export const ClientPacket = z.discriminatedUnion('t', [
    * turn the sluice wheel, cut loose the heaviest thing, climb out, or give up.
    */
   z.object({ t: z.literal('vlt'), seq, a: z.enum(['open', 'join', 'leave', 'go', 'buy', 'loot', 'wheel', 'drop', 'climb', 'flee']), arg: z.string().max(40).optional(), n: z.number().int().min(0).max(10_000).optional() }),
+  /** The Black Convoy: the camp, the crew's jobs, and what is done on the road. */
+  z.object({ t: z.literal('cvy'), seq, a: z.enum(['open', 'join', 'leave', 'start', 'role', 'forfeit', 'mend', 'special', 'bandage', 'buy']), arg: z.string().max(40).optional() }),
   z.object({ t: z.literal('style'), seq, style: z.enum(['attack', 'strength', 'defence']) }),
   z.object({ t: z.literal('item'), seq, slot: z.number().int().min(0).max(27), action: z.enum(['eat', 'equip', 'drop', 'light']) }),
   /** A Royal Writ in this pack slot: redeem it or send it to someone by name. With shards, make one. */
@@ -115,6 +117,18 @@ const coord = z.number().int();
 const galRide = z.object({ n: z.number(), br: z.number(), s: z.number(), u: z.number(), v: z.number(), air: z.number(), rest: z.number(), trip: z.number(), boost: z.number(), leaps: z.number(), falls: z.number(), ms: z.number() });
 
 export const ServerPacket = z.discriminatedUnion('t', [
+  /** The wagonmaster's camp panel. */
+  z.object({ t: z.literal('cvycamp'), open: z.boolean().optional(), queued: z.boolean(), count: z.number().int(), max: z.number().int(), countdown: z.number().int(), running: z.boolean(), role: z.enum(['warden', 'bowman', 'wright']), seals: z.number().int(), owned: z.array(z.string()) }),
+  /** A run as one of its crew sees it. `on: false` sends them home. */
+  z.object({ t: z.literal('cvy'), on: z.literal(false) }),
+  z.object({
+    t: z.literal('cvyrun'), role: z.enum(['warden', 'bowman', 'wright']), gear: z.array(z.string().nullable()),
+    wagon: z.tuple([z.number(), z.number(), z.number()]), moving: z.boolean(), halt: z.string().nullable(),
+    cargo: z.number().int(), wheels: z.array(z.number().int()), progress: z.number(), wave: z.number().int(), waves: z.number().int(), call: z.string().nullable(),
+    hp: z.number().int(), maxHp: z.number().int(), downS: z.number().int(), bandages: z.number().int(), bandageS: z.number().int(), specialS: z.number().int(), braceS: z.number().int(),
+    mending: z.boolean(), nearWagon: z.boolean(), crew: z.number().int(), secs: z.number().int(), fighting: z.array(z.number().int()),
+  }),
+  z.object({ t: z.literal('cvyend'), how: z.enum(['delivered', 'lost', 'forfeit', 'timeout']), cargo: z.number().int(), waves: z.number().int(), kills: z.number().int(), damage: z.number().int(), mended: z.number().int(), seconds: z.number().int(), seals: z.number().int() }),
   z.object({ t: z.literal('welcome'), v: z.number().int(), tickMs: z.number().int(), playerId: id, name: z.string(), x: coord, y: coord, energy: z.number().int(), worldSeed: z.number().int(), mode: z.enum(['wayfarer', 'lone_hearth', 'emberbound']).default('wayfarer'), role: z.enum(['player', 'moderator', 'admin']).default('player'), look: lookSchema.nullable().default(null), /** Which map the server holds: a client with another one must not play on it. */ worldHash: z.string().max(128).optional(), worldVersion: z.number().int().optional() }),
   z.object({ t: z.literal('pong'), seq, serverTick: z.number().int() }),
   z.object({ t: z.literal('error'), code: z.string(), message: z.string() }),

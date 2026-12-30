@@ -212,7 +212,7 @@ function net(P) {
 const cache = new Map();
 /** The geometry of a held tool, or null if `piece` is not one. Shared for good, like the other weapons'. */
 export function toolGeo(piece, tier) {
-  if (!TOOL_PIECES.includes(piece) && !KIT_PIECES.includes(piece)) return null;
+  if (!TOOL_PIECES.includes(piece) && !KIT_PIECES.includes(piece) && piece !== 'mallet') return null;
   const t = piece === 'net' ? 1 : Math.max(piece === 'rod' ? 0 : 1, Math.min(8, tier ?? 1)), key = piece + t;
   let g = cache.get(key);
   if (g) return g;
@@ -221,6 +221,11 @@ export function toolGeo(piece, tier) {
   if (piece === 'rod') tip = rod(P, t);
   else if (piece === 'net') tip = net(P);
   else if (piece === 'harpoon') tip = harpoon(P, m, t);
+  else if (piece === 'mallet') { // the wheelwright's: an iron-faced block on a short haft (the Black Convoy)
+    haft(P, m, t);
+    plate(P, [[-0.11, 0.065], [0.11, 0.065], [0.11, -0.065], [-0.11, -0.065]], 0.11, m.plate, m.edge);
+    tip = [0.11, HEAD_AT];
+  }
   else {
     haft(P, m, t);
     const [x, up] = (piece === 'axe' ? AXE : PICK)[t](P, m);
@@ -235,7 +240,7 @@ export function toolGeo(piece, tier) {
 
 /** Which held tool an item is, from its data: {piece, tier}, or null. */
 export function toolLook(key, look) {
-  if (look && (TOOL_PIECES.includes(look.piece) || look.piece === 'rod')) return { piece: look.piece, tier: look.tier };
+  if (look && (TOOL_PIECES.includes(look.piece) || look.piece === 'rod' || look.piece === 'mallet')) return { piece: look.piece, tier: look.tier };
   if (key === 'fishing_rod') return { piece: 'rod', tier: 0 };
   if (key === 'small_net') return { piece: 'net', tier: 1 };
   return null;
