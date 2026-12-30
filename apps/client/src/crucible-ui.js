@@ -348,6 +348,8 @@ export function createCrucibleUI({ THREE, scene, net, view, esc, icon, itemName,
   return {
     get on() { return !!state; },
     get state() { return state; },
+    /** Tiles with a fallen fighter's pack on them. */
+    piles,
     get gear() { return state ? gear : null; },
     thing,
     talk() {
