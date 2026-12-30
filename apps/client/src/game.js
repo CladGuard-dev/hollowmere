@@ -2707,7 +2707,7 @@ function frame(now){
   workScene.update(dt);
   fair.sit();
   layWhips(now);
-  for(const m of mons){const g=m.r.g,dying=m.dead&&m.deadAt&&now-m.deadAt<900;g.visible=(!m.dead||dying)&&m.near!==false;if(!g.visible)continue;const rig=m.r.rig;if(rig)rig.update(dt,{dead:m.dead,moving:m.walker?.moving,winding:m.windUntil>now,attacked:m.lungeT||m.hitAt,hurt:(m.hurtAt||m.hitT)<=now?(m.hurtAt||m.hitT):0});if(dying&&rig){g.position.y=gh(m.x,m.y);continue}if(dying){const k=Math.max(0,(now-m.deadAt)/900);g.rotation.z=k*1.4;g.position.y=gh(m.x,m.y)-k*.6;continue}g.rotation.z=0;const w=follow(m,m.walker||(m.walker=makeFollower(m.x,m.y,TICK)),ms),mx=w.x,my=w.y;const lung=!rig&&m.lungeT&&now-m.lungeT<280?Math.sin((now-m.lungeT)/280*Math.PI)*.16:0;g.position.set(mx+.5+Math.sin(m.rot||0)*lung,gh(mx,my),my+.5+Math.cos(m.rot||0)*lung);const mv=w.moving;
+  for(const m of mons){if(m.ward)wardShow(m,now);const g=m.r.g,dying=m.dead&&m.deadAt&&now-m.deadAt<900;g.visible=(!m.dead||dying)&&m.near!==false;if(!g.visible)continue;const rig=m.r.rig;if(rig)rig.update(dt,{dead:m.dead,moving:m.walker?.moving,winding:m.windUntil>now,attacked:m.lungeT||m.hitAt,hurt:(m.hurtAt||m.hitT)<=now?(m.hurtAt||m.hitT):0});if(dying&&rig){g.position.y=gh(m.x,m.y);continue}if(dying){const k=Math.max(0,(now-m.deadAt)/900);g.rotation.z=k*1.4;g.position.y=gh(m.x,m.y)-k*.6;continue}g.rotation.z=0;const w=follow(m,m.walker||(m.walker=makeFollower(m.x,m.y,TICK)),ms),mx=w.x,my=w.y;const lung=!rig&&m.lungeT&&now-m.lungeT<280?Math.sin((now-m.lungeT)/280*Math.PI)*.16:0;g.position.set(mx+.5+Math.sin(m.rot||0)*lung,gh(mx,my),my+.5+Math.cos(m.rot||0)*lung);const mv=w.moving;
     const tr=m.ag?Math.atan2(P.x-m.x,P.y-m.y):mv?Math.atan2(w.dx,w.dy):m.rot;m.rot=lerpAng(m.rot,tr,.15);g.rotation.y=m.rot;
     const lg=!rig&&m.hitAt&&now-m.hitAt<300?Math.sin((now-m.hitAt)/300*Math.PI):0;g.position.x+=Math.sin(m.rot)*lg*.28;g.position.z+=Math.cos(m.rot)*lg*.28;if(rig)standOff(m,g,rig,dt);const r=m.r,ph=now/110+m.sx;
     if(r.body){r.body.scale.set(1+Math.sin(now/260+m.sx)*.04,1+Math.sin(now/260+m.sx+1.6)*.07,1)}
@@ -3241,6 +3241,21 @@ function openMarkers(){ctx='markers';const armed=markLook().range>1;
 $('mko').onclick=()=>openMarkers();$('mko').classList.toggle('on',markers.any());
 function goOnlineMons(){if(offlineMons)return;offlineMons=true;mons.forEach(retire);mons.length=0}
 function goOfflineMons(){if(!offlineMons)return;offlineMons=false;for(const m of mons){scene.remove(m.r.g);m.r.release?.()}mons.length=0;srvMons.clear()}
+/* A creature's ward, drawn so it can be read at a glance: a shell that is clear in the middle and bright at the
+   rim, in the colour of what it turns aside (steel blades, green arrows, violet spells), with a ring at its feet. */
+const WARD_HUE={blades:0x9fc4e8,arrows:0x5fd23c,spells:0xa45cff};let wardGeo=null;
+function wardShell(m,name,ms){const hue=WARD_HUE[name.split(' ').pop()];if(!hue||!m.r)return;const g=m.r.g,until=performance.now()+ms;
+  if(!m.ward){wardGeo??={ball:new THREE.SphereGeometry(1,32,20),ring:new THREE.RingGeometry(.82,1,40).rotateX(-Math.PI/2)};
+    const box=new THREE.Box3().setFromObject(g),sc=g.scale.x||1,high=Math.min(3.4,Math.max(1.4,(box.max.y-box.min.y)||1.8))/sc,wide=Math.max(.8/sc,high*.48);
+    const shell=new THREE.ShaderMaterial({uniforms:{c:{value:new THREE.Color()},a:{value:1}},transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+      vertexShader:'varying vec3 n,v;void main(){vec4 p=modelViewMatrix*vec4(position,1.);n=normalize(normalMatrix*normal);v=-p.xyz;gl_Position=projectionMatrix*p;}',
+      fragmentShader:'uniform vec3 c;uniform float a;varying vec3 n,v;void main(){float r=1.-abs(dot(normalize(n),normalize(v)));gl_FragColor=vec4(c,a*(.03+.6*pow(r,2.8)));}'});
+    const flat=new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false});
+    const o=new THREE.Group(),ball=new THREE.Mesh(wardGeo.ball,shell),ring=new THREE.Mesh(wardGeo.ring,flat);
+    ball.scale.set(wide,high*.56,wide);ball.position.y=high*.5;ring.scale.setScalar(wide*1.15);ring.position.y=.06/sc;ball.raycast=ring.raycast=()=>{};o.add(ball,ring);g.add(o);m.ward={o,shell,flat}}
+  m.ward.until=until;m.ward.shell.uniforms.c.value.set(hue);m.ward.flat.color.set(hue)}
+function wardShow(m,now){const w=m.ward;if(now>w.until||m.dead){w.o.parent?.remove(w.o);w.shell.dispose();w.flat.dispose();m.ward=null;return}
+  const p=.85+.15*Math.sin(now/140);w.shell.uniforms.a.value=p;w.flat.opacity=.55*p}
 function srvMonAdd(sid,kind,x,y,hp){if(srvMons.has(sid))return;let k=SRVK[kind]||kind,base;
   if(kind.startsWith('event_')){const b=kind.slice(6);k=base=SRVK[b]||b}
   for(const[pre,name,up,more]of[['champion_',b=>b.n.replace(/ zealot$/i,' Champion'),1.3,3],['mutant_',b=>'Mutated '+b.n.toLowerCase(),1.2,2.5]])if(kind.startsWith(pre)){const b=kind.slice(pre.length);base=SRVK[b]||b;if(!MD[base])return;MD[k]??={...MD[base],n:name(MD[base]),lvl:Math.ceil(MD[base].lvl*up),hp:Math.round(MD[base].hp*more)}}
@@ -3291,7 +3306,7 @@ function onGame(p){
   if(p.t==='travel'){travel={seen:p.seen,until:Date.now()+p.ms};render();return}
   if(p.t==='zone'){setZone(p.danger,p.level);render();return}
   if(p.t==='mode'){S.mode=p.mode;render();return}
-  if(p.t==='warn'&&p.calm){const m=srvMons.get(p.npc);if(m&&p.name)m.cast={name:p.name,from:performance.now(),until:performance.now()+p.ticks*600};return}
+  if(p.t==='warn'&&p.calm){const m=srvMons.get(p.npc);if(m&&p.name){m.cast={name:p.name,from:performance.now(),until:performance.now()+p.ticks*600};wardShell(m,p.name,p.ticks*600)}return}
   if(p.t==='warn'){warnings.add(p.npc,p.tiles,p.ticks*600);SFX.warn();bossUntil=performance.now()+12000;const m=srvMons.get(p.npc);if(m){m.windUntil=performance.now()+p.ticks*600;if(p.name)m.cast={name:p.name,from:performance.now(),until:m.windUntil}}return}
   if(p.t==='sanctum'){const before=new Set(sanctLit);sanctLit.clear();for(const i of p.lit)sanctLit.add(i);for(const i of new Set([...before,...sanctLit])){const g=objMesh.get(i);if(g?.userData.ward)for(const f of g.userData.ward)f.visible=sanctLit.has(i)}return}
   if(p.t==='spec'){specUI.set(p);return}
