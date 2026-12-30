@@ -110,6 +110,14 @@ export function relicGeo(piece, god) {
     P.tube([[0, 0.08, 0, 0.024], [0, -0.24, 0, 0.024]], 6, brass, PLATE);
     for (const y of [-0.14, -0.22]) P.box(0.09, 0.04, 0.03, [0.055, y, 0], brass, PLATE);
     gem(P, [0, 0.16, 0], 0.035, 0xff8a30, 1.6);
+  } else if (piece === 'spoilkey') {
+    // black iron: a toothed bow round a blood stone, a heavy stem and three wards
+    const iron = 0x55524f;
+    P.tube(Array.from({ length: 9 }, (_, k) => { const a = k / 8 * Math.PI * 2; return [Math.cos(a) * 0.11, 0.16 + Math.sin(a) * 0.11, 0, 0.028]; }), 5, iron, PLATE, { capA: false, capB: false });
+    for (let k = 0; k < 4; k++) { const a = k / 4 * Math.PI * 2 + Math.PI / 4; P.box(0.04, 0.04, 0.03, [Math.cos(a) * 0.14, 0.16 + Math.sin(a) * 0.14, 0], iron, PLATE); }
+    P.tube([[0, 0.05, 0, 0.032], [0, -0.26, 0, 0.032]], 5, iron, PLATE);
+    for (const y of [-0.1, -0.17, -0.24]) P.box(0.11, 0.035, 0.035, [0.07, y, 0], iron, PLATE);
+    gem(P, [0, 0.16, 0], 0.055, 0xc0261a, 1.8);
   } else if (piece === 'core') {
     gem(P, [0, 0, 0], 0.15, g.light, 2.2);
     for (let i = 0; i < 3; i++) {

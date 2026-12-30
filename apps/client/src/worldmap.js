@@ -3,7 +3,7 @@
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const MAX_ZOOM = 7;
 
-export function makeWorldMap({ url, world, where, target }) {
+export function makeWorldMap({ url, world, where, target, hidden = () => false }) {
   const img = new Image();
   let canvas = null, g = null, cw = 1, ch = 1;
   let pin = null; // somewhere the skill guide asked to be shown
@@ -58,6 +58,17 @@ export function makeWorldMap({ url, world, where, target }) {
     if (!canvas || !canvas.isConnected) return;
     const r = canvas.getBoundingClientRect();
     if (!r.width) return;
+    if (hidden()) {
+      // a streamer in the Deepwild must not show where they stand
+      const c = canvas.getContext('2d');
+      c.fillStyle = '#14100e';
+      c.fillRect(0, 0, canvas.width, canvas.height);
+      c.fillStyle = '#c8b890';
+      c.font = `700 ${Math.max(12, canvas.width / 24)}px Manrope, system-ui, sans-serif`;
+      c.textAlign = 'center';
+      c.fillText('Map hidden while streaming', canvas.width / 2, canvas.height / 2);
+      return;
+    }
     if (!img.src) img.src = url; // a big picture, so only fetched once someone opens the map
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     cw = r.width;

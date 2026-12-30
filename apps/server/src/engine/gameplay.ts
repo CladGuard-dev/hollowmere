@@ -19,6 +19,7 @@ import type { Beasts } from './beasts.js';
 import type { Finale } from './finale.js';
 import { Living } from './living.js';
 import { Wear } from './wear.js';
+import { Arena } from './arena.js';
 import { Hearth } from './hearth.js';
 import { Boat } from './boat.js';
 import { ISLAND_CLOSED, mayLand, onIsland, type IslandAccess } from './island.js';
@@ -183,6 +184,10 @@ export class Gameplay {
   private wearRuns: Wear | null = null;
   get wear() {
     return (this.wearRuns ??= new Wear(this, this.game));
+  }
+  private arenaRuns: Arena | null = null;
+  get arena() {
+    return (this.arenaRuns ??= new Arena(this.engine, this, this.game, this.rand));
   }
   private hearthRuns: Hearth | null = null;
   get hearth() {
@@ -421,7 +426,7 @@ export class Gameplay {
     p.work = next;
     this.toWatchers(p, { t: 'work', id: p.id, ...(next ?? { skill: null, tool: null, x: 0, y: 0 }) });
   }
-  private toWatchers(p: PlayerState, pk: ServerPacket) {
+  toWatchers(p: PlayerState, pk: ServerPacket) {
     p.send(pk);
     for (const o of this.engine.players.values()) if (o.visible.has(p.id)) o.send(pk);
   }
@@ -2953,6 +2958,7 @@ export class Gameplay {
   private pickup(p: PlayerState, d: PlayerData, id: number) {
     const g = this.ground.get(id);
     if (!g || (g.owner !== p.id && this.engine.tick < g.publicAt)) return this.say(p, 'That is gone.', 'bad');
+    if (this.pvp.hot.spoils.has(g.id) && !d.trusted) return this.say(p, 'That is bounty ground: it asks a trade pass (10 Renown).', 'bad');
     if (g.kept !== undefined && g.kept !== p.id && !d.trusted && inDeepwild(this.world, g.x, g.y)) return this.say(p, 'Taking what another player dropped in the Deepwild asks a trade pass (10 Renown).', 'bad');
     if (g.owner !== p.id && d.mode === 'lone_hearth') return this.say(p, 'A Lone Hearth only takes what they earned themselves.', 'bad');
     if (Math.max(Math.abs(p.x - g.x), Math.abs(p.y - g.y)) > 1) {
@@ -3088,6 +3094,10 @@ export class Gameplay {
   stopFighting(id: number) {
     this.combat.stop(id);
   }
+  /** At a bank: one open, or a chest or banker right beside them. */
+  atBank(p: PlayerState, d: PlayerData) {
+    return d.bankTile !== null || this.nearbyObject(p, 'chest') !== null || this.nearbyObject(p, 'pavilion') !== null || this.nearbyObject(p, 'npc', 'banker') !== null;
+  }
   private nearbyObject(p: PlayerState, t: string, k?: string) {
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       const tile = (p.y + dy) * this.world.W + p.x + dx;
@@ -3159,7 +3169,7 @@ export class Gameplay {
     this.living.killed(p);
     const kind = m.def.key.replace(/^elder_/, '');
     this.sanctum?.onKill(p, kind);
-    this.pvp.onKill(p, m);
+    this.pvp.hot.onKill(p, m);
     // for the tale: the first time each great thing falls, and any fight walked away from barely alive
     if ((m.def.quest || kind === 'stone_warden') && !d.counters.get(`kill_${kind}`)) {
       this.tales?.note(d, 'boss', m.def.name);
@@ -3282,6 +3292,9 @@ export class Gameplay {
     g.publicAt = Infinity;
     g.goneAt = this.engine.tick + ticks;
   }
+  onGround(id: number) {
+    return this.ground.has(id);
+  }
   bankRoomOf(d: PlayerData) {
     return this.patron(d) ? CHARTER.bankSlots.patron : d.charter ? CHARTER.bankSlots.free : BANK_SLOTS;
   }
@@ -3398,6 +3411,7 @@ export class Gameplay {
     this.boat.tick();
     this.living.tick();
     this.hearth.tick();
+    this.arena.tick();
   }
 
   /** The item sink's round (economy.ts), on the clock. What it destroys goes in the audit log. */
@@ -3502,7 +3516,7 @@ export class Gameplay {
       const gem = (node.skill === 'mining' && this.rand() < GEM_CHANCE * (this.has(d, 'gem_eye') ? 2 : 1))
         || (node.skill === 'fishing' && this.has(d, 'deep_gems') && this.rand() < 1 / 80);
       const twin = node.skill === 'woodcutting' && this.has(d, 'two_logs') ? 0.08 : node.skill === 'mining' && this.has(d, 'two_ore') ? 0.06 : node.skill === 'fishing' && this.has(d, 'two_fish') ? 0.08 : 0;
-      const extra = (!!hands && this.rand() < hands.extraYieldChance) || (twin > 0 && this.rand() < twin);
+      const extra = (!!hands && this.rand() < hands.extraYieldChance) || (twin > 0 && this.rand() < twin) || this.pvp.hot.veinBonus(p, d, node.key);
       const by = inCourtyard(this.court, p.x, p.y) ? null : this.findFor(d, node.skill, node.level);
       this.repeat(p, d, a, (c) => {
         L.addToInventory(this.game, c, node.product, 1);

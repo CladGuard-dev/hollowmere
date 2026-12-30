@@ -200,6 +200,7 @@ export const NET = {
   /** Marshal Cael's camp, and what is done over the water. */
   crucible(a: Extract<ClientPacket, { t: 'cru' }>['a'], opts: { arg?: string; n?: number } = {}) { send({ t: 'cru', seq: ++seq, a, ...opts }); },
   attack(npcId: number) { send({ t: 'attack', seq: ++seq, npcId }); },
+  deepwild(set: { grip?: boolean; oath?: boolean }) { send({ t: 'dwset', seq: ++seq, ...set }); },
   special() { send({ t: 'special', seq: ++seq }); },
   style(style: 'attack' | 'strength' | 'defence') { send({ t: 'style', seq: ++seq, style }); },
 };

@@ -5,8 +5,6 @@
  */
 import { CRUCIBLE_CONSUMABLES, CRUCIBLE_HP, CRUCIBLE_NPC, CRUCIBLE_SHOP } from '@hollowmere/shared';
 
-const HIDE_KEY = 'wyrdmere.streamer';
-
 const CSS = `
 .cru-wood{color:#eadfc8;background:linear-gradient(#241a12,#120d09);border:2px solid #7a5a32;box-shadow:0 0 0 2px #000,0 14px 40px #000c;font:600 13.5px/1.4 Manrope,system-ui,sans-serif}
 .cru-btn{min-height:40px;padding:6px 10px;border-radius:8px;border:1px solid #8a6a3a;background:linear-gradient(#3a2c1c,#221a10);color:#f2e4c6;font:700 13px Cinzel,serif}
@@ -55,7 +53,7 @@ body.cru #cru-forfeit{display:block}
 
 const clock = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
-export function createCrucibleUI({ THREE, scene, net, view, esc, icon, itemName, groundY, me, onEnter, onLeave }) {
+export function createCrucibleUI({ THREE, scene, net, view, esc, icon, itemName, groundY, me, streamer, onEnter, onLeave }) {
   const make = (parent, tag, id, cls = '') => {
     const el = document.createElement(tag);
     if (id) el.id = id;
@@ -174,7 +172,7 @@ export function createCrucibleUI({ THREE, scene, net, view, esc, icon, itemName,
       ${meter('', s.hp, CRUCIBLE_HP, `${s.hp} / ${CRUCIBLE_HP}`)}${meter('en', s.energy, 100, `Energy ${s.energy}`)}
       ${s.outside ? `<div class="warn">GLOOM DAMAGE${s.wardS ? ` • WARD ${s.wardS}s` : ''}</div>` : s.wardS ? `<div class="warn">WARD ${s.wardS}s</div>` : ''}`;
     note.style.display = s.warn ? 'block' : 'none';
-    note.textContent = s.warn ? `${s.warn} winds up a heavy blow. Break it or get clear!` : '';
+    note.textContent = s.warn ? `${streamer() ? 'A fighter' : s.warn} winds up a heavy blow. Break it or get clear!` : '';
   }
 
   function leave() {
@@ -278,26 +276,17 @@ export function createCrucibleUI({ THREE, scene, net, view, esc, icon, itemName,
   /* ----- the match card ----- */
 
   function showEnd(p) {
-    let hide = false;
-    try { hide = localStorage.getItem(HIDE_KEY) === '1'; } catch { /* private browsing */ }
-    const draw = () => {
-      const headline = p.how === 'victory' ? 'VICTORY' : p.how === 'forfeit' ? 'FORFEIT' : p.how === 'timeout' ? 'TIME IS UP' : 'FALLEN';
-      const fell = p.how === 'eliminated' ? (p.by ? `Felled by ${hide ? 'another fighter' : p.by}` : 'Taken by the Gloom') : '';
-      const rows = [['Kills', p.kills], ['Damage dealt', p.damage], ['Survival', clock(p.seconds)], ['Weapon', p.weapon], ['Marks', `<i class="cru-coin"></i>+${p.marks}`]];
-      card.innerHTML = `<div class="cru-card cru-wood" role="dialog" aria-modal="true" aria-label="Match summary">
-        <div class="cru-sub">THE ASHEN CRUCIBLE</div><h2>Rank #${p.rank} ${headline}</h2>
-        <div class="cru-sub">of ${p.total}${fell ? ` • ${esc(fell)}` : ''}</div>
-        ${rows.map(([k, v]) => `<div class="cru-row"><span>${k}</span><b>${k === 'Weapon' ? esc(v) : v}</b></div>`).join('')}
-        <label class="cru-row"><span>Streamer mode: hide other players' names</span><input type="checkbox"${hide ? ' checked' : ''}></label>
-        <div class="cru-btns"><button class="cru-btn on">Back to camp</button></div></div>`;
-      card.querySelector('input').onchange = (e) => {
-        hide = e.target.checked;
-        try { localStorage.setItem(HIDE_KEY, hide ? '1' : '0'); } catch { /* private browsing */ }
-        draw();
-      };
-      card.querySelector('button').onclick = () => card.classList.remove('open');
-    };
-    draw();
+    // the game's own streamer mode (Settings) covers the card too
+    const hide = streamer();
+    const headline = p.how === 'victory' ? 'VICTORY' : p.how === 'forfeit' ? 'FORFEIT' : p.how === 'timeout' ? 'TIME IS UP' : 'FALLEN';
+    const fell = p.how === 'eliminated' ? (p.by ? `Felled by ${hide ? 'another fighter' : p.by}` : 'Taken by the Gloom') : '';
+    const rows = [['Kills', p.kills], ['Damage dealt', p.damage], ['Survival', clock(p.seconds)], ['Weapon', esc(p.weapon)], ['Marks', `<i class="cru-coin"></i>+${p.marks}`]];
+    card.innerHTML = `<div class="cru-card cru-wood" role="dialog" aria-modal="true" aria-label="Match summary">
+      <div class="cru-sub">THE ASHEN CRUCIBLE</div><h2>Rank #${p.rank} ${headline}</h2>
+      <div class="cru-sub">of ${p.total}${fell ? ` • ${esc(fell)}` : ''}</div>
+      ${rows.map(([k, v]) => `<div class="cru-row"><span>${k}</span><b>${v}</b></div>`).join('')}
+      <div class="cru-btns"><button class="cru-btn on">Back to camp</button></div></div>`;
+    card.querySelector('button').onclick = () => card.classList.remove('open');
     card.classList.add('open');
   }
 

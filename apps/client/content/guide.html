@@ -48,6 +48,7 @@
       <p class="lead">A Warden Master names a kind of creature and a number. Bring them down to train <b>Wardenry</b> and earn Bounty Marks.</p>
       <p>Start with Warden Garrick in Thistlecombe, who gives you the Bounty Ledger. It shows your count and the creature's weakness, and can pin its ground on your map. Masters also wait in Kestrelgate, Mossbank, Pebblecross and Stonereach, and the later ones ask for a higher combat level and Renown.</p>
       <p>Marks pay for passing on a contract, striking a creature from your list and buying a warden's gear. Now and then an Elder of your quarry comes, tougher and worth more.</p>
+      <p>On Orin's and Vex's contracts, a <b>mutated</b> one now and then rises instead. One kind wards itself against blades, then arrows, then spells, so change weapons with it. The other gathers a great blast: strike it hard enough to break it, or get clear of the marked ground. It pays half a contract's Marks again, and may leave a Sigil Blank.</p>
     </section>
 <section class="panel" id="sanctum" aria-labelledby="h-sanctum">
       <h2 id="h-sanctum">The Shattered Sanctum</h2>
@@ -55,6 +56,8 @@
       <p>The breaches stay sealed to you until you take one of the three sagas: the Sun, Shadow or Storm Blade, from the reeve of Embervale, the reeve of Duskwater or the captain of Kestrelgate. Each asks for combat level 85 and high skills; the quest list above shows which.</p>
       <ul>
         <li>Each wing holds zealots that attack on sight, three wards to light and a guardian behind a warded door. A Sanctum Key opens the door without the wards.</li>
+        <li>In the middle chamber the three factions fight each other. A zealot chasing you may turn on a rival, so lead them together. You need to do at least a quarter of the harm for one to count.</li>
+        <li>Each zealot you help to fell goes on your tally. At 25 a Sanctum Key drops for you, and you can trade it. Now and then a champion of one side walks in: far tougher, and worth 5 on the tally.</li>
         <li>The guardians can drop a hilt and pieces of their armour.</li>
         <li>A <b>Relicblade</b> is forged from a hilt, the core its saga pays you, a void shard and <span data-f="forgeFee">100,000</span> coins (less at 200 Renown). It is two-handed and has a special attack that works on creatures, not on players.</li>
       </ul>
@@ -165,13 +168,48 @@
     </section>
 <section class="panel" id="deepwild" aria-labelledby="h-deepwild">
       <h2 id="h-deepwild">The Deepwild</h2>
-      <p class="lead">Everything north of the warning signs is the Deepwild. It has the best wood, ore and fish, the worst monsters, and <b>other players can attack you</b>.</p>
+      <p class="lead">Everything north of the warning signs is the Deepwild. It has the best wood, ore and fish, the worst monsters, and <b>other players can attack you</b>. The ring round your map shows how deep you are, who can reach you and what mark you wear.</p>
+      <p>The Deepwild level starts at 1 at the line and goes up by one every <span data-f="band">10</span> steps north, to <span data-f="deepest">56</span>.</p>
+      <h3>Five depths</h3>
+      <div class="scroll"><table><thead><tr><th scope="col">Depth</th><th scope="col">Levels</th><th scope="col">Who can fight you</th><th scope="col">Teleports</th></tr></thead><tbody>
+        <tr><th scope="row">The Border</th><td>1 to 6</td><td>Within 5 combat levels</td><td>Work at once</td></tr>
+        <tr><th scope="row">Scrubland</th><td>7 to 14</td><td>Within 10</td><td>Work at once</td></tr>
+        <tr><th scope="row">The Ruins</th><td>15 to 24</td><td>Within 18</td><td>A short draw. A blow or a step breaks it</td></tr>
+        <tr><th scope="row">Gloomwood</th><td>25 to 36</td><td>Within 30</td><td>A short draw. A blow or a step breaks it</td></tr>
+        <tr><th scope="row">The Deep Core</th><td>37 and up</td><td>Anyone</td><td>Only beside an exit shrine</td></tr>
+      </tbody></table></div>
+      <p>When two players stand at different depths, the shallower one decides who can fight.</p>
+      <h3>Duel ground and open war</h3>
+      <p>Most ground is <b>duel ground</b> (one sword on the map): one foe at a time, and for 10 seconds after a fight ends no newcomer may jump in. The named ruins of the Ruins and Gloomwood, and all of the Deep Core, are <b>open war</b> (crossed swords): anyone in range may join.</p>
+      <h3>Marks</h3>
       <ul>
-        <li>The Deepwild level starts at 1 at the line and goes up by one every <span data-f="band">10</span> steps north, to <span data-f="deepest">56</span>.</li>
-        <li>Two players can fight only if their combat levels are no further apart than the Deepwild level of whichever of them is further south. At level 5, a gap of 5 is the most.</li>
-        <li>Teleports fail above Deepwild level <span data-f="tpMax">20</span>. You also cannot teleport for about <span data-f="fight">10</span> seconds after another player attacks you.</li>
-        <li>Die there and you drop your <b>whole pack</b>.</li>
-        <li>Beating another player earns no combat experience. The reward is their pack.</li>
+        <li>Strike a player first and you wear the <b>Blood-mark</b> for 20 minutes. Striking back never marks you.</li>
+        <li>The <b>Red Oath</b> is a choice, sworn in the menu outside the Deepwild. You keep nothing if a player brings you down, and earn double Bounty Marks.</li>
+      </ul>
+      <h3>If a player brings you down</h3>
+      <ul>
+        <li>Unmarked, you keep your <b>3</b> most valuable things. Blood-marked or under the Red Oath, you keep none.</li>
+        <li>Holding <b>Death Grip</b> saves one more (not under the Red Oath). It drains your grit while held.</li>
+        <li><b>Worn gear counts</b>, not only your pack. Things that cannot be traded stay with you. A quiver on your back saves some of your arrows and shards.</li>
+        <li>In Gloomwood, the Deep Core and open war, your dropped things are sealed in a <b>Spoil Key</b> for the victor. It is opened at a bank outside the Deepwild within a day. A victor can carry it, and can lose it in turn.</li>
+        <li>Meeting the same person again and again earns nothing.</li>
+        <li>A death to a creature is as before: your pack falls and your worn gear stays.</li>
+      </ul>
+      <h3>Fighting</h3>
+      <ul>
+        <li>Special attacks work on players. Pinning Volley roots you; Spine Lash, Thunderstrike and Tempest Sweep stop you running. A Gallows Ward draught breaks you free, but not twice in quick succession.</li>
+        <li>Sunder Bolt, Tempest Lance, Rift Rend, Thunderstrike and Tempest Sweep leave you reeling: whatever you were doing is lost, and no teleport can be drawn for a few seconds.</li>
+        <li>A fight throws you both from your mounts. Companions only watch.</li>
+        <li>Without a trade pass (<span data-f="standingNeed">10 Renown</span>) you pass through for your quests: no player can attack you, you cannot attack them, and you take nothing from the hot ground or from what players drop.</li>
+        <li>Beating another player earns no combat experience.</li>
+      </ul>
+      <h3>Where the risk moves</h3>
+      <p>Every 20 minutes these move to new places. Your map shows them.</p>
+      <ul>
+        <li>The <b>hot ground</b>, one of the named ruins: creatures there sometimes leave extra ore, blank sigils or a Sanctum Key, a cache of sigils works loose, and a <b>mutated beast</b> with a bounty on it stalks the ruin.</li>
+        <li>A <b>Sanctum patrol</b> walks another ruin, led by a champion. It counts towards your Sanctum Key tally.</li>
+        <li>A <b>rich Gloomstone vein</b> in the deep rock often gives a second lump.</li>
+        <li>A Gloomstone Lantern-Torc or a lit Soul Wick draws more from all of it.</li>
       </ul>
     </section>
 <section class="panel" id="living" aria-labelledby="h-living">
@@ -195,7 +233,7 @@
       <p>You wake in Hollowmere with full health (in Wayfarer's Reach, if you have not left it yet). You always keep what you are wearing and wielding, and your bank is untouched.</p>
       <ul>
         <li><b>Outside the Deepwild</b> you keep your pack, but half your coins fall where you died.</li>
-        <li><b>Inside the Deepwild</b> everything in your pack falls, coins included. Only keepsakes that cannot be traded stay with you. If a player beat you, it is theirs first.</li>
+        <li><b>Inside the Deepwild</b> everything in your pack falls, coins included. Only keepsakes that cannot be traded stay with you. If a player beat you, the rules under <a href="#deepwild">The Deepwild</a> apply instead, and worn gear can be lost too.</li>
       </ul>
       <p>What falls can be picked up only by you (or the player who beat you) for <span data-f="private">30</span> seconds. Then anyone can take it for <span data-f="public">60</span> seconds, and after that it is gone. Run back quickly.</p>
     </section>

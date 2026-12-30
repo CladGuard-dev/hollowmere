@@ -1,6 +1,7 @@
 import { VIEW_DISTANCE, hitChance, maxHit, defenceRoll, round2, combatXp, hitpointsXp, TICK_MS, deepwildCanFight, levelForXp, swingScale, bracketOf, type ServerPacket } from '@hollowmere/shared';
 import type { GameData, Npc } from '@hollowmere/game-data';
 import { baseKey } from '@hollowmere/game-data';
+import { ARENA } from './arena.js';
 import { AGGRO_RANGE, EXPOSURE, CHASE_SEARCH, DIRS, LEASH_FROM_SPAWN, WANDER_RANGE, deepwildLevel, hallOf, inDeepwild, inHall, inReach, lineOfSight, spawnMonsters, spawnBeasts, onTownGround, isWayTile, type Hall, type World } from '@hollowmere/world';
 import type { GameEngine, PlayerState } from './engine.js';
 import type { Gameplay, PlayerData } from './gameplay.js';
@@ -108,6 +109,10 @@ export interface Monster {
   /** Drops of damage still to come from a bleeding torc. */
   bleed?: { left: number; at: number; deep?: number } | undefined;
   damage: Map<number, number>;
+  /** A mutated creature gathering a great blast (engine/arena.ts): when it lands, and the harm that breaks it. */
+  channel?: { at: number; left: number; tiles: [number, number][] } | undefined;
+  /** Harm done to it by other creatures (the Sanctum's war), which counts against a player's claim. */
+  strife?: number;
   /** Who has already held their blow for this beast's Tame Window (engine/beasts.ts). */
   held?: Set<number>;
   /** An Elder that answered a contract kill, or a creature summoned for an event: gone for good at this tick, or when it falls. */
@@ -169,20 +174,48 @@ export class Combat {
   /** Puts an Elder of a creature down beside a square. False if there is no room. */
   spawnElder(kind: string, x: number, y: number) {
     const base = this.game.npcs.find((n) => n.key === kind);
-    const beside = DIRS.find(([dx, dy]) => this.world.passable(x + dx, y + dy) && !this.occupied.has((y + dy) * this.world.W + x + dx) && !this.playerAt(x + dx, y + dy));
-    if (!base || !beside) return false;
-    const def: Npc = {
+    if (!base) return false;
+    return !!this.place({
       ...base, key: `elder_${kind}`, name: `Elder ${base.name.toLowerCase()}`, combatLevel: Math.ceil(base.combatLevel * 1.3),
       hitpoints: Math.round(base.hitpoints * 2.5), attack: Math.round(base.attack * 1.2), defence: Math.round(base.defence * 1.2), maxHit: base.maxHit + 2, aggressive: false,
       drops: base.drops.map((e) => (e.item === 'coins' ? { ...e, min: e.min * 4, max: e.max * 4 } : { ...e, chance: Math.min(1, e.chance * 3) })),
-    };
+    }, x, y, ELDER_TICKS);
+  }
+  /** A passing creature put down beside a spot: gone when it falls, or after `ticks` with nobody on it. */
+  place(def: Npc, x: number, y: number, ticks: number): Monster | null {
+    const beside = DIRS.find(([dx, dy]) => this.world.passable(x + dx, y + dy) && !this.occupied.has((y + dy) * this.world.W + x + dx) && !this.playerAt(x + dx, y + dy));
+    if (!beside) return null;
     const id = this.nextElder++, i = x + beside[0], j = y + beside[1];
-    const m: Monster = { id, def, x: i, y: j, sx: i, sy: j, hp: def.hitpoints, dead: false, respawnAt: 0, target: null, timer: 0, damage: new Map(), until: this.engine.tick + ELDER_TICKS };
+    const m: Monster = { id, def, x: i, y: j, sx: i, sy: j, hp: def.hitpoints, dead: false, respawnAt: 0, target: null, timer: 0, damage: new Map(), until: this.engine.tick + ticks };
     this.monsters.set(id, m);
     this.elders.add(id);
     this.occupied.add(j * this.world.W + i);
     this.file(m);
-    return true;
+    return m;
+  }
+  /** Moves a placed creature's post and takes it a step that way (the Deepwild's patrol). */
+  march(m: Monster, x: number, y: number) {
+    if (!this.world.passable(x, y)) return;
+    m.sx = x;
+    m.sy = y;
+    const to = this.world.pathTo(m.x, m.y, x, y, 900)?.[0];
+    if (to === undefined) return;
+    const tx = to % this.world.W, ty = Math.floor(to / this.world.W);
+    if (!this.occupied.has(to) && !this.playerAt(tx, ty)) this.moveTo(m, tx, ty);
+  }
+  /** One creature's blow on another. */
+  private clash(m: Monster, foe: Monster) {
+    const a = this.monsterProfile(m);
+    const dmg = this.roll1(a, this.monsterDefence(foe, a.style), foe.hp);
+    this.swings.push([0, m.id, 0, foe.id, m.x, m.y]);
+    foe.hp -= dmg;
+    foe.strife = (foe.strife ?? 0) + dmg;
+    this.hits.push([0, foe.id, dmg, foe.hp, foe.x, foe.y]);
+    if (foe.hp <= 0) this.kill(foe);
+  }
+  /** A great blast from a creature lands on a player. */
+  blast(p: PlayerState, dmg: number, from: number) {
+    this.damagePlayer(p, dmg, from, null);
   }
   /** Creatures put down for an event, round a square. Returns how many found room. */
   summon(kind: string, x: number, y: number, count: number, opts: { minutes: number; drops: boolean; hostile: boolean }) {
@@ -541,6 +574,7 @@ export class Combat {
     m.bleed = undefined;
     m.target = null;
     m.hp = m.def.hitpoints;
+    m.strife = 0;
     this.calm(m);
     m.damage.clear();
     if (m.def.quest && !m.dead && !this.playerAt(m.sx, m.sy)) this.moveTo(m, m.sx, m.sy);
@@ -600,6 +634,18 @@ export class Combat {
           }
         }
       }
+      const foe = this.gp.arena.rival(m, ARENA.sight);
+      if (foe && strayed <= LEASH_FROM_SPAWN) {
+        if (m.stunUntil! > this.engine.tick) return;
+        if (m.timer > 0) m.timer--;
+        if (this.inReach(m.x, m.y, foe.x, foe.y, m.def.range)) {
+          if (m.timer === 0) { m.timer = m.def.attackSpeedTicks; this.clash(m, foe); }
+          return;
+        }
+        const to = this.world.findPath(m.x, m.y, (x, y) => this.inReach(x, y, foe.x, foe.y, m.def.range), CHASE_SEARCH)?.[0];
+        if (to !== undefined && !this.occupied.has(to) && !this.playerAt(to % this.world.W, Math.floor(to / this.world.W))) this.moveTo(m, to % this.world.W, Math.floor(to / this.world.W));
+        return;
+      }
       if (strayed > WANDER_RANGE) return this.walkHome(m);
       // A quest boss waits in its lair, where the one sent for it can find it.
       if (!m.def.quest && this.rand() < 0.12) {
@@ -623,7 +669,9 @@ export class Combat {
     if (this.inReach(m.x, m.y, target.x, target.y, m.def.range)) {
       if (m.timer === 0 && !(held && held.silenced > now && m.def.attackStyle === 'magic')) {
         m.timer = m.def.attackSpeedTicks - (m.enraged ? 1 : 0);
-        this.monsterHits(m, target);
+        const foe = this.gp.arena.rival(m, m.def.range);
+        if (foe && this.rand() < ARENA.turn) this.clash(m, foe);
+        else this.monsterHits(m, target);
       }
       return;
     }
@@ -735,6 +783,7 @@ export class Combat {
     m.guard = undefined;
     m.enraged = false;
     m.poise = undefined;
+    m.channel = undefined;
     m.staggerUntil = 0;
     m.steadyUntil = 0;
     m.exposedUntil = 0;
@@ -774,7 +823,8 @@ export class Combat {
     if (!p.path.length) this.gp.stopSkilling(p.id);
     // Fight back automatically if the player is idle.
     const f = this.fighters.get(p.id);
-    if (f && f.target === null && !p.path.length) {
+    // not while drawing a teleport: swinging back would break it, when only a blow that lands should
+    if (f && f.target === null && !p.path.length && !this.gp.pvp.channelling(p.id)) {
       f.target = attackerId;
       this.gp.cancelAction(p.id);
     }
@@ -901,6 +951,11 @@ export class Combat {
     m.hp -= dmg;
     m.damage.set(p.id, (m.damage.get(p.id) ?? 0) + dmg);
     this.hits.push([0, m.id, dmg, m.hp, m.x, m.y]);
+    if (m.channel && (m.channel.left -= dmg) <= 0 && m.hp > 0) {
+      m.channel = undefined;
+      m.stunUntil = this.engine.tick + 4;
+      this.gp.say(p, `You break ${m.def.name}'s channel!`, 'good');
+    }
     if (dmg > 0) {
       void this.gp.awardXp(p, d, skill, combatXp(dmg));
       void this.gp.awardXp(p, d, 'hitpoints', hitpointsXp(dmg));
@@ -988,6 +1043,11 @@ export class Combat {
     for (const [id, dmg] of m.damage) if (dmg > bestDmg && this.engine.players.has(id)) (best = id), (bestDmg = dmg);
     this.gp.magic?.forget(m.id);
     this.gp.beasts?.forget(m);
+    // a zealot mostly cut down by its rivals is nobody's kill, unless players did a quarter of the work
+    const ours = [...m.damage.values()].reduce((a, b) => a + b, 0), theirs = m.strife ?? 0;
+    if (theirs && ours < (ours + theirs) * SHARE) (best = -1), m.damage.clear();
+    const helpers = [...m.damage].filter(([, dmg]) => dmg >= (ours + theirs) * SHARE).map(([id]) => id);
+    m.strife = 0;
     m.dead = true;
     m.respawnAt = this.engine.tick + m.def.respawnTicks;
     this.occupied.delete(m.y * this.world.W + m.x);
@@ -1021,6 +1081,7 @@ export class Combat {
     }
     this.gp.say(winner, `You defeat the ${m.def.name.toLowerCase().replace(/^the /, '')}.`, 'good');
     this.gp.onKill(winner, m);
+    for (const id of new Set([winner.id, ...helpers])) { const q = this.engine.players.get(id); if (q) this.gp.arena.fallen(m, q); }
     if (m.summoned && !m.summoned.drops) return;
     for (const to of [winner, ...sharers]) for (let n = this.gp.events?.dropRolls() ?? 1; n > 0; n--) for (const drop of m.def.drops) if (this.rand() < drop.chance) this.gp.spawnGround(drop.item, drop.item === 'coins' ? this.gp.coins(to, this.roll(drop.min, drop.max)) : this.roll(drop.min, drop.max), m.x, m.y, to.id);
     for (const q of sharers) this.gp.say(q, `You earned your share of ${m.def.name}. Your own spoils lie where it fell.`, 'good');

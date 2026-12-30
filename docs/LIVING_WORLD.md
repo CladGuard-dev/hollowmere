@@ -37,3 +37,13 @@ Numbers: `HEARTH` in packages/shared/src/magic.ts and `WEAR` in packages/game-da
 - Wear: non-stacking tools of level 60+ and weapons requiring 60+. 5,000 swings or 3,000 gathers, then 0.85 on accuracy, max hit or gathering chance. Repair at an anvil for 5% of value in coins (200 to 8,000) and bars, logs or voidalloy, scaled by how worn it is, less the Renown fee discount.
 - Wear is part of the item's own key (`sword~w35`, steps of 5%), like jewellery uses, so it moves with that piece and needs no migration. The character's `wear:<item>` counter only holds uses towards the next step. Worn pieces are refused wherever part-used jewellery is (brokers, listings, gilding).
 - Low Gilding pays 40% of base value and High Gilding 60%.
+
+## The Sanctum's war and mutated contracts (Phase 5)
+
+Numbers: `ARENA` in apps/server/src/engine/arena.ts.
+
+- Zealots of different factions within 9 tiles fight. One chasing a player turns on a rival in reach 4 times in 10. A zealot that rivals mostly cut down counts for nobody unless players did a quarter of the harm.
+- Tally: each zealot is 1, a champion 5; 25 drops a Sanctum Key for that player (counter `zealot_tally`). The old 1 in 40 drop from the crossfire stays.
+- A champion walks in every 5 minutes while someone is near the chamber, one at a time.
+- Kills on Orin's or Vex's contracts bring a mutant 1 time in 12: a ward that turns melee, ranged, then magic aside every 17 ticks, or a channelled blast broken by 10% of its health in 10 ticks.
+- The Solstice Fair the plan lists was already in the game and is unchanged.

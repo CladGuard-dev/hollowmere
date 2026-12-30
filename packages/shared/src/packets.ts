@@ -226,11 +226,11 @@ export const ServerPacket = z.discriminatedUnion('t', [
   /** The Sanctum wards this player has lit, as tile indexes. */
   z.object({ t: z.literal('sanctum'), lit: z.array(z.number().int()) }),
   /** A guardian winds up: these tiles are struck when `ticks` have passed. */
-  z.object({ t: z.literal('warn'), name: z.string().optional(), npc: id, tiles: z.array(z.tuple([coord, coord])), ticks: z.number().int() }),
+  z.object({ t: z.literal('warn'), name: z.string().optional(), calm: z.boolean().optional(), npc: id, tiles: z.array(z.tuple([coord, coord])), ticks: z.number().int() }),
   /** The special attack of the weapon in hand (blade null: none), the energy for it, and whether it is armed. */
   z.object({ t: z.literal('spec'), blade: z.enum(['sun', 'shadow', 'storm', 'bonespine', 'blightthorn', 'riftfang', 'stormrune', 'pinning', 'sunder', 'lance']).nullable(), energy: z.number().int(), armed: z.boolean() }),
   /** A whip's special attack was let loose by player `by` on creature `npc`; `also` are the others it caught. */
-  z.object({ t: z.literal('specfx'), kind: z.enum(['bonespine', 'blightthorn', 'riftfang', 'stormrune']), by: id, npc: id, also: z.array(id) }),
+  z.object({ t: z.literal('specfx'), kind: z.enum(['bonespine', 'blightthorn', 'riftfang', 'stormrune']), by: id, npc: id, also: z.array(id), player: z.boolean().optional() }),
   /** The player died and woke at (x, y). */
   z.object({ t: z.literal('died'), x: coord, y: coord, dropped: z.number().int() }),
   /** Sent when the player enters or leaves the Deepwild, and whenever their Deepwild level changes (0 outside). */
@@ -285,9 +285,11 @@ export const ServerPacket = z.discriminatedUnion('t', [
   /** How the character stands with the Warden Masters. `open` asks the client to show that master. */
   z.object({ t: z.literal('warden'), open: z.string().optional(), marks: z.number().int(), streak: z.number().int(), done: z.number().int(), renown: z.number().int(), blocked: z.array(z.string()), perks: z.array(z.string()), contract: z.object({ master: z.string(), key: z.string(), left: z.number().int(), total: z.number().int(), at: z.tuple([coord, coord]).nullable() }).nullable(), refusals: z.array(z.tuple([z.string(), z.string()])), satchel: z.array(z.tuple([z.string(), z.number().int()])) }),
   /** How the Deepwild has this player. Seconds are what is left; `tier` 0 is outside. */
-  z.object({ t: z.literal('dw'), tier: z.number().int().min(0).max(5), multi: z.boolean(), min: z.number().int(), max: z.number().int(), skull: z.enum(['NONE', 'SKULLED', 'RED_SKULLED']), skullS: z.number().int(), wardS: z.number().int(), fight: z.boolean(), grip: z.boolean(), grit: z.number().int(), oath: z.boolean(), channelS: z.number().int(), hot: z.string() }),
+  z.object({ t: z.literal('dw'), tier: z.number().int().min(0).max(5), multi: z.boolean(), min: z.number().int(), max: z.number().int(), skull: z.enum(['NONE', 'SKULLED', 'RED_SKULLED']), skullS: z.number().int(), wardS: z.number().int(), fight: z.boolean(), grip: z.boolean(), grit: z.number().int(), oath: z.boolean(), channelS: z.number().int(), hot: z.string() , vein: z.tuple([z.number().int(), z.number().int()]).optional(), safe: z.boolean().optional()}),
   /** The mark another player in view wears. */
-  z.object({ t: z.literal('skull'), id, state: z.enum(['NONE', 'SKULLED', 'RED_SKULLED']) }),
+  z.object({ t: z.literal('skull'), id, state: z.enum(['NONE', 'SKULLED', 'RED_SKULLED']), safe: z.boolean().optional() }),
+  /** A root, slow or heavy blow taken from another player, for everyone who can see them; 'free' ends it. */
+  z.object({ t: z.literal('snare'), id, kind: z.enum(['root', 'slow', 'stagger', 'free']), ms: z.number().int().min(0) }),
   /** A Deepwild call. `bounty` ones and the `value` estimate are what streamer mode hides. */
   z.object({ t: z.literal('dwcall'), text: z.string(), value: z.number().optional(), bounty: z.boolean().optional() }),
   /** The staging camp panel. `open` asks the client to show it; `match` says whether a crossing is under way. */

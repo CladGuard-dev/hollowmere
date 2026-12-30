@@ -79,26 +79,57 @@ try {
   for (let i = 0; i < world.W * world.H; i++) if (world.data.obj[i]?.t === 'anvil') { const c = { x: i % W, y: Math.floor(i / W) }; if (!anvil || Math.hypot(c.x - me[0], c.y - me[1]) < Math.hypot(anvil.x - me[0], anvil.y - me[1])) anvil = c; }
   const spot = [[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1]].map(([a, b]) => [anvil.x + a, anvil.y + b]).find(([x, y]) => world.passable(x, y) && !world.data.obj[y * W + x]);
   sql(`DELETE FROM character_deeds WHERE deed = 'E00' AND character_id = ${cid}`);
-  sql(`UPDATE character_skills SET xp = 2000000 WHERE character_id = ${cid} AND skill IN ('attack','strength','defence','hitpoints','cooking')`);
+  sql(`UPDATE character_skills SET xp = 2000000 WHERE character_id = ${cid} AND skill IN ('attack','strength','defence','hitpoints','cooking','firemaking')`);
   sql(`DELETE FROM item_slots WHERE character_id = ${cid} AND container = 'inventory'`);
-  const items = [['tinderbox', 1], ['ash_logs', 1], ['ash_logs', 1], ['ash_logs', 1], ...Array(8).fill(['raw_minnow', 1]), ['gloomstone_longsword', 1], ['coins', 20000], ['gloomstone_bar', 1], ['gloomstone_bar', 1]];
+  const items = [['tinderbox', 1], ['ash_logs', 1], ['ash_logs', 1], ['ash_logs', 1], ...Array(8).fill(['raw_minnow', 1]), ['gloomstone_longsword~w85', 1], ['coins', 20000], ['gloomstone_bar', 1], ['gloomstone_bar', 1], ['gloomstone_axe~w100', 1], ['gloomstone_mace', 1]];
   items.forEach(([k, n], i) => sql(`INSERT INTO item_slots (character_id, container, slot, item_key, qty) VALUES (${cid}, 'inventory', ${i}, '${k}', ${n})`));
   await stopped(() => {
     sql(`UPDATE characters SET x = ${spot[0]}, y = ${spot[1]}, hitpoints = 20 WHERE id = ${cid}`);
-    sql(`INSERT INTO character_counters (character_id, key, value) VALUES (${cid}, 'wear:gloomstone_longsword', 4100) ON CONFLICT (character_id, key) DO UPDATE SET value = 4100`);
   });
   page = await open(phone);
   await toWorld();
   await sleep(3000);
   const pack = async () => { await page.evaluate(() => { for (const n of ['dlg', 'intro']) document.getElementById(n).classList.remove('open'); }); await page.click('#tabs [data-t=pack]'); };
   const slot = async (k) => page.locator(`#panel [data-p="${await debug(`slot('${k}')`)}"]`);
-  const choose = async (label) => { await page.locator('button:visible', { hasText: label }).first().click(); };
+  const choose = async (label) => { await page.locator('button:visible', { hasText: label }).first().dispatchEvent('click'); };
 
+  // three more people, each with a log, logged in before the fire is lit: it does not burn for ever
+  const fire = spot[1] * W + spot[0], others = [];
+  const stand = [];
+  for (let r = 1; r <= 2; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    const x = spot[0] + dx, y = spot[1] + dy;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) === r && world.passable(x, y) && !world.data.obj[y * W + x]) stand.push([x, y]);
+  }
+  const me0 = { ...u };
+  for (let n = 0; n < 3; n++) {
+    execFileSync('redis-cli', ['flushall']);
+    const o = { name: `Oak${id}${n}`, email: `oak${id}${n}@example.com`, password: u.password };
+    await api('/auth/register', { email: o.email, password: o.password, displayName: o.name, over13: true, mode: 'wayfarer' });
+    await api('/auth/verify-email', { token: await token(o.email) });
+    const oid = `(SELECT c.id FROM characters c JOIN accounts a ON a.id = c.account_id WHERE a.display_name = '${o.name}')`;
+    const [x, y] = stand[n * 2 % stand.length];
+    sql(`DELETE FROM character_deeds WHERE deed = 'E00' AND character_id = ${oid}`);
+    sql(`UPDATE characters SET x = ${x}, y = ${y} WHERE id = ${oid}`);
+    sql(`DELETE FROM item_slots WHERE character_id = ${oid} AND container = 'inventory'`);
+    sql(`INSERT INTO item_slots (character_id, container, slot, item_key, qty) VALUES (${oid}, 'inventory', 0, 'ash_logs', 1)`);
+    Object.assign(u, o);
+    const p = await open({ viewport: { width: 360, height: 640 } });
+    others.push(p);
+  }
+  Object.assign(u, me0);
   await pack();
-  await (await slot('ash_logs')).click();
+  await (await slot('ash_logs')).dispatchEvent('click');
   await choose('Light');
   await sleep(2500);
-  await shot('1_fire');
+  // the three others feed it
+  for (const p of others) { await p.evaluate((i) => globalThis.HOLLOWMERE_DEBUG.use(i), fire); await sleep(1200); }
+  await sleep(2000);
+  await toWorld();
+  await debug(`walkTo(${stand[1][0]}, ${stand[1][1]})`); // off the flames, to see them
+  await debug('look(0.6, 0.7, 8)');
+  await sleep(3500);
+  await shot('8_fire_company');
+  for (const p of others) await p.context().close();
   await toWorld();
   await page.evaluate((i) => globalThis.HOLLOWMERE_DEBUG.use(i), spot[1] * W + spot[0]);
   await wait(() => document.getElementById('boosts')?.textContent.includes('By the hearth'));
@@ -115,22 +146,22 @@ try {
   await page.waitForSelector('#ctx.open');
   await shot('4_fire_menu');
   await choose('Add a log');
-  await sleep(3000);
+  for (let i = 0; i < 60 && Number(logs()) === Number(before); i++) await sleep(500);
   check(Number(logs()) === Number(before) - 1, 'a log goes on the fire');
 
   await pack();
-  await (await slot('gloomstone_longsword')).click({ button: 'right' });
+  await (await slot('gloomstone_longsword~w85')).click({ button: 'right' });
   await choose('Examine');
   await sleep(600);
   await shot('5_examine_worn');
   await toWorld();
   await page.evaluate((i) => globalThis.HOLLOWMERE_DEBUG.use(i), anvil.y * W + anvil.x);
-  await page.waitForSelector('#box [data-fix=gloomstone_longsword]:not([disabled])');
+  await page.waitForSelector('#box [data-fix="gloomstone_longsword~w85"]:not([disabled])');
   check(true, 'the anvil offers the repair');
   await shot('6_repair');
-  await page.click('#box [data-fix=gloomstone_longsword]');
-  await page.waitForSelector('#box [data-fix=gloomstone_longsword]', { state: 'detached' });
-  check(sql(`SELECT value FROM character_counters WHERE character_id = ${cid} AND key = 'wear:gloomstone_longsword'`).trim() === '0', 'the sword is as good as new');
+  await page.click('#box [data-fix="gloomstone_longsword~w85"]');
+  await page.waitForSelector('#box [data-fix="gloomstone_longsword~w85"]', { state: 'detached' });
+  check(sql(`SELECT count(*) FROM item_slots WHERE character_id = ${cid} AND item_key = 'gloomstone_longsword'`).trim() === '1', 'the sword is as good as new');
   await shot('7_repaired');
 } catch (e) {
   failed = true;

@@ -133,7 +133,7 @@ const writs: In<typeof Item>[] = WRITS.map((w) => ({ key: w.itemId, name: w.name
 
 export const items: In<typeof Item>[] = [...writs, ...palehytheItems, ...base, ...gearItems, ...rodItems, ...fishItems, ...errandGoods, ...revel, ...fair, ...magicItems, ...herbItems, ...brewItems, ...sanctumItems, ...wardenItems, ...expansionItems, ...beastItems, ...wareItems, ...jewelItems,
   // The Deepwild's winnings: what it holds is kept by the server, and it is opened at a bank.
-  { key: 'spoil_key', name: 'Spoil Key', value: 0, look: { family: 'relic', material: 'key', tier: 6, piece: 'key' } }];
+  { key: 'spoil_key', name: 'Spoil Key', value: 0, look: { family: 'relic', material: 'key', tier: 6, piece: 'spoilkey' } }];
 
 /** A creature from its level: hitpoints, attack and defence grow with level. */
 const beast = (key: string, name: string, lvl: number, aggressive: boolean, drops: In<typeof Npc>['drops'], speed = 5, extra: Partial<In<typeof Npc>> = {}): In<typeof Npc> => ({
