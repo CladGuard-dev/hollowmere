@@ -81,7 +81,7 @@ export function createCrucibleUI({ THREE, scene, net, view, esc, icon, itemName,
       return { icon: SHOP_ART[s.id], name: s.name, line: s.line, button: { label, off: owned ? !gear : c.marks < s.marks, press: () => net.crucible('buy', { arg: s.id }) } };
     };
     const kinds = [['cloak', 'Arena cloaks'], ['lantern', 'Lantern tints'], ['emote', 'Crucible emotes'], ['repair', 'Repair tokens']];
-    const waiting = c.countdown ? `The skiffs leave in <b>${c.countdown}</b> seconds.` : c.match ? 'A match is being fought. The next crossing follows it.' : `The skiff leaves once <b>${c.min}</b> are waiting.`;
+    const waiting = c.countdown ? `The skiffs leave in <b>${c.countdown}</b> seconds.` : c.match ? 'A match is being fought. The next crossing follows it.' : c.early < c.min ? `The skiffs leave once <b>${c.min}</b> are waiting, or once <b>${c.early}</b> have waited 3 minutes.` : `The skiff leaves once <b>${c.min}</b> are waiting.`;
     const sections = kinds.map(([k, title]) => ({ title, rows: CRUCIBLE_SHOP.filter((s) => s.kind === k).map(row) }));
     if (c.tokens) sections.push({ rows: [{ icon: SHOP_ART.repair_token, name: `Repair tokens: ${c.tokens}`, line: 'Puts one worn weapon or tool right.', button: { label: 'Use one', press: () => net.crucible('mend') } }] });
     showCamp(camp, {
@@ -348,6 +348,8 @@ export function createCrucibleUI({ THREE, scene, net, view, esc, icon, itemName,
   return {
     get on() { return !!state; },
     get state() { return state; },
+    /** Tiles with a fallen fighter's pack on them. */
+    piles,
     get gear() { return state ? gear : null; },
     thing,
     talk() {

@@ -6,6 +6,9 @@ export const CRUCIBLE_NPC = { key: 'cael', name: 'Marshal Cael', title: 'The Fer
 /** Players needed before the skiff leaves on its own, and the most it carries. Staff can lower the first. */
 export const CRUCIBLE_MIN_PLAYERS = 24;
 export const CRUCIBLE_MAX_PLAYERS = 48;
+/** On a quiet day: once this many have each waited this long, the skiffs leave with whoever is there. */
+export const CRUCIBLE_EARLY_PLAYERS = 8;
+export const CRUCIBLE_EARLY_WAIT_S = 3 * 60;
 export const CRUCIBLE_HP = 100;
 export const CRUCIBLE_COUNTDOWN_S = 30;
 export const CRUCIBLE_TIMEOUT_S = 15 * 60;

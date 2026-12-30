@@ -393,10 +393,16 @@ export function createForgeUI({ atWork, THREE, scene, net, view, esc, groundY, m
     /* living flames: the game flickers these, gives them a halo and a glow, and lights the ground near them */
     const flames = (x, y, z, k = 1) => {
       u.fl ??= [];
-      for (const [c, r, h, b] of [['#ff3a0a', 0.2, 0.56, 1.5], ['#ff7a10', 0.14, 0.44, 1.6], ['#ffb030', 0.075, 0.28, 2]]) {
-        const m = part(g, new THREE.ConeGeometry(r * k, h * k, 8), new THREE.MeshBasicMaterial({ color: lin(c).multiplyScalar(b), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }), x, y + (h * k) / 2, z);
-        m.castShadow = false;
-        u.fl.push(m);
+      u.flames ??= [];
+      for (const [c, w, h] of [['#ff3a08', 0.56, 0.82], ['#ff8a14', 0.34, 0.56], ['#ffb040', 0.17, 0.3]]) {
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: flameTex(), color: new THREE.Color(c), transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending }));
+        sp.center.set(0.5, 0.1);
+        sp.position.set(x, y, z);
+        sp.scale.set(w * k, h * k, 1);
+        sp.raycast = () => {};
+        sp.userData.dyn = true;
+        g.add(sp);
+        u.flames.push([sp, w * k, h * k, x]);
       }
       u.anim = 1;
       u.fire = 1;
@@ -490,7 +496,6 @@ export function createForgeUI({ atWork, THREE, scene, net, view, esc, groundY, m
       sign('FURNACE', 3.25);
     } else if (o.k === 'anvil') {
       sign('ANVIL', 3.1);
-      torch(-0.46, -0.46);
       // a forge pan of live coals beside the anvil
       part(g, Cyl(0.24, 0.18, 0.2, 8), M.iron, 0.3, 0.42, 0.38);
       part(g, Cyl(0.04, 0.05, 0.34, 6), M.iron, 0.3, 0.17, 0.38);

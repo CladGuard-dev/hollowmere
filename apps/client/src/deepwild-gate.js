@@ -8,10 +8,11 @@ export const WARN_DISTANCE = 5;
 /**
  * @param deepwildY the line: rows with y < deepwildY are in the Deepwild
  * @param store     { get(): boolean, set() } remembering "don't warn me again"
+ * @param strict    while true (a controller in hand), every trip over the line is asked about again
  */
-export function makeGate({ deepwildY, store }) {
-  let entered = false, askedNear = false;
-  const quiet = () => entered || store.get();
+export function makeGate({ deepwildY, store, strict = () => false }) {
+  let entered = false, askedNear = false, passed = false;
+  const quiet = () => (strict() ? passed : entered || store.get());
   return {
     /** Whether crossing still needs a yes. */
     armed: () => !quiet(),
@@ -33,10 +34,12 @@ export function makeGate({ deepwildY, store }) {
     /** The panel is up (however it came to be), so walking up to the line need not raise it again. */
     asked() { askedNear = true; },
     answer(enter, never) {
-      if (enter) entered = true;
+      if (enter) entered = passed = true;
       if (never) store.set();
     },
     /** Already inside (logged in there, or chased over): no point asking any more this session. */
-    crossed() { entered = true; },
+    crossed() { entered = passed = true; },
+    /** Back on the safe side: the next trip is a new one. */
+    left() { passed = false; },
   };
 }

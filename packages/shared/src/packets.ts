@@ -295,7 +295,7 @@ export const ServerPacket = z.discriminatedUnion('t', [
   /** A Deepwild call. `bounty` ones and the `value` estimate are what streamer mode hides. */
   z.object({ t: z.literal('dwcall'), text: z.string(), value: z.number().optional(), bounty: z.boolean().optional() }),
   /** The staging camp panel. `open` asks the client to show it; `match` says whether a crossing is under way. */
-  z.object({ t: z.literal('crucamp'), open: z.boolean().optional(), queued: z.boolean(), count: z.number().int(), min: z.number().int(), max: z.number().int(), countdown: z.number().int(), match: z.boolean(), marks: z.number().int(), owned: z.array(z.string()), tokens: z.number().int() }),
+  z.object({ t: z.literal('crucamp'), open: z.boolean().optional(), queued: z.boolean(), count: z.number().int(), min: z.number().int(), early: z.number().int(), max: z.number().int(), countdown: z.number().int(), match: z.boolean(), marks: z.number().int(), owned: z.array(z.string()), tokens: z.number().int() }),
   /** A player in the Crucible, as they are now; `on` false when they are back. Seconds are what is left. */
   z.object({ t: z.literal('cru'), on: z.boolean(), state: z.enum(['STAGING', 'DROPPING', 'ACTIVE', 'SHRINKING', 'FINISHED']).optional(), phase: z.number().int().min(1).max(5).optional(), secs: z.number().int().optional(),
     ring: z.tuple([z.number(), z.number(), z.number()]).optional(), next: z.tuple([z.number(), z.number(), z.number()]).nullable().optional(),
