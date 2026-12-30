@@ -55,12 +55,24 @@ const until = async (f, ms = 20_000) => { const end = Date.now() + ms; let d; wh
 /** Freezes the page on one fully drawn frame while the picture is taken, so that a hold does not run on behind it. */
 /* drawing in software is a few frames a second, too slow to press buttons by: the world is only drawn for a picture */
 const shot = async (name) => { await sleep(300); await snap(name); };
-const snap = async (name) => { await page.evaluate(() => globalThis.__snap()); await page.screenshot({ path: `${SHOTS}/${name}.png` }); await page.evaluate(() => globalThis.__thaw()); console.log('  picture:', name); };
+const SHAPE = process.env.PAD_SHAPE ? `${process.env.PAD_SHAPE}_` : ''; // PAD_SHAPE=up or side plays a part at a phone's size
+const snap = async (name) => { name = SHAPE + name; await page.evaluate(() => globalThis.__snap()); await page.screenshot({ path: `${SHOTS}/${name}.png` }); await page.evaluate(() => globalThis.__thaw()); console.log('  picture:', name); };
 const shown = (sel) => page.evaluate((s) => { const e = document.querySelector(s); return !!e && e.getBoundingClientRect().width > 2; }, sel);
 const saw = () => page.evaluate(() => globalThis.__sent.splice(0));
 
 const u = { name: `Pad${Date.now().toString(36).slice(-5)}`, password: 'correct horse battery' };
 u.email = `${u.name.toLowerCase()}@example.com`;
+/** Everything written on the pad's own furniture is on the screen, and no two labels of a wheel share a place. */
+const tidy = (sel) => page.evaluate((sel) => {
+  const seen = [...document.querySelectorAll(sel)].map((e) => [e.textContent.trim().slice(0, 24), e.getBoundingClientRect()]).filter(([, r]) => r.width > 0), bad = [];
+  seen.forEach(([t, r], i) => {
+    if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) bad.push(`${t} is cut off`);
+    for (const [u, q] of seen.slice(i + 1)) if (Math.min(r.right, q.right) - Math.max(r.left, q.left) > 1 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 1) bad.push(`${t} is on ${u}`);
+  });
+  return seen.length ? bad : ['nothing there'];
+}, sel);
+const neat = async (sel, what) => { const bad = await tidy(sel); check(!bad.length, what, bad.join(', ')); };
+
 const PHONE = { up: { width: 412, height: 860 }, side: { width: 860, height: 412 } };
 async function enter(size = { width: 1180, height: 664 }) {
   execFileSync('redis-cli', ['-u', REDIS_URL, 'flushdb']);
@@ -113,7 +125,7 @@ try {
   const start = { world: [prey.x + 4, prey.y + 3], up: [prey.x + 4, prey.y + 3], side: [prey.x + 4, prey.y + 3], line: gate, crucible: [239, 909] };
   put(...start[PARTS[0]]);
   browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox', '--ignore-gpu-blocklist'] });
-  await enter(PHONE[PARTS[0]]);
+  await enter(PHONE[process.env.PAD_SHAPE ?? PARTS[0]]);
 
   if (PARTS.includes('world')) {
     let d = await now();
@@ -191,16 +203,6 @@ try {
   }
 
   if (PARTS[0] === 'up' || PARTS[0] === 'side') {
-    /** Everything written on the pad's own furniture is on the screen, and no two labels of a wheel share a place. */
-    const tidy = (sel) => page.evaluate((sel) => {
-      const seen = [...document.querySelectorAll(sel)].map((e) => [e.textContent.trim().slice(0, 24), e.getBoundingClientRect()]).filter(([, r]) => r.width > 0), bad = [];
-      seen.forEach(([t, r], i) => {
-        if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) bad.push(`${t} is cut off`);
-        for (const [u, q] of seen.slice(i + 1)) if (Math.min(r.right, q.right) - Math.max(r.left, q.left) > 1 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 1) bad.push(`${t} is on ${u}`);
-      });
-      return seen.length ? bad : ['nothing there'];
-    }, sel);
-    const neat = async (sel, what) => { const bad = await tidy(sel); check(!bad.length, what, bad.join(', ')); };
     const way = PARTS[0] === 'up' ? 'upright' : 'sideways';
       await neat('#pad-bar span:not(.pg)', `${way}: the button bar fits`); await shot(`p_${way}_1_world`);
       for (const t of ['LT', 'RT']) {
@@ -276,14 +278,16 @@ try {
     await page.waitForFunction(() => /ACTIVE|SHRINKING/.test(globalThis.HOLLOWMERE_DEBUG.crucible()?.state ?? ''), null, { polling: 400, timeout: 90_000 });
     await sleep(1500);
     check((await now()).context === 'CRUCIBLE', 'the island has its own layout', JSON.stringify(await now()));
-    await press('VIEW'); await shot('10_gloom_map'); await press('VIEW');
+    await neat('#pad-bar span:not(.pg), #cru-top, #cru-bar button, #cru-forfeit, #chat', 'its button bar and its own buttons keep clear of each other'); await shot('9b_crucible');
+    await press('VIEW'); await sleep(200); await neat('#pad-card', 'the Gloom map fits'); await shot('10_gloom_map'); await press('VIEW');
+    await down('LT'); await sleep(500); await stick('R', 1, 0); await sleep(300); await neat('#pad-wheel>svg', 'the vials wheel fits'); await shot('10b_vials'); await press('B'); await stick('R', 0, 0); await lift('LT'); await sleep(300);
     await down('RT'); await sleep(500); await stick('R', 0, -1); await sleep(300); await shot('11_strikes'); await press('B'); await stick('R', 0, 0); await lift('RT');
     await press('MENU'); await sleep(400);
     check(await shown('#cru-sure.open'), 'Menu asks about forfeiting');
     for (let i = 0; i < 3 && (await now()).focus !== 'Forfeit'; i++) await press('RIGHT');
     await saw(); await press('A', 200); await sleep(900);
     check(!(await saw()).some((p) => p.a === 'forfeit'), 'a tap does not forfeit');
-    await down('A'); await until((x) => x.hold > 0.5, 3000); await snap('12_forfeit'); await sleep(1200); await lift('A');
+    await down('A'); await until((x) => x.hold > 0.5, 3000); await neat('#pad-hold', 'the hold ring fits'); await snap('12_forfeit'); await sleep(1200); await lift('A');
     check((await saw()).filter((p) => p.a === 'forfeit').length === 1, 'a hold does');
   }
 } catch (e) {
