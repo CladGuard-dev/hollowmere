@@ -98,7 +98,7 @@ export function makeLiving({ THREE, scene, view, camera, ground, std, glow, halo
 
   /* ----- the noticeboard ----- */
   function openNotices(p) {
-    const towns = p.towns.map((t) => `<p><b>${esc(t.name)}</b>: ${[t.rush ? `${esc(t.rush)} (${mins(t.rushMs)} left): traders sell a tenth cheaper` : '', t.alertMs ? `Ward alert (${mins(t.alertMs)} left): contracts pay a quarter more marks` : ''].filter(Boolean).join('. ')}</p>`).join('');
+    const towns = p.towns.map((t) => `<p><b>${esc(t.name)}</b>: ${[t.rush ? `${esc(t.rush)} (${mins(t.rushMs)} left): traders sell a tenth cheaper` : '', t.alertMs ? `Ward alert (${mins(t.alertMs)} left): armoured raiders are loose and contracts pay a quarter more marks` : ''].filter(Boolean).join('. ')}</p>`).join('');
     const o = p.order;
     const order = o ? `<h4>Wanted here</h4><p>${o.qty} ${esc(names(o.item))} for ${o.coins.toLocaleString('en-GB')} coins. ${o.done ? 'You have filled it.' : `You carry ${o.have}.`}</p><button data-give ${o.done || o.have < o.qty ? 'disabled' : ''}>Deliver</button>` : '';
     dialog(`<h3>Notices${p.here ? `, ${esc(p.here)}` : ''}</h3>${towns || '<p>The towns are quiet. Much gathering brings a rush somewhere, and much killing puts a watch on alert.</p>'}${order}`, (box) => {
@@ -153,5 +153,5 @@ export function makeLiving({ THREE, scene, view, camera, ground, std, glow, halo
     }
   }
 
-  return { exposed, sight, stop, animate, openStop, rode, openNotices, barks, booked: () => booked, lights: LIGHTS };
+  return { exposed, lit: () => exposure === 'dark' && shielded, sight, stop, animate, openStop, rode, openNotices, barks, booked: () => booked, lights: LIGHTS };
 }
