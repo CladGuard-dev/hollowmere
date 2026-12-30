@@ -58,7 +58,7 @@ export function createVaultUI({ THREE, scene, net, view, esc, groundY, me, width
   const quit = make(view, 'button', 'vlt-quit', 'cru-btn red');
   quit.textContent = 'Give up';
   const camp = veil('vlt-camp'), card = veil('vlt-end'), sure = veil('vlt-sure');
-  let campState = null;
+  let campState = null, campKey = '';
   sure.innerHTML = `<div class="cru-card cru-wood" role="alertdialog" aria-modal="true"><h2>Give up the descent?</h2>
     <p>You are hauled out with your own things. Everything you found stays below.</p>
     <div class="cru-btns"><button class="cru-btn" data-no>Stay down</button><button class="cru-btn red" data-yes>Give up</button></div></div>`;
@@ -220,6 +220,10 @@ export function createVaultUI({ THREE, scene, net, view, esc, groundY, me, width
       return { icon: WARE_ART[s.id], name: s.name, line: s.line, button: { label: owned ? 'Replace' : `<img class="cru-coin" src="${SALT_MARK}" alt="Salt Marks">${s.marks}`, off: !owned && c.marks < s.marks, press: () => net.vault('buy', { arg: s.id }) } };
     };
     const who = c.party.length ? `Going down: <b>${c.party.map(esc).join(', ')}</b>${c.free ? ` in ${c.countdown}s` : '. Every tomb is taken; you are next'}.` : `Go alone, or wait ${''}for up to ${VAULT_PARTY - 1} friends to join you.`;
+    // the countdown ticks every second: change only its line, so a press is never lost and the wares keep their place
+    const key = JSON.stringify({ ...c, countdown: 0 });
+    if (key === campKey && camp.classList.contains('open')) { camp.querySelectorAll('.cru-card > p')[1].innerHTML = who; return; }
+    campKey = key;
     showCamp(camp, {
       name: 'The Drowned Vault', sub: [`${esc(VAULT_NPC.name)}, ${esc(VAULT_NPC.title)}`],
       say: 'The sea has the old kings now, and their silver. Take what you can carry. Be on the stair before the water finds the roof.',

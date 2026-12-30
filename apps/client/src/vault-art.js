@@ -18,7 +18,7 @@ export function createVaultArt(THREE) {
     stone: solid('#3d4240', 0.95), dark: solid('#242a2a', 0.98), cap: solid('#565c56', 0.9), weed: solid('#1f3a26', 1), bone: solid('#b9ad90', 0.8),
     iron: solid('#26282a', 0.45, 0.75), oak: solid('#2c1d12', 0.9), silver: solid('#8b949a', 0.4, 0.85), gold: solid('#b08a34', 0.35, 0.9),
     bronze: solid('#7a5a2e', 0.45, 0.8), leather: solid('#4a3020', 0.85), verdigris: solid('#3e6a58', 0.6, 0.55), red: solid('#5a1810', 0.7),
-    flame: lit('#59e0b0', 2.4), glint: lit('#d8fff0', 2.2),
+    flame: lit('#59e0b0', 2.4), ember: lit('#ff9a3c', 2.2), glint: lit('#d8fff0', 2.2),
   };
   const Box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
   const Cyl = (a, b, h, n = 8) => new THREE.CylinderGeometry(a, b, h, n);
@@ -96,7 +96,7 @@ export function createVaultArt(THREE) {
     for (let i = 0; i < 5; i++) part(g, Box(0.92, 0.2 + i * 0.22, 0.2), i % 2 ? M.stone : M.cap, 0, (0.2 + i * 0.22) / 2, -0.4 + i * 0.2);
     for (const s of [-1, 1]) {
       part(g, Box(0.12, 1.9, 0.12), M.dark, s * 0.52, 0.95, 0.4);
-      part(g, new THREE.ConeGeometry(0.07, 0.2, 7), M.flame, s * 0.52, 2.0, 0.4);
+      part(g, new THREE.OctahedronGeometry(0.055, 1).scale(1, 1.8, 1), M.ember, s * 0.52, 2.0, 0.4);
       part(g, Cyl(0.1, 0.06, 0.09), M.iron, s * 0.52, 1.89, 0.4);
     }
     const shaft = part(g, Cyl(0.34, 0.6, 3.2, 14), new THREE.MeshBasicMaterial({ color: col('#bfe8d8'), transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending }), 0, 1.8, 0.1);
@@ -147,7 +147,7 @@ export function createVaultArt(THREE) {
         part(g, Box(0.62, 0.7, 0.62), M.dark, x + 0.5, 1.4, z + 0.5);
         part(g, Box(0.74, 0.12, 0.74), M.cap, x + 0.5, 1.8, z + 0.5);
         part(g, Cyl(0.16, 0.09, 0.14), M.iron, x + 0.5, 1.93, z + 0.5);
-        part(g, new THREE.ConeGeometry(0.09, 0.3, 7), M.flame, x + 0.5, 2.14, z + 0.5);
+        part(g, new THREE.OctahedronGeometry(0.07, 1).scale(1, 1.8, 1), M.ember, x + 0.5, 2.1, z + 0.5);
       }
     });
     for (const im of [body, cap, weed]) { im.castShadow = im === body; im.receiveShadow = true; im.frustumCulled = false; g.add(im); }
@@ -177,13 +177,13 @@ export function createVaultArt(THREE) {
       const tex = new THREE.CanvasTexture(c);
       tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
       tex.colorSpace = THREE.SRGBColorSpace;
-      stone = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.82, metalness: 0.05 });
+      stone = new THREE.MeshStandardMaterial({ map: tex, color: 0x6f7a78, roughness: 0.9 });
     }
     const geo = new THREE.PlaneGeometry(w, h), uv = geo.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, (x + uv.getX(i) * w) / 4, (z + uv.getY(i) * h) / 4);
     const m = new THREE.Mesh(geo, stone);
     m.rotation.x = -Math.PI / 2;
-    m.position.set(x + w / 2, 0.015, z + h / 2);
+    m.position.set(x + w / 2, 0.05, z + h / 2);
     m.receiveShadow = true;
     m.raycast = () => {};
     return m;

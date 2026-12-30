@@ -39,6 +39,7 @@ import { makePricePanel } from './price-panel.js';
 import { makeDeepwildUI } from './deepwild-ui.js';
 import { createCrucibleUI } from './crucible-ui.js';
 import { createVaultUI } from './vault-ui.js';
+import { DROWNED } from '@hollowmere/world';
 import { borderGeo, scorch } from './border.js';
 import { NET } from './net.ts';
 import { openReport, closeReport } from './report-ui.js';
@@ -1486,7 +1487,7 @@ const ro=new ResizeObserver(resize);ro.observe(cv);
 const RELIEF=[1,1,.7,1.35,1,1,1,1.6];
 const reliefAt=(x,y)=>{const u=x/24,v=y/24,i=Math.floor(u),j=Math.floor(v),fx=u-i,fy=v-j,q=(a,b)=>RELIEF[WG.region[clampi(b*24,0,H-1)*W+clampi(a*24,0,W-1)]];
   return(q(i,j)*(1-fx)+q(i+1,j)*fx)*(1-fy)+(q(i,j+1)*(1-fx)+q(i+1,j+1)*fx)*fy};
-const heights=makeHeights({tileAt:tl,W,H,hash,noise:vn,relief:reliefAt});
+const heights=makeHeights({tileAt:tl,W,H,hash,noise:vn,relief:reliefAt,level:(x,y)=>x>=DROWNED.x0&&x<=DROWNED.x0+DROWNED.w&&y>=DROWNED.y0&&y<=DROWNED.y0+DROWNED.h});
 const hW=heights.hW;
 const gh=(fx,fy)=>hW(fx+.5,fy+.5);
 

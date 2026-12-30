@@ -82,7 +82,7 @@ try {
   const before = owns();
   await p.click('#vlt-camp .cru-btn.on'); // Go down
   await sleep(2000);
-  await p.click('#vlt-camp .cru-btn.on'); // Go down now
+  await p.click('#vlt-camp .cru-btn.on', { timeout: 20_000 }).catch(() => console.log('  the countdown ran out first')); // Go down now
   await p.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.vault()?.map, null, { polling: 300 });
   const t0 = Date.now(), at = () => Math.round((Date.now() - t0) / 1000);
   console.log('✓ below');
