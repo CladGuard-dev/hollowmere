@@ -1652,7 +1652,7 @@ const hallArt=hallModels({mats:{plain:stdVC,ember:emberMat},hash,tl,obj,W,houses
 /* the Sovereign Hall (models/sovereign.js) and the closing scene of the last quest (finale-ui.js) */
 const sovereignArt=sovereignModels({THREE,std,glow,addM,lin});
 const paleArt=palehytheModels({THREE,std,glow,addM,lin,mk,woodMat,stoneMat});
-const living=makeLiving({THREE,scene,view:$('view'),camera,ground:(x,y)=>gh(x,y),std,addM,Bx,Cy,glow,dialog:(h,b)=>dialog(h,()=>b(box)),closeDlg:()=>closeDlg(),msg:(t,c)=>msg(t,c),esc:t=>esc(t),send:(a,to)=>NET.living(a,to),names:k=>(GD.itemMap.get(k)?.name||k).toLowerCase()});
+const living=makeLiving({THREE,scene,view:$('view'),camera,ground:(x,y)=>gh(x,y),std,glow,halo:()=>glowDot,beast:k=>monBody(k),dialog:(h,b)=>dialog(h,()=>b(box)),closeDlg:()=>closeDlg(),msg:(t,c)=>msg(t,c),esc:t=>esc(t),send:(a,to)=>NET.living(a,to),names:k=>(GD.itemMap.get(k)?.name||k).toLowerCase()});
 if(sovereign)scene.add(sovereignArt.floor(sovereign,hW));
 let finaleScene=null;
 function closingScene(p){
@@ -2735,7 +2735,7 @@ function frame(now){
   reflect();
   if(useComposer()){grade.uniforms.uHurt.value=hurt;composer.render()}else renderer.render(scene,camera);
   renderMs=performance.now()-drawT;
-  markers?.frame(now);updateProjectiles(now);guide(now);sentries.update(P,now);living.barks(guardsNear,barkFacts,now);overlay(now,ex,ey,py);drawMini()}
+  markers?.frame(now);updateProjectiles(now);guide(now);sentries.update(P,now);living.barks(guardsNear,barkFacts,now,P);overlay(now,ex,ey,py);drawMini()}
 
 /* the round buttons and the little map lie over the view: a name that would slip under them stops beside them */
 function keepClear([x,y],w,top=10,bottom=10){for(const k of['orbs','mini','compass']){const e=$(k),l=e.offsetLeft-4,t=e.offsetTop-4;if(x+w/2>l&&x-w/2<l+e.offsetWidth+8&&y+bottom>t&&y-top<t+e.offsetHeight+8)x=l-w/2}return[x,y]}
@@ -2811,7 +2811,7 @@ function guardsNear(){const t=performance.now();if(t-guardsAt<800)return guardLi
   for(let y=P.y-4;y<=P.y+4;y++)for(let x=P.x-4;x<=P.x+4;x++){const o=x>=0&&y>=0&&x<W&&y<H&&obj[y*W+x];if(o&&o.t==='npc'&&(o.k==='captain'||o.k==='reeve'||o.k==='warden'))guardList.push({key:y*W+x,x,y})}
   for(const s of sentries.list())if(Math.max(Math.abs(s.x-P.x),Math.abs(s.y-P.y))<=4)guardList.push({key:'s'+s.x+','+s.y,x:s.x,y:s.y});
   return guardList}
-function barkFacts(){const worn=S.eq8.filter(Boolean);return{renown:deedsUI.renown(),cape:worn.some(k=>k.includes('chronicle')),god:worn.some(k=>/^(solari|umbral|tempest)_/.test(k)),voidalloy:worn.some(k=>k.startsWith('voidalloy')),alert:wardAlert,dark:S.danger&&!worn.some(k=>living.lights.has(k))}}
+function barkFacts(){const worn=S.eq8.filter(Boolean);return{renown:deedsUI.renown(),level:cmb(),cape:worn.some(k=>k.includes('chronicle')),god:worn.some(k=>/^(solari|umbral|tempest)_/.test(k)),voidalloy:worn.some(k=>k.startsWith('voidalloy')),alert:wardAlert,dark:S.danger&&!worn.some(k=>living.lights.has(k))}}
 const guideLine=makeGuideLine(THREE,scene,{walk:(x,y)=>world.passable(x,y),height:(x,z)=>gh(Math.floor(x),Math.floor(z)),colour:lin(0xffc45a)});
 function guide(now){let t=aims()[0];
   /* the courtyard is walled: anything beyond it is reached by its gate */

@@ -27,6 +27,16 @@ interface Town {
 }
 interface Ride { kind: TransitKind; from: number; to: string; at: number; fare: number }
 
+
+
+/** The lines at a stop as one phrase: "North, East and West road wagons" rather than three names in a row. */
+export function lineNames(names: string[]): string {
+  const tail = ' road wagon';
+  if (names.length < 2 || !names.every((n) => n.endsWith(tail))) return names.join(' and ');
+  const ways = names.map((n) => n.slice(0, -tail.length));
+  return `${ways.slice(0, -1).join(', ')} and ${ways.at(-1)} road wagons`;
+}
+
 export class Living {
   private readonly towns = new Map<string, Town>();
   private readonly stops = new Map<string, { x: number; y: number; tile: number }>();
@@ -235,7 +245,7 @@ export class Living {
   private openStop(p: PlayerState, d: PlayerData, tile: number, o: WorldObject) {
     const kind = o.k as TransitKind, home = o.home!, booked = this.rides.get(p.id);
     p.send({
-      t: 'stop', tile, kind, home, line: TRANSIT.filter((l) => l.kind === kind && l.stops.includes(home)).map((l) => l.name).join(' and '), leavesMs: untilDeparture(kind, this.now()),
+      t: 'stop', tile, kind, home, line: lineNames(TRANSIT.filter((l) => l.kind === kind && l.stops.includes(home)).map((l) => l.name)), leavesMs: untilDeparture(kind, this.now()),
       dests: stopsFrom(kind, home).map((to) => ({ to, fare: this.fare(home, to), why: this.refusal(p, d, { kind, to }) })),
       ...(booked ? { booked: booked.to } : {}),
     });
