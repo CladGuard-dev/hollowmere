@@ -20,6 +20,7 @@ const data = loadWorld();
 const MINIGAMES = { // by the key of the person who runs each one
   cael: { key: 'crucible', name: 'Ashen Crucible', short: 'a last-one-standing fight', about: 'Marshal Cael rows fighters to an island where one walks out. Your own things are never at risk.' },
   vey: { key: 'vault', name: 'Drowned Vault', short: 'loot a flooding tomb', about: 'Tide-Reeve Vey lets you into a tomb that is filling with water. Take what you can and get out. Your own things are never at risk.' },
+  crane: { key: 'gallows', name: 'Gallows Run', short: 'a timed mount race', about: 'Hob Crane starts riders on a timed race over a black moor, with a weekly board. Your own things are never at risk.' },
   sexton: { key: 'longnight', name: 'The Long Night', short: 'hold a chapel until dawn', about: 'Sexton Morrow needs a ruined chapel held until dawn, alone or with friends. Your own things are never at risk.' },
 };
 const world = new World(data);
@@ -139,7 +140,8 @@ export function mapData() {
     places, gather, monsters,
     hall: hallMark(),
     court: courtMark(),
-    minigames: data.obj.flatMap((o, i) => (o?.t === 'npc' && MINIGAMES[o.k] ? [{ ...MINIGAMES[o.k], x: i % data.W, y: Math.floor(i / data.W), near: o.home }] : [])),
+    minigames: data.obj.flatMap((o, i) => (o?.t === 'npc' && MINIGAMES[o.k] ? [{ ...MINIGAMES[o.k], x: i % data.W, y: Math.floor(i / data.W), near: o.home }] : [];
+    }),
     shrines: data.shrines.map(([x, y, element]) => ({ x, y, element, near: nearest(x, y).name })),
   };
 }

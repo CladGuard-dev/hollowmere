@@ -3,6 +3,7 @@ import { PALEHYTHE, PALEHYTHE_NAME, planPalehythe } from './palehythe.js';
 import { CRUCIBLE, CRUCIBLE_NAME, planCrucible } from './crucible.js';
 import { LONGNIGHT_BOUNDS, LONGNIGHT_NAME, planLongNight } from './longnight.js';
 import { DROWNED, DROWNED_NAME, DROWNED_TOMBS, planDrowned, stairAt } from './drowned.js';
+import { GALLOWS, GALLOWS_NAME, planGallows } from './gallows.js';
 // Deterministic world generator for Hollowmere. The build runs it once and packs the result into
 // world.bin (see codec.ts), which the server and the client both load; generate.d.ts is the contract.
 // Everything here sticks to exactly-specified arithmetic (and our own sine) so that any machine
@@ -702,6 +703,20 @@ for(let i=0;i<W*H;i++)if(tiles[i]!==oldTiles[i]||obj[i]!==oldObj[i]||reach[i]!==
   keep(x+1,y,{t:'npc',k:'vey',name:'Tide-Reeve Vey',home:'Reedholm',face:0});
   keep(x-2,y,{t:'brazier',k:'soft',home:'Reedholm'});keep(x+2,y-1,{t:'brazier',k:'soft',home:'Reedholm'});
   reach=flood(W,H,tiles,obj,START.x,START.y+2);
+}
+/* ---------- Gallows Run ---------- */
+/* The race moor, on open sea, and its Steward on open ground by Fernwick. Without the dice. */
+{const plan=planGallows(),{x0,y0,w,h}=GALLOWS;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=id(x0+x,y0+y);if(tiles[i]!==1||obj[i])throw new Error('The sea for '+GALLOWS_NAME+' is taken at '+(x0+x)+','+(y0+y));tiles[i]=plan.tiles[y*w+x];region[i]=REGION.DEADWOOD}
+  for(const{x,y,...o}of plan.things)put(x,y,o);
+  const f=byName('Fernwick'),open=(x,y)=>inb(x,y)&&[0,3,6,8].includes(tl(x,y))&&!obj[id(x,y)]&&reach[id(x,y)];
+  const clear=(x,y)=>{for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++)if(!open(x+i,y+j))return false;return true};
+  let at=null;for(let r=f.r+3;r<200&&!at;r++)for(let j=-r;j<=r&&!at;j++)for(let i=-r;i<=r&&!at;i+=Math.abs(j)===r?1:2*r)if(clear(f.x+i,f.y+j))at=[f.x+i,f.y+j];
+  if(!at)throw new Error('No room by Fernwick for the Gallows Steward');
+  const[x,y]=at,keep=(x,y,o)=>{const k=id(x,y);beforeCourt.push([k,tiles[k],null,reach[k]]);obj[k]=o};
+  keep(x,y,{t:'npc',k:'crane',name:'Hob Crane',home:'Fernwick',face:0});
+  keep(x-2,y-1,{t:'gal',k:'gibbet',home:'Fernwick'});
+  keep(x+2,y,{t:'brazier',k:'soft',home:'Fernwick'});
 }
 /* ---------- ferries and wagons ---------- */
 /* Where the lines call (living.ts). Laid after everything, without the dice, and listed in beforeCourt, so
