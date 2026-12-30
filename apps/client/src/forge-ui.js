@@ -625,7 +625,7 @@ export function createForgeUI({ THREE, scene, net, view, esc, groundY, me, where
     const rows = [['Strikes on their gate', `${p.struck[theirs]} / ${FORGE_GATE_HITS}`], ['Strikes on yours', `${p.struck[p.side]} / ${FORGE_GATE_HITS}`], ['Time', clock(p.seconds)], ...p.rows, ['Forge Marks', `+${p.marks}`]];
     showResult(card, {
       seal: SEAL, over: 'Chronicle of the Forge War', headline: esc(FORGE_SIDES[p.side].toUpperCase()), title: head,
-      of: `${esc(why)}${p.rival ? ` • against the ${esc(FORGE_RIVAL_NAME)}` : ''}`,
+      of: `${esc(why)}${p.rival && p.how !== 'gate' ? ` • against the ${esc(FORGE_RIVAL_NAME)}` : ''}`,
       rows: rows.map(([k, v]) => [esc(k), v]), button: 'Back to the muster',
     });
   }
