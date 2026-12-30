@@ -124,8 +124,8 @@ try {
   let s = await state();
   console.log(`${s.ride.u > 0.3 ? '✓' : '✗'} a drag to the right turned right (u ${s.ride.u.toFixed(2)})`);
   if (!(s.ride.u > 0.3)) failed = true;
-  await a.mouse.down();
-  await a.mouse.up();
+  // sent from inside the page: through the harness, a slow software renderer stretches a tap into a hold
+  await a.evaluate(() => { const pad = document.getElementById('gal-pad'); for (const type of ['pointerdown', 'pointerup']) pad.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 9, clientX: 200, clientY: 700 })); });
   const leapt = await a.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.gallows()?.asked > 0, null, { polling: 30, timeout: 5000 }).then(() => true, () => false);
   console.log(`${leapt ? '✓' : '✗'} a tap leapt`);
   if (!leapt) failed = true;

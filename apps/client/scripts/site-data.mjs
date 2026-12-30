@@ -134,7 +134,10 @@ export function mapData() {
     places, gather, monsters,
     hall: hallMark(),
     court: courtMark(),
-    minigames: data.obj.flatMap((o, i) => (o?.t === 'npc' && o.k === 'cael' ? [{ name: 'Ashen Crucible', x: i % data.W, y: Math.floor(i / data.W), near: o.home }] : [])),
+    minigames: data.obj.flatMap((o, i) => {
+      const m = o?.t === 'npc' && { cael: { id: 'crucible', name: 'Ashen Crucible', what: 'a last-one-standing fight', about: 'Marshal Cael rows fighters to an island where one walks out.' }, crane: { id: 'gallows', name: 'Gallows Run', what: 'a timed mount race', about: 'Hob Crane starts riders on a timed race over a black moor, with a weekly board.' } }[o.k];
+      return m ? [{ ...m, x: i % data.W, y: Math.floor(i / data.W), near: o.home }] : [];
+    }),
     shrines: data.shrines.map(([x, y, element]) => ({ x, y, element, near: nearest(x, y).name })),
   };
 }

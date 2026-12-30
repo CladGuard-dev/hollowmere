@@ -2686,7 +2686,7 @@ function frame(now){
   if(rEx===null){walker.reset(P.x,P.y);rEx=0}
   follow(P,walker,ms);
   /* on the Gallows moor the gallop says where you are, and the camera rides behind */
-  const gp=gal.pose(now,dt);if(gp){P.x=P.px=Math.round(gp.x);P.y=P.py=Math.round(gp.y);P.path=[];P.dir=pRot=gp.face;yaw=gp.yaw;pitch=.4;dist=8.4}
+  const gp=gal.pose(now,dt);if(gp){P.x=P.px=Math.round(gp.x);P.y=P.py=Math.round(gp.y);P.path=[];P.dir=pRot=gp.face;yaw=gp.yaw;pitch=.52;dist=10}
   const ex=gp?gp.x:walker.x,ey=gp?gp.y:walker.y;gal.near(P.x,P.y);
   const py=gh(ex,ey);
   /* a teleport: jump the camera and draw a veil over the country until it is built */
