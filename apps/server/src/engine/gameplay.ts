@@ -15,6 +15,7 @@ import type { Beasts } from './beasts.js';
 import type { Finale } from './finale.js';
 import { Living } from './living.js';
 import { Wear } from './wear.js';
+import { Arena } from './arena.js';
 import { Hearth } from './hearth.js';
 import { Boat } from './boat.js';
 import { ISLAND_CLOSED, mayLand, onIsland, type IslandAccess } from './island.js';
@@ -181,6 +182,10 @@ export class Gameplay {
   private wearRuns: Wear | null = null;
   get wear() {
     return (this.wearRuns ??= new Wear(this, this.game));
+  }
+  private arenaRuns: Arena | null = null;
+  get arena() {
+    return (this.arenaRuns ??= new Arena(this.engine, this, this.game, this.rand));
   }
   private hearthRuns: Hearth | null = null;
   get hearth() {
@@ -3359,6 +3364,7 @@ export class Gameplay {
     this.boat.tick();
     this.living.tick();
     this.hearth.tick();
+    this.arena.tick();
   }
 
   /** The item sink's round (economy.ts), on the clock. What it destroys goes in the audit log. */

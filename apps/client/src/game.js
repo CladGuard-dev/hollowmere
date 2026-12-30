@@ -3235,6 +3235,7 @@ function goOnlineMons(){if(offlineMons)return;offlineMons=true;mons.forEach(reti
 function goOfflineMons(){if(!offlineMons)return;offlineMons=false;for(const m of mons){scene.remove(m.r.g);m.r.release?.()}mons.length=0;srvMons.clear()}
 function srvMonAdd(sid,kind,x,y,hp){if(srvMons.has(sid))return;let k=SRVK[kind]||kind,base;
   if(kind.startsWith('event_')){const b=kind.slice(6);k=base=SRVK[b]||b}
+  for(const[pre,name,up,more]of[['champion_',b=>b.n.replace(/ zealot$/i,' Champion'),1.3,3],['mutant_',b=>'Mutated '+b.n.toLowerCase(),1.2,2.5]])if(kind.startsWith(pre)){const b=kind.slice(pre.length);base=SRVK[b]||b;if(!MD[base])return;MD[k]??={...MD[base],n:name(MD[base]),lvl:Math.ceil(MD[base].lvl*up),hp:Math.round(MD[base].hp*more)}}
   if(kind.startsWith('elder_')){const b=kind.slice(6);base=SRVK[b]||b;if(!MD[base])return;MD[k]??={...MD[base],n:'Elder '+MD[base].n.toLowerCase(),lvl:Math.ceil(MD[base].lvl*1.3),hp:Math.round(MD[base].hp*2.5)}}
   if(!MD[k])return;const m={k,base,x,y,px:x,py:y,sx:x,sy:y,hp,dead:0,resp:0,t:0,ag:0,hitT:0,srv:sid,rot:0};m.r=monModel(m);mons.push(m);srvMons.set(sid,m)}
 /* A new connection is told everything afresh. What an older one left behind would sit there as ghosts, or
@@ -3282,6 +3283,7 @@ function onGame(p){
   if(p.t==='travel'){travel={seen:p.seen,until:Date.now()+p.ms};render();return}
   if(p.t==='zone'){setZone(p.danger,p.level);render();return}
   if(p.t==='mode'){S.mode=p.mode;render();return}
+  if(p.t==='warn'&&p.calm){const m=srvMons.get(p.npc);if(m&&p.name)m.cast={name:p.name,from:performance.now(),until:performance.now()+p.ticks*600};return}
   if(p.t==='warn'){warnings.add(p.npc,p.tiles,p.ticks*600);SFX.warn();bossUntil=performance.now()+12000;const m=srvMons.get(p.npc);if(m){m.windUntil=performance.now()+p.ticks*600;if(p.name)m.cast={name:p.name,from:performance.now(),until:m.windUntil}}return}
   if(p.t==='sanctum'){const before=new Set(sanctLit);sanctLit.clear();for(const i of p.lit)sanctLit.add(i);for(const i of new Set([...before,...sanctLit])){const g=objMesh.get(i);if(g?.userData.ward)for(const f of g.userData.ward)f.visible=sanctLit.has(i)}return}
   if(p.t==='spec'){specUI.set(p);return}
