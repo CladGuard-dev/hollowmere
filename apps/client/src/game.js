@@ -1615,13 +1615,14 @@ const emberMat=new THREE.MeshBasicMaterial({vertexColors:true});emberMat.color.s
 [rockMat,stdVC,woodMat,stoneMat,roofMat,thatchMat,winMat].forEach(m=>cutaway(m));
 /* where windows, lamps and fires throw their light: gathered a chunk at a time and drawn into
    one small map (gfx.js), which costs one texture look-up instead of one light per lamp */
+const FWGLOW={brazier:3.6,furnace:3.4,hearth:3.9,anvil:2.4,ore:1.8,timber:1.8};
 const GLOWR={campfire:3.1,lamp:3.3,brazier:4,furnace:2.9,range:2.2,booth:2.2,hearth:3.9,fire:3.1};
 function buildGlow(ch){const at=[];
   for(const[x,z]of ch.windows)
     /* push the pool out of the wall, to whichever side is not indoors */
     for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]])if(!inHouse(Math.floor(x+a*.3),Math.floor(z+b*.3))){at.push([x+a*.75,z+b*.75,1.9]);break}
   for(const[x,z]of ch.hearths)at.push([x,z,1.9]);
-  for(let y=ch.oz;y<Math.min(H,ch.oz+CH);y++)for(let x=ch.ox;x<Math.min(W,ch.ox+CH);x++){const o=obj[id(x,y)],r=o&&(o.t!=='hearth'||o.lit)&&GLOWR[o.t];if(r)at.push([x+.5,y+.5,r])}
+  for(let y=ch.oz;y<Math.min(H,ch.oz+CH);y++)for(let x=ch.ox;x<Math.min(W,ch.ox+CH);x++){const o=obj[id(x,y)],r=o&&(o.t==='fw'?FWGLOW[o.k]:(o.t!=='hearth'||o.lit)&&GLOWR[o.t]);if(r)at.push([x+.5,y+.5,r])}
   ch.lamps=[]; /* where the low tier hangs its halos */
   for(let y=ch.oz;y<Math.min(H,ch.oz+CH);y++)for(let x=ch.ox;x<Math.min(W,ch.ox+CH);x++)if(obj[id(x,y)]?.t==='lamp')ch.lamps.push([x+.5,hW(x+.5,y+.5)+2.36,y+.92]);
   ch.pools=at.map(([x,z,r])=>[x,z,r*1.7,hW(x,z)]);lampsStale=true}
@@ -1972,7 +1973,7 @@ const fair=createFair({THREE,scene,camera,net:NET,layout:fairLayout(WG),glowTex:
   fireNear:(x,y)=>{for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++){const o=inb(x+i,y+j)&&obj[id(x+i,y+j)];if(o&&(o.t==='fire'||o.t==='campfire'||o.t==='brazier'||o.t==='hearth'&&o.lit))return true}return false},
   redress:()=>{gearKey='';updateGear()}});
 fairRef=fair;
-const forge=createForgeUI({THREE,scene,net:NET,view:document.getElementById('view'),esc,groundY:(x,z)=>gh(Math.floor(x),Math.floor(z)),me:()=>P,streamer:()=>streamer,sfx:{crack:()=>SFX.crack(),boom:()=>{SFX.crack();SFX.wildIn()},wildIn:()=>SFX.wildIn()},
+const forge=createForgeUI({atWork:(who,info)=>works.tell(who===myId?'me':who,info),THREE,scene,net:NET,view:document.getElementById('view'),esc,groundY:(x,z)=>gh(Math.floor(x),Math.floor(z)),me:()=>P,streamer:()=>streamer,sfx:{crack:()=>SFX.crack(),boom:()=>{SFX.crack();SFX.wildIn()},wildIn:()=>SFX.wildIn()},
   where:i=>i===myId?[P.x+.5,P.y+.5]:(r=>r?[r.f.g.position.x,r.f.g.position.z]:null)(remotes.get(i)),
   onEnter:()=>{closeDlg();closeCtx();sheet.classList.remove('open');P.act=null;pendingPick=null;gearKey='';updateGear();SFX.wildIn()},onLeave:()=>{P.act=null;P.path=[];gearKey='';updateGear();render()}});
 fwRef=forge;
@@ -2022,7 +2023,7 @@ function makeObj(o,i){const x=i%W,y=(i/W)|0,g=new THREE.Group();g.position.set(x
   else if(o.t==='sanct'){Object.assign(u,sanctArt.thing(o,x,y,g));if(u.ward){const on=sanctLit.has(i);for(const f of u.ward)f.visible=on}}
   else if(o.t==='sovereign')sovereignArt.piece(g,o.k,u);
   else if(o.t==='cru')cruRef?.thing(o,id(x,y),g);
-  else if(o.t==='fw')fwRef?.thing(o,id(x,y),g);
+  else if(o.t==='fw')fwRef?.thing(o,id(x,y),g,(h,r)=>BUILD.emitters.push([x+.5,h,y+.5,r]));
   else if(o.t==='transit')living.stop(o,g,u);
   else if(o.t==='hythe')paleArt.thing(o,x,y,g,u);
   else if(o.t==='revel'){if(o.k==='chest')g.add(hallArt.chest());else if(o.k==='lever'){const w=hallArt.winch(revel.boardMat);u.lever=w.userData.lever;revel.setLever(u.lever);g.add(w)}}
@@ -3085,7 +3086,7 @@ globalThis.HOLLOWMERE_DEBUG={
     for(const m of mons)if(!m.dead&&m.near!==false&&m.r.g.visible)sample('m'+m.srv,m.r.g,!!m.walker?.moving);
     for(const q of remotes.values())sample('p'+q.id,q.f.g,!!q.walker?.moving);return out},
   view(d,y){dist=d;if(y!==undefined)yaw=y},
-  crucible:()=>cru.state,forge:()=>forge.state,forgeUse:t=>NET.forge('use',{n:t}),attackPlayer:name=>{const r=[...remotes.values()].find(r=>r.name===name);if(r)duel(r)},
+  crucible:()=>cru.state,forge:()=>forge.state,forgeUse:t=>NET.forge('use',{n:t}),forgeTalk:()=>forge.talk(),attackPlayer:name=>{const r=[...remotes.values()].find(r=>r.name===name);if(r)duel(r)},
   emotes:()=>emotes.state(),holdEmote:t=>emotes.hold(t),beast:()=>beasts.state(),beastSend:(a,o)=>NET.beast(a,o),
   wild:k=>[...srvMons].filter(([,m])=>m.k===k&&!m.dead).map(([sid,m])=>({sid,x:m.x,y:m.y,d:cheb(P.x,P.y,m.x,m.y)})).sort((a,b)=>a.d-b.d)[0]??null,attackWild:sid=>{const m=srvMons.get(sid);if(m)doMon(m)},marks:()=>markers?.marked(),drawn:()=>[walker.x,walker.y],screen:(x,y,h)=>proj(x+.5,gh(x,y)+h,y+.5),look:(y,p,d)=>{yaw=y;pitch=p;dist=d},bursts:()=>spells.hits.filter(h=>h.live).map(h=>({kind:h.kind,t0:h.t0,at:h.mesh.position.toArray()})),splats:()=>splats.map(s=>({t:s.t,d:s.d,me:!!s.me})),figure:debugFigure,
   /* what someone is seen to be working at: the server's word, and whether their figure is posed to it */

@@ -312,7 +312,9 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('fw'), on: z.boolean(), side: z.union([z.literal(0), z.literal(1)]).optional(), rival: z.boolean().optional(), horn: z.number().int().optional(), secs: z.number().int().optional(),
     hp: z.number().int().optional(), down: z.number().int().optional(), weapon: z.enum(['blade', 'crossbow']).optional(), carry: z.record(z.number().int()).optional(), job: z.tuple([z.string(), z.number().int(), z.number().int()]).nullable().optional(),
     yards: z.array(z.object({ timber: z.number().int(), fittings: z.number().int(), needT: z.number().int(), needF: z.number().int(), shotBars: z.number().int(), loaded: z.boolean(), struck: z.number().int(), wind: z.number().int() })).optional(),
-    crews: z.array(z.tuple([id, z.union([z.literal(0), z.literal(1)])])).optional() }),
+    crews: z.array(z.tuple([id, z.union([z.literal(0), z.literal(1)])])).optional(),
+    /** Who is at work: id, what at (a station, or 'wind' or 'wreck'), and the tile of the thing. */
+    jobs: z.array(z.tuple([id, z.string().max(12), z.number().int()])).optional() }),
   /** Something to be seen and heard on the island: a shot loosed or landing, a gate falling, an engine raised or wrecked, a seam spent. */
   z.object({ t: z.literal('fwfx'), k: z.enum(['shot', 'strike', 'fall', 'built', 'wreck', 'spent']), side: z.union([z.literal(0), z.literal(1)]).optional(), ticks: z.number().int().optional(), n: z.number().int().optional(), tile: z.number().int().optional() }),
   z.object({ t: z.literal('fwpiles'), tiles: z.array(z.number().int()) }),

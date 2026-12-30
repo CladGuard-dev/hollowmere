@@ -479,6 +479,13 @@ export class ForgeMatch {
       timber: y.timber, fittings: y.fittings, needT: y.needT, needF: y.needF, shotBars: y.shotBars, loaded: y.loaded, struck: y.struck,
       wind: y.windAt === null ? 0 : Math.max(1, y.windAt - now),
     }));
+    const jobs = [...this.smiths.values()].flatMap((o): [number, string, number][] => {
+      const j = o.job, W = this.engine.world.W;
+      if (!j || o.p.path.length || cheb(o.p, { x: j.tile % W, y: Math.floor(j.tile / W) }) > (j.k === 'engine' ? 2 : 1)) return [];
+      if (j.k !== 'engine') return [[o.id, j.k, j.tile]];
+      if (j.s !== o.side) return [[o.id, 'wreck', j.tile]];
+      return this.yards[o.side].winder === o.id ? [[o.id, 'wind', j.tile]] : [];
+    });
     for (const f of this.smiths.values()) {
       const seen = (id: number) => id === f.id || f.p.visible.has(id);
       const h = hits.filter(([, id]) => seen(id));
@@ -490,7 +497,7 @@ export class ForgeMatch {
       const pk: ServerPacket = {
         t: 'fw', on: true, side: f.side, rival: this.rival, horn: secs(this.liveTick), secs: secs(this.liveTick + ticks(FORGEWAR_TIMEOUT_S)), hp: f.hp, down: secs(f.downUntil), weapon: f.weapon,
         carry: { ...f.carry }, job: f.job && f.progress ? [f.job.k, f.progress, f.need] : null, yards,
-        crews: [...this.smiths.values()].map((o) => [o.id, o.side]),
+        crews: [...this.smiths.values()].map((o) => [o.id, o.side]), jobs,
       };
       const key = JSON.stringify(pk);
       if (key !== f.sent) (f.sent = key), f.p.send(pk);

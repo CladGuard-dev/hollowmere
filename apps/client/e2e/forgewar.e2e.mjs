@@ -39,7 +39,7 @@ let failed = false, browser;
 try {
   await up();
   const sql = (q) => execFileSync('psql', [process.env.DATABASE_URL, '-v', 'ON_ERROR_STOP=1', '-qtAc', q], { encoding: 'utf8' });
-  const id = Date.now().toString(36).slice(-5);
+  const id = Array.from({ length: 6 }, () => 'bdfgkmnprtvz'[(Math.random() * 12) | 0]).join(''); // no vowels, so the name filter is never tripped
   const u = { name: `Ash${id}`, email: `ash${id}@example.com`, password: 'correct horse battery' };
   const r = await api('/auth/register', { email: u.email, password: u.password, displayName: u.name, over13: true, mode: 'wayfarer' });
   if (r.error) throw new Error(`sign-up failed: ${JSON.stringify(r)}`);
@@ -88,6 +88,13 @@ try {
   const use = (t) => a.evaluate((t) => globalThis.HOLLOWMERE_DEBUG.forgeUse(t), t);
   const taken = new Set();
   const once = async (name, wait) => { if (taken.has(name)) return; taken.add(name); await shot(a, name, wait); };
+  // pictures of the work are taken close up, to show the tool in hand
+  const near = async (name) => {
+    if (taken.has(name)) return;
+    await a.evaluate(() => globalThis.HOLLOWMERE_DEBUG.view(6.5, 0.55));
+    await once(name, 2500);
+    await a.evaluate(() => globalThis.HOLLOWMERE_DEBUG.view(14, 0.8));
+  };
   let asked = 0, last = '', stuck = 0;
   for (let i = 0; i < 900 && !(await a.$('#fw-end.open')); i++) {
     const s = await state();
@@ -104,9 +111,10 @@ try {
     stuck = now === last ? stuck + 1 : 0;
     last = now;
     if (t !== asked || (!s.job && stuck > 3)) { await use(t); asked = t; stuck = 0; }
-    if (s.job?.[0] === 'timber') await once('4_cutting_timber', 600);
-    if (s.job?.[0] === 'furnace') await once('5_smelting', 600);
-    if (s.job?.[0] === 'anvil') await once('6_smithing', 600);
+    if (s.job?.[0] === 'ore') await near('3a_mining');
+    if (s.job?.[0] === 'timber') await near('4_cutting_timber');
+    if (s.job?.[0] === 'furnace') await near('5_smelting');
+    if (s.job?.[0] === 'anvil') await near('6_smithing');
     if (y.timber > y.needT / 2 && y.fittings > y.needF / 2 && !y.loaded && asked === tile('engine', 0)) await once('7_engine_rising', 2500);
     if (y.wind) await once('8_winding', 100);
     if (y.loaded) await once('8a_loaded', 800);

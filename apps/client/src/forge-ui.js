@@ -4,7 +4,7 @@
  * what it says and asks.
  */
 import { FORGEWAR_NPC, FORGE_CARRY, FORGE_GATE_HITS, FORGE_GOOD_NAMES, FORGE_HP, FORGE_RIVAL_NAME, FORGE_SHOP, FORGE_SIDES, FORGE_STATION_LABEL, FORGE_WEAPONS } from '@hollowmere/shared';
-import { FORGE_YARDS } from '@hollowmere/world';
+import { FORGEWAR, FORGE_YARDS, WORLD_W as WIDTH } from '@hollowmere/world';
 import { MARK, SEAL, SHOP_ART } from './forge-art.js';
 import { showCamp, showResult, veil } from './minigame-ui.js';
 
@@ -43,7 +43,7 @@ body.fw #fw-top,body.fw #fw-leave{display:block}body.fw #fw-bar{display:flex}
 const COL = [{ css: '#c8461c', text: '#ff9a6a', three: 0xc8461c }, { css: '#4a7390', text: '#a8cbe6', three: 0x4a7390 }];
 const clock = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
-export function createForgeUI({ THREE, scene, net, view, esc, groundY, me, where, sfx, streamer, onEnter, onLeave }) {
+export function createForgeUI({ atWork, THREE, scene, net, view, esc, groundY, me, where, sfx, streamer, onEnter, onLeave }) {
   const make = (parent, tag, id, cls = '') => {
     const el = document.createElement(tag);
     if (id) el.id = id;
@@ -80,7 +80,7 @@ export function createForgeUI({ THREE, scene, net, view, esc, groundY, me, where
     const queue = (q, label) => ({ label: c.queued === q ? 'Stand down' : label, on: c.queued === q, press: () => net.forge(c.queued === q ? 'leave' : q === 'war' ? 'join' : 'rival') });
     showCamp(camp, {
       name: 'The Forge War',
-      sub: [`${esc(FORGEWAR_NPC.name)}, ${esc(FORGEWAR_NPC.title)}`, `War: <b>${c.war}</b> of ${c.min} waiting`],
+      sub: ['MINIGAME', `${esc(FORGEWAR_NPC.name)}, ${esc(FORGEWAR_NPC.title)}`, `War: <b>${c.war}</b> of ${c.min} waiting`],
       say: 'Two yards, one moor. Mine it, smelt it, hammer it, and build something that breaks their gate before theirs breaks yours.',
       note: `Everyone goes over equal. Your own things stay behind, safe. No experience is paid for anything done there.<br><br><b>War</b> is two yards of players. <b>Race</b> is one to three of you against the ${esc(FORGE_RIVAL_NAME)}, a yard worked by the computer, not by players.${waiting ? `<br><br><b>${waiting}</b>` : ''}`,
       buttons: [queue('war', 'Join war'), queue('rival', 'Race computer')],
@@ -155,7 +155,7 @@ export function createForgeUI({ THREE, scene, net, view, esc, groundY, me, where
   const lit = (c, k = 1) => new THREE.MeshBasicMaterial({ color: lin(c).multiplyScalar(k) });
   const M = {
     oak: solid('#4a3018'), dkoak: solid('#2a1a0e'), plank: solid('#5e3f22'), iron: solid('#2a2a30', 0.42, 0.75), stud: solid('#8a8a92', 0.35, 0.8),
-    stone: solid('#5c5852', 0.95), dkstone: solid('#34302c', 0.95), soot: solid('#141210', 1), ore: solid('#7a4a30', 0.6, 0.3), oreLit: lit('#d08040', 1.3),
+    stone: solid('#6a5c4c', 0.95), dkstone: solid('#40362c', 0.95), soot: solid('#141210', 1), ore: solid('#7a4a30', 0.6, 0.3), oreLit: lit('#d08040', 1.3),
     star: lit('#7ab8e0', 2), coal: lit('#ff6a1a', 2.4), glow: lit('#ffa030', 3), rope: solid('#8a7650'), shot: lit('#ff7a20', 3), shotCore: solid('#1c1c20', 0.3, 0.9),
     cloth: [solid('#7a1e10'), solid('#243e52')], ghost: new THREE.MeshBasicMaterial({ color: lin('#d8b878'), transparent: true, opacity: 0.09, depthWrite: false }),
   };
@@ -245,9 +245,10 @@ export function createForgeUI({ THREE, scene, net, view, esc, groundY, me, where
 
   function buildGate(g, s) {
     // towers either side of the two doors; the doors run north to south across tiles -2..2
-    const pieces = [], add = (geo, mat, x, y, z, keep = false, rx = 0, ry = 0, rz = 0) => {
+    const pieces = [], standing = [], add = (geo, mat, x, y, z, keep = false, rx = 0, ry = 0, rz = 0) => {
       const m = part(g, geo, mat, x, y, z, rx, ry, rz);
       if (!keep) pieces.push({ m, home: m.position.clone(), rot: m.rotation.clone(), v: new THREE.Vector3(), spin: new THREE.Vector3() });
+      else standing.push(m);
       return m;
     };
     for (const z of [-2, 2]) {
@@ -281,15 +282,76 @@ export function createForgeUI({ THREE, scene, net, view, esc, groundY, me, where
       fires.push(f);
     }
     loose(g);
-    return { g, pieces, fires, struck: 0, fall: 0 };
+    return { g, pieces, standing, wreckage: null, fires, struck: 0, fall: 0 };
+  }
+  /* ----- what is left when a gate comes down ----- */
+
+  /** A box knocked out of true: the same corner is always moved the same way, so it stays whole. */
+  function jagged(w, h, d, rough, seg = 2) {
+    const geo = new THREE.BoxGeometry(w, h, d, seg, seg, seg), p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), n = (k) => hash(Math.round(x * 90) + k, Math.round(y * 90) * 3 + Math.round(z * 90)) % 1;
+      p.setXYZ(i, x + n(1) * rough, y + n(2) * rough, z + n(3) * rough);
+    }
+    geo.computeVertexNormals();
+    return geo;
+  }
+  let shapes = null;
+  const broken = () => (shapes ??= {
+    // lumps of dressed stone, long splinters of the doors, and the stumps of the two towers
+    stone: [jagged(0.5, 0.32, 0.38, 0.11), jagged(0.3, 0.24, 0.28, 0.09), jagged(0.66, 0.24, 0.4, 0.12)],
+    wood: [jagged(0.16, 1.35, 0.13, 0.13, 3), jagged(0.12, 0.85, 0.1, 0.1, 3), jagged(0.2, 0.55, 0.09, 0.1, 3)],
+    stump: jagged(1.3, 1.5, 1, 0.24, 4),
+    grit: jagged(0.11, 0.08, 0.09, 0.05, 1),
+    splinter: jagged(0.035, 0.26, 0.035, 0.03, 1),
+  });
+  function collapse(gate) {
+    const B = broken(), wreck = new THREE.Group(), loose_ = [], flames = [];
+    gate.g.add(wreck);
+    for (const m of gate.standing) m.visible = false;
+    for (const p of gate.pieces) p.m.visible = false;
+    const fling = (geo, mat, x, y, z, i, lift = 1) => {
+      const m = part(wreck, geo, mat, x, y, z, hash(i, 3) * 3, hash(i, 5) * 3, hash(i, 7) * 3);
+      m.userData.dyn = true;
+      // thrown inward, away from the side the shot came from, and spread along the wall
+      const inward = gate.side ? 1 : -1, r = (k) => Math.abs(hash(i, k) % 1);
+      loose_.push({ m, rest: 0.08 + r(12) * 0.3, v: new THREE.Vector3(inward * (r(1) * 3.4 - 0.9), (1 + r(2) * 4) * lift, (r(4) - 0.5) * 3.2), spin: new THREE.Vector3(r(8) * 7 - 3.5, r(9) * 4 - 2, r(11) * 7 - 3.5) });
+    };
+    let n = 0;
+    for (const z of [-2, 2]) {
+      const stump = part(wreck, B.stump, M.stone, 0, 0.7, z, 0, z * 0.11, z * 0.035);
+      stump.userData.dyn = true;
+      for (let k = 0; k < 9; k++) fling(B.stone[n % 3], k % 3 ? M.stone : M.dkstone, ((n % 3) - 1) * 0.4, 1.6 + (k % 4) * 0.55, z + ((k % 2) - 0.5) * 0.6, ++n);
+    }
+    for (let k = 0; k < 14; k++) fling(B.stone[n % 3], k % 2 ? M.stone : M.dkstone, 0, 3.1, -1.4 + (k % 7) * 0.47, ++n, 0.7);
+    for (let k = 0; k < 36; k++) fling(B.wood[n % 3], [M.plank, M.oak, M.dkoak][k % 3], 0, 0.4 + (k % 5) * 0.55, -1.35 + (k % 9) * 0.34, ++n, 0.9);
+    // the iron bands go with them
+    for (let k = 0; k < 6; k++) fling(Box(0.09, 0.09, 1.3), M.iron, 0, 0.5 + (k % 3), k % 2 ? 0.7 : -0.7, ++n);
+    // and what will burn, burns
+    for (const [x, z, k] of [[-0.5, -1.4, 1], [0.4, -0.4, 1.5], [-0.3, 0.7, 1.15], [0.5, 1.6, 0.8]]) {
+      for (const [c, w, h] of [['#ff3a08', 0.8, 1.15], ['#ff9a20', 0.42, 0.7]]) {
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: flameTex(), color: new THREE.Color(c), transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending }));
+        sp.center.set(0.5, 0.1);
+        sp.position.set(x, 0.1, z);
+        sp.userData = { w: w * k * 1.5, h: h * k * 1.5, dyn: true };
+        sp.raycast = () => {};
+        wreck.add(sp);
+        flames.push(sp);
+      }
+    }
+    gate.wreckage = { g: wreck, loose: loose_, flames };
+  }
+  function rebuild(gate) {
+    if (gate.wreckage) gate.g.remove(gate.wreckage.g);
+    gate.wreckage = null;
+    gate.fall = 0;
+    for (const m of gate.standing) m.visible = true;
+    for (const p of gate.pieces) p.m.position.copy(p.home), p.m.rotation.copy(p.rot), (p.m.visible = true);
   }
   function damage(gate, struck) {
     if (struck === gate.struck) return;
     const down = struck >= FORGE_GATE_HITS;
-    if (struck < gate.struck || (gate.struck >= FORGE_GATE_HITS && !down)) {
-      gate.fall = 0;
-      for (const p of gate.pieces) p.m.position.copy(p.home), p.m.rotation.copy(p.rot), (p.m.visible = true);
-    }
+    if (struck < gate.struck || (gate.fall && !down)) rebuild(gate);
     gate.struck = struck;
     gate.fires.forEach((f, k) => (f.visible = k < struck && !down));
     // each strike knocks planks off and sets the rest askew
@@ -302,13 +364,9 @@ export function createForgeUI({ THREE, scene, net, view, esc, groundY, me, where
     });
     if (down && !gate.fall) {
       gate.fall = performance.now();
+      collapse(gate);
       const c = at(FORGE_YARDS[gate.side].gate, 1.2);
-      for (const z of [-2, -0.7, 0.7, 2]) burst(c.x, c.y + Math.abs(z) * 0.4, c.z + z, 34, 1.6);
-      for (const [i, p] of gate.pieces.entries()) {
-        p.m.visible = true;
-        p.v.set((Math.abs(hash(i, 1)) - 0.35) * (gate.side ? 2.5 : -2.5), 1 + Math.abs(hash(i, 2)) * 3.5, (Math.abs(hash(i, 5)) - 0.5) * 3);
-        p.spin.set(hash(i, 8) * 6, hash(i, 9) * 4, hash(i, 11) * 6);
-      }
+      for (const z of [-2, -0.7, 0.7, 2]) burst(c.x, c.y + Math.abs(z) * 0.4, c.z + z, 30, 1.5);
     }
   }
 
@@ -330,7 +388,36 @@ export function createForgeUI({ THREE, scene, net, view, esc, groundY, me, where
   }
 
   /** Builds one of the Forge War's things (object type 'fw') into the group `g`. */
-  function thing(o, tile, g) {
+  function thing(o, tile, g, emit) {
+    const u = g.userData;
+    /* living flames: the game flickers these, gives them a halo and a glow, and lights the ground near them */
+    const flames = (x, y, z, k = 1) => {
+      u.fl ??= [];
+      for (const [c, r, h, b] of [['#ff3a0a', 0.2, 0.56, 1.5], ['#ff7a10', 0.14, 0.44, 1.6], ['#ffb030', 0.075, 0.28, 2]]) {
+        const m = part(g, new THREE.ConeGeometry(r * k, h * k, 8), new THREE.MeshBasicMaterial({ color: lin(c).multiplyScalar(b), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }), x, y + (h * k) / 2, z);
+        m.castShadow = false;
+        u.fl.push(m);
+      }
+      u.anim = 1;
+      u.fire = 1;
+    };
+    const torch = (x, z) => {
+      part(g, Cyl(0.035, 0.05, 1.7, 6), M.dkoak, x, 0.85, z);
+      part(g, Cyl(0.11, 0.06, 0.16, 7), M.iron, x, 1.74, z);
+      flames(x, 1.78, z, 0.7);
+    };
+    /* a name board over each place of work, so the yard can be read at a glance */
+    const lx = (tile % WIDTH) - FORGEWAR.x0;
+    const sign = (words, y) => {
+      // one board for each cluster of seams or stacks, not one apiece
+      if ((words === 'ORE' || words === 'TIMBER') && lx !== 7 && lx !== 56) return;
+      const sp = new THREE.Sprite(signMat(words));
+      sp.position.set(0, y, 0);
+      sp.scale.set(1.5, 0.375, 1);
+      sp.raycast = () => {};
+      sp.userData.dyn = true;
+      g.add(sp);
+    };
     const s = o.s;
     const rock = (x, z, r, mat = M.stone) => part(g, new THREE.DodecahedronGeometry(r, 0), mat, x, r * 0.6, z, x * 3, z * 5);
     if (o.k === 'engine') {
@@ -346,6 +433,8 @@ export function createForgeUI({ THREE, scene, net, view, esc, groundY, me, where
       inner.rotation.y = s ? Math.PI : 0;
       const e = buildEngine(inner);
       engines.set(s, e);
+      inner.updateMatrixWorld(true);
+      sign('ENGINE', 4.3);
       const y = state?.yards[s];
       raise(e, y ? y.timber / y.needT : 0, y ? y.fittings / y.needF : 0, !!y?.loaded);
     } else if (o.k === 'gate') {
@@ -367,6 +456,8 @@ export function createForgeUI({ THREE, scene, net, view, esc, groundY, me, where
       rock(-0.28, 0.24, 0.2);
       const vein = new THREE.Group();
       g.add(vein);
+      sign(star ? 'STAR-IRON' : 'ORE', 1.6);
+      if (!star) torch(-0.42, -0.36), emit?.(1.9, 0.12);
       for (const [x, y, z, k] of [[0.05, 0.55, 0.22, 1], [-0.22, 0.42, 0.14, 0.7], [0.26, 0.34, 0.3, 0.8], [-0.02, 0.62, -0.1, 0.9]]) part(vein, new THREE.OctahedronGeometry(0.11 * k), star ? M.star : M.oreLit, x, y, z, x * 4, y * 3);
       if (star) {
         for (let i = 0; i < 3; i++) part(vein, new THREE.ConeGeometry(0.07, 0.5, 5), M.star, -0.15 + i * 0.16, 0.72, -0.08 + i * 0.05, 0, 0, 0.35 - i * 0.3);
@@ -374,6 +465,8 @@ export function createForgeUI({ THREE, scene, net, view, esc, groundY, me, where
         loose(vein);
       }
     } else if (o.k === 'timber') {
+      sign('TIMBER', 1.6);
+      torch(-0.46, -0.4);
       for (const [a, h] of [[-0.24, 0.14], [0, 0.14], [0.24, 0.14], [-0.12, 0.36], [0.12, 0.36], [0, 0.58]]) {
         part(g, Cyl(0.12, 0.12, 0.9, 8), M.oak, a, h, 0, Math.PI / 2);
         part(g, Cyl(0.09, 0.09, 0.92, 8), M.plank, a, h, 0, Math.PI / 2);
@@ -388,7 +481,22 @@ export function createForgeUI({ THREE, scene, net, view, esc, groundY, me, where
       part(g, Box(0.38, 0.22, 0.07), M.coal, 0, 0.32, 0.49);
       for (const y of [0.78, 1.65]) part(g, Cyl(y > 1 ? 0.38 : 0.57, y > 1 ? 0.38 : 0.57, 0.09, 8), M.iron, 0, y, 0);
       part(g, Box(0.12, 0.12, 0.12), M.glow, 0, 2.4, 0);
+      // the mouth of it roars, the stack smokes, and the light spills out across the yard
+      flames(-0.11, 0.2, 0.53, 0.55);
+      flames(0.11, 0.2, 0.53, 0.55);
+      flames(0, 2.3, 0, 0.7);
+      torch(-0.46, 0.42);
+      emit?.(2.7, 0.7);
+      sign('FURNACE', 3.25);
     } else if (o.k === 'anvil') {
+      sign('ANVIL', 3.1);
+      torch(-0.46, -0.46);
+      // a forge pan of live coals beside the anvil
+      part(g, Cyl(0.24, 0.18, 0.2, 8), M.iron, 0.3, 0.42, 0.38);
+      part(g, Cyl(0.04, 0.05, 0.34, 6), M.iron, 0.3, 0.17, 0.38);
+      part(g, Cyl(0.19, 0.19, 0.05, 8), M.coal, 0.3, 0.53, 0.38);
+      flames(0.3, 0.54, 0.38, 0.55);
+      emit?.(1.1, 0.2);
       part(g, Cyl(0.26, 0.32, 0.45, 9), M.dkoak, 0, 0.22, 0);
       part(g, Box(0.22, 0.16, 0.2), M.iron, 0, 0.53, 0);
       part(g, Box(0.66, 0.15, 0.28), M.iron, 0, 0.68, 0);
@@ -404,6 +512,8 @@ export function createForgeUI({ THREE, scene, net, view, esc, groundY, me, where
       for (let i = 0; i < 3; i++) part(g, Cyl(0.07, 0.07, 0.8, 6), M.dkoak, 0, 0.3, 0, 0, i * 1.05, 1.25);
       part(g, new THREE.ConeGeometry(0.22, 0.6, 7), M.coal, 0, 0.55, 0);
       part(g, new THREE.ConeGeometry(0.11, 0.42, 7), M.glow, 0.02, 0.55, 0.03);
+      flames(0, 0.3, 0, 1.5);
+      emit?.(1.4, 0.45);
     } else if (o.k === 'banner') {
       part(g, Cyl(0.05, 0.07, 2.9, 7), M.dkoak, 0, 1.45, 0);
       part(g, Box(0.08, 0.08, 0.95), M.iron, 0, 2.78, 0);
@@ -411,6 +521,12 @@ export function createForgeUI({ THREE, scene, net, view, esc, groundY, me, where
       for (const z of [-0.28, 0, 0.28]) part(g, new THREE.ConeGeometry(0.13, 0.34, 4), M.cloth[s], 0.05, 1.35, z, Math.PI, 0.78);
       part(g, new THREE.OctahedronGeometry(0.17), s ? M.stud : M.glow, 0.09, 2.25, 0);
       part(g, new THREE.OctahedronGeometry(0.09), M.stud, 0, 3, 0);
+    } else if (o.k === 'brazier') {
+      for (const [x, z] of [[-0.2, -0.16], [0.2, -0.16], [0, 0.24]]) part(g, Box(0.07, 0.8, 0.07), M.iron, x, 0.4, z, z * 0.4, 0, -x * 0.4);
+      part(g, Cyl(0.36, 0.22, 0.26, 9), M.iron, 0, 0.88, 0);
+      part(g, Cyl(0.3, 0.3, 0.06, 9), M.coal, 0, 1.0, 0);
+      flames(0, 1.0, 0, 1.35);
+      emit?.(1.7, 0.35);
     } else if (o.k === 'rubble') {
       rock(0, 0, 0.46, M.dkstone);
       rock(0.34, -0.2, 0.28);
@@ -420,10 +536,34 @@ export function createForgeUI({ THREE, scene, net, view, esc, groundY, me, where
     // 'stake' and 'gatepost' are only footings: the engine and the gate are drawn from their middles
   }
 
+  const signs = new Map();
+  function signMat(words) {
+    let mat = signs.get(words);
+    if (mat) return mat;
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 64;
+    const x = c.getContext('2d');
+    x.font = '700 34px Cinzel, Georgia, serif';
+    const w = Math.min(248, x.measureText(words).width + 34);
+    x.fillStyle = '#140d08e6';
+    x.fillRect(128 - w / 2, 8, w, 48);
+    x.strokeStyle = '#a8813f';
+    x.lineWidth = 3;
+    x.strokeRect(128 - w / 2 + 2, 10, w - 4, 44);
+    x.fillStyle = '#ffd99a';
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.fillText(words, 128, 34);
+    const map = new THREE.CanvasTexture(c);
+    if (THREE.sRGBEncoding !== undefined) map.encoding = THREE.sRGBEncoding;
+    signs.set(words, (mat = new THREE.SpriteMaterial({ map, toneMapped: false, depthWrite: false, transparent: true })));
+    return mat;
+  }
+
   /* ----- shots, sparks and the camera ----- */
 
   const shots = [], bits = [];
-  const bitGeo = Box(0.09, 0.09, 0.09);
+  const bitGeo = Box(0.035, 0.035, 0.035);
   // a soft round puff, so that dust billows and does not sit there in squares
   const puff = document.createElement('canvas');
   puff.width = puff.height = 64;
@@ -433,12 +573,12 @@ export function createForgeUI({ THREE, scene, net, view, esc, groundY, me, where
   soft.addColorStop(1, '#fff0');
   pen.fillStyle = soft;
   pen.fillRect(0, 0, 64, 64);
-  const dust = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(puff), color: 0x3a302a, transparent: true, opacity: 0.6, depthWrite: false });
+  const dust = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(puff), color: 0x6a5440, transparent: true, opacity: 0.6, depthWrite: false });
   const ember = lit('#ff6a14', 2.2); // sparks and burning splinters
   function burst(x, y, z, n, big = 1) {
     for (let i = 0; i < n; i++) {
       const hot = i % 3;
-      const m = new THREE.Mesh(bitGeo, hot === 1 ? ember : i % 2 ? M.plank : M.stone);
+      const m = new THREE.Mesh(hot === 1 ? bitGeo : i % 2 ? broken().splinter : broken().grit, hot === 1 ? ember : i % 2 ? M.plank : M.stone);
       m.position.set(x, y, z);
       m.scale.setScalar((0.6 + Math.random() * 1.6) * big);
       scene.add(m);
@@ -481,7 +621,8 @@ export function createForgeUI({ THREE, scene, net, view, esc, groundY, me, where
 
   let last = performance.now();
   function frame() {
-    const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000), t = now / 1000;
+    // falling masonry keeps to the clock even where frames are slow, or it would hang in the air
+    const now = performance.now(), slow = Math.min(0.2, (now - last) / 1000), dt = Math.min(0.05, slow), t = now / 1000;
     last = now;
     for (let i = shots.length - 1; i >= 0; i--) {
       const s = shots[i], k = (now - s.t0) / s.dur;
@@ -520,16 +661,16 @@ export function createForgeUI({ THREE, scene, net, view, esc, groundY, me, where
     }
     for (const [s, gate] of gates) {
       for (const f of gate.fires) if (f.visible) f.children.forEach((sp, k) => sp.scale.set(sp.userData.w * (1 + Math.sin(t * 9 + k + s) * 0.12), sp.userData.h * (1 + Math.sin(t * 13 + k * 2 + f.position.z) * 0.18), 1));
-      if (!gate.fall) continue;
+      if (!gate.fall || !gate.wreckage) continue;
       const age = (now - gate.fall) / 1000;
-      if (age > 4) continue;
-      for (const p of gate.pieces) {
-        if (p.m.position.y <= 0.15 && p.v.y < 0) continue;
-        p.v.y -= 9 * dt;
-        p.m.position.addScaledVector(p.v, dt);
-        p.m.rotation.x += p.spin.x * dt;
-        p.m.rotation.z += p.spin.z * dt;
-        if (p.m.position.y < 0.12) p.m.position.y = 0.12;
+      gate.wreckage.flames.forEach((sp, k) => sp.scale.set(sp.userData.w * (1 + Math.sin(t * 9 + k) * 0.12), sp.userData.h * (1 + Math.sin(t * 13 + k * 2) * 0.2), 1));
+      for (const p of gate.wreckage.loose) {
+        if (p.m.position.y <= p.rest && p.v.y < 0) continue;
+        p.v.y -= 9 * slow;
+        p.m.position.addScaledVector(p.v, slow);
+        p.m.rotation.x += p.spin.x * slow;
+        p.m.rotation.z += p.spin.z * slow;
+        if (p.m.position.y < p.rest) p.m.position.y = p.rest;
       }
       if (age < 1.6 && Math.random() < dt * 9) {
         const c = at(FORGE_YARDS[s].gate, 1);
@@ -586,6 +727,23 @@ export function createForgeUI({ THREE, scene, net, view, esc, groundY, me, where
     }
   }
 
+  /* everyone at a station is shown swinging the right tool for it */
+  const AT_WORK = { ore: ['mining', 'pickaxe'], star: ['mining', 'pickaxe'], timber: ['woodcutting', 'axe'], furnace: ['smithing'], wind: ['smithing'], anvil: ['forging', 'hammer'], wreck: ['forging', 'hammer'] };
+  let workers = [];
+  function showWork(width) {
+    const jobs = state?.jobs ?? [], now = [];
+    for (const [id, k, tile] of jobs) {
+      const how = AT_WORK[k], at = where(id);
+      if (!how || !at) continue;
+      // the engine is worked from two tiles off: they face the near side of it
+      const near = (v, from) => Math.max(from - 1, Math.min(from + 1, v));
+      atWork(id, { skill: how[0], tool: how[1] ? `belt:${how[1]}:3` : null, x: near(tile % width, Math.floor(at[0])), y: near(Math.floor(tile / width), Math.floor(at[1])) });
+      now.push(id);
+    }
+    for (const id of workers) if (!now.includes(id)) atWork(id, null);
+    workers = now;
+  }
+
   function redraw() {
     drawTop();
     drawBar();
@@ -599,6 +757,7 @@ export function createForgeUI({ THREE, scene, net, view, esc, groundY, me, where
   function leave() {
     if (!state) return;
     state = null;
+    showWork(1);
     gear = null;
     barKey = '';
     watch = null;
@@ -698,6 +857,7 @@ export function createForgeUI({ THREE, scene, net, view, esc, groundY, me, where
           call(p.side ? 'THE CROW YARD' : 'THE CINDER YARD', p.rival ? `Against the ${FORGE_RIVAL_NAME}` : 'Mine, smith and break their gate');
         }
         redraw();
+        showWork(width);
         return true;
       }
       if (p.t === 'fwfx') {
