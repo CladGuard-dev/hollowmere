@@ -41,6 +41,11 @@ export const ClientPacket = z.discriminatedUnion('t', [
    * feed the fire or bar the door numbered `n`, raise the fallen player `n`; swap arms, special, bandage; buy `arg`.
    */
   z.object({ t: z.literal('vigil'), seq, a: z.enum(['open', 'join', 'leave', 'alone', 'begin', 'quit', 'take', 'feed', 'bar', 'raise', 'swap', 'special', 'bandage', 'buy']), arg: z.string().max(40).optional(), n: z.number().int().min(0).max(2_000_000_000).optional() }),
+  /**
+   * The Drowned Vault. join/leave the party forming; go down now; buy from the Reeve; below: search find `n`,
+   * turn the sluice wheel, cut loose the heaviest thing, climb out, or give up.
+   */
+  z.object({ t: z.literal('vlt'), seq, a: z.enum(['open', 'join', 'leave', 'go', 'buy', 'loot', 'wheel', 'drop', 'climb', 'flee']), arg: z.string().max(40).optional(), n: z.number().int().min(0).max(10_000).optional() }),
   z.object({ t: z.literal('style'), seq, style: z.enum(['attack', 'strength', 'defence']) }),
   z.object({ t: z.literal('item'), seq, slot: z.number().int().min(0).max(27), action: z.enum(['eat', 'equip', 'drop', 'light']) }),
   /** A Royal Writ in this pack slot: redeem it or send it to someone by name. With shards, make one. */
@@ -318,6 +323,14 @@ export const ServerPacket = z.discriminatedUnion('t', [
     fallen: z.array(z.tuple([z.number().int(), z.string()])).optional(), origin: z.tuple([z.number().int(), z.number().int()]).optional() }),
   /** How the night went for this player. */
   z.object({ t: z.literal('vigilend'), how: z.enum(['dawn', 'fallen', 'dark', 'quit']), waves: z.number().int(), kills: z.number().int(), fed: z.number().int(), barred: z.number().int(), raised: z.number().int(), fires: z.number().int(), marks: z.number().int() }),
+  /** The Reeve's panel. `open` asks the client to show it; `party` is who is waiting; `free` is how many tombs are empty. */
+  z.object({ t: z.literal('vltcamp'), open: z.boolean().optional(), queued: z.boolean(), party: z.array(z.string()), countdown: z.number().int(), free: z.number().int(), marks: z.number().int(), owned: z.array(z.string()) }),
+  /** A player below, as they are now; `on` false when they are up. */
+  z.object({ t: z.literal('vlt'), on: z.boolean(), secs: z.number().int().optional(), level: z.number().optional(), breath: z.number().optional(), haul: z.array(z.string()).optional(), marks: z.number().int().optional(), load: z.number().int().optional(), held: z.number().int().optional() }),
+  /** The tomb as it lies: which it is, the fallen doorways (tiles), what is left as [number, tile, kind], and the wheel. */
+  z.object({ t: z.literal('vltmap'), tomb: z.number().int(), shut: z.array(z.number().int()), finds: z.array(z.tuple([z.number().int(), z.number().int(), z.string()])), wheel: z.number().int(), wheelTurned: z.boolean() }),
+  /** How a descent ended. */
+  z.object({ t: z.literal('vltend'), how: z.enum(['escaped', 'drowned', 'fled']), marks: z.number().int(), found: z.array(z.string()), deepest: z.number().int(), seconds: z.number().int() }),
   z.object({ t: z.literal('boosts'), list: z.array(z.tuple([z.string(), z.number().int(), z.number().int()])) }),
 ]);
 export type ServerPacket = z.infer<typeof ServerPacket>;

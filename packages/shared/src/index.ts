@@ -22,3 +22,4 @@ export * from './wanderers.js';
 export * from './charter.js';
 export * from './crucible.js';
 export * from './longnight.js';
+export * from './vault.js';

@@ -201,6 +201,7 @@ export const NET = {
   crucible(a: Extract<ClientPacket, { t: 'cru' }>['a'], opts: { arg?: string; n?: number } = {}) { send({ t: 'cru', seq: ++seq, a, ...opts }); },
   /** Sexton Morrow's plot, and what is done in the chapel. */
   longNight(a: Extract<ClientPacket, { t: 'vigil' }>['a'], opts: { arg?: string; n?: number } = {}) { send({ t: 'vigil', seq: ++seq, a, ...opts }); },
+  vault(a: Extract<ClientPacket, { t: 'vlt' }>['a'], opts: { arg?: string; n?: number } = {}) { send({ t: 'vlt', seq: ++seq, a, ...opts }); },
   attack(npcId: number) { send({ t: 'attack', seq: ++seq, npcId }); },
   deepwild(set: { grip?: boolean; oath?: boolean }) { send({ t: 'dwset', seq: ++seq, ...set }); },
   special() { send({ t: 'special', seq: ++seq }); },

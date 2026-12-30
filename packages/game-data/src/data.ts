@@ -129,6 +129,10 @@ const fair: In<typeof Item>[] = [
   keepsake('dawnwatch_lantern', 'Dawnwatch Lantern', 'lantern_dawn', 'offhand', 'offhand'),
   keepsake('vigil_cloak', 'Vigil Cloak', 'cloak_vigil', 'back', 'back'),
   keepsake('gravewarden_cloak', "Gravewarden's Shroud", 'cloak_grave', 'back', 'back'),
+  // Bought with Salt Marks from the Reeve of the Drowned Vault: for looks only.
+  keepsake('drowned_shroud', 'Drowned Shroud', 'cloak_drowned', 'back', 'back'),
+  keepsake('sunken_mantle', 'Mantle of the Sunken King', 'cloak_sunken', 'back', 'back'),
+  keepsake('drowners_lantern', 'Drowner’s Lantern', 'lantern_drowned', 'offhand', 'offhand'),
 ];
 
 
