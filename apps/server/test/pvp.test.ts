@@ -199,6 +199,20 @@ describe('a kill', () => {
     expect(after.bank.filter((s) => s?.item === 'coins').map((s) => s!.qty)).toEqual([500]);
     expect(after.inventory.some((s) => s?.item === key)).toBe(false);
   });
+  it('keeps the wear on worn things, through the Spoil Key and into the bank', async () => {
+    const [a, b] = spot(30);
+    const x = await spawn(a!), y = await spawn(b!, { inv: [['gloomstone_longsword~w35', 1]] });
+    y.data().counters.set('pk_oath', 1); // keeps nothing
+    await fight(x, y);
+    await run(1);
+    const key = (await bag(x.characterId)).find((k) => k.startsWith('spoil_key~'))!;
+    const slot = (await items.load(x.characterId)).inventory.findIndex((s) => s?.item === key);
+    engine.teleport(x.p.id, world.spawn.x, world.spawn.y);
+    x.data().bankTile = 0;
+    gp.pvp.open(x.p, x.data(), slot, key);
+    await gp.idle();
+    expect((await items.load(x.characterId)).bank.map((s) => s?.item)).toContain('gloomstone_longsword~w35');
+  });
   it('gives the winner nothing for beating the same person again, and the loser can fetch it back', async () => {
     const [a, b] = spot(30);
     const x = await spawn(a!), y = await spawn(b!);

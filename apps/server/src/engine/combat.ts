@@ -1,4 +1,5 @@
 import { VIEW_DISTANCE, hitChance, maxHit, defenceRoll, round2, combatXp, hitpointsXp, TICK_MS, deepwildCanFight, levelForXp, swingScale, bracketOf, type ServerPacket } from '@hollowmere/shared';
+import { PATROL } from './living.js';
 import type { GameData, Npc } from '@hollowmere/game-data';
 import { baseKey } from '@hollowmere/game-data';
 import { ARENA } from './arena.js';
@@ -77,6 +78,8 @@ export interface Monster {
   warned?: { id: number; tiles: [number, number][]; wide: boolean };
   /** Poise left (undefined is full), when it was last struck, and until when it reels, is open, or keeps its feet. */
   poise?: number;
+  /** How much of its stance each player has worn away. */
+  reeled?: Map<number, number>;
   struckAt?: number;
   staggerUntil?: number;
   steadyUntil?: number;
@@ -795,6 +798,7 @@ export class Combat {
     if (!max || m.dead || amount <= 0 || m.steadyUntil! > now) return;
     if (m.poise === undefined || now - (m.struckAt ?? now) > POISE.regain) m.poise = max;
     m.struckAt = now;
+    (m.reeled ??= new Map()).set(p.id, (m.reeled.get(p.id) ?? 0) + Math.min(m.poise, Math.round(amount)));
     m.poise = Math.max(0, m.poise - Math.round(amount));
     const broken = m.poise === 0;
     if (broken) {
@@ -1060,14 +1064,20 @@ export class Combat {
     // A boss counts for everyone who helped bring it down, so a stronger stranger cannot take the kill from a quest.
     // Whoever did a fair share of the work also has a roll of their own at what it leaves.
     const sharers: PlayerState[] = [];
-    if (m.def.quest || m.def.slam) for (const [id, dmg] of m.damage) {
-      const helper = id !== best && this.engine.players.get(id);
-      if (!helper) continue;
-      const earned = dmg >= m.def.hitpoints * SHARE;
-      if (m.def.quest || earned) this.gp.onKill(helper, m);
-      if (earned && m.def.slam) sharers.push(helper);
+    // A ward alert's raiders are shared the same way, and stance worn away counts as well as blood drawn.
+    const raider = m.def.key.startsWith('patrol_'), thanked: PlayerState[] = [];
+    if (m.def.quest || m.def.slam || raider) for (const id of new Set([...m.damage.keys(), ...(m.reeled?.keys() ?? [])])) {
+      const who = this.engine.players.get(id);
+      if (!who) continue;
+      const earned = (m.damage.get(id) ?? 0) >= m.def.hitpoints * SHARE || (m.reeled?.get(id) ?? 0) >= Math.max(1, poiseOf(m.def)) * PATROL.stagger;
+      if (raider && earned) thanked.push(who);
+      if (id === best) continue;
+      if (m.def.quest || earned) this.gp.onKill(who, m);
+      if (earned && (m.def.slam || raider)) sharers.push(who);
     }
+    for (const who of thanked) { const wd2 = this.gp.data.get(who.id); if (wd2) this.gp.living.helped(who, wd2, m); }
     m.damage.clear();
+    m.reeled = undefined;
     this.calm(m);
     const winner = this.engine.players.get(best);
     if (!winner) return;
