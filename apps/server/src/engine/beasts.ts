@@ -122,7 +122,7 @@ export class Beasts {
     for (const b of this.gp.combat.monsters.values()) {
       if ((b.def.quest || ARENA_BOSSES.has(b.def.key)) && Math.max(Math.abs(b.sx - p.x), Math.abs(b.sy - p.y)) <= ARENA) return `Your mount will not go near ${b.def.name}'s ground.`;
     }
-    if (this.engine.tick - d.pvpAt < TELEPORT_COMBAT_TICKS) return 'You cannot mount while someone is attacking you.';
+    if (this.engine.tick - d.pvpAt < TELEPORT_COMBAT_TICKS || this.gp.pvp.inCombat(p.id)) return 'You cannot mount while someone is attacking you.';
     return null;
   }
   /** Ground that unnerves this mount, so that it tires twice as fast. */

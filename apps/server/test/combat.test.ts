@@ -7,7 +7,7 @@ import { createDb } from '../src/db/client.js';
 import { accounts, characters, characterSkills, itemSlots } from '../src/db/schema.js';
 import { type Monster } from '../src/engine/combat.js';
 import { GameEngine } from '../src/engine/engine.js';
-import { Gameplay, TELEPORT_COMBAT_TICKS } from '../src/engine/gameplay.js';
+import { Gameplay } from '../src/engine/gameplay.js';
 import { createPersistence } from '../src/engine/persistence.js';
 import { createItemService } from '../src/items/service.js';
 
@@ -278,20 +278,22 @@ describe('the Deepwild', () => {
     expect(pl.all('zone').at(-1)).toEqual({ t: 'zone', danger: true, name: 'the Deepwild', level: 30 });
   });
   it('lets players fight each other there, and the winner gets the pack', async () => {
-    const { a, b } = deepSpot();
+    const { a, b } = deepSpot(10); // shallow ground: no Spoil Key
     const hunter = await spawnPlayer(a, [], 30, { attack: 10, strength: 10, hitpoints: 20 });
     const prey = await spawnPlayer(b, [['coins', 40], ['pike', 2], ['tin_axe', 1]], 1, { hitpoints: 25 });
     await run(1);
+    hunter.data().trusted = prey.data().trusted = true;
     gp.handle(hunter.p, { t: 'attack', seq: 1, npcId: prey.p.id });
     await run(6);
     expect(prey.all('died')).toHaveLength(1);
     expect([prey.p.x, prey.p.y]).toEqual([world.spawn.x, world.spawn.y]);
     const fallen = [...gp.ground.values()].filter((g) => g.x === b.x && g.y === b.y);
-    expect(fallen.map((g) => g.item).sort()).toEqual(['coins', 'pike', 'tin_axe']);
+    // unmarked, the prey holds on to their three most valuable things; coins are never held
+    expect(fallen.map((g) => g.item).sort()).toEqual(['coins']);
     expect(fallen.every((g) => g.owner === hunter.p.id)).toBe(true);
     // The prey's pack was empty at death (later snapshots add discovery and achievement rewards at respawn).
     const preyDiedAt = prey.got.findIndex((x) => x.t === 'died');
-    expect((prey.got.slice(preyDiedAt).find((x) => x.t === 'items') as Extract<ServerPacket, { t: 'items' }>).inv).toEqual([]);
+    expect(JSON.stringify((prey.got.slice(preyDiedAt).find((x) => x.t === 'items') as Extract<ServerPacket, { t: 'items' }>).inv)).not.toContain('coins');
     expect(hunter.xpIn('attack')).toBe(0); // player targets pay no combat XP
   });
   it('blocks fights outside it, and between far-apart levels', async () => {
@@ -310,22 +312,24 @@ describe('the Deepwild', () => {
 
 describe('Deepwild levels', () => {
   const fighter = { attack: 20, strength: 20, defence: 20, hitpoints: 20 };
-  it('lets the gap in combat levels grow with the shallower of the two depths', async () => {
+  it('widens the bracket by depth tier, decided by the shallower of the two', async () => {
     const shallow = deepSpot(3);
     const strong = await spawnPlayer(shallow.a, [], 20, fighter);
     const weak = await spawnPlayer(shallow.b);
+    strong.data().trusted = true;
     const gap = gp.combat.combatLevel(strong.data().xp) - gp.combat.combatLevel(weak.data().xp);
-    expect(gap).toBeGreaterThan(3);
-    expect(gp.combat.pvpBlocked(strong.p, weak.p)).toMatch(/only 3 apart/);
+    expect(gap).toBeGreaterThan(18);
+    expect(gap).toBeLessThanOrEqual(30);
+    expect(gp.combat.pvpBlocked(strong.p, weak.p)).toMatch(/only 5 apart/);
     const at = (level: number) => {
       const s = deepSpot(level);
       engine.teleport(strong.p.id, s.a.x, s.a.y);
       engine.teleport(weak.p.id, s.b.x, s.b.y);
       return gp.combat.pvpBlocked(strong.p, weak.p);
     };
-    expect(at(gap - 1)).not.toBeNull();
-    expect(at(gap)).toBeNull();
-    // Stepping back to the shallows protects again: the lower level of the two counts.
+    expect(at(24)).not.toBeNull();
+    expect(at(25)).toBeNull();
+    // Stepping back to the shallows protects again: the lower of the two counts.
     engine.teleport(weak.p.id, shallow.b.x, shallow.b.y);
     expect(gp.combat.pvpBlocked(strong.p, weak.p)).not.toBeNull();
   });
@@ -342,26 +346,29 @@ describe('Deepwild levels', () => {
     await go(world.spawn);
     expect(pl.all('zone').map((z) => [z.danger, z.level])).toEqual([[true, 1], [true, 2], [false, 0]]);
   });
-  it('allows teleports down to level 20, but not deeper or in a fight', async () => {
-    const cast = async (level: number, attacked = false) => {
+  it('teleports at once in the shallows, after a channel deeper, and not at all from the Deep Core', async () => {
+    const cast = async (level: number) => {
       const s = deepSpot(level);
       const pl = await spawnPlayer(s.a, [], 40, { hitpoints: 40 });
       gp.data.get(pl.p.id)!.xp.magic = xpForLevel(99);
-      if (attacked) pl.data().pvpAt = engine.tick;
       expect(deepwildLevel(world, pl.p.x, pl.p.y)).toBe(level);
       gp.handle(pl.p, { t: 'teleport', seq: 1, to: 'Hollowmere' });
-      return { left: !inDeepwild(world, pl.p.x, pl.p.y), pl };
+      return pl;
     };
-    expect((await cast(20)).left).toBe(true);
-    const deep = await cast(21);
-    expect(deep.left).toBe(false);
-    expect(deep.pl.got.some((x) => x.t === 'msg' && /level 21.*level 20 or lower/.test(x.text))).toBe(true);
-    const fighting = await cast(5, true);
-    expect(fighting.left).toBe(false);
-    expect(fighting.pl.got.some((x) => x.t === 'msg' && /someone is attacking you/.test(x.text))).toBe(true);
-    await run(TELEPORT_COMBAT_TICKS);
-    gp.handle(fighting.pl.p, { t: 'teleport', seq: 2, to: 'Hollowmere' });
-    expect(inDeepwild(world, fighting.pl.p.x, fighting.pl.p.y)).toBe(false);
+    const out = (pl: Awaited<ReturnType<typeof cast>>) => !inDeepwild(world, pl.p.x, pl.p.y);
+    expect(out(await cast(14))).toBe(true);
+    const slow = await cast(20);
+    expect(out(slow)).toBe(false);
+    await run(8);
+    expect(out(slow)).toBe(true);
+    const struck = await cast(30);
+    gp.combat.hurt(struck.p, 1, 0);
+    await run(8);
+    expect(out(struck)).toBe(false);
+    const core = await cast(45);
+    await run(8);
+    expect(out(core)).toBe(false);
+    expect(core.got.some((x) => x.t === 'msg' && /exit shrine/.test(x.text))).toBe(true);
   });
 });
 

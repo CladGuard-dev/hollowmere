@@ -1,4 +1,4 @@
-import { VIEW_DISTANCE, hitChance, maxHit, defenceRoll, round2, combatXp, hitpointsXp, TICK_MS, deepwildCanFight, levelForXp, swingScale, type ServerPacket } from '@hollowmere/shared';
+import { VIEW_DISTANCE, hitChance, maxHit, defenceRoll, round2, combatXp, hitpointsXp, TICK_MS, deepwildCanFight, levelForXp, swingScale, bracketOf, type ServerPacket } from '@hollowmere/shared';
 import type { GameData, Npc } from '@hollowmere/game-data';
 import { baseKey } from '@hollowmere/game-data';
 import { AGGRO_RANGE, EXPOSURE, CHASE_SEARCH, DIRS, LEASH_FROM_SPAWN, WANDER_RANGE, deepwildLevel, hallOf, inDeepwild, inHall, inReach, lineOfSight, spawnMonsters, spawnBeasts, onTownGround, isWayTile, type Hall, type World } from '@hollowmere/world';
@@ -304,9 +304,9 @@ export class Combat {
     // The deeper you both stand, the wider the gap in combat levels that may fight; the shallower of the two decides.
     const mine = this.combatLevel(a.xp), theirs = this.combatLevel(b.xp);
     const myDepth = deepwildLevel(this.world, p.x, p.y), theirDepth = deepwildLevel(this.world, o.x, o.y);
-    const reach = Math.min(myDepth, theirDepth), gap = Math.abs(mine - theirs);
+    const reach = bracketOf(Math.min(myDepth, theirDepth))!.combatLevelDelta, gap = Math.abs(mine - theirs);
     if (!deepwildCanFight(mine, myDepth, theirs, theirDepth)) return `${o.name} is ${gap} combat levels from you, and this far in only ${reach} apart may fight. You must both move deeper into the Deepwild.`;
-    return null;
+    return this.gp.pvp.blocked(p, o);
   }
   private attackPlayer(p: PlayerState, targetId: number) {
     const f = this.fighters.get(p.id);
@@ -767,6 +767,7 @@ export class Combat {
     if (!d) return;
     if (dmg > 0 && this.gp.has(d, 'fury')) dmg = Math.min(d.hp, Math.round(dmg * 1.12));
     dmg = this.gp.magic?.absorb(p.id, dmg) ?? dmg;
+    if (dmg > 0) this.gp.pvp.hurt(p.id);
     d.hp -= dmg;
     this.hits.push([1, p.id, dmg, d.hp, p.x, p.y]);
     p.send({ t: 'hp', hp: d.hp, max: levelForXp(d.xp.hitpoints ?? 0) });
@@ -967,14 +968,18 @@ export class Combat {
       if (!a.ammoItem) { f.target = null; return this.gp.say(p, this.noAmmo(a), 'bad'); }
       this.gp.consumeAmmo(p, d, a.ammoItem);
     }
+    this.gp.pvp.engage(p, o);
     od.pvpAt = this.engine.tick;
-    const atk = (a.style === 'magic' ? this.gp.magic?.cast(p, d, a)?.profile : undefined) ?? a;
+    const cast = (a.style === 'magic' ? this.gp.magic?.cast(p, d, a)?.profile : undefined) ?? a;
+    const special = this.gp.pvp.strike(p, cast), atk = special?.a ?? cast;
     f.timer = atk.speed;
     if (atk.shot) this.shots.push({ from: [1, p.id], to: [1, o.id], look: atk.shot, x: p.x, y: p.y });
     this.swings.push([1, p.id, 1, o.id, p.x, p.y]);
     const dmg = this.roll1(atk, this.playerDefence(o.id, atk.style), od.hp);
     // Player targets pay no combat XP (John's call, 2026-12-22): two accounts must not
     // be able to train off each other risk-free. The fight itself is unchanged.
+    this.gp.wear.use(p, d, d.inv.equipment[0]?.item);
+    special?.after(o, dmg);
     this.damagePlayer(o, dmg, p.id, p);
   }
 
@@ -1047,16 +1052,18 @@ export class Combat {
     const deep = inDeepwild(this.world, at.x, at.y);
     const coins = d.inv.inventory.reduce((n, s) => n + (s?.item === 'coins' ? s.qty : 0), 0);
     const lost = Math.floor(coins / 2);
+    // a player's doing, even if a creature struck the last blow
+    const slayer = deep ? this.gp.pvp.slayer(p, killer) : null;
     d.hp = levelForXp(d.xp.hitpoints ?? 0);
     const spawn = this.gp.wakeAt(p.id);
     this.engine.teleport(p.id, spawn.x, spawn.y);
     this.gp.cancelAction(p.id);
     p.send({ t: 'hp', hp: d.hp, max: d.hp });
     p.send({ t: 'died', x: spawn.x, y: spawn.y, dropped: deep ? coins : lost });
-    if (deep) {
-      this.gp.say(p, killer ? `${killer.name} struck you down in the Deepwild. Your pack fell where you died.` : 'You fell in the Deepwild. Your pack lies where you died.', 'bad');
-      if (killer) this.gp.say(killer, `You defeat ${p.name}. Their pack is yours for 30 seconds.`, 'good');
-      void this.gp.dropPack(p, d, at.x, at.y, killer?.id ?? p.id);
+    if (slayer) this.gp.pvp.fall(p, d, slayer, at);
+    else if (deep) {
+      this.gp.say(p, 'You fell in the Deepwild. Your pack lies where you died.', 'bad');
+      void this.gp.dropPack(p, d, at.x, at.y, p.id);
     } else {
       this.gp.say(p, lost ? `You have fallen. ${lost} coins fell where you died. Hurry back for them.` : 'You have fallen. You wake in Hollowmere.', 'bad');
       if (lost) void this.gp.loseCoins(p, d, lost, at.x, at.y);

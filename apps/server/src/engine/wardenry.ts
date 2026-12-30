@@ -280,6 +280,16 @@ export class Wardenry {
     this.gp.awardXp(p, d, 'wardenry', xp);
   }
 
+  /** Marks earned outside a contract (a fight in the Deepwild). Only for those who carry a Bounty Ledger. */
+  async award(p: PlayerState, d: PlayerData, marks: number) {
+    const mine = this.mine.get(p.id);
+    if (!mine?.row.perks.includes('ledger')) return false;
+    mine.row.marks += marks;
+    await this.gp.queue(p, d, () => this.store.save(d.characterId, mine.row));
+    this.send(p, d);
+    return true;
+  }
+
   /** What a contract kill leaves on top of the creature's own table. */
   private spoils(p: PlayerState, row: WardenRow, master: string, kind: string, elder: boolean, at: { x: number; y: number }) {
     const leave = (item: string, qty: number) => this.gp.spawnGround(item, qty, at.x, at.y, p.id);

@@ -81,6 +81,7 @@ import { createReportSorter } from './forum/report-sorter.js';
 import { createChatLog } from './forum/chat-log.js';
 import { registerReportRoutes } from './forum/report-routes.js';
 import { audit } from './lib/audit.js';
+import { createLootKeys } from './engine/lootKeyStore.js';
 import { clientIp } from './lib/client-ip.js';
 import { registerSupportRoutes } from './site/support.js';
 import { registerCrashRoutes } from './ops/crash-routes.js';
@@ -172,6 +173,7 @@ export async function buildApp(cfg: Config) {
   app.addHook('onClose', async () => clearTimeout(gateRetry));
   if (standingRule(gameData).open) await open();
   const gameplay = new Gameplay(engine, items, gameData, Math.random, store, createProgressService(db), createFarmingService(db), createQuestService(db), createListingsService(db), reports, (action, actor, target, data) => audit(db, action, { actor, data, ...(target === undefined ? {} : { target }) }), createPrefsService(db), createDeedService(db), createStandingService(db));
+  gameplay.lootKeys = createLootKeys(db);
   engine.hooks = gameplay;
   gameplay.islandAccess = cfg.PALEHYTHE_ACCESS;
   // Nobody is let in before what they keep has been noted, so a failure here stops the start.

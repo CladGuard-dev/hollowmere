@@ -26,6 +26,8 @@ export const ClientPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('interact'), seq, objectId: id, option: z.number().int().min(0).max(9) }),
   /** Attack a monster, or (in the Deepwild) another player, by id. */
   z.object({ t: z.literal('attack'), seq, npcId: id }),
+  /** Hold or ease Death Grip; swear or lift the Red Oath. */
+  z.object({ t: z.literal('dwset'), seq, grip: z.boolean().optional(), oath: z.boolean().optional() }),
   /** Which skill melee hits train: attack (accuracy), strength (damage) or defence. */
   /** Arm (or lower) the special attack of the Relicblade in your hands. */
   z.object({ t: z.literal('special'), seq }),
@@ -277,6 +279,12 @@ export const ServerPacket = z.discriminatedUnion('t', [
   /** Draughts at work, as [effect, amount, seconds left]. The whole list each time. */
   /** How the character stands with the Warden Masters. `open` asks the client to show that master. */
   z.object({ t: z.literal('warden'), open: z.string().optional(), marks: z.number().int(), streak: z.number().int(), done: z.number().int(), renown: z.number().int(), blocked: z.array(z.string()), perks: z.array(z.string()), contract: z.object({ master: z.string(), key: z.string(), left: z.number().int(), total: z.number().int(), at: z.tuple([coord, coord]).nullable() }).nullable(), refusals: z.array(z.tuple([z.string(), z.string()])), satchel: z.array(z.tuple([z.string(), z.number().int()])) }),
+  /** How the Deepwild has this player. Seconds are what is left; `tier` 0 is outside. */
+  z.object({ t: z.literal('dw'), tier: z.number().int().min(0).max(5), multi: z.boolean(), min: z.number().int(), max: z.number().int(), skull: z.enum(['NONE', 'SKULLED', 'RED_SKULLED']), skullS: z.number().int(), wardS: z.number().int(), fight: z.boolean(), grip: z.boolean(), grit: z.number().int(), oath: z.boolean(), channelS: z.number().int(), hot: z.string() }),
+  /** The mark another player in view wears. */
+  z.object({ t: z.literal('skull'), id, state: z.enum(['NONE', 'SKULLED', 'RED_SKULLED']) }),
+  /** A Deepwild call. `bounty` ones and the `value` estimate are what streamer mode hides. */
+  z.object({ t: z.literal('dwcall'), text: z.string(), value: z.number().optional(), bounty: z.boolean().optional() }),
   z.object({ t: z.literal('boosts'), list: z.array(z.tuple([z.string(), z.number().int(), z.number().int()])) }),
 ]);
 export type ServerPacket = z.infer<typeof ServerPacket>;
