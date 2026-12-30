@@ -119,7 +119,7 @@ export class Hotspots {
     if (this.eliteSlot === this.turn() || !this.visitors(at).length) return;
     let base: Monster | null = null, best = Infinity;
     for (const m of this.gp.combat.monsters.values()) {
-      if (m.def.slam || m.def.quest || /^(mutant|champion|event)_/.test(m.def.key)) continue;
+      if (m.def.slam || m.def.quest || /^(mutant|champion|event|patrol)_/.test(m.def.key)) continue;
       const k = Math.max(Math.abs(m.sx - at.x), Math.abs(m.sy - at.y));
       if (k < best) (best = k), (base = m);
     }

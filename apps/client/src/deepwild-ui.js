@@ -36,7 +36,7 @@ const CSS = `
 #dwring .here path{stroke:#ff8a2a;filter:drop-shadow(0 0 3px #ff6a10)}
 #dwring .here circle{fill:#ff8a2a;stroke:#ffe0a0}#dwring .here text{fill:#1a0c04}
 body.deepwild #compass{right:150px}
-#dwbadge em{display:block;font-style:normal;color:#d8c8a8;font-size:11.5px}
+#dwbadge em{display:block;white-space:pre;font-style:normal;color:#d8c8a8;font-size:11.5px}
 #dwbadge em.skulled{color:#ffb24a}#dwbadge em.red{color:#ff5a44}
 #dwgrip{pointer-events:auto;position:absolute;right:10px;top:250px;display:none;min-width:110px;min-height:44px;padding:4px 10px;border-radius:8px;z-index:3;
   background:#100b0ae6;border:2px solid #6d5a44;color:#efe6d2;font:800 12.5px/1.2 Manrope,system-ui,sans-serif}
@@ -83,7 +83,7 @@ body.deepwild #compass{right:150px}
 #dwwarn button{flex:1;min-height:48px;border-radius:9px;font:700 16px Cinzel,serif}
 #dw-back{background:linear-gradient(#3b4438,#262d24);border:1px solid #6f7d66;color:#e6eadc}
 #dw-enter{background:linear-gradient(#7a2416,#4a130c);border:1px solid #c0503a;color:#ffe7dc}
-@media(max-width:820px){#dwbadge{top:96px;right:auto;left:10px}#dwring{width:118px;height:118px}#dwgrip{top:172px;right:auto;left:10px}#dwchan{left:40%;width:180px}body.deepwild #compass{right:126px}}
+@media(max-width:820px){#dwbadge{top:96px;right:auto;left:10px}#dwring{width:118px;height:118px}#dwgrip{top:186px;right:auto;left:10px}#dwchan{left:40%;width:180px}body.deepwild #compass{right:126px}}
 @media(max-height:520px){#dwwarn .card{width:min(520px,100%);padding:8px 14px 10px;font-size:13px}#dwwarn svg{display:none}#dwwarn h2{font-size:16px;margin-bottom:6px}
 #dwwarn ul{margin-bottom:4px}#dwwarn li{margin:2px 0}#dwwarn label{min-height:32px}#dwwarn button{min-height:40px}}
 `;
@@ -175,7 +175,7 @@ export function makeDeepwildUI(view, { grip = () => {} } = {}) {
       range.textContent = r && !pk?.safe ? (tier === 5 ? 'Any level' : `Lv ${r.min}-${r.max}`) : '';
       let note2 = badge.querySelector('em');
       if (!note2) { note2 = document.createElement('em'); badge.querySelector('div').appendChild(note2); }
-      note2.textContent = [r ? (pk?.safe ? 'No player fights' : ground) : '', marked].filter(Boolean).join(' · ');
+      note2.textContent = [r ? (pk?.safe ? 'No player fights' : ground) : '', marked].filter(Boolean).join('\n');
       note2.className = mark === 'RED_SKULLED' ? 'red' : mark === 'SKULLED' ? 'skulled' : '';
       badge.classList.toggle('d2', tier === 3);
       badge.classList.toggle('d3', tier > 3);

@@ -338,6 +338,14 @@ const SNARE={root:['ROOTED','#7ee06a'],slow:['SLOWED','#7ec8ff'],stagger:['REELI
 function drawSnare(id,x,y,head){const s=snares.get(id);if(!s)return;const left=s.until-performance.now();if(left<=0){snares.delete(id);return}const[word,c]=SNARE[s.kind],f=proj(x+.5,gh(x,y)+.08,y+.5);og.save();og.strokeStyle=c;og.shadowColor=c;og.shadowBlur=10;og.lineWidth=2.5;
   if(f){og.beginPath();og.ellipse(f[0],f[1],24,10,0,0,7);og.stroke();for(let k=0;k<8;k++){const a=k*Math.PI/4,cx=f[0]+Math.cos(a)*24,cy=f[1]+Math.sin(a)*10;og.beginPath();og.moveTo(cx,cy);og.lineTo(cx+Math.cos(a)*3,cy-(s.kind==='root'?13:7));og.stroke()}}
   og.shadowBlur=0;og.font='800 12px Manrope,system-ui';og.textAlign='center';og.lineWidth=3.5;og.strokeStyle='#120804';const t=`${word} ${Math.ceil(left/1000)}s`;og.strokeText(t,head[0],head[1]-34);og.fillStyle=c;og.fillText(t,head[0],head[1]-34);og.restore()}
+/* what has moved into the Deepwild: the rich vein's rocks glint, and a cache of sigils is named where it lies */
+function drawRisks(now){if(!S.danger)return;const pulse=stillness.matches?1:.75+.25*Math.sin(now/260);
+  const spark=(p,r,c)=>{og.save();og.globalAlpha=pulse;og.fillStyle=c;og.shadowColor=c;og.shadowBlur=10;og.beginPath();og.moveTo(p[0],p[1]-r);og.lineTo(p[0]+r*.35,p[1]-r*.35);og.lineTo(p[0]+r,p[1]);og.lineTo(p[0]+r*.35,p[1]+r*.35);og.lineTo(p[0],p[1]+r);og.lineTo(p[0]-r*.35,p[1]+r*.35);og.lineTo(p[0]-r,p[1]);og.lineTo(p[0]-r*.35,p[1]-r*.35);og.closePath();og.fill();og.restore()};
+  const tag=(p,t,c)=>{og.save();og.font='800 11px Manrope,system-ui';og.textAlign='center';og.lineWidth=3.5;og.strokeStyle='#120804';og.strokeText(t,p[0],p[1]);og.fillStyle=c;og.fillText(t,p[0],p[1]);og.restore()};
+  const v=dwState?.vein;
+  if(v&&v[0]){let near=null,best=1e9;for(let y=P.y-12;y<=P.y+12;y++)for(let x=P.x-12;x<=P.x+12;x++){if(!inb(x,y)||Math.max(Math.abs(x-v[0]),Math.abs(y-v[1]))>14)continue;const o=obj[id(x,y)];if(!o||o.t!=='rock'||o.k!=='gloomstone')continue;const p=proj(x+.5,gh(x,y)+1,y+.5),foot=proj(x+.5,gh(x,y),y+.5);if(!p||!foot)continue;spark(p,7,'#d79bff');const d=cheb(P.x,P.y,x,y);if(d<best){best=d;near=foot}}
+    /* named at its foot, clear of the names over people's heads */if(near)tag([near[0],near[1]+14],'RICH VEIN','#e2b4ff')}
+  for(const g of grounds.values())if(g.k==='sigil_blank'&&g.q>=4&&!g.hidden){const p=proj(g.x+.5,g.y0+.7,g.y+.5);if(!p)continue;spark(p,9,'#8fe8ff');tag([p[0],p[1]-16],'SIGIL CACHE','#b8f0ff')}}
 let crossing=null,lineY0=null; /* what to carry on with on Enter; the row last looked at */
 const recently=(t,ms)=>t!==undefined&&performance.now()-t<ms;
 const threatened=()=>recently(P.threatT,8000)||recently(P.hitT||undefined,8000)||(P.act?.type==='fight'&&!P.act.m.dead)||mons.some(m=>m.ag&&!m.dead&&!m.srv);
@@ -2802,6 +2810,7 @@ function drawBubble(p,text){og.font='600 12px Manrope,system-ui';const words=tex
   og.fillStyle='#fff';shown.forEach((l,i)=>og.fillText(l,x,y-h/2+11+i*15))}
 function overlay(now,ex,ey,py){og.setTransform(dpr,0,0,dpr,0,0);og.clearRect(0,0,cw,ch);og.textAlign='center';og.textBaseline='middle';
   markLevels(); /* first, so an arrow or its distance lies over a number, never under it */
+  drawRisks(now);
   if(!$('intro').classList.contains('open')){if(storyTgt)pointer(now,storyTgt,'#ffd24a','#3a2408','');if(deedPin)pointer(now,[deedPin.x,deedPin.y],'#8fd3ff','#0b2434',deedPin.label);if(wardPin)pointer(now,[wardPin.x,wardPin.y],'#ff9a5a','#341505',wardPin.label)}
   overlayRest(now,ex,ey,py)}
 /* an arrow over a marked spot, or at the edge of the screen pointing to it, with how far it is */
