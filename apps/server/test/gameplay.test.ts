@@ -310,8 +310,8 @@ describe('material sources', () => {
     gp.handle(pl.p, { t: 'make', seq: 1, recipe: 'craft_blank_orb' });
     await gp.idle();
     expect(pl.said(/Crafting level 5/)).toBe(true);
-    await items.addXp(gp.data.get(pl.p.id)!.characterId, 'crafting', 500);
-    gp.data.get(pl.p.id)!.xp.crafting = 500;
+    await items.addXp(gp.data.get(pl.p.id)!.characterId, 'crafting', xpForLevel(5));
+    gp.data.get(pl.p.id)!.xp.crafting = xpForLevel(5);
     gp.handle(pl.p, { t: 'make', seq: 2, recipe: 'craft_blank_orb' });
     await gp.idle();
     gp.handle(pl.p, { t: 'make', seq: 3, recipe: 'charge_water_orb' });

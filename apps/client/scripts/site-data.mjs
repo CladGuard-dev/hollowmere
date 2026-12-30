@@ -228,7 +228,7 @@ export function guideBlocks() {
   const facts = {
     shardsPerAether: SHARDS_PER_AETHER,
     makeSecs: secs(BALANCE.makeTicks), easeFrom: BALANCE.xpEaseFrom, easeTo: BALANCE.xpEaseTo,
-    gatherShare: `${Math.round(BALANCE.xpRate * 100)}%`, fightShare: `${Math.round(BALANCE.combatXpRate * 100)}%`, questShare: BALANCE.questXpRate === 0.5 ? 'half' : `${Math.round(BALANCE.questXpRate * 100)}%`,
+    questShare: BALANCE.questXpRate === 0.5 ? 'half' : `${Math.round(BALANCE.questXpRate * 100)}%`,
     brokerShare: `${Math.round(BALANCE.brokerBidRate * 100)}%`, storeShare: `${Math.round(BALANCE.storeBuyRate * 100)}%`,
     purse: BALANCE.purseFull.toLocaleString('en-GB'), purseFrom: BALANCE.purseFrom,
     innRest: INN.restCoins, innStone: INN.hearthstoneFavour, innTome: INN.tomeFavour, wellHeal: WELL.heal, wellSecs: WELL.everyMs / 1000,
