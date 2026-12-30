@@ -290,4 +290,18 @@ describe('the camp stall', () => {
     expect((await progress.loadCounters(full.characterId)).get('cru_marks')).toBe(cloak.marks);
     expect((await held(full.characterId)).some((s) => s.includes(cloak.id))).toBe(false);
   });
+
+  it('takes what was spent off the running total at once', async () => {
+    const a = await spawn();
+    const token = CRUCIBLE_SHOP.find((s) => s.kind === 'repair')!, emote = CRUCIBLE_SHOP.find((s) => s.kind === 'emote')!;
+    const have = token.marks + emote.marks;
+    await db.insert(characterCounters).values({ characterId: a.characterId, key: 'cru_marks', value: have });
+    gp.data.get(a.id)!.counters.set('cru_marks', have);
+    for (const id of [token.id, emote.id, token.id]) {
+      send(a, 'buy', { arg: id });
+      await gp.idle();
+    }
+    expect((await progress.loadCounters(a.characterId)).get('cru_marks')).toBe(0);
+    expect(a.last('crucamp')).toMatchObject({ marks: 0, tokens: 1, owned: [emote.id] });
+  });
 });
