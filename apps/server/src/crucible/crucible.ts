@@ -7,7 +7,7 @@
 import { randomUUID } from 'node:crypto';
 import type { GameData } from '@hollowmere/game-data';
 import {
-  CRUCIBLE_CONSUMABLES, CRUCIBLE_COUNTDOWN_S, CRUCIBLE_HP, CRUCIBLE_MAX_PLAYERS, CRUCIBLE_MIN_PLAYERS, CRUCIBLE_NPC, CRUCIBLE_SHOP, CRUCIBLE_TIMEOUT_S,
+  CRUCIBLE_CONSUMABLES, CRUCIBLE_COUNTDOWN_S, CRUCIBLE_EARLY_PLAYERS, CRUCIBLE_EARLY_WAIT_S, CRUCIBLE_HP, CRUCIBLE_MAX_PLAYERS, CRUCIBLE_MIN_PLAYERS, CRUCIBLE_NPC, CRUCIBLE_SHOP, CRUCIBLE_TIMEOUT_S,
   GLOOM, GLOOM_BITE_TICKS, TICK_MS, crucibleMarks, type ClientPacket, type CrucibleConsumable, type CrucibleMatchResult, type CrucibleMatchState, type GloomPhase, type ServerPacket,
 } from '@hollowmere/shared';
 import { CRUCIBLE_CENTRE, inCrucible, planCrucible, type CrucibleContainer } from '@hollowmere/world';
@@ -65,6 +65,8 @@ export class Crucible implements Minigame {
   /** Players on their way over or back: they belong to the arena until it is done. */
   private readonly moving = new Map<number, Promise<void>>();
   private match: Match | null = null;
+  /** The tick each took their place; only those still in the queue count. */
+  private readonly since = new Map<number, number>();
   private countdownAt: number | null = null;
   min = CRUCIBLE_MIN_PLAYERS;
   private readonly plan = planCrucible();
@@ -97,6 +99,15 @@ export class Crucible implements Minigame {
   holds(id: number) {
     return this.fighters.has(id) || this.moving.has(id);
   }
+  /** How many it takes once they have waited; never more than the full number. */
+  private get early() {
+    return Math.min(CRUCIBLE_EARLY_PLAYERS, this.min);
+  }
+  private waitedEnough() {
+    let n = 0;
+    for (const id of this.queued.keys()) if (this.engine.tick - this.since.get(id)! >= ticks(CRUCIBLE_EARLY_WAIT_S)) n++;
+    return n >= this.early;
+  }
   private atCamp(p: PlayerState, reach = QUEUE_REACH) {
     return Math.max(Math.abs(p.x - this.camp.x), Math.abs(p.y - this.camp.y)) <= reach;
   }
@@ -111,7 +122,7 @@ export class Crucible implements Minigame {
   }
   private sendCamp(p: PlayerState, d: PlayerData, open = false) {
     p.send({
-      t: 'crucamp', ...(open ? { open } : {}), queued: this.queued.has(p.id), count: this.queued.size, min: this.min, max: CRUCIBLE_MAX_PLAYERS,
+      t: 'crucamp', ...(open ? { open } : {}), queued: this.queued.has(p.id), count: this.queued.size, min: this.min, early: this.early, max: CRUCIBLE_MAX_PLAYERS,
       countdown: this.countdownAt === null ? 0 : Math.ceil(((this.countdownAt - this.engine.tick) * TICK_MS) / 1000), match: !!this.match,
       marks: d.counters.get('cru_marks') ?? 0, owned: CRUCIBLE_SHOP.filter((s) => d.counters.get(`cru_own:${s.id}`)).map((s) => s.id), tokens: d.counters.get('cru_repair') ?? 0,
     });
@@ -147,11 +158,12 @@ export class Crucible implements Minigame {
     if (this.queued.size >= CRUCIBLE_MAX_PLAYERS) return this.gp.say(p, 'The skiff is full. Wait for the next crossing.', 'bad');
     if (this.queued.has(p.id)) return this.sendCamp(p, d);
     this.queued.set(p.id, p);
-    this.gp.say(p, this.match ? 'A crossing is already under way. You are first for the next one: stay by the camp.' : `You take a place by the skiff: ${this.queued.size} of the ${this.min} needed. Stay by the camp.`, 'good');
+    this.since.set(p.id, this.engine.tick);
+    this.gp.say(p, this.match ? 'A crossing is already under way. You are first for the next one: stay by the camp.' : `You take a place by the skiff: ${this.queued.size} of ${this.min} waiting. ${this.early < this.min ? `With ${this.early} or more, the skiffs leave after ${CRUCIBLE_EARLY_WAIT_S / 60} minutes. ` : ''}Stay by the camp.`, 'good');
     this.tellQueue();
-    if (!this.match && this.queued.size < this.min && this.engine.tick - this.calledAt > ticks(300)) {
+    if (!this.match && this.queued.size < this.early && this.engine.tick - this.calledAt > ticks(300)) {
       this.calledAt = this.engine.tick;
-      for (const q of this.engine.players.values()) q.send({ t: 'chat', from: 'Wyrdmere', channel: 'system', text: `${p.name} waits at the Ferryman's skiff by ${CRUCIBLE_NPC.hub}. The Ashen Crucible minigame needs ${this.min - this.queued.size} more.` });
+      for (const q of this.engine.players.values()) q.send({ t: 'chat', from: 'Wyrdmere', channel: 'system', text: `${p.name} waits at the Ferryman's skiff by ${CRUCIBLE_NPC.hub}. The Ashen Crucible minigame needs ${this.early - this.queued.size} more.` });
     }
   }
 
@@ -165,13 +177,13 @@ export class Crucible implements Minigame {
       if (!(n >= 1 && n <= CRUCIBLE_MAX_PLAYERS)) return this.gp.say(p, `Give a number from 1 to ${CRUCIBLE_MAX_PLAYERS}.`, 'bad'), true;
       this.min = n;
       this.gp.bg(p, this.store.set('min', n));
-      this.gp.say(p, `The skiff now leaves once ${n} are waiting.`, 'good');
+      this.gp.say(p, `The skiff now leaves at once with ${n} waiting, or with ${this.early} after ${CRUCIBLE_EARLY_WAIT_S / 60} minutes.`, 'good');
       this.tellQueue();
     } else if (a === 'start') {
       if (this.match) this.gp.say(p, 'A match is already running.', 'bad');
       else if (!this.queued.size) this.gp.say(p, 'Nobody is waiting at the skiff. Join at Marshal Cael first.', 'bad');
       else this.begin(true);
-    } else this.gp.say(p, `Waiting: ${this.queued.size}. Needed: ${this.min}. ${this.match ? `A match is running with ${this.alive().length} alive.` : 'No match is running.'} Use /crucible start or /crucible min <number>.`);
+    } else this.gp.say(p, `Waiting: ${this.queued.size}. Needed: ${this.min}, or ${this.early} after ${CRUCIBLE_EARLY_WAIT_S / 60} minutes. ${this.match ? `A match is running with ${this.alive().length} alive.` : 'No match is running.'} Use /crucible start or /crucible min <number>.`);
     return true;
   }
 
@@ -625,7 +637,7 @@ export class Crucible implements Minigame {
     }
     const m = this.match;
     if (!m) {
-      if (this.queued.size >= this.min) {
+      if (this.queued.size >= this.min || this.waitedEnough()) {
         if (this.countdownAt === null) {
           this.countdownAt = now + (this.queued.size >= CRUCIBLE_MAX_PLAYERS ? ticks(5) : ticks(CRUCIBLE_COUNTDOWN_S));
           for (const p of this.queued.values()) this.gp.say(p, `The Ferryman takes up his oar. The skiffs leave in ${Math.ceil(((this.countdownAt - now) * TICK_MS) / 1000)} seconds.`, 'level');
