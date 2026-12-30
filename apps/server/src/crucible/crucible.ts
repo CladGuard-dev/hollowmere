@@ -147,7 +147,7 @@ export class Crucible {
     this.tellQueue();
     if (!this.match && this.queued.size < this.min && this.engine.tick - this.calledAt > ticks(300)) {
       this.calledAt = this.engine.tick;
-      for (const q of this.engine.players.values()) q.send({ t: 'chat', from: 'Wyrdmere', channel: 'system', text: `${p.name} waits at the Ferryman's skiff by ${CRUCIBLE_NPC.hub}. The Ashen Crucible needs ${this.min - this.queued.size} more.` });
+      for (const q of this.engine.players.values()) q.send({ t: 'chat', from: 'Wyrdmere', channel: 'system', text: `${p.name} waits at the Ferryman's skiff by ${CRUCIBLE_NPC.hub}. The Ashen Crucible minigame needs ${this.min - this.queued.size} more.` });
     }
   }
 

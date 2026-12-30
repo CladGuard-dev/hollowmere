@@ -113,8 +113,8 @@ export function createCrucibleUI({ THREE, scene, net, view, esc, icon, itemName,
     };
     const kinds = [['cloak', 'Arena cloaks'], ['lantern', 'Lantern tints'], ['emote', 'Crucible emotes'], ['repair', 'Repair tokens']];
     const waiting = c.countdown ? `The skiffs leave in <b>${c.countdown}</b> seconds.` : c.match ? 'A match is being fought. The next crossing follows it.' : `The skiff leaves once <b>${c.min}</b> are waiting.`;
-    camp.innerHTML = `<div class="cru-card cru-wood" role="dialog" aria-modal="true" aria-label="The Ashen Crucible">
-      <h2>The Ashen Crucible</h2><div class="cru-sub">${esc(CRUCIBLE_NPC.name)}, ${esc(CRUCIBLE_NPC.title)}</div>
+    camp.innerHTML = `<div class="cru-card cru-wood" role="dialog" aria-modal="true" aria-label="The Ashen Crucible minigame">
+      <h2>The Ashen Crucible</h2><div class="cru-sub">MINIGAME</div><div class="cru-sub">${esc(CRUCIBLE_NPC.name)}, ${esc(CRUCIBLE_NPC.title)}</div>
       <p>"Leave your goods with me. Over the water all are equal: a poor blade, a torch and your wits. The Gloom closes, and one walks out."</p>
       <p><b>Waiting: ${c.count} of ${c.min}</b> (the skiff carries ${c.max}). ${waiting}</p>
       <p class="cru-sub">Your pack, gear, bank and coin are never at risk.</p>
