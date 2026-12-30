@@ -65,12 +65,14 @@ export function createVaultArt(THREE) {
       part(g, new THREE.SphereGeometry(0.12, 8, 6), M.bone, 0.02, 0.06, 0);
     } else {
       // the sealed reliquary: a gabled iron-bound casket
-      part(g, Box(0.56, 0.26, 0.34), M.oak, 0, 0.13, 0);
-      for (const s of [-1, 1]) part(g, Box(0.6, 0.05, 0.22), M.gold, 0, 0.32, s * 0.09).rotation.x = s * 0.6;
-      for (const x of [-0.24, 0, 0.24]) part(g, Box(0.05, 0.3, 0.37), M.iron, x, 0.14, 0);
-      part(g, Box(0.04, 0.14, 0.04), M.gold, 0, 0.46, 0);
-      part(g, Box(0.11, 0.035, 0.04), M.gold, 0, 0.47, 0);
-      part(g, new THREE.OctahedronGeometry(0.06), M.flame, 0, 0.16, 0.19);
+      part(g, Box(0.52, 0.2, 0.3), M.oak, 0, 0.1, 0);
+      part(g, new THREE.CylinderGeometry(0.15, 0.15, 0.52, 12, 1, false, 0, Math.PI), M.oak, 0, 0.2, 0).rotation.z = Math.PI / 2;
+      for (const x of [-0.2, 0, 0.2]) {
+        part(g, Box(0.055, 0.21, 0.32), M.iron, x, 0.1, 0);
+        part(g, new THREE.TorusGeometry(0.153, 0.022, 5, 12, Math.PI), M.gold, x, 0.2, 0).rotation.y = Math.PI / 2;
+      }
+      part(g, Box(0.09, 0.1, 0.03), M.gold, 0, 0.19, 0.17);
+      part(g, new THREE.OctahedronGeometry(0.04), M.flame, 0, 0.19, 0.19);
     }
     g.scale.setScalar(1.15);
     return g;
@@ -94,7 +96,8 @@ export function createVaultArt(THREE) {
     for (let i = 0; i < 5; i++) part(g, Box(0.92, 0.2 + i * 0.22, 0.2), i % 2 ? M.stone : M.cap, 0, (0.2 + i * 0.22) / 2, -0.4 + i * 0.2);
     for (const s of [-1, 1]) {
       part(g, Box(0.12, 1.9, 0.12), M.dark, s * 0.52, 0.95, 0.4);
-      part(g, Box(0.14, 0.18, 0.14), M.flame, s * 0.52, 1.98, 0.4);
+      part(g, new THREE.ConeGeometry(0.07, 0.2, 7), M.flame, s * 0.52, 2.0, 0.4);
+      part(g, Cyl(0.1, 0.06, 0.09), M.iron, s * 0.52, 1.89, 0.4);
     }
     const shaft = part(g, Cyl(0.34, 0.6, 3.2, 14), new THREE.MeshBasicMaterial({ color: col('#bfe8d8'), transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending }), 0, 1.8, 0.1);
     shaft.castShadow = false;
@@ -143,12 +146,48 @@ export function createVaultArt(THREE) {
       if (post) {
         part(g, Box(0.62, 0.7, 0.62), M.dark, x + 0.5, 1.4, z + 0.5);
         part(g, Box(0.74, 0.12, 0.74), M.cap, x + 0.5, 1.8, z + 0.5);
-        part(g, new THREE.OctahedronGeometry(0.14), M.flame, x + 0.5, 2.04, z + 0.5);
+        part(g, Cyl(0.16, 0.09, 0.14), M.iron, x + 0.5, 1.93, z + 0.5);
+        part(g, new THREE.ConeGeometry(0.09, 0.3, 7), M.flame, x + 0.5, 2.14, z + 0.5);
       }
     });
     for (const im of [body, cap, weed]) { im.castShadow = im === body; im.receiveShadow = true; im.frustumCulled = false; g.add(im); }
     return g;
   }
 
-  return { find, wheel, stair, mouth, rubble, walls };
+  /** Old flagstones over a hall's floor, cracked and green at the joints. */
+  let stone = null;
+  function floor(x, z, w, h) {
+    if (!stone) {
+      const c = document.createElement('canvas');
+      c.width = c.height = 256;
+      const d = c.getContext('2d');
+      d.fillStyle = '#10160f';
+      d.fillRect(0, 0, 256, 256);
+      for (let j = 0; j < 4; j++) for (let i = -1; i < 4; i++) {
+        const n = Math.abs(Math.sin((i + 2) * 17.3 + j * 41.7));
+        const v = Math.round(52 + n * 30), at = i * 64 + (j % 2) * 32;
+        for (const dx of [0, 256]) {
+          d.fillStyle = `rgb(${v - 6},${v},${v - 3})`;
+          d.fillRect(at + dx + 2, j * 64 + 2, 60, 60);
+          d.strokeStyle = '#0b100c';
+          d.lineWidth = 1.5;
+          if (n > 0.5) { d.beginPath(); d.moveTo(at + dx + 8 + n * 30, j * 64 + 3); d.lineTo(at + dx + 30, j * 64 + 30 + n * 12); d.lineTo(at + dx + 16 + n * 20, j * 64 + 61); d.stroke(); }
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      stone = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.82, metalness: 0.05 });
+    }
+    const geo = new THREE.PlaneGeometry(w, h), uv = geo.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (x + uv.getX(i) * w) / 4, (z + uv.getY(i) * h) / 4);
+    const m = new THREE.Mesh(geo, stone);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x + w / 2, 0.015, z + h / 2);
+    m.receiveShadow = true;
+    m.raycast = () => {};
+    return m;
+  }
+
+  return { find, wheel, stair, mouth, rubble, walls, floor };
 }

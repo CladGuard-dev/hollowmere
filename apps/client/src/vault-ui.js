@@ -105,6 +105,11 @@ export function createVaultUI({ THREE, scene, net, view, esc, groundY, me, width
     water.push({ m, row });
   }
 
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.42, 28), new THREE.MeshBasicMaterial({ color: 0xd8fff0, transparent: true, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2;
+  ring.renderOrder = 4;
+  ring.raycast = () => {};
+
   function clear() {
     for (const c of [...stage.children]) stage.remove(c);
     finds.clear();
@@ -128,11 +133,12 @@ export function createVaultUI({ THREE, scene, net, view, esc, groundY, me, width
     block(p.shut, true);
     for (let row = 0; row < DROWNED_ROWS; row++) for (let col = 0; col < DROWNED_COLS; col++) {
       const h = hallAt(tomb, col, row);
+      stage.add(art.floor(h.x, h.y, DROWNED_HALL, DROWNED_HALL));
       sheet(h.x, h.y, DROWNED_HALL, DROWNED_HALL, row);
       // the open doorways carry the water of the hall to their south or west
       const east = h.x + DROWNED_HALL, north = h.y - 1;
-      if (col + 1 < DROWNED_COLS && !shut.has((h.y + 3) * width + east)) sheet(east, h.y + 2, 1, 3, row);
-      if (row + 1 < DROWNED_ROWS && !shut.has(north * width + h.x + 3)) sheet(h.x + 2, north, 3, 1, row);
+      if (col + 1 < DROWNED_COLS && !shut.has((h.y + 3) * width + east)) stage.add(art.floor(east, h.y + 2, 1, 3)), sheet(east, h.y + 2, 1, 3, row);
+      if (row + 1 < DROWNED_ROWS && !shut.has(north * width + h.x + 3)) stage.add(art.floor(h.x + 2, north, 3, 1)), sheet(h.x + 2, north, 3, 1, row);
     }
     const w = p.wheel;
     wheel = art.wheel();
@@ -147,7 +153,7 @@ export function createVaultUI({ THREE, scene, net, view, esc, groundY, me, width
       const g = art.find(k), x = (tile % width) + 0.5, z = Math.floor(tile / width) + 0.5;
       g.position.set(x, 0, z);
       // a mote over each, so that it can be picked out through the water
-      const mote = new THREE.Mesh(new THREE.OctahedronGeometry(0.07), new THREE.MeshBasicMaterial({ color: VAULT_FINDS[k].marks >= 9 ? 0xffd36a : 0xbff5e2, transparent: true, opacity: 0.95, depthTest: false }));
+      const mote = new THREE.Mesh(new THREE.OctahedronGeometry(0.05), new THREE.MeshBasicMaterial({ color: VAULT_FINDS[k].marks >= 9 ? 0xffd36a : 0xbff5e2, transparent: true, opacity: 0.95, depthTest: false }));
       mote.position.y = 0.8;
       mote.renderOrder = 5;
       mote.raycast = () => {};
@@ -185,7 +191,14 @@ export function createVaultUI({ THREE, scene, net, view, esc, groundY, me, width
     bar.innerHTML = `${s.haul.length ? '<button class="cru-btn" data-act="drop">Cut loose</button>' : ''}
       ${atWheel ? '<button class="cru-btn on" data-act="wheel">Turn wheel</button>' : ''}
       <button class="cru-btn ${atStair ? 'on' : ''}" data-act="up">${atStair ? 'Climb out' : 'To the stair'}</button>`;
+    raise();
   }
+  function raise() {
+    const chat = view.querySelector('#chat');
+    if (chat) bar.style.bottom = view.clientWidth < chat.offsetWidth + 260 ? `${chat.offsetHeight + 18}px` : '10px';
+  }
+  addEventListener('resize', () => state && setTimeout(raise, 200));
+  view.querySelector('#chat') && new ResizeObserver(() => state && raise()).observe(view.querySelector('#chat'));
   // one listener for the whole bar: its buttons are redrawn often, and a press must not fall between two
   bar.addEventListener('pointerdown', (e) => {
     const b = e.target.closest('button');
@@ -325,6 +338,12 @@ export function createVaultUI({ THREE, scene, net, view, esc, groundY, me, width
         // drawn no higher than the walls, so that the tomb can still be read from above
         w.m.position.y = 0.04 + Math.min(d * 0.66, 1.02) + Math.sin(t * 1.7 + w.m.position.x) * 0.018;
       }
+      const p = me(), own = waterDepth(shown, rowOf(p.y)), pulse = (t * 0.7) % 1;
+      if (ring.parent !== stage) stage.add(ring);
+      ring.visible = own > 0.02;
+      ring.position.set(p.x + 0.5, 0.07 + Math.min(own * 0.66, 1.02), p.y + 0.5);
+      ring.scale.setScalar(0.8 + pulse * 1.1);
+      ring.material.opacity = 0.75 * (1 - pulse);
       skin.offset.set((t * 0.021) % 1, (t * 0.033) % 1);
       waterMat.opacity = 0.46 + Math.sin(t * 2.3) * 0.04;
       for (const f of finds.values()) f.mote.position.y = 0.95 + Math.sin(t * 3 + f.tile) * 0.1, (f.mote.rotation.y = t * 2);
