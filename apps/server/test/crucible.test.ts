@@ -34,7 +34,7 @@ beforeEach(() => {
   gp = new Gameplay(engine, items, data, () => 0.01, store, progress);
   engine.hooks = gp;
   cru = new Crucible(engine, gp, data, vault, progress, () => 0.3, (err) => { throw err; });
-  gp.crucible = cru;
+  gp.minigames.add(cru);
   engine.onQuit = (id) => cru.quit(id);
   cru.min = 2;
   for (const m of gp.combat.monsters.values()) m.dead = true;

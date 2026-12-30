@@ -36,6 +36,7 @@ export function makeWorldMap({ url, world, where, target, hidden = () => false }
 
   /* a name is skipped when it would sit on one already written: bigger places are written first */
   let taken = [];
+  const skiffAt = world.obj.findIndex((o) => o?.t === 'npc' && o.k === 'cael'); // the Ashen Crucible minigame
   function label(text, x, y, { size, colour, italic = false, spacing = 0, weight = 700, force = false }) {
     g.font = `${italic ? 'italic ' : ''}${weight} ${size}px Cinzel, Georgia, serif`;
     if ('letterSpacing' in g) g.letterSpacing = `${spacing}px`;
@@ -120,6 +121,22 @@ export function makeWorldMap({ url, world, where, target, hidden = () => false }
       g.quadraticCurveTo(x - 6, y, x, y - 7);
       g.fill();
       label("Warden's Hollow", x, y + 13, { size: 9.5 * small, colour: '#ffb27a' });
+    }
+    if (skiffAt >= 0) {
+      const [x, y] = toScreen(skiffAt % world.W, Math.floor(skiffAt / world.W));
+      g.beginPath();
+      g.moveTo(x, y - 7);
+      g.lineTo(x + 6, y);
+      g.lineTo(x, y + 7);
+      g.lineTo(x - 6, y);
+      g.closePath();
+      g.fillStyle = '#ff6a3a';
+      g.fill();
+      g.lineWidth = 1.5;
+      g.strokeStyle = '#1a1008';
+      g.stroke();
+      label('Ashen Crucible', x, y - 23, { size: 10 * small, colour: '#ffb27a', force: true });
+      label('Minigame', x, y - 12, { size: 8.5 * small, colour: '#e8d8b8', force: true });
     }
     for (const p of world.regions) {
       const [x, y] = toScreen(p.x, p.y);

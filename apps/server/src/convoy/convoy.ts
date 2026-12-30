@@ -1,10 +1,9 @@
 // The Black Convoy: the crew gathering at Wagonmaster Hesk's yard, the wagon on the night road, the ambushes,
 // the wheels, and the way home. The server decides all of it.
 //
-// A crew is kept safe the way the Ashen Crucible keeps its fighters: while on the road they are taken out of
-// the ordinary game (Gameplay.leave), so nothing of theirs is loaded, and the Phantom Vault remembers where to
-// bring them back to. What they carry on the road is lent, lives in memory and dies with the run.
-import { randomUUID } from 'node:crypto';
+// A crew is kept safe by the minigames' shared safe-keeping (minigame/safekeeping.ts): while on the road they are
+// out of the ordinary game and nothing of theirs is loaded. What they carry on the road is lent, lives in memory
+// and dies with the run.
 import type { GameData } from '@hollowmere/game-data';
 import {
   CONVOY_COUNTDOWN_S, CONVOY_MAX_PLAYERS, CONVOY_NPC, CONVOY_ROLES, CONVOY_SHOP, CONVOY_TIMEOUT_S, CONVOY_WAVES, RAIDERS, TICK_MS,
@@ -15,7 +14,9 @@ import * as L from '../items/logic.js';
 import { EQUIP_SLOTS } from '../items/logic.js';
 import type { GameEngine, PlayerState } from '../engine/engine.js';
 import type { Gameplay, PlayerData } from '../engine/gameplay.js';
-import type { CrucibleStore, VaultReturn } from '../crucible/store.js';
+import type { CrucibleStore } from '../crucible/store.js';
+import type { Minigame } from '../minigame/registry.js';
+import { SafeKeeping, type Away } from '../minigame/safekeeping.js';
 
 const ticks = (seconds: number) => Math.round((seconds * 1000) / TICK_MS);
 const secs = (t: number) => Math.max(0, Math.ceil((t * TICK_MS) / 1000));
@@ -32,11 +33,7 @@ const RAIDER_IDS = 900_000_000;
 interface Crew {
   p: PlayerState;
   id: number;
-  characterId: number;
-  mode: PlayerData['mode'];
-  accountRole: string;
-  back: VaultReturn;
-  boosts: [string, { amount: number; left: number }][];
+  away: Away;
   job: ConvoyRole;
   /** 1 to 1.2 in a fight, 1 to 1.5 at the wheels, from the levels they brought. */
   might: number; craft: number;
@@ -63,7 +60,9 @@ interface Run {
   over: boolean;
 }
 
-export class Convoy {
+export class Convoy implements Minigame {
+  readonly name = 'night road';
+  private readonly keep: SafeKeeping;
   private readonly queued = new Map<number, PlayerState>();
   private readonly crew = new Map<number, Crew>();
   private readonly moving = new Map<number, Promise<void>>();
@@ -77,9 +76,10 @@ export class Convoy {
   private swings: [0 | 1, number, 0 | 1, number][] = [];
   private shots: [0 | 1, number, 0 | 1, number, 'arrow'][] = [];
 
-  constructor(private readonly engine: GameEngine, private readonly gp: Gameplay, private readonly game: GameData, private readonly store: CrucibleStore,
+  constructor(private readonly engine: GameEngine, private readonly gp: Gameplay, private readonly game: GameData, store: CrucibleStore,
     private readonly counters: { addCounter(characterId: number, key: string, n: number): Promise<number> }, private readonly rand: () => number = Math.random,
     private readonly log: (err: unknown, what: string) => void = (err, what) => console.error(what, err)) {
+    this.keep = new SafeKeeping(engine, gp, store);
     const W = engine.world.W;
     const i = engine.world.data.obj.findIndex((o) => o?.t === 'npc' && o.k === CONVOY_NPC.key);
     this.camp = { x: i % W, y: Math.floor(i / W) };
@@ -98,8 +98,10 @@ export class Convoy {
 
   /* ----- the yard ----- */
 
-  talk(p: PlayerState, d: PlayerData) {
+  talk(p: PlayerState, d: PlayerData, npc: string) {
+    if (npc !== CONVOY_NPC.key) return false;
     this.sendCamp(p, d, true);
+    return true;
   }
   private sendCamp(p: PlayerState, d: PlayerData, open = false) {
     p.send({
@@ -116,7 +118,12 @@ export class Convoy {
   }
 
   /** A packet from a player in the ordinary world. */
-  handle(p: PlayerState, d: PlayerData, pk: Extract<ClientPacket, { t: 'cvy' }>) {
+  handle(p: PlayerState, d: PlayerData, pk: ClientPacket) {
+    if (pk.t !== 'cvy') return false;
+    this.yard(p, d, pk);
+    return true;
+  }
+  private yard(p: PlayerState, d: PlayerData, pk: Extract<ClientPacket, { t: 'cvy' }>) {
     if (pk.a === 'open') return this.sendCamp(p, d);
     if (pk.a === 'leave') {
       if (this.queued.delete(p.id)) this.gp.say(p, 'You step away from the wagon.');
@@ -139,7 +146,7 @@ export class Convoy {
 
   private join(p: PlayerState, d: PlayerData) {
     if (this.gp.underAttack(p.id) || this.gp.pvp.inCombat(p.id)) return this.gp.say(p, 'Not while you are fighting.', 'bad');
-    if (this.gp.crucible?.holds(p.id)) return;
+    if (this.gp.minigames.of(p.id)) return;
     if (this.queued.has(p.id)) return this.sendCamp(p, d);
     if (this.queued.size >= CONVOY_MAX_PLAYERS) return this.gp.say(p, 'The crew is full. Wait for the next wagon.', 'bad');
     this.queued.set(p.id, p);
@@ -195,42 +202,32 @@ export class Convoy {
 
   private async cross(run: Run, p: PlayerState, i: number) {
     const d = this.gp.data.get(p.id);
-    if (!d || d.leaving || this.engine.players.get(p.id) !== p) return;
-    p.path = [];
-    const back: VaultReturn = { x: p.x, y: p.y, hp: d.hp, energy: p.energy };
+    if (!d) return;
+    const job = this.jobOf(p.id);
+    const level = (sk: string) => levelForXp((d.xp as Record<string, number>)[sk] ?? 0);
+    const up = (lvl: number, most: number) => 1 + most * ((Math.min(99, lvl) - 1) / 98);
+    const might = up(job === 'bowman' ? level('ranged') : Math.max(level('attack'), level('strength')), 0.2);
+    const craft = up(Math.max(level('crafting'), level('smithing')), 0.5);
+    let c: Crew | undefined;
     try {
-      await this.store.vault(d.characterId, { returnTo: back, snapshotId: randomUUID(), savedAtMs: Date.now() });
+      await this.keep.takeAway(p, (away) => {
+        c = {
+          p, id: p.id, away, job, might, craft,
+          hp: CONVOY_ROLES[job].hp, target: null, wait: 0, downUntil: 0, bandages: BANDAGES, bandageAt: 0, specialAt: 0, mending: false,
+          kills: 0, damage: 0, mended: 0, known: new Set(), sent: '',
+        };
+        this.crew.set(p.id, c);
+      });
     } catch (err) {
       // nothing is written down, so nobody is taken anywhere
-      this.gp.say(p, 'The wagonmaster cannot write your name down. You stay at the yard; try again.', 'bad');
+      if (!c) this.gp.say(p, 'The wagonmaster cannot write your name down. You stay at the yard; try again.', 'bad');
       throw err;
     }
-    p.away = back;
-    const job = this.jobOf(p.id);
-    const level = (s: string) => levelForXp((d.xp as Record<string, number>)[s] ?? 0);
-    const up = (lvl: number, most: number) => 1 + most * ((Math.min(99, lvl) - 1) / 98);
-    const c: Crew = {
-      p, id: p.id, characterId: d.characterId, mode: d.mode, accountRole: d.role, back, job,
-      boosts: [...d.boosts].map(([k, b]) => [k, { amount: b.amount, left: b.until - this.engine.tick }]),
-      might: up(job === 'bowman' ? level('ranged') : Math.max(level('attack'), level('strength')), 0.2),
-      craft: up(Math.max(level('crafting'), level('smithing')), 0.5),
-      hp: CONVOY_ROLES[job].hp, target: null, wait: 0, downUntil: 0, bandages: BANDAGES, bandageAt: 0, specialAt: 0, mending: false,
-      kills: 0, damage: 0, mended: 0, known: new Set(), sent: '',
-    };
-    this.crew.set(p.id, c);
-    await this.gp.leave(p.id);
-    if (this.engine.players.get(p.id) !== p) return;
+    if (!c || this.engine.players.get(p.id) !== p) return;
     p.run = true;
-    p.work = null;
-    p.steed = null;
-    p.rootUntil = p.slowUntil = 0;
-    p.gait = p.strain = 1;
-    p.easeUntil = p.warmUntil = 0;
-    p.energy = 10_000;
     const start = this.road[0]!;
     this.engine.teleport(p.id, Math.round(start.x) - 2 + (i % 5), Math.round(start.y) - 2 - Math.floor(i / 5));
     this.dress(c);
-    for (const o of this.engine.players.values()) if (o === p || o.visible.has(p.id)) o.send({ t: 'steed', id: p.id, mount: null, pet: null }), o.send({ t: 'work', id: p.id, skill: null, tool: null, x: 0, y: 0 });
     if (this.run === run) run.size = Math.max(run.size, this.crew.size);
     this.gp.say(p, 'You set out on the night road. Your own things are held safe until you return.', 'level');
   }
@@ -513,24 +510,12 @@ export class Convoy {
 
   private async home(c: Crew, seals: number) {
     const p = c.p;
-    if (seals) await this.counters.addCounter(c.characterId, 'cvy_seals', seals);
-    // gone already: the engine saves the yard as their place, from `away`
-    if (this.engine.players.get(c.id) !== p) return void (await this.store.release(c.characterId));
-    p.send({ t: 'npcs', add: [], move: [], gone: [...c.known] });
-    p.send({ t: 'cvy', on: false });
-    p.path = [];
-    p.gear = null;
-    p.rootUntil = 0;
-    p.energy = c.back.energy;
-    this.engine.teleport(c.id, c.back.x, c.back.y);
-    for (const o of this.engine.players.values()) if (o === p || o.visible.has(p.id)) o.send({ t: 'gear', id: p.id, eq: Array<null>(EQUIP_SLOTS.length).fill(null) });
-    await this.gp.join(p, c.characterId, c.back.hp, c.mode, c.accountRole, p.look ?? null);
-    const d = this.gp.data.get(c.id);
-    if (d) for (const [k, b] of c.boosts) if (b.left > 0) d.boosts.set(k as never, { amount: b.amount, until: this.engine.tick + b.left });
-    if (d && c.boosts.length) this.gp.sendBoosts(p, d);
-    p.away = null;
-    p.dirty = true;
-    await this.store.release(c.characterId);
+    if (seals) await this.counters.addCounter(c.away.characterId, 'cvy_seals', seals);
+    if (this.engine.players.get(c.id) === p) {
+      p.send({ t: 'npcs', add: [], move: [], gone: [...c.known] });
+      p.send({ t: 'cvy', on: false });
+    }
+    if (!(await this.keep.bringBack(c.away))) return;
     this.gp.say(p, seals ? `You are back at the yard with your own things. ${seals} Road Seals are yours.` : 'You are back at the yard with your own things.', 'level');
   }
 
@@ -545,7 +530,7 @@ export class Convoy {
     const c = this.crew.get(id);
     if (!c) return;
     this.crew.delete(id);
-    await this.store.release(c.characterId).catch((err: unknown) => this.log(err, 'vault not released'));
+    await this.keep.release(c.away).catch((err: unknown) => this.log(err, 'vault not released'));
   }
 
   /* ----- each tick ----- */

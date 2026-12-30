@@ -21,9 +21,9 @@ import { World, courtyardOf, inCourtyard } from '@hollowmere/world';
 import { GameEngine } from './engine/engine.js';
 import { createPersistence } from './engine/persistence.js';
 import { Gameplay } from './engine/gameplay.js';
+import { Convoy } from './convoy/convoy.js';
 import { Crucible } from './crucible/crucible.js';
 import { createCrucibleStore } from './crucible/store.js';
-import { Convoy } from './convoy/convoy.js';
 import { Revel } from './engine/revel.js';
 import { Sanctum } from './engine/sanctum.js';
 import { Finale } from './engine/finale.js';
@@ -221,11 +221,9 @@ export async function buildApp(cfg: Config) {
   gameplay.sanctum = new Sanctum(engine, gameplay);
   const crucible = new Crucible(engine, gameplay, gameData, createCrucibleStore(db), createProgressService(db), Math.random, (err, what) => app.log.error({ err }, what));
   await crucible.start();
-  gameplay.crucible = crucible;
-  // the convoy keeps its crews in the same vault as the Crucible keeps its fighters
-  const convoy = new Convoy(engine, gameplay, gameData, createCrucibleStore(db), createProgressService(db), Math.random, (err, what) => app.log.error({ err }, what));
-  gameplay.convoy = convoy;
-  engine.onQuit = (id) => crucible.quit(id) ?? convoy.quit(id);
+  gameplay.minigames.add(crucible);
+  gameplay.minigames.add(new Convoy(engine, gameplay, gameData, createCrucibleStore(db), createProgressService(db), Math.random, (err, what) => app.log.error({ err }, what)));
+  engine.onQuit = (id) => gameplay.minigames.quit(id);
   if (gameData.finale) gameplay.finale = new Finale(engine, gameplay, items, gameData);
   const writer = cfg.ANTHROPIC_API_KEY ? createWriter({ apiKey: cfg.ANTHROPIC_API_KEY, model: cfg.AI_MODEL, dailyCalls: cfg.AI_DAILY_CALLS, warn: (detail, message) => app.log.warn(detail, message) }) : null;
   const tales = new Tales(createTaleStore(db), gameData, writer, (detail, message) => app.log.warn(detail, message));

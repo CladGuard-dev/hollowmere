@@ -1,10 +1,11 @@
 /**
  * The Black Convoy on screen: Wagonmaster Hesk's yard panel, the wagon and its wheels, the raiders, the
  * counters worn on the road and the card at the end of it. The server decides everything; this only shows
- * what it says and asks. The camp panel and the card wear the Crucible's clothes (crucible-ui.js).
+ * what it says and asks. The camp panel and the card are the minigames' shared ones (minigame-ui.js).
  */
 import { CONVOY_NPC, CONVOY_ROLES, CONVOY_SHOP, RAIDERS } from '@hollowmere/shared';
 import { planConvoy } from '@hollowmere/world';
+import { showCamp, showResult, veil } from './minigame-ui.js';
 import { makeTransit } from './models/transit.js';
 
 const CSS = `
@@ -36,12 +37,11 @@ body.cvy #mini,body.cvy #compass,body.cvy #chat{z-index:3}
 #cvy-bar button small{position:absolute;right:5px;top:3px;font:800 12px Manrope,system-ui,sans-serif;color:#ffe9b0;text-shadow:0 1px 2px #000}
 #cvy-bar button.ask{border-color:#ffc864;box-shadow:0 0 0 1px #000,0 0 14px #ffb040aa}
 #cvy-leave{right:8px;top:128px;min-height:34px;padding:3px 10px;font-size:12px}
-.cvy-role{display:flex;gap:6px}
-.cvy-role button{flex:1;min-height:52px;padding:4px}
 .cvy-seal{display:inline-block;width:18px;height:18px;margin-right:4px;vertical-align:-4px}
 `;
 
 const seal = '<svg class="cvy-seal" viewBox="0 0 20 20" aria-label="Seals"><circle cx="10" cy="10" r="9" fill="#5a1a12" stroke="#c8a050" stroke-width="1.5"/><g stroke="#e8c878" stroke-width="1.2" fill="none"><circle cx="10" cy="10" r="4.6"/><path d="M10 5.4v9.2M5.4 10h9.2M6.8 6.8l6.4 6.4M13.2 6.8l-6.4 6.4"/></g></svg>';
+const SEAL = `data:image/svg+xml,${encodeURIComponent(seal.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '))}`;
 const wheelSvg = (colour, broken) => `<svg viewBox="0 0 30 30"><g stroke="${colour}" fill="none" stroke-width="2.6">${broken
   ? '<path d="M25 11a11 11 0 1 1-10-7"/><path d="M15 15l-8 6M15 15l9 5M15 15L8 8M15 15v11"/>'
   : '<circle cx="15" cy="15" r="11.5"/><path d="M15 4v22M4 15h22M7 7l16 16M23 7L7 23" stroke-width="1.6"/>'}</g><circle cx="15" cy="15" r="3" fill="${colour}"/></svg>`;
@@ -78,9 +78,7 @@ export function createConvoyUI({ THREE, scene, net, view, esc, icon, ensureItem,
   const bar = make(view, 'div', 'cvy-bar');
   const quit = make(view, 'button', 'cvy-leave', 'cru-btn red');
   quit.textContent = 'Leave run';
-  const camp = make(document.body, 'div', 'cvy-camp', 'cru-veil');
-  const card = make(document.body, 'div', 'cvy-end', 'cru-veil');
-  const sure = make(document.body, 'div', 'cvy-sure', 'cru-veil');
+  const camp = veil('cvy-camp'), card = veil('cvy-end'), sure = veil('cvy-sure');
   sure.innerHTML = `<div class="cru-card cru-wood" role="alertdialog" aria-modal="true"><h2>Leave the convoy?</h2>
     <p>You go back to the yard with your own things. You earn no Road Seals.</p>
     <div class="cru-btns"><button class="cru-btn" data-no>Stay</button><button class="cru-btn red" data-yes>Leave</button></div></div>`;
@@ -96,31 +94,22 @@ export function createConvoyUI({ THREE, scene, net, view, esc, icon, ensureItem,
   function drawCamp() {
     const c = campState;
     if (!c) return;
-    const roles = Object.entries(CONVOY_ROLES).map(([k, r]) => `<button class="cru-btn${k === c.role ? ' on' : ''}" data-role="${k}" aria-pressed="${k === c.role}">${r.name}</button>`).join('');
-    const rows = CONVOY_SHOP.map((s) => {
-      const owned = c.owned.includes(s.id);
-      return `<div class="cru-row"><img class="cru-art" src="${icon(s.id)}" alt=""><span><b>${esc(s.name)}</b><small>${esc(s.line)}</small></span><button class="cru-btn" data-buy="${s.id}"${!owned && c.seals < s.seals ? ' disabled' : ''}>${owned ? 'Replace' : `${seal}${s.seals}`}</button></div>`;
-    }).join('');
     const status = c.running ? 'A wagon is out on the road. The next one follows it.' : c.countdown ? `The wagon leaves in <b>${c.countdown}</b> seconds.` : 'One is enough to set out. The raiders grow with the crew.';
-    camp.innerHTML = `<div class="cru-card cru-wood" role="dialog" aria-modal="true" aria-label="The Black Convoy">
-      <h2>The Black Convoy</h2><div class="cru-sub">${esc(CONVOY_NPC.name)}, ${esc(CONVOY_NPC.title)}</div>
-      <p>"The night road eats wagons. Walk mine to the waystation and there is silver in it. Lose it and there is not."</p>
-      <h3>Your job</h3><div class="cvy-role">${roles}</div>
-      <p class="cru-sub">${esc(CONVOY_ROLES[c.role].line)}</p>
-      <p><b>Crew: ${c.count} of ${c.max}</b>. ${status}</p>
-      <p class="cru-sub">You are lent your kit. Your own pack, gear, bank and coin are never at risk.</p>
-      <div class="cru-btns"><button class="cru-btn" data-close>Close</button>${c.queued
-        ? `<button class="cru-btn" data-leave>Step away</button>${c.running ? '' : '<button class="cru-btn on" data-start>Set out now</button>'}`
-        : '<button class="cru-btn on" data-join>Join the crew</button>'}</div>
-      <div class="cru-marks">${seal} ${c.seals} Road Seals</div>
-      <h3>Road wares</h3>${rows}</div>`;
-    camp.querySelector('[data-close]').onclick = () => camp.classList.remove('open');
-    for (const [sel, act] of [['[data-join]', 'join'], ['[data-leave]', 'leave'], ['[data-start]', 'start']]) {
-      const b = camp.querySelector(sel);
-      if (b) b.onclick = () => net.convoy(act);
-    }
-    camp.querySelectorAll('[data-role]').forEach((b) => (b.onclick = () => net.convoy('role', b.dataset.role)));
-    camp.querySelectorAll('[data-buy]').forEach((b) => (b.onclick = () => net.convoy('buy', b.dataset.buy)));
+    const jobs = Object.entries(CONVOY_ROLES).map(([k, r]) => ({ name: r.name, line: r.line, button: { label: k === c.role ? 'Chosen' : 'Take', off: k === c.role, press: () => net.convoy('role', k) } }));
+    const wares = CONVOY_SHOP.map((w) => {
+      const owned = c.owned.includes(w.id);
+      return { icon: icon(w.id), name: w.name, line: w.line, button: { label: owned ? 'Replace' : `${seal}${w.seals}`, off: !owned && c.seals < w.seals, press: () => net.convoy('buy', w.id) } };
+    });
+    const act = (label, a, on) => ({ label, on, press: () => net.convoy(a) });
+    showCamp(camp, {
+      name: 'The Black Convoy', sub: ['MINIGAME', `${esc(CONVOY_NPC.name)}, ${esc(CONVOY_NPC.title)}`],
+      say: 'The night road eats wagons. Walk mine to the waystation and there is silver in it. Lose it and there is not.',
+      note: `<b>Crew: ${c.count} of ${c.max}</b>. ${status} You go as a <b>${esc(CONVOY_ROLES[c.role].name)}</b>.`,
+      under: 'You are lent your kit. Your own pack, gear, bank and coin are never at risk.',
+      buttons: c.queued ? [act('Step away', 'leave'), ...(c.running ? [] : [act('Set out now', 'start', true)])] : [act('Join the crew', 'join', true)],
+      purse: { icon: SEAL, text: `${c.seals} Road Seals` },
+      sections: [{ title: 'Your job', rows: jobs }, { title: 'Road wares', rows: wares }],
+    });
   }
 
   /* ----- on the road ----- */
@@ -346,13 +335,7 @@ export function createConvoyUI({ THREE, scene, net, view, esc, icon, ensureItem,
   function showEnd(p) {
     const head = { delivered: ['THE GOODS ARE IN', 'Delivered'], lost: ['THE ROAD TOOK IT', 'Lost'], forfeit: ['YOU WALKED AWAY', 'Left'], timeout: ['DAWN FOUND YOU', 'Too slow'] }[p.how];
     const rows = [['Cargo saved', `${p.cargo}%`], ['Ambushes beaten', `${p.waves} of 6`], ['Raiders felled', p.kills], ['Damage dealt', p.damage], ['Wheel mended', p.mended], ['Time on the road', clock(p.seconds)], ['Road Seals', `${seal}+${p.seals}`]];
-    card.innerHTML = `<div class="cru-page" role="dialog" aria-modal="true" aria-label="Run summary">
-      <div class="over">THE BLACK CONVOY</div><h2><small>${head[0]}</small>${head[1]}</h2>
-      <div class="of">from the wagonmaster's book</div>
-      ${rows.map(([k, v]) => `<div class="row"><span>${k}</span><i class="dots"></i><b>${v}</b></div>`).join('')}
-      <button class="cru-btn on">Back to the yard</button></div>`;
-    card.querySelector('button').onclick = () => card.classList.remove('open');
-    card.classList.add('open');
+    showResult(card, { seal: SEAL, over: 'The Black Convoy', headline: head[0], title: head[1], of: "from the wagonmaster's book", rows, button: 'Back to the yard' });
   }
 
   function leave() {

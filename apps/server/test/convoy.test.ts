@@ -36,8 +36,8 @@ beforeEach(() => {
   gp = new Gameplay(engine, items, data, () => 0.01, store, progress);
   engine.hooks = gp;
   convoy = new Convoy(engine, gp, data, vault, progress, rand, (err) => { throw err; });
-  gp.convoy = convoy;
-  engine.onQuit = (id) => convoy.quit(id);
+  gp.minigames.add(convoy);
+  engine.onQuit = (id) => gp.minigames.quit(id);
   for (const m of gp.combat.monsters.values()) m.dead = true;
   gp.combat.monsters.clear();
   (gp.combat as unknown as { cells: Map<unknown, unknown> }).cells.clear();

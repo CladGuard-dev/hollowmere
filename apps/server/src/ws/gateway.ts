@@ -186,8 +186,7 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
           return send({ t: 'pong', seq: packet.seq, serverTick: engine.tick });
         case 'move':
           if (!engine.queueMove(playerId, packet.to.x, packet.to.y, packet.run)) send({ t: 'error', code: 'cannot_move', message: "You can't reach that." });
-          gameplay.crucible?.moved(playerId);
-          gameplay.convoy?.moved(playerId);
+          gameplay.minigames.moved(playerId);
           return;
         case 'chat': {
           const me = engine.players.get(playerId);
@@ -196,10 +195,10 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
           if (!text) return;
           if (text.startsWith('/')) {
             const role = gameplay.data.get(me.id)?.role ?? (me.staff === 'admin' ? 'admin' : 'player');
-            if (gameplay.crucible?.command(me, role, text)) return;
-            // over the water there is no other command to give, and it must not be read out as chat
-            if (gameplay.crucible?.holds(me.id)) return send({ t: 'msg', text: 'That cannot be done from the Crucible.', kind: 'bad' });
-            if (gameplay.convoy?.holds(me.id)) return send({ t: 'msg', text: 'That cannot be done from the night road.', kind: 'bad' });
+            if (gameplay.minigames.command(me, role, text)) return;
+            // in a minigame there is no other command to give, and it must not be read out as chat
+            const game = gameplay.minigames.of(me.id);
+            if (game) return send({ t: 'msg', text: `That cannot be done from the ${game.name}.`, kind: 'bad' });
             if (gameplay.chatCommand(me, text)) return;
           }
           const no = moderation.chatRefusal(me.id, gameplay.data.get(me.id)?.role ?? 'player', text);
@@ -219,9 +218,9 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
         default: {
           const me = engine.players.get(playerId);
           if (!me) return;
-          // In the Crucible, or on the way there or back: nothing of the ordinary game may be reached.
-          if (gameplay.crucible?.holds(me.id)) return gameplay.crucible.act(me, packet);
-          if (gameplay.convoy?.holds(me.id)) return gameplay.convoy.act(me, packet);
+          // In a minigame, or on the way there or back: nothing of the ordinary game may be reached.
+          const game = gameplay.minigames.of(me.id);
+          if (game) return game.act(me, packet);
           // A trade, a fight or a spell aimed at a wanderer gets their answer, and goes no further.
           const aim = packet.t === 'attack' ? packet.npcId : 'target' in packet ? packet.target : undefined;
           if (aim !== undefined && isWandererId(aim)) return engine.ambient?.approach(me, aim, packet.t === 'attack' ? 'duel' : packet.t === 'trade' ? 'trade' : 'talk');

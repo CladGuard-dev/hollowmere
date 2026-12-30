@@ -73,11 +73,11 @@ try {
   const before = owns();
   await shot(p, '1_yard', 4000);
   await p.evaluate(() => globalThis.HOLLOWMERE_DEBUG.speak('hesk', 'Hollowmere'));
-  await p.waitForSelector('#cvy-camp.open [data-join]');
+  await p.waitForSelector('#cvy-camp.open button:has-text("Join the crew")');
   await shot(p, '2_camp_panel');
-  await p.click(`#cvy-camp [data-role="${ROLE}"]`);
-  await p.click('#cvy-camp [data-join]');
-  await p.click('#cvy-camp [data-start]');
+  if (ROLE !== 'warden') await p.click(`#cvy-camp .cru-row:has-text("${ROLE[0].toUpperCase()}${ROLE.slice(1)}") button`);
+  await p.click('#cvy-camp button:has-text("Join the crew")');
+  await p.click('#cvy-camp button:has-text("Set out now")');
   await p.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.convoy(), null, { timeout: 60_000 });
   await shot(p, '3_setting_out', 5000);
   // a plain player in the page: fights what comes, mends when the road is quiet, and walks with the wagon
@@ -116,9 +116,9 @@ try {
     await once('8_mending', s.mending, 500);
     await once('9_archers', s.wave >= 4 && close, 200);
     await once('10_captain', s.wave === 6 && close, 200);
-    // once, leave the wreckers to it, so that a wheel comes off for the pictures
-    if (s.wave === 2 && !taken.has('7_broken_wheel')) await p.evaluate(() => (globalThis.HOLD = true));
-    if (taken.has('7_broken_wheel') || s.wave > 2) await p.evaluate(() => (globalThis.HOLD = false));
+    // once, leave the wreckers to it for a moment, so that a wheel comes off for the pictures
+    const wreckers = await p.evaluate(() => !!globalThis.HOLLOWMERE_DEBUG.wild('convoy_wrecker'));
+    await p.evaluate((hold) => (globalThis.HOLD = hold), wreckers && !taken.has('7_broken_wheel') && s.cargo > 70);
     await sleep(500);
   }
   await p.waitForSelector('#cvy-end.open', { timeout: 60_000 });
