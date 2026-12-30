@@ -115,7 +115,9 @@ try {
   if (only.includes('patrol')) {
     const page = await enter('patrol');
     await look(page);
-    await sleep(5000);
+    // the patrol walks its ring: wait until it is close by
+    const near = await page.waitForFunction(() => { const D = globalThis.HOLLOWMERE_DEBUG, [x, y] = D.pos(); return D.mons().some((m) => /zealot/.test(m.k) && !m.dead && Math.max(Math.abs(m.x - x), Math.abs(m.y - y)) <= 5); }, null, { timeout: 100_000 }).then(() => true, () => false);
+    check(near, 'the Sanctum patrol walks past');
     await shot(page, 'patrol_1');
     await sleep(2500);
     await shot(page, 'patrol_2');
