@@ -3,15 +3,18 @@
 //  - the dark of the Deepwild, and the cold and damp of the wild, bite those who go unprepared;
 //  - wagons and ferries leave on the clock and carry whoever is waiting.
 // Town states live in memory: a restart simply quietens the towns.
-import type { ClientPacket, ServerPacket } from '@hollowmere/shared';
+import { TICK_MS, type ClientPacket, type ServerPacket } from '@hollowmere/shared';
 import type { GameData } from '@hollowmere/game-data';
 import { DIRS, EXPOSURE, EXPOSURE_COMBAT, LIGHTS, TRANSIT, WARM_GEAR, exposureAt, stopsFrom, untilDeparture, type Exposure, type TransitKind, type WorldObject } from '@hollowmere/world';
 import * as L from '../items/logic.js';
+import type { Monster } from './combat.js';
 import type { GameEngine, PlayerState } from './engine.js';
 import type { Gameplay, PlayerData } from './gameplay.js';
 
 /** A town's country reaches this far from its middle. */
 export const COUNTRY = 150;
+/** The raiders a ward alert brings out, and what helping to put one down is worth. */
+export const PATROL = { count: 3, hitpoints: 3, stagger: 0.25, thanks: 6 };
 export const RUSH = { gathers: 60, kills: 30, window: 20 * 60_000, rushFor: 30 * 60_000, alertFor: 20 * 60_000, rest: 20 * 60_000, order: 20, discount: 0.9, marks: 1.25 };
 const RUSH_NAME: Record<string, string> = { woodcutting: 'Timber rush', mining: 'Ore rush', fishing: 'Fish run' };
 /** Ticks between looks at who is cold or in the dark. */
@@ -19,7 +22,7 @@ const EVERY = 5;
 
 interface Town {
   gathers: { at: number; skill: string; item: string }[];
-  kills: number[];
+  kills: { at: number; kind: string; x: number; y: number }[];
   rush?: { name: string; item: string; until: number; delivered: Set<number> };
   rushRest: number;
   alertUntil: number;
@@ -110,19 +113,46 @@ export class Living {
   }
 
   /** Something was killed out in a town's country. Enough of it puts the watch on alert. */
-  killed(p: PlayerState) {
+  killed(p: PlayerState, m: Monster) {
     if (this.engine.world.settlementAt(p.x, p.y)) return;
     const name = this.townAt(p.x, p.y);
     if (!name) return;
     const t = this.town(name), now = this.now();
     if (now < t.alertRest || t.alertUntil > now) return;
-    t.kills = t.kills.filter((at) => now - at < RUSH.window);
-    t.kills.push(now);
+    t.kills = t.kills.filter((k) => now - k.at < RUSH.window);
+    t.kills.push({ at: now, kind: m.def.key.replace(/^(elder|patrol|mutant|champion|event)_/, ''), x: m.x, y: m.y });
     if (t.kills.length < RUSH.kills) return;
+    const raiders = t.kills;
     t.kills = [];
+    this.raid(raiders);
     t.alertUntil = now + RUSH.alertFor;
     t.alertRest = t.alertUntil + RUSH.rest;
-    this.shout(`Ward alert at ${name}: the watch is out, and Warden contracts finished in that country pay a quarter more marks for twenty minutes.`);
+    this.shout(`Ward alert at ${name}: armoured raiders are loose, and Warden contracts finished in that country pay a quarter more marks for twenty minutes.`);
+  }
+
+  /** Armoured ones of the kind most hunted there come looking, where they were hunted. */
+  private raid(kills: Town['kills']) {
+    const count = new Map<string, number>();
+    for (const k of kills) count.set(k.kind, (count.get(k.kind) ?? 0) + 1);
+    const base = [...count].sort((a, b) => b[1] - a[1]).map(([key]) => this.game.npcs.find((n) => n.key === key)).find((n) => n && !n.quest && !n.slam);
+    if (!base) return;
+    const spots = kills.filter((k) => k.kind === base.key).reverse();
+    let out = 0;
+    for (const s of spots) {
+      if (out >= PATROL.count) break;
+      const placed = this.gp.combat.place({
+        ...base, key: `patrol_${base.key}`, name: `Armoured ${base.name.toLowerCase()}`, combatLevel: Math.ceil(base.combatLevel * 1.25),
+        hitpoints: base.hitpoints * PATROL.hitpoints, attack: Math.round(base.attack * 1.2), defence: Math.round(base.defence * 1.3), maxHit: base.maxHit + 2,
+        drops: base.drops.map((e) => (e.item === 'coins' ? { ...e, min: e.min * 3, max: e.max * 3 } : e)),
+      }, s.x, s.y, Math.round(RUSH.alertFor / TICK_MS));
+      if (placed) out++;
+    }
+  }
+
+  /** Someone did their share against one of the raiders: the town pays them for it. */
+  helped(p: PlayerState, d: PlayerData, m: Monster) {
+    const town = this.townAt(m.x, m.y), coins = m.def.combatLevel * PATROL.thanks;
+    this.gp.bg(p, this.gp.trade_(p, d, (c) => L.addToInventory(this.game, c, 'coins', coins), () => this.gp.say(p, `${town ?? 'The watch'} thanks you: ${coins.toLocaleString('en-GB')} coins for your part against the raiders.`, 'good')));
   }
 
   /** Extra marks for a contract finished in a country on alert. */
@@ -177,6 +207,10 @@ export class Living {
 
   /* ----- the dark and the weather ----- */
 
+  /** Whether they carry a light: worn, or one that walks beside them. */
+  hasLight(p: PlayerState, d: PlayerData) {
+    return d.inv.equipment.some((s) => s && LIGHTS.has(s.item)) || !!this.gp.beasts?.lights(p.id);
+  }
   private readied(p: PlayerState, d: PlayerData, kind: Exposure) {
     const worn = d.inv.equipment.map((s) => s?.item).filter((k) => k !== undefined);
     if (kind === 'dark') return worn.some((k) => LIGHTS.has(k)) || !!this.gp.beasts?.lights(p.id);

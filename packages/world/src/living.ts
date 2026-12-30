@@ -13,6 +13,8 @@ export const HEARTH_REACH = 24;
 export const EXPOSURE = { aim: 0.9, gait: 1.5, notice: 2 };
 /** Worn things that give light enough to see by in the Deepwild. */
 export const LIGHTS: ReadonlySet<string> = new Set(['tallow_lantern', 'festival_lantern', 'wardstone_lamp', 'drowners_lamp', 'lanternjaw_lure', 'warrant_lantern', 'wickmans_lantern', 'gloomstone_lantern_torc', 'walking_hearth']);
+/** A hidden patch in the dark gives this many, is picked out in one go, and is this long in coming back. */
+export const HIDDEN = { yield: 2, respawnTicks: 1000 };
 /** Worn things that keep the cold and damp out by themselves. */
 export const WARM_GEAR: ReadonlySet<string> = new Set(['walking_hearth']);
 
