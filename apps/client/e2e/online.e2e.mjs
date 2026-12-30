@@ -90,7 +90,7 @@ try {
   console.log('✓ inspecting a player lists what they wear');
   // the badge and notices, driven as a zone packet would drive them (the line is a long walk north)
   await a.evaluate(() => globalThis.HOLLOWMERE_DEBUG.setZone(12));
-  await a.waitForFunction(() => { const el = document.getElementById('dwbadge'); return el.classList.contains('on') && el.textContent.includes('Deepwild 12') && /Lv 3-1\d/.test(el.textContent) && document.getElementById('dwnote').textContent.includes('THE DEEPWILD'); }, null, { timeout: 30_000 });
+  await a.waitForFunction(() => { const el = document.getElementById('dwbadge'); return el.classList.contains('on') && el.textContent.includes('Scrubland') && /Lv 3-1\d/.test(el.textContent) && document.getElementById('dwnote').textContent.includes('THE DEEPWILD'); }, null, { timeout: 30_000 });
   await a.evaluate(() => globalThis.HOLLOWMERE_DEBUG.setZone(0));
   await a.waitForFunction(() => !document.getElementById('dwbadge').classList.contains('on') && document.getElementById('dwnote').textContent === 'You are safe again', null, { timeout: 30_000 });
   console.log('✓ the Deepwild badge and notices follow the zone');
