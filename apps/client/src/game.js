@@ -1496,13 +1496,13 @@ function fireParts(){if(fireKit)return fireKit;
   const tongue=(r,h,bend)=>{const geo=new THREE.LatheGeometry([[.001,0],[.78,.1],[1,.26],[.66,.5],[.3,.74],[.001,1]].map(([x,y])=>new THREE.Vector2(x*r,y*h)),6),p=geo.attributes.position;
     for(let i=0;i<p.count;i++){const q=p.getY(i)/h;p.setX(i,p.getX(i)+bend*q*q)}return geo};
   const paint=(c,k,opacity,add)=>new THREE.MeshBasicMaterial({color:lin(c).multiplyScalar(k),transparent:true,opacity,blending:add?THREE.AdditiveBlending:THREE.NormalBlending,depthWrite:false,side:THREE.FrontSide});
-  const red=paint(0xa81c04,1,.72),orange=paint(0xf25c0a,1.05,.85),yellow=paint(0xffa81e,1.1,.9,true);
+  const red=paint(0xc02c04,1,.7),orange=paint(0xf25c0a,1.05,.85),yellow=paint(0xffa81e,1.1,.9,true);
   /* [shape, paint, x, z, lean] */
   const flames=[[tongue(.2,.72,.06),red,0,0,0],[tongue(.13,.56,-.05),orange,.02,.02,0],[tongue(.065,.34,.02),yellow,0,.05,0],
     [tongue(.11,.46,.09),red,.17,.04,-.22],[tongue(.07,.32,.05),orange,.16,.07,-.2],[tongue(.1,.4,-.09),red,-.17,-.02,.24],[tongue(.06,.28,-.05),orange,-.15,.04,.22],
     [tongue(.09,.36,.03),red,.03,-.18,0],[tongue(.08,.3,-.06),orange,-.04,.17,0]];
   return fireKit={flames,coal:[0xff4a08,0xc02a04,0xff8c14].map(c=>glow(c,1.1)),ember:Ic(.055,0),spark:Ic(.022,0),sparkPaint:glow(0xffa030,2.2),
-    pool:new THREE.PlaneGeometry(1,1),poolPaint:new THREE.MeshBasicMaterial({map:glowDot,color:lin(0xff5a10).multiplyScalar(1.1),transparent:true,opacity:.75,blending:THREE.AdditiveBlending,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2})}}
+    pool:new THREE.PlaneGeometry(1,1),poolPaint:new THREE.MeshBasicMaterial({map:glowDot,color:lin(0xff5a10).multiplyScalar(1.1),transparent:true,opacity:.55,blending:THREE.AdditiveBlending,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2})}}
 function hearthFire(g,u,n){const kit=fireParts(),s=1+.28*(Math.min(4,Math.max(1,n))-1),fg=new THREE.Group();
   const pool=addM(g,kit.pool,kit.poolPaint,0,.05,0);pool.rotation.x=-Math.PI/2;pool.scale.setScalar(2.2*s);
   for(let k=0;k<11;k++){const a=k*2.4,r=.04+(k%5)*.05;addM(g,kit.ember,kit.coal[k%3],Math.cos(a)*r*s,.07+(k%3)*.015,Math.sin(a)*r*s).scale.y=.6}
