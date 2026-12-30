@@ -188,18 +188,24 @@ export class Crucible implements Minigame {
       const price = owned ? 0 : s.marks;
       if (owned && item && this.gp.holds(d, item)) return this.gp.say(p, `You already carry the ${s.name}.`, 'bad');
       if ((d.counters.get('cru_marks') ?? 0) < price) return this.gp.say(p, `${s.name} costs ${s.marks} Crucible Marks.`, 'bad');
-      if (item) await this.gp.pay(p, d, (c) => {
+      if (item) {
+        await this.gp.pay(p, d, (c) => {
         const at = c.inventory.indexOf(null);
         if (at < 0) throw new L.ItemError('inventory_full', 'Your pack is full.');
         c.inventory[at] = { item, qty: 1 };
       }, 'cru_marks', -price);
-      else await this.gp.addCounter(d, 'cru_marks', -price);
-      if (s.kind === 'repair') await this.gp.addCounter(d, 'cru_repair', 1);
-      else if (!owned) await this.gp.addCounter(d, `cru_own:${id}`, 1);
+        d.counters.set('cru_marks', (d.counters.get('cru_marks') ?? 0) - price);
+      } else await this.count(d, 'cru_marks', -price);
+      if (s.kind === 'repair') await this.count(d, 'cru_repair', 1);
+      else if (!owned) await this.count(d, `cru_own:${id}`, 1);
       if (s.kind === 'emote') this.gp.sendEmotes(p, d);
       this.gp.say(p, `${s.name} is yours.`, 'good');
       this.sendCamp(p, d);
     });
+  }
+  /** Written down, and known at once: the price check and the panel read the copy in memory. */
+  private async count(d: PlayerData, key: string, n: number) {
+    d.counters.set(key, await this.gp.addCounter(d, key, n));
   }
   /** A repair token: puts the first worn piece you hold right. */
   private async mend(p: PlayerState, d: PlayerData) {
@@ -213,6 +219,7 @@ export class Crucible implements Minigame {
         if (!s) throw new L.ItemError('empty_slot', 'It is no longer there.');
         s.item = clean;
       }, 'cru_repair', -1);
+      d.counters.set('cru_repair', (d.counters.get('cru_repair') ?? 0) - 1);
       this.gp.say(p, `Your ${this.game.itemMap.get(clean)?.name.toLowerCase() ?? 'piece'} is as good as new.`, 'good');
       this.sendCamp(p, d);
     });
