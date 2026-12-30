@@ -10,6 +10,16 @@ All rules are the server's (`apps/server/src/engine/living.ts`); the figures the
   the most gathered item pays its full value, once a character.
 - Ward alert: 30 kills outside town in 20 minutes. Lasts 20 minutes. Contracts finished there pay 25% more marks.
 - Kept in memory: a restart quietens the towns. No migration.
+- Raiders: an alert puts up to 3 armoured creatures (`patrol_<kind>`, 3 times the health) of the kind most killed
+  where it was killed, for the length of the alert.
+- Shared credit (bosses and raiders): 10% of its health in damage, or 25% of its stance, earns an own loot roll and
+  contract credit. Against a raider it also earns the town's thanks: combat level x6 coins.
+- "Support" from the plan (healing others) does not exist in the game, so it is not counted.
+
+## Hidden patches
+- 36 patches of nightcap and wight's bane in the Deepwild, at least 20 tiles apart, seen and picked only with a
+  light (worn, or a scout-light companion). 2 herbs, then about 10 minutes to grow back. The level needed is the
+  herb's own.
 
 ## Dark, cold and damp
 - Only from combat level 30. Never any damage.
@@ -24,7 +34,6 @@ All rules are the server's (`apps/server/src/engine/living.ts`); the figures the
   A rider more than 4 tiles from the stop is left behind and pays nothing. Sentry borders apply.
 
 ## Not from the plan, on purpose
-- Hidden gathering nodes shown by a light: not built (it would add to the economy).
 - Drawbridges and sluices are how the existing quest shortcuts now look; no new crossings were cut into the map.
 
 ## Hearth company, wear and gilding (Phase 4)

@@ -686,6 +686,13 @@ for(let i=0;i<W*H;i++)if(tiles[i]!==oldTiles[i]||obj[i]!==oldObj[i]||reach[i]!==
     if(!at)throw new Error('No room for the wagon at '+home);
     keep(id(at[0],at[1]),{t:'transit',k:'wagon',home,face:Math.atan2(s.x-at[0],s.y-at[1])})}
   reach=flood(W,H,tiles,obj,START.x,START.y+2);
+  /* Hidden patches in the Deepwild's dark: there for anyone, seen and picked only by one carrying a light.
+     Laid without the dice, well apart, where every tile round is empty. */
+  const hidden=[];
+  for(let tr=0;tr<6000&&hidden.length<36;tr++){const x=4+Math.floor(hash(tr,7,91)*(W-8)),y=4+Math.floor(hash(tr,7,92)*(deepwildY-8));
+    if(!open(x,y)||DIRS8.some(([a,b])=>![0,3,6,8].includes(tl(x+a,y+b)))||hidden.some(([a,b])=>Math.max(Math.abs(a-x),Math.abs(b-y))<20))continue;
+    hidden.push([x,y]);keep(id(x,y),{t:'herb',k:hidden.length%2?'nightcap':'wightsbane',veiled:true})}
+  reach=flood(W,H,tiles,obj,START.x,START.y+2);
 }
 const regions=[...areas.map(a=>({kind:a.k,name:a.name,x:a.x,y:a.y})),...LABELS.map(([kind,x,y,name])=>({kind,name,x:X(x),y:Y(y)}))];
 const lw=Math.ceil(W/LAND_STEP),lh=Math.ceil(H/LAND_STEP),coarse=new Float32Array(lw*lh);
