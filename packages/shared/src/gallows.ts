@@ -8,11 +8,11 @@ export const GALLOWS_COUNTDOWN_MS = 3000;
 export const GALLOWS_LIMIT_S = 180;
 /** Medals by time, best first. Each earns a colour of hoof-fire for good: looks only. */
 export const GALLOWS_MEDALS = [
-  { rank: 3, name: 'Gallows Gold', ms: 58_000, trail: 'witchfire', colour: '#9a62ff' },
-  { rank: 2, name: 'Grave Silver', ms: 64_000, trail: 'gravelight', colour: '#3ad88a' },
-  { rank: 1, name: 'Cold Iron', ms: 75_000, trail: 'embers', colour: '#ff7a24' },
+  { rank: 3, name: 'Gallows Gold', ms: 58_000, trail: 'gold', colour: '#c8860a' },
+  { rank: 2, name: 'Grave Silver', ms: 64_000, trail: 'silver', colour: '#c9ced4' },
+  { rank: 1, name: 'Cold Iron', ms: 75_000, trail: 'iron', colour: '#6c829a' },
 ] as const;
-export type GallowsTrail = 'none' | 'embers' | 'gravelight' | 'witchfire';
+export type GallowsTrail = 'none' | 'iron' | 'silver' | 'gold';
 export const medalFor = (ms: number) => GALLOWS_MEDALS.find((m) => ms <= m.ms)?.rank ?? 0;
 /** The mount lent to those who own none. Everyone gallops at the same pace whatever they sit on. */
 export const GALLOWS_LOAN = 'fernwick_stag';

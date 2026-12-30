@@ -75,7 +75,7 @@ export const ClientPacket = z.discriminatedUnion('t', [
   /** The Solstice Fair: tap something at the fair, buy at its stall, use a festive item, throw a snowball. */
   z.object({ t: z.literal('fair'), seq, action: z.enum(['tap', 'buy', 'use', 'throw', 'lamp']), key: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40).optional(), target: id.optional() }),
   /** Gallows Run (server/src/gallows/). `n` is the ride's step, `r` the reins (-4 hard left to 4 hard right), `j` a leap. */
-  z.object({ t: z.literal('gal'), seq, a: z.enum(['open', 'start', 'rein', 'quit']), n: z.number().int().min(0).max(10_000).optional(), r: z.number().int().min(-4).max(4).optional(), j: z.boolean().optional(), trail: z.enum(['none', 'embers', 'gravelight', 'witchfire']).optional(), chase: z.enum(['best', 'mine', 'none']).optional() }),
+  z.object({ t: z.literal('gal'), seq, a: z.enum(['open', 'start', 'rein', 'quit']), n: z.number().int().min(0).max(10_000).optional(), r: z.number().int().min(-4).max(4).optional(), j: z.boolean().optional(), trail: z.enum(['none', 'iron', 'silver', 'gold']).optional(), chase: z.enum(['best', 'mine', 'none']).optional() }),
   /** The beasts (engine/beasts.ts). `id` is an owned beast, `target` a wild one, `slot` a pack or saddlebag slot. */
   z.object({ t: z.literal('beast'), seq, act: z.enum(['open', 'throw', 'mount', 'dismount', 'summon', 'dismiss', 'ride', 'box', 'unbox', 'release', 'saddle', 'unsaddle', 'stow', 'take', 'fetch']), id: z.number().int().min(1).max(1_000_000).optional(), target: id.optional(), slot: z.number().int().min(0).max(27).optional() }),
   /** A Warden Master or the Bounty Ledger. */
@@ -313,8 +313,8 @@ export const ServerPacket = z.discriminatedUnion('t', [
   /** Gallows Run: the Steward's board, the start of a ride, where the server has it, and how it ended. */
   z.object({ t: z.literal('galcamp'), open: z.boolean().optional(), week: z.string(), medal: z.number().int(), mount: z.string(), own: z.boolean(), riding: z.number().int(),
     board: z.array(z.object({ name: z.string(), ms: z.number().int(), medal: z.number().int(), you: z.boolean() })), mine: z.object({ ms: z.number().int(), rank: z.number().int() }).nullable() }),
-  z.object({ t: z.literal('galgo'), countdown: z.number().int(), mount: z.string(), trail: z.enum(['none', 'embers', 'gravelight', 'witchfire']),
-    ghost: z.object({ name: z.string(), ms: z.number().int(), mount: z.string(), trail: z.enum(['none', 'embers', 'gravelight', 'witchfire']), reins: z.array(z.tuple([z.number(), z.number(), z.union([z.literal(0), z.literal(1)])])) }).nullable() }),
+  z.object({ t: z.literal('galgo'), countdown: z.number().int(), mount: z.string(), trail: z.enum(['none', 'iron', 'silver', 'gold']),
+    ghost: z.object({ name: z.string(), ms: z.number().int(), mount: z.string(), trail: z.enum(['none', 'iron', 'silver', 'gold']), reins: z.array(z.tuple([z.number(), z.number(), z.union([z.literal(0), z.literal(1)])])) }).nullable() }),
   z.object({ t: z.literal('galsync'), ride: galRide }),
   z.object({ t: z.literal('galoff') }),
   z.object({ t: z.literal('galend'), how: z.enum(['finish', 'quit', 'timeout']), ms: z.number().int(), best: z.number().int(), rank: z.number().int(), medal: z.number().int(), newBest: z.boolean(), newMedal: z.boolean(), falls: z.number().int(), leaps: z.number().int(), ride: galRide }),

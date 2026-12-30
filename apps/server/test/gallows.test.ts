@@ -61,7 +61,7 @@ async function spawn() {
 type Who = Awaited<ReturnType<typeof spawn>>;
 const d = (w: Who) => gp.data.get(w.p.id)!;
 const settle = async () => { for (let i = 0; i < 20; i++) { await gp.idle(); await new Promise((r) => setTimeout(r, 15)); } };
-const start = async (w: Who, trail: 'none' | 'witchfire' = 'none') => {
+const start = async (w: Who, trail: 'none' | 'gold' = 'none') => {
   gal.handle(w.p, d(w), { t: 'gal', seq: 1, a: 'start', trail });
   await settle();
 };
@@ -137,7 +137,7 @@ describe('a ride', () => {
     expect(replay(row.reins, 4000).ms).toBe(ms);
     // and whoever rides next chases it
     const other = await spawn();
-    await start(other, 'witchfire');
+    await start(other, 'gold');
     expect(other.last('galgo')).toMatchObject({ trail: 'none', ghost: { name: w.name, ms } });
   });
   it('cannot be hurried: reins dated ahead of the clock count only from now', async () => {
