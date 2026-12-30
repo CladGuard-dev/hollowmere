@@ -1489,25 +1489,32 @@ function windify(mat,amp,start){mat.onBeforeCompile=s=>{s.uniforms.uTime=U.uTime
   transformed.z+=cos(uTime*1.2+wq.x*.3+wq.z*.6)*${(amp*.6).toFixed(4)}*hg*hg;`)}}
 const shade=(o,cast=true)=>{o.traverse(c=>{if(c.isMesh){c.castShadow=cast;c.receiveShadow=true}});return o};
 const addM=(g,geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);g.add(m);return m};
-/* A player's fire: tongues of flame over an ember bed, light thrown on the ground and sparks going up.
+/* A player's fire: soft flames over crossed logs and an ember bed, light thrown on the ground and sparks going up.
    It stands a step taller for each person who has fed it (n, 1 to 4). Shapes and paints are made once. */
 let fireKit=null;
+/* one tongue of flame, painted: hot in the middle low down, redder and thinner towards the edges and the tip */
+function flameSkin(stops){const c=document.createElement('canvas');c.width=64;c.height=128;const x=c.getContext('2d'),img=x.createImageData(64,128),
+    ease=(a,b,v)=>{const t=Math.min(1,Math.max(0,(v-a)/(b-a)));return t*t*(3-2*t)};
+  for(let j=0;j<128;j++)for(let i=0;i<64;i++){const up=1-j/127,sway=Math.sin(up*7)*.13*up,
+      wide=Math.pow(Math.max(0,1-up),.75)*ease(0,.2,up)*.92+.02,d=Math.abs((i-31.5)/32-sway)/wide,
+      heat=Math.max(0,1-Math.hypot(d*.85,(up-.2)*1.35)),o=(j*64+i)*4,q=heat*(stops.length-1),k=Math.min(stops.length-2,Math.floor(q)),f=q-k;
+    for(let n=0;n<3;n++)img.data[o+n]=stops[k][n]+(stops[k+1][n]-stops[k][n])*f;
+    img.data[o+3]=255*(1-ease(.25,1,d))*ease(0,.08,up)*(1-ease(.72,1,up))}
+  x.putImageData(img,0,0);const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;return t}
 function fireParts(){if(fireKit)return fireKit;
-  const tongue=(r,h,bend)=>{const geo=new THREE.LatheGeometry([[.001,0],[.78,.1],[1,.26],[.66,.5],[.3,.74],[.001,1]].map(([x,y])=>new THREE.Vector2(x*r,y*h)),6),p=geo.attributes.position;
-    for(let i=0;i<p.count;i++){const q=p.getY(i)/h;p.setX(i,p.getX(i)+bend*q*q)}return geo};
-  const paint=(c,k,opacity,add)=>new THREE.MeshBasicMaterial({color:lin(c).multiplyScalar(k),transparent:true,opacity,blending:add?THREE.AdditiveBlending:THREE.NormalBlending,depthWrite:false,side:THREE.FrontSide});
-  const red=paint(0xc02c04,1,.7),orange=paint(0xf25c0a,1.05,.85),yellow=paint(0xffa81e,1.1,.9,true);
-  /* [shape, paint, x, z, lean] */
-  const flames=[[tongue(.2,.72,.06),red,0,0,0],[tongue(.13,.56,-.05),orange,.02,.02,0],[tongue(.065,.34,.02),yellow,0,.05,0],
-    [tongue(.11,.46,.09),red,.17,.04,-.22],[tongue(.07,.32,.05),orange,.16,.07,-.2],[tongue(.1,.4,-.09),red,-.17,-.02,.24],[tongue(.06,.28,-.05),orange,-.15,.04,.22],
-    [tongue(.09,.36,.03),red,.03,-.18,0],[tongue(.08,.3,-.06),orange,-.04,.17,0]];
+  const paint=(stops,opacity,add)=>new THREE.SpriteMaterial({map:flameSkin(stops),transparent:true,opacity,depthWrite:false,toneMapped:false,blending:add?THREE.AdditiveBlending:THREE.NormalBlending});
+  const outer=paint([[120,14,0],[214,52,2],[255,112,8],[255,168,30]],.8),mid=paint([[235,70,0],[255,128,8],[255,186,40],[255,222,90]],.85),core=paint([[255,110,10],[255,170,40],[255,214,100],[255,240,180]],.75,true);
+  /* [paint, x, z, width, height] */
+  const flames=[[outer,0,0,.64,1.12],[outer,-.16,.03,.34,.66],[outer,.17,-.02,.36,.74],[outer,.03,-.14,.32,.6],[mid,-.04,.06,.4,.8],[mid,.09,.09,.26,.54],[core,0,.11,.26,.52]];
   return fireKit={flames,coal:[0xff4a08,0xc02a04,0xff8c14].map(c=>glow(c,1.1)),ember:Ic(.055,0),spark:Ic(.022,0),sparkPaint:glow(0xffa030,2.2),
+    log:Cy(.04,.058,.46,6),bark:new THREE.MeshStandardMaterial({color:lin(0x3c2414),roughness:.95,emissive:lin(0x180802)}),char:new THREE.MeshStandardMaterial({color:lin(0x24160c),roughness:.9,emissive:lin(0x2a0e02)}),
     pool:new THREE.PlaneGeometry(1,1),poolPaint:new THREE.MeshBasicMaterial({map:glowDot,color:lin(0xff5a10).multiplyScalar(1.1),transparent:true,opacity:.55,blending:THREE.AdditiveBlending,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2})}}
-function hearthFire(g,u,n){const kit=fireParts(),s=1+.28*(Math.min(4,Math.max(1,n))-1),fg=new THREE.Group();
+function hearthFire(g,u,n){const kit=fireParts(),s=1+.28*(Math.min(4,Math.max(1,n))-1);
   const pool=addM(g,kit.pool,kit.poolPaint,0,.05,0);pool.rotation.x=-Math.PI/2;pool.scale.setScalar(2.2*s);
+  /* logs leant into one another, more of them on a bigger fire */
+  for(let k=0,logs=3+Math.min(4,n);k<logs;k++){const a=k/logs*Math.PI*2+.4,m=addM(g,kit.log,k%2?kit.char:kit.bark,Math.cos(a)*.2*s,.09*s,Math.sin(a)*.2*s);m.rotation.set(0,-a,1.33,'YXZ');m.scale.setScalar(s)}
   for(let k=0;k<11;k++){const a=k*2.4,r=.04+(k%5)*.05;addM(g,kit.ember,kit.coal[k%3],Math.cos(a)*r*s,.07+(k%3)*.015,Math.sin(a)*r*s).scale.y=.6}
-  fg.position.y=.1;fg.scale.set(s,s,s);g.add(fg);
-  u.fl=kit.flames.map(([geo,mat,x,z,lean])=>{const m=addM(fg,geo,mat,x,0,z);m.rotation.z=lean;return m});
+  u.fl=[];u.flames=kit.flames.map(([mat,x,z,w,h])=>{const sp=new THREE.Sprite(mat);sp.center.set(.5,.06);sp.position.set(x*s,.1,z*s);sp.scale.set(w*s,h*s,1);sp.raycast=()=>{};g.add(sp);return[sp,w*s,h*s,x*s]});
   u.rise=Array.from({length:4+2*Math.min(4,n)},()=>addM(g,kit.spark,kit.sparkPaint,0,0,0));u.anim=1;u.fire=1;u.big=s}
 /* ---------- never lose sight of your own character ----------
    Anything built from these materials that stands between the camera and the player, above knee
@@ -2723,6 +2730,7 @@ function frame(now){
     if(u.rings){u.rings.forEach((rg,k)=>{const p=(now/1400+k/3)%1;rg.scale.setScalar(.5+p*2.2);rg.material.opacity=.45*(1-p)});const j=(now/1600+g.position.x)%1;u.fish.position.set(Math.sin(g.position.z)*.2,j<.25?Math.sin(j*4*Math.PI)*.25:-.2,0);u.fish.rotation.x=j*6}
     if(u.ride)living.animate(u,now);
     if(u.fl)u.fl.forEach((f,k)=>f.scale.set(1+Math.sin(now/70+k)*.1,.8+Math.sin(now/90+k*2)*.25+Math.random()*.08,1+Math.cos(now/80+k)*.1));
+    if(u.flames)u.flames.forEach(([sp,w,h,x],k)=>{const t=now/1000+g.position.x+k*1.7;sp.scale.set(w*(1+Math.sin(t*9)*.07),h*(1+Math.sin(t*13+k)*.12+Math.sin(t*23)*.05),1);sp.position.x=x+Math.sin(t*7)*.025});
     if(u.rise)u.rise.forEach((m,k)=>{const q=(now/1500+k/u.rise.length+g.position.x*.13)%1;m.position.set(Math.sin(k*2.4+q*4)*.2*u.big,.35+q*1.5*u.big,Math.cos(k*1.7+q*3)*.2*u.big);m.scale.setScalar(1-q)});
     if(u.glow)u.glow.material.color.copy(lin(0xff6a1a)).multiplyScalar(4+Math.sin(now/160)*.8+Math.random()*.4);
     if(u.fig){const f=u.fig,s=Math.sin(now/900+g.position.x);f.head.rotation.y=Math.sin(now/2300+g.position.z)*.35;f.arms[0].sh.rotation.x=s*.05;f.arms[1].sh.rotation.x=-s*.05;f.torso.scale.y=1+Math.sin(now/650+g.position.z)*.012}
