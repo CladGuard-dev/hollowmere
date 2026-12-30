@@ -199,6 +199,8 @@ export const NET = {
   wanderer(target: number) { send({ t: 'wanderer', seq: ++seq, target }); },
   /** Marshal Cael's camp, and what is done over the water. */
   crucible(a: Extract<ClientPacket, { t: 'cru' }>['a'], opts: { arg?: string; n?: number } = {}) { send({ t: 'cru', seq: ++seq, a, ...opts }); },
+  /** The Forge War: the muster, and what is done on its island. */
+  forge(a: Extract<ClientPacket, { t: 'fw' }>['a'], opts: { arg?: string; n?: number } = {}) { send({ t: 'fw', seq: ++seq, a, ...opts }); },
   attack(npcId: number) { send({ t: 'attack', seq: ++seq, npcId }); },
   deepwild(set: { grip?: boolean; oath?: boolean }) { send({ t: 'dwset', seq: ++seq, ...set }); },
   special() { send({ t: 'special', seq: ++seq }); },

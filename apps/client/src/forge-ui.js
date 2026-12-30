@@ -67,7 +67,7 @@ export function createForgeUI({ THREE, scene, net, view, esc, groundY, me, where
   sure.querySelector('[data-no]').onclick = () => sure.classList.remove('open');
   sure.querySelector('[data-yes]').onclick = () => { sure.classList.remove('open'); net.forge('forfeit'); };
 
-  let state = null, campState = null, barKey = '', shoutT = 0;
+  let state = null, campState = null, barKey = '', shoutT = 0, gear = null;
   const piles = new Set(), spent = new Map();
 
   /* ----- the muster ----- */
@@ -591,6 +591,7 @@ export function createForgeUI({ THREE, scene, net, view, esc, groundY, me, where
   function leave() {
     if (!state) return;
     state = null;
+    gear = null;
     barKey = '';
     watch = null;
     document.body.classList.remove('fw');
@@ -627,6 +628,8 @@ export function createForgeUI({ THREE, scene, net, view, esc, groundY, me, where
   return {
     get on() { return !!state; },
     get state() { return state; },
+    /** What the server has dressed you in over there. */
+    get gear() { return state ? gear : null; },
     thing,
     frame,
     /** Where the camera should look instead of at you, while a shot is in the air or a gate is falling. */
@@ -666,7 +669,12 @@ export function createForgeUI({ THREE, scene, net, view, esc, groundY, me, where
     foe(id) {
       return !!state?.crews.some(([who, side]) => who === id && side !== state.side);
     },
-    packet(p, width) {
+    packet(p, myId, width) {
+      // the server's colours arrive just before the first word of the race
+      if (p.t === 'gear' && p.id === myId) {
+        gear = p.eq;
+        return false;
+      }
       if (p.t === 'fwcamp') {
         campState = p;
         if (p.open) camp.classList.add('open');
