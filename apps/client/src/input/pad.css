@@ -1,0 +1,119 @@
+/* The controller's own furniture: dark wood, brass and ember, as in John's picture. Shown only while a pad is in hand. */
+.pg{display:inline-grid;place-items:center;flex:none;width:26px;height:26px;border-radius:50%;box-sizing:border-box;vertical-align:middle;background:radial-gradient(circle at 38% 30%,#4a4038,#1c1512 72%);border:1.5px solid #8a6a34;box-shadow:0 0 0 1.5px #0a0604,inset 0 1px 1px #ffe2a040;font:800 14px/1 Manrope,system-ui,sans-serif;color:#e8dcc0;text-shadow:0 1px 2px #000;letter-spacing:0}
+.pg.wide{width:auto;min-width:32px;height:23px;padding:0 6px;border-radius:8px 8px 5px 5px;font-size:11.5px;background:linear-gradient(#4a4038,#1c1512)}
+.pg.a{color:#7ac04a}.pg.b{color:#e0584a}.pg.x{color:#5aa8ea}.pg.y{color:#eebc3a}
+.pg svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}
+.pad-wood{background:linear-gradient(#0000 0 0),repeating-linear-gradient(92deg,#2c1c11 0 3px,#33200f 3px 7px,#27170d 7px 10px,#2f1d12 10px 15px);border:2px solid #8a6a34;box-shadow:0 0 0 2px #0c0704,inset 0 0 0 1px #0009,inset 0 0 26px #000b,0 10px 34px #000c}
+.pad-cap{position:absolute;width:20px;height:20px;border:solid #c49a45;pointer-events:none;filter:drop-shadow(0 1px 1px #000)}
+.pad-cap:nth-of-type(1){left:-3px;top:-3px;border-width:5px 0 0 5px}.pad-cap:nth-of-type(2){right:-3px;top:-3px;border-width:5px 5px 0 0}
+.pad-cap:nth-of-type(3){left:-3px;bottom:-3px;border-width:0 0 5px 5px}.pad-cap:nth-of-type(4){right:-3px;bottom:-3px;border-width:0 5px 5px 0}
+#pad{position:absolute;inset:0;z-index:5;pointer-events:none;overflow:hidden;font:600 13px/1.3 Manrope,system-ui,sans-serif;color:#f1e6cc}
+#pad>*{position:absolute}
+#pad [hidden]{display:none!important}
+#pad-prompt{left:0;top:0;display:flex;align-items:center;gap:7px;padding:4px 11px 4px 5px;border-radius:18px;background:#140c08e8;border:1px solid #8a6a34;box-shadow:0 2px 10px #000a;white-space:nowrap;font-weight:700}
+#pad-bar{left:0;right:0;bottom:8px;margin:0 auto;width:fit-content;display:flex;flex-wrap:wrap;justify-content:center;gap:4px 10px;max-width:calc(100% - 16px);padding:5px 10px;border-radius:8px;font-size:12px;font-weight:700}
+#pad-bar span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+body[data-input=GAMEPAD] #quickbar{display:none!important}
+body[data-input=GAMEPAD] #chat{margin-bottom:var(--padbar,44px)}
+#pad-plate{left:0;top:0;min-width:178px;padding:3px 8px 6px;border-radius:8px;background:#0a0604a8;text-align:center;text-shadow:0 1px 3px #000,0 0 6px #000}
+#pad-plate small{display:block;font:700 11px/1.3 Cinzel,Georgia,serif;letter-spacing:.09em;color:#e39b38}
+#pad-plate b{display:block;font:700 15px/1.25 Cinzel,Georgia,serif;color:#f6dca0;white-space:nowrap}
+#pad-plate b em{font:700 12px Manrope,system-ui,sans-serif;color:#cbb893}
+.pad-meter{position:relative;height:8px;margin:3px auto 0;width:178px;border-radius:4px;background:#0c0705;border:1px solid #9a7638;overflow:hidden;box-shadow:0 0 0 1px #000}
+.pad-meter i{position:absolute;inset:0 auto 0 0;background:linear-gradient(#d84a38,#8a1e14)}
+.pad-meter.st{height:6px}.pad-meter.st i{background:linear-gradient(90deg,#a03a18,#e39b38 70%,#ffd27a)}
+#pad-plate .st-t{font-size:11px;font-weight:800;color:#f0b85a;letter-spacing:.03em}
+#pad-plate.broken .st-t{color:#ffe08a}
+#pad-hold{left:0;top:0;width:132px;height:132px;margin:-66px 0 0 -66px;z-index:2}
+body>#pad-hold{position:fixed;z-index:90;pointer-events:none}
+#pad-hold svg{position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(0 0 7px #ff8a1a99)}
+#pad-hold .in{position:absolute;inset:22px;border-radius:50%;display:grid;place-content:center;justify-items:center;gap:2px;background:radial-gradient(circle at 45% 35%,#3c2a1c,#150c07 75%);border:2px solid #8a6a34;box-shadow:0 0 0 2px #0a0604,0 4px 16px #000}
+#pad-hold b{font:700 13px/1.1 Cinzel,Georgia,serif;color:#e8c98a;letter-spacing:.05em}
+.pad-say{font:600 11px/1.2 Manrope,system-ui,sans-serif;color:#d8c8a8}
+#pad-wheel{left:50%;top:47%;width:min(330px,74vmin);aspect-ratio:1;transform:translate(-50%,-50%)}
+/* what lies round an open wheel stands back, so that its words are read against the world alone */
+body.pad-wheeling #view>:not(canvas,#pad,#orbs,#compass,#cru-top){opacity:0;pointer-events:none}
+/* a small screen has no room for these and the wheel, or the four quick choices, at once */
+@media(max-width:820px),(max-height:520px){
+  body.pad-wheeling #view>:is(#orbs,#compass){opacity:0}
+  body.pad-fours :is(#chat,#emoteslots,#emotebtn,#pad-bar){opacity:0;pointer-events:none}
+  body[data-input=GAMEPAD] :is(#emotebtn,#emoteslots){margin-bottom:var(--padbar,44px)}
+  #pad.small #pad-four{bottom:22px}
+  #pad-satchel .grid{min-height:0}
+  #pad-satchel .say{flex:none}
+}
+@media(max-height:520px){
+  #pad-satchel .bx{padding:8px 16px}
+  #pad-satchel h2{font-size:18px}
+  #pad-satchel nav{margin:5px 0 6px}
+  #pad-satchel .say{margin:6px 0 5px}
+}
+#pad-wheel::before{content:'';position:absolute;inset:-42%;background:radial-gradient(closest-side,#0a0604d8 52%,#0000);z-index:-1}
+#pad-wheel>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#pad-wheel .sl{fill:#24170ef2;stroke:#8f6c33;stroke-width:4}
+#pad-wheel .sl.off{fill:#17100bf0;stroke:#5a4526}
+#pad-wheel .sl.on{fill:#6a3c10f5;stroke:#ffbe55;stroke-width:6;filter:drop-shadow(0 0 9px #ff9a2a)}
+#pad-wheel .rim{fill:none;stroke:#5c431f;stroke-width:3}
+#pad-wheel .stud{fill:#c49a45;stroke:#1a0f08;stroke-width:2}
+#pad-wheel .hub{fill:#1b110bf8;stroke:#a87f3c;stroke-width:5}
+#pad-wheel .ic{position:absolute;width:15%;height:15%;transform:translate(-50%,-50%);display:grid;place-items:center;color:#e8c98a}
+#pad-wheel .ic img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 2px 2px #000)}
+#pad-wheel .ic svg{width:88%;height:88%;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;filter:drop-shadow(0 1px 2px #000)}
+#pad-wheel .ic.off{opacity:.34}
+#pad-wheel .hubt{position:absolute;inset:32%;display:grid;place-content:center;justify-items:center;gap:3px;text-align:center;font:700 12px/1.2 Cinzel,Georgia,serif;color:#e8c98a}
+#pad-wheel .hubt small{font:700 11px/1.25 Manrope,system-ui,sans-serif;color:#fff3d8}
+#pad-wheel .lb{position:absolute;white-space:nowrap;text-shadow:0 1px 3px #000,0 0 8px #000;font-size:13px;line-height:1.3}
+#pad-wheel .lb b{display:block;color:#eab95e;font-weight:800}
+#pad-wheel .lb.off{opacity:.5}
+#pad.small #pad-wheel .lb{display:none}
+#pad-four{right:14px;bottom:60px;width:300px;height:150px}
+#pad-four div{position:absolute;display:flex;align-items:center;gap:6px;font-weight:700;font-size:12.5px;white-space:nowrap;text-shadow:0 1px 3px #000}
+#pad-four img{width:26px;height:26px;object-fit:contain}
+#pad-four .off{opacity:.45}
+#pad-four .b :is(.pg,img){flex:none}
+#pad-four .y{left:50%;top:0;transform:translateX(-50%)}#pad-four .a{left:50%;bottom:0;transform:translateX(-50%)}
+#pad-four .x{right:calc(50% + 26px);top:58px;flex-direction:row-reverse}#pad-four .b{left:calc(50% + 26px);top:58px;max-width:124px;white-space:normal;line-height:1.15}
+#pad-four h4{position:absolute;left:0;right:0;top:-24px;margin:0;text-align:center;font:700 12.5px Cinzel,Georgia,serif;color:#e8c98a;text-shadow:0 1px 3px #000}
+#pad-toast{left:50%;top:21%;transform:translateX(-50%);padding:5px 14px;border-radius:7px;font:700 14px Cinzel,Georgia,serif;color:#f0cf8e;background:#140a06e0;border:1px solid #8a6a34;transition:opacity .25s;text-align:center;max-width:86%}
+#pad-card{left:50%;top:47%;transform:translate(-50%,-50%);width:min(330px,calc(100% - 24px));padding:14px 18px 12px;border-radius:9px}
+#pad-card h3{margin:0 0 8px;text-align:center;font:700 18px/1.2 Cinzel,Georgia,serif;color:#eec67c}
+#pad-card dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0}
+#pad-card dt{color:#c9a868}#pad-card dd{margin:0;text-align:right;font-weight:800}
+#pad-card canvas{display:block;width:min(270px,100%);margin:0 auto 8px;border-radius:50%;border:2px solid #8a6a34;background:#120c0a}
+#pad-card .foot{display:flex;justify-content:center;gap:6px;margin-top:9px;font-weight:700}
+#pad-satchel{position:fixed;inset:0;z-index:5;display:grid;place-items:center;background:#000000b0;font:600 13px/1.35 Manrope,system-ui,sans-serif;color:#f1e6cc}
+#pad-satchel[hidden]{display:none}
+#pad-satchel .bx{position:relative;width:min(700px,calc(100vw - 20px));max-height:calc(100dvh - 20px);display:flex;flex-direction:column;padding:14px 18px 12px;border-radius:8px;box-sizing:border-box}
+#pad-satchel h2{margin:0;text-align:center;font:700 23px/1.2 Cinzel,Georgia,serif;color:#eec67c;text-shadow:0 2px 3px #000}
+#pad-satchel nav{display:flex;align-items:center;justify-content:center;gap:5px;margin:9px 0 10px;flex-wrap:wrap}
+#pad-satchel nav span{padding:5px 11px;border-radius:6px;border:1px solid #6a4e26;background:#1a110b;color:#c9b48c;font-weight:800;font-size:12.5px}
+#pad-satchel nav span.on{background:#5a3410;border-color:#ffbe55;color:#ffe9b8;box-shadow:0 0 10px #ff9a2a55}
+#pad-satchel .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:7px;overflow:auto;min-height:172px;align-content:start;padding:3px}
+#pad-satchel .grid button{position:relative;height:78px;padding:3px;border-radius:7px;background:#150d08;border:1px solid #6a4e26;color:#cdb98f;font:700 10.5px/1.15 Manrope,system-ui,sans-serif}
+#pad-satchel .grid button img{display:block;width:40px;height:40px;margin:0 auto 3px;object-fit:contain}
+#pad-satchel .grid button svg{display:block;width:36px;height:36px;margin:2px auto 5px;fill:none;stroke:#b08a4a;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+#pad-satchel .grid button b{position:absolute;right:4px;top:2px;color:#ffe9b0;font-size:11px;text-shadow:0 1px 2px #000}
+#pad-satchel .grid button u{position:absolute;left:3px;top:3px;text-decoration:none;color:#eab95e;font-size:12px}
+#pad-satchel .grid button.none{opacity:.45}
+#pad-satchel .say{min-height:38px;margin:9px 0 6px;padding:6px 10px;border-radius:6px;background:#0d0805cc;border:1px solid #4a3518}
+#pad-satchel .say b{color:#eab95e}
+#pad-satchel .keys{display:flex;flex-wrap:wrap;justify-content:center;gap:5px 14px;font-weight:700}
+#pad-satchel .keys span{display:inline-flex;align-items:center;gap:5px}
+body[data-input=GAMEPAD] .pad-on{outline:3px solid #ffbe55!important;outline-offset:1px;box-shadow:0 0 14px #ff9a2a99!important}
+/* the button (or key) worn by the controls that have one, whichever was last used */
+#specbtn,#bride,#bthrow{overflow:visible}
+body[data-input=GAMEPAD][data-ctx=COMBAT_DEEPWILD] #specbtn::after{content:'X';color:#5aa8ea}
+body[data-input=GAMEPAD][data-ctx=WORLD] #bride::after{content:'Y';color:#eebc3a}
+body[data-input=KEYBOARD_MOUSE] #specbtn::after{content:'Q'}
+body[data-input=KEYBOARD_MOUSE] #bride::after{content:'R'}
+:is(#specbtn,#bride)::after{position:absolute;right:-7px;top:-9px;width:21px;height:21px;border-radius:50%;background:#1c1512;border:1.5px solid #8a6a34;font:800 12px/18px Manrope,system-ui,sans-serif;text-align:center;color:#e8dcc0;box-sizing:border-box;z-index:2}
+body[data-input=KEYBOARD_MOUSE] :is(#specbtn,#bride)::after{border-radius:5px}
+/* Settings: the controller's section */
+.padset{margin:12px 0;padding:10px 12px;border:1px solid #7a5a24;border-radius:8px;background:#1d140daa}
+.padset h3{margin:0 0 4px;color:#eec67c}
+.padset .vol{margin:3px 0}
+.padset table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px}
+.padset td,.padset th{padding:4px 5px;border-top:1px solid #4a351866;text-align:left;vertical-align:top}
+.padset th{color:#eab95e}
+@media(max-width:820px){#pad-bar{font-size:11.5px;gap:3px 9px;padding:4px 8px}.pg{width:23px;height:23px;font-size:12.5px}}
+@media(prefers-reduced-motion:reduce){#pad-toast{transition:none}}

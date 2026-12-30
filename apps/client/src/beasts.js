@@ -36,7 +36,7 @@ export function makeBeasts(host) {
   const foot = () => hud.style.setProperty('--beast-foot', `${host.view.clientHeight - chat.offsetTop + 8}px`);
   if (chat) { const watch = new ResizeObserver(foot); watch.observe(host.view); watch.observe(chat); }
   const throwBtn = hud.querySelector('#bthrow'), rideBtn = hud.querySelector('#bride');
-  rideBtn.onclick = () => host.send('ride');
+  rideBtn.onclick = () => host.ride();
   throwBtn.onclick = () => { const t = Number(throwBtn.dataset.sid); if (t) host.send('throw', { target: t }); };
 
   const owned = (id) => { const b = mine?.list.find((x) => x[0] === id); return b ? SPECIES_BY_ID.get(b[1]) : null; };
@@ -327,5 +327,6 @@ export function makeBeasts(host) {
     mounted: (id) => !!steeds.get(id)?.mount,
     saddle: () => mine?.saddle ?? null,
     state: () => mine,
+    portrait: (key) => { const s = SPECIES_BY_ID.get(key); return s ? face(s) : ''; },
   };
 }

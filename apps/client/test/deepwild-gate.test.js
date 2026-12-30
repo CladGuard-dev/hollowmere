@@ -47,3 +47,16 @@ test('"Don\'t warn me again" is remembered', () => {
   assert.equal(next.armed(), false);
   assert.equal(next.clip(north(52, 45), W, 52, false), null);
 });
+
+test('with a controller in hand every crossing is asked about, even with the warning silenced, once for each trip', () => {
+  let pad = true;
+  const g = makeGate({ deepwildY: LINE, store: store(true), strict: () => pad });
+  assert.ok(g.clip(north(52, 45), W, 52, false));
+  g.answer(true, false);
+  assert.equal(g.clip(north(52, 45), W, 52, false), null);
+  g.left();
+  assert.ok(g.clip(north(52, 45), W, 52, false));
+  assert.equal(g.clip(north(52, 45), W, 52, true), null); // never in the way of a fight
+  pad = false;
+  assert.equal(g.clip(north(52, 45), W, 52, false), null);
+});
