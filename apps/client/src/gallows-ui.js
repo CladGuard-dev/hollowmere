@@ -82,7 +82,7 @@ export function createGallowsUI({ THREE, scene, net, view, esc, groundY, creatur
     const mount = SPECIES_BY_ID.get(c.mount)?.name ?? 'mount';
     showCamp(camp, {
       name: 'Gallows Run',
-      sub: [`${esc(GALLOWS_NPC.name)}, ${esc(GALLOWS_NPC.title)}`],
+      sub: ['MINIGAME', `${esc(GALLOWS_NPC.name)}, ${esc(GALLOWS_NPC.title)}`],
       say: 'Once round the moor. Leap the hurdles, mind the stones, and keep out of the bog. There are two short ways, if your nerve holds.',
       note: `<b>This week's best</b>${lines || '<span class="gal-line">Nobody has finished this week. Be the first.</span>'}<span class="gal-line"><span>${mine}</span></span>`,
       under: `${c.own ? `You ride your own ${mount}.` : `You have none saddled, so you borrow a ${mount}.`} Every mount gallops alike here.`,
@@ -168,11 +168,32 @@ export function createGallowsUI({ THREE, scene, net, view, esc, groundY, creatur
     g.add(m);
     return m;
   };
+  const glow = (c, e) => new THREE.MeshStandardMaterial({ color: col(c), emissive: col(e), roughness: 0.95, metalness: 0 });
   const MAT = {
     oak: solid('#2a1c12'), pale: solid('#5a4630'), iron: solid('#1e1e22', 0.45, 0.7), stone: solid('#55534f', 0.98), dark: solid('#2e2c29', 0.98), rope: solid('#6a5a3a'), bone: solid('#b8ac90'),
-    lamp: lit('#ff9a2a', 2.6), wisp: lit('#6ae0a8', 1.8),
+    lamp: lit('#ff9a2a', 2.6), wisp: lit('#6ae0a8', 1.8), witch: lit('#54e06a', 2.2),
+    // what a rider must read at a gallop is faintly lit of its own, so dusk and mist do not swallow it
+    rail: glow('#cfc3a2', '#4a4434'), rag: glow('#8a1c14', '#4a0c08'), grave: glow('#a8a498', '#38362e'),
   };
-  const water = new THREE.MeshStandardMaterial({ color: col('#1c2a28'), roughness: 0.12, metalness: 0.45, transparent: true, opacity: 0.92 });
+  // amber says leap, sick green says bog, pale says go round
+  const paint = (c, opacity) => new THREE.MeshBasicMaterial({ color: col(c), transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  const WARN = paint('#e8901e', 0.9), ROUND = paint('#d8d0b4', 0.75), MIRE = paint('#6ea82c', 0.9);
+  const halo = (() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const x = c.getContext('2d'), r = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    r.addColorStop(0, '#ffffffff');
+    r.addColorStop(0.35, '#ffffff55');
+    r.addColorStop(1, '#ffffff00');
+    x.fillStyle = r;
+    x.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(c);
+  })();
+  const shine = (c, opacity) => ({ map: halo, color: col(c), transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending });
+  const HALO = { lamp: new THREE.SpriteMaterial(shine('#ff9a2a', 0.85)), witch: new THREE.SpriteMaterial(shine('#4ae060', 0.85)) };
+  const POOL = { lamp: new THREE.MeshBasicMaterial({ ...shine('#ff8a1a', 0.55), polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), witch: new THREE.MeshBasicMaterial({ ...shine('#3ac850', 0.55), polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }) };
+  const poolGeo = new THREE.PlaneGeometry(3.6, 3.6).rotateX(-Math.PI / 2);
+  const water = new THREE.MeshStandardMaterial({ color: col('#142a18'), emissive: col('#0a1c08'), roughness: 0.12, metalness: 0.45, transparent: true, opacity: 0.92 });
   const scum = new THREE.MeshBasicMaterial({ color: col('#2a3a1c'), transparent: true, opacity: 0.75 });
 
   let moor = null;   // the course's own things, once it has been near
@@ -187,11 +208,11 @@ export function createGallowsUI({ THREE, scene, net, view, esc, groundY, creatur
     return g;
   }
   /** The track itself: black peat churned by hooves, two ruts down it and moss creeping in from the edges. */
-  const peat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const peat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, emissive: col('#1c1309'), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   function ribbon(br, lift) {
     const way = wayOf(br), half = way.half + 0.35, pos = [], rgb = [], idx = [];
     const across = 12, steps = Math.ceil(way.length / 0.5);
-    const base = col('#33261a'), rut = col('#17100a'), moss = col('#232716'), shade = new THREE.Color();
+    const base = col('#806440'), rut = col('#4a3620'), moss = col('#22260f'), shade = new THREE.Color();
     const rough = (a, b) => { const n = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return n - Math.floor(n); };
     for (let i = 0; i <= steps; i++) {
       const s = Math.min(way.length, i * 0.5);
@@ -203,7 +224,7 @@ export function createGallowsUI({ THREE, scene, net, view, esc, groundY, creatur
         shade.copy(base);
         if (Math.abs(Math.abs(u) - way.half * 0.36) < 0.3) shade.lerp(rut, 0.8);
         shade.lerp(moss, Math.max(0, Math.min(1, (Math.abs(u) - way.half + 0.9) / 0.9)));
-        const k = 0.72 + rough(i * 0.37, j * 1.91) * 0.55;
+        const k = 0.84 + rough(i * 0.37, j * 1.91) * 0.32;
         rgb.push(shade.r * k, shade.g * k, shade.b * k);
       }
     }
@@ -226,23 +247,66 @@ export function createGallowsUI({ THREE, scene, net, view, esc, groundY, creatur
       part(g, new THREE.DodecahedronGeometry(0.04 + rough(i, 3) * 0.08), flint, 0, lift + 0.02, 0).rotation.set(i, i * 2, 0);
     }
   }
+  /** Stones laid down both edges, close enough to read as two lines running on into the mist. */
+  function kerbs(br) {
+    const way = wayOf(br), side = way.half + 0.2, n = Math.floor(way.length / 0.85) * 2;
+    const m = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.19), br < 0 ? glow('#a89c7c', '#37301f') : glow('#6e9a62', '#1c3016'), n);
+    const o = new THREE.Object3D();
+    for (let i = 0; i < n; i++) {
+      const at = pointOn(way, (i >> 1) * 0.85, i % 2 ? side : -side), x = GALLOWS.x0 + at.x, y = GALLOWS.y0 + at.y;
+      o.position.set(x, groundY(x, y) + 0.09, y);
+      o.rotation.set(i, i * 2.3, i * 0.7);
+      o.scale.set(1, 0.75, 1).multiplyScalar(0.75 + ((i * 7) % 5) * 0.12);
+      o.updateMatrix();
+      m.setMatrixAt(i, o.matrix);
+    }
+    m.frustumCulled = false;
+    moor.add(m);
+  }
+  /** A flat mark on the ground from (s0, u0) to (s1, u1) of a way. */
+  function mark(br, s0, s1, u0, u1, mat) {
+    const way = wayOf(br), pos = [], idx = [], steps = Math.max(1, Math.ceil((s1 - s0) / 0.5)), across = Math.max(1, Math.ceil((u1 - u0) / 0.5));
+    for (let i = 0; i <= steps; i++) for (let j = 0; j <= across; j++) {
+      const at = pointOn(way, s0 + ((s1 - s0) * i) / steps, u0 + ((u1 - u0) * j) / across), x = GALLOWS.x0 + at.x, y = GALLOWS.y0 + at.y;
+      pos.push(x, groundY(x, y) + 0.12, y);
+    }
+    for (let i = 0; i < steps; i++) for (let j = 0; j < across; j++) {
+      const k = i * (across + 1) + j;
+      idx.push(k, k + 1, k + across + 1, k + 1, k + across + 2, k + across + 1);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setIndex(idx);
+    moor.add(new THREE.Mesh(geo, mat));
+  }
+  /** A broken amber line across the way, just short of something to be leapt. */
+  function leapLine(br, s, u0, u1) {
+    for (let u = u0; u < u1 - 0.2; u += 0.95) mark(br, s - 1.25, s - 0.8, u, Math.min(u1, u + 0.62), WARN);
+  }
   function hurdle(f) {
     const half = wayOf(f.br).half + 0.3, a = Math.max(-half, f.u0), b = Math.min(half, f.u1), width = b - a;
     const g = stand(f.br, f.s, (a + b) / 2);
     const posts = Math.max(2, Math.round(width / 1.1) + 1);
+    leapLine(f.br, f.s, a, b);
+    // a tall pole and red pennant at each end, seen well before the rails are
+    for (const x of [-width / 2, width / 2]) {
+      part(g, Cyl(0.06, 0.08, 2), MAT.oak, x, 1, 0);
+      part(g, Box(0.5, 0.34, 0.04), MAT.rag, x + (x < 0 ? 0.28 : -0.28), 1.78, 0);
+    }
     for (let i = 0; i < posts; i++) {
       const x = -width / 2 + (width * i) / (posts - 1);
       part(g, Cyl(0.08, 0.11, 0.95), MAT.oak, x, 0.45, 0).rotation.z = ((i % 3) - 1) * 0.07;
       part(g, new THREE.ConeGeometry(0.09, 0.2, 6), MAT.iron, x, 1.0, 0);
     }
-    for (const [h, t] of [[0.3, 0.02], [0.54, -0.025], [0.76, 0.015]]) part(g, Box(width, 0.09, 0.09), h > 0.7 ? MAT.pale : MAT.oak, 0, h, 0).rotation.z = t / Math.max(1, width / 3);
+    for (const [h, t] of [[0.3, 0.02], [0.54, -0.025], [0.76, 0.015]]) part(g, Box(width, h > 0.7 ? 0.16 : 0.1, 0.12), h > 0.7 ? MAT.rail : MAT.pale, 0, h, 0).rotation.z = t / Math.max(1, width / 3);
     // a pale rag on top, so it shows against the dusk
-    for (let i = 0; i < width * 1.4; i++) part(g, Box(0.14, 0.2, 0.03), MAT.bone, -width / 2 + 0.3 + i * 0.72, 0.68, 0.07).rotation.z = ((i % 5) - 2) * 0.12;
+    for (let i = 0; i < width * 1.4; i++) part(g, Box(0.14, 0.2, 0.03), MAT.rag, -width / 2 + 0.3 + i * 0.72, 0.6, 0.07).rotation.z = ((i % 5) - 2) * 0.12;
   }
   function stoneAt(o) {
     const g = stand(o.br, o.s, o.u);
-    part(g, Box(0.82, 1.35, 0.42), MAT.stone, 0, 0.6, 0).rotation.z = 0.08;
-    part(g, Cyl(0.41, 0.41, 0.42, 10), MAT.stone, -0.055, 1.27, 0).rotation.x = Math.PI / 2;
+    for (let u = -0.9; u < 0.8; u += 0.62) mark(o.br, o.s - 1.1, o.s - 0.75, o.u + u, o.u + u + 0.4, ROUND);
+    part(g, Box(0.82, 1.35, 0.42), MAT.grave, 0, 0.6, 0).rotation.z = 0.08;
+    part(g, Cyl(0.41, 0.41, 0.42, 10), MAT.grave, -0.055, 1.27, 0).rotation.x = Math.PI / 2;
     part(g, Box(0.14, 0.56, 0.05), MAT.dark, 0, 0.85, -0.23);
     part(g, Box(0.4, 0.13, 0.05), MAT.dark, 0, 0.98, -0.23);
     part(g, new THREE.SphereGeometry(0.13, 8, 6), MAT.bone, 0.5, 0.1, -0.2);
@@ -268,19 +332,54 @@ export function createGallowsUI({ THREE, scene, net, view, esc, groundY, creatur
     const m = new THREE.Mesh(geo, water);
     m.material.side = THREE.DoubleSide;
     moor.add(m);
+    // a sick green lip all round it
+    mark(b.br, b.s0 - 0.25, b.s0, a, c, MIRE);
+    mark(b.br, b.s1, b.s1 + 0.25, a, c, MIRE);
+    for (const u of [a, c - 0.22]) mark(b.br, b.s0, b.s1, u, u + 0.22, MIRE);
+    if (b.s1 - b.s0 < 4) leapLine(b.br, b.s0 - 0.2, a, c);
     for (let i = 0; i < (b.s1 - b.s0) * 2.2; i++) {
       const s = b.s0 + ((i * 0.618) % 1) * (b.s1 - b.s0), u = a + ((i * 0.387) % 1) * (c - a);
       const g = stand(b.br, s, u);
       if (i % 3) part(g, new THREE.CircleGeometry(0.16 + (i % 4) * 0.05, 7), scum, 0, 0.07, 0).rotation.x = -Math.PI / 2;
       else for (let k = 0; k < 4; k++) part(g, Box(0.025, 0.4 + k * 0.08, 0.025), MAT.rope, (k - 1.5) * 0.07, 0.2, ((k * 7) % 3) * 0.05).rotation.z = (k - 1.5) * 0.18;
     }
-    const w = part(stand(b.br, (b.s0 + b.s1) / 2, (a + c) / 2), new THREE.OctahedronGeometry(0.09), MAT.wisp, 0, 0.8, 0);
-    wisps.push(w);
+    for (const [fs, fu] of [[0.25, 0.3], [0.5, 0.75], [0.8, 0.45]]) wisps.push(part(stand(b.br, b.s0 + (b.s1 - b.s0) * fs, a + (c - a) * fu), new THREE.OctahedronGeometry(0.12), MAT.wisp, 0, 0.8, 0));
   }
-  function lantern(g, x, y, z) {
+  function lantern(g, x, y, z, kind = 'lamp') {
     part(g, Box(0.2, 0.05, 0.2), MAT.iron, x, y + 0.15, z);
-    part(g, Box(0.13, 0.2, 0.13), MAT.lamp, x, y, z);
+    part(g, Box(0.16, 0.22, 0.16), MAT[kind], x, y, z);
     part(g, Box(0.2, 0.05, 0.2), MAT.iron, x, y - 0.14, z);
+    const flare = new THREE.Sprite(HALO[kind]);
+    flare.position.set(x, y, z);
+    flare.scale.setScalar(1.5);
+    const pool = new THREE.Mesh(poolGeo, POOL[kind]);
+    pool.position.set(x, 0.14, z);
+    g.add(flare, pool);
+  }
+  /** Lamps round the outside of every bend, so the turn shows before it is on the rider. */
+  function bends() {
+    for (let s = 4; s < MAIN.length - 2; s += 3.6) {
+      const k = pointOn(MAIN, s + 1).k;
+      if (Math.abs(k) < 0.055) continue;
+      const g = stand(-1, s, (k > 0 ? -1 : 1) * (MAIN_HALF + 0.55));
+      part(g, Cyl(0.06, 0.09, 1.5), MAT.oak, 0, 0.75, 0);
+      lantern(g, 0, 1.62, 0);
+    }
+  }
+  /** Gallows standing out on the moor, a noose still hanging: the landmarks a rider learns the course by. */
+  function gallowsTrees() {
+    for (const [i, f, side] of [[1, 0.1, 1], [4, 0.8, 1], [9, 0.55, -1], [14, 0.6, -1], [18, 0.3, 1], [22, 0.15, -1]]) {
+      const g = stand(-1, MAIN.marks[i] + (MAIN.marks[i + 1] - MAIN.marks[i]) * f, side * (MAIN_HALF + 1.7));
+      // the arm reaches in toward the track (the group's +x is the rider's left)
+      part(g, Box(0.34, 4.2, 0.34), MAT.oak, 0, 2.1, 0);
+      part(g, Box(0.9, 0.35, 0.9), MAT.dark, 0, 0.15, 0);
+      part(g, Box(1.9, 0.28, 0.28), MAT.oak, side * 0.85, 4.15, 0);
+      part(g, Box(0.16, 1.3, 0.16), MAT.oak, side * 0.42, 3.7, 0).rotation.z = -side * 0.78;
+      part(g, Box(0.05, 0.9, 0.05), MAT.rope, side * 1.55, 3.6, 0);
+      part(g, new THREE.TorusGeometry(0.22, 0.045, 6, 12), MAT.rail, side * 1.55, 2.93, 0);
+      part(g, new THREE.SphereGeometry(0.16, 8, 6), MAT.bone, side * 0.3, 4.42, 0);
+      lantern(g, -side * 0.05, 2.5, -0.3);
+    }
   }
   /** The great gibbet the ride starts and ends under. */
   function arch() {
@@ -315,18 +414,23 @@ export function createGallowsUI({ THREE, scene, net, view, esc, groundY, creatur
       } else part(g, Cyl(0.04, 0.07, 0.75), MAT.oak, 0, 0.36, 0).rotation.z = (((i * 5) % 7) - 3) * 0.05;
     }
   }
-  /** A board at each fork, pointing the short way. */
+  /** A board at each fork, pointing the short way, and green witch-lamps to mark its mouth. */
   function signs() {
-    for (const c of SHORTCUTS) {
+    SHORTCUTS.forEach((c, i) => {
       const g = stand(-1, c.a - 5, c.side * (MAIN_HALF - 0.2));
-      part(g, Cyl(0.07, 0.09, 2.1), MAT.oak, 0, 1.05, 0);
+      part(g, Cyl(0.09, 0.12, 2.6), MAT.oak, 0, 1.3, 0);
       // the camera looks along +z of the group, so its right hand is -x
-      const board = part(g, Box(1.1, 0.42, 0.08), MAT.pale, -c.side * 0.35, 1.8, 0);
+      const board = part(g, Box(1.6, 0.6, 0.08), MAT.rail, -c.side * 0.5, 2.25, 0);
       board.rotation.z = -c.side * 0.12;
-      part(g, new THREE.ConeGeometry(0.3, 0.4, 3), MAT.pale, -c.side * 1.05, 1.88, 0).rotation.z = c.side * Math.PI / 2;
-      part(g, new THREE.SphereGeometry(0.15, 8, 6), MAT.bone, 0, 2.25, 0);
-      lantern(g, c.side * 0.35, 1.4, 0);
-    }
+      part(g, new THREE.ConeGeometry(0.44, 0.55, 3), MAT.rail, -c.side * 1.5, 2.37, 0).rotation.z = c.side * Math.PI / 2;
+      part(g, new THREE.SphereGeometry(0.17, 8, 6), MAT.bone, 0, 2.75, 0);
+      lantern(g, c.side * 0.35, 1.6, 0, 'witch');
+      for (const s of [1, 5, 9]) for (const u of [-1, 1]) {
+        const post = stand(i, s, u * (c.path.half + 0.45));
+        part(post, Cyl(0.05, 0.08, 1.3), MAT.oak, 0, 0.65, 0);
+        lantern(post, 0, 1.4, 0, 'witch');
+      }
+    });
   }
   function build() {
     moor = new THREE.Group();
@@ -340,6 +444,11 @@ export function createGallowsUI({ THREE, scene, net, view, esc, groundY, creatur
     edges(-1);
     edges(0);
     edges(1);
+    kerbs(-1);
+    kerbs(0);
+    kerbs(1);
+    bends();
+    gallowsTrees();
     signs();
   }
 
@@ -359,7 +468,7 @@ export function createGallowsUI({ THREE, scene, net, view, esc, groundY, creatur
     scene.add(g);
     return { g, model, ride: newRide(), reins: info.reins, name: info.name, ms: info.ms, trail: info.trail };
   }
-  const sparkGeo = new THREE.OctahedronGeometry(0.09);
+  const sparkGeo = new THREE.OctahedronGeometry(0.15);
   const sparks = Array.from({ length: 70 }, () => {
     const m = new THREE.Mesh(sparkGeo, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
     m.visible = false;
