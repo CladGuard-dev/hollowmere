@@ -1416,6 +1416,7 @@ function updateSkyCycle(){
     /* a phone screen loses a night this dark: more moon and sky fill the further north */
     const lift=night*Math.min(1,deep*2);sun.intensity*=1+.34*lift;hemi.intensity*=1+.34*lift;
     renderer.toneMappingExposure*=1+.16*lift;if(grade)grade.uniforms.uExp.value=exp*(1+.16*lift)}
+  if(cvyRef?.on){sun.intensity*=.72;hemi.intensity*=.72} /* the wagon carries the light */
   if(weather.kind!=='clear'){const dim=weather.dim();sun.intensity*=dim;hemi.intensity*=.5+dim*.5;if(weather.kind==='bloodmoon')weather.tint(sun.color,.8)}
   if(grade)grade.uniforms.uDeep.value=deep;
   moonlight().value.copy(MOONRIM).multiplyScalar(night*(1+.3*deep)*(useComposer()?1:1.2)); /* figures stay readable (models/kit) */
@@ -1974,7 +1975,7 @@ const cru=createCrucibleUI({THREE,scene,net:NET,view:document.getElementById('vi
   onEnter:()=>{closeDlg();closeCtx();sheet.classList.remove('open');P.act=null;pendingPick=null;gearKey='';updateGear();SFX.wildIn()},onLeave:()=>{P.act=null;P.path=[];gearKey='';updateGear();render()}});
 cruRef=cru;
 Object.assign(MD,CONVOY_MONSTERS);
-cvyRef=createConvoyUI({THREE,scene,net:NET,view:document.getElementById('view'),esc,icon:k=>{ensureItem(k);return icon(k)},ensureItem,std,glow,halo:()=>glowDot,beast:k=>monBody(k),figure,equip:(f,eq)=>equipFigure(f,eq),slots:11,pose:{walk:(...a)=>poseWalk(...a),fight:(...a)=>poseFight(...a)},groundY:(x,y)=>gh(x,y),me:()=>P,angleTo:(m,x,y)=>Math.atan2(x-m.x,y-m.y),
+cvyRef=createConvoyUI({THREE,scene,net:NET,view:document.getElementById('view'),esc,icon:k=>{ensureItem(k);return icon(k)},ensureItem,std,glow,halo:()=>glowDot,beast:k=>monBody(k),figure,equip:(f,eq)=>equipFigure(f,eq),slots:11,pose:{walk:(...a)=>poseWalk(...a),fight:(...a)=>poseFight(...a)},groundY:(x,y)=>gh(x,y),project:(x,y,z)=>proj(x,y,z),me:()=>P,angleTo:(m,x,y)=>Math.atan2(x-m.x,y-m.y),
   onEnter:()=>{closeDlg();closeCtx();sheet.classList.remove('open');P.act=null;pendingPick=null;gearKey='';updateGear();SFX.wildIn();yaw=.0;pitch=.85;dist=15},onLeave:()=>{P.act=null;P.path=[];gearKey='';updateGear();render()}});
 
 /* interactive objects */
@@ -3070,7 +3071,7 @@ globalThis.HOLLOWMERE_DEBUG={
     for(const m of mons)if(!m.dead&&m.near!==false&&m.r.g.visible)sample('m'+m.srv,m.r.g,!!m.walker?.moving);
     for(const q of remotes.values())sample('p'+q.id,q.f.g,!!q.walker?.moving);return out},
   view(d,y){dist=d;if(y!==undefined)yaw=y},
-  convoy:()=>cvyRef.state,convoyNet:(a,x)=>NET.convoy(a,x),crucible:()=>cru.state,attackPlayer:name=>{const r=[...remotes.values()].find(r=>r.name===name);if(r)duel(r)},
+  convoy:()=>cvyRef.state,foes:()=>[...srvMons.values()].filter(m=>m.k.startsWith('convoy_')&&!m.dead).map(m=>cheb(P.x,P.y,m.x,m.y)),convoyNet:(a,x)=>NET.convoy(a,x),crucible:()=>cru.state,attackPlayer:name=>{const r=[...remotes.values()].find(r=>r.name===name);if(r)duel(r)},
   emotes:()=>emotes.state(),holdEmote:t=>emotes.hold(t),beast:()=>beasts.state(),beastSend:(a,o)=>NET.beast(a,o),
   wild:k=>[...srvMons].filter(([,m])=>m.k===k&&!m.dead).map(([sid,m])=>({sid,x:m.x,y:m.y,d:cheb(P.x,P.y,m.x,m.y)})).sort((a,b)=>a.d-b.d)[0]??null,attackWild:sid=>{const m=srvMons.get(sid);if(m)doMon(m)},marks:()=>markers?.marked(),drawn:()=>[walker.x,walker.y],screen:(x,y,h)=>proj(x+.5,gh(x,y)+h,y+.5),look:(y,p,d)=>{yaw=y;pitch=p;dist=d},bursts:()=>spells.hits.filter(h=>h.live).map(h=>({kind:h.kind,t0:h.t0,at:h.mesh.position.toArray()})),splats:()=>splats.map(s=>({t:s.t,d:s.d,me:!!s.me})),figure:debugFigure,
   /* what someone is seen to be working at: the server's word, and whether their figure is posed to it */

@@ -26,25 +26,25 @@ export const CONVOY_ROLES: Record<ConvoyRole, {
 export type RaiderKind = 'convoy_cutthroat' | 'convoy_wrecker' | 'convoy_bowman' | 'convoy_hound' | 'convoy_captain';
 /** `hit` against crew, `smash` against the wagon; `speed` ticks between blows; `pace` ticks a step. */
 export const RAIDERS: Record<RaiderKind, { name: string; level: number; hp: number; hit: number; smash: number; speed: number; pace: number; range: number }> = {
-  convoy_cutthroat: { name: 'Road cutthroat', level: 24, hp: 34, hit: 7, smash: 3, speed: 5, pace: 2, range: 1 },
-  convoy_wrecker: { name: 'Wheel breaker', level: 32, hp: 52, hit: 6, smash: 8, speed: 5, pace: 2, range: 1 },
-  convoy_bowman: { name: 'Hedge archer', level: 28, hp: 26, hit: 5, smash: 2, speed: 6, pace: 2, range: 6 },
-  convoy_hound: { name: 'Gallows hound', level: 20, hp: 24, hit: 5, smash: 2, speed: 4, pace: 1, range: 1 },
+  convoy_cutthroat: { name: 'Road cutthroat', level: 24, hp: 22, hit: 4, smash: 2, speed: 5, pace: 2, range: 1 },
+  convoy_wrecker: { name: 'Wheel breaker', level: 32, hp: 38, hit: 4, smash: 6, speed: 5, pace: 2, range: 1 },
+  convoy_bowman: { name: 'Hedge archer', level: 28, hp: 18, hit: 3, smash: 1, speed: 6, pace: 2, range: 6 },
+  convoy_hound: { name: 'Gallows hound', level: 20, hp: 16, hit: 3, smash: 1, speed: 4, pace: 1, range: 1 },
   convoy_captain: { name: 'The Toll Captain', level: 60, hp: 230, hit: 13, smash: 9, speed: 5, pace: 2, range: 1 },
 };
 
 /** Where along the road (0 to 1) each ambush breaks cover, and who is in it for one person. */
 export const CONVOY_WAVES: readonly { at: number; name: string; who: Partial<Record<RaiderKind, number>> }[] = [
-  { at: 0.08, name: 'Cutthroats in the ditch', who: { convoy_cutthroat: 2 } },
-  { at: 0.24, name: 'Wheel breakers', who: { convoy_wrecker: 1, convoy_cutthroat: 1 } },
-  { at: 0.40, name: 'The hounds are loosed', who: { convoy_hound: 3 } },
-  { at: 0.55, name: 'Archers in the hedge', who: { convoy_bowman: 2, convoy_cutthroat: 1 } },
-  { at: 0.70, name: 'They come from both sides', who: { convoy_wrecker: 2, convoy_hound: 1, convoy_bowman: 1 } },
-  { at: 0.86, name: 'The Toll Captain bars the road', who: { convoy_captain: 1, convoy_cutthroat: 1 } },
+  { at: 0.08, name: 'Cutthroats in the ditch', who: { convoy_cutthroat: 4 } },
+  { at: 0.24, name: 'Wheel breakers', who: { convoy_wrecker: 2, convoy_cutthroat: 2 } },
+  { at: 0.40, name: 'The hounds are loosed', who: { convoy_hound: 5 } },
+  { at: 0.55, name: 'Archers in the hedge', who: { convoy_bowman: 2, convoy_cutthroat: 3 } },
+  { at: 0.70, name: 'They come from both sides', who: { convoy_wrecker: 2, convoy_hound: 3, convoy_bowman: 1 } },
+  { at: 0.86, name: 'The Toll Captain bars the road', who: { convoy_captain: 1, convoy_cutthroat: 3 } },
 ];
 
 /** How an ambush grows with the crew: more raiders, and each a little tougher. */
-export const raiderCount = (base: number, crew: number) => Math.max(1, Math.round(base * (0.4 + 0.6 * crew)));
+export const raiderCount = (base: number, crew: number) => Math.max(1, Math.round(base * (0.5 + 0.5 * crew)));
 export const raiderHp = (kind: RaiderKind, crew: number) =>
   kind === 'convoy_captain' ? RAIDERS[kind].hp + 150 * (crew - 1) : Math.round(RAIDERS[kind].hp * (1 + 0.05 * (crew - 1)));
 

@@ -36,6 +36,11 @@ body.cvy #mini,body.cvy #compass,body.cvy #chat{z-index:3}
 #cvy-bar button svg{display:block;width:30px;height:30px;margin:0 auto 2px}
 #cvy-bar button small{position:absolute;right:5px;top:3px;font:800 12px Manrope,system-ui,sans-serif;color:#ffe9b0;text-shadow:0 1px 2px #000}
 #cvy-bar button.ask{border-color:#ffc864;box-shadow:0 0 0 1px #000,0 0 14px #ffb040aa}
+#cvy-wheeltags{position:absolute;inset:0;pointer-events:none;z-index:2;overflow:hidden;display:none}
+body.cvy #cvy-wheeltags{display:block}
+.cvy-tag{position:absolute;display:none;width:64px;margin:-58px 0 0 -32px;text-align:center;font:800 10.5px/1.3 Manrope,system-ui,sans-serif;color:#ffe3c4;text-shadow:0 1px 2px #000,0 0 3px #000}
+.cvy-tag u{display:block;height:7px;border-radius:4px;background:#000c;border:1px solid #000;overflow:hidden;text-decoration:none}
+.cvy-tag i{display:block;height:100%}
 #cvy-leave{right:8px;top:128px;min-height:34px;padding:3px 10px;font-size:12px}
 .cvy-seal{display:inline-block;width:18px;height:18px;margin-right:4px;vertical-align:-4px}
 `;
@@ -64,7 +69,7 @@ const LOOKS = {
   convoy_captain: { look: { tunic: 0x1a1214, hair: 0x14100e, beard: 0x14100e, legs: 0x100c0c, skin: 0xa87058 }, gear: ['gloomstone_twohander', null, 'gloomstone_full_helm', 'gloomstone_platebody', 'gloomstone_platelegs', 'gloomstone_gauntlets', 'gloomstone_sabatons', null, null, 'blacksteel_heavy_cloak'], scale: 1.42, style: { style: 'melee', wt: 'twohander' }, high: 3 },
 };
 
-export function createConvoyUI({ THREE, scene, net, view, esc, icon, ensureItem, std, glow, halo, beast, figure, equip, slots, pose, groundY, me, angleTo, onEnter, onLeave }) {
+export function createConvoyUI({ THREE, scene, net, view, esc, icon, ensureItem, std, glow, halo, beast, figure, equip, slots, pose, groundY, project, me, angleTo, onEnter, onLeave }) {
   const make = (parent, tag, id, cls = '') => {
     const el = document.createElement(tag);
     if (id) el.id = id;
@@ -75,6 +80,9 @@ export function createConvoyUI({ THREE, scene, net, view, esc, icon, ensureItem,
   make(document.head, 'style', 'cvy-css').textContent = CSS;
   const top = make(view, 'div', 'cvy-top', 'cru-wood');
   const call = make(view, 'div', 'cvy-call');
+  // over each hurt wheel: how sound it is, filling as it is mended
+  const tagLayer = make(view, 'div', 'cvy-wheeltags');
+  const tags = [0, 1, 2, 3].map(() => make(tagLayer, 'div', '', 'cvy-tag'));
   const bar = make(view, 'div', 'cvy-bar');
   const quit = make(view, 'button', 'cvy-leave', 'cru-btn red');
   quit.textContent = 'Leave run';
@@ -120,7 +128,7 @@ export function createConvoyUI({ THREE, scene, net, view, esc, icon, ensureItem,
     const meter = (cls, n, max, words) => `<div class="cvy-meter ${cls}"><i style="width:${Math.max(0, Math.min(100, (n / max) * 100))}%"></i><em>${words}</em></div>`;
     const wheels = s.wheels.map((v, i) => `<div class="cvy-wheel${v < 40 ? ' bad' : ''}">${wheelSvg(colourOf(v), v <= 0)}${v <= 0 ? 'BROKEN' : ['Fore L', 'Fore R', 'Hind L', 'Hind R'][i]}</div>`).join('');
     const ticks = [0.08, 0.24, 0.4, 0.55, 0.7, 0.86].map((t) => `<s style="left:${t * 100}%"></s>`).join('');
-    const why = { wheel: 'Stopped: mend the wheel', raiders: 'Stopped: raiders at the wagon', alone: 'The mule waits for you' }[s.halt] ?? '';
+    const why = { wheel: 'Stopped: mend the wheel', mending: 'Stopped while the wheel is mended', raiders: 'Stopped: raiders at the wagon', alone: 'The mule waits for you' }[s.halt] ?? '';
     top.innerHTML = `<b>BLACK CONVOY • ${clock(s.secs)}</b>
       ${meter('', s.cargo, 100, `Cargo ${s.cargo}%`)}
       <div class="cvy-wheels">${wheels}</div>
@@ -187,7 +195,24 @@ export function createConvoyUI({ THREE, scene, net, view, esc, icon, ensureItem,
     ward.position.set(0, 0.06, 0.3);
     ward.visible = false;
     g.add(ward);
-    rig = { g, body, wheels, fallen, sparks, ward, mule, x: 0, y: 0, h: 0, spin: 0 };
+    // a red ring marks a hurt wheel on the ground
+    const rings = wheels.map((w) => {
+      const m = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.46, 24), new THREE.MeshBasicMaterial({ color: lin(0xff4a20).multiplyScalar(2), transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }));
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(w.x * 1.2, 0.05, w.z);
+      m.visible = false;
+      g.add(m);
+      return m;
+    });
+    // the wagon carries its own light: a warm pool on the road, with the dark beyond it
+    const lamp = new THREE.PointLight(lin(0xff9a48), 8, 11, 1.6);
+    lamp.position.set(0, 2.5, 0.9);
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), new THREE.MeshBasicMaterial({ map: halo(), color: lin(0xff8a30), transparent: true, opacity: 0.09, blending: THREE.AdditiveBlending, depthWrite: false }));
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.set(0, 0.09, 0.4);
+    pool.raycast = () => {};
+    g.add(lamp, pool);
+    rig = { g, body, wheels, fallen, sparks, rings, lamp, ward, mule, x: 0, y: 0, h: 0, spin: 0 };
   }
   function showWagon(on) {
     if (on && !rig) buildRig();
@@ -199,6 +224,7 @@ export function createConvoyUI({ THREE, scene, net, view, esc, icon, ensureItem,
       scene.add(rig.g);
     } else scene.remove(rig.g);
   }
+  const spot = new THREE.Vector3();
   function wagonFrame(dt, now) {
     const [tx, ty, th] = state.wagon, k = Math.min(1, dt * 3.2);
     const dx = (tx - rig.x) * k, dy = (ty - rig.y) * k;
@@ -215,7 +241,7 @@ export function createConvoyUI({ THREE, scene, net, view, esc, icon, ensureItem,
       rig.fallen[i].visible = gone;
       w.g.rotation.x = rig.spin;
       // one badly knocked about wobbles on its axle
-      w.g.rotation.z = !gone && state.wheels[i] < 50 ? Math.sin(rig.spin * 1.3 + i) * 0.16 : 0;
+      w.g.rotation.z = !gone && state.wheels[i] < 75 ? Math.sin(rig.spin * 1.3 + i) * 0.14 + 0.06 : 0;
       if (gone) (tiltZ -= Math.sign(w.x) * 0.1), (tiltX += w.z > 0 ? 0.07 : -0.07);
     });
     rig.body.rotation.z += (tiltZ - rig.body.rotation.z) * Math.min(1, dt * 6);
@@ -230,6 +256,21 @@ export function createConvoyUI({ THREE, scene, net, view, esc, icon, ensureItem,
       const q = (now / 380 + i * 0.137) % 1, a = i * 2.4;
       m.position.set(at.x * 1.1 + Math.cos(a) * q * 0.45, at.r + Math.sin(q * Math.PI) * 0.45 - q * 0.3, at.z + Math.sin(a) * q * 0.45);
       m.scale.setScalar(1 - q);
+    });
+    rig.lamp.intensity = 8 + Math.sin(now / 90) * 0.5 + Math.sin(now / 37) * 0.3;
+    rig.g.updateMatrixWorld();
+    state.wheels.forEach((v, i) => {
+      const hurt = v < 100, ring = rig.rings[i], tag = tags[i], w = rig.wheels[i];
+      ring.visible = hurt && (v < 75 || (state.mending && i === low));
+      ring.material.opacity = 0.55 + Math.sin(now / 170) * 0.3;
+      const at = hurt && spot.set(w.x, w.r * 2 + 0.25, w.z).applyMatrix4(rig.g.matrixWorld);
+      const p = at && project(at.x, at.y, at.z);
+      tag.style.display = p ? 'block' : 'none';
+      if (!p) return;
+      tag.style.left = `${p[0]}px`;
+      tag.style.top = `${p[1]}px`;
+      const words = v <= 0 ? 'BROKEN' : `Wheel ${v}%`;
+      if (tag.dataset.v !== String(v)) (tag.dataset.v = String(v)), (tag.innerHTML = `${words}<u><i style="width:${v}%;background:${colourOf(v)}"></i></u>`);
     });
     rig.ward.visible = state.braceS > 0;
     rig.ward.material.opacity = 0.4 + Math.sin(now / 160) * 0.2;

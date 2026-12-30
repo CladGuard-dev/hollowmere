@@ -5,6 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { SMTPServer } from 'smtp-server';
 import { chromium } from 'playwright-core';
 import { World } from '@hollowmere/world';
+import { PROTOCOL_VERSION } from '@hollowmere/shared';
 
 const SERVER_PORT = Number(process.env.E2E_SERVER_PORT ?? 8100), WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 4200), SMTP_PORT = Number(process.env.E2E_SMTP_PORT ?? 2535);
 const OUT = process.env.E2E_SHOTS ?? '/tmp/convoyshots';
@@ -68,7 +69,53 @@ try {
     sql(`DELETE FROM character_deeds WHERE deed = 'E00' AND character_id = ${u.cid}`);
   });
   const owns = () => sql(`SELECT container, slot, item_key, qty FROM item_slots WHERE character_id = ${u.cid} ORDER BY 1, 2`);
+  // the rest of the crew: players with no screen, who speak to the server as the game does
+  const CREW = Number(process.env.E2E_CREW ?? 1);
+  const mates = [];
+  const names = ['Brand', 'Isolde', 'Corvin', 'Maud', 'Tam', 'Sefa', 'Odo'];
+  for (let i = 0; i < CREW - 1; i++) {
+    const m = { name: `${names[i]}${id}`, email: `${names[i].toLowerCase()}${id}@example.com`, job: ['bowman', 'wright', 'warden'][i % 3] };
+    await api('/auth/register', { email: m.email, password: u.password, displayName: m.name, over13: true, mode: 'wayfarer' });
+    await api('/auth/verify-email', { token: await token(m.email) });
+    mates.push(m);
+  }
+  const socket = async (m) => {
+    const { accessToken } = await api('/auth/login', { email: m.email, password: u.password });
+    const ws = new WebSocket(`ws://127.0.0.1:${SERVER_PORT}/ws`, { headers: { origin: `http://localhost:${WEB_PORT}` } });
+    let seq = 0, me = null, state = null, target = null;
+    const foes = new Map();
+    const send = (pk) => ws.readyState === 1 && ws.send(JSON.stringify({ seq: ++seq, ...pk }));
+    ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL_VERSION, token: accessToken }));
+    ws.onmessage = (e) => {
+      const pk = JSON.parse(e.data);
+      if (pk.t === 'welcome') me = pk.id ?? pk.you?.id;
+      if (pk.t === 'npcs') { for (const a of pk.add) foes.set(a[0], a); for (const n of pk.gone) foes.delete(n); for (const [n, x, y] of pk.move) if (foes.has(n)) (foes.get(n)[2] = x), (foes.get(n)[3] = y); }
+      if (pk.t === 'cvyrun') state = pk;
+      if (pk.t === 'cvy') state = null;
+    };
+    const beat = setInterval(() => {
+      send({ t: 'ping' });
+      if (!state || state.downS) return;
+      if (state.hp < state.maxHp * 0.5) send({ t: 'cvy', a: 'bandage' });
+      const worst = Math.min(...state.wheels), [wx, wy] = state.wagon;
+      if (m.job === 'wright' && worst < 100) { if (!state.mending && state.nearWagon) send({ t: 'cvy', a: 'mend' }); else if (!state.nearWagon) send({ t: 'move', to: { x: Math.round(wx) + 2, y: Math.round(wy) }, run: true }); return; }
+      const far = (f) => Math.hypot(f[2] - wx, f[3] - wy), first = [...foes.values()].sort((a, b) => far(a) - far(b))[0]?.[0];
+      if (first !== undefined) { if (target !== first) send({ t: 'attack', npcId: (target = first) }); send({ t: 'cvy', a: 'special' }); }
+      else if ((target = null) === null) send({ t: 'move', to: { x: Math.round(wx) - 2 + (seq % 2), y: Math.round(wy) + (m.job === 'bowman' ? 1 : -1) }, run: true });
+    }, 1200);
+    return { send, close: () => { clearInterval(beat); ws.close(); }, state: () => state };
+  };
+  if (mates.length) await stopped(() => mates.forEach((m, i) => sql(`UPDATE characters SET x = ${HESK.x - 1 - i}, y = ${HESK.y + 2} WHERE id = (SELECT c.id FROM characters c JOIN accounts a ON a.id = c.account_id WHERE a.display_name = '${m.name}'); DELETE FROM character_deeds WHERE deed = 'E00' AND character_id = (SELECT c.id FROM characters c JOIN accounts a ON a.id = c.account_id WHERE a.display_name = '${m.name}')`)));
   const p = await open();
+  if (process.env.REDIS_URL) execFileSync('redis-cli', ['-u', process.env.REDIS_URL, 'flushdb']);
+  const bots = [];
+  for (const m of mates) {
+    const b = await socket(m);
+    bots.push(b);
+    await sleep(1500);
+    b.send({ t: 'cvy', a: 'role', arg: m.job });
+    b.send({ t: 'cvy', a: 'join' });
+  }
   await p.evaluate(() => { for (const n of ['dlg', 'intro']) document.getElementById(n).classList.remove('open'); globalThis.HOLLOWMERE_DEBUG.view(12, 0.7); });
   const before = owns();
   await shot(p, '1_yard', 4000);
@@ -91,13 +138,14 @@ try {
       const click = (a) => { const b = document.querySelector(`#cvy-bar [data-act="${a}"]`); if (b && !b.disabled) b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); };
       if (s.hp < s.maxHp * 0.5) click('bandage');
       if (near && near.d <= (s.role === 'bowman' ? 7 : 1)) click('special');
-      if (near) {
+      const hurt = Math.min(...s.wheels) < 100 && s.nearWagon && (!near || near.d > 3);
+      if (near && !hurt) {
         if (target !== near.sid) { target = near.sid; D.attackWild(near.sid); }
         return;
       }
       target = null;
       const worst = Math.min(...s.wheels), [wx, wy] = s.wagon, [px, py] = D.pos();
-      if (worst < 100 && s.nearWagon) { if (!s.mending) click('mend'); return; }
+      if (worst < 100 && s.nearWagon) { if (!s.mending && Date.now() - (globalThis.MENDED ?? 0) > 3000) (globalThis.MENDED = Date.now()), click('mend'); return; }
       if (n++ % 3 === 0 && Math.max(Math.abs(px - wx - 2), Math.abs(py - wy)) > 1) D.walkTo(Math.round(wx) + 2, Math.round(wy));
     }, 600);
   });
@@ -107,20 +155,23 @@ try {
   for (let i = 0; i < 2400; i++) {
     const s = await state();
     if (!s) break;
-    const nearest = await p.evaluate(() => Math.min(99, ...['cutthroat', 'wrecker', 'bowman', 'hound', 'captain'].map((k) => globalThis.HOLLOWMERE_DEBUG.wild(`convoy_${k}`)?.d ?? 99)));
-    const close = s.fighting.length && nearest <= 2;
-    await once('4_first_ambush', s.wave >= 1 && close, 200);
-    await once('5_rolling', s.wave >= 1 && !s.fighting.length && s.moving, 2500);
-    await once('6_wheel_hit', Math.min(...s.wheels) < 60 && s.fighting.length, 300);
+    const foes = await p.evaluate(() => globalThis.HOLLOWMERE_DEBUG.foes());
+    const near = foes.filter((d) => d <= 4).length;
+    await once('4_first_ambush', s.wave >= 1 && near >= 2, 300);
+    await once('5_rolling', s.wave >= 1 && !foes.length && s.moving, 2500);
+    await once('6_wheel_hit', Math.min(...s.wheels) < 80 && near >= 1, 200);
     await once('7_broken_wheel', Math.min(...s.wheels) <= 0, 700);
-    await once('8_mending', s.mending, 500);
-    await once('9_archers', s.wave >= 4 && close, 200);
-    await once('10_captain', s.wave === 6 && close, 200);
-    // once, leave the wreckers to it for a moment, so that a wheel comes off for the pictures
+    await once('8_mending', s.halt === 'mending' && !near && Math.min(...s.wheels) < 80, 900);
+    if (taken.has('8_mending') && process.env.E2E_UNTIL === 'mend') { for (const [n, yaw] of [['8b_mending', 0.55], ['8c_mending', -0.55]]) { await p.evaluate((y) => globalThis.HOLLOWMERE_DEBUG.view(9, y), yaw); await once(n, true, 700); } break; }
+    await once('9_hounds', s.wave === 3 && near >= 3, 200);
+    await once('10_crowd', s.wave >= 4 && near >= 4, 200);
+    await once('10b_captain', s.wave === 6 && near >= 2, 300);
+    // once, leave the wreckers to it for a while, so that a wheel is badly hurt for the pictures
     const wreckers = await p.evaluate(() => !!globalThis.HOLLOWMERE_DEBUG.wild('convoy_wrecker'));
-    await p.evaluate((hold) => (globalThis.HOLD = hold), wreckers && !taken.has('7_broken_wheel') && s.cargo > 70);
-    await sleep(500);
+    await p.evaluate((hold) => (globalThis.HOLD = hold), wreckers && !taken.has('8_mending') && Math.min(...s.wheels) > 45 && s.cargo > 60);
+    await sleep(400);
   }
+  if (process.env.E2E_UNTIL === 'mend') { if (!taken.has('8_mending')) throw new Error('never mended'); process.exitCode = 0; throw 'done'; }
   await p.waitForSelector('#cvy-end.open', { timeout: 60_000 });
   await shot(p, '11_end_card');
   console.log('  card:', (await p.textContent('#cvy-end .cru-page')).replace(/\s+/g, ' '));
@@ -128,9 +179,9 @@ try {
   await shot(p, '12_home', 4000);
   if (owns() !== before) throw new Error('what they own changed');
   console.log('ok: own things unchanged');
+  bots.forEach((b) => b.close());
 } catch (e) {
-  console.error(e);
-  failed = true;
+  if (e !== 'done') { console.error(e); failed = true; }
 } finally {
   await browser?.close();
   cleanup();

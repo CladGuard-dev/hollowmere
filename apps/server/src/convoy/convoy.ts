@@ -24,7 +24,7 @@ const CAMP_REACH = 12;
 /** Tiles the wagon covers in a tick. */
 const WAGON_PACE = 0.45;
 /** Someone must walk this close for the mule to go on, and raiders this close hold it. */
-const ESCORT = 9, BLOCK = 3, MEND_REACH = 2;
+const ESCORT = 9, BLOCK = 3, MEND_REACH = 2, MEND_CALL = 6;
 const DOWN_S = 10, BANDAGES = 3, BANDAGE_HEAL = 55, BANDAGE_REST = ticks(8), BRACE_TICKS = ticks(10);
 /** What one must have done to be paid. */
 const SHARE_DAMAGE = 60, SHARE_MEND = 60;
@@ -41,6 +41,8 @@ interface Crew {
   bandages: number; bandageAt: number; specialAt: number; mending: boolean;
   kills: number; damage: number; mended: number;
   known: Set<number>; sent: string;
+  /** The wheel their hammer is seen to fall on, as last told. */
+  hammer: string;
 }
 
 interface Raider { id: number; kind: RaiderKind; x: number; y: number; hp: number; max: number; wait: number; stepAt: number }
@@ -214,7 +216,7 @@ export class Convoy implements Minigame {
         c = {
           p, id: p.id, away, job, might, craft,
           hp: CONVOY_ROLES[job].hp, target: null, wait: 0, downUntil: 0, bandages: BANDAGES, bandageAt: 0, specialAt: 0, mending: false,
-          kills: 0, damage: 0, mended: 0, known: new Set(), sent: '',
+          kills: 0, damage: 0, mended: 0, known: new Set(), sent: '', hammer: '',
         };
         this.crew.set(p.id, c);
       });
@@ -271,10 +273,11 @@ export class Convoy implements Minigame {
     if (pk.a === 'mend') {
       if (c.mending) return void (c.mending = false);
       if (Math.min(...run.wheels) >= 100) return this.gp.say(p, 'All four wheels are sound.');
-      if (!this.byWagon(c)) return this.gp.say(p, 'Get beside the wagon to mend it.', 'bad');
+      if (cheb(p, this.wagonTile()) > MEND_CALL) return this.gp.say(p, 'Get closer to the wagon to mend it.', 'bad');
       c.mending = true;
       c.target = null;
       p.path = [];
+      this.toWheel(c);
       return;
     }
     if (pk.a === 'bandage') {
@@ -320,6 +323,35 @@ export class Convoy implements Minigame {
     const from = this.road[Math.max(0, i - 1)]!, to = b === a ? a : b;
     return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, heading: Math.atan2(to.x - from.x, to.y - from.y) };
   }
+  /** The tile a wheel stands on (`out` small), or where one kneels to work on it (`out` larger). */
+  private wheelTile(i: number, out: number) {
+    const w = this.wagonAt(), lx = (i % 2 === 0 ? 1 : -1) * out, lz = i < 2 ? 0.5 : -0.9, c = Math.cos(w.heading), s = Math.sin(w.heading);
+    return { x: Math.round(w.x + c * lx + s * lz), y: Math.round(w.y - s * lx + c * lz) };
+  }
+  private worst() {
+    const wheels = this.run!.wheels;
+    return wheels.indexOf(Math.min(...wheels));
+  }
+  /** Close enough to strike it. */
+  private atWheel(c: Crew) {
+    return cheb(c.p, this.wheelTile(this.worst(), 0.3)) <= 1;
+  }
+  /** Walks a mender to the hurt wheel. */
+  private toWheel(c: Crew) {
+    const at = this.wheelTile(this.worst(), 1.2);
+    if (!this.engine.world.passable(at.x, at.y) || (at.x === c.p.x && at.y === c.p.y)) return false;
+    return this.engine.queueMove(c.id, at.x, at.y, true);
+  }
+  /** Lets the whole crew see whose hammer is at which wheel. */
+  private showHammer(c: Crew) {
+    const at = c.mending && !c.p.path.length && this.atWheel(c) ? this.wheelTile(this.worst(), 0.3) : null;
+    const key = at ? `${at.x},${at.y}` : '';
+    if (key === c.hammer) return;
+    c.hammer = key;
+    const pk: ServerPacket = { t: 'work', id: c.id, skill: at ? 'mining' : null, tool: at ? 'belt:mallet:2' : null, x: at?.x ?? 0, y: at?.y ?? 0 };
+    for (const o of this.crew.values()) o.p.send(pk);
+  }
+
   private wagonTile() {
     const w = this.wagonAt();
     return { x: Math.round(w.x), y: Math.round(w.y) };
@@ -371,13 +403,25 @@ export class Convoy implements Minigame {
     const spots: { x: number; y: number }[] = [];
     for (let y = w.y - 9; y <= w.y + 9; y++) for (let x = w.x - 9; x <= w.x + 9; x++) {
       const d = cheb({ x, y }, w);
-      if (d >= 6 && inConvoy(x, y) && world.passable(x, y) && world.pathTo(x, y, w.x, w.y, 900, true)) spots.push({ x, y });
+      if (d >= 5 && d <= 8 && inConvoy(x, y) && world.passable(x, y) && world.pathTo(x, y, w.x, w.y, 900, true)) spots.push({ x, y });
     }
     const crew = Math.max(1, this.crew.size);
+    // they break cover together, from one place, or from two when they come from both sides
+    const nests: { x: number; y: number }[] = [];
+    if (spots.length) nests.push(spots[Math.floor(this.rand() * spots.length)]!);
+    if (nests[0] && wave.name.includes('both')) nests.push([...spots].sort((a, b) => cheb(b, nests[0]!) - cheb(a, nests[0]!))[0]!);
+    let count = 0;
+    const take = () => {
+      const nest = nests[count++ % Math.max(1, nests.length)];
+      if (!nest || !spots.length) return w;
+      let best = 0;
+      for (let i = 1; i < spots.length; i++) if (cheb(spots[i]!, nest) < cheb(spots[best]!, nest)) best = i;
+      return spots.splice(best, 1)[0]!;
+    };
     for (const [kind, base] of Object.entries(wave.who) as [RaiderKind, number][]) {
       const n = kind === 'convoy_captain' ? base : raiderCount(base, crew);
       for (let k = 0; k < n; k++) {
-        const at = spots.length ? spots.splice(Math.floor(this.rand() * spots.length), 1)[0]! : w;
+        const at = take();
         const hp = raiderHp(kind, crew), id = this.nextRaider++;
         run.raiders.set(id, { id, kind, x: at.x, y: at.y, hp, max: hp, wait: 2, stepAt: this.engine.tick + 2 });
       }
@@ -463,8 +507,11 @@ export class Convoy implements Minigame {
     }
     if (!run.raiders.size && c.hp < job.hp && now % 2 === 0) c.hp++;
     if (c.mending) {
-      const low = run.wheels.indexOf(Math.min(...run.wheels));
-      if (!this.byWagon(c) || run.wheels[low]! >= 100) c.mending = false;
+      const low = this.worst();
+      if (cheb(c.p, this.wagonTile()) > MEND_CALL || run.wheels[low]! >= 100) c.mending = false;
+      else if (c.p.path.length) return;
+      else if (!this.atWheel(c) && !this.toWheel(c) && !this.byWagon(c)) return void (c.mending = false);
+      else if (c.p.path.length) return;
       else {
         const was = run.wheels[low]!;
         run.wheels[low] = Math.min(100, Math.round(was + job.mend * c.craft));
@@ -513,6 +560,7 @@ export class Convoy implements Minigame {
     if (seals) await this.counters.addCounter(c.away.characterId, 'cvy_seals', seals);
     if (this.engine.players.get(c.id) === p) {
       p.send({ t: 'npcs', add: [], move: [], gone: [...c.known] });
+      p.send({ t: 'work', id: c.id, skill: null, tool: null, x: 0, y: 0 });
       p.send({ t: 'cvy', on: false });
     }
     if (!(await this.keep.bringBack(c.away))) return;
@@ -561,6 +609,7 @@ export class Convoy implements Minigame {
     if (this.moving.size && now - run.startTick < ticks(5)) return this.send(run);
 
     for (const c of [...this.crew.values()]) this.crewTick(run, c);
+    for (const c of this.crew.values()) this.showHammer(c);
     for (const r of run.raiders.values()) this.raiderTick(run, r);
 
     if (run.wave && !run.raiders.size && run.cleared < run.wave) {
@@ -570,7 +619,7 @@ export class Convoy implements Minigame {
 
     const end = this.road.length - 1, wagon = this.wagonTile();
     const broken = run.wheels.some((v) => v <= 0) || (run.halt === 'wheel' && run.wheels.some((v) => v < 50));
-    run.halt = broken ? 'wheel' : [...run.raiders.values()].some((r) => cheb(r, wagon) <= BLOCK) ? 'raiders'
+    run.halt = broken ? 'wheel' : [...this.crew.values()].some((c) => c.mending) ? 'mending' : [...run.raiders.values()].some((r) => cheb(r, wagon) <= BLOCK) ? 'raiders'
       : ![...this.crew.values()].some((c) => !c.downUntil && cheb(c.p, wagon) <= ESCORT) ? 'alone' : null;
     if (!run.halt) run.at = Math.min(end, run.at + WAGON_PACE);
     const next = CONVOY_WAVES[run.wave];
@@ -611,7 +660,7 @@ export class Convoy implements Minigame {
         cargo: Math.ceil(run.cargo), wheels: [...run.wheels], progress: round(run.at / (this.road.length - 1)), wave: run.wave, waves: CONVOY_WAVES.length,
         call: run.callUntil > now ? run.call : null, hp: c.hp, maxHp: job.hp, downS: c.downUntil ? secs(c.downUntil - now) : 0,
         bandages: c.bandages, bandageS: secs(c.bandageAt - now), specialS: secs(c.specialAt - now), braceS: secs(run.braceUntil - now),
-        mending: c.mending, nearWagon: this.byWagon(c), crew: this.crew.size, secs: secs(ticks(CONVOY_TIMEOUT_S) - (now - run.startTick)), fighting: [...run.raiders.keys()],
+        mending: c.mending, nearWagon: cheb(c.p, this.wagonTile()) <= MEND_CALL, crew: this.crew.size, secs: secs(ticks(CONVOY_TIMEOUT_S) - (now - run.startTick)), fighting: [...run.raiders.keys()],
       };
       const key = JSON.stringify(pk);
       if (key !== c.sent) (c.sent = key), c.p.send(pk);

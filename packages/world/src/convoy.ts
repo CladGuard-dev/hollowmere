@@ -53,9 +53,9 @@ export function planConvoy(): ConvoyPlan {
     const d = off[at(x, y)]! + (hash(x >> 1, y >> 1, 5) - 0.5) * 1.6;
     if (d > 13.5) continue;
     const r = hash(x, y, 6);
-    set(x, y, d < 2.2 ? T.ROAD : d < 3.4 ? (r < 0.5 ? T.MUD : T.ROCKY) : r < 0.16 ? T.MUD : r < 0.24 ? T.ROCKY : T.GRASS);
+    set(x, y, d < 2.2 ? T.ROAD : d < 3.4 ? (r < 0.6 ? T.ROCKY : T.GRASS) : r < 0.04 ? T.MUD : r < 0.1 ? T.ROCKY : T.GRASS);
     // open verges to fight on, then the black wood closes in
-    const thick = d < 5 ? 0 : d < 8 ? 0.07 : 0.34;
+    const thick = d < 5 ? 0 : d < 7 ? 0.09 : d < 9 ? 0.25 : 0.5;
     if (hash(x, y, 7) < thick) put(x, y, 'deadtree', { k: 'dead' });
     else if (d > 5 && hash(x, y, 8) > 0.97) set(x, y, T.BOULDER);
   }
