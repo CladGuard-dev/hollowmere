@@ -58,6 +58,8 @@ export const ClientPacket = z.discriminatedUnion('t', [
   /** Renown rewards (renown.ts): name this spot home, or take the Elderspire shrine's lamp. */
   z.object({ t: z.literal('renown'), seq, action: z.enum(['home', 'lamp']) }),
   /** At an innkeeper's: a rest, a meal, a hearthstone or a tome (inn.ts). */
+  /** Wear and repair, and putting a log on a fire. */
+  z.object({ t: z.literal('care'), seq, a: z.enum(['repair', 'tend']), item: z.string().regex(/^[a-z][a-z0-9_]*~w[1-9]\d{0,2}$/).max(46).optional(), tile: z.number().int().nonnegative().optional() }),
   z.object({ t: z.literal('living'), seq, a: z.enum(['board', 'deliver', 'ride']), to: z.string().regex(/^[A-Za-z]+$/).max(20).optional() }),
   z.object({ t: z.literal('inn'), seq, action: z.enum(['rest', 'minnow', 'pike', 'hearthstone', 'tome']) }),
   z.object({ t: z.literal('taskswap'), seq, slot: z.number().int().min(0).max(2) }),
@@ -158,6 +160,10 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('exposure'), kind: z.enum(['dark', 'cold', 'mire']).nullable(), shielded: z.boolean() }),
   z.object({ t: z.literal('stop'), tile: z.number().int(), kind: z.enum(['wagon', 'ferry']), home: z.string(), line: z.string(), leavesMs: z.number().int(), dests: z.array(z.object({ to: z.string(), fare: z.number().int(), why: z.string().nullable() })), booked: z.string().optional() }),
   z.object({ t: z.literal('ride'), to: z.string().nullable(), kind: z.enum(['wagon', 'ferry']).optional(), leavesMs: z.number().int().optional(), fare: z.number().int().optional(), arrived: z.string().optional() }),
+  /** Worn gear they have worked with, and what each would cost to put right now. */
+  z.object({ t: z.literal('blaze'), list: z.array(z.tuple([z.number().int(), z.number().int()])) }),
+  /** How many are at work round their hearth, themselves included; 0 when they are not. */
+  z.object({ t: z.literal('hearth'), n: z.number().int() }),
   z.object({ t: z.literal('shop'), shop: z.string(), name: z.string(), stock: z.array(z.tuple([z.string(), z.number().int()])), buyRate: z.number(),
     /** Exchange only, where prices move with each unit: the cost of ten of each stocked item, and what each pack
      *  stack (keyed `item:qty`) would fetch for [one, the whole stack]. */
@@ -213,7 +219,7 @@ export const ServerPacket = z.discriminatedUnion('t', [
   /** The Sanctum wards this player has lit, as tile indexes. */
   z.object({ t: z.literal('sanctum'), lit: z.array(z.number().int()) }),
   /** A guardian winds up: these tiles are struck when `ticks` have passed. */
-  z.object({ t: z.literal('warn'), name: z.string().optional(), npc: id, tiles: z.array(z.tuple([coord, coord])), ticks: z.number().int() }),
+  z.object({ t: z.literal('warn'), name: z.string().optional(), calm: z.boolean().optional(), npc: id, tiles: z.array(z.tuple([coord, coord])), ticks: z.number().int() }),
   /** The special attack of the weapon in hand (blade null: none), the energy for it, and whether it is armed. */
   z.object({ t: z.literal('spec'), blade: z.enum(['sun', 'shadow', 'storm', 'bonespine', 'blightthorn', 'riftfang', 'stormrune', 'pinning', 'sunder', 'lance']).nullable(), energy: z.number().int(), armed: z.boolean() }),
   /** A whip's special attack was let loose by player `by` on creature `npc`; `also` are the others it caught. */

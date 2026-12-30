@@ -245,14 +245,20 @@ export class Wardenry {
     const mine = this.mine.get(p.id);
     const c = mine?.row.contract;
     if (!mine || !c) return;
-    const elder = m.def.key.startsWith('elder_');
-    const kind = elder ? m.def.key.slice(6) : m.def.key;
+    const elder = m.def.key.startsWith('elder_'), mutant = m.def.key.startsWith('mutant_');
+    const kind = elder ? m.def.key.slice(6) : mutant ? m.def.key.slice(7) : m.def.key;
     const t = targetOf(c.master, c.key);
     if (!t?.kinds.includes(kind)) return;
     const at = { x: m.x, y: m.y };
     this.spoils(p, mine.row, c.master, kind, elder, at);
     const odds = mine.row.perks.includes('bell') || this.gp.has(d, 'elder_call') ? BELL_ODDS : ELDER_ODDS;
-    if (!elder && !WARDEN_BOSSES.includes(kind) && kind !== 'stone_warden' && this.rand() < 1 / odds && this.gp.combat.spawnElder(kind, at.x, at.y)) this.gp.say(p, `Something older answers the noise. An Elder ${this.game.npcs.find((n) => n.key === kind)!.name.toLowerCase()} has come.`, 'level');
+    // a mutated creature pays half a contract's marks again, and may leave a blank sigil
+    if (mutant) {
+      mine.row.marks += Math.ceil(masterOf(c.master)!.marks / 2);
+      if (this.rand() < 0.25) this.gp.spawnGround('sigil_blank', 1, at.x, at.y, p.id);
+    } else if (!elder && this.gp.arena.mutate(p, kind, c.master, at.x, at.y)) {
+      // one surprise at a time
+    } else if (!elder && !WARDEN_BOSSES.includes(kind) && kind !== 'stone_warden' && this.rand() < 1 / odds && this.gp.combat.spawnElder(kind, at.x, at.y)) this.gp.say(p, `Something older answers the noise. An Elder ${this.game.npcs.find((n) => n.key === kind)!.name.toLowerCase()} has come.`, 'level');
     if (elder) mine.row.marks += ELDER_MARKS;
     // Counted at once, so two kills in one tick cannot both be the last.
     c.left--;

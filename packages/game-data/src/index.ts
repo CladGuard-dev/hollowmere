@@ -5,12 +5,14 @@ import * as raw from './data.js';
 import { deeds as rawDeeds } from './deeds.js';
 import { bosses } from './bosses.js';
 import { JEWEL_UPGRADES } from './jewels.js';
-import { baseKey, partUsed, usesLeft, validUses } from './uses.js';
+import { WEAR_STEP, baseKey, partUsed, usesLeft, validUses, wornPct } from './uses.js';
+import { wearLimit } from './wear.js';
 import { UNLOCKS } from './unlocks.js';
 import { finaleDeed, finaleItems, finaleReady } from './finale.js';
 
 export * from './schema.js';
-export { JEWEL_USES, baseKey, keyWithUses, partUsed, usesLeft, usesText, type JewelUses } from './uses.js';
+export { WEAR, repairCost, wearLimit } from './wear.js';
+export { WEAR_STEP, keyWithWear, unworn, wornPct, JEWEL_USES, baseKey, keyWithUses, partUsed, usesLeft, usesText, type JewelUses } from './uses.js';
 /** A hand-over too big to carry at once (more slots than a pack with tools in it has): what is in the bank counts too. */
 export const bulkHandOver = (items: readonly { item: string; qty: number }[], stackable: (key: string) => boolean) =>
   items.reduce((a, i) => a + (stackable(i.item) ? 1 : i.qty), 0) > 24;
@@ -74,7 +76,16 @@ export function loadGameData(more: z.input<typeof Deed>[] = []) {
   const plain = itemMap.get.bind(itemMap), used = new Map<string, (typeof items)[number]>();
   itemMap.get = (key: string) => {
     const direct = plain(key) ?? used.get(key);
-    if (direct || typeof key !== 'string' || !partUsed(key) || !validUses(key)) return direct;
+    if (direct || typeof key !== 'string' || !partUsed(key)) return direct;
+    const pct = wornPct(key);
+    if (pct) {
+      const whole = plain(baseKey(key));
+      if (!whole || !wearLimit(whole) || pct > 100 || pct % WEAR_STEP) return direct;
+      const worn = { ...whole, key, name: `${whole.name} (${pct >= 100 ? 'worn out' : `${pct}% worn`})` };
+      used.set(key, worn);
+      return worn;
+    }
+    if (!validUses(key)) return direct;
     const base = plain(baseKey(key))!, left = usesLeft(key)!;
     const piece = { ...base, key, name: left ? `${base.name} (${left} left)` : `${base.name} (dull)`, ...(left ? {} : { effect: undefined, perk: undefined }) };
     used.set(key, piece);

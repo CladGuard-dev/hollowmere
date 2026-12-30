@@ -1,6 +1,7 @@
 // The Shattered Sanctum: the breaches down into it, the wards and warded doors, the three god-guardians
 // and their wound-up blows, and the special attacks of the Relicblades and the four whips. The plan of the place is in the world
 // package (sanctum.ts); everything that happens in it is decided here.
+import { baseKey } from '@hollowmere/game-data';
 import { WINGS, inRect, inSanctum, isSkirmisher, type God, type WorldObject } from '@hollowmere/world';
 import type { PlayerState, GameEngine } from './engine.js';
 import type { Gameplay, PlayerData } from './gameplay.js';
@@ -278,7 +279,7 @@ export class Sanctum {
     return e;
   }
   private blade(d: PlayerData): God | WhipSpecial | BowSpecial | null {
-    const worn = d.inv.equipment[0]?.item ?? '';
+    const worn = baseKey(d.inv.equipment[0]?.item ?? '');
     return this.gp.itemOpen(d, worn) ? RELICBLADES[worn] ?? WHIP_SPECIALS[worn] ?? BOW_SPECIALS[worn] ?? null : null;
   }
   /** The player tapped the special attack button. */

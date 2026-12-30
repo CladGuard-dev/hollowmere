@@ -32,7 +32,7 @@ import { makeRenown } from './renown-ui.js';
 import { makeTale } from './tale-ui.js';
 import { isWandererId, isWandererName, WANDERER_TITLE } from '@hollowmere/shared';
 import { skillKey } from '@hollowmere/shared/skill-aliases';
-import {swingScale, teleportTable, TRAVEL_HOME, deepwildCanFight, round2, showStat, DEEPWILD_TELEPORT_MAX_LEVEL, CANDY_MARK, LISTING_SLOTS, WAYSTONES, RENOWN_AT, presetSlots, exchangeTaxBp, INN } from '@hollowmere/shared';
+import {swingScale, teleportTable, TRAVEL_HOME, deepwildCanFight, round2, showStat, DEEPWILD_TELEPORT_MAX_LEVEL, assemblyFee, CANDY_MARK, LISTING_SLOTS, WAYSTONES, RENOWN_AT, presetSlots, exchangeTaxBp, INN } from '@hollowmere/shared';
 import { makeGate, WARN_DISTANCE } from './deepwild-gate.js';
 import { makeMarkers, MARKER_KINDS } from './markers.js';
 import { makePricePanel } from './price-panel.js';
@@ -43,7 +43,7 @@ import { openReport, closeReport } from './report-ui.js';
 import { badgeHTML } from '@hollowmere/shared/badges';
 import { drawName, nameWidth } from './nametag.js';
 import { makeAdminFrame } from './admin-frame.js';
-import { potionText, perkText, EFFECT_TEXT, WORK_SETS, WARE_ART, JEWEL_ART, usesLeft } from '@hollowmere/game-data';
+import { potionText, perkText, EFFECT_TEXT, WORK_SETS, WARE_ART, JEWEL_ART, usesLeft, baseKey, wornPct, unworn, repairCost } from '@hollowmere/game-data';
 import { GD, itemDef, drawGearIcon, hex, wornColours } from './gear-art.js';
 import { makeIconArt } from './icons.js';
 import { makeCharter } from './charter-ui.js';
@@ -332,7 +332,7 @@ const dwui=makeDeepwildUI(document.getElementById('view'));
 let crossing=null,lineY0=null; /* what to carry on with on Enter; the row last looked at */
 const recently=(t,ms)=>t!==undefined&&performance.now()-t<ms;
 const threatened=()=>recently(P.threatT,8000)||recently(P.hitT||undefined,8000)||(P.act?.type==='fight'&&!P.act.m.dead)||mons.some(m=>m.ag&&!m.dead&&!m.srv);
-function halt(){P.act=null;P.path=[];pendingPick=null;if(NET.online)NET.move(P.x,P.y,false)}
+function halt(){P.act=null;P.path=[];pendingPick=null;pendingTend=null;if(NET.online)NET.move(P.x,P.y,false)}
 function askToEnter(){if(dwui.open)return;gate.asked();dwui.ask((enter,never)=>{gate.answer(enter,never);const go=crossing;crossing=null;if(enter)go?.();else halt()})}
 /* Given the path a tap would take: true if it has been stopped short of the line to ask first. */
 function holdAtLine(path,resume){
@@ -508,7 +508,7 @@ function tick(){tickN++;P.px=P.x;P.py=P.y;
 /* ---------- icons ---------- */
 /* the pictures are icons.js's; the flat drawing below stands in until one is ready, or if it cannot be made */
 let iconArt=null;
-function icon(k){const flat=flatIcon(k);return iconArt?iconArt.url(k,ensureItem(k),flat):flat}
+function icon(k){k=unworn(k);const flat=flatIcon(k);return iconArt?iconArt.url(k,ensureItem(k),flat):flat}
 const icc={};
 function flatIcon(k){if(icc[k])return icc[k];const d=ensureItem(k),c=document.createElement('canvas');c.width=c.height=32;const g=c.getContext('2d');g.lineJoin='round';
   if(d.look){drawGearIcon(g,d);return icc[k]=c.toDataURL()}
@@ -556,7 +556,8 @@ $('cbo').onclick=()=>{tab='combat';document.querySelectorAll('#tabs button').for
 /* cut off, never rounded up: 1,029,000 coins reads 1.02M */
 const qty=n=>n>=1e7?Math.floor(n/1e5)/10+'M':n>=1e6?Math.floor(n/1e4)/100+'M':n>=1e5?Math.floor(n/1e3)+'K':n;
 /* how many uses a limited piece of jewellery has left (game-data/uses.ts) */
-const usesTag=k=>{const n=usesLeft(k);return n===null?'':`<b>${n}</b>`};
+/* a badly worn piece carries a mark in its corner: amber from 80%, red once worn out */
+const usesTag=k=>{const w=k?wornPct(k):0;if(w>=80)return`<em class="worn${w>=100?' out':''}" role="img" aria-label="${w>=100?'Worn out':'Badly worn'}">!</em>`;const n=usesLeft(k);return n===null?'':`<b>${n}</b>`};
 const slotHtml=(s,i,pre='p')=>s?`<button class="slot" data-${pre}="${i}" aria-label="${esc(I[s.id].n)}"><img src="${icon(s.id)}" alt="">${s.n>1||I[s.id].st?`<b>${qty(s.n)}</b>`:usesTag(s.id)}</button>`:`<div class="slot"></div>`;
 /* Every settlement has its own sigil: a glyph and two heraldic colours. The same sigil shows
    on its teleport in the Spells tab, on the world map, and on a real flag flying in the place. */
@@ -798,7 +799,8 @@ function wareText(k,gd){const out=[];if(gd.note)out.push(gd.note);
   if(gd.treat)out.push(`Fed to your companion: ${gd.treat} Companion XP.`);
   const r=GD.recipes.find(r=>r.deed&&r.output?.item===k);if(r)out.push(`Making it takes ${[r.deed,r.also].filter(Boolean).map(i=>GD.deedMap.get(i).name).join(' and ')} finished.`);
   return out}
-function examine(s){const d=ensureItem(s.id),gd=d.gd;
+function examine(s){const pct=NET.online&&wornPct(s.id),w=pct&&mendCost(s.id);return examineItem(s)+(w?` ${pct>=100?'It is worn out and works worse':'It is '+pct+'% worn'}: an anvil puts it right for ${w.coins.toLocaleString('en-GB')} coins and ${w.qty} × ${ensureItem(w.material).n.toLowerCase()}.`:'')}
+function examineItem(s){const d=ensureItem(s.id),gd=d.gd;
   if(s.id==='coins')return`${s.n.toLocaleString()} coins.`;
   if(gd){const parts=[`${d.n}.`];
     if(gd.heal)parts.push(`Heals ${gd.heal} hitpoints.`);
@@ -981,8 +983,8 @@ function openStation(kind,shrineKind){stationKind=shrineKind||null;ctx='station:
   else if(kind==='shrine'){const el=shrineKind||'fire';title=el[0].toUpperCase()+el.slice(1)+' shrine';recipes=GD.recipes.filter(r=>r.station==='shrine'&&r.shrine===el);intro=`Magic ${L('magic')}. Charge a blank orb with ${el}.`}
   recipes.sort((a,b)=>a.level-b.level||a.key.localeCompare(b.key));
   const extra=kind==='furnace'?`<div class="list"><div class="li"><span><b>Smelt ore</b><br><small class="muted">Turn the ore in your pack into bars, as usual.</small></span><button data-smelt="1">Smelt</button></div></div>`:kind==='altar'?`<div class="list"><div class="li"><span><b>Arcane emporium</b><br><small class="muted">The arcanist here sells blank and elemental orbs.</small></span><button data-emporium="1">Trade</button></div></div>`:'';
-  dialog(`<h2>${title}</h2><p class="muted">${intro}</p>${tabs}${kind==='furnace'?extra:''}<div class="list">${recipes.map(recipeRow).join('')||'<p class="muted">Nothing to make here.</p>'}</div>${kind==='furnace'?'':extra}`,()=>{
-    bindRecipes();box.querySelectorAll('[data-stab]').forEach(b=>b.onclick=()=>{stationTab=b.dataset.stab;openStation(kind,shrineKind)});box.querySelectorAll('[data-smelt]').forEach(b=>b.onclick=()=>{closeDlg();NET.interact(furnaceAt)});box.querySelectorAll('[data-emporium]').forEach(b=>b.onclick=()=>NET.shop('open',{shop:'arcane_emporium'}))},true)}
+  dialog(`<h2>${title}</h2><p class="muted">${intro}</p>${kind==='anvil'&&NET.online?repairRows():''}${tabs}${kind==='furnace'?extra:''}<div class="list">${recipes.map(recipeRow).join('')||'<p class="muted">Nothing to make here.</p>'}</div>${kind==='furnace'?'':extra}`,()=>{
+    bindRecipes();box.querySelectorAll('[data-stab]').forEach(b=>b.onclick=()=>{stationTab=b.dataset.stab;openStation(kind,shrineKind)});box.querySelectorAll('[data-fix]').forEach(b=>b.onclick=()=>{b.disabled=true;SFX.craft();NET.care('repair',b.dataset.fix)});box.querySelectorAll('[data-smelt]').forEach(b=>b.onclick=()=>{closeDlg();NET.interact(furnaceAt)});box.querySelectorAll('[data-emporium]').forEach(b=>b.onclick=()=>NET.shop('open',{shop:'arcane_emporium'}))},true)}
 
 /* online the server holds the story, so Mabry answers from what it last said, not from the offline copy */
 function elderOnline(){const s=srvQuests&&srvQuests.story;
@@ -1487,6 +1489,33 @@ function windify(mat,amp,start){mat.onBeforeCompile=s=>{s.uniforms.uTime=U.uTime
   transformed.z+=cos(uTime*1.2+wq.x*.3+wq.z*.6)*${(amp*.6).toFixed(4)}*hg*hg;`)}}
 const shade=(o,cast=true)=>{o.traverse(c=>{if(c.isMesh){c.castShadow=cast;c.receiveShadow=true}});return o};
 const addM=(g,geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);g.add(m);return m};
+/* A player's fire: soft flames over crossed logs and an ember bed, light thrown on the ground and sparks going up.
+   It stands a step taller for each person who has fed it (n, 1 to 4). Shapes and paints are made once. */
+let fireKit=null;
+/* one tongue of flame, painted: hot in the middle low down, redder and thinner towards the edges and the tip */
+function flameSkin(stops){const c=document.createElement('canvas');c.width=64;c.height=128;const x=c.getContext('2d'),img=x.createImageData(64,128),
+    ease=(a,b,v)=>{const t=Math.min(1,Math.max(0,(v-a)/(b-a)));return t*t*(3-2*t)};
+  for(let j=0;j<128;j++)for(let i=0;i<64;i++){const up=1-j/127,sway=Math.sin(up*7)*.13*up,
+      wide=Math.pow(Math.max(0,1-up),.75)*ease(0,.2,up)*.92+.02,d=Math.abs((i-31.5)/32-sway)/wide,
+      heat=Math.max(0,1-Math.hypot(d*.85,(up-.2)*1.35)),o=(j*64+i)*4,q=heat*(stops.length-1),k=Math.min(stops.length-2,Math.floor(q)),f=q-k;
+    for(let n=0;n<3;n++)img.data[o+n]=stops[k][n]+(stops[k+1][n]-stops[k][n])*f;
+    img.data[o+3]=255*(1-ease(.25,1,d))*ease(0,.08,up)*(1-ease(.72,1,up))}
+  x.putImageData(img,0,0);const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;return t}
+function fireParts(){if(fireKit)return fireKit;
+  const paint=(stops,opacity,add)=>new THREE.SpriteMaterial({map:flameSkin(stops),transparent:true,opacity,depthWrite:false,toneMapped:false,blending:add?THREE.AdditiveBlending:THREE.NormalBlending});
+  const outer=paint([[120,14,0],[214,52,2],[255,112,8],[255,168,30]],.8),mid=paint([[235,70,0],[255,128,8],[255,186,40],[255,222,90]],.85),core=paint([[255,110,10],[255,170,40],[255,214,100],[255,240,180]],.75,true);
+  /* [paint, x, z, width, height] */
+  const flames=[[outer,0,0,.64,1.12],[outer,-.16,.03,.34,.66],[outer,.17,-.02,.36,.74],[outer,.03,-.14,.32,.6],[mid,-.04,.06,.4,.8],[mid,.09,.09,.26,.54],[core,0,.11,.26,.52]];
+  return fireKit={flames,coal:[0xff4a08,0xc02a04,0xff8c14].map(c=>glow(c,1.1)),ember:Ic(.055,0),spark:Ic(.022,0),sparkPaint:glow(0xffa030,2.2),
+    log:Cy(.04,.058,.46,6),bark:new THREE.MeshStandardMaterial({color:lin(0x3c2414),roughness:.95,emissive:lin(0x180802)}),char:new THREE.MeshStandardMaterial({color:lin(0x24160c),roughness:.9,emissive:lin(0x2a0e02)}),
+    pool:new THREE.PlaneGeometry(1,1),poolPaint:new THREE.MeshBasicMaterial({map:glowDot,color:lin(0xff5a10).multiplyScalar(1.1),transparent:true,opacity:.55,blending:THREE.AdditiveBlending,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2})}}
+function hearthFire(g,u,n){const kit=fireParts(),s=1+.28*(Math.min(4,Math.max(1,n))-1);
+  const pool=addM(g,kit.pool,kit.poolPaint,0,.05,0);pool.rotation.x=-Math.PI/2;pool.scale.setScalar(2.2*s);
+  /* logs leant into one another, more of them on a bigger fire */
+  for(let k=0,logs=3+Math.min(4,n);k<logs;k++){const a=k/logs*Math.PI*2+.4,m=addM(g,kit.log,k%2?kit.char:kit.bark,Math.cos(a)*.2*s,.09*s,Math.sin(a)*.2*s);m.rotation.set(0,-a,1.33,'YXZ');m.scale.setScalar(s)}
+  for(let k=0;k<11;k++){const a=k*2.4,r=.04+(k%5)*.05;addM(g,kit.ember,kit.coal[k%3],Math.cos(a)*r*s,.07+(k%3)*.015,Math.sin(a)*r*s).scale.y=.6}
+  u.fl=[];u.flames=kit.flames.map(([mat,x,z,w,h])=>{const sp=new THREE.Sprite(mat);sp.center.set(.5,.06);sp.position.set(x*s,.1,z*s);sp.scale.set(w*s,h*s,1);sp.raycast=()=>{};g.add(sp);return[sp,w*s,h*s,x*s]});
+  u.rise=Array.from({length:4+2*Math.min(4,n)},()=>addM(g,kit.spark,kit.sparkPaint,0,0,0));u.anim=1;u.fire=1;u.big=s}
 /* ---------- never lose sight of your own character ----------
    Anything built from these materials that stands between the camera and the player, above knee
    height, is cut cleanly away around them (walls, roofs, tree crowns, stalls); a part-way screen
@@ -1934,7 +1963,7 @@ function makeObj(o,i){const x=i%W,y=(i/W)|0,g=new THREE.Group();g.position.set(x
   if(o.t==='spot'){u.rings=[0,1,2].map(()=>{const r=addM(g,new THREE.RingGeometry(.18,.22,24).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.5,depthWrite:false}),0,0,0);return r});
     u.fish=addM(g,Sp(.05,8,6),o.k==='voideel'?glow(0x3fe0e0,2.4):o.k==='lantern'?glow(0xd8a040,2.6):o.k==='pallid'?glow(0x9ab8b0,.8):std(o.k==='tunny'?0x6a9ab8:o.k==='gravecarp'?0x6a6a52:o.k==='sturgeon'?0x4a5460:o.k==='pike'?0x8a9a70:0x9aaab0,.3,.4),0,0,0);u.fish.scale.set(.6,.5,1.6);u.anim=1}
   else if(o.t==='fire'){g.add(new THREE.Mesh(mk([[Cy(.06,.07,.65,7),0x3e2a1c,0,.07,0,1,1,1,0,0,Math.PI/2,.3],[Cy(.06,.07,.65,7),0x2e1e14,0,.13,0,1,1,1,Math.PI/2,0,Math.PI/2,.3],...Array.from({length:8},(_,k)=>[disp(Ic(.08,0),3,.3,k),0x6a6660,Math.cos(k*.785)*.38,.04,Math.sin(k*.785)*.38,1,.7,1,k])]),VC({roughness:.9})));
-    u.fl=[[0xff3a0a,.22,.6,5],[0xff8a1a,.15,.48,6],[0xffd060,.08,.32,8]].map(([c,r,h,k])=>{const m=addM(g,Co(r,h,8),new THREE.MeshBasicMaterial({color:lin(c).multiplyScalar(k),transparent:true,opacity:.85,blending:THREE.AdditiveBlending,depthWrite:false}),0,.14+h/2,0);return m});u.anim=1;u.fire=1}
+    hearthFire(g,u,o.n||1)}
   else if(o.t==='campfire'){g.add(new THREE.Mesh(mk([...[0,1,2].map(k=>[Cy(.05,.065,.7,6),k%2?0x3e2a1c:0x2e1e14,Math.cos(k*2.1)*.13,.11,Math.sin(k*2.1)*.13,1,1,1,-k*2.1,0,1.25,.2]),...Array.from({length:9},(_,k)=>[disp(Ic(.11,0),3,.3,k),k%2?0x66625c:0x57534d,Math.cos(k*.7)*.48,.05,Math.sin(k*.7)*.48,1,.7,1,k,0,0,.12]),
       [Bx(.9,.2,.24),0x4a3424,0,.12,-1.0,1,1,1,0,0,0,.14],[Bx(.24,.2,.8),0x3e2c1e,1.0,.12,.1,1,1,1,0,0,0,.14]]),stdVC));
     u.fl=[[0xff3a0a,.19,.62,5],[0xff8a1a,.13,.46,6],[0xffd060,.07,.3,8]].map(([c,r,h,k])=>addM(g,Co(r,h,7),new THREE.MeshBasicMaterial({color:lin(c).multiplyScalar(k),transparent:true,opacity:.85,blending:THREE.AdditiveBlending,depthWrite:false}),0,.1+h/2,0));u.anim=1;u.fire=1}
@@ -2286,6 +2315,7 @@ function wornLook(k,slot){
 /* Dresses any figure, yours or another player's, in eight item keys. The armour's geometry is shared and
    counted (see figure), the weapon's is shared for good, so nothing here needs freeing when they leave. */
 function equipFigure(f,eq){
+  eq=eq.map(k=>k&&unworn(k)); /* wear does not change how a piece looks on someone */
   emotes?.stop(f===pl?'me':[...remotes.values()].find(r=>r.f===f)?.id);
   crowd.restore(f);works.reset(f);
   if(f.weapon){f.weapon.parent.remove(f.weapon);f.weapon=null}
@@ -2508,7 +2538,7 @@ function lighting(now,dt,ex,ey,py){
   if(!useComposer()||NIGHT>.05){const k=(.18+NIGHT*.82)*(useComposer()?NIGHT*.6:1); /* bloom does most of it where there is bloom */
     for(const g of animObjs){const u=g.userData,p=g.position;if(!g.visible||!g.parent.visible||Math.abs(p.x-ex)+Math.abs(p.z-ey)>40)continue;
       if(u.orb){const c=u.orb.material.color,m=.32*k/Math.max(1,c.r,c.g,c.b);halos.add(p.x,p.y+u.orb.position.y,p.z,c.r*m,c.g*m,c.b*m)}
-      else if(u.fire&&u.fl)halos.add(p.x,p.y+.75,p.z,.6*k,.27*k,.08*k);else if(u.glow)halos.add(p.x,p.y+.5,p.z,.45*k,.2*k,.05*k)}
+      else if(u.fire&&u.fl){const m=k*(u.big?.55*u.big:1);halos.add(p.x,p.y+.75,p.z,.6*m,.27*m,.08*m)}else if(u.glow)halos.add(p.x,p.y+.5,p.z,.45*k,.2*k,.05*k)}
     if(NIGHT>.05)for(const ch of stream.live.values())if(ch.g.visible&&ch.lamps)for(const[x,y,z]of ch.lamps)if(Math.abs(x-ex)+Math.abs(z-ey)<30){const k2=useComposer()?.6:1;halos.add(x,y,z,.62*NIGHT*k2,.36*NIGHT*k2,.12*NIGHT*k2)}}
   halos.end()}
 /* the top tier's water shows what stands over it; only worth a second look at the world when water is about */
@@ -2677,7 +2707,7 @@ function frame(now){
   workScene.update(dt);
   fair.sit();
   layWhips(now);
-  for(const m of mons){const g=m.r.g,dying=m.dead&&m.deadAt&&now-m.deadAt<900;g.visible=(!m.dead||dying)&&m.near!==false;if(!g.visible)continue;const rig=m.r.rig;if(rig)rig.update(dt,{dead:m.dead,moving:m.walker?.moving,winding:m.windUntil>now,attacked:m.lungeT||m.hitAt,hurt:(m.hurtAt||m.hitT)<=now?(m.hurtAt||m.hitT):0});if(dying&&rig){g.position.y=gh(m.x,m.y);continue}if(dying){const k=Math.max(0,(now-m.deadAt)/900);g.rotation.z=k*1.4;g.position.y=gh(m.x,m.y)-k*.6;continue}g.rotation.z=0;const w=follow(m,m.walker||(m.walker=makeFollower(m.x,m.y,TICK)),ms),mx=w.x,my=w.y;const lung=!rig&&m.lungeT&&now-m.lungeT<280?Math.sin((now-m.lungeT)/280*Math.PI)*.16:0;g.position.set(mx+.5+Math.sin(m.rot||0)*lung,gh(mx,my),my+.5+Math.cos(m.rot||0)*lung);const mv=w.moving;
+  for(const m of mons){if(m.ward)wardShow(m,now);const g=m.r.g,dying=m.dead&&m.deadAt&&now-m.deadAt<900;g.visible=(!m.dead||dying)&&m.near!==false;if(!g.visible)continue;const rig=m.r.rig;if(rig)rig.update(dt,{dead:m.dead,moving:m.walker?.moving,winding:m.windUntil>now,attacked:m.lungeT||m.hitAt,hurt:(m.hurtAt||m.hitT)<=now?(m.hurtAt||m.hitT):0});if(dying&&rig){g.position.y=gh(m.x,m.y);continue}if(dying){const k=Math.max(0,(now-m.deadAt)/900);g.rotation.z=k*1.4;g.position.y=gh(m.x,m.y)-k*.6;continue}g.rotation.z=0;const w=follow(m,m.walker||(m.walker=makeFollower(m.x,m.y,TICK)),ms),mx=w.x,my=w.y;const lung=!rig&&m.lungeT&&now-m.lungeT<280?Math.sin((now-m.lungeT)/280*Math.PI)*.16:0;g.position.set(mx+.5+Math.sin(m.rot||0)*lung,gh(mx,my),my+.5+Math.cos(m.rot||0)*lung);const mv=w.moving;
     const tr=m.ag?Math.atan2(P.x-m.x,P.y-m.y):mv?Math.atan2(w.dx,w.dy):m.rot;m.rot=lerpAng(m.rot,tr,.15);g.rotation.y=m.rot;
     const lg=!rig&&m.hitAt&&now-m.hitAt<300?Math.sin((now-m.hitAt)/300*Math.PI):0;g.position.x+=Math.sin(m.rot)*lg*.28;g.position.z+=Math.cos(m.rot)*lg*.28;if(rig)standOff(m,g,rig,dt);const r=m.r,ph=now/110+m.sx;
     if(r.body){r.body.scale.set(1+Math.sin(now/260+m.sx)*.04,1+Math.sin(now/260+m.sx+1.6)*.07,1)}
@@ -2700,11 +2730,13 @@ function frame(now){
     if(u.rings){u.rings.forEach((rg,k)=>{const p=(now/1400+k/3)%1;rg.scale.setScalar(.5+p*2.2);rg.material.opacity=.45*(1-p)});const j=(now/1600+g.position.x)%1;u.fish.position.set(Math.sin(g.position.z)*.2,j<.25?Math.sin(j*4*Math.PI)*.25:-.2,0);u.fish.rotation.x=j*6}
     if(u.ride)living.animate(u,now);
     if(u.fl)u.fl.forEach((f,k)=>f.scale.set(1+Math.sin(now/70+k)*.1,.8+Math.sin(now/90+k*2)*.25+Math.random()*.08,1+Math.cos(now/80+k)*.1));
+    if(u.flames)u.flames.forEach(([sp,w,h,x],k)=>{const t=now/1000+g.position.x+k*1.7;sp.scale.set(w*(1+Math.sin(t*9)*.07),h*(1+Math.sin(t*13+k)*.12+Math.sin(t*23)*.05),1);sp.position.x=x+Math.sin(t*7)*.025});
+    if(u.rise)u.rise.forEach((m,k)=>{const q=(now/1500+k/u.rise.length+g.position.x*.13)%1;m.position.set(Math.sin(k*2.4+q*4)*.2*u.big,.35+q*1.5*u.big,Math.cos(k*1.7+q*3)*.2*u.big);m.scale.setScalar(1-q)});
     if(u.glow)u.glow.material.color.copy(lin(0xff6a1a)).multiplyScalar(4+Math.sin(now/160)*.8+Math.random()*.4);
     if(u.fig){const f=u.fig,s=Math.sin(now/900+g.position.x);f.head.rotation.y=Math.sin(now/2300+g.position.z)*.35;f.arms[0].sh.rotation.x=s*.05;f.arms[1].sh.rotation.x=-s*.05;f.torso.scale.y=1+Math.sin(now/650+g.position.z)*.012}
     if(u.bard)revel.playing(u.fig,u.bard,now,g.position.x);
     if(u.fire){const d=Math.hypot(g.position.x-ex-.5,g.position.z-ey-.5);if(d<bd){bd=d;best=g}if(u.fl&&d<16&&Math.random()<dt*3)puff(g.position.x,g.position.y+.7,g.position.z)}}
-  if(best){fireLight.position.set(best.position.x,best.position.y+.9,best.position.z+.3);fireLight.intensity=(1.6+NIGHT*3.6)*(1+Math.sin(now/90)*.14+Math.random()*.08)}else{let at=null,near=12;if(NIGHT>.1)for(const ch of stream.live.values())for(const l of ch.lamps||[]){const d=Math.hypot(l[0]-ex-.5,l[2]-ey-.5);if(d<near){near=d;at=l}}
+  if(best){fireLight.position.set(best.position.x,best.position.y+.9,best.position.z+.3);fireLight.intensity=(1.6+NIGHT*3.6)*(best.userData.big||1)*(1+Math.sin(now/90)*.14+Math.random()*.08)}else{let at=null,near=12;if(NIGHT>.1)for(const ch of stream.live.values())for(const l of ch.lamps||[]){const d=Math.hypot(l[0]-ex-.5,l[2]-ey-.5);if(d<near){near=d;at=l}}
     if(at){fireLight.position.set(at[0],at[1]-.15,at[2]);fireLight.intensity=NIGHT*3.2}else fireLight.intensity=0}
   for(const[x,y,z,r]of emitters)if(Math.hypot(x-ex,z-ey)<20&&Math.random()<dt*r*3)puff(x,y,z,1);
   for(const p of puffs){if(!p.s.visible)continue;p.age+=dt;if(p.age>p.life){p.s.visible=false;continue}const k=p.age/p.life;p.s.position.y+=dt*(p.big?.7:.45);p.s.position.x+=dt*.25;p.s.scale.setScalar((p.big?.5:.3)+k*(p.big?1.8:1.1));p.s.material.opacity=(k<.15?k/.15:1-k)*(p.big?.55:.4)}
@@ -2929,7 +2961,7 @@ function openCtx(t,cx,cy){const r=$('view').getBoundingClientRect(),o=[];
   if(t.rp?.wanderer){const nm=`<span class="np" style="color:#a3b878">${esc(t.rp.name)}</span>`;o.push([`Talk to ${nm}`,()=>NET.wanderer(t.rp.id)],[`Inspect ${nm}`,()=>inspect(t.rp)],[`Trade with ${nm}`,()=>NET.trade('request',{target:t.rp.id})])}
   else if(t.rp){const at=[`Attack <span class="np">${badgeHTML(t.rp.staff)}${esc(t.rp.name)}</span>`,()=>duel(t.rp)],look=[`Inspect <span class="np">${badgeHTML(t.rp.staff)}${esc(t.rp.name)}</span>`,()=>inspect(t.rp)];o.push(...(attackable(t.rp)?[at,look]:[look,at]),...magicUI.menu(t.rp));if(NET.online)o.push([`Trade with <span class="np">${badgeHTML(t.rp.staff)}${esc(t.rp.name)}</span>`,()=>{NET.trade('request',{target:t.rp.id})}],[`Report <span class="np">${badgeHTML(t.rp.staff)}${esc(t.rp.name)}</span>`,()=>reportPlayer(t.rp.name,t.rp.id)],[`${muted.has(t.rp.name.toLowerCase())?'Unmute':'Mute'} <span class="np">${badgeHTML(t.rp.staff)}${esc(t.rp.name)}</span>`,()=>setMute(t.rp.name,!muted.has(t.rp.name.toLowerCase()))]);if(NET.online&&count('revel_cracker'))o.splice(o.length-1,0,[`Pull a cracker with <span class="np">${badgeHTML(t.rp.staff)}${esc(t.rp.name)}</span>`,()=>revel.offer(t.rp.id,'revel_cracker')]);if(NET.online&&count('yule_cracker'))o.splice(o.length-1,0,[`Pull a Yuletide Cracker with <span class="np">${badgeHTML(t.rp.staff)}${esc(t.rp.name)}</span>`,()=>revel.offer(t.rp.id,'yule_cracker')]);if(fair.open&&count('snowball_sack'))o.splice(o.length-1,0,[`Pelt <span class="np">${badgeHTML(t.rp.staff)}${esc(t.rp.name)}</span> with a snowball`,()=>NET.fair('throw',{target:t.rp.id})])}
   else if(t.m){const d=MD[t.m.k];o.push(...beasts.monsterMenu(t.m.srv,t.m.k),[`Attack <span class="mo">${esc(d.n)}</span> (level ${d.lvl})`,()=>doMon(t.m)],[`Examine <span class="mo">${esc(d.n)}</span>`,()=>msg(beasts.examine(t.m.k)||MEX[t.m.k]||BOSS_LOOK[t.m.k]?.text)])}
-  else if(t.o){const nm=t.o.t==='npc'?`<span class="np">${esc(npcName(t.o))}</span>`:`<span class="ob">${esc(label(t.o))}</span>`;o.push([t.o.t==='npc'?`Talk to ${nm}`:nm,()=>{setHint(label(t.o));interact(t.tx,t.ty,t.o)}],[`Examine`,()=>msg(t.o.t==='sanct'?SANCTX[t.o.k]||'Old stone.':t.o.t==='npc'?`${npcName(t.o)}, a resident of ${t.o.home||'Hollowmere'}.`:(t.o.t==='revel'?REVEX[t.o.k]:t.o.t==='works'?unlockMap.get(t.o.k)?.examine:OEX[t.o.t])||'Nothing comes of it.')])}
+  else if(t.o){const nm=t.o.t==='npc'?`<span class="np">${esc(npcName(t.o))}</span>`:`<span class="ob">${esc(label(t.o))}</span>`;o.push([t.o.t==='npc'?`Talk to ${nm}`:nm,()=>{setHint(label(t.o));interact(t.tx,t.ty,t.o)}],...(NET.online&&t.o.t==='fire'?[[`Add a log to <span class="ob">the fire</span>`,()=>tendFire(t.tx,t.ty)]]:[]),[`Examine`,()=>msg(t.o.t==='sanct'?SANCTX[t.o.k]||'Old stone.':t.o.t==='npc'?`${npcName(t.o)}, a resident of ${t.o.home||'Hollowmere'}.`:(t.o.t==='revel'?REVEX[t.o.k]:t.o.t==='works'?unlockMap.get(t.o.k)?.examine:OEX[t.o.t])||'Nothing comes of it.')])}
   if(doorAt.has(id(t.tx,t.ty)))o.push([`Open the ${doorAt.get(id(t.tx,t.ty)).gate?'gate':'door'}`,()=>doorWalk(doorAt.get(id(t.tx,t.ty)))]);
   o.push(['Go here',()=>walkTo(t.tx,t.ty)],['Cancel',()=>{}]);
   ctxEl.innerHTML='<div class="h">Choose option</div>'+o.map((x,i)=>`<button data-c="${i}">${x[0]}</button>`).join('');ctxEl.classList.add('open');
@@ -3165,17 +3197,30 @@ const ICON={on:'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d=
 let boosts=[],boostT=0;
 function showBoosts(list){const now=performance.now();boosts=list.map(([effect,amount,secs])=>({effect,amount,ends:now+secs*1000}));paintBoosts();clearInterval(boostT);boostT=boosts.length?setInterval(paintBoosts,1000):0}
 function paintBoosts(){let el=$('boosts');if(!el){el=document.createElement('div');el.id='boosts';el.style.cssText='position:absolute;right:8px;bottom:8px;z-index:3;display:grid;gap:3px;pointer-events:none;font:700 11px Manrope,system-ui';$('view').appendChild(el)}
+  /* above the chat (and the weather warning, when one shows), so neither is written over */
+  {const v=$('view').getBoundingClientRect(),tops=['chat','exposure'].map(i=>$(i)?.getBoundingClientRect()).filter(r=>r&&r.height).map(r=>r.top);el.style.bottom=(tops.length?v.bottom-Math.min(...tops)+6:8)+'px'}
   const now=performance.now(),N={strength:'Strength',defence:'Defence',accuracy:'Aim',arcane:'Ranged & Magic',gathering:'Gathering',tireless:'Easy running',braced:'Braced',bloodlust:'Bloodlust',mending:'Mending',luck:'Luck'};
-  el.innerHTML=NET.online?boosts.filter(b=>b.ends>now).map(b=>{const s=Math.ceil((b.ends-now)/1000);return`<div style="background:#120c08d9;border:1px solid #7a5a24;border-radius:7px;padding:2px 8px;color:#f0c869">${N[b.effect]||b.effect} ${b.effect==='mending'||b.effect==='luck'?'':' +'+b.amount}${b.effect==='gathering'||b.effect==='tireless'||b.effect==='braced'?'%':''} · ${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}</div>`}).join(''):''}
+  el.innerHTML=NET.online?boosts.filter(b=>b.ends>now).map(b=>{const s=Math.ceil((b.ends-now)/1000);return`<div style="background:#120c08d9;border:1px solid #7a5a24;border-radius:7px;padding:2px 8px;color:#f0c869">${N[b.effect]||b.effect} ${b.effect==='mending'||b.effect==='luck'?'':' +'+b.amount}${b.effect==='gathering'||b.effect==='tireless'||b.effect==='braced'?'%':''} · ${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}</div>`}).join('')+(hearthN?`<div style="background:#120c08d9;border:1px solid #7a5a24;border-radius:7px;padding:2px 8px;color:#f0c869">By the hearth · healing and Focus +${hearthN*5}%</div>`:''):''}
 
 /* online: the server owns items, skills, banks and world objects */
 const ON_SRV=o=>['transit','hythe','sovereign','tree','rock','spot','flax','herb','furnace','range','fire','chest','patch','pavilion','booth','board','gate'].includes(o.t)||o.t==='well'||(o.t==='npc'&&(o.k==='banker'||o.k==='trader'||o.k==='broker'))||(o.t==='revel'&&(o.k==='chest'||o.k==='lever'))||(o.t==='works'&&unlockMap.get(o.k)?.kind!=='station')||o.t==='sanct';
-const srvObj=new Map();let pendingPick=null;
+const srvObj=new Map();let pendingPick=null,pendingTend=null;
+/* how big each fire stands (by tile) and how many are at this player's hearth, as the server says */
+const blaze=new Map();
+let hearthN=0,hearthT=0;
+/* what a repair of this very piece would take; the server works it out again before it is done */
+const mendCost=k=>repairCost(GD.itemMap.get(baseKey(k)),wornPct(k)/100,n=>assemblyFee(n,deedsUI.renown()));
+function repairRows(){const list=[...new Set([...S.eq8,...S.inv.map(x=>x?.id)].filter(k=>k&&wornPct(k)))].sort((a,b)=>wornPct(b)-wornPct(a));
+  if(!list.length)return'';
+  return`<h3 style="margin:4px 0;color:var(--brass)">Repairs</h3><div class="list">${list.map(k=>{const w=mendCost(k),pct=wornPct(k),mat=ensureItem(w.material).n.toLowerCase(),ok=count('coins')>=w.coins&&count(w.material)>=w.qty;
+    return`<div class="li"><img src="${icon(k)}" alt=""><span><b>${esc(ensureItem(baseKey(k)).n)}</b><br><small class="muted">${pct>=100?'Worn out: works worse':pct+'% worn'} · ${w.coins.toLocaleString('en-GB')} coins (you have ${count('coins').toLocaleString('en-GB')}) · ${count(w.material)}/${w.qty} ${esc(mat)}</small></span><button data-fix="${k}" ${ok?'':'disabled'}>Repair</button></div>`}).join('')}</div>`}
+/* a log goes on once the player is close enough */
+function tendFire(x,y){if(cheb(P.x,P.y,x,y)<=2)return NET.care('tend',undefined,id(x,y));walkTo(x,y);pendingTend={x,y}}
 function objState(i,st){const o=obj[i];markTick++;
   if(st==='depleted'){if(!srvObj.has(i))srvObj.set(i,o);const b=srvObj.get(i);workScene.usedUp(i,o?.t,()=>setObj(i,b&&b.t==='tree'?{t:'stump'}:b&&b.t==='rock'?{t:'rockx'}:null))}
   else if(st==='ready'){if(srvObj.has(i)){const was=srvObj.get(i);srvObj.delete(i);workScene.grown(i,()=>setObj(i,was))}}
-  else if(st==='fire'){if(!srvObj.has(i))srvObj.set(i,o);setObj(i,{t:'fire'})}
-  else if(st==='none'&&o&&o.t==='fire'){setObj(i,srvObj.has(i)?srvObj.get(i):null);srvObj.delete(i)}}
+  else if(st==='fire'){if(!srvObj.has(i))srvObj.set(i,o);setObj(i,{t:'fire',n:blaze.get(i)||1})}
+  else if(st==='none'&&o&&o.t==='fire'){blaze.delete(i);setObj(i,srvObj.has(i)?srvObj.get(i):null);srvObj.delete(i)}}
 const grounds=new Map();
 /* monsters online come from the server; the offline ones are put away and woken again on disconnect */
 let myId=0,myName='',myBubble=null,myRole='player';const movedNow=new Set(),srvMons=new Map();
@@ -3196,8 +3241,24 @@ function openMarkers(){ctx='markers';const armed=markLook().range>1;
 $('mko').onclick=()=>openMarkers();$('mko').classList.toggle('on',markers.any());
 function goOnlineMons(){if(offlineMons)return;offlineMons=true;mons.forEach(retire);mons.length=0}
 function goOfflineMons(){if(!offlineMons)return;offlineMons=false;for(const m of mons){scene.remove(m.r.g);m.r.release?.()}mons.length=0;srvMons.clear()}
+/* A creature's ward, drawn so it can be read at a glance: a shell that is clear in the middle and bright at the
+   rim, in the colour of what it turns aside (steel blades, green arrows, violet spells), with a ring at its feet. */
+const WARD_HUE={blades:0x9fc4e8,arrows:0x5fd23c,spells:0xa45cff};let wardGeo=null;
+function wardShell(m,name,ms){const hue=WARD_HUE[name.split(' ').pop()];if(!hue||!m.r)return;const g=m.r.g,until=performance.now()+ms;
+  if(!m.ward){wardGeo??={ball:new THREE.SphereGeometry(1,32,20),ring:new THREE.RingGeometry(.82,1,40).rotateX(-Math.PI/2)};
+    const box=new THREE.Box3().setFromObject(g),sc=g.scale.x||1,high=Math.min(3.4,Math.max(1.4,(box.max.y-box.min.y)||1.8))/sc,wide=Math.max(.8/sc,high*.48);
+    const shell=new THREE.ShaderMaterial({uniforms:{c:{value:new THREE.Color()},a:{value:1}},transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+      vertexShader:'varying vec3 n,v;void main(){vec4 p=modelViewMatrix*vec4(position,1.);n=normalize(normalMatrix*normal);v=-p.xyz;gl_Position=projectionMatrix*p;}',
+      fragmentShader:'uniform vec3 c;uniform float a;varying vec3 n,v;void main(){float r=1.-abs(dot(normalize(n),normalize(v)));gl_FragColor=vec4(c,a*(.03+.6*pow(r,2.8)));}'});
+    const flat=new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false});
+    const o=new THREE.Group(),ball=new THREE.Mesh(wardGeo.ball,shell),ring=new THREE.Mesh(wardGeo.ring,flat);
+    ball.scale.set(wide,high*.56,wide);ball.position.y=high*.5;ring.scale.setScalar(wide*1.15);ring.position.y=.06/sc;ball.raycast=ring.raycast=()=>{};o.add(ball,ring);g.add(o);m.ward={o,shell,flat}}
+  m.ward.until=until;m.ward.shell.uniforms.c.value.set(hue);m.ward.flat.color.set(hue)}
+function wardShow(m,now){const w=m.ward;if(now>w.until||m.dead){w.o.parent?.remove(w.o);w.shell.dispose();w.flat.dispose();m.ward=null;return}
+  const p=.85+.15*Math.sin(now/140);w.shell.uniforms.a.value=p;w.flat.opacity=.55*p}
 function srvMonAdd(sid,kind,x,y,hp){if(srvMons.has(sid))return;let k=SRVK[kind]||kind,base;
   if(kind.startsWith('event_')){const b=kind.slice(6);k=base=SRVK[b]||b}
+  for(const[pre,name,up,more]of[['champion_',b=>b.n.replace(/ zealot$/i,' Champion'),1.3,3],['mutant_',b=>'Mutated '+b.n.toLowerCase(),1.2,2.5]])if(kind.startsWith(pre)){const b=kind.slice(pre.length);base=SRVK[b]||b;if(!MD[base])return;MD[k]??={...MD[base],n:name(MD[base]),lvl:Math.ceil(MD[base].lvl*up),hp:Math.round(MD[base].hp*more)}}
   if(kind.startsWith('elder_')){const b=kind.slice(6);base=SRVK[b]||b;if(!MD[base])return;MD[k]??={...MD[base],n:'Elder '+MD[base].n.toLowerCase(),lvl:Math.ceil(MD[base].lvl*1.3),hp:Math.round(MD[base].hp*2.5)}}
   if(!MD[k])return;const m={k,base,x,y,px:x,py:y,sx:x,sy:y,hp,dead:0,resp:0,t:0,ag:0,hitT:0,srv:sid,rot:0};m.r=monModel(m);mons.push(m);srvMons.set(sid,m)}
 /* A new connection is told everything afresh. What an older one left behind would sit there as ghosts, or
@@ -3245,6 +3306,7 @@ function onGame(p){
   if(p.t==='travel'){travel={seen:p.seen,until:Date.now()+p.ms};render();return}
   if(p.t==='zone'){setZone(p.danger,p.level);render();return}
   if(p.t==='mode'){S.mode=p.mode;render();return}
+  if(p.t==='warn'&&p.calm){const m=srvMons.get(p.npc);if(m&&p.name){m.cast={name:p.name,from:performance.now(),until:performance.now()+p.ticks*600};wardShell(m,p.name,p.ticks*600)}return}
   if(p.t==='warn'){warnings.add(p.npc,p.tiles,p.ticks*600);SFX.warn();bossUntil=performance.now()+12000;const m=srvMons.get(p.npc);if(m){m.windUntil=performance.now()+p.ticks*600;if(p.name)m.cast={name:p.name,from:performance.now(),until:m.windUntil}}return}
   if(p.t==='sanctum'){const before=new Set(sanctLit);sanctLit.clear();for(const i of p.lit)sanctLit.add(i);for(const i of new Set([...before,...sanctLit])){const g=objMesh.get(i);if(g?.userData.ward)for(const f of g.userData.ward)f.visible=sanctLit.has(i)}return}
   if(p.t==='spec'){specUI.set(p);return}
@@ -3294,7 +3356,7 @@ function onGame(p){
   else if(p.t==='patches'){patchState=new Map(p.list.map(([i,c,pa,ra])=>[i,{crop:c,plantedAt:pa,readyAt:ra}]));paintPatches()}
   else if(p.t==='skills'){for(const k in p.xp)S.sk[k]=p.xp[k];S.hp=p.hp;render()}
   else if(p.t==='xp'){S.sk[p.skill]=p.total;if(p.gained<=0){render();return}skillGuide?.gain(p.skill,p.gained);const d=document.createElement('div');d.textContent=`+${p.gained} ${SKN[p.skill]||p.skill}`;$('xpd').appendChild(d);setTimeout(()=>d.remove(),1600);render()}
-  else if(p.t==='exposure'){living.exposed(p);return}
+  else if(p.t==='exposure'){living.exposed(p);if(hearthN||boosts.length)paintBoosts();return}
   else if(p.t==='notices'){wardAlert=p.towns.some(t=>t.alertMs&&t.name===p.here);living.openNotices(p);return}
   else if(p.t==='stop'){living.openStop(p);return}
   else if(p.t==='ride'){living.rode(p);return}
@@ -3307,6 +3369,8 @@ function onGame(p){
   else if(p.t==='gear'){const r=remotes.get(p.id);if(r){p.eq.forEach(k=>{if(k)ensureItem(k)});r.eq=p.eq;r.redress=true}}
   else if(p.t==='perks'){renownUI.packet(p);if(tab==='quests'&&jTab==='quests')render()}
   else if(p.t==='boosts'){showBoosts(p.list)}
+  else if(p.t==='blaze'){for(const[i,n]of p.list){blaze.set(i,n);const o=obj[i];if(o?.t==='fire'&&o.n!==n)setObj(i,{t:'fire',n})}}
+  else if(p.t==='hearth'){hearthN=p.n;paintBoosts();clearInterval(hearthT);hearthT=hearthN?setInterval(paintBoosts,1000):0}
   else if(p.t==='warden'){wardenUI.packet(p)}
   else if(p.t==='standing'){charterRenown=p.renown;deedsUI.standing(p);if(tab==='quests'&&jTab==='quests')render()}
   else if(p.t==='finale')closingScene(p);
@@ -3334,11 +3398,12 @@ function worldOk(w){let done=null;try{done=sessionStorage.getItem('hm_reload')}c
   setTimeout(async()=>{await NET.resume();NET.connect(handlers)},wait*1000);return false}
 let inSession=false;
 const handlers={game:onGame,
-  welcome(w){lostVeil(false);if(!worldOk(w))return;if(!inSession){inSession=true;msgs.length=0;renderChat()}forgetServerView();revel.reset();fair.reset();magicUI.reset();emotes.reset();beltUI.reset();deedsUI.reset();renownUI.reset();wardenUI.reset();beasts.reset();keptIds.clear();rung.clear();myId=w.playerId;myName=w.name;myRole=w.role||'player';if(tab==='menu')render();watchReports(myRole==='admin'||myRole==='moderator');S.mode=w.mode||'wayfarer';S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');goOnlineMons();if(w.y<WG.deepwildY)gate.crossed();lineY0=null;if(S.mode!=='wayfarer')msg(`You play as ${S.mode==='lone_hearth'?'a':'an'} ${MODEN[S.mode]}.`,'lv');NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';const ls=$('lsrv');if(ls){ls.className='srv on';ls.querySelector('b').textContent='Online'}msg(`Connected to the Wyrdmere server as ${w.name}.`,'lv');if(w.look){myLook=w.look;setMyFigure(lookToFig(myLook))}else if(!lookAsked){lookAsked=true;askLook=true/* asked once the story state has arrived */}closeLogin()},
+  welcome(w){lostVeil(false);if(!worldOk(w))return;hearthN=0;pendingTend=null;blaze.clear();if(!inSession){inSession=true;msgs.length=0;renderChat()}forgetServerView();revel.reset();fair.reset();magicUI.reset();emotes.reset();beltUI.reset();deedsUI.reset();renownUI.reset();wardenUI.reset();beasts.reset();keptIds.clear();rung.clear();myId=w.playerId;myName=w.name;myRole=w.role||'player';if(tab==='menu')render();watchReports(myRole==='admin'||myRole==='moderator');S.mode=w.mode||'wayfarer';S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');goOnlineMons();if(w.y<WG.deepwildY)gate.crossed();lineY0=null;if(S.mode!=='wayfarer')msg(`You play as ${S.mode==='lone_hearth'?'a':'an'} ${MODEN[S.mode]}.`,'lv');NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';const ls=$('lsrv');if(ls){ls.className='srv on';ls.querySelector('b').textContent='Online'}msg(`Connected to the Wyrdmere server as ${w.name}.`,'lv');if(w.look){myLook=w.look;setMyFigure(lookToFig(myLook))}else if(!lookAsked){lookAsked=true;askLook=true/* asked once the story state has arrived */}closeLogin()},
   tick(t){const ox=P.x,oy=P.y;P.x=t.you[0];P.y=t.you[1];S.energy=t.you[2]/100;
     if(P.path.length){const here=id(P.x,P.y),k=P.path.indexOf(here);if(k>=0)P.path=P.path.slice(k+1);else if(P.x!==ox||P.y!==oy){}}
     if(P.x!==ox||P.y!==oy)face(P.x,P.y);
     if(pendingPick&&cheb(P.x,P.y,pendingPick.x,pendingPick.y)<=1){const g=grounds.has(pendingPick.gid)?pendingPick.gid:groundAt(pendingPick.x,pendingPick.y);pendingPick=null;if(g!==null)NET.pickup(g)}
+    if(pendingTend&&cheb(P.x,P.y,pendingTend.x,pendingTend.y)<=2){const f=pendingTend;pendingTend=null;NET.care('tend',undefined,id(f.x,f.y))}
     for(const m of mons)if(!movedNow.has(m)){m.px=m.x;m.py=m.y}movedNow.clear();
     tick();P.px=ox;P.py=oy;remoteTick(t);revel.tick();lastTick=performance.now();syncObjs()},
   staff(id,role){if(id===myId){myRole=role||'player';return}const r=remotes.get(id);if(r)r.staff=role},

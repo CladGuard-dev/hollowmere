@@ -162,6 +162,7 @@ export const NET = {
   appearance(look: Look) { send({ t: 'appearance', seq: ++seq, look }); },
   ping() { send({ t: 'ping', seq: ++seq }); },
   living(a: 'board' | 'deliver' | 'ride', to?: string) { send({ t: 'living', seq: ++seq, a, ...(to ? { to } : {}) }); },
+  care(a: 'repair' | 'tend', item?: string, tile?: number) { send({ t: 'care', seq: ++seq, a, ...(item ? { item } : {}), ...(tile === undefined ? {} : { tile }) }); },
   interact(objectId: number) { send({ t: 'interact', seq: ++seq, objectId, option: 0 }); },
   item(slot: number, action: 'eat' | 'equip' | 'drop' | 'light') { send({ t: 'item', seq: ++seq, slot, action }); },
   teleport(to: string) { send({ t: 'teleport', seq: ++seq, to }); },

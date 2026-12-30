@@ -69,14 +69,14 @@ export interface WyrdSpell {
   text: string;
   xp: number;
 }
-export const GILDING_RATE = { lesser_gilding: 0.35, greater_gilding: 0.55 } as const;
+export const GILDING_RATE = { lesser_gilding: 0.4, greater_gilding: 0.6 } as const;
 export const WYRD_SPELLS: readonly WyrdSpell[] = [
   { key: 'homeward', name: 'Homeward Call', level: 12, shards: 0, focus: 0, renown: 15, text: 'Stand still six seconds and go to Thistlecombe. Rests ten minutes.', xp: 0 },
-  { key: 'lesser_gilding', name: 'Lesser Gilding', level: 18, shards: 1, focus: 0, text: 'Turn one item into 35% of its worth in coins.', xp: 24 },
+  { key: 'lesser_gilding', name: 'Lesser Gilding', level: 18, shards: 1, focus: 0, text: 'Turn one item into 40% of its worth in coins.', xp: 24 },
   { key: 'bind_roots', name: 'Bind Roots', level: 25, shards: 2, focus: 12, text: 'Root the creature you are fighting for four seconds.', xp: 30 },
   { key: 'mend', name: 'Mend', level: 35, shards: 2, focus: 18, text: 'Restore 15 to 30 Hitpoints to yourself or someone beside you.', xp: 40 },
   { key: 'ward', name: 'Ward', level: 42, shards: 2, focus: 16, text: 'A barrier takes 20% of your health in damage for 20 seconds.', xp: 45 },
-  { key: 'greater_gilding', name: 'Greater Gilding', level: 48, shards: 2, focus: 0, renown: 30, text: 'Turn one item into 55% of its worth in coins.', xp: 62 },
+  { key: 'greater_gilding', name: 'Greater Gilding', level: 48, shards: 2, focus: 0, renown: 30, text: 'Turn one item into 60% of its worth in coins.', xp: 62 },
   { key: 'timber_shift', name: 'Timber Shift', level: 52, shards: 1, focus: 0, deed: 'E21', renown: 20, text: 'Split up to five logs into arrow shafts at once.', xp: 40 },
   { key: 'recall', name: 'Waystone Recall', level: 60, shards: 2, focus: 0, renown: 60, text: 'Go back to where you stood before your last teleport.', xp: 50 },
   { key: 'soul_link', name: 'Soul Link', level: 68, shards: 3, focus: 25, text: 'For 15 seconds; then a quarter of the shards you spent return.', xp: 70 },
@@ -113,3 +113,9 @@ export function vialOf(key: string): { element: MagicElement; bonus: number } | 
   if (!m) return null;
   return { element: m[2] as MagicElement, bonus: VIAL_STRENGTHS.find((v) => v.k === m[1])!.bonus };
 }
+
+/**
+ * Gathering at a hearth: a lit fire, or a soul wick someone carries alight. Each player cooking or making there adds
+ * to everyone's recovery, and more hands on the logs widen the fire's reach.
+ */
+export const HEARTH = { reach: 2, moreReach: 3, recover: 0.05, most: 4, spare: 0.03, lastsTicks: 100, logTicks: 50, longestTicks: 600, tendEveryTicks: 16 } as const;
