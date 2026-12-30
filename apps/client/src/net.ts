@@ -198,6 +198,7 @@ export const NET = {
   /** A word with a wanderer. */
   wanderer(target: number) { send({ t: 'wanderer', seq: ++seq, target }); },
   attack(npcId: number) { send({ t: 'attack', seq: ++seq, npcId }); },
+  deepwild(set: { grip?: boolean; oath?: boolean }) { send({ t: 'dwset', seq: ++seq, ...set }); },
   special() { send({ t: 'special', seq: ++seq }); },
   style(style: 'attack' | 'strength' | 'defence') { send({ t: 'style', seq: ++seq, style }); },
 };

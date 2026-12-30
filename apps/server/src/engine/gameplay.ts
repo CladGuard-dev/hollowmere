@@ -3081,6 +3081,10 @@ export class Gameplay {
   stopFighting(id: number) {
     this.combat.stop(id);
   }
+  /** At a bank: one open, or a chest or banker right beside them. */
+  atBank(p: PlayerState, d: PlayerData) {
+    return d.bankTile !== null || this.nearbyObject(p, 'chest') !== null || this.nearbyObject(p, 'pavilion') !== null || this.nearbyObject(p, 'npc', 'banker') !== null;
+  }
   private nearbyObject(p: PlayerState, t: string, k?: string) {
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       const tile = (p.y + dy) * this.world.W + p.x + dx;

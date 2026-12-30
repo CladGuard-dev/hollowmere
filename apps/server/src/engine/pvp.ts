@@ -379,7 +379,7 @@ export class Pvp {
     const id = Number(key.split('~')[1]);
     this.gp.bg(p, this.gp.queue(p, d, async () => {
       const row = id ? await this.keys.peek(id) : null;
-      if (inDeepwild(this.engine.world, p.x, p.y) || d.bankTile === null) return void p.send({ t: 'dwcall', text: 'Carry the Spoil Key out of the Deepwild and open it at a bank.', ...(row ? { value: row.value } : {}) });
+      if (inDeepwild(this.engine.world, p.x, p.y) || !this.gp.atBank(p, d)) return void p.send({ t: 'dwcall', text: 'Carry the Spoil Key out of the Deepwild and open it at a bank.', ...(row ? { value: row.value } : {}) });
       if (!d.trusted) return this.gp.say(p, 'Opening a Spoil Key asks a trade pass (10 Renown).', 'bad');
       if (d.mode === 'lone_hearth' && row && row.ownerId !== d.characterId) return this.gp.say(p, 'A Lone Hearth only takes what they earned themselves.', 'bad');
       const dead = !row || row.expiresAt.getTime() <= this.now();

@@ -131,6 +131,7 @@ export function drawGearIcon(g, it) {
     case 'relicblade': return blade(19, 3.2, 8, 6, 2.4);
     case 'hilt': return blade(5, 3, 8, 7, 2.4);
     case 'key': g.strokeStyle = C; g.lineWidth = 3; g.beginPath(); g.arc(11, 11, 5, 0, 7); g.moveTo(14.5, 14.5); g.lineTo(25, 25); g.moveTo(21, 21); g.lineTo(25, 17); g.stroke(); return;
+    case 'spoilkey': g.strokeStyle = '#8d8a86'; g.lineWidth = 3; g.beginPath(); g.arc(11, 11, 6, 0, 7); g.moveTo(15, 15); g.lineTo(26, 26); g.moveTo(20, 20); g.lineTo(24, 16); g.moveTo(24, 24); g.lineTo(28, 20); g.stroke(); g.fillStyle = '#c0261a'; g.beginPath(); g.arc(11, 11, 3, 0, 7); g.fill(); return;
     case 'core': g.fillStyle = C; g.beginPath(); g.arc(16, 16, 9, 0, 7); g.fill(); g.stroke(); return;
     case 'longsword': return blade(18, 2.8, 7, 6, 2);
     case 'twohander': return blade(19, 3.6, 8, 7, 2.4);

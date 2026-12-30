@@ -4,7 +4,7 @@ import './crash-report.js'; // first, so that it also hears the others fail
 import{makeFollower,routeOn}from'./motion.js';
 import{AIM,DOOR_AIM,nearestOnScreen,reachAt}from'./tap-assist.js';
 import{GRACE,TRAIL_MS,outline,figureAt}from'./body-aim.js';
-import { courtyardOf, inCourtyard, World, deepwildLevel, WORLD_W, WORLD_H, WORLD_VERSION, fairLayout } from '@hollowmere/world';
+import { courtyardOf, inCourtyard, World, deepwildLevel, WORLD_W, WORLD_H, WORLD_VERSION, fairLayout, pvpSites } from '@hollowmere/world';
 import { raiseSovereign, SOVEREIGN_NAME, PALEHYTHE, PALEHYTHE_NAME, inPalehythe } from '@hollowmere/world';
 import { sovereignModels } from './models/sovereign.js';
 import { showFinale } from './finale-ui.js';
@@ -32,7 +32,7 @@ import { makeRenown } from './renown-ui.js';
 import { makeTale } from './tale-ui.js';
 import { isWandererId, isWandererName, WANDERER_TITLE } from '@hollowmere/shared';
 import { skillKey } from '@hollowmere/shared/skill-aliases';
-import {swingScale, teleportTable, TRAVEL_HOME, deepwildCanFight, round2, showStat, DEEPWILD_TELEPORT_MAX_LEVEL, assemblyFee, CANDY_MARK, LISTING_SLOTS, WAYSTONES, RENOWN_AT, presetSlots, exchangeTaxBp, INN } from '@hollowmere/shared';
+import {swingScale, teleportTable, TRAVEL_HOME, deepwildCanFight, depthTier, round2, showStat, assemblyFee, CANDY_MARK, LISTING_SLOTS, WAYSTONES, RENOWN_AT, presetSlots, exchangeTaxBp, INN } from '@hollowmere/shared';
 import { makeGate, WARN_DISTANCE } from './deepwild-gate.js';
 import { makeMarkers, MARKER_KINDS } from './markers.js';
 import { makePricePanel } from './price-panel.js';
@@ -328,7 +328,11 @@ function stop(){P.act=null}
 /* ---------- the Deepwild line: asked about before a tap takes you over it, never in the way of a fight ---------- */
 const NOWARN='hm_deepwild_nowarn';
 const gate=makeGate({deepwildY:WG.deepwildY,store:{get:()=>{try{return localStorage.getItem(NOWARN)==='1'}catch(e){return false}},set:()=>{try{localStorage.setItem(NOWARN,'1')}catch(e){}}}});
-const dwui=makeDeepwildUI(document.getElementById('view'));
+const dwui=makeDeepwildUI(document.getElementById('view'),{grip:on=>NET.deepwild({grip:on})});
+/* what the server says of this player in the Deepwild, and the marks worn by those in view */
+let dwState=null;const skulls=new Map(),STREAMER='hm_streamer';
+let streamer=false;try{streamer=localStorage.getItem(STREAMER)==='1'}catch(e){}
+function drawSkull(x,y,state){const red=state==='RED_SKULLED',c=red?'#ff4a34':'#ffb24a';og.save();og.translate(x,y);og.shadowColor=red?'#ff2010':'#ff8a10';og.shadowBlur=12;og.fillStyle=c;og.beginPath();og.arc(0,-2,8,Math.PI*.8,Math.PI*2.2);og.lineTo(4,7);og.lineTo(-4,7);og.closePath();og.fill();og.shadowBlur=0;og.fillStyle='#160a04';for(const s of[-3.2,3.2]){og.beginPath();og.arc(s,-1,2.2,0,7);og.fill()}og.fillRect(-.7,2,1.4,2.5);og.fillRect(-2.6,5,1,2);og.fillRect(1.6,5,1,2);og.restore()}
 let crossing=null,lineY0=null; /* what to carry on with on Enter; the row last looked at */
 const recently=(t,ms)=>t!==undefined&&performance.now()-t<ms;
 const threatened=()=>recently(P.threatT,8000)||recently(P.hitT||undefined,8000)||(P.act?.type==='fight'&&!P.act.m.dead)||mons.some(m=>m.ag&&!m.dead&&!m.srv);
@@ -434,7 +438,7 @@ archpost(o){stop();msg('A stone archway into the Exchange.')},
 well(){stop();msg('Cool, clear water. You feel refreshed.');if(S.hp<maxHp()){S.hp=Math.min(maxHp(),S.hp+2);dirty=true}},fountain(){stop();msg('Coins glint at the bottom of the fountain. Someone made a wish here.')},
 stump(){stop();msg('Only a stump is left. It will grow back soon.')},
 ruin(){stop();msg('A broken wall, cold to the touch. Whoever built here is long gone.')},deadtree(){stop();msg('The wood is grey and hollow. Nothing worth the axe.')},
-wildsign(){stop();msg(`DANGER: THE DEEPWILD. North of this line other players may attack you, more of them the further you go. Fall there and you drop your whole pack. Teleports fail beyond level ${DEEPWILD_TELEPORT_MAX_LEVEL}.`,'bad')},
+wildsign(){stop();msg(`DANGER: THE DEEPWILD. North of this line other players may attack you, more of them the further you go. Fall to one and you keep only your three most valuable things, worn or carried. Deep in, teleports take a moment and a blow breaks them.`,'bad')},
 standingstone(){stop();msg('An old standing stone, its marks worn almost smooth.')},campfire(){stop();msg('Someone keeps this fire going. There is nobody to be seen.')},cairn(){stop();msg('A cairn of stacked stones, left to mark the way.')},rockx(){stop();msg('This rock is empty for now.')}
 };
 function cook(a,fire){const k=Object.keys(COOK).find(k=>count(k));if(!k)return msg('You have nothing to cook.','bad'),stop();const d=COOK[k];
@@ -708,6 +712,8 @@ function render(){hud();magicUI?.refresh();$('ptn').textContent=TABN[tab];
     ${NET.online&&charterUI.on?'<div class="row" style="margin:8px 0"><button id="ocharter" class="sel" style="min-height:44px;flex:1">'+(charterUI.state.free?'The Charter':'The Charter &amp; Royal Writs')+'</button></div>':''}
     <div class="row" style="margin:8px 0"><button id="obelt" style="min-height:44px">Toolbelt</button><button id="oloot" style="min-height:44px">Loot filter</button><button id="omarks" style="min-height:44px">Ground markers</button><label class="row" style="min-height:44px;margin:0"><input type="checkbox" id="oqbar" ${beltUI.shown()?'checked':''} style="width:22px;height:22px"> Quick bar</label></div>
     ${NET.online?`<label class="row" style="min-height:44px;margin:0"><input type="checkbox" id="ocrier" ${crierQuiet?'':'checked'} style="width:22px;height:22px"> Let the town crier call my name</label>`:''}
+    <label class="row" style="min-height:44px;margin:0"><input type="checkbox" id="ostream" ${streamer?'checked':''} style="width:22px;height:22px"> Streamer mode (hide Deepwild map, calls and values)</label>
+    ${NET.online?`<label class="row" style="min-height:44px;margin:0"><input type="checkbox" id="ooath" ${dwState?.oath?'checked':''} style="width:22px;height:22px"> Red Oath: keep nothing in the Deepwild, double marks</label>`:''}
     <div class="row" style="margin:8px 0"><button id="lk">Change look</button><button id="fbtn">Forum</button>${NET.online?`<button id="lo2" class="sel">Log out</button>`:`<button id="li2" class="sel">Log in</button>`}</div>
     <div style="margin:8px 0">${[['sound','Sound',SFX.muted?0:SFX.soundVolume],['music','Music',SFX.muted||!SFX.musicOn?0:SFX.musicVolume]].map(([k,n,v])=>`<label class="vol">${n}<input type="range" min="0" max="100" step="5" value="${Math.round(v*100)}" data-vol="${k}"><output>${Math.round(v*100)}%</output></label>`).join('')}</div>
     <div class="row" style="margin:8px 0"><label style="flex:1">Graphics quality <select id="qsel"><option value="auto">Auto (recommended)</option><option value="high">High — best looking</option><option value="medium">Medium</option><option value="low">Low — fastest</option></select></label></div>
@@ -718,6 +724,8 @@ function render(){hud();magicUI?.refresh();$('ptn').textContent=TABN[tab];
     $('lk').onclick=()=>openCreate();
     const och=$('ocharter');if(och)och.onclick=()=>charterUI.open();
     $('obelt').onclick=()=>beltUI.openPanel();$('oloot').onclick=()=>loot.open();$('omarks').onclick=()=>openMarkers();$('oqbar').onchange=e=>beltUI.setBar(e.target.checked);
+    $('ostream').onchange=e=>{streamer=e.target.checked;try{localStorage.setItem(STREAMER,streamer?'1':'0')}catch(x){}};
+    const oo=$('ooath');if(oo)oo.onchange=e=>{NET.deepwild({oath:e.target.checked});e.target.checked=!!dwState?.oath;setTimeout(()=>{if(tab==='menu')render()},900)};
     const oc=$('ocrier');if(oc)oc.onchange=e=>{crierQuiet=!e.target.checked;NET.crier(crierQuiet)};
     $('fbtn').onclick=()=>openForum();
     /* moving a slider up switches that side back on */
@@ -768,6 +776,7 @@ function tapItem(i){const s=S.inv[i];if(!s)return itemMenu(i);const d=ensureItem
 function itemMenu(i){const s=S.inv[i];if(!s)return;const d=I[s.id];
   if(ctx==='bank'){deposit(i);return}if(ctx==='shop'){sell(i);return}
   if(NET.online){const o=[];const sup=d.gd?.look?.piece==='potion';if(d.gd?.heal||d.heal||d.gd?.potion)o.push([sup?'Drink':'Eat',()=>{SFX.eat();NET.item(i,'eat')}]);
+    if(s.id.startsWith('spoil_key'))o.push(['Open (at a bank)',()=>NET.item(i,'eat')]);
     if(d.gd?.feed)o.push(['Feed your mount',()=>NET.item(i,'eat')]);if(d.gd?.treat)o.push(['Give to your companion',()=>NET.item(i,'eat')]);
     if(d.gd?.effect==='field_anvil'||d.gd?.set&&wornEffect('field_anvil'))o.push(['Smith at this fire',()=>openStation('anvil')]);
     if(d.gd?.equip)o.push([d.gd.equip.slot==='weapon'?'Wield':'Wear',()=>{SFX.equip();NET.item(i,'equip')}]);
@@ -1242,7 +1251,7 @@ function travelSpells(){const tt=teleportTable(SETT).sort((a,b)=>(b.name===TRAVE
     hall:NET.online&&wearsChronicle()&&!!sovereign,goHall:()=>{SFX.teleport();NET.teleport(SOVEREIGN_NAME)}}}
 function castTeleport(def){const s=SETT.find(x=>x.name===def.name);if(!s)return;if(!teleOk(def))return msg(NET.online&&travel.seen.includes(def.name)?`The road is still resting: ${Math.ceil(travelRest()/60000)} min.`:`${NET.online?`Walk to ${def.name} once, or reach`:'You need'} Magic level ${def.level}${NET.online?'.':` to cast the ${def.name} teleport.`}`,'bad');
   if(NET.online){SFX.teleport();NET.teleport(def.name);return}
-  if((S.deepLevel||0)>20)return msg("The Deepwild's grip tears the spell apart. Head back south first.",'bad');
+  if(depthTier(S.deepLevel||0)>2)return msg("The Deepwild's grip tears the spell apart. Head back south first.",'bad');
   let tx=s.x,ty=s.y;if(!passable(tx,ty)){let f=null;for(let r=1;r<=4&&!f;r++)for(let dx=-r;dx<=r&&!f;dx++)for(let dy=-r;dy<=r;dy++)if(passable(s.x+dx,s.y+dy)){f=[s.x+dx,s.y+dy];break}if(!f)return msg('The spell fizzles — there is nowhere to land.','bad');tx=f[0];ty=f[1]}
   P.path=[];P.act=null;P.x=P.px=tx;P.y=P.py=ty;SFX.teleport();xp('magic',12+def.level);msg(`You cast the ${def.name} teleport.`,'good');dirty=true;render()}
 function useHearthstone(i){if(NET.online){NET.item(i,'eat');return}if(P.act&&P.act.type==='fight')return msg("You can't use that in combat.",'bad');S.inv[i]=null;P.path=[];P.act=null;P.x=P.px=SPAWN[0];P.y=P.py=SPAWN[1];msg('The hearthstone flares and you find yourself back in Hollowmere.','lv');dirty=true}
@@ -2251,7 +2260,7 @@ function openCreate(){const d={...(myLook||(NET.online?DEFLOOK:(S.look||DEFLOOK)
   },false,true)}
 function openCreate2(d){const keep=myLook;myLook=d;openCreate();myLook=keep}
 function remoteAdd(id,name,x,y,lk,cl){if(remotes.has(id))return;const f=figure(lk?lookToFig(lk):{tunic:RLOOK[id%RLOOK.length],hair:[0x3a2416,0x1a1410,0xb08a50,0x6a4a2a][id%4],legs:0x3b3328,skin:[0xe0b090,0xc98d6c,0x9a6a48,0xf0c8a8][id%4]});scene.add(f.g);f.detail='lite';f.dress({});const r={id,name,x,y,px:x,py:y,f,rot:0,look:lk||null,clvl:cl||3,eq:null,wanderer:isWandererId(id)};f.g.userData.rp=r;remotes.set(id,r)}
-function remoteGone(id){const r=remotes.get(id);if(r){emotes.stop(id);works.drop(id);beasts.gone(id);scene.remove(r.f.g);r.f.release();remotes.delete(id)}}
+function remoteGone(id){skulls.delete(id);const r=remotes.get(id);if(r){emotes.stop(id);works.drop(id);beasts.gone(id);scene.remove(r.f.g);r.f.release();remotes.delete(id)}}
 /* The wanderers in view: drawn as other players are, but told of apart, so that they are never taken for one */
 function wanderTick(t){for(const[i,n,x,y,lk,cl]of t.add){remoteAdd(i,n,x,y,lk,cl)}for(const[i,x,y]of t.ents){const r=remotes.get(i);if(r){r.px=r.x;r.py=r.y;r.x=x;r.y=y}}for(const i of t.gone)remoteGone(i)}
 function setBubble(from,text){const until=performance.now()+Math.min(7000,2400+text.length*55);if(myName&&from===myName){myBubble={text,until};return}for(const r of remotes.values())if(r.name===from){r.bubble={text,until};return}}
@@ -2799,8 +2808,8 @@ function overlayRest(now,ex,ey,py){
     if(wanderer){const x=p[0]-nw/2,tw=og.measureText(title).width;og.textAlign='left';og.strokeText(title+name,x,p[1]);og.fillStyle='#c2a878';og.fillText(title,x,p[1]);og.fillStyle='#a3b878';og.fillText(name,x+tw,p[1]);og.textAlign='center'}
     else{og.fillStyle=foe?'#ffd2c8':'#eaf6ff';drawName(og,p[0],p[1],name,staff)}
     og.font='700 10px Manrope,system-ui';const lt=`Level ${lvl}`;og.strokeText(lt,p[0],p[1]+12);og.fillStyle=foe?'#ff8a72':'#ffd24a';og.fillText(lt,p[0],p[1]+12);og.font='700 12px Manrope,system-ui'};
-  for(const r of remotes.values()){const rx=r.rx??r.x,ry=r.ry??r.y;if(Math.abs(rx-ex)+Math.abs(ry-ey)>40)continue;const p=proj(rx+.5,gh(rx,ry)+2.15+(beasts.mounted(r.id)?.35:0),ry+.5);if(!p)continue;plate(p,r.name,r.clvl??3,attackable(r),r.staff,r.wanderer);if(r.bubble){if(now<r.bubble.until)drawBubble([p[0],p[1]-14],r.bubble.text);else r.bubble=null}}
-  if(myName){const p=proj(ex+.5,py+2.15+(beasts.mounted(myId)?.35:0),ey+.5);if(p)plate(p,myName,cmb(),false,NET.online?myRole:null)}
+  for(const r of remotes.values()){const rx=r.rx??r.x,ry=r.ry??r.y;if(Math.abs(rx-ex)+Math.abs(ry-ey)>40)continue;const p=proj(rx+.5,gh(rx,ry)+2.15+(beasts.mounted(r.id)?.35:0),ry+.5);if(!p)continue;plate(p,r.name,r.clvl??3,attackable(r),r.staff,r.wanderer);if(skulls.has(r.id))drawSkull(p[0],p[1]-20,skulls.get(r.id));if(r.bubble){if(now<r.bubble.until)drawBubble([p[0],p[1]-14],r.bubble.text);else r.bubble=null}}
+  if(myName){const p=proj(ex+.5,py+2.15+(beasts.mounted(myId)?.35:0),ey+.5);if(p){plate(p,myName,cmb(),false,NET.online?myRole:null);if(dwState&&dwState.skull!=='NONE')drawSkull(p[0],p[1]-20,dwState.skull)}}
   if(myBubble){if(now<myBubble.until){const p=proj(ex+.5,py+2.35,ey+.5);if(p)drawBubble(p,myBubble.text)}else myBubble=null}
   og.font='600 12px Manrope,system-ui';
   for(const s of sentries.list()){if(cheb(s.x,s.y,P.x,P.y)>9)continue;const p=proj(s.x+.5,gh(s.x,s.y)+2,s.y+.5);if(!p)continue;const w=og.measureText('Sentry').width+14;[p[0],p[1]]=keepClear(p,w);og.fillStyle='rgba(10,12,18,.62)';og.beginPath();og.roundRect(p[0]-w/2,p[1]-10,w,20,10);og.fill();og.fillStyle='#f3e7c8';og.fillText('Sentry',p[0],p[1]+1)}
@@ -2842,7 +2851,9 @@ function guide(now){let t=aims()[0];
   if(t&&inCourtyard(COURTYARD,P.x,P.y)&&!inCourtyard(COURTYARD,t[0],t[1]))t=COURTYARD.marks.gate;
   guideLine.update([P.x,P.y],pathOn&&!$('intro').classList.contains('open')&&t?[t[0],t[1]]:null,now,stillness.matches)}
 function drawMini(){needle.style.transform=`rotate(${yaw}rad)`;mg.clearRect(0,0,80,80);mg.save();mg.beginPath();mg.arc(40,40,40,0,7);mg.clip();mg.translate(40,40);mg.rotate(yaw);mg.scale(2,2);mg.translate(-P.x-.5,-P.y-.5);mg.imageSmoothingEnabled=false;
+  if(streamer&&S.danger){mg.restore();mg.fillStyle='#14100e';mg.beginPath();mg.arc(40,40,40,0,7);mg.fill();mg.fillStyle='#c8b890';mg.font='700 9px Manrope,system-ui';mg.textAlign='center';mg.fillText('Map hidden',40,37);mg.fillText('(streaming)',40,49);return}
   if(Math.abs(P.x-miniX-MW/2)>32||Math.abs(P.y-miniY-MW/2)>32)paintMini();mg.drawImage(base,miniX,miniY);
+  if(S.danger){const sites=pvpSites(world);mg.fillStyle='#7ee0c8';for(const s of sites.shrines)mg.fillRect(s.x-1,s.y-1,3,3);mg.strokeStyle='#ff9a2a';mg.lineWidth=.6;for(const s of sites.ruins)if(s.name===dwState?.hot){mg.beginPath();mg.arc(s.x+.5,s.y+.5,s.r,0,7);mg.stroke()}}
   if(P.y<WG.deepwildY+40){mg.strokeStyle='#c2452e';mg.lineWidth=.7;mg.beginPath();mg.moveTo(P.x-40,WG.deepwildY);mg.lineTo(P.x+40,WG.deepwildY);mg.stroke()}
   /* a dark-edged diamond: a red speck on grass or road is all but invisible to the colour-blind */mg.fillStyle='#ff6a5c';mg.strokeStyle='#140604';mg.lineWidth=.6;for(const m of mons)if(!m.dead&&m.ag){mg.beginPath();mg.moveTo(m.x+.5,m.y-.6);mg.lineTo(m.x+1.6,m.y+.5);mg.lineTo(m.x+.5,m.y+1.6);mg.lineTo(m.x-.6,m.y+.5);mg.closePath();mg.stroke();mg.fill()}mg.fillStyle='#ffd866';for(const n of npcList)mg.fillRect(n.i%W,(n.i/W)|0,1,1);if(storyTgt){mg.fillStyle='#ffb020';mg.beginPath();mg.arc(storyTgt[0]+.5,storyTgt[1]+.5,1.6,0,7);mg.fill()}for(const[at,colour]of[[deedPin,'#8fd3ff'],[wardPin,'#ff9a5a']])if(at){mg.fillStyle=colour;mg.beginPath();mg.arc(at.x+.5,at.y+.5,2,0,7);mg.fill()}mg.restore();
   /* what is off the little map gets a chevron on its rim, pointing the way */
@@ -3287,6 +3298,9 @@ function onGame(p){
   if(p.t==='warn'){warnings.add(p.npc,p.tiles,p.ticks*600);SFX.warn();bossUntil=performance.now()+12000;const m=srvMons.get(p.npc);if(m){m.windUntil=performance.now()+p.ticks*600;if(p.name)m.cast={name:p.name,from:performance.now(),until:m.windUntil}}return}
   if(p.t==='sanctum'){const before=new Set(sanctLit);sanctLit.clear();for(const i of p.lit)sanctLit.add(i);for(const i of new Set([...before,...sanctLit])){const g=objMesh.get(i);if(g?.userData.ward)for(const f of g.userData.ward)f.visible=sanctLit.has(i)}return}
   if(p.t==='spec'){specUI.set(p);return}
+  if(p.t==='dw'){dwState=p;dwui.state(p);return}
+  if(p.t==='skull'){if(p.state==='NONE')skulls.delete(p.id);else skulls.set(p.id,p.state);return}
+  if(p.t==='dwcall'){if(streamer&&p.bounty)return;msg(p.text+(p.value==null?'':streamer?' Its worth is hidden.':` Worth about ${p.value.toLocaleString('en-GB')} coins.`),'lv');return}
   if(p.t==='specfx'){whipSpecial(p);return}
   if(p.t==='poise'){const now=performance.now();for(const[sid,left,max,ticks]of p.list){const m=srvMons.get(sid);if(!m)continue;m.poise={left,max,at:now,broken:ticks?now+ticks*600:0};if(ticks){m.cast=null;m.windUntil=0}}return}
   if(p.t==='npcs'){for(const[sid,k,x,y,hp]of p.add)srvMonAdd(sid,k,x,y,hp);for(const[sid,x,y]of p.move){const m=srvMons.get(sid);if(m){m.px=m.x;m.py=m.y;m.x=x;m.y=y;movedNow.add(m)}}for(const sid of p.gone)srvMonGone(sid);return}
@@ -3375,7 +3389,7 @@ function worldOk(w){let done=null;try{done=sessionStorage.getItem('hm_reload')}c
   setTimeout(async()=>{await NET.resume();NET.connect(handlers)},wait*1000);return false}
 let inSession=false;
 const handlers={game:onGame,
-  welcome(w){lostVeil(false);if(!worldOk(w))return;hearthN=0;pendingTend=null;blaze.clear();if(!inSession){inSession=true;msgs.length=0;renderChat()}forgetServerView();revel.reset();fair.reset();magicUI.reset();emotes.reset();beltUI.reset();deedsUI.reset();renownUI.reset();wardenUI.reset();beasts.reset();keptIds.clear();rung.clear();myId=w.playerId;myName=w.name;myRole=w.role||'player';if(tab==='menu')render();watchReports(myRole==='admin'||myRole==='moderator');S.mode=w.mode||'wayfarer';S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');goOnlineMons();if(w.y<WG.deepwildY)gate.crossed();lineY0=null;if(S.mode!=='wayfarer')msg(`You play as ${S.mode==='lone_hearth'?'a':'an'} ${MODEN[S.mode]}.`,'lv');NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';const ls=$('lsrv');if(ls){ls.className='srv on';ls.querySelector('b').textContent='Online'}msg(`Connected to the Wyrdmere server as ${w.name}.`,'lv');if(w.look){myLook=w.look;setMyFigure(lookToFig(myLook))}else if(!lookAsked){lookAsked=true;askLook=true/* asked once the story state has arrived */}closeLogin()},
+  welcome(w){lostVeil(false);if(!worldOk(w))return;hearthN=0;pendingTend=null;blaze.clear();if(!inSession){inSession=true;msgs.length=0;renderChat()}forgetServerView();revel.reset();fair.reset();magicUI.reset();emotes.reset();beltUI.reset();deedsUI.reset();renownUI.reset();wardenUI.reset();beasts.reset();keptIds.clear();rung.clear();myId=w.playerId;myName=w.name;myRole=w.role||'player';if(tab==='menu')render();watchReports(myRole==='admin'||myRole==='moderator');S.mode=w.mode||'wayfarer';S.danger=false;S.deepLevel=0;dwState=null;skulls.clear();dwui.reset();document.body.classList.remove('deepwild');goOnlineMons();if(w.y<WG.deepwildY)gate.crossed();lineY0=null;if(S.mode!=='wayfarer')msg(`You play as ${S.mode==='lone_hearth'?'a':'an'} ${MODEN[S.mode]}.`,'lv');NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';const ls=$('lsrv');if(ls){ls.className='srv on';ls.querySelector('b').textContent='Online'}msg(`Connected to the Wyrdmere server as ${w.name}.`,'lv');if(w.look){myLook=w.look;setMyFigure(lookToFig(myLook))}else if(!lookAsked){lookAsked=true;askLook=true/* asked once the story state has arrived */}closeLogin()},
   tick(t){const ox=P.x,oy=P.y;P.x=t.you[0];P.y=t.you[1];S.energy=t.you[2]/100;
     if(P.path.length){const here=id(P.x,P.y),k=P.path.indexOf(here);if(k>=0)P.path=P.path.slice(k+1);else if(P.x!==ox||P.y!==oy){}}
     if(P.x!==ox||P.y!==oy)face(P.x,P.y);
