@@ -8,7 +8,7 @@ import {
   JEWEL_USES, loadGameData, BREWS, CAPE, CAPE_TRIMMED, COURT_DEED, RENOWN_BY_TIER, MASTERS, CONTRACT_DROPS, MASTER_DROPS, SIGNATURE,
   WARDEN_BOSSES, UNLOCKS, unlockMap, bulkHandOver, SPECIES, RELIC_DROPS, crateKey, FINDS, WORK_SETS, EFFECT_TEXT, perkText, potionText } from '@hollowmere/game-data';
 import {
-  writOf, BALANCE, CRUCIBLE_SHOP, FAIR_STALL, FAIR_STEPS, MILESTONES, RENOWN_AT, teleportTable, showStat, TICK_MS, TIER_FROM,
+  writOf, BALANCE, CRUCIBLE_SHOP, FORGE_SHOP, FAIR_STALL, FAIR_STEPS, MILESTONES, RENOWN_AT, teleportTable, showStat, TICK_MS, TIER_FROM,
 } from '@hollowmere/shared';
 import { loadWorld, deepwildLevel, World, courtyardOf } from '@hollowmere/world';
 import { mapData, guideHtml, esc, GUIDE, SECRET } from './site-data.mjs';
@@ -157,6 +157,7 @@ export function wikiData() {
   }
   for (const u of unlocks) if (u.kind === 'claim') source(u.item, 'Daily supplies', `${num(u.qty)} a day from ${esc(u.label.toLowerCase())}, opened by ${questLink(u.deed)}`);
   for (const s of CRUCIBLE_SHOP) if (s.kind === 'cloak' || s.kind === 'lantern') source(s.id, 'Ashen Crucible', `Marshal Cael's stall: ${s.marks} Crucible Marks`);
+  for (const s of FORGE_SHOP) source(s.id, 'The Forge War', `Forgemaster Ulla's muster: ${s.marks} Forge Marks`);
   for (const f of FAIR_STALL) for (const k of f.gives) source(k, 'Solstice Fair', `The Quartermaster's stall: ${f.cost} Hearth Tokens (15 December to 5 January)`);
   for (const i of items) if (i.look?.family === 'crown') source(i.key, 'Revel Hall', `${itemLink('revel_cracker')} from the ${link('guide-revel', 'Revel Hall')}`);
   source('revel_cracker', 'Revel Hall', `A lucky find in the ${link('guide-revel', 'Revel Hall')} balloons`);

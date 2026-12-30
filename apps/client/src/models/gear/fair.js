@@ -79,6 +79,8 @@ const CLOAK = {
   cloak_ashen: { cloth: 0x4c4844, edge: 0x8a847a, mark: 0x1c1a1a },
   cloak_gloom: { cloth: 0x241834, edge: 0x6a3a8a, mark: 0xa06ad0 },
   cloak_ember: { cloth: 0x3a100c, edge: 0xb0481c, mark: 0xe0902c },
+  cloak_cinder: { cloth: 0x7a1e10, edge: 0x2a1008, mark: 0xf08a30 },
+  cloak_crow: { cloth: 0x1c3446, edge: 0x6a8aa4, mark: 0xb8ccd8 },
 };
 
 /** A hooded man's cloak: torn at the hem, with its own mark on the back. */

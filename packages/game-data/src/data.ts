@@ -123,6 +123,9 @@ const fair: In<typeof Item>[] = [
   keepsake('ashen_cloak', 'Ashen Cloak', 'cloak_ashen', 'back', 'back'),
   keepsake('gloom_cloak', 'Gloomwalker Cloak', 'cloak_gloom', 'back', 'back'),
   keepsake('ember_cloak', 'Emberfall Cloak', 'cloak_ember', 'back', 'back'),
+  /* the two yards' colours in the Forge War, worn over there and sold for Forge Marks */
+  keepsake('cinder_mantle', 'Cinder Yard Mantle', 'cloak_cinder', 'back', 'back'),
+  keepsake('crow_mantle', 'Crow Yard Mantle', 'cloak_crow', 'back', 'back'),
   keepsake('ashflame_lantern', 'Ashflame Lantern', 'lantern_ash', 'offhand', 'offhand'),
   keepsake('gloomfire_lantern', 'Gloomfire Lantern', 'lantern_gloom', 'offhand', 'offhand'),
 ];
