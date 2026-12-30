@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '@hollowmere/game-data';
-import { CRUCIBLE_HP, CRUCIBLE_SHOP, RUN_ENERGY_MAX, TICK_MS, crucibleMarks, xpForLevel, type ServerPacket } from '@hollowmere/shared';
+import { CRUCIBLE_HP, CRUCIBLE_MIN_PLAYERS, CRUCIBLE_SHOP, RUN_ENERGY_MAX, TICK_MS, crucibleMarks, xpForLevel, type ServerPacket } from '@hollowmere/shared';
 import { World, inCrucible, planCrucible } from '@hollowmere/world';
 import { eq } from 'drizzle-orm';
 import { createDb } from '../src/db/client.js';
@@ -232,6 +232,21 @@ describe('the queue and the match', () => {
     expect(a.last('crucamp')).toMatchObject({ queued: true, count: 1, min: 3, match: false });
     expect(cru.command(a.p, 'player', '/crucible start')).toBe(true);
     expect(cru.holds(a.id)).toBe(false);
+  });
+  it('leaves with fewer once eight have each waited three minutes', async () => {
+    cru.min = CRUCIBLE_MIN_PLAYERS;
+    const eight = [];
+    for (let i = 0; i < 8; i++) eight.push(await spawn({ role: 'player' }));
+    for (const pl of eight.slice(0, 7)) send(pl, 'join');
+    await run(320);
+    expect(eight[0]!.last('crucamp')).toMatchObject({ count: 7, min: 24, early: 8, countdown: 0 });
+    send(eight[7]!, 'join');
+    await run(290);
+    expect(eight[0]!.last('crucamp')).toMatchObject({ count: 8, countdown: 0 });
+    await run(12);
+    expect(eight[0]!.last('crucamp')!.countdown).toBeGreaterThan(0);
+    await run(52);
+    expect(eight.every((pl) => cru.holds(pl.id))).toBe(true);
   });
   it('drains those outside the ring until one is left', async () => {
     const a = await spawn(), b = await spawn();
