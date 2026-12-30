@@ -1973,7 +1973,8 @@ fairRef=fair;
 const cru=createCrucibleUI({THREE,scene,net:NET,view:document.getElementById('view'),esc,icon:k=>{ensureItem(k);return icon(k)},itemName:k=>ensureItem(k).n,groundY:(x,y)=>gh(x,y),me:()=>P,streamer:()=>streamer,
   onEnter:()=>{closeDlg();closeCtx();sheet.classList.remove('open');P.act=null;pendingPick=null;gearKey='';updateGear();SFX.wildIn()},onLeave:()=>{P.act=null;P.path=[];gearKey='';updateGear();render()}});
 cruRef=cru;
-const bones=createLiarsBonesUI({THREE,net:NET,view:document.getElementById('view'),esc,streamer:()=>streamer,onOpen:()=>{closeDlg();closeCtx()}});
+const bones=createLiarsBonesUI({THREE,net:NET,view:document.getElementById('view'),esc,streamer:()=>streamer,onOpen:()=>{closeDlg();closeCtx()},me:()=>P,spot:(i=>[i%W,(i/W)|0])(obj.findIndex(o=>o?.t==='bones')),
+  sfx:{boneShake:()=>SFX.boneShake(),boneLiar:()=>SFX.boneLiar(),boneLift:d=>SFX.boneLift(d)}});
 bonesRef=bones;
 
 /* interactive objects */
@@ -2814,7 +2815,7 @@ function frame(now){
   reflect();
   if(useComposer()){grade.uniforms.uHurt.value=hurt;composer.render()}else renderer.render(scene,camera);
   renderMs=performance.now()-drawT;
-  markers?.frame(now);updateProjectiles(now);guide(now);sentries.update(P,now);living.barks(guardsNear,barkFacts,now,P);cru.frame(16);overlay(now,ex,ey,py);drawMini()}
+  markers?.frame(now);updateProjectiles(now);guide(now);sentries.update(P,now);living.barks(guardsNear,barkFacts,now,P);cru.frame(16);bones.frame();overlay(now,ex,ey,py);drawMini()}
 
 /* the round buttons and the little map lie over the view: a name that would slip under them stops beside them */
 function keepClear([x,y],w,top=10,bottom=10){for(const k of['orbs','mini','compass']){const e=$(k),l=e.offsetLeft-4,t=e.offsetTop-4;if(x+w/2>l&&x-w/2<l+e.offsetWidth+8&&y+bottom>t&&y-top<t+e.offsetHeight+8)x=l-w/2}return[x,y]}

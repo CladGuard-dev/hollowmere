@@ -21,6 +21,7 @@ const CSS = `
 #lb-head{display:flex;align-items:center;gap:8px}
 #lb-head h2{flex:1;margin:0;font:700 19px/1.1 Cinzel,serif;color:#f0cf8e}
 #lb-head h2 small{display:block;font:600 11.5px Manrope,system-ui,sans-serif;color:#a8987c;letter-spacing:.04em}
+#lb-head h2 small.lb-kind{font-weight:800;letter-spacing:.22em;color:#c99452}
 #lb-head button{min-height:40px}
 #lb-body{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;margin-top:8px}
 .lb-scroll{overflow:auto;flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
@@ -84,7 +85,7 @@ const CSS = `
 .lb-prize .lb-die{flex:none;width:34px;height:37px}
 .lb-prize .cru-btn{flex:none;min-width:82px}
 .lb-foot{display:flex;gap:8px}.lb-foot .cru-btn{flex:1;min-height:52px;font-size:15px}
-#lb-chip{position:absolute;display:none;left:50%;transform:translateX(-50%);top:64px;z-index:4;min-height:44px;padding:6px 14px;white-space:nowrap}
+#lb-chip{position:absolute;display:none;left:10px;z-index:4;min-height:44px;padding:6px 14px;white-space:nowrap}
 #lb-chip.on{display:block}
 #lb-chip.mine{animation:lb-pulse 1s ease-in-out infinite}
 @keyframes lb-pulse{50%{box-shadow:0 0 18px #ffb04a}}
@@ -98,7 +99,7 @@ const CSS = `
 }
 `;
 
-export function createLiarsBonesUI({ THREE, net, view, esc, streamer, onOpen }) {
+export function createLiarsBonesUI({ THREE, net, view, esc, streamer, onOpen, sfx, me: player, spot }) {
   const make = (parent, tag, id, cls = '') => {
     const el = document.createElement(tag);
     if (id) el.id = id;
@@ -120,6 +121,7 @@ export function createLiarsBonesUI({ THREE, net, view, esc, streamer, onOpen }) 
   let q = 1, f = 2, pickedFor = ''; // the claim being made up
   let regulars = 3;
   let shownResult = '';
+  let beside = false;           // standing within reach of the table, in the inn
 
   const open = () => { veil.classList.add('open'); chip.classList.remove('on'); onOpen(); };
   const shut = () => { veil.classList.remove('open'); page = 'table'; drawChip(); };
@@ -267,7 +269,7 @@ export function createLiarsBonesUI({ THREE, net, view, esc, streamer, onOpen }) 
       body = `<div class="lb-scroll"><div class="lb-note"><h3>Leave the table?</h3><p>Your dice go with you, and this game earns you nothing.</p></div></div>
         <div class="lb-foot"><button class="cru-btn" data-page="table">Play on</button><button class="cru-btn red" data-go="leave-now">Leave</button></div>`;
     } else body = playing ? gameHtml() : lobbyHtml();
-    const head = `<div id="lb-head"><h2>Liar's Bones<small>Hesta's inn · nothing is staked</small></h2>
+    const head = `<div id="lb-head"><h2>Liar's Bones${playing ? '' : '<small class="lb-kind">MINIGAME</small>'}<small>Hesta's inn · nothing is staked</small></h2>
       ${playing ? '<button class="cru-btn" data-page="rules">Rules</button>' : ''}
       ${playing && !s.result && s.seats[s.me].count ? '<button class="cru-btn" data-page="leave">Leave</button>' : ''}
       <button class="cru-btn" data-go="hide" aria-label="Close">✕</button></div>`;
@@ -278,15 +280,34 @@ export function createLiarsBonesUI({ THREE, net, view, esc, streamer, onOpen }) 
     if (now) { now.dataset.page = `${page}${s.phase}`; now.scrollTop = at; }
   }
 
+  /* one button over the world: to sit down when you are by the table, or to go back to your game. It stands on
+     the left, clear of the emote buttons, which can cover the table itself. */
   function drawChip() {
-    const on = !veil.classList.contains('open') && seated() && !s.result;
+    const back = seated() && !s.result;
+    const on = !veil.classList.contains('open') && (back || beside);
     chip.classList.toggle('on', !!on);
     if (!on) return;
-    const mine = s.phase === 'turn' && s.turn === s.me;
-    chip.classList.toggle('mine', mine);
-    chip.textContent = mine ? 'Your turn at the bones' : 'Back to the dice table';
+    const mine = back && s.phase === 'turn' && s.turn === s.me;
+    chip.classList.toggle('mine', !!mine);
+    chip.textContent = mine ? 'Your turn at the bones' : back ? 'Back to the dice table' : "Play Liar's Bones";
+    const chat = view.querySelector('#chat');
+    chip.style.bottom = `${(chat?.offsetHeight ?? 0) + 18}px`;
   }
-  chip.onclick = () => { open(); draw(); };
+  chip.onclick = () => {
+    if (seated()) { open(); draw(); } else table();
+  };
+  function table() {
+    open();
+    net.bones('open');
+    draw();
+  }
+
+  /* the sounds of the table, through the game's own sound switch and volume */
+  function hear(before, p) {
+    if (p.me < 0) return;
+    if (p.phase === 'turn' && !p.bid && before?.phase !== 'turn') sfx.boneShake();
+    else if (p.phase === 'reveal' && before?.phase === 'turn') { sfx.boneLiar(); sfx.boneLift(0.55); }
+  }
 
   veil.addEventListener('click', (e) => {
     const b = e.target.closest('button');
@@ -383,16 +404,19 @@ export function createLiarsBonesUI({ THREE, net, view, esc, streamer, onOpen }) 
     get state() { return s; },
     get open() { return veil.classList.contains('open'); },
     /** A press on the dice table, once beside it. */
-    tap() {
-      open();
-      net.bones('open');
-      draw();
+    tap: table,
+    /** Each frame: offers a seat while you stand by the table. */
+    frame() {
+      const p = player();
+      const near = net.online && Math.max(Math.abs(p.x - spot[0]), Math.abs(p.y - spot[1])) <= 2;
+      if (near !== beside) { beside = near; drawChip(); }
     },
     /** True if the packet was the dice table's. */
     packet(p) {
       if (p.t !== 'bones') return false;
       const before = s;
       s = p;
+      hear(before, p);
       // a finished game is left on the table until you say otherwise; if it is cleared away, show the room
       const key = p.result ? `${p.result.place}/${p.result.points}` : '';
       const fresh = !!key && key !== shownResult;
@@ -409,6 +433,7 @@ export function createLiarsBonesUI({ THREE, net, view, esc, streamer, onOpen }) 
     },
     reset() {
       s = null;
+      beside = false;
       pickedFor = '';
       page = 'table';
       veil.classList.remove('open');

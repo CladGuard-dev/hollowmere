@@ -94,7 +94,14 @@ try {
   await clear.evaluate((el) => el.remove());
   await a.evaluate(() => globalThis.HOLLOWMERE_DEBUG.view(9, 0.95));
   await sleep(3000);
-  for (const p of [a, b]) {
+  // the second phone takes the button that is offered beside the table
+  await b.waitForSelector('#lb-chip.on');
+  await shot(b, '01c_play_button_small');
+  const covered = await b.evaluate(() => { const c = document.querySelector('#lb-chip').getBoundingClientRect(); return [...document.querySelectorAll('#emoteslots button, #emotebtn')].some((e) => { const r = e.getBoundingClientRect(); return r.width && r.left < c.right && r.right > c.left && r.top < c.bottom && r.bottom > c.top; }); });
+  if (covered) throw new Error('the Play button is under the emote buttons');
+  await b.tap('#lb-chip', { force: true });
+  await b.waitForSelector('#lb-veil.open [data-go="sit"]');
+  for (const p of [a]) {
     // a real press on the table
     for (let go = 0; go < 5 && !(await p.$('#lb-veil.open')); go++) {
       const at = await p.evaluate(() => { const hit = []; for (let y = 60; y < innerHeight - 180; y += 5) for (let x = 20; x < innerWidth - 20; x += 5) if (globalThis.HOLLOWMERE_DEBUG.pickAt(x, y) === 'o:bones' && document.elementFromPoint(x, y)?.id === 'cv') hit.push([x, y]); if (!hit.length) return null; const mx = hit.reduce((s, h) => s + h[0], 0) / hit.length, my = hit.reduce((s, h) => s + h[1], 0) / hit.length; return hit.sort((c, d) => Math.hypot(c[0] - mx, c[1] - my) - Math.hypot(d[0] - mx, d[1] - my))[0]; });
