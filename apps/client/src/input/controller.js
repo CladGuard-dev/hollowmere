@@ -232,8 +232,8 @@ export function makeController(h) {
 
   /* ---------- wheels, quick fours, cards and the satchel ---------- */
   let layer = null; // { b: 'LT' | 'RT', since, wheel, on, used }
-  const worn = (n, head, draw) => { const k = S.eq8[n]; return { head, name: k ? names(k) : 'Nothing worn', img: k && h.icon(k), draw, go: () => openSatchel(0, n) }; };
-  const carried = (i, head, draw, none) => ({ head, name: i >= 0 ? names(S.inv[i].id) : none, img: i >= 0 && h.icon(S.inv[i].id), draw, off: i < 0, go: () => i >= 0 && h.tapItem(i) });
+  const worn = (n, head, draw) => { const k = S.eq8[n]; return { head, name: k ? names(k) : 'Nothing worn', get img() { return k && h.icon(k); }, draw, go: () => openSatchel(0, n) }; }; // asked for each frame: a picture can take a moment to be drawn
+  const carried = (i, head, draw, none) => ({ head, name: i >= 0 ? names(S.inv[i].id) : none, get img() { return i >= 0 && S.inv[i] && h.icon(S.inv[i].id); }, draw, off: i < 0, go: () => i >= 0 && h.tapItem(i) });
   const drink = () => S.inv.findIndex((s) => s && def(s.id)?.potion);
   const food = () => bestFood(S.inv, def, h.maxHp() - S.hp);
   function beastSlices() {

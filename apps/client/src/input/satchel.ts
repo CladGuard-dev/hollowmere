@@ -38,7 +38,8 @@ const need = (d: Def) => Math.max(0, ...d.equip!.requires.map((r) => r.level));
 export function bestOf(kind: Reach, inv: Pack, def: Look, level: Level) {
   let best = -1, score = -1;
   inv.forEach((s, i) => {
-    const d = s && def(s.id), e = d?.equip;
+    if (!s) return;
+    const d = def(s.id), e = d?.equip;
     if (!e || !can(d, level)) return;
     if (kind === 'shield' ? e.slot !== 'offhand' || isLantern(s.id) || e.style !== 'melee' : e.slot !== 'weapon' || (e.style ?? 'melee') !== kind) return;
     if (/^(axe|pickaxe)$/.test(e.weaponType ?? '')) return;
