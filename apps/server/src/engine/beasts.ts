@@ -62,6 +62,15 @@ export class Beasts {
     const m = this.mine.get(playerId);
     return m?.mounted ? this.species(m, m.row.mount) ?? null : null;
   }
+  /** The species of the mount they have saddled up, ridden or not. */
+  saddled(playerId: number): string | null {
+    const m = this.mine.get(playerId);
+    return m ? this.species(m, m.row.mount)?.speciesId ?? null : null;
+  }
+  /** Shows their beasts again after something else has drawn over them. */
+  redraw(p: PlayerState) {
+    this.show(p);
+  }
   private follower(playerId: number) {
     const m = this.mine.get(playerId);
     return m ? this.species(m, m.row.companion) ?? null : null;

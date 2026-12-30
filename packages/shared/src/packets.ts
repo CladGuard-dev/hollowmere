@@ -74,6 +74,8 @@ export const ClientPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('revel'), seq, action: z.enum(['give', 'lever', 'burst', 'gift']), item: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40).optional(), qty: z.union([z.number().int().min(1).max(2_147_483_647), z.literal('all')]).optional(), id: id.optional() }),
   /** The Solstice Fair: tap something at the fair, buy at its stall, use a festive item, throw a snowball. */
   z.object({ t: z.literal('fair'), seq, action: z.enum(['tap', 'buy', 'use', 'throw', 'lamp']), key: z.string().regex(/^[a-z][a-z0-9_]*$/).max(40).optional(), target: id.optional() }),
+  /** Gallows Run (server/src/gallows/). `n` is the ride's step, `r` the reins (-4 hard left to 4 hard right), `j` a leap. */
+  z.object({ t: z.literal('gal'), seq, a: z.enum(['open', 'start', 'rein', 'quit']), n: z.number().int().min(0).max(10_000).optional(), r: z.number().int().min(-4).max(4).optional(), j: z.boolean().optional(), trail: z.enum(['none', 'embers', 'gravelight', 'witchfire']).optional(), chase: z.enum(['best', 'mine', 'none']).optional() }),
   /** The beasts (engine/beasts.ts). `id` is an owned beast, `target` a wild one, `slot` a pack or saddlebag slot. */
   z.object({ t: z.literal('beast'), seq, act: z.enum(['open', 'throw', 'mount', 'dismount', 'summon', 'dismiss', 'ride', 'box', 'unbox', 'release', 'saddle', 'unsaddle', 'stow', 'take', 'fetch']), id: z.number().int().min(1).max(1_000_000).optional(), target: id.optional(), slot: z.number().int().min(0).max(27).optional() }),
   /** A Warden Master or the Bounty Ledger. */
@@ -99,6 +101,9 @@ export type ClientPacket = z.infer<typeof ClientPacket>;
 const lastTrades = z.record(z.tuple([z.number().int(), z.enum(['bought', 'sold', 'board']), z.number().int()])).optional();
 
 const coord = z.number().int();
+/** A ride as the server has it (world/gallows.ts). */
+const galRide = z.object({ n: z.number(), br: z.number(), s: z.number(), u: z.number(), v: z.number(), air: z.number(), rest: z.number(), trip: z.number(), boost: z.number(), leaps: z.number(), falls: z.number(), ms: z.number() });
+
 export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('welcome'), v: z.number().int(), tickMs: z.number().int(), playerId: id, name: z.string(), x: coord, y: coord, energy: z.number().int(), worldSeed: z.number().int(), mode: z.enum(['wayfarer', 'lone_hearth', 'emberbound']).default('wayfarer'), role: z.enum(['player', 'moderator', 'admin']).default('player'), look: lookSchema.nullable().default(null), /** Which map the server holds: a client with another one must not play on it. */ worldHash: z.string().max(128).optional(), worldVersion: z.number().int().optional() }),
   z.object({ t: z.literal('pong'), seq, serverTick: z.number().int() }),
@@ -305,6 +310,14 @@ export const ServerPacket = z.discriminatedUnion('t', [
   /** The Chronicle Moment: how a match went for this player. */
   z.object({ t: z.literal('cruend'), rank: z.number().int(), total: z.number().int(), kills: z.number().int(), damage: z.number().int(), seconds: z.number().int(), weapon: z.string(), marks: z.number().int(), how: z.enum(['victory', 'eliminated', 'forfeit', 'timeout']), by: z.string().nullable() }),
   z.object({ t: z.literal('boosts'), list: z.array(z.tuple([z.string(), z.number().int(), z.number().int()])) }),
+  /** Gallows Run: the Steward's board, the start of a ride, where the server has it, and how it ended. */
+  z.object({ t: z.literal('galcamp'), open: z.boolean().optional(), week: z.string(), medal: z.number().int(), mount: z.string(), own: z.boolean(), riding: z.number().int(),
+    board: z.array(z.object({ name: z.string(), ms: z.number().int(), medal: z.number().int(), you: z.boolean() })), mine: z.object({ ms: z.number().int(), rank: z.number().int() }).nullable() }),
+  z.object({ t: z.literal('galgo'), countdown: z.number().int(), mount: z.string(), trail: z.enum(['none', 'embers', 'gravelight', 'witchfire']),
+    ghost: z.object({ name: z.string(), ms: z.number().int(), mount: z.string(), trail: z.enum(['none', 'embers', 'gravelight', 'witchfire']), reins: z.array(z.tuple([z.number(), z.number(), z.union([z.literal(0), z.literal(1)])])) }).nullable() }),
+  z.object({ t: z.literal('galsync'), ride: galRide }),
+  z.object({ t: z.literal('galoff') }),
+  z.object({ t: z.literal('galend'), how: z.enum(['finish', 'quit', 'timeout']), ms: z.number().int(), best: z.number().int(), rank: z.number().int(), medal: z.number().int(), newBest: z.boolean(), newMedal: z.boolean(), falls: z.number().int(), leaps: z.number().int(), ride: galRide }),
 ]);
 export type ServerPacket = z.infer<typeof ServerPacket>;
 

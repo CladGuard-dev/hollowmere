@@ -175,6 +175,12 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
       }
       // Until the join finishes there is nobody to act for. A second hello is ignored too.
       if (playerId === null || packet.t === 'hello') return;
+      // On the Gallows moor only the reins are heard (and talk).
+      if (packet.t !== 'ping' && (packet.t !== 'chat' || packet.text.trimStart().startsWith('/')) && gameplay.gallows?.holds(playerId)) {
+        const rider = engine.players.get(playerId);
+        if (rider) gameplay.gallows.act(rider, packet);
+        return;
+      }
       switch (packet.t) {
         case 'appearance': {
           if (characterId === null) return;
