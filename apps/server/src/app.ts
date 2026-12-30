@@ -220,8 +220,8 @@ export async function buildApp(cfg: Config) {
   gameplay.sanctum = new Sanctum(engine, gameplay);
   const crucible = new Crucible(engine, gameplay, gameData, createCrucibleStore(db), createProgressService(db), Math.random, (err, what) => app.log.error({ err }, what));
   await crucible.start();
-  gameplay.crucible = crucible;
-  engine.onQuit = (id) => crucible.quit(id);
+  gameplay.minigames.add(crucible);
+  engine.onQuit = (id) => gameplay.minigames.quit(id);
   if (gameData.finale) gameplay.finale = new Finale(engine, gameplay, items, gameData);
   const writer = cfg.ANTHROPIC_API_KEY ? createWriter({ apiKey: cfg.ANTHROPIC_API_KEY, model: cfg.AI_MODEL, dailyCalls: cfg.AI_DAILY_CALLS, warn: (detail, message) => app.log.warn(detail, message) }) : null;
   const tales = new Tales(createTaleStore(db), gameData, writer, (detail, message) => app.log.warn(detail, message));
