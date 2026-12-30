@@ -1,7 +1,7 @@
 // The Drowned Vault: a flooded tomb that is different every time. What the server and the client must agree on.
 // What is found, how fast the water comes and who gets out are all decided on the server (apps/server/src/vault/).
 
-export const VAULT_NPC = { key: 'vey', name: 'Sexton Vey', title: 'Keeper of the Drowned Vault', hub: 'Reedholm' } as const;
+export const VAULT_NPC = { key: 'vey', name: 'Tide-Reeve Vey', title: 'Master of the Drowned Stair', hub: 'Reedholm' } as const;
 export const VAULT_PARTY = 4;
 export const VAULT_COUNTDOWN_S = 15;
 /** How long until the water meets the roof. */

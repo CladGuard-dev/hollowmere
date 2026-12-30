@@ -1,4 +1,4 @@
-// The Drowned Vault: Sexton Vey's camp by Reedholm, the parties that go down, and what they bring up. The
+// The Drowned Vault: Tide-Reeve Vey's camp by Reedholm, the parties that go down, and what they bring up. The
 // server decides all of it. While below, a player is taken out of the ordinary game by the shared safe-keeping
 // (minigame/safekeeping.ts): their own things are never loaded, moved or at risk. What they find is only a
 // list in memory until they climb out, when it is counted once into Salt Marks; drowning, giving up, losing the
@@ -161,7 +161,7 @@ export class DrownedVault implements Minigame {
     descent.run.add(p.id, p);
     this.sendState(descent, p.id);
     this.sendMap(descent, p);
-    this.gp.say(p, 'The Sexton bars the door behind you. Your own things are safe whatever happens below.', 'level');
+    this.gp.say(p, 'The Reeve bars the door behind you. Your own things are safe whatever happens below.', 'level');
   }
 
   /* ----- below ----- */
@@ -231,7 +231,7 @@ export class DrownedVault implements Minigame {
     m.away.p.send({ t: 'vlt', on: false });
     descent.members.delete(d.id);
     descent.run.delvers.delete(d.id);
-    if (await this.safe.bringBack(m.away)) this.gp.say(m.away.p, marks ? `You are back above with ${marks} Salt Marks' worth.` : how === 'drowned' ? 'You wake coughing on the Sexton\'s step. What you carried is still below.' : 'You are back above, empty-handed.', marks ? 'good' : 'game');
+    if (await this.safe.bringBack(m.away)) this.gp.say(m.away.p, marks ? `You are back above with ${marks} Salt Marks' worth.` : how === 'drowned' ? 'You wake coughing on the Reeve\'s step. What you carried is still below.' : 'You are back above, empty-handed.', marks ? 'good' : 'game');
     this.close(descent);
   }
 

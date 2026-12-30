@@ -19,6 +19,8 @@ export interface Delver {
   body: Body;
   haul: VaultFindKind[];
   breath: number;
+  /** The water is over their head. */
+  under?: boolean;
   deepest: number;
   /** The find being walked to or searched, by its number. */
   search: { n: number; left: number | null } | null;
@@ -152,6 +154,8 @@ export class VaultRun {
     const was = d.breath, row = rowOf(d.body.y), depth = waterDepth(this.level, row), load = loadOf(d.haul);
     d.deepest = Math.max(d.deepest, row);
     const state = wading(depth), sec = TICK_MS / 1000;
+    if (d.under && state !== 'under') this.say(d.id, 'Your head is clear of the water. Do not go back.', 'good');
+    d.under = state === 'under';
     if (state === 'under') {
       d.breath = Math.max(0, d.breath - sec);
       if (was === VAULT_BREATH_S) this.say(d.id, 'The water is over your head. Get to higher ground!', 'bad');

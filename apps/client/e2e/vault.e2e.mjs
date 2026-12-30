@@ -1,10 +1,11 @@
-// The Drowned Vault against the real server on a phone-sized screen. Needs what wardenry.e2e.mjs needs.
+// The Drowned Vault against the real server: two players on phone-sized screens go down together, one of them
+// photographs every hall dry and flooding, and both must come up with their own things. Needs what wardenry.e2e.mjs needs.
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { SMTPServer } from 'smtp-server';
 import { chromium } from 'playwright-core';
-import { World, stairAt } from '@hollowmere/world';
+import { World, hallAt, stairAt } from '@hollowmere/world';
 
 const SERVER_PORT = Number(process.env.E2E_SERVER_PORT ?? 8099), WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 4199), SMTP_PORT = Number(process.env.E2E_SMTP_PORT ?? 2534);
 const OUT = process.env.E2E_SHOTS ?? '/tmp/vaultshots';
@@ -35,14 +36,19 @@ try {
   const sql = (q) => execFileSync('psql', [process.env.DATABASE_URL, '-v', 'ON_ERROR_STOP=1', '-qtAc', q], { encoding: 'utf8' });
   const world = new World(), W = world.W;
   const vey = world.data.obj.findIndex((o) => o?.t === 'npc' && o.k === 'vey'), vx = vey % W, vy = Math.floor(vey / W);
-  const id = Date.now().toString(36).slice(-5);
-  const u = { name: `Ash${id}`, email: `ash${id}@example.com`, password: 'correct horse battery' };
-  const r = await api('/auth/register', { email: u.email, password: u.password, displayName: u.name, over13: true, mode: 'wayfarer' });
-  if (r.error) throw new Error(`sign-up failed: ${JSON.stringify(r)}`);
-  await api('/auth/verify-email', { token: await token(u.email) });
-  u.cid = `(SELECT c.id FROM characters c JOIN accounts a ON a.id = c.account_id WHERE a.display_name = '${u.name}')`;
+  const make = async (first) => {
+    const id = String(Date.now()).slice(-5);
+    const u = { name: `${first}${id}`, email: `${first.toLowerCase()}${id}@example.com`, password: 'correct horse battery' };
+    const r = await api('/auth/register', { email: u.email, password: u.password, displayName: u.name, over13: true, mode: 'wayfarer' });
+    if (r.error) throw new Error(`sign-up failed: ${JSON.stringify(r)}`);
+    await api('/auth/verify-email', { token: await token(u.email) });
+    u.cid = `(SELECT c.id FROM characters c JOIN accounts a ON a.id = c.account_id WHERE a.display_name = '${u.name}')`;
+    return u;
+  };
+  const users = [await make('Ash'), await make('Brin')];
   browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
-  const open = async () => {
+  const tidy = (p) => p.evaluate(() => { for (const n of ['dlg', 'intro']) document.getElementById(n).classList.remove('open'); });
+  const open = async (u) => {
     if (process.env.REDIS_URL) execFileSync('redis-cli', ['-u', process.env.REDIS_URL, 'flushdb']);
     const context = await browser.newContext({ viewport: { width: 412, height: 860 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
     const p = await context.newPage();
@@ -54,81 +60,105 @@ try {
     await p.fill('#lp', u.password);
     await p.click('#do-login');
     await p.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG?.online(), null, { timeout: 300_000 });
-    for (let i = 0; i < 4; i++) { await sleep(700); await p.evaluate(() => { for (const n of ['dlg', 'intro']) document.getElementById(n).classList.remove('open'); }); }
+    for (let i = 0; i < 3; i++) { await sleep(700); await tidy(p); }
     return p;
   };
-  const shot = async (p, name) => { await sleep(1500); await p.screenshot({ path: `${OUT}/${name}.png` }); console.log(`  picture: ${name}`); };
-  await (await open()).context().close();
+  const shot = async (p, name) => { await sleep(900); await p.screenshot({ path: `${OUT}/${name}.png` }); console.log(`  picture: ${name}`); };
+  for (const u of users) await (await open(u)).context().close();
   await stopped(() => {
-    sql(`UPDATE characters SET x = ${vx}, y = ${vy + 2} WHERE id = ${u.cid}`);
-    sql(`DELETE FROM character_deeds WHERE deed = 'E00' AND character_id = ${u.cid}`);
+    users.forEach((u, i) => {
+      sql(`UPDATE characters SET x = ${vx + i}, y = ${vy + 2} WHERE id = ${u.cid}`);
+      sql(`DELETE FROM character_deeds WHERE deed = 'E00' AND character_id = ${u.cid}`);
+    });
   });
-  const owns = () => sql(`SELECT container, slot, item_key, qty FROM item_slots WHERE character_id = ${u.cid} ORDER BY 1, 2`);
-  const p = await open();
-  await p.evaluate(() => globalThis.HOLLOWMERE_DEBUG.view(11, 0.75));
-  await sleep(8000);
-  await shot(p, '1_door');
-  // a real press on the Sexton
-  for (let go = 0; go < 4 && !(await p.$('#vlt-camp.open [data-press]')); go++) {
-    await p.evaluate(() => { for (const n of ['dlg', 'intro']) document.getElementById(n).classList.remove('open'); });
-    const at = await p.evaluate(() => { const hit = []; for (let y = 160; y < 250; y += 4) for (let x = 250; x < 300; x += 4) if (globalThis.HOLLOWMERE_DEBUG.pickAt(x, y) === 'o:npc' && document.elementFromPoint(x, y)?.id === 'cv') hit.push([x, y]); if (!hit.length) return null; const mx = hit.reduce((s, h) => s + h[0], 0) / hit.length, my = hit.reduce((s, h) => s + h[1], 0) / hit.length; return hit.sort((a, b) => Math.hypot(a[0] - mx, a[1] - my) - Math.hypot(b[0] - mx, b[1] - my))[0]; });
-    if (at) await p.touchscreen.tap(at[0], at[1]);
-    else console.log('  the Sexton is not on screen');
-    await sleep(10_000);
-    await shot(p, `2a_tap_${go}`);
-  }
-  await p.waitForSelector('#vlt-camp.open [data-press]');
-  await shot(p, '2_camp_panel');
-  const before = owns();
-  await p.click('#vlt-camp .cru-btn.on'); // Go down
-  await sleep(2000);
-  await p.click('#vlt-camp .cru-btn.on', { timeout: 20_000 }).catch(() => console.log('  the countdown ran out first')); // Go down now
-  await p.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.vault()?.map, null, { polling: 300 });
+  const owns = (u) => sql(`SELECT container, slot, item_key, qty FROM item_slots WHERE character_id = ${u.cid} ORDER BY 1, 2`);
+  const pages = [];
+  for (const u of users) pages.push(await open(u));
+  const [a, b] = pages;
+  // a real press on the Tide-Reeve
+  const talk = async (p) => {
+    await p.evaluate(() => globalThis.HOLLOWMERE_DEBUG.view(11, 0.75));
+    await sleep(5000);
+    for (let go = 0; go < 5 && !(await p.$('#vlt-camp.open [data-press]')); go++) {
+      await tidy(p);
+      const at = await p.evaluate(() => { const hit = []; for (let y = 140; y < 280; y += 4) for (let x = 190; x < 320; x += 4) if (globalThis.HOLLOWMERE_DEBUG.pickAt(x, y) === 'o:npc' && document.elementFromPoint(x, y)?.id === 'cv') hit.push([x, y]); if (!hit.length) return null; const last = hit.sort((m, n) => n[0] - m[0])[0]; const near = hit.filter((h) => Math.abs(h[0] - last[0]) < 30); return near[Math.floor(near.length / 2)]; });
+      if (at) await p.touchscreen.tap(at[0], at[1]);
+      else console.log('  the Tide-Reeve is not on screen');
+      await sleep(7000);
+    }
+    await p.waitForSelector('#vlt-camp.open [data-press]', { timeout: 30_000 });
+  };
+  await shot(a, '1_door');
+  const before = users.map(owns);
+  for (const p of pages) await talk(p);
+  await shot(a, '2_camp_panel');
+  const press = (p, sel) => p.evaluate((sel) => document.querySelector(sel)?.click(), sel);
+  await press(a, '#vlt-camp .cru-btn.on'); // Go down
+  await sleep(1500);
+  await press(b, '#vlt-camp .cru-btn.on'); // and the friend
+  await sleep(1500);
+  await press(a, '#vlt-camp .cru-btn.on'); // Go down now
+  for (const p of pages) await p.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.vault()?.map, null, { polling: 300 });
   const t0 = Date.now(), at = () => Math.round((Date.now() - t0) / 1000);
-  console.log('✓ below');
-  await p.evaluate(() => globalThis.HOLLOWMERE_DEBUG.view(11, 0.85));
-  await sleep(6000);
-  await shot(p, '3_stair_hall');
-  const state = () => p.evaluate(() => { const s = globalThis.HOLLOWMERE_DEBUG.vault(); return s && { secs: s.secs, level: s.level, haul: s.haul, finds: s.map.finds, tomb: s.map.tomb }; });
-  const press = (a) => p.evaluate((a) => document.querySelector(`#vlt-bar [data-act="${a}"]`)?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })), a);
-  // gather from the nearest halls, then go further in
-  const first = await state();
-  const nearFirst = [...first.finds].sort((a, b) => Math.floor(b[1] / W) - Math.floor(a[1] / W));
-  let shots = 0;
-  for (const [n, tile] of nearFirst.slice(0, 3)) {
-    // walk until beside it (presses on the tile itself are tried by the unit tests)
-    await p.evaluate(([x, y]) => globalThis.HOLLOWMERE_DEBUG.walkTo(x, y), [tile % W, Math.floor(tile / W)]);
-    await sleep(7000);
-    if (shots++ === 0) await shot(p, '4_a_find');
-    await p.evaluate((t) => globalThis.HOLLOWMERE_DEBUG.vaultTap(t), tile);
-    await sleep(9000);
+  console.log('✓ both below');
+  const state = (p) => p.evaluate(() => { const s = globalThis.HOLLOWMERE_DEBUG.vault(); return s && { secs: s.secs, level: s.level, haul: s.haul, finds: s.map.finds, tomb: s.map.tomb }; });
+  const walk = (p, x, y) => p.evaluate(([x, y]) => globalThis.HOLLOWMERE_DEBUG.walkTo(x, y), [x, y]);
+  const look = (p, level) => p.evaluate((l) => globalThis.HOLLOWMERE_DEBUG.vaultPicture(l), level);
+  const bar = (p, act) => p.evaluate((a) => document.querySelector(`#vlt-bar [data-act="${a}"]`)?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })), act);
+  await a.evaluate(() => globalThis.HOLLOWMERE_DEBUG.view(13, 0.9));
+  await shot(a, '3_both');
+  // the friend takes the nearest treasure and goes home with it
+  const tomb = (await state(a)).tomb;
+  const nearest = (await state(b)).finds.sort((m, n) => Math.floor(n[1] / W) - Math.floor(m[1] / W))[0];
+  await b.evaluate((t) => globalThis.HOLLOWMERE_DEBUG.vaultTap(t), nearest[1]);
+  // every hall on the way in, dry and then flooding
+  for (let row = 0; row < 5; row++) {
+    const h = hallAt(tomb, 1, row);
+    await walk(a, h.x + 3, h.y + 4);
+    await sleep(row ? 3500 : 1000);
+    await look(a, -3);
+    await shot(a, `hall${row}_dry`);
+    await look(a, 0.8 - row * 0.45);
+    await shot(a, `hall${row}_wet`);
+    await look(a, null);
+    console.log(`  hall ${row} at ${at()}s`);
+    if (row === 1) {
+      await bar(b, 'up');
+      await sleep(4000);
+      await bar(b, 'up');
+    }
   }
-  console.log(`  at ${at()}s`, JSON.stringify({ ...(await state()), finds: undefined }));
-  await shot(p, '5_carrying');
-  // deep in, to see the water
-  const deep = (await state()).finds.sort((a, b) => Math.floor(a[1] / W) - Math.floor(b[1] / W))[0];
-  await p.evaluate(([x, y]) => globalThis.HOLLOWMERE_DEBUG.walkTo(x, y), [deep[1] % W, Math.floor(deep[1] / W)]);
-  await sleep(20_000);
-  await shot(p, '6_deep');
-  await p.waitForFunction(() => (globalThis.HOLLOWMERE_DEBUG.vault()?.level ?? 0) > -0.5, null, { polling: 500 });
-  await shot(p, '7_rising');
-  // back to the stair and out
-  const s = stairAt((await state()).tomb);
-  for (let i = 0; i < 25 && (await p.evaluate(() => !!globalThis.HOLLOWMERE_DEBUG.vault())); i++) {
-    await press('up');
-    await sleep(3000);
-    if (i === 2) await shot(p, '8_way_back');
+  // over your head, as it is drawn
+  await look(a, 0.3);
+  await shot(a, '5_overhead');
+  await look(a, null);
+  // the richest thing within reach
+  const rich = (await state(a))?.finds.filter((f) => ['crown', 'reliquary', 'idol', 'chalice'].includes(f[2])).sort((m, n) => Math.floor(m[1] / W) - Math.floor(n[1] / W))[0];
+  if (rich) {
+    await a.evaluate((t) => globalThis.HOLLOWMERE_DEBUG.vaultTap(t), rich[1]);
+    await sleep(5000);
+    await look(a, -3);
+    await shot(a, '4_treasure');
+    await look(a, null);
   }
-  await p.waitForSelector('#vlt-end.open');
-  await shot(p, '9_card');
-  console.log('  card:', (await p.textContent('#vlt-end')).replace(/\s+/g, ' ').trim());
-  await p.click('#vlt-end button');
+  for (const [p, name] of [[b, 'friend'], [a, 'first']]) {
+    const s = stairAt(tomb);
+    for (let i = 0; i < 30 && (await state(p)); i++) {
+      await bar(p, 'up');
+      await sleep(2500);
+    }
+    await p.waitForSelector('#vlt-end.open');
+    await shot(p, `9_card_${name}`);
+    console.log(`  ${name}:`, (await p.textContent('#vlt-end')).replace(/\s+/g, ' ').trim());
+    await press(p, '#vlt-end button');
+  }
   await sleep(4000);
-  await shot(p, '10_back_above');
-  const after = owns();
-  console.log(`${after === before ? '✓' : '✗'} ${after === before ? 'exactly the same things as before' : 'DIFFERENT things'}`);
-  if (after !== before) failed = true;
-  console.log('  salt marks:', sql(`SELECT value FROM character_counters WHERE key = 'vault_marks' AND character_id = ${u.cid}`).trim() || 0);
+  users.forEach((u, i) => {
+    const same = owns(u) === before[i];
+    console.log(`${same ? '✓' : '✗'} ${u.name}: ${same ? 'exactly the same things as before' : 'DIFFERENT things'}`);
+    if (!same) failed = true;
+    console.log('  salt marks:', sql(`SELECT value FROM character_counters WHERE key = 'vault_marks' AND character_id = ${u.cid}`).trim() || 0);
+  });
   console.log('✓ finished');
 } catch (e) {
   console.error(e);

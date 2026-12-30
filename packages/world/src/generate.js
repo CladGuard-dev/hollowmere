@@ -682,7 +682,7 @@ for(let i=0;i<W*H;i++)if(tiles[i]!==oldTiles[i]||obj[i]!==oldObj[i]||reach[i]!==
   if(!at)throw new Error('No ground near Reedholm for the way down');
   const[x,y]=at;
   keep(x,y-1,{t:'vault',k:'mouth',home:'Reedholm'});
-  keep(x+1,y,{t:'npc',k:'vey',name:'Sexton Vey',home:'Reedholm',face:0});
+  keep(x+1,y,{t:'npc',k:'vey',name:'Tide-Reeve Vey',home:'Reedholm',face:0});
   keep(x-2,y,{t:'brazier',k:'soft',home:'Reedholm'});keep(x+2,y-1,{t:'brazier',k:'soft',home:'Reedholm'});
   reach=flood(W,H,tiles,obj,START.x,START.y+2);
 }

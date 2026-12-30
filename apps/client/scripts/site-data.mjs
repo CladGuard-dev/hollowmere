@@ -19,7 +19,7 @@ const rule = standingRule(game);
 const data = loadWorld();
 const MINIGAMES = { // by the key of the person who runs each one
   cael: { key: 'crucible', name: 'Ashen Crucible', short: 'a last-one-standing fight', about: 'Marshal Cael rows fighters to an island where one walks out. Your own things are never at risk.' },
-  vey: { key: 'vault', name: 'Drowned Vault', short: 'loot a flooding tomb', about: 'Sexton Vey lets you into a tomb that is filling with water. Take what you can and get out. Your own things are never at risk.' },
+  vey: { key: 'vault', name: 'Drowned Vault', short: 'loot a flooding tomb', about: 'Tide-Reeve Vey lets you into a tomb that is filling with water. Take what you can and get out. Your own things are never at risk.' },
 };
 const world = new World(data);
 const item = (k) => { const i = game.itemMap.get(k); if (!i) throw new Error(`site-data: no item ${k}`); return i; };

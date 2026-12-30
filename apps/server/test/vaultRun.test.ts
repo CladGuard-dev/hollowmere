@@ -100,4 +100,16 @@ describe('the Drowned Vault', () => {
     r.turnWheel(1);
     expect(r.held()).toBe(0);
   });
+
+  it('says when the water closes over your head, and again when you are clear of it', () => {
+    const r = fresh(), far = hallAt(0, 1, DROWNED_ROWS - 1), stair = stairAt(0);
+    const d = r.add(1, body(far.x + 3, far.y + 3));
+    while (r.wadingOf(d) !== 'under') r.tick(r.now + 1);
+    const said = () => r.drain().flatMap((e) => (e.t === 'say' ? [e.text] : []));
+    expect(said().join()).toMatch(/over your head/);
+    d.body.x = stair.x;
+    d.body.y = stair.y - 1;
+    r.tick(r.now + 1);
+    expect(said().join()).toMatch(/clear of the water/);
+  });
 });

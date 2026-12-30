@@ -37,7 +37,7 @@ export const ClientPacket = z.discriminatedUnion('t', [
    */
   z.object({ t: z.literal('cru'), seq, a: z.enum(['open', 'join', 'leave', 'forfeit', 'loot', 'use', 'swap', 'heavy', 'interrupt', 'special', 'buy', 'mend']), arg: z.string().max(40).optional(), n: z.number().int().min(0).max(10_000_000).optional() }),
   /**
-   * The Drowned Vault. join/leave the party forming; go down now; buy from the Sexton; below: search find `n`,
+   * The Drowned Vault. join/leave the party forming; go down now; buy from the Reeve; below: search find `n`,
    * turn the sluice wheel, cut loose the heaviest thing, climb out, or give up.
    */
   z.object({ t: z.literal('vlt'), seq, a: z.enum(['open', 'join', 'leave', 'go', 'buy', 'loot', 'wheel', 'drop', 'climb', 'flee']), arg: z.string().max(40).optional(), n: z.number().int().min(0).max(10_000).optional() }),
@@ -309,7 +309,7 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('crumap'), opened: z.array(z.number().int()), piles: z.array(z.number().int()) }),
   /** The Chronicle Moment: how a match went for this player. */
   z.object({ t: z.literal('cruend'), rank: z.number().int(), total: z.number().int(), kills: z.number().int(), damage: z.number().int(), seconds: z.number().int(), weapon: z.string(), marks: z.number().int(), how: z.enum(['victory', 'eliminated', 'forfeit', 'timeout']), by: z.string().nullable() }),
-  /** The Sexton's panel. `open` asks the client to show it; `party` is who is waiting; `free` is how many tombs are empty. */
+  /** The Reeve's panel. `open` asks the client to show it; `party` is who is waiting; `free` is how many tombs are empty. */
   z.object({ t: z.literal('vltcamp'), open: z.boolean().optional(), queued: z.boolean(), party: z.array(z.string()), countdown: z.number().int(), free: z.number().int(), marks: z.number().int(), owned: z.array(z.string()) }),
   /** A player below, as they are now; `on` false when they are up. */
   z.object({ t: z.literal('vlt'), on: z.boolean(), secs: z.number().int().optional(), level: z.number().optional(), breath: z.number().optional(), haul: z.array(z.string()).optional(), marks: z.number().int().optional(), load: z.number().int().optional(), held: z.number().int().optional() }),

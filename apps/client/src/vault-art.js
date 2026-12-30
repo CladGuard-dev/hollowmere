@@ -20,6 +20,9 @@ export function createVaultArt(THREE) {
     bronze: solid('#7a5a2e', 0.45, 0.8), leather: solid('#4a3020', 0.85), verdigris: solid('#3e6a58', 0.6, 0.55), red: solid('#5a1810', 0.7),
     flame: lit('#59e0b0', 2.4), ember: lit('#ff9a3c', 2.2), glint: lit('#d8fff0', 2.2),
   };
+  // treasure holds its own shine: there is little down there for metal to catch
+  const shine = (c, k = 0.45) => new THREE.MeshStandardMaterial({ color: col(c), roughness: 0.3, metalness: 0.55, emissive: col(c), emissiveIntensity: k });
+  Object.assign(M, { silver: shine('#c4d2dc'), gold: shine('#e0a830', 0.35), bronze: shine('#c88438'), verdigris: shine('#3a9a78', 0.14), red: shine('#e0242c', 0.8), leather: shine('#8a5a30', 0.25), oak: shine('#5a3418', 0.2) });
   const Box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
   const Cyl = (a, b, h, n = 8) => new THREE.CylinderGeometry(a, b, h, n);
   const part = (g, geo, mat, x = 0, y = 0, z = 0) => {
@@ -36,10 +39,12 @@ export function createVaultArt(THREE) {
     if (kind === 'coins') {
       part(g, new THREE.SphereGeometry(0.17, 9, 7), M.leather, 0, 0.12, 0).scale.y = 0.75;
       part(g, Cyl(0.04, 0.07, 0.1), M.leather, 0, 0.27, 0);
-      for (const [x, z] of [[0.2, 0.08], [0.24, -0.06], [0.14, 0.18]]) part(g, Cyl(0.06, 0.06, 0.025, 10), M.gold, x, 0.02, z);
+      // spilled open, so that it is never taken for one of the clay urns
+      for (let i = 0; i < 14; i++) part(g, Cyl(0.065, 0.065, 0.025, 10), M.gold, 0.08 + ((i * 0.137) % 0.3), 0.02 + (i % 3) * 0.028, -0.16 + ((i * 0.211) % 0.34)).rotation.z = ((i % 5) - 2) * 0.12;
     } else if (kind === 'plate') {
       part(g, Cyl(0.27, 0.2, 0.05, 18), M.silver, 0, 0.05, 0).rotation.x = 0.25;
-      part(g, Cyl(0.15, 0.15, 0.02, 18), M.dark, 0, 0.085, 0).rotation.x = 0.25;
+      for (const [r, m] of [[0.25, M.gold], [0.15, M.iron]]) part(g, new THREE.TorusGeometry(r, 0.014, 5, 22), m, 0, 0.09, 0).rotation.x = Math.PI / 2 + 0.25;
+      part(g, new THREE.OctahedronGeometry(0.05), M.red, 0, 0.1, 0);
     } else if (kind === 'goblet' || kind === 'chalice') {
       const big = kind === 'chalice', m = big ? M.gold : M.silver, s = big ? 1.3 : 1;
       part(g, Cyl(0.11 * s, 0.13 * s, 0.04, 12), m, 0, 0.02, 0);
@@ -74,7 +79,7 @@ export function createVaultArt(THREE) {
       part(g, Box(0.09, 0.1, 0.03), M.gold, 0, 0.19, 0.17);
       part(g, new THREE.OctahedronGeometry(0.04), M.flame, 0, 0.19, 0.19);
     }
-    g.scale.setScalar(1.15);
+    g.scale.setScalar(1.6);
     return g;
   }
 
@@ -156,7 +161,9 @@ export function createVaultArt(THREE) {
 
   /** Old flagstones over a hall's floor, cracked and green at the joints. */
   let stone = null;
-  function floor(x, z, w, h) {
+  const tinted = [];
+  const TINTS = [0x66727a, 0x6a6a58, 0x58686a, 0x555a70, 0x6e5a48]; // colder, then darker, then the warm of the kings' hall
+  function floor(x, z, w, h, row = 0) {
     if (!stone) {
       const c = document.createElement('canvas');
       c.width = c.height = 256;
@@ -177,11 +184,12 @@ export function createVaultArt(THREE) {
       const tex = new THREE.CanvasTexture(c);
       tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
       tex.colorSpace = THREE.SRGBColorSpace;
-      stone = new THREE.MeshStandardMaterial({ map: tex, color: 0x6f7a78, roughness: 0.9 });
+      stone = tex;
+      for (const c of TINTS) tinted.push(new THREE.MeshStandardMaterial({ map: tex, color: c, roughness: 0.9 }));
     }
     const geo = new THREE.PlaneGeometry(w, h), uv = geo.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, (x + uv.getX(i) * w) / 4, (z + uv.getY(i) * h) / 4);
-    const m = new THREE.Mesh(geo, stone);
+    const m = new THREE.Mesh(geo, tinted[row]);
     m.rotation.x = -Math.PI / 2;
     m.position.set(x + w / 2, 0.05, z + h / 2);
     m.receiveShadow = true;

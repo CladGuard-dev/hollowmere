@@ -189,7 +189,7 @@ function gearTotals(){const t={accuracy:0,strength:0,rangedAccuracy:0,rangedStre
   for(const f in t)t[f]=round2(t[f]);
   return t}
 
-const NPC={cael:{n:'Marshal Cael'},vey:{n:'Sexton Vey'},orrin:{n:'Orrin One-Leg'},nameless:{n:'The Nameless'},widow:{n:'Widow Hale'},gammer:{n:'Gammer Sefa'},loomwife:{n:'Ansa the Weaver'},seamstress:{n:'Bet the Seamstress'},clerk:{n:'Perrot the Clerk'},keeperwidow:{n:'Widow Maud'},falconheir:{n:'Jory Hawke'},turnedpoacher:{n:'Rook the Poacher'},mourner:{n:'Nessa Tull'},forager:{n:'Goodman Tibb'},engineer:{n:'Wat the Engineer'},powderman:{n:'Hodge the Powderman'},carter:{n:'Dob the Carter'},scout:{n:'Ilsa the Scout'},apothecary:{n:'The apothecary'},herbalist:{n:'The herbalist'},bogwife:{n:'The bogwife'},salter:{n:'The salter'},steelman:{n:'The steelman'},rookkeeper:{n:'The rookkeeper'},potter:{n:'The potter'},burner:{n:'The burner'},ostler:{n:'The ostler'},weaver:{n:'The weaver'},boatman:{n:'The boatman'},crofter:{n:'The crofter'},watchman:{n:'The watchman'},slagger:{n:'The slagger'},orchardman:{n:'The orchardman'},trapper:{n:'The trapper'},smuggler:{n:'The smuggler'},sawyer:{n:'The sawyer'},miller:{n:'The miller'},courier:{n:'The courier'},tanner:{n:'The tanner'},fletcher:{n:'The fletcher'},spinner:{n:'The spinner'},shepherd:{n:'The shepherd'},mason:{n:'The mason'},banker:{n:'Banker Ilse',c:'#4a6fb0',h:'#e8d2a0'},trader:{n:'Oska the Trader',c:'#b07a3a',h:'#5a3a22'},elder:{n:'Elder Mabry',c:'#7a5ab0',h:'#ddd'},wren:{n:'Wren the Guide',c:'#3aa58a',h:'#c0602a'}};
+const NPC={cael:{n:'Marshal Cael'},vey:{n:'Tide-Reeve Vey'},orrin:{n:'Orrin One-Leg'},nameless:{n:'The Nameless'},widow:{n:'Widow Hale'},gammer:{n:'Gammer Sefa'},loomwife:{n:'Ansa the Weaver'},seamstress:{n:'Bet the Seamstress'},clerk:{n:'Perrot the Clerk'},keeperwidow:{n:'Widow Maud'},falconheir:{n:'Jory Hawke'},turnedpoacher:{n:'Rook the Poacher'},mourner:{n:'Nessa Tull'},forager:{n:'Goodman Tibb'},engineer:{n:'Wat the Engineer'},powderman:{n:'Hodge the Powderman'},carter:{n:'Dob the Carter'},scout:{n:'Ilsa the Scout'},apothecary:{n:'The apothecary'},herbalist:{n:'The herbalist'},bogwife:{n:'The bogwife'},salter:{n:'The salter'},steelman:{n:'The steelman'},rookkeeper:{n:'The rookkeeper'},potter:{n:'The potter'},burner:{n:'The burner'},ostler:{n:'The ostler'},weaver:{n:'The weaver'},boatman:{n:'The boatman'},crofter:{n:'The crofter'},watchman:{n:'The watchman'},slagger:{n:'The slagger'},orchardman:{n:'The orchardman'},trapper:{n:'The trapper'},smuggler:{n:'The smuggler'},sawyer:{n:'The sawyer'},miller:{n:'The miller'},courier:{n:'The courier'},tanner:{n:'The tanner'},fletcher:{n:'The fletcher'},spinner:{n:'The spinner'},shepherd:{n:'The shepherd'},mason:{n:'The mason'},banker:{n:'Banker Ilse',c:'#4a6fb0',h:'#e8d2a0'},trader:{n:'Oska the Trader',c:'#b07a3a',h:'#5a3a22'},elder:{n:'Elder Mabry',c:'#7a5ab0',h:'#ddd'},wren:{n:'Wren the Guide',c:'#3aa58a',h:'#c0602a'}};
 const MD={
 ...Object.fromEntries([['aurelia','Aurelia, Dawn-Warden',140,420,82,70,10,5,'#c89a2a',100],['vaelen','Vaelen, Eclipse-Keeper',140,420,82,70,10,5,'#6a3ab0',100],['caelor','Caelor, Storm-Caller',140,420,82,70,10,5,'#8ab8d8',100],['solari_zealot','Solari Zealot',80,70,55,45,7,4,'#b0702a',60],['umbral_zealot','Umbral Zealot',80,70,55,45,7,4,'#4a3a6a',60],['tempest_zealot','Tempest Zealot',80,70,55,45,7,4,'#4a6a8a',60]].map(([k,n,lvl,hp,atk,def,max,spd,col,resp])=>[k,{n,lvl,hp,atk,def,max,spd,ag:1,col,drop:[[1,'coins',40,120]],resp}])),
 mudling:{n:'Mudling',lvl:3,hp:6,atk:2,def:1,max:1,spd:5,ag:0,col:'#7a5a3a',drop:[[1,'coins',3,9],[.15,'raw_minnow',1,1]],resp:18},
@@ -431,9 +431,9 @@ transit(){stop();msg('Wagons and ferries only run when you are playing online.')
 hythe(o){stop();msg(o.k==='out'||o.k==='back'?'The boat only runs when you are playing online.':'Nothing stirs.')},
 sovereign(){stop();msg('The Sovereign Hall only answers when you are playing online.')},
 revel(o){stop();msg(NET.online?REVEX[o.k]||'Nothing comes of it.':'The Revel Hall only comes alive when you are playing online.')},
-vault(o,a){stop();if(NET.online)vault.use(o);else msg("The Sexton only opens the door when you are playing online.")},
+vault(o,a){stop();if(NET.online)vault.use(o);else msg("The Reeve only opens the door when you are playing online.")},
   cru(o,a){stop();if(NET.online)cru.tap(o,id(a.x,a.y));else msg("The Ferryman only rows when you are playing online.")},
-npc(o,a){stop();if(o.k==='vey')return NET.online?vault.talk():msg("The Sexton only opens the door when you are playing online.");if(o.k==='cael')return NET.online?cru.talk():msg("The Ferryman only rows when you are playing online.");if(o.k==='warden')return NET.online?wardenUI.open(o):msg('The Warden Masters give out contracts when you are playing online.');if(o.k==='barnaby'||o.k==='bard')return NET.online?revel.talk(o):msg('The Revel Hall only comes alive when you are playing online.');if(NET.online&&srvTalk(o))return;if(storyTalk(o))return;/* a banker, trader or broker with quest business is spoken to here; their counter is the server's to open */const usual=()=>NET.online&&ON_SRV(o)?NET.interact(id(a.x,a.y)):everyday(o);if(!deedsUI.talk(o,usual))usual()},
+npc(o,a){stop();if(o.k==='vey')return NET.online?vault.talk():msg("The Reeve only opens the door when you are playing online.");if(o.k==='cael')return NET.online?cru.talk():msg("The Ferryman only rows when you are playing online.");if(o.k==='warden')return NET.online?wardenUI.open(o):msg('The Warden Masters give out contracts when you are playing online.');if(o.k==='barnaby'||o.k==='bard')return NET.online?revel.talk(o):msg('The Revel Hall only comes alive when you are playing online.');if(NET.online&&srvTalk(o))return;if(storyTalk(o))return;/* a banker, trader or broker with quest business is spoken to here; their counter is the server's to open */const usual=()=>NET.online&&ON_SRV(o)?NET.interact(id(a.x,a.y)):everyday(o);if(!deedsUI.talk(o,usual))usual()},
 hearth(o){stop();msg(o.lit?'The village hearth burns warm and bright. Hollowmere is safe again.':`The village hearth is cold. The Stone Warden took its ember.`)},
 stall(o){stop();msg('The stall is piled high with goods from nearby farms and workshops. The trader in the shop handles the coin.')},
 bench(o){stop();msg('You rest a moment on the bench and watch the square go by.')},
@@ -1977,7 +1977,7 @@ cruRef=cru;
 /* fallen doorways stand in the way of walking like anything else on a tile; the stones themselves are drawn by the Vault */
 const RUBBLE={t:'vault',k:'rubble'};
 const vault=createVaultUI({THREE,scene,net:NET,view:document.getElementById('view'),esc,groundY:(x,y)=>gh(x,y),me:()=>P,width:W,
-  block:(list,on)=>{for(const i of list)if(on)obj[i]=RUBBLE;else if(obj[i]===RUBBLE)obj[i]=null},walkTo:(x,y)=>walkTo(x,y),
+  block:(list,on)=>{for(const i of list)if(on)obj[i]=RUBBLE;else if(obj[i]===RUBBLE)obj[i]=null},walkTo:(x,y)=>walkTo(x,y),hemi,sun,renderer,outdoors:()=>[water,seabed,sky,skyDome,ambient.group,horizon.mesh,weather.group], /* some are made further down */
   onEnter:()=>{closeDlg();closeCtx();sheet.classList.remove('open');P.act=null;pendingPick=null;SFX.wildIn()},onLeave:()=>{P.act=null;P.path=[];render()}});
 vaultRef=vault;
 
@@ -2564,7 +2564,7 @@ const MIST_BY_HOUR=[[0,.055],[4,.065],[6.2,.11],[7.6,.08],[9.5,.004],[15.5,.003]
 const MIST_BY_COUNTRY=[.7,1.45,2.6,.9,1.2,1.8,1.25,1.15],MIST_DAY=[0,.008,.055,0,.005,.018,.01,.008]; /* bog and dark woods keep some all day */
 function lighting(now,dt,ex,ey,py){
   relight(now,ex,ey);
-  const inside=roofAt(P.x,P.y)||sanctumZone(P.x,P.y);
+  const inside=roofAt(P.x,P.y)||sanctumZone(P.x,P.y)||vault.on;
   let i=0;while(i<MIST_BY_HOUR.length-2&&dayHour>MIST_BY_HOUR[i+1][0])i++;
   const[h0,a]=MIST_BY_HOUR[i],[h1,b]=MIST_BY_HOUR[i+1],region=WG.region[clampi(Math.floor(P.y),0,H-1)*W+clampi(Math.floor(P.x),0,W-1)];
   const want=inside?0:((a+(b-a)*clamp((dayHour-h0)/(h1-h0),0,1))*MIST_BY_COUNTRY[region]+MIST_DAY[region]*(1-NIGHT))*(1+.4*gloom);
@@ -2796,7 +2796,7 @@ function frame(now){
     for(let ax=0;ax<3;ax+=2){const c=ax?camT.z:camT.x;if(pa[i+ax]<c-12)pa[i+ax]+=24;else if(pa[i+ax]>c+12)pa[i+ax]-=24}if(pa[i+1]<camT.y+.2)pa[i+1]+=3;else if(pa[i+1]>camT.y+3.5)pa[i+1]-=3}motes.geometry.attributes.position.needsUpdate=true}
   waterN.offset.set(now/60000,now/90000);
   updateSkyCycle();
-  sanctAir(P.x,P.y,useComposer());warnings.frame();
+  sanctAir(P.x,P.y,useComposer());if(vault.air()&&grade)grade.uniforms.uExp.value=1;warnings.frame();
   camT.lerp(V.set(ex+.5,py,ey+.5),1-Math.exp(-dt*7.5));
   const cp=Math.cos(pitch);camera.position.set(camT.x+Math.sin(yaw)*cp*dist,camT.y+Math.sin(pitch)*dist+.6,camT.z+Math.cos(yaw)*cp*dist);
   const ground=hW(camera.position.x,camera.position.z)+.6;if(camera.position.y<ground)camera.position.y=ground;camera.lookAt(camT.x,camT.y+1.1,camT.z);
@@ -2808,7 +2808,7 @@ function frame(now){
   if(cullNow||frameN%10===0){cull();cullNow=false}
   placeSun();
   beasts.frame(now,dt,[[myId,pl,pRot,pDist,beasts.saddle()],...[...remotes.values()].map(r=>[r.id,r.f,r.rot,r.rd||0,null])]);
-  const inside=roofAt(P.x,P.y)?1:0;lantern.position.set(ex+.5+Math.sin(yaw)*.9,py+2.5,ey+.5+Math.cos(yaw)*.9);lantern.intensity=Math.max(NIGHT*1.35*(1+.5*gloom),inside*.7);
+  const inside=roofAt(P.x,P.y)||vault.on?1:0;lantern.position.set(ex+.5+Math.sin(yaw)*.9,py+2.5,ey+.5+Math.cos(yaw)*.9);lantern.intensity=Math.max(NIGHT*1.35*(1+.5*gloom),inside*.7);
   {const b=beasts.light(myId);lantern.distance=b?b.reach:10;if(b){lantern.intensity*=b.k;if(b.at)lantern.position.set(b.at.x,b.at.y+1.3,b.at.z)}}
   sky.position.set(camT.x,0,camT.z);skyDome.position.set(camT.x,0,camT.z);
   horizon.update(camT.x,camT.z,scene.fog.far);ambient.update(camT.x,camT.z,py,now,NIGHT);
@@ -3083,7 +3083,7 @@ globalThis.HOLLOWMERE_DEBUG={
     for(const m of mons)if(!m.dead&&m.near!==false&&m.r.g.visible)sample('m'+m.srv,m.r.g,!!m.walker?.moving);
     for(const q of remotes.values())sample('p'+q.id,q.f.g,!!q.walker?.moving);return out},
   view(d,y){dist=d;if(y!==undefined)yaw=y},
-  crucible:()=>cru.state,vaultTap:t=>vault.tap(t),vault:()=>vault.state&&{...vault.state,map:vault.map},attackPlayer:name=>{const r=[...remotes.values()].find(r=>r.name===name);if(r)duel(r)},
+  crucible:()=>cru.state,vaultTap:t=>vault.tap(t),vaultPicture:l=>vault.picture(l),vault:()=>vault.state&&{...vault.state,map:vault.map},attackPlayer:name=>{const r=[...remotes.values()].find(r=>r.name===name);if(r)duel(r)},
   emotes:()=>emotes.state(),holdEmote:t=>emotes.hold(t),beast:()=>beasts.state(),beastSend:(a,o)=>NET.beast(a,o),
   wild:k=>[...srvMons].filter(([,m])=>m.k===k&&!m.dead).map(([sid,m])=>({sid,x:m.x,y:m.y,d:cheb(P.x,P.y,m.x,m.y)})).sort((a,b)=>a.d-b.d)[0]??null,attackWild:sid=>{const m=srvMons.get(sid);if(m)doMon(m)},marks:()=>markers?.marked(),drawn:()=>[walker.x,walker.y],screen:(x,y,h)=>proj(x+.5,gh(x,y)+h,y+.5),look:(y,p,d)=>{yaw=y;pitch=p;dist=d},bursts:()=>spells.hits.filter(h=>h.live).map(h=>({kind:h.kind,t0:h.t0,at:h.mesh.position.toArray()})),splats:()=>splats.map(s=>({t:s.t,d:s.d,me:!!s.me})),figure:debugFigure,
   /* what someone is seen to be working at: the server's word, and whether their figure is posed to it */

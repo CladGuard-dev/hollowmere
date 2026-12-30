@@ -6,6 +6,7 @@ import { VAULT_BREATH_S, VAULT_FINDS, VAULT_LOAD, VAULT_NPC, VAULT_PARTY, VAULT_
 import { DROWNED, DROWNED_COLS, DROWNED_H, DROWNED_HALL, DROWNED_ROWS, DROWNED_W, hallAt, planDrowned, rowOf, stairAt, tombX } from '@hollowmere/world';
 import { showCamp, showResult, veil } from './minigame-ui.js';
 import { SALT_MARK, VAULT_SEAL, WARE_ART, createVaultArt } from './vault-art.js';
+import { createVaultDressing } from './vault-dressing.js';
 
 const CSS = `
 body.vlt #orbs,body.vlt #track,body.vlt #dwbadge,body.vlt #exposure,body.vlt #wardbadge,body.vlt #emoteslots,body.vlt #emotebtn,body.vlt #side{display:none!important}
@@ -32,14 +33,21 @@ body.vlt #vlt-bar{display:flex}
 #vlt-flood{position:absolute;left:0;right:0;bottom:0;height:0;pointer-events:none;z-index:2;transition:height .6s linear,opacity .6s;background:linear-gradient(#5fd8b400,#1a6a5c38 26px,#06302ab0);border-top:2px solid #9ff0d455}
 #vlt-dark{position:absolute;inset:0;pointer-events:none;z-index:1;display:none;background:radial-gradient(circle at 50% 50%,#0000 34%,#020807b8 74%,#010403ee)}
 body.vlt #vlt-dark{display:block}
-#vlt-note{position:absolute;left:0;right:0;top:27%;z-index:3;padding:8px 12px;text-align:center;pointer-events:none;display:none;background:linear-gradient(90deg,#0000,#04201cee 16%,#04201cee 84%,#0000);font:700 17px/1.3 Cinzel,serif;color:#bff5e2;text-shadow:0 2px 3px #000}
+#vlt-note{position:absolute;left:0;right:0;top:27%;z-index:3;padding:8px 48px;text-align:center;pointer-events:none;display:none;background:linear-gradient(90deg,#0000,#04201cee 16%,#04201cee 84%,#0000);font:700 17px/1.3 Cinzel,serif;color:#bff5e2;text-shadow:0 2px 3px #000}
 `;
 
 const clock = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 const WORDS = { dry: 'Dry footing', ankle: 'Ankle deep', knee: 'Knee deep: no running', waist: 'Waist deep: wading', chest: 'Chest deep: barely moving', under: 'OVER YOUR HEAD' };
+/** How high the water is drawn for a depth in metres: ankle, knee, waist, chest, and over the head once it is. */
+const HEIGHTS = [[0, 0], [0.5, 0.3], [1, 0.62], [1.35, 0.92], [1.7, 1.25]];
+const drawn = (d) => {
+  if (d >= 1.7) return 2.05 + Math.min(d - 1.7, 1) * 0.15; // over your head
+  const i = HEIGHTS.findIndex(([at]) => at > d), [a, ya] = HEIGHTS[i - 1], [b, yb] = HEIGHTS[i];
+  return ya + ((d - a) / (b - a)) * (yb - ya);
+};
 const cheb = (ax, ay, bx, by) => Math.max(Math.abs(ax - bx), Math.abs(ay - by));
 
-export function createVaultUI({ THREE, scene, net, view, esc, groundY, me, width, block, walkTo, onEnter, onLeave }) {
+export function createVaultUI({ THREE, scene, net, view, esc, groundY, me, width, block, walkTo, onEnter, onLeave, hemi, sun, renderer, outdoors = () => [] }) {
   const make = (parent, tag, id, cls = '') => {
     const el = document.createElement(tag);
     if (id) el.id = id;
@@ -48,7 +56,9 @@ export function createVaultUI({ THREE, scene, net, view, esc, groundY, me, width
     return el;
   };
   make(document.head, 'style', 'vlt-css').textContent = CSS;
-  const art = createVaultArt(THREE);
+  const art = createVaultArt(THREE), dress = createVaultDressing(THREE);
+  const dim = (c) => new THREE.Color(c).convertSRGBToLinear();
+  const AIR = { fog: dim('#04080a'), sky: dim('#6c86a0'), soil: dim('#2a2620'), moon: dim('#7c9cc4') };
   make(view, 'div', 'vlt-dark');
   const flood = make(view, 'div', 'vlt-flood');
   const top = make(view, 'div', 'vlt-top', 'cru-wood');
@@ -70,7 +80,7 @@ export function createVaultUI({ THREE, scene, net, view, esc, groundY, me, width
   const stage = new THREE.Group();
   scene.add(stage);
   const finds = new Map();
-  let wheel = null, water = [], spin = 0, shown = 0;
+  let wheel = null, water = [], spin = 0, shown = 0, seen = null;
 
   /* ----- the water: one sheet for each hall and doorway, all sharing one rippled skin ----- */
   const skin = (() => {
@@ -133,12 +143,19 @@ export function createVaultUI({ THREE, scene, net, view, esc, groundY, me, width
     block(p.shut, true);
     for (let row = 0; row < DROWNED_ROWS; row++) for (let col = 0; col < DROWNED_COLS; col++) {
       const h = hallAt(tomb, col, row);
-      stage.add(art.floor(h.x, h.y, DROWNED_HALL, DROWNED_HALL));
+      stage.add(art.floor(h.x, h.y, DROWNED_HALL, DROWNED_HALL, row), dress.hall(h, row, p.shut[0] + col));
       sheet(h.x, h.y, DROWNED_HALL, DROWNED_HALL, row);
       // the open doorways carry the water of the hall to their south or west
       const east = h.x + DROWNED_HALL, north = h.y - 1;
-      if (col + 1 < DROWNED_COLS && !shut.has((h.y + 3) * width + east)) stage.add(art.floor(east, h.y + 2, 1, 3)), sheet(east, h.y + 2, 1, 3, row);
-      if (row + 1 < DROWNED_ROWS && !shut.has(north * width + h.x + 3)) stage.add(art.floor(h.x + 2, north, 3, 1)), sheet(h.x + 2, north, 3, 1, row);
+      if (col + 1 < DROWNED_COLS && !shut.has((h.y + 3) * width + east)) stage.add(art.floor(east, h.y + 2, 1, 3, row)), sheet(east, h.y + 2, 1, 3, row);
+      if (row + 1 < DROWNED_ROWS && !shut.has(north * width + h.x + 3)) stage.add(art.floor(h.x + 2, north, 3, 1, row)), sheet(h.x + 2, north, 3, 1, row);
+    }
+    // cold daylight falls down the stair: the way out can be found from anywhere near it
+    const up = stairAt(tomb);
+    for (const [size, k, dz] of [[6, 0.22, -1], [2.2, 0.32, -0.3]]) {
+      const light = dress.glow('#9fd4ff', size, k);
+      light.position.set(up.x + 0.5, 0.1 + k / 100, up.y + 0.5 + dz);
+      stage.add(light);
     }
     const w = p.wheel;
     wheel = art.wheel();
@@ -147,19 +164,32 @@ export function createVaultUI({ THREE, scene, net, view, esc, groundY, me, width
   }
   function place(p) {
     const want = new Set(p.finds.map(([n]) => n));
-    for (const [n, f] of finds) if (!want.has(n)) stage.remove(f.g), finds.delete(n);
+    for (const [n, f] of finds) if (!want.has(n)) stage.remove(...f.all), finds.delete(n);
     for (const [n, tile, k] of p.finds) {
       if (finds.has(n)) continue;
       const g = art.find(k), x = (tile % width) + 0.5, z = Math.floor(tile / width) + 0.5;
       g.position.set(x, 0, z);
-      // a mote over each, so that it can be picked out through the water
-      const mote = new THREE.Mesh(new THREE.OctahedronGeometry(0.05), new THREE.MeshBasicMaterial({ color: VAULT_FINDS[k].marks >= 9 ? 0xffd36a : 0xbff5e2, transparent: true, opacity: 0.95, depthTest: false }));
-      mote.position.y = 0.8;
-      mote.renderOrder = 5;
-      mote.raycast = () => {};
-      g.add(mote);
-      stage.add(g);
-      finds.set(n, { g, tile, k, mote });
+      // a pool of light under each, richer the more it is worth, a shaft over the best, and glints that catch the eye
+      const marks = VAULT_FINDS[k].marks, hue = marks >= 9 ? '#ffc247' : marks >= 4 ? '#ffd98a' : '#9fe8ff';
+      const pool = dress.glow(hue, marks >= 9 ? 2.3 : 1.7, marks >= 9 ? 0.95 : 0.7);
+      pool.position.set(x, 0.11, z);
+      const extra = [pool];
+      if (marks >= 9) {
+        const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.3, 2.4, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xffb830, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+        beam.position.set(x, 1.2, z);
+        beam.renderOrder = 4;
+        beam.raycast = () => {};
+        extra.push(beam);
+      }
+      const glints = Array.from({ length: marks >= 9 ? 4 : marks >= 4 ? 3 : 2 }, () => {
+        const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.075).scale(0.35, 1.5, 0.35), new THREE.MeshBasicMaterial({ color: marks >= 4 ? 0xffefb0 : 0xe8fdff, transparent: true, depthTest: false }));
+        star.renderOrder = 5;
+        star.raycast = () => {};
+        stage.add(star);
+        return star;
+      });
+      stage.add(g, ...extra);
+      finds.set(n, { g, tile, k, x, z, glints, all: [g, ...extra, ...glints] });
     }
   }
 
@@ -169,7 +199,7 @@ export function createVaultUI({ THREE, scene, net, view, esc, groundY, me, width
     noteUntil = performance.now() + ms;
   }
   function draw() {
-    const s = state, p = me(), row = rowOf(p.y), depth = waterDepth(s.level, row), how = wading(depth);
+    const s = state, p = me(), row = rowOf(p.y), depth = waterDepth(seen ?? s.level, row), how = wading(depth);
     const late = s.secs <= 60;
     top.innerHTML = `<b class="${late ? 'late' : ''}">${s.held ? `SLUICE HOLDS ${s.held}s` : `ROOF IN ${clock(s.secs)}`}</b>
       <div>Haul: ${s.marks} Salt Marks</div><div class="sub">Weight ${s.load}/${VAULT_LOAD.max}${s.load > VAULT_LOAD.slow ? ' • dragging you' : s.load > VAULT_LOAD.noRun ? ' • too heavy to run' : ''}</div>
@@ -211,7 +241,7 @@ export function createVaultUI({ THREE, scene, net, view, esc, groundY, me, width
     else walkTo(s.x, s.y - 1);
   });
 
-  /* ----- the Sexton's panel and the page written after ----- */
+  /* ----- the Reeve's panel and the page written after ----- */
   function drawCamp() {
     const c = campState;
     if (!c) return;
@@ -225,12 +255,12 @@ export function createVaultUI({ THREE, scene, net, view, esc, groundY, me, width
     if (key === campKey && camp.classList.contains('open')) { camp.querySelectorAll('.cru-card > p')[1].innerHTML = who; return; }
     campKey = key;
     showCamp(camp, {
-      name: 'The Drowned Vault', sub: [`${esc(VAULT_NPC.name)}, ${esc(VAULT_NPC.title)}`],
+      name: 'The Drowned Vault', sub: ['MINIGAME', `${esc(VAULT_NPC.name)}, ${esc(VAULT_NPC.title)}`],
       say: 'The sea has the old kings now, and their silver. Take what you can carry. Be on the stair before the water finds the roof.',
       note: who, under: 'Your pack, gear, bank and coin are never at risk. What you find counts only if you climb out.',
       buttons: c.queued ? [{ label: 'Stay above', press: () => net.vault('leave') }, { label: 'Go down now', on: true, press: () => net.vault('go') }] : [{ label: 'Go down', on: true, press: () => net.vault('join') }],
       purse: { icon: SALT_MARK, text: `${c.marks} Salt Marks` },
-      sections: [{ title: "The Sexton's wares (looks only)", rows: VAULT_SHOP.map(row) }],
+      sections: [{ title: "The Reeve's wares (looks only)", rows: VAULT_SHOP.map(row) }],
     });
   }
   function showEnd(p) {
@@ -246,6 +276,8 @@ export function createVaultUI({ THREE, scene, net, view, esc, groundY, me, width
   function leave() {
     if (!state && !map) return;
     state = null;
+    seen = null;
+    for (const o of outdoors()) o.visible = true;
     barKey = was = '';
     document.body.classList.remove('vlt');
     sure.classList.remove('open');
@@ -330,27 +362,50 @@ export function createVaultUI({ THREE, scene, net, view, esc, groundY, me, width
       if (best) return net.vault('loot', { n: best[0] }), true;
       return false;
     },
+    /** Darkness under the sea: called after the sky clock has had its say, every frame. */
+    air() {
+      if (!state || !hemi) return false;
+      for (const o of outdoors()) o.visible = false;
+      scene.fog.color.copy(AIR.fog);
+      hemi.color.copy(AIR.sky);
+      hemi.groundColor.copy(AIR.soil);
+      sun.color.copy(AIR.moon);
+      hemi.intensity = 0.55;
+      sun.intensity = 0.8;
+      renderer.toneMappingExposure = 1;
+      return true;
+    },
+    /** For the browser check's pictures only: show the water as it would stand at `level`, or null for the truth. */
+    picture(level) {
+      seen = level;
+      if (level !== null) shown = level;
+      if (state) barKey = '', draw();
+    },
     /** Each frame. */
     frame(dt) {
       if (noteUntil && performance.now() > noteUntil) note.style.display = 'none', (noteUntil = 0);
       if (!state || !map) return;
       const t = performance.now() / 1000;
-      shown += (state.level - shown) * Math.min(1, dt / 500);
+      shown += ((seen ?? state.level) - shown) * Math.min(1, dt / 500);
       for (const w of water) {
         const d = waterDepth(shown, w.row);
         w.m.visible = d > 0.02;
-        // drawn no higher than the walls, so that the tomb can still be read from above
-        w.m.position.y = 0.04 + Math.min(d * 0.66, 1.02) + Math.sin(t * 1.7 + w.m.position.x) * 0.018;
+        w.m.position.y = 0.04 + drawn(d) + Math.sin(t * 1.7 + w.m.position.x) * 0.018;
       }
       const p = me(), own = waterDepth(shown, rowOf(p.y)), pulse = (t * 0.7) % 1;
       if (ring.parent !== stage) stage.add(ring);
       ring.visible = own > 0.02;
-      ring.position.set(p.x + 0.5, 0.07 + Math.min(own * 0.66, 1.02), p.y + 0.5);
+      ring.position.set(p.x + 0.5, 0.07 + drawn(own), p.y + 0.5);
       ring.scale.setScalar(0.8 + pulse * 1.1);
       ring.material.opacity = 0.75 * (1 - pulse);
       skin.offset.set((t * 0.021) % 1, (t * 0.033) % 1);
       waterMat.opacity = 0.46 + Math.sin(t * 2.3) * 0.04;
-      for (const f of finds.values()) f.mote.position.y = 0.95 + Math.sin(t * 3 + f.tile) * 0.1, (f.mote.rotation.y = t * 2);
+      for (const f of finds.values()) f.glints.forEach((star, i) => {
+        const phase = t * 0.9 + i * 2.1 + f.tile, blink = Math.max(0, Math.sin(phase * 2.6));
+        star.position.set(f.x + Math.cos(i * 2.4 + f.tile) * 0.3, 0.35 + ((phase * 0.35) % 1) * 0.65, f.z + Math.sin(i * 2.4 + f.tile) * 0.3);
+        star.scale.setScalar(0.3 + blink);
+        star.material.opacity = 0.35 + blink * 0.65;
+      });
       if (wheel && map.wheelTurned && spin < 6) spin += dt / 400, (wheel.userData.turn.rotation.z = spin);
       for (const c of stage.children) if (c === wheel) c.position.y = groundY(c.position.x - 0.5, c.position.z - 0.5);
     },
