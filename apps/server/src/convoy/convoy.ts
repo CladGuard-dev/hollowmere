@@ -183,7 +183,7 @@ export class Convoy implements Minigame {
   /* ----- setting out ----- */
 
   private begin() {
-    const going = [...this.queued.values()].filter((p) => this.engine.players.get(p.id) === p && this.gp.data.has(p.id) && this.atCamp(p) && !this.gp.underAttack(p.id)).slice(0, CONVOY_MAX_PLAYERS);
+    const going = [...this.queued.values()].filter((p) => this.engine.players.get(p.id) === p && this.gp.data.has(p.id) && this.atCamp(p) && !this.gp.underAttack(p.id) && !this.gp.minigames.of(p.id)).slice(0, CONVOY_MAX_PLAYERS);
     this.countdownAt = null;
     if (!going.length) return;
     for (const p of going) this.queued.delete(p.id);

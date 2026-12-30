@@ -154,6 +154,7 @@ export class Crucible implements Minigame {
   }
 
   private join(p: PlayerState, d: PlayerData) {
+    if (this.gp.minigames.of(p.id)) return;
     if (this.gp.underAttack(p.id) || this.gp.pvp.inCombat(p.id)) return this.gp.say(p, 'Not while you are fighting.', 'bad');
     if (this.queued.size >= CRUCIBLE_MAX_PLAYERS) return this.gp.say(p, 'The skiff is full. Wait for the next crossing.', 'bad');
     if (this.queued.has(p.id)) return this.sendCamp(p, d);
@@ -240,7 +241,7 @@ export class Crucible implements Minigame {
   /* ----- crossing over ----- */
 
   private begin(staffTest: boolean) {
-    const going = [...this.queued.values()].filter((p) => this.engine.players.get(p.id) === p && this.gp.data.has(p.id) && this.atCamp(p) && !this.gp.underAttack(p.id)).slice(0, CRUCIBLE_MAX_PLAYERS);
+    const going = [...this.queued.values()].filter((p) => this.engine.players.get(p.id) === p && this.gp.data.has(p.id) && this.atCamp(p) && !this.gp.underAttack(p.id) && !this.gp.minigames.of(p.id)).slice(0, CRUCIBLE_MAX_PLAYERS);
     this.countdownAt = null;
     if (!going.length) return;
     for (const p of going) this.queued.delete(p.id);
