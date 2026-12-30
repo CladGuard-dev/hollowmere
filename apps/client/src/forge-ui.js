@@ -5,6 +5,8 @@
  */
 import { FORGEWAR_NPC, FORGE_CARRY, FORGE_GATE_HITS, FORGE_GOOD_NAMES, FORGE_HP, FORGE_RIVAL_NAME, FORGE_SHOP, FORGE_SIDES, FORGE_STATION_LABEL, FORGE_WEAPONS } from '@hollowmere/shared';
 import { FORGE_YARDS } from '@hollowmere/world';
+import { MARK, SEAL, SHOP_ART } from './forge-art.js';
+import { showCamp, showResult, veil } from './minigame-ui.js';
 
 const CSS = `
 body.fw #orbs,body.fw #track,body.fw #dwbadge,body.fw #exposure,body.fw #wardbadge,body.fw #emoteslots,body.fw #emotebtn{display:none!important}
@@ -50,6 +52,8 @@ export function createForgeUI({ THREE, scene, net, view, esc, groundY, me, where
     return el;
   };
   make(document.head, 'style', 'fw-css').textContent = CSS;
+  // the shared veil brings the minigames' styles with it, which the screen over there uses too
+  const camp = veil('fw-camp'), card = veil('fw-end'), sure = veil('fw-sure');
   const top = make(view, 'div', 'fw-top', 'cru-wood');
   const bar = make(view, 'div', 'fw-bar');
   const job = make(view, 'div', 'fw-job');
@@ -57,9 +61,6 @@ export function createForgeUI({ THREE, scene, net, view, esc, groundY, me, where
   const flash = make(view, 'div', 'fw-flash');
   const leaveBtn = make(view, 'button', 'fw-leave', 'cru-btn red');
   leaveBtn.textContent = 'Leave';
-  const camp = make(document.body, 'div', 'fw-camp', 'cru-veil');
-  const card = make(document.body, 'div', 'fw-end', 'cru-veil');
-  const sure = make(document.body, 'div', 'fw-sure', 'cru-veil');
   sure.innerHTML = `<div class="cru-card cru-wood" role="alertdialog" aria-modal="true"><h2>Leave the race?</h2>
     <p>You go back to the muster with your own things. Your yard fights on without you, and you earn no Forge Marks.</p>
     <div class="cru-btns"><button class="cru-btn" data-no>Stay</button><button class="cru-btn red" data-yes>Leave</button></div></div>`;
@@ -76,26 +77,19 @@ export function createForgeUI({ THREE, scene, net, view, esc, groundY, me, where
     const c = campState;
     if (!c) return;
     const waiting = c.busy ? 'A race is being run. Yours follows it.' : c.countdown && c.queued ? `You go over in <b>${c.countdown}</b> seconds.` : '';
-    camp.innerHTML = `<div class="cru-card cru-wood" role="dialog" aria-modal="true" aria-label="The Forge War">
-      <h2>The Forge War</h2><div class="cru-sub">${esc(FORGEWAR_NPC.name)}, ${esc(FORGEWAR_NPC.title)}</div>
-      <p>"Two yards, one moor. Mine it, smelt it, hammer it, and build something that will break their gate before theirs breaks yours."</p>
-      <p>Everyone goes over equal. Your own things stay behind, safe. No experience is paid for anything done there.</p>
-      ${waiting ? `<p><b>${waiting}</b></p>` : ''}
-      <h3>War between two yards</h3>
-      <p>${c.war} of ${c.min} waiting.</p>
-      <button class="cru-btn ${c.queued === 'war' ? '' : 'on'}" style="width:100%" data-q="${c.queued === 'war' ? 'leave' : 'join'}">${c.queued === 'war' ? 'Take your name off' : 'Put your name down'}</button>
-      <h3>Race the ${esc(FORGE_RIVAL_NAME)}</h3>
-      <p>For one to three. The other yard is worked by the computer, not by players.</p>
-      <button class="cru-btn" style="width:100%" data-q="${c.queued === 'rival' ? 'leave' : 'rival'}">${c.queued === 'rival' ? 'Take your name off' : 'Race the computer'}</button>
-      <h3>Yard colours · you have ${c.marks} Forge Marks</h3>
-      ${FORGE_SHOP.map((s) => {
+    const queue = (q, label) => ({ label: c.queued === q ? 'Stand down' : label, on: c.queued === q, press: () => net.forge(c.queued === q ? 'leave' : q === 'war' ? 'join' : 'rival') });
+    showCamp(camp, {
+      name: 'The Forge War',
+      sub: [`${esc(FORGEWAR_NPC.name)}, ${esc(FORGEWAR_NPC.title)}`, `War: <b>${c.war}</b> of ${c.min} waiting`],
+      say: 'Two yards, one moor. Mine it, smelt it, hammer it, and build something that breaks their gate before theirs breaks yours.',
+      note: `Everyone goes over equal. Your own things stay behind, safe. No experience is paid for anything done there.<br><br><b>War</b> is two yards of players. <b>Race</b> is one to three of you against the ${esc(FORGE_RIVAL_NAME)}, a yard worked by the computer, not by players.${waiting ? `<br><br><b>${waiting}</b>` : ''}`,
+      buttons: [queue('war', 'Join war'), queue('rival', 'Race computer')],
+      purse: { icon: MARK, text: `${c.marks} Forge Marks` },
+      sections: [{ title: 'Yard colours', rows: FORGE_SHOP.map((s) => {
         const owned = c.owned.includes(s.id);
-        return `<div class="cru-row"><span><b>${esc(s.name)}</b><small>${esc(s.line)}</small></span><button class="cru-btn" data-buy="${s.id}"${!owned && c.marks < s.marks ? ' disabled' : ''}>${owned ? 'Replace' : `${s.marks} Marks`}</button></div>`;
-      }).join('')}
-      <div class="cru-btns"><button class="cru-btn" data-close>Close</button></div></div>`;
-    camp.querySelector('[data-close]').onclick = () => camp.classList.remove('open');
-    camp.querySelectorAll('[data-buy]').forEach((b) => (b.onclick = () => net.forge('buy', { arg: b.dataset.buy })));
-    camp.querySelectorAll('[data-q]').forEach((b) => (b.onclick = () => net.forge(b.dataset.q)));
+        return { icon: SHOP_ART[s.id], name: s.name, line: s.line, button: { label: owned ? 'Replace' : `${s.marks} Marks`, off: !owned && c.marks < s.marks, press: () => net.forge('buy', { arg: s.id }) } };
+      }) }],
+    });
   }
 
   /* ----- the screen over there ----- */
@@ -308,6 +302,8 @@ export function createForgeUI({ THREE, scene, net, view, esc, groundY, me, where
     });
     if (down && !gate.fall) {
       gate.fall = performance.now();
+      const c = at(FORGE_YARDS[gate.side].gate, 1.2);
+      for (const z of [-2, -0.7, 0.7, 2]) burst(c.x, c.y + Math.abs(z) * 0.4, c.z + z, 34, 1.6);
       for (const [i, p] of gate.pieces.entries()) {
         p.m.visible = true;
         p.v.set((Math.abs(hash(i, 1)) - 0.35) * (gate.side ? 2.5 : -2.5), 1 + Math.abs(hash(i, 2)) * 3.5, (Math.abs(hash(i, 5)) - 0.5) * 3);
@@ -428,11 +424,21 @@ export function createForgeUI({ THREE, scene, net, view, esc, groundY, me, where
 
   const shots = [], bits = [];
   const bitGeo = Box(0.09, 0.09, 0.09);
-  const dust = new THREE.SpriteMaterial({ color: 0x3a302a, transparent: true, opacity: 0.6, depthWrite: false });
+  // a soft round puff, so that dust billows and does not sit there in squares
+  const puff = document.createElement('canvas');
+  puff.width = puff.height = 64;
+  const pen = puff.getContext('2d'), soft = pen.createRadialGradient(32, 32, 2, 32, 32, 31);
+  soft.addColorStop(0, '#fffc');
+  soft.addColorStop(0.55, '#fff6');
+  soft.addColorStop(1, '#fff0');
+  pen.fillStyle = soft;
+  pen.fillRect(0, 0, 64, 64);
+  const dust = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(puff), color: 0x3a302a, transparent: true, opacity: 0.6, depthWrite: false });
+  const ember = lit('#ff6a14', 2.2); // sparks and burning splinters
   function burst(x, y, z, n, big = 1) {
     for (let i = 0; i < n; i++) {
       const hot = i % 3;
-      const m = new THREE.Mesh(bitGeo, hot ? M.glow : i % 2 ? M.plank : M.stone);
+      const m = new THREE.Mesh(bitGeo, hot === 1 ? ember : i % 2 ? M.plank : M.stone);
       m.position.set(x, y, z);
       m.scale.setScalar((0.6 + Math.random() * 1.6) * big);
       scene.add(m);
@@ -538,6 +544,8 @@ export function createForgeUI({ THREE, scene, net, view, esc, groundY, me, where
     rings();
     for (const [tile, m] of pileMeshes) m.children[2].rotation.y = t * 2 + tile;
     shake *= Math.exp(-dt * 3.2);
+    // your own work bar stays out of the way while the camera is elsewhere
+    job.style.visibility = watch ? 'hidden' : '';
   }
 
   /* each yard's colour on the ground under its people */
@@ -615,14 +623,11 @@ export function createForgeUI({ THREE, scene, net, view, esc, groundY, me, where
     const foe = p.rival && theirs === 1 ? FORGE_RIVAL_NAME : `the ${FORGE_SIDES[theirs]}`;
     const why = p.how === 'gate' ? (p.result === 'won' ? `The gate of ${foe} is down` : 'Your gate is down') : p.how === 'time' ? 'The last horn sounded' : p.result === 'won' ? 'The other yard quit the field' : '';
     const rows = [['Strikes on their gate', `${p.struck[theirs]} / ${FORGE_GATE_HITS}`], ['Strikes on yours', `${p.struck[p.side]} / ${FORGE_GATE_HITS}`], ['Time', clock(p.seconds)], ...p.rows, ['Forge Marks', `+${p.marks}`]];
-    card.innerHTML = `<div class="cru-page" role="dialog" aria-modal="true" aria-label="Race summary">
-      <div class="over">CHRONICLE OF THE FORGE WAR</div>
-      <h2><small>${esc(FORGE_SIDES[p.side].toUpperCase())}</small>${head}</h2>
-      <div class="of">${esc(why)}${p.rival ? ` • against the ${esc(FORGE_RIVAL_NAME)}` : ''}</div>
-      ${rows.map(([k, v]) => `<div class="row"><span>${esc(k)}</span><i class="dots"></i><b>${v}</b></div>`).join('')}
-      <button class="cru-btn on">Back to the muster</button></div>`;
-    card.querySelector('button').onclick = () => card.classList.remove('open');
-    card.classList.add('open');
+    showResult(card, {
+      seal: SEAL, over: 'Chronicle of the Forge War', headline: esc(FORGE_SIDES[p.side].toUpperCase()), title: head,
+      of: `${esc(why)}${p.rival ? ` • against the ${esc(FORGE_RIVAL_NAME)}` : ''}`,
+      rows: rows.map(([k, v]) => [esc(k), v]), button: 'Back to the muster',
+    });
   }
 
   return {
@@ -702,7 +707,7 @@ export function createForgeUI({ THREE, scene, net, view, esc, groundY, me, where
         else if (p.k === 'strike') call(mine ? 'YOUR GATE IS STRUCK' : 'A HIT', `${FORGE_GATE_HITS - p.n} more will bring ${mine ? 'it' : 'their gate'} down`);
         else if (p.k === 'fall') {
           call('THE GATE FALLS', mine ? 'Yours is broken' : 'Theirs is broken');
-          watch = { at: at(FORGE_YARDS[p.side].gate, 0.5), until: performance.now() + 4200 };
+          watch = { at: at(FORGE_YARDS[p.side].gate, 0.5), until: performance.now() + 6500 };
         } else if (p.k === 'built') call(mine ? 'YOUR ENGINE STANDS' : 'THEIR ENGINE STANDS'), sfx?.wildIn?.();
         else if (p.k === 'wreck') {
           call(mine ? 'YOUR ENGINE IS WRECKED' : 'ENGINE WRECKED');

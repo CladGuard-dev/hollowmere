@@ -85,6 +85,12 @@ function hallMark() {
   return { x: h.door.x, y: h.door.y, near: data.start.name };
 }
 
+/* who stands where each minigame is entered, and how the map describes it */
+const MINIGAMES = {
+  cael: { id: 'crucible', name: 'Ashen Crucible', line: 'a last-one-standing fight', card: 'Marshal Cael rows fighters to an island where one walks out.' },
+  ulla: { id: 'forge', name: 'The Forge War', line: 'a race to build a siege engine', card: 'Forgemaster Ulla musters two yards to build a siege engine and break the other gate.' },
+};
+
 export function mapData() {
   const home = (b) => +(b.s.name === data.start.name && b.pts.length >= 10);
   const { objects, fitted } = survey();
@@ -134,7 +140,7 @@ export function mapData() {
     places, gather, monsters,
     hall: hallMark(),
     court: courtMark(),
-    minigames: data.obj.flatMap((o, i) => (o?.t === 'npc' && o.k === 'cael' ? [{ name: 'Ashen Crucible', x: i % data.W, y: Math.floor(i / data.W), near: o.home }] : [])),
+    minigames: data.obj.flatMap((o, i) => (o?.t === 'npc' && MINIGAMES[o.k] ? [{ ...MINIGAMES[o.k], x: i % data.W, y: Math.floor(i / data.W), near: o.home }] : [])),
     shrines: data.shrines.map(([x, y, element]) => ({ x, y, element, near: nearest(x, y).name })),
   };
 }

@@ -71,15 +71,15 @@ try {
   const a = await open();
   await a.evaluate(() => { for (const n of ['dlg', 'intro']) document.getElementById(n).classList.remove('open'); globalThis.HOLLOWMERE_DEBUG.view(12, 0.7); });
   await shot(a, '1_muster', 4000);
-  for (let go = 0; go < 4 && !(await a.$('#fw-camp.open [data-q]')); go++) {
+  for (let go = 0; go < 4 && !(await a.$('#fw-camp.open [data-press]')); go++) {
     const at = await a.evaluate(() => { const hit = []; for (let y = 60; y < 600; y += 5) for (let x = 20; x < 392; x += 5) if (globalThis.HOLLOWMERE_DEBUG.pickAt(x, y) === 'o:npc' && document.elementFromPoint(x, y)?.id === 'cv') hit.push([x, y]); if (!hit.length) return null; const mx = hit.reduce((s, h) => s + h[0], 0) / hit.length, my = hit.reduce((s, h) => s + h[1], 0) / hit.length; return hit.sort((a, b) => Math.hypot(a[0] - mx, a[1] - my) - Math.hypot(b[0] - mx, b[1] - my))[0]; });
     if (at) await a.touchscreen.tap(at[0], at[1]);
     await sleep(10_000);
   }
-  await a.waitForSelector('#fw-camp.open [data-q]');
+  await a.waitForSelector('#fw-camp.open [data-press]');
   await shot(a, '2_muster_panel');
   const before = owns();
-  await a.click('#fw-camp [data-q="rival"]');
+  await a.click('#fw-camp button:has-text("Race computer")');
   await a.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.forge(), null, { polling: 500 });
   console.log('✓ over the water');
   await a.evaluate(() => globalThis.HOLLOWMERE_DEBUG.view(14, 0.8));
@@ -112,7 +112,7 @@ try {
     if (y.loaded) await once('8a_loaded', 800);
     if (await a.evaluate(() => document.querySelector('#fw-shout.on')?.textContent.includes('LOOSES'))) await once('9_shot_in_the_air', 900);
     if (s.yards[1].struck >= 2) await once('10_their_gate_hit', 100);
-    if (s.yards[1].struck >= 5) { await once('11_gate_falling', 800); await once('12_gate_down', 2200); }
+    if (s.yards[1].struck >= 5) { await once('11_gate_falling', 1500); await once('12_gate_down', 2500); }
     if (i % 30 === 0) console.log('  ', JSON.stringify([c, y.timber, y.fittings, y.loaded, s.yards.map((y) => y.struck), s.secs]));
     await sleep(700);
   }

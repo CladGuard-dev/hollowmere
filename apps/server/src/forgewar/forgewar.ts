@@ -1,41 +1,33 @@
 // The Forge War: the muster at Forgemaster Ulla, who goes over and on which side, and the way home.
 // The race itself is match.ts. Taking people out of the ordinary world and bringing them back with their own
-// things untouched is the arenas' shared safe-keeping, which is handed in here as `Keeper`.
+// things untouched is the minigames' shared safe-keeping (minigame/safekeeping.ts), and the game reaches this
+// through the shared registry (minigame/registry.ts).
 import { FORGEWAR_COUNTDOWN_S, FORGEWAR_MAX, FORGEWAR_MIN, FORGEWAR_NPC, FORGEWAR_RIVAL_MAX, FORGE_SHOP, TICK_MS, forgeMarks, type ClientPacket, type ForgeSide, type ServerPacket } from '@hollowmere/shared';
 import type { GameEngine, PlayerState } from '../engine/engine.js';
 import type { Gameplay, PlayerData } from '../engine/gameplay.js';
 import * as L from '../items/logic.js';
+import type { Minigame } from '../minigame/registry.js';
+import type { Away, SafeKeeping } from '../minigame/safekeeping.js';
 import { ForgeMatch, type Smith } from './match.js';
-
-export interface Keeper {
-  /**
-   * Holds their own things safe, takes them out of the ordinary world and puts them down at `to`.
-   * Resolves false, having changed nothing, if that could not be done.
-   */
-  takeAway(p: PlayerState, to: { x: number; y: number }): Promise<boolean>;
-  /** Back where they left from, as they were. Safe if they have gone meanwhile. */
-  bringBack(p: PlayerState): Promise<void>;
-  /** The engine is taking them out of the world while away. */
-  quit(p: PlayerState): Promise<void>;
-}
 
 const ticks = (seconds: number) => Math.round((seconds * 1000) / TICK_MS);
 const REACH = 14;
 const SOLO_COUNTDOWN_S = 6;
 type Queue = 'war' | 'rival';
 
-export class ForgeWar {
+export class ForgeWar implements Minigame {
+  readonly name = 'Forge War';
   private readonly queues: Record<Queue, Map<number, PlayerState>> = { war: new Map(), rival: new Map() };
   private readonly countdown: Record<Queue, number | null> = { war: null, rival: null };
-  /** Everyone on the island, or on the way there or back: the war answers for them until it is done. */
-  private readonly away = new Map<number, PlayerState>();
+  /** Everyone on the island, or on the way there or back: the war answers for them until it is done. Null until their things are safe. */
+  private readonly away = new Map<number, Away | null>();
   private readonly moving = new Map<number, Promise<void>>();
   match: ForgeMatch | null = null;
   min = FORGEWAR_MIN;
   private readonly camp: { x: number; y: number };
   private calledAt = -1e9;
 
-  constructor(private readonly engine: GameEngine, private readonly gp: Gameplay, private readonly keeper: Keeper,
+  constructor(private readonly engine: GameEngine, private readonly gp: Gameplay, private readonly safe: SafeKeeping,
     private readonly counters: { addCounter(characterId: number, key: string, n: number): Promise<number> }, private readonly rand: () => number = Math.random,
     private readonly log: (err: unknown, what: string) => void = (err, what) => console.error(what, err)) {
     const W = engine.world.W, i = engine.world.data.obj.findIndex((o) => o?.t === 'npc' && o.k === FORGEWAR_NPC.key);
@@ -43,7 +35,7 @@ export class ForgeWar {
   }
 
   holds(id: number) {
-    return this.away.has(id);
+    return this.away.has(id) || this.moving.has(id);
   }
   private atCamp(p: PlayerState) {
     return Math.max(Math.abs(p.x - this.camp.x), Math.abs(p.y - this.camp.y)) <= REACH;
@@ -54,8 +46,11 @@ export class ForgeWar {
 
   /* ----- the muster ----- */
 
-  talk(p: PlayerState, d: PlayerData) {
-    this.sendCamp(p, d, true);
+  /** Forgemaster Ulla has been spoken to. */
+  talk(p: PlayerState, d: PlayerData, npc: string) {
+    if (npc !== FORGEWAR_NPC.key) return false;
+    if (this.gp.npcBeside(p, npc, FORGEWAR_NPC.hub)) this.sendCamp(p, d, true);
+    return true;
   }
   private sendCamp(p: PlayerState, d: PlayerData, open = false) {
     const queued = this.queueOf(p.id), at = this.countdown[queued ?? 'war'];
@@ -72,7 +67,12 @@ export class ForgeWar {
     }
   }
 
-  handle(p: PlayerState, d: PlayerData, pk: Extract<ClientPacket, { t: 'fw' }>) {
+  handle(p: PlayerState, d: PlayerData, pk: ClientPacket) {
+    if (pk.t !== 'fw') return false;
+    this.atMuster(p, d, pk);
+    return true;
+  }
+  private atMuster(p: PlayerState, d: PlayerData, pk: Extract<ClientPacket, { t: 'fw' }>) {
     if (pk.a === 'open') return this.sendCamp(p, d);
     if (pk.a === 'leave') {
       if (this.queues.war.delete(p.id) || this.queues.rival.delete(p.id)) this.gp.say(p, 'You step back from the muster.');
@@ -83,6 +83,7 @@ export class ForgeWar {
     if (pk.a !== 'join' && pk.a !== 'rival') return;
     if (!this.atCamp(p)) return this.gp.say(p, `Find ${FORGEWAR_NPC.name} at the muster south of ${FORGEWAR_NPC.hub}.`, 'bad');
     if (this.gp.underAttack(p.id) || this.gp.pvp.inCombat(p.id)) return this.gp.say(p, 'Not while you are fighting.', 'bad');
+    if (this.gp.minigames.of(p.id)) return;
     const q: Queue = pk.a === 'join' ? 'war' : 'rival';
     if (this.queues[q].has(p.id)) return this.sendCamp(p, d);
     if (this.queues[q].size >= (q === 'war' ? FORGEWAR_MAX : FORGEWAR_RIVAL_MAX)) return this.gp.say(p, 'That crew is full. Wait for the next crossing.', 'bad');
@@ -139,7 +140,7 @@ export class ForgeWar {
   /* ----- going over ----- */
 
   private ready(p: PlayerState) {
-    return this.engine.players.get(p.id) === p && this.gp.data.has(p.id) && this.atCamp(p) && !this.gp.underAttack(p.id);
+    return this.engine.players.get(p.id) === p && this.gp.data.has(p.id) && this.atCamp(p) && !this.gp.underAttack(p.id) && !this.gp.minigames.of(p.id);
   }
   private begin(q: Queue) {
     const going = [...this.queues[q].values()].filter((p) => this.ready(p)).slice(0, q === 'war' ? FORGEWAR_MAX : FORGEWAR_RIVAL_MAX);
@@ -155,19 +156,26 @@ export class ForgeWar {
       // turn about, in the order they put their names down
       const side: ForgeSide = rival ? 0 : ((i % 2) as ForgeSide);
       const to = m.spawnOf(side, count[side]++);
-      this.away.set(p.id, p);
+      this.away.set(p.id, null);
       this.who.set(p.id, this.gp.data.get(p.id)!.characterId);
-      this.transit(p.id, async () => {
-        if (!(await this.keeper.takeAway(p, to))) {
-          this.away.delete(p.id);
-          return this.gp.say(p, 'Your things could not be written down, so you stay ashore. Try again.', 'bad');
-        }
-        if (this.engine.players.get(p.id) !== p || this.match !== m) return void (await this.send(p));
-        m.add(p, side);
-        this.gp.say(p, `You muster with the ${side === 0 ? 'Cinder' : 'Crow'} Yard. Your own things are held safe until you return.`, 'level');
-      });
+      this.transit(p.id, () => this.cross(m, p, side, to));
     });
     this.tellQueues();
+  }
+
+  private async cross(m: ForgeMatch, p: PlayerState, side: ForgeSide, to: { x: number; y: number }) {
+    let taken: Away | null = null;
+    try {
+      taken = await this.safe.takeAway(p, (a) => this.away.set(p.id, a));
+    } finally {
+      // nothing was written down, or they have gone: nobody is taken anywhere
+      if (!taken) this.away.delete(p.id), this.gp.say(p, 'Your things could not be written down, so you stay ashore. Try again.', 'bad');
+    }
+    if (!taken || this.engine.players.get(p.id) !== p) return;
+    this.engine.teleport(p.id, to.x, to.y);
+    if (this.match !== m) return this.send(p);
+    m.add(p, side);
+    this.gp.say(p, `You muster with the ${side === 0 ? 'Cinder' : 'Crow'} Yard. Your own things are held safe until you return.`, 'level');
   }
 
   private transit(id: number, work: () => Promise<unknown>) {
@@ -176,10 +184,10 @@ export class ForgeWar {
     void run.finally(() => this.moving.get(id) === run && this.moving.delete(id));
   }
   private async send(p: PlayerState) {
+    const a = this.away.get(p.id);
+    if (!a) return;
     p.send({ t: 'fw', on: false });
-    p.gear = null;
-    p.rootUntil = 0;
-    await this.keeper.bringBack(p);
+    await this.safe.bringBack(a);
     this.away.delete(p.id);
   }
   /** Waits for every crossing under way (tests, and a clean shutdown). */
@@ -228,15 +236,16 @@ export class ForgeWar {
 
   quit(id: number): Promise<void> | undefined {
     if (this.queues.war.delete(id) || this.queues.rival.delete(id)) this.tellQueues();
-    const p = this.away.get(id);
-    return p ? this.quitting(p) : undefined;
+    return this.holds(id) ? this.quitting(id) : undefined;
   }
-  private async quitting(p: PlayerState) {
-    await this.moving.get(p.id);
-    if (!this.away.has(p.id)) return;
-    this.match?.remove(p.id);
-    this.away.delete(p.id);
-    await this.keeper.quit(p).catch((err: unknown) => this.log(err, 'forge war keeper failed'));
+  private async quitting(id: number) {
+    // a crossing part done is let finish first
+    await this.moving.get(id);
+    const a = this.away.get(id);
+    if (!a) return;
+    this.match?.remove(id);
+    this.away.delete(id);
+    await this.safe.release(a).catch((err: unknown) => this.log(err, 'vault not released'));
   }
 
   tick() {

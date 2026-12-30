@@ -3,13 +3,16 @@ import { loadGameData } from '@hollowmere/game-data';
 import { FORGE_GATE_HITS, FORGE_HP, RUN_ENERGY_MAX, TICK_MS, forgeMarks, forgeNeeds, type ServerPacket } from '@hollowmere/shared';
 import { FORGE_YARDS, World, inForgeWar, planForgeWar } from '@hollowmere/world';
 import { createDb } from '../src/db/client.js';
-import { accounts, characters } from '../src/db/schema.js';
+import { accounts, characters, itemSlots, phantomVault } from '../src/db/schema.js';
 import { GameEngine, type PlayerState } from '../src/engine/engine.js';
 import { Gameplay } from '../src/engine/gameplay.js';
 import { createPersistence } from '../src/engine/persistence.js';
 import { createProgressService } from '../src/engine/progress.js';
 import { createItemService } from '../src/items/service.js';
-import { ForgeWar, type Keeper } from '../src/forgewar/forgewar.js';
+import { ForgeWar } from '../src/forgewar/forgewar.js';
+import { SafeKeeping } from '../src/minigame/safekeeping.js';
+import { createCrucibleStore } from '../src/crucible/store.js';
+import { eq } from 'drizzle-orm';
 import { T, type ForgeMatch } from '../src/forgewar/match.js';
 
 const data = loadGameData();
@@ -27,27 +30,13 @@ const tileOf = (t: { x: number; y: number }) => t.y * world.W + t.x;
 let engine: GameEngine;
 let gp: Gameplay;
 let war: ForgeWar;
-/** Stands in for the arenas' safe-keeping: moves them over and back, nothing more. */
-const keeper = (): Keeper => {
-  const back = new Map<number, { x: number; y: number }>();
-  return {
-    async takeAway(p, to) {
-      back.set(p.id, { x: p.x, y: p.y });
-      engine.teleport(p.id, to.x, to.y);
-      return true;
-    },
-    async bringBack(p) {
-      const at = back.get(p.id)!;
-      engine.teleport(p.id, at.x, at.y);
-    },
-    async quit() {},
-  };
-};
 beforeEach(() => {
   engine = new GameEngine(world, store, { warn: () => {}, error: () => {} });
   gp = new Gameplay(engine, items, data, () => 0.01, store, progress);
   engine.hooks = gp;
-  war = new ForgeWar(engine, gp, keeper(), progress, () => 0.3, (err) => { throw err; });
+  war = new ForgeWar(engine, gp, new SafeKeeping(engine, gp, createCrucibleStore(db)), progress, () => 0.3, (err) => { throw err; });
+  gp.minigames.add(war);
+  engine.onQuit = (id) => gp.minigames.quit(id);
   for (const m of gp.combat.monsters.values()) m.dead = true;
   gp.combat.monsters.clear();
   (gp.combat as unknown as { cells: Map<unknown, unknown> }).cells.clear();
@@ -59,6 +48,8 @@ async function spawn(mark = '') {
   const tag = `f${Date.now().toString(36).slice(-6)}${n++}`;
   const [a] = await db.insert(accounts).values({ email: `${tag}@example.com`, passwordHash: 'x', displayName: tag }).returning();
   const [c] = await db.insert(characters).values({ accountId: a!.id, name: tag, x: CAMP.x, y: CAMP.y + 1, hitpoints: 33 }).returning();
+  await db.insert(itemSlots).values({ characterId: c!.id, container: 'inventory', slot: 0, itemKey: 'coins', qty: 500 });
+  await db.insert(itemSlots).values({ characterId: c!.id, container: 'equipment', slot: 0, itemKey: 'voidalloy_shortsword', qty: 1 });
   const got: ServerPacket[] = [];
   const p = engine.join(a!.id, tag, CAMP.x, CAMP.y + 1, RUN_ENERGY_MAX, (pk) => void got.push(pk));
   p.ipMark = mark || tag;
@@ -74,8 +65,8 @@ async function spawn(mark = '') {
 type Pl = Awaited<ReturnType<typeof spawn>>;
 async function run(ticks: number) {
   for (let i = 0; i < ticks; i++) {
-    war.tick();
     engine.step();
+    await gp.idle();
     await war.settle();
     await new Promise((r) => setTimeout(r, 0));
   }
@@ -225,5 +216,31 @@ describe('the yard mantles', () => {
     a.send('buy', { arg: 'crow_mantle' });
     await gp.idle();
     expect(gp.holds(d, 'crow_mantle')).toBe(true);
+  });
+});
+
+const held = async (characterId: number) => (await db.select().from(itemSlots).where(eq(itemSlots.characterId, characterId))).map((r) => `${r.container}:${r.slot}:${r.itemKey}:${r.qty}`).sort();
+const vaulted = async (characterId: number) => (await db.select().from(phantomVault).where(eq(phantomVault.characterId, characterId))).length;
+
+describe('their own things', () => {
+  it('are never touched: written down while over there, struck off when home or gone', async () => {
+    const a = await spawn(), b = await spawn();
+    war.min = 2;
+    const before = await held(a.characterId);
+    await cross('join', a, b);
+    expect(await vaulted(a.characterId)).toBe(1);
+    expect(await held(a.characterId)).toEqual(before);
+    expect(gp.data.has(a.id)).toBe(false);
+    a.send('forfeit');
+    await run(3);
+    expect(await vaulted(a.characterId)).toBe(0);
+    expect([a.p.x, a.p.y]).toEqual([CAMP.x, CAMP.y + 1]);
+    expect(await held(a.characterId)).toEqual(before);
+    // the other loses the line while over there
+    await engine.leave(b.id);
+    await war.settle();
+    expect(await vaulted(b.characterId)).toBe(0);
+    const row = (await db.select().from(characters).where(eq(characters.id, b.characterId)))[0]!;
+    expect([row.x, row.y]).toEqual([CAMP.x, CAMP.y + 1]);
   });
 });

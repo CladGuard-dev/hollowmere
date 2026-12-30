@@ -1417,6 +1417,8 @@ function updateSkyCycle(){
     const lift=night*Math.min(1,deep*2);sun.intensity*=1+.34*lift;hemi.intensity*=1+.34*lift;
     renderer.toneMappingExposure*=1+.16*lift;if(grade)grade.uniforms.uExp.value=exp*(1+.16*lift)}
   if(weather.kind!=='clear'){const dim=weather.dim();sun.intensity*=dim;hemi.intensity*=.5+dim*.5;if(weather.kind==='bloodmoon')weather.tint(sun.color,.8)}
+  /* a race on the Forge War's moor has to be read at a glance, so its nights are lifted */
+  if(fwRef?.on){sun.intensity*=1+.7*night;hemi.intensity*=1+.8*night;renderer.toneMappingExposure*=1+.3*night;if(grade)grade.uniforms.uExp.value=exp*(1+.3*night)}
   if(grade)grade.uniforms.uDeep.value=deep;
   moonlight().value.copy(MOONRIM).multiplyScalar(night*(1+.3*deep)*(useComposer()?1:1.2)); /* figures stay readable (models/kit) */
   winMat.emissiveIntensity=.2+night*1.9;
@@ -2621,7 +2623,7 @@ function placeSun(){_sr.crossVectors(UP,SUN).normalize();_su.crossVectors(SUN,_s
   sun.target.position.copy(_sp);sun.position.copy(SUN).multiplyScalar(45).add(_sp);
   /* standing still, every other frame is plenty for swaying leaves and idle figures */
   if(moved||frameN%2===0)renderer.shadowMap.needsUpdate=true}
-let yaw=.55,pitch=.6,dist=10.5,camT=new THREE.Vector3(P.x+.5,0,P.y+.5),lastNow=performance.now();
+let yaw=.55,pitch=.6,dist=10.5,wasX=0,wasY=0,camT=new THREE.Vector3(P.x+.5,0,P.y+.5),lastNow=performance.now();
 const lerpAng=(a,b,t)=>{const d=((b-a+Math.PI)%(Math.PI*2)+Math.PI*2)%(Math.PI*2)-Math.PI;return a+d*t};
 let renderMs=0,pRot=0,frameN=0,walkPhase=0,walkAmt=0,runAmt=0,pEx=P.x,pEy=P.y,rEx=null;const V=new THREE.Vector3();
 /* every figure is drawn walking the tiles it crossed (motion.js); rEx=null puts yours straight on its tile */
@@ -2686,7 +2688,9 @@ function frame(now){
   follow(P,walker,ms);const ex=walker.x,ey=walker.y;
   const py=gh(ex,ey);
   /* a teleport: jump the camera and draw a veil over the country until it is built */
-  if(Math.hypot(camT.x-ex-.5,camT.z-ey-.5)>24){camT.set(ex+.5,py,ey+.5);veil(true);planX=-1e9}
+  /* on the Forge War's moor the camera follows a shot to the far gate and back, so there it is you who must have jumped */
+  if(forge.on?Math.hypot(ex-wasX,ey-wasY)>24:Math.hypot(camT.x-ex-.5,camT.z-ey-.5)>24){camT.set(ex+.5,py,ey+.5);veil(true);planX=-1e9}
+  wasX=ex;wasY=ey;
   streamFrame(ex,ey);
   watchLine();dwui.badge(S.danger?S.deepLevel:0,cmb());
   updateGear();updatePet(now,ex,ey);
