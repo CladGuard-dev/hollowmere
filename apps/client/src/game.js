@@ -2798,7 +2798,7 @@ function frame(now){
   waterN.offset.set(now/60000,now/90000);
   updateSkyCycle();
   sanctAir(P.x,P.y,useComposer());warnings.frame();
-  if(gp)camT.set(ex+.5+gp.fx*3.4,py,ey+.5+gp.fy*3.4);else /* the ride is smooth already, and a lagging camera would lose them */
+  if(gp)camT.set(ex+.5+gp.fx*2.5,py,ey+.5+gp.fy*2.5);else /* the ride is smooth already, and a lagging camera would lose them */
   camT.lerp(V.set(ex+.5,py,ey+.5),1-Math.exp(-dt*7.5));
   const cp=Math.cos(pitch);camera.position.set(camT.x+Math.sin(yaw)*cp*dist,camT.y+Math.sin(pitch)*dist+.6,camT.z+Math.cos(yaw)*cp*dist);
   const ground=hW(camera.position.x,camera.position.z)+.6;if(camera.position.y<ground)camera.position.y=ground;camera.lookAt(camT.x,camT.y+1.1,camT.z);
