@@ -1534,13 +1534,14 @@ function fireParts(){if(fireKit)return fireKit;
   return fireKit={flames,coal:[0xff4a08,0xc02a04,0xff8c14].map(c=>glow(c,1.1)),ember:Ic(.055,0),spark:Ic(.022,0),sparkPaint:glow(0xffa030,2.2),
     log:Cy(.04,.058,.46,6),bark:new THREE.MeshStandardMaterial({color:lin(0x3c2414),roughness:.95,emissive:lin(0x180802)}),char:new THREE.MeshStandardMaterial({color:lin(0x24160c),roughness:.9,emissive:lin(0x2a0e02)}),
     pool:new THREE.PlaneGeometry(1,1),poolPaint:new THREE.MeshBasicMaterial({map:glowDot,color:lin(0xff5a10).multiplyScalar(1.1),transparent:true,opacity:.55,blending:THREE.AdditiveBlending,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2})}}
-function hearthFire(g,u,n){const kit=fireParts(),s=1+.28*(Math.min(4,Math.max(1,n))-1);
+function hearthFire(g,u,n,fit=0,lift=0){const kit=fireParts(),s=fit||1+.28*(Math.min(4,Math.max(1,n))-1);
+  /* a fire held up in a bowl throws its glow on the ground, not across the rim */
   const pool=addM(g,kit.pool,kit.poolPaint,0,.05,0);pool.rotation.x=-Math.PI/2;pool.scale.setScalar(2.2*s);
   /* logs leant into one another, more of them on a bigger fire */
-  for(let k=0,logs=3+Math.min(4,n);k<logs;k++){const a=k/logs*Math.PI*2+.4,m=addM(g,kit.log,k%2?kit.char:kit.bark,Math.cos(a)*.2*s,.09*s,Math.sin(a)*.2*s);m.rotation.set(0,-a,1.33,'YXZ');m.scale.setScalar(s)}
-  for(let k=0;k<11;k++){const a=k*2.4,r=.04+(k%5)*.05;addM(g,kit.ember,kit.coal[k%3],Math.cos(a)*r*s,.07+(k%3)*.015,Math.sin(a)*r*s).scale.y=.6}
-  u.fl=[];u.flames=kit.flames.map(([mat,x,z,w,h])=>{const sp=new THREE.Sprite(mat);sp.center.set(.5,.06);sp.position.set(x*s,.1,z*s);sp.scale.set(w*s,h*s,1);sp.raycast=()=>{};g.add(sp);return[sp,w*s,h*s,x*s]});
-  u.rise=Array.from({length:4+2*Math.min(4,n)},()=>addM(g,kit.spark,kit.sparkPaint,0,0,0));u.anim=1;u.fire=1;u.big=s}
+  for(let k=0,logs=3+Math.min(4,n);k<logs;k++){const a=k/logs*Math.PI*2+.4,m=addM(g,kit.log,k%2?kit.char:kit.bark,Math.cos(a)*.2*s,lift+.09*s,Math.sin(a)*.2*s);m.rotation.set(0,-a,1.33,'YXZ');m.scale.setScalar(s)}
+  for(let k=0;k<11;k++){const a=k*2.4,r=.04+(k%5)*.05;addM(g,kit.ember,kit.coal[k%3],Math.cos(a)*r*s,lift+.07+(k%3)*.015,Math.sin(a)*r*s).scale.y=.6}
+  u.fl=[];u.flames=kit.flames.map(([mat,x,z,w,h])=>{const sp=new THREE.Sprite(mat);sp.center.set(.5,.06);sp.position.set(x*s,lift+.1,z*s);sp.scale.set(w*s,h*s,1);sp.raycast=()=>{};g.add(sp);return[sp,w*s,h*s,x*s]});
+  u.rise=Array.from({length:4+2*Math.min(4,n)},()=>addM(g,kit.spark,kit.sparkPaint,0,0,0));u.anim=1;u.fire=1;u.big=s;u.lift=lift}
 /* ---------- never lose sight of your own character ----------
    Anything built from these materials that stands between the camera and the player, above knee
    height, is cut cleanly away around them (walls, roofs, tree crowns, stalls); a part-way screen
@@ -2042,8 +2043,9 @@ function makeObj(o,i){const x=i%W,y=(i/W)|0,g=new THREE.Group();g.position.set(x
       for(let k=0;k<4;k++){const a=k*Math.PI/2,ca=Math.cos(a),sa=Math.sin(a);addM(g,Bx(.13,.17,.13),winMat,ca*2.5,2.92,sa*2.5)}
     }}
   else if(o.t==='brazier'){g.add(new THREE.Mesh(mk([[Cy(.3,.2,.35,8),0x55504a,0,.5,0,1,1,1,0,0,0,.08],[Cy(.42,.36,.18,8),0x6a655c,0,.75,0,1,1,1,0,0,0,.06],[Bx(.07,.4,.07),0x3a3630,-.2,.2,-.2],[Bx(.07,.4,.07),0x3a3630,.2,.2,-.2],[Bx(.07,.4,.07),0x3a3630,0,.2,.24]]),stoneMat));
+    if(o.k==='soft'){/* the campfire's own flames, sitting in the bowl */hearthFire(g,u,1,.85,.8);BUILD.emitters.push([x+.5,1.6,y+.5,.35])}else{
     u.fl=[[0xff3a0a,.3,.8,6],[0xff8a1a,.21,.62,7],[0xffd060,.11,.42,9]].map(([c,r,h,k])=>addM(g,Co(r,h,8),new THREE.MeshBasicMaterial({color:lin(c).multiplyScalar(k),transparent:true,opacity:.85,blending:THREE.AdditiveBlending,depthWrite:false}),0,.85+h/2,0));u.anim=1;u.fire=1;
-    BUILD.emitters.push([x+.5,1.6,y+.5,.35])}
+    BUILD.emitters.push([x+.5,1.6,y+.5,.35])}}
   else if(o.t==='board'){g.rotation.y=o.face||0;
     g.add(new THREE.Mesh(mk([[Bx(.11,2.3,.11),0x4a3424,-.85,1.15,0],[Bx(.11,2.3,.11),0x4a3424,.85,1.15,0],[Bx(2.0,.09,.09),0x4a3424,0,2.32,0],[Bx(2.1,.05,.34),0x6e4a30,0,2.44,.02]]),woodMat));
     const bd=new THREE.Mesh(new THREE.BoxGeometry(1.9,1.25,.07),new THREE.MeshStandardMaterial({map:boardTexture(o.home||'Varnholt'),roughness:.85}));bd.position.set(0,1.62,.05);g.add(bd)}
@@ -2159,7 +2161,8 @@ function compact(group,deep=true,skip){const list=[];
 /* these can change while you watch, so each keeps a group of its own */
 const OWNT=new Set(['spot','fire','patch','herb','flax','flaxx','hearth','npc']);
 function addObject(ch,i,o,live){BUILD=ch;const m=makeObj(o,i);BUILD=null;const u=m.userData;
-  for(const k of['fl','glow','jet','orb','ring','fish','rings'])if(u[k])for(const c of[].concat(u[k]))c.userData.dyn=true;
+  for(const k of['fl','glow','jet','orb','ring','fish','rings','rise'])if(u[k])for(const c of[].concat(u[k]))c.userData.dyn=true;
+  if(u.flames)for(const f of u.flames)f[0].userData.dyn=true;
   for(const f of ch.flags)f.m.userData.dyn=true;
   if(o.t==='revel'&&o.k!=='chest'&&o.k!=='lever')return; /* the stage and tables are part of the room */
   if(u.lever){u.lever.traverse(c=>{c.userData.dyn=true});m.userData.i=i;compact(m);ch.objs.set(i,m);ch.g.add(m);return}
@@ -2169,7 +2172,7 @@ function addObject(ch,i,o,live){BUILD=ch;const m=makeObj(o,i);BUILD=null;const u
     if(live||OWNT.has(o.t))compact(m);
     else{ /* its still parts go into the chunk's merged meshes; a box remembers where to tap it */
       m.updateMatrixWorld(true);ch.picks.push({i,box:new THREE.Box3().setFromObject(m)});ch.baked.add(i);ch.bake.push(m);
-      let moving=false;m.traverse(c=>{if(c.isMesh&&c.userData.dyn)moving=true});if(!moving)return}}
+      let moving=false;m.traverse(c=>{if((c.isMesh||c.isSprite)&&c.userData.dyn)moving=true});if(!moving)return}}
   ch.objs.set(i,m);ch.g.add(m)}
 function*chunkSteps(ch){
   yield*buildTerrain(ch);yield;
@@ -2760,7 +2763,7 @@ function frame(now){
     if(u.ride)living.animate(u,now);
     if(u.fl)u.fl.forEach((f,k)=>f.scale.set(1+Math.sin(now/70+k)*.1,.8+Math.sin(now/90+k*2)*.25+Math.random()*.08,1+Math.cos(now/80+k)*.1));
     if(u.flames)u.flames.forEach(([sp,w,h,x],k)=>{const t=now/1000+g.position.x+k*1.7;sp.scale.set(w*(1+Math.sin(t*9)*.07),h*(1+Math.sin(t*13+k)*.12+Math.sin(t*23)*.05),1);sp.position.x=x+Math.sin(t*7)*.025});
-    if(u.rise)u.rise.forEach((m,k)=>{const q=(now/1500+k/u.rise.length+g.position.x*.13)%1;m.position.set(Math.sin(k*2.4+q*4)*.2*u.big,.35+q*1.5*u.big,Math.cos(k*1.7+q*3)*.2*u.big);m.scale.setScalar(1-q)});
+    if(u.rise)u.rise.forEach((m,k)=>{const q=(now/1500+k/u.rise.length+g.position.x*.13)%1;m.position.set(Math.sin(k*2.4+q*4)*.2*u.big,.35+(u.lift||0)+q*1.5*u.big,Math.cos(k*1.7+q*3)*.2*u.big);m.scale.setScalar(1-q)});
     if(u.glow)u.glow.material.color.copy(lin(0xff6a1a)).multiplyScalar(4+Math.sin(now/160)*.8+Math.random()*.4);
     if(u.fig){const f=u.fig,s=Math.sin(now/900+g.position.x);f.head.rotation.y=Math.sin(now/2300+g.position.z)*.35;f.arms[0].sh.rotation.x=s*.05;f.arms[1].sh.rotation.x=-s*.05;f.torso.scale.y=1+Math.sin(now/650+g.position.z)*.012}
     if(u.bard)revel.playing(u.fig,u.bard,now,g.position.x);

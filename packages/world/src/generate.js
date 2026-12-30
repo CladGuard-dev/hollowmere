@@ -667,7 +667,7 @@ for(let i=0;i<W*H;i++)if(tiles[i]!==oldTiles[i]||obj[i]!==oldObj[i]||reach[i]!==
   if(tl(x+dx,y+dy)===1)keep(x+dx,y+dy,null,7);
   keep(x+dx*5,y+dy*5,{t:'cru',k:'skiff',face:Math.atan2(dx,dy),home:'Mossbank'});
   keep(x,y,{t:'npc',k:'cael',name:'Marshal Cael',home:'Mossbank',face});
-  for(const q of[-1,1])if(open(x+dy*q,y+dx*q))keep(x+dy*q,y+dx*q,{t:'brazier',home:'Mossbank'});
+  for(const q of[-1,1])if(open(x+dy*q,y+dx*q))keep(x+dy*q,y+dx*q,{t:'brazier',k:'soft',home:'Mossbank'});
 }
 /* ---------- ferries and wagons ---------- */
 /* Where the lines call (living.ts). Laid after everything, without the dice, and listed in beforeCourt, so

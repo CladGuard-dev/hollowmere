@@ -4,6 +4,7 @@
  * card. The server decides everything; this only shows what it says and asks.
  */
 import { CRUCIBLE_CONSUMABLES, CRUCIBLE_HP, CRUCIBLE_NPC, CRUCIBLE_SHOP } from '@hollowmere/shared';
+import { MARK, SEAL, SHOP_ART } from './crucible-art.js';
 
 const CSS = `
 .cru-wood{color:#eadfc8;background:linear-gradient(#241a12,#120d09);border:2px solid #7a5a32;box-shadow:0 0 0 2px #000,0 14px 40px #000c;font:600 13.5px/1.4 Manrope,system-ui,sans-serif}
@@ -22,7 +23,19 @@ const CSS = `
 .cru-row span{flex:1;min-width:0}.cru-row small{display:block;color:#a8987c}
 .cru-row .cru-btn{flex:none;min-width:86px}
 .cru-btns{display:flex;gap:8px;margin-top:10px}.cru-btns .cru-btn{flex:1;min-height:46px}
-.cru-coin{display:inline-block;width:12px;height:12px;margin-right:4px;vertical-align:-1px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#f0b47a,#9a5424 60%,#4a2408);box-shadow:0 0 0 1px #2a1404}
+.cru-coin{display:inline-block;width:18px;height:18px;margin-right:4px;vertical-align:-4px}
+.cru-art{flex:none;width:46px;height:46px;padding:2px;box-sizing:border-box;border-radius:9px;border:1px solid #6a4e2a;background:radial-gradient(circle,#3a2c1c,#140e09)}
+.cru-marks{display:flex;align-items:center;justify-content:center;gap:8px;margin:12px 0 2px;font:700 17px Cinzel,serif;color:#f0cf8e}.cru-marks .cru-coin{width:34px;height:34px;margin:0}
+/* the match card is a page out of the Chronicle */
+.cru-page{width:min(400px,100%);max-height:calc(100dvh - 20px);overflow:auto;box-sizing:border-box;padding:14px 22px 16px;color:#2e1d0c;border-radius:4px;border:1px solid #5a3e1c;
+  background:radial-gradient(ellipse at 50% 40%,#f0e2bd,#dcc590 68%,#a98a55);box-shadow:inset 0 0 0 5px #0000,inset 0 0 0 6px #7a5a2c99,inset 0 0 36px #5a3a1488,0 16px 44px #000d;font:600 14px/1.45 Manrope,system-ui,sans-serif}
+.cru-page img.seal{display:block;width:84px;height:84px;margin:0 auto 2px}
+.cru-page .over{text-align:center;font:700 11.5px Cinzel,serif;letter-spacing:.22em;color:#7a5428}
+.cru-page h2{margin:4px 0 0;text-align:center;font:700 25px/1.15 Cinzel,serif;color:#3a1c08}
+.cru-page h2 small{display:block;font-size:14px;letter-spacing:.3em;color:#8a2a14}
+.cru-page .of{text-align:center;font-style:italic;color:#6a4a28;margin-bottom:8px;border-bottom:3px double #7a5a2c;padding-bottom:8px}
+.cru-page .row{display:flex;align-items:baseline;gap:6px;padding:4px 0}.cru-page .row i.dots{flex:1;border-bottom:2px dotted #7a5a2c88}.cru-page .row b{font:700 15px Cinzel,serif;text-align:right}
+.cru-page .cru-btn{width:100%;min-height:46px;margin-top:12px}
 #cru-top,#cru-bar{display:none;position:absolute;z-index:4}
 body.cru #cru-bar{display:flex}body.cru #cru-top{display:block}
 body.cru #orbs,body.cru #track,body.cru #dwbadge,body.cru #exposure,body.cru #wardbadge,body.cru #emoteslots,body.cru #emotebtn{display:none!important}
@@ -51,6 +64,7 @@ body.cru #cru-forfeit{display:block}
 @media(max-width:820px){#cru-bar button{min-width:46px;min-height:44px}#cru-bar button img{width:26px;height:26px}}
 `;
 
+const coin = `<img class="cru-coin" src="${MARK}" alt="Marks">`;
 const clock = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
 export function createCrucibleUI({ THREE, scene, net, view, esc, icon, itemName, groundY, me, streamer, onEnter, onLeave }) {
@@ -93,9 +107,9 @@ export function createCrucibleUI({ THREE, scene, net, view, esc, icon, itemName,
     const row = (s) => {
       const owned = c.owned.includes(s.id);
       const gear = s.kind === 'cloak' || s.kind === 'lantern';
-      const label = !owned ? `<i class="cru-coin"></i>${s.marks}` : gear ? 'Replace' : 'Owned';
+      const label = !owned ? `${coin}${s.marks}` : gear ? 'Replace' : 'Owned';
       const off = owned ? !gear : c.marks < s.marks;
-      return `<div class="cru-row"><span><b>${esc(s.name)}</b><small>${esc(s.line)}</small></span><button class="cru-btn" data-buy="${s.id}"${off ? ' disabled' : ''}>${label}</button></div>`;
+      return `<div class="cru-row"><img class="cru-art" src="${SHOP_ART[s.id]}" alt=""><span><b>${esc(s.name)}</b><small>${esc(s.line)}</small></span><button class="cru-btn" data-buy="${s.id}"${off ? ' disabled' : ''}>${label}</button></div>`;
     };
     const kinds = [['cloak', 'Arena cloaks'], ['lantern', 'Lantern tints'], ['emote', 'Crucible emotes'], ['repair', 'Repair tokens']];
     const waiting = c.countdown ? `The skiffs leave in <b>${c.countdown}</b> seconds.` : c.match ? 'A match is being fought. The next crossing follows it.' : `The skiff leaves once <b>${c.min}</b> are waiting.`;
@@ -105,9 +119,9 @@ export function createCrucibleUI({ THREE, scene, net, view, esc, icon, itemName,
       <p><b>Waiting: ${c.count} of ${c.min}</b> (the skiff carries ${c.max}). ${waiting}</p>
       <p class="cru-sub">Your pack, gear, bank and coin are never at risk.</p>
       <div class="cru-btns"><button class="cru-btn" data-close>Close</button><button class="cru-btn ${c.queued ? '' : 'on'}" data-queue>${c.queued ? 'Leave the queue' : 'Join the crossing'}</button></div>
-      <h3>Crucible Marks: <i class="cru-coin"></i>${c.marks}</h3>
+      <div class="cru-marks">${coin} ${c.marks} Crucible Marks</div>
       ${kinds.map(([k, name]) => `<h3>${name}</h3>${CRUCIBLE_SHOP.filter((s) => s.kind === k).map(row).join('')}`).join('')}
-      ${c.tokens ? `<div class="cru-row"><span><b>Repair tokens: ${c.tokens}</b><small>Puts one worn weapon or tool right.</small></span><button class="cru-btn" data-mend>Use one</button></div>` : ''}
+      ${c.tokens ? `<div class="cru-row"><img class="cru-art" src="${SHOP_ART.repair_token}" alt=""><span><b>Repair tokens: ${c.tokens}</b><small>Puts one worn weapon or tool right.</small></span><button class="cru-btn" data-mend>Use one</button></div>` : ''}
     </div>`;
     camp.querySelector('[data-close]').onclick = () => camp.classList.remove('open');
     camp.querySelector('[data-queue]').onclick = () => net.crucible(campState.queued ? 'leave' : 'join');
@@ -196,7 +210,7 @@ export function createCrucibleUI({ THREE, scene, net, view, esc, icon, itemName,
   function syncCaches() {
     for (const [tile, c] of caches) {
       const gone = opened.has(tile);
-      c.lid.rotation.x = gone ? -1.9 : 0;
+      c.lid.rotation.x = gone ? c.lid.userData.open ?? -1.9 : 0;
       c.glow.visible = !gone;
     }
     for (const [tile, m] of pileMeshes) if (!piles.has(tile)) scene.remove(m), pileMeshes.delete(tile);
@@ -222,6 +236,23 @@ export function createCrucibleUI({ THREE, scene, net, view, esc, icon, itemName,
     return g;
   }
 
+  let shape = null;
+  function flameShape() {
+    if (shape) return shape;
+    const c = document.createElement('canvas');
+    c.width = 64; c.height = 96;
+    const x = c.getContext('2d');
+    x.filter = 'blur(5px)';
+    x.fillStyle = '#fff';
+    x.beginPath();
+    x.moveTo(32, 8);
+    x.bezierCurveTo(36, 30, 56, 46, 52, 68);
+    x.bezierCurveTo(48, 92, 16, 92, 12, 68);
+    x.bezierCurveTo(10, 48, 24, 40, 32, 8);
+    x.fill();
+    return (shape = new THREE.CanvasTexture(c));
+  }
+
   /** Builds one of the island's things (object type 'cru') into the group `g`. */
   function thing(o, tile, g) {
     if (o.k === 'skiff') {
@@ -243,33 +274,95 @@ export function createCrucibleUI({ THREE, scene, net, view, esc, icon, itemName,
     const lid = new THREE.Group(), glow = new THREE.Group();
     lid.userData.dyn = glow.userData.dyn = true;
     const dyn = (m) => ((m.userData.dyn = true), m);
-    g.rotation.y = (tile % 4) * (Math.PI / 2);
+    // turned a little one way or the other, so no two look stamped out
+    g.rotation.y = ((tile % 3) - 1) * 0.35;
+    const Cyl = (a, b, h, n = 8) => new THREE.CylinderGeometry(a, b, h, n);
+    const pool = (c, r) => {
+      const m = dyn(part(glow, new THREE.CircleGeometry(r, 20), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).convertSRGBToLinear(), transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false }), 0, 0.04, 0));
+      m.rotation.x = -Math.PI / 2;
+      m.castShadow = false;
+    };
+    // soft tongues of light, like the camp's fires, in the chest's own colour
+    const fire = (x, y, z, s, outer, inner) => {
+      for (const [c, w, h, add] of [[outer, 0.34, 0.56, false], [inner, 0.18, 0.32, true]]) {
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: flameShape(), color: new THREE.Color(c), transparent: true, opacity: 0.92, depthWrite: false, toneMapped: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending }));
+        sp.center.set(0.5, 0.08);
+        sp.position.set(x, y, z);
+        sp.scale.set(w * s, h * s, 1);
+        sp.userData = { dyn: true, w: w * s, h: h * s };
+        sp.raycast = () => {};
+        glow.add(sp);
+      }
+    };
     if (o.k === 'crate') {
-      const wood = solid('#4e3820'), band = solid('#1e1c1c', 0.45, 0.7);
-      part(g, Box(0.68, 0.42, 0.5), wood, 0, 0.21, 0);
-      for (const x of [-0.24, 0.24]) part(g, Box(0.07, 0.44, 0.52), band, x, 0.22, 0);
-      lid.position.set(0, 0.43, -0.25);
-      dyn(part(lid, Box(0.72, 0.09, 0.54), wood, 0, 0.04, 0.25));
-      dyn(part(glow, Box(0.1, 0.1, 0.03), lit('#ffb24a', 3), 0, 0.3, 0.27));
+      // a big iron-strapped crate, a smaller one leant on it, and an orange lamp on a hooked post
+      const wood = solid('#57391c'), dkwood = solid('#3a2612'), iron = solid('#232326', 0.4, 0.75), stud = solid('#8a8a90', 0.35, 0.8);
+      part(g, Box(0.74, 0.52, 0.58), wood, 0, 0.26, 0);
+      for (const x of [-0.37, 0.37]) for (const z of [-0.29, 0.29]) part(g, Box(0.09, 0.58, 0.09), iron, x, 0.29, z);
+      for (const y of [0.06, 0.48]) part(g, Box(0.8, 0.07, 0.62), iron, 0, y, 0);
+      for (const x of [-0.37, 0.37]) for (const y of [0.06, 0.48]) part(g, Box(0.05, 0.05, 0.05), stud, x, y, 0.33);
+      for (const s of [-1, 1]) part(g, Box(0.07, 0.62, 0.03), iron, 0, 0.27, 0.3).rotation.z = s * 0.9;
+      part(g, Box(0.32, 0.3, 0.32), dkwood, 0.56, 0.15, 0.18, 0.5);
+      part(g, Box(0.35, 0.06, 0.35), iron, 0.56, 0.2, 0.18, 0.5);
+      part(g, Cyl(0.035, 0.045, 1.5, 6), iron, -0.52, 0.75, -0.2);
+      part(g, Box(0.3, 0.05, 0.05), iron, -0.4, 1.48, -0.2);
+      part(g, Box(0.18, 0.04, 0.18), iron, -0.27, 1.38, -0.2);
+      part(g, Box(0.18, 0.04, 0.18), iron, -0.27, 1.13, -0.2);
+      dyn(part(glow, Box(0.13, 0.2, 0.13), lit('#ff9a2a', 2.6), -0.27, 1.255, -0.2));
+      lid.position.set(0, 0.53, -0.29);
+      dyn(part(lid, Box(0.8, 0.12, 0.62), wood, 0, 0.06, 0.29));
+      for (const x of [-0.24, 0.24]) dyn(part(lid, Box(0.09, 0.14, 0.64), iron, x, 0.06, 0.29));
+      // opened, the lid is flung right back and the dark inside shows
+      lid.userData.open = -2.75;
+      part(g, Box(0.64, 0.012, 0.48), solid('#0c0806'), 0, 0.522, 0);
+      pool('#ff8a20', 0.9);
     } else if (o.k === 'crypt') {
-      const stone = solid('#4c4a48', 0.95), dk = solid('#2a2826', 0.95);
-      part(g, Box(0.62, 0.14, 1.0), dk, 0, 0.07, 0);
-      part(g, Box(0.52, 0.36, 0.88), stone, 0, 0.32, 0);
-      lid.position.set(0, 0.52, -0.46);
-      dyn(part(lid, Box(0.6, 0.12, 0.94), stone, 0, 0.05, 0.46));
-      dyn(part(lid, Box(0.08, 0.06, 0.6), dk, 0, 0.13, 0.46));
-      dyn(part(glow, Box(0.4, 0.04, 0.03), lit('#63c8a0', 3), 0, 0.46, 0.45));
+      // a stone coffin-chest on a plinth with a tall grave slab behind it and a pale green wisp
+      const stone = solid('#6a6864', 0.95), dk = solid('#34322f', 0.95), bone = solid('#c8bca0', 0.8), black = solid('#0c0a08');
+      part(g, Box(0.92, 0.14, 1.06), dk, 0, 0.07, 0.04);
+      part(g, Box(0.74, 0.42, 0.84), stone, 0, 0.35, 0.06);
+      for (const x of [-0.36, 0.36]) part(g, Box(0.1, 0.46, 0.1), dk, x, 0.35, 0.47);
+      part(g, Box(0.78, 1.05, 0.16), stone, 0, 0.66, -0.5);
+      part(g, Cyl(0.39, 0.39, 0.16, 16), stone, 0, 1.18, -0.5).rotation.x = Math.PI / 2;
+      part(g, Box(0.1, 0.46, 0.05), dk, 0, 1.12, -0.4);
+      part(g, Box(0.34, 0.1, 0.05), dk, 0, 1.18, -0.4);
+      part(g, new THREE.SphereGeometry(0.11, 9, 7), bone, 0, 0.4, 0.5);
+      part(g, Box(0.11, 0.07, 0.07), bone, 0, 0.3, 0.52);
+      for (const s of [-1, 1]) part(g, Box(0.04, 0.045, 0.03), black, s * 0.045, 0.42, 0.6);
+      lid.position.set(0, 0.57, -0.36);
+      dyn(part(lid, Box(0.84, 0.13, 0.9), stone, 0, 0.06, 0.42));
+      dyn(part(lid, Box(0.1, 0.05, 0.62), dk, 0, 0.14, 0.42));
+      dyn(part(lid, Box(0.42, 0.05, 0.1), dk, 0, 0.14, 0.26));
+      for (const s of [-1, 1]) fire(s * 0.45, 0.14, 0.52, 0.9, '#3ad88a', '#d0ffe4');
+      fire(0, 1.55, -0.5, 1.3, '#3ad88a', '#d0ffe4');
+      pool('#30c880', 0.95);
     } else {
-      const stone = solid('#55504a', 0.95);
-      part(g, new THREE.CylinderGeometry(0.34, 0.42, 0.2, 8), stone, 0, 0.1, 0);
-      part(g, new THREE.CylinderGeometry(0.14, 0.2, 0.7, 8), stone, 0, 0.54, 0);
-      part(g, new THREE.CylinderGeometry(0.28, 0.16, 0.14, 8), stone, 0, 0.95, 0);
-      lid.position.set(0, 1.02, 0);
-      dyn(part(glow, new THREE.OctahedronGeometry(0.15), lit('#8a6cff', 3), 0, 1.25, 0));
+      // a roofed wayside shrine: two pillars, a pointed gable, an altar bowl and a violet fire
+      const stone = solid('#76706a', 0.95), dk = solid('#3a3632', 0.95), roof = solid('#2a1c2c', 0.9), iron = solid('#232326', 0.4, 0.75);
+      part(g, Box(1.12, 0.14, 0.8), dk, 0, 0.07, 0);
+      for (const s of [-1, 1]) {
+        part(g, Box(0.16, 1.3, 0.2), stone, s * 0.44, 0.78, -0.16);
+        part(g, Box(0.24, 0.1, 0.28), dk, s * 0.44, 1.46, -0.16);
+        part(g, Box(0.72, 0.1, 0.52), roof, s * 0.27, 1.71, -0.16).rotation.z = -s * 0.66;
+      }
+      part(g, Box(0.88, 0.9, 0.08), dk, 0, 0.85, -0.28);
+      part(g, Cyl(0.04, 0.04, 0.4, 6), iron, 0, 2.1, -0.16);
+      part(g, new THREE.OctahedronGeometry(0.09), stone, 0, 2.34, -0.16);
+      part(g, Box(0.46, 0.44, 0.4), stone, 0, 0.36, 0);
+      part(g, Box(0.56, 0.08, 0.5), dk, 0, 0.62, 0);
+      part(g, Cyl(0.24, 0.12, 0.16), iron, 0, 0.74, 0);
+      for (const s of [-1, 1]) {
+        part(g, Cyl(0.035, 0.04, 0.2, 6), solid('#d8ccb0'), s * 0.42, 0.24, 0.26);
+        fire(s * 0.42, 0.33, 0.26, 0.45, '#ffa030', '#ffe8a0');
+      }
+      lid.position.set(0, 0.8, 0);
+      fire(0, 0.8, 0, 1.7, '#7a48ff', '#e4d4ff');
+      dyn(part(glow, new THREE.OctahedronGeometry(0.11), lit('#a888ff', 3), 0, 1.54, -0.14));
+      pool('#7a50ff', 1.1);
     }
     g.add(lid, glow);
     caches.set(tile, { lid, glow });
-    lid.rotation.x = opened.has(tile) ? -1.9 : 0;
+    lid.rotation.x = opened.has(tile) ? lid.userData.open ?? -1.9 : 0;
     glow.visible = !opened.has(tile);
   }
 
@@ -280,12 +373,13 @@ export function createCrucibleUI({ THREE, scene, net, view, esc, icon, itemName,
     const hide = streamer();
     const headline = p.how === 'victory' ? 'VICTORY' : p.how === 'forfeit' ? 'FORFEIT' : p.how === 'timeout' ? 'TIME IS UP' : 'FALLEN';
     const fell = p.how === 'eliminated' ? (p.by ? `Felled by ${hide ? 'another fighter' : p.by}` : 'Taken by the Gloom') : '';
-    const rows = [['Kills', p.kills], ['Damage dealt', p.damage], ['Survival', clock(p.seconds)], ['Weapon', esc(p.weapon)], ['Marks', `<i class="cru-coin"></i>+${p.marks}`]];
-    card.innerHTML = `<div class="cru-card cru-wood" role="dialog" aria-modal="true" aria-label="Match summary">
-      <div class="cru-sub">THE ASHEN CRUCIBLE</div><h2>Rank #${p.rank} ${headline}</h2>
-      <div class="cru-sub">of ${p.total}${fell ? ` • ${esc(fell)}` : ''}</div>
-      ${rows.map(([k, v]) => `<div class="cru-row"><span>${k}</span><b>${v}</b></div>`).join('')}
-      <div class="cru-btns"><button class="cru-btn on">Back to camp</button></div></div>`;
+    const rows = [['Kills', p.kills], ['Damage dealt', p.damage], ['Survival', clock(p.seconds)], ['Weapon', esc(p.weapon)], ['Crucible Marks', `${coin}+${p.marks}`]];
+    card.innerHTML = `<div class="cru-page" role="dialog" aria-modal="true" aria-label="Match summary">
+      <img class="seal" src="${SEAL}" alt=""><div class="over">CHRONICLE OF THE ASHEN CRUCIBLE</div>
+      <h2><small>${headline}</small>Rank #${p.rank}</h2>
+      <div class="of">of ${p.total} who crossed${fell ? ` • ${esc(fell)}` : ''}</div>
+      ${rows.map(([k, v]) => `<div class="row"><span>${k}</span><i class="dots"></i><b>${v}</b></div>`).join('')}
+      <button class="cru-btn on">Back to camp</button></div>`;
     card.querySelector('button').onclick = () => card.classList.remove('open');
     card.classList.add('open');
   }
@@ -370,6 +464,8 @@ export function createCrucibleUI({ THREE, scene, net, view, esc, icon, itemName,
         m.visible = r > 0.2;
       }
       wall.position.y = 2;
+      const t = performance.now() / 1000;
+      for (const [tile, c] of caches) if (c.glow.visible) c.glow.children.forEach((m, k) => m.userData.w && m.scale.set(m.userData.w * (1 + Math.sin(t * 9 + tile + k) * 0.08), m.userData.h * (1 + Math.sin(t * 13 + tile + k * 2) * 0.14), 1));
       foot.position.y = 0.2;
     },
     /** The little map, already turned and scaled to tiles. */

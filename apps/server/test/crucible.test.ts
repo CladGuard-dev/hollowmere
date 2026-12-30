@@ -120,6 +120,8 @@ describe('crossing over and coming back', () => {
     expect(gp.data.has(a.id)).toBe(false);
     expect(await vaulted(a.characterId)).toBe(1);
     expect(a.last('cru')).toMatchObject({ on: true, alive: 2, total: 2, hp: CRUCIBLE_HP, weapons: [['tin_dagger', null]] });
+    // drawn where it belongs: the blade in the hand, the torch in the other, nothing on the head
+    expect(a.last('gear')!.eq.slice(0, 7)).toEqual(['tin_dagger', null, null, null, null, null, 'tallow_lantern']);
     // nothing of the ordinary game answers them
     gp.handle(a.p, { t: 'bank', seq: 1, action: 'deposit_all' });
     gp.handle(a.p, { t: 'item', seq: 1, slot: 0, action: 'drop' });

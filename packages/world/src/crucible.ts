@@ -77,7 +77,7 @@ export function planCrucible(): CruciblePlan {
   for (const [ax, ay, bx, by] of [[MID - 1, MID - 12, MID + 2, MID - 12], [MID - 1, MID + 13, MID + 2, MID + 13], [MID - 12, MID - 1, MID - 12, MID + 2], [MID + 13, MID - 1, MID + 13, MID + 2]] as const) fill(ax, ay, bx, by, T.PAVING);
   for (const [x, y] of [[-6, -6], [7, -6], [-6, 7], [7, 7]] as const) fill(MID + x, MID + y, MID + x, MID + y, T.WALL);
   put(MID, MID, 'standingstone');
-  for (const [x, y] of [[-9, -9], [10, -9], [-9, 10], [10, 10]] as const) put(MID + x, MID + y, 'brazier', { home: CRUCIBLE_NAME });
+  for (const [x, y] of [[-9, -9], [10, -9], [-9, 10], [10, 10]] as const) put(MID + x, MID + y, 'brazier', { k: 'soft', home: CRUCIBLE_NAME });
 
   const containers: CruciblePlan['containers'] = [];
   const chest = (x: number, y: number, k: CrucibleContainer) => {

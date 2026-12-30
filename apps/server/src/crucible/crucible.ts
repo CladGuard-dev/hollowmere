@@ -12,6 +12,7 @@ import {
 } from '@hollowmere/shared';
 import { CRUCIBLE_CENTRE, inCrucible, planCrucible, type CrucibleContainer } from '@hollowmere/world';
 import * as L from '../items/logic.js';
+import { EQUIP_SLOTS } from '../items/logic.js';
 import type { GameEngine, PlayerState } from '../engine/engine.js';
 import type { Gameplay, PlayerData } from '../engine/gameplay.js';
 import { ARMOUR_SLOTS, KINDS, lootTables, starter, tierPower, weaponHit, weaponScore, type Loot, type Weapon } from './loot.js';
@@ -287,11 +288,11 @@ export class Crucible {
   }
 
   private dress(f: Fighter) {
-    const eq: (string | null)[] = Array(11).fill(null);
+    // the same order as everyone's worn things (EQUIP_SLOTS), so each piece is drawn where it belongs
+    const eq: (string | null)[] = Array(EQUIP_SLOTS.length).fill(null);
     eq[0] = f.weapons[f.held]!.key;
-    const at = { offhand: 1, head: 2, body: 3, legs: 4, hands: 5, feet: 6, back: 7, neck: 8, ring: 9 } as const;
-    for (const slot of ARMOUR_SLOTS) if (f.worn[slot]) eq[at[slot]] = f.worn[slot]!;
-    if (KINDS[f.weapons[f.held]!.kind].two) eq[1] = null;
+    for (const slot of ARMOUR_SLOTS) if (f.worn[slot]) eq[EQUIP_SLOTS.indexOf(slot)] = f.worn[slot]!;
+    if (KINDS[f.weapons[f.held]!.kind].two) eq[EQUIP_SLOTS.indexOf('offhand')] = null;
     f.p.gear = eq;
     for (const o of this.engine.players.values()) if (o === f.p || o.visible.has(f.id)) o.send({ t: 'gear', id: f.id, eq });
   }
