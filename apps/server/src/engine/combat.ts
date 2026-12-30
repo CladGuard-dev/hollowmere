@@ -1,6 +1,6 @@
 import { VIEW_DISTANCE, hitChance, maxHit, defenceRoll, round2, combatXp, hitpointsXp, TICK_MS, deepwildCanFight, levelForXp, swingScale, type ServerPacket } from '@hollowmere/shared';
 import type { GameData, Npc } from '@hollowmere/game-data';
-import { AGGRO_RANGE, CHASE_SEARCH, DIRS, LEASH_FROM_SPAWN, WANDER_RANGE, deepwildLevel, hallOf, inDeepwild, inHall, inReach, lineOfSight, spawnMonsters, spawnBeasts, onTownGround, isWayTile, type Hall, type World } from '@hollowmere/world';
+import { AGGRO_RANGE, EXPOSURE, CHASE_SEARCH, DIRS, LEASH_FROM_SPAWN, WANDER_RANGE, deepwildLevel, hallOf, inDeepwild, inHall, inReach, lineOfSight, spawnMonsters, spawnBeasts, onTownGround, isWayTile, type Hall, type World } from '@hollowmere/world';
 import type { GameEngine, PlayerState } from './engine.js';
 import type { Gameplay, PlayerData } from './gameplay.js';
 import { BOSS_GOD } from './sanctum.js';
@@ -585,7 +585,9 @@ export class Combat {
       const strayed = this.cheb(m.x, m.y, m.sx, m.sy);
       // Past its leash it can't hold a fight, so it picks none until it is back.
       if (m.def.aggressive && strayed <= LEASH_FROM_SPAWN) {
-        for (const p of this.engine.playersWithin(m.x, m.y, AGGRO_RANGE)) {
+        for (const p of this.engine.playersWithin(m.x, m.y, AGGRO_RANGE + EXPOSURE.notice)) {
+          // without a light in the dark they are noticed from further off
+          if (this.cheb(m.x, m.y, p.x, p.y) > AGGRO_RANGE + this.gp.living.noticed(p.id)) continue;
           const d = this.gp.data.get(p.id);
           const unseen = d && this.combatLevel(d.xp) > m.def.combatLevel && this.gp.has(d, 'unseen');
           if (d && !unseen && !this.sheltered(m, p) && !this.guised(d, m.def.key) && this.combatLevel(d.xp) < m.def.combatLevel * 2 && !this.gp.beasts?.slipsPast(p, m)) {
@@ -817,6 +819,8 @@ export class Combat {
     let atk = cast ? { ...cast.profile, accuracy: this.gp.magic!.accuracy(cast, m) } : a;
     const visor = this.gp.wardenry?.visor(p.id, d, m.def.key) ?? 1;
     if (visor > 1) atk = { ...atk, accuracy: atk.accuracy * visor, maxHit: Math.round(atk.maxHit * visor) };
+    const dim = this.gp.living.aim(p.id);
+    if (dim !== 1) atk = { ...atk, accuracy: atk.accuracy * dim };
     if (atk.style === 'ranged' && this.gp.has(d, 'long_shot')) atk = { ...atk, accuracy: atk.accuracy * 1.08 };
     if (this.gp.has(d, 'mercy') && m.hp < m.def.hitpoints / 4) atk = { ...atk, accuracy: atk.accuracy * 1.15 };
     if (atk.maxHit && this.gp.has(d, 'grave_blow') && m.def.slam) atk = { ...atk, maxHit: atk.maxHit + 2 };

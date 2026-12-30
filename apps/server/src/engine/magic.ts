@@ -188,6 +188,10 @@ export class Magic {
     m.row.vialTicks = worn && this.gp.has(worn, 'long_vial') ? Math.round(VIAL_TICKS * 1.1) : VIAL_TICKS;
     this.gp.say(p, `You coat your weapon: it strikes as ${vial.element} for ten minutes.`, 'good');
   }
+  /** Whether a Leyline vial is at work for them: it keeps the cold and damp out (engine/living.ts). */
+  coatedNow(id: number) {
+    return (this.mine.get(id)?.row.vialTicks ?? 0) > 0;
+  }
   /** The element a coating lends to a thrown blade or the great crossbow, if one is on it. */
   dipElement(id: number, weapon: string) {
     const m = this.mine.get(id);

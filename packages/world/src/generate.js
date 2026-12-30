@@ -647,6 +647,24 @@ for(let i=0;i<W*H;i++)if(tiles[i]!==oldTiles[i]||obj[i]!==oldObj[i]||reach[i]!==
   for(let i=1;i<=3;i++){const k=id(at[0]-i,at[1]);beforeCourt.push([k,tiles[k],null,reach[k]]);tiles[k]=7}
   const k=id(at[0]-4,at[1]);beforeCourt.push([k,tiles[k],null,reach[k]]);obj[k]={t:'hythe',k:'out',home:'Fernwick'};
 }
+/* ---------- ferries and wagons ---------- */
+/* Where the lines call (living.ts). Laid after everything, without the dice, and listed in beforeCourt, so
+   nothing already in the world moves. A ferry gets three boards out to open water; a wagon waits on open ground. */
+{const open=(x,y)=>inb(x,y)&&[0,3,6,8].includes(tl(x,y))&&!obj[id(x,y)]&&reach[id(x,y)]&&DIRS8.every(([a,b])=>!obj[id(x+a,y+b)]);
+  const sea=(x,y)=>inb(x,y)&&tl(x,y)===1&&!obj[id(x,y)];
+  const keep=(k,o,t)=>{beforeCourt.push([k,tiles[k],null,reach[k]]);if(t!==undefined)tiles[k]=t;if(o)obj[k]=o};
+  const nearest=(cx,cy,f)=>{for(let r=0;r<200;r++)for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i+=Math.abs(j)===r?1:2*r||1){const at=f(cx+i,cy+j);if(at)return at}return null};
+  for(const home of['Fernwick','Reedholm','Cinderlea','Varnholt']){const s=byName(home);
+    const at=nearest(s.x,s.y,(x,y)=>{if(!open(x,y))return null;for(const[dx,dy]of[[-1,0],[1,0],[0,-1],[0,1]]){let ok=true;for(let n=1;n<=8&&ok;n++)for(const q of[-1,0,1])if(!sea(x+dx*n+dy*q,y+dy*n+dx*q))ok=false;if(ok)return[x,y,dx,dy]}return null});
+    if(!at)throw new Error('No shore for the ferry at '+home);
+    const[x,y,dx,dy]=at;for(let n=1;n<=3;n++)keep(id(x+dx*n,y+dy*n),null,7);
+    keep(id(x+dx*4,y+dy*4),{t:'transit',k:'ferry',home,face:Math.atan2(dx,dy)})}
+  for(const home of['Hollowmere','Brackenford','Kestrelgate','Thistlecombe','Aldermere','Embervale','Duskwater']){const s=byName(home);
+    const at=nearest(s.x,s.y,(x,y)=>Math.max(Math.abs(x-s.x),Math.abs(y-s.y))>=6&&open(x,y)&&DIRS8.every(([a,b])=>open(x+a,y+b)||[2,10,11].includes(tl(x+a,y+b))&&!obj[id(x+a,y+b)])?[x,y]:null);
+    if(!at)throw new Error('No room for the wagon at '+home);
+    keep(id(at[0],at[1]),{t:'transit',k:'wagon',home,face:Math.atan2(s.x-at[0],s.y-at[1])})}
+  reach=flood(W,H,tiles,obj,START.x,START.y+2);
+}
 const regions=[...areas.map(a=>({kind:a.k,name:a.name,x:a.x,y:a.y})),...LABELS.map(([kind,x,y,name])=>({kind,name,x:X(x),y:Y(y)}))];
 const lw=Math.ceil(W/LAND_STEP),lh=Math.ceil(H/LAND_STEP),coarse=new Float32Array(lw*lh);
 for(let y=0;y<lh;y++)for(let x=0;x<lw;x++)coarse[y*lw+x]=Math.round(Math.max(0,Math.min(1,land[id(Math.min(W-1,x*LAND_STEP),Math.min(H-1,y*LAND_STEP))]))*255)/255;

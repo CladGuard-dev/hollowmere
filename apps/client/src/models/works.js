@@ -1,6 +1,7 @@
 // The workplaces that finished quests open (game-data unlocks.ts), built from the same few solids the
 // other street furniture uses. game.js hands in its helpers: add(mesh), box, cylinder, material, glow.
-export function worksModel(key, { g, addM, Bx, Cy, std }) {
+export function worksModel(key, { g, addM, Bx, Cy, std, glow, open = null }) {
+  if (open !== null) crossing(key, { g, addM, Bx, Cy, std, glow, open });
   const wood = std(0x5a4026, .9), dark = std(0x33261a, .92), stone = std(0x625d56, .95), iron = std(0x2c2e33, .6),
     water = std(0x2a3a36, .25), pale = std(0xb8ab8c, .95), wool = std(0xa9a08c, 1), rust = std(0x6a3a26, .85);
   const add = (geo, mat, x = 0, y = 0, z = 0) => addM(g, geo, mat, x, y, z);
@@ -155,4 +156,28 @@ export function worksModel(key, { g, addM, Bx, Cy, std }) {
     add(Cy(.34, .42, .2, 8), stone, 0, .1, 0); add(Cy(.13, .22, .96, 6), stone, 0, .66, 0);
     add(Bx(.14, .14, .14), std(0xb5421c, .3), -.09, 1.22, 0).rotation.y = .7; add(Bx(.14, .14, .14), std(0x2a5a7a, .3), .09, 1.22, 0).rotation.y = .7;
   } else add(Bx(.6, .4, .6), wood, 0, .2, 0);
+}
+
+/* A shortcut shows whether it is yours: behind the place itself, a bridge drawn up on its chains until the
+   deed is done, and laid down with its lamp lit after. Boats get a sluice gate instead. */
+function crossing(key, { g, addM, Bx, Cy, std, glow, open }) {
+  const wood = std(0x5a4026, .9), dark = std(0x2e2016, .95), iron = std(0x2c2e33, .6), rope = std(0x8a7a58, 1);
+  const add = (geo, mat, x, y, z) => addM(g, geo, mat, x, y, z);
+  const boat = /dugout|pier|jetty|mooring/.test(key);
+  for (const x of [-.56, .56]) { add(Cy(.06, .08, 1.5, 6), dark, x, .75, -.42); add(Cy(.09, .09, .08, 6), iron, x, 1.52, -.42); }
+  if (boat) {
+    add(Bx(1.2, .1, .12), dark, 0, 1.46, -.42);
+    const y = open ? 1.12 : .34;
+    add(Bx(.98, .6, .08), wood, 0, y, -.42);
+    for (const dy of [-.2, .2]) add(Bx(1, .06, .1), iron, 0, y + dy, -.42);
+    add(Cy(.012, .012, Math.max(.05, 1.4 - y), 4), rope, 0, (1.46 + y + .3) / 2, -.42);
+  } else if (open) {
+    for (let i = 0; i < 6; i++) add(Bx(.94, .05, .17), i % 2 ? wood : dark, 0, .05, -.5 - i * .18);
+    for (const x of [-.52, .52]) { const r = add(Cy(.012, .012, 1.9, 4), rope, x, .72, -.98); r.rotation.x = .86; }
+  } else {
+    for (let i = 0; i < 6; i++) add(Bx(.94, .17, .06), i % 2 ? wood : dark, 0, .18 + i * .18, -.5);
+    for (const y of [.3, .98]) add(Bx(.98, .05, .09), iron, 0, y, -.5);
+    for (const x of [-.52, .52]) add(Cy(.02, .02, .5, 5), iron, x, 1.3, -.46).rotation.x = -.5;
+  }
+  if (open && glow) add(Bx(.11, .14, .11), glow(0xffa850, 2.2), .56, 1.66, -.42);
 }

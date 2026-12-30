@@ -23,6 +23,7 @@ import { makeStoryGoal } from './story-goal.js';
 import { chevron } from './guide-path.js';
 import { makeGuideLine } from './guide-line.js';
 import { makeSentries } from './sentries.js';
+import { makeLiving } from './living-ui.js';
 import { makeWardenry } from './wardenry-ui.js';
 import { makeBeasts } from './beasts.js';
 import { worksModel } from './models/works.js';
@@ -404,6 +405,7 @@ altar(){stop();if(NET.online)openStation('altar');else msg('The arcane altar is 
 shrine(o){stop();if(NET.online)openStation('shrine',o.k);else msg('The elemental shrine is available when playing online.','bad')},
 chest(){stop();openBank()},
 sanct(o){stop();msg(NET.online?'Nothing stirs.':'The Sanctum only answers when you are playing online.')},
+transit(){stop();msg('Wagons and ferries only run when you are playing online.')},
 hythe(o){stop();msg(o.k==='out'||o.k==='back'?'The boat only runs when you are playing online.':'Nothing stirs.')},
 sovereign(){stop();msg('The Sovereign Hall only answers when you are playing online.')},
 revel(o){stop();msg(NET.online?REVEX[o.k]||'Nothing comes of it.':'The Revel Hall only comes alive when you are playing online.')},
@@ -413,7 +415,7 @@ stall(o){stop();msg('The stall is piled high with goods from nearby farms and wo
 bench(o){stop();msg('You rest a moment on the bench and watch the square go by.')},
 crates(o){stop();msg('Crates of goods, waiting for a cart.')},
 barrels(o){stop();msg('Barrels of ale, salt fish and pickles, by the smell of them.')},
-signpost(o){stop();msg('The signpost points along the roads out of '+(o.home||'the settlement')+'.')},
+signpost(o){stop();if(NET.online)return NET.living('board');msg('The signpost points along the roads out of '+(o.home||'the settlement')+'.')},
 pavilion(o){stop();openBank()},
 brazier(o){stop();msg('A brazier keeps the Exchange square warm.')},
 board(o){stop();msg('The Exchange price board. Prices from across the realm are pinned here.')},
@@ -1650,6 +1652,7 @@ const hallArt=hallModels({mats:{plain:stdVC,ember:emberMat},hash,tl,obj,W,houses
 /* the Sovereign Hall (models/sovereign.js) and the closing scene of the last quest (finale-ui.js) */
 const sovereignArt=sovereignModels({THREE,std,glow,addM,lin});
 const paleArt=palehytheModels({THREE,std,glow,addM,lin,mk,woodMat,stoneMat});
+const living=makeLiving({THREE,scene,view:$('view'),camera,ground:(x,y)=>gh(x,y),std,glow,halo:()=>glowDot,beast:k=>monBody(k),dialog:(h,b)=>dialog(h,()=>b(box)),closeDlg:()=>closeDlg(),msg:(t,c)=>msg(t,c),esc:t=>esc(t),send:(a,to)=>NET.living(a,to),names:k=>(GD.itemMap.get(k)?.name||k).toLowerCase()});
 if(sovereign)scene.add(sovereignArt.floor(sovereign,hW));
 let finaleScene=null;
 function closingScene(p){
@@ -1951,6 +1954,7 @@ function makeObj(o,i){const x=i%W,y=(i/W)|0,g=new THREE.Group();g.position.set(x
   else if(o.t==='range'){addM(g,Bx(.9,.72,.8),std(0x26262a,.45,.8),0,.36,0);addM(g,Bx(.92,.04,.82),std(0x111114,.4,.8),0,.74,0);addM(g,Cy(.08,.08,1.4,8),std(0x26262a,.45,.8),-.28,1.45,-.25);u.glow=addM(g,Bx(.56,.18,.04),glow(0xff5a10,4),0,.28,.41);u.anim=1;u.fire=1}
   else if(o.t==='sanct'){Object.assign(u,sanctArt.thing(o,x,y,g));if(u.ward){const on=sanctLit.has(i);for(const f of u.ward)f.visible=on}}
   else if(o.t==='sovereign')sovereignArt.piece(g,o.k,u);
+  else if(o.t==='transit')living.stop(o,g,u);
   else if(o.t==='hythe')paleArt.thing(o,x,y,g,u);
   else if(o.t==='revel'){if(o.k==='chest')g.add(hallArt.chest());else if(o.k==='lever'){const w=hallArt.winch(revel.boardMat);u.lever=w.userData.lever;revel.setLever(u.lever);g.add(w)}}
   else if(o.t==='chest'){g.add(new THREE.Mesh(mk([[Bx(.72,.42,.46),0x6a4024,0,.21,0],[Bx(.74,.16,.48),0x7a4a28,0,.5,0]]),woodMat));const m=metal(0x2e2e32);for(const sx of[-.25,.25])addM(g,Bx(.05,.6,.5),m,sx,.3,0);addM(g,Bx(.1,.12,.04),metal(0xd8a840),0,.38,.25)}
@@ -1998,7 +2002,7 @@ function makeObj(o,i){const x=i%W,y=(i/W)|0,g=new THREE.Group();g.position.set(x
     for(let k=0;k<(sparse?5:16);k++){const a=hash(i,k,71)*6.28,r=hash(k,i,72)*.34,x=Math.cos(a)*r,z=Math.sin(a)*r,h=.55+hash(i,k,73)*.35;
       const st=addM(g,Cy(.008,.014,h,4),stem,x,h/2,z);st.rotation.z=(hash(k,i,74)-.5)*.25;st.rotation.x=(hash(i,k,75)-.5)*.25;
       if(!sparse)addM(g,Sp(.035,6,5),k%3?head:seed,x,h+.03,z)}}
-  else if(o.t==='works'){g.rotation.y=o.face||0;worksModel(o.k,{g,addM,Bx,Cy,std})}
+  else if(o.t==='works'){g.rotation.y=o.face||0;const u=unlockMap.get(o.k);worksModel(o.k,{g,addM,Bx,Cy,std,glow,open:u?.kind==='passage'?deedsUI.done(u.deed):null});u?.kind==='passage'&&shortcutAt.set(i,u.deed)}
   else if(o.t==='herb'){const tint={marshwort:[0x3f5a34,0x8a7a4a],yarrow:[0x55703a,0xd8d2b4],nettle:[0x2e4a28,0x5a3a5a],bloodroot:[0x4a5a2c,0x9a2a20],nightcap:[0x26303a,0x5a4a9a],wightsbane:[0x54685e,0xa8e0d0],inkcap:[0x2a2a30,0x14101c]}[o.k]||[0x3f5a34,0xaaaaaa];
     const leaf=std(tint[0],.95),bloom=o.k==='wightsbane'||o.k==='nightcap'?glow(tint[1],.9):std(tint[1],.7);
     for(let k=0;k<9;k++){const a=hash(i,k,91)*6.28,r=hash(k,i,92)*.26,x=Math.cos(a)*r,z=Math.sin(a)*r,h=.2+hash(i,k,93)*.26;
@@ -2036,6 +2040,9 @@ function makeObj(o,i){const x=i%W,y=(i/W)|0,g=new THREE.Group();g.position.set(x
     for(let k=0;k<4;k++){const a=k*Math.PI/2+.4,p=addM(g,Bx(.16,1.05,.16),stone,Math.cos(a)*.42,.72,Math.sin(a)*.42);p.rotation.z=Math.cos(a)*.12;p.rotation.x=-Math.sin(a)*.12}
     u.orb=addM(g,Ic(.24,1),glow(c,4.2),0,1.12,0);u.ring=addM(g,new THREE.TorusGeometry(.42,.02,6,32),glow(c,2.4),0,1.12,0);u.ring.rotation.x=Math.PI/2;u.anim=1;u.fire=1}
   shade(g,o.t!=='spot');g.traverse(c=>c.userData.i=i);return g}
+/* The shortcuts on show, and whether each was drawn open: redrawn when the deed that opens one is done. */
+const shortcutAt=new Map(),shortcutDrawn=new Map();
+function paintShortcuts(){let any=false;for(const[i,deed]of shortcutAt){const open=!!deedsUI.done(deed);if(shortcutDrawn.get(i)!==open){shortcutDrawn.set(i,open);objDirty.add(i);any=true}}if(any)syncObjs()}
 const objMesh=new Map(),animObjs=new Set(); /* tile index -> its group, for the chunks that are showing */
 const npcName=o=>o.name||NPC[o.k].n;
 /* Farming patches: the server sends your own crops; growth is drawn from the clock. */
@@ -2366,14 +2373,14 @@ emotes=makeEmotes({THREE,scene,view:$('view'),panel,net:NET,renderer,glowTex:glo
   online:()=>NET.online,myId:()=>myId,figureOf:emoteFig,
   current:()=>tab,show:()=>{if(tab!=='emotes')tabBefore=tab;showTab('emotes')},back:()=>showTab(tabBefore),title:t=>$('pts').innerHTML=t,
   previewFigure:()=>{const f=figure(lookToFig(myLook||S.look||DEFLOOK));f.hatted=false;return f},lookKey:()=>JSON.stringify(myLook||S.look||DEFLOOK),
-  ownLantern:key=>{const eq=key==='me'?S.eq8:remotes.get(key)?.eq;return eq?.[6]==='festival_lantern'||eq?.[8]==='gloomstone_lantern_torc'},
+  ownLantern:key=>{const eq=key==='me'?S.eq8:remotes.get(key)?.eq;return eq?.[6]==='festival_lantern'||eq?.[6]==='tallow_lantern'||eq?.[8]==='gloomstone_lantern_torc'},
   bareHead:key=>!(key==='me'?S.eq8:remotes.get(key)?.eq)?.[1],
   loudness:key=>{if(key==='me')return 1;const r=remotes.get(key);return r?loud(r.x,r.y)*.6:0},sfxBus:()=>SFX.bus(),
   muted:i=>{const r=remotes.get(i);return !!r&&muted.has(r.name.toLowerCase())},
   low:()=>Q===QT.low,calm:()=>!!calmQuery?.matches,chat:$('chat'),
   blocked:()=>dlg.classList.contains('open')||$('login').classList.contains('open'),
   /* as far as the browser knows, for play with no server: the server has its own records */
-  facts:()=>({level:s=>L(s),renown:deedsUI.renown(),contracts:0,sanctumBoss:false,solsticeDone:false,light:S.eq8[6]==='festival_lantern'||!!fair.state?.wick}),
+  facts:()=>({level:s=>L(s),renown:deedsUI.renown(),contracts:0,sanctumBoss:false,solsticeDone:false,light:S.eq8[6]==='festival_lantern'||S.eq8[6]==='tallow_lantern'||!!fair.state?.wick}),
   fighting:()=>P.act?.type==='fight',
   stopWalking:()=>{P.act=null;P.path=[];P.work=null}});
 function shotPos(kind,id){
@@ -2691,6 +2698,7 @@ function frame(now){
   let best=null,bd=10;
   for(const g of animObjs){const u=g.userData;if(!g.parent.visible||!g.visible||Math.abs(g.position.x-ex)+Math.abs(g.position.z-ey)>50)continue;if(u.jet)u.jet.scale.y=1+Math.sin(now/120)*.08;if(u.orb){u.orb.position.y=1.14+Math.sin(now/450+g.position.x)*.06;u.orb.rotation.y=now/900}if(u.ring){u.ring.position.y=u.orb?u.orb.position.y:1.12;u.ring.rotation.z=now/1200}
     if(u.rings){u.rings.forEach((rg,k)=>{const p=(now/1400+k/3)%1;rg.scale.setScalar(.5+p*2.2);rg.material.opacity=.45*(1-p)});const j=(now/1600+g.position.x)%1;u.fish.position.set(Math.sin(g.position.z)*.2,j<.25?Math.sin(j*4*Math.PI)*.25:-.2,0);u.fish.rotation.x=j*6}
+    if(u.ride)living.animate(u,now);
     if(u.fl)u.fl.forEach((f,k)=>f.scale.set(1+Math.sin(now/70+k)*.1,.8+Math.sin(now/90+k*2)*.25+Math.random()*.08,1+Math.cos(now/80+k)*.1));
     if(u.glow)u.glow.material.color.copy(lin(0xff6a1a)).multiplyScalar(4+Math.sin(now/160)*.8+Math.random()*.4);
     if(u.fig){const f=u.fig,s=Math.sin(now/900+g.position.x);f.head.rotation.y=Math.sin(now/2300+g.position.z)*.35;f.arms[0].sh.rotation.x=s*.05;f.arms[1].sh.rotation.x=-s*.05;f.torso.scale.y=1+Math.sin(now/650+g.position.z)*.012}
@@ -2708,7 +2716,7 @@ function frame(now){
   camT.lerp(V.set(ex+.5,py,ey+.5),1-Math.exp(-dt*7.5));
   const cp=Math.cos(pitch);camera.position.set(camT.x+Math.sin(yaw)*cp*dist,camT.y+Math.sin(pitch)*dist+.6,camT.z+Math.cos(yaw)*cp*dist);
   const ground=hW(camera.position.x,camera.position.z)+.6;if(camera.position.y<ground)camera.position.y=ground;camera.lookAt(camT.x,camT.y+1.1,camT.z);
-  scene.fog.near=Math.max(1,dist+weather.near());scene.fog.far=dist+Q.fog*weather.far();
+  scene.fog.near=Math.max(1,dist+weather.near()*living.sight());scene.fog.far=dist+Q.fog*weather.far()*living.sight();
   camera.updateMatrixWorld();
   CUT.uCutP.value.set(ex+.5,py,ey+.5).applyMatrix4(camera.matrixWorldInverse);CUT.uCutUp.value.set(0,1,0).transformDirection(camera.matrixWorldInverse);
   CUT.uCutLo.value+=((works.state('me')?.skill==='woodcutting'?1.15:.3)-CUT.uCutLo.value)*Math.min(1,dt*6);
@@ -2727,7 +2735,7 @@ function frame(now){
   reflect();
   if(useComposer()){grade.uniforms.uHurt.value=hurt;composer.render()}else renderer.render(scene,camera);
   renderMs=performance.now()-drawT;
-  markers?.frame(now);updateProjectiles(now);guide(now);sentries.update(P,now);overlay(now,ex,ey,py);drawMini()}
+  markers?.frame(now);updateProjectiles(now);guide(now);sentries.update(P,now);living.barks(guardsNear,barkFacts,now,P);overlay(now,ex,ey,py);drawMini()}
 
 /* the round buttons and the little map lie over the view: a name that would slip under them stops beside them */
 function keepClear([x,y],w,top=10,bottom=10){for(const k of['orbs','mini','compass']){const e=$(k),l=e.offsetLeft-4,t=e.offsetTop-4;if(x+w/2>l&&x-w/2<l+e.offsetWidth+8&&y+bottom>t&&y-top<t+e.offsetHeight+8)x=l-w/2}return[x,y]}
@@ -2797,6 +2805,13 @@ const aims=()=>[deedPin&&[deedPin.x,deedPin.y,'#8fd3ff'],wardPin&&[wardPin.x,war
 const NOPATH='hm_nopath',stillness=matchMedia('(prefers-reduced-motion: reduce)');
 let pathOn=(()=>{try{return localStorage.getItem(NOPATH)!=='1'}catch(e){return true}})();
 const sentries=makeSentries({THREE,world,figure,scene,ground:gh,equip:f=>equipFigure(f,['grey_spear'])});
+/* The living world (living-ui.js). Guards within a few paces: captains, reeves, wardens and the border posts. */
+let wardAlert=false,guardsAt=0,guardList=[];
+function guardsNear(){const t=performance.now();if(t-guardsAt<800)return guardList;guardsAt=t;guardList=[];
+  for(let y=P.y-4;y<=P.y+4;y++)for(let x=P.x-4;x<=P.x+4;x++){const o=x>=0&&y>=0&&x<W&&y<H&&obj[y*W+x];if(o&&o.t==='npc'&&(o.k==='captain'||o.k==='reeve'||o.k==='warden'))guardList.push({key:y*W+x,x,y})}
+  for(const s of sentries.list())if(Math.max(Math.abs(s.x-P.x),Math.abs(s.y-P.y))<=4)guardList.push({key:'s'+s.x+','+s.y,x:s.x,y:s.y});
+  return guardList}
+function barkFacts(){const worn=S.eq8.filter(Boolean);return{renown:deedsUI.renown(),level:cmb(),cape:worn.some(k=>k.includes('chronicle')),god:worn.some(k=>/^(solari|umbral|tempest)_/.test(k)),voidalloy:worn.some(k=>k.startsWith('voidalloy')),alert:wardAlert,dark:S.danger&&!worn.some(k=>living.lights.has(k))}}
 const guideLine=makeGuideLine(THREE,scene,{walk:(x,y)=>world.passable(x,y),height:(x,z)=>gh(Math.floor(x),Math.floor(z)),colour:lin(0xffc45a)});
 function guide(now){let t=aims()[0];
   /* the courtyard is walled: anything beyond it is reached by its gate */
@@ -3154,7 +3169,7 @@ function paintBoosts(){let el=$('boosts');if(!el){el=document.createElement('div
   el.innerHTML=NET.online?boosts.filter(b=>b.ends>now).map(b=>{const s=Math.ceil((b.ends-now)/1000);return`<div style="background:#120c08d9;border:1px solid #7a5a24;border-radius:7px;padding:2px 8px;color:#f0c869">${N[b.effect]||b.effect} ${b.effect==='mending'||b.effect==='luck'?'':' +'+b.amount}${b.effect==='gathering'||b.effect==='tireless'||b.effect==='braced'?'%':''} · ${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}</div>`}).join(''):''}
 
 /* online: the server owns items, skills, banks and world objects */
-const ON_SRV=o=>['hythe','sovereign','tree','rock','spot','flax','herb','furnace','range','fire','chest','patch','pavilion','booth','board','gate'].includes(o.t)||o.t==='well'||(o.t==='npc'&&(o.k==='banker'||o.k==='trader'||o.k==='broker'))||(o.t==='revel'&&(o.k==='chest'||o.k==='lever'))||(o.t==='works'&&unlockMap.get(o.k)?.kind!=='station')||o.t==='sanct';
+const ON_SRV=o=>['transit','hythe','sovereign','tree','rock','spot','flax','herb','furnace','range','fire','chest','patch','pavilion','booth','board','gate'].includes(o.t)||o.t==='well'||(o.t==='npc'&&(o.k==='banker'||o.k==='trader'||o.k==='broker'))||(o.t==='revel'&&(o.k==='chest'||o.k==='lever'))||(o.t==='works'&&unlockMap.get(o.k)?.kind!=='station')||o.t==='sanct';
 const srvObj=new Map();let pendingPick=null;
 function objState(i,st){const o=obj[i];markTick++;
   if(st==='depleted'){if(!srvObj.has(i))srvObj.set(i,o);const b=srvObj.get(i);workScene.usedUp(i,o?.t,()=>setObj(i,b&&b.t==='tree'?{t:'stump'}:b&&b.t==='rock'?{t:'rockx'}:null))}
@@ -3279,6 +3294,10 @@ function onGame(p){
   else if(p.t==='patches'){patchState=new Map(p.list.map(([i,c,pa,ra])=>[i,{crop:c,plantedAt:pa,readyAt:ra}]));paintPatches()}
   else if(p.t==='skills'){for(const k in p.xp)S.sk[k]=p.xp[k];S.hp=p.hp;render()}
   else if(p.t==='xp'){S.sk[p.skill]=p.total;if(p.gained<=0){render();return}skillGuide?.gain(p.skill,p.gained);const d=document.createElement('div');d.textContent=`+${p.gained} ${SKN[p.skill]||p.skill}`;$('xpd').appendChild(d);setTimeout(()=>d.remove(),1600);render()}
+  else if(p.t==='exposure'){living.exposed(p);return}
+  else if(p.t==='notices'){wardAlert=p.towns.some(t=>t.alertMs&&t.name===p.here);living.openNotices(p);return}
+  else if(p.t==='stop'){living.openStop(p);return}
+  else if(p.t==='ride'){living.rode(p);return}
   else if(p.t==='sentry'){sentries.halt(p.x,p.y,P,performance.now());return}
   else if(p.t==='msg'){if(p.kind==='bad')SFX.error();if(p.text.startsWith('Achievement unlocked'))SFX.ach();else if(/^Your \w+ level is now/.test(p.text))SFX.level();else if(p.text.startsWith('You buy')||p.text.startsWith('You sell'))SFX.coin();else if(p.text.startsWith('Discovered '))SFX.level();msg(p.text,p.kind==='level'?'lv':p.kind==='game'?'':p.kind)}
   else if(p.t==='objects'){for(const[i,st]of p.changes)objState(i,st);syncObjs()}
@@ -3294,7 +3313,7 @@ function onGame(p){
   else if(p.t==='errands'){srvErrands=p;if(tab==='quests'&&jTab==='tasks')render()}
   else if(p.t==='crier'){crierQuiet=p.quiet;if(tab==='menu')render()}
   else if(p.t==='tale'){taleUI.packet(p);if(tab==='quests'&&jTab==='tale')render()}
-  else if(p.t==='deeds'){questsDone=p.list.filter(d=>d.done&&d.id!=='E00').length;deedsUI.packet(p);track();if(tab==='quests'&&jTab==='quests')render()}
+  else if(p.t==='deeds'){questsDone=p.list.filter(d=>d.done&&d.id!=='E00').length;deedsUI.packet(p);paintShortcuts();track();if(tab==='quests'&&jTab==='quests')render()}
   else if(p.t==='belt'||p.t==='prefs'||p.t==='presets'){beltUI.packet(p);if(p.t==='prefs')loot.load(p.filter);if(p.t!=='presets')render()}
   else if(p.t==='kept'){for(const i of p.ids)keptIds.add(i)}
   else if(p.t==='ground'){for(const[gid,k,q,x,y]of p.add)groundAdd(gid,k,q,x,y);for(const gid of p.gone)groundGone(gid)}}

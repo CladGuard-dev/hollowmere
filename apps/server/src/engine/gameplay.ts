@@ -13,6 +13,7 @@ import type { Wardenry } from './wardenry.js';
 import type { Magic } from './magic.js';
 import type { Beasts } from './beasts.js';
 import type { Finale } from './finale.js';
+import { Living } from './living.js';
 import { Boat } from './boat.js';
 import { ISLAND_CLOSED, mayLand, onIsland, type IslandAccess } from './island.js';
 import type { Tales } from './tales.js';
@@ -170,6 +171,11 @@ export class Gameplay {
   beasts: Beasts | null = null;
   /** The last quest's hall and cape (engine/finale.ts), once every other quest is in the game. */
   finale: Finale | null = null;
+  /** Town rushes and alerts, the dark and the weather, wagons and ferries (engine/living.ts). */
+  private livingRuns: Living | null = null;
+  get living() {
+    return (this.livingRuns ??= new Living(this.engine, this, this.game));
+  }
   /** The boat to Palehythe (engine/boat.ts). */
   private boatRuns: Boat | null = null;
   private get boat() {
@@ -684,6 +690,7 @@ export class Gameplay {
   }
 
   async leave(id: number) {
+    this.living.leave(id);
     this.cancelTrade(id, true);
     const d = this.data.get(id);
     if (d) {
@@ -709,6 +716,7 @@ export class Gameplay {
     return this.data.get(id)?.hp;
   }
   onMove(id: number) {
+    this.living.onMove(id);
     this.combat.stop(id);
     this.revel?.onMove(id);
     this.sanctum?.onMove(id);
@@ -812,6 +820,7 @@ export class Gameplay {
       case 'emote': return this.emotes.handle(p, d, pk);
       case 'fair': return this.fair?.handle(p, d, pk);
       case 'warden': return this.wardenry?.handle(p, d, pk);
+      case 'living': return this.living.handle(p, d, pk);
       case 'magic': return this.magic?.handle(p, d, pk);
       case 'beast': return this.beasts?.handle(p, d, pk);
       case 'revel':
@@ -896,6 +905,7 @@ export class Gameplay {
     if (o && this.sanctum?.interact(p, d, tile, o)) return;
     if (o && this.finale?.interact(p, d, tile, o)) return;
     if (o && this.boat.interact(p, d, tile, o)) return;
+    if (o && this.living.interact(p, d, tile, o)) return;
     const rich = o && !d.trusted && (o.t === 'tree' || o.t === 'rock') ? this.game.nodes.find((n) => n.key === resourceNodeKey(o)) : undefined;
     if (rich && rich.level >= WARDED.minLevel && wardedGround(this.world.data, tile % this.world.W, Math.floor(tile / this.world.W))) {
       return this.say(p, `A border warden bars your way: this ground is not for new arrivals. You need ${this.standingNeeded(d)}.`, 'bad');
@@ -978,7 +988,13 @@ export class Gameplay {
     if (d.shopKey === 'exchange') return this.openExchange(p, d);
     const shop = this.game.shops.find((s) => s.key === d.shopKey);
     if (!shop) return;
-    p.send({ t: 'shop', shop: shop.key, name: shop.name, stock: shop.stock.map((e) => [e.item, e.price] as [string, number]), purse: this.purse(d), buyRate: shop.buyRate });
+    p.send({ t: 'shop', shop: shop.key, name: shop.name, stock: this.priced(p, shop).stock.map((e) => [e.item, e.price] as [string, number]), purse: this.purse(d), buyRate: shop.buyRate });
+  }
+
+  /** A shop's prices where it stands: a town with a rush on sells a little cheaper. */
+  private priced<S extends GameData['shops'][number]>(p: PlayerState, shop: S): S {
+    const town = this.world.settlementAt(p.x, p.y)?.name ?? null;
+    return shop.key === 'general_store' ? { ...shop, stock: shop.stock.map((e) => ({ ...e, price: this.living.price(town, e.item, e.price, shop.buyRate) })) } : shop;
   }
 
   /** The brokers' stock and, for everything in the pack, what they would pay for it right now. */
@@ -1331,7 +1347,7 @@ export class Gameplay {
       if (!pk.item) return;
       const item = pk.item;
       const qty = pk.qty ?? 1;
-      return this.bg(p, this.mutate(p, d, (c) => L.buyFromShop(this.game, c, shop, item, qty), () => {
+      return this.bg(p, this.mutate(p, d, (c) => L.buyFromShop(this.game, c, this.priced(p, shop), item, qty), () => {
         const name = this.game.itemMap.get(item)?.name.toLowerCase();
         this.say(p, qty > 1 ? `You buy ${qty} × ${name}.` : `You buy a ${name}.`, 'good');
       }));
@@ -2181,7 +2197,7 @@ export class Gameplay {
     this.sendPerks(p, d);
     this.say(p, 'You have made your name. The wardens will let you work the rich ground, the Exchange takes your raw goods, and you may trade them freely.', 'level');
   }
-  private standingNeeded(d: PlayerData) {
+  standingNeeded(d: PlayerData) {
     const renown = `${this.rule.renown} Renown (you have ${this.renownOf(d)})`;
     return this.rule.totalLevel ? `${renown} and total level ${this.rule.totalLevel} (you have ${this.totalLevel(d)})` : renown;
   }
@@ -2247,6 +2263,20 @@ export class Gameplay {
   }
 
   /* ----- Deeds: the server decides when one starts, moves on and pays. All of it runs on the player's queue. ----- */
+
+  /** Whether a sentry would let them into wherever (x, y) is: asked without saying anything. */
+  mayGoTo(p: PlayerState, d: PlayerData, x: number, y: number) {
+    const zone = wardName(this.world.data, x, y);
+    return !zone || d.trusted || zone === wardName(this.world.data, p.x, p.y) || this.hasBusiness(p, d, zone);
+  }
+  /** Another player has set upon them too lately to slip away. */
+  busyFighting(p: PlayerState, d: PlayerData) {
+    return this.engine.tick - d.pvpAt < TELEPORT_COMBAT_TICKS || this.trades.has(p.id);
+  }
+  /** One change to a player's things, in turn with their other work, for the living world's orders and fares. */
+  trade_(p: PlayerState, d: PlayerData, change: (c: L.Containers) => void, done: () => void, failed?: () => unknown) {
+    return this.mutate(p, d, (c) => { change(c); return true; }, done).then((r) => { if (r === undefined) failed?.(); });
+  }
 
   private sendDeeds(p: PlayerState, d: PlayerData) {
     const list: Extract<ServerPacket, { t: 'deeds' }>['list'] = [];
@@ -3053,6 +3083,7 @@ export class Gameplay {
     const d = this.data.get(p.id);
     if (!d) return;
     this.wardenry?.onKill(p, d, m);
+    this.living.killed(p);
     const kind = m.def.key.replace(/^elder_/, '');
     this.sanctum?.onKill(p, kind);
     // for the tale: the first time each great thing falls, and any fight walked away from barely alive
@@ -3279,6 +3310,7 @@ export class Gameplay {
     this.beasts?.tick();
     this.finale?.tick();
     this.boat.tick();
+    this.living.tick();
   }
 
   /** The item sink's round (economy.ts), on the clock. What it destroys goes in the audit log. */
@@ -3401,6 +3433,7 @@ export class Gameplay {
         if (node.product.endsWith('_logs')) this.bg(p, this.bump(p, d, 'logs'));
         if (gem) this.bg(p, this.bump(p, d, 'gems'));
         this.bg(p, this.bump(p, d, `gather_${node.key}`));
+        this.living.gathered(p, node.skill, node.product);
         this.say(p, `You get some ${this.game.itemMap.get(node.product)?.name.toLowerCase()}.`);
         // Nothing runs out in the courtyard, so gathering there stops at one and cannot be left running.
         if (inCourtyard(this.court, p.x, p.y) && d.action === a) d.action = null;

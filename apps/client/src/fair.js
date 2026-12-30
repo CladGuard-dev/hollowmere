@@ -277,7 +277,7 @@ export function createFair(env) {
   orb.visible = false; scene.add(orb);
   const others = new Map();
   function selfLight(now) {
-    const wick = (state && now - at < state.wick) || !!env.wickLit?.(), gear = env.worn(), lantern = gear[6] === 'festival_lantern';
+    const wick = (state && now - at < state.wick) || !!env.wickLit?.(), gear = env.worn(), lantern = gear[6] === 'festival_lantern' || gear[6] === 'tallow_lantern';
     const on = wick || lantern, p = env.figureAt(env.myId());
     if (on && !lights) { lights = new THREE.PointLight(0xffffff, 0, 11, 1.6); scene.add(lights); }
     if (lights) {
@@ -289,7 +289,7 @@ export function createFair(env) {
     /* other people's lanterns glow, without a light of their own: a crowd must not cost a phone its frames */
     const seen = new Set();
     for (const [id, eq, pos] of env.others()) {
-      if (eq?.[6] !== 'festival_lantern') continue;
+      if (eq?.[6] !== 'festival_lantern' && eq?.[6] !== 'tallow_lantern') continue;
       let s = others.get(id);
       if (!s) { s = new THREE.Sprite(orb.material.clone()); s.material.color.copy(lin(0xffa850)); s.scale.setScalar(1.1); scene.add(s); others.set(id, s); }
       s.position.set(pos.x, pos.y + 0.8, pos.z);

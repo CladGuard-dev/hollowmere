@@ -161,6 +161,7 @@ export const NET = {
   chat(text: string, channel: 'local' | 'global' = 'local') { if (text.trim()) send({ t: 'chat', seq: ++seq, channel, text: text.slice(0, 120) }); },
   appearance(look: Look) { send({ t: 'appearance', seq: ++seq, look }); },
   ping() { send({ t: 'ping', seq: ++seq }); },
+  living(a: 'board' | 'deliver' | 'ride', to?: string) { send({ t: 'living', seq: ++seq, a, ...(to ? { to } : {}) }); },
   interact(objectId: number) { send({ t: 'interact', seq: ++seq, objectId, option: 0 }); },
   item(slot: number, action: 'eat' | 'equip' | 'drop' | 'light') { send({ t: 'item', seq: ++seq, slot, action }); },
   teleport(to: string) { send({ t: 'teleport', seq: ++seq, to }); },

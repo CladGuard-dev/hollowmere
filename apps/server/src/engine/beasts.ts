@@ -182,6 +182,10 @@ export class Beasts {
     this.keep(p, d);
   }
   /** A stag's rider on a road is let by. */
+  /** Whether their companion sheds light enough to see by (the scout moths). */
+  lights(playerId: number) {
+    return this.follower(playerId)?.companionRole === 'SCOUT_LIGHT';
+  }
   slipsPast(p: PlayerState, beast: { def: { combatLevel: number } }) {
     if (this.riding(p.id)?.terrainPerk !== 'ROAD_SPEED' || beast.def.combatLevel > STAG_PASSES) return false;
     const t = this.engine.world.tile(p.x, p.y);
