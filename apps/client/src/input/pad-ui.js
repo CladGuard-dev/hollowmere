@@ -87,7 +87,10 @@ export function makePadUI({ THREE, scene, view, esc, height }) {
       if (!p) return;
       set(plate, `<small>${t.head}</small><b>${esc(t.name)}${t.level ? ` <em>level ${t.level}</em>` : ''}</b>${t.hp == null ? '' : `<div class="pad-meter"><i style="width:${Math.round(t.hp * 100)}%"></i></div>`}${t.stagger == null ? '' : `<span class="st-t">${t.broken ? 'STAGGERED' : `STAGGER ${Math.round(t.stagger * 100)}%`}</span><div class="pad-meter st"><i style="width:${Math.round(t.stagger * 100)}%"></i></div>`}`);
       plate.classList.toggle('broken', !!t.broken);
-      place(plate, Math.min(root.clientWidth - 95, Math.max(95, p[0])), Math.max(88, p[1]));
+      // on a small screen the round buttons and the map take the right-hand corner
+      const orbs = root.classList.contains('small') && document.getElementById('orbs'), o = orbs && orbs.offsetWidth ? orbs.getBoundingClientRect() : null, v = o && root.getBoundingClientRect();
+      const y = Math.max(88, p[1]), right = o && y - plate.offsetHeight < o.bottom - v.top ? o.left - v.left : root.clientWidth, w = plate.offsetWidth / 2 + 4;
+      place(plate, Math.max(w, Math.min(right - w, p[0])), y);
     },
     prompt(p, b, text) {
       prompt.hidden = !p;
@@ -115,6 +118,7 @@ export function makePadUI({ THREE, scene, view, esc, height }) {
     /** slices: [{ head, name, img | draw, off }]; `on` is the one chosen, -1 for none. */
     wheel(w, on = -1) {
       wheel.hidden = !w;
+      document.body.classList.toggle('pad-wheeling', !!w);
       if (!w) return;
       const n = w.slices.length, half = Math.PI / n, at = (r, a) => `${(200 + Math.sin(a) * r).toFixed(1)} ${(200 - Math.cos(a) * r).toFixed(1)}`;
       const order = w.slices.map((_, i) => i).sort((a, b) => (a === on) - (b === on)); // the lit one last, over its neighbours
@@ -127,6 +131,7 @@ export function makePadUI({ THREE, scene, view, esc, height }) {
     /** The four things on A, B, X and Y while a trigger is held in a fight. */
     four(f) {
       four.hidden = !f;
+      document.body.classList.toggle('pad-fours', !!f);
       if (!f) return;
       set(four, `<h4>${esc(f.title)}</h4>${['A', 'B', 'X', 'Y'].map((b) => { const s = f[b]; return s ? `<div class="${b.toLowerCase()}${s.off ? ' off' : ''}">${glyph(b)}${s.img ? `<img src="${s.img}" alt="">` : ''}${esc(s.name)}</div>` : ''; }).join('')}`);
     },

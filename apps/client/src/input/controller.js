@@ -533,6 +533,7 @@ export function makeController(h) {
     CRUCIBLE: () => [['A', lock ? 'Attack' : 'Search'], ['X', 'Wick'], ['Y', 'Heal'], ['RS', 'Next target'], [['LB', 'RB'], 'Weapon'], ['LT', 'Vials'], ['RT', 'Strikes'], ['VIEW', 'Gloom map'], ['MENU', 'Forfeit']],
   };
   const SMALL = new Set(['A', 'X', 'Y', 'LT', 'RT', 'RS']);
+  const SHORT = { 'Next target': 'Target', 'Beasts & travel': 'Beasts' };
   let slow = 0;
   function frame(t) {
     const hand = S.eq8[0];
@@ -554,7 +555,7 @@ export function makeController(h) {
     if (t - slow > 120) { slow = t; ahead = root || layer || lock ? null : lookAhead(); if (cardIs) drawCard(); followOn(t); }
     if (ahead && !root) { const y = h.floor(ahead.x, ahead.y); ui.prompt(h.proj(ahead.x, y + (ahead.o?.t === 'npc' || ahead.w ? 2.15 : ahead.m ? h.tall(ahead.m) + 0.5 : 1.15), ahead.y), 'A', ahead.text); } else ui.prompt(null);
     const few = ui.small();
-    ui.bar(root || away || layer?.wheel ? null : HINTS[bus.context]().filter(([b]) => !few || SMALL.has(b)));
+    ui.bar(root || away || layer?.wheel ? null : HINTS[bus.context]().filter(([b]) => !few || SMALL.has(b)).map(([b, t]) => [b, few ? SHORT[t] ?? t : t]));
     if (layer?.open) { if (layer.wheel) ui.wheel(layer.wheel, layer.on); else ui.four(foursOf(layer.b)); }
     if (holdOn) {
       if (!holdOn.el.isConnected || !root?.contains(holdOn.el)) hold.release();

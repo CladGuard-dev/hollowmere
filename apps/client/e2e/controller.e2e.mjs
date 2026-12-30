@@ -61,10 +61,11 @@ const saw = () => page.evaluate(() => globalThis.__sent.splice(0));
 
 const u = { name: `Pad${Date.now().toString(36).slice(-5)}`, password: 'correct horse battery' };
 u.email = `${u.name.toLowerCase()}@example.com`;
+const PHONE = { up: { width: 412, height: 860 }, side: { width: 860, height: 412 } };
 async function enter(size = { width: 1180, height: 664 }) {
   execFileSync('redis-cli', ['-u', REDIS_URL, 'flushdb']);
   await page?.context().close();
-  const context = await browser.newContext({ viewport: size, deviceScaleFactor: 2 });
+  const context = await browser.newContext({ viewport: size, deviceScaleFactor: 2, ...(size.width < 900 && { isMobile: true, hasTouch: true }) });
   page = await context.newPage();
   page.setDefaultTimeout(30_000);
   page.on('pageerror', (e) => check(false, `page error: ${e.message}`, (e.stack ?? '').split('\n').slice(1, 4).join(' | ')));
@@ -109,10 +110,10 @@ try {
   const wear = [[0, 'blightthorn_whip'], [8, jewels.find((k) => k === 'gloomstone_lantern_torc')], [9, jewels.find((k) => /signet/.test(k))]].filter(([, k]) => k);
   sql(`insert into item_slots(character_id,container,slot,item_key,qty) values ${[...pack.map(([k, n], i) => `(${ch},'inventory',${i},'${k}',${n})`), ...wear.map(([s, k]) => `(${ch},'equipment',${s},'${k}',1)`)].join(',')}`);
   sql("delete from character_deeds where deed = 'E00'");
-  const start = { world: [prey.x + 4, prey.y + 3], line: gate, crucible: [239, 909] };
+  const start = { world: [prey.x + 4, prey.y + 3], up: [prey.x + 4, prey.y + 3], side: [prey.x + 4, prey.y + 3], line: gate, crucible: [239, 909] };
   put(...start[PARTS[0]]);
   browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox', '--ignore-gpu-blocklist'] });
-  await enter();
+  await enter(PHONE[PARTS[0]]);
 
   if (PARTS.includes('world')) {
     let d = await now();
@@ -187,6 +188,38 @@ try {
     const last = (await saw()).filter((p) => p.t === 'move').at(-1);
     d = await now();
     check(last && cheb(last.to.x, last.to.y, ...d.at) <= 2 && d.mode !== 'GAMEPAD' && !(await shown('#pad-bar')), 'unplugging it stops you and puts the prompts away', JSON.stringify([last, d]));
+  }
+
+  if (PARTS[0] === 'up' || PARTS[0] === 'side') {
+    /** Everything written on the pad's own furniture is on the screen, and no two labels of a wheel share a place. */
+    const tidy = (sel) => page.evaluate((sel) => {
+      const seen = [...document.querySelectorAll(sel)].map((e) => [e.textContent.trim().slice(0, 24), e.getBoundingClientRect()]).filter(([, r]) => r.width > 0), bad = [];
+      seen.forEach(([t, r], i) => {
+        if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) bad.push(`${t} is cut off`);
+        for (const [u, q] of seen.slice(i + 1)) if (Math.min(r.right, q.right) - Math.max(r.left, q.left) > 1 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 1) bad.push(`${t} is on ${u}`);
+      });
+      return seen.length ? bad : ['nothing there'];
+    }, sel);
+    const neat = async (sel, what) => { const bad = await tidy(sel); check(!bad.length, what, bad.join(', ')); };
+    const way = PARTS[0] === 'up' ? 'upright' : 'sideways';
+      await neat('#pad-bar span:not(.pg)', `${way}: the button bar fits`); await shot(`p_${way}_1_world`);
+      for (const t of ['LT', 'RT']) {
+        await down(t); await sleep(500); await stick('R', 1, 0); await sleep(300);
+        await neat('#pad-wheel>svg, #cru-top>*', `${way}: the ${t} wheel fits`); check((await page.textContent('#pad-wheel .hubt')).trim().length > 3, `${way}: its middle names the choice`); await shot(`p_${way}_2_wheel_${t}`);
+        await press('B'); await stick('R', 0, 0); await lift(t); await sleep(300);
+      }
+      await press('LT'); await sleep(400);
+      await neat('#pad-satchel nav span:not(.pg), #pad-satchel .keys>span', `${way}: the satchel's tabs and keys fit`); await shot(`p_${way}_3_satchel`);
+      for (let i = 0; i < 30 && !/Bonespine/.test((await now()).focus ?? ''); i++) await press(i % 10 === 9 ? 'DOWN' : 'RIGHT');
+      await press('X'); await sleep(400);
+      for (let i = 0; i < 8 && !/^Drop/.test((await now()).focus ?? ''); i++) await press(way === 'upright' ? 'DOWN' : 'RIGHT');
+      check(/^Drop/.test((await now()).focus ?? ''), `${way}: Drop can be reached`, JSON.stringify(await now()));
+      await down('A'); await until((x) => x.hold > 0.4, 3000); await neat('#pad-hold', `${way}: the hold ring fits`); await snap(`p_${way}_4_hold`); await lift('A');
+      await press('B'); await sleep(300); if (await shown('#pad-satchel')) await press('B');
+      await page.evaluate((k) => globalThis.HOLLOWMERE_DEBUG.attackWild(globalThis.HOLLOWMERE_DEBUG.wild(k)?.sid ?? globalThis.HOLLOWMERE_DEBUG.foe()), prey.kind);
+      await until((x) => x.context === 'COMBAT_DEEPWILD', 20_000); await press('RS'); await sleep(900);
+      await neat('#pad-bar span:not(.pg)', `${way}: the fighting bar fits`); await shot(`p_${way}_6_bar`); await down('LT'); await sleep(500);
+      await neat('#pad-four>div', `${way}: the four quick choices fit`); await shot(`p_${way}_5_fight`); await lift('LT');
   }
 
   if (PARTS.includes('line')) {
