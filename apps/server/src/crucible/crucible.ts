@@ -16,7 +16,9 @@ import { EQUIP_SLOTS } from '../items/logic.js';
 import type { GameEngine, PlayerState } from '../engine/engine.js';
 import type { Gameplay, PlayerData } from '../engine/gameplay.js';
 import { ARMOUR_SLOTS, KINDS, lootTables, starter, tierPower, weaponHit, weaponScore, type Loot, type Weapon } from './loot.js';
-import type { CrucibleStore, VaultReturn } from './store.js';
+import type { CrucibleStore } from './store.js';
+import { SafeKeeping, type Away } from '../minigame/safekeeping.js';
+import type { Minigame } from '../minigame/registry.js';
 
 const ticks = (seconds: number) => Math.round((seconds * 1000) / TICK_MS);
 const DROP_TICKS = ticks(5);
@@ -29,16 +31,8 @@ const EAT_REST = { vial: ticks(3), bread: ticks(5), wick: ticks(2), dip: ticks(1
 /** The same two meeting again within this long are worth less each time. */
 const REPEAT_MS = 2 * 3600_000;
 
-interface Fighter {
-  p: PlayerState;
+interface Fighter extends Away {
   id: number;
-  characterId: number;
-  name: string;
-  mode: PlayerData['mode'];
-  role: string;
-  back: VaultReturn;
-  boosts: [string, { amount: number; left: number }][];
-  snapshotId: string;
   hp: number; energy: number; armed: boolean;
   weapons: Weapon[]; held: number;
   worn: Partial<Record<(typeof ARMOUR_SLOTS)[number], string>>;
@@ -63,7 +57,9 @@ interface Match {
   eliminated: number[];
 }
 
-export class Crucible {
+export class Crucible implements Minigame {
+  readonly name = 'Crucible';
+  private readonly keep: SafeKeeping;
   private readonly queued = new Map<number, PlayerState>();
   private readonly fighters = new Map<number, Fighter>();
   /** Players on their way over or back: they belong to the arena until it is done. */
@@ -85,6 +81,7 @@ export class Crucible {
     private readonly counters: { addCounter(characterId: number, key: string, n: number): Promise<number> }, private readonly rand: () => number = Math.random,
     private readonly log: (err: unknown, what: string) => void = (err, what) => console.error(what, err)) {
     this.roll = lootTables(game, rand);
+    this.keep = new SafeKeeping(engine, gp, store, () => this.now());
     const W = engine.world.W;
     for (const c of this.plan.containers) this.containers.set(c.y * W + c.x, c.k);
     const i = engine.world.data.obj.findIndex((o) => o?.t === 'npc' && o.k === CRUCIBLE_NPC.key);
@@ -107,8 +104,10 @@ export class Crucible {
   /* ----- the camp ----- */
 
   /** Marshal Cael has been spoken to. */
-  talk(p: PlayerState, d: PlayerData) {
-    this.sendCamp(p, d, true);
+  talk(p: PlayerState, d: PlayerData, npc: string) {
+    if (npc !== CRUCIBLE_NPC.key) return false;
+    if (this.gp.npcBeside(p, npc, CRUCIBLE_NPC.hub)) this.sendCamp(p, d, true);
+    return true;
   }
   private sendCamp(p: PlayerState, d: PlayerData, open = false) {
     p.send({
@@ -125,7 +124,12 @@ export class Crucible {
   }
 
   /** A packet from a player in the ordinary world. */
-  handle(p: PlayerState, d: PlayerData, pk: Extract<ClientPacket, { t: 'cru' }>) {
+  handle(p: PlayerState, d: PlayerData, pk: ClientPacket) {
+    if (pk.t !== 'cru') return false;
+    this.ask(p, d, pk);
+    return true;
+  }
+  private ask(p: PlayerState, d: PlayerData, pk: Extract<ClientPacket, { t: 'cru' }>) {
     if (pk.a === 'open') return this.sendCamp(p, d);
     if (pk.a === 'leave') {
       if (this.queued.delete(p.id)) this.gp.say(p, 'You step back from the skiff.');
@@ -244,15 +248,16 @@ export class Crucible {
   }
 
   private async cross(m: Match, p: PlayerState, to: { x: number; y: number }) {
-    const d = this.gp.data.get(p.id);
-    if (!d || d.leaving || this.engine.players.get(p.id) !== p) return void (m.total--);
-    p.path = [];
-    const back: VaultReturn = { x: p.x, y: p.y, hp: d.hp, energy: p.energy };
-    const snapshotId = randomUUID();
+    let f: Fighter | null = null;
+    let away: Away | null;
     try {
-      await this.store.vault(d.characterId, {
-        returnTo: back, snapshotId, playerId: String(p.id), savedAtMs: this.now(), skullState: this.gp.pvp.skullOf(d),
-        equippedSlots: Object.fromEntries(d.inv.equipment.map((s, i) => [String(i), s?.item ?? null])), inventoryItemIds: d.inv.inventory.flatMap((s) => (s ? [s.item] : [])), hp: d.hp,
+      away = await this.keep.takeAway(p, (a) => {
+        f = {
+          ...a, id: p.id, hp: CRUCIBLE_HP, energy: 100, armed: false, weapons: [starter()], held: 0, worn: { offhand: 'tallow_lantern' },
+          cons: { vial: 0, bread: 1, wick: 0, dip: 0 }, dips: 0, coated: 0, target: null, wait: 0, eatAt: 0, cast: null, heavyAt: 0, breakAt: 0, reelUntil: 0, bleed: null,
+          wardUntil: 0, lanternAt: 0, wasOutside: false, lootAt: null, kills: 0, paid: 0, damage: 0, byWeapon: new Map(), sent: '', alive: true,
+        };
+        this.fighters.set(p.id, f);
       });
     } catch (err) {
       // nothing is written down, so nobody is taken anywhere
@@ -260,29 +265,11 @@ export class Crucible {
       this.gp.say(p, 'The Ferryman cannot write your name in his book. You stay ashore; try again.', 'bad');
       throw err;
     }
-    // from here on only the camp is ever saved for them
-    p.away = back;
-    const boosts: Fighter['boosts'] = [...d.boosts].map(([k, b]) => [k, { amount: b.amount, left: b.until - this.engine.tick }]);
-    const f: Fighter = {
-      p, id: p.id, characterId: d.characterId, name: p.name, mode: d.mode, role: d.role, back, boosts, snapshotId,
-      hp: CRUCIBLE_HP, energy: 100, armed: false, weapons: [starter()], held: 0, worn: { offhand: 'tallow_lantern' },
-      cons: { vial: 0, bread: 1, wick: 0, dip: 0 }, dips: 0, coated: 0, target: null, wait: 0, eatAt: 0, cast: null, heavyAt: 0, breakAt: 0, reelUntil: 0, bleed: null,
-      wardUntil: 0, lanternAt: 0, wasOutside: false, lootAt: null, kills: 0, paid: 0, damage: 0, byWeapon: new Map(), sent: '', alive: true,
-    };
-    this.fighters.set(p.id, f);
-    await this.gp.leave(p.id);
+    if (!away || !f) return void (m.total--);
     if (this.engine.players.get(p.id) !== p) return;
-    p.run = false;
-    p.work = null;
-    p.steed = null;
     p.rootUntil = m.liveTick;
-    p.slowUntil = 0;
-    p.gait = p.strain = 1;
-    p.easeUntil = p.warmUntil = 0;
-    p.energy = 10_000;
     this.engine.teleport(p.id, to.x, to.y);
     this.dress(f);
-    for (const o of this.engine.players.values()) if (o === p || o.visible.has(p.id)) o.send({ t: 'steed', id: p.id, mount: null, pet: null }), o.send({ t: 'work', id: p.id, skill: null, tool: null, x: 0, y: 0 });
     this.sendMap(f);
     this.gp.say(p, 'The Ferryman puts you ashore in the Ashen Crucible. Your own things are held safe until you return.', 'level');
   }
@@ -579,22 +566,8 @@ export class Crucible {
     const p = f.p;
     if (result.crucibleMarksAwarded) await this.counters.addCounter(f.characterId, 'cru_marks', result.crucibleMarksAwarded);
     this.fighters.delete(f.id);
-    // gone already: the engine saves the camp as their place, from `away`
-    if (this.engine.players.get(f.id) !== p) return void (await this.store.release(f.characterId));
-    p.send({ t: 'cru', on: false });
-    p.path = [];
-    p.gear = null;
-    p.rootUntil = p.slowUntil = 0;
-    p.energy = f.back.energy;
-    this.engine.teleport(f.id, f.back.x, f.back.y);
-    for (const o of this.engine.players.values()) if (o === p || o.visible.has(p.id)) o.send({ t: 'gear', id: p.id, eq: Array<null>(11).fill(null) });
-    await this.gp.join(p, f.characterId, f.back.hp, f.mode, f.role, p.look ?? null);
-    const d = this.gp.data.get(f.id);
-    if (d) for (const [k, b] of f.boosts) if (b.left > 0) d.boosts.set(k as never, { amount: b.amount, until: this.engine.tick + b.left });
-    if (d && f.boosts.length) this.gp.sendBoosts(p, d);
-    p.away = null;
-    p.dirty = true;
-    await this.store.release(f.characterId);
+    if (this.engine.players.get(f.id) === p) p.send({ t: 'cru', on: false });
+    if (!(await this.keep.bringBack(f))) return;
     result.restoredToHub = true;
     this.gp.say(p, result.crucibleMarksAwarded ? `You are back at the camp with your own things. ${result.crucibleMarksAwarded} Crucible Marks are yours.` : 'You are back at the camp with your own things.', 'level');
   }
@@ -615,7 +588,7 @@ export class Crucible {
       f.alive = false;
     }
     this.fighters.delete(id);
-    await this.store.release(f.characterId).catch((err: unknown) => this.log(err, 'vault not released'));
+    await this.keep.release(f).catch((err: unknown) => this.log(err, 'vault not released'));
     this.judge();
   }
 

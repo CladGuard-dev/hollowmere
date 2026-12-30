@@ -5,37 +5,9 @@
  */
 import { CRUCIBLE_CONSUMABLES, CRUCIBLE_HP, CRUCIBLE_NPC, CRUCIBLE_SHOP } from '@hollowmere/shared';
 import { MARK, SEAL, SHOP_ART } from './crucible-art.js';
+import { showCamp, showResult, veil } from './minigame-ui.js';
 
 const CSS = `
-.cru-wood{color:#eadfc8;background:linear-gradient(#241a12,#120d09);border:2px solid #7a5a32;box-shadow:0 0 0 2px #000,0 14px 40px #000c;font:600 13.5px/1.4 Manrope,system-ui,sans-serif}
-.cru-btn{min-height:40px;padding:6px 10px;border-radius:8px;border:1px solid #8a6a3a;background:linear-gradient(#3a2c1c,#221a10);color:#f2e4c6;font:700 13px Cinzel,serif}
-.cru-btn:disabled{opacity:.45}
-.cru-btn.red{border-color:#b0452f;background:linear-gradient(#6a2014,#3c100a);color:#ffe6da}
-.cru-btn.on{border-color:#ffc864;box-shadow:0 0 0 1px #000,0 0 10px #ffb04066}
-.cru-veil{position:fixed;inset:0;z-index:9;display:none;align-items:center;justify-content:center;padding:10px;background:#050302b8}
-.cru-veil.open{display:flex}
-.cru-card{width:min(420px,100%);max-height:calc(100dvh - 20px);overflow:auto;border-radius:12px;padding:12px 14px 14px}
-.cru-card h2{margin:0;text-align:center;font:700 21px/1.2 Cinzel,serif;color:#f0cf8e}
-.cru-card h3{margin:12px 0 6px;font:700 14px Cinzel,serif;color:#d9b878;border-bottom:1px solid #5a4224}
-.cru-card p{margin:6px 0}
-.cru-sub{text-align:center;color:#a8987c;font-size:12.5px;letter-spacing:.06em}
-.cru-row{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #3a2c1a}
-.cru-row span{flex:1;min-width:0}.cru-row small{display:block;color:#a8987c}
-.cru-row .cru-btn{flex:none;min-width:86px}
-.cru-btns{display:flex;gap:8px;margin-top:10px}.cru-btns .cru-btn{flex:1;min-height:46px}
-.cru-coin{display:inline-block;width:18px;height:18px;margin-right:4px;vertical-align:-4px}
-.cru-art{flex:none;width:46px;height:46px;padding:2px;box-sizing:border-box;border-radius:9px;border:1px solid #6a4e2a;background:radial-gradient(circle,#3a2c1c,#140e09)}
-.cru-marks{display:flex;align-items:center;justify-content:center;gap:8px;margin:12px 0 2px;font:700 17px Cinzel,serif;color:#f0cf8e}.cru-marks .cru-coin{width:34px;height:34px;margin:0}
-/* the match card is a page out of the Chronicle */
-.cru-page{width:min(400px,100%);max-height:calc(100dvh - 20px);overflow:auto;box-sizing:border-box;padding:14px 22px 16px;color:#2e1d0c;border-radius:4px;border:1px solid #5a3e1c;
-  background:radial-gradient(ellipse at 50% 40%,#f0e2bd,#dcc590 68%,#a98a55);box-shadow:inset 0 0 0 5px #0000,inset 0 0 0 6px #7a5a2c99,inset 0 0 36px #5a3a1488,0 16px 44px #000d;font:600 14px/1.45 Manrope,system-ui,sans-serif}
-.cru-page img.seal{display:block;width:84px;height:84px;margin:0 auto 2px}
-.cru-page .over{text-align:center;font:700 11.5px Cinzel,serif;letter-spacing:.22em;color:#7a5428}
-.cru-page h2{margin:4px 0 0;text-align:center;font:700 25px/1.15 Cinzel,serif;color:#3a1c08}
-.cru-page h2 small{display:block;font-size:14px;letter-spacing:.3em;color:#8a2a14}
-.cru-page .of{text-align:center;font-style:italic;color:#6a4a28;margin-bottom:8px;border-bottom:3px double #7a5a2c;padding-bottom:8px}
-.cru-page .row{display:flex;align-items:baseline;gap:6px;padding:4px 0}.cru-page .row i.dots{flex:1;border-bottom:2px dotted #7a5a2c88}.cru-page .row b{font:700 15px Cinzel,serif;text-align:right}
-.cru-page .cru-btn{width:100%;min-height:46px;margin-top:12px}
 #cru-top,#cru-bar{display:none;position:absolute;z-index:4}
 body.cru #cru-bar{display:flex}body.cru #cru-top{display:block}
 body.cru #orbs,body.cru #track,body.cru #dwbadge,body.cru #exposure,body.cru #wardbadge,body.cru #emoteslots,body.cru #emotebtn{display:none!important}
@@ -82,9 +54,7 @@ export function createCrucibleUI({ THREE, scene, net, view, esc, icon, itemName,
   const note = make(view, 'div', 'cru-note');
   const forfeit = make(view, 'button', 'cru-forfeit', 'cru-btn red');
   forfeit.textContent = 'Forfeit';
-  const camp = make(document.body, 'div', 'cru-camp', 'cru-veil');
-  const card = make(document.body, 'div', 'cru-end', 'cru-veil');
-  const sure = make(document.body, 'div', 'cru-sure', 'cru-veil');
+  const camp = veil('cru-camp'), card = veil('cru-end'), sure = veil('cru-sure');
   sure.innerHTML = `<div class="cru-card cru-wood" role="alertdialog" aria-modal="true"><h2>Forfeit the match?</h2>
     <p>You go back to the camp with your own things. You earn nothing for placing.</p>
     <div class="cru-btns"><button class="cru-btn" data-no>Fight on</button><button class="cru-btn red" data-yes>Forfeit</button></div></div>`;
@@ -108,26 +78,21 @@ export function createCrucibleUI({ THREE, scene, net, view, esc, icon, itemName,
       const owned = c.owned.includes(s.id);
       const gear = s.kind === 'cloak' || s.kind === 'lantern';
       const label = !owned ? `${coin}${s.marks}` : gear ? 'Replace' : 'Owned';
-      const off = owned ? !gear : c.marks < s.marks;
-      return `<div class="cru-row"><img class="cru-art" src="${SHOP_ART[s.id]}" alt=""><span><b>${esc(s.name)}</b><small>${esc(s.line)}</small></span><button class="cru-btn" data-buy="${s.id}"${off ? ' disabled' : ''}>${label}</button></div>`;
+      return { icon: SHOP_ART[s.id], name: s.name, line: s.line, button: { label, off: owned ? !gear : c.marks < s.marks, press: () => net.crucible('buy', { arg: s.id }) } };
     };
     const kinds = [['cloak', 'Arena cloaks'], ['lantern', 'Lantern tints'], ['emote', 'Crucible emotes'], ['repair', 'Repair tokens']];
     const waiting = c.countdown ? `The skiffs leave in <b>${c.countdown}</b> seconds.` : c.match ? 'A match is being fought. The next crossing follows it.' : `The skiff leaves once <b>${c.min}</b> are waiting.`;
-    camp.innerHTML = `<div class="cru-card cru-wood" role="dialog" aria-modal="true" aria-label="The Ashen Crucible minigame">
-      <h2>The Ashen Crucible</h2><div class="cru-sub">MINIGAME</div><div class="cru-sub">${esc(CRUCIBLE_NPC.name)}, ${esc(CRUCIBLE_NPC.title)}</div>
-      <p>"Leave your goods with me. Over the water all are equal: a poor blade, a torch and your wits. The Gloom closes, and one walks out."</p>
-      <p><b>Waiting: ${c.count} of ${c.min}</b> (the skiff carries ${c.max}). ${waiting}</p>
-      <p class="cru-sub">Your pack, gear, bank and coin are never at risk.</p>
-      <div class="cru-btns"><button class="cru-btn" data-close>Close</button><button class="cru-btn ${c.queued ? '' : 'on'}" data-queue>${c.queued ? 'Leave the queue' : 'Join the crossing'}</button></div>
-      <div class="cru-marks">${coin} ${c.marks} Crucible Marks</div>
-      ${kinds.map(([k, name]) => `<h3>${name}</h3>${CRUCIBLE_SHOP.filter((s) => s.kind === k).map(row).join('')}`).join('')}
-      ${c.tokens ? `<div class="cru-row"><img class="cru-art" src="${SHOP_ART.repair_token}" alt=""><span><b>Repair tokens: ${c.tokens}</b><small>Puts one worn weapon or tool right.</small></span><button class="cru-btn" data-mend>Use one</button></div>` : ''}
-    </div>`;
-    camp.querySelector('[data-close]').onclick = () => camp.classList.remove('open');
-    camp.querySelector('[data-queue]').onclick = () => net.crucible(campState.queued ? 'leave' : 'join');
-    camp.querySelectorAll('[data-buy]').forEach((b) => (b.onclick = () => net.crucible('buy', { arg: b.dataset.buy })));
-    const mend = camp.querySelector('[data-mend]');
-    if (mend) mend.onclick = () => net.crucible('mend');
+    const sections = kinds.map(([k, title]) => ({ title, rows: CRUCIBLE_SHOP.filter((s) => s.kind === k).map(row) }));
+    if (c.tokens) sections.push({ rows: [{ icon: SHOP_ART.repair_token, name: `Repair tokens: ${c.tokens}`, line: 'Puts one worn weapon or tool right.', button: { label: 'Use one', press: () => net.crucible('mend') } }] });
+    showCamp(camp, {
+      name: 'The Ashen Crucible', sub: ['MINIGAME', `${esc(CRUCIBLE_NPC.name)}, ${esc(CRUCIBLE_NPC.title)}`],
+      say: 'Leave your goods with me. Over the water all are equal: a poor blade, a torch and your wits. The Gloom closes, and one walks out.',
+      note: `<b>Waiting: ${c.count} of ${c.min}</b> (the skiff carries ${c.max}). ${waiting}`,
+      under: 'Your pack, gear, bank and coin are never at risk.',
+      buttons: [{ label: c.queued ? 'Leave the queue' : 'Join the crossing', on: !c.queued, press: () => net.crucible(campState.queued ? 'leave' : 'join') }],
+      purse: { icon: MARK, text: `${c.marks} Crucible Marks` }, sections,
+    });
+    camp.querySelector('.cru-btns [data-press]').setAttribute('data-queue', '');
   }
 
   /* ----- over the water ----- */
@@ -374,14 +339,10 @@ export function createCrucibleUI({ THREE, scene, net, view, esc, icon, itemName,
     const headline = p.how === 'victory' ? 'VICTORY' : p.how === 'forfeit' ? 'FORFEIT' : p.how === 'timeout' ? 'TIME IS UP' : 'FALLEN';
     const fell = p.how === 'eliminated' ? (p.by ? `Felled by ${hide ? 'another fighter' : p.by}` : 'Taken by the Gloom') : '';
     const rows = [['Kills', p.kills], ['Damage dealt', p.damage], ['Survival', clock(p.seconds)], ['Weapon', esc(p.weapon)], ['Crucible Marks', `${coin}+${p.marks}`]];
-    card.innerHTML = `<div class="cru-page" role="dialog" aria-modal="true" aria-label="Match summary">
-      <img class="seal" src="${SEAL}" alt=""><div class="over">CHRONICLE OF THE ASHEN CRUCIBLE</div>
-      <h2><small>${headline}</small>Rank #${p.rank}</h2>
-      <div class="of">of ${p.total} who crossed${fell ? ` • ${esc(fell)}` : ''}</div>
-      ${rows.map(([k, v]) => `<div class="row"><span>${k}</span><i class="dots"></i><b>${v}</b></div>`).join('')}
-      <button class="cru-btn on">Back to camp</button></div>`;
-    card.querySelector('button').onclick = () => card.classList.remove('open');
-    card.classList.add('open');
+    showResult(card, {
+      seal: SEAL, over: 'Chronicle of the Ashen Crucible', headline, title: `Rank #${p.rank}`,
+      of: `of ${p.total} who crossed${fell ? ` • ${esc(fell)}` : ''}`, rows,
+    });
   }
 
   return {
