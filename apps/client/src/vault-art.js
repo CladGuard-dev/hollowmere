@@ -1,4 +1,15 @@
 // The Drowned Vault's own shapes: its wet stone, what lies in it, the sluice wheel, the way up and the way down.
+const svg = (body) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${body}</svg>`)}`;
+const cloak = (cloth, edge, mark) => svg(`<path d="M24 8q8-5 16 0l5 8 9 38-7-3-3 8-6-6-6 8-6-8-6 6-3-8-7 3 9-38z" fill="${cloth}" stroke="${edge}" stroke-width="2.5"/><path d="M32 24v18M25 30h14" stroke="${mark}" stroke-width="3"/>`);
+/** A Salt Mark: a sea-green coin stamped with a stair going down. */
+export const SALT_MARK = svg('<circle cx="32" cy="32" r="28" fill="#1c5248" stroke="#8fd8c0" stroke-width="4"/><path d="M16 22h10v8h10v8h10v10" fill="none" stroke="#d8fff0" stroke-width="5"/>');
+export const VAULT_SEAL = svg('<circle cx="32" cy="32" r="29" fill="#0e2e2a" stroke="#2e6a5a" stroke-width="3"/><path d="M14 44V26q18-22 36 0v18" fill="none" stroke="#c8b890" stroke-width="4"/><path d="M8 40q6-6 12 0t12 0t12 0t12 0M10 50q6-6 11 0t11 0t11 0t11 0" fill="none" stroke="#5fd8b4" stroke-width="3.5"/>');
+export const WARE_ART = {
+  drowned_shroud: cloak('#122420', '#2e5a44', '#8ac8a8'),
+  sunken_mantle: cloak('#0e1c30', '#8a6a24', '#c8a23c'),
+  drowners_lantern: svg('<path d="M32 6v10" stroke="#8a8a80" stroke-width="3"/><path d="M20 18h24l-4-4H24zM22 48h20l3 6H19z" fill="#24403a" stroke="#8a8a80"/><path d="M23 18v30M41 18v30" stroke="#8a8a80" stroke-width="3"/><path d="M32 22q11 14 0 24q-11-10 0-24z" fill="#3ad8b0"/>'),
+};
+
 export function createVaultArt(THREE) {
   const col = (c) => new THREE.Color(c).convertSRGBToLinear();
   const solid = (c, rough = 0.85, metal = 0) => new THREE.MeshStandardMaterial({ color: col(c), roughness: rough, metalness: metal });

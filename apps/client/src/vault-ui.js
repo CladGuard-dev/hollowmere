@@ -2,9 +2,10 @@
  * The Drowned Vault on screen: the tomb as it is laid this time, the water standing in every hall, what lies
  * about, and the counters worn below. The server decides everything; this only shows what it says and asks.
  */
-import { VAULT_BREATH_S, VAULT_FINDS, VAULT_LOAD, VAULT_SECONDS, waterDepth, wading } from '@hollowmere/shared';
-import { DROWNED_COLS, DROWNED_H, DROWNED_HALL, DROWNED_ROWS, DROWNED_W, hallAt, planDrowned, rowOf, stairAt, tombX, DROWNED } from '@hollowmere/world';
-import { createVaultArt } from './vault-art.js';
+import { VAULT_BREATH_S, VAULT_FINDS, VAULT_LOAD, VAULT_NPC, VAULT_PARTY, VAULT_SHOP, waterDepth, wading } from '@hollowmere/shared';
+import { DROWNED, DROWNED_COLS, DROWNED_H, DROWNED_HALL, DROWNED_ROWS, DROWNED_W, hallAt, planDrowned, rowOf, stairAt, tombX } from '@hollowmere/world';
+import { showCamp, showResult, veil } from './minigame-ui.js';
+import { SALT_MARK, VAULT_SEAL, WARE_ART, createVaultArt } from './vault-art.js';
 
 const CSS = `
 body.vlt #orbs,body.vlt #track,body.vlt #dwbadge,body.vlt #exposure,body.vlt #wardbadge,body.vlt #emoteslots,body.vlt #emotebtn,body.vlt #side{display:none!important}
@@ -38,7 +39,7 @@ const clock = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s 
 const WORDS = { dry: 'Dry footing', ankle: 'Ankle deep', knee: 'Knee deep: no running', waist: 'Waist deep: wading', chest: 'Chest deep: barely moving', under: 'OVER YOUR HEAD' };
 const cheb = (ax, ay, bx, by) => Math.max(Math.abs(ax - bx), Math.abs(ay - by));
 
-export function createVaultUI({ THREE, scene, net, view, groundY, me, width, block, walkTo, onEnter, onLeave }) {
+export function createVaultUI({ THREE, scene, net, view, esc, groundY, me, width, block, walkTo, onEnter, onLeave }) {
   const make = (parent, tag, id, cls = '') => {
     const el = document.createElement(tag);
     if (id) el.id = id;
@@ -56,7 +57,8 @@ export function createVaultUI({ THREE, scene, net, view, groundY, me, width, blo
   const note = make(view, 'div', 'vlt-note');
   const quit = make(view, 'button', 'vlt-quit', 'cru-btn red');
   quit.textContent = 'Give up';
-  const sure = make(document.body, 'div', 'vlt-sure', 'cru-veil');
+  const camp = veil('vlt-camp'), card = veil('vlt-end'), sure = veil('vlt-sure');
+  let campState = null;
   sure.innerHTML = `<div class="cru-card cru-wood" role="alertdialog" aria-modal="true"><h2>Give up the descent?</h2>
     <p>You are hauled out with your own things. Everything you found stays below.</p>
     <div class="cru-btns"><button class="cru-btn" data-no>Stay down</button><button class="cru-btn red" data-yes>Give up</button></div></div>`;
@@ -196,6 +198,34 @@ export function createVaultUI({ THREE, scene, net, view, groundY, me, width, blo
     else walkTo(s.x, s.y - 1);
   });
 
+  /* ----- the Sexton's panel and the page written after ----- */
+  function drawCamp() {
+    const c = campState;
+    if (!c) return;
+    const row = (s) => {
+      const owned = c.owned.includes(s.id);
+      return { icon: WARE_ART[s.id], name: s.name, line: s.line, button: { label: owned ? 'Replace' : `<img class="cru-coin" src="${SALT_MARK}" alt="Salt Marks">${s.marks}`, off: !owned && c.marks < s.marks, press: () => net.vault('buy', { arg: s.id }) } };
+    };
+    const who = c.party.length ? `Going down: <b>${c.party.map(esc).join(', ')}</b>${c.free ? ` in ${c.countdown}s` : '. Every tomb is taken; you are next'}.` : `Go alone, or wait ${''}for up to ${VAULT_PARTY - 1} friends to join you.`;
+    showCamp(camp, {
+      name: 'The Drowned Vault', sub: [`${esc(VAULT_NPC.name)}, ${esc(VAULT_NPC.title)}`],
+      say: 'The sea has the old kings now, and their silver. Take what you can carry. Be on the stair before the water finds the roof.',
+      note: who, under: 'Your pack, gear, bank and coin are never at risk. What you find counts only if you climb out.',
+      buttons: c.queued ? [{ label: 'Stay above', press: () => net.vault('leave') }, { label: 'Go down now', on: true, press: () => net.vault('go') }] : [{ label: 'Go down', on: true, press: () => net.vault('join') }],
+      purse: { icon: SALT_MARK, text: `${c.marks} Salt Marks` },
+      sections: [{ title: "The Sexton's wares (looks only)", rows: VAULT_SHOP.map(row) }],
+    });
+  }
+  function showEnd(p) {
+    const found = p.found.length ? p.found.map(esc).join(', ') : 'Nothing';
+    showResult(card, {
+      seal: VAULT_SEAL, over: 'Chronicle of the Drowned Vault', headline: p.how === 'escaped' ? 'YOU CLIMBED OUT' : p.how === 'drowned' ? 'DROWNED' : 'GAVE UP',
+      title: `${p.marks} Salt Marks`, of: p.how === 'escaped' ? 'brought up into the daylight' : 'what you carried stays below',
+      rows: [[p.how === 'escaped' ? 'Brought up' : 'Lost', found], ['Halls deep', `${p.deepest} of ${DROWNED_ROWS - 1}`], ['Time below', clock(p.seconds)]],
+      button: 'Back to the door',
+    });
+  }
+
   function leave() {
     if (!state && !map) return;
     state = null;
@@ -214,11 +244,20 @@ export function createVaultUI({ THREE, scene, net, view, groundY, me, width, blo
     get map() { return map; },
     /** True if the packet was the Vault's alone. */
     packet(p) {
+      if (p.t === 'vltcamp') {
+        campState = p;
+        if (p.open) camp.classList.add('open');
+        if (camp.classList.contains('open')) drawCamp();
+        return true;
+      }
+      if (p.t === 'vltend') return showEnd(p), true;
       if (p.t === 'vlt') {
         if (!p.on) return leave(), true;
         const first = !state;
         state = p;
         if (first) {
+          camp.classList.remove('open');
+          card.classList.remove('open');
           document.body.classList.add('vlt');
           shown = p.level;
           onEnter();
@@ -237,6 +276,28 @@ export function createVaultUI({ THREE, scene, net, view, groundY, me, width, blo
       }
       return false;
     },
+    talk() {
+      net.vault('open');
+      camp.classList.add('open');
+      drawCamp();
+    },
+    /** A press on one of the Vault's standing things. */
+    use(o) {
+      if (!state || !map) return this.talk();
+      if (o.k !== 'stair') return;
+      const s = stairAt(map.tomb), p = me();
+      if (cheb(p.x, p.y, s.x, s.y) <= 1) net.vault('climb');
+      else walkTo(s.x, s.y - 1);
+    },
+    label(o) {
+      return { stair: 'Climb out', mouth: 'Look into the Drowned Vault', rubble: 'Fallen stone' }[o.k] || 'Examine';
+    },
+    /** Where the little map's pointer leads while below. */
+    aim() {
+      if (!map) return null;
+      const s = stairAt(map.tomb);
+      return [s.x, s.y, '#8ff0cc'];
+    },
     /** Builds the Vault's standing things (object type 'vault') into the group `g`. */
     thing(o, g) {
       if (o.k === 'stair') art.stair(g);
@@ -245,8 +306,11 @@ export function createVaultUI({ THREE, scene, net, view, groundY, me, width, blo
     /** A press on a tile while below. True if something of ours was there. */
     tap(tile) {
       if (!map) return false;
-      for (const [n, f] of finds) if (f.tile === tile) return net.vault('loot', { n }), true;
-      if (tile === map.wheel) return net.vault('wheel'), true;
+      // what stands above the floor is often pressed a square behind itself
+      const x = tile % width, y = Math.floor(tile / width), off = (t) => cheb(t % width, Math.floor(t / width), x, y);
+      const [best] = [...finds].filter(([, f]) => off(f.tile) <= 1).sort((a, b) => off(a[1].tile) - off(b[1].tile));
+      if (off(map.wheel) === 0 || (!best && off(map.wheel) <= 1)) return net.vault('wheel'), true;
+      if (best) return net.vault('loot', { n: best[0] }), true;
       return false;
     },
     /** Each frame. */
@@ -269,6 +333,9 @@ export function createVaultUI({ THREE, scene, net, view, groundY, me, width, blo
     },
     reset() {
       leave();
+      camp.classList.remove('open');
+      card.classList.remove('open');
+      campState = null;
     },
   };
 }

@@ -6,7 +6,8 @@
 export const DROWNED_NAME = 'The Drowned Vault';
 /** Halls across and deep, the floor along one side of a hall, and tombs side by side. */
 export const DROWNED_COLS = 3, DROWNED_ROWS = 5, DROWNED_HALL = 7, DROWNED_TOMBS = 4;
-const PITCH = DROWNED_HALL + 1, GAP = 4;
+const PITCH = DROWNED_HALL + 1, GAP = 24;
+// (the gap is the view distance, so that one party never sees another)
 export const DROWNED_W = DROWNED_COLS * PITCH + 1, DROWNED_H = DROWNED_ROWS * PITCH + 1;
 export const DROWNED = { x0: 8, y0: 820, w: DROWNED_TOMBS * (DROWNED_W + GAP) - GAP, h: DROWNED_H } as const;
 
