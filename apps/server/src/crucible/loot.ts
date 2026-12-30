@@ -47,6 +47,7 @@ export function lootTables(game: GameData, rand: () => number) {
     const slot = i.equip?.slot;
     if (!slot || slot === 'weapon' || i.tradeable === false || !i.look) continue;
     if (!['metal', 'hide', 'fabric', 'misc'].includes(i.look.family)) continue;
+    if (slot === 'offhand' && 'effect' in i && i.effect) continue; // a gathering tool is no arena find
     armourBySlot.set(slot, [...(armourBySlot.get(slot) ?? []), { key: i.key, tier: i.look.tier }]);
   }
   const weapon = (key: string, kind: ArenaKind): Loot => ({ t: 'weapon', w: { key, kind, tier: tierOf(key), ammo: KINDS[kind].ammo ?? null } });

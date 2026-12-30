@@ -7,15 +7,15 @@ import mapUrl from '@hollowmere/world/map.png?url';
 import data from './map-data.json';
 import { $, esc } from './api.js';
 
-type Kind = 'places' | 'woodcutting' | 'mining' | 'fishing' | 'crafting' | 'draughtcraft' | 'monsters' | 'boss' | 'shrines' | 'hall' | 'court';
+type Kind = 'places' | 'woodcutting' | 'mining' | 'fishing' | 'crafting' | 'draughtcraft' | 'monsters' | 'boss' | 'shrines' | 'hall' | 'court' | 'minigames';
 interface Marker { id: string; kind: Kind; x: number; y: number; name: string; short: string; level?: number; colour: string; card: () => string }
 
 const KINDS: [Kind, string, string][] = [
   ['places', 'Places', '#e8b04a'], ['woodcutting', 'Trees', '#6f9a44'], ['mining', 'Rocks', '#a69a8c'], ['fishing', 'Fishing', '#4f9ec0'], ['crafting', 'Flax', '#b07a5a'], ['draughtcraft', 'Herbs', '#b8c85a'],
-  ['monsters', 'Monsters', '#a8382a'], ['boss', 'Boss', '#ff7a2a'], ['shrines', 'Shrines', '#9a7ae0'], ['hall', 'Revel Hall', '#d8564a'], ['court', 'Starting yard', '#8fd0a0'],
+  ['monsters', 'Monsters', '#a8382a'], ['boss', 'Boss', '#ff7a2a'], ['shrines', 'Shrines', '#9a7ae0'], ['hall', 'Revel Hall', '#d8564a'], ['court', 'Starting yard', '#8fd0a0'], ['minigames', 'Minigames', '#ff6a3a'],
 ];
 const colourOf = Object.fromEntries(KINDS.map(([k, , c]) => [k, c])) as Record<Kind, string>;
-const shown = new Set<Kind>(['places', 'boss', 'shrines', 'hall', 'court']);
+const shown = new Set<Kind>(['places', 'boss', 'shrines', 'hall', 'court', 'minigames']);
 const SKILL_NAME: Record<string, string> = { woodcutting: 'Woodcutting', mining: 'Mining', fishing: 'Fishing', crafting: 'Flax (Crafting)', draughtcraft: 'Draughtcraft' };
 const HAS: Record<string, string> = { bank: 'bank', exchange: 'the Exchange', trader: 'trader', furnace: 'furnace', anvil: 'anvil', range: 'cooking range', inn: 'inn', loom: 'loom', altar: 'arcane altar', patch: 'farm patches' };
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -46,6 +46,7 @@ for (const m of data.monsters) m.spots.forEach((s, i) => markers.push({
 for (const s of data.shrines) markers.push({ id: `shrine:${s.element}`, kind: 'shrines', x: s.x, y: s.y, name: `${cap(s.element)} shrine`, short: `${cap(s.element)} shrine`, colour: colourOf.shrines, card: () => `<h3>${cap(esc(s.element))} shrine</h3><p class="dim">Near ${esc(s.near)}</p><p>Bring a blank orb here to charge it with ${esc(s.element)}, or split raw aether into its shards.</p>` });
 markers.push({ id: 'hall', kind: 'hall', x: data.hall.x, y: data.hall.y, name: 'The Revel Hall', short: 'Revel Hall', colour: colourOf.hall, card: () => `<h3>The Revel Hall</h3><p class="dim">South east of ${esc(data.hall.near)}</p><p>Give to the chest, pull the lever and burst the balloons. <a href="/wiki#guide-revel">How it works</a>.</p>` });
 markers.push({ id: 'court', kind: 'court', x: data.court.x, y: data.court.y, name: data.court.name, short: data.court.name, colour: colourOf.court, card: () => `<h3>${esc(data.court.name)}</h3><p class="dim">South of ${esc(data.court.near)}</p><p>The walled yard where new players start. <a href="/wiki#guide-first">First steps</a>.</p>` });
+for (const m of data.minigames) markers.push({ id: 'minigame:crucible', kind: 'minigames', x: m.x, y: m.y, name: m.name, short: m.name, colour: colourOf.minigames, card: () => `<h3>${esc(m.name)}</h3><p class="dim">Minigame · by ${esc(m.near)}</p><p>Marshal Cael rows fighters to an island where one walks out. Your own things are never at risk. <a href="/wiki#guide-crucible">How it works</a></p>` });
 const byId = new Map(markers.map((m) => [m.id, m]));
 
 /* ---------------------------------------------------------------- drawing ---------------------------------------------------------------- */
@@ -77,6 +78,7 @@ const GLYPH: Partial<Record<Kind, Path2D>> = {
   shrines: new Path2D('M12 3l6 9-6 9-6-9z'),
   hall: new Path2D('M3 9l4 4 5-8 5 8 4-4-2 11H5z'),
   court: new Path2D('M4 21V6h3v3h3V6h4v3h3V6h3v15h-6v-6h-4v6z'),
+  minigames: new Path2D('M5 3l9 11 2-2 3 3-2 2 2 3-2 2-3-2-2 2-3-3 2-2L2 5V3zM19 3h-3l-4 5 3 3 4-5z'),
 };
 // taken: what a name may not cover. small: other markers, which place names may sit over but lesser names may not.
 let taken: number[][] = [], small: number[][] = [];
@@ -201,7 +203,7 @@ function draw() {
     if (m === selected) continue;
     const k = rank(m);
     if (k < 3) name(m, (k === 0 ? 17 : k === 1 ? 14.5 : 12.5) * (narrow ? 0.76 : 1) * clamp(zoom ** 0.2, 1, 1.25), k === 2 ? '#eee2c2' : '#ffe6ac');
-    else if (zoom >= 2.2 || m.kind === 'boss') name(m, narrow ? 10 : 12, m.kind === 'boss' ? '#ffb27a' : '#f0e2c4');
+    else if (zoom >= 2.2 || m.kind === 'boss' || m.kind === 'minigames') name(m, narrow ? 10 : 12, m.kind === 'boss' ? '#ffb27a' : '#f0e2c4');
   }
 }
 
@@ -313,6 +315,7 @@ const lives = (m: (typeof data.monsters)[number]) => ('under' in m ? `Sanctum, b
 $('side').innerHTML = `<section class="places"><h2>Cities, towns and villages</h2><ul>${places.map((p) => item(`place:${p.name}`, p.type === 'village' ? '#d8c8a0' : '#e8b04a', p.name, `${p.capital ? 'Capital city' : cap(p.type)}${p.has.includes('bank') ? ', bank' : ''}`, '')).join('')}</ul></section>
 <section><h2>Where to train</h2>${data.gather.map((s, i) => `<details${i ? '' : ' open'}><summary>${esc(SKILL_NAME[s.skill] ?? s.skill)}</summary><ul>${s.nodes.map((n) => item(`${n.key}:0`, colourOf[s.skill as Kind], n.product, n.deep ? depth(n.deep) : `Near ${n.spots.map((p) => p.near).join(' or ')}`, `Lvl ${n.level}`)).join('')}</ul></details>`).join('')}</section>
 <section><h2>New players</h2><ul>${item('court', colourOf.court, data.court.name, `South of ${data.court.near}, new players start here`, '')}</ul></section>
+<section><h2>Minigames</h2><ul>${data.minigames.map((m) => item('minigame:crucible', colourOf.minigames, m.name, `By ${m.near}, a last-one-standing fight`, '')).join('')}</ul></section>
 <section><h2>Gatherings</h2><ul>${item('hall', colourOf.hall, 'The Revel Hall', `South east of ${data.hall.near}`, '')}</ul></section>
 <section><h2>Bosses</h2><ul>${bosses.map((m) => item(`${m.key}:0`, colourOf.boss, m.name, lives(m), `Lvl ${m.level}`)).join('')}</ul></section>
 <section><h2>Monsters</h2><ul>${beasts.map((m) => item(`${m.key}:0`, colourOf.monsters, m.name, lives(m), `Lvl ${m.level}`)).join('')}</ul></section>`;
