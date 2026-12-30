@@ -536,3 +536,4 @@ export function deepwildLevel(world: World, x: number, y: number) {
 }
 export * from './fair.js';
 export * from './lairs.js';
+export * from './pvp.js';

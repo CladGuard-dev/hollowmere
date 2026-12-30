@@ -266,7 +266,7 @@ export function makeSkillGuide(host) {
     if (a.have) lines.push(['Stock', a.have]);
     if (at) lines.push(['Location', whereWords(world, st.pos, at)]);
     el.innerHTML = `<div class="sg-recgrid"><dl>${lines.map(([k, v]) => `<div><dt>${k}:</dt> <dd>${esc(v)}</dd></div>`).join('')}</dl>${at ? `<button type="button" class="sg-map" data-map='${esc(JSON.stringify([at.x, at.y, a.title]))}' aria-label="Show ${esc(a.title)} on the world map"><canvas width="264" height="216"></canvas><span>Map</span></button>` : ''}</div>
-      ${at?.deep ? '<p class="sg-warn">⚠ This is in the Deepwild, where other players can attack you and you drop your pack if you fall.</p>' : ''}
+      ${at?.deep ? '<p class="sg-warn">⚠ This is in the Deepwild, where other players can attack you and a fall can cost you your pack, and your worn gear if a player beats you.</p>' : ''}
       ${(a.notes ?? []).map((n) => `<p class="sg-dim">${esc(n)}</p>`).join('')}`;
     if (at) drawPatch(el.querySelector('canvas'), world, at, st.pos, 4);
   }

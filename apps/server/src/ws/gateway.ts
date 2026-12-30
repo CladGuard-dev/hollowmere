@@ -130,6 +130,7 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
         if (!open()) return;
         if (closing) return restarting();
         const p = engine.join(id, ch.name, ch.x, ch.y, ch.energy, send);
+        p.ipMark = gameplay.pvp.markOf(ip);
         p.staff = staffRole(now.role); // before the next tick, so whoever sees them arrive sees the badge
         playerId = id;
         characterId = ch.characterId;

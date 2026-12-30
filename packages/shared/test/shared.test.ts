@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { badgeHTML, imitatesStaff, isReservedName, xpForLevel, levelForXp, addXp, MAX_LEVEL, XP_CAP, parseClientPacket, PROTOCOL_VERSION, ServerPacket, deepwildCanFight, deepwildRange, MAX_COMBAT_LEVEL, MIN_COMBAT_LEVEL } from '../src/index.js';
+import { badgeHTML, imitatesStaff, isReservedName, xpForLevel, levelForXp, addXp, MAX_LEVEL, XP_CAP, parseClientPacket, PROTOCOL_VERSION, ServerPacket, deepwildCanFight, depthTier, deepwildRange, MAX_COMBAT_LEVEL, MIN_COMBAT_LEVEL } from '../src/index.js';
 
 describe('xp curve', () => {
   it('starts at zero and is strictly increasing', () => {
@@ -45,16 +45,14 @@ describe('the Deepwild fighting rule', () => {
     expect(deepwildCanFight(43, 0, 43, 5)).toBe(false);
     expect(deepwildCanFight(43, 5, 43, 0)).toBe(false);
   });
-  it('widens one level for each level of depth', () => {
-    expect(deepwildRange(43, 1)).toEqual({ min: 42, max: 44 });
-    expect(deepwildRange(43, 12)).toEqual({ min: 31, max: 55 });
-  });
-  it('stays within the levels a character can have', () => {
-    expect(deepwildRange(MIN_COMBAT_LEVEL, 45)).toEqual({ min: MIN_COMBAT_LEVEL, max: 48 });
-    expect(deepwildRange(MAX_COMBAT_LEVEL, 45)).toEqual({ min: 68, max: MAX_COMBAT_LEVEL });
+  it('widens by depth tier: 5, 10, 18, 30, then open', () => {
+    expect([1, 7, 15, 25, 37].map(depthTier)).toEqual([1, 2, 3, 4, 5]);
+    expect(deepwildRange(43, 1)).toEqual({ min: 38, max: 48 });
+    expect(deepwildRange(43, 12)).toEqual({ min: 33, max: 53 });
+    expect(deepwildRange(43, 37)).toEqual({ min: MIN_COMBAT_LEVEL, max: MAX_COMBAT_LEVEL });
   });
   it('lets the shallower of the two decide', () => {
-    expect(deepwildCanFight(40, 20, 50, 10)).toBe(true);
+    expect(deepwildCanFight(40, 20, 58, 20)).toBe(true);
     expect(deepwildCanFight(40, 20, 51, 10)).toBe(false);
     expect(deepwildCanFight(51, 10, 40, 20)).toBe(false);
   });

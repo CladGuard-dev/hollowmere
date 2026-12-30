@@ -12,11 +12,12 @@ import {
 } from '@hollowmere/shared';
 import type { GameData } from '@hollowmere/game-data';
 import { deepwildLevel } from '@hollowmere/world';
+import { depthTier } from '@hollowmere/shared';
 import * as L from '../items/logic.js';
 import type { ItemService } from '../items/service.js';
 import type { AttackProfile, Monster } from './combat.js';
 import type { GameEngine, PlayerState } from './engine.js';
-import { TELEPORT_COMBAT_TICKS, TELEPORT_MAX_LEVEL, type Gameplay, type PlayerData } from './gameplay.js';
+import { TELEPORT_COMBAT_TICKS, type Gameplay, type PlayerData } from './gameplay.js';
 import { createMemoryMagic, freshMagic, type MagicRow, type MagicStore } from './magicStore.js';
 
 export type MagicPacket = Extract<ClientPacket, { t: 'magic' }>;
@@ -403,8 +404,7 @@ export class Magic {
   }
 
   private teleportBlocked(p: PlayerState, d: PlayerData) {
-    const depth = deepwildLevel(this.engine.world, p.x, p.y);
-    if (depth > TELEPORT_MAX_LEVEL) return `The Deepwild's grip is too strong at level ${depth}.`;
+    if (depthTier(deepwildLevel(this.engine.world, p.x, p.y)) >= 3) return 'The Deepwild\'s grip is too strong here. Head south to the Scrubland.';
     if (this.engine.tick - d.pvpAt < TELEPORT_COMBAT_TICKS) return "You can't leave while someone is attacking you.";
     return null;
   }

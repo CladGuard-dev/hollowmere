@@ -75,7 +75,7 @@ export class Arena {
     } else if (Math.floor(now / 5) > Math.floor(had / 5)) this.gp.say(p, `Sanctum tally: ${now} of ${ARENA.tally}.`, 'good');
   }
 
-  private championDef(base: Npc): Npc {
+  championDef(base: Npc): Npc {
     return {
       ...base, key: `champion_${base.key}`, name: `${FACTION[base.key]} Champion`, combatLevel: Math.ceil(base.combatLevel * 1.3), hitpoints: base.hitpoints * 3,
       attack: Math.round(base.attack * 1.2), defence: Math.round(base.defence * 1.2), maxHit: base.maxHit + 3, aggressive: true,
@@ -103,15 +103,22 @@ export class Arena {
     if (!ARENA.masters.includes(master) || !masterOf(master) || this.rand() >= ARENA.mutant) return false;
     const base = this.game.npcs.find((n) => n.key === kind);
     if (!base || base.slam || base.quest) return false;
-    const how = this.rand() < 0.5 ? 'ward' : 'channel';
-    const m = this.combat.place({
-      ...base, key: `mutant_${kind}`, name: `Mutated ${base.name.toLowerCase()}`, combatLevel: Math.ceil(base.combatLevel * 1.2), hitpoints: Math.round(base.hitpoints * 2.5),
-      maxHit: base.maxHit + 1, aggressive: false,
-    }, x, y, 300);
+    const m = this.raise(base, x, y, 300);
     if (!m) return false;
-    this.mutants.set(m.id, { m, kind: how, next: this.engine.tick + (how === 'ward' ? 1 : ARENA.channelEvery / 2), turn: 0 });
+    const how = this.mutants.get(m.id)!.kind;
     this.gp.say(p, how === 'ward' ? `A ${m.def.name.toLowerCase()} rises. Its ward shifts: change weapons with it.` : `A ${m.def.name.toLowerCase()} rises. Break its channel, or get clear of it.`, 'level');
     return true;
+  }
+
+  /** A mutated creature of this kind, warded or channelling. Used by contracts and the Deepwild's bounty elites. */
+  raise(base: Npc, x: number, y: number, ticks: number, aggressive = false): Monster | null {
+    const how = this.rand() < 0.5 ? 'ward' : 'channel';
+    const m = this.combat.place({
+      ...base, key: `mutant_${base.key}`, name: `Mutated ${base.name.toLowerCase()}`, combatLevel: Math.ceil(base.combatLevel * 1.2), hitpoints: Math.round(base.hitpoints * 2.5),
+      maxHit: base.maxHit + 1, aggressive,
+    }, x, y, ticks);
+    if (m) this.mutants.set(m.id, { m, kind: how, next: this.engine.tick + (how === 'ward' ? 1 : ARENA.channelEvery / 2), turn: 0 });
+    return m;
   }
 
   private around(m: Monster, far: number) {

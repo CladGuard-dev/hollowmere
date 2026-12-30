@@ -1,5 +1,5 @@
 import { WORLD_VERSION, worldHash } from '@hollowmere/world';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import type { AddressInfo } from 'node:net';
 import { PROTOCOL_VERSION } from '@hollowmere/shared';
@@ -101,8 +101,8 @@ describe('a connection that has gone quiet', () => {
   it('is closed when nothing at all comes back, as from a phone that lost its signal', async () => {
     const c = await join({ autoPong: false });
     expect(await c.closed).toBe(1006);
-    await wait(100);
-    expect(short.engine.players.size).toBe(0);
+    // Leaving saves the character first, which takes longer on a busy machine than on a quiet one.
+    await vi.waitFor(() => expect(short.engine.players.size).toBe(0), { timeout: 4000 });
   });
   it('is kept while answers still arrive, however late', async () => {
     const c = await join({ autoPong: false });

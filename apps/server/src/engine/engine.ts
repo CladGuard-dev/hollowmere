@@ -20,6 +20,11 @@ export interface PlayerState {
   run: boolean;
   path: number[];
   visible: Set<number>;
+  /** Held fast, or slowed to a walk, until this tick: another player's doing in the Deepwild (engine/pvp.ts). */
+  rootUntil?: number;
+  slowUntil?: number;
+  /** A one-way mark of the connection's address, kept only in memory, so that alts cannot farm each other. */
+  ipMark?: string;
   /** Running costs half as much until this tick (a tireless draught). */
   easeUntil?: number;
   /** What running costs them, as a share of the usual (jewellery). */
@@ -207,13 +212,15 @@ export class GameEngine {
     for (const p of this.players.values()) {
       const pace = p.path.length ? this.hooks?.mountPace?.(p) ?? null : null;
       // A mount carries its rider without touching their run energy.
-      const running = !pace && p.run && p.energy > 0 && p.path.length > 1;
+      const slowed = (p.slowUntil ?? 0) > this.tick;
+      const running = !pace && !slowed && p.run && p.energy > 0 && p.path.length > 1;
       let steps = running ? RUN_TILES_PER_TICK : WALK_TILES_PER_TICK;
       if (pace) {
         const due = (p.stride ?? 0) + pace.tiles;
         steps = Math.floor(due + 1e-9);
         p.stride = due - steps;
       }
+      if ((p.rootUntil ?? 0) > this.tick) steps = 0;
       let went = 0;
       for (let i = 0; i < steps && p.path.length; i++) {
         const next = p.path[0]!;

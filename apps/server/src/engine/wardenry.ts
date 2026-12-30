@@ -64,13 +64,13 @@ export class Wardenry {
   visor(id: number, d: PlayerData, creature: string) {
     const c = this.mine.get(id)?.row.contract;
     if (!c || !d.inv.equipment.some((s) => s?.item === 'wardens_visor')) return 1;
-    return targetOf(c.master, c.key)?.kinds.includes(creature.replace(/^elder_/, '')) ? VISOR : 1;
+    return targetOf(c.master, c.key)?.kinds.includes(creature.replace(/^(elder|patrol)_/, '')) ? VISOR : 1;
   }
 
   /** Whether this creature is the one on this player's warrant. */
   onWarrant(id: number, creature: string) {
     const c = this.mine.get(id)?.row.contract;
-    return !!c && !!targetOf(c.master, c.key)?.kinds.includes(creature.replace(/^elder_/, ''));
+    return !!c && !!targetOf(c.master, c.key)?.kinds.includes(creature.replace(/^(elder|patrol)_/, ''));
   }
 
   handle(p: PlayerState, d: PlayerData, pk: WardenPacket) {
@@ -246,7 +246,8 @@ export class Wardenry {
     const c = mine?.row.contract;
     if (!mine || !c) return;
     const elder = m.def.key.startsWith('elder_'), mutant = m.def.key.startsWith('mutant_');
-    const kind = elder ? m.def.key.slice(6) : mutant ? m.def.key.slice(7) : m.def.key;
+    const patrol = m.def.key.startsWith('patrol_');
+    const kind = elder ? m.def.key.slice(6) : mutant || patrol ? m.def.key.slice(7) : m.def.key;
     const t = targetOf(c.master, c.key);
     if (!t?.kinds.includes(kind)) return;
     const at = { x: m.x, y: m.y };
@@ -256,9 +257,9 @@ export class Wardenry {
     if (mutant) {
       mine.row.marks += Math.ceil(masterOf(c.master)!.marks / 2);
       if (this.rand() < 0.25) this.gp.spawnGround('sigil_blank', 1, at.x, at.y, p.id);
-    } else if (!elder && this.gp.arena.mutate(p, kind, c.master, at.x, at.y)) {
+    } else if (!elder && !patrol && this.gp.arena.mutate(p, kind, c.master, at.x, at.y)) {
       // one surprise at a time
-    } else if (!elder && !WARDEN_BOSSES.includes(kind) && kind !== 'stone_warden' && this.rand() < 1 / odds && this.gp.combat.spawnElder(kind, at.x, at.y)) this.gp.say(p, `Something older answers the noise. An Elder ${this.game.npcs.find((n) => n.key === kind)!.name.toLowerCase()} has come.`, 'level');
+    } else if (!elder && !patrol && !WARDEN_BOSSES.includes(kind) && kind !== 'stone_warden' && this.rand() < 1 / odds && this.gp.combat.spawnElder(kind, at.x, at.y)) this.gp.say(p, `Something older answers the noise. An Elder ${this.game.npcs.find((n) => n.key === kind)!.name.toLowerCase()} has come.`, 'level');
     if (elder) mine.row.marks += ELDER_MARKS;
     // Counted at once, so two kills in one tick cannot both be the last.
     c.left--;
@@ -284,6 +285,16 @@ export class Wardenry {
       this.send(p, d);
     }));
     this.gp.awardXp(p, d, 'wardenry', xp);
+  }
+
+  /** Marks earned outside a contract (a fight in the Deepwild). Only for those who carry a Bounty Ledger. */
+  async award(p: PlayerState, d: PlayerData, marks: number) {
+    const mine = this.mine.get(p.id);
+    if (!mine?.row.perks.includes('ledger')) return false;
+    mine.row.marks += marks;
+    await this.gp.queue(p, d, () => this.store.save(d.characterId, mine.row));
+    this.send(p, d);
+    return true;
   }
 
   /** What a contract kill leaves on top of the creature's own table. */

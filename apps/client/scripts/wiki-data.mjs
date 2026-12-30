@@ -8,7 +8,7 @@ import {
   JEWEL_USES, loadGameData, BREWS, CAPE, CAPE_TRIMMED, COURT_DEED, RENOWN_BY_TIER, MASTERS, CONTRACT_DROPS, MASTER_DROPS, SIGNATURE,
   WARDEN_BOSSES, UNLOCKS, unlockMap, bulkHandOver, SPECIES, RELIC_DROPS, crateKey, FINDS, WORK_SETS, EFFECT_TEXT, perkText, potionText } from '@hollowmere/game-data';
 import {
-  writOf, BALANCE, FAIR_STALL, FAIR_STEPS, MILESTONES, RENOWN_AT, teleportTable, showStat, TICK_MS, DEEPWILD_TELEPORT_MAX_LEVEL,
+  writOf, BALANCE, FAIR_STALL, FAIR_STEPS, MILESTONES, RENOWN_AT, teleportTable, showStat, TICK_MS, TIER_FROM,
 } from '@hollowmere/shared';
 import { loadWorld, deepwildLevel, World, courtyardOf } from '@hollowmere/world';
 import { mapData, guideHtml, esc, GUIDE, SECRET } from './site-data.mjs';
@@ -171,6 +171,7 @@ export function wikiData() {
   source('trophy_mantle', 'Warden Masters', `Claimed from any master at ${skillLink('wardenry')} 99`);
   for (const s of game.quests) for (const step of s.steps) for (const [k] of step.reward?.items ?? []) source(k, 'Quest rewards', link('quest-story', s.name));
   source('sanctum_key', 'Shattered Sanctum', `Sometimes left by the creatures of the ${link('guide-sanctum', 'Sanctum')}`);
+  source('spoil_key', 'The Deepwild', `Given to the victor when a player falls in the deeper ${link('guide-deepwild', 'Deepwild')}, holding what they dropped`);
   source('hearthstone', 'Inns', 'Bought with Favour from an innkeeper');
 
   const STAT = { accuracy: 'Accuracy', strength: 'Strength', defence: 'Defence', magicDefence: 'Magic defence', rangedAccuracy: 'Ranged accuracy', rangedStrength: 'Ranged strength', magicAccuracy: 'Magic accuracy', magicDamage: 'Magic damage' };
@@ -367,7 +368,7 @@ export function wikiData() {
     body: table(['Thing', 'Marks', 'How', 'What it does'], SIGNATURE.map((x) => [esc(x.name), x.cost ?? '', esc(x.how), esc(x.what)])) });
   add({ id: 'wyrdmere', title: 'Wyrdmere', cat: 'guide', group: 'Getting started',
     summary: `<b>Wyrdmere</b> is a free fantasy MMORPG played in the browser, on a phone or a computer. The Ember Hearths are failing and the wild is creeping south.`,
-    box: [['Skills', game.skills.length], ['Quests', game.deeds.length], ['Cities, towns and villages', map.places.length], ['Teleports end at', `Deepwild level ${DEEPWILD_TELEPORT_MAX_LEVEL}`]],
+    box: [['Skills', game.skills.length], ['Quests', game.deeds.length], ['Cities, towns and villages', map.places.length], ['Teleports end at', `Deepwild level ${TIER_FROM[4] - 1}`]],
     body: section('The story', `<p>The story begins with ${link('quest-story', game.quests[0].name)}.</p>`)
       + section('Places', ul(map.places.filter((p) => p.type === 'city').map((p) => placeLink(p.name))))
       + section('Learn to play', ul([link('guide-first', 'First steps'), link('guide-controls', 'Controls'), link('guide-combat', 'Fighting'), link('guide-trade', 'Banks and trading')])) });

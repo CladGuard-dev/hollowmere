@@ -260,6 +260,13 @@
       "when": 1799700300000,
       "tag": "0038_frozen",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1799700900000,
+      "tag": "0039_spoil_keys",
+      "breakpoints": true
     }
   ]
 }
