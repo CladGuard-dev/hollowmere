@@ -15,6 +15,19 @@ export class Hearth {
 
   lit(tile: number, characterId: number) {
     this.tenders.set(tile, new Set([characterId]));
+    this.blaze(tile);
+  }
+  /** How big a fire stands: one step for each who has fed it. */
+  private size(tile: number) {
+    return Math.min(HEARTH.most, this.tenders.get(tile)?.size ?? 1);
+  }
+  private blaze(tile: number) {
+    for (const p of this.engine.players.values()) p.send({ t: 'blaze', list: [[tile, this.size(tile)]] });
+  }
+  /** Tells a newcomer how big the fires already burning are. */
+  join(p: PlayerState) {
+    const list: [number, number][] = [...this.tenders.keys()].map((tile) => [tile, this.size(tile)]);
+    if (list.length) p.send({ t: 'blaze', list });
   }
   out(tile: number) {
     this.tenders.delete(tile);
@@ -85,6 +98,7 @@ export class Hearth {
       if (!this.gp.fires.has(tile)) return;
       this.gp.fires.set(tile, Math.min(this.engine.tick + HEARTH.longestTicks, Math.max(ends, this.gp.fires.get(tile)!) + HEARTH.logTicks));
       (this.tenders.get(tile) ?? this.tenders.set(tile, new Set()).get(tile)!).add(d.characterId);
+      this.blaze(tile);
       this.gp.say(p, 'You feed the fire. It burns on.', 'good');
     });
   }

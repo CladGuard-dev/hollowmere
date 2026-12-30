@@ -1,6 +1,6 @@
 /** Gathering at a hearth, and wear and repair on the strongest gear. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { loadGameData, WEAR, repairCost, wearLimit } from '@hollowmere/game-data';
+import { loadGameData, WEAR, WEAR_STEP, keyWithWear, repairCost, wearLimit } from '@hollowmere/game-data';
 import { HEARTH, RUN_ENERGY_MAX, xpForLevel, type ServerPacket } from '@hollowmere/shared';
 import { World } from '@hollowmere/world';
 import { createDb } from '../src/db/client.js';
@@ -15,6 +15,7 @@ import { createItemService } from '../src/items/service.js';
 import * as L from '../src/items/logic.js';
 
 const data = loadGameData();
+const STEP = Math.ceil((WEAR.swings * WEAR_STEP) / 100);
 const world = new World();
 const { db, close } = createDb(process.env.DATABASE_URL!);
 const items = createItemService(db, data);
@@ -112,28 +113,48 @@ describe('wear and repair', () => {
 
   it('works worse once worn out, never breaks, and is put right at an anvil for coins and metal', async () => {
     const who = await newcomer(anvil);
-    const key = 'voidalloy_longsword';
-    await who.give(key, 1);
-    who.d().counters.set(`wear:${key}`, WEAR.swings - 1);
-    await progress.addCounter(who.d().characterId, `wear:${key}`, WEAR.swings - 1);
-    expect(gp.wear.factor(who.d(), key)).toBe(1);
-    gp.wear.use(who.p, who.d(), key);
+    const kind = 'voidalloy_longsword', nearly = keyWithWear(kind, 95);
+    await who.give(nearly, 1);
+    who.d().counters.set(`wear:${kind}`, STEP - 1);
+    await progress.addCounter(who.d().characterId, `wear:${kind}`, STEP - 1);
+    expect(gp.wear.factor(who.d(), nearly)).toBe(1);
+    gp.wear.use(who.p, who.d(), nearly);
     await settle();
-    expect(gp.wear.factor(who.d(), key)).toBe(WEAR.worn);
+    const spent = keyWithWear(kind, 100);
+    expect(who.has(spent)).toBe(1);
+    expect(who.has(nearly)).toBe(0);
+    expect(gp.wear.factor(who.d(), spent)).toBe(WEAR.worn);
     expect(who.said(/worn out/)).toBe(true);
-    expect(who.has(key)).toBe(1);
+    expect((await progress.loadCounters(who.d().characterId)).get(`wear:${kind}`)).toBe(0);
 
-    await gp.wear.repair(who.p, who.d(), key);
+    await gp.wear.repair(who.p, who.d(), spent);
+    await settle();
     expect(who.said(/repair takes/)).toBe(true);
-    const cost = repairCost(data.itemMap.get(key)!, 1);
+    const cost = repairCost(data.itemMap.get(kind)!, 1);
     await who.give('coins', cost.coins);
     await who.give(cost.material, cost.qty);
-    await gp.wear.repair(who.p, who.d(), key);
+    await gp.wear.repair(who.p, who.d(), spent);
     await settle();
-    expect(gp.wear.factor(who.d(), key)).toBe(1);
+    expect(who.has(kind)).toBe(1);
+    expect(who.has(spent)).toBe(0);
     expect(who.has('coins')).toBe(0);
     expect(who.has(cost.material)).toBe(0);
-    expect((await progress.loadCounters(who.d().characterId)).get(`wear:${key}`)).toBe(0);
+  });
+
+  it('keeps each piece\'s own wear: a second one of the same kind is unworn, and only one of them moves on', async () => {
+    const who = await newcomer(open);
+    const kind = 'voidalloy_longsword', old = keyWithWear(kind, 40);
+    await who.give(old, 1);
+    await who.give(kind, 1);
+    who.d().counters.set(`wear:${kind}`, STEP - 1);
+    await progress.addCounter(who.d().characterId, `wear:${kind}`, STEP - 1);
+    gp.wear.use(who.p, who.d(), old);
+    await settle();
+    expect(who.has(keyWithWear(kind, 45))).toBe(1);
+    expect(who.has(kind)).toBe(1);
+    expect(data.itemMap.get(keyWithWear(kind, 45))!.name).toMatch(/45% worn/);
+    expect(data.itemMap.get('tin_dagger~w45')).toBeUndefined();
+    expect(data.itemMap.get(`${kind}~w7`)).toBeUndefined();
   });
 
   it('writes down what was worn as the player leaves', async () => {

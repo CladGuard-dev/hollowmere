@@ -35,5 +35,5 @@ Numbers: `HEARTH` in packages/shared/src/magic.ts and `WEAR` in packages/game-da
 - Each of the company (at most 4) adds 5% to health and Focus recovery. Anyone in it has a 3% chance to keep a batch's ingredients (not at relic forges or quest workplaces, nor for ingredients worth 1,000 or more).
 - `care tend` puts one log on a fire: 50 more ticks, 600 at most.
 - Wear: non-stacking tools of level 60+ and weapons requiring 60+. 5,000 swings or 3,000 gathers, then 0.85 on accuracy, max hit or gathering chance. Repair at an anvil for 5% of value in coins (200 to 8,000) and bars, logs or voidalloy, scaled by how worn it is, less the Renown fee discount.
-- Wear is kept per character and item kind (`wear:<item>` counters), so no migration was needed.
+- Wear is part of the item's own key (`sword~w35`, steps of 5%), like jewellery uses, so it moves with that piece and needs no migration. The character's `wear:<item>` counter only holds uses towards the next step. Worn pieces are refused wherever part-used jewellery is (brokers, listings, gilding).
 - Low Gilding pays 40% of base value and High Gilding 60%.

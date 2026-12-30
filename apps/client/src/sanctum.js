@@ -1,3 +1,4 @@
+import { unworn } from '@hollowmere/game-data';
 // The Shattered Sanctum as the player sees it: stone, molten rock and drop, the things standing in it,
 // its own air and light, the marked ground of a guardian's wind-up, and the special attack button of the Relicblades and whips.
 // Everything that happens is the server's (engine/sanctum.ts); this only shows it.
@@ -324,7 +325,7 @@ const SPECIALS = {
 };
 const BOW_NAMES = { gale_string_longbow: 'pinning', cinder_coil_crossbow: 'sunder', aether_vane_arbalest: 'lance' };
 /** The name of the special a weapon carries, by the weapon's key, for the combat tab's list. */
-export const specialName = (item) => SPECIALS[BOW_NAMES[item] ?? /^(\w+)_(relicblade|whip)$/.exec(item || '')?.[1]]?.[0];
+export const specialName = (key) => { const item = key && unworn(key); return SPECIALS[BOW_NAMES[item] ?? /^(\w+)_(relicblade|whip)$/.exec(item || '')?.[1]]?.[0]; };
 /** The button is made once and lives in the combat tab, which puts `el` back each time it draws. */
 export function makeSpecialButton({ onTap }) {
   const el = document.createElement('button');

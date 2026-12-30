@@ -31,7 +31,18 @@ export const JEWEL_USES: Record<string, JewelUses> = {
   voidalloy_sovereign_collar: dulls(100, 80, [['voidalloy_bar', 1], ['gale_shard', 20]]),
 };
 
-/** The plain item key, without any count. */
+/**
+ * Wear on a great weapon or tool (wear.ts) travels in the key the same way: `key~w35` is 35% worn, in steps of
+ * WEAR_STEP. Each piece keeps its own, through the pack, bank, trades and drops.
+ */
+export const WEAR_STEP = 5;
+/** How worn this very piece is, 0 to 100. */
+export const wornPct = (key: string) => { const m = /~w([1-9]\d*)$/.exec(key); return m ? Number(m[1]) : 0; };
+export const keyWithWear = (key: string, pct: number) => (pct > 0 ? `${baseKey(key)}~w${Math.min(100, pct)}` : baseKey(key));
+/** The key without a mark of wear; a count of uses stays. */
+export const unworn = (key: string) => (wornPct(key) ? baseKey(key) : key);
+
+/** The plain item key, without any count or wear. */
 export const baseKey = (key: string) => { const i = key.indexOf('~'); return i < 0 ? key : key.slice(0, i); };
 export const partUsed = (key: string) => key.includes('~');
 /** Uses left on a limited piece, or null for anything else. */

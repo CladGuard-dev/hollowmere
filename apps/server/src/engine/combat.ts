@@ -1,5 +1,6 @@
 import { VIEW_DISTANCE, hitChance, maxHit, defenceRoll, round2, combatXp, hitpointsXp, TICK_MS, deepwildCanFight, levelForXp, swingScale, type ServerPacket } from '@hollowmere/shared';
 import type { GameData, Npc } from '@hollowmere/game-data';
+import { baseKey } from '@hollowmere/game-data';
 import { AGGRO_RANGE, EXPOSURE, CHASE_SEARCH, DIRS, LEASH_FROM_SPAWN, WANDER_RANGE, deepwildLevel, hallOf, inDeepwild, inHall, inReach, lineOfSight, spawnMonsters, spawnBeasts, onTownGround, isWayTile, type Hall, type World } from '@hollowmere/world';
 import type { GameEngine, PlayerState } from './engine.js';
 import type { Gameplay, PlayerData } from './gameplay.js';
@@ -841,7 +842,7 @@ export class Combat {
     if (m.def.slam && m.target === p.id) this.read(m, p, atk.style);
     if (atk.shot) this.shots.push({ from: [1, p.id], to: [0, m.id], look: atk.shot, x: p.x, y: p.y });
     this.swings.push([1, p.id, 0, m.id, p.x, p.y]);
-    const bow = d.inv.equipment[0]?.item ?? '';
+    const bow = baseKey(d.inv.equipment[0]?.item ?? '');
     if (bow === 'gale_string_longbow' || bow === 'aether_vane_arbalest') f.loosed = (f.loosed ?? 0) + 1;
     if (bow === 'gale_string_longbow' && f.loosed! % 3 === 0) f.timer = Math.max(1, f.timer - 1);
     // every fourth bolt of an Aether-Vane takes a shard from the pack, and the creature's weakness first
@@ -855,7 +856,7 @@ export class Combat {
     }
     if (bow === 'cinder_coil_crossbow') atk = { ...atk, pierce: 0.3 };
     const special = this.gp.sanctum?.strike(p, atk);
-    const struck = special?.a ?? atk, held = d.inv.equipment[0]?.item ?? '';
+    const struck = special?.a ?? atk, held = baseKey(d.inv.equipment[0]?.item ?? '');
     const relic = held.endsWith('_relicblade'), whip = atk.style === 'melee' && this.weapon(p.id)?.weaponType === 'whip';
     const reeling = m.staggerUntil! > this.engine.tick ? (relic ? POISE.relicBonus : POISE.bonus) : 1;
     const edge = this.gp.edge(p.id) * reeling;

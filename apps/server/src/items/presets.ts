@@ -1,4 +1,4 @@
-import { JEWEL_USES, baseKey, usesLeft } from '@hollowmere/game-data';
+import { JEWEL_USES, baseKey, usesLeft, wornPct } from '@hollowmere/game-data';
 import { BANK_SLOTS, INVENTORY_SLOTS, PRESET_NAME_MAX, levelForXp, RENOWN_AT } from '@hollowmere/shared';
 import type { GameData } from '@hollowmere/game-data';
 import { EQUIP_SLOTS, UTILITY_RING, utilityRing, ItemError, MAX_STACK, type Containers, type Stack } from './logic.js';
@@ -67,10 +67,9 @@ export function applyPreset(data: GameData, c: Containers, xp: Record<string, nu
     return got;
   };
 
-  /** A loadout names a piece of jewellery, not its count: failing the very one, the fullest of the same. */
+  /** A loadout names a piece, not its count of uses or its wear: failing the very one, the best of the same. */
   const takeAlike = (key: string) => {
-    if (!JEWEL_USES[baseKey(key)]) return null;
-    const alike = bank.flatMap((b) => (b && baseKey(b.item) === baseKey(key) ? [b.item] : [])).sort((a, b) => usesLeft(b)! - usesLeft(a)!)[0];
+    const alike = bank.flatMap((b) => (b && baseKey(b.item) === baseKey(key) ? [b.item] : [])).sort((a, b) => (usesLeft(b) ?? 0) - (usesLeft(a) ?? 0) || wornPct(a) - wornPct(b))[0];
     return alike && take(alike, 1) ? alike : null;
   };
 

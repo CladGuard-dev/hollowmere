@@ -1,4 +1,4 @@
-import { partUsed } from '@hollowmere/game-data';
+import { baseKey, partUsed } from '@hollowmere/game-data';
 /**
  * Attack spells and Focus. The server decides every part of it: what is armed, whether the shards and Focus
  * are there, what a spell does to a creature, and what comes back. A staff's own strike stays free; a spell
@@ -167,7 +167,7 @@ export class Magic {
     const key = d.inv.equipment[0]?.item;
     const type = key ? this.game.itemMap.get(key)?.equip?.weaponType : undefined;
     if (type === 'knife' || type === 'dart') return { key: key!, type, ammo: key! };
-    return key === 'cinder_coil_crossbow' ? { key, type: 'crossbow' as const, ammo: null } : null;
+    return key && baseKey(key) === 'cinder_coil_crossbow' ? { key, type: 'crossbow' as const, ammo: null } : null;
   }
   /** A vial coats a bundle: fifty knives or darts, or fifty bolts (fire or earth only). Says why it cannot. */
   private dips(p: PlayerState, d: PlayerData, vial: NonNullable<ReturnType<typeof vialOf>>) {
@@ -199,7 +199,7 @@ export class Magic {
     if (!vial) return undefined;
     const type = this.game.itemMap.get(weapon)?.equip?.weaponType;
     if (type === 'knife' || type === 'dart') return vial.element;
-    return weapon === 'cinder_coil_crossbow' && (vial.element === 'fire' || vial.element === 'earth') ? vial.element : undefined;
+    return baseKey(weapon) === 'cinder_coil_crossbow' && (vial.element === 'fire' || vial.element === 'earth') ? vial.element : undefined;
   }
   private use(p: PlayerState, d: PlayerData, m: Mine, slot: number) {
     const key = d.inv.inventory[slot]?.item;

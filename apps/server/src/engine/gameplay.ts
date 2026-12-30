@@ -138,7 +138,7 @@ const TRADE_HOLD_MS = 3_000;
 /** Which resource node each world object is: the world places every tier, named by its kind. */
 /** Mining sometimes turns up a rough gem as well, the start of every orb. */
 const GEM_CHANCE = 1 / 60;
-const PART_USED = 'Only a full piece can be sold. That one is part used.';
+const PART_USED = 'Only a full piece can be sold. That one is part used or worn.';
 const SPARED = 'Your companion noses the offcuts back to you: nothing was used up.';
 const TOOL_NAME: Record<string, string> = { axe: 'an axe', pickaxe: 'a pickaxe', harpoon: 'a harpoon', net: 'a small net', rod: 'a fishing rod', hammer: 'a hammer', knife: 'a fletching knife', needle: 'a needle and thread', tinderbox: 'a tinderbox', neck_mould: 'a necklace mould', ring_mould: 'a ring mould', chisel: 'a chisel', tongs: 'forge tongs', sickle: 'a farming sickle' };
 const SKILL_OF_TOOL: Record<string, string> = { axe: 'woodcutting', pickaxe: 'mining', harpoon: 'fishing', rod: 'fishing' };
@@ -208,8 +208,7 @@ export class Gameplay {
   }
   private care(p: PlayerState, d: PlayerData, pk: Extract<ClientPacket, { t: 'care' }>) {
     if (pk.a === 'repair') return pk.item ? this.wear.repair(p, d, pk.item) : undefined;
-    if (pk.a === 'tend') return pk.tile === undefined ? undefined : this.hearth.tend(p, d, pk.tile);
-    return this.wear.send(p, d);
+    return pk.tile === undefined ? undefined : this.hearth.tend(p, d, pk.tile);
   }
   /** The boat to Palehythe (engine/boat.ts). */
   private boatRuns: Boat | null = null;
@@ -577,7 +576,6 @@ export class Gameplay {
     d.charter = this.charter ? await this.charter.of(p.id) : null;
     if (d.charter) await this.payState(p.id, d);
     this.data.set(p.id, d);
-    this.wear.send(p, d);
     this.offIsland(p.id);
     if (this.arrival(d) && !inCourtyard(this.court, p.x, p.y)) this.engine.teleport(p.id, this.court.spawn.x, this.court.spawn.y);
     p.clevel = this.combat.combatLevel(d.xp);
@@ -608,6 +606,7 @@ export class Gameplay {
     p.send({ t: 'skills', xp: Object.fromEntries(Object.entries(xp).map(([k, v]) => [k, Math.floor(v)])), hp: d.hp });
     const changes: [number, 'depleted' | 'fire'][] = [...[...this.depleted.keys()].map((k) => [k, 'depleted'] as [number, 'depleted']), ...[...this.fires.keys()].map((k) => [k, 'fire'] as [number, 'fire'])];
     if (changes.length) p.send({ t: 'objects', changes });
+    this.hearth.join(p);
     await this.checkStanding(p, d);
     this.sendStanding(p, d);
     this.sendPerks(p, d);
