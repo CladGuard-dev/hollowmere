@@ -25,3 +25,4 @@ export * from './longnight.js';
 export * from './vault.js';
 export * from './gallows.js';
 export * from './convoy.js';
+export * from './liarsbones.js';

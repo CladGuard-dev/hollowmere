@@ -199,6 +199,7 @@ export const NET = {
   wanderer(target: number) { send({ t: 'wanderer', seq: ++seq, target }); },
   /** Marshal Cael's camp, and what is done over the water. */
   convoy(a: Extract<ClientPacket, { t: 'cvy' }>['a'], arg?: string) { send({ t: 'cvy', seq: ++seq, a, ...(arg ? { arg } : {}) }); },
+  bones(a: Extract<ClientPacket, { t: 'bones' }>['a'], opts: { arg?: string; n?: number; f?: number } = {}) { send({ t: 'bones', seq: ++seq, a, ...opts }); },
   crucible(a: Extract<ClientPacket, { t: 'cru' }>['a'], opts: { arg?: string; n?: number } = {}) { send({ t: 'cru', seq: ++seq, a, ...opts }); },
   /** Sexton Morrow's plot, and what is done in the chapel. */
   longNight(a: Extract<ClientPacket, { t: 'vigil' }>['a'], opts: { arg?: string; n?: number } = {}) { send({ t: 'vigil', seq: ++seq, a, ...opts }); },

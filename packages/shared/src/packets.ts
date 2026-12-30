@@ -48,6 +48,11 @@ export const ClientPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('vlt'), seq, a: z.enum(['open', 'join', 'leave', 'go', 'buy', 'loot', 'wheel', 'drop', 'climb', 'flee']), arg: z.string().max(40).optional(), n: z.number().int().min(0).max(10_000).optional() }),
   /** The Black Convoy: the camp, the crew's jobs, and what is done on the road. */
   z.object({ t: z.literal('cvy'), seq, a: z.enum(['open', 'join', 'leave', 'start', 'role', 'forfeit', 'mend', 'special', 'bandage', 'buy']), arg: z.string().max(40).optional() }),
+  /**
+   * Liar's Bones. open the table; sit; leave; deal (with `n` regulars); claim `n` dice showing face `f`; call
+   * the last claim a lie; wear the prize `arg`.
+   */
+  z.object({ t: z.literal('bones'), seq, a: z.enum(['open', 'sit', 'leave', 'deal', 'bid', 'call', 'wear']), n: z.number().int().min(0).max(30).optional(), f: z.number().int().min(2).max(6).optional(), arg: z.string().max(20).optional() }),
   z.object({ t: z.literal('style'), seq, style: z.enum(['attack', 'strength', 'defence']) }),
   z.object({ t: z.literal('item'), seq, slot: z.number().int().min(0).max(27), action: z.enum(['eat', 'equip', 'drop', 'light']) }),
   /** A Royal Writ in this pack slot: redeem it or send it to someone by name. With shards, make one. */
@@ -350,6 +355,23 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('vltmap'), tomb: z.number().int(), shut: z.array(z.number().int()), finds: z.array(z.tuple([z.number().int(), z.number().int(), z.string()])), wheel: z.number().int(), wheelTurned: z.boolean() }),
   /** How a descent ended. */
   z.object({ t: z.literal('vltend'), how: z.enum(['escaped', 'drowned', 'fled']), marks: z.number().int(), found: z.array(z.string()), deepest: z.number().int(), seconds: z.number().int() }),
+  /**
+   * The Liar's Bones table as this player may see it. Only their own dice are ever in `mine`; other cups'
+   * dice travel in `reveal`, once a claim has been called.
+   */
+  z.object({
+    t: z.literal('bones'), open: z.boolean().optional(), points: z.number().int(), wins: z.number().int(), dice: z.string(), title: z.string(),
+    /** 'idle': not seated; `seats` then lists whoever is waiting to be dealt in. */
+    phase: z.enum(['idle', 'gather', 'turn', 'reveal', 'over']),
+    seats: z.array(z.object({ name: z.string(), regular: z.boolean(), count: z.number().int(), title: z.string(), dice: z.string(), gone: z.boolean() })),
+    me: z.number().int(), mine: z.array(z.number().int()), turn: z.number().int(), secs: z.number().int(),
+    bid: z.object({ q: z.number().int(), f: z.number().int(), seat: z.number().int() }).nullable(),
+    log: z.array(z.string()),
+    reveal: z.object({ cups: z.array(z.array(z.number().int())), q: z.number().int(), f: z.number().int(), count: z.number().int(), bidder: z.number().int(), caller: z.number().int(), loser: z.number().int() }).nullable(),
+    result: z.object({ won: z.boolean(), place: z.number().int(), total: z.number().int(), caught: z.number().int(), points: z.number().int() }).nullable(),
+    /** A game is being dealt elsewhere in the room, or a table is waiting: how many sit at it. */
+    waiting: z.number().int(),
+  }),
   z.object({ t: z.literal('boosts'), list: z.array(z.tuple([z.string(), z.number().int(), z.number().int()])) }),
   /** Gallows Run: the Steward's board, the start of a ride, where the server has it, and how it ended. */
   z.object({ t: z.literal('galcamp'), open: z.boolean().optional(), week: z.string(), medal: z.number().int(), mount: z.string(), own: z.boolean(), riding: z.number().int(),
