@@ -112,6 +112,31 @@ export class Living {
     this.shout(`${t.rush.name} at ${name}: the traders there sell cheaper for half an hour, and the noticeboard is asking for ${this.itemName(most)}.`);
   }
 
+  /** A timber rush called without waiting for the chopping that would bring one. */
+  callRush(name: string) {
+    const t = this.town(name), now = this.now();
+    const tree = this.game.nodes.filter((n) => n.skill === 'woodcutting').sort((a, b) => a.level - b.level)[0];
+    if (!tree || (t.rush && t.rush.until > now)) return;
+    t.rush = { name: RUSH_NAME.woodcutting!, item: tree.product, until: now + RUSH.rushFor, delivered: new Set() };
+    t.rushRest = now + RUSH.rushFor + RUSH.rest;
+    this.shout(`${t.rush.name} at ${name}: the traders there sell cheaper for half an hour, and the noticeboard is asking for ${this.itemName(tree.product)}.`);
+  }
+
+  /** A ward alert called at once: raiders of whatever creature lives nearest the town. */
+  callAlert(name: string) {
+    const s = this.engine.world.data.settlements.find((q) => q.name === name);
+    const t = this.town(name), now = this.now();
+    if (!s || t.alertUntil > now) return;
+    const far = (m: Monster) => (m.sx - s.x) ** 2 + (m.sy - s.y) ** 2;
+    const wild = [...this.gp.combat.monsters.values()].filter((m) => !m.dead && !m.def.quest && !m.def.slam && !/^(elder|patrol|mutant|champion|event)_/.test(m.def.key) && !this.engine.world.settlementAt(m.sx, m.sy)).sort((a, b) => far(a) - far(b));
+    const nearest = wild[0];
+    if (!nearest) return;
+    this.raid(wild.filter((m) => m.def.key === nearest.def.key).slice(0, PATROL.count).map((m) => ({ at: now, kind: m.def.key, x: m.sx, y: m.sy })));
+    t.alertUntil = now + RUSH.alertFor;
+    t.alertRest = t.alertUntil + RUSH.rest;
+    this.shout(`Ward alert at ${name}: armoured raiders are loose, and Warden contracts finished in that country pay a quarter more marks for twenty minutes.`);
+  }
+
   /** Something was killed out in a town's country. Enough of it puts the watch on alert. */
   killed(p: PlayerState, m: Monster) {
     if (this.engine.world.settlementAt(p.x, p.y)) return;

@@ -50,6 +50,8 @@ interface Fighter extends Away {
 interface Match {
   id: string; state: CrucibleMatchState; startedAt: number; startTick: number; liveTick: number;
   total: number; staffTest: boolean; marksOn: boolean;
+  /** The Ember Hour's share of Marks, fixed as the match starts. */
+  ember: number;
   phase: GloomPhase; phaseTick: number;
   ring: { x: number; y: number; r: number }; from: { x: number; y: number; r: number }; centres: { x: number; y: number }[];
   opened: Set<number>;
@@ -248,7 +250,7 @@ export class Crucible implements Minigame {
     const second = { x: C.x + drift(10), y: C.y + drift(10) };
     const centres = [{ ...C }, second, { x: C.x + drift(6), y: C.y + drift(6) }, { ...C }, { ...C }];
     const m: Match = {
-      id: randomUUID(), state: 'DROPPING', startedAt: this.now(), startTick: this.engine.tick, liveTick: this.engine.tick + DROP_TICKS, total: going.length, staffTest,
+      id: randomUUID(), state: 'DROPPING', startedAt: this.now(), startTick: this.engine.tick, liveTick: this.engine.tick + DROP_TICKS, total: going.length, staffTest, ember: this.gp.ember?.crucibleTimes() ?? 1,
       // accounts from one address cannot earn off each other
       marksOn: going.length === 1 ? staffTest : new Set(going.map((p) => p.ipMark ?? p.id)).size > 1,
       phase: 1, phaseTick: this.engine.tick + DROP_TICKS, ring: { ...C, r: GLOOM[0]!.radiusTiles }, from: { ...C, r: GLOOM[0]!.radiusTiles }, centres, opened: new Set(), piles: new Map(), eliminated: [],
@@ -560,7 +562,7 @@ export class Crucible implements Minigame {
   private resultOf(f: Fighter, rank: number, forfeit: boolean): CrucibleMatchResult {
     const m = this.match!;
     const top = [...f.byWeapon].sort((a, b) => b[1] - a[1])[0]?.[0] ?? f.weapons[f.held]!.key;
-    const marks = m.marksOn ? crucibleMarks(m.phase, f.paid, m.total > 1 ? rank : 99, forfeit) : 0;
+    const marks = m.marksOn ? Math.round(crucibleMarks(m.phase, f.paid, m.total > 1 ? rank : 99, forfeit) * m.ember) : 0;
     return { playerId: String(f.id), snapshotId: f.snapshotId, placementRank: rank, kills: f.kills, damageDealt: f.damage, survivalSeconds: Math.max(0, Math.round(((this.engine.tick - m.liveTick) * TICK_MS) / 1000)), topWeaponName: top === 'tin_dagger' ? 'Crude blade' : this.nameOf(top), crucibleMarksAwarded: marks, restoredToHub: false };
   }
 

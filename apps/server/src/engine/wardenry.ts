@@ -271,7 +271,7 @@ export class Wardenry {
       row.done++;
       streak = row.streak;
       // Warden's clothes add a share, with any part of a mark left to chance
-      const due = masterOf(c.master)!.marks * streakMultiplier(row.streak) * (1 + this.gp.perk(d, 'marks') / 100) * this.gp.living.marksFactor(p);
+      const due = masterOf(c.master)!.marks * streakMultiplier(row.streak) * (1 + this.gp.perk(d, 'marks') / 100) * Math.max(this.gp.living.marksFactor(p), this.gp.ember?.markTimes() ?? 1);
       paid = Math.floor(due) + (due % 1 > 1e-6 && this.rand() < due % 1 ? 1 : 0);
       row.marks += paid;
     }
@@ -301,7 +301,8 @@ export class Wardenry {
   private spoils(p: PlayerState, row: WardenRow, master: string, kind: string, elder: boolean, at: { x: number; y: number }) {
     const leave = (item: string, qty: number) => this.gp.spawnGround(item, qty, at.x, at.y, p.id);
     for (const drop of [...(CONTRACT_DROPS[kind] ?? []), ...(MASTER_DROPS[master as keyof typeof MASTER_DROPS] ?? [])]) {
-      if (this.rand() >= drop.chance * (elder ? 4 : 1)) continue;
+      const odds = drop.chance * (elder ? 4 : 1);
+      if (this.rand() >= (this.gp.ember?.dropChance(drop.item, odds) ?? odds)) continue;
       let item = drop.item, qty = drop.min + Math.floor(this.rand() * (drop.max - drop.min + 1));
       // The Shard-Cutter Hook cuts aether into the shard the creature is weak to; astral where it is weak to stone.
       if (item === 'raw_aether' && row.perks.includes('hook')) {
@@ -311,7 +312,7 @@ export class Wardenry {
       }
       leave(item, qty);
     }
-    if (elder || this.rand() < TROPHY) leave('monster_trophy', 1);
+    if (elder || this.rand() < (this.gp.ember?.dropChance('monster_trophy', TROPHY) ?? TROPHY)) leave('monster_trophy', 1);
     if (elder && this.rand() < (row.perks.includes('bell') ? BELL_SIGIL : ELDER_SIGIL)) leave('sigil_blank', 1);
   }
 

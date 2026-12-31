@@ -93,6 +93,7 @@ import { makeOres } from './models/rocks.js';
 import { makeWilds } from './models/wilds.js';
 import { makeAmbient, makeHorizon } from './models/sky.js';
 import { makeWeather } from './weather.js';
+import { makeEmberUI } from './ember-ui.js';
 import { installFog, setMist, groundDetail, footShade, setFootShade, lamplit, lampU, drawLamps, translucent, surfaceMaps, waterDetail, waterU, makeReflector, makeContacts, makeHalos } from './gfx.js';
 {
 /* the loading screen says plainly why there will be no game, instead of hanging */
@@ -1369,6 +1370,7 @@ const beaconOf=colour=>{const g=new THREE.Group();g.visible=false;scene.add(g);
   for(const[r,o]of[[.34,.2],[.12,.5]]){const c=new THREE.Mesh(new THREE.CylinderGeometry(r,r,14,12,1,true),new THREE.MeshBasicMaterial({color:lin(colour),transparent:true,opacity:o,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false}));c.position.y=7;g.add(c)}return g};
 const beacon=beaconOf(0x8fd3ff),wardBeacon=beaconOf(0xff9a5a);
 const lantern=new THREE.PointLight(lin(0xffc890),0,10,1.6);scene.add(lantern);
+const emberUI=makeEmberUI({view:$('view'),msg:(t,k)=>msg(t,k),streamer:()=>streamer});
 const weather=makeWeather(THREE,{view:$('view')});scene.add(weather.group); /* the player's own pool of light, so night is never a black screen */
 
 /* ---------- quality pass 3: a living sky — day cycle, stars, moon, sky-lit water ---------- */
@@ -3375,6 +3377,7 @@ function onGame(p){
   if(beasts.packet(p))return;
   if(magicUI.packet(p))return;
   if(p.t==='world'){weather.packet(p);return}
+  if(p.t==='ember'){emberUI.packet(p);return}
   if(emotes.packet(p))return;
   if(p.t==='travel'){travel={seen:p.seen,until:Date.now()+p.ms};render();return}
   if(p.t==='zone'){setZone(p.danger,p.level);render();return}

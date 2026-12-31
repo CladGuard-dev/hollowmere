@@ -13,6 +13,7 @@ import type { Revel } from './revel.js';
 import { RELICBLADES, type Sanctum } from './sanctum.js';
 import type { Fair } from './fair.js';
 import type { WorldEvents } from './events.js';
+import type { KindledWatchScheduler } from './ember.js';
 import type { Wardenry } from './wardenry.js';
 import type { Magic } from './magic.js';
 import type { Beasts } from './beasts.js';
@@ -120,6 +121,8 @@ export interface PlayerData {
   atSett: string | null;
   groundSeen: Set<number>;
   chain: Promise<unknown>;
+  /** Until when the account counts as new, for the Ember Hour. */
+  newUntil?: number;
   /** Set once the player is on the way out: no new actions, but queued work still finishes. */
   leaving: boolean;
   /** Draughts at work: how much each lifts, and the tick it wears off. Not kept past logging out. */
@@ -170,6 +173,8 @@ export class Gameplay {
   fair: Fair | null = null;
   /** What the owner has switched on (engine/events.ts). */
   events: WorldEvents | null = null;
+  /** The Ember Hour (engine/ember.ts). Unset, there is none. */
+  ember?: KindledWatchScheduler;
   /** Spells, Focus and the rest of the magic (engine/magic.ts), where the server has it. */
   magic: Magic | null = null;
   /** Taming, Riding and Companion (engine/beasts.ts), where the server has them. */
@@ -528,7 +533,7 @@ export class Gameplay {
   /** XP for something done: scaled by level (balance.ts), with fractions carried so that small blows still count. */
   async earnXp(p: PlayerState, d: PlayerData, skill: string, amount: number) {
     const key = `${d.characterId}:${skill}`;
-    const due = (this.xpOwed.get(key) ?? 0) + amount * xpRate(skill, this.level(d, skill)) * (this.events?.xpTimes() ?? 1);
+    const due = (this.xpOwed.get(key) ?? 0) + amount * xpRate(skill, this.level(d, skill)) * Math.max(this.events?.xpTimes() ?? 1, this.ember?.xpTimes(d) ?? 1); // the two bonuses never stack
     const whole = Math.floor(due + 1e-9);
     this.xpOwed.set(key, due - whole);
     if (COMPANY_SKILLS.has(skill)) this.beasts?.assisted(p, d, amount * COMPANY_SHARE);
@@ -592,6 +597,7 @@ export class Gameplay {
     const d: PlayerData = { characterId, mode, role, member: await this.membership(p.id), trusted, danger: false, zoneLevel: 0, pvpAt: -TELEPORT_COMBAT_TICKS, inv, xp, hp: Math.max(1, Math.min(hp, levelForXp(xp.hitpoints ?? 0))), action: null, bankTile: null, bankPending: false, shopTile: null, shopKey: null, shopPending: false, listTile: null, listPending: false, lastTpXp: 0, patchTile: null, patchPending: false, story, tasks: taskRows, deeds: new Map(deedRows.map((r) => [r.deed, r])), inEval: false, counters, ach, belt: beltTools(this.game, prefs.belt), atSett: this.world.settlementAt(p.x, p.y)?.name ?? null, groundSeen: new Set(), chain: Promise.resolve(), leaving: false, boosts: new Map() };
     d.charter = this.charter ? await this.charter.of(p.id) : null;
     if (d.charter) await this.payState(p.id, d);
+    await this.ember?.arrive(p, d);
     this.data.set(p.id, d);
     this.offIsland(p.id);
     if (this.arrival(d) && !inCourtyard(this.court, p.x, p.y)) this.engine.teleport(p.id, this.court.spawn.x, this.court.spawn.y);
@@ -635,6 +641,7 @@ export class Gameplay {
     await this.finale?.join(p, d);
     this.emotes.send(p, d);
     await this.news?.join(p, d);
+    await this.ember?.join(p, d);
   }
   /** Money (engine/payments.ts). Unset without test keys: nothing is for sale. */
   payments?: Payments;
@@ -3517,11 +3524,13 @@ export class Gameplay {
       const twin = node.skill === 'woodcutting' && this.has(d, 'two_logs') ? 0.08 : node.skill === 'mining' && this.has(d, 'two_ore') ? 0.06 : node.skill === 'fishing' && this.has(d, 'two_fish') ? 0.08 : 0;
       const extra = (!!hands && this.rand() < hands.extraYieldChance) || (twin > 0 && this.rand() < twin) || this.pvp.hot.veinBonus(p, d, node.key);
       const by = inCourtyard(this.court, p.x, p.y) ? null : this.findFor(d, node.skill, node.level);
+      const ember = !inCourtyard(this.court, p.x, p.y) && !!this.ember?.extraGather(node.product, veiled ? HIDDEN.yield : 1);
       this.repeat(p, d, a, (c) => {
         L.addToInventory(this.game, c, node.product, 1);
         if (veiled) for (let i = 1; i < HIDDEN.yield && L.freeSlots(c) > 0; i++) L.addToInventory(this.game, c, node.product, 1);
         // Like the gem, the second item is a bonus and is missed when there is no room for it.
         if (extra && L.freeSlots(c) > 0) L.addToInventory(this.game, c, node.product, 1);
+        if (ember && L.freeSlots(c) > 0) L.addToInventory(this.game, c, node.product, 1);
         // A gem is a bonus: with no room for it, the find is missed, not the whole swing.
         const found = gem && L.freeSlots(c) > 0;
         if (found) L.addToInventory(this.game, c, 'rough_gem', 1);
