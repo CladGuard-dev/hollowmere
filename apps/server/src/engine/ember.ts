@@ -106,7 +106,7 @@ export class KindledWatchScheduler {
       if (L.freeSlots(d.inv) < EMBER_WELCOME.length) return void this.gp.say(p, 'A welcome gift waits for you: keep two spaces free in your pack and log in again during the Ember Hour.');
       await this.gp.pay(p, d, (c) => { for (const item of EMBER_WELCOME) L.addToInventory(this.gp.gameData, c, item, 1); }, WELCOMED, 1);
       d.counters.set(WELCOMED, 1);
-      this.gp.say(p, 'Welcome to the Ember Hour. A Festival Lantern and a Glacial Soul Wick are in your pack.', 'level');
+      p.send(this.packet(d, 'Welcome to the Ember Hour. A Festival Lantern and a Glacial Soul Wick are in your pack.'));
     });
   }
 

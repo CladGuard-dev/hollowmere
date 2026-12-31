@@ -7,8 +7,11 @@ const CSS = `
 #emberchip b{display:block;font:800 12px Cinzel,Georgia,serif;color:#c59b52;letter-spacing:.3px;text-shadow:0 1px 2px #000}
 #emberchip.lit{border-color:#e39b38;box-shadow:inset 0 0 0 2px #00000080,inset 0 0 14px #e39b3855,0 0 10px #e39b3877,0 4px 10px #000a;color:#ffe9bf}
 #emberchip.lit b{color:#e39b38}
-#embercall{position:absolute;left:50%;top:31%;transform:translateX(-50%);z-index:4;width:max-content;max-width:min(340px,86%);pointer-events:none;text-align:center;padding:8px 14px;border-radius:9px;border:2px solid #c59b52;background:#1d120af0;color:#f3e2bd;font:700 13px/1.35 Manrope,system-ui,sans-serif;box-shadow:0 0 18px #e39b3855}
-@media(max-width:820px),(max-height:520px){#emberchip{right:114px;top:8px}}
+#embercall{position:absolute;left:50%;top:31%;transform:translateX(-50%);z-index:5;width:max-content;max-width:min(340px,86%);pointer-events:none;text-align:center;padding:8px 14px;border-radius:9px;border:2px solid #c59b52;background:#1d120af0;color:#f3e2bd;font:700 13px/1.35 Manrope,system-ui,sans-serif;box-shadow:0 0 18px #e39b3855}
+#view:has(#emberchip:not([hidden])) #xpd{top:64px}
+/* on a phone it is one low line in the band above the objective cards, so it never sits on them */
+@media(max-width:820px),(max-height:520px){#emberchip{right:114px;top:4px;min-height:34px;max-width:none;padding:2px 9px}#emberchip b{display:inline;margin-right:6px}#view:has(#emberchip:not([hidden])) #xpd{top:58px}}
+@media(max-width:400px){#emberchip{right:156px}}
 `;
 
 export const emberClock = (seconds) => {
@@ -38,11 +41,20 @@ export function makeEmberUI({ view, msg, streamer }) {
     chip.setAttribute('aria-label', chip.textContent.replace('Hour', 'Hour, '));
     chip.hidden = false;
   }
+  function show(text) {
+    call.textContent = text;
+    call.hidden = false;
+    clearTimeout(gone);
+    gone = setTimeout(() => { call.hidden = true; }, 8000);
+  }
+  // asked for by a tap, so it shows in streamer mode too; the chat is too short on a phone to hold all of it
   chip.onclick = () => {
     if (!now) return;
-    msg(now.active
+    const text = now.active
       ? `The Ember Hour: ${now.newcomer ? 'half as much XP again, as you are new' : '30% more XP'}, better finds and fuller gathering until 8pm UK time.${now.label ? ` Now: ${now.label}.` : ''}`
-      : 'The Ember Hour runs from 4pm to 8pm UK time every day: more XP, better finds and fuller gathering.', 'good');
+      : 'The Ember Hour runs from 4pm to 8pm UK time every day: more XP, better finds and fuller gathering.';
+    msg(text, 'good');
+    show(text);
   };
   setInterval(draw, 5000);
 
@@ -50,12 +62,9 @@ export function makeEmberUI({ view, msg, streamer }) {
     packet(p) {
       now = { ...p, at: Date.now() };
       draw();
-      if (p.call && !streamer()) {
+      if (p.call) {
         msg(p.call, 'good');
-        call.textContent = p.call;
-        call.hidden = false;
-        clearTimeout(gone);
-        gone = setTimeout(() => { call.hidden = true; }, 8000);
+        if (!streamer()) show(p.call); // streamer mode keeps the chat line and drops the pop-up
       }
     },
   };
