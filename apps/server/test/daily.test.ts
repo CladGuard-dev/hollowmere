@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Redis } from 'ioredis';
 import { DAY_KEY, MAX_LINES, dailyReport, tidyLine } from '../src/ops/daily.js';
 import { reports } from '../src/db/schema.js';
+import { deviceKind } from '../src/ops/crash-routes.js';
 import { makeApp, startSmtp } from './helpers.js';
 
 let smtp: Awaited<ReturnType<typeof startSmtp>>;
@@ -31,10 +32,17 @@ describe('the daily report', () => {
     expect(out).not.toMatch(/someone|token|xxxx|\n/);
   });
 
+  it('says what kind of device, not which one', () => {
+    expect(deviceKind('Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) Mobile/24B156 [FBAN/FBIOS;FBAV/591.0]')).toBe('iPhone, inside an app');
+    expect(deviceKind('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/159.0.0.0 Safari/537.36')).toBe('computer');
+    expect(deviceKind('facebookexternalhit/1.1')).toBe('automated');
+    expect(deviceKind(undefined)).toBe('automated');
+  });
+
   it('counts a crash sent by a browser, and a server error', async () => {
-    const res = await server.app.inject({ method: 'POST', url: '/client-errors', payload: { message: 'TypeError: x is undefined', where: '/assets/play.js:4' } });
+    const res = await server.app.inject({ method: 'POST', url: '/client-errors', payload: { message: 'TypeError: x is undefined', where: '/assets/play.js:4' }, headers: { 'user-agent': 'Mozilla/5.0 (Linux; Android 10; K) Chrome/159.0 Mobile Safari/537.36' } });
     expect(res.statusCode).toBe(204);
-    await expect.poll(() => redis.hget(DAY_KEY, 'crash|TypeError: x is undefined @ /assets/play.js:4')).toBe('1');
+    await expect.poll(() => redis.hget(DAY_KEY, 'crash|TypeError: x is undefined @ /assets/play.js:4 [Android]')).toBe('1');
   });
 
   it('sends once a day after five, then starts counting again', async () => {
