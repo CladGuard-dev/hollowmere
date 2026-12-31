@@ -426,3 +426,26 @@ describe('quest bosses', () => {
         if (dx * dx + dy * dy <= 64) expect(['tree', 'deadtree'], `${m.kind} ${dx},${dy}`).not.toContain(w.object(m.x + dx, m.y + dy)?.t);
   });
 });
+
+describe('Hollowmere, opened out', () => {
+  const own = () => d.houses.filter((h) => h[5] !== 'hall' && Math.hypot(h[0] - d.start.x, h[1] - d.start.y) < 40);
+  it('keeps open ground between its buildings', () => {
+    const all = own();
+    expect(all).toHaveLength(8);
+    for (const a of all) for (const b of all) if (a !== b) {
+      const gap = Math.max(b[0] - a[2], a[0] - b[2], b[1] - a[3], a[1] - b[3]) - 1;
+      expect(gap, `${a[5]} to ${b[5]}`).toBeGreaterThanOrEqual(2);
+    }
+  });
+  it('shuts nobody into a pocket: every open tile in the village can be walked to', () => {
+    const shut: string[] = [];
+    for (let j = -20; j <= 20; j++) for (let i = -24; i <= 24; i++) {
+      const x = d.start.x + i, y = d.start.y + j;
+      if (w.passable(x, y) && !d.reach[y * d.W + x]) shut.push(`${i},${j}`);
+    }
+    expect(shut).toEqual([]);
+  });
+  it('counts every building as part of the village', () => {
+    for (const [x0, y0, x1, y1] of own()) expect(w.settlementAt(Math.round((x0 + x1) / 2), Math.round((y0 + y1) / 2))).toBe(d.start);
+  });
+});
