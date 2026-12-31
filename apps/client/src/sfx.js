@@ -125,6 +125,7 @@ return{get muted(){return muted},toggle(){muted=!muted;keep('hm_mute',muted?'1':
     work(kind,v=1){if(muted||v<=0)return;const j=.92+Math.random()*.16;
       if(kind==='woodcutting'){noise(.09,.2*v);tone(150*j,.12,'square',.065*v,-90);tone(640*j,.035,'triangle',.05*v,-320)}
       else if(kind==='mining'){tone(1850*j,.1,'triangle',.06*v,-420);tone(2750*j,.05,'sine',.035*v,-300,.004);noise(.06,.11*v)}
+      else if(kind==='forging'){tone(1180*j,.16,'square',.035*v,-120);tone(2360*j,.1,'triangle',.04*v,-200,.005);noise(.05,.09*v)}
       else if(kind==='fishing')noise(.2,.05*v);else if(kind==='crafting')noise(.05,.035*v);
       else if(kind==='smithing')noise(.14,.045*v);else if(kind==='firemaking')noise(.035,.05*v);
       else if(kind==='fall'){noise(.3,.05*v);noise(.45,.15*v,.95);tone(70,.4,'sine',.14*v,-25,.97)}

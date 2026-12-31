@@ -29,6 +29,8 @@ import { DrownedVault } from './vault/vault.js';
 import { GallowsRun } from './gallows/gallows.js';
 import { createGallowsStore } from './gallows/store.js';
 import { LiarsBones } from './liarsbones/liarsbones.js';
+import { ForgeWar } from './forgewar/forgewar.js';
+import { SafeKeeping } from './minigame/safekeeping.js';
 import { Revel } from './engine/revel.js';
 import { Sanctum } from './engine/sanctum.js';
 import { Finale } from './engine/finale.js';
@@ -232,6 +234,7 @@ export async function buildApp(cfg: Config) {
   gameplay.minigames.add(new GallowsRun(engine, gameplay, createGallowsStore(db), createCrucibleStore(db), createProgressService(db), (err, what) => app.log.error({ err }, what)));
   gameplay.minigames.add(new Convoy(engine, gameplay, gameData, createCrucibleStore(db), createProgressService(db), Math.random, (err, what) => app.log.error({ err }, what)));
   gameplay.minigames.add(new LiarsBones(engine, gameplay, createProgressService(db)));
+  gameplay.minigames.add(new ForgeWar(engine, gameplay, new SafeKeeping(engine, gameplay, createCrucibleStore(db)), createProgressService(db), Math.random, (err, what) => app.log.error({ err }, what)));
   engine.onQuit = (id) => gameplay.minigames.quit(id);
   if (gameData.finale) gameplay.finale = new Finale(engine, gameplay, items, gameData);
   const writer = cfg.ANTHROPIC_API_KEY ? createWriter({ apiKey: cfg.ANTHROPIC_API_KEY, model: cfg.AI_MODEL, dailyCalls: cfg.AI_DAILY_CALLS, warn: (detail, message) => app.log.warn(detail, message) }) : null;

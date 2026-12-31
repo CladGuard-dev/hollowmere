@@ -206,6 +206,8 @@ export const NET = {
   vault(a: Extract<ClientPacket, { t: 'vlt' }>['a'], opts: { arg?: string; n?: number } = {}) { send({ t: 'vlt', seq: ++seq, a, ...opts }); },
   /** Gallows Run: Hob Crane's board, a ride, and the reins. */
   gallows(a: Extract<ClientPacket, { t: 'gal' }>['a'], opts: Partial<Pick<Extract<ClientPacket, { t: 'gal' }>, 'n' | 'r' | 'j' | 'trail' | 'chase'>> = {}) { send({ t: 'gal', seq: ++seq, a, ...opts }); },
+  /** The Forge War: the muster, and what is done on its island. */
+  forge(a: Extract<ClientPacket, { t: 'fw' }>['a'], opts: { arg?: string; n?: number } = {}) { send({ t: 'fw', seq: ++seq, a, ...opts }); },
   attack(npcId: number) { send({ t: 'attack', seq: ++seq, npcId }); },
   deepwild(set: { grip?: boolean; oath?: boolean }) { send({ t: 'dwset', seq: ++seq, ...set }); },
   special() { send({ t: 'special', seq: ++seq }); },

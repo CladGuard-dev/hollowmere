@@ -53,6 +53,8 @@ export const ClientPacket = z.discriminatedUnion('t', [
    * the last claim a lie; wear the prize `arg`.
    */
   z.object({ t: z.literal('bones'), seq, a: z.enum(['open', 'sit', 'leave', 'deal', 'bid', 'call', 'wear']), n: z.number().int().min(0).max(30).optional(), f: z.number().int().min(2).max(6).optional(), arg: z.string().max(20).optional() }),
+  /** The Forge War: the muster (join a war, race the computer's yard, leave, buy), and on the island the station or load at tile `n`, a weapon swap or giving up. */
+  z.object({ t: z.literal('fw'), seq, a: z.enum(['open', 'join', 'rival', 'leave', 'forfeit', 'use', 'swap', 'buy']), arg: z.string().max(40).optional(), n: z.number().int().min(0).max(10_000_000).optional() }),
   z.object({ t: z.literal('style'), seq, style: z.enum(['attack', 'strength', 'defence']) }),
   z.object({ t: z.literal('item'), seq, slot: z.number().int().min(0).max(27), action: z.enum(['eat', 'equip', 'drop', 'light']) }),
   /** A Royal Writ in this pack slot: redeem it or send it to someone by name. With shards, make one. */
@@ -372,6 +374,20 @@ export const ServerPacket = z.discriminatedUnion('t', [
     /** A game is being dealt elsewhere in the room, or a table is waiting: how many sit at it. */
     waiting: z.number().int(),
   }),
+  /** The muster panel at Forgemaster Ulla. */
+  z.object({ t: z.literal('fwcamp'), open: z.boolean().optional(), queued: z.enum(['war', 'rival']).nullable(), war: z.number().int(), rival: z.number().int(), min: z.number().int(), countdown: z.number().int(), busy: z.boolean(), marks: z.number().int(), owned: z.array(z.string()) }),
+  /** A player on the island, as they and both yards stand now; `on` false when they are home. */
+  z.object({ t: z.literal('fw'), on: z.boolean(), side: z.union([z.literal(0), z.literal(1)]).optional(), rival: z.boolean().optional(), horn: z.number().int().optional(), secs: z.number().int().optional(),
+    hp: z.number().int().optional(), down: z.number().int().optional(), weapon: z.enum(['blade', 'crossbow']).optional(), carry: z.record(z.number().int()).optional(), job: z.tuple([z.string(), z.number().int(), z.number().int()]).nullable().optional(),
+    yards: z.array(z.object({ timber: z.number().int(), fittings: z.number().int(), needT: z.number().int(), needF: z.number().int(), shotBars: z.number().int(), loaded: z.boolean(), struck: z.number().int(), wind: z.number().int() })).optional(),
+    crews: z.array(z.tuple([id, z.union([z.literal(0), z.literal(1)])])).optional(),
+    /** Who is at work: id, what at (a station, or 'wind' or 'wreck'), and the tile of the thing. */
+    jobs: z.array(z.tuple([id, z.string().max(12), z.number().int()])).optional() }),
+  /** Something to be seen and heard on the island: a shot loosed or landing, a gate falling, an engine raised or wrecked, a seam spent. */
+  z.object({ t: z.literal('fwfx'), k: z.enum(['shot', 'strike', 'fall', 'built', 'wreck', 'spent']), side: z.union([z.literal(0), z.literal(1)]).optional(), ticks: z.number().int().optional(), n: z.number().int().optional(), tile: z.number().int().optional() }),
+  z.object({ t: z.literal('fwpiles'), tiles: z.array(z.number().int()) }),
+  /** How a race went for this player. */
+  z.object({ t: z.literal('fwend'), result: z.enum(['won', 'lost', 'drawn', 'left']), how: z.enum(['gate', 'time', 'forfeit']), rival: z.boolean(), side: z.union([z.literal(0), z.literal(1)]), seconds: z.number().int(), struck: z.tuple([z.number().int(), z.number().int()]), rows: z.array(z.tuple([z.string(), z.number().int()])), marks: z.number().int() }),
   z.object({ t: z.literal('boosts'), list: z.array(z.tuple([z.string(), z.number().int(), z.number().int()])) }),
   /** Gallows Run: the Steward's board, the start of a ride, where the server has it, and how it ended. */
   z.object({ t: z.literal('galcamp'), open: z.boolean().optional(), week: z.string(), medal: z.number().int(), mount: z.string(), own: z.boolean(), riding: z.number().int(),

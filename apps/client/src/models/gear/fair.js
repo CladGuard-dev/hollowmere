@@ -84,6 +84,8 @@ const CLOAK = {
   cloak_drowned: { cloth: 0x122420, edge: 0x2e5a44, mark: 0x8ac8a8 },
   cloak_sunken: { cloth: 0x0e1c30, edge: 0x8a6a24, mark: 0xc8a23c },
   cloak_convoy: { cloth: 0x14181c, edge: 0x5a4a2a, mark: 0xc8a050 },
+  cloak_cinder: { cloth: 0x7a1e10, edge: 0x2a1008, mark: 0xf08a30 },
+  cloak_crow: { cloth: 0x1c3446, edge: 0x6a8aa4, mark: 0xb8ccd8 },
 };
 
 /** A hooded man's cloak: torn at the hem, with its own mark on the back. */
