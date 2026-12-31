@@ -93,11 +93,13 @@ try {
   await page.evaluate(() => { const H = globalThis.HM_SHOT; H.stock(['coins', 'iron_longsword'], []); document.querySelector('#tabs [data-t=pack]').click(); });
   await sleep(900);
   // the game writes the heading again on its own, so the long figure is put in just before the picture
-  await page.evaluate(() => { const b = document.querySelector('#ptitle small'); const set = () => { if (b.textContent !== '1,028,105,000 coins · 17 free') b.textContent = '1,028,105,000 coins · 17 free'; }; set(); new MutationObserver(set).observe(b, { childList: true }); });
+  await page.evaluate(() => { const b = document.querySelector('#ptitle small'); const set = () => { if (b.textContent !== '1,028,105,000 coins · 17 free') b.textContent = '1,028,105,000 coins · 17 free'; }; set(); new MutationObserver(() => { const n = document.querySelector('#ptitle small'); if (n && n.textContent !== '1,028,105,000 coins · 17 free') n.textContent = '1,028,105,000 coins · 17 free'; }).observe(document.getElementById('ptitle'), { childList: true, subtree: true, characterData: true }); });
   await shot('rich');
   await page.setViewportSize({ width: 860, height: 390 });
   await page.evaluate(() => document.querySelector('#tabs [data-t=pack]').click());
   await sleep(3000); await shot('landscape');
+  await page.evaluate(() => { const c = document.getElementById('emberchip'); if (c) { c.hidden = false; c.innerHTML = '<b>Ember Hour</b>in 4h 34m'; } const n = document.querySelector('#ptitle small'); if (n) n.textContent = '1,028,105,000 coins · 17 free'; });
+  await shot('crowded');
   // nothing has grown: the world keeps the size it had
   console.log(JSON.stringify(await page.evaluate(() => ['view', 'side', 'chat'].map((n) => [n, Math.round(document.getElementById(n).offsetWidth), Math.round(document.getElementById(n).offsetHeight)]))));
 } finally {
