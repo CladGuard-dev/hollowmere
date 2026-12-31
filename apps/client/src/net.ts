@@ -196,6 +196,7 @@ export const NET = {
   inn(action: 'rest' | 'minnow' | 'pike' | 'hearthstone' | 'tome') { send({ t: 'inn', seq: ++seq, action }); },
   taskswap(slot: number) { send({ t: 'taskswap', seq: ++seq, slot }); },
   /** A word with a wanderer. */
+  social(a: 'open' | 'add' | 'remove' | 'ward' | 'unward' | 'send' | 'read' | 'set', o: { id?: number; name?: string; text?: string; privacy?: 'ON' | 'KIN_ONLY' | 'VEILED'; splitChat?: boolean; shareLocation?: boolean } = {}) { send({ t: 'social', seq: ++seq, a, ...o }); },
   wanderer(target: number) { send({ t: 'wanderer', seq: ++seq, target }); },
   /** Marshal Cael's camp, and what is done over the water. */
   convoy(a: Extract<ClientPacket, { t: 'cvy' }>['a'], arg?: string) { send({ t: 'cvy', seq: ++seq, a, ...(arg ? { arg } : {}) }); },

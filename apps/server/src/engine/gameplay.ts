@@ -41,6 +41,7 @@ import type { Tx } from '../db/client.js';
 import type { WorldStore } from './worldStore.js';
 import { makeSentry } from './sentry.js';
 import { createMemoryReports, type ReportsService } from '../forum/reports.js';
+import type { Social } from '../social/social.js';
 import { Combat, type Style, type Monster } from './combat.js';
 import { beltTools } from './belt.js';
 import { checkedFilter, createMemoryPrefs, type PrefsService } from './prefs.js';
@@ -234,6 +235,8 @@ export class Gameplay {
   firstSteps: FirstSteps | null = null;
   /** The town crier (engine/news.ts). Null in tests that do not need it. */
   news: News | null = null;
+  /** The Kinship Ledger, Ward List and Missives (social/). Unset in tests that do not need them. */
+  social?: Social;
   /** The minigames (minigame/registry.ts). Empty in tests that do not need one. */
   readonly minigames = new Minigames();
   /** The daily errands (engine/errands.ts). */
@@ -646,6 +649,8 @@ export class Gameplay {
     this.emotes.send(p, d);
     await this.news?.join(p, d);
     await this.ember?.join(p, d);
+    // friends are worth having, not worth refusing a login over
+    await this.social?.join(p).catch((err: unknown) => this.engine.log.error({ err, player: p.id }, 'the ledger could not be read'));
   }
   /** Money (engine/payments.ts). Unset without test keys: nothing is for sale. */
   payments?: Payments;
@@ -760,6 +765,7 @@ export class Gameplay {
     // not waited for: everything else about leaving has to happen at once
     if (leaving) this.bg(null, this.wear.flush(leaving));
     this.cancelTrade(id, true);
+    this.social?.leave(id);
     const d = this.data.get(id);
     if (d) {
       d.leaving = true;
@@ -2859,7 +2865,10 @@ export class Gameplay {
       if (d.mode === 'lone_hearth' || od.mode === 'lone_hearth') return this.say(p, 'A Lone Hearth does not trade.', 'bad');
       if (this.trades.has(p.id) || this.trades.has(o.id)) return this.say(p, 'One of you is already trading.', 'bad');
       if (Math.max(Math.abs(p.x - o.x), Math.abs(p.y - o.y)) > 3) return this.say(p, 'They are too far away.', 'bad');
+      if (this.social?.wards(p.id, o.id)) return this.say(p, `${o.name} is on your Ward List.`, 'bad');
       if (this.tooFast(p, d, 'requests')) return;
+      // one who has warded them is not asked, and they are not told so
+      if (this.social?.wards(o.id, p.id)) return this.say(p, `You ask ${o.name} to trade.`);
       this.tradeRequests.set(o.id, { from: p.id, at: Date.now() });
       o.send({ t: 'trade', state: 'requested', partner: p.name, partnerId: p.id, you: [], them: [], youOk: false, themOk: false });
       return this.say(p, `You ask ${o.name} to trade.`);

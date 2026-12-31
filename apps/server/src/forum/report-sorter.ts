@@ -64,7 +64,7 @@ export function createReportSorter(db: Db, writer: Writer, warn: (detail: object
         const say = (t: string | null) => (t ? redact(t, r.targetName) : undefined);
         const ask = JSON.stringify({
           about: r.kind === 'post' ? 'a forum post' : 'a player', reason: say(r.reason), note: say(r.note), post: say(r.excerpt),
-          theirRecentChat: (r.evidence ?? []).map((l) => say(l.text)),
+          theirRecentChat: (r.evidence ?? []).filter((l) => l.channel !== 'missive').map((l) => say(l.text)),
         });
         const got = readRank(await writer.write(SORT_SYSTEM, ask, stop.signal));
         if (got) await db.update(reports).set({ urgency: got.urgency, urgencyWhy: got.why }).where(eq(reports.id, r.id));

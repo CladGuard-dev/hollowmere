@@ -37,7 +37,7 @@ function card(r) {
   if (r.outranked && r.online) acts.push(act('kick', 'Kick'));
   if (r.outranked) acts.push(r.banned ? act('unban', 'Unban') : act('ban', 'Ban…'));
   if (open) acts.push(act('handle', 'Mark handled', 'class="sel"'));
-  const said = (r.evidence || []).map((l) => `<div><time>${when(l.at)}</time>${l.channel === 'global' ? '[World] ' : ''}${esc(l.text)}</div>`).join('');
+  const said = (r.evidence || []).map((l) => `<div><time>${when(l.at)}</time>${l.channel === 'global' ? '[World] ' : l.channel === 'missive' ? '[Missive] ' : ''}${esc(l.text)}</div>`).join('');
   const state = [r.online ? 'online now' : '', r.banned ? 'banned' : '', r.kind === 'post' && !r.postExists ? 'post deleted' : ''].filter(Boolean).join(' · ');
   const rank = open && ['urgent', 'soon', 'low'].includes(r.urgency) ? r.urgency : null;
   return `<article class="rcard${open ? '' : ' done'}${rank ? ' ' + rank : ''}" data-id="${r.id}">

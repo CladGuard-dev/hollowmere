@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { PROTOCOL_VERSION } from './constants.js';
 import { PRESET_SLOTS_MAX, lootFilterSchema } from './prefs.js';
+import { MISSIVE_MAX, SOCIAL_PRIVACY_MODES, type SocialStateConfig, type MissiveMessage } from './social.js';
 
 /**
  * WebSocket protocol. Messages are JSON objects with a short type tag `t`.
@@ -108,6 +109,11 @@ export const ClientPacket = z.discriminatedUnion('t', [
   /** A word with a wanderer (wanderers.ts). */
   z.object({ t: z.literal('wanderer'), seq, target: id }),
   z.object({ t: z.literal('chat'), seq, channel: z.enum(['local', 'global']), text: z.string().min(1).max(120) }),
+  /**
+   * The Kinship Ledger, the Ward List and Missives (social.ts). `add` and `ward` take a name or an id; `send` takes
+   * one of them and `text`; `read` marks what `id` sent as read; `set` changes the settings given.
+   */
+  z.object({ t: z.literal('social'), seq, a: z.enum(['open', 'add', 'remove', 'ward', 'unward', 'send', 'read', 'set']), id: id.optional(), name: z.string().min(1).max(20).optional(), text: z.string().min(1).max(MISSIVE_MAX).optional(), privacy: z.enum(SOCIAL_PRIVACY_MODES).optional(), splitChat: z.boolean().optional(), shareLocation: z.boolean().optional() }),
   /** Set the character's appearance (creation screen, or changing it later). Saved on the account. */
   z.object({ t: z.literal('appearance'), seq, look: lookSchema }),
   /** Loadouts, at a bank only: save what you wear and carry, swap to one, rename it or delete it. */
@@ -124,6 +130,10 @@ const coord = z.number().int();
 const galRide = z.object({ n: z.number(), br: z.number(), s: z.number(), u: z.number(), v: z.number(), air: z.number(), rest: z.number(), trip: z.number(), boost: z.number(), leaps: z.number(), falls: z.number(), ms: z.number() });
 
 export const ServerPacket = z.discriminatedUnion('t', [
+  /** Your ledger and settings (social.ts). `ward` carries the names beside the ids. `history` only on joining. */
+  z.object({ t: z.literal('social'), state: z.custom<Omit<SocialStateConfig, 'recentMissives'>>(), ward: z.array(z.tuple([id, z.string()])), realm: z.string(), history: z.custom<MissiveMessage[]>().optional() }),
+  /** A Missive sent to you, or your own as delivered. */
+  z.object({ t: z.literal('missive'), m: z.custom<MissiveMessage>() }),
   /** The wagonmaster's camp panel. */
   z.object({ t: z.literal('cvycamp'), open: z.boolean().optional(), queued: z.boolean(), count: z.number().int(), max: z.number().int(), countdown: z.number().int(), running: z.boolean(), role: z.enum(['warden', 'bowman', 'wright']), seals: z.number().int(), owned: z.array(z.string()) }),
   /** A run as one of its crew sees it. `on: false` sends them home. */

@@ -10,6 +10,7 @@ export const glyph = (b) => `<i class="pg ${WIDE.has(b) ? 'wide' : b.toLowerCase
 
 /** Line drawings for wheel slices that are not a thing in the pack. */
 export const DRAW = {
+  reply: '<svg viewBox="0 0 24 24"><path d="M4 5h16v11H11l-5 4v-4H4zM8 10h8"/></svg>',
   neck: '<svg viewBox="0 0 24 24"><path d="M4 4c0 7 4 11 8 11s8-4 8-11M12 15l-3 3 3 4 3-4z"/></svg>',
   ring: '<svg viewBox="0 0 24 24"><circle cx="12" cy="15" r="6.5"/><path d="M9 8 7 4l5-2 5 2-2 4"/></svg>',
   back: '<svg viewBox="0 0 24 24"><path d="M8 3h8l3 18-7-3-7 3zM8 3l4 4 4-4"/></svg>',

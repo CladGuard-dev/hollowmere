@@ -266,7 +266,8 @@ export function makeController(h) {
       { head: 'World map', name: '', draw: 'map', go: () => h.bigMap.open() },
       { head: 'Run', name: S.run ? 'On' : 'Off', draw: 'run', go: () => document.getElementById('runb').click() },
       { head: 'Homeward', name: home ? 'Hearthstone' : 'Spell', draw: 'home', off: !home && !net.online, go: homeward },
-      { head: 'Lantern or wick', name: '', draw: 'wick', go: () => fire('USE_LANTERN_OR_WICK') }] };
+      { head: 'Lantern or wick', name: '', draw: 'wick', go: () => fire('USE_LANTERN_OR_WICK') },
+      ...(h.social?.().lastName() ? [{ head: 'Reply', name: h.social().lastName(), draw: 'reply', go: () => h.social().reply() }] : [])] };
   }
   const startFollow = () => { if (!h.aim()) return ui.toast('Nothing is marked'); follow = { leg: [P.x, P.y] }; legAt = 0; ui.toast('Following the beacon'); };
   function foursOf(b) {
