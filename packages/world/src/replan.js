@@ -5,6 +5,8 @@
 //
 // All figures are offsets from the village centre: east, then south.
 
+import { HOLLOWMERE_ANNEXES } from './hollowmere.js';
+
 /** [x0, y0, x1, y1, door x, door y], in the order the old houses were laid, so each keeps its roof. */
 const BUILDINGS = [
   [-11, -13, -5, -8, -7, -8],   // bank
@@ -127,6 +129,12 @@ export function replanHollowmere({ W, START, tiles, obj, reach, houses, beforeCo
     tiles[at(dx, dy)] = 4;
     houses[n] = [START.x + x0, START.y + y0, START.x + x1, START.y + y1, houses[n][4], kind];
   });
+
+  /* the sheds and wings against them: solid ground, drawn by the client */
+  for (const [x0, y0, x1, y1] of HOLLOWMERE_ANNEXES) for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) {
+    tiles[at(i, j)] = 5;
+    obj[at(i, j)] = null;
+  }
 
   /* set things down again */
   const put = (i, j, o) => {

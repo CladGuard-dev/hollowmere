@@ -6,6 +6,7 @@ import { CELLAR_RATS, dcos, dsin, REGION, type GeneratedWorld, type Settlement }
 export * from './generate.js';
 export * from './codec.js';
 export * from './hall.js';
+export * from './hollowmere.js';
 export * from './courtyard.js';
 export * from './sovereign.js';
 export * from './reach.js';
