@@ -234,6 +234,8 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('npcs'), add: z.array(z.tuple([id, z.string(), coord, coord, z.number().int(), z.number().int()])), move: z.array(z.tuple([id, coord, coord])), gone: z.array(id) }),
   /** The weather and sky the owner has set, and any double XP or drops with the time left. */
   z.object({ t: z.literal('world'), weather: z.enum(WEATHERS), sky: z.enum(SKIES), xpMs: z.number().int().nonnegative(), dropsMs: z.number().int().nonnegative() }),
+  /** The Ember Hour: whether the owner has it on, whether it is running, seconds to its start or end, and any call to hub. */
+  z.object({ t: z.literal('ember'), on: z.boolean(), active: z.boolean(), startsIn: z.number().int().nonnegative(), endsIn: z.number().int().nonnegative(), newcomer: z.boolean(), label: z.string().optional(), call: z.string().optional() }),
   /** Damage seen this tick: [0 = monster | 1 = player, id, damage (0 = miss), hp left]. */
   z.object({ t: z.literal('hits'), list: z.array(z.tuple([z.union([z.literal(0), z.literal(1)]), id, z.number().int(), z.number().int()])) }),
   /** Stagger bars that moved this tick: [monster id, poise left, poise whole, ticks it reels for (0 = still standing)]. */

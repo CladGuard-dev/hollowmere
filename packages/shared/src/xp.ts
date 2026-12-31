@@ -1,13 +1,15 @@
 /**
  * Hollowmere's own experience curve.
- * XP needed to reach level L is floor(25 * (L - 1)^2.1), capped at level 99.
+ * XP needed to reach level L is floor(floor(25 * (L - 1)^2.1) * XP_SCALE), capped at level 99.
  * The total is stored as an integer and clamped at XP_CAP.
  */
 export const MAX_LEVEL = 99;
 export const XP_CAP = 50_000_000;
+/** Every level asks this many times what it first did. Migration 0048 multiplied what had been earned by the same. */
+export const XP_SCALE = 2.5;
 
 const table: number[] = [0, 0];
-for (let level = 2; level <= MAX_LEVEL; level++) table[level] = Math.floor(25 * Math.pow(level - 1, 2.1));
+for (let level = 2; level <= MAX_LEVEL; level++) table[level] = Math.floor(Math.floor(25 * Math.pow(level - 1, 2.1)) * XP_SCALE);
 
 export function xpForLevel(level: number): number {
   if (!Number.isInteger(level) || level < 1) throw new RangeError(`invalid level ${level}`);

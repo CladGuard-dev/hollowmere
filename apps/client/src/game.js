@@ -33,7 +33,7 @@ import { makeRenown } from './renown-ui.js';
 import { makeTale } from './tale-ui.js';
 import { isWandererId, isWandererName, WANDERER_TITLE } from '@hollowmere/shared';
 import { skillKey } from '@hollowmere/shared/skill-aliases';
-import {swingScale, teleportTable, TRAVEL_HOME, deepwildCanFight, depthTier, round2, showStat, assemblyFee, CANDY_MARK, LISTING_SLOTS, WAYSTONES, RENOWN_AT, presetSlots, exchangeTaxBp, INN } from '@hollowmere/shared';
+import {swingScale, teleportTable, TRAVEL_HOME, deepwildCanFight, depthTier, round2, xpForLevel, XP_SCALE, showStat, assemblyFee, CANDY_MARK, LISTING_SLOTS, WAYSTONES, RENOWN_AT, presetSlots, exchangeTaxBp, INN } from '@hollowmere/shared';
 import { makeGate, WARN_DISTANCE } from './deepwild-gate.js';
 import { makeMarkers, MARKER_KINDS } from './markers.js';
 import { makePricePanel } from './price-panel.js';
@@ -100,6 +100,7 @@ import { makeOres } from './models/rocks.js';
 import { makeWilds } from './models/wilds.js';
 import { makeAmbient, makeHorizon } from './models/sky.js';
 import { makeWeather } from './weather.js';
+import { makeEmberUI } from './ember-ui.js';
 import { installFog, setMist, groundDetail, footShade, setFootShade, lamplit, lampU, drawLamps, translucent, surfaceMaps, waterDetail, waterU, makeReflector, makeContacts, makeHalos } from './gfx.js';
 {
 /* the loading screen says plainly why there will be no game, instead of hanging */
@@ -115,7 +116,7 @@ const cheb=(ax,ay,bx,by)=>Math.max(Math.abs(ax-bx),Math.abs(ay-by));
 /* ---------- data ---------- */
 const SK=GD.skills.map(s=>[s.id,s.name,s.colour]);
 const SKN=Object.fromEntries(SK.map(s=>[s[0],s[1]]));
-const xpFor=L=>L<=1?0:Math.floor(25*Math.pow(L-1,2.1));
+const xpFor=L=>L<=1?0:xpForLevel(L);
 const lvlOf=xp=>{let l=1;while(l<MAXL&&xp>=xpFor(l+1))l++;return l};
 const I={
 coins:{n:'Coins',v:1,st:1,ic:'coin',c:'#f2c94c'},
@@ -1306,9 +1307,9 @@ function intro(then){const el=$('intro'),cards=['The realm of Wyrdmere was kept 
 
 /* ---------- save ---------- */
 const KEY='hollowmere-v1';let wiped=false;
-const snap=()=>({v:4,story:S.story,stats:S.stats,ach:S.ach,clog:S.clog,pets:S.pets,pet:S.pet,renown:S.renown,seenS:S.seenS,tasks:S.tasks,tasksDone:S.tasksDone,tools:S.tools,sk:S.sk,inv:S.inv,bank:S.bank,eq:S.eq,eq8:S.eq8,q:S.q,style:S.style,x:P.x,y:P.y,hp:S.hp,energy:S.energy,look:S.look});
+const snap=()=>({v:4,xps:XP_SCALE,story:S.story,stats:S.stats,ach:S.ach,clog:S.clog,pets:S.pets,pet:S.pet,renown:S.renown,seenS:S.seenS,tasks:S.tasks,tasksDone:S.tasksDone,tools:S.tools,sk:S.sk,inv:S.inv,bank:S.bank,eq:S.eq,eq8:S.eq8,q:S.q,style:S.style,x:P.x,y:P.y,hp:S.hp,energy:S.energy,look:S.look});
 function save(){if(wiped||NET.online||offlineMons)return;try{localStorage.setItem(KEY,JSON.stringify(snap()))}catch(e){}}
-function load(d){if(!d||!d.sk)return;for(const[k,v]of Object.entries(d.sk))S.sk[skillKey(k)]=v; /* a save from before a skill was renamed */if(Array.isArray(d.inv)){S.inv=d.inv.map(s=>s&&I[s.id]?s:null).slice(0,28);while(S.inv.length<28)S.inv.push(null)}if(Array.isArray(d.bank))S.bank=d.bank.filter(b=>I[b.id]);S.eq8=Array(EQ8.length).fill(null);if(Array.isArray(d.eq8))d.eq8.slice(0,8).forEach((k,i)=>{if(k&&I[k])S.eq8[i]=k});else if(d.eq){if(I[d.eq.w])S.eq8[0]=d.eq.w;if(I[d.eq.h])S.eq8[1]=d.eq.h;if(I[d.eq.a])S.eq8[2]=d.eq.a;if(I[d.eq.s])S.eq8[6]=d.eq.s}syncEqMirror();if(d.q)Object.assign(S.q,d.q);if(d.style)S.style=d.style;S.hp=d.hp||maxHp();S.energy=d.energy??100;
+function load(d){if(!d||!d.sk)return;for(const[k,v]of Object.entries(d.sk))S.sk[skillKey(k)]=d.xps?v:v*XP_SCALE; /* a save from before a skill was renamed */if(Array.isArray(d.inv)){S.inv=d.inv.map(s=>s&&I[s.id]?s:null).slice(0,28);while(S.inv.length<28)S.inv.push(null)}if(Array.isArray(d.bank))S.bank=d.bank.filter(b=>I[b.id]);S.eq8=Array(EQ8.length).fill(null);if(Array.isArray(d.eq8))d.eq8.slice(0,8).forEach((k,i)=>{if(k&&I[k])S.eq8[i]=k});else if(d.eq){if(I[d.eq.w])S.eq8[0]=d.eq.w;if(I[d.eq.h])S.eq8[1]=d.eq.h;if(I[d.eq.a])S.eq8[2]=d.eq.a;if(I[d.eq.s])S.eq8[6]=d.eq.s}syncEqMirror();if(d.q)Object.assign(S.q,d.q);if(d.style)S.style=d.style;S.hp=d.hp||maxHp();S.energy=d.energy??100;
   if(d.tools)Object.assign(S.tools,d.tools);for(const k of['story','stats','ach','clog','pets','pet','renown','seenS','tasks','tasksDone'])if(d[k]!==undefined)S[k]=d[k];
   if(!d.v||d.v<3){for(const k of['tinderbox','net','hammer'])bankAdd(k,1);msg('The world has been rebuilt. Your skills and items are safe, and a tinderbox, net and hammer wait in your bank.','lv')}
   if(d.v===3)msg('The realm has grown far wider. You find yourself back in Hollowmere.','lv');
@@ -1389,6 +1390,7 @@ const beaconOf=colour=>{const g=new THREE.Group();g.visible=false;scene.add(g);
   for(const[r,o]of[[.34,.2],[.12,.5]]){const c=new THREE.Mesh(new THREE.CylinderGeometry(r,r,14,12,1,true),new THREE.MeshBasicMaterial({color:lin(colour),transparent:true,opacity:o,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false}));c.position.y=7;g.add(c)}return g};
 const beacon=beaconOf(0x8fd3ff),wardBeacon=beaconOf(0xff9a5a);
 const lantern=new THREE.PointLight(lin(0xffc890),0,10,1.6);scene.add(lantern);
+const emberUI=makeEmberUI({view:$('view'),msg:(t,k)=>msg(t,k),streamer:()=>streamer});
 const weather=makeWeather(THREE,{view:$('view')});scene.add(weather.group); /* the player's own pool of light, so night is never a black screen */
 
 /* ---------- quality pass 3: a living sky — day cycle, stars, moon, sky-lit water ---------- */
@@ -3447,6 +3449,7 @@ function onGame(p){
   if(beasts.packet(p))return;
   if(magicUI.packet(p))return;
   if(p.t==='world'){weather.packet(p);return}
+  if(p.t==='ember'){emberUI.packet(p);return}
   if(emotes.packet(p))return;
   if(p.t==='travel'){travel={seen:p.seen,until:Date.now()+p.ms};render();return}
   if(p.t==='zone'){setZone(p.danger,p.level);render();return}

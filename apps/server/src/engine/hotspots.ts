@@ -29,8 +29,13 @@ export class Hotspots {
 
   constructor(private readonly gp: Gameplay, private readonly engine: GameEngine, private readonly game: GameData, private readonly rand: () => number, private readonly now: () => number) {}
 
+  private moved = 0;
   private turn() {
-    return Math.floor(this.now() / HOT_MS);
+    return Math.floor(this.now() / HOT_MS) + this.moved;
+  }
+  /** Moves the hot ground on at once, ahead of its clock. */
+  rotate() {
+    this.moved++;
   }
   ruin(back = 0): PvpSite {
     const ruins = pvpSites(this.engine.world).ruins;
@@ -88,7 +93,7 @@ export class Hotspots {
     }
     if (!d?.trusted || !siteAt([this.ruin()], m.x, m.y)) return;
     const more = this.lit(p, d) ? 2 : 1;
-    for (const [item, chance] of DROPS) if (this.game.itemMap.has(item) && this.rand() < chance * more) this.drop(item, 1, m.x, m.y, p.id);
+    for (const [item, chance] of DROPS) if (this.game.itemMap.has(item) && this.rand() < (this.gp.ember?.dropChance(item, chance * more) ?? chance * more)) this.drop(item, 1, m.x, m.y, p.id);
   }
 
   private visitors(at: PvpSite) {

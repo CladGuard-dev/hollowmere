@@ -6,15 +6,18 @@ export const BALANCE = {
   /** Ticks to craft, fletch, forge or brew one thing: the same as smelting and cooking. 0 makes it at once. */
   makeTicks: 4,
   /**
-   * How much of an action's XP is paid. All of it up to `xpEaseFrom`, easing down to the skill's figure
-   * by `xpEaseTo`. Level 99 then takes about 50 hours of play in the quickest skills.
+   * How much of an action's XP is paid. All of it up to `xpEaseFrom`, easing by `xpEaseTo` to the skill's
+   * own figure in `xpPay`, set so that level 99 takes about 100 hours of play in every skill.
    */
   xpEaseFrom: 10,
   xpEaseTo: 50,
-  /** Gathering and making. */
-  xpRate: 0.06,
-  /** Combat, magic included: these have nothing to fetch or bank, but start far slower. */
-  combatXpRate: 0.15,
+  /* Farming waits on real crops, so it is paid the table's own 2.5 and takes as long as it did. */
+  xpPay: {
+    attack: 0.15, strength: 0.15, defence: 0.15, hitpoints: 0.46, ranged: 0.15, magic: 0.15,
+    woodcutting: 0.046, mining: 0.064, fishing: 0.088, cooking: 0.13, firemaking: 0.072, smithing: 0.2,
+    fletching: 0.21, crafting: 0.1, draughtcraft: 0.062, farming: 2.5,
+    wardenry: 0.67, taming: 0.5, riding: 1.5, companion: 0.28,
+  } as Record<string, number>,
   /** Quest XP is paid once, so it is cut less. */
   questXpRate: 0.5,
   /** What the Exchange brokers pay at par, as a share of an item's worth. A general store pays `storeBuyRate`. */
@@ -29,15 +32,11 @@ export const BALANCE = {
   purseFull: 30_000, purseFrom: 300, pursePerLevel: 10,
 };
 
-/** Already slow by their nature: crops take real time, and Wardenry is paid per creature on a contract. */
-const FULL_RATE = new Set(['farming', 'wardenry', 'taming', 'riding', 'companion']);
-const COMBAT = new Set(['attack', 'strength', 'defence', 'hitpoints', 'ranged', 'magic']);
-
 /** The share of an action's XP that a character of this level in this skill is paid. */
 export function xpRate(skill: string, level: number) {
-  if (FULL_RATE.has(skill) || level <= BALANCE.xpEaseFrom) return 1;
-  const low = COMBAT.has(skill) ? BALANCE.combatXpRate : BALANCE.xpRate;
-  return Math.pow(low, Math.min(1, (level - BALANCE.xpEaseFrom) / (BALANCE.xpEaseTo - BALANCE.xpEaseFrom)));
+  const end = BALANCE.xpPay[skill];
+  if (end === undefined || level <= BALANCE.xpEaseFrom) return 1;
+  return Math.pow(end, Math.min(1, (level - BALANCE.xpEaseFrom) / (BALANCE.xpEaseTo - BALANCE.xpEaseFrom)));
 }
 
 /** A blow's size follows how long the weapon takes to swing, so that stats and not speed decide the best weapon. */

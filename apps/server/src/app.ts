@@ -67,6 +67,7 @@ import { registerAdminPageRoutes } from './admin/page.js';
 import { createModeration } from './admin/moderation.js';
 import { registerEventRoutes } from './admin/event-routes.js';
 import { WorldEvents } from './engine/events.js';
+import { KindledWatchScheduler } from './engine/ember.js';
 import { createEventStore } from './engine/eventStore.js';
 import { registerModerationRoutes } from './admin/moderation-routes.js';
 import { registerPlayerToolRoutes } from './admin/player-routes.js';
@@ -257,6 +258,13 @@ export async function buildApp(cfg: Config) {
   const eventClock = setInterval(() => void events.tick().catch((err: unknown) => app.log.error({ err }, 'world events tick failed')), 1000);
   eventClock.unref();
   app.addHook('onClose', async () => clearInterval(eventClock));
+  if ((cfg.EMBER_HOUR ?? (cfg.NODE_ENV === 'production' ? 'on' : 'off')) === 'on') {
+    const ember = new KindledWatchScheduler(engine, gameplay, async (id) => (await db.select({ at: accounts.createdAt }).from(accounts).where(eq(accounts.id, id)))[0]?.at.getTime() ?? null);
+    gameplay.ember = ember;
+    const emberClock = setInterval(() => void ember.tick().catch((err: unknown) => app.log.error({ err }, 'ember hour tick failed')), 1000);
+    emberClock.unref();
+    app.addHook('onClose', async () => clearInterval(emberClock));
+  }
   gameplay.wardenry = new Wardenry(engine, gameplay, items, gameData, createWardenStore(db));
   gameplay.magic = new Magic(engine, gameplay, items, gameData, createMagicStore(db));
   gameplay.beasts = new Beasts(engine, gameplay, items, gameData, createBeastStore(db));

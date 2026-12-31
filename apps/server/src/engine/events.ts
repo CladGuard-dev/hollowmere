@@ -18,6 +18,7 @@ export const EventAction = z.discriminatedUnion('do', [
   z.object({ do: z.literal('spawn'), monster: z.string().max(60), count: z.number().int().min(1).max(20), minutes: z.number().int().min(1).max(60), drops: z.boolean(), hostile: z.boolean(), place: z.union([z.string().max(60), z.number().int().positive()]) }),
   z.object({ do: z.literal('clear') }),
   z.object({ do: z.literal('revel') }),
+  z.object({ do: z.literal('ember'), on: z.boolean() }),
   z.object({ do: z.literal('fair'), mode: z.enum(['dates', 'open', 'shut']) }),
   z.object({ do: z.literal('say'), text: z.string().trim().min(1).max(200) }),
 ]);
@@ -30,10 +31,12 @@ interface Saved {
   xpUntil: number;
   dropsUntil: number;
   fair: 'dates' | 'open' | 'shut';
+  /** Whether the daily Ember Hour runs. */
+  ember: boolean;
   motd: string;
   booked: Booked[];
 }
-const BLANK: Saved = { weather: { kind: 'clear', until: 0 }, sky: { kind: 'auto', until: 0 }, xpUntil: 0, dropsUntil: 0, fair: 'dates', motd: '', booked: [] };
+const BLANK: Saved = { weather: { kind: 'clear', until: 0 }, sky: { kind: 'auto', until: 0 }, xpUntil: 0, dropsUntil: 0, fair: 'dates', ember: true, motd: '', booked: [] };
 
 export interface EventStore { load(): Promise<Partial<Saved> | null>; save(state: Saved): Promise<void> }
 export class EventError extends Error {}
@@ -96,6 +99,10 @@ export class WorldEvents {
     return this.clock() < this.s.dropsUntil ? 2 : 1;
   }
 
+  emberOn() {
+    return this.s.ember;
+  }
+
   /** For the admin page. */
   status() {
     const n = this.now();
@@ -104,6 +111,7 @@ export class WorldEvents {
       weatherUntil: n.weather === 'clear' ? 0 : this.s.weather.until,
       skyUntil: n.sky === 'auto' ? 0 : this.s.sky.until,
       fair: this.s.fair,
+      ember: this.gp.ember?.status() ?? null,
       fairOpen: this.gp.fair?.open ?? false,
       motd: this.s.motd,
       booked: this.s.booked,
@@ -173,6 +181,10 @@ export class WorldEvents {
         this.s.fair = action.mode;
         this.gp.fair?.force(action.mode);
         done = action.mode === 'dates' ? 'The fair follows its dates.' : `The fair is ${action.mode === 'open' ? 'open' : 'shut'} until you change it.`;
+        break;
+      case 'ember':
+        this.s.ember = action.on;
+        done = action.on ? 'The Ember Hour is on: 4pm to 8pm UK time, every day.' : 'The Ember Hour is off.';
         break;
       case 'say':
         this.announce(action.text);

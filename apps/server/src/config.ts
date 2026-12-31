@@ -22,6 +22,8 @@ const Env = z.object({
   /** Game connections open at once from one address: enough for a household or a school. */
   WS_MAX_PER_IP: z.coerce.number().int().default(30),
   /** Most wanderers out at once (wanderers/). 0 turns them off. Unset: 16 on the live server, none elsewhere. */
+  /** The daily Ember Hour. Unset: on in production only, so that tests do not change with the time of day. */
+  EMBER_HOUR: z.enum(['on', 'off']).optional(),
   WANDERERS_MAX: z.coerce.number().int().min(0).max(30).optional(),
   /** A game connection that has said nothing for this long is closed. */
   WS_SILENT_MS: z.coerce.number().int().default(30_000),

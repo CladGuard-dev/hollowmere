@@ -584,6 +584,7 @@ async function errands(mine: number) {
 /* ---------- World: weather, monsters and events. The owner's alone ---------- */
 interface World {
   weather: string; weatherUntil: number; sky: string; skyUntil: number; xpUntil: number; dropsUntil: number; fair: string; fairOpen: boolean; motd: string; summoned: number; revel: string;
+  ember: { isActive: boolean; currentPhase: 'off' | 'waiting' | 'active' } | null;
   booked: { id: number; at: number; action: Record<string, unknown> & { do: string }; say?: string }[];
   places: string[]; monsters: { key: string; name: string; level: number }[]; online: { id: number; name: string }[];
 }
@@ -601,6 +602,7 @@ async function world(mine: number) {
     if (a.do === 'boost') return `Double ${a.kind === 'xp' ? 'XP' : 'drops'} for ${a.minutes} min`;
     if (a.do === 'spawn') return `${a.count} × ${name(String(a.monster))} in ${a.place}`;
     if (a.do === 'revel') return 'Revel Hall party';
+    if (a.do === 'ember') return `Ember Hour ${a.on ? 'on' : 'off'}`;
     if (a.do === 'fair') return `Fair: ${a.mode}`;
     return a.do === 'say' ? `Announce: ${a.text}` : 'Clear summoned monsters';
   };
@@ -613,6 +615,7 @@ async function world(mine: number) {
     <h3>Weather</h3><div class="grid three">${WEATHER.map(([k, label]) => `<button data-weather="${k}"${k === d.weather ? ' class="gold"' : ''}>${label}</button>`).join('')}</div>
     <h3>Sky</h3><div class="grid three">${[['day', 'Day'], ['night', 'Night'], ['auto', 'Normal']].map(([k, label]) => `<button data-sky="${k}"${k === d.sky ? ' class="gold"' : ''}>${label}</button>`).join('')}</div>
     <h3>Bonuses</h3><div class="grid"><button data-boost="xp">${d.xpUntil ? 'Stop double XP' : 'Double XP'}</button><button data-boost="drops">${d.dropsUntil ? 'Stop double drops' : 'Double drops'}</button></div>
+    ${d.ember ? `<h3>The Ember Hour</h3><p class="dim">${d.ember.currentPhase === 'off' ? 'Switched off.' : d.ember.isActive ? 'Running now, until 8pm UK time.' : 'On. It runs from 4pm to 8pm UK time every day.'}</p><div class="grid"><button id="ember">${d.ember.currentPhase === 'off' ? 'Switch it on' : 'Switch it off'}</button></div>` : ''}
     <h3>Monsters</h3><label for="monster">Which</label><select id="monster">${options(d.monsters.map((m) => [m.key, `${m.name} (level ${m.level})`] as const))}</select>
     <label for="place">Where</label><select id="place">${options([...d.places.map((p) => [p, `In ${p}`] as const), ['me', 'Where I am standing'], ...d.online.map((p) => [`p${p.id}`, `Beside ${p.name}`] as const)])}</select>
     <label for="count">How many (up to 20)</label><input id="count" type="number" inputmode="numeric" min="1" max="20" value="3">
@@ -642,6 +645,7 @@ async function world(mine: number) {
     return { do: 'spawn', monster: value('monster'), count, minutes: Math.min(60, minutes()), drops: $<HTMLInputElement>('drops').checked, hostile: $<HTMLInputElement>('hostile').checked, place: /^p\d+$/.test(place) ? Number(place.slice(1)) : place };
   });
   tap($<HTMLButtonElement>('clear'), () => ({ do: 'clear' }));
+  if (d.ember) tap($<HTMLButtonElement>('ember'), () => ({ do: 'ember', on: d.ember!.currentPhase === 'off' }));
   tap($<HTMLButtonElement>('revel'), () => ({ do: 'revel' }));
   tap($<HTMLButtonElement>('shout'), () => {
     const text = value('tell').trim();

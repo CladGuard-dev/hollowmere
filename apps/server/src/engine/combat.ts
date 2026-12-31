@@ -1093,7 +1093,10 @@ export class Combat {
     this.gp.onKill(winner, m);
     for (const id of new Set([winner.id, ...helpers])) { const q = this.engine.players.get(id); if (q) this.gp.arena.fallen(m, q); }
     if (m.summoned && !m.summoned.drops) return;
-    for (const to of [winner, ...sharers]) for (let n = this.gp.events?.dropRolls() ?? 1; n > 0; n--) for (const drop of m.def.drops) if (this.rand() < drop.chance) this.gp.spawnGround(drop.item, drop.item === 'coins' ? this.gp.coins(to, this.roll(drop.min, drop.max)) : this.roll(drop.min, drop.max), m.x, m.y, to.id);
+    const rolls = this.gp.events?.dropRolls() ?? 1;
+    // the Ember Hour's better odds are not laid on top of the owner's double drops
+    const odds = (item: string, chance: number) => (rolls > 1 ? chance : this.gp.ember?.dropChance(item, chance) ?? chance);
+    for (const to of [winner, ...sharers]) for (let n = rolls; n > 0; n--) for (const drop of m.def.drops) if (this.rand() < odds(drop.item, drop.chance)) this.gp.spawnGround(drop.item, drop.item === 'coins' ? this.gp.coins(to, this.roll(drop.min, drop.max)) : this.roll(drop.min, drop.max), m.x, m.y, to.id);
     for (const q of sharers) this.gp.say(q, `You earned your share of ${m.def.name}. Your own spoils lie where it fell.`, 'good');
     this.gp.sanctum?.spoils(m, winner);
     this.gp.beasts?.spoils(m, winner);

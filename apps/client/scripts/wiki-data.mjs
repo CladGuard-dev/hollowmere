@@ -232,7 +232,7 @@ export function wikiData() {
 
   /* ------------------------------------------------ skills ------------------------------------------------ */
   const useOf = Object.fromEntries([...read('./site-data.mjs').matchAll(/^ {2}(\w+): \['\w+', '((?:[^'\\]|\\.)*)'\],$/gm)].map(([, k, v]) => [k, v.replace(/\\'/g, "'")]));
-  const xpNote = `<p>Experience figures are what an action is worth. All of it is paid up to level ${BALANCE.xpEaseFrom}; after that the share paid eases down, reaching ${Math.round(BALANCE.xpRate * 100)}% for gathering and making and ${Math.round(BALANCE.combatXpRate * 100)}% for fighting by level ${BALANCE.xpEaseTo}. Farming and Wardenry are always paid in full.</p>`;
+  const xpNote = `<p>Experience figures are what an action is worth. All of it is paid up to level ${BALANCE.xpEaseFrom}; after that the share paid changes, moving to the skill's own share by level ${BALANCE.xpEaseTo}, set so that level 99 takes about 100 hours in each.</p>`;
   for (const s of game.skills) {
     if (!useOf[s.id]) throw new Error(`wiki-data: no description for skill ${s.id}`);
     const nodes = game.nodes.filter((n) => n.skill === s.id).sort((a, b) => a.level - b.level);
@@ -357,7 +357,7 @@ export function wikiData() {
     box: [['Element', cap(sh.element)], ['Near', placeLink(sh.near)]], spot: [sh.x, sh.y], body: '' });
 
   /* ------------------------------------------------ the guide's chapters, as they stand ------------------------------------------------ */
-  const GROUPS = { first: 'Getting started', controls: 'Getting started', tools: 'Getting started', ways: 'Getting started', deepwild: 'The world', crucible: 'Minigames', longnight: 'Minigames', vault: 'Minigames', gallows: 'Minigames', convoy: 'Minigames', liarsbones: 'Minigames', forge: 'Minigames', living: 'The world', sanctum: 'The world', palehythe: 'The world', revel: 'The world', fair: 'The world', teleports: 'The world' };
+  const GROUPS = { ember: 'The world', first: 'Getting started', controls: 'Getting started', tools: 'Getting started', ways: 'Getting started', deepwild: 'The world', crucible: 'Minigames', longnight: 'Minigames', vault: 'Minigames', gallows: 'Minigames', convoy: 'Minigames', liarsbones: 'Minigames', forge: 'Minigames', living: 'The world', sanctum: 'The world', palehythe: 'The world', revel: 'The world', fair: 'The world', teleports: 'The world' };
   const guide = guideHtml(read(GUIDE));
   for (const [, chapter, inner] of guide.matchAll(/<section class="panel" id="(\w+)"[^>]*>([\s\S]*?)<\/section>/g)) {
     const h = /<h2 id="h-\w+">([\s\S]*?)<\/h2>/.exec(inner);
