@@ -215,6 +215,10 @@ try {
   await C.click('#kinbtn');
   await C.click('#kin [data-tab=ward]');
   await C.click('#kin [data-unward]');
+  // warding dropped them from the ledger, so they are offered to add back
+  await C.click('#kin [data-tab=kin]');
+  await C.click(`#kin [data-addback="${friend.id}"]`);
+  await C.waitForSelector(`#kin [data-kin="${friend.id}"]`);
   await C.click('#kin [data-do=close]');
   await sleep(1500);
   await B.fill('#chatin', 'one more');
