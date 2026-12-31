@@ -65,7 +65,7 @@ describe('the admin page', () => {
     const o = (await get(boss, '/admin/overview')).json();
     expect(o).toMatchObject({ role: 'admin', db: true, redis: true, online: 0 });
     expect(o.newAccounts).toBeGreaterThanOrEqual(3);
-    expect(o.crashes).toEqual([{ text: 'boom in the browser @ game.js:1', count: 1 }]);
+    expect(o.crashes).toEqual([{ text: 'boom in the browser @ game.js:1 [other]', count: 1 }]);
     // moderators moderate: the server's errors and crashes are the owner's business
     const seen = (await get(mod, '/admin/overview')).json();
     expect(seen.role).toBe('moderator');
