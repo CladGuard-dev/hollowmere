@@ -148,3 +148,8 @@ button.slot{--nick:linear-gradient(var(--brass-hi),var(--brass-hi));border-color
 /* the skill guide and whip belt windows had the old painted frame */
 #box.bt::after{border-width:24px;border-image:url(/site/frame-game.svg) 32/24px stretch;filter:none}
 .sg-corner{background-image:url(/site/frame-game.svg)}
+/* the toolbelt had its own stone frame inside the brass one */
+#box.bt{background:var(--oak);box-shadow:0 18px 50px #000d;padding:3px;border-radius:0}
+#box.bt::after{display:none}
+#box.bt .in{background:linear-gradient(#150b05d9,#100904e6),var(--oak)}
+.sk .sn svg{width:28px;height:28px}

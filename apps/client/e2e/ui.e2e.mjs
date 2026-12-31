@@ -65,6 +65,25 @@ try {
   await sleep(2500); await page.screenshot({ path: `${OUT}/login.png` });
   if (process.env.FORCE_DARK) await (await context.newCDPSession(page)).send('Emulation.setAutoDarkModeOverride', { enabled: true });
   await enterWorld();
+  // EXTRA=1: only the screens that the main round does not show
+  if (process.env.EXTRA) {
+    const snap = async (name) => { await sleep(1500); await page.screenshot({ path: `${OUT}/${name}.png`, timeout: 300_000 }); console.log(name); };
+    const tab = (t) => page.evaluate((t) => document.querySelector(`#tabs [data-t=${t}]`).click(), t);
+    await tab('skills'); await page.setViewportSize({ width: 412, height: 2500 }); await sleep(2000);
+    await (await page.$('#pwrap')).screenshot({ path: `${OUT}/all-skills.png`, timeout: 300_000 }); console.log('all-skills');
+    await page.setViewportSize({ width: 412, height: 860 });
+    await tab('pack'); await page.evaluate(() => document.getElementById('opbelt').click()); await snap('toolbelt'); await close();
+    await tab('skills'); await page.evaluate(() => document.querySelector('.sk[data-g=mining]').click()); await snap('skill-guide');
+    await page.keyboard.press('Escape'); await close();
+    await tab('map'); await sleep(1500); await page.evaluate(() => document.getElementById('mbig').click()); await snap('bigmap');
+    // the loading screen, held by not letting the game's own script arrive
+    const held = await context.newPage();
+    await held.route(/\/src\/game\.js/, () => {});
+    await held.goto(`http://localhost:${WEB_PORT}/play.html`, { waitUntil: 'commit', timeout: 600_000 });
+    await held.waitForSelector('#load .lframe', { timeout: 300_000 }); await sleep(4000);
+    await held.screenshot({ path: `${OUT}/loading.png`, timeout: 300_000 }); console.log('loading');
+    await browser.close(); stopWeb(); await app.close(); smtp.close(); process.exit(failures.length ? 1 : 0);
+  }
   const shot = async (name) => { await sleep(900); await page.screenshot({ path: `${OUT}/${name}.png`, timeout: 300_000 }); console.log(name); };
   for (const t of ['pack', 'gear', 'skills', 'quests', 'combat', 'spells', 'menu']) {
     await page.evaluate((t) => document.querySelector(`#tabs [data-t=${t}]`)?.click(), t);
