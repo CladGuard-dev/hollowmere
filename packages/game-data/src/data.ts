@@ -123,8 +123,22 @@ const fair: In<typeof Item>[] = [
   keepsake('ashen_cloak', 'Ashen Cloak', 'cloak_ashen', 'back', 'back'),
   keepsake('gloom_cloak', 'Gloomwalker Cloak', 'cloak_gloom', 'back', 'back'),
   keepsake('ember_cloak', 'Emberfall Cloak', 'cloak_ember', 'back', 'back'),
+  /* the two yards' colours in the Forge War, worn over there and sold for Forge Marks */
+  keepsake('cinder_mantle', 'Cinder Yard Mantle', 'cloak_cinder', 'back', 'back'),
+  keepsake('crow_mantle', 'Crow Yard Mantle', 'cloak_crow', 'back', 'back'),
   keepsake('ashflame_lantern', 'Ashflame Lantern', 'lantern_ash', 'offhand', 'offhand'),
   keepsake('gloomfire_lantern', 'Gloomfire Lantern', 'lantern_gloom', 'offhand', 'offhand'),
+  // Bought with Vigil Marks from Sexton Morrow (the Long Night): for looks only.
+  keepsake('dawnwatch_lantern', 'Dawnwatch Lantern', 'lantern_dawn', 'offhand', 'offhand'),
+  keepsake('vigil_cloak', 'Vigil Cloak', 'cloak_vigil', 'back', 'back'),
+  keepsake('gravewarden_cloak', "Gravewarden's Shroud", 'cloak_grave', 'back', 'back'),
+  // Bought with Salt Marks from the Reeve of the Drowned Vault: for looks only.
+  keepsake('drowned_shroud', 'Drowned Shroud', 'cloak_drowned', 'back', 'back'),
+  keepsake('sunken_mantle', 'Mantle of the Sunken King', 'cloak_sunken', 'back', 'back'),
+  keepsake('drowners_lantern', 'Drowner’s Lantern', 'lantern_drowned', 'offhand', 'offhand'),
+  // Bought with Road Seals at the wagon yard: for looks only.
+  keepsake('roadwarden_cloak', "Roadwarden's Cloak", 'cloak_convoy', 'back', 'back'),
+  keepsake('wagon_lantern', 'Wagon Lantern', 'lantern_convoy', 'offhand', 'offhand'),
 ];
 
 

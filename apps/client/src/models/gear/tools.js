@@ -12,7 +12,7 @@ import { pack, GLOW, tone } from '../kit.js';
 
 const WOOD = 0x6a4c30, DARKWOOD = 0x3c2c20, BONE = 0xb4a684, CORD = 0x8a7a58, LINE = 0xb0a890;
 export const TOOL_PIECES = ['axe', 'pickaxe', 'harpoon'];
-export const KIT_PIECES = ['rod', 'net'];
+export const KIT_PIECES = ['rod', 'net', 'hammer'];
 /** Where the middle of an axe's or pick's head sits up the haft, and the haft's lower end. */
 export const HEAD_AT = 0.48, BUTT = -0.27;
 
@@ -188,6 +188,16 @@ function harpoon(P, m, t) {
   return [0, tip + t * 0.008];
 }
 
+/** A smith's two-handed hammer: a squared head on the axe's haft. Its striking face is the biting point. */
+function hammer(P, m, t) {
+  haft(P, m, t);
+  eye(P, m.patch, 0.1, 0.04, 8);
+  P.box(0.19, 0.11, 0.11, [0.03, HEAD_AT, 0], m.plate, STEEL);
+  P.box(0.025, 0.125, 0.125, [0.125, HEAD_AT, 0], m.edge, STEEL);
+  P.box(0.05, 0.08, 0.08, [-0.085, HEAD_AT, 0], m.patch, STEEL);
+  return [0.14, HEAD_AT];
+}
+
 /* ---------- rod and net ---------- */
 /* `tier` 0 is the belt's plain rod; 1 to 8 are cut from the eight woods, with fittings in the matching metal. */
 function rod(P, tier) {
@@ -212,7 +222,7 @@ function net(P) {
 const cache = new Map();
 /** The geometry of a held tool, or null if `piece` is not one. Shared for good, like the other weapons'. */
 export function toolGeo(piece, tier) {
-  if (!TOOL_PIECES.includes(piece) && !KIT_PIECES.includes(piece)) return null;
+  if (!TOOL_PIECES.includes(piece) && !KIT_PIECES.includes(piece) && piece !== 'mallet') return null;
   const t = piece === 'net' ? 1 : Math.max(piece === 'rod' ? 0 : 1, Math.min(8, tier ?? 1)), key = piece + t;
   let g = cache.get(key);
   if (g) return g;
@@ -221,6 +231,12 @@ export function toolGeo(piece, tier) {
   if (piece === 'rod') tip = rod(P, t);
   else if (piece === 'net') tip = net(P);
   else if (piece === 'harpoon') tip = harpoon(P, m, t);
+  else if (piece === 'mallet') { // the wheelwright's: an iron-faced block on a short haft (the Black Convoy)
+    haft(P, m, t);
+    plate(P, [[-0.11, 0.065], [0.11, 0.065], [0.11, -0.065], [-0.11, -0.065]], 0.11, m.plate, m.edge);
+    tip = [0.11, HEAD_AT];
+  }
+  else if (piece === 'hammer') tip = hammer(P, m, t);
   else {
     haft(P, m, t);
     const [x, up] = (piece === 'axe' ? AXE : PICK)[t](P, m);
@@ -235,7 +251,7 @@ export function toolGeo(piece, tier) {
 
 /** Which held tool an item is, from its data: {piece, tier}, or null. */
 export function toolLook(key, look) {
-  if (look && (TOOL_PIECES.includes(look.piece) || look.piece === 'rod')) return { piece: look.piece, tier: look.tier };
+  if (look && (TOOL_PIECES.includes(look.piece) || look.piece === 'rod' || look.piece === 'mallet' || look.piece === 'hammer')) return { piece: look.piece, tier: look.tier };
   if (key === 'fishing_rod') return { piece: 'rod', tier: 0 };
   if (key === 'small_net') return { piece: 'net', tier: 1 };
   return null;

@@ -1,13 +1,22 @@
 /** Moving between the real buttons of whatever panel is open. No pointer is imitated: one button is chosen, and pressed. */
 const PRESSABLE = 'button,a[href],input:not([type=hidden]),select,textarea,[role=button],[tabindex="0"]';
 /** Panels that can lie over the game, the topmost first. */
-const PANELS = ['#ctxlost', '#sheet.open', '#ctx.open', '#dwwarn.open', '.cru-veil.open', '#bigmap:not([hidden])', '#dlg.open', '#forum.open', '#sg', '#finale', '#intro.open', '#adm', '#login.open'];
+const PANELS = ['#ctxlost', '#sheet.open', '#ctx.open', '#dwwarn.open', '.cru-veil.open', '#lb-veil.open', '#bigmap:not([hidden])', '#dlg.open', '#forum.open', '#sg', '#finale', '#intro.open', '#adm', '#login.open'];
 
 const seen = (el) => { const r = el.getBoundingClientRect(); return r.width > 2 && r.height > 2 && getComputedStyle(el).visibility !== 'hidden'; };
 export function topPanel() {
   for (const p of PANELS) for (const el of document.querySelectorAll(p)) if (seen(el)) return el;
   return [...document.querySelectorAll('dialog[open],[role=dialog][aria-modal=true],[role=alertdialog]')].find(seen) ?? null;
 }
+/** A minigame's own buttons lie loose over the game, in no panel. Menu gathers them up so that they can be chosen between. */
+const GAME_BUTTONS = ['#vig', '#vlt', '#gal', '#cvy', '#fw'].flatMap((g) => [`${g}-bar button`, `${g}-quit`, `${g}-leave`]).concat('#lb-chip').join(',');
+export const gameButtons = {
+  id: 'game-buttons',
+  querySelectorAll: () => [...document.querySelectorAll(GAME_BUTTONS)],
+  querySelector: () => null,
+  contains: (el) => el.matches(GAME_BUTTONS),
+};
+
 export const pressables = (root) => [...root.querySelectorAll(PRESSABLE)].filter((el) => !el.disabled && seen(el));
 
 const SHUTS = /^(✕|×|close|cancel|back|← ?back|turn back|fight on|not now|no)\b|^[✕×]/i;

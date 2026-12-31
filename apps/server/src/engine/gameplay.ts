@@ -879,7 +879,7 @@ export class Gameplay {
       case 'fair': return this.fair?.handle(p, d, pk);
       case 'warden': return this.wardenry?.handle(p, d, pk);
       case 'living': return this.living.handle(p, d, pk);
-      case 'cru': return void this.minigames.handle(p, d, pk);
+      case 'cru': case 'vigil': return void this.minigames.handle(p, d, pk);
       case 'magic': return this.magic?.handle(p, d, pk);
       case 'beast': return this.beasts?.handle(p, d, pk);
       case 'revel':

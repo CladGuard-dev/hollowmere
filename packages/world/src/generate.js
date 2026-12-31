@@ -1,6 +1,11 @@
 import { SANCTUM, WINGS, GODS, planSanctum } from './sanctum.js';
 import { PALEHYTHE, PALEHYTHE_NAME, planPalehythe } from './palehythe.js';
 import { CRUCIBLE, CRUCIBLE_NAME, planCrucible } from './crucible.js';
+import { LONGNIGHT_BOUNDS, LONGNIGHT_NAME, planLongNight } from './longnight.js';
+import { DROWNED, DROWNED_NAME, DROWNED_TOMBS, planDrowned, stairAt } from './drowned.js';
+import { GALLOWS, GALLOWS_NAME, planGallows } from './gallows.js';
+import { CONVOY, CONVOY_NAME, planConvoy } from './convoy.js';
+import { FORGEWAR, FORGEWAR_NAME, planForgeWar } from './forgewar.js';
 // Deterministic world generator for Hollowmere. The build runs it once and packs the result into
 // world.bin (see codec.ts), which the server and the client both load; generate.d.ts is the contract.
 // Everything here sticks to exactly-specified arithmetic (and our own sine) so that any machine
@@ -669,6 +674,82 @@ for(let i=0;i<W*H;i++)if(tiles[i]!==oldTiles[i]||obj[i]!==oldObj[i]||reach[i]!==
   keep(x,y,{t:'npc',k:'cael',name:'Marshal Cael',home:'Mossbank',face});
   for(const q of[-1,1])if(open(x+dy*q,y+dx*q))keep(x+dy*q,y+dx*q,{t:'brazier',k:'soft',home:'Mossbank'});
 }
+/* ---------- the Long Night ---------- */
+/* The chapels out on open sea, and the Sexton's plot just outside Hollowmere. Without the dice. */
+{const plan=planLongNight(),{x:x0,y:y0,w,h}=LONGNIGHT_BOUNDS;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=id(x0+x,y0+y);if(tiles[i]!==1||obj[i])throw new Error('The sea for '+LONGNIGHT_NAME+' is taken at '+(x0+x)+','+(y0+y));tiles[i]=plan.tiles[y*w+x];region[i]=REGION.DEADWOOD}
+  for(const{x,y,...o}of plan.things)put(x,y,o);
+  const m=byName('Hollowmere'),open=(x,y)=>inb(x,y)&&[0,3,6,8].includes(tl(x,y))&&!obj[id(x,y)]&&reach[id(x,y)];
+  const clear=(x,y)=>{for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++)if(!open(x+i,y+j))return false;return true};
+  const keep=(x,y,o)=>{const k=id(x,y);beforeCourt.push([k,tiles[k],null,reach[k]]);obj[k]=o};
+  let at=null;
+  for(let r=m.r+3;r<120&&!at;r++)for(let j=r;j>=-r&&!at;j--)for(let i=-r;i<=r&&!at;i+=Math.abs(j)===r?1:2*r)if(clear(m.x+i,m.y+j))at=[m.x+i,m.y+j];
+  if(!at)throw new Error('No ground near Hollowmere for the Sexton');
+  const[x,y]=at;
+  keep(x,y,{t:'npc',k:'sexton',name:'Sexton Morrow',home:'Hollowmere',face:0});
+  keep(x-2,y,{t:'brazier',k:'soft',home:'Hollowmere'});
+  for(const[i,j,n]of[[1,-1,0],[2,0,1],[2,-2,2],[-1,-2,0],[0,-2,1]])keep(x+i,y+j,{t:'vigil',k:'grave',n,face:(n-1)*.14});
+}
+/* ---------- the Drowned Vault ---------- */
+/* Its tombs on open sea, and the way down near Reedholm. Without the dice. */
+{const plan=planDrowned(),{x0,y0,w,h}=DROWNED;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=id(x0+x,y0+y);if(tiles[i]!==1||obj[i])throw new Error('The sea for '+DROWNED_NAME+' is taken at '+(x0+x)+','+(y0+y));tiles[i]=plan.tiles[y*w+x];region[i]=REGION.DEADWOOD}
+  for(let n=0;n<DROWNED_TOMBS;n++){const s=stairAt(n);put(s.x,s.y,{t:'vault',k:'stair'})}
+  const m=byName('Reedholm'),open=(x,y)=>inb(x,y)&&[0,3,6,8].includes(tl(x,y))&&!obj[id(x,y)]&&reach[id(x,y)];
+  const clear=(x,y)=>{for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++)if(!open(x+i,y+j))return false;return true};
+  const keep=(x,y,o)=>{const k=id(x,y);beforeCourt.push([k,tiles[k],null,reach[k]]);obj[k]=o};
+  let at=null;for(let r=m.r+3;r<200&&!at;r++)for(let j=-r;j<=r&&!at;j++)for(let i=-r;i<=r&&!at;i+=Math.abs(j)===r?1:2*r)if(clear(m.x+i,m.y+j))at=[m.x+i,m.y+j];
+  if(!at)throw new Error('No ground near Reedholm for the way down');
+  const[x,y]=at;
+  keep(x,y-1,{t:'vault',k:'mouth',home:'Reedholm'});
+  keep(x+1,y,{t:'npc',k:'vey',name:'Tide-Reeve Vey',home:'Reedholm',face:0});
+  keep(x-2,y,{t:'brazier',k:'soft',home:'Reedholm'});keep(x+2,y-1,{t:'brazier',k:'soft',home:'Reedholm'});
+  reach=flood(W,H,tiles,obj,START.x,START.y+2);
+}
+/* ---------- Gallows Run ---------- */
+/* The race moor, on open sea, and its Steward on open ground by Fernwick. Without the dice. */
+{const plan=planGallows(),{x0,y0,w,h}=GALLOWS;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=id(x0+x,y0+y);if(tiles[i]!==1||obj[i])throw new Error('The sea for '+GALLOWS_NAME+' is taken at '+(x0+x)+','+(y0+y));tiles[i]=plan.tiles[y*w+x];region[i]=REGION.DEADWOOD}
+  for(const{x,y,...o}of plan.things)put(x,y,o);
+  const f=byName('Fernwick'),open=(x,y)=>inb(x,y)&&[0,3,6,8].includes(tl(x,y))&&!obj[id(x,y)]&&reach[id(x,y)];
+  const clear=(x,y)=>{for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++)if(!open(x+i,y+j))return false;return true};
+  let at=null;for(let r=f.r+3;r<200&&!at;r++)for(let j=-r;j<=r&&!at;j++)for(let i=-r;i<=r&&!at;i+=Math.abs(j)===r?1:2*r)if(clear(f.x+i,f.y+j))at=[f.x+i,f.y+j];
+  if(!at)throw new Error('No room by Fernwick for the Gallows Steward');
+  const[x,y]=at,keep=(x,y,o)=>{const k=id(x,y);beforeCourt.push([k,tiles[k],null,reach[k]]);obj[k]=o};
+  keep(x,y,{t:'npc',k:'crane',name:'Hob Crane',home:'Fernwick',face:0});
+  keep(x-2,y-1,{t:'gal',k:'gibbet',home:'Fernwick'});
+  keep(x+2,y,{t:'brazier',k:'soft',home:'Fernwick'});
+}
+/* ---------- the Black Convoy ---------- */
+/* The night road, on open sea, and the wagonmaster's yard just outside Hollowmere. Without the dice. */
+{const plan=planConvoy(),{x0,y0,w,h}=CONVOY;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=id(x0+x,y0+y);if(tiles[i]!==1||obj[i])throw new Error('The sea for '+CONVOY_NAME+' is taken at '+(x0+x)+','+(y0+y));tiles[i]=plan.tiles[y*w+x];region[i]=REGION.DEADWOOD}
+  for(const{x,y,...o}of plan.things)put(x,y,o);
+  const m=byName('Hollowmere'),open=(x,y)=>inb(x,y)&&[0,3,6,8].includes(tl(x,y))&&!obj[id(x,y)]&&reach[id(x,y)];
+  const room=(x,y)=>{for(let j=-3;j<=3;j++)for(let i=-3;i<=3;i++)if(!open(x+i,y+j))return false;return true};
+  const keep=(x,y,o)=>{const k=id(x,y);beforeCourt.push([k,tiles[k],null,reach[k]]);obj[k]=o};
+  let at=null;for(let r=m.r+3;r<200&&!at;r++)for(let j=-r;j<=r&&!at;j++)for(let i=-r;i<=r&&!at;i+=Math.abs(j)===r?1:2*r)if(room(m.x+i,m.y+j))at=[m.x+i,m.y+j];
+  if(!at)throw new Error('No open ground near Hollowmere for the wagon yard');
+  const[x,y]=at;
+  keep(x,y,{t:'npc',k:'hesk',name:'Wagonmaster Hesk',home:'Hollowmere',face:0});
+  keep(x+2,y-1,{t:'cvy',k:'wagon',home:'Hollowmere'});
+  keep(x-2,y,{t:'brazier',k:'soft',home:'Hollowmere'});
+}
+/* ---------- the Forge War ---------- */
+/* Its island on open sea to the east, and the muster on open ground south of Hollowmere. Without the dice. */
+{const plan=planForgeWar(),{x0,y0,w,h}=FORGEWAR;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=id(x0+x,y0+y);if(tiles[i]!==1||obj[i])throw new Error('The sea for '+FORGEWAR_NAME+' is taken at '+(x0+x)+','+(y0+y));tiles[i]=plan.tiles[y*w+x];region[i]=REGION.DEADWOOD}
+  for(const{x,y,...o}of plan.things)put(x,y,o);
+  const m=byName('Hollowmere'),open=(x,y)=>inb(x,y)&&[0,3,6,8].includes(tl(x,y))&&!obj[id(x,y)]&&reach[id(x,y)];
+  const clear=(x,y)=>{for(let j=-3;j<=3;j++)for(let i=-4;i<=4;i++)if(!open(x+i,y+j))return false;return true};
+  let at=null;
+  for(let r=m.r+6;r<90&&!at;r++)for(let i=0;i<=r&&!at;i++)for(const q of[1,-1])if(clear(m.x+i*q,m.y+r)){at=[m.x+i*q,m.y+r];break}
+  if(!at)throw new Error('No open ground for the muster south of Hollowmere');
+  const[x,y]=at,keep=(x,y,o)=>{const k=id(x,y);beforeCourt.push([k,tiles[k],null,reach[k]]);obj[k]=o};
+  keep(x,y,{t:'npc',k:'ulla',name:'Forgemaster Ulla',home:'Hollowmere'});
+  for(const q of[-3,3]){keep(x+q,y,{t:'brazier',k:'soft',home:'Hollowmere'});keep(x+q,y-2,{t:'fw',k:'banner',s:q<0?0:1,home:'Hollowmere'})}
+  keep(x,y-2,{t:'fw',k:'engine',home:'Hollowmere'});
+}
 /* ---------- ferries and wagons ---------- */
 /* Where the lines call (living.ts). Laid after everything, without the dice, and listed in beforeCourt, so
    nothing already in the world moves. A ferry gets three boards out to open water; a wagon waits on open ground. */
@@ -694,6 +775,10 @@ for(let i=0;i<W*H;i++)if(tiles[i]!==oldTiles[i]||obj[i]!==oldObj[i]||reach[i]!==
     hidden.push([x,y]);keep(id(x,y),{t:'herb',k:hidden.length%2?'nightcap':'wightsbane',veiled:true})}
   reach=flood(W,H,tiles,obj,START.x,START.y+2);
 }
+/* ---------- Liar's Bones ---------- */
+/* The dice table, on open floor inside Hesta's inn (START_LAYOUT). Without the dice, and listed in beforeCourt. */
+{const i=id(START.x-14,START.y-7);if(tiles[i]!==4||obj[i])throw new Error('No floor for the dice table in the inn');
+  beforeCourt.push([i,tiles[i],null,reach[i]]);obj[i]={t:'bones',home:'Hollowmere'};reach=flood(W,H,tiles,obj,START.x,START.y+2)}
 const regions=[...areas.map(a=>({kind:a.k,name:a.name,x:a.x,y:a.y})),...LABELS.map(([kind,x,y,name])=>({kind,name,x:X(x),y:Y(y)}))];
 const lw=Math.ceil(W/LAND_STEP),lh=Math.ceil(H/LAND_STEP),coarse=new Float32Array(lw*lh);
 for(let y=0;y<lh;y++)for(let x=0;x<lw;x++)coarse[y*lw+x]=Math.round(Math.max(0,Math.min(1,land[id(Math.min(W-1,x*LAND_STEP),Math.min(H-1,y*LAND_STEP))]))*255)/255;

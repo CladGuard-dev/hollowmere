@@ -17,6 +17,9 @@ export interface Away {
   snapshotId: string;
 }
 
+/** Those being written into the vault right now, by whichever minigame: nobody is taken twice. */
+const taking = new WeakSet<PlayerState>();
+
 export class SafeKeeping {
   constructor(private readonly engine: GameEngine, private readonly gp: Gameplay, private readonly store: CrucibleStore, private readonly now: () => number = Date.now) {}
 
@@ -27,16 +30,23 @@ export class SafeKeeping {
    */
   async takeAway(p: PlayerState, held?: (away: Away) => void): Promise<Away | null> {
     const d = this.gp.data.get(p.id);
-    if (!d || d.leaving || this.engine.players.get(p.id) !== p) return null;
+    if (!d || d.leaving || p.away || taking.has(p) || this.engine.players.get(p.id) !== p) return null;
+    taking.add(p);
     p.path = [];
     const back: VaultReturn = { x: p.x, y: p.y, hp: d.hp, energy: p.energy };
     const snapshotId = randomUUID();
-    await this.store.vault(d.characterId, {
+    try {
+      await this.store.vault(d.characterId, {
       returnTo: back, snapshotId, playerId: String(p.id), savedAtMs: this.now(), skullState: this.gp.pvp.skullOf(d),
       equippedSlots: Object.fromEntries(d.inv.equipment.map((s, i) => [String(i), s?.item ?? null])), inventoryItemIds: d.inv.inventory.flatMap((s) => (s ? [s.item] : [])), hp: d.hp,
-    });
+      });
+    } catch (err) {
+      taking.delete(p);
+      throw err;
+    }
     // from here on only where they stood is ever saved for them
     p.away = back;
+    taking.delete(p);
     const away: Away = {
       p, characterId: d.characterId, name: p.name, mode: d.mode, role: d.role, back, snapshotId,
       boosts: [...d.boosts].map(([k, b]) => [k, { amount: b.amount, left: b.until - this.engine.tick }]),

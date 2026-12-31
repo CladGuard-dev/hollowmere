@@ -96,8 +96,19 @@ export function makeTransit({ THREE, std, glow, halo, beast }) {
     y.put(new THREE.TorusGeometry(0.04 * s, 0.012, 4, 8), M.rope, x, h + 0.15 * s, z, Math.PI / 2);
   };
 
-  /** The wagon, pointing along +z with its mule between the shafts. */
-  function wagon(body) {
+  /** One spoked wheel shod with iron, gathered into a yard with its hub at (x, h, z). */
+  function wheel(y, x, h, z, r) {
+    const { put, box, rod } = y;
+    put(new THREE.TorusGeometry(r, 0.022, 4, 20), M.iron, x, h, z, 0, Math.PI / 2);
+    put(new THREE.TorusGeometry(r - 0.045, 0.035, 5, 20), M.wood, x, h, z, 0, Math.PI / 2);
+    for (let k = 0; k < 5; k++) box(M.wood, 0.035, (r - 0.04) * 2, 0.042, x, h, z, (k * Math.PI) / 5);
+    rod(M.beam, [x - 0.08, h, z], [x + 0.08, h, z], 0.085, 0.085, 8);
+    rod(M.brass, [x - 0.11, h, z], [x + 0.11, h, z], 0.032, 0.032, 6);
+  }
+
+  /** The wagon, pointing along +z with its mule between the shafts. Given `loose`, each wheel is built as a
+   *  group of its own and listed there (front left, front right, hind left, hind right), so it can turn or come off. */
+  function wagon(body, loose) {
     const y = yard(), { put, box, rod } = y;
     // bed of planks on two frame rails, with boarded and railed sides
     box(M.wood, 1.0, 0.09, 1.75, 0, 0.66, -0.25);
@@ -114,11 +125,13 @@ export function makeTransit({ THREE, std, glow, halo, beast }) {
       rod(M.beam, [-0.66, r + 0.03, z], [0.66, r + 0.03, z], 0.045);
       for (const x of [-0.62, 0.62]) {
         const h = r + 0.03;
-        put(new THREE.TorusGeometry(r, 0.022, 4, 20), M.iron, x, h, z, 0, Math.PI / 2);
-        put(new THREE.TorusGeometry(r - 0.045, 0.035, 5, 20), M.wood, x, h, z, 0, Math.PI / 2);
-        for (let k = 0; k < 5; k++) box(M.wood, 0.035, (r - 0.04) * 2, 0.042, x, h, z, (k * Math.PI) / 5);
-        rod(M.beam, [x - 0.08, h, z], [x + 0.08, h, z], 0.085, 0.085, 8);
-        rod(M.brass, [x - 0.11, h, z], [x + 0.11, h, z], 0.032, 0.032, 6);
+        if (!loose) { wheel(y, x, h, z, r); continue; }
+        const own = yard(), g = new THREE.Group();
+        wheel(own, 0, 0, 0, r);
+        own.build(g);
+        g.position.set(x, h, z);
+        body.add(g);
+        loose[(z > 0 ? 0 : 2) + (x > 0 ? 0 : 1)] = { g, r, x, z };
       }
     }
     // the tilt: patched canvas sagging a little between three hoops, lashed down at the sides

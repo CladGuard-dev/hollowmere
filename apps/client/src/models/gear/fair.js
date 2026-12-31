@@ -74,11 +74,18 @@ export function legs(T, S, w, s, x) {
 }
 
 /* The Crucible's wares (crucible.ts): lanterns that burn another colour, and ragged cloaks, for looks only. */
-const FLAME = { lantern_ash: [0x9ad8a8, 0x2e3030], lantern_gloom: [0x8a48e8, 0x241c28] };
+const FLAME = { lantern_ash: [0x9ad8a8, 0x2e3030], lantern_gloom: [0x8a48e8, 0x241c28], lantern_dawn: [0xffe6a8, 0x6a5a3a], lantern_drowned: [0x3ad8b0, 0x24403a], lantern_convoy: [0x4a86e0, 0x2a2620] };
 const CLOAK = {
   cloak_ashen: { cloth: 0x4c4844, edge: 0x8a847a, mark: 0x1c1a1a },
   cloak_gloom: { cloth: 0x241834, edge: 0x6a3a8a, mark: 0xa06ad0 },
   cloak_ember: { cloth: 0x3a100c, edge: 0xb0481c, mark: 0xe0902c },
+  cloak_vigil: { cloth: 0x14202c, edge: 0xb89a50, mark: 0xe8d8a0 },
+  cloak_grave: { cloth: 0x161a14, edge: 0xb8b0a0, mark: 0xd8d0bc },
+  cloak_drowned: { cloth: 0x122420, edge: 0x2e5a44, mark: 0x8ac8a8 },
+  cloak_sunken: { cloth: 0x0e1c30, edge: 0x8a6a24, mark: 0xc8a23c },
+  cloak_convoy: { cloth: 0x14181c, edge: 0x5a4a2a, mark: 0xc8a050 },
+  cloak_cinder: { cloth: 0x7a1e10, edge: 0x2a1008, mark: 0xf08a30 },
+  cloak_crow: { cloth: 0x1c3446, edge: 0x6a8aa4, mark: 0xb8ccd8 },
 };
 
 /** A hooded man's cloak: torn at the hem, with its own mark on the back. */

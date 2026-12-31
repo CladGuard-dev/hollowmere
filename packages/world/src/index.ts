@@ -15,8 +15,14 @@ export * from './sanctum.js';
 export * from './beasts.js';
 export * from './palehythe.js';
 export * from './living.js';
+export * from './drowned.js';
 import { SANCTUM_SPAWNS } from './sanctum.js';
 import { CRUCIBLE, inCrucible } from './crucible.js';
+import { LONGNIGHT_BOUNDS, inLongNight } from './longnight.js';
+import { DROWNED, inDrowned } from './drowned.js';
+import { GALLOWS, inGallows } from './gallows.js';
+import { CONVOY, inConvoy } from './convoy.js';
+import { FORGEWAR, inForgeWar } from './forgewar.js';
 import { PALEHYTHE, PALEHYTHE_LAIRS, inPalehythe, planPalehythe, type PalehytheCreature } from './palehythe.js';
 import { hallOf, inHall } from './hall.js';
 
@@ -247,6 +253,15 @@ function withoutCourt(world: World): World {
   for (let y = PALEHYTHE.y0; y < PALEHYTHE.y0 + PALEHYTHE.h; y++) for (let x = PALEHYTHE.x0; x < PALEHYTHE.x0 + PALEHYTHE.w; x++) (tiles[y * d.W + x] = TILE.WATER), (obj[y * d.W + x] = null);
   // the Crucible's island likewise: nothing of the wild is ever placed on it
   for (let y = CRUCIBLE.y0; y < CRUCIBLE.y0 + CRUCIBLE.h; y++) for (let x = CRUCIBLE.x0; x < CRUCIBLE.x0 + CRUCIBLE.w; x++) (tiles[y * d.W + x] = TILE.WATER), (obj[y * d.W + x] = null);
+  // and the Long Night's graveyards
+  for (let y = LONGNIGHT_BOUNDS.y; y < LONGNIGHT_BOUNDS.y + LONGNIGHT_BOUNDS.h; y++) for (let x = LONGNIGHT_BOUNDS.x; x < LONGNIGHT_BOUNDS.x + LONGNIGHT_BOUNDS.w; x++) (tiles[y * d.W + x] = TILE.WATER), (obj[y * d.W + x] = null);
+  // and the Drowned Vault's tombs
+  for (let y = DROWNED.y0; y < DROWNED.y0 + DROWNED.h; y++) for (let x = DROWNED.x0; x < DROWNED.x0 + DROWNED.w; x++) (tiles[y * d.W + x] = TILE.WATER), (obj[y * d.W + x] = null);
+  // and the race moor
+  for (let y = GALLOWS.y0; y < GALLOWS.y0 + GALLOWS.h; y++) for (let x = GALLOWS.x0; x < GALLOWS.x0 + GALLOWS.w; x++) (tiles[y * d.W + x] = TILE.WATER), (obj[y * d.W + x] = null);
+  // and the Black Convoy's night road
+  for (let y = CONVOY.y0; y < CONVOY.y0 + CONVOY.h; y++) for (let x = CONVOY.x0; x < CONVOY.x0 + CONVOY.w; x++) (tiles[y * d.W + x] = TILE.WATER), (obj[y * d.W + x] = null);
+  for (let y = FORGEWAR.y0; y < FORGEWAR.y0 + FORGEWAR.h; y++) for (let x = FORGEWAR.x0; x < FORGEWAR.x0 + FORGEWAR.w; x++) (tiles[y * d.W + x] = TILE.WATER), (obj[y * d.W + x] = null);
   return new World({ ...d, tiles, reach, obj });
 }
 
@@ -276,13 +291,13 @@ function clearOfTowns(world: World, out: MonsterSpawn[], sovereign: Footprint): 
   const inRect = (x: number, y: number, r: Footprint, pad: number) => x >= r.x0 - pad && x <= r.x1 + pad && y >= r.y0 - pad && y <= r.y1 + pad;
   const clearance = (kind: MonsterKind) => (PASSIVE.has(kind) ? SPAWN_CLEAR : FIERCE_CLEAR);
   // nothing that bites waits by the Ferryman's skiff: newcomers to the Crucible may be of any level
-  const at = world.data.obj.findIndex((o) => o?.t === 'npc' && o.k === 'cael');
-  const byCamp = (kind: MonsterKind, x: number, y: number) => at >= 0 && !PASSIVE.has(kind) && Math.max(Math.abs(x - (at % W)), Math.abs(y - Math.floor(at / W))) <= 24;
+  const camps = ['cael', 'ulla', 'hesk'].map((k) => world.data.obj.findIndex((o) => o?.t === 'npc' && o.k === k)).filter((i) => i >= 0);
+  const byCamp = (kind: MonsterKind, x: number, y: number) => !PASSIVE.has(kind) && camps.some((at) => Math.max(Math.abs(x - (at % W)), Math.abs(y - Math.floor(at / W))) <= 24);
   const fits = (kind: MonsterKind, x: number, y: number, deep: boolean) => {
     if (!world.passable(x, y) || y < deepwildY !== deep || reach[y * W + x] !== 1 || taken.has(y * W + x)) return false;
     const t = world.tile(x, y);
     if (isWayTile(t) || t === TILE.FLOOR || townGap(world, x, y) < clearance(kind)) return false;
-    if (inHall(hall, x, y, 2) || inCourtyard(court, x, y, 2) || inPalehythe(x, y) || inCrucible(x, y) || byCamp(kind, x, y)) return false;
+    if (inHall(hall, x, y, 2) || inCourtyard(court, x, y, 2) || inPalehythe(x, y) || inCrucible(x, y) || inLongNight(x, y) || inDrowned(x, y) || inGallows(x, y) || inConvoy(x, y) || inForgeWar(x, y) || byCamp(kind, x, y)) return false;
     if (warden && Math.max(Math.abs(x - warden[0]), Math.abs(y - warden[1])) <= 16) return false;
     if (PASSIVE.has(kind)) return !inRect(x, y, sovereign, 2) && !(deep && kind === 'sheep');
     return !inRect(x, y, sovereign, TOWN_BERTH) && !wayNear(x, y) && !(y >= deepwildY && (x - start.x) ** 2 + (y - start.y) ** 2 <= GENTLE_RADIUS ** 2);
@@ -546,3 +561,7 @@ export * from './fair.js';
 export * from './lairs.js';
 export * from './pvp.js';
 export * from './crucible.js';
+export * from './longnight.js';
+export * from './gallows.js';
+export * from './convoy.js';
+export * from './forgewar.js';
