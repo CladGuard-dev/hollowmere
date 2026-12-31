@@ -20,7 +20,7 @@ function holds(have, need) {
   }
 }
 
-export async function waitForServer({ need, url, has = holds, fetchJson = (u) => fetch(u, { signal: AbortSignal.timeout(10_000) }).then((r) => r.json()), every = 15_000, limit = 12 * 60_000, log = console.log }) {
+export async function waitForServer({ need, url, has = holds, fetchJson = (u) => fetch(u, { signal: AbortSignal.timeout(10_000) }).then((r) => r.json()), every = 15_000, limit = 15 * 60_000, log = console.log }) {
   const until = Date.now() + limit;
   for (;;) {
     let version = null;
