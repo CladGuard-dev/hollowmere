@@ -1,0 +1,74 @@
+/* The game interface's one shared style: carved dark oak, brass trim, ember gold (John's Kinship Ledger picture).
+   Added after every other sheet by game.js, so it decides how things look. It does not decide where they go or
+   how big they are: the phone screen is crowded, and nothing here may take more of the world. */
+:root{--wood:#4a321f;--wood2:#24170d;--brass:#c59b52;--brass2:#86642c;--brass-hi:#f0d28c;--ember:#e39b38;--ink2:#f3e6c6;
+  --oak:linear-gradient(#160c0522,#160c0577),#2c1d12 url(/site/wood.webp) center/660px 152px;
+  --plate:linear-gradient(#533721,#2e1d10 55%,#22150b);
+  --bevel:inset 0 1px 0 #ffe2a03d,inset 0 -2px 4px #0009,0 0 0 1px #0d0704,0 2px 4px #000a}
+
+/* oak boards in place of the flat stripes */
+.wood{background:var(--oak);box-shadow:inset 0 0 0 1px #000a,inset 0 0 22px #000a}
+#app{background:#1a1009}
+#view{border:2px solid var(--brass2);box-shadow:inset 0 0 0 1px #000,0 0 0 1px #000}
+
+/* the carved frame with brass corners, laid over the edge so that nothing inside moves */
+#pwrap,#view{position:relative}
+#pwrap::after,#chat::after,#view::before{content:'';position:absolute;inset:0;z-index:2;border:11px solid transparent;border-image:url(/site/frame.webp) 44/11px stretch;pointer-events:none}
+#chat::after{border-width:8px;border-image-width:8px}
+#pwrap{border:1px solid #0d0704;border-radius:4px;background:radial-gradient(ellipse at 50% 0,#3a2716,#1b110a 70%);box-shadow:inset 0 0 30px #000b}
+#chat{border:1px solid #0d0704;border-radius:4px;box-shadow:0 6px 16px #000b}
+#box{border:13px solid transparent;border-image:url(/site/frame.webp) 44/13px stretch;border-radius:0;padding:2px;box-shadow:0 18px 50px #000d}
+#box .in{border:1px solid var(--brass2);border-radius:4px;background:radial-gradient(ellipse at 50% 0,#3a2716,#1b110a 75%)}
+#ctx,#sheet{border:1px solid var(--brass);border-radius:4px;background:var(--oak);box-shadow:inset 0 0 0 2px #0d0704,inset 0 0 0 3px var(--brass2),0 10px 28px #000d}
+
+/* headings stand on a brass nameplate */
+#ptitle{position:relative;isolation:isolate;margin:6px 8px 0;padding:5px 20px 6px;border:0;color:var(--brass-hi);letter-spacing:.06em;text-shadow:0 2px 0 #1a0d04;box-shadow:none}
+#ptitle:not(:has(small)){justify-content:center}
+#ptitle::before,#ptitle::after{content:'';position:absolute;z-index:-1;clip-path:polygon(12px 0,calc(100% - 12px) 0,100% 50%,calc(100% - 12px) 100%,12px 100%,0 50%)}
+#ptitle::before{inset:0;background:linear-gradient(var(--brass-hi),var(--brass2) 50%,#4d3513)}
+#ptitle::after{inset:2px 2.5px;background:var(--plate)}
+#ptitle small{color:#d9c28e;letter-spacing:0;text-shadow:none}
+#box h2{color:var(--brass-hi);text-align:center;letter-spacing:.04em;text-shadow:0 2px 0 #1a0d04;padding-bottom:8px;background:linear-gradient(90deg,#0000,var(--brass) 25% 75%,#0000) bottom/100% 1px no-repeat}
+#panel h2,#panel h3{color:var(--brass-hi);text-shadow:0 2px 0 #140a03}
+.admsec{border-top:0;color:var(--brass-hi);background:linear-gradient(90deg,var(--brass),#0000) top/100% 1px no-repeat}
+
+/* tabs: carved blocks, the open one in lit brass */
+#tabs button{border:9px solid transparent;border-image:url(/site/btn-wood.webp) 36 fill/9px stretch;border-radius:0;background:none;color:#ecd9a8;box-shadow:none;filter:drop-shadow(0 2px 2px #000b)}
+#tabs button svg{filter:drop-shadow(0 1px 0 #000)}
+#tabs button.on{border-image:none;border:1px solid var(--brass-hi);border-radius:5px;background:linear-gradient(#ffd98a,#d9973a 45%,#9a641c);color:#241203;box-shadow:inset 0 0 0 2px #5a3a10,inset 0 0 0 3px #ffe6ae99,0 0 10px 1px #e39b3899;filter:none}
+#tabs button.on svg{filter:drop-shadow(0 1px 0 #ffe6ae88)}
+
+/* every other button: a bevelled plate with a brass edge */
+#panel button:not(.slot):not(.sk),#box button:not(.slot),#sheet button,#chat .bar2 button,#track #objtoggle,#objtoggle{background:var(--plate);border:1px solid var(--brass);border-radius:5px;color:var(--ink2);box-shadow:var(--bevel);text-shadow:0 1px 2px #000}
+#panel button:not(.slot):not(.sk):active,#box button:not(.slot):active,#sheet button:active,#chat .bar2 button:active{filter:brightness(1.3)}
+#panel button.sel,#box button.sel,#box .pptabs button[aria-pressed=true],#chat .bar2 button.on{background:linear-gradient(#ffd98a,#d9973a 50%,#a06a20)!important;border-color:#ffe6ae!important;color:#241203!important;text-shadow:0 1px 0 #ffe6ae66}
+.li,.q,.eqstats div{background:linear-gradient(#35230f66,#130b0599),#24170d;border:1px solid var(--brass2);border-radius:4px;box-shadow:var(--bevel)}
+.eqstats div b{color:var(--brass-hi)}
+
+/* sockets for items: sunk into the board, brass nicks at the corners */
+.slot{--nick:linear-gradient(var(--brass2),var(--brass2));border:1px solid #5c4320;border-radius:4px;box-shadow:inset 0 3px 8px #000d,inset 0 -1px 0 #ffe2a01f,0 0 0 1px #0d0704;
+  background:var(--nick) 0 0/8px 2px,var(--nick) 0 0/2px 8px,var(--nick) 100% 0/8px 2px,var(--nick) 100% 0/2px 8px,var(--nick) 0 100%/8px 2px,var(--nick) 0 100%/2px 8px,var(--nick) 100% 100%/8px 2px,var(--nick) 100% 100%/2px 8px,radial-gradient(circle at 50% 55%,#241810,#0d0805);background-repeat:no-repeat}
+button.slot{--nick:linear-gradient(var(--brass-hi),var(--brass-hi));border-color:var(--brass);
+  background:var(--nick) 0 0/8px 2px,var(--nick) 0 0/2px 8px,var(--nick) 100% 0/8px 2px,var(--nick) 100% 0/2px 8px,var(--nick) 0 100%/8px 2px,var(--nick) 0 100%/2px 8px,var(--nick) 100% 100%/8px 2px,var(--nick) 100% 100%/2px 8px,radial-gradient(circle at 50% 55%,#6a4520,#1a0f07 80%);background-repeat:no-repeat}
+
+/* skills and spells */
+.sk{background:var(--plate);border:1px solid var(--brass);border-radius:4px;box-shadow:var(--bevel)}
+.sk b{color:var(--brass-hi);text-shadow:0 2px 0 #1a0d04}
+.sk.on,.sp.on{border-color:#ffe6ae!important;box-shadow:inset 0 0 12px #e39b38,0 0 8px #e39b3888!important}
+.pb{border-color:var(--brass2);box-shadow:inset 0 1px 3px #000}
+.pb i{background:linear-gradient(#ffdf9a,#e39b38 50%,#8c5514)}
+
+/* the round gauges, compass and little map sit in brass bezels */
+.orb{border:3px solid transparent;background:radial-gradient(circle at 50% 30%,#fff3,#0000 45%) padding-box,radial-gradient(circle at 50% 35%,#0005,#000c) padding-box,conic-gradient(var(--c) calc(var(--p)*1%),#1a1410 0) padding-box,linear-gradient(160deg,#f6dc9a,#8a6426 45%,#3f2a0d 70%,#b8913f) border-box;box-shadow:0 0 0 1.5px #0d0704,0 4px 10px #000b}
+#mini,#compass,#view #emotebtn:not(.on){border-color:#c59b52 #8a6426 #5b3f16 #a98339;box-shadow:0 0 0 1px #f6dc9a66 inset,0 0 0 3px #3a2616,0 0 0 4px var(--brass),0 0 0 5px #0d0704,0 6px 16px #000b}
+
+/* the objective cards and chat */
+#track .tk,#hint,#objtoggle{border:1px solid var(--brass);border-radius:3px;background:linear-gradient(#3b2715f2,#160d06f2);box-shadow:inset 0 0 0 2px #0d0704,inset 0 0 0 3px #86642c80,0 4px 10px #000a}
+#track .tk{padding-left:12px}
+#track .tk::after{content:'';position:absolute;left:3px;top:5px;bottom:5px;width:3px;background:linear-gradient(#ffd98a,#e39b38,#8c5514);box-shadow:0 0 6px #e39b38}
+#chat .bar2{background:linear-gradient(#0000,#0006);border-bottom:1px solid var(--brass2)}
+#chatlog{background:#120b06d9}
+#chatin{border-top-color:var(--brass)}
+#panel,#chatlog,#box{scrollbar-width:thin;scrollbar-color:var(--brass2) #0000}
+.sel small,.sel span,.sel .muted,#box button.sel *,#panel button.sel *{color:#241203!important;text-shadow:none}
+#view #emoteslots button{border:1px solid var(--brass);border-radius:4px;box-shadow:inset 0 0 0 2px #0d0704,inset 0 0 0 3px #86642c99,0 3px 8px #000a}

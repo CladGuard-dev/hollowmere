@@ -73,6 +73,9 @@ import { sanctumZone, inGallows } from '@hollowmere/world';
 import { makeSFX } from './sfx.js';
 import { makeSanctumArt, makeSanctumAir, makeWarnings, makeSpecialButton, specialName } from './sanctum.js';
 import './sanctum.css';
+import theme from './theme.css?inline';
+// last in the page, so that it has the final say over the sheets in play.html and the ones the panels add to the head
+document.body.appendChild(Object.assign(document.createElement('style'),{id:'theme',textContent:theme}));
 import { createFair } from './fair.js';
 import { makeMagicUI } from './magic-ui.js';
 import { townProps } from './models/townprops.js';
