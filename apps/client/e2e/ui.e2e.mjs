@@ -51,15 +51,17 @@ try {
   const page = await context.newPage();
   page.setDefaultTimeout(300_000);
   page.on('pageerror', (e) => failures.push(`page error: ${e.message}`));
-  await page.goto(`http://localhost:${WEB_PORT}/play.html`, { waitUntil: 'domcontentloaded', timeout: 600_000 });
-  await page.fill('#le', me.email);
-  await page.fill('#lp', me.password);
-  await page.click('#do-login');
-  await page.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG?.online(), null, { timeout: 300_000 });
-  await sleep(6000);
   const close = () => page.evaluate(() => { for (const n of ['dlg', 'intro', 'sheet', 'ctx']) document.getElementById(n)?.classList.remove('open'); document.getElementById('intro')?.replaceChildren(); });
+  const enterWorld = async () => {
+  await page.goto(`http://localhost:${WEB_PORT}/play.html`, { waitUntil: 'domcontentloaded', timeout: 600_000 });
+    await page.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG?.online() || document.querySelector('#login.open #le'), null, { timeout: 300_000 });
+    if (await page.$('#login.open #le')) { await page.fill('#le', me.email); await page.fill('#lp', me.password); await page.click('#do-login'); }
+    await page.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG?.online(), null, { timeout: 300_000 });
+    await sleep(6000);
   await close();
-  console.log('size', JSON.stringify(await page.evaluate(() => ['view', 'side', 'chat', 'panel'].map((n) => [n, Math.round(document.getElementById(n).offsetWidth), Math.round(document.getElementById(n).offsetHeight)]))));
+  };
+  if (process.env.FORCE_DARK) await (await context.newCDPSession(page)).send('Emulation.setAutoDarkModeOverride', { enabled: true });
+  await enterWorld();
   const shot = async (name) => { await sleep(900); await page.screenshot({ path: `${OUT}/${name}.png`, timeout: 300_000 }); console.log(name); };
   for (const t of ['pack', 'gear', 'skills', 'quests', 'combat', 'spells', 'menu']) {
     await page.evaluate((t) => document.querySelector(`#tabs [data-t=${t}]`)?.click(), t);
@@ -67,15 +69,32 @@ try {
     await close();
   }
   await page.evaluate(() => document.querySelector('#tabs [data-t=pack]').click());
-  await page.evaluate(() => document.querySelector('#tabs [data-t=pack]').click());
   await page.evaluate(() => { const H = globalThis.HM_SHOT; H.stock(['iron_longsword', 'iron_platebody', 'tin_shortsword', 'yew_longbow'], ['iron_full_helm', 'iron_platelegs', 'iron_gauntlets', 'iron_greaves', 'iron_kiteshield']); });
   await page.waitForFunction(() => !globalThis.HM_SHOT.iconsBusy(), null, { timeout: 300_000 }); await page.evaluate(() => document.querySelector('#tabs [data-t=pack]').click());
   await shot('pack-full');
   for (const [name, fn] of [['bank', 'openBank']]) {
     await page.evaluate((fn) => { const H = globalThis.HM_SHOT; H[fn](); }, fn);
+    await sleep(500); await page.waitForFunction(() => !globalThis.HM_SHOT.iconsBusy(), null, { timeout: 300_000 }); await page.evaluate((fn) => globalThis.HM_SHOT[fn](), fn);
     await shot(name);
     await close();
   }
+  // stand beside the trader and the guide, then talk to each; a rich purse tests the pack heading
+  for (const [name, who] of [['talk', 'guide'], ['shop', 'trader'], ['exchange', 'broker']]) {
+    const at = await page.evaluate((k) => globalThis.HOLLOWMERE_DEBUG.npcAt(k), who);
+    if (!at) { console.log('nobody', who); continue; }
+    await page.goto('about:blank');
+    await sleep(2500);
+    await db.execute(`update characters set x = ${at[0]}, y = ${at[1] + 1} where name = '${me.name}'`);
+    await enterWorld();
+    await page.evaluate((k) => globalThis.HOLLOWMERE_DEBUG.speak(k), who);
+    try { await page.waitForSelector('#dlg.open', { timeout: 60_000 }); await sleep(2500); await shot(name); } catch { console.log(name, 'never opened'); }
+    await close();
+  }
+  await page.evaluate(() => { const H = globalThis.HM_SHOT; H.stock(['coins', 'iron_longsword'], []); document.querySelector('#tabs [data-t=pack]').click(); });
+  await sleep(900);
+  // the game writes the heading again on its own, so the long figure is put in just before the picture
+  await page.evaluate(() => { const b = document.querySelector('#ptitle small'); const set = () => { if (b.textContent !== '1,028,105,000 coins · 17 free') b.textContent = '1,028,105,000 coins · 17 free'; }; set(); new MutationObserver(set).observe(b, { childList: true }); });
+  await shot('rich');
   await page.setViewportSize({ width: 860, height: 390 });
   await page.evaluate(() => document.querySelector('#tabs [data-t=pack]').click());
   await sleep(3000); await shot('landscape');

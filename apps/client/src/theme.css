@@ -2,7 +2,7 @@
    Added after every other sheet by game.js, so it decides how things look. It does not decide where they go or
    how big they are: the phone screen is crowded, and nothing here may take more of the world. */
 :root{--wood:#4a321f;--wood2:#24170d;--brass:#c59b52;--brass2:#86642c;--brass-hi:#f0d28c;--ember:#e39b38;--ink2:#f3e6c6;
-  --oak:linear-gradient(#160c0522,#160c0577),#2c1d12 url(/site/wood.webp) center/660px 152px;
+  --oak:linear-gradient(#160c0500,#160c0540),#3a2616 url(/site/oak-lit.webp) center/660px 152px;
   --plate:linear-gradient(#533721,#2e1d10 55%,#22150b);
   --bevel:inset 0 1px 0 #ffe2a03d,inset 0 -2px 4px #0009,0 0 0 1px #0d0704,0 2px 4px #000a}
 
@@ -13,12 +13,12 @@
 
 /* the carved frame with brass corners, laid over the edge so that nothing inside moves */
 #pwrap,#view{position:relative}
-#pwrap::after,#chat::after,#view::before{content:'';position:absolute;inset:0;z-index:2;border:11px solid transparent;border-image:url(/site/frame.webp) 44/11px stretch;pointer-events:none}
-#chat::after{border-width:8px;border-image-width:8px}
-#pwrap{border:1px solid #0d0704;border-radius:4px;background:radial-gradient(ellipse at 50% 0,#3a2716,#1b110a 70%);box-shadow:inset 0 0 30px #000b}
+#pwrap::after,#chat::after,#view::before{content:'';position:absolute;inset:0;z-index:2;border:12px solid transparent;border-image:url(/site/frame-game.svg) 32/12px stretch;pointer-events:none}
+#chat::after{border-width:10px;border-image-width:10px}
+#pwrap{border:1px solid #0d0704;border-radius:4px;background:linear-gradient(#180e0799,#140b05c4),var(--oak);box-shadow:inset 0 0 26px #000a}
 #chat{border:1px solid #0d0704;border-radius:4px;box-shadow:0 6px 16px #000b}
-#box{border:13px solid transparent;border-image:url(/site/frame.webp) 44/13px stretch;border-radius:0;padding:2px;box-shadow:0 18px 50px #000d}
-#box .in{border:1px solid var(--brass2);border-radius:4px;background:radial-gradient(ellipse at 50% 0,#3a2716,#1b110a 75%)}
+#box{border:14px solid transparent;border-image:url(/site/frame-game.svg) 32/14px stretch;border-radius:0;padding:2px;box-shadow:0 18px 50px #000d}
+#box .in{border:1px solid var(--brass2);border-radius:4px;background:linear-gradient(#180e0799,#140b05c4),var(--oak)}
 #ctx,#sheet{border:1px solid var(--brass);border-radius:4px;background:var(--oak);box-shadow:inset 0 0 0 2px #0d0704,inset 0 0 0 3px var(--brass2),0 10px 28px #000d}
 
 /* headings stand on a brass nameplate */
@@ -35,8 +35,8 @@
 /* tabs: carved blocks, the open one in lit brass */
 #tabs button{border:9px solid transparent;border-image:url(/site/btn-wood.webp) 36 fill/9px stretch;border-radius:0;background:none;color:#ecd9a8;box-shadow:none;filter:drop-shadow(0 2px 2px #000b)}
 #tabs button svg{filter:drop-shadow(0 1px 0 #000)}
-#tabs button.on{border-image:none;border:1px solid var(--brass-hi);border-radius:5px;background:linear-gradient(#ffd98a,#d9973a 45%,#9a641c);color:#241203;box-shadow:inset 0 0 0 2px #5a3a10,inset 0 0 0 3px #ffe6ae99,0 0 10px 1px #e39b3899;filter:none}
-#tabs button.on svg{filter:drop-shadow(0 1px 0 #ffe6ae88)}
+#tabs button.on{border-image:none;border:2px solid #ffe6ae;border-radius:5px;background:radial-gradient(circle at 50% 60%,#e39b38,#8a4a10 55%,#3a2008);box-shadow:inset 0 0 0 1px #2a1604,0 0 10px 2px #e39b38aa;filter:none}
+#tabs button .ti{width:28px;height:28px;filter:drop-shadow(0 1px 1px #000)}
 
 /* every other button: a bevelled plate with a brass edge */
 #panel button:not(.slot):not(.sk),#box button:not(.slot),#sheet button,#chat .bar2 button,#track #objtoggle,#objtoggle{background:var(--plate);border:1px solid var(--brass);border-radius:5px;color:var(--ink2);box-shadow:var(--bevel);text-shadow:0 1px 2px #000}
@@ -72,3 +72,38 @@ button.slot{--nick:linear-gradient(var(--brass-hi),var(--brass-hi));border-color
 #panel,#chatlog,#box{scrollbar-width:thin;scrollbar-color:var(--brass2) #0000}
 .sel small,.sel span,.sel .muted,#box button.sel *,#panel button.sel *{color:#241203!important;text-shadow:none}
 #view #emoteslots button{border:1px solid var(--brass);border-radius:4px;box-shadow:inset 0 0 0 2px #0d0704,inset 0 0 0 3px #86642c99,0 3px 8px #000a}
+
+/* empty equipment slots say what goes in them, cut into the board */
+.doll .eqc.e0 div.slot:not(.locked){background-image:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 48 48%22 width=%2248%22 height=%2248%22%3E%3Cg fill=%22none%22 stroke-linejoin=%22round%22 stroke-linecap=%22round%22 stroke-width=%222.6%22%3E%3Cpath d=%22M36 6l6 0 0 6-20 20-6-6zM12 24l12 12M15 33l-7 7%22 stroke=%22%23e8c27a%22 opacity=%22.22%22 transform=%22translate(1 1.4)%22/%3E%3Cpath d=%22M36 6l6 0 0 6-20 20-6-6zM12 24l12 12M15 33l-7 7%22 stroke=%22%23a98a56%22 opacity=%22.75%22/%3E%3C/g%3E%3C/svg%3E"),radial-gradient(circle at 50% 55%,#33220f,#120b06);background-size:74% 74%,cover;background-position:center}
+.doll .eqc.e1 div.slot:not(.locked){background-image:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 48 48%22 width=%2248%22 height=%2248%22%3E%3Cg fill=%22none%22 stroke-linejoin=%22round%22 stroke-linecap=%22round%22 stroke-width=%222.6%22%3E%3Cpath d=%22M10 28C10 4 38 4 38 28v12h-9l-1-10h-8l-1 10h-9zM24 10v18%22 stroke=%22%23e8c27a%22 opacity=%22.22%22 transform=%22translate(1 1.4)%22/%3E%3Cpath d=%22M10 28C10 4 38 4 38 28v12h-9l-1-10h-8l-1 10h-9zM24 10v18%22 stroke=%22%23a98a56%22 opacity=%22.75%22/%3E%3C/g%3E%3C/svg%3E"),radial-gradient(circle at 50% 55%,#33220f,#120b06);background-size:74% 74%,cover;background-position:center}
+.doll .eqc.e2 div.slot:not(.locked){background-image:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 48 48%22 width=%2248%22 height=%2248%22%3E%3Cg fill=%22none%22 stroke-linejoin=%22round%22 stroke-linecap=%22round%22 stroke-width=%222.6%22%3E%3Cpath d=%22M16 8l-10 8 5 8 4-3v19h18V21l4 3 5-8-10-8c-4 6-12 6-16 0z%22 stroke=%22%23e8c27a%22 opacity=%22.22%22 transform=%22translate(1 1.4)%22/%3E%3Cpath d=%22M16 8l-10 8 5 8 4-3v19h18V21l4 3 5-8-10-8c-4 6-12 6-16 0z%22 stroke=%22%23a98a56%22 opacity=%22.75%22/%3E%3C/g%3E%3C/svg%3E"),radial-gradient(circle at 50% 55%,#33220f,#120b06);background-size:74% 74%,cover;background-position:center}
+.doll .eqc.e3 div.slot:not(.locked){background-image:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 48 48%22 width=%2248%22 height=%2248%22%3E%3Cg fill=%22none%22 stroke-linejoin=%22round%22 stroke-linecap=%22round%22 stroke-width=%222.6%22%3E%3Cpath d=%22M13 8h22l3 34h-10l-4-22-4 22H10z%22 stroke=%22%23e8c27a%22 opacity=%22.22%22 transform=%22translate(1 1.4)%22/%3E%3Cpath d=%22M13 8h22l3 34h-10l-4-22-4 22H10z%22 stroke=%22%23a98a56%22 opacity=%22.75%22/%3E%3C/g%3E%3C/svg%3E"),radial-gradient(circle at 50% 55%,#33220f,#120b06);background-size:74% 74%,cover;background-position:center}
+.doll .eqc.e4 div.slot:not(.locked){background-image:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 48 48%22 width=%2248%22 height=%2248%22%3E%3Cg fill=%22none%22 stroke-linejoin=%22round%22 stroke-linecap=%22round%22 stroke-width=%222.6%22%3E%3Cpath d=%22M14 42V30l-7-10 4-4 6 6V9h5v11-14h5v14-12h5v13-9h5v24l-4 8zM14 34h18%22 stroke=%22%23e8c27a%22 opacity=%22.22%22 transform=%22translate(1 1.4)%22/%3E%3Cpath d=%22M14 42V30l-7-10 4-4 6 6V9h5v11-14h5v14-12h5v13-9h5v24l-4 8zM14 34h18%22 stroke=%22%23a98a56%22 opacity=%22.75%22/%3E%3C/g%3E%3C/svg%3E"),radial-gradient(circle at 50% 55%,#33220f,#120b06);background-size:74% 74%,cover;background-position:center}
+.doll .eqc.e5 div.slot:not(.locked){background-image:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 48 48%22 width=%2248%22 height=%2248%22%3E%3Cg fill=%22none%22 stroke-linejoin=%22round%22 stroke-linecap=%22round%22 stroke-width=%222.6%22%3E%3Cpath d=%22M14 6h12v24l14 5v7H12l2-18z%22 stroke=%22%23e8c27a%22 opacity=%22.22%22 transform=%22translate(1 1.4)%22/%3E%3Cpath d=%22M14 6h12v24l14 5v7H12l2-18z%22 stroke=%22%23a98a56%22 opacity=%22.75%22/%3E%3C/g%3E%3C/svg%3E"),radial-gradient(circle at 50% 55%,#33220f,#120b06);background-size:74% 74%,cover;background-position:center}
+.doll .eqc.e6 div.slot:not(.locked){background-image:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 48 48%22 width=%2248%22 height=%2248%22%3E%3Cg fill=%22none%22 stroke-linejoin=%22round%22 stroke-linecap=%22round%22 stroke-width=%222.6%22%3E%3Cpath d=%22M24 5l16 6c0 16-6 26-16 32C14 37 8 27 8 11zM24 13v22M15 21h18%22 stroke=%22%23e8c27a%22 opacity=%22.22%22 transform=%22translate(1 1.4)%22/%3E%3Cpath d=%22M24 5l16 6c0 16-6 26-16 32C14 37 8 27 8 11zM24 13v22M15 21h18%22 stroke=%22%23a98a56%22 opacity=%22.75%22/%3E%3C/g%3E%3C/svg%3E"),radial-gradient(circle at 50% 55%,#33220f,#120b06);background-size:74% 74%,cover;background-position:center}
+.doll .eqc.e7 div.slot:not(.locked){background-image:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 48 48%22 width=%2248%22 height=%2248%22%3E%3Cg fill=%22none%22 stroke-linejoin=%22round%22 stroke-linecap=%22round%22 stroke-width=%222.6%22%3E%3Cpath d=%22M17 6h14l9 36-8-3-8 5-8-5-8 3zM17 6c2 6 12 6 14 0%22 stroke=%22%23e8c27a%22 opacity=%22.22%22 transform=%22translate(1 1.4)%22/%3E%3Cpath d=%22M17 6h14l9 36-8-3-8 5-8-5-8 3zM17 6c2 6 12 6 14 0%22 stroke=%22%23a98a56%22 opacity=%22.75%22/%3E%3C/g%3E%3C/svg%3E"),radial-gradient(circle at 50% 55%,#33220f,#120b06);background-size:74% 74%,cover;background-position:center}
+.doll .eqc.e8 div.slot:not(.locked){background-image:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 48 48%22 width=%2248%22 height=%2248%22%3E%3Cg fill=%22none%22 stroke-linejoin=%22round%22 stroke-linecap=%22round%22 stroke-width=%222.6%22%3E%3Cpath d=%22M10 6c0 30 28 30 28 0M24 29l-6 7 6 8 6-8z%22 stroke=%22%23e8c27a%22 opacity=%22.22%22 transform=%22translate(1 1.4)%22/%3E%3Cpath d=%22M10 6c0 30 28 30 28 0M24 29l-6 7 6 8 6-8z%22 stroke=%22%23a98a56%22 opacity=%22.75%22/%3E%3C/g%3E%3C/svg%3E"),radial-gradient(circle at 50% 55%,#33220f,#120b06);background-size:74% 74%,cover;background-position:center}
+.doll .eqc.e9 div.slot:not(.locked){background-image:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 48 48%22 width=%2248%22 height=%2248%22%3E%3Cg fill=%22none%22 stroke-linejoin=%22round%22 stroke-linecap=%22round%22 stroke-width=%222.6%22%3E%3Cpath d=%22M24 17a13 13 0 1 0 .1 0zM24 23a7 7 0 1 0 .1 0zM18 12l6-8 6 8-6 5z%22 stroke=%22%23e8c27a%22 opacity=%22.22%22 transform=%22translate(1 1.4)%22/%3E%3Cpath d=%22M24 17a13 13 0 1 0 .1 0zM24 23a7 7 0 1 0 .1 0zM18 12l6-8 6 8-6 5z%22 stroke=%22%23a98a56%22 opacity=%22.75%22/%3E%3C/g%3E%3C/svg%3E"),radial-gradient(circle at 50% 55%,#33220f,#120b06);background-size:74% 74%,cover;background-position:center}
+.doll .eqc.e10 div.slot:not(.locked){background-image:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 48 48%22 width=%2248%22 height=%2248%22%3E%3Cg fill=%22none%22 stroke-linejoin=%22round%22 stroke-linecap=%22round%22 stroke-width=%222.6%22%3E%3Cpath d=%22M24 17a13 13 0 1 0 .1 0zM24 23a7 7 0 1 0 .1 0zM18 12l6-8 6 8-6 5z%22 stroke=%22%23e8c27a%22 opacity=%22.22%22 transform=%22translate(1 1.4)%22/%3E%3Cpath d=%22M24 17a13 13 0 1 0 .1 0zM24 23a7 7 0 1 0 .1 0zM18 12l6-8 6 8-6 5z%22 stroke=%22%23a98a56%22 opacity=%22.75%22/%3E%3C/g%3E%3C/svg%3E"),radial-gradient(circle at 50% 55%,#33220f,#120b06);background-size:74% 74%,cover;background-position:center}
+
+/* the three gauges: what each one is, and how much is left of it */
+#orbs .orb{flex-direction:column;display:flex;align-items:center;justify-content:flex-end;padding-bottom:3px;font-size:11.5px;line-height:1;overflow:hidden;
+  background:radial-gradient(circle at 50% 28%,#ffffff40,#0000 40%) padding-box,linear-gradient(#00000026,#0000008c) padding-box,linear-gradient(to top,var(--c) calc(var(--p)*1%),#170f0b calc(var(--p)*1%)) padding-box,linear-gradient(160deg,#f6dc9a,#8a6426 45%,#3f2a0d 70%,#b8913f) border-box}
+#orbs #mko{justify-content:center;padding:0;background:radial-gradient(circle at 50% 35%,#3a2a18,#140c07) padding-box,linear-gradient(160deg,#f6dc9a,#8a6426 45%,#3f2a0d 70%,#b8913f) border-box}
+#orbs #hpo::before,#orbs #runb::before,#orbs #cbo::before{content:'';width:15px;height:15px;flex:none;margin-bottom:1px;background:#fbeecb;filter:drop-shadow(0 1px 1px #000);-webkit-mask:var(--sym) center/contain no-repeat;mask:var(--sym) center/contain no-repeat}
+@media(max-width:820px),(max-height:520px){#orbs .orb{font-size:10px;padding-bottom:2px}#orbs #hpo::before,#orbs #runb::before,#orbs #cbo::before{width:13px;height:13px}}
+#orbs #hpo{--sym:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 width=%2224%22 height=%2224%22%3E%3Cpath d=%22M12 21C5 16 2 12 2 8a5 5 0 0 1 10-2 5 5 0 0 1 10 2c0 4-3 8-10 13z%22/%3E%3C/svg%3E")}
+#orbs #runb{--sym:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 width=%2224%22 height=%2224%22%3E%3Cpath d=%22M7 2h8v11l6 3v5H6l1-9z%22/%3E%3C/svg%3E")}
+#orbs #cbo{--sym:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 width=%2224%22 height=%2224%22%3E%3Cpath d=%22M3 3l4 1 10 10 2-2 1.5 1.5-2.5 2.5 3 3-2 2-3-3-2.5 2.5L12 19l2-2L4 7zM21 3l-4 1-4 4 3 3 4-4zM8 13l3 3-1 1 2 2-1.500 1.500L8 18l-3 3-2-2 3-3-2.500-2.500L5 12l2 2z%22/%3E%3C/svg%3E")}
+.doll .slot.locked svg{width:26px;height:26px;filter:drop-shadow(0 1px 1px #000)}
+
+/* a rich player's purse stays on one line, however much is in it */
+#ptitle{gap:8px;padding-left:16px;padding-right:16px;white-space:nowrap}
+#ptitle small{min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:11px}
+/* the two boxes at the top take less of the world: a slimmer countdown, and held sideways they share one line */
+#view #emberchip{border:1px solid var(--brass);border-radius:3px;min-height:30px;padding:1px 8px;background:linear-gradient(#3b2715f2,#160d06f2);box-shadow:inset 0 0 0 2px #0d0704,0 3px 8px #000a;font-size:11px}
+#view #emberchip.lit{border-color:var(--ember);box-shadow:inset 0 0 12px #e39b3855,0 0 8px #e39b3877}
+#view #emberchip b{display:inline;margin-right:5px;font-size:11px}
+@media(max-height:520px) and (min-width:700px){
+  #view:has(#emberchip:not([hidden])) #track{top:6px;max-width:calc(100% - 290px)}
+}
