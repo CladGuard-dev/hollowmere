@@ -1,6 +1,6 @@
 /* The account page: two framed boards in front of the village at night. */
 .accountpage main{background:linear-gradient(#100d16cc,#14100db8 40%,#1d1712 96%),url(/site/village.webp) center top/cover}
-.plate{width:max-content;max-width:100%;margin:0 auto 34px;padding:10px 42px;text-align:center;font-size:clamp(24px,3.6vw,36px);color:var(--gold2);background:linear-gradient(#0002,#0006),url(/site/wood.webp) center/700px auto;border:3px solid var(--bronze);box-shadow:0 8px 20px #000b,inset 0 0 0 2px #1b0f06,inset 0 0 24px #0009;text-shadow:0 2px 3px #000}
+.plate{width:max-content;max-width:100%;margin:0 auto 34px;padding:10px 42px;text-align:center;font-size:clamp(24px,3.6vw,36px);color:var(--gold2);background:linear-gradient(#0002,#0006),linear-gradient(#140a04ad,#140a04ad),url(/site/oak-lit.webp) center/700px auto;border:3px solid var(--bronze);box-shadow:0 8px 20px #000b,inset 0 0 0 2px #1b0f06,inset 0 0 24px #0009;text-shadow:0 2px 3px #000}
 .center{text-align:center}
 .acols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px;align-items:start;max-width:1060px;margin:0 auto}
 .acols .panel h2{font-size:clamp(23px,3vw,30px);text-align:center;margin-bottom:14px}

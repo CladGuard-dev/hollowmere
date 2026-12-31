@@ -1,3 +1,4 @@
+import { emblemSVG } from '../skill-guide-emblems.js';
 // The website's own line drawings for the fifteen skills and the overall table.
 const PATHS: Record<string, string> = {
   overall: 'M12 2.5l2.6 6 6.4.6-4.9 4.3 1.5 6.3L12 16.4l-5.6 3.3 1.5-6.3L3 9.1l6.4-.6zM6 22h12',
@@ -19,4 +20,5 @@ const PATHS: Record<string, string> = {
   fletching: 'M4 20L18 6M18 6l-6 1M18 6l-1 6M20 4l-2 2M7 17H3M7 17v4M10 14H6M10 14v4',
   crafting: 'M4 20L20 4M17 4h3v3M6.500 14c-4-2-3-8 1-8s3 6 7 7 7 2 5 6',
 };
-export const skillIcon = (id: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="${PATHS[id] ?? PATHS.overall}"/></svg>`;
+const SKILLS = new Set('attack strength defence hitpoints ranged magic woodcutting mining fishing cooking firemaking smithing fletching crafting draughtcraft wardenry taming riding companion farming'.split(' '));
+export const skillIcon = (id: string) => id !== 'overall' && SKILLS.has(id) ? emblemSVG(id) : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="${PATHS[id] ?? PATHS.overall}"/></svg>`;
