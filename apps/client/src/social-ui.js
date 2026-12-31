@@ -5,6 +5,8 @@
 import './social.css';
 
 const FRESH_MS = 30_000, POLL_MS = 5_000;
+/* marks the two places where a friend is in danger */
+const SKULL = '<svg class="kskull" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M12 2C6.500 2 3 5.700 3 10.500c0 2.800 1.300 4.700 3 5.800V20c0 1 .8 2 2 2h1v-3h2v3h2v-3h2v3h1c1.200 0 2-1 2-2v-3.700c1.700-1.100 3-3 3-5.800C21 5.700 17.500 2 12 2zM8.300 9a2.300 2.300 0 1 0 0 4.600 2.300 2.300 0 0 0 0-4.600zm7.400 0a2.300 2.300 0 1 0 0 4.600 2.300 2.300 0 0 0 0-4.600zM12 13.800l-1.400 2.700h2.800z"/></svg>';
 const PRIVACY = [['ON', 'On', 'Open', 'Everyone can see you and send Missives.'], ['KIN_ONLY', 'Kin only', 'Friends', 'Only those on your ledger see you or can write.'], ['VEILED', 'Veiled', 'Invisible', 'You appear offline and no Missives reach you.']];
 
 const ago = (ms) => { const m = Math.floor((Date.now() - ms) / 60_000); return m < 1 ? 'just now' : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.floor(m / 60)}h ago` : `${Math.floor(m / 1440)}d ago`; };
@@ -136,21 +138,29 @@ export function createSocialUI(h) {
   const line = (m) => {
     const [id, name] = partner(m), mine = m.senderAccountId === me();
     const b = make('button', { type: 'button', className: 'ml' });
-    b.innerHTML = `<b>[${mine ? 'To' : 'From'} ${esc(name)}]:</b> ${esc(m.body)}`;
+    b.innerHTML = `<span><b>[${mine ? 'To' : 'From'} ${esc(name)}]:</b> ${esc(m.body)}</span>`;
     b.onclick = () => compose(id, name);
     b.oncontextmenu = () => person(id, name);
     h.hold(b);
     return b;
   };
+  /* A desktop floats the last three above the chat. A phone has no room there without covering health and the
+     quick buttons, so the newest sits inside the chat box, in place of log lines, with a count of the rest. */
+  const small = matchMedia('(max-width:820px),(max-height:520px)');
   function drawOver() {
+    const phone = small.matches;
+    if (phone && over.parentNode !== h.chat) h.chat.querySelector('#chatlog').before(over);
+    else if (!phone && over.parentNode !== h.view) h.view.append(over);
     over.replaceChildren();
-    if (!state?.splitChatEnabled || hidden()) return;
     const t = Date.now();
-    const fresh = [...talks.values()].flatMap((x) => x.lines).filter((m) => t - m.sentAtMs < FRESH_MS && !warded(partner(m)[0]))
-      .sort((a, b) => a.sentAtMs - b.sentAtMs).slice(matchMedia('(max-width:820px),(max-height:520px)').matches ? -2 : -3);
-    over.append(...fresh.map(line));
-    place();
+    const fresh = !state?.splitChatEnabled || hidden() ? [] : [...talks.values()].flatMap((x) => x.lines).filter((m) => t - m.sentAtMs < FRESH_MS && !warded(partner(m)[0]))
+      .sort((a, b) => a.sentAtMs - b.sentAtMs);
+    over.append(...fresh.slice(phone ? -1 : -3).map(line));
+    if (phone && fresh.length > 1) over.append(make('small', { textContent: `+${fresh.length - 1}` }));
+    h.chat.classList.toggle('hasmis', phone && fresh.length > 0);
+    if (!phone) place();
   }
+  small.addEventListener('change', () => drawOver());
   setInterval(() => { if (over.firstChild) drawOver(); }, 5_000);
 
   function keep(m) {
@@ -183,7 +193,7 @@ export function createSocialUI(h) {
     if (tab === 'kin') {
       const list = friends();
       return `<div class="klist">${list.map((f, i) => `<button type="button" class="kr ${f.status.toLowerCase()} ${f.zone ?? ''}" data-kin="${f.targetAccountId}" aria-pressed="${picked === +f.targetAccountId}">
-          <i class="kdot"></i><b class="kn">${esc(hidden() ? `Kin ${i + 1}` : f.displayName)}</b><em class="kb">${statusWord(f)}</em>
+          <i class="kdot"></i><b class="kn">${esc(hidden() ? `Kin ${i + 1}` : f.displayName)}</b><span class="kt">${f.zone ? SKULL : ''}<em class="kb">${statusWord(f)}</em></span>
           <span class="kw">${esc(where(f))}${f.isMutual ? `${where(f) ? ' • ' : ''}Mutual kin` : ''}</span></button>`).join('') || '<p class="knone">Nobody is written here yet. Add a friend by their character name.</p>'}</div>
         <form class="kadd"><input maxlength="20" placeholder="Character name" aria-label="Character name" autocomplete="off"><button type="submit">+ Add friend</button></form>
         <div class="ka"><button type="button" data-do="whisper"${picked && onLedger(picked) ? '' : ' disabled'}>Whisper</button><button type="button" data-do="remove" class="red"${picked && onLedger(picked) ? '' : ' disabled'}>Remove</button><button type="button" data-do="more"${picked && onLedger(picked) ? '' : ' disabled'}>More…</button></div>

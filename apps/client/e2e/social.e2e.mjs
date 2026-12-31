@@ -122,6 +122,33 @@ try {
   check((await A.textContent('#missives')).includes(`[To ${friend.name}]:`), 'A reads "To B"');
   await A.click('#mischip button');
 
+  // nothing of ours may lie over health, the quick buttons or the minimap
+  const covered = (page) => page.evaluate(() => {
+    const rect = (e) => e.getBoundingClientRect(), seen = (e) => e && rect(e).width > 0 && getComputedStyle(e).visibility !== 'hidden';
+    const hit = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+    const keep = ['#orbs .orb', '#mini', '#compass', '#emotebtn', '#emoteslots button', '#quickbar button'].flatMap((s) => [...document.querySelectorAll(s)]).filter(seen);
+    const ours = ['#missives .ml', '#chat'].flatMap((s) => [...document.querySelectorAll(s)]).filter(seen);
+    return keep.filter((k) => ours.some((o) => hit(rect(k), rect(o)))).map((k) => k.id || k.getAttribute('aria-label') || k.className);
+  });
+  const chatMin = (page, min) => page.evaluate((m) => { if (document.getElementById('chat').classList.contains('min') !== m) document.querySelector('#chat [data-f=min]').click(); }, min);
+  for (const [width, height] of [[390, 780], [360, 780], [360, 640]]) {
+    await A.setViewportSize({ width, height });
+    await B.fill('#chatin', `fit check ${width} by ${height}, a long enough line to wrap twice over on a small screen`);
+    await B.press('#chatin', 'Enter');
+    await A.waitForSelector(`#missives .ml:has-text("${width} by ${height}")`);
+    check(await A.locator('#missives .ml').count() === 1, `${width}x${height}: a phone shows only the newest`);
+    for (const [state, set] of [['chat shut', async () => chatMin(A, true)], ['chat open', async () => chatMin(A, false)], ['reply bar open', async () => A.click('#missives .ml')]]) {
+      await set();
+      await sleep(1500);
+      const over = await covered(A);
+      check(!over.length, `${width}x${height}, ${state}: covers ${over.join(', ') || 'nothing'}`);
+      await shot(A, `fit-${width}x${height}-${state.replaceAll(' ', '-')}`);
+    }
+    await A.click('#mischip button');
+    await chatMin(A, true);
+  }
+  await A.setViewportSize({ width: 390, height: 780 });
+
   // the footer selector
   await A.evaluate(() => { if (document.getElementById('chat').classList.contains('min')) document.querySelector('#chat [data-f=min]').click(); });
   await shot(A, '5-privacy-footer');
@@ -144,8 +171,10 @@ try {
   // split off: Missives sit in the chat
   await A.click('#kinfoot .ksplit');
   await A.waitForSelector('#kinfoot .ksplit[aria-pressed=false]');
-  await B.fill('#chatin', 'On my way.');
-  await B.click('#missives .ml >> nth=-1');
+  await B.click('#kinbtn');
+  await B.click('#kin [data-tab=kin]');
+  await B.click(`#kin [data-kin="${me.id}"]`);
+  await B.click('#kin [data-do=whisper]');
   await B.fill('#chatin', 'On my way.');
   await B.press('#chatin', 'Enter');
   await A.waitForSelector('#chatlog .mis:has-text("On my way.")');
