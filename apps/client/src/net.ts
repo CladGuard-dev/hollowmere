@@ -198,7 +198,16 @@ export const NET = {
   /** A word with a wanderer. */
   wanderer(target: number) { send({ t: 'wanderer', seq: ++seq, target }); },
   /** Marshal Cael's camp, and what is done over the water. */
+  convoy(a: Extract<ClientPacket, { t: 'cvy' }>['a'], arg?: string) { send({ t: 'cvy', seq: ++seq, a, ...(arg ? { arg } : {}) }); },
+  bones(a: Extract<ClientPacket, { t: 'bones' }>['a'], opts: { arg?: string; n?: number; f?: number } = {}) { send({ t: 'bones', seq: ++seq, a, ...opts }); },
   crucible(a: Extract<ClientPacket, { t: 'cru' }>['a'], opts: { arg?: string; n?: number } = {}) { send({ t: 'cru', seq: ++seq, a, ...opts }); },
+  /** Sexton Morrow's plot, and what is done in the chapel. */
+  longNight(a: Extract<ClientPacket, { t: 'vigil' }>['a'], opts: { arg?: string; n?: number } = {}) { send({ t: 'vigil', seq: ++seq, a, ...opts }); },
+  vault(a: Extract<ClientPacket, { t: 'vlt' }>['a'], opts: { arg?: string; n?: number } = {}) { send({ t: 'vlt', seq: ++seq, a, ...opts }); },
+  /** Gallows Run: Hob Crane's board, a ride, and the reins. */
+  gallows(a: Extract<ClientPacket, { t: 'gal' }>['a'], opts: Partial<Pick<Extract<ClientPacket, { t: 'gal' }>, 'n' | 'r' | 'j' | 'trail' | 'chase'>> = {}) { send({ t: 'gal', seq: ++seq, a, ...opts }); },
+  /** The Forge War: the muster, and what is done on its island. */
+  forge(a: Extract<ClientPacket, { t: 'fw' }>['a'], opts: { arg?: string; n?: number } = {}) { send({ t: 'fw', seq: ++seq, a, ...opts }); },
   attack(npcId: number) { send({ t: 'attack', seq: ++seq, npcId }); },
   deepwild(set: { grip?: boolean; oath?: boolean }) { send({ t: 'dwset', seq: ++seq, ...set }); },
   special() { send({ t: 'special', seq: ++seq }); },

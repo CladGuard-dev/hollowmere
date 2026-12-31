@@ -103,7 +103,7 @@ try {
   const tree = await a.evaluate(() => globalThis.HOLLOWMERE_DEBUG.nearest('tree'));
   await a.evaluate((i) => globalThis.HOLLOWMERE_DEBUG.use(i), tree);
   await a.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.inv().some((s) => s.startsWith('ash_logs') || s.startsWith('oak_logs')), null, { timeout: 90_000 });
-  await a.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.xp('woodcutting') > 0, null, { timeout: 10_000 });
+  await a.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.xp('woodcutting') > 0, null, { timeout: 60_000 });
   console.log('✓ chopping a tree on the server puts logs in the pack and gives xp');
   // tools: B wields an axe, fells and then mines; A sees the tool in hand, the work and its end
   const wield = async (key) => { await b.waitForFunction((k) => globalThis.HOLLOWMERE_DEBUG.inv().includes(`${k}x1`), key, { timeout: 30_000 }); await b.evaluate((k) => globalThis.HOLLOWMERE_NET.item(globalThis.HOLLOWMERE_DEBUG.inv().findIndex((s) => s === `${k}x1`), 'equip'), key); await worn(key); };

@@ -1,3 +1,4 @@
+import { SafeKeeping } from '../src/minigame/safekeeping.js';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '@hollowmere/game-data';
 import { CRUCIBLE_HP, CRUCIBLE_MIN_PLAYERS, CRUCIBLE_SHOP, RUN_ENERGY_MAX, TICK_MS, crucibleMarks, xpForLevel, type ServerPacket } from '@hollowmere/shared';
@@ -304,6 +305,17 @@ describe('the camp stall', () => {
     expect((await progress.loadCounters(a.characterId)).get('cru_marks')).toBe(0);
     expect((await progress.loadCounters(full.characterId)).get('cru_marks')).toBe(cloak.marks);
     expect((await held(full.characterId)).some((s) => s.includes(cloak.id))).toBe(false);
+  });
+
+  it('never lets two minigames take the same player', async () => {
+    const a = await spawn();
+    const keep = new SafeKeeping(engine, gp, createCrucibleStore(db));
+    const other = new SafeKeeping(engine, gp, createCrucibleStore(db));
+    const [first, second] = await Promise.all([keep.takeAway(a.p), other.takeAway(a.p)]);
+    expect(first).not.toBeNull();
+    expect(second).toBeNull();
+    expect(await other.takeAway(a.p)).toBeNull();
+    expect(await keep.bringBack(first!)).toBe(true);
   });
 
   it('takes what was spent off the running total at once', async () => {

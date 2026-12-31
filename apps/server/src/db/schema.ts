@@ -508,3 +508,16 @@ export const firstSteps = pgTable('first_steps', {
   mark: text('mark').notNull(),
   at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [primaryKey({ name: 'first_steps_pk', columns: [t.characterId, t.mark] })]);
+
+/** Gallows Run (gallows/): each rider's best time in each week, with the reins that rode it. */
+export const gallowsRuns = pgTable('gallows_runs', {
+  week: text('week').notNull(),
+  version: integer('version').notNull(),
+  characterId: integer('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  ms: integer('ms').notNull(),
+  mount: text('mount').notNull(),
+  trail: text('trail').notNull(),
+  reins: jsonb('reins').notNull().$type<[number, number, 0 | 1][]>(),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.week, t.version, t.characterId] }), index('gallows_runs_board').on(t.week, t.version, t.ms)]);
