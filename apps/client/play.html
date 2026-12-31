@@ -143,8 +143,8 @@ body:has(#login.open) #dlg{z-index:12}
 .srv.on i{background:radial-gradient(circle at 35% 30%,#e4ffd8,#3fbf4a 45%,#0f5a1a);box-shadow:0 0 12px #4fdc5c}.srv.ask i{background:#7d7768}
 .lstage{flex:1 0 auto;display:flex;align-items:center;justify-content:center;width:100%;padding:12px 16px}
 .lpanel{width:min(488px,100%)}
-#login .lb{position:relative;padding:46px 30px 18px;background:linear-gradient(#0002,#0006),url(/site/wood.webp) center/900px auto,#2c1d12;box-shadow:0 16px 40px #000d,inset 0 0 44px #0008}
-#login .lb::before,.lframe::before{content:'';position:absolute;inset:-5px;border:40px solid transparent;border-image:url(/site/frame.webp) 72/40px stretch;pointer-events:none}
+#login .lb{position:relative;padding:46px 30px 18px;background:linear-gradient(#0002,#0006),linear-gradient(#140a04ad,#140a04ad),url(/site/oak-lit.webp) center/900px auto,#2c1d12;box-shadow:0 16px 40px #000d,inset 0 0 44px #0008}
+#login .lb::before,.lframe::before{content:'';position:absolute;inset:-5px;border:26px solid transparent;border-image:url(/site/frame-game.svg) 32/26px stretch;pointer-events:none}
 #login .lb>*{position:relative;z-index:1}
 #login h2{font:700 25px Cinzel,Georgia,serif;color:#e9bd62;margin:0 0 8px;text-align:center}#login h2:focus{outline:none}
 #login p{margin:6px 0 10px;text-align:center}
@@ -189,7 +189,7 @@ input[type=checkbox]{appearance:none;flex:none;width:24px;height:24px;margin:0;b
  .ltop{padding-top:6px}.lstage{padding:6px 16px}#login h2{margin:0;font-size:20px}
 }
 #load .ldin{margin:auto;width:min(440px,calc(100% - 32px));text-align:center;animation:fi 1s ease-out}
-#load .lframe{position:relative;padding:46px 26px 26px;background:linear-gradient(#0002,#0006),url(/site/wood.webp) center/900px auto,#2c1d12;box-shadow:0 16px 40px #000d,inset 0 0 44px #0008}
+#load .lframe{position:relative;padding:46px 26px 26px;background:linear-gradient(#0002,#0006),linear-gradient(#140a04ad,#140a04ad),url(/site/oak-lit.webp) center/900px auto,#2c1d12;box-shadow:0 16px 40px #000d,inset 0 0 44px #0008}
 #load p{position:relative;margin:8px 0;font-weight:700}
 #load .ldgem{color:#ffca66;font-size:22px;animation:ldp 1.6s ease-in-out infinite}
 #load h1{position:relative;font:700 23px Cinzel,serif;color:#e9bd62;margin:0}
@@ -219,7 +219,7 @@ input[type=checkbox]{appearance:none;flex:none;width:24px;height:24px;margin:0;b
     <div id="login">
       <div class="ltop"><a href="/">← Back to website</a><span class="srv ask" id="lsrv" role="status">Server status: <b>Checking</b><i aria-hidden="true"></i></span></div>
       <div class="lstage"><div class="lpanel"><img class="llogo" src="/site/logo.webp" width="661" height="298" alt="Wyrdmere"><div class="lb"></div></div></div>
-      <div class="lfoot"><div class="lsound"><button type="button" id="lsfx"><span class="sico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l6-5v16l-6-5H4z" fill="currentColor"/><path d="M17 8.5a5 5 0 0 1 0 7M19.6 6a9 9 0 0 1 0 12"/></svg></span>Sound</button><button type="button" id="lmus"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><ellipse cx="6" cy="18" rx="3" ry="2.6" fill="currentColor"/><ellipse cx="17" cy="16" rx="3" ry="2.6" fill="currentColor"/></svg>Music</button><button type="button" id="lnews"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h11a2 2 0 0 1 0 4h-1v11a2 2 0 0 1-2 2H5a2 2 0 0 1 0-4h2V6a2 2 0 0 0-4 0v2h4M10 9h4M10 13h4"/></svg>News</button></div><p class="lcopy">© 2026 Wyrdmere</p></div>
+      <div class="lfoot"><div class="lsound"><button type="button" id="lsfx"><span class="sico"><svg class="ico" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 12h6l8-7v22l-8-7H3z" fill="#c59b52" stroke="#150a04" stroke-width="1.6" stroke-linejoin="round"/><path d="M3 12h6v8H3z" fill="#7c4a22" stroke="#150a04" stroke-width="1.6" stroke-linejoin="round"/><path d="M17 5q4 11 0 22z" fill="#ffe9a8" stroke="#150a04" stroke-width="1.6" stroke-linejoin="round"/><path d="M22 11q4 5 0 10M25 7q7 9 0 18" fill="none" stroke="#e8c27a" stroke-width="2.4" stroke-linecap="round"/></svg></span>Sound</button><button type="button" id="lmus"><svg class="ico" viewBox="0 0 32 32" aria-hidden="true"><path d="M11 24V7l17-4v17h-3V9l-11 2.6V24z" fill="#c59b52" stroke="#150a04" stroke-width="1.6" stroke-linejoin="round"/><ellipse cx="9" cy="24.5" rx="5" ry="4.2" fill="#a3542e" stroke="#150a04" stroke-width="1.6" stroke-linejoin="round"/><ellipse cx="23" cy="20.5" rx="5" ry="4.2" fill="#a3542e" stroke="#150a04" stroke-width="1.6" stroke-linejoin="round"/></svg>Music</button><button type="button" id="lnews"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h11a2 2 0 0 1 0 4h-1v11a2 2 0 0 1-2 2H5a2 2 0 0 1 0-4h2V6a2 2 0 0 0-4 0v2h4M10 9h4M10 13h4"/></svg>News</button></div><p class="lcopy">© 2026 Wyrdmere</p></div>
     </div>
     <style>
     #forum{position:fixed;inset:0;z-index:40;display:none;background:#060505c9;padding:10px}

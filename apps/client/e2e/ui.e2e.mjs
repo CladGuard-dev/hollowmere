@@ -60,6 +60,9 @@ try {
     await sleep(6000);
   await close();
   };
+  await page.goto(`http://localhost:${WEB_PORT}/play.html`, { waitUntil: 'domcontentloaded', timeout: 600_000 });
+  await page.waitForSelector('#login.open #le', { timeout: 300_000 });
+  await sleep(2500); await page.screenshot({ path: `${OUT}/login.png` });
   if (process.env.FORCE_DARK) await (await context.newCDPSession(page)).send('Emulation.setAutoDarkModeOverride', { enabled: true });
   await enterWorld();
   const shot = async (name) => { await sleep(900); await page.screenshot({ path: `${OUT}/${name}.png`, timeout: 300_000 }); console.log(name); };
@@ -79,7 +82,7 @@ try {
     await close();
   }
   // stand beside the trader and the guide, then talk to each; a rich purse tests the pack heading
-  for (const [name, who] of [['talk', 'guide'], ['shop', 'trader'], ['exchange', 'broker']]) {
+  for (const [name, who] of [['talk', 'guide'], ['shop', 'trader'], ['exchange', 'broker'], ['minigame', 'sexton'], ['minigame2', 'vey']]) {
     const at = await page.evaluate((k) => globalThis.HOLLOWMERE_DEBUG.npcAt(k), who);
     if (!at) { console.log('nobody', who); continue; }
     await page.goto('about:blank');
@@ -95,6 +98,20 @@ try {
   // the game writes the heading again on its own, so the long figure is put in just before the picture
   await page.evaluate(() => { const b = document.querySelector('#ptitle small'); const set = () => { if (b.textContent !== '1,028,105,000 coins · 17 free') b.textContent = '1,028,105,000 coins · 17 free'; }; set(); new MutationObserver(() => { const n = document.querySelector('#ptitle small'); if (n && n.textContent !== '1,028,105,000 coins · 17 free') n.textContent = '1,028,105,000 coins · 17 free'; }).observe(document.getElementById('ptitle'), { childList: true, subtree: true, characterData: true }); });
   await shot('rich');
+  await page.evaluate(() => document.getElementById('kinbtn')?.click());
+  await shot('kin');
+  await page.evaluate(() => { document.getElementById('kin')?.classList.remove('open'); document.getElementById('bigmap').hidden = false; });
+  await shot('bigmap');
+  await page.evaluate(() => { document.getElementById('bigmap').hidden = true; document.getElementById('forum').classList.add('open'); });
+  await shot('forum');
+  await page.evaluate(() => document.getElementById('forum').classList.remove('open'));
+  for (const n of ['index', 'wiki', 'scores', 'exchange', 'help', 'account', 'status']) {
+    await page.goto(`http://localhost:${WEB_PORT}/${n}.html`, { waitUntil: 'load', timeout: 600_000 });
+    await sleep(2500); await page.screenshot({ path: `${OUT}/web-${n}.png` }); console.log('web', n);
+  }
+  await page.goto(`http://localhost:${WEB_PORT}/play.html`, { waitUntil: 'domcontentloaded', timeout: 600_000 });
+  await page.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG?.online(), null, { timeout: 300_000 });
+  await sleep(5000); await close();
   await page.setViewportSize({ width: 860, height: 390 });
   await page.evaluate(() => document.querySelector('#tabs [data-t=pack]').click());
   await sleep(3000); await shot('landscape');
