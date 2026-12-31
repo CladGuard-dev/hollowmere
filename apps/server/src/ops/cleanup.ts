@@ -1,12 +1,13 @@
 /*
  * The daily tidy: sign-in sessions and emailed links that can no longer be used are removed, with the
  * address and browser recorded beside them. Player reports, with the chat saved in them, go after twelve
- * months, and item history after ninety days, as the privacy page says. The audit log is deliberately left alone.
+ * months, and item history and new arrivals' first steps after ninety days, as the privacy page says. The audit log is deliberately left alone.
  */
 import { isNotNull, lt, or } from 'drizzle-orm';
+import { FIRST_STEPS_DAYS } from '../engine/firstSteps.js';
 import { HISTORY_DAYS } from '../items/service.js';
 import type { Db } from '../db/client.js';
-import { emailTokens, idempotencyKeys, itemHistory, refreshTokens, reports } from '../db/schema.js';
+import { emailTokens, firstSteps, idempotencyKeys, itemHistory, refreshTokens, reports } from '../db/schema.js';
 
 export const CLEAN_EVERY_MS = 24 * 3600_000;
 const KEYS_KEPT_MS = 7 * 24 * 3600_000;
@@ -20,5 +21,6 @@ export async function cleanUp(db: Db, now = new Date()) {
   yearAgo.setUTCFullYear(yearAgo.getUTCFullYear() - 1);
   const old = await db.delete(reports).where(lt(reports.createdAt, yearAgo)).returning({ id: reports.id });
   const history = await db.delete(itemHistory).where(lt(itemHistory.at, new Date(now.getTime() - HISTORY_DAYS * 24 * 3600_000))).returning({ id: itemHistory.id });
-  return { history: history.length, sessions: sessions.length, links: links.length, keys: keys.length, reports: old.length };
+  const steps = await db.delete(firstSteps).where(lt(firstSteps.at, new Date(now.getTime() - FIRST_STEPS_DAYS * 24 * 3600_000))).returning({ mark: firstSteps.mark });
+  return { steps: steps.length, history: history.length, sessions: sessions.length, links: links.length, keys: keys.length, reports: old.length };
 }

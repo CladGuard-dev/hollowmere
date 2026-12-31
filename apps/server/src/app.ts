@@ -51,6 +51,7 @@ import { Writs } from './engine/writs.js';
 import { Payments } from './engine/payments.js';
 import { registerCharterRoutes, registerFreeCharterRoutes } from './site/charter-routes.js';
 import { createDeedService } from './engine/deeds.js';
+import { createFirstSteps } from './engine/firstSteps.js';
 import { createListingsService } from './engine/listings.js';
 import { createPrefsService } from './engine/prefs.js';
 import { createAdminService } from './admin/service.js';
@@ -227,6 +228,7 @@ export async function buildApp(cfg: Config) {
   const writer = cfg.ANTHROPIC_API_KEY ? createWriter({ apiKey: cfg.ANTHROPIC_API_KEY, model: cfg.AI_MODEL, dailyCalls: cfg.AI_DAILY_CALLS, warn: (detail, message) => app.log.warn(detail, message) }) : null;
   const tales = new Tales(createTaleStore(db), gameData, writer, (detail, message) => app.log.warn(detail, message));
   gameplay.tales = tales;
+  gameplay.firstSteps = createFirstSteps(db, (err) => app.log.error(err));
   const news = new News(engine, gameData, createNewsStore(db), createProgressService(db), (detail, message) => app.log.warn(detail, message));
   gameplay.news = news;
   const storyteller = cfg.ANTHROPIC_API_KEY ? createWriter({ apiKey: cfg.ANTHROPIC_API_KEY, model: cfg.AI_MODEL, dailyCalls: cfg.AI_DAILY_CALLS, warn: (detail, message) => app.log.warn(detail, message) }) : null;

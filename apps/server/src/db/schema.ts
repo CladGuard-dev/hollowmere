@@ -501,3 +501,10 @@ export const phantomVault = pgTable('phantom_vault', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 export const crucibleSettings = pgTable('crucible_settings', { key: text('key').primaryKey(), value: integer('value').notNull() });
+
+/** A new arrival's first steps, with the time of each (engine/firstSteps.ts). Deleted after ninety days. */
+export const firstSteps = pgTable('first_steps', {
+  characterId: integer('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  mark: text('mark').notNull(),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ name: 'first_steps_pk', columns: [t.characterId, t.mark] })]);

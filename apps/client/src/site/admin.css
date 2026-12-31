@@ -63,3 +63,18 @@ label{display:block;font-size:14px;color:var(--dim);margin-bottom:4px}
 .thread .form:empty{display:none}
 .thread .wide{width:100%}
 a.btn{display:flex;align-items:center;justify-content:center}
+/* new players: one that opens to show its times */
+.new{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:0 13px;margin-bottom:8px;overflow-wrap:anywhere}
+.new.good{border-left:4px solid #5f7a2e}
+.new summary{padding:11px 0;cursor:pointer;min-height:56px;list-style:none}
+.new summary::-webkit-details-marker{display:none}
+.new summary b,.new summary span{display:block}
+.new summary:focus-visible{outline:2px solid var(--gold)}
+.new .btn{display:block;margin:4px 0 12px}
+.times{list-style:none;border-top:1px solid var(--line);margin-bottom:8px}
+.times li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid #2c2214;font-size:15px}
+.times li.not{color:var(--dim)}
+.times .t{flex:none;text-align:right;font-variant-numeric:tabular-nums}
+.times small{display:block;color:var(--dim);font-size:13px}
+.funnel{border:0}
+.funnel .t{font:700 18px Cinzel,serif}
