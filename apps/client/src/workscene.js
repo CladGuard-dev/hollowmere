@@ -59,6 +59,10 @@ export function makeWorkScene({ scene, hW, W, propAt, hidden, redraw, lookOf, sf
       stand(px, pz, MINE_REACH);
       // the point sinks a little way into the stone
       at = { x: 0, y: Math.max(0.18, Math.min(0.8, top - 0.04)), z: MINE_REACH };
+    } else if (info.skill === 'forging') {
+      // the hammer comes down on the face of the anvil, as a pick comes down on a rock
+      stand(tx, tz, MINE_REACH);
+      at = { x: 0, y: 0.8, z: MINE_REACH };
     } else {
       const want = info.skill === 'crafting' || info.skill === 'draughtcraft' ? 0.58 : info.skill === 'cooking' ? 0.78 : info.skill === 'smithing' ? 0.92 : 0;
       if (want) stand(tx, tz, want);

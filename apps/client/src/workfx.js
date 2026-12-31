@@ -193,6 +193,8 @@ export function makeWorkFx({ scene, ground }) {
       } else if (skill === 'mining') {
         emit(chips, Math.round(7 * n), x, y, z, STONE, { dx: -dx * 0.5, dz: -dz * 0.5, size: 0.035, flat: 0.7, up: 1.8 });
         if (!low) emit(sparks, 6, x, y + 0.02, z, SPARK, { dx: -dx * 0.6, dz: -dz * 0.6, speed: 2.4, up: 2, size: 0.016, flat: 1, life: 0.28, weight: 7 });
+      } else if (skill === 'forging') {
+        emit(sparks, Math.round(14 * n), x, y + 0.03, z, SPARK, { speed: 2.6, up: 2.2, size: 0.022, flat: 1, life: 0.42, weight: 7 });
       } else if (skill === 'fishing') emit(chips, Math.round(9 * n), x, y, z, WATER, { speed: 0.8, up: 1.5, size: 0.028, flat: 0.6, life: 0.55, spread: 0.15, floor: y - 0.06 });
       else if (skill === 'crafting' || skill === 'draughtcraft') emit(chips, Math.round(3 * n), x, y, z, STEM, { speed: 0.4, up: 0.8, size: 0.03, flat: 0.15, weight: 3 });
       else if (skill === 'firemaking' || skill === 'smithing') { if (!low) emit(sparks, 3, x, y, z, SPARK, { speed: 0.6, up: 1.1, size: 0.012, flat: 1, life: 0.4, weight: 2 }); }

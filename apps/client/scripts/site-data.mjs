@@ -17,6 +17,15 @@ function inCode(path, pattern) {
 const game = loadGameData();
 const rule = standingRule(game);
 const data = loadWorld();
+const MINIGAMES = { // by the key of the person who runs each one
+  cael: { key: 'crucible', name: 'Ashen Crucible', short: 'a last-one-standing fight', about: 'Marshal Cael rows fighters to an island where one walks out. Your own things are never at risk.' },
+  sexton: { key: 'longnight', name: 'The Long Night', short: 'hold a chapel until dawn', about: 'Sexton Morrow needs a ruined chapel held until dawn, alone or with friends. Your own things are never at risk.' },
+  vey: { key: 'vault', name: 'Drowned Vault', short: 'loot a flooding tomb', about: 'Tide-Reeve Vey lets you into a tomb that is filling with water. Take what you can and get out. Your own things are never at risk.' },
+  crane: { key: 'gallows', name: 'Gallows Run', short: 'a timed mount race', about: 'Hob Crane starts riders on a timed race over a black moor, with a weekly board. Your own things are never at risk.' },
+  hesk: { key: 'convoy', name: 'Black Convoy', short: 'see a wagon through the night', about: 'Wagonmaster Hesk needs a crew to bring a wagon through the night road. Your own things are never at risk.' },
+  ulla: { key: 'forge', name: 'The Forge War', short: 'a race to build a siege engine', about: 'Forgemaster Ulla musters two yards to build a siege engine and break the other gate. Your own things are never at risk.' },
+  bones: { key: 'liarsbones', name: 'Liar’s Bones', short: 'a bluffing dice game', about: 'A dice game of bluff at the table in the inn run by Hesta. Your own things are never at risk.' },
+};
 const world = new World(data);
 const item = (k) => { const i = game.itemMap.get(k); if (!i) throw new Error(`site-data: no item ${k}`); return i; };
 const nodeByKey = new Map(game.nodes.map((n) => [n.key, n]));
@@ -85,6 +94,7 @@ function hallMark() {
   return { x: h.door.x, y: h.door.y, near: data.start.name };
 }
 
+
 export function mapData() {
   const home = (b) => +(b.s.name === data.start.name && b.pts.length >= 10);
   const { objects, fitted } = survey();
@@ -134,7 +144,7 @@ export function mapData() {
     places, gather, monsters,
     hall: hallMark(),
     court: courtMark(),
-    minigames: data.obj.flatMap((o, i) => (o?.t === 'npc' && o.k === 'cael' ? [{ name: 'Ashen Crucible', x: i % data.W, y: Math.floor(i / data.W), near: o.home }] : [])),
+    minigames: data.obj.flatMap((o, i) => (MINIGAMES[o?.t === 'npc' ? o.k : o?.t] ? [{ ...MINIGAMES[o.t === 'npc' ? o.k : o.t], x: i % data.W, y: Math.floor(i / data.W), near: o.home }] : [])),
     shrines: data.shrines.map(([x, y, element]) => ({ x, y, element, near: nearest(x, y).name })),
   };
 }

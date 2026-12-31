@@ -6,7 +6,7 @@
 import { ATTACK_SPELLS, CRUCIBLE_CONSUMABLES, TIER_NAMES } from '@hollowmere/shared';
 import { EXTRA, HoldConfirm, InputActionBus, PadReader, chooseContext, cleanProfile, cycleTarget, frontPick, rankTargets, steer, steerGoal, wheelSlice } from './core.ts';
 import { browserPads, watchPad } from './gamepad.js';
-import { closer, makeFocus, topPanel } from './pad-nav.js';
+import { closer, gameButtons, makeFocus, pressables, topPanel } from './pad-nav.js';
 import { glyph, makePadUI } from './pad-ui.js';
 import { bestFood, bestOf, categoryOf, isLantern, isRisky, isWick, nextWeapon } from './satchel.ts';
 
@@ -371,9 +371,13 @@ export function makeController(h) {
   const sideEl = document.getElementById('side');
   function openSide(tab, src) { h.showTab(tab); if (src === 'GAMEPAD') { side = true; focus.clear(); } }
   /** What has the buttons just now: a panel over the game, the satchel, the side panel, or nothing (the world does). */
-  const holder = () => topPanel() ?? (sat ? ui.satchelEl : side && sideEl.offsetWidth ? sideEl : null);
+  /* a minigame's own buttons, gathered up by Menu until B or Menu puts them down */
+  let picking = false;
+  const loose = () => pressables(gameButtons).length > 0;
+  const holder = () => topPanel() ?? (picking && loose() ? gameButtons : sat ? ui.satchelEl : side && sideEl.offsetWidth ? sideEl : null);
   const shut = (root) => {
     if (root === sideEl) { side = false; focus.clear(); return; }
+    if (root === gameButtons) { picking = false; focus.clear(); return; }
     if (root.id === 'sheet' || root.id === 'ctx') return root.classList.remove('open');
     if (root.id === 'dlg') return h.closeDlg();
     if (root.id === 'bigmap') return h.bigMap.close();
@@ -429,6 +433,7 @@ export function makeController(h) {
     }
     if (b === 'B' && cardIs) return showCard('');
     if (b === 'LT' || b === 'RT') { if (!layer) openLayer(b); return; }
+    if (b === 'MENU' && bus.context !== 'CRUCIBLE' && loose()) { picking = true; return; }
     const extra = EXTRA[bus.context][b];
     if (extra) return convenience(extra);
     const action = profile.bindings[bus.context][b];
@@ -447,6 +452,13 @@ export function makeController(h) {
   }
 
   /* ---------- the pad itself ---------- */
+  let rein = '';
+  const reins = (key) => {
+    if (key === rein) return;
+    if (rein) dispatchEvent(new KeyboardEvent('keyup', { key: rein }));
+    if (key) dispatchEvent(new KeyboardEvent('keydown', { key }));
+    rein = key;
+  };
   let moving = false, repeatAt = 0, lastFight = -1e9;
   function context() {
     const t = now();
@@ -470,10 +482,19 @@ export function makeController(h) {
     onFound(id) { padName = id.replace(/\s*\(.*$/, '') || 'Controller'; },
     onGone(still) { putDown(); if (!still) { padName = ''; if (usingPad()) { ui.toast('Controller disconnected'); bus.used(matchMedia('(pointer:coarse)').matches ? 'TOUCH' : 'KEYBOARD_MOUSE'); } } },
     onFrame(raw, t, dt) {
-      const { pressed, released, left, right } = reader.read(raw);
+      const read = reader.read(raw), { pressed, released, right } = read;
+      let { left } = read;
       if (pressed.length || left.magnitude > 0.2 || right.magnitude > 0.2) bus.used('GAMEPAD');
       if (!usingPad()) return;
       context();
+      /* the Gallows Run is ridden with the reins: the stick leans them and A leaps, as the arrow keys and space do */
+      const riding = document.body.classList.contains('gal') && !holder();
+      reins(riding && Math.abs(left.x) > 0.35 ? (left.x < 0 ? 'ArrowLeft' : 'ArrowRight') : '');
+      if (riding) {
+        const leap = pressed.indexOf('A');
+        if (leap >= 0) { pressed.splice(leap, 1); for (const t of ['keydown', 'keyup']) dispatchEvent(new KeyboardEvent(t, { key: ' ' })); }
+        left = { x: 0, y: 0, magnitude: 0 };
+      }
       const both = reader.held.has('VIEW') && reader.held.has('MENU');
       if (both && !chord) { chord = true; fire('TOGGLE_STREAMER_PRIVACY', 'GAMEPAD'); }
       let root = holder();
@@ -555,7 +576,7 @@ export function makeController(h) {
     if (t - slow > 120) { slow = t; ahead = root || layer || lock ? null : lookAhead(); if (cardIs) drawCard(); followOn(t); }
     if (ahead && !root && !cardIs) { const y = h.floor(ahead.x, ahead.y); ui.prompt(h.proj(ahead.x, y + (ahead.o?.t === 'npc' || ahead.w ? 2.15 : ahead.m ? h.tall(ahead.m) + 0.5 : 1.15), ahead.y), 'A', ahead.text); } else ui.prompt(null);
     const few = ui.small();
-    ui.bar(root || away || cardIs || layer?.wheel ? null : HINTS[bus.context]().filter(([b]) => !few || SMALL.has(b)).map(([b, t]) => [b, few ? SHORT[t] ?? t : t]));
+    ui.bar(root || away || cardIs || layer?.wheel ? null : HINTS[bus.context]().map(([b, t]) => [b, b === 'MENU' && bus.context !== 'CRUCIBLE' && loose() ? 'Game' : t]).filter(([b]) => !few || SMALL.has(b)).map(([b, t]) => [b, few ? SHORT[t] ?? t : t]));
     if (layer?.open) { if (layer.wheel) ui.wheel(layer.wheel, layer.on); else ui.four(foursOf(layer.b)); }
     if (holdOn) {
       if (!holdOn.el.isConnected || !root?.contains(holdOn.el)) hold.release();

@@ -278,6 +278,13 @@
     {
       "idx": 39,
       "version": "7",
+      "when": 1799701400000,
+      "tag": "0044_gallows",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
       "when": 1799701900000,
       "tag": "0048_xp_scale",
       "breakpoints": true
