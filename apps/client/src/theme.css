@@ -145,3 +145,6 @@ button.slot{--nick:linear-gradient(var(--brass-hi),var(--brass-hi));border-color
 .muted,#box .muted,#panel .muted{color:#d2bd92}
 #lsfx .ico,#lmus .ico{width:22px;height:22px;stroke:none;fill:initial}
 #forum .fbox,#lost .wood{background:linear-gradient(#150b05d9,#100904e6),var(--oak)}
+/* the skill guide and whip belt windows had the old painted frame */
+#box.bt::after{border-width:24px;border-image:url(/site/frame-game.svg) 32/24px stretch;filter:none}
+.sg-corner{background-image:url(/site/frame-game.svg)}
