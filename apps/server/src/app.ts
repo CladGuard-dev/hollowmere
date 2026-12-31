@@ -89,6 +89,8 @@ import { createAccessCheck } from './auth/access.js';
 import { createAccountService } from './account/service.js';
 import { registerAccountRoutes } from './account/routes.js';
 import { createReportsService } from './forum/reports.js';
+import { Social } from './social/social.js';
+import { createSocialStore } from './social/store.js';
 import { createReportSorter } from './forum/report-sorter.js';
 import { createChatLog } from './forum/chat-log.js';
 import { registerReportRoutes } from './forum/report-routes.js';
@@ -164,7 +166,7 @@ export async function buildApp(cfg: Config) {
   const chatLog = createChatLog();
   // a count of its own, so that a flood of reports cannot use up the day's pages, nor the other way round
   const sorter = cfg.ANTHROPIC_API_KEY ? createReportSorter(db, createWriter({ apiKey: cfg.ANTHROPIC_API_KEY, model: cfg.AI_MODEL, dailyCalls: cfg.AI_DAILY_CALLS, warn: (detail, message) => app.log.warn(detail, message) }), (detail, message) => app.log.warn(detail, message)) : null;
-  const reports = createReportsService(db, access, chatLog, () => sorter?.nudge());
+  const reports = createReportsService(db, access, chatLog, () => sorter?.nudge(), (from, to) => gameplay.social?.evidence(to, from) ?? []);
   // anything filed while the server was down, or before there was a key
   sorter?.nudge();
   app.addHook('onClose', async () => { await sorter?.close(); });
@@ -186,6 +188,7 @@ export async function buildApp(cfg: Config) {
   if (standingRule(gameData).open) await open();
   const gameplay = new Gameplay(engine, items, gameData, Math.random, store, createProgressService(db), createFarmingService(db), createQuestService(db), createListingsService(db), reports, (action, actor, target, data) => audit(db, action, { actor, data, ...(target === undefined ? {} : { target }) }), createPrefsService(db), createDeedService(db), createStandingService(db));
   gameplay.lootKeys = createLootKeys(db);
+  gameplay.social = new Social(engine, gameplay, createSocialStore(db), moderation, (err, what) => app.log.error({ err }, what));
   engine.hooks = gameplay;
   gameplay.islandAccess = cfg.PALEHYTHE_ACCESS;
   // Nobody is let in before what they keep has been noted, so a failure here stops the start.
@@ -367,6 +370,7 @@ export async function buildApp(cfg: Config) {
   app.addHook('onClose', async () => {
     history.stop();
     await engine.stop();
+    await gameplay.social?.idle();
     await tales.close();
     clearInterval(dawning);
     await errands.close();

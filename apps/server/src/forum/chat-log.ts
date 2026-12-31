@@ -1,6 +1,6 @@
 /** The last few public chat lines of each player, held in memory only, so that a report can carry
  *  what was actually said. Only lines the server itself delivered go in; nothing from a client. */
-export interface ChatLine { at: number; channel: 'local' | 'global'; text: string }
+export interface ChatLine { at: number; channel: 'local' | 'global' | 'missive'; text: string }
 
 export const CHAT_LOG_LINES = 10;
 export const CHAT_LOG_MS = 15 * 60_000;

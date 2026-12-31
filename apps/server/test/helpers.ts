@@ -51,4 +51,8 @@ export async function makeApp(smtpUrl: string, overrides: Record<string, string>
 }
 
 let n = 0;
-export const uniq = () => `${Date.now().toString(36).slice(-5)}${n++}`;
+/* Names are built from this, and a name must pass the language filter. Letters and digits from the clock can
+   spell a refused word (digits read as letters too), so it is written in consonants that cannot. */
+const SAFE = 'bdghjlmqvwxz';
+const safe = (v: number, width = 1): string => (v < SAFE.length && width <= 1 ? SAFE[v]! : safe(Math.floor(v / SAFE.length), width - 1) + SAFE[v % SAFE.length]!);
+export const uniq = () => `${safe(Date.now() % SAFE.length ** 5, 5)}${safe(n++)}`;

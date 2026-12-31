@@ -175,6 +175,8 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
       }
       // Until the join finishes there is nobody to act for. A second hello is ignored too.
       if (playerId === null || packet.t === 'hello') return;
+      // anything they do themselves counts against being Away (the open ledger asks on its own)
+      if (packet.t !== 'ping' && !(packet.t === 'social' && packet.a === 'open')) gameplay.social?.touch(playerId);
       switch (packet.t) {
         case 'appearance': {
           if (characterId === null) return;
@@ -188,6 +190,12 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
           if (!engine.queueMove(playerId, packet.to.x, packet.to.y, packet.run)) send({ t: 'error', code: 'cannot_move', message: "You can't reach that." });
           gameplay.minigames.moved(playerId);
           return;
+        // from anywhere, a minigame and the Deepwild included
+        case 'social': {
+          const me = engine.players.get(playerId);
+          if (me) gameplay.social?.handle(me, packet);
+          return;
+        }
         case 'chat': {
           const me = engine.players.get(playerId);
           if (!me) return;
@@ -210,7 +218,7 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
           moderation.heard(me.id, me.name, packet.channel, text);
           const targets = packet.channel === 'global' ? engine.players.values() : [me, ...[...me.visible].map((o) => engine.players.get(o)!).filter(Boolean)];
           const said = maskLanguage(text);
-          for (const o of targets) o.send({ t: 'chat', from: me.name, channel: packet.channel, text: said, ...(me.staff ? { staff: me.staff } : {}) });
+          for (const o of targets) if (!gameplay.social?.wards(o.id, me.id)) o.send({ t: 'chat', from: me.name, channel: packet.channel, text: said, ...(me.staff ? { staff: me.staff } : {}) });
           chatLog.record(me.id, packet.channel, text); // as typed: kept briefly, in memory, as evidence for reports
           if (packet.channel === 'local') engine.ambient?.heard(me, text);
           return;

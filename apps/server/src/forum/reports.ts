@@ -5,7 +5,7 @@ import { accounts, characters, forumPosts, reports } from '../db/schema.js';
 import type { AccessCheck } from '../auth/access.js';
 import type { Role } from '../auth/tokens.js';
 import { audit } from '../lib/audit.js';
-import { createChatLog, type ChatLog } from './chat-log.js';
+import { createChatLog, type ChatLine, type ChatLog } from './chat-log.js';
 
 export const REPORT_COOLDOWN_MS = 30_000;
 
@@ -35,7 +35,7 @@ const fail = (status: 400 | 401 | 403 | 404 | 409 | 429, message: string) => ({ 
 const RANK: Record<Role, number> = { player: 0, moderator: 1, admin: 2 };
 const PAGE = 30;
 
-export function createReportsService(db: Db, access: AccessCheck, chatLog: ChatLog = createChatLog(), filed: () => void = () => {}) {
+export function createReportsService(db: Db, access: AccessCheck, chatLog: ChatLog = createChatLog(), filed: () => void = () => {}, privately: (from: number, to: number) => ChatLine[] = () => []) {
   const lastSent = new Map<number, number>();
 
   const findPlayer = async (name: string) => {
@@ -96,7 +96,8 @@ export function createReportsService(db: Db, access: AccessCheck, chatLog: ChatL
       lastSent.set(reporterId, now);
       if (lastSent.size > 5_000) for (const [id, at] of lastSent) if (now - at >= REPORT_COOLDOWN_MS) lastSent.delete(id);
       try {
-        const said = chatLog.recent(against.accountId);
+        // public lines, and any Missives they sent the reporter: nobody else's are ever read
+        const said = [...chatLog.recent(against.accountId), ...privately(against.accountId, reporterId)].sort((a, b) => a.at - b.at);
         await tx.insert(reports).values({
           kind: post ? 'post' : 'player', reporterId, targetId: against.accountId, targetName: against.name,
           reason: category ? category.label : typed, category: category?.id ?? null, note: note || null,

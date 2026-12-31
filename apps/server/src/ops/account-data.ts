@@ -47,6 +47,11 @@ export async function exportAccount(db: Db, email: string, opts: { forPlayer?: b
     reportsYouMade: await all(sql`select kind, target_name, reason, note, created_at, handled_at from reports where reporter_id = ${id} order by id`),
     // Who reported them is another person's data, so only what was reported.
     reportsAboutYou: await all(opts.forPlayer ? sql`select kind, reason, created_at, handled_at from reports where target_id = ${id} order by id` : sql`select kind, reason, excerpt, evidence, urgency, created_at, handled_at from reports where target_id = ${id} order by id`),
+    kinship: {
+      settings: await all(sql`select privacy, split_chat, share_location, last_seen_at from social_settings where account_id = ${id}`),
+      // your own two lists; who else has listed you is their data
+      lists: await all(sql`select l.kind, a.display_name, l.added_at from social_links l join accounts a on a.id = l.target_id where l.account_id = ${id} order by l.added_at`),
+    },
     charter: {
       held: await all(sql`select until, kept from account_charter where account_id = ${id}`),
       days: await all(sql`select days, source from charter_grants where account_id = ${id}`),
@@ -72,7 +77,8 @@ export async function deleteAccount(db: Db, email: string) {
   const unusable = await hashPassword(randomBytes(32).toString('base64'));
   await db.transaction(async (tx) => {
     await tx.execute(sql`delete from characters where account_id = ${id}`);
-    for (const table of ['refresh_tokens', 'email_tokens', 'idempotency_keys', 'renown_gate_passes', 'account_charter']) await tx.execute(sql`delete from ${sql.identifier(table)} where account_id = ${id}`);
+    for (const table of ['refresh_tokens', 'email_tokens', 'idempotency_keys', 'renown_gate_passes', 'account_charter', 'social_settings']) await tx.execute(sql`delete from ${sql.identifier(table)} where account_id = ${id}`);
+    await tx.execute(sql`delete from social_links where account_id = ${id} or target_id = ${id}`);
     await tx.execute(sql`delete from saved_ground where owner = ${id} or kept = ${id}`);
     // A thread of theirs that others replied to stays, with their own words taken out of it.
     const shared = sql`select t.id from forum_threads t where t.author_id = ${id} and exists (select 1 from forum_posts p where p.thread_id = t.id and p.author_id <> ${id})`;
