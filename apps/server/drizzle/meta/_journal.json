@@ -295,6 +295,13 @@
       "when": 1799702000000,
       "tag": "0049_first_steps",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1799702100000,
+      "tag": "0050_kinship",
+      "breakpoints": true
     }
   ]
 }

@@ -28,3 +28,4 @@ export * from './gallows.js';
 export * from './convoy.js';
 export * from './liarsbones.js';
 export * from './forgewar.js';
+export * from './social.js';

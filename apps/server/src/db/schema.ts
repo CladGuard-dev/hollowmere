@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import type { Look, LootFilter } from '@hollowmere/shared';
+import type { Look, LootFilter, SocialPrivacyMode } from '@hollowmere/shared';
 import { WORLD_VERSION } from '@hollowmere/world';
 import { doublePrecision, bigint, bigserial, boolean, check, index, integer, jsonb, pgEnum, pgTable, primaryKey, serial, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
@@ -119,7 +119,7 @@ export const reports = pgTable('reports', {
   category: text('category'),
   note: text('note'),
   /** The target's recent public chat, from the server's own record at the moment of the report. */
-  evidence: jsonb('evidence').$type<{ at: number; channel: 'local' | 'global'; text: string }[]>(),
+  evidence: jsonb('evidence').$type<{ at: number; channel: 'local' | 'global' | 'missive'; text: string }[]>(),
   handledAt: timestamp('handled_at', { withTimezone: true }),
   handledBy: integer('handled_by').references(() => accounts.id, { onDelete: 'set null' }),
   handledByName: text('handled_by_name'),
@@ -521,3 +521,19 @@ export const gallowsRuns = pgTable('gallows_runs', {
   reins: jsonb('reins').notNull().$type<[number, number, 0 | 1][]>(),
   at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [primaryKey({ columns: [t.week, t.version, t.characterId] }), index('gallows_runs_board').on(t.week, t.version, t.ms)]);
+
+/** Kinship Ledger settings (engine/social.ts). No row means the defaults. */
+export const socialSettings = pgTable('social_settings', {
+  accountId: integer('account_id').primaryKey().references(() => accounts.id, { onDelete: 'cascade' }),
+  privacy: text('privacy').$type<SocialPrivacyMode>().notNull().default('ON'),
+  splitChat: boolean('split_chat').notNull().default(true),
+  shareLocation: boolean('share_location').notNull().default(false),
+  lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
+});
+/** Who is on whose Kinship Ledger ('kin') or Ward List ('ward'). One or the other, never both. Missives are not stored. */
+export const socialLinks = pgTable('social_links', {
+  accountId: integer('account_id').notNull().references(() => accounts.id, { onDelete: 'cascade' }),
+  targetId: integer('target_id').notNull().references(() => accounts.id, { onDelete: 'cascade' }),
+  kind: text('kind').$type<'kin' | 'ward'>().notNull(),
+  addedAt: timestamp('added_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.accountId, t.targetId] }), index('social_links_target_idx').on(t.targetId)]);

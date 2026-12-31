@@ -301,6 +301,9 @@ export class Revel {
     const note = (to: PlayerState, state: 'requested' | 'declined', from: PlayerState, toId: number) => to.send({ t: 'cracker', state, from: from.name, fromId: from.id, toId });
     if (!o || !od || od.leaving || o.id === p.id) return this.gp.say(p, 'They are not here.', 'bad');
     const ask = this.asks.get(p.id);
+    // a warded player's cracker is never offered, and they are not told why
+    if (pk.action === 'request' && this.gp.social?.wards(o.id, p.id)) return this.gp.say(p, `You offer ${o.name} the end of a cracker.`);
+    if (pk.action !== 'decline' && this.gp.social?.wards(p.id, o.id)) return this.gp.say(p, `${o.name} is on your Ward List.`, 'bad');
     if (pk.action === 'decline') {
       if (ask?.from !== o.id) return;
       this.asks.delete(p.id);
