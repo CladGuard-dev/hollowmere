@@ -16,8 +16,8 @@ export const MISSIVE_KEEP_MS = 5 * 60_000;
 export const MISSIVE_BURST = 5;
 export const MISSIVE_BURST_MS = 5_000;
 export const MISSIVE_REPEAT_MS = 30_000;
-/** Renown needed to write first to somebody who has not listed you back. */
-export const MISSIVE_RENOWN = 10;
+/** How long before the same player is told again that the same person added them. */
+export const ADDED_NOTICE_MS = 24 * 60 * 60_000;
 export const AWAY_MS = 5 * 60_000;
 export const REALM_LABEL = 'Realm 1';
 

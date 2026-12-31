@@ -1,14 +1,15 @@
 /**
  * The Kinship Ledger (friends), the Ward List (ignore) and Missives (private messages). The server decides
- * everything: who can see whom, who may write to whom, and what is said about where someone is.
+ * everything: who can see whom, who may write to whom, and what is said about where someone is. Missives
+ * pass only between two players who have each added the other.
  *
  * Missives are never written to the database. The last fifty with each person are held in memory while you
  * play (and a few minutes after, for a dropped signal), which is also the evidence a report carries.
  * Wanderers are not characters, so nothing here can find one.
  */
 import {
-  AWAY_MS, KIN_MAX, MISSIVE_BURST, MISSIVE_BURST_MS, MISSIVE_HISTORY, MISSIVE_KEEP_MS, MISSIVE_MAX,
-  MISSIVE_RENOWN, MISSIVE_REPEAT_MS, REALM_LABEL, WARD_MAX, depthTier, imitatesStaff, isWandererId, isWandererName,
+  ADDED_NOTICE_MS, AWAY_MS, KIN_MAX, MISSIVE_BURST, MISSIVE_BURST_MS, MISSIVE_HISTORY, MISSIVE_KEEP_MS, MISSIVE_MAX,
+  MISSIVE_REPEAT_MS, REALM_LABEL, WARD_MAX, depthTier, imitatesStaff, isWandererId, isWandererName,
   type ClientPacket, type KinshipEntry, type MissiveMessage,
 } from '@hollowmere/shared';
 import { courtyardOf, deepwildLevel, inCourtyard } from '@hollowmere/world';
@@ -46,6 +47,8 @@ export class Social {
   /** One thing at a time for each player, so that two quick presses cannot pass a limit together. */
   private readonly turns = new Map<number, Promise<unknown>>();
   private line = 0;
+  /** When each "added you" line was last said, by "adder:added". */
+  private readonly told = new Map<string, number>();
 
   constructor(
     private readonly engine: GameEngine,
@@ -88,6 +91,8 @@ export class Social {
       const history = this.history.get(p.id);
       if (history) history.goneAt = null;
       await this.send(p, [...(history?.with.values() ?? [])].flat().map((k) => k.m).sort((a, b) => a.sentAtMs - b.sentAtMs));
+      const waiting = await this.waiting(p.id);
+      if (waiting.length && this.live.has(p.id)) this.say(p, `${waiting.length === 1 ? '1 player is' : `${waiting.length} players are`} waiting for you to add them back. Open Kin to see who.`);
     });
   }
 
@@ -103,6 +108,7 @@ export class Social {
   private sweep() {
     const t = this.now();
     for (const [id, h] of this.history) if (h.goneAt !== null && t - h.goneAt > MISSIVE_KEEP_MS) this.history.delete(id);
+    for (const [key, at] of this.told) if (t - at > ADDED_NOTICE_MS) this.told.delete(key);
     for (const [key, s] of this.said) if (t - s.at > MISSIVE_REPEAT_MS) this.said.delete(key);
     for (const [id, at] of this.sent) if (t - at[at.length - 1]! > MISSIVE_BURST_MS) this.sent.delete(id);
   }
@@ -176,6 +182,27 @@ export class Social {
     me.kin.set(them.id, this.now());
     this.say(p, `${them.name} is written into your Kinship Ledger.`, 'good');
     await this.send(p);
+    await this.tell(p, them.id);
+  }
+
+  /** Lets someone who is here know they were added: once a day for each pair, and never past a Ward List. */
+  private async tell(p: PlayerState, to: number) {
+    const q = this.engine.players.get(to), them = this.live.get(to);
+    if (!q || !them || them.ward.has(p.id)) return;
+    const key = `${p.id}:${to}`, t = this.now();
+    if (t - (this.told.get(key) ?? -Infinity) >= ADDED_NOTICE_MS) {
+      this.told.set(key, t);
+      this.say(q, them.kin.has(p.id)
+        ? `${p.name} added you back. You can now send each other Missives.`
+        : `${p.name} added you to their Kinship Ledger. Open Kin to add them back.`);
+    }
+    await this.send(q);
+  }
+
+  /** Who has added this player and waits to be added back: nobody already listed, and nobody warded. */
+  private async waiting(id: number) {
+    const by = await this.store.addedBy(id), me = this.live.get(id);
+    return me ? by.filter(([who]) => !me.kin.has(who) && !me.ward.has(who)) : [];
   }
 
   private async ward(p: PlayerState, me: Live, them: Person) {
@@ -204,9 +231,8 @@ export class Social {
     const typed = text.replace(/[\u0000-\u001f]/g, '').replace(/\s{2,}/g, ' ').trim().slice(0, MISSIVE_MAX);
     if (!typed) return;
     if (me.ward.has(them.id)) return this.say(p, `${them.name} is on your Ward List. Take them off it to write to them.`, 'bad');
-    const staff = !!p.staff;
     // the same mutes and blocked words as public chat
-    const no = this.moderation.textRefusal(p.id, typed) ?? (!staff && imitatesStaff(typed) ? 'That was not sent: it looks like a message from staff.' : null);
+    const no = this.moderation.textRefusal(p.id, typed) ?? (!p.staff && imitatesStaff(typed) ? 'That was not sent: it looks like a message from staff.' : null);
     if (no) return this.say(p, no, 'bad');
     const t = this.now();
     const recent = (this.sent.get(p.id) ?? []).filter((at) => t - at < MISSIVE_BURST_MS);
@@ -214,16 +240,11 @@ export class Social {
     const key = `${p.id}:${them.id}`, last = this.said.get(key);
     if (last && last.text === typed.toLowerCase() && t - last.at < MISSIVE_REPEAT_MS) return this.say(p, 'You have just sent that.', 'bad');
 
-    // Writing first to someone who has not listed you takes standing. Decided from what is stored, so that
-    // the answer is the same whether they are here, away or Veiled.
-    const d = this.gameplay.data.get(p.id);
-    if (!d) return;
-    const replying = !!this.history.get(p.id)?.with.get(them.id)?.some((k) => k.m.senderAccountId === String(them.id));
-    if (!staff && !replying) {
-      const other = (await this.store.others(p.id, [them.id])).get(them.id);
-      const mutual = me.kin.has(them.id) && other?.link === 'kin';
-      const renown = this.gameplay.renownOf(d);
-      if (!mutual && renown < MISSIVE_RENOWN) return this.say(p, `Writing first to someone who is not mutual kin takes ${MISSIVE_RENOWN} Renown (you have ${renown}). You can always reply.`, 'bad');
+    // Both must have added each other, staff included. Decided from the two ledgers alone and before looking
+    // for them, so the answer says nothing about whether they are here, Veiled or have warded you.
+    const other = (await this.store.others(p.id, [them.id])).get(them.id);
+    if (!me.kin.has(them.id) || other?.link !== 'kin') {
+      return this.say(p, `You and ${them.name} both need to add each other before you can send Missives.`, 'bad');
     }
     recent.push(t);
     this.sent.set(p.id, recent);
@@ -242,7 +263,6 @@ export class Social {
     p.send({ t: 'missive', m: mine });
     q.send({ t: 'missive', m });
     if (me.settings.privacy === 'VEILED') this.say(p, 'You are Veiled, so their reply will not reach you.', 'bad');
-    else if (me.settings.privacy === 'KIN_ONLY' && !me.kin.has(them.id)) this.say(p, `You take Missives from kin only. Add ${them.name} to hear their reply.`, 'bad');
   }
 
   private keep(owner: number, partner: number, kept: Kept) {
@@ -293,10 +313,12 @@ export class Social {
     const me = this.live.get(p.id);
     if (!me) return;
     const others = await this.store.others(p.id, [...me.kin.keys(), ...me.ward.keys()]);
+    const added = await this.waiting(p.id);
     if (this.live.get(p.id) !== me) return;
     p.send({
       t: 'social',
       realm: REALM_LABEL,
+      added,
       state: {
         privacyMode: me.settings.privacy, splitChatEnabled: me.settings.splitChat, shareExactLocationWithKin: me.settings.shareLocation,
         friends: [...me.kin].flatMap(([id, at]) => (others.has(id) ? [this.entry(p.id, id, at, others.get(id)!)] : [])),

@@ -130,8 +130,8 @@ const coord = z.number().int();
 const galRide = z.object({ n: z.number(), br: z.number(), s: z.number(), u: z.number(), v: z.number(), air: z.number(), rest: z.number(), trip: z.number(), boost: z.number(), leaps: z.number(), falls: z.number(), ms: z.number() });
 
 export const ServerPacket = z.discriminatedUnion('t', [
-  /** Your ledger and settings (social.ts). `ward` carries the names beside the ids. `history` only on joining. */
-  z.object({ t: z.literal('social'), state: z.custom<Omit<SocialStateConfig, 'recentMissives'>>(), ward: z.array(z.tuple([id, z.string()])), realm: z.string(), history: z.custom<MissiveMessage[]>().optional() }),
+  /** Your ledger and settings (social.ts). `ward` carries the names beside the ids; `added` is who has listed you and waits to be listed back. `history` only on joining. */
+  z.object({ t: z.literal('social'), state: z.custom<Omit<SocialStateConfig, 'recentMissives'>>(), ward: z.array(z.tuple([id, z.string()])), added: z.array(z.tuple([id, z.string()])), realm: z.string(), history: z.custom<MissiveMessage[]>().optional() }),
   /** A Missive sent to you, or your own as delivered. */
   z.object({ t: z.literal('missive'), m: z.custom<MissiveMessage>() }),
   /** The wagonmaster's camp panel. */

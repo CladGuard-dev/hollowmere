@@ -9,7 +9,6 @@ import { chromium } from 'playwright-core';
 import WebSocket from '../../server/node_modules/ws/wrapper.mjs';
 import { buildApp } from '../../server/dist/app.js';
 import { loadConfig } from '../../server/dist/config.js';
-import { RENOWN_PLUS } from '../../server/dist/engine/staff-marks.js';
 import { PROTOCOL_VERSION } from '../../../packages/shared/dist/index.js';
 
 const SERVER_PORT = Number(process.env.E2E_SERVER_PORT ?? 8098), WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 4198), SMTP_PORT = Number(process.env.E2E_SMTP_PORT ?? 2598);
@@ -58,7 +57,7 @@ let browser;
 try {
   await until(async () => { try { return (await fetch(`http://localhost:${WEB_PORT}/play.html`)).ok; } catch { return false; } });
   const me = await account(`Alistair${tag}`), friend = await account(`Gideon${tag}`);
-  const deep = await account(`Rowena${tag}`), idle = await account(`Kaelen${tag}`), gone = await account(`Morrigan${tag}`);
+  const deep = await account(`Rowena${tag}`), idle = await account(`Kaelen${tag}`), gone = await account(`Morrigan${tag}`), asker = await account(`Isolde${tag}`);
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/opt/pw-browsers/chromium', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
   const enter = async (a, size) => {
     const context = await browser.newContext(size);
@@ -88,6 +87,7 @@ try {
     await A.waitForSelector(`#kin .kn:text-is("${who.name}")`);
   }
   await d.social({ a: 'add', id: me.id });
+  await (await bot(asker)).social({ a: 'add', id: me.id });
   const p = engine.players.get(me.id), deepY = engine.world.data.deepwildY;
   for (let y = deepY - 20, done = false; !done && y > 0; y--) for (let x = 600; x < 1600 && !done; x += 3) if (engine.world.passable(x, y)) { engine.teleport(deep.id, x, y); done = true; }
   g.ws.close();
@@ -97,11 +97,11 @@ try {
   await shot(A, '1-ledger');
   const text = await A.textContent('#kin .klist');
   check(/In Deepwild/.test(text) && !/Depth/.test(text), 'the Deepwild shows without its depth');
+  check((await A.locator('#kin .kr.asks').count()) === 1 && text.includes(asker.name), 'someone who added you is offered to add back');
   check(/Away/.test(text) && /Last seen/.test(text), 'away and offline friends say so');
   await A.click('#kin [data-do=close]');
 
-  // B writes first, so needs standing
-  gameplay.data.get(friend.id).counters.set(RENOWN_PLUS, 10);
+  // both have to have added each other: A added B above, B adds A here
   await B.click('#kinbtn');
   await B.fill('#kin .kadd input', me.name);
   await B.click('#kin .kadd button');

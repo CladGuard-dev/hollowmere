@@ -7,7 +7,7 @@ import './social.css';
 const FRESH_MS = 30_000, POLL_MS = 5_000;
 /* marks the two places where a friend is in danger */
 const SKULL = '<svg class="kskull" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M12 2C6.500 2 3 5.700 3 10.500c0 2.800 1.300 4.700 3 5.800V20c0 1 .8 2 2 2h1v-3h2v3h2v-3h2v3h1c1.200 0 2-1 2-2v-3.700c1.700-1.100 3-3 3-5.800C21 5.700 17.500 2 12 2zM8.300 9a2.300 2.300 0 1 0 0 4.600 2.300 2.300 0 0 0 0-4.600zm7.400 0a2.300 2.300 0 1 0 0 4.600 2.300 2.300 0 0 0 0-4.600zM12 13.800l-1.400 2.700h2.800z"/></svg>';
-const PRIVACY = [['ON', 'On', 'Open', 'Everyone can see you and send Missives.'], ['KIN_ONLY', 'Kin only', 'Friends', 'Only those on your ledger see you or can write.'], ['VEILED', 'Veiled', 'Invisible', 'You appear offline and no Missives reach you.']];
+const PRIVACY = [['ON', 'On', 'Open', 'Anyone who adds you can see when you are online.'], ['KIN_ONLY', 'Kin only', 'Friends', 'Only those you have added can see you.'], ['VEILED', 'Veiled', 'Invisible', 'You appear offline and no Missives reach you.']];
 
 const ago = (ms) => { const m = Math.floor((Date.now() - ms) / 60_000); return m < 1 ? 'just now' : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.floor(m / 60)}h ago` : `${Math.floor(m / 1440)}d ago`; };
 
@@ -18,7 +18,7 @@ const ago = (ms) => { const m = Math.floor((Date.now() - ms) / 60_000); return m
 export function createSocialUI(h) {
   const { net, esc } = h;
   const make = (tag, props = {}) => Object.assign(document.createElement(tag), props);
-  let state = null, ward = [], realm = '';
+  let state = null, ward = [], added = [], realm = '';
   const talks = new Map(); // partner id -> {name, lines}
   const unread = new Map();
   let last = null, to = null; // who last wrote to you; who the chat box is writing to
@@ -28,6 +28,7 @@ export function createSocialUI(h) {
   const partner = (m) => (m.senderAccountId === me() ? [+m.recipientAccountId, m.recipientDisplayName] : [+m.senderAccountId, m.senderDisplayName]);
   const warded = (id) => ward.some(([w]) => w === id);
   const onLedger = (id) => !!state?.friends.some((f) => +f.targetAccountId === id);
+  const isMutual = (id) => !!state?.friends.some((f) => +f.targetAccountId === id && f.isMutual);
   const hidden = () => h.streamer();
   /** A name as it may be shown: streamer mode keeps them off the screen. */
   const shown = (name) => (hidden() ? 'Hidden' : name);
@@ -192,11 +193,12 @@ export function createSocialUI(h) {
   function body() {
     if (tab === 'kin') {
       const list = friends();
-      return `<div class="klist">${list.map((f, i) => `<button type="button" class="kr ${f.status.toLowerCase()} ${f.zone ?? ''}" data-kin="${f.targetAccountId}" aria-pressed="${picked === +f.targetAccountId}">
+      const asking = added.map(([id, name], i) => `<div class="kr asks"><b class="kn">${esc(hidden() ? `Player ${i + 1}` : name)}</b><span class="kt"><button type="button" data-addback="${id}">Add back</button><button type="button" class="red" data-addward="${id}">Ward</button></span><span class="kw">Added you. Add them back to send Missives.</span></div>`).join('');
+      return `<div class="klist">${asking}${list.map((f, i) => `<button type="button" class="kr ${f.status.toLowerCase()} ${f.zone ?? ''}" data-kin="${f.targetAccountId}" aria-pressed="${picked === +f.targetAccountId}">
           <i class="kdot"></i><b class="kn">${esc(hidden() ? `Kin ${i + 1}` : f.displayName)}</b><span class="kt">${f.zone ? SKULL : ''}<em class="kb">${statusWord(f)}</em></span>
-          <span class="kw">${esc(where(f))}${f.isMutual ? `${where(f) ? ' • ' : ''}Mutual kin` : ''}</span></button>`).join('') || '<p class="knone">Nobody is written here yet. Add a friend by their character name.</p>'}</div>
+          <span class="kw">${esc(where(f))}${where(f) ? ' • ' : ''}${f.isMutual ? 'Mutual kin' : 'Not added you back'}</span></button>`).join('') || (asking ? '' : '<p class="knone">Nobody is written here yet. Add a friend by their character name. Missives pass once you have both added each other.</p>')}</div>
         <form class="kadd"><input maxlength="20" placeholder="Character name" aria-label="Character name" autocomplete="off"><button type="submit">+ Add friend</button></form>
-        <div class="ka"><button type="button" data-do="whisper"${picked && onLedger(picked) ? '' : ' disabled'}>Whisper</button><button type="button" data-do="remove" class="red"${picked && onLedger(picked) ? '' : ' disabled'}>Remove</button><button type="button" data-do="more"${picked && onLedger(picked) ? '' : ' disabled'}>More…</button></div>
+        <div class="ka"><button type="button" data-do="whisper"${picked && isMutual(picked) ? '' : ' disabled'}>Whisper</button><button type="button" data-do="remove" class="red"${picked && onLedger(picked) ? '' : ' disabled'}>Remove</button><button type="button" data-do="more"${picked && onLedger(picked) ? '' : ' disabled'}>More…</button></div>
         <p class="kcap">Ledger capacity: ${list.length} / 200</p>`;
     }
     if (tab === 'talk') {
@@ -228,6 +230,8 @@ export function createSocialUI(h) {
     q('[data-tab]').forEach((b) => { b.onclick = () => { tab = b.dataset.tab; reading = null; draw(); }; });
     q('[data-kin]').forEach((b) => { b.onclick = () => { picked = +b.dataset.kin; draw(); }; });
     q('[data-talk]').forEach((b) => { b.onclick = () => { reading = +b.dataset.talk; read(reading); draw(); }; });
+    q('[data-addback]').forEach((b) => { b.onclick = () => send('add', { id: +b.dataset.addback }); });
+    q('[data-addward]').forEach((b) => { b.onclick = () => send('ward', { id: +b.dataset.addward }); });
     q('[data-unward]').forEach((b) => { b.onclick = () => send('unward', { id: +b.dataset.unward }); });
     q('[data-set]').forEach((c) => { c.onchange = () => send('set', { [c.dataset.set]: c.checked }); });
     bindSelector(root);
@@ -267,9 +271,10 @@ export function createSocialUI(h) {
   function packet(p) {
     if (p.t === 'missive') { arrived(p.m); return true; }
     if (p.t !== 'social') return false;
-    const before = state && JSON.stringify([state, ward]);
+    const before = state && JSON.stringify([state, ward, added]);
     state = p.state;
     ward = p.ward;
+    added = p.added;
     realm = p.realm;
     if (p.history) {
       talks.clear();
@@ -283,12 +288,12 @@ export function createSocialUI(h) {
     button.hidden = foot.hidden = false;
     badge();
     // not redrawn for nothing: the poll would otherwise take a press away from under a finger
-    if (JSON.stringify([state, ward]) !== before) { drawFoot(); draw(); }
+    if (JSON.stringify([state, ward, added]) !== before) { drawFoot(); draw(); }
     drawOver();
     return true;
   }
   function reset() {
-    state = null; ward = []; last = null; picked = null;
+    state = null; ward = []; added = []; last = null; picked = null;
     talks.clear();
     unread.clear();
     stop();

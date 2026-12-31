@@ -1,5 +1,5 @@
-import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
-import type { SocialPrivacyMode } from '@hollowmere/shared';
+import { and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { KIN_MAX, type SocialPrivacyMode } from '@hollowmere/shared';
 import type { Db } from '../db/client.js';
 import { accounts, characters, socialLinks, socialSettings } from '../db/schema.js';
 import type { Role } from '../auth/tokens.js';
@@ -21,6 +21,8 @@ export interface SocialStore {
   removeLink(id: number, targetId: number, kind: LinkKind): Promise<void>;
   /** A character who has confirmed their account, by name or by account id. */
   find(who: { name: string } | { id: number }): Promise<Person | null>;
+  /** Everyone who has `me` on their ledger, newest first. */
+  addedBy(me: number): Promise<[number, string][]>;
   /** Each of `ids`, with their settings and how they have listed `me`. */
   others(me: number, ids: number[]): Promise<Map<number, Other>>;
 }
@@ -53,6 +55,12 @@ export function createSocialStore(db: Db): SocialStore {
       const [c] = await db.select({ id: characters.accountId, name: characters.name, role: accounts.role }).from(characters)
         .innerJoin(accounts, eq(accounts.id, characters.accountId)).where(and(match, isNotNull(accounts.emailVerifiedAt))).limit(1);
       return c ?? null;
+    },
+    async addedBy(me) {
+      const rows = await db.select({ id: characters.accountId, name: characters.name }).from(socialLinks)
+        .innerJoin(characters, eq(characters.accountId, socialLinks.accountId))
+        .where(and(eq(socialLinks.targetId, me), eq(socialLinks.kind, 'kin'))).orderBy(desc(socialLinks.addedAt)).limit(KIN_MAX);
+      return rows.map((r) => [r.id, r.name]);
     },
     async others(me, ids) {
       if (!ids.length) return new Map();

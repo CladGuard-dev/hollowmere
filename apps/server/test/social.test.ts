@@ -5,7 +5,6 @@ import WebSocket from 'ws';
 import { eq, sql } from 'drizzle-orm';
 import { PROTOCOL_VERSION, WANDERER_ID_BASE, WANDERERS, KIN_MAX, WARD_MAX } from '@hollowmere/shared';
 import { accounts, reports, socialLinks } from '../src/db/schema.js';
-import { RENOWN_PLUS } from '../src/engine/staff-marks.js';
 import { makeApp, startSmtp, tokenFrom, uniq } from './helpers.js';
 
 let smtp: Awaited<ReturnType<typeof startSmtp>>;
@@ -75,8 +74,13 @@ async function join(a: Account) {
   const leave = async () => { ws.close(); await until(() => !ctx.engine.players.has(a.id)); await ctx.gameplay.social!.idle(); };
   return { ...a, ws, msgs, social, ledger, open, missives, lines, chats, send, leave };
 }
-/** Gives a character the standing to write first. */
-const renowned = (id: number, renown = 10) => ctx.gameplay.data.get(id)!.counters.set(RENOWN_PLUS, renown);
+type Joined = Awaited<ReturnType<typeof join>>;
+/** Each adds the other, which is what it takes to send Missives. */
+async function befriend(a: Joined, b: Joined) {
+  await a.social({ a: 'add', id: b.id });
+  await b.social({ a: 'add', id: a.id });
+}
+const BOTH = /both need to add each other/;
 
 describe('the Kinship Ledger', () => {
   it('adds by name in any case, keeps it over a relog, shows where they are, and removes', async () => {
@@ -144,26 +148,29 @@ describe('the Kinship Ledger', () => {
 
 describe('privacy', () => {
   it('KIN_ONLY and VEILED look exactly like being offline, to the ledger and to the sender', async () => {
-    const a = await join(await account()), b = await join(await account()), gone = await account();
-    renowned(a.id);
+    const a = await join(await account()), b = await join(await account()), gone = await join(await account());
+    await befriend(a, gone);
+    await gone.leave();
     await a.social({ a: 'add', id: b.id });
     await a.social({ a: 'send', id: gone.id, text: 'are you there' });
     const offline = a.lines().at(-1)!.replace(gone.name, 'X');
+    expect(offline).toBe('X cannot be reached just now.');
 
     await b.social({ a: 'set', privacy: 'KIN_ONLY' });
-    let [f] = (await a.open()).state.friends;
+    let [f] = (await a.open()).state.friends.filter((x: any) => x.targetAccountId === String(b.id));
     expect(f.status).toBe('OFFLINE');
     expect(f.realmLabel).toBeUndefined();
     expect(f.activityLabel).toBeUndefined();
     await a.social({ a: 'send', id: b.id, text: 'one' });
-    expect(a.lines().at(-1)!.replace(b.name, 'X')).toBe(offline);
+    expect(a.lines().at(-1)).toMatch(BOTH);
     await b.social({ a: 'add', id: a.id });
-    expect((await a.open()).state.friends[0].status).toBe('ONLINE');
+    [f] = (await a.open()).state.friends.filter((x: any) => x.targetAccountId === String(b.id));
+    expect(f.status).toBe('ONLINE');
     await a.social({ a: 'send', id: b.id, text: 'two' });
     expect(b.missives().map((m) => m.body)).toEqual(['two']);
 
     await b.social({ a: 'set', privacy: 'VEILED' });
-    [f] = (await a.open()).state.friends;
+    [f] = (await a.open()).state.friends.filter((x: any) => x.targetAccountId === String(b.id));
     expect(f.status).toBe('OFFLINE');
     const said = b.lines().length;
     await a.social({ a: 'send', id: b.id, text: 'three' });
@@ -180,8 +187,7 @@ describe('privacy', () => {
 describe('the Ward List', () => {
   it('stops public chat, Missives and trade offers, without telling the warded', async () => {
     const a = await join(await account()), b = await join(await account());
-    renowned(b.id);
-    await a.social({ a: 'add', id: b.id });
+    await befriend(a, b);
     await a.social({ a: 'ward', name: b.name });
     expect(a.ledger().state.friends).toHaveLength(0);
     expect(a.ledger().state.wardListIds).toEqual([String(b.id)]);
@@ -191,15 +197,15 @@ describe('the Ward List', () => {
     expect(a.chats()).not.toContain('can you hear me');
     await b.social({ a: 'send', id: a.id, text: 'psst' });
     expect(a.missives()).toHaveLength(0);
-    expect(b.lines().at(-1)).toMatch(/cannot be reached/);
+    expect(b.lines().at(-1)).toMatch(BOTH); // no different from never having been added
     const p = ctx.engine.players.get(a.id)!;
     ctx.engine.teleport(b.id, p.x, p.y);
     b.send({ t: 'trade', action: 'request', target: a.id });
     await until(() => b.lines().some((l) => /ask .* to trade/.test(l)));
     await settle();
     expect(a.msgs.some((m) => m.t === 'trade')).toBe(false);
-    expect((await b.open()).state.friends).toHaveLength(0);
     await a.social({ a: 'unward', id: b.id });
+    await a.social({ a: 'add', id: b.id });
     await b.social({ a: 'send', id: a.id, text: 'now?' });
     expect(a.missives().map((m) => m.body)).toEqual(['now?']);
   });
@@ -212,26 +218,61 @@ describe('the Ward List', () => {
 });
 
 describe('Missives', () => {
-  it('asks 10 Renown to write first, but not to reply or between mutual kin', async () => {
-    const a = await join(await account()), b = await join(await account()), c = await join(await account());
+  it('pass only between two who have each added the other, and stop when either removes', async () => {
+    const a = await join(await account()), b = await join(await account());
     await a.social({ a: 'send', id: b.id, text: 'hello' });
-    expect(a.lines().at(-1)).toMatch(/10 Renown/);
-    expect(b.missives()).toHaveLength(0);
-    renowned(b.id);
+    expect(a.lines().at(-1)).toMatch(BOTH);
+    await a.social({ a: 'add', id: b.id });
+    for (const [from, to] of [[a, b], [b, a]] as const) {
+      await from.social({ a: 'send', id: to.id, text: 'half' });
+      expect(from.lines().at(-1)).toMatch(BOTH);
+    }
+    await b.social({ a: 'add', id: a.id });
     await b.social({ a: 'send', id: a.id, text: 'hi' });
-    await a.social({ a: 'send', id: b.id, text: 'hello' });
-    expect(b.missives().map((m) => m.body)).toEqual(['hi', 'hello']);
-    await a.social({ a: 'add', id: c.id });
-    await a.social({ a: 'send', id: c.id, text: 'kin?' });
-    expect(c.missives()).toHaveLength(0);
-    await c.social({ a: 'add', id: a.id });
-    await a.social({ a: 'send', id: c.id, text: 'kin?' });
-    expect(c.missives()).toHaveLength(1);
+    await a.social({ a: 'send', id: b.id, text: 'hello back' });
+    expect(a.missives().map((m) => m.body)).toEqual(['hi', 'hello back']);
+    await b.social({ a: 'remove', id: a.id });
+    for (const [from, to] of [[a, b], [b, a]] as const) {
+      await from.social({ a: 'send', id: to.id, text: 'still?' });
+      expect(from.lines().at(-1)).toMatch(BOTH);
+    }
+    expect(a.missives()).toHaveLength(2);
+    // the same words whether the other is here, Veiled or gone
+    const c = await account(), said = a.lines().at(-1)!.replace(b.name, 'X');
+    await a.social({ a: 'send', id: c.id, text: 'x' });
+    expect(a.lines().at(-1)!.replace(c.name, 'X')).toBe(said);
+    await b.social({ a: 'set', privacy: 'VEILED' });
+    await a.social({ a: 'send', id: b.id, text: 'y' });
+    expect(a.lines().at(-1)!.replace(b.name, 'X')).toBe(said);
+  });
+
+  it('says who has added you, once, and never for someone warded', async () => {
+    const a = await join(await account()), b = await join(await account()), c = await join(await account());
+    const notes = () => b.lines().filter((l) => l.includes(`${a.name} added you`));
+    await a.social({ a: 'add', id: b.id });
+    expect(notes()).toHaveLength(1);
+    expect(b.ledger().added).toEqual([[a.id, a.name]]);
+    await a.social({ a: 'remove', id: b.id });
+    await a.social({ a: 'add', id: b.id });
+    expect(notes()).toHaveLength(1);
+    await b.social({ a: 'ward', id: c.id });
+    const before = b.lines().length;
+    await c.social({ a: 'add', id: b.id });
+    expect(b.lines()).toHaveLength(before);
+    expect((await b.open()).added).toEqual([[a.id, a.name]]);
+
+    // someone who was away hears of it on coming back, and adding back answers it
+    await b.leave();
+    const back = await join(b);
+    await until(() => back.lines().some((l) => /1 player is waiting/.test(l)));
+    await back.social({ a: 'add', id: a.id });
+    expect(back.ledger().added).toEqual([]);
+    expect(a.lines().some((l) => l.includes(`${b.name} added you back`))).toBe(true);
   });
 
   it('filters language, stops repeats and floods, obeys mutes, and keeps history over a relog', async () => {
     const a = await join(await account()), b = await join(await account()), mod = await account('moderator');
-    renowned(a.id);
+    await befriend(a, b);
     await a.social({ a: 'send', id: b.id, text: 'oh shit' });
     expect(b.missives()[0]!.body).toBe('oh ****');
     await a.social({ a: 'send', id: b.id, text: 'oh shit' });
@@ -259,7 +300,8 @@ describe('Missives', () => {
 
   it('gives staff the reported Missives, as typed, and only those sent to the reporter', async () => {
     const a = await join(await account()), b = await join(await account()), c = await join(await account());
-    renowned(b.id);
+    await befriend(a, b);
+    await befriend(b, c);
     await b.social({ a: 'send', id: a.id, text: 'you are shit' });
     await b.social({ a: 'send', id: c.id, text: 'private to c' });
     await a.social({ a: 'send', id: b.id, text: 'go away' });
