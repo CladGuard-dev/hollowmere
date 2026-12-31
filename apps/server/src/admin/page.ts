@@ -6,13 +6,13 @@
 import type { FastifyInstance } from 'fastify';
 import { and, count, desc, eq, gte, ilike, inArray, notInArray, or } from 'drizzle-orm';
 import { z } from 'zod';
-import type { GameData } from '@hollowmere/game-data';
+import { COURT_DEED, type GameData } from '@hollowmere/game-data';
 import { writOf, levelForXp, xpForLevel } from '@hollowmere/shared';
 import { courtyardOf, deepwildLevel, inCourtyard } from '@hollowmere/world';
 import type { AccessCheck } from '../auth/access.js';
 import { AuthError } from '../auth/service.js';
 import type { Db } from '../db/client.js';
-import { accounts, auditLog, characters, reports } from '../db/schema.js';
+import { accounts, auditLog, characters, firstSteps, reports } from '../db/schema.js';
 import type { GameEngine } from '../engine/engine.js';
 import type { Gameplay } from '../engine/gameplay.js';
 import type { ItemService } from '../items/service.js';
@@ -109,6 +109,33 @@ export function registerAdminPageRoutes(app: FastifyInstance, { db, engine, game
     const character = await db.query.characters.findFirst({ where: eq(characters.accountId, accountId) });
     return { account, character };
   };
+
+  /* Who signed up lately and how far each got, for a test with real people. Times are the server's own. */
+  app.get('/admin/newplayers', async (req) => {
+    await viewer(req, 'admin');
+    const hours = Math.min(2160, Math.max(1, Number((req.query as { hours?: unknown }).hours) || 24));
+    const since = new Date(Date.now() - hours * 3_600_000);
+    const found = await db.select({ ...columns, joined: accounts.createdAt, confirmed: accounts.emailVerifiedAt }).from(accounts)
+      .leftJoin(characters, eq(characters.accountId, accounts.id))
+      .where(and(gte(accounts.createdAt, since), eq(accounts.role, 'player'))).orderBy(desc(accounts.createdAt)).limit(200);
+    const ids = found.flatMap((r) => (r.characterId === null ? [] : [r.characterId]));
+    const marks = ids.length ? await db.select().from(firstSteps).where(inArray(firstSteps.characterId, ids)) : [];
+    const at = new Map(marks.map((m) => [`${m.characterId} ${m.mark}`, m.at]));
+    const steps = game.deedMap.get(COURT_DEED)!.steps.map((s) => s.text);
+    return {
+      steps,
+      players: found.map((r) => {
+        const mark = (m: string) => at.get(`${r.characterId} ${m}`) ?? null;
+        const p = engine.players.get(r.accountId);
+        return {
+          accountId: r.accountId, name: r.name, joined: r.joined, confirmed: r.confirmed, in: mark('in'),
+          steps: steps.map((_, i) => mark(`court_${i + 1}`)), left: mark('left'),
+          online: !!p, level: p?.clevel ?? null, where: p ? where(p.x, p.y) : r.x === null || r.y === null ? null : where(r.x, r.y),
+          lastSeen: mark('in') ? r.lastSeen : null,
+        };
+      }),
+    };
+  });
 
   app.get('/admin/players/:id', async (req) => {
     const me = await viewer(req);

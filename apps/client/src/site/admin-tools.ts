@@ -20,6 +20,7 @@ export const TOOLS: readonly Tool[] = [
   { id: 'world', label: 'World', role: 'admin', at: 'tab' },
   { id: 'reports', label: 'Reports', role: 'moderator', at: 'tab' },
   { id: 'errands', label: "Today's day work", role: 'moderator', at: 'more' },
+  { id: 'newplayers', label: 'New players', role: 'admin', at: 'more' },
   { id: 'threads', label: 'Forum threads', role: 'moderator', at: 'more' },
   { id: 'log', label: 'Staff log', role: 'admin', at: 'more' },
   { id: 'things', label: 'Bag and bank', role: 'admin', at: 'player' },

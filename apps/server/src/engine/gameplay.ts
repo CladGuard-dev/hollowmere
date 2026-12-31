@@ -4,6 +4,7 @@ import { Emotes } from './emotes.js';
 import { Minigames } from '../minigame/registry.js';
 import { CRUCIBLE_NPC } from '@hollowmere/shared';
 import { CHARTER, WRIT_TRADE_RENOWN, depthTier, BANK_SLOTS, isWrit, waxSealFee, staffRole, writOf, isPatron, levelOpenTo, type Entitlement, VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, BALANCE, xpRate, merchantPays, merchantShare, purseFull, patronRank, HONE, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, RUN_ENERGY_MAX, type ClientPacket, type Look, type ServerPacket, INN, WELL, tomeXp, TRAVEL_HOME, TRAVEL_REST_MS, HEARTH } from '@hollowmere/shared';
+import type { FirstSteps } from './firstSteps.js';
 import { deedOpen, itemOpen, levelsOpen, COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, masterOf, bulkHandOver, rawGoods, WORK_SETS, FINDS, PERK_CAPS, type PerkKind, potionText, BOOST_MINUTES, standingRule, unlockMap, UNLOCKS, type Deed, type GameData, type PotionEffect, type Unlock, JEWEL_USES, baseKey, keyWithUses, partUsed, usesLeft } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
 import { SOVEREIGN_NAME, DEEPWILD_NAME, DIRS, courtyardOf, deepwildLevel, inDeepwild, inCourtyard, inHaven, resourceNodeKey, wardedGround, wardName, WARDED, type Courtyard, type WardName, type World, type WorldObject, HIDDEN } from '@hollowmere/world';
@@ -229,6 +230,8 @@ export class Gameplay {
   }
   /** Your Tale (engine/tales.ts). Null in tests that do not need it. */
   tales: Tales | null = null;
+  /** Where new arrivals have got to, and when, for the admin page (engine/firstSteps.ts). */
+  firstSteps: FirstSteps | null = null;
   /** The town crier (engine/news.ts). Null in tests that do not need it. */
   news: News | null = null;
   /** The minigames (minigame/registry.ts). Empty in tests that do not need one. */
@@ -601,6 +604,7 @@ export class Gameplay {
     this.data.set(p.id, d);
     this.offIsland(p.id);
     if (this.arrival(d) && !inCourtyard(this.court, p.x, p.y)) this.engine.teleport(p.id, this.court.spawn.x, this.court.spawn.y);
+    if (this.arrival(d)) await this.firstSteps?.mark(characterId, 'in');
     p.clevel = this.combat.combatLevel(d.xp);
     this.combat.join(p);
     if (this.modes.takeLandShift?.(characterId)) this.say(p, 'The land has shifted beneath your feet. You wake in Hollowmere, and any crops you had growing are back in your bank as seed.', 'level');
@@ -1778,6 +1782,8 @@ export class Gameplay {
     d.action = null;
     const to = inside ? this.court.outside : { x: this.court.gate.x, y: this.court.gate.y + 1 };
     this.engine.teleport(p.id, to.x, to.y);
+    // a new arrival stepping out for the first time, not an older character visiting
+    if (inside && !d.counters.get('court_visit')) this.bg(p, this.firstSteps?.mark(d.characterId, 'left'));
     this.say(p, inside ? 'The gate swings shut behind you. Hollowmere lies to the north.' : "The gate grinds open and you step into Wayfarer's Reach. Tap it again to leave.", 'good');
   }
 
@@ -2444,6 +2450,7 @@ export class Gameplay {
     if (done && def.tier === 'errand' && !this.has(d, 'tale_teller')) this.wearOut(p, d, 'starter_deed');
     const xp = await this.settle(p, d, { coins: reward.coins, items: reward.items, xp: reward.xp.map(([s, x]) => [s, Math.round(x * lift)] as [typeof s, number]), favour: 0, reason: 'deed', ...(handOver ? { handOver } : {}) }, (tx) => this.deedStore.save(d.characterId, after, tx));
     d.deeds.set(row.deed, after);
+    if (def.id === COURT_DEED && !d.counters.get('court_visit')) await this.firstSteps?.mark(d.characterId, `court_${next}`);
     if (!done) {
       this.say(p, `${def.name}: ${def.steps[next]!.text}.`, 'level');
       return def.id === COURT_DEED ? this.sendQuests(p, d) : this.sendDeeds(p, d);

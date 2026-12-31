@@ -574,6 +574,73 @@ async function staffLog(mine: number) {
   await page(null);
 }
 
+/* ---------- New players: how far each one got ---------- */
+interface Newcomer extends Pick<Row, 'accountId' | 'name' | 'online' | 'level' | 'where' | 'lastSeen'> { joined: string; confirmed: string | null; in: string | null; steps: (string | null)[]; left: string | null }
+interface Newcomers { steps: string[]; players: Newcomer[] }
+let sinceHours = 24;
+/** Which players' times are open, kept across a refresh. */
+const unfolded = new Set<number>();
+
+const timeOfDay = (ts: string) => new Date(ts).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+/** How long one thing took after another. */
+const took = (from: string, to: string) => {
+  const s = Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 1000));
+  return s < 60 ? `${s} sec` : s < 3600 ? `${Math.round(s / 60)} min` : s < 86_400 ? `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min` : `${Math.round(s / 86_400)} days`;
+};
+/** The first thing they have not done, as an index into the list the summary is made from. */
+function stoppedAt(p: Newcomer, steps: string[]) {
+  if (p.left) return { at: -1, text: 'Left the starting yard' };
+  if (!p.confirmed) return { at: 0, text: 'Has not confirmed their email' };
+  if (!p.in) return { at: 1, text: 'Confirmed, but has not come into the game' };
+  // the furthest step finished, so that one lost mark does not send them back to the start
+  const next = p.steps.reduce((a, t, i) => (t ? i + 1 : a), 0);
+  return next >= steps.length ? { at: steps.length + 2, text: 'Finished the yard, not through the gate' } : { at: next + 2, text: `Step ${next + 1} of ${steps.length}: ${steps[next]}` };
+}
+/** Every time we have for them, each with how long it took after the one before. */
+function timeline(p: Newcomer, steps: string[]) {
+  const rows: [string, string | null][] = [['Signed up', p.joined], ['Confirmed email', p.confirmed], ['Came into the game', p.in],
+    ...steps.map((s, i): [string, string | null] => [`${i + 1}. ${s}`, p.steps[i] ?? null]), ['Left the yard', p.left]];
+  let before: string | null = null;
+  return rows.map(([label, at]) => {
+    const gap = at && before ? took(before, at) : '';
+    if (at) before = at;
+    return `<li class="${at ? '' : 'not'}"><span>${esc(label)}</span><span class="t">${at ? esc(timeOfDay(at)) : '—'}${gap ? `<small>+${esc(gap)}</small>` : ''}</span></li>`;
+  }).join('');
+}
+
+async function newPlayers(mine: number) {
+  const d = await get<Newcomers>(`/admin/newplayers?hours=${sinceHours}`);
+  if (mine !== screen) return;
+  const all = d.players, count = (f: (p: Newcomer) => unknown) => all.filter(f).length;
+  const stops = new Map<number, { text: string; names: string[] }>();
+  for (const p of all) {
+    const s = stoppedAt(p, d.steps);
+    if (s.at < 0) continue;
+    const row = stops.get(s.at) ?? { text: s.text, names: [] };
+    row.names.push(p.name);
+    stops.set(s.at, row);
+  }
+  const worst = [...stops.entries()].sort((a, b) => b[1].names.length - a[1].names.length || a[0] - b[0]).map(([, v]) => v);
+  const funnel: [string, number][] = [['Signed up', all.length], ['Confirmed email', count((p) => p.confirmed)], ['Came into the game', count((p) => p.in)],
+    ['Finished the yard', count((p) => p.left || p.steps[d.steps.length - 1])], ['Left the yard', count((p) => p.left)]];
+  const person = (p: Newcomer) => {
+    const s = stoppedAt(p, d.steps);
+    const now = p.online ? `Playing now · ${p.where ?? ''}` : p.lastSeen ? `Last seen ${when(p.lastSeen)}` : `Signed up ${when(p.joined)}`;
+    return `<details class="new ${s.at < 0 ? 'good' : ''}" data-id="${p.accountId}"${unfolded.has(p.accountId) ? ' open' : ''}><summary><b>${esc(p.name)}</b><span class="sub">${esc(s.text)}</span><span class="sub">${esc(now)}${p.level ? ` · combat level ${p.level}` : ''}</span></summary>
+      <ul class="times">${timeline(p, d.steps)}</ul><a class="btn" href="#player-${p.accountId}">Open ${esc(p.name)}</a></details>`;
+  };
+  main.innerHTML = `<a class="back" href="#more">‹ More</a><h1>New players</h1>
+    <label for="since">Who signed up in</label><select id="since">${([[3, 'The last 3 hours'], [24, 'The last day'], [168, 'The last week'], [720, 'The last 30 days']] as const).map(([h, t]) => `<option value="${h}"${h === sinceHours ? ' selected' : ''}>${t}</option>`).join('')}</select>
+    <button id="fresh">Refresh</button>
+    ${all.length ? `<h3>How far they got</h3><ul class="times funnel">${funnel.map(([t, n]) => `<li><span>${t}</span><span class="t">${n}</span></li>`).join('')}</ul>
+    <h3>Where the others are</h3>${worst.length ? worst.map((w) => card(w.text, w.names.join(', '), w.names.length, w.names.length >= 3 ? 'alert' : '')).join('') : '<p class="dim">Everyone has left the yard.</p>'}
+    <h3>Each player</h3><p class="dim">Tap a name for their times.</p>${all.map(person).join('')}` : '<p class="dim">No one has signed up in that time.</p>'}`;
+  const again = () => void route();
+  $<HTMLSelectElement>('since').onchange = (e) => { sinceHours = Number((e.target as HTMLSelectElement).value); again(); };
+  $('fresh').onclick = again;
+  main.querySelectorAll<HTMLDetailsElement>('details.new').forEach((el) => (el.ontoggle = () => { if (el.open) unfolded.add(Number(el.dataset.id)); else unfolded.delete(Number(el.dataset.id)); }));
+}
+
 /* ---------- Today's errands ---------- */
 async function errands(mine: number) {
   const d = await get<{ errands: { home: string; item: string; story: string; ai: boolean }[] }>('/admin/errands');
@@ -663,6 +730,7 @@ function more() {
   main.innerHTML = `<h1>More</h1><p class="sub">Signed in as ${esc(session.name)} (${esc(role)}).</p>
     <h3>The world</h3>${card('Today\'s day work', 'Read what players are told', '›', '', '#errands')}
     <h3>Moderate</h3>${card('Forum threads', 'Lock or delete', '›', '', '#threads')}${role === 'admin' ? card('Staff log', 'Everything staff have done', '›', '', '#log') : ''}
+    ${role === 'admin' ? `<h3>Testing</h3>${card('New players', 'Where each one got to, and when', '›', '', '#newplayers')}` : ''}
     ${host ? '' : `<h3>Go to</h3>${card('Play the game', 'This page is also in the game, in the Settings tab', '›', '', '/play')}${card('Forum', 'Read, post and report', '›', '', '/forum')}${card('Server status', 'What players see', '›', '', '/status')}
     <h3>On your phone</h3><p class="dim">Use your browser's "Add to Home Screen" to open this page like an app.</p>
     <h3>Account</h3><button id="out">Log out</button>`}`;
@@ -686,7 +754,7 @@ async function route() {
     $('tabs').hidden = false;
     $('worldtab').hidden = role !== 'admin';
     const at = tab === 'player' || tab === 'things' || tab === 'quests' || tab === 'history' || tab === 'restore' ? 'players' : tab;
-    const lit = at === 'threads' || at === 'log' || at === 'errands' ? 'more' : at;
+    const lit = at === 'threads' || at === 'log' || at === 'errands' || at === 'newplayers' ? 'more' : at;
     document.querySelectorAll('#tabs a').forEach((a) => (a.getAttribute('href') === `#${lit}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
     if (at !== 'players') main.className = '';
     if (tab === 'things' && role === 'admin') { main.className = ''; await bags(mine, Number(id ?? 0)); }
@@ -700,6 +768,7 @@ async function route() {
     else if (at === 'threads') await threads(mine);
     else if (at === 'log') await staffLog(mine);
     else if (at === 'errands') await errands(mine);
+    else if (tab === 'newplayers' && role === 'admin') await newPlayers(mine);
     else if (at === 'more') more();
     else await today(mine);
     scrollTo(0, 0);

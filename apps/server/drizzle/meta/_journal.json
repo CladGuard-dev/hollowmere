@@ -288,6 +288,13 @@
       "when": 1799701900000,
       "tag": "0048_xp_scale",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1799702000000,
+      "tag": "0049_first_steps",
+      "breakpoints": true
     }
   ]
 }
