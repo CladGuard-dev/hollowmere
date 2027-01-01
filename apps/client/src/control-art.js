@@ -7,7 +7,7 @@ import { SITE_SOLIDS } from '@hollowmere/world';
 
 const STEPS = 160;
 /** The ring's colour by what is happening there. */
-export const RING = { none: '#e6dcc4', taking: '#ffb02e', fight: '#ff5a1a', ours: '#46d86a', theirs: '#ee2a34' };
+export const RING = { none: '#8e877a', taking: '#e07400', fight: '#e23400', ours: '#1e8a3a', theirs: '#a80c18' };
 
 export function createControlArt({ THREE, std, cut, halo, fire, groundY }) {
   const kit = {};
@@ -15,7 +15,9 @@ export function createControlArt({ THREE, std, cut, halo, fire, groundY }) {
     if (!kit[name]) (kit[name] = std(colour, rough, metal, { flatShading: true })), cut(kit[name]);
     return kit[name];
   };
-  const lit = (name, colour) => (kit[name] ??= new THREE.MeshBasicMaterial({ color: colour, toneMapped: false }));
+  /* colours that glow are given as they should look: no fog over them, or a black mouth reads as a hole to the sky */
+  const paint = (m, colour) => (m.color.set(colour).convertSRGBToLinear(), m);
+  const lit = (name, colour) => (kit[name] ??= paint(new THREE.MeshBasicMaterial({ toneMapped: false, fog: false }), colour));
 
   /** A builder for one site: places are given in squares from its middle, heights from the ground there. */
   function builder(g, x, y) {
@@ -149,26 +151,29 @@ export function createControlArt({ THREE, std, cut, halo, fire, groundY }) {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       geo.setIndex(index);
-      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -order, polygonOffsetUnits: -order }));
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false, polygonOffset: true, polygonOffsetFactor: -order, polygonOffsetUnits: -order }));
+      paint(m.material, colour);
       m.renderOrder = order;
       g.add(m);
       return m;
     };
     const w = (d) => 1 + d / r;
-    strip(w(-0.38), w(0.22), 0.07, 0.07, 0x000000, 0.7, 1);
+    strip(w(-0.38), w(0.22), 0.07, 0.07, 0x000000, 0.75, 1);
     const band = strip(w(-0.24), w(0.08), 0.1, 0.1, RING.none, 0.95, 2);
-    const curtain = strip(1, 1, 0.1, 0.55, RING.none, 0.28, 3);
-    const fill = strip(w(-0.3), w(0.14), 0.13, 0.13, RING.taking, 1, 4);
-    fill.geometry.setDrawRange(0, 0);
+    const curtain = strip(1, 1, 0.1, 0.5, RING.none, 0.22, 3);
+    /* what has been won so far, broader than the ring and standing taller, filling round from the north */
+    const fills = [strip(w(-0.42), w(0.2), 0.13, 0.13, RING.taking, 1, 4), strip(1, 1, 0.1, 0.8, RING.taking, 0.5, 5)];
+    for (const f of fills) f.geometry.setDrawRange(0, 0);
     return {
       /** Each frame: the colour for the state, how much is filled, and a beat while it is fought over. */
       set(state, progress, now) {
         const beat = state === 'fight' && Math.floor(now / 260) % 2;
-        const colour = beat ? '#fff0c8' : state === 'taking' ? RING.none : RING[state];
-        band.material.color.set(colour);
-        curtain.material.color.set(state === 'taking' ? RING.taking : colour);
-        curtain.material.opacity = state === 'none' ? 0.22 : 0.36;
-        fill.geometry.setDrawRange(0, state === 'taking' || (state === 'fight' && progress) ? Math.round((STEPS * progress) / 100) * 6 : 0);
+        const colour = beat ? '#ffc070' : state === 'taking' ? RING.none : RING[state];
+        paint(band.material, colour);
+        paint(curtain.material, colour);
+        curtain.material.opacity = state === 'none' || state === 'taking' ? 0.18 : 0.34;
+        const filled = state === 'taking' || (state === 'fight' && progress) ? Math.round((STEPS * progress) / 100) * 6 : 0;
+        for (const f of fills) f.geometry.setDrawRange(0, filled);
       },
     };
   }

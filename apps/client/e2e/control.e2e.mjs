@@ -15,6 +15,8 @@ const smtp = new SMTPServer({ authOptional: true, disabledCommands: ['STARTTLS']
 await new Promise((r) => smtp.listen(SMTP_PORT, '127.0.0.1', r));
 const env = { ...process.env, NODE_ENV: 'development', PORT: String(SERVER_PORT), HOST: '127.0.0.1', PUBLIC_ORIGIN: `http://localhost:${WEB_PORT}`, JWT_SECRET: 'e2e-secret-that-is-definitely-long-enough-0123', SMTP_URL: `smtp://127.0.0.1:${SMTP_PORT}` };
 execFileSync('node', ['../server/dist/db/migrate.js'], { env, stdio: 'inherit' });
+// holds outlive a restart, so an earlier run's must go before the server reads them
+execFileSync('psql', [process.env.DATABASE_URL, '-qc', 'DELETE FROM control_sites'], { stdio: 'inherit' });
 const server = spawn('node', ['../server/dist/main.js'], { env, stdio: ['ignore', 'ignore', 'inherit'] });
 const web = spawn('pnpm', ['exec', 'vite', 'preview', '--port', String(WEB_PORT), '--strictPort'], { env: { ...process.env, HOLLOWMERE_SERVER: `http://127.0.0.1:${SERVER_PORT}` }, stdio: 'ignore', detached: true });
 const cleanup = () => { server.kill(); try { process.kill(-web.pid); } catch {} smtp.close(); };
@@ -88,7 +90,12 @@ try {
   await until(() => globalThis.HOLLOWMERE_DEBUG.control().sites[0][4] > 15, 'standing in the ring takes it');
   check(await p.isVisible('#ctl-panel'), 'the site panel shows');
   await shot('1_taking');
-  await until(() => globalThis.HOLLOWMERE_DEBUG.control().sites[0][3], 'taken after a minute');
+  // half way, from far enough off to see the whole ring
+  await p.evaluate(() => globalThis.HOLLOWMERE_DEBUG.view(19, 0));
+  await until(() => globalThis.HOLLOWMERE_DEBUG.control().sites[0][4] >= 48, 'half taken');
+  await shot('1b_half');
+  await p.evaluate(() => globalThis.HOLLOWMERE_DEBUG.view(13, 0));
+  await until(() => { const s = globalThis.HOLLOWMERE_DEBUG.control().sites[0]; return s[3] && s[8]; }, 'taken after a minute');
   await chat('/vaults');
   await until(() => globalThis.HOLLOWMERE_DEBUG.control().sites[0][7] > 0, 'the vault is filled');
   await shot('2_held');
