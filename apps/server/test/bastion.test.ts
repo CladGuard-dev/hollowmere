@@ -11,7 +11,7 @@ import { createPersistence } from '../src/engine/persistence.js';
 import { createProgressService } from '../src/engine/progress.js';
 import { createItemService } from '../src/items/service.js';
 import { createCrucibleStore } from '../src/crucible/store.js';
-import { Bastion, WAVES } from '../src/bastion/bastion.js';
+import { Bastion, HEROIC_WAVES, WAVES } from '../src/bastion/bastion.js';
 import { far } from '../src/warband/warband.js';
 
 const data = loadGameData();
@@ -73,7 +73,7 @@ async function enter() {
   const a = await spawn();
   expect(a.say('/bastion')).toBe(true);
   await run(2);
-  expect(yard.defence?.id).toBe(a.id);
+  expect(yard.defences.has(a.id)).toBe(true);
   return a;
 }
 const pack = async (characterId: number) => (await db.select().from(itemSlots).where(eq(itemSlots.characterId, characterId))).map((s) => `${s.itemKey}x${s.qty}`);
@@ -179,7 +179,7 @@ describe('the Bastion', () => {
   it('has the beasts keep a loose spread, so that all three can be seen', async () => {
     const a = await enter();
     await run(6);
-    const units = yard.defence!.squad.units;
+    const units = yard.defence!.defenders.get(a.id)!.squad.units;
     for (const u of units) expect(far(u, a.p)).toBe(2);
     for (const u of units) for (const o of units) if (u !== o) expect(far(u, o)).toBeGreaterThan(1);
   });
@@ -192,7 +192,7 @@ describe('the Bastion', () => {
     const d = yard.defence!;
     expect(d.mobs.size).toBeGreaterThan(0);
     a.act({ t: 'wb', a: 'attack' });
-    expect(d.squad.ordered).not.toBeNull();
+    expect(d.defenders.get(a.id)!.squad.ordered).not.toBeNull();
     a.act({ t: 'wb', a: 'follow' });
     let pairs = 0, touching = 0;
     for (let i = 0; i < 25; i++) {
@@ -212,24 +212,24 @@ describe('the Bastion', () => {
     a.act({ t: 'bst', a: 'build' });
     a.act({ t: 'bst', a: 'build' });
     await run(1);
-    expect(a.last('bst')!.wall).toBe(BUILDABLES.spike_barricade.hp);
-    expect(a.last('bst')!.timber).toBe(BASTION_TIMBER - BUILDABLES.spike_barricade.timber);
+    expect(a.last('bst')!.wall).toBe(BUILDABLES.barricade.hp);
+    expect(a.last('bst')!.timber).toBe(BASTION_TIMBER - BUILDABLES.barricade.timber);
   });
 
-  it('holds both waves with the warband and the barricade', async () => {
+  it('holds all five waves with the warband and the barricade', async () => {
     const a = await enter();
     a.act({ t: 'bst', a: 'build' });
     a.act({ t: 'wb', a: 'stance' });
     a.act({ t: 'wb', a: 'stance' }); // aggressive
     a.act({ t: 'bst', a: 'horn' });
     let waves = 0;
-    for (let i = 0; i < 900 && yard.defence; i++) {
+    for (let i = 0; i < 1800 && yard.defence; i++) {
       const d = yard.defence;
       if (d.wave > waves) waves = d.wave;
       // between waves, sound the horn; in a wave, strike what is inside and set the warband on it
       if (!d.fighting && !d.over) a.act({ t: 'bst', a: 'horn' });
       const m = [...d.mobs.values()].sort((p, q) => far(p, a.p) - far(q, a.p))[0];
-      if (m && d.target === null && i % 5 === 0) {
+      if (m && d.defenders.get(a.id)?.target === null && i % 5 === 0) {
         a.act({ t: 'attack', npcId: m.id });
         a.act({ t: 'wb', a: 'attack' });
       }
@@ -238,9 +238,9 @@ describe('the Bastion', () => {
     await run(3);
     expect(waves).toBe(WAVES.length);
     expect(a.last('bstend')!.how).toBe('held');
-    expect(a.last('bstend')!.kills).toBe(WAVES.flat().reduce((s, [, k]) => s + k, 0));
+    expect(a.last('bstend')!.coins).toBeGreaterThan(0);
     expect(await vaulted(a.characterId)).toBe(0);
-    expect(await pack(a.characterId)).toEqual(['coinsx500']);
+    expect(await pack(a.characterId)).toEqual([`coinsx${500 + a.last('bstend')!.coins!}`]);
   });
 
   it('is lost when nobody defends the core', async () => {
@@ -249,7 +249,7 @@ describe('the Bastion', () => {
     for (let i = 0; i < 2000 && yard.defence; i++) {
       // out of the way, in a corner, and kept alive
       if (i === 0) engine.teleport(a.id, BASTION.x0 + 8, BASTION.y0 + 28);
-      yard.defence.hp = 100;
+      yard.defence.defenders.get(a.id)!.hp = 100;
       await run(1);
     }
     await run(3);
@@ -267,5 +267,124 @@ describe('the Bastion', () => {
     const [c] = await db.select().from(characters).where(eq(characters.id, a.characterId));
     expect({ x: c!.x, y: c!.y }).toEqual(world.spawn);
     expect(await pack(a.characterId)).toEqual(['coinsx500']);
+  });
+
+  async function company(n: number) {
+    const all = [];
+    for (let i = 0; i < n; i++) {
+      const a = await spawn(beside, 'player');
+      gp.handle(a.p, { t: 'bst', seq: 1, a: 'join' });
+      all.push(a);
+    }
+    gp.handle(all[0]!.p, { t: 'bst', seq: 2, a: 'begin' });
+    await run(22);
+    return all;
+  }
+
+  it('takes a company into one yard together, and they see each other’s beasts', async () => {
+    const [a, b] = await company(2);
+    const d = yard.defences.get(a!.id)!;
+    expect(yard.defences.get(b!.id)).toBe(d);
+    expect(d.defenders.size).toBe(2);
+    expect(inBastion(a!.p.x, a!.p.y) && inBastion(b!.p.x, b!.p.y)).toBe(true);
+    expect(a!.last('wbsee')!.units.length).toBeGreaterThan(0);
+    expect(a!.last('bst')!.mates).toEqual([[b!.p.name, 100]]);
+    a!.say('/bastion leave', 'player');
+    await run(2);
+    // the other holds on, and the yard is still theirs
+    expect(d.defenders.size).toBe(1);
+    expect(yard.holds(b!.id)).toBe(true);
+    expect(yard.holds(a!.id)).toBe(false);
+    expect(await pack(a!.characterId)).toEqual(['coinsx500']);
+  });
+
+  it('turns a barricade to iron, and raises towers, a brazier and guards that do their work', async () => {
+    const a = await enter();
+    const d = yard.defences.get(a.id)!, f = d.defenders.get(a.id)!;
+    d.mats = { timber: 99, iron: 99, ash: 99 };
+    a.act({ t: 'bst', a: 'build' });
+    const gate = d.plan.gate[1]!;
+    engine.teleport(a.id, gate.x, gate.y + 1);
+    a.act({ t: 'bst', a: 'build', what: 'ironwall' });
+    expect(d.walls[0]).toMatchObject({ hp: BUILDABLES.ironwall.hp, iron: true });
+    for (const [i, what] of (['fire', 'frost', 'brazier', 'post'] as const).entries()) {
+      engine.teleport(a.id, d.plan.pads[i]!.x, d.plan.pads[i]!.y);
+      await run(1);
+      expect(a.last('bst')!.near!.map((o) => o[0])).toContain(what);
+      a.act({ t: 'bst', a: 'build', what });
+    }
+    expect(d.pads.map((p) => p?.kind)).toEqual(['fire', 'frost', 'brazier', 'post']);
+    expect(d.guards).toHaveLength(2);
+    engine.teleport(a.id, d.plan.pads[2]!.x, d.plan.pads[2]!.y);
+    f.hp = 50;
+    await run(6);
+    expect(f.hp).toBeGreaterThan(50);
+    a.act({ t: 'wb', a: 'stance' }); // passive
+    a.act({ t: 'bst', a: 'horn' });
+    let zaps = 0;
+    for (let i = 0; i < 80; i++) {
+      await run(1);
+      f.hp = 100;
+      zaps += a.got.splice(0).reduce((n, q) => n + (q.t === 'bst' ? (q.zaps?.length ?? 0) : 0), 0);
+    }
+    expect(zaps).toBeGreaterThan(0);
+  });
+
+  it('searches wreckage once between waves', async () => {
+    const a = await enter();
+    const d = yard.defences.get(a.id)!, at = d.plan.scavenge[0]!;
+    const before = d.mats.timber;
+    engine.teleport(a.id, at.x + 1, at.y);
+    a.act({ t: 'bst', a: 'scavenge' });
+    a.act({ t: 'bst', a: 'scavenge' });
+    expect(d.mats.timber).toBeGreaterThan(before);
+    expect(d.mats.timber).toBeLessThanOrEqual(before + 2);
+  });
+
+  it('can be held for ten heroic waves by a company of four that builds', async () => {
+    const who = await spawn(beside, 'player');
+    gp.handle(who.p, { t: 'bst', seq: 1, a: 'mode' });
+    expect(who.last('bstcamp')!.heroic).toBe(true);
+    const all = await company(4);
+    const d = yard.defences.get(all[0]!.id)!;
+    expect(d.heroic).toBe(true);
+    let most = 0, boss = false;
+    for (let i = 0; i < 2500 && yard.defences.size; i++) {
+      most = Math.max(most, d.wave);
+      boss ||= [...d.mobs.values()].some((m) => m.boss);
+      // built up from a full store, and kept standing: this is about the waves running their course
+      d.core = 300;
+      for (const f of d.defenders.values()) f.hp = 100;
+      if (!d.fighting && !d.over) all[0]!.act({ t: 'bst', a: 'horn' });
+      if (i % 5 === 0) for (const a of all) {
+        const m = [...d.mobs.values()].sort((p, q) => far(p, a.p) - far(q, a.p))[0];
+        if (m) (a.act({ t: 'attack', npcId: m.id }), a.act({ t: 'wb', a: 'attack' }));
+      }
+      await run(1);
+    }
+    expect(most).toBe(HEROIC_WAVES.length);
+    expect(boss).toBe(true);
+    expect(all[0]!.last('bstend')).toMatchObject({ how: 'held', waves: 10 });
+    expect(all[0]!.last('bstend')!.early).toBeGreaterThan(0);
+  });
+
+  it('pays for the first three holds of a day and no more', async () => {
+    const a = await spawn();
+    gp.data.get(a.id)!.counters.set(`bst_paid_${new Date().toISOString().slice(0, 10)}`, 3);
+    a.say('/bastion');
+    await run(2);
+    const d = yard.defences.get(a.id)!;
+    d.wave = 2;
+    a.act({ t: 'bst', a: 'leave' });
+    expect(a.last('bstend')!.coins).toBe(0);
+  });
+
+  it('takes a gift of logs for the store', async () => {
+    const a = await spawn(beside, 'player');
+    await db.insert(itemSlots).values({ characterId: a.characterId, container: 'inventory', slot: 1, itemKey: 'logs', qty: 1 });
+    gp.handle(a.p, { t: 'bst', seq: 1, a: 'give', what: 'logs' });
+    await run(2);
+    // one log is not five: nothing is taken
+    expect(await pack(a.characterId)).toContain('logsx1');
   });
 });

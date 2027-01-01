@@ -57,7 +57,7 @@ export const ClientPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('bones'), seq, a: z.enum(['open', 'sit', 'leave', 'deal', 'bid', 'call', 'wear']), n: z.number().int().min(0).max(30).optional(), f: z.number().int().min(2).max(6).optional(), arg: z.string().max(20).optional() }),
   /** The Forge War: the muster (join a war, race the computer's yard, leave, buy), and on the island the station or load at tile `n`, a weapon swap or giving up. */
   /** Bastion defence: build the barricade, sound the war horn, or leave. */
-  z.object({ t: z.literal('bst'), seq, a: z.enum(['open', 'enter', 'build', 'horn', 'leave']) }),
+  z.object({ t: z.literal('bst'), seq, a: z.enum(['open', 'enter', 'join', 'begin', 'mode', 'give', 'build', 'scavenge', 'horn', 'leave']), what: z.string().max(12).optional() }),
   /** Orders to your warband. `n` is the foe to attack; without it the server picks the nearest. */
   z.object({ t: z.literal('wb'), seq, a: z.enum(['attack', 'hold', 'follow', 'stance', 'flank', 'scatter', 'allin', 'call', 'dismiss', 'open', 'pick']), n: id.optional(), kinds: z.array(z.enum(WARBAND_KINDS)).max(5).optional() }),
   z.object({ t: z.literal('fw'), seq, a: z.enum(['open', 'join', 'rival', 'leave', 'forfeit', 'use', 'swap', 'buy']), arg: z.string().max(40).optional(), n: z.number().int().min(0).max(10_000_000).optional() }),
@@ -253,14 +253,27 @@ export const ServerPacket = z.discriminatedUnion('t', [
     target: z.number().int(), blows: z.array(z.tuple([z.number().int(), z.number().int()])),
   }),
   z.object({ t: z.literal('bst'), on: z.boolean(), wave: z.number().int().optional(), waves: z.number().int().optional(), wait: z.number().int().optional(), left: z.number().int().optional(),
-    hp: z.number().int().optional(), down: z.boolean().optional(), core: z.number().int().optional(), timber: z.number().int().optional(), wall: z.number().int().optional(), origin: z.tuple([z.number().int(), z.number().int()]).optional() }),
+    hp: z.number().int().optional(), down: z.boolean().optional(), core: z.number().int().optional(), timber: z.number().int().optional(), iron: z.number().int().optional(), ash: z.number().int().optional(), wall: z.number().int().optional(), origin: z.tuple([z.number().int(), z.number().int()]).optional(),
+    heroic: z.boolean().optional(), early: z.number().int().optional(),
+    /** The three gates: [standing, most it can take, 1 = iron]. */
+    walls: z.array(z.tuple([z.number().int(), z.number().int(), z.number().int()])).optional(),
+    /** What stands on each pad, '' for nothing. */
+    pads: z.array(z.string()).optional(),
+    /** Mercenaries: [id, x, y, hp]. */
+    guards: z.array(z.tuple([z.number().int(), coord, coord, z.number().int()])).optional(),
+    /** The others of the company: [name, hp]. */
+    mates: z.array(z.tuple([z.string(), z.number().int()])).optional(),
+    /** Tower shots this tick: [pad, monster]. */
+    zaps: z.array(z.tuple([z.number().int(), id])).optional(),
+    /** What can be done where you stand: [what, name, note, 1 = can]. */
+    near: z.array(z.tuple([z.string(), z.string(), z.string(), z.number().int()])).optional() }),
   /** Castellan Brannoc's panel: how many yards stand empty. */
   /** Someone else's warband near you: [id, kind, x, y, standing (0 = down)]. Empty when it has gone from view. */
   z.object({ t: z.literal('wbsee'), id: z.number().int(), units: z.array(z.tuple([z.number().int(), z.string(), coord, coord, z.number().int()])) }),
   /** Who may follow you: how many, who is chosen, your Companion level, and whether they are out. */
   z.object({ t: z.literal('wbroster'), open: z.boolean().optional(), cap: z.number().int(), level: z.number().int(), trial: z.boolean(), picked: z.array(z.string()), out: z.boolean() }),
-  z.object({ t: z.literal('bstcamp'), open: z.boolean().optional(), free: z.number().int(), yards: z.number().int() }),
-  z.object({ t: z.literal('bstend'), how: z.enum(['held', 'core', 'quit']), waves: z.number().int(), kills: z.number().int(), core: z.number().int() }),
+  z.object({ t: z.literal('bstcamp'), open: z.boolean().optional(), free: z.number().int(), yards: z.number().int(), joined: z.boolean().optional(), company: z.array(z.string()).optional(), countdown: z.number().int().optional(), heroic: z.boolean().optional(), paid: z.number().int().optional() }),
+  z.object({ t: z.literal('bstend'), how: z.enum(['held', 'core', 'quit']), waves: z.number().int(), kills: z.number().int(), core: z.number().int(), coins: z.number().int().optional(), xp: z.number().int().optional(), early: z.number().int().optional() }),
   z.object({ t: z.literal('npcs'), add: z.array(z.tuple([id, z.string(), coord, coord, z.number().int(), z.number().int()])), move: z.array(z.tuple([id, coord, coord])), gone: z.array(id) }),
   /** The weather and sky the owner has set, and any double XP or drops with the time left. */
   z.object({ t: z.literal('world'), weather: z.enum(WEATHERS), sky: z.enum(SKIES), xpMs: z.number().int().nonnegative(), dropsMs: z.number().int().nonnegative() }),
