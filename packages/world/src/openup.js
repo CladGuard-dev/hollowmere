@@ -18,6 +18,9 @@ export function openSettlements({ W, H, tiles, obj, settlements, houses, annexes
   const kept = new Set(keep.map(([x, y]) => id(x, y)));
   const tilesWere = tiles.slice(), objWere = obj.slice(), reachWere = reach.slice();
 
+  /* a workplace (works) is used from any side: the ground round it stays as it is */
+  obj.forEach((o, k) => { if (o?.t === 'works') for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) kept.add(k + j * W + i); });
+
   for (const s of settlements) {
     const { x: cx, y: cy, r, type } = s, big = type !== 'village', st = big ? 10 : 2, pv = big ? 11 : 2, walled = type === 'city';
     const seed = cx * 31 + cy;
