@@ -40,7 +40,7 @@ try {
   const pages = [], t0 = Date.now(), took = () => `${Math.round((Date.now() - t0) / 1000)}s`;
   for (const u of users) {
     const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
-    page.setDefaultTimeout(300_000); // slow machines (software rendering) need far longer than the 30s default
+    page.setDefaultTimeout(600_000); // software rendering: the first player's drawing starves the second, who took 226s to get in on a passing run
     page.setDefaultNavigationTimeout(600_000);
     allPages.push(page);
     // Kept for the failure report: the longest the page went without drawing, and whether it eased its graphics.
