@@ -22,7 +22,7 @@ export const SITE_SOLIDS: Record<string, readonly (readonly [number, number])[]>
   /* the furnace and its chimney, the anvil and the slag heap */
   forge: [...[-9, -8, -7].flatMap((y) => [-1, 0, 1].map((x) => [x, y] as const)), [3, -7], [-3, -7]],
   /* the altar to the north, and rune stones round the rest of the ring */
-  shrine: [[-1, -7], [0, -7], [1, -7], [5, -5], [7, 0], [5, 5], [0, 7], [-5, 5], [-7, 0], [-5, -5]],
+  shrine: [[-1, -7], [0, -7], [1, -7], [-3, -7], [3, -7], [5, -5], [7, 0], [5, 5], [0, 7], [-5, 5], [-7, 0], [-5, -5]],
 };
 /** Dead wood and trees are felled this far about a site, so that it stands in a glade of its own. */
 const GLADE = 9;

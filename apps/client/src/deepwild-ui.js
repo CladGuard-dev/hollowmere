@@ -84,6 +84,8 @@ body.deepwild #compass{right:150px}
 #dw-back{background:linear-gradient(#3b4438,#262d24);border:1px solid #6f7d66;color:#e6eadc}
 #dw-enter{background:linear-gradient(#7a2416,#4a130c);border:1px solid #c0503a;color:#ffe7dc}
 @media(max-width:820px){#dwbadge{top:96px;right:auto;left:10px}#dwring{width:118px;height:118px}#dwgrip{top:186px;right:auto;left:10px}#dwchan{left:40%;width:180px}body.deepwild #compass{right:126px}}
+/* a phone on its side: the ring shrinks to the small map, and the badge and Death Grip move off the emotes to the left */
+@media(max-height:520px){#dwring{width:118px;height:118px}#dwbadge{top:96px;right:auto;left:10px}#dwgrip{top:154px;right:auto;left:10px}body.deepwild #compass{right:126px}}
 @media(max-height:520px){#dwwarn .card{width:min(520px,100%);padding:8px 14px 10px;font-size:13px}#dwwarn svg{display:none}#dwwarn h2{font-size:16px;margin-bottom:6px}
 #dwwarn ul{margin-bottom:4px}#dwwarn li{margin:2px 0}#dwwarn label{min-height:32px}#dwwarn button{min-height:40px}}
 `;

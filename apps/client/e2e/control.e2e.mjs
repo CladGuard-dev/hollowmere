@@ -108,7 +108,7 @@ try {
   for (const [i, site] of controlSites(new World()).entries()) {
     await p.goto('about:blank');
     await sleep(2500);
-    sql(`UPDATE characters SET x = ${site.x}, y = ${site.y + 4} WHERE account_id = (SELECT id FROM accounts WHERE display_name = '${u.name}')`);
+    sql(`UPDATE characters SET x = ${site.x}, y = ${site.y + 1} WHERE account_id = (SELECT id FROM accounts WHERE display_name = '${u.name}')`);
     await p.goto(`http://localhost:${WEB_PORT}/play.html`, { waitUntil: 'domcontentloaded' });
     await sleep(3000);
     if (await p.isVisible('#do-login')) {
@@ -118,7 +118,10 @@ try {
     }
     await p.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG?.online() && globalThis.HOLLOWMERE_DEBUG.control().sites.length === 3, null, { timeout: 300_000 });
     for (let k = 0; k < 3; k++) { await sleep(700); await tidy(); }
-    await p.evaluate(() => { for (const n of ['dwgate', 'sheet']) document.getElementById(n)?.classList.remove('open'); globalThis.HOLLOWMERE_DEBUG.view(20, 0); });
+    await p.evaluate(() => { for (const n of ['dwgate', 'sheet']) document.getElementById(n)?.classList.remove('open'); globalThis.HOLLOWMERE_DEBUG.view(18, 0); });
+    // the whole screen to the world, so that the landmark and ring can be judged
+    await p.addStyleTag({ content: '#side,#view > *:not(canvas){display:none!important} #app{grid-template-rows:minmax(0,1fr)!important;grid-template-columns:1fr!important}' });
+    await p.evaluate(() => dispatchEvent(new Event('resize')));
     await shot(`5_far_${site.key}`);
   }
 } catch (e) {

@@ -19,7 +19,7 @@ const stateOf = (s) => (s[6] ? 'fight' : s[4] ? 'taking' : s[3] ? (s[8] ? 'ours'
 const CSS = `
 #ctl-panel,#ctl-wagon{position:absolute;z-index:4;display:none;box-sizing:border-box}
 #ctl-panel{left:8px;top:234px;width:180px;padding:1px 8px 3px;border-radius:8px;border:1px solid #8a6a3a;background:#160f0ae6;box-shadow:0 2px 6px #0009}
-@media (orientation:landscape){#ctl-panel{top:128px}}
+@media (orientation:landscape){#ctl-panel{top:206px}}
 #ctl-panel .bar{display:block;width:100%;min-height:34px;padding:0;border:0;background:none;text-align:left;cursor:pointer}
 #ctl-panel b{display:block;font:700 12px/1.3 Cinzel,serif;color:#f0cf8e;white-space:nowrap}
 #ctl-panel .sub{display:block;font:700 11px/1.35 Manrope,system-ui,sans-serif;color:#e8dcc8}

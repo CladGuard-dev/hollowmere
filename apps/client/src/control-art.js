@@ -107,16 +107,19 @@ export function createControlArt({ THREE, std, cut, halo, fire, groundY }) {
         const tall = 2.5 + ((i * 7) % 5) * 0.28, face = Math.atan2(-dx, -dz), lean = ((i % 3) - 1) * 0.07;
         b.cyl(0.3, 0.52, tall, 5, old, dx, tall / 2 - 0.05, dz, lean * 0.6, face, lean);
         for (let k = 0; k < 3; k++) b.rock(0.25, foot, dx + Math.cos(k * 2.1 + i) * 0.5, 0.1, dz + Math.sin(k * 2.1 + i) * 0.5, k + i);
-        /* the cuts face inward, and still give off a little light */
-        const out = 0.46, px = dx + Math.sin(face) * out, pz = dz + Math.cos(face) * out;
-        [[0, 0.62, 0.07, 0.42, 0], [0.06, 0.5, 0.06, 0.24, 0.8], [-0.07, 0.38, 0.06, 0.22, -0.7]].forEach(([off, up, w, t, roll]) =>
-          b.box(w, t, 0.04, rune, px + Math.cos(face) * off, tall * up, pz - Math.sin(face) * off, 0, face, roll + lean));
+        /* cut on both faces, and still giving off a little light */
+        for (const way of [0, Math.PI]) {
+          const turn = face + way, px = dx + Math.sin(turn) * 0.46, pz = dz + Math.cos(turn) * 0.46;
+          [[0, 0.62, 0.09, 0.56, 0], [0.08, 0.5, 0.08, 0.32, 0.8], [-0.09, 0.36, 0.08, 0.3, -0.7]].forEach(([off, up, w, t, roll]) =>
+            b.box(w, t, 0.05, rune, px + Math.cos(turn) * off, tall * up, pz - Math.sin(turn) * off, 0, turn, roll + lean));
+        }
       });
       /* the altar */
       b.box(3.2, 0.25, 1.4, foot, 0, 0.13, -7);
       for (const side of [-1, 1]) b.box(0.45, 0.85, 0.9, old, side * 0.9, 0.6, -7);
       b.box(2.7, 0.34, 1.15, old, 0, 1.18, -7, 0, 0.03);
       b.box(1.7, 0.03, 0.07, rune, 0, 1.37, -6.75);
+      b.box(2.2, 0.09, 0.05, rune, 0, 1.18, -6.4, 0, 0.03);
       b.cyl(0.3, 0.18, 0.24, 9, bone, 0, 1.48, -7);
       b.rock(0.16, bone, -0.85, 1.46, -7.1, 1);
       /* a broken arch behind it, for its outline against the dark */
