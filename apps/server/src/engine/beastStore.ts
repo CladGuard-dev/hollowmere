@@ -12,6 +12,9 @@ export interface BeastRow {
   stamina: number;
   /** Whether a Pack Retriever fetches. */
   fetch: boolean;
+  /** The warband: the kinds chosen, and whether the trial for a fourth place is passed (warband/). */
+  warband?: string[];
+  trial?: boolean;
 }
 export const freshBeasts = (): BeastRow => ({ nextId: 1, list: [], mount: null, companion: null, stamina: 100, fetch: true });
 

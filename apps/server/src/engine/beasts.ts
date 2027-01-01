@@ -57,6 +57,18 @@ export class Beasts {
     const b = m.row.list.find((x) => x.id === id);
     return b ? SPECIES_BY_ID.get(b.s) : undefined;
   }
+  /** What they have chosen for their warband. Nothing until their beasts are read. */
+  warband(playerId: number) {
+    const m = this.mine.get(playerId);
+    return { picked: m?.row.warband ?? [], trial: !!m?.row.trial };
+  }
+  setWarband(p: PlayerState, d: PlayerData, change: { picked?: string[]; trial?: boolean }) {
+    const m = this.mine.get(p.id);
+    if (!m) return;
+    if (change.picked) m.row.warband = change.picked;
+    if (change.trial) m.row.trial = true;
+    this.edit(p, d, m);
+  }
   /** The species ridden just now, or null on foot. */
   riding(playerId: number) {
     const m = this.mine.get(playerId);

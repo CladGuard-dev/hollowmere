@@ -7,7 +7,7 @@
 // lent arms and lent beasts, which live here and go when the defence does.
 import type { GameData } from '@hollowmere/game-data';
 import {
-  BASTION_COMMAND, BASTION_CORE_HP, BASTION_HP, BASTION_LULL_S, BASTION_MAX_S, BASTION_NPC, BASTION_YARDS, BASTION_PREP_S, BASTION_SQUAD, BASTION_TIMBER, BUILDABLES, TICK_MS,
+  BASTION_COMMAND, BASTION_CORE_HP, BASTION_HP, BASTION_LULL_S, BASTION_MAX_S, BASTION_NPC, BASTION_YARDS, BASTION_PREP_S, BASTION_SQUAD, BASTION_TIMBER, BUILDABLES, TICK_MS, WARBAND, warbandSquad,
   WARBAND_STANCES, WARBAND_UNITS, type BastionHow, type ClientPacket, type ServerPacket,
 } from '@hollowmere/shared';
 import { planBastion, type BastionPlan } from '@hollowmere/world';
@@ -60,6 +60,8 @@ export interface Defence {
   wave: number; fighting: boolean; nextAt: number;
   over: { how: BastionHow; at: number } | null;
   kills: number;
+  /** Their Companion level was high enough for the trial when they came in. */
+  veteran: boolean;
   /** Which yard is theirs, its ground, the squares of its gate, and the tick by which it must be over. */
   yard: number; plan: BastionPlan; gate: Set<number>; until: number;
   seen: Map<number, string>;
@@ -79,6 +81,8 @@ export class Bastion implements Minigame {
   /** Whose each yard is, from the moment it is asked for until they are home. */
   private readonly holders = new Map<number, number>();
   private nextMob = MOB_BASE;
+  /** Passed the trial, to be written down once they are home. */
+  private readonly trial = new Set<number>();
 
   constructor(private readonly engine: GameEngine, private readonly gp: Gameplay, private readonly game: GameData, store: CrucibleStore,
     private readonly rand: () => number = Math.random, private readonly log: (err: unknown, what: string) => void = (err, what) => console.error(what, err)) {
@@ -138,6 +142,8 @@ export class Bastion implements Minigame {
     if (yard === undefined) return this.gp.say(p, 'Every yard is held just now. Wait a little and ask again.', 'bad');
     if (this.gp.underAttack(p.id) || this.gp.pvp.inCombat(p.id)) return this.gp.say(p, 'Not while you are fighting.', 'bad');
     this.holders.set(p.id, yard);
+    // any warband out in the world goes home before the lent one arrives
+    this.gp.warbands.dismiss(p.id);
     this.transit(p.id, () => this.cross(p, yard));
   }
 
@@ -173,9 +179,13 @@ export class Bastion implements Minigame {
     const d: Defence = {
       p, id: p.id, away, squad: null as unknown as Warband, hp: BASTION_HP, riseAt: null, wait: 0, target: null,
       core: BASTION_CORE_HP, wall: 0, timber: BASTION_TIMBER, mobs: new Map(), coming: [], spawnAt: 0,
-      wave: 0, fighting: false, nextAt: this.engine.tick + ticks(BASTION_PREP_S), over: null, kills: 0, yard, plan, gate: new Set(plan.gate.map((g) => this.tile(g))), until: this.engine.tick + ticks(BASTION_MAX_S), seen: new Map(), sent: '', squadSent: '', hits: [], swings: [], blows: [],
+      wave: 0, veteran: false, fighting: false, nextAt: this.engine.tick + ticks(BASTION_PREP_S), over: null, kills: 0, yard, plan, gate: new Set(plan.gate.map((g) => this.tile(g))), until: this.engine.tick + ticks(BASTION_MAX_S), seen: new Map(), sent: '', squadSent: '', hits: [], swings: [], blows: [],
     };
-    d.squad = new Warband(BASTION_SQUAD, plan.start, this.field(d), this.rand);
+    // three are lent to anyone; a warband that has grown past three brings all its places
+    const own = this.gp.data.get(p.id);
+    const s = own ? this.gp.warbands.standing(p, own) : { picked: [], level: 1, cap: 1 };
+    d.veteran = s.level >= WARBAND.trialLevel;
+    d.squad = new Warband(warbandSquad(s.picked, s.level, Math.max(BASTION_SQUAD.length, s.cap)), plan.start, this.field(d), this.rand);
     return d;
   }
 
@@ -241,11 +251,15 @@ export class Bastion implements Minigame {
     const squad = d.squad;
     if (pk.a === 'hold') return squad.hold(), this.gp.say(d.p, 'Your warband holds its ground.');
     if (pk.a === 'follow') return squad.follow(), this.gp.say(d.p, 'Your warband comes to heel.');
+    if (pk.a === 'scatter') return squad.scatter(), this.gp.say(d.p, 'Your warband scatters.');
+    if (pk.a === 'flank') return void this.gp.say(d.p, squad.flank() ? 'Your warband works round behind.' : 'They are not on anything to get behind.');
+    if (pk.a === 'allin') return void this.gp.say(d.p, squad.allIn() ? 'All in!' : 'Your warband is still spent.');
     if (pk.a === 'stance') {
       const next = WARBAND_STANCES[(WARBAND_STANCES.indexOf(squad.stance) + 1) % WARBAND_STANCES.length]!;
       squad.setStance(next);
       return this.gp.say(d.p, `Your warband is now ${next.toLowerCase()}.`);
     }
+    if (pk.a !== 'attack') return;
     // the foe named, or else the one you are fighting, or else the nearest
     const near = () => [...d.mobs.values()].sort((a, b) => far(a, d.p) - far(b, d.p) || a.id - b.id)[0]?.id;
     const id = (pk.n !== undefined && d.mobs.has(pk.n) ? pk.n : null) ?? d.target ?? near();
@@ -421,6 +435,8 @@ export class Bastion implements Minigame {
 
   private over(d: Defence, how: BastionHow) {
     d.over = { how, at: this.engine.tick + AFTER };
+    // the trial for a fourth place: hold the Bastion as a seasoned keeper of companions
+    if (how === 'held' && d.veteran) this.trial.add(d.id);
     this.gp.say(d.p, how === 'held' ? 'The Bastion holds!' : 'The Wyrdstone Core is broken.', how === 'held' ? 'level' : 'bad');
   }
 
@@ -443,7 +459,7 @@ export class Bastion implements Minigame {
       p.send({ t: 'npcs', add: [], move: [], gone });
     }
     const squad: ServerPacket = {
-      t: 'warband', stance: d.squad.stance, target: d.squad.ordered ?? 0, blows: d.blows,
+      t: 'warband', rest: d.squad.rest > 0 ? 1 : 0, stance: d.squad.stance, target: d.squad.ordered ?? 0, blows: d.blows,
       units: d.squad.units.map((u) => [u.id, u.kind, u.x, u.y, u.hp, u.max, u.state, u.target ?? 0]),
     };
     const key = JSON.stringify(squad);
@@ -481,6 +497,11 @@ export class Bastion implements Minigame {
     const back = await this.keeping.bringBack(d.away);
     this.holders.delete(d.id);
     if (back) this.gp.say(p, 'You are back where you were, with your own things.', 'level');
+    const data = this.gp.data.get(d.id);
+    if (this.trial.delete(d.id) && back && data && !this.gp.beasts?.warband(d.id).trial) {
+      this.gp.beasts?.setWarband(p, data, { trial: true });
+      this.gp.say(p, 'You have passed the trial of the pack: a fourth beast will follow you.', 'level');
+    }
   }
 
   quit(id: number): Promise<void> | undefined {

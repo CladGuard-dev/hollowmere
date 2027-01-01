@@ -49,6 +49,11 @@ const RING: readonly (readonly [number, number])[] = [[0, 1], [1, 0], [-1, 0], [
 
 export class Warband {
   stance: WarbandStance = 'DEFENSIVE';
+  private flankUntil = 0;
+  private scatterUntil = 0;
+  private surgeUntil = 0;
+  private restUntil = 0;
+  private leader: Point = { x: 0, y: 0 };
   /** The foe the master has set them on. */
   ordered: number | null = null;
   readonly units: Unit[] = [];
@@ -81,8 +86,34 @@ export class Warband {
   }
   /** Back to the master, dropping whatever they were about. */
   follow() {
+    this.flankUntil = this.scatterUntil = 0;
     this.ordered = null;
     for (const u of this.units) (u.post = null), (u.target = null);
+  }
+  /** Round to the far side of whatever they are on. False if they are on nothing. */
+  flank() {
+    if (this.ordered === null && !this.units.some((u) => u.hp > 0 && u.target !== null)) return false;
+    this.flankUntil = this.field.tick + WARBAND.flank.ticks;
+    this.scatterUntil = 0;
+    return true;
+  }
+  /** Apart from one another and from you, for a moment. */
+  scatter() {
+    this.scatterUntil = this.field.tick + WARBAND.scatterTicks;
+    this.flankUntil = 0;
+    for (const u of this.units) (u.post = null), (u.target = null);
+  }
+  /** Everything at once. False while they are still spent from the last time. */
+  allIn() {
+    if (this.field.tick < this.restUntil) return false;
+    this.surgeUntil = this.field.tick + WARBAND.allIn.ticks;
+    this.restUntil = this.field.tick + WARBAND.allIn.rest;
+    this.scatterUntil = 0;
+    return true;
+  }
+  /** Ticks until All in may be called again. */
+  get rest() {
+    return Math.max(0, this.restUntil - this.field.tick);
   }
   setStance(s: WarbandStance) {
     this.stance = s;
@@ -108,6 +139,7 @@ export class Warband {
   /* ----- a tick ----- */
 
   tick(leader: Leader) {
+    this.leader = leader;
     if (leader.down) {
       if (!this.fallen) this.follow();
       this.fallen = true;
@@ -130,6 +162,12 @@ export class Warband {
         }
         u.state = 'FOLLOW';
       }
+      if (this.field.tick < this.scatterUntil) {
+        u.state = 'FLANK_SCATTER';
+        this.go(u, [this.scatterSpot(u, leader)], WARBAND_UNITS[u.kind].pace);
+        u.stuck = 0;
+        continue;
+      }
       this.act(u, leader);
       if (u.stuck >= WARBAND.stuckTicks) this.setDown(u, u.post ?? leader);
     }
@@ -141,12 +179,20 @@ export class Warband {
     const foe = this.choose(u, leader);
     u.target = foe?.id ?? null;
     if (foe) {
-      u.state = u.post ? 'HOLD_POSITION' : 'ATTACK_TARGET';
+      const flanking = this.field.tick < this.flankUntil && !u.post, surging = this.field.tick < this.surgeUntil;
+      u.state = u.post ? 'HOLD_POSITION' : flanking ? 'FLANK_SCATTER' : 'ATTACK_TARGET';
+      /* round the far side first: the side away from the master */
+      const behind = far(u, leader) > far(foe, leader);
       if (far(u, foe) > def.range) return this.go(u, this.around(foe, u, def.range), def.pace);
+      if (flanking && !behind && def.range === 1) {
+        const way = this.around(foe, u, def.range).filter((p) => far(p, leader) > far(foe, leader));
+        if (way.length && this.field.path(u, way[0]!).length) return this.go(u, way, def.pace);
+      }
       u.stuck = 0;
       if (u.wait) return;
-      u.wait = def.speed;
-      return this.field.strike(u, foe, Math.round(def.min + this.rand() * (def.max - def.min)));
+      u.wait = surging ? def.speed - 1 : def.speed;
+      const more = 1 + (surging ? WARBAND.allIn.more : 0) + (flanking && behind ? WARBAND.flank.more : 0);
+      return this.field.strike(u, foe, Math.round((def.min + this.rand() * (def.max - def.min)) * more));
     }
     if (u.post) {
       u.state = 'HOLD_POSITION';
@@ -164,8 +210,9 @@ export class Warband {
   private choose(u: Unit, leader: Leader): Foe | undefined {
     const ordered = this.ordered === null ? undefined : this.field.foe(this.ordered);
     if (ordered && far(ordered, leader) <= WARBAND.leash && this.within(u, ordered)) return ordered;
-    if (this.stance === 'PASSIVE') return undefined;
-    const anchor = u.post ?? leader, reach = WARBAND.engage[this.stance];
+    const surging = this.field.tick < this.surgeUntil;
+    if (this.stance === 'PASSIVE' && !surging) return undefined;
+    const anchor = u.post ?? leader, reach = WARBAND.engage[surging ? 'AGGRESSIVE' : this.stance];
     const near = [...this.field.foes()].filter((f) => f.hp > 0 && this.within(u, f) && (far(f, anchor) <= reach || (f.onUs && far(f, anchor) <= WARBAND.engage.AGGRESSIVE)));
     if (!near.length) return undefined;
     // keep at what it has started unless that has got away
@@ -207,6 +254,11 @@ export class Warband {
     }
     return leader;
   }
+  private scatterSpot(u: Unit, leader: Point): Point {
+    const [dx, dy] = SPREAD[this.units.indexOf(u) % SPREAD.length]!;
+    const p = { x: leader.x + Math.sign(dx) * 4, y: leader.y + Math.sign(dy || 1) * 3 };
+    return this.field.open(p.x, p.y) ? p : this.freeNear(p, this.taken(u), leader);
+  }
   /** The tiles it could strike a foe from, best first. A striker goes for the side away from the vanguard. */
   private around(foe: Point, u: Unit, range: number): Point[] {
     const taken = this.taken(u), spots: Point[] = [];
@@ -216,7 +268,8 @@ export class Warband {
       if (Math.max(Math.abs(dx), Math.abs(dy)) === reach && this.field.open(p.x, p.y) && !taken.has(`${p.x},${p.y}`) && this.within(u, foe) && (!u.post || far(p, u.post) <= WARBAND.tether)) spots.push(p);
     }
     const shield = WARBAND_UNITS[u.kind].archetype === 'STRIKER' ? this.standing.find((o) => WARBAND_UNITS[o.kind].archetype === 'VANGUARD') : undefined;
-    const score = (p: Point) => far(p, u) - (shield ? far(p, shield) * 1.5 : 0);
+    const round = this.field.tick < this.flankUntil;
+    const score = (p: Point) => far(p, u) - (shield ? far(p, shield) * 1.5 : 0) - (round ? far(p, this.leader) * 3 : 0);
     return spots.sort((a, b) => score(a) - score(b));
   }
 

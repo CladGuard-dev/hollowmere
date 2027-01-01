@@ -43,6 +43,7 @@ import { makeSentry } from './sentry.js';
 import { createMemoryReports, type ReportsService } from '../forum/reports.js';
 import type { Social } from '../social/social.js';
 import { Combat, type Style, type Monster } from './combat.js';
+import { WorldWarbands } from '../warband/world.js';
 import { beltTools } from './belt.js';
 import { checkedFilter, createMemoryPrefs, type PrefsService } from './prefs.js';
 import * as Perks from './perks.js';
@@ -165,6 +166,7 @@ export class Gameplay {
   readonly fires = new Map<number, number>();
   private groundSeq = 1;
   readonly combat: Combat;
+  readonly warbands: WorldWarbands;
   /** The Revel Hall (engine/revel.ts), where the server has one. */
   revel: Revel | null = null;
   /** The Shattered Sanctum (engine/sanctum.ts). */
@@ -247,6 +249,7 @@ export class Gameplay {
 
   constructor(private readonly engine: GameEngine, private readonly items: ItemService, private readonly game: GameData, private readonly rand: () => number = Math.random, readonly modes: { emberOut(characterId: number): Promise<void>; takeLandShift?(characterId: number): boolean } = { emberOut: async () => {} }, private readonly progress: ProgressService = createMemoryProgress(), private readonly farming: FarmingService = createMemoryFarming(), private readonly quests: QuestService = createMemoryQuests(), private readonly listings: ListingsService = createMemoryListings(), private readonly reports: ReportsService = createMemoryReports(), private readonly audit: (action: string, actor: number, target: string | undefined, data: object) => Promise<void> = async () => {}, private readonly prefs: PrefsService = createMemoryPrefs(), private readonly deedStore: DeedService = createMemoryDeeds(), private readonly standing: StandingService = createMemoryStanding()) {
     this.combat = new Combat(engine, this, game, rand);
+    this.warbands = new WorldWarbands(engine, this, rand);
     engine.barred = (id, x, y) => {
       const d = this.data.get(id);
       return d && onIsland(x, y) && this.islandShut(d) ? this.boat.mainland : null;
@@ -781,6 +784,7 @@ export class Gameplay {
       // Queued work can queue more (a reward awards XP), so wait until the chain stops growing.
       for (let last: Promise<unknown> | null = null; last !== d.chain;) await (last = d.chain);
       await this.magic?.leave(id, d);
+      this.warbands.dismiss(id);
       await this.beasts?.leave(id, d);
     }
     this.data.delete(id);
@@ -899,6 +903,7 @@ export class Gameplay {
       case 'cru': case 'vigil': return void this.minigames.handle(p, d, pk);
       case 'magic': return this.magic?.handle(p, d, pk);
       case 'beast': return this.beasts?.handle(p, d, pk);
+      case 'wb': return this.warbands.handle(p, d, pk);
       case 'revel':
       case 'cracker': return this.revel?.handle(p, d, pk);
       case 'pickup': return this.pickup(p, d, pk.groundId);
@@ -3353,6 +3358,7 @@ export class Gameplay {
   /** Called once per tick by the engine after movement. */
   tick() {
     const now = this.engine.tick;
+    this.warbands.tick();
     this.combat.tick();
     this.pvp.tick();
     this.minigames.tick();

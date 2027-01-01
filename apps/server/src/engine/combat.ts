@@ -605,6 +605,26 @@ export class Combat {
     const faction = key === 'solari_zealot' ? 'sun_guise' : key === 'umbral_zealot' ? 'shadow_guise' : key === 'tempest_zealot' ? 'storm_guise' : null;
     return !!faction && (this.gp.has(d, faction) || this.gp.has(d, 'all_guise'));
   }
+  /** Living creatures a warband may be told about: those within `range` of a spot. */
+  near(x: number, y: number, range: number) {
+    const found: Monster[] = [];
+    for (const key of this.cellsAround(x, y, range, new Set())) for (const m of this.cells.get(key) ?? []) if (!m.dead && this.cheb(m.x, m.y, x, y) <= range) found.push(m);
+    return found;
+  }
+  /** A warband beast's blow. It counts towards its master's claim on the kill and pays no XP. */
+  beastBlow(p: PlayerState, m: Monster, dmg: number) {
+    if (m.dead) return;
+    if (m.target === null) {
+      this.engage(m, p.id);
+      m.timer = Math.max(m.timer, 2);
+    }
+    const n = Math.min(m.hp, dmg);
+    m.hp -= n;
+    m.damage.set(p.id, (m.damage.get(p.id) ?? 0) + n);
+    this.hits.push([0, m.id, n, m.hp, m.x, m.y]);
+    if (m.hp <= 0) this.kill(m);
+  }
+
   /** Damage from jewellery: it gives no XP and no claim on the kill, and never finishes a beast by itself. */
   private nick(m: Monster, dmg: number) {
     const n = Math.min(m.hp - 1, dmg);
@@ -724,6 +744,8 @@ export class Combat {
       m.swung = (m.swung ?? 0) + 1;
       if (m.swung > (m.enraged ? Math.max(2, m.def.slam - 1) : m.def.slam)) this.windUp(m, p);
     }
+    // a vanguard beast beside it may take the blow in your place
+    if (this.gp.warbands?.guards(p, m, () => this.roll(0, m.def.maxHit))) return;
     const aside = this.gp.has(d, 'turn_aside') && this.rand() < 0.1;
     if (aside) this.gp.wearOut(p, d, 'turn_aside');
     const taken = aside ? 0 : this.roll1(a, this.playerDefence(p.id, a.style), d.hp);
