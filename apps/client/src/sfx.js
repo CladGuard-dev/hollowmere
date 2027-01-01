@@ -1,6 +1,8 @@
 // Every sound in the game, made in code (there are no audio files): the effects, the ambience of the
 // place you are in and its music. Two buses, one for sound and one for music, each with its own switch and
 // volume kept on this device. `place()` says where the player is: 'out', 'indoor', 'wild', 'sanct' or 'boss'.
+import { makeVoices } from './voices.js';
+
 export function makeSFX({ dayMs, place = () => 'out' }) {
 const read=(k,d)=>{try{const v=localStorage.getItem(k);return v===null?d:v}catch(e){return d}};
 const keep=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
@@ -13,14 +15,21 @@ const apply=()=>{if(!ac)return;sfxOut.gain.value=sOn();mGain.gain.value=mOn()};
 const ctx=()=>{if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)();sfxOut=ac.createGain();mGain=ac.createGain();sfxOut.connect(ac.destination);mGain.connect(ac.destination);apply();start()}catch(e){}}if(ac&&ac.state!=='running')ac.resume?.()?.catch?.(()=>{});return ac};
 /* effects are dropped, not queued, while a phone still has sound locked or the tab is in the background */
 const live=()=>{if(muted||!sVol)return null;const c=ctx();return c&&c.state==='running'&&!document.hidden?c:null};
-const tone=(f,d,type='sine',v=.14,slide=0,delay=0,out=null)=>{const c=live();if(!c)return;const t0=c.currentTime+delay,o=c.createOscillator(),g=c.createGain();o.type=type;o.frequency.setValueAtTime(f,t0);if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(30,f+slide),t0+d);g.gain.setValueAtTime(v,t0);g.gain.exponentialRampToValueAtTime(.001,t0+d);o.connect(g);g.connect(out||sfxOut);o.start(t0);o.stop(t0+d+.02)};
-const noise=(d=.08,v=.1,delay=0)=>{const c=live();if(!c)return;const t0=c.currentTime+delay,len=Math.max(1,(c.sampleRate*d)|0),buf=c.createBuffer(1,len,c.sampleRate),ch=buf.getChannelData(0);for(let i=0;i<len;i++)ch[i]=(Math.random()*2-1)*(1-i/len);const src=c.createBufferSource();src.buffer=buf;const f=c.createBiquadFilter();f.type='lowpass';f.frequency.value=800;const g=c.createGain();g.gain.value=v;src.connect(f);f.connect(g);g.connect(sfxOut);src.start(t0)};
+const tone=(f,d,type='sine',v=.14,slide=0,delay=0,out=null)=>{const c=live();if(!c)return;const t0=c.currentTime+delay,o=c.createOscillator(),g=c.createGain();o.type=type;o.frequency.setValueAtTime(f,t0);if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(30,f+slide),t0+d);g.gain.setValueAtTime(v,t0);g.gain.exponentialRampToValueAtTime(.001,t0+d);o.connect(g);g.connect(out||bus||sfxOut);o.start(t0);o.stop(t0+d+.02)};
+const noise=(d=.08,v=.1,delay=0)=>{const c=live();if(!c)return;const t0=c.currentTime+delay,len=Math.max(1,(c.sampleRate*d)|0),buf=c.createBuffer(1,len,c.sampleRate),ch=buf.getChannelData(0);for(let i=0;i<len;i++)ch[i]=(Math.random()*2-1)*(1-i/len);const src=c.createBufferSource();src.buffer=buf;const f=c.createBiquadFilter();f.type='lowpass';f.frequency.value=800;const g=c.createGain();g.gain.value=v;src.connect(f);f.connect(g);g.connect(bus||sfxOut);src.start(t0)};
 /* filtered noise whose pitch moves: whooshes, roars, wingbeats. `rise` is the share of `d` spent swelling */
 const air=(d,v,from,to,{type='bandpass',q=1,delay=0,rise=.15}={})=>{const c=live();if(!c)return;
   if(!noiseBuf){noiseBuf=c.createBuffer(1,c.sampleRate*2,c.sampleRate);const ch=noiseBuf.getChannelData(0);for(let i=0;i<ch.length;i++)ch[i]=Math.random()*2-1}
   const t0=c.currentTime+delay,src=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();src.buffer=noiseBuf;src.loop=true;f.type=type;f.Q.value=q;
   f.frequency.setValueAtTime(from,t0);f.frequency.exponentialRampToValueAtTime(to,t0+d);g.gain.setValueAtTime(.0001,t0);g.gain.linearRampToValueAtTime(v,t0+d*rise);g.gain.exponentialRampToValueAtTime(.001,t0+d);
   src.connect(f);f.connect(g);g.connect(sfxOut);src.start(t0,Math.random());src.stop(t0+d+.02)};
+/* work sounds and whips share a few places (voices.js). `play` runs with its own outlet, so that it can be cut. */
+const voices=makeVoices();let bus=null;
+const LENGTH={fall:1.45,crumble:.35};
+const limited=(near,length,delay,play)=>{const c=live();if(!c)return;const own=c.createGain();
+  if(!voices.claim(near,length,c.currentTime+delay,()=>own.disconnect()))return;
+  own.connect(sfxOut);bus=own;try{play(c,own)}finally{bus=null}
+  setTimeout(()=>own.disconnect(),(delay+length)*1000+200)};
 /* a throat: a buzzing note shaken by a slower one, muffled */
 const growl=(f,to,d,v,{wob=28,cut=600,delay=0,type='sawtooth'}={})=>{const c=live();if(!c)return;const t0=c.currentTime+delay,o=c.createOscillator(),l=c.createOscillator(),lg=c.createGain(),fl=c.createBiquadFilter(),g=c.createGain();
   o.type=type;o.frequency.setValueAtTime(f,t0);o.frequency.exponentialRampToValueAtTime(Math.max(30,to),t0+d);l.frequency.value=wob;lg.gain.value=f*.18;l.connect(lg);lg.connect(o.frequency);fl.type='lowpass';fl.frequency.value=cut;
@@ -122,16 +131,16 @@ return{get muted(){return muted},toggle(){muted=!muted;keep('hm_mute',muted?'1':
     equip(){air(.09,.06,3200,1600,{q:2});tone(1180,.06,'triangle',.03,-240,.03);tone(1570,.05,'triangle',.022,-300,.07)},
     drop(){air(.1,.07,600,160,{type:'lowpass'});tone(120,.08,'sine',.05,-40)},
     /* work: the bite of an axe, the ring of a pick, and the rest; `v` falls away with distance */
-    work(kind,v=1){if(muted||v<=0)return;const j=.92+Math.random()*.16;
+    work(kind,v=1){if(muted||v<=0)return;limited(v,LENGTH[kind]??.2,0,()=>{const j=.92+Math.random()*.16;
       if(kind==='woodcutting'){noise(.09,.2*v);tone(150*j,.12,'square',.065*v,-90);tone(640*j,.035,'triangle',.05*v,-320)}
       else if(kind==='mining'){tone(1850*j,.1,'triangle',.06*v,-420);tone(2750*j,.05,'sine',.035*v,-300,.004);noise(.06,.11*v)}
       else if(kind==='forging'){tone(1180*j,.16,'square',.035*v,-120);tone(2360*j,.1,'triangle',.04*v,-200,.005);noise(.05,.09*v)}
       else if(kind==='fishing')noise(.2,.05*v);else if(kind==='crafting')noise(.05,.035*v);
       else if(kind==='smithing')noise(.14,.045*v);else if(kind==='firemaking')noise(.035,.05*v);
       else if(kind==='fall'){noise(.3,.05*v);noise(.45,.15*v,.95);tone(70,.4,'sine',.14*v,-25,.97)}
-      else if(kind==='crumble'){noise(.32,.15*v);tone(95,.22,'triangle',.08*v,-45)}},
+      else if(kind==='crumble'){noise(.32,.15*v);tone(95,.22,'triangle',.08*v,-45)}})},
     /* a whip: the air parting as the lash goes over, then the snap */
-    crack(at=0){if(muted)return;const c=ctx();if(!c)return;noise(.22,.035,Math.max(0,at-.2));const t0=c.currentTime+at,len=(c.sampleRate*.07)|0,buf=c.createBuffer(1,len,c.sampleRate),ch=buf.getChannelData(0);for(let i=0;i<len;i++)ch[i]=(Math.random()*2-1)*(1-i/len)**6;const src=c.createBufferSource();src.buffer=buf;const f=c.createBiquadFilter();f.type='highpass';f.frequency.value=1500;const g=c.createGain();g.gain.value=.34;src.connect(f);f.connect(g);g.connect(sfxOut);src.start(t0);tone(2400,.035,'triangle',.05,-2000,at)},quest(){tone(392,.14,'triangle',.07);tone(587,.2,'triangle',.07,0,.12)},error(){tone(140,.09,'square',.028,-30)},
+    crack(at=0,near=1){limited(near,.1,at,(c,out)=>{noise(.22,.035,Math.max(0,at-.2));const t0=c.currentTime+at,len=(c.sampleRate*.07)|0,buf=c.createBuffer(1,len,c.sampleRate),ch=buf.getChannelData(0);for(let i=0;i<len;i++)ch[i]=(Math.random()*2-1)*(1-i/len)**6;const src=c.createBufferSource();src.buffer=buf;const f=c.createBiquadFilter();f.type='highpass';f.frequency.value=1500;const g=c.createGain();g.gain.value=.34;src.connect(f);f.connect(g);g.connect(out);src.start(t0);tone(2400,.035,'triangle',.05,-2000,at)})},quest(){tone(392,.14,'triangle',.07);tone(587,.2,'triangle',.07,0,.12)},error(){tone(140,.09,'square',.028,-30)},
     eat(){tone(300,.07,'sine',.09,-120);tone(240,.07,'sine',.08,-80,.08)},coin(){tone(1320,.06,'square',.04);tone(1760,.1,'square',.04,0,.05)},
     craft(){tone(880,.05,'triangle',.07);noise(.04,.05,0,.02)},level(){[523,659,784,1047].forEach((f,i)=>tone(f,.16,'triangle',.08,0,i*.07))},
     ach(){[784,988,1175,1568].forEach((f,i)=>tone(f,.18,'triangle',.08,0,i*.06))},die(){[392,330,262,196].forEach((f,i)=>tone(f,.22,'sawtooth',.06,0,i*.11))}};
