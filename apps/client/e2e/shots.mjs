@@ -155,6 +155,9 @@ Object.assign(SCENES, {
   town_north: { at: HM(1, -8), hour: 13, yaw: 0.0, pitch: 0.6, dist: 10.5 },
   town_above: { at: HM(0, 3), hour: 12, yaw: 0, pitch: 1.5, dist: 58 },
 });
+// the same view of one place of each kind, for before and after pictures
+for (const [n, name, dx, dy] of [['tw_village', 'Fernwick', 0, 6], ['tw_woodvillage', 'Mossbank', 0, 6], ['tw_town', 'Duskwater', 0, 7], ['tw_town2', 'Thistlecombe', 0, 7], ['tw_city', 'Aldermere', -4, 6], ['tw_capital', 'Varnholt', -6, -8]])
+  SCENES[n] = { at: AT(name, dx, dy), hour: 13, yaw: 0.55, pitch: 0.62, dist: 15 };
 SCENES.exchange = { at: AT('Varnholt', 0, 7), hour: 16, yaw: 0.3, pitch: 0.42, dist: 14 };
 // Palehythe, the island off the south-west coast: its town, the Scraping House, the Tallow Shore and the three bosses
 const PALE = (x, y) => `(h)=>({x:${56 + x},y:${1696 + y}})`;
