@@ -3197,7 +3197,7 @@ globalThis.HOLLOWMERE_DEBUG={
     for(const m of mons)if(!m.dead&&m.near!==false&&m.r.g.visible)sample('m'+m.srv,m.r.g,!!m.walker?.moving);
     for(const q of remotes.values())sample('p'+q.id,q.f.g,!!q.walker?.moving);return out},
   view(d,y){dist=d;if(y!==undefined)yaw=y},
-  bastion:()=>bst.state,warband:()=>warband.state,ringed:()=>warband.ringed,
+  bastion:()=>bst.state,warband:()=>warband.state,warbandSeen:()=>warband.seen,ringed:()=>warband.ringed,
   gallows:()=>gal.state,crucible:()=>cru.state,longNight:()=>vig.state,longNightAct:(a,o)=>NET.longNight(a,o),vaultTap:t=>vault.tap(t),vaultPicture:l=>vault.picture(l),vault:()=>vault.state&&{...vault.state,map:vault.map},bones:()=>bones.state,  convoy:()=>cvyRef.state,foes:()=>[...srvMons.values()].filter(m=>m.k.startsWith('convoy_')&&!m.dead).map(m=>cheb(P.x,P.y,m.x,m.y)),convoyNet:(a,x)=>NET.convoy(a,x),  forge:()=>forge.state,forgeUse:t=>NET.forge('use',{n:t}),forgeTalk:()=>forge.talk(),attackPlayer:name=>{const r=[...remotes.values()].find(r=>r.name===name);if(r)duel(r)},
   emotes:()=>emotes.state(),holdEmote:t=>emotes.hold(t),beast:()=>beasts.state(),beastSend:(a,o)=>NET.beast(a,o),
   wild:k=>[...srvMons].filter(([,m])=>m.k===k&&!m.dead).map(([sid,m])=>({sid,x:m.x,y:m.y,d:cheb(P.x,P.y,m.x,m.y)})).sort((a,b)=>a.d-b.d)[0]??null,attackWild:sid=>{const m=srvMons.get(sid);if(m)doMon(m)},marks:()=>markers?.marked(),drawn:()=>[walker.x,walker.y],screen:(x,y,h)=>proj(x+.5,gh(x,y)+h,y+.5),look:(y,p,d)=>{yaw=y;pitch=p;dist=d},bursts:()=>spells.hits.filter(h=>h.live).map(h=>({kind:h.kind,t0:h.t0,at:h.mesh.position.toArray()})),splats:()=>splats.map(s=>({t:s.t,d:s.d,me:!!s.me})),figure:debugFigure,

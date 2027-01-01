@@ -785,6 +785,7 @@ export class Gameplay {
       for (let last: Promise<unknown> | null = null; last !== d.chain;) await (last = d.chain);
       await this.magic?.leave(id, d);
       this.warbands.dismiss(id);
+      this.warbands.forget(id);
       await this.beasts?.leave(id, d);
     }
     this.data.delete(id);

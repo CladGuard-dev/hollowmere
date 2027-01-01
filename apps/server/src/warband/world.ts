@@ -29,6 +29,8 @@ interface Out {
 
 export class WorldWarbands {
   readonly out = new Map<number, Out>();
+  /** What each player has been shown of other people's warbands: viewer -> owner -> as last sent. */
+  private readonly shown = new Map<number, Map<number, string>>();
 
   constructor(private readonly engine: GameEngine, private readonly gp: Gameplay, private readonly rand: () => number = Math.random) {}
 
@@ -158,6 +160,48 @@ export class WorldWarbands {
       if (p.x !== w.at.x || p.y !== w.at.y) (w.at = { x: p.x, y: p.y }), (w.movedAt = this.engine.tick);
       w.squad.tick({ x: p.x, y: p.y, down: d.hp <= 0 });
       this.tell(w);
+    }
+    this.show();
+  }
+
+  /** Someone has left: when they come back they are told afresh. */
+  forget(viewer: number) {
+    this.shown.delete(viewer);
+  }
+
+  /** Each player near another's warband is sent where its beasts stand, when that changes. Only the nearest few. */
+  private show() {
+    if (!this.out.size && !this.shown.size) return;
+    const near = new Map<PlayerState, [number, number][]>();
+    for (const [id, w] of this.out) for (const o of this.engine.playersWithin(w.p.x, w.p.y, VIEW_DISTANCE)) {
+      if (o === w.p || this.gp.minigames.of(o.id)) continue;
+      let list = near.get(o);
+      if (!list) near.set(o, (list = []));
+      list.push([far(o, w.p), id]);
+    }
+    const drawn = new Map<number, string>();
+    const look = (owner: number) => {
+      let s = drawn.get(owner);
+      if (s === undefined) drawn.set(owner, (s = JSON.stringify(this.out.get(owner)!.squad.units.map((u) => [u.id, u.kind, u.x, u.y, u.hp > 0 ? 1 : 0]))));
+      return s;
+    };
+    const viewers = new Set<number>();
+    for (const [o, list] of near) {
+      viewers.add(o.id);
+      let had = this.shown.get(o.id);
+      if (!had) this.shown.set(o.id, (had = new Map()));
+      const now = new Set(list.sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, WARBAND.seen).map((x) => x[1]));
+      for (const owner of had.keys()) if (!now.has(owner)) (had.delete(owner), o.send({ t: 'wbsee', id: owner, units: [] }));
+      for (const owner of now) {
+        const s = look(owner);
+        if (had.get(owner) !== s) (had.set(owner, s), o.send({ t: 'wbsee', id: owner, units: JSON.parse(s) as [number, string, number, number, number][] }));
+      }
+    }
+    for (const [viewer, had] of this.shown) {
+      if (viewers.has(viewer)) continue;
+      const o = this.engine.players.get(viewer);
+      if (o) for (const owner of had.keys()) o.send({ t: 'wbsee', id: owner, units: [] });
+      this.shown.delete(viewer);
     }
   }
 

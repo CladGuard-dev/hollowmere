@@ -255,6 +255,8 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('bst'), on: z.boolean(), wave: z.number().int().optional(), waves: z.number().int().optional(), wait: z.number().int().optional(), left: z.number().int().optional(),
     hp: z.number().int().optional(), down: z.boolean().optional(), core: z.number().int().optional(), timber: z.number().int().optional(), wall: z.number().int().optional(), origin: z.tuple([z.number().int(), z.number().int()]).optional() }),
   /** Castellan Brannoc's panel: how many yards stand empty. */
+  /** Someone else's warband near you: [id, kind, x, y, standing (0 = down)]. Empty when it has gone from view. */
+  z.object({ t: z.literal('wbsee'), id: z.number().int(), units: z.array(z.tuple([z.number().int(), z.string(), coord, coord, z.number().int()])) }),
   /** Who may follow you: how many, who is chosen, your Companion level, and whether they are out. */
   z.object({ t: z.literal('wbroster'), open: z.boolean().optional(), cap: z.number().int(), level: z.number().int(), trial: z.boolean(), picked: z.array(z.string()), out: z.boolean() }),
   z.object({ t: z.literal('bstcamp'), open: z.boolean().optional(), free: z.number().int(), yards: z.number().int() }),

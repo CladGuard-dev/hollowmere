@@ -69,6 +69,8 @@ export const WARBAND = {
   allIn: { ticks: Math.round(6000 / TICK_MS), more: 0.5, rest: Math.round(60_000 / TICK_MS) },
   /** Out in the world a beast's blow does this share of its arena blow: they help, they do not fight for you. */
   worldShare: 0.5,
+  /** The most other people's warbands one player is shown, the nearest first: a crowd must stay smooth. */
+  seen: 6,
   /** A vanguard beside a creature takes this share of its blows in your place. */
   guard: 0.35,
   /** The Companion level at which holding the Bastion once opens the fourth place. */

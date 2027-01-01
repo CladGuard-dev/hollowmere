@@ -129,4 +129,23 @@ describe('a warband in the world', () => {
     expect(gp.warbands.guards(a.p, m, () => 9)).toBe(true);
     expect(u.hp).toBeLessThan(u.max);
   });
+
+  it('is seen by players near it, and no longer once it goes', async () => {
+    const a = await hunter(), b = await hunter();
+    a.send({ t: 'wb', a: 'call' });
+    await run(3);
+    expect(b.last('wbsee')).toMatchObject({ id: a.p.id });
+    expect(b.last('wbsee')!.units).toHaveLength(1);
+    expect(a.last('wbsee')).toBeUndefined();
+    a.send({ t: 'wb', a: 'dismiss' });
+    await run(2);
+    expect(b.last('wbsee')!.units).toHaveLength(0);
+  });
+
+  it('shows a crowd only the nearest few', async () => {
+    const watcher = await hunter();
+    for (let i = 0; i < WARBAND.seen + 2; i++) (await hunter()).send({ t: 'wb', a: 'call' });
+    await run(3);
+    expect(new Set(watcher.got.flatMap((q) => (q.t === 'wbsee' && q.units.length ? [q.id] : []))).size).toBe(WARBAND.seen);
+  });
 });
