@@ -210,7 +210,7 @@ export const NET = {
   /** The Forge War: the muster, and what is done on its island. */
   forge(a: Extract<ClientPacket, { t: 'fw' }>['a'], opts: { arg?: string; n?: number } = {}) { send({ t: 'fw', seq: ++seq, a, ...opts }); },
   bastion(a: Extract<ClientPacket, { t: 'bst' }>['a']) { send({ t: 'bst', seq: ++seq, a }); },
-  warband(a: Extract<ClientPacket, { t: 'wb' }>['a'], opts: { n?: number } = {}) { send({ t: 'wb', seq: ++seq, a, ...opts }); },
+  warband(a: Extract<ClientPacket, { t: 'wb' }>['a'], opts: { n?: number; kinds?: Extract<ClientPacket, { t: 'wb' }>['kinds'] } = {}) { send({ t: 'wb', seq: ++seq, a, ...opts }); },
   attack(npcId: number) { send({ t: 'attack', seq: ++seq, npcId }); },
   deepwild(set: { grip?: boolean; oath?: boolean }) { send({ t: 'dwset', seq: ++seq, ...set }); },
   special() { send({ t: 'special', seq: ++seq }); },

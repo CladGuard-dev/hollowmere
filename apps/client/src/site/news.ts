@@ -71,4 +71,5 @@ export const NEWS: Post[] = [
 
 /** Written ahead for releases that are not live yet. Nothing here is shown: a release moves its posts to the top of NEWS. */
 export const UPCOMING: Post[] = [
+  { title: 'Call your warband', kind: 'New feature', date: '2027-01-01', image: '/site/news-bastion.webp', alt: 'A warband of beasts meeting the dead in the lane before a spiked gate', text: 'Beasts now follow you out into the world: more of them as your Companion level grows, in three kinds, with orders to flank, scatter or go all in.' },
 ];

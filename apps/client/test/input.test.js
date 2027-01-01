@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   DEFAULT_PROFILE, EXTRA, HoldConfirm, InputActionBus, PadReader, TriggerLatch, chooseContext, cleanProfile,
-  cycleTarget, frontPick, radialDeadzone, steer, steerGoal, wheelSlice,
+  cycleTarget, frontPick, radialDeadzone, steer, steerGoal, wheelSlice, WarbandChord,
 } from '../src/input/core.ts';
 
 const near = (a, b, e = 1e-9) => assert.ok(Math.abs(a - b) < e, `${a} is not ${b}`);
@@ -147,4 +147,17 @@ test('saved settings are kept within safe limits', () => {
   assert.equal(p.vibrationEnabled, false);
   assert.deepEqual(p.bindings, DEFAULT_PROFILE.bindings);
   assert.deepEqual(cleanProfile(null), DEFAULT_PROFILE);
+});
+
+test('LB held with a warband out commands it with the D-pad; LB alone still acts, on release', () => {
+  const c = new WarbandChord();
+  assert.equal(c.press('LB', false), null);
+  assert.equal(c.press('UP', true), null);
+  assert.equal(c.press('LB', true), 'KEEP');
+  assert.equal(c.release('LB'), true);
+  c.press('LB', true);
+  assert.equal(c.press('UP', true), 'WARBAND_ATTACK');
+  assert.equal(c.press('RIGHT', true), 'WARBAND_WHEEL');
+  assert.equal(c.press('A', true), null);
+  assert.equal(c.release('LB'), false);
 });

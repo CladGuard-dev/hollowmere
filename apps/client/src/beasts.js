@@ -2,7 +2,7 @@
 // heel, the ride and throw buttons, and the Beasts page of the journal. The server decides every part of it;
 // this draws what it says and asks for things. game.js hands in the few things only it knows.
 import { CALMING_ITEM, SPECIES, SPECIES_BY_ID, SPECIES_BY_NPC, TETHERS, saddleTier, speciesOfCrate } from '@hollowmere/game-data';
-import { CARGO_SLOTS, STABLE_SLOTS, STAMINA, TAME, TICK_MS, tameChance } from '@hollowmere/shared';
+import { CARGO_SLOTS, STABLE_SLOTS, STAMINA, TAME, TICK_MS, WARBAND_UNITS, tameChance, warbandSquad } from '@hollowmere/shared';
 import { HIP_Y } from './models/figure.js';
 import { SADDLE, saddleMesh } from './models/beasts.js';
 import { metalOf } from './models/gear/tiers.js';
@@ -20,7 +20,7 @@ export function makeBeasts(host) {
   const { THREE, esc } = host;
   // game.js makes this before its scene exists, so the scene is asked for when something is put in it
   const scene = { add: (o) => host.scene().add(o), remove: (o) => host.scene().remove(o) };
-  let mine = null, sent = '';
+  let mine = null, sent = '', roster = null;
   const steeds = new Map();   // player id -> { mount, pet }
   const windows = new Map();  // monster sid -> { from, until }
   const drawn = new Map();    // player id -> { mount, mountKey, pet, petKind, x, z, rot, phase }
@@ -43,6 +43,11 @@ export function makeBeasts(host) {
 
   /* ----- what the server says ----- */
   function packet(p) {
+    if (p.t === 'wbroster') {
+      roster = p;
+      host.changed();
+      return true;
+    }
     if (p.t === 'beasts') {
       mine = p;
       const key = JSON.stringify({ ...p, stamina: 0 });
@@ -64,7 +69,7 @@ export function makeBeasts(host) {
     return false;
   }
   function reset() {
-    mine = null; sent = ''; steeds.clear(); windows.clear();
+    mine = null; roster = null; sent = ''; steeds.clear(); windows.clear();
     for (const id of [...drawn.keys()]) undraw(id);
     paintRide(); throwBtn.hidden = true;
   }
@@ -302,6 +307,17 @@ export function makeBeasts(host) {
       <dl><dt>Tame window</dt><dd>Below ${Math.round(s.tameHpThreshold * 100)}% health, Taming ${s.tamingLevelReq}, ${esc(TETHERS.find((t) => t.tier >= s.tier).name.toLowerCase())} or better</dd>
       <dt>Bait</dt><dd>${esc(bait)}${s.tier >= 3 ? ' (must have)' : ''}</dd><dt>Use</dt><dd>${use}</dd></dl></div></div>`;
   }
+  /* who comes when you call: a place for each beast your Companion level allows; tap one to change its kind */
+  function band() {
+    if (!roster) return '';
+    const kinds = Object.keys(WARBAND_UNITS).filter((k) => WARBAND_UNITS[k].level <= roster.level);
+    const squad = warbandSquad(roster.picked, roster.level, roster.cap);
+    const next = roster.level < 25 ? 'A second place opens at Companion 25.' : roster.level < 50 ? 'A third place opens at Companion 50.' : roster.level < 75 ? 'A fourth opens at Companion 75, once you hold the Bastion.'
+      : !roster.trial ? 'Hold the Bastion to open a fourth place.' : roster.level < 99 ? 'A fifth place opens at Companion 99.' : '';
+    return `<h3>Warband <small>${roster.cap} of 5</small></h3><p><button data-bs="wb-out">${roster.out ? 'Send them home' : 'Call your warband'}</button></p>
+      <p>${squad.map((k, i) => `<button data-wb="${i}">${esc(WARBAND_UNITS[k].name)} <small>${WARBAND_UNITS[k].archetype.toLowerCase()}</small></button>`).join(' ')}</p>
+      <p class="muted">Tap a beast to change it (${kinds.length} kinds known${kinds.length < 6 ? '; three more at Companion 40' : ''}). ${next}</p>`;
+  }
   function html() {
     let own = '<p class="muted">Taming, riding and companions work when you are playing online.</p>';
     if (host.online() && mine) {
@@ -311,11 +327,19 @@ export function makeBeasts(host) {
         <h3>Kennel <small>${pets.length} of ${mine.kennel}</small></h3>${pets.map(ownCard).join('') || '<p class="muted">Empty. More slots open at 15, 60 and 150 Renown.</p>'}
         ${out?.companionRole === 'PACK_RETRIEVER' ? `<p>Fetching your drops: ${btn('fetch', mine.fetch ? 'On' : 'Off')}</p>` : ''}`;
     }
-    return `<div class="bs">${own}<h3>Bestiary</h3><p class="muted">Cold has driven them down from the high places. Fight one to under a third of its health, then throw a tether while the amber bar shows. Cook their bait, brew a calming draught for better odds.</p>${SPECIES.filter((s) => s.npcKey).map(entry).join('')}</div>`;
+    return `<div class="bs">${host.online() ? band() : ''}${own}<h3>Bestiary</h3><p class="muted">Cold has driven them down from the high places. Fight one to under a third of its health, then throw a tether while the amber bar shows. Cook their bait, brew a calming draught for better odds.</p>${SPECIES.filter((s) => s.npcKey).map(entry).join('')}</div>`;
   }
   function bind(panel) {
+    if (host.online() && !roster) host.warband('open');
+    panel.querySelectorAll('[data-wb]').forEach((b) => (b.onclick = () => {
+      const kinds = Object.keys(WARBAND_UNITS).filter((k) => WARBAND_UNITS[k].level <= roster.level);
+      const squad = warbandSquad(roster.picked, roster.level, roster.cap), i = Number(b.dataset.wb);
+      squad[i] = kinds[(kinds.indexOf(squad[i]) + 1) % kinds.length];
+      host.warband('pick', { kinds: squad });
+    }));
     panel.querySelectorAll('[data-bs]').forEach((b) => (b.onclick = () => {
       const act = b.dataset.bs;
+      if (act === 'wb-out') return host.warband(roster.out ? 'dismiss' : 'call');
       if (act === 'release' && !b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tap again to set free'; return; }
       host.send(act, { ...(b.dataset.id ? { id: Number(b.dataset.id) } : {}), ...(b.dataset.slot !== undefined ? { slot: Number(b.dataset.slot) } : {}) });
     }));

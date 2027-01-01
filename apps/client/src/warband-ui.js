@@ -1,14 +1,25 @@
 /**
  * The warband on screen: the beasts themselves, the amber ring under the foe they are set on, the health strip
- * beside yours, and the orders (buttons to tap, keys Z X C V, or the D-pad). It knows nothing of any arena, so
+ * beside yours, and the orders (buttons to tap, keys Z X C V B N G, or the D-pad and its order wheel). It knows nothing of any arena, so
  * the open world can use it as it is. The server decides everything; this shows what it says and asks.
  */
 import { WARBAND_UNITS } from '@hollowmere/shared';
 
 const CSS = `
-#wb-pips,#wb-orders,#wb-pad{display:none;position:absolute;z-index:4}
+#wb-pips,#wb-orders,#wb-pad,#wb-wheel{display:none;position:absolute;z-index:4}
+#wb-wheel{left:50%;top:38%;transform:translate(-50%,-50%);z-index:6;grid-template-columns:repeat(3,92px);gap:6px}
+#wb-wheel.open{display:grid}
+#wb-wheel button{min-height:56px;font-size:13px}
+#wb-wheel button.pick{outline:3px solid #ffd27a}
 body.warband #wb-pips{display:flex}
 body.warband #wb-orders{display:flex}
+/* out in the world the quick slots and orbs have the right hand side: the orders stand on the left, and five pips close up */
+body.warband-world #wb-orders{left:6px;right:auto;align-items:flex-start}
+body.warband-world #wb-orders button{min-width:56px;min-height:44px}
+body.warband-world #wb-pad{left:8px;right:auto}
+body.warband-world #wb-pips{gap:2px}
+body.warband-world #wb-pips .pip{height:16px}
+body.warband-world #wb-pips .pip span{line-height:16px;font-size:10px}
 body.warband[data-input=GAMEPAD] #wb-orders{display:none}
 body.warband[data-input=GAMEPAD] #wb-pad{display:grid}
 #wb-pips{left:212px;top:8px;flex-direction:column;gap:3px}
@@ -24,8 +35,13 @@ body.warband[data-input=GAMEPAD] #wb-pad{display:grid}
 #wb-pad{right:8px;bottom:44px;grid-template-columns:repeat(3,auto);gap:2px 5px;align-items:center;justify-items:center;padding:6px 8px;border-radius:10px;font:800 11px Manrope,system-ui,sans-serif;color:#f2e4c6;background:#140c08cc;border:1px solid #6a4e2a}
 #wb-pad b{width:26px;height:26px;display:flex;align-items:center;justify-content:center;border-radius:5px;background:#3a2c1c;border:1px solid #8a6a3a;color:#ffd27a}
 `;
-const KEYS = { z: 'attack', x: 'hold', c: 'follow', v: 'stance' };
-const SHORT = { dire_boar: 'Boar', ash_wolf: 'Wolf', cinder_wisp: 'Wisp' };
+const KEYS = { z: 'attack', x: 'hold', c: 'follow', v: 'stance', b: 'flank', n: 'scatter', g: 'allin' };
+/** The order wheel: up, right, down, left. */
+const WHEEL = [['flank', 'Flank'], ['allin', 'All in'], ['scatter', 'Scatter'], ['stance', 'Stance']];
+const SHORT = { dire_boar: 'Boar', bone_golem: 'Golem', ash_wolf: 'Wolf', shadow_hound: 'Hound', cinder_wisp: 'Wisp', cinder_imp: 'Imp' };
+/* two of them borrow another creature's shape: [colour taken on, glow] */
+const TINT = { cinder_wisp: [[2.2, 0.7, 0.2], [0.25, 0.07, 0]], cinder_imp: [[2.4, 0.35, 0.25], [0.3, 0.02, 0]], shadow_hound: [[0.3, 0.26, 0.42], [0.04, 0.02, 0.09]] };
+const SIZE = { ash_wolf: 0.85, shadow_hound: 0.75, bone_golem: 0.62, cinder_imp: 0.8 };
 
 /** A ring of short runes, drawn once. */
 function runeTexture(THREE) {
@@ -65,7 +81,16 @@ export function createWarbandUI({ THREE, scene, net, view, creature, height, foe
   document.head.appendChild(style);
   const pips = make('div', 'wb-pips'), orders = make('div', 'wb-orders'), pad = make('div', 'wb-pad');
   pips.setAttribute('aria-label', 'Your warband');
-  pad.innerHTML = '<span></span><span>Attack</span><span></span><span></span><b>▲</b><span></span><span>Follow</span><b>◀</b><span></span><span></span><b>▼</b><span></span><span></span><span>Hold</span><span></span>';
+  const wheel = make('div', 'wb-wheel');
+  const padHint = (lb) => (pad.innerHTML = `<span>${lb ? 'Hold LB' : ''}</span><span>Attack</span><span></span><span></span><b>▲</b><span></span><span>Follow</span><b>◀</b><b>▶</b><span>Wheel</span><span></span><b>▼</b><span></span><span></span><span>Hold</span><span></span>`);
+  let more = false, picked = -1;
+  function showWheel(open) {
+    wheel.classList.toggle('open', open && !!state);
+    picked = -1;
+    if (!open || !state) return;
+    const at = [2, 6, 8, 4];
+    wheel.innerHTML = WHEEL.map(([a, name], i) => `<button class="cru-btn" data-order="${a}" style="grid-area:${Math.ceil(at[i] / 3)}/${((at[i] - 1) % 3) + 1}">${name}</button>`).join('');
+  }
 
   /** id -> what is drawn of that beast */
   const drawn = new Map();
@@ -85,6 +110,7 @@ export function createWarbandUI({ THREE, scene, net, view, creature, height, foe
   let state = null, ring = null, barKey = '', pipKey = '';
 
   const order = (a) => {
+    if (a === 'more') return ((more = !more), (barKey = ''), drawHud());
     if (!state) return;
     const target = a === 'attack' ? chosen() : null;
     net.warband(a, target ? { n: target } : {});
@@ -93,6 +119,13 @@ export function createWarbandUI({ THREE, scene, net, view, creature, height, foe
     const b = e.target.closest('button');
     if (!b) return;
     e.preventDefault();
+    order(b.dataset.order);
+  });
+  wheel.addEventListener('pointerdown', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    e.preventDefault();
+    showWheel(false);
     order(b.dataset.order);
   });
   addEventListener('keydown', (e) => {
@@ -111,10 +144,13 @@ export function createWarbandUI({ THREE, scene, net, view, creature, height, foe
         return `<div class="pip${hp ? (share < 40 ? ' hurt' : '') : ' down'}" role="meter" aria-label="${WARBAND_UNITS[kind].name}" aria-valuenow="${hp}" aria-valuemax="${max}"><i style="width:${share}%"></i><span>${SHORT[kind] ?? WARBAND_UNITS[kind].name}${hp ? ` ${hp}` : ' down'}</span></div>`;
       }).join('');
     }
-    if (state.stance === barKey) return;
-    barKey = state.stance;
+    const bar = `${state.stance}|${more}|${!!state.world}|${!!state.rest}`;
+    if (bar === barKey) return;
+    barKey = bar;
+    padHint(state.world);
     const btn = (a, name, sub) => `<button class="cru-btn${a === 'attack' ? ' on' : ''}" data-order="${a}">${name}<small>${sub}</small></button>`;
-    orders.innerHTML = `<div class="line">${btn('stance', 'Stance', state.stance.toLowerCase())}${btn('attack', 'Attack', 'Z')}</div><div class="line">${btn('hold', 'Hold', 'X')}${btn('follow', 'Follow', 'C')}</div>`;
+    const extra = more ? `<div class="line">${btn('flank', 'Flank', 'B')}${btn('scatter', 'Scatter', 'N')}${btn('allin', 'All in', state.rest ? 'spent' : 'G')}</div>${state.world ? `<div class="line">${btn('dismiss', 'Send away', 'home')}</div>` : ''}` : '';
+    orders.innerHTML = `${extra}<div class="line">${btn('more', more ? 'Less' : 'More', 'orders')}</div><div class="line">${btn('stance', 'Stance', state.stance.toLowerCase())}${btn('attack', 'Attack', 'Z')}</div><div class="line">${btn('hold', 'Hold', 'X')}${btn('follow', 'Follow', 'C')}</div>`;
     place();
   }
   /* on a narrow screen the chat box takes the bottom corner, so the buttons stand above it */
@@ -136,13 +172,12 @@ export function createWarbandUI({ THREE, scene, net, view, creature, height, foe
   }
   function add([id, kind, x, y]) {
     const r = creature(WARBAND_UNITS[kind].look);
-    if (kind === 'ash_wolf') r.g.scale.multiplyScalar(0.85);
-    /* the cinder wisp borrows the aether wisp's shape, burnt orange */
-    if (kind === 'cinder_wisp') r.g.traverse((o) => {
+    if (SIZE[kind]) r.g.scale.multiplyScalar(SIZE[kind]);
+    if (TINT[kind]) r.g.traverse((o) => {
       if (!o.material?.color) return;
       o.material = o.material.clone();
-      o.material.color.multiply(new THREE.Color(2.2, 0.7, 0.2));
-      o.material.emissive?.setRGB(0.25, 0.07, 0);
+      o.material.color.multiply(new THREE.Color(...TINT[kind][0]));
+      o.material.emissive?.setRGB(...TINT[kind][1]);
     });
     /* a green ring under each, so that yours are never taken for theirs */
     const mark = flat(new THREE.RingGeometry(0.36, 0.48, 24), 0x22e022);
@@ -158,7 +193,9 @@ export function createWarbandUI({ THREE, scene, net, view, creature, height, foe
     if (ring) ring.visible = false;
     state = null;
     barKey = pipKey = '';
-    document.body.classList.remove('warband');
+    more = false;
+    showWheel(false);
+    document.body.classList.remove('warband', 'warband-world');
   }
 
   return {
@@ -168,6 +205,20 @@ export function createWarbandUI({ THREE, scene, net, view, creature, height, foe
       return [markMat(0x22e022), ringMat(), boltMat()].map((m) => new THREE.Mesh(new THREE.PlaneGeometry(0.01, 0.01), m));
     },
     get state() { return state; },
+    /** Out in the world, as against lent in an arena: the pad keeps its usual buttons there. */
+    get world() { return !!state?.world; },
+    wheel: showWheel,
+    /** The wheel as the right stick leans: up, right, down, left. */
+    lean(x, y) {
+      if (Math.hypot(x, y) < 0.5) return;
+      picked = Math.abs(x) > Math.abs(y) ? (x > 0 ? 1 : 3) : y < 0 ? 0 : 2;
+      [...wheel.children].forEach((b, i) => b.classList.toggle('pick', i === picked));
+    },
+    /** D-pad Right let go: the order leaned at, or none. */
+    release() {
+      const at = picked;
+      if (at >= 0) (showWheel(false), order(WHEEL[at][0]));
+    },
     get ringed() { return ring?.visible ? { at: ring.position.toArray().map((n) => Math.round(n * 10) / 10), foe: state.target } : { foe: state?.target ?? 0, drawn: !!(state?.target && foeFigure(state.target)) }; },
     order,
     packet(p) {
@@ -175,11 +226,12 @@ export function createWarbandUI({ THREE, scene, net, view, creature, height, foe
       if (!p.units.length) return clear(), true;
       state = p;
       document.body.classList.add('warband');
+      document.body.classList.toggle('warband-world', !!p.world);
       for (const u of p.units) if (!drawn.has(u[0])) add(u);
       for (const id of [...drawn.keys()]) if (!p.units.some((u) => u[0] === id)) undraw(id);
       for (const [unit, foe] of p.blows) {
         const v = drawn.get(unit), to = foeFigure(foe);
-        if (v?.kind !== 'cinder_wisp' || !to) continue;
+        if (!to || !v || WARBAND_UNITS[v.kind].archetype !== 'SUPPORT') continue;
         const m = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), boltMat());
         const from = v.r.g.position.clone();
         from.y += 0.3;
