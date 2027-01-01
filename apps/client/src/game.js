@@ -2039,7 +2039,8 @@ const vig=createLongNightUI({THREE,net:NET,stoneMap:stoneTex,view:document.getEl
   onEnter:()=>{closeDlg();closeCtx();sheet.classList.remove('open');P.act=null;pendingPick=null;gearKey='';updateGear();vigCam=[yaw,pitch,dist];const tall=innerHeight>innerWidth;yaw=tall?Math.PI/2:0;pitch=1.02;dist=tall?17:14},
   onLeave:()=>{P.act=null;P.path=[];gearKey='';updateGear();if(vigCam)[yaw,pitch,dist]=vigCam;vigCam=null;render()}});
 vigRef=vig;
-const bst=createBastionUI({THREE,scene,net:NET,view:document.getElementById('view'),stoneMap:stoneTex,height:(x,y)=>gh(x,y),light:(x,y,z)=>BUILD?.emitters.push([x,y,z,.5]),myId:()=>myId,
+const bst=createBastionUI({THREE,scene,net:NET,view:document.getElementById('view'),stoneMap:stoneTex,height:(x,y)=>gh(x,y),light:(x,y,z)=>BUILD?.emitters.push([x,y,z,.5]),myId:()=>myId,foeFigure:sid=>srvMons.get(sid)?.r.g,
+  guard:()=>{const f=figure({tunic:0x4a2a72,legs:0x1c1a1e,skin:0xc89a80,helm:1,sword:1,shield:1,mailSleeve:1});settle(f);return f.g},
   onEnter:()=>{closeDlg();closeCtx();sheet.classList.remove('open');P.act=null;pendingPick=null;gearKey='';updateGear();SFX.wildIn()},onLeave:()=>{P.act=null;P.path=[];gearKey='';updateGear();render()}});
 bstRef=bst;
 /* the warband: what the D-pad and keys set it on is whoever you have locked, else the server picks */
@@ -2912,7 +2913,7 @@ function frame(now){
   {const flash=weather.update(camT,py,now,!!inside||!!sanctumZone(P.x,P.y),Q===QT.low,camera);renderer.toneMappingExposure*=1+flash*3;if(grade)grade.uniforms.uExp.value*=1+flash*3} /* the sky clock sets the exposure afresh every frame, so a flash does not stay */
   const hurt=S.hp<maxHp()*.3&&S.hp>0?.5+Math.sin(now/250)*.25:(now<P.hitT?0:Math.max(0,1-(now-P.hitT)/350)*.6);
   const drawT=performance.now();
-  vig.frame();warband.frame(now,dt);
+  vig.frame();warband.frame(now,dt);bst.frame(now,dt);
   reflect();
   if(useComposer()){grade.uniforms.uHurt.value=hurt;composer.render()}else renderer.render(scene,camera);
   renderMs=performance.now()-drawT;

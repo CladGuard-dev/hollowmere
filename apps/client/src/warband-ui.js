@@ -166,12 +166,12 @@ export function createWarbandUI({ THREE, scene, net, view, creature, height, foe
     orders.style.bottom = above ?? '10px';
     pad.style.bottom = above ?? '44px';
     /* beside the health orb, wherever the screen has put it */
+    const box = view.getBoundingClientRect();
     const orbs = view.querySelector('#orbs')?.getBoundingClientRect();
-    if (orbs?.width) {
-      const box = view.getBoundingClientRect();
-      pips.style.right = `${Math.round(box.right - orbs.left + 5)}px`;
-      pips.style.top = `${Math.round(orbs.top - box.top)}px`;
-    }
+    /* an arena has its own health bar in place of the orb */
+    const panel = view.querySelector('#bst-top')?.getBoundingClientRect();
+    if (orbs?.width) Object.assign(pips.style, { left: 'auto', right: `${Math.round(box.right - orbs.left + 5)}px`, top: `${Math.round(orbs.top - box.top)}px` });
+    else if (panel?.width) Object.assign(pips.style, { right: 'auto', left: `${Math.round(panel.right - box.left + 5)}px`, top: `${Math.round(panel.bottom - box.top - 66)}px` });
   }
   addEventListener('resize', () => state && setTimeout(place, 200));
   view.querySelector('#chat') && new ResizeObserver(() => state && place()).observe(view.querySelector('#chat'));

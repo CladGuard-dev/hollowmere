@@ -5,7 +5,7 @@ import { mkdirSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { SMTPServer } from 'smtp-server';
 import { chromium } from 'playwright-core';
-import { World } from '@hollowmere/world';
+import { planBastion, World } from '@hollowmere/world';
 
 const SERVER_PORT = Number(process.env.E2E_SERVER_PORT ?? 8099), WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 4199), SMTP_PORT = Number(process.env.E2E_SMTP_PORT ?? 2534);
 const OUT = process.env.E2E_SHOTS ?? '/tmp/bastionshots';
@@ -101,9 +101,19 @@ try {
   await until(() => globalThis.HOLLOWMERE_DEBUG.warband().units.every((x) => x[6] === 'HOLD_POSITION'), 'Hold button: they hold');
   await tap('#wb-orders [data-order="follow"]');
   await until(() => globalThis.HOLLOWMERE_DEBUG.warband().units.every((x) => x[6] !== 'HOLD_POSITION'), 'Follow button: they come back');
-  await tap('#bst-bar [data-bst="build"]');
+  const gate = planBastion().gate[1];
+  await p.evaluate(([x, y]) => globalThis.HOLLOWMERE_DEBUG.walkTo(x, y), [gate.x, gate.y + 2]);
+  await p.waitForSelector('#bst-bar [data-what="barricade"]', { timeout: 60_000 }).catch(() => {});
+  await tap('#bst-bar [data-what="barricade"]');
   await until(() => globalThis.HOLLOWMERE_DEBUG.bastion().wall > 0, 'barricade built');
   await shot('2_barricade');
+  const pad = planBastion().pads[0];
+  await p.evaluate(([x, y]) => globalThis.HOLLOWMERE_DEBUG.walkTo(x, y), [pad.x, pad.y]);
+  await p.waitForSelector('#bst-bar [data-what="fire"]', { timeout: 60_000 }).catch(() => {});
+  await shot('2b_offers');
+  await tap('#bst-bar [data-what="fire"]');
+  await until(() => globalThis.HOLLOWMERE_DEBUG.bastion().pads[0] === 'fire', 'a fire tower built on the marked square');
+  await shot('2c_tower');
   await p.setViewportSize({ width: 860, height: 412 });
   await shot('3b_sideways');
   await p.setViewportSize({ width: 412, height: 860 });
@@ -112,7 +122,13 @@ try {
   await sleep(2500);
   await p.keyboard.press('z');
   await until(() => globalThis.HOLLOWMERE_DEBUG.warband().target, 'Z: they are set on a foe');
-  await until(() => globalThis.HOLLOWMERE_DEBUG.ringed().at, 'the ring is under their foe');
+  /* a foe can fall before it is looked at: keep setting them on the next */
+  let ringed = false;
+  for (let i = 0; i < 30 && !ringed; i++) {
+    await p.keyboard.press('z');
+    ringed = await p.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.ringed().at, null, { polling: 100, timeout: 3000 }).then(() => true, () => false);
+  }
+  check(ringed, 'the ring is under their foe');
 
   await p.evaluate(() => globalThis.__pad.on());
   const press = async (b) => { await p.evaluate((i) => new Promise((done) => { globalThis.__pad.set(i, 1); let n = 0; const go = () => (++n < 3 ? requestAnimationFrame(go) : (globalThis.__pad.set(i, 0), requestAnimationFrame(() => requestAnimationFrame(done)))); requestAnimationFrame(go); }), b); await sleep(300); };
@@ -153,7 +169,9 @@ try {
   check(!(await bst()) && !(await p.isVisible('#wb-pips')), 'arena and warband gone from the screen');
   const after = await p.evaluate(() => globalThis.HOLLOWMERE_DEBUG.pos());
   check(Math.hypot(after[0] - where[0], after[1] - where[1]) < 3, 'back where they started');
-  check(bag() === before, 'carrying exactly the same things');
+  /* the Castellan's pay is the one thing that may be new */
+  const own = (t) => t.split('\n').filter((l) => !l.includes('|coins|')).join('\n');
+  check(own(bag()) === own(before), 'carrying the same things, and the pay');
   await shot('7_back');
 } catch (e) {
   console.error(e);

@@ -24,7 +24,7 @@ export const BASTION_HEROIC_MAX_S = 1200;
 /** What a defence builds with. One store for the whole company. */
 export interface Materials { timber: number; iron: number; ash: number }
 export const BASTION_TIMBER = 10;
-export const BASTION_START: Materials = { timber: BASTION_TIMBER, iron: 4, ash: 2 };
+export const BASTION_START: Materials = { timber: BASTION_TIMBER, iron: 4, ash: 3 };
 /** More in the store for each defender after the first. */
 export const BASTION_EACH: Materials = { timber: 4, iron: 2, ash: 1 };
 /** Carried to the Castellan beforehand, to put more in the store. */
