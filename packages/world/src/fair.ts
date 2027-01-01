@@ -30,7 +30,7 @@ const PLAN: [string, string, number, number, 'big' | 'solid' | 'flat'][] = [
   ['drift', 'Thistlecombe', -7, 19, 'solid'], ['thief', 'Thistlecombe', 3, 25, 'flat'],
   ['bough', 'Thistlecombe', -20, -3, 'solid'], ['tallow', 'Thistlecombe', -19, 2, 'solid'], ['shed', 'Thistlecombe', -23, 1, 'big'],
   ['lamp1', 'Thistlecombe', -4, -4, 'solid'], ['lamp2', 'Thistlecombe', 4, 4, 'solid'], ['lamp3', 'Thistlecombe', -4, 6, 'solid'], ['lamp4', 'Thistlecombe', 4, -4, 'solid'],
-  ['sleigh_home', 'Hollowmere', -2, 6, 'solid'],
+  ['sleigh_home', 'Hollowmere', -7, -5, 'solid'],
   ['bonfire', 'Varnholt', 6, 6, 'solid'],
 ];
 

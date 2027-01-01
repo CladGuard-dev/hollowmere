@@ -20,7 +20,7 @@
     "./map.png": "./dist/map.png"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && node -e \"for(const f of ['generate.js','generate.d.ts'])require('fs').copyFileSync('src/'+f,'dist/'+f)\" && node scripts/build-asset.mjs",
+    "build": "tsc -p tsconfig.json && node -e \"for(const f of ['generate.js','generate.d.ts','replan.js'])require('fs').copyFileSync('src/'+f,'dist/'+f)\" && node scripts/build-asset.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   }
