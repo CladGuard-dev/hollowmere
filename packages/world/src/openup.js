@@ -8,6 +8,8 @@ const LOOSE = new Set(['tree', 'deadtree', 'crates', 'barrels', 'bench', 'flax']
 const loose = (o) => LOOSE.has(o.t) || (o.t === 'npc' && o.k === 'villager');
 /* plain houses a walled city keeps: thinning them is what makes yards and a market square */
 const CITY_HOMES = 3;
+/* a city's market square: how far it runs from the middle, and how far its corners are cut off */
+const SQUARES = { Aldermere: [8, 12], Kestrelgate: [8, 12], Varnholt: [10, 15] };
 
 const noise = (a, b, c) => { let h = (a * 374761393 + b * 668265263 + c * 2147483647) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
@@ -67,6 +69,17 @@ export function openSettlements({ W, H, tiles, obj, settlements, houses, annexes
       }
     });
 
+    /* a city has a proper market square, all of it paved, and main streets twice as wide */
+    const [sq, cut] = SQUARES[s.name] || [0, 0];
+    const inSquare = (x, y, m = 0) => sq > 0 && Math.abs(x - cx) <= sq + m && Math.abs(y - cy) <= sq + m && Math.abs(x - cx) + Math.abs(y - cy) <= cut + m;
+    const bare = (x, y) => [0, 2, 3, 6, 8, 10, 11].includes(tiles[id(x, y)]);
+    if (walled) {
+      for (let y = cy - r - 1; y <= cy + r + 2; y++) for (let x = cx - r - 1; x <= cx + r + 2; x++) {
+        if (inSquare(x, y)) { if (bare(x, y)) tiles[id(x, y)] = 11; } else if (tiles[id(x, y)] === 11) tiles[id(x, y)] = 0;
+      }
+      for (let i = -r - 1; i <= r + 2; i++) for (let w = -1; w <= 2; w++) for (const [x, y] of [[cx + i, cy + w], [cx + w, cy + i]]) if (!inSquare(x, y) && bare(x, y)) tiles[id(x, y)] = 10;
+    }
+
     /* where each building goes: drawn out from the middle and knocked a little off line */
     const placed = [];
     const clear = (x0, y0, x1, y1, gap) => {
@@ -74,7 +87,7 @@ export function openSettlements({ W, H, tiles, obj, settlements, houses, annexes
       if (placed.some((p) => x0 <= p[2] + gap && x1 >= p[0] - gap && y0 <= p[3] + gap && y1 >= p[1] - gap)) return false;
       for (let y = y0 - 1; y <= y1 + 1; y++) for (let x = x0 - 1; x <= x1 + 1; x++) {
         const t = tiles[id(x, y)], o = obj[id(x, y)], inside = x >= x0 && x <= x1 && y >= y0 && y <= y1;
-        if ((o && !loose(o)) || kept.has(id(x, y))) return false;
+        if ((o && !loose(o)) || kept.has(id(x, y)) || (inside && inSquare(x, y, 1))) return false;
         if (inside ? t !== 0 && t !== 8 && t !== 6 && t !== 3 : t === 1 || t === 9 || t === 12 || t === 4 || t === 5) return false;
       }
       return true;
@@ -121,7 +134,7 @@ export function openSettlements({ W, H, tiles, obj, settlements, houses, annexes
     }
 
     /* the crossing becomes a square with no corners */
-    const pr = s.capital ? 0 : type === 'city' ? 5.4 : type === 'town' ? 4.4 : 3.2;
+    const pr = walled ? 0 : type === 'town' ? 4.4 : 3.2;
     for (let j = -7; j <= 7; j++) for (let i = -7; i <= 7; i++) {
       const d = pr ? (i * i) / (pr * pr) + (j * j) / (pr * pr * 0.72) : 9, k = id(cx + i, cy + j), q = Math.floor(noise(seed, i + 40, j + 40) * 11);
       if (d > 1.2 || (tiles[k] !== 0 && tiles[k] !== st && tiles[k] !== pv && tiles[k] !== 8)) continue;
@@ -145,7 +158,7 @@ export function openSettlements({ W, H, tiles, obj, settlements, houses, annexes
           from.set(n, k); queue.push(n);
         }
       }
-      for (let k = end < 0 ? id(dx, dy) : end; k >= 0; k = from.get(k)) if (!obj[k] && (tiles[k] === 0 || tiles[k] === 8 || tiles[k] === 6)) tiles[k] = 2;
+      for (let k = end < 0 ? id(dx, dy) : end; k >= 0; k = from.get(k)) if (!obj[k] && (tiles[k] === 0 || tiles[k] === 8 || tiles[k] === 6)) tiles[k] = walled ? 10 : 2;
     }
 
     /* sheds, lean-tos and wings against the sides away from the door */
@@ -181,6 +194,51 @@ export function openSettlements({ W, H, tiles, obj, settlements, houses, annexes
       if (o?.t === 'bench' && seat++ % 2) obj[id(x, y)] = null;
     }
 
+    if (walled) layOut();
+    function layOut() {
+      const indoors = (x, y) => houses.some((h) => inRect(h, x, y));
+      const take = (want) => {
+        const got = [];
+        for (let y = cy - r; y <= cy + r + 1; y++) for (let x = cx - r; x <= cx + r + 1; x++) {
+          const o = obj[id(x, y)];
+          if (o && want(o, x, y) && !indoors(x, y)) { got.push([x, y, o]); obj[id(x, y)] = null; }
+        }
+        return got;
+      };
+      /* ground a thing may be set on, with a clear tile all round it */
+      const free = (x, y) => [10, 11].includes(tiles[id(x, y)]) && !kept.has(id(x, y)) && [-1, 0, 1].every((j) => [-1, 0, 1].every((i) => !obj[id(x + i, y + j)] && ![4, 5, 12].includes(tiles[id(x + i, y + j)])));
+      const near = (x, y, ok) => {
+        for (let rad = 0; rad < 20; rad++) for (let b = -rad; b <= rad; b++) for (let a = -rad; a <= rad; a++) if (Math.max(Math.abs(a), Math.abs(b)) === rad && ok(x + a, y + b)) return [x + a, y + b];
+        return null;
+      };
+      if (!s.capital) {
+        /* stalls in two rows down the sides of the square, benches above and below, a fire basket at each corner */
+        const a = sq - 1, b = sq - 4;
+        const stalls = take((o) => o.t === 'stall'), benches = take((o) => o.t === 'bench');
+        const beside = [[-a, -b + 1], [a, -b + 1], [-a, b], [a, b], [-a, 3], [a, 3]];
+        stalls.forEach(([x, y, o], n) => {
+          const [i, j] = beside[n % beside.length], spot = near(cx + i, cy + j, free);
+          if (spot) obj[id(...spot)] = { ...o, face: Math.atan2(-i, -j) };
+        });
+        benches.forEach(([, , o], n) => { const [i, j] = [[-4, -a], [5, a], [5, -a], [-4, a]][n % 4], spot = near(cx + i, cy + j, free); if (spot) obj[id(...spot)] = o; });
+        for (const [i, j] of [[-b, -b], [b + 1, -b], [-b, b + 1], [b + 1, b + 1]]) { const spot = near(cx + i, cy + j, free); if (spot) obj[id(...spot)] = { t: 'brazier', home: s.name }; }
+        /* looms and altars do not belong on a market square */
+        for (const [x, y, o] of take((q, i, j) => ['loom', 'altar'].includes(q.t) && inSquare(i, j))) aside.push([x, y, o]);
+      }
+      /* townsfolk spread out over the streets and the square, well apart */
+      const folk = take((o) => o.t === 'npc' && o.k === 'villager');
+      const others = [];
+      for (let y = cy - r; y <= cy + r + 1; y++) for (let x = cx - r; x <= cx + r + 1; x++) if (obj[id(x, y)]?.t === 'npc') others.push([x, y]);
+      folk.forEach(([x, y, o], n) => {
+        const turn = (n / folk.length) * Math.PI * 2 + noise(seed, n, 29), far = n % 2 ? sq - 2 : Math.min(r - 2, sq + 5);
+        const tx = Math.round(cx + Math.cos(turn) * far), ty = Math.round(cy + Math.sin(turn) * far);
+        let spot = null;
+        for (const apart of [6, 4, 2]) if (!spot) spot = near(tx, ty, (i, j) => inLim(i, j) && free(i, j) && others.every(([a, b]) => Math.max(Math.abs(a - i), Math.abs(b - j)) >= apart));
+        spot = spot || [x, y];
+        obj[id(...spot)] = o; others.push(spot);
+      });
+    }
+
     /* nothing is left standing in a new street, and goods are stacked against a wall */
     const STANDS = new Set(['crates', 'barrels', 'bench', 'stall', 'signpost', 'patch', 'loom', 'altar']);
     const way = (x, y) => [2, 7, 10].includes(tiles[id(x, y)]);
@@ -199,6 +257,18 @@ export function openSettlements({ W, H, tiles, obj, settlements, houses, annexes
           obj[id(i, j)] = o; done = true; break;
         }
       } else aside.push([x, y, o]);
+    }
+
+    /* the farming patches lie together as one garden, off the streets, rather than here and there */
+    {
+      const beds = [];
+      for (let y = cy - lim; y <= cy + lim; y++) for (let x = cx - lim; x <= cx + lim; x++) if (obj[id(x, y)]?.t === 'patch') { beds.push(obj[id(x, y)]); obj[id(x, y)] = null; }
+      for (let n = aside.length - 1; n >= 0; n--) if (aside[n][2].t === 'patch') beds.push(...aside.splice(n, 1).map((q) => q[2]));
+      const grass = (x, y) => { for (let j = -1; j <= 3; j++) for (let i = -1; i <= 3; i++) if (!inLim(x + i, y + j) || !open(x + i, y + j) && !(i < 0 || j < 0 || i > 2 || j > 2) || obj[id(x + i, y + j)] && !loose(obj[id(x + i, y + j)])) return false; return true; };
+      const side = noise(seed, 1, 31) < 0.5 ? -1 : 1, fx = cx + side * Math.round(r * 0.7), fy = cy + Math.round(r * 0.7);
+      let at = null;
+      for (let rad = 0; rad < 24 && !at && beds.length; rad++) for (let b = -rad; b <= rad && !at; b++) for (let a = -rad; a <= rad; a++) if (Math.max(Math.abs(a), Math.abs(b)) === rad && grass(fx + a, fy + b)) { at = [fx + a, fy + b]; break; }
+      beds.forEach((o, n) => { if (at) obj[id(at[0] + (n % 2) * 2, at[1] + Math.floor(n / 2) * 2)] = o; else aside.push([cx, cy + 6, o]); });
     }
 
     /* what was shoved aside goes to the nearest open grass with room round it */
