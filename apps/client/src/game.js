@@ -62,7 +62,7 @@ import { makeBeltUI } from './belt-ui.js';
 import { makeLootFilter, classify } from './loot-filter.js';
 import { modelMat, figureMat, ghostMat, moonlight, rimlight, dye, bake, bladeGeo } from './models/kit.js';
 import { creature } from './models/creatures.js';
-import { isRigged, riggedCreature, load as loadRigged } from './models/rigged.js';
+import { isRigged, riggedCreature, load as loadRigged, sample as riggedSample } from './models/rigged.js';
 import { BOSS_LOOK } from './models/bosses.js';
 import { palehytheModels } from './models/palehythe.js';
 import { architecture, LANDMARK } from './models/buildings.js';
@@ -71,6 +71,7 @@ import { hallModels } from './models/hall.js';
 import { createRevel } from './revel.js';
 import { sanctumZone, inGallows } from '@hollowmere/world';
 import { makeSFX } from './sfx.js';
+import { warmShaders } from './warm.js';
 import { makeSanctumArt, makeSanctumAir, makeWarnings, makeSpecialButton, specialName } from './sanctum.js';
 import './sanctum.css';
 import { emblemSVG } from './skill-guide-emblems.js';
@@ -2548,7 +2549,7 @@ function whipStrike(fromId,toKind,toId){
   const f=fromId===myId?pl:remotes.get(fromId)?.f,a=shotPos(1,fromId),b=shotPos(toKind,toId);if(!f?.whip||!a||!b)return;
   f.whip.reach=Math.hypot(a.x-b.x,a.y-b.y)+.35;f.whip.aim=b.h;
   const {land}=strikeTiming(1,fromId,toKind,toId),kind=f.whip.kind;
-  if(Math.hypot(a.x-P.x,a.y-P.y)<14)SFX.crack(land/1000);
+  const away=Math.hypot(a.x-P.x,a.y-P.y);if(away<14)SFX.crack(land/1000,fromId===myId?1:(1-away/14)*.9);
   if((kind==='riftfang'||kind==='stormrune')&&Q!==QT.low&&!calmQuery?.matches)spells.hit('sweep_'+kind,hitPoint(a,b,_hit),performance.now()+land-70,Math.atan2(b.x-a.x,b.y-a.y))}
 /* A whip's special, let loose as the lash arrives. */
 function whipSpecial({kind,by,npc,also,player}){
@@ -3122,6 +3123,19 @@ $('mini').onclick=e=>{const r=mini.getBoundingClientRect(),mx=(e.clientX-r.left)
 $('compass').onclick=()=>{yaw=0;setHint('Facing north')};
 
 /* ---------- boot ---------- */
+/* build the shaders of what comes later while the loading screen is still up (warm.js) */
+async function warmUp(){
+  loadSay('Lighting the lamps…',1);
+  const rat=await riggedSample('field_rat');
+  const flat=(o={})=>new THREE.MeshStandardMaterial(Object.assign({map:woodTex},o));
+  const solid=[natMat,woodMat,stoneMat,roofMat,thatchMat,terrainMat,leafMat,vegMat,rockMat,winMat,emberMat,modelMat(),figureMat(),ghostMat(),VC(),VC({normalMap:waterN}),flat({transparent:true,side:THREE.DoubleSide}),flat({side:THREE.DoubleSide})];
+  const clear=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,side:THREE.DoubleSide});
+  const flame=new THREE.Sprite(new THREE.SpriteMaterial({map:smokeTex,transparent:true,depthWrite:false}));
+  resize();camera.updateMatrixWorld();
+  warmShaders({THREE,renderer,scene,camera,at:camT,draw:()=>useComposer()?composer.render():renderer.render(scene,camera),
+    materials:solid,instanced:[rockMat,vegMat,leafMat,stdVC,clear],tinted:[grassMat],extras:[flame,...(rat?.objects??[])]});
+  rat?.done();
+}
 /* a character nobody has played: what "offline" means on a device with no save of its own */
 let blank='null';
 async function start(d){blank=JSON.stringify(snap());let s=d&&d.sk?d:null;if(!s){try{s=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}}load(s);
@@ -3129,6 +3143,7 @@ async function start(d){blank=JSON.stringify(snap());let s=d&&d.sk?d:null;if(!s)
   camT.set(P.x+.5,gh(P.x,P.y),P.y+.5);moveWater(P.x,P.y);
   await buildAround(NEARR,f=>loadSay(`Raising ${SETT.find(s=>Math.hypot(s.x-P.x,s.y-P.y)<s.r+12)?.name||'the land'}…`,f));
   monWake(true);
+  await warmUp();
   $('load')?.remove();
   resize();render();beltUI.refresh();msg(s?'Welcome back to Wyrdmere.':'Welcome to Wyrdmere! Drag to turn the camera, pinch to zoom. Tap Wren, the hooded guide, for tips, and open the Map tab to see the world.','lv');
   setInterval(save,15000);requestAnimationFrame(frame);track()}
