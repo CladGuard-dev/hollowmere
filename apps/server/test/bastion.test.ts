@@ -330,6 +330,17 @@ describe('the Bastion', () => {
     expect(zaps).toBeGreaterThan(0);
   });
 
+  it('moves a defender clear of what they raise under their own feet', async () => {
+    const a = await enter();
+    const d = yard.defences.get(a.id)!;
+    const at = d.plan.pads[0]!;
+    engine.teleport(a.p.id, at.x, at.y);
+    a.act({ t: 'bst', a: 'build', what: 'fire' });
+    expect(d.pads[0]?.kind).toBe('fire');
+    expect(far(a.p, at)).toBe(1);
+    expect(world.passable(a.p.x, a.p.y)).toBe(true);
+  });
+
   it('searches wreckage once between waves', async () => {
     const a = await enter();
     const d = yard.defences.get(a.id)!, at = d.plan.scavenge[0]!;

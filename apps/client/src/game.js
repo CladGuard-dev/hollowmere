@@ -1587,6 +1587,11 @@ function hearthFire(g,u,n,fit=0,lift=0){const kit=fireParts(),s=fit||1+.28*(Math
   for(let k=0;k<11;k++){const a=k*2.4,r=.04+(k%5)*.05;addM(g,kit.ember,kit.coal[k%3],Math.cos(a)*r*s,lift+.07+(k%3)*.015,Math.sin(a)*r*s).scale.y=.6}
   u.fl=[];u.flames=kit.flames.map(([mat,x,z,w,h])=>{const sp=new THREE.Sprite(mat);sp.center.set(.5,.06);sp.position.set(x*s,lift+.1,z*s);sp.scale.set(w*s,h*s,1);sp.raycast=()=>{};g.add(sp);return[sp,w*s,h*s,x*s]});
   u.rise=Array.from({length:4+2*Math.min(4,n)},()=>addM(g,kit.spark,kit.sparkPaint,0,0,0));u.anim=1;u.fire=1;u.big=s;u.lift=lift}
+/* the Bastion's braziers and fire towers burn with the same flames, green in the bowl that heals */
+let healFlame=null;
+function bastionFire(g,lift,size,green){hearthFire(g,g.userData,1,size,lift);animObjs.add(g);if(!green)return;
+  healFlame??=new THREE.SpriteMaterial({map:flameSkin([[8,60,14],[30,130,30],[90,200,60],[200,255,150]]),transparent:true,opacity:.85,depthWrite:false,toneMapped:false});
+  for(const f of g.userData.flames)f[0].material=healFlame}
 /* ---------- never lose sight of your own character ----------
    Anything built from these materials that stands between the camera and the player, above knee
    height, is cut cleanly away around them (walls, roofs, tree crowns, stalls); a part-way screen
@@ -2039,7 +2044,7 @@ const vig=createLongNightUI({THREE,net:NET,stoneMap:stoneTex,view:document.getEl
   onEnter:()=>{closeDlg();closeCtx();sheet.classList.remove('open');P.act=null;pendingPick=null;gearKey='';updateGear();vigCam=[yaw,pitch,dist];const tall=innerHeight>innerWidth;yaw=tall?Math.PI/2:0;pitch=1.02;dist=tall?17:14},
   onLeave:()=>{P.act=null;P.path=[];gearKey='';updateGear();if(vigCam)[yaw,pitch,dist]=vigCam;vigCam=null;render()}});
 vigRef=vig;
-const bst=createBastionUI({THREE,scene,net:NET,view:document.getElementById('view'),stoneMap:stoneTex,height:(x,y)=>gh(x,y),light:(x,y,z)=>BUILD?.emitters.push([x,y,z,.5]),myId:()=>myId,foeFigure:sid=>srvMons.get(sid)?.r.g,
+const bst=createBastionUI({THREE,scene,net:NET,view:document.getElementById('view'),stoneMap:stoneTex,height:(x,y)=>gh(x,y),light:(x,y,z)=>BUILD?.emitters.push([x,y,z,.5]),cut:cutaway,fire:bastionFire,snuff:g=>animObjs.delete(g),me:()=>[P.x,P.y],myId:()=>myId,foeFigure:sid=>srvMons.get(sid)?.r.g,
   guard:()=>{const f=figure({tunic:0x4a2a72,legs:0x1c1a1e,skin:0xc89a80,helm:1,sword:1,shield:1,mailSleeve:1});settle(f);return f.g},
   onEnter:()=>{closeDlg();closeCtx();sheet.classList.remove('open');P.act=null;pendingPick=null;gearKey='';updateGear();SFX.wildIn()},onLeave:()=>{P.act=null;P.path=[];gearKey='';updateGear();render()}});
 bstRef=bst;

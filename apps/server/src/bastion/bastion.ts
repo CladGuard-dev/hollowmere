@@ -490,12 +490,29 @@ export class Bastion implements Minigame {
     else if (gate) Object.assign(wall!, { hp: def!.hp!, max: def!.hp!, iron: what === 'ironwall' });
     else {
       d.pads[i] = { kind: what, wait: 0 };
+      this.clearOf(d, d.plan.pads[i]!);
       if (what === 'post') {
         const at = d.plan.pads[i]!;
         for (const dx of [-1, 1]) d.guards.push({ id: this.nextMob++, x: at.x + dx, y: at.y, hp: BASTION_GUARD_HP, wait: 0, pad: i });
       }
     }
     this.all(d, `${f.p.name} ${what === 'repair' ? 'mends a wall' : `raises ${def!.name === 'Iron Wall' ? 'an' : 'a'} ${def!.name}`}.`, 'good');
+  }
+
+  /** Nobody is left standing inside what has just gone up: they step to the square beside it, towards the Core. */
+  private clearOf(d: Defence, at: Point) {
+    const world = this.engine.world, built = d.plan.pads.filter((_, i) => d.pads[i]);
+    const beside = [[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]
+      .map(([dx, dy]) => ({ x: at.x + dx!, y: at.y + dy! }))
+      .filter((s) => world.passable(s.x, s.y) && !built.some((b) => b.x === s.x && b.y === s.y))
+      .sort((a, b) => far(a, d.plan.core) - far(b, d.plan.core));
+    if (!beside.length) return;
+    let n = 0;
+    for (const f of d.defenders.values()) {
+      if (f.p.x !== at.x || f.p.y !== at.y) continue;
+      const to = beside[n++ % beside.length]!;
+      this.engine.teleport(f.id, to.x, to.y);
+    }
   }
 
   private scavenge(d: Defence, f: Defender) {

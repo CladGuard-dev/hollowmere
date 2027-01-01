@@ -34,7 +34,7 @@ body.bastion #mini,body.bastion #compass,body.bastion #chat{z-index:3}
 #bst-note{position:absolute;left:0;right:0;top:34%;z-index:3;padding:8px 12px;text-align:center;pointer-events:none;display:none;background:linear-gradient(90deg,#0000,#140a06ee 16%,#140a06ee 84%,#0000);font:700 17px/1.3 Cinzel,serif;color:#ffb08a;text-shadow:0 2px 3px #000}
 `;
 
-export function createBastionUI({ THREE, scene, net, view, stoneMap, height, light, myId, foeFigure, guard, onEnter, onLeave }) {
+export function createBastionUI({ THREE, scene, net, view, stoneMap, height, light, myId, foeFigure, guard, cut, fire, snuff, me, onEnter, onLeave }) {
   const make = (parent, tag, id, cls = '') => {
     const el = document.createElement(tag);
     if (id) el.id = id;
@@ -57,6 +57,8 @@ export function createBastionUI({ THREE, scene, net, view, stoneMap, height, lig
   const solid = (c, rough = 0.92, metal = 0) => new THREE.MeshStandardMaterial({ color: new THREE.Color(c).convertSRGBToLinear(), roughness: rough, metalness: metal });
   const rock = (c) => Object.assign(solid(c, 0.97), { map: stoneMap, flatShading: true });
   const M = { stone: rock('#57534d'), dk: rock('#34322f'), oak: solid('#5e4022', 0.85), iron: solid('#26262a', 0.45, 0.7), burnt: solid('#2c2018', 0.95) };
+  /* the game's own cut-away: a tower or wall between the camera and you opens around you */
+  Object.values(M).forEach(cut);
   const part = (g, geo, mat, x = 0, y = 0, z = 0) => {
     const m = new THREE.Mesh(geo, mat);
     m.position.set(x, y, z);
@@ -66,10 +68,10 @@ export function createBastionUI({ THREE, scene, net, view, stoneMap, height, lig
   };
   const Box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 
-  let cut = null;
+  let runes = null;
   /** Dark rock whose cracks and runes alone give off light. */
   function wyrdstone() {
-    if (cut) return cut;
+    if (runes) return runes;
     const c = document.createElement('canvas');
     c.width = 384;
     c.height = 128;
@@ -98,8 +100,8 @@ export function createBastionUI({ THREE, scene, net, view, stoneMap, height, lig
       g.lineTo(x, y + 20);
       g.stroke();
     }
-    cut = Object.assign(rock('#2b2532'), { emissive: new THREE.Color('#ffffff'), emissiveMap: new THREE.CanvasTexture(c), emissiveIntensity: 0.65 });
-    return cut;
+    runes = cut(Object.assign(rock('#2b2532'), { emissive: new THREE.Color('#ffffff'), emissiveMap: new THREE.CanvasTexture(c), emissiveIntensity: 0.65 }));
+    return runes;
   }
 
   /** What an older siege left behind: a wheel, beams, a thrown arm, or a heap with spears in it. */
@@ -136,7 +138,6 @@ export function createBastionUI({ THREE, scene, net, view, stoneMap, height, lig
     tex.anisotropy = 4;
     return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.96 });
   }
-  const flameMat = () => new THREE.MeshBasicMaterial({ color: new THREE.Color('#e0520a'), toneMapped: false });
 
   /** Worn flagstones laid over the whole yard: broken, stained, and no two alike. */
   function paving() {
@@ -221,7 +222,7 @@ export function createBastionUI({ THREE, scene, net, view, stoneMap, height, lig
     } else if (o.k === 'brazier') {
       part(g, new THREE.CylinderGeometry(0.32, 0.16, 0.3, 10), M.iron, 0, 0.62, 0);
       part(g, new THREE.CylinderGeometry(0.07, 0.12, 0.5, 8), M.iron, 0, 0.25, 0);
-      part(g, new THREE.ConeGeometry(0.2, 0.44, 7), flameMat(), 0, 0.98, 0);
+      fire(g, 0.72, 0.62);
       light(x + 0.5, 1.4, y + 0.5);
     }
   }
@@ -246,7 +247,7 @@ export function createBastionUI({ THREE, scene, net, view, stoneMap, height, lig
   }
 
   const mesh = (g) => (g.traverse((o) => (o.raycast = () => {})), scene.add(g), g);
-  const unmake = (g) => g && scene.remove(g);
+  const unmake = (g) => g && (snuff(g), scene.remove(g));
 
   /** A wall across a gate: sharpened stakes, or iron plate once it has been bettered. */
   function gateWall(i, iron) {
@@ -279,12 +280,12 @@ export function createBastionUI({ THREE, scene, net, view, stoneMap, height, lig
       part(g, new THREE.CylinderGeometry(0.34, 0.46, 1.5, 7), kind === 'storm' ? M.dk : M.stone, 0, 0.75, 0);
       part(g, new THREE.CylinderGeometry(0.46, 0.4, 0.18, 7), M.iron, 0, 1.58, 0);
       for (let k = 0; k < 4; k++) part(g, Box(0.08, 0.4, 0.08), M.iron, Math.cos((k * Math.PI) / 2) * 0.34, 1.86, Math.sin((k * Math.PI) / 2) * 0.34);
-      const head = kind === 'fire' ? new THREE.ConeGeometry(0.22, 0.52, 7) : kind === 'frost' ? new THREE.OctahedronGeometry(0.28, 0) : new THREE.IcosahedronGeometry(0.22, 0);
-      part(g, head, glow(GLOW[kind]), 0, 1.98, 0).castShadow = false;
+      if (kind === 'fire') fire(g, 1.62, 0.72);
+      else part(g, kind === 'frost' ? new THREE.OctahedronGeometry(0.28, 0) : new THREE.IcosahedronGeometry(0.22, 0), glow(GLOW[kind]), 0, 1.98, 0).castShadow = false;
     } else if (kind === 'brazier') {
       part(g, new THREE.CylinderGeometry(0.5, 0.26, 0.42, 10), M.iron, 0, 0.62, 0);
       part(g, new THREE.CylinderGeometry(0.1, 0.24, 0.44, 8), M.dk, 0, 0.22, 0);
-      part(g, new THREE.ConeGeometry(0.32, 0.72, 8), glow('#7cc05a'), 0, 1.16, 0).castShadow = false;
+      fire(g, 0.78, 0.85, true);
     } else {
       part(g, new THREE.CylinderGeometry(0.05, 0.06, 1.9, 6), M.oak, 0, 0.95, 0);
       part(g, Box(0.6, 0.72, 0.04), solid('#4a2a72'), 0.32, 1.45, 0);
@@ -402,11 +403,17 @@ export function createBastionUI({ THREE, scene, net, view, stoneMap, height, lig
     thing,
     /** One of each material the yard is made of, so that its shaders are built behind the loading screen (warm.js). */
     samples() {
-      return [...Object.values(M), wyrdstone(), pavingMat(document.createElement('canvas')), flameMat(), glow(GLOW.frost), solid('#4a2a72')].map((m) => new THREE.Mesh(Box(0.01, 0.01, 0.01), m));
+      return [...Object.values(M), wyrdstone(), pavingMat(document.createElement('canvas')), glow(GLOW.frost), solid('#4a2a72')].map((m) => new THREE.Mesh(Box(0.01, 0.01, 0.01), m));
     },
     /** Guards walk to where the server has them; tower shots fly. */
     frame(now, dt) {
       if (!state) return;
+      /* a tower has no wall of its own to walk round: stand in its square and it sinks out of your way */
+      const [px, py] = me();
+      works.forEach((w, i) => {
+        const at = w && planBastion(yard).pads[i];
+        if (w) w.g.scale.y = at.x === px && at.y === py ? 0.16 : 1;
+      });
       for (const v of guards.values()) {
         const dx = v.tx - v.x, dz = v.tz - v.z, far = Math.hypot(dx, dz);
         if (far > 0.02) {
