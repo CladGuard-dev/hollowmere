@@ -120,8 +120,13 @@ try {
   await tap('#bst-bar [data-bst="horn"]');
   await until(() => globalThis.HOLLOWMERE_DEBUG.bastion().left > 0, 'war horn: wave 1');
   await sleep(2500);
-  await p.keyboard.press('z');
-  await until(() => globalThis.HOLLOWMERE_DEBUG.warband().target, 'Z: they are set on a foe');
+  /* an order given before a foe is in reach does nothing, so give it again until one is */
+  let set = false;
+  for (let i = 0; i < 30 && !set; i++) {
+    await p.keyboard.press('z');
+    set = await p.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.warband().target, null, { polling: 100, timeout: 3000 }).then(() => true, () => false);
+  }
+  check(set, 'Z: they are set on a foe');
   /* a foe can fall before it is looked at: keep setting them on the next */
   let ringed = false;
   for (let i = 0; i < 30 && !ringed; i++) {
@@ -168,7 +173,7 @@ try {
   await sleep(5000);
   check(!(await bst()) && !(await p.isVisible('#wb-pips')), 'arena and warband gone from the screen');
   const after = await p.evaluate(() => globalThis.HOLLOWMERE_DEBUG.pos());
-  check(Math.hypot(after[0] - where[0], after[1] - where[1]) < 3, 'back where they started');
+  check(Math.hypot(after[0] - where[0], after[1] - where[1]) < 3, `back where they started (${where} then ${after})`);
   /* the Castellan's pay is the one thing that may be new */
   const own = (t) => t.split('\n').filter((l) => !l.includes('|coins|')).join('\n');
   check(own(bag()) === own(before), 'carrying the same things, and the pay');
