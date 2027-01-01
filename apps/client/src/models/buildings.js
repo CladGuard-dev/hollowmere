@@ -584,6 +584,58 @@ export function architecture(env) {
     return { still: L.group(), upper: U.group(), roof: R.group(), cap: C.group() };
   }
 
+  /* ---------- what is built on to a house: a wing under its own roof, a boarded shed, an open lean-to ---------- */
+  function annex(ch, hi, inf, house, [x0, y0, x1, y1], type, gy) {
+    const L = layer(ch.ox, ch.oz, gy);
+    /* local frame: +z away from the house, x along its wall, the origin on the wall's face */
+    const nx = x0 > house[2] ? 1 : x1 < house[0] ? -1 : 0, ny = nx ? 0 : y0 > house[3] ? 1 : -1;
+    const ox = nx > 0 ? x0 : nx < 0 ? x1 + 1 : (x0 + x1 + 1) / 2, oz = ny > 0 ? y0 : ny < 0 ? y1 + 1 : (y0 + y1 + 1) / 2;
+    const w = nx ? y1 - y0 + 1 : x1 - x0 + 1, d = nx ? x1 - x0 + 1 : y1 - y0 + 1, r = (k) => hash(x0, y0, 970 + k);
+    const thatch = pick(THATCH, r(1)), board = [0x5b442f, 0x4d3a29, 0x665037], stone = pick(FIELD, r(2));
+    /* one slope, falling from the house to the outer edge */
+    const slope = (high, low, over) => {
+      const n = Math.max(3, Math.round(w / 0.36)), step = (w + over * 2) / n;
+      for (let k = 0; k < n; k++) {
+        const a = -w / 2 - over + k * step, b = a + step - 0.012, z = d + over + (hash(k, hi, 971) - 0.5) * 0.16, lift = (k % 2) * 0.025;
+        L.shingle.quad([a, low + lift, z], [b, low + lift, z], [b, high + lift, -0.04], [a, high + lift, -0.04], shadeHex(0x6b5442, 0.8 + hash(k, hi, 972) * 0.4));
+      }
+      for (const x of [-w / 2 + 0.08, w / 2 - 0.08]) L.plain.beam([x, high - 0.06, 0], [x, low - 0.06, d + over * 0.7], 0.1, BEAM);
+    };
+    L.at(ox, gy, oz, Math.atan2(nx, ny), () => {
+      if (type === 'wing') {
+        const h = 1.45, half = w / 2;
+        slab(L.stone, -half + 0.06, half - 0.06, 0, 0.5, 0, d - 0.06, stone, { grime: 0.25 });
+        slab(L.plain, -half + 0.1, half - 0.1, 0.5, h, 0, d - 0.1, pick(DAUB, r(3)), { grime: 0.18, noTop: true });
+        for (const x of [-half + 0.14, half - 0.14]) for (const z of [0.1, d - 0.14]) L.plain.box(x, h / 2, z, 0.18, h, 0.18, BEAM);
+        L.plain.box(0, h, d - 0.1, w - 0.1, 0.14, 0.14, BEAM);
+        L.plain.box(0, 0.98, d - 0.07, 0.52, 0.5, 0.05, BEAM); L.win.box(0, 0.98, d - 0.04, 0.4, 0.38, 0.03, 0xffffff); L.plain.box(0, 0.98, d - 0.015, 0.035, 0.38, 0.02, BEAM);
+        /* its own ridge runs out from the house */
+        L.at(0, 0, d / 2, Math.PI / 2, () => pitched(L.thatch, d + 0.34, half, h, half * 0.62 + 0.15, { colour: thatch, seed: hi * 13 + 9, lift: 0.075, sag: 0.05, courses: 3, over: 0.24, ragged: true, moss: 0.1 }));
+        /* the gable end under it */
+        L.plain.face([[-half + 0.1, h, d - 0.1], [half - 0.1, h, d - 0.1], [0, h + half * 0.62, d - 0.1]], shadeHex(pick(DAUB, r(3)), 0.86));
+      } else if (type === 'shed') {
+        const high = 1.62, low = 1.18;
+        for (let k = 0, n = Math.round(w / 0.25); k < n; k++) L.plain.box(-w / 2 + 0.1 + (k + 0.5) * (w - 0.2) / n, low / 2, d - 0.14, (w - 0.2) / n - 0.015, low, 0.08, board[k % 3], { grime: 0.3 });
+        for (const x of [-w / 2 + 0.14, w / 2 - 0.14]) slab(L.plain, x - 0.05, x + 0.05, 0, low + 0.08, 0, d - 0.14, board[1], { grime: 0.3 });
+        L.plain.box(0.1, 0.46, d - 0.09, 0.56, 0.92, 0.05, BEAM); L.plain.box(0.28, 0.5, d - 0.055, 0.06, 0.14, 0.03, IRON);
+        slope(high, low + 0.04, 0.12);
+      } else {
+        const high = 1.7, low = 1.22;
+        for (const x of [-w / 2 + 0.14, 0, w / 2 - 0.14]) { L.plain.box(x, low / 2, d - 0.14, 0.13, low, 0.13, BEAM2, { grime: 0.3 }); L.stone.box(x, 0.07, d - 0.14, 0.24, 0.14, 0.24, 0x6a645c); }
+        L.plain.box(0, low - 0.04, d - 0.14, w, 0.12, 0.12, BEAM);
+        /* cut wood stacked under one half, casks under the other */
+        for (let row = 0; row < 4; row++) for (let k = 0; k < Math.floor((w / 2) / 0.19) - (row > 1 ? 1 : 0); k++) {
+          const x = -w / 2 + 0.24 + k * 0.19 + (row % 2) * 0.09, y = 0.1 + row * 0.165;
+          L.plain.box(x, y, d * 0.45, 0.17, 0.155, d * 0.62, 0x4c3524, { rz: hash(k, row, 973) - 0.5 });
+          L.plain.box(x, y, d * 0.76 + 0.006, 0.11, 0.1, 0.01, 0xa68a5e, { rz: hash(k, row, 973) - 0.5 });
+        }
+        for (const [x, z] of [[w * 0.2, 0.3], [w * 0.36, 0.52]]) barrel(L.plain, x, z, 0.62, 0.2);
+        slope(high, low + 0.03, 0.14);
+      }
+    });
+    return L.group();
+  }
+
   /* ---------- city walls ---------- */
   function cityWall(x, y, by, P) {
     const { stone, plain, shingle } = P, hz = tl(x - 1, y) === 12 || tl(x + 1, y) === 12, vt = tl(x, y - 1) === 12 || tl(x, y + 1) === 12;
@@ -717,5 +769,5 @@ export function architecture(env) {
     return P.group();
   }
 
-  return { info, house, facing, cityWall, gatehouse, exchange, arch, monument, barrel };
+  return { info, house, annex, facing, cityWall, gatehouse, exchange, arch, monument, barrel };
 }

@@ -147,6 +147,14 @@ SCENES.street = { at: AT('Hollowmere', 0, 1), hour: 10, yaw: 1.5708, pitch: 0.2,
 SCENES.townstreet = { at: AT('Duskwater', -5, 0), hour: 11, yaw: 1.5708, pitch: 0.2, dist: 8 };
 SCENES.towndusk = { at: S('Duskwater'), hour: 18.7, yaw: 2.4, pitch: 0.4, dist: 14 };
 SCENES.gate = { at: AT('Varnholt', 0, 22), hour: 15, yaw: 0.25, pitch: 0.55, dist: 18 };
+// village layout pictures: the play camera in the square, along the street and at the edge, and one from high above
+const HM = (dx, dy) => `(h)=>({x:h.start.x+(${dx}),y:h.start.y+(${dy})})`;
+Object.assign(SCENES, {
+  town_square: { at: HM(0, 4), hour: 13, yaw: 0.55, pitch: 0.6, dist: 10.5 },
+  town_street: { at: HM(-9, 0), hour: 13, yaw: 0.55, pitch: 0.6, dist: 10.5 },
+  town_north: { at: HM(1, -8), hour: 13, yaw: 0.0, pitch: 0.6, dist: 10.5 },
+  town_above: { at: HM(0, 3), hour: 12, yaw: 0, pitch: 1.5, dist: 58 },
+});
 SCENES.exchange = { at: AT('Varnholt', 0, 7), hour: 16, yaw: 0.3, pitch: 0.42, dist: 14 };
 // Palehythe, the island off the south-west coast: its town, the Scraping House, the Tallow Shore and the three bosses
 const PALE = (x, y) => `(h)=>({x:${56 + x},y:${1696 + y}})`;
@@ -203,7 +211,7 @@ let failed = false;
 try {
   for (let i = 0; i < 100; i++) { try { if ((await fetch(`http://localhost:${PORT}/play.html`)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 200)); }
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox', '--ignore-gpu-blocklist'] });
-  const page = await browser.newPage({ viewport, ignoreHTTPSErrors: true });
+  const page = await browser.newPage({ viewport, ignoreHTTPSErrors: true, deviceScaleFactor: Number(process.env.DSF ?? 1) });
   page.setDefaultTimeout(240_000);
   page.on('console', (m) => { if (m.text().startsWith('draws ')) console.log(m.text()); });
   page.on('pageerror', (e) => { failed = true; console.error('PAGE ERROR', e.message, (e.stack ?? '').split('\n')[1]); });

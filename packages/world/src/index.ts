@@ -6,6 +6,7 @@ import { CELLAR_RATS, dcos, dsin, REGION, type GeneratedWorld, type Settlement }
 export * from './generate.js';
 export * from './codec.js';
 export * from './hall.js';
+export * from './hollowmere.js';
 export * from './courtyard.js';
 export * from './sovereign.js';
 export * from './reach.js';
@@ -94,7 +95,11 @@ export class World {
   /** The settlement this tile lies within, if any. */
   settlementAt(x: number, y: number): Settlement | undefined {
     const near = this.settCells.get(Math.floor(y / SETT_CELL) * 4096 + Math.floor(x / SETT_CELL));
-    return near?.find((s) => (s.x - x) ** 2 + (s.y - y) ** 2 <= s.r * s.r);
+    const found = near?.find((s) => (s.x - x) ** 2 + (s.y - y) ** 2 <= s.r * s.r);
+    if (found) return found;
+    // the first village was opened out, and its outer houses stand a little past the circle: they are still in it
+    const home = this.data.settlements[0]!;
+    return this.data.houses.some(([x0, y0, x1, y1, , kind]) => kind !== 'hall' && x >= x0 && x <= x1 && y >= y0 && y <= y1 && Math.max(Math.abs(x0 - home.x), Math.abs(y0 - home.y)) <= 24) ? home : undefined;
   }
   inBounds(x: number, y: number) {
     return x >= 0 && y >= 0 && x < this.W && y < this.H;

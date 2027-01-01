@@ -311,10 +311,10 @@ const COUNTRY = [
 /* the one centrepiece a cluster is built round */
 const CENTRE = { thorns: 'thorn', grave: 'skull', carcass: 'cage', banner: 'banner', sink: 'sink', deadfall: 'log', rot: 'log', black: 'shards', mire: 'puddle' };
 
-export function makeWilds({ tl, objAt, hW, vn, country, deepwildY, homely, burn = () => 0 }) {
+export function makeWilds({ tl, objAt, hW, vn, country, deepwildY, homely, tended = () => false, burn = () => 0 }) {
   const out = makeOutcrops();
   const pick = (list, x, y, s) => list[(rnd(x, y, s) * list.length) | 0];
-  const put = (b, name, x, z, seed, sc = 1, lift = 0, turn = rnd((x * 97) | 0, (z * 89) | 0, seed) * TAU) => b.stamp(pick(P[name], (x * 31) | 0, (z * 31) | 0, seed), x, hW(x, z) + lift, z, turn, sc);
+  const put = (b, name, x, z, seed, sc = 1, lift = 0, turn = rnd((x * 97) | 0, (z * 89) | 0, seed) * TAU) => b.stamp(pick(P[name === 'bramble' && tended(x, z) ? 'bush' : name], (x * 31) | 0, (z * 31) | 0, seed), x, hW(x, z) + lift, z, turn, sc);
   const deepness = (y) => (y < deepwildY ? Math.min(1, (deepwildY - y) / deepwildY) : -1);
   const open = (t) => t === 0 || t === 6 || t === 8;
   const way = (t) => t === 2 || t === 10 || t === 11 || t === 7;
@@ -357,7 +357,7 @@ export function makeWilds({ tl, objAt, hW, vn, country, deepwildY, homely, burn 
       if (q > 0.987 && q <= 0.99) return put(low, 'shrine', cx, cz, 444, 1, 0, turn), true;
     }
     // tumbled field walls two paces off the road, near places where people live
-    if (homely(x, y)) {
+    if (homely(x, y) && !tended(x, y)) {
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         if (tl(x + 2 * dx, y + 2 * dy) !== 10 || way(tl(x + dx, y + dy))) continue;
         const stretch = rnd((x + (dx ? 0 : 1)) >> 3, (y + (dy ? 0 : 1)) >> 3, 445);
