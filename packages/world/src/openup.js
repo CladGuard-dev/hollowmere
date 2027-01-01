@@ -173,11 +173,12 @@ export function openSettlements({ W, H, tiles, obj, settlements, houses, annexes
       }
     });
 
-    /* half the crates and barrels were only clutter */
-    let spare = 0;
+    /* half the crates, barrels and benches were only clutter */
+    let spare = 0, seat = 0;
     for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) {
       const o = obj[id(x, y)];
       if (o && (o.t === 'crates' || o.t === 'barrels') && spare++ % 2) obj[id(x, y)] = null;
+      if (o?.t === 'bench' && seat++ % 2) obj[id(x, y)] = null;
     }
 
     /* nothing is left standing in a new street, and goods are stacked against a wall */
