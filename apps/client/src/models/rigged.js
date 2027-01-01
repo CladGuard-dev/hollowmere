@@ -80,6 +80,18 @@ export function load(wanted) {
   return p;
 }
 
+/** A small beast's body, for building its shaders ahead of time (warm.js). Null if the file is slow or will not
+ * come: loading never waits long for it. Throw the meshes away with `done()`. */
+export async function sample(kind, wait = 2500) {
+  const gltf = await Promise.race([load(kind).catch(() => null), new Promise((r) => setTimeout(r, wait, null))]);
+  if (!gltf) return null;
+  const body = THREE.SkeletonUtils.clone(gltf.scene), meshes = [], skins = [];
+  body.traverse((o) => { if (o.isSkinnedMesh) { meshes.push(o); skins.push(o.skeleton); } });
+  if (!meshes.length) return null;
+  const still = new THREE.Mesh(meshes[0].geometry, meshes[0].material);
+  return { objects: [body, still], done: () => skins.forEach((s) => s.dispose()) };
+}
+
 const ONCE = { attack: true, attack2: true, hurt: true, die: true };
 
 /** One monster's bones and clips. */

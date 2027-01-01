@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+import { eq, sql, type Placeholder } from 'drizzle-orm';
 import type { Db, Tx } from '../db/client.js';
 import { characterAchievements, characterCounters } from '../db/schema.js';
 
@@ -8,6 +8,12 @@ import { characterAchievements, characterCounters } from '../db/schema.js';
  * and survive relogs instead of living in the client's local save.
  */
 export function createProgressService(db: Db) {
+  const upsertCounter = (on: Pick<Db, 'insert'>, characterId: number | Placeholder, key: string | Placeholder, value: number | Placeholder, n: number | Placeholder) =>
+    on.insert(characterCounters).values({ characterId, key, value })
+      .onConflictDoUpdate({ target: [characterCounters.characterId, characterCounters.key], set: { value: sql`least(${characterCounters.value} + ${n}, 2000000000)` } })
+      .returning({ value: characterCounters.value });
+  // Built once and reused: kills, logs and catches all count through here.
+  let counterQuery: { execute(values: Record<string, unknown>): Promise<{ value: number }[]> } | undefined;
   return {
     async loadCounters(characterId: number): Promise<Map<string, number>> {
       const rows = await db.select().from(characterCounters).where(eq(characterCounters.characterId, characterId));
@@ -16,9 +22,11 @@ export function createProgressService(db: Db) {
     /** Adds `n` to a counter and returns the new total. */
     async addCounter(characterId: number, key: string, n: number, tx?: Tx): Promise<number> {
       // Spending (n below 0) must not offer the database a negative row first: it refuses one before it ever adds up.
-      const [row] = await (tx ?? db).insert(characterCounters).values({ characterId, key, value: Math.max(0, n) })
-        .onConflictDoUpdate({ target: [characterCounters.characterId, characterCounters.key], set: { value: sql`least(${characterCounters.value} + ${n}, 2000000000)` } })
-        .returning({ value: characterCounters.value });
+      const value = Math.max(0, n);
+      const [row] = tx
+        ? await upsertCounter(tx, characterId, key, value, n)
+        : await (counterQuery ??= upsertCounter(db, sql.placeholder('characterId'), sql.placeholder('key'), sql.placeholder('value'), sql.placeholder('n')).prepare('add_counter'))
+          .execute({ characterId, key, value, n });
       return row?.value ?? n;
     },
     async loadAchievements(characterId: number): Promise<Set<string>> {

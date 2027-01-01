@@ -24,6 +24,7 @@ const MINIGAMES = { // by the key of the person who runs each one
   crane: { key: 'gallows', name: 'Gallows Run', short: 'a timed mount race', about: 'Hob Crane starts riders on a timed race over a black moor, with a weekly board. Your own things are never at risk.' },
   hesk: { key: 'convoy', name: 'Black Convoy', short: 'see a wagon through the night', about: 'Wagonmaster Hesk needs a crew to bring a wagon through the night road. Your own things are never at risk.' },
   ulla: { key: 'forge', name: 'The Forge War', short: 'a race to build a siege engine', about: 'Forgemaster Ulla musters two yards to build a siege engine and break the other gate. Your own things are never at risk.' },
+  brannoc: { key: 'bastion', name: 'The Bastion', short: 'hold a yard with a warband', about: 'Castellan Brannoc lends arms and three beasts to hold the Wyrdstone Core. An early version: nothing is paid out yet. Your own things are never at risk.' },
   bones: { key: 'liarsbones', name: 'Liar’s Bones', short: 'a bluffing dice game', about: 'A dice game of bluff at the table in the inn run by Hesta. Your own things are never at risk.' },
 };
 const world = new World(data);
