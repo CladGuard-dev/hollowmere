@@ -114,7 +114,7 @@ export function createLiarsBonesUI({ THREE, net, view, esc, streamer, onOpen, sf
   veil.setAttribute('aria-modal', 'true');
   veil.setAttribute('aria-label', "Liar's Bones");
   const room = make(veil, 'div', 'lb-room');
-  const chip = make(view, 'button', 'lb-chip', 'cru-btn on');
+  const chip = make(view, 'button', 'lb-chip', 'cru-btn');
 
   let s = null;                 // the last 'bones' packet
   let page = 'table';           // or 'rules' | 'prizes' | 'leave'

@@ -5,7 +5,7 @@ import{makeFollower,routeOn}from'./motion.js';
 import{makeController}from'./input/controller.js';import{route}from'./guide-path.js';import{SPECIES_BY_ID}from'@hollowmere/game-data';
 import{AIM,DOOR_AIM,nearestOnScreen,reachAt}from'./tap-assist.js';
 import{GRACE,TRAIL_MS,outline,figureAt}from'./body-aim.js';
-import { LIGHTS, courtyardOf, inCourtyard, World, deepwildLevel, WORLD_W, WORLD_H, WORLD_VERSION, fairLayout, pvpSites } from '@hollowmere/world';
+import { LIGHTS, courtyardOf, inCourtyard, World, deepwildLevel, WORLD_W, WORLD_H, WORLD_VERSION, fairLayout, pvpSites, HOLLOWMERE_ANNEXES, HOLLOWMERE_HEIGHTS } from '@hollowmere/world';
 import { raiseSovereign, SOVEREIGN_NAME, PALEHYTHE, PALEHYTHE_NAME, inPalehythe } from '@hollowmere/world';
 import { sovereignModels } from './models/sovereign.js';
 import { showFinale } from './finale-ui.js';
@@ -1680,7 +1680,9 @@ function buildGrass(ch){const x0=ch.ox,z0=ch.oz,list=tufts({tl,objAt:objOn,vn},g
   list.forEach(([px,pz,sx,sy,turn,r,g,b],n)=>{_e.set(0,turn,0);_q.setFromEuler(_e);_m.compose(_v.set(px-x0,hW(px,pz)-.02,pz-z0),_q,_s.set(sx,sy,sx));im.setMatrixAt(n,_m);im.setColorAt(n,c.setRGB(r,g,b))});
   im.receiveShadow=true;ch.grass=im;place(ch,im)}
 const homely=(x,y)=>SETT.some(s=>Math.abs(s.x-x)<s.r+22&&Math.abs(s.y-y)<s.r+22);
-const wilds=makeWilds({burn,tl,objAt:objOn,hW,vn,country:ground.country,deepwildY:WG.deepwildY,homely});
+/* the opened-out village is kept: no tumbled walls or brambles inside it */
+const tended=(x,y)=>Math.abs(x-START.x)<=30&&Math.abs(y-START.y)<=28;
+const wilds=makeWilds({tended,burn,tl,objAt:objOn,hW,vn,country:ground.country,deepwildY:WG.deepwildY,homely});
 /* a chunk's clutter is written once and never read again, so only the GPU keeps it */
 const PSPH=new THREE.Sphere(LSPH.center.clone().divideScalar(PACK),LSPH.radius/PACK);
 function natMesh(ch,b,cast){const g=b.packed(THREE,ch.ox,ch.oz);for(const k in g.attributes)g.attributes[k].onUpload(function(){this.array=null});
@@ -1706,7 +1708,7 @@ function*buildScenery(ch){const x0=ch.ox,z0=ch.oz,x1=Math.min(W,x0+CH),z1=Math.m
   const town=SETT.find(s=>s.x>x0-s.r-4&&s.x<x1+s.r+3&&s.y>z0-s.r-4&&s.y<z1+s.r+3);
   for(let y=z0;y<z1;y++){if(y>z0&&!((y-z0)&3))yield;for(let x=x0;x<x1;x++){const t=tl(x,y),h=hash(x,y,13),gy=hW(x+.5,y+.5);
     if(t===5){ /* house walls are built with their house; this is only a stray wall tile */
-      if(!houseAt.has(id(x,y)))st.push([Bx(1,.98,1),0x948d84,x+.5,.49,y+.5,1,1,1,0,0,0,.1])}
+      if(!houseAt.has(id(x,y))&&!annexAt.has(id(x,y)))st.push([Bx(1,.98,1),0x948d84,x+.5,.49,y+.5,1,1,1,0,0,0,.1])}
     else if(t===4){}
     else if(t===12&&inCourtyard(COURTYARD,x,y))courtWall(st,x,y,gy);
     else if(t>=13){if(t===14)sanctArt.wall(st,Bx,x,y)} /* the Sanctum's own stone (sanctum.js) */
@@ -1727,7 +1729,9 @@ function*buildScenery(ch){const x0=ch.ox,z0=ch.oz,x1=Math.min(W,x0+CH),z1=Math.m
     for(const sd of[-1,1]){const hx=door[0]+nx*2+wx*sd,hy=door[1]+ny*2+wz*sd;
       if(hx<x0||hx>=x1||hy<z0||hy>=z1||tl(hx,hy)!==0||obj[id(hx,hy)]||hash(hx,hy,131)<.35)continue;
       const gy2=hW(hx+.5,hy+.5),ry2=wx?0:Math.PI/2;
-      vg.push([Bx(.96,.5,.42),0x2f4623,hx+.5,gy2+.25,hy+.5,1,1,1,ry2,0,0,.06]);
+      /* the opened-out village has round bushes there instead of a clipped block */
+      if(tended(hx,hy))vg.push([disp(Ic(.3,1),1.6,.12,hy),0x2f4623,hx+.5,gy2+.22,hy+.5,1.2,.85,1,hash(hy,hx,5)*3,0,0,.12]);
+      else vg.push([Bx(.96,.5,.42),0x2f4623,hx+.5,gy2+.25,hy+.5,1,1,1,ry2,0,0,.06]);
       vg.push([disp(Ic(.3,0),1.8,.15,hx),0x3d5a26,hx+.5,gy2+.56,hy+.5,1,.55,1.05,hash(hx,hy,3)*3,0,0,.12]);
       vg.push([disp(Ic(.23,0),1.8,.15,hy+9),0x446231,hx+.5+wx*.17,gy2+.5,hy+.5+wz*.17,1,.5,1,hash(hy,hx,3)*3,0,0,.12]);
       if(hash(hx,hy,137)>.6)for(let k=0;k<4;k++)vg.push([Sp(.026,5,4),0xb03040,hx+.5+(hash(hx,hy,k+141)-.5)*.7,gy2+.55+hash(k,hy,hx)*.12,hy+.5+(hash(hy,hx,k+141)-.5)*.3])}}
@@ -1767,6 +1771,13 @@ function finaleFrame(now,dt){
   yaw+=dt*.12}
 const nearestSett=(x,y)=>SETT.reduce((a,b)=>Math.hypot(b.x-x,b.y-y)<Math.hypot(a.x-x,a.y-y)?b:a,SETT[0]);
 const houseInfo=HOUSES.map(([x0,y0,x1,y1,c,kind])=>{const s=nearestSett((x0+x1)/2,(y0+y1)/2);return Object.assign(arch.info([x0,y0,x1,y1],s.type),{kind,settle:s.name})});
+/* the first village's roofs stand at their own heights, and some of its houses have sheds or wings built on */
+const annexOf=new Map(),annexAt=new Set();
+{const own=houseInfo.map((h,i)=>i).filter(i=>houseInfo[i].settle===START.name&&houseInfo[i].kind!=='hall');
+  own.forEach((hi,n)=>{if(HOLLOWMERE_HEIGHTS[n])houseInfo[hi].wallH=HOLLOWMERE_HEIGHTS[n]});
+  for(const[x0,y0,x1,y1,n,type]of HOLLOWMERE_ANNEXES){const rect=[START.x+x0,START.y+y0,START.x+x1,START.y+y1],hi=own[n];if(hi===undefined)continue;
+    (annexOf.get(hi)||annexOf.set(hi,[]).get(hi)).push({rect,type});
+    for(let y=rect[1];y<=rect[3];y++)for(let x=rect[0];x<=rect[2];x++)annexAt.add(id(x,y))}}
 /* the one house in each place that carries its landmark */
 const marked=new Set(Object.entries(LANDMARK).map(([name,[,kind]])=>houseInfo.findIndex(h=>h.settle===name&&h.kind===kind)));
 const houseAt=new Map();HOUSES.forEach(([x0,y0,x1,y1],hi)=>{for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)houseAt.set(id(x,y),hi)});
@@ -1809,6 +1820,7 @@ function buildHouse(ch,hi){const rect=HOUSES[hi],inf=houseInfo[hi],[x0,y0,x1,y1]
   const feast=inf.kind==='hall',built=feast?{...inf,feast:true,kind:'house',style:'town',wallH:2.7,thatch:false}:inf;
   const b=arch.house(ch,hi,built,rect,door,0,marked.has(hi));
   ch.bake.push(b.still);
+  for(const a of annexOf.get(hi)||[])ch.bake.push(arch.annex(ch,hi,inf,rect,a.rect,a.type,0));
   const glows=[],room=feast?hallArt.room(ch.ox,ch.oz,glows):rooms.room(ch.ox,ch.oz,rect,inf.kind,inf.style,door,inf.settle,.11,glows);
   ch.hearths.push(...glows);
   /* the Revel Hall's banners and sign: the low ones stay, the high ones lift with the upper walls */

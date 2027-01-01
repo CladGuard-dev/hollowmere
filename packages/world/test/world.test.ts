@@ -1,3 +1,4 @@
+import { HOLLOWMERE_ANNEXES } from '../src/hollowmere';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -424,5 +425,39 @@ describe('quest bosses', () => {
     for (const m of spawnMonsters(w).filter((s) => LAIRS.some((l) => l.kind === s.kind)))
       for (let dy = -8; dy <= 8; dy++) for (let dx = -8; dx <= 8; dx++)
         if (dx * dx + dy * dy <= 64) expect(['tree', 'deadtree'], `${m.kind} ${dx},${dy}`).not.toContain(w.object(m.x + dx, m.y + dy)?.t);
+  });
+});
+
+describe('Hollowmere, opened out', () => {
+  it('has its sheds and wings standing solid against a house', () => {
+    const w = generateWorld(), { x: sx, y: sy } = w.start;
+    const own = w.houses.filter(([x0, y0, , , , kind]) => kind !== 'hall' && Math.max(Math.abs(x0 - sx), Math.abs(y0 - sy)) <= 24);
+    for (const [x0, y0, x1, y1, n] of HOLLOWMERE_ANNEXES) {
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) expect(w.tiles[(sy + y) * w.W + sx + x]).toBe(5);
+      const [hx0, hy0, hx1, hy1] = own[n]!;
+      const touches = (sx + x1 + 1 === hx0 || sx + x0 - 1 === hx1) && sy + y0 >= hy0 && sy + y1 <= hy1
+        || (sy + y1 + 1 === hy0 || sy + y0 - 1 === hy1) && sx + x0 >= hx0 && sx + x1 <= hx1;
+      expect(touches, `annex ${x0},${y0} against house ${n}`).toBe(true);
+    }
+  });
+  const own = () => d.houses.filter((h) => h[5] !== 'hall' && Math.hypot(h[0] - d.start.x, h[1] - d.start.y) < 40);
+  it('keeps open ground between its buildings', () => {
+    const all = own();
+    expect(all).toHaveLength(8);
+    for (const a of all) for (const b of all) if (a !== b) {
+      const gap = Math.max(b[0] - a[2], a[0] - b[2], b[1] - a[3], a[1] - b[3]) - 1;
+      expect(gap, `${a[5]} to ${b[5]}`).toBeGreaterThanOrEqual(2);
+    }
+  });
+  it('shuts nobody into a pocket: every open tile in the village can be walked to', () => {
+    const shut: string[] = [];
+    for (let j = -20; j <= 20; j++) for (let i = -24; i <= 24; i++) {
+      const x = d.start.x + i, y = d.start.y + j;
+      if (w.passable(x, y) && !d.reach[y * d.W + x]) shut.push(`${i},${j}`);
+    }
+    expect(shut).toEqual([]);
+  });
+  it('counts every building as part of the village', () => {
+    for (const [x0, y0, x1, y1] of own()) expect(w.settlementAt(Math.round((x0 + x1) / 2), Math.round((y0 + y1) / 2))).toBe(d.start);
   });
 });
