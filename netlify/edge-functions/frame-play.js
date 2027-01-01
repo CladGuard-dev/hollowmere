@@ -12,8 +12,6 @@ export const CSP = `script-src 'self' 'unsafe-inline'; object-src 'none'; base-u
 export default async (_request, context) => {
   const page = await context.next();
   const headers = new Headers(page.headers);
-  // it can name only one site, or none: frame-ancestors is the control here
-  headers.delete('X-Frame-Options');
   headers.set('Content-Security-Policy', CSP);
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Referrer-Policy', 'same-origin');
