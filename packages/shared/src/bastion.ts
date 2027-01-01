@@ -11,6 +11,8 @@ export const BASTION_NPC = { key: 'brannoc', name: 'Castellan Brannoc', title: '
 export const BASTION_YARDS = 8;
 /** The longest a defence may last, so that nobody can sit on a yard. */
 export const BASTION_MAX_S = 600;
+/** How long a place is kept for a defender whose signal drops. */
+export const BASTION_SEAT_S = 120;
 export const BASTION_HP = 100;
 export const BASTION_CORE_HP = 300;
 /** Seconds to get ready, and between waves. The war horn cuts either short. */

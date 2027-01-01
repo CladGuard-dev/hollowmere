@@ -7,7 +7,7 @@
 import type { GameData } from '@hollowmere/game-data';
 import {
   BASTION_COMMAND, BASTION_CORE_HP, BASTION_EACH, BASTION_GIFT_MAX, BASTION_GIFTS, BASTION_GUARD_HP, BASTION_HEROIC_MAX_S, BASTION_HP, BASTION_LULL_S,
-  BASTION_MAX_PLAYERS, BASTION_MAX_S, BASTION_NPC, BASTION_PAY, BASTION_PREP_S, BASTION_REACH, BASTION_SQUAD, BASTION_START, BASTION_YARDS, BUILDABLES,
+  BASTION_MAX_PLAYERS, BASTION_MAX_S, BASTION_NPC, BASTION_PAY, BASTION_SEAT_S, BASTION_PREP_S, BASTION_REACH, BASTION_SQUAD, BASTION_START, BASTION_YARDS, BUILDABLES,
   TICK_MS, WARBAND, WARBAND_STANCES, WARBAND_UNITS, bastionReward, warbandSquad, type BastionGift, type BastionHow, type BuildableKind, type ClientPacket,
   type Materials, type ServerPacket,
 } from '@hollowmere/shared';
@@ -62,6 +62,8 @@ export const HEROIC_WAVES: readonly Wave[] = [
 ];
 /** The Siegebreaker walks with the last wave, and halfway through a heroic defence. */
 const BOSS_HP = 220;
+/** Ticks after they are seen again before they are taken back to their place. */
+const SETTLE = 3;
 const TOWERS: readonly BuildableKind[] = ['fire', 'frost', 'storm', 'brazier', 'post'];
 
 export interface Mob extends Point { id: number; kind: FoeKind; hp: number; max: number; wait: number; stride: number; on: number; crowded: number; slow: number; boss: boolean }
@@ -109,6 +111,8 @@ export interface Defence {
   /** Wreckage already picked over since the last wave. */
   searched: Set<number>;
   over: { how: BastionHow; at: number } | null;
+  /** Since when nobody has been in it: it stands still until one of them is back. */
+  idleFrom: number;
   /** The Siegebreaker fell. */
   slain: boolean;
   hits: [0 | 1, number, number, number][];
@@ -117,6 +121,9 @@ export interface Defence {
 }
 
 type Order = Extract<ClientPacket, { t: 'bst' }>;
+
+/** A place kept for someone whose signal dropped: until when, and how long they have been back. */
+interface Seat { d: Defence; f: Defender; until: number; back: number }
 
 export class Bastion implements Minigame {
   readonly name = 'Bastion';
@@ -130,6 +137,7 @@ export class Bastion implements Minigame {
   private readonly company = new Map<number, PlayerState>();
   private countdownAt: number | null = null;
   private heroic = false;
+  private readonly seats = new Map<number, Seat>();
   /** Carried to the Castellan and not yet built with. */
   private readonly gifts = new Map<number, Partial<Materials>>();
   private nextMob = MOB_BASE;
@@ -286,7 +294,7 @@ export class Bastion implements Minigame {
       walls: plan.gates.map(() => ({ hp: 0, max: 0, iron: false })), pads: plan.pads.map(() => null), guards: [],
       gates: new Map(plan.gates.flatMap((g, i) => g.map((at) => [this.tile(at), i] as const))), core: BASTION_CORE_HP,
       mobs: new Map(), coming: [], spawnAt: 0, wave: 0, fighting: false, nextAt: this.engine.tick + ticks(BASTION_PREP_S), early: 0, searched: new Set(),
-      over: null, slain: false, hits: [], swings: [], zaps: [],
+      over: null, idleFrom: 0, slain: false, hits: [], swings: [], zaps: [],
     };
     this.holders.set(yard, new Set(ready.map((p) => p.id)));
     ready.forEach((p, i) => {
@@ -731,7 +739,62 @@ export class Bastion implements Minigame {
         for (const p of who) p.send({ t: 'bstcamp', free: BASTION_YARDS - this.holders.size, yards: BASTION_YARDS, joined: false, company: [], countdown: 0 });
       } else if (now % 2 === 0) this.tellCompany();
     }
+    for (const [id, s] of this.seats) this.waitFor(id, s);
     for (const d of new Set(this.defences.values())) this.run(d);
+  }
+
+  /* ----- a dropped signal ----- */
+
+  private waitFor(id: number, s: Seat) {
+    const p = this.engine.players.get(id);
+    if (p && this.gp.data.has(id) && !this.moving.has(id)) {
+      // a moment for the world they have just loaded to settle
+      if (++s.back < SETTLE) return;
+      this.seats.delete(id);
+      return this.transit(id, () => this.comeBack(p, s));
+    }
+    s.back = 0;
+    if (this.engine.tick < s.until) return;
+    this.seats.delete(id);
+    this.free(id);
+  }
+
+  private async comeBack(p: PlayerState, s: Seat) {
+    const { d, f } = s, id = p.id;
+    const data = this.gp.data.get(id);
+    if (!data) return void this.seats.set(id, s);
+    const paid = data.counters.get(this.dayKey()) ?? 0;
+    // it ended while they were gone: they are told how, and paid for it here
+    if (d.over) {
+      this.free(id);
+      f.p = p;
+      f.paid = paid;
+      const { reward, pays, how } = this.reckon(d, f, d.over.how);
+      p.send({ t: 'bstend', how, waves: this.held(d), kills: f.kills, core: d.core, coins: reward.coins, xp: reward.xp, early: d.early });
+      if (how === 'held' && f.veteran) this.trial.add(id);
+      return this.reward(p, data, reward, pays, how !== 'quit' && d.slain, this.trial.delete(id));
+    }
+    const away = await this.keeping.takeAway(p);
+    if (!away || this.engine.players.get(id) !== p) {
+      if (away) await this.keeping.release(away);
+      s.back = 0;
+      return void this.seats.set(id, s);
+    }
+    if (!d.defenders.size) {
+      const still = this.engine.tick - d.idleFrom;
+      d.until += still;
+      d.nextAt += still;
+      d.spawnAt += still;
+      if (f.riseAt !== null) f.riseAt += still;
+    }
+    this.engine.teleport(id, d.plan.start.x, d.plan.start.y);
+    Object.assign(f, { p, away, paid, target: null, seen: new Map(), sent: '', squadSent: '', matesSent: new Map(), blows: [] });
+    this.all(d, `${p.name} is back.`, 'good');
+    d.defenders.set(id, f);
+    d.total++;
+    this.defences.set(id, d);
+    this.dress(p);
+    this.gp.say(p, 'You are back at your place in the Bastion.', 'level');
   }
 
   private run(d: Defence) {
@@ -744,6 +807,7 @@ export class Bastion implements Minigame {
     }
     if (now >= d.until) {
       this.all(d, 'The horn calls you home: this defence has gone on too long.', 'bad');
+      d.over = { how: 'quit', at: now };
       for (const f of [...d.defenders.values()]) this.leave(d, f, 'quit');
       return;
     }
@@ -856,15 +920,24 @@ export class Bastion implements Minigame {
     this.defences.delete(f.id);
     // a defence that has ended stays ended, however they leave it
     const how = d.over?.how ?? why;
-    const waves = Math.max(0, d.fighting ? d.wave - 1 : d.wave);
-    const pays = how !== 'quit' && waves > 0 && f.paid < BASTION_PAY.perDay;
-    const reward = pays ? bastionReward(waves, d.heroic, d.early) : { coins: 0, xp: 0 };
+    const waves = this.held(d);
+    const { reward, pays } = this.reckon(d, f, how);
     const p = f.p;
     p.send({ t: 'npcs', add: [], move: [], gone: [...f.seen.keys()] });
     p.send({ t: 'warband', stance: f.squad.stance, target: 0, blows: [], units: [] });
     for (const id of f.matesSent.keys()) p.send({ t: 'wbsee', id, units: [] });
     p.send({ t: 'bstend', how, waves, kills: f.kills, core: d.core, coins: reward.coins, xp: reward.xp, early: d.early });
     this.transit(f.id, () => this.goHome(f, reward, pays, how !== 'quit' && d.slain));
+  }
+
+  private held(d: Defence) {
+    return Math.max(0, d.fighting ? d.wave - 1 : d.wave);
+  }
+
+  private reckon(d: Defence, f: Defender, how: BastionHow) {
+    const waves = this.held(d);
+    const pays = how !== 'quit' && waves > 0 && f.paid < BASTION_PAY.perDay;
+    return { how, pays, reward: pays ? bastionReward(waves, d.heroic, d.early) : { coins: 0, xp: 0 } };
   }
 
   private dayKey() {
@@ -880,13 +953,17 @@ export class Bastion implements Minigame {
     const data = this.gp.data.get(f.id);
     if (!back || !data) return;
     this.gp.say(p, 'You are back where you were, with your own things.', 'level');
+    await this.reward(p, data, reward, pays, slayer, passed);
+  }
+
+  private async reward(p: PlayerState, data: PlayerData, reward: { coins: number; xp: number }, pays: boolean, slayer: boolean, passed: boolean) {
     if (pays) await this.pay(p, data, reward);
     if (slayer) {
       // the Warden Masters pay for a Siegebreaker, to those who carry their ledger
       if (await this.gp.wardenry?.award(p, data, BASTION_PAY.marks)) this.gp.say(p, `The Warden Masters mark the Siegebreaker to you: +${BASTION_PAY.marks} Bounty Marks.`, 'good');
       this.gp.awardXp(p, data, 'wardenry', BOSS_HP);
     }
-    if (passed && !this.gp.beasts?.warband(f.id).trial) {
+    if (passed && !this.gp.beasts?.warband(p.id).trial) {
       this.gp.beasts?.setWarband(p, data, { trial: true });
       this.gp.say(p, 'You have passed the trial of the pack: a fourth beast will follow you.', 'level');
     }
@@ -915,13 +992,18 @@ export class Bastion implements Minigame {
   private async quitting(id: number) {
     // a crossing part done is let finish first
     await this.moving.get(id);
+    // dropped again before they were taken back: the place is still theirs
+    if (this.seats.has(id)) return;
     const d = this.defences.get(id), f = d?.defenders.get(id);
     // gone before they arrived: the place is free again
     if (!d || !f) return void this.free(id);
     d.defenders.delete(id);
     d.total--;
     this.defences.delete(id);
-    this.free(id);
+    // the yard and their place in it are kept; their own things are saved the ordinary way meanwhile
+    this.seats.set(id, { d, f, until: this.engine.tick + ticks(BASTION_SEAT_S), back: 0 });
+    if (!d.defenders.size) d.idleFrom = this.engine.tick;
+    else this.all(d, `${f.p.name} has lost the line. Their place is held for two minutes.`, 'bad');
     await this.keeping.release(f.away).catch((err: unknown) => this.log(err, 'vault not released'));
   }
 }

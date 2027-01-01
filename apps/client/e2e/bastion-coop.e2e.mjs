@@ -1,5 +1,5 @@
 // Four players, each on their own connection, hold the Bastion together against the real server.
-// One drops and comes back, one leaves for good, two see it out. Checks pay, lent gear and their own things.
+// One drops and comes back in time, one leaves for good, three see it out. Checks pay, lent gear and their own things.
 // Needs DATABASE_URL and REDIS_URL, and a built server. No browser.
 import { execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -117,12 +117,12 @@ try {
   dara.ws.close();
   await until(() => ada.bst?.mates.length === 2, 'the others see them go');
   await sleep(5000);
+  check(dara.things() === dara.before && dara.vaulted() === 0, 'while away, their own things are saved as they were, and nothing lent');
   await dara.join();
-  await sleep(3000);
-  check(!dara.bst, 'the one who dropped is not put back into the fight');
-  check(Math.abs(dara.welcome.x - camp.x) <= 1 && Math.abs(dara.welcome.y - camp.y) <= 1, `they wake where they set out from (${dara.welcome.x},${dara.welcome.y})`);
-  check(dara.things() === dara.before, 'with exactly their own things, worn and carried, and nothing lent');
-  check(dara.vaulted() === 0 && dara.counter() === 0, 'nothing left held, and no paid defence used up');
+  await until(() => dara.bst, 'the one who dropped is put back in their place', 15_000);
+  check(dara.bst?.mates.length === 3 && dara.gear?.includes('iron_longsword'), 'back with the company, in the lent arms');
+  check(dara.vaulted() === 1 && dara.counter() === 0, 'their own things are held again, and no paid defence used up yet');
+  await until(() => ada.bst?.mates.length === 3, 'the others see them back');
 
   /* one leaves for good in the third */
   await until(() => ada.bst?.wave >= 3, 'wave 3', 200_000);
@@ -133,13 +133,13 @@ try {
   check(cole.things() === cole.before, 'the leaver has exactly their own things back');
   check(cole.vaulted() === 0 && cole.counter() === 0, 'nothing left held for the leaver, and no paid defence used up');
   check(cole.gear && !cole.gear.includes('iron_longsword'), 'and is out of the lent arms');
-  await until(() => ada.bst?.mates.length === 1, 'two are left');
+  await until(() => ada.bst?.mates.length === 2, 'three are left');
 
-  await until(() => ada.ends.length && bran.ends.length && !ada.bst && !bran.bst, 'the defence ends', 400_000);
+  await until(() => [ada, bran, dara].every((p) => p.ends.length && !p.bst), 'the defence ends', 400_000);
   clearInterval(fighting);
   clearInterval(horn);
   await sleep(3000);
-  for (const p of [ada, bran]) {
+  for (const p of [ada, bran, dara]) {
     const e = p.ends[0];
     console.log(`   ${p.name}: ${JSON.stringify(e)}`);
     if (!e) continue;

@@ -261,12 +261,79 @@ describe('the Bastion', () => {
   it('lets someone who drops out wake where they were', async () => {
     const a = await enter();
     await engine.leave(a.id);
-    expect(yard.defence).toBeNull();
-    expect(yard.holds(a.id)).toBe(false);
+    expect(yard.defences.size).toBe(0);
+    expect(yard.holds(a.id)).toBe(true); // the place is kept for a while
     expect(await vaulted(a.characterId)).toBe(0);
     const [c] = await db.select().from(characters).where(eq(characters.id, a.characterId));
     expect({ x: c!.x, y: c!.y }).toEqual(world.spawn);
     expect(await pack(a.characterId)).toEqual(['coinsx500']);
+  });
+
+  type Who = Awaited<ReturnType<typeof spawn>>;
+  /** The same character signs in again. */
+  async function back(a: Who) {
+    const [c] = await db.select().from(characters).where(eq(characters.id, a.characterId));
+    const got: ServerPacket[] = [];
+    const p = engine.join(a.id, a.p.name, c!.x, c!.y, RUN_ENERGY_MAX, (pk) => void got.push(pk));
+    await gp.join(p, a.characterId, 33, 'wayfarer', a.p.name ? 'admin' : 'player');
+    const last = <K extends ServerPacket['t']>(t: K) => [...got].reverse().find((q): q is Extract<ServerPacket, { t: K }> => q.t === t);
+    const act = (pk: Record<string, unknown>) => yard.act(p, { seq: 1, ...pk } as ClientPacket);
+    return { ...a, p, got, last, act };
+  }
+
+  it('stands still for a lone defender who drops, and takes them back to carry on', async () => {
+    const a = await enter();
+    const d = yard.defences.get(a.id)!;
+    a.act({ t: 'bst', a: 'horn' });
+    await run(6);
+    const was = { wave: d.wave, core: d.core, until: d.until, mobs: JSON.stringify([...d.mobs.values()]) };
+    await engine.leave(a.id);
+    await run(60);
+    expect({ wave: d.wave, core: d.core, mobs: JSON.stringify([...d.mobs.values()]) }).toEqual({ wave: was.wave, core: was.core, mobs: was.mobs });
+    const b = await back(a);
+    await run(6);
+    expect(yard.defences.get(a.id)).toBe(d);
+    expect(d.until).toBeGreaterThanOrEqual(was.until + 60);
+    expect(inBastion(b.p.x, b.p.y)).toBe(true);
+    expect(b.last('bst')).toMatchObject({ on: true, wave: was.wave });
+    expect(b.p.gear).toContain('iron_longsword');
+    expect(await vaulted(a.characterId)).toBe(1);
+    d.wave = 2;
+    d.fighting = false;
+    d.nextAt = engine.tick + 999;
+    d.over = { how: 'held', at: engine.tick + 1 };
+    await run(5);
+    expect(b.last('bstend')).toMatchObject({ how: 'held', waves: 2 });
+    expect(await pack(a.characterId)).toEqual([`coinsx${500 + b.last('bstend')!.coins!}`]);
+  });
+
+  it('gives the place up after two minutes away', async () => {
+    const a = await enter();
+    await engine.leave(a.id);
+    await run(205);
+    expect(yard.holds(a.id)).toBe(false);
+    const b = await back(a);
+    await run(6);
+    expect(yard.defences.size).toBe(0);
+    expect(inBastion(b.p.x, b.p.y)).toBe(false);
+    expect(await pack(a.characterId)).toEqual(['coinsx500']);
+  });
+
+  it('pays someone whose company finished while they were cut off', async () => {
+    const [a, b] = await company(2);
+    const d = yard.defences.get(a!.id)!;
+    await engine.leave(b!.id);
+    d.wave = 5;
+    d.over = { how: 'held', at: engine.tick + 1 };
+    await run(5);
+    expect(yard.defences.size).toBe(0);
+    const again = await back(b!);
+    await run(6);
+    const end = again.last('bstend')!;
+    expect(end).toMatchObject({ how: 'held', waves: 5 });
+    expect(end.coins).toBeGreaterThan(0);
+    expect(await pack(b!.characterId)).toEqual([`coinsx${500 + end.coins!}`]);
+    expect(yard.holds(b!.id)).toBe(false);
   });
 
   async function company(n: number) {
