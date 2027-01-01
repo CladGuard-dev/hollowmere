@@ -56,7 +56,7 @@ describe('multiplayer over real sockets', () => {
     const seen = await a.wait((m) => m.t === 'tick' && m.add.some((x: any[]) => x[1] === b.name));
     const bId = seen.add.find((x: any[]) => x[1] === b.name)[0];
     const s = ctx.world.spawn;
-    const path = ctx.world.findPath(s.x, s.y, (x, y) => Math.max(Math.abs(x - s.x), Math.abs(y - s.y)) === 3 && ctx.world.tile(x, y) === TILE.PATH, 50_000)!;
+    const path = ctx.world.findPath(s.x, s.y, (x, y) => Math.max(Math.abs(x - s.x), Math.abs(y - s.y)) === 3 && ([TILE.PATH, TILE.ROAD, TILE.PAVING] as number[]).includes(ctx.world.tile(x, y)), 50_000)!;
     const goal = { x: path.at(-1)! % ctx.world.W, y: Math.floor(path.at(-1)! / ctx.world.W) };
     b.ws.send(JSON.stringify({ t: 'move', seq: 1, to: goal, run: false }));
     await new Promise((r) => setTimeout(r, 30));
