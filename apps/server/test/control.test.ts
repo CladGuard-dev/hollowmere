@@ -142,6 +142,16 @@ describe('the supply wagon', () => {
     expect(a.last('ctl')!.wagon).toBeUndefined();
   });
 
+  it('sets its guards on whoever strikes it, however strong they are', async () => {
+    const a = await spawn(world.spawn);
+    control.setOut();
+    const w = control.wagon!;
+    w.m.damage.set(a.id, 5);
+    await run(1);
+    for (const g of w.guards) expect(g.target).toBe(a.id);
+    expect(w.m.target).toBeNull();
+  });
+
   it('strews its cargo for anyone when it is broken', async () => {
     const a = await spawn(world.spawn);
     control.setOut();

@@ -213,6 +213,7 @@ export const NET = {
   warband(a: Extract<ClientPacket, { t: 'wb' }>['a'], opts: { n?: number; kinds?: Extract<ClientPacket, { t: 'wb' }>['kinds'] } = {}) { send({ t: 'wb', seq: ++seq, a, ...opts }); },
   attack(npcId: number) { send({ t: 'attack', seq: ++seq, npcId }); },
   deepwild(set: { grip?: boolean; oath?: boolean }) { send({ t: 'dwset', seq: ++seq, ...set }); },
+  claim(site: string) { send({ t: 'ctl', seq: ++seq, a: 'claim', site }); },
   special() { send({ t: 'special', seq: ++seq }); },
   style(style: 'attack' | 'strength' | 'defence') { send({ t: 'style', seq: ++seq, style }); },
 };

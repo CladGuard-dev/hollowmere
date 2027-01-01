@@ -112,6 +112,16 @@ export class Control {
     return true;
   }
 
+  /** For staff: `/wagon` puts one on the road now (`/wagon here` starts it beside you), `/vaults` fills them. */
+  command(p: PlayerState, role: string, text: string) {
+    const [cmd, how] = text.trim().toLowerCase().split(/\s+/);
+    if (role !== 'admin' || (cmd !== '/wagon' && cmd !== '/vaults')) return false;
+    if (cmd === '/vaults') for (const s of this.sites) s.vault = s.def.cap;
+    else if (this.wagon) this.gp.say(p, 'A wagon is on the road already.');
+    else if (!this.setOut(how === 'here' && inDeepwild(this.engine.world, p.x, p.y) ? p : undefined)) this.gp.say(p, 'No road could be found for a wagon.', 'bad');
+    return true;
+  }
+
   private async empty(p: PlayerState, d: PlayerData, s: Site) {
     const n = s.vault;
     if (!n) return;
@@ -133,13 +143,13 @@ export class Control {
   /* ----- the supply wagon ----- */
 
   /** Sets a wagon on the road now. False if no road could be found. */
-  setOut() {
+  setOut(beside?: { x: number; y: number }) {
     const world = this.engine.world, W = world.W;
     this.nextWagon = this.engine.tick + this.wait();
     const base = this.game.npcs.find((n) => n.key === 'deepwild_poacher');
     if (!base || !this.engine.players.size) return false;
-    const x = Math.round(W * [0.3, 0.5, 0.7][Math.floor(this.rand() * 3)]!);
-    const from = openNear(world, x, Math.round(deepwildRow(world, CARAVAN_FROM_LEVEL)));
+    const x = beside?.x ?? Math.round(W * [0.3, 0.5, 0.7][Math.floor(this.rand() * 3)]!);
+    const from = openNear(world, x, beside ? beside.y - 6 : Math.round(deepwildRow(world, CARAVAN_FROM_LEVEL)));
     const to = openNear(world, x, world.data.deepwildY - 4);
     const route = from && to ? world.pathTo(from.x, from.y, to.x, to.y, 400_000) : null;
     if (!from || !route?.length) return false;
@@ -158,8 +168,10 @@ export class Control {
     const m = w.m, W = this.engine.world.W;
     if (m.hp <= 0 || m.dead) return this.broken(w);
     if (!this.gp.combat.monsters.has(m.id)) return this.done(w);
-    // a wagon does not fight back or give chase
+    // a wagon does not fight back or give chase; its guards go for whoever lays a hand on it
     m.target = null;
+    const foe = [...m.damage.keys()].find((id) => this.engine.players.has(id));
+    if (foe !== undefined) for (const g of w.guards) if (!g.dead && g.target === null && this.gp.combat.monsters.has(g.id)) this.gp.combat.engage(g, foe);
     if (this.engine.tick % 3) return;
     const next = w.route[w.at]!, x = next % W, y = Math.floor(next / W);
     this.gp.combat.march(m, x, y);
@@ -193,10 +205,12 @@ export class Control {
     const wagon = w ? ([w.x, w.y, Math.max(0, Math.round((w.hp / CARAVAN_HP) * 100))] as [number, number, number]) : undefined;
     const full = ticks(CONTROL_CAPTURE_S);
     for (const p of this.engine.players.values()) {
-      if (!this.gp.data.has(p.id) || this.gp.minigames.of(p.id)) continue;
+      // in a minigame there is nothing of the Deepwild to show: they are told so once
+      const away = !!this.gp.minigames.of(p.id);
+      if (!away && !this.gp.data.has(p.id)) continue;
       const pk: ServerPacket = {
-        t: 'ctl', ...(wagon ? { wagon } : {}),
-        sites: this.sites.map((s) => [s.at.key, s.at.x, s.at.y, s.holder?.name ?? '', Math.round((s.progress / full) * 100), s.taker?.name ?? '', s.contested ? 1 : 0,
+        t: 'ctl', ...(wagon && !away ? { wagon } : {}),
+        sites: away ? [] : this.sites.map((s) => [s.at.key, s.at.x, s.at.y, s.holder?.name ?? '', Math.round((s.progress / full) * 100), s.taker?.name ?? '', s.contested ? 1 : 0,
           s.vault, s.holder && this.side(s.holder.id, p.id) ? 1 : 0]),
       };
       const key = JSON.stringify(pk);

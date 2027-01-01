@@ -565,7 +565,7 @@ export class Combat {
   private sheltered(m: Monster, p: PlayerState) {
     return this.barred(m, p.x, p.y) || (p.y >= this.world.data.deepwildY && isWayTile(this.world.tile(p.x, p.y)));
   }
-  private engage(m: Monster, id: number) {
+  engage(m: Monster, id: number) {
     m.target = id;
     this.engaged.add(m);
   }

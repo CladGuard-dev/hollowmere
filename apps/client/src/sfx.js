@@ -115,7 +115,7 @@ return{get muted(){return muted},toggle(){muted=!muted;keep('hm_mute',muted?'1':
   boneLift(delay=0){air(.22,.035,260,900,{q:1.4,delay,rise:.6});for(let i=0;i<3;i++)air(.03,.03,2400,1500,{q:5,delay:delay+.2+i*.06});tone(170,.09,'triangle',.05,-60,delay+.18)},
   boneLiar(){tone(92,.32,'sine',.13,-40);air(.09,.09,900,200,{q:1});tone(208,.3,'sawtooth',.028,-70,.06);tone(147,.45,'sawtooth',.03,-50,.16)},
   click(){tone(660,.05,'triangle',.05)},door(){noise(.14,.06);tone(95,.16,'triangle',.05,-30)},hit(){noise(.07,.16);tone(120,.08,'square',.07,-60)},miss(){noise(.12,.04)},hurt(){tone(90,.15,'sawtooth',.1,-40)},
-    wildIn(){tone(73,1.1,'sawtooth',.06,-18);tone(110,.9,'triangle',.05,-30,.08);noise(.6,.025);tone(52,1.2,'sine',.12,-10,.02)},wildOut(){tone(392,.3,'sine',.04);tone(523,.45,'sine',.035,0,.14)},
+    horn(){tone(146,1.1,'sawtooth',.09,8);tone(220,1.2,'sawtooth',.06,6,.12);tone(146,.9,'triangle',.08,0,1.1)},wildIn(){tone(73,1.1,'sawtooth',.06,-18);tone(110,.9,'triangle',.05,-30,.08);noise(.6,.025);tone(52,1.2,'sine',.12,-10,.02)},wildOut(){tone(392,.3,'sine',.04);tone(523,.45,'sine',.035,0,.14)},
     teleport(){noise(.35,.05);tone(280,.4,'sine',.07,640);tone(560,.35,'triangle',.04,420,.05)},sold(){tone(1320,.06,'square',.04);tone(1760,.1,'square',.04,0,.05);tone(1568,.14,'triangle',.05,0,.11)},
     splash(){noise(.18,.05)},
     /* a rare find: two struck notes and a high one over them */
