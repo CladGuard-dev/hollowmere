@@ -4,12 +4,13 @@
  * It only ever chooses WHAT to ask for: the server decides everything, exactly as it does for a tap.
  */
 export type InputMode = 'KEYBOARD_MOUSE' | 'TOUCH' | 'GAMEPAD';
-export type InputContext = 'WORLD' | 'COMBAT_DEEPWILD' | 'CRUCIBLE';
+export type InputContext = 'WORLD' | 'COMBAT_DEEPWILD' | 'CRUCIBLE' | 'WARBAND';
 export type WyrdmereAction =
   | 'MOVE_VECTOR' | 'CAMERA_VECTOR' | 'PRIMARY_ACTION' | 'SECONDARY_CANCEL' | 'SPECIAL_ATTACK_1' | 'SPECIAL_ATTACK_2'
   | 'TOGGLE_MOUNT' | 'USE_LANTERN_OR_WICK' | 'CYCLE_HOTBAR_PREV' | 'CYCLE_HOTBAR_NEXT' | 'CYCLE_TARGET'
   | 'OPEN_RADIAL_SATCHEL' | 'OPEN_RADIAL_BEAST_TRIAD' | 'TOGGLE_DEEDS_JOURNAL' | 'TOGGLE_MAP_OR_GLOOM'
-  | 'FORFEIT_CRUCIBLE' | 'DROP_ITEM_RISK' | 'TOGGLE_STREAMER_PRIVACY';
+  | 'FORFEIT_CRUCIBLE' | 'DROP_ITEM_RISK' | 'TOGGLE_STREAMER_PRIVACY'
+  | 'WARBAND_ATTACK' | 'WARBAND_HOLD' | 'WARBAND_FOLLOW';
 
 export interface NormalizedStick { x: number; y: number; magnitude: number }
 export interface ControllerProfileConfig {
@@ -48,6 +49,8 @@ export const DEFAULT_PROFILE: ControllerProfileConfig = {
     WORLD: { ...SHARED, X: 'USE_LANTERN_OR_WICK', Y: 'TOGGLE_MOUNT', VIEW: 'TOGGLE_DEEDS_JOURNAL' },
     COMBAT_DEEPWILD: { ...SHARED, X: 'SPECIAL_ATTACK_1', Y: 'SPECIAL_ATTACK_2', RS: 'CYCLE_TARGET', VIEW: 'TOGGLE_MAP_OR_GLOOM' },
     CRUCIBLE: { ...SHARED, X: 'USE_LANTERN_OR_WICK', RS: 'CYCLE_TARGET', VIEW: 'TOGGLE_MAP_OR_GLOOM', MENU: 'FORFEIT_CRUCIBLE' },
+    /* a warband arena lends its own arms, so the pack's buttons rest and the D-pad commands the beasts */
+    WARBAND: { A: 'PRIMARY_ACTION', B: 'SECONDARY_CANCEL', UP: 'WARBAND_ATTACK', DOWN: 'WARBAND_HOLD', LEFT: 'WARBAND_FOLLOW', RS: 'CYCLE_TARGET' },
   },
 };
 
@@ -58,6 +61,7 @@ export const EXTRA: Record<InputContext, Partial<Record<PadButton, PadExtra>>> =
   WORLD: { ...SLOTS, MENU: 'SETTINGS', LS: 'FOLLOW_BEACON', RS: 'SNAP_CAMERA' },
   COMBAT_DEEPWILD: { ...SLOTS, MENU: 'SETTINGS', LS: 'SNAP_CAMERA' },
   CRUCIBLE: { ...SLOTS, Y: 'QUICK_HEAL', LS: 'SNAP_CAMERA' },
+  WARBAND: { MENU: 'SETTINGS', LS: 'SNAP_CAMERA' },
 };
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -197,7 +201,8 @@ export class InputActionBus {
 
 /** How long the fighting layout stays after the last blow, so that the buttons do not change mid-fight. */
 export const FIGHT_LINGERS_MS = 6000;
-export function chooseContext(at: { crucible?: boolean; deepwild?: boolean; fighting?: boolean }, now: number, lastFight: number): InputContext {
+export function chooseContext(at: { warband?: boolean; crucible?: boolean; deepwild?: boolean; fighting?: boolean }, now: number, lastFight: number): InputContext {
+  if (at.warband) return 'WARBAND';
   if (at.crucible) return 'CRUCIBLE';
   return at.deepwild || at.fighting || now - lastFight < FIGHT_LINGERS_MS ? 'COMBAT_DEEPWILD' : 'WORLD';
 }
