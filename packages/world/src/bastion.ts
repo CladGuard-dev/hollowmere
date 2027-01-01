@@ -3,8 +3,9 @@
 // nothing else in the world moves. One yard for now; more go side by side when several companies can play at once.
 
 export const BASTION_NAME = 'The Bastion';
-export const BASTION = { x0: 200, y0: 1862, w: 32, h: 34 } as const;
-export const inBastion = (x: number, y: number) => x >= BASTION.x0 && x < BASTION.x0 + BASTION.w && y >= BASTION.y0 && y < BASTION.y0 + BASTION.h;
+/* one yard; `stride` apart along the same water lie `yards` of them, so that several can be defended at once */
+export const BASTION = { x0: 200, y0: 1862, w: 32, h: 34, stride: 48, yards: 8 } as const;
+export const inBastion = (x: number, y: number) => y >= BASTION.y0 && y < BASTION.y0 + BASTION.h && x >= BASTION.x0 && x < BASTION.x0 + BASTION.stride * BASTION.yards && (x - BASTION.x0) % BASTION.stride < BASTION.w;
 
 type At = { x: number; y: number };
 export interface BastionThing extends At { t: string; k?: string; n?: number; face?: number }
@@ -26,10 +27,11 @@ const T = { GRASS: 0, WATER: 1, PATH: 2, FLOOR: 4, ROCKY: 6 } as const;
 const YARD = { x0: 6 as number, y0: 14 as number, x1: 26 as number, y1: 30 as number };
 const GATE_X = [15, 16, 17] as const;
 
-let planned: BastionPlan | null = null;
-export function planBastion(): BastionPlan {
-  if (planned) return planned;
-  const { w, h, x0, y0 } = BASTION;
+const planned: BastionPlan[] = [];
+export function planBastion(yard = 0): BastionPlan {
+  const done = planned[yard];
+  if (done) return done;
+  const { w, h, y0 } = BASTION, x0 = BASTION.x0 + yard * BASTION.stride;
   const tiles = new Uint8Array(w * h).fill(T.WATER);
   const things: BastionThing[] = [];
   const world = (x: number, y: number): At => ({ x: x0 + x, y: y0 + y });
@@ -56,7 +58,7 @@ export function planBastion(): BastionPlan {
   for (const x of [12, 20]) for (const y of [16, 25]) put(x, y, 'brazier');
   /* what is left of older sieges, round the edges: the ground between the gate and the Core stays clear */
   [[11, 19], [21, 18], [11, 23], [21, 22], [13, 15], [19, 15], [8, 17], [24, 20], [8, 25], [24, 27], [12, 28], [20, 29]].forEach(([x, y], i) => put(x!, y!, 'wreck', { n: i % 4, face: (i * 2.3) % 6.28 }));
-  return (planned = {
+  return (planned[yard] = {
     tiles, things, gate: GATE_X.map((x) => world(x, YARD.y0)), core: world(16, 26), start: world(16, 22),
     spawns: [16, 15, 17, 14, 18].flatMap((x) => [world(x, 3), world(x, 4)]),
   });

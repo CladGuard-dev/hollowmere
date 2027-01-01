@@ -269,7 +269,7 @@ function withoutCourt(world: World): World {
   // and the Black Convoy's night road
   for (let y = CONVOY.y0; y < CONVOY.y0 + CONVOY.h; y++) for (let x = CONVOY.x0; x < CONVOY.x0 + CONVOY.w; x++) (tiles[y * d.W + x] = TILE.WATER), (obj[y * d.W + x] = null);
   for (let y = FORGEWAR.y0; y < FORGEWAR.y0 + FORGEWAR.h; y++) for (let x = FORGEWAR.x0; x < FORGEWAR.x0 + FORGEWAR.w; x++) (tiles[y * d.W + x] = TILE.WATER), (obj[y * d.W + x] = null);
-  for (let y = BASTION.y0; y < BASTION.y0 + BASTION.h; y++) for (let x = BASTION.x0; x < BASTION.x0 + BASTION.w; x++) (tiles[y * d.W + x] = TILE.WATER), (obj[y * d.W + x] = null);
+  for (let y = BASTION.y0; y < BASTION.y0 + BASTION.h; y++) for (let x = BASTION.x0; x < BASTION.x0 + BASTION.stride * BASTION.yards; x++) (tiles[y * d.W + x] = TILE.WATER), (obj[y * d.W + x] = null);
   return new World({ ...d, tiles, reach, obj });
 }
 

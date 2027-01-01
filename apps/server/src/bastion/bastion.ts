@@ -6,14 +6,14 @@
 // lent arms and lent beasts, which live here and go when the defence does.
 import type { GameData } from '@hollowmere/game-data';
 import {
-  BASTION_COMMAND, BASTION_CORE_HP, BASTION_HP, BASTION_LULL_S, BASTION_PREP_S, BASTION_SQUAD, BASTION_TIMBER, BUILDABLES, TICK_MS,
+  BASTION_COMMAND, BASTION_CORE_HP, BASTION_HP, BASTION_LULL_S, BASTION_MAX_S, BASTION_NPC, BASTION_YARDS, BASTION_PREP_S, BASTION_SQUAD, BASTION_TIMBER, BUILDABLES, TICK_MS,
   WARBAND_STANCES, WARBAND_UNITS, type BastionHow, type ClientPacket, type ServerPacket,
 } from '@hollowmere/shared';
-import { planBastion } from '@hollowmere/world';
+import { planBastion, type BastionPlan } from '@hollowmere/world';
 import * as L from '../items/logic.js';
 import { EQUIP_SLOTS } from '../items/logic.js';
 import type { GameEngine, PlayerState } from '../engine/engine.js';
-import type { Gameplay } from '../engine/gameplay.js';
+import type { Gameplay, PlayerData } from '../engine/gameplay.js';
 import type { CrucibleStore } from '../crucible/store.js';
 import type { Minigame } from '../minigame/registry.js';
 import { SafeKeeping, type Away } from '../minigame/safekeeping.js';
@@ -59,6 +59,8 @@ export interface Defence {
   wave: number; fighting: boolean; nextAt: number;
   over: { how: BastionHow; at: number } | null;
   kills: number;
+  /** Which yard is theirs, its ground, the squares of its gate, and the tick by which it must be over. */
+  yard: number; plan: BastionPlan; gate: Set<number>; until: number;
   seen: Map<number, string>;
   sent: string; squadSent: string;
   hits: [0 | 1, number, number, number][];
@@ -69,48 +71,73 @@ export interface Defence {
 export class Bastion implements Minigame {
   readonly name = 'Bastion';
   private readonly keeping: SafeKeeping;
-  private readonly plan = planBastion();
-  private readonly gate: Set<number>;
-  defence: Defence | null = null;
-  /** Players on their way over or back: they belong to the yard until it is done. */
+  /** One to a yard, by player. */
+  readonly defences = new Map<number, Defence>();
+  /** Players on their way over or back: they belong to their yard until it is done. */
   private readonly moving = new Map<number, Promise<void>>();
-  private holder: number | null = null;
+  /** Whose each yard is, from the moment it is asked for until they are home. */
+  private readonly holders = new Map<number, number>();
   private nextMob = MOB_BASE;
 
   constructor(private readonly engine: GameEngine, private readonly gp: Gameplay, private readonly game: GameData, store: CrucibleStore,
     private readonly rand: () => number = Math.random, private readonly log: (err: unknown, what: string) => void = (err, what) => console.error(what, err)) {
     this.keeping = new SafeKeeping(engine, gp, store);
-    this.gate = new Set(this.plan.gate.map((g) => this.tile(g)));
+  }
+
+  /** The only or first defence under way (tests). */
+  get defence(): Defence | null {
+    return this.defences.values().next().value ?? null;
   }
 
   private tile(at: Point) {
     return at.y * this.engine.world.W + at.x;
   }
   holds(id: number) {
-    return this.holder === id || this.moving.has(id);
+    return this.holders.has(id) || this.moving.has(id);
+  }
+  private get free() {
+    return BASTION_YARDS - this.holders.size;
   }
 
   /* ----- going in ----- */
 
+  talk(p: PlayerState, _d: PlayerData, npc: string) {
+    if (npc !== BASTION_NPC.key) return false;
+    this.camp(p, true);
+    return true;
+  }
+  private camp(p: PlayerState, open = false) {
+    if (this.gp.npcBeside(p, BASTION_NPC.key, BASTION_NPC.hub)) p.send({ t: 'bstcamp', ...(open ? { open } : {}), free: this.free, yards: BASTION_YARDS });
+  }
+
+  /** A packet from the ordinary world: the Castellan's panel. */
+  handle(p: PlayerState, _d: PlayerData, pk: ClientPacket) {
+    if (pk.t !== 'bst') return false;
+    if (pk.a === 'open') this.camp(p);
+    else if (pk.a === 'enter' && this.gp.npcBeside(p, BASTION_NPC.key, BASTION_NPC.hub)) this.enter(p);
+    return true;
+  }
+
   command(p: PlayerState, role: string, text: string): boolean {
     const [cmd, a] = text.trim().toLowerCase().split(/\s+/);
     if (cmd !== BASTION_COMMAND) return false;
-    if (role !== 'admin') return this.gp.say(p, 'The Bastion is not open yet.', 'bad'), true;
     if (a === 'leave') {
-      if (this.defence?.id === p.id) this.finish(this.defence, 'quit');
+      const d = this.defences.get(p.id);
+      if (d) this.finish(d, 'quit');
       else this.gp.say(p, 'You are not in the Bastion.');
-      return true;
-    }
-    this.enter(p);
+    } else if (role === 'admin') this.enter(p);
+    else this.gp.say(p, `Speak to ${BASTION_NPC.name}, just outside Hollowmere, to defend the Bastion.`);
     return true;
   }
 
   private enter(p: PlayerState) {
     if (this.gp.minigames.of(p.id)) return;
-    if (this.holder !== null) return this.gp.say(p, 'The Bastion is being held by someone else. Wait a little.', 'bad');
+    const taken = new Set(this.holders.values());
+    const yard = Array.from({ length: BASTION_YARDS }, (_, i) => i).find((i) => !taken.has(i));
+    if (yard === undefined) return this.gp.say(p, 'Every yard is held just now. Wait a little and ask again.', 'bad');
     if (this.gp.underAttack(p.id) || this.gp.pvp.inCombat(p.id)) return this.gp.say(p, 'Not while you are fighting.', 'bad');
-    this.holder = p.id;
-    this.transit(p.id, () => this.cross(p));
+    this.holders.set(p.id, yard);
+    this.transit(p.id, () => this.cross(p, yard));
   }
 
   private transit(id: number, work: () => Promise<unknown>) {
@@ -123,29 +150,31 @@ export class Bastion implements Minigame {
     while (this.moving.size) await Promise.all(this.moving.values());
   }
 
-  private async cross(p: PlayerState) {
+  private async cross(p: PlayerState, yard: number) {
     let away: Away | null = null;
     try {
       away = await this.keeping.takeAway(p);
     } finally {
       // nothing was written down, or they have gone: nobody is taken anywhere
-      if (!away) (this.holder = null), this.gp.say(p, 'Your things could not be written down, so you stay where you are. Try again.', 'bad');
+      if (!away) this.holders.delete(p.id), this.gp.say(p, 'Your things could not be written down, so you stay where you are. Try again.', 'bad');
     }
     if (!away || this.engine.players.get(p.id) !== p) return;
-    this.engine.teleport(p.id, this.plan.start.x, this.plan.start.y);
-    this.defence = this.open(p, away);
+    const plan = planBastion(yard);
+    this.engine.teleport(p.id, plan.start.x, plan.start.y);
+    this.defences.set(p.id, this.open(p, away, yard, plan));
     this.dress(p);
     this.gp.say(p, 'You stand in the Bastion with three lent beasts. Your own things are held safe until you return.', 'level');
     this.gp.say(p, `Build the barricade at the gate, then hold the core. Sound the horn when you are ready.`, 'game');
+    this.gp.say(p, 'This is an early version of the Bastion: nothing is paid out yet.', 'game');
   }
 
-  private open(p: PlayerState, away: Away): Defence {
+  private open(p: PlayerState, away: Away, yard: number, plan: BastionPlan): Defence {
     const d: Defence = {
       p, id: p.id, away, squad: null as unknown as Warband, hp: BASTION_HP, riseAt: null, wait: 0, target: null,
       core: BASTION_CORE_HP, wall: 0, timber: BASTION_TIMBER, mobs: new Map(), coming: [], spawnAt: 0,
-      wave: 0, fighting: false, nextAt: this.engine.tick + ticks(BASTION_PREP_S), over: null, kills: 0, seen: new Map(), sent: '', squadSent: '', hits: [], swings: [], blows: [],
+      wave: 0, fighting: false, nextAt: this.engine.tick + ticks(BASTION_PREP_S), over: null, kills: 0, yard, plan, gate: new Set(plan.gate.map((g) => this.tile(g))), until: this.engine.tick + ticks(BASTION_MAX_S), seen: new Map(), sent: '', squadSent: '', hits: [], swings: [], blows: [],
     };
-    d.squad = new Warband(BASTION_SQUAD, this.plan.start, this.field(d), this.rand);
+    d.squad = new Warband(BASTION_SQUAD, plan.start, this.field(d), this.rand);
     return d;
   }
 
@@ -182,13 +211,14 @@ export class Bastion implements Minigame {
   /* ----- what is asked ----- */
 
   moved(id: number) {
-    if (this.defence?.id === id) this.defence.target = null;
+    const d = this.defences.get(id);
+    if (d) d.target = null;
   }
 
   /** A packet from the defender. Everything else they send is ignored. */
   act(p: PlayerState, pk: ClientPacket) {
-    const d = this.defence;
-    if (!d || d.id !== p.id) return;
+    const d = this.defences.get(p.id);
+    if (!d) return;
     if (pk.t === 'bst' && pk.a === 'leave') return this.finish(d, 'quit');
     if (d.over || d.riseAt !== null) return;
     if (pk.t === 'attack') {
@@ -225,7 +255,7 @@ export class Bastion implements Minigame {
     const what = BUILDABLES.spike_barricade;
     if (d.wall > 0) return this.gp.say(d.p, 'The barricade is standing.');
     if (d.timber < what.timber) return this.gp.say(d.p, `A barricade takes ${what.timber} timber. You have ${d.timber}.`, 'bad');
-    if (Math.min(...this.plan.gate.map((g) => far(g, d.p))) > BUILD_REACH) return this.gp.say(d.p, 'Go to the gate to build it.', 'bad');
+    if (Math.min(...d.plan.gate.map((g) => far(g, d.p))) > BUILD_REACH) return this.gp.say(d.p, 'Go to the gate to build it.', 'bad');
     d.timber -= what.timber;
     d.wall = what.hp;
     this.gp.say(d.p, `You throw up a ${what.name.toLowerCase()} across the gate.`, 'good');
@@ -258,7 +288,7 @@ export class Bastion implements Minigame {
   /* ----- what comes down the lane ----- */
 
   private spawn(d: Defence) {
-    const at = this.plan.spawns.find((s) => this.room(d, s)) ?? this.plan.spawns.find((s) => ![...d.mobs.values()].some((m) => this.tile(m) === this.tile(s)));
+    const at = d.plan.spawns.find((s) => this.room(d, s)) ?? d.plan.spawns.find((s) => ![...d.mobs.values()].some((m) => this.tile(m) === this.tile(s)));
     if (!at) return;
     const kind = d.coming.shift()!, id = this.nextMob++;
     const hp = this.game.npcs.find((n) => n.key === kind)!.hitpoints!;
@@ -275,7 +305,7 @@ export class Bastion implements Minigame {
     const taunt = units.find((u) => WARBAND_UNITS[u.kind].archetype === 'VANGUARD' && far(u, m) <= TAUNT);
     const beside: Unit | undefined = taunt && far(taunt, m) <= 1 ? taunt : units.find((u) => far(u, m) <= 1);
     const onMaster = !!master && far(master, m) <= 1 && !(taunt && far(taunt, m) <= 1);
-    const hitting = onMaster ? 'master' : beside ? 'beast' : far(this.plan.core, m) <= 1 ? 'core' : null;
+    const hitting = onMaster ? 'master' : beside ? 'beast' : far(d.plan.core, m) <= 1 ? 'core' : null;
     if (hitting) {
       m.onUs = hitting !== 'core';
       if (m.wait) return;
@@ -288,11 +318,11 @@ export class Bastion implements Minigame {
       return;
     }
     if (m.stride > 0) return;
-    const goal: Point = taunt ?? this.plan.core;
+    const goal: Point = taunt ?? d.plan.core;
     const next = world.pathTo(m.x, m.y, goal.x, goal.y, 1500)?.[0];
     if (next === undefined) return;
     // the barricade is the only thing in the way: break it, and be spiked for it
-    if (d.wall > 0 && this.gate.has(next)) {
+    if (d.wall > 0 && d.gate.has(next)) {
       if (m.wait) return;
       m.wait = s.speed;
       d.swings.push([0, m.id, 0, m.id]);
@@ -319,7 +349,7 @@ export class Bastion implements Minigame {
   private step(d: Defence, m: Mob, goal: Point, next: Point): Point | undefined {
     const world = this.engine.world;
     const wide = [-1, 1].flatMap((side) => (next.x === m.x ? [{ x: m.x + side, y: next.y }, { x: m.x + side, y: m.y }] : next.y === m.y ? [{ x: next.x, y: m.y + side }, { x: m.x, y: m.y + side }] : []));
-    const choices = [next, ...wide.filter((p) => world.passable(p.x, p.y) && far(p, goal) <= far(m, goal) && !(d.wall > 0 && this.gate.has(this.tile(p))))];
+    const choices = [next, ...wide.filter((p) => world.passable(p.x, p.y) && far(p, goal) <= far(m, goal) && !(d.wall > 0 && d.gate.has(this.tile(p))))];
     // standing still is better than closing up, for a moment
     const clear = choices.find((p) => this.room(d, p, m));
     if (clear) return clear;
@@ -331,16 +361,23 @@ export class Bastion implements Minigame {
   /* ----- the clock ----- */
 
   tick() {
-    const d = this.defence, now = this.engine.tick;
-    if (!d) return;
+    for (const d of [...this.defences.values()]) this.run(d);
+  }
+
+  private run(d: Defence) {
+    const now = this.engine.tick;
     if (d.over) {
       if (now >= d.over.at) this.leave(d, d.over.how);
       return;
     }
+    if (now >= d.until) {
+      this.gp.say(d.p, 'The horn calls you home: this defence has gone on too long.', 'bad');
+      return this.finish(d, 'quit');
+    }
     if (d.riseAt !== null && now >= d.riseAt) {
       d.riseAt = null;
       d.hp = BASTION_HP;
-      this.engine.teleport(d.id, this.plan.start.x, this.plan.start.y);
+      this.engine.teleport(d.id, d.plan.start.x, d.plan.start.y);
     }
     if (!d.fighting && now >= d.nextAt) {
       d.coming = WAVES[d.wave]!.flatMap(([k, n]) => Array<FoeKind>(n).fill(k));
@@ -412,7 +449,7 @@ export class Bastion implements Minigame {
     if (key !== d.squadSent) (d.squadSent = key), p.send(squad);
     const pk: ServerPacket = {
       t: 'bst', on: true, wave: d.wave, waves: WAVES.length, wait: d.fighting ? 0 : Math.max(0, Math.ceil(((d.nextAt - now) * TICK_MS) / 1000)), left: d.coming.length + d.mobs.size,
-      hp: d.hp, down: d.riseAt !== null, core: d.core, timber: d.timber, wall: d.wall, origin: [this.plan.core.x, this.plan.core.y],
+      hp: d.hp, down: d.riseAt !== null, core: d.core, timber: d.timber, wall: d.wall, origin: [d.plan.core.x, d.plan.core.y],
     };
     const state = JSON.stringify(pk);
     if (state !== d.sent) (d.sent = state), p.send(pk);
@@ -428,8 +465,8 @@ export class Bastion implements Minigame {
   }
   /** Out of the yard and on the way home. Safe to call twice. */
   private leave(d: Defence, how: BastionHow) {
-    if (this.defence !== d) return;
-    this.defence = null;
+    if (this.defences.get(d.id) !== d) return;
+    this.defences.delete(d.id);
     const p = d.p;
     p.send({ t: 'npcs', add: [], move: [], gone: [...d.seen.keys()] });
     p.send({ t: 'warband', stance: d.squad.stance, target: 0, blows: [], units: [] });
@@ -441,7 +478,7 @@ export class Bastion implements Minigame {
     const p = d.p;
     if (this.engine.players.get(d.id) === p) p.send({ t: 'bst', on: false });
     const back = await this.keeping.bringBack(d.away);
-    this.holder = null;
+    this.holders.delete(d.id);
     if (back) this.gp.say(p, 'You are back where you were, with your own things.', 'level');
   }
 
@@ -451,10 +488,11 @@ export class Bastion implements Minigame {
   private async quitting(id: number) {
     // a crossing part done is let finish first
     await this.moving.get(id);
-    const d = this.defence;
-    if (d?.id !== id) return;
-    this.defence = null;
-    this.holder = null;
+    const d = this.defences.get(id);
+    // gone before they arrived: the yard is free again
+    if (!d) return void this.holders.delete(id);
+    this.defences.delete(id);
+    this.holders.delete(id);
     await this.keeping.release(d.away).catch((err: unknown) => this.log(err, 'vault not released'));
   }
 }

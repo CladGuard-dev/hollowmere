@@ -753,8 +753,8 @@ for(let i=0;i<W*H;i++)if(tiles[i]!==oldTiles[i]||obj[i]!==oldObj[i]||reach[i]!==
   keep(x,y-2,{t:'fw',k:'engine',home:'Hollowmere'});
 }
 /* ---------- the Bastion ---------- */
-/* Its island on open sea. Without the dice. */
-{const plan=planBastion(),{x0,y0,w,h}=BASTION;
+/* Its yards on open sea, side by side. Without the dice. */
+for(let yard=0;yard<BASTION.yards;yard++){const plan=planBastion(yard),{y0,w,h}=BASTION,x0=BASTION.x0+yard*BASTION.stride;
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=id(x0+x,y0+y);if(tiles[i]!==1||obj[i])throw new Error('The sea for '+BASTION_NAME+' is taken at '+(x0+x)+','+(y0+y));tiles[i]=plan.tiles[y*w+x];region[i]=REGION.DEADWOOD}
   for(const{x,y,...o}of plan.things)put(x,y,o);
 }
@@ -789,6 +789,17 @@ for(let i=0;i<W*H;i++)if(tiles[i]!==oldTiles[i]||obj[i]!==oldObj[i]||reach[i]!==
   beforeCourt.push([i,tiles[i],null,reach[i]]);obj[i]={t:'bones',home:'Hollowmere'};reach=flood(W,H,tiles,obj,START.x,START.y+2)}
 /* ---------- Hollowmere, opened out ---------- */
 reach=replanHollowmere({W,START,tiles,obj,reach,houses:HOUSES,beforeCourt,flood:()=>flood(W,H,tiles,obj,START.x,START.y+2)});
+/* Castellan Brannoc, who lets defenders into the Bastion, on open ground just outside Hollowmere. After
+   everything, without the dice, so that nothing already in the world moves. */
+{const m=byName('Hollowmere'),open=(x,y)=>inb(x,y)&&[0,3,6,8].includes(tl(x,y))&&!obj[id(x,y)]&&reach[id(x,y)];
+  const clear=(x,y)=>{for(let j=-2;j<=2;j++)for(let i=-3;i<=3;i++)if(!open(x+i,y+j))return false;return true};
+  let at=null;for(let r=m.r+4;r<160&&!at;r++)for(let j=-r;j<=r&&!at;j++)for(let i=r;i>=-r&&!at;i-=Math.abs(j)===r?1:2*r)if(clear(m.x+i,m.y+j))at=[m.x+i,m.y+j];
+  if(!at)throw new Error('No open ground near Hollowmere for the Castellan');
+  const[x,y]=at,keep=(x,y,o)=>{const k=id(x,y);beforeCourt.push([k,tiles[k],null,reach[k]]);obj[k]=o};
+  keep(x,y,{t:'npc',k:'brannoc',name:'Castellan Brannoc',home:'Hollowmere',face:0});
+  for(const q of[-2,2])keep(x+q,y,{t:'brazier',k:'soft',home:'Hollowmere'});
+  reach=flood(W,H,tiles,obj,START.x,START.y+2);
+}
 const regions=[...areas.map(a=>({kind:a.k,name:a.name,x:a.x,y:a.y})),...LABELS.map(([kind,x,y,name])=>({kind,name,x:X(x),y:Y(y)}))];
 const lw=Math.ceil(W/LAND_STEP),lh=Math.ceil(H/LAND_STEP),coarse=new Float32Array(lw*lh);
 for(let y=0;y<lh;y++)for(let x=0;x<lw;x++)coarse[y*lw+x]=Math.round(Math.max(0,Math.min(1,land[id(Math.min(W-1,x*LAND_STEP),Math.min(H-1,y*LAND_STEP))]))*255)/255;

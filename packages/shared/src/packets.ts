@@ -57,7 +57,7 @@ export const ClientPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('bones'), seq, a: z.enum(['open', 'sit', 'leave', 'deal', 'bid', 'call', 'wear']), n: z.number().int().min(0).max(30).optional(), f: z.number().int().min(2).max(6).optional(), arg: z.string().max(20).optional() }),
   /** The Forge War: the muster (join a war, race the computer's yard, leave, buy), and on the island the station or load at tile `n`, a weapon swap or giving up. */
   /** Bastion defence: build the barricade, sound the war horn, or leave. */
-  z.object({ t: z.literal('bst'), seq, a: z.enum(['build', 'horn', 'leave']) }),
+  z.object({ t: z.literal('bst'), seq, a: z.enum(['open', 'enter', 'build', 'horn', 'leave']) }),
   /** Orders to your warband. `n` is the foe to attack; without it the server picks the nearest. */
   z.object({ t: z.literal('wb'), seq, a: z.enum(['attack', 'hold', 'follow', 'stance']), n: id.optional() }),
   z.object({ t: z.literal('fw'), seq, a: z.enum(['open', 'join', 'rival', 'leave', 'forfeit', 'use', 'swap', 'buy']), arg: z.string().max(40).optional(), n: z.number().int().min(0).max(10_000_000).optional() }),
@@ -254,6 +254,8 @@ export const ServerPacket = z.discriminatedUnion('t', [
   }),
   z.object({ t: z.literal('bst'), on: z.boolean(), wave: z.number().int().optional(), waves: z.number().int().optional(), wait: z.number().int().optional(), left: z.number().int().optional(),
     hp: z.number().int().optional(), down: z.boolean().optional(), core: z.number().int().optional(), timber: z.number().int().optional(), wall: z.number().int().optional(), origin: z.tuple([z.number().int(), z.number().int()]).optional() }),
+  /** Castellan Brannoc's panel: how many yards stand empty. */
+  z.object({ t: z.literal('bstcamp'), open: z.boolean().optional(), free: z.number().int(), yards: z.number().int() }),
   z.object({ t: z.literal('bstend'), how: z.enum(['held', 'core', 'quit']), waves: z.number().int(), kills: z.number().int(), core: z.number().int() }),
   z.object({ t: z.literal('npcs'), add: z.array(z.tuple([id, z.string(), coord, coord, z.number().int(), z.number().int()])), move: z.array(z.tuple([id, coord, coord])), gone: z.array(id) }),
   /** The weather and sky the owner has set, and any double XP or drops with the time left. */
