@@ -214,6 +214,7 @@ export const NET = {
   attack(npcId: number) { send({ t: 'attack', seq: ++seq, npcId }); },
   deepwild(set: { grip?: boolean; oath?: boolean }) { send({ t: 'dwset', seq: ++seq, ...set }); },
   claim(site: string) { send({ t: 'ctl', seq: ++seq, a: 'claim', site }); },
+  commander(a: Extract<ClientPacket, { t: 'cmd' }>['a'], opts: { role?: 'commander' | 'fighter'; ping?: 'attack' | 'defend' | 'loot' | 'retreat'; x?: number; y?: number } = {}) { send({ t: 'cmd', seq: ++seq, a, ...opts }); },
   special() { send({ t: 'special', seq: ++seq }); },
   style(style: 'attack' | 'strength' | 'defence') { send({ t: 'style', seq: ++seq, style }); },
 };

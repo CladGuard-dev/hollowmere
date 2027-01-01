@@ -89,7 +89,7 @@ export function createCrucibleUI({ THREE, scene, net, view, esc, icon, itemName,
       say: 'Leave your goods with me. Over the water all are equal: a poor blade, a torch and your wits. The Gloom closes, and one walks out.',
       note: `<b>Waiting: ${c.count} of ${c.min}</b> (the skiff carries ${c.max}). ${waiting}`,
       under: 'Your pack, gear, bank and coin are never at risk.',
-      buttons: [{ label: c.queued ? 'Leave the queue' : 'Join the crossing', on: !c.queued, press: () => net.crucible(campState.queued ? 'leave' : 'join') }],
+      buttons: [{ label: c.queued ? 'Leave the queue' : 'Join the crossing', on: !c.queued, press: () => net.crucible(campState.queued ? 'leave' : 'join') }, { label: 'Commander Mode', press: () => { camp.classList.remove('open'); net.commander('open'); } }],
       purse: { icon: MARK, text: `${c.marks} Crucible Marks` }, sections,
     });
     camp.querySelector('.cru-btns [data-press]').setAttribute('data-queue', '');

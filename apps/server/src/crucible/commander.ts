@@ -25,6 +25,9 @@ import type { CrucibleStore } from './store.js';
 const ticks = (s: number) => Math.round((s * 1000) / TICK_MS);
 const QUEUE_REACH = 14;
 const PING_TICKS = ticks(30);
+/* the computer commander is made to be beaten by somebody learning */
+const COMPUTER_HOLDS_S = 45;
+const COMPUTER_BARRAGE_REST_S = 30;
 type At = { x: number; y: number };
 type Role = 'commander' | 'fighter';
 const cheb = (a: At, b: At) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
@@ -54,7 +57,7 @@ interface Thing { id: number; team: number; ability: Exclude<Ability, 'barrage'>
 interface Team {
   commander: Fighter | null;
   essence: number; pings: { kind: PingKind; x: number; y: number; until: number }[];
-  barrageAt: number; kills: number; base: At; thinkAt: number;
+  barrageAt: number; kills: number; base: At; thinkAt: number; shellAt: number;
 }
 interface Match {
   startTick: number; teams: [Team, Team]; units: Map<number, Unit>; things: Map<number, Thing>;
@@ -153,7 +156,7 @@ export class Commander implements Minigame {
     };
     for (const e of [...going].sort((a, b) => +(b.role === 'commander') - +(a.role === 'commander'))) seat(e.p, e.role);
     for (const { p } of places) this.queued.delete(p.id);
-    const C = CRUCIBLE_CENTRE, side = (dx: number): Team => ({ commander: null, essence: ESSENCE_START, pings: [], barrageAt: 0, kills: 0, base: this.open({ x: C.x + dx, y: C.y }), thinkAt: 0 });
+    const C = CRUCIBLE_CENTRE, side = (dx: number): Team => ({ commander: null, essence: ESSENCE_START, pings: [], barrageAt: 0, kills: 0, base: this.open({ x: C.x + dx, y: C.y }), thinkAt: 0, shellAt: 0 });
     const m: Match = {
       startTick: this.engine.tick, teams: [side(-26), side(26)], units: new Map(), things: new Map(), barrages: [], contested: two,
       caches: [[0, 0], [-13, -13], [13, 13], [13, -13], [-13, 13]].map(([dx, dy]) => ({ ...this.open({ x: C.x + dx!, y: C.y + dy! }), back: 0 })),
@@ -469,11 +472,17 @@ export class Commander implements Minigame {
     if (hurt && t.essence >= ABILITIES.shrine.cost + 20) this.order(m, team, 'shrine', this.open({ x: hurt.x, y: hurt.y + 1 }));
     const prey = foes[0];
     // it saves for a beacon once anyone is down
-    if (prey && t.essence >= ABILITIES.barrage.cost + (up.length < mine.length && !beacon ? ABILITIES.beacon.cost : 30)) this.order(m, team, 'barrage', prey);
+    const opening = now - m.startTick < ticks(COMPUTER_HOLDS_S);
+    if (prey && !opening && now >= t.shellAt && t.essence >= ABILITIES.barrage.cost + (up.length < mine.length && !beacon ? ABILITIES.beacon.cost : 30)) {
+      this.order(m, team, 'barrage', prey);
+      t.shellAt = now + ticks(COMPUTER_BARRAGE_REST_S);
+    }
     const lead = up[0];
     if (!lead) return;
-    const cache = m.caches.filter((c) => c.back <= now).sort((a, b) => dist(a, lead) - dist(b, lead))[0];
-    if (prey) this.order(m, team, 'ping', prey, 'attack');
+    const cache = m.caches.filter((c) => c.back <= now && (!opening || dist(c, t.base) < dist(c, m.teams[1 - team]!.base))).sort((a, b) => dist(a, lead) - dist(b, lead))[0];
+    // it holds back at first, so that whoever faces it has time to find their feet
+    if (opening) this.order(m, team, 'ping', cache ?? t.base, cache ? 'loot' : 'defend');
+    else if (prey) this.order(m, team, 'ping', prey, 'attack');
     else if (cache && (now - m.startTick) % 60 < 40) this.order(m, team, 'ping', cache, 'loot');
     else this.order(m, team, 'ping', CRUCIBLE_CENTRE, 'attack');
     // the last ping made is the one the sworn heed

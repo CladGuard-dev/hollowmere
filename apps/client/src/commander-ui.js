@@ -1,0 +1,519 @@
+/**
+ * Commander Mode on screen. A commander gets a war map over the whole screen, showing only what the server says
+ * their squad can see. A fighter plays in the world as usual, with what the commander has built standing in it.
+ * The server decides everything; this shows it and asks.
+ */
+import { ABILITIES, BARRAGE_RADIUS, COMMANDER_TEAMS, CRUCIBLE_NPC, PING_KINDS, SHRINE_RADIUS } from '@hollowmere/shared';
+import { CRUCIBLE_CENTRE } from '@hollowmere/world';
+import { showCamp, showResult, veil } from './minigame-ui.js';
+
+const PINGS = { attack: ['Attack', '#c81820'], defend: ['Defend', '#2f6fb0'], loot: ['Loot', '#b8860b'], retreat: ['Retreat', '#7a6a8a'] };
+const SHORT = { ward: 'Ward', wall: 'Wall', shrine: 'Shrine', barrage: 'Barrage', beacon: 'Beacon' };
+const TEAM_COLOUR = ['#5f86a8', '#b0502a'];
+const FIELD = 32;
+
+const CSS = `
+body.cmd #orbs,body.cmd #track,body.cmd #dwbadge,body.cmd #exposure,body.cmd #wardbadge,body.cmd #emoteslots,body.cmd #emotebtn,body.cmd #beasthud{display:none!important}
+body.cmd #side{display:none!important}
+body.cmd #app{grid-template-columns:1fr!important;grid-template-rows:minmax(0,1fr)!important}
+#cmd-map{position:fixed;inset:0;z-index:8;display:none;flex-direction:column;background:#0b0807;color:#eadfc8;font:700 12px/1.3 Manrope,system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
+#cmd-map.open{display:flex}
+#cmd-top{display:flex;align-items:center;gap:8px;padding:calc(6px + env(safe-area-inset-top)) 8px 6px;border-bottom:2px solid #6a4e2a;background:linear-gradient(#241a12,#120d09)}
+#cmd-top b{display:block;font:700 14px Cinzel,serif;color:#f0cf8e;white-space:nowrap}
+#cmd-top .grow{flex:1;min-width:0}
+#cmd-top .ess{font:800 20px Cinzel,serif;color:#ffb24a;text-align:right;white-space:nowrap}
+#cmd-top .ess small{display:block;font:700 10px Manrope,system-ui,sans-serif;color:#a8987c}
+#cmd-view{flex:1;min-height:0;position:relative}
+#cmd-view canvas{position:absolute;inset:0;width:100%;height:100%}
+#cmd-say{position:absolute;left:8px;right:8px;top:6px;text-align:center;pointer-events:none;text-shadow:0 1px 3px #000,0 0 6px #000;color:#ffd9a0}
+#cmd-bar{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;padding:6px 6px calc(6px + env(safe-area-inset-bottom));border-top:2px solid #6a4e2a;background:linear-gradient(#241a12,#120d09)}
+#cmd-bar button{min-height:46px;padding:2px;font-size:11.5px;line-height:1.15}
+#cmd-bar button small{display:block;font:700 10px Manrope,system-ui,sans-serif;color:#c9a870}
+#cmd-bar .ping{grid-column:span 5;display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+#cmd-bar .ping button{min-height:40px}
+#cmd-bar button.sel{border-color:#ffc864;box-shadow:0 0 0 2px #ffb040,0 0 12px #ffb04088;background:linear-gradient(#5a3a16,#2c1c0a)}
+@media(orientation:landscape){#cmd-map{display:none;grid-template-columns:minmax(0,1fr) 250px;grid-template-rows:auto minmax(0,1fr)}#cmd-map.open{display:grid}
+  #cmd-top{grid-column:1/3}#cmd-bar{grid-template-columns:repeat(2,1fr);align-content:start;border-top:0;border-left:2px solid #6a4e2a;overflow:auto}#cmd-bar .ping{grid-column:span 2;grid-template-columns:repeat(2,1fr)}
+  #cmd-bar button{min-height:38px}#cmd-bar .ping button{min-height:34px}}
+#cmd-hud{position:absolute;left:8px;top:8px;z-index:4;display:none;min-width:170px;max-width:calc(100% - 132px);padding:5px 9px 7px;border-radius:9px;border:1px solid #8a6a3a;background:#160f0ae6}
+body.cmd #cmd-hud.on{display:block}
+#cmd-hud b{display:block;font:700 13px/1.3 Cinzel,serif;color:#f0cf8e}
+#cmd-hud div{font:700 11.5px/1.35 Manrope,system-ui,sans-serif;color:#e8dcc8}
+#cmd-hud .cru-meter{margin-top:3px}
+#cmd-leave{position:absolute;display:none;right:8px;top:128px;z-index:4;min-height:34px;padding:3px 10px;font-size:12px}
+body.cmd #cmd-leave.on{display:block}
+`;
+
+const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+export function createCommanderUI({ THREE, scene, net, view, esc, std, world, tileAt, groundY, me, myId, monBody, ensureItem, cut, seal, sound, onEnter, onLeave }) {
+  const style = document.createElement('style');
+  style.textContent = CSS;
+  document.head.appendChild(style);
+  const make = (parent, tag, id, cls = '') => {
+    const el = document.createElement(tag);
+    if (id) el.id = id;
+    if (cls) el.className = cls;
+    parent.appendChild(el);
+    return el;
+  };
+  const camp = veil('cmd-camp'), card = veil('cmd-end');
+  const map = make(document.body, 'div', 'cmd-map'), top = make(map, 'div', 'cmd-top'), holder = make(map, 'div', 'cmd-view'), canvas = make(holder, 'canvas'), sayEl = make(holder, 'div', 'cmd-say'), bar = make(map, 'div', 'cmd-bar');
+  const hud = make(view, 'div', 'cmd-hud'), leaveBtn = make(view, 'button', 'cmd-leave', 'cru-btn red');
+  leaveBtn.textContent = 'Leave match';
+  let state = null, campState = null, gear = null, chosen = 'attack', cursor = null, note = '', noteAt = 0, dressed = null;
+  const C = CRUCIBLE_CENTRE;
+
+  /* ----- the camp ----- */
+
+  function drawCamp() {
+    const c = campState;
+    const status = c.busy ? 'The island is in use. You will cross when it is free.' : c.countdown ? `The skiffs leave in about ${c.countdown} seconds.` : 'The skiffs leave twenty seconds after someone is ready.';
+    showCamp(camp, {
+      name: 'Commander Mode', sub: ['MINIGAME', `${esc(CRUCIBLE_NPC.name)}, ${esc(CRUCIBLE_NPC.title)}`],
+      say: 'One of you watches from my war table. Three go over the water. The watcher sees only what the three can.',
+      note: `<b>Ready: ${c.commanders} to command, ${c.fighters} to fight.</b> ${status} Places nobody takes are filled by sworn hands, so you can play alone.`,
+      under: 'Your pack, gear, bank and coin are never at risk. Five or more ready makes two squads of players, who are paid Crucible Marks.',
+      buttons: c.queued
+        ? [{ label: 'Leave the queue', press: () => net.commander('leave') }]
+        : [{ label: 'Command', on: true, press: () => net.commander('join', { role: 'commander' }) }, { label: 'Fight', on: true, press: () => net.commander('join', { role: 'fighter' }) }],
+    });
+  }
+
+  /* ----- the war map ----- */
+
+  /* on a tall screen your own camp is at the foot and the enemy's at the head */
+  function frameOf() {
+    const w = canvas.width, h = canvas.height, tall = h > w, side = state.team ? -1 : 1;
+    const s = tall ? Math.min(w / (FIELD * 1.15), h / (FIELD * 2)) : Math.min(w / (FIELD * 2), h / (FIELD * 1.4));
+    return {
+      s,
+      to: (x, y) => (tall ? [w / 2 + (y - C.y) * side * s, h / 2 - (x - C.x) * side * s] : [w / 2 + (x - C.x) * side * s, h / 2 + (y - C.y) * side * s]),
+      from: (px, py) => (tall ? [Math.round(C.x - ((py - h / 2) / s) * side), Math.round(C.y + ((px - w / 2) / s) * side)] : [Math.round(C.x + ((px - w / 2) / s) * side), Math.round(C.y + ((py - h / 2) / s) * side)]),
+    };
+  }
+
+  /* the ground, painted once: one pixel a square */
+  let land = null;
+  function ground() {
+    if (land) return land;
+    land = document.createElement('canvas');
+    land.width = land.height = 96;
+    const g = land.getContext('2d');
+    const colours = { 0: '#4a5630', 1: '#142c40', 2: '#7a5c38', 3: '#8a7040', 4: '#665240', 5: '#a8a090', 6: '#5c5448', 8: '#403420', 9: '#8c8478', 10: '#7c6240', 11: '#746a58', 12: '#b8b0a4' };
+    for (let j = 0; j < 96; j++) for (let i = 0; i < 96; i++) {
+      const x = C.x - 48 + i, y = C.y - 48 + j;
+      g.fillStyle = colours[tileAt(x, y)] ?? '#4a5630';
+      g.fillRect(i, j, 1, 1);
+      if (!world.passable(x, y) && tileAt(x, y) !== 1) (g.fillStyle = '#0007'), g.fillRect(i, j, 1, 1);
+    }
+    return land;
+  }
+  const fog = document.createElement('canvas');
+
+  function drawMap(now) {
+    const dpr = Math.min(2, window.devicePixelRatio || 1), w = Math.round(holder.clientWidth * dpr), h = Math.round(holder.clientHeight * dpr);
+    if (!w || !h) return;
+    if (canvas.width !== w || canvas.height !== h) (canvas.width = fog.width = w), (canvas.height = fog.height = h);
+    const g = canvas.getContext('2d'), f = frameOf(), s = f.s;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = '#060405';
+    g.fillRect(0, 0, w, h);
+    /* the ground, turned the same way as everything on it */
+    const o = f.to(C.x - 48, C.y - 48), ex = f.to(C.x - 47, C.y - 48), ey = f.to(C.x - 48, C.y - 47);
+    g.imageSmoothingEnabled = false;
+    g.setTransform(ex[0] - o[0], ex[1] - o[1], ey[0] - o[0], ey[1] - o[1], o[0], o[1]);
+    g.drawImage(ground(), 0, 0);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    /* fog, with a soft hole about each thing of yours that sees */
+    const fg = fog.getContext('2d');
+    fg.globalCompositeOperation = 'source-over';
+    fg.clearRect(0, 0, w, h);
+    fg.fillStyle = 'rgba(5,3,8,.7)';
+    fg.fillRect(0, 0, w, h);
+    fg.globalCompositeOperation = 'destination-out';
+    for (const [x, y, r] of state.sight) {
+      const [px, py] = f.to(x, y), grad = fg.createRadialGradient(px, py, r * s * 0.7, px, py, r * s * 1.08);
+      grad.addColorStop(0, '#000');
+      grad.addColorStop(1, '#0000');
+      fg.fillStyle = grad;
+      fg.beginPath();
+      fg.arc(px, py, r * s * 1.1, 0, 7);
+      fg.fill();
+    }
+    g.drawImage(fog, 0, 0);
+    const text = (t, x, y, size, colour = '#fff') => {
+      g.font = `800 ${Math.round(size * dpr)}px Manrope,system-ui,sans-serif`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.lineWidth = 3 * dpr;
+      g.strokeStyle = '#000';
+      g.strokeText(t, x, y);
+      g.fillStyle = colour;
+      g.fillText(t, x, y);
+    };
+    const dot = (x, y, r, fill, edge = '#000', line = 2) => {
+      g.beginPath();
+      g.arc(x, y, r, 0, 7);
+      g.fillStyle = fill;
+      g.fill();
+      g.lineWidth = line * dpr;
+      g.strokeStyle = edge;
+      g.stroke();
+    };
+    const diamond = (x, y, r, fill) => {
+      g.beginPath();
+      g.moveTo(x, y - r);
+      g.lineTo(x + r, y);
+      g.lineTo(x, y + r);
+      g.lineTo(x - r, y);
+      g.closePath();
+      g.fillStyle = fill;
+      g.fill();
+      g.lineWidth = 2 * dpr;
+      g.strokeStyle = '#000';
+      g.stroke();
+    };
+    for (const [x, y] of state.caches) {
+      const [px, py] = f.to(x, y);
+      diamond(px, py, 6 * dpr, '#e8a020');
+    }
+    for (const [, kind, x, y, hp, mine] of state.things) {
+      const [px, py] = f.to(x, y), edge = mine ? TEAM_COLOUR[state.team] : TEAM_COLOUR[1 - state.team];
+      if (kind === 'wall') {
+        g.fillStyle = '#8a4a20';
+        g.fillRect(px - s / 2, py - s / 2, s, s);
+        g.lineWidth = 2 * dpr;
+        g.strokeStyle = edge;
+        g.strokeRect(px - s / 2, py - s / 2, s, s);
+      } else {
+        if (kind === 'shrine') {
+          g.beginPath();
+          g.arc(px, py, SHRINE_RADIUS * s, 0, 7);
+          g.fillStyle = '#1e8a3a33';
+          g.fill();
+        }
+        dot(px, py, 9 * dpr, kind === 'beacon' ? '#c87808' : kind === 'shrine' ? '#1e7a34' : '#4a4060', edge, 2.5);
+        text(kind === 'beacon' ? '★' : kind === 'shrine' ? '+' : '◉', px, py, 12);
+        if (kind === 'beacon') dot(px, py, (13 + (Math.floor(now / 180) % 6) * 2) * dpr, '#0000', '#e8a020', 1.5);
+      }
+      if (hp < 100) {
+        g.fillStyle = '#000';
+        g.fillRect(px - 10 * dpr, py + 10 * dpr, 20 * dpr, 3 * dpr);
+        g.fillStyle = '#c8902e';
+        g.fillRect(px - 10 * dpr, py + 10 * dpr, (20 * dpr * hp) / 100, 3 * dpr);
+      }
+    }
+    for (const [x, y, hp, mine, kind, name] of state.units) {
+      const [px, py] = f.to(x, y), colour = TEAM_COLOUR[mine ? state.team : 1 - state.team], r = (kind === 2 ? 6 : 10) * dpr;
+      if (kind === 2) diamond(px, py, 8 * dpr, colour);
+      else {
+        dot(px, py, r, colour, kind === 0 ? '#fff' : '#000', 2);
+        const role = /Bowman/.test(name) ? 'B' : /Pyre/.test(name) ? 'P' : /Reaver/.test(name) ? 'R' : (name[0] ?? '?').toUpperCase();
+        text(role, px, py, 11);
+        g.beginPath();
+        g.arc(px, py, r + 3.5 * dpr, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * Math.min(hp, 100)) / 100);
+        g.lineWidth = 2.5 * dpr;
+        g.strokeStyle = mine ? '#3aa050' : '#d02020';
+        g.stroke();
+      }
+    }
+    for (const [kind, x, y] of state.pings) {
+      const [px, py] = f.to(x, y), [label, colour] = PINGS[kind];
+      dot(px, py, (14 + (Math.floor(now / 200) % 3) * 2) * dpr, '#0000', colour, 3);
+      text(label.toUpperCase(), px, py - 23 * dpr, 10, '#ffe9c0');
+    }
+    for (const [x, y, left] of state.barrages) {
+      const [px, py] = f.to(x, y);
+      dot(px, py, (BARRAGE_RADIUS + 0.5) * s, 'rgba(220,60,10,.38)', '#ff6a10', 2.5);
+      text(String(Math.ceil(left * 0.6)), px, py, 16, '#ffd0a0');
+    }
+    if (cursor) {
+      const [px, py] = f.to(cursor.x, cursor.y);
+      dot(px, py, 12 * dpr, '#0000', '#ffd070', 2);
+      dot(px, py, 2 * dpr, '#ffd070');
+    }
+  }
+
+  function drawTop() {
+    if (!state) return;
+    const down = state.down ? ` · ${state.down} down` : '';
+    top.innerHTML = `<button class="cru-btn red" data-a="leave">Leave</button><span class="grow"><b>${COMMANDER_TEAMS[state.team]} Sworn · ${clock(state.secs)}</b>
+      <span>Your squad ${state.units.filter((u) => u[3] && u[4] !== 2).length}/3${down} · enemy down ${state.foeDown}</span></span><span class="ess">${state.essence}<small>ESSENCE</small></span>`;
+    for (const b of bar.querySelectorAll('[data-a]')) {
+      const a = b.dataset.a, def = ABILITIES[a];
+      b.classList.toggle('sel', chosen === a);
+      if (def) {
+        const wait = a === 'barrage' && state.cool ? ` ${state.cool}s` : '';
+        b.style.opacity = state.essence < def.cost || wait ? '.5' : '1';
+        b.querySelector('small').textContent = `${def.cost}${wait}`;
+      }
+    }
+  }
+  bar.innerHTML = `<div class="ping">${PING_KINDS.map((k) => `<button class="cru-btn" data-a="${k}" style="border-color:${PINGS[k][1]}">${PINGS[k][0]}</button>`).join('')}</div>${Object.keys(ABILITIES)
+    .map((k) => `<button class="cru-btn" data-a="${k}" aria-label="${ABILITIES[k].name}: ${ABILITIES[k].line}">${SHORT[k]}<small></small></button>`)
+    .join('')}`;
+  function choose(a) {
+    if (!state) return;
+    chosen = a;
+    const def = ABILITIES[a];
+    tell(def ? `${def.name}: ${def.line.toLowerCase()}. Tap the map.` : `${PINGS[a][0]}: tap where.`);
+    drawTop();
+  }
+  function tell(t) {
+    note = t;
+    noteAt = performance.now();
+  }
+  bar.addEventListener('pointerdown', (e) => {
+    const b = e.target.closest('[data-a]');
+    if (b) e.preventDefault(), choose(b.dataset.a);
+  });
+  top.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('[data-a="leave"]')) e.preventDefault(), net.commander('forfeit');
+  });
+  const place = (x, y) => {
+    if ((PING_KINDS).includes(chosen)) net.commander('ping', { ping: chosen, x, y });
+    else net.commander(chosen, { x, y });
+  };
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!state) return;
+    e.preventDefault();
+    const r = canvas.getBoundingClientRect(), f = frameOf();
+    const [x, y] = f.from(((e.clientX - r.left) * canvas.width) / r.width, ((e.clientY - r.top) * canvas.height) / r.height);
+    cursor = { x, y };
+    place(x, y);
+  });
+  leaveBtn.onclick = () => net.commander('forfeit');
+
+  /* a pad drives the map: the left stick moves the mark, A places, the bumpers choose */
+  const held = [];
+  const ORDER = [...PING_KINDS, ...Object.keys(ABILITIES)];
+  function pad(dt) {
+    const gp = [...(navigator.getGamepads?.() ?? [])].find((p) => p?.connected);
+    if (!gp) return;
+    const down = (i) => gp.buttons[i]?.pressed && !held[i];
+    const ax = Math.abs(gp.axes[0] ?? 0) > 0.2 ? gp.axes[0] : 0, ay = Math.abs(gp.axes[1] ?? 0) > 0.2 ? gp.axes[1] : 0;
+    if (ax || ay) {
+      const f = frameOf();
+      cursor ??= { x: C.x, y: C.y };
+      const [px, py] = f.to(cursor.fx ?? cursor.x, cursor.fy ?? cursor.y), speed = (canvas.height * dt) / 1600;
+      const nx = px + ax * speed, ny = py + ay * speed, [x, y] = f.from(nx, ny);
+      /* kept in fractions, so that a gentle push still gets there */
+      const [x0, y0] = f.from(0, 0), [x1, y1] = f.from(f.s * 100, f.s * 100);
+      cursor = { x, y, fx: x0 + ((x1 - x0) * nx) / (f.s * 100), fy: y0 + ((y1 - y0) * ny) / (f.s * 100) };
+    }
+    if (down(0) && cursor) place(cursor.x, cursor.y);
+    if (down(4) || down(5)) choose(ORDER[(ORDER.indexOf(chosen) + (down(5) ? 1 : -1) + ORDER.length) % ORDER.length]);
+    for (let i = 0; i < gp.buttons.length; i++) held[i] = gp.buttons[i].pressed;
+  }
+
+  /* ----- in the world, for a fighter ----- */
+
+  const built = new Map(), marks = [];
+  const mats = {};
+  const mat = (name, colour, rough = 0.9) => {
+    if (!mats[name]) (mats[name] = std(colour, rough, 0, { flatShading: true })), cut(mats[name]);
+    return mats[name];
+  };
+  const light = (colour, opacity = 1) => {
+    const m = new THREE.MeshBasicMaterial({ transparent: opacity < 1, opacity, depthWrite: opacity >= 1, toneMapped: false, fog: false, side: THREE.DoubleSide });
+    m.color.set(colour).convertSRGBToLinear();
+    return m;
+  };
+  const add = (g, geo, m, x, y, z, ry = 0) => {
+    const o = new THREE.Mesh(geo, m);
+    o.position.set(x, y, z);
+    o.rotation.y = ry;
+    g.add(o);
+    return o;
+  };
+  function ring(r, colour, opacity = 0.9) {
+    const o = new THREE.Mesh(new THREE.RingGeometry(r - 0.16, r, 40), light(colour, opacity));
+    o.rotation.x = -Math.PI / 2;
+    o.position.y = 0.09;
+    return o;
+  }
+  function build(kind, x, y, mine) {
+    const g = new THREE.Group(), team = TEAM_COLOUR[mine ? state.team : 1 - state.team];
+    if (kind === 'wall') {
+      const rock = mat('rock', 0x35302c);
+      add(g, new THREE.BoxGeometry(0.96, 0.9, 0.96), rock, 0, 0.45, 0);
+      for (let i = 0; i < 4; i++) add(g, new THREE.ConeGeometry(0.2, 0.8 + (i % 2) * 0.4, 4), rock, -0.28 + (i % 2) * 0.56, 1.2, -0.28 + (i > 1) * 0.56, i);
+      add(g, new THREE.BoxGeometry(1, 0.08, 1), light('#c84a08'), 0, 0.5, 0);
+    } else if (kind === 'shrine') {
+      add(g, new THREE.CylinderGeometry(0.28, 0.46, 1.5, 6), mat('totem', 0x2c3a2a), 0, 0.75, 0);
+      add(g, new THREE.OctahedronGeometry(0.26), light('#2aa850'), 0, 1.85, 0);
+      g.add(ring(SHRINE_RADIUS + 0.4, '#1e8a3a', 0.75));
+    } else if (kind === 'beacon') {
+      add(g, new THREE.CylinderGeometry(0.1, 0.16, 2.2, 6), mat('pole', 0x2b1c10), 0, 1.1, 0);
+      add(g, new THREE.CylinderGeometry(0.34, 0.2, 0.34, 7), mat('iron', 0x33333a, 0.5), 0, 2.3, 0);
+      add(g, new THREE.OctahedronGeometry(0.3), light('#ff9a20'), 0, 2.72, 0);
+      /* the signal: seen from far off by friend and foe */
+      add(g, new THREE.CylinderGeometry(0.16, 0.3, 9, 8, 1, true), light('#e07808', 0.32), 0, 7, 0);
+      g.add(ring(1.1, team));
+    } else {
+      add(g, new THREE.CylinderGeometry(0.05, 0.07, 1.6, 5), mat('pole', 0x2b1c10), 0, 0.8, 0);
+      add(g, new THREE.BoxGeometry(0.26, 0.3, 0.26), light('#8a5ac8'), 0, 1.7, 0);
+      g.add(ring(0.8, team, 0.6));
+    }
+    g.position.set(x + 0.5, groundY(x, y), y + 0.5);
+    g.traverse((o) => (o.raycast = () => {}));
+    scene.add(g);
+    return g;
+  }
+  function drawWorld() {
+    const live = new Set();
+    world.walls.clear();
+    const fighter = state.role === 'fighter';
+    for (const [id, kind, x, y, , mine] of state.things) {
+      if (kind === 'wall') world.walls.add(y * world.W + x);
+      if (!fighter) continue;
+      live.add(id);
+      if (!built.has(id)) built.set(id, build(kind, x, y, mine));
+    }
+    for (const [id, g] of built) if (!live.has(id)) scene.remove(g), built.delete(id);
+    for (const m of marks.splice(0)) scene.remove(m);
+    if (!fighter) return;
+    const put = (o, x, y) => {
+      o.position.x = x + 0.5;
+      o.position.z = y + 0.5;
+      o.position.y += groundY(x, y);
+      o.raycast = () => {};
+      scene.add(o);
+      marks.push(o);
+    };
+    for (const [kind, x, y] of state.pings) {
+      put(ring(1.3, PINGS[kind][1]), x, y);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 3.4, 6), light(PINGS[kind][1], 0.65));
+      post.position.y = 1.7;
+      put(post, x, y);
+    }
+    for (const [x, y] of state.caches) {
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.3), light('#d89018'));
+      gem.position.y = 0.6;
+      put(gem, x, y);
+    }
+    for (const [x, y] of state.barrages) {
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(BARRAGE_RADIUS + 0.5, 32), light('#d83808', 0.4));
+      disc.rotation.x = -Math.PI / 2;
+      disc.position.y = 0.11;
+      put(disc, x, y);
+      put(ring(BARRAGE_RADIUS + 0.6, '#ff6a10'), x, y);
+    }
+  }
+
+  const bearing = (dx, dy) => ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'][(Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 8) % 8];
+  function drawHud() {
+    const mine = state.units.find((u) => u[3] && u[4] === 0 && u[0] === me().x && u[1] === me().y);
+    const ping = state.pings.at(-1), p = me();
+    const order = ping ? `<div style="color:#ffd9a0">Order: ${PINGS[ping[0]][0]}, ${Math.max(Math.abs(ping[1] - p.x), Math.abs(ping[2] - p.y)) > 2 ? `${bearing(ping[1] - p.x, ping[2] - p.y)} ${Math.max(Math.abs(ping[1] - p.x), Math.abs(ping[2] - p.y))} paces` : 'here'}</div>` : '<div>No order yet</div>';
+    const html = `<b>${COMMANDER_TEAMS[state.team]} Sworn${mine ? ` · ${esc(mine[5])}` : ''}</b><div>${clock(state.secs)} · essence ${state.essence} · enemy down ${state.foeDown}</div>${order}
+      <div class="cru-meter"><i style="width:${state.hp}%"></i><em>${state.hp ? `${state.hp} health` : 'Down: wait for a beacon'}</em></div>`;
+    if (hud.innerHTML !== html) hud.innerHTML = html;
+  }
+
+  function leave() {
+    const was = !!state;
+    state = null;
+    gear = null;
+    cursor = null;
+    world.walls.clear();
+    for (const g of built.values()) scene.remove(g);
+    built.clear();
+    for (const m of marks.splice(0)) scene.remove(m);
+    map.classList.remove('open');
+    hud.classList.remove('on');
+    leaveBtn.classList.remove('on');
+    document.body.classList.remove('cmd');
+    if (was) onLeave();
+  }
+
+  return {
+    get on() { return !!state; },
+    get commanding() { return state?.role === 'commander'; },
+    get state() { return state; },
+    get camp() { return campState; },
+    get gear() { return gear; },
+    reset() {
+      leave();
+      camp.classList.remove('open');
+      card.classList.remove('open');
+    },
+    /** True if the player with this id is one of the other squad. */
+    foe(id) { return !!state?.foes.includes(id); },
+    /** A fighter pressing on an enemy wall, which has no figure of its own. */
+    wallAt(x, y) {
+      if (state?.role !== 'fighter' || !state.things.some((t) => t[1] === 'wall' && !t[5] && t[2] === x && t[3] === y)) return false;
+      net.commander('ping', { x, y });
+      return true;
+    },
+    /** The figure for a sworn hand or a hound. */
+    model(key) {
+      const hound = key.includes('hound'), team = Number(key.slice(-1));
+      const r = monBody(hound ? 'thornwolf' : 'deepwild_poacher');
+      if (hound) r.g.scale.multiplyScalar(0.8);
+      const band = ring(0.55, TEAM_COLOUR[team]);
+      band.raycast = () => {};
+      r.g.add(band);
+      return r;
+    },
+    /** True if the packet was this feature's alone. */
+    packet(p) {
+      if (p.t === 'gear' && p.id === myId()) {
+        /* a fighter is dressed a moment before the first word of the match arrives */
+        dressed = p.eq;
+        if (!state) return false;
+        gear = p.eq;
+        return true;
+      }
+      if (p.t === 'cmdcamp') {
+        campState = p;
+        if (p.open) camp.classList.add('open');
+        if (camp.classList.contains('open')) drawCamp();
+        return true;
+      }
+      if (p.t === 'cmd') {
+        if (!p.on) return leave(), true;
+        const first = !state;
+        if (state && p.pings.length > state.pings.length && p.role === 'fighter') sound();
+        state = p;
+        if (first) {
+          gear = p.role === 'fighter' ? dressed : null;
+          camp.classList.remove('open');
+          card.classList.remove('open');
+          document.body.classList.add('cmd');
+          map.classList.toggle('open', p.role === 'commander');
+          hud.classList.toggle('on', p.role === 'fighter');
+          leaveBtn.classList.toggle('on', p.role === 'fighter');
+          chosen = 'attack';
+          if (p.role === 'commander') tell('Your camp is at the foot of the map. Choose an order, then tap.');
+          onEnter();
+        }
+        if (p.role === 'commander') drawTop();
+        else drawHud();
+        drawWorld();
+        return true;
+      }
+      if (p.t === 'cmdend') {
+        const won = p.won;
+        showResult(card, {
+          seal: seal(), over: 'Commander Mode', headline: p.draw ? 'THE DAY IS' : won ? 'YOUR SQUAD' : 'YOUR SQUAD', title: p.draw ? 'Drawn' : won ? 'Holds the field' : 'Is broken',
+          of: p.sworn ? 'Against the Ember Sworn' : 'Squad against squad',
+          rows: [['Enemies felled', p.kills], ['Time', clock(p.seconds)], ['Crucible Marks', p.marks]],
+        });
+        return true;
+      }
+      return false;
+    },
+    /** A message from the server while the map covers the chat. */
+    heard(text) { if (state?.role === 'commander') tell(text); },
+    frame(dt) {
+      if (!state || state.role !== 'commander') return;
+      const now = performance.now();
+      pad(dt);
+      const t = now - noteAt < 4500 ? note : '';
+      if (sayEl.textContent !== t) sayEl.textContent = t;
+      drawMap(now);
+    },
+  };
+}
