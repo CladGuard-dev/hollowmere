@@ -4,13 +4,14 @@ import { loadGameData } from '@hollowmere/game-data';
 import { CARAVAN_HP, CONTROL_LAPSE_S, CONTROL_RADIUS, CONTROL_SITES, CONTROL_VAULT_S, RUN_ENERGY_MAX, TICK_MS, type ClientPacket, type ServerPacket } from '@hollowmere/shared';
 import { World, controlSites, inDeepwild } from '@hollowmere/world';
 import { createDb } from '../src/db/client.js';
-import { accounts, characters, itemSlots } from '../src/db/schema.js';
+import { accounts, characters, controlSiteRows, itemSlots } from '../src/db/schema.js';
 import { GameEngine } from '../src/engine/engine.js';
 import { Gameplay } from '../src/engine/gameplay.js';
 import { createPersistence } from '../src/engine/persistence.js';
 import { createProgressService } from '../src/engine/progress.js';
 import { createItemService } from '../src/items/service.js';
 import { Control } from '../src/control/control.js';
+import { createControlStore } from '../src/control/store.js';
 
 const data = loadGameData();
 const world = new World();
@@ -166,5 +167,38 @@ describe('the supply wagon', () => {
     const cargo = [...ground.values()];
     expect(cargo.map((g) => g.item).sort()).toEqual(['coins', 'ember_pitch', 'herb_wightsbane', 'marrowstone']);
     for (const g of cargo) expect(g.publicAt).toBeLessThanOrEqual(engine.tick);
+  });
+
+  it('keeps holder and vault through a restart, and pays a vault out once only', async () => {
+    await db.delete(controlSiteRows);
+    const kept = createControlStore(db);
+    const restart = async () => {
+      control = new Control(engine, gp, data, () => false, () => 0.5, kept);
+      gp.control = control;
+      await control.start();
+    };
+    await restart();
+    const a = await spawn(mine().at);
+    control.command(a.p, 'admin', '/vaults');
+    mine().holder = { id: a.id, name: a.name };
+    control.command(a.p, 'admin', '/vaults');
+    await gp.idle();
+    await restart();
+    expect(mine().holder).toEqual({ id: a.id, name: a.name });
+    expect(mine().vault).toBe(mine().def.cap);
+    // two presses at once, and then a server that still believes the vault full
+    const before = control;
+    a.claim('mine');
+    a.claim('mine');
+    await gp.idle();
+    expect((await pack(a.characterId)).filter((i) => i.startsWith('marrowstone'))).toHaveLength(mine().def.cap);
+    await restart();
+    expect(mine().vault).toBe(0);
+    before.sites[0]!.vault = 5;
+    gp.control = control = before;
+    a.claim('mine');
+    await gp.idle();
+    expect((await pack(a.characterId)).filter((i) => i.startsWith('marrowstone'))).toHaveLength(mine().def.cap);
+    await db.delete(controlSiteRows);
   });
 });

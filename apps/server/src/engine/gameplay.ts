@@ -212,8 +212,12 @@ export class Gameplay {
     return d.inv.equipment.some((s) => s?.item === key) || d.inv.inventory.some((s) => s?.item === key) || [...d.belt.values()].includes(key);
   }
   /** A change to the pack and, if given, to one of their counters in the same transaction. */
-  async pay(p: PlayerState, d: PlayerData, change: (c: L.Containers) => void, counter?: string, by = 0) {
-    const { state } = await this.items.mutate(d.characterId, change, 'care', counter ? async (tx) => { await this.progress.addCounter(d.characterId, counter, by, tx); } : undefined);
+  async pay(p: PlayerState, d: PlayerData, change: (c: L.Containers) => void, counter?: string, by = 0, also?: (tx: Tx) => Promise<unknown>) {
+    const within = counter || also ? async (tx: Tx) => {
+      if (counter) await this.progress.addCounter(d.characterId, counter, by, tx);
+      await also?.(tx);
+    } : undefined;
+    const { state } = await this.items.mutate(d.characterId, change, 'care', within);
     d.inv = state;
     this.sendItems(p, d);
   }

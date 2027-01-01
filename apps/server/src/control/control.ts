@@ -1,6 +1,6 @@
 /*
- * Deepwild control and the supply wagon. The server keeps who holds what; nothing is written down, so a
- * restart leaves every site unheld. Fighting over a site is the Deepwild's own PvP and pays no combat XP.
+ * Deepwild control and the supply wagon. The server keeps who holds what, and writes down each holder and
+ * vault so that a restart loses neither. Fighting over a site is the Deepwild's own PvP and pays no combat XP.
  */
 import {
   CARAVAN_CARGO, CARAVAN_FROM_LEVEL, CARAVAN_GUARDS, CARAVAN_HP, CARAVAN_MAX_S, CARAVAN_MIN_S, CONTROL_CAPTURE_S, CONTROL_LAPSE_S, CONTROL_RADIUS, CONTROL_SITES,
@@ -12,6 +12,7 @@ import type { GameEngine, PlayerState } from '../engine/engine.js';
 import type { Gameplay, PlayerData } from '../engine/gameplay.js';
 import type { Monster } from '../engine/combat.js';
 import * as L from '../items/logic.js';
+import type { ControlStore } from './store.js';
 
 const ticks = (s: number) => Math.round((s * 1000) / TICK_MS);
 const far = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
@@ -24,6 +25,8 @@ interface Site {
   taker: { id: number; name: string } | null;
   progress: number; contested: boolean;
   vault: number; fillAt: number;
+  /** Writes for this site, one after another. */
+  writing: Promise<unknown>;
 }
 interface Wagon { m: Monster; guards: Monster[]; route: number[]; at: number; stuck: number }
 
@@ -35,9 +38,34 @@ export class Control {
 
   constructor(private readonly engine: GameEngine, private readonly gp: Gameplay, private readonly game: GameData,
     /** True when two players are on the same side: each has the other as a friend. */
-    private readonly allies: (a: number, b: number) => boolean, private readonly rand: () => number = Math.random) {
-    this.sites = controlSites(engine.world).map((at) => ({ at, def: CONTROL_SITES.find((s) => s.key === at.key)!, holder: null, gone: null, taker: null, progress: 0, contested: false, vault: 0, fillAt: 0 }));
+    private readonly allies: (a: number, b: number) => boolean, private readonly rand: () => number = Math.random, private readonly store: ControlStore | null = null) {
+    this.sites = controlSites(engine.world).map((at) => ({ at, def: CONTROL_SITES.find((s) => s.key === at.key)!, holder: null, gone: null, taker: null, progress: 0, contested: false, vault: 0, fillAt: 0, writing: Promise.resolve() }));
     this.nextWagon = engine.tick + this.wait();
+  }
+
+  /** Takes up where the last run left off. A holder who does not come back loses the site in the usual time. */
+  async start() {
+    for (const row of (await this.store?.load()) ?? []) {
+      const s = this.sites.find((q) => q.at.key === row.site);
+      if (!s) continue;
+      s.holder = row.holderId === null ? null : { id: row.holderId, name: row.holderName ?? 'someone' };
+      s.vault = Math.max(0, Math.min(s.def.cap, row.vault));
+      s.fillAt = this.engine.tick + ticks(CONTROL_VAULT_S);
+    }
+  }
+
+  /** Runs after whatever is already being written for this site. */
+  private write<T>(s: Site, work: () => Promise<T>) {
+    const run = s.writing.then(work);
+    s.writing = run.catch(() => {});
+    return run;
+  }
+
+  private save(s: Site) {
+    const store = this.store;
+    if (!store) return;
+    const row = { site: s.at.key, holderId: s.holder?.id ?? null, holderName: s.holder?.name ?? null, vault: s.vault };
+    this.gp.bg(null, this.write(s, () => store.save(row)));
   }
 
   private wait() {
@@ -77,8 +105,8 @@ export class Control {
   private contest(s: Site, now: number) {
     if (s.holder) {
       s.gone = this.engine.players.has(s.holder.id) ? null : s.gone ?? now;
-      if (s.gone !== null && now - s.gone >= ticks(CONTROL_LAPSE_S)) (s.holder = null), (s.gone = null);
-      else if (s.vault < s.def.cap && now >= s.fillAt) (s.vault++, (s.fillAt = now + ticks(CONTROL_VAULT_S)));
+      if (s.gone !== null && now - s.gone >= ticks(CONTROL_LAPSE_S)) (s.holder = null), (s.gone = null), this.save(s);
+      else if (s.vault < s.def.cap && now >= s.fillAt) (s.vault++, (s.fillAt = now + ticks(CONTROL_VAULT_S)), this.save(s));
     }
     const here = this.within(s);
     const first = here.find((p) => p.id === s.taker?.id) ?? here[0];
@@ -98,6 +126,7 @@ export class Control {
     s.progress = 0;
     s.gone = null;
     s.fillAt = now + ticks(CONTROL_VAULT_S);
+    this.save(s);
     this.everyone(`${s.holder.name} has taken ${s.at.name} in the Deepwild.`);
   }
 
@@ -116,7 +145,7 @@ export class Control {
   command(p: PlayerState, role: string, text: string) {
     const [cmd, how] = text.trim().toLowerCase().split(/\s+/);
     if (role !== 'admin' || (cmd !== '/wagon' && cmd !== '/vaults')) return false;
-    if (cmd === '/vaults') for (const s of this.sites) s.vault = s.def.cap;
+    if (cmd === '/vaults') for (const s of this.sites) (s.vault = s.def.cap), this.save(s);
     else if (this.wagon) this.gp.say(p, 'A wagon is on the road already.');
     else if (!this.setOut(how === 'here' && inDeepwild(this.engine.world, p.x, p.y) ? p : undefined)) this.gp.say(p, 'No road could be found for a wagon.', 'bad');
     return true;
@@ -130,7 +159,11 @@ export class Control {
     s.fillAt = this.engine.tick + ticks(CONTROL_VAULT_S);
     try {
       await this.gp.queue(p, d, async () => {
-        await this.gp.pay(p, d, (c) => L.addToInventory(this.game, c, s.def.item, n));
+        const store = this.store;
+        const give = () => this.gp.pay(p, d, (c) => L.addToInventory(this.game, c, s.def.item, n), undefined, 0, store ? async (tx) => {
+          if (!(await store.take(tx, s.at.key, n))) throw new L.ItemError('empty_slot', 'The vault is empty yet.');
+        } : undefined);
+        await (store ? this.write(s, give) : give());
         this.gp.say(p, `You empty the vault: ${n} ${this.game.itemMap.get(s.def.item)?.name.toLowerCase() ?? s.def.item}.`, 'good');
       });
     } catch (err) {
