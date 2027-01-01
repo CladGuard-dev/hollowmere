@@ -1,4 +1,6 @@
 import { replanHollowmere } from './replan.js';
+import { openSettlements } from './openup.js';
+import { HOLLOWMERE_ANNEXES } from './hollowmere.js';
 import { SANCTUM, WINGS, GODS, planSanctum } from './sanctum.js';
 import { PALEHYTHE, PALEHYTHE_NAME, planPalehythe } from './palehythe.js';
 import { CRUCIBLE, CRUCIBLE_NAME, planCrucible } from './crucible.js';
@@ -800,8 +802,12 @@ reach=replanHollowmere({W,START,tiles,obj,reach,houses:HOUSES,beforeCourt,flood:
   for(const q of[-2,2])keep(x+q,y,{t:'brazier',k:'soft',home:'Hollowmere'});
   reach=flood(W,H,tiles,obj,START.x,START.y+2);
 }
+/* ---------- the other places, opened out the same way ---------- */
+/* what is built against their houses: [x0, y0, x1, y1, the house's x0 and y0, what it is] */
+const annexes=HOLLOWMERE_ANNEXES.map(([x0,y0,x1,y1,n,kind])=>[START.x+x0,START.y+y0,START.x+x1,START.y+y1,HOUSES[n][0],HOUSES[n][1],kind]);
+reach=openSettlements({W,H,tiles,obj,settlements:SETT.slice(1),houses:HOUSES,annexes,beforeCourt,reach,keep:CELLAR_RATS.at.map(([dx,dy])=>{const s=byName(CELLAR_RATS.home);return[s.x+dx,s.y+dy]}),flood:()=>flood(W,H,tiles,obj,START.x,START.y+2)});
 const regions=[...areas.map(a=>({kind:a.k,name:a.name,x:a.x,y:a.y})),...LABELS.map(([kind,x,y,name])=>({kind,name,x:X(x),y:Y(y)}))];
 const lw=Math.ceil(W/LAND_STEP),lh=Math.ceil(H/LAND_STEP),coarse=new Float32Array(lw*lh);
 for(let y=0;y<lh;y++)for(let x=0;x<lw;x++)coarse[y*lw+x]=Math.round(Math.max(0,Math.min(1,land[id(Math.min(W-1,x*LAND_STEP),Math.min(H-1,y*LAND_STEP))]))*255)/255;
-return { W, H, tiles, obj, land: coarse, landStep: LAND_STEP, region, regions, reach, deepwildY, wildSigns: SIGNS, settlements: SETT, start: START, houses: HOUSES, quarry: QUARRY, warden: WARDEN, shrines: SHRINES, beforeCourt, dirName: dirNameFrom(START.x, START.y) };
+return { W, H, tiles, obj, land: coarse, landStep: LAND_STEP, region, regions, reach, deepwildY, wildSigns: SIGNS, settlements: SETT, start: START, houses: HOUSES, annexes, quarry: QUARRY, warden: WARDEN, shrines: SHRINES, beforeCourt, dirName: dirNameFrom(START.x, START.y) };
 }
