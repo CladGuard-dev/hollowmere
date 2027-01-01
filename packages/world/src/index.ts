@@ -568,6 +568,7 @@ export function deepwildLevel(world: World, x: number, y: number) {
 export * from './fair.js';
 export * from './lairs.js';
 export * from './pvp.js';
+export * from './control.js';
 export * from './crucible.js';
 export * from './longnight.js';
 export * from './gallows.js';

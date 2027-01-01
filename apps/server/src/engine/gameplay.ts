@@ -41,6 +41,7 @@ import type { Tx } from '../db/client.js';
 import type { WorldStore } from './worldStore.js';
 import { makeSentry } from './sentry.js';
 import { createMemoryReports, type ReportsService } from '../forum/reports.js';
+import type { Control } from '../control/control.js';
 import type { Social } from '../social/social.js';
 import { Combat, type Style, type Monster } from './combat.js';
 import { WorldWarbands } from '../warband/world.js';
@@ -239,6 +240,8 @@ export class Gameplay {
   news: News | null = null;
   /** The Kinship Ledger, Ward List and Missives (social/). Unset in tests that do not need them. */
   social?: Social;
+  /** The Deepwild's sites and supply wagon, where they are run. */
+  control?: Control;
   /** The minigames (minigame/registry.ts). Empty in tests that do not need one. */
   readonly minigames = new Minigames();
   /** The daily errands (engine/errands.ts). */
@@ -542,7 +545,8 @@ export class Gameplay {
   /** XP for something done: scaled by level (balance.ts), with fractions carried so that small blows still count. */
   async earnXp(p: PlayerState, d: PlayerData, skill: string, amount: number) {
     const key = `${d.characterId}:${skill}`;
-    const due = (this.xpOwed.get(key) ?? 0) + amount * xpRate(skill, this.level(d, skill)) * Math.max(this.events?.xpTimes() ?? 1, this.ember?.xpTimes(d) ?? 1); // the two bonuses never stack
+    const due = (this.xpOwed.get(key) ?? 0) + amount * xpRate(skill, this.level(d, skill)) * Math.max(this.events?.xpTimes() ?? 1, this.ember?.xpTimes(d) ?? 1) // the two bonuses never stack
+      * (this.control?.boost(p.id, skill) ?? 1);
     const whole = Math.floor(due + 1e-9);
     this.xpOwed.set(key, due - whole);
     if (COMPANY_SKILLS.has(skill)) this.beasts?.assisted(p, d, amount * COMPANY_SHARE);
@@ -769,6 +773,7 @@ export class Gameplay {
     if (leaving) this.bg(null, this.wear.flush(leaving));
     this.cancelTrade(id, true);
     this.social?.leave(id);
+    this.control?.leave(id);
     const d = this.data.get(id);
     if (d) {
       d.leaving = true;
@@ -911,6 +916,7 @@ export class Gameplay {
       case 'make': return this.make(p, d, pk.recipe);
       case 'care': return this.care(p, d, pk);
       case 'special': return this.sanctum?.arm(p, d);
+      case 'ctl': return void this.control?.handle(p, d, pk);
       case 'dwset': return this.pvp.set(p, d, pk.grip, pk.oath);
       case 'attack': return this.combat.attack(p, pk.npcId);
       case 'style': return this.combat.setStyle(p.id, pk.style as Style);
@@ -3318,6 +3324,13 @@ export class Gameplay {
     g.publicAt = Infinity;
     g.goneAt = this.engine.tick + ticks;
   }
+  /** Strewn where anyone may snatch it up at once (a broken supply wagon). */
+  strew(item: string, qty: number, x: number, y: number) {
+    const at = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ x: x + dx!, y: y + dy! })).filter((s) => this.engine.world.passable(s.x, s.y));
+    const s = at[Math.floor(this.rand() * at.length)] ?? { x, y };
+    const g = this.ground.get(this.spawnGround(item, qty, s.x, s.y, 0))!;
+    g.publicAt = this.engine.tick;
+  }
   onGround(id: number) {
     return this.ground.has(id);
   }
@@ -3363,6 +3376,7 @@ export class Gameplay {
     this.combat.tick();
     this.pvp.tick();
     this.minigames.tick();
+    this.control?.tick();
     for (const [tile, at] of this.depleted) if (now >= at) {
       this.depleted.delete(tile);
       this.broadcastObject(tile, 'ready');

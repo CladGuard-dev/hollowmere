@@ -245,7 +245,7 @@ export class Combat {
     }
     return put;
   }
-  private remove(m: Monster) {
+  remove(m: Monster) {
     this.elders.delete(m.id);
     this.engaged.delete(m);
     this.occupied.delete(m.y * this.world.W + m.x);

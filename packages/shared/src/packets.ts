@@ -29,6 +29,8 @@ export const ClientPacket = z.discriminatedUnion('t', [
   /** Attack a monster, or (in the Deepwild) another player, by id. */
   z.object({ t: z.literal('attack'), seq, npcId: id }),
   /** Hold or ease Death Grip; swear or lift the Red Oath. */
+  /** Empty a held site's vault. */
+  z.object({ t: z.literal('ctl'), seq, a: z.literal('claim'), site: z.string().max(16) }),
   z.object({ t: z.literal('dwset'), seq, grip: z.boolean().optional(), oath: z.boolean().optional() }),
   /** Which skill melee hits train: attack (accuracy), strength (damage) or defence. */
   /** Arm (or lower) the special attack of the Relicblade in your hands. */
@@ -372,6 +374,8 @@ export const ServerPacket = z.discriminatedUnion('t', [
   /** A root, slow or heavy blow taken from another player, for everyone who can see them; 'free' ends it. */
   z.object({ t: z.literal('snare'), id, kind: z.enum(['root', 'slow', 'stagger', 'free']), ms: z.number().int().min(0) }),
   /** A Deepwild call. `bounty` ones and the `value` estimate are what streamer mode hides. */
+  /** The Deepwild's sites: [key, x, y, holder, capture 0-100, who is taking it, contested, vault, yours]; and the wagon [x, y, health 0-100]. */
+  z.object({ t: z.literal('ctl'), sites: z.array(z.tuple([z.string(), coord, coord, z.string(), z.number(), z.string(), z.number(), z.number().int(), z.number()])), wagon: z.tuple([coord, coord, z.number()]).optional() }),
   z.object({ t: z.literal('dwcall'), text: z.string(), value: z.number().optional(), bounty: z.boolean().optional() }),
   /** The staging camp panel. `open` asks the client to show it; `match` says whether a crossing is under way. */
   z.object({ t: z.literal('crucamp'), open: z.boolean().optional(), queued: z.boolean(), count: z.number().int(), min: z.number().int(), early: z.number().int(), max: z.number().int(), countdown: z.number().int(), match: z.boolean(), marks: z.number().int(), owned: z.array(z.string()), tokens: z.number().int() }),

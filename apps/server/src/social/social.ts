@@ -76,6 +76,11 @@ export class Social {
     return !!this.live.get(by)?.ward.has(who);
   }
 
+  /** True when two players who are both here have each added the other. */
+  allies(a: number, b: number) {
+    return !!this.live.get(a)?.kin.has(b) && !!this.live.get(b)?.kin.has(a);
+  }
+
   touch(id: number) {
     const me = this.live.get(id);
     if (me) me.activeAt = this.now();
