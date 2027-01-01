@@ -1,4 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, sql, type Placeholder } from 'drizzle-orm';
 import type { GameData } from '@hollowmere/game-data';
 import type { Db } from '../db/client.js';
 import { characters, characterSkills, itemHistory, itemSlots, tradeHeld } from '../db/schema.js';
@@ -134,6 +134,12 @@ export function createItemService(db: Db, data: GameData) {
     return full;
   }
 
+  const upsertXp = (on: Pick<Db, 'insert'>, characterId: number | Placeholder, skill: string | Placeholder, xp: number | Placeholder, add: number | Placeholder) =>
+    on.insert(characterSkills).values({ characterId, skill, xp })
+      .onConflictDoUpdate({ target: [characterSkills.characterId, characterSkills.skill], set: { xp: sql`least(${characterSkills.xp} + ${add}, 50000000)` } })
+      .returning({ xp: characterSkills.xp });
+  let xpQuery: { execute(values: Record<string, unknown>): Promise<{ xp: number }[]> } | undefined;
+
   const service = {
     /** Set by the game where some accounts have more bank places than the rest. */
     bankRoom: undefined as ((characterId: number) => number | undefined) | undefined,
@@ -222,9 +228,11 @@ export function createItemService(db: Db, data: GameData) {
     async addXp(characterId: number, skill: string, gained: number, tx?: Tx) {
       // Upsert, so characters made before a skill existed pick it up the first time they train it.
       const g = Math.min(Math.floor(gained), 50_000_000);
-      const [row] = await (tx ?? db).insert(characterSkills).values({ characterId, skill, xp: g })
-        .onConflictDoUpdate({ target: [characterSkills.characterId, characterSkills.skill], set: { xp: sql`least(${characterSkills.xp} + ${g}, 50000000)` } })
-        .returning({ xp: characterSkills.xp });
+      // Every hit and every gather lands here, so outside a transaction the query text is built once and reused.
+      const [row] = tx
+        ? await upsertXp(tx, characterId, skill, g, g)
+        : await (xpQuery ??= upsertXp(db, sql.placeholder('characterId'), sql.placeholder('skill'), sql.placeholder('xp'), sql.placeholder('add')).prepare('add_xp'))
+          .execute({ characterId, skill, xp: g, add: g });
       return row?.xp ?? 0;
     },
 
