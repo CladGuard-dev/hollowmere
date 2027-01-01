@@ -10,6 +10,8 @@ export interface FarmingService {
   plant(characterId: number, patch: number, crop: string, plantedAt: number, readyAt: number): Promise<void>;
   /** Atomically remove a patch row and return it (null when it was already gone), so a harvest can only ever be claimed once. */
   claim(characterId: number, patch: number): Promise<PatchRow | null>;
+  /** Carry a growing crop to another patch: for when the patch it was planted in has been moved. */
+  move(characterId: number, from: number, to: number): Promise<void>;
 }
 
 export function createFarmingService(db: Db): FarmingService {
@@ -27,6 +29,9 @@ export function createFarmingService(db: Db): FarmingService {
       const gone = await db.delete(characterPatches).where(and(eq(characterPatches.characterId, characterId), eq(characterPatches.patch, patch))).returning();
       const r = gone[0];
       return r ? { patch: r.patch, crop: r.crop, plantedAt: r.plantedAt.getTime(), readyAt: r.readyAt.getTime() } : null;
+    },
+    async move(characterId, from, to) {
+      await db.update(characterPatches).set({ patch: to }).where(and(eq(characterPatches.characterId, characterId), eq(characterPatches.patch, from)));
     },
   };
 }
@@ -47,6 +52,12 @@ export function createMemoryFarming(): FarmingService {
       if (!r) return null;
       rows.delete(key(characterId, patch));
       return r;
+    },
+    async move(characterId, from, to) {
+      const r = rows.get(key(characterId, from));
+      if (!r) return;
+      rows.delete(key(characterId, from));
+      rows.set(key(characterId, to), { ...r, patch: to });
     },
   };
 }

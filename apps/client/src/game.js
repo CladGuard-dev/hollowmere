@@ -5,7 +5,7 @@ import{makeFollower,routeOn}from'./motion.js';
 import{makeController}from'./input/controller.js';import{route}from'./guide-path.js';import{SPECIES_BY_ID}from'@hollowmere/game-data';
 import{AIM,DOOR_AIM,nearestOnScreen,reachAt}from'./tap-assist.js';
 import{GRACE,TRAIL_MS,outline,figureAt}from'./body-aim.js';
-import { LIGHTS, courtyardOf, inCourtyard, World, deepwildLevel, WORLD_W, WORLD_H, WORLD_VERSION, fairLayout, pvpSites, HOLLOWMERE_ANNEXES, HOLLOWMERE_HEIGHTS } from '@hollowmere/world';
+import { LIGHTS, courtyardOf, inCourtyard, World, deepwildLevel, WORLD_W, WORLD_H, WORLD_VERSION, fairLayout, pvpSites, HOLLOWMERE_HEIGHTS } from '@hollowmere/world';
 import { raiseSovereign, SOVEREIGN_NAME, PALEHYTHE, PALEHYTHE_NAME, inPalehythe } from '@hollowmere/world';
 import { sovereignModels } from './models/sovereign.js';
 import { showFinale } from './finale-ui.js';
@@ -1684,8 +1684,8 @@ function buildGrass(ch){const x0=ch.ox,z0=ch.oz,list=tufts({tl,objAt:objOn,vn},g
   list.forEach(([px,pz,sx,sy,turn,r,g,b],n)=>{_e.set(0,turn,0);_q.setFromEuler(_e);_m.compose(_v.set(px-x0,hW(px,pz)-.02,pz-z0),_q,_s.set(sx,sy,sx));im.setMatrixAt(n,_m);im.setColorAt(n,c.setRGB(r,g,b))});
   im.receiveShadow=true;ch.grass=im;place(ch,im)}
 const homely=(x,y)=>SETT.some(s=>Math.abs(s.x-x)<s.r+22&&Math.abs(s.y-y)<s.r+22);
-/* the opened-out village is kept: no tumbled walls or brambles inside it */
-const tended=(x,y)=>Math.abs(x-START.x)<=30&&Math.abs(y-START.y)<=28;
+/* opened-out places are kept: no tumbled walls or brambles inside them */
+const tended=(x,y)=>SETT.some(s=>Math.abs(x-s.x)<=s.r+12&&Math.abs(y-s.y)<=s.r+11);
 const wilds=makeWilds({tended,burn,tl,objAt:objOn,hW,vn,country:ground.country,deepwildY:WG.deepwildY,homely});
 /* a chunk's clutter is written once and never read again, so only the GPU keeps it */
 const PSPH=new THREE.Sphere(LSPH.center.clone().divideScalar(PACK),LSPH.radius/PACK);
@@ -1779,7 +1779,8 @@ const houseInfo=HOUSES.map(([x0,y0,x1,y1,c,kind])=>{const s=nearestSett((x0+x1)/
 const annexOf=new Map(),annexAt=new Set();
 {const own=houseInfo.map((h,i)=>i).filter(i=>houseInfo[i].settle===START.name&&houseInfo[i].kind!=='hall');
   own.forEach((hi,n)=>{if(HOLLOWMERE_HEIGHTS[n])houseInfo[hi].wallH=HOLLOWMERE_HEIGHTS[n]});
-  for(const[x0,y0,x1,y1,n,type]of HOLLOWMERE_ANNEXES){const rect=[START.x+x0,START.y+y0,START.x+x1,START.y+y1],hi=own[n];if(hi===undefined)continue;
+  const byCorner=new Map(HOUSES.map((h,i)=>[id(h[0],h[1]),i]));
+  for(const[x0,y0,x1,y1,hx,hy,type]of WG.annexes){const rect=[x0,y0,x1,y1],hi=byCorner.get(id(hx,hy));if(hi===undefined)continue;
     (annexOf.get(hi)||annexOf.set(hi,[]).get(hi)).push({rect,type});
     for(let y=rect[1];y<=rect[3];y++)for(let x=rect[0];x<=rect[2];x++)annexAt.add(id(x,y))}}
 /* the one house in each place that carries its landmark */
