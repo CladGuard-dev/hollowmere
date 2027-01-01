@@ -43,6 +43,8 @@ export interface Unit extends Point {
 export interface Leader extends Point { down: boolean }
 
 export const far = (a: Point, b: Point) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+/* the loose spread they keep about their master: out to each side and one behind, so that all three can be seen */
+const SPREAD: readonly (readonly [number, number])[] = [[-2, 0], [2, 0], [-1, 2], [1, 2], [-2, -2]];
 const RING: readonly (readonly [number, number])[] = [[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
 
 export class Warband {
@@ -54,7 +56,7 @@ export class Warband {
 
   constructor(kinds: readonly WarbandKind[], at: Point, private readonly field: Battlefield, private readonly rand: () => number = Math.random, firstId = 1) {
     kinds.forEach((kind, i) => {
-      const spot = this.freeNear(at, new Set(), at);
+      const spot = this.slot(i, at) ?? this.freeNear(at, this.taken(), at);
       const hp = WARBAND_UNITS[kind].hp;
       this.units.push({ id: firstId + i, kind, x: spot.x, y: spot.y, hp, max: hp, state: 'IDLE', target: null, post: null, wait: 0, stuck: 0, downUntil: 0 });
     });
@@ -151,7 +153,8 @@ export class Warband {
       return far(u, u.post) ? this.go(u, [u.post], 1) : void (u.stuck = 0);
     }
     u.state = far(u, leader) > WARBAND.heel ? 'FOLLOW' : 'IDLE';
-    return u.state === 'FOLLOW' ? this.go(u, [this.heelSpot(u, leader)], far(u, leader) > 5 ? def.pace : 1) : void (u.stuck = 0);
+    const heel = this.heelSpot(u, leader);
+    return far(u, heel) ? this.go(u, [heel], far(u, leader) > 5 ? def.pace : 1) : void (u.stuck = 0);
   }
 
   /** A holding beast only ever takes on what it can reach without leaving its tether. */
@@ -175,7 +178,7 @@ export class Warband {
 
   /* ----- moving ----- */
 
-  private taken(but: Unit) {
+  private taken(but?: Unit) {
     const out = new Set<string>();
     for (const u of this.standing) if (u !== but) out.add(`${u.x},${u.y}`);
     for (const f of this.field.foes()) out.add(`${f.x},${f.y}`);
@@ -188,9 +191,16 @@ export class Warband {
     }
     return otherwise;
   }
+  private slot(n: number, leader: Point): Point | undefined {
+    const [dx, dy] = SPREAD[n % SPREAD.length]!;
+    const p = { x: leader.x + dx, y: leader.y + dy };
+    return this.field.open(p.x, p.y) ? p : undefined;
+  }
   private heelSpot(u: Unit, leader: Leader) {
-    // each has its own side of the master, so that they do not all make for one tile
+    // each has its own place about the master; where that is shut, the nearest open side
     const n = this.units.indexOf(u);
+    const own = this.slot(n, leader);
+    if (own) return own;
     for (let i = 0; i < RING.length; i++) {
       const [dx, dy] = RING[(n * 3 + i) % RING.length]!;
       if (this.field.open(leader.x + dx, leader.y + dy)) return { x: leader.x + dx, y: leader.y + dy };

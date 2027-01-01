@@ -43,7 +43,7 @@ export const WAVES: readonly (readonly [FoeKind, number])[][] = [
   [['crypt_shambler', 5], ['mudling', 3], ['shadow_stalker', 1]],
 ];
 
-export interface Mob extends Point { id: number; kind: FoeKind; hp: number; max: number; wait: number; stride: number; onUs: boolean }
+export interface Mob extends Point { id: number; kind: FoeKind; hp: number; max: number; wait: number; stride: number; onUs: boolean; crowded: number }
 
 export interface Defence {
   p: PlayerState;
@@ -218,7 +218,7 @@ export class Bastion implements Minigame {
     // the foe named, or else the one you are fighting, or else the nearest
     const near = () => [...d.mobs.values()].sort((a, b) => far(a, d.p) - far(b, d.p) || a.id - b.id)[0]?.id;
     const id = (pk.n !== undefined && d.mobs.has(pk.n) ? pk.n : null) ?? d.target ?? near();
-    if (id === undefined || !squad.attack(id)) this.gp.say(d.p, 'There is nothing to set them on.', 'bad');
+    if (id === undefined || !squad.attack(id)) this.gp.say(d.p, d.fighting ? 'There is nothing to set them on.' : 'Nothing has come down the lane yet.', 'bad');
   }
 
   private build(d: Defence) {
@@ -258,12 +258,11 @@ export class Bastion implements Minigame {
   /* ----- what comes down the lane ----- */
 
   private spawn(d: Defence) {
-    const taken = new Set([...d.mobs.values()].map((m) => this.tile(m)));
-    const at = this.plan.spawns.find((s) => !taken.has(this.tile(s)));
+    const at = this.plan.spawns.find((s) => this.room(d, s)) ?? this.plan.spawns.find((s) => ![...d.mobs.values()].some((m) => this.tile(m) === this.tile(s)));
     if (!at) return;
     const kind = d.coming.shift()!, id = this.nextMob++;
     const hp = this.game.npcs.find((n) => n.key === kind)!.hitpoints!;
-    d.mobs.set(id, { id, kind, x: at.x, y: at.y, hp, max: hp, wait: 2, stride: 0, onUs: false });
+    d.mobs.set(id, { id, kind, x: at.x, y: at.y, hp, max: hp, wait: 2, stride: 0, onUs: false, crowded: 0 });
   }
 
   private mobTick(d: Defence, m: Mob) {
@@ -301,11 +300,32 @@ export class Bastion implements Minigame {
       if (!d.wall) this.gp.say(d.p, 'The barricade is broken!', 'bad');
       return this.wound(d, m, BUILDABLES.spike_barricade.spikes);
     }
-    // one to a square, so that a gate holds them back
-    if ([...d.mobs.values()].some((o) => o !== m && this.tile(o) === next)) return;
-    m.x = next % W;
-    m.y = Math.floor(next / W);
+    const to = this.step(d, m, goal, { x: next % W, y: Math.floor(next / W) });
+    if (!to) return;
+    m.x = to.x;
+    m.y = to.y;
     m.stride = s.step;
+  }
+
+  /** Nothing else that came down the lane is on that square or touching it. */
+  private room(d: Defence, at: Point, but?: Mob) {
+    return ![...d.mobs.values()].some((o) => o !== but && far(o, at) <= 1);
+  }
+
+  /**
+   * Soft collision: they would rather not touch one another, so one steps wide when that gets it no further from
+   * where it is going. Where there is no room (a gate, a corner) they close up, but never share a square.
+   */
+  private step(d: Defence, m: Mob, goal: Point, next: Point): Point | undefined {
+    const world = this.engine.world;
+    const wide = [-1, 1].flatMap((side) => (next.x === m.x ? [{ x: m.x + side, y: next.y }, { x: m.x + side, y: m.y }] : next.y === m.y ? [{ x: next.x, y: m.y + side }, { x: m.x, y: m.y + side }] : []));
+    const choices = [next, ...wide.filter((p) => world.passable(p.x, p.y) && far(p, goal) <= far(m, goal) && !(d.wall > 0 && this.gate.has(this.tile(p))))];
+    // standing still is better than closing up, for a moment
+    const clear = choices.find((p) => this.room(d, p, m));
+    if (clear) return clear;
+    if (++m.crowded < 4) return undefined;
+    m.crowded = 0;
+    return [...d.mobs.values()].some((o) => o !== m && this.tile(o) === this.tile(next)) ? undefined : next;
   }
 
   /* ----- the clock ----- */

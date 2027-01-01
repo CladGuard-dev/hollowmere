@@ -4,7 +4,7 @@
  * decides everything; this only shows what it says and asks.
  */
 import { BASTION_CORE_HP, BASTION_HP, BUILDABLES } from '@hollowmere/shared';
-import { planBastion } from '@hollowmere/world';
+import { BASTION, planBastion } from '@hollowmere/world';
 import { showResult, veil } from './minigame-ui.js';
 
 const SEAL = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><circle cx="24" cy="24" r="21" fill="#1a1420" stroke="#8a6a3a" stroke-width="2"/><path d="M24 7L34 22L28 40H20L14 22Z" fill="#6a4aa0" stroke="#d9b8ff" stroke-width="1.6"/><path d="M24 7V40M14 22H34" stroke="#d9b8ff" stroke-width="1" opacity=".6"/></svg>')}`;
@@ -42,11 +42,11 @@ export function createBastionUI({ THREE, scene, net, view, stoneMap, height, lig
   const bar = make(view, 'div', 'bst-bar');
   const note = make(view, 'div', 'bst-note');
 
-  let state = null, gear = null, wall = null, topKey = '', barKey = '';
+  let state = null, gear = null, wall = null, floor = null, topKey = '', barKey = '';
 
   const solid = (c, rough = 0.92, metal = 0) => new THREE.MeshStandardMaterial({ color: new THREE.Color(c).convertSRGBToLinear(), roughness: rough, metalness: metal });
   const rock = (c) => Object.assign(solid(c, 0.97), { map: stoneMap, flatShading: true });
-  const M = { stone: rock('#57534d'), dk: rock('#34322f'), oak: solid('#5e4022', 0.85), iron: solid('#26262a', 0.45, 0.7), crystal: Object.assign(solid('#7a48c8', 0.25, 0.2), { flatShading: true, emissive: new THREE.Color('#3a1478') }) };
+  const M = { stone: rock('#57534d'), dk: rock('#34322f'), oak: solid('#5e4022', 0.85), iron: solid('#26262a', 0.45, 0.7), burnt: solid('#2c2018', 0.95) };
   const part = (g, geo, mat, x = 0, y = 0, z = 0) => {
     const m = new THREE.Mesh(geo, mat);
     m.position.set(x, y, z);
@@ -55,6 +55,129 @@ export function createBastionUI({ THREE, scene, net, view, stoneMap, height, lig
     return m;
   };
   const Box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+
+  let cut = null;
+  /** Dark rock whose cracks and runes alone give off light. */
+  function wyrdstone() {
+    if (cut) return cut;
+    const c = document.createElement('canvas');
+    c.width = 384;
+    c.height = 128;
+    const g = c.getContext('2d');
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, 384, 128);
+    g.lineCap = 'round';
+    for (let i = 0; i < 14; i++) {
+      let x = (i * 83) % 384, y = (i * 47) % 128;
+      g.strokeStyle = i % 3 ? '#5a2e96' : '#a878e0';
+      g.lineWidth = i % 3 ? 1.5 : 2.5;
+      g.beginPath();
+      g.moveTo(x, y);
+      for (let k = 0; k < 5; k++) g.lineTo((x += ((i * 31 + k * 17) % 23) - 11), (y += 9 + ((i + k) % 3) * 3));
+      g.stroke();
+    }
+    g.strokeStyle = '#c9a0ff';
+    g.lineWidth = 3;
+    for (let i = 0; i < 6; i++) {
+      const x = 30 + i * 64, y = 46 + (i % 2) * 22;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x, y + 28);
+      g.moveTo(x, y + (i % 3) * 7);
+      g.lineTo(x + (i % 2 ? 11 : -11), y + 12);
+      g.lineTo(x, y + 20);
+      g.stroke();
+    }
+    cut = Object.assign(rock('#2b2532'), { emissive: new THREE.Color('#ffffff'), emissiveMap: new THREE.CanvasTexture(c), emissiveIntensity: 0.65 });
+    return cut;
+  }
+
+  /** What an older siege left behind: a wheel, beams, a thrown arm, or a heap with spears in it. */
+  function wreck(g, n) {
+    const put = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => part(g, geo, mat, x, y, z).rotation.set(rx, ry, rz);
+    const rubble = (count) => { for (let i = 0; i < count; i++) put(new THREE.DodecahedronGeometry(0.1 + ((i * 7) % 3) * 0.06, 0), i % 2 ? M.stone : M.dk, Math.cos(i * 2.4) * 0.34, 0.08, Math.sin(i * 2.4) * 0.34, i, i * 2, 0); };
+    if (n === 0) {
+      put(new THREE.TorusGeometry(0.42, 0.06, 6, 14, 5.2), M.oak, 0, 0.3, 0, -1.15, 0, 0.5);
+      for (let i = 0; i < 4; i++) put(Box(0.74, 0.05, 0.06), M.oak, 0, 0.3, 0, -1.15, 0, (i * Math.PI) / 4);
+      rubble(3);
+    } else if (n === 1) {
+      put(Box(1.2, 0.13, 0.14), M.burnt, 0, 0.1, 0.12, 0, 0.5, 0);
+      put(Box(0.95, 0.12, 0.12), M.oak, 0.05, 0.28, -0.08, 0, -0.7, 0.28);
+      put(Box(0.5, 0.1, 0.1), M.burnt, -0.25, 0.2, -0.28, 0, 1.4, -0.35);
+      rubble(4);
+    } else if (n === 2) {
+      put(Box(0.14, 1.35, 0.14), M.burnt, 0.05, 0.32, 0, 0, 0.4, 1.22);
+      put(Box(0.3, 0.2, 0.3), M.iron, -0.58, 0.14, 0, 0.3, 0.4, 0.2);
+      put(new THREE.SphereGeometry(0.2, 8, 6), M.dk, 0.3, 0.18, 0.32);
+      rubble(3);
+    } else {
+      rubble(7);
+      for (const [x, z, lean] of [[0.1, 0.05, 0.45], [-0.2, -0.1, -0.35]]) {
+        put(new THREE.CylinderGeometry(0.025, 0.025, 1.1, 5), M.oak, x, 0.45, z, lean * 0.4, 0, lean);
+        put(new THREE.ConeGeometry(0.06, 0.2, 5), M.iron, x - Math.sin(lean) * 0.62, 0.45 + Math.cos(lean) * 0.6, z, lean * 0.4, 0, lean);
+      }
+      put(new THREE.CylinderGeometry(0.28, 0.28, 0.06, 9), M.iron, -0.05, 0.14, 0.34, 0.5, 0, 0.2);
+    }
+  }
+
+  /** Worn flagstones laid over the whole yard: broken, stained, and no two alike. */
+  function paving() {
+    const W = 21, H = 17, P = 40, c = document.createElement('canvas');
+    c.width = W * P;
+    c.height = H * P;
+    const g = c.getContext('2d');
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647), seed / 2147483647);
+    g.fillStyle = '#16130f';
+    g.fillRect(0, 0, c.width, c.height);
+    for (let y = 0; y < c.height;) {
+      const h = 34 + rnd() * 22;
+      for (let x = -rnd() * 40; x < c.width;) {
+        const w = 34 + rnd() * 38, v = 50 + rnd() * 26;
+        g.fillStyle = `rgb(${v + 6},${v + 2},${v - 4})`;
+        g.beginPath();
+        for (const [px, py] of [[2, 3], [w - 3, 2], [w - 2, h - 4], [3, h - 2]]) g.lineTo(x + px + rnd() * 4 - 2, y + py + rnd() * 4 - 2);
+        g.fill();
+        if (rnd() < 0.18) {
+          g.strokeStyle = '#1c1813';
+          g.lineWidth = 1.5;
+          g.beginPath();
+          g.moveTo(x + rnd() * w, y);
+          g.lineTo(x + rnd() * w, y + h * 0.5);
+          g.lineTo(x + rnd() * w, y + h);
+          g.stroke();
+        }
+        x += w;
+      }
+      y += h;
+    }
+    for (let i = 0; i < 2600; i++) {
+      g.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,.28)' : 'rgba(190,175,150,.12)';
+      g.fillRect(rnd() * c.width, rnd() * c.height, 1 + rnd() * 3, 1 + rnd() * 3);
+    }
+    for (let i = 0; i < 26; i++) {
+      const x = rnd() * c.width, y = rnd() * c.height, r = 20 + rnd() * 70, stain = g.createRadialGradient(x, y, 2, x, y, r);
+      stain.addColorStop(0, i % 4 ? 'rgba(10,8,5,.45)' : 'rgba(60,12,6,.4)');
+      stain.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = stain;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    tex.anisotropy = 4;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(W, H, W * 3, H * 3), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.96 }));
+    /* the yard runs from (6,14) to (26,30) of the plot */
+    m.position.set(BASTION.x0 + 6 + W / 2, 0, BASTION.y0 + 14 + H / 2);
+    m.rotation.x = -Math.PI / 2;
+    /* laid to the lie of the ground, or the earth shows through in shards */
+    const at = m.geometry.attributes.position;
+    for (let i = 0; i < at.count; i++) at.setZ(i, height(m.position.x + at.getX(i) - 0.5, m.position.z - at.getY(i) - 0.5) + 0.04);
+    m.geometry.computeVertexNormals();
+    m.receiveShadow = true;
+    m.raycast = () => {};
+    scene.add(m);
+    return m;
+  }
 
   /** Builds one of the yard's things (object type 'bst') into the group `g`. */
   function thing(o, x, y, g) {
@@ -68,15 +191,22 @@ export function createBastionUI({ THREE, scene, net, view, stoneMap, height, lig
       const r = part(g, new THREE.DodecahedronGeometry(0.62 + (o.n || 0) * 0.08, 0), o.n === 1 ? M.stone : M.dk, 0, 0.36, 0);
       r.rotation.set(seed % 3, seed % 5, 0);
     } else if (o.k === 'core') {
-      part(g, new THREE.CylinderGeometry(0.46, 0.5, 0.24, 8), M.dk, 0, 0.12, 0);
-      const c = part(g, new THREE.OctahedronGeometry(0.44, 0), M.crystal, 0, 1.05, 0);
-      c.scale.y = 1.7;
-      for (let i = 0; i < 4; i++) part(g, Box(0.09, 0.6, 0.09), M.iron, Math.cos((i * Math.PI) / 2) * 0.36, 0.42, Math.sin((i * Math.PI) / 2) * 0.36);
-      light(x + 0.5, 1.4, y + 0.5);
+      /* a worn, broken plinth of two courses */
+      part(g, new THREE.CylinderGeometry(0.72, 0.8, 0.16, 8), M.dk, 0, 0.08, 0);
+      part(g, new THREE.CylinderGeometry(0.5, 0.6, 0.22, 7), M.stone, 0, 0.26, 0).rotation.y = 0.4;
+      for (let i = 0; i < 5; i++) part(g, new THREE.DodecahedronGeometry(0.1 + (i % 3) * 0.03, 0), i % 2 ? M.stone : M.dk, Math.cos(i * 1.4) * 0.78, 0.07, Math.sin(i * 1.4) * 0.78).rotation.set(i, i * 2, 0);
+      /* the Wyrdstone: a dark, cracked shard with runes cut in it, lit dimly from inside */
+      const stone = wyrdstone();
+      part(g, new THREE.CylinderGeometry(0.27, 0.36, 1.05, 6), stone, 0, 0.9, 0).rotation.z = 0.05;
+      part(g, new THREE.CylinderGeometry(0.07, 0.27, 0.42, 6), stone, -0.05, 1.62, 0).rotation.z = 0.12;
+      for (const [sx, sz, h] of [[0.34, 0.12, 0.55], [-0.3, -0.2, 0.4], [0.05, -0.36, 0.3]]) part(g, new THREE.ConeGeometry(0.12, h, 5), stone, sx, 0.35 + h / 2, sz).rotation.set(sz * 0.8, 0, -sx * 0.8);
+      for (let i = 0; i < 4; i++) part(g, Box(0.08, 0.5, 0.08), M.iron, Math.cos((i * Math.PI) / 2 + 0.8) * 0.5, 0.55, Math.sin((i * Math.PI) / 2 + 0.8) * 0.5);
+    } else if (o.k === 'wreck') {
+      wreck(g, o.n || 0);
     } else if (o.k === 'brazier') {
       part(g, new THREE.CylinderGeometry(0.32, 0.16, 0.3, 10), M.iron, 0, 0.62, 0);
       part(g, new THREE.CylinderGeometry(0.07, 0.12, 0.5, 8), M.iron, 0, 0.25, 0);
-      part(g, new THREE.ConeGeometry(0.2, 0.44, 7), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff8a20').multiplyScalar(2.4) }), 0, 0.98, 0);
+      part(g, new THREE.ConeGeometry(0.2, 0.44, 7), new THREE.MeshBasicMaterial({ color: new THREE.Color('#e0520a'), toneMapped: false }), 0, 0.98, 0);
       light(x + 0.5, 1.4, y + 0.5);
     }
   }
@@ -134,6 +264,7 @@ export function createBastionUI({ THREE, scene, net, view, stoneMap, height, lig
     gear = null;
     topKey = barKey = '';
     if (wall) wall.visible = false;
+    if (floor) floor.visible = false;
     note.style.display = 'none';
     document.body.classList.remove('bastion');
     onLeave();
@@ -158,6 +289,8 @@ export function createBastionUI({ THREE, scene, net, view, stoneMap, height, lig
           document.body.classList.add('bastion');
           onEnter();
         }
+        floor ??= paving();
+        floor.visible = true;
         if (p.wall && !wall) wall = barricade();
         if (wall) wall.visible = !!p.wall;
         note.style.display = p.down ? 'block' : 'none';

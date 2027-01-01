@@ -106,6 +106,37 @@ describe('the Bastion', () => {
     expect(yard.holds(a.id)).toBe(false);
   });
 
+  it('has the beasts keep a loose spread, so that all three can be seen', async () => {
+    const a = await enter();
+    await run(6);
+    const units = yard.defence!.squad.units;
+    for (const u of units) expect(far(u, a.p)).toBe(2);
+    for (const u of units) for (const o of units) if (u !== o) expect(far(u, o)).toBeGreaterThan(1);
+  });
+
+  it('spreads what comes down the lane, and takes an order to attack as soon as the wave is called', async () => {
+    const a = await enter();
+    a.act({ t: 'wb', a: 'stance' }); // passive, so that the beasts leave them be
+    a.act({ t: 'bst', a: 'horn' });
+    await run(1);
+    const d = yard.defence!;
+    expect(d.mobs.size).toBeGreaterThan(0);
+    a.act({ t: 'wb', a: 'attack' });
+    expect(d.squad.ordered).not.toBeNull();
+    a.act({ t: 'wb', a: 'follow' });
+    let pairs = 0, touching = 0;
+    for (let i = 0; i < 25; i++) {
+      await run(1);
+      const m = [...d.mobs.values()];
+      for (let x = 0; x < m.length; x++) for (let y = x + 1; y < m.length; y++) {
+        expect(far(m[x]!, m[y]!)).toBeGreaterThan(0);
+        pairs++;
+        if (far(m[x]!, m[y]!) === 1) touching++;
+      }
+    }
+    expect(touching / pairs).toBeLessThan(0.2);
+  });
+
   it('builds one barricade from lent timber', async () => {
     const a = await enter();
     a.act({ t: 'bst', a: 'build' });

@@ -2030,7 +2030,7 @@ const bst=createBastionUI({THREE,scene,net:NET,view:document.getElementById('vie
 bstRef=bst;
 /* the warband: what the D-pad and keys set it on is whoever you have locked, else the server picks */
 const warband=createWarbandUI({THREE,scene,net:NET,view:document.getElementById('view'),creature:k=>creature(k,modelMat(),ghostMat()),height:(x,y)=>gh(x,y),
-  foeFigure:sid=>srvMons.get(sid)?.r.g,chosen:()=>padRef?.target?.srv??null});
+  foeFigure:sid=>srvMons.get(sid)?.r.g,foes:()=>bst.on?[...srvMons.values()].filter(m=>!m.dead).map(m=>m.r.g):[],chosen:()=>padRef?.target?.srv??null});
 /* fallen doorways stand in the way of walking like anything else on a tile; the stones themselves are drawn by the Vault */
 const RUBBLE={t:'vault',k:'rubble'};
 const vault=createVaultUI({THREE,scene,net:NET,view:document.getElementById('view'),esc,groundY:(x,y)=>gh(x,y),me:()=>P,width:W,

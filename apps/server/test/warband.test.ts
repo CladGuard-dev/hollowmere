@@ -131,7 +131,7 @@ describe('warband', () => {
     for (let y = 46; y <= 54; y++) for (let x = 46; x <= 54; x++) if (Math.max(Math.abs(x - 50), Math.abs(y - 50)) === 4) w.walls.add(`${x},${y}`);
     w.leader.x = 70;
     w.run(WARBAND.stuckTicks + 1);
-    for (const u of w.squad.units) expect(far(u, w.leader)).toBe(1);
+    for (const u of w.squad.units) expect(far(u, w.leader)).toBeLessThanOrEqual(2); // beside, then out to its place in the spread
   });
 
   it('only a defensive squad waits to be provoked, and a fallen beast gets up', () => {

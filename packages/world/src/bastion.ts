@@ -53,7 +53,9 @@ export function planBastion(): BastionPlan {
   for (const x of [12, 20]) for (let y = YARD.y0 - 3; y < YARD.y0; y++) put(x, y, 'rock', { n: (x + y) % 3 });
   for (let x = 13; x <= 19; x++) if (x < 14 || x > 18) put(x, YARD.y0 - 1, 'rock', { n: 1 });
   put(16, 26, 'core');
-  for (const x of [9, 23]) for (const y of [17, 27]) put(x, y, 'brazier');
+  for (const x of [12, 20]) for (const y of [16, 25]) put(x, y, 'brazier');
+  /* what is left of older sieges, round the edges: the ground between the gate and the Core stays clear */
+  [[11, 19], [21, 18], [11, 23], [21, 22], [13, 15], [19, 15], [8, 17], [24, 20], [8, 25], [24, 27], [12, 28], [20, 29]].forEach(([x, y], i) => put(x!, y!, 'wreck', { n: i % 4, face: (i * 2.3) % 6.28 }));
   return (planned = {
     tiles, things, gate: GATE_X.map((x) => world(x, YARD.y0)), core: world(16, 26), start: world(16, 22),
     spawns: [16, 15, 17, 14, 18].flatMap((x) => [world(x, 3), world(x, 4)]),

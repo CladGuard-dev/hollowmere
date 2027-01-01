@@ -53,7 +53,7 @@ function runeTexture(THREE) {
   return new THREE.CanvasTexture(c);
 }
 
-export function createWarbandUI({ THREE, scene, net, view, creature, height, foeFigure, chosen }) {
+export function createWarbandUI({ THREE, scene, net, view, creature, height, foeFigure, foes, chosen }) {
   const make = (tag, id) => {
     const el = document.createElement(tag);
     el.id = id;
@@ -70,6 +70,15 @@ export function createWarbandUI({ THREE, scene, net, view, creature, height, foe
   /** id -> what is drawn of that beast */
   const drawn = new Map();
   const bolts = [];
+  /* yours stand on a round green ring; what is against you, on a red diamond: told apart by shape as well as colour */
+  const flat = (geo, color) => {
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92, depthWrite: false, fog: false, toneMapped: false }));
+    m.rotation.x = -Math.PI / 2;
+    m.raycast = () => {};
+    scene.add(m);
+    return m;
+  };
+  const marks = [], diamond = new THREE.RingGeometry(0.5, 0.64, 4);
   let state = null, ring = null, barKey = '', pipKey = '';
 
   const order = (a) => {
@@ -133,17 +142,16 @@ export function createWarbandUI({ THREE, scene, net, view, creature, height, foe
       o.material.emissive?.setRGB(0.25, 0.07, 0);
     });
     /* a green ring under each, so that yours are never taken for theirs */
-    const mark = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.45, 24), new THREE.MeshBasicMaterial({ color: 0x8fd05a, transparent: true, opacity: 0.8, depthWrite: false }));
-    mark.rotation.x = -Math.PI / 2;
-    mark.raycast = () => {};
+    const mark = flat(new THREE.RingGeometry(0.36, 0.48, 24), 0x22e022);
     r.g.traverse((o) => (o.raycast = () => {}));
-    scene.add(r.g, mark);
+    scene.add(r.g);
     drawn.set(id, { r, mark, kind, x: x + 0.5, z: y + 0.5, rot: 0, phase: 0 });
   }
 
   function clear() {
     for (const id of [...drawn.keys()]) undraw(id);
     for (const b of bolts.splice(0)) scene.remove(b.m);
+    for (const m of marks) m.visible = false;
     if (ring) ring.visible = false;
     state = null;
     barKey = pipKey = '';
@@ -201,6 +209,13 @@ export function createWarbandUI({ THREE, scene, net, view, creature, height, foe
         if (r.core) r.core.scale.setScalar(1 + Math.sin(now / 170) * 0.15);
         v.mark.position.set(v.x, ground + 0.07, v.z);
       }
+      const against = foes();
+      while (marks.length < against.length) marks.push(flat(diamond, 0xf01808));
+      marks.forEach((m, i) => {
+        const f = against[i];
+        m.visible = !!f;
+        if (f) m.position.set(f.position.x, height(f.position.x - 0.5, f.position.z - 0.5) + 0.08, f.position.z);
+      });
       const on = state.target ? foeFigure(state.target) : null;
       if (on && !ring) {
         ring = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2), new THREE.MeshBasicMaterial({ map: runeTexture(THREE), color: new THREE.Color(1.5, 0.75, 0.15), transparent: true, depthWrite: false, depthTest: false, fog: false }));

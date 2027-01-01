@@ -85,6 +85,9 @@ try {
   await p.keyboard.press('z');
   await until(() => globalThis.HOLLOWMERE_DEBUG.warband().target, 'Z: they are set on a foe');
   await until(() => globalThis.HOLLOWMERE_DEBUG.ringed().at, 'the ring is under their foe');
+  await p.setViewportSize({ width: 860, height: 412 });
+  await shot('3b_sideways');
+  await p.setViewportSize({ width: 412, height: 860 });
   await shot('3_wave1_ring');
 
   await p.evaluate(() => globalThis.__pad.on());
