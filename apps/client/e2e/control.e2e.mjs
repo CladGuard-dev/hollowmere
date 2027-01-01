@@ -92,7 +92,9 @@ try {
   await chat('/vaults');
   await until(() => globalThis.HOLLOWMERE_DEBUG.control().sites[0][7] > 0, 'the vault is filled');
   await shot('2_held');
-  await tap('#ctl-panel button');
+  await tap('#ctl-panel .bar');
+  await shot('2b_open');
+  await tap('#ctl-panel .take');
   await until(() => globalThis.HOLLOWMERE_DEBUG.control().sites[0][7] === 0, 'the vault is emptied');
   await chat('/wagon here');
   await until(() => globalThis.HOLLOWMERE_DEBUG.control().wagon, 'a wagon sets out');
@@ -102,6 +104,23 @@ try {
   await shot('4_sideways');
   await p.setViewportSize({ width: 412, height: 860 });
   console.log('  state:', JSON.stringify(await ctl()));
+  // each site from a little way off, its landmark whole
+  for (const [i, site] of controlSites(new World()).entries()) {
+    await p.goto('about:blank');
+    await sleep(2500);
+    sql(`UPDATE characters SET x = ${site.x}, y = ${site.y + 4} WHERE account_id = (SELECT id FROM accounts WHERE display_name = '${u.name}')`);
+    await p.goto(`http://localhost:${WEB_PORT}/play.html`, { waitUntil: 'domcontentloaded' });
+    await sleep(3000);
+    if (await p.isVisible('#do-login')) {
+      await p.fill('#le', u.email);
+      await p.fill('#lp', u.password);
+      await p.click('#do-login');
+    }
+    await p.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG?.online() && globalThis.HOLLOWMERE_DEBUG.control().sites.length === 3, null, { timeout: 300_000 });
+    for (let k = 0; k < 3; k++) { await sleep(700); await tidy(); }
+    await p.evaluate(() => { for (const n of ['dwgate', 'sheet']) document.getElementById(n)?.classList.remove('open'); globalThis.HOLLOWMERE_DEBUG.view(20, 0); });
+    await shot(`5_far_${site.key}`);
+  }
 } catch (e) {
   console.error(e);
   failed = true;

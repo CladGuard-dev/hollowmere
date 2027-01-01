@@ -1763,7 +1763,7 @@ const hallArt=hallModels({mats:{plain:stdVC,ember:emberMat},hash,tl,obj,W,houses
 /* the Sovereign Hall (models/sovereign.js) and the closing scene of the last quest (finale-ui.js) */
 const sovereignArt=sovereignModels({THREE,std,glow,addM,lin});
 const paleArt=palehytheModels({THREE,std,glow,addM,lin,mk,woodMat,stoneMat});
-const living=makeLiving({THREE,scene,view:$('view'),camera,ground:(x,y)=>gh(x,y),std,glow,halo:()=>glowDot,beast:k=>monBody(k),dialog:(h,b)=>dialog(h,()=>b(box)),closeDlg:()=>closeDlg(),msg:(t,c)=>msg(t,c),esc:t=>esc(t),send:(a,to)=>NET.living(a,to),names:k=>(GD.itemMap.get(k)?.name||k).toLowerCase()});
+const living=makeLiving({THREE,scene,view:$('view'),camera,ground:(x,y)=>gh(x,y),std,glow,halo:()=>glowDot,cut:cutaway,fire:(g,lift,size)=>{hearthFire(g,g.userData,1,size,lift)},animate:(g,on)=>on?animObjs.add(g):animObjs.delete(g),beast:k=>monBody(k),dialog:(h,b)=>dialog(h,()=>b(box)),closeDlg:()=>closeDlg(),msg:(t,c)=>msg(t,c),esc:t=>esc(t),send:(a,to)=>NET.living(a,to),names:k=>(GD.itemMap.get(k)?.name||k).toLowerCase()});
 if(sovereign)scene.add(sovereignArt.floor(sovereign,hW));
 let finaleScene=null;
 function closingScene(p){
@@ -2065,8 +2065,8 @@ const gal=createGallowsUI({THREE,scene,net:NET,view:document.getElementById('vie
 galRef=gal;
 Object.assign(MD,CONVOY_MONSTERS);
 MD.caravan_wagon={n:'Deepwild supply wagon',lvl:40,hp:250,atk:1,def:30,max:0,spd:8,ag:0,col:'#4c3018',drop:[],resp:999};
-ctlRef=createControlUI({THREE,scene,net:NET,view:document.getElementById('view'),esc,std,glow,halo:()=>glowDot,beast:k=>monBody(k),groundY:(x,y)=>gh(x,y),me:()=>P,sound:()=>SFX.horn()});
-cvyRef=createConvoyUI({THREE,scene,net:NET,view:document.getElementById('view'),esc,icon:k=>{ensureItem(k);return icon(k)},ensureItem,std,glow,halo:()=>glowDot,beast:k=>monBody(k),figure,equip:(f,eq)=>equipFigure(f,eq),slots:11,pose:{walk:(...a)=>poseWalk(...a),fight:(...a)=>poseFight(...a)},groundY:(x,y)=>gh(x,y),project:(x,y,z)=>proj(x,y,z),me:()=>P,angleTo:(m,x,y)=>Math.atan2(x-m.x,y-m.y),
+ctlRef=createControlUI({THREE,scene,net:NET,view:document.getElementById('view'),esc,std,glow,halo:()=>glowDot,cut:cutaway,fire:(g,lift,size)=>{hearthFire(g,g.userData,1,size,lift)},animate:(g,on)=>on?animObjs.add(g):animObjs.delete(g),beast:k=>monBody(k),groundY:(x,y)=>gh(x,y),me:()=>P,sound:()=>SFX.horn()});
+cvyRef=createConvoyUI({THREE,scene,net:NET,view:document.getElementById('view'),esc,icon:k=>{ensureItem(k);return icon(k)},ensureItem,std,glow,halo:()=>glowDot,cut:cutaway,fire:(g,lift,size)=>{hearthFire(g,g.userData,1,size,lift)},animate:(g,on)=>on?animObjs.add(g):animObjs.delete(g),beast:k=>monBody(k),figure,equip:(f,eq)=>equipFigure(f,eq),slots:11,pose:{walk:(...a)=>poseWalk(...a),fight:(...a)=>poseFight(...a)},groundY:(x,y)=>gh(x,y),project:(x,y,z)=>proj(x,y,z),me:()=>P,angleTo:(m,x,y)=>Math.atan2(x-m.x,y-m.y),
   onEnter:()=>{closeDlg();closeCtx();sheet.classList.remove('open');P.act=null;pendingPick=null;gearKey='';updateGear();SFX.wildIn();yaw=.0;pitch=.85;dist=15},onLeave:()=>{P.act=null;P.path=[];gearKey='';updateGear();render()}});
 const bones=createLiarsBonesUI({THREE,net:NET,view:document.getElementById('view'),esc,streamer:()=>streamer,onOpen:()=>{closeDlg();closeCtx()},me:()=>P,spot:(i=>[i%W,(i/W)|0])(obj.findIndex(o=>o?.t==='bones')),
   sfx:{boneShake:()=>SFX.boneShake(),boneLiar:()=>SFX.boneLiar(),boneLift:d=>SFX.boneLift(d)}});
@@ -2921,7 +2921,7 @@ function frame(now){
   {const flash=weather.update(camT,py,now,!!inside||!!sanctumZone(P.x,P.y),Q===QT.low,camera);renderer.toneMappingExposure*=1+flash*3;if(grade)grade.uniforms.uExp.value*=1+flash*3} /* the sky clock sets the exposure afresh every frame, so a flash does not stay */
   const hurt=S.hp<maxHp()*.3&&S.hp>0?.5+Math.sin(now/250)*.25:(now<P.hitT?0:Math.max(0,1-(now-P.hitT)/350)*.6);
   const drawT=performance.now();
-  vig.frame();warband.frame(now,dt);bst.frame(now,dt);ctlRef.frame(yaw);
+  vig.frame();warband.frame(now,dt);bst.frame(now,dt);ctlRef.frame(yaw,now);
   reflect();
   if(useComposer()){grade.uniforms.uHurt.value=hurt;composer.render()}else renderer.render(scene,camera);
   renderMs=performance.now()-drawT;
