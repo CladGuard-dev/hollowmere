@@ -71,8 +71,11 @@ export function createWarbandUI({ THREE, scene, net, view, creature, height, foe
   const drawn = new Map();
   const bolts = [];
   /* yours stand on a round green ring; what is against you, on a red diamond: told apart by shape as well as colour */
+  const markMat = (color) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92, depthWrite: false, fog: false, toneMapped: false });
+  const ringMat = () => new THREE.MeshBasicMaterial({ map: runeTexture(THREE), color: new THREE.Color(1.5, 0.75, 0.15), transparent: true, depthWrite: false, depthTest: false, fog: false });
+  const boltMat = () => new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff8a30').multiplyScalar(2) });
   const flat = (geo, color) => {
-    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92, depthWrite: false, fog: false, toneMapped: false }));
+    const m = new THREE.Mesh(geo, markMat(color));
     m.rotation.x = -Math.PI / 2;
     m.raycast = () => {};
     scene.add(m);
@@ -160,6 +163,10 @@ export function createWarbandUI({ THREE, scene, net, view, creature, height, foe
 
   return {
     get on() { return !!state; },
+    /** For the loading-time shader build (warm.js). */
+    samples() {
+      return [markMat(0x22e022), ringMat(), boltMat()].map((m) => new THREE.Mesh(new THREE.PlaneGeometry(0.01, 0.01), m));
+    },
     get state() { return state; },
     get ringed() { return ring?.visible ? { at: ring.position.toArray().map((n) => Math.round(n * 10) / 10), foe: state.target } : { foe: state?.target ?? 0, drawn: !!(state?.target && foeFigure(state.target)) }; },
     order,
@@ -173,7 +180,7 @@ export function createWarbandUI({ THREE, scene, net, view, creature, height, foe
       for (const [unit, foe] of p.blows) {
         const v = drawn.get(unit), to = foeFigure(foe);
         if (v?.kind !== 'cinder_wisp' || !to) continue;
-        const m = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff8a30').multiplyScalar(2) }));
+        const m = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), boltMat());
         const from = v.r.g.position.clone();
         from.y += 0.3;
         scene.add(m);
@@ -218,7 +225,7 @@ export function createWarbandUI({ THREE, scene, net, view, creature, height, foe
       });
       const on = state.target ? foeFigure(state.target) : null;
       if (on && !ring) {
-        ring = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2), new THREE.MeshBasicMaterial({ map: runeTexture(THREE), color: new THREE.Color(1.5, 0.75, 0.15), transparent: true, depthWrite: false, depthTest: false, fog: false }));
+        ring = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2), ringMat());
         ring.renderOrder = 5; /* it must be seen behind a barricade or under a crowd */
         ring.rotation.x = -Math.PI / 2;
         ring.raycast = () => {};

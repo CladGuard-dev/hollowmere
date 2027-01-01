@@ -5,6 +5,7 @@ import { mkdirSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { SMTPServer } from 'smtp-server';
 import { chromium } from 'playwright-core';
+import { World } from '@hollowmere/world';
 
 const SERVER_PORT = Number(process.env.E2E_SERVER_PORT ?? 8099), WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 4199), SMTP_PORT = Number(process.env.E2E_SMTP_PORT ?? 2534);
 const OUT = process.env.E2E_SHOTS ?? '/tmp/bastionshots';
@@ -32,7 +33,13 @@ try {
   for (let i = 0; i < 100 && !inbox.length; i++) await sleep(200);
   const text = inbox.at(-1).body.replace(/=\r?\n/g, '').replace(/=([0-9A-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
   await api('/auth/verify-email', { token: text.match(/token=([A-Za-z0-9_-]{20,})/)[1] });
-  sql(`UPDATE accounts SET role = 'admin' WHERE display_name = '${u.name}'`);
+  // an ordinary player, put down beside Castellan Brannoc
+  const world = new World().data;
+  const keeper = world.obj.findIndex((o) => o?.t === 'npc' && o.k === 'brannoc');
+  const moved = sql(`UPDATE characters SET x = ${keeper % world.W}, y = ${Math.floor(keeper / world.W) + 2} WHERE account_id = (SELECT id FROM accounts WHERE display_name = '${u.name}') RETURNING 1`);
+  if (!moved.trim()) throw new Error('no character to move yet');
+  // and past the starting yard, which would otherwise keep a new character in
+  sql(`DELETE FROM character_deeds WHERE deed = 'E00' AND character_id IN (SELECT c.id FROM characters c JOIN accounts a ON a.id = c.account_id WHERE a.display_name = '${u.name}')`);
   browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
   const context = await browser.newContext({ viewport: { width: 412, height: 860 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
   await context.addInitScript(() => {
@@ -42,6 +49,18 @@ try {
     const own = Object.getOwnPropertyDescriptor(WebSocket.prototype, 'onmessage');
     Object.defineProperty(WebSocket.prototype, 'onmessage', { ...own, set(fn) { own.set.call(this, fn && ((ev) => { if (!globalThis.__hold) fn(ev); })); } });
     globalThis.__pad = { on() { pad.connected = true; dispatchEvent(new Event('gamepadconnected')); }, set(i, v) { pad.buttons[i] = { value: v, pressed: v > 0.5 }; } };
+  });
+  // which shaders are built once the game is up: the Bastion should need none (warm.js)
+  await context.addInitScript(() => {
+    globalThis.__linked = [];
+    const P = WebGL2RenderingContext.prototype, link = P.linkProgram;
+    P.linkProgram = function (program) {
+      const src = this.getAttachedShaders(program).map((s) => this.getShaderSource(s)).join('\n');
+      const name = (src.match(/#define SHADER_NAME (\w+)/) || [])[1] || '';
+      const defs = [...new Set([...src.matchAll(/^#define (\w+)( .*)?$/gm)].map((m) => m[1]))].filter((d) => /^(USE_|FLAT|DOUBLE|FLIP|TONE|DEPTH)/.test(d));
+      globalThis.__linked.push(`${name} ${defs.join(',').replace(/USE_/g, '')}`);
+      return link.call(this, program);
+    };
   });
   const p = await context.newPage();
   p.setDefaultTimeout(300_000);
@@ -63,7 +82,13 @@ try {
   const bag = () => sql(`SELECT container, slot, item_key, qty FROM item_slots WHERE character_id = (SELECT c.id FROM characters c JOIN accounts a ON a.id = c.account_id WHERE a.display_name = '${u.name}') ORDER BY 1, 2`);
   const where = await p.evaluate(() => globalThis.HOLLOWMERE_DEBUG.pos());
   const before = bag();
-  await p.evaluate(() => { const i = document.getElementById('chatin'); i.hidden = false; i.value = '/bastion'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+  await p.evaluate(() => globalThis.HOLLOWMERE_DEBUG.view(10, 0));
+  await shot('0_brannoc');
+  await p.evaluate((i) => globalThis.HOLLOWMERE_DEBUG.use(i), keeper);
+  await p.waitForSelector('#bst-camp.open [data-press]');
+  await shot('0b_panel');
+  const warmed = await p.evaluate(() => globalThis.__linked.length);
+  await p.click('#bst-camp button:has-text("Defend")');
   await until(() => globalThis.HOLLOWMERE_DEBUG.bastion() && globalThis.HOLLOWMERE_DEBUG.warband(), 'in the Bastion with a warband');
   await tidy();
   await p.evaluate(() => globalThis.HOLLOWMERE_DEBUG.view(14, 0));
@@ -79,16 +104,15 @@ try {
   await tap('#bst-bar [data-bst="build"]');
   await until(() => globalThis.HOLLOWMERE_DEBUG.bastion().wall > 0, 'barricade built');
   await shot('2_barricade');
+  await p.setViewportSize({ width: 860, height: 412 });
+  await shot('3b_sideways');
+  await p.setViewportSize({ width: 412, height: 860 });
   await tap('#bst-bar [data-bst="horn"]');
   await until(() => globalThis.HOLLOWMERE_DEBUG.bastion().left > 0, 'war horn: wave 1');
   await sleep(2500);
   await p.keyboard.press('z');
   await until(() => globalThis.HOLLOWMERE_DEBUG.warband().target, 'Z: they are set on a foe');
   await until(() => globalThis.HOLLOWMERE_DEBUG.ringed().at, 'the ring is under their foe');
-  await p.setViewportSize({ width: 860, height: 412 });
-  await shot('3b_sideways');
-  await p.setViewportSize({ width: 412, height: 860 });
-  await shot('3_wave1_ring');
 
   await p.evaluate(() => globalThis.__pad.on());
   const press = async (b) => { await p.evaluate((i) => new Promise((done) => { globalThis.__pad.set(i, 1); let n = 0; const go = () => (++n < 3 ? requestAnimationFrame(go) : (globalThis.__pad.set(i, 0), requestAnimationFrame(() => requestAnimationFrame(done)))); requestAnimationFrame(go); }), b); await sleep(300); };
@@ -119,6 +143,8 @@ try {
     console.log('  ', JSON.stringify({ wave: s.wave, left: s.left, hp: s.hp, core: s.core, wall: s.wall, beasts: (await wb())?.units.map((x) => x[4]) }));
     await sleep(3000);
   }
+  const late = await p.evaluate((n) => globalThis.__linked.slice(n), warmed);
+  console.log(`  shaders built in the Bastion: ${late.length}`, late.join('\n    '));
   await p.waitForSelector('#bst-end.open', { timeout: 60_000 }).catch(async () => { await tap('#bst-bar [data-bst="leave"]'); await sleep(300); await tap('#bst-bar [data-bst="leave"]'); await p.waitForSelector('#bst-end.open'); });
   await shot('6_end_card');
   console.log('  card:', (await p.textContent('#bst-end')).replace(/\s+/g, ' ').trim());

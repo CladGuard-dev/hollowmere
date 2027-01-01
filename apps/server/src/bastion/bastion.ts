@@ -1,5 +1,6 @@
 // Bastion defence: one defender and their warband hold the Wyrdstone Core against what comes down the lane.
-// The server decides all of it. It is a staff-only first slice: /bastion goes in, and nothing is paid out.
+// The server decides all of it. An early version open to everyone: Castellan Brannoc lets players in, each to
+// their own yard, and nothing is paid out.
 //
 // Like every minigame the defender is taken out of the ordinary game altogether while they are there
 // (minigame/safekeeping.ts), so nothing of theirs is loaded and nothing of theirs can be lost. They fight with

@@ -37,7 +37,7 @@ export function makeWorldMap({ url, world, where, target, hidden = () => false }
   /* a name is skipped when it would sit on one already written: bigger places are written first */
   let taken = [];
   // where each minigame is joined
-  const minigames = [['cael', 'Ashen Crucible'], ['sexton', 'The Long Night'], ['vey', 'Drowned Vault'], ['crane', 'Gallows Run'], ['hesk', 'Black Convoy'], ['ulla', 'The Forge War'], ['bones', 'Liar’s Bones']].map(([k, name]) => [world.obj.findIndex((o) => (o?.t === 'npc' && o.k === k) || o?.t === k), name]).filter(([at]) => at >= 0);
+  const minigames = [['cael', 'Ashen Crucible'], ['sexton', 'The Long Night'], ['vey', 'Drowned Vault'], ['crane', 'Gallows Run'], ['hesk', 'Black Convoy'], ['ulla', 'The Forge War'], ['brannoc', 'The Bastion'], ['bones', 'Liar’s Bones']].map(([k, name]) => [world.obj.findIndex((o) => (o?.t === 'npc' && o.k === k) || o?.t === k), name]).filter(([at]) => at >= 0);
   function label(text, x, y, { size, colour, italic = false, spacing = 0, weight = 700, force = false }) {
     g.font = `${italic ? 'italic ' : ''}${weight} ${size}px Cinzel, Georgia, serif`;
     if ('letterSpacing' in g) g.letterSpacing = `${spacing}px`;

@@ -37,15 +37,25 @@ beforeEach(() => {
 afterAll(() => close());
 
 let n = 0;
-async function spawn() {
+/** The Castellan, and a square beside them. */
+const brannoc = (() => {
+  for (let y = 0; y < world.H; y++) for (let x = 0; x < world.W; x++) {
+    const o = world.object(x, y);
+    if (o?.t === 'npc' && o.k === 'brannoc') return { x, y };
+  }
+  throw new Error('no Castellan');
+})();
+const beside = { x: brannoc.x, y: brannoc.y + 1 };
+
+async function spawn(at: { x: number; y: number } = world.spawn, role = 'admin') {
   const tag = `b${Date.now().toString(36).slice(-6)}${n++}`;
-  const { x, y } = world.spawn;
+  const { x, y } = at;
   const [a] = await db.insert(accounts).values({ email: `${tag}@example.com`, passwordHash: 'x', displayName: tag }).returning();
   const [c] = await db.insert(characters).values({ accountId: a!.id, name: tag, x, y, hitpoints: 33 }).returning();
   await db.insert(itemSlots).values({ characterId: c!.id, container: 'inventory', slot: 0, itemKey: 'coins', qty: 500 });
   const got: ServerPacket[] = [];
   const p = engine.join(a!.id, tag, x, y, RUN_ENERGY_MAX, (pk) => void got.push(pk));
-  await gp.join(p, c!.id, 33, 'wayfarer', 'admin');
+  await gp.join(p, c!.id, 33, 'wayfarer', role as 'admin');
   const last = <K extends ServerPacket['t']>(t: K) => [...got].reverse().find((q): q is Extract<ServerPacket, { t: K }> => q.t === t);
   const say = (text: string, role = 'admin') => gp.minigames.command(p, role, text);
   const act = (pk: Record<string, unknown>) => yard.act(p, { seq: 1, ...pk } as ClientPacket);
@@ -81,12 +91,72 @@ describe('the Bastion', () => {
     }
   });
 
-  it('is shut to everyone but staff', async () => {
-    const a = await spawn();
-    expect(a.say('/bastion', 'player')).toBe(true);
+  it('lets any player in at the Castellan, and nobody from across the world', async () => {
+    const away = await spawn(world.spawn, 'player');
+    gp.handle(away.p, { t: 'bst', seq: 1, a: 'enter' });
+    away.say('/bastion', 'player');
     await run(2);
-    expect(yard.defence).toBeNull();
+    expect(yard.defences.size).toBe(0);
+
+    const a = await spawn(beside, 'player');
+    gp.handle(a.p, { t: 'bst', seq: 1, a: 'open' });
+    await run(1);
+    expect(a.last('bstcamp')).toMatchObject({ free: 8, yards: 8 });
+    gp.handle(a.p, { t: 'bst', seq: 2, a: 'enter' });
+    await run(2);
+    expect(inBastion(a.p.x, a.p.y)).toBe(true);
+    // the way out is open to them too
+    a.say('/bastion leave', 'player');
+    await run(2);
+    expect({ x: a.p.x, y: a.p.y }).toEqual(beside);
+    expect(await pack(a.characterId)).toEqual(['coinsx500']);
+  });
+
+  it('gives each of several defenders a yard to themselves, and turns away the ninth', async () => {
+    const all = [];
+    for (let i = 0; i < 9; i++) {
+      const a = await spawn(beside, 'player');
+      gp.handle(a.p, { t: 'bst', seq: 1, a: 'enter' });
+      all.push(a);
+    }
+    await run(3);
+    expect(yard.defences.size).toBe(8);
+    const ninth = all[8]!;
+    expect(yard.holds(ninth.id)).toBe(false);
+    expect({ x: ninth.p.x, y: ninth.p.y }).toEqual(beside);
+    expect(new Set(all.slice(0, 8).map((a) => `${a.p.x},${a.p.y}`)).size).toBe(8);
+    for (const a of all.slice(0, 8)) a.act({ t: 'bst', a: 'horn' });
+    await run(6);
+    for (const a of all.slice(0, 8)) {
+      const d = yard.defences.get(a.id)!;
+      expect(d.mobs.size).toBeGreaterThan(0);
+      for (const m of d.mobs.values()) expect(Math.abs(m.x - d.plan.core.x)).toBeLessThan(8);
+    }
+    // one leaving frees their yard and nobody else's
+    all[3]!.say('/bastion leave', 'player');
+    await run(2);
+    gp.handle(ninth.p, { t: 'bst', seq: 2, a: 'enter' });
+    await run(2);
+    expect(yard.defences.size).toBe(8);
+    expect(yard.defences.get(ninth.id)!.yard).toBe(3);
+  });
+
+  it('calls a defence home when it has gone on too long', async () => {
+    const a = await enter();
+    yard.defence!.until = engine.tick + 2;
+    await run(6);
+    expect(yard.defences.size).toBe(0);
+    expect(inBastion(a.p.x, a.p.y)).toBe(false);
+  });
+
+  it('brings someone home, with their things, if the server stops under them', async () => {
+    const a = await enter();
+    await run(1);
+    // no quit, no leaving: the next start finds only what was written down
+    const back = await store.load(a.id);
+    expect({ x: back!.x, y: back!.y }).toEqual({ x: world.spawn.x, y: world.spawn.y });
     expect(await vaulted(a.characterId)).toBe(0);
+    expect(await pack(a.characterId)).toEqual(['coinsx500']);
   });
 
   it('takes a defender in with three beasts and brings them home with their own things', async () => {

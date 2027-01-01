@@ -3,9 +3,9 @@
  * worn through the defence and the page that closes it. The warband is drawn by warband-ui.js. The server
  * decides everything; this only shows what it says and asks.
  */
-import { BASTION_CORE_HP, BASTION_HP, BUILDABLES } from '@hollowmere/shared';
+import { BASTION_CORE_HP, BASTION_HP, BASTION_NPC, BUILDABLES } from '@hollowmere/shared';
 import { BASTION, planBastion } from '@hollowmere/world';
-import { showResult, veil } from './minigame-ui.js';
+import { showCamp, showResult, veil } from './minigame-ui.js';
 
 const SEAL = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><circle cx="24" cy="24" r="21" fill="#1a1420" stroke="#8a6a3a" stroke-width="2"/><path d="M24 7L34 22L28 40H20L14 22Z" fill="#6a4aa0" stroke="#d9b8ff" stroke-width="1.6"/><path d="M24 7V40M14 22H34" stroke="#d9b8ff" stroke-width="1" opacity=".6"/></svg>')}`;
 
@@ -36,13 +36,14 @@ export function createBastionUI({ THREE, scene, net, view, stoneMap, height, lig
     parent.appendChild(el);
     return el;
   };
-  const card = veil('bst-end');
+  const card = veil('bst-end'), camp = veil('bst-camp');
   make(document.head, 'style', 'bst-css').textContent = CSS;
   const top = make(view, 'div', 'bst-top', 'cru-wood');
   const bar = make(view, 'div', 'bst-bar');
   const note = make(view, 'div', 'bst-note');
 
-  let state = null, gear = null, wall = null, floor = null, topKey = '', barKey = '';
+  let campState = null;
+  let state = null, gear = null, wall = null, floor = null, yard = 0, topKey = '', barKey = '';
 
   const solid = (c, rough = 0.92, metal = 0) => new THREE.MeshStandardMaterial({ color: new THREE.Color(c).convertSRGBToLinear(), roughness: rough, metalness: metal });
   const rock = (c) => Object.assign(solid(c, 0.97), { map: stoneMap, flatShading: true });
@@ -120,6 +121,14 @@ export function createBastionUI({ THREE, scene, net, view, stoneMap, height, lig
     }
   }
 
+  function pavingMat(canvas) {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.encoding = THREE.sRGBEncoding;
+    tex.anisotropy = 4;
+    return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.96 });
+  }
+  const flameMat = () => new THREE.MeshBasicMaterial({ color: new THREE.Color('#e0520a'), toneMapped: false });
+
   /** Worn flagstones laid over the whole yard: broken, stained, and no two alike. */
   function paving() {
     const W = 21, H = 17, P = 40, c = document.createElement('canvas');
@@ -162,12 +171,9 @@ export function createBastionUI({ THREE, scene, net, view, stoneMap, height, lig
       g.fillStyle = stain;
       g.fillRect(x - r, y - r, r * 2, r * 2);
     }
-    const tex = new THREE.CanvasTexture(c);
-    tex.encoding = THREE.sRGBEncoding;
-    tex.anisotropy = 4;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(W, H, W * 3, H * 3), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.96 }));
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(W, H, W * 3, H * 3), pavingMat(c));
     /* the yard runs from (6,14) to (26,30) of the plot */
-    m.position.set(BASTION.x0 + 6 + W / 2, 0, BASTION.y0 + 14 + H / 2);
+    m.position.set(BASTION.x0 + yard * BASTION.stride + 6 + W / 2, 0, BASTION.y0 + 14 + H / 2);
     m.rotation.x = -Math.PI / 2;
     /* laid to the lie of the ground, or the earth shows through in shards */
     const at = m.geometry.attributes.position;
@@ -206,15 +212,26 @@ export function createBastionUI({ THREE, scene, net, view, stoneMap, height, lig
     } else if (o.k === 'brazier') {
       part(g, new THREE.CylinderGeometry(0.32, 0.16, 0.3, 10), M.iron, 0, 0.62, 0);
       part(g, new THREE.CylinderGeometry(0.07, 0.12, 0.5, 8), M.iron, 0, 0.25, 0);
-      part(g, new THREE.ConeGeometry(0.2, 0.44, 7), new THREE.MeshBasicMaterial({ color: new THREE.Color('#e0520a'), toneMapped: false }), 0, 0.98, 0);
+      part(g, new THREE.ConeGeometry(0.2, 0.44, 7), flameMat(), 0, 0.98, 0);
       light(x + 0.5, 1.4, y + 0.5);
     }
+  }
+
+  function drawCamp() {
+    const c = campState;
+    showCamp(camp, {
+      name: 'The Bastion', sub: ['EARLY VERSION', `${BASTION_NPC.name}, ${BASTION_NPC.title}`],
+      say: 'Something is coming down the lane for my Core. I will lend you arms and three beasts. Hold it.',
+      note: `Two waves, one barricade, and your warband to command.${c ? `<br>${c.free ? `<b>${c.free} of ${c.yards} yards</b> stand empty.` : '<b>Every yard is held.</b> Wait a little.'}` : ''}<br>This is an early version: <b>nothing is paid out yet</b>.`,
+      under: 'Your pack, gear, bank and coin are never at risk.',
+      buttons: [{ label: 'Defend', on: true, press: () => { net.bastion('enter'); camp.classList.remove('open'); } }],
+    });
   }
 
   /** The spikes across the gate, made when first wanted. */
   function barricade() {
     const g = new THREE.Group();
-    for (const at of planBastion().gate) {
+    for (const at of planBastion(yard).gate) {
       const one = new THREE.Group();
       one.position.set(at.x + 0.5, height(at.x, at.y), at.y + 0.5);
       part(one, Box(1.02, 0.14, 0.14), M.oak, 0, 0.34, 0);
@@ -275,10 +292,25 @@ export function createBastionUI({ THREE, scene, net, view, stoneMap, height, lig
     get state() { return state; },
     get gear() { return state ? gear : null; },
     thing,
+    /** One of each material the yard is made of, so that its shaders are built behind the loading screen (warm.js). */
+    samples() {
+      return [...Object.values(M), wyrdstone(), pavingMat(document.createElement('canvas')), flameMat()].map((m) => new THREE.Mesh(Box(0.01, 0.01, 0.01), m));
+    },
+    talk() {
+      net.bastion('open');
+      camp.classList.add('open');
+      drawCamp();
+    },
     packet(p) {
       if (p.t === 'gear' && p.id === myId()) {
         gear = p.eq;
         return false; /* the figure is redrawn by whoever handles it next */
+      }
+      if (p.t === 'bstcamp') {
+        campState = p;
+        if (p.open) camp.classList.add('open');
+        if (camp.classList.contains('open')) drawCamp();
+        return true;
       }
       if (p.t === 'bst') {
         if (!p.on) return leave(), true;
@@ -286,6 +318,14 @@ export function createBastionUI({ THREE, scene, net, view, stoneMap, height, lig
         state = p;
         if (first) {
           card.classList.remove('open');
+          camp.classList.remove('open');
+          /* yards lie side by side: the floor and the spikes are laid in whichever is ours */
+          const at = Math.round((p.origin[0] - planBastion().core.x) / BASTION.stride);
+          if (at !== yard) {
+            for (const m of [floor, wall]) if (m) scene.remove(m);
+            floor = wall = null;
+            yard = at;
+          }
           document.body.classList.add('bastion');
           onEnter();
         }
@@ -309,6 +349,7 @@ export function createBastionUI({ THREE, scene, net, view, stoneMap, height, lig
       return false;
     },
     reset() {
+      camp.classList.remove('open');
       leave();
       card.classList.remove('open');
     },
