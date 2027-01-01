@@ -1,0 +1,183 @@
+/**
+ * The Bastion on screen: the yard (walls, rocks, the Wyrdstone Core), the barricade across the gate, what is
+ * worn through the defence and the page that closes it. The warband is drawn by warband-ui.js. The server
+ * decides everything; this only shows what it says and asks.
+ */
+import { BASTION_CORE_HP, BASTION_HP, BUILDABLES } from '@hollowmere/shared';
+import { planBastion } from '@hollowmere/world';
+import { showResult, veil } from './minigame-ui.js';
+
+const SEAL = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><circle cx="24" cy="24" r="21" fill="#1a1420" stroke="#8a6a3a" stroke-width="2"/><path d="M24 7L34 22L28 40H20L14 22Z" fill="#6a4aa0" stroke="#d9b8ff" stroke-width="1.6"/><path d="M24 7V40M14 22H34" stroke="#d9b8ff" stroke-width="1" opacity=".6"/></svg>')}`;
+
+const CSS = `
+#bst-top,#bst-bar{display:none;position:absolute;z-index:4}
+body.bastion #bst-top{display:block}body.bastion #bst-bar{display:flex}
+body.bastion #orbs,body.bastion #track,body.bastion #dwbadge,body.bastion #exposure,body.bastion #wardbadge,body.bastion #emoteslots,body.bastion #emotebtn,body.bastion #side{display:none!important}
+body.bastion #app{grid-template-columns:1fr!important;grid-template-rows:minmax(0,1fr)!important}
+body.bastion #mini,body.bastion #compass,body.bastion #chat{z-index:3}
+#bst-top{left:8px;top:8px;width:196px;box-sizing:border-box;padding:6px 8px 8px;border-radius:10px}
+#bst-top b{display:block;font:700 15px/1.25 Cinzel,serif;color:#f0cf8e}
+#bst-top .sub{font:800 12px/1.3 Manrope,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+#bst-top .cru-meter{position:relative;height:16px;margin-top:4px;border-radius:5px;border:1px solid #000;background:#140c08;overflow:hidden}
+#bst-top .cru-meter i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(#b0382e,#5a120c)}
+#bst-top .cru-meter.core i{background:linear-gradient(#8a62c8,#3a2060)}
+#bst-top .cru-meter em{position:relative;display:block;text-align:center;font:800 11px/16px Manrope,system-ui,sans-serif;font-style:normal;text-shadow:0 1px 2px #000}
+#bst-bar{left:8px;top:150px;flex-direction:column;align-items:flex-start;gap:5px}
+#bst-bar button{min-width:96px;min-height:44px;padding:3px 8px;font-size:12px}
+#bst-bar button small{display:block;font:800 10.5px Manrope,system-ui,sans-serif;color:#ffe9b0}
+#bst-note{position:absolute;left:0;right:0;top:34%;z-index:3;padding:8px 12px;text-align:center;pointer-events:none;display:none;background:linear-gradient(90deg,#0000,#140a06ee 16%,#140a06ee 84%,#0000);font:700 17px/1.3 Cinzel,serif;color:#ffb08a;text-shadow:0 2px 3px #000}
+`;
+
+export function createBastionUI({ THREE, scene, net, view, stoneMap, height, light, myId, onEnter, onLeave }) {
+  const make = (parent, tag, id, cls = '') => {
+    const el = document.createElement(tag);
+    if (id) el.id = id;
+    if (cls) el.className = cls;
+    parent.appendChild(el);
+    return el;
+  };
+  const card = veil('bst-end');
+  make(document.head, 'style', 'bst-css').textContent = CSS;
+  const top = make(view, 'div', 'bst-top', 'cru-wood');
+  const bar = make(view, 'div', 'bst-bar');
+  const note = make(view, 'div', 'bst-note');
+
+  let state = null, gear = null, wall = null, topKey = '', barKey = '';
+
+  const solid = (c, rough = 0.92, metal = 0) => new THREE.MeshStandardMaterial({ color: new THREE.Color(c).convertSRGBToLinear(), roughness: rough, metalness: metal });
+  const rock = (c) => Object.assign(solid(c, 0.97), { map: stoneMap, flatShading: true });
+  const M = { stone: rock('#57534d'), dk: rock('#34322f'), oak: solid('#5e4022', 0.85), iron: solid('#26262a', 0.45, 0.7), crystal: Object.assign(solid('#7a48c8', 0.25, 0.2), { flatShading: true, emissive: new THREE.Color('#3a1478') }) };
+  const part = (g, geo, mat, x = 0, y = 0, z = 0) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.castShadow = m.receiveShadow = true;
+    g.add(m);
+    return m;
+  };
+  const Box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+
+  /** Builds one of the yard's things (object type 'bst') into the group `g`. */
+  function thing(o, x, y, g) {
+    const seed = x * 7 + y * 13;
+    g.rotation.y = o.face || 0;
+    if (o.k === 'wall' || o.k === 'low') {
+      const h = o.k === 'low' ? 0.55 : 1.35 + (seed % 3) * 0.08;
+      part(g, Box(1.02, h, 0.5), seed % 4 ? M.stone : M.dk, 0, h / 2, 0);
+      if (o.k === 'wall' && seed % 2) part(g, Box(0.42, 0.24, 0.52), M.dk, -0.25, h + 0.12, 0);
+    } else if (o.k === 'rock') {
+      const r = part(g, new THREE.DodecahedronGeometry(0.62 + (o.n || 0) * 0.08, 0), o.n === 1 ? M.stone : M.dk, 0, 0.36, 0);
+      r.rotation.set(seed % 3, seed % 5, 0);
+    } else if (o.k === 'core') {
+      part(g, new THREE.CylinderGeometry(0.46, 0.5, 0.24, 8), M.dk, 0, 0.12, 0);
+      const c = part(g, new THREE.OctahedronGeometry(0.44, 0), M.crystal, 0, 1.05, 0);
+      c.scale.y = 1.7;
+      for (let i = 0; i < 4; i++) part(g, Box(0.09, 0.6, 0.09), M.iron, Math.cos((i * Math.PI) / 2) * 0.36, 0.42, Math.sin((i * Math.PI) / 2) * 0.36);
+      light(x + 0.5, 1.4, y + 0.5);
+    } else if (o.k === 'brazier') {
+      part(g, new THREE.CylinderGeometry(0.32, 0.16, 0.3, 10), M.iron, 0, 0.62, 0);
+      part(g, new THREE.CylinderGeometry(0.07, 0.12, 0.5, 8), M.iron, 0, 0.25, 0);
+      part(g, new THREE.ConeGeometry(0.2, 0.44, 7), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff8a20').multiplyScalar(2.4) }), 0, 0.98, 0);
+      light(x + 0.5, 1.4, y + 0.5);
+    }
+  }
+
+  /** The spikes across the gate, made when first wanted. */
+  function barricade() {
+    const g = new THREE.Group();
+    for (const at of planBastion().gate) {
+      const one = new THREE.Group();
+      one.position.set(at.x + 0.5, height(at.x, at.y), at.y + 0.5);
+      part(one, Box(1.02, 0.14, 0.14), M.oak, 0, 0.34, 0);
+      for (let i = -2; i <= 2; i++) for (const s of [-1, 1]) {
+        const stake = part(one, new THREE.ConeGeometry(0.07, 0.95, 6), M.oak, i * 0.2, 0.44, s * 0.16);
+        stake.rotation.x = s * 0.75;
+      }
+      for (let i = -1; i <= 1; i++) part(one, new THREE.ConeGeometry(0.05, 0.22, 5), M.iron, i * 0.36, 0.52, -0.06);
+      g.add(one);
+    }
+    g.traverse((o) => (o.raycast = () => {}));
+    scene.add(g);
+    return g;
+  }
+
+  function draw() {
+    const s = state;
+    const key = JSON.stringify([s.wave, s.wait, s.left, s.hp, s.core, s.timber]);
+    if (key !== topKey) {
+      topKey = key;
+      const head = s.wait ? (s.wave ? `Wave ${s.wave} held` : 'Make ready') : `Wave ${s.wave} of ${s.waves}`;
+      const meter = (cls, v, max, name) => `<div class="cru-meter ${cls}"><i style="width:${(v / max) * 100}%"></i><em>${name} ${v}</em></div>`;
+      top.innerHTML = `<b>${head}</b><div class="sub">${s.wait ? `Next wave in ${s.wait}s` : `${s.left} left`} • ${s.timber} timber</div>${meter('', s.hp, BASTION_HP, 'You')}${meter('core', s.core, BASTION_CORE_HP, 'Core')}`;
+    }
+    const b = BUILDABLES.spike_barricade;
+    const now = JSON.stringify([!!s.wait, s.wall, s.timber >= b.timber]);
+    if (now === barKey) return;
+    barKey = now;
+    bar.innerHTML = `<button class="cru-btn" data-bst="build"${s.wall || s.timber < b.timber ? ' disabled' : ''}>Barricade<small>${s.wall ? `${s.wall} of ${b.hp}` : `${b.timber} timber`}</small></button>
+      <button class="cru-btn on" data-bst="horn"${s.wait ? '' : ' disabled'}>War horn<small>start now</small></button>
+      <button class="cru-btn red" data-bst="leave">Leave<small>tap twice</small></button>`;
+  }
+  /* one listener: the buttons are redrawn often, and a press must not fall between two */
+  let leaveAt = 0;
+  bar.addEventListener('pointerdown', (e) => {
+    const b = e.target.closest('button');
+    if (!b || b.disabled) return;
+    e.preventDefault();
+    const a = b.dataset.bst, now = performance.now();
+    if (a === 'leave' && now - leaveAt > 3000) return void (leaveAt = now);
+    net.bastion(a);
+  });
+
+  function leave() {
+    if (!state) return;
+    state = null;
+    gear = null;
+    topKey = barKey = '';
+    if (wall) wall.visible = false;
+    note.style.display = 'none';
+    document.body.classList.remove('bastion');
+    onLeave();
+  }
+
+  return {
+    get on() { return !!state; },
+    get state() { return state; },
+    get gear() { return state ? gear : null; },
+    thing,
+    packet(p) {
+      if (p.t === 'gear' && p.id === myId()) {
+        gear = p.eq;
+        return false; /* the figure is redrawn by whoever handles it next */
+      }
+      if (p.t === 'bst') {
+        if (!p.on) return leave(), true;
+        const first = !state;
+        state = p;
+        if (first) {
+          card.classList.remove('open');
+          document.body.classList.add('bastion');
+          onEnter();
+        }
+        if (p.wall && !wall) wall = barricade();
+        if (wall) wall.visible = !!p.wall;
+        note.style.display = p.down ? 'block' : 'none';
+        note.textContent = p.down ? 'You are down. Hold on.' : '';
+        draw();
+        return true;
+      }
+      if (p.t === 'bstend') {
+        showResult(card, {
+          seal: SEAL, over: 'Chronicle of the Bastion', headline: p.how === 'held' ? 'HELD' : p.how === 'quit' ? 'YOU LEFT' : 'BROKEN',
+          title: p.how === 'held' ? 'The Core still burns' : `${p.waves} waves held`, rows: [['Waves held', p.waves], ['Slain', p.kills], ['Core left', p.core]],
+          of: 'A practice defence: nothing is paid out yet', button: 'Close',
+        });
+        return true;
+      }
+      return false;
+    },
+    reset() {
+      leave();
+      card.classList.remove('open');
+    },
+  };
+}

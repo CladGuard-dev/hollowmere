@@ -6,6 +6,7 @@ import { DROWNED, DROWNED_NAME, DROWNED_TOMBS, planDrowned, stairAt } from './dr
 import { GALLOWS, GALLOWS_NAME, planGallows } from './gallows.js';
 import { CONVOY, CONVOY_NAME, planConvoy } from './convoy.js';
 import { FORGEWAR, FORGEWAR_NAME, planForgeWar } from './forgewar.js';
+import { BASTION, BASTION_NAME, planBastion } from './bastion.js';
 // Deterministic world generator for Hollowmere. The build runs it once and packs the result into
 // world.bin (see codec.ts), which the server and the client both load; generate.d.ts is the contract.
 // Everything here sticks to exactly-specified arithmetic (and our own sine) so that any machine
@@ -749,6 +750,12 @@ for(let i=0;i<W*H;i++)if(tiles[i]!==oldTiles[i]||obj[i]!==oldObj[i]||reach[i]!==
   keep(x,y,{t:'npc',k:'ulla',name:'Forgemaster Ulla',home:'Hollowmere'});
   for(const q of[-3,3]){keep(x+q,y,{t:'brazier',k:'soft',home:'Hollowmere'});keep(x+q,y-2,{t:'fw',k:'banner',s:q<0?0:1,home:'Hollowmere'})}
   keep(x,y-2,{t:'fw',k:'engine',home:'Hollowmere'});
+}
+/* ---------- the Bastion ---------- */
+/* Its island on open sea. Without the dice. */
+{const plan=planBastion(),{x0,y0,w,h}=BASTION;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=id(x0+x,y0+y);if(tiles[i]!==1||obj[i])throw new Error('The sea for '+BASTION_NAME+' is taken at '+(x0+x)+','+(y0+y));tiles[i]=plan.tiles[y*w+x];region[i]=REGION.DEADWOOD}
+  for(const{x,y,...o}of plan.things)put(x,y,o);
 }
 /* ---------- ferries and wagons ---------- */
 /* Where the lines call (living.ts). Laid after everything, without the dice, and listed in beforeCourt, so

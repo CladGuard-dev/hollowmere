@@ -16,6 +16,7 @@ export * from './beasts.js';
 export * from './palehythe.js';
 export * from './living.js';
 export * from './drowned.js';
+export * from './bastion.js';
 import { SANCTUM_SPAWNS } from './sanctum.js';
 import { CRUCIBLE, inCrucible } from './crucible.js';
 import { LONGNIGHT_BOUNDS, inLongNight } from './longnight.js';
@@ -23,6 +24,7 @@ import { DROWNED, inDrowned } from './drowned.js';
 import { GALLOWS, inGallows } from './gallows.js';
 import { CONVOY, inConvoy } from './convoy.js';
 import { FORGEWAR, inForgeWar } from './forgewar.js';
+import { BASTION, inBastion } from './bastion.js';
 import { PALEHYTHE, PALEHYTHE_LAIRS, inPalehythe, planPalehythe, type PalehytheCreature } from './palehythe.js';
 import { hallOf, inHall } from './hall.js';
 
@@ -262,6 +264,7 @@ function withoutCourt(world: World): World {
   // and the Black Convoy's night road
   for (let y = CONVOY.y0; y < CONVOY.y0 + CONVOY.h; y++) for (let x = CONVOY.x0; x < CONVOY.x0 + CONVOY.w; x++) (tiles[y * d.W + x] = TILE.WATER), (obj[y * d.W + x] = null);
   for (let y = FORGEWAR.y0; y < FORGEWAR.y0 + FORGEWAR.h; y++) for (let x = FORGEWAR.x0; x < FORGEWAR.x0 + FORGEWAR.w; x++) (tiles[y * d.W + x] = TILE.WATER), (obj[y * d.W + x] = null);
+  for (let y = BASTION.y0; y < BASTION.y0 + BASTION.h; y++) for (let x = BASTION.x0; x < BASTION.x0 + BASTION.w; x++) (tiles[y * d.W + x] = TILE.WATER), (obj[y * d.W + x] = null);
   return new World({ ...d, tiles, reach, obj });
 }
 
@@ -297,7 +300,7 @@ function clearOfTowns(world: World, out: MonsterSpawn[], sovereign: Footprint): 
     if (!world.passable(x, y) || y < deepwildY !== deep || reach[y * W + x] !== 1 || taken.has(y * W + x)) return false;
     const t = world.tile(x, y);
     if (isWayTile(t) || t === TILE.FLOOR || townGap(world, x, y) < clearance(kind)) return false;
-    if (inHall(hall, x, y, 2) || inCourtyard(court, x, y, 2) || inPalehythe(x, y) || inCrucible(x, y) || inLongNight(x, y) || inDrowned(x, y) || inGallows(x, y) || inConvoy(x, y) || inForgeWar(x, y) || byCamp(kind, x, y)) return false;
+    if (inHall(hall, x, y, 2) || inCourtyard(court, x, y, 2) || inPalehythe(x, y) || inCrucible(x, y) || inLongNight(x, y) || inDrowned(x, y) || inGallows(x, y) || inConvoy(x, y) || inForgeWar(x, y) || inBastion(x, y) || byCamp(kind, x, y)) return false;
     if (warden && Math.max(Math.abs(x - warden[0]), Math.abs(y - warden[1])) <= 16) return false;
     if (PASSIVE.has(kind)) return !inRect(x, y, sovereign, 2) && !(deep && kind === 'sheep');
     return !inRect(x, y, sovereign, TOWN_BERTH) && !wayNear(x, y) && !(y >= deepwildY && (x - start.x) ** 2 + (y - start.y) ** 2 <= GENTLE_RADIUS ** 2);

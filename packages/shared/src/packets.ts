@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { PROTOCOL_VERSION } from './constants.js';
 import { PRESET_SLOTS_MAX, lootFilterSchema } from './prefs.js';
 import { MISSIVE_MAX, SOCIAL_PRIVACY_MODES, type SocialStateConfig, type MissiveMessage } from './social.js';
+import { WARBAND_STANCES } from './warband.js';
 
 /**
  * WebSocket protocol. Messages are JSON objects with a short type tag `t`.
@@ -55,6 +56,10 @@ export const ClientPacket = z.discriminatedUnion('t', [
    */
   z.object({ t: z.literal('bones'), seq, a: z.enum(['open', 'sit', 'leave', 'deal', 'bid', 'call', 'wear']), n: z.number().int().min(0).max(30).optional(), f: z.number().int().min(2).max(6).optional(), arg: z.string().max(20).optional() }),
   /** The Forge War: the muster (join a war, race the computer's yard, leave, buy), and on the island the station or load at tile `n`, a weapon swap or giving up. */
+  /** Bastion defence: build the barricade, sound the war horn, or leave. */
+  z.object({ t: z.literal('bst'), seq, a: z.enum(['build', 'horn', 'leave']) }),
+  /** Orders to your warband. `n` is the foe to attack; without it the server picks the nearest. */
+  z.object({ t: z.literal('wb'), seq, a: z.enum(['attack', 'hold', 'follow', 'stance']), n: id.optional() }),
   z.object({ t: z.literal('fw'), seq, a: z.enum(['open', 'join', 'rival', 'leave', 'forfeit', 'use', 'swap', 'buy']), arg: z.string().max(40).optional(), n: z.number().int().min(0).max(10_000_000).optional() }),
   z.object({ t: z.literal('style'), seq, style: z.enum(['attack', 'strength', 'defence']) }),
   z.object({ t: z.literal('item'), seq, slot: z.number().int().min(0).max(27), action: z.enum(['eat', 'equip', 'drop', 'light']) }),
@@ -241,6 +246,15 @@ export const ServerPacket = z.discriminatedUnion('t', [
   /** World objects that changed: [tile index, state] where state is 'depleted', 'ready', 'fire' or 'none'. */
   z.object({ t: z.literal('objects'), changes: z.array(z.tuple([z.number().int(), z.enum(['depleted', 'ready', 'fire', 'none'])])) }),
   /** Monsters entering view ([id, kind, x, y, hp, maxHp]), moving ([id, x, y]) and leaving view or dying. */
+  /** Your warband as it stands: [id, kind, x, y, hp, whole, state, the foe it is on (0 = none)]. Empty when it is gone. */
+  z.object({
+    t: z.literal('warband'), stance: z.enum(WARBAND_STANCES), units: z.array(z.tuple([z.number().int(), z.string(), coord, coord, z.number().int(), z.number().int(), z.string(), z.number().int()])),
+    /** The foe you have set them on (0 = none), and this tick's bolts and blows as [beast, foe]. */
+    target: z.number().int(), blows: z.array(z.tuple([z.number().int(), z.number().int()])),
+  }),
+  z.object({ t: z.literal('bst'), on: z.boolean(), wave: z.number().int().optional(), waves: z.number().int().optional(), wait: z.number().int().optional(), left: z.number().int().optional(),
+    hp: z.number().int().optional(), down: z.boolean().optional(), core: z.number().int().optional(), timber: z.number().int().optional(), wall: z.number().int().optional(), origin: z.tuple([z.number().int(), z.number().int()]).optional() }),
+  z.object({ t: z.literal('bstend'), how: z.enum(['held', 'core', 'quit']), waves: z.number().int(), kills: z.number().int(), core: z.number().int() }),
   z.object({ t: z.literal('npcs'), add: z.array(z.tuple([id, z.string(), coord, coord, z.number().int(), z.number().int()])), move: z.array(z.tuple([id, coord, coord])), gone: z.array(id) }),
   /** The weather and sky the owner has set, and any double XP or drops with the time left. */
   z.object({ t: z.literal('world'), weather: z.enum(WEATHERS), sky: z.enum(SKIES), xpMs: z.number().int().nonnegative(), dropsMs: z.number().int().nonnegative() }),

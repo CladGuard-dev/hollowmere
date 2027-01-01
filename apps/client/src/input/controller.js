@@ -150,6 +150,9 @@ export function makeController(h) {
     if (t) use(t); else if (e.source === 'GAMEPAD') ui.toast('Nothing in reach');
   });
   on('SECONDARY_CANCEL', (e) => { if (e.phase !== 'PRESSED') return; if (lock) { lock = null; if (e.context !== 'WORLD') return; } follow = null; h.halt(); });
+  on('WARBAND_ATTACK', () => h.warband?.order('attack'));
+  on('WARBAND_HOLD', () => h.warband?.order('hold'));
+  on('WARBAND_FOLLOW', () => h.warband?.order('follow'));
   on('SPECIAL_ATTACK_1', () => (h.cru.on ? net.crucible('special') : S.eq8[0] && !h.spec().hidden ? net.special() : ui.toast('This weapon has no special attack')));
   on('SPECIAL_ATTACK_2', () => { const i = handWas ? slotOf(handWas) : -1; if (i >= 0) wear(i); else reachFor('melee', 'No other weapon to hand'); });
   on('TOGGLE_MOUNT', ride);
@@ -433,7 +436,7 @@ export function makeController(h) {
       return;
     }
     if (b === 'B' && cardIs) return showCard('');
-    if (b === 'LT' || b === 'RT') { if (!layer) openLayer(b); return; }
+    if (b === 'LT' || b === 'RT') { if (!layer && bus.context !== 'WARBAND') openLayer(b); return; }
     if (b === 'MENU' && bus.context !== 'CRUCIBLE' && loose()) { picking = true; return; }
     const extra = EXTRA[bus.context][b];
     if (extra) return convenience(extra);
@@ -464,7 +467,7 @@ export function makeController(h) {
   function context() {
     const t = now();
     if (h.fighting()) lastFight = t;
-    const c = chooseContext({ crucible: h.cru.on, deepwild: S.danger, fighting: h.fighting() }, t, lastFight);
+    const c = chooseContext({ warband: h.warband?.on, crucible: h.cru.on, deepwild: S.danger, fighting: h.fighting() }, t, lastFight);
     if (c !== bus.context || !document.body.dataset.ctx) {
       bus.context = c; document.body.dataset.ctx = c;
       if (layer) shutLayer(layer.b, false);
@@ -550,6 +553,7 @@ export function makeController(h) {
     was.phase = phase;
   }
   const HINTS = {
+    WARBAND: () => [['A', 'Attack'], ['B', lock ? 'Unlock' : 'Stop'], ['RS', 'Next target'], ['MENU', 'Settings']],
     WORLD: () => [['A', !ahead ? 'Use' : ahead.g ? 'Take' : ahead.m ? 'Attack' : ahead.w || ahead.o?.t === 'npc' ? 'Talk' : ahead.d ? 'Go through' : 'Use'], ['X', 'Light'], ['Y', 'Ride'], [['LB', 'RB'], 'Beacon'], ['LT', 'Satchel'], ['RT', 'Beasts & travel'], ['VIEW', 'Journal'], ['MENU', 'Settings']],
     COMBAT_DEEPWILD: () => [['A', 'Attack'], ['B', lock ? 'Unlock' : 'Stop'], ['X', 'Special'], ['Y', 'Swap'], ['RS', 'Next target'], [['LB', 'RB'], 'Weapon'], ['LT', 'Guard'], ['RT', 'Heavy']],
     CRUCIBLE: () => [['A', lock ? 'Attack' : 'Search'], ['X', 'Wick'], ['Y', 'Heal'], ['RS', 'Next target'], [['LB', 'RB'], 'Weapon'], ['LT', 'Vials'], ['RT', 'Strikes'], ['VIEW', 'Gloom map'], ['MENU', 'Forfeit']],
