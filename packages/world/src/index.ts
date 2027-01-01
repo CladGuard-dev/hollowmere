@@ -76,6 +76,8 @@ export class World {
   overlay: ReadonlySet<number> | null = null;
   /** Squares under the Deepwild sites' landmarks (control.ts). */
   private shut?: ReadonlySet<number>;
+  /** Squares walled for as long as a Commander's wall stands (the server's crucible/commander.ts). */
+  readonly walls = new Set<number>();
 
   constructor(data: GeneratedWorld = defaultWorld()) {
     this.data = data;
@@ -117,7 +119,7 @@ export class World {
     return this.inBounds(x, y) ? this.data.obj[y * this.W + x] ?? null : null;
   }
   passable(x: number, y: number) {
-    return this.inBounds(x, y) && !BLOCKING.has(this.tile(x, y)) && !this.object(x, y) && !this.overlay?.has(y * this.W + x) && !this.shut?.has(y * this.W + x);
+    return this.inBounds(x, y) && !BLOCKING.has(this.tile(x, y)) && !this.object(x, y) && !this.overlay?.has(y * this.W + x) && !this.shut?.has(y * this.W + x) && !this.walls?.has(y * this.W + x);
   }
   /** True if a single step from (x,y) by (dx,dy) is legal, including the no-corner-cutting rule. */
   canStep(x: number, y: number, dx: number, dy: number) {

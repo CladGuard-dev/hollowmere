@@ -29,6 +29,7 @@ export * from './convoy.js';
 export * from './liarsbones.js';
 export * from './forgewar.js';
 export * from './control.js';
+export * from './commander.js';
 export * from './social.js';
 export * from './warband.js';
 export * from './bastion.js';

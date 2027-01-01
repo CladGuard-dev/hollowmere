@@ -23,6 +23,7 @@ import { createPersistence } from './engine/persistence.js';
 import { Gameplay } from './engine/gameplay.js';
 import { Convoy } from './convoy/convoy.js';
 import { Crucible } from './crucible/crucible.js';
+import { Commander } from './crucible/commander.js';
 import { createCrucibleStore } from './crucible/store.js';
 import { LongNight } from './longnight/longnight.js';
 import { DrownedVault } from './vault/vault.js';
@@ -237,6 +238,10 @@ export async function buildApp(cfg: Config) {
   const crucible = new Crucible(engine, gameplay, gameData, createCrucibleStore(db), createProgressService(db), Math.random, (err, what) => app.log.error({ err }, what));
   await crucible.start();
   gameplay.minigames.add(crucible);
+  const commander = new Commander(engine, gameplay, gameData, createCrucibleStore(db), createProgressService(db), Math.random, (err, what) => app.log.error({ err }, what));
+  commander.taken = () => crucible.running;
+  crucible.blocked = () => commander.busy;
+  gameplay.minigames.add(commander);
   gameplay.minigames.add(new LongNight(engine, gameplay, gameData, createCrucibleStore(db), createProgressService(db), Math.random, (err, what) => app.log.error({ err }, what)));
   gameplay.minigames.add(new DrownedVault(engine, gameplay, gameData, createCrucibleStore(db), createProgressService(db), Math.random, (err, what) => app.log.error({ err }, what)));
   gameplay.minigames.add(new GallowsRun(engine, gameplay, createGallowsStore(db), createCrucibleStore(db), createProgressService(db), (err, what) => app.log.error({ err }, what)));

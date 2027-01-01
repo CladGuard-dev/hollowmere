@@ -1,3 +1,4 @@
+import { PING_KINDS } from './commander.js';
 import { z } from 'zod';
 import { PROTOCOL_VERSION } from './constants.js';
 import { PRESET_SLOTS_MAX, lootFilterSchema } from './prefs.js';
@@ -31,6 +32,8 @@ export const ClientPacket = z.discriminatedUnion('t', [
   /** Hold or ease Death Grip; swear or lift the Red Oath. */
   /** Empty a held site's vault. */
   z.object({ t: z.literal('ctl'), seq, a: z.literal('claim'), site: z.string().max(16) }),
+  /** Commander Mode: the camp, a commander's orders on the war map, and leaving. */
+  z.object({ t: z.literal('cmd'), seq, a: z.enum(['open', 'join', 'leave', 'forfeit', 'ping', 'ward', 'wall', 'shrine', 'barrage', 'beacon']), role: z.enum(['commander', 'fighter']).optional(), ping: z.enum(PING_KINDS).optional(), x: id.optional(), y: id.optional() }),
   z.object({ t: z.literal('dwset'), seq, grip: z.boolean().optional(), oath: z.boolean().optional() }),
   /** Which skill melee hits train: attack (accuracy), strength (damage) or defence. */
   /** Arm (or lower) the special attack of the Relicblade in your hands. */
@@ -375,6 +378,25 @@ export const ServerPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('snare'), id, kind: z.enum(['root', 'slow', 'stagger', 'free']), ms: z.number().int().min(0) }),
   /** A Deepwild call. `bounty` ones and the `value` estimate are what streamer mode hides. */
   /** The Deepwild's sites: [key, x, y, holder, capture 0-100, who is taking it, contested, vault, yours]; and the wagon [x, y, health 0-100]. */
+  z.object({ t: z.literal('cmdcamp'), open: z.boolean().optional(), queued: z.enum(['commander', 'fighter']).nullable(), commanders: z.number().int(), fighters: z.number().int(), countdown: z.number().int(), busy: z.boolean() }),
+  /** A squad member's whole view of a match, a tick at a time. Only what their squad can see is in it. */
+  z.object({
+    t: z.literal('cmd'), on: z.boolean(), role: z.enum(['commander', 'fighter']).optional(), team: z.number().int().optional(), secs: z.number().int().optional(), essence: z.number().int().optional(), hp: z.number().int().optional(), cool: z.number().int().optional(),
+    /** [x, y, hp, 1 if yours, 0 player | 1 sworn | 2 hound, name] */
+    units: z.array(z.tuple([z.number().int(), z.number().int(), z.number().int(), z.number().int(), z.number().int(), z.string()])).optional(),
+    /** [id, ability, x, y, hp in hundredths, 1 if yours] */
+    things: z.array(z.tuple([z.number().int(), z.string(), z.number().int(), z.number().int(), z.number().int(), z.number().int()])).optional(),
+    pings: z.array(z.tuple([z.enum(PING_KINDS), z.number().int(), z.number().int()])).optional(),
+    /** [x, y, ticks until it lands] */
+    barrages: z.array(z.tuple([z.number().int(), z.number().int(), z.number().int()])).optional(),
+    /** [x, y, how far] for each thing of yours that sees. */
+    sight: z.array(z.tuple([z.number().int(), z.number().int(), z.number().int()])).optional(),
+    caches: z.array(z.tuple([z.number().int(), z.number().int()])).optional(),
+    /** Enemy figures you may strike, by their ids as creatures or players. */
+    foes: z.array(z.number().int()).optional(),
+    down: z.number().int().optional(), foeDown: z.number().int().optional(),
+  }),
+  z.object({ t: z.literal('cmdend'), won: z.boolean(), draw: z.boolean(), kills: z.number().int(), seconds: z.number().int(), marks: z.number().int(), sworn: z.boolean() }),
   z.object({ t: z.literal('ctl'), sites: z.array(z.tuple([z.string(), coord, coord, z.string(), z.number(), z.string(), z.number(), z.number().int(), z.number()])), wagon: z.tuple([coord, coord, z.number()]).optional() }),
   z.object({ t: z.literal('dwcall'), text: z.string(), value: z.number().optional(), bounty: z.boolean().optional() }),
   /** The staging camp panel. `open` asks the client to show it; `match` says whether a crossing is under way. */

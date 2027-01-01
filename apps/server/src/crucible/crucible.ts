@@ -97,6 +97,12 @@ export class Crucible implements Minigame {
     this.min = (await this.store.setting('min').catch((err: unknown) => (this.log(err, 'crucible settings unreadable'), null))) ?? CRUCIBLE_MIN_PLAYERS;
   }
 
+  /** True while the island is the Gloom's; and the other way about, when a squad match has it. */
+  get running() {
+    return !!this.match;
+  }
+  blocked: () => boolean = () => false;
+
   /** True while this player's packets are the arena's to answer. */
   holds(id: number) {
     return this.fighters.has(id) || this.moving.has(id);
@@ -243,6 +249,7 @@ export class Crucible implements Minigame {
   /* ----- crossing over ----- */
 
   private begin(staffTest: boolean) {
+    if (this.blocked()) return;
     const going = [...this.queued.values()].filter((p) => this.engine.players.get(p.id) === p && this.gp.data.has(p.id) && this.atCamp(p) && !this.gp.underAttack(p.id) && !this.gp.minigames.of(p.id)).slice(0, CRUCIBLE_MAX_PLAYERS);
     this.countdownAt = null;
     if (!going.length) return;
@@ -640,7 +647,7 @@ export class Crucible implements Minigame {
     }
     const m = this.match;
     if (!m) {
-      if (this.queued.size >= this.min || this.waitedEnough()) {
+      if (!this.blocked() && (this.queued.size >= this.min || this.waitedEnough())) {
         if (this.countdownAt === null) {
           this.countdownAt = now + (this.queued.size >= CRUCIBLE_MAX_PLAYERS ? ticks(5) : ticks(CRUCIBLE_COUNTDOWN_S));
           for (const p of this.queued.values()) this.gp.say(p, `The Ferryman takes up his oar. The skiffs leave in ${Math.ceil(((this.countdownAt - now) * TICK_MS) / 1000)} seconds.`, 'level');
