@@ -2503,8 +2503,28 @@ export class Gameplay {
 
   /* ----- Farming: patches are per-player. Planting takes a seed; the crop grows in real time. ----- */
 
+  /** Crops planted where a patch used to be follow it: each goes to the nearest patch the player is not using. */
+  private async rehomedCrops(characterId: number) {
+    const rows = await this.farming.all(characterId);
+    const { W, obj } = this.world.data;
+    const lost = rows.filter((r) => obj[r.patch]?.t !== 'patch');
+    if (!lost.length) return rows;
+    const used = new Set(rows.map((r) => r.patch));
+    const patches: number[] = [];
+    obj.forEach((o, i) => { if (o?.t === 'patch') patches.push(i); });
+    for (const r of lost) {
+      const far = (i: number) => (i % W - r.patch % W) ** 2 + (Math.floor(i / W) - Math.floor(r.patch / W)) ** 2;
+      let best = -1;
+      for (const i of patches) if (!used.has(i) && (best < 0 || far(i) < far(best))) best = i;
+      if (best < 0) continue;
+      used.add(best);
+      await this.farming.move(characterId, r.patch, best);
+    }
+    return this.farming.all(characterId);
+  }
+
   private async sendPatches(p: PlayerState, d: PlayerData) {
-    const rows = await this.farming.all(d.characterId);
+    const rows = await this.rehomedCrops(d.characterId);
     p.send({ t: 'patches', list: rows.map((r) => [r.patch, r.crop, r.plantedAt, r.readyAt] as [number, string, number, number]) });
   }
 
