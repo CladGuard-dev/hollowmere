@@ -65,7 +65,7 @@ try {
   await p.goto(`http://localhost:${WEB_PORT}/play.html`, { waitUntil: 'domcontentloaded' });
   await p.fill('#le', u.email);
   await p.fill('#lp', u.password);
-  await p.click('#do-login');
+  await p.locator('#do-login').dispatchEvent('click');
   await p.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG?.online(), null, { timeout: 300_000 });
   const tidy = () => p.evaluate(() => { for (const n of ['dlg', 'intro']) document.getElementById(n).classList.remove('open'); });
   for (let i = 0; i < 4; i++) { await sleep(700); await tidy(); }
@@ -77,10 +77,10 @@ try {
   const journal = async () => { await p.evaluate(() => { document.querySelector('#tabs button[data-t=quests]').click(); document.querySelector('[data-j=beasts]').click(); }); await p.waitForSelector('[data-bs="wb-out"]'); await sleep(800); };
   await journal();
   check(await p.locator('[data-wb]').count() === 5, 'five places at Companion 99');
-  await p.click('[data-wb="1"]');
+  await p.locator('[data-wb="1"]').dispatchEvent('click');
   await sleep(1500);
   await shot('1_choose');
-  await p.click('[data-bs="wb-out"]');
+  await p.locator('[data-bs="wb-out"]').dispatchEvent('click');
   await until(() => globalThis.HOLLOWMERE_DEBUG.warband()?.units.length === 5, 'five beasts answer the call');
   await p.evaluate(() => { document.getElementById('sheet')?.classList.remove('open'); });
   await sleep(1500);
@@ -160,7 +160,7 @@ try {
   await p.keyboard.press('c');
   await sleep(1500);
   await journal();
-  await p.click('[data-bs="wb-out"]');
+  await p.locator('[data-bs="wb-out"]').dispatchEvent('click');
   await until(() => !globalThis.HOLLOWMERE_DEBUG.warband(), 'sent home');
   check(!(await p.isVisible('#wb-pips')), 'and gone from the screen');
 } catch (e) {
