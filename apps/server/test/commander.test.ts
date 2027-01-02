@@ -70,6 +70,9 @@ async function run(count: number) {
 }
 const start = async () => {
   await run(ticks(COMMANDER_COUNTDOWN_S) + 2);
+  // the crossings write to the database, and the match waits for the last of them
+  const moving = (war as unknown as { moving: Map<number, Promise<void>> }).moving;
+  while (moving.size) await Promise.all(moving.values());
   await run(2);
 };
 const pack = async (characterId: number) => (await db.select().from(itemSlots).where(eq(itemSlots.characterId, characterId))).map((s) => `${s.itemKey}x${s.qty}`);
