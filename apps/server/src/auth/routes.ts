@@ -2,18 +2,18 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { LoginBody, RegisterBody, RequestResetBody, ResetPasswordBody, VerifyEmailBody, Email } from '@hollowmere/shared';
 import { AuthError, type AuthService, type Issued } from './service.js';
+import { sessionCookie, type CookieOptions } from './cookie.js';
 
-const COOKIE = 'hm_refresh';
-
-export function registerAuthRoutes(app: FastifyInstance, auth: AuthService, opts: { secureCookies: boolean; loginLimit: number; sameSite?: 'strict' | 'none'; clientIp: (req: FastifyRequest) => string }) {
+export function registerAuthRoutes(app: FastifyInstance, auth: AuthService, opts: CookieOptions & { loginLimit: number; clientIp: (req: FastifyRequest) => string }) {
   const parse = <T extends z.ZodTypeAny>(schema: T, body: unknown): z.infer<T> => {
     const r = schema.safeParse(body);
     if (!r.success) throw new AuthError(400, 'invalid_input', r.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '));
     return r.data;
   };
   const meta = (req: FastifyRequest) => ({ ip: opts.clientIp(req), userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : undefined });
-  const setSession = (reply: FastifyReply, s: Issued) => {
-    reply.setCookie(COOKIE, s.refreshToken, { httpOnly: true, secure: opts.secureCookies || opts.sameSite === 'none', sameSite: opts.sameSite ?? 'strict', path: '/auth', expires: s.refreshExpiresAt });
+  const cookie = sessionCookie(opts);
+  const setSession = (req: FastifyRequest, reply: FastifyReply, s: Issued) => {
+    cookie.set(req, reply, s);
     return { accessToken: s.accessToken };
   };
   const strict = { config: { rateLimit: { max: opts.loginLimit, timeWindow: '15 minutes' } } };
@@ -38,16 +38,16 @@ export function registerAuthRoutes(app: FastifyInstance, auth: AuthService, opts
     await auth.resendVerification(parse(z.object({ email: Email }), req.body).email);
     return { ok: true };
   });
-  app.post('/auth/login', strict, async (req, reply) => setSession(reply, await auth.login(parse(LoginBody, req.body), meta(req))));
+  app.post('/auth/login', strict, async (req, reply) => setSession(req, reply, await auth.login(parse(LoginBody, req.body), meta(req))));
   app.post('/auth/refresh', async (req, reply) => {
-    const token = req.cookies[COOKIE];
+    const token = cookie.read(req);
     if (!token) throw new AuthError(401, 'invalid_session', 'Not logged in.');
-    return setSession(reply, await auth.refresh(token, meta(req)));
+    return setSession(req, reply, await auth.refresh(token, meta(req)));
   });
   app.post('/auth/logout', async (req, reply) => {
-    const token = req.cookies[COOKIE];
+    const token = cookie.read(req);
     if (token) await auth.logout(token);
-    reply.clearCookie(COOKIE, { path: '/auth' });
+    cookie.clear(req, reply);
     return { ok: true };
   });
   app.post('/auth/request-reset', strict, async (req) => {

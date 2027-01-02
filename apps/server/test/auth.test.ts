@@ -112,6 +112,29 @@ describe('login and sessions', () => {
     expect(String(r.headers['set-cookie'])).toMatch(/HttpOnly/i);
     expect(String(r.headers['set-cookie'])).toMatch(/SameSite=Strict/i);
   });
+  it('keeps a framed game signed in with a cookie of its own, and only for our own pages', async () => {
+    const u = await registerVerified();
+    const framed = { 'x-wyrdmere-framed': '1', origin: 'http://localhost:5173' };
+    const login = await ctx.app.inject({ method: 'POST', url: '/auth/login', headers: framed, payload: { email: u.email, password: u.password } });
+    expect(login.statusCode).toBe(200);
+    const set = String(login.headers['set-cookie']);
+    expect(set).toMatch(/^hm_frame=/);
+    for (const part of [/HttpOnly/i, /Secure/i, /SameSite=None/i, /Partitioned/i, /Path=\/auth/i]) expect(set).toMatch(part);
+    const cookie = cookieOf(login);
+    // without the header it is not read, and from another origin it is refused
+    expect((await ctx.app.inject({ method: 'POST', url: '/auth/refresh', headers: { cookie } })).statusCode).toBe(401);
+    for (const origin of ['https://gamejolt.net', 'null']) {
+      for (const url of ['/auth/refresh', '/auth/logout']) {
+        expect((await ctx.app.inject({ method: 'POST', url, headers: { ...framed, origin, cookie } })).statusCode, url).toBe(403);
+      }
+    }
+    const again = await ctx.app.inject({ method: 'POST', url: '/auth/refresh', headers: { ...framed, cookie } });
+    expect(again.statusCode).toBe(200);
+    expect(String(again.headers['set-cookie'])).toMatch(/^hm_frame=/);
+    const out = await ctx.app.inject({ method: 'POST', url: '/auth/logout', headers: { ...framed, cookie: cookieOf(again) } });
+    expect(String(out.headers['set-cookie'])).toMatch(/^hm_frame=;.*Partitioned/i);
+    expect((await ctx.app.inject({ method: 'POST', url: '/auth/refresh', headers: { ...framed, cookie: cookieOf(again) } })).statusCode).toBe(401);
+  });
   it('gives the same error for an unknown email and a wrong password', async () => {
     const u = await registerVerified();
     const a = await ctx.app.inject({ method: 'POST', url: '/auth/login', payload: { email: u.email, password: 'wrong password!!' } });

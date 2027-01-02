@@ -147,7 +147,8 @@ export async function buildApp(cfg: Config) {
   } });
 
   await app.register(helmet, { contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } } });
-  await app.register(cors, { origin: [cfg.PUBLIC_ORIGIN, ...(cfg.EXTRA_ORIGINS ?? [])], credentials: true, methods: ['GET', 'POST'] });
+  const origins = [cfg.PUBLIC_ORIGIN, ...(cfg.EXTRA_ORIGINS ?? [])];
+  await app.register(cors, { origin: origins, credentials: true, methods: ['GET', 'POST'] });
   await app.register(cookie);
   // Added before the websocket plugin, so it runs before the plugin closes the sockets.
   let gateway: ReturnType<typeof registerGateway> | undefined;
@@ -287,7 +288,7 @@ export async function buildApp(cfg: Config) {
     wanderers = new Wanderers(engine, world, { max: wanderersMax, nodes: gameData.nodes, usedUp: (tile) => gameplay.depleted.has(tile), benched });
     engine.ambient = wanderers;
   }
-  registerAuthRoutes(app, auth, { secureCookies: cfg.NODE_ENV === 'production', loginLimit: cfg.LOGIN_RATE_LIMIT, sameSite: cfg.COOKIE_SAMESITE, clientIp: ipOf });
+  registerAuthRoutes(app, auth, { secureCookies: cfg.NODE_ENV === 'production', loginLimit: cfg.LOGIN_RATE_LIMIT, sameSite: cfg.COOKIE_SAMESITE, clientIp: ipOf, origins });
   gateway = registerGateway(app, tokens, engine, store, WORLD_SEED, gameplay, access, chatLog, { ipOf, perIp: cfg.WS_MAX_PER_IP, silentMs: cfg.WS_SILENT_MS }, moderation);
   const { online } = gateway;
   const account = createAccountService({ db, mailer, tokens, secret: cfg.JWT_SECRET, publicOrigin: cfg.PUBLIC_ORIGIN, refreshTtlS: cfg.REFRESH_TOKEN_TTL_S, eject: gateway.eject, beforeDelete: async (id) => { await gameplay.payments?.cancelFor(id); }, onMailError: (err, accountId) => app.log.error({ err, accountId }, 'could not send mail') });

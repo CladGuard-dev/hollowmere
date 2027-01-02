@@ -73,6 +73,8 @@ Fly secrets (`fly secrets list -a hollowmere-server` shows names only; never com
 | `EXTRA_ORIGINS` (in fly.toml, not a secret) | other addresses the client is served from, comma separated |
 | `COOKIE_SAMESITE` | leave unset (`strict`) when the client is only played on wyrdmere.co.uk, which shares a site with api.wyrdmere.co.uk. Set `none` only if it is also played from another site, such as the netlify.app address, or those sessions end after 15 minutes |
 
+Inside a portal's frame (netlify/embed-origins.js) the game gets its own sign-in cookie, `hm_frame` (Partitioned), whatever `COOKIE_SAMESITE` says; see apps/server/src/auth/cookie.ts.
+
 Setting a secret restarts the server.
 
 ## Rolling back

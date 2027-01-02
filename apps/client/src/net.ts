@@ -33,8 +33,11 @@ if (typeof document !== 'undefined') {
   globalThis.addEventListener('online', () => probe?.(10_000));
 }
 
+/* In a portal's frame the browser holds back our sign-in cookie, so the server is told, and gives one that works there. */
+const framed = typeof window !== 'undefined' && window.top !== window;
+
 async function api<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
-  const r = await fetch(base + path, { method: 'POST', credentials: 'include', headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : null, ...(signal ? { signal } : {}) });
+  const r = await fetch(base + path, { method: 'POST', credentials: 'include', headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(framed ? { 'x-wyrdmere-framed': '1' } : {}) }, body: body ? JSON.stringify(body) : null, ...(signal ? { signal } : {}) });
   const data = (await r.json().catch(() => ({}))) as T & { message?: string; error?: string };
   if (!r.ok) throw Object.assign(new Error(data.message ?? 'Request failed'), { code: data.error ?? 'error', status: r.status });
   return data;
