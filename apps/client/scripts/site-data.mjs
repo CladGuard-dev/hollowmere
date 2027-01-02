@@ -18,13 +18,13 @@ const game = loadGameData();
 const rule = standingRule(game);
 const data = loadWorld();
 const MINIGAMES = { // by the key of the person who runs each one
-  cael: { key: 'crucible', name: 'Ashen Crucible', short: 'a last-one-standing fight', about: 'Marshal Cael rows fighters to an island where one walks out. Your own things are never at risk.' },
+  cael: { key: 'crucible', name: 'Ashen Crucible', short: 'a last-one-standing fight', about: 'Marshal Cael rows fighters to an island where one walks out, and runs Commander Mode there too. Your own things are never at risk.' },
   sexton: { key: 'longnight', name: 'The Long Night', short: 'hold a chapel until dawn', about: 'Sexton Morrow needs a ruined chapel held until dawn, alone or with friends. Your own things are never at risk.' },
   vey: { key: 'vault', name: 'Drowned Vault', short: 'loot a flooding tomb', about: 'Tide-Reeve Vey lets you into a tomb that is filling with water. Take what you can and get out. Your own things are never at risk.' },
   crane: { key: 'gallows', name: 'Gallows Run', short: 'a timed mount race', about: 'Hob Crane starts riders on a timed race over a black moor, with a weekly board. Your own things are never at risk.' },
   hesk: { key: 'convoy', name: 'Black Convoy', short: 'see a wagon through the night', about: 'Wagonmaster Hesk needs a crew to bring a wagon through the night road. Your own things are never at risk.' },
   ulla: { key: 'forge', name: 'The Forge War', short: 'a race to build a siege engine', about: 'Forgemaster Ulla musters two yards to build a siege engine and break the other gate. Your own things are never at risk.' },
-  brannoc: { key: 'bastion', name: 'The Bastion', short: 'hold a yard with a warband', about: 'Castellan Brannoc lends arms and three beasts to hold the Wyrdstone Core. An early version: nothing is paid out yet. Your own things are never at risk.' },
+  brannoc: { key: 'bastion', name: 'The Bastion', short: 'hold the Wyrdstone Core', about: 'Castellan Brannoc lends arms and three beasts to hold the Wyrdstone Core. Alone or with up to three others, for five waves or ten. Your own things are never at risk.' },
   bones: { key: 'liarsbones', name: 'Liar’s Bones', short: 'a bluffing dice game', about: 'A dice game of bluff at the table in the inn run by Hesta. Your own things are never at risk.' },
 };
 const world = new World(data);
