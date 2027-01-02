@@ -40,6 +40,8 @@ export interface GeneratedWorld {
   settlements: Settlement[];
   start: Settlement;
   houses: House[];
+  /** Sheds, lean-tos and wings: x0, y0, x1, y1, the x0 and y0 of the house they stand against, and what each is. */
+  annexes: [number, number, number, number, number, number, 'wing' | 'shed' | 'lean'][];
   quarry: [number, number] | null;
   warden: [number, number] | null;
   /** The four elemental shrines: [x, y, element]. */

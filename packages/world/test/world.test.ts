@@ -461,3 +461,29 @@ describe('Hollowmere, opened out', () => {
     for (const [x0, y0, x1, y1] of own()) expect(w.settlementAt(Math.round((x0 + x1) / 2), Math.round((y0 + y1) / 2))).toBe(d.start);
   });
 });
+
+describe('every other settlement, opened out', () => {
+  let w: GeneratedWorld;
+  beforeAll(() => { w = generateWorld(); });
+  const inside = (s: GeneratedWorld['settlements'][number]) => w.houses.filter((h) => h[5] !== 'hall' && Math.max(Math.abs(h[0] - s.x), Math.abs(h[1] - s.y)) <= s.r + 9);
+  it('keeps open ground between buildings', () => {
+    for (const s of w.settlements.slice(1)) {
+      const all = inside(s);
+      expect(all.length, s.name).toBeGreaterThanOrEqual(2);
+      for (const a of all) for (const b of all) if (a !== b) expect(Math.max(b[0] - a[2], a[0] - b[2], b[1] - a[3], a[1] - b[3]) - 1, `${s.name} ${a[5]} to ${b[5]}`).toBeGreaterThanOrEqual(2);
+    }
+  });
+  it('keeps every bank, shop, smithy and inn', () => {
+    for (const s of w.settlements.slice(1)) {
+      if (s.type === 'village') continue;
+      expect(inside(s).map((h) => h[5]).filter((k) => k !== 'house').sort(), s.name).toEqual(['bank', 'inn', 'shop', 'smithy']);
+    }
+  });
+  it('stands every shed and wing solid against its own house', () => {
+    for (const [x0, y0, x1, y1, hx, hy] of w.annexes) {
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) expect(w.tiles[y * w.W + x], `${x},${y}`).toBe(5);
+      const h = w.houses.find((q) => q[0] === hx && q[1] === hy)!;
+      expect(x0 === h[2] + 1 || x1 === h[0] - 1 || y0 === h[3] + 1 || y1 === h[1] - 1, `${x0},${y0}`).toBe(true);
+    }
+  });
+});

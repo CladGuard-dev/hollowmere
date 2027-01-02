@@ -105,9 +105,9 @@ export class World {
     const near = this.settCells.get(Math.floor(y / SETT_CELL) * 4096 + Math.floor(x / SETT_CELL));
     const found = near?.find((s) => (s.x - x) ** 2 + (s.y - y) ** 2 <= s.r * s.r);
     if (found) return found;
-    // the first village was opened out, and its outer houses stand a little past the circle: they are still in it
-    const home = this.data.settlements[0]!;
-    return this.data.houses.some(([x0, y0, x1, y1, , kind]) => kind !== 'hall' && x >= x0 && x <= x1 && y >= y0 && y <= y1 && Math.max(Math.abs(x0 - home.x), Math.abs(y0 - home.y)) <= 24) ? home : undefined;
+    // places were opened out, and their outer houses stand a little past the circle: they are still in them
+    const house = this.data.houses.find(([x0, y0, x1, y1, , kind]) => kind !== 'hall' && x >= x0 && x <= x1 && y >= y0 && y <= y1);
+    return house && this.data.settlements.find((s) => Math.max(Math.abs(house[0] - s.x), Math.abs(house[1] - s.y)) <= s.r + 8);
   }
   inBounds(x: number, y: number) {
     return x >= 0 && y >= 0 && x < this.W && y < this.H;

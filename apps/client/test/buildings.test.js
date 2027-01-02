@@ -85,5 +85,5 @@ test('furniture never stands on a chest, a person, a forge or inside the doorway
     }
     looked++;
   }
-  assert.ok(looked > 100, 'looked through the realm');
+  assert.ok(looked > 80, 'looked through the realm'); // cities gave up some plain houses for yards
 });

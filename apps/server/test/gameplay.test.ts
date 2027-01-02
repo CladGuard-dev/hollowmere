@@ -563,6 +563,17 @@ describe('staff chat commands', () => {
 });
 
 describe('farming', () => {
+  it('carries a growing crop along when the patch it was planted in has moved', async () => {
+    const { tile, stand } = besideObject((t) => t === 'patch');
+    const pl = await spawnPlayer(stand, []);
+    const inner = gp as unknown as { farming: { plant(c: number, p: number, crop: string, a: number, b: number): Promise<void> }; sendPatches(p: unknown, d: unknown): Promise<void> };
+    const d = gp.data.get(pl.p.id)!;
+    const gone = tile + 1; // open ground: where a patch stood before the village was opened out
+    await inner.farming.plant(d.characterId, gone, 'potato', Date.now() - 60_000, Date.now() - 1);
+    await inner.sendPatches(pl.p, d);
+    expect(pl.last('patches')?.list.map(([p, c]) => [p, c])).toEqual([[tile, 'potato']]);
+  });
+
   it('plants a seed, reports it growing, and harvests it when ready', async () => {
     const { tile, stand } = besideObject((t) => t === 'patch');
     const pl = await spawnPlayer(stand, [['potato_seed', 2]]);
