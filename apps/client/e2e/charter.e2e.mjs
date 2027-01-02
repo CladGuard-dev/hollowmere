@@ -146,6 +146,27 @@ try {
     check(await p.evaluate(() => { const b = document.querySelector('#box .ch'); return b.scrollWidth <= b.clientWidth + 1; }), `${tag}: nothing spills off the side`);
     await p.setViewportSize(size);
 
+    // buying from inside the game: the request must be signed, or the server answers "Sign in first."
+    let sent = null;
+    await p.route('**/charter/checkout', (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      sent = route.request().headers().authorization ?? '';
+      return route.fulfill(sent.startsWith('Bearer ') ? { json: { url: `http://localhost:${WEB_PORT}/play.html#paid` } } : { status: 401, json: { message: 'Sign in first.' } });
+    });
+    await open();
+    await p.click('#box [data-pay="charter"]');
+    for (let i = 0; i < 100 && sent === null; i++) await sleep(100);
+    check(sent?.startsWith('Bearer '), `${tag}: buying inside the game sends the player's sign-in`);
+    if (!sent?.startsWith('Bearer ')) await p.unroute('**/charter/checkout');
+    else { // off to the stand-in payment page and back, which loads the game again
+      await p.waitForURL(/#paid/);
+      await p.unroute('**/charter/checkout');
+      await p.reload({ waitUntil: 'domcontentloaded' });
+      if (await p.isVisible('#do-login')) { await p.fill('#le', `${p.who.toLowerCase()}@example.com`); await p.fill('#lp', 'correct horse battery'); await p.click('#do-login'); }
+      await p.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG?.online(), null, { timeout: 300_000 });
+      for (let i = 0; i < 4; i++) { await sleep(700); await p.evaluate(() => { for (const n of ['dlg', 'intro']) document.getElementById(n).classList.remove('open'); }); }
+    }
+
     await p.click('#tabs [data-t="pack"]').catch(() => {});
     await p.evaluate(() => { document.getElementById('dlg').classList.remove('open'); });
     await p.click('#tabs [data-t="pack"]');

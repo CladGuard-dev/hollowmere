@@ -185,7 +185,7 @@ export const NET = {
   talk(npc: string, home?: string) { send({ t: 'talk', seq: ++seq, npc, ...(home ? { home } : {}) }); },
   beast(act: Extract<ClientPacket, { t: 'beast' }>['act'], opts: { id?: number; target?: number; slot?: number } = {}) { send({ t: 'beast', seq: ++seq, act, ...opts }); },
   /** Where to go to pay, or with no product, to manage the monthly payment. */
-  async charterPay(product?: string) { return (await api<{ url: string }>(product ? '/charter/checkout' : '/charter/portal', product ? { product } : {})).url; },
+  async charterPay(product?: string) { return (await authed<{ url: string }>('POST', product ? '/charter/checkout' : '/charter/portal', product ? { product } : {})).url; },
   writ(action: 'redeem' | 'gift' | 'craft', slot: number, to?: string) { send({ t: 'writ', seq: ++seq, action, slot, ...(to ? { to } : {}) }); },
   warden(act: 'open' | 'take' | 'cancel' | 'skip' | 'block' | 'unblock', master?: string, key?: string) { send({ t: 'warden', seq: ++seq, act, ...(master ? { master } : {}), ...(key ? { key } : {}) }); },
   tale() { send({ t: 'tale', seq: ++seq }); },
