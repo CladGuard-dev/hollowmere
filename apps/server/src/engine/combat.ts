@@ -320,6 +320,8 @@ export class Combat {
     if (f) f.style = style;
   }
   attack(p: PlayerState, npcId: number) {
+    const mine = this.gp.data.get(p.id);
+    if (mine && this.gp.reaping(mine)) return this.reap(p, npcId);
     if (npcId < NPC_ID_BASE) return this.attackPlayer(p, npcId);
     const f = this.fighters.get(p.id);
     const m = this.monsters.get(npcId);
@@ -860,7 +862,59 @@ export class Combat {
     }
   }
 
+  /**
+   * The admin's scythe: one touch and it is dead, creature or player, on any ground, from anywhere in sight.
+   * It takes nothing and earns nothing: no XP, drops or quest count for the one who swings, and a player who is
+   * reaped keeps every coin and thing. Only a touch does it; a blow struck back of its own accord never does.
+   */
+  private reap(p: PlayerState, id: number) {
+    const f = this.fighters.get(p.id);
+    if (!f) return;
+    f.target = null;
+    if (id < NPC_ID_BASE) {
+      const o = this.engine.players.get(id), od = this.gp.data.get(id);
+      if (!o || !od || o.id === p.id || od.leaving) return this.gp.say(p, 'There is nobody there.', 'bad');
+      // a match has its own life and death, and brings them back itself
+      if (o.away || this.gp.minigames.of(o.id)) return this.gp.say(p, `${o.name} is in a match: the scythe cannot reach them there.`, 'bad');
+      if (this.cheb(p.x, p.y, o.x, o.y) > VIEW_DISTANCE) return this.gp.say(p, "That's too far away.", 'bad');
+      this.swings.push([1, p.id, 1, o.id, p.x, p.y]);
+      this.hits.push([1, o.id, od.hp, 0, o.x, o.y]);
+      this.disengage(o);
+      this.gp.pvp.release(o);
+      this.gp.beasts?.dismount(o, 'You are thrown from the saddle.');
+      od.hp = levelForXp(od.xp.hitpoints ?? 0);
+      const wake = this.gp.wakeAt(o.id);
+      this.engine.teleport(o.id, wake.x, wake.y);
+      this.gp.cancelAction(o.id);
+      o.send({ t: 'hp', hp: od.hp, max: od.hp });
+      o.send({ t: 'died', x: wake.x, y: wake.y, dropped: 0 });
+      this.gp.say(o, `${p.name}'s scythe takes you. You wake with everything you carried.`, 'bad');
+      this.gp.say(p, `You reap ${o.name}.`, 'good');
+      return this.gp.reaped(p, o);
+    }
+    const m = this.monsters.get(id);
+    if (!m || m.dead) return this.gp.say(p, 'There is nothing to attack there.', 'bad');
+    if (this.cheb(p.x, p.y, m.x, m.y) > VIEW_DISTANCE) return this.gp.say(p, "That's too far away.", 'bad');
+    this.swings.push([1, p.id, 0, m.id, p.x, p.y]);
+    this.hits.push([0, m.id, m.hp, 0, m.x, m.y]);
+    // anyone else who was fighting it keeps their claim on it
+    m.damage.delete(p.id);
+    m.reeled?.delete(p.id);
+    m.hp = 0;
+    this.gp.say(p, `You reap the ${m.def.name.toLowerCase().replace(/^the /, '')}.`, 'good');
+    this.kill(m);
+  }
+  /** Everything fighting someone who has just fallen lets go of them, and they of it. */
+  private disengage(p: PlayerState) {
+    const f = this.fighters.get(p.id);
+    if (f) f.target = null;
+    for (const m of this.engaged) if (m.target === p.id) this.giveUp(m, p.id);
+    for (const other of this.fighters.values()) if (other.target === p.id) other.target = null;
+  }
+
   private playerTick(p: PlayerState, f: Fighter) {
+    const armed = this.gp.data.get(p.id);
+    if (armed && this.gp.reaping(armed)) return void (f.target = null);
     if (f.target! < NPC_ID_BASE) return this.duelTick(p, f);
     const m = this.monsters.get(f.target!);
     if (!m || m.dead) return void (f.target = null);
@@ -1140,10 +1194,7 @@ export class Combat {
    */
   private die(p: PlayerState, killer: PlayerState | null) {
     const d = this.gp.data.get(p.id)!;
-    const f = this.fighters.get(p.id);
-    if (f) f.target = null;
-    for (const m of this.engaged) if (m.target === p.id) this.giveUp(m, p.id);
-    for (const of of this.fighters.values()) if (of.target === p.id) of.target = null;
+    this.disengage(p);
     const at = { x: p.x, y: p.y };
     const deep = inDeepwild(this.world, at.x, at.y);
     const coins = d.inv.inventory.reduce((n, s) => n + (s?.item === 'coins' ? s.qty : 0), 0);

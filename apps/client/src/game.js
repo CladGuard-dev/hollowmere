@@ -2577,7 +2577,7 @@ function shotPos(kind,id){
    screen only: the server has already decided. A spell leaves as the staff's thrust lands. */
 const flightMs=(a,b,spell)=>Math.min(spell?360:320,(spell?150:110)+Math.hypot(a.x-b.x,a.y-b.y)*(spell?35:32));
 /* how far through its swing each kind of blow connects */
-const CONTACT={whip:CRACK,fist:.35,dagger:.25,mace:.6,battleaxe:.6,axe:.6,pickaxe:.6,twohander:.57};
+const CONTACT={whip:CRACK,fist:.35,dagger:.25,mace:.6,battleaxe:.6,axe:.6,pickaxe:.6,twohander:.57,scythe:.57};
 /* where a blow or shot from a lands on b: a little to the near side, so it is not buried inside the body */
 function hitPoint(a,b,out){const dx=a.x-b.x,dy=a.y-b.y,d=Math.hypot(dx,dy)||1,near=Math.min(.45,d*.3);
   return out.set(b.x+.5+dx/d*near,gh(b.x,b.y)+b.h,b.y+.5+dy/d*near)}
@@ -3033,7 +3033,7 @@ function label(o){if(o.t==='vault')return vault.label(o);if(o.t==='cvy')return c
   if(o.t==='works'){const u=unlockMap.get(o.k);return u?({station:'Use',bank:'Open',passage:'Go through',claim:'Take from'})[u.kind]+u.label.replace(/^The/,' the'):'Examine'}
   return({fire:'Cook on fire',range:'Cook on range',furnace:'Smelt at furnace',anvil:'Use anvil',loom:'Weave at loom',altar:'Use arcane altar',flax:'Pick flax',flaxx:'Picked flax',chest:'Open bank chest',hearth:'The village hearth',well:'A village well',fountain:'A city fountain',stall:'A market stall',bench:'A bench',crates:'Crates',barrels:'Barrels',signpost:'A signpost',pavilion:'The Exchange',brazier:'A brazier',board:'Exchange price board',lamp:'A lamppost',booth:'Broker booth',arch:'Exchange archway',archpost:'Exchange archway',stump:'Tree stump',rockx:'Empty rock',patch:'Farming patch',gate:'Go through the gate',elderspire:'Elderspire shrine',fence:'A rat pen',dummy:'A training dummy',logpile:'A log pile'})[o.t]||'Examine'}
 const ray=new THREE.Raycaster(),NDC=new THREE.Vector2();
-function doMon(m){const d=MD[m.k];setHint(`Attack ${d.n} (level ${d.lvl})`);{const p=bfs(P.x,P.y,(a,b)=>cheb(a,b,m.x,m.y)<=1);if(p&&holdAtLine(p,()=>doMon(m)))return}if(NET.online&&m.srv){P.act=null;P.path=[];NET.attack(m.srv);marks.push({x:m.x,y:m.y,t:performance.now(),c:'#ff5c5c'});return}fight(m)}
+function doMon(m){const d=MD[m.k];setHint(`Attack ${d.n} (level ${d.lvl})`);if(!reaping()){const p=bfs(P.x,P.y,(a,b)=>cheb(a,b,m.x,m.y)<=1);if(p&&holdAtLine(p,()=>doMon(m)))return}if(NET.online&&m.srv){P.act=null;P.path=[];NET.attack(m.srv);marks.push({x:m.x,y:m.y,t:performance.now(),c:'#ff5c5c'});return}fight(m)}
 /* the box round a creature, in its own frame, measured once for each shape it wears; people are all of a size */
 const boxes=new WeakMap(),PERSON=new THREE.Box3(new THREE.Vector3(-.3,0,-.22),new THREE.Vector3(.3,1.75,.22));
 function monBox(g){const worn=g.children[0]||g;let b=boxes.get(worn);if(b)return b;b=new THREE.Box3();g.updateWorldMatrix(true,true);const back=new THREE.Matrix4().copy(g.matrixWorld).invert(),m4=new THREE.Matrix4(),part=new THREE.Box3();
@@ -3469,7 +3469,9 @@ let offGid=-1;
 function dropOffline(i){const s=S.inv[i];if(!s)return;SFX.drop();S.inv[i]=null;dirty=true;const gid=offGid--;keptIds.add(gid);groundAdd(gid,s.id,s.n,P.x,P.y);const g=grounds.get(gid);if(g)g.goneAt=performance.now()+90000;msg(`You drop the ${I[s.id].n.toLowerCase()}.`)}
 const MODEN={wayfarer:'Wayfarer',lone_hearth:'Lone Hearth',emberbound:'Emberbound'};
 /* may they and you fight, standing where you both are? (the server decides; this mirrors its rule) */
-function attackable(r){if(cmdRef?.on)return cmdRef.foe(r.id);if(cruRef?.on)return true;if(fwRef?.on)return fwRef.foe(r.id);return !dwState?.safe&&!guarded.has(r.id)&&deepwildCanFight(cmb(),S.danger?S.deepLevel:0,r.clvl??3,deepwildLevel(world,r.x,r.y))}
+/* the admin's reaper scythe: a touch kills anyone on any ground. The server decides; this only lets the tap ask */
+function reaping(){return NET.online&&myRole==='admin'&&S.eq8[0]==='reaper_scythe'&&!cmdRef?.on&&!cruRef?.on&&!fwRef?.on}
+function attackable(r){if(reaping())return!r.wanderer;if(cmdRef?.on)return cmdRef.foe(r.id);if(cruRef?.on)return true;if(fwRef?.on)return fwRef.foe(r.id);return !dwState?.safe&&!guarded.has(r.id)&&deepwildCanFight(cmb(),S.danger?S.deepLevel:0,r.clvl??3,deepwildLevel(world,r.x,r.y))}
 /* ---------- controller (input/): what it may see and ask for. It sends only what a tap would send ---------- */
 padRef=makeController({warband,spec:()=>specUI.el,THREE,scene,view:$('view'),esc,P,S,net:NET,tickMs:TICK,mons,remotes,grounds,cru,beasts,bigMap,
   cam:{get yaw(){return yaw},set yaw(v){yaw=v},get pitch(){return pitch},set pitch(v){pitch=v},get dist(){return dist},set dist(v){dist=clamp(v,5,22)}},
@@ -3500,7 +3502,7 @@ function reportPost(post,author){openReport({title:`Report a post by ${author}`,
 $('chatlog').addEventListener('click',e=>{const b=e.target.closest('[data-who]');if(!b||!NET.online)return;const name=b.dataset.who,near=[...remotes.values()].find(r=>r.name===name);
   const real=!(near?.wanderer||isWandererName(name));
   showSheet({n:name,staff:near?.staff},[...(near?[['Inspect',()=>inspect(near)]]:[]),...(real&&socialUI.ready?[['Missive',()=>socialUI.compose(near?.id,name)],['Add friend',()=>socialUI.add({name})],['Add to Ward List',()=>socialUI.mute(name,true)]]:[]),...(real?[['Report',()=>reportPlayer(name,near?.id)]]:[]),['Cancel',()=>{}]])});
-function duel(rp){if(forge.on&&!forge.foe(rp.id))return walkTo(rp.x,rp.y);if(!S.danger&&!cru.on&&!cmdRef?.on&&!forge.on){setHint(rp.name);msg(`You can only fight other players in the Deepwild.`);return walkTo(rp.x,rp.y)}setHint(`Attack ${rp.name}`);P.act=null;P.path=[];NET.attack(rp.id);marks.push({x:rp.x,y:rp.y,t:performance.now(),c:'#ff5c5c'})}
+function duel(rp){if(forge.on&&!forge.foe(rp.id))return walkTo(rp.x,rp.y);if(!reaping()&&!S.danger&&!cru.on&&!cmdRef?.on&&!forge.on){setHint(rp.name);msg(`You can only fight other players in the Deepwild.`);return walkTo(rp.x,rp.y)}setHint(`Attack ${rp.name}`);P.act=null;P.path=[];NET.attack(rp.id);marks.push({x:rp.x,y:rp.y,t:performance.now(),c:'#ff5c5c'})}
 function onGame(p){
   if(socialUI.packet(p))return;
   if(vig.packet(p))return;

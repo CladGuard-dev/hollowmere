@@ -6,6 +6,7 @@ import { expansionArt } from './expansion-art.js';
 import { wareArt } from './ware-art.js';
 import { jewelArt } from './jewel-art.js';
 import { relicGeo } from './models/gear/relic.js';
+import { scytheGeo } from './models/gear/scythe.js';
 import { whipStill, partStill, SEGMENTS, TOP } from './models/gear/whip.js';
 import { ARMOUR } from './models/gear/index.js';
 import { meleeGeo, thrownGeo, MELEE_PIECES } from './models/gear/melee.js';
@@ -921,6 +922,7 @@ export function iconModel(key, def) {
     const extra = wareArt(key) ?? expansionArt(key, look);
     if (extra) return frame(soup().part(extra.draw), extra.view);
     if (['head', 'body', 'legs', 'hands', 'feet', 'offhand', 'back'].includes(piece) && ARMOUR[family]) return armour(look, piece);
+    if (family === 'reaper') return frame(soup().add(scytheGeo()), [-12, 10, -40]);
     if (family === 'relic') { const g = relicGeo(piece, look.material), Q = soup().add(g); return frame(Q, piece === 'core' ? [20, 15] : [-12, 10, -45]); }
     if (family === 'fair') return piece === 'tube' ? fairIcon('holly_tube') : fairIcon(key);
     if (family === 'magic') return magicIcon(piece, look.material);

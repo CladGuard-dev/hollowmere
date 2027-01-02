@@ -31,6 +31,7 @@ function matOf(look) {
   const jewel = JEWEL_ART[look.material];
   if (jewel) return { colour: `#${jewel[1].toString(16).padStart(6, '0')}`, trim: `#${jewel[2].toString(16).padStart(6, '0')}` };
   if (look.family === 'relic') { const c = { sun: '#c8962c', shadow: '#5a3a86', storm: '#8ac8e0', key: '#b89a58' }[look.material]; return { colour: c, trim: '#d8c8a0', glow: c }; }
+  if (look.family === 'reaper') return { colour: '#aab4bc', trim: '#d8d0bc', glow: '#7dffb0' };
   if (look.family === 'fair') return { colour: FAIR_COLOURS[look.material] || '#6a1c1a' };
   if (look.family === 'magic') return { colour: MAGIC_COLOURS[look.material] || '#8a8a8a', glow: ['shard', 'aether'].includes(look.piece) ? MAGIC_COLOURS[look.material] : null };
   if (look.family === 'chronicle') return { colour: '#1c181a', trim: look.material === 'gilded' ? '#c09a3c' : '#6a6a72' };
@@ -135,6 +136,11 @@ export function drawGearIcon(g, it) {
     case 'core': g.fillStyle = C; g.beginPath(); g.arc(16, 16, 9, 0, 7); g.fill(); g.stroke(); return;
     case 'longsword': return blade(18, 2.8, 7, 6, 2);
     case 'twohander': return blade(19, 3.6, 8, 7, 2.4);
+    case 'scythe': { // a long crooked snath with the great blade swept across the top, a green light at its root
+      g.lineCap = 'round'; g.strokeStyle = '#3a2a22'; g.lineWidth = 3; g.beginPath(); g.moveTo(5, 30); g.quadraticCurveTo(17, 19, 24, 5); g.stroke();
+      g.fillStyle = C; g.beginPath(); g.moveTo(26, 3); g.bezierCurveTo(16, -1, 5, 5, 2, 19); g.bezierCurveTo(9, 10, 17, 9, 23, 10); g.closePath(); g.fill(); g.lineWidth = 1; g.strokeStyle = '#0a0a0c'; g.stroke();
+      g.fillStyle = '#7dffb0'; g.beginPath(); g.arc(23, 7, 2.4, 0, 7); g.fill(); return;
+    }
     case 'mace': return hafted(24, () => {
       g.fillStyle = C;
       for (let k = 0; k < 8; k++) {

@@ -9,6 +9,7 @@ import { taleRecipes } from './unlocks-tales.js';
 import { expansionCrops, expansionItems, expansionNodes, expansionRecipes, expansionSowing, expansionStock, withMeat } from './expansion.js';
 import { fishItems, fishingRecipes, fishNodes, rodItems } from './fishing.js';
 import { sanctumItems, sanctumNpcs, sanctumRecipes } from './sanctum.js';
+import { staffItems } from './staff.js';
 import { beastItems, beastNpcs, beastRecipes } from './beasts.js';
 import { palehytheItems, palehytheNodes, palehytheNpcs, palehytheRecipes } from './palehythe.js';
 import { wareItems, wareRecipes } from './wares.js';
@@ -145,7 +146,7 @@ const fair: In<typeof Item>[] = [
 /** Royal Writs and their shards (shared/charter.ts). Value 0: no broker or shop will pay a coin for one. */
 const writs: In<typeof Item>[] = WRITS.map((w) => ({ key: w.itemId, name: w.name, value: 0, stackable: true, tradeable: w.isTradeable }));
 
-export const items: In<typeof Item>[] = [...writs, ...palehytheItems, ...base, ...gearItems, ...rodItems, ...fishItems, ...errandGoods, ...revel, ...fair, ...magicItems, ...herbItems, ...brewItems, ...sanctumItems, ...wardenItems, ...expansionItems, ...beastItems, ...wareItems, ...jewelItems,
+export const items: In<typeof Item>[] = [...writs, ...palehytheItems, ...base, ...gearItems, ...rodItems, ...fishItems, ...errandGoods, ...revel, ...fair, ...magicItems, ...staffItems, ...herbItems, ...brewItems, ...sanctumItems, ...wardenItems, ...expansionItems, ...beastItems, ...wareItems, ...jewelItems,
   // The Deepwild's winnings: what it holds is kept by the server, and it is opened at a bank.
   { key: 'spoil_key', name: 'Spoil Key', value: 0, look: { family: 'relic', material: 'key', tier: 6, piece: 'spoilkey' } }];
 

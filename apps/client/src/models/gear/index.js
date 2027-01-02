@@ -23,11 +23,12 @@ import { rangedGeo } from './ranged.js';
 import { staffGeo } from './staves.js';
 import { whipGeo } from './whip.js';
 import { relicGeo } from './relic.js';
+import { scytheGeo } from './scythe.js';
 import * as relicArmour from './relic-armour.js';
 
 export const ARMOUR = { metal, hide, fabric, work, crown, fair, chronicle, relic: relicArmour }; /* crowns have only a head */
 /* wood makes staves, bows and crossbows: each module answers only for its own pieces */
-export const WEAPONS = { metal: (piece, tier, material, dye) => (dye && piece === 'dagger' ? scraperKnifeGeo() : thrownGeo(piece, tier) || meleeGeo(piece, tier) || toolGeo(piece, tier)) /* a dyed blade is the Scraper's */, wood: (piece, tier, material, dye, great) => staffGeo(piece, tier) || rangedGeo(piece, tier, great), whip: (piece, tier, material) => whipGeo(material), fair: (piece) => fair.weapon(piece), relic: (piece, tier, god) => relicGeo(piece, god) };
+export const WEAPONS = { metal: (piece, tier, material, dye) => (dye && piece === 'dagger' ? scraperKnifeGeo() : thrownGeo(piece, tier) || meleeGeo(piece, tier) || toolGeo(piece, tier)) /* a dyed blade is the Scraper's */, wood: (piece, tier, material, dye, great) => staffGeo(piece, tier) || rangedGeo(piece, tier, great), whip: (piece, tier, material) => whipGeo(material), fair: (piece) => fair.weapon(piece), reaper: () => scytheGeo(), relic: (piece, tier, god) => relicGeo(piece, god) };
 export const weaponGeo = (look) => (look && WEAPONS[look.family]?.(look.piece, look.tier, look.material, look.dye, look.great)) || null;
 
 /** A shield on its own, centred on its grip and facing -x: for the screenshot studio. */

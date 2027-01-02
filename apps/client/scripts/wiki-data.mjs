@@ -5,7 +5,7 @@
 // (test/wiki-data.test.js holds that).
 import { readFileSync } from 'node:fs';
 import {
-  JEWEL_USES, loadGameData, BREWS, CAPE, CAPE_TRIMMED, COURT_DEED, RENOWN_BY_TIER, MASTERS, CONTRACT_DROPS, MASTER_DROPS, SIGNATURE,
+  JEWEL_USES, loadGameData, BREWS, CAPE, CAPE_TRIMMED, REAPER_SCYTHE, COURT_DEED, RENOWN_BY_TIER, MASTERS, CONTRACT_DROPS, MASTER_DROPS, SIGNATURE,
   WARDEN_BOSSES, UNLOCKS, unlockMap, bulkHandOver, SPECIES, RELIC_DROPS, crateKey, FINDS, WORK_SETS, EFFECT_TEXT, perkText, potionText } from '@hollowmere/game-data';
 import {
   writOf, BALANCE, CONVOY_SHOP, CRUCIBLE_SHOP, LONGNIGHT_SHOP, VAULT_SHOP, FORGE_SHOP, FAIR_STALL, FAIR_STEPS, MILESTONES, RENOWN_AT, teleportTable, showStat, TICK_MS, TIER_FROM,
@@ -20,7 +20,7 @@ function inCode(path, pattern) {
   return m[1];
 }
 
-const HIDDEN_ITEMS = new Set([CAPE, CAPE_TRIMMED]);
+const HIDDEN_ITEMS = new Set([CAPE, CAPE_TRIMMED, REAPER_SCYTHE]); // and the scythe, which is the realm keeper's own
 const slug = (s) => s.toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 const list = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a.at(-1)}` : a[0] ?? '');

@@ -5,7 +5,7 @@ import { Minigames } from '../minigame/registry.js';
 import { CRUCIBLE_NPC } from '@hollowmere/shared';
 import { CHARTER, WRIT_TRADE_RENOWN, depthTier, BANK_SLOTS, isWrit, waxSealFee, staffRole, writOf, isPatron, levelOpenTo, type Entitlement, VIEW_DISTANCE, beltSlots, gatherChance, lightChance, burnChance, teleportXp, TELEPORT_XP_MS, plantXp, GATHER_TICKS, STATION_TICKS, LIGHT_TICKS, levelForXp, xpForLevel, teleportTable, BALANCE, xpRate, merchantPays, merchantShare, purseFull, patronRank, HONE, ECONOMY_LIMITS, LISTING_SLOTS, SINK, exchangeTaxBp, presetSlots, RENOWN_AT, assemblyFee, TICK_MS, RUN_ENERGY_MAX, type ClientPacket, type Look, type ServerPacket, INN, WELL, tomeXp, TRAVEL_HOME, TRAVEL_REST_MS, HEARTH } from '@hollowmere/shared';
 import type { FirstSteps } from './firstSteps.js';
-import { deedOpen, itemOpen, levelsOpen, COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, masterOf, bulkHandOver, rawGoods, WORK_SETS, FINDS, PERK_CAPS, type PerkKind, potionText, BOOST_MINUTES, standingRule, unlockMap, UNLOCKS, type Deed, type GameData, type PotionEffect, type Unlock, JEWEL_USES, baseKey, keyWithUses, partUsed, usesLeft } from '@hollowmere/game-data';
+import { deedOpen, itemOpen, levelsOpen, COURT_DEED, COURT_GUIDE, COURT_HINTS, RENOWN_BY_TIER, deedNeeds, masterOf, bulkHandOver, rawGoods, WORK_SETS, FINDS, PERK_CAPS, type PerkKind, potionText, BOOST_MINUTES, standingRule, unlockMap, UNLOCKS, type Deed, type GameData, type PotionEffect, type Unlock, JEWEL_USES, baseKey, keyWithUses, partUsed, usesLeft, REAPER_SCYTHE } from '@hollowmere/game-data';
 import type { AccountMode } from '@hollowmere/shared';
 import { SOVEREIGN_NAME, DEEPWILD_NAME, DIRS, courtyardOf, deepwildLevel, inDeepwild, inCourtyard, inHaven, resourceNodeKey, wardedGround, wardName, WARDED, type Courtyard, type WardName, type World, type WorldObject, HIDDEN } from '@hollowmere/world';
 import type { ItemService } from '../items/service.js';
@@ -737,7 +737,16 @@ export class Gameplay {
   levelsOpen(d: PlayerData, requires: readonly { skill: string; level: number }[]) {
     return !d.charter || levelsOpen(d.charter, requires);
   }
+  /** Holding the reaper's scythe as an admin. The role is asked every time, so a demoted account's does nothing. */
+  reaping(d: PlayerData) {
+    return d.role === 'admin' && d.inv.equipment[0]?.item === REAPER_SCYTHE;
+  }
+  /** Every soul the scythe takes is written down. */
+  reaped(p: PlayerState, o: PlayerState) {
+    this.record(p, 'staff.reap', o.id, { name: o.name });
+  }
   itemOpen(d: PlayerData, key: string) {
+    if (key === REAPER_SCYTHE) return d.role === 'admin';
     const item = this.game.itemMap.get(key);
     return !d.charter || !item || itemOpen(d.charter, item);
   }
@@ -1546,7 +1555,7 @@ export class Gameplay {
   private itemAction(p: PlayerState, d: PlayerData, slot: number, action: 'eat' | 'equip' | 'drop' | 'light') {
     const s = d.inv.inventory[slot];
     if (!s) return this.say(p, 'There is nothing there.', 'bad');
-    if ((action === 'eat' || action === 'equip') && !this.itemOpen(d, s.item)) return this.say(p, `The ${this.game.itemMap.get(s.item)!.name.toLowerCase()} is Charter gear. You can keep or sell it.`, 'bad');
+    if ((action === 'eat' || action === 'equip') && !this.itemOpen(d, s.item)) return this.say(p, s.item === REAPER_SCYTHE ? 'The scythe will not be lifted by you.' : `The ${this.game.itemMap.get(s.item)!.name.toLowerCase()} is Charter gear. You can keep or sell it.`, 'bad');
     if (action === 'eat') {
       if (s.item === 'hearthstone') return this.snapHearthstone(p, d, slot);
       if (baseKey(s.item) === 'spoil_key') return this.pvp.open(p, d, slot, s.item);
@@ -2632,8 +2641,8 @@ export class Gameplay {
     }
     const admin = d.role === 'admin';
     if (!admin && d.role !== 'moderator') return false;
-    const help = `Staff commands: /kick <name>, /announce <text>, ${admin ? `/give <name> <item> [qty], /setlevel <name> <skill> <level>, ${this.payments ? '/writs <name>, ' : ''}` : ''}/report <name> <reason>.`;
-    if (!admin && (cmd === 'give' || cmd === 'setlevel' || cmd === 'writs')) { this.say(p, `Only an admin can do that. ${help}`, 'bad'); return true; }
+    const help = `Staff commands: /kick <name>, /announce <text>, ${admin ? `/scythe, /give <name> <item> [qty], /setlevel <name> <skill> <level>, ${this.payments ? '/writs <name>, ' : ''}` : ''}/report <name> <reason>.`;
+    if (!admin && (cmd === 'scythe' || cmd === 'give' || cmd === 'setlevel' || cmd === 'writs')) { this.say(p, `Only an admin can do that. ${help}`, 'bad'); return true; }
     const byName = (name?: string) => [...this.engine.players.values()].find((o) => o.name.toLowerCase() === (name ?? '').toLowerCase());
     if (cmd === 'kick') {
       const t = byName(parts[1]);
@@ -2652,6 +2661,12 @@ export class Gameplay {
       this.record(p, 'staff.announce', undefined, { text: msgText });
       return true;
     }
+    if (cmd === 'scythe') {
+      const where = d.inv.equipment.some((s) => s?.item === REAPER_SCYTHE) ? 'in your hands' : d.inv.inventory.some((s) => s?.item === REAPER_SCYTHE) ? 'in your pack' : d.inv.bank.some((s) => s?.item === REAPER_SCYTHE) ? 'in your bank' : null;
+      if (where) { this.say(p, `You already have the scythe: it is ${where}.`); return true; }
+      this.bg(p, this.staffGive(p.id, REAPER_SCYTHE, 1)!.then(() => this.record(p, 'staff.give', p.id, { name: p.name, item: REAPER_SCYTHE, qty: 1 })).catch((err: unknown) => this.refused(p, err)));
+      return true;
+    }
     if (cmd === 'give') {
       const t = byName(parts[1]);
       const item = parts[2] ?? '';
@@ -2659,6 +2674,7 @@ export class Gameplay {
       if (!t || !this.data.has(t.id)) { this.say(p, 'Give to who? They must be online.', 'bad'); return true; }
       if (!this.game.itemMap.get(item)) { this.say(p, `No item called ${item}.`, 'bad'); return true; }
       if (writOf(item)) { this.say(p, 'Writs and shards cannot be given out by staff.', 'bad'); return true; }
+      if (item === REAPER_SCYTHE && this.data.get(t.id)!.role !== 'admin') { this.say(p, 'Only an admin may carry the scythe.', 'bad'); return true; }
       this.bg(p, this.staffGive(t.id, item, qty)!.then(() => {
         this.record(p, 'staff.give', t.id, { name: t.name, item, qty });
         this.say(p, `Gave ${qty} × ${item} to ${t.name}.`, 'good');

@@ -6,7 +6,7 @@
 import type { FastifyInstance } from 'fastify';
 import { and, count, desc, eq, gte, ilike, inArray, notInArray, or } from 'drizzle-orm';
 import { z } from 'zod';
-import { COURT_DEED, type GameData } from '@hollowmere/game-data';
+import { REAPER_SCYTHE, COURT_DEED, type GameData } from '@hollowmere/game-data';
 import { writOf, levelForXp, xpForLevel } from '@hollowmere/shared';
 import { courtyardOf, deepwildLevel, inCourtyard } from '@hollowmere/world';
 import type { AccessCheck } from '../auth/access.js';
@@ -183,6 +183,7 @@ export function registerAdminPageRoutes(app: FastifyInstance, { db, engine, game
     if (writOf(b.item)) throw new AuthError(409, 'no_writ', 'Writs and shards cannot be given out by staff.');
     const { account, character } = await find(b.accountId);
     if (!character) throw new AuthError(404, 'no_character', 'No such character.');
+    if (b.item === REAPER_SCYTHE && account.role !== 'admin') throw new AuthError(409, 'admin_only', 'Only an admin may carry the scythe.');
     try {
       const live = gameplay.staffGive(account.id, b.item, b.qty);
       if (live) await live;

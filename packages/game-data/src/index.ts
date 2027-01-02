@@ -14,6 +14,7 @@ export * from './schema.js';
 export { WEAR, repairCost, wearLimit } from './wear.js';
 export { WEAR_STEP, keyWithWear, unworn, wornPct, JEWEL_USES, baseKey, keyWithUses, partUsed, usesLeft, usesText, type JewelUses } from './uses.js';
 /** A hand-over too big to carry at once (more slots than a pack with tools in it has): what is in the bank counts too. */
+export { REAPER_SCYTHE } from './staff.js';
 export const bulkHandOver = (items: readonly { item: string; qty: number }[], stackable: (key: string) => boolean) =>
   items.reduce((a, i) => a + (stackable(i.item) ? 1 : i.qty), 0) > 24;
 

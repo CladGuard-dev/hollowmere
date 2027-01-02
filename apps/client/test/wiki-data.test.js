@@ -2,7 +2,7 @@
 // leaves something in the game out, links to a page that is not there, or gives away the final quest.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CAPE, CAPE_TRIMMED, loadGameData } from '@hollowmere/game-data';
+import { CAPE, CAPE_TRIMMED, REAPER_SCYTHE, loadGameData } from '@hollowmere/game-data';
 import { writOf } from '@hollowmere/shared';
 import { wikiData } from '../scripts/wiki-data.mjs';
 
@@ -13,7 +13,7 @@ const titles = (cat) => new Set(articles.filter((a) => a.cat === cat).map((a) =>
 
 test('every skill, item, creature, quest and settlement has its page', () => {
   for (const s of game.skills) assert.ok(titles('skills').has(s.name), s.name);
-  for (const i of game.items) if (i.key !== CAPE && i.key !== CAPE_TRIMMED && !writOf(i.key)) assert.ok(titles('items').has(i.name), i.name);
+  for (const i of game.items) if (i.key !== CAPE && i.key !== CAPE_TRIMMED && i.key !== REAPER_SCYTHE && !writOf(i.key)) assert.ok(titles('items').has(i.name), i.name);
   for (const n of game.npcs) assert.ok(titles('monsters').has(n.name), n.name);
   for (const q of game.deeds) if (q.id !== 'S20' && q.id !== 'S24') assert.ok(titles('quests').has(q.name), q.name);
 });

@@ -133,6 +133,18 @@ export class Pvp {
     for (const m of this.mine.values()) m.seen.delete(id);
   }
 
+  /** Taken out of every fight without anyone having won it (an admin's scythe). Marks stay as they were. */
+  release(p: PlayerState) {
+    const m = this.mine.get(p.id);
+    if (m) {
+      m.foe = null; m.channel = null; m.grip = false; m.staggerUntil = 0; m.sent = '';
+      m.attackers.clear(); m.aggressed.clear();
+    }
+    for (const other of this.mine.values()) if (other.foe === p.id) other.foe = null;
+    p.rootUntil = p.slowUntil = 0;
+    this.snared(p, 'free', 0);
+  }
+
   /* ----- marks ----- */
 
   skullOf(d: PlayerData): SkullState {
