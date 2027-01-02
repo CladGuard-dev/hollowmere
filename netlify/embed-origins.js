@@ -6,4 +6,7 @@
 export const EMBED_ORIGINS = [
   'https://gamejolt.com',
   'https://*.gamejolt.com',
+  // uploaded games run from these two, inside gamejolt.com
+  'https://gamejolt.net',
+  'https://serve.gamejolt.net',
 ];
