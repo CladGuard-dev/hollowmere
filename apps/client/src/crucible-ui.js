@@ -243,7 +243,7 @@ export function createCrucibleUI({ THREE, scene, net, view, esc, icon, itemName,
     g.rotation.y = ((tile % 3) - 1) * 0.35;
     const Cyl = (a, b, h, n = 8) => new THREE.CylinderGeometry(a, b, h, n);
     const pool = (c, r) => {
-      const m = dyn(part(glow, new THREE.CircleGeometry(r, 20), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).convertSRGBToLinear(), transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false }), 0, 0.04, 0));
+      const m = dyn(part(glow, new THREE.CircleGeometry(r, 20), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).convertSRGBToLinear(), transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false }), 0, 0.04, 0));
       m.rotation.x = -Math.PI / 2;
       m.castShadow = false;
     };
@@ -280,7 +280,7 @@ export function createCrucibleUI({ THREE, scene, net, view, esc, icon, itemName,
       // opened, the lid is flung right back and the dark inside shows
       lid.userData.open = -2.75;
       part(g, Box(0.64, 0.012, 0.48), solid('#0c0806'), 0, 0.522, 0);
-      pool('#ff8a20', 0.9);
+      pool('#6e2e02', 0.9);
     } else if (o.k === 'crypt') {
       // a stone coffin-chest on a plinth with a tall grave slab behind it and a pale green wisp
       const stone = solid('#6a6864', 0.95), dk = solid('#34322f', 0.95), bone = solid('#c8bca0', 0.8), black = solid('#0c0a08');
@@ -300,7 +300,7 @@ export function createCrucibleUI({ THREE, scene, net, view, esc, icon, itemName,
       dyn(part(lid, Box(0.42, 0.05, 0.1), dk, 0, 0.14, 0.26));
       for (const s of [-1, 1]) fire(s * 0.45, 0.14, 0.52, 0.9, '#3ad88a', '#d0ffe4');
       fire(0, 1.55, -0.5, 1.3, '#3ad88a', '#d0ffe4');
-      pool('#30c880', 0.95);
+      pool('#073a20', 0.95);
     } else {
       // a roofed wayside shrine: two pillars, a pointed gable, an altar bowl and a violet fire
       const stone = solid('#76706a', 0.95), dk = solid('#3a3632', 0.95), roof = solid('#2a1c2c', 0.9), iron = solid('#232326', 0.4, 0.75);
@@ -323,7 +323,7 @@ export function createCrucibleUI({ THREE, scene, net, view, esc, icon, itemName,
       lid.position.set(0, 0.8, 0);
       fire(0, 0.8, 0, 1.7, '#7a48ff', '#e4d4ff');
       dyn(part(glow, new THREE.OctahedronGeometry(0.11), lit('#a888ff', 3), 0, 1.54, -0.14));
-      pool('#7a50ff', 1.1);
+      pool('#24104e', 1.1);
     }
     g.add(lid, glow);
     caches.set(tile, { lid, glow });

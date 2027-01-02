@@ -63,6 +63,18 @@ try {
     };
   });
   const p = await context.newPage();
+  /* the server's word passes through here, so a picture can be given things to show that nobody built */
+  let extra = null;
+  await p.routeWebSocket(/\/ws/, (ws) => {
+    const server = ws.connectToServer();
+    server.onMessage((msg) => {
+      if (extra && typeof msg === 'string' && msg.includes('"cmd"')) {
+        const q = JSON.parse(msg);
+        if (q.t === 'cmd' && q.on) return ws.send(JSON.stringify({ ...q, things: [...q.things, ...extra.things], pings: [...q.pings, ...extra.pings] }));
+      }
+      ws.send(msg);
+    });
+  });
   p.setDefaultTimeout(300_000);
   p.setDefaultNavigationTimeout(600_000);
   p.on('pageerror', (e) => { console.error('page error:', e.message, (e.stack || '').split('\n').slice(0, 4).join(' | ')); failed = true; });
@@ -162,6 +174,22 @@ try {
   await p.setViewportSize({ width: 860, height: 412 });
   await shot('8_fighter_sideways');
   await p.setViewportSize({ width: 412, height: 860 });
+  // what a commander can set down, stood about the fighter for a picture
+  const here = (await state())?.units.find((u) => u[3] && u[4] === 0);
+  if (here) {
+    const [x, y] = here;
+    extra = { things: [[9001, 'ward', x - 2, y - 2, 100, 1], [9002, 'shrine', x + 2, y - 2, 100, 1], [9003, 'wall', x + 2, y + 2, 100, 1]], pings: [['attack', x - 1, y - 4], ['defend', x - 3, y + 1]] };
+    await shot('9_built', 4000);
+    extra = null;
+  }
+  // and by one of the island's graves
+  const graves = data.obj.flatMap((o, i) => (o?.t === 'cru' && o.k === 'crypt' ? [[i % data.W, Math.floor(i / data.W)]] : []));
+  const from = (await state())?.units.find((u) => u[3] && u[4] === 0);
+  if (from) {
+    const [gx, gy] = graves.sort((a, b) => Math.hypot(a[0] - from[0], a[1] - from[1]) - Math.hypot(b[0] - from[0], b[1] - from[1]))[0];
+    await p.evaluate(([x, y]) => globalThis.HOLLOWMERE_DEBUG.walkTo(x, y), [gx, gy + 2]);
+    await shot('10_grave', 9000);
+  }
   console.log('  state:', JSON.stringify(await state()).slice(0, 600));
 } catch (e) {
   console.error(e);

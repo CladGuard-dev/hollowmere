@@ -57,6 +57,8 @@ describe('new players’ first steps', () => {
     ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL_VERSION, token: who.token, energy: RUN_ENERGY_MAX }));
     await until(() => ctx.gameplay.data.has(who.id));
     await ctx.gameplay.idle();
+    // the mark is written just after the player is loaded, so give it a moment to land
+    for (let i = 0; i < 100 && !(await marks(who.characterId)).includes('in'); i++) await new Promise((r) => setTimeout(r, 50));
     expect(await marks(who.characterId)).toEqual(['in']);
 
     const gp = ctx.gameplay, p = ctx.engine.players.get(who.id)!, d = gp.data.get(who.id)!;
