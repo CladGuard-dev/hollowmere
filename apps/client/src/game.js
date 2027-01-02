@@ -41,6 +41,8 @@ import { makeDeepwildUI } from './deepwild-ui.js';
 import { createCrucibleUI } from './crucible-ui.js';
 import { createLongNightUI } from './longnight-ui.js';
 import { createBastionUI } from './bastion-ui.js';
+import { createControlUI } from './control-ui.js';
+import { createCommanderUI } from './commander-ui.js';
 import { createWarbandUI } from './warband-ui.js';
 import { createVaultUI } from './vault-ui.js';
 import { DROWNED } from '@hollowmere/world';
@@ -284,7 +286,7 @@ let warbandRef=null; /* and the warband's */
 let vaultRef=null; /* and the Drowned Vault's */
 let galRef=null; /* Gallows Run's, likewise */
 let galView=null; /* the camera as it was before the ride */
-let cvyRef=null; /* the Black Convoy's */
+let ctlRef=null,cmdRef=null,cvyRef=null; /* the Black Convoy's */
 let bonesRef=null; /* and the dice table's */
 let fwRef=null; /* the Forge War's screen, once made */
 let fairRef=null; /* the Solstice Fair, once made: its props shut a few tiles while it stands */
@@ -1107,7 +1109,7 @@ const wardenUI=makeWardenry({GD,esc,msg,icon:k=>icon(k),itemName:k=>ensureItem(k
 const charterUI=makeCharter({esc,msg,icon:k=>(ensureItem(k),icon(k)),count:k=>count(k),slotOf:k=>S.inv.findIndex(s=>s?.id===k),renown:()=>charterRenown,
   send:(a,sl,to)=>NET.writ(a,sl,to),pay:async product=>{location.assign(await NET.charterPay(product))},box:()=>box,dialog:(html,bind)=>{ctx='charter';dialog(html,bind&&(()=>bind(box)),true)},showing:()=>dlg.classList.contains('open')&&!!box.querySelector('.ch')});
 let charterRenown=0;
-const beasts=makeBeasts({THREE,scene:()=>scene,view:$('view'),esc,icon:k=>icon(k),itemName:k=>ensureItem(k).n,level:k=>L(k),count:k=>count(k),online:()=>NET.online,worn:e=>wornEffect(e),
+const beasts=makeBeasts({warband:(a,o)=>NET.warband(a,o),THREE,scene:()=>scene,view:$('view'),esc,icon:k=>icon(k),itemName:k=>ensureItem(k).n,level:k=>L(k),count:k=>count(k),online:()=>NET.online,worn:e=>wornEffect(e),
   send:(a,o)=>NET.beast(a,o),ride:()=>padRef.fire('TOGGLE_MOUNT'),changed:()=>{if(tab==='quests'&&jTab==='beasts')render()},portrait:(k,size)=>creaturePortrait(k,size),creature:k=>creature(k,modelMat(),ghostMat()),height:(x,y)=>gh(x,y),
   monster:sid=>{const m=srvMons.get(sid);return m?{kind:m.k,x:m.x,y:m.y,dead:m.dead}:null},distance:m=>cheb(P.x,P.y,m.x,m.y),caught:sid=>{const m=srvMons.get(sid);if(m){marks.push({x:m.x,y:m.y,t:performance.now(),c:'#f0ad2e'})}}});
 /* one creature, drawn once on its own dark ground for the Bounty Ledger */
@@ -1587,6 +1589,11 @@ function hearthFire(g,u,n,fit=0,lift=0){const kit=fireParts(),s=fit||1+.28*(Math
   for(let k=0;k<11;k++){const a=k*2.4,r=.04+(k%5)*.05;addM(g,kit.ember,kit.coal[k%3],Math.cos(a)*r*s,lift+.07+(k%3)*.015,Math.sin(a)*r*s).scale.y=.6}
   u.fl=[];u.flames=kit.flames.map(([mat,x,z,w,h])=>{const sp=new THREE.Sprite(mat);sp.center.set(.5,.06);sp.position.set(x*s,lift+.1,z*s);sp.scale.set(w*s,h*s,1);sp.raycast=()=>{};g.add(sp);return[sp,w*s,h*s,x*s]});
   u.rise=Array.from({length:4+2*Math.min(4,n)},()=>addM(g,kit.spark,kit.sparkPaint,0,0,0));u.anim=1;u.fire=1;u.big=s;u.lift=lift}
+/* the Bastion's braziers and fire towers burn with the same flames, green in the bowl that heals */
+let healFlame=null;
+function bastionFire(g,lift,size,green){hearthFire(g,g.userData,1,size,lift);animObjs.add(g);if(!green)return;
+  healFlame??=new THREE.SpriteMaterial({map:flameSkin([[8,60,14],[30,130,30],[90,200,60],[200,255,150]]),transparent:true,opacity:.85,depthWrite:false,toneMapped:false});
+  for(const f of g.userData.flames)f[0].material=healFlame}
 /* ---------- never lose sight of your own character ----------
    Anything built from these materials that stands between the camera and the player, above knee
    height, is cut cleanly away around them (walls, roofs, tree crowns, stalls); a part-way screen
@@ -1757,7 +1764,7 @@ const hallArt=hallModels({mats:{plain:stdVC,ember:emberMat},hash,tl,obj,W,houses
 /* the Sovereign Hall (models/sovereign.js) and the closing scene of the last quest (finale-ui.js) */
 const sovereignArt=sovereignModels({THREE,std,glow,addM,lin});
 const paleArt=palehytheModels({THREE,std,glow,addM,lin,mk,woodMat,stoneMat});
-const living=makeLiving({THREE,scene,view:$('view'),camera,ground:(x,y)=>gh(x,y),std,glow,halo:()=>glowDot,beast:k=>monBody(k),dialog:(h,b)=>dialog(h,()=>b(box)),closeDlg:()=>closeDlg(),msg:(t,c)=>msg(t,c),esc:t=>esc(t),send:(a,to)=>NET.living(a,to),names:k=>(GD.itemMap.get(k)?.name||k).toLowerCase()});
+const living=makeLiving({THREE,scene,view:$('view'),camera,ground:(x,y)=>gh(x,y),std,glow,halo:()=>glowDot,cut:cutaway,fire:(g,lift,size)=>{hearthFire(g,g.userData,1,size,lift)},animate:(g,on)=>on?animObjs.add(g):animObjs.delete(g),beast:k=>monBody(k),dialog:(h,b)=>dialog(h,()=>b(box)),closeDlg:()=>closeDlg(),msg:(t,c)=>msg(t,c),esc:t=>esc(t),send:(a,to)=>NET.living(a,to),names:k=>(GD.itemMap.get(k)?.name||k).toLowerCase()});
 if(sovereign)scene.add(sovereignArt.floor(sovereign,hW));
 let finaleScene=null;
 function closingScene(p){
@@ -2040,7 +2047,8 @@ const vig=createLongNightUI({THREE,net:NET,stoneMap:stoneTex,view:document.getEl
   onEnter:()=>{closeDlg();closeCtx();sheet.classList.remove('open');P.act=null;pendingPick=null;gearKey='';updateGear();vigCam=[yaw,pitch,dist];const tall=innerHeight>innerWidth;yaw=tall?Math.PI/2:0;pitch=1.02;dist=tall?17:14},
   onLeave:()=>{P.act=null;P.path=[];gearKey='';updateGear();if(vigCam)[yaw,pitch,dist]=vigCam;vigCam=null;render()}});
 vigRef=vig;
-const bst=createBastionUI({THREE,scene,net:NET,view:document.getElementById('view'),stoneMap:stoneTex,height:(x,y)=>gh(x,y),light:(x,y,z)=>BUILD?.emitters.push([x,y,z,.5]),myId:()=>myId,
+const bst=createBastionUI({THREE,scene,net:NET,view:document.getElementById('view'),stoneMap:stoneTex,height:(x,y)=>gh(x,y),light:(x,y,z)=>BUILD?.emitters.push([x,y,z,.5]),cut:cutaway,fire:bastionFire,snuff:g=>animObjs.delete(g),me:()=>[P.x,P.y],myId:()=>myId,foeFigure:sid=>srvMons.get(sid)?.r.g,
+  guard:()=>{const f=figure({tunic:0x4a2a72,legs:0x1c1a1e,skin:0xc89a80,helm:1,sword:1,shield:1,mailSleeve:1});settle(f);return f.g},
   onEnter:()=>{closeDlg();closeCtx();sheet.classList.remove('open');P.act=null;pendingPick=null;gearKey='';updateGear();SFX.wildIn()},onLeave:()=>{P.act=null;P.path=[];gearKey='';updateGear();render()}});
 bstRef=bst;
 /* the warband: what the D-pad and keys set it on is whoever you have locked, else the server picks */
@@ -2058,7 +2066,12 @@ const gal=createGallowsUI({THREE,scene,net:NET,view:document.getElementById('vie
   onLeave:()=>{P.act=null;P.path=[];if(galView)({yaw,pitch,dist}=galView);galView=null;rEx=null}});
 galRef=gal;
 Object.assign(MD,CONVOY_MONSTERS);
-cvyRef=createConvoyUI({THREE,scene,net:NET,view:document.getElementById('view'),esc,icon:k=>{ensureItem(k);return icon(k)},ensureItem,std,glow,halo:()=>glowDot,beast:k=>monBody(k),figure,equip:(f,eq)=>equipFigure(f,eq),slots:11,pose:{walk:(...a)=>poseWalk(...a),fight:(...a)=>poseFight(...a)},groundY:(x,y)=>gh(x,y),project:(x,y,z)=>proj(x,y,z),me:()=>P,angleTo:(m,x,y)=>Math.atan2(x-m.x,y-m.y),
+for(const[k,n]of[['0','Ash Sworn'],['1','Ember Sworn'],['hound0','Ash Hound'],['hound1','Ember Hound']])MD['event_cmd_'+k]={n,lvl:40,hp:75,atk:1,def:30,max:0,spd:5,ag:0,col:'#3a2a1a',drop:[],resp:999};
+MD.caravan_wagon={n:'Deepwild supply wagon',lvl:40,hp:250,atk:1,def:30,max:0,spd:8,ag:0,col:'#4c3018',drop:[],resp:999};
+ctlRef=createControlUI({THREE,scene,net:NET,view:document.getElementById('view'),esc,std,glow,halo:()=>glowDot,cut:cutaway,fire:(g,lift,size)=>{hearthFire(g,g.userData,1,size,lift)},animate:(g,on)=>on?animObjs.add(g):animObjs.delete(g),beast:k=>monBody(k),groundY:(x,y)=>gh(x,y),me:()=>P,sound:()=>SFX.horn()});
+cmdRef=createCommanderUI({THREE,scene,net:NET,view:document.getElementById('view'),esc,std,world,tileAt:tl,groundY:(x,y)=>gh(x,y),me:()=>P,myId:()=>myId,monBody:k=>monBody(k),cut:cutaway,fire:(g,lift,size,green)=>bastionFire(g,lift,size,green),quench:g=>animObjs.delete(g),seal:()=>{ensureItem('iron_full_helm');return icon('iron_full_helm')},sound:()=>SFX.horn(),
+  onEnter:()=>{closeDlg();closeCtx();sheet.classList.remove('open');P.act=null;pendingPick=null;gearKey='';updateGear();SFX.wildIn()},onLeave:()=>{P.act=null;P.path=[];gearKey='';updateGear();render()}});
+cvyRef=createConvoyUI({THREE,scene,net:NET,view:document.getElementById('view'),esc,icon:k=>{ensureItem(k);return icon(k)},ensureItem,std,glow,halo:()=>glowDot,cut:cutaway,fire:(g,lift,size)=>{hearthFire(g,g.userData,1,size,lift)},animate:(g,on)=>on?animObjs.add(g):animObjs.delete(g),beast:k=>monBody(k),figure,equip:(f,eq)=>equipFigure(f,eq),slots:11,pose:{walk:(...a)=>poseWalk(...a),fight:(...a)=>poseFight(...a)},groundY:(x,y)=>gh(x,y),project:(x,y,z)=>proj(x,y,z),me:()=>P,angleTo:(m,x,y)=>Math.atan2(x-m.x,y-m.y),
   onEnter:()=>{closeDlg();closeCtx();sheet.classList.remove('open');P.act=null;pendingPick=null;gearKey='';updateGear();SFX.wildIn();yaw=.0;pitch=.85;dist=15},onLeave:()=>{P.act=null;P.path=[];gearKey='';updateGear();render()}});
 const bones=createLiarsBonesUI({THREE,net:NET,view:document.getElementById('view'),esc,streamer:()=>streamer,onOpen:()=>{closeDlg();closeCtx()},me:()=>P,spot:(i=>[i%W,(i/W)|0])(obj.findIndex(o=>o?.t==='bones')),
   sfx:{boneShake:()=>SFX.boneShake(),boneLiar:()=>SFX.boneLiar(),boneLift:d=>SFX.boneLift(d)}});
@@ -2474,7 +2487,7 @@ function equipFigure(f,eq){
   if(f!==pl){for(const a of f.arms)for(const o of[...a.sh.children,...a.el.children])o.castShadow=false;for(const l of f.legs)for(const o of l.knee.children)o.castShadow=false;if(f.cape)f.cape.castShadow=false}
 }
 function updateGear(){
-  const eq=[...(cvyRef?.gear||cruRef?.gear||fwRef?.gear||vigRef?.gear||bstRef?.gear||S.eq8)];if(eq[0]&&fair.state?.candy&&ensureItem(eq[0]).gd?.equip?.weaponType==='staff')eq[0]+=CANDY_MARK;
+  const eq=[...(cmdRef?.gear||cvyRef?.gear||cruRef?.gear||fwRef?.gear||vigRef?.gear||bstRef?.gear||S.eq8)];if(eq[0]&&fair.state?.candy&&ensureItem(eq[0]).gd?.equip?.weaponType==='staff')eq[0]+=CANDY_MARK;
   const key=eq.map(k=>k||'').join('|');if(key===gearKey)return;gearKey=key;
   equipFigure(pl,eq);wMesh=pl.weapon||null;
 }
@@ -2513,7 +2526,7 @@ function monBody(k){const build=()=>creature(k,modelMat(),ghostMat());return isR
 function standOff(m,g,rig,dt){const dx=g.position.x-pl.g.position.x,dz=g.position.z-pl.g.position.z,d=Math.hypot(dx,dz),
   want=m.ag&&d>.05&&d<4?Math.max(0,rig.reach*g.scale.x*.88+.1-d):0;m.off=(m.off||0)+(want-(m.off||0))*Math.min(1,dt*8);
   if(d>.05){g.position.x+=dx/d*m.off;g.position.z+=dz/d*m.off}}
-function monModel(m){const r=CONVOY_MONSTERS[m.k]?cvyRef.model(m.k):monBody(m.base??m.k);if(m.base)r.g.scale.multiplyScalar(1.35);r.g.traverse(c=>c.userData.m=m);scene.add(r.g);return r}
+function monModel(m){const r=m.k==='caravan_wagon'?ctlRef.model():m.k.startsWith('event_cmd_')?cmdRef.model(m.k):CONVOY_MONSTERS[m.k]?cvyRef.model(m.k):monBody(m.base??m.k);if(m.base)r.g.scale.multiplyScalar(1.35);r.g.traverse(c=>c.userData.m=m);scene.add(r.g);return r}
 /* Offline, only the creatures near you are alive: models are lent from a pool by kind, and made a
    few at a time so that arriving somewhere new never stalls a frame. */
 const monPool=new Map();
@@ -2913,11 +2926,11 @@ function frame(now){
   {const flash=weather.update(camT,py,now,!!inside||!!sanctumZone(P.x,P.y),Q===QT.low,camera);renderer.toneMappingExposure*=1+flash*3;if(grade)grade.uniforms.uExp.value*=1+flash*3} /* the sky clock sets the exposure afresh every frame, so a flash does not stay */
   const hurt=S.hp<maxHp()*.3&&S.hp>0?.5+Math.sin(now/250)*.25:(now<P.hitT?0:Math.max(0,1-(now-P.hitT)/350)*.6);
   const drawT=performance.now();
-  vig.frame();warband.frame(now,dt);
+  vig.frame();warband.frame(now,dt);bst.frame(now,dt);ctlRef.frame(yaw,now);cmdRef.frame(16);
   reflect();
   if(useComposer()){grade.uniforms.uHurt.value=hurt;composer.render()}else renderer.render(scene,camera);
   renderMs=performance.now()-drawT;
-  markers?.frame(now);updateProjectiles(now);guide(now);sentries.update(P,now);living.barks(guardsNear,barkFacts,now,P);cru.frame(16);bones.frame();forge.frame();padRef?.frame(now);vault.frame(16);gal.frame(now,dt);cvyRef.frame(dt,now);overlay(now,ex,ey,py);drawMini()}
+  markers?.frame(now);updateProjectiles(now);guide(now);sentries.update(P,now);living.barks(guardsNear,barkFacts,now,P);cru.frame(16);bones.frame();forge.frame();if(!cmdRef?.commanding)padRef?.frame(now);vault.frame(16);gal.frame(now,dt);cvyRef.frame(dt,now);overlay(now,ex,ey,py);drawMini()}
 
 /* the round buttons and the little map lie over the view: a name that would slip under them stops beside them */
 function keepClear([x,y],w,top=10,bottom=10){for(const k of['orbs','mini','compass']){const e=$(k),l=e.offsetLeft-4,t=e.offsetTop-4;if(x+w/2>l&&x-w/2<l+e.offsetWidth+8&&y+bottom>t&&y-top<t+e.offsetHeight+8)x=l-w/2}return[x,y]}
@@ -2939,7 +2952,7 @@ function drawBubble(p,text){og.font='600 12px Manrope,system-ui';const words=tex
 function overlay(now,ex,ey,py){og.setTransform(dpr,0,0,dpr,0,0);og.clearRect(0,0,cw,ch);og.textAlign='center';og.textBaseline='middle';
   markLevels(); /* first, so an arrow or its distance lies over a number, never under it */
   drawRisks(now);
-  if(!cruRef?.on&&!bstRef?.on&&!vigRef?.on&&!vaultRef?.on&&!galRef?.on&&!cvyRef?.on&&!fwRef?.on&&!$('intro').classList.contains('open')){if(storyTgt)pointer(now,storyTgt,'#ffd24a','#3a2408','');if(deedPin)pointer(now,[deedPin.x,deedPin.y],'#8fd3ff','#0b2434',deedPin.label);if(wardPin)pointer(now,[wardPin.x,wardPin.y],'#ff9a5a','#341505',wardPin.label)}
+  if(!cmdRef?.on&&!cruRef?.on&&!bstRef?.on&&!vigRef?.on&&!vaultRef?.on&&!galRef?.on&&!cvyRef?.on&&!fwRef?.on&&!$('intro').classList.contains('open')){if(storyTgt)pointer(now,storyTgt,'#ffd24a','#3a2408','');if(deedPin)pointer(now,[deedPin.x,deedPin.y],'#8fd3ff','#0b2434',deedPin.label);if(wardPin)pointer(now,[wardPin.x,wardPin.y],'#ff9a5a','#341505',wardPin.label)}
   overlayRest(now,ex,ey,py)}
 /* an arrow over a marked spot, or at the edge of the screen pointing to it, with how far it is */
 function pointer(now,at,fill,edge,label){const[tx,ty]=at,dd=Math.hypot(tx-P.x,ty-P.y);V.set(tx+.5,gh(tx,ty)+2.4+Math.sin(now/250)*.15,ty+.5).project(camera);let sx=(V.x+1)/2*cw,sy=(1-V.y)/2*ch;const floor=$('chat').offsetTop||ch,behind=V.z>1,on=!behind&&sx>20&&sx<cw-20&&sy>20&&sy<floor-20; /* the chat lies over the foot of the view */
@@ -2984,7 +2997,7 @@ function paintMini(){miniX=P.x-MW/2;miniY=P.y-MW/2;const d=miniImg.data;
   for(let j=0;j<MW;j++)for(let i=0;i<MW;i++){const x=miniX+i,y=miniY+j,o=inb(x,y)?obj[id(x,y)]:null,c=!inb(x,y)?OUTC:o&&(o.t==='tree'||o.t==='deadtree')?TREEC:MCR[tl(x,y)],k=(j*MW+i)*4;d[k]=c[0];d[k+1]=c[1];d[k+2]=c[2];d[k+3]=255}
   bg.putImageData(miniImg,0,0)}
 /* what is marked, the one the lit path follows first: your own pin, then the contract, then the story */
-const aims=()=>{if(cruRef?.on||bstRef?.on||vigRef?.on||vaultRef?.on||galRef?.on||cvyRef?.on||fwRef?.on)return[];const l=[deedPin&&[deedPin.x,deedPin.y,'#8fd3ff',deedPin.label||'Your deed'],wardPin&&[wardPin.x,wardPin.y,'#ff9a5a',wardPin.label||'Your contract'],storyTgt&&[storyTgt[0],storyTgt[1],'#ffd24a','Your story']].filter(Boolean);return padRef?.turn(l)??l};
+const aims=()=>{if(cmdRef?.on||cruRef?.on||bstRef?.on||vigRef?.on||vaultRef?.on||galRef?.on||cvyRef?.on||fwRef?.on)return[];const l=[deedPin&&[deedPin.x,deedPin.y,'#8fd3ff',deedPin.label||'Your deed'],wardPin&&[wardPin.x,wardPin.y,'#ff9a5a',wardPin.label||'Your contract'],storyTgt&&[storyTgt[0],storyTgt[1],'#ffd24a','Your story']].filter(Boolean);return padRef?.turn(l)??l};
 const NOPATH='hm_nopath',stillness=matchMedia('(prefers-reduced-motion: reduce)');
 let pathOn=(()=>{try{return localStorage.getItem(NOPATH)!=='1'}catch(e){return true}})();
 const sentries=makeSentries({THREE,world,figure,scene,ground:gh,equip:f=>equipFigure(f,['grey_spear'])});
@@ -3005,7 +3018,7 @@ function drawMini(){needle.style.transform=`rotate(${yaw}rad)`;mg.clearRect(0,0,
   if(Math.abs(P.x-miniX-MW/2)>32||Math.abs(P.y-miniY-MW/2)>32)paintMini();mg.drawImage(base,miniX,miniY);
   if(S.danger){const sites=pvpSites(world);mg.fillStyle='#7ee0c8';for(const s of sites.shrines)mg.fillRect(s.x-1,s.y-1,3,3);mg.strokeStyle='#ff9a2a';mg.lineWidth=.6;for(const s of sites.ruins)if(s.name===dwState?.hot){mg.beginPath();mg.arc(s.x+.5,s.y+.5,s.r,0,7);mg.stroke()}const v=dwState?.vein;if(v&&v[0]){mg.strokeStyle='#c07cff';mg.lineWidth=.8;mg.beginPath();mg.moveTo(v[0],v[1]-6);mg.lineTo(v[0]+6,v[1]);mg.lineTo(v[0],v[1]+6);mg.lineTo(v[0]-6,v[1]);mg.closePath();mg.stroke()}}
   if(P.y<WG.deepwildY+40){mg.strokeStyle='#c2452e';mg.lineWidth=.7;mg.beginPath();mg.moveTo(P.x-40,WG.deepwildY);mg.lineTo(P.x+40,WG.deepwildY);mg.stroke()}
-  cru.mini(mg);vig.mini(mg);gal.mini(mg,P.x,P.y);cvyRef.mini(mg);forge.mini(mg);
+  cru.mini(mg);vig.mini(mg);gal.mini(mg,P.x,P.y);cvyRef.mini(mg);forge.mini(mg);ctlRef.mini(mg);
   /* a dark-edged diamond: a red speck on grass or road is all but invisible to the colour-blind */mg.fillStyle='#ff6a5c';mg.strokeStyle='#140604';mg.lineWidth=.6;for(const m of mons)if(!m.dead&&m.ag){mg.beginPath();mg.moveTo(m.x+.5,m.y-.6);mg.lineTo(m.x+1.6,m.y+.5);mg.lineTo(m.x+.5,m.y+1.6);mg.lineTo(m.x-.6,m.y+.5);mg.closePath();mg.stroke();mg.fill()}mg.fillStyle='#ffd866';for(const n of npcList)mg.fillRect(n.i%W,(n.i/W)|0,1,1);if(storyTgt){mg.fillStyle='#ffb020';mg.beginPath();mg.arc(storyTgt[0]+.5,storyTgt[1]+.5,1.6,0,7);mg.fill()}for(const[at,colour]of[[deedPin,'#8fd3ff'],[wardPin,'#ff9a5a']])if(at){mg.fillStyle=colour;mg.beginPath();mg.arc(at.x+.5,at.y+.5,2,0,7);mg.fill()}mg.restore();
   /* what is off the little map gets a chevron on its rim, pointing the way */
   for(const[tx,ty,colour]of vault.on?[vault.aim()].filter(Boolean):cvyRef.on?[cvyRef.aim()]:cru.on?[cru.aim()]:forge.on?[forge.aim()]:aims()){const c=chevron(tx-P.x,ty-P.y,yaw,2,33);if(!c)continue;mg.save();mg.translate(40+c.x,40+c.y);mg.rotate(c.angle);mg.beginPath();mg.moveTo(6,0);mg.lineTo(-3,-6);mg.lineTo(-.5,0);mg.lineTo(-3,6);mg.closePath();mg.fillStyle=colour;mg.strokeStyle='#140a04';mg.lineWidth=1.5;mg.stroke();mg.fill();mg.restore()}
@@ -3062,7 +3075,7 @@ function tap(cx,cy,menu,dry){if(!dry){if(sheet.classList.contains('open'))sheet.
     if(bestG!==null&&dry)return{item:bestG};
     if(bestG!==null){const g=grounds.get(bestG);if(menu)return openCtx({tx:g.x,ty:g.y},cx,cy);setHint('Take '+I[g.k].n.toLowerCase());if(cheb(P.x,P.y,g.x,g.y)<=1)takeGround(bestG);else{walkTo(g.x,g.y);pendingPick={x:g.x,y:g.y}}return}
   }
-  const go=t=>(t.o&&unseen(t.o)&&(t={...t,o:null}),dry)?t:t.rp&&!menu?(attackable(t.rp)?duel(t.rp):inspect(t.rp)):!menu&&!t.m&&groundAt(t.tx,t.ty)!==null?(setHint('Take '+I[grounds.get(groundAt(t.tx,t.ty)).k].n.toLowerCase()),cheb(P.x,P.y,t.tx,t.ty)<=1?takeGround(groundAt(t.tx,t.ty)):(walkTo(t.tx,t.ty),pendingPick={x:t.tx,y:t.ty})):menu?openCtx(t,cx,cy):t.m?doMon(t.m):t.o?(setHint(label(t.o)),interact(t.tx,t.ty,t.o)):vault.on&&vault.tap(id(t.tx,t.ty))?setHint('Search'):cru.on&&cru.pileAt(id(t.tx,t.ty))?setHint('Search the fallen pack'):forge.on&&forge.pileAt(id(t.tx,t.ty))?setHint('Take the fallen load'):(setHint('Go here'),walkTo(t.tx,t.ty));const r=cv.getBoundingClientRect();NDC.set((cx-r.left)/r.width*2-1,-((cy-r.top)/r.height)*2+1);ray.setFromCamera(NDC,camera);
+  const go=t=>!menu&&!dry&&cmdRef?.wallAt(t.tx,t.ty)?t:(t.o&&unseen(t.o)&&(t={...t,o:null}),dry)?t:t.rp&&!menu?(attackable(t.rp)?duel(t.rp):inspect(t.rp)):!menu&&!t.m&&groundAt(t.tx,t.ty)!==null?(setHint('Take '+I[grounds.get(groundAt(t.tx,t.ty)).k].n.toLowerCase()),cheb(P.x,P.y,t.tx,t.ty)<=1?takeGround(groundAt(t.tx,t.ty)):(walkTo(t.tx,t.ty),pendingPick={x:t.tx,y:t.ty})):menu?openCtx(t,cx,cy):t.m?doMon(t.m):t.o?(setHint(label(t.o)),interact(t.tx,t.ty,t.o)):vault.on&&vault.tap(id(t.tx,t.ty))?setHint('Search'):cru.on&&cru.pileAt(id(t.tx,t.ty))?setHint('Search the fallen pack'):forge.on&&forge.pileAt(id(t.tx,t.ty))?setHint('Take the fallen load'):(setHint('Go here'),walkTo(t.tx,t.ty));const r=cv.getBoundingClientRect();NDC.set((cx-r.left)/r.width*2-1,-((cy-r.top)/r.height)*2+1);ray.setFromCamera(NDC,camera);
   const near=(o,r=40)=>Math.abs(o.position.x-P.x)+Math.abs(o.position.z-P.y)<r*2;
   const close=[...stream.live.values()].filter(c=>c.g.visible&&Math.hypot(c.sph.center.x-camT.x,c.sph.center.z-camT.z)<60);
   const hits=ray.intersectObjects([...close.map(c=>c.terrain),...[...objMesh.values()].filter(o=>o.visible&&o.parent&&o.parent.visible&&near(o)),...mons.filter(m=>!m.dead&&m.near!==false).map(m=>m.r.g),...[...remotes.values()].map(r=>r.f.g)],true);
@@ -3198,8 +3211,8 @@ globalThis.HOLLOWMERE_DEBUG={
     for(const m of mons)if(!m.dead&&m.near!==false&&m.r.g.visible)sample('m'+m.srv,m.r.g,!!m.walker?.moving);
     for(const q of remotes.values())sample('p'+q.id,q.f.g,!!q.walker?.moving);return out},
   view(d,y){dist=d;if(y!==undefined)yaw=y},
-  bastion:()=>bst.state,warband:()=>warband.state,ringed:()=>warband.ringed,
-  gallows:()=>gal.state,crucible:()=>cru.state,longNight:()=>vig.state,longNightAct:(a,o)=>NET.longNight(a,o),vaultTap:t=>vault.tap(t),vaultPicture:l=>vault.picture(l),vault:()=>vault.state&&{...vault.state,map:vault.map},bones:()=>bones.state,  convoy:()=>cvyRef.state,foes:()=>[...srvMons.values()].filter(m=>m.k.startsWith('convoy_')&&!m.dead).map(m=>cheb(P.x,P.y,m.x,m.y)),convoyNet:(a,x)=>NET.convoy(a,x),  forge:()=>forge.state,forgeUse:t=>NET.forge('use',{n:t}),forgeTalk:()=>forge.talk(),attackPlayer:name=>{const r=[...remotes.values()].find(r=>r.name===name);if(r)duel(r)},
+  bastion:()=>bst.state,warband:()=>warband.state,warbandSeen:()=>warband.seen,ringed:()=>warband.ringed,
+  gallows:()=>gal.state,crucible:()=>cru.state,commander:()=>cmdRef.state,commanderGear:()=>cmdRef.gear,commanderAsk:a=>NET.commander(a),longNight:()=>vig.state,longNightAct:(a,o)=>NET.longNight(a,o),vaultTap:t=>vault.tap(t),vaultPicture:l=>vault.picture(l),vault:()=>vault.state&&{...vault.state,map:vault.map},bones:()=>bones.state,  convoy:()=>cvyRef.state,control:()=>ctlRef.state,foes:()=>[...srvMons.values()].filter(m=>m.k.startsWith('convoy_')&&!m.dead).map(m=>cheb(P.x,P.y,m.x,m.y)),convoyNet:(a,x)=>NET.convoy(a,x),  forge:()=>forge.state,forgeUse:t=>NET.forge('use',{n:t}),forgeTalk:()=>forge.talk(),attackPlayer:name=>{const r=[...remotes.values()].find(r=>r.name===name);if(r)duel(r)},
   emotes:()=>emotes.state(),holdEmote:t=>emotes.hold(t),beast:()=>beasts.state(),beastSend:(a,o)=>NET.beast(a,o),
   wild:k=>[...srvMons].filter(([,m])=>m.k===k&&!m.dead).map(([sid,m])=>({sid,x:m.x,y:m.y,d:cheb(P.x,P.y,m.x,m.y)})).sort((a,b)=>a.d-b.d)[0]??null,attackWild:sid=>{const m=srvMons.get(sid);if(m)doMon(m)},marks:()=>markers?.marked(),drawn:()=>[walker.x,walker.y],screen:(x,y,h)=>proj(x+.5,gh(x,y)+h,y+.5),look:(y,p,d)=>{yaw=y;pitch=p;dist=d},bursts:()=>spells.hits.filter(h=>h.live).map(h=>({kind:h.kind,t0:h.t0,at:h.mesh.position.toArray()})),splats:()=>splats.map(s=>({t:s.t,d:s.d,me:!!s.me})),figure:debugFigure,
   /* what someone is seen to be working at: the server's word, and whether their figure is posed to it */
@@ -3456,7 +3469,7 @@ let offGid=-1;
 function dropOffline(i){const s=S.inv[i];if(!s)return;SFX.drop();S.inv[i]=null;dirty=true;const gid=offGid--;keptIds.add(gid);groundAdd(gid,s.id,s.n,P.x,P.y);const g=grounds.get(gid);if(g)g.goneAt=performance.now()+90000;msg(`You drop the ${I[s.id].n.toLowerCase()}.`)}
 const MODEN={wayfarer:'Wayfarer',lone_hearth:'Lone Hearth',emberbound:'Emberbound'};
 /* may they and you fight, standing where you both are? (the server decides; this mirrors its rule) */
-function attackable(r){if(cruRef?.on)return true;if(fwRef?.on)return fwRef.foe(r.id);return !dwState?.safe&&!guarded.has(r.id)&&deepwildCanFight(cmb(),S.danger?S.deepLevel:0,r.clvl??3,deepwildLevel(world,r.x,r.y))}
+function attackable(r){if(cmdRef?.on)return cmdRef.foe(r.id);if(cruRef?.on)return true;if(fwRef?.on)return fwRef.foe(r.id);return !dwState?.safe&&!guarded.has(r.id)&&deepwildCanFight(cmb(),S.danger?S.deepLevel:0,r.clvl??3,deepwildLevel(world,r.x,r.y))}
 /* ---------- controller (input/): what it may see and ask for. It sends only what a tap would send ---------- */
 padRef=makeController({warband,spec:()=>specUI.el,THREE,scene,view:$('view'),esc,P,S,net:NET,tickMs:TICK,mons,remotes,grounds,cru,beasts,bigMap,
   cam:{get yaw(){return yaw},set yaw(v){yaw=v},get pitch(){return pitch},set pitch(v){pitch=v},get dist(){return dist},set dist(v){dist=clamp(v,5,22)}},
@@ -3487,7 +3500,7 @@ function reportPost(post,author){openReport({title:`Report a post by ${author}`,
 $('chatlog').addEventListener('click',e=>{const b=e.target.closest('[data-who]');if(!b||!NET.online)return;const name=b.dataset.who,near=[...remotes.values()].find(r=>r.name===name);
   const real=!(near?.wanderer||isWandererName(name));
   showSheet({n:name,staff:near?.staff},[...(near?[['Inspect',()=>inspect(near)]]:[]),...(real&&socialUI.ready?[['Missive',()=>socialUI.compose(near?.id,name)],['Add friend',()=>socialUI.add({name})],['Add to Ward List',()=>socialUI.mute(name,true)]]:[]),...(real?[['Report',()=>reportPlayer(name,near?.id)]]:[]),['Cancel',()=>{}]])});
-function duel(rp){if(forge.on&&!forge.foe(rp.id))return walkTo(rp.x,rp.y);if(!S.danger&&!cru.on&&!forge.on){setHint(rp.name);msg(`You can only fight other players in the Deepwild.`);return walkTo(rp.x,rp.y)}setHint(`Attack ${rp.name}`);P.act=null;P.path=[];NET.attack(rp.id);marks.push({x:rp.x,y:rp.y,t:performance.now(),c:'#ff5c5c'})}
+function duel(rp){if(forge.on&&!forge.foe(rp.id))return walkTo(rp.x,rp.y);if(!S.danger&&!cru.on&&!cmdRef?.on&&!forge.on){setHint(rp.name);msg(`You can only fight other players in the Deepwild.`);return walkTo(rp.x,rp.y)}setHint(`Attack ${rp.name}`);P.act=null;P.path=[];NET.attack(rp.id);marks.push({x:rp.x,y:rp.y,t:performance.now(),c:'#ff5c5c'})}
 function onGame(p){
   if(socialUI.packet(p))return;
   if(vig.packet(p))return;
@@ -3496,6 +3509,9 @@ function onGame(p){
   if(vault.packet(p))return;
   if(gal.packet(p))return;
   if(cvyRef.packet(p))return;
+  if(p.t==='msg')cmdRef.heard(p.text);
+  if(cmdRef.packet(p)){if(p.t==='gear'){p.eq.forEach(k=>{if(k)ensureItem(k)});gearKey='';updateGear()}return}
+  if(ctlRef.packet(p))return;
   if(bones.packet(p))return;
   if(forge.packet(p,myId,W))return;
   if(cru.packet(p,myId,W)){if(p.t==='gear'){p.eq.forEach(k=>{if(k)ensureItem(k)});gearKey='';updateGear()}return}
@@ -3605,7 +3621,7 @@ function worldOk(w){let done=null;try{done=sessionStorage.getItem('hm_reload')}c
   setTimeout(async()=>{await NET.resume();NET.connect(handlers)},wait*1000);return false}
 let inSession=false;
 const handlers={game:onGame,
-  welcome(w){lostVeil(false);if(!worldOk(w))return;hearthN=0;pendingTend=null;blaze.clear();if(!inSession){inSession=true;msgs.length=0;renderChat()}forgetServerView();socialUI.reset();forge.reset();cru.reset();vig.reset();bst.reset();warband.reset();vault.reset();gal.reset();cvyRef.reset();bones.reset();revel.reset();fair.reset();magicUI.reset();emotes.reset();beltUI.reset();deedsUI.reset();renownUI.reset();wardenUI.reset();beasts.reset();keptIds.clear();rung.clear();myId=w.playerId;myName=w.name;myRole=w.role||'player';if(tab==='menu')render();watchReports(myRole==='admin'||myRole==='moderator');S.mode=w.mode||'wayfarer';S.danger=false;S.deepLevel=0;dwState=null;skulls.clear();guarded.clear();snares.clear();dwui.reset();document.body.classList.remove('deepwild');goOnlineMons();if(w.y<WG.deepwildY)gate.crossed();lineY0=null;if(S.mode!=='wayfarer')msg(`You play as ${S.mode==='lone_hearth'?'a':'an'} ${MODEN[S.mode]}.`,'lv');NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';const ls=$('lsrv');if(ls){ls.className='srv on';ls.querySelector('b').textContent='Online'}msg(`Connected to the Wyrdmere server as ${w.name}.`,'lv');if(w.look){myLook=w.look;setMyFigure(lookToFig(myLook))}else if(!lookAsked){lookAsked=true;askLook=true/* asked once the story state has arrived */}closeLogin()},
+  welcome(w){lostVeil(false);if(!worldOk(w))return;hearthN=0;pendingTend=null;blaze.clear();if(!inSession){inSession=true;msgs.length=0;renderChat()}forgetServerView();socialUI.reset();forge.reset();cru.reset();cmdRef.reset();vig.reset();bst.reset();warband.reset();vault.reset();gal.reset();cvyRef.reset();ctlRef.reset();bones.reset();revel.reset();fair.reset();magicUI.reset();emotes.reset();beltUI.reset();deedsUI.reset();renownUI.reset();wardenUI.reset();beasts.reset();keptIds.clear();rung.clear();myId=w.playerId;myName=w.name;myRole=w.role||'player';if(tab==='menu')render();watchReports(myRole==='admin'||myRole==='moderator');S.mode=w.mode||'wayfarer';S.danger=false;S.deepLevel=0;dwState=null;skulls.clear();guarded.clear();snares.clear();dwui.reset();document.body.classList.remove('deepwild');goOnlineMons();if(w.y<WG.deepwildY)gate.crossed();lineY0=null;if(S.mode!=='wayfarer')msg(`You play as ${S.mode==='lone_hearth'?'a':'an'} ${MODEN[S.mode]}.`,'lv');NET.style(S.style||'attack');P.x=P.px=w.x;P.y=P.py=w.y;P.path=[];P.act=null;S.energy=w.energy/100;$('chatin').hidden=false;$('netst').textContent='Online';$('netst').className='on';const ls=$('lsrv');if(ls){ls.className='srv on';ls.querySelector('b').textContent='Online'}msg(`Connected to the Wyrdmere server as ${w.name}.`,'lv');if(w.look){myLook=w.look;setMyFigure(lookToFig(myLook))}else if(!lookAsked){lookAsked=true;askLook=true/* asked once the story state has arrived */}closeLogin()},
   tick(t){const ox=P.x,oy=P.y;P.x=t.you[0];P.y=t.you[1];S.energy=t.you[2]/100;
     if(P.path.length){const here=id(P.x,P.y),k=P.path.indexOf(here);if(k>=0)P.path=P.path.slice(k+1);else if(P.x!==ox||P.y!==oy){}}
     if(P.x!==ox||P.y!==oy)face(P.x,P.y);
@@ -3616,7 +3632,7 @@ const handlers={game:onGame,
   staff(id,role){if(id===myId){myRole=role||'player';return}const r=remotes.get(id);if(r)r.staff=role},
   chat(from,ch,text,staff){if(ch!=='system'&&muted.has(from.toLowerCase()))return;const pre=ch==='global'?'[World] ':'';msg(`${pre}${from}: ${text}`,'chat',ch!=='system'&&from!==myName?from:'',staff?{role:staff,at:pre.length}:null);if(ch!=='system')setBubble(from,text)},
   error(code,m){if(code==='cannot_move'){P.path=[];P.act=null}msg(m,'bad')},
-  closed(r){lostVeil(r==='reconnecting');socialUI.reset();if(r!=='reconnecting'){inSession=false;fair.reset();magicUI.reset()}forge.reset();cru.reset();vig.reset();bst.reset();warband.reset();vault.reset();gal.reset();cvyRef.reset();bones.reset();workScene.clear();closeForum();closeReport();watchReports(false);if(r!=='reconnecting')staffPanel.close();if(r!=='reconnecting'){myRole='player';if(tab==='menu')render()}$('netst').textContent=r==='reconnecting'?'Retrying…':'Offline';$('netst').className=r==='reconnecting'?'wait':'';myBubble=null;const ls=$('lsrv');if(ls){ls.className='srv';ls.querySelector('b').textContent=r==='reconnecting'?'Reconnecting':'Offline'}if(r!=='reconnecting'){$('chatin').hidden=true;for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();goOfflineMons();emotes.reset();beltUI.reset();deedsUI.reset();keptIds.clear();loot.load(null);S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');syncObjs();try{load(JSON.parse(blank));load(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){}render();const why=LOST[r];if(why){closeDlg();msg(why,'bad');loginView('login',why)}}}};
+  closed(r){lostVeil(r==='reconnecting');socialUI.reset();if(r!=='reconnecting'){inSession=false;fair.reset();magicUI.reset()}forge.reset();cru.reset();cmdRef.reset();vig.reset();bst.reset();warband.reset();vault.reset();gal.reset();cvyRef.reset();ctlRef.reset();bones.reset();workScene.clear();closeForum();closeReport();watchReports(false);if(r!=='reconnecting')staffPanel.close();if(r!=='reconnecting'){myRole='player';if(tab==='menu')render()}$('netst').textContent=r==='reconnecting'?'Retrying…':'Offline';$('netst').className=r==='reconnecting'?'wait':'';myBubble=null;const ls=$('lsrv');if(ls){ls.className='srv';ls.querySelector('b').textContent=r==='reconnecting'?'Reconnecting':'Offline'}if(r!=='reconnecting'){$('chatin').hidden=true;for(const i of[...remotes.keys()])remoteGone(i);for(const g of[...grounds.keys()])groundGone(g);for(const[i,o]of srvObj)obj[i]=o;srvObj.clear();goOfflineMons();emotes.reset();beltUI.reset();deedsUI.reset();keptIds.clear();loot.load(null);S.danger=false;S.deepLevel=0;document.body.classList.remove('deepwild');syncObjs();try{load(JSON.parse(blank));load(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){}render();const why=LOST[r];if(why){closeDlg();msg(why,'bad');loginView('login',why)}}}};
 /* Said on the start screen, so that a lost session can never be mistaken for the game going on. */
 const LOST={logged_in_elsewhere:'You logged in somewhere else, so this screen was signed out.',kicked_by_staff:'Staff have disconnected you. You can log in again unless your account is banned.',session_expired:'Your session has ended. Log in again to carry on.'};
 /* While the connection is being found again nothing can be done, so nothing is let through to the game. */

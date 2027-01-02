@@ -203,7 +203,7 @@ export function registerGateway(app: FastifyInstance, tokens: TokenService, engi
           if (!text) return;
           if (text.startsWith('/')) {
             const role = gameplay.data.get(me.id)?.role ?? (me.staff === 'admin' ? 'admin' : 'player');
-            if (gameplay.minigames.command(me, role, text)) return;
+            if (gameplay.minigames.command(me, role, text) || (!gameplay.minigames.of(me.id) && gameplay.control?.command(me, role, text))) return;
             // in a minigame there is no other command to give, and it must not be read out as chat
             const game = gameplay.minigames.of(me.id);
             if (game) return send({ t: 'msg', text: `That cannot be done from the ${game.name}.`, kind: 'bad' });

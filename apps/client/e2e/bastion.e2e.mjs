@@ -5,7 +5,7 @@ import { mkdirSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { SMTPServer } from 'smtp-server';
 import { chromium } from 'playwright-core';
-import { World } from '@hollowmere/world';
+import { planBastion, World } from '@hollowmere/world';
 
 const SERVER_PORT = Number(process.env.E2E_SERVER_PORT ?? 8099), WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 4199), SMTP_PORT = Number(process.env.E2E_SMTP_PORT ?? 2534);
 const OUT = process.env.E2E_SHOTS ?? '/tmp/bastionshots';
@@ -47,7 +47,7 @@ try {
     navigator.getGamepads = () => [pad.connected ? pad : null];
     // the server's word can be stopped, to take a picture of a moment that lasts a second
     const own = Object.getOwnPropertyDescriptor(WebSocket.prototype, 'onmessage');
-    Object.defineProperty(WebSocket.prototype, 'onmessage', { ...own, set(fn) { own.set.call(this, fn && ((ev) => { if (!globalThis.__hold) fn(ev); })); } });
+    Object.defineProperty(WebSocket.prototype, 'onmessage', { ...own, set(fn) { globalThis.__ws = this; own.set.call(this, fn && ((ev) => { if (!globalThis.__hold) fn(ev); })); } });
     globalThis.__pad = { on() { pad.connected = true; dispatchEvent(new Event('gamepadconnected')); }, set(i, v) { pad.buttons[i] = { value: v, pressed: v > 0.5 }; } };
   });
   // which shaders are built once the game is up: the Bastion should need none (warm.js)
@@ -101,18 +101,45 @@ try {
   await until(() => globalThis.HOLLOWMERE_DEBUG.warband().units.every((x) => x[6] === 'HOLD_POSITION'), 'Hold button: they hold');
   await tap('#wb-orders [data-order="follow"]');
   await until(() => globalThis.HOLLOWMERE_DEBUG.warband().units.every((x) => x[6] !== 'HOLD_POSITION'), 'Follow button: they come back');
-  await tap('#bst-bar [data-bst="build"]');
+  const gate = planBastion().gate[1];
+  await p.evaluate(([x, y]) => globalThis.HOLLOWMERE_DEBUG.walkTo(x, y), [gate.x, gate.y + 2]);
+  await p.waitForSelector('#bst-bar [data-what="barricade"]', { timeout: 60_000 }).catch(() => {});
+  await tap('#bst-bar [data-what="barricade"]');
   await until(() => globalThis.HOLLOWMERE_DEBUG.bastion().wall > 0, 'barricade built');
   await shot('2_barricade');
+  const pad = planBastion().pads[0];
+  await p.evaluate(([x, y]) => globalThis.HOLLOWMERE_DEBUG.walkTo(x, y), [pad.x, pad.y]);
+  await p.waitForSelector('#bst-bar [data-what="fire"]', { timeout: 60_000 }).catch(() => {});
+  await shot('2b_offers');
+  await tap('#bst-bar [data-what="fire"]');
+  await until(() => globalThis.HOLLOWMERE_DEBUG.bastion().pads[0] === 'fire', 'a fire tower built on the marked square');
+  await shot('2c_tower');
   await p.setViewportSize({ width: 860, height: 412 });
   await shot('3b_sideways');
   await p.setViewportSize({ width: 412, height: 860 });
+  /* the signal drops, as on a locked phone: the place is kept and they come back to it */
+  await p.evaluate(() => { globalThis.__dropped = globalThis.__ws; globalThis.__ws.close(); });
+  await until(() => globalThis.__ws !== globalThis.__dropped && globalThis.HOLLOWMERE_DEBUG.bastion() && globalThis.HOLLOWMERE_DEBUG.warband(), 'after a dropped signal, back in the Bastion with the warband');
+  await sleep(3000);
+  await shot('2d_back');
+  check(await p.evaluate(() => globalThis.HOLLOWMERE_DEBUG.bastion().pads[0] === 'fire'), 'and what was built still stands');
   await tap('#bst-bar [data-bst="horn"]');
   await until(() => globalThis.HOLLOWMERE_DEBUG.bastion().left > 0, 'war horn: wave 1');
   await sleep(2500);
-  await p.keyboard.press('z');
-  await until(() => globalThis.HOLLOWMERE_DEBUG.warband().target, 'Z: they are set on a foe');
-  await until(() => globalThis.HOLLOWMERE_DEBUG.ringed().at, 'the ring is under their foe');
+  /* an order given before a foe is in reach does nothing, so give it again until one is */
+  let set = false;
+  for (let i = 0; i < 30 && !set; i++) {
+    await p.keyboard.press('z');
+    set = await p.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.warband().target, null, { polling: 100, timeout: 3000 }).then(() => true, () => false);
+  }
+  check(set, 'Z: they are set on a foe');
+  /* a foe can fall before it is looked at: keep setting them on the next */
+  let ringed = false;
+  for (let i = 0; i < 30 && !ringed; i++) {
+    await p.keyboard.press('z');
+    ringed = await p.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.ringed().at, null, { polling: 100, timeout: 3000 }).then(() => true, () => false);
+  }
+  check(ringed, 'the ring is under their foe');
 
   await p.evaluate(() => globalThis.__pad.on());
   const press = async (b) => { await p.evaluate((i) => new Promise((done) => { globalThis.__pad.set(i, 1); let n = 0; const go = () => (++n < 3 ? requestAnimationFrame(go) : (globalThis.__pad.set(i, 0), requestAnimationFrame(() => requestAnimationFrame(done)))); requestAnimationFrame(go); }), b); await sleep(300); };
@@ -121,8 +148,12 @@ try {
   await until(() => globalThis.HOLLOWMERE_DEBUG.warband().units.every((x) => x[6] === 'HOLD_POSITION'), 'D-pad Down: hold');
   await press(14);
   await until(() => globalThis.HOLLOWMERE_DEBUG.warband().units.every((x) => x[6] !== 'HOLD_POSITION'), 'D-pad Left: follow');
-  await press(12);
-  await until(() => globalThis.HOLLOWMERE_DEBUG.warband().target, 'D-pad Up: attack');
+  let padSet = false;
+  for (let i = 0; i < 30 && !padSet; i++) {
+    await press(12);
+    padSet = await p.waitForFunction(() => globalThis.HOLLOWMERE_DEBUG.warband().target, null, { polling: 100, timeout: 3000 }).then(() => true, () => false);
+  }
+  check(padSet, 'D-pad Up: attack');
   check(await p.isVisible('#wb-pad') && !(await p.isVisible('#wb-orders')), 'with a pad the glyph hint replaces the buttons');
   await shot('4_pad');
 
@@ -152,8 +183,10 @@ try {
   await sleep(5000);
   check(!(await bst()) && !(await p.isVisible('#wb-pips')), 'arena and warband gone from the screen');
   const after = await p.evaluate(() => globalThis.HOLLOWMERE_DEBUG.pos());
-  check(Math.hypot(after[0] - where[0], after[1] - where[1]) < 3, 'back where they started');
-  check(bag() === before, 'carrying exactly the same things');
+  check(Math.hypot(after[0] - where[0], after[1] - where[1]) < 3, `back where they started (${where} then ${after})`);
+  /* the Castellan's pay is the one thing that may be new */
+  const own = (t) => t.split('\n').filter((l) => !l.includes('|coins|')).join('\n');
+  check(own(bag()) === own(before), 'carrying the same things, and the pay');
   await shot('7_back');
 } catch (e) {
   console.error(e);

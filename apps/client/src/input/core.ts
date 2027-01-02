@@ -10,7 +10,7 @@ export type WyrdmereAction =
   | 'TOGGLE_MOUNT' | 'USE_LANTERN_OR_WICK' | 'CYCLE_HOTBAR_PREV' | 'CYCLE_HOTBAR_NEXT' | 'CYCLE_TARGET'
   | 'OPEN_RADIAL_SATCHEL' | 'OPEN_RADIAL_BEAST_TRIAD' | 'TOGGLE_DEEDS_JOURNAL' | 'TOGGLE_MAP_OR_GLOOM'
   | 'FORFEIT_CRUCIBLE' | 'DROP_ITEM_RISK' | 'TOGGLE_STREAMER_PRIVACY'
-  | 'WARBAND_ATTACK' | 'WARBAND_HOLD' | 'WARBAND_FOLLOW';
+  | 'WARBAND_ATTACK' | 'WARBAND_HOLD' | 'WARBAND_FOLLOW' | 'WARBAND_WHEEL';
 
 export interface NormalizedStick { x: number; y: number; magnitude: number }
 export interface ControllerProfileConfig {
@@ -50,7 +50,7 @@ export const DEFAULT_PROFILE: ControllerProfileConfig = {
     COMBAT_DEEPWILD: { ...SHARED, X: 'SPECIAL_ATTACK_1', Y: 'SPECIAL_ATTACK_2', RS: 'CYCLE_TARGET', VIEW: 'TOGGLE_MAP_OR_GLOOM' },
     CRUCIBLE: { ...SHARED, X: 'USE_LANTERN_OR_WICK', RS: 'CYCLE_TARGET', VIEW: 'TOGGLE_MAP_OR_GLOOM', MENU: 'FORFEIT_CRUCIBLE' },
     /* a warband arena lends its own arms, so the pack's buttons rest and the D-pad commands the beasts */
-    WARBAND: { A: 'PRIMARY_ACTION', B: 'SECONDARY_CANCEL', UP: 'WARBAND_ATTACK', DOWN: 'WARBAND_HOLD', LEFT: 'WARBAND_FOLLOW', RS: 'CYCLE_TARGET' },
+    WARBAND: { A: 'PRIMARY_ACTION', B: 'SECONDARY_CANCEL', UP: 'WARBAND_ATTACK', DOWN: 'WARBAND_HOLD', LEFT: 'WARBAND_FOLLOW', RIGHT: 'WARBAND_WHEEL', RS: 'CYCLE_TARGET' },
   },
 };
 
@@ -83,6 +83,31 @@ export function cleanProfile(saved: unknown): ControllerProfileConfig {
     invertCameraY: flag(s.invertCameraY, d.invertCameraY),
     bindings: d.bindings,
   };
+}
+
+/**
+ * LB held out in the world with a warband out: the D-pad commands it instead of the quick slots. LB on its own
+ * still changes weapon or beacon, but only as it is let go.
+ */
+export class WarbandChord {
+  private held = false;
+  private used = false;
+  /** True if this press is the chord's to keep. */
+  press(b: PadButton, warbandOut: boolean): WyrdmereAction | 'KEEP' | null {
+    if (b === 'LB' && warbandOut) { this.held = true; this.used = false; return 'KEEP'; }
+    if (!this.held) return null;
+    const action = ({ UP: 'WARBAND_ATTACK', DOWN: 'WARBAND_HOLD', LEFT: 'WARBAND_FOLLOW', RIGHT: 'WARBAND_WHEEL' } as const)[b as 'UP'];
+    if (!action) return null;
+    this.used = true;
+    return action;
+  }
+  /** True if LB has come up having commanded nothing, so that its own work is due. */
+  release(b: PadButton) {
+    if (b !== 'LB' || !this.held) return false;
+    this.held = false;
+    return !this.used;
+  }
+  clear() { this.held = this.used = false; }
 }
 
 /** A round dead zone: direction is kept exactly, and only the length of the push is rescaled. */

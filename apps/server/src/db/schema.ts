@@ -502,6 +502,9 @@ export const phantomVault = pgTable('phantom_vault', {
 });
 export const crucibleSettings = pgTable('crucible_settings', { key: text('key').primaryKey(), value: integer('value').notNull() });
 
+/** Who holds each Deepwild site and what is in its vault (control/control.ts). */
+export const controlSiteRows = pgTable('control_sites', { site: text('site').primaryKey(), holderId: integer('holder_id').references(() => accounts.id, { onDelete: 'set null' }), holderName: text('holder_name'), vault: integer('vault').notNull().default(0) });
+
 /** A new arrival's first steps, with the time of each (engine/firstSteps.ts). Deleted after ninety days. */
 export const firstSteps = pgTable('first_steps', {
   characterId: integer('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),

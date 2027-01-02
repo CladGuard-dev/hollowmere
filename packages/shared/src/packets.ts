@@ -1,8 +1,9 @@
+import { PING_KINDS } from './commander.js';
 import { z } from 'zod';
 import { PROTOCOL_VERSION } from './constants.js';
 import { PRESET_SLOTS_MAX, lootFilterSchema } from './prefs.js';
 import { MISSIVE_MAX, SOCIAL_PRIVACY_MODES, type SocialStateConfig, type MissiveMessage } from './social.js';
-import { WARBAND_STANCES } from './warband.js';
+import { WARBAND_KINDS, WARBAND_STANCES } from './warband.js';
 
 /**
  * WebSocket protocol. Messages are JSON objects with a short type tag `t`.
@@ -29,6 +30,10 @@ export const ClientPacket = z.discriminatedUnion('t', [
   /** Attack a monster, or (in the Deepwild) another player, by id. */
   z.object({ t: z.literal('attack'), seq, npcId: id }),
   /** Hold or ease Death Grip; swear or lift the Red Oath. */
+  /** Empty a held site's vault. */
+  z.object({ t: z.literal('ctl'), seq, a: z.literal('claim'), site: z.string().max(16) }),
+  /** Commander Mode: the camp, a commander's orders on the war map, and leaving. */
+  z.object({ t: z.literal('cmd'), seq, a: z.enum(['open', 'join', 'leave', 'forfeit', 'ping', 'ward', 'wall', 'shrine', 'barrage', 'beacon']), role: z.enum(['commander', 'fighter']).optional(), ping: z.enum(PING_KINDS).optional(), x: id.optional(), y: id.optional() }),
   z.object({ t: z.literal('dwset'), seq, grip: z.boolean().optional(), oath: z.boolean().optional() }),
   /** Which skill melee hits train: attack (accuracy), strength (damage) or defence. */
   /** Arm (or lower) the special attack of the Relicblade in your hands. */
@@ -57,9 +62,9 @@ export const ClientPacket = z.discriminatedUnion('t', [
   z.object({ t: z.literal('bones'), seq, a: z.enum(['open', 'sit', 'leave', 'deal', 'bid', 'call', 'wear']), n: z.number().int().min(0).max(30).optional(), f: z.number().int().min(2).max(6).optional(), arg: z.string().max(20).optional() }),
   /** The Forge War: the muster (join a war, race the computer's yard, leave, buy), and on the island the station or load at tile `n`, a weapon swap or giving up. */
   /** Bastion defence: build the barricade, sound the war horn, or leave. */
-  z.object({ t: z.literal('bst'), seq, a: z.enum(['open', 'enter', 'build', 'horn', 'leave']) }),
+  z.object({ t: z.literal('bst'), seq, a: z.enum(['open', 'enter', 'join', 'begin', 'mode', 'give', 'build', 'scavenge', 'horn', 'leave']), what: z.string().max(12).optional() }),
   /** Orders to your warband. `n` is the foe to attack; without it the server picks the nearest. */
-  z.object({ t: z.literal('wb'), seq, a: z.enum(['attack', 'hold', 'follow', 'stance']), n: id.optional() }),
+  z.object({ t: z.literal('wb'), seq, a: z.enum(['attack', 'hold', 'follow', 'stance', 'flank', 'scatter', 'allin', 'call', 'dismiss', 'open', 'pick']), n: id.optional(), kinds: z.array(z.enum(WARBAND_KINDS)).max(5).optional() }),
   z.object({ t: z.literal('fw'), seq, a: z.enum(['open', 'join', 'rival', 'leave', 'forfeit', 'use', 'swap', 'buy']), arg: z.string().max(40).optional(), n: z.number().int().min(0).max(10_000_000).optional() }),
   z.object({ t: z.literal('style'), seq, style: z.enum(['attack', 'strength', 'defence']) }),
   z.object({ t: z.literal('item'), seq, slot: z.number().int().min(0).max(27), action: z.enum(['eat', 'equip', 'drop', 'light']) }),
@@ -248,15 +253,32 @@ export const ServerPacket = z.discriminatedUnion('t', [
   /** Monsters entering view ([id, kind, x, y, hp, maxHp]), moving ([id, x, y]) and leaving view or dying. */
   /** Your warband as it stands: [id, kind, x, y, hp, whole, state, the foe it is on (0 = none)]. Empty when it is gone. */
   z.object({
-    t: z.literal('warband'), stance: z.enum(WARBAND_STANCES), units: z.array(z.tuple([z.number().int(), z.string(), coord, coord, z.number().int(), z.number().int(), z.string(), z.number().int()])),
+    t: z.literal('warband'), rest: z.number().int().optional(), world: z.boolean().optional(), stance: z.enum(WARBAND_STANCES), units: z.array(z.tuple([z.number().int(), z.string(), coord, coord, z.number().int(), z.number().int(), z.string(), z.number().int()])),
     /** The foe you have set them on (0 = none), and this tick's bolts and blows as [beast, foe]. */
     target: z.number().int(), blows: z.array(z.tuple([z.number().int(), z.number().int()])),
   }),
   z.object({ t: z.literal('bst'), on: z.boolean(), wave: z.number().int().optional(), waves: z.number().int().optional(), wait: z.number().int().optional(), left: z.number().int().optional(),
-    hp: z.number().int().optional(), down: z.boolean().optional(), core: z.number().int().optional(), timber: z.number().int().optional(), wall: z.number().int().optional(), origin: z.tuple([z.number().int(), z.number().int()]).optional() }),
+    hp: z.number().int().optional(), down: z.boolean().optional(), core: z.number().int().optional(), timber: z.number().int().optional(), iron: z.number().int().optional(), ash: z.number().int().optional(), wall: z.number().int().optional(), origin: z.tuple([z.number().int(), z.number().int()]).optional(),
+    heroic: z.boolean().optional(), early: z.number().int().optional(),
+    /** The three gates: [standing, most it can take, 1 = iron]. */
+    walls: z.array(z.tuple([z.number().int(), z.number().int(), z.number().int()])).optional(),
+    /** What stands on each pad, '' for nothing. */
+    pads: z.array(z.string()).optional(),
+    /** Mercenaries: [id, x, y, hp]. */
+    guards: z.array(z.tuple([z.number().int(), coord, coord, z.number().int()])).optional(),
+    /** The others of the company: [name, hp]. */
+    mates: z.array(z.tuple([z.string(), z.number().int()])).optional(),
+    /** Tower shots this tick: [pad, monster]. */
+    zaps: z.array(z.tuple([z.number().int(), id])).optional(),
+    /** What can be done where you stand: [what, name, note, 1 = can]. */
+    near: z.array(z.tuple([z.string(), z.string(), z.string(), z.number().int()])).optional() }),
   /** Castellan Brannoc's panel: how many yards stand empty. */
-  z.object({ t: z.literal('bstcamp'), open: z.boolean().optional(), free: z.number().int(), yards: z.number().int() }),
-  z.object({ t: z.literal('bstend'), how: z.enum(['held', 'core', 'quit']), waves: z.number().int(), kills: z.number().int(), core: z.number().int() }),
+  /** Someone else's warband near you: [id, kind, x, y, standing (0 = down)]. Empty when it has gone from view. */
+  z.object({ t: z.literal('wbsee'), id: z.number().int(), units: z.array(z.tuple([z.number().int(), z.string(), coord, coord, z.number().int()])) }),
+  /** Who may follow you: how many, who is chosen, your Companion level, and whether they are out. */
+  z.object({ t: z.literal('wbroster'), open: z.boolean().optional(), cap: z.number().int(), level: z.number().int(), trial: z.boolean(), picked: z.array(z.string()), out: z.boolean() }),
+  z.object({ t: z.literal('bstcamp'), open: z.boolean().optional(), free: z.number().int(), yards: z.number().int(), joined: z.boolean().optional(), company: z.array(z.string()).optional(), countdown: z.number().int().optional(), heroic: z.boolean().optional(), paid: z.number().int().optional() }),
+  z.object({ t: z.literal('bstend'), how: z.enum(['held', 'core', 'quit']), waves: z.number().int(), kills: z.number().int(), core: z.number().int(), coins: z.number().int().optional(), xp: z.number().int().optional(), early: z.number().int().optional() }),
   z.object({ t: z.literal('npcs'), add: z.array(z.tuple([id, z.string(), coord, coord, z.number().int(), z.number().int()])), move: z.array(z.tuple([id, coord, coord])), gone: z.array(id) }),
   /** The weather and sky the owner has set, and any double XP or drops with the time left. */
   z.object({ t: z.literal('world'), weather: z.enum(WEATHERS), sky: z.enum(SKIES), xpMs: z.number().int().nonnegative(), dropsMs: z.number().int().nonnegative() }),
@@ -355,6 +377,27 @@ export const ServerPacket = z.discriminatedUnion('t', [
   /** A root, slow or heavy blow taken from another player, for everyone who can see them; 'free' ends it. */
   z.object({ t: z.literal('snare'), id, kind: z.enum(['root', 'slow', 'stagger', 'free']), ms: z.number().int().min(0) }),
   /** A Deepwild call. `bounty` ones and the `value` estimate are what streamer mode hides. */
+  /** The Deepwild's sites: [key, x, y, holder, capture 0-100, who is taking it, contested, vault, yours]; and the wagon [x, y, health 0-100]. */
+  z.object({ t: z.literal('cmdcamp'), open: z.boolean().optional(), queued: z.enum(['commander', 'fighter']).nullable(), commanders: z.number().int(), fighters: z.number().int(), countdown: z.number().int(), busy: z.boolean() }),
+  /** A squad member's whole view of a match, a tick at a time. Only what their squad can see is in it. */
+  z.object({
+    t: z.literal('cmd'), on: z.boolean(), role: z.enum(['commander', 'fighter']).optional(), team: z.number().int().optional(), secs: z.number().int().optional(), essence: z.number().int().optional(), hp: z.number().int().optional(), cool: z.number().int().optional(),
+    /** [x, y, hp, 1 if yours, 0 player | 1 sworn | 2 hound, name] */
+    units: z.array(z.tuple([z.number().int(), z.number().int(), z.number().int(), z.number().int(), z.number().int(), z.string()])).optional(),
+    /** [id, ability, x, y, hp in hundredths, 1 if yours] */
+    things: z.array(z.tuple([z.number().int(), z.string(), z.number().int(), z.number().int(), z.number().int(), z.number().int()])).optional(),
+    pings: z.array(z.tuple([z.enum(PING_KINDS), z.number().int(), z.number().int()])).optional(),
+    /** [x, y, ticks until it lands] */
+    barrages: z.array(z.tuple([z.number().int(), z.number().int(), z.number().int()])).optional(),
+    /** [x, y, how far] for each thing of yours that sees. */
+    sight: z.array(z.tuple([z.number().int(), z.number().int(), z.number().int()])).optional(),
+    caches: z.array(z.tuple([z.number().int(), z.number().int()])).optional(),
+    /** Enemy figures you may strike, by their ids as creatures or players. */
+    foes: z.array(z.number().int()).optional(),
+    down: z.number().int().optional(), foeDown: z.number().int().optional(),
+  }),
+  z.object({ t: z.literal('cmdend'), won: z.boolean(), draw: z.boolean(), kills: z.number().int(), seconds: z.number().int(), marks: z.number().int(), sworn: z.boolean() }),
+  z.object({ t: z.literal('ctl'), sites: z.array(z.tuple([z.string(), coord, coord, z.string(), z.number(), z.string(), z.number(), z.number().int(), z.number()])), wagon: z.tuple([coord, coord, z.number()]).optional() }),
   z.object({ t: z.literal('dwcall'), text: z.string(), value: z.number().optional(), bounty: z.boolean().optional() }),
   /** The staging camp panel. `open` asks the client to show it; `match` says whether a crossing is under way. */
   z.object({ t: z.literal('crucamp'), open: z.boolean().optional(), queued: z.boolean(), count: z.number().int(), min: z.number().int(), early: z.number().int(), max: z.number().int(), countdown: z.number().int(), match: z.boolean(), marks: z.number().int(), owned: z.array(z.string()), tokens: z.number().int() }),

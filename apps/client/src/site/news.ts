@@ -3,6 +3,10 @@
 export interface Post { title: string; kind: string; date: string; image: string; alt: string; text: string; /** Last day it is shown, for events that end. */ until?: string }
 
 export const NEWS: Post[] = [
+  { title: 'Commander Mode', kind: 'Minigame', date: '2027-01-02', image: '/site/news-map.webp', alt: 'The world map of Wyrdmere around Hollowmere', text: 'One commands from the war table, three fight on the island. Ping orders, raise walls and shrines, call down the Ashen Barrage and see only what your squad can see. Ask Marshal Cael. Play alone or with friends.' },
+  { title: 'Hold the Deepwild', kind: 'New feature', date: '2027-01-02', image: '/site/news-map.webp', alt: 'The world map of Wyrdmere around Hollowmere', text: 'Three sites to take and keep, each with a slowly filling vault, and a guarded supply wagon that runs for the border. Break it and the cargo is there for the taking.' },
+  { title: 'The Bastion, in full', kind: 'Minigame', date: '2027-01-02', image: '/site/news-bastion.webp', alt: 'A warband of beasts meeting the dead in the lane before a spiked gate', text: 'Hold the Wyrdstone Core alone or with up to three others. Three lanes, iron walls, towers, braziers, mercenaries, five or ten waves and the Siegebreaker. It now pays coins and Companion XP.' },
+  { title: 'Call your warband', kind: 'New feature', date: '2027-01-02', image: '/site/news-bastion.webp', alt: 'A warband of beasts meeting the dead in the lane before a spiked gate', text: 'Beasts now follow you out into the world: more of them as your Companion level grows, in three kinds, with orders to flank, scatter or go all in.' },
   { title: 'Room to breathe', kind: 'World update', date: '2027-01-01', image: '/site/news-towns.webp', alt: 'The new paved market square at Aldermere', text: 'Every other village, town and city has been laid out again, with more room between the buildings and winding lanes. The three cities have a broad paved market square and wider main streets. Banks, shops, smithies and inns are all still there. Some farm plots have moved into gardens, and anything you had growing has moved with them.' },
   { title: 'The Bastion, an early version', kind: 'Minigame', date: '2027-01-01', image: '/site/news-bastion.webp', alt: 'A warband of beasts meeting the dead in the lane before a spiked gate', text: 'Castellan Brannoc, just outside Hollowmere, lends you arms and three beasts to hold the Wyrdstone Core. Order them to attack, hold or follow, build a spike barricade and see off two waves. It is an early version and pays nothing yet. Your own things are never at risk. Also in this update: less freezing as you reach new places, quieter busy mines and a faster server. Loading takes a few seconds longer.' },
   { title: 'Hollowmere, opened out', kind: 'World update', date: '2027-01-01', image: '/site/news-hollowmere.webp', alt: 'The new square at Hollowmere with its well and fire baskets', text: 'The first village has been laid out again, with room between the buildings, a square, winding lanes and houses of different shapes. Everyone you know is still there. Liar\'s Bones also no longer leaves an empty button on screen away from the dice table.' },
@@ -71,5 +75,4 @@ export const NEWS: Post[] = [
 ];
 
 /** Written ahead for releases that are not live yet. Nothing here is shown: a release moves its posts to the top of NEWS. */
-export const UPCOMING: Post[] = [
-];
+export const UPCOMING: Post[] = [];

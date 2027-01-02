@@ -26,6 +26,7 @@ import { GALLOWS, inGallows } from './gallows.js';
 import { CONVOY, inConvoy } from './convoy.js';
 import { FORGEWAR, inForgeWar } from './forgewar.js';
 import { BASTION, inBastion } from './bastion.js';
+import { laySites } from './control.js';
 import { PALEHYTHE, PALEHYTHE_LAIRS, inPalehythe, planPalehythe, type PalehytheCreature } from './palehythe.js';
 import { hallOf, inHall } from './hall.js';
 
@@ -73,6 +74,10 @@ export class World {
   private readonly settCells = new Map<number, Settlement[]>();
   /** Tiles shut for a while by something laid over the map (the Solstice Fair). */
   overlay: ReadonlySet<number> | null = null;
+  /** Squares under the Deepwild sites' landmarks (control.ts). */
+  private shut?: ReadonlySet<number>;
+  /** Squares walled for as long as a Commander's wall stands (the server's crucible/commander.ts). */
+  readonly walls = new Set<number>();
 
   constructor(data: GeneratedWorld = defaultWorld()) {
     this.data = data;
@@ -92,6 +97,7 @@ export class World {
     const found = this.findPath(s.x, s.y, (x, y) => this.passable(x, y) && !(x === s.x && y === s.y), 400, true);
     const last = found?.at(-1);
     this.spawn = last ? { x: last % this.W, y: Math.floor(last / this.W) } : { x: s.x, y: s.y };
+    this.shut = laySites(this);
   }
 
   /** The settlement this tile lies within, if any. */
@@ -113,7 +119,7 @@ export class World {
     return this.inBounds(x, y) ? this.data.obj[y * this.W + x] ?? null : null;
   }
   passable(x: number, y: number) {
-    return this.inBounds(x, y) && !BLOCKING.has(this.tile(x, y)) && !this.object(x, y) && !this.overlay?.has(y * this.W + x);
+    return this.inBounds(x, y) && !BLOCKING.has(this.tile(x, y)) && !this.object(x, y) && !this.overlay?.has(y * this.W + x) && !this.shut?.has(y * this.W + x) && !this.walls?.has(y * this.W + x);
   }
   /** True if a single step from (x,y) by (dx,dy) is legal, including the no-corner-cutting rule. */
   canStep(x: number, y: number, dx: number, dy: number) {
@@ -568,6 +574,7 @@ export function deepwildLevel(world: World, x: number, y: number) {
 export * from './fair.js';
 export * from './lairs.js';
 export * from './pvp.js';
+export * from './control.js';
 export * from './crucible.js';
 export * from './longnight.js';
 export * from './gallows.js';

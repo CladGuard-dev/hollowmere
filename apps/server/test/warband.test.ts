@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WARBAND, warbandCap } from '@hollowmere/shared';
+import { WARBAND, warbandCap, warbandSquad } from '@hollowmere/shared';
 import { Warband, far, type Battlefield, type Foe, type Point } from '../src/warband/warband.js';
 
 /** An open field with straight-line ways, and walls where asked. */
@@ -144,5 +144,44 @@ describe('warband', () => {
     expect(boar.hp).toBe(0);
     w.run(WARBAND.downTicks + 1);
     expect(boar.hp).toBe(boar.max);
+  });
+});
+
+describe('warband orders', () => {
+  it('goes round the far side when told to flank, and hits harder from there', () => {
+    const { squad, run, foe, blows } = make();
+    expect(squad.flank()).toBe(false);
+    foe(9, 53, 50);
+    squad.attack(9);
+    run(1);
+    expect(squad.flank()).toBe(true);
+    run(12);
+    const wolf = squad.units[1]!;
+    expect(far(wolf, { x: 50, y: 50 })).toBeGreaterThan(far({ x: 53, y: 50 }, { x: 50, y: 50 }));
+    expect(Math.max(...blows.filter((b) => b[0] === wolf.id).map((b) => b[2]))).toBe(Math.round(8 * (1 + WARBAND.flank.more)));
+  });
+  it('scatters away from its master and one another, then comes back', () => {
+    const { squad, run } = make();
+    squad.scatter();
+    run(4);
+    expect(squad.units.every((u) => u.state === 'FLANK_SCATTER' && far(u, { x: 50, y: 50 }) >= 3)).toBe(true);
+    expect(apart(squad.units)).toBe(true);
+    run(12);
+    expect(squad.units.every((u) => far(u, { x: 50, y: 50 }) <= WARBAND.heel)).toBe(true);
+  });
+  it('goes all in once, then is spent until it has rested', () => {
+    const { squad, run, foe, blows } = make();
+    squad.setStance('PASSIVE');
+    foe(9, 54, 50);
+    expect(squad.allIn()).toBe(true);
+    expect(squad.allIn()).toBe(false);
+    run(6);
+    expect(blows.length).toBeGreaterThan(0);
+    run(WARBAND.allIn.rest);
+    expect(squad.allIn()).toBe(true);
+  });
+  it('lets only the kinds a level allows be chosen, and fills the rest', () => {
+    expect(warbandSquad(['bone_golem', 'ash_wolf'], 1, 2)).toEqual(['ash_wolf', 'ash_wolf']);
+    expect(warbandSquad(['bone_golem', 'nonsense'], 40, 3)).toEqual(['bone_golem', 'ash_wolf', 'cinder_wisp']);
   });
 });

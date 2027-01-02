@@ -41,8 +41,10 @@ import type { Tx } from '../db/client.js';
 import type { WorldStore } from './worldStore.js';
 import { makeSentry } from './sentry.js';
 import { createMemoryReports, type ReportsService } from '../forum/reports.js';
+import type { Control } from '../control/control.js';
 import type { Social } from '../social/social.js';
 import { Combat, type Style, type Monster } from './combat.js';
+import { WorldWarbands } from '../warband/world.js';
 import { beltTools } from './belt.js';
 import { checkedFilter, createMemoryPrefs, type PrefsService } from './prefs.js';
 import * as Perks from './perks.js';
@@ -165,6 +167,7 @@ export class Gameplay {
   readonly fires = new Map<number, number>();
   private groundSeq = 1;
   readonly combat: Combat;
+  readonly warbands: WorldWarbands;
   /** The Revel Hall (engine/revel.ts), where the server has one. */
   revel: Revel | null = null;
   /** The Shattered Sanctum (engine/sanctum.ts). */
@@ -209,8 +212,12 @@ export class Gameplay {
     return d.inv.equipment.some((s) => s?.item === key) || d.inv.inventory.some((s) => s?.item === key) || [...d.belt.values()].includes(key);
   }
   /** A change to the pack and, if given, to one of their counters in the same transaction. */
-  async pay(p: PlayerState, d: PlayerData, change: (c: L.Containers) => void, counter?: string, by = 0) {
-    const { state } = await this.items.mutate(d.characterId, change, 'care', counter ? async (tx) => { await this.progress.addCounter(d.characterId, counter, by, tx); } : undefined);
+  async pay(p: PlayerState, d: PlayerData, change: (c: L.Containers) => void, counter?: string, by = 0, also?: (tx: Tx) => Promise<unknown>) {
+    const within = counter || also ? async (tx: Tx) => {
+      if (counter) await this.progress.addCounter(d.characterId, counter, by, tx);
+      await also?.(tx);
+    } : undefined;
+    const { state } = await this.items.mutate(d.characterId, change, 'care', within);
     d.inv = state;
     this.sendItems(p, d);
   }
@@ -237,6 +244,8 @@ export class Gameplay {
   news: News | null = null;
   /** The Kinship Ledger, Ward List and Missives (social/). Unset in tests that do not need them. */
   social?: Social;
+  /** The Deepwild's sites and supply wagon, where they are run. */
+  control?: Control;
   /** The minigames (minigame/registry.ts). Empty in tests that do not need one. */
   readonly minigames = new Minigames();
   /** The daily errands (engine/errands.ts). */
@@ -247,6 +256,7 @@ export class Gameplay {
 
   constructor(private readonly engine: GameEngine, private readonly items: ItemService, private readonly game: GameData, private readonly rand: () => number = Math.random, readonly modes: { emberOut(characterId: number): Promise<void>; takeLandShift?(characterId: number): boolean } = { emberOut: async () => {} }, private readonly progress: ProgressService = createMemoryProgress(), private readonly farming: FarmingService = createMemoryFarming(), private readonly quests: QuestService = createMemoryQuests(), private readonly listings: ListingsService = createMemoryListings(), private readonly reports: ReportsService = createMemoryReports(), private readonly audit: (action: string, actor: number, target: string | undefined, data: object) => Promise<void> = async () => {}, private readonly prefs: PrefsService = createMemoryPrefs(), private readonly deedStore: DeedService = createMemoryDeeds(), private readonly standing: StandingService = createMemoryStanding()) {
     this.combat = new Combat(engine, this, game, rand);
+    this.warbands = new WorldWarbands(engine, this, rand);
     engine.barred = (id, x, y) => {
       const d = this.data.get(id);
       return d && onIsland(x, y) && this.islandShut(d) ? this.boat.mainland : null;
@@ -539,7 +549,8 @@ export class Gameplay {
   /** XP for something done: scaled by level (balance.ts), with fractions carried so that small blows still count. */
   async earnXp(p: PlayerState, d: PlayerData, skill: string, amount: number) {
     const key = `${d.characterId}:${skill}`;
-    const due = (this.xpOwed.get(key) ?? 0) + amount * xpRate(skill, this.level(d, skill)) * Math.max(this.events?.xpTimes() ?? 1, this.ember?.xpTimes(d) ?? 1); // the two bonuses never stack
+    const due = (this.xpOwed.get(key) ?? 0) + amount * xpRate(skill, this.level(d, skill)) * Math.max(this.events?.xpTimes() ?? 1, this.ember?.xpTimes(d) ?? 1) // the two bonuses never stack
+      * (this.control?.boost(p.id, skill) ?? 1);
     const whole = Math.floor(due + 1e-9);
     this.xpOwed.set(key, due - whole);
     if (COMPANY_SKILLS.has(skill)) this.beasts?.assisted(p, d, amount * COMPANY_SHARE);
@@ -766,6 +777,7 @@ export class Gameplay {
     if (leaving) this.bg(null, this.wear.flush(leaving));
     this.cancelTrade(id, true);
     this.social?.leave(id);
+    this.control?.leave(id);
     const d = this.data.get(id);
     if (d) {
       d.leaving = true;
@@ -781,6 +793,8 @@ export class Gameplay {
       // Queued work can queue more (a reward awards XP), so wait until the chain stops growing.
       for (let last: Promise<unknown> | null = null; last !== d.chain;) await (last = d.chain);
       await this.magic?.leave(id, d);
+      this.warbands.dismiss(id);
+      this.warbands.forget(id);
       await this.beasts?.leave(id, d);
     }
     this.data.delete(id);
@@ -899,12 +913,14 @@ export class Gameplay {
       case 'cru': case 'vigil': return void this.minigames.handle(p, d, pk);
       case 'magic': return this.magic?.handle(p, d, pk);
       case 'beast': return this.beasts?.handle(p, d, pk);
+      case 'wb': return this.warbands.handle(p, d, pk);
       case 'revel':
       case 'cracker': return this.revel?.handle(p, d, pk);
       case 'pickup': return this.pickup(p, d, pk.groundId);
       case 'make': return this.make(p, d, pk.recipe);
       case 'care': return this.care(p, d, pk);
       case 'special': return this.sanctum?.arm(p, d);
+      case 'ctl': return void this.control?.handle(p, d, pk);
       case 'dwset': return this.pvp.set(p, d, pk.grip, pk.oath);
       case 'attack': return this.combat.attack(p, pk.npcId);
       case 'style': return this.combat.setStyle(p.id, pk.style as Style);
@@ -3332,6 +3348,13 @@ export class Gameplay {
     g.publicAt = Infinity;
     g.goneAt = this.engine.tick + ticks;
   }
+  /** Strewn where anyone may snatch it up at once (a broken supply wagon). */
+  strew(item: string, qty: number, x: number, y: number) {
+    const at = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ x: x + dx!, y: y + dy! })).filter((s) => this.engine.world.passable(s.x, s.y));
+    const s = at[Math.floor(this.rand() * at.length)] ?? { x, y };
+    const g = this.ground.get(this.spawnGround(item, qty, s.x, s.y, 0))!;
+    g.publicAt = this.engine.tick;
+  }
   onGround(id: number) {
     return this.ground.has(id);
   }
@@ -3373,9 +3396,11 @@ export class Gameplay {
   /** Called once per tick by the engine after movement. */
   tick() {
     const now = this.engine.tick;
+    this.warbands.tick();
     this.combat.tick();
     this.pvp.tick();
     this.minigames.tick();
+    this.control?.tick();
     for (const [tile, at] of this.depleted) if (now >= at) {
       this.depleted.delete(tile);
       this.broadcastObject(tile, 'ready');

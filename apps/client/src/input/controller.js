@@ -4,7 +4,7 @@
  * Everything it needs of the game comes in through `h`.
  */
 import { ATTACK_SPELLS, CRUCIBLE_CONSUMABLES, TIER_NAMES } from '@hollowmere/shared';
-import { EXTRA, HoldConfirm, InputActionBus, PadReader, chooseContext, cleanProfile, cycleTarget, frontPick, rankTargets, steer, steerGoal, wheelSlice } from './core.ts';
+import { WarbandChord, EXTRA, HoldConfirm, InputActionBus, PadReader, chooseContext, cleanProfile, cycleTarget, frontPick, rankTargets, steer, steerGoal, wheelSlice } from './core.ts';
 import { browserPads, watchPad } from './gamepad.js';
 import { closer, gameButtons, makeFocus, pressables, topPanel } from './pad-nav.js';
 import { glyph, makePadUI } from './pad-ui.js';
@@ -153,6 +153,9 @@ export function makeController(h) {
   on('WARBAND_ATTACK', () => h.warband?.order('attack'));
   on('WARBAND_HOLD', () => h.warband?.order('hold'));
   on('WARBAND_FOLLOW', () => h.warband?.order('follow'));
+  on('WARBAND_WHEEL', () => { h.warband?.wheel(true); wheeling = true; });
+  const chordLB = new WarbandChord();
+  let wheeling = false;
   on('SPECIAL_ATTACK_1', () => (h.cru.on ? net.crucible('special') : S.eq8[0] && !h.spec().hidden ? net.special() : ui.toast('This weapon has no special attack')));
   on('SPECIAL_ATTACK_2', () => { const i = handWas ? slotOf(handWas) : -1; if (i >= 0) wear(i); else reachFor('melee', 'No other weapon to hand'); });
   on('TOGGLE_MOUNT', ride);
@@ -438,6 +441,11 @@ export function makeController(h) {
     if (b === 'B' && cardIs) return showCard('');
     if (b === 'LT' || b === 'RT') { if (!layer && bus.context !== 'WARBAND') openLayer(b); return; }
     if (b === 'MENU' && bus.context !== 'CRUCIBLE' && loose()) { picking = true; return; }
+    if (bus.context !== 'WARBAND' && bus.context !== 'CRUCIBLE') {
+      const order = chordLB.press(b, !!h.warband?.on && h.warband.world);
+      if (order === 'KEEP') return;
+      if (order) return fire(order, 'GAMEPAD');
+    }
     const extra = EXTRA[bus.context][b];
     if (extra) return convenience(extra);
     const action = profile.bindings[bus.context][b];
@@ -467,7 +475,7 @@ export function makeController(h) {
   function context() {
     const t = now();
     if (h.fighting()) lastFight = t;
-    const c = chooseContext({ warband: h.warband?.on, crucible: h.cru.on, deepwild: S.danger, fighting: h.fighting() }, t, lastFight);
+    const c = chooseContext({ warband: h.warband?.on && !h.warband.world, crucible: h.cru.on, deepwild: S.danger, fighting: h.fighting() }, t, lastFight);
     if (c !== bus.context || !document.body.dataset.ctx) {
       bus.context = c; document.body.dataset.ctx = c;
       if (layer) shutLayer(layer.b, false);
@@ -477,6 +485,7 @@ export function makeController(h) {
   /** Everything comes up, as if both hands had let go: nothing carries on without them. */
   function putDown() {
     reader.clear(); hold.release();
+    chordLB.clear(); wheeling = false; h.warband?.wheel(false);
     if (layer) shutLayer(layer.b, false);
     if (moving) { moving = false; if (steering) h.halt(); steering = false; goal = ''; }
     chord = false;
@@ -507,6 +516,8 @@ export function makeController(h) {
       /* these two act as they come up, so that pressing both together can mean something else */
       for (const b of released) {
         if (b === 'A') hold.release();
+        if (b === 'RIGHT' && wheeling) { wheeling = false; h.warband?.release(); h.warband?.wheel(false); }
+        if (chordLB.release(b)) { const action = profile.bindings[bus.context][b]; if (action) fire(action, 'GAMEPAD'); }
         if (b === 'LT' || b === 'RT') shutLayer(b);
         if (b === 'VIEW' || b === 'MENU') {
           if (chord) continue;
@@ -522,7 +533,8 @@ export function makeController(h) {
         /* the stick steps from button to button, and the other one scrolls */
         if (left.magnitude > 0.5) { if (t >= repeatAt) { const d = Math.abs(left.x) > Math.abs(left.y) ? [Math.sign(left.x), 0] : [0, Math.sign(left.y)]; focus.move(root, ...d); repeatAt = t + (repeatAt ? 130 : 380); } } else repeatAt = 0;
         if (right.magnitude) { let e = focus.el; while (e && e !== document.body && e.scrollHeight <= e.clientHeight + 2) e = e.parentElement; e?.scrollBy(0, right.y * 900 * dt); }
-      } else turnCamera(right, dt);
+      } else if (wheeling) h.warband.lean(right.x, right.y);
+      else turnCamera(right, dt);
       /* a stick still leaning when a panel shuts must come back to the middle before it walks you anywhere */
       if (root) afterPanel = true; else if (!left.magnitude) afterPanel = false;
       const walk = !root && !afterPanel && !(wheelUp && !right.magnitude) && left.magnitude > 0;
